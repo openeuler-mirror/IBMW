@@ -514,6 +514,8 @@ def _validate_json_types(data: dict):
             _error("Each json_types message must have a 'name' field")
         if "fields" not in msg:
             _error(f"JSON message '{msg['name']}' must have 'fields'")
+        if "bulk" in msg and not isinstance(msg["bulk"], bool):
+            _error(f"JSON message '{msg['name']}': 'bulk' must be true or false")
 
 
 def _validate_custom_dds_field_type(field_type: str, enum_names: set,
