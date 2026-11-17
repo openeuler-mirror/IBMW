@@ -39,8 +39,9 @@ if(IBMW_BUILD_EXAMPLES)
   endif()
 
   # The same two demos on the self-developed shm transport (shm_ext, no
-  # RouDi). They build the iceoryx demo sources and do not link iceoryx.
-  if(IBMW_BUILD_SHM_EXTENSION)
+  # RouDi). They build the iceoryx demo sources and do not link iceoryx, but
+  # register IDL types, so they need dds_types.
+  if(IBMW_BUILD_SHM_EXTENSION AND TARGET ibmw::extensions::dds_types)
     add_subdirectory(shm_inproc_demo)
     add_subdirectory(shm_interproc_demo)
   endif()

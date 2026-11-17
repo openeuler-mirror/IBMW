@@ -397,11 +397,12 @@ endif()
 include(NamespaceTool)
 
 # The benchmark payloads are CDR-serialized (bench_payload links dds_types).
-# dds_types is also built for iceoryx and its replacement, the shm extension
-# (src/extensions/CMakeLists.txt).
+# dds_types is also built for iceoryx (src/extensions/CMakeLists.txt). The shm
+# extension does not need Fast DDS: a build with it and without the DDS, ROS2,
+# iceoryx and protocol switches has no Fast DDS, Fast CDR or IDL dependency.
 if(IBMW_BUILD_PROTOCOLS OR IBMW_BUILD_DDS_EXTENSION OR
    IBMW_BUILD_ROS2_TYPES OR IBMW_BUILD_ICEORYX_EXTENSION OR
-   IBMW_BUILD_SHM_EXTENSION OR IBMW_BUILD_BENCHMARKS)
+   IBMW_BUILD_BENCHMARKS)
   # Resolve the explicitly selected DDS provider before loading code-generation
   # helpers. Those helpers must never perform an independent provider search.
   include(GetFastDDS)
@@ -463,6 +464,23 @@ if(IBMW_BUILD_TESTS)
                    PROCESSORS 2
                    RUN_SERIAL TRUE
                    TIMEOUT 900)
+    endif()
+    # A core build (preset selfdev-core) must stay free of Fast DDS, Fast CDR,
+    # ROS2, IDL type support and iceoryx: the self-developed application layer
+    # links only this runtime.
+    if(IBMW_BUILD_SHM_EXTENSION AND NOT (IBMW_BUILD_PROTOCOLS OR
+       IBMW_BUILD_DDS_EXTENSION OR IBMW_BUILD_ROS2_TYPES OR
+       IBMW_BUILD_ROS2_EXTENSION OR IBMW_BUILD_WITH_ROS2 OR
+       IBMW_BUILD_ICEORYX_EXTENSION OR IBMW_BUILD_BENCHMARKS) AND
+       IBMW_TEST_BASH_EXECUTABLE AND IBMW_TEST_READELF_EXECUTABLE)
+      add_test(
+        NAME ibmw_core_dependency_audit
+        COMMAND ${IBMW_TEST_BASH_EXECUTABLE}
+                ${PROJECT_SOURCE_DIR}/scripts/audit_core_deps.sh ${CMAKE_BINARY_DIR})
+      set_tests_properties(
+        ibmw_core_dependency_audit
+        PROPERTIES ENVIRONMENT "READELF=${IBMW_TEST_READELF_EXECUTABLE}"
+                   LABELS "integration;dependencies")
     endif()
   endif()
 endif()

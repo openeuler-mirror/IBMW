@@ -96,6 +96,29 @@
       }
     },
     {
+      "name": "selfdev-core",
+      "displayName": "Selfdev core — shm transport without Fast DDS, ROS2 or IDL",
+      "description": "Core runtime for the self-developed application layer: the shm transport and the selfdev crash handler, containers and coroutines, with no DDS, ROS2, iceoryx or IDL-generated protocol types. scripts/audit_core_deps.sh checks the result. Linux/OHOS only.",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build-selfdev-core",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "IBMW_BUILD_PROTOCOLS": "OFF",
+        "IBMW_BUILD_TESTS": "ON",
+        "IBMW_BUILD_SHM_EXTENSION": "ON",
+        "IBMW_BUILD_ICEORYX_EXTENSION": "OFF",
+        "IBMW_BUILD_DDS_EXTENSION": "OFF",
+        "IBMW_BUILD_WITH_ROS2": "OFF",
+        "IBMW_BUILD_ROS2_TYPES": "OFF",
+        "IBMW_BUILD_ROS2_EXTENSION": "OFF",
+        "IBMW_BUILD_BENCHMARKS": "OFF",
+        "IBMW_SELFDEV_CRASH_HANDLER": "ON",
+        "IBMW_SELFDEV_CONCURRENT": "ON",
+        "IBMW_EXECUTOR_USE_SELFDEV_CORO": "ON",
+        "IBMW_TARGET_ROS2_TIER": "none"
+      }
+    },
+    {
       "name": "together-ros2-minimal-sdk",
       "displayName": "Together — Humble minimal DDS SDK",
       "description": "Compatibility-focused build using an explicit Humble Fast DDS 2.6.12/Fast CDR 1.0.29 prefix, without ROS2 runtime or examples.",
@@ -222,6 +245,23 @@
       }
     },
     {
+      "name": "cross-ohos-arm64-selfdev-core",
+      "displayName": "Cross OHOS ARM64 — selfdev core",
+      "description": "The selfdev-core runtime cross-built for OHOS arm64-v8a: shm transport and selfdev components, no DDS, ROS2, iceoryx or IDL. Like the other OHOS builds it needs selfdev/shm/scripts/ohos/ibmw-core-workaround.diff applied and CMAKE_CXX_COMPILER_LAUNCHER=selfdev/shm/scripts/ohos/ibmw-core-launcher.sh.",
+      "inherits": "cross-ohos-arm64-minimal",
+      "binaryDir": "${sourceDir}/build-ohos-arm64-selfdev-core",
+      "cacheVariables": {
+        "IBMW_BUILD_TESTS": "ON",
+        "IBMW_BUILD_SHM_EXTENSION": "ON",
+        "IBMW_BUILD_ICEORYX_EXTENSION": "OFF",
+        "IBMW_BUILD_DDS_EXTENSION": "OFF",
+        "IBMW_BUILD_BENCHMARKS": "OFF",
+        "IBMW_SELFDEV_CRASH_HANDLER": "ON",
+        "IBMW_SELFDEV_CONCURRENT": "ON",
+        "IBMW_EXECUTOR_USE_SELFDEV_CORO": "ON"
+      }
+    },
+    {
       "name": "cross-ohos-arm64-dds-source-deps",
       "displayName": "Cross OHOS ARM64 — DDS with source-built target deps",
       "description": "Configures an OHOS ARM64 DDS build lane with ExternalProject source-prefix targets for TinyXML2, foonathan_memory, FastCDR, and FastDDS. Build target ibmw_third_party_source_prefix first, then reconfigure/build against that prefix.",
@@ -273,6 +313,10 @@
       "configurePreset": "shm"
     },
     {
+      "name": "selfdev-core",
+      "configurePreset": "selfdev-core"
+    },
+    {
       "name": "together-ros2-minimal-sdk",
       "configurePreset": "together-ros2-minimal-sdk"
     },
@@ -311,6 +355,10 @@
     {
       "name": "cross-ohos-arm64-minimal",
       "configurePreset": "cross-ohos-arm64-minimal"
+    },
+    {
+      "name": "cross-ohos-arm64-selfdev-core",
+      "configurePreset": "cross-ohos-arm64-selfdev-core"
     },
     {
       "name": "cross-ohos-arm64-dds-source-deps",

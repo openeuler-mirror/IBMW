@@ -113,8 +113,9 @@ if(IBMW_BUILD_TESTS AND test_files)
 
   # Reporter V1 host boundary: the executable is the host (exports the reporter
   # query) and compiles the plugin sources in, so ShmTransportDriver reports
-  # into the real core registry; it also dlopens the plugin itself.
-  if(UNIX AND NOT APPLE)
+  # into the real core registry; it also dlopens the plugin itself. The
+  # reporter host ABI link is unsupported by the OHOS cross-linker.
+  if(UNIX AND NOT APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "OHOS")
     get_target_property(shm_reporter_test_sources ${CUR_TARGET_NAME} SOURCES)
     get_target_property(shm_reporter_test_includes ${CUR_TARGET_NAME} INCLUDE_DIRECTORIES)
     get_target_property(shm_reporter_test_links ${CUR_TARGET_NAME} LINK_LIBRARIES)
