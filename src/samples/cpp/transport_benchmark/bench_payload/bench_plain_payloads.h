@@ -132,14 +132,16 @@ using BenchPlainPayload4MB   = BenchPlainPayload<4194304>;
 //   LabelSuffix: "1KB", "4KB", "16KB", ... (used to compose label_<size> strings)
 //   N:           the byte count
 //   Alias:       the matching type alias
-#define IBMW_BENCH_PLAIN_FOR_EACH(X)                              \
-  X("1KB",   1024,    ibmw::samples::transport_benchmark::BenchPlainPayload1KB)   \
-  X("4KB",   4096,    ibmw::samples::transport_benchmark::BenchPlainPayload4KB)   \
-  X("16KB",  16384,   ibmw::samples::transport_benchmark::BenchPlainPayload16KB)  \
-  X("64KB",  65536,   ibmw::samples::transport_benchmark::BenchPlainPayload64KB)  \
-  X("256KB", 262144,  ibmw::samples::transport_benchmark::BenchPlainPayload256KB) \
-  X("1MB",   1048576, ibmw::samples::transport_benchmark::BenchPlainPayload1MB)   \
-  X("4MB",   4194304, ibmw::samples::transport_benchmark::BenchPlainPayload4MB)
+// Extra arguments after X are forwarded to every X call after Alias, so a
+// callback gets the caller's variables as macro parameters.
+#define IBMW_BENCH_PLAIN_FOR_EACH(X, ...)                              \
+  X("1KB",   1024,    ibmw::samples::transport_benchmark::BenchPlainPayload1KB __VA_OPT__(,) __VA_ARGS__)   \
+  X("4KB",   4096,    ibmw::samples::transport_benchmark::BenchPlainPayload4KB __VA_OPT__(,) __VA_ARGS__)   \
+  X("16KB",  16384,   ibmw::samples::transport_benchmark::BenchPlainPayload16KB __VA_OPT__(,) __VA_ARGS__)  \
+  X("64KB",  65536,   ibmw::samples::transport_benchmark::BenchPlainPayload64KB __VA_OPT__(,) __VA_ARGS__)  \
+  X("256KB", 262144,  ibmw::samples::transport_benchmark::BenchPlainPayload256KB __VA_OPT__(,) __VA_ARGS__) \
+  X("1MB",   1048576, ibmw::samples::transport_benchmark::BenchPlainPayload1MB __VA_OPT__(,) __VA_ARGS__)   \
+  X("4MB",   4194304, ibmw::samples::transport_benchmark::BenchPlainPayload4MB __VA_OPT__(,) __VA_ARGS__)
 
 // ---------------------------------------------------------------------------
 // Fill / extract helpers
@@ -194,20 +196,20 @@ struct TypeTag { using type = T; };
 
 template <typename F>
 inline bool DispatchByPayloadBytes(std::size_t payload_bytes, F&& fn) {
-#define IBMW_BENCH_DISPATCH_CASE(LBL, N, ALIAS)        \
-  if (payload_bytes == (N)) {                           \
-    fn(TypeTag<ALIAS>{});                               \
-    return true;                                        \
+#define IBMW_BENCH_DISPATCH_CASE(LBL, N, ALIAS, BYTES, FN) \
+  if ((BYTES) == (N)) {                                   \
+    (FN)(TypeTag<ALIAS>{});                               \
+    return true;                                          \
   }
-  IBMW_BENCH_PLAIN_FOR_EACH(IBMW_BENCH_DISPATCH_CASE)
+  IBMW_BENCH_PLAIN_FOR_EACH(IBMW_BENCH_DISPATCH_CASE, payload_bytes, fn)
 #undef IBMW_BENCH_DISPATCH_CASE
   return false;
 }
 
 // Static label suffix for a payload size (returns nullptr if unsupported).
 inline const char* PayloadSizeLabel(std::size_t payload_bytes) noexcept {
-#define IBMW_BENCH_LABEL_CASE(LBL, N, ALIAS) if (payload_bytes == (N)) return LBL;
-  IBMW_BENCH_PLAIN_FOR_EACH(IBMW_BENCH_LABEL_CASE)
+#define IBMW_BENCH_LABEL_CASE(LBL, N, ALIAS, BYTES) if ((BYTES) == (N)) return LBL;
+  IBMW_BENCH_PLAIN_FOR_EACH(IBMW_BENCH_LABEL_CASE, payload_bytes)
 #undef IBMW_BENCH_LABEL_CASE
   return nullptr;
 }

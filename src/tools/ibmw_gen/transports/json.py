@@ -274,7 +274,7 @@ def _gen_json_rpc_server_markerized_typesupport(
     name = mod["name"]
     service_name = mod["service_name"]
     methods = mod.get("methods", [])
-    helper_name = f"_IbmwJsonRpcServer{name}{service_name}Impl"
+    helper_name = f"IbmwJsonRpcServer{name}{service_name}Impl"
     types_include = _json_types_include(mod)
 
     registration_lines: list[str] = []

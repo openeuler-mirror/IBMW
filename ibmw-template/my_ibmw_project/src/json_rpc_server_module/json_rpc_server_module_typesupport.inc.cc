@@ -19,7 +19,7 @@
 
 namespace my_project {
 
-_IbmwJsonRpcServerJsonRpcServerModuleComputeServiceImpl::_IbmwJsonRpcServerJsonRpcServerModuleComputeServiceImpl(JsonRpcServerModule* owner)
+IbmwJsonRpcServerJsonRpcServerModuleComputeServiceImpl::IbmwJsonRpcServerJsonRpcServerModuleComputeServiceImpl(JsonRpcServerModule* owner)
     : ibmw::rpc::ServiceBase("json", "my_project.ComputeService"), owner_(owner) {
     ibmw::json::rpc::RegisterServiceFunc<ComputeRequest, ComputeResponse>(
         *this, "Compute",

@@ -973,7 +973,9 @@ bool ExactCallbackBegin() noexcept {
 }
 
 void ExactCallbackEnd() noexcept {
-  if (exact_callback_depth == 0 || --exact_callback_depth != 0) return;
+  if (exact_callback_depth == 0) return;
+  --exact_callback_depth;
+  if (exact_callback_depth != 0) return;
   exact_callback_admission.reset();
 }
 

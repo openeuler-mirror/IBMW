@@ -31,14 +31,14 @@ bool Parse(const std::string& s, uint64_t* out) {
     return false;
   }
 }
-bool ReadSelfStartTicks(uint64_t* t) {
+bool ReadSelfStartTicks(uint64_t* ticks) {
   std::ifstream f("/proc/self/stat");
   std::string s;
-  return std::getline(f, s) && Parse(s, t);
+  return std::getline(f, s) && Parse(s, ticks);
 }
-std::string Json(const std::string& v) {
+std::string Json(const std::string& value) {
   std::string r = "\"";
-  for (unsigned char c : v) {
+  for (unsigned char c : value) {
     if (c == '"' || c == '\\') {
       r += '\\';
       r += c;
@@ -53,22 +53,22 @@ std::string Json(const std::string& v) {
   }
   return r + '"';
 }
-bool WriteArtifact(std::ostream& out, const std::vector<Record>& rs, const std::string& run,
-                   const std::string& lane, const std::string& role, const std::string& sink,
+bool WriteArtifact(std::ostream& out, const std::vector<Record>& rs, const std::string& run_id,
+                   const std::string& lane, const std::string& role, const std::string& sink_id,
                    uint64_t pid, uint64_t ticks, const std::string& topic, bool complete) {
-  if (!out || run.empty() || lane.empty() || role.empty() || pid == 0 || ticks == 0) return false;
+  if (!out || run_id.empty() || lane.empty() || role.empty() || pid == 0 || ticks == 0) return false;
   for (auto& r : rs) {
     if (!r.origin_send_ns || r.receive_ns < r.origin_send_ns) return false;
-    out << "{\"schema\":\"" << kSchema << "\",\"kind\":\"record\",\"run_id\":" << Json(run)
-        << ",\"lane\":" << Json(lane) << ",\"role\":" << Json(role) << ",\"sink_id\":" << Json(sink)
+    out << "{\"schema\":\"" << kSchema << "\",\"kind\":\"record\",\"run_id\":" << Json(run_id)
+        << ",\"lane\":" << Json(lane) << ",\"role\":" << Json(role) << ",\"sink_id\":" << Json(sink_id)
         << ",\"pid\":" << pid << ",\"start_ticks\":" << ticks << ",\"seq\":" << r.seq
         << ",\"origin_send_ns\":" << r.origin_send_ns
         << ",\"relay_receive_ns\":" << r.relay_receive_ns << ",\"receive_ns\":" << r.receive_ns
         << ",\"latency_ns\":" << r.receive_ns - r.origin_send_ns << ",\"topic\":" << Json(topic)
         << ",\"type\":\"" << kType << "\",\"payload_bytes\":4096,\"valid\":true}\n";
   }
-  out << "{\"schema\":\"" << kSchema << "\",\"kind\":\"completion\",\"run_id\":" << Json(run)
-      << ",\"lane\":" << Json(lane) << ",\"role\":" << Json(role) << ",\"sink_id\":" << Json(sink)
+  out << "{\"schema\":\"" << kSchema << "\",\"kind\":\"completion\",\"run_id\":" << Json(run_id)
+      << ",\"lane\":" << Json(lane) << ",\"role\":" << Json(role) << ",\"sink_id\":" << Json(sink_id)
       << ",\"pid\":" << pid << ",\"start_ticks\":" << ticks << ",\"record_count\":" << rs.size()
       << ",\"topic\":" << Json(topic) << ",\"type\":\"" << kType
       << "\",\"payload_bytes\":4096,\"complete\":" << (complete ? "true" : "false") << "}\n";

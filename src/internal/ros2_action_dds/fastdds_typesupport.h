@@ -55,7 +55,7 @@
 
 namespace ibmw::internal::ros2_action_dds {
 
-static constexpr auto kActionCdrType =
+inline constexpr auto kActionCdrType =
 #if defined(FASTCDR_VERSION_MAJOR) && (FASTCDR_VERSION_MAJOR >= 2)
     eprosima::fastcdr::DDS_CDR;
 #else

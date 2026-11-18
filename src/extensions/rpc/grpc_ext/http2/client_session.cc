@@ -175,26 +175,24 @@ int OnHeaderCallback(nghttp2_session* session, const nghttp2_frame* frame, const
               LoggableHeaderValue(std::string_view(reinterpret_cast<const char*>(name), name_len),
                                   std::string_view(reinterpret_cast<const char*>(value), value_len)));
   auto* client_session = static_cast<ClientSession*>(user_data);
-  switch (frame->hd.type) {
-    case NGHTTP2_HEADERS:
-      auto stream = client_session->FindStream(frame->hd.stream_id);
-      if (!stream) {
-        return 0;
-      }
-      auto response = stream->GetResponse();
-      auto name_view = std::string_view(reinterpret_cast<const char*>(name), name_len);
-      auto value_view = std::string_view(reinterpret_cast<const char*>(value), value_len);
-      if (name_len == kHeaderNameStatus.size() && name_view == kHeaderNameStatus) {
-        response->SetHttpStatus(static_cast<HttpStatus>(std::stoi(std::string(value_view))));
+  if (frame->hd.type == NGHTTP2_HEADERS) {
+    auto stream = client_session->FindStream(frame->hd.stream_id);
+    if (!stream) {
+      return 0;
+    }
+    auto response = stream->GetResponse();
+    auto name_view = std::string_view(reinterpret_cast<const char*>(name), name_len);
+    auto value_view = std::string_view(reinterpret_cast<const char*>(value), value_len);
+    if (name_len == kHeaderNameStatus.size() && name_view == kHeaderNameStatus) {
+      response->SetHttpStatus(static_cast<HttpStatus>(std::stoi(std::string(value_view))));
+    } else {
+      // Attention: This is only suitable for grpc which must send trailers.
+      if (frame->hd.flags & NGHTTP2_FLAG_END_STREAM) {
+        response->AddTrailer(name_view, value_view);
       } else {
-        // Attention: This is only suitable for grpc which must send trailers.
-        if (frame->hd.flags & NGHTTP2_FLAG_END_STREAM) {
-          response->AddTrailer(name_view, value_view);
-        } else {
-          response->AddHeader(name_view, value_view);
-        }
+        response->AddHeader(name_view, value_view);
       }
-      break;
+    }
   }
 
   return 0;

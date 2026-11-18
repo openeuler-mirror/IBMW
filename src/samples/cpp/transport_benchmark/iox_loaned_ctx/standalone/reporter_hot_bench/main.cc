@@ -24,7 +24,7 @@
 #include <iostream>
 #include <string>
 #include <string_view>
-#include <time.h>
+#include <ctime>
 
 #include "extension_api/ibmw_reporter_v1.h"
 #ifdef IBMW_ENABLE_CORE_METRICS

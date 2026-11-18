@@ -862,10 +862,10 @@ std::optional<uint64_t> ExtractSimTime(
       }
       const int64_t seconds = clock.at("sec").get<int64_t>();
       const uint64_t nanoseconds = clock.at("nanosec").get<uint64_t>();
-      if (seconds < 0 || nanoseconds >= 1000000000ull) {
+      if (seconds < 0 || nanoseconds >= 1000000000ULL) {
         return std::nullopt;
       }
-      return static_cast<uint64_t>(seconds) * 1000000000ull + nanoseconds;
+      return static_cast<uint64_t>(seconds) * 1000000000ULL + nanoseconds;
     } catch (const std::exception&) {
       return std::nullopt;
     }
@@ -885,7 +885,7 @@ std::optional<uint64_t> ExtractSimTime(
     if (seconds < 0 || nanoseconds >= 1000000000u) {
       return std::nullopt;
     }
-    return static_cast<uint64_t>(seconds) * 1000000000ull + nanoseconds;
+    return static_cast<uint64_t>(seconds) * 1000000000ULL + nanoseconds;
   }
   return std::nullopt;
 }
@@ -1619,8 +1619,8 @@ class PlayerOwnedPublisherRegistry {
 };
 
 std::string FormatDuration(uint64_t nanoseconds) {
-  const uint64_t seconds = nanoseconds / 1000000000ull;
-  const uint64_t remainder = nanoseconds % 1000000000ull;
+  const uint64_t seconds = nanoseconds / 1000000000ULL;
+  const uint64_t remainder = nanoseconds % 1000000000ULL;
   std::ostringstream output;
   output << seconds << '.' << std::setw(9) << std::setfill('0') << remainder
          << 's';

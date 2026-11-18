@@ -423,7 +423,7 @@ def _gen_ros2_rpc_server_markerized_typesupport(
         else f'"{svc}.ibmw_rpc.srv.h"'
     )
     override_name = f"Handle{svc}" if use_imported_srv_adapter else svc
-    helper_name = f"_IbmwRos2RpcServer{name}{svc}SyncServiceImpl"
+    helper_name = f"IbmwRos2RpcServer{name}{svc}SyncServiceImpl"
     handler_name = f"Handle{svc}"
     handler_marker = _ros2_rpc_server_method_marker(svc)
     handler_begin = _format_marker_anchor(handler_marker, "BEGIN")

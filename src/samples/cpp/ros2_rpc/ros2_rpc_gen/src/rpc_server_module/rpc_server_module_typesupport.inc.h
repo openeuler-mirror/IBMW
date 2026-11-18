@@ -23,10 +23,10 @@ namespace ros2_rpc_demo {
 
 class RpcServerModule;
 
-class _IbmwRos2RpcServerRpcServerModuleRosTestRpcSyncServiceImpl : public example_ros2::srv::RosTestRpcSyncService {
+class IbmwRos2RpcServerRpcServerModuleRosTestRpcSyncServiceImpl : public example_ros2::srv::RosTestRpcSyncService {
  public:
-  explicit _IbmwRos2RpcServerRpcServerModuleRosTestRpcSyncServiceImpl(RpcServerModule* owner) : owner_(owner) {}
-  ~_IbmwRos2RpcServerRpcServerModuleRosTestRpcSyncServiceImpl() override = default;
+  explicit IbmwRos2RpcServerRpcServerModuleRosTestRpcSyncServiceImpl(RpcServerModule* owner) : owner_(owner) {}
+  ~IbmwRos2RpcServerRpcServerModuleRosTestRpcSyncServiceImpl() override = default;
 
   ibmw::rpc::Status RosTestRpc(
       ibmw::rpc::ContextRef ctx,
@@ -43,7 +43,7 @@ class _IbmwRos2RpcServerRpcServerModuleRosTestRpcSyncServiceImpl : public exampl
   do {                                                                       \
     core_ = (core_expr);                                                      \
     try {                                                                    \
-      service_ptr_ = std::make_shared<_IbmwRos2RpcServerRpcServerModuleRosTestRpcSyncServiceImpl>(this);                   \
+      service_ptr_ = std::make_shared<IbmwRos2RpcServerRpcServerModuleRosTestRpcSyncServiceImpl>(this);                   \
       bool ret = core_.GetService().RegisterService(service_ptr_.get());      \
       MW_REQUIRE(ret, "Register ROS2 RPC service failed.");                  \
       MW_INFO("Register service succeeded.");                                \
@@ -58,6 +58,6 @@ class _IbmwRos2RpcServerRpcServerModuleRosTestRpcSyncServiceImpl : public exampl
       ibmw::rpc::ContextRef ctx,                                              \
       const example_ros2::srv::RosTestRpc_Request& req,                                               \
       example_ros2::srv::RosTestRpc_Response& rsp);                                                   \
-  std::shared_ptr<_IbmwRos2RpcServerRpcServerModuleRosTestRpcSyncServiceImpl> service_ptr_;
+  std::shared_ptr<IbmwRos2RpcServerRpcServerModuleRosTestRpcSyncServiceImpl> service_ptr_;
 
 #define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name) /* defined in inc.cc */

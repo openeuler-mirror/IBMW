@@ -18,7 +18,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <fcntl.h>
-#include <signal.h>
+#include <csignal>
 #include <sys/stat.h>
 #include <unistd.h>
 

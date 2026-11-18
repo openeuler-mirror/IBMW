@@ -42,7 +42,7 @@
 #endif
 
 #include <errno.h>
-#include <signal.h>
+#include <csignal>
 #include <ucontext.h>
 #include <unistd.h>
 #include <cstdint>

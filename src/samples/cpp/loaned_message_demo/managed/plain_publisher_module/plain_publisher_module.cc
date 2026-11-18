@@ -126,7 +126,7 @@ void PlainPublisherModule::PublishLoop() {
 
 void PlainPublisherModule::PrintStatistics() {
   uint64_t total = zero_copy_count_ + fallback_count_;
-  double ratio = total > 0 ? (double)zero_copy_count_ / total * 100.0 : 0.0;
+  double ratio = total > 0 ? static_cast<double>(zero_copy_count_) / total * 100.0 : 0.0;
 
   MW_INFO("========== Zero-Copy Statistics (Plain) ==========");
   MW_INFO("Total published: {}", publish_count_);

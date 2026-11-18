@@ -94,7 +94,7 @@ bool SubscriberModule::Setup(ibmw::Runtime core) {
           core_.GetTransport().GetSubscriber(topic),                      \
           [this](const std::shared_ptr<const type>& message) {             \
             if (message && *message == fixture()) {                       \
-              mask_.fetch_or(1u << bit);                                  \
+              mask_.fetch_or(1u << (bit));                                \
             }                                                             \
           })) {                                                           \
     return false;                                                         \

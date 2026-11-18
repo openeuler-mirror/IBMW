@@ -32,7 +32,7 @@ inline ibmw::rpc::Status _ibmw_ros2_rpc_server_marshalling_helper_ros_test_rpc(
   // IBMW_RPC_SERVER_HANDLER_BODY_ROS_TEST_RPC_END
 }
 
-ibmw::rpc::Status _IbmwRos2RpcServerRpcServerModuleRosTestRpcSyncServiceImpl::RosTestRpc(
+ibmw::rpc::Status IbmwRos2RpcServerRpcServerModuleRosTestRpcSyncServiceImpl::RosTestRpc(
     ibmw::rpc::ContextRef ctx,
     const example_ros2::srv::RosTestRpc_Request& req,
     example_ros2::srv::RosTestRpc_Response& rsp) {

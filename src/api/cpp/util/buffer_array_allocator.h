@@ -113,9 +113,10 @@ class FlatBufferArrayAllocator {
   const ibmw_buffer_array_allocator_t* NativeHandle() const { return &base_; }
 
   static bool Reserve(ibmw_buffer_array_t* buffer_array, size_t new_cap) {
-    // C ABI contract: never shrink, and leave the array unchanged on failure
-    // (a too large new_cap throws bad_array_new_length, caught below).
+    // C ABI contract: never shrink, and leave the array unchanged on failure.
     if (new_cap <= buffer_array->capacity) return true;
+    if (new_cap > SIZE_MAX / sizeof(ibmw_buffer_t)) [[unlikely]]
+      return false;
 
     ibmw_buffer_t* cur_data = buffer_array->data;
     try {

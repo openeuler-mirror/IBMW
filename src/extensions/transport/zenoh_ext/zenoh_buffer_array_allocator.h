@@ -36,6 +36,9 @@ class ZenohBufferArrayAllocator {
   const ibmw_buffer_array_allocator_t* NativeHandle() const { return &base_; }
 
   bool Reserve(ibmw_buffer_array_t* buffer_array, size_t new_cap) {
+    if (new_cap > SIZE_MAX / sizeof(ibmw_buffer_t)) [[unlikely]]
+      return false;
+
     ibmw_buffer_t* cur_data = buffer_array->data;
 
     buffer_array->data = new ibmw_buffer_t[new_cap];
@@ -71,7 +74,8 @@ class ZenohBufferArrayAllocator {
                               ? kInitCapacitySzie
                               : (buffer_array->capacity << 1);
 
-    Reserve(buffer_array, new_capacity);
+    if (!Reserve(buffer_array, new_capacity)) [[unlikely]]
+      return ibmw_buffer_t{nullptr, 0};
 
     return (buffer_array->data[buffer_array->len++] = ibmw_buffer_t{data, size});
   }

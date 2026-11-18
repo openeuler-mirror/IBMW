@@ -44,12 +44,10 @@ constexpr std::string_view kTopic = "dds_bench_loaned_topic";
 // just passes ibmw_topic straight through, which would miss our
 // "_native_<type>" registration.
 //
-// Mirrors the encoding rule in
-//   DdsTransportDriver::GetDdsTopicName():
-//     std::replace(name.begin(), name.end(), ':', '_');
-//     std::replace(name.begin(), name.end(), '.', '_');
-//     return ibmw_topic + "_native_" + name;
-// where name is the full msg_type (i.e. "dds:" + DdsTypeName<T>::get()).
+// Mirrors the encoding rule in DdsTransportDriver::GetDdsTopicName(): every
+// ':' and '.' in the type name becomes '_', and the result is appended to
+// the IBMW topic after "_native_". The type name is the full msg_type
+// (i.e. "dds:" + DdsTypeName<T>::get()).
 inline std::string ResolveDdsTopicName(const std::string& msg_type) {
   std::string encoded = msg_type;
   std::replace(encoded.begin(), encoded.end(), ':', '_');

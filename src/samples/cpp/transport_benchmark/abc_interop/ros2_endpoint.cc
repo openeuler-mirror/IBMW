@@ -183,7 +183,7 @@ int Run(const Options& o, int argc, char** argv) {
   }
   if (o.role == "sub") {
     std::cout << stats.ToHumanString() << "\n";
-    uint64_t unique = 0; for (bool v : seen) unique += v ? 1 : 0;
+    unique = 0; for (bool v : seen) unique += v ? 1 : 0;
     const uint64_t missing = o.count > unique ? o.count - unique : 0;
     const bool valid = unique == o.count && received == o.count && duplicate == 0 &&
                        out_of_order == 0 && invalid_payload == 0 && invalid_timestamp == 0;

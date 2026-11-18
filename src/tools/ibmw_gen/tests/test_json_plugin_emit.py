@@ -358,7 +358,7 @@ apps: []
         self.assertIn("#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name)", inc_h)
         self.assertIn("IBMW_TS_RPC_SERVER_HANDLER_IMPL(", inc_cc)
         self.assertIn("std::unique_ptr<ibmw::rpc::ServiceBase> service_;", inc_h)
-        self.assertIn("explicit _IbmwJsonRpcServerdemo_json_rpc_serverDemoServiceImpl(demo_json_rpc_server* owner);", inc_h)
+        self.assertIn("explicit IbmwJsonRpcServerdemo_json_rpc_serverDemoServiceImpl(demo_json_rpc_server* owner);", inc_h)
         self.assertIn("namespace ibmw::demo {", inc_cc)
         self.assertIn("owner_->HandleAdd(req, rsp);", inc_cc)
         # GEN-001: handlers are plain functions; a // marker anchor inside a

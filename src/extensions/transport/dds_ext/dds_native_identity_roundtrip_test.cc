@@ -43,7 +43,7 @@
 #include <cstring>
 #include <dlfcn.h>
 #include <iostream>
-#include <limits.h>
+#include <climits>
 #include <memory>
 #include <mutex>
 #include <string>

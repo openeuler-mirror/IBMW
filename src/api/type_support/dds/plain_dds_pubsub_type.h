@@ -140,7 +140,7 @@ class PlainDdsPubSubType : public eprosima::fastdds::dds::TopicDataType {
   // TopicDataType (TypeSupport.hpp:243 + TopicDataType.hpp:303). The
   // default impl returns false, which silently demotes the QoS request
   // (writer_qos.data_sharing().automatic()) to SharedMemoryTransport --
-  // exactly the trap the 6.2.7.5 audit hit. sizeof(T) is a compile-time
+  // exactly the trap an earlier transport audit hit. sizeof(T) is a compile-time
   // constant for every IBMW_DDS_PLAIN_TYPE, so the type is literally
   // bounded by m_typeSize.
   bool is_bounded() const override { return true; }

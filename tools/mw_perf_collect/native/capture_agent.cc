@@ -51,8 +51,6 @@
 #include <unistd.h>
 #include <vector>
 
-extern char** environ;
-
 namespace {
 constexpr size_t kMaxResult = 32768;
 constexpr uint64_t kMaxMember = 32ULL * 1024 * 1024;
@@ -325,7 +323,7 @@ bool Hex64(const std::string&s)
 }
 bool EnvName(const std::string&s)
 {
-  if (!Ascii(s, 128) || (!isalpha((unsigned char)s[0]) && s[0] != '_'))
+  if (!Ascii(s, 128) || (!isalpha(static_cast<unsigned char>(s[0])) && s[0] != '_'))
   {
     return false;
   }
@@ -808,7 +806,7 @@ bool DiscoverDescendants(pid_t leader, std::map<pid_t, uint64_t>*known)
   std::vector<ProcessIdentity> processes;
   while (auto*e = readdir(d))
   {
-    if (!isdigit((unsigned char)e->d_name[0]))
+    if (!isdigit(static_cast<unsigned char>(e->d_name[0])))
     {
       continue;
     }
@@ -1389,7 +1387,7 @@ std::string TreeHash(const std::vector<File>&fs)
 }
 void Octal(char*p, size_t n, uint64_t v)
 {
-  snprintf(p, n, "%0*llo", int(n - 1), (unsigned long long)v);
+  snprintf(p, n, "%0*llo", static_cast<int>(n - 1), static_cast<unsigned long long>(v));
 }
 bool TarHeader(int fd, const std::string&name, uint64_t size, Deadline deadline)
 {
