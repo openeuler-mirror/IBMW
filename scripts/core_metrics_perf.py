@@ -66,6 +66,7 @@ COUNTER_TOPIC="iox_bench_ctx_topic"
 COUNTER_DRIVER="iceoryx"
 # Lane hook into run_trial; None here, so this lane's trials never call it.
 TRIAL_OBSERVER=None
+_RESUME_DUPLICATE_COUNT=0
 
 class InvalidTrial(RuntimeError): pass
 
@@ -593,7 +594,7 @@ def topology():
         online_path=Path(f"/sys/devices/system/cpu/cpu{c}/online")
         is_online=not online_path.exists() or online_path.read_text().strip()=="1"; online.append(is_online)
         base=Path(f"/sys/devices/system/cpu/cpu{c}/topology")
-        def val(name): return (base/name).read_text().strip()
+        def val(name, base=base): return (base/name).read_text().strip()
         sib=set(int(x) for part in val("thread_siblings_list").split(",") for x in (range(*([int(y) for y in part.split("-")]+[int(part.split("-")[0])+1])) if "-" in part else [int(part)]))
         sibling_sets.append(sib)
         entries.append({"cpu":c,"package":val("physical_package_id"),"die":val("die_id") if (base/"die_id").exists() else "0","core":val("core_id"),"siblings":sorted(sib)})
@@ -1116,7 +1117,7 @@ def _main():
         if not out.is_dir():raise SystemExit("--skip-build requires pre-existing evidence")
         topo=topology()
         try:builds=verify_resume_evidence(out,topo,scope) if a.resume else verify_provenance(out,topo,scope)
-        except (OSError,ValueError,json.JSONDecodeError,tarfile.TarError,KeyError,TypeError) as e:raise SystemExit(f"--skip-build evidence verification failed: {e}")
+        except (OSError,ValueError,tarfile.TarError,KeyError,TypeError) as e:raise SystemExit(f"--skip-build evidence verification failed: {e}")
         plan=json.loads((out/"plan.json").read_text());orders=[tuple(x) for x in plan["orders"]];micro_orders=[tuple(x) for x in plan["micro"]["orders"]]
     else:
         if out.exists() and any(out.iterdir()):raise SystemExit("refusing to modify non-empty evidence directory")
@@ -1159,7 +1160,7 @@ def _main():
             e2e,micro=_resume_trials(out,builds,orders,micro_orders,a.e2e_only)
             summary=e2e_only_summary(e2e,load) if a.e2e_only else lossless_v2_summary(e2e,micro,load)
             write_summary(out,summary);print(json.dumps(summary,indent=2));return verdict_exit_code(summary["verdict"])
-        except (OSError,ValueError,json.JSONDecodeError,KeyError,TypeError) as e:
+        except (OSError,ValueError,KeyError,TypeError) as e:
             raise SystemExit(f"--resume evidence verification failed: {e}")
     probes=[]
     for i in range(3):

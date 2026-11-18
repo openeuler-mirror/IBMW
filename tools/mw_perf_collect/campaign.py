@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import hashlib
 import io
-import json
 import os
 import re
 import secrets
@@ -449,7 +448,7 @@ def _tar_bytes(manifest_bytes: bytes, files: dict[str, bytes]) -> bytes:
                 name = "payload/" + _canonical_payload_path(relative)
                 data = files[relative]
                 archive.addfile(_tar_info(name, len(data)), io.BytesIO(data))
-    except (ValueError, UnicodeError) as exc:
+    except ValueError as exc:
         raise ValueError("payload path cannot be represented safely in USTAR") from exc
     return output.getvalue()
 
@@ -748,7 +747,7 @@ def validate_companion_object(object_path: Path,
                     payloads[relative] = data
                 else:
                     codes.add("CAMPAIGN_TAR_EXTRA")
-    except (tarfile.TarError, OSError, EOFError, ValueError, UnicodeError):
+    except (tarfile.TarError, OSError, EOFError, ValueError):
         return _result(codes | {"CAMPAIGN_TAR_FORMAT"}, None, None)
 
     if manifest_bytes is None:
@@ -759,7 +758,7 @@ def validate_companion_object(object_path: Path,
             manifest = value
         else:
             codes.add("CAMPAIGN_MANIFEST_SCHEMA")
-    except (ValueError, UnicodeError, json.JSONDecodeError):
+    except ValueError:
         codes.add("CAMPAIGN_MANIFEST_JSON")
     if manifest is None:
         return _result(codes, None, None)
@@ -769,11 +768,11 @@ def validate_companion_object(object_path: Path,
             (Path(__file__).parent / "schemas/evidence-companion-bundle.schema.v1.json").read_bytes())
         if not isinstance(schema, dict) or _schema_errors(manifest, schema):
             codes.add("CAMPAIGN_MANIFEST_SCHEMA")
-    except (OSError, ValueError, UnicodeError, json.JSONDecodeError):
+    except (OSError, ValueError):
         codes.add("CAMPAIGN_SCHEMA_UNAVAILABLE")
     try:
         canonical_manifest = _canonical_json_bytes(manifest, newline=True)
-    except (TypeError, ValueError, UnicodeError):
+    except (TypeError, ValueError):
         return _result(codes | {"CAMPAIGN_MANIFEST_UNICODE"}, None, manifest)
     if manifest_bytes != canonical_manifest:
         codes.add("CAMPAIGN_MANIFEST_CANONICAL")
@@ -785,7 +784,7 @@ def validate_companion_object(object_path: Path,
             for relative, data in sorted(payloads.items(), key=lambda item: item[0].encode("utf-8"))
         ]
         tree_sha256 = _hash(_TREE_DOMAIN + _canonical_json_bytes(entries))
-    except (TypeError, ValueError, UnicodeError):
+    except (TypeError, ValueError):
         return _result(codes | {"CAMPAIGN_TAR_PATH"}, None, manifest)
     if not payloads:
         codes.add("CAMPAIGN_PAYLOAD_EMPTY")
@@ -835,7 +834,7 @@ def validate_companion_object(object_path: Path,
 def _campaign_schema(name: str) -> dict[str, Any]:
     try:
         value = strict_json_loads((Path(__file__).parent / "schemas" / name).read_bytes())
-    except (OSError, ValueError, UnicodeError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:
         raise ValueError(f"campaign schema unavailable: {name}") from exc
     if not isinstance(value, dict):
         raise ValueError(f"campaign schema is not an object: {name}")
@@ -1065,8 +1064,7 @@ def validate_exact_anchor_companion(
                 "evidence_manifest_sha256": descriptor["evidence_manifest_sha256"],
                 "evidence_contract": descriptor["evidence_contract"],
                 "build_identity_sha256": descriptor["build_identity_sha256"]}
-    except (KeyError, OSError, tarfile.TarError, EOFError, ValueError, TypeError,
-            UnicodeError, json.JSONDecodeError):
+    except (KeyError, OSError, tarfile.TarError, EOFError, ValueError, TypeError):
         return {"valid": False, "failure_codes": ["EXACT_ANCHOR_PAYLOAD"],
                 "descriptor": generic.get("descriptor")}
 
@@ -1603,7 +1601,7 @@ def validate_campaign(campaign_root: Path, *, object_store: Path,
             raise ValueError("campaign checks are invalid")
         return {"valid": True, "failure_codes": [], "manifest": manifest,
                 "validation": validation, "seal": seal}
-    except (OSError, ValueError, TypeError, KeyError, UnicodeError, json.JSONDecodeError):
+    except (OSError, ValueError, TypeError, KeyError):
         codes.add("CAMPAIGN_INVALID")
         return {"valid": False, "failure_codes": sorted(codes), "manifest": manifest,
                 "validation": validation, "seal": seal}

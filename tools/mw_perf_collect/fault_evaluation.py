@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import hashlib
 import io
-import json
 import os
 import re
 import shutil
@@ -213,7 +212,7 @@ def _read_relative(root_fd: int, relative: str) -> bytes:
 def _strict_object(data: bytes, label: str) -> dict[str, Any]:
     try:
         value = strict_json_loads(data)
-    except (ValueError, UnicodeError, json.JSONDecodeError) as exc:
+    except ValueError as exc:
         raise ValueError(f"{label} is not strict JSON") from exc
     if not isinstance(value, dict):
         raise ValueError(f"{label} must be an object")
@@ -259,7 +258,7 @@ def _baseline_metadata_bytes(root_raw: bytes, evidence_raw: bytes, contract_raw:
     contract_hash = _digest(contract_raw)
     try:
         _trusted_contract, trusted_raw = core._trusted_p0a_contract(version)
-    except (OSError, ValueError, UnicodeError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:
         raise ValueError("anchor registration contract is not trusted") from exc
     if (not isinstance(run_id, str) or not run_id or evidence.get("run_id") != run_id
             or evidence.get("registration_contract_ref") != _CONTRACT_REF
@@ -539,7 +538,7 @@ def validate_evidence_tamper_companion(
             "evidence_contract": bound["registration_contract"],
         }
         anchors["anchor"] = dict(anchors)
-    except (OSError, tarfile.TarError, UnicodeError, json.JSONDecodeError, KeyError,
+    except (OSError, tarfile.TarError, KeyError,
             TypeError, ValueError):
         codes.add(_SEMANTICS_CODE)
     return {"valid": not codes, "failure_codes": sorted(codes),

@@ -16,7 +16,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field as dataclass_field
 import json
 import os
 import re
@@ -196,8 +196,8 @@ class Ros2Dependency:
 @dataclass(frozen=True)
 class Ros2MessageIR:
     name: str
-    fields: list[Ros2Field] = field(default_factory=list)
-    constants: list[Ros2Constant] = field(default_factory=list)
+    fields: list[Ros2Field] = dataclass_field(default_factory=list)
+    constants: list[Ros2Constant] = dataclass_field(default_factory=list)
 
     @property
     def external_refs(self) -> list[str]:
@@ -220,7 +220,7 @@ class Ros2InterfaceIR:
     package: str
     type_path: str
     messages: list[Ros2MessageIR]
-    dependencies: list[Ros2Dependency] = field(default_factory=list)
+    dependencies: list[Ros2Dependency] = dataclass_field(default_factory=list)
 
 
 def parse_interface_file(

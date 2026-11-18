@@ -32,7 +32,7 @@ def main(description=None):
 
     if args.command == 'gen':
         generator = GenCommand()
-        generator.main(args=args)
+        return generator.main(args=args)
     else:
         parser.print_help()
         return 0

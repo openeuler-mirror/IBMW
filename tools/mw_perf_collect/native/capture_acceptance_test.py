@@ -695,8 +695,8 @@ def memory_error_cases(root, result):
     request = expected_request(root)
     for target in ("_read_bound_archive", "_materialize_and_validate"):
         original = getattr(ohos_capture, target)
-        def out_of_memory(*_args, **_kwargs):
-            raise MemoryError(f"injected at {target}")
+        def out_of_memory(*_args, _target=target, **_kwargs):
+            raise MemoryError(f"injected at {_target}")
         setattr(ohos_capture, target, out_of_memory)
         try:
             try:

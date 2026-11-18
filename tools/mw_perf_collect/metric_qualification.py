@@ -15,7 +15,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import shutil
 import secrets
@@ -58,7 +57,7 @@ def _trusted_declaration() -> tuple[dict[str, Any], bytes]:
     try:
         raw = path.read_bytes()
         value = strict_json_loads(raw)
-    except (OSError, ValueError, UnicodeError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:
         raise ValueError("metric qualification declaration is unavailable") from exc
     if not isinstance(value, dict) or raw != _canonical(value):
         raise ValueError("metric qualification declaration is not canonical")
@@ -77,7 +76,7 @@ def load_trusted_external_root(registry_path: Path, *,
         value = strict_json_loads(raw)
         schema = strict_json_loads((Path(__file__).parent / "schemas" /
                                     "trusted-external-roots.schema.v1.json").read_bytes())
-    except (OSError, ValueError, UnicodeError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:
         raise ValueError("trusted external-root registry is unavailable") from exc
     if (not isinstance(value, dict) or not isinstance(schema, dict)
             or raw != _canonical(value) or core._schema_errors(value, schema)):
@@ -465,8 +464,7 @@ def validate_metric_qualification(path: Path, *, campaign_root: Path,
                 "seal": seal, "metric_availability": "supported",
                 "valid_for_metric": True, "valid_for_comparison": False,
                 "publication": "content-sealed/read-only"}
-    except (KeyError, OSError, TypeError, ValueError, UnicodeError,
-            json.JSONDecodeError):
+    except (KeyError, OSError, TypeError, ValueError):
         return {"valid": False, "failure_codes": ["METRIC_QUALIFICATION_INVALID"],
                 "metric_availability": "unsupported", "valid_for_metric": False,
                 "valid_for_comparison": False}

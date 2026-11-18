@@ -152,7 +152,7 @@ def _canonical_request(expected: dict[str, Any]) -> bytes:
     try:
         return json.dumps(expected, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
                           allow_nan=False).encode("ascii")
-    except (UnicodeEncodeError, ValueError) as error:
+    except ValueError as error:
         raise CaptureSemanticError("expected request is not canonical-agent compatible") from error
 
 
@@ -413,7 +413,7 @@ def _materialize_and_validate(files: dict[str, bytes], manifest: dict[str, Any],
                 registration_contract_version=contract_version)
             dds_trace.confirm_directory_unchanged(dirfd, stable_files)
             return trace_result
-        except (OSError, ValueError, UnicodeError, json.JSONDecodeError, KeyError) as error:
+        except (OSError, ValueError, KeyError) as error:
             if isinstance(error, CaptureSemanticError):
                 raise
             raise CaptureSemanticError("imported trace semantic validation failed") from error

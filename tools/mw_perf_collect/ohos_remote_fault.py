@@ -81,7 +81,7 @@ def _schema(value: Mapping[str, Any], name: str) -> None:
 def _object(raw: bytes, label: str) -> dict[str, Any]:
     try:
         value = strict_json_loads(raw)
-    except (ValueError, UnicodeError, json.JSONDecodeError) as exc:
+    except ValueError as exc:
         raise OhosRemoteFaultError(f"{label} is invalid JSON") from exc
     if not isinstance(value, dict) or raw != _canonical(value):
         raise OhosRemoteFaultError(f"{label} must be a canonical JSON object")
@@ -568,7 +568,7 @@ def validate_ohos_remote_fault_companion(
             raise OhosRemoteFaultError("OHOS remote fault descriptor binding is invalid")
         return _validation_result(valid=True, failure_codes=[], descriptor=descriptor,
                                   report=report)
-    except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
+    except (OSError, ValueError, TypeError, KeyError):
         return _validation_result(
             valid=False, failure_codes=["OHOS_REMOTE_FAULT_AUTHORITY"],
             descriptor=generic.get("descriptor"))

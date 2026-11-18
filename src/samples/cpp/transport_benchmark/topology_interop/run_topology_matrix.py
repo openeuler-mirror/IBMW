@@ -95,8 +95,12 @@ def main():
             if config_dir is not None:
                 cmd += ['--config', str(config_dir / config_name)]
         f = out.open('w')
-        q = subprocess.Popen(cmd, env=base_env, stdout=f, stderr=subprocess.STDOUT,
-                             cwd=pathlib.Path(a.endpoint).resolve().parent)
+        try:
+            q = subprocess.Popen(cmd, env=base_env, stdout=f, stderr=subprocess.STDOUT,
+                                 cwd=pathlib.Path(a.endpoint).resolve().parent)
+        except BaseException:
+            f.close()
+            raise
         procs.append((q, f))
         return q
 

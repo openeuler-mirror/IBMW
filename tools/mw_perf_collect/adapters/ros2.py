@@ -69,9 +69,9 @@ def latency_artifact_snapshot(value: Any) -> dict[str, Any]:
     if path is None:
         return {"exists": False, "path": None}
     try:
-        stat = path.stat()
-        return {"exists": path.is_file(), "path": str(path), "mtime_ns": stat.st_mtime_ns,
-                "size": stat.st_size, "inode": stat.st_ino,
+        path_info = path.stat()
+        return {"exists": path.is_file(), "path": str(path), "mtime_ns": path_info.st_mtime_ns,
+                "size": path_info.st_size, "inode": path_info.st_ino,
                 "content_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
     except OSError:
         return {"exists": False, "path": str(path)}
@@ -109,7 +109,7 @@ def validate_latency_artifact(path: Path, *, expected_run_id: str | None = None,
             continue
         try:
             record = strict_json_loads(line)
-        except (json.JSONDecodeError, ValueError) as exc:
+        except ValueError as exc:
             errors.append(f"line {number}: invalid JSON: {exc}")
             continue
         if not isinstance(record, dict):
@@ -546,7 +546,7 @@ class Ros2Adapter:
             return self._record(name, method="subprocess", availability="unsupported", detail="command timeout expired before command start")
         try:
             completed = self._run(list(args), capture_output=True, text=True, check=False, timeout=command_timeout, env=self._env)
-        except (FileNotFoundError, OSError, subprocess.TimeoutExpired) as exc:
+        except (OSError, subprocess.TimeoutExpired) as exc:
             return self._record(name, method="subprocess", availability="unsupported", detail=str(exc))
         if deadline is not None and time.monotonic() > deadline:
             return self._record(name, method="subprocess", availability="unsupported", detail="deadline expired before command completed")

@@ -189,7 +189,7 @@ def _read_bound_json(path_value: str | Path, label: str) -> tuple[dict[str, Any]
         os.close(fd)
     try:
         value = strict_json_loads(raw)
-    except (UnicodeError, ValueError, json.JSONDecodeError) as error:
+    except ValueError as error:
         raise OhosRegistrationError(f"{label} JSON is invalid") from error
     if not isinstance(value, dict):
         raise OhosRegistrationError(f"{label} JSON object required")

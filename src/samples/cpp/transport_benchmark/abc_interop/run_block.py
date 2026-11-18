@@ -117,7 +117,7 @@ def validate_status_schema(status):
     if unique_key is None: errors.append("status_missing_unique_measured")
     for key in ("valid", "received_measured", *ERROR_FIELDS):
         if key not in status: errors.append(f"status_missing_{key}")
-    if "valid" in status and type(status["valid"]) is not bool: errors.append("status_valid_not_boolean")
+    if "valid" in status and not isinstance(status["valid"], bool): errors.append("status_valid_not_boolean")
     for key in ((attempted_key,) if attempted_key else ()) + ("received_measured",) + ((unique_key,) if unique_key else ()) + ERROR_FIELDS:
         if key in status and (type(status[key]) is not int or status[key] < 0): errors.append(f"status_{key}_not_nonnegative_integer")
     return not errors, errors
@@ -129,7 +129,7 @@ def validate_publisher_status_schema(status):
     for key in ("completion", "attempted_total", "attempted_measured", "valid"):
         if key not in status: errors.append(f"publisher_status_missing_{key}")
     for key in ("completion", "valid"):
-        if key in status and type(status[key]) is not bool: errors.append(f"publisher_status_{key}_not_boolean")
+        if key in status and not isinstance(status[key], bool): errors.append(f"publisher_status_{key}_not_boolean")
     for key in ("attempted_total", "attempted_measured"):
         if key in status and (type(status[key]) is not int or status[key] < 0): errors.append(f"publisher_status_{key}_not_nonnegative_integer")
     return not errors, errors
@@ -262,7 +262,7 @@ def main():
             if a.lane=="A": env["ROS_DOMAIN_ID"]=str(a.domain); subcfg=pubcfg=[]
             else:
                 src=pathlib.Path(__file__).parent/"config"; sub=a.work/"subscriber.yaml"; pub=a.work/"publisher.yaml"; patch_yaml(src/"subscriber.yaml",sub,{"domain_id":a.domain}); patch_yaml(src/"publisher.yaml",pub,{"domain_id":a.domain}); subcfg=["--config",str(sub)]; pubcfg=["--config",str(pub)]
-            sf=(a.work/"subscriber.log").open("w"); pf=(a.work/"publisher.log").open("w"); logs=[sf,pf]; procs["subscriber"]=subprocess.Popen(base+["--role","sub","--csv",str(csv_path),"--status",str(status_path)]+subcfg,cwd=a.build,env=env,stdout=sf,stderr=subprocess.STDOUT); time.sleep(2); procs["publisher"]=subprocess.Popen(base+["--role","pub","--status",str(a.work/"publisher.status.json")]+pubcfg,cwd=a.build,env=env,stdout=pf,stderr=subprocess.STDOUT)
+            sf=(a.work/"subscriber.log").open("w"); logs.append(sf); pf=(a.work/"publisher.log").open("w"); logs.append(pf); procs["subscriber"]=subprocess.Popen(base+["--role","sub","--csv",str(csv_path),"--status",str(status_path)]+subcfg,cwd=a.build,env=env,stdout=sf,stderr=subprocess.STDOUT); time.sleep(2); procs["publisher"]=subprocess.Popen(base+["--role","pub","--status",str(a.work/"publisher.status.json")]+pubcfg,cwd=a.build,env=env,stdout=pf,stderr=subprocess.STDOUT)
             for name,timeout in (("publisher",45),("subscriber",10)):
                 try: procs[name].wait(timeout=timeout)
                 except subprocess.TimeoutExpired: timed_out=name; procs[name].kill(); procs[name].wait()

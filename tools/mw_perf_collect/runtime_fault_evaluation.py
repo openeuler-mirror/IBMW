@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import hashlib
 import io
-import json
 import os
 import shutil
 import tarfile
@@ -893,8 +892,7 @@ def validate_runtime_fault_companion(
                 or stored.get("production_build_identity_sha256") ==
                    stored.get("fault_build_identity_sha256")):
             raise ValueError("runtime matrix acceptance invariants are invalid")
-    except (KeyError, OSError, tarfile.TarError, EOFError, ValueError, TypeError,
-            json.JSONDecodeError, UnicodeError):
+    except (KeyError, OSError, tarfile.TarError, EOFError, ValueError, TypeError):
         codes.add("RUNTIME_FAULT_PAYLOAD")
         return {"valid": False, "failure_codes": sorted(codes), "descriptor": descriptor}
     return {

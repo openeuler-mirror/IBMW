@@ -126,7 +126,7 @@ def _schema_descriptor(filename: str, role: str, validation_mode: str) -> dict[s
             raise ValueError("schema $id is missing")
         descriptor.update({"schema_id": document["$id"],
                            "schema_sha256": hashlib.sha256(raw).hexdigest()})
-    except (OSError, UnicodeError, ValueError, TypeError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, TypeError) as exc:
         descriptor.update({"schema_id": None, "schema_sha256": None,
                            "failure_code": f"SCHEMA_AUDIT_{type(exc).__name__.upper()}"})
     return descriptor
@@ -230,7 +230,7 @@ def validate_ros2_preflight_schema(value: Any) -> list[str]:
     try:
         schema = strict_json_loads((Path(__file__).parent / "schemas/ros2-preflight.schema.v1.json").read_bytes())
         errors.extend(f"json_schema:{item}" for item in _schema_errors(value, schema))
-    except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, TypeError) as exc:
         return [f"schema_unavailable:{type(exc).__name__}"]
     required = ("pid", "ros2_command", "environment", "ros2_pkg_prefix", "process_identity", "process",
                 "ros2_tracing", "middleware_libraries", "required_runtime_libraries", "claims")
@@ -311,11 +311,11 @@ def proc_stat(pid: int) -> dict[str, Any] | None:
         # final ')' is the only reliable boundary before the state field.
         close = raw_stat.rfind(")")
         if close >= 0:
-            stat = raw_stat[close + 1:].split()
-            utime, stime, starttime, rss = stat[11], stat[12], stat[19], stat[21]
+            stat_fields = raw_stat[close + 1:].split()
+            utime, stime, starttime, rss = stat_fields[11], stat_fields[12], stat_fields[19], stat_fields[21]
         else:  # compatibility with synthetic/legacy fixtures
-            stat = raw_stat.split()
-            utime, stime, starttime, rss = stat[13], stat[14], stat[21], stat[23]
+            stat_fields = raw_stat.split()
+            utime, stime, starttime, rss = stat_fields[13], stat_fields[14], stat_fields[21], stat_fields[23]
         status = {x.split(":", 1)[0]: x.split(":", 1)[1].strip() for x in Path(f"/proc/{pid}/status").read_text().splitlines() if ":" in x}
         try:
             rollup = {x.split(":", 1)[0]: x.split(":", 1)[1].strip() for x in Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines() if ":" in x}
@@ -654,7 +654,7 @@ def _sampled_process_identities(run_dir: Path) -> set[tuple[int, int]] | None:
                             or isinstance(process.get("start_time_ticks"), bool)):
                         return None
                     identities.add((process["pid"], process["start_time_ticks"]))
-    except (OSError, ValueError, json.JSONDecodeError): return None
+    except (OSError, ValueError): return None
     return identities or None
 
 def _valid_runtime_images(value: Any, manifest: dict[str, Any], run_dir: Path) -> bool:
@@ -663,7 +663,7 @@ def _valid_runtime_images(value: Any, manifest: dict[str, Any], run_dir: Path) -
     try:
         data = evidence_path.read_bytes(); evidence = strict_json_loads(data)
         published = strict_json_loads((Path(__file__).parent/"schemas/result.schema.v1.json").read_bytes())
-    except (OSError, ValueError, json.JSONDecodeError): return False
+    except (OSError, ValueError): return False
     if not isinstance(evidence, dict):
         return False
     if (_schema_errors(value, published["properties"]["runtime_images"], published)
@@ -818,7 +818,7 @@ def _strict_jsonl_record_count(path: Path) -> int | None:
         try:
             if not isinstance(strict_json_loads(line), dict):
                 return None
-        except (ValueError, json.JSONDecodeError):
+        except ValueError:
             return None
     return len(lines)
 
@@ -887,7 +887,7 @@ def _remote_manifest_declaration(manifest: dict[str, Any], run_dir: Path) -> boo
     try:
         evidence = _strict_json(_secure_read(
             run_dir, "capability/p0a_evidence_manifest.json")[0])
-    except (OSError, ValueError, UnicodeError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return declared
     return declared or (isinstance(evidence, dict)
                         and evidence.get("registration_contract_version") ==
@@ -948,7 +948,7 @@ def _valid_jsonl(path: Path, kind: str) -> bool:
             return False
         try:
             record = strict_json_loads(line)
-        except (ValueError, json.JSONDecodeError):
+        except ValueError:
             return False
         if (not isinstance(record, dict) or not isinstance(record.get("timestamp"), (int, float))
                 or isinstance(record.get("timestamp"), bool) or not math.isfinite(record["timestamp"])):
@@ -990,7 +990,7 @@ def validate_dir(path: Path, profile: str | None = None, config: dict[str, Any] 
     except FileNotFoundError:
         resources = _resource_integrity_errors()
         return {"validation_profile": profile, "valid_for_collection": False, "valid_for_metric": False, "valid_for_comparison": False, "rules": [{"name": "resource_integrity", "passed": not resources}], "failure_codes": resources + ["MANIFEST_MISSING"], "schema_audit": _schema_audit(validation_mode=profile)}
-    except (OSError, ValueError, json.JSONDecodeError):
+    except (OSError, ValueError):
         resources = _resource_integrity_errors()
         return {"validation_profile": profile, "valid_for_collection": False, "valid_for_metric": False, "valid_for_comparison": False, "rules": [{"name": "resource_integrity", "passed": not resources}], "failure_codes": resources + ["MANIFEST_INVALID"], "schema_audit": _schema_audit(validation_mode=profile)}
     resource_errors = _resource_integrity_errors()
@@ -1426,7 +1426,7 @@ def _p0a_contract(config: Any) -> tuple[dict[str, Any] | None, bytes | None, str
     if not isinstance(config, dict): return None, None, None
     version = config.get("registration_contract_version", "mw_perf.p0a_contract.v1")
     try: contract, raw = _trusted_p0a_contract(version)
-    except (OSError, ValueError, UnicodeError, json.JSONDecodeError): return None, None, str(version)
+    except (OSError, ValueError): return None, None, str(version)
     supplied = config.get("registration_contract")
     if supplied is not None:
         try:
@@ -1753,7 +1753,7 @@ def _p0a_schema_valid(value: Any) -> bool:
     try:
         schema = _strict_json((Path(__file__).parent / "schemas/p0a-evidence-manifest.schema.v1.json").read_bytes())
         return isinstance(schema, dict) and not _schema_errors(value, schema)
-    except (OSError, ValueError, UnicodeError, json.JSONDecodeError, KeyError): return False
+    except (OSError, ValueError, KeyError): return False
 
 
 def _valid_resolution_v2(run_dir: Path, p0a_manifest: dict[str, Any],
@@ -1763,7 +1763,7 @@ def _valid_resolution_v2(run_dir: Path, p0a_manifest: dict[str, Any],
         root = _strict_json(_secure_read(run_dir, "manifest.json")[0])
         data = _secure_read(run_dir, relative)[0]
         resolution = _strict_json(data)
-    except (OSError, ValueError, UnicodeError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return False
     if not isinstance(root, dict) or not isinstance(resolution, dict): return False
     publication = root.get("p0a_resolution")
@@ -2020,8 +2020,7 @@ def _valid_remote_capture(run_dir: Path, p0a_manifest: dict[str, Any],
                 "relative_path": "capability/resolution.json",
                 "content_sha256": hashlib.sha256(resolution_raw).hexdigest(),
                 "declaration_sha256": declaration_hash})
-    except (KeyError, OSError, TypeError, ValueError, UnicodeError,
-            json.JSONDecodeError):
+    except (KeyError, OSError, TypeError, ValueError):
         return False
 
 def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | None = None,
@@ -2035,7 +2034,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
     errors: list[str] = []
     try:
         m = manifest if manifest is not None else _strict_json(_secure_read(run_dir, "capability/p0a_evidence_manifest.json")[0])
-    except (OSError, ValueError, UnicodeError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return {"valid": False, "failure_codes": ["P0A_MANIFEST_MISSING"]}
     if not _p0a_schema_valid(m): errors.append("P0A_SCHEMA")
     if not isinstance(m, dict): return {"valid": False, "failure_codes": errors}
@@ -2055,7 +2054,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
             if not enumerate_after_binding_failure:
                 return {"valid": False, "failure_codes": sorted(set(errors))}
     try: trusted, trusted_raw = _trusted_p0a_contract(m.get("registration_contract_version"))
-    except (OSError, ValueError, UnicodeError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return {"valid": False, "failure_codes": sorted(set(errors + ["P0A_CONTRACT_VERSION"]))}
     try: archived_raw, archived_identity = _secure_read(run_dir, _P0A_MANIFEST_REF)
     except OSError:
@@ -2129,7 +2128,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
                 if not isinstance(record, dict) or any(record.get(field) != m.get(field) for field in trusted["identity_fields"]):
                     raise ValueError("artifact identity")
             decoded[relative] = records
-        except (OSError, ValueError, UnicodeError, json.JSONDecodeError, KeyError):
+        except (OSError, ValueError, KeyError):
             errors.append("P0A_ARTIFACT")
             if isinstance(relative, str) and relative.startswith("raw/comm_trace/"):
                 trace_decode_failed = True
@@ -2178,7 +2177,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
                 trace_summary.update(expected_exact_metadata)
                 trace_summary.update({"topology_generation": topology_generation,
                                       "topology_sha256": topology_sha256})
-        except (OSError, ValueError, UnicodeError, json.JSONDecodeError, KeyError):
+        except (OSError, ValueError, KeyError):
             errors.append("P0A_DDS_COMM_TRACE")
     proof_paths = ["capability/resolution.json", "capability/hook_callgraph.json",
                    "capability/communication_latency.json",
@@ -2235,7 +2234,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
                     or entry.get("record_count") != derived["record_count"]
                     or entry.get("schema_version") != "mw_perf.p0a.identity_trace.v2"):
                 raise ValueError("identity trace derivation mismatch")
-        except (OSError, ValueError, TypeError, UnicodeError, json.JSONDecodeError, KeyError):
+        except (OSError, ValueError, TypeError, KeyError):
             errors.append("P0A_IDENTITY_TRACE")
     offline_hook_derivation: dict[str, Any] | None = None
     if trusted.get("registration_contract_version") in (
@@ -2276,7 +2275,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
                     or entry.get("record_count") != 1
                     or entry.get("schema_version") != "mw_perf.p0a.hook_callgraph.v2"):
                 raise ValueError("hook callgraph derivation mismatch")
-        except (OSError, ValueError, TypeError, UnicodeError, json.JSONDecodeError, KeyError):
+        except (OSError, ValueError, TypeError, KeyError):
             errors.append("P0A_HOOK_CALLGRAPH")
     offline_normalized: dict[str, Any] | None = None
     if trusted.get("registration_contract_version") in (
@@ -2319,7 +2318,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
                         or entry.get("record_count") != derived["record_count"]
                         or entry.get("schema_version") != schema_version):
                     raise ValueError("normalized result derivation mismatch")
-        except (OSError, ValueError, TypeError, UnicodeError, json.JSONDecodeError, KeyError):
+        except (OSError, ValueError, TypeError, KeyError):
             errors.append("P0A_NORMALIZED_RESULTS")
     offline_communication_latency: dict[str, Any] | None = None
     if trusted.get("registration_contract_version") in (
@@ -2360,7 +2359,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
                     or entry.get("record_count") != 1
                     or entry.get("schema_version") != "mw_perf.communication_latency.v2"):
                 raise ValueError("communication latency derivation mismatch")
-        except (OSError, ValueError, TypeError, UnicodeError, json.JSONDecodeError, KeyError):
+        except (OSError, ValueError, TypeError, KeyError):
             errors.append("P0A_COMMUNICATION_LATENCY")
     offline_communication_delivery: dict[str, Any] | None = None
     if trusted.get("registration_contract_version") in (
@@ -2408,7 +2407,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
                     or entry.get("record_count") != 1
                     or entry.get("schema_version") != "mw_perf.communication_delivery.v2"):
                 raise ValueError("communication delivery derivation mismatch")
-        except (OSError, ValueError, TypeError, UnicodeError, json.JSONDecodeError, KeyError):
+        except (OSError, ValueError, TypeError, KeyError):
             errors.append("P0A_COMMUNICATION_DELIVERY")
     if trusted.get("registration_contract_version") in (
             "mw_perf.p0a_contract.v8", _P0A_REMOTE_CONTRACT):
@@ -2448,7 +2447,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
                         if trusted.get("registration_contract_version") == _P0A_REMOTE_CONTRACT
                         else "mw_perf.trace_quality.v1")):
                 raise ValueError("trace quality derivation mismatch")
-        except (OSError, ValueError, TypeError, UnicodeError, json.JSONDecodeError, KeyError):
+        except (OSError, ValueError, TypeError, KeyError):
             errors.append("P0A_TRACE_QUALITY")
     # Recheck only metadata and verify each path still names the same snapshot.
     for relative, identity in snapshots.items():
@@ -2480,13 +2479,13 @@ def report(path: Path, profile: str = "standard") -> None:
     (path/"report.md").write_text(report_text, encoding="utf-8")
 
 def _same_process(pid: int, start_time_ticks: int) -> bool:
-    stat = proc_stat(pid)
-    return stat is not None and stat["start_time_ticks"] == start_time_ticks
+    proc_info = proc_stat(pid)
+    return proc_info is not None and proc_info["start_time_ticks"] == start_time_ticks
 
 def _remember_processes(root_pid: int, known: dict[int, int]) -> None:
     for pid in [root_pid] + descendants(root_pid):
-        stat = proc_stat(pid)
-        if stat is not None: known.setdefault(pid, stat["start_time_ticks"])
+        proc_info = proc_stat(pid)
+        if proc_info is not None: known.setdefault(pid, proc_info["start_time_ticks"])
 
 class _StopResult:
     def __init__(self, error: str | None, sigkill_escalated: bool):
@@ -2915,7 +2914,7 @@ def run(args: argparse.Namespace) -> int:
                             manifest["measurement_kind"] = trace_metadata["measurement_kind"]
                         manifest["runtime_changed"] = True
                         manifest["business_unchanged"] = True
-                    except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
+                    except (OSError, ValueError, TypeError, KeyError) as exc:
                         manifest["run_status"] = "invalid"
                         manifest["dds_comm_trace"]["error"] = f"{type(exc).__name__}: {exc}"
                     finally:
@@ -3061,7 +3060,7 @@ def run(args: argparse.Namespace) -> int:
                     ibmw_environment = strict_json_loads((run_dir/"environment"/"ibmw.json").read_bytes())
                     ibmw_build = ibmw_environment.get("build", {})
                     manifest["provenance"] = ibmw_environment.get("provenance")
-                except (OSError, ValueError, json.JSONDecodeError):
+                except (OSError, ValueError):
                     ibmw_build = {}
                 declarations = provenance_config.get("runtime_images", []) if isinstance(provenance_config, dict) else []
                 if declarations:
@@ -3085,7 +3084,7 @@ def run(args: argparse.Namespace) -> int:
                 capability_path = run_dir/"capability"/"ibmw.json"
                 try:
                     capability = strict_json_loads(capability_path.read_bytes())
-                except (OSError, ValueError, json.JSONDecodeError):
+                except (OSError, ValueError):
                     capability = {}
                 capability["core_metrics"] = core_result
                 degradations = [x for x in capability.get("degradations", []) if not str(x).startswith("core_metrics:")]
@@ -3105,7 +3104,7 @@ def run(args: argparse.Namespace) -> int:
                     manifest["measurement_kind"] = "producer_latency"
                 capability_path = run_dir/"capability"/"ros2.json"
                 try: capability = strict_json_loads(capability_path.read_bytes())
-                except (OSError, ValueError, json.JSONDecodeError): capability = {}
+                except (OSError, ValueError): capability = {}
                 capability["latency_artifact"] = latency_result
                 write_json(capability_path, capability)
             if csv_latency_value is not None:
@@ -3133,7 +3132,7 @@ def run(args: argparse.Namespace) -> int:
                         measurement_kind=str(p0a_config.get("measurement_kind", "exact_correlated")))
                     if p0a is None: raise ValueError("P0a registration contract is missing or invalid")
                     write_json(run_dir / "capability/p0a_evidence_manifest.json", p0a)
-                except (OSError, ValueError, TypeError, UnicodeError, json.JSONDecodeError) as exc:
+                except (OSError, ValueError, TypeError) as exc:
                     manifest["run_status"] = "invalid"
                     manifest["p0a_evidence_error"] = f"{type(exc).__name__}: {exc}"
             if manifest.get("candidate_only") is True:

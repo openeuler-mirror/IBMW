@@ -21,7 +21,6 @@ public interface is ``collect_ibmw(root, **options)`` and returns the common
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import re
 import shutil
@@ -225,7 +224,7 @@ def _core_capability(path: str | Path | None) -> dict[str, Any]:
         return {"status": "unsupported", "available": False, "path": str(capability_path), "reason": "file unavailable"}
     try:
         value = strict_json_loads(text)
-    except (json.JSONDecodeError, ValueError):
+    except ValueError:
         value = {"raw": text.strip()}
     return {"status": "supported", "available": True, "path": str(capability_path), "value": value}
 
@@ -257,10 +256,10 @@ def core_metrics_snapshot(value: Any) -> dict[str, Any]:
     if path is None:
         return {"exists": False, "path": None}
     try:
-        stat = path.stat()
+        path_info = path.stat()
         content_sha256 = hashlib.sha256(path.read_bytes()).hexdigest()
-        return {"exists": path.is_file(), "path": str(path), "mtime_ns": stat.st_mtime_ns,
-                "size": stat.st_size, "inode": stat.st_ino, "content_sha256": content_sha256}
+        return {"exists": path.is_file(), "path": str(path), "mtime_ns": path_info.st_mtime_ns,
+                "size": path_info.st_size, "inode": path_info.st_ino, "content_sha256": content_sha256}
     except OSError:
         return {"exists": False, "path": str(path)}
 
@@ -288,7 +287,7 @@ def validate_core_metrics(path: Path) -> dict[str, Any]:
             continue
         try:
             record = strict_json_loads(line)
-        except (json.JSONDecodeError, ValueError) as exc:
+        except ValueError as exc:
             errors.append(f"line {number}: invalid JSON: {exc}")
             continue
         if not isinstance(record, dict):

@@ -66,7 +66,7 @@ def _read_strict_regular_json(path_value: str, label: str):
                     after.st_ctime_ns)):
             raise CaptureSemanticError(f"{label} JSON changed while reading")
         value = strict_json_loads(data)
-    except (OSError, UnicodeError, ValueError, json.JSONDecodeError) as error:
+    except (OSError, ValueError) as error:
         if isinstance(error, CaptureSemanticError):
             raise
         raise CaptureSemanticError(f"{label} JSON is invalid") from error
@@ -269,7 +269,7 @@ def _is_metric_qualification(path: Path) -> bool:
         document = strict_json_loads((path / "metric_qualification.json").read_bytes())
         return isinstance(document, dict) and document.get("schema") == (
             "mw_perf.metric_qualification.v1")
-    except (OSError, ValueError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return False
 
 def _comparison_audit(version=1, result_version=None):
@@ -473,7 +473,7 @@ def main(argv=None):
             if order in blocks.setdefault(str(block), set()): raise ValueError("ORDER_DUPLICATE")
             blocks[str(block)].add(order)
             rows.append({"run_id":m["run_id"],"status":m["run_status"],"adapter":m.get("adapter")})
-        except (OSError, ValueError, json.JSONDecodeError, KeyError) as exc:
+        except (OSError, ValueError, KeyError) as exc:
             failures.append(str(exc))
     if a.valid_blocks is not None and len(blocks) < a.valid_blocks: failures.append("INSUFFICIENT_VALID_BLOCKS")
     Path(a.output).mkdir(parents=True,exist_ok=True); (Path(a.output)/"comparison.json").write_text(json.dumps({"schema_version":1,"runs":rows,"valid_for_comparison":bool(rows and not failures),"failure_codes":failures,"note":"MVP comparison prototype","schema_audit":_comparison_audit()},indent=2)+"\n"); return 0 if rows and not failures else EXIT_INVALID
@@ -525,7 +525,7 @@ def _compare_lane_plan(plan, output, valid_blocks, lanes, version):
     try:
         schema = strict_json_loads((Path(__file__).parent / f"schemas/comparison-plan.schema.v{version}.json").read_bytes())
         reasons.extend(f"PLAN_SCHEMA:{error}" for error in _schema_errors(plan, schema))
-    except (OSError, ValueError, json.JSONDecodeError):
+    except (OSError, ValueError):
         reasons.append("PLAN_SCHEMA_UNAVAILABLE")
     if not isinstance(plan.get("blocks"), list) or not plan["blocks"]:
         reasons.append("PLAN_BLOCKS_MISSING")
@@ -625,7 +625,7 @@ def _compare_lane_plan(plan, output, valid_blocks, lanes, version):
                 if version > 1 and _latency_label(manifest) != _LANE_LABELS[lane]:
                     block_reasons.append(f"LABEL_MISMATCH:{lane}")
                 manifests[lane] = manifest
-            except (OSError, ValueError, json.JSONDecodeError, TypeError):
+            except (OSError, ValueError, TypeError):
                 block_reasons.append(f"RUN_INVALID:{lane}")
         values = {}
         for lane, manifest in manifests.items():

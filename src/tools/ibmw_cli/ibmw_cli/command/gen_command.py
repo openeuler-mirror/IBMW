@@ -33,3 +33,4 @@ class GenCommand(CommandBase):
 
         generator = ProjectGenerator(cfg_path=args.project_cfg, output_dir=args.output_dir)
         generator.generate()
+        return 0

@@ -1144,7 +1144,8 @@ def test_proc_root_fallback_rejects_device_or_inode_mismatch(tmp_path, monkeypat
 
     for observed_device, observed_inode in ((info.st_dev + 1, info.st_ino),
                                              (info.st_dev, info.st_ino + 1)):
-        def open_identity(path, resolved, expected):
+        def open_identity(path, resolved, expected, observed_device=observed_device,
+                          observed_inode=observed_inode):
             if "/map_files/" in path:
                 raise PermissionError()
             return {"resolved_path": resolved, "device": observed_device, "inode": observed_inode,

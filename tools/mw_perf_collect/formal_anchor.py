@@ -267,7 +267,7 @@ def validate_formal_anchor_snapshot(path: Path) -> dict[str, Any]:
                 raise ValueError("formal artifact binding is invalid")
         return {"valid": True, "formal_anchor_sha256": formal_hash,
                 "formal_anchor_id": formal["formal_anchor_id"]}
-    except (KeyError, OSError, TypeError, ValueError, json.JSONDecodeError) as exc:
+    except (KeyError, OSError, TypeError, ValueError) as exc:
         raise ValueError("invalid formal anchor snapshot") from exc
 
 
@@ -382,7 +382,7 @@ def validate_formal_archive_payload(payloads: Mapping[str, bytes], *,
                         formal["source_trace_quality_content_sha256"]):
                 raise ValueError("formal artifact companion binding is invalid")
         return {"valid": True, "failure_codes": [], "descriptor": dict(formal_descriptor)}
-    except (KeyError, TypeError, ValueError, UnicodeError, json.JSONDecodeError) as exc:
+    except (KeyError, TypeError, ValueError) as exc:
         raise ValueError("invalid formal archive payload") from exc
 
 
@@ -426,7 +426,7 @@ def validate_formal_exact_anchor_companion(
         return validate_formal_archive_payload(payloads, formal_descriptor=expected_descriptor,
                                                source_descriptor=source,
                                                companion_descriptors=companions)
-    except (KeyError, TypeError, ValueError, OSError, UnicodeError, json.JSONDecodeError):
+    except (KeyError, TypeError, ValueError, OSError):
         return {"valid": False, "failure_codes": ["FORMAL_ARCHIVE"],
                 "descriptor": generic.get("descriptor")}
 

@@ -256,7 +256,7 @@ def _audit_command_tokens(tokens: Sequence[str], *, directory: Path, anchor_base
                     data, _identity = _read_immutable_file(
                         canonical, f"{label} response file", max_size=16 * 1024 * 1024)
                     response_tokens = shlex.split(data.decode("utf-8"), posix=True)
-                except (OSError, UnicodeError, ValueError) as exc:
+                except (OSError, ValueError) as exc:
                     raise RuntimeError(f"{label} response file cannot be audited: {path_value}") from exc
                 _audit_command_tokens(
                     response_tokens, directory=directory, anchor_base=anchor_base, label=label,
@@ -1284,7 +1284,7 @@ def _expand_link_tokens(plan: Path, *, max_depth: int = _LINK_RESPONSE_DEPTH,
     def parse(data: bytes, label: str) -> list[str]:
         try:
             return shlex.split(data.decode("utf-8"), posix=True)
-        except (UnicodeError, ValueError) as exc:
+        except ValueError as exc:
             raise RuntimeError(f"invalid {label} quoting: {exc}") from exc
 
     def expand(tokens: Sequence[str], depth: int, stack: tuple[Path, ...]) -> list[str]:
@@ -2513,7 +2513,7 @@ def _anchor_binding(anchor_run: Path) -> dict[str, Any]:
         contract_raw, _contract_identity = read_anchor(
             "registration/contract.json", "anchor contract")
         trusted, trusted_raw = core._trusted_p0a_contract(contract_version)
-    except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, TypeError) as exc:
         raise ValueError("anchor v8 evidence is unavailable") from exc
     try:
         validation_raw, _validation_identity = read_anchor("validation.json", "anchor validation")
@@ -2524,7 +2524,7 @@ def _anchor_binding(anchor_run: Path) -> dict[str, Any]:
         trusted_resolution_raw, _trusted_resolution_identity = read_anchor(
             "capability/resolution.json", "anchor trusted resolution")
         trusted_resolution = json.loads(trusted_resolution_raw)
-    except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, TypeError) as exc:
         raise ValueError("anchor v8 evidence is unavailable") from exc
     fresh_validation = core.validate_dir(anchor, profile="p0a")
     nested = validation.get("p0a_evidence", {})
@@ -3138,7 +3138,7 @@ def validate_trace_off_rollback_companion(
                 or set(runtime.get("provider_matches", {}).get("cdr", [])) != {
                     providers.get("cdr", {}).get("sha256")}):
             raise ValueError("rollback runtime byte binding is invalid")
-    except (OSError, tarfile.TarError, UnicodeError, json.JSONDecodeError, KeyError,
+    except (OSError, tarfile.TarError, KeyError,
             TypeError, ValueError):
         codes.add("ROLLBACK_OBJECT_SEMANTICS")
     return {"valid": not codes, "failure_codes": sorted(codes),
