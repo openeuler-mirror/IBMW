@@ -1,6 +1,17 @@
 #!/usr/bin/env bash
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # Synthetic test harness for the R8 (strict) and R12 (report-only) red-line
 # detectors in scripts/check_red_lines.sh.
 #
@@ -34,7 +45,7 @@ trap 'rm -rf "$SCRATCH"' EXIT
 
 # ── case 1: R8 violation — naked LoanedSample<> + SenderAccess<>::Send( ─────
 cat > "$SCRATCH/case_r8_violation.cc" <<'EOF'
-// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+// Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
 #include "fake.h"
 namespace ibmw::synthetic_r8_violation {
 void run() {
@@ -46,7 +57,7 @@ EOF
 
 # ── case 2: R8 guarded — same code wrapped in #if IBMW_HAS_ICEORYX ──────────
 cat > "$SCRATCH/case_r8_guarded.cc" <<'EOF'
-// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+// Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
 #include "fake.h"
 namespace ibmw::synthetic_r8_guarded {
 void run() {
@@ -60,7 +71,7 @@ EOF
 
 # ── case 3: R12 — IBMW_HAS_DDS used as a runtime expression ─────────────────
 cat > "$SCRATCH/case_r12_runtime.cc" <<'EOF'
-// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+// Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
 namespace ibmw::synthetic_r12 {
 int probe() {
   if (IBMW_HAS_DDS) {

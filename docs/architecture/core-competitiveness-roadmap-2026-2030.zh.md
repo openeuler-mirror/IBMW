@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame. -->
+<!-- Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame. -->
 
 # IBMW 核心竞争力构建路线（2026-2030，讨论稿）
 
