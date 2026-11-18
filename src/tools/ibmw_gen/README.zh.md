@@ -842,4 +842,4 @@ bash scripts/regen_in_tree.sh
 > 类型）下均已完整支持。端到端示例见
 > `src/samples/cpp/loaned_message_demo/`。
 
-Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.

@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # App main.cc generator for ibmw-gen.
 
 """Generate src/<app_name>/main.cc files."""
@@ -22,8 +32,20 @@ def _snake(name: str) -> str:
 
 
 _COPYRIGHT = """\
-// Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-// All rights reserved.
+/*
+ * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 """
 
 
@@ -99,7 +121,7 @@ def _gen_bare_app(app: dict, project: dict) -> str:
     app_name = app["_snake_name"]
     ns = project["project"]["_namespace_cpp"]
 
-    return f"""{_COPYRIGHT}//
+    return f"""{_COPYRIGHT}
 // App-mode entry point for {app_name}.
 
 #include <fcntl.h>
@@ -195,7 +217,7 @@ def _gen_standard_app(app: dict, project: dict) -> str:
     decl_block = "\n".join(decl_lines)
     reg_block = "\n".join(reg_lines)
 
-    return f"""{_COPYRIGHT}//
+    return f"""{_COPYRIGHT}
 // App-mode entry point for {app_name}.
 //
 // Managed modules use public transport access handles. Concrete driver

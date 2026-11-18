@@ -927,4 +927,4 @@ bash scripts/regen_in_tree.sh
 > (native SHM for trivially-copyable types). See
 > `src/samples/cpp/loaned_message_demo/` for end-to-end examples.
 
-Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.

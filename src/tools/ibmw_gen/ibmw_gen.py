@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-# Copyright (c) 2025-2026, IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
-# All rights reserved.
+# Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # ibmw-gen: IBMW project code generator.
 # Generates a complete, buildable IBMW project from a single .ibmw.yaml file.
 
@@ -40,7 +50,7 @@ from generators.pkg_gen import generate_pkg_mains
 from generators.type_support_pkg_gen import generate_type_support_package_sources
 from generators.config_gen import generate_configs
 from generators.cmake_gen import generate_cmake
-from generators._common import output_file_path
+from generators._common import output_file_path, with_license_header
 from generators.action_gen import generate_experimental_actions
 
 # Kept equal to the repository VERSION file by tests/test_version_consistency.py.
@@ -112,7 +122,7 @@ def write_file(output_dir: str, rel_path: str, content: str,
 
     os.makedirs(os.path.dirname(abs_path), exist_ok=True)
     with open(abs_path, "w", encoding="utf-8") as f:
-        f.write(content)
+        f.write(with_license_header(rel_path, content))
 
     if verbose:
         print(f"  [{action:9s}] {rel_path}")
