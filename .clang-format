@@ -17,5 +17,6 @@ BasedOnStyle: Google
 ColumnLimit: 100
 # Include order is grouped by hand (own header, std, third party, project).
 SortIncludes: Never
-# The shared copyright line is 101 columns; keep it on one line.
-CommentPragmas: '^ Copyright \(c\)'
+# The copyright line of the license header is wider than the limit; keep it on one line
+# (not anchored, so it also matches inside the " * " prefix of the block comment).
+CommentPragmas: 'Copyright \(c\)'
