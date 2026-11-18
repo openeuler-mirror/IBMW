@@ -23,6 +23,9 @@
 namespace ibmw::samples::transport_benchmark::iox_send {
 
 namespace {
+// Latency sample reserve: expected count plus 20% (expected / 5) plus a fixed slack.
+constexpr size_t RESERVE_HEADROOM_DIVISOR = 5;
+constexpr size_t RESERVE_SLACK = 64;
 // MUST exactly match publisher_module.cc.
 constexpr std::string_view kDefaultTopic = "iox_bench_send_topic";
 }  // namespace
@@ -37,7 +40,7 @@ bool SubscriberModule::Setup(ibmw::Runtime core) {
   size_t expected = static_cast<size_t>(opts_.duration_sec) *
                      static_cast<size_t>(opts_.hz);
   if (opts_.message_count != 0) expected = opts_.message_count;
-  stats_.Reserve(expected + expected / 5 + 64);
+  stats_.Reserve(expected + expected / RESERVE_HEADROOM_DIVISOR + RESERVE_SLACK);
   accounting_.emplace(opts_.message_count, opts_.warmup_messages);
 
   // Standard receive-side stack via per-payload typed SenderAccess /

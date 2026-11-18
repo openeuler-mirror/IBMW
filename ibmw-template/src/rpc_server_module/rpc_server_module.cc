@@ -22,6 +22,11 @@ using ibmw::protocols::example::GetFooDataRsp;
 
 namespace my_project {
 
+namespace {
+// Sample code carried in the ExampleFoo of every GetFooData response.
+constexpr uint32_t SAMPLE_FOO_CODE = 42;
+}  // namespace
+
 bool RpcServerModule::Setup(ibmw::Runtime core) {
   ctx_ptr_ = std::make_shared<ibmw::context::Context>(core);
   ctx_ptr_->LetMe();
@@ -42,7 +47,7 @@ bool RpcServerModule::Setup(ibmw::Runtime core) {
           rsp.msg("echo " + req.msg());
 
           ibmw::protocols::example::ExampleFoo foo;
-          foo.code(42);
+          foo.code(SAMPLE_FOO_CODE);
           foo.data("sample data");
           rsp.data(foo);
 

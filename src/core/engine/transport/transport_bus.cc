@@ -113,6 +113,9 @@ namespace ibmw::runtime::core::transport {
 
 namespace {
 
+// Column of the topic info tables that lists the modules of a topic.
+constexpr size_t TOPIC_TABLE_MODULE_COLUMN = 2;
+
 bool IsTransportShutdownProfileEnabled() {
   const char* value = std::getenv("IBMW_TRANSPORT_SHUTDOWN_PROFILE");
   return value != nullptr && value[0] != '\0' && std::strcmp(value, "0") != 0;
@@ -349,15 +352,13 @@ std::list<std::pair<std::string, std::string>> TransportBus::GenInitializationRe
       auto it = pub_topic_msg_indices.find(key);
 
       if (it != pub_topic_msg_indices.end()) {
-        pub_topic_info_table[it->second][2] += "\n" + item->info.module_name;
+        pub_topic_info_table[it->second][TOPIC_TABLE_MODULE_COLUMN] +=
+            "\n" + item->info.module_name;
       } else {
-        std::vector<std::string> cur_topic_info(5);
-        cur_topic_info[0] = topic_name;
-        cur_topic_info[1] = item->info.msg_type;
-        cur_topic_info[2] = item->info.module_name;
-        cur_topic_info[3] = ibmw::common::util::JoinVec(pub_topic_driver_itr->second, ",");
-        cur_topic_info[4] = ibmw::common::util::JoinVec(filter_name_vec, ",");
-        pub_topic_info_table.emplace_back(std::move(cur_topic_info));
+        pub_topic_info_table.push_back(
+            {std::string(topic_name), std::string(item->info.msg_type), item->info.module_name,
+             ibmw::common::util::JoinVec(pub_topic_driver_itr->second, ","),
+             ibmw::common::util::JoinVec(filter_name_vec, ",")});
         pub_topic_msg_indices.emplace(key, pub_topic_info_table.size() - 1);
       }
     }
@@ -387,15 +388,13 @@ std::list<std::pair<std::string, std::string>> TransportBus::GenInitializationRe
       auto it = sub_topic_msg_indices.find(key);
 
       if (it != sub_topic_msg_indices.end()) {
-        sub_topic_info_table[it->second][2] += "\n" + item->info.module_name;
+        sub_topic_info_table[it->second][TOPIC_TABLE_MODULE_COLUMN] +=
+            "\n" + item->info.module_name;
       } else {
-        std::vector<std::string> cur_topic_info(5);
-        cur_topic_info[0] = topic_name;
-        cur_topic_info[1] = item->info.msg_type;
-        cur_topic_info[2] = item->info.module_name;
-        cur_topic_info[3] = ibmw::common::util::JoinVec(sub_topic_driver_itr->second, ",");
-        cur_topic_info[4] = ibmw::common::util::JoinVec(filter_name_vec, ",");
-        sub_topic_info_table.emplace_back(std::move(cur_topic_info));
+        sub_topic_info_table.push_back(
+            {std::string(topic_name), std::string(item->info.msg_type), item->info.module_name,
+             ibmw::common::util::JoinVec(sub_topic_driver_itr->second, ","),
+             ibmw::common::util::JoinVec(filter_name_vec, ",")});
         sub_topic_msg_indices.emplace(key, sub_topic_info_table.size() - 1);
       }
     }

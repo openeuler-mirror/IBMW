@@ -320,10 +320,11 @@ TEST_F(PublishTapTest, ConcurrentUnregisterWaitsForAllInFlightCallbacks) {
   std::condition_variable cv;
   std::promise<void> both_entered;
   std::atomic<int> entered{0};
+  constexpr int IN_FLIGHT_CALLBACKS = 2;
   int released = 0;
   const auto handle = dispatcher_.RegisterPublishTap([&](MessageFrame&) {
     const int ordinal = entered.fetch_add(1) + 1;
-    if (ordinal == 2) both_entered.set_value();
+    if (ordinal == IN_FLIGHT_CALLBACKS) both_entered.set_value();
     std::unique_lock lock(mutex);
     cv.wait(lock, [&] { return released >= ordinal; });
   });
@@ -345,7 +346,7 @@ TEST_F(PublishTapTest, ConcurrentUnregisterWaitsForAllInFlightCallbacks) {
   EXPECT_EQ(unregister.wait_for(2s), std::future_status::timeout);
   {
     std::lock_guard lock(mutex);
-    released = 2;
+    released = IN_FLIGHT_CALLBACKS;
   }
   cv.notify_all();
   ASSERT_EQ(unregister.wait_for(2s), std::future_status::ready);

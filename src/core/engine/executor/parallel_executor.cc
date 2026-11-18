@@ -65,8 +65,10 @@ void ParallelExecutor::Initialize(std::string_view name, YAML::Node options_node
   if (options_node && !options_node.IsNull())
     options_ = options_node.as<Options>();
 
+  // Warn once the queue reaches 95% of its capacity.
+  constexpr double QUEUE_WARN_RATIO = 0.95;
   queue_threshold_ = options_.queue_threshold;
-  queue_warn_threshold_ = queue_threshold_ * 0.95;
+  queue_warn_threshold_ = queue_threshold_ * QUEUE_WARN_RATIO;
 
   MW_REQUIRE(
       options_.thread_num > 0,
@@ -161,13 +163,14 @@ void ParallelExecutor::Shutdown() {
   if (std::atomic_exchange(&state_, State::kShutdown) == State::kShutdown)
     return;
 
+  constexpr std::chrono::milliseconds WORKER_EXIT_POLL_INTERVAL{50};
   while (work_thread_num_.load()) {
 #if defined(IBMW_SELFDEV_CONCURRENT)
     qu_.Abort();  // sticky: one call is enough, repeating is harmless
 #else
     qu_.abort();
 #endif
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    std::this_thread::sleep_for(WORKER_EXIT_POLL_INTERVAL);
   }
 
   for (auto itr = threads_.begin(); itr != threads_.end();) {

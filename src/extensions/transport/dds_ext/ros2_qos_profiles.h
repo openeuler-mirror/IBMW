@@ -22,6 +22,11 @@
 
 namespace ibmw::extensions::dds_extension {
 
+// KEEP_LAST depth of the ROS2 sensor data profile.
+inline constexpr int32_t ROS2_SENSOR_DATA_HISTORY_DEPTH = 5;
+// KEEP_LAST depth of the ROS2 default profiles; a depth equal to it counts as not set by the user.
+inline constexpr int32_t ROS2_DEFAULT_HISTORY_DEPTH = 10;
+
 /**
  * @brief ROS2 QoS preset types
  */
@@ -45,7 +50,7 @@ inline eprosima::fastdds::dds::DataReaderQos GetRos2ReaderQos(Ros2QosPreset pres
       qos.reliability().kind = BEST_EFFORT_RELIABILITY_QOS;
       qos.durability().kind = VOLATILE_DURABILITY_QOS;
       qos.history().kind = KEEP_LAST_HISTORY_QOS;
-      qos.history().depth = 5;
+      qos.history().depth = ROS2_SENSOR_DATA_HISTORY_DEPTH;
       break;
     case Ros2QosPreset::ROS2_PARAMETERS:
       qos.reliability().kind = RELIABLE_RELIABILITY_QOS;
@@ -57,7 +62,7 @@ inline eprosima::fastdds::dds::DataReaderQos GetRos2ReaderQos(Ros2QosPreset pres
       qos.reliability().kind = RELIABLE_RELIABILITY_QOS;
       qos.durability().kind = VOLATILE_DURABILITY_QOS;
       qos.history().kind = KEEP_LAST_HISTORY_QOS;
-      qos.history().depth = 10;
+      qos.history().depth = ROS2_DEFAULT_HISTORY_DEPTH;
       break;
     case Ros2QosPreset::DEFAULT:
     default:
@@ -79,7 +84,7 @@ inline eprosima::fastdds::dds::DataWriterQos GetRos2WriterQos(Ros2QosPreset pres
       qos.reliability().kind = BEST_EFFORT_RELIABILITY_QOS;
       qos.durability().kind = VOLATILE_DURABILITY_QOS;
       qos.history().kind = KEEP_LAST_HISTORY_QOS;
-      qos.history().depth = 5;
+      qos.history().depth = ROS2_SENSOR_DATA_HISTORY_DEPTH;
       break;
     case Ros2QosPreset::ROS2_PARAMETERS:
       qos.reliability().kind = RELIABLE_RELIABILITY_QOS;
@@ -91,7 +96,7 @@ inline eprosima::fastdds::dds::DataWriterQos GetRos2WriterQos(Ros2QosPreset pres
       qos.reliability().kind = RELIABLE_RELIABILITY_QOS;
       qos.durability().kind = VOLATILE_DURABILITY_QOS;
       qos.history().kind = KEEP_LAST_HISTORY_QOS;
-      qos.history().depth = 10;
+      qos.history().depth = ROS2_DEFAULT_HISTORY_DEPTH;
       break;
     case Ros2QosPreset::DEFAULT:
     default:
@@ -122,7 +127,7 @@ inline void ApplyQosPreset(Ros2QosPreset preset,
     qos.reliability() = preset_qos.reliability();
     qos.durability() = preset_qos.durability();
     if (qos.history().kind == eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS &&
-        qos.history().depth == 10) {
+        qos.history().depth == ROS2_DEFAULT_HISTORY_DEPTH) {
       qos.history() = preset_qos.history();
     }
   }
@@ -138,7 +143,7 @@ inline void ApplyQosPreset(Ros2QosPreset preset,
     qos.reliability() = preset_qos.reliability();
     qos.durability() = preset_qos.durability();
     if (qos.history().kind == eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS &&
-        qos.history().depth == 10) {
+        qos.history().depth == ROS2_DEFAULT_HISTORY_DEPTH) {
       qos.history() = preset_qos.history();
     }
   }

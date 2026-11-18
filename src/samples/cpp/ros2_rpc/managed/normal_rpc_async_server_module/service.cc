@@ -19,12 +19,17 @@
 
 namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_async_server_module {
 
+namespace {
+// Code returned in every RosTestRpc response of the demo.
+constexpr int64_t SAMPLE_RESPONSE_CODE = 123;
+}  // namespace
+
 void RosTestRpcAsyncServiceImpl::RosTestRpc(
     ibmw::rpc::ContextRef ctx,
     const example_ros2::srv::RosTestRpc_Request& req,
     example_ros2::srv::RosTestRpc_Response& rsp,
     std::function<void(ibmw::rpc::Status)>&& callback) {
-  rsp.code = 123;
+  rsp.code = SAMPLE_RESPONSE_CODE;
 
   MW_INFO("Get new service call. context: {}\n, req:\n{}\nreturn rsp:\n{}",
              ctx.ToString(), example_ros2::srv::to_yaml(req), example_ros2::srv::to_yaml(rsp));

@@ -20,8 +20,9 @@
 #include "yaml-cpp/yaml.h"
 namespace ibmw::cli::topic {
 using Json = nlohmann::json;
+inline constexpr size_t MAX_MESSAGE_YAML_DEPTH = 128;
 inline Json FromYaml(const YAML::Node& node, size_t depth = 0) {
-  if (depth > 128) throw std::runtime_error("Message YAML nesting is too deep or contains a cyclic alias.");
+  if (depth > MAX_MESSAGE_YAML_DEPTH) throw std::runtime_error("Message YAML nesting is too deep or contains a cyclic alias.");
   if (node.IsNull()) return nullptr;
   if (node.IsSequence()) {
     auto value = Json::array();

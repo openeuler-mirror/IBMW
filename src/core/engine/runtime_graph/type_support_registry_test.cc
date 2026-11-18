@@ -55,7 +55,8 @@ TEST_F(TypeSupportRegistryTest, RepeatedDiscoveryLoadsCanonicalPackageOnlyOnce) 
   TypeSupportRegistry registry;
   const auto alias = directory_ / "alias.so";
   std::filesystem::create_symlink(TYPE_SUPPORT_V1_FIXTURE_PATH, alias);
-  for (unsigned i = 0; i < 20; ++i) {
+  constexpr unsigned REPEAT_COUNT = 20;
+  for (unsigned i = 0; i < REPEAT_COUNT; ++i) {
     registry.Load(TYPE_SUPPORT_V1_FIXTURE_PATH);
     EXPECT_TRUE(registry.TryLoad(alias.string()));
     registry.Load((directory_ / "." / "alias.so").string());

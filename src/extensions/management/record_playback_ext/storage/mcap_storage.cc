@@ -29,6 +29,8 @@ namespace ibmw::extensions::record_playback_extension {
 namespace {
 
 constexpr uint32_t kBagVersion = 1;
+// Estimated per-message storage overhead used for split decisions.
+constexpr size_t MESSAGE_OVERHEAD_BYTES = 64;
 
 void ValidateSchema(const ibmw::util::SchemaDescriptor& schema) {
   MW_ASSERT(!schema.type_name.empty(), "Schema type name cannot be empty.");
@@ -48,18 +50,23 @@ void ValidateSchema(const ibmw::util::SchemaDescriptor& schema) {
 int CompressionLevel(
     std::string_view format,
     std::string_view level) {
+  constexpr int ZSTD_LEVEL_FAST = 2;
+  constexpr int ZSTD_LEVEL_SLOW = 10;
+  constexpr int ZSTD_LEVEL_SLOWEST = 19;
+  constexpr int LZ4_LEVEL_SLOW = 9;
+  constexpr int LZ4_LEVEL_SLOWEST = 12;
   if (format == "zstd") {
     if (level == "fastest") return 1;
-    if (level == "fast") return 2;
+    if (level == "fast") return ZSTD_LEVEL_FAST;
     if (level == "default") return 0;
-    if (level == "slow") return 10;
-    if (level == "slowest") return 19;
+    if (level == "slow") return ZSTD_LEVEL_SLOW;
+    if (level == "slowest") return ZSTD_LEVEL_SLOWEST;
   } else if (format == "lz4") {
     if (level == "fastest" || level == "fast" || level == "default") {
       return 0;
     }
-    if (level == "slow") return 9;
-    if (level == "slowest") return 12;
+    if (level == "slow") return LZ4_LEVEL_SLOW;
+    if (level == "slowest") return LZ4_LEVEL_SLOWEST;
   }
   MW_ASSERT(false, "Invalid MCAP compression level '{}'.", level);
   return 0;
@@ -307,7 +314,7 @@ void McapStorage::AccountMessage(
         std::max(current_file_end_timestamp_, log_time);
   }
   ++current_file_message_count_;
-  current_file_estimated_size_ += payload_size + 64;
+  current_file_estimated_size_ += payload_size + MESSAGE_OVERHEAD_BYTES;
 }
 
 void McapStorage::DrainPendingMessage() {
@@ -548,7 +555,7 @@ bool McapStorage::ShouldSplit(
     return false;
   }
   if (options_.max_bag_size > 0 &&
-      current_file_estimated_size_ + payload_size + 64 >
+      current_file_estimated_size_ + payload_size + MESSAGE_OVERHEAD_BYTES >
           options_.max_bag_size) {
     return true;
   }

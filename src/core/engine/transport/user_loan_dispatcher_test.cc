@@ -33,6 +33,8 @@
 namespace ibmw::runtime::core::transport {
 namespace {
 
+constexpr size_t DRIVER_STORAGE_SIZE = 64;
+
 class FakeUserLoanDriver : public TransportDriver {
  public:
   enum class Result { kFailDirty, kWrongSource, kMinimalSuccess, kSuccess };
@@ -84,7 +86,7 @@ class FakeUserLoanDriver : public TransportDriver {
  private:
   std::string name_;
   Result result_;
-  std::array<std::byte, 64> storage{};
+  std::array<std::byte, DRIVER_STORAGE_SIZE> storage{};
 };
 
 LoanAccessInfoWrapper LoanRequest() {

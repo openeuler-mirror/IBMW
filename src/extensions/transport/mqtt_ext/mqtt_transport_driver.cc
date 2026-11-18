@@ -22,6 +22,17 @@
 #include "base/buffer_util.h"
 #include "base/url_encode.h"
 
+namespace {
+// Highest MQTT QoS level (2 = exactly once).
+constexpr int MAX_MQTT_QOS = 2;
+// Largest value a uint8 length/count field in the packet header can hold.
+constexpr size_t MAX_UINT8_FIELD_VALUE = 255;
+// Context meta is a flat array of key, value strings.
+constexpr size_t META_STRINGS_PER_ENTRY = 2;
+// Byte size of the uint16 length prefix written before each meta string.
+constexpr size_t UINT16_LEN_PREFIX_SIZE = 2;
+}  // namespace
+
 namespace YAML {
 template <>
 struct convert<ibmw::extensions::mqtt_extension::MqttTransportDriver::Options> {
@@ -55,7 +66,7 @@ struct convert<ibmw::extensions::mqtt_extension::MqttTransportDriver::Options> {
         int qos = 2;
 
         if (pub_topic_options_node["qos"]) qos = pub_topic_options_node["qos"].as<int>();
-        MW_ASSERT(qos >= 0 && qos <= 2, "Invalid Mqtt qos: {}", qos);
+        MW_ASSERT(qos >= 0 && qos <= MAX_MQTT_QOS, "Invalid Mqtt qos: {}", qos);
 
         auto pub_topic_options = Options::PubTopicOptions{
             .topic_name = pub_topic_options_node["topic"].as<std::string>(),
@@ -70,7 +81,7 @@ struct convert<ibmw::extensions::mqtt_extension::MqttTransportDriver::Options> {
         int qos = 2;
 
         if (sub_topic_options_node["qos"]) qos = sub_topic_options_node["qos"].as<int>();
-        MW_ASSERT(qos >= 0 && qos <= 2, "Invalid Mqtt qos: {}", qos);
+        MW_ASSERT(qos >= 0 && qos <= MAX_MQTT_QOS, "Invalid Mqtt qos: {}", qos);
 
         auto sub_topic_options = Options::SubTopicOptions{
             .topic_name = sub_topic_options_node["topic"].as<std::string>(),
@@ -152,7 +163,7 @@ bool MqttTransportDriver::RegisterSendType(
                           util::UrlEncode(info.topic_name) + "/" +
                           util::UrlEncode(info.msg_type);
 
-    MW_REQUIRE(pattern.size() <= 255, "Too long uri: {}", pattern);
+    MW_REQUIRE(pattern.size() <= MAX_UINT8_FIELD_VALUE, "Too long uri: {}", pattern);
 
     MW_INFO("Register publish type to mqtt transport, url: {}", pattern);
 
@@ -299,12 +310,13 @@ void MqttTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wrapp
     }
     const auto* meta_key_vals_array = meta_key_vals.str_array;
     const size_t meta_key_vals_array_len = meta_key_vals.len;
-    MW_REQUIRE(meta_key_vals_array_len / 2 <= 255,
-                            "Too much context meta, require less than 255, but actually {}.", meta_key_vals_array_len / 2);
+    MW_REQUIRE(meta_key_vals_array_len / META_STRINGS_PER_ENTRY <= MAX_UINT8_FIELD_VALUE,
+                            "Too much context meta, require less than {}, but actually {}.", MAX_UINT8_FIELD_VALUE,
+                            meta_key_vals_array_len / META_STRINGS_PER_ENTRY);
 
     size_t context_meta_kv_size = 1;
     for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {
-      context_meta_kv_size += (2 + meta_key_vals_array[ii].len);
+      context_meta_kv_size += (UINT16_LEN_PREFIX_SIZE + meta_key_vals_array[ii].len);
     }
 
     size_t mqtt_pkg_size = 1 + serialization_type.size() + context_meta_kv_size + msg_size;
@@ -319,7 +331,7 @@ void MqttTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wrapp
 
     buf_oper.SetString(serialization_type, util::BufferLenType::kUInt8);
 
-    buf_oper.SetUint8(static_cast<uint8_t>(meta_key_vals_array_len / 2));
+    buf_oper.SetUint8(static_cast<uint8_t>(meta_key_vals_array_len / META_STRINGS_PER_ENTRY));
     for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {
       buf_oper.SetString(ibmw::util::ToStdStringView(meta_key_vals_array[ii]), util::BufferLenType::kUInt16);
     }

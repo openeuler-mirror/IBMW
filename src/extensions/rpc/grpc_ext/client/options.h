@@ -53,12 +53,14 @@ struct ConnectionOptions {
 };
 
 struct ClientPoolOptions {
+  static constexpr size_t MIN_CLIENT_NUM = 10;
+
   size_t max_client_num = 1000;
 
   static ClientPoolOptions Verify(const ClientPoolOptions& verify_options) {
     ClientPoolOptions options(verify_options);
 
-    options.max_client_num = std::max<size_t>(options.max_client_num, 10);
+    options.max_client_num = std::max<size_t>(options.max_client_num, MIN_CLIENT_NUM);
 
     return options;
   }

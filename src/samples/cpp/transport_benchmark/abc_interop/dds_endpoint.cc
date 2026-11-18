@@ -46,6 +46,9 @@
 #include "type_support/ros2/ros2_transport.h"
 
 namespace {
+constexpr uint64_t DECIMAL_BASE = 10;
+// Exit code of a command-line usage error.
+constexpr int EXIT_CODE_USAGE = 2;
 constexpr size_t kPayloadBytes = 4096;
 constexpr uint8_t kFillerMagic = 0xA5;
 constexpr char kTopic[] = "/mw_perf/payload_4kb";
@@ -82,9 +85,9 @@ bool PositiveUint64(const char* text, uint64_t* value) {
   for (const char* p = text; *p != '\0'; ++p) {
     if (*p < '0' || *p > '9') return false;
     const uint64_t digit = static_cast<uint64_t>(*p - '0');
-    if (parsed > (std::numeric_limits<uint64_t>::max() - digit) / 10)
+    if (parsed > (std::numeric_limits<uint64_t>::max() - digit) / DECIMAL_BASE)
       return false;
-    parsed = parsed * 10 + digit;
+    parsed = parsed * DECIMAL_BASE + digit;
   }
   if (parsed == 0) return false;
   *value = parsed;
@@ -384,7 +387,7 @@ bool InstallSignalHandlers() {
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (!Parse(argc, argv)) { Usage(argv[0]); return 2; }
+  if (!Parse(argc, argv)) { Usage(argv[0]); return EXIT_CODE_USAGE; }
   if (!InstallSignalHandlers()) {
     std::cerr << "Failed to set up SIGINT/SIGTERM handling." << std::endl;
     return 1;

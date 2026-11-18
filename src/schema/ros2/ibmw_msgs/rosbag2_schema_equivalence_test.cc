@@ -32,6 +32,9 @@
 namespace ibmw::extensions::record_playback_extension {
 namespace {
 
+// Timestamp of the single recorded message, also used as the bag start and end time.
+constexpr uint64_t MESSAGE_TIMESTAMP_NS = 100;
+
 class TemporaryDirectory {
  public:
   TemporaryDirectory() {
@@ -77,8 +80,8 @@ class SingleMessageBagReader final : public BagReader {
                   .serialization_type = schema.serialization_type,
                   .schema = std::move(schema)},
         .message_count = 1});
-    info_.start_timestamp = 100;
-    info_.end_timestamp = 100;
+    info_.start_timestamp = MESSAGE_TIMESTAMP_NS;
+    info_.end_timestamp = MESSAGE_TIMESTAMP_NS;
     info_.message_count = 1;
     info_.closed_cleanly = true;
   }
@@ -90,8 +93,8 @@ class SingleMessageBagReader final : public BagReader {
       const MessageCallback& callback) const override {
     static_cast<void>(callback(BagMessage{
         .channel = info_.channels.front(),
-        .log_time = 100,
-        .publish_time = 100,
+        .log_time = MESSAGE_TIMESTAMP_NS,
+        .publish_time = MESSAGE_TIMESTAMP_NS,
         .sequence = 0,
         .payload = TestPayload()}));
   }

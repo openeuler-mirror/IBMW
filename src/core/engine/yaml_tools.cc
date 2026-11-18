@@ -70,7 +70,8 @@ std::string CheckYamlNodes(
   }
 
   // avoid yaml node recursion depth
-  if (level >= 20) {
+  constexpr uint32_t MAX_CHECK_DEPTH = 20;
+  if (level >= MAX_CHECK_DEPTH) {
     return msg.str();
   }
 

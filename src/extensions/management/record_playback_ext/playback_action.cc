@@ -484,6 +484,7 @@ void PlaybackAction::AddPlaybackTasks(const std::shared_ptr<TaskState>& task_sta
 
   // Output up to 1s of data or up to 1000 records at a time
   constexpr size_t kMaxRecordSize = 1000;
+  constexpr uint64_t MAX_BATCH_SPAN_NS = 1000000000;
   std::vector<OneRecord> records;
   records.reserve(kMaxRecordSize);
 
@@ -544,7 +545,7 @@ void PlaybackAction::AddPlaybackTasks(const std::shared_ptr<TaskState>& task_sta
 
       if (cur_start_timestamp == 0) [[unlikely]] {
         cur_start_timestamp = timestamp;
-      } else if ((timestamp - cur_start_timestamp) >= 1000000000 || records.size() >= kMaxRecordSize) [[unlikely]] {
+      } else if ((timestamp - cur_start_timestamp) >= MAX_BATCH_SPAN_NS || records.size() >= kMaxRecordSize) [[unlikely]] {
         break;
       }
     }

@@ -32,7 +32,9 @@ void FailAt(std::string_view stage) {
   const std::string_view failure = setting ? setting : "";
   if (!failure.starts_with(stage)) return;
   if (failure.ends_with("empty")) throw std::runtime_error("");
-  if (failure.ends_with("nonstd")) throw 42;
+  // Any value that does not derive from std::exception.
+  constexpr int NON_STD_EXCEPTION_VALUE = 42;
+  if (failure.ends_with("nonstd")) throw NON_STD_EXCEPTION_VALUE;
   throw PluginError();
 }
 

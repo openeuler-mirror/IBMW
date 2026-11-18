@@ -103,7 +103,7 @@ class Ros2TransportDriver : public runtime::core::transport::TransportDriver {
 
  private:
   static bool CheckRosMsg(std::string_view msg_type) {
-    return (msg_type.substr(0, 5) == "ros2:");
+    return msg_type.starts_with("ros2:");
   }
   rclcpp::QoS GetQos(const Options::QosOptions& qos_option);
 

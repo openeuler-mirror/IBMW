@@ -23,6 +23,11 @@
 
 namespace ibmw::discovery::zenoh_protocol {
 namespace {
+constexpr int NIBBLE_BITS = 4;
+constexpr int LOW_NIBBLE_MASK = 15;
+// Deepest JSON nesting accepted in a discovery snapshot.
+constexpr int MAX_JSON_NESTING_DEPTH = 32;
+
 std::string ReadString(const Json::Value& value, const char* name, bool required = false) {
   if (!value[name].isString() || (required && value[name].asString().empty())) {
     throw std::runtime_error(std::string("Invalid Zenoh discovery field: ") + name);
@@ -35,8 +40,8 @@ std::string DomainPrefix(std::string_view domain) {
   constexpr char hex[] = "0123456789abcdef";
   std::string result = "ibmw/discovery/v1/d";
   for (unsigned char byte : domain) {
-    result += hex[byte >> 4];
-    result += hex[byte & 15];
+    result += hex[byte >> NIBBLE_BITS];
+    result += hex[byte & LOW_NIBBLE_MASK];
   }
   return result + '/';
 }
@@ -86,7 +91,7 @@ Snapshot Decode(std::string_view payload, std::string_view reply_key, const Disc
   Json::CharReaderBuilder builder;
   builder["rejectDupKeys"] = true;
   builder["failIfExtra"] = true;
-  builder["stackLimit"] = 32;
+  builder["stackLimit"] = MAX_JSON_NESTING_DEPTH;
   Json::Value root;
   std::string error;
   const std::unique_ptr<Json::CharReader> reader(builder.newCharReader());

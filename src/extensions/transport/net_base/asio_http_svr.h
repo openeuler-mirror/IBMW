@@ -83,6 +83,9 @@ class AsioHttpServer : public std::enable_shared_from_this<AsioHttpServer> {
     /// If empty, it means static web page function is not supported
     std::string doc_root;
 
+    static constexpr std::chrono::milliseconds MIN_MGR_TIMER_DT{100};
+    static constexpr std::chrono::seconds MIN_NO_DATA_DURATION{10};
+
     static Options Verify(const Options& verify_options) {
       Options options(verify_options);
 
@@ -91,11 +94,11 @@ class AsioHttpServer : public std::enable_shared_from_this<AsioHttpServer> {
       if (options.max_session_num > Tcp::acceptor::max_listen_connections)
         options.max_session_num = Tcp::acceptor::max_listen_connections;
 
-      if (options.mgr_timer_dt < std::chrono::milliseconds(100))
-        options.mgr_timer_dt = std::chrono::milliseconds(100);
+      if (options.mgr_timer_dt < MIN_MGR_TIMER_DT)
+        options.mgr_timer_dt = MIN_MGR_TIMER_DT;
 
-      if (options.max_no_data_duration < std::chrono::seconds(10))
-        options.max_no_data_duration = std::chrono::seconds(10);
+      if (options.max_no_data_duration < MIN_NO_DATA_DURATION)
+        options.max_no_data_duration = MIN_NO_DATA_DURATION;
 
       return options;
     }
@@ -239,20 +242,24 @@ class AsioHttpServer : public std::enable_shared_from_this<AsioHttpServer> {
 
     auto self = this->shared_from_this();
     boost::asio::dispatch(mgr_strand_, [this, self]() {
-      uint32_t stop_step = 1;
+      constexpr uint32_t STOP_STEP_CANCEL_ACCEPTOR_TIMER = 1;
+      constexpr uint32_t STOP_STEP_CANCEL_MGR_TIMER = 2;
+      constexpr uint32_t STOP_STEP_CANCEL_ACCEPTOR = 3;
+      constexpr uint32_t STOP_STEP_CLOSE_ACCEPTOR = 4;
+      uint32_t stop_step = STOP_STEP_CANCEL_ACCEPTOR_TIMER;
       while (stop_step) {
         try {
           switch (stop_step) {
-            case 1:
+            case STOP_STEP_CANCEL_ACCEPTOR_TIMER:
               acceptor_timer_.cancel();
               ++stop_step;
-            case 2:
+            case STOP_STEP_CANCEL_MGR_TIMER:
               mgr_timer_.cancel();
               ++stop_step;
-            case 3:
+            case STOP_STEP_CANCEL_ACCEPTOR:
               acceptor_.cancel();
               ++stop_step;
-            case 4:
+            case STOP_STEP_CLOSE_ACCEPTOR:
               acceptor_.close();
               ++stop_step;
             default:
@@ -335,7 +342,8 @@ class AsioHttpServer : public std::enable_shared_from_this<AsioHttpServer> {
               while (state_.load() == SessionState::kStart && !close_connect_flag_) {
                 http::request_parser<ReqBodyType> req_parser;
                 req_parser.eager(true);
-                req_parser.body_limit(1024 * 1024 * 16);
+                constexpr uint64_t MAX_REQ_BODY_SIZE = 1024 * 1024 * 16;
+                req_parser.body_limit(MAX_REQ_BODY_SIZE);
                 size_t read_data_size = co_await http::async_read(
                     stream_, buffer, req_parser, boost::asio::use_awaitable);
                 MW_TRACE("Http svr session async read {} bytes from {}",
@@ -526,27 +534,33 @@ class AsioHttpServer : public std::enable_shared_from_this<AsioHttpServer> {
 
       auto self = this->shared_from_this();
       boost::asio::dispatch(session_socket_strand_, [this, self]() {
-        uint32_t stop_step = 1;
+        constexpr uint32_t STOP_STEP_SHUTDOWN_SOCKET = 1;
+        constexpr uint32_t STOP_STEP_CANCEL_SOCKET = 2;
+        constexpr uint32_t STOP_STEP_CLOSE_SOCKET = 3;
+        constexpr uint32_t STOP_STEP_CANCEL_STREAM = 4;
+        constexpr uint32_t STOP_STEP_CLOSE_STREAM = 5;
+        constexpr uint32_t STOP_STEP_RELEASE_SOCKET = 6;
+        uint32_t stop_step = STOP_STEP_SHUTDOWN_SOCKET;
         while (stop_step) {
           try {
             switch (stop_step) {
-              case 1:
+              case STOP_STEP_SHUTDOWN_SOCKET:
                 stream_.socket().shutdown(
                     boost::asio::ip::tcp::socket::shutdown_both);
                 ++stop_step;
-              case 2:
+              case STOP_STEP_CANCEL_SOCKET:
                 stream_.socket().cancel();
                 ++stop_step;
-              case 3:
+              case STOP_STEP_CLOSE_SOCKET:
                 stream_.socket().close();
                 ++stop_step;
-              case 4:
+              case STOP_STEP_CANCEL_STREAM:
                 stream_.cancel();
                 ++stop_step;
-              case 5:
+              case STOP_STEP_CLOSE_STREAM:
                 stream_.close();
                 ++stop_step;
-              case 6:
+              case STOP_STEP_RELEASE_SOCKET:
                 stream_.release_socket();
                 ++stop_step;
               default:

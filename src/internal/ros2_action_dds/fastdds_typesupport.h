@@ -121,15 +121,17 @@ struct Ros2FastTypeTraits<action_msgs::msg::GoalStatusArray> {
 
 template <typename MsgT>
 class Ros2FastTopicDataType final : public eprosima::fastdds::dds::TopicDataType {
+  static constexpr uint32_t MAX_SERIALIZED_TYPE_SIZE = 65536;
+
  public:
   Ros2FastTopicDataType() {
 #if IBMW_ACTION_HAS_MODERN_FASTDDS
     set_name(Ros2FastTypeTraits<MsgT>::kName);
-    max_serialized_type_size = 65536;
+    max_serialized_type_size = MAX_SERIALIZED_TYPE_SIZE;
     is_compute_key_provided = false;
 #else
     setName(Ros2FastTypeTraits<MsgT>::kName);
-    m_typeSize = 65536;
+    m_typeSize = MAX_SERIALIZED_TYPE_SIZE;
     m_isGetKeyDefined = false;
     auto_fill_type_object(false);
     auto_fill_type_information(false);

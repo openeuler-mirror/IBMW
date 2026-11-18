@@ -161,7 +161,13 @@ inline bool PrepareIoxReceiveReporterSlots(
     ReporterBatchRegistration& transaction, IoxReceiveReporter& reporter,
     std::string_view topic, std::string_view type) {
   reporter.api = api;
-  std::array<ibmw_reporter_slot_v1*, 9> slots{};
+  // Slot order matches the metric names passed to Prepare().
+  enum ReceiveSlot : size_t {
+    RECEIVE_SLOT_DELIVERED, RECEIVE_SLOT_CALLBACK_ENTERED, RECEIVE_SLOT_CALLBACK_COMPLETED,
+    RECEIVE_SLOT_CALLBACK_THREW_STD, RECEIVE_SLOT_CALLBACK_THREW_NONSTD, RECEIVE_SLOT_RELEASED,
+    RECEIVE_SLOT_OUTSTANDING, RECEIVE_SLOT_OUTSTANDING_PEAK, RECEIVE_SLOT_LIMIT_DROP, RECEIVE_SLOT_COUNT
+  };
+  std::array<ibmw_reporter_slot_v1*, RECEIVE_SLOT_COUNT> slots{};
   if (!transaction.Prepare(api, batch, slots,
                              {"receive_delivered", "callback_entered",
                               "callback_completed", "callback_threw_std",
@@ -170,11 +176,15 @@ inline bool PrepareIoxReceiveReporterSlots(
                               "limit_drop"},
                              "retained_iceoryx_receive", topic, type))
     return false;
-  reporter.delivered = slots[0]; reporter.callback_entered = slots[1];
-  reporter.callback_completed = slots[2]; reporter.callback_threw_std = slots[3];
-  reporter.callback_threw_nonstd = slots[4]; reporter.released = slots[5];
-  reporter.outstanding = slots[6]; reporter.outstanding_peak = slots[7];
-  reporter.limit_drop = slots[8];
+  reporter.delivered = slots[RECEIVE_SLOT_DELIVERED];
+  reporter.callback_entered = slots[RECEIVE_SLOT_CALLBACK_ENTERED];
+  reporter.callback_completed = slots[RECEIVE_SLOT_CALLBACK_COMPLETED];
+  reporter.callback_threw_std = slots[RECEIVE_SLOT_CALLBACK_THREW_STD];
+  reporter.callback_threw_nonstd = slots[RECEIVE_SLOT_CALLBACK_THREW_NONSTD];
+  reporter.released = slots[RECEIVE_SLOT_RELEASED];
+  reporter.outstanding = slots[RECEIVE_SLOT_OUTSTANDING];
+  reporter.outstanding_peak = slots[RECEIVE_SLOT_OUTSTANDING_PEAK];
+  reporter.limit_drop = slots[RECEIVE_SLOT_LIMIT_DROP];
   return true;
 }
 

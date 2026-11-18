@@ -22,6 +22,11 @@
 #include "yaml-cpp/yaml.h"
 
 namespace ibmw::examples::cpp::executor::executor_co_module {
+namespace {
+// Tasks spawned by the thread-safe executor demo.
+constexpr size_t DEMO_TASK_COUNT = 10000;
+}  // namespace
+
 bool ExecutorCoModule::Setup(ibmw::Runtime core) {
   core_ = core;
   ctx_ = co::IbmwContext(core_.GetExecutor());
@@ -57,7 +62,7 @@ co::Task<void> ExecutorCoModule::ThreadSafeDemo() {
   co::AsyncScope scope;
   uint32_t n = 0;
   auto task = [&n]() -> co::Task<void> { n++; co_return; };
-  for (size_t ii = 0; ii < 10000; ++ii) { scope.spawn(co::On(thread_safe_executor, task())); }
+  for (size_t ii = 0; ii < DEMO_TASK_COUNT; ++ii) { scope.spawn(co::On(thread_safe_executor, task())); }
   co_await co::On(co::InlineExecutor(), scope.complete());
   MW_INFO("Value of n is {}", n);
   co_return;

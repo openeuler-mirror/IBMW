@@ -25,6 +25,10 @@
 
 namespace ibmw::examples::cpp::context::RpcClientModule {
 
+namespace {
+constexpr int MS_PER_SECOND = 1000;
+}  // namespace
+
 bool RpcClientModule::Setup(ibmw::Runtime core) {
   ctx_ptr_ = std::make_shared<ibmw::context::Context>(core);
   ctx_ptr_->LetMe();
@@ -76,7 +80,7 @@ ibmw::co::Task<void> RpcClientModule::RpcTask() {
         MW_WARN("RPC call failed, status: {}", status.ToString());
       }
 
-      co_await ibmw::co::ScheduleAfter(ibmw::co::IbmwExecutor(time_executor_), std::chrono::milliseconds(static_cast<uint32_t>(1000 / rpc_frq_)));
+      co_await ibmw::co::ScheduleAfter(ibmw::co::IbmwExecutor(time_executor_), std::chrono::milliseconds(static_cast<uint32_t>(MS_PER_SECOND / rpc_frq_)));
     }
 
     MW_INFO("Exit RPC loop.");

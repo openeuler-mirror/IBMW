@@ -103,10 +103,10 @@ class LatencyStats {
     }
     s.stddev_ns = static_cast<double>(std::sqrt(var / static_cast<long double>(s.count)));
 
-    s.p50_ns = Percentile(0.50);
-    s.p90_ns = Percentile(0.90);
-    s.p99_ns = Percentile(0.99);
-    s.p999_ns = Percentile(0.999);
+    s.p50_ns = Percentile(QUANTILE_P50);
+    s.p90_ns = Percentile(QUANTILE_P90);
+    s.p99_ns = Percentile(QUANTILE_P99);
+    s.p999_ns = Percentile(QUANTILE_P999);
     return s;
   }
 
@@ -117,7 +117,7 @@ class LatencyStats {
   // Appends one CSV row to `out` using us (microsecond) units.
   void AppendCsvRow(std::ostream& out) {
     auto s = Compute();
-    auto to_us = [](double ns) { return ns / 1000.0; };
+    auto to_us = [](double ns) { return ns / NS_PER_US; };
     out << label_ << ',' << s.count << ','
         << to_us(s.min_ns) << ','
         << to_us(s.avg_ns) << ','
@@ -137,14 +137,20 @@ class LatencyStats {
              "[%s] n=%zu min=%.2fus avg=%.2fus p50=%.2fus p90=%.2fus "
              "p99=%.2fus p99.9=%.2fus max=%.2fus stddev=%.2fus",
              label_.c_str(), s.count,
-             s.min_ns / 1000.0, s.avg_ns / 1000.0,
-             s.p50_ns / 1000.0, s.p90_ns / 1000.0,
-             s.p99_ns / 1000.0, s.p999_ns / 1000.0,
-             s.max_ns / 1000.0, s.stddev_ns / 1000.0);
+             s.min_ns / NS_PER_US, s.avg_ns / NS_PER_US,
+             s.p50_ns / NS_PER_US, s.p90_ns / NS_PER_US,
+             s.p99_ns / NS_PER_US, s.p999_ns / NS_PER_US,
+             s.max_ns / NS_PER_US, s.stddev_ns / NS_PER_US);
     return std::string(buf);
   }
 
  private:
+  static constexpr double NS_PER_US = 1000.0;
+  static constexpr double QUANTILE_P50 = 0.50;
+  static constexpr double QUANTILE_P90 = 0.90;
+  static constexpr double QUANTILE_P99 = 0.99;
+  static constexpr double QUANTILE_P999 = 0.999;
+
   // Nearest-rank percentile. Requires samples_ already sorted ascending.
   double Percentile(double q) const {
     if (samples_.empty()) return 0.0;

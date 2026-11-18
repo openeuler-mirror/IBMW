@@ -97,6 +97,13 @@ struct convert<ibmw::extensions::net_extension::HttpRpcDriver::Options> {
 
 namespace ibmw::extensions::net_extension {
 
+namespace {
+// The context meta array stores key and value next to each other.
+constexpr size_t META_ARRAY_ITEMS_PER_PAIR = 2;
+// Used when the caller did not set a positive rpc timeout.
+constexpr std::chrono::seconds DEFAULT_RPC_TIMEOUT{5};
+}  // namespace
+
 void HttpRpcDriver::Initialize(YAML::Node options_node) {
   MW_REQUIRE(
       std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
@@ -604,7 +611,7 @@ void HttpRpcDriver::Call(
 
             auto timeout = client_call_wrapper_ptr->ctx_ref.Timeout();
             if (timeout <= std::chrono::nanoseconds(0))
-              timeout = std::chrono::seconds(5);
+              timeout = DEFAULT_RPC_TIMEOUT;
             // Rounded up: the header has whole seconds and the server must not
             // give up before the client does.
             req.set(http::field::timeout,
@@ -625,7 +632,7 @@ void HttpRpcDriver::Call(
 
             // Set other context meta fields to http header
             auto [meta_key_vals_array, meta_key_vals_array_len] = client_call_wrapper_ptr->ctx_ref.GetMetaKeyValsArray();
-            for (size_t ii = 0; ii + 1 < meta_key_vals_array_len; ii += 2) {
+            for (size_t ii = 0; ii + 1 < meta_key_vals_array_len; ii += META_ARRAY_ITEMS_PER_PAIR) {
               auto key = ibmw::util::ToStdStringView(meta_key_vals_array[ii]);
               auto val = ibmw::util::ToStdStringView(meta_key_vals_array[ii + 1]);
               req.set(

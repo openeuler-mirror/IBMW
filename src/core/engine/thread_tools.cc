@@ -31,13 +31,19 @@
 namespace ibmw::runtime::core::util {
 
 void SetNameForCurrentThread(std::string_view thread_name) {
+  // Linux limits thread names to 15 characters; longer names keep the first 8
+  // and the last 5 characters around "..".
+  constexpr size_t MAX_THREAD_NAME_LENGTH = 15;
+  constexpr size_t THREAD_NAME_PREFIX_LENGTH = 8;
+  constexpr size_t THREAD_NAME_SUFFIX_LENGTH = 5;
   std::string name(thread_name);
 
-  if (name.size() < 15) {
+  if (name.size() < MAX_THREAD_NAME_LENGTH) {
     pthread_setname_np(pthread_self(), name.data());
   } else {
     std::string real_name =
-        name.substr(0, 8) + ".." + name.substr(name.size() - 5, name.size());
+        name.substr(0, THREAD_NAME_PREFIX_LENGTH) + ".." +
+        name.substr(name.size() - THREAD_NAME_SUFFIX_LENGTH, name.size());
     pthread_setname_np(pthread_self(), real_name.c_str());
   }
 }

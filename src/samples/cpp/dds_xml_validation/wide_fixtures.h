@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 #include "diagnostic_msgs/msg/diagnostic_array.hpp"
@@ -66,6 +67,41 @@ inline constexpr char kMapMetaDataTopic[] = "ibmw/xml/wide/map_metadata";
 inline constexpr char kTfTopic[] = "ibmw/xml/wide/tf";
 inline constexpr char kMarkerTopic[] = "ibmw/xml/wide/markers";
 inline constexpr char kDiagnosticTopic[] = "ibmw/xml/wide/diagnostics";
+// Number of topics above.
+inline constexpr uint32_t WIDE_TOPIC_COUNT = 13;
+
+// Shapes of the fixture messages. Fields that depend on them are derived, so
+// the fixtures stay self-consistent when a shape changes.
+inline constexpr uint32_t IMAGE_HEIGHT = 2;
+inline constexpr uint32_t IMAGE_WIDTH = 3;
+inline constexpr uint32_t RGB8_BYTES_PER_PIXEL = 3;
+inline constexpr uint32_t POINT_CLOUD_WIDTH = 2;
+inline constexpr uint32_t FLOAT32_BYTES = 4;
+inline constexpr uint32_t CAMERA_HEIGHT = 480;
+inline constexpr uint32_t CAMERA_WIDTH = 640;
+inline constexpr uint32_t MAP_WIDTH = 4;
+inline constexpr uint32_t MAP_HEIGHT = 3;
+
+// Pinhole camera of the CameraInfo fixture, principal point at the image centre.
+inline constexpr double FOCAL_LENGTH_PX = 500.;
+inline constexpr double PRINCIPAL_POINT_X = 320.;
+inline constexpr double PRINCIPAL_POINT_Y = 240.;
+inline constexpr double HOMOGENEOUS_SCALE = 1.;
+inline constexpr double IDENTITY_DIAGONAL = 1.;
+// Element indices of the row-major 3x3 (K, R) and 3x4 (P) CameraInfo matrices.
+inline constexpr std::size_t MAT3_ROW0_COL0 = 0;
+inline constexpr std::size_t MAT3_ROW0_COL2 = 2;
+inline constexpr std::size_t MAT3_ROW1_COL1 = 4;
+inline constexpr std::size_t MAT3_ROW1_COL2 = 5;
+inline constexpr std::size_t MAT3_ROW2_COL2 = 8;
+inline constexpr std::size_t MAT34_ROW0_COL0 = 0;
+inline constexpr std::size_t MAT34_ROW0_COL2 = 2;
+inline constexpr std::size_t MAT34_ROW1_COL1 = 5;
+inline constexpr std::size_t MAT34_ROW1_COL2 = 6;
+
+// w of the identity quaternion (no rotation) and an opaque marker colour.
+inline constexpr double IDENTITY_QUATERNION_W = 1.;
+inline constexpr double OPAQUE_ALPHA = 1.;
 
 inline std_msgs::msg::Header Header(const char* frame) {
   std_msgs::msg::Header h;
@@ -78,11 +114,11 @@ inline std_msgs::msg::Header Header(const char* frame) {
 inline sensor_msgs::msg::Image Image() {
   sensor_msgs::msg::Image m;
   m.header = Header("camera");
-  m.height = 2;
-  m.width = 3;
+  m.height = IMAGE_HEIGHT;
+  m.width = IMAGE_WIDTH;
   m.encoding = "rgb8";
   m.is_bigendian = 0;
-  m.step = 9;
+  m.step = IMAGE_WIDTH * RGB8_BYTES_PER_PIXEL;
   m.data = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18};
   return m;
 }
@@ -133,16 +169,16 @@ inline sensor_msgs::msg::PointCloud2 PointCloud2() {
   sensor_msgs::msg::PointCloud2 m;
   m.header = Header("lidar");
   m.height = 1;
-  m.width = 2;
+  m.width = POINT_CLOUD_WIDTH;
   m.is_bigendian = false;
   sensor_msgs::msg::PointField field;
   field.name = "x";
   field.offset = 0;
-  field.datatype = 7;
+  field.datatype = sensor_msgs::msg::PointField::FLOAT32;
   field.count = 1;
   m.fields = {field};
-  m.point_step = 4;
-  m.row_step = 8;
+  m.point_step = FLOAT32_BYTES;
+  m.row_step = POINT_CLOUD_WIDTH * FLOAT32_BYTES;
   m.data = {0, 0, 128, 63, 0, 0, 0, 64};
   m.is_dense = true;
   return m;
@@ -151,20 +187,20 @@ inline sensor_msgs::msg::PointCloud2 PointCloud2() {
 inline sensor_msgs::msg::CameraInfo CameraInfo() {
   sensor_msgs::msg::CameraInfo m;
   m.header = Header("camera");
-  m.height = 480;
-  m.width = 640;
+  m.height = CAMERA_HEIGHT;
+  m.width = CAMERA_WIDTH;
   m.distortion_model = "plumb_bob";
   m.d = {.1, .2, .3, .4, .5};
-  m.k[0] = 500.;
-  m.k[4] = 500.;
-  m.k[2] = 320.;
-  m.k[5] = 240.;
-  m.k[8] = 1.;
-  m.r[0] = m.r[4] = m.r[8] = 1.;
-  m.p[0] = 500.;
-  m.p[5] = 500.;
-  m.p[2] = 320.;
-  m.p[6] = 240.;
+  m.k[MAT3_ROW0_COL0] = FOCAL_LENGTH_PX;
+  m.k[MAT3_ROW1_COL1] = FOCAL_LENGTH_PX;
+  m.k[MAT3_ROW0_COL2] = PRINCIPAL_POINT_X;
+  m.k[MAT3_ROW1_COL2] = PRINCIPAL_POINT_Y;
+  m.k[MAT3_ROW2_COL2] = HOMOGENEOUS_SCALE;
+  m.r[MAT3_ROW0_COL0] = m.r[MAT3_ROW1_COL1] = m.r[MAT3_ROW2_COL2] = IDENTITY_DIAGONAL;
+  m.p[MAT34_ROW0_COL0] = FOCAL_LENGTH_PX;
+  m.p[MAT34_ROW1_COL1] = FOCAL_LENGTH_PX;
+  m.p[MAT34_ROW0_COL2] = PRINCIPAL_POINT_X;
+  m.p[MAT34_ROW1_COL2] = PRINCIPAL_POINT_Y;
   m.binning_x = 1;
   m.binning_y = 1;
   m.roi.x_offset = 2;
@@ -180,7 +216,7 @@ inline nav_msgs::msg::Odometry Odometry() {
   m.child_frame_id = "base_link";
   m.pose.pose.position.x = 1.;
   m.pose.pose.position.y = 2.;
-  m.pose.pose.orientation.w = 1.;
+  m.pose.pose.orientation.w = IDENTITY_QUATERNION_W;
   m.twist.twist.linear.x = .5;
   m.twist.twist.angular.z = .25;
   m.pose.covariance[0] = .1;
@@ -195,7 +231,7 @@ inline nav_msgs::msg::Path Path() {
   pose.header = Header("map");
   pose.pose.position.x = 3.;
   pose.pose.position.y = 4.;
-  pose.pose.orientation.w = 1.;
+  pose.pose.orientation.w = IDENTITY_QUATERNION_W;
   m.poses = {pose};
   return m;
 }
@@ -205,11 +241,11 @@ inline nav_msgs::msg::MapMetaData MapMetaData() {
   m.map_load_time.sec = 71;
   m.map_load_time.nanosec = 9;
   m.resolution = .05;
-  m.width = 4;
-  m.height = 3;
+  m.width = MAP_WIDTH;
+  m.height = MAP_HEIGHT;
   m.origin.position.x = -1.;
   m.origin.position.y = -2.;
-  m.origin.orientation.w = 1.;
+  m.origin.orientation.w = IDENTITY_QUATERNION_W;
   return m;
 }
 
@@ -227,7 +263,7 @@ inline tf2_msgs::msg::TFMessage TFMessage() {
   transform.header = Header("map");
   transform.child_frame_id = "base_link";
   transform.transform.translation.x = 1.;
-  transform.transform.rotation.w = 1.;
+  transform.transform.rotation.w = IDENTITY_QUATERNION_W;
   m.transforms = {transform};
   return m;
 }
@@ -240,13 +276,13 @@ inline visualization_msgs::msg::MarkerArray MarkerArray() {
   marker.id = 71;
   marker.type = visualization_msgs::msg::Marker::CUBE;
   marker.action = visualization_msgs::msg::Marker::ADD;
-  marker.pose.orientation.w = 1.;
+  marker.pose.orientation.w = IDENTITY_QUATERNION_W;
   marker.scale.x = 1.;
   marker.scale.y = 2.;
   marker.scale.z = 3.;
   marker.color.r = 1.;
   marker.color.g = .5;
-  marker.color.a = 1.;
+  marker.color.a = OPAQUE_ALPHA;
   marker.text = "wide";
   m.markers = {marker};
   return m;

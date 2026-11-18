@@ -39,6 +39,7 @@ namespace ibmw::extensions::record_playback_extension {
 namespace {
 
 const ibmw_string_view_t kCdrSerialization[] = {{"cdr", 3}};
+constexpr uint32_t BAG_MESSAGE_COUNT = 128;
 
 const ibmw_type_support_base_t* DummyTypeSupport() {
   static const std::string kTypeName = "dummy:PlaybackMessage";
@@ -77,7 +78,7 @@ std::filesystem::path WriteTemporaryBag() {
   mcap::Channel channel("/playback_lock", "cdr", schema.id);
   writer.addChannel(channel);
   const uint64_t start = ibmw::common::util::GetCurTimestampNs() + 1000000;
-  for (uint32_t sequence = 0; sequence < 128; ++sequence) {
+  for (uint32_t sequence = 0; sequence < BAG_MESSAGE_COUNT; ++sequence) {
     const std::byte payload[] = {std::byte{static_cast<unsigned char>(sequence)}};
     const auto status = writer.write(mcap::Message{
         .channelId = channel.id,
@@ -273,10 +274,10 @@ TEST(PlaybackActionLockRegression, HugePlayDurationDoesNotWrap) {
   action.Start();
   ASSERT_TRUE(action.StartSignalPlayback(0, 29549378163073488u));
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-  while (published.load() < 128 && std::chrono::steady_clock::now() < deadline) {
+  while (published.load() < BAG_MESSAGE_COUNT && std::chrono::steady_clock::now() < deadline) {
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
-  EXPECT_EQ(published.load(), 128u);
+  EXPECT_EQ(published.load(), BAG_MESSAGE_COUNT);
   action.Shutdown();
   executor.Shutdown();
   std::filesystem::remove_all(bag);

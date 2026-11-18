@@ -68,8 +68,10 @@ void WatchdogExecutor::Initialize(YAML::Node options_node) {
 
   name_ = options_.name;
 
+  // Warn once the queue reaches 95% of its capacity.
+  constexpr double QUEUE_WARN_RATIO = 0.95;
   queue_threshold_ = options_.queue_threshold;
-  queue_warn_threshold_ = queue_threshold_ * 0.95;
+  queue_warn_threshold_ = queue_threshold_ * QUEUE_WARN_RATIO;
 
   thread_ptr_ = std::make_unique<std::thread>([this]() {
     thread_id_.store(std::this_thread::get_id(), std::memory_order_relaxed);

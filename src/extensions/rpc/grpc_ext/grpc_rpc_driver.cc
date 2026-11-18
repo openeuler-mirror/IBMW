@@ -113,6 +113,9 @@ using ibmw::runtime::core::util::GetIbmwVersion;
 
 namespace {
 
+// Metadata is a flat array of key, value, key, value, ...
+constexpr size_t META_KEY_VALUE_STRIDE = 2;
+
 void CheckGrpcMessageBody(const http2::SimpleBuffer& buffer) {
   auto body_str_view = buffer.GetStringView();
   std::optional<grpc::GrpcMessagePrefix> prefix = grpc::ParseGrpcMessagePrefix(body_str_view);
@@ -575,7 +578,7 @@ void GrpcRpcDriver::Call(
             req_ptr->AddHeader("grpc-timeout", grpc::FormatTimeout(timeout));
 
             auto [meta_key_vals_array, meta_key_vals_array_len] = client_call_wrapper_ptr->ctx_ref.GetMetaKeyValsArray();
-            for (size_t ii = 0; ii + 1 < meta_key_vals_array_len; ii += 2) {
+            for (size_t ii = 0; ii + 1 < meta_key_vals_array_len; ii += META_KEY_VALUE_STRIDE) {
               auto key = ibmw::util::ToStdStringView(meta_key_vals_array[ii]);
               auto val = ibmw::util::ToStdStringView(meta_key_vals_array[ii + 1]);
               req_ptr->AddHeader(key, val);

@@ -27,6 +27,11 @@ using ibmw::protocols::example::GetFooDataRsp;
 
 namespace my_project {
 
+namespace {
+// Pause between two rounds of GetFooData/GetBarData calls.
+constexpr std::chrono::seconds ROUND_INTERVAL{2};
+}  // namespace
+
 bool RpcClientModule::Setup(ibmw::Runtime core) {
   ctx_ptr_ = std::make_shared<ibmw::context::Context>(core);
   ctx_ptr_->LetMe();
@@ -121,7 +126,7 @@ ibmw::co::Task<void> RpcClientModule::RpcLoop() {
       // Wait 2 seconds before next round
       co_await ibmw::co::ScheduleAfter(
           ibmw::co::IbmwExecutor(time_executor_),
-          std::chrono::seconds(2));
+          ROUND_INTERVAL);
     }
 
     MW_INFO("Exit RPC loop.");

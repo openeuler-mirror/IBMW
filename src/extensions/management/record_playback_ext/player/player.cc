@@ -40,6 +40,9 @@ using ibmw::runtime::core::runtime_graph::TopicGraph;
 namespace {
 
 using SteadyClock = std::chrono::steady_clock;
+constexpr std::chrono::milliseconds STOP_POLL_INTERVAL(20);
+constexpr std::chrono::milliseconds ROUTE_RETRY_INTERVAL(100);
+constexpr std::chrono::milliseconds PAUSE_POLL_INTERVAL(50);
 
 std::string TopicKey(
     std::string_view topic,
@@ -139,7 +142,7 @@ bool InterruptibleDelay(PlayerControl& control, double seconds) {
                         std::chrono::duration_cast<SteadyClock::duration>(
                             std::chrono::duration<double>(seconds));
   while (!control.IsStopped() && SteadyClock::now() < deadline) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    std::this_thread::sleep_for(STOP_POLL_INTERVAL);
   }
   return !control.IsStopped();
 }
@@ -294,7 +297,7 @@ uint64_t BagPlayer::PlayOnce(uint64_t loop_index) {
       event_callback_("Waiting for configured subscriber Runtime(s)...");
       waiting_printed = true;
     }
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    std::this_thread::sleep_for(ROUTE_RETRY_INTERVAL);
   }
   if (control_.IsStopped()) {
     StopRoutes(routes);
@@ -426,7 +429,7 @@ uint64_t BagPlayer::PlayOnce(uint64_t loop_index) {
           if (pause_started == SteadyClock::time_point{}) {
             pause_started = SteadyClock::now();
           }
-          control_.cv_.wait_for(control_lock, std::chrono::milliseconds(50));
+          control_.cv_.wait_for(control_lock, PAUSE_POLL_INTERVAL);
           continue;
         }
         if (pause_started != SteadyClock::time_point{}) {

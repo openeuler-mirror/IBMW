@@ -26,6 +26,11 @@ namespace {
 using namespace std::chrono_literals;
 using test::Invoke;
 using RegistryBwTest = test::RegistryObservationTest;
+// 1000-byte messages every 20 ms give about 50 KB/s; the bounds absorb scheduler jitter.
+constexpr double MIN_EXPECTED_KB_PER_SECOND = 25;
+constexpr double MAX_EXPECTED_KB_PER_SECOND = 90;
+constexpr unsigned SILENCE_TEST_MESSAGES = 10;
+constexpr size_t SILENCE_TEST_PAYLOAD_BYTES = 1000;
 
 TEST(BandwidthStatisticsTest, ComputesBytesOverElapsedTimeAndEvictsOldSamples) {
   BandwidthStatistics statistics(3);
@@ -120,8 +125,8 @@ TEST_F(RegistryBwTest, MeasuresRealPayloadBytesAndReleasesSubscription) {
   EXPECT_NE(result.output.find("KB/s from 10 messages"), std::string::npos) << result.output;
   EXPECT_NE(result.output.find("Message size mean: 1.00 KB min: 1.00 KB max: 1.00 KB"),
             std::string::npos) << result.output;
-  EXPECT_GT(std::stod(result.output), 25);
-  EXPECT_LT(std::stod(result.output), 90);
+  EXPECT_GT(std::stod(result.output), MIN_EXPECTED_KB_PER_SECOND);
+  EXPECT_LT(std::stod(result.output), MAX_EXPECTED_KB_PER_SECOND);
   EXPECT_NE(result.error.find("Subscribed to /rate"), std::string::npos);
   EXPECT_FALSE(tap.Emit(payload));
   EXPECT_EQ(Invoke({"bw", "/rate", "--registry-path", directory.string(),
@@ -131,8 +136,8 @@ TEST_F(RegistryBwTest, MeasuresRealPayloadBytesAndReleasesSubscription) {
 TEST_F(RegistryBwTest, KeepsUpdatingBandwidthDuringSilence) {
   std::jthread publisher([&](std::stop_token stop) {
     unsigned sent = 0;
-    while (!stop.stop_requested() && sent < 10) {
-      if (tap.Emit(std::string(1000, 'x'))) ++sent;
+    while (!stop.stop_requested() && sent < SILENCE_TEST_MESSAGES) {
+      if (tap.Emit(std::string(SILENCE_TEST_PAYLOAD_BYTES, 'x'))) ++sent;
       std::this_thread::sleep_for(10ms);
     }
   });

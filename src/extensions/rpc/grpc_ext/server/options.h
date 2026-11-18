@@ -27,6 +27,9 @@ namespace ibmw::extensions::grpc_extension::server {
 using Tcp = boost::asio::ip::tcp;
 
 struct ServerOptions {
+  static constexpr std::chrono::milliseconds MIN_MGR_TIMER_DT{100};
+  static constexpr std::chrono::seconds MIN_NO_DATA_DURATION{10};
+
   Tcp::endpoint ep = Tcp::endpoint{boost::asio::ip::address_v4(), 50050};
 
   size_t max_connection_num = 1024;
@@ -43,10 +46,10 @@ struct ServerOptions {
                                                     Tcp::acceptor::max_listen_connections);
 
     options.mgr_timer_dt = std::max<std::chrono::nanoseconds>(options.mgr_timer_dt,
-                                                              std::chrono::milliseconds(100));
+                                                              MIN_MGR_TIMER_DT);
 
     options.max_no_data_duration = std::max<std::chrono::nanoseconds>(options.max_no_data_duration,
-                                                                      std::chrono::seconds(10));
+                                                                      MIN_NO_DATA_DURATION);
 
     return options;
   }

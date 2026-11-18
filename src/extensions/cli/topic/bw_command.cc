@@ -28,6 +28,7 @@ namespace ibmw::cli::topic {
 namespace {
 
 constexpr size_t kDefaultBwWindow = 100;
+constexpr int SCALED_UNIT_DECIMALS = 2;
 
 int RunTopicBwCommandImpl(const Invocation& invocation) {
   auto options = ParseObservationOptions(invocation, "bw", kDefaultBwWindow);
@@ -45,7 +46,7 @@ int RunTopicBwCommandImpl(const Invocation& invocation) {
                              : result.bytes_per_second < 1000000 ? 1000 : 1000000;
           const char* unit = scale == 1 ? "B" : scale == 1000 ? "KB" : "MB";
           std::ostringstream output;
-          output << std::fixed << std::setprecision(scale == 1 ? 0 : 2)
+          output << std::fixed << std::setprecision(scale == 1 ? 0 : SCALED_UNIT_DECIMALS)
                  << result.bytes_per_second / scale << ' ' << unit << "/s from "
                  << result.window << " messages\n\tMessage size mean: "
                  << result.mean / scale << ' ' << unit << " min: "

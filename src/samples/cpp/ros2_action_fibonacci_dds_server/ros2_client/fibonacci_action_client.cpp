@@ -32,6 +32,12 @@
 
 namespace {
 
+// Exit code of a command-line usage error.
+constexpr int EXIT_CODE_USAGE = 2;
+constexpr std::chrono::milliseconds SPIN_POLL_INTERVAL{10};
+// Each Fibonacci term is the sum of the previous two; that many seed terms (0, 1).
+constexpr int FIBONACCI_RECURRENCE_ORDER = 2;
+
 using Fibonacci = example_interfaces::action::Fibonacci;
 using GoalHandleFibonacci = rclcpp_action::ClientGoalHandle<Fibonacci>;
 
@@ -66,11 +72,12 @@ std::vector<int32_t> BuildExpectedSequence(int order) {
   if (order >= 1) {
     expected.push_back(0);
   }
-  if (order >= 2) {
+  if (order >= FIBONACCI_RECURRENCE_ORDER) {
     expected.push_back(1);
   }
-  for (int i = 2; i < order; ++i) {
-    expected.push_back(expected[static_cast<std::size_t>(i - 1)] + expected[static_cast<std::size_t>(i - 2)]);
+  for (int i = FIBONACCI_RECURRENCE_ORDER; i < order; ++i) {
+    expected.push_back(expected[static_cast<std::size_t>(i - 1)] +
+                       expected[static_cast<std::size_t>(i - FIBONACCI_RECURRENCE_ORDER)]);
   }
   return expected;
 }
@@ -202,7 +209,7 @@ bool SpinUntilReady(rclcpp::Executor &executor,
       return false;
     }
     executor.spin_some();
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    std::this_thread::sleep_for(SPIN_POLL_INTERVAL);
   }
   return true;
 }
@@ -212,7 +219,7 @@ bool SpinUntilReady(rclcpp::Executor &executor,
 int main(int argc, char *argv[]) {
   const auto options = ParseArgs(argc, argv);
   if (!options.has_value()) {
-    return 2;
+    return EXIT_CODE_USAGE;
   }
   if (options->show_help) {
     return 0;

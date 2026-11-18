@@ -49,7 +49,7 @@ std::vector<RuntimeRegistration> RuntimeRegistry::DiscoverLocalRuntimesImpl(
     if (::lstat(entry.path().c_str(), &registration_stat) != 0 ||
         !S_ISREG(registration_stat.st_mode) ||
         registration_stat.st_uid != ::geteuid() ||
-        (registration_stat.st_mode & 077) != 0 ||
+        (registration_stat.st_mode & GROUP_OTHER_PERMISSION_BITS) != 0 ||
         entry.path().extension() != ".json") {
       continue;
     }
@@ -62,7 +62,7 @@ std::vector<RuntimeRegistration> RuntimeRegistry::DiscoverLocalRuntimesImpl(
       struct stat file_stat {};
       if (file.Get() < 0 || ::fstat(file.Get(), &file_stat) != 0 ||
           !S_ISREG(file_stat.st_mode) || file_stat.st_uid != ::geteuid() ||
-          (file_stat.st_mode & 077) != 0) {
+          (file_stat.st_mode & GROUP_OTHER_PERMISSION_BITS) != 0) {
         continue;
       }
       const auto data =
@@ -90,7 +90,7 @@ std::vector<RuntimeRegistration> RuntimeRegistry::DiscoverLocalRuntimesImpl(
           ::lstat(configured_socket.c_str(), &socket_stat) == 0 &&
           S_ISSOCK(socket_stat.st_mode) &&
           socket_stat.st_uid == ::geteuid() &&
-          (socket_stat.st_mode & 077) == 0;
+          (socket_stat.st_mode & GROUP_OTHER_PERMISSION_BITS) == 0;
       if (!registration_name_matches || !socket_in_registry) continue;
       const bool stale = !IsProcessAlive(registration.pid) ||
           (process_start_time.has_value() &&
@@ -100,7 +100,7 @@ std::vector<RuntimeRegistration> RuntimeRegistry::DiscoverLocalRuntimesImpl(
         std::error_code error;
         if (socket_in_registry && socket_stat.st_uid == ::geteuid() &&
             S_ISSOCK(socket_stat.st_mode) &&
-            (socket_stat.st_mode & 077) == 0) {
+            (socket_stat.st_mode & GROUP_OTHER_PERMISSION_BITS) == 0) {
           std::filesystem::remove(configured_socket, error);
         }
         std::filesystem::remove(entry.path(), error);

@@ -42,6 +42,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <unistd.h>
 #include <vector>
@@ -585,11 +586,12 @@ bool test_init_rollback() {
 
     // Verify that initialized subsystems were shut down during rollback.
     // Count "stopped" messages — should be > 0.
+    constexpr std::string_view STOPPED_MARKER = "] stopped";
     size_t stop_count = 0;
     size_t pos = 0;
-    while ((pos = logs.find("] stopped", pos)) != std::string::npos) {
+    while ((pos = logs.find(STOPPED_MARKER, pos)) != std::string::npos) {
       ++stop_count;
-      pos += 9;
+      pos += STOPPED_MARKER.size();
     }
     TEST_ASSERT(stop_count > 0,
                 "Expected at least one 'stopped' message during rollback");
@@ -720,9 +722,12 @@ bool test_config_lifecycle() {
 // ---------------------------------------------------------------------------
 bool test_sequential_lifecycles() {
   TEST_CASE("Sequential engine lifecycles (3 iterations)");
+  constexpr int LIFECYCLE_ITERATIONS = 3;
+  // Brief delay to simulate real usage.
+  constexpr std::chrono::milliseconds RUN_DELAY{50};
 
   try {
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < LIFECYCLE_ITERATIONS; ++i) {
       Engine engine;
       Engine::Options options;
       engine.Initialize(options);
@@ -733,8 +738,7 @@ bool test_sequential_lifecycles() {
                   "Iteration " + std::to_string(i) +
                       ": engine should be Running");
 
-      // Brief delay to simulate real usage.
-      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      std::this_thread::sleep_for(RUN_DELAY);
 
       engine.Shutdown();
       fu.wait();

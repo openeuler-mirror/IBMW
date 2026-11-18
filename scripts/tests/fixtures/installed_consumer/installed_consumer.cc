@@ -72,7 +72,8 @@ int main() {
   descriptor.metric = {"counter", 7};
   auto* slot = api->register_slot(api->owner, &descriptor);
   Require(slot != nullptr, "register failed");
-  api->add(api->owner, slot, 2);
+  constexpr uint64_t COUNTER_INCREMENT = 2;
+  api->add(api->owner, slot, COUNTER_INCREMENT);
   api->add_signed(api->owner, slot, -1);
   CheckPlugin(api, false);
   CheckPlugin(api, true);

@@ -74,6 +74,11 @@ struct convert<ibmw::extensions::net_extension::HttpTransportDriver::Options> {
 
 namespace ibmw::extensions::net_extension {
 
+namespace {
+// The context meta array stores key and value next to each other.
+constexpr size_t META_ARRAY_ITEMS_PER_PAIR = 2;
+}  // namespace
+
 void HttpTransportDriver::Initialize(YAML::Node options_node) {
   MW_REQUIRE(
       std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
@@ -347,7 +352,7 @@ void HttpTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wrapp
     // Set other context meta fields to http header
     if (msg_wrapper.ctx_ref) {
       auto meta_key_vals_array = msg_wrapper.ctx_ref.GetMetaKeyValsArray();
-      for (size_t ii = 0; ii + 1 < meta_key_vals_array.len; ii += 2) {
+      for (size_t ii = 0; ii + 1 < meta_key_vals_array.len; ii += META_ARRAY_ITEMS_PER_PAIR) {
         auto key = ibmw::util::ToStdStringView(meta_key_vals_array.str_array[ii]);
         auto val = ibmw::util::ToStdStringView(meta_key_vals_array.str_array[ii + 1]);
         base_req.set(

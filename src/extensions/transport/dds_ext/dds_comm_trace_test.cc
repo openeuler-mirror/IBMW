@@ -24,7 +24,9 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 #include <unistd.h>
@@ -41,6 +43,48 @@ static_assert(noexcept(ExactCallbackBegin()));
 
 namespace {
 
+constexpr uint64_t COUNTING_CLOCK_BASE_NS = 10;
+constexpr uint8_t READER_GUID_SEED = 40;
+constexpr size_t TEMP_PATH_BUFFER_SIZE = 64;
+constexpr unsigned BITS_PER_BYTE = 8;
+constexpr size_t SHA256_SIZE = 32;
+constexpr uint16_t FULL_SAMPLING_PERMYRIAD = 10000;
+// Records exported per segment by the managed worker.
+constexpr uint32_t EXPORT_BATCH_CAPACITY = 1024;
+
+// Exact-callback test record; the values are checked after the round trip.
+constexpr uint64_t EXACT_START_NS = 10;
+constexpr uint64_t EXACT_END_NS = 20;
+constexpr uint32_t EXACT_DELIVERY_SEQUENCE = 77;
+constexpr uint64_t EXACT_REGISTRATION_ID = 73;
+
+// Stage-only segment (.ibct) layout.
+constexpr size_t STAGE_HEADER_SIZE = 256;
+constexpr size_t STAGE_VERSION_OFFSET = 8;
+constexpr size_t STAGE_HEADER_SIZE_OFFSET = 10;
+constexpr size_t STAGE_RECORD_SIZE_OFFSET = 14;
+constexpr size_t STAGE_ENDIAN_OFFSET = 16;
+constexpr size_t STAGE_PADDING_OFFSET = 17;
+constexpr size_t STAGE_STREAM_ID_OFFSET = 24;
+constexpr size_t STAGE_META_SHA_OFFSET = 40;
+constexpr size_t STAGE_FIRST_ORDINAL_OFFSET = 88;
+constexpr size_t STAGE_RECORD_COUNT_OFFSET = 96;
+constexpr size_t STAGE_PAYLOAD_SHA_OFFSET = 136;
+constexpr size_t STAGE_MODE_OFFSET = 168;
+constexpr size_t STAGE_SAMPLING_ALGORITHM_OFFSET = 169;
+constexpr size_t STAGE_SAMPLING_PERMYRIAD_OFFSET = 170;
+constexpr size_t STAGE_RESERVED_OFFSET = 172;
+
+// Exact-callback file (.ibce) layout.
+constexpr size_t EXACT_HEADER_SIZE = 160;
+constexpr size_t EXACT_RECORD_SIZE_OFFSET = 12;
+constexpr size_t EXACT_RECORD_COUNT_OFFSET = 80;
+constexpr size_t EXACT_DROPPED_OFFSET = 88;
+constexpr size_t EXACT_INVALID_IDENTITY_OFFSET = 96;
+constexpr size_t EXACT_MISSING_REGISTRATION_OFFSET = 104;
+constexpr size_t EXACT_UNSUPPORTED_ASYNC_OFFSET = 112;
+constexpr size_t EXACT_UNSUPPORTED_MULTI_HANDLER_OFFSET = 120;
+
 std::atomic<uint64_t> clock_calls{0};
 std::atomic<bool> gate_hook_entered{false};
 std::atomic<bool> gate_hook_release{false};
@@ -48,7 +92,7 @@ std::atomic<bool> admitted_gate_hook_entered{false};
 std::atomic<bool> admitted_gate_hook_release{false};
 
 uint64_t CountingClock() noexcept {
-  return clock_calls.fetch_add(1, std::memory_order_relaxed) + 10;
+  return clock_calls.fetch_add(1, std::memory_order_relaxed) + COUNTING_CLOCK_BASE_NS;
 }
 
 void BlockingGateHook() noexcept {
@@ -63,8 +107,9 @@ void BlockingAdmittedGateHook() noexcept {
 
 Guid KnownGuid(uint8_t seed) {
   Guid guid = Guid::unknown();
-  for (size_t i = 0; i < 12; ++i) guid.guidPrefix.value[i] = seed + i;
-  for (size_t i = 0; i < 4; ++i) guid.entityId.value[i] = seed + 12 + i;
+  constexpr size_t GUID_PREFIX_SIZE = sizeof(guid.guidPrefix.value);
+  for (size_t i = 0; i < GUID_PREFIX_SIZE; ++i) guid.guidPrefix.value[i] = seed + i;
+  for (size_t i = 0; i < sizeof(guid.entityId.value); ++i) guid.entityId.value[i] = seed + GUID_PREFIX_SIZE + i;
   return guid;
 }
 
@@ -86,14 +131,14 @@ SampleKey Key(uint32_t sequence) {
 DeliveryKey Delivery(uint32_t sequence) {
   DeliveryKey key{};
   key.sample = Key(sequence);
-  CopyGuid(KnownGuid(40), key.reader_guid);
+  CopyGuid(KnownGuid(READER_GUID_SEED), key.reader_guid);
   return key;
 }
 
 class TempDirectory final {
  public:
   TempDirectory() {
-    std::array<char, 64> pattern{};
+    std::array<char, TEMP_PATH_BUFFER_SIZE> pattern{};
     std::strcpy(pattern.data(), "/tmp/ibmw-dds-trace-XXXXXX");
     path_ = mkdtemp(pattern.data());
     fd_ = open(path_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
@@ -160,26 +205,27 @@ bool EndsWith(const std::string& value, const char* suffix) {
 
 uint64_t GetLe64(const uint8_t* data) {
   uint64_t value = 0;
-  for (size_t i = 0; i < 8; ++i) value |= static_cast<uint64_t>(data[i]) << (i * 8);
+  for (size_t i = 0; i < sizeof(value); ++i) value |= static_cast<uint64_t>(data[i]) << (i * BITS_PER_BYTE);
   return value;
 }
 
 uint16_t GetLe16(const uint8_t* data) {
   return static_cast<uint16_t>(data[0]) |
-         static_cast<uint16_t>(data[1]) << 8;
+         static_cast<uint16_t>(data[1]) << BITS_PER_BYTE;
 }
 
 size_t JsonKeyCount(const std::string& json) {
+  constexpr std::string_view KEY_END = "\":";
   size_t count = 0;
-  for (size_t position = 0; (position = json.find("\":", position)) != std::string::npos;
-       position += 2) {
+  for (size_t position = 0; (position = json.find(KEY_END, position)) != std::string::npos;
+       position += KEY_END.size()) {
     ++count;
   }
   return count;
 }
 
-std::array<uint8_t, 32> Digest(const uint8_t* data, size_t size) {
-  std::array<uint8_t, 32> result{};
+std::array<uint8_t, SHA256_SIZE> Digest(const uint8_t* data, size_t size) {
+  std::array<uint8_t, SHA256_SIZE> result{};
   unsigned int output_size = 0;
   EVP_MD_CTX* context = EVP_MD_CTX_new();
   EXPECT_NE(context, nullptr);
@@ -232,13 +278,13 @@ TEST_F(DdsCommTraceTest, MakeEventDefaultsToSuccessAndPreservesFailureStatus) {
 TEST_F(DdsCommTraceTest, ExactQueryRoundTripsCallbackIdentity) {
   SetExactEnabledForTest(true);
   const DeliveryKey delivery = Delivery(9);
-  ExactSubmitCallback(10, 20, delivery, 73);
+  ExactSubmitCallback(EXACT_START_NS, EXACT_END_NS, delivery, EXACT_REGISTRATION_ID);
   ExactEvent event{};
   const ExactQuery* query = ExactQueryInternal();
   ASSERT_EQ(query->drain(&event, 1), 1U);
-  EXPECT_EQ(event.start_timestamp_ns, 10U);
-  EXPECT_EQ(event.end_timestamp_ns, 20U);
-  EXPECT_EQ(event.callback_registration_id, 73U);
+  EXPECT_EQ(event.start_timestamp_ns, EXACT_START_NS);
+  EXPECT_EQ(event.end_timestamp_ns, EXACT_END_NS);
+  EXPECT_EQ(event.callback_registration_id, EXACT_REGISTRATION_ID);
   EXPECT_EQ(event.kind, static_cast<uint8_t>(ExactEventKind::callback_span));
   EXPECT_EQ(query->snapshot().pending, 0U);
 }
@@ -256,24 +302,28 @@ TEST_F(DdsCommTraceTest, ExactValidatorAccountingFailsClosed) {
 }
 
 TEST_F(DdsCommTraceTest, GuidCopyAndIdentityValidationAreExplicit) {
-  const Guid writer = KnownGuid(7);
+  constexpr uint8_t WRITER_SEED = 7;
+  constexpr uint8_t OTHER_WRITER_SEED = 8;
+  constexpr int32_t SEQUENCE_HIGH = 2;
+  constexpr uint32_t SEQUENCE_LOW = 9;
+  const Guid writer = KnownGuid(WRITER_SEED);
   SampleKey key{};
-  ASSERT_TRUE(MakeSampleKey(Identity(7, 2, 9), &key));
-  for (size_t i = 0; i < 16; ++i) EXPECT_EQ(key.writer_guid[i], 7 + i);
-  EXPECT_EQ(key.sequence_high, 2);
-  EXPECT_EQ(key.sequence_low, 9U);
+  ASSERT_TRUE(MakeSampleKey(Identity(WRITER_SEED, SEQUENCE_HIGH, SEQUENCE_LOW), &key));
+  for (size_t i = 0; i < sizeof(key.writer_guid); ++i) EXPECT_EQ(key.writer_guid[i], WRITER_SEED + i);
+  EXPECT_EQ(key.sequence_high, SEQUENCE_HIGH);
+  EXPECT_EQ(key.sequence_low, SEQUENCE_LOW);
   EXPECT_TRUE(WriterMatches(key, writer));
-  EXPECT_FALSE(WriterMatches(key, KnownGuid(8)));
+  EXPECT_FALSE(WriterMatches(key, KnownGuid(OTHER_WRITER_SEED)));
 
   SampleKey unknown_guid{};
   unknown_guid.sequence_high = 0;
   unknown_guid.sequence_low = 1;
   EXPECT_FALSE(SampleKeyValid(unknown_guid));
-  EXPECT_FALSE(MakeSampleKey(Identity(7, -1, 0), &key));
+  EXPECT_FALSE(MakeSampleKey(Identity(WRITER_SEED, -1, 0), &key));
 
   DeliveryKey delivery{};
-  EXPECT_TRUE(MakeDeliveryKey(Identity(7, 0, 1), KnownGuid(40), &delivery));
-  EXPECT_FALSE(MakeDeliveryKey(Identity(7, 0, 1), Guid::unknown(), &delivery));
+  EXPECT_TRUE(MakeDeliveryKey(Identity(WRITER_SEED, 0, 1), KnownGuid(READER_GUID_SEED), &delivery));
+  EXPECT_FALSE(MakeDeliveryKey(Identity(WRITER_SEED, 0, 1), Guid::unknown(), &delivery));
 }
 
 TEST_F(DdsCommTraceTest, TopicHashIsFnv1a32) {
@@ -288,9 +338,9 @@ TEST_F(DdsCommTraceTest, SamplingUsesTheCompleteSampleKeyDeterministically) {
   bool guid_changes_decision = false;
   bool high_changes_decision = false;
   bool low_changes_decision = false;
-  for (uint32_t value = 1; value < 256; ++value) {
+  for (uint32_t value = 1; value <= std::numeric_limits<uint8_t>::max(); ++value) {
     SampleKey changed_guid = key;
-    changed_guid.writer_guid[15] = static_cast<uint8_t>(value);
+    changed_guid.writer_guid[sizeof(changed_guid.writer_guid) - 1] = static_cast<uint8_t>(value);
     guid_changes_decision |= ShouldSample(key) != ShouldSample(changed_guid);
     SampleKey changed_high = key;
     changed_high.sequence_high = static_cast<int32_t>(value);
@@ -323,12 +373,13 @@ TEST_F(DdsCommTraceTest, RuntimeOffGuardDoesNotReadClockOrTouchRing) {
 TEST_F(DdsCommTraceTest, MpscProducersDrainEveryCommittedRecord) {
   constexpr size_t kProducers = 8;
   constexpr size_t kPerProducer = 300;
+  constexpr uint32_t TOPIC_HASH = 7;
   std::vector<std::thread> producers;
   for (size_t producer = 0; producer < kProducers; ++producer) {
     producers.emplace_back([producer] {
       for (size_t i = 0; i < kPerProducer; ++i) {
         const uint32_t sequence = static_cast<uint32_t>(producer * kPerProducer + i + 1);
-        Submit(MakeEvent(sequence, sequence + 1, Key(sequence), 7,
+        Submit(MakeEvent(sequence, sequence + 1, Key(sequence), TOPIC_HASH,
                          EventKind::publish_write));
       }
     });
@@ -349,13 +400,15 @@ TEST_F(DdsCommTraceTest, FullRingDropsWholeRecordAndSealRejectsProducer) {
   for (size_t i = 0; i < kRingCapacity; ++i) {
     Submit(MakeEvent(i, i + 1, Key(i + 1), 0, EventKind::take_receive));
   }
-  Submit(MakeEvent(0, 1, Key(9999), 0, EventKind::take_receive));
+  constexpr uint32_t OVERFLOW_SEQUENCE = 9999;
+  constexpr uint32_t SEALED_SEQUENCE = 10000;
+  Submit(MakeEvent(0, 1, Key(OVERFLOW_SEQUENCE), 0, EventKind::take_receive));
   auto snapshot = ibmw_dds_comm_trace_query_v1()->snapshot();
   EXPECT_EQ(snapshot.pending, kRingCapacity);
   EXPECT_EQ(snapshot.dropped, 1U);
 
   ibmw_dds_comm_trace_query_v1()->seal();
-  Submit(MakeEvent(0, 1, Key(10000), 0, EventKind::take_receive));
+  Submit(MakeEvent(0, 1, Key(SEALED_SEQUENCE), 0, EventKind::take_receive));
   snapshot = ibmw_dds_comm_trace_query_v1()->snapshot();
   EXPECT_TRUE(snapshot.sealed);
   EXPECT_EQ(snapshot.dropped, 1U);
@@ -506,7 +559,7 @@ TEST_F(DdsCommTraceTest, ShutdownWaitsForAdmittedExactSubmitBeforeExport) {
   setenv("MW_PERF_CAPABILITY_ID", kExactCapabilityId, 1);
   setenv("MW_PERF_EXACT_REQUIRED", "1", 1);
   ASSERT_TRUE(Initialize());
-  ExactSubmitCallback(10, 20, Delivery(77), 73);
+  ExactSubmitCallback(EXACT_START_NS, EXACT_END_NS, Delivery(EXACT_DELIVERY_SEQUENCE), EXACT_REGISTRATION_ID);
   admitted_gate_hook_entered.store(false);
   admitted_gate_hook_release.store(false);
   SetProducerAdmittedHookForTest(&BlockingAdmittedGateHook);
@@ -525,9 +578,9 @@ TEST_F(DdsCommTraceTest, ShutdownWaitsForAdmittedExactSubmitBeforeExport) {
       [](const std::string& name) { return EndsWith(name, ".ibce"); });
   ASSERT_NE(stream, files.end());
   const auto bytes = ReadFile(directory.path() + "/" + *stream);
-  ASSERT_EQ(bytes.size(), 160U + sizeof(ExactEvent));
-  EXPECT_EQ(GetLe64(bytes.data() + 80), 1U);
-  EXPECT_EQ(GetLe64(bytes.data() + 88), 1U);
+  ASSERT_EQ(bytes.size(), EXACT_HEADER_SIZE + sizeof(ExactEvent));
+  EXPECT_EQ(GetLe64(bytes.data() + EXACT_RECORD_COUNT_OFFSET), 1U);
+  EXPECT_EQ(GetLe64(bytes.data() + EXACT_DROPPED_OFFSET), 1U);
   const auto seal = std::find_if(files.begin(), files.end(),
       [](const std::string& name) { return EndsWith(name, ".exact.seal.json"); });
   ASSERT_NE(seal, files.end());
@@ -548,7 +601,7 @@ TEST_F(DdsCommTraceTest, ShutdownWaitsForSynchronousExactCallbackBeforeCounterSe
   std::atomic<bool> callback_release{false};
   std::thread callback([&] {
     ASSERT_TRUE(ExactCallbackBegin());
-    ExactSubmitCallback(10, 20, Delivery(77), 73);
+    ExactSubmitCallback(EXACT_START_NS, EXACT_END_NS, Delivery(EXACT_DELIVERY_SEQUENCE), EXACT_REGISTRATION_ID);
     ExactInvalidIdentity();
     ExactMissingRegistration();
     ExactUnsupportedAsync();
@@ -574,13 +627,13 @@ TEST_F(DdsCommTraceTest, ShutdownWaitsForSynchronousExactCallbackBeforeCounterSe
   ASSERT_NE(stream, files.end());
   ASSERT_NE(seal, files.end());
   const auto bytes = ReadFile(directory.path() + "/" + *stream);
-  ASSERT_EQ(bytes.size(), 160U + sizeof(ExactEvent));
-  EXPECT_EQ(GetLe64(bytes.data() + 80), 1U);
-  EXPECT_EQ(GetLe64(bytes.data() + 88), 0U);
-  EXPECT_EQ(GetLe64(bytes.data() + 96), 1U);
-  EXPECT_EQ(GetLe64(bytes.data() + 104), 1U);
-  EXPECT_EQ(GetLe64(bytes.data() + 112), 1U);
-  EXPECT_EQ(GetLe64(bytes.data() + 120), 1U);
+  ASSERT_EQ(bytes.size(), EXACT_HEADER_SIZE + sizeof(ExactEvent));
+  EXPECT_EQ(GetLe64(bytes.data() + EXACT_RECORD_COUNT_OFFSET), 1U);
+  EXPECT_EQ(GetLe64(bytes.data() + EXACT_DROPPED_OFFSET), 0U);
+  EXPECT_EQ(GetLe64(bytes.data() + EXACT_INVALID_IDENTITY_OFFSET), 1U);
+  EXPECT_EQ(GetLe64(bytes.data() + EXACT_MISSING_REGISTRATION_OFFSET), 1U);
+  EXPECT_EQ(GetLe64(bytes.data() + EXACT_UNSUPPORTED_ASYNC_OFFSET), 1U);
+  EXPECT_EQ(GetLe64(bytes.data() + EXACT_UNSUPPORTED_MULTI_HANDLER_OFFSET), 1U);
   const auto seal_bytes = ReadFile(directory.path() + "/" + *seal);
   const std::string seal_json(seal_bytes.begin(), seal_bytes.end());
   EXPECT_NE(seal_json.find("\"record_count\":1"), std::string::npos);
@@ -667,7 +720,8 @@ TEST_F(DdsCommTraceTest, ManagedExporterBindsMetaHeaderPayloadAndSeal) {
   ASSERT_GE(directory.fd(), 0);
   SetManagedEnvironment(directory);
   ASSERT_TRUE(Initialize());
-  for (uint32_t i = 1; i <= 1025; ++i) {
+  // One record more than a segment holds, so the export spans two segments.
+  for (uint32_t i = 1; i <= EXPORT_BATCH_CAPACITY + 1; ++i) {
     Submit(MakeEvent(i, i + 1, Delivery(i), 0x11223344U, EventKind::dispatch));
   }
   Shutdown();
@@ -698,33 +752,35 @@ TEST_F(DdsCommTraceTest, ManagedExporterBindsMetaHeaderPayloadAndSeal) {
   for (const auto& name : files) {
     if (!EndsWith(name, ".ibct")) continue;
     const auto bytes = ReadFile(directory.path() + "/" + name);
-    ASSERT_GE(bytes.size(), 256U);
+    ASSERT_GE(bytes.size(), STAGE_HEADER_SIZE);
     EXPECT_EQ(std::string(reinterpret_cast<const char*>(bytes.data()), 7), "IBMWDCT");
-    EXPECT_EQ(bytes[8], 1U);
-    EXPECT_EQ(bytes[10], 0U);
-    EXPECT_EQ(bytes[11], 1U);
-    EXPECT_EQ(bytes[14], 64U);
-    EXPECT_EQ(bytes[16], 1U);
-    EXPECT_TRUE(std::all_of(bytes.begin() + 17, bytes.begin() + 24,
+    EXPECT_EQ(bytes[STAGE_VERSION_OFFSET], 1U);
+    EXPECT_EQ(GetLe16(bytes.data() + STAGE_HEADER_SIZE_OFFSET), STAGE_HEADER_SIZE);
+    EXPECT_EQ(bytes[STAGE_RECORD_SIZE_OFFSET], sizeof(Event));
+    EXPECT_EQ(bytes[STAGE_ENDIAN_OFFSET], 1U);
+    EXPECT_TRUE(std::all_of(bytes.begin() + STAGE_PADDING_OFFSET, bytes.begin() + STAGE_STREAM_ID_OFFSET,
                             [](uint8_t value) { return value == 0; }));
-    EXPECT_TRUE(std::equal(expected_meta_sha.begin(), expected_meta_sha.end(), bytes.begin() + 40));
-    EXPECT_EQ(GetLe64(bytes.data() + 88), expected_ordinal);
-    const uint64_t records = GetLe64(bytes.data() + 96);
-    EXPECT_LE(records, 1024U);
-    EXPECT_EQ(bytes.size(), 256U + records * 64U);
-    const auto expected_payload_sha = Digest(bytes.data() + 256, records * 64U);
-    EXPECT_TRUE(std::equal(expected_payload_sha.begin(), expected_payload_sha.end(), bytes.begin() + 136));
-    EXPECT_EQ(bytes[168], static_cast<uint8_t>(RuntimeMode::full));
-    EXPECT_EQ(bytes[169], 0U);
-    EXPECT_EQ(GetLe16(bytes.data() + 170), 10000U);
-    EXPECT_TRUE(std::all_of(bytes.begin() + 172, bytes.begin() + 256,
+    EXPECT_TRUE(std::equal(expected_meta_sha.begin(), expected_meta_sha.end(),
+                           bytes.begin() + STAGE_META_SHA_OFFSET));
+    EXPECT_EQ(GetLe64(bytes.data() + STAGE_FIRST_ORDINAL_OFFSET), expected_ordinal);
+    const uint64_t records = GetLe64(bytes.data() + STAGE_RECORD_COUNT_OFFSET);
+    EXPECT_LE(records, EXPORT_BATCH_CAPACITY);
+    EXPECT_EQ(bytes.size(), STAGE_HEADER_SIZE + records * sizeof(Event));
+    const auto expected_payload_sha = Digest(bytes.data() + STAGE_HEADER_SIZE, records * sizeof(Event));
+    EXPECT_TRUE(std::equal(expected_payload_sha.begin(), expected_payload_sha.end(),
+                           bytes.begin() + STAGE_PAYLOAD_SHA_OFFSET));
+    EXPECT_EQ(bytes[STAGE_MODE_OFFSET], static_cast<uint8_t>(RuntimeMode::full));
+    EXPECT_EQ(bytes[STAGE_SAMPLING_ALGORITHM_OFFSET], 0U);
+    EXPECT_EQ(GetLe16(bytes.data() + STAGE_SAMPLING_PERMYRIAD_OFFSET), FULL_SAMPLING_PERMYRIAD);
+    EXPECT_TRUE(std::all_of(bytes.begin() + STAGE_RESERVED_OFFSET, bytes.begin() + STAGE_HEADER_SIZE,
                             [](uint8_t value) { return value == 0; }));
     for (uint64_t record = 0; record < records; ++record) {
-      const uint8_t* event = bytes.data() + 256 + record * 64;
-      EXPECT_TRUE(std::any_of(event + 40, event + 56,
+      const uint8_t* event = bytes.data() + STAGE_HEADER_SIZE + record * sizeof(Event);
+      const uint8_t* reader_guid = event + offsetof(Event, reader_guid);
+      EXPECT_TRUE(std::any_of(reader_guid, reader_guid + sizeof(Event::reader_guid),
                               [](uint8_t value) { return value != 0; }));
-      EXPECT_EQ(event[60], static_cast<uint8_t>(EventKind::dispatch));
-      EXPECT_EQ(event[61], 0U);
+      EXPECT_EQ(event[offsetof(Event, kind)], static_cast<uint8_t>(EventKind::dispatch));
+      EXPECT_EQ(event[offsetof(Event, status)], 0U);
     }
     expected_ordinal += records;
     ++segment_count;
@@ -754,8 +810,8 @@ TEST_F(DdsCommTraceTest, ManagedExactExporterRoundTripsIndependentArtifact) {
   setenv("MW_PERF_CAPABILITY_ID", kExactCapabilityId, 1);
   setenv("MW_PERF_EXACT_REQUIRED", "1", 1);
   ASSERT_TRUE(Initialize());
-  ExactSubmitCallback(10, 20, Delivery(77), 73);
-  Submit(MakeEvent(10, 20, Delivery(77), 1, EventKind::dispatch));
+  ExactSubmitCallback(EXACT_START_NS, EXACT_END_NS, Delivery(EXACT_DELIVERY_SEQUENCE), EXACT_REGISTRATION_ID);
+  Submit(MakeEvent(EXACT_START_NS, EXACT_END_NS, Delivery(EXACT_DELIVERY_SEQUENCE), 1, EventKind::dispatch));
   Shutdown();
 
   const auto files = Files(directory.path());
@@ -771,10 +827,10 @@ TEST_F(DdsCommTraceTest, ManagedExactExporterRoundTripsIndependentArtifact) {
   EXPECT_TRUE(std::any_of(files.begin(), files.end(),
       [](const std::string& name) { return EndsWith(name, ".ibct"); }));
   const auto stream = ReadFile(directory.path() + "/" + *exact_stream);
-  ASSERT_EQ(stream.size(), 160U + sizeof(ExactEvent));
+  ASSERT_EQ(stream.size(), EXACT_HEADER_SIZE + sizeof(ExactEvent));
   EXPECT_EQ(std::string(reinterpret_cast<const char*>(stream.data()), 7), "IBMWDCE");
-  EXPECT_EQ(GetLe16(stream.data() + 12), sizeof(ExactEvent));
-  EXPECT_EQ(GetLe64(stream.data() + 80), 1U);
+  EXPECT_EQ(GetLe16(stream.data() + EXACT_RECORD_SIZE_OFFSET), sizeof(ExactEvent));
+  EXPECT_EQ(GetLe64(stream.data() + EXACT_RECORD_COUNT_OFFSET), 1U);
   const auto seal = ReadFile(directory.path() + "/" + *exact_seal);
   const std::string seal_json(seal.begin(), seal.end());
   EXPECT_NE(seal_json.find("\"finalized\":true"), std::string::npos);
@@ -815,8 +871,9 @@ TEST_F(DdsCommTraceTest, WriterFailureLeavesPartAndProducesNoFalseFinalization) 
   SetManagedEnvironment(directory);
   ASSERT_TRUE(Initialize());
   SetWriterFailureForTest(true);
+  constexpr auto FAILED_EXPORT_WAIT = std::chrono::milliseconds(20);
   Submit(MakeEvent(1, 2, Delivery(1), 0, EventKind::dispatch));
-  std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  std::this_thread::sleep_for(FAILED_EXPORT_WAIT);
   SetWriterFailureForTest(false);
   Shutdown();
   const SnapshotV2 snapshot = ibmw_dds_comm_trace_query_v2()->snapshot();
@@ -837,8 +894,9 @@ TEST_F(DdsCommTraceTest, DirectorySyncFailureRollsBackVisibleSeal) {
   SetManagedEnvironment(directory);
   ASSERT_TRUE(Initialize());
   Submit(MakeEvent(1, 2, Delivery(1), 0, EventKind::dispatch));
+  constexpr size_t MAX_EXPORT_POLL_ATTEMPTS = 100;
   for (size_t attempt = 0;
-       attempt < 100 && ibmw_dds_comm_trace_query_v2()->snapshot().exported == 0;
+       attempt < MAX_EXPORT_POLL_ATTEMPTS && ibmw_dds_comm_trace_query_v2()->snapshot().exported == 0;
        ++attempt) {
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
   }
@@ -856,9 +914,10 @@ TEST_F(DdsCommTraceTest, ManagedWorkerContinuouslyDrainsWithoutRingOverflow) {
   SetManagedEnvironment(directory);
   ASSERT_TRUE(Initialize());
   constexpr uint32_t kRecords = 5000;
+  constexpr uint32_t RECORDS_PER_PAUSE = 100;
   for (uint32_t i = 1; i <= kRecords; ++i) {
     Submit(MakeEvent(i, i + 1, Key(i), 0, EventKind::take_receive));
-    if (i % 100 == 0) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    if (i % RECORDS_PER_PAUSE == 0) std::this_thread::sleep_for(std::chrono::milliseconds(1));
   }
   Shutdown();
   const SnapshotV2 snapshot = ibmw_dds_comm_trace_query_v2()->snapshot();
@@ -913,7 +972,8 @@ TEST_F(DdsCommTraceTest, ConcurrentSealFinalizationProducesStableEvidence) {
       quiesced = api->snapshot();
     } while (quiesced.sealed == 0 || quiesced.active_producers != 0);
 
-    std::array<Event, 256> events{};
+    constexpr size_t DRAIN_BATCH_SIZE = 256;
+    std::array<Event, DRAIN_BATCH_SIZE> events{};
     while (api->drain(events.data(), events.size()) != 0) {}
     const SnapshotV1 finalized = api->snapshot();
     const SnapshotV1 stable = api->snapshot();

@@ -31,6 +31,10 @@
 #include "std_msgs/msg/u_int8_multi_array.hpp"
 
 namespace {
+constexpr uint64_t DECIMAL_BASE = 10;
+// Exit code of a command-line usage error.
+constexpr int EXIT_CODE_USAGE = 2;
+constexpr std::chrono::milliseconds MATCH_POLL_INTERVAL{10};
 constexpr size_t kPayloadBytes = 4096;
 constexpr uint8_t kFillerMagic = 0xA5;
 constexpr char kDefaultTopic[] = "/mw_perf/payload_4kb";
@@ -62,9 +66,9 @@ bool PositiveUint64(const char* text, uint64_t* value) {
   for (const char* p = text; *p != '\0'; ++p) {
     if (*p < '0' || *p > '9') return false;
     const uint64_t digit = static_cast<uint64_t>(*p - '0');
-    if (parsed > (std::numeric_limits<uint64_t>::max() - digit) / 10)
+    if (parsed > (std::numeric_limits<uint64_t>::max() - digit) / DECIMAL_BASE)
       return false;
-    parsed = parsed * 10 + digit;
+    parsed = parsed * DECIMAL_BASE + digit;
   }
   if (parsed == 0) return false;
   *value = parsed;
@@ -169,7 +173,7 @@ int Run(const Options& o, int argc, char** argv) {
   } else {
     auto pub = node->create_publisher<std_msgs::msg::UInt8MultiArray>(o.topic, qos);
     while (rclcpp::ok() && pub->get_subscription_count() == 0)
-      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      std::this_thread::sleep_for(MATCH_POLL_INTERVAL);
     const auto period = std::chrono::nanoseconds(1'000'000'000ULL / o.hz);
     auto next = std::chrono::steady_clock::now();
     for (uint64_t seq = 0; rclcpp::ok() && seq < o.warmup + o.count; ++seq) {
@@ -225,6 +229,6 @@ int Run(const Options& o, int argc, char** argv) {
 
 int main(int argc, char** argv) {
   Options o;
-  if (!Parse(argc, argv, &o)) { Usage(argv[0]); return 2; }
+  if (!Parse(argc, argv, &o)) { Usage(argv[0]); return EXIT_CODE_USAGE; }
   return Run(o, argc, argv);
 }

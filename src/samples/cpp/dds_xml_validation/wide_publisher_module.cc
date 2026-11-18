@@ -29,7 +29,7 @@ bool PublisherModule::Passed() const {
 }
 
 uint32_t PublisherModule::SentTopicCount() const {
-  return registrations_ok_.load() && matrix_sent_.load() ? 13 : 0;
+  return registrations_ok_.load() && matrix_sent_.load() ? WIDE_TOPIC_COUNT : 0;
 }
 
 void PublisherModule::RequestShutdown() {

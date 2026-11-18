@@ -23,6 +23,11 @@ using ibmw::protocols::example::ExampleEventMsg;
 
 namespace my_project {
 
+namespace {
+// Grace period that lets the detached publish loop observe running_ == false.
+constexpr std::chrono::milliseconds STOP_GRACE_PERIOD{100};
+}  // namespace
+
 bool PublisherModule::Setup(ibmw::Runtime core) {
   core_ = core;
 
@@ -50,7 +55,7 @@ bool PublisherModule::Run() {
 
 void PublisherModule::Stop() {
   running_ = false;
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  std::this_thread::sleep_for(STOP_GRACE_PERIOD);
   MW_INFO("PublisherModule::Stop succeeded.");
 }
 

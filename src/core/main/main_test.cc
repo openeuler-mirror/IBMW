@@ -29,6 +29,9 @@ int RunCli(int argc, char** argv);
 
 namespace {
 
+// Exit code cli_provider_fixture returns when it received the expected arguments.
+constexpr int PROVIDER_ARGUMENTS_MATCH = 17;
+
 TEST(CommandTest, HelpAfterOptionTerminatorIsALiteralArgument) {
   for (const auto* value : {"--help", "-h"}) {
     ibmw::cli::Command command("test", "");
@@ -78,14 +81,15 @@ TEST_F(CliTest, ProviderReceivesArgumentsThroughCliEntry) {
   const auto config = WriteProviderConfig();
   for (const auto& command : {std::string("inspect"), std::string("bag"),
                               std::string("topic")}) {
-    EXPECT_EQ(Run({"ibmw", "--cli-config", config.string(), command, "--help"}), 17);
+    EXPECT_EQ(Run({"ibmw", "--cli-config", config.string(), command, "--help"}),
+              PROVIDER_ARGUMENTS_MATCH);
     std::vector<std::string> args{"ibmw", "--cli-config", config.string(), command};
     if (command == "bag") args.push_back("record");
     args.insert(args.end(), {"--help", "two words"});
-    EXPECT_EQ(Run(std::move(args)), 17);
+    EXPECT_EQ(Run(std::move(args)), PROVIDER_ARGUMENTS_MATCH);
   }
   EXPECT_EQ(Run({"ibmw", "--cli-config=" + config.string(), "inspect",
-                 "--help", "two words"}), 17);
+                 "--help", "two words"}), PROVIDER_ARGUMENTS_MATCH);
 }
 
 TEST_F(CliTest, BuiltinHelpAndVersionDoNotRequireProviders) {
@@ -106,7 +110,7 @@ TEST_F(CliTest, LoadsProviderFromDefaultConfiguration) {
   const bool had_configuration = configured != nullptr;
   const std::string previous_configuration = configured ? configured : "";
   ASSERT_EQ(::setenv("IBMW_CLI_CONFIG", WriteProviderConfig().c_str(), 1), 0);
-  EXPECT_EQ(Run({"ibmw", "inspect", "--help", "two words"}), 17);
+  EXPECT_EQ(Run({"ibmw", "inspect", "--help", "two words"}), PROVIDER_ARGUMENTS_MATCH);
   if (had_configuration) {
     EXPECT_EQ(::setenv("IBMW_CLI_CONFIG", previous_configuration.c_str(), 1), 0);
   } else {

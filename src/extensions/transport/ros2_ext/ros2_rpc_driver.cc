@@ -21,6 +21,12 @@
 #include "cpp/service/rpc_status.h"
 #include "base/url_parser.h"
 
+namespace {
+constexpr int64_t NS_PER_MS = 1000000;
+// Columns of the initialization report table: func name, ros2 func name.
+constexpr size_t INFO_TABLE_COLUMNS = 2;
+}  // namespace
+
 namespace YAML {
 
 template <>
@@ -252,15 +258,15 @@ rclcpp::QoS Ros2RpcDriver::GetQos(const Options::QosOptions& qos_option) {
   }
 
   if (qos_option.deadline != -1) {
-    qos.deadline(rclcpp::Duration::from_nanoseconds(qos_option.deadline * 1000000));
+    qos.deadline(rclcpp::Duration::from_nanoseconds(qos_option.deadline * NS_PER_MS));
   }
 
   if (qos_option.lifespan != -1) {
-    qos.lifespan(rclcpp::Duration::from_nanoseconds(qos_option.lifespan * 1000000));
+    qos.lifespan(rclcpp::Duration::from_nanoseconds(qos_option.lifespan * NS_PER_MS));
   }
 
   if (qos_option.liveliness_lease_duration != -1) {
-    qos.liveliness_lease_duration(rclcpp::Duration::from_nanoseconds(qos_option.liveliness_lease_duration * 1000000));
+    qos.liveliness_lease_duration(rclcpp::Duration::from_nanoseconds(qos_option.liveliness_lease_duration * NS_PER_MS));
   }
   return qos;
 }
@@ -625,7 +631,7 @@ std::list<std::pair<std::string, std::string>> Ros2RpcDriver::GenInitializationR
       {{"func name", "ros2 func name"}};
 
   for (const auto& item : ros2_adapter_server_map_) {
-    std::vector<std::string> cur_func_info(2);
+    std::vector<std::string> cur_func_info(INFO_TABLE_COLUMNS);
     cur_func_info[0] = item.first;
     cur_func_info[1] = item.second->get_service_name();
 
@@ -633,7 +639,7 @@ std::list<std::pair<std::string, std::string>> Ros2RpcDriver::GenInitializationR
   }
 
   for (const auto& item : ros2_adapter_wrapper_server_map_) {
-    std::vector<std::string> cur_func_info(2);
+    std::vector<std::string> cur_func_info(INFO_TABLE_COLUMNS);
     cur_func_info[0] = item.first;
     cur_func_info[1] = item.second->get_service_name();
 
@@ -644,7 +650,7 @@ std::list<std::pair<std::string, std::string>> Ros2RpcDriver::GenInitializationR
       {{"func name", "ros2 func name"}};
 
   for (const auto& item : ros2_adapter_client_map_) {
-    std::vector<std::string> cur_func_info(2);
+    std::vector<std::string> cur_func_info(INFO_TABLE_COLUMNS);
     cur_func_info[0] = item.first;
     cur_func_info[1] = item.second->get_service_name();
 
@@ -652,7 +658,7 @@ std::list<std::pair<std::string, std::string>> Ros2RpcDriver::GenInitializationR
   }
 
   for (const auto& item : ros2_adapter_wrapper_client_map_) {
-    std::vector<std::string> cur_func_info(2);
+    std::vector<std::string> cur_func_info(INFO_TABLE_COLUMNS);
     cur_func_info[0] = item.first;
     cur_func_info[1] = item.second->get_service_name();
 

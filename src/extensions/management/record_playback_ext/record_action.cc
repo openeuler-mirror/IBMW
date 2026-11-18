@@ -198,6 +198,14 @@ namespace ibmw::extensions::record_playback_extension {
 
 namespace {
 
+constexpr size_t BYTES_PER_MEBIBYTE = 1024 * 1024;
+constexpr double MIN_ESTIMATED_OVERHEAD = 0.1;
+// Approximate MCAP message record header size (opcode, length, channel, sequence, times).
+constexpr size_t MESSAGE_RECORD_OVERHEAD_BYTES = 30;
+constexpr int TM_YEAR_BASE = 1900;
+constexpr unsigned FOUR_DIGIT_LIMIT = 10000u;
+constexpr unsigned TWO_DIGIT_LIMIT = 100u;
+
 // Writes a temporary file and renames it over the old one, so a reader or a
 // crash sees the previous or the new metadata, never a truncated file. No
 // fsync: it could stall the record executor on slow storage.
@@ -304,9 +312,11 @@ void RecordAction::Initialize(YAML::Node options) {
   // 0 disables splitting like the other storage_policy limits.
   max_bag_size_ = options_.storage_policy.max_bag_size_m == 0
                       ? std::numeric_limits<size_t>::max()
-                      : static_cast<size_t>(options_.storage_policy.max_bag_size_m) * 1024 * 1024;
+                      : static_cast<size_t>(options_.storage_policy.max_bag_size_m) *
+                            BYTES_PER_MEBIBYTE;
   max_preparation_duration_ns_ = SecondsToNsSaturated(options_.max_preparation_duration_s);
-  max_preparation_cache_bytes_ = static_cast<size_t>(options_.max_preparation_cache_m) * 1024 * 1024;
+  max_preparation_cache_bytes_ =
+      static_cast<size_t>(options_.max_preparation_cache_m) * BYTES_PER_MEBIBYTE;
 
   metadata_.version = kVersion;
   if (options_.extra_attributes && !options_.extra_attributes.IsNull()) {
@@ -821,7 +831,8 @@ void RecordAction::AddRecordImpl(OneRecord&& record) {
     cur_data_size_ = 0;
     // No file (a failed open) says nothing about the overhead: keep the estimate.
     if (const size_t file_size = GetFileSize(); file_size != 0 && original_cur_data_size != 0) {
-      estimated_overhead_ = std::max(0.1, static_cast<double>(file_size) / original_cur_data_size);
+      estimated_overhead_ = std::max(MIN_ESTIMATED_OVERHEAD,
+                                     static_cast<double>(file_size) / original_cur_data_size);
     }
 
     if (IsNewFolderNeeded(record.log_timestamp)) [[unlikely]] {
@@ -843,7 +854,7 @@ void RecordAction::AddRecordImpl(OneRecord&& record) {
   auto data = record.buffer_view_ptr->JoinToString();
   msg.data = reinterpret_cast<const std::byte*>(data.data());
   msg.dataSize = data.size();
-  cur_data_size_ += 30 + data.size();
+  cur_data_size_ += MESSAGE_RECORD_OVERHEAD_BYTES + data.size();
 
   auto res = writer_->write(msg);
   if (!res.ok()) {
@@ -1052,8 +1063,9 @@ bool RecordAction::OpenNewFolderToRecord() {
   auto tm = ibmw::common::util::GetCurTm();
   char buf[17];  // _YYYYMMDD_hhmmss
   snprintf(buf, sizeof(buf), "_%04d%02d%02d_%02d%02d%02d",
-           (tm.tm_year + 1900) % 10000u, (tm.tm_mon + 1) % 100u, (tm.tm_mday) % 100u,
-           (tm.tm_hour) % 100u, (tm.tm_min) % 100u, (tm.tm_sec) % 100u);
+           (tm.tm_year + TM_YEAR_BASE) % FOUR_DIGIT_LIMIT, (tm.tm_mon + 1) % TWO_DIGIT_LIMIT,
+           (tm.tm_mday) % TWO_DIGIT_LIMIT, (tm.tm_hour) % TWO_DIGIT_LIMIT,
+           (tm.tm_min) % TWO_DIGIT_LIMIT, (tm.tm_sec) % TWO_DIGIT_LIMIT);
   auto new_bag_base_name = "ibmwbag" + std::string(buf);
   std::filesystem::path new_real_bag_path;
 
@@ -1138,8 +1150,9 @@ void RecordAction::OpenNewMcapToRecord(uint64_t timestamp) {
   time_t sec = static_cast<time_t>(timestamp / 1000000000ULL);
   auto tm = ibmw::common::util::TimeT2TmLocal(sec);
   snprintf(time_buf, sizeof(time_buf), "%04d%02d%02d_%02d%02d%02d",
-           (tm.tm_year + 1900) % 10000u, (tm.tm_mon + 1) % 100u, (tm.tm_mday) % 100u,
-           (tm.tm_hour) % 100u, (tm.tm_min) % 100u, (tm.tm_sec) % 100u);
+           (tm.tm_year + TM_YEAR_BASE) % FOUR_DIGIT_LIMIT, (tm.tm_mon + 1) % TWO_DIGIT_LIMIT,
+           (tm.tm_mday) % TWO_DIGIT_LIMIT, (tm.tm_hour) % TWO_DIGIT_LIMIT,
+           (tm.tm_min) % TWO_DIGIT_LIMIT, (tm.tm_sec) % TWO_DIGIT_LIMIT);
 
   std::string cur_mcap_file_name = "ibmwbag_" + std::string(time_buf) + ".mcap";
 

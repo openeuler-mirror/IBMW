@@ -210,14 +210,19 @@ int RunRuntimeCommand(const ibmw::cli::Invocation& invocation) {
 }
 
 int RunCli(int argc, char** argv) {
+  // "ibmw --cli-config <path> <command> ..." or "ibmw --cli-config=<path> <command> ...".
+  constexpr std::string_view CLI_CONFIG_INLINE_PREFIX = "--cli-config=";
+  constexpr int SEPARATE_PATH_INDEX = 2;
+  constexpr int COMMAND_INDEX_AFTER_SEPARATE_PATH = 3;
+  constexpr int COMMAND_INDEX_AFTER_INLINE_PATH = 2;
   std::filesystem::path cli_config_path;
   int command_index = 1;
   if (argc > 1 && std::string_view(argv[1]) == "--cli-config") {
-    if (argc > 2) cli_config_path = argv[2];
-    command_index = 3;
-  } else if (argc > 1 && std::string_view(argv[1]).starts_with("--cli-config=")) {
-    cli_config_path = std::string_view(argv[1]).substr(13);
-    command_index = 2;
+    if (argc > SEPARATE_PATH_INDEX) cli_config_path = argv[SEPARATE_PATH_INDEX];
+    command_index = COMMAND_INDEX_AFTER_SEPARATE_PATH;
+  } else if (argc > 1 && std::string_view(argv[1]).starts_with(CLI_CONFIG_INLINE_PREFIX)) {
+    cli_config_path = std::string_view(argv[1]).substr(CLI_CONFIG_INLINE_PREFIX.size());
+    command_index = COMMAND_INDEX_AFTER_INLINE_PATH;
   }
   if (command_index != 1 && (cli_config_path.empty() || argc <= command_index)) {
     std::cerr << "Error: '--cli-config' requires a path and a command.\n";

@@ -311,7 +311,9 @@ void Ros2AdapterWrapperClient::Call(
   wrapper_req.serialization_type = serialization_type;
 
   auto [meta_key_vals_array, meta_key_vals_array_len] = client_call_wrapper_ptr->ctx_ref.GetMetaKeyValsArray();
-  wrapper_req.context.reserve(meta_key_vals_array_len + 2);
+  // The timeout is sent first as one extra key, value pair.
+  constexpr size_t TIMEOUT_META_STRINGS = 2;
+  wrapper_req.context.reserve(meta_key_vals_array_len + TIMEOUT_META_STRINGS);
   wrapper_req.context.emplace_back("ibmw-timeout");
   wrapper_req.context.emplace_back(std::to_string(client_call_wrapper_ptr->ctx_ref.Timeout().count()));
   for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {

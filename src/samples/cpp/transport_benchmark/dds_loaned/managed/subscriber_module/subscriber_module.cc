@@ -22,6 +22,9 @@
 namespace ibmw::samples::transport_benchmark::dds_loaned {
 
 namespace {
+// Latency sample reserve: expected count plus 20% (expected / 5) plus a fixed slack.
+constexpr size_t RESERVE_HEADROOM_DIVISOR = 5;
+constexpr size_t RESERVE_SLACK = 64;
 // MUST exactly match publisher_module.cc.
 constexpr std::string_view kTopic = "dds_bench_loaned_topic";
 }  // namespace
@@ -34,7 +37,7 @@ bool SubscriberModule::Setup(ibmw::Runtime core) {
   stats_ = ibmw::common::util::LatencyStats(opts_.label);
   size_t expected = static_cast<size_t>(opts_.duration_sec) *
                     static_cast<size_t>(opts_.hz);
-  stats_.Reserve(expected + expected / 5 + 64);
+  stats_.Reserve(expected + expected / RESERVE_HEADROOM_DIVISOR + RESERVE_SLACK);
 
   // Standard receive-side stack: GetSubscriber + OnMessage<T>. Must be
   // wired in Setup() because the transport bus rejects new

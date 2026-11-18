@@ -36,6 +36,9 @@
 
 namespace {
 
+// Exit code of a command-line usage error.
+constexpr int EXIT_CODE_USAGE = 2;
+
 using Fibonacci = example_interfaces::action::Fibonacci;
 using GoalHandleFibonacci = rclcpp_action::ServerGoalHandle<Fibonacci>;
 
@@ -269,7 +272,7 @@ class FibonacciActionServer : public rclcpp::Node {
 int main(int argc, char *argv[]) {
   const auto options = ParseArgs(argc, argv);
   if (!options.has_value()) {
-    return 2;
+    return EXIT_CODE_USAGE;
   }
   if (options->show_help) {
     return 0;

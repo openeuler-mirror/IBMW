@@ -172,8 +172,9 @@ bool ReceiveExactly(int fd, void* data, size_t size) {
 
 uint64_t NetworkToHost64(uint64_t value) {
 #if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
-  return (static_cast<uint64_t>(ntohl(static_cast<uint32_t>(value))) << 32) |
-         ntohl(static_cast<uint32_t>(value >> 32));
+  constexpr unsigned HALF_BITS = 32;
+  return (static_cast<uint64_t>(ntohl(static_cast<uint32_t>(value))) << HALF_BITS) |
+         ntohl(static_cast<uint32_t>(value >> HALF_BITS));
 #else
   return value;
 #endif
@@ -200,7 +201,8 @@ TopicAdvertisement TestAdvertisement(std::string runtime_id) {
 mode_t Permissions(const std::filesystem::path& path) {
   struct stat value {};
   EXPECT_EQ(::lstat(path.c_str(), &value), 0);
-  return value.st_mode & 0777;
+  constexpr mode_t PERMISSION_BITS = 0777;
+  return value.st_mode & PERMISSION_BITS;
 }
 
 TEST(RuntimeProtocolTest, RegistrationRequiresV2AndOwnerOnlyPermissions) {

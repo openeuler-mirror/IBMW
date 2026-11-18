@@ -17,6 +17,13 @@
 
 namespace ibmw::examples::loaned_message_demo {
 
+namespace {
+// Log one of every LOG_EVERY_NTH published messages.
+constexpr uint64_t LOG_EVERY_NTH = 5;
+// Publish period, also the retry delay after a failed borrow.
+constexpr std::chrono::milliseconds PUBLISH_PERIOD{100};
+}  // namespace
+
 bool PlainPublisherModule::Setup(ibmw::Runtime core) {
   core_ = core;
 
@@ -83,7 +90,7 @@ void PlainPublisherModule::PublishLoop() {
 
     if (!loaned_msg.is_valid()) {
       MW_ERROR("Failed to borrow loaned message: {}", loaned_msg.error_message());
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      std::this_thread::sleep_for(PUBLISH_PERIOD);
       continue;
     }
 
@@ -101,7 +108,7 @@ void PlainPublisherModule::PublishLoop() {
     loaned_msg->y = expected_y;
     loaned_msg->z = expected_z;
 
-    if (publish_count_ % 5 == 0) {
+    if (publish_count_ % LOG_EVERY_NTH == 0) {
       void* msg_ptr = loaned_msg.GetRawPointer();
       MW_INFO("[SEND] Point[{}] x={:.2f}, y={:.2f}, z={:.2f}, "
                  "is_zero_copy={}, is_plain={}, ptr={}",
@@ -120,7 +127,7 @@ void PlainPublisherModule::PublishLoop() {
       MW_ERROR("Failed to publish loaned message");
     }
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    std::this_thread::sleep_for(PUBLISH_PERIOD);
   }
 }
 

@@ -229,6 +229,13 @@ struct RawCdrSample {
 };
 
 constexpr size_t kMaxRawPayloadSize = 64u * 1024u * 1024u;
+// A CDR payload starts with a 2-byte encapsulation identifier.
+constexpr size_t CDR_ENCAPSULATION_ID_SIZE = 2;
+constexpr double PERCENT_PER_RATIO = 100.0;
+constexpr std::chrono::milliseconds ASYNC_CALLBACK_DRAIN_TIMEOUT{5000};
+// Dispatch counts between two periodic profile log lines.
+constexpr uint64_t PLAIN_PROFILE_LOG_INTERVAL = 256;
+constexpr uint64_t NON_PLAIN_PROFILE_LOG_INTERVAL = 1024;
 
 class RawCdrTopicDataType final
     : public eprosima::fastdds::dds::TopicDataType {
@@ -331,7 +338,7 @@ class RawCdrTopicDataType final
       std::memcpy(payload.data, sample.bytes.data(), size);
     }
     payload.length = size;
-    if (size >= 2) {
+    if (size >= CDR_ENCAPSULATION_ID_SIZE) {
       payload.encapsulation = sample.bytes[1] == 0 ? CDR_BE : CDR_LE;
     }
     return true;
@@ -549,7 +556,7 @@ void DdsTransportDriver::Start() {
                    pub_info.stats.loan_failure.load(),
                    pub_info.stats.zero_copy_publish.load(),
                    pub_info.stats.fallback_publish.load(),
-                   ratio * 100.0);
+                   ratio * PERCENT_PER_RATIO);
       }
       MW_INFO("==========================================");
     });
@@ -656,7 +663,7 @@ void DdsTransportDriver::Shutdown() {
       bool drained = true;
       if (sub_info.listener) {
         sub_info.listener->LogAsyncProfileOnShutdown("shutdown-start");
-        drained = sub_info.listener->WaitForAsyncCallbacks(std::chrono::milliseconds(5000));
+        drained = sub_info.listener->WaitForAsyncCallbacks(ASYNC_CALLBACK_DRAIN_TIMEOUT);
         if (drained) {
           sub_info.listener->StopReclaimerAndDrain();
         } else {
@@ -2242,7 +2249,7 @@ void DdsTransportDriver::DdsDataReaderListener::HandlePlainType(
             profile_stats->callback_total_ns.fetch_add(callback_ns, std::memory_order_relaxed);
             DdsLoanedAsyncProfileStats::UpdateMax(
                 profile_stats->callback_max_ns, callback_ns);
-            if (current_dispatch_count % 256 == 0) {
+            if (current_dispatch_count % PLAIN_PROFILE_LOG_INTERVAL == 0) {
               const uint64_t pending_current = static_cast<uint64_t>(
                   state->pending.load(std::memory_order_acquire));
               LogAsyncProfileSnapshot(profile_stats, "periodic", pending_current);
@@ -2430,7 +2437,7 @@ void DdsTransportDriver::DdsDataReaderListener::HandleNonPlainType(
                   profile_stats->callback_max_ns, callback_ns);
               DdsLoanedAsyncProfileStats::ObserveLatencyBucket(
                   profile_stats->callback_buckets, callback_ns);
-              if (current_dispatch_count % 1024 == 0) {
+              if (current_dispatch_count % NON_PLAIN_PROFILE_LOG_INTERVAL == 0) {
                 const uint64_t pending_current = static_cast<uint64_t>(
                     state->pending.load(std::memory_order_acquire));
                 LogNonPlainProfileSnapshot(profile_stats, "periodic", pending_current);

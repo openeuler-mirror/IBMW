@@ -42,7 +42,9 @@ bool JsonRpcClientModule::Run() {
 
 void JsonRpcClientModule::Stop() {
   running_ = false;
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  // Grace period that lets the detached RPC loop observe running_ == false.
+  constexpr std::chrono::milliseconds STOP_GRACE_PERIOD{100};
+  std::this_thread::sleep_for(STOP_GRACE_PERIOD);
   MW_INFO("JsonRpcClientModule::Stop.");
 }
 

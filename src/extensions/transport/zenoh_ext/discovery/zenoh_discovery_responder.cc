@@ -49,7 +49,8 @@ void ZenohDiscoveryResponder::Start(const z_loaned_session_t* session, std::stri
   // A ring channel never blocks the Zenoh callback thread: under a query flood
   // the oldest pending query is dropped (answered without a reply).
   Owned<z_owned_closure_query_t> callback;
-  z_ring_channel_query_new(&callback.value, &queries_.value, 16);
+  constexpr size_t QUERY_RING_CAPACITY = 16;
+  z_ring_channel_query_new(&callback.value, &queries_.value, QUERY_RING_CAPACITY);
   try {
     Check(z_declare_queryable(session, &queryable_.value, z_loan(key), z_move(callback.value),
                               nullptr),

@@ -208,9 +208,11 @@ TEST_F(RegistryEchoTest, OncePrintsOneStructuredMessageAndDetaches) {
   const auto documents = YAML::LoadAll(result.output);
   ASSERT_GE(documents.size(), 1u);
   EXPECT_EQ(documents.front()["value"].as<int>(), 42);
-  const auto separator = result.output.find("---");
+  constexpr std::string_view DOCUMENT_SEPARATOR = "---";
+  const auto separator = result.output.find(DOCUMENT_SEPARATOR);
   ASSERT_NE(separator, std::string::npos);
-  EXPECT_EQ(result.output.find("---", separator + 3), std::string::npos) << result.output;
+  EXPECT_EQ(result.output.find(DOCUMENT_SEPARATOR, separator + DOCUMENT_SEPARATOR.size()),
+            std::string::npos) << result.output;
   EXPECT_FALSE(tap.Emit());
   const auto selected = Receive(R"({"items":[{"value":42}]})", "json", {"--once", "--field", "items.0.value", "--format", "json"});
   EXPECT_EQ(selected.code, 0) << selected.error;

@@ -17,6 +17,17 @@
 #include "zenoh_ext/zenoh_serialized_message.h"
 #include "zenoh_ext/discovery/zenoh_discovery_protocol.h"
 
+namespace {
+// Byte size of the uint32 package length written at the start of every package (FIXED_LEN).
+constexpr size_t PKG_LEN_PREFIX_SIZE = 4;
+// Largest value a uint8 count field in the package header can hold.
+constexpr size_t MAX_UINT8_FIELD_VALUE = 255;
+// Context meta is a flat array of key, value strings.
+constexpr size_t META_STRINGS_PER_ENTRY = 2;
+// Byte size of the uint16 length prefix written before each meta string.
+constexpr size_t UINT16_LEN_PREFIX_SIZE = 2;
+}  // namespace
+
 namespace YAML {
 template <>
 struct convert<ibmw::extensions::zenoh_extension::ZenohTransportDriver::Options> {
@@ -332,12 +343,13 @@ void ZenohTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wrap
 
     // get meta data
     auto [meta_key_vals_array, meta_key_vals_array_len] = msg_wrapper.ctx_ref.GetMetaKeyValsArray();
-    MW_REQUIRE(meta_key_vals_array_len / 2 <= 255,
-                            "Too much context meta, require less than 255, but actually {}.", meta_key_vals_array_len / 2);
+    MW_REQUIRE(meta_key_vals_array_len / META_STRINGS_PER_ENTRY <= MAX_UINT8_FIELD_VALUE,
+                            "Too much context meta, require less than {}, but actually {}.", MAX_UINT8_FIELD_VALUE,
+                            meta_key_vals_array_len / META_STRINGS_PER_ENTRY);
 
     size_t context_meta_kv_size = 1;
     for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {
-      context_meta_kv_size += (2 + meta_key_vals_array[ii].len);
+      context_meta_kv_size += (UINT16_LEN_PREFIX_SIZE + meta_key_vals_array[ii].len);
     }
 
     auto z_pub_ctx_ptr = z_pub_iter->second;
@@ -365,20 +377,20 @@ void ZenohTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wrap
         }
 
         // write info pkg on loaned shm : the first FIXED_LEN bytes needs to write the length of pkg
-        util::BufferOperator buf_oper(reinterpret_cast<char*>(z_pub_loaned_shm_ptr) + 4, loan_size - 4);
+        util::BufferOperator buf_oper(reinterpret_cast<char*>(z_pub_loaned_shm_ptr) + PKG_LEN_PREFIX_SIZE, loan_size - PKG_LEN_PREFIX_SIZE);
 
         // write serialization type on loaned shm
         buf_oper.SetString(serialization_type, util::BufferLenType::kUInt8);
 
         // write context meta on loaned shm
-        buf_oper.SetUint8(static_cast<uint8_t>(meta_key_vals_array_len / 2));
+        buf_oper.SetUint8(static_cast<uint8_t>(meta_key_vals_array_len / META_STRINGS_PER_ENTRY));
         for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {
           buf_oper.SetString(ibmw::util::ToStdStringView(meta_key_vals_array[ii]), util::BufferLenType::kUInt16);
         }
         auto type_and_ctx_len = 1 + serialization_type.size() + context_meta_kv_size;
 
         // write msg on loaned shm: should start at the (FIXED_LEN + type_and_ctx_len)-th byte
-        ibmw::util::ZenohBufferArrayAllocator z_allocator(buf_oper.GetRemainingSize(), z_pub_loaned_shm_ptr + type_and_ctx_len + 4);
+        ibmw::util::ZenohBufferArrayAllocator z_allocator(buf_oper.GetRemainingSize(), z_pub_loaned_shm_ptr + type_and_ctx_len + PKG_LEN_PREFIX_SIZE);
         if (buffer_array_cache_ptr == nullptr) {
           try {
             auto result = SerializeMsgSupportedZenoh(msg_wrapper, serialization_type, ibmw::util::BufferArrayAllocatorRef(z_allocator.NativeHandle()));
@@ -391,7 +403,7 @@ void ZenohTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wrap
               if (msg_size > buf_oper.GetRemainingSize()) {
                 // in this case means the msg has serialization cache but the size is too large, then expand suitable size
                 is_shm_loan_size_enough = false;
-                if (!shm_loan_sizes_.Need(zenoh_pub_topic, msg_size + type_and_ctx_len + 4, pool_size)) {
+                if (!shm_loan_sizes_.Need(zenoh_pub_topic, msg_size + type_and_ctx_len + PKG_LEN_PREFIX_SIZE, pool_size)) {
                   is_shm_pool_size_enough = false;
                   break;
                 }
@@ -431,7 +443,7 @@ void ZenohTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wrap
       if (is_shm_pool_size_enough) {
         // if has cache, the copy it to shm to replace the serialization
         if (buffer_array_cache_ptr != nullptr) {
-          CopyBuffers(*buffer_array_cache_ptr, z_pub_loaned_shm_ptr + 4 + context_meta_kv_size + serialization_type.size() + 1);
+          CopyBuffers(*buffer_array_cache_ptr, z_pub_loaned_shm_ptr + PKG_LEN_PREFIX_SIZE + context_meta_kv_size + serialization_type.size() + 1);
 
           buffer_array_cache_ptr = nullptr;
         }
@@ -469,7 +481,7 @@ void ZenohTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wrap
 
     const size_t data_size = 1 + serialization_type.size() + context_meta_kv_size + msg_size;
     MW_REQUIRE(FitsFrame(data_size), "Zenoh message of {} bytes is too long, topic_name: {}", msg_size, info.topic_name);
-    const size_t pkg_size = data_size + 4;
+    const size_t pkg_size = data_size + PKG_LEN_PREFIX_SIZE;
 
     // create buffer for serialization
     std::vector<char> serialized_data(pkg_size);
@@ -482,7 +494,7 @@ void ZenohTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wrap
     buf_oper.SetString(serialization_type, util::BufferLenType::kUInt8);
 
     // full context meta
-    buf_oper.SetUint8(static_cast<uint8_t>(meta_key_vals_array_len / 2));
+    buf_oper.SetUint8(static_cast<uint8_t>(meta_key_vals_array_len / META_STRINGS_PER_ENTRY));
     for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {
       buf_oper.SetString(ibmw::util::ToStdStringView(meta_key_vals_array[ii]), util::BufferLenType::kUInt16);
     }

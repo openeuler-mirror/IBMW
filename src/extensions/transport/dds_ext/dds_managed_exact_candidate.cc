@@ -67,6 +67,9 @@ namespace transport = ibmw::runtime::core::transport;
 
 constexpr uint64_t kSampleCount = 1000;
 constexpr size_t kPayloadSize = 2 * sizeof(uint64_t);
+// Program name plus one option (unused in the trace-off build).
+[[maybe_unused]] constexpr int ARGC_WITH_OPTION = 2;
+constexpr int USAGE_ERROR_EXIT_CODE = 2;
 constexpr char kCaptureCapability[] = "dds.ordinary.nonplain.single_driver.sync_callback";
 constexpr char kCaptureContract[] = "mw_perf.p0a_contract.v8";
 constexpr char kCaptureContractSha[] = "c8f76997156ecd6e608f0d5d4a0d756d3e5748e8b21c67895936ee004a614575";
@@ -113,7 +116,8 @@ void CompleteRollbackHandshake(const RollbackHandshake& handshake) {
   pollfd descriptor{handshake.release_fd, POLLIN, 0};
   int polled;
   do {
-    polled = poll(&descriptor, 1, 30000);
+    constexpr int ROLLBACK_RELEASE_WAIT_MS = 30000;
+    polled = poll(&descriptor, 1, ROLLBACK_RELEASE_WAIT_MS);
   } while (polled < 0 && errno == EINTR);
   if (polled != 1 || (descriptor.revents & POLLIN) == 0) {
     throw std::runtime_error("rollback release handshake timed out or failed");
@@ -171,7 +175,7 @@ bool IsPlain(const fastdds::TypeSupport& type) {
 #ifndef IBMW_TRACE_OFF_BUSINESS_CANDIDATE
 #ifdef IBMW_MANAGED_EXACT_FAULT_CANDIDATE
 std::optional<std::string> ParseFault(int argc, char** argv) {
-  if (argc != 2) return std::nullopt;
+  if (argc != ARGC_WITH_OPTION) return std::nullopt;
   constexpr char prefix[] = "--fault=";
   const std::string argument(argv[1]);
   if (argument.rfind(prefix, 0) != 0) return std::nullopt;
@@ -184,9 +188,12 @@ std::optional<std::string> ParseFault(int argc, char** argv) {
 
 dds_ext::comm_trace::DeliveryKey FaultDeliveryKey() {
   dds_ext::comm_trace::DeliveryKey key{};
-  for (size_t index = 0; index < 16; ++index) {
+  constexpr size_t GUID_SIZE = 16;
+  // Reader GUID bytes continue after the writer GUID bytes 1..16 so the two differ.
+  constexpr size_t READER_GUID_FIRST_BYTE = GUID_SIZE + 1;
+  for (size_t index = 0; index < GUID_SIZE; ++index) {
     key.sample.writer_guid[index] = static_cast<uint8_t>(index + 1);
-    key.reader_guid[index] = static_cast<uint8_t>(index + 17);
+    key.reader_guid[index] = static_cast<uint8_t>(index + READER_GUID_FIRST_BYTE);
   }
   key.sample.sequence_high = 0;
   key.sample.sequence_low = static_cast<uint32_t>(kSampleCount + 1);
@@ -222,9 +229,10 @@ std::optional<CaptureV2Handshake> ParseCaptureV2Handshake() {
                             "MW_PERF_CAPTURE_FAULT", "MW_PERF_CAPTURE_CONTRACT_ID",
                             "MW_PERF_CAPTURE_CONTRACT_SHA256", "MW_PERF_CAPTURE_WORKLOAD_ID",
                             "MW_PERF_CAPABILITY_ID"};
+  constexpr size_t MAX_DECLARATION_LENGTH = 256;
   for (const char* name : required) {
     const char* value = std::getenv(name);
-    if (value == nullptr || *value == '\0' || std::strlen(value) > 256) {
+    if (value == nullptr || *value == '\0' || std::strlen(value) > MAX_DECLARATION_LENGTH) {
       throw std::runtime_error(std::string("missing v2 declaration: ") + name);
     }
   }
@@ -289,13 +297,13 @@ int main(int argc, char** argv) {
 #if !defined(IBMW_TRACE_OFF_BUSINESS_CANDIDATE) && \
     !defined(IBMW_MANAGED_EXACT_FAULT_CANDIDATE)
   const bool exit_after_complete =
-      argc == 2 && std::strcmp(argv[1], "--exit-after-complete") == 0;
+      argc == ARGC_WITH_OPTION && std::strcmp(argv[1], "--exit-after-complete") == 0;
   const bool verify_overlay_dso =
-      argc == 2 && std::strcmp(argv[1], "--verify-overlay-dso") == 0;
+      argc == ARGC_WITH_OPTION && std::strcmp(argv[1], "--verify-overlay-dso") == 0;
   if (argc != 1 && !exit_after_complete && !verify_overlay_dso) {
     std::cerr << "usage: " << argv[0]
               << " [--exit-after-complete|--verify-overlay-dso]" << std::endl;
-    return 2;
+    return USAGE_ERROR_EXIT_CODE;
   }
   if (verify_overlay_dso) {
     setenv("IBMW_COMM_TRACE", "full", 1);
@@ -307,7 +315,7 @@ int main(int argc, char** argv) {
 #ifdef IBMW_TRACE_OFF_BUSINESS_CANDIDATE
   if (argc != 1) {
     std::cerr << "usage: " << argv[0] << std::endl;
-    return 2;
+    return USAGE_ERROR_EXIT_CODE;
   }
   std::optional<RollbackHandshake> rollback_handshake;
   try {
@@ -322,14 +330,14 @@ int main(int argc, char** argv) {
     std::cerr << "usage: " << argv[0]
               << " --fault=stage_loss|callback_loss|producer_identity_mismatch|stage_status|callback_status"
               << std::endl;
-    return 2;
+    return USAGE_ERROR_EXIT_CODE;
   }
   const std::string fault = *parsed_fault;
   const char* declared_fault = std::getenv("MW_PERF_CAPTURE_FAULT");
   if (declared_fault != nullptr && fault != declared_fault) {
     std::cerr << "managed exact fault candidate: argv fault does not match authenticated request"
               << std::endl;
-    return 2;
+    return USAGE_ERROR_EXIT_CODE;
   }
   if (fault == "producer_identity_mismatch" &&
       setenv("MW_PERF_RUN_ID", kWrongRunId, 1) != 0) {
@@ -512,7 +520,9 @@ int main(int argc, char** argv) {
       if (stage_query == nullptr) {
         throw std::runtime_error("extension DSO stage query unavailable");
       }
-      std::vector<dds_ext::comm_trace::Event> events(3 * kSampleCount);
+      // Each sample produces three stage events, one of them publish_write.
+      constexpr uint64_t STAGE_EVENTS_PER_SAMPLE = 3;
+      std::vector<dds_ext::comm_trace::Event> events(STAGE_EVENTS_PER_SAMPLE * kSampleCount);
       const size_t event_count = stage_query->drain(events.data(), events.size());
       size_t publish_count = 0;
       for (size_t index = 0; index < event_count; ++index) {
@@ -549,7 +559,8 @@ int main(int argc, char** argv) {
       const auto key = FaultDeliveryKey();
       const uint64_t start = fault_hooks->now_ns();
       const uint64_t end = fault_hooks->now_ns();
-      fault_hooks->exact_submit(start, end, key, 2, 1);
+      constexpr uint64_t FAULT_CALLBACK_REGISTRATION_ID = 2;
+      fault_hooks->exact_submit(start, end, key, FAULT_CALLBACK_REGISTRATION_ID, 1);
     }
 #endif
 #ifdef IBMW_TRACE_OFF_BUSINESS_CANDIDATE

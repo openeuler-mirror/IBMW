@@ -25,8 +25,10 @@
 namespace ibmw::extensions::iceoryx_extension::internal {
 namespace {
 
-std::array<char, 8> PayloadWithEncodedSize(uint32_t encoded_size) {
-  std::array<char, 8> payload{};
+constexpr size_t TEST_PAYLOAD_SIZE = 8;
+
+std::array<char, TEST_PAYLOAD_SIZE> PayloadWithEncodedSize(uint32_t encoded_size) {
+  std::array<char, TEST_PAYLOAD_SIZE> payload{};
   common::util::SetBufFromUint32(payload.data(), encoded_size);
   return payload;
 }

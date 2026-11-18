@@ -28,8 +28,11 @@
 namespace ibmw::extensions::iceoryx_extension {
 namespace {
 
+// Counted outcome slots: attempt, success, fail.
+constexpr size_t OUTCOME_SLOT_COUNT = 3;
+
 struct ReporterCounts {
-  std::array<uint64_t, 3> values{};
+  std::array<uint64_t, OUTCOME_SLOT_COUNT> values{};
 };
 
 struct SlotRegistrationFixture {
@@ -136,7 +139,7 @@ TEST(DirectLoanReporterOutcome, ReportedSuccessIncrementsAttemptAndSuccess) {
     DirectLoanReporterOutcome<true> outcome(&binding);
     outcome.MarkSuccess();
   }
-  EXPECT_EQ(counts.values, (std::array<uint64_t, 3>{1, 1, 0}));
+  EXPECT_EQ(counts.values, (std::array<uint64_t, OUTCOME_SLOT_COUNT>{1, 1, 0}));
 }
 
 TEST(DirectLoanReporterOutcome, ReportedFailureIncrementsAttemptAndFailure) {
@@ -144,7 +147,7 @@ TEST(DirectLoanReporterOutcome, ReportedFailureIncrementsAttemptAndFailure) {
   ibmw_reporter_v1 api{};
   auto binding = MakeBinding(counts, api);
   { DirectLoanReporterOutcome<true> outcome(&binding); }
-  EXPECT_EQ(counts.values, (std::array<uint64_t, 3>{1, 0, 1}));
+  EXPECT_EQ(counts.values, (std::array<uint64_t, OUTCOME_SLOT_COUNT>{1, 0, 1}));
 }
 
 TEST(ReporterSlots, EveryDirectSlotIsRequired) {

@@ -22,6 +22,12 @@
 
 namespace ibmw::examples::cpp::ros2_chn::normal_publisher_module {
 
+namespace {
+constexpr int MS_PER_SECOND = 1000;
+// Added to the loop count to fill RosTestMsg::num.
+constexpr int MESSAGE_NUM_OFFSET = 1000;
+}  // namespace
+
 bool NormalPublisherModule::Setup(ibmw::Runtime core) {
   core_ = core;
 
@@ -92,7 +98,7 @@ void NormalPublisherModule::MainLoop() {
 
     uint32_t count = 0;
     while (run_flag_) {
-      std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<uint32_t>(1000 / transport_frq_)));
+      std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<uint32_t>(MS_PER_SECOND / transport_frq_)));
 
       count++;
       MW_INFO("loop count : {} -------------------------", count);
@@ -100,7 +106,7 @@ void NormalPublisherModule::MainLoop() {
       // publish ros event
       example_ros2::msg::RosTestMsg msg;
       msg.data = {1, 2, 3, 4};
-      msg.num = count + 1000;
+      msg.num = count + MESSAGE_NUM_OFFSET;
 
       MW_INFO("Publish new ros event, data:\n{}", example_ros2::msg::to_yaml(msg));
       publisher_access.Send(msg);

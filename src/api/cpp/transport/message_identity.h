@@ -34,14 +34,21 @@ struct MessageIdentity {
 };
 
 struct MessageIdentityHash {
+  // hash_combine mixing terms: 32-bit golden-ratio constant and the shift amounts.
+  static constexpr size_t HASH_GOLDEN_RATIO = 0x9e3779b9;
+  static constexpr int HASH_LEFT_SHIFT = 6;
+  static constexpr int HASH_RIGHT_SHIFT = 2;
+
   size_t operator()(const MessageIdentity& identity) const noexcept {
     const size_t source_hash = std::hash<std::string>{}(identity.source_id);
     const size_t publisher_hash =
         std::hash<std::string>{}(identity.publisher_id);
     const size_t sequence_hash = std::hash<uint64_t>{}(identity.sequence);
     size_t result = source_hash;
-    result ^= publisher_hash + 0x9e3779b9 + (result << 6) + (result >> 2);
-    result ^= sequence_hash + 0x9e3779b9 + (result << 6) + (result >> 2);
+    result ^= publisher_hash + HASH_GOLDEN_RATIO + (result << HASH_LEFT_SHIFT) +
+              (result >> HASH_RIGHT_SHIFT);
+    result ^= sequence_hash + HASH_GOLDEN_RATIO + (result << HASH_LEFT_SHIFT) +
+              (result >> HASH_RIGHT_SHIFT);
     return result;
   }
 };

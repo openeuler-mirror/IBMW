@@ -42,6 +42,11 @@
 using namespace ibmw::runtime::core;
 namespace iox_ext = ibmw::extensions::iceoryx_extension;
 
+namespace {
+// Program name plus the --signal-regression[-stuck] option.
+constexpr int SIGNAL_REGRESSION_ARGC = 2;
+}  // namespace
+
 // SIGINT/SIGTERM only write the signal number to a pipe (async-signal-safe);
 // main blocks in read() on the other end instead of polling a flag.
 int g_signal_pipe[2] = {-1, -1};
@@ -80,8 +85,9 @@ int main(int argc, char** argv) {
     return -1;
   }
 
-  if (argc == 2 && (std::strcmp(argv[1], "--signal-regression") == 0 ||
-                    std::strcmp(argv[1], "--signal-regression-stuck") == 0)) {
+  if (argc == SIGNAL_REGRESSION_ARGC &&
+      (std::strcmp(argv[1], "--signal-regression") == 0 ||
+       std::strcmp(argv[1], "--signal-regression-stuck") == 0)) {
     std::cout << "SIGNAL_REGRESSION_ACTIVE" << std::endl;
     WaitForShutdownSignal();
     if (std::strcmp(argv[1], "--signal-regression-stuck") == 0) {

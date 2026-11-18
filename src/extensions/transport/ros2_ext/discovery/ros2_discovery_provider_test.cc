@@ -30,6 +30,10 @@ namespace {
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 using Message = rcl_interfaces::msg::ParameterEvent;
+// Test domain IDs are picked from [TEST_DOMAIN_BASE, TEST_DOMAIN_BASE + TEST_DOMAIN_SPAN).
+constexpr uint32_t TEST_DOMAIN_BASE = 80;
+constexpr int TEST_DOMAIN_SPAN = 30;
+constexpr size_t HEX_CHARS_PER_BYTE = 2;
 
 auto MakeProvider() {
   const auto api = IbmwDiscoveryEntryV1();
@@ -41,7 +45,7 @@ class Ros2DiscoveryTest : public testing::Test {
   void SetUp() override {
     // Stay below Linux's ephemeral-port range and give concurrent test
     // processes distinct topics even if their domain IDs happen to coincide.
-    domain_ = 80 + static_cast<uint32_t>(::getpid() % 30);
+    domain_ = TEST_DOMAIN_BASE + static_cast<uint32_t>(::getpid() % TEST_DOMAIN_SPAN);
     topic_ = "/ibmw_discovery_test_" + std::to_string(::getpid());
     context_ = std::make_shared<rclcpp::Context>();
     rclcpp::InitOptions init;
@@ -106,7 +110,7 @@ TEST_F(Ros2DiscoveryTest, ReportsGraphMetadataWithoutPublishingBusinessData) {
     EXPECT_TRUE(endpoint.participant_id.empty());
     EXPECT_TRUE(endpoint.wire_topic_name.empty());
     EXPECT_TRUE(endpoint.wire_type_name.empty());
-    EXPECT_EQ(endpoint.endpoint_id.size(), RMW_GID_STORAGE_SIZE * 2);
+    EXPECT_EQ(endpoint.endpoint_id.size(), RMW_GID_STORAGE_SIZE * HEX_CHARS_PER_BYTE);
     EXPECT_EQ(endpoint.qos.policies.at("reliability"), "reliable");
     EXPECT_EQ(endpoint.qos.policies.at("durability"), "transient_local");
     ids.insert(endpoint.endpoint_id);

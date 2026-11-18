@@ -31,13 +31,17 @@
 namespace ibmw::discovery {
 namespace {
 
+constexpr size_t HEX_CHARS_PER_BYTE = 2;
+constexpr int NIBBLE_BITS = 4;
+constexpr int LOW_NIBBLE_MASK = 0x0f;
+
 std::string GidString(const std::array<uint8_t, RMW_GID_STORAGE_SIZE>& gid) {
   constexpr char hex[] = "0123456789abcdef";
   std::string result;
-  result.reserve(gid.size() * 2);
+  result.reserve(gid.size() * HEX_CHARS_PER_BYTE);
   for (const auto byte : gid) {
-    result += hex[byte >> 4];
-    result += hex[byte & 0x0f];
+    result += hex[byte >> NIBBLE_BITS];
+    result += hex[byte & LOW_NIBBLE_MASK];
   }
   return result;
 }

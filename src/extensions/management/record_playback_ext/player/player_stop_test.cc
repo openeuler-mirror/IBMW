@@ -29,6 +29,12 @@
 namespace ibmw::extensions::record_playback_extension {
 namespace {
 
+constexpr uint64_t CONTROLLED_START_TIMESTAMP = 100;
+constexpr uint32_t CONTROLLED_MESSAGE_COUNT = 4;
+// Messages are stamped start, start + 1, ... so the last one is at start + count - 1.
+constexpr uint64_t CONTROLLED_END_TIMESTAMP =
+    CONTROLLED_START_TIMESTAMP + CONTROLLED_MESSAGE_COUNT - 1;
+
 std::shared_ptr<ibmw::util::BufferArrayView> PlayerTestPayload() {
   auto storage = std::make_shared<std::string>("payload");
   return std::shared_ptr<ibmw::util::BufferArrayView>(
@@ -46,9 +52,9 @@ class ControlledBagReader final : public BagReader {
   ControlledBagReader(Mode mode, const PlayerControl& control)
       : mode_(mode), control_(control) {
     info_.bag_path = "controlled-player-test";
-    info_.start_timestamp = 100;
-    info_.end_timestamp = 103;
-    info_.message_count = 4;
+    info_.start_timestamp = CONTROLLED_START_TIMESTAMP;
+    info_.end_timestamp = CONTROLLED_END_TIMESTAMP;
+    info_.message_count = CONTROLLED_MESSAGE_COUNT;
     info_.channels.emplace_back(BagChannelInfo{
         .id = 1,
         .schema_id = 1,
@@ -56,7 +62,7 @@ class ControlledBagReader final : public BagReader {
             {.topic = "/player_stop",
              .msg_type = "test:PlayerMessage",
              .serialization_type = "cdr"},
-        .message_count = 4});
+        .message_count = CONTROLLED_MESSAGE_COUNT});
   }
 
   void Open(const std::filesystem::path&, const ReaderOpenOptions&) override {}
@@ -76,7 +82,7 @@ class ControlledBagReader final : public BagReader {
       return;
     }
 
-    for (uint32_t sequence = 0; sequence < 4; ++sequence) {
+    for (uint32_t sequence = 0; sequence < CONTROLLED_MESSAGE_COUNT; ++sequence) {
       {
         std::lock_guard lock(mutex_);
         ++callback_attempts_;

@@ -29,6 +29,14 @@ namespace {
 
 constexpr size_t kInvalidRing = kMaxThreadRings;
 constexpr size_t kNoRingAvailable = kMaxThreadRings + 1;
+// Each span is stored as an enter event followed by its exit event.
+constexpr size_t EVENTS_PER_SPAN = 2;
+// SplitMix64 finalizer shifts and multipliers.
+constexpr int MIX_SHIFT_FIRST = 30;
+constexpr int MIX_SHIFT_SECOND = 27;
+constexpr int MIX_SHIFT_FINAL = 31;
+constexpr uint64_t MIX_MULTIPLIER_FIRST = 0xbf58476d1ce4e5b9ULL;
+constexpr uint64_t MIX_MULTIPLIER_SECOND = 0x94d049bb133111ebULL;
 
 enum class SlotState : uint8_t {
   free = 0,
@@ -113,11 +121,11 @@ RuntimeMode ParseMode(const char* value) noexcept {
 }
 
 uint64_t MixToken(uint64_t value) noexcept {
-  value ^= value >> 30;
-  value *= 0xbf58476d1ce4e5b9ULL;
-  value ^= value >> 27;
-  value *= 0x94d049bb133111ebULL;
-  return value ^ (value >> 31);
+  value ^= value >> MIX_SHIFT_FIRST;
+  value *= MIX_MULTIPLIER_FIRST;
+  value ^= value >> MIX_SHIFT_SECOND;
+  value *= MIX_MULTIPLIER_SECOND;
+  return value ^ (value >> MIX_SHIFT_FINAL);
 }
 
 ThreadState& LocalState() noexcept {
@@ -222,7 +230,7 @@ void EnqueueSpan(size_t ring_index, EventKind enter, EventKind exit,
   }
   const uint64_t write_position =
       ring.write_position.load(std::memory_order_relaxed);
-  if (!HasCapacity(ring, write_position, 2)) {
+  if (!HasCapacity(ring, write_position, EVENTS_PER_SPAN)) {
     RecordDrop(state, &ring);
     return;
   }
@@ -232,7 +240,7 @@ void EnqueueSpan(size_t ring_index, EventKind enter, EventKind exit,
       Event{start_timestamp_ns, token, topic_hash, driver_hash, enter, {}};
   ring.events[(write_position + 1) % kCapacity] =
       Event{end_timestamp_ns, token, topic_hash, driver_hash, exit, {}};
-  ring.write_position.store(write_position + 2, std::memory_order_release);
+  ring.write_position.store(write_position + EVENTS_PER_SPAN, std::memory_order_release);
 }
 
 }  // namespace
@@ -288,20 +296,20 @@ void Emit(EventKind kind, uint64_t token, uint32_t topic_hash,
 }
 
 size_t drain(Event* output, size_t output_capacity) noexcept {
-  if (output == nullptr || output_capacity < 2) return 0;
+  if (output == nullptr || output_capacity < EVENTS_PER_SPAN) return 0;
   TryGuard guard;
   if (!guard) return 0;
   size_t count = 0;
   for (ThreadRing& ring : rings) {
-    if (output_capacity - count < 2) break;
+    if (output_capacity - count < EVENTS_PER_SPAN) break;
     const SlotState state = ring.state.load(std::memory_order_acquire);
     if (state != SlotState::active && state != SlotState::retired) continue;
     uint64_t read_position =
         ring.read_position.load(std::memory_order_relaxed);
     const uint64_t write_position =
         ring.write_position.load(std::memory_order_acquire);
-    while (output_capacity - count >= 2 &&
-           write_position - read_position >= 2) {
+    while (output_capacity - count >= EVENTS_PER_SPAN &&
+           write_position - read_position >= EVENTS_PER_SPAN) {
       const Event& enter = ring.events[read_position % kCapacity];
       const Event& exit = ring.events[(read_position + 1) % kCapacity];
       const bool valid_pair =
@@ -311,7 +319,7 @@ size_t drain(Event* output, size_t output_capacity) noexcept {
       if (!valid_pair) break;
       output[count++] = enter;
       output[count++] = exit;
-      read_position += 2;
+      read_position += EVENTS_PER_SPAN;
     }
     ring.read_position.store(read_position, std::memory_order_release);
     if (state == SlotState::retired && read_position == write_position) {

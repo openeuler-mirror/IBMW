@@ -67,7 +67,7 @@ TEST_F(DiscoveryOptionsTest, SupportsEverySourceCombinationAndDefaultsToRegistry
   const std::vector<DiscoveryBackend> backends{
       DiscoveryBackend::kRegistry, DiscoveryBackend::kDds,
       DiscoveryBackend::kRos2, DiscoveryBackend::kZenoh};
-  for (unsigned mask = 0; mask < 16; ++mask) {
+  for (unsigned mask = 0; mask < (1u << flags.size()); ++mask) {
     SCOPED_TRACE(mask);
     std::vector<std::string> arguments;
     std::vector<DiscoveryBackend> expected;
@@ -123,12 +123,15 @@ TEST_F(DiscoveryOptionsTest, KeepsZenohDomainIndependentOfNumericDomains) {
                               "--zenoh-domain", "robot/a",
                               "--zenoh-config", "/tmp/zenoh.json5",
                               "--registry-path", "/tmp/custom-registry"});
+  // --all yields the sources in registry, DDS, ROS 2, Zenoh order.
+  constexpr size_t ROS2_SOURCE = 2;
+  constexpr size_t ZENOH_SOURCE = 3;
   ASSERT_EQ(options.size(), 4u);
   EXPECT_EQ(options[0].registry_path, "/tmp/custom-registry");
   EXPECT_EQ(options[1].domain_id, 10u);
-  EXPECT_EQ(options[2].domain_id, 10u);
-  EXPECT_EQ(options[3].zenoh_domain, "robot/a");
-  EXPECT_EQ(options[3].zenoh_config, "/tmp/zenoh.json5");
+  EXPECT_EQ(options[ROS2_SOURCE].domain_id, 10u);
+  EXPECT_EQ(options[ZENOH_SOURCE].zenoh_domain, "robot/a");
+  EXPECT_EQ(options[ZENOH_SOURCE].zenoh_config, "/tmp/zenoh.json5");
   EXPECT_TRUE(Parse({"-z"}).front().zenoh_domain.empty());
 }
 

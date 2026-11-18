@@ -20,6 +20,20 @@
 
 #include "cpp/service/rpc_handle.h"
 
+namespace {
+// Byte size of the uint32 package length written at the start of every package (FIXED_LEN).
+constexpr size_t PKG_LEN_PREFIX_SIZE = 4;
+// Byte size of the uint32 request id and of the uint32 status code in a package.
+constexpr size_t REQ_ID_SIZE = 4;
+constexpr size_t STATUS_CODE_SIZE = 4;
+// Largest value a uint8 length/count field in the package header can hold.
+constexpr size_t MAX_UINT8_FIELD_VALUE = 255;
+// Context meta is a flat array of key, value strings.
+constexpr size_t META_STRINGS_PER_ENTRY = 2;
+// Byte size of the uint16 length prefix written before each meta string.
+constexpr size_t UINT16_LEN_PREFIX_SIZE = 2;
+}  // namespace
+
 namespace YAML {
 template <>
 struct convert<ibmw::extensions::zenoh_extension::ZenohRpcDriver::Options> {
@@ -244,8 +258,8 @@ bool ZenohRpcDriver::RegisterServiceFunc(
           MW_WARN_INTERVAL(5000, "Drop zenoh rpc request for '{}': it names another answer key.", info.func_name);
           return;
         }
-        char req_id_buf[4];
-        buf_oper.GetBuffer(req_id_buf, 4);
+        char req_id_buf[REQ_ID_SIZE];
+        buf_oper.GetBuffer(req_id_buf, REQ_ID_SIZE);
 
         size_t ctx_num = buf_oper.GetUint8();
         for (size_t ii = 0; ii < ctx_num; ++ii) {
@@ -335,7 +349,7 @@ bool ZenohRpcDriver::RegisterServiceFunc(
                   }
 
                   // write info pkg on loaned shm : the first FIXED_LEN bytes needs to write the length of pkg
-                  util::BufferOperator buf_oper(reinterpret_cast<char*>(z_pub_loaned_shm_ptr) + 4, loan_size - 4);
+                  util::BufferOperator buf_oper(reinterpret_cast<char*>(z_pub_loaned_shm_ptr) + PKG_LEN_PREFIX_SIZE, loan_size - PKG_LEN_PREFIX_SIZE);
 
                   // write serialization type on loaned shm
                   buf_oper.SetString(serialization_type, util::BufferLenType::kUInt8);
@@ -346,10 +360,10 @@ bool ZenohRpcDriver::RegisterServiceFunc(
                   // write an zero on loaned shm
                   buf_oper.SetUint32(0);
 
-                  header_len = 1 + serialization_type.size() + 4 + 4;
+                  header_len = 1 + serialization_type.size() + REQ_ID_SIZE + STATUS_CODE_SIZE;
 
                   // write msg on loaned shm: should start at the (FIXED_LEN + header_len)-th byte
-                  ibmw::util::ZenohBufferArrayAllocator z_allocator(buf_oper.GetRemainingSize(), z_pub_loaned_shm_ptr + header_len + 4);
+                  ibmw::util::ZenohBufferArrayAllocator z_allocator(buf_oper.GetRemainingSize(), z_pub_loaned_shm_ptr + header_len + PKG_LEN_PREFIX_SIZE);
 
                   if (buffer_array_cache_ptr == nullptr) {
                     try {
@@ -363,7 +377,7 @@ bool ZenohRpcDriver::RegisterServiceFunc(
                         if (msg_size > buf_oper.GetRemainingSize()) {
                           // in this case means the msg has serialization cache but the size is too large, then expand suitable size
                           is_shm_loan_size_enough = false;
-                          if (!shm_loan_sizes_.Need(node_pub_topic, uint64_t{4} + header_len + msg_size, pool_size)) {
+                          if (!shm_loan_sizes_.Need(node_pub_topic, uint64_t{PKG_LEN_PREFIX_SIZE} + header_len + msg_size, pool_size)) {
                             is_shm_pool_size_enough = false;
                             break;
                           }
@@ -402,7 +416,7 @@ bool ZenohRpcDriver::RegisterServiceFunc(
                 if (is_shm_pool_size_enough) {
                   // if has cache, the copy it to shm to replace the serialization
                   if (buffer_array_cache_ptr != nullptr) {
-                    CopyBuffers(*buffer_array_cache_ptr, z_pub_loaned_shm_ptr + 4 + header_len);
+                    CopyBuffers(*buffer_array_cache_ptr, z_pub_loaned_shm_ptr + PKG_LEN_PREFIX_SIZE + header_len);
 
                     buffer_array_cache_ptr = nullptr;
                   }
@@ -440,14 +454,14 @@ bool ZenohRpcDriver::RegisterServiceFunc(
               const size_t buffer_array_len = buffer_array_view_ptr->Size();
               size_t rsp_size = buffer_array_view_ptr->BufferSize();
 
-              size_t z_data_size = 1 + serialization_type.size() + 4 + 4 + rsp_size;
+              size_t z_data_size = 1 + serialization_type.size() + REQ_ID_SIZE + STATUS_CODE_SIZE + rsp_size;
               if (!FitsFrame(z_data_size)) [[unlikely]] {
                 MW_ERROR("Zenoh rpc answer of {} bytes is too long, pattern: {}", rsp_size, pattern);
                 ReturnRspWithStatusCode(
                     pattern, serialization_type, req_id_buf, IBMW_RPC_STATUS_SVR_SERIALIZATION_FAILED);
                 return;
               }
-              size_t pkg_size = z_data_size + 4;
+              size_t pkg_size = z_data_size + PKG_LEN_PREFIX_SIZE;
 
               // get buf to store data
               std::vector<char> msg_buf_vec(pkg_size);
@@ -675,22 +689,23 @@ void ZenohRpcDriver::Call(
     auto serialization_type =
         client_call_wrapper_ptr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_SERIALIZATION_TYPE);
 
-    if (serialization_type.size() > 255) [[unlikely]] {
+    if (serialization_type.size() > MAX_UINT8_FIELD_VALUE) [[unlikely]] {
       CallResultCallback(*client_call_wrapper_ptr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_UNKNOWN));
       return;
     }
 
     // get meta data
     auto [meta_key_vals_array, meta_key_vals_array_len] = client_call_wrapper_ptr->ctx_ref.GetMetaKeyValsArray();
-    if (meta_key_vals_array_len / 2 > 255) [[unlikely]] {
-      MW_WARN("Too much context meta, require less than 255, but actually {}.", meta_key_vals_array_len / 2);
+    if (meta_key_vals_array_len / META_STRINGS_PER_ENTRY > MAX_UINT8_FIELD_VALUE) [[unlikely]] {
+      MW_WARN("Too much context meta, require less than {}, but actually {}.", MAX_UINT8_FIELD_VALUE,
+              meta_key_vals_array_len / META_STRINGS_PER_ENTRY);
       CallResultCallback(*client_call_wrapper_ptr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
       return;
     }
 
     size_t context_meta_kv_size = 1;
     for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {
-      context_meta_kv_size += (2 + meta_key_vals_array[ii].len);
+      context_meta_kv_size += (UINT16_LEN_PREFIX_SIZE + meta_key_vals_array[ii].len);
     }
 
     auto timeout = client_call_wrapper_ptr->ctx_ref.Timeout();
@@ -734,7 +749,7 @@ void ZenohRpcDriver::Call(
         }
 
         // write info pkg on loaned shm : the first FIXED_LEN bytes needs to write the length of pkg
-        util::BufferOperator buf_oper(reinterpret_cast<char*>(z_pub_loaned_shm_ptr) + 4, loan_size - 4);
+        util::BufferOperator buf_oper(reinterpret_cast<char*>(z_pub_loaned_shm_ptr) + PKG_LEN_PREFIX_SIZE, loan_size - PKG_LEN_PREFIX_SIZE);
 
         // write serialization type on loaned shm
         buf_oper.SetString(serialization_type, util::BufferLenType::kUInt8);
@@ -746,18 +761,18 @@ void ZenohRpcDriver::Call(
         buf_oper.SetUint32(cur_req_id);
 
         // write context meta on loaned shm
-        buf_oper.SetUint8(static_cast<uint8_t>(meta_key_vals_array_len / 2));
+        buf_oper.SetUint8(static_cast<uint8_t>(meta_key_vals_array_len / META_STRINGS_PER_ENTRY));
         for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {
           buf_oper.SetString(ibmw::util::ToStdStringView(meta_key_vals_array[ii]), util::BufferLenType::kUInt16);
         }
 
         header_len = 1 + serialization_type.size() +
                      1 + pattern.size() +
-                     4 +
+                     REQ_ID_SIZE +
                      context_meta_kv_size;
 
         // write msg on loaned shm: should start at the (FIXED_LEN + header_len)-th byte
-        ibmw::util::ZenohBufferArrayAllocator z_allocator(buf_oper.GetRemainingSize(), z_pub_loaned_shm_ptr + header_len + 4);
+        ibmw::util::ZenohBufferArrayAllocator z_allocator(buf_oper.GetRemainingSize(), z_pub_loaned_shm_ptr + header_len + PKG_LEN_PREFIX_SIZE);
 
         if (buffer_array_cache_ptr == nullptr) {
           try {
@@ -771,7 +786,7 @@ void ZenohRpcDriver::Call(
               if (msg_size > buf_oper.GetRemainingSize()) {
                 // in this case means the msg has serialization cache but the size is too large, then expand suitable size
                 is_shm_loan_size_enough = false;
-                if (!shm_loan_sizes_.Need(node_pub_topic, uint64_t{4} + header_len + msg_size, pool_size)) {
+                if (!shm_loan_sizes_.Need(node_pub_topic, uint64_t{PKG_LEN_PREFIX_SIZE} + header_len + msg_size, pool_size)) {
                   is_shm_pool_size_enough = false;
                   break;
                 }
@@ -809,7 +824,7 @@ void ZenohRpcDriver::Call(
       if (is_shm_pool_size_enough) {
         // if has cache, the copy it to shm to replace the serialization
         if (buffer_array_cache_ptr != nullptr) {
-          CopyBuffers(*buffer_array_cache_ptr, z_pub_loaned_shm_ptr + 4 + header_len);
+          CopyBuffers(*buffer_array_cache_ptr, z_pub_loaned_shm_ptr + PKG_LEN_PREFIX_SIZE + header_len);
 
           buffer_array_cache_ptr = nullptr;
         }
@@ -850,7 +865,7 @@ void ZenohRpcDriver::Call(
     // padding zenoh pkg (serialization_type + pattern +  req_id + context_meta + req)
     size_t z_data_size = 1 + serialization_type.size() +
                          1 + pattern.size() +
-                         4 +
+                         REQ_ID_SIZE +
                          context_meta_kv_size +
                          req_size;
     if (!FitsFrame(z_data_size)) [[unlikely]] {
@@ -861,7 +876,7 @@ void ZenohRpcDriver::Call(
       return;
     }
 
-    size_t pkg_size = z_data_size + 4;
+    size_t pkg_size = z_data_size + PKG_LEN_PREFIX_SIZE;
     // create buffer for serialization
     std::vector<char> msg_buf_vec(pkg_size);
     util::BufferOperator buf_oper(msg_buf_vec.data(), pkg_size);
@@ -879,7 +894,7 @@ void ZenohRpcDriver::Call(
     buf_oper.SetUint32(cur_req_id);
 
     // full context meta
-    buf_oper.SetUint8(static_cast<uint8_t>(meta_key_vals_array_len / 2));
+    buf_oper.SetUint8(static_cast<uint8_t>(meta_key_vals_array_len / META_STRINGS_PER_ENTRY));
     for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {
       buf_oper.SetString(ibmw::util::ToStdStringView(meta_key_vals_array[ii]), util::BufferLenType::kUInt16);
     }
@@ -915,15 +930,15 @@ void ZenohRpcDriver::ReturnRspWithStatusCode(
     uint32_t code) {
   namespace util = ibmw::common::util;
 
-  const uint32_t data_size = 1 + serialization_type.size() + 4 + 4;
-  const size_t pkg_size = 4 + data_size;
+  const uint32_t data_size = 1 + serialization_type.size() + REQ_ID_SIZE + STATUS_CODE_SIZE;
+  const size_t pkg_size = PKG_LEN_PREFIX_SIZE + data_size;
   std::vector<char> msg_buf_vec(pkg_size);
   util::BufferOperator buf_oper(msg_buf_vec.data(), msg_buf_vec.size());
 
   // Error responses use the same length-prefixed frame as successful replies.
   buf_oper.SetUint32(data_size);
   buf_oper.SetString(serialization_type, util::BufferLenType::kUInt8);
-  buf_oper.SetBuffer(req_id_buf, 4);
+  buf_oper.SetBuffer(req_id_buf, REQ_ID_SIZE);
   buf_oper.SetUint32(code);
 
   zenoh_bus_ptr_->Send("rsp/" + pattern, msg_buf_vec.data(), pkg_size);

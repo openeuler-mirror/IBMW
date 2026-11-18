@@ -17,13 +17,22 @@
 #include <fstream>
 #include <sstream>
 namespace ibmw::abc {
+namespace {
+// /proc/<pid>/stat numbers its fields from 1; after the ")" closing comm come
+// field 3 (state) up to field 22 (starttime).
+constexpr int FIRST_FIELD_AFTER_COMM = 3;
+constexpr int START_TIME_FIELD = 22;
+// A \u00XX escape writes the byte as two hex digits.
+constexpr unsigned HEX_DIGIT_BITS = 4;
+constexpr unsigned HEX_DIGIT_MASK = 0xF;
+}  // namespace
 bool ParseProcStartTimeTicks(const std::string& stat, uint64_t* ticks) {
   if (!ticks) return false;
   const auto close = stat.rfind(')');
   if (close == std::string::npos) return false;
   std::istringstream fields(stat.substr(close + 1));
   std::string field;
-  for (int index = 3; index <= 22; ++index) if (!(fields >> field)) return false;
+  for (int index = FIRST_FIELD_AFTER_COMM; index <= START_TIME_FIELD; ++index) if (!(fields >> field)) return false;
   try { size_t used = 0; auto value = std::stoull(field, &used);
     if (used != field.size() || value == 0) return false;
     *ticks = value;
@@ -40,7 +49,7 @@ std::string JsonString(const std::string& value) {
     case '"': result += "\\\""; break; case '\\': result += "\\\\"; break;
     case '\b': result += "\\b"; break; case '\f': result += "\\f"; break;
     case '\n': result += "\\n"; break; case '\r': result += "\\r"; break; case '\t': result += "\\t"; break;
-    default: if (c < 0x20) { result += "\\u00"; result += hex[c >> 4]; result += hex[c & 15]; }
+    default: if (c < 0x20) { result += "\\u00"; result += hex[c >> HEX_DIGIT_BITS]; result += hex[c & HEX_DIGIT_MASK]; }
       else result += static_cast<char>(c);
   }} result += '"'; return result;
 }

@@ -27,6 +27,21 @@
 #include "base/url_encode.h"
 #include "base/url_parser.h"
 
+namespace {
+// Highest MQTT QoS level (2 = exactly once).
+constexpr int MAX_MQTT_QOS = 2;
+// Largest value a uint8 length/count field in the packet header can hold.
+constexpr size_t MAX_UINT8_FIELD_VALUE = 255;
+// Context meta is a flat array of key, value strings.
+constexpr size_t META_STRINGS_PER_ENTRY = 2;
+// Byte size of the uint16 length prefix written before each meta string.
+constexpr size_t UINT16_LEN_PREFIX_SIZE = 2;
+// Byte size of the uint32 request id and of the uint32 status code in a packet.
+constexpr size_t REQ_ID_SIZE = 4;
+constexpr size_t STATUS_CODE_SIZE = 4;
+constexpr size_t BYTES_PER_KIB = 1024;
+}  // namespace
+
 namespace YAML {
 template <>
 struct convert<ibmw::extensions::mqtt_extension::MqttRpcDriver::Options> {
@@ -72,7 +87,7 @@ struct convert<ibmw::extensions::mqtt_extension::MqttRpcDriver::Options> {
 
         int qos = 2;
         if (client_options_node["qos"]) qos = client_options_node["qos"].as<int>();
-        MW_ASSERT(qos >= 0 && qos <= 2, "Invalid Mqtt qos: {}", qos);
+        MW_ASSERT(qos >= 0 && qos <= MAX_MQTT_QOS, "Invalid Mqtt qos: {}", qos);
         client_options.qos = qos;
 
         rhs.clients_options.emplace_back(std::move(client_options));
@@ -89,7 +104,7 @@ struct convert<ibmw::extensions::mqtt_extension::MqttRpcDriver::Options> {
 
         int qos = 2;
         if (server_options_node["qos"]) qos = server_options_node["qos"].as<int>();
-        MW_ASSERT(qos >= 0 && qos <= 2, "Invalid Mqtt qos: {}", qos);
+        MW_ASSERT(qos >= 0 && qos <= MAX_MQTT_QOS, "Invalid Mqtt qos: {}", qos);
 
         server_options.qos = qos;
 
@@ -270,8 +285,8 @@ bool MqttRpcDriver::RegisterServiceFunc(
           return;
         }
 
-        char req_id_buf[4];
-        buf_oper.GetBuffer(req_id_buf, 4);
+        char req_id_buf[REQ_ID_SIZE];
+        buf_oper.GetBuffer(req_id_buf, REQ_ID_SIZE);
 
         // Get context
         size_t ctx_num = buf_oper.GetUint8();
@@ -345,11 +360,11 @@ bool MqttRpcDriver::RegisterServiceFunc(
               const size_t buffer_array_len = buffer_array_view_ptr->Size();
               size_t rsp_size = buffer_array_view_ptr->BufferSize();
 
-              size_t mqtt_pkg_size = 1 + serialization_type.size() + 4 + 4 + rsp_size;
+              size_t mqtt_pkg_size = 1 + serialization_type.size() + REQ_ID_SIZE + STATUS_CODE_SIZE + rsp_size;
 
               if (mqtt_pkg_size > max_pkg_size_) [[unlikely]] {
                 MW_WARN("Mqtt publish failed, pkg is too large, limit {}k, actual {}k",
-                           max_pkg_size_ / 1024, mqtt_pkg_size / 1024);
+                           max_pkg_size_ / BYTES_PER_KIB, mqtt_pkg_size / BYTES_PER_KIB);
 
                 ReturnRspWithStatusCode(
                     mqtt_pub_topic, qos, serialization_type, req_id_buf, IBMW_RPC_STATUS_SVR_UNKNOWN);
@@ -468,7 +483,7 @@ bool MqttRpcDriver::RegisterClientFunc(
         util::UrlEncode(client_id_) + "/" +
         util::UrlEncode(rpc::GetFuncNameWithoutPrefix(info.func_name));
 
-    if (mqtt_sub_topic.size() > 255) {
+    if (mqtt_sub_topic.size() > MAX_UINT8_FIELD_VALUE) {
       MW_ERROR("Too long mqtt topic name: {}", mqtt_sub_topic);
       return false;
     }
@@ -626,7 +641,7 @@ void MqttRpcDriver::Call(
     auto serialization_type =
         client_call_wrapper_ptr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_SERIALIZATION_TYPE);
 
-    if (serialization_type.size() > 255) [[unlikely]] {
+    if (serialization_type.size() > MAX_UINT8_FIELD_VALUE) [[unlikely]] {
       CallResultCallback(*client_call_wrapper_ptr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_UNKNOWN));
       return;
     }
@@ -637,7 +652,7 @@ void MqttRpcDriver::Call(
         util::UrlEncode(client_id_) + "/" +
         util::UrlEncode(real_func_name);
 
-    if (mqtt_sub_topic.size() > 255) [[unlikely]] {
+    if (mqtt_sub_topic.size() > MAX_UINT8_FIELD_VALUE) [[unlikely]] {
       CallResultCallback(*client_call_wrapper_ptr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_UNKNOWN));
       return;
     }
@@ -657,27 +672,28 @@ void MqttRpcDriver::Call(
     // context
     client_call_wrapper_ptr->ctx_ref.SetMetaValue("ibmw-from_mqtt_client", client_id_);
     auto [meta_key_vals_array, meta_key_vals_array_len] = client_call_wrapper_ptr->ctx_ref.GetMetaKeyValsArray();
-    if (meta_key_vals_array_len / 2 > 255) [[unlikely]] {
-      MW_WARN("Too much context meta, require less than 255, but actually {}.", meta_key_vals_array_len / 2);
+    if (meta_key_vals_array_len / META_STRINGS_PER_ENTRY > MAX_UINT8_FIELD_VALUE) [[unlikely]] {
+      MW_WARN("Too much context meta, require less than {}, but actually {}.", MAX_UINT8_FIELD_VALUE,
+              meta_key_vals_array_len / META_STRINGS_PER_ENTRY);
       CallResultCallback(*client_call_wrapper_ptr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
       return;
     }
 
     size_t context_meta_kv_size = 1;
     for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {
-      context_meta_kv_size += (2 + meta_key_vals_array[ii].len);
+      context_meta_kv_size += (UINT16_LEN_PREFIX_SIZE + meta_key_vals_array[ii].len);
     }
 
     // Fill mqtt package
     size_t mqtt_pkg_size = 1 + serialization_type.size() +
                            1 + mqtt_sub_topic.size() +
-                           4 +
+                           REQ_ID_SIZE +
                            context_meta_kv_size +
                            req_size;
 
     if (mqtt_pkg_size > max_pkg_size_) [[unlikely]] {
       MW_WARN("Mqtt publish failed, pkg is too large, limit {}k, actual {}k",
-                 max_pkg_size_ / 1024, mqtt_pkg_size / 1024);
+                 max_pkg_size_ / BYTES_PER_KIB, mqtt_pkg_size / BYTES_PER_KIB);
 
       CallResultCallback(*client_call_wrapper_ptr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_SEND_REQ_FAILED));
       return;
@@ -713,7 +729,7 @@ void MqttRpcDriver::Call(
     buf_oper.SetString(mqtt_sub_topic, util::BufferLenType::kUInt8);
     buf_oper.SetUint32(cur_req_id);
 
-    buf_oper.SetUint8(static_cast<uint8_t>(meta_key_vals_array_len / 2));
+    buf_oper.SetUint8(static_cast<uint8_t>(meta_key_vals_array_len / META_STRINGS_PER_ENTRY));
     for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {
       buf_oper.SetString(ibmw::util::ToStdStringView(meta_key_vals_array[ii]), util::BufferLenType::kUInt16);
     }
@@ -825,11 +841,11 @@ void MqttRpcDriver::ReturnRspWithStatusCode(
     uint32_t code) {
   namespace util = ibmw::common::util;
 
-  std::vector<char> msg_buf_vec(1 + serialization_type.size() + 4 + 4);
+  std::vector<char> msg_buf_vec(1 + serialization_type.size() + REQ_ID_SIZE + STATUS_CODE_SIZE);
   util::BufferOperator buf_oper(msg_buf_vec.data(), msg_buf_vec.size());
 
   buf_oper.SetString(serialization_type, util::BufferLenType::kUInt8);
-  buf_oper.SetBuffer(req_id_buf, 4);
+  buf_oper.SetBuffer(req_id_buf, REQ_ID_SIZE);
   buf_oper.SetUint32(code);
 
   MQTTAsync_message pubmsg = MQTTAsync_message_initializer;

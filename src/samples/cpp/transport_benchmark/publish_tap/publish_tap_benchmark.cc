@@ -91,6 +91,11 @@ void operator delete[](void* ptr, std::size_t, std::align_val_t) noexcept {
 namespace ibmw::samples::transport_benchmark::publish_tap {
 namespace {
 
+// Exit code of a command-line usage error.
+constexpr int EXIT_CODE_USAGE = 2;
+constexpr int REPORT_PRECISION = 3;
+constexpr double NS_PER_US = 1000.0;
+
 using ibmw::runtime::core::transport::FrameworkAsyncTransportFilterBus;
 using ibmw::runtime::core::transport::MessageFrame;
 using ibmw::runtime::core::transport::SendAccessInfoWrapper;
@@ -381,7 +386,7 @@ int main(int argc, char** argv) {
   Options options;
   const ParseResult parse_result = ParseOptions(argc, argv, &options);
   if (parse_result == ParseResult::kHelp) return 0;
-  if (parse_result == ParseResult::kError) return 2;
+  if (parse_result == ParseResult::kError) return EXIT_CODE_USAGE;
 
   std::vector<std::byte> payload(options.payload_bytes, std::byte{0xA5});
   constexpr Mode kModes[]{Mode::kNoTap, Mode::kIdleTap,
@@ -391,7 +396,7 @@ int main(int argc, char** argv) {
       << "mode,repeat,iterations,payload_bytes,queue_depth,allocations,"
          "allocations_per_send,p50_us,p90_us,p99_us,p999_us,max_us,"
          "tap_callbacks,queue_overwrites,checksum\n";
-  std::cout << std::fixed << std::setprecision(3);
+  std::cout << std::fixed << std::setprecision(REPORT_PRECISION);
   try {
     for (size_t repeat = 1; repeat <= options.repeats; ++repeat) {
       for (const Mode mode : kModes) {
@@ -402,11 +407,11 @@ int main(int argc, char** argv) {
                   << options.queue_depth << ',' << result.allocations << ','
                   << static_cast<double>(result.allocations) /
                          static_cast<double>(options.iterations)
-                  << ',' << latency.p50_ns / 1000.0 << ','
-                  << latency.p90_ns / 1000.0 << ','
-                  << latency.p99_ns / 1000.0 << ','
-                  << latency.p999_ns / 1000.0 << ','
-                  << latency.max_ns / 1000.0 << ',' << result.tap_callbacks
+                  << ',' << latency.p50_ns / NS_PER_US << ','
+                  << latency.p90_ns / NS_PER_US << ','
+                  << latency.p99_ns / NS_PER_US << ','
+                  << latency.p999_ns / NS_PER_US << ','
+                  << latency.max_ns / NS_PER_US << ',' << result.tap_callbacks
                   << ',' << result.overwritten << ','
                   << static_cast<unsigned>(result.checksum) << '\n';
       }

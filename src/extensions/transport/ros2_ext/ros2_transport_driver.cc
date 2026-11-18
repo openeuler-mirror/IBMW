@@ -141,6 +141,9 @@ namespace ibmw::extensions::ros2_extension {
 
 namespace {
 
+constexpr std::string_view ROS2_TYPE_PREFIX = "ros2:";
+constexpr int64_t NS_PER_MS = 1000000;
+
 struct Ros2TypeSupportHandle {
   std::shared_ptr<rcpputils::SharedLibrary> library;
   const rosidl_message_type_support_t* handle = nullptr;
@@ -148,9 +151,9 @@ struct Ros2TypeSupportHandle {
 
 Ros2TypeSupportHandle LoadRos2TypeSupport(std::string_view ibmw_type_name) {
   MW_ASSERT(
-      ibmw_type_name.starts_with("ros2:") && ibmw_type_name.size() > 5,
+      ibmw_type_name.starts_with(ROS2_TYPE_PREFIX) && ibmw_type_name.size() > ROS2_TYPE_PREFIX.size(),
       "Invalid ROS2 message type '{}'.", ibmw_type_name);
-  const std::string ros2_type_name(ibmw_type_name.substr(5));
+  const std::string ros2_type_name(ibmw_type_name.substr(ROS2_TYPE_PREFIX.size()));
   auto library = rclcpp::get_typesupport_library(
       ros2_type_name, "rosidl_typesupport_cpp");
   MW_ASSERT(
@@ -864,15 +867,15 @@ rclcpp::QoS Ros2TransportDriver::GetQos(const Options::QosOptions& qos_option) {
   }
 
   if (qos_option.deadline != -1) {
-    qos.deadline(rclcpp::Duration::from_nanoseconds(qos_option.deadline * 1000000));
+    qos.deadline(rclcpp::Duration::from_nanoseconds(qos_option.deadline * NS_PER_MS));
   }
 
   if (qos_option.lifespan != -1) {
-    qos.lifespan(rclcpp::Duration::from_nanoseconds(qos_option.lifespan * 1000000));
+    qos.lifespan(rclcpp::Duration::from_nanoseconds(qos_option.lifespan * NS_PER_MS));
   }
 
   if (qos_option.liveliness_lease_duration != -1) {
-    qos.liveliness_lease_duration(rclcpp::Duration::from_nanoseconds(qos_option.liveliness_lease_duration * 1000000));
+    qos.liveliness_lease_duration(rclcpp::Duration::from_nanoseconds(qos_option.liveliness_lease_duration * NS_PER_MS));
   }
   return qos;
 }

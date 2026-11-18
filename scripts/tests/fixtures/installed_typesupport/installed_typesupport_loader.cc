@@ -24,6 +24,9 @@
 
 namespace {
 
+// Program name plus the sidecar path.
+constexpr int EXPECTED_ARGC = 2;
+
 void Require(bool condition, std::string_view message) {
   if (!condition) {
     std::cerr << "installed TypeSupport failure: " << message << '\n';
@@ -34,7 +37,7 @@ void Require(bool condition, std::string_view message) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  Require(argc == 2, "expected the installed sidecar path");
+  Require(argc == EXPECTED_ARGC, "expected the installed sidecar path");
   ibmw::runtime::core::util::TypeSupportPkgLoader loader;
   loader.LoadTypeSupportPkg(argv[1]);
 

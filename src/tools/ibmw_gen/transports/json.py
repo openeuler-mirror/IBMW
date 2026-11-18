@@ -431,6 +431,8 @@ def _gen_json_rpc_client_markerized_typesupport(
     helper_lines = [
         "template <typename SelfT>",
         "inline void _ibmw_json_rpc_client_loop_body_impl(SelfT* self) {",
+        "  // Pause between two RPC calls of the demo loop.",
+        "  constexpr std::chrono::milliseconds CALL_INTERVAL{500};",
         "  uint32_t round = 0;",
         "",
         "  while (self->running_) {",
@@ -473,7 +475,7 @@ def _gen_json_rpc_client_markerized_typesupport(
             "        }",
             f"        {_format_marker_anchor(status_marker, 'END')}",
             "",
-            "        std::this_thread::sleep_for(std::chrono::milliseconds(500));",
+            "        std::this_thread::sleep_for(CALL_INTERVAL);",
             "      }",
             "",
         ])

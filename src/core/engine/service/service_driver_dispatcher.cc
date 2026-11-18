@@ -24,6 +24,10 @@
 
 namespace ibmw::runtime::core::service {
 
+namespace {
+constexpr std::chrono::seconds DEFAULT_RPC_TIMEOUT{5};
+}  // namespace
+
 void ServiceDriverDispatcher::Initialize() {
   MW_REQUIRE(
       std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
@@ -374,7 +378,7 @@ void ServiceDriverDispatcher::CallImpl(
       [this](const std::shared_ptr<ServiceMessageFrame>& client_call_wrapper_ptr) {
         // When timeout is not set, the default 5s timeout
         if (client_call_wrapper_ptr->ctx_ref.Timeout().count() == 0) {
-          client_call_wrapper_ptr->ctx_ref.SetTimeout(std::chrono::seconds(5));
+          client_call_wrapper_ptr->ctx_ref.SetTimeout(DEFAULT_RPC_TIMEOUT);
         }
 
         std::string_view func_name = client_call_wrapper_ptr->info.func_name;

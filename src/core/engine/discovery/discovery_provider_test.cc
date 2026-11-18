@@ -149,8 +149,10 @@ TEST_F(DiscoveryProviderTest, DistinguishesEmptyRegistryFromFailure) {
   const auto empty = Discover({options_});
   EXPECT_TRUE(empty.Succeeded());
   EXPECT_TRUE(empty.endpoints.empty());
+  // A path component far beyond NAME_MAX, so opening the registry fails.
+  constexpr size_t OVERLONG_COMPONENT_LENGTH = 5000;
   auto invalid = options_;
-  invalid.registry_path /= std::string(5000, 'x');
+  invalid.registry_path /= std::string(OVERLONG_COMPONENT_LENGTH, 'x');
   const auto failed = Discover({invalid});
   EXPECT_FALSE(failed.Succeeded());
   ASSERT_EQ(failed.sources.size(), 1u);

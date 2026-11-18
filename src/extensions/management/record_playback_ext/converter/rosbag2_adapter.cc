@@ -48,6 +48,10 @@ namespace ibmw::extensions::record_playback_extension {
 
 namespace {
 
+// Value of the deprecated RMW_QOS_POLICY_LIVELINESS_MANUAL_BY_NODE (the enumerator itself
+// triggers a deprecation warning).
+constexpr auto LIVELINESS_MANUAL_BY_NODE = static_cast<rmw_qos_liveliness_policy_t>(2);
+
 using QosDescriptor = ibmw::transport::QosDescriptor;
 
 std::string QosYaml(const QosDescriptor& descriptor);
@@ -109,7 +113,7 @@ std::string LivelinessName(rmw_qos_liveliness_policy_t value) {
     case RMW_QOS_POLICY_LIVELINESS_UNKNOWN:
       return "unknown";
     default:
-      return value == static_cast<rmw_qos_liveliness_policy_t>(2)
+      return value == LIVELINESS_MANUAL_BY_NODE
                  ? "manual_by_node"
                  : "system_default";
   }
@@ -389,7 +393,7 @@ std::string QosYaml(const QosDescriptor& descriptor) {
     profile.liveliness = value->second == "manual_by_topic"
                              ? RMW_QOS_POLICY_LIVELINESS_MANUAL_BY_TOPIC
                              : value->second == "manual_by_node"
-                                   ? static_cast<rmw_qos_liveliness_policy_t>(2)
+                                   ? LIVELINESS_MANUAL_BY_NODE
                              : value->second == "automatic"
                                    ? RMW_QOS_POLICY_LIVELINESS_AUTOMATIC
                                    : value->second == "unknown"

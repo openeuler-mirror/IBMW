@@ -28,6 +28,10 @@
 
 namespace ibmw::examples::cpp::ros2_chn::benchmark_subscriber_module {
 
+namespace {
+constexpr double NS_PER_US = 1000.0;
+}  // namespace
+
 bool BenchmarkSubscriberModule::Setup(ibmw::Runtime core) {
   core_ = core;
 
@@ -228,12 +232,12 @@ p999 latency: {} us
              send_count,
              recv_count,
              loss_rate,
-             min_latency / 1000.0,
-             max_latency / 1000.0,
-             avg_latency / 1000.0,
-             p90_latency / 1000.0,
-             p99_latency / 1000.0,
-             p999_latency / 1000.0);
+             min_latency / NS_PER_US,
+             max_latency / NS_PER_US,
+             avg_latency / NS_PER_US,
+             p90_latency / NS_PER_US,
+             p99_latency / NS_PER_US,
+             p999_latency / NS_PER_US);
 }
 
 }  // namespace ibmw::examples::cpp::ros2_chn::benchmark_subscriber_module

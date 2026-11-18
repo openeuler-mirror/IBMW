@@ -49,13 +49,20 @@
 
 namespace {
 
+// Process exit codes besides 0 (pass) and 1 (usage).
+constexpr int EXIT_CODE_SETUP_FAILED = 2;  // register or attach failed
+constexpr int EXIT_CODE_CHECK_FAILED = 3;  // the run finished but its checks failed
+// Program name plus the role argument.
+constexpr int EXPECTED_ARGC = 2;
+constexpr std::chrono::milliseconds COLLECTOR_STOP_POLL_INTERVAL{50};
+
 std::atomic<bool> managed_stop{false};
 void ManagedSignal(int) { managed_stop.store(true); }
 void WaitForCollectorStop() {
   if (std::getenv("MW_PERF_MANAGED") == nullptr) return;
   std::signal(SIGTERM, ManagedSignal);
   std::signal(SIGINT, ManagedSignal);
-  while (!managed_stop.load()) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  while (!managed_stop.load()) std::this_thread::sleep_for(COLLECTOR_STOP_POLL_INTERVAL);
 }
 
 using namespace std::chrono_literals;
@@ -71,6 +78,14 @@ constexpr std::string_view kMessageType = "ibmw.realsense/FrameBundleV1";
 constexpr uint32_t kMagic = 0x49424D57U;
 constexpr uint32_t kVersion = 1U;
 constexpr size_t kPublishCount = 240U;
+// Cache-line alignment of the loaned frame and its fixed payload size.
+constexpr size_t FRAME_ALIGNMENT = 64;
+constexpr size_t FRAME_PAYLOAD_BYTES = 256;
+constexpr std::chrono::milliseconds PUBLISH_INTERVAL{25};
+// After this frame the publisher pauses so the queue runs empty once the
+// subscriber holds its retained loan.
+constexpr uint64_t DROP_WINDOW_SEQUENCE = 25;
+constexpr std::chrono::seconds DROP_WINDOW_PAUSE{1};
 
 struct SerializedPayload {
   std::vector<uint8_t> bytes;
@@ -103,12 +118,12 @@ const ibmw_type_support_base_t* DirectTypeSupport() {
   return &support;
 }
 
-struct alignas(64) FrameBundle {
+struct alignas(FRAME_ALIGNMENT) FrameBundle {
   uint32_t magic;
   uint32_t version;
   uint64_t sequence;
   uint32_t payload_size;
-  std::array<uint8_t, 256> payload;
+  std::array<uint8_t, FRAME_PAYLOAD_BYTES> payload;
   uint32_t checksum;
 };
 
@@ -242,7 +257,7 @@ int RunPublisher() {
   if (!sender.RegisterLoanedPodTopic(kMessageType, sizeof(FrameBundle),
                                      alignof(FrameBundle))) {
     std::cerr << "RETAINED_E2E_PUBLISHER_FAIL reason=register\n";
-    return 2;
+    return EXIT_CODE_SETUP_FAILED;
   }
 
   runtime.Start();
@@ -256,7 +271,7 @@ int RunPublisher() {
         sender, kMessageType);
     if (!sample.is_valid() || sample.size_bytes() != sizeof(FrameBundle)) {
       ++loan_failures;
-      std::this_thread::sleep_for(25ms);
+      std::this_thread::sleep_for(PUBLISH_INTERVAL);
       continue;
     }
     *sample = MakeFrame(sequence);
@@ -266,13 +281,13 @@ int RunPublisher() {
     }
     // Force a queue-empty edge after the retained drop window. Older
     // iceoryx listeners only re-notify after data transitions back to ready.
-    std::this_thread::sleep_for(sequence == 25 ? 1s : 25ms);
+    std::this_thread::sleep_for(sequence == DROP_WINDOW_SEQUENCE ? DROP_WINDOW_PAUSE : PUBLISH_INTERVAL);
   }
 
   runtime.Shutdown();
   std::cout << "RETAINED_E2E_PUBLISHER_DONE published=" << published
             << " loan_failures=" << loan_failures << std::endl;
-  return published == 0 ? 3 : 0;
+  return published == 0 ? EXIT_CODE_CHECK_FAILED : 0;
 }
 
 int RunDirectLoanWorkload() {
@@ -286,7 +301,7 @@ int RunDirectLoanWorkload() {
   auto* driver = runtime.driver;
   if (driver == nullptr || !driver->RegisterSendType(registration)) {
     std::cerr << "DIRECT_LOAN_FAIL reason=register\n";
-    return 2;
+    return EXIT_CODE_SETUP_FAILED;
   }
   runtime.Start();
 
@@ -315,7 +330,7 @@ int RunDirectLoanWorkload() {
   const bool pass = publish_loan && release_loan && expected_failure;
   std::cout << "DIRECT_LOAN_WORKLOAD attempt=3 success=2 fail=1 "
                "publish=1 release=1 pass=" << pass << std::endl;
-  return pass ? 0 : 3;
+  return pass ? 0 : EXIT_CODE_CHECK_FAILED;
 }
 
 struct SubscriberState {
@@ -373,7 +388,7 @@ int RunSubscriber() {
           &subscription, ibmw::transport::RetainedLoanOptions{1});
   if (!attached) {
     std::cerr << "RETAINED_E2E_SUBSCRIBER_FAIL reason=attach\n";
-    return 2;
+    return EXIT_CODE_SETUP_FAILED;
   }
 
   std::thread releaser([&state] {
@@ -438,7 +453,7 @@ int RunSubscriber() {
               << " valid=" << state.valid_callbacks
               << " invalid=" << state.invalid_callbacks
               << " released=" << state.released.load() << std::endl;
-    return 3;
+    return EXIT_CODE_CHECK_FAILED;
   }
 
   std::cout << "RETAINED_E2E_SUBSCRIBER_PASS valid=" << state.valid_callbacks
@@ -449,7 +464,7 @@ int RunSubscriber() {
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc != 2) {
+  if (argc != EXPECTED_ARGC) {
     std::cerr << "usage: retained_loan_e2e publisher|subscriber|direct\n";
     return 1;
   }

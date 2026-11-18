@@ -164,6 +164,8 @@ CrashSignalHandling::~CrashSignalHandling() {
 }
 
 namespace {
+constexpr size_t MAX_STACK_FRAMES = 32;
+
 // Program counter at the fault, or nullptr where it is not known.
 void* FaultingPc(void* _ctx) {
   ucontext_t* uctx = static_cast<ucontext_t*>(_ctx);
@@ -208,9 +210,9 @@ void CrashSignalHandling::HandleSignal(int, siginfo_t* info, void* _ctx) {
   void* error_addr = FaultingPc(_ctx);
 
   if (error_addr) {
-    st.load_from(error_addr, 32, reinterpret_cast<void*>(uctx), info->si_addr);
+    st.load_from(error_addr, MAX_STACK_FRAMES, reinterpret_cast<void*>(uctx), info->si_addr);
   } else {
-    st.load_here(32, reinterpret_cast<void*>(uctx), info->si_addr);
+    st.load_here(MAX_STACK_FRAMES, reinterpret_cast<void*>(uctx), info->si_addr);
   }
   backward::Printer printer;
   printer.address = true;

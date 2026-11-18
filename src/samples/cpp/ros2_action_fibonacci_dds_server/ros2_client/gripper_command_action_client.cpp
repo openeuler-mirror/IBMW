@@ -32,6 +32,10 @@
 
 namespace {
 
+// Exit code of a command-line usage error.
+constexpr int EXIT_CODE_USAGE = 2;
+constexpr std::chrono::milliseconds SPIN_POLL_INTERVAL{10};
+
 using GripperCommand = control_msgs::action::GripperCommand;
 using GoalHandleGripperCommand = rclcpp_action::ClientGoalHandle<GripperCommand>;
 
@@ -190,7 +194,7 @@ bool SpinUntilReady(rclcpp::Executor& executor,
       return false;
     }
     executor.spin_some();
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    std::this_thread::sleep_for(SPIN_POLL_INTERVAL);
   }
   return true;
 }
@@ -204,7 +208,7 @@ bool CloseEnough(double left, double right) {
 int main(int argc, char* argv[]) {
   const auto options = ParseArgs(argc, argv);
   if (!options.has_value()) {
-    return 2;
+    return EXIT_CODE_USAGE;
   }
   if (options->show_help) {
     return 0;

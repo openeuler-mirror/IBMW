@@ -61,18 +61,24 @@ class AsioUdpServer : public std::enable_shared_from_this<AsioUdpServer> {
     /// The maximum length of each packet. Cannot be greater than 65507
     size_t max_package_size = 1024;
 
+    static constexpr std::chrono::milliseconds MIN_MGR_TIMER_DT{100};
+    static constexpr std::chrono::seconds MIN_NO_DATA_DURATION{10};
+
+    /// Largest UDP payload over IPv4: 65535 - 8 byte UDP header - 20 byte IP header
+    static constexpr size_t MAX_UDP_PAYLOAD_SIZE = 65507;
+
     static Options Verify(const Options& verify_options) {
       Options options(verify_options);
 
       if (options.max_session_num < 1) options.max_session_num = 1;
 
-      if (options.mgr_timer_dt < std::chrono::milliseconds(100))
-        options.mgr_timer_dt = std::chrono::milliseconds(100);
+      if (options.mgr_timer_dt < MIN_MGR_TIMER_DT)
+        options.mgr_timer_dt = MIN_MGR_TIMER_DT;
 
-      if (options.max_no_data_duration < std::chrono::seconds(10))
-        options.max_no_data_duration = std::chrono::seconds(10);
+      if (options.max_no_data_duration < MIN_NO_DATA_DURATION)
+        options.max_no_data_duration = MIN_NO_DATA_DURATION;
 
-      if (options.max_package_size > 65507) options.max_package_size = 65507;
+      if (options.max_package_size > MAX_UDP_PAYLOAD_SIZE) options.max_package_size = MAX_UDP_PAYLOAD_SIZE;
 
       return options;
     }
@@ -231,20 +237,24 @@ class AsioUdpServer : public std::enable_shared_from_this<AsioUdpServer> {
 
     auto self = shared_from_this();
     boost::asio::dispatch(mgr_strand_, [this, self]() {
-      uint32_t stop_step = 1;
+      constexpr uint32_t STOP_STEP_SHUTDOWN_SOCKET = 1;
+      constexpr uint32_t STOP_STEP_CANCEL_SOCKET = 2;
+      constexpr uint32_t STOP_STEP_CLOSE_SOCKET = 3;
+      constexpr uint32_t STOP_STEP_CANCEL_MGR_TIMER = 4;
+      uint32_t stop_step = STOP_STEP_SHUTDOWN_SOCKET;
       while (stop_step) {
         try {
           switch (stop_step) {
-            case 1:
+            case STOP_STEP_SHUTDOWN_SOCKET:
               sock_.shutdown(boost::asio::ip::udp::socket::shutdown_both);
               ++stop_step;
-            case 2:
+            case STOP_STEP_CANCEL_SOCKET:
               sock_.cancel();
               ++stop_step;
-            case 3:
+            case STOP_STEP_CLOSE_SOCKET:
               sock_.close();
               ++stop_step;
-            case 4:
+            case STOP_STEP_CANCEL_MGR_TIMER:
               mgr_timer_.cancel();
               ++stop_step;
             default:

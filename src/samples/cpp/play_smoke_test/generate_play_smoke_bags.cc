@@ -48,6 +48,10 @@ IBMW_DDS_TYPE_NAME(Header, "ibmw::protocols::common::Header")
 
 namespace {
 
+// Program name plus the output directory; exit code of a usage error.
+constexpr int EXPECTED_ARGC = 2;
+constexpr int EXIT_CODE_USAGE = 2;
+
 constexpr uint64_t kStartNs = 100000000000ull;
 constexpr uint64_t kStepNs = 100000000ull;
 
@@ -229,9 +233,9 @@ void WriteOutOfOrderCdrBag(const std::filesystem::path& output) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc != 2) {
+  if (argc != EXPECTED_ARGC) {
     std::cerr << "usage: generate_play_smoke_bags <output-directory>\n";
-    return 2;
+    return EXIT_CODE_USAGE;
   }
   try {
     const std::filesystem::path output(argv[1]);

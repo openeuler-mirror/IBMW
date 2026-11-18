@@ -23,6 +23,11 @@
 
 namespace my_project {
 
+namespace {
+// Deadline of one RosTestRpc call.
+constexpr std::chrono::seconds RPC_TIMEOUT{3};
+}  // namespace
+
 bool Ros2RpcClientModule::Setup(ibmw::Runtime core) {
   core_ = core;
 
@@ -97,7 +102,7 @@ ibmw::co::Task<void> Ros2RpcClientModule::MainLoop() {
       req.data = {0x01, 0x02, 0x03, 0x04, 0x05};
 
       auto ctx_ptr = access_->NewContextSharedPtr();
-      ctx_ptr->SetTimeout(std::chrono::seconds(3));
+      ctx_ptr->SetTimeout(RPC_TIMEOUT);
 
       auto status = co_await access_->RosTestRpc(ctx_ptr, req, rsp);
 

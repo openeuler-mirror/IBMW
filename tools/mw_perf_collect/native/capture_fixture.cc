@@ -35,13 +35,49 @@
 
 namespace {
 
+// /proc/<pid>/stat: fields after "comm) " start at field 3; starttime is field 22.
+constexpr size_t PROC_STAT_COMM_SUFFIX_CHARS = 2;
+constexpr int PROC_STAT_FIRST_FIELD = 3;
+constexpr int PROC_STAT_START_TIME_FIELD = 22;
+constexpr int DECIMAL_BASE = 10;
+constexpr int CONTROL_REPLY_TIMEOUT_MS = 5000;
+constexpr unsigned LONG_LIVED_CHILD_SECONDS = 30;
+constexpr unsigned SHORT_SLEEP_SECONDS = 2;
+constexpr useconds_t DELAYED_READY_US = 100000;
+constexpr useconds_t MUTATION_WINDOW_US = 200000;
+constexpr useconds_t DESCENDANT_SETTLE_US = 200000;
+constexpr useconds_t ESCAPED_DESCENDANT_SETTLE_US = 100000;
+constexpr mode_t OWNER_READ_WRITE_MODE = 0600;
+constexpr mode_t WORLD_WRITABLE_MODE = 0666;
+constexpr int METACHAR_ARGC = 3;
+// Distinct exit codes tell the acceptance test which fixture step failed.
+constexpr int EXIT_NONZERO_MODE = 7;
+constexpr int EXIT_BAD_METACHAR_ARGS = 8;
+constexpr int EXIT_UNKNOWN_MODE = 9;
+constexpr int EXIT_FILE_OPERATION_FAILED = 10;
+constexpr int EXIT_UNEXPECTED_FDS = 11;
+constexpr int EXIT_EXEC_FAILED = 12;
+constexpr int EXIT_SETSID_FAILED = 13;
+constexpr int EXIT_V2_READY_FAILED = 14;
+constexpr int EXIT_V2_COMPLETION_FAILED = 15;
+constexpr int EXIT_V2_GATE_ENV_FAILED = 16;
+constexpr int EXIT_DESCENDANT_SEND_FAILED = 17;
+constexpr int EXIT_DESCENDANT_READY_FAILED = 18;
+constexpr int EXIT_DESCENDANT_COMPLETION_READY_FAILED = 19;
+constexpr int EXIT_DESCENDANT_COMPLETION_FAILED = 20;
+constexpr int EXIT_DELAYED_READY_FAILED = 21;
+constexpr int EXIT_RETAINED_READY_FAILED = 22;
+constexpr int EXIT_RETAINED_COMPLETION_FAILED = 23;
+constexpr int EXIT_ZERO_PACKET_READY_FAILED = 24;
+constexpr int EXIT_ZERO_PACKET_COMPLETION_FAILED = 25;
+
 int TraceDirectoryFd()
 {
   const char* value = getenv("MW_PERF_COMM_TRACE_DIR_FD");
   return value == nullptr ? -1 : atoi(value);
 }
 
-bool Put(const char* name, const char* value, mode_t mode = 0600)
+bool Put(const char* name, const char* value, mode_t mode = OWNER_READ_WRITE_MODE)
 {
   const int fd = openat(TraceDirectoryFd(), name,
                         O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode);
@@ -74,14 +110,14 @@ unsigned long long StartTicks()
   std::string text;
   getline(file, text);
   const size_t right_parenthesis = text.rfind(')');
-  std::istringstream fields(text.substr(right_parenthesis + 2));
+  std::istringstream fields(text.substr(right_parenthesis + PROC_STAT_COMM_SUFFIX_CHARS));
   std::string value;
-  for (int field = 3; field <= 22; ++field)
+  for (int field = PROC_STAT_FIRST_FIELD; field <= PROC_STAT_START_TIME_FIELD; ++field)
   {
     fields >> value;
-    if (field == 22)
+    if (field == PROC_STAT_START_TIME_FIELD)
     {
-      return strtoull(value.c_str(), nullptr, 10);
+      return strtoull(value.c_str(), nullptr, DECIMAL_BASE);
     }
   }
   return 0;
@@ -97,7 +133,7 @@ int Happy()
          Put("ibmw_dds_trace.1.a.00000000.ibct", "trace") &&
          Put("ibmw_dds_trace.1.a.seal.json", "{}\n")
        ? 0
-       : 10;
+       : EXIT_FILE_OPERATION_FAILED;
 }
 
 int CaptureFd(const char* name)
@@ -112,7 +148,7 @@ bool V2Gate()
   const char marker = 'R';
   if (control < 0 || send(control, &marker, 1, 0) != 1) return false;
   pollfd descriptor{control, POLLIN, 0};
-  if (poll(&descriptor, 1, 5000) != 1) return false;
+  if (poll(&descriptor, 1, CONTROL_REPLY_TIMEOUT_MS) != 1) return false;
   char grant = 0;
   return recv(control, &grant, 1, 0) == 1 && grant == 'G';
 }
@@ -123,7 +159,7 @@ bool V2Complete()
   const char marker = 'C';
   if (control < 0 || send(control, &marker, 1, 0) != 1) return false;
   pollfd descriptor{control, POLLIN | POLLHUP, 0};
-  if (poll(&descriptor, 1, 5000) != 1) return false;
+  if (poll(&descriptor, 1, CONTROL_REPLY_TIMEOUT_MS) != 1) return false;
   char evidence = 0;
   const bool granted = recv(control, &evidence, 1, 0) == 1 && evidence == 'E';
   return close(control) == 0 && granted;
@@ -135,7 +171,7 @@ bool V2CompleteWithImmediateZeroPacket()
   const char marker = 'C';
   if (control < 0 || send(control, &marker, 1, 0) != 1) return false;
   pollfd descriptor{control, POLLIN | POLLHUP, 0};
-  if (poll(&descriptor, 1, 5000) != 1) return false;
+  if (poll(&descriptor, 1, CONTROL_REPLY_TIMEOUT_MS) != 1) return false;
   char evidence = 0;
   if (recv(control, &evidence, 1, 0) != 1 || evidence != 'E') return false;
   if (send(control, nullptr, 0, 0) != 0) return false;
@@ -148,14 +184,14 @@ bool V2CompleteWithRetainedDescendant()
   const char marker = 'C';
   if (control < 0 || send(control, &marker, 1, 0) != 1) return false;
   pollfd descriptor{control, POLLIN | POLLHUP, 0};
-  if (poll(&descriptor, 1, 5000) != 1) return false;
+  if (poll(&descriptor, 1, CONTROL_REPLY_TIMEOUT_MS) != 1) return false;
   char evidence = 0;
   if (recv(control, &evidence, 1, 0) != 1 || evidence != 'E') return false;
   const pid_t child = fork();
   if (child < 0) return false;
   if (child == 0)
   {
-    sleep(30);
+    sleep(LONG_LIVED_CHILD_SECONDS);
     close(control);
     _exit(0);
   }
@@ -170,7 +206,7 @@ bool DescendantMarker(char marker)
   if (child == 0) {
     const bool sent = send(control, &marker, 1, 0) == 1;
     close(control);
-    _exit(sent ? 0 : 17);
+    _exit(sent ? 0 : EXIT_DESCENDANT_SEND_FAILED);
   }
   int status = 0;
   return waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
@@ -188,7 +224,7 @@ bool OnlyIntendedFds()
   while (const dirent* entry = readdir(directory))
   {
     char* end = nullptr;
-    const long fd = strtol(entry->d_name, &end, 10);
+    const long fd = strtol(entry->d_name, &end, DECIMAL_BASE);
     if (end == entry->d_name || *end != '\0')
     {
       continue;
@@ -213,45 +249,45 @@ int main(int argc, char** argv)
   }
   if (mode == "v2" || mode == "v2-no-completion")
   {
-    if (!V2Gate() || Happy() != 0) return 14;
-    return mode == "v2-no-completion" || V2Complete() ? 0 : 15;
+    if (!V2Gate() || Happy() != 0) return EXIT_V2_READY_FAILED;
+    return mode == "v2-no-completion" || V2Complete() ? 0 : EXIT_V2_COMPLETION_FAILED;
   }
   if (mode == "v2-descendant-retains-control")
   {
-    if (!V2Gate() || Happy() != 0) return 22;
-    return V2CompleteWithRetainedDescendant() ? 0 : 23;
+    if (!V2Gate() || Happy() != 0) return EXIT_RETAINED_READY_FAILED;
+    return V2CompleteWithRetainedDescendant() ? 0 : EXIT_RETAINED_COMPLETION_FAILED;
   }
   if (mode == "v2-zero-packet-immediate-close")
   {
-    if (!V2Gate() || Happy() != 0) return 24;
-    return V2CompleteWithImmediateZeroPacket() ? 0 : 25;
+    if (!V2Gate() || Happy() != 0) return EXIT_ZERO_PACKET_READY_FAILED;
+    return V2CompleteWithImmediateZeroPacket() ? 0 : EXIT_ZERO_PACKET_COMPLETION_FAILED;
   }
   if (mode == "v2-descendant-ready")
   {
-    return DescendantMarker('R') ? 0 : 18;
+    return DescendantMarker('R') ? 0 : EXIT_DESCENDANT_READY_FAILED;
   }
   if (mode == "v2-descendant-completion")
   {
-    if (!V2Gate() || Happy() != 0) return 19;
-    return DescendantMarker('C') ? 0 : 20;
+    if (!V2Gate() || Happy() != 0) return EXIT_DESCENDANT_COMPLETION_READY_FAILED;
+    return DescendantMarker('C') ? 0 : EXIT_DESCENDANT_COMPLETION_FAILED;
   }
   if (mode == "v2-delayed-ready")
   {
-    usleep(100000);
-    return V2Gate() ? 0 : 21;
+    usleep(DELAYED_READY_US);
+    return V2Gate() ? 0 : EXIT_DELAYED_READY_FAILED;
   }
   if (mode == "v2-valid-trace" || mode == "v2-exec-after-g")
   {
-    if (!V2Gate() || setenv("MW_PERF_CAPTURE_GATE_COMPLETE", "1", 1) != 0) return 16;
+    if (!V2Gate() || setenv("MW_PERF_CAPTURE_GATE_COMPLETE", "1", 1) != 0) return EXIT_V2_GATE_ENV_FAILED;
     execl("/usr/bin/python3", "python3", IBMW_VALID_TRACE_FIXTURE,
           static_cast<char*>(nullptr));
-    return 12;
+    return EXIT_EXEC_FAILED;
   }
   if (mode == "valid-trace")
   {
     execl("/usr/bin/python3", "python3", IBMW_VALID_TRACE_FIXTURE,
           static_cast<char*>(nullptr));
-    return 12;
+    return EXIT_EXEC_FAILED;
   }
   if (mode == "invalid-json")
   {
@@ -259,25 +295,25 @@ int main(int argc, char** argv)
            Put("ibmw_dds_trace.1.a.00000000.ibct", "trace") &&
            Put("ibmw_dds_trace.1.a.seal.json", "{}\n")
          ? 0
-         : 10;
+         : EXIT_FILE_OPERATION_FAILED;
   }
   if (mode == "fd-check")
   {
-    return OnlyIntendedFds() ? Happy() : 11;
+    return OnlyIntendedFds() ? Happy() : EXIT_UNEXPECTED_FDS;
   }
   if (mode == "nonzero")
   {
-    return 7;
+    return EXIT_NONZERO_MODE;
   }
   if (mode == "sleep")
   {
-    sleep(2);
+    sleep(SHORT_SLEEP_SECONDS);
     return 0;
   }
   if (mode == "ignore")
   {
     signal(SIGTERM, SIG_IGN);
-    sleep(2);
+    sleep(SHORT_SLEEP_SECONDS);
     return 0;
   }
   if (mode == "symlink")
@@ -285,75 +321,75 @@ int main(int argc, char** argv)
     return symlinkat("/etc/passwd", TraceDirectoryFd(),
                      "ibmw_dds_trace.1.a.meta.json") == 0
          ? 0
-         : 10;
+         : EXIT_FILE_OPERATION_FAILED;
   }
   if (mode == "hardlink")
   {
     if (!Put("ibmw_dds_trace.1.a.meta.json", "x"))
     {
-      return 10;
+      return EXIT_FILE_OPERATION_FAILED;
     }
     return linkat(TraceDirectoryFd(), "ibmw_dds_trace.1.a.meta.json",
                   TraceDirectoryFd(), "ibmw_dds_trace.1.b.meta.json", 0) == 0
          ? 0
-         : 10;
+         : EXIT_FILE_OPERATION_FAILED;
   }
   if (mode == "fifo")
   {
     return mkfifoat(TraceDirectoryFd(),
-                    "ibmw_dds_trace.1.a.00000000.ibct", 0600) == 0
+                    "ibmw_dds_trace.1.a.00000000.ibct", OWNER_READ_WRITE_MODE) == 0
          ? 0
-         : 10;
+         : EXIT_FILE_OPERATION_FAILED;
   }
   if (mode == "part")
   {
-    return Put("ibmw_dds_trace.1.a.meta.json.part", "x") ? 0 : 10;
+    return Put("ibmw_dds_trace.1.a.meta.json.part", "x") ? 0 : EXIT_FILE_OPERATION_FAILED;
   }
   if (mode == "unknown")
   {
-    return Put("bad.txt", "x") ? 0 : 10;
+    return Put("bad.txt", "x") ? 0 : EXIT_FILE_OPERATION_FAILED;
   }
   if (mode == "writable")
   {
-    return Put("ibmw_dds_trace.1.a.meta.json", "x", 0666) ? 0 : 10;
+    return Put("ibmw_dds_trace.1.a.meta.json", "x", WORLD_WRITABLE_MODE) ? 0 : EXIT_FILE_OPERATION_FAILED;
   }
   if (mode == "oversize")
   {
     const int fd = openat(TraceDirectoryFd(),
                           "ibmw_dds_trace.1.a.00000000.ibct",
-                          O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+                          O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, OWNER_READ_WRITE_MODE);
     if (fd < 0)
     {
-      return 10;
+      return EXIT_FILE_OPERATION_FAILED;
     }
     const bool ok = ftruncate(fd, 129LL * 1024 * 1024) == 0;
-    return close(fd) == 0 && ok ? 0 : 10;
+    return close(fd) == 0 && ok ? 0 : EXIT_FILE_OPERATION_FAILED;
   }
   if (mode == "mutable")
   {
     const int fd = openat(TraceDirectoryFd(),
                           "ibmw_dds_trace.1.a.00000000.ibct",
-                          O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+                          O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, OWNER_READ_WRITE_MODE);
     if (fd < 0)
     {
-      return 10;
+      return EXIT_FILE_OPERATION_FAILED;
     }
     const std::string block(1024 * 1024, 'a');
     const bool ok = write(fd, block.data(), block.size()) ==
                     static_cast<ssize_t>(block.size());
     if (close(fd) != 0)
     {
-      return 10;
+      return EXIT_FILE_OPERATION_FAILED;
     }
-    usleep(200000);
-    return ok ? 0 : 10;
+    usleep(MUTATION_WINDOW_US);
+    return ok ? 0 : EXIT_FILE_OPERATION_FAILED;
   }
   if (mode == "metachar")
   {
-    if (argc != 3 || std::string(argv[2]) !=
+    if (argc != METACHAR_ARGC || std::string(argv[2]) !=
         "$(touch /tmp/mw_perf_shell_was_run); x")
     {
-      return 8;
+      return EXIT_BAD_METACHAR_ARGS;
     }
     return Happy();
   }
@@ -366,7 +402,7 @@ int main(int argc, char** argv)
         write(STDERR_FILENO, stderr_message, sizeof(stderr_message) - 1) < 0 ||
         read(STDIN_FILENO, &input, 1) != 0)
     {
-      return 10;
+      return EXIT_FILE_OPERATION_FAILED;
     }
     return Happy();
   }
@@ -375,14 +411,14 @@ int main(int argc, char** argv)
     const pid_t child = fork();
     if (child < 0)
     {
-      return 10;
+      return EXIT_FILE_OPERATION_FAILED;
     }
     if (child == 0)
     {
-      sleep(2);
+      sleep(SHORT_SLEEP_SECONDS);
       _exit(0);
     }
-    usleep(200000);
+    usleep(DESCENDANT_SETTLE_US);
     return 0;
   }
   if (mode == "escaped-descendant")
@@ -390,20 +426,20 @@ int main(int argc, char** argv)
     const pid_t child = fork();
     if (child < 0)
     {
-      return 10;
+      return EXIT_FILE_OPERATION_FAILED;
     }
     if (child == 0)
     {
       if (setsid() < 0)
       {
-        _exit(13);
+        _exit(EXIT_SETSID_FAILED);
       }
       signal(SIGTERM, SIG_IGN);
-      sleep(30);
+      sleep(LONG_LIVED_CHILD_SECONDS);
       _exit(0);
     }
-    usleep(100000);
+    usleep(ESCAPED_DESCENDANT_SETTLE_US);
     return 0;
   }
-  return 9;
+  return EXIT_UNKNOWN_MODE;
 }

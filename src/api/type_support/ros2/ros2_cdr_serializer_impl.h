@@ -103,6 +103,17 @@
 
 namespace ibmw::ros2 {
 
+// CDR wire sizes used by the fixed-size estimates below.
+inline constexpr uint32_t CDR_ENCAPSULATION_SIZE = 4;
+inline constexpr uint32_t CDR_LENGTH_PREFIX_SIZE = 4;
+inline constexpr uint32_t CDR_INT32_SIZE = 4;
+inline constexpr uint32_t CDR_INT64_SIZE = 8;
+inline constexpr uint32_t CDR_FLOAT32_SIZE = 4;
+inline constexpr uint32_t CDR_FLOAT64_SIZE = 8;
+inline constexpr uint32_t CDR_BOOL_SIZE = 1;
+inline constexpr uint32_t VECTOR3_FIELD_COUNT = 3;
+inline constexpr uint32_t QUATERNION_FIELD_COUNT = 4;
+
 // ============================================================================
 // std_msgs::msg::String
 // ============================================================================
@@ -111,7 +122,7 @@ namespace ibmw::ros2 {
 template <>
 inline uint32_t ROS2CdrSerializer::EstimateSize(const std_msgs::msg::String& msg) {
   // encapsulation + string length + content + null, in size_t (API-034).
-  constexpr size_t kOverhead = 4 + 4 + 1;
+  constexpr size_t kOverhead = CDR_ENCAPSULATION_SIZE + CDR_LENGTH_PREFIX_SIZE + 1;
   if (msg.data.size() > std::numeric_limits<uint32_t>::max() - kOverhead) {
     throw std::length_error("std_msgs::msg::String exceeds the CDR payload size limit");
   }
@@ -138,7 +149,7 @@ inline void ROS2CdrSerializer::DeserializeMessage(
 #if IBMW_ROS2_TYPES_HAS_STD_MSGS_INT32
 template <>
 inline uint32_t ROS2CdrSerializer::EstimateSize(const std_msgs::msg::Int32& /*msg*/) {
-  return 4 + 4;  // encapsulation + int32
+  return CDR_ENCAPSULATION_SIZE + CDR_INT32_SIZE;
 }
 
 template <>
@@ -161,7 +172,7 @@ inline void ROS2CdrSerializer::DeserializeMessage(
 #if IBMW_ROS2_TYPES_HAS_STD_MSGS_INT64
 template <>
 inline uint32_t ROS2CdrSerializer::EstimateSize(const std_msgs::msg::Int64& /*msg*/) {
-  return 4 + 8;  // encapsulation + int64
+  return CDR_ENCAPSULATION_SIZE + CDR_INT64_SIZE;
 }
 
 template <>
@@ -184,7 +195,7 @@ inline void ROS2CdrSerializer::DeserializeMessage(
 #if IBMW_ROS2_TYPES_HAS_STD_MSGS_FLOAT32
 template <>
 inline uint32_t ROS2CdrSerializer::EstimateSize(const std_msgs::msg::Float32& /*msg*/) {
-  return 4 + 4;  // encapsulation + float
+  return CDR_ENCAPSULATION_SIZE + CDR_FLOAT32_SIZE;
 }
 
 template <>
@@ -207,7 +218,7 @@ inline void ROS2CdrSerializer::DeserializeMessage(
 #if IBMW_ROS2_TYPES_HAS_STD_MSGS_FLOAT64
 template <>
 inline uint32_t ROS2CdrSerializer::EstimateSize(const std_msgs::msg::Float64& /*msg*/) {
-  return 4 + 8;  // encapsulation + double
+  return CDR_ENCAPSULATION_SIZE + CDR_FLOAT64_SIZE;
 }
 
 template <>
@@ -230,7 +241,7 @@ inline void ROS2CdrSerializer::DeserializeMessage(
 #if IBMW_ROS2_TYPES_HAS_STD_MSGS_BOOL
 template <>
 inline uint32_t ROS2CdrSerializer::EstimateSize(const std_msgs::msg::Bool& /*msg*/) {
-  return 4 + 1;  // encapsulation + bool
+  return CDR_ENCAPSULATION_SIZE + CDR_BOOL_SIZE;
 }
 
 template <>
@@ -253,7 +264,7 @@ inline void ROS2CdrSerializer::DeserializeMessage(
 #if IBMW_ROS2_TYPES_HAS_GEOMETRY_MSGS_VECTOR3
 template <>
 inline uint32_t ROS2CdrSerializer::EstimateSize(const geometry_msgs::msg::Vector3& /*msg*/) {
-  return 4 + 8 * 3;  // encapsulation + 3 doubles
+  return CDR_ENCAPSULATION_SIZE + CDR_FLOAT64_SIZE * VECTOR3_FIELD_COUNT;
 }
 
 template <>
@@ -276,7 +287,7 @@ inline void ROS2CdrSerializer::DeserializeMessage(
 #if IBMW_ROS2_TYPES_HAS_GEOMETRY_MSGS_POINT
 template <>
 inline uint32_t ROS2CdrSerializer::EstimateSize(const geometry_msgs::msg::Point& /*msg*/) {
-  return 4 + 8 * 3;  // encapsulation + 3 doubles
+  return CDR_ENCAPSULATION_SIZE + CDR_FLOAT64_SIZE * VECTOR3_FIELD_COUNT;
 }
 
 template <>
@@ -299,7 +310,7 @@ inline void ROS2CdrSerializer::DeserializeMessage(
 #if IBMW_ROS2_TYPES_HAS_GEOMETRY_MSGS_QUATERNION
 template <>
 inline uint32_t ROS2CdrSerializer::EstimateSize(const geometry_msgs::msg::Quaternion& /*msg*/) {
-  return 4 + 8 * 4;  // encapsulation + 4 doubles
+  return CDR_ENCAPSULATION_SIZE + CDR_FLOAT64_SIZE * QUATERNION_FIELD_COUNT;
 }
 
 template <>
@@ -322,7 +333,9 @@ inline void ROS2CdrSerializer::DeserializeMessage(
 #if IBMW_ROS2_TYPES_HAS_GEOMETRY_MSGS_POSE
 template <>
 inline uint32_t ROS2CdrSerializer::EstimateSize(const geometry_msgs::msg::Pose& /*msg*/) {
-  return 4 + 8 * 7;  // encapsulation + Point(3) + Quaternion(4)
+  // Point (3 doubles) followed by Quaternion (4 doubles).
+  return CDR_ENCAPSULATION_SIZE +
+         CDR_FLOAT64_SIZE * (VECTOR3_FIELD_COUNT + QUATERNION_FIELD_COUNT);
 }
 
 template <>
@@ -347,7 +360,9 @@ inline void ROS2CdrSerializer::DeserializeMessage(
 #if IBMW_ROS2_TYPES_HAS_GEOMETRY_MSGS_TWIST
 template <>
 inline uint32_t ROS2CdrSerializer::EstimateSize(const geometry_msgs::msg::Twist& /*msg*/) {
-  return 4 + 8 * 6;  // encapsulation + 2 Vector3 (3 doubles each)
+  // Linear and angular Vector3 (3 doubles each).
+  return CDR_ENCAPSULATION_SIZE +
+         CDR_FLOAT64_SIZE * (VECTOR3_FIELD_COUNT + VECTOR3_FIELD_COUNT);
 }
 
 template <>

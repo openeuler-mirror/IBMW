@@ -51,8 +51,9 @@ enum class ReceiveStatus {
 
 uint64_t HostToNetwork64(uint64_t value) {
 #if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
-  return (static_cast<uint64_t>(htonl(static_cast<uint32_t>(value))) << 32) |
-         htonl(static_cast<uint32_t>(value >> 32));
+  constexpr unsigned HALF_BITS = 32;
+  return (static_cast<uint64_t>(htonl(static_cast<uint32_t>(value))) << HALF_BITS) |
+         htonl(static_cast<uint32_t>(value >> HALF_BITS));
 #else
   return value;
 #endif

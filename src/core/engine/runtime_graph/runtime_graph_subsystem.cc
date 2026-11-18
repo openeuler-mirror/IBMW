@@ -202,7 +202,8 @@ void RuntimeGraphSubsystem::SetStopPlaybackHandler(RuntimeGraphAgent::StopPlayba
 }
 
 RuntimeRegistration RuntimeGraphSubsystem::BuildRegistration() const {
-  std::array<char, 4096> executable_buffer{};
+  constexpr size_t EXECUTABLE_PATH_BUFFER_SIZE = 4096;
+  std::array<char, EXECUTABLE_PATH_BUFFER_SIZE> executable_buffer{};
   const ssize_t executable_size = ::readlink(
       "/proc/self/exe", executable_buffer.data(), executable_buffer.size() - 1);
   const std::string executable_name =

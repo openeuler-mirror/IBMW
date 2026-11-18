@@ -29,6 +29,8 @@
 namespace ibmw::cli::topic {
 namespace {
 using Json = nlohmann::json;
+constexpr int DOUBLE_ROUND_TRIP_DIGITS = 17;
+constexpr int HEX_DIGITS_PER_BYTE = 2;
 
 // DDS discovery exposes the generated wire name, whereas a ROS TypeSupport
 // package registers its canonical ROS name. Only recognize the ROS convention;
@@ -38,7 +40,10 @@ std::string RosTypeForDdsName(const std::string& type) {
       R"(^dds:([A-Za-z_][A-Za-z0-9_]*)::(msg|srv|action)::dds_::([A-Za-z_][A-Za-z0-9_]*)_$)");
   std::smatch match;
   if (!std::regex_match(type, match, pattern)) return {};
-  return "ros2:" + match[1].str() + "/" + match[2].str() + "/" + match[3].str();
+  constexpr size_t INTERFACE_KIND_GROUP = 2;
+  constexpr size_t TYPE_NAME_GROUP = 3;
+  return "ros2:" + match[1].str() + "/" + match[INTERFACE_KIND_GROUP].str() + "/" +
+         match[TYPE_NAME_GROUP].str();
 }
 
 void EmitYaml(YAML::Emitter& output, const Json& value) {
@@ -62,7 +67,7 @@ void EmitYaml(YAML::Emitter& output, const Json& value) {
   } else if (value.is_number_integer()) {
     output << value.get<int64_t>();
   } else if (value.is_number_float()) {
-    output << YAML::DoublePrecision(17) << value.get<double>();
+    output << YAML::DoublePrecision(DOUBLE_ROUND_TRIP_DIGITS) << value.get<double>();
   } else {
     output << YAML::Null;
   }
@@ -127,7 +132,7 @@ std::string EchoFormatter::Format(const ibmw::transport::SerializedMessage& mess
       const auto* data = static_cast<const unsigned char*>(buffer.data);
       for (size_t byte = 0; byte < buffer.len; ++byte) {
         if (!first) output << ' ';
-        output << std::setw(2) << static_cast<unsigned>(data[byte]);
+        output << std::setw(HEX_DIGITS_PER_BYTE) << static_cast<unsigned>(data[byte]);
         first = false;
       }
     }

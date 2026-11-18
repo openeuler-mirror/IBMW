@@ -242,26 +242,32 @@ class AsioHttpClient : public std::enable_shared_from_this<AsioHttpClient> {
 
       auto self = shared_from_this();
       boost::asio::dispatch(session_socket_strand_, [this, self]() {
-        uint32_t stop_step = 1;
+        constexpr uint32_t STOP_STEP_SHUTDOWN_SOCKET = 1;
+        constexpr uint32_t STOP_STEP_CANCEL_SOCKET = 2;
+        constexpr uint32_t STOP_STEP_CLOSE_SOCKET = 3;
+        constexpr uint32_t STOP_STEP_CANCEL_STREAM = 4;
+        constexpr uint32_t STOP_STEP_CLOSE_STREAM = 5;
+        constexpr uint32_t STOP_STEP_RELEASE_SOCKET = 6;
+        uint32_t stop_step = STOP_STEP_SHUTDOWN_SOCKET;
         while (stop_step) {
           try {
             switch (stop_step) {
-              case 1:
+              case STOP_STEP_SHUTDOWN_SOCKET:
                 stream_.socket().shutdown(Tcp::socket::shutdown_both);
                 ++stop_step;
-              case 2:
+              case STOP_STEP_CANCEL_SOCKET:
                 stream_.socket().cancel();
                 ++stop_step;
-              case 3:
+              case STOP_STEP_CLOSE_SOCKET:
                 stream_.socket().close();
                 ++stop_step;
-              case 4:
+              case STOP_STEP_CANCEL_STREAM:
                 stream_.cancel();
                 ++stop_step;
-              case 5:
+              case STOP_STEP_CLOSE_STREAM:
                 stream_.close();
                 ++stop_step;
-              case 6:
+              case STOP_STEP_RELEASE_SOCKET:
                 stream_.release_socket();
                 ++stop_step;
               default:
@@ -367,7 +373,8 @@ class AsioHttpClient : public std::enable_shared_from_this<AsioHttpClient> {
               stream_.expires_after(timeout - cur_duration);
               http::response_parser<RspBodyType> rsp_parser;
               rsp_parser.eager(true);
-              rsp_parser.body_limit(1024 * 1024 * 16);
+              constexpr uint64_t MAX_RSP_BODY_SIZE = 1024 * 1024 * 16;
+              rsp_parser.body_limit(MAX_RSP_BODY_SIZE);
               size_t read_size = co_await http::async_read(
                   stream_, buffer_, rsp_parser, asio::use_awaitable);
               MW_TRACE("Http cli session read {} bytes from {}.", read_size, RemoteAddr());
@@ -479,10 +486,12 @@ class AsioHttpClientPool
     /// Maximum number of clients
     size_t max_client_num = 1000;
 
+    static constexpr size_t MIN_CLIENT_NUM = 10;
+
     static Options Verify(const Options& verify_options) {
       Options options(verify_options);
 
-      if (options.max_client_num < 10) options.max_client_num = 10;
+      if (options.max_client_num < MIN_CLIENT_NUM) options.max_client_num = MIN_CLIENT_NUM;
 
       return options;
     }

@@ -59,19 +59,23 @@ struct GripperCommandHook {
     return state;
   }
 
+  // Ticks the simulated gripper needs to reach the goal position.
+  static constexpr int MOVE_STEPS = 5;
+
   static ibmw::action::TickOutcome Tick(ExecState& state) {
     ++state.step;
-    const double progress = std::min(1.0, static_cast<double>(state.step) / 5.0);
+    const double progress =
+        std::min(1.0, static_cast<double>(state.step) / static_cast<double>(MOVE_STEPS));
     state.current_position = state.target_position * progress;
-    return state.step >= 5 ? ibmw::action::TickOutcome::kSucceeded
-                           : ibmw::action::TickOutcome::kContinue;
+    return state.step >= MOVE_STEPS ? ibmw::action::TickOutcome::kSucceeded
+                                    : ibmw::action::TickOutcome::kContinue;
   }
 
   static FeedbackPayload BuildFeedback(const ExecState& state) {
     return GripperCommandPayload{.position = state.current_position,
                                  .effort = state.max_effort,
                                  .stalled = false,
-                                 .reached_goal = state.step >= 5};
+                                 .reached_goal = state.step >= MOVE_STEPS};
   }
 
   static ResultPayload BuildResult(const ExecState& state) {

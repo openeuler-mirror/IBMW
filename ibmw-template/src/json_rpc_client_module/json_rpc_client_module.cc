@@ -23,6 +23,13 @@
 
 namespace my_project {
 
+namespace {
+// Grace period that lets the detached RPC loop observe running_ == false.
+constexpr std::chrono::milliseconds STOP_GRACE_PERIOD{100};
+// Pause between two RPC calls of the demo loop.
+constexpr std::chrono::milliseconds CALL_INTERVAL{500};
+}  // namespace
+
 // Service and function naming constants
 static constexpr const char* kServiceName = "my_project.ComputeService";
 static constexpr const char* kFuncName = "Compute";
@@ -54,7 +61,7 @@ bool JsonRpcClientModule::Run() {
 
 void JsonRpcClientModule::Stop() {
   running_ = false;
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  std::this_thread::sleep_for(STOP_GRACE_PERIOD);
   MW_INFO("JsonRpcClientModule::Stop.");
 }
 
@@ -95,7 +102,7 @@ void JsonRpcClientModule::RpcLoop() {
               round, req.operation, req.operand_a, req.operand_b,
               rsp.code, rsp.msg, rsp.result, status.Code());
 
-      std::this_thread::sleep_for(std::chrono::milliseconds(500));
+      std::this_thread::sleep_for(CALL_INTERVAL);
     }
 
     ++round;

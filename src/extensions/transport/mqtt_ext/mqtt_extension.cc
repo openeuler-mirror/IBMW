@@ -21,6 +21,10 @@
 #include "mqtt_ext/mqtt_rpc_driver.h"
 #include "base/url_parser.h"
 
+namespace {
+constexpr uint32_t BYTES_PER_KIB = 1024;
+}  // namespace
+
 namespace YAML {
 template <>
 struct convert<ibmw::extensions::mqtt_extension::MqttExtension::Options> {
@@ -272,7 +276,7 @@ void MqttExtension::RegisterMqttTransportDriver() {
   std::unique_ptr<runtime::core::transport::TransportDriver> mqtt_transport_driver_ptr =
       std::make_unique<MqttTransportDriver>(
           client_,
-          options_.max_pkg_size_k * 1024,
+          options_.max_pkg_size_k * BYTES_PER_KIB,
           msg_handle_catalog_ptr_);
 
   reconnect_hook_.emplace_back(
@@ -298,7 +302,7 @@ void MqttExtension::RegisterMqttRpcDriver() {
   std::unique_ptr<runtime::core::service::ServiceDriver> mqtt_rpc_driver_ptr =
       std::make_unique<MqttRpcDriver>(
           options_.client_id, client_,
-          options_.max_pkg_size_k * 1024,
+          options_.max_pkg_size_k * BYTES_PER_KIB,
           msg_handle_catalog_ptr_);
 
   static_cast<MqttRpcDriver *>(mqtt_rpc_driver_ptr.get())

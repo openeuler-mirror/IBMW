@@ -299,9 +299,12 @@ void SqliteBagReader::Open(
         -1, &statistics, nullptr) == SQLITE_OK && statistics != nullptr,
         "Cannot prepare SQLite statistics query: {}.", sqlite3_errmsg(database));
     MW_ASSERT(sqlite3_step(statistics) == SQLITE_ROW, "Cannot read SQLite statistics.");
-    file.message_count = static_cast<uint64_t>(sqlite3_column_int64(statistics, 0));
-    file.start_timestamp = static_cast<uint64_t>(sqlite3_column_int64(statistics, 1));
-    file.end_timestamp = static_cast<uint64_t>(sqlite3_column_int64(statistics, 2));
+    enum StatisticsColumn : int { STATISTICS_COUNT, STATISTICS_START_TIME, STATISTICS_END_TIME };
+    file.message_count = static_cast<uint64_t>(sqlite3_column_int64(statistics, STATISTICS_COUNT));
+    file.start_timestamp =
+        static_cast<uint64_t>(sqlite3_column_int64(statistics, STATISTICS_START_TIME));
+    file.end_timestamp =
+        static_cast<uint64_t>(sqlite3_column_int64(statistics, STATISTICS_END_TIME));
     info_.closed_cleanly =
         info_.closed_cleanly &&
         MetadataFileMatches(file_nodes[file_index], file);
@@ -409,21 +412,30 @@ void SqliteBagReader::Open(
         "c.qos_json FROM channels c ORDER BY c.id",
         -1, &channel_query, nullptr) == SQLITE_OK && channel_query != nullptr,
         "Cannot prepare SQLite channels query: {}.", sqlite3_errmsg(database));
+    enum ChannelColumn : int {
+      CHANNEL_ID,
+      CHANNEL_SCHEMA_ID,
+      CHANNEL_TOPIC,
+      CHANNEL_MSG_TYPE,
+      CHANNEL_SERIALIZATION_TYPE,
+      CHANNEL_QOS_JSON,
+    };
     int channel_result = SQLITE_ROW;
     while ((channel_result = sqlite3_step(channel_query)) == SQLITE_ROW) {
-      const auto schema_id = ReadId(channel_query, 1, "schema");
+      const auto schema_id = ReadId(channel_query, CHANNEL_SCHEMA_ID, "schema");
       MW_ASSERT(schemas.contains(schema_id), "SQLite Channel has no Schema.");
       BagChannelInfo channel{
-          .id = ReadId(channel_query, 0, "channel"),
+          .id = ReadId(channel_query, CHANNEL_ID, "channel"),
           .schema_id = schema_id,
           .topic =
-              {.topic = ColumnText(channel_query, 2),
-               .msg_type = ColumnText(channel_query, 3),
-               .serialization_type = ColumnText(channel_query, 4),
+              {.topic = ColumnText(channel_query, CHANNEL_TOPIC),
+               .msg_type = ColumnText(channel_query, CHANNEL_MSG_TYPE),
+               .serialization_type = ColumnText(channel_query, CHANNEL_SERIALIZATION_TYPE),
                .schema = schemas.at(schema_id).descriptor},
           .message_count = 0};
       channel.message_count = message_count(channel.id);
-      channel.topic.qos.policies = ParseQos(ColumnText(channel_query, 5), channel.id);
+      channel.topic.qos.policies =
+          ParseQos(ColumnText(channel_query, CHANNEL_QOS_JSON), channel.id);
       MW_ASSERT(
           file_channels_.emplace(
           FileChannelKey{
@@ -558,15 +570,16 @@ void SqliteBagReader::ReadMessages(
         "Cannot prepare SQLite playback query for '{}': {}.",
         info_.files[file_index].path.string(),
         sqlite3_errmsg(cursor->database));
+    enum PlaybackParameter : int { PLAYBACK_PARAM_START_TIME = 1, PLAYBACK_PARAM_END_TIME };
     MW_ASSERT(
         sqlite3_bind_int64(
-            cursor->query, 1,
+            cursor->query, PLAYBACK_PARAM_START_TIME,
             static_cast<sqlite3_int64>(options.start_timestamp)) == SQLITE_OK,
         "Cannot bind SQLite playback start timestamp.");
     if (options.end_timestamp != 0) {
       MW_ASSERT(
           sqlite3_bind_int64(
-              cursor->query, 2,
+              cursor->query, PLAYBACK_PARAM_END_TIME,
               static_cast<sqlite3_int64>(options.end_timestamp)) == SQLITE_OK,
           "Cannot bind SQLite playback end timestamp.");
     }

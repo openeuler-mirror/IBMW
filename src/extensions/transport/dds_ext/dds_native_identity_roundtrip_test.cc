@@ -161,9 +161,9 @@ bool PrintProvenance() {
 bool GuidEqual(const compat::SampleIdentity& lhs,
                const compat::SampleIdentity& rhs) {
   return std::memcmp(lhs.writer_guid().guidPrefix.value,
-                     rhs.writer_guid().guidPrefix.value, 12) == 0 &&
+                     rhs.writer_guid().guidPrefix.value, sizeof(lhs.writer_guid().guidPrefix.value)) == 0 &&
       std::memcmp(lhs.writer_guid().entityId.value,
-                  rhs.writer_guid().entityId.value, 4) == 0;
+                  rhs.writer_guid().entityId.value, sizeof(lhs.writer_guid().entityId.value)) == 0;
 }
 
 bool GuidKnown(const compat::SampleIdentity& identity) {
@@ -188,8 +188,12 @@ const ibmw_type_support_base_t* GenericMsgTypeSupport() {
       MakeTypeSupport().get_type_name());
 }
 
-bool GuidBytesEqual(const uint8_t lhs[16], const uint8_t rhs[16]) {
-  return std::memcmp(lhs, rhs, 16) == 0;
+constexpr size_t GUID_SIZE = 16;
+// Fixed timestamp returned by the fake core envelope clock.
+constexpr uint64_t FAKE_ENVELOPE_CLOCK_NS = 777;
+
+bool GuidBytesEqual(const uint8_t lhs[GUID_SIZE], const uint8_t rhs[GUID_SIZE]) {
+  return std::memcmp(lhs, rhs, GUID_SIZE) == 0;
 }
 
 bool SequenceEqual(const comm_trace::Event& event,
@@ -212,7 +216,7 @@ bool IsPlain(const dds::TypeSupport& type) {
 #endif
 }
 
-uint64_t CoreEnvelopeClock() noexcept { return 777; }
+uint64_t CoreEnvelopeClock() noexcept { return FAKE_ENVELOPE_CLOCK_NS; }
 #endif
 
 #ifndef IBMW_ENABLE_COMM_TRACE
@@ -455,7 +459,7 @@ TEST(DdsNativeIdentityRoundTrip,
   written_key.sequence_low = publish_event->sequence_low;
   ASSERT_TRUE(comm_trace::SampleKeyValid(written_key));
   EXPECT_TRUE(comm_trace::WriterMatches(written_key, writer->guid()));
-  EXPECT_EQ(publish_event->start_timestamp_ns, 777U);
+  EXPECT_EQ(publish_event->start_timestamp_ns, FAKE_ENVELOPE_CLOCK_NS);
   for (const auto& event : stage_events) {
     EXPECT_EQ(event.status, 0U);
     EXPECT_EQ(event.schema_version, comm_trace::kSchemaVersion);

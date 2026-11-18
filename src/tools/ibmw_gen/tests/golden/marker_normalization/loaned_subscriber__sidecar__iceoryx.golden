@@ -4,8 +4,11 @@
   // edit in place to do real work. The reference points into the
   // iceoryx SHM chunk -- true zero-copy. Do NOT retain `msg` past
   // return; the chunk is released when this callback exits.
+  // Log the first few messages, then every LOG_EVERY_NTH one.
+  constexpr uint64_t ALWAYS_LOGGED_COUNT = 3;
+  constexpr uint64_t LOG_EVERY_NTH = 5;
   uint64_t count = received_.load();
-  if (count <= 3 || (count % 5 == 0)) {
+  if (count <= ALWAYS_LOGGED_COUNT || (count % LOG_EVERY_NTH == 0)) {
     MW_INFO("[RECV] {} #{} size={} ptr={}",
             "point_topic", count, size,
             static_cast<const void*>(&msg));

@@ -38,6 +38,19 @@ namespace {
 using BenchmarkMessage = example_ros2::msg::BenchmarkMessage;
 using Clock = std::chrono::steady_clock;
 
+// Exit code of a usage, CSV or empty-report error; 1 means messages were dropped.
+constexpr int EXIT_CODE_ERROR = 2;
+// History depth beyond msg_count, so warm-up messages do not push samples out.
+constexpr uint32_t QOS_DEPTH_HEADROOM = 16;
+constexpr int REPORT_PRECISION = 3;
+constexpr double NS_PER_US = 1000.0;
+constexpr double PERCENTILE_P50 = 0.50;
+constexpr double PERCENTILE_P90 = 0.90;
+constexpr double PERCENTILE_P99 = 0.99;
+constexpr double PERCENTILE_P999 = 0.999;
+constexpr std::chrono::milliseconds MATCH_POLL_INTERVAL{100};
+constexpr std::chrono::milliseconds WARMUP_INTERVAL{10};
+
 struct Options {
   std::string role = "both";
   std::string executor = "multi";
@@ -178,13 +191,13 @@ std::shared_ptr<rclcpp::Executor> CreateExecutor(const Options& options) {
 }
 
 rclcpp::QoS CreateQos(const Options& options) {
-  rclcpp::QoS qos(options.msg_count + 16);
+  rclcpp::QoS qos(options.msg_count + QOS_DEPTH_HEADROOM);
   if (options.reliability == "best_effort") {
     qos.best_effort();
   } else {
     qos.reliable();
   }
-  qos.keep_last(options.msg_count + 16);
+  qos.keep_last(options.msg_count + QOS_DEPTH_HEADROOM);
   return qos;
 }
 
@@ -225,7 +238,7 @@ int PrintReport(const Options& options, const Samples& samples) {
   std::cout << "send count : " << options.msg_count << "\n";
   std::cout << "recv count: " << received_count << "\n";
   std::cout << "label: " << options.label << "\n";
-  std::cout << std::fixed << std::setprecision(3);
+  std::cout << std::fixed << std::setprecision(REPORT_PRECISION);
   std::cout << "loss rate: " << loss_rate << " %\n";
 
   if (!options.csv_path.empty()) {
@@ -237,7 +250,7 @@ int PrintReport(const Options& options, const Samples& samples) {
     std::ofstream out(options.csv_path, std::ios::binary | std::ios::app);
     if (!out.is_open()) {
       std::cerr << "failed to open CSV path for append: " << options.csv_path << "\n";
-      return 2;
+      return EXIT_CODE_ERROR;
     }
     if (need_header) out << ibmw::common::util::LatencyStats::kCsvHeader;
     stats.AppendCsvRow(out);
@@ -246,17 +259,17 @@ int PrintReport(const Options& options, const Samples& samples) {
 
   if (values.empty()) {
     std::cout << "no latency samples\n";
-    return 2;
+    return EXIT_CODE_ERROR;
   }
 
   const uint64_t sum = std::accumulate(values.begin(), values.end(), uint64_t{0});
-  std::cout << "min latency: " << values.front() / 1000.0 << " us\n";
-  std::cout << "max latency: " << values.back() / 1000.0 << " us\n";
-  std::cout << "avg latency: " << (sum / static_cast<double>(values.size())) / 1000.0 << " us\n";
-  std::cout << "p50 latency: " << Percentile(values, 0.50) / 1000.0 << " us\n";
-  std::cout << "p90 latency: " << Percentile(values, 0.90) / 1000.0 << " us\n";
-  std::cout << "p99 latency: " << Percentile(values, 0.99) / 1000.0 << " us\n";
-  std::cout << "p999 latency: " << Percentile(values, 0.999) / 1000.0 << " us\n";
+  std::cout << "min latency: " << values.front() / NS_PER_US << " us\n";
+  std::cout << "max latency: " << values.back() / NS_PER_US << " us\n";
+  std::cout << "avg latency: " << (sum / static_cast<double>(values.size())) / NS_PER_US << " us\n";
+  std::cout << "p50 latency: " << Percentile(values, PERCENTILE_P50) / NS_PER_US << " us\n";
+  std::cout << "p90 latency: " << Percentile(values, PERCENTILE_P90) / NS_PER_US << " us\n";
+  std::cout << "p99 latency: " << Percentile(values, PERCENTILE_P99) / NS_PER_US << " us\n";
+  std::cout << "p999 latency: " << Percentile(values, PERCENTILE_P999) / NS_PER_US << " us\n";
 
   return dropped == 0 ? 0 : 1;
 }
@@ -289,7 +302,7 @@ bool WaitForSubscriber(
   const auto deadline = Clock::now() + timeout;
   while (Clock::now() < deadline) {
     if (publisher->get_subscription_count() > 0) return true;
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    std::this_thread::sleep_for(MATCH_POLL_INTERVAL);
   }
   return false;
 }
@@ -303,7 +316,7 @@ void PublishMessages(
     warmup.seq = options.msg_count + ii;
     warmup.timestamp = NowNs();
     publisher->publish(warmup);
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    std::this_thread::sleep_for(WARMUP_INTERVAL);
   }
 
   BenchmarkMessage msg;
@@ -397,7 +410,7 @@ int main(int argc, char** argv) {
   Options options;
   if (!ParseArgs(argc, argv, &options)) {
     PrintUsage(argv[0]);
-    return 2;
+    return EXIT_CODE_ERROR;
   }
 
   rclcpp::init(argc, argv);

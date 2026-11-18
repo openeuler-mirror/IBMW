@@ -273,12 +273,9 @@ std::list<std::pair<std::string, std::string>> ExecutorBus::GenInitializationRep
         {{"name", "type", "threadsafe", "timed"}};
 
     for (const auto& item : executor_vec_) {
-      std::vector<std::string> cur_executor_info(4);
-      cur_executor_info[0] = item->Name();
-      cur_executor_info[1] = item->Type();
-      cur_executor_info[2] = item->ThreadSafe() ? "Y" : "N";
-      cur_executor_info[3] = item->SupportsTimedDispatch() ? "Y" : "N";
-      executor_info_table.emplace_back(std::move(cur_executor_info));
+      executor_info_table.push_back({std::string(item->Name()), std::string(item->Type()),
+                                     item->ThreadSafe() ? "Y" : "N",
+                                     item->SupportsTimedDispatch() ? "Y" : "N"});
     }
 
     executor_summary += ibmw::common::util::FormatTree(executor_info_table);

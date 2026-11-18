@@ -26,6 +26,14 @@ using namespace std::chrono_literals;
 namespace {
 constexpr char kRaw[] = "/mw_perf/topology/raw";
 constexpr char kDerived[] = "/mw_perf/topology/derived";
+// Exit code of a command-line usage error.
+constexpr int EXIT_CODE_USAGE = 2;
+constexpr size_t QOS_DEPTH = 32;
+// The relay waits for both sinks (A and B) before it starts forwarding.
+constexpr size_t SINK_COUNT = 2;
+constexpr std::chrono::seconds MATCH_TIMEOUT{10};
+constexpr std::chrono::milliseconds MATCH_POLL_INTERVAL{10};
+constexpr uint64_t NS_PER_SECOND = 1000000000ULL;
 void Status(const ibmw::topology::Options& o, uint64_t received, uint64_t unique, uint64_t dup,
             uint64_t order, uint64_t bad, bool valid) {
   if (o.status.empty()) return;
@@ -40,7 +48,7 @@ void Status(const ibmw::topology::Options& o, uint64_t received, uint64_t unique
 }
 int Sink(const ibmw::topology::Options& o, std::shared_ptr<rclcpp::Node> n,
          rclcpp::Subscription<std_msgs::msg::UInt8MultiArray>::SharedPtr* keep) {
-  auto qos = rclcpp::QoS(rclcpp::KeepLast(32)).reliable().durability_volatile();
+  auto qos = rclcpp::QoS(rclcpp::KeepLast(QOS_DEPTH)).reliable().durability_volatile();
   ibmw::common::util::LatencyStats stats("topology_ros2_" + o.sink_id);
   stats.Reserve(o.count);
   std::vector<bool> seen(o.count);
@@ -105,11 +113,11 @@ int main(int argc, char** argv) {
   if (!ibmw::topology::Parse(argc, argv, o, false)) {
     std::cerr << "usage: --role source|relay|sink --sink-id A|B [--csv PATH --status PATH --jsonl "
                  "PATH --hz N --warmup-messages N --message-count N]\n";
-    return 2;
+    return EXIT_CODE_USAGE;
   }
   rclcpp::init(argc, argv);
   auto n = std::make_shared<rclcpp::Node>("ibmw_topology_ros2_endpoint");
-  auto qos = rclcpp::QoS(rclcpp::KeepLast(32)).reliable().durability_volatile();
+  auto qos = rclcpp::QoS(rclcpp::KeepLast(QOS_DEPTH)).reliable().durability_volatile();
   if (o.role == "sink") {
     rclcpp::Subscription<std_msgs::msg::UInt8MultiArray>::SharedPtr keep;
     int r = Sink(o, n, &keep);
@@ -124,16 +132,16 @@ int main(int argc, char** argv) {
           if (ibmw::topology::Decode(*in, &s, &t, &r)) {
             auto out = *in;
             r = ibmw::common::util::MonotonicNs();
-            std::memcpy(out.data.data() + 16, &r, 8);
+            std::memcpy(out.data.data() + ibmw::topology::RELAY_OFFSET, &r, ibmw::topology::FIELD_BYTES);
             pub->publish(out);
           }
         });
     (void)sub;
-    auto deadline = std::chrono::steady_clock::now() + 10s;
-    while (rclcpp::ok() && pub->get_subscription_count() < 2 &&
+    auto deadline = std::chrono::steady_clock::now() + MATCH_TIMEOUT;
+    while (rclcpp::ok() && pub->get_subscription_count() < SINK_COUNT &&
            std::chrono::steady_clock::now() < deadline)
-      std::this_thread::sleep_for(10ms);
-    if (pub->get_subscription_count() < 2) {
+      std::this_thread::sleep_for(MATCH_POLL_INTERVAL);
+    if (pub->get_subscription_count() < SINK_COUNT) {
       std::cerr << "relay match timeout\n";
       rclcpp::shutdown();
       return 1;
@@ -143,17 +151,17 @@ int main(int argc, char** argv) {
     return 0;
   }
   auto pub = n->create_publisher<std_msgs::msg::UInt8MultiArray>(kRaw, qos);
-  auto deadline = std::chrono::steady_clock::now() + 10s;
+  auto deadline = std::chrono::steady_clock::now() + MATCH_TIMEOUT;
   while (rclcpp::ok() && pub->get_subscription_count() == 0 &&
          std::chrono::steady_clock::now() < deadline)
-    std::this_thread::sleep_for(10ms);
+    std::this_thread::sleep_for(MATCH_POLL_INTERVAL);
   if (pub->get_subscription_count() == 0) {
     std::cerr << "source match timeout\n";
     rclcpp::shutdown();
     return 1;
   }
   auto next = std::chrono::steady_clock::now();
-  auto period = std::chrono::nanoseconds(1000000000ULL / o.hz);
+  auto period = std::chrono::nanoseconds(NS_PER_SECOND / o.hz);
   for (uint64_t s = 0; rclcpp::ok() && s < o.warmup + o.count; s++) {
     std_msgs::msg::UInt8MultiArray m;
     ibmw::topology::Make(m, s, ibmw::common::util::MonotonicNs());

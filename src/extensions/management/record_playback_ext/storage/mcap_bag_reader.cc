@@ -393,8 +393,9 @@ void McapBagReader::Open(
                   ? statistics->channelMessageCounts.at(id)
                   : 0};
       for (const auto& [key, value] : channel->metadata) {
-        if (key.starts_with("qos.")) {
-          channel_info.topic.qos.policies.emplace(key.substr(4), value);
+        constexpr std::string_view QOS_METADATA_PREFIX = "qos.";
+        if (key.starts_with(QOS_METADATA_PREFIX)) {
+          channel_info.topic.qos.policies.emplace(key.substr(QOS_METADATA_PREFIX.size()), value);
         }
       }
       if (metadata_channel != metadata_channels_by_identity.end()) {

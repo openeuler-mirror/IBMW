@@ -24,6 +24,12 @@
 
 namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_co_client_module {
 
+namespace {
+constexpr int MS_PER_SECOND = 1000;
+// Deadline of one RosTestRpc call.
+constexpr std::chrono::seconds RPC_TIMEOUT{3};
+}  // namespace
+
 bool NormalRpcCoClientModule::Setup(ibmw::Runtime core) {
   core_ = core;
 
@@ -114,7 +120,7 @@ co::Task<void> NormalRpcCoClientModule::MainLoop() {
     while (run_flag_) {
       co_await co::ScheduleAfter(
           work_thread_pool_executor,
-          std::chrono::milliseconds(static_cast<uint32_t>(1000 / rpc_frq_)));
+          std::chrono::milliseconds(static_cast<uint32_t>(MS_PER_SECOND / rpc_frq_)));
       count++;
       MW_INFO("Loop count : {} -------------------------", count);
 
@@ -126,7 +132,7 @@ co::Task<void> NormalRpcCoClientModule::MainLoop() {
       MW_INFO("start new service call. req:\n{}", example_ros2::srv::to_yaml(req));
 
       auto ctx_ptr = access_->NewContextSharedPtr();
-      ctx_ptr->SetTimeout(std::chrono::seconds(3));
+      ctx_ptr->SetTimeout(RPC_TIMEOUT);
 
       auto status = co_await access_->RosTestRpc(ctx_ptr, req, rsp);
 

@@ -20,6 +20,11 @@
 
 namespace my_project {
 
+namespace {
+// Grace period that lets the detached publish loop observe running_ == false.
+constexpr std::chrono::milliseconds STOP_GRACE_PERIOD{100};
+}  // namespace
+
 using example_ros2::msg::RosTestMsg;
 
 bool Ros2PublisherModule::Setup(ibmw::Runtime core) {
@@ -48,7 +53,7 @@ bool Ros2PublisherModule::Run() {
 
 void Ros2PublisherModule::Stop() {
   running_ = false;
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  std::this_thread::sleep_for(STOP_GRACE_PERIOD);
   MW_INFO("Ros2PublisherModule::Stop succeeded.");
 }
 

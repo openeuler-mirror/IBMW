@@ -41,9 +41,11 @@ using ServiceFunc = ibmw::util::Function<ibmw_function_service_func_ops_t>;
 
 inline std::string GetFullFuncName(
     std::string_view rpc_type, std::string_view service_name, std::string_view func_name) {
+  // Length of the ":/" and "/" separators appended below.
+  constexpr size_t SEPARATOR_LENGTH = 3;
   std::string full_name;
 
-  full_name.reserve(rpc_type.size() + service_name.size() + func_name.size() + 3);
+  full_name.reserve(rpc_type.size() + service_name.size() + func_name.size() + SEPARATOR_LENGTH);
   full_name.append(rpc_type).append(":/").append(service_name).append("/").append(func_name);
 
   return full_name;

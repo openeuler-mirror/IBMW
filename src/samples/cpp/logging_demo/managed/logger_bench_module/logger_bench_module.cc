@@ -18,6 +18,13 @@
 #include "yaml-cpp/yaml.h"
 
 namespace ibmw::examples::cpp::logger::logger_bench_module {
+namespace {
+// The log payload is filled with the repeating digits 0..9.
+constexpr size_t DECIMAL_DIGIT_COUNT = 10;
+// Pause between two benchmark rounds so their output does not overlap.
+constexpr std::chrono::seconds BENCH_ROUND_PAUSE{5};
+}  // namespace
+
 bool LoggerBenchModule::Setup(ibmw::Runtime core) {
   core_ = core;
   auto file_path = core_.GetConfigurator().GetConfigFilePath();
@@ -43,7 +50,7 @@ bool LoggerBenchModule::Run() {
       uint32_t log_data_size = log_data_size_vec_[bench_count];
       std::string log_data;
       log_data.reserve(log_data_size);
-      for (size_t ii = 0; ii < log_data_size; ++ii) { log_data += std::to_string(ii % 10); }
+      for (size_t ii = 0; ii < log_data_size; ++ii) { log_data += std::to_string(ii % DECIMAL_DIGIT_COUNT); }
       auto start_time_point = steady_clock::now();
       for (size_t ii = 0; ii < log_bench_num_; ++ii) { MW_INFO("{}", log_data); }
       auto end_time_point = steady_clock::now();
@@ -52,7 +59,7 @@ bool LoggerBenchModule::Run() {
           std::to_string(log_bench_num_), std::to_string(log_data_size),
           std::to_string(duration_cast<nanoseconds>(total_duration).count()),
           std::to_string(duration_cast<nanoseconds>(total_duration).count() / log_bench_num_)});
-      std::this_thread::sleep_for(std::chrono::seconds(5));
+      std::this_thread::sleep_for(BENCH_ROUND_PAUSE);
     }
     MW_INFO("report:\n{}", ibmw::common::util::FormatTree(result_table));
     log_loop_stop_sig_.set_value();

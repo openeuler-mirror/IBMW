@@ -46,13 +46,14 @@ class RecorderProcess {
     if (fd < 0) throw std::runtime_error("Cannot open recorder log");
     pid_ = ::fork();
     if (pid_ == 0) {
+      constexpr int EXEC_FAILED_EXIT_CODE = 127;
       ::dup2(fd, STDOUT_FILENO);
       ::dup2(fd, STDERR_FILENO);
       ::close(fd);
       ::execl(IBMW_RECORD_TEST_EXECUTABLE, IBMW_RECORD_TEST_EXECUTABLE,
               "bag", "record", "-a", "--registry", "--registry-path", registry_path.c_str(),
               "--serialization-format", "auto", "-o", output_path.c_str(), nullptr);
-      ::_exit(127);
+      ::_exit(EXEC_FAILED_EXIT_CODE);
     }
     ::close(fd);
     if (pid_ < 0) throw std::runtime_error("Cannot start recorder");

@@ -41,8 +41,9 @@ class SqliteBagReader final : public BagReader {
   };
 
   struct FileChannelKeyHash {
+    static constexpr size_t FILE_INDEX_SHIFT = 16;  // above the 16-bit channel_id
     size_t operator()(const FileChannelKey& key) const noexcept {
-      return (key.file_index << 16) ^ key.channel_id;
+      return (key.file_index << FILE_INDEX_SHIFT) ^ key.channel_id;
     }
   };
 

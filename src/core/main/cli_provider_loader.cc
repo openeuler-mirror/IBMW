@@ -36,7 +36,8 @@
 namespace {
 
 std::filesystem::path ExecutableDirectory() {
-  std::array<char, 4096> buffer{};
+  constexpr size_t EXECUTABLE_PATH_BUFFER_SIZE = 4096;
+  std::array<char, EXECUTABLE_PATH_BUFFER_SIZE> buffer{};
   const ssize_t size =
       ::readlink("/proc/self/exe", buffer.data(), buffer.size() - 1);
   if (size <= 0) {

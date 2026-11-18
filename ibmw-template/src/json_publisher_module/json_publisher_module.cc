@@ -20,6 +20,16 @@
 
 namespace my_project {
 
+namespace {
+// Grace period that lets the detached publish loop observe running_ == false.
+constexpr std::chrono::milliseconds STOP_GRACE_PERIOD{100};
+// The demo reading cycles through BASE + [0, RANGE) to show changing values.
+constexpr double BASE_TEMPERATURE = 20.0;
+constexpr uint32_t TEMPERATURE_RANGE = 10;
+constexpr double BASE_HUMIDITY = 50.0;
+constexpr uint32_t HUMIDITY_RANGE = 20;
+}  // namespace
+
 bool JsonPublisherModule::Setup(ibmw::Runtime core) {
   core_ = core;
 
@@ -46,7 +56,7 @@ bool JsonPublisherModule::Run() {
 
 void JsonPublisherModule::Stop() {
   running_ = false;
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  std::this_thread::sleep_for(STOP_GRACE_PERIOD);
   MW_INFO("JsonPublisherModule::Stop succeeded.");
 }
 
@@ -54,8 +64,8 @@ void JsonPublisherModule::PublishLoop() {
   while (running_) {
     SensorReading msg;
     msg.sensor_id = "sensor_01";
-    msg.temperature = 20.0 + static_cast<double>(msg_count_ % 10);
-    msg.humidity = 50.0 + static_cast<double>(msg_count_ % 20);
+    msg.temperature = BASE_TEMPERATURE + static_cast<double>(msg_count_ % TEMPERATURE_RANGE);
+    msg.humidity = BASE_HUMIDITY + static_cast<double>(msg_count_ % HUMIDITY_RANGE);
     msg.timestamp_ms = static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now().time_since_epoch())

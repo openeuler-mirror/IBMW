@@ -139,7 +139,7 @@ class Ros2RpcDriver : public runtime::core::service::ServiceDriver,
 
  private:
   static bool CheckRosFunc(std::string_view func_name) {
-    return (func_name.substr(0, 5) == "ros2:");
+    return func_name.starts_with("ros2:");
   }
 
   std::string GetRealRosFuncName(std::string_view func_name, bool encode_name = true) {

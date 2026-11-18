@@ -72,6 +72,15 @@ static_assert(std::is_trivially_copyable_v<BenchSendHeader>);
 
 inline constexpr uint8_t kBenchSendFillerMagic = 0xA5;
 
+// Payload sizes of the benchmark sweep, in bytes.
+inline constexpr std::size_t PAYLOAD_SIZE_1KB = 1024;
+inline constexpr std::size_t PAYLOAD_SIZE_4KB = 4096;
+inline constexpr std::size_t PAYLOAD_SIZE_16KB = 16384;
+inline constexpr std::size_t PAYLOAD_SIZE_64KB = 65536;
+inline constexpr std::size_t PAYLOAD_SIZE_256KB = 262144;
+inline constexpr std::size_t PAYLOAD_SIZE_1MB = 1048576;
+inline constexpr std::size_t PAYLOAD_SIZE_4MB = 4194304;
+
 template <std::size_t N>
 struct BenchSendPayload {
   static_assert(N >= sizeof(BenchSendHeader),
@@ -94,13 +103,13 @@ static_assert(sizeof(BenchSendPayload<262144>) == 262144);
 static_assert(sizeof(BenchSendPayload<1048576>) == 1048576);
 static_assert(sizeof(BenchSendPayload<4194304>) == 4194304);
 
-using BenchSendPayload1KB   = BenchSendPayload<1024>;
-using BenchSendPayload4KB   = BenchSendPayload<4096>;
-using BenchSendPayload16KB  = BenchSendPayload<16384>;
-using BenchSendPayload64KB  = BenchSendPayload<65536>;
-using BenchSendPayload256KB = BenchSendPayload<262144>;
-using BenchSendPayload1MB   = BenchSendPayload<1048576>;
-using BenchSendPayload4MB   = BenchSendPayload<4194304>;
+using BenchSendPayload1KB   = BenchSendPayload<PAYLOAD_SIZE_1KB>;
+using BenchSendPayload4KB   = BenchSendPayload<PAYLOAD_SIZE_4KB>;
+using BenchSendPayload16KB  = BenchSendPayload<PAYLOAD_SIZE_16KB>;
+using BenchSendPayload64KB  = BenchSendPayload<PAYLOAD_SIZE_64KB>;
+using BenchSendPayload256KB = BenchSendPayload<PAYLOAD_SIZE_256KB>;
+using BenchSendPayload1MB   = BenchSendPayload<PAYLOAD_SIZE_1MB>;
+using BenchSendPayload4MB   = BenchSendPayload<PAYLOAD_SIZE_4MB>;
 
 #define IBMW_BENCH_SEND_FOR_EACH(X)                                                  \
   X("1KB",   1024,    ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload1KB)   \

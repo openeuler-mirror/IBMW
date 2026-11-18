@@ -24,6 +24,12 @@
 
 namespace ibmw::examples::cpp::ros2_chn::benchmark_publisher_module {
 
+namespace {
+// WARM_UP signals sent before the first plan, one per WARM_UP_INTERVAL.
+constexpr size_t WARM_UP_SIGNAL_COUNT = 10;
+constexpr std::chrono::milliseconds WARM_UP_INTERVAL{100};
+}  // namespace
+
 std::vector<uint8_t> GenerateRandomString(int min_length, int max_length) {
   static constexpr std::string_view kChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
   srand(time(nullptr));
@@ -183,11 +189,11 @@ void BenchmarkPublisherModule::MainLoop() {
     MW_INFO("Start Bench.");
 
     // warm up
-    for (size_t ii = 0; ii < 10; ++ii) {
+    for (size_t ii = 0; ii < WARM_UP_SIGNAL_COUNT; ++ii) {
       example_ros2::msg::BenchmarkSignal begin_signal;
       begin_signal.set__status(example_ros2::msg::BenchmarkStatus::WARM_UP);
       ibmw::transport::Send(signal_publisher_, begin_signal);
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      std::this_thread::sleep_for(WARM_UP_INTERVAL);
     }
 
     for (size_t ii = 0; ii < bench_plans_.size(); ++ii) {

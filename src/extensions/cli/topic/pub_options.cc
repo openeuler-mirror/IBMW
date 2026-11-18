@@ -30,6 +30,12 @@
 
 namespace ibmw::cli::topic {
 namespace {
+constexpr uint64_t MAX_PORT = 65535;
+constexpr uint64_t MAX_NET_THREADS = 256;
+constexpr uint64_t MAX_MQTT_QOS = 2;
+constexpr double MIN_PUBLISH_RATE_HZ = 0.000001;
+constexpr double MAX_PUBLISH_RATE_HZ = 1000000;
+constexpr double MAX_DELAY_SECONDS = 86400;
 constexpr const char* kDrivers[] = {"dds", "ros2", "zenoh", "mqtt", "tcp", "udp", "http", "iceoryx", "shm", "local"};
 
 uint64_t PositiveInteger(const Invocation& invocation, const std::string& name, const char* fallback) {
@@ -73,7 +79,7 @@ void ValidateTarget(const std::string& value, const std::string& driver) {
       (driver == "http" ? url->protocol != "http" || (!url->path.empty() && url->path != "/")
                         : !url->protocol.empty() || !url->path.empty()))
     throw std::invalid_argument("--target requires " + std::string(driver == "http" ? "http://host:port" : "IPv4:port") + ".");
-  Integer(url->service, "--target port", 1, 65535);
+  Integer(url->service, "--target port", 1, MAX_PORT);
   if (driver != "http") {
     in_addr address{};
     if (::inet_pton(AF_INET, std::string(url->host).c_str(), &address) != 1)
@@ -169,18 +175,19 @@ PublicationConfig ParsePublicationOptions(const Invocation& invocation) {
       ValidateTarget(target, driver);
       publisher["server_url_list"].push_back(target);
     }
-    settings["thread_num"] = Integer(OptionValue(invocation, "--net-threads", "2"), "--net-threads", 1, 256);
+    settings["thread_num"] =
+        Integer(OptionValue(invocation, "--net-threads", "2"), "--net-threads", 1, MAX_NET_THREADS);
   } else if (driver == "mqtt") {
     const auto broker = RequiredValue(invocation, "--broker");
     const auto url = ibmw::common::util::ParseUrl(broker);
     if (!url || url->host.empty() || (url->protocol != "tcp" && url->protocol != "mqtt" && url->protocol != "ssl" && url->protocol != "mqtts") ||
         !url->path.empty() || !url->query.empty() || !url->fragment.empty() || url->host.find_first_of("@:[] \t\r\n") != std::string_view::npos)
       throw std::invalid_argument("--broker requires tcp://host:port or ssl://host:port.");
-    Integer(url->service, "--broker port", 1, 65535);
+    Integer(url->service, "--broker port", 1, MAX_PORT);
     settings["broker_addr"] = (url->protocol == "mqtt" ? "tcp" : url->protocol == "mqtts" ? "ssl" : std::string(url->protocol)) +
                               "://" + std::string(url->host) + ":" + std::string(url->service);
     settings["client_id"] = RequiredValue(invocation, "--client-id", identity);
-    publisher["qos"] = Integer(OptionValue(invocation, "--mqtt-qos", "2"), "--mqtt-qos", 0, 2);
+    publisher["qos"] = Integer(OptionValue(invocation, "--mqtt-qos", "2"), "--mqtt-qos", 0, MAX_MQTT_QOS);
     const bool tls = url->protocol == "ssl" || url->protocol == "mqtts";
     if (tls && !invocation.HasOption("--mqtt-truststore"))
       throw std::invalid_argument("A TLS broker requires --mqtt-truststore.");
@@ -237,9 +244,9 @@ PublicationConfig ParsePublicationOptions(const Invocation& invocation) {
   result.topic = invocation.positional_args.at(0);
   result.type_name = invocation.positional_args.at(1);
   if (result.topic.empty() || result.type_name.empty()) throw std::invalid_argument("Topic and type must not be empty.");
-  result.rate = Number(invocation, "--rate", "1", 0.000001, 1000000);
-  result.wait = Number(invocation, "--wait", "1", 0, 86400);
-  result.keep_alive = Number(invocation, "--keep-alive", "0.2", 0, 86400);
+  result.rate = Number(invocation, "--rate", "1", MIN_PUBLISH_RATE_HZ, MAX_PUBLISH_RATE_HZ);
+  result.wait = Number(invocation, "--wait", "1", 0, MAX_DELAY_SECONDS);
+  result.keep_alive = Number(invocation, "--keep-alive", "0.2", 0, MAX_DELAY_SECONDS);
   if (invocation.HasOption("--once") && invocation.HasOption("--times"))
     throw std::invalid_argument("--once and --times are mutually exclusive.");
   result.count = invocation.HasOption("--once") ? 1 : invocation.HasOption("--times")

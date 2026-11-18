@@ -17,6 +17,11 @@
 #include "yaml-cpp/yaml.h"
 
 namespace ibmw::examples::cpp::executor::executor_module {
+namespace {
+// Tasks dispatched by each thread-safe executor demo.
+constexpr uint32_t DEMO_TASK_COUNT = 10000;
+}  // namespace
+
 bool ExecutorModule::Setup(ibmw::Runtime core) {
   core_ = core;
   work_executor_ = core_.GetExecutor().GetExecutor("work_executor");
@@ -53,7 +58,7 @@ void ExecutorModule::SimpleExecuteDemo() {
 }
 void ExecutorModule::ThreadSafeDemo() {
   uint32_t n = 0;
-  for (uint32_t ii = 0; ii < 10000; ++ii) { thread_safe_executor_.Dispatch([&n]() { n++; }); }
+  for (uint32_t ii = 0; ii < DEMO_TASK_COUNT; ++ii) { thread_safe_executor_.Dispatch([&n]() { n++; }); }
   // The strand runs tasks in dispatch order, so once this latch-tracked
   // marker has run every n++ above has run too (and happens-before the read).
   ibmw::util::DynamicLatch n_latch;
@@ -61,7 +66,7 @@ void ExecutorModule::ThreadSafeDemo() {
   n_latch.CloseAndWait();
   MW_INFO("Value of n is {}", n);
   uint32_t m = 0;
-  for (uint32_t ii = 0; ii < 10000; ++ii) { thread_safe_executor_.TryDispatch(latch_, [&m]() { m++; }); }
+  for (uint32_t ii = 0; ii < DEMO_TASK_COUNT; ++ii) { thread_safe_executor_.TryDispatch(latch_, [&m]() { m++; }); }
   latch_.CloseAndWait();
   MW_INFO("Value of m is {}", m);
 }

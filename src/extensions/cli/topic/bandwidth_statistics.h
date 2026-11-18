@@ -22,6 +22,7 @@
 #include <deque>
 #include <mutex>
 #include <stdexcept>
+#include <string>
 
 namespace ibmw::cli::topic {
 
@@ -38,8 +39,10 @@ class BandwidthStatistics {
     size_t maximum = 0;
   };
 
+  static constexpr size_t MIN_WINDOW = 2;
+
   explicit BandwidthStatistics(size_t window) : window_(window) {
-    if (window < 2) throw std::invalid_argument("--window must be at least 2.");
+    if (window < MIN_WINDOW) throw std::invalid_argument("--window must be at least " + std::to_string(MIN_WINDOW) + ".");
   }
 
   void Observe(size_t bytes) {
@@ -86,7 +89,7 @@ class BandwidthStatistics {
     }
     result.mean = static_cast<double>(total / samples_.size());
     const auto elapsed = std::chrono::duration<double>(now - samples_.front().time).count();
-    result.ready = samples_.size() >= 2 && elapsed > 0 && now >= samples_.back().time;
+    result.ready = samples_.size() >= MIN_WINDOW && elapsed > 0 && now >= samples_.back().time;
     // Include silence since the last message, as ros2 topic bw does.
     if (result.ready) result.bytes_per_second = static_cast<double>(total / elapsed);
     return result;

@@ -62,6 +62,16 @@ struct convert<ibmw::extensions::net_extension::TcpTransportDriver::Options> {
 
 namespace ibmw::extensions::net_extension {
 
+namespace {
+// Uri length and context meta pair count are written with a uint8 length prefix.
+constexpr size_t MAX_URI_LENGTH = 255;
+constexpr size_t MAX_CONTEXT_META_PAIRS = 255;
+// The context meta array stores key and value next to each other.
+constexpr size_t META_ARRAY_ITEMS_PER_PAIR = 2;
+// Each context meta key and value is written with a uint16 length prefix.
+constexpr size_t META_STRING_LEN_PREFIX_SIZE = 2;
+}  // namespace
+
 void TcpTransportDriver::Initialize(YAML::Node options_node) {
   MW_REQUIRE(
       std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
@@ -141,7 +151,7 @@ bool TcpTransportDriver::RegisterSendType(
                           util::UrlEncode(info.topic_name) + "/" +
                           util::UrlEncode(info.msg_type);
 
-    MW_REQUIRE(pattern.size() <= 255, "Too long uri: {}", pattern);
+    MW_REQUIRE(pattern.size() <= MAX_URI_LENGTH, "Too long uri: {}", pattern);
 
     return true;
   } catch (const std::exception& e) {
@@ -288,10 +298,10 @@ void TcpTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wrappe
     std::vector<std::pair<std::string, std::string>> meta_key_vals;
     if (msg_wrapper.ctx_ref) {
       auto meta_key_vals_array = msg_wrapper.ctx_ref.GetMetaKeyValsArray();
-      MW_REQUIRE(meta_key_vals_array.len / 2 <= 255,
-                              "Too much context meta, require less than 255, but actually {}.", meta_key_vals_array.len / 2);
-      meta_key_vals.reserve(meta_key_vals_array.len / 2);
-      for (size_t ii = 0; ii + 1 < meta_key_vals_array.len; ii += 2) {
+      MW_REQUIRE(meta_key_vals_array.len / META_ARRAY_ITEMS_PER_PAIR <= MAX_CONTEXT_META_PAIRS,
+                              "Too much context meta, require less than 255, but actually {}.", meta_key_vals_array.len / META_ARRAY_ITEMS_PER_PAIR);
+      meta_key_vals.reserve(meta_key_vals_array.len / META_ARRAY_ITEMS_PER_PAIR);
+      for (size_t ii = 0; ii + 1 < meta_key_vals_array.len; ii += META_ARRAY_ITEMS_PER_PAIR) {
         meta_key_vals.emplace_back(
             std::string(ibmw::util::ToStdStringView(meta_key_vals_array.str_array[ii])),
             std::string(ibmw::util::ToStdStringView(meta_key_vals_array.str_array[ii + 1])));
@@ -300,8 +310,8 @@ void TcpTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wrappe
 
     size_t context_meta_kv_size = 1;
     for (const auto& [key, val] : meta_key_vals) {
-      context_meta_kv_size += 2 + key.size();
-      context_meta_kv_size += 2 + val.size();
+      context_meta_kv_size += META_STRING_LEN_PREFIX_SIZE + key.size();
+      context_meta_kv_size += META_STRING_LEN_PREFIX_SIZE + val.size();
     }
 
     // Set url

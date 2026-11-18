@@ -41,7 +41,7 @@ class FixtureExtension final : public ibmw::EngineExtensionBase {
   }
   bool InitializeRuntime(ibmw::extension::RuntimeV2* runtime) noexcept override {
     ++g_runtime_init_count;
-    return runtime && runtime->AbiVersion() == 2;
+    return runtime && runtime->AbiVersion() == ibmw::extension::kRuntimeAbiVersionV2;
   }
 #endif
   void Shutdown() noexcept override {}

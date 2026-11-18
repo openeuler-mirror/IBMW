@@ -67,6 +67,9 @@ class AsioTcpServer : public std::enable_shared_from_this<AsioTcpServer> {
     /// if the queue is empty.
     size_t max_send_queue_size = 256 * 1024 * 1024;
 
+    static constexpr std::chrono::milliseconds MIN_MGR_TIMER_DT{100};
+    static constexpr std::chrono::seconds MIN_NO_DATA_DURATION{10};
+
     static Options Verify(const Options& verify_options) {
       Options options(verify_options);
 
@@ -75,11 +78,11 @@ class AsioTcpServer : public std::enable_shared_from_this<AsioTcpServer> {
       if (options.max_session_num > Tcp::acceptor::max_listen_connections)
         options.max_session_num = Tcp::acceptor::max_listen_connections;
 
-      if (options.mgr_timer_dt < std::chrono::milliseconds(100))
-        options.mgr_timer_dt = std::chrono::milliseconds(100);
+      if (options.mgr_timer_dt < MIN_MGR_TIMER_DT)
+        options.mgr_timer_dt = MIN_MGR_TIMER_DT;
 
-      if (options.max_no_data_duration < std::chrono::seconds(10))
-        options.max_no_data_duration = std::chrono::seconds(10);
+      if (options.max_no_data_duration < MIN_NO_DATA_DURATION)
+        options.max_no_data_duration = MIN_NO_DATA_DURATION;
 
       return options;
     }
@@ -240,20 +243,24 @@ class AsioTcpServer : public std::enable_shared_from_this<AsioTcpServer> {
 
     auto self = shared_from_this();
     boost::asio::dispatch(mgr_strand_, [this, self]() {
-      uint32_t stop_step = 1;
+      constexpr uint32_t STOP_STEP_CANCEL_ACCEPTOR_TIMER = 1;
+      constexpr uint32_t STOP_STEP_CANCEL_MGR_TIMER = 2;
+      constexpr uint32_t STOP_STEP_CANCEL_ACCEPTOR = 3;
+      constexpr uint32_t STOP_STEP_CLOSE_ACCEPTOR = 4;
+      uint32_t stop_step = STOP_STEP_CANCEL_ACCEPTOR_TIMER;
       while (stop_step) {
         try {
           switch (stop_step) {
-            case 1:
+            case STOP_STEP_CANCEL_ACCEPTOR_TIMER:
               acceptor_timer_.cancel();
               ++stop_step;
-            case 2:
+            case STOP_STEP_CANCEL_MGR_TIMER:
               mgr_timer_.cancel();
               ++stop_step;
-            case 3:
+            case STOP_STEP_CANCEL_ACCEPTOR:
               acceptor_.cancel();
               ++stop_step;
-            case 4:
+            case STOP_STEP_CLOSE_ACCEPTOR:
               acceptor_.close();
               ++stop_step;
             default:
@@ -303,11 +310,16 @@ class AsioTcpServer : public std::enable_shared_from_this<AsioTcpServer> {
  private:
   // | 2byte magicnum | 4byte msglen |
   static constexpr size_t kHeadSize = 6;
+  static constexpr size_t HEAD_MSG_LEN_OFFSET = 2;
+  // Each message is written as two buffers: its head and its body.
+  static constexpr size_t BUFFERS_PER_MSG = 2;
   static constexpr char kHeadByte1 = 'Y';
   static constexpr char kHeadByte2 = 'T';
   static constexpr size_t kEagerRecvSize = 4 * 1024 * 1024;
   static constexpr size_t kRecvProbeSize = 256 * 1024;
   static constexpr uint64_t kPeerLogIntervalMs = 1000;
+  // Idle wait of the send coroutine; sending a message cancels it early.
+  static constexpr std::chrono::seconds SEND_SIG_IDLE_WAIT{3600};
 
   struct SessionOptions {
     explicit SessionOptions(const Options& options)
@@ -372,12 +384,12 @@ class AsioTcpServer : public std::enable_shared_from_this<AsioTcpServer> {
                   std::vector<char> head_buf(tmp_data_list.size() * kHeadSize);
 
                   std::vector<boost::asio::const_buffer> data_buf_vec;
-                  data_buf_vec.reserve(tmp_data_list.size() * 2);
+                  data_buf_vec.reserve(tmp_data_list.size() * BUFFERS_PER_MSG);
                   size_t ct = 0;
                   for (auto& itr : tmp_data_list) {
                     head_buf[ct * kHeadSize] = kHeadByte1;
                     head_buf[ct * kHeadSize + 1] = kHeadByte2;
-                    ibmw::common::util::SetBufFromUint32(&head_buf[ct * kHeadSize + 2],
+                    ibmw::common::util::SetBufFromUint32(&head_buf[ct * kHeadSize + HEAD_MSG_LEN_OFFSET],
                                                           static_cast<uint32_t>(itr->size()));
                     data_buf_vec.emplace_back(
                         boost::asio::const_buffer(&head_buf[ct * kHeadSize], kHeadSize));
@@ -396,7 +408,7 @@ class AsioTcpServer : public std::enable_shared_from_this<AsioTcpServer> {
 
                 queue_full_ = false;  // drained: warn again on the next overflow
                 try {
-                  send_sig_timer_.expires_after(std::chrono::seconds(3600));
+                  send_sig_timer_.expires_after(SEND_SIG_IDLE_WAIT);
                   co_await send_sig_timer_.async_wait(boost::asio::use_awaitable);
                 } catch (const std::exception& e) {
                   MW_TRACE(
@@ -537,20 +549,24 @@ class AsioTcpServer : public std::enable_shared_from_this<AsioTcpServer> {
 
       auto self = shared_from_this();
       boost::asio::dispatch(session_socket_strand_, [this, self]() {
-        uint32_t stop_step = 1;
+        constexpr uint32_t STOP_STEP_CANCEL_SEND_SIG_TIMER = 1;
+        constexpr uint32_t STOP_STEP_SHUTDOWN_SOCKET = 2;
+        constexpr uint32_t STOP_STEP_CANCEL_SOCKET = 3;
+        constexpr uint32_t STOP_STEP_CLOSE_SOCKET = 4;
+        uint32_t stop_step = STOP_STEP_CANCEL_SEND_SIG_TIMER;
         while (stop_step) {
           try {
             switch (stop_step) {
-              case 1:
+              case STOP_STEP_CANCEL_SEND_SIG_TIMER:
                 send_sig_timer_.cancel();
                 ++stop_step;
-              case 2:
+              case STOP_STEP_SHUTDOWN_SOCKET:
                 sock_.shutdown(Tcp::socket::shutdown_both);
                 ++stop_step;
-              case 3:
+              case STOP_STEP_CANCEL_SOCKET:
                 sock_.cancel();
                 ++stop_step;
-              case 4:
+              case STOP_STEP_CLOSE_SOCKET:
                 sock_.close();
                 ++stop_step;
               default:

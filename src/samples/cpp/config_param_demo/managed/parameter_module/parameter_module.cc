@@ -19,6 +19,11 @@
 
 namespace ibmw::examples::cpp::parameter::parameter_module {
 
+namespace {
+// Pause between two parameter writes or reads.
+constexpr std::chrono::milliseconds LOOP_INTERVAL{1000};
+}  // namespace
+
 bool ParameterModule::Setup(ibmw::Runtime core) {
   core_ = core;
 
@@ -81,7 +86,7 @@ void ParameterModule::SetParameterLoop() {
       parameter_handle_.SetParameter(key, val);
       MW_INFO("Set parameter, key: '{}', val: '{}'", key, val);
 
-      std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+      std::this_thread::sleep_for(LOOP_INTERVAL);
     }
 
     MW_INFO("Exit SetParameterLoop.");
@@ -105,7 +110,7 @@ void ParameterModule::GetParameterLoop() {
       auto val = parameter_handle_.GetParameter(key);
       MW_INFO("Get parameter, key: '{}', val: '{}'", key, val);
 
-      std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+      std::this_thread::sleep_for(LOOP_INTERVAL);
     }
 
     MW_INFO("Exit GetParameterLoop.");

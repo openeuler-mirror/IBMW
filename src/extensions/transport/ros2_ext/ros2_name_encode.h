@@ -25,6 +25,11 @@ namespace ibmw::extensions::ros2_extension {
 using ibmw::common::util::FromHex;
 using ibmw::common::util::ToHex;
 
+// An escaped character is '_' followed by two hex digits.
+inline constexpr size_t ROS2_ESCAPED_CHAR_LEN = 3;
+inline constexpr int ROS2_HEX_NIBBLE_BITS = 4;
+inline constexpr int ROS2_HEX_LOW_NIBBLE_MASK = 0xF;
+
 /**
  * @brief Ros2NameEncode
  *
@@ -34,15 +39,15 @@ using ibmw::common::util::ToHex;
  */
 inline std::string Ros2NameEncode(std::string_view str, bool up = true) {
   std::string ret_str;
-  ret_str.reserve(str.length() * 3);
+  ret_str.reserve(str.length() * ROS2_ESCAPED_CHAR_LEN);
 
   for (unsigned char c : str) {
     if (std::isalnum(c) || c == '/') {
       ret_str += static_cast<char>(c);
     } else {
       ret_str += '_';
-      ret_str += static_cast<char>(ToHex(c >> 4, up));
-      ret_str += static_cast<char>(ToHex(c & 0xF, up));
+      ret_str += static_cast<char>(ToHex(c >> ROS2_HEX_NIBBLE_BITS, up));
+      ret_str += static_cast<char>(ToHex(c & ROS2_HEX_LOW_NIBBLE_MASK, up));
     }
   }
   return ret_str;
@@ -60,10 +65,10 @@ inline std::string Ros2NameDecode(std::string_view str) {
 
   for (const auto *it = str.begin(); it != str.end(); ++it) {
     if (*it == '_') {
-      if (std::distance(it, str.end()) >= 3) {
+      if (std::distance(it, str.end()) >= static_cast<std::ptrdiff_t>(ROS2_ESCAPED_CHAR_LEN)) {
         unsigned char high = FromHex(static_cast<unsigned char>(*(++it)));
         unsigned char low = FromHex(static_cast<unsigned char>(*(++it)));
-        ret_str += static_cast<char>((high << 4) | low);
+        ret_str += static_cast<char>((high << ROS2_HEX_NIBBLE_BITS) | low);
       } else {
         break;
       }

@@ -14,29 +14,30 @@
  */
 
 #include <string_view>
+#include <vector>
 
 #include "extension_api/ibmw_cli_provider.h"
 
 namespace {
 
+// Exit codes main_test.cc checks for: the provider saw the expected arguments or not.
+constexpr int ARGUMENTS_MATCH = 17;
+constexpr int ARGUMENTS_MISMATCH = 19;
+
 int Invoke(int argc, const char* const* argv) {
-  if (argc == 2 && std::string_view(argv[1]) == "--help" &&
-      (std::string_view(argv[0]) == "bag" ||
-       std::string_view(argv[0]) == "topic" ||
-       std::string_view(argv[0]) == "inspect")) {
-    return 17;
+  using Args = std::vector<std::string_view>;
+  const Args args(argv, argv + argc);
+  for (const std::string_view command : {"bag", "topic", "inspect"}) {
+    if (args == Args{command, "--help"}) return ARGUMENTS_MATCH;
   }
-  if (argc == 4 && std::string_view(argv[0]) == "bag") {
-    return std::string_view(argv[1]) == "record" &&
-                   std::string_view(argv[2]) == "--help" &&
-                   std::string_view(argv[3]) == "two words" ? 17 : 19;
+  if (!args.empty() && args[0] == "bag") {
+    return args == Args{"bag", "record", "--help", "two words"} ? ARGUMENTS_MATCH
+                                                                : ARGUMENTS_MISMATCH;
   }
-  return argc == 3 && (std::string_view(argv[0]) == "inspect" ||
-                      std::string_view(argv[0]) == "topic") &&
-                 std::string_view(argv[1]) == "--help" &&
-                 std::string_view(argv[2]) == "two words"
-             ? 17
-             : 19;
+  for (const std::string_view command : {"inspect", "topic"}) {
+    if (args == Args{command, "--help", "two words"}) return ARGUMENTS_MATCH;
+  }
+  return ARGUMENTS_MISMATCH;
 }
 
 const ibmw_cli_command_v1_t kCommands[] = {

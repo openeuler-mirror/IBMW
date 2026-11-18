@@ -82,9 +82,11 @@ std::string Json(std::string_view value) {
       default:
         if (c < 0x20) {
           static constexpr char hex[] = "0123456789abcdef";
+          constexpr int NIBBLE_BITS = 4;
+          constexpr int NIBBLE_MASK = 0xF;
           out += "\\u00";
-          out += hex[c >> 4];
-          out += hex[c & 15];
+          out += hex[c >> NIBBLE_BITS];
+          out += hex[c & NIBBLE_MASK];
         } else {
           out += static_cast<char>(c);
         }

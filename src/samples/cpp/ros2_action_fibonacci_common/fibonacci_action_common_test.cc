@@ -33,8 +33,11 @@
 namespace ibmw::samples::ros2_action_fibonacci {
 namespace {
 
+// Size of a goal UUID; MakeUuid sets its last byte.
+constexpr std::size_t UUID_BYTES = 16;
+
 struct TestUuid {
-  std::array<uint8_t, 16> uuid{};
+  std::array<uint8_t, UUID_BYTES> uuid{};
 };
 
 struct TestTime {
@@ -59,7 +62,7 @@ using TestClientRuntime = FibonacciActionClientRuntime;
 
 TestUuid MakeUuid(uint8_t value) {
   TestUuid uuid;
-  uuid.uuid[15] = value;
+  uuid.uuid[UUID_BYTES - 1] = value;
   return uuid;
 }
 

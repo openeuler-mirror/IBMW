@@ -85,6 +85,16 @@ namespace {
 constexpr std::string_view kCoreMetricsLosslessProfile =
     "core_metrics_e2e_lossless_v1";
 constexpr uint64_t kCoreMetricsLosslessQueueCapacity = 256;
+// Byte size of the uint32 package size written at the start of every sample.
+constexpr size_t PKG_SIZE_FIELD_SIZE = 4;
+// Largest value a uint8 count field in the sample header can hold.
+constexpr size_t MAX_UINT8_FIELD_VALUE = 255;
+// Context meta is a flat array of key, value strings.
+constexpr size_t META_STRINGS_PER_ENTRY = 2;
+// Byte size of the uint16 length prefix written before each meta string.
+constexpr size_t UINT16_LEN_PREFIX_SIZE = 2;
+// A loan that was too small is retried with a chunk this many times larger.
+constexpr size_t CHUNK_GROWTH_FACTOR = 2;
 
 }  // namespace
 
@@ -339,7 +349,7 @@ bool IceoryxTransportDriver::OnMessage(
 
             const uint32_t pkg_size = *validated_pkg_size;
 
-            util::ConstBufferOperator buf_oper(static_cast<const char*>(payload) + 4, pkg_size - 4);
+            util::ConstBufferOperator buf_oper(static_cast<const char*>(payload) + PKG_SIZE_FIELD_SIZE, pkg_size - PKG_SIZE_FIELD_SIZE);
 
             // get serialization type
             std::string serialization_type(buf_oper.GetString(util::BufferLenType::kUInt8));
@@ -431,12 +441,13 @@ void IceoryxTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wr
 
     // statistics context meta
     auto [meta_key_vals_array, meta_key_vals_array_len] = msg_wrapper.ctx_ref.GetMetaKeyValsArray();
-    MW_REQUIRE(meta_key_vals_array_len / 2 <= 255,
-                            "Too much context meta, require less than 255, but actually {}.", meta_key_vals_array_len / 2);
+    MW_REQUIRE(meta_key_vals_array_len / META_STRINGS_PER_ENTRY <= MAX_UINT8_FIELD_VALUE,
+                            "Too much context meta, require less than {}, but actually {}.", MAX_UINT8_FIELD_VALUE,
+                            meta_key_vals_array_len / META_STRINGS_PER_ENTRY);
 
     size_t context_meta_kv_size = 1;
     for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {
-      context_meta_kv_size += (2 + meta_key_vals_array[ii].len);
+      context_meta_kv_size += (UINT16_LEN_PREFIX_SIZE + meta_key_vals_array[ii].len);
     }
 
     // check serialization cache
@@ -450,7 +461,7 @@ void IceoryxTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wr
       const size_t buffer_array_len = buffer_array_view_ptr->Size();
       size_t msg_size = buffer_array_view_ptr->BufferSize();
 
-      size_t shn_size = 4 + 1 + serialization_type.size() + context_meta_kv_size + msg_size;
+      size_t shn_size = PKG_SIZE_FIELD_SIZE + 1 + serialization_type.size() + context_meta_kv_size + msg_size;
       auto loaned_shm = iox_pub_ctx_ptr->LoanShm(shn_size);
       util::BufferOperator buf_oper(static_cast<char*>(loaned_shm.Ptr()), loaned_shm.Size());
 
@@ -458,7 +469,7 @@ void IceoryxTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wr
 
       buf_oper.SetString(serialization_type, util::BufferLenType::kUInt8);
 
-      buf_oper.SetUint8(static_cast<uint8_t>(meta_key_vals_array_len / 2));
+      buf_oper.SetUint8(static_cast<uint8_t>(meta_key_vals_array_len / META_STRINGS_PER_ENTRY));
       for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {
         buf_oper.SetString(ibmw::util::ToStdStringView(meta_key_vals_array[ii]), util::BufferLenType::kUInt16);
       }
@@ -479,20 +490,20 @@ void IceoryxTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wr
     // publish without cache
     CheckMsg(msg_wrapper);
 
-    size_t min_shm_size = 4 + 1 + serialization_type.size() + context_meta_kv_size;
+    size_t min_shm_size = PKG_SIZE_FIELD_SIZE + 1 + serialization_type.size() + context_meta_kv_size;
     auto loaned_shm = iox_pub_ctx_ptr->LoanShm(min_shm_size);
 
     while (true) {
       util::BufferOperator buf_oper(static_cast<char*>(loaned_shm.Ptr()), loaned_shm.Size());
 
       // skip pkg_size
-      buf_oper.Skip(4);
+      buf_oper.Skip(PKG_SIZE_FIELD_SIZE);
 
       // write serialization type on loaned shm
       buf_oper.SetString(serialization_type, util::BufferLenType::kUInt8);
 
       // write context meta on loaned shm
-      buf_oper.SetUint8(static_cast<uint8_t>(meta_key_vals_array_len / 2));
+      buf_oper.SetUint8(static_cast<uint8_t>(meta_key_vals_array_len / META_STRINGS_PER_ENTRY));
       for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {
         buf_oper.SetString(ibmw::util::ToStdStringView(meta_key_vals_array[ii]), util::BufferLenType::kUInt16);
       }
@@ -1132,10 +1143,10 @@ IBMW_NOINLINE bool LoanSerializedSampleImpl(
       // A retry means another LoanRaw/Serialize attempt will actually occur;
       // terminal OOM on the final allowed attempt is not a retry.
       if (attempt + 1 >= kMaxLoanRetries ||
-          chunk_size > std::numeric_limits<uint32_t>::max() / 2) {
+          chunk_size > std::numeric_limits<uint32_t>::max() / CHUNK_GROWTH_FACTOR) {
         break;
       }
-      chunk_size *= 2;
+      chunk_size *= CHUNK_GROWTH_FACTOR;
       policy.Retry();
     }
 
@@ -1294,13 +1305,13 @@ size_t IceoryxTransportDriver::ComputeCtxMetaHeaderSize(
   if (kv.size() > std::numeric_limits<uint8_t>::max())
     return 0;
 
-  size_t size = 4 + 1 + serialization_type.size() + 1;
+  size_t size = PKG_SIZE_FIELD_SIZE + 1 + serialization_type.size() + 1;
   for (const auto& [k, v] : kv) {
     if (k.size() > std::numeric_limits<uint16_t>::max() ||
         v.size() > std::numeric_limits<uint16_t>::max()) {
       return 0;
     }
-    size += 2 + k.size() + 2 + v.size();
+    size += UINT16_LEN_PREFIX_SIZE + k.size() + UINT16_LEN_PREFIX_SIZE + v.size();
   }
   return size;
 }

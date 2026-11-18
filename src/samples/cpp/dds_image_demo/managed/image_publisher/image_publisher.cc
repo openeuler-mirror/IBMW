@@ -23,6 +23,18 @@
 
 namespace ibmw::examples::dds_image_demo {
 
+namespace {
+// RGB8 layout: one byte per channel, channels in R, G, B order.
+constexpr int BYTES_PER_PIXEL = 3;
+constexpr int RED_CHANNEL = 0;
+constexpr int GREEN_CHANNEL = 1;
+constexpr int BLUE_CHANNEL = 2;
+constexpr int MAX_CHANNEL_VALUE = 255;
+constexpr int CHANNEL_VALUE_COUNT = 256;
+// Publish at 10 Hz.
+constexpr std::chrono::milliseconds PUBLISH_PERIOD{100};
+}  // namespace
+
 bool ImagePublisherModule::Setup(ibmw::Runtime core) {
   core_ = core;
   transport_ = core.GetTransport();
@@ -75,7 +87,7 @@ void ImagePublisherModule::GenerateTestImage(uint32_t width, uint32_t height,
                                               size_t& data_size) {
   // Generate a simple test pattern (RGB8)
   // Pattern: gradient based on frame_id
-  data_size = width * height * 3;  // RGB8: 3 bytes per pixel
+  data_size = width * height * BYTES_PER_PIXEL;
 
   uint8_t r_base = (frame_id * 10) % 256;
   uint8_t g_base = (frame_id * 20) % 256;
@@ -83,10 +95,11 @@ void ImagePublisherModule::GenerateTestImage(uint32_t width, uint32_t height,
 
   for (uint32_t y = 0; y < height; ++y) {
     for (uint32_t x = 0; x < width; ++x) {
-      size_t idx = (y * width + x) * 3;
-      buffer[idx + 0] = (r_base + x * 255 / width) % 256;
-      buffer[idx + 1] = (g_base + y * 255 / height) % 256;
-      buffer[idx + 2] = (b_base + (x + y) * 255 / (width + height)) % 256;
+      size_t idx = (y * width + x) * BYTES_PER_PIXEL;
+      buffer[idx + RED_CHANNEL] = (r_base + x * MAX_CHANNEL_VALUE / width) % CHANNEL_VALUE_COUNT;
+      buffer[idx + GREEN_CHANNEL] = (g_base + y * MAX_CHANNEL_VALUE / height) % CHANNEL_VALUE_COUNT;
+      buffer[idx + BLUE_CHANNEL] =
+          (b_base + (x + y) * MAX_CHANNEL_VALUE / (width + height)) % CHANNEL_VALUE_COUNT;
     }
   }
 }
@@ -103,7 +116,7 @@ void ImagePublisherModule::PublishLoop() {
   MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
                "Publishing test images: {}x{} RGB8, rate=10Hz, "
                "expected data size={} bytes",
-               test_width, test_height, test_width * test_height * 3);
+               test_width, test_height, test_width * test_height * BYTES_PER_PIXEL);
 
   while (running_) {
     // Create native DDS message
@@ -136,8 +149,7 @@ void ImagePublisherModule::PublishLoop() {
 
     frame_count++;
 
-    // Publish at 10 Hz
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    std::this_thread::sleep_for(PUBLISH_PERIOD);
   }
 }
 

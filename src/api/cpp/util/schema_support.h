@@ -42,6 +42,8 @@ struct SchemaDescriptor {
 inline std::string ComputeSchemaHash(std::string_view schema_data) {
   constexpr uint64_t kFnvOffsetBasis = 0xcbf29ce484222325ULL;
   constexpr uint64_t kFnvPrime = 0x100000001b3ULL;
+  // A 64-bit hash printed as fixed-width lowercase hex.
+  constexpr int HASH_HEX_DIGITS = 16;
 
   uint64_t hash = kFnvOffsetBasis;
   for (const unsigned char byte : schema_data) {
@@ -50,7 +52,7 @@ inline std::string ComputeSchemaHash(std::string_view schema_data) {
   }
 
   std::ostringstream output;
-  output << "fnv1a64:" << std::hex << std::setfill('0') << std::setw(16)
+  output << "fnv1a64:" << std::hex << std::setfill('0') << std::setw(HASH_HEX_DIGITS)
          << hash;
   return output.str();
 }

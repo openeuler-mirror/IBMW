@@ -24,6 +24,9 @@
 namespace ibmw::samples::transport_benchmark::iox_loaned_pod {
 
 namespace {
+// Latency sample reserve: expected count plus 20% (expected / 5) plus a fixed slack.
+constexpr size_t RESERVE_HEADROOM_DIVISOR = 5;
+constexpr size_t RESERVE_SLACK = 64;
 // MUST exactly match publisher_module.cc.
 constexpr std::string_view kTopic = "iox_bench_pod_topic";
 constexpr std::string_view kMsgType = "BenchPod";
@@ -42,7 +45,7 @@ bool SubscriberModule::Setup(ibmw::Runtime core) {
   // amortised O(1) without vector reallocation skewing tail latency.
   size_t expected = static_cast<size_t>(opts_.duration_sec) *
                     static_cast<size_t>(opts_.hz);
-  stats_.Reserve(expected + expected / 5 + 64);
+  stats_.Reserve(expected + expected / RESERVE_HEADROOM_DIVISOR + RESERVE_SLACK);
 
   MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
          "SubscriberModule Setup OK: label={} payload_bytes={} hz={} "

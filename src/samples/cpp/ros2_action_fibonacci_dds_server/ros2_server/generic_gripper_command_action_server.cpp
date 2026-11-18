@@ -33,6 +33,8 @@
 
 namespace {
 
+constexpr std::chrono::milliseconds STOP_POLL_INTERVAL{200};
+
 using GripperCommand = control_msgs::action::GripperCommand;
 using Traits = ibmw::action::ActionTraits<GripperCommand>;
 using Hook = ibmw::samples::ros2_action_fibonacci::GripperCommandHook;
@@ -108,7 +110,7 @@ int main(int argc, char** argv) {
     return 1;
   }
   while (!g_stop.load()) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    std::this_thread::sleep_for(STOP_POLL_INTERVAL);
   }
   return 0;
 }

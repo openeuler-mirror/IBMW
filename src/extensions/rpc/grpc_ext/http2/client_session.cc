@@ -29,6 +29,9 @@ namespace ibmw::extensions::grpc_extension::http2 {
 // https://github.com/trpc-group/trpc-cpp/blob/v1.2.0/trpc/codec/grpc/http2/client_session.cc
 
 namespace {
+// :method, :path, :scheme and :authority precede the request headers.
+constexpr size_t PSEUDO_HEADER_COUNT = 4;
+
 int OnBeginHeadersCallback(nghttp2_session* session, const nghttp2_frame* frame, void* user_data);
 
 int OnHeaderCallback(nghttp2_session* session, const nghttp2_frame* frame, const uint8_t* name, size_t name_len,
@@ -100,7 +103,7 @@ int ClientSession::SubmitSettings(Http2Settings settings) {
 
 int ClientSession::SubmitRequest(const RequestPtr& request_ptr) {
   std::vector<nghttp2_nv> nva;
-  nva.reserve(request_ptr->GetHeaders().size() + 4);
+  nva.reserve(request_ptr->GetHeaders().size() + PSEUDO_HEADER_COUNT);
   const auto& url_struct = request_ptr->GetUrl();
   nva.emplace_back(CreatePairWithoutCopy(kHeaderNameMethod, request_ptr->GetMethod()));
   nva.emplace_back(CreatePairWithoutCopy(kHeaderNamePath, url_struct.path));

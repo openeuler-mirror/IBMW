@@ -77,20 +77,25 @@ bool PreparePublisherReporter(
     ops->publish = &DirectPublisherOps::CompleteImpl<true, true>;
     ops->release = &DirectPublisherOps::CompleteImpl<true, false>;
     ops->binding.api = driver->api;
-    std::array<ibmw_reporter_slot_v1*, 6> staged{};
+    // Slot order matches the metric names passed to Prepare().
+    enum LoanSlot : size_t {
+      LOAN_SLOT_ATTEMPT, LOAN_SLOT_SUCCESS, LOAN_SLOT_FAIL, LOAN_SLOT_RETRY, LOAN_SLOT_PUBLISH, LOAN_SLOT_RELEASE,
+      LOAN_SLOT_COUNT
+    };
+    std::array<ibmw_reporter_slot_v1*, LOAN_SLOT_COUNT> staged{};
     if (!transaction.Prepare(
             driver->api, driver->batch, staged,
-            std::array<std::string_view, 6>{
+            std::array<std::string_view, LOAN_SLOT_COUNT>{
                 "logical_attempt", "logical_success", "logical_fail",
                 "internal_retry", "publish", "release"},
             "direct_iceoryx_loan", info.topic_name, info.msg_type)) return false;
     auto& slots = ops->binding.slots;
-    slots.attempt = staged[0];
-    slots.success = staged[1];
-    slots.fail = staged[2];
-    slots.retry = staged[3];
-    slots.publish = staged[4];
-    slots.release = staged[5];
+    slots.attempt = staged[LOAN_SLOT_ATTEMPT];
+    slots.success = staged[LOAN_SLOT_SUCCESS];
+    slots.fail = staged[LOAN_SLOT_FAIL];
+    slots.retry = staged[LOAN_SLOT_RETRY];
+    slots.publish = staged[LOAN_SLOT_PUBLISH];
+    slots.release = staged[LOAN_SLOT_RELEASE];
     if (!ReporterSidecarAccess::PreparePublisherInstall(publisher) ||
         !transaction.Commit()) return false;
     ReporterSidecarAccess::InstallPublisher(publisher, std::move(ops));

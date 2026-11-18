@@ -246,6 +246,8 @@ class ActionServerNode {
 
  private:
   using Clock = std::chrono::steady_clock;
+  static constexpr std::chrono::milliseconds EXECUTE_POLL_INTERVAL{100};
+  static constexpr std::chrono::milliseconds STATUS_PUBLISH_PERIOD{500};
   using SystemClock = std::chrono::system_clock;
 
   struct PendingResult {
@@ -300,7 +302,7 @@ class ActionServerNode {
     PublishFeedback(key);
 
     while (!stopping_.load()) {
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      std::this_thread::sleep_for(EXECUTE_POLL_INTERVAL);
       std::vector<PendingResult> pending;
       ResultPayload final_result{};
       int8_t final_status = action_msgs::msg::GoalStatus::STATUS_UNKNOWN;
@@ -380,7 +382,7 @@ class ActionServerNode {
     while (!stopping_.load()) {
       PublishStatus();
       std::unique_lock<std::mutex> lock(status_mutex_);
-      status_cv_.wait_for(lock, std::chrono::milliseconds(500), [this] { return stopping_.load(); });
+      status_cv_.wait_for(lock, STATUS_PUBLISH_PERIOD, [this] { return stopping_.load(); });
     }
   }
 

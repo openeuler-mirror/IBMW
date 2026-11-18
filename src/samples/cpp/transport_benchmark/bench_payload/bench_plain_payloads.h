@@ -92,6 +92,15 @@ static_assert(std::is_trivially_copyable_v<BenchPlainHeader>);
 
 inline constexpr uint8_t kBenchPlainFillerMagic = 0xA5;
 
+// Payload sizes of the benchmark sweep, in bytes.
+inline constexpr std::size_t PAYLOAD_SIZE_1KB = 1024;
+inline constexpr std::size_t PAYLOAD_SIZE_4KB = 4096;
+inline constexpr std::size_t PAYLOAD_SIZE_16KB = 16384;
+inline constexpr std::size_t PAYLOAD_SIZE_64KB = 65536;
+inline constexpr std::size_t PAYLOAD_SIZE_256KB = 262144;
+inline constexpr std::size_t PAYLOAD_SIZE_1MB = 1048576;
+inline constexpr std::size_t PAYLOAD_SIZE_4MB = 4194304;
+
 template <std::size_t N>
 struct BenchPlainPayload {
   static_assert(N >= sizeof(BenchPlainHeader),
@@ -120,13 +129,13 @@ static_assert(sizeof(BenchPlainPayload<4194304>) == 4194304);
 static_assert(std::is_trivially_copyable_v<BenchPlainPayload<1024>>);
 
 // Public aliases -- the typed traits below are specialized on these.
-using BenchPlainPayload1KB   = BenchPlainPayload<1024>;
-using BenchPlainPayload4KB   = BenchPlainPayload<4096>;
-using BenchPlainPayload16KB  = BenchPlainPayload<16384>;
-using BenchPlainPayload64KB  = BenchPlainPayload<65536>;
-using BenchPlainPayload256KB = BenchPlainPayload<262144>;
-using BenchPlainPayload1MB   = BenchPlainPayload<1048576>;
-using BenchPlainPayload4MB   = BenchPlainPayload<4194304>;
+using BenchPlainPayload1KB   = BenchPlainPayload<PAYLOAD_SIZE_1KB>;
+using BenchPlainPayload4KB   = BenchPlainPayload<PAYLOAD_SIZE_4KB>;
+using BenchPlainPayload16KB  = BenchPlainPayload<PAYLOAD_SIZE_16KB>;
+using BenchPlainPayload64KB  = BenchPlainPayload<PAYLOAD_SIZE_64KB>;
+using BenchPlainPayload256KB = BenchPlainPayload<PAYLOAD_SIZE_256KB>;
+using BenchPlainPayload1MB   = BenchPlainPayload<PAYLOAD_SIZE_1MB>;
+using BenchPlainPayload4MB   = BenchPlainPayload<PAYLOAD_SIZE_4MB>;
 
 // X-macro for static fan-out: X(LabelSuffix, N, Alias).
 //   LabelSuffix: "1KB", "4KB", "16KB", ... (used to compose label_<size> strings)

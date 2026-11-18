@@ -31,13 +31,17 @@ namespace ibmw::cli::topic {
 namespace {
 using Clock = std::chrono::steady_clock;
 using ibmw::runtime::core::topic_io::TopicSubscription;
+constexpr double MAX_OBSERVATION_SECONDS = 86400 * 365;
+constexpr size_t MIN_OBSERVATION_WINDOW = 2;
+constexpr std::chrono::milliseconds SUBSCRIPTION_REFRESH_INTERVAL(250);
+constexpr std::chrono::milliseconds OBSERVATION_POLL_INTERVAL(20);
 
 double Seconds(const Invocation& invocation, const std::string& name, const char* fallback) {
   const auto value = OptionValue(invocation, name, fallback);
   double number = 0;
   const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), number);
   if (error != std::errc{} || end != value.data() + value.size() ||
-      !std::isfinite(number) || number <= 0 || number > 86400 * 365) {
+      !std::isfinite(number) || number <= 0 || number > MAX_OBSERVATION_SECONDS) {
     throw std::invalid_argument(name + " requires a finite positive number of seconds (at most one year).");
   }
   return number;
@@ -53,7 +57,7 @@ ObservationOptions ParseObservationOptions(
   if (default_window) {
     const auto window_text = OptionValue(invocation, "--window", std::to_string(*default_window));
     const auto [end, error] = std::from_chars(window_text.data(), window_text.data() + window_text.size(), window);
-    if (error != std::errc{} || end != window_text.data() + window_text.size() || window < 2) {
+    if (error != std::errc{} || end != window_text.data() + window_text.size() || window < MIN_OBSERVATION_WINDOW) {
       throw std::invalid_argument("--window requires an integer of at least 2 messages.");
     }
   }
@@ -109,7 +113,7 @@ int RunObservation(ObservationOptions options,
         std::cerr << "Subscribed to " << topic
                   << (options.window ? "; using a steady clock.\n" : ".\n");
       }
-      next_refresh = Clock::now() + std::chrono::milliseconds(250);
+      next_refresh = Clock::now() + SUBSCRIPTION_REFRESH_INTERVAL;
       const auto dropped = subscription.DroppedMessages();
       if (dropped != reported_dropped) {
         std::cerr << "ibmw topic " << options.command << ": Runtime Tap dropped "
@@ -128,7 +132,7 @@ int RunObservation(ObservationOptions options,
       std::cout.flush();
       next_print = now + std::chrono::seconds(1);
     }
-    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    std::this_thread::sleep_for(OBSERVATION_POLL_INTERVAL);
   }
   subscription.Stop();
   if (poll) poll();

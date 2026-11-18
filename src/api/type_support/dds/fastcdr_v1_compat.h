@@ -150,6 +150,9 @@ class CdrSizeCalculator {
   EncodingAlgorithmFlag encoding_ = EncodingAlgorithmFlag::PLAIN_CDR;
   size_t current_size_;
 
+  // CDR strings and sequences start with a 4-byte length, aligned to 4 bytes.
+  static constexpr size_t LENGTH_PREFIX_SIZE = 4;
+
   // ---- Primitive type size estimators ----
 
   // Helper: align up to N bytes
@@ -168,8 +171,8 @@ class CdrSizeCalculator {
   // std::string: 4-byte length prefix + characters + 1 null terminator
   size_t calculate_serialized_size_impl(const std::string& data,
                                          size_t& current_alignment) {
-    size_t padding = align(current_alignment, 4) - current_alignment;
-    size_t str_size = 4 + data.size() + 1;
+    size_t padding = align(current_alignment, LENGTH_PREFIX_SIZE) - current_alignment;
+    size_t str_size = LENGTH_PREFIX_SIZE + data.size() + 1;
     current_alignment += padding + str_size;
     return padding + str_size;
   }
@@ -178,9 +181,9 @@ class CdrSizeCalculator {
   template <typename T>
   size_t calculate_serialized_size_impl(const std::vector<T>& data,
                                          size_t& current_alignment) {
-    size_t padding = align(current_alignment, 4) - current_alignment;
-    size_t total = padding + 4;  // length prefix
-    current_alignment += padding + 4;
+    size_t padding = align(current_alignment, LENGTH_PREFIX_SIZE) - current_alignment;
+    size_t total = padding + LENGTH_PREFIX_SIZE;
+    current_alignment += padding + LENGTH_PREFIX_SIZE;
     for (const auto& elem : data) {
       total += calculate_serialized_size_impl(elem, current_alignment);
     }
@@ -292,13 +295,14 @@ inline void deserialize_type(
     Func&& callback) {
   // In PLAIN_CDR (v1), fields are serialized in order without member IDs.
   // We call the callback with sequential MemberId values.
+  constexpr uint32_t MAX_MEMBER_ID = 1000;
   uint32_t member_id = 0;
   while (callback(cdr, eprosima::fastcdr::MemberId(member_id))) {
     ++member_id;
     // Safety: if we've read past the buffer, the Cdr >> operator
     // would have thrown, so this loop terminates naturally.
     // Also limit to a reasonable max to prevent infinite loops.
-    if (member_id > 1000) break;
+    if (member_id > MAX_MEMBER_ID) break;
   }
 }
 

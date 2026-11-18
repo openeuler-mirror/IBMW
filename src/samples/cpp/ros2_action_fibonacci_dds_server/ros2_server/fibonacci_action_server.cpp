@@ -74,6 +74,10 @@ using Fibonacci = example_interfaces::action::Fibonacci;
 using Traits = ibmw::action::ActionTraits<Fibonacci>;
 namespace action_common = ibmw::samples::ros2_action_fibonacci;
 
+// Period of the goal execution loop and of the goal status publisher.
+constexpr std::chrono::milliseconds EXECUTE_TICK_PERIOD{100};
+constexpr std::chrono::milliseconds STATUS_PUBLISH_PERIOD{500};
+
 template <typename T>
 using UuidMap = std::unordered_map<std::string, T>;
 
@@ -296,7 +300,7 @@ class FibonacciActionServer {
     PublishFeedback(key);
 
     while (!stopping_.load()) {
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      std::this_thread::sleep_for(EXECUTE_TICK_PERIOD);
       std::vector<PendingResult> pending;
       std::vector<int32_t> final_sequence;
       int8_t final_status = action_msgs::msg::GoalStatus::STATUS_UNKNOWN;
@@ -377,7 +381,7 @@ class FibonacciActionServer {
     while (!stopping_.load()) {
       PublishStatus();
       std::unique_lock<std::mutex> lock(status_mutex_);
-      status_cv_.wait_for(lock, std::chrono::milliseconds(500), [this] { return stopping_.load(); });
+      status_cv_.wait_for(lock, STATUS_PUBLISH_PERIOD, [this] { return stopping_.load(); });
     }
   }
 

@@ -59,11 +59,13 @@ class AsioTcpClient : public std::enable_shared_from_this<AsioTcpClient> {
     /// if the queue is empty.
     size_t max_send_queue_size = 256 * 1024 * 1024;
 
+    static constexpr std::chrono::milliseconds MIN_HEART_BEAT_TIME{100};
+
     static Options Verify(const Options& verify_options) {
       Options options(verify_options);
 
-      if (options.heart_beat_time < std::chrono::milliseconds(100))
-        options.heart_beat_time = std::chrono::milliseconds(100);
+      if (options.heart_beat_time < MIN_HEART_BEAT_TIME)
+        options.heart_beat_time = MIN_HEART_BEAT_TIME;
 
       return options;
     }
@@ -150,6 +152,9 @@ class AsioTcpClient : public std::enable_shared_from_this<AsioTcpClient> {
  private:
   // | 2byte magicnum | 4byte msglen |
   static constexpr size_t kHeadSize = 6;
+  static constexpr size_t HEAD_MSG_LEN_OFFSET = 2;
+  // Each message is written as two buffers: its head and its body.
+  static constexpr size_t BUFFERS_PER_MSG = 2;
   static constexpr char kHeadByte1 = 'Y';
   static constexpr char kHeadByte2 = 'T';
 
@@ -223,13 +228,13 @@ class AsioTcpClient : public std::enable_shared_from_this<AsioTcpClient> {
                           std::vector<char> head_buf(tmp_data_list.size() * kHeadSize);
 
                           std::vector<boost::asio::const_buffer> data_buf_vec;
-                          data_buf_vec.reserve(tmp_data_list.size() * 2);
+                          data_buf_vec.reserve(tmp_data_list.size() * BUFFERS_PER_MSG);
                           size_t ct = 0;
                           for (auto& itr : tmp_data_list) {
                             head_buf[ct * kHeadSize] = kHeadByte1;
                             head_buf[ct * kHeadSize + 1] = kHeadByte2;
                             ibmw::common::util::SetBufFromUint32(
-                                &head_buf[ct * kHeadSize + 2],
+                                &head_buf[ct * kHeadSize + HEAD_MSG_LEN_OFFSET],
                                 static_cast<uint32_t>(itr->size()));
                             data_buf_vec.emplace_back(
                                 boost::asio::const_buffer(&head_buf[ct * kHeadSize], kHeadSize));
@@ -365,20 +370,24 @@ class AsioTcpClient : public std::enable_shared_from_this<AsioTcpClient> {
 
       auto self = shared_from_this();
       boost::asio::dispatch(session_socket_strand_, [this, self]() {
-        uint32_t stop_step = 1;
+        constexpr uint32_t STOP_STEP_CANCEL_SEND_SIG_TIMER = 1;
+        constexpr uint32_t STOP_STEP_SHUTDOWN_SOCKET = 2;
+        constexpr uint32_t STOP_STEP_CANCEL_SOCKET = 3;
+        constexpr uint32_t STOP_STEP_CLOSE_SOCKET = 4;
+        uint32_t stop_step = STOP_STEP_CANCEL_SEND_SIG_TIMER;
         while (stop_step) {
           try {
             switch (stop_step) {
-              case 1:
+              case STOP_STEP_CANCEL_SEND_SIG_TIMER:
                 send_sig_timer_.cancel();
                 ++stop_step;
-              case 2:
+              case STOP_STEP_SHUTDOWN_SOCKET:
                 sock_.shutdown(Tcp::socket::shutdown_both);
                 ++stop_step;
-              case 3:
+              case STOP_STEP_CANCEL_SOCKET:
                 sock_.cancel();
                 ++stop_step;
-              case 4:
+              case STOP_STEP_CLOSE_SOCKET:
                 sock_.close();
                 ++stop_step;
               default:
@@ -507,10 +516,12 @@ class AsioTcpClientPool
     /// Maximum number of clients
     size_t max_client_num = 1000;
 
+    static constexpr size_t MIN_CLIENT_NUM = 10;
+
     static Options Verify(const Options& verify_options) {
       Options options(verify_options);
 
-      if (options.max_client_num < 10) options.max_client_num = 10;
+      if (options.max_client_num < MIN_CLIENT_NUM) options.max_client_num = MIN_CLIENT_NUM;
 
       return options;
     }

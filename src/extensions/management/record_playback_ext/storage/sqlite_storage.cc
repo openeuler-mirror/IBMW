@@ -28,6 +28,34 @@ namespace ibmw::extensions::record_playback_extension {
 namespace {
 
 constexpr uint32_t kBagVersion = 1;
+// Estimated per-message storage overhead used for split decisions.
+constexpr size_t MESSAGE_OVERHEAD_BYTES = 64;
+
+// Parameter positions of the INSERT statements (SQLite parameters start at 1).
+enum SchemaParameter : int {
+  SCHEMA_PARAM_ID = 1,
+  SCHEMA_PARAM_TYPE_NAME,
+  SCHEMA_PARAM_SERIALIZATION_TYPE,
+  SCHEMA_PARAM_SCHEMA_NAME,
+  SCHEMA_PARAM_SCHEMA_ENCODING,
+  SCHEMA_PARAM_SCHEMA_DATA,
+  SCHEMA_PARAM_SCHEMA_HASH,
+};
+enum ChannelParameter : int {
+  CHANNEL_PARAM_ID = 1,
+  CHANNEL_PARAM_SCHEMA_ID,
+  CHANNEL_PARAM_TOPIC,
+  CHANNEL_PARAM_MSG_TYPE,
+  CHANNEL_PARAM_SERIALIZATION_TYPE,
+  CHANNEL_PARAM_QOS,
+};
+enum MessageParameter : int {
+  MESSAGE_PARAM_CHANNEL_ID = 1,
+  MESSAGE_PARAM_SEQUENCE,
+  MESSAGE_PARAM_LOG_TIME,
+  MESSAGE_PARAM_PUBLISH_TIME,
+  MESSAGE_PARAM_PAYLOAD,
+};
 
 std::string JsonQos(
     const ibmw::transport::QosDescriptor& qos) {
@@ -106,13 +134,13 @@ StorageSchemaId SqliteStorage::RegisterSchema(
           "INSERT INTO schemas VALUES(?,?,?,?,?,?,?)", -1, &statement,
           nullptr) == SQLITE_OK,
       "Failed to prepare SQLite Schema insert.");
-  sqlite3_bind_int(statement, 1, id);
-  BindText(statement, 2, schema.type_name);
-  BindText(statement, 3, schema.serialization_type);
-  BindText(statement, 4, schema.schema_name);
-  BindText(statement, 5, schema.schema_encoding);
-  BindText(statement, 6, schema.schema_data);
-  BindText(statement, 7, schema.schema_hash);
+  sqlite3_bind_int(statement, SCHEMA_PARAM_ID, id);
+  BindText(statement, SCHEMA_PARAM_TYPE_NAME, schema.type_name);
+  BindText(statement, SCHEMA_PARAM_SERIALIZATION_TYPE, schema.serialization_type);
+  BindText(statement, SCHEMA_PARAM_SCHEMA_NAME, schema.schema_name);
+  BindText(statement, SCHEMA_PARAM_SCHEMA_ENCODING, schema.schema_encoding);
+  BindText(statement, SCHEMA_PARAM_SCHEMA_DATA, schema.schema_data);
+  BindText(statement, SCHEMA_PARAM_SCHEMA_HASH, schema.schema_hash);
   const int result = sqlite3_step(statement);
   sqlite3_finalize(statement);
   MW_ASSERT(result == SQLITE_DONE, "Failed to insert SQLite Schema.");
@@ -155,12 +183,12 @@ StorageChannelId SqliteStorage::RegisterChannel(
           "INSERT INTO channels VALUES(?,?,?,?,?,?)", -1,
           &statement, nullptr) == SQLITE_OK,
       "Failed to prepare SQLite Channel insert.");
-  sqlite3_bind_int(statement, 1, id);
-  sqlite3_bind_int(statement, 2, schema_id);
-  BindText(statement, 3, channel.topic.topic);
-  BindText(statement, 4, channel.topic.msg_type);
-  BindText(statement, 5, channel.topic.serialization_type);
-  BindText(statement, 6, JsonQos(channel.topic.qos));
+  sqlite3_bind_int(statement, CHANNEL_PARAM_ID, id);
+  sqlite3_bind_int(statement, CHANNEL_PARAM_SCHEMA_ID, schema_id);
+  BindText(statement, CHANNEL_PARAM_TOPIC, channel.topic.topic);
+  BindText(statement, CHANNEL_PARAM_MSG_TYPE, channel.topic.msg_type);
+  BindText(statement, CHANNEL_PARAM_SERIALIZATION_TYPE, channel.topic.serialization_type);
+  BindText(statement, CHANNEL_PARAM_QOS, JsonQos(channel.topic.qos));
   const int result = sqlite3_step(statement);
   sqlite3_finalize(statement);
   MW_ASSERT(result == SQLITE_DONE, "Failed to insert SQLite Channel.");
@@ -193,7 +221,7 @@ void SqliteStorage::Write(
   if (ShouldSplit(log_time, payload.size())) {
     current_split_reason_ =
         options_.max_bag_size > 0 &&
-                current_file_estimated_size_ + payload.size() + 64 >
+                current_file_estimated_size_ + payload.size() + MESSAGE_OVERHEAD_BYTES >
                     options_.max_bag_size
             ? "size"
             : "duration";
@@ -203,15 +231,16 @@ void SqliteStorage::Write(
 
   sqlite3_reset(insert_message_);
   sqlite3_clear_bindings(insert_message_);
-  sqlite3_bind_int(insert_message_, 1, channel_id);
+  sqlite3_bind_int(insert_message_, MESSAGE_PARAM_CHANNEL_ID, channel_id);
   sqlite3_bind_int64(
-      insert_message_, 2, static_cast<sqlite3_int64>(message.identity.sequence));
+      insert_message_, MESSAGE_PARAM_SEQUENCE,
+      static_cast<sqlite3_int64>(message.identity.sequence));
   sqlite3_bind_int64(
-      insert_message_, 3, static_cast<sqlite3_int64>(log_time));
+      insert_message_, MESSAGE_PARAM_LOG_TIME, static_cast<sqlite3_int64>(log_time));
   sqlite3_bind_int64(
-      insert_message_, 4, static_cast<sqlite3_int64>(publish_time));
+      insert_message_, MESSAGE_PARAM_PUBLISH_TIME, static_cast<sqlite3_int64>(publish_time));
   sqlite3_bind_blob64(
-      insert_message_, 5, payload.data(), payload.size(), SQLITE_TRANSIENT);
+      insert_message_, MESSAGE_PARAM_PAYLOAD, payload.data(), payload.size(), SQLITE_TRANSIENT);
   MW_ASSERT(
       sqlite3_step(insert_message_) == SQLITE_DONE,
       "Failed to insert SQLite message: {}.", sqlite3_errmsg(database_));
@@ -235,7 +264,7 @@ void SqliteStorage::Write(
         std::max(current_file_end_timestamp_, log_time);
   }
   ++current_file_message_count_;
-  current_file_estimated_size_ += payload.size() + 64;
+  current_file_estimated_size_ += payload.size() + MESSAGE_OVERHEAD_BYTES;
 }
 
 void SqliteStorage::Close() {
@@ -337,13 +366,13 @@ void SqliteStorage::RestoreDescriptors() {
     sqlite3_prepare_v2(
         database_, "INSERT INTO schemas VALUES(?,?,?,?,?,?,?)", -1,
         &statement, nullptr);
-    sqlite3_bind_int(statement, 1, id);
-    BindText(statement, 2, schema.type_name);
-    BindText(statement, 3, schema.serialization_type);
-    BindText(statement, 4, schema.schema_name);
-    BindText(statement, 5, schema.schema_encoding);
-    BindText(statement, 6, schema.schema_data);
-    BindText(statement, 7, schema.schema_hash);
+    sqlite3_bind_int(statement, SCHEMA_PARAM_ID, id);
+    BindText(statement, SCHEMA_PARAM_TYPE_NAME, schema.type_name);
+    BindText(statement, SCHEMA_PARAM_SERIALIZATION_TYPE, schema.serialization_type);
+    BindText(statement, SCHEMA_PARAM_SCHEMA_NAME, schema.schema_name);
+    BindText(statement, SCHEMA_PARAM_SCHEMA_ENCODING, schema.schema_encoding);
+    BindText(statement, SCHEMA_PARAM_SCHEMA_DATA, schema.schema_data);
+    BindText(statement, SCHEMA_PARAM_SCHEMA_HASH, schema.schema_hash);
     MW_ASSERT(sqlite3_step(statement) == SQLITE_DONE, "Cannot restore Schema.");
     sqlite3_finalize(statement);
   }
@@ -352,12 +381,13 @@ void SqliteStorage::RestoreDescriptors() {
     sqlite3_prepare_v2(
         database_, "INSERT INTO channels VALUES(?,?,?,?,?,?)", -1,
         &statement, nullptr);
-    sqlite3_bind_int(statement, 1, id);
-    sqlite3_bind_int(statement, 2, channel.schema_id);
-    BindText(statement, 3, channel.descriptor.topic.topic);
-    BindText(statement, 4, channel.descriptor.topic.msg_type);
-    BindText(statement, 5, channel.descriptor.topic.serialization_type);
-    BindText(statement, 6, JsonQos(channel.descriptor.topic.qos));
+    sqlite3_bind_int(statement, CHANNEL_PARAM_ID, id);
+    sqlite3_bind_int(statement, CHANNEL_PARAM_SCHEMA_ID, channel.schema_id);
+    BindText(statement, CHANNEL_PARAM_TOPIC, channel.descriptor.topic.topic);
+    BindText(statement, CHANNEL_PARAM_MSG_TYPE, channel.descriptor.topic.msg_type);
+    BindText(statement, CHANNEL_PARAM_SERIALIZATION_TYPE,
+             channel.descriptor.topic.serialization_type);
+    BindText(statement, CHANNEL_PARAM_QOS, JsonQos(channel.descriptor.topic.qos));
     MW_ASSERT(sqlite3_step(statement) == SQLITE_DONE, "Cannot restore Channel.");
     sqlite3_finalize(statement);
   }
@@ -394,7 +424,7 @@ bool SqliteStorage::ShouldSplit(
     return false;
   }
   if (options_.max_bag_size > 0 &&
-      current_file_estimated_size_ + payload_size + 64 >
+      current_file_estimated_size_ + payload_size + MESSAGE_OVERHEAD_BYTES >
           options_.max_bag_size) {
     return true;
   }

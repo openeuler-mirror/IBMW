@@ -66,11 +66,12 @@ class RuntimeIdLock {
   explicit RuntimeIdLock(const std::filesystem::path& path) {
     const auto directory = OpenRuntimeDirectory(path.parent_path(), false);
     fd_ = RuntimeFileDescriptor(::openat(directory.Get(), path.filename().c_str(),
-        O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0600));
+        O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, PRIVATE_FILE_MODE));
     MW_ASSERT(fd_.Get() >= 0, "Failed to open Runtime ID lock '{}'.", path.string());
     struct stat status {};
     MW_ASSERT(::fstat(fd_.Get(), &status) == 0 && S_ISREG(status.st_mode) &&
-                  status.st_uid == ::geteuid() && (status.st_mode & 077) == 0 &&
+                  status.st_uid == ::geteuid() &&
+                  (status.st_mode & GROUP_OTHER_PERMISSION_BITS) == 0 &&
                   status.st_nlink == 1,
               "Unsafe Runtime ID lock '{}'.", path.string());
     // Bounded: a stuck or stopped lock holder must not hang Shutdown().
@@ -247,7 +248,8 @@ void RuntimeGraphAgent::Initialize() {
         std::filesystem::perm_options::replace);
     // Idle control traffic must not time out accept() and stop the service.
     // Apply request I/O deadlines only to accepted sockets in Serve().
-    MW_ASSERT(::listen(fd, 16) == 0, "Failed to listen on Runtime Agent socket.");
+    constexpr int LISTEN_BACKLOG = 16;
+    MW_ASSERT(::listen(fd, LISTEN_BACKLOG) == 0, "Failed to listen on Runtime Agent socket.");
     WriteRuntimeRegistration(registration, registration_path_);
   } catch (...) {
     const int fd = server_fd_.exchange(-1);
@@ -362,8 +364,9 @@ void RuntimeGraphAgent::ReportDroppedClient(std::string_view reason) {
 void RuntimeGraphAgent::HandleClient(int client_fd) {
   nlohmann::json response;
   try {
+    constexpr size_t RECV_BUFFER_SIZE = 4096;
     std::string request_data;
-    std::array<char, 4096> buffer{};
+    std::array<char, RECV_BUFFER_SIZE> buffer{};
     const auto deadline = std::chrono::steady_clock::now() + kRuntimeRequestTimeout;
     bool complete = false;
     while (!complete && request_data.size() < kRuntimeMaxControlMessage) {

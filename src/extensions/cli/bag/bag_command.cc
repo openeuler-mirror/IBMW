@@ -81,6 +81,15 @@ using ibmw::runtime::core::topic_io::UnixRuntimeTapClient;
 
 namespace {
 
+constexpr int BITS_PER_BYTE = 8;
+constexpr size_t CDR_CLOCK_SEC_OFFSET = 4;
+constexpr size_t CDR_CLOCK_NANOSEC_OFFSET = 8;
+constexpr size_t CDR_CLOCK_PAYLOAD_BYTES = 12;
+constexpr int MIN_BAG_ARGC = 2;
+constexpr int EXIT_USAGE_ERROR = 2;
+constexpr double NS_PER_SECOND = 1000000000.0;
+constexpr std::chrono::milliseconds STOP_POLL_INTERVAL(20);
+
 std::atomic<bool> g_stop_requested{false};
 std::atomic<bool> g_snapshot_requested{false};
 std::atomic<bool> g_pause_toggle_requested{false};
@@ -537,13 +546,14 @@ InfoCliOptions ParseInfoOptions(int argc, const char* const* argv) {
 }
 
 void ParseRemap(std::string_view value, PlayCliOptions& options) {
-  const auto separator = value.find(":=");
+  constexpr std::string_view REMAP_SEPARATOR = ":=";
+  const auto separator = value.find(REMAP_SEPARATOR);
   MW_ASSERT(
       separator != std::string_view::npos && separator != 0 &&
-          separator + 2 < value.size(),
+          separator + REMAP_SEPARATOR.size() < value.size(),
       "Remap '{}' must use from:=to syntax.", value);
   const std::string from(value.substr(0, separator));
-  const std::string to(value.substr(separator + 2));
+  const std::string to(value.substr(separator + REMAP_SEPARATOR.size()));
   MW_ASSERT(
       options.remaps.emplace(from, to).second,
       "Topic '{}' is remapped more than once.", from);
@@ -832,16 +842,12 @@ ConvertCliOptions ParseConvertOptions(int argc, const char* const* argv) {
 
 uint32_t ReadClockUint32(const char* data, bool little_endian) {
   const auto* bytes = reinterpret_cast<const unsigned char*>(data);
-  if (little_endian) {
-    return static_cast<uint32_t>(bytes[0]) |
-           (static_cast<uint32_t>(bytes[1]) << 8) |
-           (static_cast<uint32_t>(bytes[2]) << 16) |
-           (static_cast<uint32_t>(bytes[3]) << 24);
+  uint32_t value = 0;
+  for (size_t index = 0; index < sizeof(uint32_t); ++index) {
+    const size_t significance = little_endian ? index : sizeof(uint32_t) - 1 - index;
+    value |= static_cast<uint32_t>(bytes[index]) << (significance * BITS_PER_BYTE);
   }
-  return (static_cast<uint32_t>(bytes[0]) << 24) |
-         (static_cast<uint32_t>(bytes[1]) << 16) |
-         (static_cast<uint32_t>(bytes[2]) << 8) |
-         static_cast<uint32_t>(bytes[3]);
+  return value;
 }
 
 std::optional<uint64_t> ExtractSimTime(
@@ -872,16 +878,16 @@ std::optional<uint64_t> ExtractSimTime(
   }
   if ((message.topic.serialization_type == "cdr" ||
        message.topic.serialization_type == "ros2") &&
-      payload.size() >= 12) {
+      payload.size() >= CDR_CLOCK_PAYLOAD_BYTES) {
     const uint16_t encapsulation =
         (static_cast<uint16_t>(static_cast<unsigned char>(payload[0])) << 8) |
         static_cast<unsigned char>(payload[1]);
     const bool little_endian = encapsulation == 0x0001 ||
                                encapsulation == 0x0003;
     const int32_t seconds = static_cast<int32_t>(
-        ReadClockUint32(payload.data() + 4, little_endian));
+        ReadClockUint32(payload.data() + CDR_CLOCK_SEC_OFFSET, little_endian));
     const uint32_t nanoseconds =
-        ReadClockUint32(payload.data() + 8, little_endian);
+        ReadClockUint32(payload.data() + CDR_CLOCK_NANOSEC_OFFSET, little_endian);
     if (seconds < 0 || nanoseconds >= 1000000000u) {
       return std::nullopt;
     }
@@ -1172,8 +1178,9 @@ bool SupportsDdsSerializedPlayback(const BagChannelInfo& channel) {
 
 std::string ExactTopicRegex(std::string_view topic) {
   constexpr std::string_view special = R"(\.^$|()[]*+?{})";
+  constexpr size_t ESCAPED_CHAR_EXPANSION = 2;
   std::string result;
-  result.reserve(topic.size() * 2);
+  result.reserve(topic.size() * ESCAPED_CHAR_EXPANSION);
   for (const char value : topic) {
     if (special.find(value) != std::string_view::npos) {
       result.push_back('\\');
@@ -1621,8 +1628,9 @@ class PlayerOwnedPublisherRegistry {
 std::string FormatDuration(uint64_t nanoseconds) {
   const uint64_t seconds = nanoseconds / 1000000000ULL;
   const uint64_t remainder = nanoseconds % 1000000000ULL;
+  constexpr int NANOSECOND_DIGITS = 9;
   std::ostringstream output;
-  output << seconds << '.' << std::setw(9) << std::setfill('0') << remainder
+  output << seconds << '.' << std::setw(NANOSECOND_DIGITS) << std::setfill('0') << remainder
          << 's';
   return output.str();
 }
@@ -1839,7 +1847,8 @@ class KeyboardControlGuard {
             .fd = STDIN_FILENO,
             .events = POLLIN,
             .revents = 0};
-        if (::poll(&descriptor, 1, 100) <= 0 ||
+        constexpr int STDIN_POLL_TIMEOUT_MS = 100;
+        if (::poll(&descriptor, 1, STDIN_POLL_TIMEOUT_MS) <= 0 ||
             (descriptor.revents & POLLIN) == 0) {
           continue;
         }
@@ -1883,7 +1892,7 @@ int RunPlay(int argc, const char* const* argv) {
           .expected_storage_id = options.storage_id,
           .storage_config_file = options.storage_config_file});
   MW_ASSERT(
-      options.start_offset_seconds * 1000000000.0 <=
+      options.start_offset_seconds * NS_PER_SECOND <=
           static_cast<double>(reader->Info().Duration()),
       "Playback start offset is outside the bag duration.");
 
@@ -1963,7 +1972,8 @@ int RunPlay(int argc, const char* const* argv) {
     }
     player_engine_guard->SetFuture(
         player_engine_guard->Get().AsyncStart());
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    constexpr std::chrono::milliseconds PLAYER_START_SETTLE_TIME(200);
+    std::this_thread::sleep_for(PLAYER_START_SETTLE_TIME);
   }
 
   PlayerControl control(options.start_paused);
@@ -1984,7 +1994,7 @@ int RunPlay(int argc, const char* const* argv) {
         control.Stop();
         break;
       }
-      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      std::this_thread::sleep_for(STOP_POLL_INTERVAL);
     }
   });
 
@@ -2433,7 +2443,7 @@ int RunRecord(int argc, const char* const* argv) {
 extern "C" int IbmwRunBagCommand(int argc, const char* const* argv) {
   using namespace ibmw::extensions::record_playback_extension;
   try {
-    if (argc < 2 || std::string_view(argv[1]) == "help" ||
+    if (argc < MIN_BAG_ARGC || std::string_view(argv[1]) == "help" ||
         std::string_view(argv[1]) == "--help" ||
         std::string_view(argv[1]) == "-h") {
       PrintBagUsage();
@@ -2453,7 +2463,7 @@ extern "C" int IbmwRunBagCommand(int argc, const char* const* argv) {
       return RunConvert(argc, argv);
     }
     std::cerr << "Unknown ibmw bag command '" << command << "'.\n";
-    return 2;
+    return EXIT_USAGE_ERROR;
   } catch (const std::exception& error) {
     std::cerr << "ibmw bag failed: " << error.what() << '\n';
     return 1;

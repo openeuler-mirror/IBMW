@@ -24,6 +24,9 @@
 namespace ibmw::samples::transport_benchmark::iox_loan_v2 {
 
 namespace {
+// Latency sample reserve: expected count plus 20% (expected / 5) plus a fixed slack.
+constexpr size_t RESERVE_HEADROOM_DIVISOR = 5;
+constexpr size_t RESERVE_SLACK = 64;
 // MUST exactly match publisher_module.cc.
 constexpr std::string_view kTopic = "iox_bench_loan_v2_topic";
 
@@ -43,7 +46,7 @@ bool SubscriberModule::Setup(ibmw::Runtime core) {
   // amortised O(1) without vector reallocation skewing tail latency.
   size_t expected = static_cast<size_t>(opts_.duration_sec) *
                     static_cast<size_t>(opts_.hz);
-  stats_.Reserve(expected + expected / 5 + 64);
+  stats_.Reserve(expected + expected / RESERVE_HEADROOM_DIVISOR + RESERVE_SLACK);
 
   // Resolve the subscriber once. The transport bus de-dups on topic
   // name, so every per-type AttachBytes() below shares the same

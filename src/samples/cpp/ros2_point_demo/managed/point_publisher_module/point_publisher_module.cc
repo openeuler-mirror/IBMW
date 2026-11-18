@@ -17,6 +17,16 @@
 
 namespace ibmw::examples::ros2_point_demo {
 
+namespace {
+// The published point starts at START and moves by STEP per message.
+constexpr double START_X = 1.0;
+constexpr double START_Y = 2.0;
+constexpr double START_Z = 3.0;
+constexpr double STEP_X = 0.1;
+constexpr double STEP_Y = 0.2;
+constexpr double STEP_Z = 0.3;
+}  // namespace
+
 bool PointPublisherModule::Setup(ibmw::Runtime core) {
   core_ = core;
 
@@ -61,9 +71,9 @@ void PointPublisherModule::PublishLoop() {
   while (running_) {
     // 创建ROS2 Point消息 (Plain类型)
     geometry_msgs::msg::Point msg;
-    msg.x = 1.0 + publish_count_ * 0.1;
-    msg.y = 2.0 + publish_count_ * 0.2;
-    msg.z = 3.0 + publish_count_ * 0.3;
+    msg.x = START_X + publish_count_ * STEP_X;
+    msg.y = START_Y + publish_count_ * STEP_Y;
+    msg.z = START_Z + publish_count_ * STEP_Z;
 
     // 发布消息
     ibmw::ros2::transport::Send(

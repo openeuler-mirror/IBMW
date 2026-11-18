@@ -29,6 +29,12 @@
 
 namespace ibmw::examples::cpp::ros2_rpc::benchmark_rpc_client_module {
 
+namespace {
+constexpr double NS_PER_US = 1000.0;
+// Deadline of one RosTestRpc call.
+constexpr std::chrono::seconds RPC_TIMEOUT{3};
+}  // namespace
+
 std::vector<uint8_t> GenerateRandomString(int min_length, int max_length) {
   static constexpr std::string_view kChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
   srand(time(nullptr));
@@ -207,7 +213,7 @@ co::Task<void> BenchmarkRpcClientModule::WaitForServiceServer() {
 
     // call rpc
     auto ctx_ptr = access_->NewContextSharedPtr();
-    ctx_ptr->SetTimeout(std::chrono::seconds(3));
+    ctx_ptr->SetTimeout(RPC_TIMEOUT);
 
     auto status = co_await access_->RosTestRpc(ctx_ptr, req, rsp);
 
@@ -303,12 +309,12 @@ p999 latency: {} us
         total_time_ms,
         correct_count,
         error_rate,
-        min_latency / 1000.0,
-        max_latency / 1000.0,
-        avg_latency / 1000.0,
-        p90_latency / 1000.0,
-        p99_latency / 1000.0,
-        p999_latency / 1000.0);
+        min_latency / NS_PER_US,
+        max_latency / NS_PER_US,
+        avg_latency / NS_PER_US,
+        p90_latency / NS_PER_US,
+        p99_latency / NS_PER_US,
+        p999_latency / NS_PER_US);
   } else {
     MW_INFO(
         R"str(Benchmark plan {} completed, report:
@@ -337,12 +343,12 @@ p999 latency: {} us
         correct_count,
         error_rate,
         qps,
-        min_latency / 1000.0,
-        max_latency / 1000.0,
-        avg_latency / 1000.0,
-        p90_latency / 1000.0,
-        p99_latency / 1000.0,
-        p999_latency / 1000.0);
+        min_latency / NS_PER_US,
+        max_latency / NS_PER_US,
+        avg_latency / NS_PER_US,
+        p90_latency / NS_PER_US,
+        p99_latency / NS_PER_US,
+        p999_latency / NS_PER_US);
   }
 
   co_return;
@@ -369,7 +375,7 @@ co::Task<void> BenchmarkRpcClientModule::StartFixedFreqPlan(
       break;
 
     auto ctx_ptr = access_->NewContextSharedPtr();
-    ctx_ptr->SetTimeout(std::chrono::seconds(3));
+    ctx_ptr->SetTimeout(RPC_TIMEOUT);
 
     auto task_start_time = std::chrono::steady_clock::now();
     auto status = co_await access_->RosTestRpc(ctx_ptr, req, rsp);
@@ -409,7 +415,7 @@ co::Task<void> BenchmarkRpcClientModule::StartBenchPlan(
       break;
 
     auto ctx_ptr = access_->NewContextSharedPtr();
-    ctx_ptr->SetTimeout(std::chrono::seconds(3));
+    ctx_ptr->SetTimeout(RPC_TIMEOUT);
 
     auto task_start_time = std::chrono::steady_clock::now();
     auto status = co_await access_->RosTestRpc(ctx_ptr, req, rsp);

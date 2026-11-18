@@ -91,9 +91,11 @@ std::string MakePodRegistrationKey(std::string_view msg_type,
                                    std::string_view topic_name,
                                    std::string_view pkg_path,
                                    std::string_view module_name) {
+  // Room for the "<size>:" prefix of each of the four components.
+  constexpr size_t LENGTH_PREFIXES_RESERVE = 48;
   std::string key;
   key.reserve(msg_type.size() + topic_name.size() + pkg_path.size() +
-              module_name.size() + 48);
+              module_name.size() + LENGTH_PREFIXES_RESERVE);
   AppendPodKeyComponent(key, msg_type);
   AppendPodKeyComponent(key, topic_name);
   AppendPodKeyComponent(key, pkg_path);

@@ -40,6 +40,11 @@ namespace ibmw::examples::dds_native_demo {
  *   int64_t timestamp   - milliseconds since epoch
  */
 struct HelloMsg {
+  // CDR member ids, in field order.
+  static constexpr uint32_t ID_MEMBER_ID = 0;
+  static constexpr uint32_t MESSAGE_MEMBER_ID = 1;
+  static constexpr uint32_t TIMESTAMP_MEMBER_ID = 2;
+
   uint64_t id = 0;
   std::string message;
   int64_t timestamp = 0;
@@ -73,16 +78,17 @@ inline size_t calculate_serialized_size(
     CdrSizeCalculator& calculator,
     const ibmw::examples::dds_native_demo::HelloMsg& data,
     size_t& current_alignment) {
+  using ibmw::examples::dds_native_demo::HelloMsg;
   size_t total = 0;
   // id: uint64_t (8 bytes, 8-byte aligned)
   total += calculator.calculate_member_serialized_size(
-      MemberId(0), data.id, current_alignment);
+      MemberId(HelloMsg::ID_MEMBER_ID), data.id, current_alignment);
   // message: string (4-byte length + chars + null)
   total += calculator.calculate_member_serialized_size(
-      MemberId(1), data.message, current_alignment);
+      MemberId(HelloMsg::MESSAGE_MEMBER_ID), data.message, current_alignment);
   // timestamp: int64_t (8 bytes, 8-byte aligned)
   total += calculator.calculate_member_serialized_size(
-      MemberId(2), data.timestamp, current_alignment);
+      MemberId(HelloMsg::TIMESTAMP_MEMBER_ID), data.timestamp, current_alignment);
   return total;
 }
 

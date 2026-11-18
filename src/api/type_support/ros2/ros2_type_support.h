@@ -207,7 +207,7 @@ class ROS2TypeSupport : public eprosima::fastdds::dds::TopicDataType {
     if constexpr (std::is_trivially_copyable_v<ROS2MsgType>) {
       // Plain loans hand out the in-memory layout: DdsTransportDriver copies
       // type_size - 4 bytes of the struct.
-      if (is_plain_) return 4 + sizeof(ROS2MsgType);
+      if (is_plain_) return CDR_ENCAPSULATION_SIZE + sizeof(ROS2MsgType);
     }
     // The CDR layout differs from the in-memory one (alignment, padding, wide
     // chars), so serialized payloads use the generated bound.

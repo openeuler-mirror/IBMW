@@ -595,12 +595,15 @@ def _gen_ros2_rpc_client_markerized_typesupport(
 
     helper_block = f"""template <typename SelfT>
 inline void _ibmw_ros2_rpc_client_loop_body_impl(SelfT* self) {{
+  constexpr int MS_PER_SECOND = 1000;
+  // Deadline of one service call.
+  constexpr std::chrono::seconds CALL_TIMEOUT{{3}};
   MW_INFO("Start RpcLoop.");
 
   uint32_t count = 0;
   while (self->run_flag_) {{
     std::this_thread::sleep_for(
-        std::chrono::milliseconds(static_cast<uint32_t>(1000 / self->rpc_frq_)));
+        std::chrono::milliseconds(static_cast<uint32_t>(MS_PER_SECOND / self->rpc_frq_)));
     count++;
 
     MW_INFO("Loop count : {{}} -------------------------", count);
@@ -613,7 +616,7 @@ inline void _ibmw_ros2_rpc_client_loop_body_impl(SelfT* self) {{
     {request_end}
 
     auto ctx_ptr = self->access_->NewContextSharedPtr();
-    ctx_ptr->SetTimeout(std::chrono::seconds(3));
+    ctx_ptr->SetTimeout(CALL_TIMEOUT);
 
     MW_INFO("start new service call. req:\\n{{}}", {pkg}::srv::to_yaml(req));
 

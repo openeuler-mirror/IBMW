@@ -61,6 +61,76 @@ constexpr std::string_view kV2Capability = "dds.ordinary.nonplain.single_driver.
 constexpr std::string_view kV2Workload = "dds.ordinary.nonplain.single_driver.sync_callback";
 constexpr std::string_view kV2Contract = "mw_perf.p0a_contract.v8";
 constexpr std::string_view kV2ContractSha = "c8f76997156ecd6e608f0d5d4a0d756d3e5748e8b21c67895936ee004a614575";
+constexpr unsigned WORD_BITS = 32;
+constexpr int BITS_PER_BYTE = 8;
+constexpr int BYTES_PER_WORD = 4;
+constexpr size_t SHA256_BLOCK_BYTES = 64;
+constexpr int SHA256_MESSAGE_WORDS = 16;
+constexpr int SHA256_ROUNDS = 64;
+constexpr int SHA256_SCHEDULE_LAG = 7;
+constexpr int SHA256_STATE_WORDS = 8;
+constexpr size_t SHA256_LENGTH_OFFSET = 56;
+constexpr int SHA256_LENGTH_BYTES = 8;
+constexpr int HEX_CHARS_PER_WORD = 8;
+constexpr size_t SHA256_DIGEST_HEX_CHARS = 64;
+constexpr int HEX_CHARS_PER_BYTE = 2;
+constexpr int NONCE_BYTES = 16;
+constexpr size_t MAX_IDENTIFIER_CHARS = 128;
+constexpr size_t MAX_ENV_NAME_CHARS = 128;
+constexpr size_t MAX_ENV_ENTRIES = 128;
+constexpr size_t MAX_ENV_BYTES = 65536;
+constexpr size_t MAX_CONTRACT_STRING_CHARS = 4096;
+constexpr size_t MAX_COMMAND_ARGS = 4096;
+constexpr size_t MAX_COMMAND_BYTES = 1024 * 1024;
+constexpr size_t MAX_TOKEN_CHARS = 32;
+constexpr size_t MIN_ABSOLUTE_PATH_CHARS = 2;
+constexpr size_t STAGE_SEQUENCE_DIGITS = 8;
+constexpr uint64_t MAX_TIMEOUT_MS = 86400000;
+constexpr uint64_t MAX_PHASE_TIMEOUT_MS = 300000;
+constexpr size_t RUNTIME_IMAGE_FIELDS = 5;
+constexpr size_t IMAGE_FIELD_SOURCE = 2;
+constexpr size_t IMAGE_FIELD_PATH = 3;
+constexpr size_t IMAGE_FIELD_SHA = 4;
+constexpr size_t V2_RUNTIME_IMAGE_COUNT = 5;
+// /proc/<pid>/stat: fields after "comm) " start at field 3; ppid is field 4, starttime field 22.
+constexpr size_t PROC_STAT_COMM_SUFFIX_CHARS = 2;
+constexpr int PROC_STAT_FIRST_FIELD = 3;
+constexpr int PROC_STAT_PPID_FIELD = 4;
+constexpr int PROC_STAT_START_TIME_FIELD = 22;
+constexpr size_t MAPS_PERMISSION_EXEC_INDEX = 2;
+constexpr long FALLBACK_OPEN_MAX = 65536;
+constexpr long MAX_FDS_TO_CLOSE = 1048576;
+constexpr mode_t GROUP_WORLD_WRITE_BITS = 022;
+constexpr mode_t GROUP_WORLD_ACCESS_BITS = 077;
+constexpr mode_t ANY_EXECUTE_BITS = 0111;
+constexpr mode_t PRIVATE_DIRECTORY_MODE = 0700;
+// ustar header layout (POSIX.1-1988).
+constexpr size_t TAR_BLOCK_SIZE = 512;
+constexpr size_t TAR_END_OF_ARCHIVE_BYTES = 2 * TAR_BLOCK_SIZE;
+constexpr size_t TAR_NAME_MAX_CHARS = 99;
+constexpr size_t TAR_MODE_OFFSET = 100;
+constexpr size_t TAR_UID_OFFSET = 108;
+constexpr size_t TAR_GID_OFFSET = 116;
+constexpr size_t TAR_SIZE_OFFSET = 124;
+constexpr size_t TAR_MTIME_OFFSET = 136;
+constexpr size_t TAR_CHECKSUM_OFFSET = 148;
+constexpr size_t TAR_CHECKSUM_NUL_OFFSET = 154;
+constexpr size_t TAR_CHECKSUM_SPACE_OFFSET = 155;
+constexpr size_t TAR_TYPEFLAG_OFFSET = 156;
+constexpr size_t TAR_MAGIC_OFFSET = 257;
+constexpr size_t TAR_MAGIC_LENGTH = 5;
+constexpr size_t TAR_VERSION_OFFSET = TAR_MAGIC_OFFSET + TAR_MAGIC_LENGTH + 1;
+constexpr size_t TAR_VERSION_LENGTH = 2;
+constexpr size_t TAR_SHORT_FIELD_SIZE = 8;
+constexpr size_t TAR_LONG_FIELD_SIZE = 12;
+constexpr uint64_t TAR_MEMBER_MODE = 0600;
+constexpr size_t COPY_BUFFER_BYTES = 65536;
+constexpr int EXIT_SETUP_FAILURE = 2;
+constexpr int CHILD_EXIT_SETUP_FAILED = 126;
+constexpr int CHILD_EXIT_EXEC_FAILED = 127;
+constexpr int START_TICKS_ATTEMPTS = 100;
+constexpr std::chrono::milliseconds REAP_POLL_INTERVAL(5);
+constexpr std::chrono::milliseconds SCAN_SETTLE_DELAY(20);
 using Deadline = std::chrono::steady_clock::time_point;
 volatile sig_atomic_t g_forwarded_signal = 0;
 bool g_protocol_v2 = false;
@@ -82,11 +152,11 @@ struct Sha256
   uint32_t h[8]{0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
                 0x5be0cd19};
   uint64_t bits = 0;
-  std::array<unsigned char, 64> buf{};
+  std::array<unsigned char, SHA256_BLOCK_BYTES> buf{};
   size_t used = 0;
   static uint32_t R(uint32_t x, unsigned n)
   {
-    return (x >> n) | (x << (32 - n));
+    return (x >> n) | (x << (WORD_BITS - n));
   }
   void Block(const unsigned char* p)
   {
@@ -107,21 +177,23 @@ struct Sha256
       0x682e6ff3,
       0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
       0xc67178f2};
-    uint32_t w[64];
-    for (int i = 0; i < 16; ++i)
+    uint32_t w[SHA256_ROUNDS];
+    for (int i = 0; i < SHA256_MESSAGE_WORDS; ++i)
     {
-      w[i] =
-        (uint32_t(p[i * 4]) <<
-          24) | (uint32_t(p[i * 4 + 1]) << 16) | (uint32_t(p[i * 4 + 2]) << 8) | p[i * 4 + 3];
+      w[i] = 0;
+      for (int byte = 0; byte < BYTES_PER_WORD; ++byte)
+      {
+        w[i] = (w[i] << BITS_PER_BYTE) | p[i * BYTES_PER_WORD + byte];
+      }
     }
-    for (int i = 16; i < 64; ++i)
+    for (int i = SHA256_MESSAGE_WORDS; i < SHA256_ROUNDS; ++i)
     {
       uint32_t a = R(w[i - 15], 7) ^ R(w[i - 15], 18) ^ (w[i - 15] >> 3),
                b = R(w[i - 2], 17) ^ R(w[i - 2], 19) ^ (w[i - 2] >> 10);
-      w[i] = w[i - 16] + a + w[i - 7] + b;
+      w[i] = w[i - SHA256_MESSAGE_WORDS] + a + w[i - SHA256_SCHEDULE_LAG] + b;
     }
     uint32_t a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], q = h[7];
-    for (int i = 0; i < 64; ++i)
+    for (int i = 0; i < SHA256_ROUNDS; ++i)
     {
       uint32_t s1 = R(e, 6) ^ R(e, 11) ^ R(e, 25), ch = (e & f) ^ (~e & g),
                t1 = q + s1 + ch + k[i] + w[i], s0 = R(a, 2) ^ R(a, 13) ^ R(a, 22),
@@ -135,27 +207,24 @@ struct Sha256
       b = a;
       a = t1 + t2;
     }
-    h[0] += a;
-    h[1] += b;
-    h[2] += c;
-    h[3] += d;
-    h[4] += e;
-    h[5] += f;
-    h[6] += g;
-    h[7] += q;
+    const uint32_t working[SHA256_STATE_WORDS] = {a, b, c, d, e, f, g, q};
+    for (int i = 0; i < SHA256_STATE_WORDS; ++i)
+    {
+      h[i] += working[i];
+    }
   }
   void Add(const void* data, size_t n)
   {
     auto*p = static_cast<const unsigned char*>(data);
-    bits += uint64_t(n) * 8;
+    bits += uint64_t(n) * BITS_PER_BYTE;
     while (n)
     {
-      size_t z = std::min(n, 64 - used);
+      size_t z = std::min(n, SHA256_BLOCK_BYTES - used);
       memcpy(buf.data() + used, p, z);
       used += z;
       p += z;
       n -= z;
-      if (used == 64)
+      if (used == SHA256_BLOCK_BYTES)
       {
         Block(buf.data());
         used = 0;
@@ -168,22 +237,22 @@ struct Sha256
     unsigned char one = 0x80;
     Add(&one, 1);
     unsigned char zero = 0;
-    while (used != 56)
+    while (used != SHA256_LENGTH_OFFSET)
     {
       Add(&zero, 1);
     }
-    unsigned char len[8];
-    for (int i = 0; i < 8; ++i)
+    unsigned char len[SHA256_LENGTH_BYTES];
+    for (int i = 0; i < SHA256_LENGTH_BYTES; ++i)
     {
-      len[7 - i] = static_cast<unsigned char>(nbits >> (i * 8));
+      len[SHA256_LENGTH_BYTES - 1 - i] = static_cast<unsigned char>(nbits >> (i * BITS_PER_BYTE));
     }
-    Add(len, 8);
-    char out[65];
-    for (int i = 0; i < 8; ++i)
+    Add(len, SHA256_LENGTH_BYTES);
+    char out[SHA256_DIGEST_HEX_CHARS + 1];
+    for (int i = 0; i < SHA256_STATE_WORDS; ++i)
     {
-      snprintf(out + i * 8, 9, "%08x", h[i]);
+      snprintf(out + i * HEX_CHARS_PER_WORD, HEX_CHARS_PER_WORD + 1, "%08x", h[i]);
     }
-    return std::string(out, 64);
+    return std::string(out, SHA256_DIGEST_HEX_CHARS);
   }
 };
 
@@ -301,7 +370,7 @@ bool Ascii(const std::string& s, size_t maximum)
 }
 bool SafeId(const std::string& s)
 {
-  if (!Ascii(s, 128))
+  if (!Ascii(s, MAX_IDENTIFIER_CHARS))
   {
     return false;
   }
@@ -317,13 +386,13 @@ bool SafeId(const std::string& s)
 }
 bool Hex64(const std::string&s)
 {
-  return s.size() == 64 && std::all_of(s.begin(), s.end(), [](char c){
+  return s.size() == SHA256_DIGEST_HEX_CHARS && std::all_of(s.begin(), s.end(), [](char c){
       return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
     });
 }
 bool EnvName(const std::string&s)
 {
-  if (!Ascii(s, 128) || (!isalpha(static_cast<unsigned char>(s[0])) && s[0] != '_'))
+  if (!Ascii(s, MAX_ENV_NAME_CHARS) || (!isalpha(static_cast<unsigned char>(s[0])) && s[0] != '_'))
   {
     return false;
   }
@@ -396,7 +465,7 @@ bool Parse(int argc, char**argv, Request*r, std::string*why)
   for (int i = 1; i < argc; ++i)
   {
     std::string a = argv[i];
-    if (!Ascii(a, 4096))
+    if (!Ascii(a, MAX_CONTRACT_STRING_CHARS))
     {
       *why = "invalid_contract_string";
       return false;
@@ -404,7 +473,7 @@ bool Parse(int argc, char**argv, Request*r, std::string*why)
     if (command)
     {
       bytes += a.size() + 1;
-      if (r->argv.size() >= 4096 || bytes > 1024 * 1024)
+      if (r->argv.size() >= MAX_COMMAND_ARGS || bytes > MAX_COMMAND_BYTES)
       {
         *why = "invalid_command_size";
         return false;
@@ -419,7 +488,7 @@ bool Parse(int argc, char**argv, Request*r, std::string*why)
     }
     if (a == "--env")
     {
-      if (++i == argc || !Ascii(argv[i], 4096))
+      if (++i == argc || !Ascii(argv[i], MAX_CONTRACT_STRING_CHARS))
       {
         *why = "missing_env_name";
         return false;
@@ -442,7 +511,7 @@ bool Parse(int argc, char**argv, Request*r, std::string*why)
       *why = "unknown_option";
       return false;
     }
-    if (!Ascii(v, 4096))
+    if (!Ascii(v, MAX_CONTRACT_STRING_CHARS))
     {
       *why = "invalid_contract_string";
       return false;
@@ -497,7 +566,7 @@ bool Parse(int argc, char**argv, Request*r, std::string*why)
     }
     else if (a == "--timeout-ms")
     {
-      if (!ParseU64(v, &r->timeout) || r->timeout < 1 || r->timeout > 86400000)
+      if (!ParseU64(v, &r->timeout) || r->timeout < 1 || r->timeout > MAX_TIMEOUT_MS)
       {
         *why = "invalid_timeout";
         return false;
@@ -513,13 +582,13 @@ bool Parse(int argc, char**argv, Request*r, std::string*why)
     else if (a == "--trust-registration-sha256") r->trust_registration_sha = v;
     else if (a == "--workload-id") r->workload = v;
     else if (a == "--ready-timeout-ms") {
-      if (!ParseU64(v, &r->ready_timeout) || r->ready_timeout < 1 || r->ready_timeout > 300000) { *why = "invalid_ready_timeout"; return false; }
+      if (!ParseU64(v, &r->ready_timeout) || r->ready_timeout < 1 || r->ready_timeout > MAX_PHASE_TIMEOUT_MS) { *why = "invalid_ready_timeout"; return false; }
     }
     else if (a == "--completion-timeout-ms") {
-      if (!ParseU64(v, &r->completion_timeout) || r->completion_timeout < 1 || r->completion_timeout > 300000) { *why = "invalid_completion_timeout"; return false; }
+      if (!ParseU64(v, &r->completion_timeout) || r->completion_timeout < 1 || r->completion_timeout > MAX_PHASE_TIMEOUT_MS) { *why = "invalid_completion_timeout"; return false; }
     }
     else if (a == "--runtime-image") {
-      std::array<std::string, 5> parts{};
+      std::array<std::string, RUNTIME_IMAGE_FIELDS> parts{};
       size_t begin = 0;
       for (size_t n = 0; n < parts.size(); ++n) {
         size_t end = v.find('|', begin);
@@ -528,9 +597,14 @@ bool Parse(int argc, char**argv, Request*r, std::string*why)
         parts[n] = v.substr(begin, end == std::string::npos ? end : end - begin);
         begin = end == std::string::npos ? v.size() : end + 1;
       }
-      if (!SafeId(parts[0]) || !SafeId(parts[1]) || (parts[2] != "exe" && parts[2] != "maps") ||
-          parts[3].empty() || !Hex64(parts[4])) { *why = "invalid_runtime_image"; return false; }
-      r->images.push_back({parts[0], parts[1], parts[2], parts[3], parts[4], -1, {}});
+      if (!SafeId(parts[0]) || !SafeId(parts[1]) ||
+          (parts[IMAGE_FIELD_SOURCE] != "exe" && parts[IMAGE_FIELD_SOURCE] != "maps") ||
+          parts[IMAGE_FIELD_PATH].empty() || !Hex64(parts[IMAGE_FIELD_SHA])) {
+        *why = "invalid_runtime_image";
+        return false;
+      }
+      r->images.push_back({parts[0], parts[1], parts[IMAGE_FIELD_SOURCE], parts[IMAGE_FIELD_PATH],
+                           parts[IMAGE_FIELD_SHA], -1, {}});
     }
     else
     {
@@ -580,7 +654,7 @@ bool Parse(int argc, char**argv, Request*r, std::string*why)
         r->cap != kV2Capability || r->contract != kV2Contract ||
         r->contract_sha != kV2ContractSha || r->workload != kV2Workload ||
         !SafeId(r->trust_registration) || !Hex64(r->trust_registration_sha) ||
-        r->images.size() != 5 || !r->exact || r->mode != "full") {
+        r->images.size() != V2_RUNTIME_IMAGE_COUNT || !r->exact || r->mode != "full") {
       *why = r->role != kV2Role ? "unsupported_role" :
         (r->fault != "none" ? "unsupported_fault_role" : "v2_contract_binding_mismatch");
       return false;
@@ -606,7 +680,7 @@ bool Parse(int argc, char**argv, Request*r, std::string*why)
       return false;
     }
   }
-  if (r->env.size() > 128)
+  if (r->env.size() > MAX_ENV_ENTRIES)
   {
     *why = "invalid_env_allowlist";
     return false;
@@ -626,7 +700,7 @@ bool Parse(int argc, char**argv, Request*r, std::string*why)
                 0) == 0 ||
         name.rfind("IBMW_",
                  0) == 0 || !names.insert(name).second || v == nullptr ||
-        !Ascii(v, 4096) || (env_bytes += name.size() + strlen(v) + 1) > 65536)
+        !Ascii(v, MAX_CONTRACT_STRING_CHARS) || (env_bytes += name.size() + strlen(v) + 1) > MAX_ENV_BYTES)
     {
       *why = "invalid_env_allowlist";
       return false;
@@ -694,15 +768,15 @@ bool ProcStart(pid_t pid, uint64_t*out)
   {
     return false;
   }
-  std::istringstream in(s.substr(p + 2));
+  std::istringstream in(s.substr(p + PROC_STAT_COMM_SUFFIX_CHARS));
   std::string x;
-  for (int field = 3; field <= 22; ++field)
+  for (int field = PROC_STAT_FIRST_FIELD; field <= PROC_STAT_START_TIME_FIELD; ++field)
   {
     if (!(in >> x))
     {
       return false;
     }
-    if (field == 22)
+    if (field == PROC_STAT_START_TIME_FIELD)
     {
       return ParseU64(x, out);
     }
@@ -768,17 +842,17 @@ bool ProcIdentity(pid_t pid, ProcessIdentity*out)
   {
     return false;
   }
-  std::istringstream in(s.substr(p + 2));
+  std::istringstream in(s.substr(p + PROC_STAT_COMM_SUFFIX_CHARS));
   std::string value;
   pid_t parent = -1;
   uint64_t start = 0;
-  for (int field = 3; field <= 22; ++field)
+  for (int field = PROC_STAT_FIRST_FIELD; field <= PROC_STAT_START_TIME_FIELD; ++field)
   {
     if (!(in >> value))
     {
       return false;
     }
-    if (field == 4)
+    if (field == PROC_STAT_PPID_FIELD)
     {
       char*end = nullptr;
       const long parsed = strtol(value.c_str(), &end, 10);
@@ -788,7 +862,7 @@ bool ProcIdentity(pid_t pid, ProcessIdentity*out)
       }
       parent = static_cast<pid_t>(parsed);
     }
-    if (field == 22 && !ParseU64(value, &start))
+    if (field == PROC_STAT_START_TIME_FIELD && !ParseU64(value, &start))
     {
       return false;
     }
@@ -933,9 +1007,9 @@ bool CloseOtherFds(int keep1, int keep2, int keep3, const std::vector<int>& extr
   long maximum = sysconf(_SC_OPEN_MAX);
   if (maximum < 0)
   {
-    maximum = 65536;
+    maximum = FALLBACK_OPEN_MAX;
   }
-  maximum = std::min<long>(maximum, 1048576);
+  maximum = std::min<long>(maximum, MAX_FDS_TO_CLOSE);
   for (int fd = 3; fd < maximum; ++fd)
   {
     if (fd == keep1 || fd == keep2 || fd == keep3 ||
@@ -974,7 +1048,8 @@ bool ProcMapsMatch(pid_t pid, const RuntimeImage&image)
   while (getline(file, line)) {
     std::istringstream fields(line);
     std::string addresses, permissions, offset, device, inode, path;
-    if (!(fields >> addresses >> permissions >> offset >> device >> inode) || permissions.size() < 3 || permissions[2] != 'x') continue;
+    if (!(fields >> addresses >> permissions >> offset >> device >> inode) || permissions.size() <= MAPS_PERMISSION_EXEC_INDEX ||
+        permissions[MAPS_PERMISSION_EXEC_INDEX] != 'x') continue;
     getline(fields, path);
     if (!path.empty() && path.front() == ' ') path.erase(0, 1);
     char* end = nullptr;
@@ -1017,8 +1092,9 @@ bool ValidateRuntimeImages(pid_t pid, const Request&r, const std::string*prior, 
     std::string observed;
 #if defined(IBMW_CAPTURE_TEST_HOOKS)
     if (const char* delay = getenv("IBMW_CAPTURE_INJECT_RUNTIME_HASH_DELAY_MS")) {
+      constexpr uint64_t MAX_INJECTED_HASH_DELAY_MS = 10000;
       uint64_t delay_ms = 0;
-      if (!Expired(deadline) && ParseU64(delay, &delay_ms) && delay_ms <= 10000) {
+      if (!Expired(deadline) && ParseU64(delay, &delay_ms) && delay_ms <= MAX_INJECTED_HASH_DELAY_MS) {
         std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms));
       }
     }
@@ -1087,7 +1163,7 @@ bool ReceiveDrainedSeqpacketClosure(int fd, short revents)
 }
 std::string Nonce()
 {
-  unsigned char b[16];
+  unsigned char b[NONCE_BYTES];
   int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
   if (fd < 0)
   {
@@ -1112,12 +1188,12 @@ std::string Nonce()
   {
     return{};
   }
-  char x[33];
-  for (int i = 0; i < 16; ++i)
+  char x[NONCE_BYTES * HEX_CHARS_PER_BYTE + 1];
+  for (int i = 0; i < NONCE_BYTES; ++i)
   {
-    snprintf(x + i * 2, 3, "%02x", b[i]);
+    snprintf(x + i * HEX_CHARS_PER_BYTE, HEX_CHARS_PER_BYTE + 1, "%02x", b[i]);
   }
-  return std::string(x, 32);
+  return std::string(x, NONCE_BYTES * HEX_CHARS_PER_BYTE);
 }
 int OpenAbsolute(const std::string&p, int final_flags, Deadline deadline)
 {
@@ -1126,7 +1202,7 @@ int OpenAbsolute(const std::string&p, int final_flags, Deadline deadline)
     errno = ETIMEDOUT;
     return -1;
   }
-  if (p.size() < 2 || p[0] != '/' || p.back() == '/')
+  if (p.size() < MIN_ABSOLUTE_PATH_CHARS || p[0] != '/' || p.back() == '/')
   {
     return -1;
   }
@@ -1192,7 +1268,7 @@ bool Digits(std::string_view s)
 }
 bool Token(std::string_view s)
 {
-  return !s.empty() && s.size() <= 32 && std::all_of(s.begin(), s.end(), [](unsigned char c){
+  return !s.empty() && s.size() <= MAX_TOKEN_CHARS && std::all_of(s.begin(), s.end(), [](unsigned char c){
       return isalnum(c) || c == '_' || c == '-';
     });
 }
@@ -1206,7 +1282,7 @@ bool AllowedName(const std::string&n)
   constexpr std::string_view exact_prefix = "ibmw_dds_exact.";
   const bool stage = n.rfind(stage_prefix, 0) == 0;
   const std::string_view prefix = stage?stage_prefix:exact_prefix;
-  if (n.size() > 99 || (!stage && n.rfind(exact_prefix, 0) != 0))
+  if (n.size() > TAR_NAME_MAX_CHARS || (!stage && n.rfind(exact_prefix, 0) != 0))
   {
     return false;
   }
@@ -1228,7 +1304,7 @@ bool AllowedName(const std::string&n)
     return suffix == "exact.meta.json" || suffix == "exact.seal.json" || suffix == "ibce";
   }
   size_t dot = suffix.find('.');
-  return dot == 8 &&
+  return dot == STAGE_SEQUENCE_DIGITS &&
          Digits(suffix.substr(0,
                               dot)) &&
          suffix.substr(dot + 1) == "ibct";
@@ -1308,7 +1384,7 @@ std::vector<File> Scan(int dfd, std::vector<std::string>*reasons,
       Reason(reasons, "wrong_owner");
       continue;
     }
-    if (a.st_mode & 022)
+    if (a.st_mode & GROUP_WORLD_WRITE_BITS)
     {
       Reason(reasons, "writable_by_group_or_world");
       continue;
@@ -1391,31 +1467,31 @@ void Octal(char*p, size_t n, uint64_t v)
 }
 bool TarHeader(int fd, const std::string&name, uint64_t size, Deadline deadline)
 {
-  std::array<char, 512>h{};
+  std::array<char, TAR_BLOCK_SIZE>h{};
   // The ustar name field holds 100 bytes; keep a terminating NUL.
-  if (name.empty() || name.size() > 99)
+  if (name.empty() || name.size() > TAR_NAME_MAX_CHARS)
   {
     return false;
   }
   memcpy(h.data(), name.data(), name.size());
-  Octal(h.data() + 100, 8, 0600);
-  Octal(h.data() + 108, 8, 0);
-  Octal(h.data() + 116, 8, 0);
-  Octal(h.data() + 124, 12, size);
-  Octal(h.data() + 136, 12, 0);
-  memset(h.data() + 148, ' ', 8);
-  h[156] = '0';
-  memcpy(h.data() + 257, "ustar", 5);
-  h[262] = 0;
-  memcpy(h.data() + 263, "00", 2);
+  Octal(h.data() + TAR_MODE_OFFSET, TAR_SHORT_FIELD_SIZE, TAR_MEMBER_MODE);
+  Octal(h.data() + TAR_UID_OFFSET, TAR_SHORT_FIELD_SIZE, 0);
+  Octal(h.data() + TAR_GID_OFFSET, TAR_SHORT_FIELD_SIZE, 0);
+  Octal(h.data() + TAR_SIZE_OFFSET, TAR_LONG_FIELD_SIZE, size);
+  Octal(h.data() + TAR_MTIME_OFFSET, TAR_LONG_FIELD_SIZE, 0);
+  memset(h.data() + TAR_CHECKSUM_OFFSET, ' ', TAR_SHORT_FIELD_SIZE);
+  h[TAR_TYPEFLAG_OFFSET] = '0';
+  memcpy(h.data() + TAR_MAGIC_OFFSET, "ustar", TAR_MAGIC_LENGTH);
+  h[TAR_MAGIC_OFFSET + TAR_MAGIC_LENGTH] = 0;
+  memcpy(h.data() + TAR_VERSION_OFFSET, "00", TAR_VERSION_LENGTH);
   unsigned sum = 0;
   for (unsigned char c:h)
   {
     sum += c;
   }
-  snprintf(h.data() + 148, 8, "%06o", sum);
-  h[154] = 0;
-  h[155] = ' ';
+  snprintf(h.data() + TAR_CHECKSUM_OFFSET, TAR_SHORT_FIELD_SIZE, "%06o", sum);
+  h[TAR_CHECKSUM_NUL_OFFSET] = 0;
+  h[TAR_CHECKSUM_SPACE_OFFSET] = ' ';
   return WriteAll(fd, h.data(), h.size(), deadline);
 }
 bool TarEntry(int fd, const std::string&name, const std::string&data, Deadline deadline)
@@ -1425,8 +1501,8 @@ bool TarEntry(int fd, const std::string&name, const std::string&data, Deadline d
   {
     return false;
   }
-  std::array<char, 512>z{};
-  size_t pad = (512 - data.size() % 512) % 512;
+  std::array<char, TAR_BLOCK_SIZE>z{};
+  size_t pad = (TAR_BLOCK_SIZE - data.size() % TAR_BLOCK_SIZE) % TAR_BLOCK_SIZE;
   return !pad || WriteAll(fd, z.data(), pad, deadline);
 }
 bool TarFile(int out, int dfd, const File&file, Deadline deadline)
@@ -1440,11 +1516,11 @@ bool TarFile(int out, int dfd, const File&file, Deadline deadline)
   bool ok =
     fstat(in,
           &before) == 0 && before.st_nlink == 1 && before.st_uid == getuid() &&
-    !(before.st_mode & 022) &&
+    !(before.st_mode & GROUP_WORLD_WRITE_BITS) &&
     before.st_dev == file.dev && before.st_ino == file.ino && before.st_size == file.size &&
     TarHeader(out, file.name, file.size, deadline);
   Sha256 hash;
-  std::array<char, 65536>buffer{};
+  std::array<char, COPY_BUFFER_BYTES>buffer{};
   uint64_t copied = 0;
   while (ok && copied < uint64_t(file.size))
   {
@@ -1482,8 +1558,8 @@ bool TarFile(int out, int dfd, const File&file, Deadline deadline)
   {
     ok = false;
   }
-  std::array<char, 512>zero{};
-  size_t pad = (512 - uint64_t(file.size) % 512) % 512;
+  std::array<char, TAR_BLOCK_SIZE>zero{};
+  size_t pad = (TAR_BLOCK_SIZE - uint64_t(file.size) % TAR_BLOCK_SIZE) % TAR_BLOCK_SIZE;
   return ok && (!pad || WriteAll(out, zero.data(), pad, deadline));
 }
 bool RenameNoReplace(int rootfd, const std::string&tmp, const std::string&final)
@@ -1518,7 +1594,7 @@ bool PublishTar(int rootfd, int dirfd, const std::string&tmp, const std::string&
   {
     ok = ok && TarFile(fd, dirfd, f, deadline);
   }
-  std::array<char, 1024>z{};
+  std::array<char, TAR_END_OF_ARCHIVE_BYTES>z{};
   ok = ok && WriteAll(fd, z.data(), z.size(), deadline) && !Expired(deadline) &&
        fdatasync(fd) == 0 && !Expired(deadline);
   struct stat retained {}, published{};
@@ -1602,7 +1678,7 @@ int main(int argc, char**argv)
   if (!Parse(argc, argv, &r, &why))
   {
     Result(false, r.challenge, "", "", 0, 0, 0, {why});
-    return 2;
+    return EXIT_SETUP_FAILURE;
   }
   const Deadline deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(r.timeout);
   int rootfd = OpenAbsolute(r.root, O_RDONLY | O_DIRECTORY | O_CLOEXEC, deadline), exefd = OpenAbsolute(
@@ -1611,7 +1687,7 @@ int main(int argc, char**argv)
   if (rootfd < 0 ||
       fstat(rootfd,
             &rootst) != 0 || !S_ISDIR(rootst.st_mode) || rootst.st_uid != getuid() ||
-      (rootst.st_mode & 077))
+      (rootst.st_mode & GROUP_WORLD_ACCESS_BITS))
   {
     if (rootfd >= 0)
     {
@@ -1622,9 +1698,9 @@ int main(int argc, char**argv)
       close(exefd);
     }
     Result(false, r.challenge, "", "", 0, 0, 0, {"invalid_run_root"});
-    return 2;
+    return EXIT_SETUP_FAILURE;
   }
-  if (exefd < 0 || fstat(exefd, &exest) != 0 || !S_ISREG(exest.st_mode) || !(exest.st_mode & 0111))
+  if (exefd < 0 || fstat(exefd, &exest) != 0 || !S_ISREG(exest.st_mode) || !(exest.st_mode & ANY_EXECUTE_BITS))
   {
     if (exefd >= 0)
     {
@@ -1632,15 +1708,15 @@ int main(int argc, char**argv)
     }
     close(rootfd);
     Result(false, r.challenge, "", "", 0, 0, 0, {"invalid_sut_executable"});
-    return 2;
+    return EXIT_SETUP_FAILURE;
   }
   std::string nonce = Nonce(), dirname = "capture-" + nonce;
-  if (nonce.empty() || mkdirat(rootfd, dirname.c_str(), 0700) != 0)
+  if (nonce.empty() || mkdirat(rootfd, dirname.c_str(), PRIVATE_DIRECTORY_MODE) != 0)
   {
     close(exefd);
     close(rootfd);
     Result(false, r.challenge, "", "", 0, 0, 0, {"capture_directory_create_failed"});
-    return 2;
+    return EXIT_SETUP_FAILURE;
   }
   int dirfd = openat(rootfd, dirname.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
   struct stat dirst {}, pathst{};
@@ -1650,7 +1726,7 @@ int main(int argc, char**argv)
       fstatat(rootfd, dirname.c_str(), &pathst,
               AT_SYMLINK_NOFOLLOW) != 0 || dirst.st_dev != pathst.st_dev ||
       dirst.st_ino != pathst.st_ino ||
-      dirst.st_uid != getuid() || fchmod(dirfd, 0700) != 0)
+      dirst.st_uid != getuid() || fchmod(dirfd, PRIVATE_DIRECTORY_MODE) != 0)
   {
     if (dirfd >= 0)
     {
@@ -1659,7 +1735,7 @@ int main(int argc, char**argv)
     close(exefd);
     close(rootfd);
     Result(false, r.challenge, "", "", 0, 0, 0, {"capture_directory_open_failed"});
-    return 2;
+    return EXIT_SETUP_FAILURE;
   }
   if (g_protocol_v2) {
     bool declarations_ok = true, executable_declared = false;
@@ -1680,7 +1756,7 @@ int main(int argc, char**argv)
       Result(false, r.challenge, "", "", 0, 0, 0,
              {Expired(deadline) ? "timeout" :
               (declarations_ok ? "runtime_executable_declaration_missing" : "prelaunch_image_hash_mismatch")});
-      return 2;
+      return EXIT_SETUP_FAILURE;
     }
   }
   int flags = fcntl(dirfd, F_GETFD);
@@ -1701,7 +1777,7 @@ int main(int argc, char**argv)
     close(exefd);
     close(rootfd);
     Result(false, r.challenge, "", "", 0, 0, 0, {"containment_setup_failed"});
-    return 2;
+    return EXIT_SETUP_FAILURE;
   }
   std::vector<std::string>envs = r.env;
   auto add = [&](const std::string&n, const std::string&v){
@@ -1744,7 +1820,7 @@ int main(int argc, char**argv)
     close(exefd);
     close(rootfd);
     Result(false, r.challenge, "", "", 0, 0, 0, {"status_pipe_failed"});
-    return 2;
+    return EXIT_SETUP_FAILURE;
   }
   if (g_protocol_v2) {
     const int enabled = 1;
@@ -1753,7 +1829,7 @@ int main(int argc, char**argv)
       close(pipefd[0]); close(pipefd[1]); close(nullfd);
       close(dirfd); close(exefd); close(rootfd);
       Result(false, r.challenge, "", "", 0, 0, 0, {"control_socket_credentials_failed"});
-      return 2;
+      return EXIT_SETUP_FAILURE;
     }
     add("MW_PERF_CAPTURE_CONTROL_FD", std::to_string(controlfd[1]));
   }
@@ -1769,7 +1845,7 @@ int main(int argc, char**argv)
     if (g_protocol_v2) { close(controlfd[0]); close(controlfd[1]); }
     close(pipefd[0]); close(pipefd[1]); close(nullfd); close(dirfd); close(exefd); close(rootfd);
     Result(false, r.challenge, "", "", 0, 0, 0, {"timeout"});
-    return 2;
+    return EXIT_SETUP_FAILURE;
   }
 #if defined(IBMW_CAPTURE_TEST_HOOKS)
   if (getenv("IBMW_CAPTURE_INJECT_FORK_FAILURE") == nullptr)
@@ -1796,7 +1872,7 @@ int main(int argc, char**argv)
     close(exefd);
     close(rootfd);
     Result(false, r.challenge, "", "", 0, 0, 0, {"fork_failed"});
-    return 2;
+    return EXIT_SETUP_FAILURE;
   }
   if (pid == 0)
   {
@@ -1807,7 +1883,7 @@ int main(int argc, char**argv)
         if (inherited_flags < 0 || fcntl(fd, F_SETFD, inherited_flags & ~FD_CLOEXEC) != 0) {
           e = errno ? errno : EIO;
           WriteAll(pipefd[1], &e, sizeof e);
-          _exit(126);
+          _exit(CHILD_EXIT_SETUP_FAILED);
         }
       }
     }
@@ -1823,12 +1899,12 @@ int main(int argc, char**argv)
     {
       e = errno?errno:EIO;
       WriteAll(pipefd[1], &e, sizeof e);
-      _exit(126);
+      _exit(CHILD_EXIT_SETUP_FAILED);
     }
     fexecve(exefd, av.data(), ev.data());
     e = errno;
     WriteAll(pipefd[1], &e, sizeof e);
-    _exit(127);
+    _exit(CHILD_EXIT_EXEC_FAILED);
   }
   std::vector<std::string>reasons;
   if (close(nullfd) != 0)
@@ -1851,7 +1927,7 @@ int main(int argc, char**argv)
     Reason(&reasons, "close_failed");
   }
   uint64_t ticks = 0;
-  for (int i = 0; i < 100 && ticks == 0 && !Expired(deadline); ++i)
+  for (int i = 0; i < START_TICKS_ATTEMPTS && ticks == 0 && !Expired(deadline); ++i)
   {
     ProcStart(pid, &ticks);
     if (!ticks)
@@ -2026,7 +2102,7 @@ int main(int argc, char**argv)
         ReapNonblocking(pid, &status, &reaped, &adopted_reaped, &reasons);
         desc = desc || adopted_reaped || known.size() > 1;
         if (reaped) break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        std::this_thread::sleep_for(REAP_POLL_INTERVAL);
       }
       if (!reaped)
       {
@@ -2039,13 +2115,13 @@ int main(int argc, char**argv)
           DiscoverDescendants(pid, &known);
           IBMW_SIGNAL_IDENTITIES(known, SIGKILL, pid, &reasons);
           ReapNonblocking(pid, &status, &reaped, &adopted_reaped, &reasons);
-          if (!reaped) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+          if (!reaped) std::this_thread::sleep_for(REAP_POLL_INTERVAL);
         }
         if (!reaped) Reason(&reasons, "reap_deadline_exceeded");
       }
       break;
     }
-    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    std::this_thread::sleep_for(REAP_POLL_INTERVAL);
   }
   DiscoverDescendants(pid, &known);
   IBMW_SIGNAL_IDENTITIES(known, SIGTERM, pid, &reasons);
@@ -2059,7 +2135,7 @@ int main(int argc, char**argv)
     if (std::none_of(known.begin(), known.end(), [](const auto& item){
           return IdentityAlive(item.first, item.second);
         })) break;
-    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    std::this_thread::sleep_for(REAP_POLL_INTERVAL);
   }
   IBMW_SIGNAL_IDENTITIES(known, SIGKILL, pid, &reasons);
   auto adopted_kill = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
@@ -2071,7 +2147,7 @@ int main(int argc, char**argv)
     if (std::none_of(known.begin(), known.end(), [](const auto& item){
           return IdentityAlive(item.first, item.second);
         })) break;
-    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    std::this_thread::sleep_for(REAP_POLL_INTERVAL);
   }
   DiscoverDescendants(pid, &known);
   ReapNonblocking(pid, &status, &reaped, &adopted_reaped, &reasons);
@@ -2146,7 +2222,7 @@ int main(int argc, char**argv)
   if (!Expired(deadline))
   {
     std::this_thread::sleep_for(std::min(
-      std::chrono::milliseconds(20),
+      SCAN_SETTLE_DELAY,
       std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now())));
   }
   auto second = Scan(dirfd, &reasons, deadline);

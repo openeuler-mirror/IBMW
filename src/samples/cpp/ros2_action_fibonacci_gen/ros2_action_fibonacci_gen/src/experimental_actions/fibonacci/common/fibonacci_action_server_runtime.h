@@ -72,7 +72,7 @@ struct FibonacciHook {
       return ibmw::action::TickOutcome::kSucceeded;
     }
     const auto n = state.sequence.size();
-    state.sequence.push_back(state.sequence[n - 1] + state.sequence[n - 2]);
+    state.sequence.push_back(state.sequence[n - 1] + state.sequence[n - FIBONACCI_RECURRENCE_ORDER]);
     return ibmw::action::TickOutcome::kContinue;
   }
 

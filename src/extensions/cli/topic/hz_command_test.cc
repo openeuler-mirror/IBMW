@@ -108,8 +108,11 @@ TEST_F(LocalHzTest, MeasuresRealTapStreamAndDetachesOnDuration) {
   const auto position = result.output.find("average rate: ");
   ASSERT_NE(position, std::string::npos) << result.output;
   const auto rate = std::stod(result.output.substr(position + 14));
-  EXPECT_GT(rate, 25);
-  EXPECT_LT(rate, 75);
+  // One message every 20 ms is about 50 Hz; the bounds absorb scheduler jitter.
+  constexpr double MIN_EXPECTED_RATE_HZ = 25;
+  constexpr double MAX_EXPECTED_RATE_HZ = 75;
+  EXPECT_GT(rate, MIN_EXPECTED_RATE_HZ);
+  EXPECT_LT(rate, MAX_EXPECTED_RATE_HZ);
   EXPECT_NE(result.output.find("window: 10"), std::string::npos);
   EXPECT_NE(result.error.find("Subscribed to /rate"), std::string::npos);
   // A second invocation must be able to open a new session after cleanup.

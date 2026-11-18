@@ -26,24 +26,30 @@ namespace ibmw::topology {
 constexpr size_t kBytes = 4096;
 constexpr uint8_t kFill = 0xA5;
 constexpr uint64_t kMagic = 0x544F504F4C4F4759ULL;
+// Payload header: four uint64 fields (seq, send, relay, magic), then kFill bytes.
+inline constexpr size_t FIELD_BYTES = sizeof(uint64_t);
+inline constexpr size_t SEND_OFFSET = FIELD_BYTES;
+inline constexpr size_t RELAY_OFFSET = SEND_OFFSET + FIELD_BYTES;
+inline constexpr size_t MAGIC_OFFSET = RELAY_OFFSET + FIELD_BYTES;
+inline constexpr size_t HEADER_BYTES = MAGIC_OFFSET + FIELD_BYTES;
 inline void Make(std_msgs::msg::UInt8MultiArray& m, uint64_t seq, uint64_t send,
                  uint64_t relay = 0) {
   m.data.assign(kBytes, kFill);
-  std::memcpy(m.data.data(), &seq, 8);
-  std::memcpy(m.data.data() + 8, &send, 8);
-  std::memcpy(m.data.data() + 16, &relay, 8);
-  std::memcpy(m.data.data() + 24, &kMagic, 8);
+  std::memcpy(m.data.data(), &seq, FIELD_BYTES);
+  std::memcpy(m.data.data() + SEND_OFFSET, &send, FIELD_BYTES);
+  std::memcpy(m.data.data() + RELAY_OFFSET, &relay, FIELD_BYTES);
+  std::memcpy(m.data.data() + MAGIC_OFFSET, &kMagic, FIELD_BYTES);
 }
 inline bool Decode(const std_msgs::msg::UInt8MultiArray& m, uint64_t* seq, uint64_t* send,
                    uint64_t* relay) {
   if (m.data.size() != kBytes) return false;
-  for (size_t i = 32; i < kBytes; i++)
+  for (size_t i = HEADER_BYTES; i < kBytes; i++)
     if (m.data[i] != kFill) return false;
   uint64_t magic = 0;
-  std::memcpy(seq, m.data.data(), 8);
-  std::memcpy(send, m.data.data() + 8, 8);
-  std::memcpy(relay, m.data.data() + 16, 8);
-  std::memcpy(&magic, m.data.data() + 24, 8);
+  std::memcpy(seq, m.data.data(), FIELD_BYTES);
+  std::memcpy(send, m.data.data() + SEND_OFFSET, FIELD_BYTES);
+  std::memcpy(relay, m.data.data() + RELAY_OFFSET, FIELD_BYTES);
+  std::memcpy(&magic, m.data.data() + MAGIC_OFFSET, FIELD_BYTES);
   return magic == kMagic;
 }
 struct Options {

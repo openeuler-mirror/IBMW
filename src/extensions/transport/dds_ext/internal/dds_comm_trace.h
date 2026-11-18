@@ -38,6 +38,8 @@ namespace ibmw::extensions::dds_extension::comm_trace {
 inline constexpr uint32_t kAbiVersion = 1;
 inline constexpr uint8_t kSchemaVersion = 1;
 inline constexpr size_t kRingCapacity = 4096;
+// Byte alignment of the fixed-layout trace records (Event, ExactEvent).
+inline constexpr size_t TRACE_RECORD_ALIGNMENT = 8;
 inline constexpr const char kExactCapabilityId[] =
     "dds.ordinary.nonplain.single_driver.sync_callback";
 
@@ -52,7 +54,7 @@ enum class EventKind : uint8_t {
 // label; it is never part of sample or delivery identity.
 uint32_t TopicHash(const char* data, size_t size) noexcept;
 
-struct alignas(8) Event final {
+struct alignas(TRACE_RECORD_ALIGNMENT) Event final {
   uint64_t start_timestamp_ns;
   uint64_t end_timestamp_ns;
   uint8_t writer_guid[16];
@@ -100,7 +102,7 @@ enum class ExactEventKind : uint8_t { callback_span = 1 };
 
 // Independent exact-callback record. It does not extend or reinterpret the
 // stable 64-byte stage-only Event format.
-struct alignas(8) ExactEvent final {
+struct alignas(TRACE_RECORD_ALIGNMENT) ExactEvent final {
   uint64_t start_timestamp_ns;
   uint64_t end_timestamp_ns;
   uint8_t writer_guid[16];
@@ -117,6 +119,9 @@ static_assert(sizeof(ExactEvent) == 72);
 static_assert(alignof(ExactEvent) == 8);
 static_assert(offsetof(ExactEvent, callback_registration_id) == 56);
 static_assert(offsetof(ExactEvent, kind) == 64);
+static_assert(offsetof(ExactEvent, status) == 65);
+static_assert(offsetof(ExactEvent, schema_version) == 66);
+static_assert(offsetof(ExactEvent, reserved) == 67);
 static_assert(std::is_standard_layout_v<ExactEvent>);
 static_assert(std::is_trivial_v<ExactEvent>);
 

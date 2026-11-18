@@ -36,6 +36,9 @@
 
 namespace ibmw::transport {
 
+// Metadata is exchanged as a flat array of alternating key and value strings.
+inline constexpr size_t TRANSPORT_META_KEY_VALUE_STRIDE = 2;
+
 class Context {
  public:
   explicit Context(ibmw_transport_context_type_t type = ibmw_transport_context_type_t::IBMW_TRANSPORT_PUBLISHER_CONTEXT)
@@ -324,7 +327,7 @@ class ContextRef {
     auto [str_array, len] = base_ptr_->ops->get_meta_key_vals(base_ptr_->ctx);
 
     std::unordered_map<std::string_view, std::string_view> result;
-    for (size_t ii = 0; ii + 1 < len; ii += 2) {
+    for (size_t ii = 0; ii + 1 < len; ii += TRANSPORT_META_KEY_VALUE_STRIDE) {
       auto key = ibmw::util::ToStdStringView(str_array[ii]);
       auto val = ibmw::util::ToStdStringView(str_array[ii + 1]);
       result.emplace(key, val);
@@ -357,7 +360,7 @@ class ContextRef {
     ss << "meta: {";
 
     auto [str_array, len] = base_ptr_->ops->get_meta_key_vals(base_ptr_->ctx);
-    for (size_t ii = 0; ii + 1 < len; ii += 2) {
+    for (size_t ii = 0; ii + 1 < len; ii += TRANSPORT_META_KEY_VALUE_STRIDE) {
       if (ii != 0) ss << ",";
 
       auto key = ibmw::util::ToStdStringView(str_array[ii]);

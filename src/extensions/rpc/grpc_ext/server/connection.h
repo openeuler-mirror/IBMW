@@ -247,8 +247,11 @@ class Connection : public std::enable_shared_from_this<Connection> {
   }
 
  private:
+  static constexpr size_t READ_BUFFER_SIZE = 65536;
+  static constexpr size_t SEND_BUFFER_CAPACITY = 8192;
+
   Awaitable<void> ReceiveFromRemote() {
-    std::array<uint8_t, 65536> buffer;
+    std::array<uint8_t, READ_BUFFER_SIZE> buffer;
     auto nread = co_await socket_.async_read_some(asio::buffer(buffer), asio::use_awaitable);
 
 #ifndef NDEBUG
@@ -266,7 +269,7 @@ class Connection : public std::enable_shared_from_this<Connection> {
   }
 
   Awaitable<void> SendToRemote() {
-    http2::SimpleBuffer send_buffer(8192);
+    http2::SimpleBuffer send_buffer(SEND_BUFFER_CAPACITY);
     auto send_ok = nghttp2_session_.GetSendMessage(send_buffer);
     if (send_ok != 0) {
       MW_ERROR("Http svr session serialize send response failed, remote addr {}, send failed", RemoteAddr());

@@ -25,28 +25,22 @@
 
 namespace ibmw::common::util {
 
+inline constexpr size_t BUFFER_BITS_PER_BYTE = 8;
+
 // Store the uin64_t type as little-endian in buf
 inline void SetBufFromUint64(char *p, uint64_t n) {
-  p[0] = (char)(n & 0xFF);
-  p[1] = (char)((n >> 8) & 0xFF);
-  p[2] = (char)((n >> 16) & 0xFF);
-  p[3] = (char)((n >> 24) & 0xFF);
-  p[4] = (char)((n >> 32) & 0xFF);
-  p[5] = (char)((n >> 40) & 0xFF);
-  p[6] = (char)((n >> 48) & 0xFF);
-  p[7] = (char)((n >> 56) & 0xFF);
+  for (size_t i = 0; i < sizeof(n); ++i) {
+    p[i] = (char)((n >> (i * BUFFER_BITS_PER_BYTE)) & 0xFF);
+  }
 }
 
 // Retrieve the uin64_t type from buf in little-endian form
 inline uint64_t GetUint64FromBuf(const char *p) {
-  return (uint64_t)((uint8_t)(p[0])) +
-         ((uint64_t)((uint8_t)(p[1])) << 8) +
-         ((uint64_t)((uint8_t)(p[2])) << 16) +
-         ((uint64_t)((uint8_t)(p[3])) << 24) +
-         ((uint64_t)((uint8_t)(p[4])) << 32) +
-         ((uint64_t)((uint8_t)(p[5])) << 40) +
-         ((uint64_t)((uint8_t)(p[6])) << 48) +
-         ((uint64_t)((uint8_t)(p[7])) << 56);
+  uint64_t n = 0;
+  for (size_t i = 0; i < sizeof(n); ++i) {
+    n += (uint64_t)((uint8_t)(p[i])) << (i * BUFFER_BITS_PER_BYTE);
+  }
+  return n;
 }
 
 // Store the uint32_t type as little-endian in buf
@@ -54,10 +48,9 @@ inline void SetBufFromUint32(char *p, uint32_t n) {
   if constexpr (std::endian::native == std::endian::little) {
     memcpy(p, &n, sizeof(n));
   } else {
-    p[0] = (char)(n & 0xFF);
-    p[1] = (char)((n >> 8) & 0xFF);
-    p[2] = (char)((n >> 16) & 0xFF);
-    p[3] = (char)((n >> 24) & 0xFF);
+    for (size_t i = 0; i < sizeof(n); ++i) {
+      p[i] = (char)((n >> (i * BUFFER_BITS_PER_BYTE)) & 0xFF);
+    }
   }
 }
 
@@ -68,10 +61,11 @@ inline uint32_t GetUint32FromBuf(const char *p) {
     memcpy(&n, p, sizeof(n));
     return n;
   } else {
-    return (uint32_t)((uint8_t)(p[0])) +
-           ((uint32_t)((uint8_t)(p[1])) << 8) +
-           ((uint32_t)((uint8_t)(p[2])) << 16) +
-           ((uint32_t)((uint8_t)(p[3])) << 24);
+    uint32_t n = 0;
+    for (size_t i = 0; i < sizeof(n); ++i) {
+      n += (uint32_t)((uint8_t)(p[i])) << (i * BUFFER_BITS_PER_BYTE);
+    }
+    return n;
   }
 }
 
@@ -81,7 +75,7 @@ inline void SetBufFromUint16(char *p, uint16_t n) {
     memcpy(p, &n, sizeof(n));
   } else {
     p[0] = (char)(n & 0xFF);
-    p[1] = (char)((n >> 8) & 0xFF);
+    p[1] = (char)((n >> BUFFER_BITS_PER_BYTE) & 0xFF);
   }
 }
 
@@ -93,7 +87,7 @@ inline uint16_t GetUint16FromBuf(const char *p) {
     return n;
   } else {
     return (uint16_t)((uint8_t)(p[0])) +
-           ((uint16_t)((uint8_t)(p[1])) << 8);
+           ((uint16_t)((uint8_t)(p[1])) << BUFFER_BITS_PER_BYTE);
   }
 }
 

@@ -18,6 +18,12 @@
 
 namespace ibmw::examples::loaned_message_demo {
 
+namespace {
+// Log the first few messages, then every LOG_EVERY_NTH one.
+constexpr uint64_t ALWAYS_LOGGED_COUNT = 3;
+constexpr uint64_t LOG_EVERY_NTH = 5;
+}  // namespace
+
 bool SubscriberModule::Setup(ibmw::Runtime core) {
   core_ = core;
 
@@ -68,7 +74,7 @@ void SubscriberModule::OnPointMessage(
   // Validate data is reasonable (no NaN, finite values)
   bool data_ok = std::isfinite(msg->x) && std::isfinite(msg->y) && std::isfinite(msg->z);
 
-  if (count % 5 == 0 || count <= 3) {
+  if (count % LOG_EVERY_NTH == 0 || count <= ALWAYS_LOGGED_COUNT) {
     MW_INFO("[RECV] Point[{}] x={:.2f}, y={:.2f}, z={:.2f}, valid={}, ptr={}",
                count, msg->x, msg->y, msg->z,
                data_ok ? "YES" : "NO",
@@ -86,7 +92,7 @@ void SubscriberModule::OnStringMessage(
 
   bool data_ok = !msg->data.empty();
 
-  if (count % 5 == 0 || count <= 3) {
+  if (count % LOG_EVERY_NTH == 0 || count <= ALWAYS_LOGGED_COUNT) {
     MW_INFO("[RECV] String[{}] data=\"{}\", valid={}, ptr={}",
                count, msg->data,
                data_ok ? "YES" : "NO",

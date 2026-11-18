@@ -29,6 +29,11 @@
 
 namespace ibmw::runtime::core::runtime_graph {
 
+// Runtime files and directories are accessible by the owner only.
+inline constexpr mode_t PRIVATE_DIRECTORY_MODE = 0700;
+inline constexpr mode_t PRIVATE_FILE_MODE = 0600;
+inline constexpr mode_t GROUP_OTHER_PERMISSION_BITS = 077;
+
 class RuntimeFileDescriptor {
  public:
   explicit RuntimeFileDescriptor(int fd = -1) : fd_(fd) {}
@@ -62,7 +67,7 @@ inline RuntimeFileDescriptor OpenRuntimeDirectory(
   for (const auto& component : absolute.relative_path()) {
     if (component.empty() || component == ".") continue;
     MW_ASSERT(component != "..", "Runtime directory must not contain '..'.");
-    if (create && ::mkdirat(directory.Get(), component.c_str(), 0700) != 0) {
+    if (create && ::mkdirat(directory.Get(), component.c_str(), PRIVATE_DIRECTORY_MODE) != 0) {
       MW_ASSERT(errno == EEXIST, "Cannot create runtime directory '{}'.", path.string());
     }
     RuntimeFileDescriptor child(::openat(directory.Get(), component.c_str(),
@@ -79,7 +84,7 @@ inline RuntimeFileDescriptor OpenRuntimeDirectory(
   }
   struct stat status {};
   MW_ASSERT(::fstat(directory.Get(), &status) == 0 &&
-                status.st_uid == ::geteuid() && (status.st_mode & 077) == 0,
+                status.st_uid == ::geteuid() && (status.st_mode & GROUP_OTHER_PERMISSION_BITS) == 0,
             "Runtime directory '{}' must be owned by the current UID with private permissions.",
             path.string());
   return directory;

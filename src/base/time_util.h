@@ -43,6 +43,14 @@ enum TimeConstant {
   kMonthPerYear = 12,
 };
 
+// struct tm counts years from 1900.
+inline constexpr int TM_YEAR_BASE = 1900;
+// Gregorian leap-year rule: every 4 years, except centuries not divisible by 400.
+inline constexpr uint32_t LEAP_YEAR_INTERVAL = 4;
+inline constexpr uint32_t YEARS_PER_CENTURY = 100;
+inline constexpr uint32_t LEAP_CENTURY_INTERVAL = 400;
+inline constexpr uint32_t LEAP_FEBRUARY_DAY_COUNT = 29;
+
 /**
  * @brief Converts a time point to nanoseconds since epoch
  */
@@ -156,7 +164,7 @@ inline std::string_view GetTimeStr(tm t) {
   snprintf(buf,
            sizeof(buf),
            "%04d-%02d-%02d %02d:%02d:%02d",
-           (t.tm_year + 1900) % 10000u,
+           (t.tm_year + TM_YEAR_BASE) % 10000u,
            (t.tm_mon + 1) % 100u,
            (t.tm_mday) % 100u,
            (t.tm_hour) % 100u,
@@ -178,7 +186,8 @@ inline std::string_view GetCurTimeStr() {
 }
 
 inline bool IsLeapYear(uint32_t year) {
-  return (year % 100) ? (year % 4 == 0) : (year % 400 == 0);
+  return (year % YEARS_PER_CENTURY) ? (year % LEAP_YEAR_INTERVAL == 0)
+                                    : (year % LEAP_CENTURY_INTERVAL == 0);
 }
 
 inline uint32_t GetMonthDayCount(uint32_t year, uint32_t month) {
@@ -196,7 +205,7 @@ inline uint32_t GetMonthDayCount(uint32_t year, uint32_t month) {
       30,  // Nov
       31,  // Dec
   };
-  return (month == 1 && IsLeapYear(year)) ? 29 : kMonthDayCount[month];
+  return (month == 1 && IsLeapYear(year)) ? LEAP_FEBRUARY_DAY_COUNT : kMonthDayCount[month];
 }
 
 inline int32_t GetLocalTimeZone() {
@@ -230,7 +239,7 @@ inline time_t GetDayStartTime(time_t t) {
 
 inline uint32_t GetWeekDay(time_t t) {
   struct tm st = TimeT2TmLocal(t);
-  return (st.tm_wday) ? (st.tm_wday) : 7;
+  return (st.tm_wday) ? (st.tm_wday) : kDayPerWeek;
 }
 
 inline uint32_t GetWeekStartTime(time_t t) {
@@ -258,7 +267,7 @@ inline std::string_view GetWeekDayStrShort(time_t t) {
 inline std::string_view GetYearStr(time_t t) {
   thread_local char buf[5];
   auto tm = TimeT2TmLocal(t);
-  snprintf(buf, sizeof(buf), "%04d", (tm.tm_year + 1900) % 10000u);
+  snprintf(buf, sizeof(buf), "%04d", (tm.tm_year + TM_YEAR_BASE) % 10000u);
   return std::string_view(buf);
 }
 
@@ -301,7 +310,7 @@ inline std::string_view GetDateStr(time_t t) {
   thread_local char buf[11];
   auto tm = TimeT2TmLocal(t);
   snprintf(buf, sizeof(buf), "%04d-%02d-%02d",
-           (tm.tm_year + 1900) % 10000u,
+           (tm.tm_year + TM_YEAR_BASE) % 10000u,
            (tm.tm_mon + 1) % 100u,
            tm.tm_mday % 100u);
   return std::string_view(buf);

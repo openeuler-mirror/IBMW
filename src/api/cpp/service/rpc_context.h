@@ -38,6 +38,10 @@
 
 namespace ibmw::rpc {
 
+inline constexpr uint64_t NANOSECONDS_PER_MILLISECOND = 1000000;
+// Metadata is exchanged as a flat array of alternating key and value strings.
+inline constexpr size_t RPC_META_KEY_VALUE_STRIDE = 2;
+
 class ContextRef;
 
 class Context {
@@ -186,7 +190,7 @@ class Context {
       ss << "Unknown context, ";
     }
 
-    ss << "timeout: " << timeout_ns_ / 1000000 << "ms, meta: {";
+    ss << "timeout: " << timeout_ns_ / NANOSECONDS_PER_MILLISECOND << "ms, meta: {";
 
     bool first_meta = true;
     for (const auto& [key, value] : meta_data_map_) {
@@ -381,7 +385,7 @@ class ContextRef {
     auto [str_array, len] = base_ptr_->ops->get_meta_key_vals(base_ptr_->ctx);
 
     std::unordered_map<std::string_view, std::string_view> result;
-    for (size_t ii = 0; ii + 1 < len; ii += 2) {
+    for (size_t ii = 0; ii + 1 < len; ii += RPC_META_KEY_VALUE_STRIDE) {
       auto key = ibmw::util::ToStdStringView(str_array[ii]);
       auto val = ibmw::util::ToStdStringView(str_array[ii + 1]);
       result.emplace(key, val);
@@ -426,10 +430,10 @@ class ContextRef {
     }
 
     auto timeout = base_ptr_->ops->get_timeout_ns(base_ptr_->ctx);
-    ss << "timeout: " << timeout / 1000000 << "ms, meta: {";
+    ss << "timeout: " << timeout / NANOSECONDS_PER_MILLISECOND << "ms, meta: {";
 
     auto [str_array, len] = base_ptr_->ops->get_meta_key_vals(base_ptr_->ctx);
-    for (size_t ii = 0; ii + 1 < len; ii += 2) {
+    for (size_t ii = 0; ii + 1 < len; ii += RPC_META_KEY_VALUE_STRIDE) {
       if (ii != 0) ss << ",";
 
       auto key = ibmw::util::ToStdStringView(str_array[ii]);
@@ -466,7 +470,7 @@ inline Context::Context(ContextRef ref)
   timeout_ns_ = base_ptr->ops->get_timeout_ns(base_ptr->ctx);
 
   auto [str_array, len] = base_ptr->ops->get_meta_key_vals(base_ptr->ctx);
-  for (size_t ii = 0; ii + 1 < len; ii += 2) {
+  for (size_t ii = 0; ii + 1 < len; ii += RPC_META_KEY_VALUE_STRIDE) {
     auto key = ibmw::util::ToStdStringView(str_array[ii]);
     auto val = ibmw::util::ToStdStringView(str_array[ii + 1]);
     if (auto [it, inserted] = meta_data_map_.emplace(key, val); inserted) {

@@ -20,7 +20,15 @@
 #include "cpp/co/sync_wait.h"
 #include "yaml-cpp/yaml.h"
 
+#include <string_view>
+
 namespace ibmw::examples::cpp::executor::real_time_module {
+namespace {
+constexpr std::chrono::milliseconds LOOP_PERIOD{1000};
+// Written after every CPU id of the affinity list; cut off after the last one.
+constexpr std::string_view CPU_LIST_SEPARATOR = ", ";
+}  // namespace
+
 bool RealTimeModule::Setup(ibmw::Runtime core) {
   core_ = core;
   MW_INFO("Setup succeeded.");
@@ -63,7 +71,7 @@ co::Task<void> RealTimeModule::WorkLoop(ibmw::executor::ExecutorHandle executor)
     while (run_flag_) {
       count++;
       auto start_tp = std::chrono::steady_clock::now();
-      co_await co::ScheduleAfter(co::IbmwExecutor(executor), std::chrono::milliseconds(1000));
+      co_await co::ScheduleAfter(co::IbmwExecutor(executor), LOOP_PERIOD);
       auto end_tp = std::chrono::steady_clock::now();
 #ifdef __linux__
       cpu_set_t cur_cpuset;
@@ -73,9 +81,12 @@ co::Task<void> RealTimeModule::WorkLoop(ibmw::executor::ExecutorHandle executor)
       uint32_t cpu_size = std::thread::hardware_concurrency();
       std::string cur_cpuset_str;
       for (int ii = 0; ii < cpu_size; ii++) {
-        if (CPU_ISSET(ii, &cur_cpuset)) { cur_cpuset_str += (std::to_string(ii) + ", "); }
+        if (CPU_ISSET(ii, &cur_cpuset)) {
+          cur_cpuset_str += std::to_string(ii);
+          cur_cpuset_str += CPU_LIST_SEPARATOR;
+        }
       }
-      cur_cpuset_str = cur_cpuset_str.substr(0, cur_cpuset_str.size() - 2);
+      cur_cpuset_str = cur_cpuset_str.substr(0, cur_cpuset_str.size() - CPU_LIST_SEPARATOR.size());
       unsigned int current_cpu = 0, current_node = 0;
       int getcpu_ret = getcpu(&current_cpu, &current_node);
       MW_REQUIRE(getcpu_ret == 0, "Call 'getcpu' get error: {}", getcpu_ret);

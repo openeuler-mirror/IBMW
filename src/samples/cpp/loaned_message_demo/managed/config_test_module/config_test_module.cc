@@ -17,6 +17,13 @@
 
 namespace ibmw::examples::loaned_message_demo {
 
+namespace {
+// Point written into every loaned sample before it is sent.
+constexpr double SAMPLE_POINT_X = 1.0;
+constexpr double SAMPLE_POINT_Y = 2.0;
+constexpr double SAMPLE_POINT_Z = 3.0;
+}  // namespace
+
 namespace dds_ext = ibmw::extensions::dds_extension;
 
 bool ConfigTestModule::Setup(ibmw::Runtime core) {
@@ -101,7 +108,7 @@ bool ConfigTestModule::TestAutoModePlain() {
   MW_INFO("  is_valid=true, is_zero_copy={}, is_plain={}", loaned.is_zero_copy(), loaned.is_plain_type());
 
   // Fill and publish to clean up
-  loaned->x = 1.0; loaned->y = 2.0; loaned->z = 3.0;
+  loaned->x = SAMPLE_POINT_X; loaned->y = SAMPLE_POINT_Y; loaned->z = SAMPLE_POINT_Z;
   dds_ext::SendLoaned(std::move(loaned));
 
   PrintResult("AUTO + Plain", true);
@@ -161,7 +168,7 @@ bool ConfigTestModule::TestStrictModePlain() {
   MW_INFO("  is_valid={}, is_zero_copy={}", loaned.is_valid(), loaned.is_zero_copy());
 
   if (loaned.is_valid()) {
-    loaned->x = 1.0; loaned->y = 2.0; loaned->z = 3.0;
+    loaned->x = SAMPLE_POINT_X; loaned->y = SAMPLE_POINT_Y; loaned->z = SAMPLE_POINT_Z;
     dds_ext::SendLoaned(std::move(loaned));
   } else {
     MW_INFO("  loan_sample failed (SHM not enabled), error: {}", loaned.error_message());
@@ -227,7 +234,7 @@ bool ConfigTestModule::TestCompatModePlain() {
 
   MW_INFO("  is_valid=true, is_zero_copy=false (forced heap, correct)");
 
-  loaned->x = 1.0; loaned->y = 2.0; loaned->z = 3.0;
+  loaned->x = SAMPLE_POINT_X; loaned->y = SAMPLE_POINT_Y; loaned->z = SAMPLE_POINT_Z;
   dds_ext::SendLoaned(std::move(loaned));
 
   PrintResult("COMPAT + Plain", true);

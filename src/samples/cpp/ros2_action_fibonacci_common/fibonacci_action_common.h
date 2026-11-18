@@ -35,6 +35,8 @@ constexpr std::size_t kDefaultMaxConcurrentGoals = 4;
 constexpr std::size_t kDefaultMaxRetainedGoals = 32;
 constexpr std::size_t kDefaultMaxPendingResultsPerGoal = 16;
 constexpr uint32_t kMaxDomainId = 232;
+// Each Fibonacci term is the sum of the previous two; that many seed terms (0, 1).
+inline constexpr int32_t FIBONACCI_RECURRENCE_ORDER = 2;
 
 using EndpointNames = ibmw::internal::ros2_action_dds::EndpointNames;
 using EndpointQosProfile = ibmw::internal::ros2_action_dds::EndpointQosProfile;
@@ -85,9 +87,9 @@ inline std::vector<int32_t> BuildFibonacciSequence(int32_t order) {
   if (order > 1) {
     sequence.push_back(1);
   }
-  for (int32_t index = 2; index < order; ++index) {
+  for (int32_t index = FIBONACCI_RECURRENCE_ORDER; index < order; ++index) {
     sequence.push_back(sequence[static_cast<std::size_t>(index - 1)] +
-                       sequence[static_cast<std::size_t>(index - 2)]);
+                       sequence[static_cast<std::size_t>(index - FIBONACCI_RECURRENCE_ORDER)]);
   }
   return sequence;
 }

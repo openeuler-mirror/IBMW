@@ -58,7 +58,8 @@ int RunTopicCommand(int argc, const char* const* argv) {
     }
     if (include_hidden_topics && arguments.size() > 1 &&
         topic.HasSubcommand(arguments[1])) {
-      arguments.insert(arguments.begin() + 2, "--include-hidden-topics");
+      constexpr std::ptrdiff_t SUBCOMMAND_OPTIONS_INDEX = 2;  // after program name and subcommand
+      arguments.insert(arguments.begin() + SUBCOMMAND_OPTIONS_INDEX, "--include-hidden-topics");
     }
     std::vector<char*> mutable_argv;
     for (auto& argument : arguments) mutable_argv.push_back(argument.data());

@@ -35,6 +35,15 @@
 namespace ibmw::runtime::core::transport {
 namespace {
 
+constexpr size_t FRAME_SIZE = 128;
+constexpr size_t FRAME_ALIGNMENT = 64;
+constexpr size_t LOAN_SIZE = 32;
+// Registration values that conflict with or are invalid for FRAME_SIZE/FRAME_ALIGNMENT.
+constexpr size_t LARGER_FRAME_SIZE = 256;
+constexpr size_t SMALLER_ALIGNMENT = 32;
+constexpr size_t NON_POWER_OF_TWO_ALIGNMENT = 3;
+constexpr size_t DRIVER_STORAGE_SIZE = 256;
+
 class FakePodDriver : public TransportDriver,
                       public LoanedPodRegistrationCapabilityV1 {
  public:
@@ -107,7 +116,7 @@ class FakePodDriver : public TransportDriver,
   size_t last_size_hint = 0;
   size_t last_alignment = 0;
   const TransportInfo* last_info = nullptr;
-  std::array<std::byte, 256> storage{};
+  std::array<std::byte, DRIVER_STORAGE_SIZE> storage{};
 };
 
 class PodRegistrationTest : public ::testing::Test {
@@ -139,11 +148,11 @@ class PodRegistrationTest : public ::testing::Test {
 
 TEST_F(PodRegistrationTest, PublicRegisterThenStartLoanPublishAndRelease) {
   auto sender = Sender();
-  ASSERT_TRUE(sender.RegisterLoanedPodTopic("Frame", 128, 64));
-  EXPECT_TRUE(sender.RegisterLoanedPodTopic("Frame", 128, 64));
+  ASSERT_TRUE(sender.RegisterLoanedPodTopic("Frame", FRAME_SIZE, FRAME_ALIGNMENT));
+  EXPECT_TRUE(sender.RegisterLoanedPodTopic("Frame", FRAME_SIZE, FRAME_ALIGNMENT));
   EXPECT_EQ(driver.registration_calls, 1);
-  EXPECT_EQ(driver.last_size_hint, 128u);
-  EXPECT_EQ(driver.last_alignment, 64u);
+  EXPECT_EQ(driver.last_size_hint, FRAME_SIZE);
+  EXPECT_EQ(driver.last_alignment, FRAME_ALIGNMENT);
 
   dispatcher.Start();
   auto publish = sender.Loan("Frame", 96);
@@ -152,7 +161,7 @@ TEST_F(PodRegistrationTest, PublicRegisterThenStartLoanPublishAndRelease) {
   EXPECT_EQ(driver.publish_calls, 1);
   EXPECT_EQ(publish.source_driver, nullptr);
 
-  auto release = sender.Loan("Frame", 32);
+  auto release = sender.Loan("Frame", LOAN_SIZE);
   ASSERT_NE(release.user_payload_ptr, nullptr);
   sender.ReleaseLoaned(release);
   EXPECT_EQ(driver.release_calls, 1);
@@ -193,7 +202,7 @@ TEST(PodMetricsIntegration, RealDispatcherWorkloadWritesFinalSnapshot) {
   SenderAccess access("metrics-pkg", "metrics-module", "metrics-camera",
                       logger, dispatcher, passed_keys);
   ibmw::transport::SenderRef sender(access.NativeHandle());
-  ASSERT_TRUE(sender.RegisterLoanedPodTopic("MetricsFrame", 128, 64));
+  ASSERT_TRUE(sender.RegisterLoanedPodTopic("MetricsFrame", FRAME_SIZE, FRAME_ALIGNMENT));
 
   metrics.Start(&dispatcher);
   dispatcher.Start();
@@ -259,7 +268,7 @@ TEST(PodRegistrationMetrics, PodLoanDoesNotTakeTheControllerMutex) {
   SenderAccess access("metrics-pkg", "metrics-module", "metrics-camera",
                       logger, dispatcher, passed_keys);
   ibmw::transport::SenderRef sender(access.NativeHandle());
-  ASSERT_TRUE(sender.RegisterLoanedPodTopic("MetricsFrame", 128, 64));
+  ASSERT_TRUE(sender.RegisterLoanedPodTopic("MetricsFrame", FRAME_SIZE, FRAME_ALIGNMENT));
   dispatcher.Start();
 
   std::promise<void> release;
@@ -297,21 +306,21 @@ TEST(PodRegistrationMetrics, PodLoanDoesNotTakeTheControllerMutex) {
 
 TEST_F(PodRegistrationTest, RejectsInvalidConflictingAndLateRegistration) {
   auto sender = Sender();
-  EXPECT_FALSE(sender.RegisterLoanedPodTopic("Frame", 0, 64));
-  EXPECT_FALSE(sender.RegisterLoanedPodTopic("Frame", 128, 0));
-  EXPECT_FALSE(sender.RegisterLoanedPodTopic("Frame", 128, 3));
+  EXPECT_FALSE(sender.RegisterLoanedPodTopic("Frame", 0, FRAME_ALIGNMENT));
+  EXPECT_FALSE(sender.RegisterLoanedPodTopic("Frame", FRAME_SIZE, 0));
+  EXPECT_FALSE(sender.RegisterLoanedPodTopic("Frame", FRAME_SIZE, NON_POWER_OF_TWO_ALIGNMENT));
   if constexpr (sizeof(size_t) > sizeof(uint32_t)) {
     EXPECT_FALSE(sender.RegisterLoanedPodTopic(
         "Frame", static_cast<size_t>(std::numeric_limits<uint32_t>::max()) + 1,
-        64));
+        FRAME_ALIGNMENT));
   }
-  EXPECT_TRUE(sender.RegisterLoanedPodTopic("Frame", 128, 64));
-  EXPECT_FALSE(sender.RegisterLoanedPodTopic("Frame", 256, 64));
-  EXPECT_FALSE(sender.RegisterLoanedPodTopic("Frame", 128, 32));
+  EXPECT_TRUE(sender.RegisterLoanedPodTopic("Frame", FRAME_SIZE, FRAME_ALIGNMENT));
+  EXPECT_FALSE(sender.RegisterLoanedPodTopic("Frame", LARGER_FRAME_SIZE, FRAME_ALIGNMENT));
+  EXPECT_FALSE(sender.RegisterLoanedPodTopic("Frame", FRAME_SIZE, SMALLER_ALIGNMENT));
   EXPECT_EQ(driver.registration_calls, 1);
 
   dispatcher.Start();
-  EXPECT_FALSE(sender.RegisterLoanedPodTopic("Other", 64, 64));
+  EXPECT_FALSE(sender.RegisterLoanedPodTopic("Other", FRAME_SIZE, FRAME_ALIGNMENT));
 }
 
 class RoutedPodDriver final : public FakePodDriver {
@@ -355,10 +364,10 @@ TEST(PodRegistrationRouting, SelectedPodDriverWinsOverNormalCatalog) {
   SenderAccess access("pkg", "module", "camera", logger, dispatcher,
                       passed_keys);
   ibmw::transport::SenderRef sender(access.NativeHandle());
-  ASSERT_TRUE(sender.RegisterLoanedPodTopic("Frame", 128, 64));
+  ASSERT_TRUE(sender.RegisterLoanedPodTopic("Frame", FRAME_SIZE, FRAME_ALIGNMENT));
   dispatcher.Start();
 
-  EXPECT_NE(sender.Loan("Frame", 32).user_payload_ptr, nullptr);
+  EXPECT_NE(sender.Loan("Frame", LOAN_SIZE).user_payload_ptr, nullptr);
   EXPECT_EQ(first.loan_calls, 0);
   EXPECT_EQ(selected.loan_calls, 1);
 }
@@ -366,27 +375,27 @@ TEST(PodRegistrationRouting, SelectedPodDriverWinsOverNormalCatalog) {
 TEST_F(PodRegistrationTest, FailedDriverRegistrationDoesNotEnableLoan) {
   driver.supports_registration = false;
   auto sender = Sender();
-  EXPECT_FALSE(sender.RegisterLoanedPodTopic("Frame", 128, 64));
+  EXPECT_FALSE(sender.RegisterLoanedPodTopic("Frame", FRAME_SIZE, FRAME_ALIGNMENT));
   EXPECT_EQ(driver.registration_calls, 1);
 
   dispatcher.Start();
-  EXPECT_EQ(sender.Loan("Frame", 32).user_payload_ptr, nullptr);
+  EXPECT_EQ(sender.Loan("Frame", LOAN_SIZE).user_payload_ptr, nullptr);
   EXPECT_EQ(driver.loan_calls, 0);
 }
 
 TEST_F(PodRegistrationTest, RejectsFalseResultButAcceptsSuccessfulDriverHandle) {
   auto sender = Sender();
-  ASSERT_TRUE(sender.RegisterLoanedPodTopic("Frame", 128, 64));
+  ASSERT_TRUE(sender.RegisterLoanedPodTopic("Frame", FRAME_SIZE, FRAME_ALIGNMENT));
   dispatcher.Start();
 
   driver.dirty_failure = true;
-  EXPECT_EQ(sender.Loan("Frame", 32).source_driver, nullptr);
+  EXPECT_EQ(sender.Loan("Frame", LOAN_SIZE).source_driver, nullptr);
   EXPECT_TRUE(driver.saw_clean_input);
 
   driver.dirty_failure = false;
   FakePodDriver outsider;
   driver.forged_source = &outsider;
-  EXPECT_EQ(sender.Loan("Frame", 32).source_driver, &outsider);
+  EXPECT_EQ(sender.Loan("Frame", LOAN_SIZE).source_driver, &outsider);
   EXPECT_EQ(driver.release_calls, 0);
 }
 
@@ -404,7 +413,7 @@ TEST(PodRegistrationRouting, LegacyDriverWithoutCapabilityFailsClearly) {
   SenderAccess access("pkg", "module", "camera", logger, dispatcher,
                       passed_keys);
   EXPECT_FALSE(ibmw::transport::SenderRef(access.NativeHandle())
-                   .RegisterLoanedPodTopic("Frame", 128, 64));
+                   .RegisterLoanedPodTopic("Frame", FRAME_SIZE, FRAME_ALIGNMENT));
   EXPECT_EQ(legacy.registration_calls, 0);
 }
 
@@ -433,7 +442,7 @@ TEST(PodRegistrationRouting, CapabilityFailureDoesNotFallback) {
   SenderAccess access("pkg", "module", "camera", logger, dispatcher,
                       passed_keys);
   EXPECT_FALSE(ibmw::transport::SenderRef(access.NativeHandle())
-                   .RegisterLoanedPodTopic("Frame", 128, 64));
+                   .RegisterLoanedPodTopic("Frame", FRAME_SIZE, FRAME_ALIGNMENT));
   EXPECT_EQ(rejecting.registration_calls, 1);
   EXPECT_EQ(fallback.registration_calls, 0);
 }

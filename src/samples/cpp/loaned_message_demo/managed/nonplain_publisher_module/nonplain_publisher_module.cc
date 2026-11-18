@@ -17,6 +17,12 @@
 
 namespace ibmw::examples::loaned_message_demo {
 
+namespace {
+// Log one of every LOG_EVERY_NTH published messages.
+constexpr uint64_t LOG_EVERY_NTH = 5;
+constexpr std::chrono::milliseconds PUBLISH_PERIOD{100};
+}  // namespace
+
 bool NonPlainPublisherModule::Setup(ibmw::Runtime core) {
   core_ = core;
 
@@ -80,7 +86,7 @@ void NonPlainPublisherModule::PublishLoop() {
       std_msgs::msg::String msg;
       msg.data = "Hello LoanedMessage #" + std::to_string(publish_count_);
 
-      if (publish_count_ % 5 == 0) {
+      if (publish_count_ % LOG_EVERY_NTH == 0) {
         MW_INFO("[SEND] String[{}] data=\"{}\", is_plain=false (traditional API)",
                    publish_count_, msg.data);
       }
@@ -90,7 +96,7 @@ void NonPlainPublisherModule::PublishLoop() {
       publish_count_++;
       fallback_count_++;
 
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      std::this_thread::sleep_for(PUBLISH_PERIOD);
     }
     return;
   }
@@ -104,7 +110,7 @@ void NonPlainPublisherModule::PublishLoop() {
       // Expected in STRICT mode for non-Plain types
       invalid_count_++;
 
-      if (publish_count_ % 5 == 0) {
+      if (publish_count_ % LOG_EVERY_NTH == 0) {
         MW_INFO("[SEND] String[{}] borrow rejected (STRICT mode): {}",
                    publish_count_, loaned_msg.error_message());
       }
@@ -115,7 +121,7 @@ void NonPlainPublisherModule::PublishLoop() {
       }
       fallback_count_++;
 
-      if (publish_count_ % 5 == 0) {
+      if (publish_count_ % LOG_EVERY_NTH == 0) {
         MW_INFO("[SEND] String[{}] borrow ok: is_zero_copy={}, is_plain={}, is_valid=true",
                    publish_count_, loaned_msg.is_zero_copy(), loaned_msg.is_plain_type());
       }
@@ -130,7 +136,7 @@ void NonPlainPublisherModule::PublishLoop() {
         publisher_, "std_msgs/msg/String", msg);
     publish_count_++;
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    std::this_thread::sleep_for(PUBLISH_PERIOD);
   }
 }
 

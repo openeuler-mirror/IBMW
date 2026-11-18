@@ -23,6 +23,7 @@
 #include <mutex>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace ibmw::cli::topic {
@@ -39,8 +40,10 @@ class RateStatistics {
     double deviation = 0;
   };
 
+  static constexpr size_t MIN_WINDOW = 2;
+
   explicit RateStatistics(size_t window) : window_(window) {
-    if (window < 2) throw std::invalid_argument("--window must be at least 2.");
+    if (window < MIN_WINDOW) throw std::invalid_argument("--window must be at least " + std::to_string(MIN_WINDOW) + ".");
   }
 
   void Observe() {

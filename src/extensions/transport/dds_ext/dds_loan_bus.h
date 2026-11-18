@@ -105,6 +105,9 @@ struct DdsLoanedAsyncProfileStats {
   // Counts outstanding async callback/loan holds, not unique messages.
   std::atomic<uint64_t> pending_high_water{0};
   static constexpr size_t kLatencyBucketCount = 16;
+  // Latency buckets double in width, starting at 1 us.
+  static constexpr uint64_t LATENCY_BUCKET_FIRST_UPPER_NS = 1000;
+  static constexpr uint64_t LATENCY_BUCKET_GROWTH_FACTOR = 2;
   std::array<std::atomic<uint64_t>, kLatencyBucketCount> dispatch_enqueue_buckets{};
   std::array<std::atomic<uint64_t>, kLatencyBucketCount> dispatch_wakeup_buckets{};
 
@@ -123,18 +126,18 @@ struct DdsLoanedAsyncProfileStats {
   }
 
   static size_t LatencyBucketIndex(uint64_t value_ns) noexcept {
-    uint64_t upper_ns = 1000;
+    uint64_t upper_ns = LATENCY_BUCKET_FIRST_UPPER_NS;
     for (size_t i = 0; i + 1 < kLatencyBucketCount; ++i) {
       if (value_ns <= upper_ns) return i;
-      upper_ns *= 2;
+      upper_ns *= LATENCY_BUCKET_GROWTH_FACTOR;
     }
     return kLatencyBucketCount - 1;
   }
 
   static uint64_t LatencyBucketUpperNs(size_t index) noexcept {
-    uint64_t upper_ns = 1000;
+    uint64_t upper_ns = LATENCY_BUCKET_FIRST_UPPER_NS;
     for (size_t i = 0; i < index && i + 1 < kLatencyBucketCount; ++i) {
-      upper_ns *= 2;
+      upper_ns *= LATENCY_BUCKET_GROWTH_FACTOR;
     }
     return upper_ns;
   }

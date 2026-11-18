@@ -28,6 +28,10 @@ namespace ibmw::runtime::core::topic_io {
 namespace {
 using runtime_graph::TransportCaptureCapability;
 
+// Priority of the Runtime Tap route; direct drivers use 0 through 4.
+constexpr uint32_t RUNTIME_TAP_ROUTE_PRIORITY = 5;
+constexpr std::string_view ROS2_TYPE_PREFIX = "ros2:";
+
 YAML::Node Options(std::string_view yaml) {
   auto node = yaml.empty() ? YAML::Node(YAML::NodeType::Map) : YAML::Load(std::string(yaml));
   if (!node || node.IsNull()) node = YAML::Node(YAML::NodeType::Map);
@@ -106,7 +110,7 @@ std::vector<RegistrySubscription> SelectRegistrySubscriptions(
   for (const auto& [priority, driver] : drivers) {
     // Preserve the original planner's priority: Runtime Tap is the last
     // eligible route after direct drivers with priorities 0 through 4.
-    if (priority >= 5) continue;
+    if (priority >= RUNTIME_TAP_ROUTE_PRIORITY) continue;
     const auto& capability = first.capture_capabilities.at(driver);
     if (capability.mode == "cached_serialized" && publishers.size() != 1) continue;
     const auto connection = ConnectionKey(capability);
@@ -198,9 +202,9 @@ transport::SerializedSubscriberOptionsV2 RegistrySubscriberOptions(const Registr
   transport::SerializedSubscriberOptionsV2 options{
       .topic = subscription.publisher.topic, .requested_qos = subscription.publisher.topic.qos};
   if (subscription.driver == "ros2") {
-    MW_ASSERT(options.topic.msg_type.starts_with("ros2:"), "Invalid ROS2 topic type.");
+    MW_ASSERT(options.topic.msg_type.starts_with(ROS2_TYPE_PREFIX), "Invalid ROS2 topic type.");
     options.wire_topic_name = options.topic.topic;
-    options.wire_type_name = options.topic.msg_type.substr(5);
+    options.wire_type_name = options.topic.msg_type.substr(ROS2_TYPE_PREFIX.size());
   } else if (subscription.driver == "zenoh") {
     const auto extension = ObserverOptions(subscription.publisher.capture_capabilities.at("zenoh"));
     const auto domain = extension["limit_domain"] ? extension["limit_domain"].as<std::string>() : std::string{};

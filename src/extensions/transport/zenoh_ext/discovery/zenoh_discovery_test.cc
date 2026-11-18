@@ -39,6 +39,12 @@ namespace transport = ibmw::runtime::core::transport;
 using ibmw::extensions::zenoh_extension::ZenohBus;
 using ibmw::extensions::zenoh_extension::ZenohTransportDriver;
 using Clock = std::chrono::steady_clock;
+constexpr size_t SHM_INIT_LOAN_SIZE = 1024;
+constexpr size_t SHM_POOL_SIZE = 1024 * 1024;
+// Envelope frame: uint32 length prefix before the body.
+constexpr size_t ENVELOPE_LEN_PREFIX_SIZE = 4;
+constexpr unsigned MIN_DELIVERED_SAMPLES = 5;
+constexpr size_t QUERY_CHANNEL_CAPACITY = 16;
 
 auto MakeProvider() {
   const auto api = IbmwDiscoveryEntryV1();
@@ -122,8 +128,8 @@ struct Business {
   ZenohTransportDriver driver;
 
   Business(const std::string& config, const std::string& domain)
-      : driver(bus, domain, 1024) {
-    bus->Initialize(config, 1024 * 1024);
+      : driver(bus, domain, SHM_INIT_LOAN_SIZE) {
+    bus->Initialize(config, SHM_POOL_SIZE);
     driver.Initialize(YAML::Node(YAML::NodeType::Map));
   }
   ~Business() { driver.Shutdown(); bus->Shutdown(); }
@@ -281,9 +287,9 @@ TEST_F(ZenohDiscoveryTest, WithdrawsExpiredInstancesWithoutRestartingObserver) {
 }
 
 std::string Envelope(std::string_view format, std::string_view payload) {
-  std::string bytes(4 + 1 + format.size() + 1 + payload.size(), '\0');
+  std::string bytes(ENVELOPE_LEN_PREFIX_SIZE + 1 + format.size() + 1 + payload.size(), '\0');
   ibmw::common::util::BufferOperator buffer(bytes.data(), bytes.size());
-  buffer.SetUint32(bytes.size() - 4);
+  buffer.SetUint32(bytes.size() - ENVELOPE_LEN_PREFIX_SIZE);
   buffer.SetString(format, ibmw::common::util::BufferLenType::kUInt8);
   buffer.SetUint8(0);
   buffer.SetBuffer(payload.data(), payload.size());
@@ -313,7 +319,7 @@ TEST_F(ZenohDiscoveryTest, TopicObserverReceivesOncePerWireSampleAndStops) {
   const auto key = "transport/%2Frate/test%3AOpaque/hz_test";
   const auto deadline = Clock::now() + 3s;
   unsigned sent = 0;
-  while (count.load() < 5 && Clock::now() < deadline) {
+  while (count.load() < MIN_DELIVERED_SAMPLES && Clock::now() < deadline) {
     ASSERT_TRUE(observer.Refresh());
     sender.bus->Send(key, bytes.data(), bytes.size());
     ++sent;
@@ -321,7 +327,7 @@ TEST_F(ZenohDiscoveryTest, TopicObserverReceivesOncePerWireSampleAndStops) {
   }
   observer.Stop();
   const auto stopped = count.load();
-  EXPECT_GE(stopped, 5u);
+  EXPECT_GE(stopped, MIN_DELIVERED_SAMPLES);
   EXPECT_LE(stopped, sent);
   sender.bus->Send(key, bytes.data(), bytes.size());
   std::this_thread::sleep_for(50ms);
@@ -445,7 +451,7 @@ TEST_F(ZenohDiscoveryTest, NativeCaptureRejectsBroadKeysAndDoesNotMixTopics) {
 
 TEST_F(ZenohDiscoveryTest, FailedNativeRegistrationIsNotAdvertised) {
   auto bus = std::make_shared<ZenohBus>();
-  bus->Initialize(server_, 1024 * 1024);
+  bus->Initialize(server_, SHM_POOL_SIZE);
   // A leading slash is invalid in a Zenoh key expression. Do not advertise a
   // failed endpoint or silently continue with an invalid owned handle.
   EXPECT_FALSE(bus->RegisterPublisher("/invalid", false));
@@ -485,7 +491,7 @@ TEST_F(ZenohDiscoveryTest, ReplacesInstanceSnapshotsAndPreservesGoodRepliesOnErr
   zenoh_detail::Owned<z_owned_queryable_t> queryable;
   zenoh_detail::Owned<z_owned_closure_query_t> callback;
   zenoh_detail::Owned<z_owned_fifo_handler_query_t> queries;
-  z_fifo_channel_query_new(&callback.value, &queries.value, 16);
+  z_fifo_channel_query_new(&callback.value, &queries.value, QUERY_CHANNEL_CAPACITY);
   ASSERT_EQ(z_declare_queryable(z_loan(session.value), &queryable.value,
       z_loan(key), z_move(callback.value), nullptr), Z_OK);
   auto result = replaced;

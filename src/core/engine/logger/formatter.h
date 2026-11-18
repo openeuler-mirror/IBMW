@@ -64,79 +64,79 @@ class LogFormatter {
           // deal with format specifier
           switch (pattern[pos + 1]) {
             case 'c':  // data and time (2024-03-15 14:30:45)
-              estimated_size_ += 19;
+              estimated_size_ += DATE_TIME_WIDTH;
               format_handlers_.emplace_back(FormatTime);
               break;
             case 'Y':  // year (2024)
-              estimated_size_ += 4;
+              estimated_size_ += YEAR_WIDTH;
               format_handlers_.emplace_back(FormatYear);
               break;
             case 'm':  // month (03)
-              estimated_size_ += 2;
+              estimated_size_ += TWO_DIGIT_WIDTH;
               format_handlers_.emplace_back(FormatMonth);
               break;
             case 'd':  // day (15)
-              estimated_size_ += 2;
+              estimated_size_ += TWO_DIGIT_WIDTH;
               format_handlers_.emplace_back(FormatDay);
               break;
             case 'H':  // hour (14)
-              estimated_size_ += 2;
+              estimated_size_ += TWO_DIGIT_WIDTH;
               format_handlers_.emplace_back(FormatHour);
               break;
             case 'M':  // minute (30)
-              estimated_size_ += 2;
+              estimated_size_ += TWO_DIGIT_WIDTH;
               format_handlers_.emplace_back(FormatMinute);
               break;
             case 'S':  // second (45)
-              estimated_size_ += 2;
+              estimated_size_ += TWO_DIGIT_WIDTH;
               format_handlers_.emplace_back(FormatSecond);
               break;
             case 'D':  // date only (2024-03-15)
-              estimated_size_ += 10;
+              estimated_size_ += DATE_WIDTH;
               format_handlers_.emplace_back(FormatDate);
               break;
             case 'T':  // clock only (14:30:45)
-              estimated_size_ += 8;
+              estimated_size_ += CLOCK_WIDTH;
               format_handlers_.emplace_back(FormatClock);
               break;
             case 'f':  // microseconds (123456)
-              estimated_size_ += 6;
+              estimated_size_ += MICROSECONDS_WIDTH;
               format_handlers_.emplace_back(FormatMicroseconds);
               break;
             case 'A':  // weekay (Sunday)
-              estimated_size_ += 9;
+              estimated_size_ += WEEKDAY_MAX_WIDTH;
               format_handlers_.emplace_back(FormatWeekday);
               break;
             case 'a':  // weekay-short (Sun)
-              estimated_size_ += 3;
+              estimated_size_ += WEEKDAY_SHORT_WIDTH;
               format_handlers_.emplace_back(FormatWeekdayShort);
               break;
             case 'l':  // log level (Info)
-              estimated_size_ += 5;
+              estimated_size_ += LEVEL_WIDTH;
               format_handlers_.emplace_back(FormatLevel);
               break;
             case 't':  // thread id (1234)
-              estimated_size_ += 10;
+              estimated_size_ += THREAD_ID_WIDTH;
               format_handlers_.emplace_back(FormatThreadId);
               break;
             case 'n':  // module name (test_module)
-              estimated_size_ += 32;
+              estimated_size_ += NAME_ESTIMATED_WIDTH;
               format_handlers_.emplace_back(FormatModule);
               break;
             case 'G':  // file name_short (test_module.cpp)
-              estimated_size_ += 32;
+              estimated_size_ += NAME_ESTIMATED_WIDTH;
               format_handlers_.emplace_back(FormatFileShort);
               break;
             case 'g':  // file name (/XX/YY/ZZ/test_module.cpp)
-              estimated_size_ += 256;
+              estimated_size_ += FILE_PATH_ESTIMATED_WIDTH;
               format_handlers_.emplace_back(FormatFile);
               break;
             case 'R':  // row number (20)
-              estimated_size_ += 8;
+              estimated_size_ += LINE_NUMBER_WIDTH;
               format_handlers_.emplace_back(FormatLine);
               break;
             case 'F':  // function name (TestFunc)
-              estimated_size_ += 32;
+              estimated_size_ += NAME_ESTIMATED_WIDTH;
               format_handlers_.emplace_back(FormatFunction);
               break;
             case 'v':  // message
@@ -149,7 +149,7 @@ class LogFormatter {
                   });
               break;
           }
-          pos += 2;
+          pos += SPECIFIER_LENGTH;
           last_text_pos = pos;
         } else {
           ++pos;
@@ -288,6 +288,23 @@ class LogFormatter {
   }
 
  private:
+  // Estimated output width of each format specifier, used to reserve the buffer.
+  static constexpr size_t DATE_TIME_WIDTH = 19;
+  static constexpr size_t YEAR_WIDTH = 4;
+  static constexpr size_t TWO_DIGIT_WIDTH = 2;
+  static constexpr size_t DATE_WIDTH = 10;
+  static constexpr size_t CLOCK_WIDTH = 8;
+  static constexpr size_t MICROSECONDS_WIDTH = 6;
+  static constexpr size_t WEEKDAY_MAX_WIDTH = 9;
+  static constexpr size_t WEEKDAY_SHORT_WIDTH = 3;
+  static constexpr size_t LEVEL_WIDTH = 5;
+  static constexpr size_t THREAD_ID_WIDTH = 10;
+  static constexpr size_t NAME_ESTIMATED_WIDTH = 32;
+  static constexpr size_t FILE_PATH_ESTIMATED_WIDTH = 256;
+  static constexpr size_t LINE_NUMBER_WIDTH = 8;
+  // A specifier is '%' followed by one character.
+  static constexpr size_t SPECIFIER_LENGTH = 2;
+
   using FormatHandler = std::function<void(const LogDataWrapper&, std::string&)>;
   std::vector<FormatHandler> format_handlers_;
 

@@ -161,11 +161,12 @@ class RecordAction {
 
   // 0 disables sampling; otherwise the interval 1/freq must fit uint64 ns.
   static constexpr double kMinSampleFreq = 1e-9;
+  static constexpr double NS_PER_SECOND = 1000000000;
   static bool IsValidSampleFreq(double freq) {
     return freq == 0 || (std::isfinite(freq) && freq >= kMinSampleFreq);
   }
   static uint64_t SampleIntervalNs(double freq) {
-    return freq > 0 ? static_cast<uint64_t>(1.0 / freq * 1000000000) : 0;
+    return freq > 0 ? static_cast<uint64_t>(1.0 / freq * NS_PER_SECOND) : 0;
   }
 
   // Publisher timestamp/sequence metadata comes from the remote peer: an empty

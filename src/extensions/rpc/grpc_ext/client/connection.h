@@ -203,7 +203,7 @@ class Connection : public std::enable_shared_from_this<Connection> {
               MW_REQUIRE(cur_duration < timeout, "Timeout before write.");
 
               // Write
-              http2::SimpleBuffer send_buf(8192);
+              http2::SimpleBuffer send_buf(SEND_BUFFER_CAPACITY);
               auto ret = nghttp2_session_.GetSendMessage(send_buf);
               MW_REQUIRE(ret == 0, "Failed to get send message.");
               if (!send_buf.Empty()) {
@@ -225,7 +225,7 @@ class Connection : public std::enable_shared_from_this<Connection> {
               MW_REQUIRE(cur_duration < timeout, "Timeout after write.");
 
               // Read
-              std::array<uint8_t, 65536> buf;
+              std::array<uint8_t, READ_BUFFER_SIZE> buf;
               auto read_timer = asio::steady_timer(socket_strand_, timeout - cur_duration);
               auto read_result = co_await (socket_.async_read_some(asio::buffer(buf), asio::use_awaitable) ||
                                            read_timer.async_wait(asio::use_awaitable));
@@ -272,6 +272,9 @@ class Connection : public std::enable_shared_from_this<Connection> {
   }
 
  private:
+  static constexpr size_t SEND_BUFFER_CAPACITY = 8192;
+  static constexpr size_t READ_BUFFER_SIZE = 65536;
+
   enum class ConnectionState : uint32_t {
     kPreInit,
     kInit,

@@ -22,6 +22,9 @@
 
 namespace ibmw::samples::dds_xml_wide {
 namespace {
+// Time the service adapter gets to publish and acknowledge its response.
+constexpr std::chrono::milliseconds SHUTDOWN_GRACE_PERIOD{500};
+constexpr std::chrono::milliseconds PASS_POLL_INTERVAL{100};
 
 constexpr uint16_t kAllTopicsMask = (1u << 13) - 1;
 
@@ -133,13 +136,13 @@ bool SubscriberModule::Run() {
       if (Passed()) {
         // Let the service adapter publish and acknowledge its response before
         // this validation process tears down the DDS endpoints.
-        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        std::this_thread::sleep_for(SHUTDOWN_GRACE_PERIOD);
         if (running_) {
           RequestShutdown();
         }
         return;
       }
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      std::this_thread::sleep_for(PASS_POLL_INTERVAL);
     }
     if (running_) {
       RequestShutdown();

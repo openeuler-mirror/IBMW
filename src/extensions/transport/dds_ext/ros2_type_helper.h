@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <string>
+#include <string_view>
 
 namespace ibmw::extensions::dds_extension {
 
@@ -25,6 +26,10 @@ namespace ibmw::extensions::dds_extension {
  */
 class ROS2TypeHelper {
  public:
+  static constexpr std::string_view ROS2_TYPE_PREFIX = "ros2:";
+  // Room for the "::dds_::" infix added by ConvertToDdsTypeName().
+  static constexpr size_t DDS_TYPE_INFIX_LEN = 8;
+
   /**
    * @brief Detect if a message type is ROS2
    * @param msg_type ibmw message type name (e.g., "ros2:std_msgs/msg/String")
@@ -41,7 +46,7 @@ class ROS2TypeHelper {
    */
   static std::string ExtractROS2TypeName(const std::string& msg_type) {
     if (IsROS2Type(msg_type)) {
-      return msg_type.substr(5);  // Remove "ros2:" prefix
+      return msg_type.substr(ROS2_TYPE_PREFIX.size());  // Remove "ros2:" prefix
     }
     return msg_type;
   }
@@ -55,7 +60,7 @@ class ROS2TypeHelper {
     const size_t last_sep = ros2_type.rfind('/');
     if (last_sep != std::string::npos) {
       std::string dds_type;
-      dds_type.reserve(ros2_type.size() + 8);
+      dds_type.reserve(ros2_type.size() + DDS_TYPE_INFIX_LEN);
       for (size_t index = 0; index < last_sep; ++index) {
         if (ros2_type[index] == '/') {
           dds_type += "::";

@@ -29,6 +29,8 @@ namespace ibmw::cli::topic {
 namespace {
 
 constexpr size_t kDefaultHzWindow = 10000;
+constexpr int RATE_DECIMALS = 3;
+constexpr int DEVIATION_DECIMALS = 5;
 
 int RunTopicHzCommandImpl(const Invocation& invocation) {
   auto options = ParseObservationOptions(invocation, "hz", kDefaultHzWindow);
@@ -44,13 +46,13 @@ int RunTopicHzCommandImpl(const Invocation& invocation) {
         }
         if (result.received == printed_received) {
           std::cout << "no new messages\n";
-        } else if (result.window < 2 || result.rate == 0) {
+        } else if (result.window < RateStatistics::MIN_WINDOW || result.rate == 0) {
           std::cout << "waiting for enough messages to calculate rate\n";
         } else {
           std::ostringstream output;
-          output << std::fixed << std::setprecision(3) << "average rate: " << result.rate
+          output << std::fixed << std::setprecision(RATE_DECIMALS) << "average rate: " << result.rate
                  << "\n\tmin: " << result.minimum << "s max: " << result.maximum
-                 << "s std dev: " << std::setprecision(5) << result.deviation
+                 << "s std dev: " << std::setprecision(DEVIATION_DECIMALS) << result.deviation
                  << "s window: " << result.window << '\n';
           std::cout << output.str();
         }

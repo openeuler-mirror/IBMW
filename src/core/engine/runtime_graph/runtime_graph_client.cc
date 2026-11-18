@@ -138,8 +138,9 @@ nlohmann::json RuntimeGraphAgentClient::Call(
     offset += static_cast<size_t>(written);
   }
 
+  constexpr size_t RECV_BUFFER_SIZE = 4096;
   std::string response_data;
-  std::array<char, 4096> buffer{};
+  std::array<char, RECV_BUFFER_SIZE> buffer{};
   while (response_data.find('\n') == std::string::npos &&
          response_data.size() < kRuntimeMaxControlMessage) {
     const ssize_t received = ::recv(fd, buffer.data(), buffer.size(), 0);

@@ -27,7 +27,11 @@ namespace ibmw::extensions::dds_extension {
 
 class DdsQosTest : public ::testing::Test {
  protected:
-  DdsQosTest() : bus_(31, "ibmw_dds_qos_test"), driver_(bus_) {}
+  static constexpr uint32_t TEST_DOMAIN_ID = 31;
+  // Writer extra_samples used when the environment gives no valid value.
+  static constexpr int32_t SAFE_DEFAULT_EXTRA_SAMPLES = 100;
+
+  DdsQosTest() : bus_(TEST_DOMAIN_ID, "ibmw_dds_qos_test"), driver_(bus_) {}
   void SetUp() override { bus_.Initialize(); }
 
   void Configure(const char* yaml) { driver_.Initialize(YAML::Load(yaml)); }
@@ -125,7 +129,7 @@ subscribers:
   const auto writer = WriterQos();
   const auto reader = ReaderQos();
   const eprosima::fastdds::dds::DataReaderQos default_reader;
-  EXPECT_EQ(writer.resource_limits().extra_samples, 100);
+  EXPECT_EQ(writer.resource_limits().extra_samples, SAFE_DEFAULT_EXTRA_SAMPLES);
   EXPECT_EQ(reader.resource_limits().extra_samples,
             default_reader.resource_limits().extra_samples);
 }
@@ -181,7 +185,7 @@ publishers:
     qos: {history: keep_last, reliability: reliable}
 )yaml");
 
-  EXPECT_EQ(WriterQos().resource_limits().extra_samples, 100);
+  EXPECT_EQ(WriterQos().resource_limits().extra_samples, SAFE_DEFAULT_EXTRA_SAMPLES);
 }
 
 TEST_F(DdsQosTest, ZeroHeadroomIsAccepted) {
@@ -215,7 +219,7 @@ publishers:
     qos: {history: keep_last, reliability: reliable}
 )yaml");
 
-  EXPECT_EQ(WriterQos().resource_limits().extra_samples, 100);
+  EXPECT_EQ(WriterQos().resource_limits().extra_samples, SAFE_DEFAULT_EXTRA_SAMPLES);
 }
 
 }  // namespace

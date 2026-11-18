@@ -63,6 +63,11 @@ namespace ibmw::extensions::dds_extension {
 
 namespace {
 
+// KEEP_LAST depth of the RPC request and reply endpoints.
+constexpr int32_t RPC_HISTORY_DEPTH = 10;
+constexpr int NIBBLE_BITS = 4;
+constexpr int LOW_NIBBLE_MASK = 0xF;
+
 #if __has_include(<fastdds/dds/core/Time_t.hpp>)
 using DdsRpcAckDuration = eprosima::fastdds::dds::Duration_t;
 #else
@@ -81,8 +86,8 @@ std::string Ros2NameEncode(std::string_view str) {
       ret += static_cast<char>(c);
     } else {
       ret += '_';
-      ret += kHexUpper[c >> 4];
-      ret += kHexUpper[c & 0xF];
+      ret += kHexUpper[c >> NIBBLE_BITS];
+      ret += kHexUpper[c & LOW_NIBBLE_MASK];
     }
   }
   return ret;
@@ -339,7 +344,7 @@ bool DdsRpcDriver::RegisterServiceFunc(
     rdr_qos.reliability().kind = eprosima::fastdds::dds::RELIABLE_RELIABILITY_QOS;
     rdr_qos.durability().kind = eprosima::fastdds::dds::VOLATILE_DURABILITY_QOS;
     rdr_qos.history().kind = eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS;
-    rdr_qos.history().depth = 10;
+    rdr_qos.history().depth = RPC_HISTORY_DEPTH;
     rdr_qos.data_sharing().off();
     // RPC strings/sequences can exceed the default-constructed type size.
     // Let the DDS history pool grow its own buffers before codec serialization.
@@ -349,7 +354,7 @@ bool DdsRpcDriver::RegisterServiceFunc(
     wrt_qos.reliability().kind = eprosima::fastdds::dds::RELIABLE_RELIABILITY_QOS;
     wrt_qos.durability().kind = eprosima::fastdds::dds::VOLATILE_DURABILITY_QOS;
     wrt_qos.history().kind = eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS;
-    wrt_qos.history().depth = 10;
+    wrt_qos.history().depth = RPC_HISTORY_DEPTH;
     wrt_qos.data_sharing().off();
     wrt_qos.endpoint().history_memory_policy = dds_rpc_rtps::PREALLOCATED_WITH_REALLOC_MEMORY_MODE;
 
@@ -430,7 +435,7 @@ bool DdsRpcDriver::RegisterClientFunc(
     wrt_qos.reliability().kind = eprosima::fastdds::dds::RELIABLE_RELIABILITY_QOS;
     wrt_qos.durability().kind = eprosima::fastdds::dds::VOLATILE_DURABILITY_QOS;
     wrt_qos.history().kind = eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS;
-    wrt_qos.history().depth = 10;
+    wrt_qos.history().depth = RPC_HISTORY_DEPTH;
     wrt_qos.data_sharing().off();
     wrt_qos.endpoint().history_memory_policy = dds_rpc_rtps::PREALLOCATED_WITH_REALLOC_MEMORY_MODE;
 
@@ -438,7 +443,7 @@ bool DdsRpcDriver::RegisterClientFunc(
     rdr_qos.reliability().kind = eprosima::fastdds::dds::RELIABLE_RELIABILITY_QOS;
     rdr_qos.durability().kind = eprosima::fastdds::dds::VOLATILE_DURABILITY_QOS;
     rdr_qos.history().kind = eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS;
-    rdr_qos.history().depth = 10;
+    rdr_qos.history().depth = RPC_HISTORY_DEPTH;
     rdr_qos.data_sharing().off();
     rdr_qos.endpoint().history_memory_policy = dds_rpc_rtps::PREALLOCATED_WITH_REALLOC_MEMORY_MODE;
 

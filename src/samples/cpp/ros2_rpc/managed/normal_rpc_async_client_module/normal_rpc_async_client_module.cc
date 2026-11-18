@@ -19,6 +19,12 @@
 
 namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_async_client_module {
 
+namespace {
+constexpr int MS_PER_SECOND = 1000;
+// Deadline of one RosTestRpc call.
+constexpr std::chrono::seconds RPC_TIMEOUT{3};
+}  // namespace
+
 bool NormalRpcAsyncClientModule::Setup(ibmw::Runtime core) {
   core_ = core;
 
@@ -101,7 +107,7 @@ void NormalRpcAsyncClientModule::MainLoopFunc() {
   req_ptr->data = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
 
   auto ctx_ptr = access.NewContextSharedPtr();
-  ctx_ptr->SetTimeout(std::chrono::seconds(3));
+  ctx_ptr->SetTimeout(RPC_TIMEOUT);
 
   MW_INFO("start new service call. req:\n{}", example_ros2::srv::to_yaml(*req_ptr));
 
@@ -117,7 +123,7 @@ void NormalRpcAsyncClientModule::MainLoopFunc() {
       });
 
   executor_.DispatchAfter(
-      std::chrono::milliseconds(static_cast<uint32_t>(1000 / rpc_frq_)),
+      std::chrono::milliseconds(static_cast<uint32_t>(MS_PER_SECOND / rpc_frq_)),
       std::bind(&NormalRpcAsyncClientModule::MainLoopFunc, this));
 }
 

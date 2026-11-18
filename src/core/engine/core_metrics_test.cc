@@ -153,14 +153,16 @@ class TwoPartyBarrier {
  public:
   void ArriveAndWait() {
     std::unique_lock lock(mutex_);
-    if (++arrived_ == 2) {
+    if (++arrived_ == PARTY_COUNT) {
       ready_.notify_all();
       return;
     }
-    ready_.wait(lock, [this] { return arrived_ == 2; });
+    ready_.wait(lock, [this] { return arrived_ == PARTY_COUNT; });
   }
 
  private:
+  static constexpr size_t PARTY_COUNT = 2;
+
   std::mutex mutex_;
   std::condition_variable ready_;
   size_t arrived_ = 0;
@@ -180,12 +182,14 @@ TEST_F(CoreMetrics, FreezeKeepsStableConcurrentSlots) {
   ASSERT_NE(driver, nullptr);
   registry.Freeze();
   EXPECT_EQ(registry.RegisterLogicalSlot("later", "type"), nullptr);
-  std::thread a([&] { for (int i = 0; i < 1000; ++i) registry.AddLogicalAttempt(logical); });
-  std::thread b([&] { for (int i = 0; i < 1000; ++i) { registry.AddSendAttempt(driver); registry.AddSendReturned(driver); } });
+  constexpr int INCREMENTS_PER_THREAD = 1000;
+  std::thread a([&] { for (int i = 0; i < INCREMENTS_PER_THREAD; ++i) registry.AddLogicalAttempt(logical); });
+  std::thread b([&] { for (int i = 0; i < INCREMENTS_PER_THREAD; ++i) { registry.AddSendAttempt(driver); registry.AddSendReturned(driver); } });
   a.join(); b.join();
   const auto json = registry.SnapshotJsonl();
-  EXPECT_NE(json.find("\"attempted\":1000"), std::string::npos);
-  EXPECT_NE(json.find("\"returned\":1000"), std::string::npos);
+  const std::string count = std::to_string(INCREMENTS_PER_THREAD);
+  EXPECT_NE(json.find("\"attempted\":" + count), std::string::npos);
+  EXPECT_NE(json.find("\"returned\":" + count), std::string::npos);
 }
 
 TEST_F(CoreMetrics, RegistrationReturnsStableHotPathEntry) {
@@ -326,7 +330,8 @@ TEST_F(CoreMetrics, InvalidateWaitsForCachedMetricsReader) {
   auto invalidation = std::async(std::launch::async, [&controller, dispatcher] {
     controller.InvalidateCachedEntries(dispatcher);
   });
-  EXPECT_EQ(invalidation.wait_for(std::chrono::milliseconds(25)),
+  constexpr std::chrono::milliseconds BLOCKED_CHECK_TIMEOUT{25};
+  EXPECT_EQ(invalidation.wait_for(BLOCKED_CHECK_TIMEOUT),
             std::future_status::timeout);
   release.set_value();
   reader.get();
@@ -744,7 +749,8 @@ TEST_F(CoreMetrics, ReporterBatchTokensAreRetiredAcrossResetAndAddressReuse) {
 
 TEST_F(CoreMetrics, ReporterBatchFailureLeavesOutputsAndRegistryUnpublished) {
   Registry registry;
-  std::array<ibmw_reporter_slot_descriptor_v1, 2> descriptors{};
+  constexpr size_t SLOT_COUNT = 2;
+  std::array<ibmw_reporter_slot_descriptor_v1, SLOT_COUNT> descriptors{};
   for (auto& descriptor : descriptors) {
     descriptor.abi_version = IBMW_REPORTER_ABI_VERSION_V1;
     descriptor.struct_size = sizeof(descriptor);
@@ -753,13 +759,13 @@ TEST_F(CoreMetrics, ReporterBatchFailureLeavesOutputsAndRegistryUnpublished) {
   }
   descriptors[1].metric = {nullptr, 0};
 
-  std::array<ibmw_reporter_slot_v1*, 2> slots{
+  std::array<ibmw_reporter_slot_v1*, SLOT_COUNT> slots{
       reinterpret_cast<ibmw_reporter_slot_v1*>(1U),
       reinterpret_cast<ibmw_reporter_slot_v1*>(2U)};
   auto* transaction = reinterpret_cast<ibmw_reporter_batch_transaction_v1*>(3U);
   EXPECT_FALSE(registry.PrepareReporterBatch(
       descriptors.data(), descriptors.size(), slots.data(), &transaction));
-  EXPECT_EQ(slots, (std::array<ibmw_reporter_slot_v1*, 2>{nullptr, nullptr}));
+  EXPECT_EQ(slots, (std::array<ibmw_reporter_slot_v1*, SLOT_COUNT>{nullptr, nullptr}));
   EXPECT_EQ(transaction, nullptr);
   EXPECT_FALSE(registry.HasPendingReporterBatches());
   EXPECT_EQ(registry.ReporterSnapshotJsonl().find("failure_safe"),
@@ -960,7 +966,8 @@ TEST_F(CoreMetrics, RepeatedStartedGenerationsKeepStorageBounded) {
   auto& controller = Controller::Instance();
   const void* dispatcher = reinterpret_cast<const void*>(0x7200);
 
-  for (uintptr_t generation = 1; generation <= 20; ++generation) {
+  constexpr uintptr_t GENERATION_COUNT = 20;
+  for (uintptr_t generation = 1; generation <= GENERATION_COUNT; ++generation) {
     const void* lifecycle = reinterpret_cast<const void*>(0x7300 + generation);
     const auto* wrapper = reinterpret_cast<const transport::SendTypeWrapper*>(
         0x7400 + generation);

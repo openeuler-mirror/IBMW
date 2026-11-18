@@ -146,7 +146,10 @@ TEST_F(ReporterHostBoundary, RetiredSlotsRemainSafeAndGenerationIsolated) {
   ASSERT_TRUE(controller.FinalizeSnapshot());
 
   // The V1 API has no unregister operation, so an extension may add late.
-  first_api->add(first_api->owner, old_slot, 2);
+  constexpr uint64_t LATE_ADD_VALUE = 2;
+  constexpr uint64_t RETIRED_ADD_VALUE = 4;
+  constexpr uint64_t NEW_COUNT_VALUE = 8;
+  first_api->add(first_api->owner, old_slot, LATE_ADD_VALUE);
 
   controller.Initialize();
   const auto* second_api = ibmw_reporter_query_v1();
@@ -161,14 +164,14 @@ TEST_F(ReporterHostBoundary, RetiredSlotsRemainSafeAndGenerationIsolated) {
   ASSERT_NE(new_slot, nullptr);
   EXPECT_NE(new_slot, old_slot);
 
-  first_api->add(first_api->owner, old_slot, 4);
-  second_api->add(second_api->owner, new_slot, 8);
+  first_api->add(first_api->owner, old_slot, RETIRED_ADD_VALUE);
+  second_api->add(second_api->owner, new_slot, NEW_COUNT_VALUE);
   const auto snapshot = controller.registry().ReporterSnapshotJsonl();
   EXPECT_EQ(snapshot.find("retired_generation"), std::string::npos);
   EXPECT_EQ(snapshot.find("old_count"), std::string::npos);
   EXPECT_NE(snapshot.find("current_generation"), std::string::npos);
   EXPECT_NE(snapshot.find("\"metric\":\"new_count\""), std::string::npos);
-  EXPECT_NE(snapshot.find("\"value\":8"), std::string::npos);
+  EXPECT_NE(snapshot.find("\"value\":" + std::to_string(NEW_COUNT_VALUE)), std::string::npos);
 
   controller.Start();
   EXPECT_TRUE(controller.FinalizeSnapshot());
@@ -194,15 +197,19 @@ TEST_F(ReporterHostBoundary,
   constexpr uint64_t kCompleted = 2;
   constexpr uint64_t kThrewStd = 1;
   constexpr uint64_t kThrewNonstd = 1;
-  api->add(api->owner, reporter.delivered, 4);
+  constexpr uint64_t DELIVERED = 4;
+  constexpr uint64_t RELEASED = 3;
+  constexpr int64_t OUTSTANDING_ADDED = 2;
+  constexpr uint64_t OUTSTANDING_PEAK = 2;
+  api->add(api->owner, reporter.delivered, DELIVERED);
   api->add(api->owner, reporter.callback_entered, kEntered);
   api->add(api->owner, reporter.callback_completed, kCompleted);
   api->add(api->owner, reporter.callback_threw_std, kThrewStd);
   api->add(api->owner, reporter.callback_threw_nonstd, kThrewNonstd);
-  api->add(api->owner, reporter.released, 3);
-  api->add_signed(api->owner, reporter.outstanding, 2);
+  api->add(api->owner, reporter.released, RELEASED);
+  api->add_signed(api->owner, reporter.outstanding, OUTSTANDING_ADDED);
   api->add_signed(api->owner, reporter.outstanding, -1);
-  api->add(api->owner, reporter.outstanding_peak, 2);
+  api->add(api->owner, reporter.outstanding_peak, OUTSTANDING_PEAK);
   api->add(api->owner, reporter.limit_drop, 1);
 
   const auto snapshot = controller.registry().ReporterSnapshotJsonl();
@@ -222,14 +229,14 @@ TEST_F(ReporterHostBoundary,
        ++retained_records, ++pos) {
   }
   EXPECT_EQ(retained_records, 9u);
-  expect_metric("receive_delivered", 4);
+  expect_metric("receive_delivered", DELIVERED);
   expect_metric("callback_entered", kEntered);
   expect_metric("callback_completed", kCompleted);
   expect_metric("callback_threw_std", kThrewStd);
   expect_metric("callback_threw_nonstd", kThrewNonstd);
-  expect_metric("receive_released", 3);
+  expect_metric("receive_released", RELEASED);
   expect_metric("outstanding_current", 1);
-  expect_metric("outstanding_peak", 2);
+  expect_metric("outstanding_peak", OUTSTANDING_PEAK);
   expect_metric("limit_drop", 1);
   EXPECT_EQ(kEntered, kCompleted + kThrewStd + kThrewNonstd);
 }
@@ -246,7 +253,9 @@ TEST_F(ReporterHostBoundary, BatchVisibilityRollbackAndIndependence) {
   ASSERT_NE(batch, nullptr);
   ASSERT_EQ(batch->owner, v1->owner);
 
-  static constexpr std::array<const char*, 9> metrics{
+  constexpr size_t SMALL_BATCH_SIZE = 6;
+  constexpr size_t LARGE_BATCH_SIZE = 9;
+  static constexpr std::array<const char*, LARGE_BATCH_SIZE> metrics{
       "m0", "m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8"};
   const auto make_descriptors = [&](size_t count, const char* kind) {
     std::vector<ibmw_reporter_slot_descriptor_v1> descriptors(count);
@@ -267,8 +276,8 @@ TEST_F(ReporterHostBoundary, BatchVisibilityRollbackAndIndependence) {
     return count;
   };
 
-  auto six = make_descriptors(6, "batch_six");
-  std::array<ibmw_reporter_slot_v1*, 6> six_slots{};
+  auto six = make_descriptors(SMALL_BATCH_SIZE, "batch_six");
+  std::array<ibmw_reporter_slot_v1*, SMALL_BATCH_SIZE> six_slots{};
   ibmw_reporter_batch_transaction_v1* transaction = nullptr;
   ASSERT_TRUE(batch->prepare(batch->owner, six.data(), six.size(),
                              six_slots.data(), &transaction));
@@ -289,15 +298,15 @@ TEST_F(ReporterHostBoundary, BatchVisibilityRollbackAndIndependence) {
   ASSERT_TRUE(batch->prepare(batch->owner, six.data(), six.size(),
                              six_slots.data(), &transaction));
   ASSERT_TRUE(batch->commit(batch->owner, transaction));
-  EXPECT_EQ(count_kind("batch_six"), 6u);
+  EXPECT_EQ(count_kind("batch_six"), SMALL_BATCH_SIZE);
 
-  auto nine = make_descriptors(9, "batch_nine");
-  std::array<ibmw_reporter_slot_v1*, 9> nine_slots{};
+  auto nine = make_descriptors(LARGE_BATCH_SIZE, "batch_nine");
+  std::array<ibmw_reporter_slot_v1*, LARGE_BATCH_SIZE> nine_slots{};
   ASSERT_TRUE(batch->prepare(batch->owner, nine.data(), nine.size(),
                              nine_slots.data(), &transaction));
   EXPECT_EQ(count_kind("batch_nine"), 0u);
   ASSERT_TRUE(batch->commit(batch->owner, transaction));
-  EXPECT_EQ(count_kind("batch_nine"), 9u);
+  EXPECT_EQ(count_kind("batch_nine"), LARGE_BATCH_SIZE);
 
   auto first = six_slots;
   ASSERT_TRUE(batch->prepare(batch->owner, six.data(), six.size(),

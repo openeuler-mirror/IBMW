@@ -30,6 +30,11 @@
 
 using namespace ibmw::runtime::core;
 
+namespace {
+// Code returned in every RosTestRpc response of the demo.
+constexpr int64_t SAMPLE_RESPONSE_CODE = 123;
+}  // namespace
+
 class RosTestRpcSyncServiceImpl : public example_ros2::srv::RosTestRpcSyncService {
  public:
   explicit RosTestRpcSyncServiceImpl(ibmw::Runtime module_handle) : module_handle_(module_handle) {}
@@ -39,7 +44,7 @@ class RosTestRpcSyncServiceImpl : public example_ros2::srv::RosTestRpcSyncServic
       ibmw::rpc::ContextRef ctx,
       const example_ros2::srv::RosTestRpc_Request& req,
       example_ros2::srv::RosTestRpc_Response& rsp) override {
-    rsp.code = 123;
+    rsp.code = SAMPLE_RESPONSE_CODE;
 
     MW_LOG(module_handle_.GetLogger(), ibmw::common::util::kLogLevelInfo,
                   "Get new service call. context: {}, req:\n{}",

@@ -30,12 +30,22 @@
 
 namespace ibmw::runtime::core::runtime_graph {
 
+namespace {
+constexpr size_t MAX_RUNTIME_ID_LENGTH = 128;
+// /proc/<pid>/stat: "<pid> (<comm>) <state> ..."; fields after the command
+// start at field 3 and the process start time is field 22.
+constexpr size_t PROC_STAT_COMMAND_END_LENGTH = 2;
+constexpr int PROC_STAT_FIRST_FIELD_AFTER_COMMAND = 3;
+constexpr int PROC_STAT_START_TIME_FIELD = 22;
+constexpr size_t MAX_TEMPORARY_FILE_ATTEMPTS = 64;
+}  // namespace
+
 bool IsValidRuntimeId(std::string_view value) noexcept {
   // Runtime IDs are used as single path components for the registration,
   // control socket and lock files.  Keep the on-disk IPC namespace local to
   // the registry directory and reject traversal/separators at the protocol
   // boundary.
-  if (value.empty() || value.size() > 128 || value == "." || value == "..") {
+  if (value.empty() || value.size() > MAX_RUNTIME_ID_LENGTH || value == "." || value == "..") {
     return false;
   }
   return std::all_of(value.begin(), value.end(), [](char ch) {
@@ -164,16 +174,18 @@ std::optional<uint64_t> ReadProcessStartTimeTicks(int64_t pid) {
   std::string line;
   std::getline(input, line);
   const auto command_end = line.rfind(')');
-  if (command_end == std::string::npos || command_end + 2 >= line.size()) {
+  if (command_end == std::string::npos ||
+      command_end + PROC_STAT_COMMAND_END_LENGTH >= line.size()) {
     return std::nullopt;
   }
-  std::istringstream fields(line.substr(command_end + 2));
+  std::istringstream fields(line.substr(command_end + PROC_STAT_COMMAND_END_LENGTH));
   std::string value;
-  for (int field = 3; field <= 22; ++field) {
+  for (int field = PROC_STAT_FIRST_FIELD_AFTER_COMMAND; field <= PROC_STAT_START_TIME_FIELD;
+       ++field) {
     if (!(fields >> value)) {
       return std::nullopt;
     }
-    if (field == 22) {
+    if (field == PROC_STAT_START_TIME_FIELD) {
       try {
         size_t consumed = 0;
         const auto result = std::stoull(value, &consumed);
@@ -213,11 +225,11 @@ void WriteRuntimeRegistration(
   static std::atomic<uint64_t> sequence{0};
   RuntimeFileDescriptor output;
   std::string temporary;
-  for (size_t attempt = 0; attempt < 64; ++attempt) {
+  for (size_t attempt = 0; attempt < MAX_TEMPORARY_FILE_ATTEMPTS; ++attempt) {
     temporary = registration_name + "." + std::to_string(::getpid()) + "." +
                 std::to_string(sequence.fetch_add(1)) + ".tmp";
     output = RuntimeFileDescriptor(::openat(directory.Get(), temporary.c_str(),
-        O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600));
+        O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, PRIVATE_FILE_MODE));
     if (output.Get() >= 0) break;
     MW_ASSERT(errno == EEXIST, "Cannot create runtime registration temporary file.");
   }

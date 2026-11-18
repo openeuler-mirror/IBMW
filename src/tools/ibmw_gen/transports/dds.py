@@ -630,8 +630,11 @@ void {name}::OnMessage(
     const std::shared_ptr<const {msg_type}>& msg) {{
   // Default impl: log every 5th message. Override in a subclass or
   // edit in place to do real work. msg is non-null on entry.
+  // Log the first few messages, then every LOG_EVERY_NTH one.
+  constexpr uint64_t ALWAYS_LOGGED_COUNT = 3;
+  constexpr uint64_t LOG_EVERY_NTH = 5;
   uint64_t count = received_.load();
-  if (count <= 3 || (count % 5 == 0)) {{
+  if (count <= ALWAYS_LOGGED_COUNT || (count % LOG_EVERY_NTH == 0)) {{
     MW_INFO("[RECV] {{}} #{{}} ptr={{}}",
             "{topic}", count, static_cast<const void*>(msg.get()));
   }}
@@ -955,8 +958,11 @@ void {name}::OnMessage(
   // IBMW: user code begin (on_message_body)
   // Default impl: log every 5th message. Override in a subclass or
   // edit in place to do real work. msg is non-null on entry.
+  // Log the first few messages, then every LOG_EVERY_NTH one.
+  constexpr uint64_t ALWAYS_LOGGED_COUNT = 3;
+  constexpr uint64_t LOG_EVERY_NTH = 5;
   uint64_t count = received_.load();
-  if (count <= 3 || (count % 5 == 0)) {{
+  if (count <= ALWAYS_LOGGED_COUNT || (count % LOG_EVERY_NTH == 0)) {{
     MW_INFO("[RECV] {{}} #{{}} ptr={{}}",
             "{topic}", count, static_cast<const void*>(msg.get()));
   }}
@@ -1274,6 +1280,8 @@ def emit_dds_rpc_client_markerized_typesupport(
     helper_lines = [
         "template <typename SelfT>",
         f"inline ibmw::co::Task<void> {helper_name}(SelfT* self) {{",
+        "  // Pause between two rounds of RPC calls.",
+        "  constexpr std::chrono::seconds ROUND_INTERVAL{2};",
         "  try {",
         '    MW_INFO("Start RPC loop.");',
         "",
@@ -1334,7 +1342,7 @@ def emit_dds_rpc_client_markerized_typesupport(
         "      // Wait 2 seconds before next round",
         "      co_await ibmw::co::ScheduleAfter(",
         "          ibmw::co::IbmwExecutor(self->time_executor_),",
-        "          std::chrono::seconds(2));",
+        "          ROUND_INTERVAL);",
         "    }",
         "",
         '    MW_INFO("Exit RPC loop.");',
@@ -1518,6 +1526,8 @@ def emit_rpc_client_typesupport(mod: dict, ns: str):
     helper_lines = [
         "template <typename SelfT>",
         f"inline ibmw::co::Task<void> {helper_name}(SelfT* self) {{",
+        "  // Pause between two rounds of RPC calls.",
+        "  constexpr std::chrono::seconds ROUND_INTERVAL{2};",
         "  try {",
         '    MW_INFO("Start RPC loop.");',
         "",
@@ -1554,7 +1564,7 @@ def emit_rpc_client_typesupport(mod: dict, ns: str):
         "      // Wait 2 seconds before next round",
         "      co_await ibmw::co::ScheduleAfter(",
         "          ibmw::co::IbmwExecutor(self->time_executor_),",
-        "          std::chrono::seconds(2));",
+        "          ROUND_INTERVAL);",
         "    }",
         "",
         '    MW_INFO("Exit RPC loop.");',

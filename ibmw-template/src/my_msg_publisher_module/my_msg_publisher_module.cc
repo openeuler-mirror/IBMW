@@ -20,6 +20,11 @@
 
 namespace my_project {
 
+namespace {
+// Grace period that lets the detached publish loop observe running_ == false.
+constexpr std::chrono::milliseconds STOP_GRACE_PERIOD{100};
+}  // namespace
+
 bool MyMsgPublisherModule::Setup(ibmw::Runtime core) {
   core_ = core;
 
@@ -45,7 +50,7 @@ bool MyMsgPublisherModule::Run() {
 
 void MyMsgPublisherModule::Stop() {
   running_ = false;
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  std::this_thread::sleep_for(STOP_GRACE_PERIOD);
   MW_INFO("MyMsgPublisherModule::Stop succeeded.");
 }
 

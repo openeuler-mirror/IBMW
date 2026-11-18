@@ -27,6 +27,10 @@ using namespace std::chrono_literals;
 using zenoh_detail::Check;
 using zenoh_detail::Owned;
 
+constexpr size_t REPLY_CHANNEL_CAPACITY = 64;
+// Per-query timeout, equal to the 200ms collect period.
+constexpr uint64_t QUERY_TIMEOUT_MS = 200;
+
 class Provider final : public DiscoveryProvider {
  public:
   ~Provider() override { Stop(); }
@@ -103,12 +107,12 @@ class Provider final : public DiscoveryProvider {
         const auto next = std::chrono::steady_clock::now() + 200ms;
         Owned<z_owned_closure_reply_t> callback;
         Owned<z_owned_fifo_handler_reply_t> replies;
-        z_fifo_channel_reply_new(&callback.value, &replies.value, 64);
+        z_fifo_channel_reply_new(&callback.value, &replies.value, REPLY_CHANNEL_CAPACITY);
         z_get_options_t options;
         z_get_options_default(&options);
         options.target = Z_QUERY_TARGET_ALL;
         options.consolidation = z_query_consolidation_none();
-        options.timeout_ms = 200;
+        options.timeout_ms = QUERY_TIMEOUT_MS;
         Check(z_get(z_loan(session_.value), z_loan(key), "", z_move(callback.value), &options), "Query Zenoh discovery metadata");
         while (!stop.stop_requested() && std::chrono::steady_clock::now() < next) {
           Owned<z_owned_reply_t> reply;

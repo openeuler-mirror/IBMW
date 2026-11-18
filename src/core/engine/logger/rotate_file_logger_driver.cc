@@ -73,6 +73,12 @@ struct convert<ibmw::runtime::core::logger::RotateFileLoggerDriver::Options> {
 
 namespace ibmw::runtime::core::logger {
 
+namespace {
+constexpr int64_t BYTES_PER_MEGABYTE = 1024 * 1024;
+// Length of the "_YYYYMMDD_hhmmss" rename suffix.
+constexpr size_t TIMESTAMP_SUFFIX_LENGTH = 16;
+}  // namespace
+
 RotateFileLoggerDriver::~RotateFileLoggerDriver() {
   if (options_.enable_sync) {
     // file_ stays null if Initialize() failed or was never called.
@@ -96,7 +102,7 @@ void RotateFileLoggerDriver::Initialize(YAML::Node options_node) {
 
   std::filesystem::path log_path(options_.path);
   base_file_name_ = (log_path / options_.filename).string();
-  max_file_size_bytes_ = static_cast<int64_t>(options_.max_file_size_m) * 1024 * 1024;
+  max_file_size_bytes_ = static_cast<int64_t>(options_.max_file_size_m) * BYTES_PER_MEGABYTE;
 
   if (!(std::filesystem::exists(log_path) && std::filesystem::is_directory(log_path))) {
     std::filesystem::create_directories(log_path);
@@ -267,12 +273,12 @@ void RotateFileLoggerDriver::Rename() {
 
   if (options_.suffix_with_timestamp) {
     auto tm = ibmw::common::util::GetCurTm();
-    char buf[17];  // YYYYMMDD_hhmmss
+    char buf[TIMESTAMP_SUFFIX_LENGTH + 1];
     snprintf(buf, sizeof(buf), "_%04d%02d%02d_%02d%02d%02d",
-             (tm.tm_year + 1900) % 10000u, (tm.tm_mon + 1) % 100u,
+             (tm.tm_year + ibmw::common::util::TM_YEAR_BASE) % 10000u, (tm.tm_mon + 1) % 100u,
              (tm.tm_mday) % 100u, (tm.tm_hour) % 100u,
              (tm.tm_min) % 100u, (tm.tm_sec) % 100u);
-    suffix.append(buf, 16);
+    suffix.append(buf, TIMESTAMP_SUFFIX_LENGTH);
   }
 
   std::filesystem::rename(base_file_name_, base_file_name_ + "_" + suffix);

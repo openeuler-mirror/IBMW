@@ -116,7 +116,8 @@ class ActionClientObserver {
   }
 
   static uint32_t StatusMaskBit(int8_t status) {
-    if (status < 0 || status >= 32) {
+    constexpr int STATUS_MASK_BITS = 32;
+    if (status < 0 || status >= STATUS_MASK_BITS) {
       return 0;
     }
     return uint32_t{1} << static_cast<uint8_t>(status);

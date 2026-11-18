@@ -215,7 +215,9 @@ void Ros2AdapterWrapperServer::handle_request(
   // Get fields
   auto& wrapper_req = *(static_cast<ros2_ext_proto::srv::RosRpcWrapper::Request*>(request.get()));
 
-  for (size_t ii = 0; ii + 1 < wrapper_req.context.size(); ii += 2) {
+  // Context is a flat array of key, value strings.
+  constexpr size_t META_STRINGS_PER_ENTRY = 2;
+  for (size_t ii = 0; ii + 1 < wrapper_req.context.size(); ii += META_STRINGS_PER_ENTRY) {
     const auto& key = wrapper_req.context[ii];
     const auto& val = wrapper_req.context[ii + 1];
     if (ii == 0 && key == "ibmw-timeout") {

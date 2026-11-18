@@ -35,10 +35,11 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 namespace core = ibmw::runtime::core;
+constexpr std::chrono::milliseconds STOP_CHECK_INTERVAL(20);
 
 void WaitUntil(Clock::time_point deadline) {
   while (!stop_requested && Clock::now() < deadline)
-    std::this_thread::sleep_until(std::min(deadline, Clock::now() + std::chrono::milliseconds(20)));
+    std::this_thread::sleep_until(std::min(deadline, Clock::now() + STOP_CHECK_INTERVAL));
 }
 
 int RunTopicPubCommandImpl(const Invocation& invocation) {

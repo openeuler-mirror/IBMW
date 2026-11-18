@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <stdexcept>
+#include <string>
 
 #include <rosidl_typesupport_introspection_cpp/field_types.hpp>
 #include <rosidl_typesupport_introspection_cpp/message_introspection.hpp>
@@ -34,6 +35,7 @@ using rosidl_typesupport_introspection_cpp::MessageMembers;
 // read. A short JSON element such as `{}` can stand for a large nested
 // message, so the input size alone does not bound the allocation.
 inline constexpr size_t kMaxTextArrayBytes = size_t{256} << 20;
+inline constexpr size_t MAX_MESSAGE_DEPTH = 128;
 
 template <typename T>
 const MessageMembers& Members() {
@@ -80,7 +82,8 @@ inline size_t ElementSize(const MessageMember& f) {
 inline void ReadMessage(const Json& value, void* message, const MessageMembers& members, size_t depth,
                         size_t& array_budget) {
   using rosidl_typesupport_introspection_cpp::ROS_TYPE_MESSAGE;
-  if (depth > 128 || !value.is_object()) throw std::invalid_argument("Expected a message object (maximum depth 128).");
+  if (depth > MAX_MESSAGE_DEPTH || !value.is_object())
+    throw std::invalid_argument("Expected a message object (maximum depth " + std::to_string(MAX_MESSAGE_DEPTH) + ").");
   for (auto it = value.begin(); it != value.end(); ++it) {
     const MessageMember* field = nullptr;
     for (uint32_t i = 0; i < members.member_count_; ++i)
@@ -138,7 +141,7 @@ inline void ReadMessage(const Json& value, void* message, const MessageMembers& 
 
 inline Json WriteMessage(const void* message, const MessageMembers& members, size_t depth) {
   using rosidl_typesupport_introspection_cpp::ROS_TYPE_MESSAGE;
-  if (depth > 128) throw std::invalid_argument("Message nesting exceeds 128.");
+  if (depth > MAX_MESSAGE_DEPTH) throw std::invalid_argument("Message nesting exceeds " + std::to_string(MAX_MESSAGE_DEPTH) + ".");
   auto result = Json::object();
   for (uint32_t i = 0; i < members.member_count_; ++i) {
     const auto& f = members.members_[i];

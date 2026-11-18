@@ -96,6 +96,13 @@ namespace otlp = opentelemetry::exporter::otlp;
 
 namespace ibmw::extensions::opentelemetry_extension {
 
+namespace {
+// Metadata is a flat array of key, value, key, value, ...
+constexpr size_t META_KEY_VALUE_STRIDE = 2;
+constexpr size_t DEFAULT_HISTOGRAM_BUCKET_COUNT = 32;
+constexpr double DEFAULT_HISTOGRAM_BUCKET_GROWTH = 2.0;
+}  // namespace
+
 OpenTelemetryExtension::OpenTelemetryExtension() {
   SetExtensionLogger(&g_logger);
 }
@@ -153,12 +160,12 @@ bool OpenTelemetryExtension::OnInit(runtime::core::Engine* core_ptr) {
     if (!options_.rpc_time_cost_histogram_boundaries.empty()) {
       bucket_boundaries = options_.rpc_time_cost_histogram_boundaries;
     } else {
-      bucket_boundaries.resize(32);
+      bucket_boundaries.resize(DEFAULT_HISTOGRAM_BUCKET_COUNT);
       double val = 1.0;
       std::generate(bucket_boundaries.begin(), bucket_boundaries.end(),
                     [&val]() {
                       double current = val;
-                      val *= 2.0;
+                      val *= DEFAULT_HISTOGRAM_BUCKET_GROWTH;
                       return current;
                     });
     }
@@ -425,7 +432,7 @@ void OpenTelemetryExtension::TransportTraceFilter(
 
   // add context attributes
   auto [meta_key_vals_array, meta_key_vals_array_len] = ctx_ref.GetMetaKeyValsArray();
-  for (size_t ii = 0; ii + 1 < meta_key_vals_array_len; ii += 2) {
+  for (size_t ii = 0; ii + 1 < meta_key_vals_array_len; ii += META_KEY_VALUE_STRIDE) {
     auto key = ibmw::util::ToStdStringView(meta_key_vals_array[ii]);
     auto val = ibmw::util::ToStdStringView(meta_key_vals_array[ii + 1]);
     span->SetAttribute(key, val);
@@ -510,7 +517,7 @@ void OpenTelemetryExtension::RpcTraceFilter(
 
         // add context attributes
         auto [meta_key_vals_array, meta_key_vals_array_len] = ctx_ref.GetMetaKeyValsArray();
-        for (size_t ii = 0; ii + 1 < meta_key_vals_array_len; ii += 2) {
+        for (size_t ii = 0; ii + 1 < meta_key_vals_array_len; ii += META_KEY_VALUE_STRIDE) {
           auto key = ibmw::util::ToStdStringView(meta_key_vals_array[ii]);
           auto val = ibmw::util::ToStdStringView(meta_key_vals_array[ii + 1]);
           span->SetAttribute(key, val);
@@ -563,7 +570,7 @@ void OpenTelemetryExtension::TransportMetricsFilter(
   };
 
   auto [meta_key_vals_array, meta_key_vals_array_len] = ctx_ref.GetMetaKeyValsArray();
-  for (size_t ii = 0; ii + 1 < meta_key_vals_array_len; ii += 2) {
+  for (size_t ii = 0; ii + 1 < meta_key_vals_array_len; ii += META_KEY_VALUE_STRIDE) {
     auto key = ibmw::util::ToStdStringView(meta_key_vals_array[ii]);
     auto val = ibmw::util::ToStdStringView(meta_key_vals_array[ii + 1]);
     labels.emplace(key, val);

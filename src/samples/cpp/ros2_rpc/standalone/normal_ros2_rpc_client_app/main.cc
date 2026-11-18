@@ -24,6 +24,12 @@
 
 using namespace ibmw::runtime::core;
 
+namespace {
+constexpr int MS_PER_SECOND = 1000;
+// Deadline of one RosTestRpc call.
+constexpr std::chrono::seconds RPC_TIMEOUT{3};
+}  // namespace
+
 volatile std::sig_atomic_t run_flag = 1;
 
 void SignalHandler(int sig) {
@@ -82,7 +88,7 @@ int32_t main(int32_t argc, char** argv) {
     // Call RPC Service
     uint32_t count = 0;
     while (run_flag) {
-      std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<uint32_t>(1000 / rpc_frq)));
+      std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<uint32_t>(MS_PER_SECOND / rpc_frq)));
 
       count++;
       MW_LOG(module_handle.GetLogger(), ibmw::common::util::kLogLevelInfo, "Loop count : {} -------------------------", count);
@@ -93,7 +99,7 @@ int32_t main(int32_t argc, char** argv) {
       req.data = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
 
       auto ctx_ptr = access.NewContextSharedPtr();
-      ctx_ptr->SetTimeout(std::chrono::seconds(3));
+      ctx_ptr->SetTimeout(RPC_TIMEOUT);
 
       MW_LOG(module_handle.GetLogger(), ibmw::common::util::kLogLevelInfo,
                     "start new service call. req:\n{}", example_ros2::srv::to_yaml(req));

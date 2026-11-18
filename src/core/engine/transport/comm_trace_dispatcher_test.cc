@@ -28,10 +28,11 @@
 namespace ibmw::runtime::core::transport {
 namespace {
 
+constexpr uint64_t OVERLAY_CLOCK_START = 4242;
 std::atomic<uint64_t> overlay_clock_reads{0};
 
 uint64_t OverlayClock() noexcept {
-  return 4242 + overlay_clock_reads.fetch_add(1, std::memory_order_relaxed);
+  return OVERLAY_CLOCK_START + overlay_clock_reads.fetch_add(1, std::memory_order_relaxed);
 }
 
 class OverlayDriver final : public TransportDriver,
@@ -175,7 +176,7 @@ TEST_F(CommTraceDispatcherTest, FullModeUsesObservedSingleDriverPath) {
 
   EXPECT_EQ(driver.observed_sends, 1);
   EXPECT_EQ(driver.normal_sends, 0);
-  EXPECT_EQ(driver.observed_timestamp, 4242U);
+  EXPECT_EQ(driver.observed_timestamp, OVERLAY_CLOCK_START);
 }
 
 TEST_F(CommTraceDispatcherTest, OffModeUsesNormalPathWithoutClockRead) {

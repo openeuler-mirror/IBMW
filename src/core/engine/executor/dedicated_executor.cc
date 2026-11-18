@@ -63,8 +63,10 @@ void DedicatedExecutor::Initialize(std::string_view name, YAML::Node options_nod
   if (options_node && !options_node.IsNull())
     options_ = options_node.as<Options>();
 
+  // Warn once the queue reaches 95% of its capacity.
+  constexpr double QUEUE_WARN_RATIO = 0.95;
   queue_threshold_ = options_.queue_threshold;
-  queue_warn_threshold_ = queue_threshold_ * 0.95;
+  queue_warn_threshold_ = queue_threshold_ * QUEUE_WARN_RATIO;
 
   thread_ptr_ = std::make_unique<std::thread>([this]() {
     thread_id_.store(std::this_thread::get_id(), std::memory_order_relaxed);

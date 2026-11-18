@@ -61,6 +61,10 @@
 
 namespace {
 
+// Exit code of a command-line usage error.
+constexpr int EXIT_CODE_USAGE = 2;
+constexpr std::chrono::milliseconds ENDPOINT_POLL_INTERVAL{50};
+
 namespace dds = eprosima::fastdds::dds;
 namespace rtps = ibmw::internal::ros2_action_dds::rtps_compat;
 namespace action_client = ibmw::action::client;
@@ -553,7 +557,7 @@ class FibonacciActionClient {
       if (subscription_ok && subscription_status.current_count > 0) {
         return true;
       }
-      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      std::this_thread::sleep_for(ENDPOINT_POLL_INTERVAL);
     }
     return false;
   }
@@ -652,7 +656,7 @@ class FibonacciActionClient {
 int main(int argc, char* argv[]) {
   const auto options = ParseArgs(argc, argv);
   if (!options.has_value()) {
-    return 2;
+    return EXIT_CODE_USAGE;
   }
   if (options->show_help) {
     return 0;

@@ -162,12 +162,9 @@ std::list<std::pair<std::string, std::string>> ServiceDispatcher::GenInitializat
       if (it != client_func_indices.end()) {
         client_info_table[it->second][1] += "\n" + item->info.module_name;
       } else {
-        std::vector<std::string> cur_client_info(4);
-        cur_client_info[0] = func_name;
-        cur_client_info[1] = item->info.module_name;
-        cur_client_info[2] = ibmw::common::util::JoinVec(client_driver_itr->second, ",");
-        cur_client_info[3] = ibmw::common::util::JoinVec(filter_name_vec, ",");
-        client_info_table.emplace_back(std::move(cur_client_info));
+        client_info_table.push_back({std::string(func_name), item->info.module_name,
+                                     ibmw::common::util::JoinVec(client_driver_itr->second, ","),
+                                     ibmw::common::util::JoinVec(filter_name_vec, ",")});
         client_func_indices.emplace(func_name, client_info_table.size() - 1);
       }
     }
@@ -196,12 +193,9 @@ std::list<std::pair<std::string, std::string>> ServiceDispatcher::GenInitializat
       if (it != server_func_indices.end()) {
         server_info_table[it->second][1] += "\n" + item->info.module_name;
       } else {
-        std::vector<std::string> cur_server_info(4);
-        cur_server_info[0] = func_name;
-        cur_server_info[1] = item->info.module_name;
-        cur_server_info[2] = ibmw::common::util::JoinVec(server_driver_itr->second, ",");
-        cur_server_info[3] = ibmw::common::util::JoinVec(filter_name_vec, ",");
-        server_info_table.emplace_back(std::move(cur_server_info));
+        server_info_table.push_back({std::string(func_name), item->info.module_name,
+                                     ibmw::common::util::JoinVec(server_driver_itr->second, ","),
+                                     ibmw::common::util::JoinVec(filter_name_vec, ",")});
         server_func_indices.emplace(func_name, server_info_table.size() - 1);
       }
     }

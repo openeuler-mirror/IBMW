@@ -200,7 +200,7 @@ class ServiceClientEndpoint {
           subscription_status.current_count > 0) {
         return true;
       }
-      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      std::this_thread::sleep_for(MATCH_POLL_INTERVAL);
     }
     return false;
   }
@@ -214,6 +214,8 @@ class ServiceClientEndpoint {
   dds::DataReader* reader() const { return reader_; }
 
  private:
+  static constexpr std::chrono::milliseconds MATCH_POLL_INTERVAL{50};
+
   dds::TypeSupport req_ts_;
   dds::TypeSupport rsp_ts_;
   dds::Topic* req_topic_ = nullptr;
