@@ -124,6 +124,23 @@ bool HideChannelFromSummary(const std::filesystem::path& mcapPath, const mcap::C
     return true;
 }
 
+// Bag metadata listing both channels of the bag written below.
+void WriteChannelMetadata(const std::filesystem::path& root, uint64_t start)
+{
+    std::ofstream metadata(root / "metadata.yaml");
+    metadata << "ibmw_bagfile_information:\n"
+             << "  version: 1\n"
+             << "  topics:\n"
+             << "    - id: 1\n      topic: /playback_known\n"
+             << "      msg_type: dummy:PlaybackMessage\n"
+             << "      serialization_type: cdr\n"
+             << "    - id: 2\n      topic: /playback_hidden\n"
+             << "      msg_type: dummy:PlaybackMessage\n"
+             << "      serialization_type: cdr\n"
+             << "  files:\n    - path: data_0.mcap\n"
+             << "      start_timestamp: " << start << "\n";
+}
+
 // Even payloads on /playback_known, odd ones on a channel the summary lists
 // under another id, so the read finds a channel the map does not hold.
 std::filesystem::path WriteBagWithChannelMissingFromSummary()
@@ -163,18 +180,7 @@ std::filesystem::path WriteBagWithChannelMissingFromSummary()
         return {};
     }
 
-    std::ofstream metadata(root / "metadata.yaml");
-    metadata << "ibmw_bagfile_information:\n"
-             << "  version: 1\n"
-             << "  topics:\n"
-             << "    - id: 1\n      topic: /playback_known\n"
-             << "      msg_type: dummy:PlaybackMessage\n"
-             << "      serialization_type: cdr\n"
-             << "    - id: 2\n      topic: /playback_hidden\n"
-             << "      msg_type: dummy:PlaybackMessage\n"
-             << "      serialization_type: cdr\n"
-             << "  files:\n    - path: data_0.mcap\n"
-             << "      start_timestamp: " << start << "\n";
+    WriteChannelMetadata(root, start);
     return root;
 }
 
