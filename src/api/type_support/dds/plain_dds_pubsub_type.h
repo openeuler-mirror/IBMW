@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstring>
 #include <functional>
 #include <string>
@@ -159,7 +160,7 @@ public:
         dst[1] = 0x01;
         dst[2] = 0x00;
         dst[3] = 0x00;
-        std::memcpy(dst + kEncapsulationHeaderBytes, data, sizeof(T));
+        std::copy_n(static_cast<const uint8_t*>(data), sizeof(T), dst + kEncapsulationHeaderBytes);
         payload.length = kFixedSerializedSize;
         payload.encapsulation = CDR_LE;
         return true;
@@ -178,7 +179,7 @@ public:
             return false;
         }
         const auto* src = reinterpret_cast<const uint8_t*>(payload.data);
-        std::memcpy(data, src + kEncapsulationHeaderBytes, sizeof(T));
+        std::copy_n(src + kEncapsulationHeaderBytes, sizeof(T), static_cast<uint8_t*>(data));
         return true;
     }
 

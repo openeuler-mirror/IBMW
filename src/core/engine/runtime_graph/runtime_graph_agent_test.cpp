@@ -15,6 +15,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -104,7 +105,7 @@ TEST_F(RuntimeGraphAgentTest, IncompleteRequestTimesOutWithoutStoppingService)
     address.sun_family = AF_UNIX;
     const auto& path = agent.Registration().control_socket;
     ASSERT_LT(path.size(), sizeof(address.sun_path));
-    std::memcpy(address.sun_path, path.c_str(), path.size() + 1);
+    std::copy_n(path.c_str(), path.size() + 1, address.sun_path);
     ASSERT_EQ(::connect(socket.fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)), 0);
     ConfigureRuntimeSocket(socket.fd);
     const std::string incompleteRequest = "{\"method\":";
@@ -136,7 +137,7 @@ struct RawClient {
         sockaddr_un address{};
         address.sun_family = AF_UNIX;
         EXPECT_LT(path.size(), sizeof(address.sun_path));
-        std::memcpy(address.sun_path, path.c_str(), path.size() + 1);
+        std::copy_n(path.c_str(), path.size() + 1, address.sun_path);
         EXPECT_EQ(::connect(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)), 0);
         ConfigureRuntimeSocket(fd);
     }
@@ -295,7 +296,7 @@ public:
         listen_fd_ = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
         sockaddr_un address{.sun_family = AF_UNIX};
         EXPECT_LT(path_.size(), sizeof(address.sun_path)) << "TMPDIR too long for a socket path";
-        std::strncpy(address.sun_path, path_.c_str(), sizeof(address.sun_path) - 1);
+        std::copy_n(path_.c_str(), std::min(path_.size(), sizeof(address.sun_path) - 1), address.sun_path);
         EXPECT_EQ(::bind(listen_fd_, reinterpret_cast<const sockaddr*>(&address), sizeof(address)), 0);
         EXPECT_EQ(::listen(listen_fd_, 1), 0);
         thread_ = std::thread([this, id = std::move(id), delay] {

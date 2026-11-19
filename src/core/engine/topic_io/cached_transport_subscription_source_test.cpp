@@ -22,6 +22,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
@@ -94,7 +95,7 @@ ibmw_type_support_base_t MakeTypeSupport()
         if (buffer.data == nullptr) {
             return false;
         }
-        std::memcpy(buffer.data, msg, sizeof(uint64_t));
+        std::copy_n(static_cast<const char*>(msg), sizeof(uint64_t), static_cast<char*>(buffer.data));
         return true;
     };
     base.serialization_types_supported_num = [](void*) -> size_t { return 1; };

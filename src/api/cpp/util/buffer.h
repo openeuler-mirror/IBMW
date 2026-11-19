@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -217,11 +218,11 @@ public:
 
         char* p = result.data();
         for (size_t ii = 0; ii < buffer_array_view_.len; ++ii) {
-            // memcpy with a null pointer is undefined even for zero bytes.
+            // Skip empty buffers: their data pointer may be null.
             if (buffer_array_view_.data[ii].len == 0) {
                 continue;
             }
-            memcpy(p, buffer_array_view_.data[ii].data, buffer_array_view_.data[ii].len);
+            std::copy_n(static_cast<const char*>(buffer_array_view_.data[ii].data), buffer_array_view_.data[ii].len, p);
             p += buffer_array_view_.data[ii].len;
         }
         return result;

@@ -15,6 +15,7 @@
 
 #include "engine/runtime_graph/runtime_graph_agent.h"
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <chrono>
@@ -57,7 +58,7 @@ sockaddr_un MakeSocketAddress(const std::string& path)
     sockaddr_un address{};
     address.sun_family = AF_UNIX;
     MW_ASSERT(path.size() < sizeof(address.sun_path), "Runtime Agent socket path is too long: '{}'.", path);
-    std::memcpy(address.sun_path, path.c_str(), path.size() + 1);
+    std::copy_n(path.c_str(), path.size() + 1, address.sun_path);
     return address;
 }
 

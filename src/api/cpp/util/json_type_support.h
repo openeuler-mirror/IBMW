@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -104,7 +105,7 @@ const ibmw_type_support_base_t* GetJsonMessageTypeSupport()
                         return false;
                     }
 
-                    std::memcpy(buf.data, jsonStr.data(), jsonStr.size());
+                    std::copy_n(jsonStr.data(), jsonStr.size(), static_cast<char*>(buf.data));
 
                     // Update the last buffer with actual size
                     if (bufferArray->len > 0) {

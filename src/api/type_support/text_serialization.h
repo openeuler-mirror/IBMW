@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -218,7 +219,7 @@ inline bool Store(const Json& value, const ibmw_buffer_array_allocator_t* alloca
     if (!buffer.data || buffer.len < text.size() || !buffers->data || !buffers->len) {
         return false;
     }
-    std::memcpy(buffer.data, text.data(), text.size());
+    std::copy_n(text.data(), text.size(), static_cast<char*>(buffer.data));
     buffers->data[buffers->len - 1].len = text.size();
     return true;
 }

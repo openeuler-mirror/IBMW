@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <vector>
@@ -140,7 +141,7 @@ public:
             std::unique_ptr<std::vector<uint8_t>> bufferPtr = std::make_unique<std::vector<uint8_t>>(msgSize);
             uint8_t* curPos = bufferPtr->data();
             for (size_t ii = 0; ii < bufferArrayLen; ++ii) {
-                memcpy(curPos, bufferArrayData[ii].data, bufferArrayData[ii].len);
+                std::copy_n(static_cast<const uint8_t*>(bufferArrayData[ii].data), bufferArrayData[ii].len, curPos);
                 curPos += bufferArrayData[ii].len;
             }
 
@@ -164,7 +165,7 @@ public:
             DoMessageCallbackWithoutCache(ctxPtr, serializationType, bufferArrayView);
         } else {
             std::unique_ptr<std::vector<uint8_t>> bufferPtr = std::make_unique<std::vector<uint8_t>>(len);
-            memcpy(bufferPtr->data(), data, len);
+            std::copy_n(static_cast<const uint8_t*>(data), len, bufferPtr->data());
 
             auto* ptr = bufferPtr.get();
             auto bufferArrayViewPtr = std::shared_ptr<ibmw::util::BufferArrayView>(

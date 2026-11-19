@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstring>
 #include <functional>
 #include <limits>
@@ -183,7 +184,7 @@ bool SerializeRos2Message(ibmw_string_view_t serializationType, const void* mess
             bufferArray->len == 0) {
             return false;
         }
-        std::memcpy(buffer.data, payload.data, serializedSize);
+        std::copy_n(payload.data, serializedSize, static_cast<unsigned char*>(buffer.data));
         bufferArray->data[bufferArray->len - 1].len = serializedSize;
         return true;
     } catch (...) {
@@ -226,7 +227,8 @@ bool DeserializeRos2Message(ibmw_string_view_t serializationType, ibmw_buffer_ar
         }
         auto* destination = payload.data;
         for (size_t index = 0; index < buffers.len; ++index) {
-            std::memcpy(destination, buffers.data[index].data, buffers.data[index].len);
+            std::copy_n(static_cast<const unsigned char*>(buffers.data[index].data), buffers.data[index].len,
+                        destination);
             destination += buffers.data[index].len;
         }
         payload.length = static_cast<uint32_t>(serializedSize);

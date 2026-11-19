@@ -18,6 +18,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -61,7 +62,7 @@ bool TestSerialize(void*, ibmw_string_view_t, const void* msg, const ibmw_buffer
     if (buffer.data == nullptr || buffer.len != sizeof(TestPayload)) {
         return false;
     }
-    std::memcpy(buffer.data, msg, sizeof(TestPayload));
+    std::copy_n(static_cast<const char*>(msg), sizeof(TestPayload), static_cast<char*>(buffer.data));
     return true;
 }
 
@@ -71,7 +72,7 @@ bool TestDeserialize(void*, ibmw_string_view_t, ibmw_buffer_array_view_t bufferA
         bufferArrayView.data[0].len != sizeof(TestPayload)) {
         return false;
     }
-    std::memcpy(msg, bufferArrayView.data[0].data, sizeof(TestPayload));
+    std::copy_n(static_cast<const char*>(bufferArrayView.data[0].data), sizeof(TestPayload), static_cast<char*>(msg));
     return true;
 }
 

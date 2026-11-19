@@ -15,6 +15,7 @@
 
 #include "engine/topic_io/runtime_tap_stream.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstring>
 #include <filesystem>
@@ -105,7 +106,7 @@ TEST(RuntimeTapStreamTest, SharesOwnedFormatsAndRemovesPublisherIndexEntries)
         sockaddr_un address{};
         address.sun_family = AF_UNIX;
         ASSERT_LT(sessions[i].stream_socket.size(), sizeof(address.sun_path));
-        std::strcpy(address.sun_path, sessions[i].stream_socket.c_str());
+        std::copy_n(sessions[i].stream_socket.c_str(), sessions[i].stream_socket.size() + 1, address.sun_path);
         ASSERT_EQ(::connect(fd.Get(), reinterpret_cast<sockaddr*>(&address), sizeof(address)), 0);
         runtime_graph::RuntimeStreamHeader header{};
         ASSERT_EQ(::recv(fd.Get(), &header, sizeof(header), MSG_WAITALL), sizeof(header));
@@ -262,7 +263,7 @@ publishers:
     sockaddr_un address{};
     address.sun_family = AF_UNIX;
     ASSERT_LT(session.stream_socket.size(), sizeof(address.sun_path));
-    std::memcpy(address.sun_path, session.stream_socket.c_str(), session.stream_socket.size() + 1);
+    std::copy_n(session.stream_socket.c_str(), session.stream_socket.size() + 1, address.sun_path);
     ASSERT_EQ(::connect(clientFd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)), 0);
 
     ibmw::runtime::core::transport::TransportInfo info{.msg_type = "dds:TapStopTest",
@@ -352,7 +353,7 @@ TEST(RuntimeTapStreamTest, QueueRespectsByteBudget)
     sockaddr_un address{};
     address.sun_family = AF_UNIX;
     ASSERT_LT(session.stream_socket.size(), sizeof(address.sun_path));
-    std::strcpy(address.sun_path, session.stream_socket.c_str());
+    std::copy_n(session.stream_socket.c_str(), session.stream_socket.size() + 1, address.sun_path);
     ASSERT_EQ(::connect(fd.Get(), reinterpret_cast<sockaddr*>(&address), sizeof(address)), 0);
     timeval timeout{.tv_sec = 1, .tv_usec = 0};
     ASSERT_EQ(::setsockopt(fd.Get(), SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)), 0);

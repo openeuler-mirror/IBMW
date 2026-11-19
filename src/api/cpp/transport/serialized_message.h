@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <functional>
@@ -50,7 +51,7 @@ inline std::shared_ptr<ibmw::util::BufferArrayView> CopySerializedPayload(const 
         if (buffer.len == 0) {
             continue;
         }
-        std::memcpy(output, buffer.data, buffer.len);
+        std::copy_n(static_cast<const uint8_t*>(buffer.data), buffer.len, output);
         output += buffer.len;
     }
 

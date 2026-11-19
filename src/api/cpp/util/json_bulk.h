@@ -44,6 +44,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <concepts>
 #include <cstddef>
@@ -178,7 +179,7 @@ bool EncodeJsonBulkFrame(void* region, size_t regionSize, size_t headerReserve, 
         return false;
     }
     auto* bytes = static_cast<std::byte*>(region);
-    std::memcpy(bytes + sizeof(JsonBulkFrame), text.data(), text.size());
+    std::copy_n(reinterpret_cast<const std::byte*>(text.data()), text.size(), bytes + sizeof(JsonBulkFrame));
     JsonBulkFrame frame{};
     frame.magic = kJsonBulkMagic;
     frame.version = kJsonBulkVersion;
@@ -187,7 +188,7 @@ bool EncodeJsonBulkFrame(void* region, size_t regionSize, size_t headerReserve, 
     frame.payload_offset = payloadOffset;
     frame.payload_len = payloadLen;
     frame.schema_hash = JsonBulkSchemaHash<H>();
-    std::memcpy(bytes, &frame, sizeof(frame));
+    std::copy_n(reinterpret_cast<const std::byte*>(&frame), sizeof(frame), bytes);
     return true;
 }
 
@@ -201,7 +202,7 @@ JsonBulkStatus DecodeJsonBulkFrame(const void* region, size_t regionSize, H& hea
         return JsonBulkStatus::kTooSmall;
     }
     JsonBulkFrame frame;
-    std::memcpy(&frame, region, sizeof(frame));
+    std::copy_n(static_cast<const std::byte*>(region), sizeof(frame), reinterpret_cast<std::byte*>(&frame));
     if (frame.magic != kJsonBulkMagic) {
         return JsonBulkStatus::kBadMagic;
     }
@@ -314,7 +315,7 @@ public:
             return false;
         }
         if (!payload.empty()) {
-            std::memcpy(loan.payload().data(), payload.data(), payload.size());
+            std::copy_n(payload.data(), payload.size(), loan.payload().data());
         }
         return Publish(std::move(loan), header);
     }

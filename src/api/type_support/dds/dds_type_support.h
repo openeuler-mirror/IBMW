@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -240,8 +241,8 @@ const ibmw_type_support_base_t* GetDdsMessageTypeSupport(const std::string& type
                         std::vector<char> combined(totalSize);
                         size_t offset = 0;
                         for (size_t i = 0; i < bufferArrayView.len; ++i) {
-                            std::memcpy(combined.data() + offset, bufferArrayView.data[i].data,
-                                        bufferArrayView.data[i].len);
+                            std::copy_n(static_cast<const char*>(bufferArrayView.data[i].data),
+                                        bufferArrayView.data[i].len, combined.data() + offset);
                             offset += bufferArrayView.data[i].len;
                         }
 

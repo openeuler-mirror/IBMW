@@ -54,6 +54,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -284,8 +285,10 @@ private:
             }
         },
         .destroy = [](void*, void* msg) { delete static_cast<T*>(msg); },
-        .copy = [](void*, const void* from, void* to) { std::memcpy(to, from, sizeof(T)); },
-        .move = [](void*, void* from, void* to) { std::memcpy(to, from, sizeof(T)); },
+        .copy = [](void*, const void* from,
+                   void* to) { std::copy_n(static_cast<const char*>(from), sizeof(T), static_cast<char*>(to)); },
+        .move = [](void*, void* from,
+                   void* to) { std::copy_n(static_cast<const char*>(from), sizeof(T), static_cast<char*>(to)); },
         .serialize = [](void*, ibmw_string_view_t, const void*, const ibmw_buffer_array_allocator_t*,
                         ibmw_buffer_array_t*) -> bool { return false; },
         .deserialize = [](void*, ibmw_string_view_t, ibmw_buffer_array_view_t, void*) -> bool { return false; },
