@@ -16,7 +16,6 @@
 // iox_loaned_pod_publisher_app: standalone publisher process for the
 // zero-copy POD benchmark. Pair with iox_loaned_pod_subscriber_app and
 // a running iox-roudi daemon (see start_iox_loaned_pod.sh).
-//
 // The iceoryx driver is looked up through GetTransportBus() and injected
 // into the module after engine.Initialize() returns -- mirrors the DDS
 // loaned_message_demo's plain_pub_only_app pattern.

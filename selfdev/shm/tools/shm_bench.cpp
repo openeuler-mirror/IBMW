@@ -16,7 +16,6 @@
 // ibmw_shm benchmark: cross-process round-trip latency (busy-poll and
 // listener/futex wake-up), 1:1 throughput, idle CPU, and the memcpy cost a
 // copying transport would add. Spawns itself as the echo process.
-//
 //   ibmw_shm_bench [--iterations N] [--sizes 64,4096,...] [--quick]
 
 #include <sys/resource.h>

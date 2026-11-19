@@ -16,7 +16,6 @@
 // Diagnostics sink of the public DDS-only action layers. These layers run
 // without a framework logger, so they write to stdout/stderr by default;
 // SetActionLogSink() lets the application redirect or silence the output.
-//
 // The sink is a header-local inline variable: with hidden symbol visibility
 // every shared object that includes this header has its own copy, so call
 // SetActionLogSink() from each shared object that uses the action layers.

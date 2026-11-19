@@ -14,7 +14,6 @@
  */
 
 // LoanedSampleHandle - core abstraction for end-to-end zero-copy publishing.
-//
 // Background
 // ----------
 // Some transports (notably iceoryx and DDS with Plain types) can hand the
@@ -22,13 +21,11 @@
 // shared-memory region. Writing the message directly into that buffer and
 // then "publishing" the buffer descriptor avoids a memcpy on the send side
 // and (for SHM transports) on the receive side as well.
-//
 // This header defines a *transport-agnostic* handle so that:
 //   - applications get a uniform borrow/publish/release surface;
 //   - transports that don't support loaned samples return false from
 //     LoanSample(...); this API does not silently publish through Send();
 //   - the core abstraction does NOT pull in any transport-specific headers.
-//
 // Wire-format modes
 // -----------------
 // LoanedSampleHandle carries a `mode` enum. Two modes are public wire-format
@@ -43,7 +40,6 @@
 //                     is followed by the user payload bytes. user_payload_ptr
 //                     points to the start of the payload region; the header
 //                     is populated by the driver when PublishLoaned is called.
-//
 // Threading
 // ---------
 // A LoanedSampleHandle is a unique resource. The owner must call exactly one

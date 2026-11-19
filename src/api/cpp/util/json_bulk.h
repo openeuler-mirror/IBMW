@@ -15,20 +15,16 @@
 
 // JSON bulk messages: a JSON-described header followed by a binary region,
 // carried in one zero-copy loan (docs/json_message_spec.md).
-//
 // Small messages are JSON-encoded whole ("json:<type>", json_transport.h).
 // Messages with a large binary part (point clouds, scans, maps, images) keep
 // their metadata in a JSON type H and the bulk bytes next to it:
-//
 //   JsonBulkFrame (64 bytes) | header JSON | pad | payload (64-byte aligned)
-//
 // The frame travels on the loan fast lane under the message type
 // "jsonbin:<H::kTypeName>", so it needs a transport with loaned POD topics
 // (the shm transport); there is no silent copy fallback, as for
 // LoanedSubscriber. The receiver checks the frame magic, its version and the
 // hash of H's JSON schema, so a peer built with another definition of H is
 // rejected rather than misread.
-//
 // Typical use
 // -----------
 //   // Setup (Init state):
@@ -40,7 +36,6 @@
 //     FillPoints(loan.payload());                  // direct write into shm
 //     publisher_->Publish(std::move(loan), header);
 //   }
-//
 //   ibmw::json::JsonBulkSubscriber<Cloud>::Attach(
 //       core_.GetTransport().GetSubscriber("/ibmw/cloud"),
 //       [](const Cloud& header, std::span<const std::byte> payload) {

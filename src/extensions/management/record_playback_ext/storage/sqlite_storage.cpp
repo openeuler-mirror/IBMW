@@ -76,6 +76,7 @@ SqliteStorage::~SqliteStorage()
     try {
         Close();
     } catch (...) {
+        // A destructor must not throw; closing is best effort.
     }
 }
 

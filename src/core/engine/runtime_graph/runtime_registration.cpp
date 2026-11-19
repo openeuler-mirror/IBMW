@@ -183,6 +183,7 @@ std::optional<uint64_t> ReadProcessStartTimeTicks(int64_t pid)
                     return result;
                 }
             } catch (...) {
+                // Not a number: treated as no value.
             }
             return std::nullopt;
         }

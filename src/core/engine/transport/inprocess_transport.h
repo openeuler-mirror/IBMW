@@ -91,7 +91,6 @@ private:
     // catalog, which is released right after driver shutdown, so Shutdown()
     // drains these first (COMM-006). Unused (zero cost) with the default
     // inline executor.
-    //
     // The counter lives in its own allocation: a task the executor discards
     // after an incomplete drain (timeout, or shutdown from the subscriber
     // executor) still decrements it after the driver is gone, so the

@@ -1820,7 +1820,7 @@ void DdsTransportDriver::DdsDataReaderListener::on_data_available(eprosima::fast
 }
 
 void DdsTransportDriver::DdsDataReaderListener::on_requested_deadline_missed(
-    eprosima::fastdds::dds::DataReader* /*reader*/, const fastdds_compat::RequestedDeadlineMissedStatus& status)
+    eprosima::fastdds::dds::DataReader*, const fastdds_compat::RequestedDeadlineMissedStatus& status)
 {
     if (!IsReaderStatusProfileEnabled()) {
         return;
@@ -1831,7 +1831,7 @@ void DdsTransportDriver::DdsDataReaderListener::on_requested_deadline_missed(
         message_handler_.info.topic_name, status.total_count, status.total_count_change);
 }
 
-void DdsTransportDriver::DdsDataReaderListener::on_sample_rejected(eprosima::fastdds::dds::DataReader* /*reader*/,
+void DdsTransportDriver::DdsDataReaderListener::on_sample_rejected(eprosima::fastdds::dds::DataReader*,
                                                                    const fastdds_compat::SampleRejectedStatus& status)
 {
     if (!IsReaderStatusProfileEnabled()) {
@@ -1844,7 +1844,7 @@ void DdsTransportDriver::DdsDataReaderListener::on_sample_rejected(eprosima::fas
         static_cast<int>(status.last_reason));
 }
 
-void DdsTransportDriver::DdsDataReaderListener::on_sample_lost(eprosima::fastdds::dds::DataReader* /*reader*/,
+void DdsTransportDriver::DdsDataReaderListener::on_sample_lost(eprosima::fastdds::dds::DataReader*,
                                                                const eprosima::fastdds::dds::SampleLostStatus& status)
 {
     if (!IsReaderStatusProfileEnabled()) {
@@ -2493,14 +2493,12 @@ const ZeroCopyConfig& DdsTransportDriver::GetZeroCopyConfig(const std::string& d
 
 // ---------------------------------------------------------------------------
 // Phase 7 §7.3 §K-3.6: user-level zero-copy loan fast lane (POD only)
-//
 // Routes core dispatcher's Loan/PublishLoaned/ReleaseLoaned to FastDDS'
 // native loan_sample / write / discard_loan. Restricted to plain (PlainCdr)
 // types: CDR encapsulation differs from native struct layout, so non-plain
 // types cannot be loaned in place — we'd need a serialize step that defeats
 // the purpose. Returning false on non-plain lets the dispatcher try the
 // next driver (typically iceoryx for the bench types).
-//
 // Layout note: FastDDS 2.6 / 3.x loan_sample returns a region of size
 // (m_typeSize), where PlainDdsPubSubType<T> sets m_typeSize = sizeof(T) + 4
 // (4-byte CDR encapsulation header). The user-visible payload begins at
@@ -2514,7 +2512,7 @@ constexpr size_t kPlainCdrEncapHeaderBytes = 4;
 } // namespace
 
 bool DdsTransportDriver::LoanSample(const runtime::core::transport::TransportInfo& info, size_t requestedSize,
-                                    runtime::core::transport::LoanMode mode, const ibmw::transport::Context* /*ctx*/,
+                                    runtime::core::transport::LoanMode mode, const ibmw::transport::Context*,
                                     runtime::core::transport::LoanedSampleHandle& outHandle) noexcept
 {
     if (mode != runtime::core::transport::LoanMode::kPodOnly) {
@@ -2600,6 +2598,7 @@ void DdsTransportDriver::PublishLoaned(runtime::core::transport::LoanedSampleHan
         try {
             writer->discard_loan(handle.user_payload_ptr);
         } catch (...) {
+            // The publish error is already logged; releasing the loan is best effort.
         }
     }
     handle.user_payload_ptr = nullptr;

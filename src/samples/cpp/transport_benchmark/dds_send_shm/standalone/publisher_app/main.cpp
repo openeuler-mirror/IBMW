@@ -18,7 +18,6 @@
 // dds_send_subscriber_app (see start_dds_send.sh). No iox-roudi
 // needed -- FastDDS owns its own SHM segment via DataSharing /
 // SharedMemoryTransport.
-//
 // Unlike dds_loaned, the publish path goes through `ibmw::transport::Send()`,
 // which the engine routes to the dds driver via the yaml
 // `messaging.publishers` rule. The dds driver CDR-serializes via

@@ -140,6 +140,7 @@ public:
                             acceptor_timer_.expires_after(kAcceptRetryDelay);
                             co_await acceptor_timer_.async_wait(boost::asio::use_awaitable);
                         } catch (const std::exception&) {
+                            // The wait was cancelled on stop; the loop checks the state again.
                         }
                     }
                 }

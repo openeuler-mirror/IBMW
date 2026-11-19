@@ -19,7 +19,6 @@
 // payload_bytes in publisher.yaml) feeds the same LatencyStats. On
 // Stop(), the summary is logged and (if csv_path is set) appended to
 // the shared CSV file.
-//
 // Design IDENTICAL to iox_loaned_ctx subscriber_module so that any
 // latency delta between the two samples is attributable purely to the
 // publish-side path (Send + memcpy here vs. ctx-meta loan there). The

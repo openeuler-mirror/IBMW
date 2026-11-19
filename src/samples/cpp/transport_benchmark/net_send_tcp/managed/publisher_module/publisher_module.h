@@ -17,12 +17,10 @@
 // the IBMW native net_extension over its raw asio TCP transport
 // driver. This is THE non-DDS, non-iceoryx baseline -- the only
 // kernel-network row in the 7-sample matrix.
-//
 // On every tick it constructs a typed non-plain bench message (one of
 // dds_send_bank::BenchSendPayload{1KB,16KB,256KB,1MB,4MB} per the
 // `payload_bytes` yaml setting) and publishes it through the standard
 // `ibmw::transport::Send(publisher, msg)` call.
-//
 // CRITICAL: net_send_tcp uses bench_send_payloads.h (the non-Plain type
 // bank shared with dds_send_shm / dds_send_tcp) so the wire payload
 // is byte-identical across all three Send-path rows. The Plain bank
@@ -31,7 +29,6 @@
 // it. Reusing the non-Plain bank keeps every Send<T> row CDR-serialized
 // via the engine's MessageTypeSupport "cdr" registration, regardless
 // of underlying transport.
-//
 // Inside the engine + net tcp driver, the standard Send path means:
 //   1. the engine CDR-serializes the message into a heap-allocated
 //      BufferArray (FlatBuffer allocator on the heap) via
@@ -41,13 +38,11 @@
 //      and writes it to a TCP socket connected to the configured
 //      server_url_list[0],
 //   3. publishes.
-//
 // The transport (loopback TCP, kernel network stack -- no SHM at all)
 // and the framing (custom binary, NOT RTPS) differ from every DDS
 // row, but the userland Send<T> API and the CDR payload bytes are
 // identical. Subtracting net_send_tcp latency from dds_send_tcp
 // latency isolates the RTPS framing/discovery overhead vs raw asio.
-//
 // Static-fan-out design (apples-to-apples with the other Send rows):
 //   The module registers all 5 typed publishers (one per non-Plain
 //   bench type) in Setup(); PublishLoop dispatches per-tick to the
@@ -55,7 +50,6 @@
 //   DispatchSendByPayloadBytes. The same bank is shared across dds_send_shm /
 //   dds_send_tcp / net_send_tcp so all three Send rows compare a
 //   byte-identical message.
-//
 // No driver pointer is needed because no extension-only API is called.
 
 #pragma once

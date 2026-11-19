@@ -19,13 +19,11 @@
 // actually fires (per payload_bytes in publisher.yaml) feeds the same
 // LatencyStats. On Stop(), the summary is written to stdout and (if
 // csv_path is set) appended to the shared CSV file.
-//
 // Why register all 5 callbacks even though only one will fire?
 //   The transport bus rejects new GetSubscriber/OnMessage calls "after
 //   start", so we cannot lazily wire the type the publisher chooses --
 //   we have to claim every iceoryx receive URL up-front. Idle URLs cost
 //   nothing on the iceoryx side beyond a registry entry.
-//
 // We still inject the driver pointer so we can confirm the transport selected
 // at runtime and emit a clear log line for diagnostic parity with the publisher
 // side, but we never call any extension-specific APIs from the receive path.

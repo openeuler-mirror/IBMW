@@ -13,7 +13,6 @@
  * limitations under the License.
  */
 
-//
 // IBMW: NOT TRANSPORT-DECOUPLED — direct ros2 API.
 // R10 escape-hatch template (direct_ros2_subscriber):
 // generated code uses ibmw::ros2::transport API directly for ROS2 DDS

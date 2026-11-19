@@ -26,12 +26,10 @@
 //   2. user code writes Plain fields directly into the chunk,
 //      no serialization step,
 //   3. publish moves the loan back to FastDDS, no copy.
-//
 // IsPlainType + can_loan_messages must hold for every type in the bank
 // (validated at Run() time). This is the apples-to-DDS counterpart of
 // iox_loaned_pod -- both are pure end-to-end zero-copy, but on
 // different transports.
-//
 // Static fan-out design (apples-to-apples with iox_loaned_ctx /
 // iox_send / dds_send / tcp_send):
 //   The module registers all 5 typed publishers in Setup() (engine-side

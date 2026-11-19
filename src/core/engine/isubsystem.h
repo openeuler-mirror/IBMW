@@ -14,12 +14,10 @@
  */
 
 // ISubsystem — abstract base class for all IBMW engine subsystems.
-//
 // Consolidates the boilerplate shared by every subsystem:
 //   • Lifecycle state machine (PreInit → Init → Start → Shutdown)
 //   • Logger injection (SetLogger / GetLogger)
 //   • Optional initialization-report generation
-//
 // Concrete subsystems inherit publicly and implement
 // Initialize(YAML::Node) / Start() / Shutdown().
 

@@ -49,7 +49,6 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     // GetSubscriber/OnMessage calls "after start". The dds driver
     // routes deliveries through the engine MessageHandler exactly the
     // same way as dds_loaned -- only the publish path differs.
-    //
     // We register one OnMessage<PlainT> for every Plain bench type so
     // any payload size selection in publisher.yaml is honoured. The
     // shared GetSubscriber(kTopic) call returns the same SubscriberRef

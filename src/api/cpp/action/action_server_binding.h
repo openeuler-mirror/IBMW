@@ -14,17 +14,14 @@
  */
 
 // Public ROS 2 Action (DDS-only) server wire binding.
-//
 // ibmw::action::ActionServerBinding<Traits, Hook> is the per-action adapter
 // between ROS 2 wire message structs (typed by ActionTraits<Action>) and the
 // plain value payloads of the Hook lifecycle policy (ServerRuntime<Hook>). It
 // is ActionServerNode's third template parameter and the only site that knows a
 // specific action's goal/result/feedback field layout, keeping ActionTraits
 // types-only and Hook free of ROS 2 wire dependencies.
-//
 // The primary template is intentionally undefined. Each action supplies an
 // explicit specialization with three static members:
-//
 //   template <>
 //   struct ActionServerBinding<ActionTraits<MyAction>, MyHook> {
 //     using Traits = ActionTraits<MyAction>;
@@ -35,7 +32,6 @@
 //     static Traits::FeedbackMessage ToFeedbackMessage(
 //         const Traits::GoalId&, const Hook::FeedbackPayload&);
 //   };
-//
 // A specialization must also set kActionServerBindingSpecialized<Traits, Hook>
 // to true; ActionServerNode static_asserts on it so a missing binding fails
 // with a clear diagnostic rather than an incomplete-type error.

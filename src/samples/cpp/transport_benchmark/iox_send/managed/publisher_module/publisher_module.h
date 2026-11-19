@@ -15,7 +15,6 @@
 
 // iox_send publisher module: drives the SHM-but-no-loaned baseline path
 // of the iceoryx extension.
-//
 // On every tick it constructs a typed Plain bench message (one of
 // BenchPlainPayload{1KB,16KB,256KB,1MB,4MB} per the `payload_bytes`
 // yaml setting) and publishes it through the standard
@@ -26,20 +25,17 @@
 //   2. the iceoryx driver borrows an SHM chunk sized to the serialized
 //      payload + ctx-meta header, and memcpy's the buffer into it,
 //   3. publishes.
-//
 // The transport (iceoryx SHM) and the wire format (pkg_size + sertype +
 // KV header + CDR payload) are IDENTICAL to iox_loaned_ctx -- the only
 // difference is the extra heap alloc + memcpy on the publish side.
 // Subtracting iox_send latency from iox_loaned_ctx latency therefore
 // isolates the publish-side loaned-vs-heap-memcpy contribution.
-//
 // Static-fan-out design (apples-to-apples with iox_loaned_ctx):
 //   The module registers all 5 typed publishers (one per Plain bench
 //   type) in Setup(); PublishLoop dispatches per-tick to the publisher
 //   matching opts_.payload_bytes via DispatchByPayloadBytes. The
 //   same bank is shared across iox_loaned_ctx / iox_send / dds_loaned /
 //   dds_send / tcp_send so all rows compare a byte-identical message.
-//
 // No driver pointer is needed because no extension-only API is called.
 
 #pragma once

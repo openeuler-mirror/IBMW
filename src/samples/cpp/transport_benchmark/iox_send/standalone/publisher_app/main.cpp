@@ -17,7 +17,6 @@
 // SHM-but-no-loaned baseline benchmark. Pair with
 // iox_send_subscriber_app and a running iox-roudi daemon (see
 // start_iox_send.sh).
-//
 // Unlike iox_loaned_ctx, no driver pointer needs to be injected into
 // the module: the publish path goes through `ibmw::transport::Send()`,
 // which the engine routes to the iceoryx driver via the yaml

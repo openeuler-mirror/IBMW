@@ -15,7 +15,6 @@
 
 // LoanedSubscriber<T> - typed receiver-side counterpart of LoanedSample<T>
 // (Phase 7 §7.3 §U).
-//
 // Design
 // ------
 // LoanedSubscriber<T> is the user-level zero-copy receive fast lane.
@@ -27,14 +26,12 @@
 // typed callback with a const-reference to the shared chunk payload
 // directly — no MessageFrame, no deserialization, no filter chain,
 // symmetric with the publisher Loan() fast lane.
-//
 // The wrapper is intentionally driver-agnostic: it talks only to
 // ReceiverRef, whose vtable is filled by ReceiverAccess and ultimately
 // routes to the dispatcher's AttachLoaned op (see
 // transport_driver_dispatcher_ops.cpp). A driver that cannot deliver
 // zero-copy receive for the topic causes Attach() to return false. The API
 // does not silently replace zero-copy delivery with OnMessage.
-//
 // Typical use
 // -----------
 //   auto subscriber = core_.GetTransport().GetSubscriber("hello_topic");
@@ -46,7 +43,6 @@
 //         process(msg);
 //       });
 //   MW_REQUIRE(ok, "zero-copy receive is unavailable");
-//
 // Constraints
 // -----------
 // * T must be trivially copyable (raw POD layout in the SHM chunk).
@@ -125,6 +121,7 @@ private:
             MW_LOG(LoanedCallbackErrorLogger(), ibmw::common::util::kLogLevelError,
                    "LoanedSubscriber callback for '{}' threw: {}; the sample was dropped.", msg_type_, what);
         } catch (...) {
+            // Error reporting is best effort and must not throw into the transport.
         }
     }
 
@@ -149,7 +146,6 @@ public:
     using RetainedCallback = std::function<void(const T& msg, size_t size, ReceivedLoan loan)>;
 
     // Attach a typed zero-copy receive callback to the named topic+type.
-    //
     // Returns true if a driver claimed the loan path (typically a SHM
     // transport); false if no driver supports zero-copy receive for this
     // topic+type binding. The receiver remains attached for the lifetime
@@ -168,8 +164,8 @@ public:
             // We bridge it into TypedCallback after a sizeof(T) sanity check.
             LoanedMessageCallback bridged(
                 [cbHolder = std::move(cbHolder), guard = std::make_shared<details::LoanedCallbackGuard>(msgType)](
-                    const ibmw_transport_context_base_t* /*ctxPtr*/, const void* payloadPtr, size_t payloadSize,
-                    ibmw_function_base_t* /*releaseCallback*/) {
+                    const ibmw_transport_context_base_t*, const void* payloadPtr, size_t payloadSize,
+                    ibmw_function_base_t*) {
                     if (payloadPtr == nullptr || payloadSize < sizeof(T)) {
                         return;
                     }
@@ -201,8 +197,8 @@ public:
 
             LoanedMessageCallback bridged(
                 [cbHolder = std::move(cbHolder), guard = std::make_shared<details::LoanedCallbackGuard>(msgType)](
-                    const ibmw_transport_context_base_t* /*ctxPtr*/, const void* payloadPtr, size_t payloadSize,
-                    ibmw_function_base_t* /*releaseCallback*/) {
+                    const ibmw_transport_context_base_t*, const void* payloadPtr, size_t payloadSize,
+                    ibmw_function_base_t*) {
                     if (payloadPtr == nullptr || payloadSize < sizeof(T)) {
                         return;
                     }
@@ -228,7 +224,7 @@ public:
 
             LoanedMessageCallback bridged(
                 [cbHolder = std::move(cb), guard = std::make_shared<details::LoanedCallbackGuard>(msgType)](
-                    const ibmw_transport_context_base_t* /*ctxPtr*/, const void* payloadPtr, size_t payloadSize,
+                    const ibmw_transport_context_base_t*, const void* payloadPtr, size_t payloadSize,
                     ibmw_function_base_t* releaseCallback) {
                     ReceivedLoan loan(payloadPtr, payloadSize, releaseCallback);
                     if (payloadPtr == nullptr || payloadSize < sizeof(T)) {

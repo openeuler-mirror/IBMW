@@ -14,18 +14,15 @@
  */
 
 // R8.2 validation sample: DELIBERATE BUILD FAILURE (shm_ext).
-//
 // shm_ext counterpart of direct_iceoryx_mixed_api_fail. This sample mixes
 // the v2 publisher_for<T>() factory API with the source-compatible legacy
 // shm_ext IoxStylePublisher<T> direct API in the same module.
 // Instantiating IbmwR82SlotMixCheck<MixedApiModule> at namespace scope
 // triggers the static_assert defined in shm_transport_driver.h.
-//
 // Because the demonstration requires naming legacy shm_ext symbols, every
 // R1/R2/R3 violation site is wrapped in IBMW_R<N>_EXEMPT_BEGIN/END anchors
 // so check_red_lines.sh ignores them. The companion sample
 // direct_shm_no_anchor_fail intentionally OMITS those anchors.
-//
 // Gated by IBMW_BUILD_R8_FAIL_SAMPLES; default OFF in CI to keep the
 // main build green. Exercised by the dual-build matrix entry
 // r8_shm_mixed_api_fail.

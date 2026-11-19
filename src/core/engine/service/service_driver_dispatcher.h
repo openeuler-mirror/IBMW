@@ -42,6 +42,7 @@ public:
         try {
             callback_(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR);
         } catch (...) {
+            // A destructor path must not throw; the callback has been given its chance.
         }
     }
 

@@ -14,13 +14,11 @@
  */
 
 // ExtensionBase — base class for all IBMW extensions.
-//
 // Eliminates per-extension boilerplate:
 //  - IBMW_EXT_ENTRY(Class) replaces identical *_main.cpp files
 //  - Automatic logger lifecycle hooks (After(kInitialize, kLogger) /
 //    Before(kStopping, kLogger))
 //  - Thread-safe logger storage via ExtensionLogger helper
-//
 // Subclasses override:
 //  - Name()       — extension identifier (required)
 //  - OnInit()     — called during extension initialization (required)
@@ -48,27 +46,22 @@ namespace ibmw {
 
 // ---------------------------------------------------------------------------
 // ExtensionLogger — thread-safe per-extension logger storage.
-//
 // Each extension places one instance in its translation unit (typically in the
 // extension's global.cpp or at file scope).  ExtensionBase auto-manages it via
 // the After(kInitialize, kLogger) / Before(kStopping, kLogger) hooks.
-//
 // Usage in extension global.h:
 //   extern ExtensionLogger g_logger;
 //   #define MW_LOGGER ibmw::extensions::foo_extension::g_logger.Get()
 //   #include "base/log_util.h"
-//
 // Usage in extension global.cpp:
 //   ExtensionLogger g_logger;
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
 // ExtensionBase — base class for IBMW extensions.
-//
 // Manages the logger lifecycle automatically:
 //  - After the logging subsystem initializes, the extension receives the
 //    real logger via a hook and writes it to the ExtensionLogger.
 //  - Before shutdown, the logger is reverted so no dangling pointer occurs.
-//
 // Subclasses implement OnInit / OnShutdown instead of Initialize / Shutdown.
 // ---------------------------------------------------------------------------
 class ExtensionBase : public EngineExtensionBase {
@@ -124,7 +117,6 @@ private:
 
 // ---------------------------------------------------------------------------
 // IBMW_EXT_ENTRY — declares the single extension entry point.
-//
 // Place at file scope (NOT inside any namespace) in the extension's .cpp file:
 //   IBMW_EXT_ENTRY(ibmw::extensions::echo_extension::EchoExtension)
 // ---------------------------------------------------------------------------

@@ -13,11 +13,9 @@
  * limitations under the License.
  */
 
-//
 // Loaned Publisher (transport-agnostic). The generated TypeSupport fragment
 // binds the stable SenderAccess<T> / LoanedSample<T> API to the message type;
 // concrete transport selection remains in runtime configuration.
-//
 // The user-facing template remains transport-agnostic.
 
 #pragma once

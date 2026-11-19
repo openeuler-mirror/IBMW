@@ -16,7 +16,6 @@
 // Framework-internal: serialization format used by the built-in
 // `debug_log` filter when calling TrySerializeMsgWithCache /
 // TrySerializeReqWithCache / TrySerializeRspWithCache.
-//
 // Rationale (see docs/contributing/architecture-rules.md)
 //   The `debug_log` filter previously inlined the literal "json" at six
 //   call sites across transport_bus.cpp and service_dispatcher_yaml_and_
@@ -24,14 +23,12 @@
 //   the json type-support extension name (a transport-decoupling violation
 //   per skills/transport_decoupling.md R7: framework should not name
 //   specific extensions).
-//
 // Current status
 //   The constant value is still "json" — semantics unchanged. This header
 //   only provides a single named anchor so that:
 //     1. grep'ing for transport-coupled framework code is reliable;
 //     2. a configurable or negotiated debug serialization format can replace
 //        it without touching the call sites again.
-//
 // DO NOT promote this header to public API. It is consumed only by
 // framework-internal filter wiring.
 

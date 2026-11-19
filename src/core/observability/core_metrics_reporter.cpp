@@ -325,6 +325,7 @@ void Controller::AbortReporterBatch(ibmw_reporter_batch_transaction_v1* transact
         std::lock_guard lock(mutex_);
         runtime_.registry().AbortReporterBatch(transaction);
     } catch (...) {
+        // This function is noexcept; an abort that fails leaves nothing to undo.
     }
 }
 

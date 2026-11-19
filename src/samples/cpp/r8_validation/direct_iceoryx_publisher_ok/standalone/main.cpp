@@ -14,14 +14,12 @@
  */
 
 // R8 validation sample: v2 publisher_for<T>() factory API only.
-//
 // This sample asserts at compile time that a user can stand up a publisher
 // purely through the public cpp/transport/transport_factory.h surface,
 // without including any transport-private header (R1) and without naming
 // any extension-private namespace symbol (R2). It also exercises the
 // IBMW_USE_DRIVER seam by exposing v2_driver_slot_marker so static
 // assertions in the v2 wiring path resolve to a complete type.
-//
 // Type system: we reuse the bench_payload BenchPlainPayload1KB type which
 // is already DDS-registered via the public IBMW_DDS_REGISTER_CONTEXT_TYPE
 // umbrella (see bench_payload/bench_plain_payloads.h). That registration
@@ -35,7 +33,6 @@
 // keeps the sample focused on what it asserts: that the v2 facade API
 // itself is reachable from a user TU without any extension-private
 // include or symbol name.
-//
 // Storage note: SenderAccess<T> is intentionally non-copyable and
 // non-movable (the base deletes copy ops and the std::string member
 // suppresses the implicit moves). Real modules keep a SenderAccess

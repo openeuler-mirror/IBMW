@@ -14,7 +14,6 @@
  */
 
 // Public ROS 2 Action (DDS-only) turnkey server node.
-//
 // ibmw::action::ActionServerNode<Traits, Hook, Bind> is the turnkey assembly of
 // the three thinner public action layers: it owns the FastDDS participant, the
 // three ROS 2 action services (send_goal / get_result / cancel_goal), the two
@@ -23,13 +22,11 @@
 // Everything in this node is action-independent except the three wire-conversion
 // sites, which are delegated to ActionServerBinding<Traits, Hook> (the Bind
 // parameter). A complete DDS-only action server therefore reduces to:
-//
 //   1. an ActionTraits<MyAction> specialization (wire message typedefs),
 //   2. a MyHook (goal validation + execution policy, no ROS 2 wire types),
 //   3. an ActionServerBinding<ActionTraits<MyAction>, MyHook> specialization
 //      (the three goal/result/feedback field conversions),
 //   4. construct ActionServerNode<...>, call Start(domain_id), spin.
-//
 // The node preserves the exact lock scopes, publish ordering, terminal result
 // fan-out, status loop cadence, prune behaviour and queue-full STATUS_UNKNOWN
 // guard of the hand-written Fibonacci proof server it generalizes.

@@ -18,7 +18,6 @@
 // net_send_tcp_subscriber_app (see start_net_send_tcp.sh). No
 // iox-roudi, no FastDDS -- the net_extension's TCP driver opens a
 // plain asio TCP socket to the configured server_url_list[0].
-//
 // No driver pointer needs to be injected into the module: the publish
 // path goes through `ibmw::transport::Send()`, which the engine
 // routes to the net_extension's tcp transport driver via the yaml

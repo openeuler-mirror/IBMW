@@ -159,7 +159,6 @@ def _gen_json_publisher_header(mod: dict[str, Any], ns: str) -> str:
         access_member = access_member.replace(">> access_;", ">>\n        access_;")
 
     return f"""{_COPYRIGHT}
-//
 // JSON Pub/Sub demo — Publisher module.
 
 #pragma once
@@ -251,7 +250,7 @@ void {name}::PublishLoop()
 {{
     while (running_) {{
         {msg_type} msg;
-        // TODO: populate msg fields here
+        // Fill in the msg fields here.
 
         // One-line typed send via SenderAccess
         access_->Send(msg);
@@ -276,7 +275,6 @@ def _gen_json_subscriber_header(mod: dict[str, Any], ns: str) -> str:
         f'return ibmw::ModuleDescriptor{{.module_name = "{name}"}};'))
 
     return f"""{_COPYRIGHT}
-//
 // JSON Pub/Sub demo — Subscriber module.
 
 #pragma once
@@ -315,20 +313,20 @@ def _gen_json_subscriber_cc(mod: dict[str, Any], ns: str, snake_dir: str) -> str
 
     on_message = f"""    bool ret = access.OnMessage([this](const std::shared_ptr<const {msg_type}>& msg) {{
         MW_INFO("Received JSON message.");
-        // TODO: process msg fields here
+        // Handle the msg fields here.
     }});"""
     on_message_lambda = f"[this](const std::shared_ptr<const {msg_type}>& msg) {{"
     if len(f"        access.OnMessage({on_message_lambda}") > _COLUMN_LIMIT:
         on_message = f"""    bool ret = access.OnMessage(
         {on_message_lambda}
             MW_INFO("Received JSON message.");
-            // TODO: process msg fields here
+            // Handle the msg fields here.
         }});"""
     elif len(on_message.split("\n", 1)[0]) > _COLUMN_LIMIT:
         on_message = f"""    bool ret =
         access.OnMessage([this](const std::shared_ptr<const {msg_type}>& msg) {{
             MW_INFO("Received JSON message.");
-            // TODO: process msg fields here
+            // Handle the msg fields here.
         }});"""
 
     return f"""{_COPYRIGHT}
@@ -435,7 +433,7 @@ def _gen_json_rpc_server_markerized_typesupport(
             "    (void)req;",
             "    (void)rsp;",
             f"    {_format_marker_anchor(method_marker, 'BEGIN')}",
-            "    // TODO: implement handler logic, then remove this default return.",
+            "    // Write the handler logic here, then remove this default return.",
             "    return IBMW_RPC_STATUS_SVR_NOT_IMPLEMENTED;",
             f"    {_format_marker_anchor(method_marker, 'END')}",
             "    return 0;",
@@ -571,7 +569,7 @@ def _gen_json_rpc_client_markerized_typesupport(
             f"            {req_type} req;",
             f"            {rsp_type} rsp;",
             f"            {_format_marker_anchor(request_marker, 'BEGIN')}",
-            "            // TODO: populate req fields",
+            "            // Fill in the req fields here.",
             f"            {_format_marker_anchor(request_marker, 'END')}",
             "",
             *_cxx_assign(
@@ -585,7 +583,7 @@ def _gen_json_rpc_client_markerized_typesupport(
                 "                MW_LOG(",
                 ["self->GetLogger()", "ibmw::common::util::kLogLevelInfo",
                  f"\"[Round {{}}] {method_name} => status={{}}\"", "round", "status.Code()"], ");", call=True),
-            "                // TODO: consume rsp fields",
+            "                // Read the rsp fields here.",
             f"                {_format_marker_anchor(response_marker, 'END')}",
             "            }",
             "",

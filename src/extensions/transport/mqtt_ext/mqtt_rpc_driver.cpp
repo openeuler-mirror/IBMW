@@ -596,6 +596,7 @@ void MqttRpcDriver::Call(
             try {
                 MW_ERROR("Client callback threw while reporting a failed call.");
             } catch (...) {
+                // A failed log line is not reported again.
             }
         }
     };

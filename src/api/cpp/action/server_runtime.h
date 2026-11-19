@@ -14,7 +14,6 @@
  */
 
 // Public ROS 2 Action (DDS-only) server runtime.
-//
 // ibmw::action::ServerRuntime<Hook> is the generic, action-independent goal
 // lifecycle engine shared by every DDS-only action server. It owns the
 // internal ActionGoalLedger (accept / get-result / cancel / terminal / status /
@@ -22,28 +21,21 @@
 // goal-id string. All action-specific policy (goal validation, execution
 // seeding, per-tick advancement, feedback / result construction) is delegated
 // to a user-supplied Hook type.
-//
 // The Hook contract (associated types + static policy methods):
-//
 //   struct Hook {
 //     // Per-goal mutable execution state owned by the runtime:
 //     struct ExecState { ... };
-//
 //     // Action-specific feedback / result payloads surfaced by the runtime.
 //     // These are plain value types (NOT ROS 2 message structs); the server
 //     // .cpp converts them into wire messages.
 //     using FeedbackPayload = ...;
 //     using ResultPayload = ...;
-//
 //     // The goal request input the runtime forwards to ValidateGoal/InitState.
 //     using GoalInput = ...;
-//
 //     // Reject invalid goals before they ever reach the ledger.
 //     static bool ValidateGoal(const GoalInput& goal);
-//
 //     // Build the initial execution state once the ledger has accepted a goal.
 //     static ExecState InitState(const GoalInput& goal);
-//
 //     // Advance one execution tick. Returns a TickOutcome telling the runtime
 //     // whether to keep ticking or transition to a terminal status.
 //     //
@@ -53,12 +45,10 @@
 //     // payload; mutating on a terminal tick would fold one extra step into the
 //     // reported result. Check the terminal condition first and early-return.
 //     static TickOutcome Tick(ExecState& state);
-//
 //     // Snapshot the current feedback / final result payloads.
 //     static FeedbackPayload BuildFeedback(const ExecState& state);
 //     static ResultPayload BuildResult(const ExecState& state);
 //   };
-//
 // Field naming is deliberately generic (result / final_result). Per-action
 // wrappers (e.g. the Fibonacci runtime) re-expose these under their own
 // domain names (sequence / final_sequence) so existing call sites and tests

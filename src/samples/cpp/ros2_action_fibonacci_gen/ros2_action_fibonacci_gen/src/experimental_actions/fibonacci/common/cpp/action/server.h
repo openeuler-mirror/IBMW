@@ -14,13 +14,11 @@
  */
 
 // Public ROS 2 Action (DDS-only) server primitives.
-//
 // ibmw::action::server provides the generic FastDDS plumbing shared by every
 // DDS-only action server: typed service endpoints (request reader + reply
 // writer), a request listener that dispatches to an owner method, typed topic
 // publishers (feedback / status), and a response writer that stamps the
 // canonical ROS 2 service reply identity.
-//
 // Per the thin-primitives design, this facade owns NO action lifecycle: goal
 // acceptance, the execute loop, cancellation, and result/feedback/status
 // payload construction stay in user code. The wire-critical helpers

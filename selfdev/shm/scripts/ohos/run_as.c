@@ -16,7 +16,6 @@
 // Runs a command as an ordinary uid: run_as <uid> <gid> <deny_dir> <cmd> [args...]
 // run_as --caps prints the ids and capabilities of the calling process and
 // exits: run as <cmd> it shows what an exec'ed file from the same directory gets.
-//
 // Must start as root. Takes uid/gid with no supplementary groups, then clears
 // the effective, permitted, inheritable and ambient capabilities: the HongMeng
 // kernel (OHOS) keeps them across setresuid, where Linux would drop them, and

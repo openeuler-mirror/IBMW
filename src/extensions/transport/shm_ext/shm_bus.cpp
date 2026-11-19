@@ -154,11 +154,9 @@ size_t ThreadStripe() noexcept
 // The gate and the loan count use "publish my flag, then read the other's"
 // on both sides (Dekker); that needs seq_cst, acquire/release alone allows
 // both sides to miss each other.
-//
 // The first load only refuses early: callers that keep retrying after Close()
 // must not keep the count from ever reading zero. Admission is decided by the
 // load after the increment.
-//
 // With stripes the waiter reads them one after another, not in one snapshot.
 // That is still exact for admitted leases: each keeps its own stripe above zero
 // until it is released, so no stripe is read as zero while its lease is held.
@@ -185,11 +183,9 @@ ShmOperationGate::Lease ShmOperationGate::TryAcquire() noexcept
 // access to the gate, so a waiter that sees zero and destroys it cannot overtake
 // this path. If Close() lands between the load and the decrement, the missing
 // notify costs the waiter at most one kWaitSlice.
-//
 // After Close() the slow path decrements under the mutex: WaitIdle checks its
 // predicate under it too, so a waiter that sees zero cannot overtake a releaser
 // still about to notify.
-//
 // The last stripe to drop to zero notifies once the sum reads zero; the waiter
 // checks the same sum under the same mutex.
 void ShmOperationGate::Release(Stripe& stripe) noexcept

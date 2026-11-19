@@ -53,7 +53,7 @@
         ++zero_copy_count_;                                                                         \
         /* IBMW_PUBSUB_LOANED_PUBLISHER_BODY_BEGIN */                                               \
         /* IBMW: user code begin (populate_loaned_message) */                                       \
-        /* TODO: populate `*loop_var` (or `loop_var->field`) here. This */                          \
+        /* Fill in `*loop_var` (or `loop_var->field`) here. This */                                 \
         /* writes directly into the shm chunk -- true zero-copy. */                                 \
         /* The subscriber sees these bytes verbatim. */                                             \
         /* IBMW: user code end (populate_loaned_message) */                                         \

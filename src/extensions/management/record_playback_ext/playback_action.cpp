@@ -102,6 +102,7 @@ PlaybackAction::~PlaybackAction() noexcept
     try {
         Shutdown();
     } catch (...) {
+        // A destructor must not throw; shutdown is best effort.
     }
 }
 

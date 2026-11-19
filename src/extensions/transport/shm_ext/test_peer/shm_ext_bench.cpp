@@ -19,15 +19,12 @@
 // also builds against that tree for an A/B comparison; see
 // selfdev/shm/docs/测试文档.md §6.5. A loan only gets its first 8 bytes written:
 // the point is the path's cost, which a memset of the payload would hide.
-//
 // Usage: ibmw_shm_ext_bench [--reps N] [--ms N] [--cpus a,b,c,...]
 // IBMW_SHM_ROOT must be set. Each worker thread is pinned to the next CPU of
 // --cpus; listener threads keep the mask of the process.
-//
 // Prints one line per case, the median over the repetitions of a process:
 //   RESULT case=<name> payload=<bytes> threads=<n> ns_per_op=<x> mops=<x> ...
 // With several threads ns_per_op is per thread (n * 1000 / mops).
-//
 // Built with Reporter V1 (IBMW_SHM_EXT_BENCH_REPORTER_HOST, see CMakeLists.txt)
 // the binary is also the Reporter V1 host: IBMW_CORE_METRICS=counters makes the
 // compiled-in shm_ext sources count into its core metrics, and the final

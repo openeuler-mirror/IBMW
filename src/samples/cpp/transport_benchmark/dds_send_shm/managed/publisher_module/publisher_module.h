@@ -15,12 +15,10 @@
 
 // dds_send_shm publisher module: drives the standard non-loaned DDS Send
 // path of the dds extension.
-//
 // On every tick it constructs a typed non-plain bench message (one of
 // dds_send_bank::BenchSendPayload{1KB,16KB,256KB,1MB,4MB} per the
 // `payload_bytes` yaml setting) and publishes it through the standard
 // `ibmw::transport::Send(publisher, msg)` call.
-//
 // CRITICAL: dds_send_shm uses bench_send_payloads.h (a parallel non-Plain
 // type bank) instead of bench_plain_payloads.h. The Plain bank opts
 // types into PlainDdsPubSubType<T> via IBMW_DDS_PLAIN_TYPE which sets
@@ -31,7 +29,6 @@
 // silently re-engage DataSharing in dds_send_shm (global trait
 // specialisation reaches every TU). See bench_send_payloads.h header
 // comment for details.
-//
 // Inside the engine + dds driver, the standard Send path means:
 //   1. the engine CDR-serializes the message into a heap-allocated
 //      buffer (BufferArray + FlatBuffer allocator on the heap),
@@ -40,21 +37,18 @@
 //      SerializedPayload_t -- and from there FastDDS routes it over
 //      the SHM transport when both peers advertise SHM, UDP otherwise),
 //   3. publishes.
-//
 // The transport (DDS, with SHM autoselected by FastDDS) and the wire
 // format (CDR, identical to dds_loaned and the iox_* samples on the
 // receiver side after deserialize) match dds_loaned. The only
 // publish-path difference is the extra CDR encode + transport-side
 // copy. Subtracting dds_send_shm latency from dds_loaned latency therefore
 // isolates the publish-side LoanedMessage-vs-CDR+memcpy contribution.
-//
 // Static-fan-out design (apples-to-apples with dds_loaned):
 //   The module registers all 5 typed publishers (one per Plain bench
 //   type) in Setup(); PublishLoop dispatches per-tick to the publisher
 //   matching opts_.payload_bytes via DispatchSendByPayloadBytes. The
 //   same bank is shared across iox_loaned_ctx / iox_send / dds_loaned /
 //   dds_send_shm / tcp_send so all rows compare a byte-identical message.
-//
 // Publishing itself needs no driver pointer. The standalone main injects
 // the dds driver only so PublishLoop can wait (bounded) until the selected
 // DataWriter has matched a subscriber instead of sleeping blindly; without

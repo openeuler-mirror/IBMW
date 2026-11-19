@@ -271,6 +271,7 @@ void TimerExecutor::WarnTimedTaskDropped() const noexcept
     try {
         MW_WARN_INTERVAL(1000, "Timer executor '{}' is not running, timed task dropped.", name_);
     } catch (...) {
+        // This function is noexcept; a failed warning is not reported again.
     }
 }
 

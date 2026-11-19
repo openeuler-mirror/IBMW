@@ -371,11 +371,13 @@ ibmw::transport::QosDescriptor Ros2TransportDriver::EndpointQos(std::string_view
         try {
             MW_ERROR("Cannot inspect ROS 2 endpoint QoS: {}", error.what());
         } catch (...) {
+            // This function is noexcept; a failed log line is not reported again.
         }
     } catch (...) {
         try {
             MW_ERROR("Cannot inspect ROS 2 endpoint QoS: unknown exception");
         } catch (...) {
+            // This function is noexcept; a failed log line is not reported again.
         }
     }
     return {};

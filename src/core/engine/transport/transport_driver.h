@@ -112,7 +112,7 @@ public:
      * @return Subscribe result (false if driver cannot do zero-copy
      *         receive for this topic+type)
      */
-    virtual bool AttachLoaned(const LoanedMessageHandlerWrapper& /*messageHandler*/) noexcept { return false; }
+    virtual bool AttachLoaned(const LoanedMessageHandlerWrapper&) noexcept { return false; }
 
     /**
      * @brief Publish
@@ -146,8 +146,8 @@ public:
      * @return true on success; false if the transport does not support loans
      *         for this (info, mode) pair, or temporarily cannot fulfill it.
      */
-    virtual bool LoanSample(const TransportInfo& /*info*/, size_t /*requestedSize*/, LoanMode /*mode*/,
-                            const ibmw::transport::Context* /*ctx*/, LoanedSampleHandle& /*outHandle*/) noexcept
+    virtual bool LoanSample(const TransportInfo&, size_t, LoanMode, const ibmw::transport::Context*,
+                            LoanedSampleHandle&) noexcept
     {
         return false;
     }
@@ -174,8 +174,8 @@ public:
      * @param[out] outHandle  populated on success.
      * @return true on success.
      */
-    virtual bool LoanSerializedSample(const TransportInfo& /*info*/, const ibmw::transport::Context& /*ctx*/,
-                                      const void* /*msgPtr*/, LoanedSampleHandle& /*outHandle*/) noexcept
+    virtual bool LoanSerializedSample(const TransportInfo&, const ibmw::transport::Context&, const void*,
+                                      LoanedSampleHandle&) noexcept
     {
         return false;
     }
@@ -190,7 +190,7 @@ public:
      *               kCtxMetaThenPayload mode the driver fills the header just
      *               before publishing.
      */
-    virtual void PublishLoaned(LoanedSampleHandle& /*handle*/) noexcept {}
+    virtual void PublishLoaned(LoanedSampleHandle&) noexcept {}
 
     /**
      * @brief Release a loaned sample without publishing (e.g. on application
@@ -198,7 +198,7 @@ public:
      *
      * Default implementation is a no-op.
      */
-    virtual void ReleaseLoaned(LoanedSampleHandle& /*handle*/) noexcept {}
+    virtual void ReleaseLoaned(LoanedSampleHandle&) noexcept {}
 };
 
 } // namespace ibmw::runtime::core::transport

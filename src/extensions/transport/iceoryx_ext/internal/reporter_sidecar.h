@@ -149,6 +149,7 @@ public:
             try {
                 batch_->abort(batch_->owner, transaction_);
             } catch (...) {
+                // This function is noexcept; an abort that fails leaves nothing to undo.
             }
         }
         batch_ = nullptr;

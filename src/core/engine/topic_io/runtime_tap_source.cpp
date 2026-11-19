@@ -30,6 +30,7 @@ RuntimeTapSource::~RuntimeTapSource()
     try {
         Stop();
     } catch (...) {
+        // A destructor must not throw; stopping is best effort.
     }
 }
 

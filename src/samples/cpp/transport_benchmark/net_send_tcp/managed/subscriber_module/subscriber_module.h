@@ -19,7 +19,6 @@
 // payload_bytes in publisher.yaml) feeds the same LatencyStats. On
 // Stop(), the summary is logged and (if csv_path is set) appended to
 // the shared CSV file.
-//
 // Design IDENTICAL to dds_send_shm / dds_send_tcp subscriber_module --
 // they all use `OnMessage<T>` over the engine's standard delivery
 // path. The only thing that differs across the three rows is which

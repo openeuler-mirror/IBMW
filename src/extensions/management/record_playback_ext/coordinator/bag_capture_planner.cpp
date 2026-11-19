@@ -122,6 +122,7 @@ CapturePlan::~CapturePlan()
     try {
         StopAll();
     } catch (...) {
+        // A destructor must not throw; stopping is best effort.
     }
 }
 
@@ -144,6 +145,7 @@ void CapturePlan::StartAll(ibmw::transport::SerializedMessageCallback callback)
         try {
             StopAll();
         } catch (...) {
+            // The original start error is rethrown below; stopping is best effort.
         }
         throw;
     }

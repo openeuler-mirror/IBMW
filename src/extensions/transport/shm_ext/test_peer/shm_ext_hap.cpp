@@ -19,7 +19,6 @@
 // the child loads this library, HapChildMain loads the test library named in its
 // parameters and calls its entry with an argv. Children have the uid and the
 // SELinux domain of the HAP.
-//
 //   start(cacheDir, repeat, stepTimeout): runs the plan below on a background
 //     thread; stepTimeout (seconds) bounds each EXT run, the runner gets 300 s
 //     1. ext-once    EXT tests (libibmw_extensions_shm_ext_hap_test.so)
@@ -38,10 +37,8 @@
 //     means it was not watched and may still run).
 //   poll(): "" while the plan runs, then the summary, one "HAP_STEP" line per
 //     child and a final "HAP_RESULT" line (also written to <cacheDir>/summary.txt).
-//
 // The three EXT tests that spawn ibmw_shm_ext_peer are filtered out (exec);
 // the runner covers two processes of the HAP.
-//
 // libchild_process.so is opened with RTLD_LOCAL in the HAP process, not linked:
 // it defines its own default-visibility typeinfo for std::exception and
 // std::runtime_error (bound to the system libc++.so), and as a dependency of this
@@ -374,6 +371,7 @@ void ReportAbi(void* lib)
     } catch (const std::exception&) {
         typed = true;
     } catch (...) {
+        // Only the typed catch above is of interest; typed stays false.
     }
     std::printf("HAP_EH typed_catch=%d\n", typed ? 1 : 0);
     ProbeMemfd(64);

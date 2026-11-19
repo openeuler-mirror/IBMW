@@ -423,6 +423,7 @@ UnixRuntimePlaybackClient::~UnixRuntimePlaybackClient()
     try {
         Stop();
     } catch (...) {
+        // A destructor must not throw; stopping is best effort.
     }
 }
 
@@ -448,6 +449,7 @@ void UnixRuntimePlaybackClient::Start(const TopicAdvertisement& advertisement)
         try {
             static_cast<void>(agent_client_.StopPlayback(session_id_));
         } catch (...) {
+            // The agent may already be gone; the local side is closed anyway.
         }
         session_id_.clear();
         throw;

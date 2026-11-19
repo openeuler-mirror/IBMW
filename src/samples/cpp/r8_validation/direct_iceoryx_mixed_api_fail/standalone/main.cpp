@@ -14,18 +14,15 @@
  */
 
 // R8.2 validation sample: DELIBERATE BUILD FAILURE.
-//
 // This sample mixes the v2 publisher_for<T>() factory API with the
 // legacy iceoryx_ext IoxStylePublisher<T> direct API in the same module.
 // Instantiating IbmwR82SlotMixCheck<MixedApiModule> at namespace scope
 // triggers the static_assert defined in iceoryx_transport_driver.h.
-//
 // Because the demonstration requires naming legacy iceoryx_ext symbols,
 // every R1/R2/R3 violation site is wrapped in IBMW_R<N>_EXEMPT_BEGIN/END
 // anchors so check_red_lines.sh ignores them. The companion sample
 // direct_iceoryx_no_anchor_fail intentionally OMITS those anchors to
 // document what the unanchored form looks like.
-//
 // Gated by IBMW_BUILD_R8_FAIL_SAMPLES; default OFF in CI to keep the
 // main build green. Step P.cmake will wire the gate flag into the
 // dual-build matrix.

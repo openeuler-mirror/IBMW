@@ -34,7 +34,6 @@
 namespace ibmw::runtime::core::transport {
 
 // Phase 7 §7.3 §K-3.5: ABI bridge for the loan fast lane.
-//
 // The C ABI exposes ibmw_loaned_sample_handle_t which is a POD mirror
 // of LoanedSampleHandle. We pass handles across the C boundary by
 // reinterpret_cast on a pointer rather than field-by-field copy, so the
@@ -107,11 +106,13 @@ private:
             } catch (const std::exception& e) {
                 what = e.what();
             } catch (...) {
+                // Not a std::exception: keep the generic description.
             }
             MW_LOG(logger_, ibmw::common::util::kLogLevelError,
                    "Sender of topic '{}' (module '{}', pkg path '{}') threw in '{}': {} ({} so far).", topic_name_,
                    module_name_, pkg_path_, entry, what, abi_exception_count_.load(std::memory_order_relaxed));
         } catch (...) {
+            // Error reporting must not throw across the C ABI.
         }
     }
 
@@ -374,6 +375,7 @@ private:
                         try {
                             static_cast<SubscriptionBase*>(ctx)->subscription_->Stop();
                         } catch (...) {
+                            // Exceptions must not cross the C ABI; stopping is best effort.
                         }
                     },
                 .close = [](void* ctx, uint64_t timeoutMs) -> bool {
@@ -391,6 +393,7 @@ private:
                             self->subscription_->Stop();
                             self->subscription_->Close(std::chrono::milliseconds(0));
                         } catch (...) {
+                            // Exceptions must not cross the C ABI; the handle is destroyed anyway.
                         }
                         delete self;
                     },
@@ -598,6 +601,7 @@ private:
                         static_cast<TransportAccess*>(ctx)->MergeSubscribeContextToPublishContext(subscribeCtxPtr,
                                                                                                   publishCtxPtr);
                     } catch (...) {
+                        // Exceptions must not cross the C ABI; the publish context stays unmerged.
                     }
                 },
             .ctx = ctx};

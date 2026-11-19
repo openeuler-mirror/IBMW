@@ -27,7 +27,6 @@
 
 // IBMW_ICEORYX_EXPORT - mark a symbol with default ELF visibility so it is
 // part of the iceoryx_ext shared library's public ABI.
-//
 // Background: the iceoryx_ext target builds with CXX_VISIBILITY_PRESET=hidden
 // (set globally by the top-level CMakeLists for size + dlopen hygiene), and
 // only the IBMW_EXT_ENTRY symbol is exported by default. Sample/benchmark
@@ -36,7 +35,6 @@
 // extension entry point -- specifically the IceoryxTransportDriver class
 // (typeinfo + vtable + methods called by the header-only IoxStylePublisher /
 // IoxRawPodPublisher / IoxLoanedSample templates).
-//
 // Marking the class itself triggers ELF visibility default for typeinfo,
 // vtable AND every member function in one go (g++/clang behaviour for
 // "type_visibility" promotion). This is preferred over annotating each
@@ -133,18 +131,15 @@ public:
     // ----- Extension-only API (kept for benchmark baseline only;
     //        DO NOT USE in production code -- use LoanSample() with
     //        LoanMode::kCtxMetaThenPayload / LoanSerializedSample() instead.) -----
-    //
     // ctx-meta mode reuses the standard "/transport/<topic>/<msg_type>" URL,
     // so any subscriber that goes through OnMessage() (i.e. the regular IBMW
     // pub/sub stack) can decode it transparently. The on-wire layout produced
     // here is identical to IceoryxTransportDriver::Send():
-    //
     //   pkg_size(u32) | serialization_type(u8+bytes) |
     //   ctx_num(u8)   | (ctx_key u16+bytes | ctx_val u16+bytes)*N |
     //   user_payload(payload_size bytes)
 
     // ---- ctx-meta header layout helpers (public for unit testing) ----
-    //
     // Compute the exact number of bytes the ctx-meta header occupies given a
     // serialization type and ctx-meta KV pairs (in iteration order). The layout
     // matches IceoryxTransportDriver::Send():
@@ -218,7 +213,6 @@ private:
 };
 
 // R8.2 mixed-API detection.
-//
 // These SFINAE traits inspect a user module type for two opt-in marker
 // typedefs:
 //   - `legacy_iox_marker`     -- typedef'd in modules that handwrite against

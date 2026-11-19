@@ -14,14 +14,12 @@
  */
 
 // Fibonacci ActionServerBinding specialization.
-//
 // This is the per-action wire adapter that connects the typed ROS 2 Fibonacci
 // message structs (ActionTraits<example_interfaces::action::Fibonacci>) to the
 // plain value payloads of FibonacciHook (ServerRuntime<FibonacciHook>). It is
 // the single site that knows the Fibonacci goal/result/feedback field layout,
 // keeping ActionTraits types-only and FibonacciHook free of ROS 2 wire
 // dependencies. It is the third template parameter of ActionServerNode.
-//
 // Field mappings (mirrors the hand-written fibonacci_action_server.cpp):
 //   GoalInputOf:        request.goal.order            -> int32_t
 //   ToGetResultResponse: status                        -> response.status

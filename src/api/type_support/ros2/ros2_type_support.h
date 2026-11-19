@@ -128,17 +128,12 @@ public:
 
     void delete_data(void* data) override { delete static_cast<ROS2MsgType*>(data); }
 
-    bool compute_key(rtps_compat::SerializedPayload_t& /*payload*/, rtps_compat::InstanceHandle_t& /*ihandle*/,
-                     bool /*forceMd5*/ = false) override
+    bool compute_key(rtps_compat::SerializedPayload_t&, rtps_compat::InstanceHandle_t&, bool = false) override
     {
         return false;
     }
 
-    bool compute_key(const void* const /*data*/, rtps_compat::InstanceHandle_t& /*ihandle*/,
-                     bool /*forceMd5*/ = false) override
-    {
-        return false;
-    }
+    bool compute_key(const void* const, rtps_compat::InstanceHandle_t&, bool = false) override { return false; }
 
 #else
     bool serialize(void* data, rtps_compat::SerializedPayload_t* payload) override
@@ -167,10 +162,7 @@ public:
 
     // ========== Key support (ROS2 typically does not use keys) ==========
 
-    bool getKey(void* /*data*/, rtps_compat::InstanceHandle_t* /*ihandle*/, bool /*forceMd5*/ = false) override
-    {
-        return false;
-    }
+    bool getKey(void*, rtps_compat::InstanceHandle_t*, bool = false) override { return false; }
 #endif
 
     // ========== Type traits ==========

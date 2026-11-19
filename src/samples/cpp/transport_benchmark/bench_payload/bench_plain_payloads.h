@@ -14,21 +14,17 @@
  */
 
 // Plain (POD-like, fixed-size) bench payload type bank.
-//
 // Why a bank of distinct types instead of one variable-size message?
 //   The DDS extension's LoanedMessage zero-copy path (dds_ext) only
 //   engages for "Plain" types -- types that satisfy
 //   `is_plain_top_level_data` per the FastDDS XCDR2 inspector. In
 //   practice that means: trivially-copyable, no string, no sequence,
 //   no optional. Only fixed-size POD with fixed-size arrays qualify.
-//
 //   To exercise BOTH the DDS loaned (Plain-only) path AND the standard
 //   serialize/heap/memcpy paths over a benchmark size matrix
 //   (1KB / 16KB / 256KB / 1MB / 4MB) we therefore need one Plain type
 //   per matrix row.
-//
 // Layout of each `BenchPlainPayload<N>`:
-//
 //     +--- BenchPlainHeader (24 B, all uint64_t for natural alignment) ---+
 //     | send_ns         (uint64_t, MonotonicNs() at publish)              |
 //     | sequence_num    (uint64_t)                                        |
@@ -36,9 +32,7 @@
 //     +--- filler (N - 24 bytes) -----------------------------------------+
 //     | uint8_t array, filled with kBenchFillerMagic (0xA5)               |
 //     +-------------------------------------------------------------------+
-//
 //     sizeof(BenchPlainPayload<N>) == N exactly.
-//
 // CDR encoding:
 //   The struct is CDR-serialized using the inline
 //   `eprosima::fastcdr::serialize / deserialize / calculate_serialized_size`
@@ -48,14 +42,12 @@
 //   `std::array<uint8_t, M>` is M bytes (no length prefix because the
 //   array bound is known at compile time), so the on-wire size is just
 //   sizeof(struct) + 4 B encapsulation header.
-//
 // IBMW Context API + DDS Transport registration:
 //   `IBMW_DDS_TYPE_NAME` makes the type discoverable by the DDS
 //   TypeSupport factory; `IBMW_DDS_REGISTER_CONTEXT_TYPE` plugs
 //   `MessageTypeSupportTraits<T>` and `MessagePublisherTraits<T>` so
 //   `RegisterSendType<T>` / `Send(pub,msg)` / `OnMessage<T>(...)` all
 //   compile.
-//
 // Static-fan-out dispatch:
 //   BenchPlainTypeList lists the Plain bench types; modules walk it with
 //   ForEachBenchPlainType() to register every type in Setup() and pick
@@ -185,12 +177,10 @@ inline uint32_t ExtractBenchPlainSeq(const PlainT& msg) noexcept
 // ---------------------------------------------------------------------------
 // Static fan-out dispatcher
 // ---------------------------------------------------------------------------
-//
 // Modules call `DispatchByPayloadBytes(opts_.payload_bytes, fn)` where
 // `fn` is a generic lambda with `template <typename PlainT> void
 // operator()()`. Returns false iff `payload_bytes` is not in the
 // supported matrix.
-//
 // Example:
 //   bool ok = DispatchByPayloadBytes(opts_.payload_bytes,
 //       [&](auto type_tag) {
@@ -199,7 +189,6 @@ inline uint32_t ExtractBenchPlainSeq(const PlainT& msg) noexcept
 //         FillBenchPlainPayload(msg, seq);
 //         ibmw::transport::Send(publisher_<PlainT>, msg);
 //       });
-//
 // The `type_tag` carries the chosen type via `TypeTag<PlainT>::type`.
 
 template <typename T>
@@ -223,7 +212,7 @@ using BenchPlainSlots = std::tuple<Slot<BenchPlainPayload1KB>, Slot<BenchPlainPa
                                    Slot<BenchPlainPayload1MB>, Slot<BenchPlainPayload4MB>>;
 
 template <typename F, typename... Ts>
-inline bool ForEachBenchType(BenchTypeList<Ts...> /* types */, F& fn)
+inline bool ForEachBenchType(BenchTypeList<Ts...>, F& fn)
 {
     return (fn(TypeTag<Ts>{}) && ...);
 }
@@ -318,7 +307,6 @@ IBMW_BENCH_PLAIN_FOR_EACH(IBMW_BENCH_PLAIN_CDR_SPECS)
 
 // ---------------------------------------------------------------------------
 // IBMW DDS type-name + Context API trait registrations.
-//
 // Each macro must sit at namespace scope (they expand to specializations
 // in ibmw::dds / ibmw / ibmw::transport).
 // ---------------------------------------------------------------------------

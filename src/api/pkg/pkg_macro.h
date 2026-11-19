@@ -26,7 +26,6 @@
 
 // ---------------------------------------------------------------------------
 // IBMW_PKG_MAIN — generates the single package entry point IbmwPkgEntryV2().
-//
 // Usage:
 //   static std::tuple<std::string_view, std::function<ibmw::Module*()>>
 //       ibmw_module_register_array[]{

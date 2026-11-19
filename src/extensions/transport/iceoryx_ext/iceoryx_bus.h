@@ -287,6 +287,7 @@ void RunIoxAcquiredPayload(Release&& release, Complete&& complete, Dispatch&& di
     try {
         dispatch(releaseOnExit);
     } catch (...) {
+        // This function is noexcept; the payload is still released and completed.
     }
     if (releaseOnExit) {
         release();

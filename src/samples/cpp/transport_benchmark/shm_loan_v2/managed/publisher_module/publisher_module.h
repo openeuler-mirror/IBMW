@@ -15,7 +15,6 @@
 
 // shm_loan_v2 publisher module: iox_loan_v2 on the self-developed shm
 // transport, using only the public IBMW API.
-//
 // The per-tick path is the same as iox_loan_v2 (LoanedSample<T>::Borrow,
 // fill in place, ::Publish). The one-time POD topic registration differs:
 // iox_loan_v2 casts the engine's driver to IceoryxTransportDriver and calls

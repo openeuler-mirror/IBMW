@@ -19,7 +19,6 @@
 //   pkg_size(u32 LE) | ser_type(u8 len + bytes) | ctx_num(u8) |
 //   (key u16 len + bytes | val u16 len + bytes)* | payload
 // The payload is one little-endian int32.
-//
 //   pub <url> <count> <first>   publish values first..first+count-1 once a
 //                               subscriber is connected, print "done"
 //   sub <url> <count>           print "ready", receive count frames, print

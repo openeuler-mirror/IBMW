@@ -21,7 +21,6 @@
 // iceoryx_ext/internal/reporter_sidecar.h. Two slot families, registered as
 // one batch each, with the same metric names as iceoryx and the configured
 // driver name ("shm", or "iceoryx" when shm replaces it in place) as label.
-//
 // kind direct_shm_loan (per std publisher, created by RegisterSendType):
 // counted for ctx-meta loans only (LoanSample(kCtxMetaThenPayload) and
 // LoanSerializedSample); POD loans and framed Send() are not counted, the
@@ -38,7 +37,6 @@
 // logical_attempt == success + fail and logical_success == publish + release.
 // The second holds for handles completed before Shutdown: Shutdown reclaims the
 // chunk of a handle still on loan, which then counts neither (as in iceoryx).
-//
 // kind retained_shm_receive (per AttachLoanedRetained subscription):
 //   receive_delivered      a sample took a lease (outstanding went up)
 //   callback_entered       the retained callback was entered
@@ -185,6 +183,7 @@ public:
             try {
                 batch_->abort(batch_->owner, transaction_);
             } catch (...) {
+                // This function is noexcept; an abort that fails leaves nothing to undo.
             }
         }
         batch_ = nullptr;

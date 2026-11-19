@@ -763,7 +763,6 @@ void PutReportEnd(Writer& w, size_t count, bool trailer) noexcept
 // example malloc deadlocking in the callback after heap corruption, or a
 // lock held by a thread parked in HandleSignal) still ends the process with
 // the original signal.
-//
 // SIGALRM goes to the process and may land on any thread that does not
 // block it. The first expiry re-arms a one-second alarm, then, on another
 // thread, hands the signal to the reporting thread (ArmWatchdog() unblocked

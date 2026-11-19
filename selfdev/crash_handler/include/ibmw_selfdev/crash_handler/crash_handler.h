@@ -103,7 +103,6 @@ struct Options {
 /// disabled (the handlers are still installed), or when more than 64
 /// distinct signals were given (the rest are not installed). IsInstalled()
 /// is true when at least one handler was installed.
-///
 /// Known limitations:
 ///  - The alternate signal stack is installed for the calling thread only;
 ///    a stack overflow on another thread dies without a report (unless that

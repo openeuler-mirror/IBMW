@@ -14,7 +14,7 @@
 """Optional per-module `user_code:` snippets spliced into user-code regions.
 
 A module may carry ``user_code: {<region>: <C++ snippet>}``. Each snippet
-replaces the default body (TODO placeholder and stub statements) of the
+replaces the default body (placeholder comment and stub statements) of the
 matching user-code region in the generated module files. Modules without
 ``user_code`` are emitted unchanged.
 """
@@ -55,9 +55,11 @@ _PER_METHOD_REGIONS = {
 }
 # direct_* templates carry a bare placeholder line instead of a marked
 # region; user code replaces that line and is wrapped in region markers.
+# The second text of each entry is the wording of older generator
+# versions; it is still recognised so existing sources keep merging.
 _DIRECT_PLACEHOLDERS = {
-    "publish_body": "// TODO: populate msg fields here",
-    "on_message_body": "// TODO: process msg fields here",
+    "publish_body": ("// Fill in the msg fields here.", "// TODO: populate msg fields here"),
+    "on_message_body": ("// Handle the msg fields here.", "// TODO: process msg fields here"),
 }
 # Regions emitted inside a backslash-continued macro definition.
 _MACRO_REGIONS = {"populate_loaned_message"}
@@ -180,9 +182,9 @@ def apply_user_code(mod: dict, files: list[tuple[str, str]]) -> list[tuple[str, 
                 macro_col = len(first.rstrip()) - 1
             texts[fi][bi + 1:ei] = _snippet_lines(code, indent, macro_col)
             continue
-        placeholder = _DIRECT_PLACEHOLDERS.get(base)
-        if str(mod.get("type", "")).startswith("direct_") and placeholder:
-            hit = _find_region(texts, lambda line: line.strip() == placeholder,
+        placeholders = _DIRECT_PLACEHOLDERS.get(base)
+        if str(mod.get("type", "")).startswith("direct_") and placeholders:
+            hit = _find_region(texts, lambda line: line.strip() in placeholders,
                                lambda line: True, label)
             if hit is not None:
                 fi, bi, _ = hit

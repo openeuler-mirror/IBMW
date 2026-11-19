@@ -16,7 +16,6 @@
 // iox_loaned_ctx_publisher_app: standalone publisher process for the
 // zero-copy ctx-meta benchmark. Pair with iox_loaned_ctx_subscriber_app
 // and a running iox-roudi daemon (see start_iox_loaned_ctx.sh).
-//
 // The iceoryx driver is looked up through GetTransportBus() and injected
 // into the module after engine.Initialize() returns -- mirrors the
 // iox_loaned_pod and DDS loaned_message_demo patterns.

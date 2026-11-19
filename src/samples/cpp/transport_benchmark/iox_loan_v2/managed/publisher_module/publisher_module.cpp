@@ -29,7 +29,6 @@ namespace {
 // builds is "/transport_zc_pod/<topic>/<msg_type>" (MakePodUrl); the
 // dispatcher-side SendTypeWrapper lookup key must match the msg_type
 // reported by the DDS TypeSupport (i.e. "dds:" + DdsTypeName<T>::get()).
-//
 // Phase 7 §7.3 Step 3.8: user-level loan fast lane, apples-to-apples
 // with iox_send. The only per-tick difference from iox_send is:
 //   * iox_send    : make_unique<T>() on heap + Send() -> CDR serialize

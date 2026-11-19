@@ -63,7 +63,6 @@ struct SendAccessInfoWrapper {
 };
 
 // Phase 7 §7.3 §K-3.3: dispatcher-level Loan op input.
-//
 // Carries the same identification quad as SendAccessInfoWrapper plus the
 // requested loan size and wire-format mode. The dispatcher uses the quad
 // to look up the registered SendTypeWrapper (which in turn carries the
@@ -153,12 +152,10 @@ public:
                                                                    RetainedLoanOptions options);
 
     // Phase 7 §7.3 §K-3.3: user-level zero-copy fast lane.
-    //
     // Loan() returns an empty handle (user_payload_ptr == nullptr) on any
     // failure: state mismatch, unregistered type, no driver supports loan
     // for this (topic, mode). Callers MUST check user_payload_ptr before
     // writing.
-    //
     // PublishLoaned() / ReleaseLoaned() route through handle.source_driver
     // populated by the issuing driver. Both clear the handle on completion,
     // and are no-ops on an empty/already-consumed handle.
@@ -180,14 +177,12 @@ public:
     // registration order. Exceptions are logged and do not suppress later taps
     // or driver delivery. The MessageFrame and every view reachable from it are
     // valid only for the callback; a tap retaining data must make an owned copy.
-    //
     // UnregisterPublishTap() prevents new callback entries and, when called from
     // outside that tap, waits for callbacks already in flight. Self-unregister
     // and dispatcher Shutdown() from inside a callback wait only for invocations
     // on other threads, so they cannot wait for the current callback to return.
     // Callbacks may re-enter Send(), but should only enqueue bounded work because
     // their latency is part of the publisher hot path.
-    //
     // The explicit Loan()/PublishLoaned() zero-copy fast path bypasses filters,
     // context metadata and publish taps by design.
     uint64_t RegisterPublishTap(PublishTap tap);

@@ -54,7 +54,6 @@ struct StartDetachedFn {
 /// the scope drains during static destruction (e.g. detached work starting
 /// more detached work at exit): `a` is then destroyed without running, as
 /// with unifex.
-///
 /// Shutdown ordering: the scope is created by the first StartDetached call
 /// in the process and drained by an exit-time destructor of
 /// libibmw_selfdev_coro (std::exit or return from main), i.e. in reverse
@@ -64,7 +63,6 @@ struct StartDetachedFn {
 /// before the first StartDetached call (or be awaited explicitly, e.g. with
 /// an own AsyncScope, before exit). Calling StartDetached after the drain has
 /// finished is undefined behaviour. quick_exit / _exit skip the drain.
-///
 /// The drain happens at process exit only, never at dlclose() of a package
 /// that called StartDetached: IBMW hosts load libibmw_selfdev_coro at
 /// start-up, so unloading a package does not unload it. A package must

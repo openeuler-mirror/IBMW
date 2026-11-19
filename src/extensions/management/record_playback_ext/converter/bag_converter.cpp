@@ -221,6 +221,7 @@ BagConvertResult ConvertBag(const BagConvertOptions& options)
             storage->SetCloseStatus(false, "Bag conversion failed: " + CurrentExceptionMessage(error));
             storage->Close();
         } catch (...) {
+            // The original conversion error is rethrown below; closing is best effort.
         }
         std::rethrow_exception(error);
     }

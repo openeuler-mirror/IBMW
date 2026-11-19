@@ -78,8 +78,9 @@ protected:
 
 TEST_F(LoanedMessageFallbackTest, AutoNonPlainFallbackPublishesThroughWriter)
 {
-    auto msg = BorrowLoanedMessage<LoanTestPayload>(writer_, "ibmw_loaned_message_fallback_test", /*isPlain=*/false,
-                                                    ZeroCopyConfig::Auto());
+    auto msg =
+        BorrowLoanedMessage<LoanTestPayload>(writer_, "ibmw_loaned_message_fallback_test", false, // isPlain = false
+                                             ZeroCopyConfig::Auto());
     ASSERT_TRUE(msg.is_valid());
     EXPECT_FALSE(msg.is_zero_copy());
     EXPECT_EQ(msg.GetWriter(), writer_);
@@ -89,8 +90,9 @@ TEST_F(LoanedMessageFallbackTest, AutoNonPlainFallbackPublishesThroughWriter)
 
 TEST_F(LoanedMessageFallbackTest, CompatFallbackPublishesThroughWriter)
 {
-    auto msg = BorrowLoanedMessage<LoanTestPayload>(writer_, "ibmw_loaned_message_fallback_test", /*isPlain=*/true,
-                                                    ZeroCopyConfig::Compat());
+    auto msg =
+        BorrowLoanedMessage<LoanTestPayload>(writer_, "ibmw_loaned_message_fallback_test", true, // isPlain = true
+                                             ZeroCopyConfig::Compat());
     ASSERT_TRUE(msg.is_valid());
     EXPECT_FALSE(msg.is_zero_copy());
     EXPECT_EQ(msg.GetWriter(), writer_);
@@ -100,8 +102,9 @@ TEST_F(LoanedMessageFallbackTest, CompatFallbackPublishesThroughWriter)
 
 TEST_F(LoanedMessageFallbackTest, StrictNonPlainStillRefuses)
 {
-    auto msg = BorrowLoanedMessage<LoanTestPayload>(writer_, "ibmw_loaned_message_fallback_test", /*isPlain=*/false,
-                                                    ZeroCopyConfig::Strict());
+    auto msg =
+        BorrowLoanedMessage<LoanTestPayload>(writer_, "ibmw_loaned_message_fallback_test", false, // isPlain = false
+                                             ZeroCopyConfig::Strict());
     EXPECT_FALSE(msg.is_valid());
     EXPECT_FALSE(SendLoaned(std::move(msg)));
 }
@@ -110,8 +113,9 @@ TEST_F(LoanedMessageFallbackTest, StrictNonPlainStillRefuses)
 // turned every successful publish into a failure.
 TEST_F(LoanedMessageFallbackTest, PlainLoanPublishesThroughWriter)
 {
-    auto msg = BorrowLoanedMessage<LoanTestPayload>(writer_, "ibmw_loaned_message_fallback_test", /*isPlain=*/true,
-                                                    ZeroCopyConfig::Auto());
+    auto msg =
+        BorrowLoanedMessage<LoanTestPayload>(writer_, "ibmw_loaned_message_fallback_test", true, // isPlain = true
+                                             ZeroCopyConfig::Auto());
     ASSERT_TRUE(msg.is_valid());
     msg->value = 9;
     EXPECT_TRUE(SendLoaned(std::move(msg)));
@@ -119,7 +123,8 @@ TEST_F(LoanedMessageFallbackTest, PlainLoanPublishesThroughWriter)
 
 TEST_F(LoanedMessageFallbackTest, Ros2StylePublisherReportsSuccessfulWrites)
 {
-    Ros2StylePublisher<LoanTestPayload> publisher(writer_, "ibmw_loaned_message_fallback_test", /*isPlain=*/false);
+    Ros2StylePublisher<LoanTestPayload> publisher(writer_, "ibmw_loaned_message_fallback_test",
+                                                  false); // isPlain = false
     const LoanTestPayload copy{3};
     EXPECT_TRUE(publisher.publish(copy));
     EXPECT_TRUE(publisher.publish(LoanTestPayload{5}));
@@ -128,8 +133,9 @@ TEST_F(LoanedMessageFallbackTest, Ros2StylePublisherReportsSuccessfulWrites)
 
 TEST(LoanedMessageFallbackNoWriterTest, NullWriterFallbackDoesNotPublish)
 {
-    auto msg = BorrowLoanedMessage<LoanTestPayload>(nullptr, "ibmw_loaned_message_fallback_test", /*isPlain=*/true,
-                                                    ZeroCopyConfig::Auto());
+    auto msg =
+        BorrowLoanedMessage<LoanTestPayload>(nullptr, "ibmw_loaned_message_fallback_test", true, // isPlain = true
+                                             ZeroCopyConfig::Auto());
     ASSERT_TRUE(msg.is_valid());
     EXPECT_EQ(msg.GetWriter(), nullptr);
     EXPECT_FALSE(SendLoaned(std::move(msg)));

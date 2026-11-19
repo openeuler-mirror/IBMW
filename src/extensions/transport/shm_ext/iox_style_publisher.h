@@ -21,23 +21,19 @@
 // shm_extension); IceoryxTransportDriver names ShmTransportDriver here, and
 // the R8.2 mixed-API check (IbmwR82SlotMixCheck) comes with
 // shm_ext/shm_transport_driver.h, as with iceoryx_transport_driver.h.
-//
 // One deliberate difference: publish() returns what really happened. It is
 // false when the sample/buffer is invalid or when the driver did not publish
 // the chunk (stale or duplicate loan, foreign handle); iceoryx_ext returns
 // true for every valid sample.
-//
 // Wire formats are the shm driver's: the POD path is kPodOnly under
 // "/transport_zc_pod/<topic>/<msg_type>" (receive side RegisterPodSubscriber),
 // the ctx-meta path is the frame Send() produces (receive side OnMessage<T>).
-//
 // Pre-conditions, as for iceoryx_ext: CreatePodPublisher / CreateRawPodPublisher
 // run while the driver is in Init state (after Engine::Initialize, before
 // Engine::Start); the ctx-meta publishers need RegisterSendType for
 // (topic, msg_type) first. Every class keeps a raw ShmTransportDriver*, so it
 // must not outlive the driver; publish or drop every loan before engine
 // shutdown (a loan still held makes the shutdown preparation time out).
-//
 //   namespace shm_ext = ibmw::extensions::shm_extension;
 //   auto pub = shm_ext::CreatePodPublisher<MyPod>(driver, "topic", "MyPod");
 //   auto sample = pub->borrow_loaned_sample();
@@ -205,7 +201,8 @@ private:
     IoxLoanedSample<T> Borrow(size_t bytes) noexcept
     {
         runtime::core::transport::LoanedSampleHandle handle;
-        if (!driver_->LoanSample(info_, bytes, runtime::core::transport::LoanMode::kPodOnly, /*ctx=*/nullptr, handle)) {
+        if (!driver_->LoanSample(info_, bytes, runtime::core::transport::LoanMode::kPodOnly, nullptr,
+                                 handle)) { // ctx = nullptr
             return {};
         }
         return IoxLoanedSample<T>(driver_, handle);
@@ -267,7 +264,8 @@ public:
             return {};
         }
         runtime::core::transport::LoanedSampleHandle handle;
-        if (!driver_->LoanSample(info_, bytes, runtime::core::transport::LoanMode::kPodOnly, /*ctx=*/nullptr, handle)) {
+        if (!driver_->LoanSample(info_, bytes, runtime::core::transport::LoanMode::kPodOnly, nullptr,
+                                 handle)) { // ctx = nullptr
             return {};
         }
         return IoxLoanedSample<std::byte>(driver_, handle);

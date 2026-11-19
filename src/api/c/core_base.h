@@ -81,7 +81,6 @@ typedef struct {
     /**
      * @brief Function to get module info for current core instance
      * @note
-     * Parameter definition:
      * Input 1: Pointer to ctx
      * Output: Module info
      */
@@ -90,7 +89,6 @@ typedef struct {
     /**
      * @brief Function to get configurator handle
      * @note
-     * Parameter definition:
      * Input 1: Pointer to ctx
      * Output: Configurator handle
      */
@@ -99,7 +97,6 @@ typedef struct {
     /**
      * @brief Function to get executor bus handle
      * @note
-     * Parameter definition:
      * Input 1: Pointer to ctx
      * Output: Executor bus handle
      */
@@ -108,7 +105,6 @@ typedef struct {
     /**
      * @brief Function to get logger handle
      * @note
-     * Parameter definition:
      * Input 1: Pointer to ctx
      * Output: Logger handle
      */
@@ -117,7 +113,6 @@ typedef struct {
     /**
      * @brief Function to get allocator handle
      * @note
-     * Parameter definition:
      * Input 1: Pointer to ctx
      * Output: Allocator handle
      */
@@ -126,7 +121,6 @@ typedef struct {
     /**
      * @brief Function to get service handle
      * @note
-     * Parameter definition:
      * Input 1: Pointer to ctx
      * Output: Service handle
      */
@@ -135,7 +129,6 @@ typedef struct {
     /**
      * @brief Function to get transport handle
      * @note
-     * Parameter definition:
      * Input 1: Pointer to ctx
      * Output: Transport handle
      */
@@ -144,7 +137,6 @@ typedef struct {
     /**
      * @brief Function to get parameter handle
      * @note
-     * Parameter definition:
      * Input 1: Pointer to ctx
      * Output: Parameter handle
      */

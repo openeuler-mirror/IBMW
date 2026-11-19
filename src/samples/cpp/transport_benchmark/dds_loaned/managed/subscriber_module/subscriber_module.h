@@ -17,7 +17,6 @@
 // extension-only API. Mirrors iox_send / iox_loaned_ctx / dds_send /
 // tcp_send subscribers exactly so the publish-side LoanedMessage path
 // is the only variable in the dds_loaned vs. dds_send comparison.
-//
 // Registers OnMessage<PlainT> for each Plain bench type in the bank;
 // whichever one the publisher actually fires (per payload_bytes in
 // publisher.yaml) feeds the same LatencyStats. On Stop(), the summary

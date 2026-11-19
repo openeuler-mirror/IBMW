@@ -39,7 +39,6 @@ public:
         // by earlier shutdown phases (rclcpp context, FastDDS participants, etc.).
         // Calling dlclose() triggers those destructors and causes "double free"
         // crashes. The OS reclaims all resources when the process exits.
-        //
         // We leak the DynamicLib handle intentionally to prevent dlclose.
         dynamic_lib_.LeakHandle();
     }

@@ -34,6 +34,7 @@ DynamicCaptureController::~DynamicCaptureController()
     try {
         StopAll();
     } catch (...) {
+        // A destructor must not throw; stopping is best effort.
     }
 }
 

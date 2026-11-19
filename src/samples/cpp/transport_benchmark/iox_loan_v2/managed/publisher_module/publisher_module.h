@@ -16,21 +16,15 @@
 // iox_loan_v2 publisher module: drives the IBMW user-level zero-copy
 // loan fast lane (Phase 7 §7.3, Step 3) end-to-end against typed Plain
 // payloads.
-//
 // Compared to the three reference baselines:
-//
 //   iox_send         RegisterSendType + ibmw::transport::Send     (heap+memcpy)
 //   iox_loaned_ctx   RegisterSendType + ctx-meta loan via legacy   (kCtxMetaThenPayload)
 //   iox_loaned_pod   IoxRawPodPublisher (extension-only API)       (kPodOnly, no encap)
-//
 // iox_loan_v2 occupies the slot:
-//
 //   RegisterSendType + LoanedSample<T>::Borrow + ::Publish         (kPodOnly, encapsulated)
-//
 // i.e. it goes through the public IBMW SenderRef::Loan / PublishLoaned
 // API surface (which is what user applications would use), reaching the
 // iceoryx driver via the dispatcher's try-each-driver Loan path.
-//
 // Topic registration on the iceoryx side requires BOTH:
 //   1) RegisterSendType<T>(sender_) -- so dispatcher.Loan() can find a
 //      SendTypeWrapper for the (topic, msg_type) pair (it asserts
@@ -40,7 +34,6 @@
 //      "/transport_zc_pod/<topic>/<msg_type>" URL the LoanSample()
 //      hot path looks up.
 // Both happen during pre-start preparation; neither is on the per-tick path.
-//
 // Static fan-out by yaml-driven payload_bytes uses the same type list
 // (BenchPlainTypeList) iox_send / iox_loaned_ctx / dds_* / etc.
 // already share, so any latency delta against those rows is

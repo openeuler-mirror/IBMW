@@ -34,7 +34,6 @@ typedef struct {
      * @note
      * 1. Modules should return the same info throughout their entire lifecycle.
      *
-     * Parameter definition:
      * Input 1: Pointer to module ctx
      * Output: Module info
      */
@@ -50,7 +49,6 @@ typedef struct {
      * 4. Some api (eg: RPC Registration/Transport Registration) can only be called in the
      *    setup method.
      *
-     * Parameter definition:
      * Input 1: Pointer to module ctx
      * Input 2: IBMW core interface pointer, modules call the function of the framework
      *           through this handle
@@ -68,7 +66,6 @@ typedef struct {
      *    and the module should not block this method for too long.
      * 4. Some api (eg: RPC invoke/Transport send) can only be called after the run method.
      *
-     * Parameter definition:
      * Input 1: Pointer to module ctx
      * Output: Run result
      */
@@ -83,7 +80,6 @@ typedef struct {
      *    and the module should not block this method for too long.
      * 4. All api of framework should not be called after the stop method.
      *
-     * Parameter definition:
      * Input 1: Pointer to module ctx
      */
     void (*stop)(void* ctx);
@@ -94,7 +90,6 @@ typedef struct {
      * 1. Called for directly registered modules after initialization and before
      *    run; the framework never casts ctx to a C++ type itself.
      *
-     * Parameter definition:
      * Input 1: Pointer to module ctx
      * Input 2: Driver slot id
      * Input 3: Driver pointer

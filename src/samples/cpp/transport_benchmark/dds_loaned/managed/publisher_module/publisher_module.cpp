@@ -43,7 +43,6 @@ constexpr std::string_view kTopic = "dds_bench_loaned_topic";
 // rewrites the IBMW topic in ros2_compatible mode; in native mode it
 // just passes ibmw_topic straight through, which would miss our
 // "_native_<type>" registration.
-//
 // Mirrors the encoding rule in DdsTransportDriver::GetDdsTopicName(): every
 // ':' and '.' in the type name becomes '_', and the result is appended to
 // the IBMW topic after "_native_". The type name is the full msg_type
@@ -88,7 +87,6 @@ bool PublisherModule::Setup(ibmw::Runtime core)
     // type.register_type() against the FastDDS Participant and creates
     // the underlying DataWriter, so by Run() time GetDataWriter() is
     // guaranteed to return non-null for all 5 types.
-    //
     // The shared GetPublisher(kTopic) call returns the same SenderRef
     // each time (transport bus de-dups on topic name); each typed
     // RegisterSendType adds its own DDS topic keyed on
@@ -131,7 +129,6 @@ bool PublisherModule::Run()
     // only rewrites IBMW topic -> DDS topic in ros2_compatible mode; in
     // our native mode it passes ibmw_topic straight through, which would
     // miss the "_native_<type>" suffix the driver actually registered.
-    //
     // From this point on, the chosen slot's publish path is:
     //   borrow_loaned_message() -> write Plain fields directly into the
     //   loaned SHM chunk -> publish(std::move(loaned)). No engine CDR,

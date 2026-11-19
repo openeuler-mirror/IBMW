@@ -45,7 +45,6 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     // deliveries through the engine MessageHandler exactly the same way
     // as dds_send -- only the publish path differs (LoanedMessage vs
     // standard Send).
-    //
     // We register one OnMessage<PlainT> for every Plain bench type so any
     // payload size selection in publisher.yaml is honoured. The shared
     // GetSubscriber(kTopic) call returns the same SubscriberRef each time

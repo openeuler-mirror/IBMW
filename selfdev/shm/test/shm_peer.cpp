@@ -16,7 +16,6 @@
 // Child process for multi-process tests. Talks to the test through stdout
 // lines ("ready", "done <n>") and its exit code:
 //   0 ok, 2 data mismatch, 3 timeout, 4 setup failure, 64 usage.
-//
 //   pub      <url> <count> <lossless> <size>  publish once a subscriber is there
 //   sub      <url> <count> <lossless> <size>  receive and verify, in order if lossless
 //   sub_hold <url> <n>                        take n chunks, keep them, wait to be killed

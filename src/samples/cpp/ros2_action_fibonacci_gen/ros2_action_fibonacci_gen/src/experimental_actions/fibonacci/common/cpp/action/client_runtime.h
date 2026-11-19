@@ -14,7 +14,6 @@
  */
 
 // Public ROS 2 Action (DDS-only) client runtime.
-//
 // ibmw::action::ClientRuntime<FeedbackPayload> is the generic, action-
 // independent client-side observation engine shared by every DDS-only action
 // client. It wraps the internal ActionClientObserver, forwarding feedback and

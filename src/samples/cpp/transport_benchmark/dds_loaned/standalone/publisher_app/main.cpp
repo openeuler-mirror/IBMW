@@ -16,7 +16,6 @@
 // dds_loaned_publisher_app: standalone publisher process for the DDS
 // LoanedMessage zero-copy benchmark. Pair with dds_loaned_subscriber_app
 // (no roudi needed -- FastDDS DataSharing uses its own SHM segment).
-//
 // The dds driver is looked up through GetTransportBus() and injected
 // into the module after engine.Initialize() returns -- mirrors the
 // loaned_message_demo plain_pub_only_app pattern, plus the iox_loaned_*

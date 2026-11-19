@@ -14,7 +14,6 @@
  */
 
 // Cross-process latency measurement utilities for IBMW benchmarks.
-//
 // Why a dedicated header (instead of reusing time_util.h)?
 //   - time_util.h templates default to std::chrono::system_clock, which is
 //     wall-clock and may jump backwards on NTP correction.
@@ -25,7 +24,6 @@
 //     embedded in a payload by process A can be subtracted from process B's
 //     read on the exact same clock source. CLOCK_MONOTONIC_RAW is intentionally
 //     NOT used (no NTP slewing => coherent across CPUs without further work).
-//
 // Provides:
 //   ibmw::common::util::MonotonicNs()       - uint64_t ns since arbitrary epoch
 //   ibmw::common::util::LatencyStats        - online sample collector with

@@ -30,7 +30,6 @@ namespace ibmw::runtime::core::logger {
 // the crash report is logged and then the process ends, while the console and
 // rotate_file drivers write on their log executor, so without this wait the
 // report is cut off or lost.
-//
 // Returns false without waiting when called on the log executor itself: the
 // queued tasks cannot run before the caller returns, and flushing inline could
 // touch a stream that the interrupted task is writing. Also returns false when

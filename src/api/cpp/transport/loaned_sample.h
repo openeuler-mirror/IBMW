@@ -15,12 +15,10 @@
 
 // LoanedSample<T> - typed RAII wrapper around the IBMW user-level
 // zero-copy loan fast lane (Phase 7 §7.3).
-//
 // Design
 // ------
 // LoanedSample<T> owns at most one outstanding LoanedSampleHandle obtained
 // from SenderRef::Loan(). Lifecycle:
-//
 //   - Construction borrows nothing (default-constructed empty), or
 //     adopts a handle returned by a publisher helper.
 //   - Destructor releases an unconsumed handle back to the transport
@@ -29,14 +27,12 @@
 //   - Publish path is two-step: ExtractForPublish() yields the raw
 //     handle and clears the wrapper; the caller (typically a thin
 //     publish() helper) hands the handle to SenderRef::PublishLoaned().
-//
 // The wrapper is intentionally driver-agnostic: it talks only to
 // SenderRef, whose vtable is filled by SenderAccess and ultimately
 // routes to the dispatcher's Loan / PublishLoaned / ReleaseLoaned ops
 // (see transport_driver_dispatcher_ops.cpp). PublishLoaned/ReleaseLoaned
 // dispatch back to the issuing driver via handle.source_driver, so the
 // wrapper never needs to know which transport supplied the chunk.
-//
 // Typical use
 // -----------
 //   auto sample = LoanedSample<Pose>::Borrow(sender_ref, "geometry/Pose");
@@ -45,10 +41,8 @@
 //     sample->y = 2.0;
 //     LoanedSample<Pose>::Publish(sender_ref, std::move(sample));
 //   }
-//
 // Variable-size loans (e.g. flexible-array-suffix payloads) are
 // supported via the (msg_type, bytes) overload of Borrow().
-//
 // Thread-safety: LoanedSample<T> is not thread-safe; transfer ownership
 // across threads via std::move only.
 
@@ -169,7 +163,6 @@ public:
     /// smaller than sizeof(T) return an empty wrapper without contacting
     /// the transport. Useful for flexible-array-suffix payload layouts
     /// where T sits at offset 0 followed by trailing bytes.
-    ///
     /// Named distinctly from Borrow() to avoid overload ambiguity when
     /// callers pass an integer literal that LoanMode (uint8_t) could
     /// also accept.

@@ -116,6 +116,7 @@ public:
         try {
             queue_.Enqueue(std::move(logStr));
         } catch (...) {
+            // Logging must never throw; the line is dropped when it cannot be queued.
         }
     }
 
@@ -172,13 +173,10 @@ inline void LogImpl(const Logger& logger, uint32_t lvl, uint32_t line, const cha
 // ============================================================================
 // IBMW Logging Macro System
 // ============================================================================
-//
 // Architecture: 2-tier (core + convenience), level-as-parameter.
-//
 // Plugin logger binding:
 //   Plugins define MW_LOGGER before including this header to override the
 //   default logger. This eliminates the per-extension #undef/#define boilerplate.
-//
 // Core macros (explicit logger):
 //   MW_LOG(logger, level, fmt, ...)
 //   MW_LOG_STREAM(logger, level, stream_expr)
@@ -189,7 +187,6 @@ inline void LogImpl(const Logger& logger, uint32_t lvl, uint32_t line, const cha
 //   MW_CHECK_LOG(logger, expr, level, fmt, ...)
 //   MW_LOG_THROW(logger, level, fmt, ...)
 //   MW_CHECK_LOG_THROW(logger, expr, level, fmt, ...)
-//
 // Convenience macros (use MW_LOGGER):
 //   MW_TRACE/MW_DEBUG/MW_INFO/MW_WARN/MW_ERROR/MW_FATAL(fmt, ...)
 //   MW_REQUIRE(expr, fmt, ...)      -- check + log(error) + throw
@@ -203,7 +200,6 @@ inline void LogImpl(const Logger& logger, uint32_t lvl, uint32_t line, const cha
 //   MW_{LEVEL}_THROW(fmt, ...)
 //   MW_CHECK_{LEVEL}(expr, fmt, ...)
 //   MW_CHECK_{LEVEL}_THROW(expr, fmt, ...)
-//
 // ============================================================================
 
 // ---------------------------------------------------------------------------

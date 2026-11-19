@@ -236,6 +236,7 @@ void RotateFileLoggerDriver::Flush() noexcept
         // A stalled log executor must not hold up the shutdown.
         (void)flushed.wait_for(std::chrono::seconds(1));
     } catch (...) {
+        // Shutdown flushing is best effort and must not throw.
     }
 }
 

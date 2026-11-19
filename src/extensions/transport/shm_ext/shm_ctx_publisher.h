@@ -18,14 +18,11 @@
 // shm chunk behind the ctx-meta header, then published. The wire layout is
 // the one Send() produces, so the receive side is the standard OnMessage<T>
 // stack.
-//
 // Only TransportDriver virtuals are used (LoanSerializedSample +
 // PublishLoaned), so the driver is passed as the base pointer: look it up by
 // name in the TransportBus, no dynamic_cast to ShmTransportDriver needed.
-//
 // Pre-condition: RegisterSendType for (topic, msg_type) happened in Init, so
 // the driver has a publisher for the topic.
-//
 //   auto pub = CreateShmCtxMetaTypedPublisher<MyMsg>(driver, "topic", "dds:MyMsg");
 //   ibmw::transport::Context ctx;
 //   ctx.SetSerializationType("cdr");

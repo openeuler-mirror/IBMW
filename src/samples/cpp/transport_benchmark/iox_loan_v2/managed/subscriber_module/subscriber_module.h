@@ -22,7 +22,6 @@
 // AttachLoaned op to iceoryx, which still owns the listener thread
 // and the chunk lifetime; iox_loan_v2 just no longer pokes the
 // extension API directly.
-//
 // We register one subscription per Plain bench type (5 URLs total)
 // so the publisher's payload_bytes yaml selection picks the matching
 // URL transparently. The handler reads BenchPlainHeader from offset 0

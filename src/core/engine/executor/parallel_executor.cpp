@@ -147,6 +147,7 @@ void ParallelExecutor::Initialize(std::string_view name, YAML::Node optionsNode)
                     task();
                     --queue_task_num_;
                 } catch (const tbb::user_abort& e) {
+                    // The task group was cancelled on shutdown; nothing is left to do.
                 } catch (const std::exception& e) {
                     MW_FATAL("Tbb pool executor '{}' run loop get exception, {}", Name(), e.what());
                 }

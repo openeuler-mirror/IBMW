@@ -14,11 +14,9 @@
  */
 
 // IBMW pkg ABI — typed-slot driver dispatch.
-//
 // A pkg .so exports a single C entry point, IbmwPkgEntryV2(), returning an
 // ibmw_pkg_entry_v2_t descriptor with callbacks to enumerate, create, and
 // destroy modules, plus an optional typed-slot driver injection callback.
-//
 // The driver injection path uses a stable 64-bit slot id (FNV-1a hash of
 // the transport stable id; see api/c/driver_slot.h) instead of a
 // transport-name C-string. The host loader broadcasts (slot_id,
@@ -46,13 +44,10 @@ extern "C" {
 #define IBMW_PKG_ABI_VERSION_V2 2
 
 /// Descriptor returned by IbmwPkgEntryV2().
-///
 /// `abi_version` must be IBMW_PKG_ABI_VERSION_V2 and `struct_size` at least
 /// sizeof(ibmw_pkg_entry_v2_t); both are checked before any callback is used.
-///
 /// The first four callbacks (get_module_num, get_module_name_list,
 /// create_module, destroy_module) are MANDATORY and must be non-null.
-///
 /// `set_driver_slot` is OPTIONAL (may be null) for pkgs that have no
 /// modules requesting any driver injection. Host loader broadcasts every
 /// used (slot_id, driver_ptr) pair to every loaded pkg after

@@ -131,7 +131,7 @@ TEST(BenchPlainPayloads, ExactSizesAndPlainTrait)
 TEST(BenchPlainPayloads, FillThenExtractRoundTrip)
 {
     BenchPlainPayload1KB msg{};
-    FillBenchPlainPayload(msg, /*seq=*/123);
+    FillBenchPlainPayload(msg, 123); // seq = 123
     EXPECT_EQ(ExtractBenchPlainSeq(msg), 123u);
     EXPECT_GT(ExtractBenchPlainSendNs(msg), 0u);
     EXPECT_EQ(msg.header.payload_bytes, 1024u);
@@ -143,7 +143,7 @@ TEST(BenchPlainPayloads, FillThenExtractRoundTrip)
 TEST(BenchPlainPayloads, FillSeqZeroSkipsFiller)
 {
     BenchPlainPayload1KB msg{};
-    FillBenchPlainPayload(msg, /*seq=*/0);
+    FillBenchPlainPayload(msg, 0); // seq = 0
     // Filler stays zero-initialized for seq == 0 (warmup).
     EXPECT_EQ(msg.filler[0], 0u);
 }
@@ -194,7 +194,7 @@ TEST(BenchPlainPayloads, CdrSpecsAndContextTraitsLink)
     // Drive serialize() once for the smallest type so the CDR spec is
     // actually exercised (not just the typed-erased lambda body).
     BenchPlainPayload1KB msg{};
-    FillBenchPlainPayload(msg, /*seq=*/1);
+    FillBenchPlainPayload(msg, 1); // seq = 1
 
     eprosima::fastcdr::CdrSizeCalculator calc(eprosima::fastcdr::CdrVersion::XCDRv2);
     size_t alignment = 0;

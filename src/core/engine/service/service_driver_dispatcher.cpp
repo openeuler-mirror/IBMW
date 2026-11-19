@@ -301,6 +301,7 @@ void ServiceDriverDispatcher::FailCall(const std::shared_ptr<ClientCompletion>& 
         try {
             completionPtr->Complete(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR);
         } catch (...) {
+            // The completion is reported best effort; the caller has nothing to roll back.
         }
     }
 }

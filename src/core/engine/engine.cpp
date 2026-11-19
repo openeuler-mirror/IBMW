@@ -83,13 +83,11 @@ Engine::~Engine()
 
 // ---------------------------------------------------------------------------
 // BuildSubsystemTable — declarative catalog of all subsystems.
-//
 // Each entry declares:
 //   • id / name / config_key  — identity and YAML key
 //   • instance                — polymorphic ISubsystem pointer
 //   • depends_on              — subsystems that must initialise first
 //   • pre_init / post_init / pre_shutdown — lifecycle hooks
-//
 // The actual initialization order is derived by topological sort in
 // ResolveInitOrder(), NOT by the vector index order.
 // ---------------------------------------------------------------------------
@@ -245,7 +243,6 @@ void Engine::BuildSubsystemTable()
 
 // ---------------------------------------------------------------------------
 // ResolveInitOrder — topological sort (Kahn's algorithm).
-//
 // Builds an index mapping from Subsystem enum → vector index, then computes
 // in-degrees and iterates using a queue to produce a valid init order.
 // Throws if a cycle is detected (should never happen with correct table).
@@ -357,7 +354,6 @@ void Engine::RunHooks(HookPoint point)
 
 // ---------------------------------------------------------------------------
 // Initialize — iterate the subsystem table in topological order.
-//
 // For each subsystem:
 //   1. Fire Before(kInitialize, subsystem) hooks
 //   2. Run pre_init() hook (dependency injection)
@@ -366,7 +362,6 @@ void Engine::RunHooks(HookPoint point)
 //      (ConfigSubsystem is special: uses path-based init)
 //   5. Run post_init() hook
 //   6. Fire After(kInitialize, subsystem) hooks
-//
 // On failure, rolls back the failed and all previously-initialized subsystems
 // in shutdown order.
 // ---------------------------------------------------------------------------
@@ -426,7 +421,6 @@ void Engine::Initialize(const Options& options)
         // Modules opt in via the IBMW_USE_DRIVER / IBMW_USE_DRIVERS macros;
         // modules that don't opt in see no effect (the base-class
         // SetDriverSlot no-op runs).
-        //
         // Targets BOTH pkg-loaded modules AND standalone-mode modules
         // registered via ModuleBus::RegisterModule, so standalone main.cpp is
         // identical to pkg mode from the developer's perspective.
@@ -731,7 +725,6 @@ void Engine::CheckCfgFile() const
 
 // ---------------------------------------------------------------------------
 // Initialization report (R15 — unified polymorphic iteration)
-//
 // Iterates subsystems in init_order_ and calls GenInitializationReport()
 // polymorphically via the ISubsystem interface.  Only non-empty reports
 // are included.

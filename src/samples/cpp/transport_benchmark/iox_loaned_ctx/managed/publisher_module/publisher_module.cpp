@@ -36,7 +36,6 @@ constexpr std::string_view kTopic = "iox_bench_ctx_topic";
 // each DDS type. The DDS type-support layer prefixes every type with
 // "dds:" (see dds_type_support.h:78), so the iceoryx driver looks up
 // /transport/<topic>/dds%3A<TypeName> -- not /<topic>/<TypeName>.
-//
 // IBMW_DDS_TYPE_NAME(ALIAS, "ibmw::samples::transport_benchmark::ALIAS")
 // is exactly what bench_plain_payloads.h registers, so we mirror that
 // here to compose the prefixed lookup key.

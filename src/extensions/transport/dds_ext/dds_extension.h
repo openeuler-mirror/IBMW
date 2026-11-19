@@ -28,7 +28,6 @@ class DdsExtension : public ExtensionBase {
 public:
     // Transport policy controls which FastDDS transports the
     // DomainParticipant is given. Affects the QoS built in DdsBus.
-    //
     //   kDefault  -> FastDDS builtin transports (UDPv4 + SHM). Lets
     //                FastDDS auto-select SHM for intra-host peers and
     //                also engage DataSharing for `is_plain` types. This

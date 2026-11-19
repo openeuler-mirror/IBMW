@@ -428,7 +428,7 @@ TEST_F(CrashLogFlushDeathTest, HookIsOwnedByThePublishingSubsystem)
             if (owner() != &a->logging) {
                 _exit(10);
             }
-            auto* b = new CrashLogSetup(bDir, /*crashLog=*/false);
+            auto* b = new CrashLogSetup(bDir, false); // crashLog = false
             if (owner() != &a->logging) {
                 _exit(11); // crash log off: A's hook stays
             }
@@ -465,7 +465,7 @@ TEST_F(CrashLogFlushDeathTest, CrashLogOffElsewhereKeepsEarlierHook)
     EXPECT_EXIT(
         {
             auto* first = new CrashLogSetup(dir);
-            (void)new CrashLogSetup(offDir, /*crashLog=*/false);
+            (void)new CrashLogSetup(offDir, false); // crashLog = false
             first->exe.Dispatch([]() { std::this_thread::sleep_for(150ms); });
             CrashNow();
         },

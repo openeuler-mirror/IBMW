@@ -216,6 +216,7 @@ TEST(PlaybackActionLockRegression, ConcurrentStopReadCloseCompletes)
         try {
             action.StopSignalPlayback();
         } catch (...) {
+            // The test only checks that stop and close do not deadlock.
         }
     });
     auto close = std::async(std::launch::async, [&closeStarted, &action] {

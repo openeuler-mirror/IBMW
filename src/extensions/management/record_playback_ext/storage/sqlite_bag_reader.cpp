@@ -159,7 +159,7 @@ bool SqliteIntegrityOk(sqlite3* database)
 // strings with an MW exception (EXT-036).
 std::map<std::string, std::string> ParseQos(const std::string& text, uint16_t channelId)
 {
-    const auto json = nlohmann::json::parse(text, nullptr, /*allow_exceptions=*/false);
+    const auto json = nlohmann::json::parse(text, nullptr, false); // allow_exceptions = false
     MW_ASSERT(json.is_object(), "SQLite channel {} has invalid qos_json.", channelId);
     std::map<std::string, std::string> policies;
     for (const auto& [name, value] : json.items()) {

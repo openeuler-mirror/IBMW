@@ -18,7 +18,6 @@
 // - DDS type support (CDR serialization via FastCDR)
 // - DDS transport helpers (RegisterSendType, Publish, Subscribe)
 // - Context API integration (MessageTypeSupportTraits, MessagePublisherTraits)
-//
 // After including this header, use IBMW_DDS_REGISTER_CONTEXT_TYPE(Type) for
 // each DDS type that should work with the Context API's CreatePublisher<T>,
 // CreateSubscriber<T>, etc.

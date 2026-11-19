@@ -225,7 +225,6 @@ def _gen_standard_app(app: dict, project: dict) -> str:
 
     return f"""{_COPYRIGHT}
 // App-mode entry point for {app_name}.
-//
 // Managed modules use public transport access handles. Concrete driver
 // injection is reserved for explicitly direct transport modules.
 

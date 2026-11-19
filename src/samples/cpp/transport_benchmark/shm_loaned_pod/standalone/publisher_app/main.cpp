@@ -16,7 +16,6 @@
 // shm_loaned_pod_publisher_app: standalone publisher process for the
 // zero-copy POD benchmark. Pair with shm_loaned_pod_subscriber_app
 // (see start_shm_loaned_pod.sh; no daemon needed).
-//
 // The shm driver is looked up through GetTransportBus() and injected
 // into the module after engine.Initialize() returns -- mirrors the DDS
 // loaned_message_demo's plain_pub_only_app pattern.

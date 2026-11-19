@@ -67,7 +67,6 @@ def _gen_ros2_publisher_header(mod: dict, ns: str) -> str:
         access_member = access_member.replace(">> access_;", ">>\n        access_;")
 
     return f"""{_COPYRIGHT}
-//
 // ROS2 Pub/Sub demo — Publisher module.
 
 #pragma once
@@ -162,7 +161,7 @@ void {name}::PublishLoop()
 {{
     while (running_) {{
         auto msg = {msg_type.rsplit('::', 1)[-1] if '::' in msg_type else msg_type}();
-        // TODO: populate msg fields here
+        // Fill in the msg fields here.
 
         // One-line typed send via SenderAccess
         access_->Send(msg);
@@ -185,7 +184,6 @@ def _gen_ros2_subscriber_header(mod: dict, ns: str) -> str:
         f'return ibmw::ModuleDescriptor{{.module_name = "{name}"}};'))
 
     return f"""{_COPYRIGHT}
-//
 // ROS2 Pub/Sub demo — Subscriber module.
 
 #pragma once
@@ -245,7 +243,7 @@ bool {name}::Setup(ibmw::Runtime core)
 
     bool ret = access.OnMessage([this](const std::shared_ptr<const {short_type}>& msg) {{
         MW_INFO("Received ROS2 message.");
-        // TODO: process msg fields here
+        // Handle the msg fields here.
     }});
 
     if (!ret) {{
@@ -537,7 +535,7 @@ template <typename ServerT>
     (void)req;
     (void)rsp;
     {handler_begin}
-    // TODO: implement your service logic here
+    // Write the service logic here.
 {default_handler_body}
     {handler_end}
 }}
@@ -643,7 +641,7 @@ inline void _ibmw_ros2_rpc_client_loop_body_impl(SelfT* self)
         {response_cpp} rsp;
 
         {request_begin}
-        // TODO: populate req fields here
+        // Fill in the req fields here.
         {request_end}
 
         auto ctxPtr = self->access_->NewContextSharedPtr();

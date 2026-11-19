@@ -28,11 +28,9 @@ namespace ibmw::selfdev::concurrent::detail {
 /// node. On the OHOS board musl's allocator dominates Emplace + Take: a global
 /// lock under contention, and pages handed back with madvise and faulted in
 /// again when a table stays small.
-///
 /// Never blocks: if another thread is using the cache, the caller falls back
 /// to operator new / delete. Thread safe on its own, so nodes can be released
 /// outside the shard lock.
-///
 /// Cached blocks are not poisoned: ASAN does not catch a use after free of
 /// a node that is still cached.
 class NodeCache {

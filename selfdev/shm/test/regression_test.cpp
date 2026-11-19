@@ -533,7 +533,7 @@ TEST(ShmRegressionTest, SubscriberRejectsUnsealedConnSegment)
     RawPublisher raw;
     ASSERT_TRUE(raw.Listen(url));
     Subscriber sub(url, SubscriberOptions{4, QueueFullPolicy::kDiscardOldest, 4});
-    ASSERT_TRUE(raw.Handshake(/*sealConn=*/false));
+    ASSERT_TRUE(raw.Handshake(false)); // sealConn = false
     EXPECT_TRUE(raw.Closed());
     EXPECT_EQ(sub.Stats().connections, 0u);
 }
@@ -1885,7 +1885,7 @@ TEST(ShmRegressionTest, SegmentsMapWithoutFstat)
     RawPublisher raw;
     ASSERT_TRUE(raw.Listen(rawUrl));
     Subscriber strict(rawUrl, SubscriberOptions{4, QueueFullPolicy::kDiscardOldest, 4});
-    ASSERT_TRUE(raw.Handshake(/*sealConn=*/false));
+    ASSERT_TRUE(raw.Handshake(false)); // sealConn = false
     EXPECT_TRUE(raw.Closed());
     EXPECT_EQ(strict.Stats().connections, 0u);
 }

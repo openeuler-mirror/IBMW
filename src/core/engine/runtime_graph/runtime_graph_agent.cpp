@@ -288,6 +288,7 @@ void RuntimeGraphAgent::Shutdown()
                 std::filesystem::remove(registration_path_, error);
             }
         } catch (...) {
+            // Removing stale registration files is best effort on shutdown.
         }
     }
 }

@@ -616,6 +616,7 @@ UnixRuntimeTapClient::~UnixRuntimeTapClient()
     try {
         StopTap();
     } catch (...) {
+        // A destructor must not throw; stopping is best effort.
     }
 }
 
@@ -656,6 +657,7 @@ void UnixRuntimeTapClient::StartTap(const TopicAdvertisement& advertisement,
             try {
                 agent_client_.StopTap(session_id_);
             } catch (...) {
+                // The agent may already be gone; the local side is closed anyway.
             }
             session_id_.clear();
         }

@@ -19,7 +19,6 @@
 #include "ros2_cdr_serializer.h"
 
 // ROS2 message type headers (only message definitions, not TypeSupport)
-//
 // Enable std_msgs/String when the public ROS 2 message header is visible to
 // this target. The old top-level allocator<void> probe can run before ROS 2
 // include directories are available and incorrectly disable Humble String
@@ -149,7 +148,7 @@ inline void ROS2CdrSerializer::DeserializeMessage(eprosima::fastcdr::Cdr& cdr, s
 
 #if IBMW_ROS2_TYPES_HAS_STD_MSGS_INT32
 template <>
-inline uint32_t ROS2CdrSerializer::EstimateSize(const std_msgs::msg::Int32& /*msg*/)
+inline uint32_t ROS2CdrSerializer::EstimateSize(const std_msgs::msg::Int32&)
 {
     return CDR_ENCAPSULATION_SIZE + CDR_INT32_SIZE;
 }
@@ -173,7 +172,7 @@ inline void ROS2CdrSerializer::DeserializeMessage(eprosima::fastcdr::Cdr& cdr, s
 
 #if IBMW_ROS2_TYPES_HAS_STD_MSGS_INT64
 template <>
-inline uint32_t ROS2CdrSerializer::EstimateSize(const std_msgs::msg::Int64& /*msg*/)
+inline uint32_t ROS2CdrSerializer::EstimateSize(const std_msgs::msg::Int64&)
 {
     return CDR_ENCAPSULATION_SIZE + CDR_INT64_SIZE;
 }
@@ -197,7 +196,7 @@ inline void ROS2CdrSerializer::DeserializeMessage(eprosima::fastcdr::Cdr& cdr, s
 
 #if IBMW_ROS2_TYPES_HAS_STD_MSGS_FLOAT32
 template <>
-inline uint32_t ROS2CdrSerializer::EstimateSize(const std_msgs::msg::Float32& /*msg*/)
+inline uint32_t ROS2CdrSerializer::EstimateSize(const std_msgs::msg::Float32&)
 {
     return CDR_ENCAPSULATION_SIZE + CDR_FLOAT32_SIZE;
 }
@@ -221,7 +220,7 @@ inline void ROS2CdrSerializer::DeserializeMessage(eprosima::fastcdr::Cdr& cdr, s
 
 #if IBMW_ROS2_TYPES_HAS_STD_MSGS_FLOAT64
 template <>
-inline uint32_t ROS2CdrSerializer::EstimateSize(const std_msgs::msg::Float64& /*msg*/)
+inline uint32_t ROS2CdrSerializer::EstimateSize(const std_msgs::msg::Float64&)
 {
     return CDR_ENCAPSULATION_SIZE + CDR_FLOAT64_SIZE;
 }
@@ -245,7 +244,7 @@ inline void ROS2CdrSerializer::DeserializeMessage(eprosima::fastcdr::Cdr& cdr, s
 
 #if IBMW_ROS2_TYPES_HAS_STD_MSGS_BOOL
 template <>
-inline uint32_t ROS2CdrSerializer::EstimateSize(const std_msgs::msg::Bool& /*msg*/)
+inline uint32_t ROS2CdrSerializer::EstimateSize(const std_msgs::msg::Bool&)
 {
     return CDR_ENCAPSULATION_SIZE + CDR_BOOL_SIZE;
 }
@@ -269,7 +268,7 @@ inline void ROS2CdrSerializer::DeserializeMessage(eprosima::fastcdr::Cdr& cdr, s
 
 #if IBMW_ROS2_TYPES_HAS_GEOMETRY_MSGS_VECTOR3
 template <>
-inline uint32_t ROS2CdrSerializer::EstimateSize(const geometry_msgs::msg::Vector3& /*msg*/)
+inline uint32_t ROS2CdrSerializer::EstimateSize(const geometry_msgs::msg::Vector3&)
 {
     return CDR_ENCAPSULATION_SIZE + CDR_FLOAT64_SIZE * VECTOR3_FIELD_COUNT;
 }
@@ -293,7 +292,7 @@ inline void ROS2CdrSerializer::DeserializeMessage(eprosima::fastcdr::Cdr& cdr, g
 
 #if IBMW_ROS2_TYPES_HAS_GEOMETRY_MSGS_POINT
 template <>
-inline uint32_t ROS2CdrSerializer::EstimateSize(const geometry_msgs::msg::Point& /*msg*/)
+inline uint32_t ROS2CdrSerializer::EstimateSize(const geometry_msgs::msg::Point&)
 {
     return CDR_ENCAPSULATION_SIZE + CDR_FLOAT64_SIZE * VECTOR3_FIELD_COUNT;
 }
@@ -317,7 +316,7 @@ inline void ROS2CdrSerializer::DeserializeMessage(eprosima::fastcdr::Cdr& cdr, g
 
 #if IBMW_ROS2_TYPES_HAS_GEOMETRY_MSGS_QUATERNION
 template <>
-inline uint32_t ROS2CdrSerializer::EstimateSize(const geometry_msgs::msg::Quaternion& /*msg*/)
+inline uint32_t ROS2CdrSerializer::EstimateSize(const geometry_msgs::msg::Quaternion&)
 {
     return CDR_ENCAPSULATION_SIZE + CDR_FLOAT64_SIZE * QUATERNION_FIELD_COUNT;
 }
@@ -341,7 +340,7 @@ inline void ROS2CdrSerializer::DeserializeMessage(eprosima::fastcdr::Cdr& cdr, g
 
 #if IBMW_ROS2_TYPES_HAS_GEOMETRY_MSGS_POSE
 template <>
-inline uint32_t ROS2CdrSerializer::EstimateSize(const geometry_msgs::msg::Pose& /*msg*/)
+inline uint32_t ROS2CdrSerializer::EstimateSize(const geometry_msgs::msg::Pose&)
 {
     // Point (3 doubles) followed by Quaternion (4 doubles).
     return CDR_ENCAPSULATION_SIZE + CDR_FLOAT64_SIZE * (VECTOR3_FIELD_COUNT + QUATERNION_FIELD_COUNT);
@@ -368,7 +367,7 @@ inline void ROS2CdrSerializer::DeserializeMessage(eprosima::fastcdr::Cdr& cdr, g
 
 #if IBMW_ROS2_TYPES_HAS_GEOMETRY_MSGS_TWIST
 template <>
-inline uint32_t ROS2CdrSerializer::EstimateSize(const geometry_msgs::msg::Twist& /*msg*/)
+inline uint32_t ROS2CdrSerializer::EstimateSize(const geometry_msgs::msg::Twist&)
 {
     // Linear and angular Vector3 (3 doubles each).
     return CDR_ENCAPSULATION_SIZE + CDR_FLOAT64_SIZE * (VECTOR3_FIELD_COUNT + VECTOR3_FIELD_COUNT);

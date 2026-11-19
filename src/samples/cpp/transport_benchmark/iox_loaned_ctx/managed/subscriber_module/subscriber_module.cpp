@@ -47,7 +47,6 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     // GetSubscriber/OnMessage calls "after start". The iceoryx driver
     // routes deliveries through the engine MessageHandler exactly like
     // iox_send does.
-    //
     // We register one OnMessage<PlainT> for every Plain bench type so any
     // payload size selection in publisher.yaml is honoured. The shared
     // GetSubscriber(kTopic) call returns the same SubscriberRef each time

@@ -391,7 +391,7 @@ constexpr bool kTsanMayHangOnOverflow = false;
 // CH-15 (5.6: deadline so a hang fails instead of blocking ctest)
 TEST(CrashHandlerTest, StackOverflowUsesAltStack)
 {
-    ChildResult r = RunInChild(Options{}, [] { (void)Recurse(0); }, /*killAfterSec=*/15);
+    ChildResult r = RunInChild(Options{}, [] { (void)Recurse(0); }, 15); // killAfterSec = 15
     ASSERT_TRUE(WIFSIGNALED(r.status));
     if (kTsanMayHangOnOverflow && WTERMSIG(r.status) == SIGKILL) {
         EXPECT_TRUE(r.out.empty()) << r.out;
@@ -693,7 +693,6 @@ std::string TestModulePath(const char* built)
 // dlopen'ed test library, which blocks forever) while another thread
 // crashes. dladdr would block; the header and the raw frames are written
 // before any symbol lookup, and the watchdog ends the process.
-//
 // Under TSAN the watchdog cannot fire here: TSAN queues asynchronous signals
 // (SIGALRM) until the thread next enters an intercepted call, and the
 // reporting thread stays blocked in the loader's internal lock. The test
@@ -834,7 +833,7 @@ void ExpectReportNamesCaller(const ChildResult& r, const std::string& pcHex)
 // and a full stacktrace from the caller on.
 TEST(CrashHandlerTest, NullFunctionPointerCallNamesCaller)
 {
-    ChildResult r = RunInChild(Options{}, [] { CallThroughPointer(&g_null_fn); }, /*killAfterSec=*/15);
+    ChildResult r = RunInChild(Options{}, [] { CallThroughPointer(&g_null_fn); }, 15); // killAfterSec = 15
     ExpectReportNamesCaller(r, "0000000000000000");
 }
 
@@ -843,7 +842,7 @@ TEST(CrashHandlerTest, NullFunctionPointerCallNamesCaller)
 // written; now the header goes out first and the walk starts at the caller.
 TEST(CrashHandlerTest, WildFunctionPointerCallNamesCaller)
 {
-    ChildResult r = RunInChild(Options{}, [] { CallThroughPointer(&g_wild_fn); }, /*killAfterSec=*/15);
+    ChildResult r = RunInChild(Options{}, [] { CallThroughPointer(&g_wild_fn); }, 15); // killAfterSec = 15
     ExpectReportNamesCaller(r, "0000000000001234");
 }
 
@@ -866,7 +865,7 @@ TEST(CrashHandlerTest, FaultInStackCaptureLeavesHeaderAndMarker)
 {
     Options opt;
     opt.reraise = false;
-    ChildResult r = RunInChild(opt, [] { JumpToWildWithJunkReturn(); }, /*killAfterSec=*/15);
+    ChildResult r = RunInChild(opt, [] { JumpToWildWithJunkReturn(); }, 15); // killAfterSec = 15
     ASSERT_TRUE(WIFEXITED(r.status)) << r.out;
     EXPECT_EQ(WEXITSTATUS(r.status), 128 + SIGSEGV) << r.out;
     const size_t header = r.out.find("*** IBMW crash: signal 11 (SIGSEGV)");
@@ -945,7 +944,7 @@ TEST(CrashHandlerTest, StackOverflowInLateLibraryWritesFullReport)
             (void)recurse(0);
         },
         /*killAfterSec=*/15);
-    ExpectLateOverflowReport(r, /*refreshed=*/false);
+    ExpectLateOverflowReport(r, false); // refreshed = false
 }
 
 // CH-40: same after RefreshModules(): header and raw frames name the library.
@@ -959,7 +958,7 @@ TEST(CrashHandlerTest, RefreshModulesNamesLateLibrary)
             (void)recurse(0);
         },
         /*killAfterSec=*/15);
-    ExpectLateOverflowReport(r, /*refreshed=*/true);
+    ExpectLateOverflowReport(r, true); // refreshed = true
 }
 
 __attribute__((noinline)) void CallLateNullWrite(void (*fn)())
@@ -999,7 +998,7 @@ __attribute__((noinline, no_sanitize("address", "undefined"))) void CallIntoData
 // caller line and the walk from the caller are kept.
 TEST(CrashHandlerTest, CallIntoDataInsideModuleNamesCaller)
 {
-    ChildResult r = RunInChild(Options{}, [] { CallIntoData(); }, /*killAfterSec=*/15);
+    ChildResult r = RunInChild(Options{}, [] { CallIntoData(); }, 15); // killAfterSec = 15
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
     EXPECT_NE(HeaderLine(r.out, "*** pc 0x").find("ibmw_selfdev_crash_handler_test+0x"), std::string::npos) << r.out;
@@ -1157,7 +1156,7 @@ TEST(CrashHandlerTest, ModuleTableFullIsReported)
 // CH-45b
 TEST(CrashHandlerTest, NoModuleTableFullMarkerBelowCap)
 {
-    ChildResult r = RunInChild(Options{}, [] { CrashHere(); }, /*killAfterSec=*/15);
+    ChildResult r = RunInChild(Options{}, [] { CrashHere(); }, 15); // killAfterSec = 15
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     EXPECT_EQ(r.out.find("module table full"), std::string::npos) << r.out;
 }

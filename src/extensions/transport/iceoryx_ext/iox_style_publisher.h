@@ -15,10 +15,8 @@
 
 // IoxStylePublisher / IoxLoanedSample - typed user-facing wrappers around the
 // iceoryx zero-copy POD path exposed by IceoryxTransportDriver.
-//
 // Mirrors the DDS extension's Ros2StylePublisher / LoanedMessage pattern so
 // application code can switch transports with minimal source changes.
-//
 // Usage (publisher side):
 //   auto pub = ibmw::extensions::iceoryx_extension::CreatePodPublisher<MyPod>(
 //       driver, "topic", "MyPod");
@@ -27,7 +25,6 @@
 //     sample->field = 42;        // direct write into iceoryx SHM chunk
 //     pub->publish(std::move(sample));
 //   }
-//
 // Usage (subscriber side):
 //   ibmw::extensions::iceoryx_extension::RegisterPodSubscriber<MyPod>(
 //       driver, "topic", "MyPod",
@@ -224,12 +221,10 @@ bool RegisterPodSubscriber(IceoryxTransportDriver* driver, std::string_view topi
 // ============================================================================
 // Raw (untyped) POD publisher for variable-size benchmarks.
 // ============================================================================
-//
 // Same wire path as IoxStylePublisher<T> (URL prefix "/transport_zc_pod/...",
 // no IBMW header), but the borrow API takes a runtime byte count instead of
 // inferring from sizeof(T). Useful when the same binary needs to publish
 // payloads of multiple sizes selected from configuration.
-//
 // The returned IoxLoanedSample<std::byte> exposes raw `data() / size()` via
 // the existing typed wrapper -- we simply use std::byte as a stand-in for
 // "untyped bytes". Callers cast the pointer to whatever struct they like.
@@ -302,19 +297,16 @@ inline bool RegisterRawPodSubscriber(IceoryxTransportDriver* driver, std::string
 // ============================================================================
 // ctx-meta zero-copy path
 // ============================================================================
-//
 // Unlike the POD path, ctx-meta mode reuses the standard IBMW pub/sub stack
 // on the receive side, so subscribers can use the regular framework
 // transport/serialization layer transparently. The on-wire layout is
 // identical to IceoryxTransportDriver::Send(), only the *send* path skips
 // the buffer-array allocator and writes directly into the iceoryx SHM
 // chunk -- end-to-end zero-copy.
-//
 // Usage:
 //   ibmw::transport::Context ctx;
 //   ctx.SetSerializationType("cdr");
 //   ctx.SetMetaValue("trace_id", "abc123");
-//
 //   auto pub = ibmw::extensions::iceoryx_extension::CreateCtxMetaPublisher(
 //       driver, "/img", "MyImage");           // RegisterSendType must
 //                                             // already have been called.
@@ -323,7 +315,6 @@ inline bool RegisterRawPodSubscriber(IceoryxTransportDriver* driver, std::string
 //     std::memcpy(loan.data(), serialized.data(), serialized.size());
 //     pub->publish(std::move(loan));
 //   }
-//
 // Note: borrow_loaned_buffer() returns a *byte buffer*; the caller controls
 // the payload layout. This is intentional -- the framework's serializer
 // already produces a contiguous byte stream (e.g. CDR/JSON), so handing
@@ -435,7 +426,6 @@ private:
 // Factory: wraps an already-registered standard publisher. Caller MUST have
 // invoked RegisterSendType() on the driver for (topic, msg_type) before
 // borrowing any buffer. Returns nullptr if `driver` is null.
-//
 // Note: this factory does NOT call EnsurePodTopic (different URL prefix and
 // different receive-side assumptions). The receive side is the regular IBMW
 // MessageHandler flow.
@@ -450,18 +440,15 @@ inline std::shared_ptr<IoxCtxMetaPublisher> CreateCtxMetaPublisher(IceoryxTransp
 
 // IoxCtxMetaTypedPublisher<T> -- one-call typed wrapper around
 // IceoryxTransportDriver::LoanSerializedSampleWithCtx + PublishLoaned.
-//
 // Mirrors the standard SenderAccess<T>::Send(ctx, msg) UX but routes through
 // the iceoryx zero-copy loan path: the message is CDR-serialized directly into
 // an iceoryx SHM chunk, with the ctx-meta header (pkg_size + sertype + KV
 // pairs) emitted in front of the payload. No intermediate heap copy.
-//
 // Usage:
 //   auto pub = CreateCtxMetaTypedPublisher<MyMsg>(driver, "topic", "MyMsg");
 //   ibmw::transport::Context ctx;
 //   ctx.SetSerializationType("cdr");
 //   pub->publish(ctx, msg);
-//
 // Pre-condition: caller has invoked
 //   ibmw::transport::RegisterSendType<MyMsg>(senderRef)
 // (or equivalent) on the standard SenderRef bound to (topic, MyMsg) so that

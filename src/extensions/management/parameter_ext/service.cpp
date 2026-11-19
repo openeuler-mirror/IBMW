@@ -28,6 +28,7 @@ void ParameterServiceImpl::LogHandlerFailure(const char* what) noexcept
     try {
         MW_ERROR_INTERVAL(1000, "Parameter service handler failed: {}", what);
     } catch (...) {
+        // This function is noexcept; a failed log line is not reported again.
     }
 }
 

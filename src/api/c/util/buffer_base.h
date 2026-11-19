@@ -86,7 +86,6 @@ typedef struct {
      * 2. The value of buffer_array->data may changed after reserve
      * 3. Return false if reserve failed, and the value of buffer_array will not be changed
      *
-     * Parameter definition:
      * Input 1: Pointer to ctx
      * Input 2: Pointer to buffer array
      * Input 3: Size of new capacity
@@ -102,7 +101,6 @@ typedef struct {
      * 3. The new buffer will be added to the end of buffer_array
      * 4. Return empty buffer if allocate failed
      *
-     * Parameter definition:
      * Input 1: Pointer to ctx
      * Input 2: Pointer to buffer array
      * Input 3: Size of new buffer
@@ -116,7 +114,6 @@ typedef struct {
      * 1. The value of buffer_array->data will be NULL after release
      * 2. The value of buffer_array->len and buffer_array->capacity will be zero after release
      *
-     * Parameter definition:
      * Input 1: Pointer to ctx
      * Input 2: Pointer to buffer array
      */

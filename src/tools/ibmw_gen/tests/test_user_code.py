@@ -13,9 +13,10 @@
 # limitations under the License.
 
 # HYG-031: optional per-module `user_code:` snippets replace the default
-# TODO body of a user-code region; without `user_code` nothing changes.
+# placeholder body of a user-code region; without `user_code` nothing changes.
 
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -29,6 +30,10 @@ REPO = ROOT.parents[2]
 IBMW_GEN = ROOT / "ibmw_gen.py"
 SAMPLES = REPO / "src" / "samples" / "cpp"
 TEMPLATES = REPO / "skills" / "migration" / "templates"
+
+
+# Default comment the generator writes into an empty user-code region.
+_PLACEHOLDER = re.compile(r"(?://|/\*) (?:Fill in|Handle the|Write the|Read the) ")
 
 
 def _load(path: pathlib.Path) -> dict:
@@ -163,7 +168,7 @@ class UserCodeRegionTest(unittest.TestCase):
                 rel = changed[0]
                 new_lines, nb, ne = _region(files[rel], begin, end)
                 body = "".join(new_lines[nb + 1:ne])
-                self.assertNotIn("TODO", body)
+                self.assertNotRegex(body, _PLACEHOLDER)
                 for line in snippet.splitlines():
                     if line.strip():
                         self.assertIn(line, body)
@@ -185,7 +190,7 @@ class UserCodeRegionTest(unittest.TestCase):
                     # direct_* template: the single placeholder line is wrapped.
                     old_lines = base[rel].splitlines(keepends=True)
                     self.assertEqual(old_lines[:nb], new_lines[:nb])
-                    self.assertIn("TODO", old_lines[nb])
+                    self.assertRegex(old_lines[nb], _PLACEHOLDER)
                     self.assertEqual(old_lines[nb + 1:], new_lines[ne + 1:])
 
     def test_snippet_is_dedented_and_reindented(self):
@@ -207,9 +212,21 @@ class UserCodeRegionTest(unittest.TestCase):
         base = self._baseline_files(SAMPLES / "dds_native_demo" / "dds_native_demo.ibmw.yaml")
         text = base["src/publisher_module/publisher_module.cpp"]
         self.assertIn("        // IBMW: user code begin (publish_body)\n"
-                      "        // TODO: populate msg fields here\n"
+                      "        // Fill in the msg fields here.\n"
                       "        msg_count_++;\n"
                       "        // IBMW: user code end (publish_body)\n", text)
+
+
+    def test_old_placeholder_text_is_still_recognised(self):
+        from generators.user_code import apply_user_code
+        mod = {"name": "Pub", "type": "direct_ros2_publisher",
+               "user_code": {"publish_body": "msg.data = 1;"}}
+        source = "void Run()\n{\n    // TODO: populate msg fields here\n}\n"
+        [(_, merged)] = apply_user_code(mod, [("pub.cpp", source)])
+        self.assertIn("    // IBMW: user code begin (publish_body)\n"
+                      "    msg.data = 1;\n"
+                      "    // IBMW: user code end (publish_body)\n", merged)
+        self.assertNotIn("TODO", merged)
 
 
 class UserCodeValidationTest(unittest.TestCase):

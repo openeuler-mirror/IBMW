@@ -94,7 +94,6 @@ typedef struct MessageMember_s {
     /// an array or sequence member. It takes a pointer to the member,
     /// an index (which is assumed to be valid), and a pointer to a
     /// pre-allocated value (which is assumed to be of the correct type).
-    ///
     /// Available for array and sequence members.
     void (*fetch_function)(const void*, size_t index, void*);
     /// Pointer to a function that assigns (i.e. copies) a value to an
@@ -102,7 +101,6 @@ typedef struct MessageMember_s {
     /// member, an index (which is assumed to be valid), and a pointer
     /// to an initialized value (which is assumed to be of the correct
     /// type).
-    ///
     /// Available for array and sequence members.
     void (*assign_function)(void*, size_t index, const void*);
     /// If is_array_ is true, a pointer to a function that resizes the array.

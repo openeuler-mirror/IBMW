@@ -89,7 +89,6 @@ ibmw::co::Task<void> RpcClientModule::RpcLoop()
                 // context after the handler returns.  We must call LetMe() here so
                 // that subsequent operations (the next Call, MW_INFO, etc.) find the
                 // correct context.
-                //
                 // This is NOT needed with network-based drivers (DDS, gRPC) where
                 // the server runs in a different process/thread, but it is always
                 // safe to call and costs only one atomic operation (~nanoseconds).

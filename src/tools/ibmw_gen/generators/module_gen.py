@@ -174,7 +174,7 @@ void {name}::PublishLoop()
         {msg_type_cpp} msg;
         // IBMW_PUBSUB_PUBLISHER_BODY_BEGIN
         // IBMW: user code begin (publish_body)
-        // TODO: populate msg fields here
+        // Fill in the msg fields here.
         msg_count_++;
         // IBMW: user code end (publish_body)
         // IBMW_PUBSUB_PUBLISHER_BODY_END
@@ -307,7 +307,7 @@ bool {name}::Setup(ibmw::Runtime core)
         // IBMW_PUBSUB_SUBSCRIBER_BODY_BEGIN
         // IBMW: user code begin (on_message_body)
         MW_INFO("Received message.");
-        // TODO: process msg fields here
+        // Handle the msg fields here.
         (void)msg;
         // IBMW: user code end (on_message_body)
         // IBMW_PUBSUB_SUBSCRIBER_BODY_END
@@ -525,11 +525,9 @@ def _gen_loaned_publisher_unified_header(mod: dict, ns: str) -> str:
     name = mod["name"]
     snake = _snake(name)
     return f"""{_COPYRIGHT}
-//
 // Loaned Publisher (transport-agnostic). The generated TypeSupport fragment
 // binds the stable SenderAccess<T> / LoanedSample<T> API to the message type;
 // concrete transport selection remains in runtime configuration.
-//
 // The user-facing template remains transport-agnostic.
 
 #pragma once

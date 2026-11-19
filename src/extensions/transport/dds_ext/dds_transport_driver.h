@@ -185,7 +185,6 @@ public:
                                                           std::string_view msgType) const noexcept;
 
     // ----- Phase 7 §7.3 §K-3.6: user-level zero-copy loan fast lane -----
-    //
     // FastDDS native loan path. Supported only for kPodOnly mode and only on
     // PlainCdr-eligible types (publisher_map_[topic].is_plain == true). The
     // CDR wire format differs from the native struct layout; ctx-meta loans
@@ -193,7 +192,6 @@ public:
     // ctx-meta mode returns false here. The caller (LoanedSample<T> / typed
     // SenderAccess<T>::Loan) handles the failure by yielding an empty wrapper
     // and the dispatcher tries the next driver.
-    //
     // Loan returns a chunk of size (publisher_map_[topic].type_size - 4) — the
     // CDR encapsulation header occupies the first 4 bytes of the FastDDS
     // PlainCdr serialized form, so the user-visible payload region begins at

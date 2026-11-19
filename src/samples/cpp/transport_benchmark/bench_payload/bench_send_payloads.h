@@ -15,7 +15,6 @@
 
 // Mirror of bench_plain_payloads.h for the dds_send sample, intentionally
 // NOT opted into the PlainDdsPubSubType<T> path.
-//
 // Why a separate type bank?
 //   IBMW_DDS_PLAIN_TYPE(T) specialises a global trait
 //   (IsPlainDdsType<T>::value -> true). The dds_type_support.h custom
@@ -23,7 +22,6 @@
 //   ALL TUs in the process see PlainDdsPubSubType<T> for that type, which
 //   sets is_plain()==true and lets FastDDS engage DataSharing/SHM
 //   zero-copy. That is exactly what dds_loaned wants.
-//
 //   But for the dds_send sample the matrix entry is supposed to measure
 //   the "DDS standard publish path" -- FastCDR serialise + transport
 //   in-process copy -- so we WANT GenericDdsPubSubType<T> with
@@ -31,12 +29,10 @@
 //   to keep both behaviours co-existing in the same process tree is
 //   distinct C++ types: a parallel BenchSendPayload<N> bank that omits
 //   the IBMW_DDS_PLAIN_TYPE specialisation.
-//
 // Apart from the namespace + DDS type-name suffix + macro names, the
 // layout, CDR encoding, fillers, dispatcher and label semantics are
 // identical to bench_plain_payloads.h. This guarantees an apples-to-apples
 // payload comparison between dds_send and the other 5 bench samples.
-//
 // Topic naming: dds_send uses topic `dds_bench_send_topic` on
 // domain_id=43, which is already isolated from dds_loaned's
 // `dds_bench_topic` on domain_id=42. The DDS type-name suffix
@@ -165,7 +161,7 @@ using BenchSendSlots = std::tuple<Slot<BenchSendPayload1KB>, Slot<BenchSendPaylo
                                   Slot<BenchSendPayload4MB>>;
 
 template <typename F, typename... Ts>
-inline bool ForEachBenchSendTypeIn(BenchSendTypeList<Ts...> /* types */, F& fn)
+inline bool ForEachBenchSendTypeIn(BenchSendTypeList<Ts...>, F& fn)
 {
     return (fn(SendTypeTag<Ts>{}) && ...);
 }
@@ -258,7 +254,6 @@ IBMW_BENCH_SEND_FOR_EACH(IBMW_BENCH_SEND_CDR_SPECS)
 
 // ---------------------------------------------------------------------------
 // IBMW DDS type-name + Context API trait registrations.
-//
 // Crucially, NO IBMW_DDS_PLAIN_TYPE specialisation. The dds_type_support
 // factory therefore picks GenericDdsPubSubType<T> -> is_plain()==false ->
 // FastDDS skips DataSharing/SHM and uses the standard intra-process

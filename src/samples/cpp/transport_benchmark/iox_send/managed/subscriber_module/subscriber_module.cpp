@@ -51,7 +51,6 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     // "after start". The iceoryx driver routes deliveries through the
     // engine MessageHandler exactly the same way as iox_loaned_ctx --
     // only the publish path differs.
-    //
     // We register one typed receiver for every Plain bench type so any
     // payload size selection in publisher.yaml is honoured. Each
     // GetSubscriber(kTopic) call de-dups on topic name (the transport

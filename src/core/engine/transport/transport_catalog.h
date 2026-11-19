@@ -55,13 +55,11 @@ struct MessageHandlerWrapper {
 };
 
 // Phase 7 §7.3 §U: receiver-side zero-copy fast lane handler.
-//
 // Symmetric with publisher-side LoanSample: the dispatcher uses this
 // wrapper to hand a driver a callback that should be invoked directly
 // with the driver's borrowed payload pointer (no MessageFrame, no
 // deserialization, no filter chain). Drivers that override
 // TransportDriver::AttachLoaned consume this wrapper.
-//
 // The std::function signature mirrors
 // ibmw_function_loaned_receiver_callback_ops_t.invoker so dispatcher
 // glue can forward 1:1 without an intermediate copy. Named
@@ -69,8 +67,7 @@ struct MessageHandlerWrapper {
 // collision with the api-layer ibmw::transport::LoanedMessageCallback
 // which is a Function<ops> wrapper, not a std::function.
 using LoanedMessageHandlerCallback =
-    std::function<void(const ibmw_transport_context_base_t* /*ctxPtr*/, const void* /*payloadPtr*/,
-                       size_t /*payloadSize*/, std::function<void()>&& /*release*/)>;
+    std::function<void(const ibmw_transport_context_base_t*, const void*, size_t, std::function<void()>&&)>;
 
 struct LoanedMessageHandlerWrapper {
     TransportInfo info;

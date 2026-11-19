@@ -14,7 +14,6 @@
  */
 
 // App-mode entry point for loaned_pub_app.
-//
 // Managed modules use public transport access handles. Concrete driver
 // injection is reserved for explicitly direct transport modules.
 

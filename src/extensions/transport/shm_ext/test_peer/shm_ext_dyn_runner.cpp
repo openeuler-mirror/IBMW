@@ -32,12 +32,10 @@
 // the message intact, and DYN_ABI lines report which DSO each C++ runtime
 // symbol binds to, for the exe and for the plugin; they must agree and must not
 // be the device's chipset libc++. See selfdev/shm/docs/测试文档.md §6.6.
-//
 // Usage: ibmw_shm_ext_dyn_runner pub|sub --plugin <path> --sync <dir>
 //            [--topics N] [--early N] [--messages N] [--cycles N] [--timeout-s N]
 // IBMW_SHM_ROOT must be set. Start both roles with the same arguments, in any
 // order; <sync> must exist and be empty.
-//
 // pub: one sender thread per topic; --early of them are created before the
 // plugin is loaded. They send probes until the subscriber reports a probe on
 // every topic, then messages 1..--messages. The driver runs the lossless
@@ -637,6 +635,7 @@ bool ThrowCheck(const Args& a)
             } catch (const ::ibmw::common::util::IbmwException&) {
                 typedCatch = true;
             } catch (...) {
+                // Only the typed catch above is of interest; typedCatch stays false.
             }
             typedCast = dynamic_cast<const ::ibmw::common::util::IbmwException*>(&e) != nullptr;
         } catch (...) {

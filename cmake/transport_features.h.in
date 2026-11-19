@@ -14,13 +14,11 @@
  */
 
 // transport_features.h — generated transport capability macros.
-//
 // Compile-time capability macros for transport availability. Generated
 // from cmake/transport_features.h.in by cmake/IbmwTransportFlags.cmake
 // and installed as <prefix>/include/ibmw/transport_features.h. Reach it
 // either by linking ibmw::config / ibmw::api::cpp or by adding
 // $<BUILD_INTERFACE:${CMAKE_BINARY_DIR}/include> to your include path.
-//
 // Macros are integer-valued (always 0 or 1) so they are safe inside any
 // C/C++ constant expression: `#if`, ternary, `static_assert`, template
 // SFINAE. Do NOT use them as runtime predicates inside hot-path loaned

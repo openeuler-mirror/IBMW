@@ -24,11 +24,9 @@
 //   3. emits the ctx-meta header (pkg_size + sertype + KV pairs) in front
 //      of the payload, and
 //   4. publishes.
-//
 // Receive side stays on the standard IBMW MessageHandler stack, so the
 // subscriber side is identical to a normal `OnMessage<PlainT>` flow --
 // this sample isolates the publish-side zero-copy improvement.
-//
 // Static-fan-out design:
 //   The module registers all 5 typed publishers in Setup() (one per Plain
 //   bench type) and all 5 typed ctx-meta publishers in Run(). PublishLoop
@@ -36,7 +34,6 @@
 //   opts_.payload_bytes via DispatchByPayloadBytes(). Apples-to-apples:
 //   the same 5-way bank is used by iox_send / dds_loaned / dds_send /
 //   tcp_send so all 5 latency rows compare a byte-identical message.
-//
 // The driver pointer is injected by the standalone publisher_app after
 // engine.Initialize() returns (same dynamic_cast pattern as iox_loaned_pod
 // and the DDS loaned_message_demo).

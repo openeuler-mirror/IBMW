@@ -14,7 +14,6 @@
  */
 
 // Unified yaml options block parsed by all six transport_benchmark samples.
-//
 // Every sample's pub/sub yaml MUST contain a top-level `bench_options`
 // node with the schema documented in BenchOptions below. The publisher and
 // subscriber side may diverge on `csv_path` (publisher usually has none),
@@ -166,7 +165,6 @@ inline BenchOptions LoadBenchOptions(std::string_view yamlFilePath)
 // Thread-safe CSV writer for benchmark summaries. First write to a
 // previously-empty file emits the LatencyStats::kCsvHeader line; later
 // writes (or writes to an existing non-empty file) only append the row.
-//
 // Safe to call FinalizeAndAppend() from a single thread that owns the
 // LatencyStats; the mutex protects against concurrent writes from
 // independent benchmark instances pointed at the same csv_path.

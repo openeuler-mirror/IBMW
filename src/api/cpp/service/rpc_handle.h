@@ -520,6 +520,7 @@ protected:
                 try {
                     Complete(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR);
                 } catch (...) {
+                    // A destructor must not throw; the call is left without a result.
                 }
             }
         };

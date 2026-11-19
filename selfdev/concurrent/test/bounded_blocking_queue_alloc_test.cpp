@@ -135,6 +135,7 @@ void FailedBlockRuns()
                     FailScope fail(i >= start && i < start + len ? FailMode::kAll : FailMode::kNone);
                     pushed = q.Push(T(i));
                 } catch (const std::bad_alloc&) {
+                    // The injected allocation failure is expected; `pushed` stays false.
                 }
                 if (pushed) {
                     ok.push_back(i);
@@ -272,6 +273,7 @@ void RandomFailuresMpmc(size_t capacity)
                     FailScope fail(FailMode::kRandom);
                     done = q.Push(std::move(item));
                 } catch (const std::bad_alloc&) {
+                    // The injected allocation failure is expected; the item is retried.
                 }
                 if (done) {
                     ok[static_cast<size_t>(p)][static_cast<size_t>(i)] = 1;

@@ -14,14 +14,12 @@
  */
 
 // Public ROS 2 Action (DDS-only) client primitives.
-//
 // ibmw::action::client provides the generic FastDDS plumbing shared by every
 // DDS-only action client: a typed service client endpoint (request writer +
 // reply reader), a reply listener that filters replies by the canonical
 // service identity, a synchronous CallService helper, and endpoint-match
 // waiting. The reader GUID accessor reproduces the rmw_fastrtps reply-routing
 // convention exactly.
-//
 // Per the thin-primitives design, this facade owns NO action orchestration:
 // the send-goal / get-result / cancel sequencing and any result validation
 // stay in user code. The wire-critical helpers (QoS profiles, WriteParams,

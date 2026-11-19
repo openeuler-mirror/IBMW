@@ -18,6 +18,5 @@
 // the unified subscriber .cpp so dds-specific implementation code (if
 // any is needed in future) has a dedicated home without requiring
 // cmake_gen changes.
-//
 // Currently dds's subscriber path is fully inline (headers + macros in
 // inc.h suffice); this file is intentionally otherwise empty.

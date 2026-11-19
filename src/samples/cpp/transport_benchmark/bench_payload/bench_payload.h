@@ -14,17 +14,14 @@
  */
 
 // Shared payload helpers for the transport_benchmark suite.
-//
 // Two payload representations are supported because the six benchmark
 // samples exercise two different transport paths:
-//
 //   1. Zero-copy POD path (iox_loaned_pod):
 //        Raw byte buffer of `payload_bytes` size, with `BenchPodHeader`
 //        at offset 0 and arbitrary filler in [sizeof(BenchPodHeader),
 //        payload_bytes). The on-wire layout IS the in-memory layout --
 //        no serialization. Both publisher and subscriber cast the iceoryx
 //        chunk pointer to BenchPodHeader directly.
-//
 //   2. Standard IBMW pub/sub path (iox_loaned_ctx, iox_send, dds_loaned,
 //      dds_send, tcp_send):
 //        Reuses the existing `ibmw::protocols::sensor::CompressedImage`
@@ -34,7 +31,6 @@
 //        reach `payload_bytes` total (after CDR overhead the on-wire
 //        size differs slightly, but the *user payload* is exactly
 //        `payload_bytes`). This avoids introducing yet another IDL.
-//
 // Subscriber-side latency:
 //   latency_ns = MonotonicNs() - extracted_send_ns
 // Both publisher and subscriber are on the same host (a hard precondition
@@ -88,7 +84,6 @@ inline bool FillBenchPod(void* buf, size_t size, uint32_t seq) noexcept
 // Extract send_ns and seq from a received POD chunk. Returns false if the
 // chunk is too small or the embedded `size` field disagrees with the
 // chunk's actual size (catches gross corruption / mismatched run configs).
-//
 // Note: iceoryx may round the actual SHM chunk up to its mempool tier, so
 // the wire `size` (recorded by FillBenchPod with the publisher's requested
 // byte count) can be SMALLER than the receive-side `size`. We accept any
@@ -116,13 +111,11 @@ inline bool ParseBenchPod(const void* buf, size_t size, uint64_t* outSendNs, uin
 // ---------------------------------------------------------------------------
 // CompressedImage helpers (standard pub/sub path).
 // ---------------------------------------------------------------------------
-//
 // We declare these as free functions taking the message by reference so
 // callers can include "Header.hpp" / "CompressedImage.hpp" themselves and
 // pass the typed message in. Defined inline (header-only) because the
 // CDR-generated types are header-only template machinery and we don't
 // want bench_payload to force-link the FastDDS gencode into every TU.
-//
 // Convention:
 //   header.time_stamp   -> MonotonicNs() at publish
 //   header.sequence_num -> message sequence (0-based)
@@ -133,7 +126,6 @@ inline bool ParseBenchPod(const void* buf, size_t size, uint64_t* outSendNs, uin
 //                          (we treat header fields as "logical 16B prefix"
 //                          to keep payload_bytes semantics consistent
 //                          across all six samples).
-//
 // We approximate "user payload bytes" as `data.size()` because the IDL
 // header overhead is tiny (~32 B) and constant across runs; it does not
 // affect the cross-sample comparison we care about.

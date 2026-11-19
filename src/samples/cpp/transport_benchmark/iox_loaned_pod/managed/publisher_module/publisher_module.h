@@ -17,7 +17,6 @@
 // iceoryx extension. On every tick it borrows an SHM chunk via
 // IoxRawPodPublisher, fills it with BenchPodHeader + filler bytes, and
 // publishes -- no IBMW serialization, no buffer-array allocator, no copy.
-//
 // The driver pointer is injected by the standalone publisher_app after
 // engine.Initialize() returns (same dynamic_cast pattern as the DDS
 // loaned_message_demo).

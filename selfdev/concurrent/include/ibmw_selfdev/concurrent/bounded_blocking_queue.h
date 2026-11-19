@@ -117,7 +117,6 @@ inline namespace IBMW_SELFDEV_BARRIER_NS {
 /// Replaces tbb::concurrent_bounded_queue. Unlike TBB, Abort() does not throw
 /// in waiting threads: blocking calls return false, and Abort() is sticky
 /// until Reset().
-///
 /// Every item gets a ticket from one atomic counter and lives in lane
 /// `ticket % kLanes`, so concurrent producers write to different memory and
 /// take no lock. Consumers take tickets from a second counter, in order, and
@@ -127,7 +126,6 @@ inline namespace IBMW_SELFDEV_BARRIER_NS {
 /// full, the previous producer or consumer of a lane not done, or an item
 /// still being written) spins briefly and then sleeps on a condition
 /// variable; wakers only signal when a sleeper is registered.
-///
 /// A push may leave sleeping consumers asleep while another consumer is
 /// spinning for an item (see Wake()), unless an item such a push left has
 /// been queued for kSkipGrace (50 us). If the spinning consumers then do not
@@ -139,7 +137,6 @@ inline namespace IBMW_SELFDEV_BARRIER_NS {
 /// (kMinYields), so that wakes go to consumers that run. As with tbb, a
 /// consumer woken for an item that then does not get the CPU delays that
 /// item until it runs.
-///
 /// T's constructors, move operations and destructor run while the calling
 /// thread holds its place in a lane, so they must not use the same queue.
 /// Memory: kLanes blocks of kBlockSlots cells (8 x 16 x sizeof(T), plus a
@@ -237,7 +234,6 @@ public:
 
     /// Returns false when the queue is empty. Still works after Abort() so
     /// remaining items can be drained.
-    ///
     /// The oldest item may not be ready yet: its producer is still writing it
     /// (that Push has not returned), or the consumer of the item kLanes places
     /// ahead of it is still moving that one out. When T moves without
@@ -1322,12 +1318,10 @@ private:
     // waker puts LightBarrier() between its stores and the read of sleepers_,
     // and the sleeper HeavyBarrier() after counting itself (if that fails,
     // the sleeper does not rely on the signal and re-checks periodically).
-    //
     // Wakes front sleepers and `n` sleepers of `kind`. A counted sleeper
     // checks blocked() under wait_mu_: before the waker takes wait_mu_ (the
     // sleeper is then inside wait() when signalled) or after the waker has
     // released it (it then sees the waker's change, made before).
-    //
     // One pop sleeper (n == 1, no front sleeper) is not woken while a pop
     // waiter spins and a pop sleeper sleeps for at most kBackstop
     // (timed_pop_sleepers_), unless skip_gate_ says no (an item of an earlier

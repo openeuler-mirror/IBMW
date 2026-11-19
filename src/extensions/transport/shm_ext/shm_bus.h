@@ -63,7 +63,6 @@ IBMW_SHM_EXPORT std::optional<gid_t> ParseShmGroupId(std::string_view text) noex
 
 // Admits hot-path operations until Close(); Close() + WaitIdle() lets shutdown
 // observe that no Send/Loan is still running.
-//
 // The gate is shared by every topic of the bus, so the in-flight count is
 // split into per-thread stripes on separate cache lines: threads publishing on
 // different topics do not contend on one counter. A lease gives back to the

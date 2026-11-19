@@ -14,7 +14,6 @@
  */
 
 // DDS Image Demo: App registration mode
-//
 // This example demonstrates publishing and subscribing to large DDS messages
 // (image data with 1MB fixed buffer) using hand-written DDS types and
 // FastCDR serialization. No fastddsgen code generation is required.

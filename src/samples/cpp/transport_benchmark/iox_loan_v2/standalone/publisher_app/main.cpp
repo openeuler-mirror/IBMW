@@ -17,7 +17,6 @@
 // IBMW user-level zero-copy loan benchmark. Pair with
 // iox_loan_v2_subscriber_app and a running iox-roudi daemon
 // (see start_iox_loan_v2.sh).
-//
 // The iceoryx driver is looked up through GetTransportBus() and
 // injected into the module so PublisherModule can register POD topics before
 // Engine::Start(). The publish hot loop itself stays on the public

@@ -38,6 +38,7 @@ std::string SecondInitializeError()
     try {
         action.Initialize(YAML::Node()); // may fail later; the state is already Init
     } catch (const ibmw::common::util::IbmwException&) {
+        // The first call may fail; the test checks the second call only.
     }
     try {
         action.Initialize(YAML::Node());

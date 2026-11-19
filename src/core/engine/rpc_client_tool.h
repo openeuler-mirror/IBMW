@@ -158,7 +158,6 @@ public:
     // are waited for; called from this tool's timeout handle (a timeout that
     // shuts the driver down) it does not wait for that task itself. It must
     // not be called from another timeout task of this tool.
-    //
     // Known limitation: concurrent Record()/GetRecord() calls are not
     // synchronized with this (the map is iterated). Call it once no new calls
     // are taken (Shutdown or the driver destructor); the service dispatcher
@@ -181,6 +180,7 @@ public:
             try {
                 handle(std::move(*msgRecorderOp));
             } catch (...) {
+                // A failing user handler must not stop the client; the call is finished.
             }
         };
         std::vector<uint32_t> reqIds;
@@ -214,6 +214,7 @@ public:
             try {
                 handle(std::move(item.second));
             } catch (...) {
+                // A failing user handler must not stop the cleanup of the other calls.
             }
         }
         state_->client_msg_recorder_map.clear();

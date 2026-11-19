@@ -22,7 +22,6 @@
 // native TLS the loader must give them the new library's slot); that
 // thread's slot must differ from the main thread's, and the main thread's
 // slot must still match the host's.
-//
 // Built twice: linked against ibmw::selfdev::coro and the host library
 // (CORO_DSO_LINKED), and linked against nothing but libdl, so that the coro
 // library is first loaded by dlopen() (initial-exec TLS from a dlopen'ed

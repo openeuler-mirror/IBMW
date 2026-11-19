@@ -15,7 +15,6 @@
 
 // Engine Smoke Test — comprehensive verification of R10 (topological sort,
 // dependency graph, init rollback) and R15 (polymorphic init report).
-//
 // Test cases:
 //   1. No-config lifecycle: init → async-start → shutdown (no config file)
 //   2. Topological init order: verify subsystem init sequence from logs
@@ -204,7 +203,6 @@ bool test_no_config_lifecycle()
 
 // ---------------------------------------------------------------------------
 // Test 2: Topological init order
-//
 // Capture log output and verify the "initialized" messages appear in a
 // valid topological order (i.e., no subsystem initializes before its deps).
 // ---------------------------------------------------------------------------
@@ -357,7 +355,6 @@ bool test_shutdown_reverse_order()
         // Because stdout (core logger) and stderr (SimpleLogger) have different
         // buffering, log line ORDER in the capture may not reflect actual execution
         // order. We must use timestamps to reconstruct the true order.
-        //
         // Log formats:
         //   SimpleLogger: "Info YYYY-MM-DD HH:MM:SS.UUUUUU [Name] <action>  (file:line)"
         //   Core logger:  "Info YYYY-MM-DD HH:MM:SS.UUUUUU [core] [Name] <action> (file:line)"
@@ -462,7 +459,6 @@ bool test_shutdown_reverse_order()
 
 // ---------------------------------------------------------------------------
 // Test 4: R15 initialization report sections
-//
 // The engine calls GenInitializationReport() internally during StartImpl(),
 // before any subsystem Start() is called. We capture the output and verify
 // the report sections are present and in correct order.
@@ -540,7 +536,6 @@ bool test_r15_init_report()
 
 // ---------------------------------------------------------------------------
 // Test 5: Init rollback on failure
-//
 // Create a YAML config that references a nonexistent package .so file.
 // The engine should fail during Module initialization and roll back all
 // previously-initialized subsystems cleanly.
@@ -721,7 +716,6 @@ bool test_config_lifecycle()
 
 // ---------------------------------------------------------------------------
 // Test 8: Multiple sequential engine lifecycles (stress test)
-//
 // Verifies that creating, initializing, starting, and destroying multiple
 // Engine instances in sequence works without resource leaks or deadlocks.
 // ---------------------------------------------------------------------------

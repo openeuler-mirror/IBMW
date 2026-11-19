@@ -273,7 +273,6 @@ const ibmw_type_support_base_t* GetDdsMessageTypeSupport(const std::string& type
         .custom_type_support_ptr = [](void* ctx) -> const void* {
             // Return a FastDDS TypeSupport wrapping the appropriate PubSubType.
             // The bare type name (without "dds:" prefix) is used for DDS registration.
-            //
             // Dispatch: types opted-in via IBMW_DDS_PLAIN_TYPE(T) get the
             // PlainDdsPubSubType<T> path (is_plain()==true => engages
             // FastDDS LoanedMessage / DataSharing zero-copy SHM transport).

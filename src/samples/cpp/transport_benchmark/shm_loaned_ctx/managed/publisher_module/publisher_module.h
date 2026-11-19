@@ -18,7 +18,6 @@
 // ShmCtxMetaTypedPublisher<T> (shm_ext/shm_ctx_publisher.h), which loans a
 // shm chunk, CDR-serializes the message directly into it behind the ctx-meta
 // header and publishes -- no heap buffer, no memcpy on the publish side.
-//
 // The receive side is the standard OnMessage<T> stack (iox_send's subscriber
 // module), so this lane and shm_send differ only in the publish path.
 // Pacing is the same as iox_loaned_ctx (absolute schedule, batch_size). The

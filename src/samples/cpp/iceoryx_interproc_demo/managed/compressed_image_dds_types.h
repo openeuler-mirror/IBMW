@@ -17,7 +17,6 @@
 // Reuses sensor::CompressedImage IDL so we can craft 1 MB+ payloads to
 // exercise the Iceoryx shared-memory auto-grow path across two processes
 // connected via the iox-roudi daemon.
-//
 // IMPORTANT: the registered type name MUST match between publisher and
 // subscriber processes; the iceoryx URL is derived from
 // (topic_name, dds_type_name) so a mismatch yields different

@@ -18,7 +18,6 @@
 //   2. TruncateString                 (per-segment 100-char policy)
 //   3. Url2ServiceDescription         (3-segment "/transport/<topic>/<msg>"
 //                                      -> iox::capro::ServiceDescription)
-//
 // These are pure functions and do NOT require a running RouDi daemon,
 // so the test is safe to run in CI.
 

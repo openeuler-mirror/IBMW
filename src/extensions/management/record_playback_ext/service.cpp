@@ -36,6 +36,7 @@ void RecordPlaybackServiceImpl::ReportHandlerException(
         }
         SetErrorCode(ErrorCode::kInternalError, rsp);
     } catch (...) {
+        // Error reporting must not throw out of the service handler.
     }
 }
 

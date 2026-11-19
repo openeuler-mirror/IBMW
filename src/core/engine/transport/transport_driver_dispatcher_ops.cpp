@@ -1357,7 +1357,6 @@ void TransportDriverDispatcher::Send(MessageFrame&& wrapper)
 }
 
 // Phase 7 §7.3 §K-3.3: dispatcher-level user Loan/PublishLoaned/ReleaseLoaned.
-//
 // Design notes
 // ------------
 // * Loan() reuses the SendTypeWrapper looked up by the same key that
@@ -1569,7 +1568,6 @@ void TransportDriverDispatcher::ReleaseLoaned(LoanedSampleHandle& handle)
 }
 
 // Phase 7 §7.3 §U: receiver-side zero-copy fast lane.
-//
 // Mirrors Loan() above: deliberately bypasses the catalog, the
 // subscribe filter chain and the MessageFrame deserialization path so
 // the user callback receives the driver's borrowed payload pointer

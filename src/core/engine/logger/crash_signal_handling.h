@@ -53,7 +53,6 @@ public:
     // process ends: the log drivers write asynchronously, so fn(ctx) waits
     // (bounded, see LoggingSubsystem::FlushForCrash) until the report is
     // written. Set before crashes can happen.
-    //
     // The hook is one atomic pointer to an immutable {fn, ctx} record owned by
     // the caller, so a crash sees a whole record or none, never fn of one owner
     // with ctx of another. SetCrashFlush() publishes the record (nullptr: no

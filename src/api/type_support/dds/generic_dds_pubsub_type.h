@@ -220,17 +220,12 @@ public:
 
     void delete_data(void* data) override { delete static_cast<DdsType*>(data); }
 
-    bool compute_key(rtps_compat::SerializedPayload_t& /*payload*/, rtps_compat::InstanceHandle_t& /*ihandle*/,
-                     bool /*forceMd5*/ = false) override
+    bool compute_key(rtps_compat::SerializedPayload_t&, rtps_compat::InstanceHandle_t&, bool = false) override
     {
         return false;
     }
 
-    bool compute_key(const void* const /*data*/, rtps_compat::InstanceHandle_t& /*ihandle*/,
-                     bool /*forceMd5*/ = false) override
-    {
-        return false;
-    }
+    bool compute_key(const void* const, rtps_compat::InstanceHandle_t&, bool = false) override { return false; }
 #else
     std::function<uint32_t()> getSerializedSizeProvider(void* data) override
     {
@@ -246,10 +241,7 @@ public:
 
     // ========== Key support (not used for keyless types) ==========
 
-    bool getKey(void* /*data*/, rtps_compat::InstanceHandle_t* /*ihandle*/, bool /*forceMd5*/) override
-    {
-        return false;
-    }
+    bool getKey(void*, rtps_compat::InstanceHandle_t*, bool) override { return false; }
 #endif
 };
 

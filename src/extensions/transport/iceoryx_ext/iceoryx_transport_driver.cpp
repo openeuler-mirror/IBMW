@@ -420,12 +420,10 @@ bool IceoryxTransportDriver::OnMessage(const runtime::core::transport::MessageHa
 }
 
 // dynamic allocation for loaned shm:
-//
 //         .---------------if not enough -----------------.
 //         |                                              |
 //         v                                              |
 // release old shm   ——> loan double size   ——> try to write msg on shm  ——> if enough then publish
-//
 void IceoryxTransportDriver::Send(runtime::core::transport::MessageFrame& msgWrapper) noexcept
 {
     try {
@@ -563,11 +561,9 @@ void IceoryxTransportDriver::Send(runtime::core::transport::MessageFrame& msgWra
 // ====================================================================
 // Zero-copy POD path
 // ====================================================================
-//
 // URL convention:
 //   normal pub/sub : /transport/<topic>/<msg_type>
 //   POD zero-copy  : /transport_zc_pod/<topic>/<msg_type>
-//
 // Different URL prefix => different iceoryx ServiceDescription, so POD
 // subscribers never see standard publishers' framed bytes (which would
 // otherwise be misinterpreted as raw payload).
@@ -736,7 +732,7 @@ bool IceoryxTransportDriver::AttachLoaned(
         auto loanedCb = messageHandler.callback;
         auto handle = [loanedCb = std::move(loanedCb)](const void* payload, size_t size,
                                                        std::function<void()>&& release) {
-            loanedCb(/*ctxPtr=*/nullptr, payload, size, std::move(release));
+            loanedCb(nullptr, payload, size, std::move(release)); // ctxPtr = nullptr
         };
         return static_cast<bool>(
             iceoryx_bus_.RegisterSubscriber(MakePodUrl(info.topic_name, info.msg_type), std::move(handle)));
@@ -1000,7 +996,6 @@ bool IceoryxTransportDriver::LoanSample(const runtime::core::transport::Transpor
 // re-encodes the header because the chunk_ptr changes; this is cheap (the
 // header is 9 bytes for "cdr"+0 ctx-meta, ~50 B with a couple of KVs) and
 // keeps the post-condition simple: chunk is fully populated on success.
-//
 // `kInitialPayloadHint` is the starting payload region size when no better
 // hint is available. The small margin covers ordinary CDR encapsulation,
 // alignment, and sequence-length overhead around a 4 KiB value. Larger

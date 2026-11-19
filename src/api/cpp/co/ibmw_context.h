@@ -252,7 +252,6 @@ inline auto MakeResumer(executor::ExecutorHandle executorRef, std::coroutine_han
 // Executor. A selfdev coro TimedScheduler: each schedule*() returns an
 // awaiter that resumes the coroutine on the executor with g_thread_ctx.exe
 // set, as the unifex branch's receivers do.
-//
 // Awaiter rule (see selfdev/coro/README.md, "Rules for awaiters"): once
 // Dispatch*() has handed the coroutine handle to the executor, the coroutine
 // may run and be destroyed on another thread, so await_suspend touches

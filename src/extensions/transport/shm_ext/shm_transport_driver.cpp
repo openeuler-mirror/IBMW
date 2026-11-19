@@ -732,7 +732,7 @@ bool ShmTransportDriver::AttachLoaned(const transport::LoanedMessageHandlerWrapp
         const auto& info = messageHandler.info;
         auto handle = [loanedCb = messageHandler.callback](const void* payload, size_t size,
                                                            std::function<void()>&& release) {
-            loanedCb(/*ctxPtr=*/nullptr, payload, size, std::move(release));
+            loanedCb(nullptr, payload, size, std::move(release)); // ctxPtr = nullptr
         };
         return static_cast<bool>(
             bus_.RegisterSubscriber(MakePodUrl(info.topic_name, info.msg_type), std::move(handle)));

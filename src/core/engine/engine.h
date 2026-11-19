@@ -14,7 +14,6 @@
  */
 
 // Engine — central runtime orchestrator.
-//
 // Lifecycle phases:  Configure → Resolve → Initialize → Start → Running → Stopping → Stopped
 // Subsystems are registered in a declarative table with explicit dependency edges;
 // a topological sort determines initialization order automatically.
@@ -96,7 +95,6 @@ enum class HookTiming : uint8_t {
 // ---------------------------------------------------------------------------
 // HookPoint — a (Phase, Subsystem, Timing) triple that uniquely identifies
 // a point in the lifecycle where extension code may execute.
-//
 // Special points use Subsystem::kCount as a wildcard:
 //   {kInitialize, kCount, kBefore}  →  "before any subsystem initializes"
 //   {kStopping,   kCount, kBefore}  →  "before shutdown begins"

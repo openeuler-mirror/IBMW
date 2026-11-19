@@ -47,17 +47,14 @@ namespace ibmw::dds {
 
 // ---------------------------------------------------------------------------
 // PlainDdsPubSubType<T>
-//
 // A FastDDS TopicDataType implementation for "Plain" (POD-like, fixed-size,
 // trivially-copyable) C++ types. Sister of GenericDdsPubSubType<T> in
 // generic_dds_pubsub_type.h, but fundamentally different in two ways:
-//
 //   1. is_plain() is overridden to return true. This is the *only* way
 //      FastDDS will engage the LoanedMessage / DataSharing zero-copy
 //      transport path. Without this, even a perfectly trivially-copyable
 //      C++ type silently degrades to the serialize -> network -> deserialize
 //      copy path (regardless of writer_qos.data_sharing().automatic()).
-//
 //   2. serialize / deserialize / size-provider use raw `memcpy` over
 //      `sizeof(T)` plus a 4-byte CDR encapsulation header. NO FastCDR
 //      calculator, NO operator<< / operator>>, NO per-member iteration.
@@ -65,7 +62,6 @@ namespace ibmw::dds {
 //      type: in-memory layout == on-wire layout (after the 4-byte
 //      encapsulation prefix), so the SHM chunk produced by the writer
 //      can be handed straight to the reader.
-//
 // Performance discipline (zero-copy first, no extra memcpy):
 //   The DataSharing / LoanedMessage path *does not call serialize() at
 //   runtime when the writer and reader are both in the same SHM segment.*
@@ -74,12 +70,10 @@ namespace ibmw::dds {
 //   here exist solely to satisfy the TopicDataType contract for cross-
 //   process / cross-host fallback (UDP, TCP, etc.); on those paths the
 //   memcpy is unavoidable -- there's no FastCDR step left to remove.
-//
 // Type contract (compile-time enforced):
 //   - std::is_trivially_copyable_v<T> must hold (a wire-compat memcpy
 //     would corrupt non-POD types).
 //   - sizeof(T) is the on-wire size after the 4-byte encap header.
-//
 // Topic / DataWriter wiring (runtime):
 //   - m_typeSize = sizeof(T) + 4. FastDDS uses this to size SHM chunks
 //     and transport buffers; over-reporting wastes SHM, under-reporting
@@ -189,7 +183,7 @@ public:
     }
 
 #if IBMW_DDS_HAS_MODERN_FASTDDS
-    uint32_t calculate_serialized_size(const void* const /*data*/,
+    uint32_t calculate_serialized_size(const void* const,
                                        eprosima::fastdds::dds::DataRepresentationId_t dataRepresentation) override
     {
         static_cast<void>(dataRepresentation);
@@ -199,22 +193,17 @@ public:
     void* create_data() override { return new T(); }
     void delete_data(void* data) override { delete static_cast<T*>(data); }
 
-    bool compute_key(rtps_compat::SerializedPayload_t& /*payload*/, rtps_compat::InstanceHandle_t& /*ihandle*/,
-                     bool /*forceMd5*/ = false) override
+    bool compute_key(rtps_compat::SerializedPayload_t&, rtps_compat::InstanceHandle_t&, bool = false) override
     {
         return false;
     }
 
-    bool compute_key(const void* const /*data*/, rtps_compat::InstanceHandle_t& /*ihandle*/,
-                     bool /*forceMd5*/ = false) override
-    {
-        return false;
-    }
+    bool compute_key(const void* const, rtps_compat::InstanceHandle_t&, bool = false) override { return false; }
 #else
     // Constant size -- DataSharing pre-allocates SHM chunks of exactly
     // this size, so returning a closure that recomputes anything would
     // be wasted work.
-    std::function<uint32_t()> getSerializedSizeProvider(void* /*data*/) override
+    std::function<uint32_t()> getSerializedSizeProvider(void*) override
     {
         return []() -> uint32_t { return kFixedSerializedSize; };
     }
@@ -224,21 +213,16 @@ public:
     void deleteData(void* data) override { delete static_cast<T*>(data); }
 
     // ========== Key support (keyless types only) ==========
-    bool getKey(void* /*data*/, rtps_compat::InstanceHandle_t* /*ihandle*/, bool /*forceMd5*/) override
-    {
-        return false;
-    }
+    bool getKey(void*, rtps_compat::InstanceHandle_t*, bool) override { return false; }
 #endif
 };
 
 // ---------------------------------------------------------------------------
 // IsPlainDdsType<T> trait
-//
 // Opt-in marker that switches GetDdsMessageTypeSupport<T>() onto the
 // PlainDdsPubSubType<T> path. Default: false (everything stays on
 // GenericDdsPubSubType<T>, preserving wire compatibility for every
 // existing IBMW_DDS_REGISTER_CONTEXT_TYPE consumer).
-//
 // Use IBMW_DDS_PLAIN_TYPE(T) at namespace scope (alongside the existing
 // IBMW_DDS_TYPE_NAME(T,name)) to declare a type as Plain. Compile fails
 // fast if T is not trivially copyable.

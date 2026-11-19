@@ -33,7 +33,6 @@ inline void CpuRelax() noexcept
 /// std::mutex that spins briefly before blocking. The critical sections in
 /// this library are tens of nanoseconds; under contention a plain std::mutex
 /// turns most of them into a futex sleep/wake pair costing microseconds.
-///
 /// Waiters spin on a separate `held_` flag with plain loads (no read-modify-
 /// write traffic on the lock word while it is held) and only try the mutex
 /// once it looks free. The spin is bounded and then falls back to blocking,

@@ -177,6 +177,7 @@ void ConsoleLoggerDriver::Flush() noexcept
         }
         std::cout.flush();
     } catch (...) {
+        // Shutdown flushing is best effort and must not throw.
     }
 }
 

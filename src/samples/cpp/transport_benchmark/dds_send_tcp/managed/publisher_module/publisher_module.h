@@ -15,12 +15,10 @@
 
 // dds_send_tcp publisher module: drives the standard non-loaned DDS Send
 // path of the dds extension.
-//
 // On every tick it constructs a typed non-plain bench message (one of
 // dds_send_bank::BenchSendPayload{1KB,16KB,256KB,1MB,4MB} per the
 // `payload_bytes` yaml setting) and publishes it through the standard
 // `ibmw::transport::Send(publisher, msg)` call.
-//
 // CRITICAL: dds_send_tcp uses bench_send_payloads.h (a parallel non-Plain
 // type bank) instead of bench_plain_payloads.h. The Plain bank opts
 // types into PlainDdsPubSubType<T> via IBMW_DDS_PLAIN_TYPE which sets
@@ -31,7 +29,6 @@
 // silently re-engage DataSharing in dds_send_tcp (global trait
 // specialisation reaches every TU). See bench_send_payloads.h header
 // comment for details.
-//
 // Inside the engine + dds driver, the standard Send path means:
 //   1. the engine CDR-serializes the message into a heap-allocated
 //      buffer (BufferArray + FlatBuffer allocator on the heap),
@@ -41,20 +38,17 @@
 //      its only registered transport: TCPv4 (transport_policy:
 //      tcp_only forces builtin SHM/UDP off)),
 //   3. publishes.
-//
 // The transport (DDS-over-TCP) and the wire format (CDR, identical to
 // dds_send_shm and dds_loaned on the receiver side after deserialize)
 // isolate the kernel-TCP socket cost vs dds_send_shm. Subtracting
 // dds_send_shm latency from dds_send_tcp latency isolates the
 // SHM-vs-TCP transport contribution.
-//
 // Static-fan-out design (apples-to-apples with dds_loaned):
 //   The module registers all 5 typed publishers (one per Plain bench
 //   type) in Setup(); PublishLoop dispatches per-tick to the publisher
 //   matching opts_.payload_bytes via DispatchSendByPayloadBytes. The
 //   same bank is shared across iox_loaned_ctx / iox_send / dds_loaned /
 //   dds_send_tcp / tcp_send so all rows compare a byte-identical message.
-//
 // No driver pointer is needed because no extension-only API is called.
 
 #pragma once

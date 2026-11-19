@@ -369,7 +369,6 @@ void IoxPublisher::SendShm(IoxLoanedShm& loanedShm)
 }
 
 // ---------- Zero-copy POD-only path ----------
-//
 // LoanRaw is similar to LoanShm but does not wrap the pointer in IoxLoanedShm.
 // Caller is responsible for passing the same pointer back via PublishRaw or
 // ReleaseRaw. This API exists so the core LoanedSampleHandle (which already
@@ -525,10 +524,12 @@ void IoxAsyncStop::Run(std::shared_ptr<State> state) noexcept
             state->action();
         }
     } catch (...) {
+        // A failing action must not keep the completion from being signalled.
     }
     try {
         state->completion_promise.set_value();
     } catch (...) {
+        // The waiter may already be gone; nothing else to notify.
     }
 }
 

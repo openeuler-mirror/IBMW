@@ -16,7 +16,6 @@
 // JSON custom message types for pub/sub and RPC demos.
 // No IDL or code generation required — just plain C++ structs
 // with nlohmann::json serialization support.
-//
 // Uses NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT to auto-generate
 // to_json / from_json — each field is listed only ONCE.
 

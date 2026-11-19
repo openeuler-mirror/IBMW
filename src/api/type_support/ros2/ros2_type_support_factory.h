@@ -134,7 +134,6 @@ public:
 // ========================================================================
 // Implementation of GetIbmwTypeSupport — constructs ibmw_type_support_base_t
 // directly from the template parameter + the given ros2_type_name.
-//
 // This does NOT use ROS2TypeSupportFactory (which is for extension-level
 // dynamic type support only).  Instead it creates ROS2TypeSupport<T>
 // directly.
@@ -268,7 +267,6 @@ const ibmw_type_support_base_t* GetIbmwTypeSupport(const std::string& ros2TypeNa
 
     // Wrap as eprosima::fastdds::dds::TypeSupport. TypeSupport owns the
     // TopicDataType pointer, so do not keep a second shared_ptr owner here.
-    //
     // Keep the ROS2-compatible DDS lane on the typed-object path even for
     // fixed-size/trivially-copyable ROS2 messages such as std_msgs/msg/Bool and
     // std_msgs/msg/Int32.  Marking this handwritten TopicDataType as FastDDS

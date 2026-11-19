@@ -14,7 +14,6 @@
  */
 
 // Macros that replace the per-extension global.h / global.cpp boilerplate.
-//
 // In global.h:
 //   #pragma once
 //   #include "extension_api/extension_logger.h"
@@ -22,7 +21,6 @@
 //   #undef MW_LOGGER
 //   #define MW_LOGGER ibmw::extensions::my_extension::g_logger.Get()
 //   #include "base/log_util.h"
-//
 // In global.cpp:
 //   #include "<extension>/global.h"
 //   IBMW_DEFINE_EXTENSION_LOGGER(ibmw::extensions::my_extension)

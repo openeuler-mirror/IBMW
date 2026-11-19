@@ -15,20 +15,16 @@
 
 // JSON RPC convenience helpers — type-safe wrappers that eliminate void*
 // casts, raw C ABI callback invocations, and manual promise/future ceremony.
-//
 // Server side:
 //   ibmw::json::rpc::RegisterServiceFunc<ReqT, RspT>(
 //       service, "FuncName",
 //       [](const ReqT& req, RspT& rsp) -> uint32_t { ... return 0; });
-//
 // Client side (registration):
 //   ibmw::json::rpc::RegisterClientFunc<ReqT, RspT>(
 //       service_ref, "ServiceName", "FuncName");
-//
 // Client side (synchronous call):
 //   auto status = ibmw::json::rpc::Call<ReqT, RspT>(
 //       service_ref, "ServiceName", "FuncName", req, rsp);
-//
 // Client side (synchronous call with timeout):
 //   auto status = ibmw::json::rpc::Call<ReqT, RspT>(
 //       service_ref, "ServiceName", "FuncName", req, rsp,
@@ -70,9 +66,8 @@ void RegisterServiceFunc(ibmw::rpc::ServiceBase& service, std::string_view funcN
     service.RegisterServiceFunc(
         funcName, nullptr, ibmw::json::GetJsonMessageTypeSupport<ReqType>(),
         ibmw::json::GetJsonMessageTypeSupport<RspType>(),
-        ibmw::rpc::ServiceFunc([handler{std::move(handler)}](const ibmw_service_context_base_t* /*ctxPtr*/,
-                                                             const void* reqPtr, void* rspPtr,
-                                                             ibmw_function_base_t* callback) {
+        ibmw::rpc::ServiceFunc([handler{std::move(handler)}](const ibmw_service_context_base_t*, const void* reqPtr,
+                                                             void* rspPtr, ibmw_function_base_t* callback) {
             auto& req = *static_cast<const ReqType*>(reqPtr);
             auto& rsp = *static_cast<RspType*>(rspPtr);
 

@@ -17,13 +17,11 @@
 //   1. URL routing helper (POD vs standard prefix do not collide)
 //   2. IoxLoanedSample<T> RAII semantics (move, release-on-destroy)
 //   3. IoxStylePublisher<T> static_assert constraints (compile-only checks)
-//
 // Plus tests for the iceoryx zero-copy ctx-meta path (stage 6.1.d):
 //   4. ComputeCtxMetaHeaderSize correctness against Send()'s wire layout
 //   5. EncodeCtxMetaHeader byte-level round-trip via ConstBufferOperator
 //   6. EncodeCtxMetaHeader rejects oversized inputs / undersized buffers
 //   7. IoxCtxMetaLoanedBuffer RAII semantics
-//
 // These tests do NOT require a running RouDi daemon. End-to-end cross-process
 // validation lives in the transport_benchmark sample (stage 6.2).
 
@@ -478,7 +476,7 @@ TEST(IoxLoanedSample, MoveTransfersOwnership)
     handle.mode = runtime::core::transport::LoanMode::kPodOnly;
     handle.driver_token = nullptr;
 
-    IoxLoanedSample<PodMessage> a(/*driver=*/nullptr, handle);
+    IoxLoanedSample<PodMessage> a(nullptr, handle); // driver = nullptr
     // Without a driver, is_valid() returns false (driver_==nullptr is the
     // canonical "empty/invalid" signal).
     EXPECT_FALSE(a.is_valid());
@@ -513,7 +511,6 @@ TEST(IoxLoanedSample, ExtractForPublishClearsState)
 // =========================================================================
 // 6.1.d: ctx-meta header layout tests (no RouDi required).
 // =========================================================================
-//
 // We test ComputeCtxMetaHeaderSize / EncodeCtxMetaHeader against a hand-
 // written reference decoder that exactly mirrors the Send()-side parser in
 // IceoryxTransportDriver::OnMessage(). If these stay in sync, the on-wire
@@ -663,7 +660,6 @@ TEST(IoxCtxMetaLoanedBuffer, ExtractForPublishClearsState)
 // =========================================================================
 // 6.2.0: IoxRawPodPublisher (untyped, runtime-sized POD borrow path).
 // =========================================================================
-//
 // These tests verify the *wrapper* surface only -- borrow_loaned_sample()
 // against a live driver requires RouDi and is covered by the integration
 // sample suite. Here we check:
@@ -708,11 +704,12 @@ TEST(IoxRawLoanedSample, ExtractForPublishClearsState)
 // so both functions return failure without touching the network/SHM.
 TEST(IoxRawPodPublisher, NullDriverFactoryReturnsNullAndSubscriberFails)
 {
-    auto pub = CreateRawPodPublisher(/*driver=*/nullptr, "/raw/topic", "RawBytes",
+    auto pub = CreateRawPodPublisher(nullptr, "/raw/topic", "RawBytes", // driver = nullptr
                                      /*initialSizeHint=*/4096);
     EXPECT_EQ(pub, nullptr);
 
-    bool ok = RegisterRawPodSubscriber(/*driver=*/nullptr, "/raw/topic", "RawBytes", [](const void*, size_t) {});
+    bool ok =
+        RegisterRawPodSubscriber(nullptr, "/raw/topic", "RawBytes", [](const void*, size_t) {}); // driver = nullptr
     EXPECT_FALSE(ok);
 }
 

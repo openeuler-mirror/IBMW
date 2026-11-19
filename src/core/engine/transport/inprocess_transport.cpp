@@ -190,6 +190,7 @@ void InProcessTransport::ReportIncompatibleCopy(const TransportInfo& pubInfo, st
             "not known to be layout-compatible.",
             pubInfo.topic_name, pubInfo.msg_type, pubInfo.pkg_path, subPkgPath);
     } catch (...) {
+        // This function is noexcept; a failed log line is not reported again.
     }
 }
 

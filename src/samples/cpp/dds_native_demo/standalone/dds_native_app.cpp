@@ -14,7 +14,6 @@
  */
 
 // DDS Native Demo: App registration mode
-//
 // This example demonstrates publishing and subscribing to DDS messages
 // using hand-written DDS types (no fastddsgen code generation required).
 

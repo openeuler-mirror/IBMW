@@ -186,6 +186,7 @@ private:
                     try {
                         static_cast<Module*>(ctx)->SetDriverSlot(slotId, driverPtr);
                     } catch (...) {
+                        // Exceptions must not cross the C ABI; the slot simply stays unset.
                     }
                 },
             .ctx = ctx};
@@ -200,24 +201,19 @@ private:
 
 // ---------------------------------------------------------------------------
 // IBMW_USE_DRIVER — typed-slot driver opt-in (single-driver case).
-//
 // Generates an override of `ibmw::Module::SetDriverSlot` that compares the
 // broadcast slot id against `DriverT::kStableDriverId` (typed at compile
 // time, no string comparison) and, on match, stores a `DriverT*` into the
 // supplied member pointer.
-//
 // Usage (inside `class MyModule : public ibmw::Module { ... };`):
-//
 //   class MyModule : public ibmw::Module {
 //    public:
 //     // ... Setup / Run / Stop / Info ...
-//
 //    private:
 //     ibmw::runtime::core::transport::IceoryxTransportDriver* iox_drv_ = nullptr;
 //     IBMW_USE_DRIVER(ibmw::runtime::core::transport::IceoryxTransportDriver,
 //                     iox_drv_)
 //   };
-//
 // Constraints:
 //   - DriverT must publish a `static constexpr ibmw_driver_slot_t
 //     kStableDriverId` constant (provided automatically by the
@@ -238,14 +234,12 @@ private:
 
 // ---------------------------------------------------------------------------
 // IBMW_USE_DRIVERS — typed-slot driver opt-in (multi-driver case).
-//
 // Variadic counterpart of IBMW_USE_DRIVER above. Generates an override of
 // `ibmw::Module::SetDriverSlot` that dispatches the broadcast slot id to one
 // of N driver entries, each declared via the IBMW_DRIVER_ENTRY(DriverT,
 // member_ptr) helper. Each entry contributes a constexpr slot id check + a
 // typed pointer assignment; on first match the dispatch returns. On no
 // match the override is a no-op (matches the base-class default).
-//
 // Implementation notes:
 //   - Uses C++17 fold expression over a parameter pack of zero-argument
 //     lambdas, each wrapping one (DriverT, member) pair. The fold short
@@ -255,7 +249,6 @@ private:
 //   - All pointer casts go through static_cast<DriverT*>; no reinterpret.
 //   - Inserted as `public: ... private:` to match the IBMW_USE_DRIVER
 //     surface; class default access is restored after the macro.
-//
 // Constraints:
 //   - Each DriverT must publish `static constexpr const char* kStableDriverId`
 //     (provided automatically by IBMW_DECLARE_DRIVER_SLOT in the driver
@@ -263,13 +256,10 @@ private:
 //   - Members must be assignable from DriverT* (typically T* member fields).
 //   - At least one IBMW_DRIVER_ENTRY argument is required; the macro is not
 //     valid with zero entries (use the base-class no-op default for that).
-//
 // Usage:
-//
 //   class MultiDriverModule : public ibmw::Module {
 //    public:
 //     // ... Setup / Run / Stop / Info ...
-//
 //    private:
 //     ibmw::runtime::core::transport::DdsTransportDriver*    dds_drv_ = nullptr;
 //     ibmw::runtime::core::transport::IceoryxTransportDriver* iox_drv_ = nullptr;
@@ -286,7 +276,6 @@ private:
 // (after storing the typed pointer into the member) or `false` on miss.
 // The lambda captures `slotId` and `driverPtr` from the enclosing
 // SetDriverSlot override scope by reference (and `this` for the member).
-//
 // Because each entry is already a `bool` value (not a callable), the
 // IBMW_USE_DRIVERS macro folds them via a braced-init array
 // `bool results[] = { __VA_ARGS__ };`. This dodges the comma-operator

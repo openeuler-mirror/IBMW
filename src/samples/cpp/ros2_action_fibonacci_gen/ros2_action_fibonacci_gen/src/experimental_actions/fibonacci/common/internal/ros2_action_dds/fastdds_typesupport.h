@@ -17,7 +17,6 @@
 // endpoints. This header is not a public API and must not be installed or
 // included by generated, schema, template, or public API code except via the
 // in-tree ibmw::internal include path.
-//
 // The per-message Ros2FastTypeTraits<MsgT> primary template is forward declared
 // here. Action-independent endpoints (CancelGoal request/response and
 // GoalStatusArray) are specialized in this header because their message types
@@ -210,17 +209,12 @@ public:
     void* create_data() override { return new MsgT(); }
     void delete_data(void* data) override { delete static_cast<MsgT*>(data); }
 
-    bool compute_key(rtps_compat::SerializedPayload_t& /*payload*/, rtps_compat::InstanceHandle_t& /*ihandle*/,
-                     bool /*forceMd5*/ = false) override
+    bool compute_key(rtps_compat::SerializedPayload_t&, rtps_compat::InstanceHandle_t&, bool = false) override
     {
         return false;
     }
 
-    bool compute_key(const void* const /*data*/, rtps_compat::InstanceHandle_t& /*ihandle*/,
-                     bool /*forceMd5*/ = false) override
-    {
-        return false;
-    }
+    bool compute_key(const void* const, rtps_compat::InstanceHandle_t&, bool = false) override { return false; }
 #else
     std::function<uint32_t()> getSerializedSizeProvider(void* data) override
     {

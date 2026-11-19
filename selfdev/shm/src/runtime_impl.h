@@ -59,7 +59,6 @@ public:
 };
 
 // Process-wide state. Created lazily; never destroyed except by Shutdown().
-//
 // Threading: the epoll handler table is only touched on the control thread,
 // other threads reach it through Call()/Post(). The subscriber registry and
 // listener slot table have their own mutex.

@@ -166,7 +166,7 @@ uint32_t PollDelayMs(uint32_t attempt) noexcept
 class PeerWatch : public EventHandler {
 public:
     PeerWatch(std::weak_ptr<PublisherImpl> pub, uint64_t id) : pub_(std::move(pub)), id_(id) {}
-    void OnEvent(uint32_t /*events*/) noexcept override
+    void OnEvent(uint32_t) noexcept override
     {
         if (auto p = pub_.lock()) {
             p->PeerExited(id_);
@@ -1170,7 +1170,7 @@ PublisherStats PublisherImpl::Stats() noexcept
 
 // ------------------------------------------------------- control thread
 
-void PublisherImpl::OnEvent(uint32_t /*events*/) noexcept
+void PublisherImpl::OnEvent(uint32_t) noexcept
 {
     for (;;) {
         int fd = ::accept4(listen_.Get(), nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
