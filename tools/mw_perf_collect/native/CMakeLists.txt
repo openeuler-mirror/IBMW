@@ -21,7 +21,7 @@ if(NOT IBMW_HAVE_FEXECVE)
 endif()
 
 function(ibmw_add_capture_agent target)
-  add_executable(${target} capture_agent.cpp)
+  add_executable(${target} capture_agent.cpp capture_request.cpp)
   target_compile_features(${target} PRIVATE cxx_std_20)
   target_compile_definitions(${target} PRIVATE
     _FILE_OFFSET_BITS=64 IBMW_HAVE_FEXECVE=1)
