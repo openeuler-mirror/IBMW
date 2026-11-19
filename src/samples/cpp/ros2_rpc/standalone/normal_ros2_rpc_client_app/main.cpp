@@ -47,6 +47,39 @@ void SignalHandler(int sig)
     }
 };
 
+void CallUntilStopped(ibmw::Runtime& moduleHandle, example_ros2::srv::RosTestRpcSyncAccess& access, double rpcFrq)
+{
+    uint32_t count = 0;
+    while (run_flag) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<uint32_t>(MS_PER_SECOND / rpcFrq)));
+
+        count++;
+        MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo, "Loop count : {} -------------------------",
+               count);
+
+        // call rpc
+        example_ros2::srv::RosTestRpc_Request req;
+        example_ros2::srv::RosTestRpc_Response rsp;
+        req.data = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+
+        auto ctxPtr = access.NewContextSharedPtr();
+        ctxPtr->SetTimeout(RPC_TIMEOUT);
+
+        MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo, "start new service call. req:\n{}",
+               example_ros2::srv::to_yaml(req));
+
+        auto status = access.RosTestRpc(ctxPtr, req, rsp);
+
+        if (status.OK()) {
+            MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo,
+                   "Client get rpc ret, status: {}, rsp: {}", status.ToString(), example_ros2::srv::to_yaml(rsp));
+        } else {
+            MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelWarn, "Client get rpc error ret, status: {}",
+                   status.ToString());
+        }
+    }
+}
+
 int32_t main(int32_t argc, char** argv)
 {
     if (signal(SIGINT, SignalHandler) == SIG_ERR || signal(SIGTERM, SignalHandler) == SIG_ERR) {
@@ -98,35 +131,7 @@ int32_t main(int32_t argc, char** argv)
         auto fu = core.AsyncStart();
 
         // Call RPC Service
-        uint32_t count = 0;
-        while (run_flag) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<uint32_t>(MS_PER_SECOND / rpcFrq)));
-
-            count++;
-            MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo,
-                   "Loop count : {} -------------------------", count);
-
-            // call rpc
-            example_ros2::srv::RosTestRpc_Request req;
-            example_ros2::srv::RosTestRpc_Response rsp;
-            req.data = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
-
-            auto ctxPtr = access.NewContextSharedPtr();
-            ctxPtr->SetTimeout(RPC_TIMEOUT);
-
-            MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo, "start new service call. req:\n{}",
-                   example_ros2::srv::to_yaml(req));
-
-            auto status = access.RosTestRpc(ctxPtr, req, rsp);
-
-            if (status.OK()) {
-                MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo,
-                       "Client get rpc ret, status: {}, rsp: {}", status.ToString(), example_ros2::srv::to_yaml(rsp));
-            } else {
-                MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelWarn,
-                       "Client get rpc error ret, status: {}", status.ToString());
-            }
-        }
+        CallUntilStopped(moduleHandle, access, rpcFrq);
 
         // Shutdown
         core.Shutdown();

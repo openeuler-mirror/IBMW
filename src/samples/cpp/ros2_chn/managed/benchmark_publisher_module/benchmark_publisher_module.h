@@ -20,6 +20,10 @@
 
 #include "cpp/module_base.h"
 
+namespace YAML {
+class Node;
+} // namespace YAML
+
 namespace ibmw::examples::cpp::ros2_chn::benchmark_publisher_module {
 
 class BenchmarkPublisherModule : public ibmw::Module {
@@ -51,6 +55,10 @@ private:
         uint32_t msg_count;
     };
 
+    void LoadConfig();
+    BenchPlan ParseBenchPlan(const YAML::Node& benchPlanNode);
+    void PublishMessages(ibmw::transport::SenderRef publisher, const BenchPlan& plan, uint32_t firstSeq,
+                         uint32_t messageCount);
     void StartSinglePlan(uint32_t planId, BenchPlan plan);
     void StartMultiTopicPlan(uint32_t planId, BenchPlan plan);
     void StartParallelPlan(uint32_t planId, BenchPlan plan);

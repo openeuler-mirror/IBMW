@@ -73,53 +73,64 @@ std::vector<uint32_t> GenerateLastSendCounts(uint32_t total, uint32_t concurrenc
     return lastSendCounts;
 }
 
+void BenchmarkPublisherModule::LoadConfig()
+{
+    auto filePath = core_.GetConfigurator().GetConfigFilePath();
+    if (filePath.empty()) {
+        return;
+    }
+    YAML::Node cfgNode = YAML::LoadFile(std::string(filePath));
+    max_topic_number_ = cfgNode["max_topic_number"].as<uint32_t>();
+    max_parallel_number_ = cfgNode["max_parallel_number"].as<uint32_t>();
+
+    if (!cfgNode["bench_plans"] || !cfgNode["bench_plans"].IsSequence()) {
+        return;
+    }
+    for (const auto& benchPlanNode : cfgNode["bench_plans"]) {
+        bench_plans_.emplace_back(ParseBenchPlan(benchPlanNode));
+    }
+}
+
+BenchmarkPublisherModule::BenchPlan BenchmarkPublisherModule::ParseBenchPlan(const YAML::Node& benchPlanNode)
+{
+    BenchPlan benchPlan;
+
+    auto perfMode = benchPlanNode["perf_mode"].as<std::string>();
+    if (perfMode == "multi-topic") {
+        benchPlan.mode = BenchPlan::PerfMod::kMultiTopic;
+    } else if (perfMode == "parallel") {
+        benchPlan.mode = BenchPlan::PerfMod::kParallel;
+    } else {
+        throw ibmw::common::util::IbmwException("Unsupport perf mode: " + perfMode);
+    }
+
+    if (benchPlan.mode == BenchPlan::PerfMod::kParallel) {
+        benchPlan.parallel_number = benchPlanNode["parallel_number"].as<uint32_t>();
+        MW_REQUIRE(benchPlan.parallel_number <= max_parallel_number_,
+                   "Bench plan parallel number({}) is greater than max parallel number({})", benchPlan.parallel_number,
+                   max_parallel_number_);
+    }
+
+    if (benchPlan.mode == BenchPlan::PerfMod::kMultiTopic) {
+        benchPlan.topic_number = benchPlanNode["topic_number"].as<uint32_t>();
+        MW_REQUIRE(benchPlan.topic_number <= max_topic_number_,
+                   "Bench plan topic number({}) is greater than max topic number({})", benchPlan.topic_number,
+                   max_topic_number_);
+    }
+
+    benchPlan.transport_frq = benchPlanNode["transport_frq"].as<uint32_t>();
+    benchPlan.msg_size = benchPlanNode["msg_size"].as<uint32_t>();
+    benchPlan.msg_count = benchPlanNode["msg_count"].as<uint32_t>();
+    return benchPlan;
+}
+
 bool BenchmarkPublisherModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
 
     try {
         // Read cfg
-        auto filePath = core_.GetConfigurator().GetConfigFilePath();
-        if (!filePath.empty()) {
-            YAML::Node cfgNode = YAML::LoadFile(std::string(filePath));
-            max_topic_number_ = cfgNode["max_topic_number"].as<uint32_t>();
-            max_parallel_number_ = cfgNode["max_parallel_number"].as<uint32_t>();
-
-            if (cfgNode["bench_plans"] && cfgNode["bench_plans"].IsSequence()) {
-                for (const auto& benchPlanNode : cfgNode["bench_plans"]) {
-                    BenchPlan benchPlan;
-
-                    auto perfMode = benchPlanNode["perf_mode"].as<std::string>();
-                    if (perfMode == "multi-topic") {
-                        benchPlan.mode = BenchPlan::PerfMod::kMultiTopic;
-                    } else if (perfMode == "parallel") {
-                        benchPlan.mode = BenchPlan::PerfMod::kParallel;
-                    } else {
-                        throw ibmw::common::util::IbmwException("Unsupport perf mode: " + perfMode);
-                    }
-
-                    if (benchPlan.mode == BenchPlan::PerfMod::kParallel) {
-                        benchPlan.parallel_number = benchPlanNode["parallel_number"].as<uint32_t>();
-                        MW_REQUIRE(benchPlan.parallel_number <= max_parallel_number_,
-                                   "Bench plan parallel number({}) is greater than max parallel number({})",
-                                   benchPlan.parallel_number, max_parallel_number_);
-                    }
-
-                    if (benchPlan.mode == BenchPlan::PerfMod::kMultiTopic) {
-                        benchPlan.topic_number = benchPlanNode["topic_number"].as<uint32_t>();
-                        MW_REQUIRE(benchPlan.topic_number <= max_topic_number_,
-                                   "Bench plan topic number({}) is greater than max topic number({})",
-                                   benchPlan.topic_number, max_topic_number_);
-                    }
-
-                    benchPlan.transport_frq = benchPlanNode["transport_frq"].as<uint32_t>();
-                    benchPlan.msg_size = benchPlanNode["msg_size"].as<uint32_t>();
-                    benchPlan.msg_count = benchPlanNode["msg_count"].as<uint32_t>();
-
-                    bench_plans_.emplace_back(benchPlan);
-                }
-            }
-        }
+        LoadConfig();
 
         // controller
         publish_control_executor_ = core_.GetExecutor().GetExecutor("publish_control_executor");
@@ -229,6 +240,32 @@ void BenchmarkPublisherModule::StartSinglePlan(uint32_t planId, BenchPlan plan)
     }
 }
 
+void BenchmarkPublisherModule::PublishMessages(ibmw::transport::SenderRef publisher, const BenchPlan& plan,
+                                               uint32_t firstSeq, uint32_t messageCount)
+{
+    example_ros2::msg::BenchmarkMessage msg;
+    msg.set__data(GenerateRandomString(plan.msg_size));
+
+    uint32_t sendCount = 0;
+
+    uint32_t sleepNs = static_cast<uint32_t>(1000000000 / plan.transport_frq);
+    auto curTp = std::chrono::steady_clock::now();
+
+    for (; sendCount < messageCount; ++sendCount) {
+        if (!run_flag_.load()) [[unlikely]] {
+            break;
+        }
+
+        msg.set__seq(firstSeq + sendCount);
+        msg.set__timestamp(ibmw::common::util::GetCurTimestampNs());
+
+        ibmw::transport::Send(publisher, msg);
+
+        curTp += std::chrono::nanoseconds(sleepNs);
+        std::this_thread::sleep_until(curTp);
+    }
+}
+
 void BenchmarkPublisherModule::StartMultiTopicPlan(uint32_t planId, BenchPlan plan)
 {
     // publish start signal
@@ -256,28 +293,7 @@ void BenchmarkPublisherModule::StartMultiTopicPlan(uint32_t planId, BenchPlan pl
         std::promise<void> taskPromise;
         futureVec.emplace_back(taskPromise.get_future());
         publishExecutor.Dispatch([this, publisher, plan, taskPromise{std::move(taskPromise)}]() mutable {
-            example_ros2::msg::BenchmarkMessage msg;
-            msg.set__data(GenerateRandomString(plan.msg_size));
-
-            uint32_t sendCount = 0;
-
-            uint32_t sleepNs = static_cast<uint32_t>(1000000000 / plan.transport_frq);
-            auto curTp = std::chrono::steady_clock::now();
-
-            for (; sendCount < plan.msg_count; ++sendCount) {
-                if (!run_flag_.load()) [[unlikely]] {
-                    break;
-                }
-
-                msg.set__seq(sendCount);
-                msg.set__timestamp(ibmw::common::util::GetCurTimestampNs());
-
-                ibmw::transport::Send(publisher, msg);
-
-                curTp += std::chrono::nanoseconds(sleepNs);
-                std::this_thread::sleep_until(curTp);
-            }
-
+            PublishMessages(publisher, plan, 0, plan.msg_count);
             taskPromise.set_value();
         });
     }
@@ -325,31 +341,11 @@ void BenchmarkPublisherModule::StartParallelPlan(uint32_t planId, BenchPlan plan
 
         std::promise<void> taskPromise;
         futureVec.emplace_back(taskPromise.get_future());
+        uint32_t firstSeq = lastSendCounts[ii];
+        uint32_t messagesToSend = lastSendCounts[ii + 1] - lastSendCounts[ii];
         publishExecutor.Dispatch(
-            [this, publisher, plan, lastSendCounts, ii, taskPromise{std::move(taskPromise)}]() mutable {
-                example_ros2::msg::BenchmarkMessage msg;
-                msg.set__data(GenerateRandomString(plan.msg_size));
-
-                uint32_t sendCount = 0;
-
-                uint32_t sleepNs = static_cast<uint32_t>(1000000000 / plan.transport_frq);
-                auto curTp = std::chrono::steady_clock::now();
-
-                uint32_t messagesToSend = lastSendCounts[ii + 1] - lastSendCounts[ii];
-                for (; sendCount < messagesToSend; ++sendCount) {
-                    if (!run_flag_.load()) [[unlikely]] {
-                        break;
-                    }
-
-                    msg.set__seq(lastSendCounts[ii] + sendCount);
-                    msg.set__timestamp(ibmw::common::util::GetCurTimestampNs());
-
-                    ibmw::transport::Send(publisher, msg);
-
-                    curTp += std::chrono::nanoseconds(sleepNs);
-                    std::this_thread::sleep_until(curTp);
-                }
-
+            [this, publisher, plan, firstSeq, messagesToSend, taskPromise{std::move(taskPromise)}]() mutable {
+                PublishMessages(publisher, plan, firstSeq, messagesToSend);
                 taskPromise.set_value();
             });
     }

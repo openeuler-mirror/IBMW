@@ -104,104 +104,88 @@ bool ParseUint(const std::string& value, uint32_t* out)
     return true;
 }
 
+struct StringOption {
+    const char* name;
+    std::string Options::*field;
+};
+
+struct UintOption {
+    const char* name;
+    uint32_t Options::*field;
+};
+
+const StringOption STRING_OPTIONS[] = {
+    {"--role", &Options::role},   {"--executor", &Options::executor}, {"--reliability", &Options::reliability},
+    {"--topic", &Options::topic}, {"--label", &Options::label},       {"--csv-path", &Options::csv_path},
+};
+
+const UintOption UINT_OPTIONS[] = {
+    {"--threads", &Options::threads},
+    {"--msg-size", &Options::msg_size},
+    {"--msg-count", &Options::msg_count},
+    {"--frequency", &Options::frequency},
+    {"--warmup-count", &Options::warmup_count},
+    {"--wait-after-send-ms", &Options::wait_after_send_ms},
+    {"--wait-for-match-ms", &Options::wait_for_match_ms},
+    {"--listen-ms", &Options::listen_ms},
+};
+
+enum class OptionResult : uint8_t { kHandled, kFailed, kUnknown };
+
+const char* TakeValue(int argc, char** argv, int* ii, const char* name)
+{
+    if (*ii >= argc) {
+        std::cerr << "Missing value for " << name << "\n";
+        return nullptr;
+    }
+    return argv[(*ii)++];
+}
+
+OptionResult ParseTableOption(const std::string& arg, int argc, char** argv, int* ii, Options* options)
+{
+    for (const auto& option : STRING_OPTIONS) {
+        if (arg != option.name) {
+            continue;
+        }
+        const char* value = TakeValue(argc, argv, ii, option.name);
+        if (value == nullptr) {
+            return OptionResult::kFailed;
+        }
+        options->*option.field = value;
+        return OptionResult::kHandled;
+    }
+    for (const auto& option : UINT_OPTIONS) {
+        if (arg != option.name) {
+            continue;
+        }
+        const char* value = TakeValue(argc, argv, ii, option.name);
+        if (value == nullptr || !ParseUint(value, &(options->*option.field))) {
+            return OptionResult::kFailed;
+        }
+        return OptionResult::kHandled;
+    }
+    return OptionResult::kUnknown;
+}
+
 bool ParseArgs(int argc, char** argv, Options* options)
 {
     int ii = 1;
     while (ii < argc) {
         std::string arg = argv[ii++];
-        auto requireValue = [&ii, &argc, &argv](const char* name) -> const char* {
-            if (ii >= argc) {
-                std::cerr << "Missing value for " << name << "\n";
-                return nullptr;
-            }
-            return argv[ii++];
-        };
-
-        if (arg == "--role") {
-            const char* value = requireValue("--role");
-            if (value == nullptr) {
-                return false;
-            }
-            options->role = value;
-        } else if (arg == "--executor") {
-            const char* value = requireValue("--executor");
-            if (value == nullptr) {
-                return false;
-            }
-            options->executor = value;
-        } else if (arg == "--threads") {
-            const char* value = requireValue("--threads");
-            if (value == nullptr || !ParseUint(value, &options->threads)) {
-                return false;
-            }
-        } else if (arg == "--msg-size") {
-            const char* value = requireValue("--msg-size");
-            if (value == nullptr || !ParseUint(value, &options->msg_size)) {
-                return false;
-            }
-        } else if (arg == "--msg-count") {
-            const char* value = requireValue("--msg-count");
-            if (value == nullptr || !ParseUint(value, &options->msg_count)) {
-                return false;
-            }
-        } else if (arg == "--frequency") {
-            const char* value = requireValue("--frequency");
-            if (value == nullptr || !ParseUint(value, &options->frequency)) {
-                return false;
-            }
-        } else if (arg == "--warmup-count") {
-            const char* value = requireValue("--warmup-count");
-            if (value == nullptr || !ParseUint(value, &options->warmup_count)) {
-                return false;
-            }
-        } else if (arg == "--reliability") {
-            const char* value = requireValue("--reliability");
-            if (value == nullptr) {
-                return false;
-            }
-            options->reliability = value;
-            if (options->reliability != "reliable" && options->reliability != "best_effort") {
-                std::cerr << "Invalid --reliability: " << options->reliability << "\n";
-                return false;
-            }
-        } else if (arg == "--topic") {
-            const char* value = requireValue("--topic");
-            if (value == nullptr) {
-                return false;
-            }
-            options->topic = value;
-        } else if (arg == "--label") {
-            const char* value = requireValue("--label");
-            if (value == nullptr) {
-                return false;
-            }
-            options->label = value;
-        } else if (arg == "--csv-path") {
-            const char* value = requireValue("--csv-path");
-            if (value == nullptr) {
-                return false;
-            }
-            options->csv_path = value;
-        } else if (arg == "--wait-after-send-ms") {
-            const char* value = requireValue("--wait-after-send-ms");
-            if (value == nullptr || !ParseUint(value, &options->wait_after_send_ms)) {
-                return false;
-            }
-        } else if (arg == "--wait-for-match-ms") {
-            const char* value = requireValue("--wait-for-match-ms");
-            if (value == nullptr || !ParseUint(value, &options->wait_for_match_ms)) {
-                return false;
-            }
-        } else if (arg == "--listen-ms") {
-            const char* value = requireValue("--listen-ms");
-            if (value == nullptr || !ParseUint(value, &options->listen_ms)) {
-                return false;
-            }
-        } else if (arg == "--help" || arg == "-h") {
+        if (arg == "--help" || arg == "-h") {
             PrintUsage(argv[0]);
             return false;
-        } else {
+        }
+        const OptionResult result = ParseTableOption(arg, argc, argv, &ii, options);
+        if (result == OptionResult::kFailed) {
+            return false;
+        }
+        if (result == OptionResult::kUnknown) {
             std::cerr << "Unknown argument: " << arg << "\n";
+            return false;
+        }
+        if (arg == "--reliability" && options->reliability != "reliable" && options->reliability != "best_effort") {
+            std::cerr << "Invalid --reliability: " << options->reliability << "\n";
             return false;
         }
     }
@@ -248,6 +232,28 @@ uint64_t Percentile(const std::vector<uint64_t>& sorted, double pct)
     return sorted[index];
 }
 
+int AppendCsvReport(const Options& options, ibmw::common::util::LatencyStats& stats)
+{
+    bool needHeader = false;
+    {
+        std::ifstream peek(options.csv_path, std::ios::binary | std::ios::ate);
+        if (!peek.is_open() || peek.tellg() == std::streampos(0)) {
+            needHeader = true;
+        }
+    }
+    std::ofstream out(options.csv_path, std::ios::binary | std::ios::app);
+    if (!out.is_open()) {
+        std::cerr << "failed to open CSV path for append: " << options.csv_path << "\n";
+        return EXIT_CODE_ERROR;
+    }
+    if (needHeader) {
+        out << ibmw::common::util::LatencyStats::kCsvHeader;
+    }
+    stats.AppendCsvRow(out);
+    std::cout << "csv path: " << options.csv_path << "\n";
+    return 0;
+}
+
 int PrintReport(const Options& options, const Samples& samples)
 {
     std::vector<uint64_t> values;
@@ -279,24 +285,8 @@ int PrintReport(const Options& options, const Samples& samples)
     std::cout << std::fixed << std::setprecision(REPORT_PRECISION);
     std::cout << "loss rate: " << lossRate << " %\n";
 
-    if (!options.csv_path.empty()) {
-        bool needHeader = false;
-        {
-            std::ifstream peek(options.csv_path, std::ios::binary | std::ios::ate);
-            if (!peek.is_open() || peek.tellg() == std::streampos(0)) {
-                needHeader = true;
-            }
-        }
-        std::ofstream out(options.csv_path, std::ios::binary | std::ios::app);
-        if (!out.is_open()) {
-            std::cerr << "failed to open CSV path for append: " << options.csv_path << "\n";
-            return EXIT_CODE_ERROR;
-        }
-        if (needHeader) {
-            out << ibmw::common::util::LatencyStats::kCsvHeader;
-        }
-        stats.AppendCsvRow(out);
-        std::cout << "csv path: " << options.csv_path << "\n";
+    if (!options.csv_path.empty() && AppendCsvReport(options, stats) != 0) {
+        return EXIT_CODE_ERROR;
     }
 
     if (values.empty()) {

@@ -43,6 +43,7 @@ private:
     void BenchmarkMessageHandle(uint32_t topicIndex,
                                 const std::shared_ptr<const example_ros2::msg::BenchmarkMessage>& data);
 
+    uint64_t CollectLatencies(std::vector<uint32_t>& statisticsArray) const;
     void Evaluate() const;
 
 private:

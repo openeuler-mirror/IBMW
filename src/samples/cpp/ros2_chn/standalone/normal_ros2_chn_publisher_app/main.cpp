@@ -48,6 +48,29 @@ void SignalHandler(int sig)
     }
 };
 
+void PublishUntilStopped(ibmw::Runtime& moduleHandle,
+                         ibmw::transport::SenderAccess<example_ros2::msg::RosTestMsg>& publisherAccess,
+                         double transportFrq)
+{
+    uint32_t count = 0;
+    while (run_flag) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<uint32_t>(MS_PER_SECOND / transportFrq)));
+
+        count++;
+        MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo, "Loop count : {} -------------------------",
+               count);
+
+        // publish ros event
+        example_ros2::msg::RosTestMsg msg;
+        msg.data = {1, 2, 3, 4};
+        msg.num = count + MESSAGE_NUM_OFFSET;
+
+        MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo, "Publish new ros event, data:\n{}",
+               example_ros2::msg::to_yaml(msg));
+        publisherAccess.Send(msg);
+    }
+}
+
 int32_t main(int32_t argc, char** argv)
 {
     if (signal(SIGINT, SignalHandler) == SIG_ERR || signal(SIGTERM, SignalHandler) == SIG_ERR) {
@@ -97,23 +120,7 @@ int32_t main(int32_t argc, char** argv)
         auto fu = core.AsyncStart();
 
         // Publish event
-        uint32_t count = 0;
-        while (run_flag) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<uint32_t>(MS_PER_SECOND / transportFrq)));
-
-            count++;
-            MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo,
-                   "Loop count : {} -------------------------", count);
-
-            // publish ros event
-            example_ros2::msg::RosTestMsg msg;
-            msg.data = {1, 2, 3, 4};
-            msg.num = count + MESSAGE_NUM_OFFSET;
-
-            MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo, "Publish new ros event, data:\n{}",
-                   example_ros2::msg::to_yaml(msg));
-            publisherAccess.Send(msg);
-        }
+        PublishUntilStopped(moduleHandle, publisherAccess, transportFrq);
 
         // Shutdown
         core.Shutdown();

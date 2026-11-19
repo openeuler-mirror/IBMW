@@ -33,6 +33,71 @@ namespace {
 constexpr double NS_PER_US = 1000.0;
 // Deadline of one RosTestRpc call.
 constexpr std::chrono::seconds RPC_TIMEOUT{3};
+
+// Report layouts of a completed fixed-frequency plan and a completed bench plan.
+constexpr char FIXED_FREQ_REPORT_FORMAT[] = R"str(Benchmark plan {} completed, report:
+mode: fixed-freq
+freq: {}
+msg size: {}
+parallel: {}
+msg count per co: {}
+total count: {}
+total time: {} ms
+correct count: {}
+error rate: {} %
+min latency: {} us
+max latency: {} us
+avg latency: {} us
+p90 latency: {} us
+p99 latency: {} us
+p999 latency: {} us
+)str";
+constexpr char BENCH_REPORT_FORMAT[] = R"str(Benchmark plan {} completed, report:
+mode: bench
+msg size: {}
+parallel: {}
+msg count per co: {}
+total count: {}
+total time: {} ms
+correct count: {}
+error rate: {} %
+qps: {}
+min latency: {} us
+max latency: {} us
+avg latency: {} us
+p90 latency: {} us
+p99 latency: {} us
+p999 latency: {} us
+)str";
+
+struct PlanLatency {
+    uint32_t min;
+    uint32_t max;
+    uint32_t avg;
+    uint32_t p90;
+    uint32_t p99;
+    uint32_t p999;
+};
+
+// Sorts the gathered latencies and returns the reported statistics.
+PlanLatency SummarizeLatency(std::vector<uint32_t>& gatherVec)
+{
+    uint64_t correctCount = gatherVec.size();
+    std::sort(gatherVec.begin(), gatherVec.end());
+
+    PlanLatency latency{};
+    latency.min = gatherVec.front();
+    latency.max = gatherVec.back();
+
+    latency.p90 = gatherVec[static_cast<size_t>(correctCount * 0.9)];
+    latency.p99 = gatherVec[static_cast<size_t>(correctCount * 0.99)];
+    latency.p999 = gatherVec[static_cast<size_t>(correctCount * 0.999)];
+
+    uint64_t sumLatency =
+        std::accumulate<std::vector<uint32_t>::iterator, uint64_t>(gatherVec.begin(), gatherVec.end(), 0);
+    latency.avg = sumLatency / correctCount;
+    return latency;
+}
 } // namespace
 
 std::vector<uint8_t> GenerateRandomString(int minLength, int maxLength)
@@ -57,50 +122,60 @@ std::vector<uint8_t> GenerateRandomString(int length)
     return GenerateRandomString(length, length);
 }
 
+void BenchmarkRpcClientModule::LoadConfig()
+{
+    auto filePath = core_.GetConfigurator().GetConfigFilePath();
+    if (filePath.empty()) {
+        return;
+    }
+    YAML::Node cfgNode = YAML::LoadFile(std::string(filePath));
+    max_parallel_ = cfgNode["max_parallel"].as<uint32_t>();
+
+    if (cfgNode["service_name"]) {
+        service_name_ = cfgNode["service_name"].as<std::string>();
+    }
+
+    if (!cfgNode["bench_plans"] || !cfgNode["bench_plans"].IsSequence()) {
+        return;
+    }
+    for (const auto& benchPlanNode : cfgNode["bench_plans"]) {
+        bench_plans_.emplace_back(ParseBenchPlan(benchPlanNode));
+    }
+}
+
+BenchmarkRpcClientModule::BenchPlan BenchmarkRpcClientModule::ParseBenchPlan(const YAML::Node& benchPlanNode)
+{
+    BenchPlan benchPlan;
+
+    auto perfMode = benchPlanNode["perf_mode"].as<std::string>();
+    if (perfMode == "fixed-freq") {
+        benchPlan.mode = BenchPlan::PerfMod::kFixedFreq;
+    } else if (perfMode == "bench") {
+        benchPlan.mode = BenchPlan::PerfMod::kBench;
+    } else {
+        throw ibmw::common::util::IbmwException("Unsupport perf mode: " + perfMode);
+    }
+
+    if (benchPlan.mode == BenchPlan::PerfMod::kFixedFreq) {
+        benchPlan.freq = benchPlanNode["freq"].as<uint32_t>();
+    }
+
+    benchPlan.msg_size = benchPlanNode["msg_size"].as<uint32_t>();
+    benchPlan.parallel = benchPlanNode["parallel"].as<uint32_t>();
+    benchPlan.msg_count = benchPlanNode["msg_count"].as<uint32_t>();
+
+    MW_REQUIRE(benchPlan.parallel <= max_parallel_, "Bench plan parallel({}) is greater than max parallel({})",
+               benchPlan.parallel, max_parallel_);
+    return benchPlan;
+}
+
 bool BenchmarkRpcClientModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
 
     try {
         // Read cfg
-        auto filePath = core_.GetConfigurator().GetConfigFilePath();
-        if (!filePath.empty()) {
-            YAML::Node cfgNode = YAML::LoadFile(std::string(filePath));
-            max_parallel_ = cfgNode["max_parallel"].as<uint32_t>();
-
-            if (cfgNode["service_name"]) {
-                service_name_ = cfgNode["service_name"].as<std::string>();
-            }
-
-            if (cfgNode["bench_plans"] && cfgNode["bench_plans"].IsSequence()) {
-                for (const auto& benchPlanNode : cfgNode["bench_plans"]) {
-                    BenchPlan benchPlan;
-
-                    auto perfMode = benchPlanNode["perf_mode"].as<std::string>();
-                    if (perfMode == "fixed-freq") {
-                        benchPlan.mode = BenchPlan::PerfMod::kFixedFreq;
-                    } else if (perfMode == "bench") {
-                        benchPlan.mode = BenchPlan::PerfMod::kBench;
-                    } else {
-                        throw ibmw::common::util::IbmwException("Unsupport perf mode: " + perfMode);
-                    }
-
-                    if (benchPlan.mode == BenchPlan::PerfMod::kFixedFreq) {
-                        benchPlan.freq = benchPlanNode["freq"].as<uint32_t>();
-                    }
-
-                    benchPlan.msg_size = benchPlanNode["msg_size"].as<uint32_t>();
-                    benchPlan.parallel = benchPlanNode["parallel"].as<uint32_t>();
-                    benchPlan.msg_count = benchPlanNode["msg_count"].as<uint32_t>();
-
-                    MW_REQUIRE(benchPlan.parallel <= max_parallel_,
-                               "Bench plan parallel({}) is greater than max parallel({})", benchPlan.parallel,
-                               max_parallel_);
-
-                    bench_plans_.emplace_back(benchPlan);
-                }
-            }
-        }
+        LoadConfig();
 
         // Get service handle
         auto rpcHandle = core_.GetService();
@@ -232,6 +307,33 @@ co::Task<void> BenchmarkRpcClientModule::WaitForServiceServer()
     co_return;
 }
 
+void BenchmarkRpcClientModule::ReportPlan(uint32_t planId, const BenchPlan& plan,
+                                          const std::vector<std::vector<uint32_t>>& perfDatas, uint64_t totalTimeMs)
+{
+    std::vector<uint32_t> gatherVec;
+    for (auto& vec : perfDatas) {
+        gatherVec.insert(gatherVec.begin(), vec.begin(), vec.end());
+    }
+
+    uint64_t correctCount = gatherVec.size();
+    uint64_t totalCount = plan.msg_count * plan.parallel;
+
+    double errorRate = static_cast<double>(totalCount - correctCount) / totalCount * 100;
+    double qps = (totalCount * 1000.0) / totalTimeMs;
+
+    const PlanLatency latency = SummarizeLatency(gatherVec);
+
+    if (plan.mode == BenchPlan::PerfMod::kFixedFreq) {
+        MW_INFO(FIXED_FREQ_REPORT_FORMAT, planId, plan.freq, plan.msg_size, plan.parallel, plan.msg_count, totalCount,
+                totalTimeMs, correctCount, errorRate, latency.min / NS_PER_US, latency.max / NS_PER_US,
+                latency.avg / NS_PER_US, latency.p90 / NS_PER_US, latency.p99 / NS_PER_US, latency.p999 / NS_PER_US);
+    } else {
+        MW_INFO(BENCH_REPORT_FORMAT, planId, plan.msg_size, plan.parallel, plan.msg_count, totalCount, totalTimeMs,
+                correctCount, errorRate, qps, latency.min / NS_PER_US, latency.max / NS_PER_US, latency.avg / NS_PER_US,
+                latency.p90 / NS_PER_US, latency.p99 / NS_PER_US, latency.p999 / NS_PER_US);
+    }
+}
+
 co::Task<void> BenchmarkRpcClientModule::StartSinglePlan(uint32_t planId, BenchPlan plan)
 {
     co::AsyncScope benchScope;
@@ -261,75 +363,7 @@ co::Task<void> BenchmarkRpcClientModule::StartSinglePlan(uint32_t planId, BenchP
     // statistics
     uint64_t totalTimeMs = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime).count();
 
-    std::vector<uint32_t> gatherVec;
-    for (auto& vec : perfDatas) {
-        gatherVec.insert(gatherVec.begin(), vec.begin(), vec.end());
-    }
-
-    uint64_t correctCount = gatherVec.size();
-    uint64_t totalCount = plan.msg_count * plan.parallel;
-
-    double errorRate = static_cast<double>(totalCount - correctCount) / totalCount * 100;
-    double qps = (totalCount * 1000.0) / totalTimeMs;
-
-    std::sort(gatherVec.begin(), gatherVec.end());
-
-    uint32_t minLatency = gatherVec.front();
-    uint32_t maxLatency = gatherVec.back();
-
-    uint32_t p90Latency = gatherVec[static_cast<size_t>(correctCount * 0.9)];
-    uint32_t p99Latency = gatherVec[static_cast<size_t>(correctCount * 0.99)];
-    uint32_t p999Latency = gatherVec[static_cast<size_t>(correctCount * 0.999)];
-
-    uint64_t sumLatency =
-        std::accumulate<std::vector<uint32_t>::iterator, uint64_t>(gatherVec.begin(), gatherVec.end(), 0);
-    uint32_t avgLatency = sumLatency / correctCount;
-
-    if (plan.mode == BenchPlan::PerfMod::kFixedFreq) {
-        MW_INFO(
-            R"str(Benchmark plan {} completed, report:
-mode: fixed-freq
-freq: {}
-msg size: {}
-parallel: {}
-msg count per co: {}
-total count: {}
-total time: {} ms
-correct count: {}
-error rate: {} %
-min latency: {} us
-max latency: {} us
-avg latency: {} us
-p90 latency: {} us
-p99 latency: {} us
-p999 latency: {} us
-)str",
-            planId, plan.freq, plan.msg_size, plan.parallel, plan.msg_count, totalCount, totalTimeMs, correctCount,
-            errorRate, minLatency / NS_PER_US, maxLatency / NS_PER_US, avgLatency / NS_PER_US, p90Latency / NS_PER_US,
-            p99Latency / NS_PER_US, p999Latency / NS_PER_US);
-    } else {
-        MW_INFO(
-            R"str(Benchmark plan {} completed, report:
-mode: bench
-msg size: {}
-parallel: {}
-msg count per co: {}
-total count: {}
-total time: {} ms
-correct count: {}
-error rate: {} %
-qps: {}
-min latency: {} us
-max latency: {} us
-avg latency: {} us
-p90 latency: {} us
-p99 latency: {} us
-p999 latency: {} us
-)str",
-            planId, plan.msg_size, plan.parallel, plan.msg_count, totalCount, totalTimeMs, correctCount, errorRate, qps,
-            minLatency / NS_PER_US, maxLatency / NS_PER_US, avgLatency / NS_PER_US, p90Latency / NS_PER_US,
-            p99Latency / NS_PER_US, p999Latency / NS_PER_US);
-    }
+    ReportPlan(planId, plan, perfDatas, totalTimeMs);
 
     co_return;
 }

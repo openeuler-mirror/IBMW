@@ -158,15 +158,8 @@ void BenchmarkSubscriberModule::BenchmarkMessageHandle(
     msgRecord.recv_timestamp = recvTimestamp;
 }
 
-void BenchmarkSubscriberModule::Evaluate() const
+uint64_t BenchmarkSubscriberModule::CollectLatencies(std::vector<uint32_t>& statisticsArray) const
 {
-    MW_INFO("Benchmark plan {} completed, evaluate...", cur_bench_plan_id_);
-
-    size_t sendCount = cur_bench_expect_send_num_ * cur_bench_topic_number_;
-
-    std::vector<uint32_t> statisticsArray;
-    statisticsArray.reserve(sendCount);
-
     uint64_t sumLatency = 0;
 
     for (size_t ii = 0; ii < cur_bench_topic_number_; ++ii) {
@@ -187,6 +180,20 @@ void BenchmarkSubscriberModule::Evaluate() const
             statisticsArray.emplace_back(latency);
         }
     }
+
+    return sumLatency;
+}
+
+void BenchmarkSubscriberModule::Evaluate() const
+{
+    MW_INFO("Benchmark plan {} completed, evaluate...", cur_bench_plan_id_);
+
+    size_t sendCount = cur_bench_expect_send_num_ * cur_bench_topic_number_;
+
+    std::vector<uint32_t> statisticsArray;
+    statisticsArray.reserve(sendCount);
+
+    uint64_t sumLatency = CollectLatencies(statisticsArray);
 
     size_t recvCount = statisticsArray.size();
 

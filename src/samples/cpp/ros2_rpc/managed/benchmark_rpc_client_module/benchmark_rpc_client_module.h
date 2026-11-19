@@ -24,6 +24,10 @@
 
 #include "RosTestRpc.ibmw_rpc.srv.h"
 
+namespace YAML {
+class Node;
+} // namespace YAML
+
 namespace ibmw::examples::cpp::ros2_rpc::benchmark_rpc_client_module {
 
 class BenchmarkRpcClientModule : public ibmw::Module {
@@ -57,6 +61,10 @@ private:
         uint32_t msg_count;
     };
 
+    void LoadConfig();
+    BenchPlan ParseBenchPlan(const YAML::Node& benchPlanNode);
+    void ReportPlan(uint32_t planId, const BenchPlan& plan, const std::vector<std::vector<uint32_t>>& perfDatas,
+                    uint64_t totalTimeMs);
     co::Task<void> StartSinglePlan(uint32_t planId, BenchPlan plan);
     co::Task<void> StartFixedFreqPlan(uint32_t parallelId, BenchPlan plan, std::vector<uint32_t>& perfData);
     co::Task<void> StartBenchPlan(uint32_t parallelId, BenchPlan plan, std::vector<uint32_t>& perfData);
