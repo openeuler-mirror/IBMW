@@ -368,64 +368,72 @@ void Registry::AddSendReturned(std::string_view topic, std::string_view type, st
         AddSendReturned(found->second);
     }
 }
+void Registry::AppendLoanJsonlLocked(std::ostringstream& out, uint64_t& sequence) const
+{
+    for (auto& slot : logical_slots_) {
+        out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
+            << ",\"kind\":\"logical_publish\",\"cumulative\":{\"pkg\":" << Json(slot->pkg)
+            << ",\"module\":" << Json(slot->module) << ",\"topic\":" << Json(slot->topic)
+            << ",\"type\":" << Json(slot->type) << ",\"attempted\":" << slot->attempted.load()
+            << ",\"rejected\":" << slot->rejected.load() << "},\"complete\":true}\n";
+        out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
+            << ",\"kind\":\"logical_loan\",\"cumulative\":{\"pkg\":" << Json(slot->pkg)
+            << ",\"module\":" << Json(slot->module) << ",\"topic\":" << Json(slot->topic)
+            << ",\"type\":" << Json(slot->type) << ",\"loan_attempted\":" << slot->loan_attempted.load()
+            << ",\"loan_succeeded\":" << slot->loan_succeeded.load() << ",\"loan_failed\":" << slot->loan_failed.load()
+            << "},\"complete\":true}\n";
+    }
+    for (auto& slot : pod_logical_slots_) {
+        out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
+            << ",\"kind\":\"logical_pod_loan\",\"cumulative\":{\"topic\":" << Json(slot->topic)
+            << ",\"type\":" << Json(slot->type) << ",\"loan_attempted\":" << slot->attempted.load()
+            << ",\"loan_succeeded\":" << slot->succeeded.load() << ",\"loan_failed\":" << slot->failed.load()
+            << "},\"complete\":true}\n";
+    }
+    for (auto& slot : pod_driver_slots_) {
+        out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
+            << ",\"kind\":\"source_driver_pod_loan\",\"cumulative\":{\"topic\":" << Json(slot->topic)
+            << ",\"type\":" << Json(slot->type) << ",\"driver\":" << Json(slot->driver)
+            << ",\"loan_publish_called\":" << slot->publish_called.load()
+            << ",\"loan_release_called\":" << slot->release_called.load() << "},\"complete\":true}\n";
+    }
+    for (auto& slot : loaned_receive_slots_) {
+        out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
+            << ",\"kind\":\"loaned_receive_callback\",\"cumulative\":{\"topic\":" << Json(slot->topic)
+            << ",\"type\":" << Json(slot->type) << ",\"driver\":" << Json(slot->driver)
+            << ",\"callback_entered\":" << slot->callback_entered.load()
+            << ",\"callback_completed\":" << slot->callback_completed.load()
+            << ",\"callback_threw_std\":" << slot->callback_threw_std.load()
+            << ",\"callback_threw_nonstd\":" << slot->callback_threw_nonstd.load()
+            << ",\"release_called\":" << slot->release_called.load() << "},\"complete\":true}\n";
+    }
+}
+void Registry::AppendDriverJsonlLocked(std::ostringstream& out, uint64_t& sequence) const
+{
+    for (auto& slot : driver_slots_) {
+        if (slot->topic.empty() && slot->type.empty()) {
+            out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
+                << ",\"kind\":\"source_driver_loan\",\"cumulative\":{\"driver\":" << Json(slot->driver)
+                << ",\"loan_publish_called\":" << slot->loan_publish_called.load()
+                << ",\"loan_release_called\":" << slot->loan_release_called.load() << "},\"complete\":true}\n";
+        } else {
+            out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
+                << ",\"kind\":\"driver_send\",\"cumulative\":{\"pkg\":" << Json(slot->pkg)
+                << ",\"module\":" << Json(slot->module) << ",\"topic\":" << Json(slot->topic)
+                << ",\"type\":" << Json(slot->type) << ",\"driver\":" << Json(slot->driver)
+                << ",\"attempted\":" << slot->attempted.load() << ",\"returned\":" << slot->returned.load()
+                << "},\"complete\":true}\n";
+        }
+    }
+}
 std::string Registry::SerializeJsonl(bool includeCore, bool includeReporter, uint64_t firstSequence) const
 {
     std::lock_guard lock(mutex_);
     std::ostringstream out;
     uint64_t sequence = firstSequence;
     if (includeCore) {
-        for (auto& slot : logical_slots_) {
-            out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
-                << ",\"kind\":\"logical_publish\",\"cumulative\":{\"pkg\":" << Json(slot->pkg)
-                << ",\"module\":" << Json(slot->module) << ",\"topic\":" << Json(slot->topic)
-                << ",\"type\":" << Json(slot->type) << ",\"attempted\":" << slot->attempted.load()
-                << ",\"rejected\":" << slot->rejected.load() << "},\"complete\":true}\n";
-            out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
-                << ",\"kind\":\"logical_loan\",\"cumulative\":{\"pkg\":" << Json(slot->pkg)
-                << ",\"module\":" << Json(slot->module) << ",\"topic\":" << Json(slot->topic)
-                << ",\"type\":" << Json(slot->type) << ",\"loan_attempted\":" << slot->loan_attempted.load()
-                << ",\"loan_succeeded\":" << slot->loan_succeeded.load()
-                << ",\"loan_failed\":" << slot->loan_failed.load() << "},\"complete\":true}\n";
-        }
-        for (auto& slot : pod_logical_slots_) {
-            out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
-                << ",\"kind\":\"logical_pod_loan\",\"cumulative\":{\"topic\":" << Json(slot->topic)
-                << ",\"type\":" << Json(slot->type) << ",\"loan_attempted\":" << slot->attempted.load()
-                << ",\"loan_succeeded\":" << slot->succeeded.load() << ",\"loan_failed\":" << slot->failed.load()
-                << "},\"complete\":true}\n";
-        }
-        for (auto& slot : pod_driver_slots_) {
-            out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
-                << ",\"kind\":\"source_driver_pod_loan\",\"cumulative\":{\"topic\":" << Json(slot->topic)
-                << ",\"type\":" << Json(slot->type) << ",\"driver\":" << Json(slot->driver)
-                << ",\"loan_publish_called\":" << slot->publish_called.load()
-                << ",\"loan_release_called\":" << slot->release_called.load() << "},\"complete\":true}\n";
-        }
-        for (auto& slot : loaned_receive_slots_) {
-            out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
-                << ",\"kind\":\"loaned_receive_callback\",\"cumulative\":{\"topic\":" << Json(slot->topic)
-                << ",\"type\":" << Json(slot->type) << ",\"driver\":" << Json(slot->driver)
-                << ",\"callback_entered\":" << slot->callback_entered.load()
-                << ",\"callback_completed\":" << slot->callback_completed.load()
-                << ",\"callback_threw_std\":" << slot->callback_threw_std.load()
-                << ",\"callback_threw_nonstd\":" << slot->callback_threw_nonstd.load()
-                << ",\"release_called\":" << slot->release_called.load() << "},\"complete\":true}\n";
-        }
-        for (auto& slot : driver_slots_) {
-            if (slot->topic.empty() && slot->type.empty()) {
-                out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
-                    << ",\"kind\":\"source_driver_loan\",\"cumulative\":{\"driver\":" << Json(slot->driver)
-                    << ",\"loan_publish_called\":" << slot->loan_publish_called.load()
-                    << ",\"loan_release_called\":" << slot->loan_release_called.load() << "},\"complete\":true}\n";
-            } else {
-                out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
-                    << ",\"kind\":\"driver_send\",\"cumulative\":{\"pkg\":" << Json(slot->pkg)
-                    << ",\"module\":" << Json(slot->module) << ",\"topic\":" << Json(slot->topic)
-                    << ",\"type\":" << Json(slot->type) << ",\"driver\":" << Json(slot->driver)
-                    << ",\"attempted\":" << slot->attempted.load() << ",\"returned\":" << slot->returned.load()
-                    << "},\"complete\":true}\n";
-            }
-        }
+        AppendLoanJsonlLocked(out, sequence);
+        AppendDriverJsonlLocked(out, sequence);
     }
     if (includeReporter) {
         AppendReporterJsonlLocked(out, sequence);
@@ -518,6 +526,28 @@ ControllerDrainState& DrainState()
     static ControllerDrainState state;
     return state;
 }
+// Collects the still-alive gates of a dispatcher's loaned receive registrations.
+template <class ReceiveEntries>
+void AppendLiveGates(ReceiveEntries& receiveEntries, std::vector<std::shared_ptr<LoanedReceiveGate>>& gates)
+{
+    for (auto& [_, entry] : receiveEntries) {
+        if (auto gate = entry.gate.lock()) {
+            gates.push_back(std::move(gate));
+        }
+    }
+}
+// Runs the rollback action unless the registration was committed.
+template <class Action>
+struct RollbackGuard {
+    Action& action;
+    bool& committed;
+    ~RollbackGuard()
+    {
+        if (!committed) {
+            action();
+        }
+    }
+};
 void DisableGates(std::vector<std::shared_ptr<LoanedReceiveGate>>& gates) noexcept
 {
     for (auto& gate : gates) {
@@ -542,18 +572,13 @@ void Controller::Initialize(const void* identity)
         if (lifecycle != lifecycles_.end() && lifecycle->second.initialized) {
             return;
         }
-        if (state_ == State::kUninitialized || state_ == State::kStopped) {
-            for (auto& [dispatcher, entries] : entries_) {
-                DrainState().disabled_dispatchers.insert(dispatcher);
-                for (auto& [_, entry] : entries.loaned_receive) {
-                    if (auto gate = entry.gate.lock()) {
-                        gates.push_back(std::move(gate));
-                    }
-                }
-            }
-        } else {
+        if (state_ != State::kUninitialized && state_ != State::kStopped) {
             lifecycles_[identity] = {true, false};
             return;
+        }
+        for (auto& [dispatcher, entries] : entries_) {
+            DrainState().disabled_dispatchers.insert(dispatcher);
+            AppendLiveGates(entries.loaned_receive, gates);
         }
     }
     DisableGates(gates);
@@ -745,6 +770,71 @@ size_t Controller::StorageSizeForTesting() const
     std::lock_guard lock(mutex_);
     return entry_storage_.size() + pod_entry_storage_.size() + runtime_.registry().StorageSizeForTesting();
 }
+void Controller::RollbackRegistrationLocked(const void* dispatcher,
+                                            const std::vector<const transport::TransportDriver*>& addedLoanDrivers,
+                                            const Registry::RegistrationMark& registryMark, size_t entryStorageMark)
+{
+    for (auto* driver : addedLoanDrivers) {
+        loan_drivers_.erase(driver);
+    }
+    runtime_.registry().RollbackRegistration(registryMark);
+    entry_storage_.resize(entryStorageMark);
+    auto it = entries_.find(dispatcher);
+    if (it != entries_.end() && it->second.access.empty() && it->second.framework.empty()) {
+        entries_.erase(it);
+    }
+}
+std::unique_ptr<MetricsEntry> Controller::CreateEntryLocked(
+    std::string_view pkg, std::string_view module, std::string_view topic, std::string_view type,
+    const std::vector<transport::TransportDriver*>& drivers,
+    std::vector<const transport::TransportDriver*>& addedLoanDrivers)
+{
+    auto entry = std::make_unique<MetricsEntry>();
+    entry->logical = runtime_.registry().RegisterLogicalSlot(topic, type, pkg, module);
+    if (!entry->logical) {
+        return nullptr;
+    }
+    entry->drivers.reserve(drivers.size());
+    for (auto* driver : drivers) {
+        auto* slot = runtime_.registry().RegisterDriverSlot(topic, type, driver->Name(), pkg, module);
+        if (!slot) {
+            return nullptr;
+        }
+        entry->drivers.push_back(slot);
+        auto* loanSlot = runtime_.registry().RegisterLoanDriverSlot(driver->Name());
+        if (!loanSlot) {
+            return nullptr;
+        }
+        if (loan_drivers_.emplace(driver, loanSlot).second) {
+            addedLoanDrivers.push_back(driver);
+        }
+    }
+    if (entry->drivers.size() != drivers.size()) {
+        return nullptr;
+    }
+    return entry;
+}
+bool Controller::InsertEntryLocked(Entries& values, const Key& frameworkKey, const transport::SendTypeWrapper* wrapper,
+                                   MetricsEntry* entryPtr)
+{
+    const auto frameworkResult = values.framework.emplace(frameworkKey, entryPtr);
+    if (!frameworkResult.second) {
+        return false;
+    }
+    if (!wrapper) {
+        return true;
+    }
+    try {
+        if (!values.access.emplace(wrapper, entryPtr).second) {
+            values.framework.erase(frameworkResult.first);
+            return false;
+        }
+    } catch (...) {
+        values.framework.erase(frameworkResult.first);
+        throw;
+    }
+    return true;
+}
 bool Controller::Register(const void* dispatcher, const transport::SendTypeWrapper* wrapper, std::string_view pkg,
                           std::string_view module, std::string_view topic, std::string_view type,
                           const std::vector<transport::TransportDriver*>& drivers, MetricsEntry** cachedEntry)
@@ -763,61 +853,18 @@ bool Controller::Register(const void* dispatcher, const transport::SendTypeWrapp
     const auto entryStorageMark = entry_storage_.size();
     std::vector<const transport::TransportDriver*> addedLoanDrivers;
     auto rollback = [this, &addedLoanDrivers, &registryMark, &entryStorageMark, &dispatcher] {
-        for (auto* driver : addedLoanDrivers) {
-            loan_drivers_.erase(driver);
-        }
-        runtime_.registry().RollbackRegistration(registryMark);
-        entry_storage_.resize(entryStorageMark);
-        auto it = entries_.find(dispatcher);
-        if (it != entries_.end() && it->second.access.empty() && it->second.framework.empty()) {
-            entries_.erase(it);
-        }
+        RollbackRegistrationLocked(dispatcher, addedLoanDrivers, registryMark, entryStorageMark);
     };
     bool committed = false;
-    struct RegistrationGuard {
-        decltype(rollback)& action;
-        bool& committed;
-        ~RegistrationGuard()
-        {
-            if (!committed) {
-                action();
-            }
-        }
-    } registrationGuard{rollback, committed};
-    auto valuesIt = entries_.find(dispatcher);
-    if (valuesIt == entries_.end()) {
-        valuesIt = entries_.emplace(dispatcher, Entries{}).first;
-    }
-    auto& values = valuesIt->second;
+    RollbackGuard<decltype(rollback)> registrationGuard{rollback, committed};
+    auto& values = entries_.try_emplace(dispatcher).first->second;
     const Key frameworkKey{std::string(pkg), std::string(module), std::string(topic), std::string(type)};
     if ((wrapper && values.access.find(wrapper) != values.access.end()) ||
         values.framework.find(frameworkKey) != values.framework.end()) {
         return false;
     }
-    auto entry = std::make_unique<MetricsEntry>();
-    entry->logical = runtime_.registry().RegisterLogicalSlot(topic, type, pkg, module);
-    if (!entry->logical) {
-        rollback();
-        return true;
-    }
-    entry->drivers.reserve(drivers.size());
-    for (auto* driver : drivers) {
-        auto* slot = runtime_.registry().RegisterDriverSlot(topic, type, driver->Name(), pkg, module);
-        if (!slot) {
-            rollback();
-            return true;
-        }
-        entry->drivers.push_back(slot);
-        auto* loanSlot = runtime_.registry().RegisterLoanDriverSlot(driver->Name());
-        if (!loanSlot) {
-            rollback();
-            return true;
-        }
-        if (loan_drivers_.emplace(driver, loanSlot).second) {
-            addedLoanDrivers.push_back(driver);
-        }
-    }
-    if (entry->drivers.size() != drivers.size()) {
+    auto entry = CreateEntryLocked(pkg, module, topic, type, drivers, addedLoanDrivers);
+    if (!entry) {
         rollback();
         return true;
     }
@@ -825,25 +872,11 @@ bool Controller::Register(const void* dispatcher, const transport::SendTypeWrapp
     values.framework.reserve(values.framework.size() + 1);
     auto* entryPtr = entry.get();
     entry_storage_.push_back(std::move(entry));
-    const auto frameworkResult = values.framework.emplace(frameworkKey, entryPtr);
-    if (!frameworkResult.second) {
+    if (!InsertEntryLocked(values, frameworkKey, wrapper, entryPtr)) {
         return false;
-    }
-    if (wrapper) {
-        try {
-            if (!values.access.emplace(wrapper, entryPtr).second) {
-                values.framework.erase(frameworkResult.first);
-                return false;
-            }
-        } catch (...) {
-            values.framework.erase(frameworkResult.first);
-            throw;
-        }
     }
     if (cachedEntry) {
         *cachedEntry = entryPtr;
-    }
-    if (cachedEntry) {
         cached_entry_dispatchers_.insert(dispatcher);
     }
     committed = true;
@@ -1024,6 +1057,62 @@ void Controller::UnregisterLoanedReceive(const void* dispatcher, const void* reg
         DrainState().draining_registrations.erase(key);
     }
 }
+std::shared_ptr<Controller::DrainToken> Controller::ClaimDrainLocked(
+    const void* dispatcher, bool& owner, std::vector<std::shared_ptr<LoanedReceiveGate>>& gates)
+{
+    auto& stored = dispatcher_drains_[dispatcher];
+    if (!stored) {
+        stored = std::make_shared<DrainToken>();
+    }
+    auto token = stored;
+    {
+        std::lock_guard tokenLock(token->mutex);
+        if (!token->complete && !token->draining) {
+            token->draining = true;
+            token->complete = false;
+            owner = true;
+        }
+    }
+    if (!owner) {
+        return token;
+    }
+    DrainState().disabled_dispatchers.insert(dispatcher);
+    auto entriesIt = entries_.find(dispatcher);
+    if (entriesIt != entries_.end()) {
+        AppendLiveGates(entriesIt->second.loaned_receive, gates);
+        entriesIt->second.loaned_receive.clear();
+    }
+    token->gates = gates;
+    return token;
+}
+void Controller::WaitForDrain(const std::shared_ptr<DrainToken>& token)
+{
+    std::vector<std::shared_ptr<LoanedReceiveGate>> sharedGates;
+    {
+        std::lock_guard tokenLock(token->mutex);
+        sharedGates = token->gates;
+    }
+    bool self = false;
+    for (const auto& gate : sharedGates) {
+        if (gate) {
+            gate->BeginDisable();
+        }
+        if (gate && gate->IsCurrentInvocation()) {
+            self = true;
+        }
+    }
+    if (self) {
+        return;
+    }
+    std::unique_lock tokenLock(token->mutex);
+    token->done.wait(tokenLock, [&token] { return token->complete; });
+    tokenLock.unlock();
+    for (auto& gate : sharedGates) {
+        if (gate) {
+            gate->WaitDisabled();
+        }
+    }
+}
 void Controller::DisableLoanedReceive(const void* dispatcher) noexcept
 {
     if (!Enabled()) {
@@ -1034,59 +1123,10 @@ void Controller::DisableLoanedReceive(const void* dispatcher) noexcept
     bool owner = false;
     {
         std::lock_guard lock(mutex_);
-        auto& stored = dispatcher_drains_[dispatcher];
-        if (!stored) {
-            stored = std::make_shared<DrainToken>();
-        }
-        token = stored;
-        {
-            std::lock_guard tokenLock(token->mutex);
-            if (!token->complete && !token->draining) {
-                token->draining = true;
-                token->complete = false;
-                owner = true;
-            }
-        }
-        if (owner) {
-            DrainState().disabled_dispatchers.insert(dispatcher);
-            auto entriesIt = entries_.find(dispatcher);
-            if (entriesIt != entries_.end()) {
-                for (auto& [_, entry] : entriesIt->second.loaned_receive) {
-                    if (auto gate = entry.gate.lock()) {
-                        gates.push_back(std::move(gate));
-                    }
-                }
-                entriesIt->second.loaned_receive.clear();
-            }
-            token->gates = gates;
-        }
+        token = ClaimDrainLocked(dispatcher, owner, gates);
     }
     if (!owner) {
-        std::vector<std::shared_ptr<LoanedReceiveGate>> sharedGates;
-        {
-            std::lock_guard tokenLock(token->mutex);
-            sharedGates = token->gates;
-        }
-        bool self = false;
-        for (const auto& gate : sharedGates) {
-            if (gate) {
-                gate->BeginDisable();
-            }
-            if (gate && gate->IsCurrentInvocation()) {
-                self = true;
-            }
-        }
-        if (self) {
-            return;
-        }
-        std::unique_lock tokenLock(token->mutex);
-        token->done.wait(tokenLock, [&token] { return token->complete; });
-        tokenLock.unlock();
-        for (auto& gate : sharedGates) {
-            if (gate) {
-                gate->WaitDisabled();
-            }
-        }
+        WaitForDrain(token);
         return;
     }
     DisableGates(gates);

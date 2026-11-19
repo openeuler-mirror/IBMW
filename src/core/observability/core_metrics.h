@@ -187,6 +187,8 @@ private:
     void ResetReporterLocked();
     void DestroyReporter() noexcept;
     void AppendReporterJsonlLocked(std::ostringstream&, uint64_t&) const;
+    void AppendLoanJsonlLocked(std::ostringstream& out, uint64_t& sequence) const;
+    void AppendDriverJsonlLocked(std::ostringstream& out, uint64_t& sequence) const;
     size_t ReporterStorageSizeLocked() const noexcept;
     std::unordered_map<std::string, LogicalSlot*> logical_;
     std::unordered_map<std::string, DriverSlot*> drivers_;
@@ -355,6 +357,18 @@ private:
         bool complete = false;
         std::vector<std::shared_ptr<LoanedReceiveGate>> gates;
     };
+    void RollbackRegistrationLocked(const void* dispatcher,
+                                    const std::vector<const transport::TransportDriver*>& addedLoanDrivers,
+                                    const Registry::RegistrationMark& registryMark, size_t entryStorageMark);
+    std::unique_ptr<MetricsEntry> CreateEntryLocked(std::string_view pkg, std::string_view module,
+                                                    std::string_view topic, std::string_view type,
+                                                    const std::vector<transport::TransportDriver*>& drivers,
+                                                    std::vector<const transport::TransportDriver*>& addedLoanDrivers);
+    bool InsertEntryLocked(Entries& values, const Key& frameworkKey, const transport::SendTypeWrapper* wrapper,
+                           MetricsEntry* entryPtr);
+    std::shared_ptr<DrainToken> ClaimDrainLocked(const void* dispatcher, bool& owner,
+                                                 std::vector<std::shared_ptr<LoanedReceiveGate>>& gates);
+    static void WaitForDrain(const std::shared_ptr<DrainToken>& token);
     mutable std::mutex mutex_;
     Runtime runtime_;
     std::unordered_map<const void*, Entries> entries_;

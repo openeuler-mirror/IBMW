@@ -566,6 +566,35 @@ TEST_F(CoreMetrics, SelfShutdownWaitsForOtherInvocationButNotItself)
     EXPECT_EQ(releases.load(), 3);
 }
 
+// A receive callback that stays inside the gate until Release() is called.
+struct HeldCallback {
+    std::mutex mutex;
+    std::condition_variable state;
+    bool entered = false;
+    bool permitExit = false;
+
+    void EnterAndHold()
+    {
+        std::unique_lock lock(mutex);
+        entered = true;
+        state.notify_all();
+        state.wait(lock, [this] { return permitExit; });
+    }
+    void WaitEntered()
+    {
+        std::unique_lock lock(mutex);
+        state.wait(lock, [this] { return entered; });
+    }
+    void Release()
+    {
+        {
+            std::lock_guard lock(mutex);
+            permitExit = true;
+        }
+        state.notify_all();
+    }
+};
+
 TEST_F(CoreMetrics, ConcurrentExternalShutdownsBothWaitForCallbackExit)
 {
     ASSERT_EQ(setenv("IBMW_CORE_METRICS", "counters", 1), 0);
@@ -577,30 +606,20 @@ TEST_F(CoreMetrics, ConcurrentExternalShutdownsBothWaitForCallbackExit)
     auto gate = std::make_shared<ConcurrentReceiveGate>();
     ASSERT_NE(controller.RegisterLoanedReceive(dispatcher, registration, "external", "Frame", "driver", gate), nullptr);
 
-    std::mutex callbackMutex;
-    std::condition_variable callbackState;
-    bool callbackEntered = false;
-    bool permitCallbackExit = false;
+    HeldCallback held;
     std::atomic_int callbacks{0};
     std::atomic_int releases{0};
     std::atomic_int disablesReturned{0};
     TwoPartyBarrier secondStarted;
-    std::thread callback(
-        [&gate, &callbacks, &callbackMutex, &callbackEntered, &callbackState, &releases, &permitCallbackExit] {
-            gate->Invoke(
-                [&callbacks, &callbackMutex, &callbackEntered, &callbackState, &permitCallbackExit] {
-                    ++callbacks;
-                    std::unique_lock lock(callbackMutex);
-                    callbackEntered = true;
-                    callbackState.notify_all();
-                    callbackState.wait(lock, [&permitCallbackExit] { return permitCallbackExit; });
-                },
-                [&releases] { ++releases; });
-        });
-    {
-        std::unique_lock lock(callbackMutex);
-        callbackState.wait(lock, [&callbackEntered] { return callbackEntered; });
-    }
+    std::thread callback([&gate, &callbacks, &held, &releases] {
+        gate->Invoke(
+            [&callbacks, &held] {
+                ++callbacks;
+                held.EnterAndHold();
+            },
+            [&releases] { ++releases; });
+    });
+    held.WaitEntered();
     std::thread first([&controller, &dispatcher, &disablesReturned] {
         controller.DisableLoanedReceive(dispatcher);
         ++disablesReturned;
@@ -613,11 +632,7 @@ TEST_F(CoreMetrics, ConcurrentExternalShutdownsBothWaitForCallbackExit)
     secondStarted.ArriveAndWait();
     gate->WaitForWaiters(1);
     EXPECT_EQ(disablesReturned.load(), 0);
-    {
-        std::lock_guard lock(callbackMutex);
-        permitCallbackExit = true;
-    }
-    callbackState.notify_all();
+    held.Release();
     callback.join();
     first.join();
     second.join();
