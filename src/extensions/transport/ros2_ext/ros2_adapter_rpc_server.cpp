@@ -26,6 +26,25 @@
 
 namespace ibmw::extensions::ros2_extension {
 
+namespace {
+// Context is a flat array of key, value strings.
+constexpr size_t META_STRINGS_PER_ENTRY = 2;
+
+// Reads the context of a wrapper request; a leading "ibmw-timeout" entry is the call timeout.
+void ReadWrapperContext(const ros2_ext_proto::srv::RosRpcWrapper::Request& wrapperReq, ibmw::rpc::Context& ctx)
+{
+    for (size_t ii = 0; ii + 1 < wrapperReq.context.size(); ii += META_STRINGS_PER_ENTRY) {
+        const auto& key = wrapperReq.context[ii];
+        const auto& val = wrapperReq.context[ii + 1];
+        if (ii == 0 && key == "ibmw-timeout") {
+            ctx.SetTimeout(std::chrono::nanoseconds(std::stoll(val)));
+            continue;
+        }
+        ctx.SetMetaValue(key, val);
+    }
+}
+} // namespace
+
 Ros2AdapterServer::Ros2AdapterServer(const std::shared_ptr<rcl_node_t>& nodeHandle,
                                      const runtime::core::service::ServiceFuncWrapper& serviceFuncWrapper,
                                      const std::string& realRos2FuncName, const rclcpp::QoS& qos)
@@ -198,17 +217,7 @@ void Ros2AdapterWrapperServer::handle_request(std::shared_ptr<rmw_request_id_t> 
     // Get fields
     auto& wrapperReq = *(static_cast<ros2_ext_proto::srv::RosRpcWrapper::Request*>(request.get()));
 
-    // Context is a flat array of key, value strings.
-    constexpr size_t metaStringsPerEntry = 2;
-    for (size_t ii = 0; ii + 1 < wrapperReq.context.size(); ii += metaStringsPerEntry) {
-        const auto& key = wrapperReq.context[ii];
-        const auto& val = wrapperReq.context[ii + 1];
-        if (ii == 0 && key == "ibmw-timeout") {
-            ctxPtr->SetTimeout(std::chrono::nanoseconds(std::stoll(val)));
-            continue;
-        }
-        ctxPtr->SetMetaValue(key, val);
-    }
+    ReadWrapperContext(wrapperReq, *ctxPtr);
 
     ctxPtr->SetMetaValue(IBMW_RPC_CONTEXT_KEY_SERIALIZATION_TYPE, wrapperReq.serialization_type);
 
@@ -242,50 +251,57 @@ void Ros2AdapterWrapperServer::handle_request(std::shared_ptr<rmw_request_id_t> 
     serviceInvokeWrapperPtr->callback = [this, serviceInvokeWrapperPtr, ctxPtr, serviceReqPtr, serviceRspPtr,
                                          serializationType{std::move(wrapperReq.serialization_type)},
                                          requestHeader](ibmw::rpc::Status status) {
-        MW_TRACE("Handle ros2 req completed, func name '{}', seq num '{}'", service_func_wrapper_.info.func_name,
-                 requestHeader->sequence_number);
-
-        if (!status.OK()) [[unlikely]] {
-            // If the code is not suc, then deserialization is not necessary
-            ReturnRspWithStatusCode(requestHeader, status.Code());
-            return;
-        }
-
-        // service rsp serialization
-        auto bufferArrayViewPtr =
-            ibmw::runtime::core::service::TrySerializeRspWithCache(*serviceInvokeWrapperPtr, serializationType);
-        if (!bufferArrayViewPtr) [[unlikely]] {
-            ReturnRspWithStatusCode(requestHeader, IBMW_RPC_STATUS_SVR_SERIALIZATION_FAILED);
-            return;
-        }
-
-        const auto* bufferArrayData = bufferArrayViewPtr->Data();
-        const size_t bufferArrayLen = bufferArrayViewPtr->Size();
-        size_t rspSize = bufferArrayViewPtr->BufferSize();
-
-        auto wrapperRspPtr = std::make_shared<ros2_ext_proto::srv::RosRpcWrapper::Response>();
-        wrapperRspPtr->code = 0;
-        wrapperRspPtr->serialization_type = serializationType;
-        wrapperRspPtr->data.resize(rspSize);
-
-        auto* curPos = wrapperRspPtr->data.data();
-        for (size_t ii = 0; ii < bufferArrayLen; ++ii) {
-            std::copy_n(static_cast<const uint8_t*>(bufferArrayData[ii].data), bufferArrayData[ii].len, curPos);
-            curPos += bufferArrayData[ii].len;
-        }
-
-        // Send rsp
-        rcl_ret_t ret = rcl_send_response(service_handle_.get(), requestHeader.get(), wrapperRspPtr.get());
-
-        if (ret != RCL_RET_OK) {
-            MW_WARN("Send ros2 rsp failed, func name '{}', err info: {}", service_func_wrapper_.info.func_name,
-                    rcl_get_error_string().str);
-            rcl_reset_error();
-        }
+        SendWrapperResult(status, *serviceInvokeWrapperPtr, serializationType, requestHeader);
     };
 
     // Call service rpc
     service_func_wrapper_.service_func(serviceInvokeWrapperPtr);
+}
+
+void Ros2AdapterWrapperServer::SendWrapperResult(ibmw::rpc::Status status,
+                                                 runtime::core::service::ServiceMessageFrame& serviceFrame,
+                                                 const std::string& serializationType,
+                                                 const std::shared_ptr<rmw_request_id_t>& requestHeader)
+{
+    MW_TRACE("Handle ros2 req completed, func name '{}', seq num '{}'", service_func_wrapper_.info.func_name,
+             requestHeader->sequence_number);
+
+    if (!status.OK()) [[unlikely]] {
+        // If the code is not suc, then deserialization is not necessary
+        ReturnRspWithStatusCode(requestHeader, status.Code());
+        return;
+    }
+
+    // service rsp serialization
+    auto bufferArrayViewPtr = ibmw::runtime::core::service::TrySerializeRspWithCache(serviceFrame, serializationType);
+    if (!bufferArrayViewPtr) [[unlikely]] {
+        ReturnRspWithStatusCode(requestHeader, IBMW_RPC_STATUS_SVR_SERIALIZATION_FAILED);
+        return;
+    }
+
+    const auto* bufferArrayData = bufferArrayViewPtr->Data();
+    const size_t bufferArrayLen = bufferArrayViewPtr->Size();
+    size_t rspSize = bufferArrayViewPtr->BufferSize();
+
+    auto wrapperRspPtr = std::make_shared<ros2_ext_proto::srv::RosRpcWrapper::Response>();
+    wrapperRspPtr->code = 0;
+    wrapperRspPtr->serialization_type = serializationType;
+    wrapperRspPtr->data.resize(rspSize);
+
+    auto* curPos = wrapperRspPtr->data.data();
+    for (size_t ii = 0; ii < bufferArrayLen; ++ii) {
+        std::copy_n(static_cast<const uint8_t*>(bufferArrayData[ii].data), bufferArrayData[ii].len, curPos);
+        curPos += bufferArrayData[ii].len;
+    }
+
+    // Send rsp
+    rcl_ret_t ret = rcl_send_response(service_handle_.get(), requestHeader.get(), wrapperRspPtr.get());
+
+    if (ret != RCL_RET_OK) {
+        MW_WARN("Send ros2 rsp failed, func name '{}', err info: {}", service_func_wrapper_.info.func_name,
+                rcl_get_error_string().str);
+        rcl_reset_error();
+    }
 }
 
 void Ros2AdapterWrapperServer::ReturnRspWithStatusCode(const std::shared_ptr<rmw_request_id_t>& requestHeader,

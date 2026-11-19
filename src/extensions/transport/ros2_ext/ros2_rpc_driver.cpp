@@ -16,6 +16,7 @@
 #include "ros2_ext/ros2_rpc_driver.h"
 
 #include <regex>
+#include <type_traits>
 
 #include "cpp/service/rpc_handle.h"
 #include "cpp/service/rpc_status.h"
@@ -348,6 +349,114 @@ std::string Ros2RpcDriver::GetRemappedFuncName(const std::string& inputString, c
     }
 }
 
+namespace {
+// The first options entry whose func_name pattern matches the function, with or without its prefix.
+template <typename FuncOptions>
+auto FindFuncOption(const std::vector<FuncOptions>& funcOptions, const std::string& funcName)
+{
+    return std::find_if(funcOptions.begin(), funcOptions.end(), [&funcName](const FuncOptions& funcOption) {
+        try {
+            auto realFuncName = std::string(rpc::GetFuncNameWithoutPrefix(funcName));
+            return std::regex_match(funcName.begin(), funcName.end(),
+                                    std::regex(funcOption.func_name, std::regex::ECMAScript)) ||
+                   std::regex_match(realFuncName.begin(), realFuncName.end(),
+                                    std::regex(funcOption.func_name, std::regex::ECMAScript));
+        } catch (const std::exception& e) {
+            MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}", funcOption.func_name, funcName,
+                    e.what());
+            return false;
+        }
+    });
+}
+
+// Hands the call to the registered client of `clientKey` once its service is ready.
+template <typename ClientMap>
+void CallClient(const ClientMap& clientMap, const std::string& clientKey,
+                const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& clientCallWrapperPtr)
+{
+    const auto& info = clientCallWrapperPtr->info;
+    auto finditr = clientMap.find(clientKey);
+    if (finditr == clientMap.end()) {
+        MW_WARN("Client '{}' unregistered in ros2 service driver, module '{}', lib path '{}'", info.func_name,
+                info.module_name, info.pkg_path);
+
+        CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
+        return;
+    }
+
+    if (!(finditr->second->service_is_ready())) {
+        MW_WARN("Ros2 service '{}' not ready, module '{}', lib path '{}'", info.func_name, info.module_name,
+                info.pkg_path);
+
+        CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
+        return;
+    }
+
+    finditr->second->Call(clientCallWrapperPtr);
+}
+} // namespace
+
+template <typename Server, typename ServerMap>
+bool Ros2RpcDriver::AddServer(ServerMap& serverMap,
+                              const runtime::core::service::ServiceFuncWrapper& serviceFuncWrapper,
+                              const std::string& serverKey, const std::string& remappedFuncName, bool encodeName,
+                              const rclcpp::QoS& qos)
+{
+    const auto& info = serviceFuncWrapper.info;
+    if (serverMap.find(serverKey) != serverMap.end()) {
+        MW_WARN("Service '{}' is registered repeatedly in ros2 service driver, module '{}', lib path '{}'",
+                info.func_name, info.module_name, info.pkg_path);
+        return false;
+    }
+
+    auto ros2FuncName = GetRealRosFuncName(remappedFuncName, encodeName);
+
+    auto serverPtr = std::make_shared<Server>(ros2_node_ptr_->get_node_base_interface()->get_shared_rcl_node_handle(),
+                                              serviceFuncWrapper, ros2FuncName, qos);
+    ros2_node_ptr_->get_node_services_interface()->add_service(
+        std::dynamic_pointer_cast<rclcpp::ServiceBase>(serverPtr), nullptr);
+
+    serverMap.emplace(serverKey, serverPtr);
+
+    MW_INFO("Service '{}' is registered to ros2 service driver, module '{}', ros2 func name is '{}'", info.func_name,
+            info.module_name, ros2FuncName);
+
+    return true;
+}
+
+template <typename Client, typename ClientMap>
+bool Ros2RpcDriver::AddClient(ClientMap& clientMap, const runtime::core::service::ClientFuncWrapper& clientFuncWrapper,
+                              const std::string& clientKey, const std::string& remappedFuncName, bool encodeName,
+                              const rclcpp::QoS& qos)
+{
+    const auto& info = clientFuncWrapper.info;
+    if (clientMap.find(clientKey) != clientMap.end()) {
+        MW_WARN("Client '{}' is registered repeatedly in ros2 service driver, module '{}', lib path '{}'",
+                info.func_name, info.module_name, info.pkg_path);
+        return false;
+    }
+
+    auto ros2FuncName = GetRealRosFuncName(remappedFuncName, encodeName);
+
+    auto clientPtr = std::make_shared<Client>(ros2_node_ptr_->get_node_base_interface().get(),
+                                              ros2_node_ptr_->get_node_graph_interface(), clientFuncWrapper,
+                                              ros2FuncName, qos, timeout_executor_);
+    ros2_node_ptr_->get_node_services_interface()->add_client(std::dynamic_pointer_cast<rclcpp::ClientBase>(clientPtr),
+                                                              nullptr);
+
+    clientMap.emplace(clientKey, clientPtr);
+
+    if constexpr (std::is_same_v<Client, Ros2AdapterClient>) {
+        MW_INFO("Client '{}' is registered to ros2 service driver, module '{}', ros2 func name is '{}'", info.func_name,
+                info.module_name, ros2FuncName);
+    } else {
+        MW_INFO("Client '{}' is registered to ros2 service driver, ros2 func name is '{}'", info.func_name,
+                ros2FuncName);
+    }
+
+    return true;
+}
+
 bool Ros2RpcDriver::RegisterServiceFunc(const runtime::core::service::ServiceFuncWrapper& serviceFuncWrapper) noexcept
 {
     try {
@@ -365,21 +474,7 @@ bool Ros2RpcDriver::RegisterServiceFunc(const runtime::core::service::ServiceFun
         std::string remappedFuncName = info.func_name;
         bool useRemappedRos2Name = false;
 
-        auto findOption =
-            std::find_if(options_.servers_options.begin(), options_.servers_options.end(),
-                         [funcName = info.func_name](const Options::ServerOptions& serviceOption) {
-                             try {
-                                 auto realFuncName = std::string(rpc::GetFuncNameWithoutPrefix(funcName));
-                                 return std::regex_match(funcName.begin(), funcName.end(),
-                                                         std::regex(serviceOption.func_name, std::regex::ECMAScript)) ||
-                                        std::regex_match(realFuncName.begin(), realFuncName.end(),
-                                                         std::regex(serviceOption.func_name, std::regex::ECMAScript));
-                             } catch (const std::exception& e) {
-                                 MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}",
-                                         serviceOption.func_name, funcName, e.what());
-                                 return false;
-                             }
-                         });
+        auto findOption = FindFuncOption(options_.servers_options, info.func_name);
 
         if (findOption != options_.servers_options.end()) {
             qos = GetQos(findOption->qos);
@@ -391,49 +486,13 @@ bool Ros2RpcDriver::RegisterServiceFunc(const runtime::core::service::ServiceFun
 
         // Messages with ros2 type prefix
         if (CheckRosFunc(info.func_name)) {
-            if (ros2_adapter_server_map_.find(serverKey) != ros2_adapter_server_map_.end()) {
-                MW_WARN("Service '{}' is registered repeatedly in ros2 service driver, module '{}', lib path '{}'",
-                        info.func_name, info.module_name, info.pkg_path);
-                return false;
-            }
-
-            auto ros2FuncName = GetRealRosFuncName(remappedFuncName, !useRemappedRos2Name);
-
-            auto ros2AdapterServerPtr = std::make_shared<Ros2AdapterServer>(
-                ros2_node_ptr_->get_node_base_interface()->get_shared_rcl_node_handle(), serviceFuncWrapper,
-                ros2FuncName, qos);
-            ros2_node_ptr_->get_node_services_interface()->add_service(
-                std::dynamic_pointer_cast<rclcpp::ServiceBase>(ros2AdapterServerPtr), nullptr);
-
-            ros2_adapter_server_map_.emplace(serverKey, ros2AdapterServerPtr);
-
-            MW_INFO("Service '{}' is registered to ros2 service driver, module '{}', ros2 func name is '{}'",
-                    info.func_name, info.module_name, ros2FuncName);
-
-            return true;
+            return AddServer<Ros2AdapterServer>(ros2_adapter_server_map_, serviceFuncWrapper, serverKey,
+                                                remappedFuncName, !useRemappedRos2Name, qos);
         }
 
         // Messages without ros2 type prefix
-        if (ros2_adapter_wrapper_server_map_.find(serverKey) != ros2_adapter_wrapper_server_map_.end()) {
-            MW_WARN("Service '{}' is registered repeatedly in ros2 service driver, module '{}', lib path '{}'",
-                    info.func_name, info.module_name, info.pkg_path);
-            return false;
-        }
-
-        auto ros2FuncName = GetRealRosFuncName(remappedFuncName, !useRemappedRos2Name);
-
-        auto ros2AdapterWrapperServerPtr = std::make_shared<Ros2AdapterWrapperServer>(
-            ros2_node_ptr_->get_node_base_interface()->get_shared_rcl_node_handle(), serviceFuncWrapper, ros2FuncName,
-            qos);
-        ros2_node_ptr_->get_node_services_interface()->add_service(
-            std::dynamic_pointer_cast<rclcpp::ServiceBase>(ros2AdapterWrapperServerPtr), nullptr);
-
-        ros2_adapter_wrapper_server_map_.emplace(serverKey, ros2AdapterWrapperServerPtr);
-
-        MW_INFO("Service '{}' is registered to ros2 service driver, module '{}', ros2 func name is '{}'",
-                info.func_name, info.module_name, ros2FuncName);
-
-        return true;
+        return AddServer<Ros2AdapterWrapperServer>(ros2_adapter_wrapper_server_map_, serviceFuncWrapper, serverKey,
+                                                   remappedFuncName, !useRemappedRos2Name, qos);
     } catch (const std::exception& e) {
         MW_ERROR("{}", e.what());
         return false;
@@ -456,21 +515,7 @@ bool Ros2RpcDriver::RegisterClientFunc(const runtime::core::service::ClientFuncW
         std::string remappedFuncName = info.func_name;
         bool useRemappedRos2Name = false;
 
-        auto findOption =
-            std::find_if(options_.clients_options.begin(), options_.clients_options.end(),
-                         [funcName = info.func_name](const Options::ClientOptions& clientOption) {
-                             try {
-                                 auto realFuncName = std::string(rpc::GetFuncNameWithoutPrefix(funcName));
-                                 return std::regex_match(funcName.begin(), funcName.end(),
-                                                         std::regex(clientOption.func_name, std::regex::ECMAScript)) ||
-                                        std::regex_match(realFuncName.begin(), realFuncName.end(),
-                                                         std::regex(clientOption.func_name, std::regex::ECMAScript));
-                             } catch (const std::exception& e) {
-                                 MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}",
-                                         clientOption.func_name, funcName, e.what());
-                                 return false;
-                             }
-                         });
+        auto findOption = FindFuncOption(options_.clients_options, info.func_name);
 
         if (findOption != options_.clients_options.end()) {
             qos = GetQos(findOption->qos);
@@ -482,49 +527,13 @@ bool Ros2RpcDriver::RegisterClientFunc(const runtime::core::service::ClientFuncW
 
         // Messages with ros2 type prefix
         if (CheckRosFunc(info.func_name)) {
-            if (ros2_adapter_client_map_.find(clientKey) != ros2_adapter_client_map_.end()) {
-                MW_WARN("Client '{}' is registered repeatedly in ros2 service driver, module '{}', lib path '{}'",
-                        info.func_name, info.module_name, info.pkg_path);
-                return false;
-            }
-
-            auto ros2FuncName = GetRealRosFuncName(remappedFuncName, !useRemappedRos2Name);
-
-            auto ros2AdapterClientPtr = std::make_shared<Ros2AdapterClient>(
-                ros2_node_ptr_->get_node_base_interface().get(), ros2_node_ptr_->get_node_graph_interface(),
-                clientFuncWrapper, ros2FuncName, qos, timeout_executor_);
-            ros2_node_ptr_->get_node_services_interface()->add_client(
-                std::dynamic_pointer_cast<rclcpp::ClientBase>(ros2AdapterClientPtr), nullptr);
-
-            ros2_adapter_client_map_.emplace(clientKey, ros2AdapterClientPtr);
-
-            MW_INFO("Client '{}' is registered to ros2 service driver, module '{}', ros2 func name is '{}'",
-                    info.func_name, info.module_name, ros2FuncName);
-
-            return true;
+            return AddClient<Ros2AdapterClient>(ros2_adapter_client_map_, clientFuncWrapper, clientKey,
+                                                remappedFuncName, !useRemappedRos2Name, qos);
         }
 
         // Messages without ros2 type prefix
-        if (ros2_adapter_wrapper_client_map_.find(clientKey) != ros2_adapter_wrapper_client_map_.end()) {
-            MW_WARN("Client '{}' is registered repeatedly in ros2 service driver, module '{}', lib path '{}'",
-                    info.func_name, info.module_name, info.pkg_path);
-            return false;
-        }
-
-        auto ros2FuncName = GetRealRosFuncName(remappedFuncName, !useRemappedRos2Name);
-
-        auto ros2AdapterWrapperClientPtr = std::make_shared<Ros2AdapterWrapperClient>(
-            ros2_node_ptr_->get_node_base_interface().get(), ros2_node_ptr_->get_node_graph_interface(),
-            clientFuncWrapper, ros2FuncName, qos, timeout_executor_);
-        ros2_node_ptr_->get_node_services_interface()->add_client(
-            std::dynamic_pointer_cast<rclcpp::ClientBase>(ros2AdapterWrapperClientPtr), nullptr);
-
-        ros2_adapter_wrapper_client_map_.emplace(clientKey, ros2AdapterWrapperClientPtr);
-
-        MW_INFO("Client '{}' is registered to ros2 service driver, ros2 func name is '{}'", info.func_name,
-                ros2FuncName);
-
-        return true;
+        return AddClient<Ros2AdapterWrapperClient>(ros2_adapter_wrapper_client_map_, clientFuncWrapper, clientKey,
+                                                   remappedFuncName, !useRemappedRos2Name, qos);
     } catch (const std::exception& e) {
         MW_ERROR("{}", e.what());
         return false;
@@ -567,13 +576,10 @@ void Ros2RpcDriver::Call(
         auto toAddr = clientCallWrapperPtr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_TO_ADDR);
         if (!toAddr.empty()) {
             auto url = util::ParseUrl<std::string_view>(toAddr);
-            if (url) {
-                if (url->protocol != Name()) [[unlikely]] {
-                    MW_WARN("Invalid addr: {}", toAddr);
-                    CallResultCallback(*clientCallWrapperPtr,
-                                       ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
-                    return;
-                }
+            if (url && url->protocol != Name()) [[unlikely]] {
+                MW_WARN("Invalid addr: {}", toAddr);
+                CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
+                return;
             }
         }
 
@@ -581,46 +587,12 @@ void Ros2RpcDriver::Call(
 
         // Messages with ros2 type prefix
         if (CheckRosFunc(info.func_name)) {
-            auto finditr = ros2_adapter_client_map_.find(clientKey);
-            if (finditr == ros2_adapter_client_map_.end()) {
-                MW_WARN("Client '{}' unregistered in ros2 service driver, module '{}', lib path '{}'", info.func_name,
-                        info.module_name, info.pkg_path);
-
-                CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
-                return;
-            }
-
-            if (!(finditr->second->service_is_ready())) {
-                MW_WARN("Ros2 service '{}' not ready, module '{}', lib path '{}'", info.func_name, info.module_name,
-                        info.pkg_path);
-
-                CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
-                return;
-            }
-
-            finditr->second->Call(clientCallWrapperPtr);
+            CallClient(ros2_adapter_client_map_, clientKey, clientCallWrapperPtr);
             return;
         }
 
         // Messages without ros2 type prefix
-        auto finditr = ros2_adapter_wrapper_client_map_.find(clientKey);
-        if (finditr == ros2_adapter_wrapper_client_map_.end()) {
-            MW_WARN("Client '{}' unregistered in ros2 service driver, module '{}', lib path '{}'", info.func_name,
-                    info.module_name, info.pkg_path);
-
-            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
-            return;
-        }
-
-        if (!(finditr->second->service_is_ready())) {
-            MW_WARN("Ros2 service '{}' not ready, module '{}', lib path '{}'", info.func_name, info.module_name,
-                    info.pkg_path);
-
-            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
-            return;
-        }
-
-        finditr->second->Call(clientCallWrapperPtr);
+        CallClient(ros2_adapter_wrapper_client_map_, clientKey, clientCallWrapperPtr);
     } catch (const std::exception& e) {
         MW_ERROR("{}", e.what());
     }

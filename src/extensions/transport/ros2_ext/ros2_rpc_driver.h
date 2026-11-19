@@ -155,6 +155,14 @@ private:
 
 private:
     rclcpp::QoS GetQos(const Options::QosOptions& qosOption);
+    template <typename Server, typename ServerMap>
+    bool AddServer(ServerMap& serverMap, const runtime::core::service::ServiceFuncWrapper& serviceFuncWrapper,
+                   const std::string& serverKey, const std::string& remappedFuncName, bool encodeName,
+                   const rclcpp::QoS& qos);
+    template <typename Client, typename ClientMap>
+    bool AddClient(ClientMap& clientMap, const runtime::core::service::ClientFuncWrapper& clientFuncWrapper,
+                   const std::string& clientKey, const std::string& remappedFuncName, bool encodeName,
+                   const rclcpp::QoS& qos);
 
 private:
     enum class State : uint32_t {

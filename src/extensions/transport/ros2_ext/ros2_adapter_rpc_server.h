@@ -56,6 +56,10 @@ public:
     void Shutdown() { run_flag_.store(false); }
 
 private:
+    // Serializes the result of a call and sends it as the wrapper response.
+    void SendWrapperResult(ibmw::rpc::Status status, runtime::core::service::ServiceMessageFrame& serviceFrame,
+                           const std::string& serializationType,
+                           const std::shared_ptr<rmw_request_id_t>& requestHeader);
     void ReturnRspWithStatusCode(const std::shared_ptr<rmw_request_id_t>& requestHeader, uint32_t code);
 
 private:

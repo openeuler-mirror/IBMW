@@ -102,6 +102,37 @@ Ros2Extension::Ros2Extension()
     SetExtensionLogger(&g_logger);
 }
 
+namespace {
+// Creates the executor named by executor_type.
+std::shared_ptr<rclcpp::Executor> CreateExecutor(const Ros2Extension::Options& options,
+                                                 const rclcpp::ExecutorOptions& executorOptions)
+{
+    if (options.executor_type == "SingleThreaded") {
+        return std::make_shared<rclcpp::executors::SingleThreadedExecutor>(executorOptions);
+    }
+    if (options.executor_type == "StaticSingleThreaded") {
+        return std::make_shared<rclcpp::executors::StaticSingleThreadedExecutor>(executorOptions);
+    }
+    if (options.executor_type == "MultiThreaded") {
+        return std::make_shared<rclcpp::executors::MultiThreadedExecutor>(executorOptions, options.executor_thread_num);
+    }
+    if (options.executor_type == "EventsExecutor") {
+#if RCLCPP_VERSION_MAJOR == 16
+        // Humble: use irobot events_executor
+        return std::make_shared<rclcpp::executors::EventsExecutor>(std::make_unique<LockFreeEventsQueue>(), false,
+                                                                   executorOptions);
+#elif RCLCPP_VERSION_MAJOR == 28
+        // Jazzy: use system events_executor in experimental namespace
+        return std::make_shared<rclcpp::experimental::executors::EventsExecutor>(
+            std::make_unique<LockFreeEventsQueue>(), false, executorOptions);
+#else
+        return nullptr;
+#endif
+    }
+    MW_THROW("Invalid ros2 executor_type '{}'.", options.executor_type);
+}
+} // namespace
+
 bool Ros2Extension::OnInit(runtime::core::Engine* corePtr)
 {
     YAML::Node extensionOptionsNode = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
@@ -124,26 +155,7 @@ bool Ros2Extension::OnInit(runtime::core::Engine* corePtr)
     rclcpp::ExecutorOptions executorOptions;
     executorOptions.context = ros2_context_;
 
-    if (options_.executor_type == "SingleThreaded") {
-        ros2_node_executor_ptr_ = std::make_shared<rclcpp::executors::SingleThreadedExecutor>(executorOptions);
-    } else if (options_.executor_type == "StaticSingleThreaded") {
-        ros2_node_executor_ptr_ = std::make_shared<rclcpp::executors::StaticSingleThreadedExecutor>(executorOptions);
-    } else if (options_.executor_type == "MultiThreaded") {
-        ros2_node_executor_ptr_ =
-            std::make_shared<rclcpp::executors::MultiThreadedExecutor>(executorOptions, options_.executor_thread_num);
-    } else if (options_.executor_type == "EventsExecutor") {
-#if RCLCPP_VERSION_MAJOR == 16
-        // Humble: use irobot events_executor
-        ros2_node_executor_ptr_ = std::make_shared<rclcpp::executors::EventsExecutor>(
-            std::make_unique<LockFreeEventsQueue>(), false, executorOptions);
-#elif RCLCPP_VERSION_MAJOR == 28
-        // Jazzy: use system events_executor in experimental namespace
-        ros2_node_executor_ptr_ = std::make_shared<rclcpp::experimental::executors::EventsExecutor>(
-            std::make_unique<LockFreeEventsQueue>(), false, executorOptions);
-#endif
-    } else {
-        MW_THROW("Invalid ros2 executor_type '{}'.", options_.executor_type);
-    }
+    ros2_node_executor_ptr_ = CreateExecutor(options_, executorOptions);
 
     ros2_node_executor_ptr_->add_node(ros2_node_ptr_);
 

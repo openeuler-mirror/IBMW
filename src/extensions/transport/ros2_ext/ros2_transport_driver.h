@@ -17,6 +17,7 @@
 
 #include <memory>
 #include <numeric>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -102,6 +103,21 @@ public:
 private:
     static bool CheckRosMsg(std::string_view msgType) { return msgType.starts_with("ros2:"); }
     rclcpp::QoS GetQos(const Options::QosOptions& qosOption);
+
+    struct Key;
+    void FindRos2EndpointQos(const Key& key, bool publisher, std::optional<rmw_qos_profile_t>& qos,
+                             std::string& wireTopic) const;
+    void FindWrappedEndpointQos(const std::string& name, bool publisher, std::optional<rmw_qos_profile_t>& qos,
+                                std::string& wireTopic) const;
+    bool RegisterRos2Publisher(const runtime::core::transport::TransportInfo& info, const rclcpp::QoS& qos,
+                               bool useSerialized);
+    bool SubscribeRos2Type(const runtime::core::transport::MessageHandlerWrapper& messageHandler,
+                           const rclcpp::QoS& qos, bool useSerialized);
+    bool SubscribeWrapped(const runtime::core::transport::MessageHandlerWrapper& messageHandler,
+                          const rclcpp::QoS& qos);
+    void DispatchWrappedMessage(runtime::core::transport::MessageHandlerTool& msgHandlerTool,
+                                const ros2_ext_proto::msg::RosMsgWrapper& wrapperMsg);
+    void PublishRos2Msg(runtime::core::transport::MessageFrame& msgWrapper);
 
 private:
     enum class State : uint32_t {

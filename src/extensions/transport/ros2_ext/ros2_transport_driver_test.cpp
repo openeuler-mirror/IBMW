@@ -26,22 +26,84 @@ namespace ibmw::extensions::ros2_extension {
 namespace {
 using namespace std::chrono_literals;
 
-TEST(Ros2SerializedCaptureTest, DynamicSubscriptionRetainsPayloadAndDrainsBeforeDetach)
+// A DDS domain of its own, apart from other tests on the host.
+constexpr size_t TEST_DOMAIN_ID = 83;
+constexpr auto SPIN_INTERVAL = 2ms;
+// How long the subscription is given to receive a first sample, and how often one is published meanwhile.
+constexpr auto FIRST_SAMPLE_TIMEOUT = 5s;
+constexpr auto REPUBLISH_INTERVAL = 30ms;
+
+std::shared_ptr<rclcpp::Context> StartTestContext()
 {
     auto context = std::make_shared<rclcpp::Context>();
     rclcpp::InitOptions init;
-    init.set_domain_id(83);
+    init.set_domain_id(TEST_DOMAIN_ID);
     init.shutdown_on_signal = false;
     context->init(0, nullptr, init);
-    auto node = std::make_shared<rclcpp::Node>("ibmw_capture_test", rclcpp::NodeOptions().context(context));
+    return context;
+}
+
+rclcpp::ExecutorOptions ExecutorOptionsOf(const std::shared_ptr<rclcpp::Context>& context)
+{
     rclcpp::ExecutorOptions executorOptions;
     executorOptions.context = context;
-    rclcpp::executors::SingleThreadedExecutor executor(executorOptions);
-    executor.add_node(node);
-    Ros2TransportDriver driver;
+    return executorOptions;
+}
+
+void StartDriver(Ros2TransportDriver& driver, const std::shared_ptr<rclcpp::Node>& node)
+{
     driver.SetNodePtr(node);
     driver.Initialize(YAML::Node(YAML::NodeType::Map));
     driver.Start();
+}
+
+runtime::core::transport::SerializedSubscriberOptionsV2 StringSubscriberOptions(const std::string& topic)
+{
+    return {.topic = {.topic = topic, .msg_type = "ros2:std_msgs/msg/String", .serialization_type = "ros2"},
+            .requested_qos = {.policies = {{"reliability", "reliable"}, {"durability", "volatile"}}},
+            .wire_topic_name = topic,
+            .wire_type_name = "std_msgs/msg/String"};
+}
+
+std::jthread StartSpinner(rclcpp::executors::SingleThreadedExecutor& executor)
+{
+    return std::jthread([&executor](std::stop_token stop) {
+        while (!stop.stop_requested()) {
+            executor.spin_some();
+            std::this_thread::sleep_for(SPIN_INTERVAL);
+        }
+    });
+}
+
+rclcpp::SerializedMessage SerializedMessageOf(const uint8_t* bytes, size_t size)
+{
+    rclcpp::SerializedMessage message(size);
+    auto& buffer = message.get_rcl_serialized_message();
+    std::copy_n(bytes, size, buffer.buffer);
+    buffer.buffer_length = size;
+    return message;
+}
+
+// Publishes `message` until `ready` is set or the timeout passes; tells whether it was set.
+bool PublishUntilReady(rclcpp::GenericPublisher& publisher, const rclcpp::SerializedMessage& message,
+                       const std::future<void>& ready)
+{
+    const auto deadline = std::chrono::steady_clock::now() + FIRST_SAMPLE_TIMEOUT;
+    while (ready.wait_for(REPUBLISH_INTERVAL) != std::future_status::ready &&
+           std::chrono::steady_clock::now() < deadline) {
+        publisher.publish(message);
+    }
+    return ready.wait_for(0ms) == std::future_status::ready;
+}
+
+TEST(Ros2SerializedCaptureTest, DynamicSubscriptionRetainsPayloadAndDrainsBeforeDetach)
+{
+    auto context = StartTestContext();
+    auto node = std::make_shared<rclcpp::Node>("ibmw_capture_test", rclcpp::NodeOptions().context(context));
+    rclcpp::executors::SingleThreadedExecutor executor(ExecutorOptionsOf(context));
+    executor.add_node(node);
+    Ros2TransportDriver driver;
+    StartDriver(driver, node);
     const std::string topic = "/ibmw_capture_" + std::to_string(::getpid());
     auto publisher = node->create_generic_publisher(topic, "std_msgs/msg/String", rclcpp::QoS(10));
     std::promise<void> entered;
@@ -50,38 +112,22 @@ TEST(Ros2SerializedCaptureTest, DynamicSubscriptionRetainsPayloadAndDrainsBefore
     auto released = release.get_future().share();
     std::atomic<unsigned> count = 0;
     std::shared_ptr<ibmw::util::BufferArrayView> retained;
-    const auto handle = driver.AttachSerializedSubscriber(
-        {.topic = {.topic = topic, .msg_type = "ros2:std_msgs/msg/String", .serialization_type = "ros2"},
-         .requested_qos = {.policies = {{"reliability", "reliable"}, {"durability", "volatile"}}},
-         .wire_topic_name = topic,
-         .wire_type_name = "std_msgs/msg/String"},
-        [&count, &retained, &entered, &released](auto&& message) {
-            if (++count == 1) {
-                retained = message.payload;
-                EXPECT_EQ(message.topic.serialization_type, "ros2");
-                EXPECT_FALSE(message.identity.IsValid());
-                entered.set_value();
-                released.wait();
-            }
-        });
+    const auto handle = driver.AttachSerializedSubscriber(StringSubscriberOptions(topic),
+                                                          [&count, &retained, &entered, &released](auto&& message) {
+                                                              if (++count == 1) {
+                                                                  retained = message.payload;
+                                                                  EXPECT_EQ(message.topic.serialization_type, "ros2");
+                                                                  EXPECT_FALSE(message.identity.IsValid());
+                                                                  entered.set_value();
+                                                                  released.wait();
+                                                              }
+                                                          });
     ASSERT_TRUE(handle);
-    std::jthread spinner([&executor](std::stop_token stop) {
-        while (!stop.stop_requested()) {
-            executor.spin_some();
-            std::this_thread::sleep_for(2ms);
-        }
-    });
+    std::jthread spinner = StartSpinner(executor);
     // CDR-LE std_msgs/String("hello"), including the string terminator.
     const uint8_t bytes[] = {0, 1, 0, 0, 6, 0, 0, 0, 'h', 'e', 'l', 'l', 'o', 0};
-    rclcpp::SerializedMessage message(sizeof(bytes));
-    auto& buffer = message.get_rcl_serialized_message();
-    std::copy_n(bytes, sizeof(bytes), buffer.buffer);
-    buffer.buffer_length = sizeof(bytes);
-    const auto deadline = std::chrono::steady_clock::now() + 5s;
-    while (ready.wait_for(30ms) != std::future_status::ready && std::chrono::steady_clock::now() < deadline) {
-        publisher->publish(message);
-    }
-    if (ready.wait_for(0ms) != std::future_status::ready) {
+    const auto message = SerializedMessageOf(bytes, sizeof(bytes));
+    if (!PublishUntilReady(*publisher, message, ready)) {
         release.set_value();
         FAIL() << "Native ROS2 subscription received no samples";
     }
