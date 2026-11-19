@@ -705,7 +705,7 @@ TEST(IoxRawLoanedSample, ExtractForPublishClearsState)
 TEST(IoxRawPodPublisher, NullDriverFactoryReturnsNullAndSubscriberFails)
 {
     auto pub = CreateRawPodPublisher(nullptr, "/raw/topic", "RawBytes", // driver = nullptr
-                                     /*initialSizeHint=*/4096);
+                                     4096);                             // initialSizeHint = 4096
     EXPECT_EQ(pub, nullptr);
 
     bool ok =

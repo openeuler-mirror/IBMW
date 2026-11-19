@@ -730,7 +730,7 @@ TEST(CrashHandlerTest, LoaderLockHeldStillWritesRawReport)
             }
             CrashHere();
         },
-        /*killAfterSec=*/8);
+        8); // killAfterSec = 8
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     EXPECT_NE(r.out.find("*** IBMW crash: signal 11 (SIGSEGV)"), std::string::npos) << r.out;
     EXPECT_NE(r.out.find("*** raw stacktrace (no symbol lookup):\n#00 pc 0x"), std::string::npos) << r.out;
@@ -943,7 +943,7 @@ TEST(CrashHandlerTest, StackOverflowInLateLibraryWritesFullReport)
             auto* recurse = reinterpret_cast<int (*)(int)>(LateSymbol("CrashTestLateRecurse"));
             (void)recurse(0);
         },
-        /*killAfterSec=*/15);
+        15);                            // killAfterSec = 15
     ExpectLateOverflowReport(r, false); // refreshed = false
 }
 
@@ -957,7 +957,7 @@ TEST(CrashHandlerTest, RefreshModulesNamesLateLibrary)
             RefreshModules();
             (void)recurse(0);
         },
-        /*killAfterSec=*/15);
+        15);                           // killAfterSec = 15
     ExpectLateOverflowReport(r, true); // refreshed = true
 }
 
@@ -973,7 +973,7 @@ TEST(CrashHandlerTest, DataFaultInLateLibraryHasNoCallerLine)
 {
     ChildResult r = RunInChild(
         Options{}, [] { CallLateNullWrite(reinterpret_cast<void (*)()>(LateSymbol("CrashTestLateNullWrite"))); },
-        /*killAfterSec=*/15);
+        15); // killAfterSec = 15
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
     EXPECT_NE(r.out.find("fault addr 0x0000000000000000"), std::string::npos) << r.out;
@@ -1079,7 +1079,7 @@ TEST(CrashHandlerTest, InterruptedContextIsRestoredAfterTheWalk)
             }
             CallThroughPointer(&g_wild_fn);
         },
-        /*killAfterSec=*/15);
+        15); // killAfterSec = 15
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out << r.extra;
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
     // The context was moved for the walk (caller line, frame #01 the caller) ...
@@ -1137,7 +1137,7 @@ TEST(CrashHandlerTest, ModuleTableFullIsReported)
             RefreshModules();
             CrashHere();
         },
-        /*killAfterSec=*/60);
+        60); // killAfterSec = 60
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
     const std::string marker = HeaderLine(r.out, "*** module table full: ");
@@ -1202,7 +1202,7 @@ TEST(CrashHandlerTest, ConcurrentRefreshNeverNamesWrongModule)
                 }
                 CallLateNullWrite(fn);
             },
-            /*killAfterSec=*/15);
+            15); // killAfterSec = 15
         ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
         EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
         const uintptr_t fnOffset = std::strtoull(r.extra.c_str(), nullptr, 16);
@@ -1274,7 +1274,7 @@ TEST(CrashHandlerTest, SentSignalNamesSenderInsteadOfFaultAddress)
                     pause();
                 }
             },
-            /*killAfterSec=*/15);
+            15); // killAfterSec = 15
         ASSERT_TRUE(WIFSIGNALED(r.status)) << c.name << "\n" << r.out;
         EXPECT_EQ(WTERMSIG(r.status), c.signo) << c.name << "\n" << r.out;
         const std::string header = HeaderLine(r.out, "*** IBMW crash: signal ");
@@ -1335,7 +1335,7 @@ TEST(CrashHandlerTest, SeccompTrapShowsCallAddress)
             syscall(SYS_getppid);
             _exit(142);
         },
-        /*killAfterSec=*/15);
+        15); // killAfterSec = 15
     ASSERT_TRUE(WIFSIGNALED(r.status)) << "exit " << (WIFEXITED(r.status) ? WEXITSTATUS(r.status) : -1) << "\n"
                                        << r.out;
     EXPECT_EQ(WTERMSIG(r.status), SIGSYS) << r.out;
@@ -1433,7 +1433,7 @@ TEST(CrashHandlerTest, LongReportIsTruncatedWithMarkerAndTrailer)
     opt.report_callback = &CallbackToFd;
     ChildResult r = RunInChild(
         opt, [] { (void)DeepTemplateFrames<std::make_integer_sequence<int, 300>>(200); },
-        /*killAfterSec=*/30);
+        30); // killAfterSec = 30
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out.substr(0, 4096);
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV);
     EXPECT_EQ(r.out.find("faulted"), std::string::npos);
@@ -1504,7 +1504,7 @@ TEST(CrashHandlerTest, WatchdogEndsReportWhoseCallbackBlocksSigalrm)
             std::thread worker([] { CrashHere(); });
             worker.join();
         },
-        /*killAfterSec=*/10);
+        10); // killAfterSec = 10
     const long long elapsedMs = MillisSince(start);
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << "killed after the 10 s limit: the watchdog did not end it\n" << r.out;
@@ -1603,7 +1603,7 @@ TEST(CrashHandlerTest, WatchdogRestoresInterruptedContext)
             g_inject = kInjectHangInWalk;
             CallThroughPointer(&g_wild_fn);
         },
-        /*killAfterSec=*/15);
+        15); // killAfterSec = 15
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
     EXPECT_NE(r.out.find("*** caller 0x"), std::string::npos) << r.out;
@@ -1664,7 +1664,7 @@ TEST(CrashHandlerTest, WatchdogHandedOverFromJoiningThreadRestoresContext)
             });
             worker.join();
         },
-        /*killAfterSec=*/15);
+        15); // killAfterSec = 15
     const long long elapsedMs = MillisSince(start);
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
@@ -1696,7 +1696,7 @@ TEST(CrashHandlerTest, FaultWhileDemanglingForCallbackIsSymbolLookupFault)
             g_inject = kInjectFaultInDemangle;
             CrashHere();
         },
-        /*killAfterSec=*/15);
+        15); // killAfterSec = 15
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
     // output_fd does not demangle: its report is complete.

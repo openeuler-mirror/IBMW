@@ -137,8 +137,8 @@ public:
     IoxLoanedSample<T> borrow_loaned_sample() noexcept
     {
         runtime::core::transport::LoanedSampleHandle handle;
-        bool ok = driver_->LoanSample(info_, sizeof(T), runtime::core::transport::LoanMode::kPodOnly,
-                                      /*ctx=*/nullptr, handle);
+        bool ok = driver_->LoanSample(info_, sizeof(T), runtime::core::transport::LoanMode::kPodOnly, nullptr,
+                                      handle); // ctx = nullptr
         if (!ok) {
             return {};
         }
@@ -155,8 +155,8 @@ public:
             return {};
         }
         runtime::core::transport::LoanedSampleHandle handle;
-        bool ok = driver_->LoanSample(info_, bytes, runtime::core::transport::LoanMode::kPodOnly,
-                                      /*ctx=*/nullptr, handle);
+        bool ok = driver_->LoanSample(info_, bytes, runtime::core::transport::LoanMode::kPodOnly, nullptr,
+                                      handle); // ctx = nullptr
         if (!ok) {
             return {};
         }
@@ -244,8 +244,8 @@ public:
             return {};
         }
         runtime::core::transport::LoanedSampleHandle handle;
-        bool ok = driver_->LoanSample(info_, bytes, runtime::core::transport::LoanMode::kPodOnly,
-                                      /*ctx=*/nullptr, handle);
+        bool ok = driver_->LoanSample(info_, bytes, runtime::core::transport::LoanMode::kPodOnly, nullptr,
+                                      handle); // ctx = nullptr
         if (!ok) {
             return {};
         }

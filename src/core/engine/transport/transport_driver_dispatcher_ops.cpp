@@ -1403,9 +1403,8 @@ LoanedSampleHandle TransportDriverDispatcher::Loan(LoanAccessInfoWrapper&& wrapp
                     observability::CoreMetricsController().registry().AddPodLoanAttempt(podMetrics->logical);
                 }
 #endif
-                const bool loaned =
-                    registration.driver->LoanSample(registration.info, wrapper.requested_size, wrapper.mode,
-                                                    /*ctx=*/nullptr, candidate);
+                const bool loaned = registration.driver->LoanSample(registration.info, wrapper.requested_size,
+                                                                    wrapper.mode, nullptr, candidate); // ctx = nullptr
                 // LoanSample's established contract is its boolean result. Metrics may
                 // observe malformed/incomplete side data, but must not turn a true
                 // driver result into a transport failure.
@@ -1456,8 +1455,8 @@ LoanedSampleHandle TransportDriverDispatcher::Loan(LoanAccessInfoWrapper&& wrapp
     // failed driver cannot contaminate the next attempt.
     for (auto* driver : sendTypeWrapperPtr->cached_drivers) {
         LoanedSampleHandle candidate{};
-        const bool loaned = driver->LoanSample(sendTypeWrapperPtr->info, wrapper.requested_size, wrapper.mode,
-                                               /*ctx=*/nullptr, candidate);
+        const bool loaned = driver->LoanSample(sendTypeWrapperPtr->info, wrapper.requested_size, wrapper.mode, nullptr,
+                                               candidate); // ctx = nullptr
         if (loaned) {
             handle = candidate;
 #ifdef IBMW_ENABLE_CORE_METRICS
