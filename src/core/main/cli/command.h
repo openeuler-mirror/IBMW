@@ -93,6 +93,7 @@ private:
                std::vector<std::string> commandPath) const;
     bool ParseInvocation(const std::vector<std::string>& rawArgs, size_t argumentIndex,
                          const std::vector<std::string>& commandPath, Invocation& invocation, std::string& error) const;
+    bool CheckPositionalArgs(const Invocation& invocation, std::string& error) const;
     bool ContainsHelpRequest(const std::vector<std::string>& rawArgs, size_t argumentIndex) const;
     void PrintError(std::string_view message) const;
 

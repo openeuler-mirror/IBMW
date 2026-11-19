@@ -50,6 +50,22 @@ std::string JoinPath(const std::vector<std::string>& path)
     return result;
 }
 
+// Writes " (alias1, alias2)" when there are aliases.
+void PrintAliases(std::ostream& output, const std::vector<std::string>& aliases)
+{
+    if (aliases.empty()) {
+        return;
+    }
+    output << " (";
+    for (size_t index = 0; index < aliases.size(); ++index) {
+        if (index != 0) {
+            output << ", ";
+        }
+        output << aliases[index];
+    }
+    output << ')';
+}
+
 } // namespace
 
 bool Invocation::HasOption(std::string_view name) const
@@ -286,6 +302,11 @@ bool Command::ParseInvocation(const std::vector<std::string>& rawArgs, size_t ar
         invocation.options[option->canonical_name].push_back(std::move(value));
     }
 
+    return CheckPositionalArgs(invocation, error);
+}
+
+bool Command::CheckPositionalArgs(const Invocation& invocation, std::string& error) const
+{
     for (size_t index = 0; index < arguments_.size(); ++index) {
         if (arguments_[index].required && invocation.positional_args.size() <= index) {
             error = "missing required argument '" + arguments_[index].syntax + "'";
@@ -327,16 +348,7 @@ void Command::PrintHelp(std::ostream& output, std::string invocationPath) const
         output << "\nCommands:\n";
         for (const auto& command : subcommands_) {
             output << "  " << command->name_;
-            if (!command->aliases_.empty()) {
-                output << " (";
-                for (size_t index = 0; index < command->aliases_.size(); ++index) {
-                    if (index != 0) {
-                        output << ", ";
-                    }
-                    output << command->aliases_[index];
-                }
-                output << ')';
-            }
+            PrintAliases(output, command->aliases_);
             output << "\t" << command->description_ << "\n";
         }
     }

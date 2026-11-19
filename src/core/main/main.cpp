@@ -91,6 +91,26 @@ void OnShutdownSignal(int sig)
     _exit(128 + sig);
 }
 
+// Reads the signal numbers written by OnShutdownSignal and shuts the running core down.
+void SignalThreadLoop()
+{
+    while (true) {
+        unsigned char byte = 0;
+        const ssize_t n = read(g_signal_pipe[0], &byte, 1);
+        if (n != 1) {
+            if (n < 0 && errno == EINTR) {
+                continue;
+            }
+            return;
+        }
+        std::lock_guard<std::mutex> lck(g_core_mutex);
+        if (global_core_ptr == nullptr) {
+            DieFromSignal(byte);
+        }
+        global_core_ptr->Shutdown();
+    }
+}
+
 bool StartSignalThread()
 {
     if (pipe2(g_signal_pipe, O_CLOEXEC) != 0) {
@@ -102,23 +122,7 @@ bool StartSignalThread()
     }
 
     try {
-        std::thread([] {
-            while (true) {
-                unsigned char byte = 0;
-                const ssize_t n = read(g_signal_pipe[0], &byte, 1);
-                if (n != 1) {
-                    if (n < 0 && errno == EINTR) {
-                        continue;
-                    }
-                    return;
-                }
-                std::lock_guard<std::mutex> lck(g_core_mutex);
-                if (global_core_ptr == nullptr) {
-                    DieFromSignal(byte);
-                }
-                global_core_ptr->Shutdown();
-            }
-        }).detach();
+        std::thread(SignalThreadLoop).detach();
     } catch (const std::exception&) {
         return false;
     }
@@ -232,15 +236,17 @@ int RunRuntimeCommand(const ibmw::cli::Invocation& invocation)
     FlushAndExit(0);
 }
 
-int RunCli(int argc, char** argv)
+namespace {
+
+// Strips a leading "--cli-config <path>" or "--cli-config=<path>" from the command line. Returns false when the
+// option is given without a path or without a command.
+bool ExtractCliConfigPath(int argc, char** argv, std::filesystem::path& cliConfigPath, int& commandIndex)
 {
-    // "ibmw --cli-config <path> <command> ..." or "ibmw --cli-config=<path> <command> ...".
     constexpr std::string_view cliConfigInlinePrefix = "--cli-config=";
     constexpr int separatePathIndex = 2;
     constexpr int commandIndexAfterSeparatePath = 3;
     constexpr int commandIndexAfterInlinePath = 2;
-    std::filesystem::path cliConfigPath;
-    int commandIndex = 1;
+    commandIndex = 1;
     if (argc > 1 && std::string_view(argv[1]) == "--cli-config") {
         if (argc > separatePathIndex) {
             cliConfigPath = argv[separatePathIndex];
@@ -250,16 +256,11 @@ int RunCli(int argc, char** argv)
         cliConfigPath = std::string_view(argv[1]).substr(cliConfigInlinePrefix.size());
         commandIndex = commandIndexAfterInlinePath;
     }
-    if (commandIndex != 1 && (cliConfigPath.empty() || argc <= commandIndex)) {
-        std::cerr << "Error: '--cli-config' requires a path and a command.\n";
-        return 1;
-    }
-    std::vector<char*> arguments{argv[0]};
-    for (int index = commandIndex; index < argc; ++index) {
-        arguments.push_back(argv[index]);
-    }
+    return commandIndex == 1 || (!cliConfigPath.empty() && argc > commandIndex);
+}
 
-    ibmw::cli::Command app("ibmw", "High-performance middleware framework for modern robotics.");
+void AddBuiltinCommands(ibmw::cli::Command& app)
+{
     app.AddOption("--cli-config", {}, "path", "CLI provider configuration", ibmw::cli::OptionValueMode::kRequired);
 
     auto& version = app.AddSubcommand("version", "Show version");
@@ -279,6 +280,26 @@ int RunCli(int argc, char** argv)
                   ibmw::cli::OptionValueMode::kRequired);
     run.AddOption("--no-signal", {}, {}, "Do not register SIGINT/SIGTERM handlers");
     run.SetHandler(RunRuntimeCommand);
+}
+
+} // namespace
+
+int RunCli(int argc, char** argv)
+{
+    // "ibmw --cli-config <path> <command> ..." or "ibmw --cli-config=<path> <command> ...".
+    std::filesystem::path cliConfigPath;
+    int commandIndex = 1;
+    if (!ExtractCliConfigPath(argc, argv, cliConfigPath, commandIndex)) {
+        std::cerr << "Error: '--cli-config' requires a path and a command.\n";
+        return 1;
+    }
+    std::vector<char*> arguments{argv[0]};
+    for (int index = commandIndex; index < argc; ++index) {
+        arguments.push_back(argv[index]);
+    }
+
+    ibmw::cli::Command app("ibmw", "High-performance middleware framework for modern robotics.");
+    AddBuiltinCommands(app);
 
     const std::string_view command = arguments.size() > 1 ? arguments[1] : "";
     const bool help = command.empty() || command == "help" || command == "--help" || command == "-h";

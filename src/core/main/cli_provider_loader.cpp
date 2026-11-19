@@ -96,6 +96,60 @@ std::filesystem::path ResolveProviderPath(const std::filesystem::path& configPat
     return path.lexically_normal();
 }
 
+// Reads the command table of a loaded provider; command names must be unique across all providers.
+void ReadProviderCommands(LoadedProvider& provider, const ibmw_cli_entry_v1_t& entry,
+                          std::set<std::string>& commandNames)
+{
+    constexpr size_t kMaxCommands = 256;
+    if (entry.command_count > kMaxCommands || (entry.command_count != 0 && entry.commands == nullptr)) {
+        throw std::runtime_error("CLI provider '" + provider.path + "' has an invalid command list.");
+    }
+    provider.commands.reserve(entry.command_count);
+    for (size_t index = 0; index < entry.command_count; ++index) {
+        const auto& command = entry.commands[index];
+        LoadedCommand loaded{.name = ReadString(command.name, "command name"),
+                             .description = ReadString(command.description, "command description"),
+                             .invoke = command.invoke};
+        if (loaded.name.empty() || loaded.invoke == nullptr) {
+            throw std::runtime_error("CLI provider '" + provider.path + "' contains an invalid command descriptor.");
+        }
+        if (!commandNames.emplace(loaded.name).second) {
+            throw std::runtime_error("Duplicate CLI command '" + loaded.name + "'.");
+        }
+        provider.commands.emplace_back(std::move(loaded));
+    }
+}
+
+std::unique_ptr<LoadedProvider> LoadProvider(const std::filesystem::path& libraryPath,
+                                             std::set<std::string>& commandNames)
+{
+    auto provider = std::make_unique<LoadedProvider>();
+    provider->path = libraryPath.string();
+    if (!provider->library.Load(provider->path)) {
+        throw std::runtime_error("Cannot load CLI provider '" + provider->path +
+                                 "': " + ibmw::common::util::DynamicLib::GetErr());
+    }
+
+    using EntryFunc = ibmw_cli_entry_v1_t (*)();
+    auto* entrySymbol = provider->library.GetSymbol("IbmwCliEntryV1");
+    if (entrySymbol == nullptr) {
+        throw std::runtime_error("CLI provider '" + provider->path + "' does not export IbmwCliEntryV1.");
+    }
+    const auto entry = reinterpret_cast<EntryFunc>(entrySymbol)();
+    if (entry.abi_version != kIbmwCliAbiVersionV1) {
+        throw std::runtime_error("CLI provider '" + provider->path + "' ABI version mismatch.");
+    }
+    if (entry.struct_size != sizeof(ibmw_cli_entry_v1_t)) {
+        throw std::runtime_error("CLI provider '" + provider->path + "' descriptor size mismatch.");
+    }
+    provider->name = ReadString(entry.provider_name, "provider name");
+    if (provider->name.empty()) {
+        throw std::runtime_error("CLI provider '" + provider->path + "' has an empty provider name.");
+    }
+    ReadProviderCommands(*provider, entry, commandNames);
+    return provider;
+}
+
 std::vector<std::unique_ptr<LoadedProvider>> LoadProviders(const std::filesystem::path& configPath)
 {
     YAML::Node root = YAML::LoadFile(configPath.string());
@@ -110,51 +164,22 @@ std::vector<std::unique_ptr<LoadedProvider>> LoadProviders(const std::filesystem
             throw std::runtime_error("Each CLI provider requires a scalar 'library' path.");
         }
         const auto libraryPath = ResolveProviderPath(configPath, providerNode["library"].as<std::string>());
-        auto provider = std::make_unique<LoadedProvider>();
-        provider->path = libraryPath.string();
-        if (!provider->library.Load(provider->path)) {
-            throw std::runtime_error("Cannot load CLI provider '" + provider->path +
-                                     "': " + ibmw::common::util::DynamicLib::GetErr());
-        }
-
-        using EntryFunc = ibmw_cli_entry_v1_t (*)();
-        auto* entrySymbol = provider->library.GetSymbol("IbmwCliEntryV1");
-        if (entrySymbol == nullptr) {
-            throw std::runtime_error("CLI provider '" + provider->path + "' does not export IbmwCliEntryV1.");
-        }
-        const auto entry = reinterpret_cast<EntryFunc>(entrySymbol)();
-        if (entry.abi_version != kIbmwCliAbiVersionV1) {
-            throw std::runtime_error("CLI provider '" + provider->path + "' ABI version mismatch.");
-        }
-        if (entry.struct_size != sizeof(ibmw_cli_entry_v1_t)) {
-            throw std::runtime_error("CLI provider '" + provider->path + "' descriptor size mismatch.");
-        }
-        provider->name = ReadString(entry.provider_name, "provider name");
-        if (provider->name.empty()) {
-            throw std::runtime_error("CLI provider '" + provider->path + "' has an empty provider name.");
-        }
-        constexpr size_t kMaxCommands = 256;
-        if (entry.command_count > kMaxCommands || (entry.command_count != 0 && entry.commands == nullptr)) {
-            throw std::runtime_error("CLI provider '" + provider->path + "' has an invalid command list.");
-        }
-        provider->commands.reserve(entry.command_count);
-        for (size_t index = 0; index < entry.command_count; ++index) {
-            const auto& command = entry.commands[index];
-            LoadedCommand loaded{.name = ReadString(command.name, "command name"),
-                                 .description = ReadString(command.description, "command description"),
-                                 .invoke = command.invoke};
-            if (loaded.name.empty() || loaded.invoke == nullptr) {
-                throw std::runtime_error("CLI provider '" + provider->path +
-                                         "' contains an invalid command descriptor.");
-            }
-            if (!commandNames.emplace(loaded.name).second) {
-                throw std::runtime_error("Duplicate CLI command '" + loaded.name + "'.");
-            }
-            provider->commands.emplace_back(std::move(loaded));
-        }
-        providers.emplace_back(std::move(provider));
+        providers.emplace_back(LoadProvider(libraryPath, commandNames));
     }
     return providers;
+}
+
+const LoadedCommand* FindCommand(const std::vector<std::unique_ptr<LoadedProvider>>& providers,
+                                 const std::string& commandName)
+{
+    for (const auto& provider : providers) {
+        for (const auto& command : provider->commands) {
+            if (command.name == commandName) {
+                return &command;
+            }
+        }
+    }
+    return nullptr;
 }
 
 } // namespace
@@ -173,13 +198,9 @@ int RunCliCommandFromProviders(int argc, char** argv, const std::filesystem::pat
 
     try {
         auto providers = LoadProviders(configPath);
-        const std::string commandName = argv[0];
-        for (auto& provider : providers) {
-            for (const auto& command : provider->commands) {
-                if (command.name == commandName) {
-                    return command.invoke(argc, const_cast<const char* const*>(argv));
-                }
-            }
+        const LoadedCommand* command = FindCommand(providers, argv[0]);
+        if (command != nullptr) {
+            return command->invoke(argc, const_cast<const char* const*>(argv));
         }
     } catch (const std::exception& error) {
         std::cerr << "CLI provider loading failed: " << error.what() << '\n';
