@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include <array>
 #include <cerrno>
 #include <csignal>
 #include <cstdlib>
@@ -22,6 +23,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <poll.h>
 #include <sys/stat.h>
 #include <sys/socket.h>
@@ -251,175 +253,244 @@ bool OnlyIntendedFds()
     return closedir(directory) == 0 && valid;
 }
 
+int ModeHappy(int, char**)
+{
+    return Happy();
+}
+int ModeV2(int, char**)
+{
+    if (!V2Gate() || Happy() != 0) {
+        return EXIT_V2_READY_FAILED;
+    }
+    return V2Complete() ? 0 : EXIT_V2_COMPLETION_FAILED;
+}
+int ModeV2NoCompletion(int, char**)
+{
+    return V2Gate() && Happy() == 0 ? 0 : EXIT_V2_READY_FAILED;
+}
+int ModeV2DescendantRetainsControl(int, char**)
+{
+    if (!V2Gate() || Happy() != 0) {
+        return EXIT_RETAINED_READY_FAILED;
+    }
+    return V2CompleteWithRetainedDescendant() ? 0 : EXIT_RETAINED_COMPLETION_FAILED;
+}
+int ModeV2ZeroPacketImmediateClose(int, char**)
+{
+    if (!V2Gate() || Happy() != 0) {
+        return EXIT_ZERO_PACKET_READY_FAILED;
+    }
+    return V2CompleteWithImmediateZeroPacket() ? 0 : EXIT_ZERO_PACKET_COMPLETION_FAILED;
+}
+int ModeV2DescendantReady(int, char**)
+{
+    return DescendantMarker('R') ? 0 : EXIT_DESCENDANT_READY_FAILED;
+}
+int ModeV2DescendantCompletion(int, char**)
+{
+    if (!V2Gate() || Happy() != 0) {
+        return EXIT_DESCENDANT_COMPLETION_READY_FAILED;
+    }
+    return DescendantMarker('C') ? 0 : EXIT_DESCENDANT_COMPLETION_FAILED;
+}
+int ModeV2DelayedReady(int, char**)
+{
+    usleep(DELAYED_READY_US);
+    return V2Gate() ? 0 : EXIT_DELAYED_READY_FAILED;
+}
+int ModeV2ValidTrace(int, char**)
+{
+    if (!V2Gate() || setenv("MW_PERF_CAPTURE_GATE_COMPLETE", "1", 1) != 0) {
+        return EXIT_V2_GATE_ENV_FAILED;
+    }
+    execl("/usr/bin/python3", "python3", IBMW_VALID_TRACE_FIXTURE, static_cast<char*>(nullptr));
+    return EXIT_EXEC_FAILED;
+}
+int ModeValidTrace(int, char**)
+{
+    execl("/usr/bin/python3", "python3", IBMW_VALID_TRACE_FIXTURE, static_cast<char*>(nullptr));
+    return EXIT_EXEC_FAILED;
+}
+int ModeInvalidJson(int, char**)
+{
+    return Put("ibmw_dds_trace.1.a.meta.json", "{not json\n") && Put("ibmw_dds_trace.1.a.00000000.ibct", "trace") &&
+                   Put("ibmw_dds_trace.1.a.seal.json", "{}\n")
+               ? 0
+               : EXIT_FILE_OPERATION_FAILED;
+}
+int ModeFdCheck(int, char**)
+{
+    return OnlyIntendedFds() ? Happy() : EXIT_UNEXPECTED_FDS;
+}
+int ModeNonzero(int, char**)
+{
+    return EXIT_NONZERO_MODE;
+}
+int ModeSleep(int, char**)
+{
+    sleep(SHORT_SLEEP_SECONDS);
+    return 0;
+}
+int ModeIgnore(int, char**)
+{
+    if (signal(SIGTERM, SIG_IGN) == SIG_ERR) {
+        return EXIT_SIGNAL_SETUP_FAILED;
+    }
+    sleep(SHORT_SLEEP_SECONDS);
+    return 0;
+}
+int ModeSymlink(int, char**)
+{
+    return symlinkat("/etc/passwd", TraceDirectoryFd(), "ibmw_dds_trace.1.a.meta.json") == 0
+               ? 0
+               : EXIT_FILE_OPERATION_FAILED;
+}
+int ModeHardlink(int, char**)
+{
+    if (!Put("ibmw_dds_trace.1.a.meta.json", "x")) {
+        return EXIT_FILE_OPERATION_FAILED;
+    }
+    return linkat(TraceDirectoryFd(), "ibmw_dds_trace.1.a.meta.json", TraceDirectoryFd(),
+                  "ibmw_dds_trace.1.b.meta.json", 0) == 0
+               ? 0
+               : EXIT_FILE_OPERATION_FAILED;
+}
+int ModeFifo(int, char**)
+{
+    return mkfifoat(TraceDirectoryFd(), "ibmw_dds_trace.1.a.00000000.ibct", OWNER_READ_WRITE_MODE) == 0
+               ? 0
+               : EXIT_FILE_OPERATION_FAILED;
+}
+int ModePart(int, char**)
+{
+    return Put("ibmw_dds_trace.1.a.meta.json.part", "x") ? 0 : EXIT_FILE_OPERATION_FAILED;
+}
+int ModeUnknown(int, char**)
+{
+    return Put("bad.txt", "x") ? 0 : EXIT_FILE_OPERATION_FAILED;
+}
+int ModeWritable(int, char**)
+{
+    return Put("ibmw_dds_trace.1.a.meta.json", "x", WORLD_WRITABLE_MODE) ? 0 : EXIT_FILE_OPERATION_FAILED;
+}
+int ModeOversize(int, char**)
+{
+    const int fd = openat(TraceDirectoryFd(), "ibmw_dds_trace.1.a.00000000.ibct",
+                          O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, OWNER_READ_WRITE_MODE);
+    if (fd < 0) {
+        return EXIT_FILE_OPERATION_FAILED;
+    }
+    const bool ok = ftruncate(fd, 129LL * 1024 * 1024) == 0;
+    return close(fd) == 0 && ok ? 0 : EXIT_FILE_OPERATION_FAILED;
+}
+int ModeMutable(int, char**)
+{
+    const int fd = openat(TraceDirectoryFd(), "ibmw_dds_trace.1.a.00000000.ibct",
+                          O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, OWNER_READ_WRITE_MODE);
+    if (fd < 0) {
+        return EXIT_FILE_OPERATION_FAILED;
+    }
+    const std::string block(1024 * 1024, 'a');
+    const bool ok = write(fd, block.data(), block.size()) == static_cast<ssize_t>(block.size());
+    if (close(fd) != 0) {
+        return EXIT_FILE_OPERATION_FAILED;
+    }
+    usleep(MUTATION_WINDOW_US);
+    return ok ? 0 : EXIT_FILE_OPERATION_FAILED;
+}
+int ModeMetachar(int argc, char** argv)
+{
+    if (argc != METACHAR_ARGC || std::string(argv[2]) != "$(touch /tmp/mw_perf_shell_was_run); x") {
+        return EXIT_BAD_METACHAR_ARGS;
+    }
+    return Happy();
+}
+int ModeStdio(int, char**)
+{
+    const char stdoutMessage[] = "child-stdout-must-not-enter-protocol\n";
+    const char stderrMessage[] = "child-stderr-must-not-enter-protocol\n";
+    char input = 0;
+    if (write(STDOUT_FILENO, stdoutMessage, sizeof(stdoutMessage) - 1) < 0 ||
+        write(STDERR_FILENO, stderrMessage, sizeof(stderrMessage) - 1) < 0 || read(STDIN_FILENO, &input, 1) != 0) {
+        return EXIT_FILE_OPERATION_FAILED;
+    }
+    return Happy();
+}
+int ModeDescendant(int, char**)
+{
+    const pid_t child = fork();
+    if (child < 0) {
+        return EXIT_FILE_OPERATION_FAILED;
+    }
+    if (child == 0) {
+        sleep(SHORT_SLEEP_SECONDS);
+        _exit(0);
+    }
+    usleep(DESCENDANT_SETTLE_US);
+    return 0;
+}
+int ModeEscapedDescendant(int, char**)
+{
+    const pid_t child = fork();
+    if (child < 0) {
+        return EXIT_FILE_OPERATION_FAILED;
+    }
+    if (child == 0) {
+        if (setsid() < 0) {
+            _exit(EXIT_SETSID_FAILED);
+        }
+        if (signal(SIGTERM, SIG_IGN) == SIG_ERR) {
+            _exit(EXIT_SIGNAL_SETUP_FAILED);
+        }
+        sleep(LONG_LIVED_CHILD_SECONDS);
+        _exit(0);
+    }
+    usleep(ESCAPED_DESCENDANT_SETTLE_US);
+    return 0;
+}
+
+struct Mode {
+    std::string_view name;
+    int (*run)(int argc, char** argv);
+};
+constexpr std::array<Mode, 28> MODES{{{"happy", ModeHappy},
+                                      {"v2", ModeV2},
+                                      {"v2-no-completion", ModeV2NoCompletion},
+                                      {"v2-descendant-retains-control", ModeV2DescendantRetainsControl},
+                                      {"v2-zero-packet-immediate-close", ModeV2ZeroPacketImmediateClose},
+                                      {"v2-descendant-ready", ModeV2DescendantReady},
+                                      {"v2-descendant-completion", ModeV2DescendantCompletion},
+                                      {"v2-delayed-ready", ModeV2DelayedReady},
+                                      {"v2-valid-trace", ModeV2ValidTrace},
+                                      {"v2-exec-after-g", ModeV2ValidTrace},
+                                      {"valid-trace", ModeValidTrace},
+                                      {"invalid-json", ModeInvalidJson},
+                                      {"fd-check", ModeFdCheck},
+                                      {"nonzero", ModeNonzero},
+                                      {"sleep", ModeSleep},
+                                      {"ignore", ModeIgnore},
+                                      {"symlink", ModeSymlink},
+                                      {"hardlink", ModeHardlink},
+                                      {"fifo", ModeFifo},
+                                      {"part", ModePart},
+                                      {"unknown", ModeUnknown},
+                                      {"writable", ModeWritable},
+                                      {"oversize", ModeOversize},
+                                      {"mutable", ModeMutable},
+                                      {"metachar", ModeMetachar},
+                                      {"stdio", ModeStdio},
+                                      {"descendant", ModeDescendant},
+                                      {"escaped-descendant", ModeEscapedDescendant}}};
+
 } // namespace
 
 int main(int argc, char** argv)
 {
     const std::string mode = argc > 1 ? argv[1] : "happy";
-    if (mode == "happy") {
-        return Happy();
-    }
-    if (mode == "v2" || mode == "v2-no-completion") {
-        if (!V2Gate() || Happy() != 0) {
-            return EXIT_V2_READY_FAILED;
+    for (const auto& entry : MODES) {
+        if (mode == entry.name) {
+            return entry.run(argc, argv);
         }
-        return mode == "v2-no-completion" || V2Complete() ? 0 : EXIT_V2_COMPLETION_FAILED;
-    }
-    if (mode == "v2-descendant-retains-control") {
-        if (!V2Gate() || Happy() != 0) {
-            return EXIT_RETAINED_READY_FAILED;
-        }
-        return V2CompleteWithRetainedDescendant() ? 0 : EXIT_RETAINED_COMPLETION_FAILED;
-    }
-    if (mode == "v2-zero-packet-immediate-close") {
-        if (!V2Gate() || Happy() != 0) {
-            return EXIT_ZERO_PACKET_READY_FAILED;
-        }
-        return V2CompleteWithImmediateZeroPacket() ? 0 : EXIT_ZERO_PACKET_COMPLETION_FAILED;
-    }
-    if (mode == "v2-descendant-ready") {
-        return DescendantMarker('R') ? 0 : EXIT_DESCENDANT_READY_FAILED;
-    }
-    if (mode == "v2-descendant-completion") {
-        if (!V2Gate() || Happy() != 0) {
-            return EXIT_DESCENDANT_COMPLETION_READY_FAILED;
-        }
-        return DescendantMarker('C') ? 0 : EXIT_DESCENDANT_COMPLETION_FAILED;
-    }
-    if (mode == "v2-delayed-ready") {
-        usleep(DELAYED_READY_US);
-        return V2Gate() ? 0 : EXIT_DELAYED_READY_FAILED;
-    }
-    if (mode == "v2-valid-trace" || mode == "v2-exec-after-g") {
-        if (!V2Gate() || setenv("MW_PERF_CAPTURE_GATE_COMPLETE", "1", 1) != 0) {
-            return EXIT_V2_GATE_ENV_FAILED;
-        }
-        execl("/usr/bin/python3", "python3", IBMW_VALID_TRACE_FIXTURE, static_cast<char*>(nullptr));
-        return EXIT_EXEC_FAILED;
-    }
-    if (mode == "valid-trace") {
-        execl("/usr/bin/python3", "python3", IBMW_VALID_TRACE_FIXTURE, static_cast<char*>(nullptr));
-        return EXIT_EXEC_FAILED;
-    }
-    if (mode == "invalid-json") {
-        return Put("ibmw_dds_trace.1.a.meta.json", "{not json\n") && Put("ibmw_dds_trace.1.a.00000000.ibct", "trace") &&
-                       Put("ibmw_dds_trace.1.a.seal.json", "{}\n")
-                   ? 0
-                   : EXIT_FILE_OPERATION_FAILED;
-    }
-    if (mode == "fd-check") {
-        return OnlyIntendedFds() ? Happy() : EXIT_UNEXPECTED_FDS;
-    }
-    if (mode == "nonzero") {
-        return EXIT_NONZERO_MODE;
-    }
-    if (mode == "sleep") {
-        sleep(SHORT_SLEEP_SECONDS);
-        return 0;
-    }
-    if (mode == "ignore") {
-        if (signal(SIGTERM, SIG_IGN) == SIG_ERR) {
-            return EXIT_SIGNAL_SETUP_FAILED;
-        }
-        sleep(SHORT_SLEEP_SECONDS);
-        return 0;
-    }
-    if (mode == "symlink") {
-        return symlinkat("/etc/passwd", TraceDirectoryFd(), "ibmw_dds_trace.1.a.meta.json") == 0
-                   ? 0
-                   : EXIT_FILE_OPERATION_FAILED;
-    }
-    if (mode == "hardlink") {
-        if (!Put("ibmw_dds_trace.1.a.meta.json", "x")) {
-            return EXIT_FILE_OPERATION_FAILED;
-        }
-        return linkat(TraceDirectoryFd(), "ibmw_dds_trace.1.a.meta.json", TraceDirectoryFd(),
-                      "ibmw_dds_trace.1.b.meta.json", 0) == 0
-                   ? 0
-                   : EXIT_FILE_OPERATION_FAILED;
-    }
-    if (mode == "fifo") {
-        return mkfifoat(TraceDirectoryFd(), "ibmw_dds_trace.1.a.00000000.ibct", OWNER_READ_WRITE_MODE) == 0
-                   ? 0
-                   : EXIT_FILE_OPERATION_FAILED;
-    }
-    if (mode == "part") {
-        return Put("ibmw_dds_trace.1.a.meta.json.part", "x") ? 0 : EXIT_FILE_OPERATION_FAILED;
-    }
-    if (mode == "unknown") {
-        return Put("bad.txt", "x") ? 0 : EXIT_FILE_OPERATION_FAILED;
-    }
-    if (mode == "writable") {
-        return Put("ibmw_dds_trace.1.a.meta.json", "x", WORLD_WRITABLE_MODE) ? 0 : EXIT_FILE_OPERATION_FAILED;
-    }
-    if (mode == "oversize") {
-        const int fd = openat(TraceDirectoryFd(), "ibmw_dds_trace.1.a.00000000.ibct",
-                              O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, OWNER_READ_WRITE_MODE);
-        if (fd < 0) {
-            return EXIT_FILE_OPERATION_FAILED;
-        }
-        const bool ok = ftruncate(fd, 129LL * 1024 * 1024) == 0;
-        return close(fd) == 0 && ok ? 0 : EXIT_FILE_OPERATION_FAILED;
-    }
-    if (mode == "mutable") {
-        const int fd = openat(TraceDirectoryFd(), "ibmw_dds_trace.1.a.00000000.ibct",
-                              O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, OWNER_READ_WRITE_MODE);
-        if (fd < 0) {
-            return EXIT_FILE_OPERATION_FAILED;
-        }
-        const std::string block(1024 * 1024, 'a');
-        const bool ok = write(fd, block.data(), block.size()) == static_cast<ssize_t>(block.size());
-        if (close(fd) != 0) {
-            return EXIT_FILE_OPERATION_FAILED;
-        }
-        usleep(MUTATION_WINDOW_US);
-        return ok ? 0 : EXIT_FILE_OPERATION_FAILED;
-    }
-    if (mode == "metachar") {
-        if (argc != METACHAR_ARGC || std::string(argv[2]) != "$(touch /tmp/mw_perf_shell_was_run); x") {
-            return EXIT_BAD_METACHAR_ARGS;
-        }
-        return Happy();
-    }
-    if (mode == "stdio") {
-        const char stdoutMessage[] = "child-stdout-must-not-enter-protocol\n";
-        const char stderrMessage[] = "child-stderr-must-not-enter-protocol\n";
-        char input = 0;
-        if (write(STDOUT_FILENO, stdoutMessage, sizeof(stdoutMessage) - 1) < 0 ||
-            write(STDERR_FILENO, stderrMessage, sizeof(stderrMessage) - 1) < 0 || read(STDIN_FILENO, &input, 1) != 0) {
-            return EXIT_FILE_OPERATION_FAILED;
-        }
-        return Happy();
-    }
-    if (mode == "descendant") {
-        const pid_t child = fork();
-        if (child < 0) {
-            return EXIT_FILE_OPERATION_FAILED;
-        }
-        if (child == 0) {
-            sleep(SHORT_SLEEP_SECONDS);
-            _exit(0);
-        }
-        usleep(DESCENDANT_SETTLE_US);
-        return 0;
-    }
-    if (mode == "escaped-descendant") {
-        const pid_t child = fork();
-        if (child < 0) {
-            return EXIT_FILE_OPERATION_FAILED;
-        }
-        if (child == 0) {
-            if (setsid() < 0) {
-                _exit(EXIT_SETSID_FAILED);
-            }
-            if (signal(SIGTERM, SIG_IGN) == SIG_ERR) {
-                _exit(EXIT_SIGNAL_SETUP_FAILED);
-            }
-            sleep(LONG_LIVED_CHILD_SECONDS);
-            _exit(0);
-        }
-        usleep(ESCAPED_DESCENDANT_SETTLE_US);
-        return 0;
     }
     return EXIT_UNKNOWN_MODE;
 }
