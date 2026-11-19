@@ -28,6 +28,225 @@ namespace ibmw::extensions::record_playback_extension {
 using ibmw::discovery::DiscoveryBackend;
 using ibmw::discovery::EndpointRole;
 
+namespace {
+
+bool IsValueOption(const std::string& name)
+{
+    return name == "--domain" || name == "--zenoh-domain" || name == "--zenoh-config" || name == "--config-file" ||
+           name == "--registry-path";
+}
+
+std::string ReadOptionValue(const std::string& argument, size_t separator, const std::string& name, int& index,
+                            int argc, const char* const* argv)
+{
+    std::string value;
+    if (separator == std::string::npos) {
+        MW_ASSERT(index + 1 < argc, "{} requires a value.", name);
+        value = argv[++index];
+    } else {
+        value = argument.substr(separator + 1);
+    }
+    MW_ASSERT(!value.empty(), "{} requires a nonempty value.", name);
+    return value;
+}
+
+void SetValueOption(RecordDiscoveryOptions& options, const std::string& name, const std::string& value)
+{
+    if (name == "--domain") {
+        MW_ASSERT(!options.domain, "--domain must be specified once.");
+        uint32_t parsed = 0;
+        const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), parsed);
+        MW_ASSERT(error == std::errc{} && end == value.data() + value.size(),
+                  "--domain requires an integer in [0, 4294967295].");
+        options.domain = parsed;
+        return;
+    }
+    if (name == "--zenoh-domain") {
+        MW_ASSERT(!options.zenoh_domain, "--zenoh-domain must be specified once.");
+        options.zenoh_domain = value;
+        return;
+    }
+    if (name == "--zenoh-config") {
+        MW_ASSERT(options.source.zenoh_config.empty(), "--zenoh-config must be specified once.");
+        options.source.zenoh_config = std::filesystem::absolute(value);
+        return;
+    }
+    if (name == "--config-file") {
+        MW_ASSERT(options.config_file.empty(), "--config-file must be specified once.");
+        options.config_file = value;
+        return;
+    }
+    MW_ASSERT(!options.registry_selected, "--registry-path must be specified once.");
+    options.registry_selected = true;
+    options.source.registry_path = value;
+}
+
+// Resolves a path from the recorder configuration relative to the configuration file.
+std::string LocalPath(const std::filesystem::path& configPath, const std::string& value)
+{
+    MW_ASSERT(!value.empty(), "Recorder configuration path cannot be empty.");
+    std::filesystem::path file(value);
+    return (file.is_relative() ? configPath.parent_path() / file : file).lexically_normal().string();
+}
+
+YAML::Node SelectTransportExtension(const YAML::Node& ibmw, const std::string& extensionName,
+                                    const std::filesystem::path& configPath)
+{
+    const auto extensions = ibmw["extensions"];
+    MW_ASSERT(extensions && extensions.IsMap() && extensions["items"].IsSequence(),
+              "Recorder config requires ibmw.extensions.items.");
+    YAML::Node selected;
+    for (const auto& extension : extensions["items"]) {
+        if (extension["name"].as<std::string>() != extensionName) {
+            continue;
+        }
+        MW_ASSERT(!selected.IsMap(), "Recorder config contains multiple '{}' items.", extensionName);
+        selected = YAML::Clone(extension);
+        selected["path"] = LocalPath(configPath, extension["path"].as<std::string>());
+    }
+    MW_ASSERT(selected.IsMap(), "Recorder config requires a '{}' item.", extensionName);
+    return selected;
+}
+
+void ApplyZenohSettings(RecordDiscoveryOptions& options, YAML::Node& settings, const std::filesystem::path& configPath)
+{
+    const auto configured = settings["limit_domain"] ? settings["limit_domain"].as<std::string>() : "";
+    MW_ASSERT(!options.zenoh_domain || !settings["limit_domain"] || *options.zenoh_domain == configured,
+              "--zenoh-domain conflicts with recorder limit_domain.");
+    options.source.zenoh_domain = options.zenoh_domain.value_or(configured);
+    if (!options.source.zenoh_domain.empty()) {
+        settings["limit_domain"] = options.source.zenoh_domain;
+    } else {
+        settings.remove("limit_domain");
+    }
+    if (!settings["native_cfg_path"] || settings["native_cfg_path"].as<std::string>().empty()) {
+        return;
+    }
+    const auto native = LocalPath(configPath, settings["native_cfg_path"].as<std::string>());
+    settings["native_cfg_path"] = native;
+    if (options.source.zenoh_config.empty()) {
+        options.source.zenoh_config = native;
+    }
+}
+
+uint32_t ConfiguredDomain(const RecordDiscoveryOptions& options, const YAML::Node& settings)
+{
+    uint32_t configured = 0;
+    if (settings["domain_id"]) {
+        return settings["domain_id"].as<uint32_t>();
+    }
+    if (options.source.backend != DiscoveryBackend::kRos2 || options.domain) {
+        return configured;
+    }
+    if (const auto* value = std::getenv("ROS_DOMAIN_ID")) {
+        const std::string text(value);
+        const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), configured);
+        MW_ASSERT(error == std::errc{} && end == text.data() + text.size(), "Invalid ROS_DOMAIN_ID.");
+    }
+    return configured;
+}
+
+void ApplyDomainSettings(RecordDiscoveryOptions& options, YAML::Node& settings, const std::filesystem::path& configPath,
+                         const std::string& unique)
+{
+    const uint32_t configured = ConfiguredDomain(options, settings);
+    MW_ASSERT(!options.domain || !settings["domain_id"] || *options.domain == configured,
+              "--domain conflicts with recorder domain_id.");
+    options.source.domain_id = options.domain.value_or(configured);
+    settings["domain_id"] = options.source.domain_id;
+    settings[options.source.backend == DiscoveryBackend::kDds ? "participant_name" : "node_name"] = unique;
+    if (settings["xml_profile_file"] && !settings["xml_profile_file"].as<std::string>().empty()) {
+        settings["xml_profile_file"] = LocalPath(configPath, settings["xml_profile_file"].as<std::string>());
+    }
+}
+
+void CopyMessagingDriver(const YAML::Node& ibmw, YAML::Node& runtime, const std::string& driverName)
+{
+    const auto messaging = ibmw["messaging"];
+    MW_ASSERT(messaging && messaging.IsMap() && messaging["drivers"].IsSequence(),
+              "Recorder config requires ibmw.messaging.drivers.");
+    bool found = false;
+    for (const auto& driver : messaging["drivers"]) {
+        if (driver["type"].as<std::string>() != driverName) {
+            continue;
+        }
+        MW_ASSERT(!found, "Recorder config contains multiple '{}' drivers.", driverName);
+        found = true;
+        runtime["messaging"]["drivers"].push_back(YAML::Clone(driver));
+    }
+    MW_ASSERT(found, "Recorder config requires a '{}' messaging driver.", driverName);
+}
+
+void LoadTypeSupportPackages(const YAML::Node& ibmw, runtime::core::runtime_graph::TypeSupportRegistry& types,
+                             const std::filesystem::path& configPath)
+{
+    const auto graph = ibmw["runtime_graph"];
+    if (!graph || !graph["type_support_pkgs"]) {
+        return;
+    }
+    const auto packages = graph["type_support_pkgs"];
+    MW_ASSERT(packages.IsSequence(), "ibmw.runtime_graph.type_support_pkgs must be a sequence.");
+    for (const auto& package : packages) {
+        types.Load(
+            LocalPath(configPath, package.IsScalar() ? package.as<std::string>() : package["path"].as<std::string>()));
+    }
+}
+
+void SetCaptureAddresses(const ibmw::discovery::DiscoveredEndpoint& discovered, CaptureEndpoint& endpoint)
+{
+    auto& topic = endpoint.topic;
+    switch (discovered.source.backend) {
+        case DiscoveryBackend::kDds:
+            topic.topic = endpoint.wire_topic_name = discovered.wire_topic_name;
+            endpoint.wire_type_name = discovered.wire_type_name;
+            topic.msg_type = "dds:" + discovered.wire_type_name;
+            topic.serialization_type = "cdr";
+            break;
+        case DiscoveryBackend::kRos2:
+            topic.topic = endpoint.wire_topic_name = discovered.topic_name;
+            endpoint.wire_type_name = discovered.type_name;
+            topic.msg_type = "ros2:" + discovered.type_name;
+            // IBMW names the ROS RMW serialization format "ros2" in its schemas.
+            topic.serialization_type = "ros2";
+            break;
+        case DiscoveryBackend::kZenoh: {
+            topic.topic = discovered.topic_name;
+            topic.msg_type = endpoint.wire_type_name = discovered.type_name;
+            endpoint.wire_topic_name = discovered.wire_topic_name;
+            // The wire envelope supplies the actual format for each sample.
+            break;
+        }
+        case DiscoveryBackend::kRegistry:
+            MW_ASSERT(false, "Network discovery returned a registry endpoint.");
+            break;
+    }
+    MW_ASSERT(!topic.topic.empty() && !endpoint.wire_topic_name.empty() && !endpoint.wire_type_name.empty(),
+              "Network discovery returned an endpoint without subscription addresses.");
+}
+
+// Requests the weakest QoS offered by any publisher of the topic so every publisher matches.
+void MergeRequestedQos(std::map<std::string, ibmw::transport::QosDescriptor>& requests,
+                       const ibmw::discovery::DiscoveredEndpoint& discovered, const std::string& topicName)
+{
+    auto [it, inserted] = requests.try_emplace(topicName);
+    auto& policies = it->second.policies;
+    if (inserted) {
+        policies = {{"reliability", "reliable"}, {"durability", "transient_local"}, {"liveliness", "automatic"}};
+    }
+    const auto is = [&discovered](const char* key, const char* value) {
+        const auto found = discovered.qos.policies.find(key);
+        return found != discovered.qos.policies.end() && found->second == value;
+    };
+    if (!is("reliability", "reliable")) {
+        policies["reliability"] = "best_effort";
+    }
+    if (!is("durability", "transient_local") && !is("durability", "transient") && !is("durability", "persistent")) {
+        policies["durability"] = "volatile";
+    }
+}
+
+} // namespace
+
 bool RecordDiscoveryOptions::ParseArgument(int& index, int argc, const char* const* argv)
 {
     const std::string argument = argv[index];
@@ -43,39 +262,10 @@ bool RecordDiscoveryOptions::ParseArgument(int& index, int argc, const char* con
     }
     const auto separator = argument.find('=');
     const auto name = argument.substr(0, separator);
-    if (name != "--domain" && name != "--zenoh-domain" && name != "--zenoh-config" && name != "--config-file" &&
-        name != "--registry-path") {
+    if (!IsValueOption(name)) {
         return false;
     }
-    std::string value;
-    if (separator == std::string::npos) {
-        MW_ASSERT(index + 1 < argc, "{} requires a value.", name);
-        value = argv[++index];
-    } else {
-        value = argument.substr(separator + 1);
-    }
-    MW_ASSERT(!value.empty(), "{} requires a nonempty value.", name);
-    if (name == "--domain") {
-        MW_ASSERT(!domain, "--domain must be specified once.");
-        uint32_t parsed = 0;
-        const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), parsed);
-        MW_ASSERT(error == std::errc{} && end == value.data() + value.size(),
-                  "--domain requires an integer in [0, 4294967295].");
-        domain = parsed;
-    } else if (name == "--zenoh-domain") {
-        MW_ASSERT(!zenoh_domain, "--zenoh-domain must be specified once.");
-        zenoh_domain = value;
-    } else if (name == "--zenoh-config") {
-        MW_ASSERT(source.zenoh_config.empty(), "--zenoh-config must be specified once.");
-        source.zenoh_config = std::filesystem::absolute(value);
-    } else if (name == "--config-file") {
-        MW_ASSERT(config_file.empty(), "--config-file must be specified once.");
-        config_file = value;
-    } else {
-        MW_ASSERT(!registry_selected, "--registry-path must be specified once.");
-        registry_selected = true;
-        source.registry_path = value;
-    }
+    SetValueOption(*this, name, ReadOptionValue(argument, separator, name, index, argc, argv));
     return true;
 }
 
@@ -106,25 +296,7 @@ RecordConnection LoadRecordConnection(RecordDiscoveryOptions& options,
     const YAML::Node root = YAML::LoadFile(path.string());
     MW_ASSERT(root.IsMap() && root["ibmw"] && root["ibmw"].IsMap(), "Recorder config must contain an 'ibmw' map.");
     const auto ibmw = root["ibmw"];
-    const auto localPath = [&path](const std::string& value) {
-        MW_ASSERT(!value.empty(), "Recorder configuration path cannot be empty.");
-        std::filesystem::path file(value);
-        return (file.is_relative() ? path.parent_path() / file : file).lexically_normal().string();
-    };
-    const auto extensions = ibmw["extensions"];
-    MW_ASSERT(extensions && extensions.IsMap() && extensions["items"].IsSequence(),
-              "Recorder config requires ibmw.extensions.items.");
-    const std::string extensionName = result.driver + "_extension";
-    YAML::Node selected;
-    for (const auto& extension : extensions["items"]) {
-        if (extension["name"].as<std::string>() != extensionName) {
-            continue;
-        }
-        MW_ASSERT(!selected.IsMap(), "Recorder config contains multiple '{}' items.", extensionName);
-        selected = YAML::Clone(extension);
-        selected["path"] = localPath(extension["path"].as<std::string>());
-    }
-    MW_ASSERT(selected.IsMap(), "Recorder config requires a '{}' item.", extensionName);
+    YAML::Node selected = SelectTransportExtension(ibmw, result.driver + "_extension", path);
     auto settings = selected["options"];
     if (!settings || settings.IsNull()) {
         settings = YAML::Node(YAML::NodeType::Map);
@@ -132,41 +304,9 @@ RecordConnection LoadRecordConnection(RecordDiscoveryOptions& options,
     MW_ASSERT(settings.IsMap(), "Transport extension options must be a map.");
     const std::string unique = "ibmw_bag_recorder_" + std::to_string(::getpid());
     if (options.source.backend == DiscoveryBackend::kZenoh) {
-        const auto configured = settings["limit_domain"] ? settings["limit_domain"].as<std::string>() : "";
-        MW_ASSERT(!options.zenoh_domain || !settings["limit_domain"] || *options.zenoh_domain == configured,
-                  "--zenoh-domain conflicts with recorder limit_domain.");
-        options.source.zenoh_domain = options.zenoh_domain.value_or(configured);
-        if (!options.source.zenoh_domain.empty()) {
-            settings["limit_domain"] = options.source.zenoh_domain;
-        } else {
-            settings.remove("limit_domain");
-        }
-        if (settings["native_cfg_path"] && !settings["native_cfg_path"].as<std::string>().empty()) {
-            const auto native = localPath(settings["native_cfg_path"].as<std::string>());
-            settings["native_cfg_path"] = native;
-            if (options.source.zenoh_config.empty()) {
-                options.source.zenoh_config = native;
-            }
-        }
+        ApplyZenohSettings(options, settings, path);
     } else {
-        uint32_t configured = 0;
-        if (settings["domain_id"]) {
-            configured = settings["domain_id"].as<uint32_t>();
-        } else if (options.source.backend == DiscoveryBackend::kRos2 && !options.domain) {
-            if (const auto* value = std::getenv("ROS_DOMAIN_ID")) {
-                const std::string text(value);
-                const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), configured);
-                MW_ASSERT(error == std::errc{} && end == text.data() + text.size(), "Invalid ROS_DOMAIN_ID.");
-            }
-        }
-        MW_ASSERT(!options.domain || !settings["domain_id"] || *options.domain == configured,
-                  "--domain conflicts with recorder domain_id.");
-        options.source.domain_id = options.domain.value_or(configured);
-        settings["domain_id"] = options.source.domain_id;
-        settings[options.source.backend == DiscoveryBackend::kDds ? "participant_name" : "node_name"] = unique;
-        if (settings["xml_profile_file"] && !settings["xml_profile_file"].as<std::string>().empty()) {
-            settings["xml_profile_file"] = localPath(settings["xml_profile_file"].as<std::string>());
-        }
+        ApplyDomainSettings(options, settings, path, unique);
     }
     selected["options"] = settings;
     auto runtime = result.runtime_config["ibmw"];
@@ -175,27 +315,8 @@ RecordConnection LoadRecordConnection(RecordDiscoveryOptions& options,
     if (ibmw["scheduling"]) {
         runtime["scheduling"] = YAML::Clone(ibmw["scheduling"]);
     }
-    const auto messaging = ibmw["messaging"];
-    MW_ASSERT(messaging && messaging.IsMap() && messaging["drivers"].IsSequence(),
-              "Recorder config requires ibmw.messaging.drivers.");
-    bool found = false;
-    for (const auto& driver : messaging["drivers"]) {
-        if (driver["type"].as<std::string>() != result.driver) {
-            continue;
-        }
-        MW_ASSERT(!found, "Recorder config contains multiple '{}' drivers.", result.driver);
-        found = true;
-        runtime["messaging"]["drivers"].push_back(YAML::Clone(driver));
-    }
-    MW_ASSERT(found, "Recorder config requires a '{}' messaging driver.", result.driver);
-    const auto graph = ibmw["runtime_graph"];
-    if (graph && graph["type_support_pkgs"]) {
-        const auto packages = graph["type_support_pkgs"];
-        MW_ASSERT(packages.IsSequence(), "ibmw.runtime_graph.type_support_pkgs must be a sequence.");
-        for (const auto& package : packages) {
-            types.Load(localPath(package.IsScalar() ? package.as<std::string>() : package["path"].as<std::string>()));
-        }
-    }
+    CopyMessagingDriver(ibmw, runtime, result.driver);
+    LoadTypeSupportPackages(ibmw, types, path);
     return result;
 }
 
@@ -208,57 +329,15 @@ CaptureGraph ResolveNetworkCaptureGraph(const ibmw::discovery::DiscoverySnapshot
         CaptureEndpoint endpoint{.driver = std::string(ibmw::discovery::BackendName(discovered.source.backend)),
                                  .published = discovered.role == EndpointRole::kPublisher,
                                  .hidden = discovered.hidden};
+        SetCaptureAddresses(discovered, endpoint);
         auto& topic = endpoint.topic;
-        switch (discovered.source.backend) {
-            case DiscoveryBackend::kDds:
-                topic.topic = endpoint.wire_topic_name = discovered.wire_topic_name;
-                endpoint.wire_type_name = discovered.wire_type_name;
-                topic.msg_type = "dds:" + discovered.wire_type_name;
-                topic.serialization_type = "cdr";
-                break;
-            case DiscoveryBackend::kRos2:
-                topic.topic = endpoint.wire_topic_name = discovered.topic_name;
-                endpoint.wire_type_name = discovered.type_name;
-                topic.msg_type = "ros2:" + discovered.type_name;
-                // IBMW names the ROS RMW serialization format "ros2" in its schemas.
-                topic.serialization_type = "ros2";
-                break;
-            case DiscoveryBackend::kZenoh: {
-                topic.topic = discovered.topic_name;
-                topic.msg_type = endpoint.wire_type_name = discovered.type_name;
-                endpoint.wire_topic_name = discovered.wire_topic_name;
-                // The wire envelope supplies the actual format for each sample.
-                break;
-            }
-            case DiscoveryBackend::kRegistry:
-                MW_ASSERT(false, "Network discovery returned a registry endpoint.");
-                break;
-        }
-        MW_ASSERT(!topic.topic.empty() && !endpoint.wire_topic_name.empty() && !endpoint.wire_type_name.empty(),
-                  "Network discovery returned an endpoint without subscription addresses.");
         topic.available_drivers = {endpoint.driver};
         if (const auto schema = types.FindSchema(topic.msg_type, topic.serialization_type)) {
             topic.schema = *schema;
         }
         topic.qos = discovered.qos;
         if (endpoint.driver != "zenoh" && endpoint.published) {
-            auto [it, inserted] = requests.try_emplace(topic.topic);
-            auto& policies = it->second.policies;
-            if (inserted) {
-                policies = {
-                    {"reliability", "reliable"}, {"durability", "transient_local"}, {"liveliness", "automatic"}};
-            }
-            const auto is = [&discovered](const char* key, const char* value) {
-                const auto found = discovered.qos.policies.find(key);
-                return found != discovered.qos.policies.end() && found->second == value;
-            };
-            if (!is("reliability", "reliable")) {
-                policies["reliability"] = "best_effort";
-            }
-            if (!is("durability", "transient_local") && !is("durability", "transient") &&
-                !is("durability", "persistent")) {
-                policies["durability"] = "volatile";
-            }
+            MergeRequestedQos(requests, discovered, topic.topic);
         }
         endpoints.push_back(std::move(endpoint));
     }

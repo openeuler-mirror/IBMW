@@ -184,25 +184,27 @@ RecordQueue::Statistics RecorderCoordinator::QueueStatistics() const
     return queue_.GetStatistics();
 }
 
+bool RecorderCoordinator::ProcessNextMessage()
+{
+    auto message = options_.snapshot_mode ? queue_.PopFor(std::chrono::milliseconds(50)) : queue_.Pop();
+    const auto statistics = queue_.GetStatistics();
+    if (options_.snapshot_mode) {
+        const uint64_t poppedBeforeMessage = statistics.popped - (message ? 1 : 0);
+        FlushReadySnapshots(poppedBeforeMessage);
+        if (message) {
+            BufferSnapshot(std::move(*message), statistics.popped);
+        }
+        FlushReadySnapshots(statistics.popped);
+    } else if (message) {
+        WriteMessage(*message);
+    }
+    return message || !statistics.closed || statistics.queued_messages != 0;
+}
+
 void RecorderCoordinator::RunWriter()
 {
     try {
-        while (true) {
-            auto message = options_.snapshot_mode ? queue_.PopFor(std::chrono::milliseconds(50)) : queue_.Pop();
-            const auto statistics = queue_.GetStatistics();
-            if (options_.snapshot_mode) {
-                const uint64_t poppedBeforeMessage = statistics.popped - (message ? 1 : 0);
-                FlushReadySnapshots(poppedBeforeMessage);
-                if (message) {
-                    BufferSnapshot(std::move(*message), statistics.popped);
-                }
-                FlushReadySnapshots(statistics.popped);
-            } else if (message) {
-                WriteMessage(*message);
-            }
-            if (!message && statistics.closed && statistics.queued_messages == 0) {
-                break;
-            }
+        while (ProcessNextMessage()) {
         }
     } catch (...) {
         {

@@ -73,6 +73,8 @@ private:
     };
 
     void RunWriter();
+    // Handles one queue pop; returns false once the queue is closed and drained.
+    bool ProcessNextMessage();
     void WriteMessage(const ibmw::transport::SerializedMessage& message);
     void BufferSnapshot(ibmw::transport::SerializedMessage message, uint64_t queueSequence);
     void FlushSnapshot(uint64_t queueTarget);
