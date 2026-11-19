@@ -55,6 +55,8 @@ constexpr auto LIVELINESS_MANUAL_BY_NODE = static_cast<rmw_qos_liveliness_policy
 
 using QosDescriptor = ibmw::transport::QosDescriptor;
 
+constexpr uint64_t NS_PER_SECOND = 1000000000ull;
+
 std::string QosYaml(const QosDescriptor& descriptor);
 
 uint64_t DurationNanoseconds(const rmw_time_t& value)
@@ -333,6 +335,50 @@ rcutils_uint8_array_t MakeRosbagPayload(std::string_view payload)
     return array;
 }
 
+rmw_qos_history_policy_t HistoryPolicy(const std::string& value)
+{
+    return value == "keep_all"    ? RMW_QOS_POLICY_HISTORY_KEEP_ALL
+           : value == "keep_last" ? RMW_QOS_POLICY_HISTORY_KEEP_LAST
+           : value == "unknown"   ? RMW_QOS_POLICY_HISTORY_UNKNOWN
+                                  : RMW_QOS_POLICY_HISTORY_SYSTEM_DEFAULT;
+}
+
+rmw_qos_reliability_policy_t ReliabilityPolicy(const std::string& value)
+{
+    return value == "best_effort" ? RMW_QOS_POLICY_RELIABILITY_BEST_EFFORT
+           : value == "reliable"  ? RMW_QOS_POLICY_RELIABILITY_RELIABLE
+           : value == "unknown"   ? RMW_QOS_POLICY_RELIABILITY_UNKNOWN
+                                  : RMW_QOS_POLICY_RELIABILITY_SYSTEM_DEFAULT;
+}
+
+rmw_qos_durability_policy_t DurabilityPolicy(const std::string& value)
+{
+    return value == "transient_local" ? RMW_QOS_POLICY_DURABILITY_TRANSIENT_LOCAL
+           : value == "volatile"      ? RMW_QOS_POLICY_DURABILITY_VOLATILE
+           : value == "unknown"       ? RMW_QOS_POLICY_DURABILITY_UNKNOWN
+                                      : RMW_QOS_POLICY_DURABILITY_SYSTEM_DEFAULT;
+}
+
+rmw_qos_liveliness_policy_t LivelinessPolicy(const std::string& value)
+{
+    return value == "manual_by_topic"  ? RMW_QOS_POLICY_LIVELINESS_MANUAL_BY_TOPIC
+           : value == "manual_by_node" ? LIVELINESS_MANUAL_BY_NODE
+           : value == "automatic"      ? RMW_QOS_POLICY_LIVELINESS_AUTOMATIC
+           : value == "unknown"        ? RMW_QOS_POLICY_LIVELINESS_UNKNOWN
+                                       : RMW_QOS_POLICY_LIVELINESS_SYSTEM_DEFAULT;
+}
+
+void SetQosDuration(const QosDescriptor& descriptor, std::string_view name, rmw_time_t& target)
+{
+    const auto value = descriptor.policies.find(std::string(name) + "_ns");
+    if (value == descriptor.policies.end()) {
+        return;
+    }
+    const uint64_t ns = std::stoull(value->second);
+    target.sec = static_cast<int64_t>(ns / NS_PER_SECOND);
+    target.nsec = static_cast<uint64_t>(ns % NS_PER_SECOND);
+}
+
 std::string QosYaml(const QosDescriptor& descriptor)
 {
     if (descriptor.Empty()) {
@@ -342,45 +388,23 @@ std::string QosYaml(const QosDescriptor& descriptor)
     auto& profile = qos.get_rmw_qos_profile();
     const auto find = [&descriptor](std::string_view key) { return descriptor.policies.find(std::string(key)); };
     if (const auto value = find("history"); value != descriptor.policies.end()) {
-        profile.history = value->second == "keep_all"    ? RMW_QOS_POLICY_HISTORY_KEEP_ALL
-                          : value->second == "keep_last" ? RMW_QOS_POLICY_HISTORY_KEEP_LAST
-                          : value->second == "unknown"   ? RMW_QOS_POLICY_HISTORY_UNKNOWN
-                                                         : RMW_QOS_POLICY_HISTORY_SYSTEM_DEFAULT;
+        profile.history = HistoryPolicy(value->second);
     }
     if (const auto value = find("depth"); value != descriptor.policies.end()) {
         profile.depth = std::stoull(value->second);
     }
     if (const auto value = find("reliability"); value != descriptor.policies.end()) {
-        profile.reliability = value->second == "best_effort" ? RMW_QOS_POLICY_RELIABILITY_BEST_EFFORT
-                              : value->second == "reliable"  ? RMW_QOS_POLICY_RELIABILITY_RELIABLE
-                              : value->second == "unknown"   ? RMW_QOS_POLICY_RELIABILITY_UNKNOWN
-                                                             : RMW_QOS_POLICY_RELIABILITY_SYSTEM_DEFAULT;
+        profile.reliability = ReliabilityPolicy(value->second);
     }
     if (const auto value = find("durability"); value != descriptor.policies.end()) {
-        profile.durability = value->second == "transient_local" ? RMW_QOS_POLICY_DURABILITY_TRANSIENT_LOCAL
-                             : value->second == "volatile"      ? RMW_QOS_POLICY_DURABILITY_VOLATILE
-                             : value->second == "unknown"       ? RMW_QOS_POLICY_DURABILITY_UNKNOWN
-                                                                : RMW_QOS_POLICY_DURABILITY_SYSTEM_DEFAULT;
+        profile.durability = DurabilityPolicy(value->second);
     }
     if (const auto value = find("liveliness"); value != descriptor.policies.end()) {
-        profile.liveliness = value->second == "manual_by_topic"  ? RMW_QOS_POLICY_LIVELINESS_MANUAL_BY_TOPIC
-                             : value->second == "manual_by_node" ? LIVELINESS_MANUAL_BY_NODE
-                             : value->second == "automatic"      ? RMW_QOS_POLICY_LIVELINESS_AUTOMATIC
-                             : value->second == "unknown"        ? RMW_QOS_POLICY_LIVELINESS_UNKNOWN
-                                                                 : RMW_QOS_POLICY_LIVELINESS_SYSTEM_DEFAULT;
+        profile.liveliness = LivelinessPolicy(value->second);
     }
-    const auto setDuration = [&profile, &descriptor](std::string_view name, rmw_time_t& target) {
-        const auto value = descriptor.policies.find(std::string(name) + "_ns");
-        if (value == descriptor.policies.end()) {
-            return;
-        }
-        const uint64_t ns = std::stoull(value->second);
-        target.sec = static_cast<int64_t>(ns / 1000000000ull);
-        target.nsec = static_cast<uint64_t>(ns % 1000000000ull);
-    };
-    setDuration("deadline", profile.deadline);
-    setDuration("lifespan", profile.lifespan);
-    setDuration("liveliness_lease_duration", profile.liveliness_lease_duration);
+    SetQosDuration(descriptor, "deadline", profile.deadline);
+    SetQosDuration(descriptor, "lifespan", profile.lifespan);
+    SetQosDuration(descriptor, "liveliness_lease_duration", profile.liveliness_lease_duration);
     if (const auto value = find("avoid_ros_namespace_conventions"); value != descriptor.policies.end()) {
         profile.avoid_ros_namespace_conventions = value->second == "true" || value->second == "1";
     }
@@ -389,12 +413,9 @@ std::string QosYaml(const QosDescriptor& descriptor)
     return YAML::Dump(profiles);
 }
 
-} // namespace
-
-void Rosbag2BagReader::Open(const std::filesystem::path& bagPath, const ReaderOpenOptions& options)
+rosbag2_storage::StorageOptions RosbagInputOptions(const std::filesystem::path& absolute, bool directFile,
+                                                   const ReaderOpenOptions& options)
 {
-    const auto absolute = std::filesystem::absolute(bagPath);
-    const bool directFile = std::filesystem::is_regular_file(absolute);
     MW_ASSERT(directFile || std::filesystem::is_directory(absolute),
               "rosbag2 input '{}' must be a bag directory or data file.", absolute.string());
     if (!directFile) {
@@ -402,7 +423,6 @@ void Rosbag2BagReader::Open(const std::filesystem::path& bagPath, const ReaderOp
         MW_ASSERT(std::filesystem::is_regular_file(metadataPath), "rosbag2 metadata '{}' does not exist.",
                   metadataPath.string());
     }
-    rosbag2_cpp::Reader reader;
     rosbag2_storage::StorageOptions storageOptions;
     storageOptions.uri = absolute.string();
     storageOptions.storage_config_uri = options.storage_config_file.string();
@@ -412,31 +432,38 @@ void Rosbag2BagReader::Open(const std::filesystem::path& bagPath, const ReaderOp
                   absolute.string());
         storageOptions.storage_id = extension == ".mcap" ? "mcap" : "sqlite3";
     }
-    reader.open(storageOptions);
-    const auto& metadata = reader.get_metadata();
-    info_ = {};
-    info_.bag_path = std::filesystem::canonical(absolute);
-    info_.version = static_cast<uint32_t>(metadata.version);
-    info_.storage_id = "rosbag2:" + metadata.storage_identifier;
-    info_.message_count = metadata.message_count;
-    info_.start_timestamp = TimestampFromRosbag(metadata.starting_time);
-    info_.end_timestamp = info_.start_timestamp + metadata.duration.count();
-    info_.closed_cleanly = true;
-    info_.compression_mode = metadata.compression_mode.empty() ? "none" : metadata.compression_mode;
-    info_.compression_format = metadata.compression_format;
+    return storageOptions;
+}
+
+void FillRosbagInfo(const rosbag2_storage::BagMetadata& metadata, const std::filesystem::path& absolute,
+                    bool directFile, BagInfo& info)
+{
+    info = {};
+    info.bag_path = std::filesystem::canonical(absolute);
+    info.version = static_cast<uint32_t>(metadata.version);
+    info.storage_id = "rosbag2:" + metadata.storage_identifier;
+    info.message_count = metadata.message_count;
+    info.start_timestamp = TimestampFromRosbag(metadata.starting_time);
+    info.end_timestamp = info.start_timestamp + metadata.duration.count();
+    info.closed_cleanly = true;
+    info.compression_mode = metadata.compression_mode.empty() ? "none" : metadata.compression_mode;
+    info.compression_format = metadata.compression_format;
     for (const auto& file : metadata.files) {
-        const auto path = directFile ? absolute : info_.bag_path / file.path;
-        info_.files.emplace_back(
+        const auto path = directFile ? absolute : info.bag_path / file.path;
+        info.files.emplace_back(
             BagFileInfo{.path = path,
                         .start_timestamp = TimestampFromRosbag(file.starting_time),
                         .end_timestamp = TimestampFromRosbag(file.starting_time) + file.duration.count(),
                         .message_count = file.message_count,
                         .size = std::filesystem::is_regular_file(path) ? std::filesystem::file_size(path) : 0});
-        info_.total_size += info_.files.back().size;
+        info.total_size += info.files.back().size;
     }
-    const auto embeddedSchemas = (directFile && absolute.extension() == ".mcap")
-                                     ? ReadMcapSchemas({absolute})
-                                     : ReadMcapSchemas(RosbagMcapPaths(info_.bag_path, metadata));
+}
+
+void AddRosbagTopics(const rosbag2_storage::BagMetadata& metadata,
+                     const std::unordered_map<std::string, ibmw::util::SchemaDescriptor>& embeddedSchemas,
+                     BagInfo& info)
+{
     const auto topics = metadata.topics_with_message_count;
     for (size_t index = 0; index < topics.size(); ++index) {
         const auto& topic = topics[index].topic_metadata;
@@ -447,10 +474,10 @@ void Rosbag2BagReader::Open(const std::filesystem::path& bagPath, const ReaderOp
         MW_ASSERT(schema.schema_name == topic.type,
                   "ROS2 MCAP topic '{}' Schema type '{}' does not match metadata type '{}'.", topic.name,
                   schema.schema_name, topic.type);
-        const uint16_t schemaId = static_cast<uint16_t>(info_.schemas.size());
-        const uint16_t channelId = static_cast<uint16_t>(info_.channels.size());
-        info_.schemas.emplace_back(BagSchemaInfo{.id = schemaId, .descriptor = schema, .hash_valid = true});
-        info_.channels.emplace_back(
+        const uint16_t schemaId = static_cast<uint16_t>(info.schemas.size());
+        const uint16_t channelId = static_cast<uint16_t>(info.channels.size());
+        info.schemas.emplace_back(BagSchemaInfo{.id = schemaId, .descriptor = schema, .hash_valid = true});
+        info.channels.emplace_back(
             BagChannelInfo{.id = channelId,
                            .schema_id = schemaId,
                            .topic = {.topic = topic.name,
@@ -460,6 +487,75 @@ void Rosbag2BagReader::Open(const std::filesystem::path& bagPath, const ReaderOp
                                      .qos = ParseQosProfiles(topic.name, topic.offered_qos_profiles)},
                            .message_count = topics[index].message_count});
     }
+}
+
+std::map<std::string, rosbag2_storage::TopicMetadata> CollectRosbagTopics(const BagReader& reader)
+{
+    std::map<std::string, rosbag2_storage::TopicMetadata> registered;
+    for (const auto& channel : reader.Info().channels) {
+        auto metadata = ToRosbagTopic(channel);
+        const auto existing = registered.find(metadata.name);
+        if (existing == registered.end()) {
+            registered.emplace(metadata.name, std::move(metadata));
+            continue;
+        }
+        MW_ASSERT(RosbagTopicKey(existing->second) == RosbagTopicKey(metadata),
+                  "ROS2 topic '{}' is associated with multiple message types or "
+                  "serialization formats.",
+                  metadata.name);
+        MergeQosProfiles(existing->second.offered_qos_profiles, metadata.offered_qos_profiles);
+    }
+    return registered;
+}
+
+rosbag2_storage::StorageOptions RosbagOutputOptions(const StorageOptions& options)
+{
+    rosbag2_storage::StorageOptions storageOptions;
+    storageOptions.uri = std::filesystem::absolute(options.output_path).string();
+    storageOptions.storage_id = options.storage_id;
+    storageOptions.max_bagfile_size = options.max_bag_size;
+    storageOptions.max_bagfile_duration = options.max_bag_duration_ns / NS_PER_SECOND;
+    storageOptions.storage_preset_profile = options.storage_preset_profile;
+    storageOptions.storage_config_uri = options.storage_config_file.string();
+    return storageOptions;
+}
+
+uint64_t WriteRosbagMessages(const BagReader& reader, rosbag2_cpp::Writer& writer)
+{
+    uint64_t count = 0;
+    reader.ReadMessages({}, [&writer, &count](BagMessage&& message) {
+        const auto payload = message.payload->JoinToString();
+        auto output = std::make_shared<rosbag2_storage::SerializedBagMessage>();
+        output->topic_name = message.channel.topic.topic;
+        output->time_stamp = message.log_time;
+        output->serialized_data = std::shared_ptr<rcutils_uint8_array_t>(
+            new rcutils_uint8_array_t(MakeRosbagPayload(payload)), [](rcutils_uint8_array_t* value) {
+                const rcutils_ret_t result = rcutils_uint8_array_fini(value);
+                static_cast<void>(result);
+                delete value;
+            });
+        writer.write(output);
+        ++count;
+        return true;
+    });
+    return count;
+}
+
+} // namespace
+
+void Rosbag2BagReader::Open(const std::filesystem::path& bagPath, const ReaderOpenOptions& options)
+{
+    const auto absolute = std::filesystem::absolute(bagPath);
+    const bool directFile = std::filesystem::is_regular_file(absolute);
+    const auto storageOptions = RosbagInputOptions(absolute, directFile, options);
+    rosbag2_cpp::Reader reader;
+    reader.open(storageOptions);
+    const auto& metadata = reader.get_metadata();
+    FillRosbagInfo(metadata, absolute, directFile, info_);
+    const auto embeddedSchemas = (directFile && absolute.extension() == ".mcap")
+                                     ? ReadMcapSchemas({absolute})
+                                     : ReadMcapSchemas(RosbagMcapPaths(info_.bag_path, metadata));
+    AddRosbagTopics(metadata, embeddedSchemas, info_);
     bag_path_ = directFile ? absolute : info_.bag_path;
     storage_id_ = metadata.storage_identifier;
     storage_config_file_ = options.storage_config_file;
@@ -512,52 +608,17 @@ BagConvertResult ConvertBagToRosbag2(const BagReader& reader, const StorageOptio
     MW_ASSERT(options.storage_id == "mcap" || options.storage_id == "sqlite3",
               "ROS2 output storage must be mcap or sqlite3.");
     MW_ASSERT(options.compression_mode == "none", "Compression options are not supported for rosbag2 output.");
-    std::map<std::string, rosbag2_storage::TopicMetadata> registered;
-    for (const auto& channel : reader.Info().channels) {
-        auto metadata = ToRosbagTopic(channel);
-        const auto existing = registered.find(metadata.name);
-        if (existing == registered.end()) {
-            registered.emplace(metadata.name, std::move(metadata));
-            continue;
-        }
-        MW_ASSERT(RosbagTopicKey(existing->second) == RosbagTopicKey(metadata),
-                  "ROS2 topic '{}' is associated with multiple message types or "
-                  "serialization formats.",
-                  metadata.name);
-        MergeQosProfiles(existing->second.offered_qos_profiles, metadata.offered_qos_profiles);
-    }
+    const auto registered = CollectRosbagTopics(reader);
     MW_ASSERT(!std::filesystem::exists(options.output_path) || (std::filesystem::is_directory(options.output_path) &&
                                                                 std::filesystem::is_empty(options.output_path)),
               "ROS2 output '{}' must not already contain files.", options.output_path.string());
     rosbag2_cpp::Writer writer;
-    rosbag2_storage::StorageOptions storageOptions;
-    storageOptions.uri = std::filesystem::absolute(options.output_path).string();
-    storageOptions.storage_id = options.storage_id;
-    storageOptions.max_bagfile_size = options.max_bag_size;
-    storageOptions.max_bagfile_duration = options.max_bag_duration_ns / 1000000000ull;
-    storageOptions.storage_preset_profile = options.storage_preset_profile;
-    storageOptions.storage_config_uri = options.storage_config_file.string();
-    writer.open(storageOptions);
+    writer.open(RosbagOutputOptions(options));
     for (const auto& [topic, metadata] : registered) {
         static_cast<void>(topic);
         writer.create_topic(metadata);
     }
-    uint64_t count = 0;
-    reader.ReadMessages({}, [&writer, &count](BagMessage&& message) {
-        const auto payload = message.payload->JoinToString();
-        auto output = std::make_shared<rosbag2_storage::SerializedBagMessage>();
-        output->topic_name = message.channel.topic.topic;
-        output->time_stamp = message.log_time;
-        output->serialized_data = std::shared_ptr<rcutils_uint8_array_t>(
-            new rcutils_uint8_array_t(MakeRosbagPayload(payload)), [](rcutils_uint8_array_t* value) {
-                const rcutils_ret_t result = rcutils_uint8_array_fini(value);
-                static_cast<void>(result);
-                delete value;
-            });
-        writer.write(output);
-        ++count;
-        return true;
-    });
+    const uint64_t count = WriteRosbagMessages(reader, writer);
     writer.close();
     return BagConvertResult{.input_storage_id = reader.Info().storage_id,
                             .output_storage_id = "rosbag2:" + options.storage_id,

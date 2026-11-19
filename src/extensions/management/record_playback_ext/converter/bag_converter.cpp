@@ -151,6 +151,73 @@ std::unique_ptr<BagReader> OpenInput(const BagConvertOptions& options)
                                              .storage_config_file = options.input_storage_config_file});
 }
 
+// Assigns one output Channel per input topic, type, serialization and schema.
+class ChannelRegistry {
+public:
+    explicit ChannelRegistry(Storage& storage) : storage_(storage) {}
+
+    StorageChannelId Register(const BagChannelInfo& channel)
+    {
+        const std::string key = ChannelKey(channel);
+        const auto existing = channelIds_.find(key);
+        if (existing != channelIds_.end()) {
+            MW_ASSERT(existing->second.topic.serialization_type == channel.topic.serialization_type &&
+                          existing->second.topic.schema.schema_hash == channel.topic.schema.schema_hash,
+                      "Conflicting Channel descriptor for topic '{}'.", channel.topic.topic);
+            return existing->second.id;
+        }
+
+        const auto schemaId = storage_.RegisterSchema(channel.topic.schema);
+        const auto channelId = storage_.RegisterChannel(ToStorageChannel(channel), schemaId);
+        channelIds_.emplace(key, RegisteredChannel{.id = channelId, .topic = channel.topic});
+        return channelId;
+    }
+
+    size_t Size() const { return channelIds_.size(); }
+
+private:
+    Storage& storage_;
+    std::unordered_map<std::string, RegisteredChannel> channelIds_;
+};
+
+void CopyMessages(BagReader& reader, const BagInfo& inputInfo, Storage& storage, ChannelRegistry& channels)
+{
+    for (const auto& schema : inputInfo.schemas) {
+        static_cast<void>(storage.RegisterSchema(schema.descriptor));
+    }
+    for (const auto& channel : inputInfo.channels) {
+        static_cast<void>(channels.Register(channel));
+    }
+
+    reader.ReadMessages({}, [&channels, &storage](BagMessage&& input) {
+        const auto channelId = channels.Register(input.channel);
+        storage.Write(channelId, ibmw::transport::SerializedMessage{.topic = input.channel.topic,
+                                                                    .identity = {.sequence = input.sequence},
+                                                                    .publish_timestamp = input.publish_time,
+                                                                    .receive_timestamp = input.log_time,
+                                                                    .payload = std::move(input.payload)});
+        return true;
+    });
+
+    MW_ASSERT(storage.Summary().message_count == inputInfo.message_count,
+              "Converted message count {} does not match input message count {}.", storage.Summary().message_count,
+              inputInfo.message_count);
+    storage.SetMessageStatistics(inputInfo.dropped_message_count, inputInfo.duplicate_message_count);
+    storage.SetCloseStatus(true, {});
+    storage.Close();
+}
+
+void CloseAfterFailure(Storage& storage, const BagInfo& inputInfo, const std::exception_ptr& error)
+{
+    try {
+        storage.SetMessageStatistics(inputInfo.dropped_message_count, inputInfo.duplicate_message_count);
+        storage.SetCloseStatus(false, "Bag conversion failed: " + CurrentExceptionMessage(error));
+        storage.Close();
+    } catch (...) {
+        // The original conversion error is rethrown by the caller; closing is best effort.
+    }
+}
+
 } // namespace
 
 BagConvertResult ConvertBag(const BagConvertOptions& options)
@@ -173,56 +240,12 @@ BagConvertResult ConvertBag(const BagConvertOptions& options)
     auto storage = CreateStorage(options.output.storage_id);
     storage->Open(options.output);
 
-    std::unordered_map<std::string, RegisteredChannel> channelIds;
-    const auto registerChannel = [&channelIds, &storage](const BagChannelInfo& channel) -> StorageChannelId {
-        const std::string key = ChannelKey(channel);
-        const auto existing = channelIds.find(key);
-        if (existing != channelIds.end()) {
-            MW_ASSERT(existing->second.topic.serialization_type == channel.topic.serialization_type &&
-                          existing->second.topic.schema.schema_hash == channel.topic.schema.schema_hash,
-                      "Conflicting Channel descriptor for topic '{}'.", channel.topic.topic);
-            return existing->second.id;
-        }
-
-        const auto schemaId = storage->RegisterSchema(channel.topic.schema);
-        const auto channelId = storage->RegisterChannel(ToStorageChannel(channel), schemaId);
-        channelIds.emplace(key, RegisteredChannel{.id = channelId, .topic = channel.topic});
-        return channelId;
-    };
-
+    ChannelRegistry channels(*storage);
     try {
-        for (const auto& schema : inputInfo.schemas) {
-            static_cast<void>(storage->RegisterSchema(schema.descriptor));
-        }
-        for (const auto& channel : inputInfo.channels) {
-            static_cast<void>(registerChannel(channel));
-        }
-
-        reader->ReadMessages({}, [&registerChannel, &storage](BagMessage&& input) {
-            const auto channelId = registerChannel(input.channel);
-            storage->Write(channelId, ibmw::transport::SerializedMessage{.topic = input.channel.topic,
-                                                                         .identity = {.sequence = input.sequence},
-                                                                         .publish_timestamp = input.publish_time,
-                                                                         .receive_timestamp = input.log_time,
-                                                                         .payload = std::move(input.payload)});
-            return true;
-        });
-
-        MW_ASSERT(storage->Summary().message_count == inputInfo.message_count,
-                  "Converted message count {} does not match input message count {}.", storage->Summary().message_count,
-                  inputInfo.message_count);
-        storage->SetMessageStatistics(inputInfo.dropped_message_count, inputInfo.duplicate_message_count);
-        storage->SetCloseStatus(true, {});
-        storage->Close();
+        CopyMessages(*reader, inputInfo, *storage, channels);
     } catch (...) {
         const auto error = std::current_exception();
-        try {
-            storage->SetMessageStatistics(inputInfo.dropped_message_count, inputInfo.duplicate_message_count);
-            storage->SetCloseStatus(false, "Bag conversion failed: " + CurrentExceptionMessage(error));
-            storage->Close();
-        } catch (...) {
-            // The original conversion error is rethrown below; closing is best effort.
-        }
+        CloseAfterFailure(*storage, inputInfo, error);
         std::rethrow_exception(error);
     }
 
@@ -233,7 +256,7 @@ BagConvertResult ConvertBag(const BagConvertOptions& options)
                             .input_message_count = inputInfo.message_count,
                             .output_message_count = summary.message_count,
                             .schema_count = inputInfo.schemas.size(),
-                            .channel_count = channelIds.size(),
+                            .channel_count = channels.Size(),
                             .input_closed_cleanly = inputInfo.closed_cleanly};
 }
 
