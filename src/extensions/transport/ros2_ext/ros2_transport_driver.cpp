@@ -15,6 +15,7 @@
 
 #include "ros2_ext/ros2_transport_driver.h"
 
+#include <algorithm>
 #include <regex>
 #include <optional>
 #include <string_view>
@@ -791,7 +792,7 @@ void Ros2TransportDriver::Send(runtime::core::transport::MessageFrame& msgWrappe
 
         auto* curPos = wrapperMsg.data.data();
         for (size_t ii = 0; ii < bufferArrayLen; ++ii) {
-            memcpy(curPos, bufferArrayData[ii].data, bufferArrayData[ii].len);
+            std::copy_n(static_cast<const uint8_t*>(bufferArrayData[ii].data), bufferArrayData[ii].len, curPos);
             curPos += bufferArrayData[ii].len;
         }
 

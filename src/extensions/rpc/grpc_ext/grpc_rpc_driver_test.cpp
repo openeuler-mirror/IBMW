@@ -22,6 +22,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cerrno>
@@ -119,7 +120,7 @@ const ibmw_type_support_base_t* IntTypeSupport()
                 if (buf.data == nullptr) {
                     return false;
                 }
-                memcpy(buf.data, text.data(), text.size());
+                std::copy_n(text.data(), text.size(), static_cast<char*>(buf.data));
                 return true;
             },
         .deserialize =

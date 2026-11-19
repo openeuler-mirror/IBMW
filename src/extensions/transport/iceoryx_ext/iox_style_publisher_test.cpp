@@ -27,6 +27,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstring>
 #include <future>
 #include <string>
@@ -579,7 +580,7 @@ TEST(CtxMetaHeader, EncodeThenDecodeRoundTrip)
     ASSERT_EQ(written, headerSize);
 
     // Fill payload region with a marker so we can check the offset is right.
-    std::memset(buffer.data() + headerSize, 0xAB, kPayload);
+    std::fill_n(buffer.data() + headerSize, kPayload, static_cast<char>(0xAB));
 
     // Decode using the same primitives the receiver uses.
     namespace util = ibmw::common::util;

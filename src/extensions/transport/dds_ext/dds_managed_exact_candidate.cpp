@@ -482,8 +482,10 @@ int main(int argc, char** argv)
                 uint64_t receivedToken = 0;
                 uint64_t ordinal = 0;
                 if (valid) {
-                    std::memcpy(&receivedToken, received->data().data(), sizeof(receivedToken));
-                    std::memcpy(&ordinal, received->data().data() + sizeof(receivedToken), sizeof(ordinal));
+                    std::copy_n(received->data().data(), sizeof(receivedToken),
+                                reinterpret_cast<uint8_t*>(&receivedToken));
+                    std::copy_n(received->data().data() + sizeof(receivedToken), sizeof(ordinal),
+                                reinterpret_cast<uint8_t*>(&ordinal));
                     valid = receivedToken == token && ordinal == static_cast<uint64_t>(arrival) + 1;
                 }
                 callbacksValid = callbacksValid && valid;
@@ -534,8 +536,8 @@ int main(int argc, char** argv)
         sent.msg_context({});
         for (uint64_t ordinal = 1; ordinal <= kSampleCount; ++ordinal) {
             std::vector<uint8_t> payload(kPayloadSize);
-            std::memcpy(payload.data(), &token, sizeof(token));
-            std::memcpy(payload.data() + sizeof(token), &ordinal, sizeof(ordinal));
+            std::copy_n(reinterpret_cast<const uint8_t*>(&token), sizeof(token), payload.data());
+            std::copy_n(reinterpret_cast<const uint8_t*>(&ordinal), sizeof(ordinal), payload.data() + sizeof(token));
             sent.data(std::move(payload));
             dispatcher.Send(
                 transport::SendAccessInfoWrapper{.pkg_path = "managed_exact_candidate_pkg",

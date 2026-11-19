@@ -468,8 +468,8 @@ bool HttpRpcDriver::RegisterServiceFunc(const runtime::core::service::ServiceFun
 
                     size_t curCopySize = std::min(curBeastBufferSize, curBufferSize);
 
-                    memcpy(static_cast<char*>(buf.data()) + curBeastBufPos,
-                           static_cast<const char*>(data[bufferArrayPos].data) + bufferPos, curCopySize);
+                    std::copy_n(static_cast<const char*>(data[bufferArrayPos].data) + bufferPos, curCopySize,
+                                static_cast<char*>(buf.data()) + curBeastBufPos);
 
                     bufferPos += curCopySize;
                     if (bufferPos == data[bufferArrayPos].len) {
@@ -689,8 +689,8 @@ void HttpRpcDriver::Call(
 
                             size_t curCopySize = std::min(curBeastBufferSize, curBufferSize);
 
-                            memcpy(static_cast<char*>(buf.data()) + curBeastBufPos,
-                                   static_cast<const char*>(data[bufferArrayPos].data) + bufferPos, curCopySize);
+                            std::copy_n(static_cast<const char*>(data[bufferArrayPos].data) + bufferPos, curCopySize,
+                                        static_cast<char*>(buf.data()) + curBeastBufPos);
 
                             bufferPos += curCopySize;
                             if (bufferPos == data[bufferArrayPos].len) {

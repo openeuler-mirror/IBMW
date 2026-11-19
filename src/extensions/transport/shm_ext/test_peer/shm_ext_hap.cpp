@@ -58,6 +58,7 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
@@ -290,7 +291,7 @@ void ProbeMemfd(size_t size)
         c->cmsg_level = SOL_SOCKET;
         c->cmsg_type = SCM_RIGHTS;
         c->cmsg_len = CMSG_LEN(sizeof(int));
-        std::memcpy(CMSG_DATA(c), &fd, sizeof(int));
+        std::copy_n(reinterpret_cast<const unsigned char*>(&fd), sizeof(int), CMSG_DATA(c));
         if (::sendmsg(sv[0], &msg, 0) == 1) {
             alignas(cmsghdr) char rctl[CMSG_SPACE(sizeof(int))] = {};
             msghdr rmsg{};
@@ -299,7 +300,7 @@ void ProbeMemfd(size_t size)
             rmsg.msg_control = rctl;
             rmsg.msg_controllen = sizeof rctl;
             if (::recvmsg(sv[1], &rmsg, MSG_CMSG_CLOEXEC) == 1 && CMSG_FIRSTHDR(&rmsg) != nullptr) {
-                std::memcpy(&rfd, CMSG_DATA(CMSG_FIRSTHDR(&rmsg)), sizeof(int));
+                std::copy_n(CMSG_DATA(CMSG_FIRSTHDR(&rmsg)), sizeof(int), reinterpret_cast<unsigned char*>(&rfd));
             }
         }
     }
@@ -423,11 +424,9 @@ void RunPlan(std::string cache, int repeat, int stepTimeout)
     std::string summary;
     bool all = true;
     auto report = [&summary, &all](const Child& c, int rc) {
-        char line[256];
-        // A truncated summary line (very long step name) is still readable.
-        static_cast<void>(std::snprintf(line, sizeof line, "HAP_STEP step=%s start_rc=%d pid=%d pidfd_errno=%d rc=%d\n",
-                                        c.step.c_str(), c.start_rc, static_cast<int>(c.pid), c.pidfd_errno, rc));
-        summary += line;
+        summary += "HAP_STEP step=" + c.step + " start_rc=" + std::to_string(c.start_rc) +
+                   " pid=" + std::to_string(c.pid) + " pidfd_errno=" + std::to_string(c.pidfd_errno) +
+                   " rc=" + std::to_string(rc) + "\n";
         all = all && c.start_rc == NCP_NO_ERROR && rc == 0;
     };
 

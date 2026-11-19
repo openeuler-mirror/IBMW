@@ -661,7 +661,7 @@ const ibmw_type_support_base_t* JsonIntTypeSupport()
                 if (buf.data == nullptr) {
                     return false;
                 }
-                memcpy(buf.data, text.data(), text.size());
+                std::copy_n(text.data(), text.size(), static_cast<char*>(buf.data));
                 return true;
             },
         .deserialize =

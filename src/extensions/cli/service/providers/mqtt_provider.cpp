@@ -15,10 +15,12 @@
 
 #include <MQTTAsync.h>
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <condition_variable>
-#include <cstdio>
 #include <map>
 #include <mutex>
+#include <string_view>
 #include "engine/discovery/service_discovery_protocol.h"
 
 namespace ibmw::discovery {
@@ -66,12 +68,16 @@ class Provider final : public ServiceDiscoveryProvider {
     }
     static void Failure(void* context, MQTTAsync_failureData* data)
     {
+        constexpr std::string_view FAILURE_PREFIX = "MQTT discovery operation failed (";
+        constexpr std::string_view FAILURE_SUFFIX = ").";
         auto& state = *static_cast<State*>(context);
-        char error[64];
-        // Fits: fixed text plus one int.
-        static_cast<void>(
-            std::snprintf(error, sizeof(error), "MQTT discovery operation failed (%d).", data ? data->code : -1));
-        SetError(state, error);
+        std::array<char, 64> error{};
+        // Fits: fixed text plus one int; the last byte stays zero.
+        char* const numberEnd = error.data() + error.size() - FAILURE_SUFFIX.size() - 1;
+        char* p = std::copy(FAILURE_PREFIX.begin(), FAILURE_PREFIX.end(), error.data());
+        p = std::to_chars(p, numberEnd, data ? data->code : -1).ptr;
+        std::copy(FAILURE_SUFFIX.begin(), FAILURE_SUFFIX.end(), p);
+        SetError(state, error.data());
     }
     static void Lost(void* context, char*)
     {

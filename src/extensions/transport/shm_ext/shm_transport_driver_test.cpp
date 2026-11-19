@@ -26,6 +26,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -248,7 +249,7 @@ bool IntSerialize(void*, ibmw_string_view_t, const void* msg, const ibmw_buffer_
     if (b.data == nullptr || b.len != sizeof(IntMsg)) {
         return false;
     }
-    std::memcpy(b.data, msg, sizeof(IntMsg));
+    std::copy_n(static_cast<const char*>(msg), sizeof(IntMsg), static_cast<char*>(b.data));
     return true;
 }
 bool IntDeserialize(void*, ibmw_string_view_t, ibmw_buffer_array_view_t view, void* msg)
@@ -256,7 +257,7 @@ bool IntDeserialize(void*, ibmw_string_view_t, ibmw_buffer_array_view_t view, vo
     if (view.len != 1 || view.data[0].len != sizeof(IntMsg)) {
         return false;
     }
-    std::memcpy(msg, view.data[0].data, sizeof(IntMsg));
+    std::copy_n(static_cast<const char*>(view.data[0].data), sizeof(IntMsg), static_cast<char*>(msg));
     return true;
 }
 
@@ -306,7 +307,7 @@ bool BlobSerialize(void*, ibmw_string_view_t, const void* msg, const ibmw_buffer
     if (b.data == nullptr || b.len != data.size()) {
         return false;
     }
-    std::memcpy(b.data, data.data(), data.size());
+    std::copy_n(data.data(), data.size(), static_cast<char*>(b.data));
     return true;
 }
 bool BlobDeserialize(void*, ibmw_string_view_t, ibmw_buffer_array_view_t view, void* msg)
@@ -874,7 +875,7 @@ TEST_F(ShmDriverTest, MalformedChunkIsDiscarded)
     void* chunk = pub->Loan(16);
     ASSERT_NE(chunk, nullptr);
     const uint32_t lie = 4096;
-    std::memcpy(chunk, &lie, sizeof(lie));
+    std::copy_n(reinterpret_cast<const char*>(&lie), sizeof(lie), static_cast<char*>(chunk));
     pub->Publish(chunk);
     EXPECT_EQ(pub->Stats().publishes, 1u);
     std::this_thread::sleep_for(50ms);
@@ -976,7 +977,7 @@ TEST_F(ShmDriverTest, PodLoanRoundTrip)
         EXPECT_EQ(ctx, nullptr);
         EXPECT_EQ(size, 64u);
         uint64_t v;
-        std::memcpy(&v, p, sizeof(v));
+        std::copy_n(static_cast<const char*>(p), sizeof(v), reinterpret_cast<char*>(&v));
         {
             std::lock_guard<std::mutex> lock(mu);
             got.push_back(v);
@@ -995,7 +996,7 @@ TEST_F(ShmDriverTest, PodLoanRoundTrip)
     EXPECT_EQ(h.source_driver, &d);
     EXPECT_EQ(reinterpret_cast<uintptr_t>(h.user_payload_ptr) % 64, 0u);
     const uint64_t value = 0xC0FFEE;
-    std::memcpy(h.user_payload_ptr, &value, sizeof(value));
+    std::copy_n(reinterpret_cast<const char*>(&value), sizeof(value), static_cast<char*>(h.user_payload_ptr));
     d.PublishLoaned(h);
     EXPECT_EQ(h.user_payload_ptr, nullptr);
     EXPECT_EQ(h.driver_token, nullptr);
@@ -1038,7 +1039,7 @@ TEST_F(ShmDriverTest, CtxMetaLoanRoundTrip)
     EXPECT_EQ(h.mode, transport::LoanMode::kCtxMetaThenPayloadUnreported);
     EXPECT_EQ(h.user_payload_size, sizeof(IntMsg));
     IntMsg msg{99};
-    std::memcpy(h.user_payload_ptr, &msg, sizeof(msg));
+    std::copy_n(reinterpret_cast<const char*>(&msg), sizeof(msg), static_cast<char*>(h.user_payload_ptr));
     d.PublishLoaned(h);
     EXPECT_EQ(h.driver_token, nullptr);
     ASSERT_TRUE(WaitFor([&rx] { return rx.Ints() == 1; }));
@@ -1153,7 +1154,7 @@ TEST_F(ShmDriverTest, RawPodPublisherHelper)
         auto sample = pub->Borrow(256);
         ASSERT_TRUE(sample.valid());
         ASSERT_GE(sample.size(), 256u);
-        std::memset(sample.data(), static_cast<int>('a' + i), 256);
+        std::fill_n(static_cast<char*>(sample.data()), 256, static_cast<char>('a' + i));
         ASSERT_TRUE(pub->Publish(std::move(sample)));
         EXPECT_FALSE(sample.valid()); // NOLINT(bugprone-use-after-move): moved-from state is specified
         ASSERT_TRUE(WaitFor([&mu, &got, &i] {
@@ -1223,7 +1224,7 @@ transport::LoanedMessageHandlerWrapper RetainedWrapper(const transport::Transpor
     w.info = info;
     w.callback = [probe](const ibmw_transport_context_base_t*, const void* p, size_t, std::function<void()>&& release) {
         uint64_t v;
-        std::memcpy(&v, p, sizeof(v));
+        std::copy_n(static_cast<const char*>(p), sizeof(v), reinterpret_cast<char*>(&v));
         std::lock_guard<std::mutex> lock(probe->mu);
         probe->values.push_back(v);
         probe->releases.push_back(std::move(release));
@@ -1235,7 +1236,7 @@ void PublishPod(ShmTransportDriver& d, const transport::TransportInfo& info, uin
 {
     transport::LoanedSampleHandle h;
     ASSERT_TRUE(d.LoanSample(info, sizeof(value), transport::LoanMode::kPodOnly, nullptr, h));
-    std::memcpy(h.user_payload_ptr, &value, sizeof(value));
+    std::copy_n(reinterpret_cast<const char*>(&value), sizeof(value), static_cast<char*>(h.user_payload_ptr));
     d.PublishLoaned(h);
 }
 
@@ -1737,7 +1738,7 @@ TEST_F(ShmDriverTest, AliasServesDispatcherLoanApi)
         [&received](const ibmw_transport_context_base_t*, const void* payload, size_t size, ibmw_function_base_t*) {
             uint64_t v = 0;
             if (size >= sizeof(v)) {
-                std::memcpy(&v, payload, sizeof(v));
+                std::copy_n(static_cast<const char*>(payload), sizeof(v), reinterpret_cast<char*>(&v));
             }
             received.store(v);
         });
@@ -1760,7 +1761,7 @@ TEST_F(ShmDriverTest, AliasServesDispatcherLoanApi)
     ASSERT_EQ(handle.source_driver, &d);
     ASSERT_NE(handle.user_payload_ptr, nullptr);
     const uint64_t value = 0x51;
-    std::memcpy(handle.user_payload_ptr, &value, sizeof(value));
+    std::copy_n(reinterpret_cast<const char*>(&value), sizeof(value), static_cast<char*>(handle.user_payload_ptr));
     dispatcher.PublishLoaned(handle);
     EXPECT_TRUE(WaitFor([&received] { return received.load() == value; }));
 }
@@ -1905,7 +1906,7 @@ ShmTransportDriver::PodMessageCallback RecordPod(PodValues* out)
 {
     return [out](const void* payload, size_t) {
         uint64_t v;
-        std::memcpy(&v, payload, sizeof(v));
+        std::copy_n(static_cast<const char*>(payload), sizeof(v), reinterpret_cast<char*>(&v));
         std::lock_guard<std::mutex> lock(out->mu);
         out->values.push_back(v);
         out->count.fetch_add(1);
@@ -2031,7 +2032,7 @@ TEST_F(ShmDriverTest, ShutdownBeforeStartUnblocksProducer)
             if (!d.LoanSample(info, sizeof(v), transport::LoanMode::kPodOnly, nullptr, h)) {
                 return;
             }
-            std::memcpy(h.user_payload_ptr, &v, sizeof(v));
+            std::copy_n(reinterpret_cast<const char*>(&v), sizeof(v), static_cast<char*>(h.user_payload_ptr));
             d.PublishLoaned(h);
             published.fetch_add(1);
         }
@@ -2065,7 +2066,7 @@ TEST_F(ShmDriverTest, RetainedAtMaxLimitDoesNotStrandSamples)
         PodUrl(info.topic_name, kIntType),
         [&probe](const void* p, size_t, std::function<void()>&& release) {
             uint64_t v;
-            std::memcpy(&v, p, sizeof(v));
+            std::copy_n(static_cast<const char*>(p), sizeof(v), reinterpret_cast<char*>(&v));
             std::lock_guard<std::mutex> lock(probe.mu);
             probe.values.push_back(v);
             probe.releases.push_back(std::move(release));
@@ -2653,7 +2654,7 @@ TEST_F(ShmDriverTest, RefusedPublishReleasesLoan)
     auto ctx = PubContext();
     transport::LoanedSampleHandle meta;
     ASSERT_TRUE(d.LoanSample(info, 4, transport::LoanMode::kCtxMetaThenPayload, ctx.get(), meta));
-    std::memcpy(meta.user_payload_ptr, "lost", 4);
+    std::copy_n("lost", 4, static_cast<char*>(meta.user_payload_ptr));
     shm::test::FailAllocations(1);
     EXPECT_FALSE(d.TryPublishLoaned(meta));
     shm::test::FailAllocations(0);
@@ -2778,7 +2779,7 @@ TEST_F(ShmDriverTest, LoansHeldAcrossPrepareCanStillBeReturned)
     ASSERT_TRUE(d.LoanSample(info, sizeof(IntMsg), transport::LoanMode::kCtxMetaThenPayload, ctx.get(), meta));
     ASSERT_TRUE(d.LoanSample(info, 8, transport::LoanMode::kPodOnly, nullptr, pod));
     const IntMsg msg{5};
-    std::memcpy(meta.user_payload_ptr, &msg, sizeof(msg));
+    std::copy_n(reinterpret_cast<const char*>(&msg), sizeof(msg), static_cast<char*>(meta.user_payload_ptr));
     EXPECT_FALSE(d.TryPrepareShutdown(50ms));
     EXPECT_FALSE(d.TryPrepareShutdown(10ms)); // retryable
     transport::LoanedSampleHandle refused;
@@ -2975,7 +2976,7 @@ TEST_F(ShmDriverTest, IoxCompatPodPublisher)
     auto big = pub->borrow_loaned_sample(sizeof(CompatPod) + 100);
     ASSERT_TRUE(big.is_valid());
     big->seq = 2;
-    std::memset(reinterpret_cast<char*>(big.get()) + sizeof(CompatPod), 'x', 100);
+    std::fill_n(reinterpret_cast<char*>(big.get()) + sizeof(CompatPod), 100, 'x');
     ASSERT_TRUE(pub->publish(std::move(big)));
     ASSERT_TRUE(received(2));
 
@@ -3065,7 +3066,7 @@ TEST_F(ShmDriverTest, IoxCompatRawPodPublisher)
     EXPECT_FALSE(pub->publish(IoxLoanedSample<std::byte>()));
     auto sample = pub->borrow_loaned_sample(512);
     ASSERT_TRUE(sample.is_valid());
-    std::memset(sample.get(), 'r', 512);
+    std::fill_n(sample.get(), 512, static_cast<std::byte>('r'));
     ASSERT_TRUE(pub->publish(std::move(sample)));
     ASSERT_TRUE(WaitFor([&mu, &got] {
         std::lock_guard<std::mutex> lock(mu);
@@ -3122,7 +3123,7 @@ TEST_F(ShmDriverTest, IoxCompatCtxMetaBuffer)
     ASSERT_TRUE(buf.is_valid());
     EXPECT_EQ(buf.size(), payload.size());
     ctx->SetMetaValue("origin", "changed after borrow"); // header already written
-    std::memcpy(buf.data(), payload.data(), payload.size());
+    std::copy_n(payload.data(), payload.size(), static_cast<char*>(buf.data()));
     EXPECT_FALSE(pub->publish(IoxCtxMetaLoanedBuffer()));
     ASSERT_TRUE(pub->publish(std::move(buf)));
     EXPECT_FALSE(buf.is_valid()); // NOLINT(bugprone-use-after-move): moved-from state is specified
@@ -3140,7 +3141,7 @@ TEST_F(ShmDriverTest, IoxCompatCtxMetaBuffer)
 
     const uint64_t publishes = raw->Stats().publishes;
     auto h = pub->borrow_loaned_buffer(*PubContext(), 4).ExtractForPublish();
-    std::memcpy(h.user_payload_ptr, "dupl", 4);
+    std::copy_n("dupl", 4, static_cast<char*>(h.user_payload_ptr));
     IoxCtxMetaLoanedBuffer first(&d, h);
     IoxCtxMetaLoanedBuffer duplicate(&d, h);
     EXPECT_TRUE(pub->publish(std::move(first)));

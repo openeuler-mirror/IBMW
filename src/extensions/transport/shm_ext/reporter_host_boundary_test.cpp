@@ -23,6 +23,7 @@
 #include <dlfcn.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -185,7 +186,7 @@ bool BlobSerialize(void*, ibmw_string_view_t, const void* msg, const ibmw_buffer
     if (b.data == nullptr || b.len != data.size()) {
         return false;
     }
-    std::memcpy(b.data, data.data(), data.size());
+    std::copy_n(data.data(), data.size(), static_cast<char*>(b.data));
     return true;
 }
 bool BlobDeserialize(void*, ibmw_string_view_t, ibmw_buffer_array_view_t view, void* msg)
@@ -505,7 +506,7 @@ TEST_P(ShmReporterDriverName, RetainedReceiveSlotsFollowTheLeasePath)
     wrapper.callback = [&calls, &mu, &kept](const ibmw_transport_context_base_t*, const void* p, size_t,
                                             std::function<void()>&& release) {
         uint64_t v;
-        std::memcpy(&v, p, sizeof(v));
+        std::copy_n(static_cast<const char*>(p), sizeof(v), reinterpret_cast<char*>(&v));
         calls.fetch_add(1);
         if (v == 2) {
             throw std::runtime_error("std failure");
@@ -532,7 +533,7 @@ TEST_P(ShmReporterDriverName, RetainedReceiveSlotsFollowTheLeasePath)
     const auto publish = [&d, &info](uint64_t v) {
         transport::LoanedSampleHandle h;
         ASSERT_TRUE(d.LoanSample(info, sizeof(v), transport::LoanMode::kPodOnly, nullptr, h));
-        std::memcpy(h.user_payload_ptr, &v, sizeof(v));
+        std::copy_n(reinterpret_cast<const char*>(&v), sizeof(v), static_cast<char*>(h.user_payload_ptr));
         ASSERT_TRUE(d.TryPublishLoaned(h));
     };
     // 1 kept, 2 throws std, 3 throws non-std, 4 kept, 5 over the limit.

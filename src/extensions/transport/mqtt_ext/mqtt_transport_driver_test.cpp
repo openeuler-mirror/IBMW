@@ -17,6 +17,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -48,7 +49,7 @@ const ibmw_type_support_base_t* JsonIntTypeSupport()
                 if (buf.data == nullptr) {
                     return false;
                 }
-                memcpy(buf.data, text.data(), text.size());
+                std::copy_n(text.data(), text.size(), static_cast<char*>(buf.data));
                 return true;
             },
         .deserialize = [](void*, ibmw_string_view_t, ibmw_buffer_array_view_t, void*) { return false; },

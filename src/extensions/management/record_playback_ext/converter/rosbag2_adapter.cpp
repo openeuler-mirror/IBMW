@@ -20,6 +20,7 @@
 
 #if defined(IBMW_HAS_ROSBAG2)
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
@@ -312,7 +313,7 @@ std::shared_ptr<ibmw::util::BufferArrayView> CopyRosbagPayload(const rcutils_uin
 {
     auto bytes = std::make_shared<std::vector<uint8_t>>(array.buffer_length);
     if (array.buffer_length != 0) {
-        std::memcpy(bytes->data(), array.buffer, array.buffer_length);
+        std::copy_n(array.buffer, array.buffer_length, bytes->data());
     }
     auto* view = new ibmw::util::BufferArrayView(bytes->data(), bytes->size());
     return std::shared_ptr<ibmw::util::BufferArrayView>(
@@ -326,7 +327,7 @@ rcutils_uint8_array_t MakeRosbagPayload(std::string_view payload)
     MW_ASSERT(rcutils_uint8_array_init(&array, payload.size(), &allocator) == RCUTILS_RET_OK,
               "Cannot allocate ROS2 serialized message payload.");
     if (!payload.empty()) {
-        std::memcpy(array.buffer, payload.data(), payload.size());
+        std::copy_n(reinterpret_cast<const uint8_t*>(payload.data()), payload.size(), array.buffer);
     }
     array.buffer_length = payload.size();
     return array;

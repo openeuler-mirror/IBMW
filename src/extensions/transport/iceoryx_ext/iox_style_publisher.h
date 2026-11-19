@@ -312,7 +312,7 @@ inline bool RegisterRawPodSubscriber(IceoryxTransportDriver* driver, std::string
 //                                             // already have been called.
 //   auto loan = pub->borrow_loaned_buffer(ctx, /*payloadSize=*/serialized.size());
 //   if (loan.is_valid()) {
-//     std::memcpy(loan.data(), serialized.data(), serialized.size());
+//     std::copy_n(serialized.data(), serialized.size(), loan.data());
 //     pub->publish(std::move(loan));
 //   }
 // Note: borrow_loaned_buffer() returns a *byte buffer*; the caller controls

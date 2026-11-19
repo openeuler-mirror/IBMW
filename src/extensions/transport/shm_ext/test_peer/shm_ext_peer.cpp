@@ -27,6 +27,7 @@
 
 #include <unistd.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -81,10 +82,10 @@ std::vector<uint8_t> Encode(int32_t value)
     PutU16(f, static_cast<uint16_t>(val.size()));
     f.insert(f.end(), val.begin(), val.end());
     uint8_t v[4];
-    std::memcpy(v, &value, 4);
+    std::copy_n(reinterpret_cast<const uint8_t*>(&value), 4, v);
     f.insert(f.end(), v, v + 4);
     const auto size = static_cast<uint32_t>(f.size());
-    std::memcpy(f.data(), &size, 4);
+    std::copy_n(reinterpret_cast<const uint8_t*>(&size), 4, f.data());
     return f;
 }
 
@@ -95,7 +96,7 @@ bool Decode(const uint8_t* p, size_t chunkSize, int32_t* value, std::string* ori
         return false;
     }
     uint32_t pkg;
-    std::memcpy(&pkg, p, 4);
+    std::copy_n(p, 4, reinterpret_cast<uint8_t*>(&pkg));
     if (pkg < 4 || pkg > chunkSize) {
         return false;
     }
@@ -135,7 +136,7 @@ bool Decode(const uint8_t* p, size_t chunkSize, int32_t* value, std::string* ori
     if (pkg - off != 4) {
         return false;
     }
-    std::memcpy(value, p + off, 4);
+    std::copy_n(p + off, 4, reinterpret_cast<uint8_t*>(value));
     return true;
 }
 
@@ -154,7 +155,7 @@ int RunPub(const std::string& url, int count, int first)
         if (!loan) {
             return 4;
         }
-        std::memcpy(*loan, frame.data(), frame.size());
+        std::copy_n(frame.data(), frame.size(), static_cast<uint8_t*>(*loan));
         pub.Publish(*loan);
         // Latest-value delivery with queue depth 1: pace so nothing is dropped.
         std::this_thread::sleep_for(std::chrono::milliseconds(20));

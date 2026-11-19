@@ -17,6 +17,7 @@
 
 #include <openssl/evp.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cerrno>
@@ -281,7 +282,7 @@ uint64_t SampleHash(const SampleKey& key) noexcept
 
 void CopyBytes(const uint8_t source[16], uint8_t destination[16]) noexcept
 {
-    std::memcpy(destination, source, GUID_SIZE);
+    std::copy_n(source, GUID_SIZE, destination);
 }
 
 template <typename T>
@@ -555,10 +556,10 @@ void SerializeEvent(const Event& event, uint8_t* output) noexcept
 {
     PutLe(output + 0, event.start_timestamp_ns);
     PutLe(output + offsetof(Event, end_timestamp_ns), event.end_timestamp_ns);
-    std::memcpy(output + offsetof(Event, writer_guid), event.writer_guid, sizeof(event.writer_guid));
+    std::copy_n(event.writer_guid, sizeof(event.writer_guid), output + offsetof(Event, writer_guid));
     PutLe(output + offsetof(Event, sequence_high), event.sequence_high);
     PutLe(output + offsetof(Event, sequence_low), event.sequence_low);
-    std::memcpy(output + offsetof(Event, reader_guid), event.reader_guid, sizeof(event.reader_guid));
+    std::copy_n(event.reader_guid, sizeof(event.reader_guid), output + offsetof(Event, reader_guid));
     PutLe(output + offsetof(Event, topic_hash), event.topic_hash);
     output[offsetof(Event, kind)] = event.kind;
     output[offsetof(Event, status)] = event.status;
@@ -599,14 +600,14 @@ void ExportSegment(const Event* events, size_t count) noexcept
     const auto payloadSha = Sha256(file.data() + STAGE_HEADER_SIZE, count * sizeof(Event));
     uint8_t* header = file.data();
     const uint8_t magic[8] = {'I', 'B', 'M', 'W', 'D', 'C', 'T', 0};
-    std::memcpy(header, magic, sizeof(magic));
+    std::copy_n(magic, sizeof(magic), header);
     PutLe<uint16_t>(header + FILE_VERSION_OFFSET, FILE_FORMAT_VERSION);
     PutLe<uint16_t>(header + FILE_HEADER_SIZE_OFFSET, STAGE_HEADER_SIZE);
     PutLe<uint16_t>(header + STAGE_EVENT_SCHEMA_OFFSET, STAGE_EVENT_SCHEMA);
     PutLe<uint16_t>(header + STAGE_RECORD_SIZE_OFFSET, sizeof(Event));
     header[STAGE_ENDIAN_OFFSET] = FILE_ENDIAN_LITTLE;
-    std::memcpy(header + STAGE_STREAM_ID_OFFSET, stream_id.data(), stream_id.size());
-    std::memcpy(header + STAGE_META_SHA_OFFSET, meta_sha256.data(), meta_sha256.size());
+    std::copy_n(stream_id.data(), stream_id.size(), header + STAGE_STREAM_ID_OFFSET);
+    std::copy_n(meta_sha256.data(), meta_sha256.size(), header + STAGE_META_SHA_OFFSET);
     PutLe<uint32_t>(header + STAGE_PID_OFFSET, static_cast<uint32_t>(process_id));
     PutLe<uint32_t>(header + STAGE_SEGMENT_INDEX_OFFSET, next_segment);
     PutLe<uint64_t>(header + STAGE_START_TICKS_OFFSET, process_start_ticks);
@@ -617,7 +618,7 @@ void ExportSegment(const Event* events, size_t count) noexcept
     PutLe<uint64_t>(header + STAGE_DROPPED_OFFSET, dropped);
     PutLe<uint64_t>(header + STAGE_INVALID_IDENTITY_OFFSET, invalid_identity_count.load(std::memory_order_relaxed));
     PutLe<uint64_t>(header + STAGE_UNSUPPORTED_ASYNC_OFFSET, unsupported_async_count.load(std::memory_order_relaxed));
-    std::memcpy(header + STAGE_PAYLOAD_SHA_OFFSET, payloadSha.data(), payloadSha.size());
+    std::copy_n(payloadSha.data(), payloadSha.size(), header + STAGE_PAYLOAD_SHA_OFFSET);
     header[STAGE_MODE_OFFSET] = static_cast<uint8_t>(binding.mode);
     header[STAGE_SAMPLING_ALGORITHM_OFFSET] = SamplingAlgorithm(binding.mode);
     PutLe<uint16_t>(header + STAGE_SAMPLING_PERMYRIAD_OFFSET, SamplingPermyriad(binding.mode));
@@ -837,15 +838,15 @@ void SerializeExactEvent(const ExactEvent& event, uint8_t* output) noexcept
 {
     PutLe(output + 0, event.start_timestamp_ns);
     PutLe(output + offsetof(ExactEvent, end_timestamp_ns), event.end_timestamp_ns);
-    std::memcpy(output + offsetof(ExactEvent, writer_guid), event.writer_guid, sizeof(event.writer_guid));
+    std::copy_n(event.writer_guid, sizeof(event.writer_guid), output + offsetof(ExactEvent, writer_guid));
     PutLe(output + offsetof(ExactEvent, sequence_high), event.sequence_high);
     PutLe(output + offsetof(ExactEvent, sequence_low), event.sequence_low);
-    std::memcpy(output + offsetof(ExactEvent, reader_guid), event.reader_guid, sizeof(event.reader_guid));
+    std::copy_n(event.reader_guid, sizeof(event.reader_guid), output + offsetof(ExactEvent, reader_guid));
     PutLe(output + offsetof(ExactEvent, callback_registration_id), event.callback_registration_id);
     output[offsetof(ExactEvent, kind)] = event.kind;
     output[offsetof(ExactEvent, status)] = event.status;
     output[offsetof(ExactEvent, schema_version)] = event.schema_version;
-    std::memcpy(output + offsetof(ExactEvent, reserved), event.reserved, sizeof(event.reserved));
+    std::copy_n(event.reserved, sizeof(event.reserved), output + offsetof(ExactEvent, reserved));
 }
 
 void ExportExact() noexcept
@@ -865,13 +866,13 @@ void ExportExact() noexcept
     }
     const auto payloadSha = Sha256(file.data() + kHeaderSize, count * sizeof(ExactEvent));
     const uint8_t magic[8] = {'I', 'B', 'M', 'W', 'D', 'C', 'E', 0};
-    std::memcpy(file.data(), magic, sizeof(magic));
+    std::copy_n(magic, sizeof(magic), file.data());
     PutLe<uint16_t>(file.data() + FILE_VERSION_OFFSET, FILE_FORMAT_VERSION);
     PutLe<uint16_t>(file.data() + FILE_HEADER_SIZE_OFFSET, kHeaderSize);
     PutLe<uint16_t>(file.data() + EXACT_RECORD_SIZE_OFFSET, sizeof(ExactEvent));
     file[EXACT_ENDIAN_OFFSET] = FILE_ENDIAN_LITTLE;
-    std::memcpy(file.data() + EXACT_STREAM_ID_OFFSET, stream_id.data(), stream_id.size());
-    std::memcpy(file.data() + EXACT_META_SHA_OFFSET, exact_meta_sha256.data(), exact_meta_sha256.size());
+    std::copy_n(stream_id.data(), stream_id.size(), file.data() + EXACT_STREAM_ID_OFFSET);
+    std::copy_n(exact_meta_sha256.data(), exact_meta_sha256.size(), file.data() + EXACT_META_SHA_OFFSET);
     PutLe<uint32_t>(file.data() + EXACT_PID_OFFSET, static_cast<uint32_t>(process_id));
     PutLe<uint64_t>(file.data() + EXACT_START_TICKS_OFFSET, process_start_ticks);
     PutLe<uint64_t>(file.data() + EXACT_RECORD_COUNT_OFFSET, count);
@@ -880,7 +881,7 @@ void ExportExact() noexcept
     PutLe<uint64_t>(file.data() + EXACT_MISSING_REGISTRATION_OFFSET, exact_missing_registration.load());
     PutLe<uint64_t>(file.data() + EXACT_UNSUPPORTED_ASYNC_OFFSET, exact_unsupported_async.load());
     PutLe<uint64_t>(file.data() + EXACT_UNSUPPORTED_MULTI_HANDLER_OFFSET, exact_unsupported_multi_handler.load());
-    std::memcpy(file.data() + EXACT_PAYLOAD_SHA_OFFSET, payloadSha.data(), payloadSha.size());
+    std::copy_n(payloadSha.data(), payloadSha.size(), file.data() + EXACT_PAYLOAD_SHA_OFFSET);
     if (!PublishFile(exact_prefix + ".ibce", file.data(), file.size())) {
         io_error.store(true, std::memory_order_relaxed);
     } else {
@@ -934,8 +935,8 @@ uint32_t TopicHash(const char* data, size_t size) noexcept
 
 void CopyGuid(const Guid& source, uint8_t destination[16]) noexcept
 {
-    std::memcpy(destination, source.guidPrefix.value, sizeof(source.guidPrefix.value));
-    std::memcpy(destination + sizeof(source.guidPrefix.value), source.entityId.value, sizeof(source.entityId.value));
+    std::copy_n(source.guidPrefix.value, sizeof(source.guidPrefix.value), destination);
+    std::copy_n(source.entityId.value, sizeof(source.entityId.value), destination + sizeof(source.guidPrefix.value));
 }
 
 bool GuidBytesKnown(const uint8_t guid[16]) noexcept

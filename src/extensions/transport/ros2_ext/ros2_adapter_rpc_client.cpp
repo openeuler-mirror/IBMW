@@ -15,6 +15,7 @@
 
 #include "ros2_ext/ros2_adapter_rpc_client.h"
 
+#include <algorithm>
 #include <utility>
 #include "cpp/service/rpc_status.h"
 #include "cpp/util/buffer.h"
@@ -313,7 +314,7 @@ void Ros2AdapterWrapperClient::Call(
 
     auto* curPos = wrapperReq.data.data();
     for (size_t ii = 0; ii < bufferArrayLen; ++ii) {
-        memcpy(curPos, bufferArrayData[ii].data, bufferArrayData[ii].len);
+        std::copy_n(static_cast<const uint8_t*>(bufferArrayData[ii].data), bufferArrayData[ii].len, curPos);
         curPos += bufferArrayData[ii].len;
     }
 

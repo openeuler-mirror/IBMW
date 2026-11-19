@@ -20,6 +20,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -52,7 +53,7 @@ const ibmw_type_support_base_t* JsonIntTypeSupport()
                 if (buf.data == nullptr) {
                     return false;
                 }
-                memcpy(buf.data, text.data(), text.size());
+                std::copy_n(text.data(), text.size(), static_cast<char*>(buf.data));
                 return true;
             },
         .deserialize =
@@ -206,9 +207,9 @@ MQTTAsync_message* NewRequest(const std::string& answerTopic, const std::string&
     payload += body;
     auto* msg = static_cast<MQTTAsync_message*>(MQTTAsync_malloc(sizeof(MQTTAsync_message)));
     const MQTTAsync_message init = MQTTAsync_message_initializer;
-    std::memcpy(msg, &init, sizeof(init));
+    *msg = init;
     msg->payload = MQTTAsync_malloc(payload.size());
-    std::memcpy(msg->payload, payload.data(), payload.size());
+    std::copy_n(payload.data(), payload.size(), static_cast<char*>(msg->payload));
     msg->payloadlen = static_cast<int>(payload.size());
     return msg;
 }
@@ -235,7 +236,7 @@ TEST_F(MqttRpcDriverTest, RequestWithForeignAnswerTopicIsDropped)
     auto deliver = [&catalog](const std::string& answerTopic, const std::string& body) {
         const std::string topic = "ibmw_rpc_req/%2Ftest%2Fsvc";
         char* raw = static_cast<char*>(MQTTAsync_malloc(topic.size() + 1));
-        std::memcpy(raw, topic.c_str(), topic.size() + 1);
+        std::copy_n(topic.c_str(), topic.size() + 1, raw);
         catalog->HandleServerMsg(raw, raw, NewRequest(answerTopic, body));
     };
     deliver("sensors/temperature", "1");

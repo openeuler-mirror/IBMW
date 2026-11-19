@@ -435,10 +435,7 @@ TEST_F(RecordActionFreeSpaceTest, FailedOpenPausesAndRetries)
     // A directory in place of the next file: opening it fails for root too.
     const uint64_t splitNs = now + 1'000'000'000;
     const auto tm = ibmw::common::util::TimeT2TmLocal(static_cast<time_t>(splitNs / 1'000'000'000));
-    char name[64];
-    // Fits: a real date and time give 27 characters.
-    static_cast<void>(snprintf(name, sizeof(name), "ibmwbag_%04d%02d%02d_%02d%02d%02d.mcap", tm.tm_year + 1900,
-                               tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec));
+    const std::string name = "ibmwbag_" + ibmw::common::util::GetCompactTimeStr(tm) + ".mcap";
     const fs::path blocker = McapFiles()[0].parent_path() / name;
     ASSERT_TRUE(fs::create_directory(blocker));
     Add(action, splitNs);

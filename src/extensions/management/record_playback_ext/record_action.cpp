@@ -223,9 +223,6 @@ constexpr size_t BYTES_PER_MEBIBYTE = 1024 * 1024;
 constexpr double MIN_ESTIMATED_OVERHEAD = 0.1;
 // Approximate MCAP message record header size (opcode, length, channel, sequence, times).
 constexpr size_t MESSAGE_RECORD_OVERHEAD_BYTES = 30;
-constexpr int TM_YEAR_BASE = 1900;
-constexpr unsigned FOUR_DIGIT_LIMIT = 10000u;
-constexpr unsigned TWO_DIGIT_LIMIT = 100u;
 
 // Writes a temporary file and renames it over the old one, so a reader or a
 // crash sees the previous or the new metadata, never a truncated file. No
@@ -1140,13 +1137,7 @@ bool RecordAction::OpenNewFolderToRecord()
     }
 
     auto tm = ibmw::common::util::GetCurTm();
-    char buf[17]; // _YYYYMMDD_hhmmss
-    // Fits: every field is limited to its printed width.
-    static_cast<void>(snprintf(buf, sizeof(buf), "_%04d%02d%02d_%02d%02d%02d",
-                               (tm.tm_year + TM_YEAR_BASE) % FOUR_DIGIT_LIMIT, (tm.tm_mon + 1) % TWO_DIGIT_LIMIT,
-                               (tm.tm_mday) % TWO_DIGIT_LIMIT, (tm.tm_hour) % TWO_DIGIT_LIMIT,
-                               (tm.tm_min) % TWO_DIGIT_LIMIT, (tm.tm_sec) % TWO_DIGIT_LIMIT));
-    auto newBagBaseName = "ibmwbag" + std::string(buf);
+    auto newBagBaseName = "ibmwbag_" + ibmw::common::util::GetCompactTimeStr(tm);
     std::filesystem::path newRealBagPath;
 
     // Names have second precision: a folder started in the same second gets a
@@ -1159,9 +1150,10 @@ bool RecordAction::OpenNewFolderToRecord()
         for (uint32_t seq = 0; seq < kMaxBagFolderSeq && newRealBagPath.empty(); ++seq) {
             auto candidate = parent_bag_path_ / newBagBaseName;
             if (seq != 0) {
-                char seqBuf[4];
-                // Fits: every field is limited to its printed width.
-                static_cast<void>(snprintf(seqBuf, sizeof(seqBuf), "_%02u", seq));
+                // seq < kMaxBagFolderSeq, so two digits always fit.
+                char seqBuf[] = "_00";
+                static_cast<void>(
+                    ibmw::common::util::WriteZeroPadded(seqBuf + 1, seq, ibmw::common::util::TIME_FIELD_DIGITS));
                 candidate += seqBuf;
             }
             if (std::filesystem::create_directory(candidate)) {
@@ -1238,16 +1230,9 @@ void RecordAction::OpenNewMcapToRecord(uint64_t timestamp)
     }
     writer_ = std::make_unique<mcap::McapWriter>();
 
-    char timeBuf[16];
     time_t sec = static_cast<time_t>(timestamp / 1000000000ULL);
     auto tm = ibmw::common::util::TimeT2TmLocal(sec);
-    // Fits: every field is limited to its printed width.
-    static_cast<void>(snprintf(timeBuf, sizeof(timeBuf), "%04d%02d%02d_%02d%02d%02d",
-                               (tm.tm_year + TM_YEAR_BASE) % FOUR_DIGIT_LIMIT, (tm.tm_mon + 1) % TWO_DIGIT_LIMIT,
-                               (tm.tm_mday) % TWO_DIGIT_LIMIT, (tm.tm_hour) % TWO_DIGIT_LIMIT,
-                               (tm.tm_min) % TWO_DIGIT_LIMIT, (tm.tm_sec) % TWO_DIGIT_LIMIT));
-
-    std::string curMcapFileName = "ibmwbag_" + std::string(timeBuf) + ".mcap";
+    std::string curMcapFileName = "ibmwbag_" + ibmw::common::util::GetCompactTimeStr(tm) + ".mcap";
 
     cur_mcap_file_path_ = (real_bag_path_ / curMcapFileName).string();
 

@@ -19,6 +19,7 @@
 #include "record_playback_ext/time_math.h"
 #include "base/string_util.h"
 
+#include <algorithm>
 #include <filesystem>
 
 namespace YAML {
@@ -524,7 +525,7 @@ void PlaybackAction::AddPlaybackTasks(const std::shared_ptr<TaskState>& taskStat
             // Bounded by the record the reader already holds in memory.
             size_t size = message.dataSize;
             std::unique_ptr<char[]> data = std::make_unique<char[]>(size);
-            std::memcpy(data.get(), message.data, size);
+            std::copy_n(reinterpret_cast<const char*>(message.data), size, data.get());
             (*msg_reader_itr_)++;
 
             if (stop_playback_timestamp_ > 0 && timestamp > stop_playback_timestamp_) {

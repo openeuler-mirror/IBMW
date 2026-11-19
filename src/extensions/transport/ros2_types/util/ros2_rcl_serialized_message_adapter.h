@@ -15,6 +15,8 @@
 
 #pragma once
 
+#include <algorithm>
+
 #include "c/util/buffer_base.h"
 
 #include "rclcpp/rclcpp.hpp"
@@ -81,7 +83,7 @@ public:
                       const ibmw_buffer_array_allocator_t* allocator = bawa->allocator;
                       ibmw_buffer_t buffer =
                           allocator->allocate(allocator->ctx, bawa->buffer_array, numberOfElements * sizeOfElement);
-                      memset(buffer.data, 0, buffer.len);
+                      std::fill_n(static_cast<char*>(buffer.data), buffer.len, '\0');
                       return buffer.data;
                   },
                   .state = bawa}})

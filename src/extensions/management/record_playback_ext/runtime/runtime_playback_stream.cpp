@@ -16,6 +16,7 @@
 #include "record_playback_ext/runtime/runtime_playback_stream.h"
 #include "engine/runtime_graph/runtime_directory.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <exception>
@@ -70,7 +71,7 @@ sockaddr_un MakeSocketAddress(const std::string& path)
     sockaddr_un address{};
     address.sun_family = AF_UNIX;
     MW_ASSERT(path.size() < sizeof(address.sun_path), "Runtime playback socket path is too long: '{}'.", path);
-    std::memcpy(address.sun_path, path.c_str(), path.size() + 1);
+    std::copy_n(path.c_str(), path.size() + 1, address.sun_path);
     return address;
 }
 

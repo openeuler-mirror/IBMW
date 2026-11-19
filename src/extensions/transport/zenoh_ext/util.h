@@ -197,9 +197,9 @@ inline void CopyBuffers(const ibmw::util::BufferArrayView& buffers, unsigned cha
     for (size_t ii = 0; ii < buffers.Size(); ++ii) {
         const auto& buffer = buffers.Data()[ii];
         if (buffer.len == 0) {
-            continue; // memcpy from a null pointer is undefined even for 0 bytes
+            continue; // an empty buffer may have a null data pointer
         }
-        std::memcpy(dst, buffer.data, buffer.len);
+        std::copy_n(static_cast<const unsigned char*>(buffer.data), buffer.len, dst);
         dst += buffer.len;
     }
 }

@@ -21,6 +21,8 @@
 #include "net_base/http_media_type.h"
 #include "net_ext/meta_filter.h"
 
+#include <algorithm>
+
 namespace YAML {
 template <>
 struct convert<ibmw::extensions::net_extension::HttpTransportDriver::Options> {
@@ -372,7 +374,7 @@ void HttpTransportDriver::Send(runtime::core::transport::MessageFrame& msgWrappe
             if (data[ii].len == 0) {
                 continue;
             }
-            memcpy(ownedPtr->body.get() + pos, data[ii].data, data[ii].len);
+            std::copy_n(static_cast<const char*>(data[ii].data), data[ii].len, ownedPtr->body.get() + pos);
             pos += data[ii].len;
         }
         baseReq.body() = {ownedPtr->body.get(), msgSize};

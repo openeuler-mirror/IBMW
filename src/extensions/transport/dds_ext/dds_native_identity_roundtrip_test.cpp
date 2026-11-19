@@ -35,6 +35,7 @@
 #include "dds_types/util/generic_dds_pubsub_type.h"
 #endif
 
+#include <algorithm>
 #include <chrono>
 #include <atomic>
 #include <condition_variable>
@@ -272,7 +273,7 @@ TEST(DdsNativeIdentityRoundTrip, WriterAssignedIdentityReachesReaderUnchanged)
     const uint64_t payloadToken = static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count()) ^
                                   static_cast<uint64_t>(getpid());
     std::vector<uint8_t> payload(sizeof(payloadToken));
-    std::memcpy(payload.data(), &payloadToken, sizeof(payloadToken));
+    std::copy_n(reinterpret_cast<const uint8_t*>(&payloadToken), sizeof(payloadToken), payload.data());
     ibmw::dds::GenericMsg sent;
     sent.serialization_type("id");
     sent.data(payload);
@@ -398,7 +399,7 @@ TEST(DdsNativeIdentityRoundTrip, OrdinaryNonPlainSingleDriverSyncCallbackPreserv
     const uint64_t payloadToken = static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count()) ^
                                   static_cast<uint64_t>(getpid());
     std::vector<uint8_t> payload(sizeof(payloadToken));
-    std::memcpy(payload.data(), &payloadToken, sizeof(payloadToken));
+    std::copy_n(reinterpret_cast<const uint8_t*>(&payloadToken), sizeof(payloadToken), payload.data());
     ibmw::dds::GenericMsg sent;
     sent.serialization_type("id");
     sent.data(payload);
@@ -447,7 +448,7 @@ TEST(DdsNativeIdentityRoundTrip, OrdinaryNonPlainSingleDriverSyncCallbackPreserv
     ASSERT_NE(takeEvent, nullptr);
     ASSERT_NE(dispatchEvent, nullptr);
     comm_trace::SampleKey writtenKey{};
-    std::memcpy(writtenKey.writer_guid, publishEvent->writer_guid, sizeof(writtenKey.writer_guid));
+    std::copy_n(publishEvent->writer_guid, sizeof(writtenKey.writer_guid), writtenKey.writer_guid);
     writtenKey.sequence_high = publishEvent->sequence_high;
     writtenKey.sequence_low = publishEvent->sequence_low;
     ASSERT_TRUE(comm_trace::SampleKeyValid(writtenKey));

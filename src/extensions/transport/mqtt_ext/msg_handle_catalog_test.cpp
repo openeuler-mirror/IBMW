@@ -19,6 +19,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -43,7 +44,7 @@ MQTTAsync_message* NewMessage()
 {
     auto* msg = static_cast<MQTTAsync_message*>(MQTTAsync_malloc(sizeof(MQTTAsync_message)));
     const MQTTAsync_message init = MQTTAsync_message_initializer;
-    std::memcpy(msg, &init, sizeof(init));
+    *msg = init;
     msg->payload = MQTTAsync_malloc(4);
     msg->payloadlen = 4;
     return msg;
@@ -51,8 +52,9 @@ MQTTAsync_message* NewMessage()
 
 char* NewTopic(const char* topic)
 {
-    char* t = static_cast<char*>(MQTTAsync_malloc(std::strlen(topic) + 1));
-    std::strcpy(t, topic);
+    const size_t size = std::strlen(topic) + 1;
+    char* t = static_cast<char*>(MQTTAsync_malloc(size));
+    std::copy_n(topic, size, t);
     return t;
 }
 

@@ -37,7 +37,7 @@ public:
     size_t Read(uint8_t* data, size_t len)
     {
         len = std::min(len, GetReadableSize());
-        std::memcpy(data, data_.data() + read_pos_, len);
+        std::copy_n(reinterpret_cast<const uint8_t*>(data_.data() + read_pos_), len, data);
         return len;
     }
 

@@ -16,6 +16,7 @@
 #include <gtest/gtest.h>
 
 #include <arpa/inet.h>
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 #include <filesystem>
@@ -131,7 +132,7 @@ int ConnectUnixSocket(const std::filesystem::path& path)
         ::close(fd);
         return -1;
     }
-    std::memcpy(address.sun_path, path.c_str(), path.string().size() + 1);
+    std::copy_n(path.c_str(), path.string().size() + 1, address.sun_path);
     if (::connect(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0) {
         ::close(fd);
         return -1;
@@ -239,7 +240,8 @@ TEST(RuntimeProtocolTest, DiscoveryRemovesAStaleSameUidRegistration)
     ASSERT_GE(socketFd, 0);
     sockaddr_un address{};
     address.sun_family = AF_UNIX;
-    std::memcpy(address.sun_path, socketPath.c_str(), socketPath.string().size() + 1);
+    ASSERT_LT(socketPath.string().size(), sizeof(address.sun_path));
+    std::copy_n(socketPath.c_str(), socketPath.string().size() + 1, address.sun_path);
     ASSERT_EQ(::bind(socketFd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)), 0);
     std::filesystem::permissions(socketPath, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
                                  std::filesystem::perm_options::replace);
@@ -271,7 +273,7 @@ TEST(RuntimeProtocolTest, DiscoveryRejectsAControlSocketOutsideRegistry)
     sockaddr_un address{};
     address.sun_family = AF_UNIX;
     ASSERT_LT(outsideSocket.string().size(), sizeof(address.sun_path));
-    std::memcpy(address.sun_path, outsideSocket.c_str(), outsideSocket.string().size() + 1);
+    std::copy_n(outsideSocket.c_str(), outsideSocket.string().size() + 1, address.sun_path);
     ASSERT_EQ(::bind(socketFd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)), 0);
     std::filesystem::permissions(outsideSocket,
                                  std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
@@ -336,7 +338,8 @@ TEST(RuntimeProtocolTest, DiscoveryPreservesCorruptRegistrationAndOwnedSocket)
     ASSERT_GE(socketFd, 0);
     sockaddr_un address{};
     address.sun_family = AF_UNIX;
-    std::memcpy(address.sun_path, socketPath.c_str(), socketPath.string().size() + 1);
+    ASSERT_LT(socketPath.string().size(), sizeof(address.sun_path));
+    std::copy_n(socketPath.c_str(), socketPath.string().size() + 1, address.sun_path);
     ASSERT_EQ(::bind(socketFd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)), 0);
     std::filesystem::permissions(registrationPath,
                                  std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,

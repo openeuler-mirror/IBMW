@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -48,7 +49,7 @@ inline std::shared_ptr<ibmw::util::BufferArrayView> MakeOwnedPayload(const void*
 {
     std::vector<uint8_t> bytes(size);
     if (size != 0) {
-        std::memcpy(bytes.data(), data, size);
+        std::copy_n(static_cast<const uint8_t*>(data), size, bytes.data());
     }
     return MakeOwnedPayload(std::move(bytes));
 }

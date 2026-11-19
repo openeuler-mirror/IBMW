@@ -17,6 +17,8 @@
 // damaged frames, and delivery through the shm transport, within one process
 // (zero-copy) and from a second process.
 
+#include <algorithm>
+#include <charconv>
 #include <signal.h>
 #include <spawn.h>
 #include <sys/wait.h>
@@ -91,10 +93,15 @@ std::string MappingOf(const void* address)
 {
     std::ifstream maps("/proc/self/maps");
     const auto at = reinterpret_cast<uintptr_t>(address);
+    constexpr int HEX_BASE = 16;
     for (std::string line; std::getline(maps, line);) {
-        unsigned long begin = 0;
-        unsigned long end = 0;
-        if (std::sscanf(line.c_str(), "%lx-%lx", &begin, &end) == 2 && at >= begin && at < end) {
+        uintptr_t begin = 0;
+        uintptr_t end = 0;
+        const char* last = line.data() + line.size();
+        const auto first = std::from_chars(line.data(), last, begin, HEX_BASE);
+        const bool parsed = first.ec == std::errc{} && first.ptr != last && *first.ptr == '-' &&
+                            std::from_chars(first.ptr + 1, last, end, HEX_BASE).ec == std::errc{};
+        if (parsed && at >= begin && at < end) {
             return line;
         }
     }
@@ -113,7 +120,7 @@ std::vector<std::byte> Pattern(size_t size, uint8_t seed)
 std::vector<std::byte> EncodeCloud(const CloudHeader& header, std::span<const std::byte> payload, size_t reserve = 256)
 {
     std::vector<std::byte> region(json::JsonBulkFrameSize(reserve, payload.size()));
-    std::memcpy(region.data() + json::JsonBulkPayloadOffset(reserve), payload.data(), payload.size());
+    std::copy_n(payload.data(), payload.size(), region.data() + json::JsonBulkPayloadOffset(reserve));
     EXPECT_TRUE(json::EncodeJsonBulkFrame(region.data(), region.size(), reserve, header, payload.size()));
     return region;
 }
@@ -121,13 +128,13 @@ std::vector<std::byte> EncodeCloud(const CloudHeader& header, std::span<const st
 json::JsonBulkFrame FrameOf(const std::vector<std::byte>& region)
 {
     json::JsonBulkFrame frame;
-    std::memcpy(&frame, region.data(), sizeof(frame));
+    std::copy_n(region.data(), sizeof(frame), reinterpret_cast<std::byte*>(&frame));
     return frame;
 }
 
 void StoreFrame(std::vector<std::byte>& region, const json::JsonBulkFrame& frame)
 {
-    std::memcpy(region.data(), &frame, sizeof(frame));
+    std::copy_n(reinterpret_cast<const std::byte*>(&frame), sizeof(frame), region.data());
 }
 
 // ============================================================ frame format
@@ -334,7 +341,7 @@ TEST(JsonBulkShmTest, InProcessDeliveryIsZeroCopy)
     ASSERT_TRUE(loan);
     ASSERT_EQ(loan.payload().size(), data.size());
     EXPECT_EQ(reinterpret_cast<uintptr_t>(loan.payload().data()) % json::kJsonBulkPayloadAlignment, 0u);
-    std::memcpy(loan.payload().data(), data.data(), data.size());
+    std::copy_n(data.data(), data.size(), loan.payload().data());
     const auto* written = loan.payload().data();
     ASSERT_TRUE(publisher.Publish(std::move(loan), CloudHeader{.frame_id = "lidar", .width = 131072, .point_step = 8}));
 
@@ -423,7 +430,7 @@ TEST(JsonBulkPeerRole, Publish)
         auto loan = publisher.Borrow(kCloudBytes);
         ASSERT_TRUE(loan);
         const auto data = Pattern(kCloudBytes, i);
-        std::memcpy(loan.payload().data(), data.data(), data.size());
+        std::copy_n(data.data(), data.size(), loan.payload().data());
         ASSERT_TRUE(publisher.Publish(std::move(loan), CloudHeader{.frame_id = "peer", .width = i, .point_step = 16}));
         std::this_thread::sleep_for(20ms);
     }

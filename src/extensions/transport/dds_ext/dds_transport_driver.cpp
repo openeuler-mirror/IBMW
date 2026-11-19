@@ -136,10 +136,10 @@ bool TfWriterReceipt(unsigned char event, eprosima::fastdds::dds::DataWriter* wr
     unsigned char pg[16]{};
     const auto wg = writer->guid();
     const auto p = participant->guid();
-    std::memcpy(gid, wg.guidPrefix.value, 12);
-    std::memcpy(gid + 12, wg.entityId.value, 4);
-    std::memcpy(pg, p.guidPrefix.value, 12);
-    std::memcpy(pg + 12, p.entityId.value, 4);
+    std::copy_n(wg.guidPrefix.value, 12, gid);
+    std::copy_n(wg.entityId.value, 4, gid + 12);
+    std::copy_n(p.guidPrefix.value, 12, pg);
+    std::copy_n(p.entityId.value, 4, pg + 12);
     return tf_receipt_client.emit(event, 2, gid, pg, logical.c_str(), type.c_str(), "", "", "fastdds", topic.c_str());
 }
 } // namespace
@@ -351,7 +351,7 @@ private:
             }
         }
         if (size != 0) {
-            std::memcpy(payload.data, sample.bytes.data(), size);
+            std::copy_n(sample.bytes.data(), size, payload.data);
         }
         payload.length = size;
         if (size >= CDR_ENCAPSULATION_ID_SIZE) {
@@ -1686,7 +1686,7 @@ void DdsTransportDriver::SendPlainType(runtime::core::transport::MessageFrame& m
                 dataSize -= kCdrHeaderSize;
             }
 
-            std::memcpy(loanedSample, msgPtr, dataSize);
+            std::copy_n(static_cast<const char*>(msgPtr), dataSize, static_cast<char*>(loanedSample));
 
             auto writeRet = pubInfo.writer->write(loanedSample);
 

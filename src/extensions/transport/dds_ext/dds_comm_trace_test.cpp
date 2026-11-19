@@ -155,7 +155,9 @@ public:
     TempDirectory()
     {
         std::array<char, TEMP_PATH_BUFFER_SIZE> pattern{};
-        std::strcpy(pattern.data(), "/tmp/ibmw-dds-trace-XXXXXX");
+        constexpr std::string_view TEMP_DIR_PATTERN = "/tmp/ibmw-dds-trace-XXXXXX";
+        static_assert(TEMP_DIR_PATTERN.size() < TEMP_PATH_BUFFER_SIZE);
+        std::copy(TEMP_DIR_PATTERN.begin(), TEMP_DIR_PATTERN.end(), pattern.begin());
         path_ = mkdtemp(pattern.data());
         fd_ = open(path_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     }

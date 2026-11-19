@@ -15,6 +15,7 @@
 
 #include "ros2_ext/ros2_transport_driver.h"
 
+#include <algorithm>
 #include <future>
 #include <thread>
 #include <unistd.h>
@@ -74,7 +75,7 @@ TEST(Ros2SerializedCaptureTest, DynamicSubscriptionRetainsPayloadAndDrainsBefore
     const uint8_t bytes[] = {0, 1, 0, 0, 6, 0, 0, 0, 'h', 'e', 'l', 'l', 'o', 0};
     rclcpp::SerializedMessage message(sizeof(bytes));
     auto& buffer = message.get_rcl_serialized_message();
-    std::memcpy(buffer.buffer, bytes, sizeof(bytes));
+    std::copy_n(bytes, sizeof(bytes), buffer.buffer);
     buffer.buffer_length = sizeof(bytes);
     const auto deadline = std::chrono::steady_clock::now() + 5s;
     while (ready.wait_for(30ms) != std::future_status::ready && std::chrono::steady_clock::now() < deadline) {

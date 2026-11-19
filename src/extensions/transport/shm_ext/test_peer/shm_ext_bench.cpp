@@ -126,7 +126,7 @@ bool BlobSerialize(void*, ibmw_string_view_t, const void* msg, const ibmw_buffer
     if (b.data == nullptr || b.len != data.size()) {
         return false;
     }
-    std::memcpy(b.data, data.data(), data.size());
+    std::copy_n(data.data(), data.size(), static_cast<char*>(b.data));
     return true;
 }
 bool BlobDeserialize(void*, ibmw_string_view_t, ibmw_buffer_array_view_t, void*)

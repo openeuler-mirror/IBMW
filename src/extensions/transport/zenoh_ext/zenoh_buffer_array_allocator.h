@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -46,7 +47,7 @@ public:
         bufferArray->capacity = newCap;
 
         if (curData) {
-            memcpy(bufferArray->data, curData, bufferArray->len * sizeof(ibmw_buffer_t));
+            std::copy_n(curData, bufferArray->len, bufferArray->data);
             delete[] curData;
         }
 

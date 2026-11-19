@@ -20,6 +20,8 @@
 #include "engine/service/service_driver_tools.h"
 #include "ros2_ext/global.h"
 
+#include <algorithm>
+
 #include "ros2_ext_proto/srv/ros_rpc_wrapper.hpp"
 
 namespace ibmw::extensions::ros2_extension {
@@ -268,7 +270,7 @@ void Ros2AdapterWrapperServer::handle_request(std::shared_ptr<rmw_request_id_t> 
 
         auto* curPos = wrapperRspPtr->data.data();
         for (size_t ii = 0; ii < bufferArrayLen; ++ii) {
-            memcpy(curPos, bufferArrayData[ii].data, bufferArrayData[ii].len);
+            std::copy_n(static_cast<const uint8_t*>(bufferArrayData[ii].data), bufferArrayData[ii].len, curPos);
             curPos += bufferArrayData[ii].len;
         }
 
