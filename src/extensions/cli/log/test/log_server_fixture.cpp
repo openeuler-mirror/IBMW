@@ -15,17 +15,73 @@
 
 // Independent runtime using the real log extension and module-facing logger API.
 #include <atomic>
+#include <chrono>
+#include <cstddef>
 #include <csignal>
 #include <fstream>
 #include <iostream>
+#include <string>
 #include <thread>
 #include "engine/engine.h"
 
 namespace {
 volatile std::sig_atomic_t stopped = 0;
+constexpr auto POLL_INTERVAL = std::chrono::milliseconds(10);
+constexpr size_t LONG_LOGGER_NAME_LENGTH = 2048;
+
 void Stop(int)
 {
     stopped = 1;
+}
+
+namespace core = ibmw::runtime::core;
+
+struct FixtureLoggers {
+    ibmw::logger::LoggerRef car;
+    ibmw::logger::LoggerRef other;
+};
+
+void RegisterLoggers(core::Engine& engine, FixtureLoggers& loggers)
+{
+    engine.RegisterHook(core::After(core::Phase::kInitialize, core::Subsystem::kLogger), [&engine, &loggers] {
+        auto& logging = engine.GetLoggingSubsystem();
+        loggers.car = ibmw::logger::LoggerRef(
+            logging
+                .GetLoggerAccess(core::util::ModuleDetailInfo{.module_name = "CarModule", .use_default_log_lvl = true})
+                .NativeHandle());
+        loggers.other = ibmw::logger::LoggerRef(logging
+                                                    .GetLoggerAccess(core::util::ModuleDetailInfo{
+                                                        .module_name = "OtherModule", .use_default_log_lvl = true})
+                                                    .NativeHandle());
+        logging.GetLoggerAccess("中文模块");
+        logging.GetLoggerAccess(std::string(LONG_LOGGER_NAME_LENGTH, 'x'));
+    });
+}
+
+// Console uses one sequential executor. The final marker is submitted
+// after the tested messages, allowing the test to await a complete batch.
+void LogBatch(const FixtureLoggers& loggers, const std::string& token)
+{
+    for (unsigned level = 0; level < IBMW_LOG_LEVEL_OFF; ++level) {
+        const auto message = token + ":" + std::to_string(level);
+        loggers.car.Log(level, __LINE__, __FILE__, __func__, message.data(), message.size());
+    }
+    const auto end = token + ":END";
+    loggers.other.Log(IBMW_LOG_LEVEL_FATAL, __LINE__, __FILE__, __func__, end.data(), end.size());
+}
+
+void LogUntilStopped(const FixtureLoggers& loggers, const char* tokenPath)
+{
+    std::string previous;
+    while (!stopped) {
+        std::string token;
+        std::getline(std::ifstream(tokenPath), token);
+        if (!token.empty() && token != previous) {
+            LogBatch(loggers, token);
+            previous = token;
+        }
+        std::this_thread::sleep_for(POLL_INTERVAL);
+    }
 }
 } // namespace
 
@@ -35,54 +91,24 @@ int main(int argc, char** argv)
         return 2;
     }
     try {
-        namespace core = ibmw::runtime::core;
         core::Engine engine;
-        ibmw::logger::LoggerRef car;
-        ibmw::logger::LoggerRef other;
+        FixtureLoggers loggers;
         std::atomic_bool ready = false;
-        engine.RegisterHook(core::After(core::Phase::kInitialize, core::Subsystem::kLogger), [&engine, &car, &other] {
-            auto& logging = engine.GetLoggingSubsystem();
-            car = ibmw::logger::LoggerRef(logging
-                                              .GetLoggerAccess(core::util::ModuleDetailInfo{
-                                                  .module_name = "CarModule", .use_default_log_lvl = true})
-                                              .NativeHandle());
-            other = ibmw::logger::LoggerRef(logging
-                                                .GetLoggerAccess(core::util::ModuleDetailInfo{
-                                                    .module_name = "OtherModule", .use_default_log_lvl = true})
-                                                .NativeHandle());
-            logging.GetLoggerAccess("中文模块");
-            logging.GetLoggerAccess(std::string(2048, 'x'));
-        });
+        RegisterLoggers(engine, loggers);
         engine.RegisterHook(core::AfterPhase(core::Phase::kStart), [&ready] { ready = true; });
         engine.Initialize({.cfg_file_path = argv[1]});
         if (std::signal(SIGINT, Stop) == SIG_ERR || std::signal(SIGTERM, Stop) == SIG_ERR) {
             throw std::runtime_error("Cannot install the SIGINT/SIGTERM handlers");
         }
         auto running = engine.AsyncStart();
-        while (!ready && running.wait_for(std::chrono::milliseconds(10)) != std::future_status::ready) {
+        while (!ready && running.wait_for(POLL_INTERVAL) != std::future_status::ready) {
         }
         if (!ready) {
             running.get();
             throw std::runtime_error("Runtime did not start.");
         }
         std::cout << "READY" << std::endl;
-        std::string previous;
-        while (!stopped) {
-            std::string token;
-            std::getline(std::ifstream(argv[2]), token);
-            if (!token.empty() && token != previous) {
-                // Console uses one sequential executor. The final marker is submitted
-                // after the tested messages, allowing the test to await a complete batch.
-                for (unsigned level = 0; level < IBMW_LOG_LEVEL_OFF; ++level) {
-                    const auto message = token + ":" + std::to_string(level);
-                    car.Log(level, __LINE__, __FILE__, __func__, message.data(), message.size());
-                }
-                const auto end = token + ":END";
-                other.Log(IBMW_LOG_LEVEL_FATAL, __LINE__, __FILE__, __func__, end.data(), end.size());
-                previous = token;
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        }
+        LogUntilStopped(loggers, argv[2]);
         engine.Shutdown();
         running.get();
         return 0;

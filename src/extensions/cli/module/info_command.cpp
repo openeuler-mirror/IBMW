@@ -49,6 +49,48 @@ void PrintTopics(const RuntimeRegistration& runtime, const std::string& moduleNa
     }
 }
 
+struct RuntimeMatches {
+    std::vector<const RuntimeRegistration*> runtimes;
+    bool foundRuntime = false;
+    bool complete = true;
+};
+
+RuntimeMatches FindModuleRuntimes(const std::vector<RuntimeRegistration>& runtimes, const std::string& selected,
+                                  const std::string& moduleName)
+{
+    RuntimeMatches result{.foundRuntime = selected.empty()};
+    for (const auto& runtime : runtimes) {
+        if (!selected.empty() && runtime.runtime_id != selected) {
+            continue;
+        }
+        result.foundRuntime = true;
+        if (!runtime.modules) {
+            std::cerr << "ibmw module: runtime '" << runtime.runtime_id
+                      << "' does not advertise module information; upgrade and restart it.\n";
+            result.complete = false;
+            continue;
+        }
+        if (std::find(runtime.modules->begin(), runtime.modules->end(), moduleName) != runtime.modules->end()) {
+            result.runtimes.push_back(&runtime);
+        }
+    }
+    return result;
+}
+
+[[noreturn]] void ThrowAmbiguousModule(const std::string& moduleName,
+                                       const std::vector<const RuntimeRegistration*>& matches)
+{
+    std::string candidates;
+    for (const auto* runtime : matches) {
+        if (!candidates.empty()) {
+            candidates += ", ";
+        }
+        candidates += "'" + runtime->runtime_id + "'";
+    }
+    throw std::runtime_error("Module '" + moduleName + "' exists in multiple runtimes: " + candidates +
+                             ". Select one with --runtime <id>.");
+}
+
 int RunModuleInfoCommandImpl(const Invocation& invocation)
 {
     for (const auto& [name, values] : invocation.options) {
@@ -61,53 +103,28 @@ int RunModuleInfoCommandImpl(const Invocation& invocation)
     const runtime::core::runtime_graph::RuntimeRegistry registry(
         invocation.OptionValue("--registry-path", extension::DefaultRuntimeRegistryPath().string()));
     const auto runtimes = registry.DiscoverLocalRuntimes();
-    bool foundRuntime = selected.empty();
-    bool complete = true;
-    std::vector<const RuntimeRegistration*> matches;
-    for (const auto& runtime : runtimes) {
-        if (!selected.empty() && runtime.runtime_id != selected) {
-            continue;
-        }
-        foundRuntime = true;
-        if (!runtime.modules) {
-            std::cerr << "ibmw module: runtime '" << runtime.runtime_id
-                      << "' does not advertise module information; upgrade and restart it.\n";
-            complete = false;
-            continue;
-        }
-        if (std::find(runtime.modules->begin(), runtime.modules->end(), moduleName) != runtime.modules->end()) {
-            matches.push_back(&runtime);
-        }
-    }
-    if (!foundRuntime) {
+    const auto matches = FindModuleRuntimes(runtimes, selected, moduleName);
+    if (!matches.foundRuntime) {
         throw std::runtime_error("Runtime '" + selected + "' was not found in the local registry.");
     }
-    if (matches.empty()) {
-        if (!complete) {
+    if (matches.runtimes.empty()) {
+        if (!matches.complete) {
             return 1;
         }
         throw std::runtime_error("Module '" + moduleName + "' was not found in the " +
                                  (selected.empty() ? "local registry." : "runtime '" + selected + "'."));
     }
-    if (matches.size() > 1) {
-        std::string candidates;
-        for (const auto* runtime : matches) {
-            if (!candidates.empty()) {
-                candidates += ", ";
-            }
-            candidates += "'" + runtime->runtime_id + "'";
-        }
-        throw std::runtime_error("Module '" + moduleName + "' exists in multiple runtimes: " + candidates +
-                                 ". Select one with --runtime <id>.");
+    if (matches.runtimes.size() > 1) {
+        ThrowAmbiguousModule(moduleName, matches.runtimes);
     }
-    const auto& runtime = *matches.front();
+    const auto& runtime = *matches.runtimes.front();
     std::cout << "Module: " << moduleName << '\n'
               << "Runtime: " << runtime.runtime_id << '\n'
               << "PID: " << runtime.pid << "\n\n";
     PrintTopics(runtime, moduleName, true);
     std::cout << '\n';
     PrintTopics(runtime, moduleName, false);
-    return complete ? 0 : 1;
+    return matches.complete ? 0 : 1;
 }
 
 } // namespace
