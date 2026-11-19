@@ -97,7 +97,7 @@ ChunkView ChunkView::FromUserPayload(const void* userPayload) noexcept
 {
     auto* p = static_cast<const uint8_t*>(userPayload);
     uint32_t back;
-    std::memcpy(&back, p - sizeof(uint32_t), sizeof(back));
+    std::copy_n(p - sizeof(uint32_t), sizeof(back), reinterpret_cast<uint8_t*>(&back));
     return ChunkView(reinterpret_cast<const ChunkHeader*>(p - back));
 }
 
@@ -213,10 +213,8 @@ Result<std::shared_ptr<PublisherImpl>> PublisherImpl::Create(std::string_view ur
         }
     }
 
-    char name[64];
-    // Fits: 16 hash digits, a pid, 8 hex digits and the separators stay below 64 characters.
-    static_cast<void>(std::snprintf(name, sizeof(name), "%s.%d.%08x.sock", RuntimeImpl::HashPrefix(self->hash_).c_str(),
-                                    static_cast<int>(::getpid()), static_cast<uint32_t>(RandomU64())));
+    const std::string name = RuntimeImpl::HashPrefix(self->hash_) + "." + std::to_string(::getpid()) + "." +
+                             HexDigits(static_cast<uint32_t>(RandomU64()), kHexDigitsU32) + ".sock";
     self->socket_path_ = rt->ServiceDir() + "/" + name;
     std::string tmpPath = rt->ServiceDir() + "/." + name + ".tmp";
     struct sockaddr_un addr {};
@@ -224,7 +222,7 @@ Result<std::shared_ptr<PublisherImpl>> PublisherImpl::Create(std::string_view ur
         return Error::kInvalidArg;
     }
     addr.sun_family = AF_UNIX;
-    std::memcpy(addr.sun_path, tmpPath.c_str(), tmpPath.size() + 1);
+    std::copy_n(tmpPath.c_str(), tmpPath.size() + 1, addr.sun_path);
 
     self->listen_ = UniqueFd(::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
     if (!self->listen_.Valid()) {
@@ -599,12 +597,10 @@ void PublisherImpl::QuarantineLocked(PubConn& conn) noexcept
     if (!verifiable) {
         NoteUnverifiableLocked(); // else PeerGoneLocked() did if needed
     }
-    char msg[160];
-    // Fits: fixed text plus two numbers.
-    static_cast<void>(std::snprintf(msg, sizeof(msg),
-                                    "subscriber (pid %d) hung up without closing, %u chunks quarantined",
-                                    static_cast<int>(q->pid), chunks));
-    Log(msg, url_);
+    FixedText<160> msg;
+    msg << "subscriber (pid " << static_cast<int>(q->pid) << ") hung up without closing, " << chunks
+        << " chunks quarantined";
+    Log(msg.CStr(), url_);
     quarantine_.push_back(std::move(q));
 }
 
@@ -799,12 +795,10 @@ Result<void*> PublisherImpl::Loan(uint32_t payloadSize, uint32_t alignment) noex
             ++stats_.pool_exhausted;
             if (quarantined_now_ != 0 && !exhausted_logged_) {
                 exhausted_logged_ = true;
-                char msg[160];
-                // Fits: fixed text plus one number.
-                static_cast<void>(std::snprintf(
-                    msg, sizeof(msg), "pool exhausted while %u chunks are quarantined (Stats().quarantined_chunks)",
-                    quarantined_now_));
-                Log(msg, url_);
+                FixedText<160> msg;
+                msg << "pool exhausted while " << quarantined_now_
+                    << " chunks are quarantined (Stats().quarantined_chunks)";
+                Log(msg.CStr(), url_);
             }
             return g.error();
         }
@@ -839,7 +833,7 @@ Result<void*> PublisherImpl::Loan(uint32_t payloadSize, uint32_t alignment) noex
     h->payload_alignment = alignment;
     h->sequence = 0;
     h->publish_timestamp_ns = 0;
-    std::memcpy(base + offset - sizeof(uint32_t), &offset, sizeof(uint32_t));
+    std::copy_n(reinterpret_cast<const uint8_t*>(&offset), sizeof(uint32_t), base + offset - sizeof(uint32_t));
     return static_cast<void*>(base + offset);
 }
 
@@ -1272,7 +1266,7 @@ void PublisherImpl::HandleMessage(const std::shared_ptr<PubConn>& conn, const ui
     if (len < sizeof(mh)) {
         return violation();
     }
-    std::memcpy(&mh, data, sizeof(mh));
+    std::copy_n(data, sizeof(mh), reinterpret_cast<uint8_t*>(&mh));
     if (mh.magic != kMsgMagic) {
         return violation();
     }
@@ -1290,7 +1284,7 @@ void PublisherImpl::HandleMessage(const std::shared_ptr<PubConn>& conn, const ui
         if (len < kFixed) {
             return violation();
         }
-        std::memcpy(&hello, data, std::min(len, sizeof(hello)));
+        std::copy_n(data, std::min(len, sizeof(hello)), reinterpret_cast<uint8_t*>(&hello));
         Error reject = Error::kOk;
         if (hello.abi != kAbiVersion) {
             reject = Error::kAbiMismatch;
@@ -1383,7 +1377,7 @@ void PublisherImpl::HandleMessage(const std::shared_ptr<PubConn>& conn, const ui
         } else if (mh.type == MsgType::kSegmentAck && len >= sizeof(SegmentAckMsg) &&
                    conn->state != PubConn::State::kClosed) {
             SegmentAckMsg am{};
-            std::memcpy(&am, data, sizeof(am));
+            std::copy_n(data, sizeof(am), reinterpret_cast<uint8_t*>(&am));
             if (am.segment_id >= conn->segment_acked.size()) {
                 MarkCorruptLocked(*conn);
                 return;

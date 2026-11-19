@@ -55,8 +55,7 @@ static void send_fd(int s, int fd)
 {
     char b = 'x';
     struct iovec io = {&b, 1};
-    char c[CMSG_SPACE(sizeof(int))];
-    memset(c, 0, sizeof c);
+    char c[CMSG_SPACE(sizeof(int))] = {0};
     struct msghdr m = {0};
     m.msg_iov = &io;
     m.msg_iovlen = 1;

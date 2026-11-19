@@ -15,16 +15,22 @@
 
 #pragma once
 
+#include <algorithm>
+#include <array>
 #include <atomic>
+#include <charconv>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <type_traits>
 #include <unordered_map>
 #include <vector>
 
@@ -44,6 +50,34 @@ namespace ibmw::selfdev::shm::detail {
 void Log(const char* side, const char* what, const std::string& url, const char* reason = nullptr) noexcept;
 // Same line, never dropped: for messages a peer cannot repeat at will.
 void LogAlways(const char* side, const char* what, const std::string& url) noexcept;
+
+// Formats a log line into a fixed buffer without allocating, for noexcept
+// paths. Text that does not fit is cut; the buffer always ends with a NUL.
+template <size_t N>
+class FixedText {
+public:
+    FixedText& operator<<(std::string_view text) noexcept
+    {
+        const size_t n = std::min(N - 1 - len_, text.size());
+        std::copy_n(text.data(), n, buf_.data() + len_);
+        len_ += n;
+        buf_[len_] = '\0';
+        return *this;
+    }
+    template <typename T>
+        requires std::is_integral_v<T>
+    FixedText& operator<<(T value) noexcept
+    {
+        std::array<char, std::numeric_limits<T>::digits10 + 2> digits{};
+        const auto end = std::to_chars(digits.data(), digits.data() + digits.size(), value).ptr;
+        return *this << std::string_view(digits.data(), static_cast<size_t>(end - digits.data()));
+    }
+    const char* CStr() const noexcept { return buf_.data(); }
+
+private:
+    std::array<char, N> buf_{};
+    size_t len_ = 0;
+};
 
 // ============================================================ publisher side
 

@@ -188,10 +188,8 @@ bool UserNotifContinue()
         }
         std::atomic<long> parent{0};
         std::thread caller([&parent] { parent = syscall(SYS_getppid); });
-        seccomp_notif req;
-        std::memset(&req, 0, sizeof(req));
-        seccomp_notif_resp resp;
-        std::memset(&resp, 0, sizeof(resp));
+        seccomp_notif req{};
+        seccomp_notif_resp resp{};
         if (ioctl(static_cast<int>(fd), SECCOMP_IOCTL_NOTIF_RECV, &req) != 0) {
             std::_Exit(1);
         }
@@ -210,10 +208,8 @@ bool UserNotifContinue()
 // lets it run.
 void Answer(int fd, int error)
 {
-    seccomp_notif req;
-    std::memset(&req, 0, sizeof(req));
-    seccomp_notif_resp resp;
-    std::memset(&resp, 0, sizeof(resp));
+    seccomp_notif req{};
+    seccomp_notif_resp resp{};
     if (ioctl(fd, SECCOMP_IOCTL_NOTIF_RECV, &req) != 0) {
         std::perror("SECCOMP_IOCTL_NOTIF_RECV");
         std::_Exit(2);

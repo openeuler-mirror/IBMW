@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <charconv>
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
@@ -41,6 +42,7 @@
 #include <functional>
 #include <new>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -289,7 +291,7 @@ TEST(CrashHandlerTest, FormatFrameTruncates)
     void* pc = reinterpret_cast<void*>(&CrashHere);
     for (size_t cap : {1u, 8u, 16u}) {
         char buf[32];
-        std::memset(buf, 'x', sizeof(buf));
+        std::fill_n(buf, sizeof(buf), 'x');
         size_t len = FormatFrame(buf, cap, 3, pc, true, false);
         EXPECT_LT(len, cap);
         EXPECT_EQ(buf[len], '\0');
@@ -762,8 +764,7 @@ TEST(CrashHandlerTest, UninstallKeepsLaterHandler)
     opt.signals = {SIGUSR2};
     opt.alt_stack_size = 0;
     ASSERT_TRUE(Install(opt));
-    struct sigaction other;
-    std::memset(&other, 0, sizeof(other));
+    struct sigaction other {};
     other.sa_handler = &OtherHandler;
     sigemptyset(&other.sa_mask);
     ASSERT_EQ(sigaction(SIGUSR2, &other, nullptr), 0);
@@ -1049,12 +1050,26 @@ void RecordingWrapper(int signo, siginfo_t* info, void* ctx)
 
 void CheckContextRestored(const char*, size_t, void*)
 {
+    // Runs in the crash handler: format without allocating.
+    constexpr int hexBase = 16;
+    char pcHex[2 * sizeof(unsigned long)];
+    const char* pcEnd =
+        std::to_chars(pcHex, pcHex + sizeof(pcHex), static_cast<unsigned long>(g_fault_pc), hexBase).ptr;
+    const std::string_view parts[] = {"fault pc ",
+                                      g_fault_pc != 0 ? "0x" : "",
+                                      std::string_view(pcHex, static_cast<size_t>(pcEnd - pcHex)),
+                                      ", pc restored ",
+                                      CtxPc(g_wrapped_ctx) == g_fault_pc ? "1" : "0",
+                                      ", sp restored ",
+                                      CtxSp(g_wrapped_ctx) == g_fault_sp ? "1" : "0",
+                                      "\n"};
     char line[160];
-    const int n = std::snprintf(line, sizeof line, "fault pc %#lx, pc restored %d, sp restored %d\n",
-                                static_cast<unsigned long>(g_fault_pc), CtxPc(g_wrapped_ctx) == g_fault_pc ? 1 : 0,
-                                CtxSp(g_wrapped_ctx) == g_fault_sp ? 1 : 0);
-    if (g_callback_fd >= 0 && n > 0) {
-        ssize_t w = write(g_callback_fd, line, static_cast<size_t>(n));
+    size_t n = 0;
+    for (std::string_view part : parts) {
+        n = static_cast<size_t>(std::copy(part.begin(), part.end(), line + n) - line);
+    }
+    if (g_callback_fd >= 0) {
+        ssize_t w = write(g_callback_fd, line, n);
         (void)w;
     }
 }
@@ -1116,10 +1131,8 @@ void LoadLateCopy()
     if (write(fd, image.data(), image.size()) != static_cast<ssize_t>(image.size())) {
         _exit(111);
     }
-    char path[64];
-    // Fits: the prefix and any int are far below 64 characters.
-    static_cast<void>(std::snprintf(path, sizeof path, "/proc/self/fd/%d", fd));
-    if (dlopen(path, RTLD_NOW | RTLD_LOCAL) == nullptr) {
+    const std::string path = "/proc/self/fd/" + std::to_string(fd);
+    if (dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL) == nullptr) {
         _exit(112);
     }
 }
@@ -1182,11 +1195,14 @@ TEST(CrashHandlerTest, ConcurrentRefreshNeverNamesWrongModule)
                 if (dladdr(reinterpret_cast<void*>(fn), &info) == 0) {
                     _exit(113);
                 }
+                constexpr int hexBase = 16;
                 char line[64];
-                const int n = std::snprintf(line, sizeof line, "%lx\n",
-                                            static_cast<unsigned long>(reinterpret_cast<uintptr_t>(info.dli_saddr) -
-                                                                       reinterpret_cast<uintptr_t>(info.dli_fbase)));
-                if (n <= 0 || write(g_callback_fd, line, static_cast<size_t>(n)) != n) {
+                const auto offset = static_cast<unsigned long>(reinterpret_cast<uintptr_t>(info.dli_saddr) -
+                                                               reinterpret_cast<uintptr_t>(info.dli_fbase));
+                char* end = std::to_chars(line, line + sizeof(line) - 1, offset, hexBase).ptr;
+                *end++ = '\n';
+                const auto n = static_cast<ssize_t>(end - line);
+                if (write(g_callback_fd, line, static_cast<size_t>(n)) != n) {
                     _exit(114);
                 }
                 RefreshModules();
@@ -1236,7 +1252,7 @@ TEST(CrashHandlerTest, ConcurrentRefreshNeverNamesWrongModule)
 TEST(CrashHandlerTest, FormatStackWithNullFramesFormatsNothing)
 {
     char buf[64];
-    std::memset(buf, 'x', sizeof(buf));
+    std::fill_n(buf, sizeof(buf), 'x');
     EXPECT_EQ(FormatStack(buf, sizeof(buf), nullptr, 3, true, true), 0u);
     EXPECT_STREQ(buf, "");
 }
@@ -1371,8 +1387,7 @@ TEST(CrashHandlerTest, ZeroAltStackSizeDisablesPreviousAltStack)
         }
 
         static char other[256 * 1024];
-        stack_t theirs;
-        std::memset(&theirs, 0, sizeof(theirs));
+        stack_t theirs{};
         theirs.ss_sp = other;
         theirs.ss_size = sizeof(other);
         if (sigaltstack(&theirs, nullptr) != 0) {
@@ -1585,8 +1600,7 @@ TEST(CrashHandlerTest, WatchdogRestoresInterruptedContext)
     ChildResult r = RunInChild(
         opt,
         [] {
-            stack_t ss;
-            std::memset(&ss, 0, sizeof(ss));
+            stack_t ss{};
             ss.ss_sp = g_shared->stack;
             ss.ss_size = sizeof(g_shared->stack);
             if (sigaltstack(&ss, nullptr) != 0) {
@@ -1652,8 +1666,7 @@ TEST(CrashHandlerTest, WatchdogHandedOverFromJoiningThreadRestoresContext)
                 _exit(132);
             }
             std::thread worker([] {
-                stack_t ss;
-                std::memset(&ss, 0, sizeof(ss));
+                stack_t ss{};
                 ss.ss_sp = g_shared->stack;
                 ss.ss_size = sizeof(g_shared->stack);
                 if (sigaltstack(&ss, nullptr) != 0) {

@@ -17,7 +17,7 @@
 // like an IBMW package loaded after the logger subsystem installed the
 // handler, so it is missing from the module table until RefreshModules().
 
-#include <cstdio>
+#include <charconv>
 
 volatile int g_late_recurse_limit = 1 << 30; // never reached; keeps -Winfinite-recursion quiet
 
@@ -41,7 +41,8 @@ CrashTestLateNullWrite()
     volatile long junk[8] = {0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777, 0x8888};
     char buf[64];
     // Only puts something on the stack frame; the text itself is not used.
-    static_cast<void>(std::snprintf(buf, sizeof buf, "%ld", junk[3]));
+    const long value = junk[3];
+    static_cast<void>(std::to_chars(buf, buf + sizeof buf, value));
     volatile int* p = reinterpret_cast<volatile int*>(junk[0] - 0x1111);
     *p = buf[0];
 }

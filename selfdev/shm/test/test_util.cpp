@@ -134,7 +134,7 @@ void FillPattern(void* payload, uint32_t size, uint64_t seq)
 {
     auto* p = static_cast<uint8_t*>(payload);
     if (size >= sizeof(seq)) {
-        std::memcpy(p, &seq, sizeof(seq));
+        std::copy_n(reinterpret_cast<const uint8_t*>(&seq), sizeof(seq), p);
     }
     for (uint32_t i = sizeof(seq); i < size; ++i) {
         p[i] = static_cast<uint8_t>(seq * 31 + i);
@@ -148,7 +148,7 @@ uint64_t CheckPattern(const void* payload, uint32_t size)
     if (size < sizeof(seq)) {
         return ~0ull;
     }
-    std::memcpy(&seq, p, sizeof(seq));
+    std::copy_n(p, sizeof(seq), reinterpret_cast<uint8_t*>(&seq));
     for (uint32_t i = sizeof(seq); i < size; ++i) {
         if (p[i] != static_cast<uint8_t>(seq * 31 + i)) {
             return ~0ull;

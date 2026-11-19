@@ -69,10 +69,7 @@ constexpr uint32_t kRawPayload = 64;
 
 std::string HashPrefix(const std::string& url)
 {
-    char buf[17];
-    // Fits: exactly 16 hex digits and the terminating NUL.
-    static_cast<void>(std::snprintf(buf, sizeof(buf), "%016" PRIx64, Hash64(url)));
-    return buf;
+    return HexDigits(Hash64(url), kHexDigitsU64);
 }
 
 void PublishSeq(Publisher& pub, uint64_t seq, uint32_t size = 64)
@@ -124,17 +121,15 @@ public:
     bool Listen(const std::string& url, bool announce = true)
     {
         std::string dir = Runtime::ServiceDirectory();
-        char name[96];
-        // Fits: 16 hash digits, a pid, 8 hex digits and the separators.
-        static_cast<void>(std::snprintf(name, sizeof(name), "%s.%d.%08x.sock", HashPrefix(url).c_str(),
-                                        static_cast<int>(::getpid()), static_cast<uint32_t>(RandomU64())));
+        const std::string name = HashPrefix(url) + "." + std::to_string(::getpid()) + "." +
+                                 HexDigits(static_cast<uint32_t>(RandomU64()), kHexDigitsU32) + ".sock";
         path_ = dir + "/" + name;
         tmp_ = dir + "/." + name + ".tmp";
         const std::string& tmp = tmp_;
         listen_ = UniqueFd(::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0));
         struct sockaddr_un addr {};
         addr.sun_family = AF_UNIX;
-        std::strncpy(addr.sun_path, tmp.c_str(), sizeof(addr.sun_path) - 1);
+        std::copy_n(tmp.c_str(), std::min(tmp.size(), sizeof(addr.sun_path) - 1), addr.sun_path);
         if (::bind(listen_.Get(), reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
             return false;
         }
@@ -181,7 +176,7 @@ public:
             return false;
         }
         HelloMsg hello{};
-        std::memcpy(&hello, buf.data(), std::min(buf.size(), sizeof(hello)));
+        std::copy_n(buf.data(), std::min(buf.size(), sizeof(hello)), reinterpret_cast<uint8_t*>(&hello));
         if (hello.h.type != MsgType::kHello) {
             return false;
         }
@@ -302,7 +297,7 @@ public:
                 break;
             }
             MsgHeader mh{};
-            std::memcpy(&mh, buf.data(), sizeof(mh));
+            std::copy_n(buf.data(), sizeof(mh), reinterpret_cast<uint8_t*>(&mh));
             if (mh.type == type) {
                 ++got;
             }
@@ -327,7 +322,7 @@ public:
     {
         uint8_t* base = data_.map.Data() + idx * kRawStride;
         auto* ch = reinterpret_cast<ChunkHeader*>(base);
-        std::memset(ch, 0, sizeof(*ch));
+        std::fill_n(base, sizeof(*ch), uint8_t{0});
         ch->magic = kChunkMagic;
         ch->abi = kAbiVersion;
         ch->chunk_index = idx;
@@ -492,7 +487,7 @@ TEST(ShmRegressionTest, PublisherRejectsUnsealedNotifySegment)
     UniqueFd s(::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0));
     struct sockaddr_un addr {};
     addr.sun_family = AF_UNIX;
-    std::strncpy(addr.sun_path, path.c_str(), sizeof(addr.sun_path) - 1);
+    std::copy_n(path.c_str(), std::min(path.size(), sizeof(addr.sun_path) - 1), addr.sun_path);
     ASSERT_EQ(::connect(s.Get(), reinterpret_cast<sockaddr*>(&addr), sizeof(addr)), 0);
     auto notify = UnsealedMemfd(kNotifySegmentSize);
     auto* ns = static_cast<NotifySegment*>(
@@ -505,7 +500,7 @@ TEST(ShmRegressionTest, PublisherRejectsUnsealedNotifySegment)
     h.queue_capacity = 4;
     h.max_held = 4;
     h.url_length = static_cast<uint32_t>(url.size());
-    std::memcpy(h.url, url.data(), url.size());
+    std::copy_n(url.data(), url.size(), h.url);
     int fd = notify.Get();
     ASSERT_TRUE(SendMessage(s.Get(), &h, offsetof(HelloMsg, url) + url.size(), &fd, 1));
     struct pollfd pfd {
@@ -516,7 +511,7 @@ TEST(ShmRegressionTest, PublisherRejectsUnsealedNotifySegment)
     std::vector<UniqueFd> fds;
     ASSERT_GT(ReceiveMessage(s.Get(), buf.data(), buf.size(), &fds), 0);
     RejectMsg rm{};
-    std::memcpy(&rm, buf.data(), sizeof(rm));
+    std::copy_n(buf.data(), sizeof(rm), reinterpret_cast<uint8_t*>(&rm));
     EXPECT_EQ(rm.h.type, MsgType::kReject);
     EXPECT_EQ(rm.reason, static_cast<uint32_t>(Error::kCorrupted));
     ::munmap(ns, kNotifySegmentSize);
@@ -1046,7 +1041,8 @@ TEST(ShmRegressionTest, ConnectRetriesWhileBacklogIsFull)
         UniqueFd fd(::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
         struct sockaddr_un addr {};
         addr.sun_family = AF_UNIX;
-        std::strncpy(addr.sun_path, raw.ListenPath().c_str(), sizeof(addr.sun_path) - 1);
+        std::copy_n(raw.ListenPath().c_str(), std::min(raw.ListenPath().size(), sizeof(addr.sun_path) - 1),
+                    addr.sun_path);
         if (::connect(fd.Get(), reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
             ASSERT_TRUE(errno == EAGAIN || errno == EWOULDBLOCK) << std::strerror(errno);
             break;

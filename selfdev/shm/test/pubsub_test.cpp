@@ -21,6 +21,7 @@
 
 #include <dirent.h>
 
+#include <algorithm>
 #include <cstring>
 #include <map>
 #include <memory>
@@ -203,7 +204,7 @@ TEST(ShmPubSubTest, SizeClassesAndBudget)
     for (uint32_t size : {1u, 128u, 129u, 4096u, 1u << 20, (1u << 20) + 1}) {
         auto l = pub.Loan(size);
         ASSERT_TRUE(l.ok()) << size;
-        std::memset(*l, 0xab, size); // the whole payload is writable
+        std::fill_n(static_cast<uint8_t*>(*l), size, uint8_t{0xab}); // the whole payload is writable
         EXPECT_EQ(ChunkView::FromUserPayload(*l).PayloadSize(), size);
         pub.Release(*l);
     }

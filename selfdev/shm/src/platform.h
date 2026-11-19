@@ -33,6 +33,23 @@
 // fd passing. Nothing here knows about publishers or subscribers.
 namespace ibmw::selfdev::shm::detail {
 
+inline constexpr size_t kHexDigitsU32 = 8;
+inline constexpr size_t kHexDigitsU64 = 16;
+
+// The lowest `digits` hexadecimal digits of value, zero padded (like "%0*x").
+inline std::string HexDigits(uint64_t value, size_t digits)
+{
+    constexpr std::string_view digitChars = "0123456789abcdef";
+    constexpr unsigned bitsPerDigit = 4;
+    constexpr uint64_t digitMask = 0xF;
+    std::string out(digits, '0');
+    for (size_t i = digits; i > 0; --i) {
+        out[i - 1] = digitChars[value & digitMask];
+        value >>= bitsPerDigit;
+    }
+    return out;
+}
+
 class UniqueFd {
 public:
     UniqueFd() noexcept = default;

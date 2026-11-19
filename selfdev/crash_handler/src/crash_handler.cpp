@@ -15,6 +15,7 @@
 
 #include "ibmw_selfdev/crash_handler/crash_handler.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <cstdint>
@@ -141,18 +142,17 @@ void CopyTail(char* dst, size_t cap, const char* src) noexcept
     size_t from = 0;
     if (len + 1 > cap) {
         from = len - (cap - 4);
-        std::memcpy(dst, "...", 3);
-        std::memcpy(dst + 3, src + from, cap - 4);
+        std::copy_n("...", 3, dst);
+        std::copy_n(src + from, cap - 4, dst + 3);
         dst[cap - 1] = '\0';
         return;
     }
-    std::memcpy(dst, src, len + 1);
+    std::copy_n(src, len + 1, dst);
 }
 
 void PutSymbolized(Writer& w, const void* pc, bool demangle) noexcept
 {
-    Dl_info info;
-    std::memset(&info, 0, sizeof(info));
+    Dl_info info{};
     if (dladdr(pc, &info) == 0 || info.dli_fname == nullptr) {
         return;
     }
@@ -744,8 +744,7 @@ void PutReportEnd(Writer& w, size_t count, bool trailer) noexcept
 [[noreturn]] void Terminate(int signo) noexcept
 {
     if (g_cfg.reraise) {
-        struct sigaction dfl;
-        std::memset(&dfl, 0, sizeof(dfl));
+        struct sigaction dfl {};
         dfl.sa_handler = SIG_DFL;
         sigemptyset(&dfl.sa_mask);
         sigaction(signo, &dfl, nullptr);
@@ -844,8 +843,7 @@ void ArmWatchdog(unsigned seconds) noexcept
     if (seconds == 0) {
         return;
     }
-    struct sigaction action;
-    std::memset(&action, 0, sizeof(action));
+    struct sigaction action {};
     action.sa_handler = &HandleWatchdog;
     sigemptyset(&action.sa_mask);
     // SA_RESTART: a thread the alarm lands on only hands it over and returns;
@@ -920,7 +918,7 @@ void** TrimHandlerFrames(size_t& count, void* walkPc, void* pc, bool unwindFromC
         if (count == g_cfg.max_frames && count > 0) {
             --count;
         }
-        std::memmove(g_frames + 1, g_frames, count * sizeof(void*));
+        std::copy_backward(g_frames, g_frames + count, g_frames + count + 1);
         g_frames[0] = walkPc;
         ++count;
     }
@@ -929,7 +927,7 @@ void** TrimHandlerFrames(size_t& count, void* walkPc, void* pc, bool unwindFromC
             if (count == g_cfg.max_frames && count > 0) {
                 --count;
             }
-            std::memmove(g_frames + 1, g_frames, count * sizeof(void*));
+            std::copy_backward(g_frames, g_frames + count, g_frames + count + 1);
         } else {
             --frames;
         }
@@ -1080,8 +1078,7 @@ bool SetupAltStack(size_t size)
         if ((current.ss_flags & SS_ONSTACK) != 0) {
             return false; // running on it
         }
-        stack_t off;
-        std::memset(&off, 0, sizeof(off));
+        stack_t off{};
         off.ss_flags = SS_DISABLE;
         return sigaltstack(&off, nullptr) == 0;
     }
@@ -1181,8 +1178,7 @@ void UninstallLocked() noexcept
     // twice. A handler that someone else installed after us is left alone
     // (restoring ours-before-it would silently remove theirs).
     for (size_t i = g_saved_count; i-- > 0;) {
-        struct sigaction current;
-        std::memset(&current, 0, sizeof(current));
+        struct sigaction current {};
         const bool ours = sigaction(g_saved[i].signo, nullptr, &current) == 0 && (current.sa_flags & SA_SIGINFO) != 0 &&
                           current.sa_sigaction == &HandleSignal;
         if (ours) {
@@ -1254,8 +1250,7 @@ bool Install(const Options& options)
             ok = false;
             break;
         }
-        struct sigaction action;
-        std::memset(&action, 0, sizeof(action));
+        struct sigaction action {};
         // No SA_RESETHAND: a second thread faulting while the first one reports
         // must reach HandleSignal (and wait) instead of the default action.
         // Terminate() restores SIG_DFL itself.

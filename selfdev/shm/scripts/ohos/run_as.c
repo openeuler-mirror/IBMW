@@ -170,13 +170,11 @@ int main(int argc, char** argv)
     }
 
     struct __user_cap_header_struct header = {_LINUX_CAPABILITY_VERSION_3, 0};
-    struct __user_cap_data_struct data[2];
-    memset(data, 0, sizeof data);
+    struct __user_cap_data_struct data[2] = {{0}};
     if (syscall(SYS_capset, &header, data) != 0) {
         return die("capset");
     }
-    struct __user_cap_data_struct now[2];
-    memset(now, 0, sizeof now);
+    struct __user_cap_data_struct now[2] = {{0}};
     if (syscall(SYS_capget, &header, now) != 0) {
         return die("capget");
     }

@@ -27,6 +27,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstring>
@@ -53,14 +54,14 @@ TEST(ShmPlatformTest, SealedSegmentIsReadOnlyForPeers)
     auto seg = CreateSegment("pl01", 4096, true, false);
     ASSERT_TRUE(seg.ok()) << ErrorName(seg.error());
     EXPECT_TRUE(seg->read_only_enforced);
-    std::memcpy(seg->map.Data(), "hello", 6);
+    std::copy_n("hello", 6, reinterpret_cast<char*>(seg->map.Data()));
 
     auto rw = MapSegment(seg->fd.Get(), 4096, true);
     EXPECT_FALSE(rw.ok()); // F_SEAL_FUTURE_WRITE refuses new writable maps
     auto ro = MapSegment(seg->fd.Get(), 4096, false);
     ASSERT_TRUE(ro.ok());
     EXPECT_STREQ(reinterpret_cast<const char*>(ro->Data()), "hello");
-    std::memcpy(seg->map.Data(), "world", 6);
+    std::copy_n("world", 6, reinterpret_cast<char*>(seg->map.Data()));
     EXPECT_STREQ(reinterpret_cast<const char*>(ro->Data()), "world");
 
     // Growing or shrinking a sealed segment is refused too.
@@ -346,7 +347,7 @@ TEST(ShmPlatformTest, SendQueueOrderOwnershipAndBound)
         ssize_t n;
         while ((n = ReceiveMessage(s1.Get(), buf, sizeof(buf), &fds)) > 0) {
             uint64_t v;
-            std::memcpy(&v, buf, sizeof(v));
+            std::copy_n(buf, sizeof(v), reinterpret_cast<char*>(&v));
             got.push_back(v);
             fds.clear(); // the received copy of the pipe end is closed here
         }

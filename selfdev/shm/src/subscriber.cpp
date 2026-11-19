@@ -206,7 +206,7 @@ void SubscriberImpl::ConnectTo(const std::string& path, uint32_t attempt) noexce
         return giveUp();
     }
     addr.sun_family = AF_UNIX;
-    std::memcpy(addr.sun_path, path.c_str(), path.size() + 1);
+    std::copy_n(path.c_str(), path.size() + 1, addr.sun_path);
     struct stat before {};
     if (::lstat(path.c_str(), &before) != 0) {
         return giveUp();
@@ -246,7 +246,7 @@ void SubscriberImpl::ConnectTo(const std::string& path, uint32_t attempt) noexce
     hello.queue_full = static_cast<uint32_t>(options_.queue_full);
     hello.max_held = options_.max_held;
     hello.url_length = static_cast<uint32_t>(url_.size());
-    std::memcpy(hello.url, url_.data(), url_.size());
+    std::copy_n(url_.data(), url_.size(), hello.url);
     int nfd = rt_->NotifyFd();
     if (!SendMessage(sock.Get(), &hello, offsetof(HelloMsg, url) + url_.size(), &nfd, 1)) {
         // Nothing is shared yet: start over rather than queue the Hello.
@@ -349,7 +349,7 @@ void SubscriberImpl::HandleMessage(const std::shared_ptr<SubConn>& conn, const u
     if (len < sizeof(mh)) {
         return HandleHangup(conn);
     }
-    std::memcpy(&mh, data, sizeof(mh));
+    std::copy_n(data, sizeof(mh), reinterpret_cast<uint8_t*>(&mh));
     if (mh.magic != kMsgMagic) {
         return HandleHangup(conn);
     }
@@ -366,7 +366,7 @@ void SubscriberImpl::HandleMessage(const std::shared_ptr<SubConn>& conn, const u
         if (len < sizeof(wm) || fds.size() != 1) {
             return HandleHangup(conn);
         }
-        std::memcpy(&wm, data, sizeof(wm));
+        std::copy_n(data, sizeof(wm), reinterpret_cast<uint8_t*>(&wm));
         if (wm.abi != kAbiVersion) {
             Log("publisher ABI mismatch", url_);
             return HandleHangup(conn);
@@ -415,7 +415,7 @@ void SubscriberImpl::HandleMessage(const std::shared_ptr<SubConn>& conn, const u
         if (len < sizeof(sm) || fds.size() != 1) {
             return HandleHangup(conn);
         }
-        std::memcpy(&sm, data, sizeof(sm));
+        std::copy_n(data, sizeof(sm), reinterpret_cast<uint8_t*>(&sm));
         if (sm.segment_id >= kMaxSegmentsPerPublisher || sm.chunk_count == 0 || sm.chunk_count > kMaxChunksPerSegment ||
             sm.chunk_stride < kChunkHeaderSize || sm.chunk_stride % 64 != 0 ||
             sm.chunk_stride > (1ull << kMaxClassShift) + kChunkHeaderSize ||
@@ -461,7 +461,7 @@ void SubscriberImpl::HandleMessage(const std::shared_ptr<SubConn>& conn, const u
 
     if (mh.type == MsgType::kReject) {
         RejectMsg rm{};
-        std::memcpy(&rm, data, std::min(len, sizeof(rm)));
+        std::copy_n(data, std::min(len, sizeof(rm)), reinterpret_cast<uint8_t*>(&rm));
         // No allocation here (noexcept, see RG-40..42).
         const char* reason = len >= sizeof(rm) && rm.reason <= 0xff ? ErrorName(static_cast<Error>(rm.reason)) : "?";
         detail::Log("subscriber", "rejected by publisher", url_, reason);

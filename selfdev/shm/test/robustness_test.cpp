@@ -54,10 +54,7 @@ using test::WaitFor;
 
 std::string HashPrefix(const std::string& url)
 {
-    char buf[17];
-    // Fits: exactly 16 hex digits and the terminating NUL.
-    static_cast<void>(std::snprintf(buf, sizeof(buf), "%016" PRIx64, Hash64(url)));
-    return buf;
+    return HexDigits(Hash64(url), kHexDigitsU64);
 }
 
 std::vector<std::string> SocketsFor(const std::string& url)
@@ -97,7 +94,7 @@ public:
         sock_ = UniqueFd(::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0));
         struct sockaddr_un addr {};
         addr.sun_family = AF_UNIX;
-        std::strncpy(addr.sun_path, paths[0].c_str(), sizeof(addr.sun_path) - 1);
+        std::copy_n(paths[0].c_str(), std::min(paths[0].size(), sizeof(addr.sun_path) - 1), addr.sun_path);
         if (::connect(sock_.Get(), reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
             return false;
         }
@@ -119,7 +116,7 @@ public:
         h.queue_full = 0;
         h.max_held = held;
         h.url_length = static_cast<uint32_t>(url.size());
-        std::memcpy(h.url, url.data(), url.size());
+        std::copy_n(url.data(), url.size(), h.url);
         int fd = notify_.fd.Get();
         return SendMessage(sock_.Get(), &h, offsetof(HelloMsg, url) + url.size(), &fd, 1);
     }
@@ -153,7 +150,7 @@ public:
             return false;
         }
         WelcomeMsg wm{};
-        std::memcpy(&wm, buf.data(), sizeof(wm));
+        std::copy_n(buf.data(), sizeof(wm), reinterpret_cast<uint8_t*>(&wm));
         if (wm.h.type != MsgType::kWelcome || fds.size() != 1) {
             return false;
         }
@@ -174,7 +171,7 @@ public:
                 return false;
             }
             SegmentAddMsg sm{};
-            std::memcpy(&sm, buf.data(), sizeof(sm));
+            std::copy_n(buf.data(), sizeof(sm), reinterpret_cast<uint8_t*>(&sm));
             if (sm.h.type != MsgType::kSegmentAdd || fds.size() != 1) {
                 return false;
             }
@@ -272,7 +269,7 @@ TEST(ShmRobustnessTest, RejectsAbiMismatch)
     std::vector<UniqueFd> fds;
     ASSERT_GT(raw.Receive(&buf, &fds), 0);
     RejectMsg rm{};
-    std::memcpy(&rm, buf.data(), sizeof(rm));
+    std::copy_n(buf.data(), sizeof(rm), reinterpret_cast<uint8_t*>(&rm));
     EXPECT_EQ(rm.h.type, MsgType::kReject);
     EXPECT_EQ(rm.reason, static_cast<uint32_t>(Error::kAbiMismatch));
     EXPECT_TRUE(raw.Closed());
@@ -294,7 +291,7 @@ TEST(ShmRobustnessTest, RejectsMalformedHandshake)
         std::vector<UniqueFd> fds;
         ASSERT_GT(raw.Receive(&buf, &fds), 0);
         RejectMsg rm{};
-        std::memcpy(&rm, buf.data(), sizeof(rm));
+        std::copy_n(buf.data(), sizeof(rm), reinterpret_cast<uint8_t*>(&rm));
         EXPECT_EQ(rm.reason, static_cast<uint32_t>(Error::kInvalidArg));
         EXPECT_TRUE(raw.Closed());
     }
@@ -421,7 +418,7 @@ TEST(ShmRobustnessTest, StaleSocketCleanup)
         UniqueFd s(::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0));
         struct sockaddr_un addr {};
         addr.sun_family = AF_UNIX;
-        std::strncpy(addr.sun_path, stale.c_str(), sizeof(addr.sun_path) - 1);
+        std::copy_n(stale.c_str(), std::min(stale.size(), sizeof(addr.sun_path) - 1), addr.sun_path);
         ASSERT_EQ(::bind(s.Get(), reinterpret_cast<sockaddr*>(&addr), sizeof(addr)), 0);
     } // bound, never listened, closed: connect() gets ECONNREFUSED
     Publisher live(url);

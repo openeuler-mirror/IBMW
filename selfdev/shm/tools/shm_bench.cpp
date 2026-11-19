@@ -80,7 +80,8 @@ void EchoOne(Subscriber* sub, Echo* e)
         }
         auto l = e->pub->Loan(in->size);
         if (l) {
-            std::memcpy(*l, in, sizeof(Msg)); // header only: the payload is not copied
+            std::copy_n(reinterpret_cast<const char*>(in), sizeof(Msg),
+                        static_cast<char*>(*l)); // header only: the payload is not copied
             e->pub->Publish(*l);
         }
         sub->Release(*t);
@@ -233,7 +234,7 @@ void RunLatency(const char* self, bool listener, const std::vector<uint32_t>& si
         std::vector<uint8_t> b(size);
         uint64_t c0 = NowNs();
         for (int k = 0; k < 50; ++k) {
-            std::memcpy(b.data(), a.data(), size);
+            std::copy_n(a.data(), size, b.data());
         }
         double copyUs = static_cast<double>(NowNs() - c0) / 50.0 / 1000.0;
         auto s = Summarize(lat);

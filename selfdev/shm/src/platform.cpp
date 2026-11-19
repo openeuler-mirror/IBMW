@@ -256,14 +256,14 @@ bool SendMessage(int sock, const void* data, size_t len, const int* fds, size_t 
     msg.msg_iov = &iov;
     msg.msg_iovlen = 1;
     if (nfds > 0) {
-        std::memset(ctrl, 0, sizeof(ctrl));
+        std::fill_n(ctrl, sizeof(ctrl), '\0');
         msg.msg_control = ctrl;
         msg.msg_controllen = CMSG_SPACE(sizeof(int) * nfds);
         struct cmsghdr* c = CMSG_FIRSTHDR(&msg);
         c->cmsg_level = SOL_SOCKET;
         c->cmsg_type = SCM_RIGHTS;
         c->cmsg_len = CMSG_LEN(sizeof(int) * nfds);
-        std::memcpy(CMSG_DATA(c), fds, sizeof(int) * nfds);
+        std::copy_n(reinterpret_cast<const unsigned char*>(fds), sizeof(int) * nfds, CMSG_DATA(c));
     }
     for (;;) {
         ssize_t n = ::sendmsg(sock, &msg, MSG_DONTWAIT | MSG_NOSIGNAL);
@@ -311,7 +311,7 @@ SendQueue::Status SendQueue::Send(int sock, const void* data, size_t len, int fd
         return Status::kFailed;
     }
     Msg& m = msgs_.back();
-    std::memcpy(m.data, data, len);
+    std::copy_n(static_cast<const uint8_t*>(data), len, m.data);
     m.len = static_cast<uint32_t>(len);
     m.fd = fd;
     m.owned = std::move(owned);
@@ -370,7 +370,7 @@ ssize_t ReceiveMessage(int sock, void* data, size_t cap, std::vector<UniqueFd>* 
         size_t count = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
         for (size_t i = 0; i < count; ++i) {
             int fd;
-            std::memcpy(&fd, CMSG_DATA(c) + i * sizeof(int), sizeof(int));
+            std::copy_n(CMSG_DATA(c) + i * sizeof(int), sizeof(int), reinterpret_cast<unsigned char*>(&fd));
             if (fds != nullptr && !nomem) {
                 fds->emplace_back(fd);
             } else {

@@ -303,10 +303,7 @@ void RuntimeImpl::Shutdown() noexcept
 
 std::string RuntimeImpl::HashPrefix(uint64_t hash)
 {
-    char buf[17];
-    // Fits: exactly 16 hex digits and the terminating NUL.
-    static_cast<void>(std::snprintf(buf, sizeof(buf), "%016" PRIx64, hash));
-    return buf;
+    return HexDigits(hash, kHexDigitsU64);
 }
 
 Result<std::string> RuntimeImpl::ResolveServiceDir(const RuntimeOptions& options, std::optional<gid_t>* group,

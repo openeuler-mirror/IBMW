@@ -43,11 +43,13 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <climits>
 #include <cstdlib>
 #include <cstring>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -68,7 +70,7 @@ void Say(const std::string& s)
 void Fill(void* payload, uint32_t size, uint64_t seq)
 {
     auto* p = static_cast<uint8_t*>(payload);
-    std::memcpy(p, &seq, sizeof(seq));
+    std::copy_n(reinterpret_cast<const uint8_t*>(&seq), sizeof(seq), p);
     for (uint32_t i = sizeof(seq); i < size; ++i) {
         p[i] = static_cast<uint8_t>(seq * 31 + i);
     }
@@ -77,7 +79,7 @@ void Fill(void* payload, uint32_t size, uint64_t seq)
 bool Check(const void* payload, uint32_t size, uint64_t* seq)
 {
     auto* p = static_cast<const uint8_t*>(payload);
-    std::memcpy(seq, p, sizeof(*seq));
+    std::copy_n(p, sizeof(*seq), reinterpret_cast<uint8_t*>(seq));
     for (uint32_t i = sizeof(*seq); i < size; ++i) {
         if (p[i] != static_cast<uint8_t>(*seq * 31 + i)) {
             return false;
@@ -306,12 +308,10 @@ int RunProbe(const std::string& url, const std::string& domain, const std::strin
                 struct stat st {};
                 if (name.size() > 5 && name.compare(name.size() - 5, 5, ".sock") == 0 &&
                     ::stat((dir + "/" + name).c_str(), &st) == 0) {
-                    char line[48];
-                    // Fits: two unsigned numbers.
-                    static_cast<void>(std::snprintf(line, sizeof(line), "%o %u",
-                                                    static_cast<unsigned>(st.st_mode & 07777),
-                                                    static_cast<unsigned>(st.st_gid)));
-                    sock = line;
+                    std::ostringstream line;
+                    line << std::oct << static_cast<unsigned>(st.st_mode & 07777) << ' ' << std::dec
+                         << static_cast<unsigned>(st.st_gid);
+                    sock = line.str();
                 }
             }
             ::closedir(d);
