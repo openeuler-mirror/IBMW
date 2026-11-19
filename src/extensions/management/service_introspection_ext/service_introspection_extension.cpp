@@ -55,6 +55,31 @@ struct convert<ibmw::extensions::service_introspection_extension::ServiceIntrosp
         return node;
     }
 
+    static Options::Mode DecodeMode(const std::string& mode)
+    {
+        if (mode == "meta") {
+            return Options::Mode::kMeta;
+        }
+        if (mode == "hybrid") {
+            return Options::Mode::khybrid;
+        }
+        if (mode == "full") {
+            return Options::Mode::kFull;
+        }
+        throw ibmw::common::util::IbmwException("Invalid mode: " + mode);
+    }
+
+    static Options::RpcSerializationType DecodeRpcSerializationType(const std::string& rpcSerializationType)
+    {
+        if (rpcSerializationType == "json") {
+            return Options::RpcSerializationType::kJson;
+        }
+        if (rpcSerializationType == "auto") {
+            return Options::RpcSerializationType::kAuto;
+        }
+        throw ibmw::common::util::IbmwException("Invalid rpc serialization type: " + rpcSerializationType);
+    }
+
     static bool decode(const Node& node, Options& rhs)
     {
         if (!node.IsMap()) {
@@ -62,28 +87,12 @@ struct convert<ibmw::extensions::service_introspection_extension::ServiceIntrosp
         }
 
         if (node["mode"]) {
-            auto mode = ibmw::common::util::StrToLower(node["mode"].as<std::string>());
-            if (mode == "meta") {
-                rhs.mode = Options::Mode::kMeta;
-            } else if (mode == "hybrid") {
-                rhs.mode = Options::Mode::khybrid;
-            } else if (mode == "full") {
-                rhs.mode = Options::Mode::kFull;
-            } else {
-                throw ibmw::common::util::IbmwException("Invalid mode: " + mode);
-            }
+            rhs.mode = DecodeMode(ibmw::common::util::StrToLower(node["mode"].as<std::string>()));
         }
 
         if (node["rpc_serialization_type"]) {
-            auto rpcSerializationType =
-                ibmw::common::util::StrToLower(node["rpc_serialization_type"].as<std::string>());
-            if (rpcSerializationType == "json") {
-                rhs.rpc_serialization_type = Options::RpcSerializationType::kJson;
-            } else if (rpcSerializationType == "auto") {
-                rhs.rpc_serialization_type = Options::RpcSerializationType::kAuto;
-            } else {
-                throw ibmw::common::util::IbmwException("Invalid rpc serialization type: " + rpcSerializationType);
-            }
+            rhs.rpc_serialization_type = DecodeRpcSerializationType(
+                ibmw::common::util::StrToLower(node["rpc_serialization_type"].as<std::string>()));
         }
 
         rhs.client_info_topic_name = node["client_info_topic_name"].as<std::string>();
