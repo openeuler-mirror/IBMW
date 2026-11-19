@@ -82,19 +82,11 @@ int Check(const Module& m, int n)
     return failures;
 }
 
-} // namespace
-
-int main(int argc, char** argv)
+// dlopen() flags for the <deepbind|local> argument.
+int DlopenFlags(const char* mode)
 {
-    const bool preThread = argc == 5 && std::strcmp(argv[4], "pre-thread") == 0;
-    if (argc != 4 && !preThread) {
-        // Best effort: a failed write to stderr is not reported further.
-        static_cast<void>(
-            std::fprintf(stderr, "usage: %s <module.so> <deepbind|local> <iterations> [pre-thread]\n", argv[0]));
-        return 2;
-    }
     int flags = RTLD_NOW | RTLD_LOCAL;
-    if (std::strcmp(argv[2], "deepbind") == 0) {
+    if (std::strcmp(mode, "deepbind") == 0) {
 #if defined(CORO_DSO_SANITIZER)
         // The sanitizer runtimes refuse RTLD_DEEPBIND (they abort in dlopen);
         // sanitizer lanes run the same module with RTLD_LOCAL only.
@@ -106,6 +98,42 @@ int main(int argc, char** argv)
         std::printf("RTLD_DEEPBIND not available, using RTLD_LOCAL\n");
 #endif
     }
+    return flags;
+}
+
+// The module's entry points; all null when `module` is null.
+Module LookUp(void* module)
+{
+    Module m{};
+    if (module != nullptr) {
+        m.slot = reinterpret_cast<void* (*)()>(dlsym(module, "CoroDsoModuleSlot"));
+        m.loop = reinterpret_cast<long (*)(int)>(dlsym(module, "CoroDsoModuleLoop"));
+        m.host_slot = reinterpret_cast<void* (*)()>(dlsym(module, "CoroDsoHostSlot"));
+    }
+    return m;
+}
+
+// Each thread has its own slot, and all DSOs agree on the main thread's;
+// returns the number of failures.
+int CheckMainThread(const Module& m, void* preSlot)
+{
+    void* const mainSlot = m.slot();
+    std::printf("main thread slot %p, host slot %p\n", mainSlot, m.host_slot());
+    return (mainSlot == preSlot || mainSlot != m.host_slot()) ? 1 : 0;
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    const bool preThread = argc == 5 && std::strcmp(argv[4], "pre-thread") == 0;
+    if (argc != 4 && !preThread) {
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(
+            std::fprintf(stderr, "usage: %s <module.so> <deepbind|local> <iterations> [pre-thread]\n", argv[0]));
+        return 2;
+    }
+    const int flags = DlopenFlags(argv[2]);
     const int n = std::atoi(argv[3]);
 
     // Started before dlopen(); waits for the loaded module.
@@ -126,12 +154,7 @@ int main(int argc, char** argv)
     }
 
     void* module = dlopen(argv[1], flags);
-    Module m{};
-    if (module != nullptr) {
-        m.slot = reinterpret_cast<void* (*)()>(dlsym(module, "CoroDsoModuleSlot"));
-        m.loop = reinterpret_cast<long (*)(int)>(dlsym(module, "CoroDsoModuleLoop"));
-        m.host_slot = reinterpret_cast<void* (*)()>(dlsym(module, "CoroDsoHostSlot"));
-    }
+    const Module m = LookUp(module);
     const bool ok = m.slot != nullptr && m.loop != nullptr && m.host_slot != nullptr;
     if (preThread) {
         loaded.set_value(ok ? m : Module{});
@@ -150,13 +173,7 @@ int main(int argc, char** argv)
 
     int failures = 0;
     if (preThread) {
-        // Each thread has its own slot, and all DSOs agree on the main thread's.
-        void* const mainSlot = m.slot();
-        std::printf("main thread slot %p, host slot %p\n", mainSlot, m.host_slot());
-        failures += preFailures;
-        if (mainSlot == preSlot || mainSlot != m.host_slot()) {
-            ++failures;
-        }
+        failures += preFailures + CheckMainThread(m, preSlot);
     } else {
         failures += Check(m, n);
     }

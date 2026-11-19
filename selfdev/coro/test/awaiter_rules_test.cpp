@@ -187,6 +187,36 @@ Task<void> AddCounter(Counter arg, std::atomic<int>* sum)
     co_return;
 }
 
+// AsyncScope and StartDetached: each spawned Task owns a Counter argument.
+void SpawnCountersInScopes(Counts& c, test::ThreadPool::Scheduler sched)
+{
+    // AsyncScope: spawned Tasks own a Counter argument; one is never awaited
+    // (dropped by a closed scope), as is a Counter-capturing awaitable.
+    std::atomic<int> sum{0};
+    AsyncScope scope;
+    for (int i = 0; i < 20; ++i) {
+        EXPECT_TRUE(scope.spawn(On(sched, AddCounter(Counter(&c, 1), &sum))));
+    }
+    SyncWait(scope.complete());
+    EXPECT_FALSE(scope.spawn(AddCounter(Counter(&c, 100), &sum)));
+    EXPECT_EQ(sum.load(), 20);
+
+    // StartDetached on the process-wide scope.
+    std::atomic<int> detached{0};
+    for (int i = 0; i < 20; ++i) {
+        EXPECT_TRUE(StartDetached(On(sched, AddCounter(Counter(&c, 1), &detached))));
+    }
+    for (int i = 0; i < 5000 && detached.load() != 20; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_EQ(detached.load(), 20);
+    // The last AddCounter frame (and its Counter) is destroyed after the
+    // increment; wait for the scope to drop its count.
+    for (int i = 0; i < 5000 && c.Live() != 0; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+}
+
 // CO-20: values (Task results, coroutine arguments, captured state) flowing
 // through Task, Then, On, SyncWait, AsyncScope and StartDetached are each
 // destroyed exactly once, synchronously and across threads.
@@ -240,31 +270,7 @@ TEST(CoroAwaiterRules, LibraryDestroysValuesOnce)
         };
         EXPECT_EQ(*SyncWait(hop()), 50);
 
-        // AsyncScope: spawned Tasks own a Counter argument; one is never awaited
-        // (dropped by a closed scope), as is a Counter-capturing awaitable.
-        std::atomic<int> sum{0};
-        AsyncScope scope;
-        for (int i = 0; i < 20; ++i) {
-            EXPECT_TRUE(scope.spawn(On(sched, AddCounter(Counter(&c, 1), &sum))));
-        }
-        SyncWait(scope.complete());
-        EXPECT_FALSE(scope.spawn(AddCounter(Counter(&c, 100), &sum)));
-        EXPECT_EQ(sum.load(), 20);
-
-        // StartDetached on the process-wide scope.
-        std::atomic<int> detached{0};
-        for (int i = 0; i < 20; ++i) {
-            EXPECT_TRUE(StartDetached(On(sched, AddCounter(Counter(&c, 1), &detached))));
-        }
-        for (int i = 0; i < 5000 && detached.load() != 20; ++i) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        }
-        EXPECT_EQ(detached.load(), 20);
-        // The last AddCounter frame (and its Counter) is destroyed after the
-        // increment; wait for the scope to drop its count.
-        for (int i = 0; i < 5000 && c.Live() != 0; ++i) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        }
+        SpawnCountersInScopes(c, sched);
     }
     ExpectBalanced(c);
 }

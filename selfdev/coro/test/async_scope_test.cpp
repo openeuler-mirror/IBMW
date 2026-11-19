@@ -201,6 +201,16 @@ TEST(CoroAsyncScope, ActiveCountAndClosed)
     EXPECT_TRUE(scope.Closed());
 }
 
+// Spawns 50 increments of `ran` on `pool`, counting the accepted ones.
+void SpawnIncrements(AsyncScope& scope, ThreadPool& pool, std::atomic<int>& ran, std::atomic<int>& accepted)
+{
+    for (int i = 0; i < 50; ++i) {
+        if (scope.spawn(On(pool.GetScheduler(), Increment(&ran)))) {
+            accepted.fetch_add(1);
+        }
+    }
+}
+
 // AS-10
 TEST(CoroAsyncScope, ConcurrentSpawnAndComplete)
 {
@@ -212,13 +222,7 @@ TEST(CoroAsyncScope, ConcurrentSpawnAndComplete)
         std::atomic<int> ran{0};
         std::vector<std::thread> spawners;
         for (int t = 0; t < 4; ++t) {
-            spawners.emplace_back([&scope, &pool, &ran, &accepted] {
-                for (int i = 0; i < 50; ++i) {
-                    if (scope.spawn(On(pool.GetScheduler(), Increment(&ran)))) {
-                        accepted.fetch_add(1);
-                    }
-                }
-            });
+            spawners.emplace_back([&scope, &pool, &ran, &accepted] { SpawnIncrements(scope, pool, ran, accepted); });
         }
         std::thread completer([&scope] { SyncWait(scope.complete()); });
         for (auto& t : spawners) {
