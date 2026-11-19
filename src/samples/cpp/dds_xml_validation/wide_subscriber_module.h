@@ -45,6 +45,7 @@ public:
 
 private:
     void RequestShutdown();
+    void WaitForResult();
 
     ibmw::Runtime core_;
     std::function<void()> shutdown_;

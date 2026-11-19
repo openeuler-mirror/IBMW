@@ -127,27 +127,30 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     return core_.GetService().RegisterService(service_.get());
 }
 
+void SubscriberModule::WaitForResult()
+{
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while (running_ && std::chrono::steady_clock::now() < deadline) {
+        if (Passed()) {
+            // Let the service adapter publish and acknowledge its response before
+            // this validation process tears down the DDS endpoints.
+            std::this_thread::sleep_for(SHUTDOWN_GRACE_PERIOD);
+            if (running_) {
+                RequestShutdown();
+            }
+            return;
+        }
+        std::this_thread::sleep_for(PASS_POLL_INTERVAL);
+    }
+    if (running_) {
+        RequestShutdown();
+    }
+}
+
 bool SubscriberModule::Run()
 {
     running_ = true;
-    timeout_thread_ = std::thread([this] {
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
-        while (running_ && std::chrono::steady_clock::now() < deadline) {
-            if (Passed()) {
-                // Let the service adapter publish and acknowledge its response before
-                // this validation process tears down the DDS endpoints.
-                std::this_thread::sleep_for(SHUTDOWN_GRACE_PERIOD);
-                if (running_) {
-                    RequestShutdown();
-                }
-                return;
-            }
-            std::this_thread::sleep_for(PASS_POLL_INTERVAL);
-        }
-        if (running_) {
-            RequestShutdown();
-        }
-    });
+    timeout_thread_ = std::thread([this] { WaitForResult(); });
     return true;
 }
 

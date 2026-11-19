@@ -368,85 +368,60 @@ struct SubscriberState {
     std::atomic_size_t callbacks_after_release{0};
 };
 
-int RunSubscriber()
+void OnRetainedFrame(SubscriberState& state, const FrameBundle& frame, size_t size,
+                     ibmw::transport::ReceivedLoan&& loan)
 {
-    Runtime runtime("retained_e2e_sub", false);
-    const auto& access = runtime.transport_bus.GetBusAccess("retained_e2e_sub");
-    ibmw::transport::TransportRef transport(access.NativeHandle());
-    auto receiver = transport.GetSubscriber(kTopic);
-
-    SubscriberState state;
-    ibmw::transport::LoanedSubscription subscription;
-    const bool attached = ibmw::transport::LoanedSubscriber<FrameBundle>::AttachLeaseBytes(
-        receiver, kMessageType,
-        [&state](const FrameBundle& frame, size_t size, ibmw::transport::ReceivedLoan loan) {
-            std::lock_guard lock(state.mutex);
-            if (!IsValid(frame, size)) {
-                ++state.invalid_callbacks;
-                return;
-            }
-            ++state.valid_callbacks;
-            if (!state.held_loan.has_value() && !state.released.load()) {
-                state.callback_thread = std::this_thread::get_id();
-                state.held_sequence = frame.sequence;
-                state.held_loan.emplace(std::move(loan));
+    std::lock_guard lock(state.mutex);
+    if (!IsValid(frame, size)) {
+        ++state.invalid_callbacks;
+        return;
+    }
+    ++state.valid_callbacks;
+    if (!state.held_loan.has_value() && !state.released.load()) {
+        state.callback_thread = std::this_thread::get_id();
+        state.held_sequence = frame.sequence;
+        state.held_loan.emplace(std::move(loan));
 #ifdef IBMW_RETAINED_E2E_SHM
-                // The main thread and the releaser wait on this cv. notify_one
-                // may wake only the main thread; the releaser then holds the
-                // loan until its 7 s timeout, close to the publisher's end, so
-                // recovery after the release is not guaranteed.
-                state.cv.notify_all();
+        // The main thread and the releaser wait on this cv. notify_one
+        // may wake only the main thread; the releaser then holds the
+        // loan until its 7 s timeout, close to the publisher's end, so
+        // recovery after the release is not guaranteed.
+        state.cv.notify_all();
 #else
-                state.cv.notify_one();
-#endif
-            } else if (state.released.load()) {
-                ++state.callbacks_after_release;
-                state.cv.notify_one();
-            }
-        },
-        &subscription, ibmw::transport::RetainedLoanOptions{1});
-    if (!attached) {
-        std::cerr << "RETAINED_E2E_SUBSCRIBER_FAIL reason=attach\n";
-        return EXIT_CODE_SETUP_FAILED;
-    }
-
-    std::thread releaser([&state] {
-        std::unique_lock lock(state.mutex);
-        if (!state.cv.wait_for(lock, 7s, [&state] { return state.held_loan.has_value(); })) {
-            return;
-        }
-        lock.unlock();
-        std::this_thread::sleep_for(750ms);
-        lock.lock();
-        state.callbacks_before_release = state.valid_callbacks;
-        auto loan = std::move(*state.held_loan);
-        state.held_loan.reset();
-        const auto* heldFrame = static_cast<const FrameBundle*>(loan.Data());
-        state.held_payload_valid =
-            heldFrame != nullptr && heldFrame->sequence == state.held_sequence && IsValid(*heldFrame, loan.Size());
-        state.cross_thread_release = state.callback_thread != std::this_thread::get_id();
-        state.released = true;
-        lock.unlock();
-        loan.Release();
         state.cv.notify_one();
-        std::cout << "RETAINED_E2E_CROSS_THREAD_RELEASE ok=" << state.cross_thread_release.load()
-                  << " payload_valid=" << state.held_payload_valid.load() << std::endl;
-    });
-
-    runtime.Start();
-    std::cout << "RETAINED_E2E_SUBSCRIBER_READY max_outstanding=1" << std::endl;
-
-    {
-        std::unique_lock lock(state.mutex);
-        state.cv.wait_for(lock, 10s, [&state] { return state.callbacks_after_release.load() > 0; });
+#endif
+    } else if (state.released.load()) {
+        ++state.callbacks_after_release;
+        state.cv.notify_one();
     }
-    releaser.join();
+}
 
-    WaitForCollectorStop();
-    const bool closeOk = subscription.Close(3s);
-    subscription.Reset();
-    runtime.Shutdown();
+void ReleaseHeldLoan(SubscriberState& state)
+{
+    std::unique_lock lock(state.mutex);
+    if (!state.cv.wait_for(lock, 7s, [&state] { return state.held_loan.has_value(); })) {
+        return;
+    }
+    lock.unlock();
+    std::this_thread::sleep_for(750ms);
+    lock.lock();
+    state.callbacks_before_release = state.valid_callbacks;
+    auto loan = std::move(*state.held_loan);
+    state.held_loan.reset();
+    const auto* heldFrame = static_cast<const FrameBundle*>(loan.Data());
+    state.held_payload_valid =
+        heldFrame != nullptr && heldFrame->sequence == state.held_sequence && IsValid(*heldFrame, loan.Size());
+    state.cross_thread_release = state.callback_thread != std::this_thread::get_id();
+    state.released = true;
+    lock.unlock();
+    loan.Release();
+    state.cv.notify_one();
+    std::cout << "RETAINED_E2E_CROSS_THREAD_RELEASE ok=" << state.cross_thread_release.load()
+              << " payload_valid=" << state.held_payload_valid.load() << std::endl;
+}
 
+int ReportSubscriberResult(const SubscriberState& state, bool closeOk)
+{
     const bool dropWindow = state.callbacks_before_release == 1;
     const bool recovery = state.callbacks_after_release.load() > 0;
     std::cout << "RETAINED_E2E_DROP_WINDOW ok=" << dropWindow
@@ -465,6 +440,45 @@ int RunSubscriber()
     std::cout << "RETAINED_E2E_SUBSCRIBER_PASS valid=" << state.valid_callbacks
               << " invalid=" << state.invalid_callbacks << std::endl;
     return 0;
+}
+
+int RunSubscriber()
+{
+    Runtime runtime("retained_e2e_sub", false);
+    const auto& access = runtime.transport_bus.GetBusAccess("retained_e2e_sub");
+    ibmw::transport::TransportRef transport(access.NativeHandle());
+    auto receiver = transport.GetSubscriber(kTopic);
+
+    SubscriberState state;
+    ibmw::transport::LoanedSubscription subscription;
+    const bool attached = ibmw::transport::LoanedSubscriber<FrameBundle>::AttachLeaseBytes(
+        receiver, kMessageType,
+        [&state](const FrameBundle& frame, size_t size, ibmw::transport::ReceivedLoan loan) {
+            OnRetainedFrame(state, frame, size, std::move(loan));
+        },
+        &subscription, ibmw::transport::RetainedLoanOptions{1});
+    if (!attached) {
+        std::cerr << "RETAINED_E2E_SUBSCRIBER_FAIL reason=attach\n";
+        return EXIT_CODE_SETUP_FAILED;
+    }
+
+    std::thread releaser([&state] { ReleaseHeldLoan(state); });
+
+    runtime.Start();
+    std::cout << "RETAINED_E2E_SUBSCRIBER_READY max_outstanding=1" << std::endl;
+
+    {
+        std::unique_lock lock(state.mutex);
+        state.cv.wait_for(lock, 10s, [&state] { return state.callbacks_after_release.load() > 0; });
+    }
+    releaser.join();
+
+    WaitForCollectorStop();
+    const bool closeOk = subscription.Close(3s);
+    subscription.Reset();
+    runtime.Shutdown();
+
+    return ReportSubscriberResult(state, closeOk);
 }
 
 } // namespace
