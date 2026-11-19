@@ -43,7 +43,7 @@ add_subdirectory(managed/subscriber_module)
 # --- Standalone apps (separate processes) ---
 
 add_executable(iox_loan_v2_publisher_app
-  standalone/publisher_app/main.cc)
+  standalone/publisher_app/main.cpp)
 
 target_include_directories(iox_loan_v2_publisher_app PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/managed)
@@ -53,7 +53,7 @@ target_link_libraries(iox_loan_v2_publisher_app PRIVATE
   ibmw_samples_cpp_transport_benchmark_iox_loan_v2_publisher_module)
 
 add_executable(iox_loan_v2_subscriber_app
-  standalone/subscriber_app/main.cc)
+  standalone/subscriber_app/main.cpp)
 
 target_include_directories(iox_loan_v2_subscriber_app PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/managed)

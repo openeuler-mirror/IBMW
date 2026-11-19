@@ -28,23 +28,23 @@ string(REPLACE "::" "_" CUR_SUPERIOR_NAMESPACE_UNDERLINE ${CUR_SUPERIOR_NAMESPAC
 set(CUR_TARGET_NAME ${CUR_SUPERIOR_NAMESPACE_UNDERLINE}_${CUR_DIR})
 set(CUR_TARGET_ALIAS_NAME ${CUR_SUPERIOR_NAMESPACE}::${CUR_DIR})
 
-file(GLOB_RECURSE src ${CMAKE_CURRENT_SOURCE_DIR}/*.cc)
-file(GLOB_RECURSE test_files ${CMAKE_CURRENT_SOURCE_DIR}/*_test.cc)
+file(GLOB_RECURSE src ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
+file(GLOB_RECURSE test_files ${CMAKE_CURRENT_SOURCE_DIR}/*_test.cpp)
 list(REMOVE_ITEM src ${test_files})
 # test_peer/ is a standalone test helper, not part of the plugin.
 list(FILTER src EXCLUDE REGEX "/test_peer/")
 # Reporter V1 / core metrics bridge, as in iceoryx_ext: the real one only when
 # the build switch is on, else a no-op without any host lookup.
 list(REMOVE_ITEM src
-  ${CMAKE_CURRENT_SOURCE_DIR}/reporter_bridge.cc
-  ${CMAKE_CURRENT_SOURCE_DIR}/reporter_bridge_stub.cc)
+  ${CMAKE_CURRENT_SOURCE_DIR}/reporter_bridge.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/reporter_bridge_stub.cpp)
 if(IBMW_ENABLE_REPORTER_V1)
-  list(APPEND src ${CMAKE_CURRENT_SOURCE_DIR}/reporter_bridge.cc)
+  list(APPEND src ${CMAKE_CURRENT_SOURCE_DIR}/reporter_bridge.cpp)
 else()
-  list(APPEND src ${CMAKE_CURRENT_SOURCE_DIR}/reporter_bridge_stub.cc)
+  list(APPEND src ${CMAKE_CURRENT_SOURCE_DIR}/reporter_bridge_stub.cpp)
 endif()
 # Needs a host executable exporting the reporter query: its own binary below.
-set(REPORTER_HOST_BOUNDARY_TEST_SRC ${CMAKE_CURRENT_SOURCE_DIR}/reporter_host_boundary_test.cc)
+set(REPORTER_HOST_BOUNDARY_TEST_SRC ${CMAKE_CURRENT_SOURCE_DIR}/reporter_host_boundary_test.cpp)
 list(REMOVE_ITEM test_files ${REPORTER_HOST_BOUNDARY_TEST_SRC})
 
 file(GLOB shm_ext_public_headers ${CMAKE_CURRENT_SOURCE_DIR}/*.h)
@@ -110,13 +110,13 @@ if(IBMW_BUILD_TESTS AND test_files)
   add_gtest_target(TEST_TARGET ${CUR_TARGET_NAME} TEST_SRC ${test_files})
   # Independent process speaking the IBMW frame format on raw selfdev shm,
   # used by the cross-process tests (EXT-22/23).
-  add_executable(ibmw_shm_ext_peer test_peer/shm_ext_peer.cc)
+  add_executable(ibmw_shm_ext_peer test_peer/shm_ext_peer.cpp)
   target_link_libraries(ibmw_shm_ext_peer PRIVATE ibmw::selfdev::shm)
   add_dependencies(${CUR_TARGET_NAME}_test ibmw_shm_ext_peer)
   # selfdev's operator new replacement (test::FailAllocations) makes the
   # library refuse a publish on demand (EXT-53/54).
   get_target_property(selfdev_shm_source_dir ibmw_selfdev_shm SOURCE_DIR)
-  target_sources(${CUR_TARGET_NAME}_test PRIVATE ${selfdev_shm_source_dir}/test/fail_alloc.cc)
+  target_sources(${CUR_TARGET_NAME}_test PRIVATE ${selfdev_shm_source_dir}/test/fail_alloc.cpp)
   target_include_directories(${CUR_TARGET_NAME}_test PRIVATE ${selfdev_shm_source_dir}/test)
   target_compile_definitions(${CUR_TARGET_NAME}_test
     PRIVATE IBMW_SHM_EXT_PEER_PATH="$<TARGET_FILE:ibmw_shm_ext_peer>")
@@ -131,7 +131,7 @@ if(IBMW_BUILD_TESTS AND test_files)
     get_target_property(shm_reporter_test_links ${CUR_TARGET_NAME} LINK_LIBRARIES)
     add_executable(ibmw_shm_reporter_host_boundary_test
                    ${REPORTER_HOST_BOUNDARY_TEST_SRC} ${shm_reporter_test_sources}
-                   ${selfdev_shm_source_dir}/test/fail_alloc.cc)
+                   ${selfdev_shm_source_dir}/test/fail_alloc.cpp)
     target_include_directories(ibmw_shm_reporter_host_boundary_test
       PRIVATE ${shm_reporter_test_includes} ${selfdev_shm_source_dir}/test)
     target_link_libraries(ibmw_shm_reporter_host_boundary_test
@@ -155,7 +155,7 @@ set_target_properties(${CUR_TARGET_NAME} PROPERTIES OUTPUT_NAME "ibmw_shm_transp
 # be fully static on OHOS.
 option(IBMW_BUILD_SHM_EXT_BENCH "Build the shm_ext loan/publish microbenchmark" OFF)
 if(IBMW_BUILD_SHM_EXT_BENCH)
-  add_executable(ibmw_shm_ext_bench test_peer/shm_ext_bench.cc ${src})
+  add_executable(ibmw_shm_ext_bench test_peer/shm_ext_bench.cpp ${src})
   target_include_directories(ibmw_shm_ext_bench PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
   target_link_libraries(ibmw_shm_ext_bench PRIVATE ibmw::core::extension_api ibmw::selfdev::shm ibmw::api::cpp
                                                    ibmw::core::engine)
@@ -193,11 +193,11 @@ endif()
 # of compiling its sources in, so its hot path runs in the shared object.
 option(IBMW_BUILD_SHM_EXT_DYN_CHECK "Build the shm_ext plugin runner and the bench linked against the plugin" OFF)
 if(IBMW_BUILD_SHM_EXT_DYN_CHECK)
-  add_executable(ibmw_shm_ext_dyn_runner test_peer/shm_ext_dyn_runner.cc)
+  add_executable(ibmw_shm_ext_dyn_runner test_peer/shm_ext_dyn_runner.cpp)
   target_link_libraries(ibmw_shm_ext_dyn_runner PRIVATE ibmw::core::engine ibmw::api::cpp ${CMAKE_DL_LIBS})
   add_dependencies(ibmw_shm_ext_dyn_runner ${CUR_TARGET_NAME})
   add_werror(ibmw_shm_ext_dyn_runner)
-  add_executable(ibmw_shm_ext_bench_so test_peer/shm_ext_bench.cc)
+  add_executable(ibmw_shm_ext_bench_so test_peer/shm_ext_bench.cpp)
   target_link_libraries(ibmw_shm_ext_bench_so PRIVATE ${CUR_TARGET_NAME} ibmw::core::extension_api)
   target_compile_definitions(ibmw_shm_ext_bench_so PRIVATE IBMW_SHM_EXT_BENCH_SO)
   add_werror(ibmw_shm_ext_bench_so)
@@ -205,16 +205,16 @@ endif()
 
 # OHOS test HAP for run_shm_ohos.sh `hap`, never installed. HAP processes cannot
 # exec files, so the test programs are shared objects started as native child
-# processes by the NAPI module ibmw_shm_ext_hap (test_peer/shm_ext_hap.cc):
+# processes by the NAPI module ibmw_shm_ext_hap (test_peer/shm_ext_hap.cpp):
 # the EXT tests (needs IBMW_BUILD_TESTS; the peer is not available, its three
 # tests are filtered out there) and the runner. OHOS SDK only (ace_napi, child_process).
 option(IBMW_BUILD_SHM_EXT_HAP_CHECK "Build the shm_ext test libraries of the OHOS test HAP" OFF)
 if(IBMW_BUILD_SHM_EXT_HAP_CHECK)
-  add_library(ibmw_shm_ext_hap SHARED test_peer/shm_ext_hap.cc)
-  # child_process: dlopen'ed, see shm_ext_hap.cc.
+  add_library(ibmw_shm_ext_hap SHARED test_peer/shm_ext_hap.cpp)
+  # child_process: dlopen'ed, see shm_ext_hap.cpp.
   target_link_libraries(ibmw_shm_ext_hap PRIVATE ace_napi.z ${CMAKE_DL_LIBS})
   add_werror(ibmw_shm_ext_hap)
-  add_library(ibmw_shm_ext_hap_runner SHARED test_peer/shm_ext_dyn_runner.cc)
+  add_library(ibmw_shm_ext_hap_runner SHARED test_peer/shm_ext_dyn_runner.cpp)
   target_link_libraries(ibmw_shm_ext_hap_runner PRIVATE ibmw::core::engine ibmw::api::cpp ${CMAKE_DL_LIBS})
   target_compile_definitions(ibmw_shm_ext_hap_runner PRIVATE IBMW_SHM_EXT_DYN_RUNNER_LIBRARY)
   add_werror(ibmw_shm_ext_hap_runner)
@@ -225,8 +225,8 @@ if(IBMW_BUILD_SHM_EXT_HAP_CHECK)
     get_target_property(hap_test_includes ${CUR_TARGET_NAME} INCLUDE_DIRECTORIES)
     get_target_property(hap_test_links ${CUR_TARGET_NAME} LINK_LIBRARIES)
     get_target_property(selfdev_shm_source_dir ibmw_selfdev_shm SOURCE_DIR)
-    add_library(${hap_test} SHARED ${test_files} ${hap_test_sources} test_peer/shm_ext_hap_test_main.cc
-                                   ${selfdev_shm_source_dir}/test/fail_alloc.cc)
+    add_library(${hap_test} SHARED ${test_files} ${hap_test_sources} test_peer/shm_ext_hap_test_main.cpp
+                                   ${selfdev_shm_source_dir}/test/fail_alloc.cpp)
     target_include_directories(${hap_test} PRIVATE ${hap_test_includes} ${selfdev_shm_source_dir}/test)
     target_link_libraries(${hap_test} PRIVATE ${hap_test_links} GTest::gtest GTest::gmock)
     target_compile_definitions(${hap_test} PRIVATE IBMW_SHM_EXT_PEER_PATH="/nonexistent/ibmw_shm_ext_peer")

@@ -16,6 +16,6 @@ project(ibmw_installed_typesupport_loader LANGUAGES CXX)
 
 find_package(ibmw REQUIRED CONFIG)
 
-add_executable(installed_typesupport_loader installed_typesupport_loader.cc)
+add_executable(installed_typesupport_loader installed_typesupport_loader.cpp)
 target_compile_features(installed_typesupport_loader PRIVATE cxx_std_20)
 target_link_libraries(installed_typesupport_loader PRIVATE ibmw::core::engine)

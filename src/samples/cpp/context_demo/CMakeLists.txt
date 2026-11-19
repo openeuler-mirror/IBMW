@@ -16,8 +16,8 @@ string(REGEX REPLACE ".*/\(.*\)" "\\1" CUR_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
 set_namespace()
 
-# NOTE: The legacy hand-written `example_event_cdr_impl.cc` /
-# `example_rpc_cdr_impl.cc` (and their STATIC wrappers
+# NOTE: The legacy hand-written `example_event_cdr_impl.cpp` /
+# `example_rpc_cdr_impl.cpp` (and their STATIC wrappers
 # `context_event_cdr_impl` / `context_rpc_cdr_impl`) have been removed.
 # CDR (de)serialization for ExampleEventMsg, ExampleRpc* and ExampleCommon
 # is now provided by `ibmw::schema::example_idl_gencode` whose

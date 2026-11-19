@@ -44,21 +44,21 @@ find_package(ibmw 0.1.0 REQUIRED)
 find_package(fastcdr REQUIRED)
 
 ibmw_add_module(publisher_module
-  SRCS src/publisher_module/publisher_module.cc
+  SRCS src/publisher_module/publisher_module.cpp
   DEPS ibmw::extensions::dds_types fastcdr)
 target_include_directories(publisher_module PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 ibmw_add_module(subscriber_module
-  SRCS src/subscriber_module/subscriber_module.cc
+  SRCS src/subscriber_module/subscriber_module.cpp
   DEPS ibmw::extensions::dds_types fastcdr)
 target_include_directories(subscriber_module PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 ibmw_add_pkg(dds_native_pkg
-  SRCS src/dds_native_pkg/pkg_main.cc
+  SRCS src/dds_native_pkg/pkg_main.cpp
   MODULES publisher_module subscriber_module)
 
 add_library(dds_native_pkg_ts SHARED
-  src/dds_native_pkg/type_support_pkg_main.cc)
+  src/dds_native_pkg/type_support_pkg_main.cpp)
 target_include_directories(dds_native_pkg_ts PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -73,7 +73,7 @@ install(TARGETS dds_native_pkg_ts
   RUNTIME DESTINATION bin)
 
 ibmw_add_app(dds_native_app
-  SRCS src/dds_native_app/main.cc
+  SRCS src/dds_native_app/main.cpp
   MODULES publisher_module subscriber_module)
 
 # --------------------------------------------------------------------------

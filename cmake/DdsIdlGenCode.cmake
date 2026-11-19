@@ -155,7 +155,7 @@ function(add_dds_idl_gencode_target)
   set(GEN_HDRS)
   # cdr_impl wrapper TUs auto-generated below (one per IDL); compiled into
   # the gencode static library so downstream consumers no longer need to hand-roll
-  # their own per-sample compressed_image_cdr_impl.cc files.
+  # their own per-sample compressed_image_cdr_impl.cpp files.
   set(GEN_CDR_IMPL_TUS)
   # Track per-IDL CdrAux.ipp outputs across the loop so each subsequent IDL's
   # post-process (inject_dependent_ipp_includes) DEPENDS on previously-written
@@ -276,7 +276,7 @@ function(add_dds_idl_gencode_target)
     # Synthesize a tiny per-IDL wrapper TU at configure time only for opt-in IDLs.
     # Compiling this TU into the gencode STATIC library emits the inline FastCDR
     # specializations exactly once per process, so downstream samples need only
-    # link the gencode lib — no hand-rolled <type>_cdr_impl.cc + per-sample STATIC
+    # link the gencode lib — no hand-rolled <type>_cdr_impl.cpp + per-sample STATIC
     # wrapper required. file(WRITE) at configure time avoids Makefile/Ninja issues
     # with multi-line `cmake -E echo` shell-redirection commands.
     if(_WRAP_THIS_IDL)
@@ -322,7 +322,7 @@ function(add_dds_idl_gencode_target)
   elseif(GEN_CDR_IMPL_TUS)
     # FastDDS 2.x with at least one opted-in IDL: compile the auto-generated CDR
     # impl wrappers into a STATIC library so downstream consumers can drop their
-    # hand-written cdr_impl.cc files.
+    # hand-written cdr_impl.cpp files.
     add_library(${ARG_TARGET_NAME} STATIC ${GEN_CDR_IMPL_TUS})
     target_include_directories(${ARG_TARGET_NAME}
       PUBLIC
@@ -349,7 +349,7 @@ function(add_dds_idl_gencode_target)
   else()
     # FastDDS 2.x with no opted-in IDLs: header-only INTERFACE library. Consumers
     # that need CDR symbols for these types must still hand-roll their own
-    # per-sample cdr_impl.cc until those IDLs are added to WRAP_IDLS.
+    # per-sample cdr_impl.cpp until those IDLs are added to WRAP_IDLS.
     add_library(${ARG_TARGET_NAME} INTERFACE)
     target_include_directories(${ARG_TARGET_NAME}
       INTERFACE

@@ -409,7 +409,7 @@ sweep 脚本负责每个 sample 跑前的 SHM 清理、完整 6×7 CSV 输出，
 
 > **关于已废弃的 STATIC bench harness。** 之前由
 > `IBMW_BENCH_STATIC_PAYLOAD` 控制的静态 payload bench 路径，以及配套的
-> 手写 `cdr_impl.cc` shim 已被移除。所有 benchmark 现在统一走
+> 手写 `cdr_impl.cpp` shim 已被移除。所有 benchmark 现在统一走
 > `transport_benchmark` payload registry（X-macro 驱动）和 `ibmw-template`
 > 脚手架（方案 D-full）。
 

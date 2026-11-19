@@ -11,7 +11,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-add_library(ibmw_discovery_ros2 SHARED ros2_discovery_provider.cc)
+add_library(ibmw_discovery_ros2 SHARED ros2_discovery_provider.cpp)
 target_link_libraries(ibmw_discovery_ros2 PRIVATE ibmw::core::extension_api rclcpp::rclcpp)
 set_target_properties(ibmw_discovery_ros2 PROPERTIES
   OUTPUT_NAME ibmw_discovery_ros2 LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
@@ -22,7 +22,7 @@ if(IBMW_INSTALL)
 endif()
 
 if(IBMW_BUILD_TESTS)
-  add_executable(ibmw_discovery_ros2_test ros2_discovery_provider_test.cc)
+  add_executable(ibmw_discovery_ros2_test ros2_discovery_provider_test.cpp)
   target_link_libraries(ibmw_discovery_ros2_test PRIVATE ibmw_discovery_ros2
     ibmw::core::extension_api rclcpp::rclcpp GTest::gtest_main)
   add_werror(ibmw_discovery_ros2_test)

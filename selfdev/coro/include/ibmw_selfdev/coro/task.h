@@ -57,7 +57,7 @@ struct StartRecord {
 };
 
 // This thread's slot for the innermost StartRecord. Defined out of line in
-// libibmw_selfdev_coro (src/task.cc), so the process has exactly one slot per
+// libibmw_selfdev_coro (src/task.cpp), so the process has exactly one slot per
 // thread whatever the DSO layout: an inline function-local thread_local was
 // duplicated per DSO under RTLD_DEEPBIND (Clang), -Bsymbolic or version
 // scripts, which turned synchronous completions across DSOs into nested
@@ -144,7 +144,7 @@ public:
     /// caller must suspend (`awaiting` will be resumed on completion; it may
     /// already be running elsewhere when this returns), false if the task
     /// already finished synchronously on this thread.
-    /// Out of line (src/task.cc): the record lives on Start()'s own stack,
+    /// Out of line (src/task.cpp): the record lives on Start()'s own stack,
     /// never in a coroutine frame, even when the awaiting coroutine is inlined
     /// and split by the compiler.
     IBMW_SELFDEV_CORO_API IBMW_SELFDEV_CORO_NOPLT bool Start(std::coroutine_handle<> self,

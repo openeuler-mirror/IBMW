@@ -152,9 +152,9 @@ class TestJsonPluginEmit(unittest.TestCase):
             paths,
             {
                 f"src/{mod_dir}/demo_json_pub.h",
-                f"src/{mod_dir}/demo_json_pub.cc",
+                f"src/{mod_dir}/demo_json_pub.cpp",
                 f"src/{mod_dir}/demo_json_pub_typesupport.inc.h",
-                f"src/{mod_dir}/demo_json_pub_typesupport.inc.cc",
+                f"src/{mod_dir}/demo_json_pub_typesupport.inc.cpp",
             },
         )
         out_by_path = dict(all_out)
@@ -206,9 +206,9 @@ class TestJsonPluginEmit(unittest.TestCase):
             paths,
             {
                 f"src/{mod_dir}/demo_json_sub.h",
-                f"src/{mod_dir}/demo_json_sub.cc",
+                f"src/{mod_dir}/demo_json_sub.cpp",
                 f"src/{mod_dir}/demo_json_sub_typesupport.inc.h",
-                f"src/{mod_dir}/demo_json_sub_typesupport.inc.cc",
+                f"src/{mod_dir}/demo_json_sub_typesupport.inc.cpp",
             },
         )
         out_by_path = dict(all_out)
@@ -217,9 +217,9 @@ class TestJsonPluginEmit(unittest.TestCase):
         self.assertNotIn("cpp/util/json_transport.h", user_h)
         self.assertNotIn("json_custom_types.h", user_h)
         self.assertIn("demo_json_sub_typesupport.inc.h", user_h)
-        # R2 guard: main .cc must not name ReceiverAccess<ConcreteType>
+        # R2 guard: main .cpp must not name ReceiverAccess<ConcreteType>
         # directly — it goes through IBMW_TS_RECEIVER_MSG_TYPE macro.
-        user_cc = out_by_path[f"src/{mod_dir}/demo_json_sub.cc"]
+        user_cc = out_by_path[f"src/{mod_dir}/demo_json_sub.cpp"]
         self.assertNotIn("ReceiverAccess<demo::CustomType>", user_cc)
         self.assertIn("IBMW_TS_RECEIVER_ACCESS_SETUP", user_cc)
         self.assertIn("IBMW_TS_RECEIVER_MSG_TYPE", user_cc)

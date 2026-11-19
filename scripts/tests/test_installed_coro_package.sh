@@ -195,7 +195,7 @@ run_crash() {  # <mode> <crashing function>: crash in the default package's Run(
   else
     grep -q '^\*\*\* end of stacktrace' <<<"$logged" || problems+=("logged report has no end of stacktrace")
     grep -q "$2" <<<"$logged" || problems+=("logged report does not name $2")
-    grep -q '(crash_signal_handling\.cc:[0-9]*)' <<<"$logged" || problems+=("logged report line is cut off")
+    grep -q '(crash_signal_handling\.cpp:[0-9]*)' <<<"$logged" || problems+=("logged report line is cut off")
   fi
   if [[ ${#problems[@]} -gt 0 ]]; then
     cat "$log" >&2

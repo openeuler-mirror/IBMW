@@ -11,7 +11,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-add_executable(ibmw_publish_tap_benchmark publish_tap_benchmark.cc)
+add_executable(ibmw_publish_tap_benchmark publish_tap_benchmark.cpp)
 target_compile_features(ibmw_publish_tap_benchmark PRIVATE cxx_std_20)
 target_link_libraries(ibmw_publish_tap_benchmark PRIVATE
   ibmw::core::engine

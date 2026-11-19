@@ -33,9 +33,9 @@ Stop succeeded.
 
 | File | Description |
 |------|-------------|
-| `managed/helloworld_module/helloworld_module.cc` | Module implementation |
-| `standalone/helloworld_app.cc` | App-mode entry point |
-| `package/helloworld_pkg.cc` | Pkg-mode package loader |
+| `managed/helloworld_module/helloworld_module.cpp` | Module implementation |
+| `standalone/helloworld_app.cpp` | App-mode entry point |
+| `package/helloworld_pkg.cpp` | Pkg-mode package loader |
 | `config/linux/bin/cfg/examples_cpp_helloworld_cfg.yaml` | Pkg-mode config |
 | `config/linux/bin/cfg/examples_cpp_helloworld_app_mode_cfg.yaml` | App-mode config |
 
@@ -57,13 +57,13 @@ This demo can also be generated using `ibmw-gen` from the
 
 | Generated (auto) | You write |
 |-------------------|-----------|
-| `CMakeLists.txt` -- build system | `hello_world_module.cc` -- module business logic |
+| `CMakeLists.txt` -- build system | `hello_world_module.cpp` -- module business logic |
 | `cfg/helloworld_app.yaml` -- App-mode config | `hello_world_module.h` -- module header |
 | `cfg/hello_world_module_pkg.yaml` -- Pkg-mode config | |
-| `src/helloworld_app/main.cc` -- App entry point | |
-| `src/hello_world_module_pkg/pkg_main.cc` -- Pkg loader | |
+| `src/helloworld_app/main.cpp` -- App entry point | |
+| `src/hello_world_module_pkg/pkg_main.cpp` -- Pkg loader | |
 
-The module `.h`/`.cc` files are generated once with TODO markers. On subsequent
+The module `.h`/`.cpp` files are generated once with TODO markers. On subsequent
 runs, ibmw-gen **skips** them to preserve your edits.
 
 ### Generate, build, and run

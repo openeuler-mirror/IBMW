@@ -12,11 +12,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# App main.cc generator for ibmw-gen.
+# App main.cpp generator for ibmw-gen.
 
-"""Generate src/<app_name>/main.cc files."""
+"""Generate src/<app_name>/main.cpp files."""
 
-from ._common import wrap_call
+from ._common import src_ext, wrap_call
 
 
 def _snake(name: str) -> str:
@@ -122,7 +122,7 @@ def _module_dir(mod_name: str) -> str:
 
 
 def _gen_bare_app(app: dict, project: dict) -> str:
-    """Generate main.cc for bare app (uses CreateModule + AsyncStart)."""
+    """Generate main.cpp for bare app (uses CreateModule + AsyncStart)."""
     app_name = app["_snake_name"]
     handle_line = wrap_call("        ", "ibmw::Runtime module_handle",
                             [f'core.GetModuleBus().CreateModule("{app['modules'][0]}")'], ";")
@@ -193,9 +193,9 @@ int32_t main(int32_t argc, char** argv)
 
 
 def _gen_standard_app(app: dict, project: dict) -> str:
-    """Generate main.cc for standard app (registers modules, Start blocking).
+    """Generate main.cpp for standard app (registers modules, Start blocking).
 
-    Standalone main.cc emits no per-app driver-injection boilerplate. The
+    Standalone main.cpp emits no per-app driver-injection boilerplate. The
     Managed modules use the public Runtime and transport access APIs. Concrete
     driver injection is reserved for explicitly direct transport modules.
     """
@@ -291,7 +291,7 @@ int32_t main(int32_t argc, char** argv)
 
 
 def generate_app_mains(project: dict) -> list[tuple[str, str]]:
-    """Generate app main.cc files.
+    """Generate app main.cpp files.
 
     Returns list of (rel_path, content) tuples.
     """
@@ -307,6 +307,6 @@ def generate_app_mains(project: dict) -> list[tuple[str, str]]:
         else:
             content = _gen_standard_app(app, project)
 
-        results.append((f"src/{app_name}/main.cc", content))
+        results.append((f"src/{app_name}/main{src_ext()}", content))
 
     return results

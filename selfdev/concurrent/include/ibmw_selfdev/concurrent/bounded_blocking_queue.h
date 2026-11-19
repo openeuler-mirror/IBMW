@@ -34,7 +34,7 @@
 
 // A test executable may define this before including the header (in every
 // file of it that does), to delay threads at points where races decide
-// whether a wakeup is lost (see test/bounded_blocking_queue_race_test.cc).
+// whether a wakeup is lost (see test/bounded_blocking_queue_race_test.cpp).
 // Does nothing otherwise.
 #ifndef IBMW_SELFDEV_BBQ_RACE_POINT
 #define IBMW_SELFDEV_BBQ_RACE_POINT(name) static_cast<void>(0)

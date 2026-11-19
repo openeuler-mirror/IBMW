@@ -145,9 +145,9 @@ class TestRos2PluginEmit(unittest.TestCase):
             paths,
             {
                 f"src/{mod_dir}/demo_pub.h",
-                f"src/{mod_dir}/demo_pub.cc",
+                f"src/{mod_dir}/demo_pub.cpp",
                 f"src/{mod_dir}/demo_pub_typesupport.inc.h",
-                f"src/{mod_dir}/demo_pub_typesupport.inc.cc",
+                f"src/{mod_dir}/demo_pub_typesupport.inc.cpp",
             },
         )
         out_by_path = dict(all_out)
@@ -205,9 +205,9 @@ class TestRos2PluginEmit(unittest.TestCase):
             paths,
             {
                 f"src/{mod_dir}/demo_sub.h",
-                f"src/{mod_dir}/demo_sub.cc",
+                f"src/{mod_dir}/demo_sub.cpp",
                 f"src/{mod_dir}/demo_sub_typesupport.inc.h",
-                f"src/{mod_dir}/demo_sub_typesupport.inc.cc",
+                f"src/{mod_dir}/demo_sub_typesupport.inc.cpp",
             },
         )
         out_by_path = dict(all_out)
@@ -217,8 +217,8 @@ class TestRos2PluginEmit(unittest.TestCase):
         self.assertNotIn("rclcpp/rclcpp.hpp", user_h)
         self.assertNotIn("example_ros2/msg/ros_test_msg.hpp", user_h)
         self.assertIn("demo_sub_typesupport.inc.h", user_h)
-        # R2: no ReceiverAccess<ConcreteType> in main .cc.
-        user_cc = out_by_path[f"src/{mod_dir}/demo_sub.cc"]
+        # R2: no ReceiverAccess<ConcreteType> in main .cpp.
+        user_cc = out_by_path[f"src/{mod_dir}/demo_sub.cpp"]
         self.assertNotIn("ReceiverAccess<example_ros2::msg::RosTestMsg>",
                          user_cc)
         self.assertIn("IBMW_TS_RECEIVER_ACCESS_SETUP", user_cc)

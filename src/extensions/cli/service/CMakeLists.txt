@@ -12,13 +12,13 @@
 # limitations under the License.
 
 set(service_cli_sources
-    service_command.cc service_cli_provider.cc
-    discovery_options.cc discovery_query.cc
-    list_command.cc type_command.cc find_command.cc
-    call_command.cc)
+    service_command.cpp service_cli_provider.cpp
+    discovery_options.cpp discovery_query.cpp
+    list_command.cpp type_command.cpp find_command.cpp
+    call_command.cpp)
 
 # Shared by service call and the parameter service client.
-add_library(ibmw_cli_rpc_client STATIC call_client.cc call_options.cc call_type_support.cc)
+add_library(ibmw_cli_rpc_client STATIC call_client.cpp call_options.cpp call_type_support.cpp)
 target_link_libraries(ibmw_cli_rpc_client PUBLIC ibmw::cli::command ibmw::core::engine)
 target_include_directories(ibmw_cli_rpc_client PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 add_werror(ibmw_cli_rpc_client)
@@ -37,7 +37,7 @@ endif()
 
 function(add_service_discovery backend)
   set(target ibmw_service_discovery_${backend})
-  add_library(${target} SHARED providers/${backend}_provider.cc)
+  add_library(${target} SHARED providers/${backend}_provider.cpp)
   target_link_libraries(${target} PRIVATE ibmw::core::extension_support ${ARGN})
   set_target_properties(${target} PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
@@ -55,7 +55,7 @@ if(IBMW_BUILD_DDS_EXTENSION)
 endif()
 if(IBMW_BUILD_ROS2_EXTENSION)
   add_service_discovery(ros2 rclcpp::rclcpp)
-  add_library(ibmw_service_call_ros2 SHARED call_ros2_types.cc)
+  add_library(ibmw_service_call_ros2 SHARED call_ros2_types.cpp)
   target_link_libraries(ibmw_service_call_ros2 PRIVATE ibmw::cli::command
     ibmw::core::extension_support rclcpp::rclcpp
     rosidl_typesupport_introspection_cpp::rosidl_typesupport_introspection_cpp)
@@ -67,9 +67,9 @@ if(IBMW_BUILD_ROS2_EXTENSION)
 endif()
 if(IBMW_BUILD_NET_EXTENSION)
   add_service_discovery(http ibmw::extensions::net_base)
-  target_sources(ibmw_service_discovery_http PRIVATE providers/http_resolver.cc)
+  target_sources(ibmw_service_discovery_http PRIVATE providers/http_resolver.cpp)
   target_link_libraries(ibmw_service_discovery_http PRIVATE ${CMAKE_DL_LIBS})
-  add_executable(ibmw_service_dns_helper providers/http_dns_helper.cc)
+  add_executable(ibmw_service_dns_helper providers/http_dns_helper.cpp)
   set_target_properties(ibmw_service_dns_helper PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
   add_werror(ibmw_service_dns_helper)
   add_dependencies(ibmw_service_discovery_http ibmw_service_dns_helper)
@@ -81,8 +81,8 @@ if(IBMW_BUILD_GRPC_EXTENSION)
   add_service_discovery(grpc ibmw::extensions::net_base nghttp2::nghttp2)
   target_include_directories(ibmw_service_discovery_grpc PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../rpc)
   target_sources(ibmw_service_discovery_grpc PRIVATE
-    ../../rpc/grpc_ext/global.cc
-    ../../rpc/grpc_ext/http2/session.cc ../../rpc/grpc_ext/http2/client_session.cc)
+    ../../rpc/grpc_ext/global.cpp
+    ../../rpc/grpc_ext/http2/session.cpp ../../rpc/grpc_ext/http2/client_session.cpp)
 endif()
 if(IBMW_BUILD_MQTT_EXTENSION)
   add_service_discovery(mqtt paho_mqtt_c::paho-mqtt3as-static)
@@ -93,13 +93,13 @@ if(IBMW_BUILD_ZENOH_EXTENSION)
 endif()
 
 if(IBMW_BUILD_TESTS)
-  add_library(ibmw_service_call_types_fixture SHARED test/call_type_support_fixture.cc)
+  add_library(ibmw_service_call_types_fixture SHARED test/call_type_support_fixture.cpp)
   target_link_libraries(ibmw_service_call_types_fixture PRIVATE ibmw::core::extension_support)
-  add_executable(ibmw_service_call_server_fixture test/call_server_fixture.cc)
+  add_executable(ibmw_service_call_server_fixture test/call_server_fixture.cpp)
   target_link_libraries(ibmw_service_call_server_fixture PRIVATE ibmw::core::engine)
   add_werror(ibmw_service_call_types_fixture)
   add_werror(ibmw_service_call_server_fixture)
-  add_executable(ibmw_service_cli_test service_command_test.cc call_command_test.cc ${service_cli_sources})
+  add_executable(ibmw_service_cli_test service_command_test.cpp call_command_test.cpp ${service_cli_sources})
   target_link_libraries(ibmw_service_cli_test
     PRIVATE ibmw_cli_rpc_client GTest::gtest_main)
   add_werror(ibmw_service_cli_test)
@@ -140,7 +140,7 @@ if(IBMW_BUILD_TESTS)
     add_dependencies(ibmw_service_cli_test ibmw_extensions_ros2_ext)
     if(IBMW_BUILD_DDS_EXTENSION)
       find_package(example_interfaces REQUIRED)
-      add_library(ibmw_service_call_ros2_dds_types_fixture SHARED test/call_ros2_dds_types_fixture.cc)
+      add_library(ibmw_service_call_ros2_dds_types_fixture SHARED test/call_ros2_dds_types_fixture.cpp)
       target_link_libraries(ibmw_service_call_ros2_dds_types_fixture PRIVATE ibmw::api::ros2_type_support
         example_interfaces::example_interfaces__rosidl_generator_cpp
         example_interfaces::example_interfaces__rosidl_typesupport_fastrtps_cpp

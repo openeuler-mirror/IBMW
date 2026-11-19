@@ -17,7 +17,7 @@
 //
 // This IDL belongs to the EXTERNAL project (not to ibmw::schema), so its
 // CDR symbols are NOT pre-shipped via the ibmw install. The companion
-// my_msg_cdr_impl.cc is the single TU that materializes the inline FastCDR
+// my_msg_cdr_impl.cpp is the single TU that materializes the inline FastCDR
 // specializations once per process.
 
 module my_project {

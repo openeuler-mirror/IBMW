@@ -12,9 +12,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Pkg pkg_main.cc generator for ibmw-gen.
+# Pkg pkg_main.cpp generator for ibmw-gen.
 
-"""Generate src/<pkg_name>/pkg_main.cc files."""
+"""Generate src/<pkg_name>/pkg_main.cpp files."""
+
+from ._common import src_ext
 
 
 def _snake(name: str) -> str:
@@ -56,7 +58,7 @@ def _module_dir(mod_name: str) -> str:
 
 
 def generate_pkg_mains(project: dict) -> list[tuple[str, str]]:
-    """Generate pkg_main.cc files.
+    """Generate pkg_main.cpp files.
 
     Returns list of (rel_path, content) tuples.
     """
@@ -110,6 +112,6 @@ static std::tuple<std::string_view, std::function<ibmw::Module*()>> ibmw_module_
 IBMW_PKG_MAIN(ibmw_module_register_array)
 """
 
-        results.append((f"src/{pkg_name}/pkg_main.cc", content))
+        results.append((f"src/{pkg_name}/pkg_main{src_ext()}", content))
 
     return results

@@ -2,9 +2,9 @@
 
 `ibmw-gen` 从单个 `.ibmw.yaml` 定义文件生成完整、可构建的 IBMW 项目。它会产生：
 
-- **Module 脚手架**（`.h` + `.cc`），含生命周期钩子和 TODO 标记
-- **App 入口**（`main.cc`），用于独立可执行文件
-- **Pkg 加载器**（`pkg_main.cc`），用于 `ibmw run`（共享库模式）
+- **Module 脚手架**（`.h` + `.cpp`），含生命周期钩子和 TODO 标记
+- **App 入口**（`main.cpp`），用于独立可执行文件
+- **Pkg 加载器**（`pkg_main.cpp`），用于 `ibmw run`（共享库模式）
 - **YAML 配置文件**，覆盖 App 模式和 Pkg 模式
 - **CMakeLists.txt**，含正确的 target 链接和 ROS2/DDS 集成
 - **自定义 DDS 类型头文件**（C++ struct + 内联 FastCDR 序列化）
@@ -62,8 +62,8 @@ ibmw-gen [-h] [-o OUTPUT_DIR] [--force] [--dry-run] [--only CATEGORIES] [-v] [--
 |------|------|
 | `CMakeLists.txt` | 构建系统，含所有 target 与依赖 |
 | `cfg/*.yaml` | App 模式与 Pkg 模式 YAML 配置 |
-| `src/<app>/main.cc` | App 模式入口（初始化框架 + 运行） |
-| `src/<app>_pkg/pkg_main.cc` | Pkg 模式共享库加载器（每个 app 一个） |
+| `src/<app>/main.cpp` | App 模式入口（初始化框架 + 运行） |
+| `src/<app>_pkg/pkg_main.cpp` | Pkg 模式共享库加载器（每个 app 一个） |
 | `protocol/<message>.h` | 自定义 DDS 类型头文件（struct + 内联 CDR） |
 | `src/json_custom_types.h` | JSON 类型定义 |
 
@@ -72,7 +72,7 @@ ibmw-gen [-h] [-o OUTPUT_DIR] [--force] [--dry-run] [--only CATEGORIES] [-v] [--
 | 文件 | 说明 |
 |------|------|
 | `src/<module>/<module>.h` | Module 头文件，含类声明 |
-| `src/<module>/<module>.cc` | Module 实现，含 TODO 标记 |
+| `src/<module>/<module>.cpp` | Module 实现，含 TODO 标记 |
 
 这些文件包含 `// TODO(ibmw-gen)` 标记，你需要在此添加业务逻辑。后续运行
 `ibmw-gen` 时这些文件会被**跳过**以保留你的修改。如需覆盖，使用 `--force`。
@@ -504,7 +504,7 @@ modules:
 在生成时直接填充 Module 的用户代码区域，取代默认的 TODO 占位内容。键为区域名，
 值为 C++ 代码，**整体替换该区域的默认内容**（按区域缩进重新缩进；在 loaned
 publisher 宏体内每行自动补齐对齐的 ` \` 续行）。不写 `user_code` 时输出与原来完全
-相同。用户 `.h/.cc` 只在首次生成时写入，重新生成需加 `--force`。
+相同。用户 `.h/.cpp` 只在首次生成时写入，重新生成需加 `--force`。
 
 | Module 类型 | 区域 |
 |---|---|
@@ -729,7 +729,7 @@ logging:
 定义可 JSON 序列化的类型。生成器会同时生成：
 
 - `src/json_custom_types.h`：C++ 类型、JSON 序列化和 JSON Schema。
-- `src/json_type_support_pkg_main.cc`：TypeSupport/SchemaSupport 动态包入口。
+- `src/json_type_support_pkg_main.cpp`：TypeSupport/SchemaSupport 动态包入口。
 - `<project>_json_ts`：可由 Bag 的 `TypeSupportPkgLoader` 加载的共享库目标。
 
 ```yaml
@@ -757,17 +757,17 @@ my_project_gen/
     my_message.h                 # 自定义类型头文件（struct + CDR）
   src/
     json_custom_types.h            # JSON 类型及内嵌 JSON Schema
-    json_type_support_pkg_main.cc  # JSON TypeSupport/SchemaSupport 动态包入口
+    json_type_support_pkg_main.cpp  # JSON TypeSupport/SchemaSupport 动态包入口
     my_app/
-      main.cc                    # App 入口（自动生成）
+      main.cpp                    # App 入口（自动生成）
     publisher_module/
       publisher_module.h         # Module 头文件（你来编辑）
-      publisher_module.cc        # Module 实现（你来编辑）
+      publisher_module.cpp        # Module 实现（你来编辑）
     subscriber_module/
       subscriber_module.h        # Module 头文件（你来编辑）
-      subscriber_module.cc       # Module 实现（你来编辑）
+      subscriber_module.cpp       # Module 实现（你来编辑）
     my_app_pkg/
-      pkg_main.cc                # Pkg 加载器（自动生成，每个 App 一个）
+      pkg_main.cpp                # Pkg 加载器（自动生成，每个 App 一个）
 ```
 
 **Pkg 命名规则：** App 仅含一个 Module 时，Pkg 名为 `<module>_pkg`；含多个
@@ -778,7 +778,7 @@ Module 时，Pkg 名为 `<app>_pkg`（若 App 名以 `_app` 结尾，则为
 
 1. **定义** —— 在 `.ibmw.yaml` 文件中定义项目
 2. **生成** —— 运行 `ibmw-gen`
-3. **编辑** —— 编辑 Module 的 `.h`/`.cc` 文件，填充 TODO 标记
+3. **编辑** —— 编辑 Module 的 `.h`/`.cpp` 文件，填充 TODO 标记
 4. **构建** —— 用 CMake 构建
 5. **运行** —— App 模式或 Pkg 模式
 6. **迭代** —— 修改 YAML 后重新运行 `ibmw-gen`；你的 Module 编辑会被保留

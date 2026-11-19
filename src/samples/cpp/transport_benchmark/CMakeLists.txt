@@ -62,7 +62,7 @@ add_subdirectory(bench_common)
 if((IBMW_BUILD_ICEORYX_EXTENSION OR IBMW_BUILD_SHM_EXTENSION) AND
    (NOT IBMW_ENABLE_CORE_METRICS OR IBMW_ENABLE_REPORTER_V1))
   add_executable(core_metrics_reporter_hot_bench
-    iox_loaned_ctx/standalone/reporter_hot_bench/main.cc)
+    iox_loaned_ctx/standalone/reporter_hot_bench/main.cpp)
   target_link_libraries(core_metrics_reporter_hot_bench PRIVATE
     ibmw::core::engine ibmw::core::extension_api ibmw::core::reporter_host_abi)
   set_target_properties(core_metrics_reporter_hot_bench PROPERTIES ENABLE_EXPORTS ON)

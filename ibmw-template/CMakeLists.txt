@@ -34,7 +34,7 @@
 #   5. ROS2 RPC              (pkg + app mode)  — Ros2RpcServerModule + Ros2RpcClientModule
 #   6. JSON Pub/Sub          (pkg + app mode)  — JsonPublisherModule + JsonSubscriberModule
 #   7. JSON RPC              (pkg + app mode)  — JsonRpcServerModule + JsonRpcClientModule
-#   8. Bring-your-own IDL    (pkg + app mode)  — custom MyMsg.idl + manual cdr_impl.cc
+#   8. Bring-your-own IDL    (pkg + app mode)  — custom MyMsg.idl + manual cdr_impl.cpp
 
 cmake_minimum_required(VERSION 3.24)
 project(my_ibmw_project LANGUAGES CXX)
@@ -55,15 +55,15 @@ find_package(ibmw 0.1.0 REQUIRED)
 # ==========================================================================
 
 ibmw_add_module(my_module
-  SRCS src/my_module/my_module.h src/my_module/my_module.cc)
+  SRCS src/my_module/my_module.h src/my_module/my_module.cpp)
 
 ibmw_add_pkg(my_module_pkg
-  SRCS src/my_module_pkg/pkg_main.cc
+  SRCS src/my_module_pkg/pkg_main.cpp
   MODULES my_module)
 
 # App mode embeds the engine directly (no modules needed since my_module
-# is registered via header include in main.cc)
-add_executable(my_app src/my_app/main.cc)
+# is registered via header include in main.cpp)
+add_executable(my_app src/my_app/main.cpp)
 target_link_libraries(my_app PRIVATE ibmw::core::engine)
 
 # ==========================================================================
@@ -74,7 +74,7 @@ target_link_libraries(my_app PRIVATE ibmw::core::engine)
 # `WRAP_IDLS ExampleEvent ...` in its own CMakeLists, which means the auto-
 # generated CdrImpl wrapper TUs (one per IDL stem) are baked into the schema
 # package's STATIC archive and shipped through find_package(ibmw).
-# Therefore no hand-written `example_event_cdr_impl.cc` is needed: we use
+# Therefore no hand-written `example_event_cdr_impl.cpp` is needed: we use
 # ibmw_add_dds_messages() in its "schema-shipped" (INTERFACE) mode by simply
 # omitting the CDR_IMPLS argument. See docs/architecture/overview.md for the
 # design rationale.
@@ -84,19 +84,19 @@ ibmw_add_dds_messages(example_event_cdr
   IDL_GENCODE_TARGET ibmw::schema::example_idl_gencode)
 
 ibmw_add_module(publisher_module
-  SRCS src/publisher_module/publisher_module.cc
+  SRCS src/publisher_module/publisher_module.cpp
   DEPS ibmw::extensions::dds_types ibmw::schema::example_idl_gencode example_event_cdr)
 
 ibmw_add_module(subscriber_module
-  SRCS src/subscriber_module/subscriber_module.cc
+  SRCS src/subscriber_module/subscriber_module.cpp
   DEPS ibmw::extensions::dds_types ibmw::schema::example_idl_gencode example_event_cdr)
 
 ibmw_add_pkg(pubsub_pkg
-  SRCS src/pubsub_pkg/pkg_main.cc
+  SRCS src/pubsub_pkg/pkg_main.cpp
   MODULES publisher_module subscriber_module)
 
 ibmw_add_app(pubsub_app
-  SRCS src/pubsub_app/main.cc
+  SRCS src/pubsub_app/main.cpp
   MODULES publisher_module subscriber_module)
 
 # ==========================================================================
@@ -113,19 +113,19 @@ ibmw_add_dds_rpc(example_rpc_cdr
   RPC_GENCODE_TARGET ibmw::schema::example_rpc_gencode)
 
 ibmw_add_module(rpc_server_module
-  SRCS src/rpc_server_module/rpc_server_module.cc
+  SRCS src/rpc_server_module/rpc_server_module.cpp
   DEPS ibmw::extensions::dds_types ibmw::schema::example_rpc_gencode example_rpc_cdr)
 
 ibmw_add_module(rpc_client_module
-  SRCS src/rpc_client_module/rpc_client_module.cc
+  SRCS src/rpc_client_module/rpc_client_module.cpp
   DEPS ibmw::extensions::dds_types ibmw::schema::example_rpc_gencode example_rpc_cdr)
 
 ibmw_add_pkg(rpc_pkg
-  SRCS src/rpc_pkg/pkg_main.cc
+  SRCS src/rpc_pkg/pkg_main.cpp
   MODULES rpc_server_module rpc_client_module)
 
 ibmw_add_app(rpc_app
-  SRCS src/rpc_app/main.cc
+  SRCS src/rpc_app/main.cpp
   MODULES rpc_server_module rpc_client_module)
 
 # ==========================================================================
@@ -154,35 +154,35 @@ if(example_ros2_FOUND
    AND TARGET ibmw::schema::example_ros2_ibmw_rpc_gencode)
 
   ibmw_add_module(ros2_publisher_module
-    SRCS src/ros2_publisher_module/ros2_publisher_module.cc
+    SRCS src/ros2_publisher_module/ros2_publisher_module.cpp
     DEPS ibmw::extensions::ros2_types example_ros2::example_ros2__rosidl_generator_cpp)
 
   ibmw_add_module(ros2_subscriber_module
-    SRCS src/ros2_subscriber_module/ros2_subscriber_module.cc
+    SRCS src/ros2_subscriber_module/ros2_subscriber_module.cpp
     DEPS ibmw::extensions::ros2_types example_ros2::example_ros2__rosidl_generator_cpp)
 
   ibmw_add_pkg(ros2_pubsub_pkg
-    SRCS src/ros2_pubsub_pkg/pkg_main.cc
+    SRCS src/ros2_pubsub_pkg/pkg_main.cpp
     MODULES ros2_publisher_module ros2_subscriber_module)
 
   ibmw_add_app(ros2_pubsub_app
-    SRCS src/ros2_pubsub_app/main.cc
+    SRCS src/ros2_pubsub_app/main.cpp
     MODULES ros2_publisher_module ros2_subscriber_module)
 
   ibmw_add_module(ros2_rpc_server_module
-    SRCS src/ros2_rpc_server_module/ros2_rpc_server_module.cc
+    SRCS src/ros2_rpc_server_module/ros2_rpc_server_module.cpp
     DEPS ibmw::extensions::ros2_types ibmw::schema::example_ros2_ibmw_rpc_gencode)
 
   ibmw_add_module(ros2_rpc_client_module
-    SRCS src/ros2_rpc_client_module/ros2_rpc_client_module.cc
+    SRCS src/ros2_rpc_client_module/ros2_rpc_client_module.cpp
     DEPS ibmw::extensions::ros2_types ibmw::schema::example_ros2_ibmw_rpc_gencode)
 
   ibmw_add_pkg(ros2_rpc_pkg
-    SRCS src/ros2_rpc_pkg/pkg_main.cc
+    SRCS src/ros2_rpc_pkg/pkg_main.cpp
     MODULES ros2_rpc_server_module ros2_rpc_client_module)
 
   ibmw_add_app(ros2_rpc_app
-    SRCS src/ros2_rpc_app/main.cc
+    SRCS src/ros2_rpc_app/main.cpp
     MODULES ros2_rpc_server_module ros2_rpc_client_module)
 
   message(STATUS "[ibmw-template] Demo 4/5 (ROS2 pub/sub, ROS2 RPC) ENABLED.")
@@ -198,19 +198,19 @@ endif()
 # ==========================================================================
 
 ibmw_add_module(json_publisher_module
-  SRCS src/json_publisher_module/json_publisher_module.cc
+  SRCS src/json_publisher_module/json_publisher_module.cpp
   DEPS nlohmann_json::nlohmann_json)
 
 ibmw_add_module(json_subscriber_module
-  SRCS src/json_subscriber_module/json_subscriber_module.cc
+  SRCS src/json_subscriber_module/json_subscriber_module.cpp
   DEPS nlohmann_json::nlohmann_json)
 
 ibmw_add_pkg(json_pubsub_pkg
-  SRCS src/json_pubsub_pkg/pkg_main.cc
+  SRCS src/json_pubsub_pkg/pkg_main.cpp
   MODULES json_publisher_module json_subscriber_module)
 
 ibmw_add_app(json_pubsub_app
-  SRCS src/json_pubsub_app/main.cc
+  SRCS src/json_pubsub_app/main.cpp
   MODULES json_publisher_module json_subscriber_module)
 
 # ==========================================================================
@@ -218,19 +218,19 @@ ibmw_add_app(json_pubsub_app
 # ==========================================================================
 
 ibmw_add_module(json_rpc_server_module
-  SRCS src/json_rpc_server_module/json_rpc_server_module.cc
+  SRCS src/json_rpc_server_module/json_rpc_server_module.cpp
   DEPS nlohmann_json::nlohmann_json)
 
 ibmw_add_module(json_rpc_client_module
-  SRCS src/json_rpc_client_module/json_rpc_client_module.cc
+  SRCS src/json_rpc_client_module/json_rpc_client_module.cpp
   DEPS nlohmann_json::nlohmann_json)
 
 ibmw_add_pkg(json_rpc_pkg
-  SRCS src/json_rpc_pkg/pkg_main.cc
+  SRCS src/json_rpc_pkg/pkg_main.cpp
   MODULES json_rpc_server_module json_rpc_client_module)
 
 ibmw_add_app(json_rpc_app
-  SRCS src/json_rpc_app/main.cc
+  SRCS src/json_rpc_app/main.cpp
   MODULES json_rpc_server_module json_rpc_client_module)
 
 # ==========================================================================
@@ -239,7 +239,7 @@ ibmw_add_app(json_rpc_app
 #
 # Demos 2 and 3 reuse IBMW-shipped schemas whose CMakeLists declared
 # `WRAP_IDLS ...`, so their CDR symbols are baked into the schema package's
-# STATIC archive — no per-project cdr_impl.cc is needed.
+# STATIC archive — no per-project cdr_impl.cpp is needed.
 #
 # This demo walks through the OPPOSITE workflow: you bring your own .idl
 # file. Steps:
@@ -247,16 +247,16 @@ ibmw_add_app(json_rpc_app
 #   1) Run `add_dds_idl_gencode_target()` to invoke fastddsgen and produce
 #      `<MyMsg>.hpp`, `<MyMsg>CdrAux.ipp`, etc. in the build tree.
 #      You can OPT-IN to WRAP_IDLS to let the helper auto-emit a wrapper TU
-#      so you skip writing cdr_impl.cc yourself; here we deliberately do NOT
+#      so you skip writing cdr_impl.cpp yourself; here we deliberately do NOT
 #      pass WRAP_IDLS to demonstrate the manual ODR-safe path that you must
 #      use whenever the py post-processor cannot yet handle your IDL pattern
 #      (unions, sequence<NestedStruct>, etc.).
 #
-#   2) Hand-write a single-line `my_msg_cdr_impl.cc` that `#include`s the
+#   2) Hand-write a single-line `my_msg_cdr_impl.cpp` that `#include`s the
 #      generated `MyMsgCdrAux.ipp`. This TU materializes the inline FastCDR
 #      specializations exactly once per process.
 #
-#   3) Pass the .cc to `ibmw_add_dds_messages(... CDR_IMPLS ...)`. The
+#   3) Pass the .cpp to `ibmw_add_dds_messages(... CDR_IMPLS ...)`. The
 #      helper switches into "STATIC" mode (mode 2) automatically; modules
 #      then link the resulting target as a normal CMake dependency.
 
@@ -271,22 +271,22 @@ add_dds_idl_gencode_target(
 ibmw_add_dds_messages(my_msg_cdr
   IDL_GENCODE_TARGET my_msg_idl_gencode
   INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src
-  CDR_IMPLS src/my_msg/my_msg_cdr_impl.cc)
+  CDR_IMPLS src/my_msg/my_msg_cdr_impl.cpp)
 
 ibmw_add_module(my_msg_publisher_module
-  SRCS src/my_msg_publisher_module/my_msg_publisher_module.cc
+  SRCS src/my_msg_publisher_module/my_msg_publisher_module.cpp
   DEPS ibmw::extensions::dds_types my_msg_idl_gencode my_msg_cdr)
 
 ibmw_add_module(my_msg_subscriber_module
-  SRCS src/my_msg_subscriber_module/my_msg_subscriber_module.cc
+  SRCS src/my_msg_subscriber_module/my_msg_subscriber_module.cpp
   DEPS ibmw::extensions::dds_types my_msg_idl_gencode my_msg_cdr)
 
 ibmw_add_pkg(my_msg_pubsub_pkg
-  SRCS src/my_msg_pubsub_pkg/pkg_main.cc
+  SRCS src/my_msg_pubsub_pkg/pkg_main.cpp
   MODULES my_msg_publisher_module my_msg_subscriber_module)
 
 ibmw_add_app(my_msg_pubsub_app
-  SRCS src/my_msg_pubsub_app/main.cc
+  SRCS src/my_msg_pubsub_app/main.cpp
   MODULES my_msg_publisher_module my_msg_subscriber_module)
 
 # --------------------------------------------------------------------------

@@ -44,8 +44,8 @@ set(RECORD_DEMO_PUBLISHERS_TARGET
     ${CUR_SUPERIOR_NAMESPACE_UNDERLINE}_${CUR_DIR}_generated_publishers)
 add_library(
   ${RECORD_DEMO_PUBLISHERS_TARGET} STATIC
-  generated/record_demo_publishers.cc
-  generated/record_demo_ros2_publisher.cc)
+  generated/record_demo_publishers.cpp
+  generated/record_demo_ros2_publisher.cpp)
 add_library(
   ${CUR_SUPERIOR_NAMESPACE}::${CUR_DIR}::generated_publishers ALIAS
   ${RECORD_DEMO_PUBLISHERS_TARGET})

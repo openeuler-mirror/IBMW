@@ -1,7 +1,7 @@
-diff --git a/src/core/engine/topic_io/registry_subscription.cc b/src/core/engine/topic_io/registry_subscription.cc
+diff --git a/src/core/engine/topic_io/registry_subscription.cpp b/src/core/engine/topic_io/registry_subscription.cpp
 index 7ff52b5..ee6a2d5 100644
---- a/src/core/engine/topic_io/registry_subscription.cc
-+++ b/src/core/engine/topic_io/registry_subscription.cc
+--- a/src/core/engine/topic_io/registry_subscription.cpp
++++ b/src/core/engine/topic_io/registry_subscription.cpp
 @@ -97,7 +97,7 @@ std::vector<RegistrySubscription> SelectRegistrySubscriptions(
      const auto& capability = first.capture_capabilities.at(driver);
      if (capability.mode == "cached_serialized" && publishers.size() != 1) continue;

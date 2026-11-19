@@ -15,8 +15,8 @@
 # Core-dependent because it owns the standalone bag CLI's temporary Engine
 # instances; the recording runtime extension remains a separate DSO.
 add_library(ibmw_bag_cli_provider SHARED
-            ${CMAKE_CURRENT_SOURCE_DIR}/bag_command.cc
-            ${CMAKE_CURRENT_SOURCE_DIR}/bag_cli_provider.cc)
+            ${CMAKE_CURRENT_SOURCE_DIR}/bag_command.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/bag_cli_provider.cpp)
 add_library(ibmw::extensions::bag_cli_provider ALIAS ibmw_bag_cli_provider)
 target_include_directories(
   ibmw_bag_cli_provider
@@ -59,7 +59,7 @@ if(IBMW_INSTALL)
 endif()
 
 if(IBMW_BUILD_TESTS)
-  add_executable(ibmw_bag_cli_test bag_command_test.cc)
+  add_executable(ibmw_bag_cli_test bag_command_test.cpp)
   target_link_libraries(ibmw_bag_cli_test
     PRIVATE ibmw_bag_cli_provider ibmw::core::extension_api GTest::gtest_main)
   add_werror(ibmw_bag_cli_test)
@@ -71,10 +71,10 @@ if(IBMW_BUILD_TESTS AND IBMW_BUILD_ZENOH_EXTENSION)
   add_library(ibmw_auto_schema_package MODULE test/schema_package.cpp)
   target_link_libraries(ibmw_auto_schema_package PRIVATE ibmw::api::type_support)
   set(_zenoh_test_source ${PROJECT_SOURCE_DIR}/src/extensions/transport/zenoh_ext)
-  add_executable(ibmw_bag_auto_schema_test auto_schema_record_test.cc
-    ${_zenoh_test_source}/zenoh_bus.cc ${_zenoh_test_source}/global.cc
-    ${_zenoh_test_source}/discovery/zenoh_discovery_responder.cc
-    ${_zenoh_test_source}/discovery/zenoh_service_discovery_responder.cc)
+  add_executable(ibmw_bag_auto_schema_test auto_schema_record_test.cpp
+    ${_zenoh_test_source}/zenoh_bus.cpp ${_zenoh_test_source}/global.cpp
+    ${_zenoh_test_source}/discovery/zenoh_discovery_responder.cpp
+    ${_zenoh_test_source}/discovery/zenoh_service_discovery_responder.cpp)
   target_include_directories(ibmw_bag_auto_schema_test PRIVATE
     ${PROJECT_SOURCE_DIR}/src/extensions/transport ${PROJECT_SOURCE_DIR}/src/extensions/management)
   target_link_libraries(ibmw_bag_auto_schema_test PRIVATE

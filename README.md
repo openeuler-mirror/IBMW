@@ -401,7 +401,7 @@ and is documented step-by-step in
 
 > **Note on the legacy STATIC bench harness.** The previous static-payload
 > benchmark path (gated by `IBMW_BENCH_STATIC_PAYLOAD`) and its
-> hand-written `cdr_impl.cc` shim have been removed. All benchmarks now go
+> hand-written `cdr_impl.cpp` shim have been removed. All benchmarks now go
 > through the unified `transport_benchmark` payload registry (X-macro driven)
 > and the `ibmw-template` scaffolding (scheme D-full).
 

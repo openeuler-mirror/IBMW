@@ -36,14 +36,14 @@ set(SHM_SEND_LIBS
   ibmw::samples::cpp::transport_benchmark::bench_common)
 
 add_executable(shm_send_publisher_app
-  ${IOX_SEND_DIR}/standalone/publisher_app/main.cc
-  ${IOX_SEND_DIR}/managed/publisher_module/publisher_module.cc)
+  ${IOX_SEND_DIR}/standalone/publisher_app/main.cpp
+  ${IOX_SEND_DIR}/managed/publisher_module/publisher_module.cpp)
 target_include_directories(shm_send_publisher_app PRIVATE ${IOX_SEND_DIR}/managed ${IOX_SEND_DIR})
 target_link_libraries(shm_send_publisher_app PRIVATE ${SHM_SEND_LIBS})
 
 add_executable(shm_send_subscriber_app
-  ${IOX_SEND_DIR}/standalone/subscriber_app/main.cc
-  ${IOX_SEND_DIR}/managed/subscriber_module/subscriber_module.cc)
+  ${IOX_SEND_DIR}/standalone/subscriber_app/main.cpp
+  ${IOX_SEND_DIR}/managed/subscriber_module/subscriber_module.cpp)
 target_include_directories(shm_send_subscriber_app PRIVATE ${IOX_SEND_DIR}/managed ${IOX_SEND_DIR})
 target_link_libraries(shm_send_subscriber_app PRIVATE ${SHM_SEND_LIBS})
 

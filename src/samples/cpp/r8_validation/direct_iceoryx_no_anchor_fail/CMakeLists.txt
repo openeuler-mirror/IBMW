@@ -18,7 +18,7 @@
 # the static R1 audit trips on it.
 
 add_executable(r8_validation_direct_iceoryx_no_anchor_fail
-  standalone/main.cc)
+  standalone/main.cpp)
 
 target_include_directories(r8_validation_direct_iceoryx_no_anchor_fail PRIVATE
   ${CMAKE_SOURCE_DIR}/src/extensions/transport)

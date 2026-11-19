@@ -13,11 +13,11 @@
 
 核心代码：
 - [example_ros2/srv/RosTestRpc.srv](../../../schema/ros2/example_ros2/srv/RosTestRpc.srv)
-- [normal_rpc_sync_client_module.cc](./managed/normal_rpc_sync_client_module/normal_rpc_sync_client_module.cc)
-- [normal_rpc_sync_server_module.cc](./managed/normal_rpc_sync_server_module/normal_rpc_sync_server_module.cc)
-- [service.cc](./managed/normal_rpc_sync_server_module/service.cc)
-- [ros2_rpc_client_pkg/pkg_main.cc](./package/ros2_rpc_client_pkg/pkg_main.cc)
-- [ros2_rpc_server_pkg/pkg_main.cc](./package/ros2_rpc_server_pkg/pkg_main.cc)
+- [normal_rpc_sync_client_module.cpp](./managed/normal_rpc_sync_client_module/normal_rpc_sync_client_module.cpp)
+- [normal_rpc_sync_server_module.cpp](./managed/normal_rpc_sync_server_module/normal_rpc_sync_server_module.cpp)
+- [service.cpp](./managed/normal_rpc_sync_server_module/service.cpp)
+- [ros2_rpc_client_pkg/pkg_main.cpp](./package/ros2_rpc_client_pkg/pkg_main.cpp)
+- [ros2_rpc_server_pkg/pkg_main.cpp](./package/ros2_rpc_server_pkg/pkg_main.cpp)
 
 
 配置文件：
@@ -61,11 +61,11 @@ Server 记录每个收到的请求，client 记录每次成功的响应。具体
 
 核心代码：
 - [example_ros2/srv/RosTestRpc.srv](../../../schema/ros2/example_ros2/srv/RosTestRpc.srv)
-- [normal_rpc_async_client_module.cc](./managed/normal_rpc_async_client_module/normal_rpc_async_client_module.cc)
-- [normal_rpc_async_server_module.cc](./managed/normal_rpc_async_server_module/normal_rpc_async_server_module.cc)
-- [service.cc](./managed/normal_rpc_async_server_module/service.cc)
-- [ros2_rpc_client_pkg/pkg_main.cc](./package/ros2_rpc_client_pkg/pkg_main.cc)
-- [ros2_rpc_server_pkg/pkg_main.cc](./package/ros2_rpc_server_pkg/pkg_main.cc)
+- [normal_rpc_async_client_module.cpp](./managed/normal_rpc_async_client_module/normal_rpc_async_client_module.cpp)
+- [normal_rpc_async_server_module.cpp](./managed/normal_rpc_async_server_module/normal_rpc_async_server_module.cpp)
+- [service.cpp](./managed/normal_rpc_async_server_module/service.cpp)
+- [ros2_rpc_client_pkg/pkg_main.cpp](./package/ros2_rpc_client_pkg/pkg_main.cpp)
+- [ros2_rpc_server_pkg/pkg_main.cpp](./package/ros2_rpc_server_pkg/pkg_main.cpp)
 
 
 配置文件：
@@ -100,11 +100,11 @@ Server 记录每个收到的请求，client 记录每次成功的响应。具体
 
 核心代码：
 - [example_ros2/srv/RosTestRpc.srv](../../../schema/ros2/example_ros2/srv/RosTestRpc.srv)
-- [normal_rpc_future_client_module.cc](./managed/normal_rpc_future_client_module/normal_rpc_future_client_module.cc)
-- [normal_rpc_sync_server_module.cc](./managed/normal_rpc_sync_server_module/normal_rpc_sync_server_module.cc)
-- [service.cc](./managed/normal_rpc_sync_server_module/service.cc)
-- [ros2_rpc_client_pkg/pkg_main.cc](./package/ros2_rpc_client_pkg/pkg_main.cc)
-- [ros2_rpc_server_pkg/pkg_main.cc](./package/ros2_rpc_server_pkg/pkg_main.cc)
+- [normal_rpc_future_client_module.cpp](./managed/normal_rpc_future_client_module/normal_rpc_future_client_module.cpp)
+- [normal_rpc_sync_server_module.cpp](./managed/normal_rpc_sync_server_module/normal_rpc_sync_server_module.cpp)
+- [service.cpp](./managed/normal_rpc_sync_server_module/service.cpp)
+- [ros2_rpc_client_pkg/pkg_main.cpp](./package/ros2_rpc_client_pkg/pkg_main.cpp)
+- [ros2_rpc_server_pkg/pkg_main.cpp](./package/ros2_rpc_server_pkg/pkg_main.cpp)
 
 
 配置文件：
@@ -141,11 +141,11 @@ Server 记录每个收到的请求，client 记录每次成功的响应。具体
 
 核心代码：
 - [example_ros2/srv/RosTestRpc.srv](../../../schema/ros2/example_ros2/srv/RosTestRpc.srv)
-- [normal_rpc_co_client_module.cc](./managed/normal_rpc_co_client_module/normal_rpc_co_client_module.cc)
-- [normal_rpc_co_server_module.cc](./managed/normal_rpc_co_server_module/normal_rpc_co_server_module.cc)
-- [service.cc](./managed/normal_rpc_co_server_module/service.cc)
-- [ros2_rpc_client_pkg/pkg_main.cc](./package/ros2_rpc_client_pkg/pkg_main.cc)
-- [ros2_rpc_server_pkg/pkg_main.cc](./package/ros2_rpc_server_pkg/pkg_main.cc)
+- [normal_rpc_co_client_module.cpp](./managed/normal_rpc_co_client_module/normal_rpc_co_client_module.cpp)
+- [normal_rpc_co_server_module.cpp](./managed/normal_rpc_co_server_module/normal_rpc_co_server_module.cpp)
+- [service.cpp](./managed/normal_rpc_co_server_module/service.cpp)
+- [ros2_rpc_client_pkg/pkg_main.cpp](./package/ros2_rpc_client_pkg/pkg_main.cpp)
+- [ros2_rpc_server_pkg/pkg_main.cpp](./package/ros2_rpc_server_pkg/pkg_main.cpp)
 
 
 配置文件：
@@ -183,10 +183,10 @@ Server 记录每个收到的请求，client 记录每次成功的响应。具体
 
 核心代码：
 - [example_ros2/srv/RosTestRpc.srv](../../../schema/ros2/example_ros2/srv/RosTestRpc.srv)
-- [normal_rpc_co_client_module.cc](./managed/normal_rpc_co_client_module/normal_rpc_co_client_module.cc)
-- [normal_rpc_co_server_module.cc](./managed/normal_rpc_co_server_module/normal_rpc_co_server_module.cc)
-- [service.cc](./managed/normal_rpc_co_server_module/service.cc)
-- [ros2_rpc_pkg/pkg_main.cc](./package/ros2_rpc_pkg/pkg_main.cc)
+- [normal_rpc_co_client_module.cpp](./managed/normal_rpc_co_client_module/normal_rpc_co_client_module.cpp)
+- [normal_rpc_co_server_module.cpp](./managed/normal_rpc_co_server_module/normal_rpc_co_server_module.cpp)
+- [service.cpp](./managed/normal_rpc_co_server_module/service.cpp)
+- [ros2_rpc_pkg/pkg_main.cpp](./package/ros2_rpc_pkg/pkg_main.cpp)
 
 
 
@@ -216,9 +216,9 @@ Server 记录每个收到的请求，client 记录每次成功的响应。具体
 
 核心代码：
 - [example_ros2/srv/RosTestRpc.srv](../../../schema/ros2/example_ros2/srv/RosTestRpc.srv)
-- [normal_ros2_rpc_server_app/main.cc](./standalone/normal_ros2_rpc_server_app/main.cc)
-- [normal_rpc_sync_client_module.cc](./managed/normal_rpc_sync_client_module/normal_rpc_sync_client_module.cc)
-- [ros2_rpc_server_pkg/pkg_main.cc](./package/ros2_rpc_server_pkg/pkg_main.cc)
+- [normal_ros2_rpc_server_app/main.cpp](./standalone/normal_ros2_rpc_server_app/main.cpp)
+- [normal_rpc_sync_client_module.cpp](./managed/normal_rpc_sync_client_module/normal_rpc_sync_client_module.cpp)
+- [ros2_rpc_server_pkg/pkg_main.cpp](./package/ros2_rpc_server_pkg/pkg_main.cpp)
 
 
 配置文件：
@@ -249,9 +249,9 @@ Server 记录每个收到的请求，client 记录每次成功的响应。具体
 
 核心代码：
 - [example_ros2/srv/RosTestRpc.srv](../../../schema/ros2/example_ros2/srv/RosTestRpc.srv)
-- [normal_ros2_rpc_client_app/main.cc](./standalone/normal_ros2_rpc_client_app/main.cc)
-- [normal_rpc_sync_server_module.cc](./managed/normal_rpc_sync_server_module/normal_rpc_sync_server_module.cc)
-- [ros2_rpc_client_pkg/pkg_main.cc](./package/ros2_rpc_client_pkg/pkg_main.cc)
+- [normal_ros2_rpc_client_app/main.cpp](./standalone/normal_ros2_rpc_client_app/main.cpp)
+- [normal_rpc_sync_server_module.cpp](./managed/normal_rpc_sync_server_module/normal_rpc_sync_server_module.cpp)
+- [ros2_rpc_client_pkg/pkg_main.cpp](./package/ros2_rpc_client_pkg/pkg_main.cpp)
 
 
 
@@ -279,17 +279,17 @@ Server 记录每个收到的请求，client 记录每次成功的响应。具体
 
 ROS2 RPC module 必须在 YAML 中指定 `ros2_service`，ibmw-gen 会生成**真正可编译的** ROS2 RPC
 代码。生成的 server 会注册服务，生成的 client 会在循环
-中周期性发送 RPC 调用。你只需要补充服务处理逻辑（server `.cc` 中的 `// TODO`）。
+中周期性发送 RPC 调用。你只需要补充服务处理逻辑（server `.cpp` 中的 `// TODO`）。
 
 ### ibmw-gen 生成 vs 你自己写
 
 | 生成（自动） | 你自己写 |
 |-------------------|-----------|
-| `CMakeLists.txt` —— 含 ROS2 RPC gencode 链接的构建系统 | `rpc_server_module.cc` 中的服务处理逻辑 |
-| `cfg/ros2_rpc_app.yaml` —— 含 `ros2_extension` + `type: ros2` driver 的配置 | `rpc_client_module.cc` 中的请求填充 |
+| `CMakeLists.txt` —— 含 ROS2 RPC gencode 链接的构建系统 | `rpc_server_module.cpp` 中的服务处理逻辑 |
+| `cfg/ros2_rpc_app.yaml` —— 含 `ros2_extension` + `type: ros2` driver 的配置 | `rpc_client_module.cpp` 中的请求填充 |
 | `cfg/ros2_rpc_pkg.yaml` —— Pkg 模式配置 | |
-| `src/ros2_rpc_app/main.cc` —— App 入口 | |
-| `src/*_pkg/pkg_main.cc` —— Pkg 加载器 | |
+| `src/ros2_rpc_app/main.cpp` —— App 入口 | |
+| `src/*_pkg/pkg_main.cpp` —— Pkg 加载器 | |
 | `src/rpc_server_module/` —— 含服务实现类的 server | |
 | `src/rpc_client_module/` —— 含 RPC 循环 + 配置读取的 client | |
 

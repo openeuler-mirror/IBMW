@@ -23,7 +23,7 @@ if(IBMW_BUILD_WITH_ROS2)
   find_package(rclcpp QUIET)
   find_package(std_msgs QUIET)
   if(rclcpp_FOUND AND std_msgs_FOUND)
-    add_executable(ibmw_topology_ros2_endpoint ros2_endpoint.cc topology_artifact.cc)
+    add_executable(ibmw_topology_ros2_endpoint ros2_endpoint.cpp topology_artifact.cpp)
     target_compile_features(ibmw_topology_ros2_endpoint PRIVATE cxx_std_20)
     target_include_directories(ibmw_topology_ros2_endpoint PRIVATE ${CMAKE_SOURCE_DIR}/src ${TOPOLOGY_DIR})
     target_link_libraries(ibmw_topology_ros2_endpoint PRIVATE ibmw::base rclcpp::rclcpp
@@ -36,11 +36,11 @@ endif()
 
 if(IBMW_BUILD_ROS2_TYPES AND IBMW_BUILD_DDS_EXTENSION AND
    TARGET ibmw::extensions::ros2_types AND TARGET ibmw_dds_extension)
-  add_library(ibmw_topology_uint8_serializer STATIC ../abc_interop/uint8_multi_array_serializer.cc)
+  add_library(ibmw_topology_uint8_serializer STATIC ../abc_interop/uint8_multi_array_serializer.cpp)
   target_compile_features(ibmw_topology_uint8_serializer PRIVATE cxx_std_20)
   target_include_directories(ibmw_topology_uint8_serializer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../abc_interop)
   target_link_libraries(ibmw_topology_uint8_serializer PRIVATE ibmw::extensions::ros2_types)
-  add_executable(ibmw_topology_dds_endpoint dds_endpoint.cc topology_artifact.cc)
+  add_executable(ibmw_topology_dds_endpoint dds_endpoint.cpp topology_artifact.cpp)
   target_compile_features(ibmw_topology_dds_endpoint PRIVATE cxx_std_20)
   target_include_directories(ibmw_topology_dds_endpoint PRIVATE ${CMAKE_SOURCE_DIR}/src ${TOPOLOGY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../abc_interop)
   target_link_libraries(ibmw_topology_dds_endpoint PRIVATE ibmw::core::engine ibmw_dds_extension

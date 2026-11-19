@@ -32,11 +32,11 @@ QUICKSTART_YAML = ROOT.parent.parent / "samples" / "cpp" / "quickstart" / "quick
 
 class OutputPathGuardTest(unittest.TestCase):
     def test_paths_inside_output_dir_are_joined(self):
-        self.assertEqual(output_file_path("/out", "src/app/main.cc"), "/out/src/app/main.cc")
+        self.assertEqual(output_file_path("/out", "src/app/main.cpp"), "/out/src/app/main.cpp")
         self.assertEqual(output_file_path("/out", "src/a/../b/x.h"), "/out/src/a/../b/x.h")
 
     def test_paths_leaving_output_dir_are_refused(self):
-        for rel_path in ("../x.cc", "src/../../x.cc", "/etc/x.cc"):
+        for rel_path in ("../x.cpp", "src/../../x.cpp", "/etc/x.cpp"):
             with self.assertRaises(ValueError, msg=rel_path):
                 output_file_path("/out", rel_path)
 

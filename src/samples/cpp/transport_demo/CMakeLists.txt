@@ -27,19 +27,19 @@ set_namespace()
 # --- Module static libraries ---
 #
 # Historical note: a separate `pubsub_demo_cdr_impl` STATIC target used to
-# compile a one-line example_event_cdr_impl.cc (just `#include
+# compile a one-line example_event_cdr_impl.cpp (just `#include
 # "ExampleEventCdrAux.ipp"`). It was removed in 6.2.2.5 cleanup: the
 # CdrAux.ipp wrapper TU is now emitted by `add_dds_idl_gencode_target(
 # WRAP_IDLS ExampleEvent ...)` in src/schema/dds_idl/example/CMakeLists.txt,
 # so every module that links `ibmw::schema::example_idl_gencode` already
 # pulls the FastCDR symbols (or, more precisely, has the .ipp parsed at
 # compile time -- the actual inline serialize/deserialize specialisations
-# are emitted at the use sites in publisher_module.cc / subscriber_module.cc
+# are emitted at the use sites in publisher_module.cpp / subscriber_module.cpp
 # via include of `example_event_dds_types.h`).
 
 # Publisher module
 add_library(pubsub_demo_publisher_module STATIC
-  managed/publisher_module/publisher_module.cc)
+  managed/publisher_module/publisher_module.cpp)
 
 target_include_directories(pubsub_demo_publisher_module
   PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/managed)
@@ -51,7 +51,7 @@ target_link_libraries(pubsub_demo_publisher_module
 
 # Subscriber module
 add_library(pubsub_demo_subscriber_module STATIC
-  managed/subscriber_module/subscriber_module.cc)
+  managed/subscriber_module/subscriber_module.cpp)
 
 target_include_directories(pubsub_demo_subscriber_module
   PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/managed)
@@ -65,7 +65,7 @@ target_link_libraries(pubsub_demo_subscriber_module
 
 # Publisher pkg
 add_library(pubsub_demo_publisher_pkg SHARED
-  package/publisher_pkg/pkg_main.cc)
+  package/publisher_pkg/pkg_main.cpp)
 
 target_link_libraries(pubsub_demo_publisher_pkg
   PRIVATE ibmw::api::pkg
@@ -76,7 +76,7 @@ set_target_properties(pubsub_demo_publisher_pkg PROPERTIES
 
 # Subscriber pkg
 add_library(pubsub_demo_subscriber_pkg SHARED
-  package/subscriber_pkg/pkg_main.cc)
+  package/subscriber_pkg/pkg_main.cpp)
 
 target_link_libraries(pubsub_demo_subscriber_pkg
   PRIVATE ibmw::api::pkg
@@ -89,7 +89,7 @@ set_target_properties(pubsub_demo_subscriber_pkg PROPERTIES
 
 # Combined pub/sub app (single process)
 add_executable(pubsub_app
-  standalone/pubsub_app/main.cc)
+  standalone/pubsub_app/main.cpp)
 
 target_include_directories(pubsub_app PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/managed)
@@ -101,7 +101,7 @@ target_link_libraries(pubsub_app PRIVATE
 
 # Publisher-only app
 add_executable(publisher_app
-  standalone/publisher_app/main.cc)
+  standalone/publisher_app/main.cpp)
 
 target_include_directories(publisher_app PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/managed)
@@ -112,7 +112,7 @@ target_link_libraries(publisher_app PRIVATE
 
 # Subscriber-only app
 add_executable(subscriber_app
-  standalone/subscriber_app/main.cc)
+  standalone/subscriber_app/main.cpp)
 
 target_include_directories(subscriber_app PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/managed)

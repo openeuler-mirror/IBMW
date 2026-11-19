@@ -16,7 +16,7 @@
 // ExtensionBase — base class for all IBMW extensions.
 //
 // Eliminates per-extension boilerplate:
-//  - IBMW_EXT_ENTRY(Class) replaces identical *_main.cc files
+//  - IBMW_EXT_ENTRY(Class) replaces identical *_main.cpp files
 //  - Automatic logger lifecycle hooks (After(kInitialize, kLogger) /
 //    Before(kStopping, kLogger))
 //  - Thread-safe logger storage via ExtensionLogger helper
@@ -50,7 +50,7 @@ namespace ibmw {
 // ExtensionLogger — thread-safe per-extension logger storage.
 //
 // Each extension places one instance in its translation unit (typically in the
-// extension's global.cc or at file scope).  ExtensionBase auto-manages it via
+// extension's global.cpp or at file scope).  ExtensionBase auto-manages it via
 // the After(kInitialize, kLogger) / Before(kStopping, kLogger) hooks.
 //
 // Usage in extension global.h:
@@ -58,7 +58,7 @@ namespace ibmw {
 //   #define MW_LOGGER ibmw::extensions::foo_extension::g_logger.Get()
 //   #include "base/log_util.h"
 //
-// Usage in extension global.cc:
+// Usage in extension global.cpp:
 //   ExtensionLogger g_logger;
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
@@ -125,7 +125,7 @@ private:
 // ---------------------------------------------------------------------------
 // IBMW_EXT_ENTRY — declares the single extension entry point.
 //
-// Place at file scope (NOT inside any namespace) in the extension's .cc file:
+// Place at file scope (NOT inside any namespace) in the extension's .cpp file:
 //   IBMW_EXT_ENTRY(ibmw::extensions::echo_extension::EchoExtension)
 // ---------------------------------------------------------------------------
 #define IBMW_EXT_ENTRY(ExtensionClass)                                                                            \

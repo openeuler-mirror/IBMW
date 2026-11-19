@@ -83,11 +83,11 @@ This demo can also be generated using `ibmw-gen` from the
 
 | Generated (auto) | You write |
 |-------------------|-----------|
-| `CMakeLists.txt` -- build system with DDS linking | `publisher_module.cc` -- publish logic (timer, message construction) |
-| `cfg/pubsub_app.yaml` -- App-mode config with DDS driver | `subscriber_module.cc` -- receive callback logic |
+| `CMakeLists.txt` -- build system with DDS linking | `publisher_module.cpp` -- publish logic (timer, message construction) |
+| `cfg/pubsub_app.yaml` -- App-mode config with DDS driver | `subscriber_module.cpp` -- receive callback logic |
 | `cfg/*_pkg.yaml` -- Pkg-mode configs | `publisher_module.h`, `subscriber_module.h` -- headers |
-| `src/pubsub_app/main.cc` -- App entry point | |
-| `src/*_pkg/pkg_main.cc` -- Pkg loaders | |
+| `src/pubsub_app/main.cpp` -- App entry point | |
+| `src/*_pkg/pkg_main.cpp` -- Pkg loaders | |
 | DDS type bridge headers (referencing external IDL target) | |
 
 ### Generate, build, and run

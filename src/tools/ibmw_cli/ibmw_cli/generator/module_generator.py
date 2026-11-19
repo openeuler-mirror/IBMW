@@ -20,9 +20,9 @@ module_template_infos = [
     {
         'template_name': 'cpp_src',
         'template_package': 'templates.module',
-        'template_file': 'helloworld_template.cc.jinja2',
+        'template_file': 'helloworld_template.cpp.jinja2',
         'output_path': Template("./src/module/{{ name }}"),
-        'output_file': Template("{{ name }}.cc"),
+        'output_file': Template("{{ name }}.cpp"),
     },
     {
         'template_name': 'cpp_header',

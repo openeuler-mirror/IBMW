@@ -54,21 +54,21 @@ function(ibmw_whole_archive_link TARGET LIB)
 endfunction()
 
 ibmw_add_module(publisher_module
-  SRCS src/publisher_module/publisher_module.cc
+  SRCS src/publisher_module/publisher_module.cpp
   DEPS ibmw::extensions::ros2_types)
 ibmw_whole_archive_link(publisher_module ibmw_extensions_ros2_types_impl)
 
 ibmw_add_module(subscriber_module
-  SRCS src/subscriber_module/subscriber_module.cc
+  SRCS src/subscriber_module/subscriber_module.cpp
   DEPS ibmw::extensions::ros2_types)
 ibmw_whole_archive_link(subscriber_module ibmw_extensions_ros2_types_impl)
 
 ibmw_add_pkg(ros2_interop_pkg
-  SRCS src/ros2_interop_pkg/pkg_main.cc
+  SRCS src/ros2_interop_pkg/pkg_main.cpp
   MODULES publisher_module subscriber_module)
 
 add_library(ros2_interop_pkg_ts SHARED
-  src/ros2_interop_pkg/type_support_pkg_main.cc)
+  src/ros2_interop_pkg/type_support_pkg_main.cpp)
 target_include_directories(ros2_interop_pkg_ts PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -84,15 +84,15 @@ install(TARGETS ros2_interop_pkg_ts
   RUNTIME DESTINATION bin)
 
 ibmw_add_app(ros2_interop_app
-  SRCS src/ros2_interop_app/main.cc
+  SRCS src/ros2_interop_app/main.cpp
   MODULES publisher_module subscriber_module)
 
 ibmw_add_pkg(publisher_module_pkg
-  SRCS src/publisher_module_pkg/pkg_main.cc
+  SRCS src/publisher_module_pkg/pkg_main.cpp
   MODULES publisher_module)
 
 add_library(publisher_module_pkg_ts SHARED
-  src/publisher_module_pkg/type_support_pkg_main.cc)
+  src/publisher_module_pkg/type_support_pkg_main.cpp)
 target_include_directories(publisher_module_pkg_ts PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -108,15 +108,15 @@ install(TARGETS publisher_module_pkg_ts
   RUNTIME DESTINATION bin)
 
 ibmw_add_app(ros2_pub_only_app
-  SRCS src/ros2_pub_only_app/main.cc
+  SRCS src/ros2_pub_only_app/main.cpp
   MODULES publisher_module)
 
 ibmw_add_pkg(subscriber_module_pkg
-  SRCS src/subscriber_module_pkg/pkg_main.cc
+  SRCS src/subscriber_module_pkg/pkg_main.cpp
   MODULES subscriber_module)
 
 add_library(subscriber_module_pkg_ts SHARED
-  src/subscriber_module_pkg/type_support_pkg_main.cc)
+  src/subscriber_module_pkg/type_support_pkg_main.cpp)
 target_include_directories(subscriber_module_pkg_ts PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -132,7 +132,7 @@ install(TARGETS subscriber_module_pkg_ts
   RUNTIME DESTINATION bin)
 
 ibmw_add_app(ros2_sub_only_app
-  SRCS src/ros2_sub_only_app/main.cc
+  SRCS src/ros2_sub_only_app/main.cpp
   MODULES subscriber_module)
 
 # --------------------------------------------------------------------------

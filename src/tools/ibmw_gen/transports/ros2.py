@@ -21,7 +21,7 @@
 
 """ROS 2 transport plugin for ibmw_gen."""
 
-from generators._common import _snake, _COPYRIGHT
+from generators._common import _snake, _COPYRIGHT, src_ext
 from generators.marker_preserve import (
     extract_marker_regions,
     preserve_marker_regions,
@@ -283,7 +283,7 @@ _ROS2_GENERATORS = {
 
 
 def _emit_module(mod: dict, ns: str, mod_dir):
-    """Emit the .h / .cc pair for a ROS 2 transport module.
+    """Emit the .h / .cpp pair for a ROS 2 transport module.
 
     Returns ``list[(rel_path, content)]`` or ``None`` if this plugin does
     not handle the given ``(mod['type'], "ros2")`` pair. Called by
@@ -311,7 +311,7 @@ def _emit_module(mod: dict, ns: str, mod_dir):
     src = cc_fn(mod, ns, mod_dir)
     return [
         (f"src/{mod_dir}/{snake}.h", hdr),
-        (f"src/{mod_dir}/{snake}.cc", src),
+        (f"src/{mod_dir}/{snake}{src_ext()}", src),
     ]
 
 
@@ -531,7 +531,7 @@ private:
 
 {handler_decl}
 
-#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name) /* defined in inc.cc */
+#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name) /* defined in inc.cpp */
 """
 
     method_markers = [handler_marker]
@@ -715,7 +715,7 @@ inline void _ibmw_ros2_rpc_client_loop_body_impl(SelfT* self)
 #include {service_include}
 
 // Thread-form client loop uses std::this_thread::sleep_for in the
-// transport-owned helper emitted in the companion inc.cc.
+// transport-owned helper emitted in the companion inc.cpp.
 
 {loop_macros}
 """

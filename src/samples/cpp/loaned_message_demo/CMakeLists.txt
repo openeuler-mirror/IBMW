@@ -34,7 +34,7 @@ message(STATUS "Building loaned_message_demo")
 
 # ========== Plain Publisher Module (uses LoanedMessage API) ==========
 add_library(plain_publisher_module STATIC
-  managed/plain_publisher_module/plain_publisher_module.cc
+  managed/plain_publisher_module/plain_publisher_module.cpp
 )
 
 target_include_directories(plain_publisher_module
@@ -75,7 +75,7 @@ endif()
 
 # ========== Non-Plain Publisher Module (uses LoanedMessage API for fallback verification) ==========
 add_library(nonplain_publisher_module STATIC
-  managed/nonplain_publisher_module/nonplain_publisher_module.cc
+  managed/nonplain_publisher_module/nonplain_publisher_module.cpp
 )
 
 target_include_directories(nonplain_publisher_module
@@ -116,7 +116,7 @@ endif()
 
 # ========== Config Test Module ==========
 add_library(config_test_module STATIC
-  managed/config_test_module/config_test_module.cc
+  managed/config_test_module/config_test_module.cpp
 )
 
 target_include_directories(config_test_module
@@ -158,7 +158,7 @@ endif()
 
 # ========== Subscriber Module ==========
 add_library(subscriber_module STATIC
-  managed/subscriber_module/subscriber_module.cc
+  managed/subscriber_module/subscriber_module.cpp
 )
 
 target_include_directories(subscriber_module
@@ -201,7 +201,7 @@ if(IBMW_HAS_DDS)
 
 # ========== Full Test App ==========
 add_executable(loaned_message_app
-  standalone/loaned_message_app/main.cc
+  standalone/loaned_message_app/main.cpp
 )
 
 target_include_directories(loaned_message_app
@@ -224,7 +224,7 @@ target_link_libraries(loaned_message_app
 
 # ========== Plain Only App ==========
 add_executable(plain_pub_only_app
-  standalone/plain_pub_only_app/main.cc
+  standalone/plain_pub_only_app/main.cpp
 )
 
 target_include_directories(plain_pub_only_app
@@ -245,7 +245,7 @@ target_link_libraries(plain_pub_only_app
 
 # ========== Non-Plain Only App ==========
 add_executable(nonplain_pub_only_app
-  standalone/nonplain_pub_only_app/main.cc
+  standalone/nonplain_pub_only_app/main.cpp
 )
 
 target_include_directories(nonplain_pub_only_app
@@ -266,7 +266,7 @@ target_link_libraries(nonplain_pub_only_app
 
 # ========== Config Test App ==========
 add_executable(config_test_app
-  standalone/config_test_app/main.cc
+  standalone/config_test_app/main.cpp
 )
 
 target_include_directories(config_test_app
@@ -296,7 +296,7 @@ add_custom_target(ibmw_samples_cpp_loaned_message_demo_strict_scripts ALL
 
 # ========== Subscriber Only App ==========
 add_executable(sub_only_app
-  standalone/sub_only_app/main.cc
+  standalone/sub_only_app/main.cpp
 )
 
 target_include_directories(sub_only_app

@@ -21,9 +21,9 @@ pkg_template_infos = [
     {
         'template_name': 'pkg_main',
         'template_package': 'templates.pkg',
-        'template_file': 'pkg_main.cc.jinja2',
+        'template_file': 'pkg_main.cpp.jinja2',
         'output_path': Template("./src/pkg/{{ name }}"),
-        'output_file': 'pkg_main.cc',
+        'output_file': 'pkg_main.cpp',
     },
     {
         'template_name': 'pkg_cmakelists',

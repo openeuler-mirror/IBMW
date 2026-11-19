@@ -44,7 +44,7 @@ find_package(example_ros2 REQUIRED)
 # JSON TypeSupport Package for Bag schema discovery and playback.
 # --------------------------------------------------------------------------
 add_library(my_ibmw_project_json_ts SHARED
-  src/json_type_support_pkg_main.cc)
+  src/json_type_support_pkg_main.cpp)
 target_include_directories(my_ibmw_project_json_ts PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(my_ibmw_project_json_ts PRIVATE
@@ -58,74 +58,74 @@ install(TARGETS my_ibmw_project_json_ts
   RUNTIME DESTINATION bin)
 
 ibmw_add_module(my_module
-  SRCS src/my_module/my_module.cc
+  SRCS src/my_module/my_module.cpp
 )
 
 ibmw_add_module(publisher_module
-  SRCS src/publisher_module/publisher_module.cc
+  SRCS src/publisher_module/publisher_module.cpp
   DEPS ibmw::extensions::dds_types ibmw::schema::example_idl_gencode)
 
 ibmw_add_module(subscriber_module
-  SRCS src/subscriber_module/subscriber_module.cc
+  SRCS src/subscriber_module/subscriber_module.cpp
   DEPS ibmw::extensions::dds_types ibmw::schema::example_idl_gencode)
 
 ibmw_add_module(rpc_server_module
-  SRCS src/rpc_server_module/rpc_server_module.cc
+  SRCS src/rpc_server_module/rpc_server_module.cpp
   DEPS ibmw::extensions::dds_types ibmw::schema::example_rpc_gencode)
 
 ibmw_add_module(rpc_client_module
-  SRCS src/rpc_client_module/rpc_client_module.cc
+  SRCS src/rpc_client_module/rpc_client_module.cpp
   DEPS ibmw::extensions::dds_types ibmw::schema::example_rpc_gencode)
 
 ibmw_add_module(ros2_publisher_module
-  SRCS src/ros2_publisher_module/ros2_publisher_module.cc
+  SRCS src/ros2_publisher_module/ros2_publisher_module.cpp
   DEPS ibmw::extensions::ros2_types example_ros2::example_ros2__rosidl_generator_cpp example_ros2::example_ros2__rosidl_typesupport_introspection_cpp)
 
 ibmw_add_module(ros2_subscriber_module
-  SRCS src/ros2_subscriber_module/ros2_subscriber_module.cc
+  SRCS src/ros2_subscriber_module/ros2_subscriber_module.cpp
   DEPS ibmw::extensions::ros2_types example_ros2::example_ros2__rosidl_generator_cpp example_ros2::example_ros2__rosidl_typesupport_introspection_cpp)
 
 ibmw_add_module(ros2_rpc_server_module
-  SRCS src/ros2_rpc_server_module/ros2_rpc_server_module.cc
+  SRCS src/ros2_rpc_server_module/ros2_rpc_server_module.cpp
   DEPS ibmw::extensions::ros2_types example_ros2::example_ros2__rosidl_generator_cpp ibmw::schema::example_ros2_ibmw_rpc_gencode)
 
 ibmw_add_module(ros2_rpc_client_module
-  SRCS src/ros2_rpc_client_module/ros2_rpc_client_module.cc
+  SRCS src/ros2_rpc_client_module/ros2_rpc_client_module.cpp
   DEPS ibmw::extensions::ros2_types example_ros2::example_ros2__rosidl_generator_cpp ibmw::schema::example_ros2_ibmw_rpc_gencode)
 
 ibmw_add_module(json_publisher_module
-  SRCS src/json_publisher_module/json_publisher_module.cc
+  SRCS src/json_publisher_module/json_publisher_module.cpp
   DEPS nlohmann_json::nlohmann_json)
 target_include_directories(json_publisher_module PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 ibmw_add_module(json_subscriber_module
-  SRCS src/json_subscriber_module/json_subscriber_module.cc
+  SRCS src/json_subscriber_module/json_subscriber_module.cpp
   DEPS nlohmann_json::nlohmann_json)
 target_include_directories(json_subscriber_module PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 ibmw_add_module(json_rpc_server_module
-  SRCS src/json_rpc_server_module/json_rpc_server_module.cc
+  SRCS src/json_rpc_server_module/json_rpc_server_module.cpp
   DEPS nlohmann_json::nlohmann_json)
 target_include_directories(json_rpc_server_module PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 ibmw_add_module(json_rpc_client_module
-  SRCS src/json_rpc_client_module/json_rpc_client_module.cc
+  SRCS src/json_rpc_client_module/json_rpc_client_module.cpp
   DEPS nlohmann_json::nlohmann_json)
 target_include_directories(json_rpc_client_module PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 ibmw_add_pkg(my_module_pkg
-  SRCS src/my_module_pkg/pkg_main.cc
+  SRCS src/my_module_pkg/pkg_main.cpp
   MODULES my_module)
 
-add_executable(my_app src/my_app/main.cc)
+add_executable(my_app src/my_app/main.cpp)
 target_link_libraries(my_app PRIVATE ibmw::core::engine)
 
 ibmw_add_pkg(pubsub_pkg
-  SRCS src/pubsub_pkg/pkg_main.cc
+  SRCS src/pubsub_pkg/pkg_main.cpp
   MODULES publisher_module subscriber_module)
 
 add_library(pubsub_pkg_ts SHARED
-  src/pubsub_pkg/type_support_pkg_main.cc)
+  src/pubsub_pkg/type_support_pkg_main.cpp)
 target_include_directories(pubsub_pkg_ts PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -140,23 +140,23 @@ install(TARGETS pubsub_pkg_ts
   RUNTIME DESTINATION bin)
 
 ibmw_add_app(pubsub_app
-  SRCS src/pubsub_app/main.cc
+  SRCS src/pubsub_app/main.cpp
   MODULES publisher_module subscriber_module)
 
 ibmw_add_pkg(rpc_pkg
-  SRCS src/rpc_pkg/pkg_main.cc
+  SRCS src/rpc_pkg/pkg_main.cpp
   MODULES rpc_server_module rpc_client_module)
 
 ibmw_add_app(rpc_app
-  SRCS src/rpc_app/main.cc
+  SRCS src/rpc_app/main.cpp
   MODULES rpc_server_module rpc_client_module)
 
 ibmw_add_pkg(ros2_pubsub_pkg
-  SRCS src/ros2_pubsub_pkg/pkg_main.cc
+  SRCS src/ros2_pubsub_pkg/pkg_main.cpp
   MODULES ros2_publisher_module ros2_subscriber_module)
 
 add_library(ros2_pubsub_pkg_ts SHARED
-  src/ros2_pubsub_pkg/type_support_pkg_main.cc)
+  src/ros2_pubsub_pkg/type_support_pkg_main.cpp)
 target_include_directories(ros2_pubsub_pkg_ts PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -172,15 +172,15 @@ install(TARGETS ros2_pubsub_pkg_ts
   RUNTIME DESTINATION bin)
 
 ibmw_add_app(ros2_pubsub_app
-  SRCS src/ros2_pubsub_app/main.cc
+  SRCS src/ros2_pubsub_app/main.cpp
   MODULES ros2_publisher_module ros2_subscriber_module)
 
 ibmw_add_pkg(ros2_rpc_pkg
-  SRCS src/ros2_rpc_pkg/pkg_main.cc
+  SRCS src/ros2_rpc_pkg/pkg_main.cpp
   MODULES ros2_rpc_server_module ros2_rpc_client_module)
 
 add_library(ros2_rpc_pkg_ts SHARED
-  src/ros2_rpc_pkg/type_support_pkg_main.cc)
+  src/ros2_rpc_pkg/type_support_pkg_main.cpp)
 target_include_directories(ros2_rpc_pkg_ts PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -196,15 +196,15 @@ install(TARGETS ros2_rpc_pkg_ts
   RUNTIME DESTINATION bin)
 
 ibmw_add_app(ros2_rpc_app
-  SRCS src/ros2_rpc_app/main.cc
+  SRCS src/ros2_rpc_app/main.cpp
   MODULES ros2_rpc_server_module ros2_rpc_client_module)
 
 ibmw_add_pkg(json_pubsub_pkg
-  SRCS src/json_pubsub_pkg/pkg_main.cc
+  SRCS src/json_pubsub_pkg/pkg_main.cpp
   MODULES json_publisher_module json_subscriber_module)
 
 add_library(json_pubsub_pkg_ts SHARED
-  src/json_pubsub_pkg/type_support_pkg_main.cc)
+  src/json_pubsub_pkg/type_support_pkg_main.cpp)
 target_include_directories(json_pubsub_pkg_ts PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -219,15 +219,15 @@ install(TARGETS json_pubsub_pkg_ts
   RUNTIME DESTINATION bin)
 
 ibmw_add_app(json_pubsub_app
-  SRCS src/json_pubsub_app/main.cc
+  SRCS src/json_pubsub_app/main.cpp
   MODULES json_publisher_module json_subscriber_module)
 
 ibmw_add_pkg(json_rpc_pkg
-  SRCS src/json_rpc_pkg/pkg_main.cc
+  SRCS src/json_rpc_pkg/pkg_main.cpp
   MODULES json_rpc_server_module json_rpc_client_module)
 
 add_library(json_rpc_pkg_ts SHARED
-  src/json_rpc_pkg/type_support_pkg_main.cc)
+  src/json_rpc_pkg/type_support_pkg_main.cpp)
 target_include_directories(json_rpc_pkg_ts PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -242,7 +242,7 @@ install(TARGETS json_rpc_pkg_ts
   RUNTIME DESTINATION bin)
 
 ibmw_add_app(json_rpc_app
-  SRCS src/json_rpc_app/main.cc
+  SRCS src/json_rpc_app/main.cpp
   MODULES json_rpc_server_module json_rpc_client_module)
 
 # --------------------------------------------------------------------------

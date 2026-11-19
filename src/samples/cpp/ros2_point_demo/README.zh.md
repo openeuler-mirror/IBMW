@@ -62,10 +62,10 @@ ros2 topic echo /rt/point_topic geometry_msgs/msg/Point
 
 | 自动生成 | 你来写 |
 |----------|--------|
-| `CMakeLists.txt` —— 含 geometry_msgs + ros2_types_impl 链接 | `point_publisher_module.cc` —— Point 发布逻辑 |
-| `cfg/ros2_point_app.yaml` —— 含 DDS ROS2 兼容模式的 App 配置 | `point_subscriber_module.cc` —— Point 订阅回调 |
+| `CMakeLists.txt` —— 含 geometry_msgs + ros2_types_impl 链接 | `point_publisher_module.cpp` —— Point 发布逻辑 |
+| `cfg/ros2_point_app.yaml` —— 含 DDS ROS2 兼容模式的 App 配置 | `point_subscriber_module.cpp` —— Point 订阅回调 |
 | `cfg/ros2_point_pkg.yaml` —— Pkg 模式配置 | Module `.h` 头文件 |
-| `src/ros2_point_app/main.cc`、`src/*_pkg/pkg_main.cc` | |
+| `src/ros2_point_app/main.cpp`、`src/*_pkg/pkg_main.cpp` | |
 
 ### 关键 YAML 字段
 

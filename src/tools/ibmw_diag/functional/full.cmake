@@ -35,7 +35,7 @@ if(NOT ros_python_status EQUAL 0)
 endif()
 find_package(std_msgs REQUIRED)
 find_package(example_interfaces REQUIRED)
-add_library(ibmw_diag_ros_types SHARED ../fixtures/ros_types.cc)
+add_library(ibmw_diag_ros_types SHARED ../fixtures/ros_types.cpp)
 target_link_libraries(ibmw_diag_ros_types PRIVATE ibmw::api::ros2_type_support
   std_msgs::std_msgs__rosidl_generator_cpp
   std_msgs::std_msgs__rosidl_typesupport_fastrtps_cpp

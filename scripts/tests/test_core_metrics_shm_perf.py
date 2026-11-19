@@ -231,8 +231,8 @@ class Yaml(unittest.TestCase):
         self.assertIn("    topic: shm_bench_ctx_topic\n",text)
         self.assertIn("csv_path: /tmp/lat.csv",text);self.assertIn("status_path: /tmp/st.json",text)
     def test_options_exist_in_shm_parser(self):
-        extension=(ROOT/"src/extensions/transport/shm_ext/shm_extension.cc").read_text()
-        driver=(ROOT/"src/extensions/transport/shm_ext/shm_transport_driver.cc").read_text()
+        extension=(ROOT/"src/extensions/transport/shm_ext/shm_extension.cpp").read_text()
+        driver=(ROOT/"src/extensions/transport/shm_ext/shm_transport_driver.cpp").read_text()
         for option in ("driver_name","shm_init_size","runtime_id"):
             self.assertIn(f'node["{option}"]',extension)
             self.assertIn(option,self.render(True))
@@ -272,9 +272,9 @@ class BuildConfiguration(unittest.TestCase):
         self.assertLess(text.index("add_executable(core_metrics_reporter_hot_bench"),text.index('if(CMAKE_SYSTEM_NAME STREQUAL "OHOS")\n  add_subdirectory(iox_loaned_ctx)'))
         self.assertNotIn("add_executable(core_metrics_reporter_hot_bench",(BENCH/"iox_loaned_ctx/CMakeLists.txt").read_text())
     def test_receive_module_builds_without_iceoryx(self):
-        for name in ("subscriber_module.h","subscriber_module.cc"):
+        for name in ("subscriber_module.h","subscriber_module.cpp"):
             self.assertNotIn("iceoryx_ext",(BENCH/"iox_loaned_ctx/managed/subscriber_module"/name).read_text())
-        self.assertNotIn("iceoryx_ext",(BENCH/"shm_loaned_ctx/standalone/lossless_subscriber_app/main.cc").read_text())
+        self.assertNotIn("iceoryx_ext",(BENCH/"shm_loaned_ctx/standalone/lossless_subscriber_app/main.cpp").read_text())
     def test_snapshot_covers_selfdev_and_skips_agent_state(self):
         self.assertIn("selfdev",g.SOURCE_ROOTS)
         self.assertTrue(g._excluded_source("src/.omc/state.json"))
@@ -369,12 +369,12 @@ except KeyboardInterrupt:sys.exit(3)
 
 class StatusReconciliation(unittest.TestCase):
     def test_gate_reconciles_the_publisher_window(self):
-        pub=(BENCH/"shm_loaned_ctx/managed/publisher_module/publisher_module.cc").read_text()
+        pub=(BENCH/"shm_loaned_ctx/managed/publisher_module/publisher_module.cpp").read_text()
         for key in g.PUBLISHER_STATUS_KEYS:self.assertIn(f'\\"{key}\\"',pub)
         self.assertIn("PERF_PUBLISHER_RUNNING",pub)
         self.assertIn("if (opts_.measure_begin_monotonic_ns != 0) {\n        std::cout",pub)
     def test_shutdown_stays_out_of_signal_handler(self):
-        main=(BENCH/"shm_loaned_ctx/standalone/publisher_app/main.cc").read_text()
+        main=(BENCH/"shm_loaned_ctx/standalone/publisher_app/main.cpp").read_text()
         self.assertNotIn("g_engine_ptr",main)
         self.assertIn("g_shutdown_requested = 1",main)
 

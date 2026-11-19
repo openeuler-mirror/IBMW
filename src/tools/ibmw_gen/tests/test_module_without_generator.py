@@ -45,8 +45,8 @@ class ModuleWithoutGeneratorTest(unittest.TestCase):
     def test_ros2_rpc_with_service_generates_its_sources(self):
         result, generated = self._generate(ROS2_RPC_YAML.read_text())
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("src/rpc_server_module/rpc_server_module.cc", generated)
-        self.assertIn("src/rpc_client_module/rpc_client_module.cc", generated)
+        self.assertIn("src/rpc_server_module/rpc_server_module.cpp", generated)
+        self.assertIn("src/rpc_client_module/rpc_client_module.cpp", generated)
 
     def test_ros2_rpc_without_service_is_refused(self):
         source = ROS2_RPC_YAML.read_text()

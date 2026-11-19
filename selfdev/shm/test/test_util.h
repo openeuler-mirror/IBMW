@@ -58,7 +58,7 @@ private:
 
 // The next `n` operator new calls of the calling thread throw
 // std::bad_alloc; 0 ends that early. Reaches allocations no fault hook
-// covers. In the test binary and the peer (fail_alloc.cc).
+// covers. In the test binary and the peer (fail_alloc.cpp).
 void FailAllocations(int n) noexcept;
 
 // Every test binary uses a private service root (mkdtemp) exported through

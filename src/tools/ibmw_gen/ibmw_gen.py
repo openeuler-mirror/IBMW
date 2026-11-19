@@ -50,7 +50,7 @@ from generators.pkg_gen import generate_pkg_mains
 from generators.type_support_pkg_gen import generate_type_support_package_sources
 from generators.config_gen import generate_configs
 from generators.cmake_gen import generate_cmake
-from generators._common import output_file_path, with_license_header
+from generators._common import output_file_path, set_src_ext, source_suffix, src_ext, with_license_header
 from generators.action_gen import generate_experimental_actions
 
 # Kept equal to the repository VERSION file by tests/test_version_consistency.py.
@@ -75,6 +75,7 @@ def _is_always_overwrite(rel_path: str) -> bool:
         "CMakeLists.txt",
         "src/json_types.h",
         "src/json_custom_types.h",
+        "src/json_type_support_pkg_main.cpp",
         "src/json_type_support_pkg_main.cc",
     ):
         return True
@@ -82,12 +83,13 @@ def _is_always_overwrite(rel_path: str) -> bool:
         return True
     if rel_path.startswith("src/experimental_actions/"):
         return True
-    # *_dds_types.h, *_cdr_impl.cc
+    # *_dds_types.h, *_cdr_impl.cpp (or .cc in a project generated before)
     base = os.path.basename(rel_path)
-    if base.endswith("_dds_types.h") or base.endswith("_cdr_impl.cc"):
+    stem, ext = os.path.splitext(base)
+    if base.endswith("_dds_types.h") or (ext in (".cpp", ".cc") and stem.endswith("_cdr_impl")):
         return True
-    # main.cc, pkg_main.cc
-    if base in ("main.cc", "pkg_main.cc", "type_support_pkg_main.cc"):
+    # main.cpp, pkg_main.cpp, type_support_pkg_main.cpp
+    if ext in (".cpp", ".cc") and stem in ("main", "pkg_main", "type_support_pkg_main"):
         return True
     return False
 
@@ -95,7 +97,7 @@ def _is_always_overwrite(rel_path: str) -> bool:
 def _is_user_file(rel_path: str) -> bool:
     """Return True if the file contains user business logic (skip unless --force)."""
     base = os.path.basename(rel_path)
-    return base.endswith(".h") or base.endswith(".cc")
+    return base.endswith((".h", ".cpp", ".cc"))
 
 
 def write_file(output_dir: str, rel_path: str, content: str,
@@ -601,6 +603,7 @@ def main():
     output_dir = os.path.abspath(output_dir)
 
     categories = parse_categories(args.only)
+    set_src_ext(source_suffix(output_dir))
 
     if args.verbose or args.dry_run:
         print(f"ibmw-gen v{__version__}")
@@ -633,7 +636,7 @@ def main():
             emit("src/json_custom_types.h", content)
         if has_generated_json_types(project):
             content = generate_json_type_support_package(project)
-            emit("src/json_type_support_pkg_main.cc", content)
+            emit(f"src/json_type_support_pkg_main{src_ext()}", content)
 
         # DDS IDL files
         if project.get("dds_types"):

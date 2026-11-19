@@ -22,7 +22,7 @@
 # bench_payload rationale.
 
 add_executable(r8_validation_direct_shm_publisher_ok
-  standalone/main.cc)
+  standalone/main.cpp)
 
 target_link_libraries(r8_validation_direct_shm_publisher_ok PRIVATE
   ibmw::api::cpp

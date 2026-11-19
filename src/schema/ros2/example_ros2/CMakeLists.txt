@@ -76,7 +76,7 @@ ament_export_dependencies(rosidl_default_runtime)
 ament_package()
 
 # Type support pkg
-add_library(${CUR_TARGET_NAME}_ts SHARED ${CMAKE_CURRENT_SOURCE_DIR}/type_support_pkg_main.cc)
+add_library(${CUR_TARGET_NAME}_ts SHARED ${CMAKE_CURRENT_SOURCE_DIR}/type_support_pkg_main.cpp)
 add_library(${CUR_TARGET_ALIAS_NAME}_ts ALIAS ${CUR_TARGET_NAME}_ts)
 set(_ibmw_ros2_fastcdr fastcdr)
 if(CMAKE_CROSSCOMPILING)

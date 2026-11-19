@@ -24,7 +24,7 @@ with `IBMW_BUILD_SHM_EXTENSION=ON` and `IBMW_BUILD_ICEORYX_EXTENSION=OFF`.
 | Path | Role |
 |------|------|
 | `../iceoryx_inproc_demo/managed/` | Publisher / subscriber modules (shared, not copied) |
-| `../iceoryx_inproc_demo/standalone/pubsub_app/main.cc` | App entry (shared); the banner is overridden through `IBMW_DEMO_TITLE` / `IBMW_DEMO_TRANSPORT_NOTE` |
+| `../iceoryx_inproc_demo/standalone/pubsub_app/main.cpp` | App entry (shared); the banner is overridden through `IBMW_DEMO_TITLE` / `IBMW_DEMO_TRANSPORT_NOTE` |
 | `config/linux/bin/cfg/shm_inproc_cfg.yaml` | Loads `shm_extension`, wires both modules to the same topic over driver `shm` |
 | `config/linux/bin/start_shm_inproc.sh` | Convenience launcher (no RouDi) |
 | `CMakeLists.txt` | Two `STATIC` module libs + one `shm_inproc_app` executable; `DEPENDS ibmw_extensions_shm_ext` |

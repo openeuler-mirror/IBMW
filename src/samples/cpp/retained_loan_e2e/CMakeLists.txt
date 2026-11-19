@@ -14,7 +14,7 @@
 include(AddWerror)
 
 if(IBMW_BUILD_RETAINED_LOAN_E2E)
-  add_executable(retained_loan_e2e retained_loan_e2e.cc)
+  add_executable(retained_loan_e2e retained_loan_e2e.cpp)
 
   target_link_libraries(retained_loan_e2e PRIVATE
     ibmw::core::engine
@@ -51,7 +51,7 @@ if(IBMW_BUILD_SHM_RETAINED_LOAN_E2E)
   # The same workloads on the self-developed shm driver: shm_ext is linked in
   # directly (ShmBus + ShmTransportDriver), no RouDi. IBMW_SHM_ROOT and
   # IBMW_SHM_DOMAIN select the discovery root of a run.
-  add_executable(shm_retained_loan_e2e retained_loan_e2e.cc)
+  add_executable(shm_retained_loan_e2e retained_loan_e2e.cpp)
   target_compile_definitions(shm_retained_loan_e2e PRIVATE IBMW_RETAINED_E2E_SHM)
   target_link_libraries(shm_retained_loan_e2e PRIVATE
     ibmw::core::engine

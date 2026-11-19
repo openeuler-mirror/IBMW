@@ -40,21 +40,21 @@ chmod +x "$SCRATCH/clang-format"
 
 repo="$SCRATCH/repo"
 mkdir -p "$repo/scripts" "$repo/src"
-echo "int a;" > "$repo/src/good.cc"
-echo "BAD" > "$repo/src/bad.cc"
+echo "int a;" > "$repo/src/good.cpp"
+echo "BAD" > "$repo/src/bad.cpp"
 run() {
   printf '# comment\n\n%s\n' "$@" > "$repo/scripts/clang_format_files.txt"
   CLANG_FORMAT="$SCRATCH/clang-format" bash "$CHECK" --repo-root "$repo" >/dev/null 2>&1
 }
 
-run src/good.cc || fail "clean file rejected"
-rc=0; run src/good.cc src/bad.cc || rc=$?
+run src/good.cpp || fail "clean file rejected"
+rc=0; run src/good.cpp src/bad.cpp || rc=$?
 [[ "$rc" == 1 ]] || fail "unformatted file not rejected (rc=$rc)"
-rc=0; run src/missing.cc || rc=$?
+rc=0; run src/missing.cpp || rc=$?
 [[ "$rc" == 1 ]] || fail "missing file not rejected (rc=$rc)"
-rc=0; STUB_VERSION=17.0.6 run src/good.cc || rc=$?
+rc=0; STUB_VERSION=17.0.6 run src/good.cpp || rc=$?
 [[ "$rc" == 2 ]] || fail "other version accepted (rc=$rc)"
-rc=0; printf 'src/good.cc\n' > "$repo/scripts/clang_format_files.txt"
+rc=0; printf 'src/good.cpp\n' > "$repo/scripts/clang_format_files.txt"
 CLANG_FORMAT="$SCRATCH/none" bash "$CHECK" --repo-root "$repo" >/dev/null 2>&1 || rc=$?
 [[ "$rc" == 2 ]] || fail "missing tool not reported (rc=$rc)"
 

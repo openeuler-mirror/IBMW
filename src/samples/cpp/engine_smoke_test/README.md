@@ -24,7 +24,7 @@ internal test cases pass.
 
 | Path | Role |
 |------|------|
-| `standalone/engine_smoke_test_app/main.cc` | All 8 test cases + minimal `OutputCapture` helper |
+| `standalone/engine_smoke_test_app/main.cpp` | All 8 test cases + minimal `OutputCapture` helper |
 | `standalone/engine_smoke_test_app/CMakeLists.txt` | Single-target executable |
 | `CMakeLists.txt` | Wires the app into `samples/cpp/<namespace>_engine_smoke_test_build_all` |
 

@@ -36,7 +36,7 @@ set(SHM_INTERPROC_DEMO_DEFINITIONS
 # --- Module static libraries ---
 
 add_library(shm_interproc_demo_publisher_module STATIC
-  ${IOX_INTERPROC_DIR}/managed/publisher_module/publisher_module.cc)
+  ${IOX_INTERPROC_DIR}/managed/publisher_module/publisher_module.cpp)
 
 target_include_directories(shm_interproc_demo_publisher_module
   PUBLIC ${IOX_INTERPROC_DIR}/managed)
@@ -47,7 +47,7 @@ target_link_libraries(shm_interproc_demo_publisher_module
          ibmw::schema::sensor_idl_gencode)
 
 add_library(shm_interproc_demo_subscriber_module STATIC
-  ${IOX_INTERPROC_DIR}/managed/subscriber_module/subscriber_module.cc)
+  ${IOX_INTERPROC_DIR}/managed/subscriber_module/subscriber_module.cpp)
 
 target_include_directories(shm_interproc_demo_subscriber_module
   PUBLIC ${IOX_INTERPROC_DIR}/managed)
@@ -60,7 +60,7 @@ target_link_libraries(shm_interproc_demo_subscriber_module
 # --- Apps (separate processes) ---
 
 add_executable(shm_interproc_publisher_app
-  ${IOX_INTERPROC_DIR}/standalone/publisher_app/main.cc)
+  ${IOX_INTERPROC_DIR}/standalone/publisher_app/main.cpp)
 
 target_compile_definitions(shm_interproc_publisher_app PRIVATE
   ${SHM_INTERPROC_DEMO_DEFINITIONS})
@@ -73,7 +73,7 @@ target_link_libraries(shm_interproc_publisher_app PRIVATE
   shm_interproc_demo_publisher_module)
 
 add_executable(shm_interproc_subscriber_app
-  ${IOX_INTERPROC_DIR}/standalone/subscriber_app/main.cc)
+  ${IOX_INTERPROC_DIR}/standalone/subscriber_app/main.cpp)
 
 target_compile_definitions(shm_interproc_subscriber_app PRIVATE
   ${SHM_INTERPROC_DEMO_DEFINITIONS})

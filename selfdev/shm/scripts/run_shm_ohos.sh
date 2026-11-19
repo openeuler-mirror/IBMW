@@ -1079,7 +1079,7 @@ stage_hap-build() {
     "${DYN}/test/libibmw_extensions_shm_ext_hap_test.so" "${lib}/" || return 1
   hap_check_libs "${lib}/libibmw_shm_transport.so" "${lib}/libibmw_shm_ext_hap.so" "${lib}/libibmw_shm_ext_hap_runner.so" \
     "${lib}/libibmw_extensions_shm_ext_hap_test.so" || return 1
-  # The NAPI module must not link libchild_process.so (see shm_ext_hap.cc).
+  # The NAPI module must not link libchild_process.so (see shm_ext_hap.cpp).
   "${SDK}/llvm/bin/llvm-readelf" -dW "${lib}/libibmw_shm_ext_hap.so" | grep -q 'NEEDED.*libchild_process' &&
     { echo "libibmw_shm_ext_hap.so links libchild_process.so"; return 1; }
   # ArkTS (plain JS) to one merged abc, as the IDE's build does.
@@ -1256,7 +1256,7 @@ stage_hap-device() {
     grep '^PROC_CREDS ' "${runs}/${f}.log" | grep -vE "^PROC_CREDS bin=[a-z_]+ uid=${uid},${uid},${uid},${uid} gid=${uid},${uid},${uid},${uid} " &&
       fail "hap-device ${f}: ids other than ${uid}"
     grep -q '^PROC_CREDS ' "${runs}/${f}.log" || fail "hap-device ${f}: no PROC_CREDS"
-    # One C++ runtime (see shm_ext_hap.cc): the standard typeinfo of the child's
+    # One C++ runtime (see shm_ext_hap.cpp): the standard typeinfo of the child's
     # own code is libc++_shared.so's, and a typed catch works.
     grep -qE '^HAP_ABI self typeid\(std::exception\)=/[^ ]*/libc\+\+_shared\.so typeid\(std::runtime_error\)=/[^ ]*/libc\+\+_shared\.so$' \
       "${runs}/${f}.log" && grep -q '^HAP_EH typed_catch=1$' "${runs}/${f}.log" || fail "hap-device ${f}: C++ runtime"

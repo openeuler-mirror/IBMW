@@ -50,9 +50,9 @@ if(IBMW_SELFDEV_CONCURRENT)
     set(BUILD_SHARED_LIBS OFF)
     add_subdirectory(${IBMW_SELFDEV_BENCH_TBB_SOURCE} ${CMAKE_CURRENT_BINARY_DIR}/tbb EXCLUDE_FROM_ALL)
     ibmw_selfdev_bench_system(tbb)
-    ibmw_selfdev_add_bench(ibmw_selfdev_queue_bench SRCS queue_bench.cc
+    ibmw_selfdev_add_bench(ibmw_selfdev_queue_bench SRCS queue_bench.cpp
                            LIBS ibmw::selfdev::concurrent TBB::tbb)
-    ibmw_selfdev_add_bench(ibmw_selfdev_hash_map_bench SRCS hash_map_bench.cc
+    ibmw_selfdev_add_bench(ibmw_selfdev_hash_map_bench SRCS hash_map_bench.cpp
                            LIBS ibmw::selfdev::concurrent TBB::tbb)
   else()
     message(STATUS "selfdev bench: IBMW_SELFDEV_BENCH_TBB_SOURCE not set, skipping queue/hash map benchmarks")
@@ -69,7 +69,7 @@ if(IBMW_EXECUTOR_USE_SELFDEV_CORO)
       target_compile_options(unifex PRIVATE -Wno-unused-but-set-variable)
     endif()
     ibmw_selfdev_bench_system(unifex)
-    ibmw_selfdev_add_bench(ibmw_selfdev_coro_bench SRCS coro_bench.cc
+    ibmw_selfdev_add_bench(ibmw_selfdev_coro_bench SRCS coro_bench.cpp
                            LIBS ibmw::selfdev::coro unifex)
   else()
     message(STATUS "selfdev bench: IBMW_SELFDEV_BENCH_UNIFEX_SOURCE not set, skipping coro benchmark")
@@ -97,7 +97,7 @@ if(IBMW_SELFDEV_CRASH_HANDLER)
         set(_libs "")
         set(_name ibmw_selfdev_stack_bench)
       endif()
-      ibmw_selfdev_add_bench(${_name} SRCS stack_bench.cc
+      ibmw_selfdev_add_bench(${_name} SRCS stack_bench.cpp
                              LIBS ibmw::selfdev::crash_handler ${_libs})
       target_compile_definitions(${_name} PRIVATE BACKWARD_HAS_UNWIND=1 ${_defs})
       target_include_directories(${_name} SYSTEM PRIVATE ${IBMW_SELFDEV_BENCH_BACKWARD_SOURCE})

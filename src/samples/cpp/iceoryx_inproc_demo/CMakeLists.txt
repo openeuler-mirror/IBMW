@@ -25,7 +25,7 @@ string(REGEX REPLACE ".*/\(.*\)" "\\1" CUR_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
 set_namespace()
 
-# NOTE: The legacy hand-written `compressed_image_cdr_impl.cc` (and its
+# NOTE: The legacy hand-written `compressed_image_cdr_impl.cpp` (and its
 # STATIC wrapper `iceoryx_inproc_demo_cdr_impl`) has been removed. CDR
 # (de)serialization for sensor::CompressedImage is now provided by
 # `ibmw::schema::sensor_idl_gencode` whose CMakeLists.txt declares
@@ -34,7 +34,7 @@ set_namespace()
 # --- Module static libraries ---
 
 add_library(iceoryx_inproc_demo_publisher_module STATIC
-  managed/publisher_module/publisher_module.cc)
+  managed/publisher_module/publisher_module.cpp)
 
 target_include_directories(iceoryx_inproc_demo_publisher_module
   PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/managed)
@@ -45,7 +45,7 @@ target_link_libraries(iceoryx_inproc_demo_publisher_module
          ibmw::schema::sensor_idl_gencode)
 
 add_library(iceoryx_inproc_demo_subscriber_module STATIC
-  managed/subscriber_module/subscriber_module.cc)
+  managed/subscriber_module/subscriber_module.cpp)
 
 target_include_directories(iceoryx_inproc_demo_subscriber_module
   PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/managed)
@@ -58,7 +58,7 @@ target_link_libraries(iceoryx_inproc_demo_subscriber_module
 # --- App ---
 
 add_executable(iceoryx_inproc_app
-  standalone/pubsub_app/main.cc)
+  standalone/pubsub_app/main.cpp)
 
 target_include_directories(iceoryx_inproc_app PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/managed)

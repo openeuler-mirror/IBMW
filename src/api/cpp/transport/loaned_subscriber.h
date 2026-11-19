@@ -31,7 +31,7 @@
 // The wrapper is intentionally driver-agnostic: it talks only to
 // ReceiverRef, whose vtable is filled by ReceiverAccess and ultimately
 // routes to the dispatcher's AttachLoaned op (see
-// transport_driver_dispatcher_ops.cc). A driver that cannot deliver
+// transport_driver_dispatcher_ops.cpp). A driver that cannot deliver
 // zero-copy receive for the topic causes Attach() to return false. The API
 // does not silently replace zero-copy delivery with OnMessage.
 //

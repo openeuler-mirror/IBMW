@@ -83,11 +83,11 @@ module pubsub_demo {
 
 | 生成（自动） | 你自己写 |
 |-------------------|-----------|
-| `CMakeLists.txt` —— 带 DDS 链接的构建系统 | `publisher_module.cc` —— publish 逻辑（timer、消息构造） |
-| `cfg/pubsub_app.yaml` —— App 模式配置（含 DDS driver） | `subscriber_module.cc` —— 接收回调逻辑 |
+| `CMakeLists.txt` —— 带 DDS 链接的构建系统 | `publisher_module.cpp` —— publish 逻辑（timer、消息构造） |
+| `cfg/pubsub_app.yaml` —— App 模式配置（含 DDS driver） | `subscriber_module.cpp` —— 接收回调逻辑 |
 | `cfg/*_pkg.yaml` —— Pkg 模式配置 | `publisher_module.h`、`subscriber_module.h` —— 头文件 |
-| `src/pubsub_app/main.cc` —— App 入口 | |
-| `src/*_pkg/pkg_main.cc` —— Pkg 加载器 | |
+| `src/pubsub_app/main.cpp` —— App 入口 | |
+| `src/*_pkg/pkg_main.cpp` —— Pkg 加载器 | |
 | DDS 类型桥接头文件（引用外部 IDL target） | |
 
 ### 生成、构建、运行

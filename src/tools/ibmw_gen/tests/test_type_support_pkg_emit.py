@@ -61,13 +61,13 @@ class TestTypeSupportPkgEmit(unittest.TestCase):
         self._assert_schema_v1_exports(source)
 
         cmake = generate_cmake(project)
-        self.assertIn("SRCS src/pubsub_pkg/pkg_main.cc", cmake)
+        self.assertIn("SRCS src/pubsub_pkg/pkg_main.cpp", cmake)
         self.assertNotIn(
-            "SRCS src/pubsub_pkg/pkg_main.cc "
-            "src/pubsub_pkg/type_support_pkg_main.cc", cmake)
+            "SRCS src/pubsub_pkg/pkg_main.cpp "
+            "src/pubsub_pkg/type_support_pkg_main.cpp", cmake)
         self.assertIn(
             "add_library(pubsub_pkg_ts SHARED\n"
-            "  src/pubsub_pkg/type_support_pkg_main.cc)", cmake)
+            "  src/pubsub_pkg/type_support_pkg_main.cpp)", cmake)
         self.assertIn("ibmw::api::dds_type_support", cmake)
         self.assertIn("install(TARGETS pubsub_pkg_ts", cmake)
         self._assert_framework_owned_ts_link(cmake)
@@ -194,7 +194,7 @@ class TestTypeSupportPkgEmit(unittest.TestCase):
         generated = generate_type_support_package_sources(project)
         self.assertEqual(len(generated), 1)
         self.assertEqual(
-            generated[0][0], "src/mixed_pkg/type_support_pkg_main.cc")
+            generated[0][0], "src/mixed_pkg/type_support_pkg_main.cpp")
         source = generated[0][1]
         self.assertEqual(source.count("GetDdsMessageTypeSupportByName<"), 1)
         self.assertEqual(source.count("GetRos2MessageTypeSupport<"), 1)
@@ -203,13 +203,13 @@ class TestTypeSupportPkgEmit(unittest.TestCase):
         self._assert_schema_v1_exports(source)
 
         cmake = generate_cmake(project)
-        self.assertIn("SRCS src/mixed_pkg/pkg_main.cc", cmake)
+        self.assertIn("SRCS src/mixed_pkg/pkg_main.cpp", cmake)
         self.assertIn(
             "add_library(mixed_pkg_ts SHARED\n"
-            "  src/mixed_pkg/type_support_pkg_main.cc)", cmake)
+            "  src/mixed_pkg/type_support_pkg_main.cpp)", cmake)
         self._assert_framework_owned_ts_link(cmake)
         self.assertNotIn(
-            "SRCS src/mixed_pkg/pkg_main.cc src/json_type_support_pkg_main.cc",
+            "SRCS src/mixed_pkg/pkg_main.cpp src/json_type_support_pkg_main.cpp",
             cmake)
 
     def _assert_framework_owned_typesupport(self, generated: str) -> None:

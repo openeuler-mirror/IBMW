@@ -72,7 +72,7 @@ def gen_h_file(module_str, services, idl_file_stem, idl_gencode_path):
 
     # Include the IDL gencode type definitions in the public RPC header.
     # CdrAux.ipp contains non-inline FastCDR specializations, so it must stay in
-    # the generated .cc to avoid duplicate symbols in every including TU.
+    # the generated .cpp to avoid duplicate symbols in every including TU.
     idl_include = f'#include "{idl_file_stem}.hpp"'
 
     # Build service class declarations

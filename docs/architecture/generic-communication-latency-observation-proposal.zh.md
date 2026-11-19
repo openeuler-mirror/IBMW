@@ -365,7 +365,7 @@ Driver OnMessage/on_data_available
   -> MessageHandlerWrapper wrapper
   -> subscribe filter -> CheckMsg/deserialize/cache
   -> final C callback invoker
-     (transport_driver_dispatcher_ops.cc callback wrapper)
+     (transport_driver_dispatcher_ops.cpp callback wrapper)
 ```
 
 当前受控同步路径通过 40-byte fixed-width callback invocation envelope 将 enter/exit hook 显式传到最终业务 callback，并验证顺序为 `filter -> callback_enter -> business callback -> callback_exit`。该结论不覆盖 API 层异步 executor；若 `context.h` Dispatch 后才进入用户 callback，当前 wrapper 仍不能称为最终 callback。首个 P0a-core 排除异步 filter、executor、多 handler 和多 Driver；这些路径须纳入独立 patch surface 和 capability，未证明时只能 `stage_only`。

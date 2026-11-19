@@ -71,15 +71,15 @@ class TransportSpec:
     # module_gen._gen_publisher_unified / _gen_subscriber_unified / ...
     #
     # When present, the generator prefers these over emit_module so
-    # user-facing <module>.{h,cc} stays transport-agnostic (R1/R2/R3/
+    # user-facing <module>.{h,cpp} stays transport-agnostic (R1/R2/R3/
     # R9/R11) and transport-specific details move into the generated
-    # <module>_typesupport.inc.{h,cc}.
+    # <module>_typesupport.inc.{h,cpp}.
     #
     # emit_publisher_typesupport: called for (type='publisher',
     #   transport=self.name). Returns a dict with keys:
     #     * "msg_type_cpp"       - e.g. "ibmw::protocols::example::HelloMsg"
     #     * "inc_h_content"      - full text for <module>_typesupport.inc.h
-    #     * "inc_cc_content"     - full text for <module>_typesupport.inc.cc
+    #     * "inc_cc_content"     - full text for <module>_typesupport.inc.cpp
     #     * "register_call"      - C++ expression injected in Setup() to
     #                              publish-side register (e.g.
     #                              "access_->RegisterSendType()")
@@ -98,7 +98,7 @@ class TransportSpec:
     #     * "inc_h_content"      - full text for <module>_typesupport.inc.h
     #                              (transport includes + IBMW_TS_RECEIVER_*
     #                              macros)
-    #     * "inc_cc_content"     - full text for <module>_typesupport.inc.cc
+    #     * "inc_cc_content"     - full text for <module>_typesupport.inc.cpp
     #                              (empty stub today; reserved for future
     #                              transport-specific TU code)
     #   OR returns None to defer to the legacy emit_module path.
@@ -120,7 +120,7 @@ class TransportSpec:
     #     * "inc_h_content"      - full text for <module>_typesupport.inc.h
     #                              (transport includes + IBMW_TS_LOANED_SUB_*
     #                              macros)
-    #     * "inc_cc_content"     - full text for <module>_typesupport.inc.cc
+    #     * "inc_cc_content"     - full text for <module>_typesupport.inc.cpp
     #                              (default OnMessage impl body — contains
     #                              the `on_message_body` user-code marker)
     #   OR returns None to defer to the legacy emit_module path.
@@ -143,14 +143,14 @@ class TransportSpec:
     #     * "inc_h_content"      - full text for <module>_typesupport.inc.h
     #                              (public TypeSupport binding + the seven
     #                              IBMW_TS_LOANED_PUB_* macros below)
-    #     * "inc_cc_content"     - full text for <module>_typesupport.inc.cc
+    #     * "inc_cc_content"     - full text for <module>_typesupport.inc.cpp
     #                              (today: namespace stub + populate marker
     #                              comment; reserved for future out-of-line
     #                              transport TU code)
     #   OR returns None to defer to the legacy emit_module path.
     #
     # Plugin contract — the inc.h MUST `#define` all seven macros below.
-    # User-facing <module>.{h,cc} only references these macros; it never
+    # User-facing <module>.{h,cpp} only references these macros; it never
     # names a transport/driver type directly (R1/R2/R3/R9/R11).
     #
     #   * IBMW_TS_LOANED_PUB_MSG_TYPE
@@ -187,13 +187,13 @@ class TransportSpec:
     #                          (transport includes + IBMW_TS_RPC_SERVER_*
     #                          macros: SETUP(core_expr), HANDLER_DECL,
     #                          HANDLER_IMPL(name))
-    #     * "inc_cc_content" - full text for <module>_typesupport.inc.cc
+    #     * "inc_cc_content" - full text for <module>_typesupport.inc.cpp
     #                          (out-of-line handler bodies)
     #   OR returns None to defer to the legacy emit_module path
     #   (e.g. ROS2 skeleton fallback when ros2_service is absent).
     #
     # Plugin contract — the inc.h MUST `#define` the following macros so
-    # the user-facing <module>.{h,cc} stays transport-agnostic
+    # the user-facing <module>.{h,cpp} stays transport-agnostic
     # (R1/R2/R3/R9/R11):
     #
     #   * IBMW_TS_RPC_SERVER_SETUP(core_expr)
@@ -206,7 +206,7 @@ class TransportSpec:
     #         handler signature(s). Transport-specific request/response
     #         types are absorbed inside the macro expansion.
     #   * IBMW_TS_RPC_SERVER_HANDLER_IMPL(name)
-    #         expands at namespace scope in <module>.cc to provide the
+    #         expands at namespace scope in <module>.cpp to provide the
     #         out-of-line handler body. `name` is the C++ class name.
     emit_rpc_server_typesupport: AnyCallable | None = None
 
@@ -219,10 +219,10 @@ class TransportSpec:
     #                          Transport private-member declarations
     #                          (client handle, executor binding) live in
     #                          the same macro expansion.
-    #     * "inc_cc_content" - inc.cc with IBMW_TS_RPC_CLIENT_LOOP_IMPL(name)
+    #     * "inc_cc_content" - inc.cpp with IBMW_TS_RPC_CLIENT_LOOP_IMPL(name)
     #                          out-of-line definition. The macro absorbs
     #                          the coroutine-vs-thread divergence so the
-    #                          user-facing .cc only writes
+    #                          user-facing .cpp only writes
     #                          `IBMW_TS_RPC_CLIENT_LOOP_IMPL(MyClient)`.
     #   OR returns None to defer to legacy emit_module.
     #
@@ -234,7 +234,7 @@ class TransportSpec:
     #         signature. Plugin chooses access level via the macro
     #         expansion site comment.
     #   * IBMW_TS_RPC_CLIENT_LOOP_IMPL(name)
-    #         expands at namespace scope in <module>.cc. Body composes
+    #         expands at namespace scope in <module>.cpp. Body composes
     #         the request, calls the transport client primitive
     #         (DDS: co_await client->call_async; ROS2/JSON:
     #         client.SyncCall + sleep), and logs the response.

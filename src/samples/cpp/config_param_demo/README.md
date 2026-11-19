@@ -44,10 +44,10 @@ This demo can also be generated using `ibmw-gen` from the
 
 | Generated (auto) | You write |
 |-------------------|-----------|
-| `CMakeLists.txt` -- build system | `parameter_module.cc` -- parameter get/set logic |
+| `CMakeLists.txt` -- build system | `parameter_module.cpp` -- parameter get/set logic |
 | `cfg/config_param_app.yaml` -- App config with executor | `parameter_module.h` -- module header |
 | `cfg/parameter_module_pkg.yaml` -- Pkg-mode config | |
-| `src/config_param_app/main.cc`, `src/parameter_module_pkg/pkg_main.cc` | |
+| `src/config_param_app/main.cpp`, `src/parameter_module_pkg/pkg_main.cpp` | |
 
 ### Key YAML features
 

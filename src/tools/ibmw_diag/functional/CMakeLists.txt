@@ -21,19 +21,19 @@ if(NOT UNIX)
 endif()
 find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
 
-add_library(ibmw_diag_functional_types SHARED ../fixtures/type_support.cc)
+add_library(ibmw_diag_functional_types SHARED ../fixtures/type_support.cpp)
 target_link_libraries(ibmw_diag_functional_types PRIVATE
   ibmw::api::cpp ibmw::api::type_support nlohmann_json::nlohmann_json)
 add_werror(ibmw_diag_functional_types)
 
-add_executable(ibmw_diag_runtime_fixture ../fixtures/runtime_server.cc)
+add_executable(ibmw_diag_runtime_fixture ../fixtures/runtime_server.cpp)
 target_link_libraries(ibmw_diag_runtime_fixture PRIVATE ibmw::core::engine)
 add_werror(ibmw_diag_runtime_fixture)
-add_executable(ibmw_diag_lifecycle_fixture ../fixtures/lifecycle_server.cc)
+add_executable(ibmw_diag_lifecycle_fixture ../fixtures/lifecycle_server.cpp)
 target_link_libraries(ibmw_diag_lifecycle_fixture PRIVATE ibmw::core::engine)
 add_werror(ibmw_diag_lifecycle_fixture)
 
-add_executable(ibmw_diag_typed_fixture ../fixtures/typed_runtime.cc)
+add_executable(ibmw_diag_typed_fixture ../fixtures/typed_runtime.cpp)
 target_link_libraries(ibmw_diag_typed_fixture PRIVATE ibmw::core::engine)
 add_werror(ibmw_diag_typed_fixture)
 
@@ -70,10 +70,10 @@ add_custom_target(check_ibmw_diag_functional
   USES_TERMINAL)
 
 # Faults at the actual DNS and HTTP wire boundaries, never an ExecuteCall mock.
-add_library(ibmw_diag_slow_dns SHARED ../fixtures/slow_dns.cc)
+add_library(ibmw_diag_slow_dns SHARED ../fixtures/slow_dns.cpp)
 target_link_libraries(ibmw_diag_slow_dns PRIVATE ${CMAKE_DL_LIBS})
 add_werror(ibmw_diag_slow_dns)
-add_executable(ibmw_diag_http_discovery_probe ../fixtures/http_discovery_probe.cc)
+add_executable(ibmw_diag_http_discovery_probe ../fixtures/http_discovery_probe.cpp)
 target_link_libraries(ibmw_diag_http_discovery_probe PRIVATE ibmw::core::engine)
 add_werror(ibmw_diag_http_discovery_probe)
 add_dependencies(ibmw_diag_functional ibmw_diag_slow_dns ibmw_diag_http_discovery_probe)

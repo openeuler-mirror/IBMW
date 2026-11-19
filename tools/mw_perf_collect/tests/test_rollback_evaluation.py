@@ -77,7 +77,7 @@ def _dependency_fixture(tmp_path):
     for name in ("backward", "googletest"):
         source = base / f"{name}-src"; source.mkdir()
         (source / "CMakeLists.txt").write_text(f"project({name})\n")
-        (source / f"{name}.cc").write_text(f"// {name}\n")
+        (source / f"{name}.cpp").write_text(f"// {name}\n")
     cache = {"FETCHCONTENT_BASE_DIR": {"value": str(base)}}
     return base, cache
 
@@ -141,16 +141,16 @@ def test_dependency_inventory_rejects_missing_or_symlinked_authority(tmp_path, c
 def test_dependency_fd_traversal_rejects_entry_replaced_after_lstat(tmp_path, monkeypatch):
     base, _cache = _dependency_fixture(tmp_path)
     source = base / "backward-src"
-    victim = source / "backward.cc"
-    outside = tmp_path / "outside.cc"; outside.write_text("outside\n")
+    victim = source / "backward.cpp"
+    outside = tmp_path / "outside.cpp"; outside.write_text("outside\n")
     real_open = rollback.os.open
     replaced = False
 
     def racing_open(path, flags, mode=0o777, *, dir_fd=None):
         nonlocal replaced
-        if path == "backward.cc" and dir_fd is not None and not replaced:
+        if path == "backward.cpp" and dir_fd is not None and not replaced:
             replaced = True
-            victim.rename(source / "original.cc")
+            victim.rename(source / "original.cpp")
             victim.symlink_to(outside)
         return real_open(path, flags, mode, dir_fd=dir_fd)
 
@@ -197,7 +197,7 @@ def test_dependency_aggregate_exhaustion_stops_second_tree_scan(
         nonlocal first_file_stats, first_tree_complete, second_tree_stats
         if first_tree_complete:
             second_tree_stats += 1
-        if path == "backward.cc":
+        if path == "backward.cpp":
             first_file_stats += 1
             first_tree_complete = first_file_stats == 2
         return real_stat(path, *args, **kwargs)
@@ -265,7 +265,7 @@ def test_dependency_cache_rejects_forged_alternate_staged_copy(tmp_path):
 
 def test_dependency_source_mutation_is_rejected_by_aggregate_control(tmp_path):
     control = _staged_dependency_control(tmp_path)
-    Path(control["dependencies"][0]["staged_source"], "backward.cc").write_text("mutated\n")
+    Path(control["dependencies"][0]["staged_source"], "backward.cpp").write_text("mutated\n")
     control["dependencies"][0]["identity"]["staged_after_build"] = \
         rollback._external_source_identity(Path(control["dependencies"][0]["staged_source"]))
     control["aggregate_identity"]["staged_after_build"] = rollback._aggregate_dependency_identity(
@@ -278,7 +278,7 @@ def test_dependency_source_mutation_is_rejected_by_aggregate_control(tmp_path):
 def test_dependency_permission_mutation_is_rejected(tmp_path, kind):
     control = _staged_dependency_control(tmp_path)
     source = Path(control["dependencies"][0]["staged_source"])
-    target = source / ("backward.cc" if kind == "file" else ".")
+    target = source / ("backward.cpp" if kind == "file" else ".")
     target.chmod(0o600 if kind == "file" else 0o700)
     changed = rollback._external_source_identity(source)
     assert changed["tree_sha256"] != control["dependencies"][0]["identity"][
@@ -712,21 +712,21 @@ def _strict_compile_fixture(tmp_path):
 
 def test_compile_inventory_accepts_required_sources():
     inventory = rollback.parse_compile_inventory(_compile([
-        {"file": "/src/dds_transport_driver.cc", "arguments": ["c++", "-c"]},
-        {"file": "/src/dds_managed_exact_candidate.cc", "command": "c++ -c candidate"},
+        {"file": "/src/dds_transport_driver.cpp", "arguments": ["c++", "-c"]},
+        {"file": "/src/dds_managed_exact_candidate.cpp", "command": "c++ -c candidate"},
     ]))
     assert inventory["record_count"] == 2
     assert len(inventory["content_sha256"]) == 64
 
 
 @pytest.mark.parametrize("record,error", [
-    ({"file": "/repo/src/extensions/transport/dds_ext/dds_comm_trace.cc", "command": "c++ -c"}, "forbidden trace source"),
-    ({"file": "/repo/src/core/observability/comm_trace.cc", "command": "c++ -c"}, "forbidden trace source"),
-    ({"file": "/src/dds_transport_driver.cc", "command": "c++ -DIBMW_ENABLE_COMM_TRACE=1"}, "trace enable token"),
-    ({"file": "/src/dds_transport_driver.cc", "arguments": ["c++", "-DIBMW_ENABLE_COMM_TRACE"]}, "trace enable token"),
+    ({"file": "/repo/src/extensions/transport/dds_ext/dds_comm_trace.cpp", "command": "c++ -c"}, "forbidden trace source"),
+    ({"file": "/repo/src/core/observability/comm_trace.cpp", "command": "c++ -c"}, "forbidden trace source"),
+    ({"file": "/src/dds_transport_driver.cpp", "command": "c++ -DIBMW_ENABLE_COMM_TRACE=1"}, "trace enable token"),
+    ({"file": "/src/dds_transport_driver.cpp", "arguments": ["c++", "-DIBMW_ENABLE_COMM_TRACE"]}, "trace enable token"),
 ])
 def test_compile_inventory_rejects_trace_material(record, error):
-    records = [record, {"file": "/src/dds_managed_exact_candidate.cc", "command": "c++ -c"}]
+    records = [record, {"file": "/src/dds_managed_exact_candidate.cpp", "command": "c++ -c"}]
     with pytest.raises(RuntimeError, match=error):
         rollback.parse_compile_inventory(_compile(records))
 
@@ -734,7 +734,7 @@ def test_compile_inventory_rejects_trace_material(record, error):
 def test_compile_inventory_rejects_missing_required_source():
     with pytest.raises(RuntimeError, match="omit required"):
         rollback.parse_compile_inventory(_compile([
-            {"file": "/src/dds_transport_driver.cc", "command": "c++ -c"}]))
+            {"file": "/src/dds_transport_driver.cpp", "command": "c++ -c"}]))
 
 
 def test_nm_parser_extracts_demangled_symbol_portion():
@@ -752,7 +752,7 @@ def test_compile_inventory_resolves_relative_files_and_checks_target_dirs(tmp_pa
     extension = source / "src/extensions/transport/dds_ext"
     extension.mkdir(parents=True)
     build.mkdir()
-    for name in ("dds_transport_driver.cc", "dds_managed_exact_candidate.cc"):
+    for name in ("dds_transport_driver.cpp", "dds_managed_exact_candidate.cpp"):
         (extension / name).write_text("// source\n")
     driver_output = build / "src/CMakeFiles/ibmw_dds_extension.dir/driver.o"
     candidate_output = build / "src/CMakeFiles/ibmw_dds_trace_off_business_roundtrip.dir/main.o"
@@ -761,16 +761,16 @@ def test_compile_inventory_resolves_relative_files_and_checks_target_dirs(tmp_pa
     driver_output.write_bytes(b"object")
     candidate_output.write_bytes(b"object")
     records = [
-        {"directory": str(extension), "file": "dds_transport_driver.cc",
-         "arguments": ["c++", "-c", "dds_transport_driver.cc", "-o",
+        {"directory": str(extension), "file": "dds_transport_driver.cpp",
+         "arguments": ["c++", "-c", "dds_transport_driver.cpp", "-o",
                        str(driver_output)]},
-        {"directory": str(extension), "file": "dds_managed_exact_candidate.cc",
-         "command": f"c++ -c dds_managed_exact_candidate.cc -o {candidate_output}"},
+        {"directory": str(extension), "file": "dds_managed_exact_candidate.cpp",
+         "command": f"c++ -c dds_managed_exact_candidate.cpp -o {candidate_output}"},
     ]
     result = rollback.parse_compile_inventory(_compile(records), source, build)
     assert set(result["sources"]) == {
-        "src/extensions/transport/dds_ext/dds_transport_driver.cc",
-        "src/extensions/transport/dds_ext/dds_managed_exact_candidate.cc"}
+        "src/extensions/transport/dds_ext/dds_transport_driver.cpp",
+        "src/extensions/transport/dds_ext/dds_managed_exact_candidate.cpp"}
     assert all(len(item["command_sha256"]) == 64 for item in result["records"])
     assert {item["target"] for item in result["records"]} == rollback._REGISTERED_TARGETS
     assert result["registered_records"]["record_count"] == 2
@@ -825,7 +825,7 @@ def test_compile_inventory_rejects_required_output_outside_build(tmp_path):
 
 def test_compile_inventory_rejects_arbitrary_output_outside_build(tmp_path):
     source, build, records = _strict_compile_fixture(tmp_path)
-    ordinary = source / "src/ordinary.cc"; ordinary.write_text("// source\n")
+    ordinary = source / "src/ordinary.cpp"; ordinary.write_text("// source\n")
     outside = tmp_path / "outside.o"
     records.append({"directory": str(build), "file": str(ordinary),
                     "arguments": ["c++", "-c", str(ordinary), "-o", str(outside)]})
@@ -890,7 +890,7 @@ def test_compile_inventory_rejects_symlink_source_alias(tmp_path):
     extension = source / "src/extensions/transport/dds_ext"
     alias = source / "source-alias"
     alias.symlink_to(extension, target_is_directory=True)
-    records[0]["file"] = str(alias / "dds_transport_driver.cc")
+    records[0]["file"] = str(alias / "dds_transport_driver.cpp")
     with pytest.raises(RuntimeError, match="source uses a symlink alias"):
         rollback.parse_compile_inventory(_compile(records), source, build)
 
@@ -1052,7 +1052,7 @@ def test_ninja_link_closure_captures_path_free_authority_and_response_file(tmp_p
 
 
 @pytest.mark.parametrize("commands", [
-    ["/usr/bin/c++ -c input.cc -o CMakeFiles/example.dir/input.o"],
+    ["/usr/bin/c++ -c input.cpp -o CMakeFiles/example.dir/input.o"],
     ["/usr/bin/c++ input.o -o audited", "/usr/bin/c++ input.o -o audited"],
     ["/usr/bin/c++ input.o -o different"],
 ], ids=["zero", "multiple", "mismatched"])
@@ -1071,7 +1071,7 @@ def test_ninja_final_link_command_skips_external_dependency_working_directory(tm
     dependency.mkdir(parents=True)
     expected = build / "audited"
     commands = (
-        f"cd {dependency} && /usr/bin/c++ -c input.cc -o CMakeFiles/dependency.dir/input.o\n"
+        f"cd {dependency} && /usr/bin/c++ -c input.cpp -o CMakeFiles/dependency.dir/input.o\n"
         f"cd {build} && /usr/bin/c++ input.o -o {expected}\n"
     )
     tokens, directory = rollback._ninja_link_command(
@@ -1105,7 +1105,7 @@ def test_ninja_final_link_command_rejects_multiple_matches_with_dependency_comma
     dependency.mkdir(parents=True)
     expected = build / "audited"
     commands = (
-        f"cd {dependency} && /usr/bin/c++ -c input.cc -o dependency.o\n"
+        f"cd {dependency} && /usr/bin/c++ -c input.cpp -o dependency.o\n"
         f"/usr/bin/c++ one.o -o {expected}\n"
         f"/usr/bin/c++ two.o -o {expected}\n"
     )
@@ -1146,14 +1146,14 @@ def test_ninja_link_closure_rejects_authority_mutation_during_export(tmp_path, m
 def test_link_closure_accepts_real_cmake_ninja_fixture(tmp_path):
     source = tmp_path / "source"; source.mkdir()
     build = tmp_path / "build"
-    (source / "extension.cc").write_text("extern \"C\" int extension() { return 1; }\n")
-    (source / "main.cc").write_text("int main() { return 0; }\n")
+    (source / "extension.cpp").write_text("extern \"C\" int extension() { return 1; }\n")
+    (source / "main.cpp").write_text("int main() { return 0; }\n")
     (source / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.16)\n"
         "project(rollback_ninja LANGUAGES CXX)\n"
-        "add_library(ibmw_dds_extension SHARED extension.cc)\n"
+        "add_library(ibmw_dds_extension SHARED extension.cpp)\n"
         "set_target_properties(ibmw_dds_extension PROPERTIES OUTPUT_NAME ibmw_dds_transport)\n"
-        "add_executable(ibmw_dds_trace_off_business_roundtrip main.cc)\n")
+        "add_executable(ibmw_dds_trace_off_business_roundtrip main.cpp)\n")
     subprocess.run(["cmake", "-S", str(source), "-B", str(build), "-G", "Ninja"],
                    check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     subprocess.run(["cmake", "--build", str(build)], check=True,
@@ -1914,7 +1914,7 @@ def test_tar_rejects_canonical_build_plan_mutation_with_updated_manifests(
         if mutation == "extra":
             plan["arbitrary"] = "canonical rewrite"
         elif mutation == "absolute":
-            plan["compile"]["records"][0]["source"] = "/host/source.cc"
+            plan["compile"]["records"][0]["source"] = "/host/source.cpp"
         else:
             plan["compile"]["records"][0]["output"] = "obj/../escape.o"
         path.write_bytes(core._canonical_json_bytes(plan, newline=True))
@@ -1952,7 +1952,7 @@ def test_tar_rejects_coherent_build_plan_compile_rewrite(tmp_path, monkeypatch):
         path = payload / "build_plan.json"
         plan = json.loads(path.read_bytes())
         forged_records = json.loads(json.dumps(plan["compile"]["records"]))
-        forged_records[0]["source"] = "forged/driver.cc"
+        forged_records[0]["source"] = "forged/driver.cpp"
         forged_records[0]["output"] = "forged/driver.o"
         plan["compile"] = {"records": forged_records,
             "record_count": 2, "content_sha256": "0" * 64}

@@ -33,9 +33,9 @@ Stop succeeded.
 
 | 文件 | 说明 |
 |------|------|
-| `managed/helloworld_module/helloworld_module.cc` | Module 实现 |
-| `standalone/helloworld_app.cc` | App 模式入口 |
-| `package/helloworld_pkg.cc` | Pkg 模式 package loader |
+| `managed/helloworld_module/helloworld_module.cpp` | Module 实现 |
+| `standalone/helloworld_app.cpp` | App 模式入口 |
+| `package/helloworld_pkg.cpp` | Pkg 模式 package loader |
 | `config/linux/bin/cfg/examples_cpp_helloworld_cfg.yaml` | Pkg 模式配置 |
 | `config/linux/bin/cfg/examples_cpp_helloworld_app_mode_cfg.yaml` | App 模式配置 |
 
@@ -57,13 +57,13 @@ Stop succeeded.
 
 | 自动生成 | 你来写 |
 |----------|--------|
-| `CMakeLists.txt` —— 构建系统 | `hello_world_module.cc` —— module 业务逻辑 |
+| `CMakeLists.txt` —— 构建系统 | `hello_world_module.cpp` —— module 业务逻辑 |
 | `cfg/helloworld_app.yaml` —— App 模式配置 | `hello_world_module.h` —— module 头文件 |
 | `cfg/hello_world_module_pkg.yaml` —— Pkg 模式配置 | |
-| `src/helloworld_app/main.cc` —— App 入口 | |
-| `src/hello_world_module_pkg/pkg_main.cc` —— Pkg loader | |
+| `src/helloworld_app/main.cpp` —— App 入口 | |
+| `src/hello_world_module_pkg/pkg_main.cpp` —— Pkg loader | |
 
-module 的 `.h` / `.cc` 只在首次生成、带 TODO 标记。后续再跑时 ibmw-gen 会
+module 的 `.h` / `.cpp` 只在首次生成、带 TODO 标记。后续再跑时 ibmw-gen 会
 **跳过**它们以保留你的修改。
 
 ### 生成、构建、运行

@@ -26,13 +26,13 @@ set(CUR_TARGET_ALIAS_NAME ${CUR_SUPERIOR_NAMESPACE}::${CUR_DIR})
 file(GLOB_RECURSE head_files ${CMAKE_CURRENT_SOURCE_DIR}/*.h)
 # Shared by the two TypeSupport package loaders; not part of the installed API.
 list(FILTER head_files EXCLUDE REGEX "/type_support_package_validation\\.h$")
-file(GLOB_RECURSE test_files ${CMAKE_CURRENT_SOURCE_DIR}/*_test.cc)
+file(GLOB_RECURSE test_files ${CMAKE_CURRENT_SOURCE_DIR}/*_test.cpp)
 
 # Add target
 add_library(${CUR_TARGET_NAME} INTERFACE)
 add_library(${CUR_TARGET_ALIAS_NAME} ALIAS ${CUR_TARGET_NAME})
 
-add_library(ibmw_extension_support STATIC type_support_package_loader.cc)
+add_library(ibmw_extension_support STATIC type_support_package_loader.cpp)
 add_library(ibmw::core::extension_support ALIAS ibmw_extension_support)
 set_target_properties(ibmw_extension_support PROPERTIES
                       POSITION_INDEPENDENT_CODE ON)

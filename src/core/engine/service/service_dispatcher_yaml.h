@@ -14,8 +14,8 @@
  */
 
 // YAML convert<> specialization for ServiceDispatcher::Options.
-// Shared between service_dispatcher.cc and
-// service_dispatcher_yaml_and_filters.cc.
+// Shared between service_dispatcher.cpp and
+// service_dispatcher_yaml_and_filters.cpp.
 
 #pragma once
 

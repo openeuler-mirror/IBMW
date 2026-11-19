@@ -41,19 +41,19 @@ find_package(ibmw 0.1.0 REQUIRED)
 find_package(example_ros2 REQUIRED)
 
 ibmw_add_module(rpc_server_module
-  SRCS src/rpc_server_module/rpc_server_module.cc
+  SRCS src/rpc_server_module/rpc_server_module.cpp
   DEPS ibmw::extensions::ros2_types example_ros2::example_ros2__rosidl_generator_cpp ibmw::schema::example_ros2_ibmw_rpc_gencode)
 
 ibmw_add_module(rpc_client_module
-  SRCS src/rpc_client_module/rpc_client_module.cc
+  SRCS src/rpc_client_module/rpc_client_module.cpp
   DEPS ibmw::extensions::ros2_types example_ros2::example_ros2__rosidl_generator_cpp ibmw::schema::example_ros2_ibmw_rpc_gencode)
 
 ibmw_add_pkg(ros2_rpc_pkg
-  SRCS src/ros2_rpc_pkg/pkg_main.cc
+  SRCS src/ros2_rpc_pkg/pkg_main.cpp
   MODULES rpc_server_module rpc_client_module)
 
 add_library(ros2_rpc_pkg_ts SHARED
-  src/ros2_rpc_pkg/type_support_pkg_main.cc)
+  src/ros2_rpc_pkg/type_support_pkg_main.cpp)
 target_include_directories(ros2_rpc_pkg_ts PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -69,7 +69,7 @@ install(TARGETS ros2_rpc_pkg_ts
   RUNTIME DESTINATION bin)
 
 ibmw_add_app(ros2_rpc_app
-  SRCS src/ros2_rpc_app/main.cc
+  SRCS src/ros2_rpc_app/main.cpp
   MODULES rpc_server_module rpc_client_module)
 
 # --------------------------------------------------------------------------

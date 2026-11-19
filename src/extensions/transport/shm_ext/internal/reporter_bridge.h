@@ -19,8 +19,8 @@
 #include <string_view>
 
 // Reporter V1 bridge of the shm transport (see internal/reporter_sidecar.h for
-// the slots). reporter_bridge.cc with IBMW_ENABLE_REPORTER_V1, else the no-op
-// reporter_bridge_stub.cc. All state is opaque here so the public headers do
+// the slots). reporter_bridge.cpp with IBMW_ENABLE_REPORTER_V1, else the no-op
+// reporter_bridge_stub.cpp. All state is opaque here so the public headers do
 // not depend on the build switch.
 namespace ibmw::runtime::core::transport {
 struct TransportInfo;

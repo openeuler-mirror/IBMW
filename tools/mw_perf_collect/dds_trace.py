@@ -38,11 +38,11 @@ ZERO_GUID = b"\0" * 16
 HOOK_BOUNDARY_CATALOG = [
     {"logical_boundary": "publish_write",
      "production_function": "DdsTransportDriver::SendNonPlainType",
-     "source_path": "src/extensions/transport/dds_ext/dds_transport_driver.cc",
+     "source_path": "src/extensions/transport/dds_ext/dds_transport_driver.cpp",
      "source_binding": "trusted_contract_declaration"},
     {"logical_boundary": "take_receive",
      "production_function": "DdsTransportDriver::DdsDataReaderListener::HandleNonPlainType",
-     "source_path": "src/extensions/transport/dds_ext/dds_transport_driver.cc",
+     "source_path": "src/extensions/transport/dds_ext/dds_transport_driver.cpp",
      "source_binding": "trusted_contract_declaration"},
     {"logical_boundary": "sync_dispatch",
      "production_function": "MessageHandlerTool::DoMessageCallbackWithInvoker",
@@ -50,7 +50,7 @@ HOOK_BOUNDARY_CATALOG = [
      "source_binding": "trusted_contract_declaration"},
     {"logical_boundary": "final_callback_invocation",
      "production_function": "InvokeFinalMessageCallback",
-     "source_path": "src/core/engine/transport/transport_driver_dispatcher_ops.cc",
+     "source_path": "src/core/engine/transport/transport_driver_dispatcher_ops.cpp",
      "source_binding": "trusted_contract_declaration"},
 ]
 

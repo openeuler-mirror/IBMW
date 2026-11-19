@@ -193,7 +193,7 @@ class UserCodeRegionTest(unittest.TestCase):
         snippet = "        if (true) {\n          msg_count_++;\n        }\n"
         _, files = _generate(_with_user_code(_load(path), "PublisherModule",
                                              {"publish_body": snippet}))
-        text = files["src/publisher_module/publisher_module.cc"]
+        text = files["src/publisher_module/publisher_module.cpp"]
         expected = textwrap.dedent("""\
             // IBMW: user code begin (publish_body)
             if (true) {
@@ -205,7 +205,7 @@ class UserCodeRegionTest(unittest.TestCase):
 
     def test_absent_user_code_keeps_default_regions(self):
         base = self._baseline_files(SAMPLES / "dds_native_demo" / "dds_native_demo.ibmw.yaml")
-        text = base["src/publisher_module/publisher_module.cc"]
+        text = base["src/publisher_module/publisher_module.cpp"]
         self.assertIn("        // IBMW: user code begin (publish_body)\n"
                       "        // TODO: populate msg fields here\n"
                       "        msg_count_++;\n"
@@ -275,7 +275,7 @@ class UserCodeValidationTest(unittest.TestCase):
                                                   {"publish_body": snippet}))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('    msg.data = "say \\"hi\\"\\n";\n',
-                      files["src/publisher_module/publisher_module.cc"])
+                      files["src/publisher_module/publisher_module.cpp"])
 
         data = _with_user_code(_load(self.PUBSUB), "PublisherModule", {"publish_body": snippet})
         data["modules"][0]["topic"] = 'chat"ter'

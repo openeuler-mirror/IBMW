@@ -44,8 +44,8 @@ find_package(SQLite3 REQUIRED)
 
 add_library(
   ${MODULE_TARGET} STATIC
-  managed/play_smoke_subscriber_module.cc
-  generated/play_smoke_subscriber.cc)
+  managed/play_smoke_subscriber_module.cpp
+  generated/play_smoke_subscriber.cpp)
 set_target_properties(${MODULE_TARGET} PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(${MODULE_TARGET} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(
@@ -61,12 +61,12 @@ target_link_libraries(
           example_ros2::example_ros2__rosidl_typesupport_fastrtps_cpp
           example_ros2::example_ros2__rosidl_typesupport_introspection_cpp)
 
-add_library(${PKG_TARGET} SHARED package/play_smoke_pkg_main.cc)
+add_library(${PKG_TARGET} SHARED package/play_smoke_pkg_main.cpp)
 target_include_directories(${PKG_TARGET} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(${PKG_TARGET} PRIVATE ibmw::api::pkg ${MODULE_TARGET})
 set_target_properties(${PKG_TARGET} PROPERTIES OUTPUT_NAME play_smoke_pkg)
 
-add_library(${TS_TARGET} SHARED type_support_pkg_main.cc)
+add_library(${TS_TARGET} SHARED type_support_pkg_main.cpp)
 target_include_directories(${TS_TARGET} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(
   ${TS_TARGET}
@@ -87,12 +87,12 @@ set_target_properties(${TS_TARGET} PROPERTIES OUTPUT_NAME play_smoke_ts)
 # avoiding a runtime dependency on symbols hidden in the extension DSO.
 add_executable(
   ${FIXTURE_TARGET}
-  generate_play_smoke_bags.cc
-  ${PROJECT_SOURCE_DIR}/src/extensions/management/record_playback_ext/mcap_impl.cc
-  ${PROJECT_SOURCE_DIR}/src/extensions/management/record_playback_ext/storage/mcap_storage.cc
-  ${PROJECT_SOURCE_DIR}/src/extensions/management/record_playback_ext/storage/sqlite_storage.cc
-  ${PROJECT_SOURCE_DIR}/src/extensions/management/record_playback_ext/storage/compression_codec.cc
-  ${PROJECT_SOURCE_DIR}/src/extensions/management/record_playback_ext/storage/compression_task_pool.cc)
+  generate_play_smoke_bags.cpp
+  ${PROJECT_SOURCE_DIR}/src/extensions/management/record_playback_ext/mcap_impl.cpp
+  ${PROJECT_SOURCE_DIR}/src/extensions/management/record_playback_ext/storage/mcap_storage.cpp
+  ${PROJECT_SOURCE_DIR}/src/extensions/management/record_playback_ext/storage/sqlite_storage.cpp
+  ${PROJECT_SOURCE_DIR}/src/extensions/management/record_playback_ext/storage/compression_codec.cpp
+  ${PROJECT_SOURCE_DIR}/src/extensions/management/record_playback_ext/storage/compression_task_pool.cpp)
 target_include_directories(
   ${FIXTURE_TARGET}
   PRIVATE ${PROJECT_SOURCE_DIR}/src/extensions/management

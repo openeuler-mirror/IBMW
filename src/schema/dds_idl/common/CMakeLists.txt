@@ -46,7 +46,7 @@ add_library(${CUR_TARGET_ALIAS_NAME}_idl_gencode ALIAS ${CUR_TARGET_NAME}_idl_ge
 if(TARGET ibmw::extensions::dds_types)
   add_library(
     ${CUR_TARGET_NAME}_ts SHARED
-    ${CMAKE_CURRENT_SOURCE_DIR}/type_support_pkg_main.cc)
+    ${CMAKE_CURRENT_SOURCE_DIR}/type_support_pkg_main.cpp)
   add_library(${CUR_TARGET_ALIAS_NAME}_ts ALIAS ${CUR_TARGET_NAME}_ts)
   target_link_libraries(
     ${CUR_TARGET_NAME}_ts

@@ -18,7 +18,7 @@
 # file is reached only in that mode.
 
 add_executable(r8_validation_direct_shm_mixed_api_fail
-  standalone/main.cc)
+  standalone/main.cpp)
 
 target_link_libraries(r8_validation_direct_shm_mixed_api_fail PRIVATE
   ibmw::core::engine

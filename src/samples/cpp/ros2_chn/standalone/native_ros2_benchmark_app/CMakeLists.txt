@@ -27,7 +27,7 @@ add_executable(${CUR_TARGET_NAME})
 add_executable(${CUR_TARGET_ALIAS_NAME} ALIAS ${CUR_TARGET_NAME})
 
 # Set source file of target
-target_sources(${CUR_TARGET_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/main.cc)
+target_sources(${CUR_TARGET_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp)
 
 # Set link libraries of target
 target_link_libraries(

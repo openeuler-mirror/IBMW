@@ -649,7 +649,7 @@ $COLLECTOR report runs/ibmw-core/<run-id>
 
 ### 15.1 shm 版（`shm_retained_loan_e2e`）
 
-自研 shm 传输有同样的 E2E 验证器。`shm_retained_loan_e2e` 编译同一份 `retained_loan_e2e.cc`（定义 `IBMW_RETAINED_E2E_SHM`），负载与 iceoryx 版相同。它直接链接 shm_ext（`libibmw_shm_transport.so`），不需要 RouDi。Reporter V1 的 kind 为 `direct_shm_loan`、`retained_shm_receive`，driver 标签为 `shm`。iceoryx 版目标、helper 与 `assert_metrics.py` 不变。构建：
+自研 shm 传输有同样的 E2E 验证器。`shm_retained_loan_e2e` 编译同一份 `retained_loan_e2e.cpp`（定义 `IBMW_RETAINED_E2E_SHM`），负载与 iceoryx 版相同。它直接链接 shm_ext（`libibmw_shm_transport.so`），不需要 RouDi。Reporter V1 的 kind 为 `direct_shm_loan`、`retained_shm_receive`，driver 标签为 `shm`。iceoryx 版目标、helper 与 `assert_metrics.py` 不变。构建：
 
 ```bash
 cmake -S . -B <build-dir> \

@@ -41,19 +41,19 @@ find_package(ibmw 0.1.0 REQUIRED)
 find_package(example_ros2 REQUIRED)
 
 ibmw_add_module(normal_publisher_module
-  SRCS src/normal_publisher_module/normal_publisher_module.cc
+  SRCS src/normal_publisher_module/normal_publisher_module.cpp
   DEPS ibmw::extensions::ros2_types example_ros2::example_ros2__rosidl_generator_cpp example_ros2::example_ros2__rosidl_typesupport_introspection_cpp)
 
 ibmw_add_module(normal_subscriber_module
-  SRCS src/normal_subscriber_module/normal_subscriber_module.cc
+  SRCS src/normal_subscriber_module/normal_subscriber_module.cpp
   DEPS ibmw::extensions::ros2_types example_ros2::example_ros2__rosidl_generator_cpp example_ros2::example_ros2__rosidl_typesupport_introspection_cpp)
 
 ibmw_add_pkg(ros2_chn_pkg
-  SRCS src/ros2_chn_pkg/pkg_main.cc
+  SRCS src/ros2_chn_pkg/pkg_main.cpp
   MODULES normal_publisher_module normal_subscriber_module)
 
 add_library(ros2_chn_pkg_ts SHARED
-  src/ros2_chn_pkg/type_support_pkg_main.cc)
+  src/ros2_chn_pkg/type_support_pkg_main.cpp)
 target_include_directories(ros2_chn_pkg_ts PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -69,7 +69,7 @@ install(TARGETS ros2_chn_pkg_ts
   RUNTIME DESTINATION bin)
 
 ibmw_add_app(ros2_chn_app
-  SRCS src/ros2_chn_app/main.cc
+  SRCS src/ros2_chn_app/main.cpp
   MODULES normal_publisher_module normal_subscriber_module)
 
 # --------------------------------------------------------------------------

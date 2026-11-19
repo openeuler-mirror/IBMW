@@ -26,7 +26,7 @@ class PerfRunnerTest(unittest.TestCase):
  def make_source(self,root):
   (root/"cmake").mkdir();(root/"src").mkdir();(root/"scripts").mkdir()
   (root/"CMakeLists.txt").write_text("project(snapshot)\n");(root/"VERSION").write_text("1.0\n")
-  (root/"cmake"/"flags.cmake").write_text("set(X ON)\n");(root/"src"/"tracked.cc").write_text("tracked\n")
+  (root/"cmake"/"flags.cmake").write_text("set(X ON)\n");(root/"src"/"tracked.cpp").write_text("tracked\n")
   (root/"scripts"/"ignored.txt").write_text("ignored but included\n");(root/"scripts"/"untracked.py").write_text("print('included')\n")
  def snapshot(self,root,out):
   out.mkdir();return m.create_source_snapshot(root,out)
@@ -65,7 +65,7 @@ class PerfRunnerTest(unittest.TestCase):
    self.assertIn("batch_size: 128",text)
    self.assertIn("label: core_metrics_lossless_v2_4KiB",text)
    self.assertIn('benchmark_profile: "core_metrics_e2e_lossless_v1"',text)
-   driver=(ROOT/"src/extensions/transport/iceoryx_ext/iceoryx_transport_driver.cc").read_text()
+   driver=(ROOT/"src/extensions/transport/iceoryx_ext/iceoryx_transport_driver.cpp").read_text()
    self.assertIn(f'"{m.LOSSLESS_PROFILE["name"]}"',driver)
    self.assertIn('publisher_too_slow_policy: "WAIT_FOR_CONSUMER"',text)
    self.assertIn('subscriber_queue_full_policy: "BLOCK_PRODUCER"',text)
@@ -181,7 +181,7 @@ class PerfRunnerTest(unittest.TestCase):
   with tempfile.TemporaryDirectory() as d:
    root=Path(d)/"root";root.mkdir();self.make_source(root)
    (root/"cmake"/"z").mkdir();(root/"cmake"/"z"/"nested.cmake").write_text("set(Z ON)\n")
-   (root/"src"/"a.cc").write_text("a\n")
+   (root/"src"/"a.cpp").write_text("a\n")
    self.snapshot(root,Path(d)/"out")
  def test_snapshot_rejects_unsafe_special_and_tampered_inputs(self):
   with tempfile.TemporaryDirectory() as d:
@@ -310,12 +310,12 @@ class PerfRunnerTest(unittest.TestCase):
    self.assertEqual(summary["verdict"],"INCONCLUSIVE")
    self.assertIn("controlled failure",summary["reason"])
  def test_subscriber_window_baseline_and_csv_are_independent_of_validity(self):
-  source=(ROOT/"src/samples/cpp/transport_benchmark/iox_loaned_ctx/managed/subscriber_module/subscriber_module.cc").read_text()
+  source=(ROOT/"src/samples/cpp/transport_benchmark/iox_loaned_ctx/managed/subscriber_module/subscriber_module.cpp").read_text()
   self.assertIn("!have_last_sequence_ && opts_.measured_sec == 0",source)
   self.assertIn("if (!opts_.csv_path.empty())",source)
   self.assertNotIn("if (valid && !opts_.csv_path.empty())",source)
  def test_reporter_benchmark_owns_metrics_lifecycle_outside_timing(self):
-  source=(ROOT/"src/samples/cpp/transport_benchmark/iox_loaned_ctx/standalone/reporter_hot_bench/main.cc").read_text()
+  source=(ROOT/"src/samples/cpp/transport_benchmark/iox_loaned_ctx/standalone/reporter_hot_bench/main.cpp").read_text()
   initialize=source.index("metrics.Initialize(&kMetricsOwner)")
   query=source.index("ibmw_reporter_query_v1()")
   start=source.index("metrics.Start(&kMetricsOwner)")

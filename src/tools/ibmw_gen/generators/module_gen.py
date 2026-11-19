@@ -15,15 +15,15 @@
 # pyright: reportImplicitRelativeImport=false, reportMissingTypeArgument=false, reportOptionalCall=false, reportArgumentType=false
 
 # Module code generator for ibmw-gen.
-# Generates .h and .cc files for each module based on its type and transport.
+# Generates .h and .cpp files for each module based on its type and transport.
 
-"""Generate src/<module_dir>/<module>.h and .cc files."""
+"""Generate src/<module_dir>/<module>.h and .cpp files."""
 
 import importlib
 
 # Shared snake_case and copyright helpers live in generators/_common.py
 # so transport plugins (transports/*.py) can use them too.
-from generators._common import _snake, _COPYRIGHT, wrap_assign, wrap_call  # noqa: F401
+from generators._common import _snake, _COPYRIGHT, src_ext, wrap_assign, wrap_call  # noqa: F401
 from generators.user_code import apply_user_code
 
 
@@ -40,11 +40,11 @@ def _info_method(name: str) -> str:
 #
 # Transport-agnostic publisher template used by every plugin that opts in
 # via TransportSpec.emit_publisher_typesupport. The user-facing
-# <module>.{h,cc} is transport-agnostic (no transport header include,
+# <module>.{h,cpp} is transport-agnostic (no transport header include,
 # no transport-namespace type in the class body; Setup/Run/Stop/
 # PublishLoop structure is identical across transports). Everything
-# transport-specific is emitted into <module>_typesupport.inc.{h,cc}
-# which the main .cc includes verbatim, avoiding any cmake_gen changes.
+# transport-specific is emitted into <module>_typesupport.inc.{h,cpp}
+# which the main .cpp includes verbatim, avoiding any cmake_gen changes.
 
 def _gen_publisher_unified_header(mod: dict, ns: str) -> str:
     """Transport-agnostic publisher header.
@@ -102,10 +102,10 @@ private:
 
 def _gen_publisher_unified_cc(mod: dict, ns: str, snake_dir: str,
                               ts_info: dict) -> str:
-    """Transport-agnostic publisher .cc.
+    """Transport-agnostic publisher .cpp.
 
     R1/R2: no transport headers here either; all transport-specific
-    mechanics live in the included `<name>_typesupport.inc.cc`.
+    mechanics live in the included `<name>_typesupport.inc.cpp`.
     `ts_info` keys (from plugin emit_publisher_typesupport):
       * msg_type_cpp  — fully-qualified message C++ type
       * register_call — expression returning bool
@@ -126,7 +126,7 @@ def _gen_publisher_unified_cc(mod: dict, ns: str, snake_dir: str,
 // This header is produced by the transport plugin
 // and carries every dds/ros2/json-specific symbol referenced below
 // (type aliases, RegisterSendType<T>, publisher free functions).
-#include "{snake_dir}/{snake}_typesupport.inc.cc"
+#include "{snake_dir}/{snake}_typesupport.inc{src_ext()}"
 
 namespace {ns} {{
 
@@ -207,17 +207,17 @@ def _gen_publisher_unified(mod: dict, ns: str, mod_dir: str,
     inc_cc = ts_info["inc_cc_content"]
     return [
         (f"src/{mod_dir}/{snake}.h", hdr),
-        (f"src/{mod_dir}/{snake}.cc", src),
+        (f"src/{mod_dir}/{snake}{src_ext()}", src),
         (f"src/{mod_dir}/{snake}_typesupport.inc.h", inc_h),
-        (f"src/{mod_dir}/{snake}_typesupport.inc.cc", inc_cc),
+        (f"src/{mod_dir}/{snake}_typesupport.inc{src_ext()}", inc_cc),
     ]
 
 
 # ── Unified subscriber skeleton ────────────────────────────────────────────
 #
 # Subscriber counterpart of the publisher unified template. User-facing
-# <module>.{h,cc} is transport-agnostic; transport specifics live in
-# <module>_typesupport.inc.{h,cc} produced by the plugin.
+# <module>.{h,cpp} is transport-agnostic; transport specifics live in
+# <module>_typesupport.inc.{h,cpp} produced by the plugin.
 #
 # The established lifetime pattern is preserved: ReceiverAccess<T> is
 # a stack local in Setup() because OnMessage() registers the callback
@@ -267,10 +267,10 @@ private:
 
 def _gen_subscriber_unified_cc(mod: dict, ns: str, snake_dir: str,
                                ts_info: dict) -> str:
-    """Transport-agnostic subscriber .cc.
+    """Transport-agnostic subscriber .cpp.
 
     R1/R2: no transport headers here; all transport-specific mechanics
-    live in the included `<name>_typesupport.inc.cc`.
+    live in the included `<name>_typesupport.inc.cpp`.
 
     `ts_info` keys (from plugin emit_subscriber_typesupport):
       * msg_type_cpp — fully-qualified message C++ type, used for
@@ -286,7 +286,7 @@ def _gen_subscriber_unified_cc(mod: dict, ns: str, snake_dir: str,
 // This header is produced by the transport plugin
 // and carries every dds/ros2/json-specific symbol referenced below
 // (type aliases, ReceiverAccess<T>, subscriber free functions).
-#include "{snake_dir}/{snake}_typesupport.inc.cc"
+#include "{snake_dir}/{snake}_typesupport.inc{src_ext()}"
 
 namespace {ns} {{
 
@@ -345,9 +345,9 @@ def _gen_subscriber_unified(mod: dict, ns: str, mod_dir: str,
     inc_cc = ts_info["inc_cc_content"]
     return [
         (f"src/{mod_dir}/{snake}.h", hdr),
-        (f"src/{mod_dir}/{snake}.cc", src),
+        (f"src/{mod_dir}/{snake}{src_ext()}", src),
         (f"src/{mod_dir}/{snake}_typesupport.inc.h", inc_h),
-        (f"src/{mod_dir}/{snake}_typesupport.inc.cc", inc_cc),
+        (f"src/{mod_dir}/{snake}_typesupport.inc{src_ext()}", inc_cc),
     ]
 
 
@@ -358,7 +358,7 @@ def _gen_subscriber_unified(mod: dict, ns: str, mod_dir: str,
 # (const T&, std::size_t size)). We absorb the divergence with
 # IBMW_TS_LOANED_SUB_ON_MESSAGE_DECL macro (class-scope virtual decl).
 #
-# The user-facing OnMessage default impl body lives in inc.cc (per
+# The user-facing OnMessage default impl body lives in inc.cpp (per
 # plugin) so plugin-specific log fields can differ; the `on_message_body`
 # marker is emitted inside that default body.
 
@@ -422,10 +422,10 @@ private:
 
 def _gen_loaned_subscriber_unified_cc(mod: dict, ns: str, snake_dir: str,
                                       ts_info: dict) -> str:
-    """Transport-agnostic loaned_subscriber .cc.
+    """Transport-agnostic loaned_subscriber .cpp.
 
     R1/R2: no transport headers here; all transport-specific mechanics
-    live in the included <name>_typesupport.inc.cc (which also defines
+    live in the included <name>_typesupport.inc.cpp (which also defines
     the default OnMessage body with the `on_message_body` marker).
     """
     name = mod["name"]
@@ -438,7 +438,7 @@ def _gen_loaned_subscriber_unified_cc(mod: dict, ns: str, snake_dir: str,
 // Include the transport-specific typesupport translation unit.
 // This carries every dds/iceoryx-specific symbol referenced below
 // (subscriber handle binding, attach callback, default OnMessage body).
-#include "{snake_dir}/{snake}_typesupport.inc.cc"
+#include "{snake_dir}/{snake}_typesupport.inc{src_ext()}"
 
 namespace {ns} {{
 
@@ -469,7 +469,7 @@ void {name}::Stop()
 }}
 
 // The default OnMessage implementation body is injected by the plugin
-// via the transport-specific inc.cc included above (it carries the
+// via the transport-specific inc.cpp included above (it carries the
 // `on_message_body` user-code marker).
 
 }} // namespace {ns}
@@ -487,9 +487,9 @@ def _gen_loaned_subscriber_unified(mod: dict, ns: str, mod_dir: str,
     inc_cc = ts_info["inc_cc_content"]
     return [
         (f"src/{mod_dir}/{snake}.h", hdr),
-        (f"src/{mod_dir}/{snake}.cc", src),
+        (f"src/{mod_dir}/{snake}{src_ext()}", src),
         (f"src/{mod_dir}/{snake}_typesupport.inc.h", inc_h),
-        (f"src/{mod_dir}/{snake}_typesupport.inc.cc", inc_cc),
+        (f"src/{mod_dir}/{snake}_typesupport.inc{src_ext()}", inc_cc),
     ]
 
 
@@ -577,7 +577,7 @@ private:
 
 def _gen_loaned_publisher_unified_cc(mod: dict, ns: str, snake_dir: str,
                                      ts_info: dict) -> str:
-    """Transport-agnostic loaned_publisher .cc.
+    """Transport-agnostic loaned_publisher .cpp.
 
     R1/R2: no transport/driver symbols here. Setup / Run / PublishLoop
     / PrintStatistics bodies are all reduced to a single macro call
@@ -596,7 +596,7 @@ def _gen_loaned_publisher_unified_cc(mod: dict, ns: str, snake_dir: str,
 // LoanedSample borrow/publish, driver stats). The user-code marker
 // `populate_loaned_message` lives inside the inc.h hot-loop macro
 // definition so users edit one location regardless of transport.
-#include "{snake_dir}/{snake}_typesupport.inc.cc"
+#include "{snake_dir}/{snake}_typesupport.inc{src_ext()}"
 
 namespace {ns} {{
 
@@ -663,9 +663,9 @@ def _gen_loaned_publisher_unified(mod: dict, ns: str, mod_dir: str,
     inc_cc = ts_info["inc_cc_content"]
     return [
         (f"src/{mod_dir}/{snake}.h", hdr),
-        (f"src/{mod_dir}/{snake}.cc", src),
+        (f"src/{mod_dir}/{snake}{src_ext()}", src),
         (f"src/{mod_dir}/{snake}_typesupport.inc.h", inc_h),
-        (f"src/{mod_dir}/{snake}_typesupport.inc.cc", inc_cc),
+        (f"src/{mod_dir}/{snake}_typesupport.inc{src_ext()}", inc_cc),
     ]
 
 
@@ -772,7 +772,7 @@ def _gen_rpc_server_unified_cc(mod: dict[str, object], ns: str,
     return f"""{_COPYRIGHT}
 #include "{snake_dir}/{snake}.h"
 
-#include "{snake_dir}/{snake}_typesupport.inc.cc"
+#include "{snake_dir}/{snake}_typesupport.inc{src_ext()}"
 
 namespace {ns} {{
 
@@ -996,7 +996,7 @@ def _gen_rpc_client_unified_cc(mod: dict[str, object], ns: str,
     return f"""{_COPYRIGHT}
 #include "{snake_dir}/{snake}.h"
 
-{include_block}#include "{snake_dir}/{snake}_typesupport.inc.cc"
+{include_block}#include "{snake_dir}/{snake}_typesupport.inc{src_ext()}"
 
 namespace {ns} {{
 
@@ -1034,9 +1034,9 @@ def _gen_rpc_server_unified(mod: dict[str, object], ns: str, mod_dir: str,
     inc_cc = ts_info["inc_cc_content"]
     return [
         (f"src/{mod_dir}/{snake}.h", hdr),
-        (f"src/{mod_dir}/{snake}.cc", src),
+        (f"src/{mod_dir}/{snake}{src_ext()}", src),
         (f"src/{mod_dir}/{snake}_typesupport.inc.h", inc_h),
-        (f"src/{mod_dir}/{snake}_typesupport.inc.cc", inc_cc),
+        (f"src/{mod_dir}/{snake}_typesupport.inc{src_ext()}", inc_cc),
     ]
 
 
@@ -1053,9 +1053,9 @@ def _gen_rpc_client_unified(mod: dict[str, object], ns: str, mod_dir: str,
     inc_cc = ts_info["inc_cc_content"]
     return [
         (f"src/{mod_dir}/{snake}.h", hdr),
-        (f"src/{mod_dir}/{snake}.cc", src),
+        (f"src/{mod_dir}/{snake}{src_ext()}", src),
         (f"src/{mod_dir}/{snake}_typesupport.inc.h", inc_h),
-        (f"src/{mod_dir}/{snake}_typesupport.inc.cc", inc_cc),
+        (f"src/{mod_dir}/{snake}_typesupport.inc{src_ext()}", inc_cc),
     ]
 
 
@@ -1324,7 +1324,7 @@ class ModuleGenError(ValueError):
 
 
 def generate_modules(project: dict) -> list[tuple[str, str]]:
-    """Generate module .h and .cc files, then splice optional `user_code`."""
+    """Generate module .h and .cpp files, then splice optional `user_code`."""
     results = []
     for mod in project.get("modules", []):
         results.extend(apply_user_code(mod, _generate_module_files(project, [mod])))
@@ -1332,7 +1332,7 @@ def generate_modules(project: dict) -> list[tuple[str, str]]:
 
 
 def _generate_module_files(project: dict, modules: list) -> list[tuple[str, str]]:
-    """Generate module .h and .cc files.
+    """Generate module .h and .cpp files.
 
     Returns list of (rel_path, content) tuples.
 
@@ -1367,7 +1367,7 @@ def _generate_module_files(project: dict, modules: list) -> list[tuple[str, str]
         # 1) Unified publisher path.
         #    Preferred over emit_module when the plugin implements the
         #    fine-grained emit_publisher_typesupport hook. Keeps the
-        #    user-facing <module>.{h,cc} transport-agnostic.
+        #    user-facing <module>.{h,cpp} transport-agnostic.
         if transport and mod_type == "publisher":
             spec = _transports.get(transport)
             if spec is not None and getattr(
@@ -1470,6 +1470,6 @@ def _generate_module_files(project: dict, modules: list) -> list[tuple[str, str]
         src = gen_cc(mod, ns, mod_dir)
 
         results.append((f"src/{mod_dir}/{snake_name}.h", hdr))
-        results.append((f"src/{mod_dir}/{snake_name}.cc", src))
+        results.append((f"src/{mod_dir}/{snake_name}{src_ext()}", src))
 
     return results

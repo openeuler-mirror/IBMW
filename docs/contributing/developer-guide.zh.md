@@ -44,7 +44,7 @@ ibmw/
     |  |  service/        #     ServiceDispatcher（RPC 路由）
     |  |  transport/      #     TransportBus（pub/sub 路由）
     |  main/              #   ibmw 二进制入口
-    |  |  main.cc         #     CLI 解析、Engine 生命周期
+    |  |  main.cpp         #     CLI 解析、Engine 生命周期
     |  extension_api/     #   Extension 开发的公共 API
     api/                  # Module 开发的公共 API
     |  c/                 #   C ABI 层（18 个头文件）
@@ -221,7 +221,7 @@ class MyModule : public ibmw::Module {
 要让 `ibmw` 运行时能将 Module 作为共享库加载，需创建一个 Pkg 入口：
 
 ```cpp
-// pkg_main.cc
+// pkg_main.cpp
 #include <ibmw/pkg/pkg_macro.h>
 #include "my_module.h"
 
@@ -238,8 +238,8 @@ IBMW_PKG_MAIN(kModuleArray)
 find_package(ibmw CONFIG REQUIRED)
 
 add_library(my_module_pkg SHARED
-  my_module.cc
-  pkg_main.cc
+  my_module.cpp
+  pkg_main.cpp
 )
 target_link_libraries(my_module_pkg PRIVATE ibmw::api::pkg)
 ```
@@ -251,7 +251,7 @@ target_link_libraries(my_module_pkg PRIVATE ibmw::api::pkg)
 ### Module 作为独立 App（App 模式）
 
 ```cpp
-// main.cc
+// main.cpp
 #include <chrono>
 #include <csignal>
 #include <iostream>
@@ -486,7 +486,7 @@ class MyExtension : public ibmw::ExtensionBase {
 ### Extension 入口
 
 ```cpp
-// my_extension.cc，在全局作用域
+// my_extension.cpp，在全局作用域
 #include "my_extension.h"
 
 IBMW_EXT_ENTRY(MyExtension)
@@ -501,7 +501,7 @@ IBMW_EXT_ENTRY(MyExtension)
 #include "extension_logger.h"
 IBMW_DECLARE_EXTENSION_LOGGER(my_ext)
 
-// global.cc
+// global.cpp
 IBMW_DEFINE_EXTENSION_LOGGER(my_ext)
 ```
 
@@ -511,7 +511,7 @@ IBMW_DEFINE_EXTENSION_LOGGER(my_ext)
 find_package(ibmw CONFIG REQUIRED)
 
 add_library(my_extension SHARED
-  my_extension.cc
+  my_extension.cpp
 )
 target_link_libraries(my_extension PRIVATE
   ibmw::core::extension_api
@@ -576,7 +576,7 @@ ibmw_dds_idl_gen(
 
 生成内容：
 - `my_types.h` -- 类型定义
-- `my_types_cdr.h/.cc` -- FastCDR 序列化/反序列化函数
+- `my_types_cdr.h/.cpp` -- FastCDR 序列化/反序列化函数
 - `my_types_dds_types.h` -- DDS TopicDataType 适配器
 
 ### 手写类型（不走代码生成）

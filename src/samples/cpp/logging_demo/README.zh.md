@@ -62,14 +62,14 @@ bash start_examples_cpp_logger_bench.sh
 
 | 自动生成 | 你来写 |
 |----------|--------|
-| `CMakeLists.txt` —— 构建系统 | `logger_module.cc` —— 日志输出逻辑 |
+| `CMakeLists.txt` —— 构建系统 | `logger_module.cpp` —— 日志输出逻辑 |
 | `cfg/logging_app.yaml` —— 基础 console 配置 | `logger_module.h` —— module 头文件 |
 | `cfg/logging_app_format.yaml` —— 自定义 pattern 配置 | |
 | `cfg/logging_app_rotate_file.yaml` —— 文件切割配置 | |
 | `cfg/logging_app_rotate_file_with_sync.yaml` —— 同步写配置 | |
 | `cfg/logging_app_specify_executor.yaml` —— 绑定 executor 的日志 | |
 | `cfg/logger_module_pkg.yaml` —— Pkg 模式配置 | |
-| `src/logging_app/main.cc`、`src/logger_module_pkg/pkg_main.cc` | |
+| `src/logging_app/main.cpp`、`src/logger_module_pkg/pkg_main.cpp` | |
 
 ### 关键 YAML 字段
 

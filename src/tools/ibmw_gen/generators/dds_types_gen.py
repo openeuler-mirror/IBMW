@@ -14,7 +14,9 @@
 
 # DDS type bridge header and CDR impl generator for ibmw-gen.
 
-"""Generate src/*_dds_types.h and src/*_cdr_impl.cc files."""
+"""Generate src/*_dds_types.h and src/*_cdr_impl.cpp files."""
+
+from ._common import src_ext
 
 
 def _snake_name(name: str) -> str:
@@ -128,6 +130,6 @@ def generate_dds_type_bridges(project: dict) -> list[tuple[str, str]]:
         cdr_lines.append(f'#include "{group_name}CdrAux.ipp"')
         cdr_lines.append("")
 
-        results.append((f"src/{snake}_cdr_impl.cc", "\n".join(cdr_lines)))
+        results.append((f"src/{snake}_cdr_impl{src_ext()}", "\n".join(cdr_lines)))
 
     return results

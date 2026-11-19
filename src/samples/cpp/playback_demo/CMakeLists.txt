@@ -36,7 +36,7 @@ set(PLAYBACK_DEMO_SUBSCRIBER_TARGET
     ${CUR_SUPERIOR_NAMESPACE_UNDERLINE}_${CUR_DIR}_generated_subscriber)
 add_library(
   ${PLAYBACK_DEMO_SUBSCRIBER_TARGET} STATIC
-  generated/playback_demo_subscriber.cc)
+  generated/playback_demo_subscriber.cpp)
 add_library(
   ${CUR_SUPERIOR_NAMESPACE}::${CUR_DIR}::generated_subscriber ALIAS
   ${PLAYBACK_DEMO_SUBSCRIBER_TARGET})

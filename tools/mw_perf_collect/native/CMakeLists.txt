@@ -21,7 +21,7 @@ if(NOT IBMW_HAVE_FEXECVE)
 endif()
 
 function(ibmw_add_capture_agent target)
-  add_executable(${target} capture_agent.cc)
+  add_executable(${target} capture_agent.cpp)
   target_compile_features(${target} PRIVATE cxx_std_20)
   target_compile_definitions(${target} PRIVATE
     _FILE_OFFSET_BITS=64 IBMW_HAVE_FEXECVE=1)
@@ -47,7 +47,7 @@ endif()
 
 if(IBMW_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
   find_package(Python COMPONENTS Interpreter REQUIRED)
-  add_executable(mw_perf_capture_fixture capture_fixture.cc)
+  add_executable(mw_perf_capture_fixture capture_fixture.cpp)
   target_compile_features(mw_perf_capture_fixture PRIVATE cxx_std_20)
   target_compile_definitions(mw_perf_capture_fixture PRIVATE
     IBMW_VALID_TRACE_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/valid_trace_fixture.py")

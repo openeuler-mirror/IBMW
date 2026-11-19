@@ -43,4 +43,4 @@
     ibmw::rpc::Status OnAddTwoInts(ibmw::rpc::ContextRef ctx, const dds_rpc_demo::AddTwoInts_Request& req, \
                                    dds_rpc_demo::AddTwoInts_Response& rsp);
 
-#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name) /* defined in inc.cc */
+#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name) /* defined in inc.cpp */

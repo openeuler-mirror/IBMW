@@ -25,5 +25,5 @@ set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 
 find_package(ibmw REQUIRED)
 
-ibmw_add_pkg(coro_fixture_pkg SRCS coro_fixture_pkg.cc)
+ibmw_add_pkg(coro_fixture_pkg SRCS coro_fixture_pkg.cpp)
 install(TARGETS coro_fixture_pkg LIBRARY DESTINATION lib)

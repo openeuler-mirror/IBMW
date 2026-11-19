@@ -23,15 +23,15 @@ set(CUR_TARGET_NAME ${CUR_SUPERIOR_NAMESPACE_UNDERLINE}_${CUR_DIR})
 set(CUR_TARGET_ALIAS_NAME ${CUR_SUPERIOR_NAMESPACE}::${CUR_DIR})
 
 # Set file collection
-file(GLOB_RECURSE src CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.cc)
-file(GLOB_RECURSE test_files CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*_test.cc)
+file(GLOB_RECURSE src CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
+file(GLOB_RECURSE test_files CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*_test.cpp)
 set(CLI_PROVIDER_FIXTURE_SRC
-    ${CMAKE_CURRENT_SOURCE_DIR}/test/cli_provider_fixture.cc)
+    ${CMAKE_CURRENT_SOURCE_DIR}/test/cli_provider_fixture.cpp)
 list(REMOVE_ITEM src ${test_files} ${CLI_PROVIDER_FIXTURE_SRC}
-     ${CMAKE_CURRENT_SOURCE_DIR}/cli/command.cc)
+     ${CMAKE_CURRENT_SOURCE_DIR}/cli/command.cpp)
 
 # The host and CLI providers share the parser, without sharing command definitions.
-add_library(ibmw_cli_command STATIC cli/command.cc)
+add_library(ibmw_cli_command STATIC cli/command.cpp)
 add_library(ibmw::cli::command ALIAS ibmw_cli_command)
 target_include_directories(ibmw_cli_command
   PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>)

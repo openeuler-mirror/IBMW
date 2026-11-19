@@ -18,7 +18,7 @@
 # static R1 audit trips on it.
 
 add_executable(r8_validation_direct_shm_no_anchor_fail
-  standalone/main.cc)
+  standalone/main.cpp)
 
 target_link_libraries(r8_validation_direct_shm_no_anchor_fail PRIVATE
   ibmw::core::engine

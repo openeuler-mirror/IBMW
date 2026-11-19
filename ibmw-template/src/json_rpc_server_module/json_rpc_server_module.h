@@ -44,7 +44,7 @@ private:
     auto GetLogger() { return core_.GetLogger(); }
 
     ibmw::Runtime core_;
-    // Use base class pointer — ComputeServiceImpl defined in .cc
+    // Use base class pointer — ComputeServiceImpl defined in .cpp
     std::unique_ptr<ibmw::rpc::ServiceBase> service_;
 };
 

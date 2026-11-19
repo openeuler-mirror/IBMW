@@ -45,7 +45,7 @@ add_subdirectory(managed/subscriber_module)
 # --- Standalone apps (separate processes) ---
 
 add_executable(iox_loaned_ctx_publisher_app
-  standalone/publisher_app/main.cc)
+  standalone/publisher_app/main.cpp)
 
 target_include_directories(iox_loaned_ctx_publisher_app PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/managed)
@@ -70,7 +70,7 @@ if(IBMW_BUILD_TESTS)
 endif()
 
 add_executable(iox_loaned_ctx_subscriber_app
-  standalone/subscriber_app/main.cc)
+  standalone/subscriber_app/main.cpp)
 
 # core_metrics_reporter_hot_bench is defined by the parent directory: it is
 # shared with the shm core_metrics gate and has no iceoryx dependency.

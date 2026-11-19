@@ -524,7 +524,7 @@ private:
 
 {handler_decl}
 
-#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name) /* defined in inc.cc */
+#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name) /* defined in inc.cpp */
 """
 
     template_inc_cc = f"""{_COPYRIGHT}
@@ -676,7 +676,7 @@ static constexpr const char* kServiceName = "{ns}.{service_name}";
 }} // namespace {ns}
 
 // Thread-form client loop uses std::this_thread::sleep_for in the
-// transport-owned helper emitted in the companion inc.cc.
+// transport-owned helper emitted in the companion inc.cpp.
 
 {loop_macros}
 """
@@ -725,7 +725,7 @@ _JSON_GENERATORS: dict[str, tuple[
 def _emit_module(
     mod: dict[str, Any], ns: str, mod_dir: str
 ) -> list[tuple[str, str]] | None:
-    """Emit the .h / .cc pair for a JSON transport module.
+    """Emit the .h / .cpp pair for a JSON transport module.
 
     Returns ``list[(rel_path, content)]`` or ``None`` if this plugin does
     not handle the given ``(mod['type'], "json")`` pair. Called by
@@ -753,7 +753,7 @@ def _emit_module(
     src = cc_fn(mod, ns, mod_dir)
     return [
         (f"src/{mod_dir}/{snake}.h", hdr),
-        (f"src/{mod_dir}/{snake}.cc", src),
+        (f"src/{mod_dir}/{snake}{_common.src_ext()}", src),
     ]
 
 

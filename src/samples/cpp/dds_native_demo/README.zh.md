@@ -50,11 +50,11 @@ Received HelloMsg: id=1, data="Hello DDS"
 
 | 自动生成 | 你来写 |
 |----------|--------|
-| `CMakeLists.txt` —— 含 FastCDR 链接的构建系统 | `publisher_module.cc` —— 发布逻辑 |
-| `protocol/hello_msg.h` —— C++ struct + 内联 CDR 序列化 | `subscriber_module.cc` —— 接收回调 |
+| `CMakeLists.txt` —— 含 FastCDR 链接的构建系统 | `publisher_module.cpp` —— 发布逻辑 |
+| `protocol/hello_msg.h` —— C++ struct + 内联 CDR 序列化 | `subscriber_module.cpp` —— 接收回调 |
 | `cfg/dds_native_app.yaml` —— 含 DDS driver 的 App 模式配置 | Module `.h` 头文件 |
 | `cfg/dds_native_pkg.yaml` —— Pkg 模式配置 | |
-| `src/dds_native_app/main.cc`、`src/*_pkg/pkg_main.cc` | |
+| `src/dds_native_app/main.cpp`、`src/*_pkg/pkg_main.cpp` | |
 
 ### 生成、构建、运行
 

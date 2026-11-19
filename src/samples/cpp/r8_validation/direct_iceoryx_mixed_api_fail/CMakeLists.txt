@@ -17,7 +17,7 @@
 # the add_subdirectory() call, so this file is reached only in that mode.
 
 add_executable(r8_validation_direct_iceoryx_mixed_api_fail
-  standalone/main.cc)
+  standalone/main.cpp)
 
 target_include_directories(r8_validation_direct_iceoryx_mixed_api_fail PRIVATE
   ${CMAKE_SOURCE_DIR}/src/extensions/transport)

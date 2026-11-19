@@ -23,7 +23,7 @@ message(STATUS "Building ros2_interop_demo")
 
 # ========== Publisher Module ==========
 add_library(ros2_interop_publisher_module STATIC
-  managed/publisher_module/publisher_module.cc
+  managed/publisher_module/publisher_module.cpp
 )
 
 target_include_directories(ros2_interop_publisher_module
@@ -59,7 +59,7 @@ endif()
 
 # ========== Subscriber Module ==========
 add_library(ros2_interop_subscriber_module STATIC
-  managed/subscriber_module/subscriber_module.cc
+  managed/subscriber_module/subscriber_module.cpp
 )
 
 target_include_directories(ros2_interop_subscriber_module
@@ -95,7 +95,7 @@ endif()
 
 # ========== App Mode Executable ==========
 add_executable(ros2_interop_app
-  standalone/ros2_interop_app/main.cc
+  standalone/ros2_interop_app/main.cpp
 )
 
 target_link_libraries(ros2_interop_app
@@ -107,7 +107,7 @@ target_link_libraries(ros2_interop_app
 
 # ========== Publisher Only App ==========
 add_executable(ros2_pub_only_app
-  standalone/ros2_pub_only_app/main.cc
+  standalone/ros2_pub_only_app/main.cpp
 )
 
 target_link_libraries(ros2_pub_only_app
@@ -118,7 +118,7 @@ target_link_libraries(ros2_pub_only_app
 
 # ========== Subscriber Only App ==========
 add_executable(ros2_sub_only_app
-  standalone/ros2_sub_only_app/main.cc
+  standalone/ros2_sub_only_app/main.cpp
 )
 
 target_link_libraries(ros2_sub_only_app

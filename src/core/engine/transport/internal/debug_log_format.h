@@ -19,8 +19,8 @@
 //
 // Rationale (see docs/contributing/architecture-rules.md)
 //   The `debug_log` filter previously inlined the literal "json" at six
-//   call sites across transport_bus.cc and service_dispatcher_yaml_and_
-//   filters.cc. This created a hidden coupling between framework code and
+//   call sites across transport_bus.cpp and service_dispatcher_yaml_and_
+//   filters.cpp. This created a hidden coupling between framework code and
 //   the json type-support extension name (a transport-decoupling violation
 //   per skills/transport_decoupling.md R7: framework should not name
 //   specific extensions).

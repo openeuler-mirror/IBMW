@@ -12,7 +12,7 @@
 # limitations under the License.
 
 # Crash signal handling and stack capture; replaces backward-cpp.
-add_library(ibmw_selfdev_crash_handler STATIC src/crash_handler.cc)
+add_library(ibmw_selfdev_crash_handler STATIC src/crash_handler.cpp)
 add_library(ibmw::selfdev::crash_handler ALIAS ibmw_selfdev_crash_handler)
 
 target_include_directories(
@@ -26,7 +26,7 @@ ibmw_selfdev_install(ibmw_selfdev_crash_handler ibmw::selfdev::crash_handler)
 
 if(IBMW_BUILD_TESTS)
   ibmw_selfdev_add_test(ibmw_selfdev_crash_handler_test
-    SRCS test/crash_handler_test.cc
+    SRCS test/crash_handler_test.cpp
     LIBS ibmw::selfdev::crash_handler)
   # Export test symbols so dladdr can name them (CH-03, CH-09, CH-12).
   set_target_properties(ibmw_selfdev_crash_handler_test PROPERTIES ENABLE_EXPORTS ON)
@@ -36,14 +36,14 @@ if(IBMW_BUILD_TESTS)
 
   # CH-33: a library whose constructor blocks while dlopen holds the loader
   # lock. Only ever loaded by the test (never linked).
-  add_library(ibmw_selfdev_crash_handler_blocking_ctor MODULE test/blocking_ctor.cc)
+  add_library(ibmw_selfdev_crash_handler_blocking_ctor MODULE test/blocking_ctor.cpp)
   ibmw_selfdev_warnings(ibmw_selfdev_crash_handler_blocking_ctor)
   add_dependencies(ibmw_selfdev_crash_handler_test ibmw_selfdev_crash_handler_blocking_ctor)
   target_compile_definitions(ibmw_selfdev_crash_handler_test PRIVATE
     IBMW_CRASH_TEST_BLOCKING_SO="$<TARGET_FILE:ibmw_selfdev_crash_handler_blocking_ctor>")
 
   # CH-39..CH-41: a library dlopen'ed after Install() (like an IBMW package).
-  add_library(ibmw_selfdev_crash_handler_late_lib MODULE test/late_lib.cc)
+  add_library(ibmw_selfdev_crash_handler_late_lib MODULE test/late_lib.cpp)
   ibmw_selfdev_warnings(ibmw_selfdev_crash_handler_late_lib)
   # Not instrumented under sanitizer builds: the overflow and the null store
   # must fault in the library's own code, not in a sanitizer runtime call.

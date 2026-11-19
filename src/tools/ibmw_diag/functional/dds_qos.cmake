@@ -14,7 +14,7 @@
 if(NOT IBMW_BUILD_DDS_EXTENSION OR NOT IBMW_BUILD_PROTOCOLS)
   message(FATAL_ERROR "Native DDS QoS acceptance requires DDS and protocol types")
 endif()
-add_executable(ibmw_diag_dds_qos_peer ../fixtures/dds_qos_peer.cc)
+add_executable(ibmw_diag_dds_qos_peer ../fixtures/dds_qos_peer.cpp)
 target_link_libraries(ibmw_diag_dds_qos_peer PRIVATE ibmw::api::dds_type_support
   ibmw_schema_common_idl_gencode ${IBMW_FASTDDS_PROVIDER_TARGET})
 add_werror(ibmw_diag_dds_qos_peer)

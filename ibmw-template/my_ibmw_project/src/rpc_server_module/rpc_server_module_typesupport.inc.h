@@ -51,4 +51,4 @@
     ibmw::rpc::Status OnGetBarData(ibmw::rpc::ContextRef ctx, const ibmw::protocols::example::GetBarDataReq& req, \
                                    ibmw::protocols::example::GetBarDataRsp& rsp);
 
-#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name) /* defined in inc.cc */
+#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name) /* defined in inc.cpp */

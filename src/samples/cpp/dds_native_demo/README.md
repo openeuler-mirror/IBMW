@@ -51,11 +51,11 @@ This demo can also be generated using `ibmw-gen` from the
 
 | Generated (auto) | You write |
 |-------------------|-----------|
-| `CMakeLists.txt` -- build system with FastCDR linking | `publisher_module.cc` -- publish logic |
-| `protocol/hello_msg.h` -- C++ struct + inline CDR serialization | `subscriber_module.cc` -- receive callback |
+| `CMakeLists.txt` -- build system with FastCDR linking | `publisher_module.cpp` -- publish logic |
+| `protocol/hello_msg.h` -- C++ struct + inline CDR serialization | `subscriber_module.cpp` -- receive callback |
 | `cfg/dds_native_app.yaml` -- App-mode config with DDS driver | Module `.h` headers |
 | `cfg/dds_native_pkg.yaml` -- Pkg-mode config | |
-| `src/dds_native_app/main.cc`, `src/*_pkg/pkg_main.cc` | |
+| `src/dds_native_app/main.cpp`, `src/*_pkg/pkg_main.cpp` | |
 
 ### Generate, build, and run
 

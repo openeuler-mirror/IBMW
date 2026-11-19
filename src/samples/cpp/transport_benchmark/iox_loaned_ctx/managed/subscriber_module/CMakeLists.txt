@@ -18,7 +18,7 @@ get_namespace(CUR_SUPERIOR_NAMESPACE)
 string(REPLACE "::" "_" CUR_SUPERIOR_NAMESPACE_UNDERLINE ${CUR_SUPERIOR_NAMESPACE})
 set(CUR_TARGET_NAME ${CUR_SUPERIOR_NAMESPACE_UNDERLINE}_${CUR_DIR})
 
-add_library(${CUR_TARGET_NAME} STATIC subscriber_module.cc)
+add_library(${CUR_TARGET_NAME} STATIC subscriber_module.cpp)
 
 target_include_directories(${CUR_TARGET_NAME}
   PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..

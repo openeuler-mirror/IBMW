@@ -11,7 +11,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-add_library(ibmw_discovery_dds SHARED dds_discovery_provider.cc)
+add_library(ibmw_discovery_dds SHARED dds_discovery_provider.cpp)
 target_include_directories(ibmw_discovery_dds PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_SOURCE_DIR}/src/core)
 target_link_libraries(ibmw_discovery_dds PRIVATE ibmw::core::extension_api
   ${IBMW_FASTDDS_PROVIDER_TARGET} ${IBMW_FASTCDR_PROVIDER_TARGET} nlohmann_json::nlohmann_json)
@@ -24,7 +24,7 @@ if(IBMW_INSTALL)
 endif()
 
 if(IBMW_BUILD_TESTS)
-  add_executable(ibmw_discovery_dds_test dds_discovery_provider_test.cc)
+  add_executable(ibmw_discovery_dds_test dds_discovery_provider_test.cpp)
   target_include_directories(ibmw_discovery_dds_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../..)
   target_link_libraries(ibmw_discovery_dds_test PRIVATE ibmw_discovery_dds
     ibmw::core::extension_api dds_ext_proto ibmw::extensions::dds_types GTest::gtest_main)
@@ -37,7 +37,7 @@ if(IBMW_BUILD_TESTS)
 endif()
 
 if(IBMW_BUILD_TESTS)
-  add_executable(ibmw_topic_dds_subscription_test topic_subscription_test.cc)
+  add_executable(ibmw_topic_dds_subscription_test topic_subscription_test.cpp)
   target_include_directories(ibmw_topic_dds_subscription_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../..)
   target_link_libraries(ibmw_topic_dds_subscription_test PRIVATE
     ibmw::core::engine dds_ext_proto ibmw::extensions::dds_types GTest::gtest_main)

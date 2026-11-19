@@ -39,58 +39,58 @@ endif()
 find_package(ibmw 0.1.0 REQUIRED)
 
 ibmw_add_module(executor_module
-  SRCS src/executor_module/executor_module.cc
+  SRCS src/executor_module/executor_module.cpp
 )
 
 ibmw_add_module(executor_co_module
-  SRCS src/executor_co_module/executor_co_module.cc
+  SRCS src/executor_co_module/executor_co_module.cpp
 )
 
 ibmw_add_module(executor_co_loop_module
-  SRCS src/executor_co_loop_module/executor_co_loop_module.cc
+  SRCS src/executor_co_loop_module/executor_co_loop_module.cpp
 )
 
 ibmw_add_module(timer_module
-  SRCS src/timer_module/timer_module.cc
+  SRCS src/timer_module/timer_module.cpp
 )
 
 ibmw_add_module(real_time_module
-  SRCS src/real_time_module/real_time_module.cc
+  SRCS src/real_time_module/real_time_module.cpp
 )
 
 ibmw_add_pkg(executor_module_pkg
-  SRCS src/executor_module_pkg/pkg_main.cc
+  SRCS src/executor_module_pkg/pkg_main.cpp
   MODULES executor_module)
 
-add_executable(executor_app src/executor_app/main.cc)
+add_executable(executor_app src/executor_app/main.cpp)
 target_link_libraries(executor_app PRIVATE ibmw::core::engine)
 
 ibmw_add_pkg(executor_co_module_pkg
-  SRCS src/executor_co_module_pkg/pkg_main.cc
+  SRCS src/executor_co_module_pkg/pkg_main.cpp
   MODULES executor_co_module)
 
-add_executable(executor_co_app src/executor_co_app/main.cc)
+add_executable(executor_co_app src/executor_co_app/main.cpp)
 target_link_libraries(executor_co_app PRIVATE ibmw::core::engine)
 
 ibmw_add_pkg(executor_co_loop_module_pkg
-  SRCS src/executor_co_loop_module_pkg/pkg_main.cc
+  SRCS src/executor_co_loop_module_pkg/pkg_main.cpp
   MODULES executor_co_loop_module)
 
-add_executable(executor_co_loop_app src/executor_co_loop_app/main.cc)
+add_executable(executor_co_loop_app src/executor_co_loop_app/main.cpp)
 target_link_libraries(executor_co_loop_app PRIVATE ibmw::core::engine)
 
 ibmw_add_pkg(timer_module_pkg
-  SRCS src/timer_module_pkg/pkg_main.cc
+  SRCS src/timer_module_pkg/pkg_main.cpp
   MODULES timer_module)
 
-add_executable(executor_timer_app src/executor_timer_app/main.cc)
+add_executable(executor_timer_app src/executor_timer_app/main.cpp)
 target_link_libraries(executor_timer_app PRIVATE ibmw::core::engine)
 
 ibmw_add_pkg(real_time_module_pkg
-  SRCS src/real_time_module_pkg/pkg_main.cc
+  SRCS src/real_time_module_pkg/pkg_main.cpp
   MODULES real_time_module)
 
-add_executable(executor_real_time_app src/executor_real_time_app/main.cc)
+add_executable(executor_real_time_app src/executor_real_time_app/main.cpp)
 target_link_libraries(executor_real_time_app PRIVATE ibmw::core::engine)
 
 # --------------------------------------------------------------------------

@@ -26,7 +26,7 @@ string(REGEX REPLACE ".*/\(.*\)" "\\1" CUR_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
 set_namespace()
 
-# NOTE: The legacy hand-written `compressed_image_cdr_impl.cc` (and its
+# NOTE: The legacy hand-written `compressed_image_cdr_impl.cpp` (and its
 # STATIC wrapper `iceoryx_interproc_demo_cdr_impl`) has been removed.
 # CDR (de)serialization for sensor::CompressedImage is now provided by
 # `ibmw::schema::sensor_idl_gencode` whose CMakeLists.txt declares
@@ -37,7 +37,7 @@ set_namespace()
 # --- Module static libraries ---
 
 add_library(iceoryx_interproc_demo_publisher_module STATIC
-  managed/publisher_module/publisher_module.cc)
+  managed/publisher_module/publisher_module.cpp)
 
 target_include_directories(iceoryx_interproc_demo_publisher_module
   PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/managed)
@@ -48,7 +48,7 @@ target_link_libraries(iceoryx_interproc_demo_publisher_module
          ibmw::schema::sensor_idl_gencode)
 
 add_library(iceoryx_interproc_demo_subscriber_module STATIC
-  managed/subscriber_module/subscriber_module.cc)
+  managed/subscriber_module/subscriber_module.cpp)
 
 target_include_directories(iceoryx_interproc_demo_subscriber_module
   PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/managed)
@@ -61,7 +61,7 @@ target_link_libraries(iceoryx_interproc_demo_subscriber_module
 # --- Apps (separate processes) ---
 
 add_executable(iceoryx_interproc_publisher_app
-  standalone/publisher_app/main.cc)
+  standalone/publisher_app/main.cpp)
 
 target_include_directories(iceoryx_interproc_publisher_app PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/managed)
@@ -71,7 +71,7 @@ target_link_libraries(iceoryx_interproc_publisher_app PRIVATE
   iceoryx_interproc_demo_publisher_module)
 
 add_executable(iceoryx_interproc_subscriber_app
-  standalone/subscriber_app/main.cc)
+  standalone/subscriber_app/main.cpp)
 
 target_include_directories(iceoryx_interproc_subscriber_app PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/managed)

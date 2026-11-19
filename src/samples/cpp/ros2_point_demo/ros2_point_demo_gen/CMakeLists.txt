@@ -60,21 +60,21 @@ find_package(ament_cmake REQUIRED)
 find_package(geometry_msgs REQUIRED)
 
 ibmw_add_module(point_publisher_module
-  SRCS src/point_publisher_module/point_publisher_module.cc
+  SRCS src/point_publisher_module/point_publisher_module.cpp
   DEPS ibmw::extensions::ros2_types ${geometry_msgs_TARGETS})
 ibmw_whole_archive_link(point_publisher_module ibmw_extensions_ros2_types_impl)
 
 ibmw_add_module(point_subscriber_module
-  SRCS src/point_subscriber_module/point_subscriber_module.cc
+  SRCS src/point_subscriber_module/point_subscriber_module.cpp
   DEPS ibmw::extensions::ros2_types ${geometry_msgs_TARGETS})
 ibmw_whole_archive_link(point_subscriber_module ibmw_extensions_ros2_types_impl)
 
 ibmw_add_pkg(ros2_point_pkg
-  SRCS src/ros2_point_pkg/pkg_main.cc
+  SRCS src/ros2_point_pkg/pkg_main.cpp
   MODULES point_publisher_module point_subscriber_module)
 
 add_library(ros2_point_pkg_ts SHARED
-  src/ros2_point_pkg/type_support_pkg_main.cc)
+  src/ros2_point_pkg/type_support_pkg_main.cpp)
 target_include_directories(ros2_point_pkg_ts PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -90,7 +90,7 @@ install(TARGETS ros2_point_pkg_ts
   RUNTIME DESTINATION bin)
 
 ibmw_add_app(ros2_point_app
-  SRCS src/ros2_point_app/main.cc
+  SRCS src/ros2_point_app/main.cpp
   MODULES point_publisher_module point_subscriber_module)
 
 # --------------------------------------------------------------------------

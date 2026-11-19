@@ -34,7 +34,7 @@ set(_BENCHMARK_DIR
   ${CMAKE_CURRENT_SOURCE_DIR}/../transport_benchmark)
 
 add_library(ibmw_dds_xml_validation_publisher STATIC
-  ${_DDS_SEND_SHM_DIR}/managed/publisher_module/publisher_module.cc)
+  ${_DDS_SEND_SHM_DIR}/managed/publisher_module/publisher_module.cpp)
 target_include_directories(ibmw_dds_xml_validation_publisher PUBLIC
   ${_DDS_SEND_SHM_DIR}/managed
   ${_BENCHMARK_DIR}/bench_common
@@ -48,7 +48,7 @@ target_link_libraries(ibmw_dds_xml_validation_publisher PUBLIC
   yaml-cpp::yaml-cpp)
 
 add_library(ibmw_dds_xml_validation_subscriber STATIC
-  ${_DDS_SEND_SHM_DIR}/managed/subscriber_module/subscriber_module.cc)
+  ${_DDS_SEND_SHM_DIR}/managed/subscriber_module/subscriber_module.cpp)
 target_include_directories(ibmw_dds_xml_validation_subscriber PUBLIC
   ${_DDS_SEND_SHM_DIR}/managed
   ${_BENCHMARK_DIR}/bench_common
@@ -62,14 +62,14 @@ target_link_libraries(ibmw_dds_xml_validation_subscriber PUBLIC
   yaml-cpp::yaml-cpp)
 
 add_executable(ibmw_dds_xml_publisher_app
-  ${_DDS_SEND_SHM_DIR}/standalone/publisher_app/main.cc)
+  ${_DDS_SEND_SHM_DIR}/standalone/publisher_app/main.cpp)
 target_link_libraries(ibmw_dds_xml_publisher_app PRIVATE
   ibmw::core::engine
   ibmw_dds_extension
   ibmw_dds_xml_validation_publisher)
 
 add_executable(ibmw_dds_xml_subscriber_app
-  ${_DDS_SEND_SHM_DIR}/standalone/subscriber_app/main.cc)
+  ${_DDS_SEND_SHM_DIR}/standalone/subscriber_app/main.cpp)
 target_link_libraries(ibmw_dds_xml_subscriber_app PRIVATE
   ibmw::core::engine
   ibmw_dds_extension
@@ -147,13 +147,13 @@ set(_IBMW_XML_WIDE_LIBS
   ${_IBMW_XML_WIDE_TYPESUPPORT_TARGETS})
 
 add_executable(ibmw_dds_xml_wide_publisher_app
-  wide_publisher_app.cc wide_publisher_module.cc)
+  wide_publisher_app.cpp wide_publisher_module.cpp)
 target_include_directories(ibmw_dds_xml_wide_publisher_app PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}" "${_IBMW_XML_WIDE_GEN_DIR}")
 target_link_libraries(ibmw_dds_xml_wide_publisher_app PRIVATE ${_IBMW_XML_WIDE_LIBS})
 
 add_executable(ibmw_dds_xml_wide_subscriber_app
-  wide_subscriber_app.cc wide_subscriber_module.cc)
+  wide_subscriber_app.cpp wide_subscriber_module.cpp)
 target_include_directories(ibmw_dds_xml_wide_subscriber_app PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}" "${_IBMW_XML_WIDE_GEN_DIR}")
 target_link_libraries(ibmw_dds_xml_wide_subscriber_app PRIVATE ${_IBMW_XML_WIDE_LIBS})

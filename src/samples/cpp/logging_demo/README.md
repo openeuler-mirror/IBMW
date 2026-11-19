@@ -62,14 +62,14 @@ This demo can also be generated using `ibmw-gen` from the
 
 | Generated (auto) | You write |
 |-------------------|-----------|
-| `CMakeLists.txt` -- build system | `logger_module.cc` -- log output logic |
+| `CMakeLists.txt` -- build system | `logger_module.cpp` -- log output logic |
 | `cfg/logging_app.yaml` -- basic console config | `logger_module.h` -- module header |
 | `cfg/logging_app_format.yaml` -- custom pattern config | |
 | `cfg/logging_app_rotate_file.yaml` -- file rotation config | |
 | `cfg/logging_app_rotate_file_with_sync.yaml` -- sync write config | |
 | `cfg/logging_app_specify_executor.yaml` -- executor-bound logging | |
 | `cfg/logger_module_pkg.yaml` -- Pkg-mode config | |
-| `src/logging_app/main.cc`, `src/logger_module_pkg/pkg_main.cc` | |
+| `src/logging_app/main.cpp`, `src/logger_module_pkg/pkg_main.cpp` | |
 
 ### Key YAML features
 

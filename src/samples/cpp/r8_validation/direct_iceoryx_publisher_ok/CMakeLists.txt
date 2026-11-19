@@ -24,7 +24,7 @@
 # so we get fastcdr/fastrtps headers transitively without naming them here.
 
 add_executable(r8_validation_direct_iceoryx_publisher_ok
-  standalone/main.cc)
+  standalone/main.cpp)
 
 target_link_libraries(r8_validation_direct_iceoryx_publisher_ok PRIVATE
   ibmw::api::cpp

@@ -39,19 +39,19 @@ set(CUR_TARGET_NAME ${CUR_SUPERIOR_NAMESPACE_UNDERLINE}_${CUR_DIR})
 set(CUR_TARGET_ALIAS_NAME ${CUR_SUPERIOR_NAMESPACE}::${CUR_DIR})
 
 # Set file collection
-file(GLOB_RECURSE src ${CMAKE_CURRENT_SOURCE_DIR}/*.cc)
-file(GLOB_RECURSE test_files ${CMAKE_CURRENT_SOURCE_DIR}/*_test.cc)
+file(GLOB_RECURSE src ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
+file(GLOB_RECURSE test_files ${CMAKE_CURRENT_SOURCE_DIR}/*_test.cpp)
 list(REMOVE_ITEM src ${test_files})
 list(REMOVE_ITEM src
-  ${CMAKE_CURRENT_SOURCE_DIR}/reporter_bridge.cc
-  ${CMAKE_CURRENT_SOURCE_DIR}/reporter_bridge_stub.cc)
+  ${CMAKE_CURRENT_SOURCE_DIR}/reporter_bridge.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/reporter_bridge_stub.cpp)
 if(IBMW_ENABLE_REPORTER_V1)
-  list(APPEND src ${CMAKE_CURRENT_SOURCE_DIR}/reporter_bridge.cc)
+  list(APPEND src ${CMAKE_CURRENT_SOURCE_DIR}/reporter_bridge.cpp)
 else()
-  list(APPEND src ${CMAKE_CURRENT_SOURCE_DIR}/reporter_bridge_stub.cc)
+  list(APPEND src ${CMAKE_CURRENT_SOURCE_DIR}/reporter_bridge_stub.cpp)
 endif()
 set(REPORTER_HOST_BOUNDARY_TEST_SRC
-    ${CMAKE_CURRENT_SOURCE_DIR}/reporter_host_boundary_test.cc)
+    ${CMAKE_CURRENT_SOURCE_DIR}/reporter_host_boundary_test.cpp)
 list(REMOVE_ITEM test_files ${REPORTER_HOST_BOUNDARY_TEST_SRC})
 
 # Public headers (installed + attached as INTERFACE FILE_SET HEADERS so

@@ -45,19 +45,19 @@ find_package(ament_cmake REQUIRED)
 find_package(geometry_msgs REQUIRED)
 
 ibmw_add_module(point_shm_loaned_publisher
-  SRCS src/point_shm_loaned_publisher_module/point_shm_loaned_publisher.cc
+  SRCS src/point_shm_loaned_publisher_module/point_shm_loaned_publisher.cpp
   DEPS ibmw::api::ros2_type_support ${geometry_msgs_TARGETS})
 
 ibmw_add_module(point_shm_loaned_subscriber
-  SRCS src/point_shm_loaned_subscriber_module/point_shm_loaned_subscriber.cc
+  SRCS src/point_shm_loaned_subscriber_module/point_shm_loaned_subscriber.cpp
   DEPS ibmw::api::ros2_type_support ${geometry_msgs_TARGETS})
 
 ibmw_add_pkg(point_shm_loaned_publisher_pkg
-  SRCS src/point_shm_loaned_publisher_pkg/pkg_main.cc
+  SRCS src/point_shm_loaned_publisher_pkg/pkg_main.cpp
   MODULES point_shm_loaned_publisher)
 
 add_library(point_shm_loaned_publisher_pkg_ts SHARED
-  src/point_shm_loaned_publisher_pkg/type_support_pkg_main.cc)
+  src/point_shm_loaned_publisher_pkg/type_support_pkg_main.cpp)
 target_include_directories(point_shm_loaned_publisher_pkg_ts PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -73,15 +73,15 @@ install(TARGETS point_shm_loaned_publisher_pkg_ts
   RUNTIME DESTINATION bin)
 
 ibmw_add_app(loaned_pub_shm_app
-  SRCS src/loaned_pub_shm_app/main.cc
+  SRCS src/loaned_pub_shm_app/main.cpp
   MODULES point_shm_loaned_publisher)
 
 ibmw_add_pkg(point_shm_loaned_subscriber_pkg
-  SRCS src/point_shm_loaned_subscriber_pkg/pkg_main.cc
+  SRCS src/point_shm_loaned_subscriber_pkg/pkg_main.cpp
   MODULES point_shm_loaned_subscriber)
 
 add_library(point_shm_loaned_subscriber_pkg_ts SHARED
-  src/point_shm_loaned_subscriber_pkg/type_support_pkg_main.cc)
+  src/point_shm_loaned_subscriber_pkg/type_support_pkg_main.cpp)
 target_include_directories(point_shm_loaned_subscriber_pkg_ts PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -97,7 +97,7 @@ install(TARGETS point_shm_loaned_subscriber_pkg_ts
   RUNTIME DESTINATION bin)
 
 ibmw_add_app(loaned_sub_shm_app
-  SRCS src/loaned_sub_shm_app/main.cc
+  SRCS src/loaned_sub_shm_app/main.cpp
   MODULES point_shm_loaned_subscriber)
 
 # --------------------------------------------------------------------------

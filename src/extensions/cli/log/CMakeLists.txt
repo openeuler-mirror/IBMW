@@ -11,12 +11,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-add_library(ibmw_cli_log_client STATIC log_client.cc)
+add_library(ibmw_cli_log_client STATIC log_client.cpp)
 target_link_libraries(ibmw_cli_log_client PUBLIC ibmw_cli_rpc_client ibmw_log_control_types)
 target_include_directories(ibmw_cli_log_client PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 add_werror(ibmw_cli_log_client)
 
-set(log_cli_sources log_command.cc log_cli_provider.cc)
+set(log_cli_sources log_command.cpp log_cli_provider.cpp)
 add_library(ibmw_log_cli_provider SHARED ${log_cli_sources})
 target_link_libraries(ibmw_log_cli_provider PRIVATE ibmw_cli_log_client)
 set_target_properties(ibmw_log_cli_provider PROPERTIES OUTPUT_NAME "ibmw_log_cli"
@@ -28,14 +28,14 @@ if(IBMW_INSTALL)
 endif()
 
 if(IBMW_BUILD_TESTS)
-  add_executable(ibmw_log_cli_test log_command_test.cc ${log_cli_sources})
+  add_executable(ibmw_log_cli_test log_command_test.cpp ${log_cli_sources})
   target_link_libraries(ibmw_log_cli_test PRIVATE ibmw_cli_log_client GTest::gtest_main)
   add_werror(ibmw_log_cli_test)
   add_test(NAME ibmw_log_cli_test COMMAND ibmw_log_cli_test)
   set_tests_properties(ibmw_log_cli_test PROPERTIES TIMEOUT 30)
 
   if(IBMW_BUILD_LOG_CONTROL_EXTENSION)
-    add_executable(ibmw_log_server_fixture test/log_server_fixture.cc)
+    add_executable(ibmw_log_server_fixture test/log_server_fixture.cpp)
     target_link_libraries(ibmw_log_server_fixture PRIVATE ibmw::core::engine)
     add_werror(ibmw_log_server_fixture)
     add_dependencies(ibmw_log_cli_test ibmw_core_main ibmw_extensions_log_control_ext ibmw_log_server_fixture)

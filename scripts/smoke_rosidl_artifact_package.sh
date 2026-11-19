@@ -468,8 +468,8 @@ python3 "${ROOT_DIR}/src/tools/ibmw_gen/ibmw_gen.py" \
   --force
 
 test -f "${WORK_DIR}/generated_runtime_project/CMakeLists.txt"
-test -f "${WORK_DIR}/generated_runtime_project/src/add_two_ints_rpc_server_module/add_two_ints_rpc_server_module.cc"
-test -f "${WORK_DIR}/generated_runtime_project/src/add_two_ints_rpc_client_module/add_two_ints_rpc_client_module.cc"
+test -f "${WORK_DIR}/generated_runtime_project/src/add_two_ints_rpc_server_module/add_two_ints_rpc_server_module.cpp"
+test -f "${WORK_DIR}/generated_runtime_project/src/add_two_ints_rpc_client_module/add_two_ints_rpc_client_module.cpp"
 
 cmake \
   -S "${WORK_DIR}/generated_runtime_project" \

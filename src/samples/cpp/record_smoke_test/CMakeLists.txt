@@ -43,10 +43,10 @@ set(TS_TARGET ${CUR_SUPERIOR_NAMESPACE_UNDERLINE}_${CUR_DIR}_ts)
 
 add_library(
   ${MODULE_TARGET} STATIC
-  managed/record_smoke_module.cc
-  generated/record_smoke_cdr_transport.cc
-  generated/record_smoke_ros2_transport.cc
-  generated/record_smoke_json_transport.cc)
+  managed/record_smoke_module.cpp
+  generated/record_smoke_cdr_transport.cpp
+  generated/record_smoke_ros2_transport.cpp
+  generated/record_smoke_json_transport.cpp)
 set_target_properties(${MODULE_TARGET} PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(${MODULE_TARGET} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(
@@ -66,12 +66,12 @@ target_link_libraries(
           rosgraph_msgs::rosgraph_msgs__rosidl_typesupport_fastrtps_cpp
           rosgraph_msgs::rosgraph_msgs__rosidl_typesupport_introspection_cpp)
 
-add_library(${PKG_TARGET} SHARED package/record_smoke_pkg_main.cc)
+add_library(${PKG_TARGET} SHARED package/record_smoke_pkg_main.cpp)
 target_include_directories(${PKG_TARGET} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(${PKG_TARGET} PRIVATE ibmw::api::pkg ${MODULE_TARGET})
 set_target_properties(${PKG_TARGET} PROPERTIES OUTPUT_NAME record_smoke_pkg)
 
-add_library(${TS_TARGET} SHARED type_support_pkg_main.cc)
+add_library(${TS_TARGET} SHARED type_support_pkg_main.cpp)
 target_include_directories(${TS_TARGET} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(
   ${TS_TARGET}

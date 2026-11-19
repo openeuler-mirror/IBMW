@@ -43,8 +43,8 @@ set(SHM_LOANED_CTX_LIBS
   ibmw::samples::cpp::transport_benchmark::bench_common)
 
 add_executable(shm_loaned_ctx_publisher_app
-  standalone/publisher_app/main.cc
-  managed/publisher_module/publisher_module.cc)
+  standalone/publisher_app/main.cpp
+  managed/publisher_module/publisher_module.cpp)
 target_include_directories(shm_loaned_ctx_publisher_app PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/managed
   ${CMAKE_CURRENT_SOURCE_DIR}/../iox_loaned_ctx/managed/publisher_module
@@ -61,14 +61,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "OHOS")
 endif()
 
 add_executable(shm_loaned_ctx_subscriber_app
-  ${IOX_SEND_DIR}/standalone/subscriber_app/main.cc
-  ${IOX_SEND_DIR}/managed/subscriber_module/subscriber_module.cc)
+  ${IOX_SEND_DIR}/standalone/subscriber_app/main.cpp
+  ${IOX_SEND_DIR}/managed/subscriber_module/subscriber_module.cpp)
 target_include_directories(shm_loaned_ctx_subscriber_app PRIVATE ${IOX_SEND_DIR}/managed ${IOX_SEND_DIR})
 target_link_libraries(shm_loaned_ctx_subscriber_app PRIVATE ${SHM_LOANED_CTX_LIBS})
 
 add_executable(shm_loaned_ctx_lossless_subscriber_app
-  standalone/lossless_subscriber_app/main.cc
-  ../iox_loaned_ctx/managed/subscriber_module/subscriber_module.cc)
+  standalone/lossless_subscriber_app/main.cpp
+  ../iox_loaned_ctx/managed/subscriber_module/subscriber_module.cpp)
 target_include_directories(shm_loaned_ctx_lossless_subscriber_app PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/../iox_loaned_ctx/managed)
 target_link_libraries(shm_loaned_ctx_lossless_subscriber_app PRIVATE

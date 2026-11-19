@@ -20,7 +20,7 @@ include(DdsIdlGenCode)
 add_dds_idl_gencode_target(TARGET_NAME text_messages
   IDL_FILES "${CMAKE_CURRENT_SOURCE_DIR}/Inheritance.idl" "${CMAKE_CURRENT_SOURCE_DIR}/Names.idl"
   GENCODE_PATH "${CMAKE_CURRENT_BINARY_DIR}/gencode")
-add_executable(text_typesupport text_typesupport.cc)
+add_executable(text_typesupport text_typesupport.cpp)
 target_link_libraries(text_typesupport PRIVATE text_messages)
 add_test(NAME text_typesupport COMMAND text_typesupport)
 option(IBMW_TEST_ROS2_SERVICE "Test imported ROS2 service TypeSupport" OFF)
@@ -29,7 +29,7 @@ if(IBMW_TEST_ROS2_SERVICE)
   ibmw_add_rosidl_interface_target(service_iface PACKAGE_NAME example_interfaces
     DEPS example_interfaces::example_interfaces__rosidl_typesupport_cpp
          rosidl_typesupport_cpp::rosidl_typesupport_cpp)
-  add_executable(ros_service ros_service.cc)
+  add_executable(ros_service ros_service.cpp)
   target_link_libraries(ros_service PRIVATE service_iface ibmw::api::ros2_type_support)
   add_test(NAME ros_service COMMAND ros_service)
 endif()

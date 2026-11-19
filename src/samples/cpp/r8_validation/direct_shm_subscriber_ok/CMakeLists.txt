@@ -16,7 +16,7 @@
 # See direct_shm_publisher_ok/CMakeLists.txt for the link-surface rationale.
 
 add_executable(r8_validation_direct_shm_subscriber_ok
-  standalone/main.cc)
+  standalone/main.cpp)
 
 target_link_libraries(r8_validation_direct_shm_subscriber_ok PRIVATE
   ibmw::api::cpp

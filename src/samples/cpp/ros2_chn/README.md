@@ -11,10 +11,10 @@ A basic transport example using the ROS2 msg protocol with a local backend. This
 
 Core code:
 - [example_ros2/msg/RosTestMsg.msg](../../../schema/ros2/example_ros2/msg/RosTestMsg.msg)
-- [normal_publisher_module.cc](./managed/normal_publisher_module/normal_publisher_module.cc)
-- [normal_subscriber_module.cc](./managed/normal_subscriber_module/normal_subscriber_module.cc)
-- [ros2_chn_pub_pkg/pkg_main.cc](./package/ros2_chn_pub_pkg/pkg_main.cc)
-- [ros2_chn_sub_pkg/pkg_main.cc](./package/ros2_chn_sub_pkg/pkg_main.cc)
+- [normal_publisher_module.cpp](./managed/normal_publisher_module/normal_publisher_module.cpp)
+- [normal_subscriber_module.cpp](./managed/normal_subscriber_module/normal_subscriber_module.cpp)
+- [ros2_chn_pub_pkg/pkg_main.cpp](./package/ros2_chn_pub_pkg/pkg_main.cpp)
+- [ros2_chn_sub_pkg/pkg_main.cpp](./package/ros2_chn_sub_pkg/pkg_main.cpp)
 
 
 Configuration file:
@@ -48,9 +48,9 @@ A basic transport example using the ROS2 msg protocol with a local backend. This
 
 Core code:
 - [example_ros2/msg/RosTestMsg.msg](../../../schema/ros2/example_ros2/msg/RosTestMsg.msg)
-- [normal_publisher_module.cc](./managed/normal_publisher_module/normal_publisher_module.cc)
-- [normal_subscriber_module.cc](./managed/normal_subscriber_module/normal_subscriber_module.cc)
-- [ros2_chn_pkg/pkg_main.cc](./package/ros2_chn_pkg/pkg_main.cc)
+- [normal_publisher_module.cpp](./managed/normal_publisher_module/normal_publisher_module.cpp)
+- [normal_subscriber_module.cpp](./managed/normal_subscriber_module/normal_subscriber_module.cpp)
+- [ros2_chn_pkg/pkg_main.cpp](./package/ros2_chn_pkg/pkg_main.cpp)
 
 
 Configuration file:
@@ -79,9 +79,9 @@ A transport example using the ROS2 msg protocol with a local backend. This demo 
 
 Core code:
 - [RosTestMsg.msg](../../../schema/ros2/example_ros2/msg/RosTestMsg.msg)
-- [normal_ros2_chn_publisher_app/main.cc](./standalone/normal_ros2_chn_publisher_app/main.cc)
-- [normal_subscriber_module.cc](./managed/normal_subscriber_module/normal_subscriber_module.cc)
-- [ros2_chn_pub_pkg/pkg_main.cc](./package/ros2_chn_pub_pkg/pkg_main.cc)
+- [normal_ros2_chn_publisher_app/main.cpp](./standalone/normal_ros2_chn_publisher_app/main.cpp)
+- [normal_subscriber_module.cpp](./managed/normal_subscriber_module/normal_subscriber_module.cpp)
+- [ros2_chn_pub_pkg/pkg_main.cpp](./package/ros2_chn_pub_pkg/pkg_main.cpp)
 
 
 Configuration file:
@@ -112,9 +112,9 @@ A transport example using the ROS2 msg protocol with a local backend. This demo 
 
 Core code:
 - [RosTestMsg.msg](../../../schema/ros2/example_ros2/msg/RosTestMsg.msg)
-- [normal_ros2_chn_subscriber_app/main.cc](./standalone/normal_ros2_chn_subscriber_app/main.cc)
-- [normal_publisher_module.cc](./managed/normal_publisher_module/normal_publisher_module.cc)
-- [ros2_chn_pub_pkg/pkg_main.cc](./package/ros2_chn_pub_pkg/pkg_main.cc)
+- [normal_ros2_chn_subscriber_app/main.cpp](./standalone/normal_ros2_chn_subscriber_app/main.cpp)
+- [normal_publisher_module.cpp](./managed/normal_publisher_module/normal_publisher_module.cpp)
+- [ros2_chn_pub_pkg/pkg_main.cpp](./package/ros2_chn_pub_pkg/pkg_main.cpp)
 
 
 
@@ -144,11 +144,11 @@ This demo can also be generated using `ibmw-gen` from the
 
 | Generated (auto) | You write |
 |-------------------|-----------|
-| `CMakeLists.txt` -- build system with ROS2 package linking | `normal_publisher_module.cc` -- publish logic |
-| `cfg/ros2_chn_app.yaml` -- App-mode config | `normal_subscriber_module.cc` -- subscribe callback |
+| `CMakeLists.txt` -- build system with ROS2 package linking | `normal_publisher_module.cpp` -- publish logic |
+| `cfg/ros2_chn_app.yaml` -- App-mode config | `normal_subscriber_module.cpp` -- subscribe callback |
 | `cfg/ros2_chn_pkg.yaml` -- Pkg-mode config | Module `.h` headers |
-| `src/ros2_chn_app/main.cc` -- App entry point | |
-| `src/*_pkg/pkg_main.cc` -- Pkg loaders | |
+| `src/ros2_chn_app/main.cpp` -- App entry point | |
+| `src/*_pkg/pkg_main.cpp` -- Pkg loaders | |
 
 ### Generate, build, and run
 

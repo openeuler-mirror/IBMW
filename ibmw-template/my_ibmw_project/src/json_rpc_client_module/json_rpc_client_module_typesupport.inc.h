@@ -30,7 +30,7 @@ static constexpr const char* kServiceName = "my_project.ComputeService";
 } // namespace my_project
 
 // Thread-form client loop uses std::this_thread::sleep_for in the
-// transport-owned helper emitted in the companion inc.cc.
+// transport-owned helper emitted in the companion inc.cpp.
 
 #define IBMW_TS_RPC_CLIENT_LOOP_DECL                          \
     void RpcLoop();                                           \

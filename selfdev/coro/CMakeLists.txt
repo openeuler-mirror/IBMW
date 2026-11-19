@@ -12,13 +12,13 @@
 # limitations under the License.
 
 # C++20 coroutine primitives; replace libunifex / stdexec behind ibmw::co::*.
-# Mostly header-only. src/task.cc holds the per-thread slot of Task's
-# synchronous-completion handoff (src/start_detached.cc the process-wide
+# Mostly header-only. src/task.cpp holds the per-thread slot of Task's
+# synchronous-completion handoff (src/start_detached.cpp the process-wide
 # StartDetached scope); the library is always built as SHARED:
 # every DSO in the process must use the same slot (RTLD_DEEPBIND, -Bsymbolic
 # and version scripts would otherwise give each DSO its own copy; see
 # include/ibmw_selfdev/coro/task.h). Never build it as a static library.
-add_library(ibmw_selfdev_coro SHARED src/task.cc src/start_detached.cc)
+add_library(ibmw_selfdev_coro SHARED src/task.cpp src/start_detached.cpp)
 add_library(ibmw::selfdev::coro ALIAS ibmw_selfdev_coro)
 
 target_include_directories(
@@ -57,9 +57,9 @@ endif()
 # has no such reserve: only startup modules get static TLS, and dlopen() of
 # a library with initial-exec TLS fails ("initial-exec TLS resolves to
 # dynamic definition"). bin/ibmw has a DT_NEEDED on this library
-# (src/core/engine/engine.cc references it), so in processes started by
+# (src/core/engine/engine.cpp references it), so in processes started by
 # bin/ibmw it is a startup module and initial-exec is safe on musl too (the
-# slot is only accessed from src/task.cc). OHOS stays OFF by default because
+# slot is only accessed from src/task.cpp). OHOS stays OFF by default because
 # an application process may dlopen IBMW, where ON (with native TLS, below)
 # would make dlopen() fail; turn it ON there when the host is known to load
 # the library at startup (bin/ibmw deployments).
@@ -77,7 +77,7 @@ endif()
 # Native TLS for the slot where the compiler emulates TLS by default (the
 # OHOS SDK clang): emulated, each of the three accesses per co_await is a
 # __emutls_get_address call; native saves about 10 ns per co_await on the
-# board (HongMeng kernel 1.12, aarch64). The slot is private to src/task.cc (other
+# board (HongMeng kernel 1.12, aarch64). The slot is private to src/task.cpp (other
 # DSOs reach it through CurrentStartRecord()), so the library can use native
 # TLS whatever its users are built with. The model stays global-dynamic
 # (TLSDESC on aarch64), which works both when the library is a startup
@@ -129,11 +129,11 @@ ibmw_selfdev_install(ibmw_selfdev_coro ibmw::selfdev::coro)
 
 if(IBMW_BUILD_TESTS)
   ibmw_selfdev_add_test(ibmw_selfdev_coro_test
-    SRCS test/task_test.cc
-         test/scheduler_test.cc
-         test/async_scope_test.cc
-         test/sync_wait_test.cc
-         test/awaiter_rules_test.cc
+    SRCS test/task_test.cpp
+         test/scheduler_test.cpp
+         test/async_scope_test.cpp
+         test/sync_wait_test.cpp
+         test/awaiter_rules_test.cpp
     LIBS ibmw::selfdev::coro)
   target_include_directories(ibmw_selfdev_coro_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/test)
 

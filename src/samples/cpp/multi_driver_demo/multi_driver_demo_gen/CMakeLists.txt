@@ -39,14 +39,14 @@ endif()
 find_package(ibmw 0.1.0 REQUIRED)
 
 ibmw_add_module(multi_driver_module
-  SRCS src/multi_driver_module/multi_driver_module.cc
+  SRCS src/multi_driver_module/multi_driver_module.cpp
 )
 
 ibmw_add_pkg(multi_driver_module_pkg
-  SRCS src/multi_driver_module_pkg/pkg_main.cc
+  SRCS src/multi_driver_module_pkg/pkg_main.cpp
   MODULES multi_driver_module)
 
-add_executable(multi_driver_demo_gen_app src/multi_driver_demo_gen_app/main.cc)
+add_executable(multi_driver_demo_gen_app src/multi_driver_demo_gen_app/main.cpp)
 target_link_libraries(multi_driver_demo_gen_app PRIVATE ibmw::core::engine)
 
 # --------------------------------------------------------------------------

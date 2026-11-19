@@ -33,7 +33,7 @@
 // The wrapper is intentionally driver-agnostic: it talks only to
 // SenderRef, whose vtable is filled by SenderAccess and ultimately
 // routes to the dispatcher's Loan / PublishLoaned / ReleaseLoaned ops
-// (see transport_driver_dispatcher_ops.cc). PublishLoaned/ReleaseLoaned
+// (see transport_driver_dispatcher_ops.cpp). PublishLoaned/ReleaseLoaned
 // dispatch back to the issuing driver via handle.source_driver, so the
 // wrapper never needs to know which transport supplied the chunk.
 //

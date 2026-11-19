@@ -15,7 +15,7 @@ set(diag_cli_dir "${CMAKE_CURRENT_SOURCE_DIR}/../../extensions/cli")
 
 function(add_ibmw_diag_test component)
   set(target "ibmw_diag_${component}_test")
-  add_executable(${target} "tests/${component}_test.cc" ${ARGN})
+  add_executable(${target} "tests/${component}_test.cpp" ${ARGN})
   target_include_directories(${target} PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../core"
@@ -30,44 +30,44 @@ function(add_ibmw_diag_test component)
   set_property(GLOBAL APPEND PROPERTY IBMW_DIAG_TEST_TARGETS ${target})
 endfunction()
 
-# Compile production units, never include/copy another suite's *_test.cc files.
+# Compile production units, never include/copy another suite's *_test.cpp files.
 add_ibmw_diag_test(topic
-  "${diag_cli_dir}/topic/discovery_query.cc"
-  "${diag_cli_dir}/topic/discovery_options.cc"
-  "${diag_cli_dir}/topic/pub_options.cc"
-  "${diag_cli_dir}/topic/echo_formatter.cc")
+  "${diag_cli_dir}/topic/discovery_query.cpp"
+  "${diag_cli_dir}/topic/discovery_options.cpp"
+  "${diag_cli_dir}/topic/pub_options.cpp"
+  "${diag_cli_dir}/topic/echo_formatter.cpp")
 target_link_libraries(ibmw_diag_topic_test PRIVATE ibmw::core::engine)
 
-add_ibmw_diag_test(service "${diag_cli_dir}/service/call_options.cc"
-  "${diag_cli_dir}/service/discovery_options.cc"
-  "${diag_cli_dir}/service/call_type_support.cc")
+add_ibmw_diag_test(service "${diag_cli_dir}/service/call_options.cpp"
+  "${diag_cli_dir}/service/discovery_options.cpp"
+  "${diag_cli_dir}/service/call_type_support.cpp")
 target_link_libraries(ibmw_diag_service_test PRIVATE ibmw::core::engine)
 
 # Only the query boundary is replaced. No registry files or sockets are opened.
-add_ibmw_diag_test(module "${diag_cli_dir}/module/module_command.cc"
-  "${diag_cli_dir}/module/list_command.cc"
-  "${diag_cli_dir}/module/info_command.cc")
+add_ibmw_diag_test(module "${diag_cli_dir}/module/module_command.cpp"
+  "${diag_cli_dir}/module/list_command.cpp"
+  "${diag_cli_dir}/module/info_command.cpp")
 
-# These executables deliberately do not link call_client.cc. The fake provides
+# These executables deliberately do not link call_client.cpp. The fake provides
 # ExecuteCall, while real CLI parsing, request construction and validation run.
-add_ibmw_diag_test(param support/rpc_fake.cc
-  "${diag_cli_dir}/param/param_command.cc"
-  "${diag_cli_dir}/service/call_options.cc")
+add_ibmw_diag_test(param support/rpc_fake.cpp
+  "${diag_cli_dir}/param/param_command.cpp"
+  "${diag_cli_dir}/service/call_options.cpp")
 target_include_directories(ibmw_diag_param_test PRIVATE "${diag_cli_dir}/service")
 target_link_libraries(ibmw_diag_param_test PRIVATE
   ibmw::core::extension_support ibmw_parameter_types ${CMAKE_DL_LIBS})
 
-add_ibmw_diag_test(log support/rpc_fake.cc
-  "${diag_cli_dir}/log/log_client.cc"
-  "${diag_cli_dir}/log/log_command.cc"
-  "${diag_cli_dir}/service/call_options.cc")
+add_ibmw_diag_test(log support/rpc_fake.cpp
+  "${diag_cli_dir}/log/log_client.cpp"
+  "${diag_cli_dir}/log/log_command.cpp"
+  "${diag_cli_dir}/service/call_options.cpp")
 target_include_directories(ibmw_diag_log_test PRIVATE "${diag_cli_dir}/service")
 target_link_libraries(ibmw_diag_log_test PRIVATE
   ibmw::core::extension_support ibmw_log_control_types ${CMAKE_DL_LIBS})
 
-add_ibmw_diag_test(doctor "${diag_cli_dir}/doctor/topic_check.cc"
-  "${diag_cli_dir}/doctor/qos_check.cc" "${diag_cli_dir}/doctor/log_check.cc"
-  "${diag_cli_dir}/doctor/module_check.cc")
+add_ibmw_diag_test(doctor "${diag_cli_dir}/doctor/topic_check.cpp"
+  "${diag_cli_dir}/doctor/qos_check.cpp" "${diag_cli_dir}/doctor/log_check.cpp"
+  "${diag_cli_dir}/doctor/module_check.cpp")
 target_include_directories(ibmw_diag_doctor_test PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/../../extensions/observability")
 

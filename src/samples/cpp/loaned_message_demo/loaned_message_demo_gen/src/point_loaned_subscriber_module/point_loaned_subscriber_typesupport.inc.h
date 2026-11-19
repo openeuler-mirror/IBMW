@@ -32,7 +32,7 @@
 #include <geometry_msgs/msg/point.hpp>
 
 // Convenience alias for use by the ATTACH macro and the default
-// OnMessage body in inc.cc.
+// OnMessage body in inc.cpp.
 #define IBMW_TS_LOANED_SUB_MSG_TYPE geometry_msgs::msg::Point
 
 // dds: no POD constraint (the ros2 OnMessage path handles non-plain

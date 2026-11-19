@@ -22,7 +22,7 @@ set(IBMW_SOURCE_DIR "${_inferred_ibmw_source_dir}" CACHE PATH
 set(IBMW_OHOS_ROS2_PREFIX "" CACHE PATH
   "External full ROS2 installation prefix built for OHOS")
 
-if(NOT EXISTS "${IBMW_SOURCE_DIR}/src/samples/cpp/transport_benchmark/abc_interop/ros2_endpoint.cc")
+if(NOT EXISTS "${IBMW_SOURCE_DIR}/src/samples/cpp/transport_benchmark/abc_interop/ros2_endpoint.cpp")
   message(FATAL_ERROR
     "IBMW_SOURCE_DIR does not identify an IBMW checkout: ${IBMW_SOURCE_DIR}")
 endif()
@@ -91,8 +91,8 @@ endforeach()
 set(ABC_DIR
   "${IBMW_SOURCE_DIR}/src/samples/cpp/transport_benchmark/abc_interop")
 add_executable(ibmw_abc_ros2_endpoint
-  "${ABC_DIR}/ros2_endpoint.cc"
-  "${ABC_DIR}/ros2_latency_artifact.cc")
+  "${ABC_DIR}/ros2_endpoint.cpp"
+  "${ABC_DIR}/ros2_latency_artifact.cpp")
 target_compile_features(ibmw_abc_ros2_endpoint PRIVATE cxx_std_20)
 target_include_directories(ibmw_abc_ros2_endpoint PRIVATE
   "${IBMW_SOURCE_DIR}/src"

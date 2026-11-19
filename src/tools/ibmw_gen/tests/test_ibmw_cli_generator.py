@@ -51,6 +51,22 @@ def test_leading_tilde_is_the_home_directory(tmp_path, monkeypatch):
     assert (tmp_path / "proj" / "sub" / "out.txt").read_text() == "x"
 
 
+# New C++ sources get ".cpp"; a directory with legacy ".cc" sources keeps ".cc".
+def test_new_source_file_uses_cpp(tmp_path):
+    generator = GeneratorBase(str(tmp_path))
+    _write(generator, name="mod.cpp")
+    assert (tmp_path / "sub" / "mod.cpp").read_text() == "x"
+
+
+def test_source_file_next_to_legacy_cc_keeps_cc(tmp_path):
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "old.cc").write_text("")
+    generator = GeneratorBase(str(tmp_path))
+    _write(generator, name="mod.cpp")
+    assert (tmp_path / "sub" / "mod.cc").read_text() == "x"
+    assert not (tmp_path / "sub" / "mod.cpp").exists()
+
+
 # TOOL-013: a missing or empty section is reported by name, before any use.
 @pytest.mark.parametrize("section", ["deploy_modes", "modules", "pkgs"])
 @pytest.mark.parametrize("missing", [True, False])

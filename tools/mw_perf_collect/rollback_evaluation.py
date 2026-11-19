@@ -76,8 +76,8 @@ _EXECUTABLE_TOOLCHAIN_CONTROLS = frozenset({
     "CMAKE_NM", "CMAKE_READELF", "CMAKE_OBJCOPY", "CMAKE_STRIP", "CMAKE_MAKE_PROGRAM",
 })
 _REQUIRED_SOURCES = {
-    "src/extensions/transport/dds_ext/dds_transport_driver.cc": "ibmw_dds_extension.dir",
-    "src/extensions/transport/dds_ext/dds_managed_exact_candidate.cc":
+    "src/extensions/transport/dds_ext/dds_transport_driver.cpp": "ibmw_dds_extension.dir",
+    "src/extensions/transport/dds_ext/dds_managed_exact_candidate.cpp":
         "ibmw_dds_trace_off_business_roundtrip.dir",
 }
 _REGISTERED_TARGETS = frozenset({
@@ -85,8 +85,8 @@ _REGISTERED_TARGETS = frozenset({
     "ibmw_dds_trace_off_business_roundtrip",
 })
 _FORBIDDEN_SOURCES = frozenset({
-    "src/extensions/transport/dds_ext/dds_comm_trace.cc",
-    "src/core/observability/comm_trace.cc",
+    "src/extensions/transport/dds_ext/dds_comm_trace.cpp",
+    "src/core/observability/comm_trace.cpp",
 })
 _TRACE_SYMBOL = re.compile(
     r"(?:^|::)comm_trace(?:::|$)|ibmw_dds_comm_trace|comm_trace.*hook|hook.*comm_trace",
@@ -392,7 +392,7 @@ def parse_compile_inventory(value: str | Path, source_root: str | Path | None = 
                             f"external compile source is outside registered dependency roots: {source_path}")
                     else:
                         source_name = str(source_path)
-        elif source_path.name in {"dds_transport_driver.cc", "dds_managed_exact_candidate.cc"}:
+        elif source_path.name in {"dds_transport_driver.cpp", "dds_managed_exact_candidate.cpp"}:
             source_name = source_path.name
         else:
             source_name = str(source_path)

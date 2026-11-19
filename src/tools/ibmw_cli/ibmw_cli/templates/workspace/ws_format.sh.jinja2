@@ -26,7 +26,7 @@ have() {
 
 # clang-format, version v15 is required
 if have clang-format; then
-  find ./src -regex '.*\.cc\|.*\.h' -and -not -regex '.*\.pb\.cc\|.*\.pb\.h' -print0 | xargs -0 -r clang-format -i --style=file
+  find ./src -regex '.*\.cpp\|.*\.cc\|.*\.h' -and -not -regex '.*\.pb\.cc\|.*\.pb\.h' -print0 | xargs -0 -r clang-format -i --style=file
   echo "clang-format done"
 fi
 

@@ -39,19 +39,19 @@ endif()
 find_package(ibmw 0.1.0 REQUIRED)
 
 ibmw_add_module(publisher_module
-  SRCS src/publisher_module/publisher_module.cc
+  SRCS src/publisher_module/publisher_module.cpp
   DEPS ibmw::extensions::dds_types ibmw::schema::example_idl_gencode)
 
 ibmw_add_module(subscriber_module
-  SRCS src/subscriber_module/subscriber_module.cc
+  SRCS src/subscriber_module/subscriber_module.cpp
   DEPS ibmw::extensions::dds_types ibmw::schema::example_idl_gencode)
 
 ibmw_add_pkg(pubsub_pkg
-  SRCS src/pubsub_pkg/pkg_main.cc
+  SRCS src/pubsub_pkg/pkg_main.cpp
   MODULES publisher_module subscriber_module)
 
 add_library(pubsub_pkg_ts SHARED
-  src/pubsub_pkg/type_support_pkg_main.cc)
+  src/pubsub_pkg/type_support_pkg_main.cpp)
 target_include_directories(pubsub_pkg_ts PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -66,7 +66,7 @@ install(TARGETS pubsub_pkg_ts
   RUNTIME DESTINATION bin)
 
 ibmw_add_app(pubsub_app
-  SRCS src/pubsub_app/main.cc
+  SRCS src/pubsub_app/main.cpp
   MODULES publisher_module subscriber_module)
 
 # --------------------------------------------------------------------------

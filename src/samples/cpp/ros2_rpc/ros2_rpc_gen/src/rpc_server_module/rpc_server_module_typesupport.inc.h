@@ -56,4 +56,4 @@ private:
                                        example_ros2::srv::RosTestRpc_Response& rsp);                                \
     std::shared_ptr<IbmwRos2RpcServerRpcServerModuleRosTestRpcSyncServiceImpl> service_ptr_;
 
-#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name) /* defined in inc.cc */
+#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name) /* defined in inc.cpp */

@@ -43,10 +43,10 @@ Get parameter 'key2' = 'value2'
 
 | 自动生成 | 你来写 |
 |----------|--------|
-| `CMakeLists.txt` —— 构建系统 | `parameter_module.cc` —— parameter get/set 逻辑 |
+| `CMakeLists.txt` —— 构建系统 | `parameter_module.cpp` —— parameter get/set 逻辑 |
 | `cfg/config_param_app.yaml` —— 含 executor 的 App 配置 | `parameter_module.h` —— module 头文件 |
 | `cfg/parameter_module_pkg.yaml` —— Pkg 模式配置 | |
-| `src/config_param_app/main.cc`、`src/parameter_module_pkg/pkg_main.cc` | |
+| `src/config_param_app/main.cpp`、`src/parameter_module_pkg/pkg_main.cpp` | |
 
 ### 关键 YAML 字段
 

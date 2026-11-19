@@ -52,7 +52,7 @@ describe what the algorithms accept.
    wrapper with an `operator co_await`, written `co_await Wrap{...}`, is hit
    the same way. Every awaiter type this library defines, final awaiters
    included, is a non-aggregate (checked by `static_assert` in
-   `test/awaiter_rules_test.cc`).
+   `test/awaiter_rules_test.cpp`).
 2. **Nothing after publishing the handle.** Once `await_suspend` has handed
    the coroutine handle to another thread (executor queue, callback), the
    coroutine may already be resumed and its frame destroyed. Clang before 19
@@ -66,12 +66,12 @@ describe what the algorithms accept.
 ## One slot per process
 
 `Task` relies on one thread_local slot per thread. It is defined once, in
-`libibmw_selfdev_coro` (`src/task.cc`), together with the out-of-line
+`libibmw_selfdev_coro` (`src/task.cpp`), together with the out-of-line
 `TaskPromiseBase::Start()` / `Finish()`; an inline function-local
 thread_local used to be duplicated per DSO under `RTLD_DEEPBIND`,
 `-Bsymbolic` or version scripts (CO-17, `test/dso/`). Consequences:
 
-- Never build `src/task.cc` into a static library or into more than one DSO.
+- Never build `src/task.cpp` into a static library or into more than one DSO.
 - Only the `IBMW_SELFDEV_CORO_API` functions are exported (version script
   `src/libibmw_selfdev_coro.map`); the `ibmw_selfdev_coro_exports` test
   compares `nm -D --defined-only` of the library with `test/exports.txt`.

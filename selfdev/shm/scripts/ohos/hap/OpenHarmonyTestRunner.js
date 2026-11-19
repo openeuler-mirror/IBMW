@@ -16,7 +16,7 @@
 // Test runner of the shm_ext test HAP, started by
 // `aa test ... -s repeat <n> -s steptimeout <seconds per EXT run>`.
 // The NAPI module runs the tests as native child processes (see
-// test_peer/shm_ext_hap.cc); this polls it once a second and prints its summary.
+// test_peer/shm_ext_hap.cpp); this polls it once a second and prints its summary.
 import AbilityDelegatorRegistry from '@ohos:app.ability.abilityDelegatorRegistry';
 import shm from '@app:@BUNDLE@/entry/ibmw_shm_ext_hap';
 

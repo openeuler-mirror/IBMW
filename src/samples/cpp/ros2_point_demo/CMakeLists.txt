@@ -32,7 +32,7 @@ ibmw_find_target_package(geometry_msgs REQUIRED FEATURE ros2-point-demo)
 
 # Point Publisher Module
 add_library(point_publisher_module STATIC
-  managed/point_publisher_module/point_publisher_module.cc
+  managed/point_publisher_module/point_publisher_module.cpp
 )
 
 target_include_directories(point_publisher_module PUBLIC
@@ -64,7 +64,7 @@ endif()
 
 # Point Subscriber Module
 add_library(point_subscriber_module STATIC
-  managed/point_subscriber_module/point_subscriber_module.cc
+  managed/point_subscriber_module/point_subscriber_module.cpp
 )
 
 target_include_directories(point_subscriber_module PUBLIC
@@ -96,7 +96,7 @@ endif()
 
 # ROS2 Point App
 add_executable(ros2_point_app
-  standalone/ros2_point_app/main.cc
+  standalone/ros2_point_app/main.cpp
 )
 
 target_link_libraries(ros2_point_app

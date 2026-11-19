@@ -158,29 +158,29 @@ class TestShmPluginEmit(unittest.TestCase):
             paths,
             {
                 f"src/{mod_dir}/demo_loan_pub.h",
-                f"src/{mod_dir}/demo_loan_pub.cc",
+                f"src/{mod_dir}/demo_loan_pub.cpp",
                 f"src/{mod_dir}/demo_loan_pub_typesupport.inc.h",
-                f"src/{mod_dir}/demo_loan_pub_typesupport.inc.cc",
+                f"src/{mod_dir}/demo_loan_pub_typesupport.inc.cpp",
             },
         )
         out_by_path = dict(all_out)
         user_h = out_by_path[f"src/{mod_dir}/demo_loan_pub.h"]
-        user_cc = out_by_path[f"src/{mod_dir}/demo_loan_pub.cc"]
+        user_cc = out_by_path[f"src/{mod_dir}/demo_loan_pub.cpp"]
         # R1: no transport / driver headers in user-facing .h.
         self.assertNotIn("cpp/transport/loaned_sample.h", user_h)
         self.assertNotIn("shm_transport_driver.h", user_h)
         self.assertNotIn("ros2_types/transport/ros2_transport.h", user_h)
         self.assertNotIn("geometry_msgs/msg/point.hpp", user_h)
         self.assertIn("demo_loan_pub_typesupport.inc.h", user_h)
-        # R2: no concrete LoanedSample<T> / Borrow / Publish in user .cc.
+        # R2: no concrete LoanedSample<T> / Borrow / Publish in user .cpp.
         self.assertNotIn(
             "LoanedSample<geometry_msgs::msg::Point>", user_cc)
         self.assertNotIn("EnsurePodTopic", user_cc)
         self.assertIn("IBMW_TS_LOANED_PUB_HOT_LOOP_BODY", user_cc)
         self.assertIn("IBMW_TS_LOANED_PUB_SETUP", user_cc)
         self.assertIn("IBMW_TS_LOANED_PUB_RUN_INIT", user_cc)
-        # R9: user.cc includes the inc.cc TU fragment.
-        self.assertIn("demo_loan_pub_typesupport.inc.cc", user_cc)
+        # R9: user.cpp includes the inc.cpp TU fragment.
+        self.assertIn("demo_loan_pub_typesupport.inc.cpp", user_cc)
 
     def test_emit_loaned_subscriber_shape(self):
         # loaned_subscriber flows through the unified
@@ -225,7 +225,7 @@ class TestShmPluginEmit(unittest.TestCase):
         self.assertIn("std::is_trivially_copyable_v", inc_h)
         self.assertIn("LoanedSubscriber<", inc_h)
         self.assertIn("AttachBytes(", inc_h)
-        # inc.cc carries the default OnMessage body with the user-code marker.
+        # inc.cpp carries the default OnMessage body with the user-code marker.
         self.assertIn("on_message_body", inc_cc)
         self.assertIn("OnMessage(const geometry_msgs::msg::Point&", inc_cc)
         self.assertNotIn("iceoryx", inc_h)
@@ -242,26 +242,26 @@ class TestShmPluginEmit(unittest.TestCase):
             paths,
             {
                 f"src/{mod_dir}/demo_loan_sub.h",
-                f"src/{mod_dir}/demo_loan_sub.cc",
+                f"src/{mod_dir}/demo_loan_sub.cpp",
                 f"src/{mod_dir}/demo_loan_sub_typesupport.inc.h",
-                f"src/{mod_dir}/demo_loan_sub_typesupport.inc.cc",
+                f"src/{mod_dir}/demo_loan_sub_typesupport.inc.cpp",
             },
         )
         out_by_path = dict(all_out)
         user_h = out_by_path[f"src/{mod_dir}/demo_loan_sub.h"]
-        user_cc = out_by_path[f"src/{mod_dir}/demo_loan_sub.cc"]
+        user_cc = out_by_path[f"src/{mod_dir}/demo_loan_sub.cpp"]
         # R1: no transport-layer headers in the user-facing .h.
         self.assertNotIn("cpp/transport/loaned_subscriber.h", user_h)
         self.assertNotIn("ros2_types/transport/ros2_transport.h", user_h)
         self.assertNotIn("geometry_msgs/msg/point.hpp", user_h)
         self.assertIn("demo_loan_sub_typesupport.inc.h", user_h)
-        # R2: no LoanedSubscriber<ConcreteType> in main .cc (it lives in
-        # the macro expansion inside inc.cc only).
+        # R2: no LoanedSubscriber<ConcreteType> in main .cpp (it lives in
+        # the macro expansion inside inc.cpp only).
         self.assertNotIn(
             "LoanedSubscriber<geometry_msgs::msg::Point>", user_cc)
         self.assertIn("IBMW_TS_LOANED_SUB_ATTACH", user_cc)
-        # R3: user.cc includes the transport-specific inc.cc TU fragment.
-        self.assertIn("demo_loan_sub_typesupport.inc.cc", user_cc)
+        # R3: user.cpp includes the transport-specific inc.cpp TU fragment.
+        self.assertIn("demo_loan_sub_typesupport.inc.cpp", user_cc)
 
     def test_emit_returns_none_for_unknown_type(self):
         mod = {
@@ -285,7 +285,7 @@ class TestShmPluginEmit(unittest.TestCase):
         self.assertIsNotNone(out)
         out_by_path = dict(out)
         header = out_by_path["src/direct_pub_module/direct_pub.h"]
-        source = out_by_path["src/direct_pub_module/direct_pub.cc"]
+        source = out_by_path["src/direct_pub_module/direct_pub.cpp"]
 
         begin = header.index("// IBMW_R1_EXEMPT_BEGIN")
         include = header.index('#include "shm_ext/shm_transport_driver.h"')
@@ -311,7 +311,7 @@ class TestShmPluginEmit(unittest.TestCase):
         self.assertIsNotNone(out)
         out_by_path = dict(out)
         header = out_by_path["src/direct_sub_module/direct_sub.h"]
-        source = out_by_path["src/direct_sub_module/direct_sub.cc"]
+        source = out_by_path["src/direct_sub_module/direct_sub.cpp"]
 
         begin = header.index("// IBMW_R1_EXEMPT_BEGIN")
         include = header.index('#include "shm_ext/shm_transport_driver.h"')

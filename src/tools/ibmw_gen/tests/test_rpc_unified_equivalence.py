@@ -376,12 +376,12 @@ def test_unified_rpc_dispatch_emits_marker_driven_shells() -> None:
     out = _module_output(_generate_modules(project))
 
     server_h = out["src/demo_rpc_server_module/demo_rpc_server.h"]
-    server_cc = out["src/demo_rpc_server_module/demo_rpc_server.cc"]
-    server_inc_cc = out["src/demo_rpc_server_module/demo_rpc_server_typesupport.inc.cc"]
+    server_cc = out["src/demo_rpc_server_module/demo_rpc_server.cpp"]
+    server_inc_cc = out["src/demo_rpc_server_module/demo_rpc_server_typesupport.inc.cpp"]
     client_h = out["src/demo_rpc_client_module/demo_rpc_client.h"]
-    client_cc = out["src/demo_rpc_client_module/demo_rpc_client.cc"]
+    client_cc = out["src/demo_rpc_client_module/demo_rpc_client.cpp"]
     client_inc_h = out["src/demo_rpc_client_module/demo_rpc_client_typesupport.inc.h"]
-    client_inc_cc = out["src/demo_rpc_client_module/demo_rpc_client_typesupport.inc.cc"]
+    client_inc_cc = out["src/demo_rpc_client_module/demo_rpc_client_typesupport.inc.cpp"]
 
     assert "demo_rpc_server_typesupport.inc.h" in server_h
     assert "IBMW_TS_RPC_SERVER_HANDLER_DECL" in server_h

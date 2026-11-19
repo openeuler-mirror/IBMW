@@ -17,7 +17,7 @@
 from dataclasses import dataclass
 import json
 
-from ._common import _snake, wrap_call
+from ._common import _snake, src_ext, wrap_call
 from .custom_dds_types_gen import generate_custom_dds_schema
 
 
@@ -320,7 +320,7 @@ def generate_type_support_package_sources(project: dict) -> list[tuple[str, str]
         spec = collect_package_type_support(project, app["modules"])
         if spec.entries:
             results.append((
-                f"src/{app['_pkg_name']}/type_support_pkg_main.cc",
+                f"src/{app['_pkg_name']}/type_support_pkg_main{src_ext()}",
                 generate_type_support_package_source(spec),
             ))
     return results

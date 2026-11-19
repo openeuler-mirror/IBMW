@@ -32,11 +32,11 @@ cat >"$SCRATCH/consumer/CMakeLists.txt" <<'EOF'
 cmake_minimum_required(VERSION 3.24)
 project(json_sdk_consumer LANGUAGES CXX)
 find_package(ibmw REQUIRED CONFIG)
-add_executable(consumer main.cc)
+add_executable(consumer main.cpp)
 target_compile_features(consumer PRIVATE cxx_std_20)
 target_link_libraries(consumer PRIVATE ibmw::api::type_support)
 EOF
-cat >"$SCRATCH/consumer/main.cc" <<'EOF'
+cat >"$SCRATCH/consumer/main.cpp" <<'EOF'
 #include "type_support/text_serialization.h"
 int main() {
   const auto value = ibmw::util::text::Json::parse("{\"value\":42}");

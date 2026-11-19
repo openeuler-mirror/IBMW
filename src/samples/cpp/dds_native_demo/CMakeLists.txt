@@ -27,7 +27,7 @@ set_namespace()
 
 # Publisher module
 add_library(publisher_module_native STATIC
-  managed/publisher_module/publisher_module.cc
+  managed/publisher_module/publisher_module.cpp
 )
 
 target_include_directories(publisher_module_native PUBLIC
@@ -43,7 +43,7 @@ target_link_libraries(publisher_module_native PUBLIC
 
 # Subscriber module
 add_library(subscriber_module_native STATIC
-  managed/subscriber_module/subscriber_module.cc
+  managed/subscriber_module/subscriber_module.cpp
 )
 
 target_include_directories(subscriber_module_native PUBLIC
@@ -59,7 +59,7 @@ target_link_libraries(subscriber_module_native PUBLIC
 
 # Main application
 add_executable(dds_native_app
-  standalone/dds_native_app.cc
+  standalone/dds_native_app.cpp
 )
 
 target_include_directories(dds_native_app PRIVATE

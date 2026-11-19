@@ -146,8 +146,8 @@ bag player publisher -> transport -> play-smoke subscriber
 | 文件 | 用途 |
 |---|---|
 | `validate_play_smoke.sh` | 启动服务/Runtime，逐项运行 transport 与 CLI 用例并验证结果 |
-| `generate_play_smoke_bags.cc` | 生成独立 CDR MCAP、CDR SQLite3 和 ROS2 MCAP fixture |
+| `generate_play_smoke_bags.cpp` | 生成独立 CDR MCAP、CDR SQLite3 和 ROS2 MCAP fixture |
 | `managed/play_smoke_subscriber_module.*` | 读取模块配置、注册 subscriber、记录接收消息 |
 | `generated/play_smoke_subscriber.*` | CDR、JSON、ROS2 的反序列化适配 |
-| `type_support_pkg_main.cc` | 提供 CDR/JSON/ROS2 TypeSupport 和 schema，支持 player 转码/发布 |
+| `type_support_pkg_main.cpp` | 提供 CDR/JSON/ROS2 TypeSupport 和 schema，支持 player 转码/发布 |
 | `config/linux/bin/cfg/*.yaml` | 每个 transport、route 和 reader 的独立配置 |

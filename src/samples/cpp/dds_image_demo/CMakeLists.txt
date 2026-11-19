@@ -27,7 +27,7 @@ set_namespace()
 
 # Publisher module
 add_library(image_publisher_module STATIC
-  managed/image_publisher/image_publisher.cc
+  managed/image_publisher/image_publisher.cpp
 )
 
 target_include_directories(image_publisher_module PUBLIC
@@ -43,7 +43,7 @@ target_link_libraries(image_publisher_module PUBLIC
 
 # Subscriber module
 add_library(image_subscriber_module STATIC
-  managed/image_subscriber/image_subscriber.cc
+  managed/image_subscriber/image_subscriber.cpp
 )
 
 target_include_directories(image_subscriber_module PUBLIC
@@ -59,7 +59,7 @@ target_link_libraries(image_subscriber_module PUBLIC
 
 # Main application
 add_executable(dds_image_app
-  standalone/dds_image_app.cc
+  standalone/dds_image_app.cpp
 )
 
 target_include_directories(dds_image_app PRIVATE

@@ -18,6 +18,6 @@
 # commit), appends the block of <repo>.
 set -euo pipefail
 ext=src/extensions/transport/shm_ext
-cp "$1/${ext}/test_peer/shm_ext_bench.cc" "$2/${ext}/test_peer/shm_ext_bench.cc"
+cp "$1/${ext}/test_peer/shm_ext_bench.cpp" "$2/${ext}/test_peer/shm_ext_bench.cpp"
 grep -q 'BEGIN shm_ext bench block' "$2/${ext}/CMakeLists.txt" ||
   sed -n '/BEGIN shm_ext bench block/,/END shm_ext bench block/p' "$1/${ext}/CMakeLists.txt" >>"$2/${ext}/CMakeLists.txt"

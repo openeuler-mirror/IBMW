@@ -32,7 +32,7 @@ set(IOX_INPROC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../iceoryx_inproc_demo)
 # --- Module static libraries ---
 
 add_library(shm_inproc_demo_publisher_module STATIC
-  ${IOX_INPROC_DIR}/managed/publisher_module/publisher_module.cc)
+  ${IOX_INPROC_DIR}/managed/publisher_module/publisher_module.cpp)
 
 target_include_directories(shm_inproc_demo_publisher_module
   PUBLIC ${IOX_INPROC_DIR}/managed)
@@ -43,7 +43,7 @@ target_link_libraries(shm_inproc_demo_publisher_module
          ibmw::schema::sensor_idl_gencode)
 
 add_library(shm_inproc_demo_subscriber_module STATIC
-  ${IOX_INPROC_DIR}/managed/subscriber_module/subscriber_module.cc)
+  ${IOX_INPROC_DIR}/managed/subscriber_module/subscriber_module.cpp)
 
 target_include_directories(shm_inproc_demo_subscriber_module
   PUBLIC ${IOX_INPROC_DIR}/managed)
@@ -56,7 +56,7 @@ target_link_libraries(shm_inproc_demo_subscriber_module
 # --- App ---
 
 add_executable(shm_inproc_app
-  ${IOX_INPROC_DIR}/standalone/pubsub_app/main.cc)
+  ${IOX_INPROC_DIR}/standalone/pubsub_app/main.cpp)
 
 target_compile_definitions(shm_inproc_app PRIVATE
   "IBMW_DEMO_TITLE=\"IBMW Shm Inproc Demo\""

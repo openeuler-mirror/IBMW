@@ -62,14 +62,14 @@ This demo can also be generated using `ibmw-gen` from the
 
 | Generated (auto) | You write |
 |-------------------|-----------|
-| `CMakeLists.txt` -- build system | `executor_module.cc` -- dispatch/strand/timed logic |
-| `cfg/executor_app.yaml` -- 3 executors (thread_pool + strand) | `executor_co_module.cc` -- coroutine logic |
-| `cfg/executor_co_app.yaml` -- coroutine executor config | `executor_co_loop_module.cc` -- periodic loop |
-| `cfg/executor_co_loop_app.yaml` -- single executor | `timer_module.cc` -- CreateTimer/Reset/Cancel |
-| `cfg/executor_timer_app.yaml` -- timer executor config | `real_time_module.cc` -- SCHED_FIFO/RR setup |
+| `CMakeLists.txt` -- build system | `executor_module.cpp` -- dispatch/strand/timed logic |
+| `cfg/executor_app.yaml` -- 3 executors (thread_pool + strand) | `executor_co_module.cpp` -- coroutine logic |
+| `cfg/executor_co_app.yaml` -- coroutine executor config | `executor_co_loop_module.cpp` -- periodic loop |
+| `cfg/executor_co_loop_app.yaml` -- single executor | `timer_module.cpp` -- CreateTimer/Reset/Cancel |
+| `cfg/executor_timer_app.yaml` -- timer executor config | `real_time_module.cpp` -- SCHED_FIFO/RR setup |
 | `cfg/executor_real_time_app.yaml` -- RT executors with CPU affinity | Module `.h` headers |
 | `cfg/*_pkg.yaml` -- 5 Pkg-mode configs | |
-| `src/*/main.cc`, `src/*_pkg/pkg_main.cc` -- 5 apps + 5 pkg loaders | |
+| `src/*/main.cpp`, `src/*_pkg/pkg_main.cpp` -- 5 apps + 5 pkg loaders | |
 
 ### Generate, build, and run
 

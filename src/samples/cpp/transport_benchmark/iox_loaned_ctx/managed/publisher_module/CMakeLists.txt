@@ -18,7 +18,7 @@ get_namespace(CUR_SUPERIOR_NAMESPACE)
 string(REPLACE "::" "_" CUR_SUPERIOR_NAMESPACE_UNDERLINE ${CUR_SUPERIOR_NAMESPACE})
 set(CUR_TARGET_NAME ${CUR_SUPERIOR_NAMESPACE_UNDERLINE}_${CUR_DIR})
 
-add_library(${CUR_TARGET_NAME} STATIC publisher_module.cc)
+add_library(${CUR_TARGET_NAME} STATIC publisher_module.cpp)
 
 target_include_directories(${CUR_TARGET_NAME}
   PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..
@@ -34,7 +34,7 @@ target_link_libraries(${CUR_TARGET_NAME}
          iceoryx_posh::iceoryx_posh)
 
 if(IBMW_BUILD_TESTS)
-  file(GLOB test_files ${CMAKE_CURRENT_SOURCE_DIR}/*_test.cc)
+  file(GLOB test_files ${CMAKE_CURRENT_SOURCE_DIR}/*_test.cpp)
   if(test_files)
     add_gtest_target(TEST_TARGET ${CUR_TARGET_NAME} TEST_SRC ${test_files})
   endif()

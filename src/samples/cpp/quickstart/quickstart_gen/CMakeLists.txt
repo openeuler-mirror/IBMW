@@ -39,14 +39,14 @@ endif()
 find_package(ibmw 0.1.0 REQUIRED)
 
 ibmw_add_module(hello_world_module
-  SRCS src/hello_world_module/hello_world_module.cc
+  SRCS src/hello_world_module/hello_world_module.cpp
 )
 
 ibmw_add_pkg(hello_world_module_pkg
-  SRCS src/hello_world_module_pkg/pkg_main.cc
+  SRCS src/hello_world_module_pkg/pkg_main.cpp
   MODULES hello_world_module)
 
-add_executable(helloworld_app src/helloworld_app/main.cc)
+add_executable(helloworld_app src/helloworld_app/main.cpp)
 target_link_libraries(helloworld_app PRIVATE ibmw::core::engine)
 
 # --------------------------------------------------------------------------

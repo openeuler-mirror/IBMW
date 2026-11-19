@@ -54,4 +54,4 @@ private:
     uint32_t HandleCompute(const ComputeRequest& req, ComputeResponse& rsp); \
     std::unique_ptr<ibmw::rpc::ServiceBase> service_;
 
-#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name) /* defined in inc.cc */
+#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name) /* defined in inc.cpp */

@@ -22,11 +22,11 @@ end-to-end.
 
 | Path | Role |
 |------|------|
-| `managed/publisher_module/` | `publisher_module.{h,cc}` |
-| `managed/subscriber_module/` | `subscriber_module.{h,cc}` |
+| `managed/publisher_module/` | `publisher_module.{h,cpp}` |
+| `managed/subscriber_module/` | `subscriber_module.{h,cpp}` |
 | `managed/compressed_image_dds_types.h` | Type alias header |
-| `standalone/publisher_app/main.cc` | Publisher process entry |
-| `standalone/subscriber_app/main.cc` | Subscriber process entry |
+| `standalone/publisher_app/main.cpp` | Publisher process entry |
+| `standalone/subscriber_app/main.cpp` | Subscriber process entry |
 | `config/linux/bin/cfg/publisher.yaml` | Publisher process config |
 | `config/linux/bin/cfg/subscriber.yaml` | Subscriber process config |
 | `config/linux/bin/start_iceoryx_interproc.sh` | RouDi + 2-process launcher |

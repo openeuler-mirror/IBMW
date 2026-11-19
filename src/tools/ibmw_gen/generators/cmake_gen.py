@@ -23,6 +23,7 @@ try:
     from typing import Any
 
     from .. import config as _ibmw_gen_config
+    from ._common import src_ext
     from .type_support_pkg_gen import collect_package_type_support
 except ImportError:  # pragma: no cover — direct-script invocation fallback
     from typing import Any
@@ -31,6 +32,7 @@ except ImportError:  # pragma: no cover — direct-script invocation fallback
     import os as _os
     _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
     import config as _ibmw_gen_config  # type: ignore
+    from generators._common import src_ext
     from generators.type_support_pkg_gen import collect_package_type_support
 
 
@@ -416,7 +418,7 @@ def generate_cmake(project: dict) -> str:
             lines.append(f"# DDS messages: {group_name}")
             lines.append(f"ibmw_add_dds_messages({snake}_cdr")
             lines.append(f"  IDL_GENCODE_TARGET {idl_target}")
-            lines.append(f"  CDR_IMPLS src/{snake}_cdr_impl.cc)")
+            lines.append(f"  CDR_IMPLS src/{snake}_cdr_impl{src_ext()})")
             lines.append("")
 
         # DDS RPC
@@ -439,7 +441,7 @@ def generate_cmake(project: dict) -> str:
             lines.append(f"ibmw_add_dds_rpc({snake_svc}_cdr")
             lines.append(f"  IDL_GENCODE_TARGET {idl_target}")
             lines.append(f"  RPC_GENCODE_TARGET {rpc_target}")
-            lines.append(f"  CDR_IMPLS src/{snake_group}_cdr_impl.cc)")
+            lines.append(f"  CDR_IMPLS src/{snake_group}_cdr_impl{src_ext()})")
             lines.append("")
 
     # ROS2 RPC gencode from .srv files (when srv_file is specified)
@@ -493,7 +495,7 @@ def generate_cmake(project: dict) -> str:
         lines.append("# JSON TypeSupport Package for Bag schema discovery and playback.")
         lines.append("# --------------------------------------------------------------------------")
         lines.append(f"add_library({json_ts_target} SHARED")
-        lines.append("  src/json_type_support_pkg_main.cc)")
+        lines.append(f"  src/json_type_support_pkg_main{src_ext()})")
         lines.append(f"target_include_directories({json_ts_target} PRIVATE")
         lines.append("  ${CMAKE_CURRENT_SOURCE_DIR}/src)")
         lines.append(f"target_link_libraries({json_ts_target} PRIVATE")
@@ -525,7 +527,7 @@ def generate_cmake(project: dict) -> str:
         mod_dir = _module_dir(mod_name)
 
         # Determine SRCS and DEPS
-        srcs = f"src/{mod_dir}/{snake_name}.cc"
+        srcs = f"src/{mod_dir}/{snake_name}{src_ext()}"
         deps = []
         extra_include_dirs = []
 
@@ -681,14 +683,14 @@ def generate_cmake(project: dict) -> str:
 
         # Pkg
         lines.append(f"ibmw_add_pkg({pkg_name}")
-        lines.append(f"  SRCS src/{pkg_name}/pkg_main.cc")
+        lines.append(f"  SRCS src/{pkg_name}/pkg_main{src_ext()}")
         lines.append(f"  MODULES {' '.join(module_targets)})")
         lines.append("")
 
         if package_type_support.entries:
             ts_target = f"{pkg_name}_ts"
             lines.append(f"add_library({ts_target} SHARED")
-            lines.append(f"  src/{pkg_name}/type_support_pkg_main.cc)")
+            lines.append(f"  src/{pkg_name}/type_support_pkg_main{src_ext()})")
             lines.append(f"target_include_directories({ts_target} PRIVATE")
             lines.append("  ${CMAKE_CURRENT_SOURCE_DIR}")
             lines.append("  ${CMAKE_CURRENT_SOURCE_DIR}/src)")
@@ -704,11 +706,11 @@ def generate_cmake(project: dict) -> str:
         # App
         if app_type == "bare":
             # Bare app uses add_executable directly (no modules)
-            lines.append(f"add_executable({app_name} src/{app_name}/main.cc)")
+            lines.append(f"add_executable({app_name} src/{app_name}/main{src_ext()})")
             lines.append(f"target_link_libraries({app_name} PRIVATE ibmw::core::engine)")
         else:
             lines.append(f"ibmw_add_app({app_name}")
-            lines.append(f"  SRCS src/{app_name}/main.cc")
+            lines.append(f"  SRCS src/{app_name}/main{src_ext()}")
             lines.append(f"  MODULES {' '.join(module_targets)})")
         lines.append("")
 

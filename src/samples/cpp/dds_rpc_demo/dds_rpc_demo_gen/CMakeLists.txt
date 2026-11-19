@@ -72,30 +72,30 @@ add_dds_idl_rpc_gencode_target(
 ibmw_add_dds_rpc(add_two_ints_service_cdr
   IDL_GENCODE_TARGET add_two_ints_idl_gencode
   RPC_GENCODE_TARGET add_two_ints_service_rpc_gencode
-  CDR_IMPLS src/add_two_ints_cdr_impl.cc)
+  CDR_IMPLS src/add_two_ints_cdr_impl.cpp)
 
 ibmw_add_module(rpc_server_module
-  SRCS src/rpc_server_module/rpc_server_module.cc
+  SRCS src/rpc_server_module/rpc_server_module.cpp
   DEPS ibmw::extensions::dds_types add_two_ints_service_rpc_gencode add_two_ints_service_cdr)
 
 ibmw_add_module(rpc_client_module
-  SRCS src/rpc_client_module/rpc_client_module.cc
+  SRCS src/rpc_client_module/rpc_client_module.cpp
   DEPS ibmw::extensions::dds_types add_two_ints_service_rpc_gencode add_two_ints_service_cdr)
 
 ibmw_add_pkg(rpc_server_module_pkg
-  SRCS src/rpc_server_module_pkg/pkg_main.cc
+  SRCS src/rpc_server_module_pkg/pkg_main.cpp
   MODULES rpc_server_module)
 
 ibmw_add_app(dds_rpc_server_app
-  SRCS src/dds_rpc_server_app/main.cc
+  SRCS src/dds_rpc_server_app/main.cpp
   MODULES rpc_server_module)
 
 ibmw_add_pkg(rpc_client_module_pkg
-  SRCS src/rpc_client_module_pkg/pkg_main.cc
+  SRCS src/rpc_client_module_pkg/pkg_main.cpp
   MODULES rpc_client_module)
 
 ibmw_add_app(dds_rpc_client_app
-  SRCS src/dds_rpc_client_app/main.cc
+  SRCS src/dds_rpc_client_app/main.cpp
   MODULES rpc_client_module)
 
 # --------------------------------------------------------------------------

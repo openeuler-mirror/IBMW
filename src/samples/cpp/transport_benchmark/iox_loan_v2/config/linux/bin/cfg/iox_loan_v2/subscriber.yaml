@@ -53,7 +53,7 @@ ibmw:
         log_level: INFO
 
 # Per-module configuration. The Configurator surfaces this subtree to the
-# module via GetConfigFilePath() (config_subsystem.cc serialises just this
+# module via GetConfigFilePath() (config_subsystem.cpp serialises just this
 # block into a temp file before handing the path back).
 IoxLoanV2SubscriberModule:
   bench_options:

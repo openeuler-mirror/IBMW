@@ -175,9 +175,9 @@ class TestDdsPluginEmit(unittest.TestCase):
             paths,
             {
                 f"src/{mod_dir}/demo_pub.h",
-                f"src/{mod_dir}/demo_pub.cc",
+                f"src/{mod_dir}/demo_pub.cpp",
                 f"src/{mod_dir}/demo_pub_typesupport.inc.h",
-                f"src/{mod_dir}/demo_pub_typesupport.inc.cc",
+                f"src/{mod_dir}/demo_pub_typesupport.inc.cpp",
             },
         )
         out_by_path = dict(all_out)
@@ -240,9 +240,9 @@ class TestDdsPluginEmit(unittest.TestCase):
             paths,
             {
                 f"src/{mod_dir}/demo_sub.h",
-                f"src/{mod_dir}/demo_sub.cc",
+                f"src/{mod_dir}/demo_sub.cpp",
                 f"src/{mod_dir}/demo_sub_typesupport.inc.h",
-                f"src/{mod_dir}/demo_sub_typesupport.inc.cc",
+                f"src/{mod_dir}/demo_sub_typesupport.inc.cpp",
             },
         )
         out_by_path = dict(all_out)
@@ -251,8 +251,8 @@ class TestDdsPluginEmit(unittest.TestCase):
         self.assertNotIn("dds_types/transport/dds_transport.h", user_h)
         self.assertNotIn("demo_dds_types.h", user_h)
         self.assertIn("demo_sub_typesupport.inc.h", user_h)
-        # R2: no ReceiverAccess<ConcreteType> in main .cc.
-        user_cc = out_by_path[f"src/{mod_dir}/demo_sub.cc"]
+        # R2: no ReceiverAccess<ConcreteType> in main .cpp.
+        user_cc = out_by_path[f"src/{mod_dir}/demo_sub.cpp"]
         self.assertNotIn(
             "ReceiverAccess<ibmw::protocols::demo::DemoMsg>", user_cc)
         self.assertIn("IBMW_TS_RECEIVER_ACCESS_SETUP", user_cc)
@@ -307,7 +307,7 @@ class TestDdsPluginEmit(unittest.TestCase):
         # dds uses shared_ptr<const T> signature, not (const T&, size_t).
         self.assertIn("std::shared_ptr<", inc_h)
         self.assertIn("ibmw::ros2::transport::OnMessage<", inc_h)
-        # inc.cc carries the default OnMessage body with the user-code marker.
+        # inc.cpp carries the default OnMessage body with the user-code marker.
         self.assertIn("on_message_body", inc_cc)
         self.assertIn("std::shared_ptr<const geometry_msgs::msg::Point>",
                       inc_cc)
@@ -323,24 +323,24 @@ class TestDdsPluginEmit(unittest.TestCase):
             paths,
             {
                 f"src/{mod_dir}/demo_loan_sub.h",
-                f"src/{mod_dir}/demo_loan_sub.cc",
+                f"src/{mod_dir}/demo_loan_sub.cpp",
                 f"src/{mod_dir}/demo_loan_sub_typesupport.inc.h",
-                f"src/{mod_dir}/demo_loan_sub_typesupport.inc.cc",
+                f"src/{mod_dir}/demo_loan_sub_typesupport.inc.cpp",
             },
         )
         out_by_path = dict(all_out)
         user_h = out_by_path[f"src/{mod_dir}/demo_loan_sub.h"]
-        user_cc = out_by_path[f"src/{mod_dir}/demo_loan_sub.cc"]
+        user_cc = out_by_path[f"src/{mod_dir}/demo_loan_sub.cpp"]
         # R1: no dds / ros2-transport headers in the user-facing .h.
         self.assertNotIn("ros2_types/transport/ros2_transport.h", user_h)
         self.assertNotIn("geometry_msgs/msg/point.hpp", user_h)
         self.assertIn("demo_loan_sub_typesupport.inc.h", user_h)
-        # R2: no ros2::transport::OnMessage<ConcreteType> in main .cc.
+        # R2: no ros2::transport::OnMessage<ConcreteType> in main .cpp.
         self.assertNotIn(
             "OnMessage<geometry_msgs::msg::Point>", user_cc)
         self.assertIn("IBMW_TS_LOANED_SUB_ATTACH", user_cc)
-        # R3: user.cc includes the transport-specific inc.cc TU fragment.
-        self.assertIn("demo_loan_sub_typesupport.inc.cc", user_cc)
+        # R3: user.cpp includes the transport-specific inc.cpp TU fragment.
+        self.assertIn("demo_loan_sub_typesupport.inc.cpp", user_cc)
 
     def test_emit_loaned_publisher_shape(self):
         # loaned_publisher flows through the unified
@@ -415,14 +415,14 @@ class TestDdsPluginEmit(unittest.TestCase):
             paths,
             {
                 f"src/{mod_dir}/demo_loan_pub.h",
-                f"src/{mod_dir}/demo_loan_pub.cc",
+                f"src/{mod_dir}/demo_loan_pub.cpp",
                 f"src/{mod_dir}/demo_loan_pub_typesupport.inc.h",
-                f"src/{mod_dir}/demo_loan_pub_typesupport.inc.cc",
+                f"src/{mod_dir}/demo_loan_pub_typesupport.inc.cpp",
             },
         )
         out_by_path = dict(all_out)
         user_h = out_by_path[f"src/{mod_dir}/demo_loan_pub.h"]
-        user_cc = out_by_path[f"src/{mod_dir}/demo_loan_pub.cc"]
+        user_cc = out_by_path[f"src/{mod_dir}/demo_loan_pub.cpp"]
         # R1: no transport / driver headers in user-facing .h.
         self.assertNotIn("dds_ext/", user_h)
         self.assertNotIn("ros2_types/transport/ros2_transport.h", user_h)
@@ -430,7 +430,7 @@ class TestDdsPluginEmit(unittest.TestCase):
         self.assertNotIn("geometry_msgs/msg/point.hpp", user_h)
         self.assertIn("demo_loan_pub_typesupport.inc.h", user_h)
         # R2: no concrete Ros2StylePublisher<T> / create_publisher_*<T> in
-        # user .cc.
+        # user .cpp.
         self.assertNotIn(
             "Ros2StylePublisher<geometry_msgs::msg::Point>", user_cc)
         self.assertNotIn(
@@ -438,8 +438,8 @@ class TestDdsPluginEmit(unittest.TestCase):
         self.assertIn("IBMW_TS_LOANED_PUB_HOT_LOOP_BODY", user_cc)
         self.assertIn("IBMW_TS_LOANED_PUB_SETUP", user_cc)
         self.assertIn("IBMW_TS_LOANED_PUB_RUN_INIT", user_cc)
-        # R9: user.cc includes the inc.cc TU fragment.
-        self.assertIn("demo_loan_pub_typesupport.inc.cc", user_cc)
+        # R9: user.cpp includes the inc.cpp TU fragment.
+        self.assertIn("demo_loan_pub_typesupport.inc.cpp", user_cc)
 
     def test_emit_dds_rpc_server_typesupport_shape(self):
         mod = {

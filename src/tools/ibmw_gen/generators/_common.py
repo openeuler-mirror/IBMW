@@ -38,6 +38,33 @@ def output_file_path(output_dir: str, rel_path: str) -> str:
     return abs_path
 
 
+_SRC_EXT = ".cpp"
+
+
+def source_suffix(out_dir: str) -> str:
+    """Pick the C++ source suffix for a generated project.
+
+    New projects use ".cpp". A project whose src/ already holds ".cc" files
+    from an earlier generation keeps ".cc", so re-generating it does not
+    leave two copies of each source or break the user's CMake lists.
+    """
+    for _root, _dirs, files in os.walk(os.path.join(out_dir, "src")):
+        if any(name.endswith(".cc") for name in files):
+            return ".cc"
+    return ".cpp"
+
+
+def set_src_ext(ext: str) -> None:
+    """Set the suffix every generator uses for C++ source files."""
+    global _SRC_EXT
+    _SRC_EXT = ext
+
+
+def src_ext() -> str:
+    """Return the suffix for generated C++ source files (".cpp" or ".cc")."""
+    return _SRC_EXT
+
+
 def _snake(name: str) -> str:
     """Convert PascalCase to snake_case."""
     result = []

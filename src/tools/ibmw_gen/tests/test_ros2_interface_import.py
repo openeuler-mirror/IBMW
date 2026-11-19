@@ -2144,7 +2144,7 @@ string name
         repo_root = ROOT.parents[2]
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            src = root / "main.cc"
+            src = root / "main.cpp"
             src.write_text(
                 r'''
 #include <array>
@@ -2267,7 +2267,7 @@ find_package(fastrtps REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(rosidl_typesupport_fastrtps_cpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
-add_executable(probe main.cc)
+add_executable(probe main.cpp)
 target_include_directories(probe PRIVATE {repo_root / 'src' / 'api'})
 target_link_libraries(probe PRIVATE
   builtin_interfaces::builtin_interfaces__rosidl_generator_cpp
@@ -2352,7 +2352,7 @@ target_link_libraries(probe PRIVATE
             )
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
-            src = root / "main.cc"
+            src = root / "main.cpp"
             src.write_text(
                 r'''
 #include <example_interfaces/ibmw_action_server_runtime.hpp>
@@ -2381,7 +2381,7 @@ find_package(fastcdr REQUIRED)
 find_package(fastrtps REQUIRED)
 find_package(rmw REQUIRED)
 find_package(unique_identifier_msgs REQUIRED)
-add_executable(probe main.cc)
+add_executable(probe main.cpp)
 target_include_directories(probe PRIVATE
   {import_dir / 'include'}
   {repo_root / 'src' / 'api'}

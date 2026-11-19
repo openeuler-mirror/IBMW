@@ -37,7 +37,7 @@ target_link_libraries(${CUR_TARGET_NAME}
             yaml-cpp::yaml-cpp)
 
 if(IBMW_BUILD_TESTS)
-  file(GLOB test_files ${CMAKE_CURRENT_SOURCE_DIR}/*_test.cc)
+  file(GLOB test_files ${CMAKE_CURRENT_SOURCE_DIR}/*_test.cpp)
   if(test_files)
     add_gtest_target(TEST_TARGET ${CUR_TARGET_NAME} TEST_SRC ${test_files})
   endif()

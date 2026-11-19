@@ -38,14 +38,14 @@ set(SHM_LOAN_V2_LIBS
   ibmw::extensions::dds_types)
 
 add_executable(shm_loan_v2_publisher_app
-  standalone/publisher_app/main.cc
-  managed/publisher_module/publisher_module.cc)
+  standalone/publisher_app/main.cpp
+  managed/publisher_module/publisher_module.cpp)
 target_include_directories(shm_loan_v2_publisher_app PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/managed)
 target_link_libraries(shm_loan_v2_publisher_app PRIVATE ${SHM_LOAN_V2_LIBS})
 
 add_executable(shm_loan_v2_subscriber_app
-  ${IOX_LOAN_V2_DIR}/standalone/subscriber_app/main.cc
-  ${IOX_LOAN_V2_DIR}/managed/subscriber_module/subscriber_module.cc)
+  ${IOX_LOAN_V2_DIR}/standalone/subscriber_app/main.cpp
+  ${IOX_LOAN_V2_DIR}/managed/subscriber_module/subscriber_module.cpp)
 target_include_directories(shm_loan_v2_subscriber_app PRIVATE ${IOX_LOAN_V2_DIR}/managed)
 target_link_libraries(shm_loan_v2_subscriber_app PRIVATE ${SHM_LOAN_V2_LIBS})
 

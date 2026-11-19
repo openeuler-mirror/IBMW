@@ -46,7 +46,7 @@ add_subdirectory(managed/subscriber_module)
 # --- Standalone apps (separate processes) ---
 
 add_executable(dds_loaned_publisher_app
-  standalone/publisher_app/main.cc)
+  standalone/publisher_app/main.cpp)
 
 target_include_directories(dds_loaned_publisher_app PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/managed
@@ -58,7 +58,7 @@ target_link_libraries(dds_loaned_publisher_app PRIVATE
   ibmw_samples_cpp_transport_benchmark_dds_loaned_publisher_module)
 
 add_executable(dds_loaned_subscriber_app
-  standalone/subscriber_app/main.cc)
+  standalone/subscriber_app/main.cpp)
 
 target_include_directories(dds_loaned_subscriber_app PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/managed)

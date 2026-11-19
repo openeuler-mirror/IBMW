@@ -12,9 +12,9 @@
 # limitations under the License.
 
 # Reuse topic discovery argument semantics without linking another CLI provider.
-set(doctor_cli_sources doctor_command.cc doctor_cli_provider.cc topic_check.cc qos_check.cc log_check.cc log_doctor.cc
-    module_check.cc module_doctor.cc
-    ../topic/discovery_options.cc)
+set(doctor_cli_sources doctor_command.cpp doctor_cli_provider.cpp topic_check.cpp qos_check.cpp log_check.cpp log_doctor.cpp
+    module_check.cpp module_doctor.cpp
+    ../topic/discovery_options.cpp)
 add_library(ibmw_doctor_cli_provider SHARED ${doctor_cli_sources})
 target_include_directories(ibmw_doctor_cli_provider PRIVATE ../topic)
 target_link_libraries(ibmw_doctor_cli_provider
