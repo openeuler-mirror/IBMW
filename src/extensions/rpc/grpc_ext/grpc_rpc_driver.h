@@ -70,6 +70,11 @@ public:
         const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& clientCallWrapperPtr) noexcept override;
 
 private:
+    // Serves one grpc request for the service function.
+    boost::asio::awaitable<void> HandleServerCall(const runtime::core::service::ServiceInfo& serviceInfo,
+                                                  const runtime::core::service::ServiceFunc& serviceFunc,
+                                                  const http2::RequestPtr& req, http2::ResponsePtr& rsp);
+
     enum class State : uint32_t {
         kPreInit,
         kInit,
