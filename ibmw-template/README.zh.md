@@ -14,7 +14,7 @@
 4.  [使用 ibmw-gen 的 Quick Start](#使用-ibmw-gen-的-quick-start)
 5.  [工程结构](#工程结构)
 6.  [两种运行模式](#两种运行模式)
-7.  [编写你的第一个 Module](#编写你的第一个-module)
+7.  [编写第一个 Module](#编写第一个-module)
 8.  [三套消息类型系统](#三套消息类型系统)
 9.  [深入：DDS IDL 消息](#深入dds-idl-消息)
 10. [深入：ROS2 消息](#深入ros2-消息)
@@ -49,7 +49,7 @@
 > **两种 DDS 工作流。** Demo 2 / 3 走的是 *schema-shipped* 路径：当消息类型已经存在于
 > 已安装的 IBMW schema 包中（`ibmw::schema::example_idl_gencode`、
 > `ibmw::schema::example_rpc_gencode`），CDR 序列化的目标代码已经被打进包内，下游
-> 工程一行 `cdr_impl.cpp` 都不用写。Demo 8 则演示了完整的 *自带 IDL* 路径 —— 只要你
+> 工程一行 `cdr_impl.cpp` 都不用写。Demo 8 则演示了完整的 *自带 IDL* 路径 —— 只要
 > 在自己的工程中新增 `.idl`，就一定要走这条路。
 
 所有 Demo 默认使用 **local** 驱动（进程内通信）。维护中的配置示例见
@@ -84,7 +84,7 @@ Demo 4 与 Demo 5 必需；同时，只要 IBMW 是用 `-DIBMW_BUILD_WITH_ROS2=O
 source /opt/ros/humble/setup.bash
 ```
 
-### 4. Fast DDS 代码生成器（fastddsgen）—— 仅当你定义自定义 DDS IDL 类型时需要
+### 4. Fast DDS 代码生成器（fastddsgen）—— 仅当定义自定义 DDS IDL 类型时需要
 
 > 跑 Demo 1-7 和 Extension 加载示例 **不需要** fastddsgen；它们使用 IBMW
 > 预编译的 schema 类型。Demo 8 是自带 IDL 路径，因为定义了新的 `.idl`
@@ -304,7 +304,7 @@ IBMW Module 可以在两种模式下运行，运行期行为完全等价。
 
 ### Pkg 模式（动态插件）
 
-你的 module 编译为 `.so` 共享库，由 `ibmw` 二进制根据 YAML 配置在运行期加载。
+module 编译为 `.so` 共享库，由 `ibmw` 二进制根据 YAML 配置在运行期加载。
 
 **YAML**（`cfg/my_module_pkg.yaml`）：
 ```yaml
@@ -340,7 +340,7 @@ IBMW_PKG_MAIN(ibmw_module_register_array)
 
 ### App 模式（独立可执行）
 
-你的 module 编译进一个内嵌 IBMW 引擎的独立可执行文件，无需加载 `.so`。
+module 编译进一个内嵌 IBMW 引擎的独立可执行文件，无需加载 `.so`。
 
 **入口**（`main.cpp`）：
 ```cpp
@@ -391,7 +391,7 @@ target_link_libraries(my_app PRIVATE ibmw::core::engine my_module)
 
 ---
 
-## 编写你的第一个 Module
+## 编写第一个 Module
 
 每个 IBMW Module 都继承 `ibmw::Module`，并实现三个生命周期方法：
 
@@ -519,7 +519,7 @@ DDS IDL 类型的完整流水线：
 
 ### 一步步：定义自定义 DDS 消息
 
-假设你想新增一个消息类型 `my_project::RobotPose`，含字段 `x` / `y` / `theta`。
+假设需要新增一个消息类型 `my_project::RobotPose`，含字段 `x` / `y` / `theta`。
 
 **Step 1：写 IDL 文件**（`idl/RobotPose.idl`）：
 
@@ -535,7 +535,7 @@ module my_project {
 
 IDL 语法速查：module 对应 C++ namespace；基础类型有 `long`（int32）、
 `unsigned long long`（uint64）、`double`、`string`、`boolean`、`octet`（uint8）。
-要引用其他 IDL 文件里的类型，用 `#include "Other.idl"`。
+要引用别的 IDL 文件里的类型，用 `#include "Other.idl"`。
 
 **Step 2：在 `CMakeLists.txt` 里加 CMake target**：
 
@@ -559,7 +559,7 @@ add_dds_idl_gencode_target(
 2. 跑 `fastcdr_v2_to_v1.py` 打 Humble 兼容补丁
 3. 创建 CMake target `robot_pose_idl_gencode`，把生成的头文件挂上来
 
-如果你的 IDL `#include` 了其他 IDL，把对应目录加到 `INCLUDE_DIRS`，把对应
+如果 IDL `#include` 了别的 IDL，把对应目录加到 `INCLUDE_DIRS`，把对应
 target 加到 `DEPENDENCIES`。
 
 **Step 3：写 type bridge 头文件**（`src/robot_pose_dds_types.h`）：
@@ -600,7 +600,7 @@ target_link_libraries(robot_pose_cdr
          robot_pose_idl_gencode)
 ```
 
-**Step 6：在你的 module 里使用**：
+**Step 6：在 module 里使用**：
 
 ```cpp
 #include "robot_pose_dds_types.h"  // type bridge
@@ -623,7 +623,7 @@ ibmw::transport::OnMessage<my_project::RobotPose>(sub,
     });
 ```
 
-把你的 module 链上 `robot_pose_cdr` 即可。
+把 module 链上 `robot_pose_cdr` 即可。
 
 ### 一步步：定义自定义 DDS RPC 服务
 
@@ -901,7 +901,7 @@ ibmw:
 
 ### 一步步：定义自定义 ROS2 消息
 
-假设你想定义一个 `my_robot_msgs/msg/WheelSpeed` 消息。
+假设需要定义一个 `my_robot_msgs/msg/WheelSpeed` 消息。
 
 **Step 1：搭建 ROS2 包目录结构**：
 
@@ -1091,7 +1091,7 @@ auto status = co_await access_->RosTestRpc(ctx, req, rsp);
 ## 深入：JSON 消息
 
 JSON 是三套消息系统里最简单的 —— **不要 IDL 文件、不要代码生成器、不要装任何
-特殊工具**。你定义普通 C++ struct，提供 `to_json` / `from_json` 函数（nlohmann_json
+特殊工具**。只需定义普通 C++ struct，提供 `to_json` / `from_json` 函数（nlohmann_json
 约定），再加一个 `kTypeName` 常量即可。
 
 ### 一步步：定义自定义 JSON 消息
@@ -1267,14 +1267,14 @@ auto status = f.get();  // 阻塞直至响应到达
 
 Demo 2 / 3 刻意 *回避* 了写新 IDL 与 CDR 配套代码 —— 它们只消费已经把 CDR
 代码编进去的 `ibmw::schema::example_idl_gencode`。**Demo 8 是另一极端**：它演示
-完整的 `.idl` -> `cdr_impl.cpp` -> CMake -> module 链路 —— 任何一次在你自己工程里
+完整的 `.idl` -> `cdr_impl.cpp` -> CMake -> module 链路 —— 任何一次在自己的工程里
 新增消息类型时都要走的流程。
 
 ### 涉及文件一览
 
 ```
 src/my_msg/
-  MyMsg.idl                 # 你的 IDL 定义
+  MyMsg.idl                 # 自定义的 IDL
   my_msg_cdr_impl.cpp        # 唯一的 CDR translation unit（ODR-safe）
   my_msg_dds_types.h        # type bridge：include 生成头文件 + IBMW_DDS_TYPE_NAME
 
@@ -1333,7 +1333,7 @@ add_dds_idl_gencode_target(
   DEPENDENCIES ""
 )
 
-# 4b. 把 IDL gencode + 你的 CDR impl TU 打包成一个 message 库。
+# 4b. 把 IDL gencode + 自定义的 CDR impl TU 打包成一个 message 库。
 #     传入 CDR_IMPLS 时，helper 会产出 STATIC 归档，下游 target 直接链就行。
 ibmw_add_dds_messages(
   TARGET       my_msg_dds
@@ -1351,7 +1351,7 @@ target_link_libraries(my_msg_subscriber_module PUBLIC ibmw::api::cpp my_msg_dds)
 > * **Schema-shipped（mode 1）** —— 当 CDR 目标代码已经打在 IDL 包里时，省略
 >   `CDR_IMPLS`（Demo 2 / 3 用 IBMW 自带 schema 时就是这种）。helper 会创建
 >   一个 `INTERFACE` 转发 target。
-> * **Bring-your-own-IDL（mode 2）** —— 在你自己的工程里新增 IDL 时，传入
+> * **Bring-your-own-IDL（mode 2）** —— 在自己的工程里新增 IDL 时，传入
 >   `CDR_IMPLS <files...>`。helper 会把这些 `.cpp` 编成一个 `STATIC` 归档，
 >   把 CDR 代码与生成出的 IDL 类型打包在一起。Demo 8 走的就是这种。
 
@@ -1505,7 +1505,7 @@ ROS2 RPC 与 JSON RPC 都不用它。
 | `Run()` | 是 | Run 可能跑在另一个线程 |
 | 协程循环顶部 | 是 | co_await 后可能在另一个线程恢复 |
 | `co_await Call()` 之后（local 驱动） | **是** | ServeInline 会覆盖 thread-local context |
-| ServeInline handler 内部 | 否 | 框架会替你调 LetMe() |
+| ServeInline handler 内部 | 否 | 框架会自动调 LetMe() |
 
 **没有 LetMe()**：任何使用 context 的操作（`Running()`、`MW_INFO`、`Send()`、
 `Call()`）都会报错 `"Broken context !"`。

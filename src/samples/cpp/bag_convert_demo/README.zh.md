@@ -34,7 +34,7 @@ Schema 和 `metadata.yaml` 的约定不同。
 
 ## 构建
 
-使用新的构建目录，不依赖其他 demo 的构建产物：
+使用新的构建目录，不依赖别的 demo 的构建产物：
 
 ```bash
 cd <IBMW_ROOT>

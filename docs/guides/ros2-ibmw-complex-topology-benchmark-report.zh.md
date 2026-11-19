@@ -241,7 +241,7 @@ total_cpu_pct   = sum(source, relay, sink A, sink B)
 
 ## 7. 测试结果
 
-统计口径为：每个 run 合并 sink A 与 sink B 的 6,000 条 records，P50 使用中位数，P95/P99 使用 nearest-rank（`ceil(p*n)`）算法；先计算每个 run 的 P50/P95/P99/Max，再取 5 个有效 runs 对应统计量的中位数，记为“median-run percentile”。表中的 Max 是 5 个 run max 的中位数，不是全体运行的绝对最大值。
+统计口径为：每个 run 合并 sink A 与 sink B 的 6,000 条 records，P50 使用中位数，P95/P99 使用 nearest-rank（`ceil(p*n)`）算法；先计算每个 run 的 P50/P95/P99/Max，再取 5 个有效 runs 对应统计量的中位数，记为“median-run percentile”。表中的 Max 是 5 个 run max 的中位数，不是全体运行中的最大值。
 
 ### 7.1 x86_64 主机结果
 
@@ -251,7 +251,7 @@ total_cpu_pct   = sum(source, relay, sink A, sink B)
 | E2E P95 | 539.9 us | 396.6 us | -26.5% |
 | E2E P99 | 618.9 us | 444.5 us | -28.2% |
 | median-run Max | 746.7 us | 509.8 us | -31.7% |
-| 全部成功运行绝对 Max | 1,103 us | 557 us | -49.5% |
+| 全部成功运行的整体 Max | 1,103 us | 557 us | -49.5% |
 | 四进程稳态 CPU | 3.67% | 2.80% | -23.6% |
 | 四进程 PSS | 39,406 KiB | 37,647 KiB | -4.5% |
 | 有效运行 | 5/5 | 5/5 | 相同 |
@@ -422,7 +422,7 @@ IBMW 当前总 CPU 仍然更低，但不能据此声称每个组件都比 ROS2 �
 
 - “IBMW 在所有 ROS2 场景都快 30%-40%。”
 - “IBMW 的 DDS 比 Fast DDS 更快。”
-- “OHOS 上 IBMW 已全面优于 ROS2。”
+- “OHOS 上 IBMW 已整体优于 ROS2。”
 - “P99 已达到实时确定性要求。”
 - “内存降低 44% 可外推到所有平台和业务。”
 

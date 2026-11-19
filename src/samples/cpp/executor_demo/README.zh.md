@@ -58,9 +58,9 @@ Time schedule loop iteration 1...
 本 demo 也可以通过 `ibmw-gen` 从
 [`executor_demo.ibmw.yaml`](./executor_demo.ibmw.yaml) 定义生成。
 
-### ibmw-gen 生成 vs 你自己写
+### ibmw-gen 生成 vs 手写
 
-| 生成（自动） | 你自己写 |
+| 生成（自动） | 手写 |
 |-------------------|-----------|
 | `CMakeLists.txt` —— 构建系统 | `executor_module.cpp` —— dispatch/strand/timed 逻辑 |
 | `cfg/executor_app.yaml` —— 3 个 executor（thread_pool + strand） | `executor_co_module.cpp` —— coroutine 逻辑 |

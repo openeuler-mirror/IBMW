@@ -6,7 +6,7 @@
 
 | 问题 | 修复要点 | 长期回归覆盖 |
 | --- | --- | --- |
-| Publish tap 自注销/回调内 shutdown 死锁 | 调用上下文感知的停用等待；当前回调只等待其他线程，退出回调后再完成回收 | `PublishTapTest.SelfUnregisterDoesNotDeadlockAndPreventsReentry`、`ShutdownFromCallbackDoesNotDeadlockOrSendAfterShutdown`、外部注销等待测试 |
+| Publish tap 自注销/回调内 shutdown 死锁 | 调用上下文感知的停用等待；当前回调只等待其余线程，退出回调后再完成回收 | `PublishTapTest.SelfUnregisterDoesNotDeadlockAndPreventsReentry`、`ShutdownFromCallbackDoesNotDeadlockOrSendAfterShutdown`、外部注销等待测试 |
 | TypeSupport reload 后悬空 span | 在候选 DSO 中完成符号和 descriptor 校验后再交换；失败不卸载当前有效包 | `TypeSupportPkgLoader.FailedReloadKeepsPreviouslyValidatedPackage`、`InvalidV1ReloadKeepsPreviouslyValidatedPackage` |
 | 播放/录制停止与关闭阻塞 | stop 同时唤醒读写队列；关闭投递有界等待并传播 executor/close 异常 | `BagPlayerStopTest.*`、`RecordActionExecutorFixture.*`、真实 `PlaybackActionLockRegression.ConcurrentStopReadCloseCompletes` |
 | Bag 路径越界 | 仅接受相对路径，拒绝 `..`、绝对路径和 canonical 后逃逸/符号链接 | `BagPathSafetyTest.RejectsAbsoluteParentAndSymlinkEscapes` |

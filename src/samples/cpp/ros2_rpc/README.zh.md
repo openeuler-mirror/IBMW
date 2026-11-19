@@ -279,11 +279,11 @@ Server 记录每个收到的请求，client 记录每次成功的响应。具体
 
 ROS2 RPC module 必须在 YAML 中指定 `ros2_service`，ibmw-gen 会生成**真正可编译的** ROS2 RPC
 代码。生成的 server 会注册服务，生成的 client 会在循环
-中周期性发送 RPC 调用。你只需要补充服务处理逻辑（server `.cpp` 中的 `// TODO`）。
+中周期性发送 RPC 调用。只需要补充服务处理逻辑（server `.cpp` 中的 `// TODO`）。
 
-### ibmw-gen 生成 vs 你自己写
+### ibmw-gen 生成 vs 手写
 
-| 生成（自动） | 你自己写 |
+| 生成（自动） | 手写 |
 |-------------------|-----------|
 | `CMakeLists.txt` —— 含 ROS2 RPC gencode 链接的构建系统 | `rpc_server_module.cpp` 中的服务处理逻辑 |
 | `cfg/ros2_rpc_app.yaml` —— 含 `ros2_extension` + `type: ros2` driver 的配置 | `rpc_client_module.cpp` 中的请求填充 |

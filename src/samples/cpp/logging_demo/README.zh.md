@@ -58,9 +58,9 @@ bash start_examples_cpp_logger_bench.sh
 本 Demo 也可由 `ibmw-gen` 从
 [`logging_demo.ibmw.yaml`](./logging_demo.ibmw.yaml) 定义生成。
 
-### ibmw-gen 生成 vs 你自己写
+### ibmw-gen 生成 vs 手写
 
-| 自动生成 | 你来写 |
+| 自动生成 | 手写 |
 |----------|--------|
 | `CMakeLists.txt` —— 构建系统 | `logger_module.cpp` —— 日志输出逻辑 |
 | `cfg/logging_app.yaml` —— 基础 console 配置 | `logger_module.h` —— module 头文件 |

@@ -55,7 +55,7 @@ canonical JSON 且不覆盖已有文件。该摘要只含语义状态、stage/ex
 始终声明 `formal_p0a=false`，不会写 `directory_finalization.json`，也不声明 metric 或
 comparison 有效。
 
-`materialize-ohos-p0a-candidate` 是独立的 v2 exact-anchor 路径。它只接受全新的绝对
+`materialize-ohos-p0a-candidate` 是独立的 v2 exact-anchor 路径。它只接受新的绝对
 destination，以 0700 staging 目录重新验证并导入 raw trace，生成 collector-owned v8
 candidate artifacts，通过 `validate --profile p0a` 后以 no-replace rename 原子发布。失败
 或目标冲突不会留下 completed tree；该输出仍明确为 candidate-only、metric unsupported
@@ -109,7 +109,7 @@ JSON 配置无需额外依赖；YAML 需要 PyYAML。运行目录包含 `manifes
 
 `mw_perf.metric_qualification.v1` 是独立、不可变的派生轴，只接受外部 root 验证通过的 campaign v2，并仅限定 `dds.ordinary.nonplain.single_driver.sync_callback`。它从归档 raw trace 重新计算精确 latency sample，绑定 formal anchor、delivery、trace quality、边界、公式、ns 单位和 producer monotonic clock。该 artifact 仅声明 `metric_availability=supported`、`valid_for_metric=true`、`valid_for_comparison=false`；不修改 v8/v9 或 `validation.json` 的 `METRIC_AVAILABLE`，不包含 percentile、threshold、overhead、ranking、regression 或 performance acceptance 结论，也不能作为 `compare` 证据。
 
-正式 A/B/C 比较使用版本化 `mw_perf.comparison-plan.v1`（schema 位于 `schemas/comparison-plan.schema.v1.json`）。plan 声明全局 `contract`、`profile`、`workload`、`resource_scope` 和 `order`，每个 block 必须恰好引用一次 A、B、C 三个 lane。`compare --plan plan.json` 会逐 block 重新验证 run，并 fail-closed 检查 lane、上述五类 scope/order 元数据及其与 plan 的一致性；输出 `valid_blocks`、`invalid_blocks[].reasons` 和 `failure_codes`。该 P0 gate 不计算聚合统计，也不输出正式胜负结论。未声明该 schema 的旧 `runs` plan 保持 MVP 兼容，但只接受没有 `comparison_schema` 或其值为 `mw_perf.comparison-metadata.v1` 的 run，其他 run 记为 `COMPARISON_METADATA_VERSION_UNSUPPORTED`。`schema` 以 `mw_perf.comparison-plan.` 开头但不是 v1、v2 的 plan 直接以 `PLAN_SCHEMA_UNSUPPORTED` 失败，不会按旧 `runs` plan 处理。
+正式 A/B/C 比较使用版本化 `mw_perf.comparison-plan.v1`（schema 位于 `schemas/comparison-plan.schema.v1.json`）。plan 声明全局 `contract`、`profile`、`workload`、`resource_scope` 和 `order`，每个 block 必须恰好引用一次 A、B、C 三个 lane。`compare --plan plan.json` 会逐 block 重新验证 run，并 fail-closed 检查 lane、上述五类 scope/order 元数据及其与 plan 的一致性；输出 `valid_blocks`、`invalid_blocks[].reasons` 和 `failure_codes`。该 P0 gate 不计算聚合统计，也不输出正式胜负结论。未声明该 schema 的旧 `runs` plan 保持 MVP 兼容，但只接受没有 `comparison_schema` 或其值为 `mw_perf.comparison-metadata.v1` 的 run，其余 run 记为 `COMPARISON_METADATA_VERSION_UNSUPPORTED`。`schema` 以 `mw_perf.comparison-plan.` 开头但不是 v1、v2 的 plan 直接以 `PLAN_SCHEMA_UNSUPPORTED` 失败，不会按旧 `runs` plan 处理。
 
 含 shm 通道 S 的比较使用 `mw_perf.comparison-plan.v2`（`schemas/comparison-plan.schema.v2.json`）。v2 必须用 `lanes` 声明通道集合，只能是 `["A", "B", "C"]` 或 `["A", "B", "S"]`；`order` 是该集合的一个排列，每个 block 恰好包含这些通道。其余检查与 v1 相同，失败码写成 `LANES_NOT_EXACTLY_ABS` 这样的形式，声明不合法时为 `PLAN_LANES_INVALID`。v2 还要求每个 run 的 latency 标签与通道对应（A `abc_ros2_4KB`、B `abc_dds_4KB`、C `iox_send_4KB`、S `shm_send_4KB`），不符时为 `LABEL_MISMATCH:<lane>`。输出的 `schema` 为 `mw_perf.comparison-result.v2`，并增加 `lanes`、`order` 和每个通道的 `label`；`schema_audit` 中 `comparison_result` 按通道集合指向 `result.schema.v1.json`（A/B/C）或 `result.schema.v2.json`（A/B/S）。v1 plan 仍只接受 A、B、C，输出不变。
 

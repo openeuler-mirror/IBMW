@@ -220,7 +220,7 @@ emit_rule() {
 #
 # 注意：
 #   - 锚点本身（包含 "EXEMPT_BEGIN/END" 字面量的行）仍会出现在文件中；为防止
-#     注释行本身命中其他规则的正则，本函数同时跳过任何含 "IBMW_R*_EXEMPT_*"
+#     注释行本身命中其余规则的正则，本函数同时跳过任何含 "IBMW_R*_EXEMPT_*"
 #     字样的行（视为元数据行）。
 #   - 锚点是 *规则范围豁免*，不是全局豁免。R1 锚点不影响 R2/R3 的检测。
 grep_user_facing() {
@@ -424,7 +424,7 @@ if [[ "$USER_FACING_COUNT" -gt 0 ]]; then
     has_loaned=$(echo "$stripped" | grep -cE 'LoanedSample[[:space:]]*<' 2>/dev/null || true)
     has_send=$(echo "$stripped"   | grep -cE 'SenderAccess[[:space:]]*<[^>]*>[[:space:]]*::[[:space:]]*Send[[:space:]]*\(' 2>/dev/null || true)
     if [[ "$has_loaned" -gt 0 && "$has_send" -gt 0 ]]; then
-      # 同一文件命中两个 pattern 才视为违规；行号取首个 LoanedSample 命中
+      # 同一文件命中两个 pattern 才视为违规；行号取第一个 LoanedSample 命中
       first_loaned_line=$(echo "$stripped" | grep -nE 'LoanedSample[[:space:]]*<' 2>/dev/null | head -1 | cut -d: -f1)
       first_loaned_content=$(echo "$stripped" | grep -E 'LoanedSample[[:space:]]*<' 2>/dev/null | head -1)
       echo "R8: $f:${first_loaned_line:-?}: (file mixes LoanedSample<> + SenderAccess<>::Send( outside IBMW_HAS_*)" \

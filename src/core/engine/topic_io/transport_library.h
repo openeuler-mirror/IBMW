@@ -36,7 +36,7 @@ inline std::filesystem::path TransportLibrary(std::string_view extension)
         return adjacent;
     }
     // Build/staged libraries are colocated with the CLI provider. Installation
-    // places the provider in bin, but linkable transports such as DDS in lib.
+    // puts the provider in bin, but linkable transports such as DDS in lib.
     const auto installed = directory.parent_path() / "lib" / name;
     if (std::filesystem::is_regular_file(installed)) {
         return installed;

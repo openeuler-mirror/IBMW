@@ -46,9 +46,9 @@ Received HelloMsg: id=1, data="Hello DDS"
 本 Demo 也可由 `ibmw-gen` 从
 [`dds_native_demo.ibmw.yaml`](./dds_native_demo.ibmw.yaml) 定义生成。
 
-### ibmw-gen 生成 vs 你自己写
+### ibmw-gen 生成 vs 手写
 
-| 自动生成 | 你来写 |
+| 自动生成 | 手写 |
 |----------|--------|
 | `CMakeLists.txt` —— 含 FastCDR 链接的构建系统 | `publisher_module.cpp` —— 发布逻辑 |
 | `protocol/hello_msg.h` —— C++ struct + 内联 CDR 序列化 | `subscriber_module.cpp` —— 接收回调 |

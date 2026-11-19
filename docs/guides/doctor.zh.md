@@ -73,7 +73,7 @@ Topic checks: 0 OK, 1 WARN, 0 UNKNOWN, 0 SKIP
 
 汇总按来源内的 topic/type 分组计数，不是业务模块数。不同发现来源、domain、
 观察者配置以及逻辑名/原始 wire 名分别统计，不把它们合并成一个成功结果。
-重复的端点身份只计数一次。来源部分失败时，保留其他来源的独立检查结果。
+重复的端点身份只计数一次。来源部分失败时，保留其余来源的独立检查结果。
 
 - 退出码 **0**：没有 `UNKNOWN` 或模块查询错误；默认告警不使命令失败，空图也不算故障。
 - 退出码 **1**：使用了 `--include-warnings`，且发现告警。
@@ -84,7 +84,7 @@ Topic checks: 0 OK, 1 WARN, 0 UNKNOWN, 0 SKIP
 根命令分别输出 `Topic checks`、`QoS policy checks`、`Module lifecycle checks`、
 `Log level checks`，最后输出 `Doctor checks` 的总告警与未完成检查数。
 模块查询错误另列 `module query errors`，不计入模块告警或 `UNKNOWN`。
-某个查询失败不会抹掉已经获得的其他检查结果；有 `UNKNOWN` 或模块查询错误时
+某个查询失败不会抹掉已经获得的其余检查结果；有 `UNKNOWN` 或模块查询错误时
 总退出码为 2。
 
 ## 模块生命周期检查
@@ -125,7 +125,7 @@ Module lifecycle checks: 1 OK, 1 WARN, 0 SKIP
 
 读取失败、不支持查询或响应数据无效时，向 stderr 输出普通 CLI 查询错误，
 退出码为 2；不输出 `[UNKNOWN] module`，也不将查询问题判定为模块故障。
-其他运行时的记录仍会继续检查。显式指定的 `--runtime` 不存在时同样是查询错误。
+其余运行时的记录仍会继续检查。显式指定的 `--runtime` 不存在时同样是查询错误。
 
 模块检查始终使用本机 registry，不随 topic 网络发现后端改变。`--runtime`
 仅筛选模块检查；根命令已有的 `--module` 仍只筛选日志 logger。
@@ -183,7 +183,7 @@ ibmw doctor --dds --ros2 --domain 10 --http 127.0.0.1:50080 \
   两个入口的 `--discovery-timeout` 都表示日志客户端就绪超时（默认 2 秒）。
 
 `--expect-level module=level` 可重复指定不同模块；重复指定同一模块、非法
-级别，以及指定 `--module` 后为其他模块设置预期值均为参数错误，在查询前拒绝。
+级别，以及指定 `--module` 后为其余模块设置预期值均为参数错误，在查询前拒绝。
 有效级别为 TRACE、DEBUG、INFO、WARN、ERROR、FATAL、OFF。
 比较采用相等判断，不假设所有模块都应当是 INFO，也不把 DEBUG/OFF 本身视为故障。
 当前只使用命令行明确给出的预期值，不自动读取 YAML 或推断启动时的级别。
@@ -223,7 +223,7 @@ ibmw doctor --ros2 --ros-domain 10 --report --include-warnings
   Offered policy does not satisfy this subscriber.
 ```
 
-同一 topic 有多个订阅者时逐一检查，已兼容的订阅者不会掩盖其他不兼容端点。
+同一 topic 有多个订阅者时逐一检查，已兼容的订阅者不会掩盖其余不兼容端点。
 
 | 策略 | DDS | ROS 2 |
 | --- | --- | --- |
@@ -235,7 +235,7 @@ ibmw doctor --ros2 --ros-domain 10 --report --include-warnings
 | ownership | shared/exclusive 必须相同 | 不适用 |
 | partition | 默认分区及双向 POSIX 通配匹配 | 使用 ROS 图中的 topic 名称 |
 | disable_positive_acks | 读端不能关闭写端仍要求的 ACK | 不适用 |
-| data_representation | Fast DDS 3 按写端首选编码与读端支持集合比较；Fast DDS 2.6 未在端点匹配中执行，明确 SKIP | RMW 图接口未暴露独立策略，不套用 DDS 规则 |
+| data_representation | Fast DDS 3 按写端偏好编码与读端支持集合比较；Fast DDS 2.6 未在端点匹配中执行，明确 SKIP | RMW 图接口未暴露独立策略，不套用 DDS 规则 |
 | type_consistency、topic_kind | 比较可观察的类型标识、强制验证条件和 keyed/unkeyed；缺少依据时 UNKNOWN | 使用 ROS 图报告的 topic/type 配对 |
 | history、depth | 读取时验证 KEEP_LAST 的正深度；网络 SEDP 不提供时 SKIP | 验证观察到的 history/depth；默认、未知值明确无法判定 |
 | lifespan | 验证写端时长；不把读写差异当作匹配故障 | 同左 |

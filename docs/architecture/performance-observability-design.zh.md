@@ -6,7 +6,7 @@
 
 ## 1. 目标与范围
 
-本设计为 ROS 2/DDS 基线、IBMW DDS 兼容路径和 IBMW 其他 Transport 提供低侵入、可复现、可审计的性能证据。它用于回答：
+本设计为 ROS 2/DDS 基线、IBMW DDS 兼容路径和 IBMW 其余 Transport 提供低侵入、可复现、可审计的性能证据。它用于回答：
 
 - 原始 ROS 2/RMW/DDS 路径的性能与资源基线是什么；
 - IBMW DDS 兼容路径的迁移成本是否可控；
@@ -67,11 +67,11 @@ IBMW 内部精确计数不能替代 ROS 2 外部近似值参与正式排名。�
 
 | 等级 | 含义 |
 |---|---|
-| L1 | ROS API/source compatible |
-| L2 | RMW 行为、ROS Graph 与 QoS compatible |
-| L3 | DDS wire interoperable |
-| L4 | 业务语义等价，底层协议可不同 |
-| L5 | 改变可靠性、序列化或进程边界的非等价优化 Profile |
+| 等级 1 | ROS API/source compatible |
+| 等级 2 | RMW 行为、ROS Graph 与 QoS compatible |
+| 等级 3 | DDS wire interoperable |
+| 等级 4 | 业务语义等价，底层协议可不同 |
+| 等级 5 | 改变可靠性、序列化或进程边界的非等价优化 Profile |
 
 只有场景合同 hash、资源核算、正确性、负载和测量窗口均通过时才计算 B/A、C/A 或 C/B。C 路径不具备 DDS 协议级发现/可靠语义时必须单列，不得描述为 DDS 等价替代。
 
@@ -235,7 +235,7 @@ histogram、sampled trace、运行时动态开关、OTLP exporter、通用 queue
 
 ## 11. 通用性与约束
 
-- 当前 V1 面向 Linux 单机进程，可用于 ROS 2 Humble/Fast DDS 基线，也可在能力明确时用于其他 ROS/RMW 环境；未验证组合不能外推。
+- 当前 V1 面向 Linux 单机进程，可用于 ROS 2 Humble/Fast DDS 基线，也可在能力明确时用于别的 ROS/RMW 环境；未验证组合不能外推。
 - PSS 依赖 `/proc/<pid>/smaps_rollup`，不可读时为 `null`；RSS 仅作诊断。
 - 网络数据是指定接口计数器，不等于 topic wire bytes。
 - ROS Graph 是 CLI 快照，不保证捕获瞬时 endpoint。

@@ -55,14 +55,14 @@ rm -f ibmw-config.cmake ibmw-config-version.cmake
 ```
 
 > **注意：** `full` Preset 构建所有 Extension 与 Examples，且不依赖任何 ROS2
-> rcl 运行时。如果你需要已废弃的 ROS2 rcl 集成，使用 `cmake --preset ros2`
+> rcl 运行时。如需使用已废弃的 ROS2 rcl 集成，使用 `cmake --preset ros2`
 > （需完整的 ROS2 安装）。
 > AArch64 DDS 交叉构建使用 `docs/guides/cross-compilation.md` 中的源码构建 DDS prefix
 > workflow。若目标是 OHOS 小艺 Humble 环境，请继续参考
 > [OHOS 小艺 Humble 交叉构建指南](ohos-xiaoyi-humble-cross-build-guide.zh.md)。
 > 不要把 host `/opt/ros/humble` 当作目标依赖来源。
 
-### 运行你的第一个 Module
+### 运行第一个 Module
 
 ```bash
 source /opt/ros/humble/setup.bash
@@ -73,7 +73,7 @@ export LD_LIBRARY_PATH="/usr/lib/x86_64-linux-gnu:/opt/ros/humble/lib:$(pwd)/lib
 ./bin/ibmw run ./cfg/examples_cpp_helloworld_cfg.yaml
 ```
 
-你应当看到：
+应当看到：
 
 ```
 IBMW v0.1.0 starting...
@@ -129,7 +129,7 @@ export LD_LIBRARY_PATH="/usr/lib/x86_64-linux-gnu:/opt/ros/humble/lib:$IBMW_BUIL
 > `build/`、`build/bin`，因为 IBMW 将共享库与可执行文件分别安装到这些子目录。
 
 ibmw-gen 会生成 Module 脚手架、CMake 规则、YAML 配置以及 DDS/JSON 类型定义。
-你只需在 TODO 标记处填入业务逻辑。
+只需在 TODO 标记处填入业务逻辑。
 
 要查看含 8 个可运行 Demo（另含 Extension 加载示例）的实战教程，参见 [ibmw-template/](../../ibmw-template/)
 和 [ibmw-gen 参考](../../src/tools/ibmw_gen/README.zh.md)。
@@ -213,7 +213,7 @@ HTTP 使用只读端点 `GET /ibmw/discovery/services/v1`；gRPC 使用 IBMW 专
 `/ibmw.discovery.v1.ServiceDirectory/List` 一元方法，通过 gRPC 帧传输 JSON，
 不使用 gRPC reflection。这两种来源目前使用明文 HTTP/HTTP2。
 MQTT 必须显式指定 broker URI（`tcp://host:port`，或使用受信任服务端证书的
-`ssl://host:port`）；CLI 暂未提供认证凭据和自定义客户端证书选项。
+`ssl://host:port`）；CLI 暂未提供身份验证凭据和自定义客户端证书选项。
 每次 MQTT 查询先订阅独立的临时回复主题，再发布目录请求；回复不设置 retained 标志。
 Zenoh 查询运行时持有的目录 queryable。发现服务端无需预先知道 CLI 的 IP，后续启动的
 CLI 进程也可独立查询。
@@ -228,12 +228,12 @@ RPC Driver。它们只公开成功注册的服务端名称和类型，包括 App
 MQTT 的 `list/type/find` 支持 `--mqtt ssl://host:port`。使用私有 CA 时提供
 `--mqtt-truststore <path>`，否则使用系统信任库；双向 TLS 需要同时提供
 `--mqtt-client-cert <path>` 和 `--mqtt-client-key <path>`。证书配置仅适用于
-TLS MQTT 来源，认证或连接失败返回退出码 1，不作为成功的空目录。
+TLS MQTT 来源，身份验证或连接失败返回退出码 1，不作为成功的空目录。
 
 `--timeout` 设置共享采集窗口，默认 2 秒，范围为 0.01–60 秒；选中的来源并发查询。
 原生会话建立和 transport 清理可能带来额外耗时。成功返回空结果不代表所有对端均可达，
 发现较慢的网络应适当延长窗口。任一来源不可用或出错时，命令输出诊断并返回退出码 1，
-同时保留其他来源的有效结果。旧版 HTTP/gRPC 服务端缺少目录方法时会报错；
+同时保留其余来源的有效结果。旧版 HTTP/gRPC 服务端缺少目录方法时会报错；
 旧版 MQTT/Zenoh 运行时则不会回复元数据查询。
 
 ### 调用 Service
@@ -292,7 +292,7 @@ Ctrl+C 后，服务端仍可能已执行请求。
 成功返回 0，stdout 只有 JSON 响应；失败返回 1，诊断写入 stderr。
 错误状态沿用所选 Driver 的映射；HTTP Driver 对非 200 响应不保留原始服务端状态码。
 SIGINT/SIGTERM 分别返回 130/143。registry 只是发现来源，`local` 只在进程内通信，
-本命令不通过 registry 控制 socket 转发其他进程的纯 local 服务。需要显式选择
+本命令不通过 registry 控制 socket 转发其余进程的纯 local 服务。需要显式选择
 服务端已经启用的网络 Driver 及其地址/domain；不会自动选择一个同名服务实例。
 
 ### 查看和修改运行时参数
@@ -333,7 +333,7 @@ ibmw module list --registry-path "$IBMW_REGISTRY_PATH"
 运行时需启用 `ibmw.runtime_graph.enabled`（默认开启），关闭注册功能的进程不会出现在结果中。
 
 没有模块时输出为空、退出码为 0；指定的运行时不存在时退出码为 1。
-旧版本注册文件缺少模块列表时，命令提示升级并重启对应运行时，保留其他可用结果并返回 1；
+旧版本注册文件缺少模块列表时，命令提示升级并重启对应运行时，保留其余可用结果并返回 1；
 计数模式此时只统计提供模块信息的运行时。进程退出后的过期记录由现有 RuntimeRegistry 机制处理。
 
 ### 模块生命周期记录（基础接口）
@@ -364,7 +364,7 @@ C++ 模块包装层已捕获并转成 `false` 的异常只能记录回调失败�
 同名 App 上下文初始化失败后重试时，以本次尝试覆盖上次记录。
 阶段成功仅表示该次框架操作成功，不表示模块当前仍在运行或业务健康。
 
-Runtime Agent 必须启用并已开始服务才能从其他进程查询。当前 Engine 的初始化、启动
+Runtime Agent 必须启用并已开始服务才能从别的进程查询。当前 Engine 的初始化、启动
 顺序意味着模块失败可能早于 Agent 开始服务，此时只能由宿主通过进程内接口读取记录。
 本版本不提供失败落盘、进程退出后查询、运行中健康上报或卡死检测。
 旧 Agent 或未设置生命周期查询能力的 Agent 返回不支持错误，不会伪装为空模块列表。
@@ -720,7 +720,7 @@ bash start_examples_cpp_ros2_chn_subscriber_app.sh # App 模式 subscriber
 
 ### 11. ros2_rpc —— RPC 模式 **（已废弃 —— 改用 dds_rpc_demo）**
 
-**目的：** 全面 RPC 演示，含覆盖所有调用模式的 7 个变体。
+**目的：** 完整 RPC 演示，含覆盖所有调用模式的 7 个变体。
 
 **演示内容：**
 - 同步 RPC：`SyncAccess` —— 带超时的阻塞调用
@@ -1254,7 +1254,7 @@ ibmw:
 库路径（`packages[].path`、`extensions.items[].path`、`runtime_graph.type_support_pkgs`）在运行时中按当前工作目录解析相对路径，
 建议使用绝对路径。所有以包含 `/` 的路径给出的库（Module 包、Extension、CLI provider、TypeSupport 包，包括
 `ibmw topic`/`ibmw bag` 的 `--type-support`），只有在库文件（解析符号链接后）及其所在目录属于当前用户或 root、
-且其他用户不可写时才会加载；所有人可写的目录只有设置了粘滞位（如 `/tmp`）才被接受。允许组可写。
+且其余用户不可写时才会加载；所有人可写的目录只有设置了粘滞位（如 `/tmp`）才被接受。允许组可写。
 OHOS 上，属主为应用 uid 范围（10000）以下、且不是 shell（2000）的系统服务时也接受，但此时文件和目录不得组可写：已安装 HAP 的库属于安装服务而不是应用。不检查更上层的目录。
 实际加载的是解析后的路径，因此符号链接库 RUNPATH 中的 `$ORIGIN` 指向链接目标所在目录。不含 `/` 的库名（`libfoo.so`）仍按系统加载器搜索路径加载。
 
@@ -1711,7 +1711,7 @@ Zenoh 是独立来源，组合查询保留各自端点，不跨来源合并身�
 
 ROS 2 原生库可能在加载阶段直接退出进程，例如 Humble 中指定了未安装的
 `RMW_IMPLEMENTATION`。这种退出发生在适配器运行前，无法作为普通来源错误
-捕获，也无法保留其他来源结果；使用 ROS 2 发现前需确保所选 RMW 可用。
+捕获，也无法保留其余来源结果；使用 ROS 2 发现前需确保所选 RMW 可用。
 
 `bag record` 默认通过本机 registry 发现话题，按驱动采集能力选择订阅；网络模式
 支持 DDS、ROS 2 和 Zenoh：
@@ -1730,7 +1730,7 @@ Registry 发现与采集方式相互独立。Registry 模式根据注册信息�
 同一话题只选择一条覆盖全部发布者的传输路径，避免多驱动重复录制。
 
 缓存类型订阅仅用于单发布者话题，并在驱动启动前注册；运行中可复用已注册的
-类型订阅。多发布者、连接配置冲突或无法动态注册时，选择其他可用的直连路径，
+类型订阅。多发布者、连接配置冲突或无法动态注册时，选择其余可用的直连路径，
 否则为每个发布者建立 Tap。UDP、TCP、HTTP、local 通常使用 Tap。Tap 必须由发布端
 声明支持，且无法采集绕过普通 Send 的显式 Loan/PublishLoaned 发布。
 
@@ -1794,7 +1794,7 @@ DDS、ROS 2 的 reliability/durability 按所有已发现发布者适配，订�
 如订阅配置包含固定监听端口或固定会话 ID，用 `--zenoh-config <path>` 明确
 指定单独的发现会话配置。
 
-首次收集 2 秒后开始录制，随后复用观察者发现晚加入的发布端。
+第一次收集 2 秒后开始录制，随后复用观察者发现晚加入的发布端。
 Zenoh 实例连续 2 秒没有回复元信息查询时从快照移除。
 `--no-discovery` 关闭后续发现更新；现有网络订阅仍可接收该话题后加入的发布者。
 每次 record 选择一个来源，`-a` 表示该来源的所有话题，`-d` 仍为分包时长。

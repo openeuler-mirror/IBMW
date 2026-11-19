@@ -79,9 +79,9 @@ module pubsub_demo {
 本 demo 也可以通过 `ibmw-gen` 从
 [`transport_demo.ibmw.yaml`](./transport_demo.ibmw.yaml) 定义生成。
 
-### ibmw-gen 生成 vs 你自己写
+### ibmw-gen 生成 vs 手写
 
-| 生成（自动） | 你自己写 |
+| 生成（自动） | 手写 |
 |-------------------|-----------|
 | `CMakeLists.txt` —— 带 DDS 链接的构建系统 | `publisher_module.cpp` —— publish 逻辑（timer、消息构造） |
 | `cfg/pubsub_app.yaml` —— App 模式配置（含 DDS driver） | `subscriber_module.cpp` —— 接收回调逻辑 |

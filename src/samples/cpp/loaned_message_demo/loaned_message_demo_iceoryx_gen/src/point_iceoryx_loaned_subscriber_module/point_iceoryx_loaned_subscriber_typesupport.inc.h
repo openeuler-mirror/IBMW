@@ -40,7 +40,7 @@
 // iceoryx: compile-time POD enforcement. The SHM chunk is
 // reinterpret_cast to const T&; non-trivially-copyable T would
 // invoke ctors/dtors across process boundaries and is rejected
-// early by the compiler (D2: no runtime blacklist).
+// early by the compiler (D2: no runtime denylist).
 #define IBMW_TS_LOANED_SUB_STATIC_ASSERT                                     \
     static_assert(std::is_trivially_copyable_v<IBMW_TS_LOANED_SUB_MSG_TYPE>, \
                   "iceoryx loaned_subscriber requires a trivially_copyable " \

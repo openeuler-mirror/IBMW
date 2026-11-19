@@ -53,9 +53,9 @@ Stop succeeded.
 本 Demo 也可由 `ibmw-gen` 从
 [`quickstart.ibmw.yaml`](./quickstart.ibmw.yaml) 定义生成。
 
-### ibmw-gen 生成 vs 你自己写
+### ibmw-gen 生成 vs 手写
 
-| 自动生成 | 你来写 |
+| 自动生成 | 手写 |
 |----------|--------|
 | `CMakeLists.txt` —— 构建系统 | `hello_world_module.cpp` —— module 业务逻辑 |
 | `cfg/helloworld_app.yaml` —— App 模式配置 | `hello_world_module.h` —— module 头文件 |
@@ -63,8 +63,8 @@ Stop succeeded.
 | `src/helloworld_app/main.cpp` —— App 入口 | |
 | `src/hello_world_module_pkg/pkg_main.cpp` —— Pkg loader | |
 
-module 的 `.h` / `.cpp` 只在首次生成、带 TODO 标记。后续再跑时 ibmw-gen 会
-**跳过**它们以保留你的修改。
+module 的 `.h` / `.cpp` 只在第一次生成、带 TODO 标记。后续再跑时 ibmw-gen 会
+**跳过**它们以保留已有的修改。
 
 ### 生成、构建、运行
 

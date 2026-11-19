@@ -1305,8 +1305,8 @@ ibmw:
   modules:
     packages:
       - path: <string>                 # Path to .so (required)
-        enable_modules: [<string>]     # Whitelist (optional)
-        disable_modules: [<string>]    # Blacklist (optional)
+        enable_modules: [<string>]     # Allowlist (optional)
+        disable_modules: [<string>]    # Denylist (optional)
     modules:
       - name: <string>                 # Module name (required)
         log_level: <string>            # Override log level

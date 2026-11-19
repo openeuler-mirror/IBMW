@@ -58,9 +58,9 @@ ros2 topic echo /rt/point_topic geometry_msgs/msg/Point
 本 Demo 也可由 `ibmw-gen` 从
 [`ros2_point_demo.ibmw.yaml`](./ros2_point_demo.ibmw.yaml) 定义生成。
 
-### ibmw-gen 生成 vs 你自己写
+### ibmw-gen 生成 vs 手写
 
-| 自动生成 | 你来写 |
+| 自动生成 | 手写 |
 |----------|--------|
 | `CMakeLists.txt` —— 含 geometry_msgs + ros2_types_impl 链接 | `point_publisher_module.cpp` —— Point 发布逻辑 |
 | `cfg/ros2_point_app.yaml` —— 含 DDS ROS2 兼容模式的 App 配置 | `point_subscriber_module.cpp` —— Point 订阅回调 |

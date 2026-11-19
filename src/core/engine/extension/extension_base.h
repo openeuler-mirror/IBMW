@@ -46,7 +46,7 @@ namespace ibmw {
 
 // ---------------------------------------------------------------------------
 // ExtensionLogger — thread-safe per-extension logger storage.
-// Each extension places one instance in its translation unit (typically in the
+// Each extension keeps one instance in its translation unit (typically in the
 // extension's global.cpp or at file scope).  ExtensionBase auto-manages it via
 // the After(kInitialize, kLogger) / Before(kStopping, kLogger) hooks.
 // Usage in extension global.h:

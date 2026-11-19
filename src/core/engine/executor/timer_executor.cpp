@@ -251,7 +251,7 @@ void TimerExecutor::DispatchAt(std::chrono::system_clock::time_point tp, ibmw::e
         for (size_t ii = 1; ii < timing_wheel_vec_.size(); ++ii) {
             auto& level = timing_wheel_vec_[ii];
             if (targetTick < level.limit) {
-                // Unsorted: the pull-down places each task by its own tick; the order
+                // Unsorted: the pull-down assigns each task by its own tick; the order
                 // within one tick is not guaranteed.
                 level.wheel[(targetTick / level.unit) % level.wheel.size()].emplace_back(
                     TaskWithTimestamp{targetTick, std::move(task)});

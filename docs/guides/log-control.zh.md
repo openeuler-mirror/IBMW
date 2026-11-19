@@ -36,11 +36,11 @@ core INFO
 `set <module> <level>` 只修改已存在的 logger。级别为
 `TRACE`、`DEBUG`、`INFO`、`WARN`、`ERROR`、`FATAL`、`OFF`，不区分大小写。
 空名称、非法级别及未知 logger 都报错，不会创建 logger。
-支持 `core`，以及运行时登记的其他 logger 名称；名称须完全一致。
+支持 `core`，以及运行时登记的其余 logger 名称；名称须完全一致。
 
-命令支持 DDS、HTTP、gRPC、MQTT 和 Zenoh。DDS 使用 CDR，其他后端默认 JSON；
+命令支持 DDS、HTTP、gRPC、MQTT 和 Zenoh。DDS 使用 CDR，其余后端默认 JSON；
 实际可用性由构建和部署决定。协议类型已内置，无需 `--type-support`。
-没有 `--ros2`、`--runtime` 或 `--registry`。其他连接选项参见
+没有 `--ros2`、`--runtime` 或 `--registry`。其余连接选项参见
 [`service call`](user-guide.zh.md#调用-service)。
 
 ## 服务选择和部署
@@ -94,7 +94,7 @@ ibmw log list --http 127.0.0.1:50080 --service car_a/logs
 
 省略服务端 `service_name` 和客户端 `--service` 即使用默认名称。
 同一通信域内的多实例应使用不同的基础名称，如 `car_a/logs`、`car_b/logs`；
-模块名称只选择服务内部的 logger，不推导其他服务端点。
+模块名称只选择服务内部的 logger，不推导其余服务端点。
 HTTP/gRPC 可用不同地址和端口，MQTT 还可用 `--mqtt-server-id` 区分实例。
 多个可达实例暴露相同服务名时，不保证选中哪一个。
 跨机 HTTP 部署需要监听可达网卡地址，并在客户端填写服务端地址。
@@ -107,8 +107,8 @@ HTTP/gRPC 可用不同地址和端口，MQTT 还可用 `--mqtt-server-id` 区分
 ## 生效范围和错误
 
 - `set` 更新模块正在使用的同一个 logger 的原子级别值，对后续日志过滤生效。
-  修改一个 logger 不影响其他 logger；修改 `core` 也不会批量修改 Module。
-- 启用更低阈值不会绕过已有输出后端的其他过滤条件，也不会重放已过滤的日志。
+  修改一个 logger 不影响其余 logger；修改 `core` 也不会批量修改 Module。
+- 启用更低阈值不会绕过已有输出后端的其余过滤条件，也不会重放已过滤的日志。
   没有配置日志输出后端时，修改级别仍成功，但不会产生 console/file 输出。
 - 不修改 YAML、源码、启动文件或历史日志文件。重启后按启动配置重新初始化。
 - 保留原有 JSON 字段和服务返回的级别拼写（例如 `Info`）；CLI 统一显示为 `INFO`。

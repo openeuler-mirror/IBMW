@@ -127,7 +127,7 @@ set -u
 
 # 推荐的 rcl-free 构建：DDS transport + 构建期 ROS2 消息类型。
 # 此处不要启用已废弃的 IBMW_BUILD_WITH_ROS2/IBMW_BUILD_ROS2_EXTENSION。
-# full 预设包含自研 shm 传输，需要 Linux 内核；其他系统加 -DIBMW_BUILD_SHM_EXTENSION=OFF。
+# full 预设包含自研 shm 传输，需要 Linux 内核；其余系统加 -DIBMW_BUILD_SHM_EXTENSION=OFF。
 cmake --preset full -DIBMW_BUILD_TESTS=ON -DIBMW_BUILD_BENCHMARKS=ON \
                     -DIBMW_BUILD_DDS_EXTENSION=ON -DIBMW_BUILD_ROS2_TYPES=ON \
                     -DIBMW_BUILD_WITH_ROS2=OFF -DIBMW_BUILD_ROS2_EXTENSION=OFF
@@ -151,7 +151,7 @@ rm -f ibmw-config.cmake ibmw-config-version.cmake
 
 | Preset | 说明 |
 |--------|------|
-| `minimal` | 仅核心运行时，开发时构建最快 |
+| `minimal` | 仅核心运行时，开发时构建较快 |
 | `dev` | 核心 + 常用 Extension + Examples（Debug） |
 | `full` | **推荐。** 所有 Extension + Examples + ROS2 类型（Release） |
 | `together-ros2-minimal-sdk` | Humble DDS 兼容构建：DDS extension/types 开启，ROS2 runtime 与 examples 关闭 |
@@ -283,7 +283,7 @@ export LD_LIBRARY_PATH="/usr/lib/x86_64-linux-gnu:/opt/ros/humble/lib:$IBMW_BUIL
 
 ## 启动新项目
 
-创建 IBMW 新项目最快的方式是使用 **ibmw-gen**：
+创建 IBMW 新项目的推荐方式是使用 **ibmw-gen**：
 
 ```bash
 # 1. 编写 .ibmw.yaml，定义 Module、消息和 Service

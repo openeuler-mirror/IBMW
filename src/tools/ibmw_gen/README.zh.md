@@ -54,7 +54,7 @@ ibmw-gen [-h] [-o OUTPUT_DIR] [--force] [--dry-run] [--only CATEGORIES] [-v] [--
 
 ## 自动生成 vs 用户编写
 
-这是 ibmw-gen 的核心理念：**工具生成模板代码；你编写业务逻辑。**
+这是 ibmw-gen 的核心理念：**工具生成模板代码；由用户编写业务逻辑。**
 
 ### 自动生成（重新运行时会被覆盖）
 
@@ -67,15 +67,15 @@ ibmw-gen [-h] [-o OUTPUT_DIR] [--force] [--dry-run] [--only CATEGORIES] [-v] [--
 | `protocol/<message>.h` | 自定义 DDS 类型头文件（struct + 内联 CDR） |
 | `src/json_custom_types.h` | JSON 类型定义 |
 
-### 仅首次生成，之后归你编辑（重新运行时跳过）
+### 仅第一次生成，之后由用户编辑（重新运行时跳过）
 
 | 文件 | 说明 |
 |------|------|
 | `src/<module>/<module>.h` | Module 头文件，含类声明 |
 | `src/<module>/<module>.cpp` | Module 实现，含 TODO 标记 |
 
-这些文件包含 `// TODO(ibmw-gen)` 标记，你需要在此添加业务逻辑。后续运行
-`ibmw-gen` 时这些文件会被**跳过**以保留你的修改。如需覆盖，使用 `--force`。
+这些文件包含 `// TODO(ibmw-gen)` 标记，需要在此添加业务逻辑。后续运行
+`ibmw-gen` 时这些文件会被**跳过**以保留已有的修改。如需覆盖，使用 `--force`。
 
 ## ROS2 Interface Import：Imported `.srv` Runtime 工作流
 
@@ -504,7 +504,7 @@ modules:
 在生成时直接填充 Module 的用户代码区域，取代默认的 TODO 占位内容。键为区域名，
 值为 C++ 代码，**整体替换该区域的默认内容**（按区域缩进重新缩进；在 loaned
 publisher 宏体内每行自动补齐对齐的 ` \` 续行）。不写 `user_code` 时输出与原来完全
-相同。用户 `.h/.cpp` 只在首次生成时写入，重新生成需加 `--force`。
+相同。用户 `.h/.cpp` 只在第一次生成时写入，重新生成需加 `--force`。
 
 | Module 类型 | 区域 |
 |---|---|
@@ -528,7 +528,7 @@ publisher 宏体内每行自动补齐对齐的 ` \` 续行）。不写 `user_cod
 ```
 
 未知区域名、不支持的 Module 类型、非字符串值以及与 IBMW 标记锚点相同的行都会被拒绝。
-`user_code` 作为代码而非字符串字面量输出，因此不受其他 Module 字段的引号/反斜杠检查限制。
+`user_code` 作为代码而非字符串字面量输出，因此不受其余 Module 字段的引号/反斜杠检查限制。
 
 ### apps（必需）
 
@@ -652,10 +652,10 @@ custom_dds_types:
 
 **支持的字段类型：** `bool`、`int8`、`int16`、`int32`、`int64`、`uint8`、
 `uint16`、`uint32`、`uint64`、`float32`、`float64`、`string`、
-`array<T, N>`、`vector<T>`、用户自定义枚举类型，以及之前定义过的其他 message
+`array<T, N>`、`vector<T>`、用户自定义枚举类型，以及之前定义过的其余 message
 类型（嵌套 struct）。
 
-**嵌套 message 类型：** 字段可引用同一 `custom_dds_types` 段中定义的其他
+**嵌套 message 类型：** 字段可引用同一 `custom_dds_types` 段中定义的其余
 message。支持以下形式：
 
 - 直接嵌套：`{ name: header, type: Header }`
@@ -761,11 +761,11 @@ my_project_gen/
     my_app/
       main.cpp                    # App 入口（自动生成）
     publisher_module/
-      publisher_module.h         # Module 头文件（你来编辑）
-      publisher_module.cpp        # Module 实现（你来编辑）
+      publisher_module.h         # Module 头文件（由用户编辑）
+      publisher_module.cpp        # Module 实现（由用户编辑）
     subscriber_module/
-      subscriber_module.h        # Module 头文件（你来编辑）
-      subscriber_module.cpp       # Module 实现（你来编辑）
+      subscriber_module.h        # Module 头文件（由用户编辑）
+      subscriber_module.cpp       # Module 实现（由用户编辑）
     my_app_pkg/
       pkg_main.cpp                # Pkg 加载器（自动生成，每个 App 一个）
 ```
@@ -781,7 +781,7 @@ Module 时，Pkg 名为 `<app>_pkg`（若 App 名以 `_app` 结尾，则为
 3. **编辑** —— 编辑 Module 的 `.h`/`.cpp` 文件，填充 TODO 标记
 4. **构建** —— 用 CMake 构建
 5. **运行** —— App 模式或 Pkg 模式
-6. **迭代** —— 修改 YAML 后重新运行 `ibmw-gen`；你的 Module 编辑会被保留
+6. **迭代** —— 修改 YAML 后重新运行 `ibmw-gen`；Module 中已有的编辑会被保留
 
 ## 示例
 
