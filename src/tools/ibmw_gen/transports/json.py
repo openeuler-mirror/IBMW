@@ -122,30 +122,13 @@ def _cxx_assign(
     return wrapped
 
 
-def _sender_access_macros(msg_type: str, topic: str) -> str:
-    """IBMW_TS_SENDER_ACCESS_{MEMBER,INIT} shared by the json and ros2 publisher typesupport."""
+def _sender_access_member(msg_type: str) -> str:
+    """IBMW_TS_SENDER_ACCESS_MEMBER shared by the json and ros2 publisher typesupport."""
     member_type = f"std::optional<ibmw::transport::SenderAccess<{msg_type}>>"
     member = f"#define IBMW_TS_SENDER_ACCESS_MEMBER {member_type}"
     if len(member) > _COLUMN_LIMIT:
         member = _cxx_macro(["#define IBMW_TS_SENDER_ACCESS_MEMBER", f"    {member_type}"])
-    return member + "\n\n" + _cxx_macro([
-        "#define IBMW_TS_SENDER_ACCESS_INIT(access_expr, core_expr)",
-        "    do {",
-        *_cxx_assign("        ", "auto _ibmw_pub", "(core_expr).GetTransport().GetPublisher(", [f'"{topic}"'], ");",
-                     limit=_MACRO_LIMIT),
-        "        (access_expr).emplace(_ibmw_pub);",
-        "    } while (0)",
-    ])
-
-
-def _receiver_access_setup(msg_type: str, topic: str) -> str:
-    """IBMW_TS_RECEIVER_ACCESS_SETUP shared by the json and ros2 subscriber typesupport."""
-    return _cxx_macro([
-        "#define IBMW_TS_RECEIVER_ACCESS_SETUP(core_expr, access_var)",
-        *_cxx_assign("    ", "auto _ibmw_sub", "(core_expr).GetTransport().GetSubscriber(", [f'"{topic}"'], ");",
-                     limit=_MACRO_LIMIT),
-        *_cxx_wrap(f"    ibmw::transport::ReceiverAccess<{msg_type}> access_var(", ["_ibmw_sub"], ")", call=True),
-    ])
+    return member
 
 
 def _cxx_def_head(ret: str, qual: str, method: str, args: list[str], tail: str = ")") -> list[str]:
@@ -461,27 +444,28 @@ def _gen_json_rpc_server_markerized_typesupport(
         ])
 
     registration_body = "\n".join(registration_lines).rstrip()
+    # The module class writes the semicolon after the macro.
     handler_decl = _cxx_macro([
         "#define IBMW_TS_RPC_SERVER_HANDLER_DECL",
         *decl_lines,
-        "    std::unique_ptr<ibmw::rpc::ServiceBase> service_;",
-    ]) if decl_lines else "#define IBMW_TS_RPC_SERVER_HANDLER_DECL std::unique_ptr<ibmw::rpc::ServiceBase> service_;"
+        "    std::unique_ptr<ibmw::rpc::ServiceBase> service_",
+    ]) if decl_lines else "#define IBMW_TS_RPC_SERVER_HANDLER_DECL std::unique_ptr<ibmw::rpc::ServiceBase> service_"
     # Plain functions, not a macro body: the // marker anchors would otherwise
     # comment out the rest of a backslash-continued macro (GEN-001).
     handler_impl = "\n" + "\n".join(impl_lines) if impl_lines else ""
-    server_setup = _cxx_macro([
-        "#define IBMW_TS_RPC_SERVER_SETUP(core_expr)",
-        "    do {",
-        "        core_ = (core_expr);",
-        f"        service_ = std::make_unique<{helper_name}>(this);",
-        "        auto rpcHandle = core_.GetService();",
-        "        bool ret = rpcHandle.RegisterService(service_.get());",
-        "        if (!ret) {",
-        f"            MW_ERROR(\"Failed to register {service_name}!\");",
-        "            return false;",
-        "        }",
-        f"        MW_INFO(\"{name}::Setup succeeded — {service_name} registered.\");",
-        "    } while (0)",
+    server_setup = "\n".join([
+        f"bool {name}::SetupRpcServer()",
+        "{",
+        *_cxx_assign("    ", "service_", f"std::make_unique<{helper_name}>(", ["this"], ");"),
+        "    auto rpcHandle = core_.GetService();",
+        "    bool ret = rpcHandle.RegisterService(service_.get());",
+        "    if (!ret) {",
+        f"        MW_ERROR(\"Failed to register {service_name}!\");",
+        "        return false;",
+        "    }",
+        f"    MW_INFO(\"{name}::Setup succeeded — {service_name} registered.\");",
+        "    return true;",
+        "}",
     ])
     ctor_decl = "\n".join(_cxx_wrap(f"    explicit {helper_name}(", [f"{name}* owner"], ");"))
     ctor_init = f"ibmw::rpc::ServiceBase(\"json\", \"{ns}.{service_name}\"), owner_(owner)"
@@ -519,22 +503,16 @@ private:
 
 }} // namespace {ns}
 
-{server_setup}
-
 {handler_decl}
-
-#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name) /* defined in inc.cpp */
 """
 
     template_inc_cc = f"""{_COPYRIGHT}
-#undef IBMW_TS_RPC_SERVER_HANDLER_IMPL
-
-#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name)
-
 namespace {ns} {{
 
 {ctor_def}
 {ctor_body}
+
+{server_setup}
 {handler_impl}
 }} // namespace {ns}
 """
@@ -644,15 +622,8 @@ def _gen_json_rpc_client_markerized_typesupport(
             "    {",
             "        return core_.GetLogger();",
             "    }",
-            "    ibmw::rpc::ServiceRef service_ref_;",
             "    std::atomic<bool> running_{false};",
-        ]),
-        _cxx_macro([
-            "#define IBMW_TS_RPC_CLIENT_LOOP_IMPL(name)",
-            "    void name::RpcLoop()",
-            "    {",
-            "        _ibmw_json_rpc_client_loop_body_impl(this);",
-            "    }",
+            "    ibmw::rpc::ServiceRef service_ref_",
         ]),
     ])
 
@@ -682,12 +653,17 @@ static constexpr const char* kServiceName = "{ns}.{service_name}";
     template_inc_cc = f"""{_COPYRIGHT}
 // Transport-specific typesupport TU fragment for a json rpc_client.
 // Auto-generated by ibmw_gen as an RPC typesupport sidecar.
-// The thread-form RpcLoop helper lives here so JSON stays distinct from
-// the DDS coroutine form.
+// The thread-form RpcLoop lives here so JSON stays distinct from the DDS
+// coroutine form.
 
 namespace {ns} {{
 
 {helper_block}
+
+void {mod["name"]}::RpcLoop()
+{{
+    _ibmw_json_rpc_client_loop_body_impl(this);
+}}
 
 }} // namespace {ns}
 """
@@ -764,9 +740,8 @@ def _emit_publisher_typesupport(mod: dict[str, Any], ns: str) -> dict[str, str]:
     SenderAccess<MsgType> binding.
     """
     msg_type = mod["message_type"]
-    topic = mod["topic"]
     types_include = _json_types_include(mod)
-    sender_macros = _sender_access_macros(msg_type, topic)
+    sender_macros = _sender_access_member(msg_type)
 
     inc_h = f"""{_COPYRIGHT}
 #pragma once
@@ -805,9 +780,7 @@ def _emit_subscriber_typesupport(mod: dict[str, Any], ns: str) -> dict[str, str]
     ReceiverAccess<MsgType> stack-local construction in Setup.
     """
     msg_type = mod["message_type"]
-    topic = mod["topic"]
     types_include = _json_types_include(mod)
-    receiver_setup = _receiver_access_setup(msg_type, topic)
 
     inc_h = f"""{_COPYRIGHT}
 #pragma once
@@ -818,13 +791,9 @@ def _emit_subscriber_typesupport(mod: dict[str, Any], ns: str) -> dict[str, str]
 #include "{types_include}"
 #include "cpp/util/json_transport.h"
 
-// Message C++ type used by the unified template's OnMessage lambda.
+// Message C++ type used by the unified template's OnMessage lambda and
+// ReceiverAccess<T>.
 #define IBMW_TS_RECEIVER_MSG_TYPE {msg_type}
-
-// Setup-time initializer: expands inside Setup(ibmw::Runtime core) to
-// bind the subscriber handle for the configured topic and construct a
-// stack-local ReceiverAccess<T>.
-{receiver_setup}
 """
 
     inc_cc = f"""{_COPYRIGHT}

@@ -70,4 +70,10 @@ inline ibmw::co::Task<void> _ibmw_dds_rpc_client_loop_body_impl_rpc_client_modul
     co_return;
 }
 
+ibmw::co::Task<void> RpcClientModule::RpcLoop()
+{
+    co_await _ibmw_dds_rpc_client_loop_body_impl_rpc_client_module(this);
+    co_return;
+}
+
 } // namespace dds_rpc_demo

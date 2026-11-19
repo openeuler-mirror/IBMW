@@ -39,11 +39,4 @@ private:                                                                        
     std::shared_ptr<ibmw::context::Context> ctx_ptr_;                                          \
     ibmw::protocols::example::ExampleServiceCoClient client_;                                  \
     ibmw::executor::ExecutorHandle time_executor_;                                             \
-    ibmw::co::AsyncScope scope_;
-
-#define IBMW_TS_RPC_CLIENT_LOOP_IMPL(name)                                    \
-    ibmw::co::Task<void> name::RpcLoop()                                      \
-    {                                                                         \
-        co_await _ibmw_dds_rpc_client_loop_body_impl_rpc_client_module(this); \
-        co_return;                                                            \
-    }
+    ibmw::co::AsyncScope scope_

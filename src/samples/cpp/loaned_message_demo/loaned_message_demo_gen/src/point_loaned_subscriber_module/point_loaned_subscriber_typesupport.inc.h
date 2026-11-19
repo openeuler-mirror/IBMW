@@ -31,7 +31,7 @@
 #include "type_support/ros2/ros2_transport.h"
 #include <geometry_msgs/msg/point.hpp>
 
-// Convenience alias for use by the ATTACH macro and the default
+// Convenience alias for use by AttachSubscriber() and the default
 // OnMessage body in inc.cpp.
 #define IBMW_TS_LOANED_SUB_MSG_TYPE geometry_msgs::msg::Point
 
@@ -44,26 +44,3 @@
 // owns the shared_ptr until the callback returns.
 #define IBMW_TS_LOANED_SUB_ON_MESSAGE_DECL \
     virtual void OnMessage(const std::shared_ptr<const IBMW_TS_LOANED_SUB_MSG_TYPE>& msg)
-
-// Setup body: GetSubscriber + ros2 OnMessage<T> attach. The lambda
-// forwards to the user OnMessage virtual after incrementing stats.
-#define IBMW_TS_LOANED_SUB_ATTACH(core_expr)                                           \
-    do {                                                                               \
-        auto _ibmw_sub = (core_expr).GetTransport().GetSubscriber("point_topic");      \
-        bool _ibmw_ok = ibmw::ros2::transport::OnMessage<IBMW_TS_LOANED_SUB_MSG_TYPE>( \
-            _ibmw_sub, "geometry_msgs/msg/Point",                                      \
-            [this](const std::shared_ptr<const IBMW_TS_LOANED_SUB_MSG_TYPE>& msg) {    \
-                if (!msg) {                                                            \
-                    dropped_.fetch_add(1, std::memory_order_relaxed);                  \
-                    return;                                                            \
-                }                                                                      \
-                received_.fetch_add(1, std::memory_order_relaxed);                     \
-                OnMessage(msg);                                                        \
-            });                                                                        \
-        if (!_ibmw_ok) {                                                               \
-            MW_ERROR(                                                                  \
-                "OnMessage<geometry_msgs::msg::Point> registration failed for "        \
-                "topic 'point_topic' (ros2_type='geometry_msgs/msg/Point')");          \
-            return false;                                                              \
-        }                                                                              \
-    } while (0)

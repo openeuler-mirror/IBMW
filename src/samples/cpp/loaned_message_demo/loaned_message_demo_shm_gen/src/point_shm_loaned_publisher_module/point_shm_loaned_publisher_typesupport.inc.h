@@ -37,33 +37,6 @@
 
 #define IBMW_TS_LOANED_PUB_MEMBER std::optional<ibmw::transport::SenderAccess<IBMW_TS_LOANED_PUB_MSG_TYPE>> publisher_
 
-#define IBMW_TS_LOANED_PUB_SETUP(core_expr)                                                           \
-    do {                                                                                              \
-        publisher_.emplace((core_expr).GetTransport().GetPublisher("point_topic"));                   \
-        if (!publisher_->RegisterSendType()) {                                                        \
-            MW_ERROR("PointShmLoanedPublisher: RegisterSendType failed for topic 'point_topic'");     \
-            return false;                                                                             \
-        }                                                                                             \
-        if (!publisher_->RegisterLoanedPodTopic(sizeof(IBMW_TS_LOANED_PUB_MSG_TYPE),                  \
-                                                alignof(IBMW_TS_LOANED_PUB_MSG_TYPE))) {              \
-            MW_ERROR(                                                                                 \
-                "PointShmLoanedPublisher: configured transport rejected POD loan setup for "          \
-                "topic 'point_topic'");                                                               \
-            return false;                                                                             \
-        }                                                                                             \
-        MW_INFO("PointShmLoanedPublisher: public loaned publisher ready on 'point_topic' ({} bytes)", \
-                sizeof(IBMW_TS_LOANED_PUB_MSG_TYPE));                                                 \
-    } while (0)
-
-#define IBMW_TS_LOANED_PUB_RUN_INIT(core_expr)                                         \
-    do {                                                                               \
-        (void)(core_expr);                                                             \
-        if (!publisher_) {                                                             \
-            MW_ERROR("PointShmLoanedPublisher: loaned publisher was not initialized"); \
-            return false;                                                              \
-        }                                                                              \
-    } while (0)
-
 // Whole PublishLoop while-body: Borrow + strict mode counter +
 // populate user-code marker pair + Publish + sleep.
 #define IBMW_TS_LOANED_PUB_HOT_LOOP_BODY(loop_var)                                                  \
@@ -95,16 +68,4 @@
             MW_ERROR("PointShmLoanedPublisher: LoanedSample::Publish failed");                      \
         }                                                                                           \
         std::this_thread::sleep_for(std::chrono::milliseconds(100));                                \
-    } while (0)
-
-// PrintStatistics body: 4 lines + strict-mode comment line + separator.
-#define IBMW_TS_LOANED_PUB_PRINT_STATS                                                                            \
-    do {                                                                                                          \
-        uint64_t _ibmw_total = zero_copy_count_ + fallback_count_;                                                \
-        double _ibmw_ratio = _ibmw_total > 0 ? static_cast<double>(zero_copy_count_) / _ibmw_total * 100.0 : 0.0; \
-        MW_INFO("============ Loaned Publisher (shm) Statistics ============");                                   \
-        MW_INFO("Total published : {}", publish_count_);                                                          \
-        MW_INFO("Zero-copy       : {} ({:.1f}%)", zero_copy_count_, _ibmw_ratio);                                 \
-        MW_INFO("Borrow failures : {} (strict mode -- no copy fallback)", fallback_count_);                       \
-        MW_INFO("===========================================================");                                   \
     } while (0)

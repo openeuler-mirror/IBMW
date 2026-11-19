@@ -69,6 +69,4 @@ void RpcClientModule::Stop()
     MW_INFO("RpcClientModule::Stop succeeded.");
 }
 
-IBMW_TS_RPC_CLIENT_LOOP_IMPL(RpcClientModule)
-
 } // namespace ros2_rpc_demo

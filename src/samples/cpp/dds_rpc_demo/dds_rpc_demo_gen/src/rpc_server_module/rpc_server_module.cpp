@@ -22,8 +22,7 @@ namespace dds_rpc_demo {
 bool RpcServerModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
-    IBMW_TS_RPC_SERVER_SETUP(core);
-    return true;
+    return SetupRpcServer();
 }
 
 bool RpcServerModule::Run()
@@ -51,7 +50,5 @@ void RpcServerModule::Stop()
         MW_ERROR("RpcServerModule::Stop failed: {}", e.what());
     }
 }
-
-IBMW_TS_RPC_SERVER_HANDLER_IMPL(RpcServerModule)
 
 } // namespace dds_rpc_demo

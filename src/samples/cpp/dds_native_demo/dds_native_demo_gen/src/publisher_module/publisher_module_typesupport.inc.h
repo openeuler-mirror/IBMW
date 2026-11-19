@@ -34,13 +34,3 @@
 // std::optional<SenderAccess<T>> bound to the dds-bridge C++ type.
 #define IBMW_TS_SENDER_ACCESS_MEMBER \
     std::optional<ibmw::transport::SenderAccess<ibmw::examples::dds_native_demo::HelloMsg>>
-
-// Setup-time initializer macro: expands inside Setup(ibmw::Runtime
-// core) to bind the publisher handle for the configured topic and
-// construct the SenderAccess. Kept as a macro so the user-facing
-// <module>.cpp stays transport-agnostic.
-#define IBMW_TS_SENDER_ACCESS_INIT(access_expr, core_expr)                       \
-    do {                                                                         \
-        auto _ibmw_pub = (core_expr).GetTransport().GetPublisher("hello_topic"); \
-        (access_expr).emplace(_ibmw_pub);                                        \
-    } while (0)

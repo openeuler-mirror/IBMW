@@ -127,20 +127,20 @@ class TestShmPluginEmit(unittest.TestCase):
         self.assertIn("type_support/ros2/ros2_transport.h", inc_h)
         self.assertIn("geometry_msgs/msg/point.hpp", inc_h)
         self.assertIn("std::is_trivially_copyable_v", inc_h)
-        # Seven-macro public loan contract.
+        # Public loan contract: four macros in inc.h, two members in inc.cpp.
         for macro in (
             "IBMW_TS_LOANED_PUB_MSG_TYPE",
             "IBMW_TS_LOANED_PUB_STATIC_ASSERT",
             "IBMW_TS_LOANED_PUB_MEMBER",
-            "IBMW_TS_LOANED_PUB_SETUP",
-            "IBMW_TS_LOANED_PUB_RUN_INIT",
             "IBMW_TS_LOANED_PUB_HOT_LOOP_BODY",
-            "IBMW_TS_LOANED_PUB_PRINT_STATS",
         ):
             self.assertIn(f"#define {macro}", inc_h,
                           f"inc.h must define {macro}")
+        inc_cc = ts_info["inc_cc_content"]
+        self.assertIn("::SetupPublisher()", inc_cc)
+        self.assertIn("::PrintStatistics()", inc_cc)
         self.assertIn("SenderAccess<", inc_h)
-        self.assertIn("RegisterLoanedPodTopic", inc_h)
+        self.assertIn("RegisterLoanedPodTopic", inc_cc)
         self.assertIn("publisher_->Loan()", inc_h)
         self.assertIn("publisher_->Publish", inc_h)
         self.assertNotIn("shm_ext/", inc_h)
@@ -182,8 +182,8 @@ class TestShmPluginEmit(unittest.TestCase):
             "LoanedSample<geometry_msgs::msg::Point>", user_cc)
         self.assertNotIn("EnsurePodTopic", user_cc)
         self.assertIn("IBMW_TS_LOANED_PUB_HOT_LOOP_BODY", user_cc)
-        self.assertIn("IBMW_TS_LOANED_PUB_SETUP", user_cc)
-        self.assertIn("IBMW_TS_LOANED_PUB_RUN_INIT", user_cc)
+        self.assertIn("if (!SetupPublisher()) {", user_cc)
+        self.assertIn("if (!publisher_) {", user_cc)
         # R9: user.cpp includes the inc.cpp TU fragment.
         self.assertIn("demo_loan_pub_typesupport.inc.cpp", user_cc)
 
@@ -226,10 +226,11 @@ class TestShmPluginEmit(unittest.TestCase):
         self.assertIn("IBMW_TS_LOANED_SUB_MSG_TYPE", inc_h)
         self.assertIn("IBMW_TS_LOANED_SUB_STATIC_ASSERT", inc_h)
         self.assertIn("IBMW_TS_LOANED_SUB_ON_MESSAGE_DECL", inc_h)
-        self.assertIn("IBMW_TS_LOANED_SUB_ATTACH", inc_h)
+        self.assertNotIn("IBMW_TS_LOANED_SUB_ATTACH", inc_h)
         self.assertIn("std::is_trivially_copyable_v", inc_h)
-        self.assertIn("LoanedSubscriber<", inc_h)
-        self.assertIn("AttachBytes(", inc_h)
+        self.assertIn("::AttachSubscriber()", inc_cc)
+        self.assertIn("LoanedSubscriber<", inc_cc)
+        self.assertIn("AttachBytes(", inc_cc)
         # inc.cpp carries the default OnMessage body with the user-code marker.
         self.assertIn("on_message_body", inc_cc)
         self.assertIn("OnMessage(const geometry_msgs::msg::Point&", inc_cc)
@@ -264,7 +265,7 @@ class TestShmPluginEmit(unittest.TestCase):
         # the macro expansion inside inc.cpp only).
         self.assertNotIn(
             "LoanedSubscriber<geometry_msgs::msg::Point>", user_cc)
-        self.assertIn("IBMW_TS_LOANED_SUB_ATTACH", user_cc)
+        self.assertIn("if (!AttachSubscriber()) {", user_cc)
         # R3: user.cpp includes the transport-specific inc.cpp TU fragment.
         self.assertIn("demo_loan_sub_typesupport.inc.cpp", user_cc)
 

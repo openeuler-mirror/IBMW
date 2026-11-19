@@ -16,11 +16,11 @@
 #include "point_iceoryx_loaned_publisher_module/point_iceoryx_loaned_publisher.h"
 
 // Include the transport-specific typesupport translation unit. It
-// carries every dds/iceoryx-specific symbol referenced by the macro
-// expansions below (publisher handle, driver-aware create call,
-// LoanedSample borrow/publish, driver stats). The user-code marker
-// `populate_loaned_message` lives inside the inc.h hot-loop macro
-// definition so users edit one location regardless of transport.
+// carries every dds/iceoryx/shm-specific symbol referenced below
+// (publisher setup, LoanedSample borrow/publish, statistics). The
+// user-code marker `populate_loaned_message` lives inside the inc.h
+// hot-loop macro definition so users edit one location regardless of
+// transport.
 #include "point_iceoryx_loaned_publisher_module/point_iceoryx_loaned_publisher_typesupport.inc.cpp"
 
 namespace ibmw::examples::loaned_message_demo_iceoryx_gen {
@@ -29,10 +29,11 @@ bool PointIceoryxLoanedPublisher::Setup(ibmw::Runtime core)
 {
     core_ = core;
 
-    // Plugin-injected: GetPublisher + RegisterSendType<T> (+ compile-time
-    // plain-type log on dds, sizeof log on iceoryx). Returns false on
-    // registration failure.
-    IBMW_TS_LOANED_PUB_SETUP(core_);
+    // Transport-specific (typesupport inc.cpp): GetPublisher +
+    // RegisterSendType<T> (+ POD loan registration on iceoryx and shm).
+    if (!SetupPublisher()) {
+        return false;
+    }
 
     MW_INFO("PointIceoryxLoanedPublisher::Setup succeeded.");
     return true;
@@ -40,8 +41,10 @@ bool PointIceoryxLoanedPublisher::Setup(ibmw::Runtime core)
 
 bool PointIceoryxLoanedPublisher::Run()
 {
-    // Plugin-injected validation of the stable publisher access.
-    IBMW_TS_LOANED_PUB_RUN_INIT(core_);
+    if (!publisher_) {
+        MW_ERROR("PointIceoryxLoanedPublisher: loaned publisher was not initialized");
+        return false;
+    }
 
     running_ = true;
     publish_thread_ = std::thread([this]() { PublishLoop(); });
@@ -65,12 +68,6 @@ void PointIceoryxLoanedPublisher::PublishLoop()
     while (running_) {
         IBMW_TS_LOANED_PUB_HOT_LOOP_BODY(loop_iter);
     }
-}
-
-void PointIceoryxLoanedPublisher::PrintStatistics()
-{
-    // Plugin-injected transport-neutral counters.
-    IBMW_TS_LOANED_PUB_PRINT_STATS;
 }
 
 } // namespace ibmw::examples::loaned_message_demo_iceoryx_gen

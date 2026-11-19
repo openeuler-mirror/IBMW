@@ -27,7 +27,7 @@
 
 """DDS transport plugin for ibmw_gen — owns all dds code emission."""
 
-from generators._common import _snake, _COPYRIGHT, src_ext
+from generators._common import _snake, _COPYRIGHT, src_ext, wrap_assign, wrap_call
 from generators.marker_preserve import (
     extract_marker_regions,
     preserve_marker_regions,
@@ -731,15 +731,14 @@ def _emit_publisher_typesupport(mod: dict, ns: str):
 
     Design:
       * inc.h carries: dds transport header, dds type bridge header,
-        IBMW_TS_SENDER_ACCESS_MEMBER (std::optional<SenderAccess<T>>),
-        and IBMW_TS_SENDER_ACCESS_INIT (topic bind + emplace).
+        and IBMW_TS_SENDER_ACCESS_MEMBER (std::optional<SenderAccess<T>>);
+        the unified .cpp binds the topic itself.
       * inc.cpp carries: no-op (headers do the heavy lifting);
         retained so the main .cpp can unconditionally
         `#include "<name>_typesupport.inc.cpp"` regardless of whether
         the plugin needs a separate TU.
     """
     msg_type = mod["message_type"]
-    topic = mod["topic"]
     dds_types_header = mod.get(
         "_dds_types_header", "example_event_dds_types.h")
     dds_ns = mod.get("_dds_namespace_cpp", "ibmw::protocols::example")
@@ -768,16 +767,6 @@ def _emit_publisher_typesupport(mod: dict, ns: str):
 // as `IBMW_TS_SENDER_ACCESS_MEMBER access_;`, producing a
 // std::optional<SenderAccess<T>> bound to the dds-bridge C++ type.
 {sender_member}
-
-// Setup-time initializer macro: expands inside Setup(ibmw::Runtime
-// core) to bind the publisher handle for the configured topic and
-// construct the SenderAccess. Kept as a macro so the user-facing
-// <module>.cpp stays transport-agnostic.
-#define IBMW_TS_SENDER_ACCESS_INIT(access_expr, core_expr) \\
-    do {{ \\
-        auto _ibmw_pub = (core_expr).GetTransport().GetPublisher("{topic}"); \\
-        (access_expr).emplace(_ibmw_pub); \\
-    }} while (0)
 """
     inc_h = align_macro_continuations(inc_h)
 
@@ -807,23 +796,17 @@ def _emit_subscriber_typesupport(mod: dict, ns: str):
 
     Design:
       * inc.h carries: dds transport header, dds type bridge header,
-        IBMW_TS_RECEIVER_MSG_TYPE (the dds-bridge C++ type),
-        IBMW_TS_RECEIVER_ACCESS_SETUP (GetSubscriber + construct
-        ReceiverAccess<T> stack-local).
+        IBMW_TS_RECEIVER_MSG_TYPE (the dds-bridge C++ type); the
+        unified .cpp binds the topic and builds the ReceiverAccess<T>.
       * inc.cpp is an empty stub — dds subscriber path is fully inline
         via headers + macros; kept so the main .cpp can
         unconditionally `#include ".../<name>_typesupport.inc.cpp"`.
     """
     msg_type = mod["message_type"]
-    topic = mod["topic"]
     dds_types_header = mod.get(
         "_dds_types_header", "example_event_dds_types.h")
     dds_ns = mod.get("_dds_namespace_cpp", "ibmw::protocols::example")
     msg_type_cpp = f"{dds_ns}::{msg_type}"
-    receiver_access = f"    ibmw::transport::ReceiverAccess<{msg_type_cpp}> access_var(_ibmw_sub)"
-    if len(receiver_access) > 120:
-        receiver_access = " \\\n".join(layout_call(
-            "    ", f"ibmw::transport::ReceiverAccess<{msg_type_cpp}> access_var", ["_ibmw_sub"], limit=118))
 
     inc_h = f"""{_COPYRIGHT}
 #pragma once
@@ -837,16 +820,9 @@ def _emit_subscriber_typesupport(mod: dict, ns: str):
 #include "type_support/dds/dds_transport.h"
 #include "{dds_types_header}"
 
-// Message C++ type used by the unified template's OnMessage lambda.
+// Message C++ type used by the unified template's OnMessage lambda and
+// ReceiverAccess<T>.
 #define IBMW_TS_RECEIVER_MSG_TYPE {msg_type_cpp}
-
-// Setup-time initializer: expands inside Setup(ibmw::Runtime core) to
-// bind the subscriber handle for the configured topic and construct a
-// stack-local ReceiverAccess<T>. Kept as a macro so the user-facing
-// <module>.cpp stays transport-agnostic.
-#define IBMW_TS_RECEIVER_ACCESS_SETUP(core_expr, access_var) \\
-    auto _ibmw_sub = (core_expr).GetTransport().GetSubscriber("{topic}"); \\
-{receiver_access}
 """
     inc_h = align_macro_continuations(inc_h)
 
@@ -893,10 +869,11 @@ def _emit_loaned_subscriber_typesupport(mod: dict, ns: str):
     ros2_type_name = mod["ros2_type_name"]
     ros2_msg_include = mod["ros2_msg_include"]
     attach_call = lambda_call(
-        "        ", "bool _ibmw_ok = ibmw::ros2::transport::OnMessage<IBMW_TS_LOANED_SUB_MSG_TYPE>",
-        ["_ibmw_sub", f'"{ros2_type_name}"'], "[this](const std::shared_ptr<const IBMW_TS_LOANED_SUB_MSG_TYPE>& msg)",
+        "    ", "bool ok = ibmw::ros2::transport::OnMessage<IBMW_TS_LOANED_SUB_MSG_TYPE>",
+        ["subscriber", f'"{ros2_type_name}"'], "[this](const std::shared_ptr<const IBMW_TS_LOANED_SUB_MSG_TYPE>& msg)",
         ["if (!msg) {", "    dropped_.fetch_add(1, std::memory_order_relaxed);", "    return;", "}",
-         "received_.fetch_add(1, std::memory_order_relaxed);", "OnMessage(msg);"], limit=118).replace("\n", " \\\n")
+         "received_.fetch_add(1, std::memory_order_relaxed);", "OnMessage(msg);"])
+    subscriber_init = wrap_assign("    ", "auto subscriber", f'core_.GetTransport().GetSubscriber("{topic}")')
 
     inc_h = f"""{_COPYRIGHT}
 #pragma once
@@ -917,7 +894,7 @@ def _emit_loaned_subscriber_typesupport(mod: dict, ns: str):
 #include "type_support/ros2/ros2_transport.h"
 #include <{ros2_msg_include}>
 
-// Convenience alias for use by the ATTACH macro and the default
+// Convenience alias for use by AttachSubscriber() and the default
 // OnMessage body in inc.cpp.
 #define IBMW_TS_LOANED_SUB_MSG_TYPE {msg_type}
 
@@ -930,20 +907,6 @@ def _emit_loaned_subscriber_typesupport(mod: dict, ns: str):
 // owns the shared_ptr until the callback returns.
 #define IBMW_TS_LOANED_SUB_ON_MESSAGE_DECL \\
     virtual void OnMessage(const std::shared_ptr<const IBMW_TS_LOANED_SUB_MSG_TYPE>& msg)
-
-// Setup body: GetSubscriber + ros2 OnMessage<T> attach. The lambda
-// forwards to the user OnMessage virtual after incrementing stats.
-#define IBMW_TS_LOANED_SUB_ATTACH(core_expr) \\
-    do {{ \\
-        auto _ibmw_sub = (core_expr).GetTransport().GetSubscriber("{topic}"); \\
-{attach_call} \\
-        if (!_ibmw_ok) {{ \\
-            MW_ERROR( \\
-                "OnMessage<{msg_type}> registration failed for " \\
-                "topic '{topic}' (ros2_type='{ros2_type_name}')"); \\
-            return false; \\
-        }} \\
-    }} while (0)
 """
     inc_h = align_macro_continuations(inc_h)
 
@@ -956,11 +919,26 @@ def _emit_loaned_subscriber_typesupport(mod: dict, ns: str):
 // Transport-specific typesupport TU fragment for a dds loaned_subscriber.
 // Auto-generated by ibmw_gen for the DDS transport.
 //
-// Defines the default OnMessage() body so the user-facing <module>.cpp
-// stays transport-agnostic. The `on_message_body` marker delimits the
-// user-editable region.
+// Defines AttachSubscriber() and the default OnMessage() body so the
+// user-facing <module>.cpp stays transport-agnostic. The `on_message_body`
+// marker delimits the user-editable region.
 
 namespace {ns} {{
+
+// GetSubscriber + ros2 OnMessage<T> attach. The lambda forwards to the user
+// OnMessage virtual after incrementing stats.
+bool {name}::AttachSubscriber()
+{{
+{subscriber_init}
+{attach_call}
+    if (!ok) {{
+        MW_ERROR(
+            "OnMessage<{msg_type}> registration failed for "
+            "topic '{topic}' (ros2_type='{ros2_type_name}')");
+        return false;
+    }}
+    return true;
+}}
 
 {on_message_head}
 {{
@@ -999,9 +977,11 @@ def _emit_loaned_publisher_typesupport(mod: dict, ns: str):
     msg_type = mod["message_type"]
     topic = mod["topic"]
     ros2_msg_include = mod["ros2_msg_include"]
-    ready_log = " \\\n".join(layout_call(
-        "        ", "MW_INFO", [f'"{name}: public loaned publisher ready on \'{topic}\' ({{}} bytes)"',
-                                "sizeof(IBMW_TS_LOANED_PUB_MSG_TYPE)"], ";", limit=118))
+    ready_log = "\n".join(layout_call(
+        "    ", "MW_INFO", [f'"{name}: public loaned publisher ready on \'{topic}\' ({{}} bytes)"',
+                            "sizeof(IBMW_TS_LOANED_PUB_MSG_TYPE)"], ";"))
+    publisher_init = wrap_call(
+        "    ", "publisher_.emplace", [f'core_.GetTransport().GetPublisher("{topic}")'], ";")
 
     inc_h = f"""{_COPYRIGHT}
 #pragma once
@@ -1027,25 +1007,6 @@ def _emit_loaned_publisher_typesupport(mod: dict, ns: str):
 
 {one_line_macro("IBMW_TS_LOANED_PUB_MEMBER",
                 "std::optional<ibmw::transport::SenderAccess<IBMW_TS_LOANED_PUB_MSG_TYPE>> publisher_")}
-
-#define IBMW_TS_LOANED_PUB_SETUP(core_expr) \\
-    do {{ \\
-        publisher_.emplace((core_expr).GetTransport().GetPublisher("{topic}")); \\
-        if (!publisher_->RegisterSendType()) {{ \\
-            MW_ERROR("{name}: RegisterSendType failed for topic '{topic}'"); \\
-            return false; \\
-        }} \\
-{ready_log} \\
-    }} while (0)
-
-#define IBMW_TS_LOANED_PUB_RUN_INIT(core_expr) \\
-    do {{ \\
-        (void)(core_expr); \\
-        if (!publisher_) {{ \\
-            MW_ERROR("{name}: loaned publisher was not initialized"); \\
-            return false; \\
-        }} \\
-    }} while (0)
 
 #define IBMW_TS_LOANED_PUB_HOT_LOOP_BODY(loop_var) \\
     do {{ \\
@@ -1073,17 +1034,6 @@ def _emit_loaned_publisher_typesupport(mod: dict, ns: str):
         }} \\
         std::this_thread::sleep_for(std::chrono::milliseconds(100)); \\
     }} while (0)
-
-#define IBMW_TS_LOANED_PUB_PRINT_STATS \\
-    do {{ \\
-        uint64_t _ibmw_total = zero_copy_count_ + fallback_count_; \\
-        double _ibmw_ratio = _ibmw_total > 0 ? static_cast<double>(zero_copy_count_) / _ibmw_total * 100.0 : 0.0; \\
-        MW_INFO("========== Loaned Publisher Statistics =========="); \\
-        MW_INFO("Total published : {{}}", publish_count_); \\
-        MW_INFO("Zero-copy       : {{}} ({{:.1f}}%)", zero_copy_count_, _ibmw_ratio); \\
-        MW_INFO("Loan failures   : {{}} (strict mode)", fallback_count_); \\
-        MW_INFO("================================================="); \\
-    }} while (0)
 """
     inc_h = align_macro_continuations(inc_h)
 
@@ -1091,23 +1041,38 @@ def _emit_loaned_publisher_typesupport(mod: dict, ns: str):
 // Transport-specific typesupport TU fragment for a dds loaned_publisher.
 // Auto-generated by ibmw_gen for the DDS transport.
 //
-// All hot-path mechanics for dds loaned_publisher expand inline from
-// the IBMW_TS_LOANED_PUB_* macros in the companion inc.h. This TU
-// stub exists to (a) preserve the 4-file unified layout, (b) carry
-// the namespace context so the compiler associates the user-facing
-// symbols with the right ns, and (c) reserve a place for any future
-// out-of-line dds-specific transport code.
-//
-// The user-code marker pair (`populate_loaned_message`) lives inside
-// the IBMW_TS_LOANED_PUB_HOT_LOOP_BODY macro definition in inc.h;
-// users edit it there.
+// Defines the transport-specific members SetupPublisher() and
+// PrintStatistics(). The loan / populate / publish loop body expands from
+// IBMW_TS_LOANED_PUB_HOT_LOOP_BODY in the companion inc.h, which also
+// holds the user-code marker pair (`populate_loaned_message`); users edit
+// it there.
 
 #include <chrono>
 
 namespace {ns} {{
 
-// (no out-of-line definitions today — all hooks expand inline via
-// macros in {_snake(name)}_typesupport.inc.h)
+// GetPublisher + RegisterSendType<T>.
+bool {name}::SetupPublisher()
+{{
+{publisher_init}
+    if (!publisher_->RegisterSendType()) {{
+        MW_ERROR("{name}: RegisterSendType failed for topic '{topic}'");
+        return false;
+    }}
+{ready_log}
+    return true;
+}}
+
+void {name}::PrintStatistics()
+{{
+    uint64_t total = zero_copy_count_ + fallback_count_;
+    double ratio = total > 0 ? static_cast<double>(zero_copy_count_) / total * 100.0 : 0.0;
+    MW_INFO("========== Loaned Publisher Statistics ==========");
+    MW_INFO("Total published : {{}}", publish_count_);
+    MW_INFO("Zero-copy       : {{}} ({{:.1f}}%)", zero_copy_count_, ratio);
+    MW_INFO("Loan failures   : {{}} (strict mode)", fallback_count_);
+    MW_INFO("=================================================");
+}}
 
 }} // namespace {ns}
 """
@@ -1126,41 +1091,39 @@ def _dds_rpc_method_types(dds_ns: str, method: dict) -> tuple[str, str, list[str
     return req_type, rsp_type, params
 
 
-def _dds_rpc_server_setup_lines(name: str, dds_ns: str, svc_name: str, methods: list,
-                                helper_name=None) -> list[str]:
-    """Body lines of IBMW_TS_RPC_SERVER_SETUP (without the trailing backslashes).
+def _dds_rpc_server_setup_lines(name: str, dds_ns: str, svc_name: str, methods: list, helper_name) -> list[str]:
+    """Definition of ``<name>::SetupRpcServer()``, called by the module's Setup().
 
-    Each handler lambda forwards to ``helper_name(method)`` (marker-driven
-    sidecar) or, without ``helper_name``, straight to On<Method>().
+    Each handler lambda forwards to the marker-driven sidecar helper
+    ``helper_name(method)``.
     """
     lines = [
-        "    do {",
-        "        ctx_ptr_ = std::make_shared<ibmw::context::Context>((core_expr));",
-        "        ctx_ptr_->LetMe();",
-        "        try {",
+        f"bool {name}::SetupRpcServer()",
+        "{",
+        "    ctx_ptr_ = std::make_shared<ibmw::context::Context>(core_);",
+        "    ctx_ptr_->LetMe();",
+        "    try {",
     ]
     create = f"ctx_ptr_->CreateServer<{dds_ns}::{svc_name}CoServer>();"
-    if len(f"            auto serverHandle = {create}") <= 118:
-        lines.append(f"            auto serverHandle = {create}")
+    if len(f"        auto serverHandle = {create}") <= 120:
+        lines.append(f"        auto serverHandle = {create}")
     else:
-        lines.extend(["            auto serverHandle =", f"                {create}"])
+        lines.extend(["        auto serverHandle =", f"            {create}"])
     for method in methods:
         method_name = method["name"]
         _, _, params = _dds_rpc_method_types(dds_ns, method)
-        if helper_name:
-            body_call = (f"return {helper_name(method_name)}", ["this", "ctx", "req", "rsp"])
-        else:
-            body_call = (f"return On{method_name}", ["ctx", "req", "rsp"])
-        lines.extend(sole_lambda_call("            ", f"serverHandle->{method_name}.ServeInline", params, body_call,
-                                      limit=118))
+        body_call = (f"return {helper_name(method_name)}", ["this", "ctx", "req", "rsp"])
+        lines.extend(sole_lambda_call("        ", f"serverHandle->{method_name}.ServeInline", params, body_call))
         lines.append("")
     lines.extend([
-        f'            MW_INFO("{name}::Setup succeeded.");',
-        "        } catch (const std::exception& e) {",
-        f'            MW_ERROR("{name}::Setup failed: {{}}", e.what());',
-        "            return false;",
-        "        }",
-        "    } while (0)",
+        f'        MW_INFO("{name}::Setup succeeded.");',
+        "    } catch (const std::exception& e) {",
+        f'        MW_ERROR("{name}::Setup failed: {{}}", e.what());',
+        "        return false;",
+        "    }",
+        "    return true;",
+        "}",
+        "",
     ])
     return lines
 
@@ -1171,6 +1134,9 @@ def _dds_rpc_server_decl_lines(dds_ns: str, methods: list) -> list[str]:
     for method in methods:
         _, _, params = _dds_rpc_method_types(dds_ns, method)
         lines.extend(layout_call("    ", f"ibmw::rpc::Status On{method['name']}", params, ";", limit=118, decl=True))
+    if lines:
+        # The module class writes the semicolon after the macro.
+        lines[-1] = lines[-1][:-1]
     return lines
 
 
@@ -1243,22 +1209,16 @@ def emit_dds_rpc_server_markerized_typesupport(
             "",
         ])
 
-    setup_macro = _dds_macro(
-        "IBMW_TS_RPC_SERVER_SETUP(core_expr)",
-        _dds_rpc_server_setup_lines(name, dds_ns, svc_name, methods, helper_name))
+    setup_lines = _dds_rpc_server_setup_lines(name, dds_ns, svc_name, methods, helper_name)
     decl_macro = _dds_macro("IBMW_TS_RPC_SERVER_HANDLER_DECL", _dds_rpc_server_decl_lines(dds_ns, methods))
 
     template_inc_cc = f"""{_COPYRIGHT}
 // Transport-specific marker-driven typesupport TU fragment for a dds rpc_server.
 // Auto-generated by ibmw_gen as an RPC server typesupport sidecar.
 
-#undef IBMW_TS_RPC_SERVER_HANDLER_IMPL
-
-#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name)
-
 namespace {ns} {{
 
-{chr(10).join(helper_lines + impl_lines).rstrip()}
+{chr(10).join(helper_lines + setup_lines + impl_lines).rstrip()}
 
 }} // namespace {ns}"""
     if previous_inc_cc and method_markers:
@@ -1275,11 +1235,7 @@ namespace {ns} {{
 #include "cpp/ibmw_sdk.h"
 #include "{rpc_header}"
 
-{setup_macro}
-
 {decl_macro}
-
-#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name) /* defined in inc.cpp */
 """)
 
     return {
@@ -1303,18 +1259,16 @@ def _dds_rpc_client_loop_decl(helper_name: str, dds_ns: str, svc_name: str) -> s
         "    std::shared_ptr<ibmw::context::Context> ctx_ptr_;",
         f"    {dds_ns}::{svc_name}CoClient client_;",
         "    ibmw::executor::ExecutorHandle time_executor_;",
-        "    ibmw::co::AsyncScope scope_;",
+        "    ibmw::co::AsyncScope scope_",
     ])
 
 
-def _dds_rpc_client_loop_impl(helper_name: str) -> str:
-    return _dds_macro("IBMW_TS_RPC_CLIENT_LOOP_IMPL(name)", [
-        "    ibmw::co::Task<void> name::RpcLoop()",
-        "    {",
-        f"        co_await {helper_name}(this);",
-        "        co_return;",
-        "    }",
-    ])
+def _dds_rpc_client_loop_impl(name: str, helper_name: str) -> str:
+    return f"""ibmw::co::Task<void> {name}::RpcLoop()
+{{
+    co_await {helper_name}(this);
+    co_return;
+}}"""
 
 
 def _dds_rpc_client_helper_head(helper_name: str) -> list[str]:
@@ -1442,6 +1396,8 @@ namespace {ns} {{
 
 {helper_block}
 
+{_dds_rpc_client_loop_impl(name, helper_name)}
+
 }} // namespace {ns}
 """
     if previous_inc_cc and method_markers:
@@ -1456,8 +1412,6 @@ namespace {ns} {{
 {_dds_rpc_client_includes(rpc_header)}
 
 {_dds_rpc_client_loop_decl(helper_name, dds_ns, svc_name)}
-
-{_dds_rpc_client_loop_impl(helper_name)}
 """)
 
     return {
@@ -1468,132 +1422,11 @@ namespace {ns} {{
 
 
 def emit_rpc_server_typesupport(mod: dict, ns: str):
-    svc = mod.get("_dds_service_info", {})
-    name = mod["name"]
-    dds_ns = mod.get("_dds_namespace_cpp", "ibmw::protocols::example")
-    rpc_header = mod.get("_rpc_header", "ExampleRpc.ibmw_rpc.dds.h")
-    svc_name = svc.get("name", "ExampleService")
-    methods = svc.get("methods", [])
-
-    impl_lines = []
-    for m in methods:
-        method_name = m["name"]
-        _, _, params = _dds_rpc_method_types(dds_ns, m)
-        marker = f"{_snake(method_name)}_handler"
-        # Inside the IBMW_TS_RPC_SERVER_HANDLER_IMPL macro body: indented one level.
-        impl_lines.extend(layout_call("    ", f"ibmw::rpc::Status {name}::On{method_name}", params, limit=118,
-                                      decl=True))
-        impl_lines.extend([
-            "    {",
-            "        (void)ctx;",
-            "        (void)req;",
-            "        (void)rsp;",
-            f"        // IBMW: user code begin ({marker})",
-            f"        MW_INFO(\"{method_name} called\");",
-            "        // TODO: implement handler logic, then remove this default return.",
-            "        return ibmw::rpc::Status(IBMW_RPC_STATUS_SVR_NOT_IMPLEMENTED);",
-            f"        // IBMW: user code end ({marker})",
-            "        return ibmw::rpc::Status();",
-            "    }",
-            "",
-        ])
-
-    setup_macro = _dds_macro(
-        "IBMW_TS_RPC_SERVER_SETUP(core_expr)",
-        _dds_rpc_server_setup_lines(name, dds_ns, svc_name, methods))
-    decl_macro = _dds_macro("IBMW_TS_RPC_SERVER_HANDLER_DECL", _dds_rpc_server_decl_lines(dds_ns, methods))
-    impl_macro = _dds_macro("IBMW_TS_RPC_SERVER_HANDLER_IMPL(name)", impl_lines[:-1])
-
-    inc_h = align_macro_continuations(f"""{_COPYRIGHT}
-#pragma once
-
-#include <memory>
-
-#include "cpp/ibmw_sdk.h"
-#include "{rpc_header}"
-
-{setup_macro}
-
-{decl_macro}
-
-#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name) /* defined in inc.cpp */
-""")
-
-    inc_cc = align_macro_continuations(f"""{_COPYRIGHT}
-#undef IBMW_TS_RPC_SERVER_HANDLER_IMPL
-
-{impl_macro}
-""")
-
-    return {
-        "msg_type_cpp": f"{dds_ns}::{svc_name}CoServer",
-        "inc_h_content": inc_h,
-        "inc_cc_content": inc_cc,
-    }
+    return emit_dds_rpc_server_markerized_typesupport(mod, ns)
 
 
 def emit_rpc_client_typesupport(mod: dict, ns: str):
-    svc = mod.get("_dds_service_info", {})
-    name = mod.get("name", "RpcClientModule")
-    dds_ns = mod.get("_dds_namespace_cpp", "ibmw::protocols::example")
-    rpc_header = mod.get("_rpc_header", "ExampleRpc.ibmw_rpc.dds.h")
-    svc_name = svc.get("name", "ExampleService")
-    methods = svc.get("methods", [])
-    helper_name = f"_ibmw_dds_rpc_client_loop_body_impl_{_snake(str(name))}"
-
-    helper_lines = _dds_rpc_client_helper_head(helper_name)
-    for m in methods:
-        method_name = m["name"]
-        req_type, rsp_type, _ = _dds_rpc_method_types(dds_ns, m)
-        helper_lines.extend([
-            f"            // --- Call {method_name} ---",
-            "            {",
-            f"                {req_type} req;",
-            f"                {rsp_type} rsp;",
-            "                // TODO: populate req fields",
-            "",
-            f"                auto status = co_await self->client_.{method_name}.Call(req, rsp);",
-            "                self->ctx_ptr_->LetMe();",
-            "",
-            "                if (status.OK()) {",
-            f'                    MW_INFO("{method_name} OK");',
-            "                } else {",
-            f'                    MW_WARN("{method_name} FAILED: {{}}", status.ToString());',
-            "                }",
-            "            }",
-            "",
-        ])
-    helper_lines.extend(_DDS_RPC_CLIENT_HELPER_TAIL)
-    helper_block = "\n".join(helper_lines)
-
-    inc_h = align_macro_continuations(f"""{_COPYRIGHT}
-#pragma once
-
-{_dds_rpc_client_includes(rpc_header)}
-
-{_dds_rpc_client_loop_decl(helper_name, dds_ns, svc_name)}
-
-{_dds_rpc_client_loop_impl(helper_name)}
-
-namespace {ns} {{
-
-{helper_block}
-
-}} // namespace {ns}
-""")
-
-    inc_cc = f"""{_COPYRIGHT}
-// Transport-specific typesupport TU fragment for a dds rpc_client.
-// Auto-generated by ibmw_gen. The coroutine loop helper and
-// IBMW_TS_RPC_CLIENT_LOOP_* macro pair live in the companion inc.h so the
-// coroutine contract is locked in one place for the unified dispatcher.
-"""
-
-    return {
-        "msg_type_cpp": f"{dds_ns}::{svc_name}CoClient",
-        "inc_h_content": inc_h,
-        "inc_cc_content": inc_cc,
-    }
+    return emit_dds_rpc_client_markerized_typesupport(mod, ns)
 
 
 register(TransportSpec(

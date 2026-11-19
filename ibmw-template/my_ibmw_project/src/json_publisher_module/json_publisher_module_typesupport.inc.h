@@ -24,9 +24,3 @@
 #include "cpp/util/json_transport.h"
 
 #define IBMW_TS_SENDER_ACCESS_MEMBER std::optional<ibmw::transport::SenderAccess<SensorReading>>
-
-#define IBMW_TS_SENDER_ACCESS_INIT(access_expr, core_expr)                      \
-    do {                                                                        \
-        auto _ibmw_pub = (core_expr).GetTransport().GetPublisher("json_topic"); \
-        (access_expr).emplace(_ibmw_pub);                                       \
-    } while (0)

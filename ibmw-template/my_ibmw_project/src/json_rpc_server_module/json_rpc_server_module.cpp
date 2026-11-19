@@ -22,8 +22,7 @@ namespace my_project {
 bool JsonRpcServerModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
-    IBMW_TS_RPC_SERVER_SETUP(core);
-    return true;
+    return SetupRpcServer();
 }
 
 bool JsonRpcServerModule::Run()
@@ -36,7 +35,5 @@ void JsonRpcServerModule::Stop()
 {
     MW_INFO("JsonRpcServerModule::Stop succeeded.");
 }
-
-IBMW_TS_RPC_SERVER_HANDLER_IMPL(JsonRpcServerModule)
 
 } // namespace my_project

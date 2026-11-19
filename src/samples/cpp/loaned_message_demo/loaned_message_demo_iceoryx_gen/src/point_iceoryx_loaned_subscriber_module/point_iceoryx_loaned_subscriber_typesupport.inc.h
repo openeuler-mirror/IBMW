@@ -35,7 +35,7 @@
 #include "type_support/ros2/ros2_transport.h"
 #include <geometry_msgs/msg/point.hpp>
 
-// Convenience alias for use by the ATTACH macro and the default
+// Convenience alias for use by AttachSubscriber() and the default
 // OnMessage body in inc.cpp.
 #define IBMW_TS_LOANED_SUB_MSG_TYPE geometry_msgs::msg::Point
 
@@ -53,29 +53,3 @@
 // the SHM chunk and dies when the callback returns.
 #define IBMW_TS_LOANED_SUB_ON_MESSAGE_DECL \
     virtual void OnMessage(const IBMW_TS_LOANED_SUB_MSG_TYPE& msg, std::size_t size)
-
-// Setup body: GetSubscriber + LoanedSubscriber<T>::AttachBytes. The
-// attach-key MUST exactly match what the publisher side registers through
-// the public POD loan capability, since the selected transport
-// keys pod_pub_map_ / pod_sub_map_ on (topic, msg_type). We use the
-// same "ros2:<ros2_type_name>" identity the publisher template uses
-// (see _gen_loaned_publisher_iceoryx_cc). The yaml field
-// `iceoryx_msg_type` is currently log-only and reserved for a future
-// wire-format escape hatch.
-#define IBMW_TS_LOANED_SUB_ATTACH(core_expr)                                                                     \
-    do {                                                                                                         \
-        static const std::string _ibmw_attach_msg_type =                                                         \
-            std::string("ros2:") + ibmw::ros2::transport::GetRos2TypeName<IBMW_TS_LOANED_SUB_MSG_TYPE>();        \
-        auto _ibmw_sub = (core_expr).GetTransport().GetSubscriber("point_topic");                                \
-        bool _ibmw_ok = ibmw::transport::LoanedSubscriber<IBMW_TS_LOANED_SUB_MSG_TYPE>::AttachBytes(             \
-            _ibmw_sub, _ibmw_attach_msg_type, [this](const IBMW_TS_LOANED_SUB_MSG_TYPE& msg, std::size_t size) { \
-                received_.fetch_add(1, std::memory_order_relaxed);                                               \
-                OnMessage(msg, size);                                                                            \
-            });                                                                                                  \
-        if (!_ibmw_ok) {                                                                                         \
-            MW_ERROR(                                                                                            \
-                "PointIceoryxLoanedSubscriber: LoanedSubscriber::AttachBytes failed for "                        \
-                "topic='point_topic', iceoryx_msg_type='geometry_msgs::msg::Point'");                            \
-            return false;                                                                                        \
-        }                                                                                                        \
-    } while (0)

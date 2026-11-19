@@ -51,6 +51,4 @@ void JsonRpcClientModule::Stop()
     MW_INFO("JsonRpcClientModule::Stop.");
 }
 
-IBMW_TS_RPC_CLIENT_LOOP_IMPL(JsonRpcClientModule)
-
 } // namespace my_project

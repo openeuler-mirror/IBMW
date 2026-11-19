@@ -31,7 +31,7 @@ public:
     bool Run() override;
     void Stop() override;
 
-    IBMW_TS_RPC_CLIENT_LOOP_DECL
+    IBMW_TS_RPC_CLIENT_LOOP_DECL;
     ibmw::Runtime core_;
 };
 

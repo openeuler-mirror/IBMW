@@ -79,6 +79,10 @@ class TransportSpec:
     #   transport=self.name). Returns a dict with keys:
     #     * "msg_type_cpp"       - e.g. "ibmw::protocols::example::HelloMsg"
     #     * "inc_h_content"      - full text for <module>_typesupport.inc.h
+    #                              (transport includes +
+    #                              IBMW_TS_SENDER_ACCESS_MEMBER, the type of
+    #                              the access_ member; the unified .cpp
+    #                              binds it to the topic itself)
     #     * "inc_cc_content"     - full text for <module>_typesupport.inc.cpp
     #     * "register_call"      - C++ expression injected in Setup() to
     #                              publish-side register (e.g.
@@ -96,8 +100,8 @@ class TransportSpec:
     #                              both for the lambda parameter typing
     #                              and for the ReceiverAccess<T> alias
     #     * "inc_h_content"      - full text for <module>_typesupport.inc.h
-    #                              (transport includes + IBMW_TS_RECEIVER_*
-    #                              macros)
+    #                              (transport includes +
+    #                              IBMW_TS_RECEIVER_MSG_TYPE)
     #     * "inc_cc_content"     - full text for <module>_typesupport.inc.cpp
     #                              (empty stub today; reserved for future
     #                              transport-specific TU code)
@@ -105,11 +109,9 @@ class TransportSpec:
     #
     # Unlike publisher, subscriber's ReceiverAccess<T> is kept as a
     # stack-local in Setup(), preserving the established lifetime pattern.
-    # The inc.h provides:
-    #   * IBMW_TS_RECEIVER_MSG_TYPE   — C++ type used for the lambda param
-    #   * IBMW_TS_RECEIVER_ACCESS_SETUP(core_expr, access_var)
-    #                                 — defines `access_var` (on the stack)
-    #                                   bound to the configured topic
+    # The inc.h provides IBMW_TS_RECEIVER_MSG_TYPE, the C++ type used for
+    # the lambda parameter and the ReceiverAccess<T>; the unified .cpp
+    # binds the stack-local ReceiverAccess<T> to the configured topic.
     emit_subscriber_typesupport: AnyCallable | None = None
 
     # ── Unified loaned-subscriber typesupport hook ───────────────────────
@@ -121,8 +123,9 @@ class TransportSpec:
     #                              (transport includes + IBMW_TS_LOANED_SUB_*
     #                              macros)
     #     * "inc_cc_content"     - full text for <module>_typesupport.inc.cpp
-    #                              (default OnMessage impl body — contains
-    #                              the `on_message_body` user-code marker)
+    #                              (AttachSubscriber() and the default
+    #                              OnMessage impl body — contains the
+    #                              `on_message_body` user-code marker)
     #   OR returns None to defer to the legacy emit_module path.
     #
     # Signatures intentionally diverge between plugins:
@@ -132,7 +135,8 @@ class TransportSpec:
     #   * IBMW_TS_LOANED_SUB_STATIC_ASSERT        — iceoryx: POD check;
     #                                               dds: empty
     #   * IBMW_TS_LOANED_SUB_ON_MESSAGE_DECL      — virtual method decl
-    #   * IBMW_TS_LOANED_SUB_ATTACH(core_expr)    — Setup body binding
+    # and the inc.cpp defines <name>::AttachSubscriber(), called by Setup()
+    # to bind the subscriber callback.
     emit_loaned_subscriber_typesupport: AnyCallable | None = None
 
     # ── Unified loaned-publisher typesupport hook ────────────────────────
@@ -141,17 +145,18 @@ class TransportSpec:
     # with keys:
     #     * "msg_type_cpp"       - fully-qualified message C++ type
     #     * "inc_h_content"      - full text for <module>_typesupport.inc.h
-    #                              (public TypeSupport binding + the seven
+    #                              (public TypeSupport binding + the four
     #                              IBMW_TS_LOANED_PUB_* macros below)
     #     * "inc_cc_content"     - full text for <module>_typesupport.inc.cpp
-    #                              (today: namespace stub + populate marker
-    #                              comment; reserved for future out-of-line
-    #                              transport TU code)
+    #                              (SetupPublisher() and PrintStatistics())
     #   OR returns None to defer to the legacy emit_module path.
     #
-    # Plugin contract — the inc.h MUST `#define` all seven macros below.
-    # User-facing <module>.{h,cpp} only references these macros; it never
-    # names a transport/driver type directly (R1/R2/R3/R9/R11).
+    # Plugin contract — the inc.h MUST `#define` all four macros below and
+    # the inc.cpp MUST define <name>::SetupPublisher() (GetPublisher,
+    # RegisterSendType<T>, and capability setup where required; called by
+    # Setup()) and <name>::PrintStatistics() (strict-loan counters).
+    # User-facing <module>.{h,cpp} only references these; it never names a
+    # transport/driver type directly (R1/R2/R3/R9/R11).
     #
     #   * IBMW_TS_LOANED_PUB_MSG_TYPE
     #         inc.h-private alias for the chosen C++ message type.
@@ -161,21 +166,12 @@ class TransportSpec:
     #   * IBMW_TS_LOANED_PUB_MEMBER
     #         expands inside `private:` and declares a public
     #         SenderAccess<T> handle.
-    #   * IBMW_TS_LOANED_PUB_SETUP(core_expr)
-    #         expands inside Setup() body. Performs GetPublisher,
-    #         RegisterSendType<T>, and capability setup where required.
-    #   * IBMW_TS_LOANED_PUB_RUN_INIT(core_expr)
-    #         expands inside Run() before the publish thread is launched.
-    #         Validates that the public publisher handle was initialized.
     #   * IBMW_TS_LOANED_PUB_HOT_LOOP_BODY(loop_var)
     #         expands as the WHOLE body of the PublishLoop while-loop
     #         through SenderAccess<T>::Loan/Publish. The user-code marker
     #         `populate_loaned_message`
     #         (a double-comment marker hint pair) sits
     #         inside the macro body just before the publish call.
-    #   * IBMW_TS_LOANED_PUB_PRINT_STATS
-    #         expands inside PrintStatistics body with transport-neutral
-    #         strict-loan counters.
     emit_loaned_publisher_typesupport: AnyCallable | None = None
 
     # ── Unified RPC typesupport hooks ────────────────────────────────────
@@ -184,30 +180,27 @@ class TransportSpec:
     #     * "msg_type_cpp"   - fully-qualified request/response type set
     #                          (per-method or service-level, plugin choice)
     #     * "inc_h_content"  - full text for <module>_typesupport.inc.h
-    #                          (transport includes + IBMW_TS_RPC_SERVER_*
-    #                          macros: SETUP(core_expr), HANDLER_DECL,
-    #                          HANDLER_IMPL(name))
+    #                          (transport includes +
+    #                          IBMW_TS_RPC_SERVER_HANDLER_DECL)
     #     * "inc_cc_content" - full text for <module>_typesupport.inc.cpp
-    #                          (out-of-line handler bodies)
+    #                          (SetupRpcServer() and the out-of-line
+    #                          handler bodies)
     #   OR returns None to defer to the legacy emit_module path
     #   (e.g. ROS2 skeleton fallback when ros2_service is absent).
     #
-    # Plugin contract — the inc.h MUST `#define` the following macros so
-    # the user-facing <module>.{h,cpp} stays transport-agnostic
-    # (R1/R2/R3/R9/R11):
+    # Plugin contract, so the user-facing <module>.{h,cpp} stays
+    # transport-agnostic (R1/R2/R3/R9/R11):
     #
-    #   * IBMW_TS_RPC_SERVER_SETUP(core_expr)
-    #         expands inside Setup() body. Performs service registration
-    #         (DDS: register_service<Req,Rsp>; ROS2: CreateService;
-    #         JSON: bind handler to topic) using `core_expr` for the
-    #         core handle.
-    #   * IBMW_TS_RPC_SERVER_HANDLER_DECL
-    #         expands inside `private:` and declares the per-method
-    #         handler signature(s). Transport-specific request/response
-    #         types are absorbed inside the macro expansion.
-    #   * IBMW_TS_RPC_SERVER_HANDLER_IMPL(name)
-    #         expands at namespace scope in <module>.cpp to provide the
-    #         out-of-line handler body. `name` is the C++ class name.
+    #   * IBMW_TS_RPC_SERVER_HANDLER_DECL (inc.h)
+    #         expands inside the class body (followed by ";") and declares
+    #         the per-method handler signature(s) and service members.
+    #         Transport-specific request/response types are absorbed
+    #         inside the macro expansion.
+    #   * <name>::SetupRpcServer() (inc.cpp)
+    #         called by Setup() after core_ is set. Performs service
+    #         registration (DDS: CreateServer + ServeInline; ROS2/JSON:
+    #         RegisterService).
+    #   * the handler bodies (inc.cpp), defined out of line.
     emit_rpc_server_typesupport: AnyCallable | None = None
 
     # emit_rpc_client_typesupport: called for (type='rpc_client',
@@ -219,25 +212,21 @@ class TransportSpec:
     #                          Transport private-member declarations
     #                          (client handle, executor binding) live in
     #                          the same macro expansion.
-    #     * "inc_cc_content" - inc.cpp with IBMW_TS_RPC_CLIENT_LOOP_IMPL(name)
-    #                          out-of-line definition. The macro absorbs
-    #                          the coroutine-vs-thread divergence so the
-    #                          user-facing .cpp only writes
-    #                          `IBMW_TS_RPC_CLIENT_LOOP_IMPL(MyClient)`.
+    #     * "inc_cc_content" - inc.cpp with the out-of-line definition of
+    #                          <name>::RpcLoop(); the coroutine-vs-thread
+    #                          divergence stays in the typesupport files.
     #   OR returns None to defer to legacy emit_module.
     #
     # Plugin contract — the inc.h MUST `#define`:
     #
     #   * IBMW_TS_RPC_CLIENT_LOOP_DECL
-    #         expands inside `public:` (DDS) or `private:` (ROS2/JSON)
-    #         and declares the loop method with the transport-appropriate
-    #         signature. Plugin chooses access level via the macro
-    #         expansion site comment.
-    #   * IBMW_TS_RPC_CLIENT_LOOP_IMPL(name)
-    #         expands at namespace scope in <module>.cpp. Body composes
-    #         the request, calls the transport client primitive
-    #         (DDS: co_await client->call_async; ROS2/JSON:
-    #         client.SyncCall + sleep), and logs the response.
+    #         expands inside the class body (followed by ";") and declares
+    #         the loop method with the transport-appropriate signature
+    #         plus the transport private members.
+    # and the inc.cpp MUST define <name>::RpcLoop(): it composes the
+    # request, calls the transport client primitive (DDS: co_await
+    # client->call_async; ROS2/JSON: client.SyncCall + sleep), and logs
+    # the response.
     emit_rpc_client_typesupport: AnyCallable | None = None
 
     # ── Marker-preservation metadata ─────────────────────────────────────

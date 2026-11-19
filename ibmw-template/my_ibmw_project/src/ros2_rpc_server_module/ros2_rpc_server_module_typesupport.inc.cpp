@@ -39,14 +39,25 @@ ibmw::rpc::Status IbmwRos2RpcServerRos2RpcServerModuleRosTestRpcSyncServiceImpl:
     return owner_->HandleRosTestRpc(ctx, req, rsp);
 }
 
-} // namespace my_project
-
-#undef IBMW_TS_RPC_SERVER_HANDLER_IMPL
-
-#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name)                                                  \
-    ibmw::rpc::Status name::HandleRosTestRpc(ibmw::rpc::ContextRef ctx,                        \
-                                             const example_ros2::srv::RosTestRpc_Request& req, \
-                                             example_ros2::srv::RosTestRpc_Response& rsp)      \
-    {                                                                                          \
-        return _ibmw_ros2_rpc_server_marshalling_helper_ros_test_rpc(this, ctx, req, rsp);     \
+bool Ros2RpcServerModule::SetupRpcServer()
+{
+    try {
+        service_ptr_ = std::make_shared<IbmwRos2RpcServerRos2RpcServerModuleRosTestRpcSyncServiceImpl>(this);
+        bool ret = core_.GetService().RegisterService(service_ptr_.get());
+        MW_REQUIRE(ret, "Register ROS2 RPC service failed.");
+        MW_INFO("Register service succeeded.");
+    } catch (const std::exception& e) {
+        MW_ERROR("Setup failed: {}", e.what());
+        return false;
     }
+    return true;
+}
+
+ibmw::rpc::Status Ros2RpcServerModule::HandleRosTestRpc(ibmw::rpc::ContextRef ctx,
+                                                        const example_ros2::srv::RosTestRpc_Request& req,
+                                                        example_ros2::srv::RosTestRpc_Response& rsp)
+{
+    return _ibmw_ros2_rpc_server_marshalling_helper_ros_test_rpc(this, ctx, req, rsp);
+}
+
+} // namespace my_project

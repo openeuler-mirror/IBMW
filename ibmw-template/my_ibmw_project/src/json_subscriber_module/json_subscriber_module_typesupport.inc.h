@@ -21,12 +21,6 @@
 #include "json_custom_types.h"
 #include "cpp/util/json_transport.h"
 
-// Message C++ type used by the unified template's OnMessage lambda.
+// Message C++ type used by the unified template's OnMessage lambda and
+// ReceiverAccess<T>.
 #define IBMW_TS_RECEIVER_MSG_TYPE SensorReading
-
-// Setup-time initializer: expands inside Setup(ibmw::Runtime core) to
-// bind the subscriber handle for the configured topic and construct a
-// stack-local ReceiverAccess<T>.
-#define IBMW_TS_RECEIVER_ACCESS_SETUP(core_expr, access_var)                 \
-    auto _ibmw_sub = (core_expr).GetTransport().GetSubscriber("json_topic"); \
-    ibmw::transport::ReceiverAccess<SensorReading> access_var(_ibmw_sub)

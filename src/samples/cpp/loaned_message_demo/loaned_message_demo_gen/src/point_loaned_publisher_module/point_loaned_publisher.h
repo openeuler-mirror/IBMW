@@ -30,7 +30,7 @@
 #include "cpp/module_base.h"
 
 // Message TypeSupport binding lives in the generated inc.h. It defines the
-// seven IBMW_TS_LOANED_PUB_* macros referenced below using only public APIs.
+// IBMW_TS_LOANED_PUB_* macros referenced below using only public APIs.
 #include "point_loaned_publisher_typesupport.inc.h"
 
 namespace ibmw::examples::loaned_message_demo_gen {
@@ -53,8 +53,10 @@ public:
     void Stop() override;
 
 private:
-    void PublishLoop();
+    // Defined in the typesupport inc.cpp.
+    bool SetupPublisher();
     void PrintStatistics();
+    void PublishLoop();
     auto GetLogger() { return core_.GetLogger(); }
 
     ibmw::Runtime core_;

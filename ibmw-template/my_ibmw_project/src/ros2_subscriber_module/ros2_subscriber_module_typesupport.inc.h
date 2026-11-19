@@ -22,7 +22,3 @@
 #include "example_ros2/msg/ros_test_msg.hpp"
 
 #define IBMW_TS_RECEIVER_MSG_TYPE example_ros2::msg::RosTestMsg
-
-#define IBMW_TS_RECEIVER_ACCESS_SETUP(core_expr, access_var)                 \
-    auto _ibmw_sub = (core_expr).GetTransport().GetSubscriber("ros2_topic"); \
-    ibmw::transport::ReceiverAccess<example_ros2::msg::RosTestMsg> access_var(_ibmw_sub)

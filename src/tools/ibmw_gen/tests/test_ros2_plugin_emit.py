@@ -157,8 +157,8 @@ class TestRos2PluginEmit(unittest.TestCase):
         self.assertNotIn("rclcpp/rclcpp.hpp", user_h)
         self.assertNotIn("SenderAccess<example_ros2::msg::RosTestMsg>",
                          user_h)
-        self.assertIn("test_topic",
-                      out_by_path[f"src/{mod_dir}/demo_pub_typesupport.inc.h"])
+        self.assertIn('GetPublisher("test_topic")',
+                      out_by_path[f"src/{mod_dir}/demo_pub.cpp"])
 
     def test_emit_subscriber_shape(self):
         # Subscriber now flows through the unified path.
@@ -192,8 +192,8 @@ class TestRos2PluginEmit(unittest.TestCase):
                       ts_info["inc_h_content"])
         self.assertIn("IBMW_TS_RECEIVER_MSG_TYPE",
                       ts_info["inc_h_content"])
-        self.assertIn("IBMW_TS_RECEIVER_ACCESS_SETUP",
-                      ts_info["inc_h_content"])
+        self.assertNotIn("IBMW_TS_RECEIVER_ACCESS_SETUP",
+                         ts_info["inc_h_content"])
 
         # Unified end-to-end: 4 files + R1/R2 guards.
         project = {
@@ -222,10 +222,9 @@ class TestRos2PluginEmit(unittest.TestCase):
         user_cc = out_by_path[f"src/{mod_dir}/demo_sub.cpp"]
         self.assertNotIn("ReceiverAccess<example_ros2::msg::RosTestMsg>",
                          user_cc)
-        self.assertIn("IBMW_TS_RECEIVER_ACCESS_SETUP", user_cc)
+        self.assertIn("ReceiverAccess<IBMW_TS_RECEIVER_MSG_TYPE> access(subscriber);", user_cc)
         self.assertIn("on_message_body", user_cc)
-        self.assertIn("test_topic",
-                      out_by_path[f"src/{mod_dir}/demo_sub_typesupport.inc.h"])
+        self.assertIn('GetSubscriber("test_topic")', user_cc)
 
     def test_emit_rpc_server_skeleton_fallback(self):
         # plugin emit_module no longer handles rpc_server —
@@ -274,10 +273,10 @@ class TestRos2PluginEmit(unittest.TestCase):
         )
         inc_h = ts_info["inc_h_content"]
         inc_cc = ts_info["inc_cc_content"]
-        self.assertIn("#define IBMW_TS_RPC_SERVER_SETUP(core_expr)", inc_h)
         self.assertIn("#define IBMW_TS_RPC_SERVER_HANDLER_DECL", inc_h)
-        self.assertIn("#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name)", inc_h)
-        self.assertIn("IBMW_TS_RPC_SERVER_HANDLER_IMPL(", inc_cc)
+        self.assertNotIn("IBMW_TS_RPC_SERVER_SETUP", inc_h)
+        self.assertNotIn("IBMW_TS_RPC_SERVER_HANDLER_IMPL", inc_h + inc_cc)
+        self.assertIn("bool demo_rpc_server::SetupRpcServer()", inc_cc)
 
     def test_ros2_rpc_server_real_path_marker_contract(self):
         mod = {
@@ -347,7 +346,7 @@ class TestRos2PluginEmit(unittest.TestCase):
             "ibmw::ros2_interfaces::robot_interfaces::BatchEchoRpcBridgeRuntime::Response& rsp",
             inc_h,
         )
-        self.assertIn("RegisterService(service_ptr_.get())", inc_h)
+        self.assertIn("RegisterService(service_ptr_.get())", inc_cc)
         self.assertIn("field-agnostic", inc_cc)
         self.assertIn("IBMW_RPC_STATUS_SVR_NOT_IMPLEMENTED", inc_cc)
         self.assertNotIn("rsp.code", inc_cc)
@@ -382,8 +381,9 @@ class TestRos2PluginEmit(unittest.TestCase):
         inc_h = ts_info["inc_h_content"]
         inc_cc = ts_info["inc_cc_content"]
         self.assertIn("#define IBMW_TS_RPC_CLIENT_LOOP_DECL", inc_h)
-        self.assertIn("#define IBMW_TS_RPC_CLIENT_LOOP_IMPL(name)", inc_h)
-        self.assertIn("thread-form RpcLoop helper", inc_cc)
+        self.assertNotIn("IBMW_TS_RPC_CLIENT_LOOP_IMPL", inc_h)
+        self.assertIn("thread-form RpcLoop", inc_cc)
+        self.assertIn("void demo_rpc_client::RpcLoop()", inc_cc)
 
     def test_ros2_rpc_client_real_path_marker_contract(self):
         mod = {

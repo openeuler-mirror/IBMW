@@ -117,6 +117,7 @@ def _gen_publisher_unified_cc(mod: dict, ns: str, snake_dir: str,
     msg_type_cpp = ts_info["msg_type_cpp"]
     register_call = ts_info["register_call"]
     publish_stmt = ts_info["publish_stmt"]
+    publisher_init = wrap_assign("    ", "auto publisher", f'core_.GetTransport().GetPublisher("{mod["topic"]}")')
     return f"""{_COPYRIGHT}
 #include "{snake_dir}/{snake}.h"
 
@@ -135,11 +136,11 @@ bool {name}::Setup(ibmw::Runtime core)
 {{
     core_ = core;
 
-    // Plugin-injected: acquire the publisher handle and bind the
-    // transport-specific SenderAccess<T>. The macro is defined in
-    // <name>_typesupport.inc.h so user code never needs to name a
-    // transport-coupled type.
-    IBMW_TS_SENDER_ACCESS_INIT(access_, core_);
+    // Bind the publisher handle of the configured topic. The type of
+    // access_ comes from <name>_typesupport.inc.h, so this file never
+    // names a transport-coupled type.
+{publisher_init}
+    access_.emplace(publisher);
 
     if (!({register_call})) {{
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "Register publish type failed!");
@@ -280,6 +281,7 @@ def _gen_subscriber_unified_cc(mod: dict, ns: str, snake_dir: str,
     """
     name = mod["name"]
     snake = _snake(name)
+    subscriber_init = wrap_assign("    ", "auto subscriber", f'core_.GetTransport().GetSubscriber("{mod["topic"]}")')
     return f"""{_COPYRIGHT}
 #include "{snake_dir}/{snake}.h"
 
@@ -295,11 +297,11 @@ bool {name}::Setup(ibmw::Runtime core)
 {{
     core_ = core;
 
-    // Plugin-injected: produce a stack-local `access` bound to the
-    // transport-specific ReceiverAccess<T> specialization. The macro is
-    // defined in <name>_typesupport.inc.h so user code never needs to
-    // name a transport-coupled type.
-    IBMW_TS_RECEIVER_ACCESS_SETUP(core_, access);
+    // Bind a stack-local ReceiverAccess<T> to the configured topic. The
+    // message type comes from <name>_typesupport.inc.h, so this file never
+    // names a transport-coupled type.
+{subscriber_init}
+    ibmw::transport::ReceiverAccess<IBMW_TS_RECEIVER_MSG_TYPE> access(subscriber);
 
     bool ret = access.OnMessage([this](const std::shared_ptr<const IBMW_TS_RECEIVER_MSG_TYPE>& msg) {{
         // IBMW_PUBSUB_SUBSCRIBER_BODY_BEGIN
@@ -412,6 +414,9 @@ protected:
     auto GetLogger() {{ return core_.GetLogger(); }}
 
 private:
+    // Defined in the typesupport inc.cpp: binds the subscriber callback.
+    bool AttachSubscriber();
+
     ibmw::Runtime core_;
     std::atomic<uint64_t> received_{{0}};
     std::atomic<uint64_t> dropped_{{0}};
@@ -447,10 +452,12 @@ bool {name}::Setup(ibmw::Runtime core)
 {{
     core_ = core;
 
-    // Plugin-injected: expands to GetSubscriber + OnMessage<T> /
-    // LoanedSubscriber<T>::AttachBytes registration that forwards to
-    // the user OnMessage virtual after incrementing received_.
-    IBMW_TS_LOANED_SUB_ATTACH(core_);
+    // Transport-specific (typesupport inc.cpp): GetSubscriber +
+    // OnMessage<T> / LoanedSubscriber<T>::AttachBytes registration that
+    // forwards to the user OnMessage virtual after incrementing received_.
+    if (!AttachSubscriber()) {{
+        return false;
+    }}
 
     MW_INFO("{name}::Setup succeeded.");
     return true;
@@ -500,14 +507,13 @@ def _gen_loaned_subscriber_unified(mod: dict, ns: str, mod_dir: str,
 # plugin fragment supplies type registration and, where required, capability
 # setup without exposing a concrete transport driver to the module.
 #
-# 7-macro contract from inc.h (plugin emits every one):
-#   IBMW_TS_LOANED_PUB_MSG_TYPE                — alias
-#   IBMW_TS_LOANED_PUB_STATIC_ASSERT           — class-body top
-#   IBMW_TS_LOANED_PUB_MEMBER                  — private:
-#   IBMW_TS_LOANED_PUB_SETUP(core_expr)        — Setup body
-#   IBMW_TS_LOANED_PUB_RUN_INIT(core_expr)     — Run body, pre-thread
-#   IBMW_TS_LOANED_PUB_HOT_LOOP_BODY(loop_var) — entire PublishLoop body
-#   IBMW_TS_LOANED_PUB_PRINT_STATS             — PrintStatistics body
+# Contract with the plugin fragment (plugin emits every one):
+#   inc.h:   IBMW_TS_LOANED_PUB_MSG_TYPE                — alias
+#            IBMW_TS_LOANED_PUB_STATIC_ASSERT           — class-body top
+#            IBMW_TS_LOANED_PUB_MEMBER                  — private: publisher_
+#            IBMW_TS_LOANED_PUB_HOT_LOOP_BODY(loop_var) — entire PublishLoop body
+#   inc.cpp: <name>::SetupPublisher()                   — called by Setup
+#            <name>::PrintStatistics()                  — called by Stop
 
 def _gen_loaned_publisher_unified_header(mod: dict, ns: str) -> str:
     """Transport-agnostic loaned_publisher header.
@@ -536,7 +542,7 @@ def _gen_loaned_publisher_unified_header(mod: dict, ns: str) -> str:
 #include "cpp/module_base.h"
 
 // Message TypeSupport binding lives in the generated inc.h. It defines the
-// seven IBMW_TS_LOANED_PUB_* macros referenced below using only public APIs.
+// IBMW_TS_LOANED_PUB_* macros referenced below using only public APIs.
 #include "{snake}_typesupport.inc.h"
 
 namespace {ns} {{
@@ -556,8 +562,10 @@ public:
     void Stop() override;
 
 private:
-    void PublishLoop();
+    // Defined in the typesupport inc.cpp.
+    bool SetupPublisher();
     void PrintStatistics();
+    void PublishLoop();
     auto GetLogger() {{ return core_.GetLogger(); }}
 
     ibmw::Runtime core_;
@@ -581,8 +589,8 @@ def _gen_loaned_publisher_unified_cc(mod: dict, ns: str, snake_dir: str,
     """Transport-agnostic loaned_publisher .cpp.
 
     R1/R2: no transport/driver symbols here. Setup / Run / PublishLoop
-    / PrintStatistics bodies are all reduced to a single macro call
-    so transport divergence is fully absorbed by inc.h.
+    bodies are a macro call or a call of a member defined in inc.cpp,
+    so transport divergence is fully absorbed by the typesupport files.
     """
     name = mod["name"]
     snake = _snake(name)
@@ -592,11 +600,11 @@ def _gen_loaned_publisher_unified_cc(mod: dict, ns: str, snake_dir: str,
 #include "{snake_dir}/{snake}.h"
 
 // Include the transport-specific typesupport translation unit. It
-// carries every dds/iceoryx-specific symbol referenced by the macro
-// expansions below (publisher handle, driver-aware create call,
-// LoanedSample borrow/publish, driver stats). The user-code marker
-// `populate_loaned_message` lives inside the inc.h hot-loop macro
-// definition so users edit one location regardless of transport.
+// carries every dds/iceoryx/shm-specific symbol referenced below
+// (publisher setup, LoanedSample borrow/publish, statistics). The
+// user-code marker `populate_loaned_message` lives inside the inc.h
+// hot-loop macro definition so users edit one location regardless of
+// transport.
 #include "{snake_dir}/{snake}_typesupport.inc{src_ext()}"
 
 namespace {ns} {{
@@ -605,10 +613,11 @@ bool {name}::Setup(ibmw::Runtime core)
 {{
     core_ = core;
 
-    // Plugin-injected: GetPublisher + RegisterSendType<T> (+ compile-time
-    // plain-type log on dds, sizeof log on iceoryx). Returns false on
-    // registration failure.
-    IBMW_TS_LOANED_PUB_SETUP(core_);
+    // Transport-specific (typesupport inc.cpp): GetPublisher +
+    // RegisterSendType<T> (+ POD loan registration on iceoryx and shm).
+    if (!SetupPublisher()) {{
+        return false;
+    }}
 
     MW_INFO("{name}::Setup succeeded.");
     return true;
@@ -616,8 +625,10 @@ bool {name}::Setup(ibmw::Runtime core)
 
 bool {name}::Run()
 {{
-    // Plugin-injected validation of the stable publisher access.
-    IBMW_TS_LOANED_PUB_RUN_INIT(core_);
+    if (!publisher_) {{
+        MW_ERROR("{name}: loaned publisher was not initialized");
+        return false;
+    }}
 
     running_ = true;
     publish_thread_ = std::thread([this]() {{ PublishLoop(); }});
@@ -641,12 +652,6 @@ void {name}::PublishLoop()
     while (running_) {{
         IBMW_TS_LOANED_PUB_HOT_LOOP_BODY(loop_iter);
     }}
-}}
-
-void {name}::PrintStatistics()
-{{
-    // Plugin-injected transport-neutral counters.
-    IBMW_TS_LOANED_PUB_PRINT_STATS;
 }}
 
 }} // namespace {ns}
@@ -726,9 +731,11 @@ public:
     bool Run() override;
     void Stop() override;
 
-    IBMW_TS_RPC_SERVER_HANDLER_DECL
+    IBMW_TS_RPC_SERVER_HANDLER_DECL;
 
 private:
+    // Defined in the typesupport inc.cpp: registers the service on core_.
+    bool SetupRpcServer();
     auto GetLogger() {{ return core_.GetLogger(); }}
 
     ibmw::Runtime core_;
@@ -780,8 +787,7 @@ namespace {ns} {{
 bool {name}::Setup(ibmw::Runtime core)
 {{
     core_ = core;
-    IBMW_TS_RPC_SERVER_SETUP(core);
-    return true;
+    return SetupRpcServer();
 }}
 
 bool {name}::Run()
@@ -793,8 +799,6 @@ void {name}::Stop()
 {{
 {stop_body}
 }}
-
-IBMW_TS_RPC_SERVER_HANDLER_IMPL({name})
 
 }} // namespace {ns}
 """
@@ -972,7 +976,7 @@ public:
     bool Run() override;
     void Stop() override;
 
-    IBMW_TS_RPC_CLIENT_LOOP_DECL
+    IBMW_TS_RPC_CLIENT_LOOP_DECL;
     ibmw::Runtime core_;
 }};
 
@@ -1017,8 +1021,6 @@ void {name}::Stop()
 {{
 {_gen_rpc_client_stop_body(mod)}
 }}
-
-IBMW_TS_RPC_CLIENT_LOOP_IMPL({name})
 
 }} // namespace {ns}
 """

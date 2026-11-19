@@ -30,11 +30,11 @@ bool Ros2PublisherModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
 
-    // Plugin-injected: acquire the publisher handle and bind the
-    // transport-specific SenderAccess<T>. The macro is defined in
-    // <name>_typesupport.inc.h so user code never needs to name a
-    // transport-coupled type.
-    IBMW_TS_SENDER_ACCESS_INIT(access_, core_);
+    // Bind the publisher handle of the configured topic. The type of
+    // access_ comes from <name>_typesupport.inc.h, so this file never
+    // names a transport-coupled type.
+    auto publisher = core_.GetTransport().GetPublisher("ros2_topic");
+    access_.emplace(publisher);
 
     if (!(access_->RegisterSendType())) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "Register publish type failed!");

@@ -194,8 +194,8 @@ class TestJsonPluginEmit(unittest.TestCase):
         self.assertIn("cpp/util/json_transport.h", ts_info["inc_h_content"])
         self.assertIn("IBMW_TS_RECEIVER_MSG_TYPE",
                       ts_info["inc_h_content"])
-        self.assertIn("IBMW_TS_RECEIVER_ACCESS_SETUP",
-                      ts_info["inc_h_content"])
+        self.assertNotIn("IBMW_TS_RECEIVER_ACCESS_SETUP",
+                         ts_info["inc_h_content"])
 
         # Exercise the unified driver end-to-end (4-file emission).
         project = {
@@ -223,8 +223,8 @@ class TestJsonPluginEmit(unittest.TestCase):
         # directly — it goes through IBMW_TS_RECEIVER_MSG_TYPE macro.
         user_cc = out_by_path[f"src/{mod_dir}/demo_json_sub.cpp"]
         self.assertNotIn("ReceiverAccess<demo::CustomType>", user_cc)
-        self.assertIn("IBMW_TS_RECEIVER_ACCESS_SETUP", user_cc)
-        self.assertIn("IBMW_TS_RECEIVER_MSG_TYPE", user_cc)
+        self.assertIn("ReceiverAccess<IBMW_TS_RECEIVER_MSG_TYPE> access(subscriber);", user_cc)
+        self.assertIn(".GetSubscriber(", user_cc)
         self.assertIn("on_message_body", user_cc)
 
     def test_json_pubsub_accepts_imported_types_header(self):
@@ -355,18 +355,19 @@ apps: []
         )
         inc_h = ts_info["inc_h_content"]
         inc_cc = ts_info["inc_cc_content"]
-        self.assertIn("#define IBMW_TS_RPC_SERVER_SETUP(core_expr)", inc_h)
         self.assertIn("#define IBMW_TS_RPC_SERVER_HANDLER_DECL", inc_h)
-        self.assertIn("#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name)", inc_h)
-        self.assertIn("IBMW_TS_RPC_SERVER_HANDLER_IMPL(", inc_cc)
-        self.assertIn("std::unique_ptr<ibmw::rpc::ServiceBase> service_;", inc_h)
+        self.assertIn("bool demo_json_rpc_server::SetupRpcServer()", inc_cc)
+        for text in (inc_h, inc_cc):
+            self.assertNotIn("IBMW_TS_RPC_SERVER_SETUP", text)
+            self.assertNotIn("IBMW_TS_RPC_SERVER_HANDLER_IMPL", text)
+        # The module class writes the semicolon after the macro.
+        self.assertTrue(inc_h.rstrip().endswith("std::unique_ptr<ibmw::rpc::ServiceBase> service_"), inc_h)
         self.assertIn("explicit IbmwJsonRpcServerdemo_json_rpc_serverDemoServiceImpl(demo_json_rpc_server* owner);",
                       inc_h)
         self.assertIn("namespace ibmw::demo {", inc_cc)
         self.assertIn("owner_->HandleAdd(req, rsp);", inc_cc)
         # GEN-001: handlers are plain functions; a // marker anchor inside a
         # backslash-continued macro would comment out the rest of it.
-        self.assertIn("#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name)\n", inc_cc)
         self.assertNotRegex(inc_cc, r"//[^\n]*\\\n")
         # TOOL-046: an unedited handler reports itself as unimplemented.
         self.assertIn("return IBMW_RPC_STATUS_SVR_NOT_IMPLEMENTED;", inc_cc)
@@ -441,10 +442,11 @@ apps: []
         inc_h = ts_info["inc_h_content"]
         inc_cc = ts_info["inc_cc_content"]
         self.assertIn("#define IBMW_TS_RPC_CLIENT_LOOP_DECL", inc_h)
-        self.assertIn("#define IBMW_TS_RPC_CLIENT_LOOP_IMPL(name)", inc_h)
+        self.assertNotIn("IBMW_TS_RPC_CLIENT_LOOP_IMPL", inc_h)
         self.assertIn("std::this_thread::sleep_for", inc_h)
         self.assertNotIn("co_await", inc_h)
-        self.assertIn("thread-form RpcLoop helper", inc_cc)
+        self.assertIn("thread-form RpcLoop", inc_cc)
+        self.assertIn("void demo_json_rpc_client::RpcLoop()", inc_cc)
         self.assertIn("namespace ibmw::demo {", inc_cc)
         self.assertIn("self->service_ref_, kServiceName,", inc_cc)
         self.assertIn("MW_LOG(self->GetLogger(), ibmw::common::util::kLogLevelInfo", inc_cc)

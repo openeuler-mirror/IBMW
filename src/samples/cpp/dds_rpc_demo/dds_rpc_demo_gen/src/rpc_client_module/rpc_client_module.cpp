@@ -65,6 +65,4 @@ void RpcClientModule::Stop()
     }
 }
 
-IBMW_TS_RPC_CLIENT_LOOP_IMPL(RpcClientModule)
-
 } // namespace dds_rpc_demo

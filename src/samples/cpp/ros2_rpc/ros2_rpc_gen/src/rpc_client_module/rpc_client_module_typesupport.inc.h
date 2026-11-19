@@ -36,12 +36,6 @@ private:                                                              \
         return core_.GetLogger();                                     \
     }                                                                 \
     std::shared_ptr<example_ros2::srv::RosTestRpcSyncAccess> access_; \
-    std::thread loop_thread_;                                         \
     std::atomic_bool run_flag_{true};                                 \
-    double rpc_frq_{1.0};
-
-#define IBMW_TS_RPC_CLIENT_LOOP_IMPL(name)          \
-    void name::RpcLoop()                            \
-    {                                               \
-        _ibmw_ros2_rpc_client_loop_body_impl(this); \
-    }
+    double rpc_frq_{1.0};                                             \
+    std::thread loop_thread_

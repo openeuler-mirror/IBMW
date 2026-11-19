@@ -42,11 +42,5 @@ private:                                                      \
     {                                                         \
         return core_.GetLogger();                             \
     }                                                         \
-    ibmw::rpc::ServiceRef service_ref_;                       \
-    std::atomic<bool> running_{false};
-
-#define IBMW_TS_RPC_CLIENT_LOOP_IMPL(name)          \
-    void name::RpcLoop()                            \
-    {                                               \
-        _ibmw_json_rpc_client_loop_body_impl(this); \
-    }
+    std::atomic<bool> running_{false};                        \
+    ibmw::rpc::ServiceRef service_ref_

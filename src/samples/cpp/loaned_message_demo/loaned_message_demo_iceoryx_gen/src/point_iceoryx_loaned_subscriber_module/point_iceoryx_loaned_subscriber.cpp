@@ -26,10 +26,12 @@ bool PointIceoryxLoanedSubscriber::Setup(ibmw::Runtime core)
 {
     core_ = core;
 
-    // Plugin-injected: expands to GetSubscriber + OnMessage<T> /
-    // LoanedSubscriber<T>::AttachBytes registration that forwards to
-    // the user OnMessage virtual after incrementing received_.
-    IBMW_TS_LOANED_SUB_ATTACH(core_);
+    // Transport-specific (typesupport inc.cpp): GetSubscriber +
+    // OnMessage<T> / LoanedSubscriber<T>::AttachBytes registration that
+    // forwards to the user OnMessage virtual after incrementing received_.
+    if (!AttachSubscriber()) {
+        return false;
+    }
 
     MW_INFO("PointIceoryxLoanedSubscriber::Setup succeeded.");
     return true;

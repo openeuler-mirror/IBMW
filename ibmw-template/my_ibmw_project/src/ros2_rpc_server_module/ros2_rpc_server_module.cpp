@@ -22,8 +22,7 @@ namespace my_project {
 bool Ros2RpcServerModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
-    IBMW_TS_RPC_SERVER_SETUP(core);
-    return true;
+    return SetupRpcServer();
 }
 
 bool Ros2RpcServerModule::Run()
@@ -36,7 +35,5 @@ void Ros2RpcServerModule::Stop()
 {
     MW_INFO("Ros2RpcServerModule::Stop succeeded.");
 }
-
-IBMW_TS_RPC_SERVER_HANDLER_IMPL(Ros2RpcServerModule)
 
 } // namespace my_project

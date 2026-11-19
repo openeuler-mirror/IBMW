@@ -35,9 +35,11 @@ public:
     bool Run() override;
     void Stop() override;
 
-    IBMW_TS_RPC_SERVER_HANDLER_DECL
+    IBMW_TS_RPC_SERVER_HANDLER_DECL;
 
 private:
+    // Defined in the typesupport inc.cpp: registers the service on core_.
+    bool SetupRpcServer();
     auto GetLogger() { return core_.GetLogger(); }
 
     ibmw::Runtime core_;

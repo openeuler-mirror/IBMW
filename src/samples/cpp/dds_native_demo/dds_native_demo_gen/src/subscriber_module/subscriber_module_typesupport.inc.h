@@ -24,13 +24,6 @@
 #include "type_support/dds/dds_transport.h"
 #include "protocol/hello_msg.h"
 
-// Message C++ type used by the unified template's OnMessage lambda.
+// Message C++ type used by the unified template's OnMessage lambda and
+// ReceiverAccess<T>.
 #define IBMW_TS_RECEIVER_MSG_TYPE ibmw::examples::dds_native_demo::HelloMsg
-
-// Setup-time initializer: expands inside Setup(ibmw::Runtime core) to
-// bind the subscriber handle for the configured topic and construct a
-// stack-local ReceiverAccess<T>. Kept as a macro so the user-facing
-// <module>.cpp stays transport-agnostic.
-#define IBMW_TS_RECEIVER_ACCESS_SETUP(core_expr, access_var)                  \
-    auto _ibmw_sub = (core_expr).GetTransport().GetSubscriber("hello_topic"); \
-    ibmw::transport::ReceiverAccess<ibmw::examples::dds_native_demo::HelloMsg> access_var(_ibmw_sub)

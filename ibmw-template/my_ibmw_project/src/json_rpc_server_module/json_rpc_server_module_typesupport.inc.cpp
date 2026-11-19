@@ -13,10 +13,6 @@
  * limitations under the License.
  */
 
-#undef IBMW_TS_RPC_SERVER_HANDLER_IMPL
-
-#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name)
-
 namespace my_project {
 
 IbmwJsonRpcServerJsonRpcServerModuleComputeServiceImpl::IbmwJsonRpcServerJsonRpcServerModuleComputeServiceImpl(
@@ -27,6 +23,19 @@ IbmwJsonRpcServerJsonRpcServerModuleComputeServiceImpl::IbmwJsonRpcServerJsonRpc
         *this, "Compute", [this](const ComputeRequest& req, ComputeResponse& rsp) -> uint32_t {
             return owner_->HandleCompute(req, rsp);
         });
+}
+
+bool JsonRpcServerModule::SetupRpcServer()
+{
+    service_ = std::make_unique<IbmwJsonRpcServerJsonRpcServerModuleComputeServiceImpl>(this);
+    auto rpcHandle = core_.GetService();
+    bool ret = rpcHandle.RegisterService(service_.get());
+    if (!ret) {
+        MW_ERROR("Failed to register ComputeService!");
+        return false;
+    }
+    MW_INFO("JsonRpcServerModule::Setup succeeded — ComputeService registered.");
+    return true;
 }
 
 uint32_t JsonRpcServerModule::HandleCompute(const ComputeRequest& req, ComputeResponse& rsp)

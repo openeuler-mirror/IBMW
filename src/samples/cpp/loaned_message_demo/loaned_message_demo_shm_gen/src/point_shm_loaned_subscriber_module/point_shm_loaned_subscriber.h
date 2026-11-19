@@ -54,6 +54,9 @@ protected:
     auto GetLogger() { return core_.GetLogger(); }
 
 private:
+    // Defined in the typesupport inc.cpp: binds the subscriber callback.
+    bool AttachSubscriber();
+
     ibmw::Runtime core_;
     std::atomic<uint64_t> received_{0};
     std::atomic<uint64_t> dropped_{0};

@@ -27,11 +27,11 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
 
-    // Plugin-injected: produce a stack-local `access` bound to the
-    // transport-specific ReceiverAccess<T> specialization. The macro is
-    // defined in <name>_typesupport.inc.h so user code never needs to
-    // name a transport-coupled type.
-    IBMW_TS_RECEIVER_ACCESS_SETUP(core_, access);
+    // Bind a stack-local ReceiverAccess<T> to the configured topic. The
+    // message type comes from <name>_typesupport.inc.h, so this file never
+    // names a transport-coupled type.
+    auto subscriber = core_.GetTransport().GetSubscriber("hello_topic");
+    ibmw::transport::ReceiverAccess<IBMW_TS_RECEIVER_MSG_TYPE> access(subscriber);
 
     bool ret = access.OnMessage([this](const std::shared_ptr<const IBMW_TS_RECEIVER_MSG_TYPE>& msg) {
         // IBMW_PUBSUB_SUBSCRIBER_BODY_BEGIN
