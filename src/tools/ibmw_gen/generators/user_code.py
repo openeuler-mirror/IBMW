@@ -98,9 +98,8 @@ def validate_user_code(mod: dict) -> None:
         region_s = str(region)
         base, _, method = region_s.partition(".")
         per_method = base in _PER_METHOD_REGIONS
-        if (base not in ALLOWED_REGIONS[mod_type]
-                or per_method != bool(method)
-                or (method and not _METHOD.match(method))):
+        method_ok = per_method == bool(method) and (not method or _METHOD.match(method))
+        if base not in ALLOWED_REGIONS[mod_type] or not method_ok:
             raise UserCodeError(
                 f"Module '{name}' (type={mod_type}): unknown user_code region "
                 f"'{region_s}'. Allowed regions: {_region_list(mod_type)}")
@@ -116,9 +115,8 @@ def validate_user_code(mod: dict) -> None:
                 raise UserCodeError(
                     f"Module '{name}': user_code '{region_s}' must not contain "
                     f"IBMW marker anchor lines: {stripped!r}")
-            if base in _MACRO_REGIONS and (
-                    "//" in stripped or stripped.startswith("#")
-                    or stripped.endswith("\\")):
+            breaks_macro = "//" in stripped or stripped.startswith("#") or stripped.endswith("\\")
+            if base in _MACRO_REGIONS and breaks_macro:
                 raise UserCodeError(
                     f"Module '{name}': user_code '{region_s}' is emitted inside "
                     f"a macro body; use /* */ comments and no preprocessor "

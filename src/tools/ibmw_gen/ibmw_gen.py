@@ -143,10 +143,14 @@ def parse_categories(only_str: str | None) -> set[str]:
     parts = {s.strip().lower() for s in only_str.split(",")}
     unknown = parts - ALL_CATEGORIES
     if unknown:
-        print(f"Error: unknown categories: {unknown}", file=sys.stderr)
-        print(f"Valid categories: {sorted(ALL_CATEGORIES)}", file=sys.stderr)
-        sys.exit(1)
+        raise ValueError(f"unknown categories: {unknown}\nValid categories: {sorted(ALL_CATEGORIES)}")
     return parts
+
+
+def _has_target_audit_options(import_args) -> bool:
+    """True when any target artifact audit option of `ibmw-gen import` is set."""
+    return any((import_args.target_artifact, import_args.forbid_prefix, import_args.expected_target_arch,
+                import_args.require_target_audit_pass))
 
 
 # ── Main ─────────────────────────────────────────────────────────────────────
@@ -280,10 +284,9 @@ def main():
                 compatibility["status"] == "complete"
                 and compatibility["matrix_status"] == "unknown_combo"
             )
-            if (
-                (diag_args.require_known_good and compatibility["known_good"] != "yes")
-                or (unknown_complete_combo and not diag_args.allow_unknown_ros2_dds_combo)
-            ):
+            not_known_good = diag_args.require_known_good and compatibility["known_good"] != "yes"
+            unknown_combo_rejected = unknown_complete_combo and not diag_args.allow_unknown_ros2_dds_combo
+            if not_known_good or unknown_combo_rejected:
                 raise InterfaceParseError(
                     "ROS2 compatibility combo is not known-good: "
                     + "; ".join(compatibility["reasons"])
@@ -465,8 +468,7 @@ def main():
                 if import_args.package_name:
                     raise InterfaceParseError("--package-name is only valid with --ros2-src; use --ros2-package to "
                                               "filter discovery")
-                if (import_args.target or import_args.target_artifact or import_args.forbid_prefix
-                        or import_args.expected_target_arch or import_args.require_target_audit_pass):
+                if import_args.target or _has_target_audit_options(import_args):
                     raise InterfaceParseError("artifact target/audit options are not used with --list-ros2-interfaces")
                 if import_args.ros2_workspace:
                     report = emit_workspace_interface_discovery_report(
@@ -519,8 +521,7 @@ def main():
                 if import_args.ros2_type:
                     raise InterfaceParseError("--ros2-type is only valid with reference_existing installed package "
                                               "imports")
-                if (import_args.target_artifact or import_args.forbid_prefix or import_args.expected_target_arch
-                        or import_args.require_target_audit_pass):
+                if _has_target_audit_options(import_args):
                     raise InterfaceParseError("target artifact audit options are only valid with "
                                               "--ros2-prefix/--ros2-package reference_existing")
                 report = emit_workspace_interface_artifact_package(
@@ -563,8 +564,7 @@ def main():
                 if import_args.ros2_type:
                     raise InterfaceParseError("--ros2-type is only valid with --ros2-prefix/--ros2-package "
                                               "reference_existing")
-                if (import_args.target_artifact or import_args.forbid_prefix or import_args.expected_target_arch
-                        or import_args.require_target_audit_pass):
+                if _has_target_audit_options(import_args):
                     raise InterfaceParseError("target artifact audit options are only valid with "
                                               "--ros2-prefix/--ros2-package reference_existing")
                 if not import_args.ros2_src:
@@ -621,7 +621,11 @@ def main():
     output_dir = args.output_dir or os.path.join(".", project["project"]["name"])
     output_dir = os.path.abspath(output_dir)
 
-    categories = parse_categories(args.only)
+    try:
+        categories = parse_categories(args.only)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
     set_src_ext(source_suffix(output_dir))
 
     if args.verbose or args.dry_run:

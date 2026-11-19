@@ -150,6 +150,11 @@ def _emit_experimental_fibonacci_action(lines: list[str], action: dict[str, Any]
         lines.append("")
 
 
+def _needs_local_idl_gencode(group: dict) -> bool:
+    """A DDS group needs local IDL code generation when it has messages and no pre-shipped target."""
+    return bool(group.get("messages")) and not group.get("idl_gencode_target")
+
+
 def generate_cmake(project: dict) -> str:
     """Generate the full CMakeLists.txt content."""
     proj = project["project"]
@@ -340,10 +345,8 @@ def generate_cmake(project: dict) -> str:
 
         # Determine which groups/services need local gencode generation
         # (i.e., not provided by external pre-shipped targets)
-        local_groups = [g for g in groups if not g.get("idl_gencode_target")
-                        and g.get("messages")]
-        local_rpc_services = [s for s in rpc_services
-                              if not s.get("rpc_gencode_target")]
+        local_groups = [g for g in groups if _needs_local_idl_gencode(g)]
+        local_rpc_services = [s for s in rpc_services if not s.get("rpc_gencode_target")]
 
         # Include cmake modules if we need to generate IDL/RPC code
         if local_groups or local_rpc_services:
@@ -453,9 +456,9 @@ def generate_cmake(project: dict) -> str:
     # Collect unique (ros2_package, srv_file, ros2_service) tuples
     ros2_rpc_gencode_targets = {}  # (pkg, svc) -> cmake target name
     for mod in modules:
-        if (mod.get("transport") == "ros2" and
-                mod["type"] in ("rpc_server", "rpc_client") and
-                mod.get("srv_file") and not mod.get("ros2_rpc_gencode_target")):
+        is_ros2_rpc = mod.get("transport") == "ros2" and mod["type"] in ("rpc_server", "rpc_client")
+        needs_gencode = mod.get("srv_file") and not mod.get("ros2_rpc_gencode_target")
+        if is_ros2_rpc and needs_gencode:
             pkg = mod["ros2_package"]
             svc = mod["ros2_service"]
             key = (pkg, svc)

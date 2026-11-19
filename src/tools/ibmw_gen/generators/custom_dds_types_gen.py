@@ -417,9 +417,10 @@ def _gen_struct(msg: dict, enum_names: set, ns_cpp: str,
     plain_str = "true" if is_plain else "false"
     not_plain_reason = ""
     if not is_plain:
-        non_plain_fields = [f["name"] for f in fields
-                            if not is_plain_type(f["type"], enum_names,
-                                                 msg_plain_map)]
+        non_plain_fields = []
+        for f in fields:
+            if not is_plain_type(f["type"], enum_names, msg_plain_map):
+                non_plain_fields.append(f["name"])
         if non_plain_fields:
             not_plain_reason = f" // contains non-plain field(s): {', '.join(non_plain_fields)}"
     lines.append(f"    static constexpr bool kIsPlainType = {plain_str};{not_plain_reason}")
@@ -431,8 +432,8 @@ def _gen_struct(msg: dict, enum_names: set, ns_cpp: str,
         default = f.get("default", "")
         if default:
             # For array/vector/nested-msg types, don't use default (they have value-init)
-            if (f["type"].startswith("array<") or f["type"].startswith("vector<")
-                    or (msg_names and f["type"] in msg_names)):
+            value_initialised = f["type"].startswith(("array<", "vector<")) or (msg_names and f["type"] in msg_names)
+            if value_initialised:
                 lines.append(f"    {cpp_type} {f['name']}{{}};")
             else:
                 lines.append(f"    {cpp_type} {f['name']} = {default};")
@@ -510,8 +511,7 @@ def _gen_constructor(name: str, fields: list, enum_names: set,
         param_name = parts[0] + "".join(x[:1].upper() + x[1:] for x in parts[1:]) + "In"
         # Use move semantics for string, vector, array, and nested message types
         is_nested = msg_names and f["type"] in msg_names
-        if (f["type"] == "string" or f["type"].startswith("vector<")
-                or f["type"].startswith("array<") or is_nested):
+        if f["type"] == "string" or f["type"].startswith(("vector<", "array<")) or is_nested:
             params.append(f"{cpp_type} {param_name}")
             inits.append(f"{f['name']}(std::move({param_name}))")
         else:

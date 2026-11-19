@@ -295,7 +295,8 @@ class Ros2MessageIR:
 
     @property
     def plain_reasons(self) -> list[str]:
-        return [reason for f in self.fields if (reason := f.plain_reason) is not None]
+        reasons = (f.plain_reason for f in self.fields)
+        return [reason for reason in reasons if reason is not None]
 
     @property
     def is_plain_compatible(self) -> bool:
@@ -4153,7 +4154,8 @@ def _json_collect_dependency_messages(
     messages: dict[str, tuple[str, Ros2MessageIR]],
     search_roots: list[str],
 ) -> None:
-    if not dep.resolved or dep.kind != "msg" or dep.path is None or dep.canonical in messages:
+    loadable_msg = dep.resolved and dep.kind == "msg" and dep.path is not None
+    if not loadable_msg or dep.canonical in messages:
         return
     ir = parse_interface_file(dep.path, search_roots=search_roots, resolve_dependencies=bool(search_roots))
     message = ir.messages[0]

@@ -289,8 +289,7 @@ def _gen_extensions_section(project: dict, mod_names: list[str],
         if ext.get("name") == "ros2_extension":
             ros2_ext_found = True
 
-    if (not dds_ext_needed and not iceoryx_ext_needed and not shm_ext_needed
-            and not has_ros2_rpc and not user_ext):
+    if not any((dds_ext_needed, iceoryx_ext_needed, shm_ext_needed, has_ros2_rpc, user_ext)):
         return lines
 
     items = list(user_ext)

@@ -211,7 +211,7 @@ class TestRos2CompatReadmeDrift(unittest.TestCase):
             dds_driver_cfg["options"], "ibmw.messaging.drivers[0].options"
         )
         self.assertEqual(dds_driver_cfg["type"], "dds")
-        self.assertEqual(dds_options["ros2_compatible"], True)
+        self.assertIs(dds_options["ros2_compatible"], True)
         self.assertEqual(dds_options["ros2_topic_prefix"], "rt")
         publishers = _sequence(messaging["publishers"], "ibmw.messaging.publishers")
         subscribers = _sequence(messaging["subscribers"], "ibmw.messaging.subscribers")

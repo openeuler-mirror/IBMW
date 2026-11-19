@@ -115,9 +115,9 @@ def _action_specs(project: Mapping[str, object]) -> list[_ExperimentalAction]:
         action_name = action.get("action")
         roles = action.get("roles")
         typed_roles = cast(list[object], roles) if isinstance(roles, list) else []
-        if (isinstance(name, str) and isinstance(action_name, str)
-                and isinstance(transport, str) and isinstance(roles, list)
-                and all(isinstance(role, str) for role in typed_roles)):
+        text_fields_ok = all(isinstance(value, str) for value in (name, action_name, transport))
+        roles_ok = isinstance(roles, list) and all(isinstance(role, str) for role in typed_roles)
+        if text_fields_ok and roles_ok:
             specs.append({
                 "name": name,
                 "action": action_name,

@@ -12,6 +12,7 @@
 # limitations under the License.
 
 import os
+import shutil
 import subprocess
 
 import yaml
@@ -139,4 +140,7 @@ class ProjectGenerator(GeneratorBase):
             # the process working directory is left unchanged.
             format_script = os.path.join(output_dir, 'format.sh')
             if os.path.isfile(format_script):
-                subprocess.run(['bash', 'format.sh'], cwd=output_dir, check=True)
+                bash = shutil.which('bash')
+                if bash is None:
+                    raise RuntimeError("bash not found in PATH; cannot run the generated format.sh")
+                subprocess.run([bash, 'format.sh'], cwd=output_dir, check=True)

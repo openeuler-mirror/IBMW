@@ -15,13 +15,13 @@ from pathlib import Path
 
 from setuptools import find_packages, setup
 
-package_name = 'ibmw_cli'
-project_root = Path(__file__).resolve().parents[3]
-version = (project_root / 'VERSION').read_text(encoding='utf-8').strip()
+PACKAGE_NAME = 'ibmw_cli'
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+VERSION = (PROJECT_ROOT / 'VERSION').read_text(encoding='utf-8').strip()
 
 setup(
-    name=package_name,
-    version=version,
+    name=PACKAGE_NAME,
+    version=VERSION,
     packages=find_packages(exclude=['test']),
     install_requires=[
         'PyYAML>=5.4.1',
