@@ -21,11 +21,66 @@
 #include "log_control_ext/log_control_types.h"
 
 namespace ibmw::cli::doctor {
+namespace {
+namespace protocol = ibmw::protocols::log_control_extension;
+
+// Compares a valid actual level with the expected one, when one was supplied.
+void CompareLogLevel(LogCheckResult& result, bool hasExpectation)
+{
+    if (!hasExpectation) {
+        result.message =
+            "Actual runtime threshold observed; comparison skipped because no expected level was supplied.";
+        return;
+    }
+    const auto baseline = protocol::NormalizeLogLevel(result.expected);
+    if (!baseline) {
+        result.status = CheckStatus::kUnknown;
+        result.message = "The expected log level is invalid; comparison could not be completed.";
+        return;
+    }
+    result.expected = *baseline;
+    result.status = result.actual == result.expected ? CheckStatus::kOk : CheckStatus::kWarning;
+    result.message = result.status == CheckStatus::kOk ? "Actual log level matches the explicit expectation."
+                                                       : "Actual log level differs from the explicit expectation; "
+                                                         "confirm whether this is intentional debugging.";
+}
+
+LogCheckResult CheckLogger(const std::string& name, const std::map<std::string, std::string>& actual,
+                           const std::map<std::string, std::string>& expected, const std::set<std::string>& scope)
+{
+    LogCheckResult result{.module = name};
+    const auto found = actual.find(name);
+    const auto wanted = expected.find(name);
+    if (wanted != expected.end()) {
+        result.expected = wanted->second;
+    }
+    if (found == actual.end()) {
+        result.status = CheckStatus::kUnknown;
+        result.message = "Requested or expected logger was not returned by the selected log service.";
+        return result;
+    }
+    result.actual = found->second;
+    const auto level = protocol::NormalizeLogLevel(result.actual);
+    if (name.empty() || !level) {
+        result.status = CheckStatus::kUnknown;
+        result.message = "The returned logger name or actual log level is invalid.";
+        return result;
+    }
+    if (!scope.empty() && !scope.contains(name)) {
+        result.status = CheckStatus::kUnknown;
+        result.message = "The log service returned a logger outside the requested scope.";
+        return result;
+    }
+    result.actual = *level;
+    CompareLogLevel(result, wanted != expected.end());
+    return result;
+}
+} // namespace
+
 std::vector<LogCheckResult> CheckLogLevels(const std::map<std::string, std::string>& actual,
                                            const std::map<std::string, std::string>& expected,
                                            const std::vector<std::string>& requested)
 {
-    namespace protocol = ibmw::protocols::log_control_extension;
     const std::set<std::string> scope(requested.begin(), requested.end());
     auto names = scope;
     for (const auto& [name, value] : actual) {
@@ -36,43 +91,7 @@ std::vector<LogCheckResult> CheckLogLevels(const std::map<std::string, std::stri
     }
     std::vector<LogCheckResult> results;
     for (const auto& name : names) {
-        LogCheckResult result{.module = name};
-        const auto found = actual.find(name);
-        const auto wanted = expected.find(name);
-        if (wanted != expected.end()) {
-            result.expected = wanted->second;
-        }
-        if (found == actual.end()) {
-            result.status = CheckStatus::kUnknown;
-            result.message = "Requested or expected logger was not returned by the selected log service.";
-        } else {
-            result.actual = found->second;
-            const auto level = protocol::NormalizeLogLevel(result.actual);
-            if (name.empty() || !level) {
-                result.status = CheckStatus::kUnknown;
-                result.message = "The returned logger name or actual log level is invalid.";
-            } else if (!scope.empty() && !scope.contains(name)) {
-                result.status = CheckStatus::kUnknown;
-                result.message = "The log service returned a logger outside the requested scope.";
-            } else {
-                result.actual = *level;
-                if (wanted == expected.end()) {
-                    result.message =
-                        "Actual runtime threshold observed; comparison skipped because no expected level was supplied.";
-                } else if (const auto baseline = protocol::NormalizeLogLevel(result.expected)) {
-                    result.expected = *baseline;
-                    result.status = result.actual == result.expected ? CheckStatus::kOk : CheckStatus::kWarning;
-                    result.message = result.status == CheckStatus::kOk
-                                         ? "Actual log level matches the explicit expectation."
-                                         : "Actual log level differs from the explicit expectation; confirm whether "
-                                           "this is intentional debugging.";
-                } else {
-                    result.status = CheckStatus::kUnknown;
-                    result.message = "The expected log level is invalid; comparison could not be completed.";
-                }
-            }
-        }
-        results.push_back(std::move(result));
+        results.push_back(CheckLogger(name, actual, expected, scope));
     }
     if (results.empty()) {
         results.push_back({.message = "The log service returned no registered loggers."});

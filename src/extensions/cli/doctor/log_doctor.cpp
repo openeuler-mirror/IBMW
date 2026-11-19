@@ -87,7 +87,12 @@ void AddLogDoctorOptions(Command& command, bool root)
     }
 }
 
-LogCheckOptions PrepareLogCheck(const Invocation& invocation, bool root)
+namespace {
+
+constexpr int EXIT_CODE_SIGINT = 130;
+constexpr int EXIT_CODE_SIGTERM = 143;
+
+void ValidateRepeatedOptions(const Invocation& invocation)
 {
     for (const auto& [name, values] : invocation.options) {
         if (name != "--expect-level" && values.size() != 1) {
@@ -97,7 +102,29 @@ LogCheckOptions PrepareLogCheck(const Invocation& invocation, bool root)
     if (invocation.HasOption("--report") && invocation.HasOption("--report-failed")) {
         throw std::invalid_argument("--report and --report-failed are mutually exclusive.");
     }
-    LogCheckOptions result;
+}
+
+void AddExpectedLevel(const std::string& item, LogCheckOptions& result)
+{
+    const auto separator = item.rfind('=');
+    if (separator == std::string::npos || separator == 0) {
+        throw std::invalid_argument("--expect-level requires module=level.");
+    }
+    const auto name = item.substr(0, separator);
+    const auto level = protocol::NormalizeLogLevel(item.substr(separator + 1));
+    if (!level) {
+        throw std::invalid_argument("Expected level must be TRACE, DEBUG, INFO, WARN, ERROR, FATAL or OFF.");
+    }
+    if (!result.modules.empty() && name != result.modules.front()) {
+        throw std::invalid_argument("--expect-level names a logger outside --module.");
+    }
+    if (!result.expected.emplace(name, std::string(*level)).second) {
+        throw std::invalid_argument("Duplicate --expect-level for logger " + name + ".");
+    }
+}
+
+void ParseLogScope(const Invocation& invocation, LogCheckOptions& result)
+{
     if (invocation.HasOption("--module")) {
         const auto& name = invocation.options.at("--module").front();
         if (name.empty()) {
@@ -107,21 +134,7 @@ LogCheckOptions PrepareLogCheck(const Invocation& invocation, bool root)
     }
     if (const auto it = invocation.options.find("--expect-level"); it != invocation.options.end()) {
         for (const auto& item : it->second) {
-            const auto separator = item.rfind('=');
-            if (separator == std::string::npos || separator == 0) {
-                throw std::invalid_argument("--expect-level requires module=level.");
-            }
-            const auto name = item.substr(0, separator);
-            const auto level = protocol::NormalizeLogLevel(item.substr(separator + 1));
-            if (!level) {
-                throw std::invalid_argument("Expected level must be TRACE, DEBUG, INFO, WARN, ERROR, FATAL or OFF.");
-            }
-            if (!result.modules.empty() && name != result.modules.front()) {
-                throw std::invalid_argument("--expect-level names a logger outside --module.");
-            }
-            if (!result.expected.emplace(name, std::string(*level)).second) {
-                throw std::invalid_argument("Duplicate --expect-level for logger " + name + ".");
-            }
+            AddExpectedLevel(item, result);
         }
     }
     result.service =
@@ -129,6 +142,11 @@ LogCheckOptions PrepareLogCheck(const Invocation& invocation, bool root)
     if (result.service.empty() || result.service.find_first_of(": \t\r\n?#") != std::string::npos) {
         throw std::invalid_argument("--service requires a service base name, without a type prefix or method.");
     }
+}
+
+// Picks the one log RPC backend; returns false with a skip reason when none or several are selected.
+bool SelectLogBackend(const Invocation& invocation, bool root, LogCheckOptions& result)
+{
     std::set<std::string> selected;
     for (const auto* backend : {"dds", "http", "grpc", "mqtt", "zenoh"}) {
         if (invocation.HasOption(std::string("--") + backend)) {
@@ -144,23 +162,29 @@ LogCheckOptions PrepareLogCheck(const Invocation& invocation, bool root)
         if (!selected.contains(result.backend)) {
             throw std::invalid_argument("--log-backend must name a selected DDS/HTTP/gRPC/MQTT/Zenoh backend.");
         }
-    } else if (selected.size() == 1) {
-        result.backend = *selected.begin();
-    } else {
-        result.skip_reason =
-            selected.empty()
-                ? "No log service connection selected; provide --dds, --http, --grpc, --mqtt or --zenoh. Registry and "
-                  "ROS 2 discovery do not locate this RPC service."
-                : "Multiple log RPC backends selected; use --log-backend to choose one. No log request was sent.";
-        return result;
+        return true;
     }
+    if (selected.size() == 1) {
+        result.backend = *selected.begin();
+        return true;
+    }
+    result.skip_reason =
+        selected.empty()
+            ? "No log service connection selected; provide --dds, --http, --grpc, --mqtt or --zenoh. Registry and "
+              "ROS 2 discovery do not locate this RPC service."
+            : "Multiple log RPC backends selected; use --log-backend to choose one. No log request was sent.";
+    return false;
+}
+
+void CopyConnectionOptions(const Invocation& invocation, bool root, const std::string& backendFlag,
+                           LogCheckOptions& result)
+{
     auto& connection = result.connection;
     const auto copy = [&invocation, &connection](const char* flag) {
         if (const auto it = invocation.options.find(flag); it != invocation.options.end()) {
             connection.options.emplace(*it);
         }
     };
-    const auto backendFlag = "--" + result.backend;
     if (invocation.HasOption(backendFlag)) {
         connection.options[backendFlag] = invocation.options.at(backendFlag);
     } else {
@@ -179,14 +203,18 @@ LogCheckOptions PrepareLogCheck(const Invocation& invocation, bool root)
         copy("--zenoh-domain");
         copy("--zenoh-config");
     }
-    // Preflight with the same parser before any topic discovery or RPC starts.
-    auto rpc = connection;
+}
+
+// Preflight with the same parser before any topic discovery or RPC starts.
+service::CallOptions PreflightLogCall(const LogCheckOptions& result)
+{
+    auto rpc = result.connection;
     rpc.options.erase("--service");
     rpc.positional_args = {
         ibmw::rpc::GetFullFuncName("json", result.service, "GetModuleLogLevel"),
         std::string(protocol::GetModuleLogLevelReq::kTypeName) + " -> " + protocol::GetModuleLogLevelRsp::kTypeName,
         "{}"};
-    const auto parsed = service::ParseCallOptions(rpc);
+    auto parsed = service::ParseCallOptions(rpc);
     if (!parsed.serialization.empty()) {
         using ibmw::extensions::log_control_extension::GetLogControlTypeSupport;
         const ibmw::util::TypeSupportRef request(GetLogControlTypeSupport<protocol::GetModuleLogLevelReq>());
@@ -196,76 +224,114 @@ LogCheckOptions PrepareLogCheck(const Invocation& invocation, bool root)
             throw std::invalid_argument("The selected serialization is not supported by the log protocol.");
         }
     }
+    return parsed;
+}
+
+std::string DescribeLogTarget(const LogCheckOptions& result, const service::CallOptions& parsed,
+                              const std::string& backendFlag)
+{
     if (result.backend == "dds") {
-        result.target =
-            "domain=" +
-            std::to_string(parsed.root["ibmw"]["extensions"]["items"][0]["options"]["domain_id"].as<uint32_t>());
-    } else if (result.backend == "zenoh") {
-        result.target = "domain=" + connection.OptionValue("--zenoh-domain");
-    } else {
-        result.target = connection.OptionValue(backendFlag);
+        return "domain=" +
+               std::to_string(parsed.root["ibmw"]["extensions"]["items"][0]["options"]["domain_id"].as<uint32_t>());
     }
+    if (result.backend == "zenoh") {
+        return "domain=" + result.connection.OptionValue("--zenoh-domain");
+    }
+    return result.connection.OptionValue(backendFlag);
+}
+
+std::vector<LogCheckResult> QueryLogResults(const LogCheckOptions& options, LogCheckSummary& summary)
+{
+    std::vector<LogCheckResult> results;
+    if (!options.skip_reason.empty()) {
+        results.push_back({.message = options.skip_reason});
+        return results;
+    }
+    try {
+        const auto actual = log::QueryLogLevels(options.connection, options.modules, "ibmw doctor");
+        results = CheckLogLevels(actual, options.expected, options.modules);
+    } catch (const log::CallFailure& error) {
+        if (error.exit_code == EXIT_CODE_SIGINT || error.exit_code == EXIT_CODE_SIGTERM) {
+            summary.interrupted = error.exit_code;
+        }
+        results.push_back({.status = CheckStatus::kUnknown,
+                           .message = "Log level query failed (RPC exit code " + std::to_string(error.exit_code) +
+                                      "); actual levels were not obtained."});
+    } catch (const std::exception& error) {
+        results.push_back({.status = CheckStatus::kUnknown,
+                           .message = "Log level query could not be completed: " + std::string(error.what())});
+    }
+    return results;
+}
+
+void CountLogResult(CheckStatus status, LogCheckSummary& summary)
+{
+    switch (status) {
+        case CheckStatus::kOk:
+            ++summary.ok;
+            break;
+        case CheckStatus::kWarning:
+            ++summary.warnings;
+            break;
+        case CheckStatus::kUnknown:
+            ++summary.unknown;
+            break;
+        case CheckStatus::kSkipped:
+            ++summary.skipped;
+            break;
+    }
+}
+
+bool ShowLogResult(const Invocation& invocation, CheckStatus status)
+{
+    return invocation.HasOption("--report") || status == CheckStatus::kWarning || status == CheckStatus::kUnknown ||
+           (status == CheckStatus::kSkipped && !invocation.HasOption("--report-failed"));
+}
+
+void PrintLogResult(const LogCheckOptions& options, const LogCheckResult& result)
+{
+    std::cout << '[' << StatusName(result.status) << "] log_level";
+    if (!options.backend.empty()) {
+        std::cout << " source=" << options.backend << " target=" << std::quoted(options.target);
+    }
+    std::cout << " service=" << std::quoted(options.service);
+    if (!result.module.empty()) {
+        std::cout << " module=" << std::quoted(result.module);
+    }
+    if (!result.actual.empty()) {
+        std::cout << " actual=" << std::quoted(result.actual);
+    }
+    if (!result.expected.empty()) {
+        std::cout << " expected=" << std::quoted(result.expected) << " baseline=command_line";
+    }
+    std::cout << '\n' << "  " << result.message << '\n';
+}
+} // namespace
+
+LogCheckOptions PrepareLogCheck(const Invocation& invocation, bool root)
+{
+    ValidateRepeatedOptions(invocation);
+    LogCheckOptions result;
+    ParseLogScope(invocation, result);
+    if (!SelectLogBackend(invocation, root, result)) {
+        return result;
+    }
+    const auto backendFlag = "--" + result.backend;
+    CopyConnectionOptions(invocation, root, backendFlag, result);
+    const auto parsed = PreflightLogCall(result);
+    result.target = DescribeLogTarget(result, parsed, backendFlag);
     return result;
 }
 
 LogCheckSummary RunLogChecks(const LogCheckOptions& options, const Invocation& invocation)
 {
     LogCheckSummary summary;
-    std::vector<LogCheckResult> results;
-    if (!options.skip_reason.empty()) {
-        results.push_back({.message = options.skip_reason});
-    } else {
-        try {
-            const auto actual = log::QueryLogLevels(options.connection, options.modules, "ibmw doctor");
-            results = CheckLogLevels(actual, options.expected, options.modules);
-        } catch (const log::CallFailure& error) {
-            if (error.exit_code == 130 || error.exit_code == 143) {
-                summary.interrupted = error.exit_code;
-            }
-            results.push_back({.status = CheckStatus::kUnknown,
-                               .message = "Log level query failed (RPC exit code " + std::to_string(error.exit_code) +
-                                          "); actual levels were not obtained."});
-        } catch (const std::exception& error) {
-            results.push_back({.status = CheckStatus::kUnknown,
-                               .message = "Log level query could not be completed: " + std::string(error.what())});
-        }
-    }
+    const std::vector<LogCheckResult> results = QueryLogResults(options, summary);
     for (const auto& result : results) {
-        switch (result.status) {
-            case CheckStatus::kOk:
-                ++summary.ok;
-                break;
-            case CheckStatus::kWarning:
-                ++summary.warnings;
-                break;
-            case CheckStatus::kUnknown:
-                ++summary.unknown;
-                break;
-            case CheckStatus::kSkipped:
-                ++summary.skipped;
-                break;
+        CountLogResult(result.status, summary);
+        if (ShowLogResult(invocation, result.status)) {
+            PrintLogResult(options, result);
         }
-        const bool show = invocation.HasOption("--report") || result.status == CheckStatus::kWarning ||
-                          result.status == CheckStatus::kUnknown ||
-                          (result.status == CheckStatus::kSkipped && !invocation.HasOption("--report-failed"));
-        if (!show) {
-            continue;
-        }
-        std::cout << '[' << StatusName(result.status) << "] log_level";
-        if (!options.backend.empty()) {
-            std::cout << " source=" << options.backend << " target=" << std::quoted(options.target);
-        }
-        std::cout << " service=" << std::quoted(options.service);
-        if (!result.module.empty()) {
-            std::cout << " module=" << std::quoted(result.module);
-        }
-        if (!result.actual.empty()) {
-            std::cout << " actual=" << std::quoted(result.actual);
-        }
-        if (!result.expected.empty()) {
-            std::cout << " expected=" << std::quoted(result.expected) << " baseline=command_line";
-        }
-        std::cout << '\n' << "  " << result.message << '\n';
     }
     std::cout << "Log level checks: " << summary.ok << " OK, " << summary.warnings << " WARN, " << summary.unknown
               << " UNKNOWN, " << summary.skipped << " SKIP\n";

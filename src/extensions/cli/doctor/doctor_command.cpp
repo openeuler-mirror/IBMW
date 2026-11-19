@@ -118,31 +118,15 @@ void PrintResult(const TopicCheckResult& result, bool details)
     }
 }
 
-int Run(const Invocation& invocation)
-{
-    for (const auto& [name, values] : invocation.options) {
-        if (name != "--expect-level" && values.size() != 1) {
-            throw std::invalid_argument(name + " must be specified once.");
-        }
-    }
-    if (invocation.HasOption("--report") && invocation.HasOption("--report-failed")) {
-        throw std::invalid_argument("--report and --report-failed are mutually exclusive.");
-    }
-    const auto timeout = ParseTimeout(invocation);
-    const auto options = topic::ParseDiscoveryOptions(invocation);
-    const auto logOptions = PrepareLogCheck(invocation, true);
-    const auto moduleOptions = PrepareModuleCheck(invocation);
-    const auto snapshot = CollectTopics(options, timeout);
-    const auto results = CheckTopics(snapshot, invocation.HasOption("--include-hidden-topics"));
-    const auto qosResults = CheckQos(snapshot, invocation.HasOption("--include-hidden-topics"));
+struct StatusCounts {
     size_t ok = 0;
     size_t warnings = 0;
     size_t unknown = 0;
     size_t skipped = 0;
-    const bool report = invocation.HasOption("--report");
-    const bool details = report || invocation.HasOption("--report-failed");
-    for (const auto& result : results) {
-        switch (result.status) {
+
+    void Add(CheckStatus status)
+    {
+        switch (status) {
             case CheckStatus::kOk:
                 ++ok;
                 break;
@@ -156,77 +140,117 @@ int Run(const Invocation& invocation)
                 ++skipped;
                 break;
         }
-        if (report || result.status == CheckStatus::kWarning || result.status == CheckStatus::kUnknown) {
+    }
+};
+
+bool NeedsAttention(CheckStatus status)
+{
+    return status == CheckStatus::kWarning || status == CheckStatus::kUnknown;
+}
+
+void ValidateDoctorOptions(const Invocation& invocation)
+{
+    for (const auto& [name, values] : invocation.options) {
+        if (name != "--expect-level" && values.size() != 1) {
+            throw std::invalid_argument(name + " must be specified once.");
+        }
+    }
+    if (invocation.HasOption("--report") && invocation.HasOption("--report-failed")) {
+        throw std::invalid_argument("--report and --report-failed are mutually exclusive.");
+    }
+}
+
+StatusCounts PrintTopicResults(const std::vector<TopicCheckResult>& results, bool report, bool details)
+{
+    StatusCounts counts;
+    for (const auto& result : results) {
+        counts.Add(result.status);
+        if (report || NeedsAttention(result.status)) {
             PrintResult(result, details);
         }
     }
-    if (!report && ok == 0 && warnings == 0 && unknown == 0) {
+    if (!report && counts.ok == 0 && counts.warnings == 0 && counts.unknown == 0) {
         std::cout << "[SKIP] topic: no visible publisher endpoints to check in the selected sources.\n";
     }
-    if (details) {
-        for (const auto& source : snapshot.sources) {
-            if (!source.observed_at) {
-                continue;
-            }
-            std::cout
-                << "Observed source=" << discovery::BackendName(source.source.backend)
-                << " domain=" << std::quoted(source.source.domain)
-                << " instance=" << std::quoted(source.source.instance_id) << " at_unix_ms="
-                << std::chrono::duration_cast<std::chrono::milliseconds>(source.observed_at->time_since_epoch()).count()
-                << '\n';
-        }
-        std::cout << "Network discovery window: " << timeout.count() << " ms (registry is a local snapshot).\n";
-        std::cout << "Scope: selected sources only; topic presence and per-policy QoS checks do not prove delivery.\n";
-    }
-    std::cout << "Topic checks: " << ok << " OK, " << warnings << " WARN, " << unknown << " UNKNOWN, " << skipped
-              << " SKIP\n";
-    size_t qosOk = 0;
-    size_t qosWarnings = 0;
-    size_t qosUnknown = 0;
-    size_t qosSkipped = 0;
-    for (const auto& result : qosResults) {
-        switch (result.status) {
-            case CheckStatus::kOk:
-                ++qosOk;
-                break;
-            case CheckStatus::kWarning:
-                ++qosWarnings;
-                break;
-            case CheckStatus::kUnknown:
-                ++qosUnknown;
-                break;
-            case CheckStatus::kSkipped:
-                ++qosSkipped;
-                break;
-        }
-        if (!report && result.status != CheckStatus::kWarning && result.status != CheckStatus::kUnknown) {
+    return counts;
+}
+
+void PrintDiscoveryScope(const discovery::DiscoverySnapshot& snapshot, std::chrono::milliseconds timeout)
+{
+    for (const auto& source : snapshot.sources) {
+        if (!source.observed_at) {
             continue;
         }
-        std::cout << '[' << StatusName(result.status) << "] qos topic=" << std::quoted(result.topic)
-                  << " source=" << discovery::BackendName(result.source.backend)
-                  << " domain=" << std::quoted(result.source.domain)
-                  << " instance=" << std::quoted(result.source.instance_id) << " driver=" << std::quoted(result.driver)
-                  << " type=" << std::quoted(result.type) << " policy=" << result.policy << '\n';
-        if (!result.publisher.empty()) {
-            std::cout << "  publisher=" << std::quoted(result.publisher) << '\n';
-        }
-        if (!result.subscriber.empty()) {
-            std::cout << "  subscriber=" << std::quoted(result.subscriber) << '\n';
-        }
-        if (!result.offered.empty()) {
-            if (!result.publisher.empty() && !result.subscriber.empty()) {
-                std::cout << "  offered=" << std::quoted(result.offered)
-                          << " requested=" << std::quoted(result.requested) << '\n';
-            } else {
-                std::cout << "  value=" << std::quoted(result.offered) << '\n';
-            }
-        }
-        std::cout << "  " << result.message << '\n';
+        std::cout
+            << "Observed source=" << discovery::BackendName(source.source.backend)
+            << " domain=" << std::quoted(source.source.domain) << " instance=" << std::quoted(source.source.instance_id)
+            << " at_unix_ms="
+            << std::chrono::duration_cast<std::chrono::milliseconds>(source.observed_at->time_since_epoch()).count()
+            << '\n';
     }
-    std::cout << "QoS policy checks: " << qosOk << " OK, " << qosWarnings << " WARN, " << qosUnknown << " UNKNOWN, "
-              << qosSkipped << " SKIP\n";
-    unknown += qosUnknown;
-    warnings += qosWarnings;
+    std::cout << "Network discovery window: " << timeout.count() << " ms (registry is a local snapshot).\n";
+    std::cout << "Scope: selected sources only; topic presence and per-policy QoS checks do not prove delivery.\n";
+}
+
+void PrintQosResult(const QosCheckResult& result)
+{
+    std::cout << '[' << StatusName(result.status) << "] qos topic=" << std::quoted(result.topic)
+              << " source=" << discovery::BackendName(result.source.backend)
+              << " domain=" << std::quoted(result.source.domain)
+              << " instance=" << std::quoted(result.source.instance_id) << " driver=" << std::quoted(result.driver)
+              << " type=" << std::quoted(result.type) << " policy=" << result.policy << '\n';
+    if (!result.publisher.empty()) {
+        std::cout << "  publisher=" << std::quoted(result.publisher) << '\n';
+    }
+    if (!result.subscriber.empty()) {
+        std::cout << "  subscriber=" << std::quoted(result.subscriber) << '\n';
+    }
+    if (!result.offered.empty()) {
+        if (!result.publisher.empty() && !result.subscriber.empty()) {
+            std::cout << "  offered=" << std::quoted(result.offered) << " requested=" << std::quoted(result.requested)
+                      << '\n';
+        } else {
+            std::cout << "  value=" << std::quoted(result.offered) << '\n';
+        }
+    }
+    std::cout << "  " << result.message << '\n';
+}
+
+StatusCounts PrintQosResults(const std::vector<QosCheckResult>& results, bool report)
+{
+    StatusCounts counts;
+    for (const auto& result : results) {
+        counts.Add(result.status);
+        if (report || NeedsAttention(result.status)) {
+            PrintQosResult(result);
+        }
+    }
+    std::cout << "QoS policy checks: " << counts.ok << " OK, " << counts.warnings << " WARN, " << counts.unknown
+              << " UNKNOWN, " << counts.skipped << " SKIP\n";
+    return counts;
+}
+
+int Run(const Invocation& invocation)
+{
+    ValidateDoctorOptions(invocation);
+    const auto timeout = ParseTimeout(invocation);
+    const auto options = topic::ParseDiscoveryOptions(invocation);
+    const auto logOptions = PrepareLogCheck(invocation, true);
+    const auto moduleOptions = PrepareModuleCheck(invocation);
+    const auto snapshot = CollectTopics(options, timeout);
+    const auto results = CheckTopics(snapshot, invocation.HasOption("--include-hidden-topics"));
+    const auto qosResults = CheckQos(snapshot, invocation.HasOption("--include-hidden-topics"));
+    const bool report = invocation.HasOption("--report");
+    const bool details = report || invocation.HasOption("--report-failed");
+    const StatusCounts topics = PrintTopicResults(results, report, details);
+    if (details) {
+        PrintDiscoveryScope(snapshot, timeout);
+    }
+    std::cout << "Topic checks: " << topics.ok << " OK, " << topics.warnings << " WARN, " << topics.unknown
+              << " UNKNOWN, " << topics.skipped << " SKIP\n";
+    const StatusCounts qos = PrintQosResults(qosResults, report);
+    size_t unknown = topics.unknown + qos.unknown;
+    size_t warnings = topics.warnings + qos.warnings;
     const auto modules = RunModuleChecks(moduleOptions, invocation);
     warnings += modules.warnings;
     const auto logs = RunLogChecks(logOptions, invocation);
@@ -246,6 +270,52 @@ int Run(const Invocation& invocation)
     return warnings != 0 && invocation.HasOption("--include-warnings") ? 1 : 0;
 }
 
+void AddDoctorOptions(Command& command)
+{
+    topic::AddDiscoveryOptions(command);
+    command.AddOption(
+        "--timeout", {}, "seconds",
+        "Topic discovery window (default: 2), 0.01..60 seconds; explicit value also sets log RPC deadline",
+        OptionValueMode::kRequired);
+    command.AddOption("--report", {}, {}, "Print all topic, QoS, module and log results, including coverage gaps");
+    command.AddOption("--report-failed", {}, {}, "Print details for warnings and incomplete checks");
+    command.AddOption("--include-warnings", {}, {},
+                      "Return failure (1) when topic, QoS, module or log warnings are found");
+    command.AddOption("--include-hidden-topics", {}, {}, "Consider hidden topics as well");
+    AddLogDoctorOptions(command, true);
+    AddModuleDoctorOptions(command, true);
+}
+
+void AddDoctorSubcommands(Command& command, bool& invoked)
+{
+    auto& module = command.AddSubcommand("module", "Check only recorded module initialization/start results");
+    AddModuleDoctorOptions(module, false);
+    module.SetHandler([&invoked](const Invocation& invocation) {
+        invoked = true;
+        return RunModuleDoctor(invocation);
+    });
+    auto& log = command.AddSubcommand("log", "Check only runtime logger levels through the existing log service");
+    AddLogDoctorOptions(log, false);
+    log.SetHandler([&invoked](const Invocation& invocation) {
+        invoked = true;
+        return RunLogDoctor(invocation);
+    });
+}
+
+// The command parser takes mutable argument strings.
+int RunWithArguments(Command& command, int argc, const char* const* argv)
+{
+    std::vector<std::string> arguments;
+    for (int index = 0; index < argc; ++index) {
+        arguments.emplace_back(argv[index]);
+    }
+    std::vector<char*> mutableArgv;
+    for (auto& argument : arguments) {
+        mutableArgv.push_back(argument.data());
+    }
+    return command.Run(static_cast<int>(mutableArgv.size()), mutableArgv.data());
+}
+
 } // namespace
 } // namespace ibmw::cli::doctor
 
@@ -259,44 +329,14 @@ int RunDoctorCommand(int argc, const char* const* argv)
             invoked = true;
             return doctor::Run(invocation);
         });
-        topic::AddDiscoveryOptions(command);
-        command.AddOption(
-            "--timeout", {}, "seconds",
-            "Topic discovery window (default: 2), 0.01..60 seconds; explicit value also sets log RPC deadline",
-            OptionValueMode::kRequired);
-        command.AddOption("--report", {}, {}, "Print all topic, QoS, module and log results, including coverage gaps");
-        command.AddOption("--report-failed", {}, {}, "Print details for warnings and incomplete checks");
-        command.AddOption("--include-warnings", {}, {},
-                          "Return failure (1) when topic, QoS, module or log warnings are found");
-        command.AddOption("--include-hidden-topics", {}, {}, "Consider hidden topics as well");
-        doctor::AddLogDoctorOptions(command, true);
-        doctor::AddModuleDoctorOptions(command, true);
-        auto& module = command.AddSubcommand("module", "Check only recorded module initialization/start results");
-        doctor::AddModuleDoctorOptions(module, false);
-        module.SetHandler([&invoked](const Invocation& invocation) {
-            invoked = true;
-            return doctor::RunModuleDoctor(invocation);
-        });
-        auto& log = command.AddSubcommand("log", "Check only runtime logger levels through the existing log service");
-        doctor::AddLogDoctorOptions(log, false);
-        log.SetHandler([&invoked](const Invocation& invocation) {
-            invoked = true;
-            return doctor::RunLogDoctor(invocation);
-        });
+        doctor::AddDoctorOptions(command);
+        doctor::AddDoctorSubcommands(command, invoked);
         // The generic dispatcher displays help for an empty command with children.
         // Doctor intentionally keeps its no-argument, run-all behavior.
         if (argc <= 1) {
             return doctor::Run({});
         }
-        std::vector<std::string> arguments;
-        for (int index = 0; index < argc; ++index) {
-            arguments.emplace_back(argv[index]);
-        }
-        std::vector<char*> mutableArgv;
-        for (auto& argument : arguments) {
-            mutableArgv.push_back(argument.data());
-        }
-        const auto code = command.Run(static_cast<int>(mutableArgv.size()), mutableArgv.data());
+        const auto code = doctor::RunWithArguments(command, argc, argv);
         return !invoked && code != 0 ? 2 : code;
     } catch (const std::exception& error) {
         std::cerr << "ibmw doctor: error: " << error.what() << '\n';

@@ -75,36 +75,95 @@ ModuleDoctorOptions PrepareModuleCheck(const Invocation& invocation)
         .runtime = invocation.OptionValue("--runtime")};
 }
 
+namespace {
+struct ModuleReportMode {
+    bool report = false;
+    bool failedOnly = false;
+};
+
+void ReportSkip(ModuleCheckSummary& summary, bool failedOnly, const std::string& runtimeId, const char* reason)
+{
+    ++summary.skipped;
+    if (failedOnly) {
+        return;
+    }
+    std::cout << "[SKIP] module";
+    if (!runtimeId.empty()) {
+        std::cout << " runtime=" << std::quoted(runtimeId);
+    }
+    std::cout << '\n' << "  " << reason << '\n';
+}
+
+void ReportQueryError(ModuleCheckSummary& summary, const std::string& runtimeId, const char* reason)
+{
+    ++summary.query_errors;
+    std::cerr << "ibmw doctor module: error: ";
+    if (!runtimeId.empty()) {
+        std::cerr << "runtime " << std::quoted(runtimeId) << ": ";
+    }
+    std::cerr << reason << '\n';
+}
+
+const char* CountModuleResult(CheckStatus status, ModuleCheckSummary& summary)
+{
+    if (status == CheckStatus::kOk) {
+        ++summary.ok;
+        return "OK";
+    }
+    if (status == CheckStatus::kWarning) {
+        ++summary.warnings;
+        return "WARN";
+    }
+    ++summary.skipped;
+    return "SKIP";
+}
+
+void PrintModuleResults(const graph::RuntimeRegistration& runtime, const std::vector<ModuleCheckResult>& results,
+                        const ModuleReportMode& mode, ModuleCheckSummary& summary)
+{
+    for (const auto& result : results) {
+        const char* status = CountModuleResult(result.status, summary);
+        if (!mode.report && result.status != CheckStatus::kWarning &&
+            (result.status != CheckStatus::kSkipped || mode.failedOnly)) {
+            continue;
+        }
+        std::cout << '[' << status << "] module runtime=" << std::quoted(runtime.runtime_id) << " pid=" << runtime.pid
+                  << " module=" << std::quoted(result.module) << " kind=" << result.kind << " phase=" << result.phase;
+        if (mode.report) {
+            std::cout << " updated_at_unix_ms=" << result.updated_at_unix_ms;
+        }
+        std::cout << '\n' << "  " << result.message << '\n';
+    }
+}
+
+void CheckRuntimeModules(const graph::RuntimeRegistration& runtime, const ModuleReportMode& mode,
+                         ModuleCheckSummary& summary)
+{
+    try {
+        const auto snapshot = graph::RuntimeGraphAgentClient(runtime.control_socket).ListModuleLifecycle();
+        // Validate the complete response before printing any successful result.
+        const auto results = CheckModuleLifecycle(snapshot);
+        if (results.empty()) {
+            ReportSkip(summary, mode.failedOnly, runtime.runtime_id, "No module lifecycle records were returned.");
+        }
+        PrintModuleResults(runtime, results, mode, summary);
+    } catch (const std::exception& failure) {
+        ReportQueryError(summary, runtime.runtime_id, failure.what());
+    }
+}
+} // namespace
+
 ModuleCheckSummary RunModuleChecks(const ModuleDoctorOptions& options, const Invocation& invocation)
 {
     ModuleCheckSummary summary;
-    const bool report = invocation.HasOption("--report");
-    const bool failedOnly = invocation.HasOption("--report-failed");
-    const auto skip = [&summary, &failedOnly](const std::string& runtimeId, const char* reason) {
-        ++summary.skipped;
-        if (failedOnly) {
-            return;
-        }
-        std::cout << "[SKIP] module";
-        if (!runtimeId.empty()) {
-            std::cout << " runtime=" << std::quoted(runtimeId);
-        }
-        std::cout << '\n' << "  " << reason << '\n';
-    };
-    const auto error = [&summary](const std::string& runtimeId, const char* reason) {
-        ++summary.query_errors;
-        std::cerr << "ibmw doctor module: error: ";
-        if (!runtimeId.empty()) {
-            std::cerr << "runtime " << std::quoted(runtimeId) << ": ";
-        }
-        std::cerr << reason << '\n';
-    };
+    const ModuleReportMode mode{.report = invocation.HasOption("--report"),
+                                .failedOnly = invocation.HasOption("--report-failed")};
 
     std::vector<graph::RuntimeRegistration> runtimes;
     try {
         runtimes = graph::RuntimeRegistry(options.registry_path).InspectLocalRuntimes();
     } catch (const std::exception& failure) {
-        error({}, failure.what());
+        ReportQueryError(summary, {}, failure.what());
         PrintSummary(summary);
         return summary;
     }
@@ -114,48 +173,16 @@ ModuleCheckSummary RunModuleChecks(const ModuleDoctorOptions& options, const Inv
             continue;
         }
         found = true;
-        try {
-            const auto snapshot = graph::RuntimeGraphAgentClient(runtime.control_socket).ListModuleLifecycle();
-            // Validate the complete response before printing any successful result.
-            const auto results = CheckModuleLifecycle(snapshot);
-            if (results.empty()) {
-                skip(runtime.runtime_id, "No module lifecycle records were returned.");
-            }
-            for (const auto& result : results) {
-                const char* status = "SKIP";
-                if (result.status == CheckStatus::kOk) {
-                    ++summary.ok;
-                    status = "OK";
-                } else if (result.status == CheckStatus::kWarning) {
-                    ++summary.warnings;
-                    status = "WARN";
-                } else {
-                    ++summary.skipped;
-                }
-                if (!report && result.status != CheckStatus::kWarning &&
-                    (result.status != CheckStatus::kSkipped || failedOnly)) {
-                    continue;
-                }
-                std::cout << '[' << status << "] module runtime=" << std::quoted(runtime.runtime_id)
-                          << " pid=" << runtime.pid << " module=" << std::quoted(result.module)
-                          << " kind=" << result.kind << " phase=" << result.phase;
-                if (report) {
-                    std::cout << " updated_at_unix_ms=" << result.updated_at_unix_ms;
-                }
-                std::cout << '\n' << "  " << result.message << '\n';
-            }
-        } catch (const std::exception& failure) {
-            error(runtime.runtime_id, failure.what());
-        }
+        CheckRuntimeModules(runtime, mode, summary);
     }
     if (!found) {
         if (options.runtime.empty()) {
-            skip({}, "No live local runtimes were found in the selected registry.");
+            ReportSkip(summary, mode.failedOnly, {}, "No live local runtimes were found in the selected registry.");
         } else {
-            error(options.runtime, "Runtime was not found in the selected local registry.");
+            ReportQueryError(summary, options.runtime, "Runtime was not found in the selected local registry.");
         }
     }
-    if (report) {
+    if (mode.report) {
         std::cout << "Module scope: recorded initialization/start outcomes only, not current business health. "
                      "Records are in memory; queries require a serving Runtime Agent.\n";
     }

@@ -25,45 +25,39 @@ using extension::ModuleLifecyclePhase;
 using extension::ModuleLifecycleResult;
 using extension::ModuleLifecycleStatus;
 
+// App contexts have no start phase; a managed module starts only after a successful initialization.
+bool HasValidPhaseResults(const ModuleLifecycleStatus& item)
+{
+    if (item.kind == ModuleLifecycleKind::kAppContext) {
+        return item.start == ModuleLifecycleResult::kNotApplicable;
+    }
+    return item.start != ModuleLifecycleResult::kNotApplicable &&
+           (item.initialize == ModuleLifecycleResult::kSucceeded || item.start == ModuleLifecycleResult::kNotAttempted);
+}
+
+// A recorded failure must belong to a phase whose result is failed.
+bool HasValidFailure(const ModuleLifecycleStatus& item)
+{
+    if (!item.failure) {
+        return true;
+    }
+    if (item.failure->phase == ModuleLifecyclePhase::kInitialize) {
+        return item.initialize == ModuleLifecycleResult::kFailed;
+    }
+    if (item.failure->phase == ModuleLifecyclePhase::kStart) {
+        return item.start == ModuleLifecycleResult::kFailed;
+    }
+    return false;
+}
+
 void Validate(const ModuleLifecycleStatus& item)
 {
-    const auto invalid = [&item] {
+    const bool knownKind = item.kind == ModuleLifecycleKind::kManaged || item.kind == ModuleLifecycleKind::kAppContext;
+    const bool valid = !item.module_name.empty() && knownKind &&
+                       item.initialize != ModuleLifecycleResult::kNotApplicable && HasValidPhaseResults(item) &&
+                       HasValidFailure(item);
+    if (!valid) {
         throw std::invalid_argument("Invalid lifecycle record for module '" + item.module_name + "'.");
-    };
-    if (item.module_name.empty()) {
-        invalid();
-    }
-    if (item.kind != ModuleLifecycleKind::kManaged && item.kind != ModuleLifecycleKind::kAppContext) {
-        invalid();
-    }
-    if (item.initialize == ModuleLifecycleResult::kNotApplicable) {
-        invalid();
-    }
-    if (item.kind == ModuleLifecycleKind::kAppContext) {
-        if (item.start != ModuleLifecycleResult::kNotApplicable) {
-            invalid();
-        }
-    } else {
-        if (item.start == ModuleLifecycleResult::kNotApplicable) {
-            invalid();
-        }
-        if (item.initialize != ModuleLifecycleResult::kSucceeded &&
-            item.start != ModuleLifecycleResult::kNotAttempted) {
-            invalid();
-        }
-    }
-    if (item.failure) {
-        if (item.failure->phase == ModuleLifecyclePhase::kInitialize) {
-            if (item.initialize != ModuleLifecycleResult::kFailed) {
-                invalid();
-            }
-        } else if (item.failure->phase == ModuleLifecyclePhase::kStart) {
-            if (item.start != ModuleLifecycleResult::kFailed) {
-                invalid();
-            }
-        } else {
-            invalid();
-        }
     }
 }
 

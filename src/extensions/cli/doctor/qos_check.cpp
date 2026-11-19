@@ -185,6 +185,19 @@ struct View {
     std::string identity;
 };
 
+bool AnyPartitionMatches(const std::vector<std::string>& writers, const std::vector<std::string>& readers)
+{
+    for (const auto& writer : writers) {
+        for (const auto& reader : readers) {
+            if (fnmatch(writer.c_str(), reader.c_str(), FNM_NOESCAPE) == 0 ||
+                fnmatch(reader.c_str(), writer.c_str(), FNM_NOESCAPE) == 0) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 class Checks {
 public:
     Checks(std::vector<QosCheckResult>& results, const View& writer, const View* reader = nullptr)
@@ -287,6 +300,23 @@ public:
     {
         const auto history = Value(a_, "history");
         const auto depth = Integer(Value(a_, "depth"));
+        History(history);
+        Depth(history, depth);
+        Lifespan(publisher);
+        if (ros_) {
+            Add("avoid_ros_namespace_conventions", Status::kSkipped,
+                "Name-mapping option; endpoint names determine pairing, not equality of this flag.");
+            return;
+        }
+
+        Resources(history, depth);
+        OwnershipStrength(publisher);
+        LocalPolicies();
+    }
+
+private:
+    void History(const std::string& history)
+    {
         if (!a_.contains("history")) {
             Add("history", Status::kSkipped, "History is not advertised by this source.");
         } else if (!Rank(history, {"keep_last", "keep_all"})) {
@@ -294,6 +324,10 @@ public:
         } else {
             Add("history", Status::kOk, "Recognized endpoint policy; histories need not be equal across endpoints.");
         }
+    }
+
+    void Depth(const std::string& history, std::optional<int64_t> depth)
+    {
         if (history == "keep_all") {
             Add("depth", Status::kSkipped, "Depth does not constrain KEEP_ALL history.");
         } else if (history == "keep_last") {
@@ -305,6 +339,10 @@ public:
         } else {
             Add("depth", Status::kSkipped, "Cannot validate depth without an observed history policy.");
         }
+    }
+
+    void Lifespan(bool publisher)
+    {
         if (!publisher) {
             Add("lifespan", Status::kSkipped, "Lifespan controls writer sample expiration, not reader matching.");
         } else if (!a_.contains("lifespan")) {
@@ -313,13 +351,10 @@ public:
             Add("lifespan", Time(Value(a_, "lifespan"), ros_) ? Status::kOk : Status::kUnknown,
                 "Writer expiration setting only; actual expiration requires traffic observations.");
         }
-        if (ros_) {
-            Add("avoid_ros_namespace_conventions", Status::kSkipped,
-                "Name-mapping option; endpoint names determine pairing, not equality of this flag.");
-            return;
-        }
+    }
 
-        Resources(history, depth);
+    void OwnershipStrength(bool publisher)
+    {
         if (publisher && a_.contains("ownership_strength")) {
             const auto strength = Integer(Value(a_, "ownership_strength"));
             Add("ownership_strength",
@@ -329,7 +364,10 @@ public:
             Add("ownership_strength", Status::kSkipped,
                 "Writer selection policy; not a pair compatibility requirement.");
         }
+    }
 
+    void LocalPolicies()
+    {
         for (const char* policy : {"presentation", "destination_order", "latency_budget", "time_based_filter",
                                    "durability_service", "transport_priority"}) {
             Add(policy, Status::kSkipped,
@@ -351,7 +389,22 @@ public:
         }
     }
 
-private:
+    bool ResourceLimitsConsistent(int64_t samples, int64_t instances, int64_t perInstance, const std::string& history,
+                                  std::optional<int64_t> depth) const
+    {
+        const auto valid = [](int64_t value) { return value == -1 || (value > 0 && value <= INT32_MAX); };
+        bool ok = valid(samples) && valid(instances) && valid(perInstance);
+        if (ok && Value(a_, "topic_kind") == "keyed" && samples != -1) {
+            // Fast DDS enforces the aggregate allocation bound for keyed endpoints only.
+            // Each operand fits int32; their product safely fits int64.
+            ok &= instances != -1 && perInstance != -1 && instances * perInstance <= samples;
+        }
+        if (history == "keep_last" && depth) {
+            ok &= *depth > 0 && (perInstance == -1 || *depth <= perInstance);
+        }
+        return ok;
+    }
+
     void Resources(const std::string& history, std::optional<int64_t> depth)
     {
         const auto samples = Integer(Value(a_, "resource_limits.max_samples"));
@@ -365,16 +418,7 @@ private:
         if (!samples || !instances || !perInstance) {
             return Add("resource_limits", Status::kUnknown, "Incomplete or malformed resource limits.");
         }
-        const auto valid = [](int64_t value) { return value == -1 || (value > 0 && value <= INT32_MAX); };
-        bool ok = valid(*samples) && valid(*instances) && valid(*perInstance);
-        if (ok && Value(a_, "topic_kind") == "keyed" && *samples != -1) {
-            // Fast DDS enforces the aggregate allocation bound for keyed endpoints only.
-            // Each operand fits int32; their product safely fits int64.
-            ok &= *instances != -1 && *perInstance != -1 && *instances * *perInstance <= *samples;
-        }
-        if (history == "keep_last" && depth) {
-            ok &= *depth > 0 && (*perInstance == -1 || *depth <= *perInstance);
-        }
+        const bool ok = ResourceLimitsConsistent(*samples, *instances, *perInstance, history, depth);
         Add("resource_limits", ok ? Status::kOk : Status::kWarning,
             ok ? "Local history/resource limits are consistent."
                : "Local history depth and resource limits are inconsistent.");
@@ -393,12 +437,7 @@ private:
         } else if (b->empty()) {
             matched = std::find(a->begin(), a->end(), "") != a->end();
         } else {
-            for (const auto& writer : *a) {
-                for (const auto& reader : *b) {
-                    matched |= fnmatch(writer.c_str(), reader.c_str(), FNM_NOESCAPE) == 0 ||
-                               fnmatch(reader.c_str(), writer.c_str(), FNM_NOESCAPE) == 0;
-                }
-            }
+            matched = AnyPartitionMatches(*a, *b);
         }
         Add("partition", matched ? Status::kOk : Status::kWarning,
             matched ? "A partition matches." : "No partition matches; these endpoints will not match.");
@@ -441,56 +480,9 @@ private:
         const auto a = Value(a_, "type_information");
         const auto b = Value(b_, "type_information");
         if (a == "present" && b == "present") {
-            const auto profile = Value(a_, "dds_profile");
-            if ((profile != "fastdds2" && profile != "fastdds3") || Value(b_, "dds_profile") != profile) {
-                Add("type_consistency", Status::kUnknown,
-                    "Native type matching profile is missing or differs between endpoints.");
-                return;
-            }
-            bool comparable = false;
-            bool equal = false;
-            for (const auto* kind : {"type_complete", "type_minimal", "type_identifier"}) {
-                if (a_.contains(kind) && b_.contains(kind)) {
-                    if (!Fingerprint(a_.at(kind), profile == "fastdds3") ||
-                        !Fingerprint(b_.at(kind), profile == "fastdds3")) {
-                        Add("type_consistency", Status::kUnknown,
-                            "Malformed type fingerprint; structural compatibility cannot be determined.");
-                        return;
-                    }
-                    comparable = true;
-                    equal |= a_.at(kind) == b_.at(kind);
-                    // Fast DDS 2 prefers complete, then minimal, then legacy TypeIdentifier.
-                    // Fast DDS 3 accepts either identical complete or identical minimal information.
-                    if (Value(a_, "dds_profile") == "fastdds2") {
-                        break;
-                    }
-                }
-            }
-            const bool needsObjects = Value(a_, "dds_profile") == "fastdds2" && !equal;
-            Add("type_consistency",
-                !comparable || needsObjects ? Status::kUnknown
-                : equal                     ? Status::kOk
-                                            : Status::kWarning,
-                !comparable    ? "TypeObjects/identifiers were advertised but cannot be compared from this snapshot."
-                : needsObjects ? "Different identifiers require Fast DDS 2 TypeObject consistency checks; this "
-                                 "snapshot has only fingerprints."
-                : equal        ? "Advertised type identifiers agree (strict Fast DDS matching profile)."
-                               : "Advertised type identifiers differ under the strict Fast DDS matching profile.");
+            TypesFromInformation();
         } else if ((a == "none" || a == "present") && (b == "none" || b == "present")) {
-            const auto profile = Value(b_, "dds_profile");
-            const auto force = Rank(Value(b_, "type_consistency.force_type_validation"), {"false", "true"});
-            if (profile == "fastdds2" && !force) {
-                Add("type_consistency", Status::kUnknown, "Reader type-validation requirement was not observed.");
-            } else if (profile != "fastdds2" && profile != "fastdds3") {
-                Add("type_consistency", Status::kUnknown, "Native type matching profile is unavailable.");
-            } else {
-                const bool ok =
-                    !(profile == "fastdds2" && force == 1) && Type(*writer.endpoint) == Type(*reader.endpoint);
-                Add("type_consistency", ok ? Status::kOk : Status::kWarning,
-                    ok ? "Native name fallback applies because type information is absent; structural equality was not "
-                         "verified."
-                       : "Type validation cannot match: missing required type information or different type names.");
-            }
+            TypesFromNames(writer, reader);
         } else {
             Add("type_consistency", Status::kUnknown,
                 "Type information presence was not observed; names alone do not prove structural equality.");
@@ -503,6 +495,71 @@ private:
         }
     }
 
+    // Compares advertised fingerprints; returns false after reporting a malformed fingerprint.
+    bool CompareFingerprints(const std::string& profile, bool& comparable, bool& equal)
+    {
+        for (const auto* kind : {"type_complete", "type_minimal", "type_identifier"}) {
+            if (!a_.contains(kind) || !b_.contains(kind)) {
+                continue;
+            }
+            if (!Fingerprint(a_.at(kind), profile == "fastdds3") || !Fingerprint(b_.at(kind), profile == "fastdds3")) {
+                Add("type_consistency", Status::kUnknown,
+                    "Malformed type fingerprint; structural compatibility cannot be determined.");
+                return false;
+            }
+            comparable = true;
+            equal |= a_.at(kind) == b_.at(kind);
+            // Fast DDS 2 prefers complete, then minimal, then legacy TypeIdentifier.
+            // Fast DDS 3 accepts either identical complete or identical minimal information.
+            if (Value(a_, "dds_profile") == "fastdds2") {
+                break;
+            }
+        }
+        return true;
+    }
+
+    void TypesFromInformation()
+    {
+        const auto profile = Value(a_, "dds_profile");
+        if ((profile != "fastdds2" && profile != "fastdds3") || Value(b_, "dds_profile") != profile) {
+            Add("type_consistency", Status::kUnknown,
+                "Native type matching profile is missing or differs between endpoints.");
+            return;
+        }
+        bool comparable = false;
+        bool equal = false;
+        if (!CompareFingerprints(profile, comparable, equal)) {
+            return;
+        }
+        const bool needsObjects = Value(a_, "dds_profile") == "fastdds2" && !equal;
+        Add("type_consistency",
+            !comparable || needsObjects ? Status::kUnknown
+            : equal                     ? Status::kOk
+                                        : Status::kWarning,
+            !comparable    ? "TypeObjects/identifiers were advertised but cannot be compared from this snapshot."
+            : needsObjects ? "Different identifiers require Fast DDS 2 TypeObject consistency checks; this "
+                             "snapshot has only fingerprints."
+            : equal        ? "Advertised type identifiers agree (strict Fast DDS matching profile)."
+                           : "Advertised type identifiers differ under the strict Fast DDS matching profile.");
+    }
+
+    void TypesFromNames(const View& writer, const View& reader)
+    {
+        const auto profile = Value(b_, "dds_profile");
+        const auto force = Rank(Value(b_, "type_consistency.force_type_validation"), {"false", "true"});
+        if (profile == "fastdds2" && !force) {
+            Add("type_consistency", Status::kUnknown, "Reader type-validation requirement was not observed.");
+        } else if (profile != "fastdds2" && profile != "fastdds3") {
+            Add("type_consistency", Status::kUnknown, "Native type matching profile is unavailable.");
+        } else {
+            const bool ok = !(profile == "fastdds2" && force == 1) && Type(*writer.endpoint) == Type(*reader.endpoint);
+            Add("type_consistency", ok ? Status::kOk : Status::kWarning,
+                ok ? "Native name fallback applies because type information is absent; structural equality was not "
+                     "verified."
+                   : "Type validation cannot match: missing required type information or different type names.");
+        }
+    }
+
     std::vector<QosCheckResult>& results_;
     Policies empty_;
     const Policies& a_;
@@ -510,6 +567,142 @@ private:
     bool ros_;
     QosCheckResult base_;
 };
+
+void AddRegistryViews(const Endpoint& endpoint, size_t index, std::vector<View>& views)
+{
+    for (const auto* driver : {"dds", "ros2"}) {
+        const auto it = endpoint.driver_qos.find(driver);
+        if (it != endpoint.driver_qos.end()) {
+            views.push_back({&endpoint, &it->second.policies, driver, Identity(endpoint, index)});
+        } else if (std::find(endpoint.available_drivers.begin(), endpoint.available_drivers.end(), driver) !=
+                   endpoint.available_drivers.end()) {
+            static const Policies missing;
+            views.push_back({&endpoint, &missing, driver, Identity(endpoint, index)});
+        }
+    }
+}
+
+std::vector<View> CollectViews(const discovery::DiscoverySnapshot& snapshot,
+                               const discovery::DiscoverySourceStatus& source, bool includeHidden)
+{
+    std::vector<View> views;
+    std::set<std::tuple<std::string, std::string, Role>> seen;
+    for (size_t index = 0; index < snapshot.endpoints.size(); ++index) {
+        const auto& endpoint = snapshot.endpoints[index];
+        if (endpoint.source != source.source || (endpoint.hidden && !includeHidden)) {
+            continue;
+        }
+        if (!endpoint.endpoint_id.empty() &&
+            !seen.emplace(endpoint.participant_id, endpoint.endpoint_id, endpoint.role).second) {
+            continue;
+        }
+        if (source.source.backend == Backend::kRegistry) {
+            AddRegistryViews(endpoint, index, views);
+        } else if (source.source.backend == Backend::kDds || source.source.backend == Backend::kRos2) {
+            views.push_back({&endpoint, &endpoint.qos.policies,
+                             std::string(discovery::BackendName(source.source.backend)), Identity(endpoint, index)});
+        }
+    }
+    return views;
+}
+
+bool IsCandidatePair(const View& writer, const View& reader)
+{
+    if (reader.endpoint->role != Role::kSubscriber || writer.driver != reader.driver ||
+        Topic(*writer.endpoint) != Topic(*reader.endpoint) ||
+        writer.endpoint->topic_name.empty() != reader.endpoint->topic_name.empty()) {
+        return false;
+    }
+    return writer.driver != "ros2" || Type(*writer.endpoint) == Type(*reader.endpoint);
+}
+
+// Registry endpoints carry native domain/topic metadata; returns false when they are not a candidate pair.
+bool CheckRegistryPair(Checks& checks, const View& writer, const View& reader)
+{
+    const auto wd = Value(*writer.policies, "domain_id");
+    const auto rd = Value(*reader.policies, "domain_id");
+    if (Integer(wd) && Integer(rd) && wd != rd) {
+        checks.Add("domain_id", Status::kSkipped, "Different domains; these endpoints are not a candidate pair.");
+        return false;
+    }
+    if (!Integer(wd) || !Integer(rd)) {
+        checks.Add("domain_id", Status::kUnknown,
+                   "Registry lacks native domain metadata; subsequent results compare configuration only.");
+    }
+    const auto wt = Value(*writer.policies, "wire_topic_name");
+    const auto rt = Value(*reader.policies, "wire_topic_name");
+    if (writer.policies->contains("wire_topic_name") && reader.policies->contains("wire_topic_name") && wt != rt) {
+        checks.Add("wire_topic_name", Status::kSkipped,
+                   "Different native topic names; these endpoints are not a candidate pair.");
+        return false;
+    }
+    return true;
+}
+
+void CheckEndpointConfigurations(std::vector<QosCheckResult>& results, const std::vector<View>& views)
+{
+    for (const auto& view : views) {
+        Checks checks(results, view);
+        checks.EndpointConfiguration(view.endpoint->role == Role::kPublisher);
+        if (Topic(*view.endpoint).empty()) {
+            checks.Add("scope", Status::kUnknown, "Endpoint topic name is unavailable.");
+        }
+    }
+}
+
+size_t CheckWriterPairs(std::vector<QosCheckResult>& results, const discovery::DiscoverySourceStatus& source,
+                        const View& writer, const std::vector<View>& views)
+{
+    size_t pairs = 0;
+    for (const auto& reader : views) {
+        if (!IsCandidatePair(writer, reader)) {
+            continue;
+        }
+        Checks checks(results, writer, &reader);
+        if (source.source.backend == Backend::kRegistry && !CheckRegistryPair(checks, writer, reader)) {
+            continue;
+        }
+        ++pairs;
+        if (Type(*writer.endpoint).empty() || Type(*reader.endpoint).empty()) {
+            checks.Add("type_name", Status::kUnknown,
+                       "Endpoint type metadata is incomplete; policy comparisons alone cannot establish a "
+                       "compatible pair.");
+        }
+        checks.CommonPair();
+        if (writer.driver == "dds") {
+            checks.DdsPair(writer, reader);
+        }
+    }
+    return pairs;
+}
+
+void CheckSource(std::vector<QosCheckResult>& results, const discovery::DiscoverySnapshot& snapshot,
+                 const discovery::DiscoverySourceStatus& source, bool includeHidden)
+{
+    const std::vector<View> views = CollectViews(snapshot, source, includeHidden);
+    if (views.empty()) {
+        results.push_back(
+            {.source = source.source,
+             .policy = "scope",
+             .status = Status::kSkipped,
+             .message = "No DDS/ROS 2 endpoints in this source; other transports are outside QoS checks."});
+        return;
+    }
+    CheckEndpointConfigurations(results, views);
+    size_t pairs = 0;
+    for (const auto& writer : views) {
+        if (writer.endpoint->role != Role::kPublisher || Topic(*writer.endpoint).empty()) {
+            continue;
+        }
+        pairs += CheckWriterPairs(results, source, writer, views);
+    }
+    if (pairs == 0) {
+        results.push_back({.source = source.source,
+                           .policy = "pairing",
+                           .status = Status::kSkipped,
+                           .message = "No candidate publisher/subscriber pairs; endpoint configuration checks only."});
+    }
+}
 } // namespace
 
 std::vector<QosCheckResult> CheckQos(const discovery::DiscoverySnapshot& snapshot, bool includeHidden)
@@ -523,105 +716,7 @@ std::vector<QosCheckResult> CheckQos(const discovery::DiscoverySnapshot& snapsho
                                .message = "QoS check incomplete: " + source.message});
             continue;
         }
-        std::vector<View> views;
-        std::set<std::tuple<std::string, std::string, Role>> seen;
-        for (size_t index = 0; index < snapshot.endpoints.size(); ++index) {
-            const auto& endpoint = snapshot.endpoints[index];
-            if (endpoint.source != source.source || (endpoint.hidden && !includeHidden)) {
-                continue;
-            }
-            if (!endpoint.endpoint_id.empty() &&
-                !seen.emplace(endpoint.participant_id, endpoint.endpoint_id, endpoint.role).second) {
-                continue;
-            }
-            if (source.source.backend == Backend::kRegistry) {
-                for (const auto* driver : {"dds", "ros2"}) {
-                    const auto it = endpoint.driver_qos.find(driver);
-                    if (it != endpoint.driver_qos.end()) {
-                        views.push_back({&endpoint, &it->second.policies, driver, Identity(endpoint, index)});
-                    } else if (std::find(endpoint.available_drivers.begin(), endpoint.available_drivers.end(),
-                                         driver) != endpoint.available_drivers.end()) {
-                        static const Policies missing;
-                        views.push_back({&endpoint, &missing, driver, Identity(endpoint, index)});
-                    }
-                }
-            } else if (source.source.backend == Backend::kDds || source.source.backend == Backend::kRos2) {
-                views.push_back({&endpoint, &endpoint.qos.policies,
-                                 std::string(discovery::BackendName(source.source.backend)),
-                                 Identity(endpoint, index)});
-            }
-        }
-        if (views.empty()) {
-            results.push_back(
-                {.source = source.source,
-                 .policy = "scope",
-                 .status = Status::kSkipped,
-                 .message = "No DDS/ROS 2 endpoints in this source; other transports are outside QoS checks."});
-            continue;
-        }
-        for (const auto& view : views) {
-            Checks checks(results, view);
-            checks.EndpointConfiguration(view.endpoint->role == Role::kPublisher);
-            if (Topic(*view.endpoint).empty()) {
-                checks.Add("scope", Status::kUnknown, "Endpoint topic name is unavailable.");
-            }
-        }
-        size_t pairs = 0;
-        for (const auto& writer : views) {
-            if (writer.endpoint->role != Role::kPublisher || Topic(*writer.endpoint).empty()) {
-                continue;
-            }
-            for (const auto& reader : views) {
-                if (reader.endpoint->role != Role::kSubscriber || writer.driver != reader.driver ||
-                    Topic(*writer.endpoint) != Topic(*reader.endpoint) ||
-                    writer.endpoint->topic_name.empty() != reader.endpoint->topic_name.empty()) {
-                    continue;
-                }
-                if (writer.driver == "ros2" && Type(*writer.endpoint) != Type(*reader.endpoint)) {
-                    continue;
-                }
-                Checks checks(results, writer, &reader);
-                if (source.source.backend == Backend::kRegistry) {
-                    const auto wd = Value(*writer.policies, "domain_id");
-                    const auto rd = Value(*reader.policies, "domain_id");
-                    if (Integer(wd) && Integer(rd) && wd != rd) {
-                        checks.Add("domain_id", Status::kSkipped,
-                                   "Different domains; these endpoints are not a candidate pair.");
-                        continue;
-                    }
-                    if (!Integer(wd) || !Integer(rd)) {
-                        checks.Add(
-                            "domain_id", Status::kUnknown,
-                            "Registry lacks native domain metadata; subsequent results compare configuration only.");
-                    }
-                    const auto wt = Value(*writer.policies, "wire_topic_name");
-                    const auto rt = Value(*reader.policies, "wire_topic_name");
-                    if (writer.policies->contains("wire_topic_name") && reader.policies->contains("wire_topic_name") &&
-                        wt != rt) {
-                        checks.Add("wire_topic_name", Status::kSkipped,
-                                   "Different native topic names; these endpoints are not a candidate pair.");
-                        continue;
-                    }
-                }
-                ++pairs;
-                if (Type(*writer.endpoint).empty() || Type(*reader.endpoint).empty()) {
-                    checks.Add("type_name", Status::kUnknown,
-                               "Endpoint type metadata is incomplete; policy comparisons alone cannot establish a "
-                               "compatible pair.");
-                }
-                checks.CommonPair();
-                if (writer.driver == "dds") {
-                    checks.DdsPair(writer, reader);
-                }
-            }
-        }
-        if (pairs == 0) {
-            results.push_back(
-                {.source = source.source,
-                 .policy = "pairing",
-                 .status = Status::kSkipped,
-                 .message = "No candidate publisher/subscriber pairs; endpoint configuration checks only."});
-        }
+        CheckSource(results, snapshot, source, includeHidden);
     }
     if (snapshot.sources.empty()) {
         results.push_back(
