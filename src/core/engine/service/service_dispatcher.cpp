@@ -19,26 +19,8 @@
 
 namespace ibmw::runtime::core::service {
 
-void ServiceDispatcher::Initialize(YAML::Node optionsNode)
+std::vector<std::string> ServiceDispatcher::InitializeRpcDrivers()
 {
-    RegisterInProcessServiceDriver();
-    RegisterDebugLogFilter();
-
-    MW_REQUIRE(std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
-               "Service dispatcher can only be initialized once.");
-
-    if (optionsNode && !optionsNode.IsNull()) {
-        options_ = optionsNode.as<Options>();
-    }
-
-    service_catalog_ptr_ = std::make_unique<ServiceCatalog>();
-    service_catalog_ptr_->SetLogger(logger_ptr_);
-
-    service_driver_dispatcher_.SetLogger(logger_ptr_);
-    service_driver_dispatcher_.SetServiceCatalog(service_catalog_ptr_.get());
-    service_driver_dispatcher_.SetClientFrameworkAsyncRpcFilterBus(&client_filter_bus_);
-    service_driver_dispatcher_.SetServerFrameworkAsyncRpcFilterBus(&server_filter_bus_);
-
     std::vector<std::string> rpcDriverNameVec;
 
     // Initialize the specified driver according to the configuration
@@ -57,6 +39,11 @@ void ServiceDispatcher::Initialize(YAML::Node optionsNode)
         rpcDriverNameVec.emplace_back((*finditr)->Name());
     }
 
+    return rpcDriverNameVec;
+}
+
+void ServiceDispatcher::SetDispatchRules(const std::vector<std::string>& rpcDriverNameVec)
+{
     // Set rules
     std::vector<std::pair<std::string, std::vector<std::string>>> clientDriversRules;
     std::vector<std::pair<std::string, std::vector<std::string>>> clientFiltersRules;
@@ -87,6 +74,31 @@ void ServiceDispatcher::Initialize(YAML::Node optionsNode)
     }
     service_driver_dispatcher_.SetServersDriversRules(serverDriversRules);
     service_driver_dispatcher_.SetServersFiltersRules(serverFiltersRules);
+}
+
+void ServiceDispatcher::Initialize(YAML::Node optionsNode)
+{
+    RegisterInProcessServiceDriver();
+    RegisterDebugLogFilter();
+
+    MW_REQUIRE(std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
+               "Service dispatcher can only be initialized once.");
+
+    if (optionsNode && !optionsNode.IsNull()) {
+        options_ = optionsNode.as<Options>();
+    }
+
+    service_catalog_ptr_ = std::make_unique<ServiceCatalog>();
+    service_catalog_ptr_->SetLogger(logger_ptr_);
+
+    service_driver_dispatcher_.SetLogger(logger_ptr_);
+    service_driver_dispatcher_.SetServiceCatalog(service_catalog_ptr_.get());
+    service_driver_dispatcher_.SetClientFrameworkAsyncRpcFilterBus(&client_filter_bus_);
+    service_driver_dispatcher_.SetServerFrameworkAsyncRpcFilterBus(&server_filter_bus_);
+
+    const std::vector<std::string> rpcDriverNameVec = InitializeRpcDrivers();
+
+    SetDispatchRules(rpcDriverNameVec);
 
     // Initialize driver bus
     service_driver_dispatcher_.Initialize();
@@ -130,67 +142,48 @@ void ServiceDispatcher::Shutdown()
     get_executor_func_ = nullptr;
 }
 
+template <class IndexMap, class DriverInfo>
+std::vector<std::vector<std::string>> ServiceDispatcher::BuildFuncInfoTable(
+    const IndexMap& indexMap, const DriverInfo& driverInfo, const FrameworkAsyncRpcFilterBus& filterBus) const
+{
+    std::vector<std::vector<std::string>> infoTable = {{"func", "module", "drivers", "filters"}};
+
+    // Used to track entries with the same func_name
+    std::unordered_map<std::string_view, size_t> funcIndices;
+
+    for (const auto& indexItr : indexMap) {
+        auto funcName = indexItr.first;
+        auto driverItr = driverInfo.find(funcName);
+        MW_REQUIRE(driverItr != driverInfo.end(), "Invalid rpc catalog info.");
+
+        auto filterNameVec = filterBus.GetFilterNameVec(funcName);
+
+        for (const auto& item : indexItr.second) {
+            auto it = funcIndices.find(funcName);
+
+            if (it != funcIndices.end()) {
+                infoTable[it->second][1] += "\n" + item->info.module_name;
+            } else {
+                infoTable.push_back({std::string(funcName), item->info.module_name,
+                                     ibmw::common::util::JoinVec(driverItr->second, ","),
+                                     ibmw::common::util::JoinVec(filterNameVec, ",")});
+                funcIndices.emplace(funcName, infoTable.size() - 1);
+            }
+        }
+    }
+    return infoTable;
+}
+
 std::list<std::pair<std::string, std::string>> ServiceDispatcher::GenInitializationReport() const
 {
     MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
 
-    std::vector<std::vector<std::string>> clientInfoTable = {{"func", "module", "drivers", "filters"}};
-
-    const auto& clientDriverInfo = service_driver_dispatcher_.GetClientsDriverInfo();
-    const auto& clientIndexMap = service_catalog_ptr_->GetClientIndexMap();
-
-    // Used to track entries with the same func_name
-    std::unordered_map<std::string_view, size_t> clientFuncIndices;
-
-    for (const auto& clientIndexItr : clientIndexMap) {
-        auto funcName = clientIndexItr.first;
-        auto clientDriverItr = clientDriverInfo.find(funcName);
-        MW_REQUIRE(clientDriverItr != clientDriverInfo.end(), "Invalid rpc catalog info.");
-
-        auto filterNameVec = client_filter_bus_.GetFilterNameVec(funcName);
-
-        for (const auto& item : clientIndexItr.second) {
-            auto it = clientFuncIndices.find(funcName);
-
-            if (it != clientFuncIndices.end()) {
-                clientInfoTable[it->second][1] += "\n" + item->info.module_name;
-            } else {
-                clientInfoTable.push_back({std::string(funcName), item->info.module_name,
-                                           ibmw::common::util::JoinVec(clientDriverItr->second, ","),
-                                           ibmw::common::util::JoinVec(filterNameVec, ",")});
-                clientFuncIndices.emplace(funcName, clientInfoTable.size() - 1);
-            }
-        }
-    }
-
-    std::vector<std::vector<std::string>> serverInfoTable = {{"func", "module", "drivers", "filters"}};
-
-    const auto& serverDriverInfo = service_driver_dispatcher_.GetServersDriverInfo();
-    const auto& serverIndexMap = service_catalog_ptr_->GetServiceIndexMap();
-
-    // Used to track entries with the same func_name
-    std::unordered_map<std::string_view, size_t> serverFuncIndices;
-
-    for (const auto& serverIndexItr : serverIndexMap) {
-        auto funcName = serverIndexItr.first;
-        auto serverDriverItr = serverDriverInfo.find(funcName);
-        MW_REQUIRE(serverDriverItr != serverDriverInfo.end(), "Invalid rpc catalog info.");
-
-        auto filterNameVec = server_filter_bus_.GetFilterNameVec(funcName);
-
-        for (const auto& item : serverIndexItr.second) {
-            auto it = serverFuncIndices.find(funcName);
-
-            if (it != serverFuncIndices.end()) {
-                serverInfoTable[it->second][1] += "\n" + item->info.module_name;
-            } else {
-                serverInfoTable.push_back({std::string(funcName), item->info.module_name,
-                                           ibmw::common::util::JoinVec(serverDriverItr->second, ","),
-                                           ibmw::common::util::JoinVec(filterNameVec, ",")});
-                serverFuncIndices.emplace(funcName, serverInfoTable.size() - 1);
-            }
-        }
-    }
+    const auto clientInfoTable =
+        BuildFuncInfoTable(service_catalog_ptr_->GetClientIndexMap(), service_driver_dispatcher_.GetClientsDriverInfo(),
+                           client_filter_bus_);
+    const auto serverInfoTable =
+        BuildFuncInfoTable(service_catalog_ptr_->GetServiceIndexMap(),
+                           service_driver_dispatcher_.GetServersDriverInfo(), server_filter_bus_);
 
     std::vector<std::string> rpcDriverNameVec;
     rpcDriverNameVec.reserve(rpc_driver_vec_.size());

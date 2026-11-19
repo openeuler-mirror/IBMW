@@ -144,6 +144,12 @@ private:
     void FailCall(const std::shared_ptr<ClientCompletion>& completionPtr,
                   const std::shared_ptr<ServiceMessageFrame>& clientCallWrapperPtr) noexcept;
 
+    bool RegisterServiceFuncToDrivers(std::string_view funcName, const ServiceFuncWrapper& serviceFuncWrapperRef);
+    // Runs after the client filters: picks the driver and hands the call to it.
+    void DispatchCall(const std::shared_ptr<ServiceMessageFrame>& clientCallWrapperPtr);
+    void DispatchToAddr(const std::shared_ptr<ServiceMessageFrame>& clientCallWrapperPtr, std::string_view toAddr,
+                        const std::vector<ServiceDriver*>& driverPtrVec);
+    std::vector<ServiceDriver*> FindDriversByName(const std::vector<std::string>& enableDrivers);
     std::vector<ServiceDriver*> GetDriversByRules(
         std::string_view funcName, const std::vector<std::pair<std::string, std::vector<std::string>>>& rules);
 

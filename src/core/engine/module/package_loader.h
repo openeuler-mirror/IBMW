@@ -76,6 +76,10 @@ public:
 
 private:
     using CreateModuleFunc = const ibmw_module_base_t* (*)(ibmw_string_view_t);
+    ibmw_pkg_entry_v2_t ReadPkgEntry();
+    size_t ReadModuleNames(const ibmw_pkg_entry_v2_t& entry);
+    void SelectEnableOrDisable(const std::vector<std::string>& disableModules,
+                               const std::vector<std::string>& enableModules);
     void CreateModules(CreateModuleFunc createModuleFn, const std::vector<std::string>& disableModules,
                        const std::vector<std::string>& enableModules);
 

@@ -38,6 +38,20 @@ constexpr size_t PROC_STAT_COMMAND_END_LENGTH = 2;
 constexpr int PROC_STAT_FIRST_FIELD_AFTER_COMMAND = 3;
 constexpr int PROC_STAT_START_TIME_FIELD = 22;
 constexpr size_t MAX_TEMPORARY_FILE_ATTEMPTS = 64;
+std::optional<uint64_t> ParsePositiveTicks(const std::string& value)
+{
+    try {
+        size_t consumed = 0;
+        const auto result = std::stoull(value, &consumed);
+        if (consumed == value.size() && result > 0) {
+            return result;
+        }
+    } catch (...) {
+        // Not a number: treated as no value.
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 bool IsValidRuntimeId(std::string_view value) noexcept
@@ -176,16 +190,7 @@ std::optional<uint64_t> ReadProcessStartTimeTicks(int64_t pid)
             return std::nullopt;
         }
         if (field == PROC_STAT_START_TIME_FIELD) {
-            try {
-                size_t consumed = 0;
-                const auto result = std::stoull(value, &consumed);
-                if (consumed == value.size() && result > 0) {
-                    return result;
-                }
-            } catch (...) {
-                // Not a number: treated as no value.
-            }
-            return std::nullopt;
+            return ParsePositiveTicks(value);
         }
     }
     return std::nullopt;

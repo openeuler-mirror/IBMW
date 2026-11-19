@@ -84,83 +84,91 @@ void ParallelExecutor::Initialize(std::string_view name, YAML::Node optionsNode)
     MW_REQUIRE(options_.thread_num > 0, "Invalide tbb pool executor options, thread num is zero.");
 
     for (uint32_t ii = 0; ii < options_.thread_num; ++ii) {
-        threads_.emplace_back([this, ii] {
-            ++work_thread_num_;
-
-            tl_current_executor_ = this;
-
-            std::string threadname = name_;
-            if (options_.thread_num > 1) {
-                threadname = threadname + "." + std::to_string(ii);
-            }
-
-            try {
-                util::EnsureAltSignalStackForCurrentThread();
-                util::SetNameForCurrentThread(threadname);
-                util::BindCpuForCurrentThread(options_.thread_bind_cpu);
-                util::SetCpuSchedForCurrentThread(options_.thread_sched_policy);
-            } catch (const std::exception& e) {
-                MW_WARN("Set thread policy for tbb pool executor '{}' get exception, {}", Name(), e.what());
-            }
-
-            ibmw::executor::Task task;
-            while (true) {
-#if defined(IBMW_SELFDEV_CONCURRENT)
-                try {
-                    while (qu_.TryPop(task)) {
-                        task();
-                        --queue_task_num_;
-                    }
-                } catch (const std::exception& e) {
-                    MW_FATAL("Tbb pool executor '{}' run loop get exception, {}", Name(), e.what());
-                }
-
-                if (state_.load() == State::kShutdown) {
-                    break;
-                }
-
-                try {
-                    // Pop() returns false once Shutdown() aborted the queue.
-                    if (qu_.Pop(task)) {
-                        task();
-                        --queue_task_num_;
-                    }
-                } catch (const std::exception& e) {
-                    MW_FATAL("Tbb pool executor '{}' run loop get exception, {}", Name(), e.what());
-                }
-#else
-                try {
-                    while (qu_.try_pop(task)) {
-                        task();
-                        --queue_task_num_;
-                    }
-                } catch (const std::exception& e) {
-                    MW_FATAL("Tbb pool executor '{}' run loop get exception, {}", Name(), e.what());
-                }
-
-                if (state_.load() == State::kShutdown) {
-                    break;
-                }
-
-                try {
-                    qu_.pop(task);
-                    task();
-                    --queue_task_num_;
-                } catch (const tbb::user_abort& e) {
-                    // The task group was cancelled on shutdown; nothing is left to do.
-                } catch (const std::exception& e) {
-                    MW_FATAL("Tbb pool executor '{}' run loop get exception, {}", Name(), e.what());
-                }
-#endif
-            }
-
-            tl_current_executor_ = nullptr;
-
-            --work_thread_num_;
-        });
+        threads_.emplace_back([this, ii] { WorkerLoop(ii); });
     }
 
     optionsNode = options_;
+}
+
+void ParallelExecutor::WorkerLoop(uint32_t ii)
+{
+    ++work_thread_num_;
+
+    tl_current_executor_ = this;
+
+    std::string threadname = name_;
+    if (options_.thread_num > 1) {
+        threadname = threadname + "." + std::to_string(ii);
+    }
+
+    try {
+        util::EnsureAltSignalStackForCurrentThread();
+        util::SetNameForCurrentThread(threadname);
+        util::BindCpuForCurrentThread(options_.thread_bind_cpu);
+        util::SetCpuSchedForCurrentThread(options_.thread_sched_policy);
+    } catch (const std::exception& e) {
+        MW_WARN("Set thread policy for tbb pool executor '{}' get exception, {}", Name(), e.what());
+    }
+
+    RunTasks();
+
+    tl_current_executor_ = nullptr;
+
+    --work_thread_num_;
+}
+
+void ParallelExecutor::RunTasks()
+{
+    ibmw::executor::Task task;
+    while (true) {
+#if defined(IBMW_SELFDEV_CONCURRENT)
+        try {
+            while (qu_.TryPop(task)) {
+                task();
+                --queue_task_num_;
+            }
+        } catch (const std::exception& e) {
+            MW_FATAL("Tbb pool executor '{}' run loop get exception, {}", Name(), e.what());
+        }
+
+        if (state_.load() == State::kShutdown) {
+            break;
+        }
+
+        try {
+            // Pop() returns false once Shutdown() aborted the queue.
+            if (qu_.Pop(task)) {
+                task();
+                --queue_task_num_;
+            }
+        } catch (const std::exception& e) {
+            MW_FATAL("Tbb pool executor '{}' run loop get exception, {}", Name(), e.what());
+        }
+#else
+        try {
+            while (qu_.try_pop(task)) {
+                task();
+                --queue_task_num_;
+            }
+        } catch (const std::exception& e) {
+            MW_FATAL("Tbb pool executor '{}' run loop get exception, {}", Name(), e.what());
+        }
+
+        if (state_.load() == State::kShutdown) {
+            break;
+        }
+
+        try {
+            qu_.pop(task);
+            task();
+            --queue_task_num_;
+        } catch (const tbb::user_abort& e) {
+            // The task group was cancelled on shutdown; nothing is left to do.
+        } catch (const std::exception& e) {
+            MW_FATAL("Tbb pool executor '{}' run loop get exception, {}", Name(), e.what());
+        }
+#endif
+    }
 }
 
 void ParallelExecutor::Start()
@@ -200,12 +208,15 @@ void ParallelExecutor::Shutdown()
     ibmw::executor::Task task;
 #if defined(IBMW_SELFDEV_CONCURRENT)
     while (qu_.TryPop(task)) { // still drains after Abort()
-#else
-    while (qu_.try_pop(task)) {
-#endif
         task();
         --queue_task_num_;
     }
+#else
+    while (qu_.try_pop(task)) {
+        task();
+        --queue_task_num_;
+    }
+#endif
     tl_current_executor_ = prevExecutor;
 }
 

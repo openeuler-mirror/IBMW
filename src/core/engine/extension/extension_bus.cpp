@@ -67,6 +67,61 @@ struct convert<ibmw::runtime::core::extension::ExtensionBus::Options> {
 
 namespace ibmw::runtime::core::extension {
 
+EngineExtensionBase* ExtensionBus::LoadLibExtension(Options::ExtensionOptions& extensionOptions)
+{
+    // Loading extensions
+    auto extLoaderPtr = std::make_unique<ExtensionLoader>();
+    extLoaderPtr->SetLogger(logger_ptr_);
+    extLoaderPtr->LoadExtension(extensionOptions.path);
+
+    auto* extensionPtr = extLoaderPtr->GetExtension();
+
+    auto extName = extensionPtr->Name();
+
+    // Check the extension name. The extension is not initialized yet, so it
+    // can be destroyed and its lib unloaded instead of leaking both.
+    if (extName != extensionOptions.name) [[unlikely]] {
+        std::string gotName(extName);
+        extLoaderPtr->UnLoadExtension();
+        MW_THROW("Require extension name '{}', but get extension name '{}' in lib {}.", extensionOptions.name, gotName,
+                 extensionOptions.path);
+    }
+
+    extensionOptions.path = extLoaderPtr->GetDynamicLib().GetLibFullPath();
+
+    extension_loader_vec_.emplace_back(std::move(extLoaderPtr));
+    return extensionPtr;
+}
+
+void ExtensionBus::InitializeExtension(EngineExtensionBase* extensionPtr,
+                                       const Options::ExtensionOptions& extensionOptions)
+{
+    // Initialize the extension
+    bool ret = false;
+    const auto requiredRuntimeAbi = extensionPtr->RequiredRuntimeAbi();
+    MW_REQUIRE(requiredRuntimeAbi == 0 || requiredRuntimeAbi == ibmw::extension::kRuntimeAbiVersionV2,
+               "Extension '{}' requires Runtime ABI {}, but this Core supports {}. "
+               "Rebuild the extension with the matching Core headers.",
+               extensionOptions.name, requiredRuntimeAbi, ibmw::extension::kRuntimeAbiVersionV2);
+    if (requiredRuntimeAbi != 0) {
+        if (!runtime_v2_) {
+            runtime_v2_ = MakeExtensionRuntimeV2(*core_ptr_);
+        }
+        ret = extensionPtr->InitializeRuntime(runtime_v2_.get());
+    } else {
+        ret = extensionPtr->Initialize(core_ptr_);
+    }
+    if (!ret) [[unlikely]] {
+        // Let the extension release whatever it acquired before failing; it is
+        // not in used_extension_vec_, so Shutdown() below will not visit it.
+        extensionPtr->Shutdown();
+        MW_THROW("Init extension '{}' failed.", extensionOptions.name);
+    }
+
+    used_extension_vec_.emplace_back(extensionPtr);
+    MW_TRACE("Load extension '{}' succeeded.", extensionOptions.name);
+}
+
 void ExtensionBus::Initialize(YAML::Node optionsNode)
 {
     MW_REQUIRE(core_ptr_, "Ibmw core point is not set before ExtensionBus initialize.");
@@ -95,27 +150,7 @@ void ExtensionBus::Initialize(YAML::Node optionsNode)
         EngineExtensionBase* extensionPtr = nullptr;
 
         if (!extensionOptions.path.empty()) {
-            // Loading extensions
-            auto extLoaderPtr = std::make_unique<ExtensionLoader>();
-            extLoaderPtr->SetLogger(logger_ptr_);
-            extLoaderPtr->LoadExtension(extensionOptions.path);
-
-            extensionPtr = extLoaderPtr->GetExtension();
-
-            auto extName = extensionPtr->Name();
-
-            // Check the extension name. The extension is not initialized yet, so it
-            // can be destroyed and its lib unloaded instead of leaking both.
-            if (extName != extensionOptions.name) [[unlikely]] {
-                std::string gotName(extName);
-                extLoaderPtr->UnLoadExtension();
-                MW_THROW("Require extension name '{}', but get extension name '{}' in lib {}.", extensionOptions.name,
-                         gotName, extensionOptions.path);
-            }
-
-            extensionOptions.path = extLoaderPtr->GetDynamicLib().GetLibFullPath();
-
-            extension_loader_vec_.emplace_back(std::move(extLoaderPtr));
+            extensionPtr = LoadLibExtension(extensionOptions);
         } else {
             // Find in directly registered extensions
             auto finditr = std::find_if(
@@ -129,30 +164,7 @@ void ExtensionBus::Initialize(YAML::Node optionsNode)
             tmpRegisteredExtVec.erase(finditr);
         }
 
-        // Initialize the extension
-        bool ret = false;
-        const auto requiredRuntimeAbi = extensionPtr->RequiredRuntimeAbi();
-        MW_REQUIRE(requiredRuntimeAbi == 0 || requiredRuntimeAbi == ibmw::extension::kRuntimeAbiVersionV2,
-                   "Extension '{}' requires Runtime ABI {}, but this Core supports {}. "
-                   "Rebuild the extension with the matching Core headers.",
-                   extensionOptions.name, requiredRuntimeAbi, ibmw::extension::kRuntimeAbiVersionV2);
-        if (requiredRuntimeAbi != 0) {
-            if (!runtime_v2_) {
-                runtime_v2_ = MakeExtensionRuntimeV2(*core_ptr_);
-            }
-            ret = extensionPtr->InitializeRuntime(runtime_v2_.get());
-        } else {
-            ret = extensionPtr->Initialize(core_ptr_);
-        }
-        if (!ret) [[unlikely]] {
-            // Let the extension release whatever it acquired before failing; it is
-            // not in used_extension_vec_, so Shutdown() below will not visit it.
-            extensionPtr->Shutdown();
-            MW_THROW("Init extension '{}' failed.", extensionOptions.name);
-        }
-
-        used_extension_vec_.emplace_back(extensionPtr);
-        MW_TRACE("Load extension '{}' succeeded.", extensionOptions.name);
+        InitializeExtension(extensionPtr, extensionOptions);
     }
 
     if (!tmpRegisteredExtVec.empty()) {

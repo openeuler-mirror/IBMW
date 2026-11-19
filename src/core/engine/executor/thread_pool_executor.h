@@ -78,6 +78,10 @@ public:
     asio::io_context* IOCTX() { return io_ptr_.get(); }
 
 private:
+    void WorkerLoop(uint32_t ii);
+    template <class Timer>
+    void WaitTimer(const std::shared_ptr<Timer>& timerPtr, ibmw::executor::Task&& task);
+
     std::string name_;
     Options options_;
     std::atomic<State> state_ = State::kPreInit;

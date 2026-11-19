@@ -64,6 +64,9 @@ public:
     const std::vector<EngineExtensionBase*>& GetUsedExtension() const;
 
 private:
+    EngineExtensionBase* LoadLibExtension(Options::ExtensionOptions& extensionOptions);
+    void InitializeExtension(EngineExtensionBase* extensionPtr, const Options::ExtensionOptions& extensionOptions);
+
     Options options_;
 
     Engine* core_ptr_ = nullptr;

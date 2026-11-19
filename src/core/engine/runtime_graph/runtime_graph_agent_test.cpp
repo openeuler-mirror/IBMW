@@ -165,6 +165,17 @@ struct RawClient {
     int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
 };
 
+// Sends one byte every 250 ms for 3 s, so no single receive ever waits long.
+void DripSpaces(RawClient& stalled)
+{
+    for (int i = 0; i < 12 && stalled.fd >= 0; ++i) {
+        if (::send(stalled.fd, " ", 1, MSG_NOSIGNAL) != 1) {
+            return;
+        }
+        std::this_thread::sleep_for(250ms);
+    }
+}
+
 // COMM-026: one silent or slow client holds the serial agent for at most the
 // request deadline, not a socket timeout per received chunk.
 TEST_F(RuntimeGraphAgentTest, StalledClientsAreCutOffAtTheRequestDeadline)
@@ -178,14 +189,7 @@ TEST_F(RuntimeGraphAgentTest, StalledClientsAreCutOffAtTheRequestDeadline)
         RawClient stalled(path);
         std::thread sender;
         if (drip) {
-            sender = std::thread([&stalled] {
-                for (int i = 0; i < 12 && stalled.fd >= 0; ++i) {
-                    if (::send(stalled.fd, " ", 1, MSG_NOSIGNAL) != 1) {
-                        return;
-                    }
-                    std::this_thread::sleep_for(250ms);
-                }
-            });
+            sender = std::thread([&stalled] { DripSpaces(stalled); });
         }
         const auto start = std::chrono::steady_clock::now();
         const auto response = stalled.ReadResponse();

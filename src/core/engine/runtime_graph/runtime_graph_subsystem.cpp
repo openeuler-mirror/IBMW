@@ -101,6 +101,44 @@ bool IsHiddenTopic(std::string_view topic)
     return false;
 }
 
+std::string CurrentExecutableName()
+{
+    constexpr size_t executablePathBufferSize = 4096;
+    std::array<char, executablePathBufferSize> executableBuffer{};
+    const ssize_t executableSize = ::readlink("/proc/self/exe", executableBuffer.data(), executableBuffer.size() - 1);
+    return executableSize > 0
+               ? std::filesystem::path(std::string(executableBuffer.data(), static_cast<size_t>(executableSize)))
+                     .filename()
+                     .string()
+               : "ibmw";
+}
+
+TransportCaptureCapability ToCaptureCapability(const ibmw::extension::TransportCaptureCapabilityV1& advertised,
+                                               bool hasTypeSupportPackage)
+{
+    TransportCaptureCapability capability{.mode = "runtime_tap"};
+    capability.priority = advertised.priority;
+    capability.abi_version = advertised.abi_version;
+    const bool cachedSupported =
+        advertised.mode != ibmw::extension::CaptureMode::kCachedSerialized || hasTypeSupportPackage;
+    if (advertised.supports_topic && cachedSupported && !advertised.extension_name.empty() &&
+        !advertised.extension_path.empty() && !advertised.driver_options_yaml.empty()) {
+        capability.extension_name = advertised.extension_name;
+        capability.extension_path = advertised.extension_path;
+        capability.extension_options_yaml = advertised.extension_options_yaml;
+        capability.driver_options_yaml = advertised.driver_options_yaml;
+        capability.provider_instance_option = advertised.provider_instance_option;
+        capability.provider_clear_option = advertised.provider_clear_option;
+        capability.provider_strip_leading_slash_option = advertised.provider_strip_leading_slash_option;
+        if (advertised.mode == ibmw::extension::CaptureMode::kNativeSerialized) {
+            capability.mode = "native_serialized";
+        } else if (advertised.mode == ibmw::extension::CaptureMode::kCachedSerialized) {
+            capability.mode = "cached_serialized";
+        }
+    }
+    return capability;
+}
+
 } // namespace
 
 void RuntimeGraphSubsystem::Configure(Options options)
@@ -217,15 +255,7 @@ void RuntimeGraphSubsystem::SetStopPlaybackHandler(RuntimeGraphAgent::StopPlayba
 
 RuntimeRegistration RuntimeGraphSubsystem::BuildRegistration() const
 {
-    constexpr size_t executablePathBufferSize = 4096;
-    std::array<char, executablePathBufferSize> executableBuffer{};
-    const ssize_t executableSize = ::readlink("/proc/self/exe", executableBuffer.data(), executableBuffer.size() - 1);
-    const std::string executableName =
-        executableSize > 0
-            ? std::filesystem::path(std::string(executableBuffer.data(), static_cast<size_t>(executableSize)))
-                  .filename()
-                  .string()
-            : "ibmw";
+    const std::string executableName = CurrentExecutableName();
     RuntimeRegistration registration{.runtime_id = GenerateRuntimeId(options_.runtime_id, executableName)};
 
     MW_REQUIRE(engine_, "Runtime Graph Engine is not configured.");
@@ -240,26 +270,7 @@ RuntimeRegistration RuntimeGraphSubsystem::BuildRegistration() const
         const bool supportsTap = endpoint.published && options_.enabled && schema.has_value();
         std::map<std::string, TransportCaptureCapability> capabilities;
         for (const auto& [driver, advertised] : endpoint.capture_capabilities) {
-            TransportCaptureCapability capability{.mode = "runtime_tap"};
-            capability.priority = advertised.priority;
-            capability.abi_version = advertised.abi_version;
-            const bool cachedSupported =
-                advertised.mode != ibmw::extension::CaptureMode::kCachedSerialized || !typeSupportPackage.empty();
-            if (advertised.supports_topic && cachedSupported && !advertised.extension_name.empty() &&
-                !advertised.extension_path.empty() && !advertised.driver_options_yaml.empty()) {
-                capability.extension_name = advertised.extension_name;
-                capability.extension_path = advertised.extension_path;
-                capability.extension_options_yaml = advertised.extension_options_yaml;
-                capability.driver_options_yaml = advertised.driver_options_yaml;
-                capability.provider_instance_option = advertised.provider_instance_option;
-                capability.provider_clear_option = advertised.provider_clear_option;
-                capability.provider_strip_leading_slash_option = advertised.provider_strip_leading_slash_option;
-                if (advertised.mode == ibmw::extension::CaptureMode::kNativeSerialized) {
-                    capability.mode = "native_serialized";
-                } else if (advertised.mode == ibmw::extension::CaptureMode::kCachedSerialized) {
-                    capability.mode = "cached_serialized";
-                }
-            }
+            auto capability = ToCaptureCapability(advertised, !typeSupportPackage.empty());
             capabilities.emplace(driver, std::move(capability));
         }
         if (supportsTap) {

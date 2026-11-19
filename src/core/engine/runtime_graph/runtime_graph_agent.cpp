@@ -189,6 +189,23 @@ void RuntimeGraphAgent::SetListModuleLifecycleHandler(ListModuleLifecycleHandler
     list_module_lifecycle_handler_ = std::move(handler);
 }
 
+void RuntimeGraphAgent::BindControlSocket(const std::string& controlSocket)
+{
+    const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    MW_ASSERT(fd >= 0, "Failed to create Runtime Agent socket.");
+    server_fd_ = fd;
+    const auto address = MakeSocketAddress(controlSocket);
+    MW_ASSERT(::bind(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0,
+              "Failed to bind Runtime Agent socket '{}': {}.", controlSocket, std::strerror(errno));
+    std::filesystem::permissions(controlSocket,
+                                 std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
+                                 std::filesystem::perm_options::replace);
+    // Idle control traffic must not time out accept() and stop the service.
+    // Apply request I/O deadlines only to accepted sockets in Serve().
+    constexpr int listenBacklog = 16;
+    MW_ASSERT(::listen(fd, listenBacklog) == 0, "Failed to listen on Runtime Agent socket.");
+}
+
 void RuntimeGraphAgent::Initialize()
 {
     State expected = State::kCreated;
@@ -220,19 +237,7 @@ void RuntimeGraphAgent::Initialize()
                   "Runtime ID '{}' already has an active control socket.", registration.runtime_id);
         std::filesystem::remove(registration.control_socket);
         std::filesystem::remove(registration_path_);
-        const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-        MW_ASSERT(fd >= 0, "Failed to create Runtime Agent socket.");
-        server_fd_ = fd;
-        const auto address = MakeSocketAddress(registration.control_socket);
-        MW_ASSERT(::bind(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0,
-                  "Failed to bind Runtime Agent socket '{}': {}.", registration.control_socket, std::strerror(errno));
-        std::filesystem::permissions(registration.control_socket,
-                                     std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
-                                     std::filesystem::perm_options::replace);
-        // Idle control traffic must not time out accept() and stop the service.
-        // Apply request I/O deadlines only to accepted sockets in Serve().
-        constexpr int listenBacklog = 16;
-        MW_ASSERT(::listen(fd, listenBacklog) == 0, "Failed to listen on Runtime Agent socket.");
+        BindControlSocket(registration.control_socket);
         WriteRuntimeRegistration(registration, registration_path_);
     } catch (...) {
         const int fd = server_fd_.exchange(-1);
@@ -378,6 +383,65 @@ void RuntimeGraphAgent::HandleClient(int clientFd)
     SendAll(clientFd, responseData);
 }
 
+bool RuntimeGraphAgent::HandleQueryMethod(const std::string& method, const nlohmann::json& params,
+                                          nlohmann::json& result)
+{
+    if (method == "ListTopics") {
+        result = nlohmann::json::array();
+        for (const auto& topic : options_.registration.topics) {
+            result.push_back(TopicAdvertisementToJson(topic));
+        }
+        return true;
+    }
+    if (method == "ListModuleLifecycle") {
+        MW_ASSERT(list_module_lifecycle_handler_, "Runtime does not support ListModuleLifecycle.");
+        result = nlohmann::json::array();
+        for (const auto& status : list_module_lifecycle_handler_()) {
+            result.push_back(ModuleLifecycleStatusToJson(status));
+        }
+        return true;
+    }
+    if (method == "GetTopicDescriptor") {
+        result = TopicAdvertisementToJson(FindTopic(params));
+        return true;
+    }
+    return false;
+}
+
+bool RuntimeGraphAgent::HandleSessionMethod(const std::string& method, const nlohmann::json& params,
+                                            nlohmann::json& result)
+{
+    if (method == "StartTap") {
+        MW_ASSERT(start_tap_handler_, "Runtime does not support StartTap.");
+        const auto session = start_tap_handler_(FindTopic(params));
+        MW_ASSERT(!session.session_id.empty() && !session.stream_socket.empty(),
+                  "StartTap returned an invalid session.");
+        result = nlohmann::json{{"session_id", session.session_id}, {"stream_socket", session.stream_socket}};
+        return true;
+    }
+    if (method == "StopTap") {
+        MW_ASSERT(stop_tap_handler_, "Runtime does not support StopTap.");
+        const std::string sessionId = params.at("session_id").get<std::string>();
+        result = nlohmann::json{{"stopped", stop_tap_handler_(sessionId)}};
+        return true;
+    }
+    if (method == "StartPlayback") {
+        MW_ASSERT(start_playback_handler_, "Runtime does not support StartPlayback.");
+        const auto session = start_playback_handler_(FindTopic(params));
+        MW_ASSERT(!session.session_id.empty() && !session.stream_socket.empty(),
+                  "StartPlayback returned an invalid session.");
+        result = nlohmann::json{{"session_id", session.session_id}, {"stream_socket", session.stream_socket}};
+        return true;
+    }
+    if (method == "StopPlayback") {
+        MW_ASSERT(stop_playback_handler_, "Runtime does not support StopPlayback.");
+        const std::string sessionId = params.at("session_id").get<std::string>();
+        result = nlohmann::json{{"stopped", stop_playback_handler_(sessionId)}};
+        return true;
+    }
+    return false;
+}
+
 nlohmann::json RuntimeGraphAgent::HandleRequest(const nlohmann::json& request)
 {
     MW_ASSERT(request.value("protocol_version", 0u) == kRuntimeProtocolVersion,
@@ -387,40 +451,7 @@ nlohmann::json RuntimeGraphAgent::HandleRequest(const nlohmann::json& request)
     const auto params = request.value("params", nlohmann::json::object());
     nlohmann::json result;
 
-    if (method == "ListTopics") {
-        result = nlohmann::json::array();
-        for (const auto& topic : options_.registration.topics) {
-            result.push_back(TopicAdvertisementToJson(topic));
-        }
-    } else if (method == "ListModuleLifecycle") {
-        MW_ASSERT(list_module_lifecycle_handler_, "Runtime does not support ListModuleLifecycle.");
-        result = nlohmann::json::array();
-        for (const auto& status : list_module_lifecycle_handler_()) {
-            result.push_back(ModuleLifecycleStatusToJson(status));
-        }
-    } else if (method == "GetTopicDescriptor") {
-        result = TopicAdvertisementToJson(FindTopic(params));
-    } else if (method == "StartTap") {
-        MW_ASSERT(start_tap_handler_, "Runtime does not support StartTap.");
-        const auto session = start_tap_handler_(FindTopic(params));
-        MW_ASSERT(!session.session_id.empty() && !session.stream_socket.empty(),
-                  "StartTap returned an invalid session.");
-        result = nlohmann::json{{"session_id", session.session_id}, {"stream_socket", session.stream_socket}};
-    } else if (method == "StopTap") {
-        MW_ASSERT(stop_tap_handler_, "Runtime does not support StopTap.");
-        const std::string sessionId = params.at("session_id").get<std::string>();
-        result = nlohmann::json{{"stopped", stop_tap_handler_(sessionId)}};
-    } else if (method == "StartPlayback") {
-        MW_ASSERT(start_playback_handler_, "Runtime does not support StartPlayback.");
-        const auto session = start_playback_handler_(FindTopic(params));
-        MW_ASSERT(!session.session_id.empty() && !session.stream_socket.empty(),
-                  "StartPlayback returned an invalid session.");
-        result = nlohmann::json{{"session_id", session.session_id}, {"stream_socket", session.stream_socket}};
-    } else if (method == "StopPlayback") {
-        MW_ASSERT(stop_playback_handler_, "Runtime does not support StopPlayback.");
-        const std::string sessionId = params.at("session_id").get<std::string>();
-        result = nlohmann::json{{"stopped", stop_playback_handler_(sessionId)}};
-    } else {
+    if (!HandleQueryMethod(method, params, result) && !HandleSessionMethod(method, params, result)) {
         MW_ASSERT(false, "Unknown Runtime Agent method '{}'.", method);
     }
 

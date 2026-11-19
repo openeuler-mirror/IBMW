@@ -30,14 +30,8 @@ static constexpr const char* kOldPkgEntryFuncName = "IbmwPkgEntry";
 // a broken package from making the loader read far past its array.
 static constexpr size_t kMaxModulesPerPkg = 4096;
 
-void PackageLoader::LoadPkg(std::string_view pkgPath, const std::vector<std::string>& disableModules,
-                            const std::vector<std::string>& enableModules)
+ibmw_pkg_entry_v2_t PackageLoader::ReadPkgEntry()
 {
-    pkg_path_ = pkgPath;
-
-    MW_REQUIRE(dynamic_lib_.Load(pkg_path_), "Load dynamic lib failed, lib path {}, error info {}", pkg_path_,
-               ibmw::common::util::DynamicLib::GetErr());
-
     // pkg ABI: typed-slot dispatch via IbmwPkgEntryV2().
     auto* entrySym = dynamic_lib_.GetSymbol(kPkgEntryFuncName);
     if (entrySym == nullptr) {
@@ -48,7 +42,7 @@ void PackageLoader::LoadPkg(std::string_view pkgPath, const std::vector<std::str
     }
     MW_REQUIRE(entrySym != nullptr, "Cannot find symbol '{}' in lib {}.", kPkgEntryFuncName, pkg_path_);
 
-    auto entry = ((PkgEntryFunc)entrySym)();
+    ibmw_pkg_entry_v2_t entry = ((PkgEntryFunc)entrySym)();
     MW_REQUIRE(entry.abi_version == IBMW_PKG_ABI_VERSION_V2 && entry.struct_size >= sizeof(ibmw_pkg_entry_v2_t),
                "Lib {} has package ABI version {} with struct_size {}; expected version {} and size at least {}. "
                "Rebuild it against this IBMW.",
@@ -56,21 +50,17 @@ void PackageLoader::LoadPkg(std::string_view pkgPath, const std::vector<std::str
     MW_REQUIRE(entry.get_module_num != nullptr && entry.get_module_name_list != nullptr &&
                    entry.create_module != nullptr && entry.destroy_module != nullptr,
                "pkg ABI entry has null mandatory callbacks in lib {}.", pkg_path_);
+    return entry;
+}
 
-    auto* getModuleNumFn = entry.get_module_num;
-    auto* getModuleNameListFn = entry.get_module_name_list;
-    auto* createModuleFn = entry.create_module;
-    auto* destroyModuleFn = entry.destroy_module;
-    set_driver_slot_func_ = entry.set_driver_slot;
-
-    destroy_func_ = destroyModuleFn;
-
-    size_t moduleNum = getModuleNumFn();
+size_t PackageLoader::ReadModuleNames(const ibmw_pkg_entry_v2_t& entry)
+{
+    size_t moduleNum = entry.get_module_num();
     MW_REQUIRE(moduleNum > 0, "No module in lib {}.", pkg_path_);
     MW_REQUIRE(moduleNum <= kMaxModulesPerPkg, "Lib {} reports {} modules, at most {} are supported.", pkg_path_,
                moduleNum, kMaxModulesPerPkg);
 
-    const ibmw_string_view_t* moduleNameArray = getModuleNameListFn();
+    const ibmw_string_view_t* moduleNameArray = entry.get_module_name_list();
     MW_REQUIRE(moduleNameArray != nullptr, "Module name list is null in lib {}.", pkg_path_);
 
     // Check the module list
@@ -84,10 +74,12 @@ void PackageLoader::LoadPkg(std::string_view pkgPath, const std::vector<std::str
 
         module_name_vec_.emplace_back(moduleName);
     }
+    return moduleNum;
+}
 
-    // Loading module
-    loaded_module_name_vec_.reserve(moduleNum);
-
+void PackageLoader::SelectEnableOrDisable(const std::vector<std::string>& disableModules,
+                                          const std::vector<std::string>& enableModules)
+{
     // Before loading the module, check whether the enabled and disabled modules conflict (alarm only once)
     if (!disableModules.empty() && !enableModules.empty()) {
         MW_WARN(
@@ -101,6 +93,30 @@ void PackageLoader::LoadPkg(std::string_view pkgPath, const std::vector<std::str
     } else {
         enable_or_disable_for_pkg_ = EnableOrDisable::kUseNone;
     }
+}
+
+void PackageLoader::LoadPkg(std::string_view pkgPath, const std::vector<std::string>& disableModules,
+                            const std::vector<std::string>& enableModules)
+{
+    pkg_path_ = pkgPath;
+
+    MW_REQUIRE(dynamic_lib_.Load(pkg_path_), "Load dynamic lib failed, lib path {}, error info {}", pkg_path_,
+               ibmw::common::util::DynamicLib::GetErr());
+
+    const ibmw_pkg_entry_v2_t entry = ReadPkgEntry();
+
+    auto* createModuleFn = entry.create_module;
+    auto* destroyModuleFn = entry.destroy_module;
+    set_driver_slot_func_ = entry.set_driver_slot;
+
+    destroy_func_ = destroyModuleFn;
+
+    const size_t moduleNum = ReadModuleNames(entry);
+
+    // Loading module
+    loaded_module_name_vec_.reserve(moduleNum);
+
+    SelectEnableOrDisable(disableModules, enableModules);
 
     try {
         CreateModules(createModuleFn, disableModules, enableModules);

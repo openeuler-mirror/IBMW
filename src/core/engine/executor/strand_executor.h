@@ -70,6 +70,9 @@ public:
     const ibmw::common::util::LoggerWrapper& GetLogger() const { return *logger_ptr_; }
 
 private:
+    template <class Timer>
+    void WaitTimer(const std::shared_ptr<Timer>& timerPtr, ibmw::executor::Task&& task);
+
     std::string name_;
     Options options_;
     std::atomic<State> state_ = State::kPreInit;

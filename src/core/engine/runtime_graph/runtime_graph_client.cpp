@@ -41,6 +41,37 @@ sockaddr_un MakeSocketAddress(const std::string& path)
     return address;
 }
 
+void SendRequest(int fd, const std::string& request)
+{
+    size_t offset = 0;
+    while (offset < request.size()) {
+        const ssize_t written = ::send(fd, request.data() + offset, request.size() - offset, MSG_NOSIGNAL);
+        if (written < 0 && errno == EINTR) {
+            continue;
+        }
+        MW_ASSERT(written > 0, "Failed to send Runtime Agent request: {}.", std::strerror(errno));
+        offset += static_cast<size_t>(written);
+    }
+}
+
+// Reads until the first line break or the size limit.
+std::string ReceiveResponse(int fd)
+{
+    constexpr size_t recvBufferSize = 4096;
+    std::string responseData;
+    std::array<char, recvBufferSize> buffer{};
+    while (responseData.find('\n') == std::string::npos && responseData.size() < kRuntimeMaxControlMessage) {
+        const ssize_t received = ::recv(fd, buffer.data(), buffer.size(), 0);
+        if (received < 0 && errno == EINTR) {
+            continue;
+        }
+        MW_ASSERT(received >= 0, "Failed to receive Runtime Agent response: {}.", std::strerror(errno));
+        MW_ASSERT(received > 0, "Runtime Agent closed without a response.");
+        responseData.append(buffer.data(), static_cast<size_t>(received));
+    }
+    return responseData;
+}
+
 } // namespace
 
 std::vector<TopicAdvertisement> RuntimeGraphAgentClient::ListTopics() const
@@ -115,28 +146,8 @@ nlohmann::json RuntimeGraphAgentClient::Call(std::string_view method, nlohmann::
                                                {"params", std::move(params)}}
                                     .dump() +
                                 "\n";
-    size_t offset = 0;
-    while (offset < request.size()) {
-        const ssize_t written = ::send(fd, request.data() + offset, request.size() - offset, MSG_NOSIGNAL);
-        if (written < 0 && errno == EINTR) {
-            continue;
-        }
-        MW_ASSERT(written > 0, "Failed to send Runtime Agent request: {}.", std::strerror(errno));
-        offset += static_cast<size_t>(written);
-    }
-
-    constexpr size_t recvBufferSize = 4096;
-    std::string responseData;
-    std::array<char, recvBufferSize> buffer{};
-    while (responseData.find('\n') == std::string::npos && responseData.size() < kRuntimeMaxControlMessage) {
-        const ssize_t received = ::recv(fd, buffer.data(), buffer.size(), 0);
-        if (received < 0 && errno == EINTR) {
-            continue;
-        }
-        MW_ASSERT(received >= 0, "Failed to receive Runtime Agent response: {}.", std::strerror(errno));
-        MW_ASSERT(received > 0, "Runtime Agent closed without a response.");
-        responseData.append(buffer.data(), static_cast<size_t>(received));
-    }
+    SendRequest(fd, request);
+    const std::string responseData = ReceiveResponse(fd);
     MW_ASSERT(!responseData.empty() && responseData.size() < kRuntimeMaxControlMessage,
               "Invalid Runtime Agent response size.");
     const auto response = nlohmann::json::parse(responseData);

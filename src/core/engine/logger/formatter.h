@@ -50,118 +50,24 @@ public:
             size_t lastTextPos = 0;
 
             while (pos < pattern.length()) {
-                if (pattern[pos] == '%' && pos + 1 < pattern.length()) {
-                    // deal with normal text
-                    if (pos > 0 && pattern[pos - 1] != '%') {
-                        auto text = std::string_view(pattern.data() + lastTextPos, pos - lastTextPos);
-                        if (!text.empty()) {
-                            estimated_size_ += text.length();
-                            format_handlers_.emplace_back(
-                                [text = std::string(text)](auto&, std::string& buffer) { buffer.append(text); });
-                        }
-                    }
-
-                    // deal with format specifier
-                    switch (pattern[pos + 1]) {
-                        case 'c': // data and time (2024-03-15 14:30:45)
-                            estimated_size_ += DATE_TIME_WIDTH;
-                            format_handlers_.emplace_back(FormatTime);
-                            break;
-                        case 'Y': // year (2024)
-                            estimated_size_ += YEAR_WIDTH;
-                            format_handlers_.emplace_back(FormatYear);
-                            break;
-                        case 'm': // month (03)
-                            estimated_size_ += TWO_DIGIT_WIDTH;
-                            format_handlers_.emplace_back(FormatMonth);
-                            break;
-                        case 'd': // day (15)
-                            estimated_size_ += TWO_DIGIT_WIDTH;
-                            format_handlers_.emplace_back(FormatDay);
-                            break;
-                        case 'H': // hour (14)
-                            estimated_size_ += TWO_DIGIT_WIDTH;
-                            format_handlers_.emplace_back(FormatHour);
-                            break;
-                        case 'M': // minute (30)
-                            estimated_size_ += TWO_DIGIT_WIDTH;
-                            format_handlers_.emplace_back(FormatMinute);
-                            break;
-                        case 'S': // second (45)
-                            estimated_size_ += TWO_DIGIT_WIDTH;
-                            format_handlers_.emplace_back(FormatSecond);
-                            break;
-                        case 'D': // date only (2024-03-15)
-                            estimated_size_ += DATE_WIDTH;
-                            format_handlers_.emplace_back(FormatDate);
-                            break;
-                        case 'T': // clock only (14:30:45)
-                            estimated_size_ += CLOCK_WIDTH;
-                            format_handlers_.emplace_back(FormatClock);
-                            break;
-                        case 'f': // microseconds (123456)
-                            estimated_size_ += MICROSECONDS_WIDTH;
-                            format_handlers_.emplace_back(FormatMicroseconds);
-                            break;
-                        case 'A': // weekay (Sunday)
-                            estimated_size_ += WEEKDAY_MAX_WIDTH;
-                            format_handlers_.emplace_back(FormatWeekday);
-                            break;
-                        case 'a': // weekay-short (Sun)
-                            estimated_size_ += WEEKDAY_SHORT_WIDTH;
-                            format_handlers_.emplace_back(FormatWeekdayShort);
-                            break;
-                        case 'l': // log level (Info)
-                            estimated_size_ += LEVEL_WIDTH;
-                            format_handlers_.emplace_back(FormatLevel);
-                            break;
-                        case 't': // thread id (1234)
-                            estimated_size_ += THREAD_ID_WIDTH;
-                            format_handlers_.emplace_back(FormatThreadId);
-                            break;
-                        case 'n': // module name (test_module)
-                            estimated_size_ += NAME_ESTIMATED_WIDTH;
-                            format_handlers_.emplace_back(FormatModule);
-                            break;
-                        case 'G': // file name_short (test_module.cpp)
-                            estimated_size_ += NAME_ESTIMATED_WIDTH;
-                            format_handlers_.emplace_back(FormatFileShort);
-                            break;
-                        case 'g': // file name (/XX/YY/ZZ/test_module.cpp)
-                            estimated_size_ += FILE_PATH_ESTIMATED_WIDTH;
-                            format_handlers_.emplace_back(FormatFile);
-                            break;
-                        case 'R': // row number (20)
-                            estimated_size_ += LINE_NUMBER_WIDTH;
-                            format_handlers_.emplace_back(FormatLine);
-                            break;
-                        case 'F': // function name (TestFunc)
-                            estimated_size_ += NAME_ESTIMATED_WIDTH;
-                            format_handlers_.emplace_back(FormatFunction);
-                            break;
-                        case 'v': // message
-                            format_handlers_.emplace_back(FormatMessage);
-                            break;
-                        default:
-                            format_handlers_.emplace_back(
-                                [c = pattern[pos + 1]](const LogDataWrapper&, std::string& buffer) {
-                                    buffer.push_back(c);
-                                });
-                            break;
-                    }
-                    pos += SPECIFIER_LENGTH;
-                    lastTextPos = pos;
-                } else {
+                if (pattern[pos] != '%' || pos + 1 >= pattern.length()) {
                     ++pos;
+                    continue;
                 }
+                // deal with normal text
+                if (pos > 0 && pattern[pos - 1] != '%') {
+                    AddTextHandler(std::string_view(pattern.data() + lastTextPos, pos - lastTextPos));
+                }
+
+                // deal with format specifier
+                AddSpecifierHandler(pattern[pos + 1]);
+                pos += SPECIFIER_LENGTH;
+                lastTextPos = pos;
             }
 
             // deal with the last text
             if (lastTextPos < pattern.length()) {
-                std::string_view text(pattern.data() + lastTextPos, pattern.length() - lastTextPos);
-                estimated_size_ += text.length();
-                format_handlers_.emplace_back(
-                    [text = std::string(text)](const LogDataWrapper&, std::string& buffer) { buffer.append(text); });
+                AddTextHandler(std::string_view(pattern.data() + lastTextPos, pattern.length() - lastTextPos));
             }
         } catch (const std::exception& e) {
             throw ibmw::common::util::IbmwException("Error in LogFormatter::SetPattern: " + std::string(e.what()));
@@ -169,6 +75,57 @@ public:
     }
 
 private:
+    struct SpecifierHandler {
+        char specifier;
+        size_t estimated_width;
+        void (*handler)(const LogDataWrapper&, std::string&);
+    };
+
+    void AddTextHandler(std::string_view text)
+    {
+        if (text.empty()) {
+            return;
+        }
+        estimated_size_ += text.length();
+        format_handlers_.emplace_back(
+            [text = std::string(text)](const LogDataWrapper&, std::string& buffer) { buffer.append(text); });
+    }
+
+    void AddSpecifierHandler(char specifier)
+    {
+        static constexpr SpecifierHandler kHandlers[] = {
+            {'c', DATE_TIME_WIDTH, FormatTime},             // data and time (2024-03-15 14:30:45)
+            {'Y', YEAR_WIDTH, FormatYear},                  // year (2024)
+            {'m', TWO_DIGIT_WIDTH, FormatMonth},            // month (03)
+            {'d', TWO_DIGIT_WIDTH, FormatDay},              // day (15)
+            {'H', TWO_DIGIT_WIDTH, FormatHour},             // hour (14)
+            {'M', TWO_DIGIT_WIDTH, FormatMinute},           // minute (30)
+            {'S', TWO_DIGIT_WIDTH, FormatSecond},           // second (45)
+            {'D', DATE_WIDTH, FormatDate},                  // date only (2024-03-15)
+            {'T', CLOCK_WIDTH, FormatClock},                // clock only (14:30:45)
+            {'f', MICROSECONDS_WIDTH, FormatMicroseconds},  // microseconds (123456)
+            {'A', WEEKDAY_MAX_WIDTH, FormatWeekday},        // weekay (Sunday)
+            {'a', WEEKDAY_SHORT_WIDTH, FormatWeekdayShort}, // weekay-short (Sun)
+            {'l', LEVEL_WIDTH, FormatLevel},                // log level (Info)
+            {'t', THREAD_ID_WIDTH, FormatThreadId},         // thread id (1234)
+            {'n', NAME_ESTIMATED_WIDTH, FormatModule},      // module name (test_module)
+            {'G', NAME_ESTIMATED_WIDTH, FormatFileShort},   // file name_short (test_module.cpp)
+            {'g', FILE_PATH_ESTIMATED_WIDTH, FormatFile},   // file name (/XX/YY/ZZ/test_module.cpp)
+            {'R', LINE_NUMBER_WIDTH, FormatLine},           // row number (20)
+            {'F', NAME_ESTIMATED_WIDTH, FormatFunction},    // function name (TestFunc)
+            {'v', 0, FormatMessage},                        // message
+        };
+        for (const auto& entry : kHandlers) {
+            if (entry.specifier == specifier) {
+                estimated_size_ += entry.estimated_width;
+                format_handlers_.emplace_back(entry.handler);
+                return;
+            }
+        }
+        format_handlers_.emplace_back(
+            [c = specifier](const LogDataWrapper&, std::string& buffer) { buffer.push_back(c); });
+    }
+
     // format time
     static void FormatTime(const LogDataWrapper& data, std::string& buffer)
     {

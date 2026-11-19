@@ -93,6 +93,16 @@ public:
 private:
     void RegisterInProcessServiceDriver();
     void RegisterDebugLogFilter();
+    void DebugLogClientCall(const std::shared_ptr<ServiceMessageFrame>& ptr, FrameworkAsyncRpcHandle&& h);
+    void DebugLogServerCall(const std::shared_ptr<ServiceMessageFrame>& ptr, FrameworkAsyncRpcHandle&& h);
+    void LogClientCallResult(ServiceMessageFrame& frame, ibmw::rpc::Status status);
+    void LogServerCallResult(ServiceMessageFrame& frame, ibmw::rpc::Status status);
+    std::vector<std::string> InitializeRpcDrivers();
+    void SetDispatchRules(const std::vector<std::string>& rpcDriverNameVec);
+    // One row per func: the modules registering it, its drivers and its filters.
+    template <class IndexMap, class DriverInfo>
+    std::vector<std::vector<std::string>> BuildFuncInfoTable(const IndexMap& indexMap, const DriverInfo& driverInfo,
+                                                             const FrameworkAsyncRpcFilterBus& filterBus) const;
 
 private:
     Options options_;

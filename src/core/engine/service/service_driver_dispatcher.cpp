@@ -26,6 +26,24 @@ namespace ibmw::runtime::core::service {
 
 namespace {
 constexpr std::chrono::seconds DEFAULT_RPC_TIMEOUT{5};
+
+// Hands one server frame to the user service function; the frame callback answers the caller.
+void InvokeServiceFunc(ibmw::rpc::ServiceFunc& serviceFunc,
+                       const std::shared_ptr<ServiceMessageFrame>& invokeWrapperPtr)
+{
+    auto callback = std::move(invokeWrapperPtr->callback);
+    invokeWrapperPtr->callback = nullptr;
+    auto serviceCallback = std::make_shared<ibmw::rpc::ServiceCallback>(
+        [callback{std::move(callback)}](uint32_t status) { callback(ibmw::rpc::Status(status)); });
+
+    // set request id into context if available
+    auto& ctxRef = invokeWrapperPtr->ctx_ref;
+    ctxRef.SetMetaValue(IBMW_RPC_CONTEXT_KEY_RESPONSE_ID, ctxRef.GetMetaValue(IBMW_RPC_CONTEXT_KEY_REQUEST_ID));
+
+    serviceFunc(invokeWrapperPtr->ctx_ref.NativeHandle(), invokeWrapperPtr->req_ptr, invokeWrapperPtr->rsp_ptr,
+                serviceCallback->NativeHandle());
+}
+
 } // namespace
 
 void ServiceDriverDispatcher::Initialize()
@@ -174,18 +192,7 @@ bool ServiceDriverDispatcher::RegisterServiceFunc(RegisterServiceFuncAccessInfoW
             filterCollector.InvokeRpc(
                 [serviceFuncPtr =
                      serviceFuncSharedPtr.get()](const std::shared_ptr<ServiceMessageFrame>& invokeWrapperPtr) {
-                    auto callback = std::move(invokeWrapperPtr->callback);
-                    invokeWrapperPtr->callback = nullptr;
-                    auto serviceCallback = std::make_shared<ibmw::rpc::ServiceCallback>(
-                        [callback{std::move(callback)}](uint32_t status) { callback(ibmw::rpc::Status(status)); });
-
-                    // set request id into context if available
-                    auto& ctxRef = invokeWrapperPtr->ctx_ref;
-                    ctxRef.SetMetaValue(IBMW_RPC_CONTEXT_KEY_RESPONSE_ID,
-                                        ctxRef.GetMetaValue(IBMW_RPC_CONTEXT_KEY_REQUEST_ID));
-
-                    (*serviceFuncPtr)(invokeWrapperPtr->ctx_ref.NativeHandle(), invokeWrapperPtr->req_ptr,
-                                      invokeWrapperPtr->rsp_ptr, serviceCallback->NativeHandle());
+                    InvokeServiceFunc(*serviceFuncPtr, invokeWrapperPtr);
                 },
                 invokeWrapperPtr);
         };
@@ -196,6 +203,12 @@ bool ServiceDriverDispatcher::RegisterServiceFunc(RegisterServiceFuncAccessInfoW
         return false;
     }
 
+    return RegisterServiceFuncToDrivers(funcName, serviceFuncWrapperRef);
+}
+
+bool ServiceDriverDispatcher::RegisterServiceFuncToDrivers(std::string_view funcName,
+                                                           const ServiceFuncWrapper& serviceFuncWrapperRef)
+{
     auto driverItr = servers_driver_index_map_.find(funcName);
     if (driverItr == servers_driver_index_map_.end()) {
         auto driverPtrVec = GetDriversByRules(funcName, servers_drivers_rules_);
@@ -306,6 +319,69 @@ void ServiceDriverDispatcher::FailCall(const std::shared_ptr<ClientCompletion>& 
     }
 }
 
+void ServiceDriverDispatcher::DispatchToAddr(const std::shared_ptr<ServiceMessageFrame>& clientCallWrapperPtr,
+                                             std::string_view toAddr, const std::vector<ServiceDriver*>& driverPtrVec)
+{
+    std::string_view funcName = clientCallWrapperPtr->info.func_name;
+    // to_addr format: driver_name://url_str
+    MW_TRACE("Service call use the specified address '{}', func name '{}'.", toAddr, funcName);
+    auto pos = toAddr.find("://");
+    if (pos != std::string_view::npos) {
+        auto addrDriver = toAddr.substr(0, pos);
+
+        auto driverItr = rpc_driver_index_map_.find(addrDriver);
+        if (driverItr != rpc_driver_index_map_.end()) {
+            auto* driverPtr = driverItr->second;
+
+            if (std::find(driverPtrVec.begin(), driverPtrVec.end(), driverPtr) != driverPtrVec.end()) {
+                driverPtr->Call(clientCallWrapperPtr);
+                return;
+            }
+        }
+    }
+    MW_ERROR("Service call address '{}' is invalid, func name '{}'.", toAddr, funcName);
+    CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_INVALID_ADDR));
+}
+
+void ServiceDriverDispatcher::DispatchCall(const std::shared_ptr<ServiceMessageFrame>& clientCallWrapperPtr)
+{
+    // When timeout is not set, the default 5s timeout
+    if (clientCallWrapperPtr->ctx_ref.Timeout().count() == 0) {
+        clientCallWrapperPtr->ctx_ref.SetTimeout(DEFAULT_RPC_TIMEOUT);
+    }
+
+    std::string_view funcName = clientCallWrapperPtr->info.func_name;
+
+    auto findItr = clients_driver_index_map_.find(funcName);
+
+    if (findItr == clients_driver_index_map_.end()) [[unlikely]] {
+        MW_WARN("Service call found no driver to handle, func name '{}'.", funcName);
+        CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_NO_DRIVER_TO_HANDLE));
+        return;
+    }
+
+    const auto& driverPtrVec = findItr->second;
+
+    if (driverPtrVec.empty()) [[unlikely]] {
+        MW_WARN("Service call found no driver to handle, func name '{}'.", funcName);
+        CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_NO_DRIVER_TO_HANDLE));
+        return;
+    }
+
+    // If a driver is specified in ctx, the specified driver is used
+    std::string_view toAddr(clientCallWrapperPtr->ctx_ref.GetToAddr());
+    if (!toAddr.empty()) {
+        DispatchToAddr(clientCallWrapperPtr, toAddr, driverPtrVec);
+        return;
+    }
+
+    // Use the first driver of the configuration
+    auto& driver = *(driverPtrVec[0]);
+    MW_TRACE("Service call use driver '{}', func name '{}'.", driver.Name(), funcName);
+    clientCallWrapperPtr->ctx_ref.SetMetaValue(IBMW_RPC_CONTEXT_KEY_DRIVER, driver.Name());
+    driver.Call(clientCallWrapperPtr);
+}
+
 void ServiceDriverDispatcher::CallImpl(CallAccessInfoWrapper& wrapper, std::shared_ptr<ClientCompletion>& completionPtr,
                                        std::shared_ptr<ServiceMessageFrame>& clientCallWrapperPtr)
 {
@@ -363,58 +439,7 @@ void ServiceDriverDispatcher::CallImpl(CallAccessInfoWrapper& wrapper, std::shar
     // Initiate a call
     filterCollector.InvokeRpc(
         [this](const std::shared_ptr<ServiceMessageFrame>& clientCallWrapperPtr) {
-            // When timeout is not set, the default 5s timeout
-            if (clientCallWrapperPtr->ctx_ref.Timeout().count() == 0) {
-                clientCallWrapperPtr->ctx_ref.SetTimeout(DEFAULT_RPC_TIMEOUT);
-            }
-
-            std::string_view funcName = clientCallWrapperPtr->info.func_name;
-
-            auto findItr = clients_driver_index_map_.find(funcName);
-
-            if (findItr == clients_driver_index_map_.end()) [[unlikely]] {
-                MW_WARN("Service call found no driver to handle, func name '{}'.", funcName);
-                CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_NO_DRIVER_TO_HANDLE));
-                return;
-            }
-
-            const auto& driverPtrVec = findItr->second;
-
-            if (driverPtrVec.empty()) [[unlikely]] {
-                MW_WARN("Service call found no driver to handle, func name '{}'.", funcName);
-                CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_NO_DRIVER_TO_HANDLE));
-                return;
-            }
-
-            // If a driver is specified in ctx, the specified driver is used
-            std::string_view toAddr(clientCallWrapperPtr->ctx_ref.GetToAddr());
-            if (!toAddr.empty()) {
-                // to_addr format: driver_name://url_str
-                MW_TRACE("Service call use the specified address '{}', func name '{}'.", toAddr, funcName);
-                auto pos = toAddr.find("://");
-                if (pos != std::string_view::npos) {
-                    auto addrDriver = toAddr.substr(0, pos);
-
-                    auto driverItr = rpc_driver_index_map_.find(addrDriver);
-                    if (driverItr != rpc_driver_index_map_.end()) {
-                        auto* driverPtr = driverItr->second;
-
-                        if (std::find(driverPtrVec.begin(), driverPtrVec.end(), driverPtr) != driverPtrVec.end()) {
-                            driverPtr->Call(clientCallWrapperPtr);
-                            return;
-                        }
-                    }
-                }
-                MW_ERROR("Service call address '{}' is invalid, func name '{}'.", toAddr, funcName);
-                CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_INVALID_ADDR));
-                return;
-            }
-
-            // Use the first driver of the configuration
-            auto& driver = *(driverPtrVec[0]);
-            MW_TRACE("Service call use driver '{}', func name '{}'.", driver.Name(), funcName);
-            clientCallWrapperPtr->ctx_ref.SetMetaValue(IBMW_RPC_CONTEXT_KEY_DRIVER, driver.Name());
-            driver.Call(clientCallWrapperPtr);
+            DispatchCall(clientCallWrapperPtr);
         },
         clientCallWrapperPtr);
 }
@@ -450,6 +475,26 @@ ServiceDriverDispatcher::FuncDriverInfoMap ServiceDriverDispatcher::GetServersDr
     return result;
 }
 
+std::vector<ServiceDriver*> ServiceDriverDispatcher::FindDriversByName(const std::vector<std::string>& enableDrivers)
+{
+    std::vector<ServiceDriver*> driverPtrVec;
+
+    for (const auto& driverName : enableDrivers) {
+        auto itr = std::find_if(
+            rpc_driver_index_vec_.begin(), rpc_driver_index_vec_.end(),
+            [&driverName](const ServiceDriver* driverPtr) -> bool { return driverPtr->Name() == driverName; });
+
+        if (itr == rpc_driver_index_vec_.end()) [[unlikely]] {
+            MW_WARN("Can not find '{}' in driver list.", driverName);
+            continue;
+        }
+
+        driverPtrVec.emplace_back(*itr);
+    }
+
+    return driverPtrVec;
+}
+
 std::vector<ServiceDriver*> ServiceDriverDispatcher::GetDriversByRules(
     std::string_view funcName, const std::vector<std::pair<std::string, std::vector<std::string>>>& rules)
 {
@@ -459,23 +504,7 @@ std::vector<ServiceDriver*> ServiceDriverDispatcher::GetDriversByRules(
 
         try {
             if (std::regex_match(funcName.begin(), funcName.end(), std::regex(funcRegex, std::regex::ECMAScript))) {
-                std::vector<ServiceDriver*> driverPtrVec;
-
-                for (const auto& driverName : enableDrivers) {
-                    auto itr = std::find_if(rpc_driver_index_vec_.begin(), rpc_driver_index_vec_.end(),
-                                            [&driverName](const ServiceDriver* driverPtr) -> bool {
-                                                return driverPtr->Name() == driverName;
-                                            });
-
-                    if (itr == rpc_driver_index_vec_.end()) [[unlikely]] {
-                        MW_WARN("Can not find '{}' in driver list.", driverName);
-                        continue;
-                    }
-
-                    driverPtrVec.emplace_back(*itr);
-                }
-
-                return driverPtrVec;
+                return FindDriversByName(enableDrivers);
             }
         } catch (const std::exception& e) {
             MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}", funcRegex, funcName, e.what());

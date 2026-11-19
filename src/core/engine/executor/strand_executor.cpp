@@ -125,6 +125,28 @@ std::chrono::system_clock::time_point StrandExecutor::Now() const noexcept
     return std::chrono::system_clock::now();
 }
 
+template <class Timer>
+void StrandExecutor::WaitTimer(const std::shared_ptr<Timer>& timerPtr, ibmw::executor::Task&& task)
+{
+    timerPtr->async_wait([this, timerPtr, task{std::move(task)}](asio::error_code ec) {
+        if (ec) [[unlikely]] {
+            MW_ERROR("Serial queue executor '{}' timer get err, code '{}', msg: {}", Name(), ec.value(), ec.message());
+            return;
+        }
+
+        auto diffTime = Timer::clock_type::now() - timerPtr->expiry();
+        if (options_.timeout_alarm_interval_ms >= 0 && diffTime > options_.timeout_alarm_threshold_us) [[unlikely]] {
+            MW_WARN_INTERVAL(static_cast<uint64_t>(options_.timeout_alarm_interval_ms),
+                             "Serial queue executor '{}' timer delay too much, error time value '{}', require '{}'. "
+                             "Perhaps the CPU load is too high",
+                             Name(), std::chrono::duration_cast<std::chrono::microseconds>(diffTime),
+                             options_.timeout_alarm_threshold_us);
+        }
+
+        task();
+    });
+}
+
 void StrandExecutor::DispatchAt(std::chrono::system_clock::time_point tp, ibmw::executor::Task&& task) noexcept
 {
     if (state_.load() != State::kInit && state_.load() != State::kStart) [[unlikely]] {
@@ -136,50 +158,11 @@ void StrandExecutor::DispatchAt(std::chrono::system_clock::time_point tp, ibmw::
         if (!options_.use_system_clock) {
             auto timerPtr = std::make_shared<asio::steady_timer>(*strand_ptr_);
             timerPtr->expires_after(tp - Now());
-            timerPtr->async_wait([this, timerPtr, task{std::move(task)}](asio::error_code ec) {
-                if (ec) [[unlikely]] {
-                    MW_ERROR("Serial queue executor '{}' timer get err, code '{}', msg: {}", Name(), ec.value(),
-                             ec.message());
-                    return;
-                }
-
-                auto diffTime = std::chrono::steady_clock::now() - timerPtr->expiry();
-                if (options_.timeout_alarm_interval_ms >= 0 && diffTime > options_.timeout_alarm_threshold_us)
-                    [[unlikely]] {
-                    MW_WARN_INTERVAL(
-                        static_cast<uint64_t>(options_.timeout_alarm_interval_ms),
-                        "Serial queue executor '{}' timer delay too much, error time value '{}', require '{}'. "
-                        "Perhaps the CPU load is too high",
-                        Name(), std::chrono::duration_cast<std::chrono::microseconds>(diffTime),
-                        options_.timeout_alarm_threshold_us);
-                }
-
-                task();
-            });
+            WaitTimer(timerPtr, std::move(task));
         } else {
             auto timerPtr = std::make_shared<asio::system_timer>(*strand_ptr_);
             timerPtr->expires_at(tp);
-            timerPtr->async_wait([this, timerPtr, task{std::move(task)}](asio::error_code ec) {
-                if (ec) [[unlikely]] {
-                    MW_ERROR("Serial queue executor '{}' timer get err, code '{}', msg: {}", Name(), ec.value(),
-                             ec.message());
-                    return;
-                }
-
-                auto diffTime = std::chrono::system_clock::now() - timerPtr->expiry();
-
-                if (options_.timeout_alarm_interval_ms >= 0 && diffTime > options_.timeout_alarm_threshold_us)
-                    [[unlikely]] {
-                    MW_WARN_INTERVAL(
-                        static_cast<uint64_t>(options_.timeout_alarm_interval_ms),
-                        "Serial queue executor '{}' timer delay too much, error time value '{}', require '{}'. "
-                        "Perhaps the CPU load is too high",
-                        Name(), std::chrono::duration_cast<std::chrono::microseconds>(diffTime),
-                        options_.timeout_alarm_threshold_us);
-                }
-
-                task();
-            });
+            WaitTimer(timerPtr, std::move(task));
         }
     } catch (const std::exception& e) {
         MW_ERROR("Serial queue executor '{}' execute Task get exception: {}", name_, e.what());

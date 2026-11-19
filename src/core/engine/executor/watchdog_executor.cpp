@@ -83,66 +83,69 @@ void WatchdogExecutor::Initialize(YAML::Node optionsNode)
     queue_threshold_ = options_.queue_threshold;
     queue_warn_threshold_ = queue_threshold_ * queueWarnRatio;
 
-    thread_ptr_ = std::make_unique<std::thread>([this]() {
-        thread_id_.store(std::this_thread::get_id(), std::memory_order_relaxed);
-
-        try {
-            util::EnsureAltSignalStackForCurrentThread();
-            util::SetNameForCurrentThread(name_);
-            util::BindCpuForCurrentThread(options_.thread_bind_cpu);
-            util::SetCpuSchedForCurrentThread(options_.thread_sched_policy);
-        } catch (const std::exception& e) {
-            MW_WARN("Set thread policy for watchdog executor '{}' get exception, {}", Name(), e.what());
-        }
-
-        while (state_.load() != State::kShutdown) {
-            // Multi-producer-single-consumer optimization
-            std::queue<ibmw::executor::Task> tmpQueue;
-
-            {
-                std::unique_lock<std::mutex> lck(mutex_);
-                cond_.wait(lck, [this] { return !queue_.empty() || state_.load() == State::kShutdown; });
-                queue_.swap(tmpQueue);
-            }
-
-            while (!tmpQueue.empty()) {
-                auto& task = tmpQueue.front();
-
-                try {
-                    task();
-                    --queue_task_num_;
-                } catch (const std::exception& e) {
-                    MW_FATAL("Watchdog executor run task get exception, {}", e.what());
-                }
-
-                tmpQueue.pop();
-            }
-        }
-
-        // Drain what was queued before shutdown. Dispatch re-checks the state under
-        // mutex_, so once this swap observes an empty queue nothing else can enter.
-        while (true) {
-            std::queue<ibmw::executor::Task> tmpQueue;
-            {
-                std::unique_lock<std::mutex> lck(mutex_);
-                if (queue_.empty()) {
-                    break;
-                }
-                queue_.swap(tmpQueue);
-            }
-            while (!tmpQueue.empty()) {
-                tmpQueue.front()();
-                --queue_task_num_;
-                tmpQueue.pop();
-            }
-        }
-
-        thread_id_.store(std::thread::id{}, std::memory_order_relaxed);
-    });
+    thread_ptr_ = std::make_unique<std::thread>([this]() { WorkerLoop(); });
 
     optionsNode = options_;
 
     MW_INFO("[Watchdog] initialized");
+}
+
+void WatchdogExecutor::WorkerLoop()
+{
+    thread_id_.store(std::this_thread::get_id(), std::memory_order_relaxed);
+
+    try {
+        util::EnsureAltSignalStackForCurrentThread();
+        util::SetNameForCurrentThread(name_);
+        util::BindCpuForCurrentThread(options_.thread_bind_cpu);
+        util::SetCpuSchedForCurrentThread(options_.thread_sched_policy);
+    } catch (const std::exception& e) {
+        MW_WARN("Set thread policy for watchdog executor '{}' get exception, {}", Name(), e.what());
+    }
+
+    while (state_.load() != State::kShutdown) {
+        // Multi-producer-single-consumer optimization
+        std::queue<ibmw::executor::Task> tmpQueue;
+
+        {
+            std::unique_lock<std::mutex> lck(mutex_);
+            cond_.wait(lck, [this] { return !queue_.empty() || state_.load() == State::kShutdown; });
+            queue_.swap(tmpQueue);
+        }
+
+        while (!tmpQueue.empty()) {
+            auto& task = tmpQueue.front();
+
+            try {
+                task();
+                --queue_task_num_;
+            } catch (const std::exception& e) {
+                MW_FATAL("Watchdog executor run task get exception, {}", e.what());
+            }
+
+            tmpQueue.pop();
+        }
+    }
+
+    // Drain what was queued before shutdown. Dispatch re-checks the state under
+    // mutex_, so once this swap observes an empty queue nothing else can enter.
+    while (true) {
+        std::queue<ibmw::executor::Task> tmpQueue;
+        {
+            std::unique_lock<std::mutex> lck(mutex_);
+            if (queue_.empty()) {
+                break;
+            }
+            queue_.swap(tmpQueue);
+        }
+        while (!tmpQueue.empty()) {
+            tmpQueue.front()();
+            --queue_task_num_;
+            tmpQueue.pop();
+        }
+    }
+
+    thread_id_.store(std::thread::id{}, std::memory_order_relaxed);
 }
 
 void WatchdogExecutor::Start()

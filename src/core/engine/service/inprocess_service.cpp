@@ -138,30 +138,286 @@ bool InProcessServiceDriver::RegisterClientFunc(const ClientFuncWrapper& clientF
     }
 }
 
+std::optional<uint32_t> InProcessServiceDriver::ResolveServiceTarget(const ServiceMessageFrame& clientCall,
+                                                                     std::string_view& servicePkgPath,
+                                                                     std::string_view& serviceModuleName)
+{
+    auto toAddr = clientCall.ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_TO_ADDR);
+
+    // url: local://rpc/func_name?pkg_path=xxxx&module_name=yyyy
+    if (!toAddr.empty()) {
+        namespace util = ibmw::common::util;
+        auto url = util::ParseUrl<std::string_view>(toAddr);
+        if (url) {
+            if (url->protocol != Name()) [[unlikely]] {
+                MW_WARN("Invalid addr: {}", toAddr);
+                return IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR;
+            }
+            servicePkgPath = util::GetValueFromStrKV(url->query, "pkg_path");
+            serviceModuleName = util::GetValueFromStrKV(url->query, "module_name");
+        }
+    }
+
+    const auto& clientInfo = clientCall.info;
+
+    // Find qualified conditions in the local service catalog
+    auto serviceFuncRegisterIndexFindFuncItr = service_func_register_index_.find(clientInfo.func_name);
+    if (serviceFuncRegisterIndexFindFuncItr == service_func_register_index_.end()) [[unlikely]] {
+        MW_ERROR("Service func '{}' is not registered in local service driver.", clientInfo.func_name);
+        return IBMW_RPC_STATUS_SVR_NOT_FOUND;
+    }
+
+    if (servicePkgPath.empty()) {
+        return SelectServiceModule(serviceFuncRegisterIndexFindFuncItr->second, clientInfo.func_name, toAddr,
+                                   servicePkgPath, serviceModuleName);
+    }
+    return CheckServicePkg(serviceFuncRegisterIndexFindFuncItr->second, clientInfo.func_name, toAddr, servicePkgPath,
+                           serviceModuleName);
+}
+
+std::optional<uint32_t> InProcessServiceDriver::SelectServiceModule(const ServiceFuncIndexMap::mapped_type& pkgIndex,
+                                                                    std::string_view funcName, std::string_view toAddr,
+                                                                    std::string_view& servicePkgPath,
+                                                                    std::string_view& serviceModuleName)
+{
+    if (serviceModuleName.empty()) {
+        // Neither pkg nor module were specified, just find the first one
+        auto serviceFuncRegisterIndexFindPkgItr = pkgIndex.begin();
+
+        servicePkgPath = serviceFuncRegisterIndexFindPkgItr->first;
+        serviceModuleName = *(serviceFuncRegisterIndexFindPkgItr->second.begin());
+        return std::nullopt;
+    }
+    // pkg is not specified, but module is specified. Iterate through all pkgs and find the first module
+    // that meets the criteria
+    for (const auto& itr : pkgIndex) {
+        if (itr.second.find(serviceModuleName) != itr.second.end()) {
+            servicePkgPath = itr.first;
+            break;
+        }
+    }
+    if (servicePkgPath.empty()) {
+        MW_WARN("Can not find service func '{}' in module '{}'. Addr: {}", funcName, serviceModuleName, toAddr);
+        return IBMW_RPC_STATUS_CLI_INVALID_ADDR;
+    }
+    return std::nullopt;
+}
+
+std::optional<uint32_t> InProcessServiceDriver::CheckServicePkg(const ServiceFuncIndexMap::mapped_type& pkgIndex,
+                                                                std::string_view funcName, std::string_view toAddr,
+                                                                std::string_view servicePkgPath,
+                                                                std::string_view& serviceModuleName)
+{
+    auto serviceFuncRegisterIndexFindPkgItr = pkgIndex.find(servicePkgPath);
+
+    if (serviceFuncRegisterIndexFindPkgItr == pkgIndex.end()) {
+        MW_WARN("Can not find service func '{}' in pkg '{}'. Addr: {}", funcName, servicePkgPath, toAddr);
+        return IBMW_RPC_STATUS_CLI_INVALID_ADDR;
+    }
+
+    if (serviceModuleName.empty()) {
+        serviceModuleName = *(serviceFuncRegisterIndexFindPkgItr->second.begin());
+        return std::nullopt;
+    }
+    auto serviceFuncRegisterIndexFindModuleItr = serviceFuncRegisterIndexFindPkgItr->second.find(serviceModuleName);
+
+    if (serviceFuncRegisterIndexFindModuleItr == serviceFuncRegisterIndexFindPkgItr->second.end()) {
+        MW_WARN("Can not find service func '{}' in pkg '{}' module '{}'. Addr: {}", funcName, servicePkgPath,
+                serviceModuleName, toAddr);
+        return IBMW_RPC_STATUS_CLI_INVALID_ADDR;
+    }
+    return std::nullopt;
+}
+
+const ServiceFuncWrapper* InProcessServiceDriver::FindServiceFunc(std::string_view funcName,
+                                                                  std::string_view servicePkgPath,
+                                                                  std::string_view serviceModuleName) const
+{
+    MW_TRACE("Invoke service func '{}' in pkg '{}' module '{}'.", funcName, servicePkgPath, serviceModuleName);
+
+    // Find a registered service method
+    const auto* serviceFuncWrapperPtr =
+        service_catalog_ptr_->GetServiceFuncWrapperPtr(funcName, servicePkgPath, serviceModuleName);
+
+    if (serviceFuncWrapperPtr == nullptr) [[unlikely]] {
+        MW_WARN("Can not find service func '{}' in pkg '{}' module '{}'", funcName, servicePkgPath, serviceModuleName);
+    }
+    return serviceFuncWrapperPtr;
+}
+
+std::shared_ptr<ServiceMessageFrame> InProcessServiceDriver::CreateServerFrame(
+    const ServiceFuncWrapper& serviceFuncWrapper, const ServiceMessageFrame& clientCall,
+    std::shared_ptr<ibmw::rpc::Context>& ctxPtr)
+{
+    const auto& clientInfo = clientCall.info;
+
+    // Create a service invoke wrapper
+    auto serviceInvokeWrapperPtr =
+        std::make_shared<ServiceMessageFrame>(ServiceMessageFrame{.info = serviceFuncWrapper.info});
+    const auto& serviceInfo = serviceInvokeWrapperPtr->info;
+
+    // Create service ctx
+    ctxPtr = std::make_shared<ibmw::rpc::Context>(ibmw_rpc_context_type_t::IBMW_RPC_SERVER_CONTEXT);
+    serviceInvokeWrapperPtr->ctx_ref = ctxPtr;
+
+    ctxPtr->SetTimeout(clientCall.ctx_ref.Timeout());
+
+    std::vector<std::pair<std::string, std::string>> metaSnapshot;
+    for (const auto& item : clientCall.ctx_ref.GetMetaKeys()) {
+        metaSnapshot.emplace_back(item, clientCall.ctx_ref.GetMetaValue(item));
+    }
+    for (const auto& [key, value] : metaSnapshot) {
+        ctxPtr->SetMetaValue(key, value);
+    }
+
+    ctxPtr->SetFunctionName(serviceInfo.func_name);
+    ctxPtr->SetMetaValue(IBMW_RPC_CONTEXT_KEY_DRIVER, Name());
+    ctxPtr->SetMetaValue("ibmw-from_pkg", clientInfo.pkg_path);
+    ctxPtr->SetMetaValue("ibmw-from_module", clientInfo.module_name);
+    return serviceInvokeWrapperPtr;
+}
+
+bool InProcessServiceDriver::RecordCall(const std::shared_ptr<ServiceMessageFrame>& clientCallWrapperPtr,
+                                        std::optional<uint32_t>& recordedReqId)
+{
+    auto timeout = clientCallWrapperPtr->ctx_ref.Timeout();
+    uint32_t curReqId = req_id_++;
+    auto recordPtr = clientCallWrapperPtr;
+
+    auto& clientTool = cb_ctx_ptr_->client_tool;
+    bool ret = clientTool.Record(curReqId, timeout, std::move(recordPtr));
+    if (!ret) [[unlikely]] {
+        ret = clientTool.RetryRecord(curReqId, timeout, clientCallWrapperPtr, [this] { return req_id_++; });
+    }
+    if (!ret) [[unlikely]] {
+        // It is unlikely to appear generally
+        MW_ERROR("Failed to record msg.");
+        CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
+        return false;
+    }
+    recordedReqId = curReqId;
+    return true;
+}
+
+void InProcessServiceDriver::InvokeDirect(const std::shared_ptr<ServiceMessageFrame>& clientCallWrapperPtr,
+                                          const ServiceFuncWrapper& serviceFuncWrapper,
+                                          const std::shared_ptr<ServiceMessageFrame>& serviceInvokeWrapperPtr,
+                                          const std::shared_ptr<ibmw::rpc::Context>& ctxPtr,
+                                          std::optional<uint32_t>& recordedReqId)
+{
+    serviceInvokeWrapperPtr->req_ptr = clientCallWrapperPtr->req_ptr;
+    serviceInvokeWrapperPtr->rsp_ptr = clientCallWrapperPtr->rsp_ptr;
+
+    // Record the request; it is timeout-protected only when a
+    // timeout_executor is configured (see Initialize()).
+    if (!RecordCall(clientCallWrapperPtr, recordedReqId)) [[unlikely]] {
+        return;
+    }
+    const uint32_t curReqId = *recordedReqId;
+
+    // Note: ctx_ptr is captured for lifetime — the server may access the
+    // context asynchronously.  service_invoke_wrapper_ptr is NOT captured
+    // to avoid a shared_ptr circular reference (the server holds it alive
+    // via the shared_ptr passed to service_func).
+    serviceInvokeWrapperPtr->callback = [cbCtxPtr{cb_ctx_ptr_}, ctxPtr, curReqId](ibmw::rpc::Status status) {
+        cbCtxPtr->OnDirectResult(curReqId, status);
+    };
+
+    serviceFuncWrapper.service_func(serviceInvokeWrapperPtr);
+}
+
+std::optional<uint32_t> InProcessServiceDriver::InvokeSerialized(
+    const std::shared_ptr<ServiceMessageFrame>& clientCallWrapperPtr, const ServiceFuncWrapper& serviceFuncWrapper,
+    const std::shared_ptr<ServiceMessageFrame>& serviceInvokeWrapperPtr,
+    const std::shared_ptr<ibmw::rpc::Context>& ctxPtr, std::optional<uint32_t>& recordedReqId)
+{
+    // Record request
+    if (!RecordCall(clientCallWrapperPtr, recordedReqId)) [[unlikely]] {
+        return std::nullopt;
+    }
+    const uint32_t curReqId = *recordedReqId;
+    const auto& clientInfo = clientCallWrapperPtr->info;
+    const auto& serviceInfo = serviceInvokeWrapperPtr->info;
+
+    // client req serialization
+    std::string serializationType(clientCallWrapperPtr->ctx_ref.GetSerializationType());
+
+    auto bufferArrayViewPtr = TrySerializeReqWithCache(*clientCallWrapperPtr, serializationType);
+    if (!bufferArrayViewPtr) [[unlikely]] {
+        // Serialization failed
+        MW_ERROR(
+            "Req serialization failed in local service driver, serialization_type {}, pkg_path: {}, module_name: "
+            "{}, func_name: {}",
+            serializationType, clientInfo.pkg_path, clientInfo.module_name, clientInfo.func_name);
+        return IBMW_RPC_STATUS_CLI_SERIALIZATION_FAILED;
+    }
+
+    // service req deserialization
+    std::shared_ptr<void> serviceReqPtr = serviceInfo.req_type_support_ref.CreateSharedPtr();
+    serviceInvokeWrapperPtr->req_ptr = serviceReqPtr.get();
+
+    bool deserializeRet = serviceInfo.req_type_support_ref.Deserialize(
+        serializationType, *(bufferArrayViewPtr->NativeHandle()), serviceReqPtr.get());
+
+    if (!deserializeRet) [[unlikely]] {
+        // Deserialization failed
+        MW_ERROR(
+            "Req deserialization failed in local service driver, serialization_type {}, pkg_path: {}, module_name: "
+            "{}, func_name: {}",
+            serializationType, serviceInfo.pkg_path, serviceInfo.module_name, serviceInfo.func_name);
+        return IBMW_RPC_STATUS_SVR_DESERIALIZATION_FAILED;
+    }
+
+    // cache service req deserialization buf
+    serviceInvokeWrapperPtr->req_serialization_cache.emplace(serializationType, bufferArrayViewPtr);
+
+    // Create service rsp
+    std::shared_ptr<void> serviceRspPtr = serviceInfo.rsp_type_support_ref.CreateSharedPtr();
+    serviceInvokeWrapperPtr->rsp_ptr = serviceRspPtr.get();
+
+    // Set callback.
+    // Use weak_ptr for service_invoke_wrapper_ptr to avoid a circular
+    // reference: the ServiceMessageFrame's .callback captures a shared_ptr to
+    // itself.  If the server never invokes the callback, the cycle would
+    // leak.  With weak_ptr, the message frame is freed when the server drops it.
+    std::weak_ptr<ServiceMessageFrame> serviceInvokeWeak = serviceInvokeWrapperPtr;
+    serviceInvokeWrapperPtr->callback = [cbCtxPtr{cb_ctx_ptr_}, serviceInvokeWeak, ctxPtr, curReqId, serviceReqPtr,
+                                         serviceRspPtr,
+                                         serializationType{std::move(serializationType)}](ibmw::rpc::Status status) {
+        cbCtxPtr->OnSerializedResult(curReqId, serviceInvokeWeak, serializationType, status);
+    };
+
+    // Call service rpc
+    serviceFuncWrapper.service_func(serviceInvokeWrapperPtr);
+    return std::nullopt;
+}
+
+// Also used from the catch blocks of the noexcept Call(): a throwing client
+// callback must not terminate the process.
+void InProcessServiceDriver::FailCall(ServiceMessageFrame& clientCall, const std::optional<uint32_t>& recordedReqId,
+                                      uint32_t code) noexcept
+{
+    try {
+        if (!recordedReqId) {
+            CallResultCallback(clientCall, ibmw::rpc::Status(code));
+            return;
+        }
+        // cb_ctx_ptr_ lives as long as the driver.
+        if (auto record = cb_ctx_ptr_->client_tool.GetRecord(*recordedReqId)) {
+            CallResultCallback(**record, ibmw::rpc::Status(code));
+        }
+    } catch (...) {
+        MW_ERROR("Client callback threw while reporting a failed call.");
+    }
+}
+
 void InProcessServiceDriver::Call(const std::shared_ptr<ServiceMessageFrame>& clientCallWrapperPtr) noexcept
 {
     // Once the call is recorded, every failure completion must claim the
     // record first, so that the result is delivered exactly once whichever of
     // the server answer, the timeout or the failure path gets there first
     // (COMM-015).
-    // cb_ctx_ptr_ lives as long as the driver, so a raw pointer is enough here.
-    CallbackContext* cbCtx = nullptr;
     std::optional<uint32_t> recordedReqId;
-    // Also used from the catch blocks of this noexcept function: a throwing
-    // client callback must not terminate the process.
-    auto fail = [this, &recordedReqId, &clientCallWrapperPtr, &cbCtx](uint32_t code) noexcept {
-        try {
-            if (!recordedReqId) {
-                CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(code));
-                return;
-            }
-            if (auto record = cbCtx->client_tool.GetRecord(*recordedReqId)) {
-                CallResultCallback(**record, ibmw::rpc::Status(code));
-            }
-        } catch (...) {
-            MW_ERROR("Client callback threw while reporting a failed call.");
-        }
-    };
 
     try {
         if (state_.load() != State::kStart) [[unlikely]] {
@@ -169,129 +425,23 @@ void InProcessServiceDriver::Call(const std::shared_ptr<ServiceMessageFrame>& cl
             CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
             return;
         }
-        cbCtx = cb_ctx_ptr_.get();
-
         // Check ctx
         std::string_view servicePkgPath;
         std::string_view serviceModuleName;
-
-        auto toAddr = clientCallWrapperPtr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_TO_ADDR);
-
-        // url: local://rpc/func_name?pkg_path=xxxx&module_name=yyyy
-        if (!toAddr.empty()) {
-            namespace util = ibmw::common::util;
-            auto url = util::ParseUrl<std::string_view>(toAddr);
-            if (url) {
-                if (url->protocol != Name()) [[unlikely]] {
-                    MW_WARN("Invalid addr: {}", toAddr);
-                    CallResultCallback(*clientCallWrapperPtr,
-                                       ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
-                    return;
-                }
-                servicePkgPath = util::GetValueFromStrKV(url->query, "pkg_path");
-                serviceModuleName = util::GetValueFromStrKV(url->query, "module_name");
-            }
-        }
-
-        const auto& clientInfo = clientCallWrapperPtr->info;
-
-        // Find qualified conditions in the local service catalog
-        auto serviceFuncRegisterIndexFindFuncItr = service_func_register_index_.find(clientInfo.func_name);
-        if (serviceFuncRegisterIndexFindFuncItr == service_func_register_index_.end()) [[unlikely]] {
-            MW_ERROR("Service func '{}' is not registered in local service driver.", clientInfo.func_name);
-            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_SVR_NOT_FOUND));
+        if (auto error = ResolveServiceTarget(*clientCallWrapperPtr, servicePkgPath, serviceModuleName)) [[unlikely]] {
+            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(*error));
             return;
         }
 
-        if (servicePkgPath.empty()) {
-            if (serviceModuleName.empty()) {
-                // Neither pkg nor module were specified, just find the first one
-                auto serviceFuncRegisterIndexFindPkgItr = serviceFuncRegisterIndexFindFuncItr->second.begin();
-
-                servicePkgPath = serviceFuncRegisterIndexFindPkgItr->first;
-                serviceModuleName = *(serviceFuncRegisterIndexFindPkgItr->second.begin());
-            } else {
-                // pkg is not specified, but module is specified. Iterate through all pkgs and find the first module
-                // that meets the criteria
-                for (const auto& itr : serviceFuncRegisterIndexFindFuncItr->second) {
-                    if (itr.second.find(serviceModuleName) != itr.second.end()) {
-                        servicePkgPath = itr.first;
-                        break;
-                    }
-                }
-                if (servicePkgPath.empty()) {
-                    MW_WARN("Can not find service func '{}' in module '{}'. Addr: {}", clientInfo.func_name,
-                            serviceModuleName, toAddr);
-
-                    CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_INVALID_ADDR));
-                    return;
-                }
-            }
-        } else {
-            auto serviceFuncRegisterIndexFindPkgItr = serviceFuncRegisterIndexFindFuncItr->second.find(servicePkgPath);
-
-            if (serviceFuncRegisterIndexFindPkgItr == serviceFuncRegisterIndexFindFuncItr->second.end()) {
-                MW_WARN("Can not find service func '{}' in pkg '{}'. Addr: {}", clientInfo.func_name, servicePkgPath,
-                        toAddr);
-
-                CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_INVALID_ADDR));
-                return;
-            }
-
-            if (serviceModuleName.empty()) {
-                serviceModuleName = *(serviceFuncRegisterIndexFindPkgItr->second.begin());
-            } else {
-                auto serviceFuncRegisterIndexFindModuleItr =
-                    serviceFuncRegisterIndexFindPkgItr->second.find(serviceModuleName);
-
-                if (serviceFuncRegisterIndexFindModuleItr == serviceFuncRegisterIndexFindPkgItr->second.end()) {
-                    MW_WARN("Can not find service func '{}' in pkg '{}' module '{}'. Addr: {}", clientInfo.func_name,
-                            servicePkgPath, serviceModuleName, toAddr);
-
-                    CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_INVALID_ADDR));
-                    return;
-                }
-            }
-        }
-
-        MW_TRACE("Invoke service func '{}' in pkg '{}' module '{}'.", clientInfo.func_name, servicePkgPath,
-                 serviceModuleName);
-
-        // Find a registered service method
-        const auto* serviceFuncWrapperPtr =
-            service_catalog_ptr_->GetServiceFuncWrapperPtr(clientInfo.func_name, servicePkgPath, serviceModuleName);
-
+        const auto& clientInfo = clientCallWrapperPtr->info;
+        const auto* serviceFuncWrapperPtr = FindServiceFunc(clientInfo.func_name, servicePkgPath, serviceModuleName);
         if (serviceFuncWrapperPtr == nullptr) [[unlikely]] {
-            MW_WARN("Can not find service func '{}' in pkg '{}' module '{}'", clientInfo.func_name, servicePkgPath,
-                    serviceModuleName);
-
             CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
             return;
         }
 
-        // Create a service invoke wrapper
-        auto serviceInvokeWrapperPtr =
-            std::make_shared<ServiceMessageFrame>(ServiceMessageFrame{.info = serviceFuncWrapperPtr->info});
-        const auto& serviceInfo = serviceInvokeWrapperPtr->info;
-
-        // Create service ctx
-        auto ctxPtr = std::make_shared<ibmw::rpc::Context>(ibmw_rpc_context_type_t::IBMW_RPC_SERVER_CONTEXT);
-        serviceInvokeWrapperPtr->ctx_ref = ctxPtr;
-
-        ctxPtr->SetTimeout(clientCallWrapperPtr->ctx_ref.Timeout());
-
-        std::vector<std::pair<std::string, std::string>> metaSnapshot;
-        for (const auto& item : clientCallWrapperPtr->ctx_ref.GetMetaKeys()) {
-            metaSnapshot.emplace_back(item, clientCallWrapperPtr->ctx_ref.GetMetaValue(item));
-        }
-        for (const auto& [key, value] : metaSnapshot) {
-            ctxPtr->SetMetaValue(key, value);
-        }
-
-        ctxPtr->SetFunctionName(serviceInfo.func_name);
-        ctxPtr->SetMetaValue(IBMW_RPC_CONTEXT_KEY_DRIVER, Name());
-        ctxPtr->SetMetaValue("ibmw-from_pkg", clientInfo.pkg_path);
-        ctxPtr->SetMetaValue("ibmw-from_module", clientInfo.module_name);
+        std::shared_ptr<ibmw::rpc::Context> ctxPtr;
+        auto serviceInvokeWrapperPtr = CreateServerFrame(*serviceFuncWrapperPtr, *clientCallWrapperPtr, ctxPtr);
 
         // In the same pkg, or type support doesn't support serialization (e.g. ROS2 types),
         // call directly without serialization using copy-based delivery.
@@ -299,121 +449,23 @@ void InProcessServiceDriver::Call(const std::shared_ptr<ServiceMessageFrame>& cl
                                   clientInfo.rsp_type_support_ref.SerializationTypesSupportedNum() > 0;
 
         if (servicePkgPath == clientInfo.pkg_path || !canSerialize) {
-            serviceInvokeWrapperPtr->req_ptr = clientCallWrapperPtr->req_ptr;
-            serviceInvokeWrapperPtr->rsp_ptr = clientCallWrapperPtr->rsp_ptr;
-
-            // Record the request; it is timeout-protected only when a
-            // timeout_executor is configured (see Initialize()).
-            auto timeout = clientCallWrapperPtr->ctx_ref.Timeout();
-            uint32_t curReqId = req_id_++;
-            auto recordPtr = clientCallWrapperPtr;
-
-            bool ret = cbCtx->client_tool.Record(curReqId, timeout, std::move(recordPtr));
-            if (!ret) [[unlikely]] {
-                ret = cbCtx->client_tool.RetryRecord(curReqId, timeout, clientCallWrapperPtr,
-                                                     [this] { return req_id_++; });
-            }
-            if (!ret) [[unlikely]] {
-                MW_ERROR("Failed to record msg.");
-                CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
-                return;
-            }
-            recordedReqId = curReqId;
-
-            // Note: ctx_ptr is captured for lifetime — the server may access the
-            // context asynchronously.  service_invoke_wrapper_ptr is NOT captured
-            // to avoid a shared_ptr circular reference (the server holds it alive
-            // via the shared_ptr passed to service_func).
-            serviceInvokeWrapperPtr->callback = [cbCtxPtr{cb_ctx_ptr_}, ctxPtr, curReqId](ibmw::rpc::Status status) {
-                cbCtxPtr->OnDirectResult(curReqId, status);
-            };
-
-            serviceFuncWrapperPtr->service_func(serviceInvokeWrapperPtr);
+            InvokeDirect(clientCallWrapperPtr, *serviceFuncWrapperPtr, serviceInvokeWrapperPtr, ctxPtr, recordedReqId);
             return;
         }
 
         // Not within a pkg, it needs to be serialized and enable timeout function
-
-        // Record request
-        auto timeout = clientCallWrapperPtr->ctx_ref.Timeout();
-        uint32_t curReqId = req_id_++;
-        auto recordPtr = clientCallWrapperPtr;
-
-        bool ret = cbCtx->client_tool.Record(curReqId, timeout, std::move(recordPtr));
-        if (!ret) [[unlikely]] {
-            ret = cbCtx->client_tool.RetryRecord(curReqId, timeout, clientCallWrapperPtr, [this] { return req_id_++; });
+        if (auto error = InvokeSerialized(clientCallWrapperPtr, *serviceFuncWrapperPtr, serviceInvokeWrapperPtr, ctxPtr,
+                                          recordedReqId)) [[unlikely]] {
+            FailCall(*clientCallWrapperPtr, recordedReqId, *error);
         }
-
-        if (!ret) [[unlikely]] {
-            // It is unlikely to appear generally
-            MW_ERROR("Failed to record msg.");
-            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
-            return;
-        }
-        recordedReqId = curReqId;
-
-        // client req serialization
-        std::string serializationType(clientCallWrapperPtr->ctx_ref.GetSerializationType());
-
-        auto bufferArrayViewPtr = TrySerializeReqWithCache(*clientCallWrapperPtr, serializationType);
-        if (!bufferArrayViewPtr) [[unlikely]] {
-            // Serialization failed
-            MW_ERROR(
-                "Req serialization failed in local service driver, serialization_type {}, pkg_path: {}, module_name: "
-                "{}, func_name: {}",
-                serializationType, clientInfo.pkg_path, clientInfo.module_name, clientInfo.func_name);
-
-            fail(IBMW_RPC_STATUS_CLI_SERIALIZATION_FAILED);
-            return;
-        }
-
-        // service req deserialization
-        std::shared_ptr<void> serviceReqPtr = serviceInfo.req_type_support_ref.CreateSharedPtr();
-        serviceInvokeWrapperPtr->req_ptr = serviceReqPtr.get();
-
-        bool deserializeRet = serviceInfo.req_type_support_ref.Deserialize(
-            serializationType, *(bufferArrayViewPtr->NativeHandle()), serviceReqPtr.get());
-
-        if (!deserializeRet) [[unlikely]] {
-            // Deserialization failed
-            MW_ERROR(
-                "Req deserialization failed in local service driver, serialization_type {}, pkg_path: {}, module_name: "
-                "{}, func_name: {}",
-                serializationType, serviceInfo.pkg_path, serviceInfo.module_name, serviceInfo.func_name);
-
-            fail(IBMW_RPC_STATUS_SVR_DESERIALIZATION_FAILED);
-            return;
-        }
-
-        // cache service req deserialization buf
-        serviceInvokeWrapperPtr->req_serialization_cache.emplace(serializationType, bufferArrayViewPtr);
-
-        // Create service rsp
-        std::shared_ptr<void> serviceRspPtr = serviceInfo.rsp_type_support_ref.CreateSharedPtr();
-        serviceInvokeWrapperPtr->rsp_ptr = serviceRspPtr.get();
-
-        // Set callback.
-        // Use weak_ptr for service_invoke_wrapper_ptr to avoid a circular
-        // reference: the ServiceMessageFrame's .callback captures a shared_ptr to
-        // itself.  If the server never invokes the callback, the cycle would
-        // leak.  With weak_ptr, the message frame is freed when the server drops it.
-        std::weak_ptr<ServiceMessageFrame> serviceInvokeWeak = serviceInvokeWrapperPtr;
-        serviceInvokeWrapperPtr->callback =
-            [cbCtxPtr{cb_ctx_ptr_}, serviceInvokeWeak, ctxPtr, curReqId, serviceReqPtr, serviceRspPtr,
-             serializationType{std::move(serializationType)}](ibmw::rpc::Status status) {
-                cbCtxPtr->OnSerializedResult(curReqId, serviceInvokeWeak, serializationType, status);
-            };
-
-        // Call service rpc
-        serviceFuncWrapperPtr->service_func(serviceInvokeWrapperPtr);
     } catch (const std::exception& e) {
         // Includes exceptions thrown by service_func itself, which may still own
-        // the answer callback: fail() only completes if it wins the record.
+        // the answer callback: FailCall() only completes if it wins the record.
         MW_ERROR("Local service call failed: {}", e.what());
-        fail(IBMW_RPC_STATUS_SVR_DRIVER_INTERNAL_ERROR);
+        FailCall(*clientCallWrapperPtr, recordedReqId, IBMW_RPC_STATUS_SVR_DRIVER_INTERNAL_ERROR);
     } catch (...) {
         MW_ERROR("Local service call failed with a non-std exception.");
-        fail(IBMW_RPC_STATUS_SVR_DRIVER_INTERNAL_ERROR);
+        FailCall(*clientCallWrapperPtr, recordedReqId, IBMW_RPC_STATUS_SVR_DRIVER_INTERNAL_ERROR);
     }
 }
 

@@ -195,38 +195,62 @@ std::unique_ptr<DiscoveryProvider> CreateDiscoveryProvider(DiscoveryBackend back
     return nullptr;
 }
 
+namespace {
+
+struct DiscoveryObserver {
+    std::unique_ptr<DiscoveryProvider> provider;
+    DiscoverySnapshot snapshot;
+};
+
+// Creates and starts the provider of one source; a failure is recorded as the source status.
+void StartObserver(const DiscoveryOptions& options, DiscoveryObserver& observer)
+{
+    try {
+        observer.provider = CreateDiscoveryProvider(options.backend);
+        if (!observer.provider) {
+            observer.snapshot.sources.push_back(
+                DiscoverySourceStatus{.source = DescribeSource(options),
+                                      .status = DiscoveryStatus::kUnavailable,
+                                      .message = "Discovery backend is not available in this installation."});
+            return;
+        }
+        observer.provider->Start(options);
+    } catch (const std::exception& error) {
+        observer.snapshot.sources.push_back(DiscoverySourceStatus{
+            .source = DescribeSource(options), .status = DiscoveryStatus::kError, .message = error.what()});
+    } catch (...) {
+        observer.snapshot.sources.push_back(
+            DiscoverySourceStatus{.source = DescribeSource(options),
+                                  .status = DiscoveryStatus::kError,
+                                  .message = "Unknown discovery initialization failure."});
+    }
+}
+
+void QueryObserver(const DiscoveryOptions& options, DiscoveryObserver& observer,
+                   std::chrono::steady_clock::time_point deadline)
+{
+    try {
+        observer.snapshot = observer.provider->Query(deadline);
+    } catch (const std::exception& error) {
+        observer.snapshot.sources.push_back(
+            {.source = DescribeSource(options), .status = DiscoveryStatus::kError, .message = error.what()});
+    } catch (...) {
+        observer.snapshot.sources.push_back({.source = DescribeSource(options),
+                                             .status = DiscoveryStatus::kError,
+                                             .message = "Unknown discovery query failure."});
+    }
+}
+
+} // namespace
+
 DiscoverySnapshot Discover(const std::vector<DiscoveryOptions>& sources, std::chrono::milliseconds timeout)
 {
     if (sources.empty() || timeout < std::chrono::milliseconds::zero()) {
         throw std::invalid_argument("Discovery requires sources and a nonnegative timeout.");
     }
-    struct Observer {
-        std::unique_ptr<DiscoveryProvider> provider;
-        DiscoverySnapshot snapshot;
-    };
-    std::vector<Observer> observers(sources.size());
+    std::vector<DiscoveryObserver> observers(sources.size());
     for (size_t index = 0; index < sources.size(); ++index) {
-        const auto& options = sources[index];
-        auto& observer = observers[index];
-        try {
-            observer.provider = CreateDiscoveryProvider(options.backend);
-            if (!observer.provider) {
-                observer.snapshot.sources.push_back(
-                    DiscoverySourceStatus{.source = DescribeSource(options),
-                                          .status = DiscoveryStatus::kUnavailable,
-                                          .message = "Discovery backend is not available in this installation."});
-                continue;
-            }
-            observer.provider->Start(options);
-        } catch (const std::exception& error) {
-            observer.snapshot.sources.push_back(DiscoverySourceStatus{
-                .source = DescribeSource(options), .status = DiscoveryStatus::kError, .message = error.what()});
-        } catch (...) {
-            observer.snapshot.sources.push_back(
-                DiscoverySourceStatus{.source = DescribeSource(options),
-                                      .status = DiscoveryStatus::kError,
-                                      .message = "Unknown discovery initialization failure."});
-        }
+        StartObserver(sources[index], observers[index]);
     }
     // Start all observers before the shared collection window. DDS maintains
     // its cache on middleware threads while other sources are being queried.
@@ -236,16 +260,7 @@ DiscoverySnapshot Discover(const std::vector<DiscoveryOptions>& sources, std::ch
         if (!observer.snapshot.sources.empty()) {
             continue;
         }
-        try {
-            observer.snapshot = observer.provider->Query(deadline);
-        } catch (const std::exception& error) {
-            observer.snapshot.sources.push_back(
-                {.source = DescribeSource(sources[index]), .status = DiscoveryStatus::kError, .message = error.what()});
-        } catch (...) {
-            observer.snapshot.sources.push_back({.source = DescribeSource(sources[index]),
-                                                 .status = DiscoveryStatus::kError,
-                                                 .message = "Unknown discovery query failure."});
-        }
+        QueryObserver(sources[index], observer, deadline);
     }
     DiscoverySnapshot result;
     for (auto& observer : observers) {

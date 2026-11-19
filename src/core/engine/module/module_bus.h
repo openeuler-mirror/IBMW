@@ -124,6 +124,9 @@ private:
 
     std::optional<Options::ModuleOptions> GetModuleOptions(std::string_view moduleName);
     void InitModule(ModuleWrapper* moduleWrapperPtr);
+    void LoadPackages();
+    void AddModule(const std::string& moduleName, const std::string& pkgPath, PackageLoader* loader,
+                   const ibmw_module_base_t* modulePtr, const ibmw_module_info_t& info);
     void RunLifecyclePhase(const std::string& moduleName, ibmw::extension::ModuleLifecyclePhase phase,
                            const std::function<void()>& operation);
     void UpdateLifecycleResult(const std::string& moduleName, ibmw::extension::ModuleLifecyclePhase phase,

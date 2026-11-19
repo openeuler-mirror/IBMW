@@ -37,6 +37,62 @@ std::vector<RuntimeRegistration> RuntimeRegistry::InspectLocalRuntimes() const
     return DiscoverLocalRuntimesImpl(false);
 }
 
+namespace {
+
+// Checks and reads the opened file: the entry may be replaced or grow after the lstat of the directory scan.
+std::optional<RuntimeRegistration> ReadRegistrationEntry(int directoryFd, const std::filesystem::path& entryPath)
+{
+    const RuntimeFileDescriptor file(
+        ::openat(directoryFd, entryPath.filename().c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC));
+    struct stat fileStat {};
+    if (file.Get() < 0 || ::fstat(file.Get(), &fileStat) != 0 || !S_ISREG(fileStat.st_mode) ||
+        fileStat.st_uid != ::geteuid() || (fileStat.st_mode & GROUP_OTHER_PERMISSION_BITS) != 0) {
+        return std::nullopt;
+    }
+    const auto data = ReadRuntimeFileBelow(file.Get(), kRuntimeMaxControlMessage);
+    if (!data.has_value()) {
+        return std::nullopt;
+    }
+    const auto value = nlohmann::json::parse(*data);
+    return RuntimeRegistrationFromJson(value);
+}
+
+} // namespace
+
+bool RuntimeRegistry::AcceptRegistration(const RuntimeRegistration& registration,
+                                         const std::filesystem::path& entryPath, bool cleanupStale) const
+{
+    const auto expectedSocketName = registration.runtime_id + ".sock";
+    const bool registrationNameMatches = entryPath.filename() == registration.runtime_id + ".json";
+    const auto configuredSocket = std::filesystem::path(registration.control_socket);
+    const auto registryDir = registry_path_.lexically_normal();
+    const bool socketInRegistry = configuredSocket.filename() == expectedSocketName &&
+                                  configuredSocket.parent_path().lexically_normal() == registryDir;
+    const auto processStartTime = ReadProcessStartTimeTicks(registration.pid);
+    struct stat socketStat {};
+    const bool validSocket = socketInRegistry && ::lstat(configuredSocket.c_str(), &socketStat) == 0 &&
+                             S_ISSOCK(socketStat.st_mode) && socketStat.st_uid == ::geteuid() &&
+                             (socketStat.st_mode & GROUP_OTHER_PERMISSION_BITS) == 0;
+    if (!registrationNameMatches || !socketInRegistry) {
+        return false;
+    }
+    const bool stale = !IsProcessAlive(registration.pid) ||
+                       (processStartTime.has_value() && *processStartTime != registration.process_start_time_ticks);
+    if (stale) {
+        if (!cleanupStale) {
+            return false;
+        }
+        std::error_code error;
+        if (socketInRegistry && socketStat.st_uid == ::geteuid() && S_ISSOCK(socketStat.st_mode) &&
+            (socketStat.st_mode & GROUP_OTHER_PERMISSION_BITS) == 0) {
+            std::filesystem::remove(configuredSocket, error);
+        }
+        std::filesystem::remove(entryPath, error);
+        return false;
+    }
+    return processStartTime.has_value() && validSocket;
+}
+
 std::vector<RuntimeRegistration> RuntimeRegistry::DiscoverLocalRuntimesImpl(bool cleanupStale) const
 {
     std::vector<RuntimeRegistration> result;
@@ -54,54 +110,10 @@ std::vector<RuntimeRegistration> RuntimeRegistry::DiscoverLocalRuntimesImpl(bool
             continue;
         }
         try {
-            // Checks and reads the opened file: the entry may be replaced or grow
-            // after the lstat above.
-            const RuntimeFileDescriptor file(::openat(directory.Get(), entry.path().filename().c_str(),
-                                                      O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC));
-            struct stat fileStat {};
-            if (file.Get() < 0 || ::fstat(file.Get(), &fileStat) != 0 || !S_ISREG(fileStat.st_mode) ||
-                fileStat.st_uid != ::geteuid() || (fileStat.st_mode & GROUP_OTHER_PERMISSION_BITS) != 0) {
-                continue;
+            auto registration = ReadRegistrationEntry(directory.Get(), entry.path());
+            if (registration.has_value() && AcceptRegistration(*registration, entry.path(), cleanupStale)) {
+                result.emplace_back(std::move(*registration));
             }
-            const auto data = ReadRuntimeFileBelow(file.Get(), kRuntimeMaxControlMessage);
-            if (!data.has_value()) {
-                continue;
-            }
-            const auto value = nlohmann::json::parse(*data);
-            auto registration = RuntimeRegistrationFromJson(value);
-            const auto expectedSocketName = registration.runtime_id + ".sock";
-            const bool registrationNameMatches = entry.path().filename() == registration.runtime_id + ".json";
-            const auto configuredSocket = std::filesystem::path(registration.control_socket);
-            const auto registryDir = registry_path_.lexically_normal();
-            const bool socketInRegistry = configuredSocket.filename() == expectedSocketName &&
-                                          configuredSocket.parent_path().lexically_normal() == registryDir;
-            const auto processStartTime = ReadProcessStartTimeTicks(registration.pid);
-            struct stat socketStat {};
-            const bool validSocket = socketInRegistry && ::lstat(configuredSocket.c_str(), &socketStat) == 0 &&
-                                     S_ISSOCK(socketStat.st_mode) && socketStat.st_uid == ::geteuid() &&
-                                     (socketStat.st_mode & GROUP_OTHER_PERMISSION_BITS) == 0;
-            if (!registrationNameMatches || !socketInRegistry) {
-                continue;
-            }
-            const bool stale =
-                !IsProcessAlive(registration.pid) ||
-                (processStartTime.has_value() && *processStartTime != registration.process_start_time_ticks);
-            if (stale) {
-                if (!cleanupStale) {
-                    continue;
-                }
-                std::error_code error;
-                if (socketInRegistry && socketStat.st_uid == ::geteuid() && S_ISSOCK(socketStat.st_mode) &&
-                    (socketStat.st_mode & GROUP_OTHER_PERMISSION_BITS) == 0) {
-                    std::filesystem::remove(configuredSocket, error);
-                }
-                std::filesystem::remove(entry.path(), error);
-                continue;
-            }
-            if (!processStartTime.has_value() || !validSocket) {
-                continue;
-            }
-            result.emplace_back(std::move(registration));
         } catch (...) {
             // Unreadable or unsupported data does not establish process death.
             continue;

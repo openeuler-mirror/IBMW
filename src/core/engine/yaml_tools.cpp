@@ -62,6 +62,50 @@ std::string FindClosestMatch(const YAML::Node& node, const std::string& target)
     return closestMatch;
 }
 
+namespace {
+
+void CheckYamlSequence(YAML::Node standardNode, YAML::Node checkedNode, const std::string& path, uint32_t level,
+                       std::stringstream& msg)
+{
+    if (!standardNode.IsSequence()) {
+        msg << "- Unused options: '" << path << "'" << std::endl;
+        return;
+    }
+    for (size_t i = 0; i < checkedNode.size(); ++i) {
+        if (i >= standardNode.size()) {
+            msg << "- Unused options: '" << path << "[" << checkedNode[i] << "]'" << std::endl;
+        } else {
+            msg << CheckYamlNodes(standardNode[i], checkedNode[i], path + "[" + std::to_string(i) + "]", level + 1);
+        }
+    }
+}
+
+void CheckYamlMap(YAML::Node standardNode, YAML::Node checkedNode, const std::string& path, uint32_t level,
+                  std::stringstream& msg)
+{
+    if (!standardNode.IsMap()) {
+        msg << "ConfigurationName Warning: '" << path << "'" << std::endl;
+        return;
+    }
+    for (YAML::const_iterator it = checkedNode.begin(); it != checkedNode.end(); ++it) {
+        const std::string& key = it->first.as<std::string>();
+        if (standardNode[key]) {
+            msg << CheckYamlNodes(standardNode[key], checkedNode[key], path + "." + key, level + 1);
+            continue;
+        }
+        msg << "- Unused options: '" << path << "." << key << "'!";
+
+        std::string closestMatch = FindClosestMatch(standardNode, key);
+        if (!closestMatch.empty()) {
+            msg << " Did you mean: '" << path << "." << closestMatch << "'?" << std::endl;
+        } else {
+            msg << std::endl;
+        }
+    }
+}
+
+} // namespace
+
 std::string CheckYamlNodes(YAML::Node standardNode, YAML::Node checkedNode, const std::string& path, uint32_t level)
 {
     std::stringstream msg;
@@ -83,39 +127,10 @@ std::string CheckYamlNodes(YAML::Node standardNode, YAML::Node checkedNode, cons
 
     switch (checkedNode.Type()) {
         case YAML::NodeType::Sequence:
-            if (!standardNode.IsSequence()) {
-                msg << "- Unused options: '" << path << "'" << std::endl;
-            } else {
-                for (size_t i = 0; i < checkedNode.size(); ++i) {
-                    if (i >= standardNode.size()) {
-                        msg << "- Unused options: '" << path << "[" << checkedNode[i] << "]'" << std::endl;
-                    } else {
-                        msg << CheckYamlNodes(standardNode[i], checkedNode[i], path + "[" + std::to_string(i) + "]",
-                                              level + 1);
-                    }
-                }
-            }
+            CheckYamlSequence(standardNode, checkedNode, path, level, msg);
             break;
         case YAML::NodeType::Map:
-            if (!standardNode.IsMap()) {
-                msg << "ConfigurationName Warning: '" << path << "'" << std::endl;
-            } else {
-                for (YAML::const_iterator it = checkedNode.begin(); it != checkedNode.end(); ++it) {
-                    const std::string& key = it->first.as<std::string>();
-                    if (!standardNode[key]) {
-                        msg << "- Unused options: '" << path << "." << key << "'!";
-
-                        std::string closestMatch = FindClosestMatch(standardNode, key);
-                        if (!closestMatch.empty()) {
-                            msg << " Did you mean: '" << path << "." << closestMatch << "'?" << std::endl;
-                        } else {
-                            msg << std::endl;
-                        }
-                    } else {
-                        msg << CheckYamlNodes(standardNode[key], checkedNode[key], path + "." + key, level + 1);
-                    }
-                }
-            }
+            CheckYamlMap(standardNode, checkedNode, path, level, msg);
             break;
         default:
             break;

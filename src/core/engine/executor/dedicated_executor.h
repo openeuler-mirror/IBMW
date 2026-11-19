@@ -73,6 +73,8 @@ public:
     const ibmw::common::util::LoggerWrapper& GetLogger() const { return *logger_ptr_; }
 
 private:
+    void WorkerLoop();
+
     std::string name_;
     Options options_;
     std::atomic<State> state_ = State::kPreInit;

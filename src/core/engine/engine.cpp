@@ -37,6 +37,47 @@ namespace ibmw::runtime::core {
 using observability::CoreMetricsController;
 #endif
 
+namespace {
+
+// Kahn's algorithm: the nodes with in-degree zero first, then each node once all its dependencies are placed.
+// A dependency cycle leaves nodes out, which the caller detects by the size of the result.
+std::vector<size_t> TopologicalOrder(const std::vector<std::vector<size_t>>& adj, std::vector<size_t> inDegree)
+{
+    std::queue<size_t> ready;
+    for (size_t i = 0; i < inDegree.size(); ++i) {
+        if (inDegree[i] == 0) {
+            ready.push(i);
+        }
+    }
+
+    std::vector<size_t> order;
+    order.reserve(inDegree.size());
+    while (!ready.empty()) {
+        size_t idx = ready.front();
+        ready.pop();
+        order.push_back(idx);
+
+        for (size_t dependent : adj[idx]) {
+            if (--inDegree[dependent] == 0) {
+                ready.push(dependent);
+            }
+        }
+    }
+    return order;
+}
+
+// Moves `item` right before `anchor` when it currently comes after it.
+void MoveBefore(std::vector<size_t>& order, size_t item, size_t anchor)
+{
+    auto itemPos = std::find(order.begin(), order.end(), item);
+    auto anchorPos = std::find(order.begin(), order.end(), anchor);
+    if (anchorPos < itemPos) {
+        std::rotate(anchorPos, itemPos, itemPos + 1);
+    }
+}
+
+} // namespace
+
 // ---------------------------------------------------------------------------
 // Construction / Destruction
 // ---------------------------------------------------------------------------
@@ -94,151 +135,175 @@ Engine::~Engine()
 
 void Engine::BuildSubsystemTable()
 {
+    subsystems_.clear();
+    AppendBootstrapSubsystems();
+    AppendInfrastructureSubsystems();
+    AppendCommunicationSubsystems();
+    AppendApplicationSubsystems();
+}
+
+void Engine::AppendBootstrapSubsystems()
+{
+    subsystems_.insert(subsystems_.end(), {// 0 — Configurator (root; no dependencies, accepts a path or root node)
+                                           {.id = Subsystem::kConfigurator,
+                                            .name = "Configurator",
+                                            .config_key = "", // Receives the complete configuration.
+                                            .instance = &config_subsystem_,
+                                            .depends_on = {},
+                                            .pre_init = {}, // Engine::Initialize handles the special path-based call.
+                                            .post_init = {},
+                                            .pre_shutdown = {}},
+
+                                           // 1 — Extension
+                                           {.id = Subsystem::kExtension,
+                                            .name = "Extension",
+                                            .config_key = "extensions",
+                                            .instance = &extension_bus_,
+                                            .depends_on = {Subsystem::kConfigurator},
+                                            .pre_init = [this] { extension_bus_.RegisterCorePtr(this); },
+                                            .post_init = {},
+                                            .pre_shutdown = {}},
+
+                                           // 2 — Main Thread Executor
+                                           {.id = Subsystem::kMainThread,
+                                            .name = "MainThread",
+                                            .config_key = "main_loop",
+                                            .instance = &main_loop_executor_,
+                                            .depends_on = {Subsystem::kConfigurator},
+                                            .pre_init = {},
+                                            .post_init = {},
+                                            .pre_shutdown = {}},
+
+                                           // 3 — Watchdog Executor
+                                           {.id = Subsystem::kWatchdog,
+                                            .name = "Watchdog",
+                                            .config_key = "watchdog",
+                                            .instance = &watchdog_executor_,
+                                            .depends_on = {Subsystem::kConfigurator},
+                                            .pre_init = {},
+                                            .post_init = {},
+                                            .pre_shutdown = {}}});
+}
+
+void Engine::AppendInfrastructureSubsystems()
+{
     auto getExecutorFn = std::bind(&Engine::GetExecutor, this, std::placeholders::_1);
 
-    subsystems_ = {
-        // 0 — Configurator (root; no dependencies, accepts a path or root node)
-        {.id = Subsystem::kConfigurator,
-         .name = "Configurator",
-         .config_key = "", // Receives the complete configuration.
-         .instance = &config_subsystem_,
-         .depends_on = {},
-         .pre_init = {}, // Engine::Initialize handles the special path-based call.
-         .post_init = {},
-         .pre_shutdown = {}},
+    subsystems_.insert(
+        subsystems_.end(),
+        {// 4 — Executor Bus
+         {.id = Subsystem::kExecutor,
+          .name = "Executor",
+          .config_key = "scheduling",
+          .instance = &executor_bus_,
+          .depends_on = {Subsystem::kConfigurator, Subsystem::kMainThread, Subsystem::kWatchdog},
+          .pre_init =
+              [this] {
+                  executor_bus_.SetUsedExecutorName(main_loop_executor_.Name());
+                  executor_bus_.SetUsedExecutorName(watchdog_executor_.Name());
+              },
+          .post_init = {},
+          .pre_shutdown = {}},
 
-        // 1 — Extension
-        {.id = Subsystem::kExtension,
-         .name = "Extension",
-         .config_key = "extensions",
-         .instance = &extension_bus_,
-         .depends_on = {Subsystem::kConfigurator},
-         .pre_init = [this] { extension_bus_.RegisterCorePtr(this); },
-         .post_init = {},
-         .pre_shutdown = {}},
+         // 5 — Logger
+         {.id = Subsystem::kLogger,
+          .name = "Logger",
+          .config_key = "logging",
+          .instance = &logging_subsystem_,
+          .depends_on = {Subsystem::kExecutor},
+          .pre_init = [this, getExecutorFn] { logging_subsystem_.RegisterGetExecutorFunc(getExecutorFn); },
+          .post_init =
+              [this] {
+                  SetCoreLogger();
+                  PrintStartupInfo();
+              },
+          .pre_shutdown =
+              [this] {
+                  ResetCoreLogger();
+                  logging_subsystem_.Flush(); // waits for the queued entries (CORE-015)
+              }},
 
-        // 2 — Main Thread Executor
-        {.id = Subsystem::kMainThread,
-         .name = "MainThread",
-         .config_key = "main_loop",
-         .instance = &main_loop_executor_,
-         .depends_on = {Subsystem::kConfigurator},
-         .pre_init = {},
-         .post_init = {},
-         .pre_shutdown = {}},
+         // 6 — Allocator
+         {.id = Subsystem::kAllocator,
+          .name = "Allocator",
+          .config_key = "memory",
+          .instance = &memory_bus_,
+          .depends_on = {Subsystem::kLogger},
+          .pre_init = {},
+          .post_init = {},
+          .pre_shutdown = {}}});
+}
 
-        // 3 — Watchdog Executor
-        {.id = Subsystem::kWatchdog,
-         .name = "Watchdog",
-         .config_key = "watchdog",
-         .instance = &watchdog_executor_,
-         .depends_on = {Subsystem::kConfigurator},
-         .pre_init = {},
-         .post_init = {},
-         .pre_shutdown = {}},
+void Engine::AppendCommunicationSubsystems()
+{
+    auto getExecutorFn = std::bind(&Engine::GetExecutor, this, std::placeholders::_1);
 
-        // 4 — Executor Bus
-        {.id = Subsystem::kExecutor,
-         .name = "Executor",
-         .config_key = "scheduling",
-         .instance = &executor_bus_,
-         .depends_on = {Subsystem::kConfigurator, Subsystem::kMainThread, Subsystem::kWatchdog},
-         .pre_init =
-             [this] {
-                 executor_bus_.SetUsedExecutorName(main_loop_executor_.Name());
-                 executor_bus_.SetUsedExecutorName(watchdog_executor_.Name());
-             },
-         .post_init = {},
-         .pre_shutdown = {}},
+    subsystems_.insert(
+        subsystems_.end(),
+        {// 7 — Service (RPC)
+         {.id = Subsystem::kService,
+          .name = "Service",
+          .config_key = "service",
+          .instance = &service_dispatcher_,
+          .depends_on = {Subsystem::kLogger, Subsystem::kExecutor},
+          .pre_init = [this, getExecutorFn] { service_dispatcher_.RegisterGetExecutorFunc(getExecutorFn); },
+          .post_init = {},
+          .pre_shutdown = {}},
 
-        // 5 — Logger
-        {.id = Subsystem::kLogger,
-         .name = "Logger",
-         .config_key = "logging",
-         .instance = &logging_subsystem_,
-         .depends_on = {Subsystem::kExecutor},
-         .pre_init = [this, getExecutorFn] { logging_subsystem_.RegisterGetExecutorFunc(getExecutorFn); },
-         .post_init =
-             [this] {
-                 SetCoreLogger();
-                 PrintStartupInfo();
-             },
-         .pre_shutdown =
-             [this] {
-                 ResetCoreLogger();
-                 logging_subsystem_.Flush(); // waits for the queued entries (CORE-015)
-             }},
-
-        // 6 — Allocator
-        {.id = Subsystem::kAllocator,
-         .name = "Allocator",
-         .config_key = "memory",
-         .instance = &memory_bus_,
-         .depends_on = {Subsystem::kLogger},
-         .pre_init = {},
-         .post_init = {},
-         .pre_shutdown = {}},
-
-        // 7 — Service (RPC)
-        {.id = Subsystem::kService,
-         .name = "Service",
-         .config_key = "service",
-         .instance = &service_dispatcher_,
-         .depends_on = {Subsystem::kLogger, Subsystem::kExecutor},
-         .pre_init = [this, getExecutorFn] { service_dispatcher_.RegisterGetExecutorFunc(getExecutorFn); },
-         .post_init = {},
-         .pre_shutdown = {}},
-
-        // 8 — Transport
-        {.id = Subsystem::kTransport,
-         .name = "Transport",
-         .config_key = "messaging",
-         .instance = &transport_bus_,
-         .depends_on = {Subsystem::kLogger, Subsystem::kExecutor},
-         .pre_init =
-             [this, getExecutorFn] {
-                 transport_bus_.RegisterGetExecutorFunc(getExecutorFn);
+         // 8 — Transport
+         {.id = Subsystem::kTransport,
+          .name = "Transport",
+          .config_key = "messaging",
+          .instance = &transport_bus_,
+          .depends_on = {Subsystem::kLogger, Subsystem::kExecutor},
+          .pre_init =
+              [this, getExecutorFn] {
+                  transport_bus_.RegisterGetExecutorFunc(getExecutorFn);
 #ifdef IBMW_ENABLE_CORE_METRICS
-                 CoreMetricsController().Initialize(this);
+                  CoreMetricsController().Initialize(this);
 #endif
-             },
-         .post_init = {},
-         .pre_shutdown = {}},
+              },
+          .post_init = {},
+          .pre_shutdown = {}}});
+}
 
-        // 9 — Parameter
-        {.id = Subsystem::kParameter,
-         .name = "Parameter",
-         .config_key = "parameter",
-         .instance = &parameter_store_,
-         .depends_on = {Subsystem::kLogger},
-         .pre_init = {},
-         .post_init = {},
-         .pre_shutdown = {}},
+void Engine::AppendApplicationSubsystems()
+{
+    subsystems_.insert(
+        subsystems_.end(),
+        {// 9 — Parameter
+         {.id = Subsystem::kParameter,
+          .name = "Parameter",
+          .config_key = "parameter",
+          .instance = &parameter_store_,
+          .depends_on = {Subsystem::kLogger},
+          .pre_init = {},
+          .post_init = {},
+          .pre_shutdown = {}},
 
-        // 10 — Module (Container — depends on everything)
-        {.id = Subsystem::kModule,
-         .name = "Container",
-         .config_key = "modules",
-         .instance = &module_bus_,
-         .depends_on = {Subsystem::kConfigurator, Subsystem::kExtension, Subsystem::kExecutor, Subsystem::kLogger,
-                        Subsystem::kAllocator, Subsystem::kService, Subsystem::kTransport, Subsystem::kParameter},
-         .pre_init =
-             [this] {
-                 module_bus_.RegisterCoreAccessConfigurator(
-                     std::bind(&Engine::InitCoreAccess, this, std::placeholders::_1, std::placeholders::_2));
-             },
-         .post_init = {},
-         .pre_shutdown = {}},
-        // 11 — Runtime Graph (advertisements and runtime control endpoint)
-        {.id = Subsystem::kRuntimeGraph,
-         .name = "RuntimeGraph",
-         .config_key = "runtime_graph",
-         .instance = &runtime_graph_subsystem_,
-         .depends_on = {Subsystem::kModule},
-         .pre_init = [this] { runtime_graph_subsystem_.SetEngine(this); },
-         .post_init = {},
-         .pre_shutdown = {}},
-    };
+         // 10 — Module (Container — depends on everything)
+         {.id = Subsystem::kModule,
+          .name = "Container",
+          .config_key = "modules",
+          .instance = &module_bus_,
+          .depends_on = {Subsystem::kConfigurator, Subsystem::kExtension, Subsystem::kExecutor, Subsystem::kLogger,
+                         Subsystem::kAllocator, Subsystem::kService, Subsystem::kTransport, Subsystem::kParameter},
+          .pre_init =
+              [this] {
+                  module_bus_.RegisterCoreAccessConfigurator(
+                      std::bind(&Engine::InitCoreAccess, this, std::placeholders::_1, std::placeholders::_2));
+              },
+          .post_init = {},
+          .pre_shutdown = {}},
+         // 11 — Runtime Graph (advertisements and runtime control endpoint)
+         {.id = Subsystem::kRuntimeGraph,
+          .name = "RuntimeGraph",
+          .config_key = "runtime_graph",
+          .instance = &runtime_graph_subsystem_,
+          .depends_on = {Subsystem::kModule},
+          .pre_init = [this] { runtime_graph_subsystem_.SetEngine(this); },
+          .post_init = {},
+          .pre_shutdown = {}}});
 }
 
 // ---------------------------------------------------------------------------
@@ -265,14 +330,6 @@ void Engine::ResolveInitOrder()
         inDegree[i] = subsystems_[i].depends_on.size();
     }
 
-    // Seed the queue with zero-degree nodes.
-    std::queue<size_t> ready;
-    for (size_t i = 0; i < n; ++i) {
-        if (inDegree[i] == 0) {
-            ready.push(i);
-        }
-    }
-
     // Build adjacency list (dependency → dependents).
     // adj[i] = list of indices that depend on subsystems_[i].
     std::vector<std::vector<size_t>> adj(n);
@@ -285,20 +342,7 @@ void Engine::ResolveInitOrder()
         }
     }
 
-    init_order_.clear();
-    init_order_.reserve(n);
-
-    while (!ready.empty()) {
-        size_t idx = ready.front();
-        ready.pop();
-        init_order_.push_back(idx);
-
-        for (size_t dependent : adj[idx]) {
-            if (--inDegree[dependent] == 0) {
-                ready.push(dependent);
-            }
-        }
-    }
+    init_order_ = TopologicalOrder(adj, std::move(inDegree));
 
     MW_REQUIRE(init_order_.size() == n, "Dependency cycle detected among subsystems! Only {} of {} resolved.",
                init_order_.size(), n);
@@ -311,11 +355,7 @@ void Engine::ResolveInitOrder()
     const auto extIt = idToIdx.find(static_cast<uint8_t>(Subsystem::kExtension));
     const auto logIt = idToIdx.find(static_cast<uint8_t>(Subsystem::kLogger));
     if (extIt != idToIdx.end() && logIt != idToIdx.end()) {
-        auto extPos = std::find(shutdown_order_.begin(), shutdown_order_.end(), extIt->second);
-        auto logPos = std::find(shutdown_order_.begin(), shutdown_order_.end(), logIt->second);
-        if (logPos < extPos) {
-            std::rotate(logPos, extPos, extPos + 1);
-        }
+        MoveBefore(shutdown_order_, extIt->second, logIt->second);
     }
 
     // Every subsystem must stop before the subsystems it depends on.
@@ -378,36 +418,7 @@ void Engine::Initialize(const Options& options)
     size_t initializedCount = 0;
     try {
         for (size_t pos : init_order_) {
-            auto& entry = subsystems_[pos];
-
-            RunHooks(Before(Phase::kInitialize, entry.id));
-
-            // Pre-init dependency injection.
-            if (entry.pre_init) {
-                entry.pre_init();
-            }
-
-            // Inject shared logger.
-            entry.instance->SetLogger(logger_ptr_);
-
-            // Both configuration sources share normalization and subsystem initialization.
-            if (entry.id == Subsystem::kConfigurator) {
-                if (options_.config_node.IsDefined()) {
-                    config_subsystem_.Initialize(options_.config_node);
-                } else {
-                    config_subsystem_.Initialize(options_.cfg_file_path);
-                }
-                runtime_graph_subsystem_.Configure(config_subsystem_.GetIbmwOptionsNode("runtime_graph"));
-            } else {
-                entry.instance->Initialize(config_subsystem_.GetIbmwOptionsNode(entry.config_key));
-            }
-
-            // Post-init actions (e.g. SetCoreLogger, PrintStartupInfo).
-            if (entry.post_init) {
-                entry.post_init();
-            }
-
-            RunHooks(After(Phase::kInitialize, entry.id));
+            InitializeSubsystem(subsystems_[pos]);
             ++initializedCount;
         }
 
@@ -428,38 +439,75 @@ void Engine::Initialize(const Options& options)
             module_bus_.BroadcastDriverSlot(td->Slot(), static_cast<void*>(td));
         }
     } catch (...) {
-        // Rollback in shutdown order, including the subsystem that failed: it may
-        // already own threads or resources. Subsystem Shutdown() is idempotent and
-        // state-guarded, so it is safe on a partially initialized instance.
-        const size_t rollbackCount = std::min(initializedCount + 1, init_order_.size());
-        if (initializedCount < init_order_.size()) {
-            MW_WARN("Initialization failed at subsystem '{}'; rolling back {} subsystem(s).",
-                    subsystems_[init_order_[initializedCount]].name, rollbackCount);
-        } else {
-            MW_WARN("Post-initialization step failed; rolling back {} subsystem(s).", rollbackCount);
-        }
-        std::vector<bool> toRollback(subsystems_.size(), false);
-        for (size_t i = 0; i < rollbackCount; ++i) {
-            toRollback[init_order_[i]] = true;
-        }
-        for (size_t pos : shutdown_order_) {
-            if (!toRollback[pos]) {
-                continue;
-            }
-            auto& rbEntry = subsystems_[pos];
-            try {
-                if (rbEntry.pre_shutdown) {
-                    rbEntry.pre_shutdown();
-                }
-                rbEntry.instance->Shutdown();
-            } catch (const std::exception& e) {
-                MW_ERROR("Rollback shutdown of '{}' failed: {}", rbEntry.name, e.what());
-            } catch (...) {
-                MW_ERROR("Rollback shutdown of '{}' failed: unknown exception", rbEntry.name);
-            }
-        }
+        RollbackInitialization(initializedCount);
         phase_.store(Phase::kStopped, std::memory_order_release);
         throw;
+    }
+}
+
+void Engine::InitializeSubsystem(SubsystemEntry& entry)
+{
+    RunHooks(Before(Phase::kInitialize, entry.id));
+
+    // Pre-init dependency injection.
+    if (entry.pre_init) {
+        entry.pre_init();
+    }
+
+    // Inject shared logger.
+    entry.instance->SetLogger(logger_ptr_);
+
+    // Both configuration sources share normalization and subsystem initialization.
+    if (entry.id == Subsystem::kConfigurator) {
+        if (options_.config_node.IsDefined()) {
+            config_subsystem_.Initialize(options_.config_node);
+        } else {
+            config_subsystem_.Initialize(options_.cfg_file_path);
+        }
+        runtime_graph_subsystem_.Configure(config_subsystem_.GetIbmwOptionsNode("runtime_graph"));
+    } else {
+        entry.instance->Initialize(config_subsystem_.GetIbmwOptionsNode(entry.config_key));
+    }
+
+    // Post-init actions (e.g. SetCoreLogger, PrintStartupInfo).
+    if (entry.post_init) {
+        entry.post_init();
+    }
+
+    RunHooks(After(Phase::kInitialize, entry.id));
+}
+
+void Engine::RollbackInitialization(size_t initializedCount)
+{
+    // Rollback in shutdown order, including the subsystem that failed: it may
+    // already own threads or resources. Subsystem Shutdown() is idempotent and
+    // state-guarded, so it is safe on a partially initialized instance.
+    const size_t rollbackCount = std::min(initializedCount + 1, init_order_.size());
+    if (initializedCount < init_order_.size()) {
+        MW_WARN("Initialization failed at subsystem '{}'; rolling back {} subsystem(s).",
+                subsystems_[init_order_[initializedCount]].name, rollbackCount);
+    } else {
+        MW_WARN("Post-initialization step failed; rolling back {} subsystem(s).", rollbackCount);
+    }
+    std::vector<bool> toRollback(subsystems_.size(), false);
+    for (size_t i = 0; i < rollbackCount; ++i) {
+        toRollback[init_order_[i]] = true;
+    }
+    for (size_t pos : shutdown_order_) {
+        if (!toRollback[pos]) {
+            continue;
+        }
+        auto& rbEntry = subsystems_[pos];
+        try {
+            if (rbEntry.pre_shutdown) {
+                rbEntry.pre_shutdown();
+            }
+            rbEntry.instance->Shutdown();
+        } catch (const std::exception& e) {
+            MW_ERROR("Rollback shutdown of '{}' failed: {}", rbEntry.name, e.what());
+        } catch (...) {
+            MW_ERROR("Rollback shutdown of '{}' failed: unknown exception", rbEntry.name);
+        }
     }
 }
 
@@ -540,6 +588,21 @@ bool Engine::ShutdownImpl()
     phase_.store(Phase::kStopping, std::memory_order_release);
 
     std::string firstError;
+    const size_t errorCount = TeardownSubsystems(firstError);
+
+    phase_.store(Phase::kStopped, std::memory_order_release);
+    shutdown_impl_flag_.store(true, std::memory_order_release);
+    shutdown_impl_in_progress_.store(false, std::memory_order_release);
+    if (errorCount != 0) {
+        MW_ERROR("Engine teardown completed with {} error(s); first error: {}", errorCount, firstError);
+    }
+    return true;
+}
+
+// Runs the stopping hooks and every subsystem shutdown, logging and counting failures instead of stopping at the
+// first one. Returns the number of failures and stores the first one in firstError.
+size_t Engine::TeardownSubsystems(std::string& firstError)
+{
     size_t errorCount = 0;
     const auto recordError = [this, &firstError, &errorCount](std::string_view operation, std::string_view detail) {
         ++errorCount;
@@ -584,14 +647,7 @@ bool Engine::ShutdownImpl()
 #endif
 
     runShutdownHooks(AfterPhase(Phase::kStopping), "after stopping phase");
-
-    phase_.store(Phase::kStopped, std::memory_order_release);
-    shutdown_impl_flag_.store(true, std::memory_order_release);
-    shutdown_impl_in_progress_.store(false, std::memory_order_release);
-    if (errorCount != 0) {
-        MW_ERROR("Engine teardown completed with {} error(s); first error: {}", errorCount, firstError);
-    }
-    return true;
+    return errorCount;
 }
 
 // ---------------------------------------------------------------------------

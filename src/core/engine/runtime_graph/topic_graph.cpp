@@ -21,6 +21,27 @@
 
 namespace ibmw::runtime::core::runtime_graph {
 
+namespace {
+
+// Two advertisements of one topic and type that both carry a Schema must carry the same one.
+void RequireConsistentSchema(const TopicAdvertisement& existing, const TopicAdvertisement& advertisement)
+{
+    if (existing.topic.msg_type != advertisement.topic.msg_type ||
+        existing.topic.serialization_type != advertisement.topic.serialization_type) {
+        return;
+    }
+    const bool existingHasSchema = !existing.topic.schema.schema_data.empty();
+    const bool advertisementHasSchema = !advertisement.topic.schema.schema_data.empty();
+    if (existingHasSchema && advertisementHasSchema) {
+        MW_ASSERT(existing.topic.schema.schema_hash == advertisement.topic.schema.schema_hash &&
+                      existing.topic.schema.schema_data == advertisement.topic.schema.schema_data,
+                  "Conflicting Schema advertisements for topic '{}' and type '{}'.", advertisement.topic.topic,
+                  advertisement.topic.msg_type);
+    }
+}
+
+} // namespace
+
 void TopicGraph::Clear()
 {
     topics_.clear();
@@ -33,17 +54,7 @@ void TopicGraph::MergeRuntime(const RuntimeRegistration& runtime)
         advertisement.control_socket = runtime.control_socket;
         auto& entries = topics_[advertisement.topic.topic];
         for (const auto& existing : entries) {
-            if (existing.topic.msg_type == advertisement.topic.msg_type &&
-                existing.topic.serialization_type == advertisement.topic.serialization_type) {
-                const bool existingHasSchema = !existing.topic.schema.schema_data.empty();
-                const bool advertisementHasSchema = !advertisement.topic.schema.schema_data.empty();
-                if (existingHasSchema && advertisementHasSchema) {
-                    MW_ASSERT(existing.topic.schema.schema_hash == advertisement.topic.schema.schema_hash &&
-                                  existing.topic.schema.schema_data == advertisement.topic.schema.schema_data,
-                              "Conflicting Schema advertisements for topic '{}' and type '{}'.",
-                              advertisement.topic.topic, advertisement.topic.msg_type);
-                }
-            }
+            RequireConsistentSchema(existing, advertisement);
         }
 
         const auto duplicate = std::find_if(entries.begin(), entries.end(), [&advertisement](const auto& existing) {

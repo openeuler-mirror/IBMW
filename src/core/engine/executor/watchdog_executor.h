@@ -90,6 +90,8 @@ private:
     }
 
 private:
+    void WorkerLoop();
+
     Options options_;
 
     ibmw::common::util::SimpleLogger simple_logger_; // deal with log printed in Dispatch()

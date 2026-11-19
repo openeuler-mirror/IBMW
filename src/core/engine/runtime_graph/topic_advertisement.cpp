@@ -63,16 +63,10 @@ nlohmann::json TopicAdvertisementToJson(const TopicAdvertisement& advertisement)
                           {"hidden", advertisement.hidden}};
 }
 
-TopicAdvertisement TopicAdvertisementFromJson(const nlohmann::json& value)
+namespace {
+
+void ReadSchema(const nlohmann::json& value, TopicAdvertisement& advertisement)
 {
-    MW_ASSERT(value.is_object(), "Topic advertisement must be a JSON object.");
-    TopicAdvertisement advertisement;
-    advertisement.runtime_id = value.at("runtime_id").get<std::string>();
-    advertisement.control_socket = value.at("control_socket").get<std::string>();
-    advertisement.publisher_id = value.at("publisher_id").get<std::string>();
-    advertisement.topic.topic = value.at("topic").get<std::string>();
-    advertisement.topic.msg_type = value.at("msg_type").get<std::string>();
-    advertisement.topic.serialization_type = value.at("serialization_type").get<std::string>();
     const auto& schema = value.at("schema");
     advertisement.topic.schema = {.type_name = schema.at("type_name").get<std::string>(),
                                   .serialization_type = schema.at("serialization_type").get<std::string>(),
@@ -90,13 +84,10 @@ TopicAdvertisement TopicAdvertisementFromJson(const nlohmann::json& value)
                           ibmw::util::ComputeSchemaHash(advertisement.topic.schema.schema_data),
                   "Topic advertisement for '{}' contains an invalid Schema.", advertisement.topic.topic);
     }
-    if (value.contains("qos")) {
-        advertisement.topic.qos.policies = value.at("qos").get<std::map<std::string, std::string>>();
-    }
-    if (value.contains("available_drivers")) {
-        advertisement.topic.available_drivers = value.at("available_drivers").get<std::vector<std::string>>();
-    }
-    advertisement.type_support_package = value.value("type_support_package", "");
+}
+
+void ReadCaptureCapabilities(const nlohmann::json& value, TopicAdvertisement& advertisement)
+{
     if (value.contains("capture_capabilities")) {
         for (const auto& [driver, item] : value.at("capture_capabilities").items()) {
             advertisement.capture_capabilities.emplace(
@@ -127,6 +118,29 @@ TopicAdvertisement TopicAdvertisementFromJson(const nlohmann::json& value)
                       "Cached capture capability '{}' has no TypeSupport package.", driver);
         }
     }
+}
+
+} // namespace
+
+TopicAdvertisement TopicAdvertisementFromJson(const nlohmann::json& value)
+{
+    MW_ASSERT(value.is_object(), "Topic advertisement must be a JSON object.");
+    TopicAdvertisement advertisement;
+    advertisement.runtime_id = value.at("runtime_id").get<std::string>();
+    advertisement.control_socket = value.at("control_socket").get<std::string>();
+    advertisement.publisher_id = value.at("publisher_id").get<std::string>();
+    advertisement.topic.topic = value.at("topic").get<std::string>();
+    advertisement.topic.msg_type = value.at("msg_type").get<std::string>();
+    advertisement.topic.serialization_type = value.at("serialization_type").get<std::string>();
+    ReadSchema(value, advertisement);
+    if (value.contains("qos")) {
+        advertisement.topic.qos.policies = value.at("qos").get<std::map<std::string, std::string>>();
+    }
+    if (value.contains("available_drivers")) {
+        advertisement.topic.available_drivers = value.at("available_drivers").get<std::vector<std::string>>();
+    }
+    advertisement.type_support_package = value.value("type_support_package", "");
+    ReadCaptureCapabilities(value, advertisement);
     advertisement.published = value.value("published", true);
     advertisement.hidden = value.value("hidden", false);
     advertisement.module_name = value.at("module_name").get<std::string>();

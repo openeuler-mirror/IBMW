@@ -97,7 +97,7 @@ protected:
     }
     void TearDown() override { std::filesystem::remove_all(directory_); }
 
-    RuntimeRegistration Initialize(bool enableTap = false, std::function<void(Engine&)> check = {})
+    std::filesystem::path WriteConfig(bool enableTap) const
     {
         YAML::Node config = YAML::Load(R"(
 ibmw:
@@ -123,6 +123,12 @@ ibmw:
         }
         const auto path = directory_ / "config.yaml";
         std::ofstream(path) << config;
+        return path;
+    }
+
+    RuntimeRegistration Initialize(bool enableTap = false, std::function<void(Engine&)> check = {})
+    {
+        const auto path = WriteConfig(enableTap);
         ibmw::extension::TypeSupportPackageLoader loader;
         loader.Load(TYPE_SUPPORT_V1_FIXTURE_PATH);
         transport::SerializedTransportCapabilityV2 capability{

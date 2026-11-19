@@ -79,6 +79,9 @@ private:
     void Serve();
     void HandleClient(int clientFd);
     nlohmann::json HandleRequest(const nlohmann::json& request);
+    bool HandleQueryMethod(const std::string& method, const nlohmann::json& params, nlohmann::json& result);
+    bool HandleSessionMethod(const std::string& method, const nlohmann::json& params, nlohmann::json& result);
+    void BindControlSocket(const std::string& controlSocket);
     TopicAdvertisement FindTopic(const nlohmann::json& params) const;
     void ReportDroppedClient(std::string_view reason);
 

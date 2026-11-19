@@ -109,6 +109,12 @@ private:
     };
 
 private:
+    void BorrowSlot(size_t ii);
+    void SleepOneTick(std::chrono::steady_clock::time_point& lastLoopStdTp,
+                      std::chrono::system_clock::time_point& lastLoopSysTp);
+    void RunImmediateTasks();
+    void RunTickTasks();
+
     std::string name_;
     Options options_;
     std::atomic<State> state_ = State::kPreInit;

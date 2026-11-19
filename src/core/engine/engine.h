@@ -214,7 +214,13 @@ private:
     };
 
     void BuildSubsystemTable();
+    void AppendBootstrapSubsystems();
+    void AppendInfrastructureSubsystems();
+    void AppendCommunicationSubsystems();
+    void AppendApplicationSubsystems();
     void ResolveInitOrder();
+    void InitializeSubsystem(SubsystemEntry& entry);
+    void RollbackInitialization(size_t initializedCount);
     void RunHooks(HookPoint point);
     void SetCoreLogger();
     void ResetCoreLogger();
@@ -223,6 +229,7 @@ private:
     void CheckCfgFile() const;
     void StartImpl();
     bool ShutdownImpl();
+    size_t TeardownSubsystems(std::string& firstError);
     void PrintStartupInfo() const;
 
 private:

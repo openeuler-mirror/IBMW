@@ -455,6 +455,13 @@ public:
     }
 };
 
+void CountBad(std::atomic_int& counter, bool ok)
+{
+    if (!ok) {
+        ++counter;
+    }
+}
+
 TEST(IbmwCoExecutorTest, CoroutineRpcCallResumesOnCallerExecutor)
 {
     StartedExecutor<ParallelExecutor> work("co_rpc_work", "{thread_num: 4}");
@@ -481,15 +488,9 @@ TEST(IbmwCoExecutorTest, CoroutineRpcCallResumesOnCallerExecutor)
                 // CallAwaitable resumes on a worker of the calling executor with
                 // g_thread_ctx.exe set to it (IN-09 covers what depends on that).
                 const bool exeOk = work.Get().IsInCurrentExecutor() && CurrentExeIs(work.Handle());
-                if (!statusOk) {
-                    ++badStatus;
-                }
-                if (!rspOk) {
-                    ++badRsp;
-                }
-                if (!exeOk) {
-                    ++badExe;
-                }
+                CountBad(badStatus, statusOk);
+                CountBad(badRsp, rspOk);
+                CountBad(badExe, exeOk);
                 if (statusOk && rspOk && exeOk) {
                     ++good;
                 }

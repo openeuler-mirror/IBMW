@@ -423,6 +423,28 @@ TEST(RpcClientToolTest, TimeoutDeliversUnansweredRecord)
     EXPECT_EQ(timeouts.load(), 1);
 }
 
+// Answers the ids first, first + step, ... as soon as each is recorded, sometimes after a short delay.
+void RespondToRecords(RpcClientTool<TestRecorder>& tool, const std::atomic_uint32_t& recorded,
+                      std::vector<std::atomic_int>& delivered, std::atomic_int& responseCount, uint32_t first,
+                      uint32_t step)
+{
+    const auto total = static_cast<uint32_t>(delivered.size());
+    for (uint32_t id = first; id < total; id += step) {
+        while (recorded.load(std::memory_order_acquire) <= id) {
+            std::this_thread::yield();
+        }
+        if (id % 3 == 0) {
+            std::this_thread::sleep_for(std::chrono::microseconds(id % 500));
+        }
+        auto rec = tool.GetRecord(id);
+        if (rec) {
+            EXPECT_EQ(rec->req_id, id);
+            ++delivered[id];
+            ++responseCount;
+        }
+    }
+}
+
 TEST(RpcClientToolTest, TimeoutRacingResponseDeliversExactlyOnce)
 {
     constexpr uint32_t kReqs = 4000;
@@ -456,20 +478,8 @@ TEST(RpcClientToolTest, TimeoutRacingResponseDeliversExactlyOnce)
         std::vector<std::thread> responders;
         for (int r = 0; r < kResponders; ++r) {
             responders.emplace_back([&recorded, &tool, &delivered, &responseCount, r]() {
-                for (uint32_t id = static_cast<uint32_t>(r); id < kReqs; id += kResponders) {
-                    while (recorded.load(std::memory_order_acquire) <= id) {
-                        std::this_thread::yield();
-                    }
-                    if (id % 3 == 0) {
-                        std::this_thread::sleep_for(std::chrono::microseconds(id % 500));
-                    }
-                    auto rec = tool.GetRecord(id);
-                    if (rec) {
-                        EXPECT_EQ(rec->req_id, id);
-                        ++delivered[id];
-                        ++responseCount;
-                    }
-                }
+                RespondToRecords(tool, recorded, delivered, responseCount, static_cast<uint32_t>(r),
+                                 static_cast<uint32_t>(kResponders));
             });
         }
         recorder.join();

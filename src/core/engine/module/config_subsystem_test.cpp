@@ -119,33 +119,33 @@ TEST_F(ConfigSubsystemTempCfgTest, DoesNotFollowPlantedSymlink)
     EXPECT_NE(ReadAll(file).find("key: 1"), std::string::npos);
 }
 
-// CORE-020: ${ENV} is expanded after parsing, inside scalars only, so an
-// environment value cannot inject keys into the configuration.
-TEST_F(ConfigSubsystemTempCfgTest, EnvVarsExpandInsideScalarsOnly)
+// Writes a config whose env_mod section uses ${ENV} in every kind of YAML scalar position.
+void WriteEnvConfig(const fs::path& file, const fs::path& tmpDir)
 {
-    const auto file = dir_ / "env.yaml";
-    {
-        std::ofstream(file) << "ibmw:\n"
-                               "  config:\n"
-                               "    temp_cfg_path: "
-                            << (dir_ / "tmp").string()
-                            << "\n"
-                               "env_mod:\n"
-                               "  path: ${IBMW_T020_INJECT}\n"
-                               "  inline: pre-${IBMW_T020_PLAIN}-post\n"
-                               "  port: ${IBMW_T020_PORT}\n"
-                               "  ${IBMW_T020_KEY}: keyed\n"
-                               "  flow: [\"${IBMW_T020_PLAIN}\", b]\n"
-                               "  block:\n"
-                               "    - ${IBMW_T020_PLAIN}\n"
-                               "  anchor: &a ${IBMW_T020_NESTED}\n"
-                               "  alias: *a\n"
-                               "  unset: ${IBMW_T020_UNSET}\n"
-                               "  quoted_unset: \"${IBMW_T020_UNSET}\"\n"
-                               "  null_value: ${IBMW_T020_NULL}\n"
-                               "  unset_item:\n"
-                               "    - ${IBMW_T020_UNSET}\n";
-    }
+    std::ofstream(file) << "ibmw:\n"
+                           "  config:\n"
+                           "    temp_cfg_path: "
+                        << tmpDir.string()
+                        << "\n"
+                           "env_mod:\n"
+                           "  path: ${IBMW_T020_INJECT}\n"
+                           "  inline: pre-${IBMW_T020_PLAIN}-post\n"
+                           "  port: ${IBMW_T020_PORT}\n"
+                           "  ${IBMW_T020_KEY}: keyed\n"
+                           "  flow: [\"${IBMW_T020_PLAIN}\", b]\n"
+                           "  block:\n"
+                           "    - ${IBMW_T020_PLAIN}\n"
+                           "  anchor: &a ${IBMW_T020_NESTED}\n"
+                           "  alias: *a\n"
+                           "  unset: ${IBMW_T020_UNSET}\n"
+                           "  quoted_unset: \"${IBMW_T020_UNSET}\"\n"
+                           "  null_value: ${IBMW_T020_NULL}\n"
+                           "  unset_item:\n"
+                           "    - ${IBMW_T020_UNSET}\n";
+}
+
+void SetEnvConfigVariables()
+{
     ::setenv("IBMW_T020_INJECT", "x\n  injected: 1", 1);
     ::setenv("IBMW_T020_PLAIN", "abc", 1);
     ::setenv("IBMW_T020_PORT", "8080", 1);
@@ -153,6 +153,15 @@ TEST_F(ConfigSubsystemTempCfgTest, EnvVarsExpandInsideScalarsOnly)
     ::setenv("IBMW_T020_NESTED", "${IBMW_T020_PLAIN}", 1);
     ::setenv("IBMW_T020_NULL", "null", 1);
     ::unsetenv("IBMW_T020_UNSET");
+}
+
+// CORE-020: ${ENV} is expanded after parsing, inside scalars only, so an
+// environment value cannot inject keys into the configuration.
+TEST_F(ConfigSubsystemTempCfgTest, EnvVarsExpandInsideScalarsOnly)
+{
+    const auto file = dir_ / "env.yaml";
+    WriteEnvConfig(file, dir_ / "tmp");
+    SetEnvConfigVariables();
     ConfigSubsystem cfg;
     cfg.SetLogger(std::make_shared<ibmw::common::util::LoggerWrapper>());
     cfg.Initialize(file);

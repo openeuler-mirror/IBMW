@@ -84,6 +84,8 @@ public:
 
 private:
     bool OpenNewFile();
+    void WriteStreamLine(const std::string& logDataStr);
+    void WriteFileLine(const std::string& logDataStr);
     // Writes out ofs_ / file_; only on the log executor.
     void FlushStreams() noexcept;
     void CleanLogFile();

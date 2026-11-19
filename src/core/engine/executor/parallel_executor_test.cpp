@@ -123,6 +123,25 @@ TEST(ParallelExecutorTest, DispatchRacingShutdownNeitherCrashesNorHangs)
     }
 }
 
+// Raises target to cur unless another thread already stored a larger value.
+void RaiseToAtLeast(std::atomic_uint64_t& target, uint64_t cur)
+{
+    uint64_t prev = target.load();
+    while (cur > prev && !target.compare_exchange_weak(prev, cur)) {
+    }
+}
+
+// Dispatches count tasks that bump executed, yielding now and then so idle workers grab them at once.
+void ProduceCountingTasks(ParallelExecutor& exe, std::atomic_uint64_t& executed, int producer, int count)
+{
+    for (int jj = 0; jj < count; ++jj) {
+        exe.Dispatch([&executed]() { ++executed; });
+        if ((jj + producer) % 8 == 0) {
+            std::this_thread::yield();
+        }
+    }
+}
+
 // Regression test for the queue counter wrap: the counter used to be
 // incremented after Emplace, so a worker could pop and decrement first,
 // wrapping the uint32 counter to ~2^32 and making the threshold check reject
@@ -147,23 +166,13 @@ TEST(ParallelExecutorTest, ConcurrentDispatchCounterNeverWraps)
 
         std::thread sampler([&producing, &exe, &maxSeen]() {
             while (producing.load()) {
-                const uint64_t cur = exe.CurrentTaskNum();
-                uint64_t prev = maxSeen.load();
-                while (cur > prev && !maxSeen.compare_exchange_weak(prev, cur)) {
-                }
+                RaiseToAtLeast(maxSeen, exe.CurrentTaskNum());
             }
         });
 
         std::vector<std::thread> producers;
         for (int ii = 0; ii < kProducers; ++ii) {
-            producers.emplace_back([&exe, &executed, ii]() {
-                for (int jj = 0; jj < kPerProducer; ++jj) {
-                    exe.Dispatch([&executed]() { ++executed; });
-                    if ((jj + ii) % 8 == 0) {
-                        std::this_thread::yield();
-                    }
-                }
-            });
+            producers.emplace_back([&exe, &executed, ii]() { ProduceCountingTasks(exe, executed, ii, kPerProducer); });
         }
         for (auto& t : producers) {
             t.join();

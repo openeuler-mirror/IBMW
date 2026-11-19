@@ -172,6 +172,28 @@ void RotateFileLoggerDriver::Initialize(YAML::Node optionsNode)
     run_flag_.store(true);
 }
 
+void RotateFileLoggerDriver::WriteStreamLine(const std::string& logDataStr)
+{
+    if (!ofs_.is_open() || ofs_.tellp() > max_file_size_bytes_) {
+        if (!OpenNewFile()) {
+            return;
+        }
+    }
+    ofs_.write(logDataStr.data(), logDataStr.size()) << '\n';
+}
+
+void RotateFileLoggerDriver::WriteFileLine(const std::string& logDataStr)
+{
+    if (!file_ || ftell(file_) > max_file_size_bytes_) {
+        if (!OpenNewFile()) {
+            return;
+        }
+    }
+    (void)fwrite(logDataStr.data(), 1, logDataStr.size(), file_);
+    (void)fputc('\n', file_);
+    (void)fflush(file_);
+}
+
 void RotateFileLoggerDriver::Log(const LogDataWrapper& logDataWrapper) noexcept
 {
     try {
@@ -186,27 +208,11 @@ void RotateFileLoggerDriver::Log(const LogDataWrapper& logDataWrapper) noexcept
         std::string logDataStr = formatter_.Format(logDataWrapper);
 
         if (!options_.enable_sync) { // disable sync and use C++ API
-            auto logWork = [this, logDataStr{std::move(logDataStr)}]() {
-                if (!ofs_.is_open() || ofs_.tellp() > max_file_size_bytes_) {
-                    if (!OpenNewFile()) {
-                        return;
-                    }
-                }
-                ofs_.write(logDataStr.data(), logDataStr.size()) << '\n';
-            };
+            auto logWork = [this, logDataStr{std::move(logDataStr)}]() { WriteStreamLine(logDataStr); };
 
             log_executor_.Dispatch(std::move(logWork));
         } else { // enable sync and use C API
-            auto logWork = [this, logDataStr{std::move(logDataStr)}]() {
-                if (!file_ || ftell(file_) > max_file_size_bytes_) {
-                    if (!OpenNewFile()) {
-                        return;
-                    }
-                }
-                (void)fwrite(logDataStr.data(), 1, logDataStr.size(), file_);
-                (void)fputc('\n', file_);
-                (void)fflush(file_);
-            };
+            auto logWork = [this, logDataStr{std::move(logDataStr)}]() { WriteFileLine(logDataStr); };
 
             log_executor_.Dispatch(std::move(logWork));
         }

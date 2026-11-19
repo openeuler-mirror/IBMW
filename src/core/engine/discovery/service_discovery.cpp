@@ -27,6 +27,39 @@
 namespace ibmw::discovery {
 
 namespace {
+std::filesystem::path ServiceDiscoveryPluginDirectory()
+{
+    if (const char* env = std::getenv("IBMW_DISCOVERY_PLUGIN_DIR"); env && *env) {
+        return env;
+    }
+    static const char anchor = 0;
+    Dl_info info{};
+    if (!::dladdr(&anchor, &info) || !info.dli_fname) {
+        throw std::runtime_error("Cannot locate service discovery plugins.");
+    }
+    return std::filesystem::absolute(info.dli_fname).parent_path();
+}
+
+// Opens the plugin library (returned in library, closed by the caller) and returns its validated entry table.
+ServiceDiscoveryPluginV1 OpenServiceDiscoveryPlugin(const std::filesystem::path& path, ServiceDiscoveryBackend backend,
+                                                    void*& library)
+{
+    library = ::dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+    if (!library) {
+        throw std::runtime_error(::dlerror());
+    }
+    const auto entry =
+        reinterpret_cast<ServiceDiscoveryPluginV1 (*)()>(::dlsym(library, "IbmwServiceDiscoveryEntryV1"));
+    if (!entry) {
+        throw std::runtime_error("Missing IbmwServiceDiscoveryEntryV1: " + path.string());
+    }
+    ServiceDiscoveryPluginV1 api = entry();
+    if (api.version != 1 || api.struct_size != sizeof(api) || api.backend != backend || !api.create || !api.destroy) {
+        throw std::runtime_error("Incompatible service discovery plugin: " + path.string());
+    }
+    return api;
+}
+
 ServiceDiscoverySnapshot QuerySource(const ServiceDiscoveryOptions& options,
                                      std::chrono::steady_clock::time_point deadline)
 {
@@ -39,37 +72,13 @@ ServiceDiscoverySnapshot QuerySource(const ServiceDiscoveryOptions& options,
     ServiceDiscoveryPluginV1 api;
     ServiceDiscoveryProvider* provider = nullptr;
     try {
-        std::filesystem::path directory;
-        if (const char* env = std::getenv("IBMW_DISCOVERY_PLUGIN_DIR"); env && *env) {
-            directory = env;
-        } else {
-            static const char anchor = 0;
-            Dl_info info{};
-            if (!::dladdr(&anchor, &info) || !info.dli_fname) {
-                throw std::runtime_error("Cannot locate service discovery plugins.");
-            }
-            directory = std::filesystem::absolute(info.dli_fname).parent_path();
-        }
-        const auto path =
-            directory / ("libibmw_service_discovery_" + std::string(BackendName(options.backend)) + ".so");
+        const auto path = ServiceDiscoveryPluginDirectory() /
+                          ("libibmw_service_discovery_" + std::string(BackendName(options.backend)) + ".so");
         if (!std::filesystem::exists(path)) {
             status.status = DiscoveryStatus::kUnavailable;
             throw std::runtime_error("Service discovery backend is not installed: " + path.string());
         }
-        library = ::dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
-        if (!library) {
-            throw std::runtime_error(::dlerror());
-        }
-        const auto entry =
-            reinterpret_cast<ServiceDiscoveryPluginV1 (*)()>(::dlsym(library, "IbmwServiceDiscoveryEntryV1"));
-        if (!entry) {
-            throw std::runtime_error("Missing IbmwServiceDiscoveryEntryV1: " + path.string());
-        }
-        api = entry();
-        if (api.version != 1 || api.struct_size != sizeof(api) || api.backend != options.backend || !api.create ||
-            !api.destroy) {
-            throw std::runtime_error("Incompatible service discovery plugin: " + path.string());
-        }
+        api = OpenServiceDiscoveryPlugin(path, options.backend, library);
         provider = api.create();
         if (!provider) {
             throw std::runtime_error("Service discovery plugin returned null.");
@@ -93,6 +102,25 @@ ServiceDiscoverySnapshot QuerySource(const ServiceDiscoveryOptions& options,
         ::dlclose(library);
     }
     return result;
+}
+
+// Adds the services advertised by one runtime, or records an error for a runtime without service information.
+void CollectRuntimeServices(const runtime::core::runtime_graph::RuntimeRegistration& runtime,
+                            const ServiceDiscoverySource& source, ServiceDiscoverySnapshot& result,
+                            ServiceDiscoverySourceStatus& status)
+{
+    if (!runtime.services) {
+        status.status = DiscoveryStatus::kError;
+        if (!status.message.empty()) {
+            status.message += ' ';
+        }
+        status.message +=
+            "Runtime '" + runtime.runtime_id + "' does not advertise service information; upgrade and restart it.";
+        return;
+    }
+    for (const auto& service : *runtime.services) {
+        result.services.push_back({.source = source, .runtime_id = runtime.runtime_id, .advertisement = service});
+    }
 }
 } // namespace
 
@@ -133,19 +161,7 @@ ServiceDiscoverySnapshot DiscoverRegistryServices(const std::filesystem::path& r
         }
         const runtime::core::runtime_graph::RuntimeRegistry registry(registryPath);
         for (const auto& runtime : registry.DiscoverLocalRuntimes()) {
-            if (!runtime.services) {
-                status.status = DiscoveryStatus::kError;
-                if (!status.message.empty()) {
-                    status.message += ' ';
-                }
-                status.message += "Runtime '" + runtime.runtime_id +
-                                  "' does not advertise service information; upgrade and restart it.";
-                continue;
-            }
-            for (const auto& service : *runtime.services) {
-                result.services.push_back(
-                    {.source = source, .runtime_id = runtime.runtime_id, .advertisement = service});
-            }
+            CollectRuntimeServices(runtime, source, result, status);
         }
     } catch (const std::exception& error) {
         status.status = DiscoveryStatus::kError;

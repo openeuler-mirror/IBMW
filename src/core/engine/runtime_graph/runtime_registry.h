@@ -38,6 +38,9 @@ public:
 
 private:
     std::vector<RuntimeRegistration> DiscoverLocalRuntimesImpl(bool cleanupStale) const;
+    // Whether a parsed registration names a live Runtime; removes stale files when cleanupStale is set.
+    bool AcceptRegistration(const RuntimeRegistration& registration, const std::filesystem::path& entryPath,
+                            bool cleanupStale) const;
     static bool IsProcessAlive(int64_t pid) noexcept;
 
     std::filesystem::path registry_path_;

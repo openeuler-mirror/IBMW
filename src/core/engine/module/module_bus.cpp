@@ -118,17 +118,8 @@ using ibmw::extension::ModuleLifecyclePhase;
 using ibmw::extension::ModuleLifecycleResult;
 using ibmw::extension::ModuleLifecycleStatus;
 
-void ModuleBus::Initialize(YAML::Node optionsNode)
+void ModuleBus::LoadPackages()
 {
-    MW_REQUIRE(module_access_configurator_, "Module access configurator is not set before initialize.");
-
-    MW_REQUIRE(std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
-               "Module bus can only be initialized once.");
-
-    if (optionsNode && !optionsNode.IsNull()) {
-        options_ = optionsNode.as<Options>();
-    }
-
     // Load all dynamic libraries
     for (auto& pkgOptions : options_.pkgs_options) {
         auto moduleLoaderPtr = std::make_unique<PackageLoader>();
@@ -143,6 +134,43 @@ void ModuleBus::Initialize(YAML::Node optionsNode)
 
         package_loader_map_.emplace(pkgOptions.path, std::move(moduleLoaderPtr));
     }
+}
+
+void ModuleBus::AddModule(const std::string& moduleName, const std::string& pkgPath, PackageLoader* loader,
+                          const ibmw_module_base_t* modulePtr, const ibmw_module_info_t& info)
+{
+    auto moduleWrapperPtr = std::make_unique<ModuleWrapper>(
+        ModuleWrapper{.info = util::ModuleDetailInfo{.module_name = moduleName,
+                                                     .pkg_path = pkgPath,
+                                                     .major_version = info.major_version,
+                                                     .minor_version = info.minor_version,
+                                                     .patch_version = info.patch_version,
+                                                     .build_version = info.build_version,
+                                                     .author = ibmw::util::ToStdString(info.author),
+                                                     .description = ibmw::util::ToStdString(info.description)},
+                      .loader_ptr = loader,
+                      .module_ptr = modulePtr,
+                      .core_access_ptr = std::make_unique<CoreAccess>(info)});
+
+    InitModule(moduleWrapperPtr.get());
+
+    module_init_order_.emplace_back(moduleName);
+    module_detail_info_vec_.emplace_back(&(moduleWrapperPtr->info));
+    module_wrapper_map_.emplace(moduleName, std::move(moduleWrapperPtr));
+}
+
+void ModuleBus::Initialize(YAML::Node optionsNode)
+{
+    MW_REQUIRE(module_access_configurator_, "Module access configurator is not set before initialize.");
+
+    MW_REQUIRE(std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
+               "Module bus can only be initialized once.");
+
+    if (optionsNode && !optionsNode.IsNull()) {
+        options_ = optionsNode.as<Options>();
+    }
+
+    LoadPackages();
 
     // The crash handler was installed by the logger subsystem before the
     // packages were loaded; record them so a crash in package code (from the
@@ -169,24 +197,7 @@ void ModuleBus::Initialize(YAML::Node optionsNode)
                    finditr->second->info.pkg_path);
 
         // Initialize module wrapper
-        auto moduleWrapperPtr = std::make_unique<ModuleWrapper>(
-            ModuleWrapper{.info = util::ModuleDetailInfo{.module_name = moduleName,
-                                                         .pkg_path = item.first,
-                                                         .major_version = info.major_version,
-                                                         .minor_version = info.minor_version,
-                                                         .patch_version = info.patch_version,
-                                                         .build_version = info.build_version,
-                                                         .author = ibmw::util::ToStdString(info.author),
-                                                         .description = ibmw::util::ToStdString(info.description)},
-                          .loader_ptr = nullptr,
-                          .module_ptr = modulePtr,
-                          .core_access_ptr = std::make_unique<CoreAccess>(info)});
-
-        InitModule(moduleWrapperPtr.get());
-
-        module_init_order_.emplace_back(moduleName);
-        module_detail_info_vec_.emplace_back(&(moduleWrapperPtr->info));
-        module_wrapper_map_.emplace(moduleName, std::move(moduleWrapperPtr));
+        AddModule(moduleName, item.first, nullptr, modulePtr, info);
     }
 
     // Initialize the module loaded by dynamic library
@@ -213,24 +224,7 @@ void ModuleBus::Initialize(YAML::Node optionsNode)
 
             auto info = modulePtr->info(modulePtr->ctx);
 
-            auto moduleWrapperPtr = std::make_unique<ModuleWrapper>(
-                ModuleWrapper{.info = util::ModuleDetailInfo{.module_name = moduleName,
-                                                             .pkg_path = pkgPath,
-                                                             .major_version = info.major_version,
-                                                             .minor_version = info.minor_version,
-                                                             .patch_version = info.patch_version,
-                                                             .build_version = info.build_version,
-                                                             .author = ibmw::util::ToStdString(info.author),
-                                                             .description = ibmw::util::ToStdString(info.description)},
-                              .loader_ptr = &moduleLoader,
-                              .module_ptr = modulePtr,
-                              .core_access_ptr = std::make_unique<CoreAccess>(info)});
-
-            InitModule(moduleWrapperPtr.get());
-
-            module_init_order_.emplace_back(moduleName);
-            module_detail_info_vec_.emplace_back(&(moduleWrapperPtr->info));
-            module_wrapper_map_.emplace(moduleName, std::move(moduleWrapperPtr));
+            AddModule(moduleName, pkgPath, &moduleLoader, modulePtr, info);
         }
     }
 
