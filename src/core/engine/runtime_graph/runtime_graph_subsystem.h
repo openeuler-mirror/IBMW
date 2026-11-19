@@ -55,23 +55,23 @@ public:
     RuntimeGraphSubsystem& operator=(const RuntimeGraphSubsystem&) = delete;
 
     void Configure(Options options);
-    void Configure(YAML::Node options_node);
+    void Configure(YAML::Node optionsNode);
     void ApplyFallbackOptions(const ibmw::extension::RuntimeGraphOptions& options) override;
     void SetEngine(ibmw::runtime::core::Engine* engine) noexcept { engine_ = engine; }
 
-    void RegisterTypeSupportPackage(std::string package_path);
-    ibmw::util::TypeSupportRef FindTypeSupport(std::string_view msg_type, std::string_view package_path = {}) const;
-    std::string TypeSupportPackage(std::string_view msg_type, std::string_view package_path = {}) const;
-    std::optional<ibmw::util::SchemaDescriptor> FindSchema(std::string_view msg_type,
-                                                           std::string_view serialization_type) const;
-    void HideModulePublishers(std::string module_name);
+    void RegisterTypeSupportPackage(std::string packagePath);
+    ibmw::util::TypeSupportRef FindTypeSupport(std::string_view msgType, std::string_view packagePath = {}) const;
+    std::string TypeSupportPackage(std::string_view msgType, std::string_view packagePath = {}) const;
+    std::optional<ibmw::util::SchemaDescriptor> FindSchema(std::string_view msgType,
+                                                           std::string_view serializationType) const;
+    void HideModulePublishers(std::string moduleName);
 
     void SetStartTapHandler(RuntimeGraphAgent::StartTapHandler handler);
     void SetStopTapHandler(RuntimeGraphAgent::StopTapHandler handler);
     void SetStartPlaybackHandler(RuntimeGraphAgent::StartPlaybackHandler handler);
     void SetStopPlaybackHandler(RuntimeGraphAgent::StopPlaybackHandler handler);
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
 

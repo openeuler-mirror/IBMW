@@ -25,14 +25,14 @@ public:
     RealTimeModule() = default;
     ~RealTimeModule() override = default;
     ModuleDescriptor Info() const override { return ModuleDescriptor{.module_name = "RealTimeModule"}; }
-    bool Setup(ibmw::Runtime ibmw_ptr) override;
+    bool Setup(ibmw::Runtime ibmwPtr) override;
     bool Run() override;
     void Stop() override;
 
 private:
     auto GetLogger() { return core_.GetLogger(); }
-    void StartWorkLoopByExecutor(std::string_view executor_name);
-    co::Task<void> WorkLoop(ibmw::executor::ExecutorHandle executor_ptr);
+    void StartWorkLoopByExecutor(std::string_view executorName);
+    co::Task<void> WorkLoop(ibmw::executor::ExecutorHandle executorPtr);
 
 private:
     ibmw::Runtime core_;

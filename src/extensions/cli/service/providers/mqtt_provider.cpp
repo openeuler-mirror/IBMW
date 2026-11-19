@@ -125,11 +125,11 @@ public:
             throw std::invalid_argument("MQTT broker must use tcp://host:port or ssl://host:port.");
         }
         const bool tls = options.endpoint.starts_with("ssl://");
-        const auto& tls_options = options.mqtt_tls;
-        if (tls_options.client_cert.empty() != tls_options.client_key.empty()) {
+        const auto& tlsOptions = options.mqtt_tls;
+        if (tlsOptions.client_cert.empty() != tlsOptions.client_key.empty()) {
             throw std::invalid_argument("MQTT client certificate and key must be supplied together.");
         }
-        if (!tls && !tls_options.Empty()) {
+        if (!tls && !tlsOptions.Empty()) {
             throw std::invalid_argument("MQTT TLS credentials require an ssl:// broker.");
         }
         service_protocol::ParseServerAddress(options.endpoint, tls ? "ssl" : "tcp");
@@ -137,7 +137,7 @@ public:
         state.source = DescribeSource(options);
         Client client; // Destroy callbacks before their State.
         const auto id = "ibmw-service-" + service_protocol::NewInstanceId();
-        const auto reply_topic = std::string(service_protocol::kMqttReplyPrefix) + service_protocol::NewInstanceId();
+        const auto replyTopic = std::string(service_protocol::kMqttReplyPrefix) + service_protocol::NewInstanceId();
         Check(MQTTAsync_create(&client.value, options.endpoint.c_str(), id.c_str(), MQTTCLIENT_PERSISTENCE_NONE,
                                nullptr));
         Check(MQTTAsync_setCallbacks(client.value, &state, Lost, Arrived, nullptr));
@@ -145,9 +145,9 @@ public:
         MQTTAsync_SSLOptions ssl = MQTTAsync_SSLOptions_initializer;
         ssl.enableServerCertAuth = 1;
         ssl.verify = 1;
-        ssl.trustStore = tls_options.truststore.empty() ? nullptr : tls_options.truststore.c_str();
-        ssl.keyStore = tls_options.client_cert.empty() ? nullptr : tls_options.client_cert.c_str();
-        ssl.privateKey = tls_options.client_key.empty() ? nullptr : tls_options.client_key.c_str();
+        ssl.trustStore = tlsOptions.truststore.empty() ? nullptr : tlsOptions.truststore.c_str();
+        ssl.keyStore = tlsOptions.client_cert.empty() ? nullptr : tlsOptions.client_cert.c_str();
+        ssl.privateKey = tlsOptions.client_key.empty() ? nullptr : tlsOptions.client_key.c_str();
         connect.ssl = tls ? &ssl : nullptr;
         connect.context = &state;
         connect.onSuccess = Success;
@@ -165,12 +165,12 @@ public:
         subscribe.context = &state;
         subscribe.onSuccess = Success;
         subscribe.onFailure = Failure;
-        Check(MQTTAsync_subscribe(client.value, reply_topic.c_str(), 1, &subscribe));
+        Check(MQTTAsync_subscribe(client.value, replyTopic.c_str(), 1, &subscribe));
         Wait(state, deadline);
         while (std::chrono::steady_clock::now() < deadline) {
             MQTTAsync_message request = MQTTAsync_message_initializer;
-            request.payload = const_cast<char*>(reply_topic.data());
-            request.payloadlen = static_cast<int>(reply_topic.size());
+            request.payload = const_cast<char*>(replyTopic.data());
+            request.payloadlen = static_cast<int>(replyTopic.size());
             request.qos = 1;
             Check(MQTTAsync_sendMessage(client.value, service_protocol::kMqttRequestTopic, &request, nullptr));
             std::unique_lock lock(state.mutex);

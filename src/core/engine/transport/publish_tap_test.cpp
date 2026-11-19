@@ -248,26 +248,26 @@ TEST_F(MetricsPublishTapTest, SendAccessInfoShutdownFromTapDoesNotDeadlockOrCall
 TEST_F(PublishTapTest, TapsAreSeenAfterTheCountReturnsToZero)
 {
     SendOnce();
-    int first_calls = 0;
-    int second_calls = 0;
-    const auto first = dispatcher_.RegisterPublishTap([&](MessageFrame&) { ++first_calls; });
-    const auto second = dispatcher_.RegisterPublishTap([&](MessageFrame&) { ++second_calls; });
+    int firstCalls = 0;
+    int secondCalls = 0;
+    const auto first = dispatcher_.RegisterPublishTap([&](MessageFrame&) { ++firstCalls; });
+    const auto second = dispatcher_.RegisterPublishTap([&](MessageFrame&) { ++secondCalls; });
     SendOnce();
-    EXPECT_EQ(first_calls, 1);
-    EXPECT_EQ(second_calls, 1);
+    EXPECT_EQ(firstCalls, 1);
+    EXPECT_EQ(secondCalls, 1);
 
     ASSERT_TRUE(dispatcher_.UnregisterPublishTap(first));
     SendOnce();
-    EXPECT_EQ(first_calls, 1);
-    EXPECT_EQ(second_calls, 2);
+    EXPECT_EQ(firstCalls, 1);
+    EXPECT_EQ(secondCalls, 2);
 
     ASSERT_TRUE(dispatcher_.UnregisterPublishTap(second));
     SendOnce();
-    EXPECT_EQ(second_calls, 2);
+    EXPECT_EQ(secondCalls, 2);
 
-    const auto again = dispatcher_.RegisterPublishTap([&](MessageFrame&) { ++first_calls; });
+    const auto again = dispatcher_.RegisterPublishTap([&](MessageFrame&) { ++firstCalls; });
     SendOnce();
-    EXPECT_EQ(first_calls, 2);
+    EXPECT_EQ(firstCalls, 2);
     EXPECT_TRUE(dispatcher_.UnregisterPublishTap(again));
     EXPECT_EQ(driver_.send_calls, 5);
 }
@@ -275,13 +275,13 @@ TEST_F(PublishTapTest, TapsAreSeenAfterTheCountReturnsToZero)
 TEST_F(PublishTapTest, ExternalUnregisterWaitsForInFlightCallback)
 {
     std::mutex mutex;
-    std::condition_variable release_cv;
+    std::condition_variable releaseCv;
     std::promise<void> entered;
     bool release = false;
     const auto handle = dispatcher_.RegisterPublishTap([&](MessageFrame&) {
         entered.set_value();
         std::unique_lock lock(mutex);
-        release_cv.wait(lock, [&] { return release; });
+        releaseCv.wait(lock, [&] { return release; });
     });
     ASSERT_NE(handle, 0U);
 
@@ -293,7 +293,7 @@ TEST_F(PublishTapTest, ExternalUnregisterWaitsForInFlightCallback)
         std::lock_guard lock(mutex);
         release = true;
     }
-    release_cv.notify_one();
+    releaseCv.notify_one();
 
     ASSERT_EQ(unregister.wait_for(2s), std::future_status::ready);
     EXPECT_TRUE(unregister.get());
@@ -305,14 +305,14 @@ TEST_F(PublishTapTest, ConcurrentUnregisterWaitsForAllInFlightCallbacks)
 {
     std::mutex mutex;
     std::condition_variable cv;
-    std::promise<void> both_entered;
+    std::promise<void> bothEntered;
     std::atomic<int> entered{0};
-    constexpr int IN_FLIGHT_CALLBACKS = 2;
+    constexpr int inFlightCallbacks = 2;
     int released = 0;
     const auto handle = dispatcher_.RegisterPublishTap([&](MessageFrame&) {
         const int ordinal = entered.fetch_add(1) + 1;
-        if (ordinal == IN_FLIGHT_CALLBACKS) {
-            both_entered.set_value();
+        if (ordinal == inFlightCallbacks) {
+            bothEntered.set_value();
         }
         std::unique_lock lock(mutex);
         cv.wait(lock, [&] { return released >= ordinal; });
@@ -321,7 +321,7 @@ TEST_F(PublishTapTest, ConcurrentUnregisterWaitsForAllInFlightCallbacks)
 
     auto first = std::async(std::launch::async, [&] { SendOnce(); });
     auto second = std::async(std::launch::async, [&] { SendOnce(); });
-    ASSERT_EQ(both_entered.get_future().wait_for(2s), std::future_status::ready);
+    ASSERT_EQ(bothEntered.get_future().wait_for(2s), std::future_status::ready);
 
     auto unregister = std::async(std::launch::async, [&] { return dispatcher_.UnregisterPublishTap(handle); });
     EXPECT_EQ(unregister.wait_for(50ms), std::future_status::timeout);
@@ -333,7 +333,7 @@ TEST_F(PublishTapTest, ConcurrentUnregisterWaitsForAllInFlightCallbacks)
     EXPECT_EQ(unregister.wait_for(2s), std::future_status::timeout);
     {
         std::lock_guard lock(mutex);
-        released = IN_FLIGHT_CALLBACKS;
+        released = inFlightCallbacks;
     }
     cv.notify_all();
     ASSERT_EQ(unregister.wait_for(2s), std::future_status::ready);
@@ -363,25 +363,25 @@ TEST_F(PublishTapTest, RunsInRegistrationOrderAndExceptionsAreFailOpen)
 // after 2^32 messages on one topic.
 TEST_F(PublishTapTest, PublishSequenceDoesNotWrapAt32Bits)
 {
-    const auto* send_type =
+    const auto* sendType =
         catalog_.GetSendTypeWrapperPtr(info_.msg_type, info_.topic_name, info_.pkg_path, info_.module_name);
-    ASSERT_NE(send_type, nullptr);
-    ASSERT_NE(send_type->cached_seq_counter, nullptr);
-    send_type->cached_seq_counter->store(UINT32_MAX);
+    ASSERT_NE(sendType, nullptr);
+    ASSERT_NE(sendType->cached_seq_counter, nullptr);
+    sendType->cached_seq_counter->store(UINT32_MAX);
 
-    ibmw::transport::Context frame_context;
+    ibmw::transport::Context frameContext;
     dispatcher_.Send(
-        MessageFrame{.info = info_, .msg_ptr = &payload_, .ctx_ref = ibmw::transport::ContextRef(frame_context)});
-    EXPECT_EQ(frame_context.GetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_PUB_SEQ), "4294967296");
+        MessageFrame{.info = info_, .msg_ptr = &payload_, .ctx_ref = ibmw::transport::ContextRef(frameContext)});
+    EXPECT_EQ(frameContext.GetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_PUB_SEQ), "4294967296");
 
-    ibmw::transport::Context access_context;
+    ibmw::transport::Context accessContext;
     dispatcher_.Send(SendAccessInfoWrapper{.pkg_path = info_.pkg_path,
                                            .module_name = info_.module_name,
                                            .topic_name = info_.topic_name,
                                            .msg_type = ibmw_string_view_t{info_.msg_type.data(), info_.msg_type.size()},
-                                           .ctx_ptr = access_context.NativeHandle(),
+                                           .ctx_ptr = accessContext.NativeHandle(),
                                            .msg_ptr = &payload_});
-    EXPECT_EQ(access_context.GetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_PUB_SEQ), "4294967297");
+    EXPECT_EQ(accessContext.GetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_PUB_SEQ), "4294967297");
     EXPECT_EQ(driver_.send_calls, 2);
 }
 

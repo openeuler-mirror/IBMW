@@ -32,12 +32,12 @@ public:
     const ibmw_allocator_base_t* NativeHandle() const { return &base_; }
 
 private:
-    static void* GetThreadLocalBuf(size_t buf_size)
+    static void* GetThreadLocalBuf(size_t bufSize)
     {
         constexpr size_t kMaxThreadLocalBufSize = 1024 * 1024 * 16;
         constexpr size_t kMinThreadLocalBufSize = 1024 * 4;
 
-        if (buf_size > kMaxThreadLocalBufSize) {
+        if (bufSize > kMaxThreadLocalBufSize) {
             return nullptr;
         }
 
@@ -53,30 +53,30 @@ private:
             size_t size;
         };
 
-        thread_local Buf thread_local_buf;
+        thread_local Buf threadLocalBuf;
 
-        if (thread_local_buf.size >= buf_size) {
-            return thread_local_buf.buf;
+        if (threadLocalBuf.size >= bufSize) {
+            return threadLocalBuf.buf;
         }
 
-        if (thread_local_buf.buf != nullptr) {
-            free(thread_local_buf.buf);
+        if (threadLocalBuf.buf != nullptr) {
+            free(threadLocalBuf.buf);
         }
 
-        while (thread_local_buf.size < buf_size) {
-            thread_local_buf.size <<= 1;
+        while (threadLocalBuf.size < bufSize) {
+            threadLocalBuf.size <<= 1;
         }
 
-        thread_local_buf.buf = malloc(thread_local_buf.size);
+        threadLocalBuf.buf = malloc(threadLocalBuf.size);
 
-        return thread_local_buf.buf;
+        return threadLocalBuf.buf;
     }
 
     static ibmw_allocator_base_t GenBase(void* ctx)
     {
         return ibmw_allocator_base_t{.struct_size = sizeof(ibmw_allocator_base_t),
-                                     .get_thread_local_buf = [](void* ctx, size_t buf_size) -> void* {
-                                         return AllocatorAccess::GetThreadLocalBuf(buf_size);
+                                     .get_thread_local_buf = [](void* ctx, size_t bufSize) -> void* {
+                                         return AllocatorAccess::GetThreadLocalBuf(bufSize);
                                      },
                                      .ctx = ctx};
     }

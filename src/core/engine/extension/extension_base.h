@@ -79,7 +79,7 @@ public:
     // -- Lifecycle (called by the framework — do NOT override) ----------------
 
     /// Framework entry point.  Registers logger hooks, then delegates to OnInit.
-    bool Initialize(runtime::core::Engine* core_ptr) noexcept final;
+    bool Initialize(runtime::core::Engine* corePtr) noexcept final;
 
     /// Framework shutdown.  Delegates to OnShutdown, then reverts the logger.
     void Shutdown() noexcept final;
@@ -91,7 +91,7 @@ public:
 
     /// Called after the base class has stored core_ptr and registered hooks.
     /// Return true on success.
-    virtual bool OnInit(runtime::core::Engine* core_ptr) = 0;
+    virtual bool OnInit(runtime::core::Engine* corePtr) = 0;
 
     /// Called before logger teardown.  Default does nothing.
     virtual void OnShutdown() {}

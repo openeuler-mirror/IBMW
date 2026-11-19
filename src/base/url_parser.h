@@ -41,20 +41,20 @@ struct Url {
  * @note [protocol://][host][:service][path][?query][#fragment]
  */
 template <class StringType = std::string_view>
-std::optional<Url<StringType>> ParseUrl(std::string_view url_str)
+std::optional<Url<StringType>> ParseUrl(std::string_view urlStr)
 {
     // Same split as the regex
     //   ^(([^:/?#]+)://)?([^/?#]*)([^?#]*)(\?([^#]*))?(#(.*))?$
     // without building a std::regex per call or recursing per character.
-    constexpr std::string_view SCHEME_SEPARATOR = "://";
+    constexpr std::string_view schemeSeparator = "://";
     Url<StringType> url;
-    std::string_view rest = url_str;
+    std::string_view rest = urlStr;
 
-    if (const size_t scheme_end = rest.find(SCHEME_SEPARATOR);
-        scheme_end != std::string_view::npos && scheme_end > 0 &&
-        rest.substr(0, scheme_end).find_first_of(":/?#") == std::string_view::npos) {
-        url.protocol = StringType(rest.substr(0, scheme_end));
-        rest.remove_prefix(scheme_end + SCHEME_SEPARATOR.size());
+    if (const size_t schemeEnd = rest.find(schemeSeparator);
+        schemeEnd != std::string_view::npos && schemeEnd > 0 &&
+        rest.substr(0, schemeEnd).find_first_of(":/?#") == std::string_view::npos) {
+        url.protocol = StringType(rest.substr(0, schemeEnd));
+        rest.remove_prefix(schemeEnd + schemeSeparator.size());
     }
 
     const std::string_view auth = rest.substr(0, rest.find_first_of("/?#"));

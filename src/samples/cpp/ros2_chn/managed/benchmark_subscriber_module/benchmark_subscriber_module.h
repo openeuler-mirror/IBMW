@@ -40,7 +40,7 @@ private:
     auto GetLogger() const { return core_.GetLogger(); }
 
     void BenchmarkSignalHandle(const std::shared_ptr<const example_ros2::msg::BenchmarkSignal>& data);
-    void BenchmarkMessageHandle(uint32_t topic_index,
+    void BenchmarkMessageHandle(uint32_t topicIndex,
                                 const std::shared_ptr<const example_ros2::msg::BenchmarkMessage>& data);
 
     void Evaluate() const;

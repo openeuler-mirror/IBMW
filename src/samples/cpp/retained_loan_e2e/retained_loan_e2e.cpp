@@ -200,30 +200,30 @@ YAML::Node MakeConfig(bool publisher)
 }
 
 struct Runtime {
-    explicit Runtime(std::string_view runtime_id, bool publisher)
+    explicit Runtime(std::string_view runtimeId, bool publisher)
     {
 #ifdef IBMW_ENABLE_CORE_METRICS
         ibmw::runtime::core::observability::CoreMetricsController().Initialize(this);
 #endif
 #ifdef IBMW_RETAINED_E2E_SHM
         shm_ext::ShmBusOptions bus_options;
-        bus_options.runtime_name = std::string(runtime_id);
+        bus_options.runtime_name = std::string(runtimeId);
         shm_bus.Initialize(bus_options);
-        auto concrete_driver = std::make_unique<shm_ext::ShmTransportDriver>(shm_bus, "shm");
+        auto concreteDriver = std::make_unique<shm_ext::ShmTransportDriver>(shm_bus, "shm");
 #else
-        iceoryx_bus.Initialize(sizeof(FrameBundle), runtime_id);
-        auto concrete_driver = std::make_unique<iox_ext::IceoryxTransportDriver>(iceoryx_bus);
+        iceoryx_bus.Initialize(sizeof(FrameBundle), runtimeId);
+        auto concreteDriver = std::make_unique<iox_ext::IceoryxTransportDriver>(iceoryx_bus);
 #endif
-        auto* concrete_ptr = concrete_driver.get();
-        driver = concrete_ptr;
-        std::unique_ptr<core_transport::TransportDriver> driver = std::move(concrete_driver);
+        auto* concretePtr = concreteDriver.get();
+        driver = concretePtr;
+        std::unique_ptr<core_transport::TransportDriver> driver = std::move(concreteDriver);
         transport_bus.RegisterTransportDriver(
             std::move(driver),
             core_transport::TransportDriverCapabilitiesV1{
-                .shutdown_v1 = static_cast<core_transport::TransportShutdownCapabilityV1*>(concrete_ptr),
+                .shutdown_v1 = static_cast<core_transport::TransportShutdownCapabilityV1*>(concretePtr),
                 .loaned_pod_registration_v1 =
-                    static_cast<core_transport::LoanedPodRegistrationCapabilityV1*>(concrete_ptr),
-                .retained_loan_v1 = static_cast<core_transport::RetainedLoanCapabilityV1*>(concrete_ptr)});
+                    static_cast<core_transport::LoanedPodRegistrationCapabilityV1*>(concretePtr),
+                .retained_loan_v1 = static_cast<core_transport::RetainedLoanCapabilityV1*>(concretePtr)});
         transport_bus.Initialize(MakeConfig(publisher));
     }
 
@@ -281,11 +281,11 @@ int RunPublisher()
               << std::endl;
 
     size_t published = 0;
-    size_t loan_failures = 0;
+    size_t loanFailures = 0;
     for (uint64_t sequence = 1; sequence <= kPublishCount; ++sequence) {
         auto sample = ibmw::transport::LoanedSample<FrameBundle>::Borrow(sender, kMessageType);
         if (!sample.is_valid() || sample.size_bytes() != sizeof(FrameBundle)) {
-            ++loan_failures;
+            ++loanFailures;
             std::this_thread::sleep_for(PUBLISH_INTERVAL);
             continue;
         }
@@ -299,7 +299,7 @@ int RunPublisher()
     }
 
     runtime.Shutdown();
-    std::cout << "RETAINED_E2E_PUBLISHER_DONE published=" << published << " loan_failures=" << loan_failures
+    std::cout << "RETAINED_E2E_PUBLISHER_DONE published=" << published << " loan_failures=" << loanFailures
               << std::endl;
     return published == 0 ? EXIT_CODE_CHECK_FAILED : 0;
 }
@@ -324,26 +324,26 @@ int RunDirectLoanWorkload()
     payload.bytes.resize(20000U, 0x5aU); // forces real 4K -> 8K -> 16K -> 32K retries
     ibmw::transport::Context context;
     context.SetSerializationType("cdr");
-    core_transport::LoanedSampleHandle publish_handle{};
-    core_transport::LoanedSampleHandle release_handle{};
-    const bool publish_loan = driver->LoanSerializedSample(info, context, &payload, publish_handle);
-    if (publish_loan) {
-        driver->PublishLoaned(publish_handle);
+    core_transport::LoanedSampleHandle publishHandle{};
+    core_transport::LoanedSampleHandle releaseHandle{};
+    const bool publishLoan = driver->LoanSerializedSample(info, context, &payload, publishHandle);
+    if (publishLoan) {
+        driver->PublishLoaned(publishHandle);
     }
-    const bool release_loan = driver->LoanSerializedSample(info, context, &payload, release_handle);
-    if (release_loan) {
-        driver->ReleaseLoaned(release_handle);
+    const bool releaseLoan = driver->LoanSerializedSample(info, context, &payload, releaseHandle);
+    if (releaseLoan) {
+        driver->ReleaseLoaned(releaseHandle);
     }
 
     // A semantically invalid wire serialization name fails after the Reporter
     // attempt slot is incremented, exercising the terminal-failure path.
-    ibmw::transport::Context invalid_context;
-    invalid_context.SetSerializationType(std::string(256U, 'x'));
-    core_transport::LoanedSampleHandle failed_handle{};
-    const bool expected_failure = !driver->LoanSerializedSample(info, invalid_context, &payload, failed_handle);
+    ibmw::transport::Context invalidContext;
+    invalidContext.SetSerializationType(std::string(256U, 'x'));
+    core_transport::LoanedSampleHandle failedHandle{};
+    const bool expectedFailure = !driver->LoanSerializedSample(info, invalidContext, &payload, failedHandle);
     WaitForCollectorStop();
     runtime.Shutdown();
-    const bool pass = publish_loan && release_loan && expected_failure;
+    const bool pass = publishLoan && releaseLoan && expectedFailure;
     std::cout << "DIRECT_LOAN_WORKLOAD attempt=3 success=2 fail=1 "
                  "publish=1 release=1 pass="
               << pass << std::endl;
@@ -418,9 +418,9 @@ int RunSubscriber()
         state.callbacks_before_release = state.valid_callbacks;
         auto loan = std::move(*state.held_loan);
         state.held_loan.reset();
-        const auto* held_frame = static_cast<const FrameBundle*>(loan.Data());
+        const auto* heldFrame = static_cast<const FrameBundle*>(loan.Data());
         state.held_payload_valid =
-            held_frame != nullptr && held_frame->sequence == state.held_sequence && IsValid(*held_frame, loan.Size());
+            heldFrame != nullptr && heldFrame->sequence == state.held_sequence && IsValid(*heldFrame, loan.Size());
         state.cross_thread_release = state.callback_thread != std::this_thread::get_id();
         state.released = true;
         lock.unlock();
@@ -440,21 +440,21 @@ int RunSubscriber()
     releaser.join();
 
     WaitForCollectorStop();
-    const bool close_ok = subscription.Close(3s);
+    const bool closeOk = subscription.Close(3s);
     subscription.Reset();
     runtime.Shutdown();
 
-    const bool drop_window = state.callbacks_before_release == 1;
+    const bool dropWindow = state.callbacks_before_release == 1;
     const bool recovery = state.callbacks_after_release.load() > 0;
-    std::cout << "RETAINED_E2E_DROP_WINDOW ok=" << drop_window
+    std::cout << "RETAINED_E2E_DROP_WINDOW ok=" << dropWindow
               << " callbacks_before_release=" << state.callbacks_before_release << std::endl;
     std::cout << "RETAINED_E2E_RECOVERY ok=" << recovery
               << " callbacks_after_release=" << state.callbacks_after_release.load() << std::endl;
 
-    const bool pass = close_ok && state.invalid_callbacks == 0 && state.valid_callbacks >= 2 && state.released.load() &&
-                      state.cross_thread_release.load() && state.held_payload_valid.load() && drop_window && recovery;
+    const bool pass = closeOk && state.invalid_callbacks == 0 && state.valid_callbacks >= 2 && state.released.load() &&
+                      state.cross_thread_release.load() && state.held_payload_valid.load() && dropWindow && recovery;
     if (!pass) {
-        std::cerr << "RETAINED_E2E_SUBSCRIBER_FAIL close=" << close_ok << " valid=" << state.valid_callbacks
+        std::cerr << "RETAINED_E2E_SUBSCRIBER_FAIL close=" << closeOk << " valid=" << state.valid_callbacks
                   << " invalid=" << state.invalid_callbacks << " released=" << state.released.load() << std::endl;
         return EXIT_CODE_CHECK_FAILED;
     }

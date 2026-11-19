@@ -32,13 +32,13 @@ void ServiceDispatcher::RegisterDebugLogFilter()
 {
     RegisterClientFilter("debug_log",
                          [this](const std::shared_ptr<ServiceMessageFrame>& ptr, FrameworkAsyncRpcHandle&& h) {
-                             auto buf_ptr = TrySerializeReqWithCache(*ptr, kDebugLogSerializationFormat);
+                             auto bufPtr = TrySerializeReqWithCache(*ptr, kDebugLogSerializationFormat);
 
-                             if (buf_ptr) {
-                                 auto req_str = buf_ptr->JoinToString();
+                             if (bufPtr) {
+                                 auto reqStr = bufPtr->JoinToString();
 
                                  MW_INFO("Service client start new service call. func name: {}, context: {}, req: {}",
-                                         ptr->info.func_name, ptr->ctx_ref.ToString(), req_str);
+                                         ptr->info.func_name, ptr->ctx_ref.ToString(), reqStr);
                              } else {
                                  MW_INFO("Service client start new service call. func name: {}, context: {}",
                                          ptr->info.func_name, ptr->ctx_ref.ToString());
@@ -46,9 +46,9 @@ void ServiceDispatcher::RegisterDebugLogFilter()
 
                              // Weak capture: a strong one would make the frame own itself and leak
                              // it when a driver drops the call.
-                             ptr->callback = [this, frame_weak{std::weak_ptr<ServiceMessageFrame>(ptr)},
+                             ptr->callback = [this, frameWeak{std::weak_ptr<ServiceMessageFrame>(ptr)},
                                               callback{std::move(ptr->callback)}](ibmw::rpc::Status status) {
-                                 auto frame = frame_weak.lock();
+                                 auto frame = frameWeak.lock();
                                  if (!frame) [[unlikely]] {
                                      callback(status);
                                      return;
@@ -57,13 +57,13 @@ void ServiceDispatcher::RegisterDebugLogFilter()
                                      MW_WARN("Service client get rpc error ret. func name: {}, status: {}",
                                              frame->info.func_name, status.ToString());
                                  } else {
-                                     auto buf_ptr = TrySerializeRspWithCache(*frame, kDebugLogSerializationFormat);
+                                     auto bufPtr = TrySerializeRspWithCache(*frame, kDebugLogSerializationFormat);
 
-                                     if (buf_ptr) {
-                                         auto rsp_str = buf_ptr->JoinToString();
+                                     if (bufPtr) {
+                                         auto rspStr = bufPtr->JoinToString();
 
                                          MW_INFO("Service client get rpc ret. func name: {}, status: {}, rsp: {}",
-                                                 frame->info.func_name, status.ToString(), rsp_str);
+                                                 frame->info.func_name, status.ToString(), rspStr);
                                      } else {
                                          MW_INFO("Service client get rpc ret. func name: {}, status: {}",
                                                  frame->info.func_name, status.ToString());
@@ -78,13 +78,13 @@ void ServiceDispatcher::RegisterDebugLogFilter()
 
     RegisterServerFilter("debug_log",
                          [this](const std::shared_ptr<ServiceMessageFrame>& ptr, FrameworkAsyncRpcHandle&& h) {
-                             auto buf_ptr = TrySerializeReqWithCache(*ptr, kDebugLogSerializationFormat);
+                             auto bufPtr = TrySerializeReqWithCache(*ptr, kDebugLogSerializationFormat);
 
-                             if (buf_ptr) {
-                                 auto req_str = buf_ptr->JoinToString();
+                             if (bufPtr) {
+                                 auto reqStr = bufPtr->JoinToString();
 
                                  MW_INFO("Service server start new service call. func name: {}, context: {}, req: {}",
-                                         ptr->info.func_name, ptr->ctx_ref.ToString(), req_str);
+                                         ptr->info.func_name, ptr->ctx_ref.ToString(), reqStr);
                              } else {
                                  MW_INFO("Service server start new service call. func name: {}, context: {}",
                                          ptr->info.func_name, ptr->ctx_ref.ToString());
@@ -95,13 +95,13 @@ void ServiceDispatcher::RegisterDebugLogFilter()
                                      MW_WARN("Service server get rpc error ret. func name: {}, status: {}",
                                              ptr->info.func_name, status.ToString());
                                  } else {
-                                     auto buf_ptr = TrySerializeRspWithCache(*ptr, kDebugLogSerializationFormat);
+                                     auto bufPtr = TrySerializeRspWithCache(*ptr, kDebugLogSerializationFormat);
 
-                                     if (buf_ptr) {
-                                         auto rsp_str = buf_ptr->JoinToString();
+                                     if (bufPtr) {
+                                         auto rspStr = bufPtr->JoinToString();
 
                                          MW_INFO("Service server get rpc ret. func name: {}, status: {}, rsp: {}",
-                                                 ptr->info.func_name, status.ToString(), rsp_str);
+                                                 ptr->info.func_name, status.ToString(), rspStr);
                                      } else {
                                          MW_INFO("Service server get rpc ret. func name: {}, status: {}",
                                                  ptr->info.func_name, status.ToString());

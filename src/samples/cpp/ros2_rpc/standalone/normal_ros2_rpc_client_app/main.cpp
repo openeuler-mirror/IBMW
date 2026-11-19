@@ -61,31 +61,31 @@ int32_t main(int32_t argc, char** argv)
         core.Initialize(options);
 
         // Create Module
-        ibmw::Runtime module_handle(core.GetModuleBus().CreateModule("NormalRpcSyncClientModule"));
+        ibmw::Runtime moduleHandle(core.GetModuleBus().CreateModule("NormalRpcSyncClientModule"));
 
-        double rpc_frq = 0.5;
+        double rpcFrq = 0.5;
 
         // Read cfg
-        auto file_path = module_handle.GetConfigurator().GetConfigFilePath();
-        if (!file_path.empty()) {
-            YAML::Node cfg_node = YAML::LoadFile(std::string(file_path));
-            if (cfg_node["rpc_frq"]) {
-                rpc_frq = cfg_node["rpc_frq"].as<double>();
+        auto filePath = moduleHandle.GetConfigurator().GetConfigFilePath();
+        if (!filePath.empty()) {
+            YAML::Node cfgNode = YAML::LoadFile(std::string(filePath));
+            if (cfgNode["rpc_frq"]) {
+                rpcFrq = cfgNode["rpc_frq"].as<double>();
             }
         }
 
         // Get service handle
-        auto rpc_handle = module_handle.GetService();
-        MW_CHECK_LOG_THROW(module_handle.GetLogger(), rpc_handle, ibmw::common::util::kLogLevelError,
+        auto rpcHandle = moduleHandle.GetService();
+        MW_CHECK_LOG_THROW(moduleHandle.GetLogger(), rpcHandle, ibmw::common::util::kLogLevelError,
                            "Get service handle failed.");
 
         // Register rpc client
-        bool ret = example_ros2::srv::RegisterRosTestRpcClientFunc(rpc_handle);
-        MW_CHECK_LOG_THROW(module_handle.GetLogger(), ret, ibmw::common::util::kLogLevelError,
+        bool ret = example_ros2::srv::RegisterRosTestRpcClientFunc(rpcHandle);
+        MW_CHECK_LOG_THROW(moduleHandle.GetLogger(), ret, ibmw::common::util::kLogLevelError,
                            "Register client failed.");
 
         // Create client access
-        example_ros2::srv::RosTestRpcSyncAccess access(rpc_handle);
+        example_ros2::srv::RosTestRpcSyncAccess access(rpcHandle);
 
         // Start
         auto fu = core.AsyncStart();
@@ -93,10 +93,10 @@ int32_t main(int32_t argc, char** argv)
         // Call RPC Service
         uint32_t count = 0;
         while (run_flag) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<uint32_t>(MS_PER_SECOND / rpc_frq)));
+            std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<uint32_t>(MS_PER_SECOND / rpcFrq)));
 
             count++;
-            MW_LOG(module_handle.GetLogger(), ibmw::common::util::kLogLevelInfo,
+            MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo,
                    "Loop count : {} -------------------------", count);
 
             // call rpc
@@ -104,19 +104,19 @@ int32_t main(int32_t argc, char** argv)
             example_ros2::srv::RosTestRpc_Response rsp;
             req.data = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
 
-            auto ctx_ptr = access.NewContextSharedPtr();
-            ctx_ptr->SetTimeout(RPC_TIMEOUT);
+            auto ctxPtr = access.NewContextSharedPtr();
+            ctxPtr->SetTimeout(RPC_TIMEOUT);
 
-            MW_LOG(module_handle.GetLogger(), ibmw::common::util::kLogLevelInfo, "start new service call. req:\n{}",
+            MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo, "start new service call. req:\n{}",
                    example_ros2::srv::to_yaml(req));
 
-            auto status = access.RosTestRpc(ctx_ptr, req, rsp);
+            auto status = access.RosTestRpc(ctxPtr, req, rsp);
 
             if (status.OK()) {
-                MW_LOG(module_handle.GetLogger(), ibmw::common::util::kLogLevelInfo,
+                MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo,
                        "Client get rpc ret, status: {}, rsp: {}", status.ToString(), example_ros2::srv::to_yaml(rsp));
             } else {
-                MW_LOG(module_handle.GetLogger(), ibmw::common::util::kLogLevelWarn,
+                MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelWarn,
                        "Client get rpc error ret, status: {}", status.ToString());
             }
         }

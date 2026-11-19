@@ -46,15 +46,15 @@ public:
 
     bool TryAdd(std::ptrdiff_t delta = 1)
     {
-        std::ptrdiff_t current_state = state_.load(std::memory_order_acquire);
+        std::ptrdiff_t currentState = state_.load(std::memory_order_acquire);
         while (true) { // compare and swap
-            if (IsClosed(current_state)) [[unlikely]] {
+            if (IsClosed(currentState)) [[unlikely]] {
                 return false;
             }
 
-            std::ptrdiff_t new_state = current_state + delta;
+            std::ptrdiff_t newState = currentState + delta;
 
-            if (state_.compare_exchange_weak(current_state, new_state, std::memory_order_acq_rel,
+            if (state_.compare_exchange_weak(currentState, newState, std::memory_order_acq_rel,
                                              std::memory_order_acquire)) {
                 return true;
             }
@@ -63,34 +63,34 @@ public:
 
     void CountDown(std::ptrdiff_t delta = 1)
     {
-        std::ptrdiff_t prev_state = state_.fetch_sub(delta, std::memory_order_acq_rel);
+        std::ptrdiff_t prevState = state_.fetch_sub(delta, std::memory_order_acq_rel);
 
-        std::ptrdiff_t prev_count = GetCount(prev_state);
-        if (prev_count < delta) [[unlikely]] {
+        std::ptrdiff_t prevCount = GetCount(prevState);
+        if (prevCount < delta) [[unlikely]] {
             // The subtraction borrowed into the closed flag; undo it before
             // reporting so the latch keeps its count and closed state.
             state_.fetch_add(delta, std::memory_order_acq_rel);
             MW_ASSERT(false, "DynamicLatch::CountDown underflow.");
         }
 
-        if (prev_count == delta) {
+        if (prevCount == delta) {
             state_.notify_all();
         }
     }
 
     void Close()
     {
-        std::ptrdiff_t current_state = state_.load(std::memory_order_acquire);
+        std::ptrdiff_t currentState = state_.load(std::memory_order_acquire);
         while (true) {
-            if (IsClosed(current_state)) [[unlikely]] {
+            if (IsClosed(currentState)) [[unlikely]] {
                 return;
             }
 
-            std::ptrdiff_t new_state = current_state | CLOSED_FLAG;
+            std::ptrdiff_t newState = currentState | CLOSED_FLAG;
 
-            if (state_.compare_exchange_weak(current_state, new_state, std::memory_order_acq_rel,
+            if (state_.compare_exchange_weak(currentState, newState, std::memory_order_acq_rel,
                                              std::memory_order_acquire)) {
-                if (GetCount(new_state) == 0) {
+                if (GetCount(newState) == 0) {
                     state_.notify_all();
                 }
                 return;
@@ -100,11 +100,11 @@ public:
 
     void Wait() const
     {
-        std::ptrdiff_t current_state = state_.load(std::memory_order_acquire);
+        std::ptrdiff_t currentState = state_.load(std::memory_order_acquire);
 
-        while (GetCount(current_state) != 0) {
-            state_.wait(current_state, std::memory_order_acquire);
-            current_state = state_.load(std::memory_order_acquire);
+        while (GetCount(currentState) != 0) {
+            state_.wait(currentState, std::memory_order_acquire);
+            currentState = state_.load(std::memory_order_acquire);
         }
     }
 

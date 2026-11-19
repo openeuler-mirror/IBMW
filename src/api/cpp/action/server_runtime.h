@@ -173,24 +173,24 @@ public:
         std::vector<std::string> pruned_keys;
     };
 
-    AcceptGoalDecision AcceptGoal(const UuidT& goal_id, const TimeT& stamp, const GoalInput& goal,
-                                  std::size_t max_concurrent_goals = kDefaultMaxConcurrentGoals,
-                                  std::size_t max_retained_goals = kDefaultMaxRetainedGoals)
+    AcceptGoalDecision AcceptGoal(const UuidT& goalId, const TimeT& stamp, const GoalInput& goal,
+                                  std::size_t maxConcurrentGoals = kDefaultMaxConcurrentGoals,
+                                  std::size_t maxRetainedGoals = kDefaultMaxRetainedGoals)
     {
         AcceptGoalDecision decision;
-        decision.key = ibmw::internal::ros2_action_dds::UuidToString(goal_id);
+        decision.key = ibmw::internal::ros2_action_dds::UuidToString(goalId);
         if (!Hook::ValidateGoal(goal)) {
             decision.failure = GoalAcceptanceFailure::kInvalidGoal;
             return decision;
         }
-        const auto ledger_decision =
-            ledger_.AcceptGoal(goal_id, stamp, kGoalStatusAccepted, max_concurrent_goals, max_retained_goals);
-        decision.key = ledger_decision.key;
-        if (ledger_decision.code == ibmw::internal::ros2_action_dds::ActionGoalAcceptCode::kDuplicateGoal) {
+        const auto ledgerDecision =
+            ledger_.AcceptGoal(goalId, stamp, kGoalStatusAccepted, maxConcurrentGoals, maxRetainedGoals);
+        decision.key = ledgerDecision.key;
+        if (ledgerDecision.code == ibmw::internal::ros2_action_dds::ActionGoalAcceptCode::kDuplicateGoal) {
             decision.failure = GoalAcceptanceFailure::kDuplicateGoal;
             return decision;
         }
-        if (ledger_decision.code == ibmw::internal::ros2_action_dds::ActionGoalAcceptCode::kCapacityFull) {
+        if (ledgerDecision.code == ibmw::internal::ros2_action_dds::ActionGoalAcceptCode::kCapacityFull) {
             decision.failure = GoalAcceptanceFailure::kCapacityFull;
             return decision;
         }
@@ -200,33 +200,32 @@ public:
         return decision;
     }
 
-    GetResultDecision GetResult(const UuidT& goal_id, PendingResultT pending_result,
-                                std::size_t max_pending_results_per_goal = kDefaultMaxPendingResultsPerGoal)
+    GetResultDecision GetResult(const UuidT& goalId, PendingResultT pendingResult,
+                                std::size_t maxPendingResultsPerGoal = kDefaultMaxPendingResultsPerGoal)
     {
-        const auto key = ibmw::internal::ros2_action_dds::UuidToString(goal_id);
-        const auto ledger_decision =
-            ledger_.GetResult(goal_id, std::move(pending_result), max_pending_results_per_goal);
-        if (!ledger_decision.immediate) {
+        const auto key = ibmw::internal::ros2_action_dds::UuidToString(goalId);
+        const auto ledgerDecision = ledger_.GetResult(goalId, std::move(pendingResult), maxPendingResultsPerGoal);
+        if (!ledgerDecision.immediate) {
             return GetResultDecision{};
         }
-        if (ledger_decision.code == ibmw::internal::ros2_action_dds::ActionGetResultCode::kPendingQueueFull) {
+        if (ledgerDecision.code == ibmw::internal::ros2_action_dds::ActionGetResultCode::kPendingQueueFull) {
             return GetResultDecision{.immediate = true, .status = kGoalStatusUnknown, .result = {}, .queue_full = true};
         }
-        if (!ledger_.HasGoal(goal_id)) {
+        if (!ledger_.HasGoal(goalId)) {
             return GetResultDecision{
                 .immediate = true, .status = kGoalStatusUnknown, .result = {}, .queue_full = false};
         }
         return GetResultDecision{
-            .immediate = true, .status = ledger_decision.status, .result = ResultForKey(key), .queue_full = false};
+            .immediate = true, .status = ledgerDecision.status, .result = ResultForKey(key), .queue_full = false};
     }
 
-    CancelDecision CancelGoal(const UuidT& goal_id, const TimeT& stamp)
+    CancelDecision CancelGoal(const UuidT& goalId, const TimeT& stamp)
     {
         CancelDecision decision;
-        const auto ledger_decision =
-            ledger_.CancelGoal(goal_id, stamp, kGoalStatusCanceling, kCancelReturnNone, kCancelReturnUnknownGoalId);
-        decision.return_code = ledger_decision.return_code;
-        for (const auto& goal : ledger_decision.goals_canceling) {
+        const auto ledgerDecision =
+            ledger_.CancelGoal(goalId, stamp, kGoalStatusCanceling, kCancelReturnNone, kCancelReturnUnknownGoalId);
+        decision.return_code = ledgerDecision.return_code;
+        for (const auto& goal : ledgerDecision.goals_canceling) {
             decision.goals_canceling.push_back(GoalInfoEntry{.goal_id = goal.goal_id, .stamp = goal.stamp});
         }
         return decision;
@@ -237,23 +236,23 @@ public:
         if (!ledger_.SetExecuting(key, kGoalStatusExecuting)) {
             return false;
         }
-        const auto input_it = pending_inputs_.find(key);
-        if (input_it == pending_inputs_.end()) {
+        const auto inputIt = pending_inputs_.find(key);
+        if (inputIt == pending_inputs_.end()) {
             return false;
         }
-        states_.insert_or_assign(key, Hook::InitState(input_it->second));
+        states_.insert_or_assign(key, Hook::InitState(inputIt->second));
         return true;
     }
 
     ExecutionTransition AdvanceExecution(const std::string& key, TimePoint now)
     {
         ExecutionTransition transition;
-        auto state_it = states_.find(key);
-        if (state_it == states_.end()) {
+        auto stateIt = states_.find(key);
+        if (stateIt == states_.end()) {
             return transition;
         }
         transition.found = true;
-        auto& state = state_it->second;
+        auto& state = stateIt->second;
         if (ledger_.IsCancelRequested(key)) {
             FinalizeTerminal(transition, key, kGoalStatusCanceled, state, now);
             return transition;
@@ -281,23 +280,23 @@ public:
         if (it == states_.end()) {
             return std::nullopt;
         }
-        const auto goal_id = GoalIdFromKey(key);
-        if (!goal_id.has_value()) {
+        const auto goalId = GoalIdFromKey(key);
+        if (!goalId.has_value()) {
             return std::nullopt;
         }
-        return FeedbackSnapshot{.goal_id = *goal_id, .feedback = Hook::BuildFeedback(it->second)};
+        return FeedbackSnapshot{.goal_id = *goalId, .feedback = Hook::BuildFeedback(it->second)};
     }
 
     StatusSnapshot SnapshotStatusAndPrune(TimePoint now, std::chrono::seconds retention = std::chrono::seconds(60))
     {
         StatusSnapshot snapshot;
-        const auto ledger_snapshot = ledger_.SnapshotStatusAndPrune(now, retention);
-        snapshot.pruned_keys = ledger_snapshot.pruned_keys;
+        const auto ledgerSnapshot = ledger_.SnapshotStatusAndPrune(now, retention);
+        snapshot.pruned_keys = ledgerSnapshot.pruned_keys;
         for (const auto& key : snapshot.pruned_keys) {
             pending_inputs_.erase(key);
             states_.erase(key);
         }
-        for (const auto& entry : ledger_snapshot.status_list) {
+        for (const auto& entry : ledgerSnapshot.status_list) {
             snapshot.status_list.push_back(
                 StatusEntry{.goal_id = entry.goal_id, .stamp = entry.stamp, .status = entry.status});
         }
@@ -306,13 +305,13 @@ public:
 
     void RequestStopAll() { ledger_.RequestStopAll(); }
 
-    bool HasGoal(const UuidT& goal_id) const { return ledger_.HasGoal(goal_id); }
+    bool HasGoal(const UuidT& goalId) const { return ledger_.HasGoal(goalId); }
 
 private:
-    void FinalizeTerminal(ExecutionTransition& transition, const std::string& key, int8_t terminal_status,
+    void FinalizeTerminal(ExecutionTransition& transition, const std::string& key, int8_t terminalStatus,
                           const ExecState& state, TimePoint now)
     {
-        const auto terminal = ledger_.MarkTerminal(key, terminal_status, now);
+        const auto terminal = ledger_.MarkTerminal(key, terminalStatus, now);
         transition.terminal = terminal.found;
         transition.final_status = terminal.final_status;
         transition.final_result = Hook::BuildResult(state);
@@ -330,11 +329,11 @@ private:
 
     std::optional<UuidT> GoalIdFromKey(const std::string& key) const
     {
-        const auto goal_info = ledger_.GoalInfoForKey(key);
-        if (!goal_info.has_value()) {
+        const auto goalInfo = ledger_.GoalInfoForKey(key);
+        if (!goalInfo.has_value()) {
             return std::nullopt;
         }
-        return goal_info->goal_id;
+        return goalInfo->goal_id;
     }
 
     Ledger ledger_;

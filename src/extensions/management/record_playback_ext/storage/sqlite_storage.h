@@ -31,11 +31,11 @@ public:
 
     void Open(const StorageOptions& options) override;
     StorageSchemaId RegisterSchema(const ibmw::util::SchemaDescriptor& schema) override;
-    StorageChannelId RegisterChannel(const StorageChannelDescriptor& channel, StorageSchemaId schema_id) override;
-    void Write(StorageChannelId channel_id, const ibmw::transport::SerializedMessage& message) override;
+    StorageChannelId RegisterChannel(const StorageChannelDescriptor& channel, StorageSchemaId schemaId) override;
+    void Write(StorageChannelId channelId, const ibmw::transport::SerializedMessage& message) override;
     void Flush() override;
-    void SetMessageStatistics(uint64_t dropped_message_count, uint64_t duplicate_message_count) override;
-    void SetCloseStatus(bool clean, std::string error_message) override;
+    void SetMessageStatistics(uint64_t droppedMessageCount, uint64_t duplicateMessageCount) override;
+    void SetCloseStatus(bool clean, std::string errorMessage) override;
     void Close() override;
 
     bool IsOpen() const noexcept override { return open_; }
@@ -52,7 +52,7 @@ private:
     void CreateSchema();
     void RestoreDescriptors();
     void ApplyConfiguration();
-    bool ShouldSplit(uint64_t log_time, size_t payload_size) const;
+    bool ShouldSplit(uint64_t logTime, size_t payloadSize) const;
     void Execute(std::string_view sql) const;
     void WriteMetadata();
     static std::string SchemaKey(const ibmw::util::SchemaDescriptor& schema);

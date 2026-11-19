@@ -55,9 +55,9 @@ void TestMove(void*, void* from, void* to)
 }
 
 bool TestSerialize(void*, ibmw_string_view_t, const void* msg, const ibmw_buffer_array_allocator_t* allocator,
-                   ibmw_buffer_array_t* buffer_array)
+                   ibmw_buffer_array_t* bufferArray)
 {
-    auto buffer = allocator->allocate(allocator->ctx, buffer_array, sizeof(TestPayload));
+    auto buffer = allocator->allocate(allocator->ctx, bufferArray, sizeof(TestPayload));
     if (buffer.data == nullptr || buffer.len != sizeof(TestPayload)) {
         return false;
     }
@@ -65,13 +65,13 @@ bool TestSerialize(void*, ibmw_string_view_t, const void* msg, const ibmw_buffer
     return true;
 }
 
-bool TestDeserialize(void*, ibmw_string_view_t, ibmw_buffer_array_view_t buffer_array_view, void* msg)
+bool TestDeserialize(void*, ibmw_string_view_t, ibmw_buffer_array_view_t bufferArrayView, void* msg)
 {
-    if (buffer_array_view.len == 0 || buffer_array_view.data[0].data == nullptr ||
-        buffer_array_view.data[0].len != sizeof(TestPayload)) {
+    if (bufferArrayView.len == 0 || bufferArrayView.data[0].data == nullptr ||
+        bufferArrayView.data[0].len != sizeof(TestPayload)) {
         return false;
     }
-    std::memcpy(msg, buffer_array_view.data[0].data, sizeof(TestPayload));
+    std::memcpy(msg, bufferArrayView.data[0].data, sizeof(TestPayload));
     return true;
 }
 
@@ -108,19 +108,19 @@ const ibmw_type_support_base_t* TestTypeSupport()
     return &kSupport;
 }
 
-MessageHandlerWrapper MakeHandler(std::string module_name, int* observed_value, bool* saw_direct_pointer, int* calls)
+MessageHandlerWrapper MakeHandler(std::string moduleName, int* observedValue, bool* sawDirectPointer, int* calls)
 {
     MessageHandlerWrapper handler;
     handler.info.msg_type = "dds_loan_mode_test/TestPayload";
     handler.info.topic_name = "fanout";
     handler.info.pkg_path = "pkg";
-    handler.info.module_name = std::move(module_name);
+    handler.info.module_name = std::move(moduleName);
     handler.info.msg_type_support_ref = ibmw::util::TypeSupportRef(TestTypeSupport());
-    handler.callback = [observed_value, saw_direct_pointer, calls](auto& frame, auto&& release, const auto*) {
+    handler.callback = [observedValue, sawDirectPointer, calls](auto& frame, auto&& release, const auto*) {
         ++(*calls);
-        *saw_direct_pointer = (frame.msg_ptr != nullptr);
+        *sawDirectPointer = (frame.msg_ptr != nullptr);
         ibmw::runtime::core::transport::CheckMsg(frame);
-        *observed_value = static_cast<const TestPayload*>(frame.msg_ptr)->value;
+        *observedValue = static_cast<const TestPayload*>(frame.msg_ptr)->value;
         release();
     };
     return handler;
@@ -161,15 +161,15 @@ TEST(DdsLoanModeTest, LoanModeToStringReturnsUppercaseNames)
 
 TEST(DdsMessageHandlerToolTest, SharedPtrFanoutDeliversFirstHandlerDirectlyAndSerializesFollowers)
 {
-    int first_value = 0;
-    int second_value = 0;
-    bool first_direct = false;
-    bool second_direct = true;
-    int first_calls = 0;
-    int second_calls = 0;
+    int firstValue = 0;
+    int secondValue = 0;
+    bool firstDirect = false;
+    bool secondDirect = true;
+    int firstCalls = 0;
+    int secondCalls = 0;
 
-    auto first = MakeHandler("first", &first_value, &first_direct, &first_calls);
-    auto second = MakeHandler("second", &second_value, &second_direct, &second_calls);
+    auto first = MakeHandler("first", &firstValue, &firstDirect, &firstCalls);
+    auto second = MakeHandler("second", &secondValue, &secondDirect, &secondCalls);
 
     MessageHandlerTool tool;
     tool.AddMessageHandlerWrapper(&first);
@@ -182,12 +182,12 @@ TEST(DdsMessageHandlerToolTest, SharedPtrFanoutDeliversFirstHandlerDirectlyAndSe
 
     tool.DoMessageCallback(ctx, first, payload);
 
-    EXPECT_EQ(first_calls, 1);
-    EXPECT_EQ(second_calls, 1);
-    EXPECT_EQ(first_value, 42);
-    EXPECT_EQ(second_value, 42);
-    EXPECT_TRUE(first_direct);
-    EXPECT_FALSE(second_direct);
+    EXPECT_EQ(firstCalls, 1);
+    EXPECT_EQ(secondCalls, 1);
+    EXPECT_EQ(firstValue, 42);
+    EXPECT_EQ(secondValue, 42);
+    EXPECT_TRUE(firstDirect);
+    EXPECT_FALSE(secondDirect);
 }
 
 } // namespace

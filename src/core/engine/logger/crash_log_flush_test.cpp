@@ -106,7 +106,7 @@ protected:
     void Block(std::chrono::milliseconds hold = std::chrono::milliseconds::max())
     {
         auto started = std::make_shared<std::promise<void>>();
-        auto started_future = started->get_future();
+        auto startedFuture = started->get_future();
         exe_.Dispatch([this, started, hold]() {
             started->set_value();
             const auto until =
@@ -116,7 +116,7 @@ protected:
             }
             gate_done_.store(true);
         });
-        started_future.wait();
+        startedFuture.wait();
     }
 
     void Release() { released_.store(true); }
@@ -161,10 +161,10 @@ TEST_F(LogExecutorFixture, ConsoleFlushForCrashRunsAfterQueuedReport)
     Block(100ms);
     driver.Log(MakeLogData("console report *** end of stacktrace"));
     const bool flushed = driver.FlushForCrash(Clock::now() + 2s);
-    const bool gate_done = gate_done_.load();
+    const bool gateDone = gate_done_.load();
     const std::string out = ::testing::internal::GetCapturedStdout();
     EXPECT_TRUE(flushed);
-    EXPECT_TRUE(gate_done);
+    EXPECT_TRUE(gateDone);
     EXPECT_NE(out.find("console report *** end of stacktrace"), std::string::npos) << out;
     driver.Shutdown();
 }
@@ -187,26 +187,26 @@ TEST_F(LogExecutorFixture, FlushForCrashOnLogExecutorThreadReturnsAtOnce)
     console.Initialize(YAML::Load("{print_color: false}"));
     console.Start();
 
-    std::promise<std::pair<bool, Clock::duration>> rotate_result;
-    std::promise<std::pair<bool, Clock::duration>> console_result;
+    std::promise<std::pair<bool, Clock::duration>> rotateResult;
+    std::promise<std::pair<bool, Clock::duration>> consoleResult;
     exe_.Dispatch([&]() {
         auto t0 = Clock::now();
         const bool r = rotate.FlushForCrash(Clock::now() + 2s);
-        rotate_result.set_value({r, Clock::now() - t0});
+        rotateResult.set_value({r, Clock::now() - t0});
         t0 = Clock::now();
         const bool c = console.FlushForCrash(Clock::now() + 2s);
-        console_result.set_value({c, Clock::now() - t0});
+        consoleResult.set_value({c, Clock::now() - t0});
     });
-    auto rotate_future = rotate_result.get_future();
-    auto console_future = console_result.get_future();
-    ASSERT_EQ(rotate_future.wait_for(5s), std::future_status::ready);
-    ASSERT_EQ(console_future.wait_for(5s), std::future_status::ready);
-    const auto [rotate_ok, rotate_took] = rotate_future.get();
-    const auto [console_ok, console_took] = console_future.get();
-    EXPECT_FALSE(rotate_ok);
-    EXPECT_FALSE(console_ok);
-    EXPECT_LT(Millis(rotate_took), 100);
-    EXPECT_LT(Millis(console_took), 100);
+    auto rotateFuture = rotateResult.get_future();
+    auto consoleFuture = consoleResult.get_future();
+    ASSERT_EQ(rotateFuture.wait_for(5s), std::future_status::ready);
+    ASSERT_EQ(consoleFuture.wait_for(5s), std::future_status::ready);
+    const auto [rotateOk, rotateTook] = rotateFuture.get();
+    const auto [consoleOk, consoleTook] = consoleFuture.get();
+    EXPECT_FALSE(rotateOk);
+    EXPECT_FALSE(consoleOk);
+    EXPECT_LT(Millis(rotateTook), 100);
+    EXPECT_LT(Millis(consoleTook), 100);
     rotate.Shutdown();
     console.Shutdown();
 }
@@ -245,7 +245,7 @@ __attribute__((noinline, no_sanitize("address", "undefined"))) void CrashNow()
 // subsystem with enable_crash_log and a rotate_file backend, core logger
 // routed to the drivers (Engine::SetCoreLogger). Lives until the crash.
 struct CrashLogSetup {
-    explicit CrashLogSetup(const std::string& dir, bool crash_log = true)
+    explicit CrashLogSetup(const std::string& dir, bool crashLog = true)
     {
         exe.Initialize(YAML::Load("{name: crash_flush_test}"));
         exe.Start();
@@ -253,15 +253,15 @@ struct CrashLogSetup {
         logging.SetLogger(logger);
         logging.RegisterGetExecutorFunc(
             [this](std::string_view) { return ibmw::executor::ExecutorHandle(exe.NativeHandle()); });
-        logging.Initialize(YAML::Load(std::string("{enable_crash_log: ") + (crash_log ? "true" : "false") +
+        logging.Initialize(YAML::Load(std::string("{enable_crash_log: ") + (crashLog ? "true" : "false") +
                                       ", backends: [{type: rotate_file, options: {path: '" + dir +
                                       "', filename: crash.log, suffix_with_timestamp: false}}]}"));
         const auto* core = logging.GetLoggerAccess("core").NativeHandle();
         logger->get_log_level_func = [core]() -> uint32_t { return core->get_log_level(core->ctx); };
-        logger->log_func = [core](uint32_t lvl, uint32_t line, const char* file_name, const char* function_name,
-                                  const char* log_data, size_t log_data_size) {
-            core->log(core->ctx, static_cast<ibmw_log_level_t>(lvl), line, file_name, function_name, log_data,
-                      log_data_size);
+        logger->log_func = [core](uint32_t lvl, uint32_t line, const char* fileName, const char* functionName,
+                                  const char* logData, size_t logDataSize) {
+            core->log(core->ctx, static_cast<ibmw_log_level_t>(lvl), line, fileName, functionName, logData,
+                      logDataSize);
         };
         logging.Start();
     }
@@ -290,8 +290,8 @@ bool LogHasCompleteReport(const std::string& log)
 // parent can measure how long the crash handler took.
 void CrashNowTimed(const std::string& dir)
 {
-    const rlimit no_core{0, 0};
-    (void)setrlimit(RLIMIT_CORE, &no_core);
+    const rlimit noCore{0, 0};
+    (void)setrlimit(RLIMIT_CORE, &noCore);
     std::ofstream(dir + "/crash_time") << Clock::now().time_since_epoch().count();
     CrashNow();
 }
@@ -415,24 +415,24 @@ std::string MakeSubDir(const std::string& dir, const char* name)
 TEST_F(CrashLogFlushDeathTest, HookIsOwnedByThePublishingSubsystem)
 {
     const std::string dir = LogDir();
-    const std::string a_dir = MakeSubDir(dir, "a");
-    const std::string b_dir = MakeSubDir(dir, "b");
-    const std::string c_dir = MakeSubDir(dir, "c");
+    const std::string aDir = MakeSubDir(dir, "a");
+    const std::string bDir = MakeSubDir(dir, "b");
+    const std::string cDir = MakeSubDir(dir, "c");
     EXPECT_EXIT(
         {
             auto owner = []() -> const void* {
                 const auto* hook = CrashSignalHandling::GetCrashFlush();
                 return hook == nullptr ? nullptr : hook->ctx;
             };
-            auto* a = new CrashLogSetup(a_dir);
+            auto* a = new CrashLogSetup(aDir);
             if (owner() != &a->logging) {
                 _exit(10);
             }
-            auto* b = new CrashLogSetup(b_dir, /*crash_log=*/false);
+            auto* b = new CrashLogSetup(bDir, /*crashLog=*/false);
             if (owner() != &a->logging) {
                 _exit(11); // crash log off: A's hook stays
             }
-            auto* c = new CrashLogSetup(c_dir);
+            auto* c = new CrashLogSetup(cDir);
             if (owner() != &c->logging) {
                 _exit(12); // the last one on wins
             }
@@ -461,11 +461,11 @@ TEST_F(CrashLogFlushDeathTest, CrashLogOffElsewhereKeepsEarlierHook)
 {
     IBMW_SKIP_WITHOUT_CRASH_HANDLER();
     const std::string dir = LogDir();
-    const std::string off_dir = MakeSubDir(dir, "off");
+    const std::string offDir = MakeSubDir(dir, "off");
     EXPECT_EXIT(
         {
             auto* first = new CrashLogSetup(dir);
-            (void)new CrashLogSetup(off_dir, /*crash_log=*/false);
+            (void)new CrashLogSetup(offDir, /*crashLog=*/false);
             first->exe.Dispatch([]() { std::this_thread::sleep_for(150ms); });
             CrashNow();
         },
@@ -481,10 +481,10 @@ TEST_F(CrashLogFlushDeathTest, DestroyingEarlierOwnerKeepsLaterHook)
 {
     IBMW_SKIP_WITHOUT_CRASH_HANDLER();
     const std::string dir = LogDir();
-    const std::string first_dir = MakeSubDir(dir, "first");
+    const std::string firstDir = MakeSubDir(dir, "first");
     EXPECT_EXIT(
         {
-            auto* first = new CrashLogSetup(first_dir);
+            auto* first = new CrashLogSetup(firstDir);
             auto* second = new CrashLogSetup(dir);
             delete first;
             second->exe.Dispatch([]() { std::this_thread::sleep_for(150ms); });
@@ -493,7 +493,7 @@ TEST_F(CrashLogFlushDeathTest, DestroyingEarlierOwnerKeepsLaterHook)
         ::testing::KilledBySignal(SIGSEGV), "");
     const std::string log = ReadFile(dir + "/crash.log");
     EXPECT_TRUE(LogHasCompleteReport(log)) << log;
-    EXPECT_FALSE(LogHasCompleteReport(ReadFile(first_dir + "/crash.log")));
+    EXPECT_FALSE(LogHasCompleteReport(ReadFile(firstDir + "/crash.log")));
 }
 
 } // namespace

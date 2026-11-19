@@ -42,13 +42,13 @@ public:
     TypeSupportRegistry(const TypeSupportRegistry&) = delete;
     TypeSupportRegistry& operator=(const TypeSupportRegistry&) = delete;
 
-    void Load(std::string_view package_path);
-    bool TryLoad(std::string_view package_path);
+    void Load(std::string_view packagePath);
+    bool TryLoad(std::string_view packagePath);
 
-    ibmw::util::TypeSupportRef Find(std::string_view msg_type, std::string_view package_path = {}) const;
-    std::string PackagePath(std::string_view msg_type, std::string_view package_path = {}) const;
-    std::optional<ibmw::util::SchemaDescriptor> FindSchema(std::string_view msg_type,
-                                                           std::string_view serialization_type) const;
+    ibmw::util::TypeSupportRef Find(std::string_view msgType, std::string_view packagePath = {}) const;
+    std::string PackagePath(std::string_view msgType, std::string_view packagePath = {}) const;
+    std::optional<ibmw::util::SchemaDescriptor> FindSchema(std::string_view msgType,
+                                                           std::string_view serializationType) const;
 
 private:
     struct TypeSupportEntry {
@@ -56,10 +56,10 @@ private:
         ibmw::util::TypeSupportRef type_support;
     };
 
-    static std::string PackageTypeKey(std::string_view package_path, std::string_view msg_type);
-    static std::string SchemaKey(std::string_view msg_type, std::string_view serialization_type);
+    static std::string PackageTypeKey(std::string_view packagePath, std::string_view msgType);
+    static std::string SchemaKey(std::string_view msgType, std::string_view serializationType);
 
-    void RegisterLoaded(std::string package_path, std::unique_ptr<ibmw::extension::TypeSupportPackageLoader> loader);
+    void RegisterLoaded(std::string packagePath, std::unique_ptr<ibmw::extension::TypeSupportPackageLoader> loader);
     static void ValidateSchema(const ibmw::util::SchemaDescriptor& descriptor);
     static void RequireSameSchema(const ibmw::util::SchemaDescriptor& old,
                                   const ibmw::util::SchemaDescriptor& descriptor);

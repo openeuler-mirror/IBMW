@@ -163,13 +163,13 @@ TEST(CoroThen, VoidInput)
 TEST(CoroThen, PipeForm)
 {
     ThreadPool pool(1);
-    bool on_worker = false;
+    bool onWorker = false;
     auto chained = On(pool.GetScheduler(), Twenty_one()) | Then([&](int x) {
-                       on_worker = pool.IsWorkerThread();
+                       onWorker = pool.IsWorkerThread();
                        return x + 21;
                    });
     EXPECT_EQ(*SyncWait(std::move(chained)), 42);
-    EXPECT_TRUE(on_worker);
+    EXPECT_TRUE(onWorker);
 
     int seen = 0;
     SyncWait(On(InlineScheduler{}, Twenty_one()) | Then([&](int x) { seen = x; }));

@@ -51,11 +51,11 @@ public:
         // Register StartRecord handler
         RegisterServiceFunc("StartRecord", nullptr, ibmw::json::GetJsonMessageTypeSupport<StartRecordReq>(),
                             ibmw::json::GetJsonMessageTypeSupport<StartRecordRsp>(),
-                            ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctx_ptr, const void* req,
+                            ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctxPtr, const void* req,
                                                           void* rsp, ibmw_function_base_t* callback) {
-                                auto& typed_rsp = *static_cast<StartRecordRsp*>(rsp);
-                                InvokeGuarded("StartRecord", typed_rsp, [&] {
-                                    HandleStartRecord(*static_cast<const StartRecordReq*>(req), typed_rsp);
+                                auto& typedRsp = *static_cast<StartRecordRsp*>(rsp);
+                                InvokeGuarded("StartRecord", typedRsp, [&] {
+                                    HandleStartRecord(*static_cast<const StartRecordReq*>(req), typedRsp);
                                 });
                                 auto ops = static_cast<const ibmw_function_service_callback_ops_t*>(callback->ops);
                                 ops->invoker(callback->object_buf, 0);
@@ -64,11 +64,11 @@ public:
         // Register StopRecord handler
         RegisterServiceFunc("StopRecord", nullptr, ibmw::json::GetJsonMessageTypeSupport<StopRecordReq>(),
                             ibmw::json::GetJsonMessageTypeSupport<CommonRsp>(),
-                            ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctx_ptr, const void* req,
+                            ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctxPtr, const void* req,
                                                           void* rsp, ibmw_function_base_t* callback) {
-                                auto& typed_rsp = *static_cast<CommonRsp*>(rsp);
-                                InvokeGuarded("StopRecord", typed_rsp, [&] {
-                                    HandleStopRecord(*static_cast<const StopRecordReq*>(req), typed_rsp);
+                                auto& typedRsp = *static_cast<CommonRsp*>(rsp);
+                                InvokeGuarded("StopRecord", typedRsp, [&] {
+                                    HandleStopRecord(*static_cast<const StopRecordReq*>(req), typedRsp);
                                 });
                                 auto ops = static_cast<const ibmw_function_service_callback_ops_t*>(callback->ops);
                                 ops->invoker(callback->object_buf, 0);
@@ -77,11 +77,11 @@ public:
         // Register StartPlayback handler
         RegisterServiceFunc("StartPlayback", nullptr, ibmw::json::GetJsonMessageTypeSupport<StartPlaybackReq>(),
                             ibmw::json::GetJsonMessageTypeSupport<CommonRsp>(),
-                            ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctx_ptr, const void* req,
+                            ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctxPtr, const void* req,
                                                           void* rsp, ibmw_function_base_t* callback) {
-                                auto& typed_rsp = *static_cast<CommonRsp*>(rsp);
-                                InvokeGuarded("StartPlayback", typed_rsp, [&] {
-                                    HandleStartPlayback(*static_cast<const StartPlaybackReq*>(req), typed_rsp);
+                                auto& typedRsp = *static_cast<CommonRsp*>(rsp);
+                                InvokeGuarded("StartPlayback", typedRsp, [&] {
+                                    HandleStartPlayback(*static_cast<const StartPlaybackReq*>(req), typedRsp);
                                 });
                                 auto ops = static_cast<const ibmw_function_service_callback_ops_t*>(callback->ops);
                                 ops->invoker(callback->object_buf, 0);
@@ -90,11 +90,11 @@ public:
         // Register StopPlayback handler
         RegisterServiceFunc("StopPlayback", nullptr, ibmw::json::GetJsonMessageTypeSupport<StopPlaybackReq>(),
                             ibmw::json::GetJsonMessageTypeSupport<CommonRsp>(),
-                            ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctx_ptr, const void* req,
+                            ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctxPtr, const void* req,
                                                           void* rsp, ibmw_function_base_t* callback) {
-                                auto& typed_rsp = *static_cast<CommonRsp*>(rsp);
-                                InvokeGuarded("StopPlayback", typed_rsp, [&] {
-                                    HandleStopPlayback(*static_cast<const StopPlaybackReq*>(req), typed_rsp);
+                                auto& typedRsp = *static_cast<CommonRsp*>(rsp);
+                                InvokeGuarded("StopPlayback", typedRsp, [&] {
+                                    HandleStopPlayback(*static_cast<const StopPlaybackReq*>(req), typedRsp);
                                 });
                                 auto ops = static_cast<const ibmw_function_service_callback_ops_t*>(callback->ops);
                                 ops->invoker(callback->object_buf, 0);
@@ -103,39 +103,39 @@ public:
         // Register UpdateMetadata handler
         RegisterServiceFunc("UpdateMetadata", nullptr, ibmw::json::GetJsonMessageTypeSupport<UpdateMetadataReq>(),
                             ibmw::json::GetJsonMessageTypeSupport<CommonRsp>(),
-                            ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctx_ptr, const void* req,
+                            ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctxPtr, const void* req,
                                                           void* rsp, ibmw_function_base_t* callback) {
-                                auto& typed_rsp = *static_cast<CommonRsp*>(rsp);
-                                InvokeGuarded("UpdateMetadata", typed_rsp, [&] {
-                                    HandleUpdateMetadata(*static_cast<const UpdateMetadataReq*>(req), typed_rsp);
+                                auto& typedRsp = *static_cast<CommonRsp*>(rsp);
+                                InvokeGuarded("UpdateMetadata", typedRsp, [&] {
+                                    HandleUpdateMetadata(*static_cast<const UpdateMetadataReq*>(req), typedRsp);
                                 });
                                 auto ops = static_cast<const ibmw_function_service_callback_ops_t*>(callback->ops);
                                 ops->invoker(callback->object_buf, 0);
                             }));
 
         // Register UpdateRecordAction handler
-        RegisterServiceFunc(
-            "UpdateRecordAction", nullptr, ibmw::json::GetJsonMessageTypeSupport<UpdateRecordActionReq>(),
-            ibmw::json::GetJsonMessageTypeSupport<UpdateRecordActionRsp>(),
-            ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctx_ptr, const void* req, void* rsp,
-                                          ibmw_function_base_t* callback) {
-                auto& typed_rsp = *static_cast<UpdateRecordActionRsp*>(rsp);
-                InvokeGuarded("UpdateRecordAction", typed_rsp, [&] {
-                    HandleUpdateRecordAction(*static_cast<const UpdateRecordActionReq*>(req), typed_rsp);
-                });
-                auto ops = static_cast<const ibmw_function_service_callback_ops_t*>(callback->ops);
-                ops->invoker(callback->object_buf, 0);
-            }));
+        RegisterServiceFunc("UpdateRecordAction", nullptr,
+                            ibmw::json::GetJsonMessageTypeSupport<UpdateRecordActionReq>(),
+                            ibmw::json::GetJsonMessageTypeSupport<UpdateRecordActionRsp>(),
+                            ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctxPtr, const void* req,
+                                                          void* rsp, ibmw_function_base_t* callback) {
+                                auto& typedRsp = *static_cast<UpdateRecordActionRsp*>(rsp);
+                                InvokeGuarded("UpdateRecordAction", typedRsp, [&] {
+                                    HandleUpdateRecordAction(*static_cast<const UpdateRecordActionReq*>(req), typedRsp);
+                                });
+                                auto ops = static_cast<const ibmw_function_service_callback_ops_t*>(callback->ops);
+                                ops->invoker(callback->object_buf, 0);
+                            }));
 
         // Register GetRecordActionStatus handler
         RegisterServiceFunc(
             "GetRecordActionStatus", nullptr, ibmw::json::GetJsonMessageTypeSupport<GetRecordActionStatusReq>(),
             ibmw::json::GetJsonMessageTypeSupport<GetRecordActionStatusRsp>(),
-            ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctx_ptr, const void* req, void* rsp,
+            ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctxPtr, const void* req, void* rsp,
                                           ibmw_function_base_t* callback) {
-                auto& typed_rsp = *static_cast<GetRecordActionStatusRsp*>(rsp);
-                InvokeGuarded("GetRecordActionStatus", typed_rsp, [&] {
-                    HandleGetRecordActionStatus(*static_cast<const GetRecordActionStatusReq*>(req), typed_rsp);
+                auto& typedRsp = *static_cast<GetRecordActionStatusRsp*>(rsp);
+                InvokeGuarded("GetRecordActionStatus", typedRsp, [&] {
+                    HandleGetRecordActionStatus(*static_cast<const GetRecordActionStatusReq*>(req), typedRsp);
                 });
                 auto ops = static_cast<const ibmw_function_service_callback_ops_t*>(callback->ops);
                 ops->invoker(callback->object_buf, 0);
@@ -149,15 +149,15 @@ public:
     static constexpr size_t kMaxMetadataKeySize = 256;
     static constexpr size_t kMaxMetadataValueSize = 64 * 1024;
 
-    void SetRecordActionMap(std::unordered_map<std::string_view, std::unique_ptr<RecordAction>>* record_action_map_ptr)
+    void SetRecordActionMap(std::unordered_map<std::string_view, std::unique_ptr<RecordAction>>* recordActionMapPtr)
     {
-        record_action_map_ptr_ = record_action_map_ptr;
+        record_action_map_ptr_ = recordActionMapPtr;
     }
 
     void SetPlaybackActionMap(
-        std::unordered_map<std::string_view, std::unique_ptr<PlaybackAction>>* playback_action_map_ptr)
+        std::unordered_map<std::string_view, std::unique_ptr<PlaybackAction>>* playbackActionMapPtr)
     {
-        playback_action_map_ptr_ = playback_action_map_ptr;
+        playback_action_map_ptr_ = playbackActionMapPtr;
     }
 
 private:
@@ -209,7 +209,7 @@ private:
     // Handlers must not throw into the RPC layer: the response callback would
     // never run. An escaped exception becomes INTERNAL_ERROR.
     template <typename Rsp, typename F>
-    void InvokeGuarded(std::string_view func_name, Rsp& rsp, F&& handler) noexcept
+    void InvokeGuarded(std::string_view funcName, Rsp& rsp, F&& handler) noexcept
     {
         try {
             handler();
@@ -217,15 +217,15 @@ private:
             // Fields the handler filled before throwing are not reported.
             rsp = Rsp{};
             if constexpr (requires { rsp.common_rsp; }) {
-                ReportHandlerException(func_name, rsp.common_rsp);
+                ReportHandlerException(funcName, rsp.common_rsp);
             } else {
-                ReportHandlerException(func_name, rsp);
+                ReportHandlerException(funcName, rsp);
             }
         }
     }
 
     // Called from a catch block; logs the current exception.
-    void ReportHandlerException(std::string_view func_name,
+    void ReportHandlerException(std::string_view funcName,
                                 ibmw::protocols::record_playback_extension::CommonRsp& rsp) noexcept;
 
     template <typename T>

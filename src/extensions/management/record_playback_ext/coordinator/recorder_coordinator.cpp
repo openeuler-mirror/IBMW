@@ -91,55 +91,55 @@ RecordQueue::PushResult RecorderCoordinator::Accept(ibmw::transport::SerializedM
     if (!options_.snapshot_mode) {
         return queue_.Push(std::move(message));
     }
-    std::lock_guard snapshot_input_lock(snapshot_input_mutex_);
+    std::lock_guard snapshotInputLock(snapshot_input_mutex_);
     return queue_.Push(std::move(message));
 }
 
 bool RecorderCoordinator::RegisterChannel(StorageChannelDescriptor channel)
 {
     MW_ASSERT(state_.load() == State::kRunning, "Recorder must be running before registering a Channel.");
-    std::lock_guard storage_lock(storage_mutex_);
-    const auto schema_id = FindOrRegisterSchema(channel.topic);
-    if (!schema_id) {
+    std::lock_guard storageLock(storage_mutex_);
+    const auto schemaId = FindOrRegisterSchema(channel.topic);
+    if (!schemaId) {
         return false;
     }
-    static_cast<void>(FindOrRegisterChannel(channel, *schema_id));
+    static_cast<void>(FindOrRegisterChannel(channel, *schemaId));
     return true;
 }
 
 bool RecorderCoordinator::TriggerSnapshot(std::chrono::milliseconds timeout)
 {
     MW_ASSERT(options_.snapshot_mode, "Recorder is not in snapshot mode.");
-    uint64_t request_id = 0;
+    uint64_t requestId = 0;
     {
-        std::lock_guard snapshot_input_lock(snapshot_input_mutex_);
+        std::lock_guard snapshotInputLock(snapshot_input_mutex_);
         MW_ASSERT(state_.load() == State::kRunning, "Recorder is not running.");
-        const uint64_t queue_target = queue_.GetStatistics().pushed;
-        std::lock_guard snapshot_lock(snapshot_mutex_);
-        request_id = next_snapshot_id_++;
-        snapshot_requests_.push_back(SnapshotRequest{.id = request_id, .queue_target = queue_target});
+        const uint64_t queueTarget = queue_.GetStatistics().pushed;
+        std::lock_guard snapshotLock(snapshot_mutex_);
+        requestId = next_snapshot_id_++;
+        snapshot_requests_.push_back(SnapshotRequest{.id = requestId, .queue_target = queueTarget});
     }
     queue_.WakeConsumer();
 
-    std::unique_lock snapshot_lock(snapshot_mutex_);
-    if (!snapshot_cv_.wait_for(snapshot_lock, timeout, [this, request_id] {
-            return completed_snapshot_id_ >= request_id || snapshot_writer_finished_;
+    std::unique_lock snapshotLock(snapshot_mutex_);
+    if (!snapshot_cv_.wait_for(snapshotLock, timeout, [this, requestId] {
+            return completed_snapshot_id_ >= requestId || snapshot_writer_finished_;
         })) {
         return false;
     }
-    if (completed_snapshot_id_ >= request_id) {
+    if (completed_snapshot_id_ >= requestId) {
         return true;
     }
-    snapshot_lock.unlock();
+    snapshotLock.unlock();
     std::exception_ptr error;
     {
-        std::lock_guard error_lock(error_mutex_);
+        std::lock_guard errorLock(error_mutex_);
         error = writer_error_;
     }
     if (error) {
         std::rethrow_exception(error);
     }
-    MW_ASSERT(false, "Recorder stopped before completing snapshot {}.", request_id);
+    MW_ASSERT(false, "Recorder stopped before completing snapshot {}.", requestId);
 }
 
 void RecorderCoordinator::Close()
@@ -159,15 +159,15 @@ void RecorderCoordinator::Close()
         std::lock_guard lock(error_mutex_);
         error = writer_error_;
     }
-    uint64_t abandoned_messages = 0;
+    uint64_t abandonedMessages = 0;
     if (error) {
-        abandoned_messages = statistics.queued_messages;
-        abandoned_messages += options_.snapshot_mode ? snapshot_buffer_.size() : writer_failed_messages_.load();
+        abandonedMessages = statistics.queued_messages;
+        abandonedMessages += options_.snapshot_mode ? snapshot_buffer_.size() : writer_failed_messages_.load();
     }
     {
-        std::lock_guard storage_lock(storage_mutex_);
+        std::lock_guard storageLock(storage_mutex_);
         storage_->SetMessageStatistics(statistics.dropped + snapshot_dropped_ + external_dropped_.load() +
-                                           schema_conflict_messages_.load() + abandoned_messages,
+                                           schema_conflict_messages_.load() + abandonedMessages,
                                        0);
         storage_->SetCloseStatus(!error, DescribeException(error));
         storage_->Close();
@@ -190,8 +190,8 @@ void RecorderCoordinator::RunWriter()
             auto message = options_.snapshot_mode ? queue_.PopFor(std::chrono::milliseconds(50)) : queue_.Pop();
             const auto statistics = queue_.GetStatistics();
             if (options_.snapshot_mode) {
-                const uint64_t popped_before_message = statistics.popped - (message ? 1 : 0);
-                FlushReadySnapshots(popped_before_message);
+                const uint64_t poppedBeforeMessage = statistics.popped - (message ? 1 : 0);
+                FlushReadySnapshots(poppedBeforeMessage);
                 if (message) {
                     BufferSnapshot(std::move(*message), statistics.popped);
                 }
@@ -211,7 +211,7 @@ void RecorderCoordinator::RunWriter()
         queue_.Close();
     }
     {
-        std::lock_guard snapshot_lock(snapshot_mutex_);
+        std::lock_guard snapshotLock(snapshot_mutex_);
         snapshot_writer_finished_ = true;
     }
     snapshot_cv_.notify_all();
@@ -220,57 +220,56 @@ void RecorderCoordinator::RunWriter()
 void RecorderCoordinator::WriteMessage(const ibmw::transport::SerializedMessage& message)
 {
     try {
-        std::lock_guard storage_lock(storage_mutex_);
-        const auto schema_id = FindOrRegisterSchema(message.topic);
-        if (!schema_id) [[unlikely]] {
+        std::lock_guard storageLock(storage_mutex_);
+        const auto schemaId = FindOrRegisterSchema(message.topic);
+        if (!schemaId) [[unlikely]] {
             // Only this topic is lost; the writer keeps recording the others.
             ++schema_conflict_messages_;
             return;
         }
-        const auto channel_id = FindOrRegisterChannel(message, *schema_id);
-        storage_->Write(channel_id, message);
+        const auto channelId = FindOrRegisterChannel(message, *schemaId);
+        storage_->Write(channelId, message);
     } catch (...) {
         ++writer_failed_messages_;
         throw;
     }
 }
 
-void RecorderCoordinator::BufferSnapshot(ibmw::transport::SerializedMessage message, uint64_t queue_sequence)
+void RecorderCoordinator::BufferSnapshot(ibmw::transport::SerializedMessage message, uint64_t queueSequence)
 {
-    const size_t payload_size = message.PayloadSize();
-    const size_t max_bytes = options_.queue.max_bytes;
-    if (max_bytes > 0 && payload_size > max_bytes) {
+    const size_t payloadSize = message.PayloadSize();
+    const size_t maxBytes = options_.queue.max_bytes;
+    if (maxBytes > 0 && payloadSize > maxBytes) {
         ++snapshot_dropped_;
         return;
     }
-    snapshot_buffer_bytes_ += payload_size;
-    snapshot_buffer_.push_back(
-        SnapshotBufferedMessage{.queue_sequence = queue_sequence, .message = std::move(message)});
+    snapshot_buffer_bytes_ += payloadSize;
+    snapshot_buffer_.push_back(SnapshotBufferedMessage{.queue_sequence = queueSequence, .message = std::move(message)});
     while (!snapshot_buffer_.empty() &&
            ((options_.queue.max_messages > 0 && snapshot_buffer_.size() > options_.queue.max_messages) ||
-            (max_bytes > 0 && snapshot_buffer_bytes_ > max_bytes))) {
+            (maxBytes > 0 && snapshot_buffer_bytes_ > maxBytes))) {
         snapshot_buffer_bytes_ -= snapshot_buffer_.front().message.PayloadSize();
         snapshot_buffer_.pop_front();
         ++snapshot_dropped_;
     }
 }
 
-void RecorderCoordinator::FlushSnapshot(uint64_t queue_target)
+void RecorderCoordinator::FlushSnapshot(uint64_t queueTarget)
 {
-    while (!snapshot_buffer_.empty() && snapshot_buffer_.front().queue_sequence <= queue_target) {
+    while (!snapshot_buffer_.empty() && snapshot_buffer_.front().queue_sequence <= queueTarget) {
         WriteMessage(snapshot_buffer_.front().message);
         snapshot_buffer_bytes_ -= snapshot_buffer_.front().message.PayloadSize();
         snapshot_buffer_.pop_front();
     }
 }
 
-void RecorderCoordinator::FlushReadySnapshots(uint64_t popped_messages)
+void RecorderCoordinator::FlushReadySnapshots(uint64_t poppedMessages)
 {
     while (true) {
         SnapshotRequest request;
         {
-            std::lock_guard snapshot_lock(snapshot_mutex_);
-            if (snapshot_requests_.empty() || snapshot_requests_.front().queue_target > popped_messages) {
+            std::lock_guard snapshotLock(snapshot_mutex_);
+            if (snapshot_requests_.empty() || snapshot_requests_.front().queue_target > poppedMessages) {
                 return;
             }
             request = snapshot_requests_.front();
@@ -279,12 +278,12 @@ void RecorderCoordinator::FlushReadySnapshots(uint64_t popped_messages)
 
         FlushSnapshot(request.queue_target);
         {
-            std::lock_guard storage_lock(storage_mutex_);
+            std::lock_guard storageLock(storage_mutex_);
             storage_->Flush();
         }
 
         {
-            std::lock_guard snapshot_lock(snapshot_mutex_);
+            std::lock_guard snapshotLock(snapshot_mutex_);
             completed_snapshot_id_ = request.id;
         }
         snapshot_cv_.notify_all();
@@ -321,13 +320,13 @@ std::optional<StorageSchemaId> RecorderCoordinator::FindOrRegisterSchema(const i
 }
 
 StorageChannelId RecorderCoordinator::FindOrRegisterChannel(const ibmw::transport::SerializedMessage& message,
-                                                            StorageSchemaId schema_id)
+                                                            StorageSchemaId schemaId)
 {
-    return FindOrRegisterChannel(StorageChannelDescriptor{.topic = message.topic}, schema_id);
+    return FindOrRegisterChannel(StorageChannelDescriptor{.topic = message.topic}, schemaId);
 }
 
 StorageChannelId RecorderCoordinator::FindOrRegisterChannel(const StorageChannelDescriptor& descriptor,
-                                                            StorageSchemaId schema_id)
+                                                            StorageSchemaId schemaId)
 {
     const std::string key = ChannelKey(descriptor.topic);
     const auto existing = channel_ids_.find(key);
@@ -335,7 +334,7 @@ StorageChannelId RecorderCoordinator::FindOrRegisterChannel(const StorageChannel
         return existing->second;
     }
 
-    const auto id = storage_->RegisterChannel(descriptor, schema_id);
+    const auto id = storage_->RegisterChannel(descriptor, schemaId);
     channel_ids_.emplace(key, id);
     return id;
 }

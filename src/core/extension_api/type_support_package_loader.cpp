@@ -63,10 +63,10 @@ bool TypeSupportPackageLoader::TryLoad(std::string_view path)
 {
     // CORE-017: same trust rule as DynamicLib. A refused library is an error,
     // not "not a TypeSupport package".
-    std::string dlopen_name;
-    const auto untrusted = ibmw::common::util::CheckLibraryTrust(std::string(path), dlopen_name);
+    std::string dlopenName;
+    const auto untrusted = ibmw::common::util::CheckLibraryTrust(std::string(path), dlopenName);
     MW_ASSERT(untrusted.empty(), "{}", untrusted);
-    std::unique_ptr<void, DlCloser> candidate(::dlopen(dlopen_name.c_str(), kDlopenFlags));
+    std::unique_ptr<void, DlCloser> candidate(::dlopen(dlopenName.c_str(), kDlopenFlags));
     if (!candidate) {
         return false;
     }
@@ -80,14 +80,13 @@ bool TypeSupportPackageLoader::TryLoad(std::string_view path)
     handle_ = candidate.release();
     type_supports_ = validated.types;
     schema_supports_ = validated.schemas;
-    Dl_info library_info{};
-    const auto loaded_path = ::dladdr(symbol, &library_info) && library_info.dli_fname
-                                 ? std::string(library_info.dli_fname)
-                                 : std::string(path);
+    Dl_info libraryInfo{};
+    const auto loadedPath = ::dladdr(symbol, &libraryInfo) && libraryInfo.dli_fname ? std::string(libraryInfo.dli_fname)
+                                                                                    : std::string(path);
     try {
-        resolved_path_ = std::filesystem::canonical(loaded_path).string();
+        resolved_path_ = std::filesystem::canonical(loadedPath).string();
     } catch (...) {
-        resolved_path_ = std::filesystem::absolute(loaded_path).string();
+        resolved_path_ = std::filesystem::absolute(loadedPath).string();
     }
     return true;
 }

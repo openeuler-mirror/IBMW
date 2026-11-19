@@ -67,19 +67,19 @@ inline std::map<StringType, StringType> SplitToMap(std::string_view source, std:
     if (source.empty() || vsep.empty() || msep.empty() || vsep == msep) {
         return result;
     }
-    size_t v_pos_end = 0;
-    size_t v_pos_start = 0;
+    size_t vPosEnd = 0;
+    size_t vPosStart = 0;
     do {
-        v_pos_end = source.find(vsep, v_pos_start);
-        if (v_pos_end == std::string_view::npos) {
-            v_pos_end = source.length();
+        vPosEnd = source.find(vsep, vPosStart);
+        if (vPosEnd == std::string_view::npos) {
+            vPosEnd = source.length();
         }
-        if (v_pos_end > v_pos_start) {
-            auto kv_str = source.substr(v_pos_start, v_pos_end - v_pos_start);
-            size_t msep_pos = kv_str.find(msep);
-            if (msep_pos != std::string_view::npos) {
-                auto first = kv_str.substr(0, msep_pos);
-                auto second = kv_str.substr(msep_pos + msep.size());
+        if (vPosEnd > vPosStart) {
+            auto kvStr = source.substr(vPosStart, vPosEnd - vPosStart);
+            size_t msepPos = kvStr.find(msep);
+            if (msepPos != std::string_view::npos) {
+                auto first = kvStr.substr(0, msepPos);
+                auto second = kvStr.substr(msepPos + msep.size());
                 if (trim) {
                     Trim(first);
                     if (!(clear && first.empty())) {
@@ -92,8 +92,8 @@ inline std::map<StringType, StringType> SplitToMap(std::string_view source, std:
                 }
             }
         }
-        v_pos_start = v_pos_end + vsep.size();
-    } while (v_pos_end < source.length());
+        vPosStart = vPosEnd + vsep.size();
+    } while (vPosEnd < source.length());
 
     return result;
 }
@@ -157,48 +157,48 @@ inline std::string_view GetValueFromStrKV(std::string_view str, std::string_view
         return "";
     }
 
-    size_t key_pos = str.find(key);
-    while (key_pos != std::string_view::npos) {
-        size_t msep_pos = str.find(msep, key_pos + key.size());
-        if (msep_pos == std::string_view::npos) {
+    size_t keyPos = str.find(key);
+    while (keyPos != std::string_view::npos) {
+        size_t msepPos = str.find(msep, keyPos + key.size());
+        if (msepPos == std::string_view::npos) {
             return "";
         }
 
-        size_t key_start_pos = str.rfind(vsep, key_pos);
-        if (key_start_pos == std::string_view::npos) {
-            key_start_pos = 0;
+        size_t keyStartPos = str.rfind(vsep, keyPos);
+        if (keyStartPos == std::string_view::npos) {
+            keyStartPos = 0;
         } else {
-            key_start_pos += vsep.length();
+            keyStartPos += vsep.length();
         }
 
-        bool right_key_flag = false;
+        bool rightKeyFlag = false;
         if (trim) {
-            auto real_key = str.substr(key_start_pos, msep_pos - key_start_pos);
-            Trim(real_key);
-            if (real_key == key) {
-                right_key_flag = true;
+            auto realKey = str.substr(keyStartPos, msepPos - keyStartPos);
+            Trim(realKey);
+            if (realKey == key) {
+                rightKeyFlag = true;
             }
         } else {
-            if ((key_start_pos == key_pos) && (msep_pos == (key_pos + key.size()))) {
-                right_key_flag = true;
+            if ((keyStartPos == keyPos) && (msepPos == (keyPos + key.size()))) {
+                rightKeyFlag = true;
             }
         }
 
-        if (right_key_flag) {
-            size_t val_start_pos = msep_pos + msep.size();
-            size_t val_end_pos = str.find(vsep, val_start_pos);
-            if (val_end_pos == std::string_view::npos) {
-                val_end_pos = str.length();
+        if (rightKeyFlag) {
+            size_t valStartPos = msepPos + msep.size();
+            size_t valEndPos = str.find(vsep, valStartPos);
+            if (valEndPos == std::string_view::npos) {
+                valEndPos = str.length();
             }
 
             if (trim) {
-                auto re = str.substr(val_start_pos, val_end_pos - val_start_pos);
+                auto re = str.substr(valStartPos, valEndPos - valStartPos);
                 return Trim(re);
             }
-            return str.substr(val_start_pos, val_end_pos - val_start_pos);
+            return str.substr(valStartPos, valEndPos - valStartPos);
         }
 
-        key_pos = str.find(key, msep_pos + msep.length());
+        keyPos = str.find(key, msepPos + msep.length());
     }
     return "";
 }
@@ -216,26 +216,26 @@ inline std::vector<StringType> SplitToVec(std::string_view source, std::string_v
         return result;
     }
 
-    size_t pos_end = 0;
-    size_t pos_start = 0;
+    size_t posEnd = 0;
+    size_t posStart = 0;
     do {
-        pos_end = source.find(sep, pos_start);
-        if (pos_end == std::string_view::npos) {
-            pos_end = source.length();
+        posEnd = source.find(sep, posStart);
+        if (posEnd == std::string_view::npos) {
+            posEnd = source.length();
         }
 
-        auto sub_str = source.substr(pos_start, pos_end - pos_start);
+        auto subStr = source.substr(posStart, posEnd - posStart);
 
         if (trim) {
-            Trim(sub_str);
+            Trim(subStr);
         }
 
-        if (!(clear && sub_str.empty())) {
-            result.emplace_back(sub_str);
+        if (!(clear && subStr.empty())) {
+            result.emplace_back(subStr);
         }
 
-        pos_start = pos_end + sep.size();
-    } while (pos_end < source.length());
+        posStart = posEnd + sep.size();
+    } while (posEnd < source.length());
 
     return result;
 }
@@ -270,26 +270,26 @@ inline std::set<StringType> SplitToSet(std::string_view source, std::string_view
         return result;
     }
 
-    size_t pos_end = 0;
-    size_t pos_start = 0;
+    size_t posEnd = 0;
+    size_t posStart = 0;
     do {
-        pos_end = source.find(sep, pos_start);
-        if (pos_end == std::string_view::npos) {
-            pos_end = source.length();
+        posEnd = source.find(sep, posStart);
+        if (posEnd == std::string_view::npos) {
+            posEnd = source.length();
         }
 
-        auto sub_str = source.substr(pos_start, pos_end - pos_start);
+        auto subStr = source.substr(posStart, posEnd - posStart);
 
         if (trim) {
-            Trim(sub_str);
+            Trim(subStr);
         }
 
-        if (!(clear && sub_str.empty())) {
-            result.emplace(sub_str);
+        if (!(clear && subStr.empty())) {
+            result.emplace(subStr);
         }
 
-        pos_start = pos_end + sep.size();
-    } while (pos_end < source.length());
+        posStart = posEnd + sep.size();
+    } while (posEnd < source.length());
 
     return result;
 }
@@ -323,33 +323,33 @@ inline bool CheckIfInList(std::string_view str, std::string_view key, std::strin
         return false;
     }
 
-    size_t key_pos = str.find(key);
-    while (key_pos != std::string_view::npos) {
-        size_t key_start_pos = str.rfind(sep, key_pos);
-        if (key_start_pos == std::string_view::npos) {
-            key_start_pos = 0;
+    size_t keyPos = str.find(key);
+    while (keyPos != std::string_view::npos) {
+        size_t keyStartPos = str.rfind(sep, keyPos);
+        if (keyStartPos == std::string_view::npos) {
+            keyStartPos = 0;
         } else {
-            key_start_pos += sep.length();
+            keyStartPos += sep.length();
         }
 
-        size_t key_end_pos = str.find(sep, key_pos + key.length());
-        if (key_end_pos == std::string_view::npos) {
-            key_end_pos = str.length();
+        size_t keyEndPos = str.find(sep, keyPos + key.length());
+        if (keyEndPos == std::string_view::npos) {
+            keyEndPos = str.length();
         }
 
         if (trim) {
-            auto real_key = str.substr(key_start_pos, key_end_pos - key_start_pos);
-            Trim(real_key);
-            if (real_key == key) {
+            auto realKey = str.substr(keyStartPos, keyEndPos - keyStartPos);
+            Trim(realKey);
+            if (realKey == key) {
                 return true;
             }
         } else {
-            if ((key_start_pos == key_pos) && (key_end_pos == (key_pos + key.size()))) {
+            if ((keyStartPos == keyPos) && (keyEndPos == (keyPos + key.size()))) {
                 return true;
             }
         }
 
-        key_pos = str.find(key, key_end_pos + sep.length());
+        keyPos = str.find(key, keyEndPos + sep.length());
     }
 
     return false;
@@ -360,42 +360,42 @@ inline bool CheckIfInList(std::string_view str, std::string_view key, std::strin
  */
 inline int CmpVersion(std::string_view ver1, std::string_view ver2)
 {
-    const auto& version1_detail = SplitToVec<std::string_view>(ver1, ".", true, true);
-    const auto& version2_detail = SplitToVec<std::string_view>(ver2, ".", true, true);
+    const auto& version1Detail = SplitToVec<std::string_view>(ver1, ".", true, true);
+    const auto& version2Detail = SplitToVec<std::string_view>(ver2, ".", true, true);
 
     size_t idx = 0;
-    for (idx = 0; idx < version1_detail.size() && idx < version2_detail.size(); ++idx) {
-        int ver1_num = 0;
-        int ver2_num = 0;
-        auto [ptr1, ec1] = std::from_chars(version1_detail[idx].data(),
-                                           version1_detail[idx].data() + version1_detail[idx].size(), ver1_num);
-        auto [ptr2, ec2] = std::from_chars(version2_detail[idx].data(),
-                                           version2_detail[idx].data() + version2_detail[idx].size(), ver2_num);
+    for (idx = 0; idx < version1Detail.size() && idx < version2Detail.size(); ++idx) {
+        int ver1Num = 0;
+        int ver2Num = 0;
+        auto [ptr1, ec1] = std::from_chars(version1Detail[idx].data(),
+                                           version1Detail[idx].data() + version1Detail[idx].size(), ver1Num);
+        auto [ptr2, ec2] = std::from_chars(version2Detail[idx].data(),
+                                           version2Detail[idx].data() + version2Detail[idx].size(), ver2Num);
         if (ec1 != std::errc() || ec2 != std::errc() ||
-            ptr1 != version1_detail[idx].data() + version1_detail[idx].size() ||
-            ptr2 != version2_detail[idx].data() + version2_detail[idx].size()) {
+            ptr1 != version1Detail[idx].data() + version1Detail[idx].size() ||
+            ptr2 != version2Detail[idx].data() + version2Detail[idx].size()) {
             throw std::runtime_error("Invalid version format");
         }
-        if (ver1_num < ver2_num) {
+        if (ver1Num < ver2Num) {
             return -1;
         }
-        if (ver1_num > ver2_num) {
+        if (ver1Num > ver2Num) {
             return 1;
         }
     }
-    if (idx == version1_detail.size() && idx == version2_detail.size()) {
+    if (idx == version1Detail.size() && idx == version2Detail.size()) {
         return 0;
     }
-    return version1_detail.size() > version2_detail.size() ? 1 : -1;
+    return version1Detail.size() > version2Detail.size() ? 1 : -1;
 }
 
 /**
  * @brief Check whether the version is between the set versions
  */
-inline bool CheckVersionInside(std::string_view ver, std::string_view start_ver, std::string_view end_ver)
+inline bool CheckVersionInside(std::string_view ver, std::string_view startVer, std::string_view endVer)
 {
-    return (CmpVersion(ver, start_ver.empty() ? "0.0.0.0" : start_ver) >= 0 &&
-            CmpVersion(ver, end_ver.empty() ? "999.9.9.9" : end_ver) <= 0);
+    return (CmpVersion(ver, startVer.empty() ? "0.0.0.0" : startVer) >= 0 &&
+            CmpVersion(ver, endVer.empty() ? "999.9.9.9" : endVer) <= 0);
 }
 
 /**
@@ -406,42 +406,42 @@ inline std::string& ReplaceString(std::string& str, std::string_view ov, std::st
     if (str.empty() || ov.empty()) {
         return str;
     }
-    std::vector<size_t> vec_pos;
+    std::vector<size_t> vecPos;
     size_t pos = 0;
-    size_t old_len = ov.size();
-    size_t new_len = nv.size();
+    size_t oldLen = ov.size();
+    size_t newLen = nv.size();
     while ((pos = str.find(ov, pos)) != std::string::npos) {
-        vec_pos.emplace_back(pos);
-        pos += old_len;
+        vecPos.emplace_back(pos);
+        pos += oldLen;
     }
-    const size_t vec_len = vec_pos.size();
-    if (vec_len) {
-        if (old_len == new_len) {
-            for (size_t ii = 0; ii < vec_len; ++ii) {
-                memcpy(str.data() + vec_pos[ii], nv.data(), new_len);
+    const size_t vecLen = vecPos.size();
+    if (vecLen) {
+        if (oldLen == newLen) {
+            for (size_t ii = 0; ii < vecLen; ++ii) {
+                memcpy(str.data() + vecPos[ii], nv.data(), newLen);
             }
-        } else if (old_len > new_len) {
-            char* p = str.data() + vec_pos[0];
-            vec_pos.emplace_back(str.size());
-            for (size_t ii = 0; ii < vec_len; ++ii) {
-                memcpy(p, nv.data(), new_len);
-                p += new_len;
-                size_t cplen = vec_pos[ii + 1] - vec_pos[ii] - old_len;
-                memmove(p, str.data() + vec_pos[ii] + old_len, cplen);
+        } else if (oldLen > newLen) {
+            char* p = str.data() + vecPos[0];
+            vecPos.emplace_back(str.size());
+            for (size_t ii = 0; ii < vecLen; ++ii) {
+                memcpy(p, nv.data(), newLen);
+                p += newLen;
+                size_t cplen = vecPos[ii + 1] - vecPos[ii] - oldLen;
+                memmove(p, str.data() + vecPos[ii] + oldLen, cplen);
                 p += cplen;
             }
             str.resize(static_cast<size_t>(p - str.data()));
         } else {
-            size_t diff = new_len - old_len;
-            vec_pos.emplace_back(str.size());
-            str.resize(str.size() + diff * vec_len);
+            size_t diff = newLen - oldLen;
+            vecPos.emplace_back(str.size());
+            str.resize(str.size() + diff * vecLen);
             char* p = str.data() + str.size();
-            for (size_t ii = vec_len - 1; ii < vec_len; --ii) {
-                size_t cplen = vec_pos[ii + 1] - vec_pos[ii] - old_len;
+            for (size_t ii = vecLen - 1; ii < vecLen; --ii) {
+                size_t cplen = vecPos[ii + 1] - vecPos[ii] - oldLen;
                 p -= cplen;
-                memmove(p, str.data() + vec_pos[ii] + old_len, cplen);
-                p -= new_len;
-                memcpy(p, nv.data(), new_len);
+                memmove(p, str.data() + vecPos[ii] + oldLen, cplen);
+                p -= newLen;
+                memcpy(p, nv.data(), newLen);
             }
         }
     }
@@ -498,14 +498,14 @@ inline std::set<KeyType> GetMapKeys(const std::map<KeyType, ValType>& m)
  */
 template <class StringType = std::string_view>
     requires(std::is_same_v<StringType, std::string_view> || std::is_same_v<StringType, std::string>)
-inline std::string DrawTable(const std::vector<std::vector<StringType>>& table, bool with_header = true)
+inline std::string DrawTable(const std::vector<std::vector<StringType>>& table, bool withHeader = true)
 {
-    size_t num_logical_rows = table.size();
-    if (num_logical_rows == 0) {
+    size_t numLogicalRows = table.size();
+    if (numLogicalRows == 0) {
         return "<empty table>";
     }
 
-    auto split_lines = [](std::string_view sv) {
+    auto splitLines = [](std::string_view sv) {
         std::vector<std::string_view> result;
         size_t start = 0;
         for (size_t i = 0; i < sv.size(); ++i) {
@@ -526,78 +526,78 @@ inline std::string DrawTable(const std::vector<std::vector<StringType>>& table, 
         return result;
     };
 
-    std::vector<size_t> column_width;
+    std::vector<size_t> columnWidth;
 
-    for (const auto& row_item : table) {
-        if (column_width.size() < row_item.size()) {
-            column_width.resize(row_item.size(), 0);
+    for (const auto& rowItem : table) {
+        if (columnWidth.size() < rowItem.size()) {
+            columnWidth.resize(rowItem.size(), 0);
         }
-        for (size_t ii = 0; ii < row_item.size(); ++ii) {
-            std::vector<std::string_view> lines = split_lines(row_item[ii]);
-            size_t max_line_width_in_cell = 0;
+        for (size_t ii = 0; ii < rowItem.size(); ++ii) {
+            std::vector<std::string_view> lines = splitLines(rowItem[ii]);
+            size_t maxLineWidthInCell = 0;
             for (const auto& line : lines) {
-                max_line_width_in_cell = std::max(max_line_width_in_cell, line.size());
+                maxLineWidthInCell = std::max(maxLineWidthInCell, line.size());
             }
 
-            column_width[ii] = std::max(column_width[ii], max_line_width_in_cell);
+            columnWidth[ii] = std::max(columnWidth[ii], maxLineWidthInCell);
         }
     }
 
-    if (column_width.empty() && num_logical_rows > 0) {
+    if (columnWidth.empty() && numLogicalRows > 0) {
         return "<table with rows but no columns>";
     }
 
-    for (auto& item : column_width) {
+    for (auto& item : columnWidth) {
         item += 2;
     }
 
-    size_t num_columns = column_width.size();
+    size_t numColumns = columnWidth.size();
     std::stringstream result;
 
-    auto draw_horizontal_line = [&]() {
-        for (size_t jj = 0; jj < num_columns; ++jj) {
-            result << "+" << std::setfill('-') << std::setw(column_width[jj]) << "-";
+    auto drawHorizontalLine = [&]() {
+        for (size_t jj = 0; jj < numColumns; ++jj) {
+            result << "+" << std::setfill('-') << std::setw(columnWidth[jj]) << "-";
         }
         result << "+\n";
     };
 
     // first line
-    draw_horizontal_line();
+    drawHorizontalLine();
 
-    for (size_t ii = 0; ii < num_logical_rows; ++ii) {
-        size_t max_visual_lines_this_row = 1;
-        std::vector<std::vector<std::string_view>> split_cells_this_row(num_columns);
+    for (size_t ii = 0; ii < numLogicalRows; ++ii) {
+        size_t maxVisualLinesThisRow = 1;
+        std::vector<std::vector<std::string_view>> splitCellsThisRow(numColumns);
 
-        for (size_t jj = 0; jj < num_columns; ++jj) {
+        for (size_t jj = 0; jj < numColumns; ++jj) {
             if (table[ii].size() > jj) {
-                split_cells_this_row[jj] = split_lines(table[ii][jj]);
-                max_visual_lines_this_row = std::max(max_visual_lines_this_row, split_cells_this_row[jj].size());
+                splitCellsThisRow[jj] = splitLines(table[ii][jj]);
+                maxVisualLinesThisRow = std::max(maxVisualLinesThisRow, splitCellsThisRow[jj].size());
             } else {
-                split_cells_this_row[jj].push_back({});
+                splitCellsThisRow[jj].push_back({});
             }
         }
 
-        for (size_t line_idx = 0; line_idx < max_visual_lines_this_row; ++line_idx) {
-            for (size_t jj = 0; jj < num_columns; ++jj) {
-                std::string_view current_line_content = (line_idx < (size_t)split_cells_this_row[jj].size())
-                                                            ? split_cells_this_row[jj][line_idx]
-                                                            : std::string_view{};
+        for (size_t lineIdx = 0; lineIdx < maxVisualLinesThisRow; ++lineIdx) {
+            for (size_t jj = 0; jj < numColumns; ++jj) {
+                std::string_view currentLineContent = (lineIdx < (size_t)splitCellsThisRow[jj].size())
+                                                          ? splitCellsThisRow[jj][lineIdx]
+                                                          : std::string_view{};
 
-                std::string cell_output = " ";
-                cell_output += current_line_content;
+                std::string cellOutput = " ";
+                cellOutput += currentLineContent;
 
-                result << "|" << std::left << std::setfill(' ') << std::setw(column_width[jj]) << cell_output;
+                result << "|" << std::left << std::setfill(' ') << std::setw(columnWidth[jj]) << cellOutput;
             }
             result << "|\n";
         }
         // table header
-        if (with_header && ii == 0) {
-            draw_horizontal_line();
+        if (withHeader && ii == 0) {
+            drawHorizontalLine();
         }
     }
 
     // last line
-    draw_horizontal_line();
+    drawHorizontalLine();
 
     return result.str();
 }
@@ -613,13 +613,13 @@ inline std::string DrawTable(const std::vector<std::vector<StringType>>& table, 
  *     - col0=val0  col1=val1  col2=val2
  *     - col0=val0  col1=val1  col2=val2
  *
- * @param table   2D string table. First row is the header when @p with_header is true.
- * @param with_header  If true, treat row 0 as column names.
+ * @param table   2D string table. First row is the header when @p withHeader is true.
+ * @param withHeader  If true, treat row 0 as column names.
  * @param indent  Prefix string for each line (default: 4 spaces).
  */
 template <class StringType = std::string_view>
     requires(std::is_same_v<StringType, std::string_view> || std::is_same_v<StringType, std::string>)
-inline std::string FormatTree(const std::vector<std::vector<StringType>>& table, bool with_header = true,
+inline std::string FormatTree(const std::vector<std::vector<StringType>>& table, bool withHeader = true,
                               std::string_view indent = "  ")
 {
     if (table.empty()) {
@@ -629,16 +629,16 @@ inline std::string FormatTree(const std::vector<std::vector<StringType>>& table,
     std::ostringstream out;
 
     // Key-value mode: 2 columns, no header
-    if (!with_header && !table.empty() && table[0].size() == 2) {
-        size_t max_key = 0;
+    if (!withHeader && !table.empty() && table[0].size() == 2) {
+        size_t maxKey = 0;
         for (const auto& row : table) {
             if (!row.empty()) {
-                max_key = std::max(max_key, std::string_view(row[0]).size());
+                maxKey = std::max(maxKey, std::string_view(row[0]).size());
             }
         }
         for (const auto& row : table) {
             if (row.size() >= 2) {
-                out << indent << std::left << std::setw(static_cast<int>(max_key + 2)) << std::string(row[0]) + ": "
+                out << indent << std::left << std::setw(static_cast<int>(maxKey + 2)) << std::string(row[0]) + ": "
                     << row[1] << "\n";
             }
         }
@@ -646,52 +646,52 @@ inline std::string FormatTree(const std::vector<std::vector<StringType>>& table,
     }
 
     // General table mode: compute column widths, render aligned columns
-    size_t header_count = with_header ? 1 : 0;
-    size_t data_start = header_count;
+    size_t headerCount = withHeader ? 1 : 0;
+    size_t dataStart = headerCount;
 
     std::vector<std::string_view> headers;
-    if (with_header && !table.empty()) {
+    if (withHeader && !table.empty()) {
         for (const auto& h : table[0]) {
             headers.emplace_back(h);
         }
     }
 
-    if (table.size() <= data_start) {
+    if (table.size() <= dataStart) {
         out << indent << "(none)\n";
         return out.str();
     }
 
     // Compute max width per column (across header + data)
-    size_t num_cols = 0;
+    size_t numCols = 0;
     for (const auto& row : table) {
-        num_cols = std::max(num_cols, row.size());
+        numCols = std::max(numCols, row.size());
     }
-    std::vector<size_t> col_widths(num_cols, 0);
+    std::vector<size_t> colWidths(numCols, 0);
     for (const auto& row : table) {
         for (size_t j = 0; j < row.size(); ++j) {
             // For multiline cells, use the longest line
             std::string_view cell(row[j]);
-            size_t max_line = 0;
+            size_t maxLine = 0;
             size_t pos = 0;
             while (pos < cell.size()) {
                 auto nl = cell.find('\n', pos);
                 size_t len = (nl == std::string_view::npos) ? cell.size() - pos : nl - pos;
-                max_line = std::max(max_line, len);
+                maxLine = std::max(maxLine, len);
                 pos += len + 1;
             }
-            col_widths[j] = std::max(col_widths[j], max_line);
+            colWidths[j] = std::max(colWidths[j], maxLine);
         }
     }
 
     // Print header
-    if (with_header) {
+    if (withHeader) {
         out << indent;
         for (size_t j = 0; j < headers.size(); ++j) {
-            out << std::left << std::setw(static_cast<int>(col_widths[j] + 2)) << headers[j];
+            out << std::left << std::setw(static_cast<int>(colWidths[j] + 2)) << headers[j];
         }
         out << "\n" << indent;
         for (size_t j = 0; j < headers.size(); ++j) {
-            out << std::string(col_widths[j], '-');
+            out << std::string(colWidths[j], '-');
             if (j + 1 < headers.size()) {
                 out << "  ";
             }
@@ -700,11 +700,11 @@ inline std::string FormatTree(const std::vector<std::vector<StringType>>& table,
     }
 
     // Print data rows
-    for (size_t i = data_start; i < table.size(); ++i) {
+    for (size_t i = dataStart; i < table.size(); ++i) {
         const auto& row = table[i];
         out << indent;
         for (size_t j = 0; j < row.size(); ++j) {
-            out << std::left << std::setw(static_cast<int>(col_widths[j] + 2)) << row[j];
+            out << std::left << std::setw(static_cast<int>(colWidths[j] + 2)) << row[j];
         }
         out << "\n";
     }
@@ -722,23 +722,23 @@ inline std::string ReplaceEnvVars(std::string_view input)
     // Same rules as before: the name is everything up to the first '}', must
     // be non-empty, and inserted values are not expanded again.
     std::string result(input);
-    size_t cur_pos = 0;
-    while ((cur_pos = result.find("${", cur_pos)) != std::string::npos) {
-        const size_t close = result.find('}', cur_pos + 2);
+    size_t curPos = 0;
+    while ((curPos = result.find("${", curPos)) != std::string::npos) {
+        const size_t close = result.find('}', curPos + 2);
         if (close == std::string::npos) {
             break;
         }
-        if (close == cur_pos + 2) { // "${}" is kept literally
-            ++cur_pos;
+        if (close == curPos + 2) { // "${}" is kept literally
+            ++curPos;
             continue;
         }
-        const std::string env_name = result.substr(cur_pos + 2, close - cur_pos - 2);
-        const char* env_val = std::getenv(env_name.c_str());
-        if (env_val == nullptr) {
-            env_val = "";
+        const std::string envName = result.substr(curPos + 2, close - curPos - 2);
+        const char* envVal = std::getenv(envName.c_str());
+        if (envVal == nullptr) {
+            envVal = "";
         }
-        result.replace(cur_pos, close + 1 - cur_pos, env_val);
-        cur_pos += strlen(env_val);
+        result.replace(curPos, close + 1 - curPos, envVal);
+        curPos += strlen(envVal);
     }
     return result;
 }
@@ -818,23 +818,23 @@ inline std::string& StandardisePath(std::string& path)
     return path;
 }
 
-inline bool StartsWith(std::string_view str, std::string_view pattern, bool ignore_case = false)
+inline bool StartsWith(std::string_view str, std::string_view pattern, bool ignoreCase = false)
 {
-    const size_t str_len = str.length();
-    const size_t pattern_len = pattern.length();
-    if (str_len < pattern_len || pattern_len == 0) {
+    const size_t strLen = str.length();
+    const size_t patternLen = pattern.length();
+    if (strLen < patternLen || patternLen == 0) {
         return false;
     }
 
-    if (ignore_case) {
-        for (size_t i = 0; i < pattern_len; ++i) {
+    if (ignoreCase) {
+        for (size_t i = 0; i < patternLen; ++i) {
             if (CharToLower(pattern[i]) != CharToLower(str[i])) {
                 return false;
             }
         }
         return true;
     }
-    for (size_t i = 0; i < pattern_len; ++i) {
+    for (size_t i = 0; i < patternLen; ++i) {
         if (pattern[i] != str[i]) {
             return false;
         }
@@ -842,25 +842,25 @@ inline bool StartsWith(std::string_view str, std::string_view pattern, bool igno
     return true;
 }
 
-inline bool EndsWith(std::string_view str, std::string_view pattern, bool ignore_case = false)
+inline bool EndsWith(std::string_view str, std::string_view pattern, bool ignoreCase = false)
 {
-    const size_t str_len = str.length();
-    const size_t pattern_len = pattern.length();
-    if (str_len < pattern_len || pattern_len == 0) {
+    const size_t strLen = str.length();
+    const size_t patternLen = pattern.length();
+    if (strLen < patternLen || patternLen == 0) {
         return false;
     }
 
-    const size_t& begin_pos = str_len - pattern_len;
-    if (ignore_case) {
-        for (size_t i = 0; i < pattern_len; ++i) {
-            if (CharToLower(pattern[i]) != CharToLower(str[begin_pos + i])) {
+    const size_t& beginPos = strLen - patternLen;
+    if (ignoreCase) {
+        for (size_t i = 0; i < patternLen; ++i) {
+            if (CharToLower(pattern[i]) != CharToLower(str[beginPos + i])) {
                 return false;
             }
         }
         return true;
     }
-    for (size_t i = 0; i < pattern_len; i++) {
-        if (pattern[i] != str[begin_pos + i]) {
+    for (size_t i = 0; i < patternLen; i++) {
+        if (pattern[i] != str[beginPos + i]) {
             return false;
         }
     }
@@ -913,25 +913,25 @@ struct StringHash {
 /**
  * @brief Safely calculates truncation position for UTF-8 string
  */
-inline size_t SafeUtf8TruncationLength(const char* utf8_str, size_t actual_length, size_t desired_length) noexcept
+inline size_t SafeUtf8TruncationLength(const char* utf8Str, size_t actualLength, size_t desiredLength) noexcept
 {
-    if (desired_length >= actual_length) {
-        return actual_length;
+    if (desiredLength >= actualLength) {
+        return actualLength;
     }
 
-    size_t truncate_pos = desired_length;
-    constexpr uint8_t CONT_BYTE_MASK = 0xC0;
-    constexpr uint8_t CONT_BYTE_FLAG = 0x80;
+    size_t truncatePos = desiredLength;
+    constexpr uint8_t contByteMask = 0xC0;
+    constexpr uint8_t contByteFlag = 0x80;
 
-    if ((utf8_str[truncate_pos] & CONT_BYTE_MASK) != CONT_BYTE_FLAG) {
-        return truncate_pos;
+    if ((utf8Str[truncatePos] & contByteMask) != contByteFlag) {
+        return truncatePos;
     }
 
-    while (truncate_pos > 0 && ((utf8_str[truncate_pos] & CONT_BYTE_MASK) == CONT_BYTE_FLAG)) {
-        --truncate_pos;
+    while (truncatePos > 0 && ((utf8Str[truncatePos] & contByteMask) == contByteFlag)) {
+        --truncatePos;
     }
 
-    return truncate_pos;
+    return truncatePos;
 }
 
 } // namespace ibmw::common::util

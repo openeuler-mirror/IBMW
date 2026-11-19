@@ -33,7 +33,7 @@ bool RegisterRos2Subscriber(ibmw::transport::ReceiverRef subscriber, SequenceCal
 void PublishRos2(ibmw::transport::SenderRef publisher, uint64_t sequence);
 
 bool RegisterClockPublisher(ibmw::transport::SenderRef publisher);
-void PublishClock(ibmw::transport::SenderRef publisher, uint64_t timestamp_ns);
+void PublishClock(ibmw::transport::SenderRef publisher, uint64_t timestampNs);
 
 bool RegisterJsonPublisher(ibmw::transport::SenderRef publisher);
 bool RegisterJsonSubscriber(ibmw::transport::ReceiverRef subscriber, SequenceCallback callback);

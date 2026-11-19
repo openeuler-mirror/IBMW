@@ -105,18 +105,18 @@ inline eprosima::fastdds::dds::DataWriterQos GetRos2WriterQos(Ros2QosPreset pres
 /**
  * @brief Parse QoS preset string
  */
-inline Ros2QosPreset ParseQosPreset(const std::string& preset_str)
+inline Ros2QosPreset ParseQosPreset(const std::string& presetStr)
 {
-    if (preset_str == "ros2_sensor") {
+    if (presetStr == "ros2_sensor") {
         return Ros2QosPreset::ROS2_SENSOR_DATA;
     }
-    if (preset_str == "ros2_parameters") {
+    if (presetStr == "ros2_parameters") {
         return Ros2QosPreset::ROS2_PARAMETERS;
     }
-    if (preset_str == "ros2_system") {
+    if (presetStr == "ros2_system") {
         return Ros2QosPreset::ROS2_SYSTEM_DEFAULT;
     }
-    if (preset_str == "ros2_services") {
+    if (presetStr == "ros2_services") {
         return Ros2QosPreset::ROS2_SERVICES_DEFAULT;
     }
     return Ros2QosPreset::DEFAULT;
@@ -128,12 +128,12 @@ inline Ros2QosPreset ParseQosPreset(const std::string& preset_str)
 inline void ApplyQosPreset(Ros2QosPreset preset, eprosima::fastdds::dds::DataReaderQos& qos)
 {
     if (preset != Ros2QosPreset::DEFAULT) {
-        auto preset_qos = GetRos2ReaderQos(preset);
-        qos.reliability() = preset_qos.reliability();
-        qos.durability() = preset_qos.durability();
+        auto presetQos = GetRos2ReaderQos(preset);
+        qos.reliability() = presetQos.reliability();
+        qos.durability() = presetQos.durability();
         if (qos.history().kind == eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS &&
             qos.history().depth == ROS2_DEFAULT_HISTORY_DEPTH) {
-            qos.history() = preset_qos.history();
+            qos.history() = presetQos.history();
         }
     }
 }
@@ -144,12 +144,12 @@ inline void ApplyQosPreset(Ros2QosPreset preset, eprosima::fastdds::dds::DataRea
 inline void ApplyQosPreset(Ros2QosPreset preset, eprosima::fastdds::dds::DataWriterQos& qos)
 {
     if (preset != Ros2QosPreset::DEFAULT) {
-        auto preset_qos = GetRos2WriterQos(preset);
-        qos.reliability() = preset_qos.reliability();
-        qos.durability() = preset_qos.durability();
+        auto presetQos = GetRos2WriterQos(preset);
+        qos.reliability() = presetQos.reliability();
+        qos.durability() = presetQos.durability();
         if (qos.history().kind == eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS &&
             qos.history().depth == ROS2_DEFAULT_HISTORY_DEPTH) {
-            qos.history() = preset_qos.history();
+            qos.history() = presetQos.history();
         }
     }
 }

@@ -99,11 +99,11 @@ public:
     static bool Serialize(const ROS2MsgType& msg, rtps_compat::SerializedPayload_t* payload)
     {
         try {
-            uint32_t estimated_size = EstimateSize(msg);
+            uint32_t estimatedSize = EstimateSize(msg);
 
-            if (payload->max_size < estimated_size) {
-                payload->reserve(estimated_size);
-                if (payload->data == nullptr || payload->max_size < estimated_size) {
+            if (payload->max_size < estimatedSize) {
+                payload->reserve(estimatedSize);
+                if (payload->data == nullptr || payload->max_size < estimatedSize) {
                     return false;
                 }
             }
@@ -212,9 +212,9 @@ public:
 #if IBMW_ROS2_HAS_FASTRTPS_CPP_CALLBACKS && defined(ROSIDL_TYPESUPPORT_FASTRTPS_UNBOUNDED_TYPE)
         const auto* callbacks = GetFastRtpsCallbacks<ROS2MsgType>();
         if (callbacks != nullptr && callbacks->max_serialized_size != nullptr) {
-            char bounds_info = ROSIDL_TYPESUPPORT_FASTRTPS_UNBOUNDED_TYPE;
-            const size_t size = callbacks->max_serialized_size(bounds_info);
-            if (bounds_info != ROSIDL_TYPESUPPORT_FASTRTPS_UNBOUNDED_TYPE &&
+            char boundsInfo = ROSIDL_TYPESUPPORT_FASTRTPS_UNBOUNDED_TYPE;
+            const size_t size = callbacks->max_serialized_size(boundsInfo);
+            if (boundsInfo != ROSIDL_TYPESUPPORT_FASTRTPS_UNBOUNDED_TYPE &&
                 size <= std::numeric_limits<uint32_t>::max() - 4U) {
                 return 4U + static_cast<uint32_t>(size); // encapsulation + ROS2 payload
             }
@@ -228,17 +228,16 @@ private:
     static const message_type_support_callbacks_t* GetFastRtpsCallbacks()
     {
 #if IBMW_ROS2_HAS_FASTRTPS_CPP_CALLBACKS
-        const rosidl_message_type_support_t* type_support =
+        const rosidl_message_type_support_t* typeSupport =
             rosidl_typesupport_fastrtps_cpp::get_message_type_support_handle<ROS2MsgType>();
-        if (type_support == nullptr || type_support->data == nullptr ||
-            type_support->typesupport_identifier == nullptr) {
+        if (typeSupport == nullptr || typeSupport->data == nullptr || typeSupport->typesupport_identifier == nullptr) {
             return nullptr;
         }
-        if (std::strcmp(type_support->typesupport_identifier,
-                        rosidl_typesupport_fastrtps_cpp::typesupport_identifier) != 0) {
+        if (std::strcmp(typeSupport->typesupport_identifier, rosidl_typesupport_fastrtps_cpp::typesupport_identifier) !=
+            0) {
             return nullptr;
         }
-        return static_cast<const message_type_support_callbacks_t*>(type_support->data);
+        return static_cast<const message_type_support_callbacks_t*>(typeSupport->data);
 #else
         return nullptr;
 #endif

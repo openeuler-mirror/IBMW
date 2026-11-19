@@ -55,12 +55,12 @@ TimeManipulatorExtension::TimeManipulatorExtension()
     SetExtensionLogger(&g_logger);
 }
 
-bool TimeManipulatorExtension::OnInit(runtime::core::Engine* core_ptr)
+bool TimeManipulatorExtension::OnInit(runtime::core::Engine* corePtr)
 {
-    YAML::Node extension_options_node = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
+    YAML::Node extensionOptionsNode = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
 
-    if (extension_options_node && !extension_options_node.IsNull()) {
-        options_ = extension_options_node.as<Options>();
+    if (extensionOptionsNode && !extensionOptionsNode.IsNull()) {
+        options_ = extensionOptionsNode.as<Options>();
     }
 
     core_ptr_->RegisterHook(
@@ -70,8 +70,8 @@ bool TimeManipulatorExtension::OnInit(runtime::core::Engine* core_ptr)
     core_ptr_->RegisterHook(runtime::core::Before(runtime::core::Phase::kInitialize, runtime::core::Subsystem::kModule),
                             [this] { RegisterRpcService(); });
 
-    extension_options_node = options_;
-    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extension_options_node);
+    extensionOptionsNode = options_;
+    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extensionOptionsNode);
 
     return true;
 }
@@ -83,8 +83,8 @@ void TimeManipulatorExtension::RegisterTimeManipulatorExecutor()
     core_ptr_->GetExecutorBus().RegisterExecutorGenFunc(
         "time_manipulator", [this]() -> std::unique_ptr<ibmw::runtime::core::executor::ExecutorBase> {
             auto ptr = std::make_unique<TimeManipulatorExecutor>();
-            ptr->RegisterGetExecutorFunc([this](std::string_view executor_name) -> ibmw::executor::ExecutorHandle {
-                return core_ptr_->GetExecutorBus().GetExecutor(executor_name);
+            ptr->RegisterGetExecutorFunc([this](std::string_view executorName) -> ibmw::executor::ExecutorHandle {
+                return core_ptr_->GetExecutorBus().GetExecutor(executorName);
             });
             return ptr;
         });
@@ -98,9 +98,9 @@ void TimeManipulatorExtension::RegisterRpcService()
         service_ptr_->SetServiceName(options_.service_name);
     }
 
-    const auto& executor_vec = core_ptr_->GetExecutorBus().GetAllExecutors();
+    const auto& executorVec = core_ptr_->GetExecutorBus().GetAllExecutors();
 
-    for (const auto& itr : executor_vec) {
+    for (const auto& itr : executorVec) {
         if (itr->Type() == "time_manipulator") {
             auto* ptr = dynamic_cast<TimeManipulatorExecutor*>(itr.get());
             if (ptr) {
@@ -111,9 +111,9 @@ void TimeManipulatorExtension::RegisterRpcService()
         }
     }
 
-    auto service_ref = ibmw::rpc::ServiceRef(core_ptr_->GetServiceDispatcher().GetRpcAccess().NativeHandle());
+    auto serviceRef = ibmw::rpc::ServiceRef(core_ptr_->GetServiceDispatcher().GetRpcAccess().NativeHandle());
 
-    bool ret = service_ref.RegisterService(service_ptr_.get());
+    bool ret = serviceRef.RegisterService(service_ptr_.get());
     MW_CHECK_ERROR(ret, "Register service failed.");
 }
 

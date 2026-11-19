@@ -42,9 +42,9 @@ const ibmw_type_support_base_t* JsonIntTypeSupport()
         .move = [](void*, void* from, void* to) { *static_cast<int*>(to) = *static_cast<int*>(from); },
         .serialize =
             [](void*, ibmw_string_view_t, const void* msg, const ibmw_buffer_array_allocator_t* allocator,
-               ibmw_buffer_array_t* buffer_array) {
+               ibmw_buffer_array_t* bufferArray) {
                 const std::string text = std::to_string(*static_cast<const int*>(msg));
-                auto buf = allocator->allocate(allocator->ctx, buffer_array, text.size());
+                auto buf = allocator->allocate(allocator->ctx, bufferArray, text.size());
                 if (buf.data == nullptr) {
                     return false;
                 }
@@ -120,16 +120,16 @@ TEST(MqttTransportDriverTest, MessageWithoutContextIsPublished)
 // a larger max_pkg_size_k is refused instead of wrapping.
 TEST(MqttExtensionOptionsTest, PackageSizeLimitIsBounded)
 {
-    auto options = [](uint64_t size_k) {
+    auto options = [](uint64_t sizeK) {
         return YAML::Load(
-            "{broker_addr: 'tcp://127.0.0.1:1883', client_id: c, max_pkg_size_k: " + std::to_string(size_k) + "}");
+            "{broker_addr: 'tcp://127.0.0.1:1883', client_id: c, max_pkg_size_k: " + std::to_string(sizeK) + "}");
     };
     EXPECT_EQ(MqttExtension::ParseOptions(options(MqttExtension::kMaxPkgSizeK)).max_pkg_size_k,
               MqttExtension::kMaxPkgSizeK);
-    for (uint64_t size_k : {uint64_t{MqttExtension::kMaxPkgSizeK} + 1, uint64_t{4194304}}) {
+    for (uint64_t sizeK : {uint64_t{MqttExtension::kMaxPkgSizeK} + 1, uint64_t{4194304}}) {
         try {
-            MqttExtension::ParseOptions(options(size_k));
-            ADD_FAILURE() << size_k << " was accepted";
+            MqttExtension::ParseOptions(options(sizeK));
+            ADD_FAILURE() << sizeK << " was accepted";
         } catch (const std::exception& e) {
             EXPECT_NE(std::string(e.what()).find("max_pkg_size_k"), std::string::npos) << e.what();
         }

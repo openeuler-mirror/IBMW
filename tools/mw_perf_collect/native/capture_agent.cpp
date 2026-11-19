@@ -142,9 +142,9 @@ bool Expired(Deadline deadline)
     return std::chrono::steady_clock::now() >= deadline;
 }
 
-void ForwardSignal(int signal_number)
+void ForwardSignal(int signalNumber)
 {
-    g_forwarded_signal = signal_number;
+    g_forwarded_signal = signalNumber;
 }
 
 struct Sha256 {
@@ -429,30 +429,30 @@ bool Parse(int argc, char** argv, Request* r, std::string* why)
 {
     std::set<std::string> seen;
     bool command = false;
-    std::string declared_protocol;
+    std::string declaredProtocol;
     for (int i = 1; i < argc; ++i) {
         const std::string option = argv[i];
         if (option == "--") {
             break;
         }
         if (option == "--protocol" && i + 1 < argc) {
-            declared_protocol = argv[i + 1];
+            declaredProtocol = argv[i + 1];
         }
         if (option == "--env" || option.rfind("--", 0) == 0) {
             ++i;
         }
     }
-    const std::set<std::string> v2_only_options = {"--role",
-                                                   "--campaign-id",
-                                                   "--fault",
-                                                   "--contract-id",
-                                                   "--contract-sha256",
-                                                   "--workload-id",
-                                                   "--ready-timeout-ms",
-                                                   "--completion-timeout-ms",
-                                                   "--runtime-image",
-                                                   "--trust-registration-id",
-                                                   "--trust-registration-sha256"};
+    const std::set<std::string> v2OnlyOptions = {"--role",
+                                                 "--campaign-id",
+                                                 "--fault",
+                                                 "--contract-id",
+                                                 "--contract-sha256",
+                                                 "--workload-id",
+                                                 "--ready-timeout-ms",
+                                                 "--completion-timeout-ms",
+                                                 "--runtime-image",
+                                                 "--trust-registration-id",
+                                                 "--trust-registration-sha256"};
     size_t bytes = 0;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
@@ -490,7 +490,7 @@ bool Parse(int argc, char** argv, Request* r, std::string* why)
             return false;
         }
         std::string v = argv[i];
-        if (v2_only_options.count(a) != 0 && declared_protocol != "v2") {
+        if (v2OnlyOptions.count(a) != 0 && declaredProtocol != "v2") {
             *why = "unknown_option";
             return false;
         }
@@ -633,9 +633,9 @@ bool Parse(int argc, char** argv, Request* r, std::string* why)
                        : (r->fault != "none" ? "unsupported_fault_role" : "v2_contract_binding_mismatch");
             return false;
         }
-        std::set<std::string> image_keys;
+        std::set<std::string> imageKeys;
         for (const auto& image : r->images) {
-            if (!image_keys.insert(image.role + "|" + image.name).second) {
+            if (!imageKeys.insert(image.role + "|" + image.name).second) {
                 *why = "runtime_image_collision";
                 return false;
             }
@@ -661,7 +661,7 @@ bool Parse(int argc, char** argv, Request* r, std::string* why)
         return false;
     }
     std::set<std::string> names;
-    size_t env_bytes = 0;
+    size_t envBytes = 0;
     // v1 names the variables to pass; their values are read once here, so the
     // canonical request and the child see exactly the validated values.
     std::vector<std::string> assignments;
@@ -672,7 +672,7 @@ bool Parse(int argc, char** argv, Request* r, std::string* why)
             g_protocol_v2 ? (equal == std::string::npos ? nullptr : n.c_str() + equal + 1) : getenv(n.c_str());
         if (!EnvName(name) || name.rfind("MW_PERF_", 0) == 0 || name.rfind("IBMW_", 0) == 0 ||
             !names.insert(name).second || v == nullptr || !Ascii(v, MAX_CONTRACT_STRING_CHARS) ||
-            (env_bytes += name.size() + strlen(v) + 1) > MAX_ENV_BYTES) {
+            (envBytes += name.size() + strlen(v) + 1) > MAX_ENV_BYTES) {
             *why = "invalid_env_allowlist";
             return false;
         }
@@ -779,8 +779,8 @@ bool ReceiveAuthenticatedMarker(int fd, char expected, pid_t pid, uint64_t ticks
     }
     ucred sender{};
     memcpy(&sender, CMSG_DATA(credentials), sizeof sender);
-    uint64_t observed_ticks = 0;
-    if (sender.pid != pid || !ProcStart(pid, &observed_ticks) || observed_ticks != ticks) {
+    uint64_t observedTicks = 0;
+    if (sender.pid != pid || !ProcStart(pid, &observedTicks) || observedTicks != ticks) {
         *failure = "sender_identity_mismatch";
         return false;
     }
@@ -904,31 +904,31 @@ void SignalIdentities(const std::map<pid_t, uint64_t>& known, int signal,
 #else
 #define IBMW_SIGNAL_IDENTITIES(known, signal, leader, reasons) SignalIdentities(known, signal, reasons)
 #endif
-bool ReapNonblocking(pid_t leader, int* leader_status, bool* leader_reaped, bool* adopted_reaped,
+bool ReapNonblocking(pid_t leader, int* leaderStatus, bool* leaderReaped, bool* adoptedReaped,
                      std::vector<std::string>* reasons)
 {
-    bool had_child = false;
+    bool hadChild = false;
     for (;;) {
         int status = 0;
         pid_t child = waitpid(-1, &status, WNOHANG);
         if (child > 0) {
-            had_child = true;
+            hadChild = true;
             if (child == leader) {
-                *leader_status = status;
-                *leader_reaped = true;
+                *leaderStatus = status;
+                *leaderReaped = true;
             } else {
-                *adopted_reaped = true;
+                *adoptedReaped = true;
             }
             continue;
         }
         if (child == 0 || (child < 0 && errno == ECHILD)) {
-            return had_child;
+            return hadChild;
         }
         if (errno == EINTR) {
             continue;
         }
         Reason(reasons, "waitpid_failed");
-        return had_child;
+        return hadChild;
     }
 }
 bool SignalLeaderGroup(pid_t pid, uint64_t start, int signal, std::vector<std::string>* reasons)
@@ -971,7 +971,7 @@ std::string BootId()
     getline(f, s);
     return s;
 }
-int OpenAbsolute(const std::string& p, int final_flags, Deadline deadline = Deadline::max());
+int OpenAbsolute(const std::string& p, int finalFlags, Deadline deadline = Deadline::max());
 bool SameStat(const struct stat& a, const struct stat& b);
 std::string ProcLink(pid_t pid, const std::string& name)
 {
@@ -1002,13 +1002,13 @@ bool ProcMapsMatch(pid_t pid, const RuntimeImage& image)
         }
         char* end = nullptr;
         errno = 0;
-        const uint64_t observed_inode = strtoull(inode.c_str(), &end, 10);
-        unsigned observed_major = 0;
-        unsigned observed_minor = 0;
-        const bool parsed_device = sscanf(device.c_str(), "%x:%x", &observed_major, &observed_minor) == 2;
-        if (!path.empty() && !errno && end != inode.c_str() && *end == '\0' && parsed_device &&
-            observed_inode == static_cast<uint64_t>(image.identity.st_ino) &&
-            observed_major == major(image.identity.st_dev) && observed_minor == minor(image.identity.st_dev)) {
+        const uint64_t observedInode = strtoull(inode.c_str(), &end, 10);
+        unsigned observedMajor = 0;
+        unsigned observedMinor = 0;
+        const bool parsedDevice = sscanf(device.c_str(), "%x:%x", &observedMajor, &observedMinor) == 2;
+        if (!path.empty() && !errno && end != inode.c_str() && *end == '\0' && parsedDevice &&
+            observedInode == static_cast<uint64_t>(image.identity.st_ino) &&
+            observedMajor == major(image.identity.st_dev) && observedMinor == minor(image.identity.st_dev)) {
             matched = true;
         }
     }
@@ -1043,17 +1043,17 @@ bool ValidateRuntimeImages(pid_t pid, const Request& r, const std::string* prior
 #if defined(IBMW_CAPTURE_TEST_HOOKS)
         if (const char* delay = getenv("IBMW_CAPTURE_INJECT_RUNTIME_HASH_DELAY_MS")) {
             constexpr uint64_t MAX_INJECTED_HASH_DELAY_MS = 10000;
-            uint64_t delay_ms = 0;
-            if (!Expired(deadline) && ParseU64(delay, &delay_ms) && delay_ms <= MAX_INJECTED_HASH_DELAY_MS) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms));
+            uint64_t delayMs = 0;
+            if (!Expired(deadline) && ParseU64(delay, &delayMs) && delayMs <= MAX_INJECTED_HASH_DELAY_MS) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
             }
         }
 #endif
         const bool visible = image.source == "exe" ? ProcExeMatch(pid, image) : ProcMapsMatch(pid, image);
         struct stat retained {};
-        const bool identity_retained =
+        const bool identityRetained =
             image.fd >= 0 && fstat(image.fd, &retained) == 0 && SameStat(retained, image.identity);
-        const bool hashed = identity_retained && HashDeclaredImage(image, &observed, deadline) &&
+        const bool hashed = identityRetained && HashDeclaredImage(image, &observed, deadline) &&
                             fstat(image.fd, &retained) == 0 && SameStat(retained, image.identity);
         const bool match = visible && hashed && observed == image.sha;
         all = all && match;
@@ -1091,7 +1091,7 @@ bool ReceiveDrainedSeqpacketClosure(int fd, short revents)
     if ((revents & PeerShutdownEvents()) == 0) {
         return false;
     }
-    auto receive_eof = [fd]() {
+    auto receiveEof = [fd]() {
         char extra = 0;
         iovec vector{&extra, sizeof extra};
         std::array<char, CMSG_SPACE(sizeof(ucred))> control{};
@@ -1113,7 +1113,7 @@ bool ReceiveDrainedSeqpacketClosure(int fd, short revents)
         }
         return ancillary == nullptr;
     };
-    if (!receive_eof()) {
+    if (!receiveEof()) {
         return false;
     }
 
@@ -1125,7 +1125,7 @@ bool ReceiveDrainedSeqpacketClosure(int fd, short revents)
     if (polled != 1 || (drained.revents & PeerShutdownEvents()) == 0) {
         return false;
     }
-    return receive_eof();
+    return receiveEof();
 }
 std::string Nonce()
 {
@@ -1155,7 +1155,7 @@ std::string Nonce()
     }
     return std::string(x, NONCE_BYTES * HEX_CHARS_PER_BYTE);
 }
-int OpenAbsolute(const std::string& p, int final_flags, Deadline deadline)
+int OpenAbsolute(const std::string& p, int finalFlags, Deadline deadline)
 {
     if (Expired(deadline)) {
         errno = ETIMEDOUT;
@@ -1184,7 +1184,7 @@ int OpenAbsolute(const std::string& p, int final_flags, Deadline deadline)
             return -1;
         }
         int next =
-            openat(fd, component.c_str(), (final ? final_flags : O_RDONLY | O_DIRECTORY | O_CLOEXEC) | O_NOFOLLOW);
+            openat(fd, component.c_str(), (final ? finalFlags : O_RDONLY | O_DIRECTORY | O_CLOEXEC) | O_NOFOLLOW);
         int saved = errno;
         if (close(fd) != 0 && next >= 0) {
             close(next);
@@ -1226,11 +1226,11 @@ bool AllowedName(const std::string& n)
     if (g_protocol_v2 && (n == "device_completion.json" || n == "device_runtime_attestation.json")) {
         return true;
     }
-    constexpr std::string_view stage_prefix = "ibmw_dds_trace.";
-    constexpr std::string_view exact_prefix = "ibmw_dds_exact.";
-    const bool stage = n.rfind(stage_prefix, 0) == 0;
-    const std::string_view prefix = stage ? stage_prefix : exact_prefix;
-    if (n.size() > TAR_NAME_MAX_CHARS || (!stage && n.rfind(exact_prefix, 0) != 0)) {
+    constexpr std::string_view stagePrefix = "ibmw_dds_trace.";
+    constexpr std::string_view exactPrefix = "ibmw_dds_exact.";
+    const bool stage = n.rfind(stagePrefix, 0) == 0;
+    const std::string_view prefix = stage ? stagePrefix : exactPrefix;
+    if (n.size() > TAR_NAME_MAX_CHARS || (!stage && n.rfind(exactPrefix, 0) != 0)) {
         return false;
     }
     size_t a = n.find('.', prefix.size());
@@ -1455,11 +1455,11 @@ bool TarFile(int out, int dfd, const File& file, Deadline deadline)
         copied += size_t(n);
     }
     char extra;
-    ssize_t extra_count;
+    ssize_t extraCount;
     do {
-        extra_count = read(in, &extra, 1);
-    } while (extra_count < 0 && errno == EINTR);
-    ok = ok && extra_count == 0 && fstat(in, &after) == 0 && SameStat(before, after) && hash.Final() == file.sha;
+        extraCount = read(in, &extra, 1);
+    } while (extraCount < 0 && errno == EINTR);
+    ok = ok && extraCount == 0 && fstat(in, &after) == 0 && SameStat(before, after) && hash.Final() == file.sha;
     if (close(in) != 0) {
         ok = false;
     }
@@ -1620,26 +1620,26 @@ int main(int argc, char** argv)
         return EXIT_SETUP_FAILURE;
     }
     if (g_protocol_v2) {
-        bool declarations_ok = true;
-        bool executable_declared = false;
+        bool declarationsOk = true;
+        bool executableDeclared = false;
         for (auto& image : r.images) {
             image.fd = OpenAbsolute(image.path, O_RDONLY | O_CLOEXEC, deadline);
             std::string actual;
             const bool retained =
                 image.fd >= 0 && fstat(image.fd, &image.identity) == 0 && S_ISREG(image.identity.st_mode);
             const bool hashed = retained && HashDeclaredImage(image, &actual, deadline);
-            declarations_ok = declarations_ok && hashed && actual == image.sha;
-            executable_declared = executable_declared ||
-                                  (image.source == "exe" && image.path == r.argv[0] && SameStat(image.identity, exest));
+            declarationsOk = declarationsOk && hashed && actual == image.sha;
+            executableDeclared = executableDeclared ||
+                                 (image.source == "exe" && image.path == r.argv[0] && SameStat(image.identity, exest));
         }
-        if (Expired(deadline) || !declarations_ok || !executable_declared) {
+        if (Expired(deadline) || !declarationsOk || !executableDeclared) {
             close(dirfd);
             close(exefd);
             close(rootfd);
             Result(false, r.challenge, "", "", 0, 0, 0,
                    {Expired(deadline) ? "timeout"
-                                      : (declarations_ok ? "runtime_executable_declaration_missing"
-                                                         : "prelaunch_image_hash_mismatch")});
+                                      : (declarationsOk ? "runtime_executable_declaration_missing"
+                                                        : "prelaunch_image_hash_mismatch")});
             return EXIT_SETUP_FAILURE;
         }
     }
@@ -1720,7 +1720,7 @@ int main(int argc, char** argv)
         ev.push_back(s.data());
     }
     ev.push_back(nullptr);
-    const pid_t expected_parent = getpid();
+    const pid_t expectedParent = getpid();
     pid_t pid = -1;
     if (Expired(deadline)) {
         if (g_protocol_v2) {
@@ -1763,8 +1763,8 @@ int main(int argc, char** argv)
         int e = 0;
         if (g_protocol_v2) {
             for (int fd : {controlfd[1]}) {
-                const int inherited_flags = fcntl(fd, F_GETFD);
-                if (inherited_flags < 0 || fcntl(fd, F_SETFD, inherited_flags & ~FD_CLOEXEC) != 0) {
+                const int inheritedFlags = fcntl(fd, F_GETFD);
+                if (inheritedFlags < 0 || fcntl(fd, F_SETFD, inheritedFlags & ~FD_CLOEXEC) != 0) {
                     e = errno ? errno : EIO;
                     WriteAll(pipefd[1], &e, sizeof e);
                     _exit(CHILD_EXIT_SETUP_FAILED);
@@ -1772,7 +1772,7 @@ int main(int argc, char** argv)
             }
         }
         if (close(pipefd[0]) != 0 || setpgid(0, 0) != 0 || prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0) != 0 ||
-            getppid() != expected_parent || dup2(nullfd, STDIN_FILENO) < 0 || dup2(nullfd, STDOUT_FILENO) < 0 ||
+            getppid() != expectedParent || dup2(nullfd, STDIN_FILENO) < 0 || dup2(nullfd, STDOUT_FILENO) < 0 ||
             dup2(nullfd, STDERR_FILENO) < 0 || !CloseOtherFds(dirfd, pipefd[1], exefd, {controlfd[1]})) {
             e = errno ? errno : EIO;
             WriteAll(pipefd[1], &e, sizeof e);
@@ -1811,14 +1811,14 @@ int main(int argc, char** argv)
     }
     int execerr = 0;
     ssize_t en = -1;
-    pollfd exec_descriptor{pipefd[0], POLLIN | POLLHUP, 0};
-    const int exec_polled = PollUntil(&exec_descriptor, deadline);
-    bool timedout = exec_polled == 0;
-    if (exec_polled > 0) {
+    pollfd execDescriptor{pipefd[0], POLLIN | POLLHUP, 0};
+    const int execPolled = PollUntil(&execDescriptor, deadline);
+    bool timedout = execPolled == 0;
+    if (execPolled > 0) {
         do {
             en = read(pipefd[0], &execerr, sizeof execerr);
         } while (en < 0 && errno == EINTR);
-    } else if (exec_polled < 0) {
+    } else if (execPolled < 0) {
         Reason(&reasons, "exec_status_failed");
     }
     if (close(pipefd[0]) != 0) {
@@ -1829,109 +1829,109 @@ int main(int argc, char** argv)
     } else if (en != 0) {
         Reason(&reasons, en == sizeof execerr ? "exec_failed" : "exec_status_failed");
     }
-    std::string ready_attestation = "[]";
-    std::string completion_attestation = "[]";
-    bool ready_observed = false;
-    bool completion_observed = false;
-    bool completion_attested = false;
-    bool evidence_released = false;
-    bool completion_eof = false;
-    bool gate_released = !g_protocol_v2;
+    std::string readyAttestation = "[]";
+    std::string completionAttestation = "[]";
+    bool readyObserved = false;
+    bool completionObserved = false;
+    bool completionAttested = false;
+    bool evidenceReleased = false;
+    bool completionEof = false;
+    bool gateReleased = !g_protocol_v2;
     if (g_protocol_v2 && !timedout) {
         pollfd descriptor{controlfd[0], POLLIN | POLLHUP, 0};
-        const auto ready_deadline =
+        const auto readyDeadline =
             std::min(deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds(r.ready_timeout));
-        const int polled = PollUntil(&descriptor, ready_deadline);
-        std::string marker_failure;
-        if (polled != 1 || !ReceiveAuthenticatedMarker(controlfd[0], 'R', pid, ticks, &marker_failure)) {
+        const int polled = PollUntil(&descriptor, readyDeadline);
+        std::string markerFailure;
+        if (polled != 1 || !ReceiveAuthenticatedMarker(controlfd[0], 'R', pid, ticks, &markerFailure)) {
             Reason(&reasons, "handshake_missing");
             if (polled == 0) {
                 timedout = true;
                 Reason(&reasons, "timeout");
             }
-            if (!marker_failure.empty()) {
-                Reason(&reasons, "handshake_" + marker_failure);
+            if (!markerFailure.empty()) {
+                Reason(&reasons, "handshake_" + markerFailure);
             }
         } else {
-            ready_observed = true;
+            readyObserved = true;
         }
-        if (ready_observed && ValidateRuntimeImages(pid, r, nullptr, deadline, &ready_attestation, &reasons)) {
+        if (readyObserved && ValidateRuntimeImages(pid, r, nullptr, deadline, &readyAttestation, &reasons)) {
             const char grant = 'G';
-            gate_released = send(controlfd[0], &grant, 1, MSG_NOSIGNAL) == 1;
-            if (!gate_released) {
+            gateReleased = send(controlfd[0], &grant, 1, MSG_NOSIGNAL) == 1;
+            if (!gateReleased) {
                 Reason(&reasons, "release_write_failed");
             }
         }
 
-        if (gate_released) {
-            pollfd completion_descriptor{controlfd[0], POLLIN | POLLHUP, 0};
-            const auto completion_deadline =
+        if (gateReleased) {
+            pollfd completionDescriptor{controlfd[0], POLLIN | POLLHUP, 0};
+            const auto completionDeadline =
                 std::min(deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds(r.completion_timeout));
-            while (std::chrono::steady_clock::now() < completion_deadline && !completion_observed) {
-                int completion_polled;
-                completion_polled = PollUntil(&completion_descriptor, completion_deadline);
-                if (completion_polled < 0) {
+            while (std::chrono::steady_clock::now() < completionDeadline && !completionObserved) {
+                int completionPolled;
+                completionPolled = PollUntil(&completionDescriptor, completionDeadline);
+                if (completionPolled < 0) {
                     Reason(&reasons, "completion_poll_failed");
                     break;
                 }
-                if (completion_polled == 1) {
-                    marker_failure.clear();
-                    if (ReceiveAuthenticatedMarker(controlfd[0], 'C', pid, ticks, &marker_failure)) {
-                        completion_observed = true;
+                if (completionPolled == 1) {
+                    markerFailure.clear();
+                    if (ReceiveAuthenticatedMarker(controlfd[0], 'C', pid, ticks, &markerFailure)) {
+                        completionObserved = true;
                     } else {
                         Reason(&reasons, "completion_missing_or_malformed");
-                        if (!marker_failure.empty()) {
-                            Reason(&reasons, "completion_" + marker_failure);
+                        if (!markerFailure.empty()) {
+                            Reason(&reasons, "completion_" + markerFailure);
                         }
                         break;
                     }
                 }
             }
-            if (!completion_observed) {
+            if (!completionObserved) {
                 Reason(&reasons, "completion_missing_or_malformed");
-                if (Expired(completion_deadline)) {
+                if (Expired(completionDeadline)) {
                     timedout = true;
                     Reason(&reasons, "timeout");
                 }
             }
-            if (completion_observed && IdentityAlive(pid, ticks)) {
-                completion_attested =
-                    ValidateRuntimeImages(pid, r, &ready_attestation, deadline, &completion_attestation, &reasons);
-            } else if (completion_observed) {
+            if (completionObserved && IdentityAlive(pid, ticks)) {
+                completionAttested =
+                    ValidateRuntimeImages(pid, r, &readyAttestation, deadline, &completionAttestation, &reasons);
+            } else if (completionObserved) {
                 Reason(&reasons, "completion_not_live");
             }
-            if (completion_attested) {
+            if (completionAttested) {
                 const char evidence = 'E';
-                evidence_released = send(controlfd[0], &evidence, 1, MSG_NOSIGNAL) == 1;
-                if (!evidence_released) {
+                evidenceReleased = send(controlfd[0], &evidence, 1, MSG_NOSIGNAL) == 1;
+                if (!evidenceReleased) {
                     Reason(&reasons, "evidence_release_write_failed");
                 }
             }
         }
 
-        if (evidence_released) {
-            pollfd eof_descriptor{controlfd[0], static_cast<short>(POLLIN | PeerShutdownEvents()), 0};
-            const auto eof_deadline =
+        if (evidenceReleased) {
+            pollfd eofDescriptor{controlfd[0], static_cast<short>(POLLIN | PeerShutdownEvents()), 0};
+            const auto eofDeadline =
                 std::min(deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds(r.completion_timeout));
-            while (std::chrono::steady_clock::now() < eof_deadline && !completion_eof) {
-                int eof_polled;
-                eof_polled = PollUntil(&eof_descriptor, eof_deadline);
-                if (eof_polled < 0) {
+            while (std::chrono::steady_clock::now() < eofDeadline && !completionEof) {
+                int eofPolled;
+                eofPolled = PollUntil(&eofDescriptor, eofDeadline);
+                if (eofPolled < 0) {
                     Reason(&reasons, "completion_poll_failed");
                     break;
                 }
-                if (eof_polled == 1) {
-                    if (ReceiveDrainedSeqpacketClosure(controlfd[0], eof_descriptor.revents)) {
-                        completion_eof = true;
+                if (eofPolled == 1) {
+                    if (ReceiveDrainedSeqpacketClosure(controlfd[0], eofDescriptor.revents)) {
+                        completionEof = true;
                     } else {
                         Reason(&reasons, "completion_missing_or_malformed");
                         break;
                     }
                 }
             }
-            if (!completion_eof) {
+            if (!completionEof) {
                 Reason(&reasons, "completion_missing_or_malformed");
-                if (Expired(eof_deadline)) {
+                if (Expired(eofDeadline)) {
                     timedout = true;
                     Reason(&reasons, "timeout");
                 }
@@ -1944,7 +1944,7 @@ int main(int argc, char** argv)
     int status = 0;
     bool reaped = false;
     bool desc = false;
-    bool adopted_reaped = false;
+    bool adoptedReaped = false;
     std::map<pid_t, uint64_t> known;
     if (ticks) {
         known[pid] = ticks;
@@ -1955,8 +1955,8 @@ int main(int argc, char** argv)
             SignalLeaderGroup(pid, ticks, SIGTERM, &reasons);
             IBMW_SIGNAL_IDENTITIES(known, SIGTERM, pid, &reasons);
         }
-        ReapNonblocking(pid, &status, &reaped, &adopted_reaped, &reasons);
-        desc = desc || adopted_reaped || known.size() > 1;
+        ReapNonblocking(pid, &status, &reaped, &adoptedReaped, &reasons);
+        desc = desc || adoptedReaped || known.size() > 1;
         if (reaped) {
             break;
         }
@@ -1977,8 +1977,8 @@ int main(int argc, char** argv)
                     desc = true;
                 }
                 IBMW_SIGNAL_IDENTITIES(known, SIGTERM, pid, &reasons);
-                ReapNonblocking(pid, &status, &reaped, &adopted_reaped, &reasons);
-                desc = desc || adopted_reaped || known.size() > 1;
+                ReapNonblocking(pid, &status, &reaped, &adoptedReaped, &reasons);
+                desc = desc || adoptedReaped || known.size() > 1;
                 if (reaped) {
                     break;
                 }
@@ -1988,11 +1988,11 @@ int main(int argc, char** argv)
                 Reason(&reasons, "sigkill_escalation");
                 SignalLeaderGroup(pid, ticks, SIGKILL, &reasons);
                 IBMW_SIGNAL_IDENTITIES(known, SIGKILL, pid, &reasons);
-                auto kill_deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
-                while (std::chrono::steady_clock::now() < kill_deadline && !reaped) {
+                auto killDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
+                while (std::chrono::steady_clock::now() < killDeadline && !reaped) {
                     DiscoverDescendants(pid, &known);
                     IBMW_SIGNAL_IDENTITIES(known, SIGKILL, pid, &reasons);
-                    ReapNonblocking(pid, &status, &reaped, &adopted_reaped, &reasons);
+                    ReapNonblocking(pid, &status, &reaped, &adoptedReaped, &reasons);
                     if (!reaped) {
                         std::this_thread::sleep_for(REAP_POLL_INTERVAL);
                     }
@@ -2007,14 +2007,14 @@ int main(int argc, char** argv)
     }
     DiscoverDescendants(pid, &known);
     IBMW_SIGNAL_IDENTITIES(known, SIGTERM, pid, &reasons);
-    auto adopted_grace = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
-    while (std::chrono::steady_clock::now() < adopted_grace) {
+    auto adoptedGrace = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
+    while (std::chrono::steady_clock::now() < adoptedGrace) {
         if (DiscoverDescendants(pid, &known)) {
             desc = true;
         }
         IBMW_SIGNAL_IDENTITIES(known, SIGTERM, pid, &reasons);
-        ReapNonblocking(pid, &status, &reaped, &adopted_reaped, &reasons);
-        desc = desc || adopted_reaped || known.size() > 1;
+        ReapNonblocking(pid, &status, &reaped, &adoptedReaped, &reasons);
+        desc = desc || adoptedReaped || known.size() > 1;
         if (std::none_of(known.begin(), known.end(),
                          [](const auto& item) { return IdentityAlive(item.first, item.second); })) {
             break;
@@ -2022,11 +2022,11 @@ int main(int argc, char** argv)
         std::this_thread::sleep_for(REAP_POLL_INTERVAL);
     }
     IBMW_SIGNAL_IDENTITIES(known, SIGKILL, pid, &reasons);
-    auto adopted_kill = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
-    while (std::chrono::steady_clock::now() < adopted_kill) {
+    auto adoptedKill = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
+    while (std::chrono::steady_clock::now() < adoptedKill) {
         DiscoverDescendants(pid, &known);
         IBMW_SIGNAL_IDENTITIES(known, SIGKILL, pid, &reasons);
-        ReapNonblocking(pid, &status, &reaped, &adopted_reaped, &reasons);
+        ReapNonblocking(pid, &status, &reaped, &adoptedReaped, &reasons);
         if (std::none_of(known.begin(), known.end(),
                          [](const auto& item) { return IdentityAlive(item.first, item.second); })) {
             break;
@@ -2034,15 +2034,15 @@ int main(int argc, char** argv)
         std::this_thread::sleep_for(REAP_POLL_INTERVAL);
     }
     DiscoverDescendants(pid, &known);
-    ReapNonblocking(pid, &status, &reaped, &adopted_reaped, &reasons);
-    bool identity_survived = false;
-    for (const auto& [recorded_pid, recorded_start] : known) {
-        if (IdentityAlive(recorded_pid, recorded_start)) {
-            identity_survived = true;
-            Reason(&reasons, recorded_pid == pid ? "leader_identity_survived" : "descendant_identity_survived");
+    ReapNonblocking(pid, &status, &reaped, &adoptedReaped, &reasons);
+    bool identitySurvived = false;
+    for (const auto& [recordedPid, recordedStart] : known) {
+        if (IdentityAlive(recordedPid, recordedStart)) {
+            identitySurvived = true;
+            Reason(&reasons, recordedPid == pid ? "leader_identity_survived" : "descendant_identity_survived");
         }
     }
-    if (identity_survived) {
+    if (identitySurvived) {
         if (close(dirfd) != 0 || close(rootfd) != 0) {
             Reason(&reasons, "close_failed");
         }
@@ -2055,42 +2055,42 @@ int main(int argc, char** argv)
     if (!reaped || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
         Reason(&reasons, "child_not_zero_exit");
     }
-    const bool completion_ok =
-        !g_protocol_v2 || (completion_observed && completion_attested && evidence_released && completion_eof);
+    const bool completionOk =
+        !g_protocol_v2 || (completionObserved && completionAttested && evidenceReleased && completionEof);
     std::string boot = BootId();
     if (boot.empty()) {
         Reason(&reasons, "boot_id_unavailable");
     }
-    std::string completion_document;
-    std::string attestation_document;
+    std::string completionDocument;
+    std::string attestationDocument;
     if (g_protocol_v2) {
-        std::ostringstream completion_json;
-        std::ostringstream attestation_json;
-        completion_json << "{\"boot_id\":" << J(boot) << ",\"campaign_id\":" << J(r.campaign)
+        std::ostringstream completionJson;
+        std::ostringstream attestationJson;
+        completionJson << "{\"boot_id\":" << J(boot) << ",\"campaign_id\":" << J(r.campaign)
+                       << ",\"capture_role\":" << J(r.role) << ",\"child_pid\":" << pid
+                       << ",\"child_start_time_ticks\":" << ticks << ",\"complete\":true,\"completion_attested\":true"
+                       << ",\"completion_images_sha256\":" << J(Hash(completionAttestation))
+                       << ",\"completion_images\":" << completionAttestation
+                       << ",\"completion_eof_observed\":true,\"evidence_released\":true"
+                       << ",\"protocol\":\"mw_perf.ohos_device_completion.v2\""
+                       << ",\"ready\":true,\"ready_attested\":true,\"ready_images_sha256\":"
+                       << J(Hash(readyAttestation)) << ",\"released\":true,\"request_challenge\":" << J(r.challenge)
+                       << ",\"run_id\":" << J(r.run) << '}';
+        attestationJson << "{\"boot_id\":" << J(boot) << ",\"campaign_id\":" << J(r.campaign)
                         << ",\"capture_role\":" << J(r.role) << ",\"child_pid\":" << pid
-                        << ",\"child_start_time_ticks\":" << ticks << ",\"complete\":true,\"completion_attested\":true"
-                        << ",\"completion_images_sha256\":" << J(Hash(completion_attestation))
-                        << ",\"completion_images\":" << completion_attestation
-                        << ",\"completion_eof_observed\":true,\"evidence_released\":true"
-                        << ",\"protocol\":\"mw_perf.ohos_device_completion.v2\""
-                        << ",\"ready\":true,\"ready_attested\":true,\"ready_images_sha256\":"
-                        << J(Hash(ready_attestation)) << ",\"released\":true,\"request_challenge\":" << J(r.challenge)
-                        << ",\"run_id\":" << J(r.run) << '}';
-        attestation_json << "{\"boot_id\":" << J(boot) << ",\"campaign_id\":" << J(r.campaign)
-                         << ",\"capture_role\":" << J(r.role) << ",\"child_pid\":" << pid
-                         << ",\"child_start_time_ticks\":" << ticks << ",\"completion_attested\":true"
-                         << ",\"completion_images\":" << completion_attestation
-                         << ",\"completion_images_sha256\":" << J(Hash(completion_attestation))
-                         << ",\"completion_eof_observed\":true,\"evidence_released\":true,\"live_images\":"
-                         << ready_attestation << ",\"prelaunch_images\":" << RuntimeImagesJson(r.images)
-                         << ",\"protocol\":\"mw_perf.ohos_runtime_attestation.v2\",\"ready_attested\":true"
-                         << ",\"ready_images_sha256\":" << J(Hash(ready_attestation))
-                         << ",\"request_challenge\":" << J(r.challenge) << ",\"run_id\":" << J(r.run) << '}';
-        completion_document = completion_json.str();
-        attestation_document = attestation_json.str();
-        if (!completion_ok || !gate_released ||
-            !WriteCaptureFile(dirfd, "device_completion.json", completion_document, deadline) ||
-            !WriteCaptureFile(dirfd, "device_runtime_attestation.json", attestation_document, deadline)) {
+                        << ",\"child_start_time_ticks\":" << ticks << ",\"completion_attested\":true"
+                        << ",\"completion_images\":" << completionAttestation
+                        << ",\"completion_images_sha256\":" << J(Hash(completionAttestation))
+                        << ",\"completion_eof_observed\":true,\"evidence_released\":true,\"live_images\":"
+                        << readyAttestation << ",\"prelaunch_images\":" << RuntimeImagesJson(r.images)
+                        << ",\"protocol\":\"mw_perf.ohos_runtime_attestation.v2\",\"ready_attested\":true"
+                        << ",\"ready_images_sha256\":" << J(Hash(readyAttestation))
+                        << ",\"request_challenge\":" << J(r.challenge) << ",\"run_id\":" << J(r.run) << '}';
+        completionDocument = completionJson.str();
+        attestationDocument = attestationJson.str();
+        if (!completionOk || !gateReleased ||
+            !WriteCaptureFile(dirfd, "device_completion.json", completionDocument, deadline) ||
+            !WriteCaptureFile(dirfd, "device_runtime_attestation.json", attestationDocument, deadline)) {
             if (Expired(deadline)) {
                 Reason(&reasons, "timeout");
             }
@@ -2124,13 +2124,13 @@ int main(int argc, char** argv)
     }
     bool valid = reasons.empty();
     std::ostringstream m;
-    const std::string request_sha = Hash(CanonicalRequest(r));
+    const std::string requestSha = Hash(CanonicalRequest(r));
     m << "{\"protocol\":\"" << (g_protocol_v2 ? "mw_perf.ohos_remote_capture.v2" : "mw_perf.ohos_remote_capture.v1")
       << "\",\"nonce\":" << J(nonce) << ",\"request_challenge\":" << J(r.challenge) << ",\"run_id\":" << J(r.run)
       << ",\"capability_id\":" << J(r.cap) << ",\"path_id\":" << J(r.path) << ",\"topology_generation\":" << J(r.gen)
       << ",\"topology_sha256\":" << J(r.topo) << ",\"trace_mode\":" << J(r.mode)
       << ",\"exact_required\":" << (r.exact ? "true" : "false") << ",\"boot_id\":" << J(boot)
-      << ",\"agent_executable_sha256\":" << J(selfsha) << ",\"request_sha256\":" << J(request_sha)
+      << ",\"agent_executable_sha256\":" << J(selfsha) << ",\"request_sha256\":" << J(requestSha)
       << ",\"child_pid\":" << pid << ",\"child_start_time_ticks\":" << ticks << ",\"wait_status\":" << status
       << ",\"graceful\":" << ((reaped && WIFEXITED(status) && !timedout) ? "true" : "false") << ",\"no_escalation\":"
       << (std::find(reasons.begin(), reasons.end(), "sigkill_escalation") == reasons.end() ? "true" : "false")
@@ -2141,18 +2141,18 @@ int main(int argc, char** argv)
           << ",\"workload_id\":" << J(r.workload) << ",\"registration_contract\":{\"id\":" << J(r.contract)
           << ",\"sha256\":" << J(r.contract_sha) << "},\"trust_registration\":{\"id\":" << J(r.trust_registration)
           << ",\"sha256\":" << J(r.trust_registration_sha) << "},\"runtime_images\":" << RuntimeImagesJson(r.images)
-          << ",\"completion_attested\":" << (completion_attested ? "true" : "false")
-          << ",\"completion_eof_observed\":" << (completion_eof ? "true" : "false")
-          << ",\"completion_images\":" << completion_attestation
-          << ",\"completion_images_sha256\":" << J(Hash(completion_attestation))
-          << ",\"evidence_released\":" << (evidence_released ? "true" : "false")
-          << ",\"ready_images_sha256\":" << J(Hash(ready_attestation))
-          << ",\"ready_attested\":" << (ready_observed && gate_released ? "true" : "false")
-          << ",\"ready_observed\":" << (ready_observed ? "true" : "false")
-          << ",\"release_granted\":" << (gate_released ? "true" : "false")
-          << ",\"completion_observed\":" << (completion_ok ? "true" : "false")
-          << ",\"device_completion_sha256\":" << J(Hash(completion_document))
-          << ",\"device_runtime_attestation_sha256\":" << J(Hash(attestation_document));
+          << ",\"completion_attested\":" << (completionAttested ? "true" : "false")
+          << ",\"completion_eof_observed\":" << (completionEof ? "true" : "false")
+          << ",\"completion_images\":" << completionAttestation
+          << ",\"completion_images_sha256\":" << J(Hash(completionAttestation))
+          << ",\"evidence_released\":" << (evidenceReleased ? "true" : "false")
+          << ",\"ready_images_sha256\":" << J(Hash(readyAttestation))
+          << ",\"ready_attested\":" << (readyObserved && gateReleased ? "true" : "false")
+          << ",\"ready_observed\":" << (readyObserved ? "true" : "false")
+          << ",\"release_granted\":" << (gateReleased ? "true" : "false")
+          << ",\"completion_observed\":" << (completionOk ? "true" : "false")
+          << ",\"device_completion_sha256\":" << J(Hash(completionDocument))
+          << ",\"device_runtime_attestation_sha256\":" << J(Hash(attestationDocument));
     }
     m << ",\"source_files\":[";
     for (size_t i = 0; i < second.size(); ++i) {
@@ -2166,9 +2166,9 @@ int main(int argc, char** argv)
       << ",\"reasons\":" << ReasonsJson(reasons) << '}';
     std::string final = "capture-" + r.challenge + ".tar";
     std::string tmp = "." + final + ".tmp-" + nonce;
-    std::string archive_sha;
-    uint64_t archive_size = 0;
-    if (valid && !PublishTar(rootfd, dirfd, tmp, final, m.str(), second, &archive_sha, &archive_size, deadline)) {
+    std::string archiveSha;
+    uint64_t archiveSize = 0;
+    if (valid && !PublishTar(rootfd, dirfd, tmp, final, m.str(), second, &archiveSha, &archiveSize, deadline)) {
         if (Expired(deadline)) {
             Reason(&reasons, "timeout");
         }
@@ -2179,7 +2179,7 @@ int main(int argc, char** argv)
         Reason(&reasons, "close_failed");
         valid = false;
     }
-    Result(valid, r.challenge, valid ? r.root + "/" + final : "", valid ? archive_sha : "", valid ? archive_size : 0,
-           pid, ticks, reasons);
+    Result(valid, r.challenge, valid ? r.root + "/" + final : "", valid ? archiveSha : "", valid ? archiveSize : 0, pid,
+           ticks, reasons);
     return valid ? 0 : 1;
 }

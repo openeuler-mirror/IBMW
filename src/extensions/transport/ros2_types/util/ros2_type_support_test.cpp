@@ -30,41 +30,41 @@ namespace ibmw::ros2 {
 namespace {
 
 template <typename T>
-uint32_t TypeSize(const ROS2TypeSupport<T>& type_support)
+uint32_t TypeSize(const ROS2TypeSupport<T>& typeSupport)
 {
 #if IBMW_ROS2_HAS_MODERN_FASTDDS
-    return type_support.max_serialized_type_size;
+    return typeSupport.max_serialized_type_size;
 #else
-    return type_support.m_typeSize;
+    return typeSupport.m_typeSize;
 #endif
 }
 
 template <typename T>
-size_t GeneratedBound(char& bounds_info)
+size_t GeneratedBound(char& boundsInfo)
 {
     const auto* handle = rosidl_typesupport_fastrtps_cpp::get_message_type_support_handle<T>();
     const auto* callbacks = static_cast<const message_type_support_callbacks_t*>(handle->data);
-    return callbacks->max_serialized_size(bounds_info);
+    return callbacks->max_serialized_size(boundsInfo);
 }
 
 template <typename T>
-void ExpectGeneratedBound(const T& max_value)
+void ExpectGeneratedBound(const T& maxValue)
 {
-    char bounds_info = 0;
-    const size_t bound = GeneratedBound<T>(bounds_info);
-    ASSERT_NE(bounds_info, ROSIDL_TYPESUPPORT_FASTRTPS_UNBOUNDED_TYPE);
+    char boundsInfo = 0;
+    const size_t bound = GeneratedBound<T>(boundsInfo);
+    ASSERT_NE(boundsInfo, ROSIDL_TYPESUPPORT_FASTRTPS_UNBOUNDED_TYPE);
 
-    ROS2TypeSupport<T> type_support("t");
-    EXPECT_EQ(TypeSize(type_support), 4u + bound);
+    ROS2TypeSupport<T> typeSupport("t");
+    EXPECT_EQ(TypeSize(typeSupport), 4u + bound);
 
-    rtps_compat::SerializedPayload_t payload(TypeSize(type_support));
-    T copy = max_value;
+    rtps_compat::SerializedPayload_t payload(TypeSize(typeSupport));
+    T copy = maxValue;
 #if IBMW_ROS2_HAS_MODERN_FASTDDS
-    ASSERT_TRUE(type_support.serialize(&copy, payload, eprosima::fastdds::dds::DEFAULT_DATA_REPRESENTATION));
+    ASSERT_TRUE(typeSupport.serialize(&copy, payload, eprosima::fastdds::dds::DEFAULT_DATA_REPRESENTATION));
 #else
-    ASSERT_TRUE(type_support.serialize(&copy, &payload));
+    ASSERT_TRUE(typeSupport.serialize(&copy, &payload));
 #endif
-    EXPECT_LE(payload.length, TypeSize(type_support));
+    EXPECT_LE(payload.length, TypeSize(typeSupport));
 }
 
 TEST(Ros2TypeSupportTest, PlainTypesUseTheGeneratedCdrBound)
@@ -83,14 +83,14 @@ TEST(Ros2TypeSupportTest, PlainTypesUseTheGeneratedCdrBound)
 // The DDS driver's plain loan path copies type_size - 4 bytes of the struct.
 TEST(Ros2TypeSupportTest, PlainLoansKeepTheInMemorySize)
 {
-    ROS2TypeSupport<sensor_msgs::msg::RegionOfInterest> type_support("t", true);
-    EXPECT_EQ(TypeSize(type_support), 4u + sizeof(sensor_msgs::msg::RegionOfInterest));
+    ROS2TypeSupport<sensor_msgs::msg::RegionOfInterest> typeSupport("t", true);
+    EXPECT_EQ(TypeSize(typeSupport), 4u + sizeof(sensor_msgs::msg::RegionOfInterest));
 }
 
 TEST(Ros2TypeSupportTest, UnboundedTypesUseTheDynamicDefault)
 {
-    ROS2TypeSupport<std_msgs::msg::String> type_support("t");
-    EXPECT_EQ(TypeSize(type_support), ROS2TypeSupport<std_msgs::msg::String>::kDynamicSerializedTypeSize);
+    ROS2TypeSupport<std_msgs::msg::String> typeSupport("t");
+    EXPECT_EQ(TypeSize(typeSupport), ROS2TypeSupport<std_msgs::msg::String>::kDynamicSerializedTypeSize);
 }
 
 } // namespace

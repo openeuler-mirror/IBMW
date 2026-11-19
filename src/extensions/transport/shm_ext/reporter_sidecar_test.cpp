@@ -235,9 +235,9 @@ TEST(ShmReporterBatch, FailedPrepareAndForeignOwnerAreRejected)
     host.fake.prepare_fails = false;
     EXPECT_FALSE(PrepareDirectLoanReporterSlots(&host.api, &other.batch, transaction, r, "t", "ty", "shm"));
     EXPECT_EQ(other.fake.prepares, 0u);
-    auto short_batch = host.batch;
-    short_batch.struct_size = offsetof(ibmw_reporter_batch_v1, abort);
-    EXPECT_FALSE(PrepareDirectLoanReporterSlots(&host.api, &short_batch, transaction, r, "t", "ty", "shm"));
+    auto shortBatch = host.batch;
+    shortBatch.struct_size = offsetof(ibmw_reporter_batch_v1, abort);
+    EXPECT_FALSE(PrepareDirectLoanReporterSlots(&host.api, &shortBatch, transaction, r, "t", "ty", "shm"));
     EXPECT_EQ(host.fake.prepares, 1u);
 }
 

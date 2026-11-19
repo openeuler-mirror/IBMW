@@ -27,12 +27,11 @@
 namespace ibmw::context::details {
 
 template <class T>
-std::shared_ptr<const T> MakeSharedMessage(const void* msg_raw_ptr, ibmw_function_base_t* release_callback_base)
+std::shared_ptr<const T> MakeSharedMessage(const void* msgRawPtr, ibmw_function_base_t* releaseCallbackBase)
 {
-    ibmw::transport::SubscriberReleaseCallback release_callback(release_callback_base);
-    return std::shared_ptr<const T>(
-        static_cast<const T*>(msg_raw_ptr),
-        [release_callback = std::move(release_callback)](const T*) mutable { release_callback(); });
+    ibmw::transport::SubscriberReleaseCallback releaseCallback(releaseCallbackBase);
+    return std::shared_ptr<const T>(static_cast<const T*>(msgRawPtr), [releaseCallback = std::move(releaseCallback)](
+                                                                          const T*) mutable { releaseCallback(); });
 }
 } // namespace ibmw::context::details
 
@@ -62,7 +61,7 @@ namespace ibmw::transport {
 
 template <class T>
 struct MessagePublisherTraits {
-    static void PublishMsg(ibmw::transport::SenderRef publisher, ibmw::transport::ContextRef ctx_ref, const T& msg)
+    static void PublishMsg(ibmw::transport::SenderRef publisher, ibmw::transport::ContextRef ctxRef, const T& msg)
     {
         static_assert(std::is_same_v<T, void>,
                       "Publish<T> is not specialized for this message type. "
@@ -72,9 +71,9 @@ struct MessagePublisherTraits {
 };
 
 template <class T>
-void PublishMsg(ibmw::transport::SenderRef publisher, ibmw::transport::ContextRef ctx_ref, const T& msg)
+void PublishMsg(ibmw::transport::SenderRef publisher, ibmw::transport::ContextRef ctxRef, const T& msg)
 {
-    MessagePublisherTraits<T>::PublishMsg(publisher, ctx_ref, msg);
+    MessagePublisherTraits<T>::PublishMsg(publisher, ctxRef, msg);
     return;
 }
 

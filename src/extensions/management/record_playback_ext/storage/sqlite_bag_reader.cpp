@@ -68,12 +68,12 @@ int64_t ReadInteger(const YAML::Node& node, std::string_view name)
     return 0;
 }
 
-void LoadSqliteReaderConfiguration(const std::filesystem::path& path, int& busy_timeout_ms,
-                                   std::vector<std::pair<std::string, int64_t>>& pragmas, bool& integrity_check)
+void LoadSqliteReaderConfiguration(const std::filesystem::path& path, int& busyTimeoutMs,
+                                   std::vector<std::pair<std::string, int64_t>>& pragmas, bool& integrityCheck)
 {
-    busy_timeout_ms = 0;
+    busyTimeoutMs = 0;
     pragmas.clear();
-    integrity_check = true;
+    integrityCheck = true;
     if (path.empty()) {
         return;
     }
@@ -90,14 +90,14 @@ void LoadSqliteReaderConfiguration(const std::filesystem::path& path, int& busy_
             // PRAGMA quick_check reads the whole file; large trusted bags may skip
             // it (EXT-036).
             MW_ASSERT(entry.second.IsScalar(), "SQLite reader config 'integrity_check' must be a boolean.");
-            integrity_check = entry.second.as<bool>();
+            integrityCheck = entry.second.as<bool>();
             continue;
         }
         if (key == "busy_timeout_ms") {
             const int64_t value = ReadInteger(entry.second, key);
             MW_ASSERT(value >= 0 && value <= static_cast<int64_t>(std::numeric_limits<int>::max()),
                       "SQLite busy_timeout_ms is outside the supported range.");
-            busy_timeout_ms = static_cast<int>(value);
+            busyTimeoutMs = static_cast<int>(value);
             continue;
         }
 
@@ -116,10 +116,10 @@ void LoadSqliteReaderConfiguration(const std::filesystem::path& path, int& busy_
     }
 }
 
-void ApplySqliteReaderConfiguration(sqlite3* database, int busy_timeout_ms,
+void ApplySqliteReaderConfiguration(sqlite3* database, int busyTimeoutMs,
                                     const std::vector<std::pair<std::string, int64_t>>& pragmas)
 {
-    MW_ASSERT(sqlite3_busy_timeout(database, busy_timeout_ms) == SQLITE_OK,
+    MW_ASSERT(sqlite3_busy_timeout(database, busyTimeoutMs) == SQLITE_OK,
               "Cannot apply SQLite reader busy_timeout_ms.");
     for (const auto& [name, value] : pragmas) {
         char* error = nullptr;
@@ -141,29 +141,29 @@ struct StatementGuard {
 bool SqliteIntegrityOk(sqlite3* database)
 {
     sqlite3_stmt* statement = nullptr;
-    StatementGuard statement_guard{&statement};
+    StatementGuard statementGuard{&statement};
     if (sqlite3_prepare_v2(database, "PRAGMA quick_check", -1, &statement, nullptr) != SQLITE_OK) {
         return false;
     }
-    bool saw_result = false;
+    bool sawResult = false;
     bool valid = true;
     int result = SQLITE_ROW;
     while ((result = sqlite3_step(statement)) == SQLITE_ROW) {
-        saw_result = true;
+        sawResult = true;
         valid = valid && ColumnText(statement, 0) == "ok"; // may throw bad_alloc
     }
-    return saw_result && valid && result == SQLITE_DONE;
+    return sawResult && valid && result == SQLITE_DONE;
 }
 
 // qos_json comes from the bag file: reject anything but a flat object of
 // strings with an MW exception (EXT-036).
-std::map<std::string, std::string> ParseQos(const std::string& text, uint16_t channel_id)
+std::map<std::string, std::string> ParseQos(const std::string& text, uint16_t channelId)
 {
     const auto json = nlohmann::json::parse(text, nullptr, /*allow_exceptions=*/false);
-    MW_ASSERT(json.is_object(), "SQLite channel {} has invalid qos_json.", channel_id);
+    MW_ASSERT(json.is_object(), "SQLite channel {} has invalid qos_json.", channelId);
     std::map<std::string, std::string> policies;
     for (const auto& [name, value] : json.items()) {
-        MW_ASSERT(value.is_string(), "SQLite channel {} has a non-string qos policy '{}'.", channel_id, name);
+        MW_ASSERT(value.is_string(), "SQLite channel {} has a non-string qos policy '{}'.", channelId, name);
         policies.emplace(name, value.get<std::string>());
     }
     return policies;
@@ -171,25 +171,25 @@ std::map<std::string, std::string> ParseQos(const std::string& text, uint16_t ch
 
 } // namespace
 
-void SqliteBagReader::Open(const std::filesystem::path& bag_path, const ReaderOpenOptions& options)
+void SqliteBagReader::Open(const std::filesystem::path& bagPath, const ReaderOpenOptions& options)
 {
     info_ = {};
     file_channels_.clear();
     LoadSqliteReaderConfiguration(options.storage_config_file, busy_timeout_ms_, pragmas_, integrity_check_);
-    const auto absolute_path = std::filesystem::absolute(bag_path);
-    const bool direct_file = std::filesystem::is_regular_file(absolute_path);
-    MW_ASSERT(std::filesystem::is_directory(absolute_path) || (direct_file && absolute_path.extension() == ".db3"),
-              "SQLite bag path '{}' is invalid.", absolute_path.string());
-    info_.bag_path = std::filesystem::canonical(absolute_path);
+    const auto absolutePath = std::filesystem::absolute(bagPath);
+    const bool directFile = std::filesystem::is_regular_file(absolutePath);
+    MW_ASSERT(std::filesystem::is_directory(absolutePath) || (directFile && absolutePath.extension() == ".db3"),
+              "SQLite bag path '{}' is invalid.", absolutePath.string());
+    info_.bag_path = std::filesystem::canonical(absolutePath);
     YAML::Node metadata;
-    if (direct_file) {
+    if (directFile) {
         info_.version = 1;
         info_.storage_id = "sqlite3";
         info_.closed_cleanly = false;
     } else {
-        const auto metadata_path = info_.bag_path / "metadata.yaml";
-        MW_ASSERT(std::filesystem::is_regular_file(metadata_path), "SQLite bag metadata does not exist.");
-        const auto root = YAML::LoadFile(metadata_path.string());
+        const auto metadataPath = info_.bag_path / "metadata.yaml";
+        MW_ASSERT(std::filesystem::is_regular_file(metadataPath), "SQLite bag metadata does not exist.");
+        const auto root = YAML::LoadFile(metadataPath.string());
         metadata = root["ibmw_bagfile_information"];
         MW_ASSERT(metadata && metadata.IsMap(), "Invalid SQLite bag metadata.");
         info_.version = metadata["version"].as<uint32_t>();
@@ -206,22 +206,22 @@ void SqliteBagReader::Open(const std::filesystem::path& bag_path, const ReaderOp
               "Requested Storage Plugin does not match SQLite3.");
 
     std::vector<std::filesystem::path> files;
-    std::vector<YAML::Node> file_nodes;
-    if (direct_file) {
-        files.emplace_back(std::filesystem::canonical(absolute_path));
-        file_nodes.emplace_back();
+    std::vector<YAML::Node> fileNodes;
+    if (directFile) {
+        files.emplace_back(std::filesystem::canonical(absolutePath));
+        fileNodes.emplace_back();
     } else {
         for (const auto& file : metadata["files"]) {
             const auto path = SafeBagFilePath(info_.bag_path, file["path"].as<std::string>());
             MW_ASSERT(std::filesystem::is_regular_file(path), "Missing SQLite bag file.");
             files.emplace_back(std::filesystem::canonical(path));
-            file_nodes.emplace_back(file);
+            fileNodes.emplace_back(file);
         }
     }
 
-    std::unordered_map<std::string, size_t> schema_indices;
-    std::unordered_map<std::string, size_t> channel_indices;
-    for (size_t file_index = 0; file_index < files.size(); ++file_index) {
+    std::unordered_map<std::string, size_t> schemaIndices;
+    std::unordered_map<std::string, size_t> channelIndices;
+    for (size_t fileIndex = 0; fileIndex < files.size(); ++fileIndex) {
         // sqlite3_open_v2 returns a connection also when it fails: closed by the
         // guard. close_v2 frees it even if a statement is still unfinalized.
         sqlite3* database = nullptr;
@@ -229,26 +229,26 @@ void SqliteBagReader::Open(const std::filesystem::path& bag_path, const ReaderOp
             sqlite3** database;
             ~DatabaseGuard() { sqlite3_close_v2(*database); }
         } guard{&database};
-        MW_ASSERT(sqlite3_open_v2(files[file_index].c_str(), &database, SQLITE_OPEN_READONLY, nullptr) == SQLITE_OK,
+        MW_ASSERT(sqlite3_open_v2(files[fileIndex].c_str(), &database, SQLITE_OPEN_READONLY, nullptr) == SQLITE_OK,
                   "Cannot open SQLite bag file.");
         ApplySqliteReaderConfiguration(database, busy_timeout_ms_, pragmas_);
         if (integrity_check_) {
             MW_ASSERT(SqliteIntegrityOk(database), "SQLite integrity check failed for '{}'.",
-                      files[file_index].string());
+                      files[fileIndex].string());
             // A single file has no metadata: it counts as cleanly closed when it
             // passes the check, and stays unverified when the check is skipped.
-            if (direct_file) {
+            if (directFile) {
                 info_.closed_cleanly = true;
             }
         }
 
         BagFileInfo file{
-            .path = files[file_index],
-            .size = std::filesystem::file_size(files[file_index]),
+            .path = files[fileIndex],
+            .size = std::filesystem::file_size(files[fileIndex]),
             .compression = "none",
-            .split_reason = file_nodes[file_index] ? file_nodes[file_index]["split_reason"].as<std::string>("") : ""};
+            .split_reason = fileNodes[fileIndex] ? fileNodes[fileIndex]["split_reason"].as<std::string>("") : ""};
         sqlite3_stmt* statistics = nullptr;
-        StatementGuard statistics_guard{&statistics};
+        StatementGuard statisticsGuard{&statistics};
         MW_ASSERT(sqlite3_prepare_v2(database,
                                      "SELECT COUNT(*),COALESCE(MIN(log_time),0),COALESCE(MAX(log_time),0) "
                                      "FROM messages",
@@ -260,13 +260,13 @@ void SqliteBagReader::Open(const std::filesystem::path& bag_path, const ReaderOp
         file.message_count = static_cast<uint64_t>(sqlite3_column_int64(statistics, STATISTICS_COUNT));
         file.start_timestamp = static_cast<uint64_t>(sqlite3_column_int64(statistics, STATISTICS_START_TIME));
         file.end_timestamp = static_cast<uint64_t>(sqlite3_column_int64(statistics, STATISTICS_END_TIME));
-        info_.closed_cleanly = info_.closed_cleanly && MetadataFileMatches(file_nodes[file_index], file);
-        const bool had_messages = info_.message_count != 0;
+        info_.closed_cleanly = info_.closed_cleanly && MetadataFileMatches(fileNodes[fileIndex], file);
+        const bool hadMessages = info_.message_count != 0;
         info_.files.emplace_back(file);
         info_.message_count += file.message_count;
         info_.total_size += file.size;
         if (file.message_count != 0) {
-            if (!had_messages) {
+            if (!hadMessages) {
                 info_.start_timestamp = file.start_timestamp;
                 info_.end_timestamp = file.end_timestamp;
             } else {
@@ -276,89 +276,88 @@ void SqliteBagReader::Open(const std::filesystem::path& bag_path, const ReaderOp
         }
 
         std::unordered_map<uint16_t, BagSchemaInfo> schemas;
-        sqlite3_stmt* schema_query = nullptr;
-        StatementGuard schema_query_guard{&schema_query};
+        sqlite3_stmt* schemaQuery = nullptr;
+        StatementGuard schemaQueryGuard{&schemaQuery};
         MW_ASSERT(sqlite3_prepare_v2(database,
                                      "SELECT id,type_name,serialization_type,schema_name,schema_encoding,"
                                      "schema_data,schema_hash FROM schemas ORDER BY id",
-                                     -1, &schema_query, nullptr) == SQLITE_OK &&
-                      schema_query != nullptr,
+                                     -1, &schemaQuery, nullptr) == SQLITE_OK &&
+                      schemaQuery != nullptr,
                   "Cannot prepare SQLite schemas query: {}.", sqlite3_errmsg(database));
-        int schema_result = SQLITE_ROW;
-        while ((schema_result = sqlite3_step(schema_query)) == SQLITE_ROW) {
-            BagSchemaInfo schema{.id = ReadId(schema_query, 0, "schema"),
-                                 .descriptor = {.type_name = ColumnText(schema_query, 1),
-                                                .serialization_type = ColumnText(schema_query, 2),
-                                                .schema_name = ColumnText(schema_query, 3),
-                                                .schema_encoding = ColumnText(schema_query, 4),
-                                                .schema_data = ColumnText(schema_query, 5),
-                                                .schema_hash = ColumnText(schema_query, 6)}};
+        int schemaResult = SQLITE_ROW;
+        while ((schemaResult = sqlite3_step(schemaQuery)) == SQLITE_ROW) {
+            BagSchemaInfo schema{.id = ReadId(schemaQuery, 0, "schema"),
+                                 .descriptor = {.type_name = ColumnText(schemaQuery, 1),
+                                                .serialization_type = ColumnText(schemaQuery, 2),
+                                                .schema_name = ColumnText(schemaQuery, 3),
+                                                .schema_encoding = ColumnText(schemaQuery, 4),
+                                                .schema_data = ColumnText(schemaQuery, 5),
+                                                .schema_hash = ColumnText(schemaQuery, 6)}};
             schema.hash_valid =
                 schema.descriptor.schema_hash == ibmw::util::ComputeSchemaHash(schema.descriptor.schema_data);
             MW_ASSERT(schemas.emplace(schema.id, schema).second, "SQLite file contains duplicate schema ID {}.",
                       schema.id);
             const std::string key = schema.descriptor.type_name + '\0' + schema.descriptor.serialization_type + '\0' +
                                     schema.descriptor.schema_hash;
-            if (!schema_indices.contains(key)) {
-                schema_indices.emplace(key, info_.schemas.size());
+            if (!schemaIndices.contains(key)) {
+                schemaIndices.emplace(key, info_.schemas.size());
                 info_.schemas.emplace_back(schema);
             }
         }
-        MW_ASSERT(schema_result == SQLITE_DONE, "Cannot read SQLite schemas: {}.", sqlite3_errmsg(database));
+        MW_ASSERT(schemaResult == SQLITE_DONE, "Cannot read SQLite schemas: {}.", sqlite3_errmsg(database));
 
         // messages has no index on channel_id, so each COUNT(*) is a full scan.
         // With few channels one scan per channel is cheapest; beyond that one
         // GROUP BY pass wins despite its sort (measured crossover ~4, EXT-036).
         constexpr int64_t kPerChannelCountLimit = 3;
-        sqlite3_stmt* count_query = nullptr;
-        StatementGuard count_query_guard{&count_query};
-        const auto prepare_count = [&](const char* sql) {
-            MW_ASSERT(
-                sqlite3_prepare_v2(database, sql, -1, &count_query, nullptr) == SQLITE_OK && count_query != nullptr,
-                "Cannot prepare SQLite channel count query: {}.", sqlite3_errmsg(database));
+        sqlite3_stmt* countQuery = nullptr;
+        StatementGuard countQueryGuard{&countQuery};
+        const auto prepareCount = [&](const char* sql) {
+            MW_ASSERT(sqlite3_prepare_v2(database, sql, -1, &countQuery, nullptr) == SQLITE_OK && countQuery != nullptr,
+                      "Cannot prepare SQLite channel count query: {}.", sqlite3_errmsg(database));
         };
-        prepare_count("SELECT COUNT(*) FROM channels");
-        MW_ASSERT(sqlite3_step(count_query) == SQLITE_ROW, "Cannot count SQLite channels: {}.",
+        prepareCount("SELECT COUNT(*) FROM channels");
+        MW_ASSERT(sqlite3_step(countQuery) == SQLITE_ROW, "Cannot count SQLite channels: {}.",
                   sqlite3_errmsg(database));
-        const bool count_per_channel = sqlite3_column_int64(count_query, 0) <= kPerChannelCountLimit;
-        sqlite3_finalize(count_query);
-        count_query = nullptr;
+        const bool countPerChannel = sqlite3_column_int64(countQuery, 0) <= kPerChannelCountLimit;
+        sqlite3_finalize(countQuery);
+        countQuery = nullptr;
 
-        std::unordered_map<int64_t, uint64_t> channel_message_counts;
-        if (count_per_channel) {
-            prepare_count("SELECT COUNT(*) FROM messages WHERE channel_id=?");
+        std::unordered_map<int64_t, uint64_t> channelMessageCounts;
+        if (countPerChannel) {
+            prepareCount("SELECT COUNT(*) FROM messages WHERE channel_id=?");
         } else {
-            prepare_count("SELECT channel_id,COUNT(*) FROM messages GROUP BY channel_id");
-            int count_result = SQLITE_ROW;
-            while ((count_result = sqlite3_step(count_query)) == SQLITE_ROW) {
-                if (sqlite3_column_type(count_query, 0) != SQLITE_INTEGER) {
+            prepareCount("SELECT channel_id,COUNT(*) FROM messages GROUP BY channel_id");
+            int countResult = SQLITE_ROW;
+            while ((countResult = sqlite3_step(countQuery)) == SQLITE_ROW) {
+                if (sqlite3_column_type(countQuery, 0) != SQLITE_INTEGER) {
                     continue;
                 }
-                channel_message_counts[sqlite3_column_int64(count_query, 0)] =
-                    static_cast<uint64_t>(sqlite3_column_int64(count_query, 1));
+                channelMessageCounts[sqlite3_column_int64(countQuery, 0)] =
+                    static_cast<uint64_t>(sqlite3_column_int64(countQuery, 1));
             }
-            MW_ASSERT(count_result == SQLITE_DONE, "Cannot count SQLite channel messages: {}.",
+            MW_ASSERT(countResult == SQLITE_DONE, "Cannot count SQLite channel messages: {}.",
                       sqlite3_errmsg(database));
         }
-        const auto message_count = [&](int64_t channel_id) -> uint64_t {
-            if (!count_per_channel) {
-                const auto count = channel_message_counts.find(channel_id);
-                return count == channel_message_counts.end() ? 0 : count->second;
+        const auto messageCount = [&](int64_t channelId) -> uint64_t {
+            if (!countPerChannel) {
+                const auto count = channelMessageCounts.find(channelId);
+                return count == channelMessageCounts.end() ? 0 : count->second;
             }
-            sqlite3_reset(count_query);
-            sqlite3_bind_int64(count_query, 1, channel_id);
-            MW_ASSERT(sqlite3_step(count_query) == SQLITE_ROW, "Cannot count SQLite channel messages: {}.",
+            sqlite3_reset(countQuery);
+            sqlite3_bind_int64(countQuery, 1, channelId);
+            MW_ASSERT(sqlite3_step(countQuery) == SQLITE_ROW, "Cannot count SQLite channel messages: {}.",
                       sqlite3_errmsg(database));
-            return static_cast<uint64_t>(sqlite3_column_int64(count_query, 0));
+            return static_cast<uint64_t>(sqlite3_column_int64(countQuery, 0));
         };
 
-        sqlite3_stmt* channel_query = nullptr;
-        StatementGuard channel_query_guard{&channel_query};
+        sqlite3_stmt* channelQuery = nullptr;
+        StatementGuard channelQueryGuard{&channelQuery};
         MW_ASSERT(sqlite3_prepare_v2(database,
                                      "SELECT c.id,c.schema_id,c.topic,c.msg_type,c.serialization_type,"
                                      "c.qos_json FROM channels c ORDER BY c.id",
-                                     -1, &channel_query, nullptr) == SQLITE_OK &&
-                      channel_query != nullptr,
+                                     -1, &channelQuery, nullptr) == SQLITE_OK &&
+                      channelQuery != nullptr,
                   "Cannot prepare SQLite channels query: {}.", sqlite3_errmsg(database));
         enum ChannelColumn : int {
             CHANNEL_ID,
@@ -368,35 +367,33 @@ void SqliteBagReader::Open(const std::filesystem::path& bag_path, const ReaderOp
             CHANNEL_SERIALIZATION_TYPE,
             CHANNEL_QOS_JSON,
         };
-        int channel_result = SQLITE_ROW;
-        while ((channel_result = sqlite3_step(channel_query)) == SQLITE_ROW) {
-            const auto schema_id = ReadId(channel_query, CHANNEL_SCHEMA_ID, "schema");
-            MW_ASSERT(schemas.contains(schema_id), "SQLite Channel has no Schema.");
-            BagChannelInfo channel{
-                .id = ReadId(channel_query, CHANNEL_ID, "channel"),
-                .schema_id = schema_id,
-                .topic = {.topic = ColumnText(channel_query, CHANNEL_TOPIC),
-                          .msg_type = ColumnText(channel_query, CHANNEL_MSG_TYPE),
-                          .serialization_type = ColumnText(channel_query, CHANNEL_SERIALIZATION_TYPE),
-                          .schema = schemas.at(schema_id).descriptor},
-                .message_count = 0};
-            channel.message_count = message_count(channel.id);
-            channel.topic.qos.policies = ParseQos(ColumnText(channel_query, CHANNEL_QOS_JSON), channel.id);
-            MW_ASSERT(
-                file_channels_.emplace(FileChannelKey{.file_index = file_index, .channel_id = channel.id}, channel)
-                    .second,
-                "SQLite file contains duplicate channel ID {}.", channel.id);
+        int channelResult = SQLITE_ROW;
+        while ((channelResult = sqlite3_step(channelQuery)) == SQLITE_ROW) {
+            const auto schemaId = ReadId(channelQuery, CHANNEL_SCHEMA_ID, "schema");
+            MW_ASSERT(schemas.contains(schemaId), "SQLite Channel has no Schema.");
+            BagChannelInfo channel{.id = ReadId(channelQuery, CHANNEL_ID, "channel"),
+                                   .schema_id = schemaId,
+                                   .topic = {.topic = ColumnText(channelQuery, CHANNEL_TOPIC),
+                                             .msg_type = ColumnText(channelQuery, CHANNEL_MSG_TYPE),
+                                             .serialization_type = ColumnText(channelQuery, CHANNEL_SERIALIZATION_TYPE),
+                                             .schema = schemas.at(schemaId).descriptor},
+                                   .message_count = 0};
+            channel.message_count = messageCount(channel.id);
+            channel.topic.qos.policies = ParseQos(ColumnText(channelQuery, CHANNEL_QOS_JSON), channel.id);
+            MW_ASSERT(file_channels_.emplace(FileChannelKey{.file_index = fileIndex, .channel_id = channel.id}, channel)
+                          .second,
+                      "SQLite file contains duplicate channel ID {}.", channel.id);
             const std::string key = channel.topic.topic + '\0' + channel.topic.msg_type + '\0' +
                                     channel.topic.serialization_type + '\0' + channel.topic.schema.schema_hash;
-            const auto existing = channel_indices.find(key);
-            if (existing == channel_indices.end()) {
-                channel_indices.emplace(key, info_.channels.size());
+            const auto existing = channelIndices.find(key);
+            if (existing == channelIndices.end()) {
+                channelIndices.emplace(key, info_.channels.size());
                 info_.channels.emplace_back(std::move(channel));
             } else {
                 info_.channels[existing->second].message_count += channel.message_count;
             }
         }
-        MW_ASSERT(channel_result == SQLITE_DONE, "Cannot read SQLite channels: {}.", sqlite3_errmsg(database));
+        MW_ASSERT(channelResult == SQLITE_DONE, "Cannot read SQLite channels: {}.", sqlite3_errmsg(database));
     }
     if (metadata && metadata.IsMap()) {
         info_.closed_cleanly =
@@ -429,13 +426,13 @@ void SqliteBagReader::ReadMessages(const BagReadOptions& options, const MessageC
         size_t file_index = 0;
         size_t cursor_index = 0;
     };
-    const auto later_message = [](const PendingMessage& left, const PendingMessage& right) {
+    const auto laterMessage = [](const PendingMessage& left, const PendingMessage& right) {
         if (left.log_time != right.log_time) {
             return left.log_time > right.log_time;
         }
         return left.file_index > right.file_index;
     };
-    std::priority_queue<PendingMessage, std::vector<PendingMessage>, decltype(later_message)> pending(later_message);
+    std::priority_queue<PendingMessage, std::vector<PendingMessage>, decltype(laterMessage)> pending(laterMessage);
     std::vector<std::unique_ptr<FileCursor>> cursors;
     cursors.reserve(info_.files.size());
 
@@ -448,13 +445,13 @@ void SqliteBagReader::ReadMessages(const BagReadOptions& options, const MessageC
             }
             MW_ASSERT(result == SQLITE_ROW, "Cannot read SQLite messages from '{}': {}.",
                       info_.files[cursor.file_index].path.string(), sqlite3_errmsg(cursor.database));
-            const auto channel_id = ReadId(cursor.query, 0, "channel");
-            const auto sequence_value = sqlite3_column_int64(cursor.query, 1);
-            MW_ASSERT(sqlite3_column_type(cursor.query, 1) == SQLITE_INTEGER && sequence_value >= 0 &&
-                          static_cast<uint64_t>(sequence_value) <= std::numeric_limits<uint32_t>::max(),
+            const auto channelId = ReadId(cursor.query, 0, "channel");
+            const auto sequenceValue = sqlite3_column_int64(cursor.query, 1);
+            MW_ASSERT(sqlite3_column_type(cursor.query, 1) == SQLITE_INTEGER && sequenceValue >= 0 &&
+                          static_cast<uint64_t>(sequenceValue) <= std::numeric_limits<uint32_t>::max(),
                       "SQLite message sequence is outside uint32 range.");
             const auto channel =
-                file_channels_.find(FileChannelKey{.file_index = cursor.file_index, .channel_id = channel_id});
+                file_channels_.find(FileChannelKey{.file_index = cursor.file_index, .channel_id = channelId});
             MW_ASSERT(channel != file_channels_.end(), "Unknown SQLite Channel.");
             if (!topics.empty() && !topics.contains(channel->second.topic.topic)) {
                 continue;
@@ -463,16 +460,16 @@ void SqliteBagReader::ReadMessages(const BagReadOptions& options, const MessageC
                 BagMessage{.channel = channel->second,
                            .log_time = static_cast<uint64_t>(sqlite3_column_int64(cursor.query, 2)),
                            .publish_time = static_cast<uint64_t>(sqlite3_column_int64(cursor.query, 3)),
-                           .sequence = static_cast<uint32_t>(sequence_value),
+                           .sequence = static_cast<uint32_t>(sequenceValue),
                            .payload = CopyBlob(cursor.query, 4)});
             return true;
         }
     };
 
-    for (size_t file_index = 0; file_index < info_.files.size(); ++file_index) {
+    for (size_t fileIndex = 0; fileIndex < info_.files.size(); ++fileIndex) {
         auto cursor = std::make_unique<FileCursor>();
-        cursor->file_index = file_index;
-        MW_ASSERT(sqlite3_open_v2(info_.files[file_index].path.c_str(), &cursor->database, SQLITE_OPEN_READONLY,
+        cursor->file_index = fileIndex;
+        MW_ASSERT(sqlite3_open_v2(info_.files[fileIndex].path.c_str(), &cursor->database, SQLITE_OPEN_READONLY,
                                   nullptr) == SQLITE_OK,
                   "Cannot open SQLite bag for playback.");
         ApplySqliteReaderConfiguration(cursor->database, busy_timeout_ms_, pragmas_);
@@ -484,7 +481,7 @@ void SqliteBagReader::ReadMessages(const BagReadOptions& options, const MessageC
         }
         sql += " ORDER BY log_time,id";
         MW_ASSERT(sqlite3_prepare_v2(cursor->database, sql.c_str(), -1, &cursor->query, nullptr) == SQLITE_OK,
-                  "Cannot prepare SQLite playback query for '{}': {}.", info_.files[file_index].path.string(),
+                  "Cannot prepare SQLite playback query for '{}': {}.", info_.files[fileIndex].path.string(),
                   sqlite3_errmsg(cursor->database));
         enum PlaybackParameter : int { PLAYBACK_PARAM_START_TIME = 1, PLAYBACK_PARAM_END_TIME };
         MW_ASSERT(sqlite3_bind_int64(cursor->query, PLAYBACK_PARAM_START_TIME,
@@ -495,10 +492,10 @@ void SqliteBagReader::ReadMessages(const BagReadOptions& options, const MessageC
                                          static_cast<sqlite3_int64>(options.end_timestamp)) == SQLITE_OK,
                       "Cannot bind SQLite playback end timestamp.");
         }
-        const size_t cursor_index = cursors.size();
+        const size_t cursorIndex = cursors.size();
         if (advance(*cursor)) {
             pending.push(PendingMessage{
-                .log_time = cursor->current->log_time, .file_index = file_index, .cursor_index = cursor_index});
+                .log_time = cursor->current->log_time, .file_index = fileIndex, .cursor_index = cursorIndex});
         }
         cursors.emplace_back(std::move(cursor));
     }

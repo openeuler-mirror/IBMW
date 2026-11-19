@@ -98,10 +98,10 @@ struct Segment {
     bool read_only_enforced = false; // F_SEAL_FUTURE_WRITE applied
 };
 
-// Creates a memfd of `size` bytes mapped read-write. When `seal_write` is
+// Creates a memfd of `size` bytes mapped read-write. When `sealWrite` is
 // true, F_SEAL_SHRINK|F_SEAL_GROW|F_SEAL_FUTURE_WRITE are applied after the
 // mapping, so later mappings by peers can only be read-only.
-Result<Segment> CreateSegment(const char* name, size_t size, bool seal_write, bool prefault);
+Result<Segment> CreateSegment(const char* name, size_t size, bool sealWrite, bool prefault);
 // Maps a received segment; `writable` is false for data segments. The fd
 // must be a regular file sealed with F_SEAL_SHRINK (kCorrupted otherwise).
 Result<Mapping> MapSegment(int fd, size_t size, bool writable);
@@ -110,7 +110,7 @@ Result<Mapping> MapSegment(int fd, size_t size, bool writable);
 // shared by several processes.
 // Returns false on timeout. timeout_ns < 0 waits forever. Spurious returns
 // are possible; callers must re-check their condition.
-bool FutexWait(std::atomic<uint32_t>* word, uint32_t expected, int64_t timeout_ns) noexcept;
+bool FutexWait(std::atomic<uint32_t>* word, uint32_t expected, int64_t timeoutNs) noexcept;
 void FutexWake(std::atomic<uint32_t>* word, int count) noexcept;
 
 // Sends one SEQPACKET message with up to 4 fds; non-blocking. On false,

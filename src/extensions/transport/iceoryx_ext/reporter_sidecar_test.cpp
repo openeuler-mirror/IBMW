@@ -185,8 +185,8 @@ TEST(ReporterSlots, EveryDirectSlotIsRequired)
 
 TEST(ReporterSlots, EveryRetainedSlotIsRequiredAndFallbackDoesNotAdd)
 {
-    for (size_t fail_at = 0; fail_at < 9; ++fail_at) {
-        SlotRegistrationFixture fixture{.fail_at = fail_at};
+    for (size_t failAt = 0; failAt < 9; ++failAt) {
+        SlotRegistrationFixture fixture{.fail_at = failAt};
         ibmw_reporter_v1 api{};
         api.owner = &fixture;
         api.register_slot = RegisterSlot;
@@ -322,18 +322,18 @@ TEST(ReporterBridge, PublisherPrepareFailureRemovesNewEndpointAndRetryPreparesRe
         size_t generation;
     };
     std::unique_ptr<Endpoint> endpoint;
-    size_t next_generation = 0;
+    size_t nextGeneration = 0;
     SlotRegistrationFixture fixture{.fail_at = 0};
-    const auto register_endpoint = [&] {
+    const auto registerEndpoint = [&] {
         bool created = false;
         if (!endpoint) {
-            endpoint = std::make_unique<Endpoint>(Endpoint{++next_generation});
+            endpoint = std::make_unique<Endpoint>(Endpoint{++nextGeneration});
             created = true;
         }
         return std::pair{endpoint.get(), created};
     };
     const auto attempt = [&] {
-        const auto [publisher, created] = register_endpoint();
+        const auto [publisher, created] = registerEndpoint();
         const size_t generation = publisher->generation;
         const bool prepared = internal::PreparePublisherRegistration(
             created,

@@ -130,11 +130,11 @@ int Run(const Invocation& invocation)
     }
     const auto timeout = ParseTimeout(invocation);
     const auto options = topic::ParseDiscoveryOptions(invocation);
-    const auto log_options = PrepareLogCheck(invocation, true);
-    const auto module_options = PrepareModuleCheck(invocation);
+    const auto logOptions = PrepareLogCheck(invocation, true);
+    const auto moduleOptions = PrepareModuleCheck(invocation);
     const auto snapshot = CollectTopics(options, timeout);
     const auto results = CheckTopics(snapshot, invocation.HasOption("--include-hidden-topics"));
-    const auto qos_results = CheckQos(snapshot, invocation.HasOption("--include-hidden-topics"));
+    const auto qosResults = CheckQos(snapshot, invocation.HasOption("--include-hidden-topics"));
     size_t ok = 0;
     size_t warnings = 0;
     size_t unknown = 0;
@@ -180,23 +180,23 @@ int Run(const Invocation& invocation)
     }
     std::cout << "Topic checks: " << ok << " OK, " << warnings << " WARN, " << unknown << " UNKNOWN, " << skipped
               << " SKIP\n";
-    size_t qos_ok = 0;
-    size_t qos_warnings = 0;
-    size_t qos_unknown = 0;
-    size_t qos_skipped = 0;
-    for (const auto& result : qos_results) {
+    size_t qosOk = 0;
+    size_t qosWarnings = 0;
+    size_t qosUnknown = 0;
+    size_t qosSkipped = 0;
+    for (const auto& result : qosResults) {
         switch (result.status) {
             case CheckStatus::kOk:
-                ++qos_ok;
+                ++qosOk;
                 break;
             case CheckStatus::kWarning:
-                ++qos_warnings;
+                ++qosWarnings;
                 break;
             case CheckStatus::kUnknown:
-                ++qos_unknown;
+                ++qosUnknown;
                 break;
             case CheckStatus::kSkipped:
-                ++qos_skipped;
+                ++qosSkipped;
                 break;
         }
         if (!report && result.status != CheckStatus::kWarning && result.status != CheckStatus::kUnknown) {
@@ -223,13 +223,13 @@ int Run(const Invocation& invocation)
         }
         std::cout << "  " << result.message << '\n';
     }
-    std::cout << "QoS policy checks: " << qos_ok << " OK, " << qos_warnings << " WARN, " << qos_unknown << " UNKNOWN, "
-              << qos_skipped << " SKIP\n";
-    unknown += qos_unknown;
-    warnings += qos_warnings;
-    const auto modules = RunModuleChecks(module_options, invocation);
+    std::cout << "QoS policy checks: " << qosOk << " OK, " << qosWarnings << " WARN, " << qosUnknown << " UNKNOWN, "
+              << qosSkipped << " SKIP\n";
+    unknown += qosUnknown;
+    warnings += qosWarnings;
+    const auto modules = RunModuleChecks(moduleOptions, invocation);
     warnings += modules.warnings;
-    const auto logs = RunLogChecks(log_options, invocation);
+    const auto logs = RunLogChecks(logOptions, invocation);
     unknown += logs.unknown;
     warnings += logs.warnings;
     std::cout << "Doctor checks: " << warnings << " WARN, " << unknown << " UNKNOWN";
@@ -292,11 +292,11 @@ int RunDoctorCommand(int argc, const char* const* argv)
         for (int index = 0; index < argc; ++index) {
             arguments.emplace_back(argv[index]);
         }
-        std::vector<char*> mutable_argv;
+        std::vector<char*> mutableArgv;
         for (auto& argument : arguments) {
-            mutable_argv.push_back(argument.data());
+            mutableArgv.push_back(argument.data());
         }
-        const auto code = command.Run(static_cast<int>(mutable_argv.size()), mutable_argv.data());
+        const auto code = command.Run(static_cast<int>(mutableArgv.size()), mutableArgv.data());
         return !invoked && code != 0 ? 2 : code;
     } catch (const std::exception& error) {
         std::cerr << "ibmw doctor: error: " << error.what() << '\n';

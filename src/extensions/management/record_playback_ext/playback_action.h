@@ -69,7 +69,7 @@ public:
     PlaybackAction(const PlaybackAction&) = delete;
     PlaybackAction& operator=(const PlaybackAction&) = delete;
 
-    void Initialize(YAML::Node options_node);
+    void Initialize(YAML::Node optionsNode);
     void Start();
     void Shutdown();
 
@@ -77,15 +77,15 @@ public:
 
     const Options& GetOptions() const { return options_; }
 
-    void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& get_executor_func);
+    void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& getExecutorFunc);
 
     void RegisterGetTypeSupportFunc(
-        const std::function<ibmw::util::TypeSupportRef(std::string_view)>& get_type_support_func);
+        const std::function<ibmw::util::TypeSupportRef(std::string_view)>& getTypeSupportFunc);
 
     const auto& GetTopicMetaMap() const { return topic_meta_map_; }
     void RegisterPubRecordFunc(std::function<void(const OneRecord&)>&& func);
 
-    bool StartSignalPlayback(uint64_t skip_duration_s, uint64_t play_duration_s);
+    bool StartSignalPlayback(uint64_t skipDurationS, uint64_t playDurationS);
     void StopSignalPlayback();
 
 private:
@@ -135,14 +135,14 @@ private:
             std::unique_lock lock(mutex);
             stopping = true;
             owner = nullptr;
-            const size_t own_depth = current_state == this ? current_depth : 0;
-            cv.wait(lock, [this, own_depth] { return active <= own_depth; });
+            const size_t ownDepth = current_state == this ? current_depth : 0;
+            cv.wait(lock, [this, ownDepth] { return active <= ownDepth; });
         }
     };
 
-    void StartPlaybackImpl(uint64_t skip_duration_s, uint64_t play_duration_s, uint64_t generation);
+    void StartPlaybackImpl(uint64_t skipDurationS, uint64_t playDurationS, uint64_t generation);
 
-    void AddPlaybackTasks(const std::shared_ptr<TaskState>& task_state, uint64_t generation);
+    void AddPlaybackTasks(const std::shared_ptr<TaskState>& taskState, uint64_t generation);
     // Ends the playback of this generation, unless a newer one started.
     void EndPlayback(uint64_t generation);
 

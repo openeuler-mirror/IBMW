@@ -35,7 +35,7 @@ public:
     OpSub(Context& ctx, ibmw::common::util::SourceLocation loc) noexcept : OpBase(ctx, loc) {}
 
     template <class T>
-    [[nodiscard]] res::Subscriber<T> Init(std::string_view topic_name);
+    [[nodiscard]] res::Subscriber<T> Init(std::string_view topicName);
 
     template <class T, concepts::SupportedSubscriber<T> TCallback>
     void SubscribeInline(const res::Subscriber<T>& ch, TCallback callback);
@@ -45,7 +45,7 @@ public:
 
 private:
     template <class T>
-    std::pair<res::Subscriber<T>, TransportResource&> DoInit(std::string_view topic_name);
+    std::pair<res::Subscriber<T>, TransportResource&> DoInit(std::string_view topicName);
 
     template <class T>
     static typename Context::SubscribeFunction<T> CreateSubscribeFunction();
@@ -61,10 +61,10 @@ private:
 };
 
 template <class T>
-res::Subscriber<T> OpSub::Init(std::string_view topic_name)
+res::Subscriber<T> OpSub::Init(std::string_view topicName)
 {
-    auto [subscriber, transport_ctx] = DoInit<T>(topic_name);
-    transport_ctx.sub_f = CreateSubscribeFunction<T>();
+    auto [subscriber, transportCtx] = DoInit<T>(topicName);
+    transportCtx.sub_f = CreateSubscribeFunction<T>();
     return subscriber;
 }
 

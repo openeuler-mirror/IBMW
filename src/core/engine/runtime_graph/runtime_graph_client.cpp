@@ -64,34 +64,33 @@ std::vector<ibmw::extension::ModuleLifecycleStatus> RuntimeGraphAgentClient::Lis
 }
 
 TopicAdvertisement RuntimeGraphAgentClient::GetTopicDescriptor(std::string_view topic,
-                                                               std::string_view publisher_id) const
+                                                               std::string_view publisherId) const
 {
-    return TopicAdvertisementFromJson(Call("GetTopicDescriptor", {{"topic", topic}, {"publisher_id", publisher_id}}));
+    return TopicAdvertisementFromJson(Call("GetTopicDescriptor", {{"topic", topic}, {"publisher_id", publisherId}}));
 }
 
-TapSessionDescriptor RuntimeGraphAgentClient::StartTap(std::string_view topic, std::string_view publisher_id) const
+TapSessionDescriptor RuntimeGraphAgentClient::StartTap(std::string_view topic, std::string_view publisherId) const
 {
-    const auto result = Call("StartTap", {{"topic", topic}, {"publisher_id", publisher_id}});
+    const auto result = Call("StartTap", {{"topic", topic}, {"publisher_id", publisherId}});
     return TapSessionDescriptor{.session_id = result.at("session_id").get<std::string>(),
                                 .stream_socket = result.at("stream_socket").get<std::string>()};
 }
 
-bool RuntimeGraphAgentClient::StopTap(std::string_view session_id) const
+bool RuntimeGraphAgentClient::StopTap(std::string_view sessionId) const
 {
-    return Call("StopTap", {{"session_id", session_id}}).at("stopped").get<bool>();
+    return Call("StopTap", {{"session_id", sessionId}}).at("stopped").get<bool>();
 }
 
-TapSessionDescriptor RuntimeGraphAgentClient::StartPlayback(std::string_view topic,
-                                                            std::string_view subscriber_id) const
+TapSessionDescriptor RuntimeGraphAgentClient::StartPlayback(std::string_view topic, std::string_view subscriberId) const
 {
-    const auto result = Call("StartPlayback", {{"topic", topic}, {"publisher_id", subscriber_id}});
+    const auto result = Call("StartPlayback", {{"topic", topic}, {"publisher_id", subscriberId}});
     return TapSessionDescriptor{.session_id = result.at("session_id").get<std::string>(),
                                 .stream_socket = result.at("stream_socket").get<std::string>()};
 }
 
-bool RuntimeGraphAgentClient::StopPlayback(std::string_view session_id) const
+bool RuntimeGraphAgentClient::StopPlayback(std::string_view sessionId) const
 {
-    return Call("StopPlayback", {{"session_id", session_id}}).at("stopped").get<bool>();
+    return Call("StopPlayback", {{"session_id", sessionId}}).at("stopped").get<bool>();
 }
 
 nlohmann::json RuntimeGraphAgentClient::Call(std::string_view method, nlohmann::json params) const
@@ -125,21 +124,21 @@ nlohmann::json RuntimeGraphAgentClient::Call(std::string_view method, nlohmann::
         offset += static_cast<size_t>(written);
     }
 
-    constexpr size_t RECV_BUFFER_SIZE = 4096;
-    std::string response_data;
-    std::array<char, RECV_BUFFER_SIZE> buffer{};
-    while (response_data.find('\n') == std::string::npos && response_data.size() < kRuntimeMaxControlMessage) {
+    constexpr size_t recvBufferSize = 4096;
+    std::string responseData;
+    std::array<char, recvBufferSize> buffer{};
+    while (responseData.find('\n') == std::string::npos && responseData.size() < kRuntimeMaxControlMessage) {
         const ssize_t received = ::recv(fd, buffer.data(), buffer.size(), 0);
         if (received < 0 && errno == EINTR) {
             continue;
         }
         MW_ASSERT(received >= 0, "Failed to receive Runtime Agent response: {}.", std::strerror(errno));
         MW_ASSERT(received > 0, "Runtime Agent closed without a response.");
-        response_data.append(buffer.data(), static_cast<size_t>(received));
+        responseData.append(buffer.data(), static_cast<size_t>(received));
     }
-    MW_ASSERT(!response_data.empty() && response_data.size() < kRuntimeMaxControlMessage,
+    MW_ASSERT(!responseData.empty() && responseData.size() < kRuntimeMaxControlMessage,
               "Invalid Runtime Agent response size.");
-    const auto response = nlohmann::json::parse(response_data);
+    const auto response = nlohmann::json::parse(responseData);
     MW_ASSERT(response.value("protocol_version", 0u) == kRuntimeProtocolVersion,
               "Unsupported Runtime Agent response protocol version.");
     MW_ASSERT(response.value("ok", false), "Runtime Agent request '{}' failed: {}.", method,

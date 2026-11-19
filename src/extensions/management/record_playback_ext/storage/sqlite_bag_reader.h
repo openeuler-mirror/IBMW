@@ -25,7 +25,7 @@ namespace ibmw::extensions::record_playback_extension {
 
 class SqliteBagReader final : public BagReader {
 public:
-    void Open(const std::filesystem::path& bag_path, const ReaderOpenOptions& options = {}) override;
+    void Open(const std::filesystem::path& bagPath, const ReaderOpenOptions& options = {}) override;
     void ReadMessages(const BagReadOptions& options, const MessageCallback& callback) const override;
     const BagInfo& Info() const noexcept override { return info_; }
 

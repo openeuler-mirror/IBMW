@@ -126,33 +126,33 @@ TEST(UInt8MultiArraySerializer, MatchesGeneratedFastRtpsCallbacksExactly)
     ASSERT_TRUE(ibmw::ros2::ROS2CdrSerializer::Serialize(input, &actual));
     ExpectEncapsulation(actual);
 
-    const uint32_t generated_size =
+    const uint32_t generatedSize =
         static_cast<uint32_t>(4U + std_msgs::msg::typesupport_fastrtps_cpp::get_serialized_size(input, 0));
     ibmw::ros2::rtps_compat::SerializedPayload_t generated;
-    generated.reserve(generated_size);
-    eprosima::fastcdr::FastBuffer generated_buffer(reinterpret_cast<char*>(generated.data), generated.max_size);
-    eprosima::fastcdr::Cdr generated_cdr(generated_buffer, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN,
-                                         ibmw::ros2::ROS2CdrSerializer::kCdrType);
-    generated_cdr.serialize_encapsulation();
-    ASSERT_TRUE(std_msgs::msg::typesupport_fastrtps_cpp::cdr_serialize(input, generated_cdr));
-    generated.length = static_cast<uint32_t>(generated_cdr.getSerializedDataLength());
+    generated.reserve(generatedSize);
+    eprosima::fastcdr::FastBuffer generatedBuffer(reinterpret_cast<char*>(generated.data), generated.max_size);
+    eprosima::fastcdr::Cdr generatedCdr(generatedBuffer, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN,
+                                        ibmw::ros2::ROS2CdrSerializer::kCdrType);
+    generatedCdr.serialize_encapsulation();
+    ASSERT_TRUE(std_msgs::msg::typesupport_fastrtps_cpp::cdr_serialize(input, generatedCdr));
+    generated.length = static_cast<uint32_t>(generatedCdr.getSerializedDataLength());
     generated.encapsulation = ExpectedEncapsulation();
 
     ASSERT_EQ(actual.length, generated.length);
     EXPECT_EQ(std::vector<uint8_t>(actual.data, actual.data + actual.length),
               std::vector<uint8_t>(generated.data, generated.data + generated.length));
 
-    Message generated_from_actual;
-    eprosima::fastcdr::FastBuffer actual_buffer(reinterpret_cast<char*>(actual.data), actual.length);
-    eprosima::fastcdr::Cdr actual_cdr(actual_buffer, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN,
-                                      ibmw::ros2::ROS2CdrSerializer::kCdrType);
-    actual_cdr.read_encapsulation();
-    ASSERT_TRUE(std_msgs::msg::typesupport_fastrtps_cpp::cdr_deserialize(actual_cdr, generated_from_actual));
-    ExpectMessageEqual(input, generated_from_actual);
+    Message generatedFromActual;
+    eprosima::fastcdr::FastBuffer actualBuffer(reinterpret_cast<char*>(actual.data), actual.length);
+    eprosima::fastcdr::Cdr actualCdr(actualBuffer, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN,
+                                     ibmw::ros2::ROS2CdrSerializer::kCdrType);
+    actualCdr.read_encapsulation();
+    ASSERT_TRUE(std_msgs::msg::typesupport_fastrtps_cpp::cdr_deserialize(actualCdr, generatedFromActual));
+    ExpectMessageEqual(input, generatedFromActual);
 
-    Message custom_from_generated;
-    ASSERT_TRUE(ibmw::ros2::ROS2CdrSerializer::Deserialize(&generated, custom_from_generated));
-    ExpectMessageEqual(input, custom_from_generated);
+    Message customFromGenerated;
+    ASSERT_TRUE(ibmw::ros2::ROS2CdrSerializer::Deserialize(&generated, customFromGenerated));
+    ExpectMessageEqual(input, customFromGenerated);
 }
 #endif
 

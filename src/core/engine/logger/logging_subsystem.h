@@ -54,7 +54,7 @@ public:
     LoggingSubsystem(const LoggingSubsystem&) = delete;
     LoggingSubsystem& operator=(const LoggingSubsystem&) = delete;
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
 
@@ -81,15 +81,15 @@ public:
     static constexpr std::chrono::milliseconds kCrashFlushTimeout{500};
 
     void RegisterGetExecutorFunc(
-        const std::function<ibmw::executor::ExecutorHandle(std::string_view)>& get_executor_func);
+        const std::function<ibmw::executor::ExecutorHandle(std::string_view)>& getExecutorFunc);
 
-    void RegisterLoggerDriverGenFunc(std::string_view type, LoggerDriverGenFunc&& logger_driver_gen_func);
+    void RegisterLoggerDriverGenFunc(std::string_view type, LoggerDriverGenFunc&& loggerDriverGenFunc);
 
-    const LoggerAccess& GetLoggerAccess(const util::ModuleDetailInfo& module_info);
-    const LoggerAccess& GetLoggerAccess(std::string_view logger_name = "core");
+    const LoggerAccess& GetLoggerAccess(const util::ModuleDetailInfo& moduleInfo);
+    const LoggerAccess& GetLoggerAccess(std::string_view loggerName = "core");
 
     std::unordered_map<std::string, ibmw_log_level_t> GetAllLoggerLevels() const;
-    void SetLoggerLevels(const std::unordered_map<std::string, ibmw_log_level_t>& logger_lvls);
+    void SetLoggerLevels(const std::unordered_map<std::string, ibmw_log_level_t>& loggerLvls);
 
     std::list<std::pair<std::string, std::string>> GenInitializationReport() const override;
 

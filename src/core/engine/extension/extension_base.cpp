@@ -19,10 +19,10 @@
 
 namespace ibmw {
 
-bool ExtensionBase::Initialize(runtime::core::Engine* core_ptr) noexcept
+bool ExtensionBase::Initialize(runtime::core::Engine* corePtr) noexcept
 {
     try {
-        core_ptr_ = core_ptr;
+        core_ptr_ = corePtr;
 
         // Auto-register logger lifecycle hooks.
         // After log subsystem init: bind the real logger.
@@ -44,7 +44,7 @@ bool ExtensionBase::Initialize(runtime::core::Engine* core_ptr) noexcept
             });
 
         // Delegate to subclass.
-        bool ok = OnInit(core_ptr);
+        bool ok = OnInit(corePtr);
         init_ok_ = ok;
         return ok;
     } catch (const std::exception& e) {

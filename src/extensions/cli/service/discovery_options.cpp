@@ -54,11 +54,10 @@ ibmw::discovery::ServiceDiscoveryTlsOptions ParseDiscoveryTlsOptions(const Invoc
     // Values are read before each aggregate is built: GCC before 13 (PR66139)
     // leaks the members already constructed when an aggregate initializer throws.
     auto truststore = Read(invocation, "--mqtt-truststore").value_or("");
-    auto client_cert = Read(invocation, "--mqtt-client-cert").value_or("");
-    auto client_key = Read(invocation, "--mqtt-client-key").value_or("");
-    ibmw::discovery::ServiceDiscoveryTlsOptions result{.truststore = std::move(truststore),
-                                                       .client_cert = std::move(client_cert),
-                                                       .client_key = std::move(client_key)};
+    auto clientCert = Read(invocation, "--mqtt-client-cert").value_or("");
+    auto clientKey = Read(invocation, "--mqtt-client-key").value_or("");
+    ibmw::discovery::ServiceDiscoveryTlsOptions result{
+        .truststore = std::move(truststore), .client_cert = std::move(clientCert), .client_key = std::move(clientKey)};
     const auto broker = Read(invocation, "--mqtt");
     if (!result.Empty() && (!broker || !broker->starts_with("ssl://"))) {
         throw std::invalid_argument("MQTT TLS credentials require --mqtt ssl://host:port.");
@@ -116,7 +115,7 @@ std::vector<ibmw::discovery::ServiceDiscoveryOptions> ParseDiscoveryOptions(cons
     const auto http = Read(invocation, "--http");
     const auto grpc = Read(invocation, "--grpc");
     const auto mqtt = Read(invocation, "--mqtt");
-    const auto mqtt_tls = ParseDiscoveryTlsOptions(invocation);
+    const auto mqttTls = ParseDiscoveryTlsOptions(invocation);
     const bool registry = invocation.HasOption("--registry") || !(dds || ros2 || zenoh || http || grpc || mqtt);
     const auto common = Read(invocation, "--domain");
     const auto dd = Read(invocation, "--dds-domain");
@@ -132,13 +131,13 @@ std::vector<ibmw::discovery::ServiceDiscoveryOptions> ParseDiscoveryOptions(cons
         result.push_back({.registry_path = ParseRegistryPath(invocation)});
     }
     if (dds) {
-        const uint32_t dds_domain = Domain(dd.value_or(common.value_or("0")));
-        result.push_back({.backend = Backend::kDds, .domain_id = dds_domain});
+        const uint32_t ddsDomain = Domain(dd.value_or(common.value_or("0")));
+        result.push_back({.backend = Backend::kDds, .domain_id = ddsDomain});
     }
     if (ros2) {
         const char* env = std::getenv("ROS_DOMAIN_ID");
-        const uint32_t ros_domain = Domain(rd.value_or(common.value_or(env && *env ? env : "0")));
-        result.push_back({.backend = Backend::kRos2, .domain_id = ros_domain});
+        const uint32_t rosDomain = Domain(rd.value_or(common.value_or(env && *env ? env : "0")));
+        result.push_back({.backend = Backend::kRos2, .domain_id = rosDomain});
     }
     // Each aggregate gets only moved or trivial values (PR66139, see above).
     if (zenoh) {
@@ -157,7 +156,7 @@ std::vector<ibmw::discovery::ServiceDiscoveryOptions> ParseDiscoveryOptions(cons
     }
     if (mqtt) {
         std::string endpoint = *mqtt;
-        auto tls = mqtt_tls;
+        auto tls = mqttTls;
         result.push_back({.backend = Backend::kMqtt, .endpoint = std::move(endpoint), .mqtt_tls = std::move(tls)});
     }
     return result;

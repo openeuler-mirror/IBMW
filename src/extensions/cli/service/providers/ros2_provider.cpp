@@ -34,21 +34,21 @@ public:
         init.shutdown_on_signal = false;
         init.auto_initialize_logging(false);
         context->init(0, nullptr, init);
-        rclcpp::NodeOptions node_options;
-        node_options.use_global_arguments(false).enable_rosout(false);
+        rclcpp::NodeOptions nodeOptions;
+        nodeOptions.use_global_arguments(false).enable_rosout(false);
         auto node = std::make_shared<rclcpp::node_interfaces::NodeBase>(
             ("_ibmw_service_discovery_" + service_protocol::NewInstanceId()).c_str(), "/", context,
-            *node_options.get_rcl_node_options(), false, false);
+            *nodeOptions.get_rcl_node_options(), false, false);
         auto graph = std::make_unique<rclcpp::node_interfaces::NodeGraph>(node.get());
         std::this_thread::sleep_until(deadline);
         ServiceDiscoverySnapshot result;
         const auto source = DescribeSource(options);
         // Query server registrations by node, never client-only graph entries.
-        for (const auto& [node_name, node_namespace] : graph->get_node_names_and_namespaces()) {
-            for (const auto& [name, types] : graph->get_service_names_and_types_by_node(node_name, node_namespace)) {
+        for (const auto& [nodeName, nodeNamespace] : graph->get_node_names_and_namespaces()) {
+            for (const auto& [name, types] : graph->get_service_names_and_types_by_node(nodeName, nodeNamespace)) {
                 for (const auto& type : types) {
                     result.services.push_back({.source = source,
-                                               .runtime_id = node_namespace + '/' + node_name,
+                                               .runtime_id = nodeNamespace + '/' + nodeName,
                                                .advertisement = {.endpoint_id = name,
                                                                  .service_name = name,
                                                                  .available_drivers = {"ros2"},

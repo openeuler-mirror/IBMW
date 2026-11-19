@@ -28,54 +28,54 @@ std::shared_ptr<rclcpp::SerializedMessage> Ros2AdapterSubscription::create_seria
     return std::make_shared<rclcpp::SerializedMessage>();
 }
 
-void Ros2AdapterSubscription::handle_message(std::shared_ptr<void>& message, const rclcpp::MessageInfo& message_info)
+void Ros2AdapterSubscription::handle_message(std::shared_ptr<void>& message, const rclcpp::MessageInfo& messageInfo)
 {
     if (!run_flag_.load()) {
         return;
     }
 
     try {
-        auto ctx_ptr = std::make_shared<ibmw::transport::Context>(
+        auto ctxPtr = std::make_shared<ibmw::transport::Context>(
             ibmw_transport_context_type_t::IBMW_TRANSPORT_SUBSCRIBER_CONTEXT);
 
-        ctx_ptr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_PUB_TIMESTAMP,
-                              std::to_string(message_info.get_rmw_message_info().source_timestamp));
-        ctx_ptr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_PUB_SEQ,
-                              std::to_string(message_info.get_rmw_message_info().publication_sequence_number));
+        ctxPtr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_PUB_TIMESTAMP,
+                             std::to_string(messageInfo.get_rmw_message_info().source_timestamp));
+        ctxPtr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_PUB_SEQ,
+                             std::to_string(messageInfo.get_rmw_message_info().publication_sequence_number));
 
-        msg_handler_tool_.DoMessageCallback(ctx_ptr, message_handler_, message);
+        msg_handler_tool_.DoMessageCallback(ctxPtr, message_handler_, message);
     } catch (const std::exception& e) {
         MW_ERROR("{}", e.what());
     }
 }
 
 void Ros2AdapterSubscription::handle_serialized_message(
-    const std::shared_ptr<rclcpp::SerializedMessage>& serialized_message, const rclcpp::MessageInfo& message_info)
+    const std::shared_ptr<rclcpp::SerializedMessage>& serializedMessage, const rclcpp::MessageInfo& messageInfo)
 {
     if (!run_flag_.load()) {
         return;
     }
 
     try {
-        auto ctx_ptr = std::make_shared<ibmw::transport::Context>(
+        auto ctxPtr = std::make_shared<ibmw::transport::Context>(
             ibmw_transport_context_type_t::IBMW_TRANSPORT_SUBSCRIBER_CONTEXT);
-        ctx_ptr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_PUB_TIMESTAMP,
-                              std::to_string(message_info.get_rmw_message_info().source_timestamp));
-        ctx_ptr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_PUB_SEQ,
-                              std::to_string(message_info.get_rmw_message_info().publication_sequence_number));
+        ctxPtr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_PUB_TIMESTAMP,
+                             std::to_string(messageInfo.get_rmw_message_info().source_timestamp));
+        ctxPtr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_PUB_SEQ,
+                             std::to_string(messageInfo.get_rmw_message_info().publication_sequence_number));
 
-        const auto serialization_type =
+        const auto serializationType =
             std::string(message_handler_.info.msg_type_support_ref.DefaultSerializationType());
-        const auto& rcl_ser = serialized_message->get_rcl_serialized_message();
+        const auto& rclSer = serializedMessage->get_rcl_serialized_message();
 
-        msg_handler_tool_.DoMessageCallback(ctx_ptr, serialization_type, static_cast<const void*>(rcl_ser.buffer),
-                                            rcl_ser.buffer_length);
+        msg_handler_tool_.DoMessageCallback(ctxPtr, serializationType, static_cast<const void*>(rclSer.buffer),
+                                            rclSer.buffer_length);
     } catch (const std::exception& e) {
         MW_ERROR("{}", e.what());
     }
 }
 
-void Ros2AdapterSubscription::handle_loaned_message(void* loaned_message, const rclcpp::MessageInfo& message_info)
+void Ros2AdapterSubscription::handle_loaned_message(void* loanedMessage, const rclcpp::MessageInfo& messageInfo)
 {
     MW_WARN("not support ros2 loaned message");
 }

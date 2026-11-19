@@ -110,27 +110,27 @@ constexpr uint64_t kCoreMetricsLosslessQueueCapacity = 256;
 constexpr size_t kInitialPayloadHint = 4 * 1024 + 64;
 constexpr size_t kMaxLoanRetries = 16;
 
-std::string MakeStdTransportUrl(std::string_view topic, std::string_view msg_type)
+std::string MakeStdTransportUrl(std::string_view topic, std::string_view msgType)
 {
     namespace util = ibmw::common::util;
-    return std::string("/transport/") + util::UrlEncode(topic) + "/" + util::UrlEncode(msg_type);
+    return std::string("/transport/") + util::UrlEncode(topic) + "/" + util::UrlEncode(msgType);
 }
 
-std::string MakePodUrl(std::string_view topic, std::string_view msg_type)
+std::string MakePodUrl(std::string_view topic, std::string_view msgType)
 {
     namespace util = ibmw::common::util;
-    return std::string("/transport_zc_pod/") + util::UrlEncode(topic) + "/" + util::UrlEncode(msg_type);
+    return std::string("/transport_zc_pod/") + util::UrlEncode(topic) + "/" + util::UrlEncode(msgType);
 }
 
 // Lookup key of the frozen publisher maps, without an allocation per message
 // once the thread's buffer has grown. Valid until the thread's next call. NUL
 // cannot occur in a registered name, unlike '|', so two topics cannot collide.
-std::string_view TopicKey(std::string_view topic, std::string_view msg_type)
+std::string_view TopicKey(std::string_view topic, std::string_view msgType)
 {
     thread_local std::string key;
     key.assign(topic);
     key.push_back('\0');
-    key.append(msg_type);
+    key.append(msgType);
     return key;
 }
 
@@ -166,13 +166,13 @@ bool CheckedAddSize(size_t lhs, size_t rhs, size_t& result) noexcept
 }
 
 // pkg_size prefix of a received frame: at least itself, at most the chunk.
-std::optional<uint32_t> ValidateEncodedPayloadSize(const void* payload, size_t payload_size) noexcept
+std::optional<uint32_t> ValidateEncodedPayloadSize(const void* payload, size_t payloadSize) noexcept
 {
-    if (payload == nullptr || payload_size < sizeof(uint32_t)) {
+    if (payload == nullptr || payloadSize < sizeof(uint32_t)) {
         return std::nullopt;
     }
     const auto encoded = ibmw::common::util::GetUint32FromBuf(static_cast<const char*>(payload));
-    if (encoded < sizeof(uint32_t) || encoded > payload_size) {
+    if (encoded < sizeof(uint32_t) || encoded > payloadSize) {
         return std::nullopt;
     }
     return encoded;
@@ -180,11 +180,11 @@ std::optional<uint32_t> ValidateEncodedPayloadSize(const void* payload, size_t p
 
 std::string_view SerializationTypeOf(const ibmw::transport::Context& ctx, const transport::TransportInfo& info)
 {
-    std::string_view serialization_type = ctx.GetSerializationType();
-    if (serialization_type.empty()) {
-        serialization_type = info.msg_type_support_ref.DefaultSerializationType();
+    std::string_view serializationType = ctx.GetSerializationType();
+    if (serializationType.empty()) {
+        serializationType = info.msg_type_support_ref.DefaultSerializationType();
     }
-    return serialization_type;
+    return serializationType;
 }
 
 void ClearHandle(transport::LoanedSampleHandle& handle) noexcept
@@ -213,9 +213,9 @@ private:
 
 std::optional<ShmDeliveryOptions> ShmTransportDriver::ResolveDeliveryOptions(const Options& options) noexcept
 {
-    const bool any_explicit = !options.benchmark_profile.empty() || !options.publisher_too_slow_policy.empty() ||
-                              !options.subscriber_queue_full_policy.empty() || options.subscriber_queue_capacity != 1;
-    if (!any_explicit) {
+    const bool anyExplicit = !options.benchmark_profile.empty() || !options.publisher_too_slow_policy.empty() ||
+                             !options.subscriber_queue_full_policy.empty() || options.subscriber_queue_capacity != 1;
+    if (!anyExplicit) {
         return ShmDeliveryOptions{};
     }
     if (options.benchmark_profile != kCoreMetricsLosslessProfile ||
@@ -230,18 +230,18 @@ std::optional<ShmDeliveryOptions> ShmTransportDriver::ResolveDeliveryOptions(con
     return delivery;
 }
 
-void ShmTransportDriver::Initialize(YAML::Node options_node)
+void ShmTransportDriver::Initialize(YAML::Node optionsNode)
 {
-    std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
+    std::lock_guard<std::mutex> lifecycleLock(lifecycle_mutex_);
     MW_REQUIRE(state_.load() == State::kPreInit, "Shm transport driver can only be initialized once.");
 
     Options options;
-    if (options_node && !options_node.IsNull()) {
+    if (optionsNode && !optionsNode.IsNull()) {
         MW_REQUIRE(
-            !options_node["executor"] && !options_node["callback_executor"] && !options_node["subscribers"],
+            !optionsNode["executor"] && !optionsNode["callback_executor"] && !optionsNode["subscribers"],
             "Shm transport driver does not support callback executor options; "
             "use listener_thread_* options or the Context::CreateSubscriber(..., executor, cb) API-layer binding.");
-        options = options_node.as<Options>();
+        options = optionsNode.as<Options>();
     }
 
     const auto delivery = ResolveDeliveryOptions(options);
@@ -274,7 +274,7 @@ void ShmTransportDriver::Initialize(YAML::Node options_node)
 
 void ShmTransportDriver::Start()
 {
-    std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
+    std::lock_guard<std::mutex> lifecycleLock(lifecycle_mutex_);
     // A Start() that threw while attaching may be retried: attaching is
     // idempotent, so the retry attaches the rest.
     MW_REQUIRE(state_.load() == State::kInit || (state_.load() == State::kStart && !delivery_started_),
@@ -296,7 +296,7 @@ bool ShmTransportDriver::TryPrepareShutdown(std::chrono::milliseconds timeout) n
         return false;
     }
     {
-        std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
+        std::lock_guard<std::mutex> lifecycleLock(lifecycle_mutex_);
         shutdown_started_ = true;
     }
     // The bus this driver served is gone; its new generation has another driver.
@@ -332,13 +332,13 @@ std::list<std::pair<std::string, std::string>> ShmTransportDriver::GenInitializa
     try {
         const auto delivery = bus_.DeliveryOptions();
         const auto stats = bus_.Stats();
-        const std::string service_directory = shm::Runtime::ServiceDirectory();
+        const std::string serviceDirectory = shm::Runtime::ServiceDirectory();
         return {
             {"driver", name_},
             {"implementation", "ibmw selfdev shm (daemonless, memfd + futex)"},
             // Effective location after IBMW_SHM_ROOT / IBMW_SHM_DOMAIN / IBMW_SHM_GROUP.
-            {"domain", DomainOfServiceDirectory(service_directory)},
-            {"service directory", service_directory},
+            {"domain", DomainOfServiceDirectory(serviceDirectory)},
+            {"service directory", serviceDirectory},
             {"require read only", bus_.Options().require_read_only ? "true" : "false"},
             {"delivery", delivery.lossless ? std::string("lossless") : std::string("latest")},
             {"subscriber queue capacity", std::to_string(delivery.queue_capacity)},
@@ -361,15 +361,15 @@ std::list<std::pair<std::string, std::string>> ShmTransportDriver::GenInitializa
     }
 }
 
-bool ShmTransportDriver::RegisterSendType(const transport::SendTypeWrapper& send_type_wrapper) noexcept
+bool ShmTransportDriver::RegisterSendType(const transport::SendTypeWrapper& sendTypeWrapper) noexcept
 {
-    std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
+    std::lock_guard<std::mutex> lifecycleLock(lifecycle_mutex_);
     try {
         if (shutdown_started_) {
             return false;
         }
         MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
-        const auto& info = send_type_wrapper.info;
+        const auto& info = sendTypeWrapper.info;
         std::string url = MakeStdTransportUrl(info.topic_name, info.msg_type);
         // The Reporter V1 slots are registered before the publisher is visible, so
         // a failure leaves nothing another thread could already be using.
@@ -392,19 +392,19 @@ bool ShmTransportDriver::RegisterSendType(const transport::SendTypeWrapper& send
     }
 }
 
-bool ShmTransportDriver::RegisterLoanedPodTopic(const transport::TransportInfo& info, size_t initial_size_hint,
+bool ShmTransportDriver::RegisterLoanedPodTopic(const transport::TransportInfo& info, size_t initialSizeHint,
                                                 size_t alignment) noexcept
 {
     if (state_.load() != State::kInit) {
         MW_ERROR("Loaned POD topics can only be registered in Init state.");
         return false;
     }
-    return EnsurePodTopic(info.topic_name, info.msg_type, initial_size_hint, alignment);
+    return EnsurePodTopic(info.topic_name, info.msg_type, initialSizeHint, alignment);
 }
 
-bool ShmTransportDriver::OnMessage(const transport::MessageHandlerWrapper& message_handler) noexcept
+bool ShmTransportDriver::OnMessage(const transport::MessageHandlerWrapper& messageHandler) noexcept
 {
-    std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
+    std::lock_guard<std::mutex> lifecycleLock(lifecycle_mutex_);
     try {
         if (shutdown_started_) {
             return false;
@@ -416,22 +416,22 @@ bool ShmTransportDriver::OnMessage(const transport::MessageHandlerWrapper& messa
         }
 
         namespace util = ibmw::common::util;
-        const auto& info = message_handler.info;
+        const auto& info = messageHandler.info;
         std::string url = MakeStdTransportUrl(info.topic_name, info.msg_type);
 
         if (auto it = message_handler_map_.find(url); it != message_handler_map_.end()) {
-            it->second->AddMessageHandlerWrapper(&message_handler);
+            it->second->AddMessageHandlerWrapper(&messageHandler);
             return true;
         }
 
-        auto msg_handler_tool = std::make_shared<transport::MessageHandlerTool>();
-        msg_handler_tool->AddMessageHandlerWrapper(&message_handler);
+        auto msgHandlerTool = std::make_shared<transport::MessageHandlerTool>();
+        msgHandlerTool->AddMessageHandlerWrapper(&messageHandler);
 
-        auto handle = [msg_handler_tool, driver_name = name_](const void* payload, size_t payload_size,
-                                                              std::function<void()>&& release) {
-            const auto validated_pkg_size = ValidateEncodedPayloadSize(payload, payload_size);
-            if (!validated_pkg_size) {
-                MW_WARN_INTERVAL(1000, "Discard malformed shm transport chunk: size {}.", payload_size);
+        auto handle = [msgHandlerTool, driverName = name_](const void* payload, size_t payloadSize,
+                                                           std::function<void()>&& release) {
+            const auto validatedPkgSize = ValidateEncodedPayloadSize(payload, payloadSize);
+            if (!validatedPkgSize) {
+                MW_WARN_INTERVAL(1000, "Discard malformed shm transport chunk: size {}.", payloadSize);
                 if (release) {
                     release();
                 }
@@ -439,25 +439,25 @@ bool ShmTransportDriver::OnMessage(const transport::MessageHandlerWrapper& messa
             }
             try {
                 // pkg_size | serialization_type | ctx_num | (ctx_key | ctx_val)* | msg_buffer
-                auto ctx_ptr = std::make_shared<ibmw::transport::Context>(
+                auto ctxPtr = std::make_shared<ibmw::transport::Context>(
                     ibmw_transport_context_type_t::IBMW_TRANSPORT_SUBSCRIBER_CONTEXT);
-                const uint32_t pkg_size = *validated_pkg_size;
-                util::ConstBufferOperator buf_oper(static_cast<const char*>(payload) + 4, pkg_size - 4);
+                const uint32_t pkgSize = *validatedPkgSize;
+                util::ConstBufferOperator bufOper(static_cast<const char*>(payload) + 4, pkgSize - 4);
 
-                std::string serialization_type(buf_oper.GetString(util::BufferLenType::kUInt8));
-                ctx_ptr->SetSerializationType(serialization_type);
+                std::string serializationType(bufOper.GetString(util::BufferLenType::kUInt8));
+                ctxPtr->SetSerializationType(serializationType);
 
-                size_t ctx_num = buf_oper.GetUint8();
-                for (size_t ii = 0; ii < ctx_num; ++ii) {
-                    auto key = buf_oper.GetString(util::BufferLenType::kUInt16);
-                    auto val = buf_oper.GetString(util::BufferLenType::kUInt16);
-                    ctx_ptr->SetMetaValue(key, val);
+                size_t ctxNum = bufOper.GetUint8();
+                for (size_t ii = 0; ii < ctxNum; ++ii) {
+                    auto key = bufOper.GetString(util::BufferLenType::kUInt16);
+                    auto val = bufOper.GetString(util::BufferLenType::kUInt16);
+                    ctxPtr->SetMetaValue(key, val);
                 }
-                ctx_ptr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_DRIVER, driver_name);
+                ctxPtr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_DRIVER, driverName);
 
-                auto remaining_buf = buf_oper.GetRemainingBuffer();
-                msg_handler_tool->DoMessageCallback(
-                    ctx_ptr, serialization_type, static_cast<const void*>(remaining_buf.data()), remaining_buf.size());
+                auto remainingBuf = bufOper.GetRemainingBuffer();
+                msgHandlerTool->DoMessageCallback(ctxPtr, serializationType,
+                                                  static_cast<const void*>(remainingBuf.data()), remainingBuf.size());
             } catch (const std::exception& e) {
                 MW_WARN_INTERVAL(1000, "Handle shm transport msg failed, exception info: {}", e.what());
             } catch (...) {
@@ -470,7 +470,7 @@ bool ShmTransportDriver::OnMessage(const transport::MessageHandlerWrapper& messa
 
         auto registration = bus_.RegisterSubscriber(url, std::move(handle));
         try {
-            if (!message_handler_map_.emplace(url, std::move(msg_handler_tool)).second) {
+            if (!message_handler_map_.emplace(url, std::move(msgHandlerTool)).second) {
                 throw std::runtime_error("Shm message handler URL is already registered");
             }
         } catch (...) {
@@ -488,7 +488,7 @@ bool ShmTransportDriver::OnMessage(const transport::MessageHandlerWrapper& messa
 // Framed publish. The loan starts at the publisher's size hint and doubles
 // while serialization runs out of space; the size that fitted becomes the
 // next hint, so steady-state messages need a single loan.
-void ShmTransportDriver::Send(transport::MessageFrame& msg_wrapper) noexcept
+void ShmTransportDriver::Send(transport::MessageFrame& msgWrapper) noexcept
 {
     try {
         // Refusals by shutdown are expected and neither logged nor counted.
@@ -507,109 +507,109 @@ void ShmTransportDriver::Send(transport::MessageFrame& msg_wrapper) noexcept
         }
         namespace util = ibmw::common::util;
 
-        const auto& info = msg_wrapper.info;
+        const auto& info = msgWrapper.info;
         auto* pub = FindStdPublisher(operation, info.topic_name, info.msg_type);
         SHM_SEND_REQUIRE(pub != nullptr, "Url: {} not registered for publishing!",
                          MakeStdTransportUrl(info.topic_name, info.msg_type));
         const std::string& url = pub->Url();
 
-        std::string_view serialization_type = msg_wrapper.ctx_ref.GetSerializationType();
-        if (serialization_type.empty()) {
-            serialization_type = info.msg_type_support_ref.DefaultSerializationType();
+        std::string_view serializationType = msgWrapper.ctx_ref.GetSerializationType();
+        if (serializationType.empty()) {
+            serializationType = info.msg_type_support_ref.DefaultSerializationType();
         }
-        SHM_SEND_REQUIRE(serialization_type.size() <= std::numeric_limits<uint8_t>::max(),
-                         "Serialization type '{}' is too long.", serialization_type);
+        SHM_SEND_REQUIRE(serializationType.size() <= std::numeric_limits<uint8_t>::max(),
+                         "Serialization type '{}' is too long.", serializationType);
 
-        auto [meta_key_vals_array, meta_key_vals_array_len] = msg_wrapper.ctx_ref.GetMetaKeyValsArray();
-        SHM_SEND_REQUIRE(meta_key_vals_array_len / 2 <= 255,
-                         "Too much context meta, require less than 255, but actually {}.", meta_key_vals_array_len / 2);
-        size_t context_meta_kv_size = 1;
-        for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {
-            SHM_SEND_REQUIRE(meta_key_vals_array[ii].len <= std::numeric_limits<uint16_t>::max(),
+        auto [metaKeyValsArray, metaKeyValsArrayLen] = msgWrapper.ctx_ref.GetMetaKeyValsArray();
+        SHM_SEND_REQUIRE(metaKeyValsArrayLen / 2 <= 255,
+                         "Too much context meta, require less than 255, but actually {}.", metaKeyValsArrayLen / 2);
+        size_t contextMetaKvSize = 1;
+        for (size_t ii = 0; ii < metaKeyValsArrayLen; ++ii) {
+            SHM_SEND_REQUIRE(metaKeyValsArray[ii].len <= std::numeric_limits<uint16_t>::max(),
                              "Context meta is too long.");
-            context_meta_kv_size += 2 + meta_key_vals_array[ii].len;
+            contextMetaKvSize += 2 + metaKeyValsArray[ii].len;
         }
-        const size_t min_shm_size = 4 + 1 + serialization_type.size() + context_meta_kv_size;
+        const size_t minShmSize = 4 + 1 + serializationType.size() + contextMetaKvSize;
 
         // Structured bindings are re-bound explicitly: clang < 16 (OHOS SDK) cannot
         // capture them implicitly.
-        auto write_header = [&, meta_key_vals_array = meta_key_vals_array,
-                             meta_key_vals_array_len = meta_key_vals_array_len](util::BufferOperator& buf_oper) {
-            buf_oper.SetString(serialization_type, util::BufferLenType::kUInt8);
-            buf_oper.SetUint8(static_cast<uint8_t>(meta_key_vals_array_len / 2));
-            for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {
-                buf_oper.SetString(ibmw::util::ToStdStringView(meta_key_vals_array[ii]), util::BufferLenType::kUInt16);
+        auto writeHeader = [&, metaKeyValsArray = metaKeyValsArray,
+                            metaKeyValsArrayLen = metaKeyValsArrayLen](util::BufferOperator& bufOper) {
+            bufOper.SetString(serializationType, util::BufferLenType::kUInt8);
+            bufOper.SetUint8(static_cast<uint8_t>(metaKeyValsArrayLen / 2));
+            for (size_t ii = 0; ii < metaKeyValsArrayLen; ++ii) {
+                bufOper.SetString(ibmw::util::ToStdStringView(metaKeyValsArray[ii]), util::BufferLenType::kUInt16);
             }
         };
 
-        auto& serialization_cache = msg_wrapper.serialization_cache;
-        if (auto finditr = serialization_cache.find(serialization_type); finditr != serialization_cache.end()) {
+        auto& serializationCache = msgWrapper.serialization_cache;
+        if (auto finditr = serializationCache.find(serializationType); finditr != serializationCache.end()) {
             const auto& view = finditr->second;
             const auto* buffers = view->Data();
-            const size_t buffer_count = view->Size();
-            size_t total_size = 0;
-            SHM_SEND_REQUIRE(CheckedAddSize(min_shm_size, view->BufferSize(), total_size) &&
-                                 total_size <= std::numeric_limits<uint32_t>::max(),
+            const size_t bufferCount = view->Size();
+            size_t totalSize = 0;
+            SHM_SEND_REQUIRE(CheckedAddSize(minShmSize, view->BufferSize(), totalSize) &&
+                                 totalSize <= std::numeric_limits<uint32_t>::max(),
                              "Message on '{}' is too large for shm.", url);
-            void* chunk = pub->Loan(total_size);
+            void* chunk = pub->Loan(totalSize);
             if (chunk == nullptr && pub->IsClosing()) {
                 return;
             }
-            SHM_SEND_REQUIRE(chunk != nullptr, "Shm loan of {} bytes on '{}' failed.", total_size, url);
+            SHM_SEND_REQUIRE(chunk != nullptr, "Shm loan of {} bytes on '{}' failed.", totalSize, url);
             LoanGuard guard([pub, chunk] { pub->Release(chunk); });
-            util::BufferOperator buf_oper(static_cast<char*>(chunk), total_size);
-            buf_oper.SetUint32(static_cast<uint32_t>(total_size));
-            write_header(buf_oper);
-            for (size_t ii = 0; ii < buffer_count; ++ii) {
-                buf_oper.SetBuffer(static_cast<const char*>(buffers[ii].data), buffers[ii].len);
+            util::BufferOperator bufOper(static_cast<char*>(chunk), totalSize);
+            bufOper.SetUint32(static_cast<uint32_t>(totalSize));
+            writeHeader(bufOper);
+            for (size_t ii = 0; ii < bufferCount; ++ii) {
+                bufOper.SetBuffer(static_cast<const char*>(buffers[ii].data), buffers[ii].len);
             }
             // A chunk the library refuses stays on loan: the guard gives it back.
             const bool published = pub->Publish(chunk);
             if (published) {
                 guard.Disarm();
             }
-            SHM_SEND_REQUIRE(published, "Shm publish of {} bytes on '{}' was refused.", total_size, url);
+            SHM_SEND_REQUIRE(published, "Shm publish of {} bytes on '{}' was refused.", totalSize, url);
             MW_TRACE("Shm publish to '{}'", url);
             return;
         }
 
-        CheckMsg(msg_wrapper);
+        CheckMsg(msgWrapper);
 
-        auto loan_size = NextShmLoanSize(pub->SizeHint(), min_shm_size);
-        SHM_SEND_REQUIRE(loan_size.has_value(), "Message header on '{}' is too large for shm.", url);
+        auto loanSize = NextShmLoanSize(pub->SizeHint(), minShmSize);
+        SHM_SEND_REQUIRE(loanSize.has_value(), "Message header on '{}' is too large for shm.", url);
         while (true) {
-            void* chunk = pub->Loan(*loan_size);
+            void* chunk = pub->Loan(*loanSize);
             if (chunk == nullptr && pub->IsClosing()) {
                 return;
             }
-            SHM_SEND_REQUIRE(chunk != nullptr, "Shm loan of {} bytes on '{}' failed.", *loan_size, url);
+            SHM_SEND_REQUIRE(chunk != nullptr, "Shm loan of {} bytes on '{}' failed.", *loanSize, url);
             LoanGuard guard([pub, chunk] { pub->Release(chunk); });
 
-            util::BufferOperator buf_oper(static_cast<char*>(chunk), *loan_size);
-            buf_oper.Skip(4);
-            write_header(buf_oper);
+            util::BufferOperator bufOper(static_cast<char*>(chunk), *loanSize);
+            bufOper.Skip(4);
+            writeHeader(bufOper);
 
-            ibmw::util::FlatBufferArrayAllocator allocator(static_cast<char*>(chunk) + min_shm_size,
-                                                           *loan_size - min_shm_size);
-            ibmw::util::BufferArray buffer_array(allocator.NativeHandle());
-            const bool serialize_ret = info.msg_type_support_ref.Serialize(serialization_type, msg_wrapper.msg_ptr,
-                                                                           buffer_array.AllocatorNativeHandle(),
-                                                                           buffer_array.BufferArrayNativeHandle());
-            if (!serialize_ret) [[unlikely]] {
+            ibmw::util::FlatBufferArrayAllocator allocator(static_cast<char*>(chunk) + minShmSize,
+                                                           *loanSize - minShmSize);
+            ibmw::util::BufferArray bufferArray(allocator.NativeHandle());
+            const bool serializeRet = info.msg_type_support_ref.Serialize(serializationType, msgWrapper.msg_ptr,
+                                                                          bufferArray.AllocatorNativeHandle(),
+                                                                          bufferArray.BufferArrayNativeHandle());
+            if (!serializeRet) [[unlikely]] {
                 SHM_SEND_REQUIRE(allocator.IsOutOfMemory(), "Serialize failed.");
-                loan_size = NextShmLoanSize(*loan_size, *loan_size + 1);
-                SHM_SEND_REQUIRE(loan_size.has_value(), "Message on '{}' is too large for shm.", url);
+                loanSize = NextShmLoanSize(*loanSize, *loanSize + 1);
+                SHM_SEND_REQUIRE(loanSize.has_value(), "Message on '{}' is too large for shm.", url);
                 continue;
             }
 
-            buf_oper.JumpTo(0);
-            buf_oper.SetUint32(static_cast<uint32_t>(min_shm_size + buffer_array.BufferSize()));
-            pub->RaiseSizeHint(*loan_size);
+            bufOper.JumpTo(0);
+            bufOper.SetUint32(static_cast<uint32_t>(minShmSize + bufferArray.BufferSize()));
+            pub->RaiseSizeHint(*loanSize);
             const bool published = pub->Publish(chunk);
             if (published) {
                 guard.Disarm();
             }
-            SHM_SEND_REQUIRE(published, "Shm publish of {} bytes on '{}' was refused.", *loan_size, url);
+            SHM_SEND_REQUIRE(published, "Shm publish of {} bytes on '{}' was refused.", *loanSize, url);
             MW_TRACE("Shm publish to '{}'", url);
             return;
         }
@@ -621,18 +621,18 @@ void ShmTransportDriver::Send(transport::MessageFrame& msg_wrapper) noexcept
 }
 
 ShmPublisher* ShmTransportDriver::FindStdPublisher(const ShmOperationGate::Lease& lease, std::string_view topic,
-                                                   std::string_view msg_type) const
+                                                   std::string_view msgType) const
 {
     if (!lease || bus_.Generation() != bus_generation_) {
         return nullptr;
     }
     if (state_.load() == State::kStart) {
-        const auto it = std_pub_map_.find(TopicKey(topic, msg_type));
+        const auto it = std_pub_map_.find(TopicKey(topic, msgType));
         if (it != std_pub_map_.end()) {
             return it->second;
         }
     }
-    return bus_.GetPublisher(lease, MakeStdTransportUrl(topic, msg_type));
+    return bus_.GetPublisher(lease, MakeStdTransportUrl(topic, msgType));
 }
 
 void ShmTransportDriver::RecordSendFailure(const char* what) noexcept
@@ -651,10 +651,10 @@ void ShmTransportDriver::RecordSendFailure(const char* what) noexcept
     MW_ERROR("{} ({} send failures so far, {} of them not logged)", what, SendFailures(), SendFailureLogsSuppressed());
 }
 
-bool ShmTransportDriver::EnsurePodTopic(std::string_view topic, std::string_view msg_type, size_t initial_size_hint,
+bool ShmTransportDriver::EnsurePodTopic(std::string_view topic, std::string_view msgType, size_t initialSizeHint,
                                         size_t alignment) noexcept
 {
-    std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
+    std::lock_guard<std::mutex> lifecycleLock(lifecycle_mutex_);
     try {
         if (shutdown_started_ || state_.load() != State::kInit) {
             return false;
@@ -663,22 +663,22 @@ bool ShmTransportDriver::EnsurePodTopic(std::string_view topic, std::string_view
         if (!operation) {
             return false;
         }
-        if (initial_size_hint == 0 || initial_size_hint > std::numeric_limits<uint32_t>::max() || alignment == 0 ||
+        if (initialSizeHint == 0 || initialSizeHint > std::numeric_limits<uint32_t>::max() || alignment == 0 ||
             alignment > shm::kMaxPayloadAlignment || (alignment & (alignment - 1)) != 0) {
-            MW_ERROR("EnsurePodTopic: invalid size/alignment ({}, {})", initial_size_hint, alignment);
+            MW_ERROR("EnsurePodTopic: invalid size/alignment ({}, {})", initialSizeHint, alignment);
             return false;
         }
-        const std::string key(TopicKey(topic, msg_type));
+        const std::string key(TopicKey(topic, msgType));
         if (const auto existing = pod_pub_map_.find(key); existing != pod_pub_map_.end()) {
-            return existing->second.initial_size_hint == initial_size_hint && existing->second.alignment == alignment;
+            return existing->second.initial_size_hint == initialSizeHint && existing->second.alignment == alignment;
         }
-        auto url = MakePodUrl(topic, msg_type);
-        auto* pub = bus_.RegisterPublisher(url, initial_size_hint);
+        auto url = MakePodUrl(topic, msgType);
+        auto* pub = bus_.RegisterPublisher(url, initialSizeHint);
         if (pub == nullptr) {
             MW_ERROR("EnsurePodTopic: failed to obtain publisher for url={}", url);
             return false;
         }
-        pod_pub_map_.emplace(key, PodPublisherEndpoint{pub, initial_size_hint, alignment});
+        pod_pub_map_.emplace(key, PodPublisherEndpoint{pub, initialSizeHint, alignment});
         MW_INFO("Registered shm zero-copy POD publisher, url: {}", url);
         return true;
     } catch (const std::exception& e) {
@@ -687,19 +687,19 @@ bool ShmTransportDriver::EnsurePodTopic(std::string_view topic, std::string_view
     }
 }
 
-bool ShmTransportDriver::RegisterPodSubscriber(std::string_view topic, std::string_view msg_type,
+bool ShmTransportDriver::RegisterPodSubscriber(std::string_view topic, std::string_view msgType,
                                                PodMessageCallback callback) noexcept
 {
-    std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
+    std::lock_guard<std::mutex> lifecycleLock(lifecycle_mutex_);
     try {
         if (shutdown_started_ || state_.load() != State::kInit) {
             return false;
         }
-        auto url = MakePodUrl(topic, msg_type);
-        auto handle = [cb = std::move(callback)](const void* payload, size_t payload_size,
+        auto url = MakePodUrl(topic, msgType);
+        auto handle = [cb = std::move(callback)](const void* payload, size_t payloadSize,
                                                  std::function<void()>&& release) {
             try {
-                cb(payload, payload_size);
+                cb(payload, payloadSize);
             } catch (const std::exception& e) {
                 MW_WARN_INTERVAL(1000, "POD subscriber callback threw: {}", e.what());
             } catch (...) {
@@ -718,9 +718,9 @@ bool ShmTransportDriver::RegisterPodSubscriber(std::string_view topic, std::stri
     }
 }
 
-bool ShmTransportDriver::AttachLoaned(const transport::LoanedMessageHandlerWrapper& message_handler) noexcept
+bool ShmTransportDriver::AttachLoaned(const transport::LoanedMessageHandlerWrapper& messageHandler) noexcept
 {
-    std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
+    std::lock_guard<std::mutex> lifecycleLock(lifecycle_mutex_);
     if (state_.load() != State::kInit) [[unlikely]] {
         MW_ERROR("AttachLoaned called outside Init state.");
         return false;
@@ -729,10 +729,10 @@ bool ShmTransportDriver::AttachLoaned(const transport::LoanedMessageHandlerWrapp
         return false;
     }
     try {
-        const auto& info = message_handler.info;
-        auto handle = [loaned_cb = message_handler.callback](const void* payload, size_t size,
-                                                             std::function<void()>&& release) {
-            loaned_cb(/*ctx_ptr=*/nullptr, payload, size, std::move(release));
+        const auto& info = messageHandler.info;
+        auto handle = [loanedCb = messageHandler.callback](const void* payload, size_t size,
+                                                           std::function<void()>&& release) {
+            loanedCb(/*ctxPtr=*/nullptr, payload, size, std::move(release));
         };
         return static_cast<bool>(
             bus_.RegisterSubscriber(MakePodUrl(info.topic_name, info.msg_type), std::move(handle)));
@@ -743,9 +743,9 @@ bool ShmTransportDriver::AttachLoaned(const transport::LoanedMessageHandlerWrapp
 }
 
 std::unique_ptr<transport::LoanedSubscriptionHandle> ShmTransportDriver::AttachLoanedRetained(
-    const transport::LoanedMessageHandlerWrapper& message_handler, transport::RetainedLoanOptions options) noexcept
+    const transport::LoanedMessageHandlerWrapper& messageHandler, transport::RetainedLoanOptions options) noexcept
 {
-    std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
+    std::lock_guard<std::mutex> lifecycleLock(lifecycle_mutex_);
     if (state_.load() != State::kInit || options.max_outstanding == 0 ||
         options.max_outstanding > shm::kMaxChunksHeldPerSubscriber) {
         MW_ERROR("Invalid retained loan max_outstanding {}; shm supports 1..{}.", options.max_outstanding,
@@ -757,27 +757,27 @@ std::unique_ptr<transport::LoanedSubscriptionHandle> ShmTransportDriver::AttachL
     }
     std::string url; // built inside the try: allocation may throw in this noexcept function
     try {
-        url = MakePodUrl(message_handler.info.topic_name, message_handler.info.msg_type);
+        url = MakePodUrl(messageHandler.info.topic_name, messageHandler.info.msg_type);
         if (!bus_.ReserveSubscriberUrl(url)) {
             return nullptr;
         }
-        ShmSubscriptionOptions subscription_options;
-        subscription_options.retained = true;
-        subscription_options.max_outstanding = options.max_outstanding;
-        subscription_options.url_reserved = true;
-        if (!PrepareSubscriptionReporter(reporter_state_.get(), subscription_options, message_handler.info.topic_name,
-                                         message_handler.info.msg_type)) {
+        ShmSubscriptionOptions subscriptionOptions;
+        subscriptionOptions.retained = true;
+        subscriptionOptions.max_outstanding = options.max_outstanding;
+        subscriptionOptions.url_reserved = true;
+        if (!PrepareSubscriptionReporter(reporter_state_.get(), subscriptionOptions, messageHandler.info.topic_name,
+                                         messageHandler.info.msg_type)) {
             bus_.RollbackSubscriberUrl(url);
             MW_ERROR("Cannot register the Reporter V1 slots of retained shm subscriber '{}'.", url);
             return nullptr;
         }
         auto subscription = bus_.RegisterSubscriber(
             url,
-            [callback = message_handler.callback](const void* payload, size_t size, std::function<void()>&& release) {
+            [callback = messageHandler.callback](const void* payload, size_t size, std::function<void()>&& release) {
                 callback(nullptr, payload, size, std::move(release));
             },
-            subscription_options);
-        if (!CommitSubscriptionReporter(subscription_options)) {
+            subscriptionOptions);
+        if (!CommitSubscriptionReporter(subscriptionOptions)) {
             // Init state: nothing was delivered, so this frees the URL at once.
             subscription->Stop();
             subscription->TryFinalize();
@@ -800,39 +800,39 @@ std::unique_ptr<transport::LoanedSubscriptionHandle> ShmTransportDriver::AttachL
     }
 }
 
-bool ShmTransportDriver::LoanCtxMeta(ShmPublisher* pub, const transport::TransportInfo& info, size_t requested_size,
-                                     const ibmw::transport::Context& ctx, transport::LoanedSampleHandle& out_handle)
+bool ShmTransportDriver::LoanCtxMeta(ShmPublisher* pub, const transport::TransportInfo& info, size_t requestedSize,
+                                     const ibmw::transport::Context& ctx, transport::LoanedSampleHandle& outHandle)
 {
-    const std::string_view serialization_type = SerializationTypeOf(ctx, info);
-    const auto kv_map = ctx.GetMetaKeyVals();
-    const size_t header_size = ComputeCtxMetaHeaderSize(serialization_type, kv_map);
-    if (header_size == 0) {
+    const std::string_view serializationType = SerializationTypeOf(ctx, info);
+    const auto kvMap = ctx.GetMetaKeyVals();
+    const size_t headerSize = ComputeCtxMetaHeaderSize(serializationType, kvMap);
+    if (headerSize == 0) {
         return false;
     }
-    size_t total_size = 0;
-    if (!CheckedAddSize(header_size, requested_size, total_size) || total_size > std::numeric_limits<uint32_t>::max()) {
+    size_t totalSize = 0;
+    if (!CheckedAddSize(headerSize, requestedSize, totalSize) || totalSize > std::numeric_limits<uint32_t>::max()) {
         return false;
     }
-    ShmLoanSlot* slot = pub->LoanSlot(total_size);
+    ShmLoanSlot* slot = pub->LoanSlot(totalSize);
     if (slot == nullptr) {
         return false;
     }
-    if (EncodeCtxMetaHeader(slot->Chunk(), total_size, static_cast<uint32_t>(total_size), serialization_type, kv_map) !=
-        header_size) {
+    if (EncodeCtxMetaHeader(slot->Chunk(), totalSize, static_cast<uint32_t>(totalSize), serializationType, kvMap) !=
+        headerSize) {
         pub->ReleaseSlot(slot->Token());
         return false;
     }
-    out_handle.user_payload_ptr = static_cast<char*>(slot->Chunk()) + header_size;
-    out_handle.user_payload_size = requested_size;
-    out_handle.mode = transport::LoanMode::kCtxMetaThenPayloadUnreported;
-    out_handle.driver_token = slot->Token();
-    out_handle.source_driver = this;
+    outHandle.user_payload_ptr = static_cast<char*>(slot->Chunk()) + headerSize;
+    outHandle.user_payload_size = requestedSize;
+    outHandle.mode = transport::LoanMode::kCtxMetaThenPayloadUnreported;
+    outHandle.driver_token = slot->Token();
+    outHandle.source_driver = this;
     return true;
 }
 
-bool ShmTransportDriver::LoanSample(const transport::TransportInfo& info, size_t requested_size,
+bool ShmTransportDriver::LoanSample(const transport::TransportInfo& info, size_t requestedSize,
                                     transport::LoanMode mode, const ibmw::transport::Context* ctx,
-                                    transport::LoanedSampleHandle& out_handle) noexcept
+                                    transport::LoanedSampleHandle& outHandle) noexcept
 {
     if (mode == transport::LoanMode::kCtxMetaThenPayload) {
         if (ctx == nullptr) {
@@ -854,16 +854,16 @@ bool ShmTransportDriver::LoanSample(const transport::TransportInfo& info, size_t
             }
 #ifdef IBMW_ENABLE_REPORTER_V1
             DirectLoanReporterOutcome outcome(pub->Reporter());
-            if (!LoanCtxMeta(pub, info, requested_size, *ctx, out_handle)) {
+            if (!LoanCtxMeta(pub, info, requestedSize, *ctx, outHandle)) {
                 return false;
             }
             if (outcome.Reported()) {
-                out_handle.mode = transport::LoanMode::kCtxMetaThenPayload;
+                outHandle.mode = transport::LoanMode::kCtxMetaThenPayload;
             }
             outcome.MarkSuccess();
             return true;
 #else
-            return LoanCtxMeta(pub, info, requested_size, *ctx, out_handle);
+            return LoanCtxMeta(pub, info, requestedSize, *ctx, outHandle);
 #endif
         } catch (const std::exception& e) {
             MW_ERROR("LoanSample[ctx-meta] exception: {}", e.what());
@@ -884,9 +884,9 @@ bool ShmTransportDriver::LoanSample(const transport::TransportInfo& info, size_t
         // lock. The endpoint is copied: the lease keeps its publisher alive.
         std::optional<PodPublisherEndpoint> endpoint;
         {
-            std::unique_lock<std::mutex> init_lock(lifecycle_mutex_, std::defer_lock);
+            std::unique_lock<std::mutex> initLock(lifecycle_mutex_, std::defer_lock);
             if (state_.load() != State::kStart) {
-                init_lock.lock();
+                initLock.lock();
             }
             if (auto it = pod_pub_map_.find(TopicKey(info.topic_name, info.msg_type)); it != pod_pub_map_.end()) {
                 endpoint = it->second;
@@ -899,15 +899,15 @@ bool ShmTransportDriver::LoanSample(const transport::TransportInfo& info, size_t
         }
         // A slot, like ctx-meta loans: its tagged token tells a stale handle
         // from a new loan of the same chunk.
-        ShmLoanSlot* slot = endpoint->publisher->LoanSlot(requested_size, endpoint->alignment);
+        ShmLoanSlot* slot = endpoint->publisher->LoanSlot(requestedSize, endpoint->alignment);
         if (slot == nullptr) {
             return false;
         }
-        out_handle.user_payload_ptr = slot->Chunk();
-        out_handle.user_payload_size = requested_size;
-        out_handle.mode = transport::LoanMode::kPodOnly;
-        out_handle.driver_token = slot->Token();
-        out_handle.source_driver = this;
+        outHandle.user_payload_ptr = slot->Chunk();
+        outHandle.user_payload_size = requestedSize;
+        outHandle.mode = transport::LoanMode::kPodOnly;
+        outHandle.driver_token = slot->Token();
+        outHandle.source_driver = this;
         return true;
     } catch (const std::exception& e) {
         MW_ERROR("LoanSample exception: {}", e.what());
@@ -916,47 +916,46 @@ bool ShmTransportDriver::LoanSample(const transport::TransportInfo& info, size_t
 }
 
 bool ShmTransportDriver::LoanSerialized(ShmPublisher* pub, const transport::TransportInfo& info,
-                                        const ibmw::transport::Context& ctx, const void* msg_ptr,
-                                        transport::LoanedSampleHandle& out_handle, size_t& retries)
+                                        const ibmw::transport::Context& ctx, const void* msgPtr,
+                                        transport::LoanedSampleHandle& outHandle, size_t& retries)
 {
-    const std::string_view serialization_type = SerializationTypeOf(ctx, info);
-    const auto kv_map = ctx.GetMetaKeyVals();
-    const size_t header_size = ComputeCtxMetaHeaderSize(serialization_type, kv_map);
-    if (header_size == 0) {
+    const std::string_view serializationType = SerializationTypeOf(ctx, info);
+    const auto kvMap = ctx.GetMetaKeyVals();
+    const size_t headerSize = ComputeCtxMetaHeaderSize(serializationType, kvMap);
+    if (headerSize == 0) {
         return false;
     }
-    size_t chunk_size = 0;
-    if (!CheckedAddSize(header_size, kInitialPayloadHint, chunk_size) ||
-        chunk_size > std::numeric_limits<uint32_t>::max()) {
+    size_t chunkSize = 0;
+    if (!CheckedAddSize(headerSize, kInitialPayloadHint, chunkSize) ||
+        chunkSize > std::numeric_limits<uint32_t>::max()) {
         return false;
     }
     for (size_t attempt = 0; attempt < kMaxLoanRetries; ++attempt) {
-        ShmLoanSlot* slot = pub->LoanSlot(chunk_size);
+        ShmLoanSlot* slot = pub->LoanSlot(chunkSize);
         if (slot == nullptr) {
-            MW_WARN("LoanSerializedSample: loan of {} bytes returned null on attempt {}", chunk_size, attempt);
+            MW_WARN("LoanSerializedSample: loan of {} bytes returned null on attempt {}", chunkSize, attempt);
             return false;
         }
         void* const token = slot->Token();
         void* const chunk = slot->Chunk();
         LoanGuard guard([pub, token] { pub->ReleaseSlot(token); });
-        ibmw::util::FlatBufferArrayAllocator allocator(static_cast<char*>(chunk) + header_size,
-                                                       chunk_size - header_size);
-        ibmw::util::BufferArray buffer_array(allocator.NativeHandle());
-        if (info.msg_type_support_ref.Serialize(serialization_type, msg_ptr, buffer_array.AllocatorNativeHandle(),
-                                                buffer_array.BufferArrayNativeHandle())) {
-            const size_t payload_size = buffer_array.BufferSize();
-            size_t total_size = 0;
-            if (!CheckedAddSize(header_size, payload_size, total_size) ||
-                total_size > std::numeric_limits<uint32_t>::max() ||
-                EncodeCtxMetaHeader(chunk, chunk_size, static_cast<uint32_t>(total_size), serialization_type, kv_map) !=
-                    header_size) {
+        ibmw::util::FlatBufferArrayAllocator allocator(static_cast<char*>(chunk) + headerSize, chunkSize - headerSize);
+        ibmw::util::BufferArray bufferArray(allocator.NativeHandle());
+        if (info.msg_type_support_ref.Serialize(serializationType, msgPtr, bufferArray.AllocatorNativeHandle(),
+                                                bufferArray.BufferArrayNativeHandle())) {
+            const size_t payloadSize = bufferArray.BufferSize();
+            size_t totalSize = 0;
+            if (!CheckedAddSize(headerSize, payloadSize, totalSize) ||
+                totalSize > std::numeric_limits<uint32_t>::max() ||
+                EncodeCtxMetaHeader(chunk, chunkSize, static_cast<uint32_t>(totalSize), serializationType, kvMap) !=
+                    headerSize) {
                 return false;
             }
-            out_handle.user_payload_ptr = static_cast<char*>(chunk) + header_size;
-            out_handle.user_payload_size = payload_size;
-            out_handle.mode = transport::LoanMode::kCtxMetaThenPayloadUnreported;
-            out_handle.driver_token = token;
-            out_handle.source_driver = this;
+            outHandle.user_payload_ptr = static_cast<char*>(chunk) + headerSize;
+            outHandle.user_payload_size = payloadSize;
+            outHandle.mode = transport::LoanMode::kCtxMetaThenPayloadUnreported;
+            outHandle.driver_token = token;
+            outHandle.source_driver = this;
             guard.Disarm();
             return true;
         }
@@ -965,29 +964,28 @@ bool ShmTransportDriver::LoanSerialized(ShmPublisher* pub, const transport::Tran
                      info.topic_name, info.msg_type);
             return false;
         }
-        if (chunk_size > std::numeric_limits<uint32_t>::max() / 2) {
+        if (chunkSize > std::numeric_limits<uint32_t>::max() / 2) {
             break;
         }
-        chunk_size *= 2;
+        chunkSize *= 2;
         // A retry only when another loan follows; the last OOM ends the loop.
         if (attempt + 1 < kMaxLoanRetries) {
             ++retries;
         }
     }
-    MW_ERROR("LoanSerializedSample: gave up after {} growth retries (final chunk_size={})", kMaxLoanRetries,
-             chunk_size);
+    MW_ERROR("LoanSerializedSample: gave up after {} growth retries (final chunk_size={})", kMaxLoanRetries, chunkSize);
     return false;
 }
 
 bool ShmTransportDriver::LoanSerializedSample(const transport::TransportInfo& info, const ibmw::transport::Context& ctx,
-                                              const void* msg_ptr, transport::LoanedSampleHandle& out_handle) noexcept
+                                              const void* msgPtr, transport::LoanedSampleHandle& outHandle) noexcept
 {
     try {
         auto operation = bus_.TryAcquireOperation();
         if (!operation) {
             return false;
         }
-        if (msg_ptr == nullptr) {
+        if (msgPtr == nullptr) {
             return false;
         }
         if (!info.msg_type_support_ref) {
@@ -1004,17 +1002,17 @@ bool ShmTransportDriver::LoanSerializedSample(const transport::TransportInfo& in
         }
 #ifdef IBMW_ENABLE_REPORTER_V1
         DirectLoanReporterOutcome outcome(pub->Reporter());
-        if (!LoanSerialized(pub, info, ctx, msg_ptr, out_handle, outcome.retries)) {
+        if (!LoanSerialized(pub, info, ctx, msgPtr, outHandle, outcome.retries)) {
             return false;
         }
         if (outcome.Reported()) {
-            out_handle.mode = transport::LoanMode::kCtxMetaThenPayload;
+            outHandle.mode = transport::LoanMode::kCtxMetaThenPayload;
         }
         outcome.MarkSuccess();
         return true;
 #else
         size_t retries = 0;
-        return LoanSerialized(pub, info, ctx, msg_ptr, out_handle, retries);
+        return LoanSerialized(pub, info, ctx, msgPtr, outHandle, retries);
 #endif
     } catch (const std::exception& e) {
         MW_ERROR("LoanSerializedSample exception: {}", e.what());
@@ -1026,15 +1024,15 @@ bool ShmTransportDriver::LoanSerializedSample(const transport::TransportInfo& in
 }
 
 size_t ShmTransportDriver::ComputeCtxMetaHeaderSize(
-    std::string_view serialization_type, const std::unordered_map<std::string_view, std::string_view>& kv) noexcept
+    std::string_view serializationType, const std::unordered_map<std::string_view, std::string_view>& kv) noexcept
 {
-    if (serialization_type.size() > std::numeric_limits<uint8_t>::max()) {
+    if (serializationType.size() > std::numeric_limits<uint8_t>::max()) {
         return 0;
     }
     if (kv.size() > std::numeric_limits<uint8_t>::max()) {
         return 0;
     }
-    size_t size = 4 + 1 + serialization_type.size() + 1;
+    size_t size = 4 + 1 + serializationType.size() + 1;
     for (const auto& [k, v] : kv) {
         if (k.size() > std::numeric_limits<uint16_t>::max() || v.size() > std::numeric_limits<uint16_t>::max()) {
             return 0;
@@ -1045,24 +1043,24 @@ size_t ShmTransportDriver::ComputeCtxMetaHeaderSize(
 }
 
 size_t ShmTransportDriver::EncodeCtxMetaHeader(
-    void* buffer, size_t buffer_size, uint32_t total_size, std::string_view serialization_type,
+    void* buffer, size_t bufferSize, uint32_t totalSize, std::string_view serializationType,
     const std::unordered_map<std::string_view, std::string_view>& kv) noexcept
 {
     try {
         namespace util = ibmw::common::util;
-        const size_t header_size = ComputeCtxMetaHeaderSize(serialization_type, kv);
-        if (header_size == 0 || buffer_size < header_size) {
+        const size_t headerSize = ComputeCtxMetaHeaderSize(serializationType, kv);
+        if (headerSize == 0 || bufferSize < headerSize) {
             return 0;
         }
-        util::BufferOperator buf_oper(static_cast<char*>(buffer), buffer_size);
-        buf_oper.SetUint32(total_size);
-        buf_oper.SetString(serialization_type, util::BufferLenType::kUInt8);
-        buf_oper.SetUint8(static_cast<uint8_t>(kv.size()));
+        util::BufferOperator bufOper(static_cast<char*>(buffer), bufferSize);
+        bufOper.SetUint32(totalSize);
+        bufOper.SetString(serializationType, util::BufferLenType::kUInt8);
+        bufOper.SetUint8(static_cast<uint8_t>(kv.size()));
         for (const auto& [k, v] : kv) {
-            buf_oper.SetString(k, util::BufferLenType::kUInt16);
-            buf_oper.SetString(v, util::BufferLenType::kUInt16);
+            bufOper.SetString(k, util::BufferLenType::kUInt16);
+            bufOper.SetString(v, util::BufferLenType::kUInt16);
         }
-        return header_size;
+        return headerSize;
     } catch (const std::exception&) {
         return 0;
     }

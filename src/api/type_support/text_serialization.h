@@ -127,10 +127,10 @@ void Read(const Json& value, T& output, std::span<const size_t> bounds)
         } else if (value.size() != output.size()) {
             throw std::invalid_argument("Incorrect fixed array length.");
         }
-        const auto element_bounds = bounds.empty() ? bounds : bounds.subspan(1);
+        const auto elementBounds = bounds.empty() ? bounds : bounds.subspan(1);
         for (size_t i = 0; i < value.size(); ++i) {
             typename T::value_type element{};
-            Read(value[i], element, element_bounds);
+            Read(value[i], element, elementBounds);
             output[i] = std::move(element);
         }
     } else if constexpr (HasCodec<T>::value) {

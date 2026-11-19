@@ -102,11 +102,11 @@ std::string JsonString(const std::string& value)
     result += '"';
     return result;
 }
-bool WriteLatencyArtifact(std::ostream& out, const std::vector<LatencyRecord>& records, const std::string& run_id,
-                          uint64_t producer_pid, uint64_t producer_start_time_ticks, const std::string& topic,
+bool WriteLatencyArtifact(std::ostream& out, const std::vector<LatencyRecord>& records, const std::string& runId,
+                          uint64_t producerPid, uint64_t producerStartTimeTicks, const std::string& topic,
                           bool complete)
 {
-    if (!out || run_id.empty() || topic.empty() || producer_pid == 0 || producer_start_time_ticks == 0) {
+    if (!out || runId.empty() || topic.empty() || producerPid == 0 || producerStartTimeTicks == 0) {
         return false;
     }
     for (const auto& r : records) {
@@ -118,8 +118,8 @@ bool WriteLatencyArtifact(std::ostream& out, const std::vector<LatencyRecord>& r
             << ",\"topic\":" << JsonString(topic) << ",\"type\":\"" << kRos2PayloadType
             << "\",\"payload_bytes\":" << r.payload_bytes << ",\"valid\":true}\n";
     }
-    out << "{\"schema\":\"" << kLatencySchema << "\",\"kind\":\"completion\",\"run_id\":" << JsonString(run_id)
-        << ",\"producer_pid\":" << producer_pid << ",\"producer_start_time_ticks\":" << producer_start_time_ticks
+    out << "{\"schema\":\"" << kLatencySchema << "\",\"kind\":\"completion\",\"run_id\":" << JsonString(runId)
+        << ",\"producer_pid\":" << producerPid << ",\"producer_start_time_ticks\":" << producerStartTimeTicks
         << ",\"record_count\":" << records.size() << ",\"topic\":" << JsonString(topic) << ",\"type\":\""
         << kRos2PayloadType << "\",\"complete\":" << (complete ? "true" : "false") << ",\"clock_domain\":\""
         << kLatencyClockDomain << "\"}\n";

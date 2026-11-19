@@ -74,7 +74,7 @@ public:
     Statistics GetStatistics() const;
 
 private:
-    bool FitsLocked(size_t payload_size) const noexcept;
+    bool FitsLocked(size_t payloadSize) const noexcept;
     std::optional<ibmw::transport::SerializedMessage> PopLocked();
 
     const Options options_;

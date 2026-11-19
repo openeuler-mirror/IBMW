@@ -35,20 +35,20 @@ struct convert<ibmw::extensions::echo_extension::EchoExtension::Options> {
         Node node;
 
         node["type_support_pkgs"] = Node(NodeType::Sequence);
-        for (const auto& type_support_pkg : rhs.type_support_pkgs) {
-            Node type_support_pkg_node;
-            type_support_pkg_node["path"] = type_support_pkg.path;
-            node["type_support_pkgs"].push_back(type_support_pkg_node);
+        for (const auto& typeSupportPkg : rhs.type_support_pkgs) {
+            Node typeSupportPkgNode;
+            typeSupportPkgNode["path"] = typeSupportPkg.path;
+            node["type_support_pkgs"].push_back(typeSupportPkgNode);
         }
 
         node["topic_meta_list"] = Node(NodeType::Sequence);
 
-        for (const auto& topic_meta : rhs.topic_meta_list) {
-            Node topic_meta_node;
-            topic_meta_node["topic"] = topic_meta.topic_name;
-            topic_meta_node["msg_type"] = topic_meta.msg_type;
-            topic_meta_node["echo_type"] = topic_meta.echo_type;
-            node["topic_meta_list"].push_back(topic_meta_node);
+        for (const auto& topicMeta : rhs.topic_meta_list) {
+            Node topicMetaNode;
+            topicMetaNode["topic"] = topicMeta.topic_name;
+            topicMetaNode["msg_type"] = topicMeta.msg_type;
+            topicMetaNode["echo_type"] = topicMeta.echo_type;
+            node["topic_meta_list"].push_back(topicMetaNode);
         }
         return node;
     }
@@ -60,24 +60,24 @@ struct convert<ibmw::extensions::echo_extension::EchoExtension::Options> {
         }
 
         if (node["type_support_pkgs"] && node["type_support_pkgs"].IsSequence()) {
-            for (const auto& type_support_pkg_node : node["type_support_pkgs"]) {
-                Options::TypeSupportPkg type_support_pkg;
-                type_support_pkg.path = type_support_pkg_node["path"].as<std::string>();
-                rhs.type_support_pkgs.emplace_back(std::move(type_support_pkg));
+            for (const auto& typeSupportPkgNode : node["type_support_pkgs"]) {
+                Options::TypeSupportPkg typeSupportPkg;
+                typeSupportPkg.path = typeSupportPkgNode["path"].as<std::string>();
+                rhs.type_support_pkgs.emplace_back(std::move(typeSupportPkg));
             }
         }
 
         if (node["topic_meta_list"] && node["topic_meta_list"].IsSequence()) {
-            for (const auto& topic_meta_node : node["topic_meta_list"]) {
-                Options::TopicMeta topic_meta;
-                topic_meta.topic_name = topic_meta_node["topic"].as<std::string>();
-                topic_meta.msg_type = topic_meta_node["msg_type"].as<std::string>();
-                if (topic_meta_node["echo_type"] && topic_meta_node["echo_type"].IsScalar()) {
-                    topic_meta.echo_type = topic_meta_node["echo_type"].as<std::string>();
+            for (const auto& topicMetaNode : node["topic_meta_list"]) {
+                Options::TopicMeta topicMeta;
+                topicMeta.topic_name = topicMetaNode["topic"].as<std::string>();
+                topicMeta.msg_type = topicMetaNode["msg_type"].as<std::string>();
+                if (topicMetaNode["echo_type"] && topicMetaNode["echo_type"].IsScalar()) {
+                    topicMeta.echo_type = topicMetaNode["echo_type"].as<std::string>();
                 } else {
-                    topic_meta.echo_type = "json";
+                    topicMeta.echo_type = "json";
                 }
-                rhs.topic_meta_list.push_back(std::move(topic_meta));
+                rhs.topic_meta_list.push_back(std::move(topicMeta));
             }
         }
         return true;
@@ -93,144 +93,144 @@ EchoExtension::EchoExtension()
     SetExtensionLogger(&g_logger);
 }
 
-bool EchoExtension::OnInit(runtime::core::Engine* core_ptr)
+bool EchoExtension::OnInit(runtime::core::Engine* corePtr)
 {
-    YAML::Node extension_options_node = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
+    YAML::Node extensionOptionsNode = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
 
-    if (extension_options_node && !extension_options_node.IsNull()) {
-        options_ = extension_options_node.as<Options>();
+    if (extensionOptionsNode && !extensionOptionsNode.IsNull()) {
+        options_ = extensionOptionsNode.as<Options>();
         MW_TRACE("Load extension options.");
     }
 
     // type support
-    for (auto& type_support_pkg : options_.type_support_pkgs) {
+    for (auto& typeSupportPkg : options_.type_support_pkgs) {
         // check duplicate pkg
         auto finditr = std::find_if(options_.type_support_pkgs.begin(), options_.type_support_pkgs.end(),
-                                    [&type_support_pkg](const auto& op) {
-                                        if (&type_support_pkg == &op) {
+                                    [&typeSupportPkg](const auto& op) {
+                                        if (&typeSupportPkg == &op) {
                                             return false;
                                         }
-                                        return op.path == type_support_pkg.path;
+                                        return op.path == typeSupportPkg.path;
                                     });
-        MW_REQUIRE(finditr == options_.type_support_pkgs.end(), "Duplicate pkg path {}", type_support_pkg.path);
+        MW_REQUIRE(finditr == options_.type_support_pkgs.end(), "Duplicate pkg path {}", typeSupportPkg.path);
 
-        InitTypeSupport(type_support_pkg);
+        InitTypeSupport(typeSupportPkg);
     }
     MW_TRACE("Load {} pkg and {} type.", type_support_pkg_loader_vec_.size(), type_support_map_.size());
 
-    for (auto& topic_meta : options_.topic_meta_list) {
+    for (auto& topicMeta : options_.topic_meta_list) {
         // check msg type
-        auto finditr = type_support_map_.find(topic_meta.msg_type);
+        auto finditr = type_support_map_.find(topicMeta.msg_type);
         MW_REQUIRE(finditr != type_support_map_.end(), "Can not find type '{}' in any type support pkg!",
-                   topic_meta.msg_type);
+                   topicMeta.msg_type);
     }
 
     // check duplicate topic
-    for (auto& topic_meta_option : options_.topic_meta_list) {
-        runtime::core::util::TopicMetaKey key{.topic_name = topic_meta_option.topic_name,
-                                              .msg_type = topic_meta_option.msg_type};
+    for (auto& topicMetaOption : options_.topic_meta_list) {
+        runtime::core::util::TopicMetaKey key{.topic_name = topicMetaOption.topic_name,
+                                              .msg_type = topicMetaOption.msg_type};
 
         MW_REQUIRE(topic_meta_map_.find(key) == topic_meta_map_.end(),
-                   "Duplicate topic meta, topic name: {}, msg type: {}.", topic_meta_option.topic_name,
-                   topic_meta_option.msg_type);
+                   "Duplicate topic meta, topic name: {}, msg type: {}.", topicMetaOption.topic_name,
+                   topicMetaOption.msg_type);
 
-        TopicMeta topic_meta{
-            .topic_name = topic_meta_option.topic_name,
-            .msg_type = topic_meta_option.msg_type,
-            .echo_type = topic_meta_option.echo_type,
+        TopicMeta topicMeta{
+            .topic_name = topicMetaOption.topic_name,
+            .msg_type = topicMetaOption.msg_type,
+            .echo_type = topicMetaOption.echo_type,
         };
-        topic_meta_map_.emplace(key, topic_meta);
+        topic_meta_map_.emplace(key, topicMeta);
     }
 
     core_ptr_->RegisterHook(runtime::core::Before(runtime::core::Phase::kInitialize, runtime::core::Subsystem::kModule),
                             [this] { RegisterEchoTransport(); });
 
-    extension_options_node = options_;
-    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extension_options_node);
+    extensionOptionsNode = options_;
+    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extensionOptionsNode);
 
     return true;
 }
 
 void EchoExtension::InitTypeSupport(Options::TypeSupportPkg& options)
 {
-    auto loader_ptr = std::make_unique<ibmw::runtime::core::util::TypeSupportPkgLoader>();
-    loader_ptr->LoadTypeSupportPkg(options.path);
+    auto loaderPtr = std::make_unique<ibmw::runtime::core::util::TypeSupportPkgLoader>();
+    loaderPtr->LoadTypeSupportPkg(options.path);
 
-    options.path = loader_ptr->GetDynamicLib().GetLibFullPath();
+    options.path = loaderPtr->GetDynamicLib().GetLibFullPath();
 
-    auto type_support_array = loader_ptr->GetTypeSupportArray();
-    for (const auto* item : type_support_array) {
-        ibmw::util::TypeSupportRef type_support_ref(item);
-        auto type_name = type_support_ref.TypeName();
+    auto typeSupportArray = loaderPtr->GetTypeSupportArray();
+    for (const auto* item : typeSupportArray) {
+        ibmw::util::TypeSupportRef typeSupportRef(item);
+        auto typeName = typeSupportRef.TypeName();
 
         // check duplicate type
-        auto finditr = type_support_map_.find(type_name);
+        auto finditr = type_support_map_.find(typeName);
         if (finditr != type_support_map_.end()) {
-            MW_WARN("Duplicate msg type '{}' in {} and {}.", type_name, options.path, finditr->second.options.path);
+            MW_WARN("Duplicate msg type '{}' in {} and {}.", typeName, options.path, finditr->second.options.path);
             continue;
         }
 
         type_support_map_.emplace(
-            type_name, TypeSupportWrapper{
-                           .options = options, .type_support_ref = type_support_ref, .loader_ptr = loader_ptr.get()});
+            typeName,
+            TypeSupportWrapper{.options = options, .type_support_ref = typeSupportRef, .loader_ptr = loaderPtr.get()});
     }
-    type_support_pkg_loader_vec_.emplace_back(std::move(loader_ptr));
+    type_support_pkg_loader_vec_.emplace_back(std::move(loaderPtr));
 }
 
 void EchoExtension::RegisterEchoTransport()
 {
     using namespace ibmw::runtime::core::transport;
 
-    const auto& topic_meta_list = topic_meta_map_;
-    MW_TRACE("Echo extension has {} topics.", topic_meta_list.size());
+    const auto& topicMetaList = topic_meta_map_;
+    MW_TRACE("Echo extension has {} topics.", topicMetaList.size());
 
-    for (const auto& topic_meta_itr : topic_meta_list) {
-        const auto& topic_meta = topic_meta_itr.second;
+    for (const auto& topicMetaItr : topicMetaList) {
+        const auto& topicMeta = topicMetaItr.second;
 
-        auto finditr = type_support_map_.find(topic_meta.msg_type);
+        auto finditr = type_support_map_.find(topicMeta.msg_type);
         MW_REQUIRE(finditr != type_support_map_.end(), "Can not find type '{}' in any type support pkg!",
-                   topic_meta.msg_type);
+                   topicMeta.msg_type);
 
-        const auto& type_support_wrapper = finditr->second;
+        const auto& typeSupportWrapper = finditr->second;
 
-        MessageHandlerWrapper msg_handler;
-        msg_handler.info = TransportInfo{.msg_type = topic_meta.msg_type,
-                                         .topic_name = topic_meta.topic_name,
-                                         .pkg_path = type_support_wrapper.options.path,
-                                         .module_name = "core",
-                                         .msg_type_support_ref = type_support_wrapper.type_support_ref};
+        MessageHandlerWrapper msgHandler;
+        msgHandler.info = TransportInfo{.msg_type = topicMeta.msg_type,
+                                        .topic_name = topicMeta.topic_name,
+                                        .pkg_path = typeSupportWrapper.options.path,
+                                        .module_name = "core",
+                                        .msg_type_support_ref = typeSupportWrapper.type_support_ref};
 
-        msg_handler.require_cache_serialization_types.emplace(topic_meta.echo_type);
-        msg_handler.callback = [echo_type{topic_meta.echo_type}, this](MessageFrame& msg_wrapper,
-                                                                       std::function<void()>&& release_callback,
-                                                                       const internal::CallbackInvocationEnvelopeV1*) {
-            auto buffer_view_ptr = ibmw::runtime::core::transport::TrySerializeMsgWithCache(msg_wrapper, echo_type);
-            if (!buffer_view_ptr) [[unlikely]] {
-                MW_ERROR("Can not serialize msg type '{}' with echo type '{}'.", msg_wrapper.info.msg_type, echo_type);
-                release_callback();
+        msgHandler.require_cache_serialization_types.emplace(topicMeta.echo_type);
+        msgHandler.callback = [echoType{topicMeta.echo_type}, this](MessageFrame& msgWrapper,
+                                                                    std::function<void()>&& releaseCallback,
+                                                                    const internal::CallbackInvocationEnvelopeV1*) {
+            auto bufferViewPtr = ibmw::runtime::core::transport::TrySerializeMsgWithCache(msgWrapper, echoType);
+            if (!bufferViewPtr) [[unlikely]] {
+                MW_ERROR("Can not serialize msg type '{}' with echo type '{}'.", msgWrapper.info.msg_type, echoType);
+                releaseCallback();
                 return;
             }
-            std::string echo_str = buffer_view_ptr->JoinToString();
-            if (echo_type == "json") {
-                FormatJson(echo_str);
+            std::string echoStr = bufferViewPtr->JoinToString();
+            if (echoType == "json") {
+                FormatJson(echoStr);
             }
-            if (!echo_str.empty()) [[unlikely]] {
-                MW_INFO("\n---\n{}\n---\n", echo_str);
+            if (!echoStr.empty()) [[unlikely]] {
+                MW_INFO("\n---\n{}\n---\n", echoStr);
             }
-            release_callback();
+            releaseCallback();
         };
 
-        bool ret = core_ptr_->GetTransportBus().OnMessage(std::move(msg_handler));
+        bool ret = core_ptr_->GetTransportBus().OnMessage(std::move(msgHandler));
         MW_REQUIRE(ret, "Subscribe failed!");
     }
 }
 
-void EchoExtension::FormatJson(std::string& json_str)
+void EchoExtension::FormatJson(std::string& jsonStr)
 {
     Json::Value root;
-    bool success = Json::Reader().parse(json_str, root);
+    bool success = Json::Reader().parse(jsonStr, root);
     if (success) {
-        json_str = Json::StyledWriter().write(root);
+        jsonStr = Json::StyledWriter().write(root);
     } else [[unlikely]] {
         MW_WARN("Invalid json string, will keep original string.");
     }

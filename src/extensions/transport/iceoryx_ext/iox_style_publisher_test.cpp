@@ -126,36 +126,36 @@ TEST(IoxLeaseLimiter, DropsAtLimitAndAcceptsFutureSampleAfterRelease)
 
 TEST(IoxAcquiredPayload, ThrowingSetupReleasesPayloadLimiterAndActiveCallbackExactlyOnce)
 {
-    int payload_releases = 0;
-    int limiter_releases = 0;
-    int active_callback_completions = 0;
+    int payloadReleases = 0;
+    int limiterReleases = 0;
+    int activeCallbackCompletions = 0;
 
     internal::RunIoxAcquiredPayload(
         [&]() noexcept {
-            ++payload_releases;
-            ++limiter_releases;
+            ++payloadReleases;
+            ++limiterReleases;
         },
-        [&]() noexcept { ++active_callback_completions; }, [](bool&) { throw std::bad_alloc(); });
+        [&]() noexcept { ++activeCallbackCompletions; }, [](bool&) { throw std::bad_alloc(); });
 
-    EXPECT_EQ(payload_releases, 1);
-    EXPECT_EQ(limiter_releases, 1);
-    EXPECT_EQ(active_callback_completions, 1);
+    EXPECT_EQ(payloadReleases, 1);
+    EXPECT_EQ(limiterReleases, 1);
+    EXPECT_EQ(activeCallbackCompletions, 1);
 }
 
 TEST(IoxAcquiredPayload, TransferredReleaseTokenPreservesRetainedOwnershipAndCompletesCallback)
 {
     int releases = 0;
-    int active_callback_completions = 0;
+    int activeCallbackCompletions = 0;
     std::shared_ptr<IoxReleaseToken> retained;
 
-    internal::RunIoxAcquiredPayload([&]() noexcept { ++releases; }, [&]() noexcept { ++active_callback_completions; },
-                                    [&](bool& release_on_exit) {
+    internal::RunIoxAcquiredPayload([&]() noexcept { ++releases; }, [&]() noexcept { ++activeCallbackCompletions; },
+                                    [&](bool& releaseOnExit) {
                                         retained = std::make_shared<IoxReleaseToken>([&]() noexcept { ++releases; });
-                                        release_on_exit = false;
+                                        releaseOnExit = false;
                                     });
 
     EXPECT_EQ(releases, 0);
-    EXPECT_EQ(active_callback_completions, 1);
+    EXPECT_EQ(activeCallbackCompletions, 1);
     retained->Release();
     retained.reset();
     EXPECT_EQ(releases, 1);
@@ -164,17 +164,17 @@ TEST(IoxAcquiredPayload, TransferredReleaseTokenPreservesRetainedOwnershipAndCom
 TEST(IoxAcquiredPayload, ThrowingAfterTokenTransferReleasesAndCompletesExactlyOnce)
 {
     int releases = 0;
-    int active_callback_completions = 0;
+    int activeCallbackCompletions = 0;
 
-    internal::RunIoxAcquiredPayload([&]() noexcept { ++releases; }, [&]() noexcept { ++active_callback_completions; },
-                                    [&](bool& release_on_exit) {
+    internal::RunIoxAcquiredPayload([&]() noexcept { ++releases; }, [&]() noexcept { ++activeCallbackCompletions; },
+                                    [&](bool& releaseOnExit) {
                                         auto token = std::make_shared<IoxReleaseToken>([&]() noexcept { ++releases; });
-                                        release_on_exit = false;
+                                        releaseOnExit = false;
                                         throw std::bad_alloc();
                                     });
 
     EXPECT_EQ(releases, 1);
-    EXPECT_EQ(active_callback_completions, 1);
+    EXPECT_EQ(activeCallbackCompletions, 1);
 }
 
 TEST(IoxRawLoanRequest, PreservesExactPayloadSizeAndAlignment)
@@ -194,16 +194,16 @@ TEST(IoxAsyncStop, RequestIsNonBlockingRunsActionOnWorkerAndCloseCompletes)
     std::promise<void> unblock;
     auto gate = unblock.get_future().share();
     std::atomic_int calls{0};
-    std::thread::id action_thread;
-    const auto request_thread = std::this_thread::get_id();
+    std::thread::id actionThread;
+    const auto requestThread = std::this_thread::get_id();
     IoxAsyncStop stop([&] {
-        action_thread = std::this_thread::get_id();
+        actionThread = std::this_thread::get_id();
         ++calls;
         gate.wait();
     });
-    const auto request_begin = std::chrono::steady_clock::now();
+    const auto requestBegin = std::chrono::steady_clock::now();
     stop.Request();
-    EXPECT_LT(std::chrono::steady_clock::now() - request_begin, std::chrono::milliseconds(100));
+    EXPECT_LT(std::chrono::steady_clock::now() - requestBegin, std::chrono::milliseconds(100));
     stop.Request();
 
     const auto begin = std::chrono::steady_clock::now();
@@ -213,7 +213,7 @@ TEST(IoxAsyncStop, RequestIsNonBlockingRunsActionOnWorkerAndCloseCompletes)
     unblock.set_value();
     EXPECT_TRUE(stop.Close(std::chrono::seconds(1)));
     EXPECT_TRUE(stop.Close(std::chrono::milliseconds(0)));
-    EXPECT_NE(action_thread, request_thread);
+    EXPECT_NE(actionThread, requestThread);
 }
 
 TEST(IoxAsyncStop, CallbackCloseReturnsPromptly)
@@ -238,45 +238,44 @@ TEST(IoxAsyncStop, DestructorWithoutRequestStopsAndJoinsWorker)
 TEST(IoxAsyncStop, ActionCanDestroyOwnerOnWorkerAndFinishSafely)
 {
     struct StateDestructionProbe {
-        explicit StateDestructionProbe(std::promise<void>* destroyed_promise) : destroyed_promise(destroyed_promise) {}
+        explicit StateDestructionProbe(std::promise<void>* destroyedPromise) : destroyed_promise(destroyedPromise) {}
         ~StateDestructionProbe() { destroyed_promise->set_value(); }
 
         std::promise<void>* destroyed_promise;
     };
 
-    std::promise<void> action_started_promise;
-    auto action_started = action_started_promise.get_future();
-    std::promise<void> allow_destroy_promise;
-    auto allow_destroy = allow_destroy_promise.get_future().share();
-    std::promise<void> action_finished_promise;
-    auto action_finished = action_finished_promise.get_future();
-    std::promise<void> state_destroyed_promise;
-    auto state_destroyed = state_destroyed_promise.get_future();
+    std::promise<void> actionStartedPromise;
+    auto actionStarted = actionStartedPromise.get_future();
+    std::promise<void> allowDestroyPromise;
+    auto allowDestroy = allowDestroyPromise.get_future().share();
+    std::promise<void> actionFinishedPromise;
+    auto actionFinished = actionFinishedPromise.get_future();
+    std::promise<void> stateDestroyedPromise;
+    auto stateDestroyed = stateDestroyedPromise.get_future();
     std::unique_ptr<IoxAsyncStop> stop;
 
-    stop =
-        std::make_unique<IoxAsyncStop>([&, probe = std::make_shared<StateDestructionProbe>(&state_destroyed_promise)] {
-            (void)probe;
-            action_started_promise.set_value();
-            allow_destroy.wait();
-            stop.reset();
-            action_finished_promise.set_value();
-        });
+    stop = std::make_unique<IoxAsyncStop>([&, probe = std::make_shared<StateDestructionProbe>(&stateDestroyedPromise)] {
+        (void)probe;
+        actionStartedPromise.set_value();
+        allowDestroy.wait();
+        stop.reset();
+        actionFinishedPromise.set_value();
+    });
     stop->Request();
-    const auto action_started_status = action_started.wait_for(std::chrono::seconds(1));
-    EXPECT_EQ(action_started_status, std::future_status::ready);
-    allow_destroy_promise.set_value();
+    const auto actionStartedStatus = actionStarted.wait_for(std::chrono::seconds(1));
+    EXPECT_EQ(actionStartedStatus, std::future_status::ready);
+    allowDestroyPromise.set_value();
 
-    const auto action_finished_status = action_finished.wait_for(std::chrono::seconds(1));
-    EXPECT_EQ(action_finished_status, std::future_status::ready);
-    if (action_finished_status == std::future_status::timeout) {
-        action_finished.wait();
+    const auto actionFinishedStatus = actionFinished.wait_for(std::chrono::seconds(1));
+    EXPECT_EQ(actionFinishedStatus, std::future_status::ready);
+    if (actionFinishedStatus == std::future_status::timeout) {
+        actionFinished.wait();
     }
 
-    const auto state_destroyed_status = state_destroyed.wait_for(std::chrono::seconds(1));
-    EXPECT_EQ(state_destroyed_status, std::future_status::ready);
-    if (state_destroyed_status == std::future_status::timeout) {
-        state_destroyed.wait();
+    const auto stateDestroyedStatus = stateDestroyed.wait_for(std::chrono::seconds(1));
+    EXPECT_EQ(stateDestroyedStatus, std::future_status::ready);
+    if (stateDestroyedStatus == std::future_status::timeout) {
+        stateDestroyed.wait();
     }
     EXPECT_EQ(stop, nullptr);
 }
@@ -301,66 +300,66 @@ TEST(IoxSubscriptionRegistry, RollbackAllowsRetry)
 
 TEST(IoxAsyncStop, DetachAndQuiescenceFinishBeforeDeregister)
 {
-    std::promise<void> detach_complete_promise;
-    auto detach_complete = detach_complete_promise.get_future().share();
-    std::promise<void> callback_quiescent_promise;
-    auto callback_quiescent = callback_quiescent_promise.get_future().share();
-    std::promise<void> deregistered_promise;
-    auto deregistered = deregistered_promise.get_future().share();
+    std::promise<void> detachCompletePromise;
+    auto detachComplete = detachCompletePromise.get_future().share();
+    std::promise<void> callbackQuiescentPromise;
+    auto callbackQuiescent = callbackQuiescentPromise.get_future().share();
+    std::promise<void> deregisteredPromise;
+    auto deregistered = deregisteredPromise.get_future().share();
     IoxAsyncStop stop([&] {
-        detach_complete_promise.set_value();
-        callback_quiescent.wait();
-        EXPECT_EQ(detach_complete.wait_for(std::chrono::seconds(0)), std::future_status::ready);
-        deregistered_promise.set_value();
+        detachCompletePromise.set_value();
+        callbackQuiescent.wait();
+        EXPECT_EQ(detachComplete.wait_for(std::chrono::seconds(0)), std::future_status::ready);
+        deregisteredPromise.set_value();
     });
 
     stop.Request();
-    const auto detach_status = detach_complete.wait_for(std::chrono::seconds(1));
-    EXPECT_EQ(detach_status, std::future_status::ready);
+    const auto detachStatus = detachComplete.wait_for(std::chrono::seconds(1));
+    EXPECT_EQ(detachStatus, std::future_status::ready);
     EXPECT_EQ(deregistered.wait_for(std::chrono::seconds(0)), std::future_status::timeout);
-    callback_quiescent_promise.set_value();
+    callbackQuiescentPromise.set_value();
     EXPECT_TRUE(stop.Close(std::chrono::seconds(1)));
     EXPECT_EQ(deregistered.wait_for(std::chrono::seconds(0)), std::future_status::ready);
 }
 
 TEST(IoxSubscriptionTeardown, FailedWaitsRetainStateUntilEveryGateIsQuiescent)
 {
-    IoxNotificationGate callback_gate;
-    ASSERT_TRUE(callback_gate.TryEnter());
-    std::promise<void> subscription_quiescent_promise;
-    auto subscription_quiescent = subscription_quiescent_promise.get_future().share();
-    std::promise<void> detached_promise;
-    auto detached = detached_promise.get_future();
-    std::promise<void> cleaned_promise;
-    auto cleaned = cleaned_promise.get_future();
-    std::atomic_size_t callback_waits{0};
-    std::atomic_size_t subscription_waits{0};
+    IoxNotificationGate callbackGate;
+    ASSERT_TRUE(callbackGate.TryEnter());
+    std::promise<void> subscriptionQuiescentPromise;
+    auto subscriptionQuiescent = subscriptionQuiescentPromise.get_future().share();
+    std::promise<void> detachedPromise;
+    auto detached = detachedPromise.get_future();
+    std::promise<void> cleanedPromise;
+    auto cleaned = cleanedPromise.get_future();
+    std::atomic_size_t callbackWaits{0};
+    std::atomic_size_t subscriptionWaits{0};
 
     auto teardown = std::async(std::launch::async, [&] {
-        internal::RunIoxSubscriptionTeardown([&] { callback_gate.Close(); }, [&] { detached_promise.set_value(); },
+        internal::RunIoxSubscriptionTeardown([&] { callbackGate.Close(); }, [&] { detachedPromise.set_value(); },
                                              [&] {
-                                                 ++callback_waits;
-                                                 return callback_gate.WaitForQuiescence(std::chrono::milliseconds(5));
+                                                 ++callbackWaits;
+                                                 return callbackGate.WaitForQuiescence(std::chrono::milliseconds(5));
                                              },
                                              [&] {
-                                                 ++subscription_waits;
-                                                 return subscription_quiescent.wait_for(std::chrono::milliseconds(5)) ==
+                                                 ++subscriptionWaits;
+                                                 return subscriptionQuiescent.wait_for(std::chrono::milliseconds(5)) ==
                                                         std::future_status::ready;
                                              },
-                                             [&] { cleaned_promise.set_value(); });
+                                             [&] { cleanedPromise.set_value(); });
     });
 
     ASSERT_EQ(detached.wait_for(std::chrono::seconds(1)), std::future_status::ready);
-    while (callback_waits.load() < 2) {
+    while (callbackWaits.load() < 2) {
         std::this_thread::yield();
     }
     EXPECT_EQ(cleaned.wait_for(std::chrono::milliseconds(0)), std::future_status::timeout);
-    callback_gate.Exit();
-    while (subscription_waits.load() < 2) {
+    callbackGate.Exit();
+    while (subscriptionWaits.load() < 2) {
         std::this_thread::yield();
     }
     EXPECT_EQ(cleaned.wait_for(std::chrono::milliseconds(0)), std::future_status::timeout);
-    subscription_quiescent_promise.set_value();
+    subscriptionQuiescentPromise.set_value();
     EXPECT_EQ(cleaned.wait_for(std::chrono::seconds(1)), std::future_status::ready);
     teardown.get();
 }
@@ -416,8 +415,8 @@ TEST(IoxNotificationGate, WaitReturnAllowsImmediateDestructionAfterLastExit)
         ASSERT_TRUE(gate->TryEnter());
         gate->Close();
 
-        auto* const exiting_gate = gate.get();
-        std::thread exit([exiting_gate] { exiting_gate->Exit(); });
+        auto* const exitingGate = gate.get();
+        std::thread exit([exitingGate] { exitingGate->Exit(); });
         ASSERT_TRUE(gate->WaitForQuiescence(std::chrono::seconds(1)));
         gate.reset();
         exit.join();
@@ -564,46 +563,46 @@ TEST(CtxMetaHeader, EncodeThenDecodeRoundTrip)
         {"src", "node-A"},
     };
     std::string_view sertype = "cdr";
-    size_t header_size = IceoryxTransportDriver::ComputeCtxMetaHeaderSize(sertype, kv);
-    ASSERT_GT(header_size, 0u);
+    size_t headerSize = IceoryxTransportDriver::ComputeCtxMetaHeaderSize(sertype, kv);
+    ASSERT_GT(headerSize, 0u);
 
     // Allocate buffer with extra room for a fake user payload.
     constexpr size_t kPayload = 16;
-    std::vector<char> buffer(header_size + kPayload, '\0');
+    std::vector<char> buffer(headerSize + kPayload, '\0');
     uint32_t total = static_cast<uint32_t>(buffer.size());
 
     size_t written = IceoryxTransportDriver::EncodeCtxMetaHeader(buffer.data(), buffer.size(), total, sertype, kv);
-    ASSERT_EQ(written, header_size);
+    ASSERT_EQ(written, headerSize);
 
     // Fill payload region with a marker so we can check the offset is right.
-    std::memset(buffer.data() + header_size, 0xAB, kPayload);
+    std::memset(buffer.data() + headerSize, 0xAB, kPayload);
 
     // Decode using the same primitives the receiver uses.
     namespace util = ibmw::common::util;
-    uint32_t pkg_size = util::GetUint32FromBuf(buffer.data());
-    EXPECT_EQ(pkg_size, total);
+    uint32_t pkgSize = util::GetUint32FromBuf(buffer.data());
+    EXPECT_EQ(pkgSize, total);
 
-    util::ConstBufferOperator buf_oper(buffer.data() + 4, pkg_size - 4);
-    std::string serialization_type(buf_oper.GetString(util::BufferLenType::kUInt8));
-    EXPECT_EQ(serialization_type, "cdr");
+    util::ConstBufferOperator bufOper(buffer.data() + 4, pkgSize - 4);
+    std::string serializationType(bufOper.GetString(util::BufferLenType::kUInt8));
+    EXPECT_EQ(serializationType, "cdr");
 
-    size_t ctx_num = buf_oper.GetUint8();
-    EXPECT_EQ(ctx_num, kv.size());
+    size_t ctxNum = bufOper.GetUint8();
+    EXPECT_EQ(ctxNum, kv.size());
 
-    std::unordered_map<std::string, std::string> decoded_kv;
-    for (size_t ii = 0; ii < ctx_num; ++ii) {
-        auto k = buf_oper.GetString(util::BufferLenType::kUInt16);
-        auto v = buf_oper.GetString(util::BufferLenType::kUInt16);
-        decoded_kv.emplace(std::string(k), std::string(v));
+    std::unordered_map<std::string, std::string> decodedKv;
+    for (size_t ii = 0; ii < ctxNum; ++ii) {
+        auto k = bufOper.GetString(util::BufferLenType::kUInt16);
+        auto v = bufOper.GetString(util::BufferLenType::kUInt16);
+        decodedKv.emplace(std::string(k), std::string(v));
     }
-    EXPECT_EQ(decoded_kv.size(), kv.size());
+    EXPECT_EQ(decodedKv.size(), kv.size());
     for (const auto& [k, v] : kv) {
-        auto it = decoded_kv.find(std::string(k));
-        ASSERT_NE(it, decoded_kv.end()) << "missing key " << k;
+        auto it = decodedKv.find(std::string(k));
+        ASSERT_NE(it, decodedKv.end()) << "missing key " << k;
         EXPECT_EQ(it->second, std::string(v));
     }
 
-    auto remaining = buf_oper.GetRemainingBuffer();
+    auto remaining = bufOper.GetRemainingBuffer();
     ASSERT_EQ(remaining.size(), kPayload);
     for (char b : remaining) {
         EXPECT_EQ(static_cast<unsigned char>(b), 0xAB);
@@ -635,20 +634,20 @@ TEST(IoxCtxMetaLoanedBuffer, EmptyIsInvalid)
 
 TEST(IoxCtxMetaLoanedBuffer, ExtractForPublishClearsState)
 {
-    std::byte stack_buf[32] = {};
+    std::byte stackBuf[32] = {};
     runtime::core::transport::LoanedSampleHandle handle;
-    handle.user_payload_ptr = stack_buf;
-    handle.user_payload_size = sizeof(stack_buf);
+    handle.user_payload_ptr = stackBuf;
+    handle.user_payload_size = sizeof(stackBuf);
     handle.mode = runtime::core::transport::LoanMode::kCtxMetaThenPayload;
     handle.driver_token = reinterpret_cast<void*>(0xCAFEBABE);
 
     IoxCtxMetaLoanedBuffer b(reinterpret_cast<IceoryxTransportDriver*>(0x1), handle);
     EXPECT_TRUE(b.is_valid());
-    EXPECT_EQ(b.data(), stack_buf);
-    EXPECT_EQ(b.size(), sizeof(stack_buf));
+    EXPECT_EQ(b.data(), stackBuf);
+    EXPECT_EQ(b.size(), sizeof(stackBuf));
 
     auto extracted = b.ExtractForPublish();
-    EXPECT_EQ(extracted.user_payload_ptr, stack_buf);
+    EXPECT_EQ(extracted.user_payload_ptr, stackBuf);
     EXPECT_EQ(extracted.driver_token, reinterpret_cast<void*>(0xCAFEBABE));
     EXPECT_EQ(extracted.mode, runtime::core::transport::LoanMode::kCtxMetaThenPayload);
     EXPECT_FALSE(b.is_valid()); // destructor must not deref 0x1
@@ -679,20 +678,20 @@ TEST(IoxRawLoanedSample, EmptyIsInvalid)
 
 TEST(IoxRawLoanedSample, ExtractForPublishClearsState)
 {
-    std::byte stack_buf[64] = {};
+    std::byte stackBuf[64] = {};
     runtime::core::transport::LoanedSampleHandle handle;
-    handle.user_payload_ptr = stack_buf;
-    handle.user_payload_size = sizeof(stack_buf);
+    handle.user_payload_ptr = stackBuf;
+    handle.user_payload_size = sizeof(stackBuf);
     handle.mode = runtime::core::transport::LoanMode::kPodOnly;
     handle.driver_token = reinterpret_cast<void*>(0xFEEDFACE);
 
     IoxLoanedSample<std::byte> s(reinterpret_cast<IceoryxTransportDriver*>(0x1), handle);
     EXPECT_TRUE(s.is_valid());
-    EXPECT_EQ(s.get(), stack_buf);
+    EXPECT_EQ(s.get(), stackBuf);
 
     auto extracted = s.ExtractForPublish();
-    EXPECT_EQ(extracted.user_payload_ptr, stack_buf);
-    EXPECT_EQ(extracted.user_payload_size, sizeof(stack_buf));
+    EXPECT_EQ(extracted.user_payload_ptr, stackBuf);
+    EXPECT_EQ(extracted.user_payload_size, sizeof(stackBuf));
     EXPECT_EQ(extracted.driver_token, reinterpret_cast<void*>(0xFEEDFACE));
     EXPECT_FALSE(s.is_valid()); // destructor must not deref 0x1
 }
@@ -703,7 +702,7 @@ TEST(IoxRawLoanedSample, ExtractForPublishClearsState)
 TEST(IoxRawPodPublisher, NullDriverFactoryReturnsNullAndSubscriberFails)
 {
     auto pub = CreateRawPodPublisher(/*driver=*/nullptr, "/raw/topic", "RawBytes",
-                                     /*initial_size_hint=*/4096);
+                                     /*initialSizeHint=*/4096);
     EXPECT_EQ(pub, nullptr);
 
     bool ok = RegisterRawPodSubscriber(/*driver=*/nullptr, "/raw/topic", "RawBytes", [](const void*, size_t) {});

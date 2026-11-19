@@ -59,28 +59,28 @@ inline void ApplyStatusEndpointQos(eprosima::fastdds::dds::DataWriterQos& qos)
     ibmw::internal::ros2_action_dds::ApplyStatusEndpointQos(qos);
 }
 
-inline action_rtps::WriteParams MakeServiceRequestWriteParams(const action_rtps::GUID_t& reply_reader_guid,
+inline action_rtps::WriteParams MakeServiceRequestWriteParams(const action_rtps::GUID_t& replyReaderGuid,
                                                               uint32_t sequence)
 {
-    return ibmw::internal::ros2_action_dds::MakeServiceRequestWriteParams(reply_reader_guid, sequence);
+    return ibmw::internal::ros2_action_dds::MakeServiceRequestWriteParams(replyReaderGuid, sequence);
 }
 
 inline action_rtps::SampleIdentity MakeCanonicalServiceRequestIdentity(
-    const eprosima::fastdds::dds::SampleInfo& sample_info)
+    const eprosima::fastdds::dds::SampleInfo& sampleInfo)
 {
-    return ibmw::internal::ros2_action_dds::MakeCanonicalServiceRequestIdentity(sample_info);
+    return ibmw::internal::ros2_action_dds::MakeCanonicalServiceRequestIdentity(sampleInfo);
 }
 
 inline action_rtps::WriteParams MakeServiceResponseWriteParams(
-    const action_rtps::SampleIdentity& canonical_request_identity)
+    const action_rtps::SampleIdentity& canonicalRequestIdentity)
 {
-    return ibmw::internal::ros2_action_dds::MakeServiceResponseWriteParams(canonical_request_identity);
+    return ibmw::internal::ros2_action_dds::MakeServiceResponseWriteParams(canonicalRequestIdentity);
 }
 
-inline bool ServiceReplyMatchesRequest(const action_rtps::SampleIdentity& related_sample_identity,
-                                       const action_rtps::GUID_t& reply_reader_guid, uint32_t sequence)
+inline bool ServiceReplyMatchesRequest(const action_rtps::SampleIdentity& relatedSampleIdentity,
+                                       const action_rtps::GUID_t& replyReaderGuid, uint32_t sequence)
 {
-    return ibmw::internal::ros2_action_dds::ServiceReplyMatchesRequest(related_sample_identity, reply_reader_guid,
+    return ibmw::internal::ros2_action_dds::ServiceReplyMatchesRequest(relatedSampleIdentity, replyReaderGuid,
                                                                        sequence);
 }
 

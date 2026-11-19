@@ -252,7 +252,7 @@ private:
 // without adding allocator noise to the measured hot path.
 class BoundedOwnedPayloadQueue {
 public:
-    BoundedOwnedPayloadQueue(size_t depth, size_t payload_bytes) : payload_bytes_(payload_bytes), slots_(depth)
+    BoundedOwnedPayloadQueue(size_t depth, size_t payloadBytes) : payload_bytes_(payloadBytes), slots_(depth)
     {
         for (auto& slot : slots_) {
             slot.resize(payload_bytes_);
@@ -288,17 +288,17 @@ private:
 
 class DispatcherFixture {
 public:
-    DispatcherFixture(Mode mode, size_t queue_depth, size_t payload_bytes)
-        : mode_(mode), owned_queue_(queue_depth, payload_bytes)
+    DispatcherFixture(Mode mode, size_t queueDepth, size_t payloadBytes)
+        : mode_(mode), owned_queue_(queueDepth, payloadBytes)
     {
         // Suppress the per-message trace logger in the benchmark hot path.  The
         // dispatcher still executes the same production code; only its diagnostic
         // sink is replaced so logging I/O cannot dominate latency samples.
-        const auto quiet_logger = std::make_shared<ibmw::common::util::LoggerWrapper>(ibmw::common::util::LoggerWrapper{
+        const auto quietLogger = std::make_shared<ibmw::common::util::LoggerWrapper>(ibmw::common::util::LoggerWrapper{
             .get_log_level_func = []() -> uint32_t { return ibmw::common::util::kLogLevelFatal + 1u; },
             .log_func = [](uint32_t, uint32_t, const char*, const char*, const char*, size_t) {}});
-        catalog_.SetLogger(quiet_logger);
-        dispatcher_.SetLogger(quiet_logger);
+        catalog_.SetLogger(quietLogger);
+        dispatcher_.SetLogger(quietLogger);
         dispatcher_.SetTransportCatalog(&catalog_);
         dispatcher_.SetPublishFrameworkAsyncTransportFilterBus(&filters_);
         dispatcher_.SetPubTopicsDriversRules({{".*", {"publish-tap-bench"}}});
@@ -423,11 +423,11 @@ int main(int argc, char** argv)
 {
     using namespace ibmw::samples::transport_benchmark::publish_tap;
     Options options;
-    const ParseResult parse_result = ParseOptions(argc, argv, &options);
-    if (parse_result == ParseResult::kHelp) {
+    const ParseResult parseResult = ParseOptions(argc, argv, &options);
+    if (parseResult == ParseResult::kHelp) {
         return 0;
     }
-    if (parse_result == ParseResult::kError) {
+    if (parseResult == ParseResult::kError) {
         return EXIT_CODE_USAGE;
     }
 

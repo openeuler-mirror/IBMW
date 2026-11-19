@@ -30,27 +30,27 @@
 
 namespace ibmw::runtime::core::util {
 
-void SetNameForCurrentThread(std::string_view thread_name)
+void SetNameForCurrentThread(std::string_view threadName)
 {
     // Linux limits thread names to 15 characters; longer names keep the first 8
     // and the last 5 characters around "..".
-    constexpr size_t MAX_THREAD_NAME_LENGTH = 15;
-    constexpr size_t THREAD_NAME_PREFIX_LENGTH = 8;
-    constexpr size_t THREAD_NAME_SUFFIX_LENGTH = 5;
-    std::string name(thread_name);
+    constexpr size_t maxThreadNameLength = 15;
+    constexpr size_t threadNamePrefixLength = 8;
+    constexpr size_t threadNameSuffixLength = 5;
+    std::string name(threadName);
 
-    if (name.size() < MAX_THREAD_NAME_LENGTH) {
+    if (name.size() < maxThreadNameLength) {
         pthread_setname_np(pthread_self(), name.data());
     } else {
-        std::string real_name = name.substr(0, THREAD_NAME_PREFIX_LENGTH) + ".." +
-                                name.substr(name.size() - THREAD_NAME_SUFFIX_LENGTH, name.size());
-        pthread_setname_np(pthread_self(), real_name.c_str());
+        std::string realName = name.substr(0, threadNamePrefixLength) + ".." +
+                               name.substr(name.size() - threadNameSuffixLength, name.size());
+        pthread_setname_np(pthread_self(), realName.c_str());
     }
 }
 
-void BindCpuForCurrentThread(const std::vector<uint32_t>& cpu_set)
+void BindCpuForCurrentThread(const std::vector<uint32_t>& cpuSet)
 {
-    if (cpu_set.empty()) {
+    if (cpuSet.empty()) {
         return;
     }
 
@@ -60,17 +60,17 @@ void BindCpuForCurrentThread(const std::vector<uint32_t>& cpu_set)
         const uint32_t count = std::thread::hardware_concurrency();
         return (count == 0 || count > CPU_SETSIZE) ? static_cast<uint32_t>(CPU_SETSIZE) : count;
     }();
-    for (auto cpu_idx : cpu_set) {
-        if (cpu_idx >= kMaxCpuIdx) {
+    for (auto cpuIdx : cpuSet) {
+        if (cpuIdx >= kMaxCpuIdx) {
             throw ibmw::common::util::IbmwException(
-                ::ibmw_fmt::format("Invalid cpu index '{}', max cpu idx is '{}'.", cpu_idx, kMaxCpuIdx));
+                ::ibmw_fmt::format("Invalid cpu index '{}', max cpu idx is '{}'.", cpuIdx, kMaxCpuIdx));
         }
     }
 
     cpu_set_t cpuset;
     CPU_ZERO(&cpuset);
-    for (auto cpu_idx : cpu_set) {
-        CPU_SET(cpu_idx, &cpuset);
+    for (auto cpuIdx : cpuSet) {
+        CPU_SET(cpuIdx, &cpuset);
     }
 
 #if defined(__GLIBC__)
@@ -108,33 +108,33 @@ void SetCpuSchedForCurrentThread(std::string_view sched)
         if (pos == std::string_view::npos || pos == sched.size() - 1) {
             throw ibmw::common::util::IbmwException(::ibmw_fmt::format("Invalid sched parm '{}'", sched));
         }
-        auto sched_policy_str = sched.substr(0, pos);
+        auto schedPolicyStr = sched.substr(0, pos);
 
         int policy = 0;
 
-        if (sched_policy_str == "SCHED_FIFO") {
+        if (schedPolicyStr == "SCHED_FIFO") {
             policy = SCHED_FIFO;
-        } else if (sched_policy_str == "SCHED_RR") {
+        } else if (schedPolicyStr == "SCHED_RR") {
             policy = SCHED_RR;
         } else {
             throw ibmw::common::util::IbmwException(::ibmw_fmt::format("Invalid sched parm '{}'", sched));
         }
 
-        int priority_max = sched_get_priority_max(policy);
-        int priority_min = sched_get_priority_min(policy);
+        int priorityMax = sched_get_priority_max(policy);
+        int priorityMin = sched_get_priority_min(policy);
 
         struct sched_param param;
-        auto sched_priority_str = sched.substr(pos + 1);
-        const auto* priority_end = sched_priority_str.data() + sched_priority_str.size();
-        const auto [parsed_end, parse_error] =
-            std::from_chars(sched_priority_str.data(), priority_end, param.sched_priority);
-        if (parse_error != std::errc() || parsed_end != priority_end) {
+        auto schedPriorityStr = sched.substr(pos + 1);
+        const auto* priorityEnd = schedPriorityStr.data() + schedPriorityStr.size();
+        const auto [parsedEnd, parseError] =
+            std::from_chars(schedPriorityStr.data(), priorityEnd, param.sched_priority);
+        if (parseError != std::errc() || parsedEnd != priorityEnd) {
             throw ibmw::common::util::IbmwException(::ibmw_fmt::format(
-                "Invalid sched priority '{}', required range {}~{}", sched_priority_str, priority_min, priority_max));
+                "Invalid sched priority '{}', required range {}~{}", schedPriorityStr, priorityMin, priorityMax));
         }
-        if (param.sched_priority < priority_min || param.sched_priority > priority_max) {
+        if (param.sched_priority < priorityMin || param.sched_priority > priorityMax) {
             throw ibmw::common::util::IbmwException(::ibmw_fmt::format(
-                "Invalid sched priority '{}', required range {}~{}", param.sched_priority, priority_min, priority_max));
+                "Invalid sched priority '{}', required range {}~{}", param.sched_priority, priorityMin, priorityMax));
         }
 
         int ret = pthread_setschedparam(pthread_self(), policy, &param);
@@ -143,17 +143,17 @@ void SetCpuSchedForCurrentThread(std::string_view sched)
                 ::ibmw_fmt::format("Call 'pthread_setschedparam' get error, ret code '{}'", ret));
         }
 
-        int check_policy = 0;
-        struct sched_param check_param;
-        ret = pthread_getschedparam(pthread_self(), &check_policy, &check_param);
+        int checkPolicy = 0;
+        struct sched_param checkParam;
+        ret = pthread_getschedparam(pthread_self(), &checkPolicy, &checkParam);
         if (ret) {
             throw ibmw::common::util::IbmwException(
                 ::ibmw_fmt::format("Call 'pthread_getschedparam' get error, ret code '{}'", ret));
         }
-        if (check_policy != policy || check_param.sched_priority != param.sched_priority) {
+        if (checkPolicy != policy || checkParam.sched_priority != param.sched_priority) {
             throw ibmw::common::util::IbmwException(::ibmw_fmt::format("Set sched failed, want '{}:{}', actual '{}:{}'",
-                                                                       policy, param.sched_priority, check_policy,
-                                                                       check_param.sched_priority));
+                                                                       policy, param.sched_priority, checkPolicy,
+                                                                       checkParam.sched_priority));
         }
     }
 }

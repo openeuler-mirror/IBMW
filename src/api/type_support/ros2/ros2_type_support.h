@@ -80,20 +80,20 @@ public:
     /**
      * @brief Constructor
      *
-     * @param type_name DDS type name (e.g., "std_msgs::msg::dds_::String_")
-     * @param is_plain Whether this is a plain type (fixed size, no dynamic fields)
+     * @param typeName DDS type name (e.g., "std_msgs::msg::dds_::String_")
+     * @param isPlain Whether this is a plain type (fixed size, no dynamic fields)
      */
-    explicit ROS2TypeSupport(const std::string& type_name, bool is_plain = false) : is_plain_(is_plain)
+    explicit ROS2TypeSupport(const std::string& typeName, bool isPlain = false) : is_plain_(isPlain)
     {
-        const uint32_t serialized_type_size = CalculateMaxSerializedSize();
-        const uint32_t type_size = serialized_type_size != 0 ? serialized_type_size : kDynamicSerializedTypeSize;
+        const uint32_t serializedTypeSize = CalculateMaxSerializedSize();
+        const uint32_t typeSize = serializedTypeSize != 0 ? serializedTypeSize : kDynamicSerializedTypeSize;
 #if IBMW_ROS2_HAS_MODERN_FASTDDS
-        set_name(type_name);
-        max_serialized_type_size = type_size;
+        set_name(typeName);
+        max_serialized_type_size = typeSize;
         is_compute_key_provided = false;
 #else
-        setName(type_name.c_str());
-        m_typeSize = type_size;
+        setName(typeName.c_str());
+        m_typeSize = typeSize;
 
         m_isGetKeyDefined = false;
 #endif
@@ -103,9 +103,9 @@ public:
 
 #if IBMW_ROS2_HAS_MODERN_FASTDDS
     bool serialize(const void* const data, rtps_compat::SerializedPayload_t& payload,
-                   eprosima::fastdds::dds::DataRepresentationId_t data_representation) override
+                   eprosima::fastdds::dds::DataRepresentationId_t dataRepresentation) override
     {
-        static_cast<void>(data_representation);
+        static_cast<void>(dataRepresentation);
         auto* msg = static_cast<const ROS2MsgType*>(data);
         return ROS2CdrSerializer::Serialize(*msg, &payload);
     }
@@ -117,9 +117,9 @@ public:
     }
 
     uint32_t calculate_serialized_size(const void* const data,
-                                       eprosima::fastdds::dds::DataRepresentationId_t data_representation) override
+                                       eprosima::fastdds::dds::DataRepresentationId_t dataRepresentation) override
     {
-        static_cast<void>(data_representation);
+        static_cast<void>(dataRepresentation);
         const auto* msg = static_cast<const ROS2MsgType*>(data);
         return ROS2CdrSerializer::EstimateSize(*msg);
     }
@@ -129,13 +129,13 @@ public:
     void delete_data(void* data) override { delete static_cast<ROS2MsgType*>(data); }
 
     bool compute_key(rtps_compat::SerializedPayload_t& /*payload*/, rtps_compat::InstanceHandle_t& /*ihandle*/,
-                     bool /*force_md5*/ = false) override
+                     bool /*forceMd5*/ = false) override
     {
         return false;
     }
 
     bool compute_key(const void* const /*data*/, rtps_compat::InstanceHandle_t& /*ihandle*/,
-                     bool /*force_md5*/ = false) override
+                     bool /*forceMd5*/ = false) override
     {
         return false;
     }
@@ -167,7 +167,7 @@ public:
 
     // ========== Key support (ROS2 typically does not use keys) ==========
 
-    bool getKey(void* /*data*/, rtps_compat::InstanceHandle_t* /*ihandle*/, bool /*force_md5*/ = false) override
+    bool getKey(void* /*data*/, rtps_compat::InstanceHandle_t* /*ihandle*/, bool /*forceMd5*/ = false) override
     {
         return false;
     }

@@ -35,26 +35,26 @@ using ibmw::discovery::EndpointRole;
 
 int RunTopicFindCommandImpl(const Invocation& invocation)
 {
-    const std::string requested_type = invocation.positional_args.front();
-    const bool include_hidden_topics = invocation.HasOption("--include-hidden-topics");
+    const std::string requestedType = invocation.positional_args.front();
+    const bool includeHiddenTopics = invocation.HasOption("--include-hidden-topics");
     const auto graph = DiscoverTopics(invocation);
-    std::vector<std::string> matching_topics;
-    for (const auto& topic_name : VisibleTopicNames(graph, include_hidden_topics)) {
-        const auto advertisements = VisibleEndpoints(graph, topic_name, include_hidden_topics);
+    std::vector<std::string> matchingTopics;
+    for (const auto& topicName : VisibleTopicNames(graph, includeHiddenTopics)) {
+        const auto advertisements = VisibleEndpoints(graph, topicName, includeHiddenTopics);
         const bool matches = std::any_of(
             advertisements.begin(), advertisements.end(),
-            [&requested_type](const auto& advertisement) { return TypeName(advertisement) == requested_type; });
+            [&requestedType](const auto& advertisement) { return TypeName(advertisement) == requestedType; });
         if (matches) {
-            matching_topics.emplace_back(topic_name);
+            matchingTopics.emplace_back(topicName);
         }
     }
 
     if (invocation.HasOption("--count-topics")) {
-        std::cout << matching_topics.size() << '\n';
+        std::cout << matchingTopics.size() << '\n';
         return graph.Succeeded() ? 0 : 1;
     }
-    for (const auto& topic_name : matching_topics) {
-        std::cout << topic_name << '\n';
+    for (const auto& topicName : matchingTopics) {
+        std::cout << topicName << '\n';
     }
     return graph.Succeeded() ? 0 : 1;
 }

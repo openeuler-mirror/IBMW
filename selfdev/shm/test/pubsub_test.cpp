@@ -212,8 +212,8 @@ TEST(ShmPubSubTest, SizeClassesAndBudget)
     auto big = pub.Loan(32u << 20);
     ASSERT_TRUE(big.ok());
     pub.Release(*big);
-    auto too_big = pub.Loan(64u << 20);
-    EXPECT_EQ(too_big.error(), Error::kNoMemory);
+    auto tooBig = pub.Loan(64u << 20);
+    EXPECT_EQ(tooBig.error(), Error::kNoMemory);
     EXPECT_EQ(pub.Stats().pool_exhausted, 1u);
     EXPECT_LE(pub.Stats().segment_bytes, po.max_bytes);
 }

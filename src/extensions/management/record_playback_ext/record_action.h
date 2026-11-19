@@ -112,7 +112,7 @@ public:
     RecordAction(const RecordAction&) = delete;
     RecordAction& operator=(const RecordAction&) = delete;
 
-    void Initialize(YAML::Node options_node);
+    void Initialize(YAML::Node optionsNode);
     void Start();
     void Shutdown();
 
@@ -134,30 +134,29 @@ public:
 
     void GetStatusSnapshot(StatusSnapshot& snapshot, ibmw::util::DynamicLatch& latch);
 
-    void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& get_executor_func);
+    void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& getExecutorFunc);
 
     void RegisterGetTypeSupportFunc(
-        const std::function<ibmw::util::TypeSupportRef(std::string_view)>& get_type_support_func);
+        const std::function<ibmw::util::TypeSupportRef(std::string_view)>& getTypeSupportFunc);
 
     void RegisterGetSchemaSupportFunc(
         const std::function<std::optional<ibmw::util::SchemaDescriptor>(std::string_view, std::string_view)>&
-            get_schema_support_func);
+            getSchemaSupportFunc);
 
     const auto& GetTopicMetaMap() const { return topic_meta_map_; }
     void AddRecord(OneRecord&& record);
 
-    bool StartSignalRecord(uint64_t preparation_duration_s, uint64_t record_duration_s, std::string& filefolder);
+    bool StartSignalRecord(uint64_t preparationDurationS, uint64_t recordDurationS, std::string& filefolder);
     bool StopSignalRecord();
 
     // New keys beyond this many extra attributes are dropped (each update
     // rewrites the whole metadata file).
     static constexpr size_t kMaxExtraAttributes = 1024;
-    void UpdateMetadata(std::unordered_map<std::string, std::string>&& kv_pairs);
+    void UpdateMetadata(std::unordered_map<std::string, std::string>&& kvPairs);
 
     enum class UpdateResult { kOk, kNotRunning, kTopicNotFound };
     // Applies all entries or none of them.
-    UpdateResult UpdateTopicMetaRecord(std::vector<TopicMeta>&& topic_meta_list,
-                                       std::optional<bool> action_record_enabled);
+    UpdateResult UpdateTopicMetaRecord(std::vector<TopicMeta>&& topicMetaList, std::optional<bool> actionRecordEnabled);
 
     // 0 disables sampling; otherwise the interval 1/freq must fit uint64 ns.
     static constexpr double kMinSampleFreq = 1e-9;
@@ -230,20 +229,20 @@ private:
             std::unique_lock lock(mutex);
             stopping = true;
             owner = nullptr;
-            const size_t own_depth = current_state == this ? current_depth : 0;
-            cv.wait(lock, [this, own_depth] { return active <= own_depth; });
+            const size_t ownDepth = current_state == this ? current_depth : 0;
+            cv.wait(lock, [this, ownDepth] { return active <= ownDepth; });
         }
     };
 
     void AddRecordImpl(OneRecord&& record);
-    void OpenNewMcapToRecord(uint64_t start_timestamp);
+    void OpenNewMcapToRecord(uint64_t startTimestamp);
     // Bag folders started in the same second: the base name, then _01.._99.
     static constexpr uint32_t kMaxBagFolderSeq = 100;
     bool OpenNewFolderToRecord();
 
     void CloseRecord();
     void FlushToDisk();
-    void CopyExtraFilePathToNewFolder(const std::filesystem::path& extra_file_dir) const;
+    void CopyExtraFilePathToNewFolder(const std::filesystem::path& extraFileDir) const;
 
     void SetMcapOptions();
 
@@ -349,14 +348,14 @@ private:
 namespace bag_retention {
 
 // Removes the oldest "ibmwbag_YYYYMMDD_hhmmss[_NN]" directories directly under
-// `parent` so that at most `max_num` such directories remain, `keep`
+// `parent` so that at most `maxNum` such directories remain, `keep`
 // included. Never removes `keep` or a newer folder, symbolic links or other
 // names.
-void PruneBagFolders(const std::filesystem::path& parent, const std::filesystem::path& keep, uint32_t max_num);
+void PruneBagFolders(const std::filesystem::path& parent, const std::filesystem::path& keep, uint32_t maxNum);
 
 // Removes the oldest of `files` (relative to `dir`), never the last one,
-// while their total size exceeds `max_bytes`.
-void PruneBagFiles(const std::filesystem::path& dir, std::deque<MetaData::FileMeta>& files, uint64_t max_bytes);
+// while their total size exceeds `maxBytes`.
+void PruneBagFiles(const std::filesystem::path& dir, std::deque<MetaData::FileMeta>& files, uint64_t maxBytes);
 
 } // namespace bag_retention
 

@@ -24,12 +24,12 @@ bool ChnSubscriberOnExecutorModule::Setup(ibmw::Runtime core)
     ctx_ptr_ = std::make_shared<ibmw::context::Context>(core);
     ctx_ptr_->LetMe();
     try {
-        auto cfg_path = ctx_ptr_->GetConfigFilePath();
-        if (!cfg_path.empty()) {
-            YAML::Node cfg_node = YAML::LoadFile(std::string(cfg_path));
-            topic_name_ = cfg_node["topic"].as<std::string>();
-            if (cfg_node["executor"]) {
-                executor_name_ = cfg_node["executor"].as<std::string>();
+        auto cfgPath = ctx_ptr_->GetConfigFilePath();
+        if (!cfgPath.empty()) {
+            YAML::Node cfgNode = YAML::LoadFile(std::string(cfgPath));
+            topic_name_ = cfgNode["topic"].as<std::string>();
+            if (cfgNode["executor"]) {
+                executor_name_ = cfgNode["executor"].as<std::string>();
             }
         }
 
@@ -38,9 +38,9 @@ bool ChnSubscriberOnExecutorModule::Setup(ibmw::Runtime core)
         subscriber_on_executor_ = ctx_ptr_->CreateSubscriber<ibmw::protocols::example::ExampleEventMsg>(
             topic_name_, work_executor_, [this](std::shared_ptr<const ibmw::protocols::example::ExampleEventMsg> msg) {
                 if (ibmw::context::Running()) {
-                    const std::string msg_text = msg->msg();
-                    const int32_t msg_num = msg->num();
-                    MW_INFO("Received message: {} (num={})", msg_text, msg_num);
+                    const std::string msgText = msg->msg();
+                    const int32_t msgNum = msg->num();
+                    MW_INFO("Received message: {} (num={})", msgText, msgNum);
                 }
             });
 

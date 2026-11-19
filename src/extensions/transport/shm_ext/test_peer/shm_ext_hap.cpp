@@ -212,23 +212,23 @@ bool Start(Child& c, const std::string& cache)
     return c.start_rc == NCP_NO_ERROR;
 }
 
-bool Exited(int pidfd, int timeout_ms)
+bool Exited(int pidfd, int timeoutMs)
 {
     pollfd p{pidfd, POLLIN, 0};
-    return ::poll(&p, 1, timeout_ms) > 0;
+    return ::poll(&p, 1, timeoutMs) > 0;
 }
 
 // The child's exit code once it has exited, or the negative codes of the
 // header comment. Signals go through the pidfd only, never to a bare pid.
 int Wait(Child& c, const std::string& cache, std::chrono::seconds timeout)
 {
-    const std::string rc_path = cache + "/" + c.step + ".rc";
+    const std::string rcPath = cache + "/" + c.step + ".rc";
     auto code = [&]() -> int {
-        const std::string rc = ReadFile(rc_path);
+        const std::string rc = ReadFile(rcPath);
         return rc.empty() ? -2 : std::atoi(rc.c_str());
     };
     if (c.pidfd < 0) {
-        const std::string rc = ReadFile(rc_path);
+        const std::string rc = ReadFile(rcPath);
         return rc.empty() ? -4 : std::atoi(rc.c_str());
     }
     const auto end = std::chrono::steady_clock::now() + timeout;
@@ -238,7 +238,7 @@ int Wait(Child& c, const std::string& cache, std::chrono::seconds timeout)
             result = code(); // renamed into place before the entry returned
             break;
         }
-        if (!ReadFile(rc_path).empty()) {
+        if (!ReadFile(rcPath).empty()) {
             // Exit code written: the child must now get through its exit
             // (destructors, unloading) as well.
             result = Exited(c.pidfd, 10000) ? code() : -3;
@@ -380,33 +380,33 @@ void ReportAbi(void* lib)
     {
         // selfdev MapSegment, when fstat is denied, takes "has seals" for "is a
         // shmem regular file": F_GET_SEALS must fail on other files.
-        int pipe_fds[2] = {-1, -1};
-        const int pipe_seals = ::pipe2(pipe_fds, O_CLOEXEC) == 0 ? ::fcntl(pipe_fds[0], F_GET_SEALS) : -2;
-        for (int f : pipe_fds) {
+        int pipeFds[2] = {-1, -1};
+        const int pipeSeals = ::pipe2(pipeFds, O_CLOEXEC) == 0 ? ::fcntl(pipeFds[0], F_GET_SEALS) : -2;
+        for (int f : pipeFds) {
             if (f >= 0) {
                 ::close(f);
             }
         }
         const int dir = ::open("/data/storage/el2/base", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-        const int dir_seals = dir >= 0 ? ::fcntl(dir, F_GET_SEALS) : -2;
+        const int dirSeals = dir >= 0 ? ::fcntl(dir, F_GET_SEALS) : -2;
         if (dir >= 0) {
             ::close(dir);
         }
         // A character device (devtmpfs reports TMPFS_MAGIC too) and a regular
         // file outside shmem.
-        const int null_fd = ::open("/dev/null", O_RDWR | O_CLOEXEC);
-        const int null_seals = null_fd >= 0 ? ::fcntl(null_fd, F_GET_SEALS) : -2;
-        if (null_fd >= 0) {
-            ::close(null_fd);
+        const int nullFd = ::open("/dev/null", O_RDWR | O_CLOEXEC);
+        const int nullSeals = nullFd >= 0 ? ::fcntl(nullFd, F_GET_SEALS) : -2;
+        if (nullFd >= 0) {
+            ::close(nullFd);
         }
-        char file_path[] = "/data/storage/el2/base/ibseals.XXXXXX";
-        const int file_fd = ::mkstemp(file_path);
-        const int file_seals = file_fd >= 0 ? ::fcntl(file_fd, F_GET_SEALS) : -2;
-        if (file_fd >= 0) {
-            ::close(file_fd);
-            ::unlink(file_path);
+        char filePath[] = "/data/storage/el2/base/ibseals.XXXXXX";
+        const int fileFd = ::mkstemp(filePath);
+        const int fileSeals = fileFd >= 0 ? ::fcntl(fileFd, F_GET_SEALS) : -2;
+        if (fileFd >= 0) {
+            ::close(fileFd);
+            ::unlink(filePath);
         }
-        std::printf("HAP_SEALS pipe=%d dir=%d devnull=%d file=%d\n", pipe_seals, dir_seals, null_seals, file_seals);
+        std::printf("HAP_SEALS pipe=%d dir=%d devnull=%d file=%d\n", pipeSeals, dirSeals, nullSeals, fileSeals);
     }
     std::fflush(stdout);
 }
@@ -415,7 +415,7 @@ std::mutex g_mu;
 std::string g_summary;
 std::atomic_bool g_started{false};
 
-void RunPlan(std::string cache, int repeat, int step_timeout)
+void RunPlan(std::string cache, int repeat, int stepTimeout)
 {
     const std::string libs = SelfDir();
     // TMPDIR: the EXT tests create <TMPDIR>/ibmwx.XXXXXX/ibmw_shm.<uid>.<domain>,
@@ -431,21 +431,21 @@ void RunPlan(std::string cache, int repeat, int step_timeout)
         all = all && c.start_rc == NCP_NO_ERROR && rc == 0;
     };
 
-    const std::string test_lib = libs + "/libibmw_extensions_shm_ext_hap_test.so";
+    const std::string testLib = libs + "/libibmw_extensions_shm_ext_hap_test.so";
     Child once{"ext-once",
-               test_lib,
+               testLib,
                "ShmExtHapRunTests",
                {"TMPDIR=" + tmp},
                {"ext_test", std::string("--gtest_filter=") + kPeerTests}};
-    const std::chrono::seconds ext_timeout(step_timeout);
-    report(once, Start(once, cache) ? Wait(once, cache, ext_timeout) : -1);
+    const std::chrono::seconds extTimeout(stepTimeout);
+    report(once, Start(once, cache) ? Wait(once, cache, extTimeout) : -1);
     Child rep{"ext-repeat",
-              test_lib,
+              testLib,
               "ShmExtHapRunTests",
               {"TMPDIR=" + tmp},
               {"ext_test", std::string("--gtest_filter=") + kPeerTests, "--gtest_repeat=" + std::to_string(repeat),
                "--gtest_shuffle"}};
-    report(rep, Start(rep, cache) ? Wait(rep, cache, ext_timeout) : -1);
+    report(rep, Start(rep, cache) ? Wait(rep, cache, extTimeout) : -1);
 
     // Same arguments as run_shm_ohos.sh dyn_runner_check.
     const std::string root = cache + "/r";
@@ -459,15 +459,15 @@ void RunPlan(std::string cache, int repeat, int step_timeout)
                                   "--early",    "6",
                                   "--messages", "2000",
                                   "--cycles",   "2"};
-    const std::string runner_lib = libs + "/libibmw_shm_ext_hap_runner.so";
-    Child sub{"runner-sub", runner_lib, "ShmExtDynRunnerMain", {"IBMW_SHM_ROOT=" + root + "/s"}, {"runner", "sub"}};
-    Child pub{"runner-pub", runner_lib, "ShmExtDynRunnerMain", {"IBMW_SHM_ROOT=" + root + "/s"}, {"runner", "pub"}};
+    const std::string runnerLib = libs + "/libibmw_shm_ext_hap_runner.so";
+    Child sub{"runner-sub", runnerLib, "ShmExtDynRunnerMain", {"IBMW_SHM_ROOT=" + root + "/s"}, {"runner", "sub"}};
+    Child pub{"runner-pub", runnerLib, "ShmExtDynRunnerMain", {"IBMW_SHM_ROOT=" + root + "/s"}, {"runner", "pub"}};
     sub.argv.insert(sub.argv.end(), args.begin(), args.end());
     pub.argv.insert(pub.argv.end(), args.begin(), args.end());
-    const bool sub_ok = Start(sub, cache);
-    const bool pub_ok = Start(pub, cache);
-    report(pub, pub_ok ? Wait(pub, cache, std::chrono::seconds(300)) : -1);
-    report(sub, sub_ok ? Wait(sub, cache, std::chrono::seconds(300)) : -1);
+    const bool subOk = Start(sub, cache);
+    const bool pubOk = Start(pub, cache);
+    report(pub, pubOk ? Wait(pub, cache, std::chrono::seconds(300)) : -1);
+    report(sub, subOk ? Wait(sub, cache, std::chrono::seconds(300)) : -1);
     if (!RemoveTree(root)) {
         summary += std::string("HAP_STEP step=runner-cleanup error=") + std::strerror(errno) + "\n";
         all = false;
@@ -493,9 +493,9 @@ napi_value JsStart(napi_env env, napi_callback_info info)
     napi_value argv[3];
     napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
     int32_t repeat = 1;
-    int32_t step_timeout = 0;
+    int32_t stepTimeout = 0;
     if (argc < 3 || napi_get_value_int32(env, argv[1], &repeat) != napi_ok || repeat < 1 ||
-        napi_get_value_int32(env, argv[2], &step_timeout) != napi_ok || step_timeout < 1) {
+        napi_get_value_int32(env, argv[2], &stepTimeout) != napi_ok || stepTimeout < 1) {
         napi_throw_error(env, nullptr, "start(cacheDir, repeat, stepTimeout)");
         return nullptr;
     }
@@ -503,7 +503,7 @@ napi_value JsStart(napi_env env, napi_callback_info info)
         napi_throw_error(env, nullptr, "already started");
         return nullptr;
     }
-    std::thread(RunPlan, StringArg(env, argv[0]), repeat, step_timeout).detach();
+    std::thread(RunPlan, StringArg(env, argv[0]), repeat, stepTimeout).detach();
     return nullptr;
 }
 

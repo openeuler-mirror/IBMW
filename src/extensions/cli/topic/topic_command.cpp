@@ -51,20 +51,20 @@ int RunTopicCommand(int argc, const char* const* argv)
         }
         // Accept ROS 2's parent-level hidden-topic switch as well as the
         // existing subcommand form. Forward it before positional arguments.
-        bool include_hidden_topics = false;
+        bool includeHiddenTopics = false;
         while (arguments.size() > 1 && arguments[1] == "--include-hidden-topics") {
-            include_hidden_topics = true;
+            includeHiddenTopics = true;
             arguments.erase(arguments.begin() + 1);
         }
-        if (include_hidden_topics && arguments.size() > 1 && topic.HasSubcommand(arguments[1])) {
-            constexpr std::ptrdiff_t SUBCOMMAND_OPTIONS_INDEX = 2; // after program name and subcommand
-            arguments.insert(arguments.begin() + SUBCOMMAND_OPTIONS_INDEX, "--include-hidden-topics");
+        if (includeHiddenTopics && arguments.size() > 1 && topic.HasSubcommand(arguments[1])) {
+            constexpr std::ptrdiff_t subcommandOptionsIndex = 2; // after program name and subcommand
+            arguments.insert(arguments.begin() + subcommandOptionsIndex, "--include-hidden-topics");
         }
-        std::vector<char*> mutable_argv;
+        std::vector<char*> mutableArgv;
         for (auto& argument : arguments) {
-            mutable_argv.push_back(argument.data());
+            mutableArgv.push_back(argument.data());
         }
-        return topic.Run(static_cast<int>(mutable_argv.size()), mutable_argv.data());
+        return topic.Run(static_cast<int>(mutableArgv.size()), mutableArgv.data());
     } catch (const std::exception& error) {
         std::cerr << "ibmw topic: error: " << error.what() << '\n';
     } catch (...) {

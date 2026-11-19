@@ -69,8 +69,8 @@ struct MessageHandlerWrapper {
 // collision with the api-layer ibmw::transport::LoanedMessageCallback
 // which is a Function<ops> wrapper, not a std::function.
 using LoanedMessageHandlerCallback =
-    std::function<void(const ibmw_transport_context_base_t* /*ctx_ptr*/, const void* /*payload_ptr*/,
-                       size_t /*payload_size*/, std::function<void()>&& /*release*/)>;
+    std::function<void(const ibmw_transport_context_base_t* /*ctxPtr*/, const void* /*payloadPtr*/,
+                       size_t /*payloadSize*/, std::function<void()>&& /*release*/)>;
 
 struct LoanedMessageHandlerWrapper {
     TransportInfo info;
@@ -118,35 +118,35 @@ public:
     TransportCatalog(const TransportCatalog&) = delete;
     TransportCatalog& operator=(const TransportCatalog&) = delete;
 
-    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr) { logger_ptr_ = logger_ptr; }
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr) { logger_ptr_ = loggerPtr; }
     const ibmw::common::util::LoggerWrapper& GetLogger() const { return *logger_ptr_; }
 
-    bool OnMessage(std::unique_ptr<MessageHandlerWrapper>&& message_handler_ptr);
+    bool OnMessage(std::unique_ptr<MessageHandlerWrapper>&& messageHandlerPtr);
 
-    bool ContainsMessageHandler(std::string_view msg_type, std::string_view topic_name, std::string_view pkg_path,
-                                std::string_view module_name) const;
+    bool ContainsMessageHandler(std::string_view msgType, std::string_view topicName, std::string_view pkgPath,
+                                std::string_view moduleName) const;
 
-    bool EraseMessageHandler(std::string_view msg_type, std::string_view topic_name, std::string_view pkg_path,
-                             std::string_view module_name);
+    bool EraseMessageHandler(std::string_view msgType, std::string_view topicName, std::string_view pkgPath,
+                             std::string_view moduleName);
 
-    bool RegisterSendType(std::unique_ptr<SendTypeWrapper>&& send_type_wrapper_ptr);
+    bool RegisterSendType(std::unique_ptr<SendTypeWrapper>&& sendTypeWrapperPtr);
 
     // Removes a registered publisher from every lookup. The wrapper stays
     // allocated until the catalog is destroyed, because drivers that accepted it
     // may still reference it. Only valid before 'Start'.
-    void RetireSendType(const SendTypeWrapper& send_type_wrapper);
+    void RetireSendType(const SendTypeWrapper& sendTypeWrapper);
 
-    const MessageHandlerWrapper* GetMessageHandlerWrapperPtr(std::string_view msg_type, std::string_view topic_name,
-                                                             std::string_view pkg_path,
-                                                             std::string_view module_name) const;
+    const MessageHandlerWrapper* GetMessageHandlerWrapperPtr(std::string_view msgType, std::string_view topicName,
+                                                             std::string_view pkgPath,
+                                                             std::string_view moduleName) const;
 
     using ModuleMessageHandlerWrapperMap = std::unordered_map<std::string_view, MessageHandlerWrapper*>;
-    const ModuleMessageHandlerWrapperMap* GetModuleMessageHandlerWrapperMapPtr(std::string_view msg_type,
-                                                                               std::string_view topic_name,
-                                                                               std::string_view pkg_path) const;
+    const ModuleMessageHandlerWrapperMap* GetModuleMessageHandlerWrapperMapPtr(std::string_view msgType,
+                                                                               std::string_view topicName,
+                                                                               std::string_view pkgPath) const;
 
-    const SendTypeWrapper* GetSendTypeWrapperPtr(std::string_view msg_type, std::string_view topic_name,
-                                                 std::string_view pkg_path, std::string_view module_name) const;
+    const SendTypeWrapper* GetSendTypeWrapperPtr(std::string_view msgType, std::string_view topicName,
+                                                 std::string_view pkgPath, std::string_view moduleName) const;
 
     const auto& GetMessageHandlerWrapperMap() const { return message_handler_map_; }
     const auto& GetSendTypeWrapperMap() const { return send_type_wrapper_map_; }

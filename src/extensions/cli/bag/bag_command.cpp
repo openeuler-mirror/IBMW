@@ -314,10 +314,10 @@ std::filesystem::path DefaultOutputPath()
 {
     const auto now = std::chrono::system_clock::now();
     const std::time_t time = std::chrono::system_clock::to_time_t(now);
-    std::tm local_time{};
-    localtime_r(&time, &local_time);
+    std::tm localTime{};
+    localtime_r(&time, &localTime);
     std::ostringstream name;
-    name << "ibmwbag_" << std::put_time(&local_time, "%Y%m%d_%H%M%S");
+    name << "ibmwbag_" << std::put_time(&localTime, "%Y%m%d_%H%M%S");
     return name.str();
 }
 
@@ -487,8 +487,8 @@ RecordCliOptions ParseRecordOptions(int argc, const char* const* argv)
     MW_ASSERT(options.max_cache_size > 0,
               "Max cache size must be greater than zero; synchronous recording is "
               "unsupported.");
-    static const std::set<std::string> log_levels{"debug", "info", "warn", "error", "fatal"};
-    MW_ASSERT(log_levels.contains(options.log_level), "Invalid log level.");
+    static const std::set<std::string> logLevels{"debug", "info", "warn", "error", "fatal"};
+    MW_ASSERT(logLevels.contains(options.log_level), "Invalid log level.");
     MW_ASSERT(options.storage_config_file.empty() || std::filesystem::is_regular_file(options.storage_config_file),
               "Storage config file does not exist.");
     if (options.output.empty()) {
@@ -524,13 +524,12 @@ InfoCliOptions ParseInfoOptions(int argc, const char* const* argv)
 
 void ParseRemap(std::string_view value, PlayCliOptions& options)
 {
-    constexpr std::string_view REMAP_SEPARATOR = ":=";
-    const auto separator = value.find(REMAP_SEPARATOR);
-    MW_ASSERT(
-        separator != std::string_view::npos && separator != 0 && separator + REMAP_SEPARATOR.size() < value.size(),
-        "Remap '{}' must use from:=to syntax.", value);
+    constexpr std::string_view remapSeparator = ":=";
+    const auto separator = value.find(remapSeparator);
+    MW_ASSERT(separator != std::string_view::npos && separator != 0 && separator + remapSeparator.size() < value.size(),
+              "Remap '{}' must use from:=to syntax.", value);
     const std::string from(value.substr(0, separator));
-    const std::string to(value.substr(separator + REMAP_SEPARATOR.size()));
+    const std::string to(value.substr(separator + remapSeparator.size()));
     MW_ASSERT(options.remaps.emplace(from, to).second, "Topic '{}' is remapped more than once.", from);
 }
 
@@ -557,11 +556,11 @@ PlayCliOptions ParsePlayOptions(int argc, const char* const* argv)
             options.rate = ParseDouble(argument.substr(std::string("--rate=").size()), "--rate");
         } else if (argument == "--topics") {
             MW_ASSERT(!options.bag_path.empty(), "Place the bag path before --topics.");
-            const size_t previous_size = options.topics.size();
+            const size_t previousSize = options.topics.size();
             while (index + 1 < argc && argv[index + 1][0] != '-') {
                 options.topics.emplace_back(argv[++index]);
             }
-            MW_ASSERT(options.topics.size() != previous_size, "--topics requires at least one topic.");
+            MW_ASSERT(options.topics.size() != previousSize, "--topics requires at least one topic.");
         } else if (argument == "-l" || argument == "--loop") {
             options.loop = true;
         } else if (argument == "-m" || argument == "--remap") {
@@ -622,8 +621,8 @@ PlayCliOptions ParsePlayOptions(int argc, const char* const* argv)
     MW_ASSERT(options.delay_seconds >= 0.0, "Playback delay cannot be negative.");
     MW_ASSERT(options.start_offset_seconds >= 0.0, "Playback start offset cannot be negative.");
     MW_ASSERT(options.wait_for_all_acked_seconds >= -1.0, "Acknowledgment timeout cannot be less than -1.");
-    static const std::set<std::string> log_levels{"debug", "info", "warn", "error", "fatal"};
-    MW_ASSERT(log_levels.contains(options.log_level), "Unsupported log level '{}'.", options.log_level);
+    static const std::set<std::string> logLevels{"debug", "info", "warn", "error", "fatal"};
+    MW_ASSERT(logLevels.contains(options.log_level), "Unsupported log level '{}'.", options.log_level);
     MW_ASSERT(!options.config_file.empty(), "bag play requires --config-file.");
     MW_ASSERT(std::filesystem::is_regular_file(options.config_file), "Player config file does not exist.");
     MW_ASSERT(options.storage_config_file.empty() || std::filesystem::is_regular_file(options.storage_config_file),
@@ -763,12 +762,12 @@ ConvertCliOptions ParseConvertOptions(int argc, const char* const* argv)
     return options;
 }
 
-uint32_t ReadClockUint32(const char* data, bool little_endian)
+uint32_t ReadClockUint32(const char* data, bool littleEndian)
 {
     const auto* bytes = reinterpret_cast<const unsigned char*>(data);
     uint32_t value = 0;
     for (size_t index = 0; index < sizeof(uint32_t); ++index) {
-        const size_t significance = little_endian ? index : sizeof(uint32_t) - 1 - index;
+        const size_t significance = littleEndian ? index : sizeof(uint32_t) - 1 - index;
         value |= static_cast<uint32_t>(bytes[index]) << (significance * BITS_PER_BYTE);
     }
     return value;
@@ -804,10 +803,10 @@ std::optional<uint64_t> ExtractSimTime(const ibmw::transport::SerializedMessage&
         payload.size() >= CDR_CLOCK_PAYLOAD_BYTES) {
         const uint16_t encapsulation = (static_cast<uint16_t>(static_cast<unsigned char>(payload[0])) << 8) |
                                        static_cast<unsigned char>(payload[1]);
-        const bool little_endian = encapsulation == 0x0001 || encapsulation == 0x0003;
+        const bool littleEndian = encapsulation == 0x0001 || encapsulation == 0x0003;
         const int32_t seconds =
-            static_cast<int32_t>(ReadClockUint32(payload.data() + CDR_CLOCK_SEC_OFFSET, little_endian));
-        const uint32_t nanoseconds = ReadClockUint32(payload.data() + CDR_CLOCK_NANOSEC_OFFSET, little_endian);
+            static_cast<int32_t>(ReadClockUint32(payload.data() + CDR_CLOCK_SEC_OFFSET, littleEndian));
+        const uint32_t nanoseconds = ReadClockUint32(payload.data() + CDR_CLOCK_NANOSEC_OFFSET, littleEndian);
         if (seconds < 0 || nanoseconds >= 1000000000u) {
             return std::nullopt;
         }
@@ -827,8 +826,8 @@ std::filesystem::path WriteTemporaryConfig(const std::string& prefix, const YAML
     constexpr int kSuffixLen = 5; // ".yaml"
     std::string path = (std::filesystem::temp_directory_path() / (prefix + "-XXXXXX.yaml")).string();
     const int fd = ::mkstemps(path.data(), kSuffixLen);
-    const int create_errno = errno;
-    MW_ASSERT(fd >= 0, "Cannot create temporary {} config: {}", what, std::strerror(create_errno));
+    const int createErrno = errno;
+    MW_ASSERT(fd >= 0, "Cannot create temporary {} config: {}", what, std::strerror(createErrno));
     size_t written = 0;
     while (written < data.size()) {
         const ssize_t n = ::write(fd, data.data() + written, data.size() - written);
@@ -851,12 +850,12 @@ std::filesystem::path WriteTemporaryConfig(const std::string& prefix, const YAML
     return path;
 }
 
-std::filesystem::path WriteRecorderConfig(const RecordConnection& connection, std::string log_level)
+std::filesystem::path WriteRecorderConfig(const RecordConnection& connection, std::string logLevel)
 {
     auto root = YAML::Clone(connection.runtime_config);
-    std::transform(log_level.begin(), log_level.end(), log_level.begin(),
+    std::transform(logLevel.begin(), logLevel.end(), logLevel.begin(),
                    [](unsigned char value) { return static_cast<char>(std::toupper(value)); });
-    root["ibmw"]["logging"]["core_level"] = log_level;
+    root["ibmw"]["logging"]["core_level"] = logLevel;
     YAML::Node backend;
     backend["type"] = "console";
     root["ibmw"]["logging"]["backends"].push_back(backend);
@@ -906,13 +905,13 @@ PlaybackDriverSet ResolvePlaybackDrivers(const YAML::Node& publishers, std::stri
     return {};
 }
 
-std::optional<std::string> ResolvePlaybackRuntime(const YAML::Node& runtime_routes, std::string_view topic)
+std::optional<std::string> ResolvePlaybackRuntime(const YAML::Node& runtimeRoutes, std::string_view topic)
 {
-    if (!runtime_routes || runtime_routes.IsNull()) {
+    if (!runtimeRoutes || runtimeRoutes.IsNull()) {
         return std::nullopt;
     }
-    MW_ASSERT(runtime_routes.IsSequence(), "ibmw.bag_playback.runtime_routes must be a sequence.");
-    for (const auto& route : runtime_routes) {
+    MW_ASSERT(runtimeRoutes.IsSequence(), "ibmw.bag_playback.runtime_routes must be a sequence.");
+    for (const auto& route : runtimeRoutes) {
         MW_ASSERT(route.IsMap() && route["topic"] && route["runtime_id"],
                   "Each Runtime playback route requires topic and runtime_id.");
         const std::string expression = route["topic"].as<std::string>();
@@ -923,9 +922,9 @@ std::optional<std::string> ResolvePlaybackRuntime(const YAML::Node& runtime_rout
         } catch (const std::exception& error) {
             MW_ASSERT(false, "Invalid Runtime playback regex '{}': {}.", expression, error.what());
         }
-        const std::string runtime_id = route["runtime_id"].as<std::string>();
-        MW_ASSERT(!runtime_id.empty(), "Runtime playback route '{}' has an empty runtime_id.", expression);
-        return runtime_id;
+        const std::string runtimeId = route["runtime_id"].as<std::string>();
+        MW_ASSERT(!runtimeId.empty(), "Runtime playback route '{}' has an empty runtime_id.", expression);
+        return runtimeId;
     }
     return std::nullopt;
 }
@@ -983,32 +982,32 @@ ibmw::transport::QosDescriptor MergePlaybackQos(ibmw::transport::QosDescriptor r
     return recorded;
 }
 
-ResolvedPlaybackConfig ResolvePlaybackConfig(const std::filesystem::path& config_path,
+ResolvedPlaybackConfig ResolvePlaybackConfig(const std::filesystem::path& configPath,
                                              const std::vector<BagChannelInfo>& channels)
 {
     ResolvedPlaybackConfig result;
-    const YAML::Node root = YAML::LoadFile(config_path.string());
+    const YAML::Node root = YAML::LoadFile(configPath.string());
     MW_ASSERT(root.IsMap() && root["ibmw"] && root["ibmw"].IsMap(), "Player config must contain an 'ibmw' map.");
     const YAML::Node ibmw = root["ibmw"];
     const YAML::Node messaging = ibmw["messaging"];
     MW_ASSERT(!messaging.IsDefined() || messaging.IsNull() || messaging.IsMap(), "ibmw.messaging must be a map.");
-    const bool has_messaging = messaging.IsDefined() && !messaging.IsNull();
-    const YAML::Node publishers = has_messaging ? messaging["publishers"] : YAML::Node{};
-    const YAML::Node bag_playback = ibmw["bag_playback"];
-    MW_ASSERT(!bag_playback.IsDefined() || bag_playback.IsNull() || bag_playback.IsMap(),
+    const bool hasMessaging = messaging.IsDefined() && !messaging.IsNull();
+    const YAML::Node publishers = hasMessaging ? messaging["publishers"] : YAML::Node{};
+    const YAML::Node bagPlayback = ibmw["bag_playback"];
+    MW_ASSERT(!bagPlayback.IsDefined() || bagPlayback.IsNull() || bagPlayback.IsMap(),
               "ibmw.bag_playback must be a map.");
-    const YAML::Node runtime_routes =
-        bag_playback.IsDefined() && !bag_playback.IsNull() ? bag_playback["runtime_routes"] : YAML::Node{};
-    const YAML::Node runtime_graph = ibmw["runtime_graph"];
-    MW_ASSERT(!runtime_graph.IsDefined() || runtime_graph.IsNull() || runtime_graph.IsMap(),
+    const YAML::Node runtimeRoutes =
+        bagPlayback.IsDefined() && !bagPlayback.IsNull() ? bagPlayback["runtime_routes"] : YAML::Node{};
+    const YAML::Node runtimeGraph = ibmw["runtime_graph"];
+    MW_ASSERT(!runtimeGraph.IsDefined() || runtimeGraph.IsNull() || runtimeGraph.IsMap(),
               "ibmw.runtime_graph must be a map.");
-    if (runtime_graph.IsDefined() && !runtime_graph.IsNull() && runtime_graph["registry_path"].IsDefined() &&
-        !runtime_graph["registry_path"].IsNull()) {
-        result.runtime_registry_path = runtime_graph["registry_path"].as<std::string>();
+    if (runtimeGraph.IsDefined() && !runtimeGraph.IsNull() && runtimeGraph["registry_path"].IsDefined() &&
+        !runtimeGraph["registry_path"].IsNull()) {
+        result.runtime_registry_path = runtimeGraph["registry_path"].as<std::string>();
         MW_ASSERT(!result.runtime_registry_path.empty(), "ibmw.runtime_graph.registry_path cannot be empty.");
-    } else if (bag_playback.IsDefined() && !bag_playback.IsNull() &&
-               bag_playback["runtime_registry_path"].IsDefined() && !bag_playback["runtime_registry_path"].IsNull()) {
-        result.runtime_registry_path = bag_playback["runtime_registry_path"].as<std::string>();
+    } else if (bagPlayback.IsDefined() && !bagPlayback.IsNull() && bagPlayback["runtime_registry_path"].IsDefined() &&
+               !bagPlayback["runtime_registry_path"].IsNull()) {
+        result.runtime_registry_path = bagPlayback["runtime_registry_path"].as<std::string>();
         MW_ASSERT(!result.runtime_registry_path.empty(), "ibmw.bag_playback.runtime_registry_path cannot be empty.");
     }
     for (const auto& channel : channels) {
@@ -1017,14 +1016,14 @@ ResolvedPlaybackConfig ResolvePlaybackConfig(const std::filesystem::path& config
                   "Playback topic '{}' cannot use the local driver directly; configure "
                   "ibmw.bag_playback.runtime_routes with a runtime_id.",
                   channel.topic.topic);
-        auto runtime_id = ResolvePlaybackRuntime(runtime_routes, channel.topic.topic);
-        MW_ASSERT(!drivers.empty() || runtime_id.has_value(), "Player config has no route for topic '{}'.",
+        auto runtimeId = ResolvePlaybackRuntime(runtimeRoutes, channel.topic.topic);
+        MW_ASSERT(!drivers.empty() || runtimeId.has_value(), "Player config has no route for topic '{}'.",
                   channel.topic.topic);
         result.routes.try_emplace(
             PlaybackTopicKey(channel.topic),
             PlaybackRoute{.drivers = std::move(drivers),
-                          .runtime_id = std::move(runtime_id),
-                          .configured_qos = ResolveConfiguredDdsQos(has_messaging ? messaging["drivers"] : YAML::Node{},
+                          .runtime_id = std::move(runtimeId),
+                          .configured_qos = ResolveConfiguredDdsQos(hasMessaging ? messaging["drivers"] : YAML::Node{},
                                                                     channel.topic.topic)});
     }
     return result;
@@ -1032,17 +1031,17 @@ ResolvedPlaybackConfig ResolvePlaybackConfig(const std::filesystem::path& config
 
 bool SupportsDdsSerializedPlayback(const BagChannelInfo& channel)
 {
-    const bool native_type = channel.topic.msg_type.starts_with("dds:") || channel.topic.msg_type.starts_with("ros2:");
-    return native_type && (channel.topic.serialization_type == "cdr" ||
-                           (channel.topic.msg_type.starts_with("ros2:") && channel.topic.serialization_type == "ros2"));
+    const bool nativeType = channel.topic.msg_type.starts_with("dds:") || channel.topic.msg_type.starts_with("ros2:");
+    return nativeType && (channel.topic.serialization_type == "cdr" ||
+                          (channel.topic.msg_type.starts_with("ros2:") && channel.topic.serialization_type == "ros2"));
 }
 
 std::string ExactTopicRegex(std::string_view topic)
 {
     constexpr std::string_view special = R"(\.^$|()[]*+?{})";
-    constexpr size_t ESCAPED_CHAR_EXPANSION = 2;
+    constexpr size_t escapedCharExpansion = 2;
     std::string result;
-    result.reserve(topic.size() * ESCAPED_CHAR_EXPANSION);
+    result.reserve(topic.size() * escapedCharExpansion);
     for (const char value : topic) {
         if (special.find(value) != std::string_view::npos) {
             result.push_back('\\');
@@ -1052,19 +1051,19 @@ std::string ExactTopicRegex(std::string_view topic)
     return result;
 }
 
-std::filesystem::path WritePlayerConfig(const std::filesystem::path& source_path,
+std::filesystem::path WritePlayerConfig(const std::filesystem::path& sourcePath,
                                         const std::vector<BagChannelInfo>& channels, const PlaybackRouteMap& routes,
-                                        std::string log_level)
+                                        std::string logLevel)
 {
-    const YAML::Node source = YAML::LoadFile(source_path.string());
-    const YAML::Node source_ibmw = source["ibmw"];
+    const YAML::Node source = YAML::LoadFile(sourcePath.string());
+    const YAML::Node sourceIbmw = source["ibmw"];
 
     YAML::Node root;
     YAML::Node ibmw = root["ibmw"];
     for (const std::string_view key :
          {"config", "extensions", "main_loop", "watchdog", "scheduling", "logging", "memory", "runtime_graph"}) {
-        if (source_ibmw[std::string(key)]) {
-            ibmw[std::string(key)] = YAML::Clone(source_ibmw[std::string(key)]);
+        if (sourceIbmw[std::string(key)]) {
+            ibmw[std::string(key)] = YAML::Clone(sourceIbmw[std::string(key)]);
         }
     }
     // The Player-owned publisher Engine is an internal helper; Runtime route
@@ -1081,50 +1080,50 @@ std::filesystem::path WritePlayerConfig(const std::filesystem::path& source_path
             std::filesystem::path path = extension["path"].as<std::string>();
             if (path.is_relative() && path.has_parent_path()) {
                 extension["path"] =
-                    std::filesystem::absolute(source_path.parent_path() / path).lexically_normal().string();
+                    std::filesystem::absolute(sourcePath.parent_path() / path).lexically_normal().string();
             }
         }
     }
-    std::transform(log_level.begin(), log_level.end(), log_level.begin(),
+    std::transform(logLevel.begin(), logLevel.end(), logLevel.begin(),
                    [](unsigned char value) { return static_cast<char>(std::toupper(value)); });
-    ibmw["logging"]["core_level"] = log_level;
+    ibmw["logging"]["core_level"] = logLevel;
 
-    YAML::Node messaging = YAML::Clone(source_ibmw["messaging"]);
+    YAML::Node messaging = YAML::Clone(sourceIbmw["messaging"]);
     messaging.remove("subscribers");
     messaging["publishers"] = YAML::Node(YAML::NodeType::Sequence);
-    std::set<std::string> ros2_topics;
+    std::set<std::string> ros2Topics;
     for (const auto& channel : channels) {
         const auto route = routes.find(PlaybackTopicKey(channel.topic));
         if (route == routes.end()) {
             continue;
         }
-        PlaybackDriverSet bus_drivers = route->second.drivers;
+        PlaybackDriverSet busDrivers = route->second.drivers;
         if (SupportsDdsSerializedPlayback(channel)) {
-            bus_drivers.erase("dds");
+            busDrivers.erase("dds");
         }
         if (route->second.drivers.contains("ros2")) {
-            ros2_topics.emplace(channel.topic.topic);
+            ros2Topics.emplace(channel.topic.topic);
         }
-        if (bus_drivers.empty()) {
+        if (busDrivers.empty()) {
             continue;
         }
         YAML::Node publisher;
         publisher["topic"] = ExactTopicRegex(channel.topic.topic);
-        publisher["enable_drivers"] = std::vector<std::string>(bus_drivers.begin(), bus_drivers.end());
+        publisher["enable_drivers"] = std::vector<std::string>(busDrivers.begin(), busDrivers.end());
         messaging["publishers"].push_back(publisher);
     }
     if (messaging["publishers"].size() == 0) {
         messaging.remove("publishers");
     }
 
-    if (!ros2_topics.empty() && messaging["drivers"] && messaging["drivers"].IsSequence()) {
+    if (!ros2Topics.empty() && messaging["drivers"] && messaging["drivers"].IsSequence()) {
         for (auto driver : messaging["drivers"]) {
             if (!driver["type"] || driver["type"].as<std::string>() != "ros2") {
                 continue;
             }
             YAML::Node options = driver["options"] ? driver["options"] : YAML::Node(YAML::NodeType::Map);
             YAML::Node publishers(YAML::NodeType::Sequence);
-            for (const auto& topic : ros2_topics) {
+            for (const auto& topic : ros2Topics) {
                 YAML::Node publisher;
                 publisher["topic"] = ExactTopicRegex(topic);
                 publisher["use_serialized"] = true;
@@ -1144,13 +1143,13 @@ std::filesystem::path WritePlayerConfig(const std::filesystem::path& source_path
     return WriteTemporaryConfig("ibmw-bag-player", root, "Player");
 }
 
-void LoadPlayerTypeSupportPackages(const std::filesystem::path& config_path,
+void LoadPlayerTypeSupportPackages(const std::filesystem::path& configPath,
                                    runtime::core::runtime_graph::TypeSupportRegistry& registry)
 {
-    if (config_path.empty()) {
+    if (configPath.empty()) {
         return;
     }
-    const YAML::Node root = YAML::LoadFile(config_path.string());
+    const YAML::Node root = YAML::LoadFile(configPath.string());
     YAML::Node packages = root["ibmw"] && root["ibmw"]["runtime_graph"]
                               ? root["ibmw"]["runtime_graph"]["type_support_pkgs"]
                               : YAML::Node{};
@@ -1165,7 +1164,7 @@ void LoadPlayerTypeSupportPackages(const std::filesystem::path& config_path,
         std::filesystem::path path = package.IsScalar() ? package.as<std::string>() : package["path"].as<std::string>();
         MW_ASSERT(!path.empty(), "Player TypeSupport path cannot be empty.");
         if (path.is_relative()) {
-            path = config_path.parent_path() / path;
+            path = configPath.parent_path() / path;
         }
         registry.Load(path.lexically_normal().string());
     }
@@ -1189,9 +1188,9 @@ bool CanTranscodePlayback(runtime::core::runtime_graph::TypeSupportRegistry& reg
     }
     try {
         registry.Load(advertisement.type_support_package);
-        const auto type_support = registry.Find(channel.topic.msg_type);
-        return type_support && type_support.CheckSerializationTypeSupported(channel.topic.serialization_type) &&
-               type_support.CheckSerializationTypeSupported(advertisement.topic.serialization_type) &&
+        const auto typeSupport = registry.Find(channel.topic.msg_type);
+        return typeSupport && typeSupport.CheckSerializationTypeSupported(channel.topic.serialization_type) &&
+               typeSupport.CheckSerializationTypeSupported(advertisement.topic.serialization_type) &&
                advertisement.topic.schema.type_name == advertisement.topic.msg_type &&
                advertisement.topic.schema.serialization_type == advertisement.topic.serialization_type &&
                advertisement.topic.schema.schema_hash ==
@@ -1207,19 +1206,18 @@ ibmw::transport::SerializedMessage TranscodePlaybackMessage(runtime::core::runti
 {
     MW_ASSERT(message.payload != nullptr, "Cannot transcode a null playback payload for '{}'.", message.topic.topic);
     registry.Load(advertisement.type_support_package);
-    const auto type_support = registry.Find(message.topic.msg_type);
-    MW_ASSERT(type_support && message.topic.msg_type == advertisement.topic.msg_type &&
+    const auto typeSupport = registry.Find(message.topic.msg_type);
+    MW_ASSERT(typeSupport && message.topic.msg_type == advertisement.topic.msg_type &&
                   message.topic.serialization_type != advertisement.topic.serialization_type &&
-                  type_support.CheckSerializationTypeSupported(message.topic.serialization_type) &&
-                  type_support.CheckSerializationTypeSupported(advertisement.topic.serialization_type),
+                  typeSupport.CheckSerializationTypeSupported(message.topic.serialization_type) &&
+                  typeSupport.CheckSerializationTypeSupported(advertisement.topic.serialization_type),
               "TypeSupport cannot transcode topic '{}' from '{}' to '{}'.", message.topic.topic,
               message.topic.serialization_type, advertisement.topic.serialization_type);
-    auto object = type_support.CreateSharedPtr();
-    MW_ASSERT(
-        type_support.Deserialize(message.topic.serialization_type, *message.payload->NativeHandle(), object.get()),
-        "Playback deserialization failed for topic '{}' format '{}'.", message.topic.topic,
-        message.topic.serialization_type);
-    std::string converted = type_support.SimpleSerialize(advertisement.topic.serialization_type, object.get());
+    auto object = typeSupport.CreateSharedPtr();
+    MW_ASSERT(typeSupport.Deserialize(message.topic.serialization_type, *message.payload->NativeHandle(), object.get()),
+              "Playback deserialization failed for topic '{}' format '{}'.", message.topic.topic,
+              message.topic.serialization_type);
+    std::string converted = typeSupport.SimpleSerialize(advertisement.topic.serialization_type, object.get());
     MW_ASSERT(!converted.empty(), "Playback serialization failed for topic '{}' format '{}'.",
               advertisement.topic.topic, advertisement.topic.serialization_type);
     auto output = message;
@@ -1267,17 +1265,17 @@ private:
 
 class PlayerOwnedPublisherRegistry {
 public:
-    PlayerOwnedPublisherRegistry(runtime::core::transport::TransportBus& transport_bus,
-                                 runtime::core::runtime_graph::TypeSupportRegistry& type_support_registry)
-        : transport_bus_(transport_bus), type_support_registry_(type_support_registry)
+    PlayerOwnedPublisherRegistry(runtime::core::transport::TransportBus& transportBus,
+                                 runtime::core::runtime_graph::TypeSupportRegistry& typeSupportRegistry)
+        : transport_bus_(transportBus), type_support_registry_(typeSupportRegistry)
     {
         for (auto* driver : transport_bus_.GetUsedTransportDriver()) {
             drivers_.emplace(std::string(driver->Name()), driver);
         }
     }
 
-    void Register(const BagChannelInfo& channel, const PlaybackDriverSet& requested_drivers,
-                  const ibmw::transport::QosDescriptor& configured_qos)
+    void Register(const BagChannelInfo& channel, const PlaybackDriverSet& requestedDrivers,
+                  const ibmw::transport::QosDescriptor& configuredQos)
     {
         const std::string key = PlaybackTopicKey(channel.topic);
         if (entries_.contains(key)) {
@@ -1285,48 +1283,48 @@ public:
         }
 
         Entry entry;
-        for (const auto& driver : requested_drivers) {
+        for (const auto& driver : requestedDrivers) {
             MW_ASSERT(driver != "local" && drivers_.contains(driver),
                       "Player config does not initialize driver '{}' for topic '{}'.", driver, channel.topic.topic);
         }
 
-        if (requested_drivers.contains("dds")) {
+        if (requestedDrivers.contains("dds")) {
             MW_ASSERT(SupportsDdsSerializedPlayback(channel),
                       "DDS cannot publish stored type '{}' with serialization '{}' for "
                       "topic '{}' without a native serialized publisher.",
                       channel.topic.msg_type, channel.topic.serialization_type, channel.topic.topic);
-            auto* serialized_driver =
+            auto* serializedDriver =
                 dynamic_cast<runtime::core::transport::SerializedTransportDriverV2*>(drivers_.at("dds"));
-            MW_ASSERT(serialized_driver != nullptr, "Configured DDS driver has no serialized playback capability.");
+            MW_ASSERT(serializedDriver != nullptr, "Configured DDS driver has no serialized playback capability.");
             auto topic = channel.topic;
-            topic.qos = MergePlaybackQos(std::move(topic.qos), configured_qos);
-            const auto handle = serialized_driver->RegisterSerializedPublisher({.topic = std::move(topic)});
+            topic.qos = MergePlaybackQos(std::move(topic.qos), configuredQos);
+            const auto handle = serializedDriver->RegisterSerializedPublisher({.topic = std::move(topic)});
             MW_ASSERT(handle, "DDS serialized publisher registration failed for topic '{}'.", channel.topic.topic);
-            entry.direct_publishers.emplace_back(DirectPublisher{.driver = serialized_driver, .handle = handle});
+            entry.direct_publishers.emplace_back(DirectPublisher{.driver = serializedDriver, .handle = handle});
         }
 
-        for (const auto& driver : requested_drivers) {
+        for (const auto& driver : requestedDrivers) {
             if (driver != "dds") {
                 entry.bus_publish = true;
             }
         }
         if (entry.bus_publish) {
-            const auto type_support = type_support_registry_.Find(channel.topic.msg_type);
-            std::string package_path = type_support_registry_.PackagePath(channel.topic.msg_type);
-            if (package_path.empty()) {
-                package_path = "ibmw-bag-player";
+            const auto typeSupport = type_support_registry_.Find(channel.topic.msg_type);
+            std::string packagePath = type_support_registry_.PackagePath(channel.topic.msg_type);
+            if (packagePath.empty()) {
+                packagePath = "ibmw-bag-player";
             }
-            const std::string module_name = "ibmw-bag-player-" + channel.topic.serialization_type;
+            const std::string moduleName = "ibmw-bag-player-" + channel.topic.serialization_type;
             runtime::core::transport::SendTypeWrapper wrapper;
             wrapper.info = runtime::core::transport::TransportInfo{.msg_type = channel.topic.msg_type,
                                                                    .topic_name = channel.topic.topic,
-                                                                   .pkg_path = package_path,
-                                                                   .module_name = module_name,
-                                                                   .msg_type_support_ref = type_support};
+                                                                   .pkg_path = packagePath,
+                                                                   .module_name = moduleName,
+                                                                   .msg_type_support_ref = typeSupport};
             MW_ASSERT(transport_bus_.RegisterSendType(std::move(wrapper)),
                       "Player publisher registration failed for topic '{}'.", channel.topic.topic);
             const auto* registered = transport_bus_.GetTransportCatalog()->GetSendTypeWrapperPtr(
-                channel.topic.msg_type, channel.topic.topic, package_path, module_name);
+                channel.topic.msg_type, channel.topic.topic, packagePath, moduleName);
             MW_ASSERT(registered != nullptr, "Cannot resolve Player publisher for topic '{}'.", channel.topic.topic);
             entry.transport_info = &registered->info;
         }
@@ -1406,9 +1404,9 @@ std::string FormatDuration(uint64_t nanoseconds)
 {
     const uint64_t seconds = nanoseconds / 1000000000ULL;
     const uint64_t remainder = nanoseconds % 1000000000ULL;
-    constexpr int NANOSECOND_DIGITS = 9;
+    constexpr int nanosecondDigits = 9;
     std::ostringstream output;
-    output << seconds << '.' << std::setw(NANOSECOND_DIGITS) << std::setfill('0') << remainder << 's';
+    output << seconds << '.' << std::setw(nanosecondDigits) << std::setfill('0') << remainder << 's';
     return output.str();
 }
 
@@ -1469,13 +1467,13 @@ int RunInfo(int argc, const char* const* argv)
     }
 
     bool playable = info.closed_cleanly && info.version == 1 && !info.files.empty();
-    uint64_t file_message_count = 0;
+    uint64_t fileMessageCount = 0;
     for (const auto& file : info.files) {
         playable = playable && std::filesystem::is_regular_file(file.path) &&
                    file.size == std::filesystem::file_size(file.path);
-        file_message_count += file.message_count;
+        fileMessageCount += file.message_count;
     }
-    playable = playable && file_message_count == info.message_count;
+    playable = playable && fileMessageCount == info.message_count;
     std::cout << "\nSchema information:\n";
     for (const auto& schema : info.schemas) {
         std::cout << "  " << schema.descriptor.schema_name << " encoding=" << schema.descriptor.schema_encoding
@@ -1486,9 +1484,9 @@ int RunInfo(int argc, const char* const* argv)
                    !schema.descriptor.schema_encoding.empty() && !schema.descriptor.schema_data.empty() &&
                    !schema.descriptor.schema_hash.empty();
     }
-    uint64_t channel_message_count = 0;
+    uint64_t channelMessageCount = 0;
     for (const auto& channel : info.channels) {
-        channel_message_count += channel.message_count;
+        channelMessageCount += channel.message_count;
         playable = playable && !channel.topic.topic.empty() && !channel.topic.msg_type.empty() &&
                    !channel.topic.serialization_type.empty() &&
                    channel.topic.msg_type == channel.topic.schema.type_name &&
@@ -1496,10 +1494,10 @@ int RunInfo(int argc, const char* const* argv)
                    channel.topic.schema.schema_hash == ibmw::util::ComputeSchemaHash(channel.topic.schema.schema_data);
     }
     playable =
-        playable && channel_message_count == info.message_count && (info.message_count == 0 || !info.channels.empty());
+        playable && channelMessageCount == info.message_count && (info.message_count == 0 || !info.channels.empty());
 
-    uint64_t readable_message_count = 0;
-    std::string playback_error;
+    uint64_t readableMessageCount = 0;
+    std::string playbackError;
     if (playable) {
         try {
             reader->ReadMessages({}, [&](BagMessage&& message) {
@@ -1507,17 +1505,17 @@ int RunInfo(int argc, const char* const* argv)
                     playable = false;
                     return false;
                 }
-                ++readable_message_count;
+                ++readableMessageCount;
                 return true;
             });
-            playable = playable && readable_message_count == info.message_count;
+            playable = playable && readableMessageCount == info.message_count;
         } catch (const std::exception& error) {
             playable = false;
-            playback_error = error.what();
+            playbackError = error.what();
         }
     }
-    if (!playback_error.empty()) {
-        std::cout << "Playback validation error: " << playback_error << '\n';
+    if (!playbackError.empty()) {
+        std::cout << "Playback validation error: " << playbackError << '\n';
     }
     std::cout << "\nComplete playback: " << (playable ? "yes" : "no") << '\n';
     return playable ? 0 : 1;
@@ -1597,8 +1595,8 @@ public:
         thread_ = std::thread([this] {
             while (running_.load() && !control_.IsStopped()) {
                 pollfd descriptor{.fd = STDIN_FILENO, .events = POLLIN, .revents = 0};
-                constexpr int STDIN_POLL_TIMEOUT_MS = 100;
-                if (::poll(&descriptor, 1, STDIN_POLL_TIMEOUT_MS) <= 0 || (descriptor.revents & POLLIN) == 0) {
+                constexpr int stdinPollTimeoutMs = 100;
+                if (::poll(&descriptor, 1, stdinPollTimeoutMs) <= 0 || (descriptor.revents & POLLIN) == 0) {
                     continue;
                 }
                 char input = 0;
@@ -1635,80 +1633,80 @@ int RunPlay(int argc, const char* const* argv)
     if (options.help_requested) {
         return 0;
     }
-    SimpleLoggerLevelGuard logger_level(options.log_level);
+    SimpleLoggerLevelGuard loggerLevel(options.log_level);
     auto reader =
         CreateBagReader(options.bag_path, ReaderOpenOptions{.expected_storage_id = options.storage_id,
                                                             .storage_config_file = options.storage_config_file});
     MW_ASSERT(options.start_offset_seconds * NS_PER_SECOND <= static_cast<double>(reader->Info().Duration()),
               "Playback start offset is outside the bag duration.");
 
-    runtime::core::runtime_graph::TypeSupportRegistry playback_type_support_registry;
-    const auto route_compatible = [&playback_type_support_registry](const BagChannelInfo& channel,
-                                                                    const TopicAdvertisement& advertisement) {
-        return CanTranscodePlayback(playback_type_support_registry, channel, advertisement);
+    runtime::core::runtime_graph::TypeSupportRegistry playbackTypeSupportRegistry;
+    const auto routeCompatible = [&playbackTypeSupportRegistry](const BagChannelInfo& channel,
+                                                                const TopicAdvertisement& advertisement) {
+        return CanTranscodePlayback(playbackTypeSupportRegistry, channel, advertisement);
     };
-    const auto transcode = [&playback_type_support_registry](const TopicAdvertisement& advertisement,
-                                                             const ibmw::transport::SerializedMessage& message) {
-        return TranscodePlaybackMessage(playback_type_support_registry, advertisement, message);
+    const auto transcode = [&playbackTypeSupportRegistry](const TopicAdvertisement& advertisement,
+                                                          const ibmw::transport::SerializedMessage& message) {
+        return TranscodePlaybackMessage(playbackTypeSupportRegistry, advertisement, message);
     };
-    std::vector<BagChannelInfo> output_channels;
-    const std::set<std::string> selected_topics(options.topics.begin(), options.topics.end());
+    std::vector<BagChannelInfo> outputChannels;
+    const std::set<std::string> selectedTopics(options.topics.begin(), options.topics.end());
     for (auto channel : reader->Info().channels) {
-        if (!selected_topics.empty() && !selected_topics.contains(channel.topic.topic)) {
+        if (!selectedTopics.empty() && !selectedTopics.contains(channel.topic.topic)) {
             continue;
         }
         const auto remap = options.remaps.find(channel.topic.topic);
         if (remap != options.remaps.end()) {
             channel.topic.topic = remap->second;
         }
-        output_channels.emplace_back(std::move(channel));
+        outputChannels.emplace_back(std::move(channel));
     }
-    auto playback_config = ResolvePlaybackConfig(options.config_file, output_channels);
-    const auto& playback_routes = playback_config.routes;
-    const bool has_player_owned_routes = std::any_of(playback_routes.begin(), playback_routes.end(),
-                                                     [](const auto& route) { return !route.second.drivers.empty(); });
-    std::map<std::string, std::string> runtime_routes;
-    for (const auto& [key, route] : playback_routes) {
+    auto playbackConfig = ResolvePlaybackConfig(options.config_file, outputChannels);
+    const auto& playbackRoutes = playbackConfig.routes;
+    const bool hasPlayerOwnedRoutes = std::any_of(playbackRoutes.begin(), playbackRoutes.end(),
+                                                  [](const auto& route) { return !route.second.drivers.empty(); });
+    std::map<std::string, std::string> runtimeRoutes;
+    for (const auto& [key, route] : playbackRoutes) {
         if (route.runtime_id) {
-            runtime_routes.emplace(key, *route.runtime_id);
+            runtimeRoutes.emplace(key, *route.runtime_id);
         }
     }
     MW_ASSERT(options.wait_for_all_acked_seconds < 0.0 ||
-                  std::any_of(playback_routes.begin(), playback_routes.end(),
+                  std::any_of(playbackRoutes.begin(), playbackRoutes.end(),
                               [](const auto& route) { return route.second.drivers.contains("dds"); }),
               "--wait-for-all-acked requires a configured DDS playback route.");
-    std::optional<TemporaryFileGuard> player_config_guard;
-    std::unique_ptr<EngineGuard> player_engine_guard;
-    std::unique_ptr<PlayerOwnedPublisherRegistry> player_publishers;
-    if (has_player_owned_routes) {
-        LoadPlayerTypeSupportPackages(options.config_file, playback_type_support_registry);
-        const auto config_path =
-            WritePlayerConfig(options.config_file, output_channels, playback_routes, options.log_level);
-        player_config_guard.emplace(config_path);
+    std::optional<TemporaryFileGuard> playerConfigGuard;
+    std::unique_ptr<EngineGuard> playerEngineGuard;
+    std::unique_ptr<PlayerOwnedPublisherRegistry> playerPublishers;
+    if (hasPlayerOwnedRoutes) {
+        LoadPlayerTypeSupportPackages(options.config_file, playbackTypeSupportRegistry);
+        const auto configPath =
+            WritePlayerConfig(options.config_file, outputChannels, playbackRoutes, options.log_level);
+        playerConfigGuard.emplace(configPath);
         auto engine = std::make_unique<runtime::core::Engine>();
-        engine->Initialize({.cfg_file_path = config_path.string()});
-        player_engine_guard = std::make_unique<EngineGuard>(std::move(engine));
-        player_publishers = std::make_unique<PlayerOwnedPublisherRegistry>(player_engine_guard->Get().GetTransportBus(),
-                                                                           playback_type_support_registry);
-        for (const auto& channel : output_channels) {
-            const auto route = playback_routes.find(PlaybackTopicKey(channel.topic));
-            if (route == playback_routes.end() || route->second.drivers.empty()) {
+        engine->Initialize({.cfg_file_path = configPath.string()});
+        playerEngineGuard = std::make_unique<EngineGuard>(std::move(engine));
+        playerPublishers = std::make_unique<PlayerOwnedPublisherRegistry>(playerEngineGuard->Get().GetTransportBus(),
+                                                                          playbackTypeSupportRegistry);
+        for (const auto& channel : outputChannels) {
+            const auto route = playbackRoutes.find(PlaybackTopicKey(channel.topic));
+            if (route == playbackRoutes.end() || route->second.drivers.empty()) {
                 continue;
             }
-            player_publishers->Register(channel, route->second.drivers, route->second.configured_qos);
+            playerPublishers->Register(channel, route->second.drivers, route->second.configured_qos);
         }
-        player_engine_guard->SetFuture(player_engine_guard->Get().AsyncStart());
-        constexpr std::chrono::milliseconds PLAYER_START_SETTLE_TIME(200);
-        std::this_thread::sleep_for(PLAYER_START_SETTLE_TIME);
+        playerEngineGuard->SetFuture(playerEngineGuard->Get().AsyncStart());
+        constexpr std::chrono::milliseconds playerStartSettleTime(200);
+        std::this_thread::sleep_for(playerStartSettleTime);
     }
 
     PlayerControl control(options.start_paused);
     g_stop_requested = false;
     g_pause_toggle_requested = false;
-    SignalGuard signal_guard;
+    SignalGuard signalGuard;
     KeyboardControlGuard keyboard(control, options.disable_keyboard_controls);
-    std::jthread signal_monitor([&](std::stop_token stop_token) {
-        while (!stop_token.stop_requested() && !control.IsStopped()) {
+    std::jthread signalMonitor([&](std::stop_token stopToken) {
+        while (!stopToken.stop_requested() && !control.IsStopped()) {
             if (g_pause_toggle_requested.exchange(false)) {
                 control.TogglePause();
                 if (options.log_level == "debug" || options.log_level == "info") {
@@ -1723,9 +1721,9 @@ int RunPlay(int argc, const char* const* argv)
         }
     });
 
-    BagPlayer::EventCallback event_callback;
+    BagPlayer::EventCallback eventCallback;
     if (options.log_level == "debug" || options.log_level == "info") {
-        event_callback = [](std::string_view message) { PrintPlaybackLine(message); };
+        eventCallback = [](std::string_view message) { PrintPlaybackLine(message); };
     }
     if (options.log_level == "debug") {
         std::ostringstream line;
@@ -1743,18 +1741,18 @@ int RunPlay(int argc, const char* const* argv)
                       .delay_seconds = options.delay_seconds,
                       .start_paused = options.start_paused,
                       .start_offset_seconds = options.start_offset_seconds,
-                      .runtime_routes = std::move(runtime_routes),
-                      .runtime_registry_path = std::move(playback_config.runtime_registry_path)},
-        control, std::move(event_callback),
-        [publisher_registry = player_publishers.get()](const TopicAdvertisement& advertisement) {
-            return publisher_registry != nullptr && publisher_registry->Supports(advertisement);
+                      .runtime_routes = std::move(runtimeRoutes),
+                      .runtime_registry_path = std::move(playbackConfig.runtime_registry_path)},
+        control, std::move(eventCallback),
+        [publisherRegistry = playerPublishers.get()](const TopicAdvertisement& advertisement) {
+            return publisherRegistry != nullptr && publisherRegistry->Supports(advertisement);
         },
-        [publisher_registry = player_publishers.get()](const TopicAdvertisement& advertisement,
-                                                       const ibmw::transport::SerializedMessage& message) {
-            MW_ASSERT(publisher_registry != nullptr, "Player publisher registry is unavailable.");
-            publisher_registry->Publish(advertisement, message);
+        [publisherRegistry = playerPublishers.get()](const TopicAdvertisement& advertisement,
+                                                     const ibmw::transport::SerializedMessage& message) {
+            MW_ASSERT(publisherRegistry != nullptr, "Player publisher registry is unavailable.");
+            publisherRegistry->Publish(advertisement, message);
         },
-        route_compatible, transcode);
+        routeCompatible, transcode);
     {
         std::ostringstream line;
         line << "Playing bag '" << reader->Info().bag_path.string() << "' at " << options.rate << "x.";
@@ -1768,13 +1766,13 @@ int RunPlay(int argc, const char* const* argv)
     if (options.wait_for_all_acked_seconds >= 0.0) {
         const auto timeout =
             std::chrono::milliseconds(static_cast<int64_t>(options.wait_for_all_acked_seconds * 1000.0));
-        MW_ASSERT(player_publishers == nullptr || player_publishers->WaitForAcknowledgments(timeout),
+        MW_ASSERT(playerPublishers == nullptr || playerPublishers->WaitForAcknowledgments(timeout),
                   "Timed out waiting for Player publisher acknowledgments.");
     }
     control.Stop();
-    signal_monitor.request_stop();
-    if (player_engine_guard) {
-        player_engine_guard->Stop();
+    signalMonitor.request_stop();
+    if (playerEngineGuard) {
+        playerEngineGuard->Stop();
     }
     PrintPlaybackLine("Published " + std::to_string(published) + " message(s).");
     return 0;
@@ -1786,10 +1784,10 @@ int RunRecord(int argc, const char* const* argv)
     if (options.help_requested) {
         return 0;
     }
-    SimpleLoggerLevelGuard logger_level(options.log_level);
-    runtime::core::runtime_graph::TypeSupportRegistry type_support_registry;
-    const auto connection = LoadRecordConnection(options.discovery, type_support_registry);
-    RecordDiscovery discovery(options.discovery, type_support_registry);
+    SimpleLoggerLevelGuard loggerLevel(options.log_level);
+    runtime::core::runtime_graph::TypeSupportRegistry typeSupportRegistry;
+    const auto connection = LoadRecordConnection(options.discovery, typeSupportRegistry);
+    RecordDiscovery discovery(options.discovery, typeSupportRegistry);
     CaptureGraph graph = discovery.Query(std::chrono::seconds(2));
     RecordTopicSelector selector({.explicit_topics = options.topics,
                                   .all = options.all,
@@ -1798,50 +1796,50 @@ int RunRecord(int argc, const char* const* argv)
                                   .include_hidden_topics = options.include_hidden_topics,
                                   .include_unpublished_topics = options.include_unpublished_topics,
                                   .ignore_leaf_topics = options.ignore_leaf_topics});
-    auto selected_topics = selector.Select(graph);
-    ValidateCaptureSchemas(graph, selected_topics);
-    const auto topic_has_publisher = [&graph](std::string_view topic) {
+    auto selectedTopics = selector.Select(graph);
+    ValidateCaptureSchemas(graph, selectedTopics);
+    const auto topicHasPublisher = [&graph](std::string_view topic) {
         const auto advertisements = graph.Find(topic);
         return std::any_of(advertisements.begin(), advertisements.end(),
                            [](const auto& advertisement) { return advertisement.published; });
     };
-    const auto topics_with_publishers = [&topic_has_publisher](const std::set<std::string>& topics) {
+    const auto topicsWithPublishers = [&topicHasPublisher](const std::set<std::string>& topics) {
         std::set<std::string> result;
         for (const auto& topic : topics) {
-            if (topic_has_publisher(topic)) {
+            if (topicHasPublisher(topic)) {
                 result.emplace(topic);
             }
         }
         return result;
     };
-    auto capture_topics = topics_with_publishers(selected_topics);
-    if (options.use_sim_time && topic_has_publisher("/clock")) {
-        capture_topics.emplace("/clock");
+    auto captureTopics = topicsWithPublishers(selectedTopics);
+    if (options.use_sim_time && topicHasPublisher("/clock")) {
+        captureTopics.emplace("/clock");
     }
-    const auto load_topic_type_support = [&](const std::set<std::string>& topics) {
+    const auto loadTopicTypeSupport = [&](const std::set<std::string>& topics) {
         // Native capture still needs schemas for the actual envelope format.
         // Only transcoding depends on serialization functions in the package.
         for (const auto& topic : topics) {
             for (const auto& endpoint : graph.Find(topic)) {
                 if (endpoint.registry_advertisement && !endpoint.registry_advertisement->type_support_package.empty()) {
-                    type_support_registry.Load(endpoint.registry_advertisement->type_support_package);
+                    typeSupportRegistry.Load(endpoint.registry_advertisement->type_support_package);
                 }
             }
         }
     };
-    ValidateCaptureSchemas(graph, capture_topics);
-    load_topic_type_support(capture_topics);
-    std::optional<TemporaryFileGuard> config_guard;
-    ibmw::common::util::LoggerWrapper fallback_logger;
-    std::unique_ptr<EngineGuard> engine_guard;
+    ValidateCaptureSchemas(graph, captureTopics);
+    loadTopicTypeSupport(captureTopics);
+    std::optional<TemporaryFileGuard> configGuard;
+    ibmw::common::util::LoggerWrapper fallbackLogger;
+    std::unique_ptr<EngineGuard> engineGuard;
     runtime::core::transport::SerializedTransportOperationsV2 operations;
     if (options.discovery.Network()) {
-        const auto config_path = WriteRecorderConfig(connection, options.log_level);
-        config_guard.emplace(config_path);
+        const auto configPath = WriteRecorderConfig(connection, options.log_level);
+        configGuard.emplace(configPath);
         auto engine = std::make_unique<runtime::core::Engine>();
-        engine->Initialize({.cfg_file_path = config_path.string()});
-        engine_guard = std::make_unique<EngineGuard>(std::move(engine));
-        auto& bus = engine_guard->Get().GetTransportBus();
+        engine->Initialize({.cfg_file_path = configPath.string()});
+        engineGuard = std::make_unique<EngineGuard>(std::move(engine));
+        auto& bus = engineGuard->Get().GetTransportBus();
         for (const auto* driver : bus.GetUsedTransportDriver()) {
             if (driver->Name() != connection.driver) {
                 continue;
@@ -1855,13 +1853,13 @@ int RunRecord(int argc, const char* const* argv)
         }
         MW_ASSERT(operations.context, "Recorder driver '{}' is unavailable.", connection.driver);
     }
-    const auto& capture_logger = engine_guard ? engine_guard->Get().GetLogger() : fallback_logger;
-    RecorderCoordinator* runtime_tap_coordinator = nullptr;
-    std::mutex runtime_tap_error_mutex;
-    std::optional<std::string> runtime_tap_error;
-    runtime::core::topic_io::RegistrySubscriptionRuntime registry_subscriptions;
-    const RegistrySubscriptionFilter registry_available = [&](const auto& subscription) {
-        return registry_subscriptions.Available(subscription);
+    const auto& captureLogger = engineGuard ? engineGuard->Get().GetLogger() : fallbackLogger;
+    RecorderCoordinator* runtimeTapCoordinator = nullptr;
+    std::mutex runtimeTapErrorMutex;
+    std::optional<std::string> runtimeTapError;
+    runtime::core::topic_io::RegistrySubscriptionRuntime registrySubscriptions;
+    const RegistrySubscriptionFilter registryAvailable = [&](const auto& subscription) {
+        return registrySubscriptions.Available(subscription);
     };
     BagCapturePlanner planner(
         graph,
@@ -1875,10 +1873,10 @@ int RunRecord(int argc, const char* const* argv)
                                                                             .requested_qos = endpoint.topic.qos,
                                                                             .wire_topic_name = endpoint.wire_topic_name,
                                                                             .wire_type_name = endpoint.wire_type_name},
-                    capture_logger);
+                    captureLogger);
             }
             if (endpoint.driver != "runtime-tap") {
-                return registry_subscriptions.Create({*endpoint.registry_advertisement, endpoint.driver});
+                return registrySubscriptions.Create({*endpoint.registry_advertisement, endpoint.driver});
             }
             const auto& advertisement = *endpoint.registry_advertisement;
             MW_ASSERT(!advertisement.control_socket.empty(), "Registry topic '{}' has no Runtime Tap socket.",
@@ -1886,23 +1884,23 @@ int RunRecord(int argc, const char* const* argv)
             return std::make_unique<RuntimeTapSource>(
                 advertisement, std::make_unique<UnixRuntimeTapClient>(
                                    advertisement.control_socket,
-                                   [&runtime_tap_coordinator](uint64_t dropped) {
-                                       if (runtime_tap_coordinator) {
-                                           runtime_tap_coordinator->AddDroppedMessages(dropped);
+                                   [&runtimeTapCoordinator](uint64_t dropped) {
+                                       if (runtimeTapCoordinator) {
+                                           runtimeTapCoordinator->AddDroppedMessages(dropped);
                                        }
                                    },
-                                   [&runtime_tap_error_mutex, &runtime_tap_error](const std::string& error) {
+                                   [&runtimeTapErrorMutex, &runtimeTapError](const std::string& error) {
                                        {
-                                           std::lock_guard lock(runtime_tap_error_mutex);
-                                           if (!runtime_tap_error) {
-                                               runtime_tap_error = error;
+                                           std::lock_guard lock(runtimeTapErrorMutex);
+                                           if (!runtimeTapError) {
+                                               runtimeTapError = error;
                                            }
                                        }
                                        g_stop_requested = true;
                                    },
-                                   capture_logger));
+                                   captureLogger));
         },
-        registry_available);
+        registryAvailable);
 
     RecorderCoordinator coordinator(
         RecorderCoordinator::Options{
@@ -1925,11 +1923,11 @@ int RunRecord(int argc, const char* const* argv)
         CreateStorage(options.storage_id));
     coordinator.Initialize();
     coordinator.Start();
-    runtime_tap_coordinator = &coordinator;
+    runtimeTapCoordinator = &coordinator;
 
-    const auto register_unpublished_channels = [&](const std::set<std::string>& topics) {
+    const auto registerUnpublishedChannels = [&](const std::set<std::string>& topics) {
         for (const auto& topic : topics) {
-            if (topic_has_publisher(topic)) {
+            if (topicHasPublisher(topic)) {
                 continue;
             }
             for (const auto& advertisement : graph.Find(topic)) {
@@ -1940,7 +1938,7 @@ int RunRecord(int argc, const char* const* argv)
             }
         }
     };
-    register_unpublished_channels(selected_topics);
+    registerUnpublishedChannels(selectedTopics);
 
     std::cout << "Recording to '" << std::filesystem::absolute(options.output).string() << "' using "
               << options.storage_id << " storage\n";
@@ -1954,34 +1952,34 @@ int RunRecord(int argc, const char* const* argv)
     g_stop_requested = false;
     g_snapshot_requested = false;
     g_pause_toggle_requested = false;
-    SignalGuard signal_guard;
-    std::atomic<bool> recording_paused{options.start_paused};
-    std::atomic<bool> sim_time_received{false};
-    std::atomic<uint64_t> current_sim_time{0};
-    std::atomic<bool> record_clock{selected_topics.contains("/clock")};
-    std::mutex conversion_error_mutex;
-    std::optional<std::string> conversion_error;
-    const auto fail_conversion = [&](const ibmw::transport::SerializedMessage& message, std::string_view reason) {
-        std::lock_guard lock(conversion_error_mutex);
-        if (!conversion_error) {
-            conversion_error = "Cannot transcode topic '" + message.topic.topic + "' type '" + message.topic.msg_type +
-                               "' from '" + message.topic.serialization_type + "' to '" + options.serialization_format +
-                               "': " + std::string(reason);
+    SignalGuard signalGuard;
+    std::atomic<bool> recordingPaused{options.start_paused};
+    std::atomic<bool> simTimeReceived{false};
+    std::atomic<uint64_t> currentSimTime{0};
+    std::atomic<bool> recordClock{selectedTopics.contains("/clock")};
+    std::mutex conversionErrorMutex;
+    std::optional<std::string> conversionError;
+    const auto failConversion = [&](const ibmw::transport::SerializedMessage& message, std::string_view reason) {
+        std::lock_guard lock(conversionErrorMutex);
+        if (!conversionError) {
+            conversionError = "Cannot transcode topic '" + message.topic.topic + "' type '" + message.topic.msg_type +
+                              "' from '" + message.topic.serialization_type + "' to '" + options.serialization_format +
+                              "': " + std::string(reason);
         }
         g_stop_requested = true;
     };
-    const auto accept_message = [&](ibmw::transport::SerializedMessage&& message) {
-        if (recording_paused.load()) {
+    const auto acceptMessage = [&](ibmw::transport::SerializedMessage&& message) {
+        if (recordingPaused.load()) {
             return;
         }
         if (message.topic.schema.schema_hash.empty()) {
             const auto schema =
-                type_support_registry.FindSchema(message.topic.msg_type, message.topic.serialization_type);
+                typeSupportRegistry.FindSchema(message.topic.msg_type, message.topic.serialization_type);
             if (!schema) {
-                std::lock_guard lock(conversion_error_mutex);
-                if (!conversion_error) {
-                    conversion_error = "No schema for received topic '" + message.topic.topic + "' type '" +
-                                       message.topic.msg_type + "' format '" + message.topic.serialization_type + "'.";
+                std::lock_guard lock(conversionErrorMutex);
+                if (!conversionError) {
+                    conversionError = "No schema for received topic '" + message.topic.topic + "' type '" +
+                                      message.topic.msg_type + "' format '" + message.topic.serialization_type + "'.";
                 }
                 g_stop_requested = true;
                 return;
@@ -1990,29 +1988,29 @@ int RunRecord(int argc, const char* const* argv)
         }
         if (options.serialization_format != "auto" &&
             message.topic.serialization_type != options.serialization_format) {
-            const auto type_support = type_support_registry.Find(message.topic.msg_type);
-            const auto target_schema =
-                type_support_registry.FindSchema(message.topic.msg_type, options.serialization_format);
-            if (!type_support || !target_schema ||
-                !type_support.CheckSerializationTypeSupported(message.topic.serialization_type) ||
-                !type_support.CheckSerializationTypeSupported(options.serialization_format)) {
-                fail_conversion(message, "the loaded TypeSupport or target Schema is unavailable");
+            const auto typeSupport = typeSupportRegistry.Find(message.topic.msg_type);
+            const auto targetSchema =
+                typeSupportRegistry.FindSchema(message.topic.msg_type, options.serialization_format);
+            if (!typeSupport || !targetSchema ||
+                !typeSupport.CheckSerializationTypeSupported(message.topic.serialization_type) ||
+                !typeSupport.CheckSerializationTypeSupported(options.serialization_format)) {
+                failConversion(message, "the loaded TypeSupport or target Schema is unavailable");
                 return;
             }
-            auto object = type_support.CreateSharedPtr();
-            if (!type_support.Deserialize(message.topic.serialization_type, *message.payload->NativeHandle(),
-                                          object.get())) {
-                fail_conversion(message, "source deserialization failed");
+            auto object = typeSupport.CreateSharedPtr();
+            if (!typeSupport.Deserialize(message.topic.serialization_type, *message.payload->NativeHandle(),
+                                         object.get())) {
+                failConversion(message, "source deserialization failed");
                 return;
             }
-            std::string converted = type_support.SimpleSerialize(options.serialization_format, object.get());
+            std::string converted = typeSupport.SimpleSerialize(options.serialization_format, object.get());
             if (converted.empty()) {
-                fail_conversion(message, "target serialization failed");
+                failConversion(message, "target serialization failed");
                 return;
             }
             message.payload = MakeOwnedPayload(std::move(converted));
             message.topic.serialization_type = options.serialization_format;
-            message.topic.schema = *target_schema;
+            message.topic.schema = *targetSchema;
         }
         if (options.use_sim_time) {
             if (message.topic.topic == "/clock") {
@@ -2021,18 +2019,18 @@ int RunRecord(int argc, const char* const* argv)
                     coordinator.AddDroppedMessages();
                     return;
                 }
-                current_sim_time = *timestamp;
-                sim_time_received = true;
+                currentSimTime = *timestamp;
+                simTimeReceived = true;
                 message.publish_timestamp = *timestamp;
                 message.receive_timestamp = *timestamp;
-                if (!record_clock.load()) {
+                if (!recordClock.load()) {
                     return;
                 }
-            } else if (!sim_time_received.load()) {
+            } else if (!simTimeReceived.load()) {
                 return;
             } else {
-                message.publish_timestamp = current_sim_time.load();
-                message.receive_timestamp = current_sim_time.load();
+                message.publish_timestamp = currentSimTime.load();
+                message.receive_timestamp = currentSimTime.load();
             }
         }
         if (coordinator.Accept(std::move(message)) == RecordQueue::PushResult::kClosed) {
@@ -2040,20 +2038,20 @@ int RunRecord(int argc, const char* const* argv)
         }
     };
     std::optional<DynamicCaptureController> controller;
-    controller.emplace(accept_message, [](std::string_view topic, std::string_view description, bool started) {
+    controller.emplace(acceptMessage, [](std::string_view topic, std::string_view description, bool started) {
         std::cout << "  " << (started ? "started " : "stopped ") << topic << " -> " << description << '\n';
     });
-    const auto build_plan = [&planner](std::string_view topic) { return planner.BuildPlan(topic); };
-    controller->Reconcile(capture_topics, graph, build_plan, registry_available);
-    registry_subscriptions.StartPending();
-    if (engine_guard) {
-        engine_guard->SetFuture(engine_guard->Get().AsyncStart());
+    const auto buildPlan = [&planner](std::string_view topic) { return planner.BuildPlan(topic); };
+    controller->Reconcile(captureTopics, graph, buildPlan, registryAvailable);
+    registrySubscriptions.StartPending();
+    if (engineGuard) {
+        engineGuard->SetFuture(engineGuard->Get().AsyncStart());
     }
     while (!g_stop_requested.load()) {
         std::this_thread::sleep_for(std::chrono::milliseconds(options.polling_interval_ms));
         if (g_pause_toggle_requested.exchange(false)) {
-            const bool paused = !recording_paused.load();
-            recording_paused = paused;
+            const bool paused = !recordingPaused.load();
+            recordingPaused = paused;
             std::cout << (paused ? "Recording paused.\n" : "Recording resumed.\n");
         }
         if (g_snapshot_requested.exchange(false)) {
@@ -2072,64 +2070,64 @@ int RunRecord(int argc, const char* const* argv)
             continue;
         }
         graph = discovery.Query();
-        selected_topics = selector.Select(graph);
-        ValidateCaptureSchemas(graph, selected_topics);
-        register_unpublished_channels(selected_topics);
-        record_clock = selected_topics.contains("/clock");
-        capture_topics = topics_with_publishers(selected_topics);
-        if (options.use_sim_time && topic_has_publisher("/clock")) {
-            capture_topics.emplace("/clock");
+        selectedTopics = selector.Select(graph);
+        ValidateCaptureSchemas(graph, selectedTopics);
+        registerUnpublishedChannels(selectedTopics);
+        recordClock = selectedTopics.contains("/clock");
+        captureTopics = topicsWithPublishers(selectedTopics);
+        if (options.use_sim_time && topicHasPublisher("/clock")) {
+            captureTopics.emplace("/clock");
         }
-        ValidateCaptureSchemas(graph, capture_topics);
-        load_topic_type_support(capture_topics);
-        controller->Reconcile(capture_topics, graph, build_plan, registry_available);
-        registry_subscriptions.StartPending();
+        ValidateCaptureSchemas(graph, captureTopics);
+        loadTopicTypeSupport(captureTopics);
+        controller->Reconcile(captureTopics, graph, buildPlan, registryAvailable);
+        registrySubscriptions.StartPending();
     }
-    std::exception_ptr source_stop_error;
+    std::exception_ptr sourceStopError;
     try {
         controller->StopAll();
     } catch (...) {
-        source_stop_error = std::current_exception();
+        sourceStopError = std::current_exception();
     }
-    runtime_tap_coordinator = nullptr;
+    runtimeTapCoordinator = nullptr;
     controller.reset();
     try {
-        registry_subscriptions.Stop();
+        registrySubscriptions.Stop();
     } catch (...) {
-        if (!source_stop_error) {
-            source_stop_error = std::current_exception();
+        if (!sourceStopError) {
+            sourceStopError = std::current_exception();
         }
     }
-    std::exception_ptr coordinator_close_error;
+    std::exception_ptr coordinatorCloseError;
     try {
         coordinator.Close();
     } catch (...) {
-        coordinator_close_error = std::current_exception();
+        coordinatorCloseError = std::current_exception();
     }
-    std::exception_ptr engine_stop_error;
-    if (engine_guard) {
+    std::exception_ptr engineStopError;
+    if (engineGuard) {
         try {
-            engine_guard->Stop();
+            engineGuard->Stop();
         } catch (...) {
-            engine_stop_error = std::current_exception();
+            engineStopError = std::current_exception();
         }
     }
     {
-        std::lock_guard lock(conversion_error_mutex);
-        MW_ASSERT(!conversion_error, "{}", conversion_error.value_or(""));
+        std::lock_guard lock(conversionErrorMutex);
+        MW_ASSERT(!conversionError, "{}", conversionError.value_or(""));
     }
     {
-        std::lock_guard lock(runtime_tap_error_mutex);
-        MW_ASSERT(!runtime_tap_error, "{}", runtime_tap_error.value_or(""));
+        std::lock_guard lock(runtimeTapErrorMutex);
+        MW_ASSERT(!runtimeTapError, "{}", runtimeTapError.value_or(""));
     }
-    if (source_stop_error) {
-        std::rethrow_exception(source_stop_error);
+    if (sourceStopError) {
+        std::rethrow_exception(sourceStopError);
     }
-    if (coordinator_close_error) {
-        std::rethrow_exception(coordinator_close_error);
+    if (coordinatorCloseError) {
+        std::rethrow_exception(coordinatorCloseError);
     }
-    if (engine_stop_error) {
-        std::rethrow_exception(engine_stop_error);
+    if (engineStopError) {
+        std::rethrow_exception(engineStopError);
     }
 
     const auto& summary = coordinator.Summary();

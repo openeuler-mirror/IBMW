@@ -50,7 +50,7 @@ RecordConnection LoadRecordConnection(RecordDiscoveryOptions& options,
 
 CaptureGraph ResolveNetworkCaptureGraph(const ibmw::discovery::DiscoverySnapshot& snapshot,
                                         const runtime::core::runtime_graph::TypeSupportRegistry& types);
-void ValidateCaptureSchemas(const CaptureGraph& graph, const std::set<std::string>& selected_topics);
+void ValidateCaptureSchemas(const CaptureGraph& graph, const std::set<std::string>& selectedTopics);
 
 class RecordDiscovery {
 public:

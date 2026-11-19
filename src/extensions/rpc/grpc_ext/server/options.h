@@ -38,9 +38,9 @@ struct ServerOptions {
 
     std::chrono::nanoseconds max_no_data_duration = std::chrono::seconds(60);
 
-    static ServerOptions Verify(const ServerOptions& verify_options)
+    static ServerOptions Verify(const ServerOptions& verifyOptions)
     {
-        ServerOptions options(verify_options);
+        ServerOptions options(verifyOptions);
 
         options.max_connection_num =
             std::clamp<size_t>(options.max_connection_num, 1, Tcp::acceptor::max_listen_connections);

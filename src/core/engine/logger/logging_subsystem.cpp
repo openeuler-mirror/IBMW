@@ -33,11 +33,11 @@ struct convert<ibmw::runtime::core::logger::LoggingSubsystem::Options> {
         node["enable_crash_log"] = rhs.enable_crash_log;
 
         node["backends"] = YAML::Node();
-        for (const auto& driver_options : rhs.drivers_options) {
-            Node driver_options_node;
-            driver_options_node["type"] = driver_options.type;
-            driver_options_node["options"] = driver_options.options;
-            node["backends"].push_back(driver_options_node);
+        for (const auto& driverOptions : rhs.drivers_options) {
+            Node driverOptionsNode;
+            driverOptionsNode["type"] = driverOptions.type;
+            driverOptionsNode["options"] = driverOptions.options;
+            node["backends"].push_back(driverOptionsNode);
         }
 
         return node;
@@ -64,16 +64,16 @@ struct convert<ibmw::runtime::core::logger::LoggingSubsystem::Options> {
         }
 
         if (node["backends"] && node["backends"].IsSequence()) {
-            for (const auto& driver_options_node : node["backends"]) {
-                auto driver_options = Options::DriverOptions{.type = driver_options_node["type"].as<std::string>()};
+            for (const auto& driverOptionsNode : node["backends"]) {
+                auto driverOptions = Options::DriverOptions{.type = driverOptionsNode["type"].as<std::string>()};
 
-                if (driver_options_node["options"]) {
-                    driver_options.options = driver_options_node["options"];
+                if (driverOptionsNode["options"]) {
+                    driverOptions.options = driverOptionsNode["options"];
                 } else {
-                    driver_options.options = YAML::Node(YAML::NodeType::Null);
+                    driverOptions.options = YAML::Node(YAML::NodeType::Null);
                 }
 
-                rhs.drivers_options.emplace_back(std::move(driver_options));
+                rhs.drivers_options.emplace_back(std::move(driverOptions));
             }
         }
         return true;
@@ -83,7 +83,7 @@ struct convert<ibmw::runtime::core::logger::LoggingSubsystem::Options> {
 
 namespace ibmw::runtime::core::logger {
 
-void LoggingSubsystem::Initialize(YAML::Node options_node)
+void LoggingSubsystem::Initialize(YAML::Node optionsNode)
 {
     RegisterConsoleLoggerDriverGenFunc();
     RegisterRotateFileLoggerDriverGenFunc();
@@ -91,30 +91,30 @@ void LoggingSubsystem::Initialize(YAML::Node options_node)
     MW_REQUIRE(std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
                "Logging service can only be initialized once.");
 
-    if (options_node && !options_node.IsNull()) {
-        options_ = options_node.as<Options>();
+    if (optionsNode && !optionsNode.IsNull()) {
+        options_ = optionsNode.as<Options>();
     }
 
     // create logger
-    for (auto& driver_options : options_.drivers_options) {
-        auto finditr = logger_driver_gen_func_map_.find(driver_options.type);
+    for (auto& driverOptions : options_.drivers_options) {
+        auto finditr = logger_driver_gen_func_map_.find(driverOptions.type);
         MW_REQUIRE(finditr != logger_driver_gen_func_map_.end(), "Invalid logger driver type '{}'.",
-                   driver_options.type);
+                   driverOptions.type);
 
-        auto logger_driver_ptr = finditr->second();
-        MW_REQUIRE(logger_driver_ptr, "Gen logger driver failed, logger driver type '{}'.", driver_options.type);
+        auto loggerDriverPtr = finditr->second();
+        MW_REQUIRE(loggerDriverPtr, "Gen logger driver failed, logger driver type '{}'.", driverOptions.type);
 
-        if (!logger_driver_ptr->AllowDuplicates()) {
+        if (!loggerDriverPtr->AllowDuplicates()) {
             MW_REQUIRE(std::find_if(logger_driver_vec_.begin(), logger_driver_vec_.end(),
-                                    [type = driver_options.type](const auto& driver_ptr) -> bool {
-                                        return driver_ptr->Type() == type;
+                                    [type = driverOptions.type](const auto& driverPtr) -> bool {
+                                        return driverPtr->Type() == type;
                                     }) == logger_driver_vec_.end(),
-                       "Logger driver type'{}' do not allow duplicate.", driver_options.type);
+                       "Logger driver type'{}' do not allow duplicate.", driverOptions.type);
         }
 
-        logger_driver_ptr->Initialize(driver_options.options);
+        loggerDriverPtr->Initialize(driverOptions.options);
 
-        logger_driver_vec_.emplace_back(std::move(logger_driver_ptr));
+        logger_driver_vec_.emplace_back(std::move(loggerDriverPtr));
     }
 
     MW_CHECK_WARN(!logger_driver_vec_.empty(), "No log driver!");
@@ -134,7 +134,7 @@ void LoggingSubsystem::Initialize(YAML::Node options_node)
         // must stay.
     }
 
-    options_node = options_;
+    optionsNode = options_;
 
     MW_INFO("[Logging] initialized");
 }
@@ -183,11 +183,11 @@ bool LoggingSubsystem::FlushForCrash(std::chrono::milliseconds timeout) noexcept
 {
     // One deadline for all drivers, so the total wait is bounded by timeout.
     const auto deadline = std::chrono::steady_clock::now() + timeout;
-    bool all_written = true;
+    bool allWritten = true;
     for (auto& driver : logger_driver_vec_) {
-        all_written = driver->FlushForCrash(deadline) && all_written;
+        allWritten = driver->FlushForCrash(deadline) && allWritten;
     }
-    return all_written;
+    return allWritten;
 }
 
 LoggingSubsystem::~LoggingSubsystem()
@@ -198,58 +198,57 @@ LoggingSubsystem::~LoggingSubsystem()
 }
 
 void LoggingSubsystem::RegisterGetExecutorFunc(
-    const std::function<executor::ExecutorHandle(std::string_view)>& get_executor_func)
+    const std::function<executor::ExecutorHandle(std::string_view)>& getExecutorFunc)
 {
     MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
 
-    get_executor_func_ = get_executor_func;
+    get_executor_func_ = getExecutorFunc;
 }
 
-void LoggingSubsystem::RegisterLoggerDriverGenFunc(std::string_view type, LoggerDriverGenFunc&& logger_driver_gen_func)
+void LoggingSubsystem::RegisterLoggerDriverGenFunc(std::string_view type, LoggerDriverGenFunc&& loggerDriverGenFunc)
 {
     MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
 
-    logger_driver_gen_func_map_.emplace(type, std::move(logger_driver_gen_func));
+    logger_driver_gen_func_map_.emplace(type, std::move(loggerDriverGenFunc));
 }
 
-const LoggerAccess& LoggingSubsystem::GetLoggerAccess(const util::ModuleDetailInfo& module_info)
+const LoggerAccess& LoggingSubsystem::GetLoggerAccess(const util::ModuleDetailInfo& moduleInfo)
 {
     MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
 
-    const std::string& real_module_name = (module_info.module_name.empty()) ? "core" : module_info.module_name;
+    const std::string& realModuleName = (moduleInfo.module_name.empty()) ? "core" : moduleInfo.module_name;
 
-    auto itr = logger_access_map_.find(real_module_name);
+    auto itr = logger_access_map_.find(realModuleName);
     if (itr != logger_access_map_.end()) {
         return *(itr->second);
     }
 
-    ibmw_log_level_t log_lvl =
-        (real_module_name == "core")
-            ? options_.core_lvl
-            : (module_info.use_default_log_lvl ? options_.default_module_lvl : module_info.log_lvl);
+    ibmw_log_level_t logLvl = (realModuleName == "core")
+                                  ? options_.core_lvl
+                                  : (moduleInfo.use_default_log_lvl ? options_.default_module_lvl : moduleInfo.log_lvl);
 
-    auto emplace_ret = logger_access_map_.emplace(
-        real_module_name, std::make_unique<LoggerAccess>(real_module_name, log_lvl, logger_driver_vec_));
+    auto emplaceRet = logger_access_map_.emplace(
+        realModuleName, std::make_unique<LoggerAccess>(realModuleName, logLvl, logger_driver_vec_));
 
-    return *(emplace_ret.first->second);
+    return *(emplaceRet.first->second);
 }
 
-const LoggerAccess& LoggingSubsystem::GetLoggerAccess(std::string_view logger_name)
+const LoggerAccess& LoggingSubsystem::GetLoggerAccess(std::string_view loggerName)
 {
     MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
 
-    const std::string& real_logger_name = (logger_name.empty()) ? "core" : std::string(logger_name);
+    const std::string& realLoggerName = (loggerName.empty()) ? "core" : std::string(loggerName);
 
-    auto itr = logger_access_map_.find(real_logger_name);
+    auto itr = logger_access_map_.find(realLoggerName);
     if (itr != logger_access_map_.end()) {
         return *(itr->second);
     }
 
     // use core_lvl
-    auto emplace_ret = logger_access_map_.emplace(
-        real_logger_name, std::make_unique<LoggerAccess>(real_logger_name, options_.core_lvl, logger_driver_vec_));
+    auto emplaceRet = logger_access_map_.emplace(
+        realLoggerName, std::make_unique<LoggerAccess>(realLoggerName, options_.core_lvl, logger_driver_vec_));
 
-    return *(emplace_ret.first->second);
+    return *(emplaceRet.first->second);
 }
 
 std::unordered_map<std::string, ibmw_log_level_t> LoggingSubsystem::GetAllLoggerLevels() const
@@ -263,17 +262,17 @@ std::unordered_map<std::string, ibmw_log_level_t> LoggingSubsystem::GetAllLogger
     return result;
 }
 
-void LoggingSubsystem::SetLoggerLevels(const std::unordered_map<std::string, ibmw_log_level_t>& logger_lvls)
+void LoggingSubsystem::SetLoggerLevels(const std::unordered_map<std::string, ibmw_log_level_t>& loggerLvls)
 {
     MW_REQUIRE(state_.load() == State::kStart, "Method can only be called when state is 'Start'.");
 
-    for (const auto& itr : logger_lvls) {
-        auto find_itr = logger_access_map_.find(itr.first);
-        if (find_itr == logger_access_map_.end()) {
+    for (const auto& itr : loggerLvls) {
+        auto findItr = logger_access_map_.find(itr.first);
+        if (findItr == logger_access_map_.end()) {
             continue;
         }
 
-        find_itr->second->SetLogLevel(itr.second);
+        findItr->second->SetLogLevel(itr.second);
     }
 }
 
@@ -299,20 +298,20 @@ std::list<std::pair<std::string, std::string>> LoggingSubsystem::GenInitializati
 {
     MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
 
-    std::vector<std::string> logger_driver_type_vec;
-    logger_driver_type_vec.reserve(logger_driver_vec_.size());
-    for (const auto& logger_driver : logger_driver_vec_) {
-        logger_driver_type_vec.emplace_back(logger_driver->Type());
+    std::vector<std::string> loggerDriverTypeVec;
+    loggerDriverTypeVec.reserve(logger_driver_vec_.size());
+    for (const auto& loggerDriver : logger_driver_vec_) {
+        loggerDriverTypeVec.emplace_back(loggerDriver->Type());
     }
 
-    std::string log_driver_summary =
+    std::string logDriverSummary =
         "  drivers: " +
-        (logger_driver_type_vec.empty() ? "(none)" : ibmw::common::util::JoinVec(logger_driver_type_vec, ", ")) + "\n";
+        (loggerDriverTypeVec.empty() ? "(none)" : ibmw::common::util::JoinVec(loggerDriverTypeVec, ", ")) + "\n";
 
-    std::list<std::pair<std::string, std::string>> report{{"Logging", log_driver_summary}};
+    std::list<std::pair<std::string, std::string>> report{{"Logging", logDriverSummary}};
 
-    for (const auto& driver_ptr : logger_driver_vec_) {
-        report.splice(report.end(), driver_ptr->GenInitializationReport());
+    for (const auto& driverPtr : logger_driver_vec_) {
+        report.splice(report.end(), driverPtr->GenInitializationReport());
     }
 
     return report;

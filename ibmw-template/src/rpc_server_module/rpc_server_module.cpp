@@ -34,10 +34,10 @@ bool RpcServerModule::Setup(ibmw::Runtime core)
 
     try {
         // Create the server resource holder for ExampleService
-        auto server_handle = ctx_ptr_->CreateServer<ibmw::protocols::example::ExampleServiceCoServer>();
+        auto serverHandle = ctx_ptr_->CreateServer<ibmw::protocols::example::ExampleServiceCoServer>();
 
         // Register GetFooData handler (inline — runs on the caller's thread)
-        server_handle->GetFooData.ServeInline(
+        serverHandle->GetFooData.ServeInline(
             [this](ibmw::rpc::ContextRef ctx, const GetFooDataReq& req, GetFooDataRsp& rsp) {
                 MW_INFO("GetFooData called, req.msg='{}'", req.msg());
 
@@ -53,7 +53,7 @@ bool RpcServerModule::Setup(ibmw::Runtime core)
             });
 
         // Register GetBarData handler (inline)
-        server_handle->GetBarData.ServeInline(
+        serverHandle->GetBarData.ServeInline(
             [this](ibmw::rpc::ContextRef ctx, const GetBarDataReq& req, GetBarDataRsp& rsp) {
                 MW_INFO("GetBarData called, req.msg='{}', req.data.num={}", req.msg(), req.data().num());
 

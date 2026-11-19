@@ -52,9 +52,9 @@ enum class ReceiveStatus {
 uint64_t HostToNetwork64(uint64_t value)
 {
 #if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
-    constexpr unsigned HALF_BITS = 32;
-    return (static_cast<uint64_t>(htonl(static_cast<uint32_t>(value))) << HALF_BITS) |
-           htonl(static_cast<uint32_t>(value >> HALF_BITS));
+    constexpr unsigned halfBits = 32;
+    return (static_cast<uint64_t>(htonl(static_cast<uint32_t>(value))) << halfBits) |
+           htonl(static_cast<uint32_t>(value >> halfBits));
 #else
     return value;
 #endif
@@ -127,46 +127,46 @@ bool SendMessage(int fd, const ibmw::transport::SerializedMessage& message)
         {"source_id", message.identity.source_id},        {"publisher_id", message.identity.publisher_id},
         {"sequence", message.identity.sequence},          {"publish_timestamp", message.publish_timestamp},
         {"receive_timestamp", message.receive_timestamp}, {"source_driver", message.source_driver}};
-    const std::string header_json = metadata.dump();
+    const std::string headerJson = metadata.dump();
     const std::string payload = message.payload->JoinToString();
-    MW_ASSERT(header_json.size() <= kRuntimeMaxStreamHeader, "Runtime playback header is too large.");
+    MW_ASSERT(headerJson.size() <= kRuntimeMaxStreamHeader, "Runtime playback header is too large.");
     MW_ASSERT(payload.size() <= kRuntimeMaxStreamPayload, "Runtime playback payload is too large.");
     PlaybackWireHeader header{.magic = htonl(kRuntimePlaybackMagic),
                               .protocol_version = htonl(kRuntimeProtocolVersion),
-                              .json_size = htonl(static_cast<uint32_t>(header_json.size())),
+                              .json_size = htonl(static_cast<uint32_t>(headerJson.size())),
                               .reserved = 0,
                               .payload_size = HostToNetwork64(payload.size())};
-    return SendAll(fd, &header, sizeof(header)) && SendAll(fd, header_json.data(), header_json.size()) &&
+    return SendAll(fd, &header, sizeof(header)) && SendAll(fd, headerJson.data(), headerJson.size()) &&
            SendAll(fd, payload.data(), payload.size());
 }
 
 std::optional<ibmw::transport::SerializedMessage> ReceiveMessage(int fd, const TopicAdvertisement& advertisement,
-                                                                 bool& clean_end)
+                                                                 bool& cleanEnd)
 {
-    clean_end = false;
+    cleanEnd = false;
     PlaybackWireHeader wire{};
-    const auto header_status = ReceiveAll(fd, &wire, sizeof(wire));
-    if (header_status == ReceiveStatus::kClosed) {
-        clean_end = true;
+    const auto headerStatus = ReceiveAll(fd, &wire, sizeof(wire));
+    if (headerStatus == ReceiveStatus::kClosed) {
+        cleanEnd = true;
         return std::nullopt;
     }
-    RequireReceive(header_status, "frame header");
+    RequireReceive(headerStatus, "frame header");
     const uint32_t magic = ntohl(wire.magic);
-    const uint32_t protocol_version = ntohl(wire.protocol_version);
-    const uint32_t json_size = ntohl(wire.json_size);
-    const uint64_t payload_size = NetworkToHost64(wire.payload_size);
+    const uint32_t protocolVersion = ntohl(wire.protocol_version);
+    const uint32_t jsonSize = ntohl(wire.json_size);
+    const uint64_t payloadSize = NetworkToHost64(wire.payload_size);
     MW_ASSERT(magic == kRuntimePlaybackMagic, "Invalid Runtime playback stream magic.");
-    MW_ASSERT(protocol_version == kRuntimeProtocolVersion, "Unsupported Runtime playback stream protocol version {}.",
-              protocol_version);
+    MW_ASSERT(protocolVersion == kRuntimeProtocolVersion, "Unsupported Runtime playback stream protocol version {}.",
+              protocolVersion);
     MW_ASSERT(wire.reserved == 0, "Runtime playback stream reserved field is nonzero.");
-    MW_ASSERT(json_size <= kRuntimeMaxStreamHeader, "Runtime playback header is too large.");
-    MW_ASSERT(payload_size <= kRuntimeMaxStreamPayload, "Runtime playback payload is too large.");
+    MW_ASSERT(jsonSize <= kRuntimeMaxStreamHeader, "Runtime playback header is too large.");
+    MW_ASSERT(payloadSize <= kRuntimeMaxStreamPayload, "Runtime playback payload is too large.");
 
-    std::string json_data(json_size, '\0');
-    std::vector<uint8_t> payload(static_cast<size_t>(payload_size));
-    RequireReceive(ReceiveAll(fd, json_data.data(), json_data.size()), "metadata");
+    std::string jsonData(jsonSize, '\0');
+    std::vector<uint8_t> payload(static_cast<size_t>(payloadSize));
+    RequireReceive(ReceiveAll(fd, jsonData.data(), jsonData.size()), "metadata");
     RequireReceive(ReceiveAll(fd, payload.data(), payload.size()), "payload");
-    const auto metadata = nlohmann::json::parse(json_data);
+    const auto metadata = nlohmann::json::parse(jsonData);
     return ibmw::transport::SerializedMessage{
         .topic = advertisement.topic,
         .identity = {.source_id = metadata.at("source_id").get<std::string>(),
@@ -178,15 +178,15 @@ std::optional<ibmw::transport::SerializedMessage> ReceiveMessage(int fd, const T
         .payload = MakeOwnedPayload(std::move(payload))};
 }
 
-bool SendTerminal(int fd, bool ok, uint64_t message_count, std::string_view error)
+bool SendTerminal(int fd, bool ok, uint64_t messageCount, std::string_view error)
 {
-    const std::string json_data = nlohmann::json{{"ok", ok}, {"message_count", message_count}, {"error", error}}.dump();
-    MW_ASSERT(json_data.size() <= kRuntimeMaxStreamHeader, "Runtime playback terminal frame is too large.");
+    const std::string jsonData = nlohmann::json{{"ok", ok}, {"message_count", messageCount}, {"error", error}}.dump();
+    MW_ASSERT(jsonData.size() <= kRuntimeMaxStreamHeader, "Runtime playback terminal frame is too large.");
     PlaybackTerminalHeader header{.magic = htonl(kRuntimePlaybackTerminalMagic),
                                   .protocol_version = htonl(kRuntimeProtocolVersion),
-                                  .json_size = htonl(static_cast<uint32_t>(json_data.size())),
+                                  .json_size = htonl(static_cast<uint32_t>(jsonData.size())),
                                   .reserved = 0};
-    return SendAll(fd, &header, sizeof(header)) && SendAll(fd, json_data.data(), json_data.size());
+    return SendAll(fd, &header, sizeof(header)) && SendAll(fd, jsonData.data(), jsonData.size());
 }
 
 void ReceiveTerminal(int fd)
@@ -194,16 +194,16 @@ void ReceiveTerminal(int fd)
     PlaybackTerminalHeader wire{};
     RequireReceive(ReceiveAll(fd, &wire, sizeof(wire)), "terminal header");
     const uint32_t magic = ntohl(wire.magic);
-    const uint32_t protocol_version = ntohl(wire.protocol_version);
-    const uint32_t json_size = ntohl(wire.json_size);
+    const uint32_t protocolVersion = ntohl(wire.protocol_version);
+    const uint32_t jsonSize = ntohl(wire.json_size);
     MW_ASSERT(magic == kRuntimePlaybackTerminalMagic, "Invalid Runtime playback terminal magic.");
-    MW_ASSERT(protocol_version == kRuntimeProtocolVersion, "Unsupported Runtime playback terminal protocol version {}.",
-              protocol_version);
+    MW_ASSERT(protocolVersion == kRuntimeProtocolVersion, "Unsupported Runtime playback terminal protocol version {}.",
+              protocolVersion);
     MW_ASSERT(wire.reserved == 0, "Runtime playback terminal reserved field is nonzero.");
-    MW_ASSERT(json_size <= kRuntimeMaxStreamHeader, "Runtime playback terminal frame is too large.");
-    std::string json_data(json_size, '\0');
-    RequireReceive(ReceiveAll(fd, json_data.data(), json_data.size()), "terminal body");
-    const auto terminal = nlohmann::json::parse(json_data);
+    MW_ASSERT(jsonSize <= kRuntimeMaxStreamHeader, "Runtime playback terminal frame is too large.");
+    std::string jsonData(jsonSize, '\0');
+    RequireReceive(ReceiveAll(fd, jsonData.data(), jsonData.size()), "terminal body");
+    const auto terminal = nlohmann::json::parse(jsonData);
     MW_ASSERT(terminal.at("ok").get<bool>(), "Runtime playback failed after {} message(s): {}.",
               terminal.value("message_count", 0ull), terminal.value("error", "unspecified Runtime playback failure"));
 }
@@ -247,9 +247,9 @@ struct RuntimePlaybackServer::Session {
         });
     }
 
-    void Stream(int listen_fd)
+    void Stream(int listenFd)
     {
-        const int accepted = ::accept4(listen_fd, nullptr, nullptr, SOCK_CLOEXEC);
+        const int accepted = ::accept4(listenFd, nullptr, nullptr, SOCK_CLOEXEC);
         if (accepted < 0) {
             return;
         }
@@ -269,27 +269,27 @@ struct RuntimePlaybackServer::Session {
             return;
         }
         bool ok = true;
-        uint64_t message_count = 0;
-        std::string terminal_error;
+        uint64_t messageCount = 0;
+        std::string terminalError;
         try {
             while (!stopping.load()) {
-                bool clean_end = false;
-                auto message = ReceiveMessage(accepted, advertisement, clean_end);
+                bool cleanEnd = false;
+                auto message = ReceiveMessage(accepted, advertisement, cleanEnd);
                 if (!message) {
-                    MW_ASSERT(clean_end || stopping.load(), "Runtime playback stream ended without a complete frame.");
+                    MW_ASSERT(cleanEnd || stopping.load(), "Runtime playback stream ended without a complete frame.");
                     break;
                 }
                 message_handler(advertisement, std::move(*message));
-                ++message_count;
+                ++messageCount;
             }
         } catch (const std::exception& error) {
             ok = false;
-            terminal_error = error.what();
+            terminalError = error.what();
         } catch (...) {
             ok = false;
-            terminal_error = "unknown Runtime playback error";
+            terminalError = "unknown Runtime playback error";
         }
-        static_cast<void>(SendTerminal(accepted, ok, message_count, terminal_error));
+        static_cast<void>(SendTerminal(accepted, ok, messageCount, terminalError));
         ::shutdown(accepted, SHUT_RDWR);
         CloseClient(accepted);
     }
@@ -306,9 +306,9 @@ struct RuntimePlaybackServer::Session {
         if (stopping.exchange(true)) {
             return;
         }
-        const int listen_fd = server_fd.exchange(-1);
-        if (listen_fd >= 0) {
-            ::shutdown(listen_fd, SHUT_RDWR); // wakes a pending accept
+        const int listenFd = server_fd.exchange(-1);
+        if (listenFd >= 0) {
+            ::shutdown(listenFd, SHUT_RDWR); // wakes a pending accept
         }
         {
             std::lock_guard lock(client_mutex);
@@ -319,8 +319,8 @@ struct RuntimePlaybackServer::Session {
         if (stream_thread.joinable()) {
             stream_thread.join();
         }
-        if (listen_fd >= 0) {
-            ::close(listen_fd);
+        if (listenFd >= 0) {
+            ::close(listenFd);
         }
         std::filesystem::remove(socket_path);
     }
@@ -328,11 +328,11 @@ struct RuntimePlaybackServer::Session {
     ~Session() { Stop(); }
 };
 
-RuntimePlaybackServer::RuntimePlaybackServer(std::string runtime_id, std::filesystem::path socket_directory,
-                                             MessageHandler message_handler)
-    : runtime_id_(std::move(runtime_id)),
-      socket_directory_(ibmw::extension::RuntimeRegistryDirectory(socket_directory)),
-      message_handler_(std::move(message_handler))
+RuntimePlaybackServer::RuntimePlaybackServer(std::string runtimeId, std::filesystem::path socketDirectory,
+                                             MessageHandler messageHandler)
+    : runtime_id_(std::move(runtimeId)),
+      socket_directory_(ibmw::extension::RuntimeRegistryDirectory(socketDirectory)),
+      message_handler_(std::move(messageHandler))
 {
     MW_ASSERT(message_handler_, "Runtime playback handler cannot be empty.");
 }
@@ -360,22 +360,21 @@ TapSessionDescriptor RuntimePlaybackServer::StartSession(const TopicAdvertisemen
     // within the limit. An ended session stays until StopSession so its id
     // remains valid, but its thread is joined here.
     std::lock_guard lock(sessions_mutex_);
-    size_t active_sessions = 0;
-    for (auto& [session_id, session] : sessions_) {
-        static_cast<void>(session_id);
+    size_t activeSessions = 0;
+    for (auto& [sessionId, session] : sessions_) {
+        static_cast<void>(sessionId);
         if (!session->finished.load()) {
-            ++active_sessions;
+            ++activeSessions;
         } else if (session->stream_thread.joinable()) {
             session->stream_thread.join();
         }
     }
-    MW_ASSERT(active_sessions < kMaxActiveSessions, "Runtime playback already has {} active sessions.",
-              active_sessions);
-    const uint64_t numeric_id = next_session_id_++;
-    const std::string id = runtime_id_ + "-play-" + std::to_string(numeric_id);
+    MW_ASSERT(activeSessions < kMaxActiveSessions, "Runtime playback already has {} active sessions.", activeSessions);
+    const uint64_t numericId = next_session_id_++;
+    const std::string id = runtime_id_ + "-play-" + std::to_string(numericId);
     auto session = std::make_shared<Session>();
     session->socket_path =
-        socket_directory_ / ("play-" + std::to_string(::getpid()) + "-" + std::to_string(numeric_id) + ".sock");
+        socket_directory_ / ("play-" + std::to_string(::getpid()) + "-" + std::to_string(numericId) + ".sock");
     session->advertisement = advertisement;
     session->message_handler = message_handler_;
     session->Start();
@@ -383,12 +382,12 @@ TapSessionDescriptor RuntimePlaybackServer::StartSession(const TopicAdvertisemen
     return {.session_id = id, .stream_socket = session->socket_path.string()};
 }
 
-bool RuntimePlaybackServer::StopSession(std::string_view session_id)
+bool RuntimePlaybackServer::StopSession(std::string_view sessionId)
 {
     std::shared_ptr<Session> session;
     {
         std::lock_guard lock(sessions_mutex_);
-        const auto found = sessions_.find(std::string(session_id));
+        const auto found = sessions_.find(std::string(sessionId));
         if (found == sessions_.end()) {
             return false;
         }
@@ -415,8 +414,8 @@ void RuntimePlaybackServer::Shutdown()
     }
 }
 
-UnixRuntimePlaybackClient::UnixRuntimePlaybackClient(std::string control_socket)
-    : agent_client_(std::move(control_socket))
+UnixRuntimePlaybackClient::UnixRuntimePlaybackClient(std::string controlSocket)
+    : agent_client_(std::move(controlSocket))
 {}
 
 UnixRuntimePlaybackClient::~UnixRuntimePlaybackClient()

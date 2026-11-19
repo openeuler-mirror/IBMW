@@ -135,7 +135,7 @@ TEST_F(CommTraceTest, CallbackEventUsesCurrentRegistrationIdentity)
 {
     SetModeForTest(RuntimeMode::full);
     {
-        CallbackScope callback_registration(CALLBACK_REGISTRATION_ID);
+        CallbackScope callbackRegistration(CALLBACK_REGISTRATION_ID);
         IBMW_COMM_TRACE_CALLBACK_SCOPE();
     }
 
@@ -194,17 +194,17 @@ TEST_F(CommTraceTest, SampledModeIsDeterministicAndZeroTokenIsEligible)
         Emit(EventKind::publish_enter, 0);
     }
 
-    Event first_run[SAMPLED_EVENTS_CAPACITY]{};
-    const size_t first_count = drain(first_run, SAMPLED_EVENTS_CAPACITY);
-    ASSERT_GT(first_count, 0U);
-    size_t sampled_zero_tokens = 0;
-    for (size_t i = 0; i < first_count; i += EVENTS_PER_SPAN) {
-        if (first_run[i].token == 0) {
-            ++sampled_zero_tokens;
+    Event firstRun[SAMPLED_EVENTS_CAPACITY]{};
+    const size_t firstCount = drain(firstRun, SAMPLED_EVENTS_CAPACITY);
+    ASSERT_GT(firstCount, 0U);
+    size_t sampledZeroTokens = 0;
+    for (size_t i = 0; i < firstCount; i += EVENTS_PER_SPAN) {
+        if (firstRun[i].token == 0) {
+            ++sampledZeroTokens;
         }
     }
-    EXPECT_GT(sampled_zero_tokens, 0U);
-    EXPECT_LT(sampled_zero_tokens, ZERO_TOKEN_COUNT);
+    EXPECT_GT(sampledZeroTokens, 0U);
+    EXPECT_LT(sampledZeroTokens, ZERO_TOKEN_COUNT);
 
     reset_for_test();
     SetClockForTest(&CountingClock);
@@ -215,11 +215,11 @@ TEST_F(CommTraceTest, SampledModeIsDeterministicAndZeroTokenIsEligible)
     for (size_t i = 0; i < ZERO_TOKEN_COUNT; ++i) {
         Emit(EventKind::publish_enter, 0);
     }
-    Event second_run[SAMPLED_EVENTS_CAPACITY]{};
-    const size_t second_count = drain(second_run, SAMPLED_EVENTS_CAPACITY);
-    ASSERT_EQ(second_count, first_count);
-    for (size_t i = 0; i < first_count; ++i) {
-        EXPECT_EQ(second_run[i].token, first_run[i].token);
+    Event secondRun[SAMPLED_EVENTS_CAPACITY]{};
+    const size_t secondCount = drain(secondRun, SAMPLED_EVENTS_CAPACITY);
+    ASSERT_EQ(secondCount, firstCount);
+    for (size_t i = 0; i < firstCount; ++i) {
+        EXPECT_EQ(secondRun[i].token, firstRun[i].token);
     }
 }
 
@@ -230,10 +230,10 @@ TEST_F(CommTraceTest, PendingSnapshotIsBoundedDuringConcurrentDrain)
     constexpr size_t kEventsPerThread = 32;
     constexpr size_t kTotalEvents = kThreads * kEventsPerThread * EVENTS_PER_SPAN;
     Event events[kTotalEvents]{};
-    std::atomic_bool producers_done{false};
+    std::atomic_bool producersDone{false};
     size_t drained = 0;
     std::thread consumer([&] {
-        while (!producers_done.load(std::memory_order_acquire) || drained < kTotalEvents) {
+        while (!producersDone.load(std::memory_order_acquire) || drained < kTotalEvents) {
             EXPECT_LE(pending(), kThreads * kCapacity);
             drained += drain(events + drained, kTotalEvents - drained);
             if (drained < kTotalEvents) {
@@ -253,7 +253,7 @@ TEST_F(CommTraceTest, PendingSnapshotIsBoundedDuringConcurrentDrain)
     for (auto& thread : threads) {
         thread.join();
     }
-    producers_done.store(true, std::memory_order_release);
+    producersDone.store(true, std::memory_order_release);
     consumer.join();
 
     EXPECT_EQ(drained, kTotalEvents);
@@ -263,37 +263,37 @@ TEST_F(CommTraceTest, PendingSnapshotIsBoundedDuringConcurrentDrain)
 TEST_F(CommTraceTest, ThreadCapacityAndDropAccountingAreIsolated)
 {
     SetModeForTest(RuntimeMode::full);
-    std::atomic<uint64_t> first_thread_drops{0};
-    std::atomic<uint64_t> second_thread_drops{0};
+    std::atomic<uint64_t> firstThreadDrops{0};
+    std::atomic<uint64_t> secondThreadDrops{0};
     std::thread first([&] {
         for (size_t i = 0; i < kCapacity / EVENTS_PER_SPAN + FIRST_THREAD_OVERFLOW_SPANS; ++i) {
             Emit(EventKind::callback_enter, FIRST_THREAD_TOKEN_BASE + i);
         }
-        first_thread_drops.store(current_thread_dropped(), std::memory_order_release);
+        firstThreadDrops.store(current_thread_dropped(), std::memory_order_release);
     });
     std::thread second([&] {
         for (size_t i = 0; i < SECOND_THREAD_SPANS; ++i) {
             Emit(EventKind::callback_enter, SECOND_THREAD_TOKEN_BASE + i);
         }
-        second_thread_drops.store(current_thread_dropped(), std::memory_order_release);
+        secondThreadDrops.store(current_thread_dropped(), std::memory_order_release);
     });
     first.join();
     second.join();
 
     std::vector<Event> events(kCapacity + SECOND_THREAD_EVENTS);
     ASSERT_EQ(drain(events.data(), events.size()), kCapacity + SECOND_THREAD_EVENTS);
-    EXPECT_EQ(first_thread_drops.load(std::memory_order_acquire), FIRST_THREAD_OVERFLOW_SPANS);
-    EXPECT_EQ(second_thread_drops.load(std::memory_order_acquire), 0U);
+    EXPECT_EQ(firstThreadDrops.load(std::memory_order_acquire), FIRST_THREAD_OVERFLOW_SPANS);
+    EXPECT_EQ(secondThreadDrops.load(std::memory_order_acquire), 0U);
     EXPECT_EQ(dropped(), FIRST_THREAD_OVERFLOW_SPANS);
     EXPECT_EQ(registry_dropped(), 0U);
     EXPECT_EQ(registered_threads(), 0U);
-    size_t second_thread_events = 0;
+    size_t secondThreadEvents = 0;
     for (const Event& event : events) {
         if (event.token >= SECOND_THREAD_TOKEN_BASE && event.token < SECOND_THREAD_TOKEN_BASE + SECOND_THREAD_SPANS) {
-            ++second_thread_events;
+            ++secondThreadEvents;
         }
     }
-    EXPECT_EQ(second_thread_events, SECOND_THREAD_EVENTS);
+    EXPECT_EQ(secondThreadEvents, SECOND_THREAD_EVENTS);
 }
 
 TEST_F(CommTraceTest, RegistryLimitDropsWithoutDanglingThreadState)
@@ -386,26 +386,26 @@ TEST_F(CommTraceTest, ConcurrentDrainsNeverDuplicateSpans)
     Event first[kCapacity]{};
     Event second[kCapacity]{};
     std::atomic_bool start{false};
-    size_t first_count = 0;
-    size_t second_count = 0;
+    size_t firstCount = 0;
+    size_t secondCount = 0;
     std::thread a([&] {
         while (!start.load(std::memory_order_acquire)) {
             std::this_thread::yield();
         }
-        first_count = drain(first, kCapacity);
+        firstCount = drain(first, kCapacity);
     });
     std::thread b([&] {
         while (!start.load(std::memory_order_acquire)) {
             std::this_thread::yield();
         }
-        second_count = drain(second, kCapacity);
+        secondCount = drain(second, kCapacity);
     });
     start.store(true, std::memory_order_release);
     a.join();
     b.join();
-    EXPECT_EQ(first_count + second_count, kSpans * EVENTS_PER_SPAN);
-    EXPECT_EQ(first_count % EVENTS_PER_SPAN, 0U);
-    EXPECT_EQ(second_count % EVENTS_PER_SPAN, 0U);
+    EXPECT_EQ(firstCount + secondCount, kSpans * EVENTS_PER_SPAN);
+    EXPECT_EQ(firstCount % EVENTS_PER_SPAN, 0U);
+    EXPECT_EQ(secondCount % EVENTS_PER_SPAN, 0U);
     EXPECT_EQ(pending(), 0U);
 }
 

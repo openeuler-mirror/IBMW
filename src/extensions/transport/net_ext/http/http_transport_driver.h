@@ -40,10 +40,10 @@ public:
     };
 
 public:
-    HttpTransportDriver(const std::shared_ptr<boost::asio::io_context>& io_ptr,
-                        const std::shared_ptr<ibmw::common::net::AsioHttpClientPool>& http_cli_pool_ptr,
-                        const std::shared_ptr<ibmw::common::net::AsioHttpServer>& http_svr_ptr)
-        : io_ptr_(io_ptr), http_cli_pool_ptr_(http_cli_pool_ptr), http_svr_ptr_(http_svr_ptr)
+    HttpTransportDriver(const std::shared_ptr<boost::asio::io_context>& ioPtr,
+                        const std::shared_ptr<ibmw::common::net::AsioHttpClientPool>& httpCliPoolPtr,
+                        const std::shared_ptr<ibmw::common::net::AsioHttpServer>& httpSvrPtr)
+        : io_ptr_(ioPtr), http_cli_pool_ptr_(httpCliPoolPtr), http_svr_ptr_(httpSvrPtr)
     {}
 
     ~HttpTransportDriver() override = default;
@@ -51,18 +51,18 @@ public:
     std::string_view Name() const noexcept override { return "http"; }
     IBMW_DECLARE_DRIVER_SLOT("ibmw.transport.http")
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
 
-    void SetTransportCatalog(const runtime::core::transport::TransportCatalog* transport_catalog_ptr) noexcept override
+    void SetTransportCatalog(const runtime::core::transport::TransportCatalog* transportCatalogPtr) noexcept override
     {
-        transport_catalog_ptr_ = transport_catalog_ptr;
+        transport_catalog_ptr_ = transportCatalogPtr;
     }
 
-    bool RegisterSendType(const runtime::core::transport::SendTypeWrapper& send_type_wrapper) noexcept override;
-    bool OnMessage(const runtime::core::transport::MessageHandlerWrapper& message_handler) noexcept override;
-    void Send(runtime::core::transport::MessageFrame& msg_wrapper) noexcept override;
+    bool RegisterSendType(const runtime::core::transport::SendTypeWrapper& sendTypeWrapper) noexcept override;
+    bool OnMessage(const runtime::core::transport::MessageHandlerWrapper& messageHandler) noexcept override;
+    void Send(runtime::core::transport::MessageFrame& msgWrapper) noexcept override;
 
 private:
     enum class State : uint32_t {

@@ -49,11 +49,11 @@ std::string SerializationType(const mcap::Channel& channel)
     return serialization;
 }
 
-std::string ChannelIdentity(std::string_view topic, std::string_view msg_type, std::string_view serialization_type,
-                            std::string_view schema_hash)
+std::string ChannelIdentity(std::string_view topic, std::string_view msgType, std::string_view serializationType,
+                            std::string_view schemaHash)
 {
-    return std::string(topic) + '\0' + std::string(msg_type) + '\0' + std::string(serialization_type) + '\0' +
-           std::string(schema_hash);
+    return std::string(topic) + '\0' + std::string(msgType) + '\0' + std::string(serializationType) + '\0' +
+           std::string(schemaHash);
 }
 
 class MemoryReader final : public mcap::IReadable {
@@ -77,11 +77,11 @@ private:
     std::string data_;
 };
 
-std::unique_ptr<MemoryReader> OpenMcap(const std::filesystem::path& path, std::string_view compression_mode,
-                                       std::string_view compression_format, mcap::McapReader& reader)
+std::unique_ptr<MemoryReader> OpenMcap(const std::filesystem::path& path, std::string_view compressionMode,
+                                       std::string_view compressionFormat, mcap::McapReader& reader)
 {
-    if (compression_mode == "file" && path.extension() == "." + std::string(compression_format)) {
-        auto memory = std::make_unique<MemoryReader>(ReadCompressedFile(path, compression_format));
+    if (compressionMode == "file" && path.extension() == "." + std::string(compressionFormat)) {
+        auto memory = std::make_unique<MemoryReader>(ReadCompressedFile(path, compressionFormat));
         const auto result = reader.open(*memory);
         MW_ASSERT(result.ok(), "Cannot open compressed MCAP '{}': {}.", path.string(), result.message);
         return memory;
@@ -91,11 +91,10 @@ std::unique_ptr<MemoryReader> OpenMcap(const std::filesystem::path& path, std::s
     return nullptr;
 }
 
-void LoadMcapReaderConfiguration(const std::filesystem::path& path, std::string& summary_method,
-                                 std::string& read_order)
+void LoadMcapReaderConfiguration(const std::filesystem::path& path, std::string& summaryMethod, std::string& readOrder)
 {
-    summary_method = "allow_fallback_scan";
-    read_order = "auto";
+    summaryMethod = "allow_fallback_scan";
+    readOrder = "auto";
     if (path.empty()) {
         return;
     }
@@ -113,11 +112,11 @@ void LoadMcapReaderConfiguration(const std::filesystem::path& path, std::string&
         if (key == "summary_method") {
             MW_ASSERT(value == "no_fallback_scan" || value == "allow_fallback_scan" || value == "force_scan",
                       "Invalid MCAP summary_method '{}'.", value);
-            summary_method = value;
+            summaryMethod = value;
         } else {
             MW_ASSERT(value == "auto" || value == "file" || value == "log_time", "Invalid MCAP read_order '{}'.",
                       value);
-            read_order = value;
+            readOrder = value;
         }
     }
 }
@@ -135,25 +134,25 @@ mcap::ReadSummaryMethod McapSummaryMethod(std::string_view value)
 
 } // namespace
 
-void McapBagReader::Open(const std::filesystem::path& bag_path, const ReaderOpenOptions& options)
+void McapBagReader::Open(const std::filesystem::path& bagPath, const ReaderOpenOptions& options)
 {
     info_ = {};
     file_channels_.clear();
     file_payload_compressions_.clear();
     LoadMcapReaderConfiguration(options.storage_config_file, summary_method_, read_order_);
 
-    const auto absolute_path = std::filesystem::absolute(bag_path);
-    const bool direct_file = std::filesystem::is_regular_file(absolute_path);
+    const auto absolutePath = std::filesystem::absolute(bagPath);
+    const bool directFile = std::filesystem::is_regular_file(absolutePath);
     YAML::Node metadata;
-    if (!direct_file) {
-        MW_ASSERT(std::filesystem::is_directory(absolute_path),
-                  "Bag path '{}' is neither a directory nor an MCAP file.", absolute_path.string());
-        info_.bag_path = std::filesystem::canonical(absolute_path);
-        const auto metadata_path = info_.bag_path / "metadata.yaml";
-        MW_ASSERT(std::filesystem::is_regular_file(metadata_path), "Bag metadata '{}' does not exist.",
-                  metadata_path.string());
-        const auto metadata_root = YAML::LoadFile(metadata_path.string());
-        metadata = metadata_root["ibmw_bagfile_information"];
+    if (!directFile) {
+        MW_ASSERT(std::filesystem::is_directory(absolutePath), "Bag path '{}' is neither a directory nor an MCAP file.",
+                  absolutePath.string());
+        info_.bag_path = std::filesystem::canonical(absolutePath);
+        const auto metadataPath = info_.bag_path / "metadata.yaml";
+        MW_ASSERT(std::filesystem::is_regular_file(metadataPath), "Bag metadata '{}' does not exist.",
+                  metadataPath.string());
+        const auto metadataRoot = YAML::LoadFile(metadataPath.string());
+        metadata = metadataRoot["ibmw_bagfile_information"];
         MW_ASSERT(metadata && metadata.IsMap(), "Invalid IBMW bag metadata.");
         info_.version = metadata["version"].as<uint32_t>();
         info_.storage_id = metadata["storage_id"].as<std::string>();
@@ -164,11 +163,11 @@ void McapBagReader::Open(const std::filesystem::path& bag_path, const ReaderOpen
         info_.compression_mode = metadata["compression_mode"].as<std::string>("none");
         info_.compression_format = metadata["compression_format"].as<std::string>("");
     } else {
-        const std::string filename = absolute_path.filename().string();
+        const std::string filename = absolutePath.filename().string();
         MW_ASSERT(
-            absolute_path.extension() == ".mcap" || filename.ends_with(".mcap.zstd") || filename.ends_with(".mcap.lz4"),
-            "Bag path '{}' is neither a directory nor an MCAP file.", absolute_path.string());
-        info_.bag_path = std::filesystem::canonical(absolute_path);
+            absolutePath.extension() == ".mcap" || filename.ends_with(".mcap.zstd") || filename.ends_with(".mcap.lz4"),
+            "Bag path '{}' is neither a directory nor an MCAP file.", absolutePath.string());
+        info_.bag_path = std::filesystem::canonical(absolutePath);
         info_.version = 1;
         info_.storage_id = "mcap";
         info_.closed_cleanly = true;
@@ -184,12 +183,12 @@ void McapBagReader::Open(const std::filesystem::path& bag_path, const ReaderOpen
               "Requested storage '{}' does not match bag storage '{}'.", options.expected_storage_id, info_.storage_id);
     MW_ASSERT(info_.storage_id == "mcap", "Storage '{}' is not supported by the MCAP reader.", info_.storage_id);
 
-    std::unordered_map<uint16_t, YAML::Node> metadata_channels;
-    std::unordered_map<std::string, YAML::Node> metadata_channels_by_identity;
+    std::unordered_map<uint16_t, YAML::Node> metadataChannels;
+    std::unordered_map<std::string, YAML::Node> metadataChannelsByIdentity;
     if (const auto channels = metadata["channels"]; channels && channels.IsSequence()) {
         for (const auto& channel : channels) {
-            metadata_channels.emplace(channel["id"].as<uint16_t>(), channel);
-            metadata_channels_by_identity.emplace(
+            metadataChannels.emplace(channel["id"].as<uint16_t>(), channel);
+            metadataChannelsByIdentity.emplace(
                 ChannelIdentity(channel["topic"].as<std::string>(), channel["msg_type"].as<std::string>(),
                                 channel["serialization_type"].as<std::string>(),
                                 channel["schema_hash"].as<std::string>("")),
@@ -198,53 +197,53 @@ void McapBagReader::Open(const std::filesystem::path& bag_path, const ReaderOpen
     }
 
     std::vector<std::filesystem::path> files;
-    std::vector<YAML::Node> file_metadata;
-    if (direct_file) {
-        files.emplace_back(std::filesystem::canonical(absolute_path));
-        file_metadata.emplace_back();
+    std::vector<YAML::Node> fileMetadata;
+    if (directFile) {
+        files.emplace_back(std::filesystem::canonical(absolutePath));
+        fileMetadata.emplace_back();
     } else {
-        const auto file_nodes = metadata["files"];
-        MW_ASSERT(file_nodes && file_nodes.IsSequence(), "Bag has no file list.");
-        for (const auto& file : file_nodes) {
+        const auto fileNodes = metadata["files"];
+        MW_ASSERT(fileNodes && fileNodes.IsSequence(), "Bag has no file list.");
+        for (const auto& file : fileNodes) {
             const auto path = SafeBagFilePath(info_.bag_path, file["path"].as<std::string>());
             MW_ASSERT(std::filesystem::is_regular_file(path), "Bag data file '{}' does not exist.", path.string());
             files.emplace_back(std::filesystem::canonical(path));
-            file_metadata.emplace_back(file);
+            fileMetadata.emplace_back(file);
         }
     }
     MW_ASSERT(!files.empty(), "Bag contains no MCAP files.");
 
-    std::unordered_map<std::string, size_t> schema_indices;
-    std::unordered_map<std::string, size_t> channel_indices;
-    for (size_t file_index = 0; file_index < files.size(); ++file_index) {
+    std::unordered_map<std::string, size_t> schemaIndices;
+    std::unordered_map<std::string, size_t> channelIndices;
+    for (size_t fileIndex = 0; fileIndex < files.size(); ++fileIndex) {
         mcap::McapReader reader;
-        [[maybe_unused]] auto memory_reader =
-            OpenMcap(files[file_index], info_.compression_mode, info_.compression_format, reader);
-        const auto summary_result = reader.readSummary(McapSummaryMethod(summary_method_));
-        MW_ASSERT(summary_result.ok(), "Cannot read MCAP summary '{}': {}.", files[file_index].string(),
-                  summary_result.message);
+        [[maybe_unused]] auto memoryReader =
+            OpenMcap(files[fileIndex], info_.compression_mode, info_.compression_format, reader);
+        const auto summaryResult = reader.readSummary(McapSummaryMethod(summary_method_));
+        MW_ASSERT(summaryResult.ok(), "Cannot read MCAP summary '{}': {}.", files[fileIndex].string(),
+                  summaryResult.message);
         info_.closed_cleanly = info_.closed_cleanly && reader.footer().has_value();
         const auto statistics = reader.statistics();
-        MW_ASSERT(statistics.has_value(), "MCAP '{}' has no statistics.", files[file_index].string());
+        MW_ASSERT(statistics.has_value(), "MCAP '{}' has no statistics.", files[fileIndex].string());
 
-        BagFileInfo file{.path = files[file_index],
+        BagFileInfo file{.path = files[fileIndex],
                          .start_timestamp = statistics->messageStartTime,
                          .end_timestamp = statistics->messageEndTime,
                          .message_count = statistics->messageCount,
-                         .size = std::filesystem::file_size(files[file_index]),
-                         .compression = file_metadata[file_index] && file_metadata[file_index].IsMap()
-                                            ? file_metadata[file_index]["compression"].as<std::string>("none")
+                         .size = std::filesystem::file_size(files[fileIndex]),
+                         .compression = fileMetadata[fileIndex] && fileMetadata[fileIndex].IsMap()
+                                            ? fileMetadata[fileIndex]["compression"].as<std::string>("none")
                                             : (info_.compression_mode == "none" ? "none" : info_.compression_format),
-                         .split_reason = file_metadata[file_index] && file_metadata[file_index].IsMap()
-                                             ? file_metadata[file_index]["split_reason"].as<std::string>("")
+                         .split_reason = fileMetadata[fileIndex] && fileMetadata[fileIndex].IsMap()
+                                             ? fileMetadata[fileIndex]["split_reason"].as<std::string>("")
                                              : ""};
-        info_.closed_cleanly = info_.closed_cleanly && MetadataFileMatches(file_metadata[file_index], file);
-        const bool had_messages = info_.message_count != 0;
+        info_.closed_cleanly = info_.closed_cleanly && MetadataFileMatches(fileMetadata[fileIndex], file);
+        const bool hadMessages = info_.message_count != 0;
         info_.files.emplace_back(file);
         info_.message_count += file.message_count;
         info_.total_size += file.size;
         if (file.message_count != 0) {
-            if (!had_messages) {
+            if (!hadMessages) {
                 info_.start_timestamp = file.start_timestamp;
                 info_.end_timestamp = file.end_timestamp;
             } else {
@@ -253,19 +252,19 @@ void McapBagReader::Open(const std::filesystem::path& bag_path, const ReaderOpen
             }
         }
 
-        std::unordered_map<uint16_t, BagSchemaInfo> file_schemas;
+        std::unordered_map<uint16_t, BagSchemaInfo> fileSchemas;
         for (const auto& [id, schema] : reader.schemas()) {
             MW_ASSERT(schema != nullptr, "MCAP contains a null Schema.");
             MW_ASSERT(id <= std::numeric_limits<uint16_t>::max(), "MCAP schema ID {} is outside uint16 range.", id);
-            const std::string schema_data(reinterpret_cast<const char*>(schema->data.data()), schema->data.size());
-            const auto hash = ibmw::util::ComputeSchemaHash(schema_data);
-            BagSchemaInfo schema_info{.id = static_cast<uint16_t>(id),
-                                      .descriptor = {.schema_name = schema->name,
-                                                     .schema_encoding = schema->encoding,
-                                                     .schema_data = schema_data,
-                                                     .schema_hash = hash},
-                                      .hash_valid = true};
-            file_schemas.emplace(static_cast<uint16_t>(id), schema_info);
+            const std::string schemaData(reinterpret_cast<const char*>(schema->data.data()), schema->data.size());
+            const auto hash = ibmw::util::ComputeSchemaHash(schemaData);
+            BagSchemaInfo schemaInfo{.id = static_cast<uint16_t>(id),
+                                     .descriptor = {.schema_name = schema->name,
+                                                    .schema_encoding = schema->encoding,
+                                                    .schema_data = schemaData,
+                                                    .schema_hash = hash},
+                                     .hash_valid = true};
+            fileSchemas.emplace(static_cast<uint16_t>(id), schemaInfo);
         }
 
         for (const auto& [id, channel] : reader.channels()) {
@@ -273,84 +272,84 @@ void McapBagReader::Open(const std::filesystem::path& bag_path, const ReaderOpen
             MW_ASSERT(
                 id <= std::numeric_limits<uint16_t>::max() && channel->schemaId <= std::numeric_limits<uint16_t>::max(),
                 "MCAP channel/schema ID exceeds uint16 range.");
-            const auto schema = file_schemas.find(static_cast<uint16_t>(channel->schemaId));
-            MW_ASSERT(schema != file_schemas.end(), "Channel '{}' references missing Schema {}.", channel->topic,
+            const auto schema = fileSchemas.find(static_cast<uint16_t>(channel->schemaId));
+            MW_ASSERT(schema != fileSchemas.end(), "Channel '{}' references missing Schema {}.", channel->topic,
                       channel->schemaId);
-            const std::string msg_type =
+            const std::string msgType =
                 MetadataValue(channel->metadata, "ibmw_msg_type", schema->second.descriptor.schema_name);
             const std::string serialization = SerializationType(*channel);
-            const std::string advertised_hash =
+            const std::string advertisedHash =
                 MetadataValue(channel->metadata, "schema_hash", schema->second.descriptor.schema_hash);
-            auto metadata_channel = metadata_channels_by_identity.find(
-                ChannelIdentity(channel->topic, msg_type, serialization, advertised_hash));
-            if (metadata_channel == metadata_channels_by_identity.end()) {
-                const auto by_id = metadata_channels.find(static_cast<uint16_t>(id));
-                if (by_id != metadata_channels.end()) {
-                    metadata_channel =
-                        metadata_channels_by_identity
-                            .emplace(ChannelIdentity(channel->topic, msg_type, serialization, advertised_hash),
-                                     by_id->second)
+            auto metadataChannel = metadataChannelsByIdentity.find(
+                ChannelIdentity(channel->topic, msgType, serialization, advertisedHash));
+            if (metadataChannel == metadataChannelsByIdentity.end()) {
+                const auto byId = metadataChannels.find(static_cast<uint16_t>(id));
+                if (byId != metadataChannels.end()) {
+                    metadataChannel =
+                        metadataChannelsByIdentity
+                            .emplace(ChannelIdentity(channel->topic, msgType, serialization, advertisedHash),
+                                     byId->second)
                             .first;
                 }
             }
             auto descriptor = schema->second.descriptor;
-            descriptor.type_name = msg_type;
+            descriptor.type_name = msgType;
             descriptor.serialization_type = serialization;
-            descriptor.schema_hash = advertised_hash;
-            const bool hash_valid = advertised_hash == ibmw::util::ComputeSchemaHash(descriptor.schema_data);
-            auto schema_info = schema->second;
-            schema_info.descriptor = descriptor;
-            schema_info.hash_valid = hash_valid;
-            const std::string schema_key =
+            descriptor.schema_hash = advertisedHash;
+            const bool hashValid = advertisedHash == ibmw::util::ComputeSchemaHash(descriptor.schema_data);
+            auto schemaInfo = schema->second;
+            schemaInfo.descriptor = descriptor;
+            schemaInfo.hash_valid = hashValid;
+            const std::string schemaKey =
                 descriptor.type_name + '\0' + descriptor.serialization_type + '\0' + descriptor.schema_hash;
-            if (!schema_indices.contains(schema_key)) {
-                schema_indices.emplace(schema_key, info_.schemas.size());
-                info_.schemas.emplace_back(schema_info);
+            if (!schemaIndices.contains(schemaKey)) {
+                schemaIndices.emplace(schemaKey, info_.schemas.size());
+                info_.schemas.emplace_back(schemaInfo);
             }
 
-            BagChannelInfo channel_info{.id = static_cast<uint16_t>(id),
-                                        .schema_id = static_cast<uint16_t>(channel->schemaId),
-                                        .topic = {.topic = channel->topic,
-                                                  .msg_type = msg_type,
-                                                  .serialization_type = serialization,
-                                                  .schema = descriptor},
-                                        .message_count = statistics->channelMessageCounts.contains(id)
-                                                             ? statistics->channelMessageCounts.at(id)
-                                                             : 0};
+            BagChannelInfo channelInfo{.id = static_cast<uint16_t>(id),
+                                       .schema_id = static_cast<uint16_t>(channel->schemaId),
+                                       .topic = {.topic = channel->topic,
+                                                 .msg_type = msgType,
+                                                 .serialization_type = serialization,
+                                                 .schema = descriptor},
+                                       .message_count = statistics->channelMessageCounts.contains(id)
+                                                            ? statistics->channelMessageCounts.at(id)
+                                                            : 0};
             for (const auto& [key, value] : channel->metadata) {
-                constexpr std::string_view QOS_METADATA_PREFIX = "qos.";
-                if (key.starts_with(QOS_METADATA_PREFIX)) {
-                    channel_info.topic.qos.policies.emplace(key.substr(QOS_METADATA_PREFIX.size()), value);
+                constexpr std::string_view qosMetadataPrefix = "qos.";
+                if (key.starts_with(qosMetadataPrefix)) {
+                    channelInfo.topic.qos.policies.emplace(key.substr(qosMetadataPrefix.size()), value);
                 }
             }
-            if (metadata_channel != metadata_channels_by_identity.end()) {
-                if (const auto qos = metadata_channel->second["qos"]; qos && qos.IsMap()) {
+            if (metadataChannel != metadataChannelsByIdentity.end()) {
+                if (const auto qos = metadataChannel->second["qos"]; qos && qos.IsMap()) {
                     for (const auto& policy : qos) {
-                        channel_info.topic.qos.policies[policy.first.as<std::string>()] =
+                        channelInfo.topic.qos.policies[policy.first.as<std::string>()] =
                             policy.second.as<std::string>();
                     }
                 }
             }
-            file_channels_.emplace(FileChannelKey{.file_index = file_index, .channel_id = static_cast<uint16_t>(id)},
-                                   channel_info);
-            const std::string payload_compression = MetadataValue(channel->metadata, "ibmw_payload_compression");
-            if (!payload_compression.empty()) {
-                MW_ASSERT(payload_compression == "zstd" || payload_compression == "lz4",
+            file_channels_.emplace(FileChannelKey{.file_index = fileIndex, .channel_id = static_cast<uint16_t>(id)},
+                                   channelInfo);
+            const std::string payloadCompression = MetadataValue(channel->metadata, "ibmw_payload_compression");
+            if (!payloadCompression.empty()) {
+                MW_ASSERT(payloadCompression == "zstd" || payloadCompression == "lz4",
                           "Channel '{}' uses unsupported payload compression '{}'.", channel->topic,
-                          payload_compression);
+                          payloadCompression);
                 file_payload_compressions_.emplace(
-                    FileChannelKey{.file_index = file_index, .channel_id = static_cast<uint16_t>(id)},
-                    payload_compression);
+                    FileChannelKey{.file_index = fileIndex, .channel_id = static_cast<uint16_t>(id)},
+                    payloadCompression);
             }
-            const std::string channel_key = channel_info.topic.topic + '\0' + channel_info.topic.msg_type + '\0' +
-                                            channel_info.topic.serialization_type + '\0' +
-                                            channel_info.topic.schema.schema_hash;
-            const auto existing = channel_indices.find(channel_key);
-            if (existing == channel_indices.end()) {
-                channel_indices.emplace(channel_key, info_.channels.size());
-                info_.channels.emplace_back(std::move(channel_info));
+            const std::string channelKey = channelInfo.topic.topic + '\0' + channelInfo.topic.msg_type + '\0' +
+                                           channelInfo.topic.serialization_type + '\0' +
+                                           channelInfo.topic.schema.schema_hash;
+            const auto existing = channelIndices.find(channelKey);
+            if (existing == channelIndices.end()) {
+                channelIndices.emplace(channelKey, info_.channels.size());
+                info_.channels.emplace_back(std::move(channelInfo));
             } else {
-                info_.channels[existing->second].message_count += channel_info.message_count;
+                info_.channels[existing->second].message_count += channelInfo.message_count;
             }
         }
         reader.close();
@@ -367,7 +366,7 @@ void McapBagReader::Open(const std::filesystem::path& bag_path, const ReaderOpen
 void McapBagReader::ReadMessages(const BagReadOptions& options, const MessageCallback& callback) const
 {
     MW_ASSERT(callback, "Bag message callback cannot be empty.");
-    const std::set<std::string> selected_topics(options.topics.begin(), options.topics.end());
+    const std::set<std::string> selectedTopics(options.topics.begin(), options.topics.end());
 
     struct FileCursor {
         size_t file_index = 0;
@@ -383,17 +382,17 @@ void McapBagReader::ReadMessages(const BagReadOptions& options, const MessageCal
         size_t file_index = 0;
         size_t cursor_index = 0;
     };
-    const auto later_message = [](const PendingMessage& left, const PendingMessage& right) {
+    const auto laterMessage = [](const PendingMessage& left, const PendingMessage& right) {
         if (left.log_time != right.log_time) {
             return left.log_time > right.log_time;
         }
         return left.file_index > right.file_index;
     };
-    std::priority_queue<PendingMessage, std::vector<PendingMessage>, decltype(later_message)> pending(later_message);
+    std::priority_queue<PendingMessage, std::vector<PendingMessage>, decltype(laterMessage)> pending(laterMessage);
     std::vector<std::unique_ptr<FileCursor>> cursors;
     cursors.reserve(info_.files.size());
 
-    const auto load_current = [&](FileCursor& cursor) {
+    const auto loadCurrent = [&](FileCursor& cursor) {
         MW_ASSERT(cursor.messages && cursor.iterator, "MCAP file cursor is not initialized.");
         if (*cursor.iterator == cursor.messages->end()) {
             MW_ASSERT(!cursor.read_error, "Cannot read MCAP messages from '{}': {}.",
@@ -414,58 +413,58 @@ void McapBagReader::ReadMessages(const BagReadOptions& options, const MessageCal
                            .publish_time = view.message.publishTime,
                            .sequence = view.message.sequence,
                            .payload = MakeOwnedPayload(view.message.data, static_cast<size_t>(view.message.dataSize))};
-        const auto payload_compression = file_payload_compressions_.find(FileChannelKey{
+        const auto payloadCompression = file_payload_compressions_.find(FileChannelKey{
             .file_index = cursor.file_index, .channel_id = static_cast<uint16_t>(view.message.channelId)});
-        if (payload_compression != file_payload_compressions_.end()) {
+        if (payloadCompression != file_payload_compressions_.end()) {
             message.payload =
                 MakeOwnedPayload(DecompressBuffer(std::string_view(reinterpret_cast<const char*>(view.message.data),
                                                                    static_cast<size_t>(view.message.dataSize)),
-                                                  payload_compression->second));
+                                                  payloadCompression->second));
         }
         cursor.current.emplace(std::move(message));
         return true;
     };
 
-    for (size_t file_index = 0; file_index < info_.files.size(); ++file_index) {
+    for (size_t fileIndex = 0; fileIndex < info_.files.size(); ++fileIndex) {
         auto cursor = std::make_unique<FileCursor>();
-        cursor->file_index = file_index;
+        cursor->file_index = fileIndex;
         cursor->memory_reader =
-            OpenMcap(info_.files[file_index].path, info_.compression_mode, info_.compression_format, cursor->reader);
-        const auto summary_result = cursor->reader.readSummary(McapSummaryMethod(summary_method_));
-        MW_ASSERT(summary_result.ok(), "Cannot read MCAP summary for playback: {}.", summary_result.message);
-        mcap::ReadMessageOptions read_options;
-        read_options.startTime = options.start_timestamp;
-        read_options.endTime = options.end_timestamp == 0 ? mcap::MaxTime : options.end_timestamp;
-        const bool has_message_indexes =
+            OpenMcap(info_.files[fileIndex].path, info_.compression_mode, info_.compression_format, cursor->reader);
+        const auto summaryResult = cursor->reader.readSummary(McapSummaryMethod(summary_method_));
+        MW_ASSERT(summaryResult.ok(), "Cannot read MCAP summary for playback: {}.", summaryResult.message);
+        mcap::ReadMessageOptions readOptions;
+        readOptions.startTime = options.start_timestamp;
+        readOptions.endTime = options.end_timestamp == 0 ? mcap::MaxTime : options.end_timestamp;
+        const bool hasMessageIndexes =
             !cursor->reader.chunkIndexes().empty() &&
             std::all_of(cursor->reader.chunkIndexes().begin(), cursor->reader.chunkIndexes().end(),
                         [](const auto& chunk) { return !chunk.messageIndexOffsets.empty(); });
         if (read_order_ == "file") {
-            read_options.readOrder = mcap::ReadMessageOptions::ReadOrder::FileOrder;
+            readOptions.readOrder = mcap::ReadMessageOptions::ReadOrder::FileOrder;
         } else if (read_order_ == "log_time") {
-            read_options.readOrder = mcap::ReadMessageOptions::ReadOrder::LogTimeOrder;
+            readOptions.readOrder = mcap::ReadMessageOptions::ReadOrder::LogTimeOrder;
         } else {
-            read_options.readOrder = has_message_indexes ? mcap::ReadMessageOptions::ReadOrder::LogTimeOrder
-                                                         : mcap::ReadMessageOptions::ReadOrder::FileOrder;
+            readOptions.readOrder = hasMessageIndexes ? mcap::ReadMessageOptions::ReadOrder::LogTimeOrder
+                                                      : mcap::ReadMessageOptions::ReadOrder::FileOrder;
         }
-        if (!selected_topics.empty()) {
-            read_options.topicFilter = [&selected_topics](std::string_view topic) {
-                return selected_topics.contains(std::string(topic));
+        if (!selectedTopics.empty()) {
+            readOptions.topicFilter = [&selectedTopics](std::string_view topic) {
+                return selectedTopics.contains(std::string(topic));
             };
         }
-        auto* cursor_ptr = cursor.get();
+        auto* cursorPtr = cursor.get();
         cursor->messages = std::make_unique<mcap::LinearMessageView>(cursor->reader.readMessages(
-            [cursor_ptr](const mcap::Status& status) {
-                if (!status.ok() && !cursor_ptr->read_error) {
-                    cursor_ptr->read_error = status;
+            [cursorPtr](const mcap::Status& status) {
+                if (!status.ok() && !cursorPtr->read_error) {
+                    cursorPtr->read_error = status;
                 }
             },
-            read_options));
+            readOptions));
         cursor->iterator.emplace(cursor->messages->begin());
-        const size_t cursor_index = cursors.size();
-        if (load_current(*cursor)) {
+        const size_t cursorIndex = cursors.size();
+        if (loadCurrent(*cursor)) {
             pending.push(PendingMessage{
-                .log_time = cursor->current->log_time, .file_index = file_index, .cursor_index = cursor_index});
+                .log_time = cursor->current->log_time, .file_index = fileIndex, .cursor_index = cursorIndex});
         }
         cursors.emplace_back(std::move(cursor));
     }
@@ -481,7 +480,7 @@ void McapBagReader::ReadMessages(const BagReadOptions& options, const MessageCal
             return;
         }
         ++(*cursor.iterator);
-        if (load_current(cursor)) {
+        if (loadCurrent(cursor)) {
             pending.push(PendingMessage{.log_time = cursor.current->log_time,
                                         .file_index = cursor.file_index,
                                         .cursor_index = next.cursor_index});

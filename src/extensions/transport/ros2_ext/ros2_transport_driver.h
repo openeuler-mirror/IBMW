@@ -75,18 +75,18 @@ public:
     std::string_view Name() const noexcept override { return "ros2"; }
     IBMW_DECLARE_DRIVER_SLOT("ros2")
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
 
-    void SetTransportCatalog(const runtime::core::transport::TransportCatalog* transport_catalog_ptr) noexcept override
+    void SetTransportCatalog(const runtime::core::transport::TransportCatalog* transportCatalogPtr) noexcept override
     {
-        transport_catalog_ptr_ = transport_catalog_ptr;
+        transport_catalog_ptr_ = transportCatalogPtr;
     }
 
-    bool RegisterSendType(const runtime::core::transport::SendTypeWrapper& send_type_wrapper) noexcept override;
-    bool OnMessage(const runtime::core::transport::MessageHandlerWrapper& message_handler) noexcept override;
-    void Send(runtime::core::transport::MessageFrame& msg_wrapper) noexcept override;
+    bool RegisterSendType(const runtime::core::transport::SendTypeWrapper& sendTypeWrapper) noexcept override;
+    bool OnMessage(const runtime::core::transport::MessageHandlerWrapper& messageHandler) noexcept override;
+    void Send(runtime::core::transport::MessageFrame& msgWrapper) noexcept override;
 
     runtime::core::transport::SerializedTransportOperationsV2 SerializedOperations() noexcept;
     runtime::core::transport::SerializedSubscriberHandle AttachSerializedSubscriber(
@@ -94,14 +94,14 @@ public:
         runtime::core::transport::SerializedMessageCallback callback) noexcept;
     bool DetachSerializedSubscriber(runtime::core::transport::SerializedSubscriberHandle handle) noexcept;
 
-    void SetNodePtr(const std::shared_ptr<rclcpp::Node>& ros2_node_ptr) { ros2_node_ptr_ = ros2_node_ptr; }
+    void SetNodePtr(const std::shared_ptr<rclcpp::Node>& ros2NodePtr) { ros2_node_ptr_ = ros2NodePtr; }
 
-    ibmw::transport::QosDescriptor EndpointQos(std::string_view topic, std::string_view msg_type,
+    ibmw::transport::QosDescriptor EndpointQos(std::string_view topic, std::string_view msgType,
                                                bool publisher) const noexcept;
 
 private:
-    static bool CheckRosMsg(std::string_view msg_type) { return msg_type.starts_with("ros2:"); }
-    rclcpp::QoS GetQos(const Options::QosOptions& qos_option);
+    static bool CheckRosMsg(std::string_view msgType) { return msgType.starts_with("ros2:"); }
+    rclcpp::QoS GetQos(const Options::QosOptions& qosOption);
 
 private:
     enum class State : uint32_t {

@@ -23,7 +23,7 @@ namespace ibmw::runtime::core::topic_io {
 
 class TransportSubscriptionSource final : public SerializedMessageSource {
 public:
-    TransportSubscriptionSource(std::string driver_name,
+    TransportSubscriptionSource(std::string driverName,
                                 ibmw::runtime::core::transport::SerializedTransportOperationsV2 operations,
                                 ibmw::runtime::core::transport::SerializedSubscriberOptionsV2 options,
                                 const ibmw::common::util::LoggerWrapper& logger);

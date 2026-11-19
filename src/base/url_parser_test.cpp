@@ -26,12 +26,12 @@ namespace ibmw::common::util {
 namespace {
 
 // The regex implementation ParseUrl replaced (API-042), kept as the reference.
-std::optional<Url<std::string>> RegexParseUrl(std::string_view url_str)
+std::optional<Url<std::string>> RegexParseUrl(std::string_view urlStr)
 {
-    static const std::regex url_regex(R"(^(([^:\/?#]+)://)?(([^\/?#]*))?([^?#]*)(\?([^#]*))?(#(.*))?)",
-                                      std::regex::ECMAScript);
+    static const std::regex urlRegex(R"(^(([^:\/?#]+)://)?(([^\/?#]*))?([^?#]*)(\?([^#]*))?(#(.*))?)",
+                                     std::regex::ECMAScript);
     std::match_results<std::string_view::const_iterator> m;
-    if (!std::regex_match(url_str.begin(), url_str.end(), m, url_regex)) {
+    if (!std::regex_match(urlStr.begin(), urlStr.end(), m, urlRegex)) {
         return std::nullopt;
     }
     Url<std::string> url;

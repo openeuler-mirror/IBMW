@@ -50,7 +50,7 @@ struct HelloMsg {
     int64_t timestamp = 0;
 
     HelloMsg() = default;
-    HelloMsg(uint64_t id_, std::string msg_, int64_t ts_) : id(id_), message(std::move(msg_)), timestamp(ts_) {}
+    HelloMsg(uint64_t msgId, std::string msg, int64_t ts) : id(msgId), message(std::move(msg)), timestamp(ts) {}
 
     // FastCDR v1 requires serialize/deserialize member functions
     // (called by Cdr::operator<< and Cdr::operator>>)
@@ -70,19 +70,18 @@ namespace fastcdr {
 // Size calculation for the compat CdrSizeCalculator
 template <>
 inline size_t calculate_serialized_size(CdrSizeCalculator& calculator,
-                                        const ibmw::examples::dds_native_demo::HelloMsg& data,
-                                        size_t& current_alignment)
+                                        const ibmw::examples::dds_native_demo::HelloMsg& data, size_t& currentAlignment)
 {
     using ibmw::examples::dds_native_demo::HelloMsg;
     size_t total = 0;
     // id: uint64_t (8 bytes, 8-byte aligned)
-    total += calculator.calculate_member_serialized_size(MemberId(HelloMsg::ID_MEMBER_ID), data.id, current_alignment);
+    total += calculator.calculate_member_serialized_size(MemberId(HelloMsg::ID_MEMBER_ID), data.id, currentAlignment);
     // message: string (4-byte length + chars + null)
     total += calculator.calculate_member_serialized_size(MemberId(HelloMsg::MESSAGE_MEMBER_ID), data.message,
-                                                         current_alignment);
+                                                         currentAlignment);
     // timestamp: int64_t (8 bytes, 8-byte aligned)
     total += calculator.calculate_member_serialized_size(MemberId(HelloMsg::TIMESTAMP_MEMBER_ID), data.timestamp,
-                                                         current_alignment);
+                                                         currentAlignment);
     return total;
 }
 

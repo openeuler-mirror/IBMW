@@ -117,18 +117,18 @@ void SyncDirectory(const std::filesystem::path& directory)
     MW_ASSERT(result == 0, "Cannot sync directory '{}': {}.", directory.string(), std::strerror(error));
 }
 
-std::string CompressZstd(std::string_view input, int compression_level)
+std::string CompressZstd(std::string_view input, int compressionLevel)
 {
     const size_t bound = ZSTD_compressBound(input.size());
     std::string output(bound, '\0');
-    const int level = compression_level == 0 ? ZSTD_CLEVEL_DEFAULT : compression_level;
+    const int level = compressionLevel == 0 ? ZSTD_CLEVEL_DEFAULT : compressionLevel;
     const size_t size = ZSTD_compress(output.data(), output.size(), input.data(), input.size(), level);
     MW_ASSERT(!ZSTD_isError(size), "Zstd compression failed: {}.", ZSTD_getErrorName(size));
     output.resize(size);
     return output;
 }
 
-std::string DecompressZstd(std::string_view input, size_t max_output_size)
+std::string DecompressZstd(std::string_view input, size_t maxOutputSize)
 {
     ZSTD_DStream* stream = ZSTD_createDStream();
     MW_ASSERT(stream != nullptr, "Cannot create a Zstd decompressor.");
@@ -145,15 +145,15 @@ std::string DecompressZstd(std::string_view input, size_t max_output_size)
     // The declared size is only a reservation hint; the cap below still holds.
     const unsigned long long declared = ZSTD_getFrameContentSize(input.data(), input.size());
     if (declared != ZSTD_CONTENTSIZE_UNKNOWN && declared != ZSTD_CONTENTSIZE_ERROR) {
-        output.reserve(DecompressReserveHint(declared, max_output_size));
+        output.reserve(DecompressReserveHint(declared, maxOutputSize));
     }
     size_t remaining = 1;
     while (source.pos < source.size || remaining != 0) {
         ZSTD_outBuffer destination{buffer.data(), buffer.size(), 0};
         remaining = ZSTD_decompressStream(stream, &destination, &source);
         MW_ASSERT(!ZSTD_isError(remaining), "Zstd decompression failed: {}.", ZSTD_getErrorName(remaining));
-        MW_ASSERT(destination.pos <= max_output_size - output.size(), "Zstd output exceeds the {} byte limit.",
-                  max_output_size);
+        MW_ASSERT(destination.pos <= maxOutputSize - output.size(), "Zstd output exceeds the {} byte limit.",
+                  maxOutputSize);
         output.append(buffer.data(), destination.pos);
         MW_ASSERT(destination.pos != 0 || source.pos < source.size || remaining == 0, "Truncated Zstd frame.");
     }
@@ -161,11 +161,11 @@ std::string DecompressZstd(std::string_view input, size_t max_output_size)
     return output;
 }
 
-std::string CompressLz4(std::string_view input, int compression_level)
+std::string CompressLz4(std::string_view input, int compressionLevel)
 {
     LZ4F_preferences_t preferences{};
     preferences.frameInfo.contentSize = input.size();
-    preferences.compressionLevel = compression_level;
+    preferences.compressionLevel = compressionLevel;
     const size_t bound = LZ4F_compressFrameBound(input.size(), &preferences);
     MW_ASSERT(!LZ4F_isError(bound), "Cannot calculate LZ4 compression bound: {}.", LZ4F_getErrorName(bound));
     std::string output(bound, '\0');
@@ -175,7 +175,7 @@ std::string CompressLz4(std::string_view input, int compression_level)
     return output;
 }
 
-std::string DecompressLz4(std::string_view input, size_t max_output_size)
+std::string DecompressLz4(std::string_view input, size_t maxOutputSize)
 {
     LZ4F_dctx* context = nullptr;
     const size_t created = LZ4F_createDecompressionContext(&context, LZ4F_VERSION);
@@ -186,89 +186,89 @@ std::string DecompressLz4(std::string_view input, size_t max_output_size)
         ~Guard() { LZ4F_freeDecompressionContext(context); }
     } guard{context};
 
-    size_t source_offset = 0;
+    size_t sourceOffset = 0;
     size_t remaining = 1;
     std::array<char, kStreamBufferSize> buffer{};
     std::string output;
     {
         // The declared size is only a reservation hint; the cap below still holds.
         LZ4F_frameInfo_t info{};
-        size_t source_size = input.size();
-        remaining = LZ4F_getFrameInfo(context, &info, input.data(), &source_size);
+        size_t sourceSize = input.size();
+        remaining = LZ4F_getFrameInfo(context, &info, input.data(), &sourceSize);
         MW_ASSERT(!LZ4F_isError(remaining), "LZ4 decompression failed: {}.", LZ4F_getErrorName(remaining));
-        source_offset = source_size;
-        output.reserve(DecompressReserveHint(info.contentSize, max_output_size));
+        sourceOffset = sourceSize;
+        output.reserve(DecompressReserveHint(info.contentSize, maxOutputSize));
     }
-    while (source_offset < input.size() || remaining != 0) {
-        size_t source_size = input.size() - source_offset;
-        size_t destination_size = buffer.size();
-        remaining = LZ4F_decompress(context, buffer.data(), &destination_size, input.data() + source_offset,
-                                    &source_size, nullptr);
+    while (sourceOffset < input.size() || remaining != 0) {
+        size_t sourceSize = input.size() - sourceOffset;
+        size_t destinationSize = buffer.size();
+        remaining = LZ4F_decompress(context, buffer.data(), &destinationSize, input.data() + sourceOffset, &sourceSize,
+                                    nullptr);
         MW_ASSERT(!LZ4F_isError(remaining), "LZ4 decompression failed: {}.", LZ4F_getErrorName(remaining));
-        source_offset += source_size;
-        MW_ASSERT(destination_size <= max_output_size - output.size(), "LZ4 output exceeds the {} byte limit.",
-                  max_output_size);
-        output.append(buffer.data(), destination_size);
-        MW_ASSERT(destination_size != 0 || source_size != 0 || remaining == 0, "Truncated LZ4 frame.");
+        sourceOffset += sourceSize;
+        MW_ASSERT(destinationSize <= maxOutputSize - output.size(), "LZ4 output exceeds the {} byte limit.",
+                  maxOutputSize);
+        output.append(buffer.data(), destinationSize);
+        MW_ASSERT(destinationSize != 0 || sourceSize != 0 || remaining == 0, "Truncated LZ4 frame.");
     }
-    MW_ASSERT(source_offset == input.size(), "Trailing data after LZ4 frame.");
+    MW_ASSERT(sourceOffset == input.size(), "Trailing data after LZ4 frame.");
     return output;
 }
 
 } // namespace
 
-std::string CompressBuffer(std::string_view input, std::string_view format, int compression_level)
+std::string CompressBuffer(std::string_view input, std::string_view format, int compressionLevel)
 {
     if (format == "zstd") {
-        return CompressZstd(input, compression_level);
+        return CompressZstd(input, compressionLevel);
     }
     if (format == "lz4") {
-        return CompressLz4(input, compression_level);
+        return CompressLz4(input, compressionLevel);
     }
     MW_ASSERT(false, "Unsupported compression format '{}'.", format);
     return {};
 }
 
-std::string DecompressBuffer(std::string_view input, std::string_view format, size_t max_output_size)
+std::string DecompressBuffer(std::string_view input, std::string_view format, size_t maxOutputSize)
 {
     if (format == "zstd") {
-        return DecompressZstd(input, max_output_size);
+        return DecompressZstd(input, maxOutputSize);
     }
     if (format == "lz4") {
-        return DecompressLz4(input, max_output_size);
+        return DecompressLz4(input, maxOutputSize);
     }
     MW_ASSERT(false, "Unsupported compression format '{}'.", format);
     return {};
 }
 
-std::filesystem::path CompressedFilePath(const std::filesystem::path& input_path, std::string_view format)
+std::filesystem::path CompressedFilePath(const std::filesystem::path& inputPath, std::string_view format)
 {
-    return input_path.string() + "." + std::string(format);
+    return inputPath.string() + "." + std::string(format);
 }
 
-std::filesystem::path CompressFile(const std::filesystem::path& input_path, std::string_view format,
-                                   int compression_level)
+std::filesystem::path CompressFile(const std::filesystem::path& inputPath, std::string_view format,
+                                   int compressionLevel)
 {
-    const auto output_path = CompressedFilePath(input_path, format);
-    const std::string compressed = CompressBuffer(ReadFile(input_path), format, compression_level);
+    const auto outputPath = CompressedFilePath(inputPath, format);
+    const std::string compressed = CompressBuffer(ReadFile(inputPath), format, compressionLevel);
     // The input is only removed once the output and its name are on disk: a
     // power loss leaves one of them complete. This runs on the compression
     // pool, the fsync does not block recording.
-    TemporaryFile temporary = CreateTemporaryFile(output_path);
+    TemporaryFile temporary = CreateTemporaryFile(outputPath);
     WriteAll(temporary, compressed);
     MW_ASSERT(::fsync(temporary.fd) == 0, "Cannot sync '{}': {}.", temporary.path, std::strerror(errno));
     MW_ASSERT(::close(std::exchange(temporary.fd, -1)) == 0, "Cannot close '{}': {}.", temporary.path,
               std::strerror(errno));
-    std::filesystem::rename(temporary.path, output_path);
+    std::filesystem::rename(temporary.path, outputPath);
     temporary.path.clear();
-    SyncDirectory(output_path.parent_path().empty() ? "." : output_path.parent_path());
-    std::filesystem::remove(input_path);
-    return output_path;
+    SyncDirectory(outputPath.parent_path().empty() ? "." : outputPath.parent_path());
+    std::filesystem::remove(inputPath);
+    return outputPath;
 }
 
-std::string ReadCompressedFile(const std::filesystem::path& input_path, std::string_view format, size_t max_output_size)
+std::string ReadCompressedFile(const std::filesystem::path& inputPath, std::string_view format, size_t maxOutputSize)
 {
-    return DecompressBuffer(ReadFile(input_path), format, max_output_size);
+    return DecompressBuffer(ReadFile(inputPath), format, maxOutputSize);
 }
 
 } // namespace ibmw::extensions::record_playback_extension

@@ -139,21 +139,21 @@ std::vector<boost::asio::ip::tcp::endpoint> ResolveHttpEndpoints(const std::stri
     }
     const auto executable =
         (std::filesystem::path(location.dli_fname).parent_path() / "ibmw_service_dns_helper").string();
-    int pipe_fds[2];
+    int pipeFds[2];
     // Duplicate above stderr so the spawn actions also work with closed stdio.
     // Both ends are close-on-exec, including while other queries spawn helpers.
     // pipe2 makes creation atomic with respect to concurrent exec.
-    if (pipe2(pipe_fds, O_CLOEXEC) != 0) {
+    if (pipe2(pipeFds, O_CLOEXEC) != 0) {
         throw std::system_error(errno, std::generic_category(), "DNS pipe");
     }
-    Fd read_original(pipe_fds[0]);
-    Fd write_original(pipe_fds[1]);
-    Fd input(fcntl(read_original.Get(), F_DUPFD_CLOEXEC, 3));
+    Fd readOriginal(pipeFds[0]);
+    Fd writeOriginal(pipeFds[1]);
+    Fd input(fcntl(readOriginal.Get(), F_DUPFD_CLOEXEC, 3));
     std::string reply;
     {
-        Fd output(fcntl(write_original.Get(), F_DUPFD_CLOEXEC, 3));
-        read_original.Close();
-        write_original.Close();
+        Fd output(fcntl(writeOriginal.Get(), F_DUPFD_CLOEXEC, 3));
+        readOriginal.Close();
+        writeOriginal.Close();
         SpawnActions actions;
         SpawnActions::Check(posix_spawn_file_actions_adddup2(actions.Get(), output.Get(), STDOUT_FILENO));
         SpawnActions::Check(posix_spawn_file_actions_addclose(actions.Get(), output.Get()));

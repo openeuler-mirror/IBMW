@@ -75,35 +75,35 @@ public:
 
     std::string_view Name() const noexcept override { return name_; }
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     bool CanShutdownFromCurrentThread() const noexcept override;
     bool TryPrepareShutdown(std::chrono::milliseconds timeout) noexcept override;
     void Shutdown() override;
     std::list<std::pair<std::string, std::string>> GenInitializationReport() const noexcept override;
 
-    void SetTransportCatalog(const runtime::core::transport::TransportCatalog* transport_catalog_ptr) noexcept override
+    void SetTransportCatalog(const runtime::core::transport::TransportCatalog* transportCatalogPtr) noexcept override
     {
-        transport_catalog_ptr_ = transport_catalog_ptr;
+        transport_catalog_ptr_ = transportCatalogPtr;
     }
 
-    bool RegisterSendType(const runtime::core::transport::SendTypeWrapper& send_type_wrapper) noexcept override;
-    bool RegisterLoanedPodTopic(const runtime::core::transport::TransportInfo& info, size_t initial_size_hint,
+    bool RegisterSendType(const runtime::core::transport::SendTypeWrapper& sendTypeWrapper) noexcept override;
+    bool RegisterLoanedPodTopic(const runtime::core::transport::TransportInfo& info, size_t initialSizeHint,
                                 size_t alignment) noexcept override;
-    bool OnMessage(const runtime::core::transport::MessageHandlerWrapper& message_handler) noexcept override;
-    void Send(runtime::core::transport::MessageFrame& msg_wrapper) noexcept override;
+    bool OnMessage(const runtime::core::transport::MessageHandlerWrapper& messageHandler) noexcept override;
+    void Send(runtime::core::transport::MessageFrame& msgWrapper) noexcept override;
 
-    bool AttachLoaned(const runtime::core::transport::LoanedMessageHandlerWrapper& message_handler) noexcept override;
+    bool AttachLoaned(const runtime::core::transport::LoanedMessageHandlerWrapper& messageHandler) noexcept override;
     std::unique_ptr<runtime::core::transport::LoanedSubscriptionHandle> AttachLoanedRetained(
-        const runtime::core::transport::LoanedMessageHandlerWrapper& message_handler,
+        const runtime::core::transport::LoanedMessageHandlerWrapper& messageHandler,
         runtime::core::transport::RetainedLoanOptions options) noexcept override;
 
-    bool LoanSample(const runtime::core::transport::TransportInfo& info, size_t requested_size,
+    bool LoanSample(const runtime::core::transport::TransportInfo& info, size_t requestedSize,
                     runtime::core::transport::LoanMode mode, const ibmw::transport::Context* ctx,
-                    runtime::core::transport::LoanedSampleHandle& out_handle) noexcept override;
+                    runtime::core::transport::LoanedSampleHandle& outHandle) noexcept override;
     bool LoanSerializedSample(const runtime::core::transport::TransportInfo& info, const ibmw::transport::Context& ctx,
-                              const void* msg_ptr,
-                              runtime::core::transport::LoanedSampleHandle& out_handle) noexcept override;
+                              const void* msgPtr,
+                              runtime::core::transport::LoanedSampleHandle& outHandle) noexcept override;
     void PublishLoaned(runtime::core::transport::LoanedSampleHandle& handle) noexcept override;
     void ReleaseLoaned(runtime::core::transport::LoanedSampleHandle& handle) noexcept override;
     // PublishLoaned() that tells whether the chunk was published: false for a
@@ -121,19 +121,19 @@ public:
     bool TryPublishLoaned(runtime::core::transport::LoanedSampleHandle& handle) noexcept;
 
     // Zero-copy POD registration under "/transport_zc_pod/<topic>/<msg_type>".
-    bool EnsurePodTopic(std::string_view topic, std::string_view msg_type, size_t initial_size_hint,
+    bool EnsurePodTopic(std::string_view topic, std::string_view msgType, size_t initialSizeHint,
                         size_t alignment = shm::kDefaultPayloadAlignment) noexcept;
     // The callback must not keep the pointer: the chunk is released on return.
     using PodMessageCallback = std::function<void(const void* payload, size_t size)>;
-    bool RegisterPodSubscriber(std::string_view topic, std::string_view msg_type, PodMessageCallback callback) noexcept;
+    bool RegisterPodSubscriber(std::string_view topic, std::string_view msgType, PodMessageCallback callback) noexcept;
 
     // ctx-meta frame header, identical to the iceoryx driver:
     //   pkg_size(u32) | ser_type(u8 len + bytes) | ctx_num(u8) |
     //   (key u16 len + bytes | val u16 len + bytes)* | payload
-    static size_t ComputeCtxMetaHeaderSize(std::string_view serialization_type,
+    static size_t ComputeCtxMetaHeaderSize(std::string_view serializationType,
                                            const std::unordered_map<std::string_view, std::string_view>& kv) noexcept;
-    static size_t EncodeCtxMetaHeader(void* buffer, size_t buffer_size, uint32_t total_size,
-                                      std::string_view serialization_type,
+    static size_t EncodeCtxMetaHeader(void* buffer, size_t bufferSize, uint32_t totalSize,
+                                      std::string_view serializationType,
                                       const std::unordered_map<std::string_view, std::string_view>& kv) noexcept;
 
     ShmBus& Bus() noexcept { return bus_; }
@@ -160,15 +160,15 @@ private:
 
     // Publisher of a standard topic, nullptr when unknown. Requires a lease.
     ShmPublisher* FindStdPublisher(const ShmOperationGate::Lease& lease, std::string_view topic,
-                                   std::string_view msg_type) const;
+                                   std::string_view msgType) const;
     void RecordSendFailure(const char* what) noexcept;
 
-    bool LoanCtxMeta(ShmPublisher* pub, const runtime::core::transport::TransportInfo& info, size_t requested_size,
-                     const ibmw::transport::Context& ctx, runtime::core::transport::LoanedSampleHandle& out_handle);
+    bool LoanCtxMeta(ShmPublisher* pub, const runtime::core::transport::TransportInfo& info, size_t requestedSize,
+                     const ibmw::transport::Context& ctx, runtime::core::transport::LoanedSampleHandle& outHandle);
     // `retries`: growth retries taken (each a further loan and serialize).
     bool LoanSerialized(ShmPublisher* pub, const runtime::core::transport::TransportInfo& info,
-                        const ibmw::transport::Context& ctx, const void* msg_ptr,
-                        runtime::core::transport::LoanedSampleHandle& out_handle, size_t& retries);
+                        const ibmw::transport::Context& ctx, const void* msgPtr,
+                        runtime::core::transport::LoanedSampleHandle& outHandle, size_t& retries);
 
     ShmBus& bus_;
     const std::string name_;

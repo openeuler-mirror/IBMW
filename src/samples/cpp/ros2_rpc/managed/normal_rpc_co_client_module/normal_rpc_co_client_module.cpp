@@ -36,10 +36,10 @@ bool NormalRpcCoClientModule::Setup(ibmw::Runtime core)
 
     try {
         // Read cfg
-        std::string file_path = std::string(core_.GetConfigurator().GetConfigFilePath());
-        if (!file_path.empty()) {
-            YAML::Node cfg_node = YAML::LoadFile(file_path);
-            rpc_frq_ = cfg_node["rpc_frq"].as<double>();
+        std::string filePath = std::string(core_.GetConfigurator().GetConfigFilePath());
+        if (!filePath.empty()) {
+            YAML::Node cfgNode = YAML::LoadFile(filePath);
+            rpc_frq_ = cfgNode["rpc_frq"].as<double>();
         }
 
         // Get executor handle
@@ -47,26 +47,26 @@ bool NormalRpcCoClientModule::Setup(ibmw::Runtime core)
         MW_REQUIRE(executor_ && executor_.SupportsTimedDispatch(), "Get executor 'work_thread_pool' failed.");
 
         // Get service handle
-        auto rpc_handle = core_.GetService();
-        MW_REQUIRE(rpc_handle, "Get service handle failed.");
+        auto rpcHandle = core_.GetService();
+        MW_REQUIRE(rpcHandle, "Get service handle failed.");
 
         // Register rpc client
-        bool ret = example_ros2::srv::RegisterRosTestRpcClientFunc(rpc_handle);
+        bool ret = example_ros2::srv::RegisterRosTestRpcClientFunc(rpcHandle);
         MW_REQUIRE(ret, "Register client failed.");
 
         // Create rpc access
-        access_ = std::make_shared<example_ros2::srv::RosTestRpcCoAccess>(rpc_handle);
+        access_ = std::make_shared<example_ros2::srv::RosTestRpcCoAccess>(rpcHandle);
 
         // Register filter
-        access_->RegisterFilter([this](ibmw::rpc::ContextRef ctx, const void* req_ptr, void* rsp_ptr,
+        access_->RegisterFilter([this](ibmw::rpc::ContextRef ctx, const void* reqPtr, void* rspPtr,
                                        const ibmw::rpc::CoRpcHandle& next) -> co::Task<ibmw::rpc::Status> {
             // timecost count
-            auto begin_time = std::chrono::steady_clock::now();
-            const auto& status = co_await next(ctx, req_ptr, rsp_ptr);
-            auto end_time = std::chrono::steady_clock::now();
+            auto beginTime = std::chrono::steady_clock::now();
+            const auto& status = co_await next(ctx, reqPtr, rspPtr);
+            auto endTime = std::chrono::steady_clock::now();
 
             MW_INFO("Client rpc time cost {} us",
-                    std::chrono::duration_cast<std::chrono::microseconds>(end_time - begin_time).count());
+                    std::chrono::duration_cast<std::chrono::microseconds>(endTime - beginTime).count());
 
             co_return status;
         });
@@ -112,13 +112,13 @@ co::Task<void> NormalRpcCoClientModule::MainLoop()
     try {
         MW_INFO("Start MainLoop.");
 
-        co::IbmwExecutor work_thread_pool_executor(executor_);
+        co::IbmwExecutor workThreadPoolExecutor(executor_);
 
-        co_await co::Schedule(work_thread_pool_executor);
+        co_await co::Schedule(workThreadPoolExecutor);
 
         uint32_t count = 0;
         while (run_flag_) {
-            co_await co::ScheduleAfter(work_thread_pool_executor,
+            co_await co::ScheduleAfter(workThreadPoolExecutor,
                                        std::chrono::milliseconds(static_cast<uint32_t>(MS_PER_SECOND / rpc_frq_)));
             count++;
             MW_INFO("Loop count : {} -------------------------", count);
@@ -130,10 +130,10 @@ co::Task<void> NormalRpcCoClientModule::MainLoop()
 
             MW_INFO("start new service call. req:\n{}", example_ros2::srv::to_yaml(req));
 
-            auto ctx_ptr = access_->NewContextSharedPtr();
-            ctx_ptr->SetTimeout(RPC_TIMEOUT);
+            auto ctxPtr = access_->NewContextSharedPtr();
+            ctxPtr->SetTimeout(RPC_TIMEOUT);
 
-            auto status = co_await access_->RosTestRpc(ctx_ptr, req, rsp);
+            auto status = co_await access_->RosTestRpc(ctxPtr, req, rsp);
 
             MW_INFO("Get rpc ret, status: {}. rsp:\n{}", status.ToString(), example_ros2::srv::to_yaml(rsp));
 

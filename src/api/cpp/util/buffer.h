@@ -27,7 +27,7 @@ namespace ibmw::util {
 class BufferArrayAllocatorRef {
 public:
     BufferArrayAllocatorRef() = default;
-    explicit BufferArrayAllocatorRef(const ibmw_buffer_array_allocator_t* base_ptr) : base_ptr_(base_ptr) {}
+    explicit BufferArrayAllocatorRef(const ibmw_buffer_array_allocator_t* basePtr) : base_ptr_(basePtr) {}
     ~BufferArrayAllocatorRef() = default;
 
     explicit operator bool() const { return (base_ptr_ != nullptr); }
@@ -35,17 +35,17 @@ public:
     const ibmw_buffer_array_allocator_t* NativeHandle() const { return base_ptr_; }
 
     // Returns false if the allocator could not grow the array.
-    bool Reserve(ibmw_buffer_array_t* buffer_array, size_t new_cap)
+    bool Reserve(ibmw_buffer_array_t* bufferArray, size_t newCap)
     {
-        return base_ptr_->reserve(base_ptr_->ctx, buffer_array, new_cap);
+        return base_ptr_->reserve(base_ptr_->ctx, bufferArray, newCap);
     }
 
-    ibmw_buffer_t Allocate(ibmw_buffer_array_t* buffer_array, size_t size)
+    ibmw_buffer_t Allocate(ibmw_buffer_array_t* bufferArray, size_t size)
     {
-        return base_ptr_->allocate(base_ptr_->ctx, buffer_array, size);
+        return base_ptr_->allocate(base_ptr_->ctx, bufferArray, size);
     }
 
-    void Release(ibmw_buffer_array_t* buffer_array) { base_ptr_->release(base_ptr_->ctx, buffer_array); }
+    void Release(ibmw_buffer_array_t* bufferArray) { base_ptr_->release(base_ptr_->ctx, bufferArray); }
 
 private:
     const ibmw_buffer_array_allocator_t* base_ptr_ = nullptr;
@@ -84,7 +84,7 @@ public:
     ibmw_buffer_t* Data() const { return buffer_array_.data; }
 
     // Returns false if the allocator could not grow the array.
-    bool Reserve(size_t new_cap) { return allocator_ptr_->reserve(allocator_ptr_->ctx, &buffer_array_, new_cap); }
+    bool Reserve(size_t newCap) { return allocator_ptr_->reserve(allocator_ptr_->ctx, &buffer_array_, newCap); }
 
     ibmw_buffer_t NewBuffer(size_t size) { return allocator_ptr_->allocate(allocator_ptr_->ctx, &buffer_array_, size); }
 
@@ -135,38 +135,38 @@ public:
         SyncCType();
     }
 
-    explicit BufferArrayView(ibmw_buffer_view_t buffer_view)
+    explicit BufferArrayView(ibmw_buffer_view_t bufferView)
     {
-        buffer_array_view_vec_.emplace_back(buffer_view);
+        buffer_array_view_vec_.emplace_back(bufferView);
 
         SyncCType();
     }
 
-    explicit BufferArrayView(ibmw_buffer_array_view_t buffer_array_view)
+    explicit BufferArrayView(ibmw_buffer_array_view_t bufferArrayView)
     {
-        buffer_array_view_vec_.reserve(buffer_array_view.len);
-        for (size_t ii = 0; ii < buffer_array_view.len; ++ii) {
-            buffer_array_view_vec_.emplace_back(buffer_array_view.data[ii]);
+        buffer_array_view_vec_.reserve(bufferArrayView.len);
+        for (size_t ii = 0; ii < bufferArrayView.len; ++ii) {
+            buffer_array_view_vec_.emplace_back(bufferArrayView.data[ii]);
         }
 
         SyncCType();
     }
 
-    explicit BufferArrayView(ibmw_buffer_array_t buffer_array)
+    explicit BufferArrayView(ibmw_buffer_array_t bufferArray)
     {
-        buffer_array_view_vec_.reserve(buffer_array.len);
-        for (size_t ii = 0; ii < buffer_array.len; ++ii) {
-            ibmw_buffer_t buffer = buffer_array.data[ii];
+        buffer_array_view_vec_.reserve(bufferArray.len);
+        for (size_t ii = 0; ii < bufferArray.len; ++ii) {
+            ibmw_buffer_t buffer = bufferArray.data[ii];
             buffer_array_view_vec_.emplace_back(ibmw_buffer_view_t{.data = buffer.data, .len = buffer.len});
         }
 
         SyncCType();
     }
 
-    explicit BufferArrayView(const BufferArray& buffer_array)
+    explicit BufferArrayView(const BufferArray& bufferArray)
     {
-        size_t len = buffer_array.Size();
-        ibmw_buffer_t* data = buffer_array.Data();
+        size_t len = bufferArray.Size();
+        ibmw_buffer_t* data = bufferArray.Data();
 
         buffer_array_view_vec_.reserve(len);
         for (size_t ii = 0; ii < len; ++ii) {

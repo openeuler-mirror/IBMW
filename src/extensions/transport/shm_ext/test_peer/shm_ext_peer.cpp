@@ -90,14 +90,14 @@ std::vector<uint8_t> Encode(int32_t value)
 }
 
 // Returns false on any framing violation.
-bool Decode(const uint8_t* p, size_t chunk_size, int32_t* value, std::string* origin)
+bool Decode(const uint8_t* p, size_t chunkSize, int32_t* value, std::string* origin)
 {
-    if (chunk_size < 4) {
+    if (chunkSize < 4) {
         return false;
     }
     uint32_t pkg;
     std::memcpy(&pkg, p, 4);
-    if (pkg < 4 || pkg > chunk_size) {
+    if (pkg < 4 || pkg > chunkSize) {
         return false;
     }
     size_t off = 4;
@@ -105,11 +105,11 @@ bool Decode(const uint8_t* p, size_t chunk_size, int32_t* value, std::string* or
     if (!need(1)) {
         return false;
     }
-    const size_t ser_len = p[off++];
-    if (!need(ser_len) || std::string(reinterpret_cast<const char*>(p + off), ser_len) != kSerType) {
+    const size_t serLen = p[off++];
+    if (!need(serLen) || std::string(reinterpret_cast<const char*>(p + off), serLen) != kSerType) {
         return false;
     }
-    off += ser_len;
+    off += serLen;
     if (!need(1)) {
         return false;
     }

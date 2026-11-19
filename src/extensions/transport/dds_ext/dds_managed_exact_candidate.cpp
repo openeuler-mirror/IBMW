@@ -125,8 +125,8 @@ void CompleteRollbackHandshake(const RollbackHandshake& handshake)
     pollfd descriptor{handshake.release_fd, POLLIN, 0};
     int polled;
     do {
-        constexpr int ROLLBACK_RELEASE_WAIT_MS = 30000;
-        polled = poll(&descriptor, 1, ROLLBACK_RELEASE_WAIT_MS);
+        constexpr int rollbackReleaseWaitMs = 30000;
+        polled = poll(&descriptor, 1, rollbackReleaseWaitMs);
     } while (polled < 0 && errno == EINTR);
     if (polled != 1 || (descriptor.revents & POLLIN) == 0) {
         throw std::runtime_error("rollback release handshake timed out or failed");
@@ -271,18 +271,18 @@ std::optional<CaptureV2Handshake> ParseCaptureV2Handshake()
         const char* value = std::getenv(name);
         return value != nullptr && std::strcmp(value, expected) == 0;
     };
-    const char* capture_role = std::getenv("MW_PERF_CAPTURE_ROLE");
-    const char* capture_fault = std::getenv("MW_PERF_CAPTURE_FAULT");
-    if (capture_role == nullptr || capture_fault == nullptr) {
+    const char* captureRole = std::getenv("MW_PERF_CAPTURE_ROLE");
+    const char* captureFault = std::getenv("MW_PERF_CAPTURE_FAULT");
+    if (captureRole == nullptr || captureFault == nullptr) {
         throw std::runtime_error("missing v2 role or fault declaration");
     }
-    const bool fault_role = std::strcmp(capture_role, "fault_runtime_subject") == 0;
-    const bool valid_fault =
-        (std::strcmp(capture_fault, "callback_loss") == 0 || std::strcmp(capture_fault, "callback_status") == 0 ||
-         std::strcmp(capture_fault, "producer_identity_mismatch") == 0 ||
-         std::strcmp(capture_fault, "stage_loss") == 0 || std::strcmp(capture_fault, "stage_status") == 0);
-    if ((!fault_role && std::strcmp(capture_role, "exact_anchor") != 0) ||
-        (fault_role ? !valid_fault : std::strcmp(capture_fault, "none") != 0) ||
+    const bool faultRole = std::strcmp(captureRole, "fault_runtime_subject") == 0;
+    const bool validFault =
+        (std::strcmp(captureFault, "callback_loss") == 0 || std::strcmp(captureFault, "callback_status") == 0 ||
+         std::strcmp(captureFault, "producer_identity_mismatch") == 0 || std::strcmp(captureFault, "stage_loss") == 0 ||
+         std::strcmp(captureFault, "stage_status") == 0);
+    if ((!faultRole && std::strcmp(captureRole, "exact_anchor") != 0) ||
+        (faultRole ? !validFault : std::strcmp(captureFault, "none") != 0) ||
         !equals("MW_PERF_CAPABILITY_ID", kCaptureCapability) ||
         !equals("MW_PERF_CAPTURE_WORKLOAD_ID", kCaptureCapability) ||
         !equals("MW_PERF_CAPTURE_CONTRACT_ID", kCaptureContract) ||
@@ -340,13 +340,13 @@ bool CaptureV2Complete(const CaptureV2Handshake& handshake)
 int main(int argc, char** argv)
 {
 #if !defined(IBMW_TRACE_OFF_BUSINESS_CANDIDATE) && !defined(IBMW_MANAGED_EXACT_FAULT_CANDIDATE)
-    const bool exit_after_complete = argc == ARGC_WITH_OPTION && std::strcmp(argv[1], "--exit-after-complete") == 0;
-    const bool verify_overlay_dso = argc == ARGC_WITH_OPTION && std::strcmp(argv[1], "--verify-overlay-dso") == 0;
-    if (argc != 1 && !exit_after_complete && !verify_overlay_dso) {
+    const bool exitAfterComplete = argc == ARGC_WITH_OPTION && std::strcmp(argv[1], "--exit-after-complete") == 0;
+    const bool verifyOverlayDso = argc == ARGC_WITH_OPTION && std::strcmp(argv[1], "--verify-overlay-dso") == 0;
+    if (argc != 1 && !exitAfterComplete && !verifyOverlayDso) {
         std::cerr << "usage: " << argv[0] << " [--exit-after-complete|--verify-overlay-dso]" << std::endl;
         return USAGE_ERROR_EXIT_CODE;
     }
-    if (verify_overlay_dso) {
+    if (verifyOverlayDso) {
         setenv("IBMW_COMM_TRACE", "full", 1);
         setenv("IBMW_COMM_TRACE_SINK", "none", 1);
         setenv("MW_PERF_CAPABILITY_ID", dds_ext::comm_trace::kExactCapabilityId, 1);
@@ -358,24 +358,24 @@ int main(int argc, char** argv)
         std::cerr << "usage: " << argv[0] << std::endl;
         return USAGE_ERROR_EXIT_CODE;
     }
-    std::optional<RollbackHandshake> rollback_handshake;
+    std::optional<RollbackHandshake> rollbackHandshake;
     try {
-        rollback_handshake = ParseRollbackHandshake();
+        rollbackHandshake = ParseRollbackHandshake();
     } catch (const std::exception& error) {
         std::cerr << "managed exact candidate startup failure: " << error.what() << std::endl;
         return 1;
     }
 #elif defined(IBMW_MANAGED_EXACT_FAULT_CANDIDATE)
-    const auto parsed_fault = ParseFault(argc, argv);
-    if (!parsed_fault) {
+    const auto parsedFault = ParseFault(argc, argv);
+    if (!parsedFault) {
         std::cerr << "usage: " << argv[0]
                   << " --fault=stage_loss|callback_loss|producer_identity_mismatch|stage_status|callback_status"
                   << std::endl;
         return USAGE_ERROR_EXIT_CODE;
     }
-    const std::string fault = *parsed_fault;
-    const char* declared_fault = std::getenv("MW_PERF_CAPTURE_FAULT");
-    if (declared_fault != nullptr && fault != declared_fault) {
+    const std::string fault = *parsedFault;
+    const char* declaredFault = std::getenv("MW_PERF_CAPTURE_FAULT");
+    if (declaredFault != nullptr && fault != declaredFault) {
         std::cerr << "managed exact fault candidate: argv fault does not match authenticated request" << std::endl;
         return USAGE_ERROR_EXIT_CODE;
     }
@@ -385,9 +385,9 @@ int main(int argc, char** argv)
     }
 #endif
 #ifndef IBMW_TRACE_OFF_BUSINESS_CANDIDATE
-    std::optional<CaptureV2Handshake> capture_v2_handshake;
+    std::optional<CaptureV2Handshake> captureV2Handshake;
     try {
-        capture_v2_handshake = ParseCaptureV2Handshake();
+        captureV2Handshake = ParseCaptureV2Handshake();
     } catch (const std::exception& error) {
         std::cerr << "managed exact candidate startup failure: " << error.what() << std::endl;
         return 1;
@@ -397,22 +397,22 @@ int main(int argc, char** argv)
     std::signal(SIGINT, RequestStop);
 
 #ifndef IBMW_TRACE_OFF_BUSINESS_CANDIDATE
-    bool trace_initialized = false;
+    bool traceInitialized = false;
 #endif
-    bool bus_initialized = false;
-    bool dispatcher_initialized = false;
+    bool busInitialized = false;
+    bool dispatcherInitialized = false;
     int result = 1;
 
-    const uint32_t domain_id = 200U + static_cast<uint32_t>(getpid() % 20);
+    const uint32_t domainId = 200U + static_cast<uint32_t>(getpid() % 20);
     const std::string unique =
         std::to_string(getpid()) + "_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     const std::string topic = "managed_exact_candidate_" + unique;
-    dds_ext::DdsBus bus(domain_id, "ibmw_managed_exact_candidate_" + unique);
+    dds_ext::DdsBus bus(domainId, "ibmw_managed_exact_candidate_" + unique);
     dds_ext::DdsTransportDriver driver(bus);
 #if !defined(IBMW_TRACE_OFF_BUSINESS_CANDIDATE) && !defined(IBMW_MANAGED_EXACT_FAULT_CANDIDATE)
-    if (verify_overlay_dso) {
-        transport::TransportDriver* discovered_driver = &driver;
-        auto* overlay = dynamic_cast<transport::internal::CommTraceSendOverlayV1*>(discovered_driver);
+    if (verifyOverlayDso) {
+        transport::TransportDriver* discoveredDriver = &driver;
+        auto* overlay = dynamic_cast<transport::internal::CommTraceSendOverlayV1*>(discoveredDriver);
         if (overlay == nullptr || !overlay->Descriptor().valid()) {
             std::cerr << "managed exact candidate startup failure: extension DSO publish overlay unavailable"
                       << std::endl;
@@ -421,28 +421,28 @@ int main(int argc, char** argv)
     }
 #endif
     transport::TransportCatalog catalog;
-    transport::FrameworkAsyncTransportFilterBus publish_filters;
-    transport::FrameworkAsyncTransportFilterBus subscribe_filters;
+    transport::FrameworkAsyncTransportFilterBus publishFilters;
+    transport::FrameworkAsyncTransportFilterBus subscribeFilters;
     transport::TransportDriverDispatcher dispatcher;
-    std::mutex callback_mutex;
-    std::condition_variable callback_cv;
-    std::atomic<uint32_t> callback_count{0};
-    bool callbacks_valid = true;
-    bool run_completed = false;
+    std::mutex callbackMutex;
+    std::condition_variable callbackCv;
+    std::atomic<uint32_t> callbackCount{0};
+    bool callbacksValid = true;
+    bool runCompleted = false;
     const uint64_t token = static_cast<uint64_t>(getpid()) ^
                            static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
     std::optional<ibmw::transport::MessageCallback> callback;
 
     try {
 #ifndef IBMW_TRACE_OFF_BUSINESS_CANDIDATE
-        trace_initialized = dds_ext::comm_trace::Initialize();
-        if (!trace_initialized) {
+        traceInitialized = dds_ext::comm_trace::Initialize();
+        if (!traceInitialized) {
             throw std::runtime_error("comm trace initialization failed");
         }
 #endif
 
         bus.Initialize();
-        bus_initialized = true;
+        busInitialized = true;
         YAML::Node options;
         options["publishers"][0]["topic"] = topic;
         options["subscribers"][0]["topic"] = topic;
@@ -450,51 +450,51 @@ int main(int argc, char** argv)
         driver.Initialize(options);
 
         dispatcher.SetTransportCatalog(&catalog);
-        dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publish_filters);
-        dispatcher.SetSubscribeFrameworkAsyncTransportFilterBus(&subscribe_filters);
+        dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publishFilters);
+        dispatcher.SetSubscribeFrameworkAsyncTransportFilterBus(&subscribeFilters);
         dispatcher.SetPubTopicsDriversRules({{".*", {"dds"}}});
         dispatcher.SetSubTopicsDriversRules({{".*", {"dds"}}});
         dispatcher.RegisterTransportDriver(&driver);
         dispatcher.Initialize();
-        dispatcher_initialized = true;
+        dispatcherInitialized = true;
 
-        const auto* type_support = GenericMsgTypeSupport();
-        if (type_support == nullptr) {
+        const auto* typeSupport = GenericMsgTypeSupport();
+        if (typeSupport == nullptr) {
             throw std::runtime_error("GenericMsg type support unavailable");
         }
-        const ibmw_string_view_t type_name_view = type_support->type_name(type_support->ctx);
-        const std::string msg_type(type_name_view.str, type_name_view.len);
-        std::string encoded_type = msg_type;
-        std::replace(encoded_type.begin(), encoded_type.end(), ':', '_');
-        std::replace(encoded_type.begin(), encoded_type.end(), '.', '_');
-        const std::string dds_topic = topic + "_native_" + encoded_type;
+        const ibmw_string_view_t typeNameView = typeSupport->type_name(typeSupport->ctx);
+        const std::string msgType(typeNameView.str, typeNameView.len);
+        std::string encodedType = msgType;
+        std::replace(encodedType.begin(), encodedType.end(), ':', '_');
+        std::replace(encodedType.begin(), encodedType.end(), '.', '_');
+        const std::string ddsTopic = topic + "_native_" + encodedType;
 
         callback.emplace([&](const ibmw_transport_context_base_t*, const void* message, ibmw_function_base_t* release) {
             const auto* received = static_cast<const ibmw::dds::GenericMsg*>(message);
             {
-                std::lock_guard<std::mutex> lock(callback_mutex);
-                const uint32_t arrival = callback_count.load(std::memory_order_relaxed);
+                std::lock_guard<std::mutex> lock(callbackMutex);
+                const uint32_t arrival = callbackCount.load(std::memory_order_relaxed);
                 bool valid = received != nullptr && received->serialization_type() == "id" &&
                              received->data().size() == kPayloadSize && arrival < kSampleCount;
-                uint64_t received_token = 0;
+                uint64_t receivedToken = 0;
                 uint64_t ordinal = 0;
                 if (valid) {
-                    std::memcpy(&received_token, received->data().data(), sizeof(received_token));
-                    std::memcpy(&ordinal, received->data().data() + sizeof(received_token), sizeof(ordinal));
-                    valid = received_token == token && ordinal == static_cast<uint64_t>(arrival) + 1;
+                    std::memcpy(&receivedToken, received->data().data(), sizeof(receivedToken));
+                    std::memcpy(&ordinal, received->data().data() + sizeof(receivedToken), sizeof(ordinal));
+                    valid = receivedToken == token && ordinal == static_cast<uint64_t>(arrival) + 1;
                 }
-                callbacks_valid = callbacks_valid && valid;
-                callback_count.fetch_add(1, std::memory_order_relaxed);
+                callbacksValid = callbacksValid && valid;
+                callbackCount.fetch_add(1, std::memory_order_relaxed);
             }
-            ibmw::transport::SubscriberReleaseCallback release_callback(release);
-            release_callback();
-            callback_cv.notify_one();
+            ibmw::transport::SubscriberReleaseCallback releaseCallback(release);
+            releaseCallback();
+            callbackCv.notify_one();
         });
         if (!dispatcher.OnMessage(
                 transport::MessageHandlerAccessInfoWrapper{.pkg_path = "managed_exact_candidate_pkg",
                                                            .module_name = "managed_exact_candidate_module",
                                                            .topic_name = topic,
-                                                           .msg_type_support = type_support,
+                                                           .msg_type_support = typeSupport,
                                                            .callback = callback->NativeHandle()})) {
             throw std::runtime_error("callback registration failed");
         }
@@ -502,27 +502,27 @@ int main(int argc, char** argv)
                 transport::RegisterSendTypeAccessInfoWrapper{.pkg_path = "managed_exact_candidate_pkg",
                                                              .module_name = "managed_exact_candidate_module",
                                                              .topic_name = topic,
-                                                             .msg_type_support = type_support})) {
+                                                             .msg_type_support = typeSupport})) {
             throw std::runtime_error("send type registration failed");
         }
         dispatcher.Start();
 
-        const fastdds::TypeSupport native_type = MakeTypeSupport();
-        if (IsPlain(native_type)) {
+        const fastdds::TypeSupport nativeType = MakeTypeSupport();
+        if (IsPlain(nativeType)) {
             throw std::runtime_error("GenericMsg unexpectedly plain");
         }
-        if (driver.GetDataWriter(dds_topic) == nullptr) {
+        if (driver.GetDataWriter(ddsTopic) == nullptr) {
             throw std::runtime_error("DDS writer unavailable");
         }
-        if (!WaitUntil([&] { return driver.GetPublicationMatchedCount(dds_topic) == 1; }, 5s)) {
+        if (!WaitUntil([&] { return driver.GetPublicationMatchedCount(ddsTopic) == 1; }, 5s)) {
             throw std::runtime_error("DDS writer-reader match timed out");
         }
-        if (driver.GetPublicationMatchedCount(dds_topic) != 1) {
+        if (driver.GetPublicationMatchedCount(ddsTopic) != 1) {
             throw std::runtime_error("DDS writer must have exactly one matched reader before publish");
         }
 #ifndef IBMW_TRACE_OFF_BUSINESS_CANDIDATE
-        if (capture_v2_handshake) {
-            CaptureV2ReadyRelease(*capture_v2_handshake);
+        if (captureV2Handshake) {
+            CaptureV2ReadyRelease(*captureV2Handshake);
         }
 #endif
 
@@ -538,111 +538,111 @@ int main(int argc, char** argv)
                 transport::SendAccessInfoWrapper{.pkg_path = "managed_exact_candidate_pkg",
                                                  .module_name = "managed_exact_candidate_module",
                                                  .topic_name = topic,
-                                                 .msg_type = ibmw_string_view_t{msg_type.data(), msg_type.size()},
+                                                 .msg_type = ibmw_string_view_t{msgType.data(), msgType.size()},
                                                  .ctx_ptr = nullptr,
                                                  .msg_ptr = &sent});
         }
-        if (driver.GetPublicationMatchedCount(dds_topic) != 1) {
+        if (driver.GetPublicationMatchedCount(ddsTopic) != 1) {
             throw std::runtime_error("DDS writer must have exactly one matched reader after publish");
         }
 
         {
-            std::unique_lock<std::mutex> lock(callback_mutex);
-            if (!callback_cv.wait_for(lock, 15s,
-                                      [&] { return callback_count.load(std::memory_order_relaxed) >= kSampleCount; }) ||
-                callback_count.load(std::memory_order_relaxed) != kSampleCount || !callbacks_valid) {
+            std::unique_lock<std::mutex> lock(callbackMutex);
+            if (!callbackCv.wait_for(lock, 15s,
+                                     [&] { return callbackCount.load(std::memory_order_relaxed) >= kSampleCount; }) ||
+                callbackCount.load(std::memory_order_relaxed) != kSampleCount || !callbacksValid) {
                 throw std::runtime_error("DDS callback failed");
             }
         }
 #if !defined(IBMW_TRACE_OFF_BUSINESS_CANDIDATE) && !defined(IBMW_MANAGED_EXACT_FAULT_CANDIDATE)
-        if (verify_overlay_dso) {
-            const auto* stage_query = ibmw_dds_comm_trace_query_v1();
-            if (stage_query == nullptr) {
+        if (verifyOverlayDso) {
+            const auto* stageQuery = ibmw_dds_comm_trace_query_v1();
+            if (stageQuery == nullptr) {
                 throw std::runtime_error("extension DSO stage query unavailable");
             }
             // Each sample produces three stage events, one of them publish_write.
             constexpr uint64_t STAGE_EVENTS_PER_SAMPLE = 3;
             std::vector<dds_ext::comm_trace::Event> events(STAGE_EVENTS_PER_SAMPLE * kSampleCount);
-            const size_t event_count = stage_query->drain(events.data(), events.size());
-            size_t publish_count = 0;
-            for (size_t index = 0; index < event_count; ++index) {
+            const size_t eventCount = stageQuery->drain(events.data(), events.size());
+            size_t publishCount = 0;
+            for (size_t index = 0; index < eventCount; ++index) {
                 if (events[index].kind == static_cast<uint8_t>(dds_ext::comm_trace::EventKind::publish_write)) {
-                    ++publish_count;
+                    ++publishCount;
                 }
             }
-            if (event_count != events.size() || publish_count != kSampleCount) {
+            if (eventCount != events.size() || publishCount != kSampleCount) {
                 throw std::runtime_error("SendObserved route did not produce the required publish stage events");
             }
         }
 #endif
 #ifdef IBMW_MANAGED_EXACT_FAULT_CANDIDATE
-        const auto* fault_hooks = reinterpret_cast<const dds_ext::comm_trace::RuntimeFaultHooksForTest*>(
+        const auto* faultHooks = reinterpret_cast<const dds_ext::comm_trace::RuntimeFaultHooksForTest*>(
             ibmw_dds_comm_trace_query_v2()->reserved);
-        if (!fault.empty() && (fault_hooks == nullptr || fault_hooks->abi_version != 1 ||
-                               fault_hooks->struct_size != sizeof(*fault_hooks))) {
+        if (!fault.empty() &&
+            (faultHooks == nullptr || faultHooks->abi_version != 1 || faultHooks->struct_size != sizeof(*faultHooks))) {
             throw std::runtime_error("comm trace runtime fault hooks unavailable");
         }
         if (fault == "stage_loss") {
-            fault_hooks->inject_stage_dropped();
+            faultHooks->inject_stage_dropped();
         } else if (fault == "callback_loss") {
-            fault_hooks->inject_exact_dropped();
+            faultHooks->inject_exact_dropped();
         } else if (fault == "stage_status") {
             const auto key = FaultDeliveryKey();
-            const uint64_t start = fault_hooks->now_ns();
-            const uint64_t end = fault_hooks->now_ns();
-            fault_hooks->submit(fault_hooks->make_stage_event(start, end, key.sample,
-                                                              fault_hooks->topic_hash(topic.data(), topic.size()),
-                                                              dds_ext::comm_trace::EventKind::publish_write, 1));
+            const uint64_t start = faultHooks->now_ns();
+            const uint64_t end = faultHooks->now_ns();
+            faultHooks->submit(faultHooks->make_stage_event(start, end, key.sample,
+                                                            faultHooks->topic_hash(topic.data(), topic.size()),
+                                                            dds_ext::comm_trace::EventKind::publish_write, 1));
         } else if (fault == "callback_status") {
             const auto key = FaultDeliveryKey();
-            const uint64_t start = fault_hooks->now_ns();
-            const uint64_t end = fault_hooks->now_ns();
-            constexpr uint64_t FAULT_CALLBACK_REGISTRATION_ID = 2;
-            fault_hooks->exact_submit(start, end, key, FAULT_CALLBACK_REGISTRATION_ID, 1);
+            const uint64_t start = faultHooks->now_ns();
+            const uint64_t end = faultHooks->now_ns();
+            constexpr uint64_t faultCallbackRegistrationId = 2;
+            faultHooks->exact_submit(start, end, key, faultCallbackRegistrationId, 1);
         }
 #endif
 #ifdef IBMW_TRACE_OFF_BUSINESS_CANDIDATE
-        if (rollback_handshake) {
-            CompleteRollbackHandshake(*rollback_handshake);
+        if (rollbackHandshake) {
+            CompleteRollbackHandshake(*rollbackHandshake);
         }
-        run_completed = true;
+        runCompleted = true;
 #else
 #ifdef IBMW_MANAGED_EXACT_FAULT_CANDIDATE
-        constexpr bool exit_after_complete = false;
-        constexpr bool verify_overlay_dso = false;
+        constexpr bool exitAfterComplete = false;
+        constexpr bool verifyOverlayDso = false;
 #endif
-        if (!exit_after_complete && !verify_overlay_dso) {
+        if (!exitAfterComplete && !verifyOverlayDso) {
             std::cout << "managed exact candidate ready" << std::endl;
             while (stop_requested == 0) {
                 std::this_thread::sleep_for(20ms);
             }
         }
-        run_completed = true;
+        runCompleted = true;
 #endif
     } catch (const std::exception& error) {
         std::cerr << "managed exact candidate startup failure: " << error.what() << std::endl;
     }
 
-    if (dispatcher_initialized) {
+    if (dispatcherInitialized) {
         dispatcher.Shutdown();
     }
-    if (bus_initialized) {
+    if (busInitialized) {
         bus.Shutdown();
     }
 #ifndef IBMW_TRACE_OFF_BUSINESS_CANDIDATE
-    if (trace_initialized) {
+    if (traceInitialized) {
         dds_ext::comm_trace::Shutdown();
     }
 #endif
 #ifndef IBMW_TRACE_OFF_BUSINESS_CANDIDATE
-    if (capture_v2_handshake && run_completed && !CaptureV2Complete(*capture_v2_handshake)) {
+    if (captureV2Handshake && runCompleted && !CaptureV2Complete(*captureV2Handshake)) {
         std::cerr << "managed exact candidate completion attestation failed" << std::endl;
-        run_completed = false;
+        runCompleted = false;
     }
 #endif
-    if (run_completed) {
-        std::lock_guard<std::mutex> lock(callback_mutex);
-        if (callback_count.load(std::memory_order_relaxed) == kSampleCount && callbacks_valid) {
+    if (runCompleted) {
+        std::lock_guard<std::mutex> lock(callbackMutex);
+        if (callbackCount.load(std::memory_order_relaxed) == kSampleCount && callbacksValid) {
             result = 0;
         } else {
             std::cerr << "managed exact candidate final callback validation failed" << std::endl;

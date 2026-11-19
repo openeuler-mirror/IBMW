@@ -51,17 +51,17 @@ public:
     // The server has neither TLS nor authentication (EXT-001): whether a
     // listen address is reachable from this host only. Throws on an invalid
     // address.
-    static bool IsLoopbackListenAddress(const std::string& listen_ip)
+    static bool IsLoopbackListenAddress(const std::string& listenIp)
     {
         boost::system::error_code ec;
-        const auto address = boost::asio::ip::make_address_v4(listen_ip, ec);
+        const auto address = boost::asio::ip::make_address_v4(listenIp, ec);
         if (ec) {
-            throw std::invalid_argument("invalid grpc listen_ip '" + listen_ip + "': " + ec.message());
+            throw std::invalid_argument("invalid grpc listen_ip '" + listenIp + "': " + ec.message());
         }
         return address.is_loopback();
     }
 
-    bool OnInit(runtime::core::Engine* core_ptr) override;
+    bool OnInit(runtime::core::Engine* corePtr) override;
     void OnShutdown() override;
 
 private:

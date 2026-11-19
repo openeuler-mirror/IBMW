@@ -129,10 +129,10 @@ TEST_F(LocalHzTest, MeasuresRealTapStreamAndDetachesOnDuration)
     ASSERT_NE(position, std::string::npos) << result.output;
     const auto rate = std::stod(result.output.substr(position + 14));
     // One message every 20 ms is about 50 Hz; the bounds absorb scheduler jitter.
-    constexpr double MIN_EXPECTED_RATE_HZ = 25;
-    constexpr double MAX_EXPECTED_RATE_HZ = 75;
-    EXPECT_GT(rate, MIN_EXPECTED_RATE_HZ);
-    EXPECT_LT(rate, MAX_EXPECTED_RATE_HZ);
+    constexpr double minExpectedRateHz = 25;
+    constexpr double maxExpectedRateHz = 75;
+    EXPECT_GT(rate, minExpectedRateHz);
+    EXPECT_LT(rate, maxExpectedRateHz);
     EXPECT_NE(result.output.find("window: 10"), std::string::npos);
     EXPECT_NE(result.error.find("Subscribed to /rate"), std::string::npos);
     // A second invocation must be able to open a new session after cleanup.
@@ -174,7 +174,7 @@ TEST_F(LocalHzTest, FollowsPublisherRemovalAndReappearanceWithoutDuplicateTaps)
     subscription.Start([&](auto&&) { ++received; });
     ASSERT_TRUE(subscription.Refresh());
     ASSERT_TRUE(subscription.Refresh());
-    const auto await_count = [&](unsigned count) {
+    const auto awaitCount = [&](unsigned count) {
         const auto deadline = std::chrono::steady_clock::now() + 1s;
         while (received.load() < count && std::chrono::steady_clock::now() < deadline) {
             std::this_thread::sleep_for(5ms);
@@ -182,7 +182,7 @@ TEST_F(LocalHzTest, FollowsPublisherRemovalAndReappearanceWithoutDuplicateTaps)
         EXPECT_EQ(received.load(), count);
     };
     tap.Emit();
-    await_count(1);
+    awaitCount(1);
     auto registration = agent->Registration();
     auto empty = registration;
     empty.topics.clear();
@@ -193,7 +193,7 @@ TEST_F(LocalHzTest, FollowsPublisherRemovalAndReappearanceWithoutDuplicateTaps)
     RestartAgent(registration);
     ASSERT_TRUE(subscription.Refresh());
     tap.Emit();
-    await_count(2);
+    awaitCount(2);
     subscription.Stop();
     tap.Emit();
     EXPECT_EQ(received.load(), 2u);
@@ -244,12 +244,12 @@ TEST_F(LocalHzTest, ConnectionConfigLoadsOnlySelectedTransportAndResolvesPaths)
 TEST_F(LocalHzTest, ConnectionConfigToleratesIncompleteUnrelatedItems)
 {
     const auto path = directory / "partial.yaml";
-    const auto write = [&](const std::string& extension_path) {
+    const auto write = [&](const std::string& extensionPath) {
         std::ofstream file(path);
         file << "ibmw:\n  extensions:\n    items:\n"
                 "      - path: anonymous.so\n"
                 "      - name: dds_extension\n"
-             << extension_path << "  messaging:\n    drivers:\n      - options: {}\n      - type: dds\n";
+             << extensionPath << "  messaging:\n    drivers:\n      - options: {}\n      - type: dds\n";
     };
     write("        path: libdds.so\n");
     ibmw::discovery::DiscoveryOptions source{.backend = ibmw::discovery::DiscoveryBackend::kDds, .domain_id = 17};

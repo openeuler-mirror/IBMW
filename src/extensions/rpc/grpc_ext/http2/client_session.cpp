@@ -32,31 +32,31 @@ namespace {
 // :method, :path, :scheme and :authority precede the request headers.
 constexpr size_t PSEUDO_HEADER_COUNT = 4;
 
-int OnBeginHeadersCallback(nghttp2_session* session, const nghttp2_frame* frame, void* user_data);
+int OnBeginHeadersCallback(nghttp2_session* session, const nghttp2_frame* frame, void* userData);
 
-int OnHeaderCallback(nghttp2_session* session, const nghttp2_frame* frame, const uint8_t* name, size_t name_len,
-                     const uint8_t* value, size_t value_len, uint8_t flags, void* user_data);
+int OnHeaderCallback(nghttp2_session* session, const nghttp2_frame* frame, const uint8_t* name, size_t nameLen,
+                     const uint8_t* value, size_t valueLen, uint8_t flags, void* userData);
 
-int OnFrameRecvCallback(nghttp2_session* session, const nghttp2_frame* frame, void* user_data);
+int OnFrameRecvCallback(nghttp2_session* session, const nghttp2_frame* frame, void* userData);
 
-int OnDataChunkRecvCallback(nghttp2_session* session, uint8_t flags, int32_t stream_id, const uint8_t* data, size_t len,
-                            void* user_data);
+int OnDataChunkRecvCallback(nghttp2_session* session, uint8_t flags, int32_t streamId, const uint8_t* data, size_t len,
+                            void* userData);
 
-int OnStreamCloseCallback(nghttp2_session* session, int32_t stream_id, uint32_t error_code, void* user_data);
+int OnStreamCloseCallback(nghttp2_session* session, int32_t streamId, uint32_t errorCode, void* userData);
 
-int OnFrameNotSendCallback(nghttp2_session* session, const nghttp2_frame* frame, int32_t error_code, void* user_data);
+int OnFrameNotSendCallback(nghttp2_session* session, const nghttp2_frame* frame, int32_t errorCode, void* userData);
 } // namespace
 
 int ClientSession::InitSession(Http2Settings settings)
 {
     nghttp2_session_callbacks* callbacks = nullptr;
-    auto new_ok = nghttp2_session_callbacks_new(&callbacks);
-    if (new_ok != 0) {
-        MW_ERROR("nghttp2_session_callbacks_new failed: {}", new_ok);
+    auto newOk = nghttp2_session_callbacks_new(&callbacks);
+    if (newOk != 0) {
+        MW_ERROR("nghttp2_session_callbacks_new failed: {}", newOk);
         return -1;
     }
 
-    auto callbacks_defer_deleter = common::util::Deferred([callbacks]() { nghttp2_session_callbacks_del(callbacks); });
+    auto callbacksDeferDeleter = common::util::Deferred([callbacks]() { nghttp2_session_callbacks_del(callbacks); });
 
     nghttp2_session_callbacks_set_on_begin_headers_callback(callbacks, OnBeginHeadersCallback);
     nghttp2_session_callbacks_set_on_header_callback(callbacks, OnHeaderCallback);
@@ -65,14 +65,14 @@ int ClientSession::InitSession(Http2Settings settings)
     nghttp2_session_callbacks_set_on_stream_close_callback(callbacks, OnStreamCloseCallback);
     nghttp2_session_callbacks_set_on_frame_not_send_callback(callbacks, OnFrameNotSendCallback);
 
-    new_ok = nghttp2_session_client_new(&session_, callbacks, this);
-    if (new_ok != 0) {
-        MW_ERROR("nghttp2_session_client_new failed: {}", new_ok);
+    newOk = nghttp2_session_client_new(&session_, callbacks, this);
+    if (newOk != 0) {
+        MW_ERROR("nghttp2_session_client_new failed: {}", newOk);
         return -1;
     }
 
-    auto submit_ok = SubmitSettings(settings);
-    if (submit_ok != 0) {
+    auto submitOk = SubmitSettings(settings);
+    if (submitOk != 0) {
         return -1;
     }
 
@@ -86,81 +86,81 @@ int ClientSession::SubmitSettings(Http2Settings settings)
         {NGHTTP2_SETTINGS_INITIAL_WINDOW_SIZE, settings.initial_window_size},
     };
 
-    auto submit_ok = nghttp2_submit_settings(session_, NGHTTP2_FLAG_NONE, entries.data(), entries.size());
-    if (submit_ok != 0) {
-        MW_ERROR("nghttp2_submit_settings failed: {}", submit_ok);
+    auto submitOk = nghttp2_submit_settings(session_, NGHTTP2_FLAG_NONE, entries.data(), entries.size());
+    if (submitOk != 0) {
+        MW_ERROR("nghttp2_submit_settings failed: {}", submitOk);
         return -1;
     }
 
-    auto set_ok = nghttp2_session_set_local_window_size(session_, NGHTTP2_FLAG_NONE, 0,
-                                                        static_cast<int32_t>(settings.initial_window_size));
-    if (set_ok != 0) {
-        MW_ERROR("nghttp2_session_set_local_window_size failed: {}", set_ok);
+    auto setOk = nghttp2_session_set_local_window_size(session_, NGHTTP2_FLAG_NONE, 0,
+                                                       static_cast<int32_t>(settings.initial_window_size));
+    if (setOk != 0) {
+        MW_ERROR("nghttp2_session_set_local_window_size failed: {}", setOk);
         return -1;
     }
 
     return 0;
 }
 
-int ClientSession::SubmitRequest(const RequestPtr& request_ptr)
+int ClientSession::SubmitRequest(const RequestPtr& requestPtr)
 {
     std::vector<nghttp2_nv> nva;
-    nva.reserve(request_ptr->GetHeaders().size() + PSEUDO_HEADER_COUNT);
-    const auto& url_struct = request_ptr->GetUrl();
-    nva.emplace_back(CreatePairWithoutCopy(kHeaderNameMethod, request_ptr->GetMethod()));
-    nva.emplace_back(CreatePairWithoutCopy(kHeaderNamePath, url_struct.path));
-    nva.emplace_back(CreatePairWithoutCopy(kHeaderNameScheme, url_struct.protocol));
-    nva.emplace_back(CreatePairWithoutCopy(kHeaderNameAuthority, url_struct.host));
-    for (const auto& [name, value] : request_ptr->GetHeaders()) {
+    nva.reserve(requestPtr->GetHeaders().size() + PSEUDO_HEADER_COUNT);
+    const auto& urlStruct = requestPtr->GetUrl();
+    nva.emplace_back(CreatePairWithoutCopy(kHeaderNameMethod, requestPtr->GetMethod()));
+    nva.emplace_back(CreatePairWithoutCopy(kHeaderNamePath, urlStruct.path));
+    nva.emplace_back(CreatePairWithoutCopy(kHeaderNameScheme, urlStruct.protocol));
+    nva.emplace_back(CreatePairWithoutCopy(kHeaderNameAuthority, urlStruct.host));
+    for (const auto& [name, value] : requestPtr->GetHeaders()) {
         nva.emplace_back(CreatePairWithoutCopy(name, value));
     }
 
-    StreamPtr stream_ptr = std::make_shared<Stream>();
+    StreamPtr streamPtr = std::make_shared<Stream>();
 
-    nghttp2_data_provider data_provider;
-    data_provider.source.ptr = stream_ptr.get();
-    data_provider.read_callback = [](nghttp2_session* session, int32_t stream_id, uint8_t* buf, size_t length,
-                                     uint32_t* data_flags, nghttp2_data_source* source, void* user_data) -> ssize_t {
+    nghttp2_data_provider dataProvider;
+    dataProvider.source.ptr = streamPtr.get();
+    dataProvider.read_callback = [](nghttp2_session* session, int32_t streamId, uint8_t* buf, size_t length,
+                                    uint32_t* dataFlags, nghttp2_data_source* source, void* userData) -> ssize_t {
         auto* stream = static_cast<Stream*>(source->ptr);
         auto& body = stream->GetRequest()->GetMutableBody();
-        auto readable_size = body.GetReadableSize();
-        if (readable_size == 0) {
-            *data_flags |= NGHTTP2_DATA_FLAG_EOF;
+        auto readableSize = body.GetReadableSize();
+        if (readableSize == 0) {
+            *dataFlags |= NGHTTP2_DATA_FLAG_EOF;
             return 0;
         }
 
-        size_t bytes_to_read = std::min(length, readable_size);
-        body.Read(buf, bytes_to_read);
-        body.Consume(bytes_to_read);
-        return static_cast<ssize_t>(bytes_to_read);
+        size_t bytesToRead = std::min(length, readableSize);
+        body.Read(buf, bytesToRead);
+        body.Consume(bytesToRead);
+        return static_cast<ssize_t>(bytesToRead);
     };
 
-    auto stream_id = nghttp2_submit_request(session_, nullptr, nva.data(), nva.size(), &data_provider, nullptr);
+    auto streamId = nghttp2_submit_request(session_, nullptr, nva.data(), nva.size(), &dataProvider, nullptr);
 
-    MW_TRACE("nghttp2_submit_request, stream_id: {}", stream_id);
+    MW_TRACE("nghttp2_submit_request, stream_id: {}", streamId);
 
-    if (stream_id < 0) {
-        MW_ERROR("nghttp2_submit_request failed: {}", stream_id);
+    if (streamId < 0) {
+        MW_ERROR("nghttp2_submit_request failed: {}", streamId);
         return -1;
     }
 
-    request_ptr->SetStreamId(stream_id);
+    requestPtr->SetStreamId(streamId);
 
-    auto response_ptr = std::make_shared<Response>();
-    response_ptr->SetStreamId(stream_id);
+    auto responsePtr = std::make_shared<Response>();
+    responsePtr->SetStreamId(streamId);
 
-    stream_ptr->SetStreamId(stream_id);
-    stream_ptr->SetRequest(request_ptr);
-    stream_ptr->SetResponse(response_ptr);
-    stream_ptr->SetSession(this);
+    streamPtr->SetStreamId(streamId);
+    streamPtr->SetRequest(requestPtr);
+    streamPtr->SetResponse(responsePtr);
+    streamPtr->SetSession(this);
 
-    AddStream(std::move(stream_ptr));
+    AddStream(std::move(streamPtr));
     return 0;
 }
 
-void ClientSession::OnFullResponse(const ResponsePtr& response_ptr)
+void ClientSession::OnFullResponse(const ResponsePtr& responsePtr)
 {
-    full_response_list_.push_front(response_ptr);
+    full_response_list_.push_front(responsePtr);
 }
 
 std::forward_list<ResponsePtr> ClientSession::GetFullResponseList()
@@ -170,36 +170,36 @@ std::forward_list<ResponsePtr> ClientSession::GetFullResponseList()
 
 namespace {
 
-int OnBeginHeadersCallback(nghttp2_session* session, const nghttp2_frame* frame, void* user_data)
+int OnBeginHeadersCallback(nghttp2_session* session, const nghttp2_frame* frame, void* userData)
 {
     MW_TRACE("stream begin headers, stream_id: {}", frame->hd.stream_id);
     return 0;
 }
 
-int OnHeaderCallback(nghttp2_session* session, const nghttp2_frame* frame, const uint8_t* name, size_t name_len,
-                     const uint8_t* value, size_t value_len, uint8_t flags, void* user_data)
+int OnHeaderCallback(nghttp2_session* session, const nghttp2_frame* frame, const uint8_t* name, size_t nameLen,
+                     const uint8_t* value, size_t valueLen, uint8_t flags, void* userData)
 {
     MW_TRACE("stream on header, stream id: {}, name: {}, value: {}", frame->hd.stream_id,
-             std::string_view(reinterpret_cast<const char*>(name), name_len),
-             LoggableHeaderValue(std::string_view(reinterpret_cast<const char*>(name), name_len),
-                                 std::string_view(reinterpret_cast<const char*>(value), value_len)));
-    auto* client_session = static_cast<ClientSession*>(user_data);
+             std::string_view(reinterpret_cast<const char*>(name), nameLen),
+             LoggableHeaderValue(std::string_view(reinterpret_cast<const char*>(name), nameLen),
+                                 std::string_view(reinterpret_cast<const char*>(value), valueLen)));
+    auto* clientSession = static_cast<ClientSession*>(userData);
     if (frame->hd.type == NGHTTP2_HEADERS) {
-        auto stream = client_session->FindStream(frame->hd.stream_id);
+        auto stream = clientSession->FindStream(frame->hd.stream_id);
         if (!stream) {
             return 0;
         }
         auto response = stream->GetResponse();
-        auto name_view = std::string_view(reinterpret_cast<const char*>(name), name_len);
-        auto value_view = std::string_view(reinterpret_cast<const char*>(value), value_len);
-        if (name_len == kHeaderNameStatus.size() && name_view == kHeaderNameStatus) {
-            response->SetHttpStatus(static_cast<HttpStatus>(std::stoi(std::string(value_view))));
+        auto nameView = std::string_view(reinterpret_cast<const char*>(name), nameLen);
+        auto valueView = std::string_view(reinterpret_cast<const char*>(value), valueLen);
+        if (nameLen == kHeaderNameStatus.size() && nameView == kHeaderNameStatus) {
+            response->SetHttpStatus(static_cast<HttpStatus>(std::stoi(std::string(valueView))));
         } else {
             // Attention: This is only suitable for grpc which must send trailers.
             if (frame->hd.flags & NGHTTP2_FLAG_END_STREAM) {
-                response->AddTrailer(name_view, value_view);
+                response->AddTrailer(nameView, valueView);
             } else {
-                response->AddHeader(name_view, value_view);
+                response->AddHeader(nameView, valueView);
             }
         }
     }
@@ -207,11 +207,11 @@ int OnHeaderCallback(nghttp2_session* session, const nghttp2_frame* frame, const
     return 0;
 }
 
-int OnFrameRecvCallback(nghttp2_session* session, const nghttp2_frame* frame, void* user_data)
+int OnFrameRecvCallback(nghttp2_session* session, const nghttp2_frame* frame, void* userData)
 {
     MW_TRACE("stream recv frame, stream id: {}", frame->hd.stream_id);
-    auto* client_session = static_cast<ClientSession*>(user_data);
-    auto stream = client_session->FindStream(frame->hd.stream_id);
+    auto* clientSession = static_cast<ClientSession*>(userData);
+    auto stream = clientSession->FindStream(frame->hd.stream_id);
     if (!stream) {
         return 0;
     }
@@ -220,7 +220,7 @@ int OnFrameRecvCallback(nghttp2_session* session, const nghttp2_frame* frame, vo
         case NGHTTP2_DATA:
             if (frame->hd.flags & NGHTTP2_FLAG_END_STREAM) {
                 stream->SetResponseComplete();
-                client_session->OnFullResponse(stream->GetResponse());
+                clientSession->OnFullResponse(stream->GetResponse());
                 MW_TRACE("stream recv frame, stream id: {}, OnFullResponse", frame->hd.stream_id);
                 break;
             }
@@ -228,7 +228,7 @@ int OnFrameRecvCallback(nghttp2_session* session, const nghttp2_frame* frame, vo
         case NGHTTP2_HEADERS:
             if (frame->hd.flags & NGHTTP2_FLAG_END_STREAM) {
                 stream->SetResponseComplete();
-                client_session->OnFullResponse(stream->GetResponse());
+                clientSession->OnFullResponse(stream->GetResponse());
                 MW_TRACE("stream recv frame, stream id: {}, OnFullResponse", frame->hd.stream_id);
                 break;
             }
@@ -238,12 +238,12 @@ int OnFrameRecvCallback(nghttp2_session* session, const nghttp2_frame* frame, vo
     return 0;
 }
 
-int OnDataChunkRecvCallback(nghttp2_session* session, uint8_t flags, int32_t stream_id, const uint8_t* data, size_t len,
-                            void* user_data)
+int OnDataChunkRecvCallback(nghttp2_session* session, uint8_t flags, int32_t streamId, const uint8_t* data, size_t len,
+                            void* userData)
 {
-    MW_TRACE("stream recv data chunk, stream id: {}, len: {}", stream_id, len);
-    auto* client_session = static_cast<ClientSession*>(user_data);
-    auto stream = client_session->FindStream(stream_id);
+    MW_TRACE("stream recv data chunk, stream id: {}, len: {}", streamId, len);
+    auto* clientSession = static_cast<ClientSession*>(userData);
+    auto stream = clientSession->FindStream(streamId);
     if (!stream) {
         return 0;
     }
@@ -252,11 +252,11 @@ int OnDataChunkRecvCallback(nghttp2_session* session, uint8_t flags, int32_t str
     return 0;
 }
 
-int OnStreamCloseCallback(nghttp2_session* session, int32_t stream_id, uint32_t error_code, void* user_data)
+int OnStreamCloseCallback(nghttp2_session* session, int32_t streamId, uint32_t errorCode, void* userData)
 {
-    MW_TRACE("stream close, stream id: {}, error code: {}", stream_id, error_code);
-    auto* client_session = static_cast<ClientSession*>(user_data);
-    auto stream = client_session->FindStream(stream_id);
+    MW_TRACE("stream close, stream id: {}, error code: {}", streamId, errorCode);
+    auto* clientSession = static_cast<ClientSession*>(userData);
+    auto stream = clientSession->FindStream(streamId);
     if (!stream) {
         return 0;
     }
@@ -264,18 +264,17 @@ int OnStreamCloseCallback(nghttp2_session* session, int32_t stream_id, uint32_t 
     // hand over what was received, so that the call fails now (no grpc-status)
     // instead of waiting for its timeout.
     if (!stream->IsResponseComplete()) {
-        MW_TRACE("stream closed before the response was complete, stream id: {}, error code: {}", stream_id,
-                 error_code);
+        MW_TRACE("stream closed before the response was complete, stream id: {}, error code: {}", streamId, errorCode);
         stream->SetResponseComplete();
-        client_session->OnFullResponse(stream->GetResponse());
+        clientSession->OnFullResponse(stream->GetResponse());
     }
-    client_session->RemoveStream(stream_id);
+    clientSession->RemoveStream(streamId);
     return 0;
 }
 
-int OnFrameNotSendCallback(nghttp2_session* session, const nghttp2_frame* frame, int32_t error_code, void* user_data)
+int OnFrameNotSendCallback(nghttp2_session* session, const nghttp2_frame* frame, int32_t errorCode, void* userData)
 {
-    MW_TRACE("stream not send frame, stream id: {}, error code: {}", frame->hd.stream_id, error_code);
+    MW_TRACE("stream not send frame, stream id: {}, error code: {}", frame->hd.stream_id, errorCode);
     return 0;
 }
 

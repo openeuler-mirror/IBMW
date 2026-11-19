@@ -55,11 +55,11 @@ bool RegisterClockPublisher(ibmw::transport::SenderRef publisher)
     return ibmw::ros2::transport::RegisterSendType<rosgraph_msgs::msg::Clock>(publisher);
 }
 
-void PublishClock(ibmw::transport::SenderRef publisher, uint64_t timestamp_ns)
+void PublishClock(ibmw::transport::SenderRef publisher, uint64_t timestampNs)
 {
     rosgraph_msgs::msg::Clock message;
-    message.clock.sec = static_cast<int32_t>(timestamp_ns / 1000000000ull);
-    message.clock.nanosec = static_cast<uint32_t>(timestamp_ns % 1000000000ull);
+    message.clock.sec = static_cast<int32_t>(timestampNs / 1000000000ull);
+    message.clock.nanosec = static_cast<uint32_t>(timestampNs % 1000000000ull);
     ibmw::ros2::transport::Send(publisher, message);
 }
 

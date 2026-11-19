@@ -25,16 +25,16 @@ namespace ibmw::runtime::core::runtime_graph {
 
 class RuntimeGraphAgentClient {
 public:
-    explicit RuntimeGraphAgentClient(std::string control_socket) : control_socket_(std::move(control_socket)) {}
+    explicit RuntimeGraphAgentClient(std::string controlSocket) : control_socket_(std::move(controlSocket)) {}
 
     std::vector<TopicAdvertisement> ListTopics() const;
     // Live read-only snapshot; unsupported agents report an error, not an empty list.
     std::vector<ibmw::extension::ModuleLifecycleStatus> ListModuleLifecycle() const;
-    TopicAdvertisement GetTopicDescriptor(std::string_view topic, std::string_view publisher_id = {}) const;
-    TapSessionDescriptor StartTap(std::string_view topic, std::string_view publisher_id = {}) const;
-    bool StopTap(std::string_view session_id) const;
-    TapSessionDescriptor StartPlayback(std::string_view topic, std::string_view subscriber_id = {}) const;
-    bool StopPlayback(std::string_view session_id) const;
+    TopicAdvertisement GetTopicDescriptor(std::string_view topic, std::string_view publisherId = {}) const;
+    TapSessionDescriptor StartTap(std::string_view topic, std::string_view publisherId = {}) const;
+    bool StopTap(std::string_view sessionId) const;
+    TapSessionDescriptor StartPlayback(std::string_view topic, std::string_view subscriberId = {}) const;
+    bool StopPlayback(std::string_view sessionId) const;
 
 private:
     nlohmann::json Call(std::string_view method, nlohmann::json params = nlohmann::json::object()) const;

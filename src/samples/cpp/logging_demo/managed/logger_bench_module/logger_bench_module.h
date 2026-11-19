@@ -24,7 +24,7 @@ public:
     LoggerBenchModule() = default;
     ~LoggerBenchModule() override = default;
     ModuleDescriptor Info() const override { return ModuleDescriptor{.module_name = "LoggerBenchModule"}; }
-    bool Setup(ibmw::Runtime ibmw_ptr) override;
+    bool Setup(ibmw::Runtime ibmwPtr) override;
     bool Run() override;
     void Stop() override;
 

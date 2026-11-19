@@ -24,7 +24,7 @@ namespace ibmw::runtime::core::transport::internal {
 inline constexpr uint32_t kCallbackInvocationEnvelopeAbiV1 = 1;
 inline constexpr uint32_t kCallbackInvocationEnvelopeValid = 1U << 0;
 
-using CallbackInvocationEnterV1 = void (*)(void* context, uint64_t callback_registration_id) noexcept;
+using CallbackInvocationEnterV1 = void (*)(void* context, uint64_t callbackRegistrationId) noexcept;
 using CallbackInvocationExitV1 = void (*)(void* context, uint32_t status) noexcept;
 
 struct CallbackInvocationEnvelopeV1 final {

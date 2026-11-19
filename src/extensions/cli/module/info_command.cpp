@@ -30,13 +30,13 @@ namespace {
 
 using runtime::core::runtime_graph::RuntimeRegistration;
 
-void PrintTopics(const RuntimeRegistration& runtime, const std::string& module_name, bool published)
+void PrintTopics(const RuntimeRegistration& runtime, const std::string& moduleName, bool published)
 {
     // Report interfaces, not endpoint counts: repeated registrations with the
     // same topic and type appear once, while different types remain distinct.
     std::set<std::pair<std::string, std::string>> topics;
     for (const auto& endpoint : runtime.topics) {
-        if (endpoint.module_name == module_name && endpoint.published == published) {
+        if (endpoint.module_name == moduleName && endpoint.published == published) {
             topics.emplace(endpoint.topic.topic, endpoint.topic.msg_type);
         }
     }
@@ -56,37 +56,37 @@ int RunModuleInfoCommandImpl(const Invocation& invocation)
             throw std::invalid_argument(name + " requires exactly one nonempty value.");
         }
     }
-    const auto& module_name = invocation.positional_args.front();
+    const auto& moduleName = invocation.positional_args.front();
     const auto selected = invocation.OptionValue("--runtime");
     const runtime::core::runtime_graph::RuntimeRegistry registry(
         invocation.OptionValue("--registry-path", extension::DefaultRuntimeRegistryPath().string()));
     const auto runtimes = registry.DiscoverLocalRuntimes();
-    bool found_runtime = selected.empty();
+    bool foundRuntime = selected.empty();
     bool complete = true;
     std::vector<const RuntimeRegistration*> matches;
     for (const auto& runtime : runtimes) {
         if (!selected.empty() && runtime.runtime_id != selected) {
             continue;
         }
-        found_runtime = true;
+        foundRuntime = true;
         if (!runtime.modules) {
             std::cerr << "ibmw module: runtime '" << runtime.runtime_id
                       << "' does not advertise module information; upgrade and restart it.\n";
             complete = false;
             continue;
         }
-        if (std::find(runtime.modules->begin(), runtime.modules->end(), module_name) != runtime.modules->end()) {
+        if (std::find(runtime.modules->begin(), runtime.modules->end(), moduleName) != runtime.modules->end()) {
             matches.push_back(&runtime);
         }
     }
-    if (!found_runtime) {
+    if (!foundRuntime) {
         throw std::runtime_error("Runtime '" + selected + "' was not found in the local registry.");
     }
     if (matches.empty()) {
         if (!complete) {
             return 1;
         }
-        throw std::runtime_error("Module '" + module_name + "' was not found in the " +
+        throw std::runtime_error("Module '" + moduleName + "' was not found in the " +
                                  (selected.empty() ? "local registry." : "runtime '" + selected + "'."));
     }
     if (matches.size() > 1) {
@@ -97,16 +97,16 @@ int RunModuleInfoCommandImpl(const Invocation& invocation)
             }
             candidates += "'" + runtime->runtime_id + "'";
         }
-        throw std::runtime_error("Module '" + module_name + "' exists in multiple runtimes: " + candidates +
+        throw std::runtime_error("Module '" + moduleName + "' exists in multiple runtimes: " + candidates +
                                  ". Select one with --runtime <id>.");
     }
     const auto& runtime = *matches.front();
-    std::cout << "Module: " << module_name << '\n'
+    std::cout << "Module: " << moduleName << '\n'
               << "Runtime: " << runtime.runtime_id << '\n'
               << "PID: " << runtime.pid << "\n\n";
-    PrintTopics(runtime, module_name, true);
+    PrintTopics(runtime, moduleName, true);
     std::cout << '\n';
-    PrintTopics(runtime, module_name, false);
+    PrintTopics(runtime, moduleName, false);
     return complete ? 0 : 1;
 }
 

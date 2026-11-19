@@ -118,12 +118,12 @@ TEST_F(CliTest, BuiltinHelpAndVersionDoNotRequireProviders)
 TEST_F(CliTest, LoadsProviderFromDefaultConfiguration)
 {
     const char* configured = std::getenv("IBMW_CLI_CONFIG");
-    const bool had_configuration = configured != nullptr;
-    const std::string previous_configuration = configured ? configured : "";
+    const bool hadConfiguration = configured != nullptr;
+    const std::string previousConfiguration = configured ? configured : "";
     ASSERT_EQ(::setenv("IBMW_CLI_CONFIG", WriteProviderConfig().c_str(), 1), 0);
     EXPECT_EQ(Run({"ibmw", "inspect", "--help", "two words"}), PROVIDER_ARGUMENTS_MATCH);
-    if (had_configuration) {
-        EXPECT_EQ(::setenv("IBMW_CLI_CONFIG", previous_configuration.c_str(), 1), 0);
+    if (hadConfiguration) {
+        EXPECT_EQ(::setenv("IBMW_CLI_CONFIG", previousConfiguration.c_str(), 1), 0);
     } else {
         EXPECT_EQ(::unsetenv("IBMW_CLI_CONFIG"), 0);
     }

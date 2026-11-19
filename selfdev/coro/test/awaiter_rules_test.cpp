@@ -293,9 +293,9 @@ TEST(CoroThenForwarding, PassesUndecayedAwaitResult)
     EXPECT_EQ(*SyncWait(Then(RefAwaitable(&x), inc)), 2);
     EXPECT_EQ(*SyncWait(RefAwaitable(&x) | Then(inc)), 3);
     EXPECT_EQ(x, 3) << "f received a reference to x, not a copy";
-    auto by_rvalue = [](int&& v) { return v * 2; };
-    EXPECT_EQ(*SyncWait(Then([]() -> Task<int> { co_return 21; }(), by_rvalue)), 42);
-    EXPECT_EQ(*SyncWait([]() -> Task<int> { co_return 4; }() | Then(by_rvalue)), 8);
+    auto byRvalue = [](int&& v) { return v * 2; };
+    EXPECT_EQ(*SyncWait(Then([]() -> Task<int> { co_return 21; }(), byRvalue)), 42);
+    EXPECT_EQ(*SyncWait([]() -> Task<int> { co_return 4; }() | Then(byRvalue)), 8);
     // void f with a reference argument.
     SyncWait(RefAwaitable(&x) | Then([](int& r) { r = 10; }));
     EXPECT_EQ(x, 10);
@@ -388,7 +388,7 @@ TEST(CoroStartDetachedDeathTest, ClosedScopeReportsDroppedWork)
     EXPECT_EXIT(
         {
             static std::coroutine_handle<> parked;
-            static std::atomic<bool> is_parked{false};
+            static std::atomic<bool> isParked{false};
             class Park {
             public:
                 Park() noexcept {}
@@ -398,7 +398,7 @@ TEST(CoroStartDetachedDeathTest, ClosedScopeReportsDroppedWork)
                 IBMW_SELFDEV_CORO_NOINLINE void await_suspend(std::coroutine_handle<> h) const noexcept
                 {
                     parked = h;
-                    is_parked.store(true);
+                    isParked.store(true);
                 }
                 void await_resume() const noexcept {}
             };
@@ -422,7 +422,7 @@ TEST(CoroStartDetachedDeathTest, ClosedScopeReportsDroppedWork)
             if (!StartDetached(first())) {
                 std::abort();
             }
-            while (!is_parked.load()) {
+            while (!isParked.load()) {
                 std::this_thread::yield();
             }
             std::thread resumer([] {

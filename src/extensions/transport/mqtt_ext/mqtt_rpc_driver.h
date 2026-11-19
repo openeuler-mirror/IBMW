@@ -48,34 +48,31 @@ public:
     };
 
 public:
-    MqttRpcDriver(const std::string& client_id, MQTTAsync& client, uint32_t max_pkg_size,
-                  const std::shared_ptr<MsgHandleCatalog>& msg_handle_catalog_ptr)
-        : client_id_(client_id),
-          client_(client),
-          max_pkg_size_(max_pkg_size),
-          msg_handle_catalog_ptr_(msg_handle_catalog_ptr)
+    MqttRpcDriver(const std::string& clientId, MQTTAsync& client, uint32_t maxPkgSize,
+                  const std::shared_ptr<MsgHandleCatalog>& msgHandleCatalogPtr)
+        : client_id_(clientId), client_(client), max_pkg_size_(maxPkgSize), msg_handle_catalog_ptr_(msgHandleCatalogPtr)
     {}
 
     ~MqttRpcDriver() override;
 
     std::string_view Name() const noexcept override { return "mqtt"; }
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
     bool IsClientReady(std::string_view module, std::string_view function) const noexcept override;
 
-    void SetServiceCatalog(const runtime::core::service::ServiceCatalog* service_catalog_ptr) noexcept override
+    void SetServiceCatalog(const runtime::core::service::ServiceCatalog* serviceCatalogPtr) noexcept override
     {
-        service_catalog_ptr_ = service_catalog_ptr;
+        service_catalog_ptr_ = serviceCatalogPtr;
     }
 
-    bool RegisterServiceFunc(const runtime::core::service::ServiceFuncWrapper& service_func_wrapper) noexcept override;
-    bool RegisterClientFunc(const runtime::core::service::ClientFuncWrapper& client_func_wrapper) noexcept override;
+    bool RegisterServiceFunc(const runtime::core::service::ServiceFuncWrapper& serviceFuncWrapper) noexcept override;
+    bool RegisterClientFunc(const runtime::core::service::ClientFuncWrapper& clientFuncWrapper) noexcept override;
     void Call(
-        const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& client_call_wrapper_ptr) noexcept override;
+        const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& clientCallWrapperPtr) noexcept override;
 
-    void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& get_executor_func);
+    void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& getExecutorFunc);
 
     void SubscribeMqttTopic();
     void UnSubscribeMqttTopic();
@@ -87,8 +84,8 @@ private:
     };
     using SubscriptionBatch = std::unordered_map<std::string, std::shared_ptr<SubscriptionStatus>>;
     std::shared_ptr<SubscriptionBatch> subscriptions_;
-    void ReturnRspWithStatusCode(const std::string& mqtt_pub_topic, // passed to MQTT as a C string
-                                 int qos, std::string_view serialization_type, const char* req_id_buf, uint32_t code);
+    void ReturnRspWithStatusCode(const std::string& mqttPubTopic, // passed to MQTT as a C string
+                                 int qos, std::string_view serializationType, const char* reqIdBuf, uint32_t code);
 
 private:
     enum class State : uint32_t {

@@ -33,7 +33,7 @@ typedef struct {
      * @brief Get thread local buf from core
      *
      */
-    void* (*get_thread_local_buf)(void* ctx, size_t buf_size);
+    void* (*get_thread_local_buf)(void* ctx, size_t bufSize);
 
     /// Implement pointer
     void* ctx;

@@ -144,7 +144,7 @@ TEST(NetDefaultsTest, ListenersDefaultToLoopback)
 // TRANS-044: a missing required option is named in the error.
 TEST(NetOptionsTest, MissingRequiredOptionIsNamed)
 {
-    const auto expect_error = [](const char* yaml, const char* option) {
+    const auto expectError = [](const char* yaml, const char* option) {
         try {
             NetExtension::ParseOptions(YAML::Load(yaml));
             ADD_FAILURE() << yaml;
@@ -152,10 +152,10 @@ TEST(NetOptionsTest, MissingRequiredOptionIsNamed)
             EXPECT_NE(std::string_view(e.what()).find(option), std::string_view::npos) << e.what();
         }
     };
-    expect_error("{http_options: {listen_port: 1}}", "thread_num");
-    expect_error("{thread_num: 1, http_options: {}}", "http_options.listen_port");
-    expect_error("{thread_num: 1, tcp_options: {listen_ip: 127.0.0.1}}", "tcp_options.listen_port");
-    expect_error("{thread_num: 1, udp_options: {}}", "udp_options.listen_port");
+    expectError("{http_options: {listen_port: 1}}", "thread_num");
+    expectError("{thread_num: 1, http_options: {}}", "http_options.listen_port");
+    expectError("{thread_num: 1, tcp_options: {listen_ip: 127.0.0.1}}", "tcp_options.listen_port");
+    expectError("{thread_num: 1, udp_options: {}}", "udp_options.listen_port");
 
     const auto options = NetExtension::ParseOptions(YAML::Load("{thread_num: 3, tcp_options: {listen_port: 7}}"));
     EXPECT_EQ(options.thread_num, 3u);
@@ -264,21 +264,21 @@ TEST(NetTcpServerTest, DeliversSenderEndpointAndLargeMessages)
         large[i] = static_cast<char>(i * 131 + 7);
     }
 
-    std::string client_ep;
+    std::string clientEp;
     {
-        asio::io_context cli_io;
-        Tcp::socket sock(cli_io);
+        asio::io_context cliIo;
+        Tcp::socket sock(cliIo);
         sock.connect(Tcp::endpoint(kLoopback, port));
-        client_ep = ibmw::common::util::SSToString(sock.local_endpoint());
+        clientEp = ibmw::common::util::SSToString(sock.local_endpoint());
         asio::write(sock, asio::buffer(TcpFrame("small")));
         asio::write(sock, asio::buffer(TcpFrame(large)));
         // Closed right away: delivery must not depend on the live socket.
     }
     ASSERT_TRUE(received.WaitFor(2));
     std::lock_guard lock(received.mutex);
-    EXPECT_EQ(received.msgs[0].first, client_ep);
+    EXPECT_EQ(received.msgs[0].first, clientEp);
     EXPECT_EQ(received.msgs[0].second, "small");
-    EXPECT_EQ(received.msgs[1].first, client_ep);
+    EXPECT_EQ(received.msgs[1].first, clientEp);
     EXPECT_TRUE(received.msgs[1].second == large);
     svr->Shutdown();
 }
@@ -294,8 +294,8 @@ TEST(NetTcpServerTest, OversizedMessageClosesSession)
     svr->Initialize({.ep = Tcp::endpoint(kLoopback, port), .max_recv_size = 16});
     svr->Start();
 
-    asio::io_context cli_io;
-    Tcp::socket sock(cli_io);
+    asio::io_context cliIo;
+    Tcp::socket sock(cliIo);
     sock.connect(Tcp::endpoint(kLoopback, port));
     asio::write(sock, asio::buffer(TcpFrame(std::string(17, 'x'))));
     char c;
@@ -305,7 +305,7 @@ TEST(NetTcpServerTest, OversizedMessageClosesSession)
         ec = e;
         closed = true;
     });
-    cli_io.run_for(10s); // the server closes the session
+    cliIo.run_for(10s); // the server closes the session
     ASSERT_TRUE(closed) << "server kept the session open";
     EXPECT_TRUE(ec);
     EXPECT_FALSE(received.WaitFor(1, 100ms));
@@ -318,12 +318,12 @@ size_t DrainSocket(Tcp::socket& sock)
     sock.non_blocking(true);
     std::vector<char> chunk(1024 * 1024);
     size_t bytes = 0;
-    for (auto idle_since = std::chrono::steady_clock::now(); std::chrono::steady_clock::now() - idle_since < 1s;) {
+    for (auto idleSince = std::chrono::steady_clock::now(); std::chrono::steady_clock::now() - idleSince < 1s;) {
         boost::system::error_code ec;
         const size_t n = sock.read_some(asio::buffer(chunk), ec);
         if (n > 0) {
             bytes += n;
-            idle_since = std::chrono::steady_clock::now();
+            idleSince = std::chrono::steady_clock::now();
         } else if (ec == asio::error::would_block) {
             std::this_thread::sleep_for(5ms);
         } else {
@@ -347,12 +347,12 @@ size_t KernelBufferedBytes()
     sender.non_blocking(true);
     const std::string chunk(64 * 1024, 'k');
     size_t bytes = 0;
-    for (auto idle_since = std::chrono::steady_clock::now(); std::chrono::steady_clock::now() - idle_since < 300ms;) {
+    for (auto idleSince = std::chrono::steady_clock::now(); std::chrono::steady_clock::now() - idleSince < 300ms;) {
         boost::system::error_code ec;
         const size_t n = sender.write_some(asio::buffer(chunk), ec);
         if (n > 0) {
             bytes += n;
-            idle_since = std::chrono::steady_clock::now();
+            idleSince = std::chrono::steady_clock::now();
         } else {
             std::this_thread::sleep_for(5ms);
         }
@@ -377,8 +377,8 @@ TEST(NetTcpServerTest, SendQueueToSlowPeerIsBounded)
     svr->Initialize({.ep = Tcp::endpoint(kLoopback, port), .max_send_queue_size = kSendQueueLimit});
     svr->Start();
 
-    asio::io_context cli_io;
-    Tcp::socket sock(cli_io);
+    asio::io_context cliIo;
+    Tcp::socket sock(cliIo);
     sock.open(Tcp::v4());
     sock.set_option(asio::socket_base::receive_buffer_size(4096));
     sock.connect(Tcp::endpoint(kLoopback, port));
@@ -408,8 +408,8 @@ TEST(NetTcpClientTest, SendQueueToSlowPeerIsBounded)
 {
     IoThreads io;
     const uint16_t port = FreeTcpPort();
-    asio::io_context svr_io;
-    Tcp::acceptor acceptor(svr_io);
+    asio::io_context svrIo;
+    Tcp::acceptor acceptor(svrIo);
     acceptor.open(Tcp::v4());
     acceptor.set_option(asio::socket_base::receive_buffer_size(4096)); // inherited by accepted sockets
     acceptor.bind(Tcp::endpoint(kLoopback, port));
@@ -448,8 +448,8 @@ TEST(NetUdpServerTest, DeliversSenderEndpoint)
     svr->Initialize({.ep = Udp::endpoint(kLoopback, port)});
     svr->Start();
 
-    asio::io_context cli_io;
-    Udp::socket sock(cli_io, Udp::endpoint(kLoopback, 0));
+    asio::io_context cliIo;
+    Udp::socket sock(cliIo, Udp::endpoint(kLoopback, 0));
     sock.send_to(asio::buffer(std::string("hello")), Udp::endpoint(kLoopback, port));
     ASSERT_TRUE(received.WaitFor(1));
     std::lock_guard lock(received.mutex);
@@ -471,9 +471,9 @@ TEST(NetUdpServerTest, FullSessionTableDropsOnlyNewEndpoints)
     svr->Initialize({.ep = Udp::endpoint(kLoopback, port), .max_session_num = 1});
     svr->Start();
 
-    asio::io_context cli_io;
-    Udp::socket known(cli_io, Udp::endpoint(kLoopback, 0));
-    Udp::socket other(cli_io, Udp::endpoint(kLoopback, 0));
+    asio::io_context cliIo;
+    Udp::socket known(cliIo, Udp::endpoint(kLoopback, 0));
+    Udp::socket other(cliIo, Udp::endpoint(kLoopback, 0));
     known.send_to(asio::buffer(std::string("a1")), Udp::endpoint(kLoopback, port));
     ASSERT_TRUE(received.WaitFor(1));
     other.send_to(asio::buffer(std::string("b1")), Udp::endpoint(kLoopback, port));
@@ -498,8 +498,8 @@ TEST(NetUdpServerTest, OversizedDatagramIsDroppedNotTruncated)
     svr->Initialize({.ep = Udp::endpoint(kLoopback, port), .max_package_size = 8});
     svr->Start();
 
-    asio::io_context cli_io;
-    Udp::socket sock(cli_io, Udp::endpoint(kLoopback, 0));
+    asio::io_context cliIo;
+    Udp::socket sock(cliIo, Udp::endpoint(kLoopback, 0));
     sock.send_to(asio::buffer(std::string("123456789")), Udp::endpoint(kLoopback, port));
     sock.send_to(asio::buffer(std::string("12345678")), Udp::endpoint(kLoopback, port));
     ASSERT_TRUE(received.WaitFor(1));
@@ -514,20 +514,20 @@ TEST(NetUdpClientTest, SendsToIpv6Server)
 {
     IoThreads io;
     Received received;
-    const auto v6_loopback = asio::ip::address_v6::loopback();
+    const auto v6Loopback = asio::ip::address_v6::loopback();
     uint16_t port = 0;
     {
         asio::io_context probe;
-        port = Udp::socket(probe, Udp::endpoint(v6_loopback, 0)).local_endpoint().port();
+        port = Udp::socket(probe, Udp::endpoint(v6Loopback, 0)).local_endpoint().port();
     }
     auto svr = std::make_shared<ibmw::common::net::AsioUdpServer>(io.Io());
     svr->RegisterMsgHandle(
         [&received](const Udp::endpoint& ep, const std::shared_ptr<asio::streambuf>& buf) { received.Add(ep, buf); });
-    svr->Initialize({.ep = Udp::endpoint(v6_loopback, port)});
+    svr->Initialize({.ep = Udp::endpoint(v6Loopback, port)});
     svr->Start();
 
     auto cli = std::make_shared<ibmw::common::net::AsioUdpClient>(io.Io());
-    cli->Initialize({.svr_ep = Udp::endpoint(v6_loopback, port)});
+    cli->Initialize({.svr_ep = Udp::endpoint(v6Loopback, port)});
     cli->Start();
     auto buf = std::make_shared<asio::streambuf>();
     std::ostream(buf.get()) << "v6";
@@ -655,9 +655,9 @@ const ibmw_type_support_base_t* JsonIntTypeSupport()
         .move = [](void*, void* from, void* to) { *static_cast<int*>(to) = *static_cast<int*>(from); },
         .serialize =
             [](void*, ibmw_string_view_t, const void* msg, const ibmw_buffer_array_allocator_t* allocator,
-               ibmw_buffer_array_t* buffer_array) {
+               ibmw_buffer_array_t* bufferArray) {
                 const std::string text = std::to_string(*static_cast<const int*>(msg));
-                auto buf = allocator->allocate(allocator->ctx, buffer_array, text.size());
+                auto buf = allocator->allocate(allocator->ctx, bufferArray, text.size());
                 if (buf.data == nullptr) {
                     return false;
                 }
@@ -686,13 +686,13 @@ const ibmw_type_support_base_t* JsonIntTypeSupport()
 
 class HttpRpcDriverTest : public ::testing::Test {
 protected:
-    void SetUpDriver(runtime::core::service::ServiceFunc func, const std::string& options_yaml = "{}")
+    void SetUpDriver(runtime::core::service::ServiceFunc func, const std::string& optionsYaml = "{}")
     {
         port_ = FreeTcpPort();
         svr_ = std::make_shared<ibmw::common::net::AsioHttpServer>(io_.Io());
         cli_ = std::make_shared<ibmw::common::net::AsioHttpClientPool>(io_.Io());
         driver_ = std::make_unique<HttpRpcDriver>(io_.Io(), cli_, svr_);
-        driver_->Initialize(YAML::Load(options_yaml));
+        driver_->Initialize(YAML::Load(optionsYaml));
 
         wrapper_.info.func_name = "pb:/test/svc";
         wrapper_.info.pkg_path = "pkg";
@@ -789,17 +789,17 @@ void Answer(const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& 
 
 TEST_F(HttpRpcDriverTest, AnswersAndFiltersReservedHeaders)
 {
-    std::string driver_meta;
-    std::string custom_meta;
-    std::string function_meta;
-    std::string serialization_meta;
-    std::string request_id_meta;
+    std::string driverMeta;
+    std::string customMeta;
+    std::string functionMeta;
+    std::string serializationMeta;
+    std::string requestIdMeta;
     SetUpDriver([&](const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& frame) {
-        driver_meta = frame->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_DRIVER);
-        function_meta = frame->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_FUNCTION_NAME);
-        custom_meta = frame->ctx_ref.GetMetaValue("x-custom");
-        serialization_meta = frame->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_SERIALIZATION_TYPE);
-        request_id_meta = frame->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_REQUEST_ID);
+        driverMeta = frame->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_DRIVER);
+        functionMeta = frame->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_FUNCTION_NAME);
+        customMeta = frame->ctx_ref.GetMetaValue("x-custom");
+        serializationMeta = frame->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_SERIALIZATION_TYPE);
+        requestIdMeta = frame->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_REQUEST_ID);
         *static_cast<int*>(frame->rsp_ptr) = *static_cast<const int*>(frame->req_ptr) * 2;
         Answer(frame, IBMW_RPC_STATUS_OK);
     });
@@ -810,11 +810,11 @@ TEST_F(HttpRpcDriverTest, AnswersAndFiltersReservedHeaders)
                            {"ibmw-request_id", "123"}});
     EXPECT_EQ(rsp.result(), http::status::ok);
     EXPECT_EQ(rsp.body(), "42");
-    EXPECT_EQ(driver_meta, std::string(driver_->Name()));
-    EXPECT_EQ(function_meta, "pb:/test/svc");
-    EXPECT_EQ(custom_meta, "v");
-    EXPECT_EQ(serialization_meta, "json");
-    EXPECT_EQ(request_id_meta, "123"); // correlation stamp passes through
+    EXPECT_EQ(driverMeta, std::string(driver_->Name()));
+    EXPECT_EQ(functionMeta, "pb:/test/svc");
+    EXPECT_EQ(customMeta, "v");
+    EXPECT_EQ(serializationMeta, "json");
+    EXPECT_EQ(requestIdMeta, "123"); // correlation stamp passes through
     // TRANS-017: no CORS unless configured.
     EXPECT_EQ(rsp.find(http::field::access_control_allow_origin), rsp.end());
 }
@@ -885,9 +885,9 @@ TEST_F(HttpRpcDriverTest, CorsVaryOnRejectAndHeadersOnErrors)
     EXPECT_EQ(bad.find(http::field::access_control_allow_origin), bad.end());
     EXPECT_EQ(bad[http::field::vary], "Origin");
 
-    auto no_origin = Post("1", {});
-    EXPECT_EQ(no_origin.find(http::field::access_control_allow_origin), no_origin.end());
-    EXPECT_EQ(no_origin[http::field::vary], "Origin");
+    auto noOrigin = Post("1", {});
+    EXPECT_EQ(noOrigin.find(http::field::access_control_allow_origin), noOrigin.end());
+    EXPECT_EQ(noOrigin[http::field::vary], "Origin");
 
     auto error = Post("0", {{"Origin", "https://ok.example"}, {"Timeout", "1"}});
     EXPECT_EQ(error.result(), http::status::internal_server_error);
@@ -1021,26 +1021,26 @@ TEST_F(HttpRpcDriverTest, FailedCallsCarryRpcStatusHeader)
     SetUpDriver([](const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& frame) {
         Answer(frame, *static_cast<const int*>(frame->req_ptr) == 1 ? 77 : IBMW_RPC_STATUS_SVR_HANDLE_FAILED);
     });
-    auto status_of = [](const http::response<http::string_body>& rsp) {
+    auto statusOf = [](const http::response<http::string_body>& rsp) {
         auto itr = rsp.find(HttpRpcDriver::kRpcStatusHeader);
         return itr == rsp.end() ? std::string() : std::string(itr->value());
     };
 
-    auto user_code = Post("1");
-    EXPECT_EQ(user_code.result(), http::status::internal_server_error);
-    EXPECT_EQ(status_of(user_code), "77");
+    auto userCode = Post("1");
+    EXPECT_EQ(userCode.result(), http::status::internal_server_error);
+    EXPECT_EQ(statusOf(userCode), "77");
 
-    auto handle_failed = Post("2");
-    EXPECT_EQ(handle_failed.result(), http::status::internal_server_error);
-    EXPECT_EQ(status_of(handle_failed), std::to_string(IBMW_RPC_STATUS_SVR_HANDLE_FAILED));
+    auto handleFailed = Post("2");
+    EXPECT_EQ(handleFailed.result(), http::status::internal_server_error);
+    EXPECT_EQ(statusOf(handleFailed), std::to_string(IBMW_RPC_STATUS_SVR_HANDLE_FAILED));
 
-    auto bad_body = Post("not a number");
-    EXPECT_EQ(bad_body.result(), http::status::internal_server_error);
-    EXPECT_EQ(status_of(bad_body), std::to_string(IBMW_RPC_STATUS_SVR_DESERIALIZATION_FAILED));
+    auto badBody = Post("not a number");
+    EXPECT_EQ(badBody.result(), http::status::internal_server_error);
+    EXPECT_EQ(statusOf(badBody), std::to_string(IBMW_RPC_STATUS_SVR_DESERIALIZATION_FAILED));
 
-    auto bad_type = Post("1", {{"Content-Type", "text/plain"}});
-    EXPECT_EQ(bad_type.result(), http::status::internal_server_error);
-    EXPECT_EQ(status_of(bad_type), std::to_string(IBMW_RPC_STATUS_SVR_INVALID_DESERIALIZATION_TYPE));
+    auto badType = Post("1", {{"Content-Type", "text/plain"}});
+    EXPECT_EQ(badType.result(), http::status::internal_server_error);
+    EXPECT_EQ(statusOf(badType), std::to_string(IBMW_RPC_STATUS_SVR_INVALID_DESERIALIZATION_TYPE));
 }
 
 // The client reports the server's status instead of SVR_NOT_FOUND.
@@ -1145,14 +1145,14 @@ TEST(HttpTransportDriverTest, FanOutGivesEachTargetItsOwnHostAndBody)
         svrs[i]->Initialize({.ep = Tcp::endpoint(kLoopback, ports[i])});
         svrs[i]->Start();
     }
-    const uint16_t dead_port = FreeTcpPort();
+    const uint16_t deadPort = FreeTcpPort();
 
     auto cli = std::make_shared<ibmw::common::net::AsioHttpClientPool>(io.Io());
     cli->Initialize({});
     cli->Start();
     HttpTransportDriver driver(io.Io(), cli, nullptr);
     driver.Initialize(YAML::Load("publishers: [{topic: /t, server_url_list: ['http://127.0.0.1:" +
-                                 std::to_string(ports[0]) + "', 'http://127.0.0.1:" + std::to_string(dead_port) +
+                                 std::to_string(ports[0]) + "', 'http://127.0.0.1:" + std::to_string(deadPort) +
                                  "', 'http://localhost:" + std::to_string(ports[1]) + "']}]"));
     runtime::core::transport::SendTypeWrapper wrapper;
     wrapper.info.topic_name = "/t";
@@ -1176,13 +1176,13 @@ TEST(HttpTransportDriverTest, FanOutGivesEachTargetItsOwnHostAndBody)
         std::this_thread::sleep_for(10ms);
     }
 
-    const char* expect_host[2] = {"127.0.0.1", "localhost"};
+    const char* expectHost[2] = {"127.0.0.1", "localhost"};
     for (int i = 0; i < 2; ++i) {
         std::lock_guard<std::mutex> lock(rcv[i].mtx);
         ASSERT_EQ(rcv[i].bodies.size(), static_cast<size_t>(kMsgs)) << "server " << i;
         std::vector<bool> seen(kMsgs, false);
         for (size_t k = 0; k < rcv[i].bodies.size(); ++k) {
-            EXPECT_EQ(rcv[i].hosts[k], expect_host[i]) << "server " << i;
+            EXPECT_EQ(rcv[i].hosts[k], expectHost[i]) << "server " << i;
             int v = std::stoi(rcv[i].bodies[k]);
             ASSERT_TRUE(v >= 0 && v < kMsgs);
             seen[v] = true;
@@ -1342,29 +1342,29 @@ TEST(NetDriverPackageSizeTest, NormalPackageStillArrives)
     IoThreads io;
     static const char kPayload[] = "payload";
     const auto view = [] { return std::make_shared<ibmw::util::BufferArrayView>(kPayload, sizeof(kPayload) - 1); };
-    const auto ends_with_payload = [](const std::string& msg) { return msg.ends_with("payload"); };
+    const auto endsWithPayload = [](const std::string& msg) { return msg.ends_with("payload"); };
 
-    Received tcp_received;
-    const uint16_t tcp_port = FreeTcpPort();
-    auto tcp_svr = MakeTcpServer(io, tcp_received, tcp_port);
-    tcp_svr->Start();
-    SendCached<TcpTransportDriver, ibmw::common::net::AsioTcpClientPool>(io, tcp_port, view(), &tcp_received);
-    ASSERT_EQ(tcp_received.msgs.size(), 1u);
-    EXPECT_TRUE(ends_with_payload(tcp_received.msgs[0].second));
-    tcp_svr->Shutdown();
+    Received tcpReceived;
+    const uint16_t tcpPort = FreeTcpPort();
+    auto tcpSvr = MakeTcpServer(io, tcpReceived, tcpPort);
+    tcpSvr->Start();
+    SendCached<TcpTransportDriver, ibmw::common::net::AsioTcpClientPool>(io, tcpPort, view(), &tcpReceived);
+    ASSERT_EQ(tcpReceived.msgs.size(), 1u);
+    EXPECT_TRUE(endsWithPayload(tcpReceived.msgs[0].second));
+    tcpSvr->Shutdown();
 
-    Received udp_received;
-    const uint16_t udp_port = FreeUdpPort();
-    auto udp_svr = std::make_shared<ibmw::common::net::AsioUdpServer>(io.Io());
-    udp_svr->RegisterMsgHandle([&udp_received](const Udp::endpoint& ep, const std::shared_ptr<asio::streambuf>& buf) {
-        udp_received.Add(ep, buf);
+    Received udpReceived;
+    const uint16_t udpPort = FreeUdpPort();
+    auto udpSvr = std::make_shared<ibmw::common::net::AsioUdpServer>(io.Io());
+    udpSvr->RegisterMsgHandle([&udpReceived](const Udp::endpoint& ep, const std::shared_ptr<asio::streambuf>& buf) {
+        udpReceived.Add(ep, buf);
     });
-    udp_svr->Initialize({.ep = Udp::endpoint(kLoopback, udp_port)});
-    udp_svr->Start();
-    SendCached<UdpTransportDriver, ibmw::common::net::AsioUdpClientPool>(io, udp_port, view(), &udp_received);
-    ASSERT_EQ(udp_received.msgs.size(), 1u);
-    EXPECT_TRUE(ends_with_payload(udp_received.msgs[0].second));
-    udp_svr->Shutdown();
+    udpSvr->Initialize({.ep = Udp::endpoint(kLoopback, udpPort)});
+    udpSvr->Start();
+    SendCached<UdpTransportDriver, ibmw::common::net::AsioUdpClientPool>(io, udpPort, view(), &udpReceived);
+    ASSERT_EQ(udpReceived.msgs.size(), 1u);
+    EXPECT_TRUE(endsWithPayload(udpReceived.msgs[0].second));
+    udpSvr->Shutdown();
 }
 
 std::shared_ptr<asio::streambuf> MakeBuf(const std::string& data)
@@ -1382,57 +1382,57 @@ const auto kCollidingB = asio::ip::make_address("127.214.201.198");
 TEST(NetClientPoolTest, EndpointsWithEqualHashReachTheirOwnServer)
 {
     IoThreads io;
-    const uint16_t tcp_port = FreeTcpPort();
-    const Tcp::endpoint tcp_ep[2] = {{kCollidingA, tcp_port}, {kCollidingB, tcp_port}};
-    ASSERT_EQ(ibmw::common::net::AsioEndpointHash{}(tcp_ep[0]), ibmw::common::net::AsioEndpointHash{}(tcp_ep[1]));
-    Received tcp_received[2];
-    std::shared_ptr<ibmw::common::net::AsioTcpServer> tcp_svr[2];
-    auto tcp_pool = std::make_shared<ibmw::common::net::AsioTcpClientPool>(io.Io());
-    tcp_pool->Initialize({});
-    tcp_pool->Start();
+    const uint16_t tcpPort = FreeTcpPort();
+    const Tcp::endpoint tcpEp[2] = {{kCollidingA, tcpPort}, {kCollidingB, tcpPort}};
+    ASSERT_EQ(ibmw::common::net::AsioEndpointHash{}(tcpEp[0]), ibmw::common::net::AsioEndpointHash{}(tcpEp[1]));
+    Received tcpReceived[2];
+    std::shared_ptr<ibmw::common::net::AsioTcpServer> tcpSvr[2];
+    auto tcpPool = std::make_shared<ibmw::common::net::AsioTcpClientPool>(io.Io());
+    tcpPool->Initialize({});
+    tcpPool->Start();
     for (int i = 0; i < 2; ++i) {
-        tcp_svr[i] = std::make_shared<ibmw::common::net::AsioTcpServer>(io.Io());
-        tcp_svr[i]->RegisterMsgHandle(
-            [r = &tcp_received[i]](const Tcp::endpoint& ep, const std::shared_ptr<asio::streambuf>& buf) {
+        tcpSvr[i] = std::make_shared<ibmw::common::net::AsioTcpServer>(io.Io());
+        tcpSvr[i]->RegisterMsgHandle(
+            [r = &tcpReceived[i]](const Tcp::endpoint& ep, const std::shared_ptr<asio::streambuf>& buf) {
                 r->Add(ep, buf);
             });
-        tcp_svr[i]->Initialize({.ep = tcp_ep[i]});
-        tcp_svr[i]->Start();
-        auto cli = asio::co_spawn(*io.Io(), tcp_pool->GetClient({.svr_ep = tcp_ep[i]}), asio::use_future).get();
+        tcpSvr[i]->Initialize({.ep = tcpEp[i]});
+        tcpSvr[i]->Start();
+        auto cli = asio::co_spawn(*io.Io(), tcpPool->GetClient({.svr_ep = tcpEp[i]}), asio::use_future).get();
         ASSERT_TRUE(cli);
         cli->SendMsg(MakeBuf(std::to_string(i)));
-        ASSERT_TRUE(tcp_received[i].WaitFor(1)) << "tcp server " << i;
-        EXPECT_EQ(tcp_received[i].msgs[0].second, std::to_string(i));
+        ASSERT_TRUE(tcpReceived[i].WaitFor(1)) << "tcp server " << i;
+        EXPECT_EQ(tcpReceived[i].msgs[0].second, std::to_string(i));
     }
 
-    const uint16_t udp_port = FreeUdpPort();
-    const Udp::endpoint udp_ep[2] = {{kCollidingA, udp_port}, {kCollidingB, udp_port}};
-    Received udp_received[2];
-    std::shared_ptr<ibmw::common::net::AsioUdpServer> udp_svr[2];
-    auto udp_pool = std::make_shared<ibmw::common::net::AsioUdpClientPool>(io.Io());
-    udp_pool->Initialize({});
-    udp_pool->Start();
+    const uint16_t udpPort = FreeUdpPort();
+    const Udp::endpoint udpEp[2] = {{kCollidingA, udpPort}, {kCollidingB, udpPort}};
+    Received udpReceived[2];
+    std::shared_ptr<ibmw::common::net::AsioUdpServer> udpSvr[2];
+    auto udpPool = std::make_shared<ibmw::common::net::AsioUdpClientPool>(io.Io());
+    udpPool->Initialize({});
+    udpPool->Start();
     for (int i = 0; i < 2; ++i) {
-        udp_svr[i] = std::make_shared<ibmw::common::net::AsioUdpServer>(io.Io());
-        udp_svr[i]->RegisterMsgHandle(
-            [r = &udp_received[i]](const Udp::endpoint& ep, const std::shared_ptr<asio::streambuf>& buf) {
+        udpSvr[i] = std::make_shared<ibmw::common::net::AsioUdpServer>(io.Io());
+        udpSvr[i]->RegisterMsgHandle(
+            [r = &udpReceived[i]](const Udp::endpoint& ep, const std::shared_ptr<asio::streambuf>& buf) {
                 r->Add(ep, buf);
             });
-        udp_svr[i]->Initialize({.ep = udp_ep[i]});
-        udp_svr[i]->Start();
-        auto cli = asio::co_spawn(*io.Io(), udp_pool->GetClient({.svr_ep = udp_ep[i]}), asio::use_future).get();
+        udpSvr[i]->Initialize({.ep = udpEp[i]});
+        udpSvr[i]->Start();
+        auto cli = asio::co_spawn(*io.Io(), udpPool->GetClient({.svr_ep = udpEp[i]}), asio::use_future).get();
         ASSERT_TRUE(cli);
         cli->SendMsg(MakeBuf(std::to_string(i)));
-        ASSERT_TRUE(udp_received[i].WaitFor(1)) << "udp server " << i;
-        EXPECT_EQ(udp_received[i].msgs[0].second, std::to_string(i));
+        ASSERT_TRUE(udpReceived[i].WaitFor(1)) << "udp server " << i;
+        EXPECT_EQ(udpReceived[i].msgs[0].second, std::to_string(i));
     }
 
-    tcp_pool->Shutdown();
-    udp_pool->Shutdown();
-    for (auto& svr : tcp_svr) {
+    tcpPool->Shutdown();
+    udpPool->Shutdown();
+    for (auto& svr : tcpSvr) {
         svr->Shutdown();
     }
-    for (auto& svr : udp_svr) {
+    for (auto& svr : udpSvr) {
         svr->Shutdown();
     }
 }
@@ -1458,12 +1458,12 @@ TEST(NetClientPoolTest, GetClientKeepsOptionsUntilAwaited)
 {
     IoThreads io;
     Received received;
-    const uint16_t tcp_port = FreeTcpPort();
-    auto svr = MakeTcpServer(io, received, tcp_port);
+    const uint16_t tcpPort = FreeTcpPort();
+    auto svr = MakeTcpServer(io, received, tcpPort);
     svr->Start();
     ExpectGetClientKeepsOptions<ibmw::common::net::AsioTcpClientPool>(
-        io, ibmw::common::net::AsioTcpClient::Options{.svr_ep = Tcp::endpoint(kLoopback, tcp_port)},
-        ibmw::common::net::AsioTcpClient::Options{.svr_ep = Tcp::endpoint(kCollidingA, tcp_port)});
+        io, ibmw::common::net::AsioTcpClient::Options{.svr_ep = Tcp::endpoint(kLoopback, tcpPort)},
+        ibmw::common::net::AsioTcpClient::Options{.svr_ep = Tcp::endpoint(kCollidingA, tcpPort)});
     ExpectGetClientKeepsOptions<ibmw::common::net::AsioUdpClientPool>(
         io, ibmw::common::net::AsioUdpClient::Options{.svr_ep = Udp::endpoint(kLoopback, 9)},
         ibmw::common::net::AsioUdpClient::Options{.svr_ep = Udp::endpoint(kCollidingA, 9)});
@@ -1481,8 +1481,8 @@ TEST(NetTcpServerTest, HeartbeatIsNotDispatched)
     const uint16_t port = FreeTcpPort();
     auto svr = MakeTcpServer(io, received, port);
     svr->Start();
-    asio::io_context cli_io;
-    Tcp::socket sock(cli_io);
+    asio::io_context cliIo;
+    Tcp::socket sock(cliIo);
     sock.connect(Tcp::endpoint(kLoopback, port));
     asio::write(sock, asio::buffer(TcpFrame("") + TcpFrame("") + TcpFrame("x")));
     ASSERT_TRUE(received.WaitFor(1));
@@ -1513,8 +1513,8 @@ TEST(NetTcpServerTest, InvalidHeadLogIsLimited)
 
     constexpr size_t kConnections = 30;
     for (size_t i = 0; i < kConnections; ++i) {
-        asio::io_context cli_io;
-        Tcp::socket sock(cli_io);
+        asio::io_context cliIo;
+        Tcp::socket sock(cliIo);
         sock.connect(Tcp::endpoint(kLoopback, port));
         asio::write(sock, asio::buffer("garbage!", 8));
         char byte = 0;

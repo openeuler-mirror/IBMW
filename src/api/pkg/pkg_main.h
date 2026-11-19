@@ -63,14 +63,14 @@ typedef struct {
 
     size_t (*get_module_num)();
     const ibmw_string_view_t* (*get_module_name_list)();
-    const ibmw_module_base_t* (*create_module)(ibmw_string_view_t module_name);
-    void (*destroy_module)(const ibmw_module_base_t* module_ptr);
+    const ibmw_module_base_t* (*create_module)(ibmw_string_view_t moduleName);
+    void (*destroy_module)(const ibmw_module_base_t* modulePtr);
 
     /// OPTIONAL. May be null in pkgs that need no driver injection.
     /// Host invokes once per (loaded_module, used_transport_driver) pair
     /// after Engine::Initialize, before Engine::Start. The pkg dispatches
     /// to the matching module's ibmw::Module::SetDriverSlot virtual.
-    void (*set_driver_slot)(ibmw_string_view_t module_name, ibmw_driver_slot_t slot_id, void* driver_ptr);
+    void (*set_driver_slot)(ibmw_string_view_t moduleName, ibmw_driver_slot_t slotId, void* driverPtr);
 } ibmw_pkg_entry_v2_t;
 
 /**

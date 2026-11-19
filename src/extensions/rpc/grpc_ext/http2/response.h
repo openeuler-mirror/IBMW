@@ -29,7 +29,7 @@ class Response {
 public:
     explicit Response(size_t capacity = 8192) : body_(capacity) {}
 
-    void SetStreamId(int32_t stream_id) { stream_id_ = stream_id; }
+    void SetStreamId(int32_t streamId) { stream_id_ = streamId; }
     [[nodiscard]] int32_t GetStreamId() const { return stream_id_; }
 
     [[nodiscard]] const Headers& GetHeaders() const { return headers_; }

@@ -84,9 +84,9 @@ public:
         static constexpr std::chrono::milliseconds MIN_MGR_TIMER_DT{100};
         static constexpr std::chrono::seconds MIN_NO_DATA_DURATION{10};
 
-        static Options Verify(const Options& verify_options)
+        static Options Verify(const Options& verifyOptions)
         {
-            Options options(verify_options);
+            Options options(verifyOptions);
 
             if (options.max_session_num < 1) {
                 options.max_session_num = 1;
@@ -108,8 +108,8 @@ public:
         }
     };
 
-    explicit AsioHttpServer(const std::shared_ptr<IOCtx>& io_ptr)
-        : io_ptr_(io_ptr),
+    explicit AsioHttpServer(const std::shared_ptr<IOCtx>& ioPtr)
+        : io_ptr_(ioPtr),
           mgr_strand_(boost::asio::make_strand(*io_ptr_)),
           acceptor_(mgr_strand_),
           acceptor_timer_(mgr_strand_),
@@ -123,11 +123,11 @@ public:
     AsioHttpServer(const AsioHttpServer&) = delete;
     AsioHttpServer& operator=(const AsioHttpServer&) = delete;
 
-    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr)
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr)
     {
         MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
 
-        logger_ptr_ = logger_ptr;
+        logger_ptr_ = loggerPtr;
     }
 
     template <typename RspBodyType = boost::beast::http::string_body>
@@ -186,15 +186,15 @@ public:
                             continue;
                         }
 
-                        auto session_ptr = std::make_shared<Session>(io_ptr_, logger_ptr_, http_dispatcher_ptr_);
-                        session_ptr->Initialize(session_options_ptr_);
+                        auto sessionPtr = std::make_shared<Session>(io_ptr_, logger_ptr_, http_dispatcher_ptr_);
+                        sessionPtr->Initialize(session_options_ptr_);
 
-                        co_await acceptor_.async_accept(session_ptr->Socket(), boost::asio::use_awaitable);
+                        co_await acceptor_.async_accept(sessionPtr->Socket(), boost::asio::use_awaitable);
                         MW_TRACE("Http svr accept a new connection, remote addr is {}",
-                                 ibmw::common::util::SSToString(session_ptr->Socket().remote_endpoint()));
-                        session_ptr->Start();
+                                 ibmw::common::util::SSToString(sessionPtr->Socket().remote_endpoint()));
+                        sessionPtr->Start();
 
-                        session_ptr_list_.emplace_back(session_ptr);
+                        session_ptr_list_.emplace_back(sessionPtr);
                     } catch (const std::exception& e) {
                         MW_TRACE("Http svr accept connection get exception and exit, exception info: {}", e.what());
                     }
@@ -241,38 +241,38 @@ public:
 
         auto self = this->shared_from_this();
         boost::asio::dispatch(mgr_strand_, [this, self]() {
-            constexpr uint32_t STOP_STEP_CANCEL_ACCEPTOR_TIMER = 1;
-            constexpr uint32_t STOP_STEP_CANCEL_MGR_TIMER = 2;
-            constexpr uint32_t STOP_STEP_CANCEL_ACCEPTOR = 3;
-            constexpr uint32_t STOP_STEP_CLOSE_ACCEPTOR = 4;
-            uint32_t stop_step = STOP_STEP_CANCEL_ACCEPTOR_TIMER;
-            while (stop_step) {
+            constexpr uint32_t stopStepCancelAcceptorTimer = 1;
+            constexpr uint32_t stopStepCancelMgrTimer = 2;
+            constexpr uint32_t stopStepCancelAcceptor = 3;
+            constexpr uint32_t stopStepCloseAcceptor = 4;
+            uint32_t stopStep = stopStepCancelAcceptorTimer;
+            while (stopStep) {
                 try {
-                    switch (stop_step) {
-                        case STOP_STEP_CANCEL_ACCEPTOR_TIMER:
+                    switch (stopStep) {
+                        case stopStepCancelAcceptorTimer:
                             acceptor_timer_.cancel();
-                            ++stop_step;
-                        case STOP_STEP_CANCEL_MGR_TIMER:
+                            ++stopStep;
+                        case stopStepCancelMgrTimer:
                             mgr_timer_.cancel();
-                            ++stop_step;
-                        case STOP_STEP_CANCEL_ACCEPTOR:
+                            ++stopStep;
+                        case stopStepCancelAcceptor:
                             acceptor_.cancel();
-                            ++stop_step;
-                        case STOP_STEP_CLOSE_ACCEPTOR:
+                            ++stopStep;
+                        case stopStepCloseAcceptor:
                             acceptor_.close();
-                            ++stop_step;
+                            ++stopStep;
                         default:
-                            stop_step = 0;
+                            stopStep = 0;
                             break;
                     }
                 } catch (const std::exception& e) {
-                    MW_WARN("Http svr stop get exception at step {}, exception info: {}", stop_step, e.what());
-                    ++stop_step;
+                    MW_WARN("Http svr stop get exception at step {}, exception info: {}", stopStep, e.what());
+                    ++stopStep;
                 }
             }
 
-            for (auto& session_ptr : session_ptr_list_) {
-                session_ptr->Shutdown();
+            for (auto& sessionPtr : session_ptr_list_) {
+                sessionPtr->Shutdown();
             }
 
             session_ptr_list_.clear();
@@ -296,16 +296,16 @@ private:
         using Dispatcher =
             HttpDispatcher<Awaitable<void>(const std::shared_ptr<Session>&, const Request<ReqBodyType>&)>;
 
-        Session(const std::shared_ptr<IOCtx>& io_ptr,
-                const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr,
-                const std::shared_ptr<Dispatcher>& http_dispatcher_ptr)
-            : io_ptr_(io_ptr),
-              session_socket_strand_(boost::asio::make_strand(*io_ptr)),
+        Session(const std::shared_ptr<IOCtx>& ioPtr,
+                const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr,
+                const std::shared_ptr<Dispatcher>& httpDispatcherPtr)
+            : io_ptr_(ioPtr),
+              session_socket_strand_(boost::asio::make_strand(*ioPtr)),
               stream_(session_socket_strand_),
-              session_mgr_strand_(boost::asio::make_strand(*io_ptr)),
+              session_mgr_strand_(boost::asio::make_strand(*ioPtr)),
               timer_(session_mgr_strand_), // used only on the mgr strand (TRANS-025)
-              logger_ptr_(logger_ptr),
-              http_dispatcher_ptr_(http_dispatcher_ptr)
+              logger_ptr_(loggerPtr),
+              http_dispatcher_ptr_(httpDispatcherPtr)
         {}
 
         ~Session() = default;
@@ -313,12 +313,12 @@ private:
         Session(const Session&) = delete;
         Session& operator=(const Session&) = delete;
 
-        void Initialize(const std::shared_ptr<const SessionOptions>& session_options_ptr)
+        void Initialize(const std::shared_ptr<const SessionOptions>& sessionOptionsPtr)
         {
             MW_REQUIRE(std::atomic_exchange(&state_, SessionState::kInit) == SessionState::kPreInit,
                        "Method can only be called when state is 'PreInit'.");
 
-            session_options_ptr_ = session_options_ptr;
+            session_options_ptr_ = sessionOptionsPtr;
         }
 
         void Start()
@@ -340,49 +340,49 @@ private:
                         boost::beast::flat_buffer buffer;
 
                         while (state_.load() == SessionState::kStart && !close_connect_flag_) {
-                            http::request_parser<ReqBodyType> req_parser;
-                            req_parser.eager(true);
-                            constexpr uint64_t MAX_REQ_BODY_SIZE = 1024 * 1024 * 16;
-                            req_parser.body_limit(MAX_REQ_BODY_SIZE);
-                            size_t read_data_size =
-                                co_await http::async_read(stream_, buffer, req_parser, boost::asio::use_awaitable);
-                            MW_TRACE("Http svr session async read {} bytes from {}", read_data_size, RemoteAddr());
-                            Request<ReqBodyType> req = req_parser.release();
+                            http::request_parser<ReqBodyType> reqParser;
+                            reqParser.eager(true);
+                            constexpr uint64_t maxReqBodySize = 1024 * 1024 * 16;
+                            reqParser.body_limit(maxReqBodySize);
+                            size_t readDataSize =
+                                co_await http::async_read(stream_, buffer, reqParser, boost::asio::use_awaitable);
+                            MW_TRACE("Http svr session async read {} bytes from {}", readDataSize, RemoteAddr());
+                            Request<ReqBodyType> req = reqParser.release();
                             tick_has_data_ = true;
 
                             // Check bad req
-                            std::string_view bad_req_check_ret = CheckBadRequest(req);
-                            if (!bad_req_check_ret.empty()) {
-                                const auto& rsp = BadRequestHandle(req, bad_req_check_ret);
+                            std::string_view badReqCheckRet = CheckBadRequest(req);
+                            if (!badReqCheckRet.empty()) {
+                                const auto& rsp = BadRequestHandle(req, badReqCheckRet);
                                 close_connect_flag_ = rsp.need_eof();
 
                                 MW_WARN(
                                     "Http svr session get bad request, remote addr {}, err msg: {}, "
                                     "close_connect_flag: {}",
-                                    RemoteAddr(), bad_req_check_ret, close_connect_flag_);
-                                size_t write_data_size =
+                                    RemoteAddr(), badReqCheckRet, close_connect_flag_);
+                                size_t writeDataSize =
                                     co_await http::async_write(stream_, rsp, boost::asio::use_awaitable);
-                                MW_TRACE("Http svr session async write {} bytes to {}", write_data_size, RemoteAddr());
+                                MW_TRACE("Http svr session async write {} bytes to {}", writeDataSize, RemoteAddr());
                                 continue;
                             }
 
                             // Check url
-                            auto url_struct = ibmw::common::util::ParseUrl(ToStdStringView(req.target()));
-                            if (!url_struct) {
+                            auto urlStruct = ibmw::common::util::ParseUrl(ToStdStringView(req.target()));
+                            if (!urlStruct) {
                                 const auto& rsp = BadRequestHandle(req, "Can not parse url");
                                 close_connect_flag_ = rsp.need_eof();
 
                                 MW_WARN(
                                     "Http svr session can not parse url: {}, remote addr {}, close_connect_flag: {}",
                                     ToStdStringView(req.target()), RemoteAddr(), close_connect_flag_);
-                                size_t write_data_size =
+                                size_t writeDataSize =
                                     co_await http::async_write(stream_, rsp, boost::asio::use_awaitable);
-                                MW_TRACE("Http svr session async write {} bytes to {}", write_data_size, RemoteAddr());
+                                MW_TRACE("Http svr session async write {} bytes to {}", writeDataSize, RemoteAddr());
                                 continue;
                             }
 
                             // Process handle-class requests
-                            const auto& handle = http_dispatcher_ptr_->GetHttpHandle(url_struct->path);
+                            const auto& handle = http_dispatcher_ptr_->GetHttpHandle(urlStruct->path);
                             if (handle) {
                                 req.set("Remote-Endpoint", ToBeastStringView(RemoteAddr()));
                                 co_await handle(self, req);
@@ -391,19 +391,19 @@ private:
 
                             // Process file-class requests
                             if (session_options_ptr_->doc_root.empty()) {
-                                const auto& rsp = NotFoundHandle(req, url_struct->path);
+                                const auto& rsp = NotFoundHandle(req, urlStruct->path);
                                 close_connect_flag_ = rsp.need_eof();
 
                                 MW_WARN("Http svr session get 404, path: '{}', remote addr {}, close_connect_flag: {}",
-                                        url_struct->path, RemoteAddr(), close_connect_flag_);
-                                size_t write_data_size =
+                                        urlStruct->path, RemoteAddr(), close_connect_flag_);
+                                size_t writeDataSize =
                                     co_await http::async_write(stream_, rsp, boost::asio::use_awaitable);
-                                MW_TRACE("Http svr session async write {} bytes to {}", write_data_size, RemoteAddr());
+                                MW_TRACE("Http svr session async write {} bytes to {}", writeDataSize, RemoteAddr());
                                 continue;
                             }
 
-                            std::string path = PathCat(session_options_ptr_->doc_root, url_struct->path);
-                            if (url_struct->path.empty() || url_struct->path.back() == '/') {
+                            std::string path = PathCat(session_options_ptr_->doc_root, urlStruct->path);
+                            if (urlStruct->path.empty() || urlStruct->path.back() == '/') {
                                 path.append("index.html");
                             }
 
@@ -412,14 +412,14 @@ private:
                             body.open(path.c_str(), boost::beast::file_mode::scan, ec);
 
                             if (ec == boost::beast::errc::no_such_file_or_directory) {
-                                const auto& rsp = NotFoundHandle(req, url_struct->path);
+                                const auto& rsp = NotFoundHandle(req, urlStruct->path);
                                 close_connect_flag_ = rsp.need_eof();
 
                                 MW_WARN("Http svr session get 404, path: '{}', remote addr {}, close_connect_flag: {}",
-                                        url_struct->path, RemoteAddr(), close_connect_flag_);
-                                size_t write_data_size =
+                                        urlStruct->path, RemoteAddr(), close_connect_flag_);
+                                size_t writeDataSize =
                                     co_await http::async_write(stream_, rsp, boost::asio::use_awaitable);
-                                MW_TRACE("Http svr session async write {} bytes to {}", write_data_size, RemoteAddr());
+                                MW_TRACE("Http svr session async write {} bytes to {}", writeDataSize, RemoteAddr());
                                 continue;
                             }
 
@@ -431,9 +431,9 @@ private:
                                     "Http svr session get server error, err msg: {}, remote addr {}, "
                                     "close_connect_flag: {}",
                                     ec.message(), RemoteAddr(), close_connect_flag_);
-                                size_t write_data_size =
+                                size_t writeDataSize =
                                     co_await http::async_write(stream_, rsp, boost::asio::use_awaitable);
-                                MW_TRACE("Http svr session async write {} bytes to {}", write_data_size, RemoteAddr());
+                                MW_TRACE("Http svr session async write {} bytes to {}", writeDataSize, RemoteAddr());
                                 continue;
                             }
 
@@ -450,9 +450,9 @@ private:
 
                                 MW_TRACE("Http svr session get head request, remote addr {}, close_connect_flag: {}",
                                          RemoteAddr(), close_connect_flag_);
-                                size_t write_data_size =
+                                size_t writeDataSize =
                                     co_await http::async_write(stream_, rsp, boost::asio::use_awaitable);
-                                MW_TRACE("Http svr session async write {} bytes to {}", write_data_size, RemoteAddr());
+                                MW_TRACE("Http svr session async write {} bytes to {}", writeDataSize, RemoteAddr());
                                 continue;
                             }
 
@@ -467,9 +467,8 @@ private:
 
                             MW_TRACE("Http svr session get file request, remote addr {}, close_connect_flag: {}",
                                      RemoteAddr(), close_connect_flag_);
-                            size_t write_data_size =
-                                co_await http::async_write(stream_, rsp, boost::asio::use_awaitable);
-                            MW_TRACE("Http svr session async write {} bytes to {}", write_data_size, RemoteAddr());
+                            size_t writeDataSize = co_await http::async_write(stream_, rsp, boost::asio::use_awaitable);
+                            MW_TRACE("Http svr session async write {} bytes to {}", writeDataSize, RemoteAddr());
                         }
                     } catch (const std::exception& e) {
                         MW_TRACE("Http svr session get exception and exit, remote addr {}, exception info: {}",
@@ -522,63 +521,63 @@ private:
 
             auto self = this->shared_from_this();
             boost::asio::dispatch(session_socket_strand_, [this, self]() {
-                constexpr uint32_t STOP_STEP_SHUTDOWN_SOCKET = 1;
-                constexpr uint32_t STOP_STEP_CANCEL_SOCKET = 2;
-                constexpr uint32_t STOP_STEP_CLOSE_SOCKET = 3;
-                constexpr uint32_t STOP_STEP_CANCEL_STREAM = 4;
-                constexpr uint32_t STOP_STEP_CLOSE_STREAM = 5;
-                constexpr uint32_t STOP_STEP_RELEASE_SOCKET = 6;
-                uint32_t stop_step = STOP_STEP_SHUTDOWN_SOCKET;
-                while (stop_step) {
+                constexpr uint32_t stopStepShutdownSocket = 1;
+                constexpr uint32_t stopStepCancelSocket = 2;
+                constexpr uint32_t stopStepCloseSocket = 3;
+                constexpr uint32_t stopStepCancelStream = 4;
+                constexpr uint32_t stopStepCloseStream = 5;
+                constexpr uint32_t stopStepReleaseSocket = 6;
+                uint32_t stopStep = stopStepShutdownSocket;
+                while (stopStep) {
                     try {
-                        switch (stop_step) {
-                            case STOP_STEP_SHUTDOWN_SOCKET:
+                        switch (stopStep) {
+                            case stopStepShutdownSocket:
                                 stream_.socket().shutdown(boost::asio::ip::tcp::socket::shutdown_both);
-                                ++stop_step;
-                            case STOP_STEP_CANCEL_SOCKET:
+                                ++stopStep;
+                            case stopStepCancelSocket:
                                 stream_.socket().cancel();
-                                ++stop_step;
-                            case STOP_STEP_CLOSE_SOCKET:
+                                ++stopStep;
+                            case stopStepCloseSocket:
                                 stream_.socket().close();
-                                ++stop_step;
-                            case STOP_STEP_CANCEL_STREAM:
+                                ++stopStep;
+                            case stopStepCancelStream:
                                 stream_.cancel();
-                                ++stop_step;
-                            case STOP_STEP_CLOSE_STREAM:
+                                ++stopStep;
+                            case stopStepCloseStream:
                                 stream_.close();
-                                ++stop_step;
-                            case STOP_STEP_RELEASE_SOCKET:
+                                ++stopStep;
+                            case stopStepReleaseSocket:
                                 stream_.release_socket();
-                                ++stop_step;
+                                ++stopStep;
                             default:
-                                stop_step = 0;
+                                stopStep = 0;
                                 break;
                         }
                     } catch (const std::exception& e) {
                         MW_TRACE("Http svr session stop get exception at step {}, remote addr {}, exception info: {}",
-                                 stop_step, RemoteAddr(), e.what());
-                        ++stop_step;
+                                 stopStep, RemoteAddr(), e.what());
+                        ++stopStep;
                     }
                 }
             });
 
             boost::asio::dispatch(session_mgr_strand_, [this, self]() {
-                uint32_t stop_step = 1;
-                while (stop_step) {
+                uint32_t stopStep = 1;
+                while (stopStep) {
                     try {
-                        switch (stop_step) {
+                        switch (stopStep) {
                             case 1:
                                 timer_.cancel();
-                                ++stop_step;
+                                ++stopStep;
                             default:
-                                stop_step = 0;
+                                stopStep = 0;
                                 break;
                         }
                     } catch (const std::exception& e) {
                         MW_WARN(
                             "Http svr session mgr stop get exception at step {}, remote addr {}, exception info: {}",
-                            stop_step, RemoteAddr(), e.what());
-                        ++stop_step;
+                            stopStep, RemoteAddr(), e.what());
+                        ++stopStep;
                     }
                 }
             });
@@ -595,81 +594,81 @@ private:
         template <typename RspBodyType = boost::beast::http::string_body>
         static Dispatcher::HttpHandle GenHttpDispatcherHandle(HttpHandle<RspBodyType>&& handle)
         {
-            return [handle{std::move(handle)}](const std::shared_ptr<Session>& session_ptr,
+            return [handle{std::move(handle)}](const std::shared_ptr<Session>& sessionPtr,
                                                const Request<ReqBodyType>& req) -> Awaitable<void> {
-                Response<RspBodyType> handle_rsp{boost::beast::http::status::ok, req.version()};
-                HttpHandleStatus handle_status;
+                Response<RspBodyType> handleRsp{boost::beast::http::status::ok, req.version()};
+                HttpHandleStatus handleStatus;
 
                 // seconds::max() would overflow the nanoseconds parameter.
-                auto handle_timeout = std::chrono::nanoseconds::max();
-                auto req_timeout_itr = req.find(boost::beast::http::field::timeout);
-                if (req_timeout_itr != req.end()) {
-                    auto timeout_str = ToStdStringView(req_timeout_itr->value());
-                    uint64_t timeout_s = 0;
+                auto handleTimeout = std::chrono::nanoseconds::max();
+                auto reqTimeoutItr = req.find(boost::beast::http::field::timeout);
+                if (reqTimeoutItr != req.end()) {
+                    auto timeoutStr = ToStdStringView(reqTimeoutItr->value());
+                    uint64_t timeoutS = 0;
                     auto [end, ec] =
-                        std::from_chars(timeout_str.data(), timeout_str.data() + timeout_str.size(), timeout_s);
+                        std::from_chars(timeoutStr.data(), timeoutStr.data() + timeoutStr.size(), timeoutS);
                     constexpr uint64_t kMaxTimeoutS =
                         std::chrono::duration_cast<std::chrono::seconds>(std::chrono::nanoseconds::max()).count();
                     // 0 means "not set" (and older clients round sub-second timeouts down to 0).
-                    if (ec == std::errc() && end == timeout_str.data() + timeout_str.size() && timeout_s > 0 &&
-                        timeout_s < kMaxTimeoutS) {
-                        handle_timeout = std::chrono::seconds(timeout_s);
+                    if (ec == std::errc() && end == timeoutStr.data() + timeoutStr.size() && timeoutS > 0 &&
+                        timeoutS < kMaxTimeoutS) {
+                        handleTimeout = std::chrono::seconds(timeoutS);
                     }
                 }
 
-                std::string err_info;
+                std::string errInfo;
                 // An exception text can name internal paths and types: it is logged,
                 // the client only gets a generic message.
-                bool handler_threw = false;
+                bool handlerThrew = false;
                 try {
-                    handle_status = co_await boost::asio::co_spawn(
-                        *(session_ptr->io_ptr_),
+                    handleStatus = co_await boost::asio::co_spawn(
+                        *(sessionPtr->io_ptr_),
                         [&]() -> Awaitable<AsioHttpServer::HttpHandleStatus> {
-                            return handle(req, handle_rsp, handle_timeout);
+                            return handle(req, handleRsp, handleTimeout);
                         },
                         boost::asio::use_awaitable);
 
-                    if (handle_status != HttpHandleStatus::kOk) {
-                        err_info = "handle failed, status: " + std::to_string(static_cast<uint8_t>(handle_status));
+                    if (handleStatus != HttpHandleStatus::kOk) {
+                        errInfo = "handle failed, status: " + std::to_string(static_cast<uint8_t>(handleStatus));
                     }
                 } catch (const std::exception& e) {
-                    err_info = e.what();
-                    handler_threw = true;
+                    errInfo = e.what();
+                    handlerThrew = true;
                 }
 
-                if (!err_info.empty()) [[unlikely]] {
-                    auto rsp = ServerErrorHandle(req, handler_threw ? "internal error" : err_info);
+                if (!errInfo.empty()) [[unlikely]] {
+                    auto rsp = ServerErrorHandle(req, handlerThrew ? "internal error" : errInfo);
                     // Keep the CORS decision of the handler: a browser can read the error.
                     for (const auto field :
                          {boost::beast::http::field::access_control_allow_origin, boost::beast::http::field::vary}) {
-                        if (auto itr = handle_rsp.find(field); itr != handle_rsp.end()) {
+                        if (auto itr = handleRsp.find(field); itr != handleRsp.end()) {
                             rsp.set(field, itr->value());
                         }
                     }
-                    session_ptr->close_connect_flag_ = rsp.need_eof();
+                    sessionPtr->close_connect_flag_ = rsp.need_eof();
 
-                    MW_LOG(session_ptr->GetLogger(), ibmw::common::util::kLogLevelWarn,
+                    MW_LOG(sessionPtr->GetLogger(), ibmw::common::util::kLogLevelWarn,
                            "Http svr session custom handle request get exp, error info: {}, remote addr {}, "
                            "close_connect_flag: {}",
-                           err_info, session_ptr->RemoteAddr(), session_ptr->close_connect_flag_);
+                           errInfo, sessionPtr->RemoteAddr(), sessionPtr->close_connect_flag_);
 
-                    co_await boost::beast::http::async_write(session_ptr->stream_, rsp, boost::asio::use_awaitable);
-                    MW_LOG(session_ptr->GetLogger(), ibmw::common::util::kLogLevelTrace,
-                           "Http svr session async write to {} suc.", session_ptr->RemoteAddr());
+                    co_await boost::beast::http::async_write(sessionPtr->stream_, rsp, boost::asio::use_awaitable);
+                    MW_LOG(sessionPtr->GetLogger(), ibmw::common::util::kLogLevelTrace,
+                           "Http svr session async write to {} suc.", sessionPtr->RemoteAddr());
 
                     co_return;
                 }
 
-                session_ptr->close_connect_flag_ = handle_rsp.need_eof();
+                sessionPtr->close_connect_flag_ = handleRsp.need_eof();
 
-                MW_LOG(session_ptr->GetLogger(), ibmw::common::util::kLogLevelTrace,
+                MW_LOG(sessionPtr->GetLogger(), ibmw::common::util::kLogLevelTrace,
                        "Http svr session custom handle request, remote addr {}, close_connect_flag: {}",
-                       session_ptr->RemoteAddr(), session_ptr->close_connect_flag_);
+                       sessionPtr->RemoteAddr(), sessionPtr->close_connect_flag_);
 
-                co_await boost::beast::http::async_write(session_ptr->stream_, handle_rsp, boost::asio::use_awaitable);
+                co_await boost::beast::http::async_write(sessionPtr->stream_, handleRsp, boost::asio::use_awaitable);
 
-                MW_LOG(session_ptr->GetLogger(), ibmw::common::util::kLogLevelTrace,
-                       "Http svr session async write to {} suc.", session_ptr->RemoteAddr());
+                MW_LOG(sessionPtr->GetLogger(), ibmw::common::util::kLogLevelTrace,
+                       "Http svr session async write to {} suc.", sessionPtr->RemoteAddr());
 
                 co_return;
             };
@@ -686,9 +685,9 @@ private:
                 return path.substr(pos);
             }();
 
-            const auto beast_ext = ToBeastStringView(ext);
-            const auto iequals = [beast_ext](boost::beast::string_view rhs) {
-                return boost::beast::iequals(beast_ext, rhs);
+            const auto beastExt = ToBeastStringView(ext);
+            const auto iequals = [beastExt](boost::beast::string_view rhs) {
+                return boost::beast::iequals(beastExt, rhs);
             };
             if (iequals(".htm")) {
                 return "text/html";

@@ -26,23 +26,23 @@ namespace ibmw::common::net {
  * @note "application/json; charset=utf-8" -> "application/json". Leading
  * whitespace is skipped; the type ends at the first ';', space or tab.
  */
-inline std::string_view HttpMediaType(std::string_view content_type) noexcept
+inline std::string_view HttpMediaType(std::string_view contentType) noexcept
 {
-    auto begin = content_type.find_first_not_of(" \t");
+    auto begin = contentType.find_first_not_of(" \t");
     if (begin == std::string_view::npos) {
         return {};
     }
-    content_type.remove_prefix(begin);
-    return content_type.substr(0, content_type.find_first_of("; \t"));
+    contentType.remove_prefix(begin);
+    return contentType.substr(0, contentType.find_first_of("; \t"));
 }
 
 /**
  * @brief Whether a Content-Type value has the given media type
  * @note Media types are case-insensitive (RFC 9110 §8.3.1); parameters are ignored.
  */
-inline bool HttpMediaTypeIs(std::string_view content_type, std::string_view media_type) noexcept
+inline bool HttpMediaTypeIs(std::string_view contentType, std::string_view mediaType) noexcept
 {
-    return boost::beast::iequals(HttpMediaType(content_type), media_type);
+    return boost::beast::iequals(HttpMediaType(contentType), mediaType);
 }
 
 } // namespace ibmw::common::net

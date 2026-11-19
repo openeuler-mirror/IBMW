@@ -25,19 +25,19 @@ namespace ibmw::runtime::core::runtime_graph {
 
 class RuntimeRegistry {
 public:
-    explicit RuntimeRegistry(std::filesystem::path registry_path = ibmw::extension::DefaultRuntimeRegistryPath())
-        : registry_path_(ibmw::extension::RuntimeRegistryDirectory(registry_path))
+    explicit RuntimeRegistry(std::filesystem::path registryPath = ibmw::extension::DefaultRuntimeRegistryPath())
+        : registry_path_(ibmw::extension::RuntimeRegistryDirectory(registryPath))
     {}
 
     std::vector<RuntimeRegistration> DiscoverLocalRuntimes() const;
     // Same live-runtime validation, without removing stale registrations/sockets.
     std::vector<RuntimeRegistration> InspectLocalRuntimes() const;
-    std::vector<TopicAdvertisement> FindTopic(std::string_view topic_name) const;
+    std::vector<TopicAdvertisement> FindTopic(std::string_view topicName) const;
 
     const std::filesystem::path& RegistryPath() const noexcept { return registry_path_; }
 
 private:
-    std::vector<RuntimeRegistration> DiscoverLocalRuntimesImpl(bool cleanup_stale) const;
+    std::vector<RuntimeRegistration> DiscoverLocalRuntimesImpl(bool cleanupStale) const;
     static bool IsProcessAlive(int64_t pid) noexcept;
 
     std::filesystem::path registry_path_;

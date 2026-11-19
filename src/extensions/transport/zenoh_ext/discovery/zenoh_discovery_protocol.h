@@ -40,6 +40,6 @@ std::string DomainPrefix(std::string_view domain);
 std::string SnapshotKey(std::string_view domain, std::string_view instance);
 bool IsConcreteKey(std::string_view key) noexcept;
 std::string Encode(const Snapshot& snapshot);
-Snapshot Decode(std::string_view payload, std::string_view reply_key, const DiscoverySource& source);
+Snapshot Decode(std::string_view payload, std::string_view replyKey, const DiscoverySource& source);
 
 } // namespace ibmw::discovery::zenoh_protocol

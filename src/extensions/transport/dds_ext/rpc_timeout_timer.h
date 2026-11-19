@@ -114,12 +114,12 @@ private:
 
     // The deadline is given on the system clock; it is kept on the steady one.
     // Throws only if the heap cannot grow (the task is destroyed then).
-    void Add(uint64_t system_ns, ibmw_function_base_t* native_task)
+    void Add(uint64_t systemNs, ibmw_function_base_t* nativeTask)
     {
-        ibmw::executor::Task task(native_task);
-        const uint64_t now_ns = SystemNowNs();
-        const uint64_t delay_ns = system_ns > now_ns ? std::min(system_ns - now_ns, kMaxDelayNs) : 0;
-        const auto deadline = Clock::now() + std::chrono::nanoseconds(delay_ns);
+        ibmw::executor::Task task(nativeTask);
+        const uint64_t nowNs = SystemNowNs();
+        const uint64_t delayNs = systemNs > nowNs ? std::min(systemNs - nowNs, kMaxDelayNs) : 0;
+        const auto deadline = Clock::now() + std::chrono::nanoseconds(delayNs);
         State& state = *state_;
         bool earliest = false;
         {

@@ -50,15 +50,15 @@ namespace dds_bus_ip_rtps = eprosima::fastdds::rtps;
 namespace dds_bus_ip_rtps = eprosima::fastrtps::rtps;
 #endif
 
-DdsBus::DdsBus(uint32_t domain_id, const std::string& participant_name, const DdsBusTransportConfig& transport_config)
-    : domain_id_(domain_id), participant_name_(participant_name), transport_config_(transport_config)
+DdsBus::DdsBus(uint32_t domainId, const std::string& participantName, const DdsBusTransportConfig& transportConfig)
+    : domain_id_(domainId), participant_name_(participantName), transport_config_(transportConfig)
 {}
 
-DdsBus::DdsBus(uint32_t domain_id, const std::string& participant_name, const DdsBusTransportConfig& transport_config,
-               const DdsBusXmlProfileConfig& xml_profile_config)
-    : DdsBus(domain_id, participant_name, transport_config)
+DdsBus::DdsBus(uint32_t domainId, const std::string& participantName, const DdsBusTransportConfig& transportConfig,
+               const DdsBusXmlProfileConfig& xmlProfileConfig)
+    : DdsBus(domainId, participantName, transportConfig)
 {
-    xml_profile_config_ = xml_profile_config;
+    xml_profile_config_ = xmlProfileConfig;
 }
 
 DdsBus::~DdsBus()
@@ -71,14 +71,14 @@ void DdsBus::Initialize()
     factory_ = eprosima::fastdds::dds::DomainParticipantFactory::get_instance();
 
     eprosima::fastdds::dds::DomainParticipantQos pqos;
-    const bool has_xml_file = !xml_profile_config_.file.empty();
-    const bool has_xml_profile = !xml_profile_config_.participant_profile.empty();
-    if (has_xml_file != has_xml_profile) {
+    const bool hasXmlFile = !xml_profile_config_.file.empty();
+    const bool hasXmlProfile = !xml_profile_config_.participant_profile.empty();
+    if (hasXmlFile != hasXmlProfile) {
         MW_ERROR("DDS XML configuration requires both xml_profile_file and xml_profile_name");
         throw std::runtime_error("DDS XML configuration requires both xml_profile_file and xml_profile_name");
     }
 
-    if (has_xml_file) {
+    if (hasXmlFile) {
         if (factory_->load_XML_profiles_file(xml_profile_config_.file) != fastdds_compat::kReturnCodeOk) {
             MW_ERROR("Failed to load DDS XML profile file: {}", xml_profile_config_.file);
             throw std::runtime_error("Failed to load DDS XML profile file: " + xml_profile_config_.file);
@@ -160,23 +160,23 @@ void DdsBus::ApplyTransportPolicy(eprosima::fastdds::dds::DomainParticipantQos& 
             // peer cannot route PDP back. Also clear default multicast
             // locator (UDP) which we no longer have a transport for.
             if (transport_config_.tcp_listen_port != 0) {
-                Locator_t listen_loc;
-                listen_loc.kind = LOCATOR_KIND_TCPv4;
-                IPLocator::setIPv4(listen_loc, transport_config_.tcp_addr);
-                IPLocator::setPhysicalPort(listen_loc, transport_config_.tcp_listen_port);
-                IPLocator::setLogicalPort(listen_loc, transport_config_.tcp_listen_port);
-                pqos.wire_protocol().builtin.metatrafficUnicastLocatorList.push_back(listen_loc);
+                Locator_t listenLoc;
+                listenLoc.kind = LOCATOR_KIND_TCPv4;
+                IPLocator::setIPv4(listenLoc, transport_config_.tcp_addr);
+                IPLocator::setPhysicalPort(listenLoc, transport_config_.tcp_listen_port);
+                IPLocator::setLogicalPort(listenLoc, transport_config_.tcp_listen_port);
+                pqos.wire_protocol().builtin.metatrafficUnicastLocatorList.push_back(listenLoc);
             }
 
             // Add the remote peer (other side's listener) so this participant
             // actively connects out for discovery + RTPS data.
             if (transport_config_.tcp_peer_port != 0) {
-                Locator_t initial_peer;
-                initial_peer.kind = LOCATOR_KIND_TCPv4;
-                IPLocator::setIPv4(initial_peer, transport_config_.tcp_addr);
-                IPLocator::setPhysicalPort(initial_peer, transport_config_.tcp_peer_port);
-                IPLocator::setLogicalPort(initial_peer, transport_config_.tcp_peer_port);
-                pqos.wire_protocol().builtin.initialPeersList.push_back(initial_peer);
+                Locator_t initialPeer;
+                initialPeer.kind = LOCATOR_KIND_TCPv4;
+                IPLocator::setIPv4(initialPeer, transport_config_.tcp_addr);
+                IPLocator::setPhysicalPort(initialPeer, transport_config_.tcp_peer_port);
+                IPLocator::setLogicalPort(initialPeer, transport_config_.tcp_peer_port);
+                pqos.wire_protocol().builtin.initialPeersList.push_back(initialPeer);
             }
 
             MW_INFO("DDS Bus transport policy: tcp_only, addr={}, listen_port={}, peer_port={}",

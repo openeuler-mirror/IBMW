@@ -35,21 +35,21 @@ using ibmw::discovery::EndpointRole;
 
 int RunTopicListCommandImpl(const Invocation& invocation)
 {
-    const bool include_hidden_topics = invocation.HasOption("--include-hidden-topics");
+    const bool includeHiddenTopics = invocation.HasOption("--include-hidden-topics");
     const auto graph = DiscoverTopics(invocation);
-    const auto topic_names = VisibleTopicNames(graph, include_hidden_topics);
+    const auto topicNames = VisibleTopicNames(graph, includeHiddenTopics);
 
     if (invocation.HasOption("--count-topics")) {
-        std::cout << topic_names.size() << '\n';
+        std::cout << topicNames.size() << '\n';
         return graph.Succeeded() ? 0 : 1;
     }
 
-    const bool show_types = invocation.HasOption("--show-types");
+    const bool showTypes = invocation.HasOption("--show-types");
     const bool verbose = invocation.HasOption("--verbose");
-    for (const auto& topic_name : topic_names) {
-        const auto advertisements = VisibleEndpoints(graph, topic_name, include_hidden_topics);
-        std::cout << topic_name;
-        if (show_types || verbose) {
+    for (const auto& topicName : topicNames) {
+        const auto advertisements = VisibleEndpoints(graph, topicName, includeHiddenTopics);
+        std::cout << topicName;
+        if (showTypes || verbose) {
             std::cout << " [";
             bool first = true;
             for (const auto& type : TopicTypes(advertisements)) {
@@ -64,17 +64,17 @@ int RunTopicListCommandImpl(const Invocation& invocation)
         std::cout << '\n';
 
         if (verbose) {
-            size_t publisher_count = 0;
-            size_t subscriber_count = 0;
+            size_t publisherCount = 0;
+            size_t subscriberCount = 0;
             for (const auto& advertisement : advertisements) {
                 if (advertisement.role == EndpointRole::kPublisher) {
-                    ++publisher_count;
+                    ++publisherCount;
                 } else {
-                    ++subscriber_count;
+                    ++subscriberCount;
                 }
             }
-            std::cout << "  publishers: " << publisher_count << '\n';
-            std::cout << "  subscribers: " << subscriber_count << '\n';
+            std::cout << "  publishers: " << publisherCount << '\n';
+            std::cout << "  subscribers: " << subscriberCount << '\n';
         }
     }
     return graph.Succeeded() ? 0 : 1;

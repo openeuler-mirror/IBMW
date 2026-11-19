@@ -206,25 +206,25 @@ struct TypeTag {
 };
 
 template <typename F>
-inline bool DispatchByPayloadBytes(std::size_t payload_bytes, F&& fn)
+inline bool DispatchByPayloadBytes(std::size_t payloadBytes, F&& fn)
 {
 #define IBMW_BENCH_DISPATCH_CASE(LBL, N, ALIAS, BYTES, FN) \
     if ((BYTES) == (N)) {                                  \
         (FN)(TypeTag<ALIAS>{});                            \
         return true;                                       \
     }
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_BENCH_DISPATCH_CASE, payload_bytes, fn)
+    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_BENCH_DISPATCH_CASE, payloadBytes, fn)
 #undef IBMW_BENCH_DISPATCH_CASE
     return false;
 }
 
 // Static label suffix for a payload size (returns nullptr if unsupported).
-inline const char* PayloadSizeLabel(std::size_t payload_bytes) noexcept
+inline const char* PayloadSizeLabel(std::size_t payloadBytes) noexcept
 {
 #define IBMW_BENCH_LABEL_CASE(LBL, N, ALIAS, BYTES) \
     if ((BYTES) == (N))                             \
         return LBL;
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_BENCH_LABEL_CASE, payload_bytes)
+    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_BENCH_LABEL_CASE, payloadBytes)
 #undef IBMW_BENCH_LABEL_CASE
     return nullptr;
 }
@@ -239,29 +239,28 @@ inline const char* PayloadSizeLabel(std::size_t payload_bytes) noexcept
 namespace eprosima {
 namespace fastcdr {
 
-#define IBMW_BENCH_PLAIN_CDR_SPECS(LBL, N, ALIAS)                                                                   \
-    template <>                                                                                                     \
-    inline size_t calculate_serialized_size(CdrSizeCalculator& calculator, const ALIAS& data,                       \
-                                            size_t& current_alignment)                                              \
-    {                                                                                                               \
-        size_t total = 0;                                                                                           \
-        total += calculator.calculate_member_serialized_size(MemberId(0), data.header.send_ns, current_alignment);  \
-        total +=                                                                                                    \
-            calculator.calculate_member_serialized_size(MemberId(1), data.header.sequence_num, current_alignment);  \
-        total +=                                                                                                    \
-            calculator.calculate_member_serialized_size(MemberId(2), data.header.payload_bytes, current_alignment); \
-        total += calculator.calculate_member_serialized_size(MemberId(3), data.filler, current_alignment);          \
-        return total;                                                                                               \
-    }                                                                                                               \
-    template <>                                                                                                     \
-    inline void serialize(Cdr& scdr, const ALIAS& data)                                                             \
-    {                                                                                                               \
-        scdr << data.header.send_ns << data.header.sequence_num << data.header.payload_bytes << data.filler;        \
-    }                                                                                                               \
-    template <>                                                                                                     \
-    inline void deserialize(Cdr& cdr, ALIAS& data)                                                                  \
-    {                                                                                                               \
-        cdr >> data.header.send_ns >> data.header.sequence_num >> data.header.payload_bytes >> data.filler;         \
+#define IBMW_BENCH_PLAIN_CDR_SPECS(LBL, N, ALIAS)                                                                      \
+    template <>                                                                                                        \
+    inline size_t calculate_serialized_size(CdrSizeCalculator& calculator, const ALIAS& data,                          \
+                                            size_t& currentAlignment)                                                  \
+    {                                                                                                                  \
+        size_t total = 0;                                                                                              \
+        total += calculator.calculate_member_serialized_size(MemberId(0), data.header.send_ns, currentAlignment);      \
+        total += calculator.calculate_member_serialized_size(MemberId(1), data.header.sequence_num, currentAlignment); \
+        total +=                                                                                                       \
+            calculator.calculate_member_serialized_size(MemberId(2), data.header.payload_bytes, currentAlignment);     \
+        total += calculator.calculate_member_serialized_size(MemberId(3), data.filler, currentAlignment);              \
+        return total;                                                                                                  \
+    }                                                                                                                  \
+    template <>                                                                                                        \
+    inline void serialize(Cdr& scdr, const ALIAS& data)                                                                \
+    {                                                                                                                  \
+        scdr << data.header.send_ns << data.header.sequence_num << data.header.payload_bytes << data.filler;           \
+    }                                                                                                                  \
+    template <>                                                                                                        \
+    inline void deserialize(Cdr& cdr, ALIAS& data)                                                                     \
+    {                                                                                                                  \
+        cdr >> data.header.send_ns >> data.header.sequence_num >> data.header.payload_bytes >> data.filler;            \
     }
 
 IBMW_BENCH_PLAIN_FOR_EACH(IBMW_BENCH_PLAIN_CDR_SPECS)

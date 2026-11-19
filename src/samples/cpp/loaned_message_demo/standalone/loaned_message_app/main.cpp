@@ -59,10 +59,10 @@ private:
 
 void SignalHandler(int sig)
 {
-    const int saved_errno = errno;
+    const int savedErrno = errno;
     const unsigned char byte = static_cast<unsigned char>(sig);
     [[maybe_unused]] auto ret = write(g_signal_pipe[1], &byte, 1);
-    errno = saved_errno;
+    errno = savedErrno;
 }
 
 bool InstallSignalHandlers()
@@ -106,14 +106,14 @@ int main(int argc, char** argv)
 
     try {
         Engine core;
-        ScopedSignalCore signal_core(&core);
+        ScopedSignalCore signalCore(&core);
 
-        PlainPublisherModule plain_pub;
-        NonPlainPublisherModule nonplain_pub;
+        PlainPublisherModule plainPub;
+        NonPlainPublisherModule nonplainPub;
         SubscriberModule subscriber;
 
-        core.GetModuleBus().RegisterModule(plain_pub.NativeHandle());
-        core.GetModuleBus().RegisterModule(nonplain_pub.NativeHandle());
+        core.GetModuleBus().RegisterModule(plainPub.NativeHandle());
+        core.GetModuleBus().RegisterModule(nonplainPub.NativeHandle());
         core.GetModuleBus().RegisterModule(subscriber.NativeHandle());
 
         Engine::Options options;
@@ -138,8 +138,8 @@ int main(int argc, char** argv)
             }
         }
         if (driver) {
-            plain_pub.SetDdsDriver(driver);
-            nonplain_pub.SetDdsDriver(driver);
+            plainPub.SetDdsDriver(driver);
+            nonplainPub.SetDdsDriver(driver);
             std::cout << "DDS Driver found - LoanedMessage API enabled\n";
         } else {
             std::cout << "DDS Driver not found\n";

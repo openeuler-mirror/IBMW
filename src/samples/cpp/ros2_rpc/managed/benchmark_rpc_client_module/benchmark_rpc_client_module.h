@@ -57,9 +57,9 @@ private:
         uint32_t msg_count;
     };
 
-    co::Task<void> StartSinglePlan(uint32_t plan_id, BenchPlan plan);
-    co::Task<void> StartFixedFreqPlan(uint32_t parallel_id, BenchPlan plan, std::vector<uint32_t>& perf_data);
-    co::Task<void> StartBenchPlan(uint32_t parallel_id, BenchPlan plan, std::vector<uint32_t>& perf_data);
+    co::Task<void> StartSinglePlan(uint32_t planId, BenchPlan plan);
+    co::Task<void> StartFixedFreqPlan(uint32_t parallelId, BenchPlan plan, std::vector<uint32_t>& perfData);
+    co::Task<void> StartBenchPlan(uint32_t parallelId, BenchPlan plan, std::vector<uint32_t>& perfData);
 
 private:
     ibmw::Runtime core_;

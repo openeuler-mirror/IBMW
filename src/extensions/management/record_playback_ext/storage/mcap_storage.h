@@ -34,11 +34,11 @@ public:
 
     void Open(const StorageOptions& options) override;
     StorageSchemaId RegisterSchema(const ibmw::util::SchemaDescriptor& schema) override;
-    StorageChannelId RegisterChannel(const StorageChannelDescriptor& channel, StorageSchemaId schema_id) override;
-    void Write(StorageChannelId channel_id, const ibmw::transport::SerializedMessage& message) override;
+    StorageChannelId RegisterChannel(const StorageChannelDescriptor& channel, StorageSchemaId schemaId) override;
+    void Write(StorageChannelId channelId, const ibmw::transport::SerializedMessage& message) override;
     void Flush() override;
-    void SetMessageStatistics(uint64_t dropped_message_count, uint64_t duplicate_message_count) override;
-    void SetCloseStatus(bool clean, std::string error_message) override;
+    void SetMessageStatistics(uint64_t droppedMessageCount, uint64_t duplicateMessageCount) override;
+    void SetCloseStatus(bool clean, std::string errorMessage) override;
     void Close() override;
 
     bool IsOpen() const noexcept override { return state_ == State::kOpen; }
@@ -77,18 +77,18 @@ private:
 
     static std::string SchemaKey(const ibmw::util::SchemaDescriptor& schema);
     static std::string ChannelKey(const StorageChannelDescriptor& channel);
-    static std::string MessageEncoding(std::string_view serialization_type);
+    static std::string MessageEncoding(std::string_view serializationType);
 
-    void OpenNewFile(std::string split_reason = {});
+    void OpenNewFile(std::string splitReason = {});
     void CloseCurrentFile();
-    void WriteMcapMessage(mcap::ChannelId channel_id, uint32_t sequence, uint64_t log_time, uint64_t publish_time,
+    void WriteMcapMessage(mcap::ChannelId channelId, uint32_t sequence, uint64_t logTime, uint64_t publishTime,
                           const std::string& payload);
-    void AccountMessage(StorageChannelId channel_id, uint64_t log_time, size_t payload_size);
+    void AccountMessage(StorageChannelId channelId, uint64_t logTime, size_t payloadSize);
     void DrainPendingMessage();
     void DrainPendingMessages();
     void DrainPendingFile();
     void DrainPendingFiles();
-    bool ShouldSplit(uint64_t log_time, size_t payload_size) const;
+    bool ShouldSplit(uint64_t logTime, size_t payloadSize) const;
     mcap::Compression Compression() const;
     void WriteMetadata();
 

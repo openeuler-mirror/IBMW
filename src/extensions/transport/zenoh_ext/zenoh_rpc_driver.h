@@ -53,30 +53,30 @@ public:
     };
 
 public:
-    ZenohRpcDriver(std::shared_ptr<ZenohBus>& zenoh_bus_ptr, const std::string& limit_domain)
-        : zenoh_bus_ptr_(zenoh_bus_ptr),
-          limit_domain_(NormalizeLimitDomain(limit_domain)),
+    ZenohRpcDriver(std::shared_ptr<ZenohBus>& zenohBusPtr, const std::string& limitDomain)
+        : zenoh_bus_ptr_(zenohBusPtr),
+          limit_domain_(NormalizeLimitDomain(limitDomain)),
           key_suffix_(LimitDomainKeySuffix(limit_domain_))
     {}
     ~ZenohRpcDriver();
 
     std::string_view Name() const noexcept override { return "zenoh"; }
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
     bool IsClientReady(std::string_view module, std::string_view function) const noexcept override;
 
-    bool RegisterServiceFunc(const runtime::core::service::ServiceFuncWrapper& service_func_wrapper) noexcept override;
-    bool RegisterClientFunc(const runtime::core::service::ClientFuncWrapper& client_func_wrapper) noexcept override;
+    bool RegisterServiceFunc(const runtime::core::service::ServiceFuncWrapper& serviceFuncWrapper) noexcept override;
+    bool RegisterClientFunc(const runtime::core::service::ClientFuncWrapper& clientFuncWrapper) noexcept override;
     void Call(
-        const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& client_call_wrapper_ptr) noexcept override;
+        const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& clientCallWrapperPtr) noexcept override;
 
-    void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& get_executor_func);
+    void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& getExecutorFunc);
 
 private:
-    void ReturnRspWithStatusCode(const std::string& pattern, std::string_view serialization_type,
-                                 const char* req_id_buf, uint32_t code);
+    void ReturnRspWithStatusCode(const std::string& pattern, std::string_view serializationType, const char* reqIdBuf,
+                                 uint32_t code);
 
     // Shared with the answer callbacks, which a service function may keep past
     // the driver: a closed gate tells them not to touch it.

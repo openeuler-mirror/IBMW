@@ -139,7 +139,7 @@ TEST_F(DiscoveryProviderTest, ReusedProviderDropsExitedRuntimesAndCanRestart)
 
 TEST_F(DiscoveryProviderTest, PreservesSuccessfulSourcesWhenOtherBackendsAreUnavailable)
 {
-    ScopedPluginDirectory no_plugins("/dev/null");
+    ScopedPluginDirectory noPlugins("/dev/null");
     Register("runtime", true);
     const auto snapshot = Discover({{.backend = DiscoveryBackend::kDds, .domain_id = 10},
                                     options_,
@@ -165,9 +165,9 @@ TEST_F(DiscoveryProviderTest, DistinguishesEmptyRegistryFromFailure)
     EXPECT_TRUE(empty.Succeeded());
     EXPECT_TRUE(empty.endpoints.empty());
     // A path component far beyond NAME_MAX, so opening the registry fails.
-    constexpr size_t OVERLONG_COMPONENT_LENGTH = 5000;
+    constexpr size_t overlongComponentLength = 5000;
     auto invalid = options_;
-    invalid.registry_path /= std::string(OVERLONG_COMPONENT_LENGTH, 'x');
+    invalid.registry_path /= std::string(overlongComponentLength, 'x');
     const auto failed = Discover({invalid});
     EXPECT_FALSE(failed.Succeeded());
     ASSERT_EQ(failed.sources.size(), 1u);
@@ -204,9 +204,9 @@ TEST(DiscoveryPluginDirectoryTest, OverrideRequiresTrustedDirectoryAndLibrary)
     const std::filesystem::path directory = pattern;
     const auto plugin = directory / "libibmw_discovery_dds.so";
     std::filesystem::copy_file(DISCOVERY_FAILURE_PLUGIN_PATH, plugin);
-    ScopedPluginDirectory override_directory(directory.c_str());
+    ScopedPluginDirectory overrideDirectory(directory.c_str());
     using std::filesystem::perms;
-    const auto expect_rejected = [&] {
+    const auto expectRejected = [&] {
         try {
             CreateDiscoveryProvider(DiscoveryBackend::kDds);
             ADD_FAILURE() << "untrusted plugin was accepted";
@@ -223,10 +223,10 @@ TEST(DiscoveryPluginDirectoryTest, OverrideRequiresTrustedDirectoryAndLibrary)
     std::filesystem::permissions(
         plugin, perms::owner_all | perms::group_read | perms::group_exec | perms::others_read | perms::others_exec);
     std::filesystem::permissions(directory, perms::all);
-    expect_rejected();
+    expectRejected();
     std::filesystem::permissions(directory, perms::owner_all);
     std::filesystem::permissions(plugin, perms::others_write, std::filesystem::perm_options::add);
-    expect_rejected();
+    expectRejected();
 
     std::filesystem::permissions(plugin, perms::others_write, std::filesystem::perm_options::remove);
     EXPECT_NE(CreateDiscoveryProvider(DiscoveryBackend::kDds), nullptr);
@@ -258,9 +258,9 @@ TEST_P(DiscoveryPluginFailureTest, ErrorSurvivesConstructorUnwindAndPluginUnload
             } catch (...) {
                 ::_exit(2);
             }
-            void* still_loaded = ::dlopen(DISCOVERY_FAILURE_PLUGIN_PATH, RTLD_NOW | RTLD_NOLOAD);
-            if (still_loaded) {
-                ::dlclose(still_loaded);
+            void* stillLoaded = ::dlopen(DISCOVERY_FAILURE_PLUGIN_PATH, RTLD_NOW | RTLD_NOLOAD);
+            if (stillLoaded) {
+                ::dlclose(stillLoaded);
                 ::_exit(3);
             }
             ::_exit(diagnosed ? 0 : 4);

@@ -169,12 +169,12 @@ ThreadState::~ThreadState() noexcept
     }
 }
 
-bool ShouldRecord(RuntimeMode current_mode, uint64_t token) noexcept
+bool ShouldRecord(RuntimeMode currentMode, uint64_t token) noexcept
 {
-    if (current_mode == RuntimeMode::full) {
+    if (currentMode == RuntimeMode::full) {
         return true;
     }
-    if (current_mode != RuntimeMode::sampled) {
+    if (currentMode != RuntimeMode::sampled) {
         return false;
     }
     if (token == 0) {
@@ -220,10 +220,10 @@ void RecordDrop(ThreadState& state, ThreadRing* ring) noexcept
     }
 }
 
-bool HasCapacity(const ThreadRing& ring, uint64_t write_position, size_t required) noexcept
+bool HasCapacity(const ThreadRing& ring, uint64_t writePosition, size_t required) noexcept
 {
-    const uint64_t read_position = ring.read_position.load(std::memory_order_acquire);
-    return write_position >= read_position && write_position - read_position <= kCapacity - required;
+    const uint64_t readPosition = ring.read_position.load(std::memory_order_acquire);
+    return writePosition >= readPosition && writePosition - readPosition <= kCapacity - required;
 }
 
 bool IsValidPair(EventKind enter, EventKind exit) noexcept
@@ -232,24 +232,24 @@ bool IsValidPair(EventKind enter, EventKind exit) noexcept
            (enter == EventKind::callback_enter && exit == EventKind::callback_exit);
 }
 
-void EnqueueSpan(size_t ring_index, EventKind enter, EventKind exit, uint64_t start_timestamp_ns, uint64_t token,
-                 uint32_t topic_hash, uint16_t driver_hash) noexcept
+void EnqueueSpan(size_t ringIndex, EventKind enter, EventKind exit, uint64_t startTimestampNs, uint64_t token,
+                 uint32_t topicHash, uint16_t driverHash) noexcept
 {
     ThreadState& state = LocalState();
-    ThreadRing& ring = rings[ring_index];
+    ThreadRing& ring = rings[ringIndex];
     if (!IsValidPair(enter, exit)) {
         RecordDrop(state, &ring);
         return;
     }
-    const uint64_t write_position = ring.write_position.load(std::memory_order_relaxed);
-    if (!HasCapacity(ring, write_position, EVENTS_PER_SPAN)) {
+    const uint64_t writePosition = ring.write_position.load(std::memory_order_relaxed);
+    if (!HasCapacity(ring, writePosition, EVENTS_PER_SPAN)) {
         RecordDrop(state, &ring);
         return;
     }
-    const uint64_t end_timestamp_ns = clock_source.load(std::memory_order_relaxed)();
-    ring.events[write_position % kCapacity] = Event{start_timestamp_ns, token, topic_hash, driver_hash, enter, {}};
-    ring.events[(write_position + 1) % kCapacity] = Event{end_timestamp_ns, token, topic_hash, driver_hash, exit, {}};
-    ring.write_position.store(write_position + EVENTS_PER_SPAN, std::memory_order_release);
+    const uint64_t endTimestampNs = clock_source.load(std::memory_order_relaxed)();
+    ring.events[writePosition % kCapacity] = Event{startTimestampNs, token, topicHash, driverHash, enter, {}};
+    ring.events[(writePosition + 1) % kCapacity] = Event{endTimestampNs, token, topicHash, driverHash, exit, {}};
+    ring.write_position.store(writePosition + EVENTS_PER_SPAN, std::memory_order_release);
 }
 
 } // namespace
@@ -285,27 +285,27 @@ transport::internal::PublishEnvelopeV1 CapturePublishEnvelope() noexcept
         clock_source.load(std::memory_order_relaxed)(), 0};
 }
 
-void Emit(EventKind kind, uint64_t token, uint32_t topic_hash, uint16_t driver_hash) noexcept
+void Emit(EventKind kind, uint64_t token, uint32_t topicHash, uint16_t driverHash) noexcept
 {
-    const RuntimeMode current_mode = mode();
-    if (!ShouldRecord(current_mode, token)) {
+    const RuntimeMode currentMode = mode();
+    if (!ShouldRecord(currentMode, token)) {
         return;
     }
     ThreadState& state = LocalState();
-    const size_t ring_index = AcquireRing(state);
-    if (ring_index >= kMaxThreadRings) {
+    const size_t ringIndex = AcquireRing(state);
+    if (ringIndex >= kMaxThreadRings) {
         RecordDrop(state, nullptr);
         return;
     }
     const bool publish = kind == EventKind::publish_enter || kind == EventKind::publish_return;
-    EnqueueSpan(ring_index, publish ? EventKind::publish_enter : EventKind::callback_enter,
+    EnqueueSpan(ringIndex, publish ? EventKind::publish_enter : EventKind::callback_enter,
                 publish ? EventKind::publish_return : EventKind::callback_exit,
-                clock_source.load(std::memory_order_relaxed)(), token, topic_hash, driver_hash);
+                clock_source.load(std::memory_order_relaxed)(), token, topicHash, driverHash);
 }
 
-size_t drain(Event* output, size_t output_capacity) noexcept
+size_t drain(Event* output, size_t outputCapacity) noexcept
 {
-    if (output == nullptr || output_capacity < EVENTS_PER_SPAN) {
+    if (output == nullptr || outputCapacity < EVENTS_PER_SPAN) {
         return 0;
     }
     TryGuard guard;
@@ -314,29 +314,29 @@ size_t drain(Event* output, size_t output_capacity) noexcept
     }
     size_t count = 0;
     for (ThreadRing& ring : rings) {
-        if (output_capacity - count < EVENTS_PER_SPAN) {
+        if (outputCapacity - count < EVENTS_PER_SPAN) {
             break;
         }
         const SlotState state = ring.state.load(std::memory_order_acquire);
         if (state != SlotState::active && state != SlotState::retired) {
             continue;
         }
-        uint64_t read_position = ring.read_position.load(std::memory_order_relaxed);
-        const uint64_t write_position = ring.write_position.load(std::memory_order_acquire);
-        while (output_capacity - count >= EVENTS_PER_SPAN && write_position - read_position >= EVENTS_PER_SPAN) {
-            const Event& enter = ring.events[read_position % kCapacity];
-            const Event& exit = ring.events[(read_position + 1) % kCapacity];
-            const bool valid_pair = enter.token == exit.token && enter.topic_hash == exit.topic_hash &&
-                                    enter.driver_hash == exit.driver_hash && IsValidPair(enter.kind, exit.kind);
-            if (!valid_pair) {
+        uint64_t readPosition = ring.read_position.load(std::memory_order_relaxed);
+        const uint64_t writePosition = ring.write_position.load(std::memory_order_acquire);
+        while (outputCapacity - count >= EVENTS_PER_SPAN && writePosition - readPosition >= EVENTS_PER_SPAN) {
+            const Event& enter = ring.events[readPosition % kCapacity];
+            const Event& exit = ring.events[(readPosition + 1) % kCapacity];
+            const bool validPair = enter.token == exit.token && enter.topic_hash == exit.topic_hash &&
+                                   enter.driver_hash == exit.driver_hash && IsValidPair(enter.kind, exit.kind);
+            if (!validPair) {
                 break;
             }
             output[count++] = enter;
             output[count++] = exit;
-            read_position += EVENTS_PER_SPAN;
+            readPosition += EVENTS_PER_SPAN;
         }
-        ring.read_position.store(read_position, std::memory_order_release);
-        if (state == SlotState::retired && read_position == write_position) {
+        ring.read_position.store(readPosition, std::memory_order_release);
+        if (state == SlotState::retired && readPosition == writePosition) {
             ring.state.store(SlotState::free, std::memory_order_release);
         }
     }
@@ -352,10 +352,10 @@ size_t pending() noexcept
         if (state != SlotState::active && state != SlotState::retired) {
             continue;
         }
-        const uint64_t read_position = ring.read_position.load(std::memory_order_acquire);
-        const uint64_t write_position = ring.write_position.load(std::memory_order_acquire);
-        if (write_position >= read_position) {
-            const uint64_t count = write_position - read_position;
+        const uint64_t readPosition = ring.read_position.load(std::memory_order_acquire);
+        const uint64_t writePosition = ring.write_position.load(std::memory_order_acquire);
+        if (writePosition >= readPosition) {
+            const uint64_t count = writePosition - readPosition;
             total += static_cast<size_t>(count > kCapacity ? kCapacity : count);
         }
     }
@@ -394,7 +394,7 @@ size_t registered_threads() noexcept
     return count;
 }
 
-size_t snapshot_thread_drops(uint64_t* output, size_t output_capacity) noexcept
+size_t snapshot_thread_drops(uint64_t* output, size_t outputCapacity) noexcept
 {
     if (output == nullptr) {
         return 0;
@@ -402,7 +402,7 @@ size_t snapshot_thread_drops(uint64_t* output, size_t output_capacity) noexcept
     BlockingGuard guard;
     size_t count = 0;
     for (const ThreadRing& ring : rings) {
-        if (count == output_capacity) {
+        if (count == outputCapacity) {
             break;
         }
         const SlotState state = ring.state.load(std::memory_order_acquire);
@@ -436,10 +436,10 @@ uint64_t CurrentCallbackRegistrationId() noexcept
     return current_callback_registration_id;
 }
 
-CallbackScope::CallbackScope(uint64_t callback_registration_id) noexcept
+CallbackScope::CallbackScope(uint64_t callbackRegistrationId) noexcept
     : previous_callback_registration_id_(current_callback_registration_id)
 {
-    current_callback_registration_id = callback_registration_id;
+    current_callback_registration_id = callbackRegistrationId;
 }
 
 CallbackScope::~CallbackScope() noexcept
@@ -447,18 +447,18 @@ CallbackScope::~CallbackScope() noexcept
     current_callback_registration_id = previous_callback_registration_id_;
 }
 
-Scope::Scope(EventKind enter, EventKind exit, uint64_t token, uint32_t topic_hash, uint16_t driver_hash) noexcept
+Scope::Scope(EventKind enter, EventKind exit, uint64_t token, uint32_t topicHash, uint16_t driverHash) noexcept
     : enter_(enter),
       exit_(exit),
       token_(token),
       start_timestamp_ns_(0),
-      topic_hash_(topic_hash),
-      driver_hash_(driver_hash),
+      topic_hash_(topicHash),
+      driver_hash_(driverHash),
       ring_index_(kInvalidRing),
       active_(false)
 {
-    const RuntimeMode current_mode = mode();
-    if (!ShouldRecord(current_mode, token)) {
+    const RuntimeMode currentMode = mode();
+    if (!ShouldRecord(currentMode, token)) {
         return;
     }
     ThreadState& state = LocalState();

@@ -62,26 +62,26 @@ std::string Json(const std::string& value)
     }
     return r + '"';
 }
-bool WriteArtifact(std::ostream& out, const std::vector<Record>& rs, const std::string& run_id, const std::string& lane,
-                   const std::string& role, const std::string& sink_id, uint64_t pid, uint64_t ticks,
+bool WriteArtifact(std::ostream& out, const std::vector<Record>& rs, const std::string& runId, const std::string& lane,
+                   const std::string& role, const std::string& sinkId, uint64_t pid, uint64_t ticks,
                    const std::string& topic, bool complete)
 {
-    if (!out || run_id.empty() || lane.empty() || role.empty() || pid == 0 || ticks == 0) {
+    if (!out || runId.empty() || lane.empty() || role.empty() || pid == 0 || ticks == 0) {
         return false;
     }
     for (auto& r : rs) {
         if (!r.origin_send_ns || r.receive_ns < r.origin_send_ns) {
             return false;
         }
-        out << "{\"schema\":\"" << kSchema << "\",\"kind\":\"record\",\"run_id\":" << Json(run_id)
-            << ",\"lane\":" << Json(lane) << ",\"role\":" << Json(role) << ",\"sink_id\":" << Json(sink_id)
+        out << "{\"schema\":\"" << kSchema << "\",\"kind\":\"record\",\"run_id\":" << Json(runId)
+            << ",\"lane\":" << Json(lane) << ",\"role\":" << Json(role) << ",\"sink_id\":" << Json(sinkId)
             << ",\"pid\":" << pid << ",\"start_ticks\":" << ticks << ",\"seq\":" << r.seq
             << ",\"origin_send_ns\":" << r.origin_send_ns << ",\"relay_receive_ns\":" << r.relay_receive_ns
             << ",\"receive_ns\":" << r.receive_ns << ",\"latency_ns\":" << r.receive_ns - r.origin_send_ns
             << ",\"topic\":" << Json(topic) << ",\"type\":\"" << kType << "\",\"payload_bytes\":4096,\"valid\":true}\n";
     }
-    out << "{\"schema\":\"" << kSchema << "\",\"kind\":\"completion\",\"run_id\":" << Json(run_id)
-        << ",\"lane\":" << Json(lane) << ",\"role\":" << Json(role) << ",\"sink_id\":" << Json(sink_id)
+    out << "{\"schema\":\"" << kSchema << "\",\"kind\":\"completion\",\"run_id\":" << Json(runId)
+        << ",\"lane\":" << Json(lane) << ",\"role\":" << Json(role) << ",\"sink_id\":" << Json(sinkId)
         << ",\"pid\":" << pid << ",\"start_ticks\":" << ticks << ",\"record_count\":" << rs.size()
         << ",\"topic\":" << Json(topic) << ",\"type\":\"" << kType
         << "\",\"payload_bytes\":4096,\"complete\":" << (complete ? "true" : "false") << "}\n";

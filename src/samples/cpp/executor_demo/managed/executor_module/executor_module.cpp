@@ -69,9 +69,9 @@ void ExecutorModule::ThreadSafeDemo()
     }
     // The strand runs tasks in dispatch order, so once this latch-tracked
     // marker has run every n++ above has run too (and happens-before the read).
-    ibmw::util::DynamicLatch n_latch;
-    thread_safe_executor_.TryDispatch(n_latch, []() {});
-    n_latch.CloseAndWait();
+    ibmw::util::DynamicLatch nLatch;
+    thread_safe_executor_.TryDispatch(nLatch, []() {});
+    nLatch.CloseAndWait();
     MW_INFO("Value of n is {}", n);
     uint32_t m = 0;
     for (uint32_t ii = 0; ii < DEMO_TASK_COUNT; ++ii) {

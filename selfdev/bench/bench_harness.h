@@ -162,7 +162,7 @@ public:
     /// frequency, migration to another core, heap growth) does not fall on
     /// one side: on the OHOS board the side run first was up to 1.5x slower.
     void Compare(const std::string& scenario, const std::function<Sample()>& selfdev,
-                 const std::function<Sample()>& original, const char* original_name)
+                 const std::function<Sample()>& original, const char* originalName)
     {
         if (!Selected(scenario)) {
             return;
@@ -183,8 +183,8 @@ public:
             }
         }
         const Result ra = a.Report(scenario + " [selfdev]");
-        const Result rb = b.Report(scenario + " [" + original_name + "]");
-        std::printf("%-58s ratio selfdev/%s = %.2f\n", scenario.c_str(), original_name,
+        const Result rb = b.Report(scenario + " [" + originalName + "]");
+        std::printf("%-58s ratio selfdev/%s = %.2f\n", scenario.c_str(), originalName,
                     rb.median_ns > 0 ? ra.median_ns / rb.median_ns : 0.0);
         std::fflush(stdout);
     }

@@ -106,11 +106,11 @@ TEST(ShmPlatformTest, MapSegmentChecksSizeWithoutFstat)
     auto ro = MapSegment(seg->fd.Get(), 4096, false);
     ASSERT_TRUE(ro.ok()) << ErrorName(ro.error());
     EXPECT_TRUE(MapSegment(seg->fd.Get(), 2048, false).ok());
-    int pipe_fds[2];
-    ASSERT_EQ(::pipe(pipe_fds), 0);
-    EXPECT_FALSE(MapSegment(pipe_fds[0], 4096, false).ok());
-    ::close(pipe_fds[0]);
-    ::close(pipe_fds[1]);
+    int pipeFds[2];
+    ASSERT_EQ(::pipe(pipeFds), 0);
+    EXPECT_FALSE(MapSegment(pipeFds[0], 4096, false).ok());
+    ::close(pipeFds[0]);
+    ::close(pipeFds[1]);
 }
 
 // PL-04 Futex wait honours the timeout and the expected value.
@@ -258,10 +258,10 @@ TEST(ShmPlatformTest, MapSegmentRequiresTmpfs)
     constexpr size_t kHuge = 2u << 20;
     UniqueFd huge(
         static_cast<int>(::syscall(SYS_memfd_create, "pl11_huge", MFD_CLOEXEC | MFD_ALLOW_SEALING | MFD_HUGETLB)));
-    bool have_huge = huge.Valid() && ::ftruncate(huge.Get(), kHuge) == 0 &&
-                     ::fcntl(huge.Get(), F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL) == 0;
-    RecordProperty("hugetlb_memfd", have_huge ? "yes" : "no");
-    if (have_huge) {
+    bool haveHuge = huge.Valid() && ::ftruncate(huge.Get(), kHuge) == 0 &&
+                    ::fcntl(huge.Get(), F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL) == 0;
+    RecordProperty("hugetlb_memfd", haveHuge ? "yes" : "no");
+    if (haveHuge) {
         auto m = MapSegment(huge.Get(), kHuge, false);
         ASSERT_FALSE(m.ok());
         EXPECT_EQ(m.error(), Error::kCorrupted);
@@ -330,7 +330,7 @@ TEST(ShmPlatformTest, SendQueueOrderOwnershipAndBound)
     SendQueue q;
     int pfd[2];
     ASSERT_EQ(::pipe2(pfd, O_CLOEXEC), 0);
-    UniqueFd pipe_r(pfd[0]);
+    UniqueFd pipeR(pfd[0]);
     for (uint64_t v = 1000; v < 1010; ++v) {
         UniqueFd owned = v == 1005 ? UniqueFd(pfd[1]) : UniqueFd();
         EXPECT_EQ(q.Send(s0.Get(), &v, sizeof(v), -1, std::move(owned)), SendQueue::Status::kQueued);
@@ -362,7 +362,7 @@ TEST(ShmPlatformTest, SendQueueOrderOwnershipAndBound)
     }
     // Every write end is closed now: the queue released its owned copy.
     char c;
-    EXPECT_EQ(::read(pipe_r.Get(), &c, 1), 0);
+    EXPECT_EQ(::read(pipeR.Get(), &c, 1), 0);
 
     // Bound: a peer that never reads cannot grow the queue without limit.
     ASSERT_GT(FillSocket(s0.Get()), 0u);
@@ -372,13 +372,13 @@ TEST(ShmPlatformTest, SendQueueOrderOwnershipAndBound)
         queued += bounded.Send(s0.Get(), &v, sizeof(v), -1) == SendQueue::Status::kQueued ? 1 : 0;
     }
     EXPECT_EQ(queued, SendQueue::kMaxMessages);
-    uint64_t one_more = 1;
-    EXPECT_EQ(bounded.Send(s0.Get(), &one_more, sizeof(one_more), -1), SendQueue::Status::kOverflow);
+    uint64_t oneMore = 1;
+    EXPECT_EQ(bounded.Send(s0.Get(), &oneMore, sizeof(oneMore), -1), SendQueue::Status::kOverflow);
 
     // A broken connection is reported as such.
     s1.Reset();
     SendQueue broken;
-    EXPECT_EQ(broken.Send(s0.Get(), &one_more, sizeof(one_more), -1), SendQueue::Status::kFailed);
+    EXPECT_EQ(broken.Send(s0.Get(), &oneMore, sizeof(oneMore), -1), SendQueue::Status::kFailed);
 }
 
 // PL-13 (third review H1, fourth review L-8) Peer death detection. A zombie

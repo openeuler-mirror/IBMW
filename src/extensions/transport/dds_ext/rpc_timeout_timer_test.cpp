@@ -90,12 +90,12 @@ TEST(RpcTimeoutTimerTest, UnansweredClientCallTimesOut)
     RpcTimeoutTimer timer;
     runtime::core::util::RpcClientTool<int> tool;
     tool.RegisterTimeoutExecutor(timer.Handle());
-    std::promise<int> timed_out;
-    tool.RegisterTimeoutHandle([&](int&& call) { timed_out.set_value(call); });
+    std::promise<int> timedOut;
+    tool.RegisterTimeoutHandle([&](int&& call) { timedOut.set_value(call); });
     ASSERT_TRUE(tool.Record(1, 30ms, 41));
     ASSERT_TRUE(tool.Record(2, 30ms, 42));
     EXPECT_EQ(tool.GetRecord(2), 42); // answered in time
-    auto result = timed_out.get_future();
+    auto result = timedOut.get_future();
     ASSERT_EQ(result.wait_for(5s), std::future_status::ready);
     EXPECT_EQ(result.get(), 41);
     EXPECT_FALSE(tool.GetRecord(1).has_value());
@@ -146,15 +146,15 @@ TEST(RpcTimeoutTimerTest, StopAfterSelfStopWaitsForTheTask)
 {
     RpcTimeoutTimer timer;
     auto handle = timer.Handle();
-    std::promise<void> self_stopped;
+    std::promise<void> selfStopped;
     std::atomic<bool> finished{false};
     handle.Dispatch([&] {
         timer.Stop();
-        self_stopped.set_value();
+        selfStopped.set_value();
         std::this_thread::sleep_for(100ms);
         finished = true;
     });
-    ASSERT_EQ(self_stopped.get_future().wait_for(5s), std::future_status::ready);
+    ASSERT_EQ(selfStopped.get_future().wait_for(5s), std::future_status::ready);
     timer.Stop();
     EXPECT_TRUE(finished);
 }

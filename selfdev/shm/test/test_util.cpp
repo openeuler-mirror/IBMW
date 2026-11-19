@@ -171,8 +171,8 @@ Peer SpawnPeer(const std::vector<std::string>& args, const std::vector<std::stri
         }
         std::vector<char*> argv;
         // Cross-testing: the build-time path does not exist on the target device.
-        const char* override_path = std::getenv("IBMW_SHM_PEER_PATH");
-        std::string path = override_path != nullptr ? override_path : IBMW_SHM_PEER_PATH;
+        const char* overridePath = std::getenv("IBMW_SHM_PEER_PATH");
+        std::string path = overridePath != nullptr ? overridePath : IBMW_SHM_PEER_PATH;
         argv.push_back(path.data());
         std::vector<std::string> copy = args;
         for (auto& a : copy) {

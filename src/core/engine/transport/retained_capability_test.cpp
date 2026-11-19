@@ -67,13 +67,13 @@ ibmw_type_support_base_t MakeTypeSupport()
 
 std::unique_ptr<LoanedSubscriptionHandle> Attach(TransportDriverDispatcher& dispatcher)
 {
-    auto type_support = MakeTypeSupport();
+    auto typeSupport = MakeTypeSupport();
     ibmw::transport::LoanedMessageCallback callback(
         [](const ibmw_transport_context_base_t*, const void*, size_t, ibmw_function_base_t*) {});
     return dispatcher.AttachLoanedRetained(MessageHandlerAccessInfoWrapper{.pkg_path = "pkg",
                                                                            .module_name = "module",
                                                                            .topic_name = "camera",
-                                                                           .msg_type_support = &type_support,
+                                                                           .msg_type_support = &typeSupport,
                                                                            .callback = callback.NativeHandle()},
                                            RetainedLoanOptions{1});
 }

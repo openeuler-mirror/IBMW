@@ -133,14 +133,14 @@ TEST_F(DiscoveryOptionsTest, KeepsZenohDomainIndependentOfNumericDomains)
     const auto options = Parse({"--all", "--domain", "10", "--zenoh-domain", "robot/a", "--zenoh-config",
                                 "/tmp/zenoh.json5", "--registry-path", "/tmp/custom-registry"});
     // --all yields the sources in registry, DDS, ROS 2, Zenoh order.
-    constexpr size_t ROS2_SOURCE = 2;
-    constexpr size_t ZENOH_SOURCE = 3;
+    constexpr size_t ros2Source = 2;
+    constexpr size_t zenohSource = 3;
     ASSERT_EQ(options.size(), 4u);
     EXPECT_EQ(options[0].registry_path, "/tmp/custom-registry");
     EXPECT_EQ(options[1].domain_id, 10u);
-    EXPECT_EQ(options[ROS2_SOURCE].domain_id, 10u);
-    EXPECT_EQ(options[ZENOH_SOURCE].zenoh_domain, "robot/a");
-    EXPECT_EQ(options[ZENOH_SOURCE].zenoh_config, "/tmp/zenoh.json5");
+    EXPECT_EQ(options[ros2Source].domain_id, 10u);
+    EXPECT_EQ(options[zenohSource].zenoh_domain, "robot/a");
+    EXPECT_EQ(options[zenohSource].zenoh_config, "/tmp/zenoh.json5");
     EXPECT_TRUE(Parse({"-z"}).front().zenoh_domain.empty());
 }
 

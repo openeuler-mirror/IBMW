@@ -132,7 +132,7 @@ double RunThreads(int threads, Fn fn)
 // counter); each thread keeps kWindow requests in flight and answers the
 // oldest one after sending a new one. Returns Emplace+Take pairs.
 template <class M>
-bench::Sample EmplaceTakeDisjoint(int threads, uint32_t live, uint64_t pairs_per_thread)
+bench::Sample EmplaceTakeDisjoint(int threads, uint32_t live, uint64_t pairsPerThread)
 {
     constexpr uint64_t kWindow = 8;
     M m;
@@ -142,8 +142,8 @@ bench::Sample EmplaceTakeDisjoint(int threads, uint32_t live, uint64_t pairs_per
             return static_cast<uint32_t>(i * static_cast<uint64_t>(threads) + static_cast<uint64_t>(t));
         };
         uint64_t sink = 0;
-        for (uint64_t i = 0; i < pairs_per_thread + kWindow; ++i) {
-            if (i < pairs_per_thread) {
+        for (uint64_t i = 0; i < pairsPerThread + kWindow; ++i) {
+            if (i < pairsPerThread) {
                 m.Emplace(key(i), MakeValue(key(i)));
             }
             if (i >= kWindow) {
@@ -153,20 +153,20 @@ bench::Sample EmplaceTakeDisjoint(int threads, uint32_t live, uint64_t pairs_per
         }
         bench::DoNotOptimize(sink);
     });
-    return {pairs_per_thread * static_cast<uint64_t>(threads), ns};
+    return {pairsPerThread * static_cast<uint64_t>(threads), ns};
 }
 
 // Overlapping: every thread draws keys from the same 1024-key range, so
 // Emplace/Take hit the same buckets/shards and sometimes fail.
 template <class M>
-bench::Sample EmplaceTakeOverlap(int threads, uint32_t live, uint64_t pairs_per_thread)
+bench::Sample EmplaceTakeOverlap(int threads, uint32_t live, uint64_t pairsPerThread)
 {
     M m;
     Prefill(m, live);
     const double ns = RunThreads(threads, [&](int t) {
         XorShift rng{0x9e3779b97f4a7c15ULL * static_cast<uint64_t>(t + 1)};
         uint64_t sink = 0;
-        for (uint64_t i = 0; i < pairs_per_thread; ++i) {
+        for (uint64_t i = 0; i < pairsPerThread; ++i) {
             const uint32_t k = rng.Next() & 1023u;
             m.Emplace(k, MakeValue(k));
             auto v = m.Take(rng.Next() & 1023u);
@@ -174,13 +174,13 @@ bench::Sample EmplaceTakeOverlap(int threads, uint32_t live, uint64_t pairs_per_
         }
         bench::DoNotOptimize(sink);
     });
-    return {pairs_per_thread * static_cast<uint64_t>(threads), ns};
+    return {pairsPerThread * static_cast<uint64_t>(threads), ns};
 }
 
 // Read-mostly: 45% Contains, 45% Get on prefilled keys, 10% Emplace+Take of a
 // thread-private key. Returns operations (an Emplace+Take pair counts as 1).
 template <class M>
-bench::Sample ReadMostly(int threads, uint32_t live, uint64_t ops_per_thread)
+bench::Sample ReadMostly(int threads, uint32_t live, uint64_t opsPerThread)
 {
     M m;
     Prefill(m, live);
@@ -188,7 +188,7 @@ bench::Sample ReadMostly(int threads, uint32_t live, uint64_t ops_per_thread)
         XorShift rng{0xd1b54a32d192ed03ULL * static_cast<uint64_t>(t + 1)};
         uint64_t sink = 0;
         uint32_t own = static_cast<uint32_t>(t) << 20;
-        for (uint64_t i = 0; i < ops_per_thread; ++i) {
+        for (uint64_t i = 0; i < opsPerThread; ++i) {
             const uint32_t r = rng.Next();
             const uint32_t pick = r % 100u;
             const uint32_t k = kPrefillBase + (r >> 8) % live;
@@ -206,7 +206,7 @@ bench::Sample ReadMostly(int threads, uint32_t live, uint64_t ops_per_thread)
         }
         bench::DoNotOptimize(sink);
     });
-    return {ops_per_thread * static_cast<uint64_t>(threads), ns};
+    return {opsPerThread * static_cast<uint64_t>(threads), ns};
 }
 
 } // namespace

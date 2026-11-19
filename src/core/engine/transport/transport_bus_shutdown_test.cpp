@@ -67,8 +67,8 @@ private:
 
 class ThrowingShutdownDriver final : public TransportDriver {
 public:
-    ThrowingShutdownDriver(std::string name, bool should_throw, std::vector<std::string>* events)
-        : name_(std::move(name)), should_throw_(should_throw), events_(events)
+    ThrowingShutdownDriver(std::string name, bool shouldThrow, std::vector<std::string>* events)
+        : name_(std::move(name)), should_throw_(shouldThrow), events_(events)
     {}
 
     std::string_view Name() const noexcept override { return name_; }
@@ -96,12 +96,12 @@ TEST(TransportBusShutdown, VetoLeavesBusIntactForSuccessfulRetry)
 {
     auto state = std::make_shared<ShutdownState>();
     TransportBus bus;
-    auto concrete_driver = std::make_unique<ShutdownVetoDriver>(state);
-    auto* concrete_ptr = concrete_driver.get();
-    std::unique_ptr<TransportDriver> driver = std::move(concrete_driver);
+    auto concreteDriver = std::make_unique<ShutdownVetoDriver>(state);
+    auto* concretePtr = concreteDriver.get();
+    std::unique_ptr<TransportDriver> driver = std::move(concreteDriver);
     bus.RegisterTransportDriver(
         std::move(driver),
-        TransportDriverCapabilitiesV1{.shutdown_v1 = static_cast<TransportShutdownCapabilityV1*>(concrete_ptr)});
+        TransportDriverCapabilitiesV1{.shutdown_v1 = static_cast<TransportShutdownCapabilityV1*>(concretePtr)});
     bus.Initialize(YAML::Load(R"(
 drivers:
   - type: shutdown-veto
@@ -172,12 +172,12 @@ TEST(TransportBusShutdown, LoanReleaseAfterShutdownIsNoOp)
     state->can_shutdown = true;
     state->can_prepare = true;
     TransportBus bus;
-    auto concrete_driver = std::make_unique<ShutdownVetoDriver>(state);
-    auto* concrete_ptr = concrete_driver.get();
-    std::unique_ptr<TransportDriver> driver = std::move(concrete_driver);
+    auto concreteDriver = std::make_unique<ShutdownVetoDriver>(state);
+    auto* concretePtr = concreteDriver.get();
+    std::unique_ptr<TransportDriver> driver = std::move(concreteDriver);
     bus.RegisterTransportDriver(
         std::move(driver),
-        TransportDriverCapabilitiesV1{.shutdown_v1 = static_cast<TransportShutdownCapabilityV1*>(concrete_ptr)});
+        TransportDriverCapabilitiesV1{.shutdown_v1 = static_cast<TransportShutdownCapabilityV1*>(concretePtr)});
     bus.Initialize(YAML::Load(R"(
 drivers:
   - type: shutdown-veto
@@ -191,7 +191,7 @@ drivers:
     ASSERT_EQ(state->destructor_calls, 1);
 
     ibmw_loaned_sample_handle_t handle{};
-    handle.source_driver = concrete_ptr;
+    handle.source_driver = concretePtr;
     sender->release_loaned(sender->ctx, &handle);
     EXPECT_EQ(handle.source_driver, nullptr);
 }

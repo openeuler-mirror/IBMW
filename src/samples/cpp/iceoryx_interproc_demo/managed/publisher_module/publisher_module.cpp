@@ -77,7 +77,7 @@ void PublisherModule::Stop()
 void PublisherModule::PublishLoop()
 {
     while (running_) {
-        const size_t payload_size = kPayloadSizes[msg_count_ % kPayloadSizes.size()];
+        const size_t payloadSize = kPayloadSizes[msg_count_ % kPayloadSizes.size()];
 
         CompressedImage msg;
         msg.format("jpeg");
@@ -88,16 +88,16 @@ void PublisherModule::PublishLoop()
                 .count()));
 
         auto& data = msg.data();
-        data.resize(payload_size);
+        data.resize(payloadSize);
         const auto pattern = static_cast<uint8_t>(msg_count_ & 0xFF);
-        for (size_t i = 0; i < payload_size; ++i) {
+        for (size_t i = 0; i < payloadSize; ++i) {
             data[i] = static_cast<uint8_t>(pattern + (i & 0xFF));
         }
 
         ibmw::transport::Send(publisher_, msg);
 
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
-               "[PUB] Published compressed_image #{} payload_size={} bytes pattern=0x{:02x}", msg_count_, payload_size,
+               "[PUB] Published compressed_image #{} payload_size={} bytes pattern=0x{:02x}", msg_count_, payloadSize,
                pattern);
 
         ++msg_count_;

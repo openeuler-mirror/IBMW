@@ -92,7 +92,7 @@ public:
     using MessageCallback = std::function<bool(BagMessage&& message)>;
 
     virtual ~BagReader() = default;
-    virtual void Open(const std::filesystem::path& bag_path, const ReaderOpenOptions& options = {}) = 0;
+    virtual void Open(const std::filesystem::path& bagPath, const ReaderOpenOptions& options = {}) = 0;
     virtual void ReadMessages(const BagReadOptions& options, const MessageCallback& callback) const = 0;
     virtual const BagInfo& Info() const noexcept = 0;
 };

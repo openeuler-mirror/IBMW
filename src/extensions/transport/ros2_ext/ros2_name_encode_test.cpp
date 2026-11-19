@@ -29,17 +29,17 @@ TEST(ROS2_ENCODE_TEST, Ros2NameEncode_test)
 
         std::string want_result;
     };
-    std::vector<TestCase> test_cases;
+    std::vector<TestCase> testCases;
 
-    test_cases.emplace_back(TestCase{.name = "case 1", .str = "", .up = true, .want_result = ""});
-    test_cases.emplace_back(
+    testCases.emplace_back(TestCase{.name = "case 1", .str = "", .up = true, .want_result = ""});
+    testCases.emplace_back(
         TestCase{.name = "case 2", .str = "aaa.bbb.ccc/ddd", .up = true, .want_result = "aaa_2Ebbb_2Eccc/ddd"});
 
-    for (size_t ii = 0; ii < test_cases.size(); ++ii) {
-        TestCase& cur_test_case = test_cases[ii];
-        auto ret = Ros2NameEncode(cur_test_case.str, cur_test_case.up);
-        EXPECT_STREQ(ret.c_str(), cur_test_case.want_result.c_str())
-            << "Test " << cur_test_case.name << " failed, index " << ii;
+    for (size_t ii = 0; ii < testCases.size(); ++ii) {
+        TestCase& curTestCase = testCases[ii];
+        auto ret = Ros2NameEncode(curTestCase.str, curTestCase.up);
+        EXPECT_STREQ(ret.c_str(), curTestCase.want_result.c_str())
+            << "Test " << curTestCase.name << " failed, index " << ii;
     }
 }
 
@@ -52,16 +52,16 @@ TEST(ROS2_ENCODE_TEST, Ros2NameDecode_test)
 
         std::string want_result;
     };
-    std::vector<TestCase> test_cases;
+    std::vector<TestCase> testCases;
 
-    test_cases.emplace_back(TestCase{.name = "case 1", .str = "", .want_result = ""});
-    test_cases.emplace_back(TestCase{.name = "case 2", .str = "aaa_2Ebbb_2Eccc/ddd", .want_result = "aaa.bbb.ccc/ddd"});
+    testCases.emplace_back(TestCase{.name = "case 1", .str = "", .want_result = ""});
+    testCases.emplace_back(TestCase{.name = "case 2", .str = "aaa_2Ebbb_2Eccc/ddd", .want_result = "aaa.bbb.ccc/ddd"});
 
-    for (size_t ii = 0; ii < test_cases.size(); ++ii) {
-        TestCase& cur_test_case = test_cases[ii];
-        auto ret = Ros2NameDecode(cur_test_case.str);
-        EXPECT_STREQ(ret.c_str(), cur_test_case.want_result.c_str())
-            << "Test " << cur_test_case.name << " failed, index " << ii;
+    for (size_t ii = 0; ii < testCases.size(); ++ii) {
+        TestCase& curTestCase = testCases[ii];
+        auto ret = Ros2NameDecode(curTestCase.str);
+        EXPECT_STREQ(ret.c_str(), curTestCase.want_result.c_str())
+            << "Test " << curTestCase.name << " failed, index " << ii;
     }
 }
 

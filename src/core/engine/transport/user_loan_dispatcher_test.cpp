@@ -50,7 +50,7 @@ public:
     bool OnMessage(const MessageHandlerWrapper&) noexcept override { return false; }
     void Send(MessageFrame&) noexcept override {}
 
-    bool LoanSample(const TransportInfo&, size_t requested_size, LoanMode mode, const ibmw::transport::Context*,
+    bool LoanSample(const TransportInfo&, size_t requestedSize, LoanMode mode, const ibmw::transport::Context*,
                     LoanedSampleHandle& out) noexcept override
     {
         ++loan_calls;
@@ -61,7 +61,7 @@ public:
             out.source_driver = this;
             return true;
         }
-        out.user_payload_size = requested_size;
+        out.user_payload_size = requestedSize;
         out.mode = mode;
         out.driver_token = storage.data();
         if (result_ == Result::kFailDirty) {
@@ -120,12 +120,12 @@ TEST(UserLoanDispatcher, LoanCompletionDoesNotTakeTheControllerMutex)
     auto& metrics = observability::CoreMetricsController();
     TransportCatalog catalog;
     TransportDriverDispatcher dispatcher;
-    FrameworkAsyncTransportFilterBus publish_filters;
+    FrameworkAsyncTransportFilterBus publishFilters;
     FakeUserLoanDriver good("good", FakeUserLoanDriver::Result::kSuccess);
 
     metrics.Initialize(&dispatcher);
     dispatcher.SetTransportCatalog(&catalog);
-    dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publish_filters);
+    dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publishFilters);
     dispatcher.SetPubTopicsDriversRules({{".*", {"good"}}});
     dispatcher.RegisterTransportDriver(&good);
     dispatcher.Initialize();
@@ -137,22 +137,22 @@ TEST(UserLoanDispatcher, LoanCompletionDoesNotTakeTheControllerMutex)
     ASSERT_TRUE(dispatcher.RegisterSendType(std::move(wrapper)));
     dispatcher.Start();
     auto publish = dispatcher.Loan(LoanRequest());
-    auto release_handle = dispatcher.Loan(LoanRequest());
+    auto releaseHandle = dispatcher.Loan(LoanRequest());
     ASSERT_EQ(publish.source_driver, &good);
-    ASSERT_EQ(release_handle.source_driver, &good);
+    ASSERT_EQ(releaseHandle.source_driver, &good);
 
     std::promise<void> release;
     NameBlockingDriver blocker;
     blocker.released = release.get_future().share();
-    int other_dispatcher = 0;
+    int otherDispatcher = 0;
     std::thread holder([&] {
-        (void)metrics.Register(&other_dispatcher, nullptr, "other-pkg", "other-module", "other", "Frame", {&blocker});
+        (void)metrics.Register(&otherDispatcher, nullptr, "other-pkg", "other-module", "other", "Frame", {&blocker});
     });
     blocker.entered.get_future().wait();
 
     auto task = std::async(std::launch::async, [&] {
         dispatcher.PublishLoaned(publish);
-        dispatcher.ReleaseLoaned(release_handle);
+        dispatcher.ReleaseLoaned(releaseHandle);
     });
     const auto status = task.wait_for(std::chrono::seconds(10));
     release.set_value();
@@ -179,7 +179,7 @@ TEST(UserLoanDispatcher, IsolatesFailedAttemptsAndConsumesOnce)
 #endif
     TransportCatalog catalog;
     TransportDriverDispatcher dispatcher;
-    FrameworkAsyncTransportFilterBus publish_filters;
+    FrameworkAsyncTransportFilterBus publishFilters;
     FakeUserLoanDriver dirty("dirty", FakeUserLoanDriver::Result::kFailDirty);
     FakeUserLoanDriver good("good", FakeUserLoanDriver::Result::kSuccess);
 
@@ -187,7 +187,7 @@ TEST(UserLoanDispatcher, IsolatesFailedAttemptsAndConsumesOnce)
     metrics.Initialize(&dispatcher);
 #endif
     dispatcher.SetTransportCatalog(&catalog);
-    dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publish_filters);
+    dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publishFilters);
     dispatcher.SetPubTopicsDriversRules({{".*", {"dirty", "good"}}});
     dispatcher.RegisterTransportDriver(&dirty);
     dispatcher.RegisterTransportDriver(&good);
@@ -204,9 +204,9 @@ TEST(UserLoanDispatcher, IsolatesFailedAttemptsAndConsumesOnce)
 #endif
     dispatcher.Start();
 
-    int tap_calls = 0;
-    const auto tap_handle = dispatcher.RegisterPublishTap([&](MessageFrame&) { ++tap_calls; });
-    ASSERT_NE(tap_handle, 0U);
+    int tapCalls = 0;
+    const auto tapHandle = dispatcher.RegisterPublishTap([&](MessageFrame&) { ++tapCalls; });
+    ASSERT_NE(tapHandle, 0U);
 
     auto publish = dispatcher.Loan(LoanRequest());
     ASSERT_EQ(publish.source_driver, &good);
@@ -218,7 +218,7 @@ TEST(UserLoanDispatcher, IsolatesFailedAttemptsAndConsumesOnce)
     dispatcher.ReleaseLoaned(publish);
     EXPECT_EQ(good.publish_calls, 1);
     EXPECT_EQ(good.release_calls, 0);
-    EXPECT_EQ(tap_calls, 0) << "The documented zero-copy fast path must bypass publish taps";
+    EXPECT_EQ(tapCalls, 0) << "The documented zero-copy fast path must bypass publish taps";
 
     auto release = dispatcher.Loan(LoanRequest());
     ASSERT_EQ(release.source_driver, &good);
@@ -226,7 +226,7 @@ TEST(UserLoanDispatcher, IsolatesFailedAttemptsAndConsumesOnce)
     dispatcher.PublishLoaned(release);
     EXPECT_EQ(good.publish_calls, 1);
     EXPECT_EQ(good.release_calls, 1);
-    EXPECT_TRUE(dispatcher.UnregisterPublishTap(tap_handle));
+    EXPECT_TRUE(dispatcher.UnregisterPublishTap(tapHandle));
 
     // A handle from a driver this dispatcher does not know is dropped without
     // calling into that driver. Other side data stays driver-private.
@@ -258,11 +258,11 @@ TEST(UserLoanDispatcher, ReleaseAfterShutdownDropsHandleWithoutDriverCall)
 {
     TransportCatalog catalog;
     TransportDriverDispatcher dispatcher;
-    FrameworkAsyncTransportFilterBus publish_filters;
+    FrameworkAsyncTransportFilterBus publishFilters;
     FakeUserLoanDriver good("good", FakeUserLoanDriver::Result::kSuccess);
 
     dispatcher.SetTransportCatalog(&catalog);
-    dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publish_filters);
+    dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publishFilters);
     dispatcher.SetPubTopicsDriversRules({{".*", {"good"}}});
     dispatcher.RegisterTransportDriver(&good);
     dispatcher.Initialize();
@@ -295,13 +295,13 @@ TEST(UserLoanDispatcher, BooleanSuccessIsNotRejectedByMetricsSideInvariants)
 #endif
     TransportCatalog catalog;
     TransportDriverDispatcher dispatcher;
-    FrameworkAsyncTransportFilterBus publish_filters;
+    FrameworkAsyncTransportFilterBus publishFilters;
     FakeUserLoanDriver driver("minimal", FakeUserLoanDriver::Result::kMinimalSuccess);
 #ifdef IBMW_ENABLE_CORE_METRICS
     metrics.Initialize(&dispatcher);
 #endif
     dispatcher.SetTransportCatalog(&catalog);
-    dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publish_filters);
+    dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publishFilters);
     dispatcher.SetPubTopicsDriversRules({{".*", {"minimal"}}});
     dispatcher.RegisterTransportDriver(&driver);
     dispatcher.Initialize();
@@ -337,27 +337,27 @@ TEST(UserLoanDispatcher, BooleanSuccessIsNotRejectedByMetricsSideInvariants)
 #ifdef IBMW_ENABLE_CORE_METRICS
 TEST(UserLoanMetricsIntegration, RealDispatcherWorkloadWritesFinalSnapshot)
 {
-    const char* metrics_mode = std::getenv("IBMW_CORE_METRICS");
-    const char* output_dir = std::getenv("IBMW_OBSERVABILITY_OUTPUT_DIR");
-    if (metrics_mode == nullptr || std::string_view(metrics_mode) != "counters" || output_dir == nullptr ||
-        *output_dir == '\0') {
+    const char* metricsMode = std::getenv("IBMW_CORE_METRICS");
+    const char* outputDir = std::getenv("IBMW_OBSERVABILITY_OUTPUT_DIR");
+    if (metricsMode == nullptr || std::string_view(metricsMode) != "counters" || outputDir == nullptr ||
+        *outputDir == '\0') {
         GTEST_SKIP() << "Set IBMW_CORE_METRICS=counters and "
                         "IBMW_OBSERVABILITY_OUTPUT_DIR externally";
     }
 
-    const auto metrics_path = std::filesystem::path(output_dir) / "metrics.jsonl";
-    std::error_code remove_error;
-    std::filesystem::remove(metrics_path, remove_error);
+    const auto metricsPath = std::filesystem::path(outputDir) / "metrics.jsonl";
+    std::error_code removeError;
+    std::filesystem::remove(metricsPath, removeError);
 
     TransportCatalog catalog;
     TransportDriverDispatcher dispatcher;
-    FrameworkAsyncTransportFilterBus publish_filters;
+    FrameworkAsyncTransportFilterBus publishFilters;
     FakeUserLoanDriver driver("metrics-user-loan", FakeUserLoanDriver::Result::kSuccess);
     auto& metrics = observability::CoreMetricsController();
 
     metrics.Initialize(&dispatcher);
     dispatcher.SetTransportCatalog(&catalog);
-    dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publish_filters);
+    dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publishFilters);
     dispatcher.SetPubTopicsDriversRules({{".*", {"metrics-user-loan"}}});
     dispatcher.RegisterTransportDriver(&driver);
     dispatcher.Initialize();
@@ -385,8 +385,8 @@ TEST(UserLoanMetricsIntegration, RealDispatcherWorkloadWritesFinalSnapshot)
     EXPECT_EQ(driver.release_calls, 1);
 
     ASSERT_TRUE(metrics.FinalizeSnapshot(&dispatcher));
-    std::ifstream input(metrics_path);
-    ASSERT_TRUE(input.is_open()) << metrics_path;
+    std::ifstream input(metricsPath);
+    ASSERT_TRUE(input.is_open()) << metricsPath;
     std::ostringstream contents;
     contents << input.rdbuf();
     const auto jsonl = contents.str();

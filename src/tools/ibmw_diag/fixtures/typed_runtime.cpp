@@ -71,13 +71,13 @@ public:
                     message_.NativeHandle(),
                     ibmw::transport::MessageCallback([this](const ibmw_transport_context_base_t*, const void* message,
                                                             ibmw_function_base_t* release) {
-                        ibmw::transport::SubscriberReleaseCallback release_message(release);
+                        ibmw::transport::SubscriberReleaseCallback releaseMessage(release);
                         try {
                             Record("received.jsonl", Json::parse(message_.SimpleSerialize("json", message)));
                         } catch (const std::exception& error) {
                             Record("errors.jsonl", {{"error", error.what()}});
                         }
-                        release_message();
+                        releaseMessage();
                     }))) {
                 return false;
             }

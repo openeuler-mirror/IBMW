@@ -66,10 +66,10 @@ private:
 
 void SignalHandler(int sig)
 {
-    const int saved_errno = errno;
+    const int savedErrno = errno;
     const unsigned char byte = static_cast<unsigned char>(sig);
     [[maybe_unused]] auto ret = write(g_signal_pipe[1], &byte, 1);
-    errno = saved_errno;
+    errno = savedErrno;
 }
 
 bool InstallSignalHandlers()
@@ -112,10 +112,10 @@ int32_t main(int32_t argc, char** argv)
 
     try {
         Engine core;
-        ScopedSignalCore signal_core(&core);
+        ScopedSignalCore signalCore(&core);
 
-        iceoryx_interproc_demo::SubscriberModule subscriber_module;
-        core.GetModuleBus().RegisterModule(subscriber_module.NativeHandle());
+        iceoryx_interproc_demo::SubscriberModule subscriberModule;
+        core.GetModuleBus().RegisterModule(subscriberModule.NativeHandle());
 
         Engine::Options options;
         if (argc > 1) {

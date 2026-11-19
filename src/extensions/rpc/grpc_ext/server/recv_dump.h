@@ -23,10 +23,10 @@ namespace ibmw::extensions::grpc_extension::server {
 
 // Trace dump of received bytes (EXT-010): hex on the first line and printable
 // characters on the second, limited to the first max_bytes bytes.
-inline std::string FormatRecvDump(const uint8_t* data, size_t size, size_t max_bytes = 64)
+inline std::string FormatRecvDump(const uint8_t* data, size_t size, size_t maxBytes = 64)
 {
     static constexpr char kHex[] = "0123456789abcdef";
-    const size_t shown = size < max_bytes ? size : max_bytes;
+    const size_t shown = size < maxBytes ? size : maxBytes;
     std::string hex;
     std::string text;
     hex.reserve(shown * 3);

@@ -164,8 +164,8 @@ TEST(IceoryxUrl2ServiceDescription, OversizedSegmentsAreTruncatedNotRejected)
     // Build a topic whose encoded form blows past the 100-char per-segment
     // limit and make sure Url2ServiceDescription still returns a usable
     // ServiceDescription rather than throwing.
-    const std::string huge_topic(iox::MAX_RUNTIME_NAME_LENGTH * 2, 'T');
-    const std::string url = "/transport/" + huge_topic + "/MsgType";
+    const std::string hugeTopic(iox::MAX_RUNTIME_NAME_LENGTH * 2, 'T');
+    const std::string url = "/transport/" + hugeTopic + "/MsgType";
 
     const auto desc = Url2ServiceDescription(url);
     EXPECT_STREQ(desc.getServiceIDString().c_str(), "/transport");
@@ -177,53 +177,53 @@ TEST(IceoryxRegistrationRollback, CallbackCanReenterBusGateWhileRollbackWaits)
 {
     using namespace std::chrono_literals;
 
-    IoxNotificationGate callback_gate;
-    std::mutex bus_gate;
-    std::promise<void> callback_entered;
+    IoxNotificationGate callbackGate;
+    std::mutex busGate;
+    std::promise<void> callbackEntered;
     std::promise<void> detached;
-    auto callback_entered_future = callback_entered.get_future();
-    auto detached_future = detached.get_future().share();
-    std::atomic_bool callback_reentered{false};
+    auto callbackEnteredFuture = callbackEntered.get_future();
+    auto detachedFuture = detached.get_future().share();
+    std::atomic_bool callbackReentered{false};
 
     std::thread callback([&] {
-        ASSERT_TRUE(callback_gate.TryEnter());
-        callback_entered.set_value();
-        detached_future.wait();
+        ASSERT_TRUE(callbackGate.TryEnter());
+        callbackEntered.set_value();
+        detachedFuture.wait();
         {
-            std::lock_guard<std::mutex> lock(bus_gate);
-            callback_reentered = true;
+            std::lock_guard<std::mutex> lock(busGate);
+            callbackReentered = true;
         }
-        callback_gate.Exit();
+        callbackGate.Exit();
     });
-    ASSERT_EQ(callback_entered_future.wait_for(1s), std::future_status::ready);
+    ASSERT_EQ(callbackEnteredFuture.wait_for(1s), std::future_status::ready);
 
     auto rollback = std::async(std::launch::async, [&] {
-        internal::RunIoxRegistrationRollback([&] { callback_gate.Close(); }, [&] { detached.set_value(); },
-                                             [&] { return callback_gate.WaitForQuiescence(std::chrono::seconds(1)); },
-                                             [&] { std::lock_guard<std::mutex> lock(bus_gate); });
+        internal::RunIoxRegistrationRollback([&] { callbackGate.Close(); }, [&] { detached.set_value(); },
+                                             [&] { return callbackGate.WaitForQuiescence(std::chrono::seconds(1)); },
+                                             [&] { std::lock_guard<std::mutex> lock(busGate); });
     });
 
     EXPECT_EQ(rollback.wait_for(1s), std::future_status::ready);
     rollback.get();
     callback.join();
-    EXPECT_TRUE(callback_reentered.load());
-    EXPECT_FALSE(callback_gate.TryEnter());
+    EXPECT_TRUE(callbackReentered.load());
+    EXPECT_FALSE(callbackGate.TryEnter());
 }
 
 TEST(IceoryxRegistrationRollback, TimeoutDoesNotRemoveActiveContext)
 {
-    IoxNotificationGate callback_gate;
-    ASSERT_TRUE(callback_gate.TryEnter());
+    IoxNotificationGate callbackGate;
+    ASSERT_TRUE(callbackGate.TryEnter());
     bool removed = false;
 
     EXPECT_FALSE(internal::RunIoxRegistrationRollback(
-        [&] { callback_gate.Close(); }, [] {},
-        [&] { return callback_gate.WaitForQuiescence(std::chrono::milliseconds(1)); }, [&] { removed = true; }));
+        [&] { callbackGate.Close(); }, [] {},
+        [&] { return callbackGate.WaitForQuiescence(std::chrono::milliseconds(1)); }, [&] { removed = true; }));
     EXPECT_FALSE(removed);
-    EXPECT_EQ(callback_gate.Active(), 1U);
+    EXPECT_EQ(callbackGate.Active(), 1U);
 
-    callback_gate.Exit();
-    EXPECT_TRUE(callback_gate.WaitForQuiescence(std::chrono::milliseconds(0)));
+    callbackGate.Exit();
+    EXPECT_TRUE(callbackGate.WaitForQuiescence(std::chrono::milliseconds(0)));
 }
 
 // ---------------------------------------------------------------------------
@@ -286,14 +286,14 @@ publisher_too_slow_policy: WAIT_FOR_CONSUMER
 
 TEST(IceoryxBusLifecycle, CompletedShutdownReplacesIrreversiblyClosedGate)
 {
-    auto old_control = std::make_shared<IoxBusControl>();
-    old_control->operation_gate.Close();
-    ASSERT_FALSE(old_control->operation_gate.TryAcquire());
+    auto oldControl = std::make_shared<IoxBusControl>();
+    oldControl->operation_gate.Close();
+    ASSERT_FALSE(oldControl->operation_gate.TryAcquire());
 
-    auto replacement = internal::ReinitializeIoxBusControl(old_control, true, true);
-    EXPECT_NE(replacement, old_control);
+    auto replacement = internal::ReinitializeIoxBusControl(oldControl, true, true);
+    EXPECT_NE(replacement, oldControl);
     EXPECT_TRUE(replacement->operation_gate.TryAcquire());
-    EXPECT_FALSE(old_control->operation_gate.TryAcquire());
+    EXPECT_FALSE(oldControl->operation_gate.TryAcquire());
 
     EXPECT_EQ(internal::ReinitializeIoxBusControl(replacement, false, true), replacement);
     EXPECT_EQ(internal::ReinitializeIoxBusControl(replacement, true, false), replacement);

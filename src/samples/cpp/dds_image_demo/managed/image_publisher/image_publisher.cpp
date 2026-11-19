@@ -83,24 +83,23 @@ void ImagePublisherModule::Stop()
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo, "ImagePublisher module shutdown.");
 }
 
-void ImagePublisherModule::GenerateTestImage(uint32_t width, uint32_t height, uint64_t frame_id, uint8_t* buffer,
-                                             size_t& data_size)
+void ImagePublisherModule::GenerateTestImage(uint32_t width, uint32_t height, uint64_t frameId, uint8_t* buffer,
+                                             size_t& dataSize)
 {
     // Generate a simple test pattern (RGB8)
     // Pattern: gradient based on frame_id
-    data_size = width * height * BYTES_PER_PIXEL;
+    dataSize = width * height * BYTES_PER_PIXEL;
 
-    uint8_t r_base = (frame_id * 10) % 256;
-    uint8_t g_base = (frame_id * 20) % 256;
-    uint8_t b_base = (frame_id * 30) % 256;
+    uint8_t rBase = (frameId * 10) % 256;
+    uint8_t gBase = (frameId * 20) % 256;
+    uint8_t bBase = (frameId * 30) % 256;
 
     for (uint32_t y = 0; y < height; ++y) {
         for (uint32_t x = 0; x < width; ++x) {
             size_t idx = (y * width + x) * BYTES_PER_PIXEL;
-            buffer[idx + RED_CHANNEL] = (r_base + x * MAX_CHANNEL_VALUE / width) % CHANNEL_VALUE_COUNT;
-            buffer[idx + GREEN_CHANNEL] = (g_base + y * MAX_CHANNEL_VALUE / height) % CHANNEL_VALUE_COUNT;
-            buffer[idx + BLUE_CHANNEL] =
-                (b_base + (x + y) * MAX_CHANNEL_VALUE / (width + height)) % CHANNEL_VALUE_COUNT;
+            buffer[idx + RED_CHANNEL] = (rBase + x * MAX_CHANNEL_VALUE / width) % CHANNEL_VALUE_COUNT;
+            buffer[idx + GREEN_CHANNEL] = (gBase + y * MAX_CHANNEL_VALUE / height) % CHANNEL_VALUE_COUNT;
+            buffer[idx + BLUE_CHANNEL] = (bBase + (x + y) * MAX_CHANNEL_VALUE / (width + height)) % CHANNEL_VALUE_COUNT;
         }
     }
 }
@@ -109,25 +108,25 @@ void ImagePublisherModule::PublishLoop()
 {
     auto publisher = transport_.GetPublisher("image_topic");
 
-    uint64_t frame_count = 0;
+    uint64_t frameCount = 0;
 
     // Test with VGA resolution
-    const uint32_t test_width = 640;
-    const uint32_t test_height = 480;
+    const uint32_t testWidth = 640;
+    const uint32_t testHeight = 480;
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "Publishing test images: {}x{} RGB8, rate=10Hz, "
            "expected data size={} bytes",
-           test_width, test_height, test_width * test_height * BYTES_PER_PIXEL);
+           testWidth, testHeight, testWidth * testHeight * BYTES_PER_PIXEL);
 
     while (running_) {
         // Create native DDS message
         ImageMsg msg;
 
         // Set metadata
-        msg.frame_id = frame_count;
-        msg.width = test_width;
-        msg.height = test_height;
+        msg.frame_id = frameCount;
+        msg.width = testWidth;
+        msg.height = testHeight;
         msg.encoding = ImageEncoding::RGB8;
 
         // Get current timestamp (microseconds since epoch)
@@ -135,17 +134,17 @@ void ImagePublisherModule::PublishLoop()
         msg.timestamp = std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch()).count();
 
         // Generate test image data
-        size_t data_size = 0;
-        GenerateTestImage(test_width, test_height, frame_count, msg.data.data(), data_size);
-        msg.data_size = static_cast<uint32_t>(data_size);
+        size_t dataSize = 0;
+        GenerateTestImage(testWidth, testHeight, frameCount, msg.data.data(), dataSize);
+        msg.data_size = static_cast<uint32_t>(dataSize);
 
         // Publish using native DDS transport (single-template-param API)
         ibmw::transport::Send<ImageMsg>(publisher, msg);
 
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
-               "Published frame #{}, size={} bytes, timestamp={} us", frame_count, data_size, msg.timestamp);
+               "Published frame #{}, size={} bytes, timestamp={} us", frameCount, dataSize, msg.timestamp);
 
-        frame_count++;
+        frameCount++;
 
         std::this_thread::sleep_for(PUBLISH_PERIOD);
     }

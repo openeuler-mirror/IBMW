@@ -75,14 +75,14 @@ struct convert<ibmw::extensions::service_introspection_extension::ServiceIntrosp
         }
 
         if (node["rpc_serialization_type"]) {
-            auto rpc_serialization_type =
+            auto rpcSerializationType =
                 ibmw::common::util::StrToLower(node["rpc_serialization_type"].as<std::string>());
-            if (rpc_serialization_type == "json") {
+            if (rpcSerializationType == "json") {
                 rhs.rpc_serialization_type = Options::RpcSerializationType::kJson;
-            } else if (rpc_serialization_type == "auto") {
+            } else if (rpcSerializationType == "auto") {
                 rhs.rpc_serialization_type = Options::RpcSerializationType::kAuto;
             } else {
-                throw ibmw::common::util::IbmwException("Invalid rpc serialization type: " + rpc_serialization_type);
+                throw ibmw::common::util::IbmwException("Invalid rpc serialization type: " + rpcSerializationType);
             }
         }
 
@@ -113,12 +113,12 @@ ServiceIntrospectionExtension::ServiceIntrospectionExtension()
     SetExtensionLogger(&g_logger);
 }
 
-bool ServiceIntrospectionExtension::OnInit(runtime::core::Engine* core_ptr)
+bool ServiceIntrospectionExtension::OnInit(runtime::core::Engine* corePtr)
 {
-    YAML::Node extension_options_node = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
+    YAML::Node extensionOptionsNode = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
 
-    if (extension_options_node && !extension_options_node.IsNull()) {
-        options_ = extension_options_node.as<Options>();
+    if (extensionOptionsNode && !extensionOptionsNode.IsNull()) {
+        options_ = extensionOptionsNode.as<Options>();
     }
 
     // Register filters
@@ -130,8 +130,8 @@ bool ServiceIntrospectionExtension::OnInit(runtime::core::Engine* core_ptr)
         runtime::core::After(runtime::core::Phase::kInitialize, runtime::core::Subsystem::kTransport),
         [this] { RegisterPublisher(); });
 
-    extension_options_node = options_;
-    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extension_options_node);
+    extensionOptionsNode = options_;
+    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extensionOptionsNode);
 
     return true;
 }
@@ -145,27 +145,27 @@ void ServiceIntrospectionExtension::RegisterPublisher()
 {
     using RpcMsgList = ibmw::protocols::service_introspection::RpcMsgList;
 
-    auto setup_publisher = [this](const std::string& topic_name) -> ibmw::transport::SenderRef {
+    auto setupPublisher = [this](const std::string& topicName) -> ibmw::transport::SenderRef {
         auto publisher = ibmw::transport::TransportRef(core_ptr_->GetTransportBus().GetBusAccess().NativeHandle())
-                             .GetPublisher(topic_name);
+                             .GetPublisher(topicName);
 
-        MW_ASSERT(publisher, "Failed to get publisher for topic: {}", topic_name);
+        MW_ASSERT(publisher, "Failed to get publisher for topic: {}", topicName);
 
         bool ret = publisher.RegisterSendType(ibmw::json::GetJsonMessageTypeSupport<RpcMsgList>());
-        MW_ASSERT(ret, "Register publish type failed for topic: {}", topic_name);
+        MW_ASSERT(ret, "Register publish type failed for topic: {}", topicName);
 
         return publisher;
     };
 
     // set client_info publisher
-    publisher_ = setup_publisher(options_.client_info_topic_name);
+    publisher_ = setupPublisher(options_.client_info_topic_name);
     client_info_publisher_ = std::make_unique<ibmw::transport::SenderRef>(publisher_);
 
     // set server_info publisher
     if (options_.client_info_topic_name == options_.server_info_topic_name) {
         server_info_publisher_ = std::make_unique<ibmw::transport::SenderRef>(publisher_);
     } else {
-        publisher2_ = setup_publisher(options_.server_info_topic_name);
+        publisher2_ = setupPublisher(options_.server_info_topic_name);
         server_info_publisher_ = std::make_unique<ibmw::transport::SenderRef>(publisher2_);
     }
 }
@@ -179,50 +179,50 @@ void ServiceIntrospectionExtension::RegisterClientFilter()
 
     core_ptr_->GetServiceDispatcher().RegisterClientFilter(
         "service_introspection",
-        [this](const std::shared_ptr<ibmw::runtime::core::service::ServiceMessageFrame>& wrapper_ptr,
+        [this](const std::shared_ptr<ibmw::runtime::core::service::ServiceMessageFrame>& wrapperPtr,
                ibmw::runtime::core::service::FrameworkAsyncRpcHandle&& h) {
-            wrapper_ptr->callback = [this, wrapper_ptr,
-                                     callback{std::move(wrapper_ptr->callback)}](ibmw::rpc::Status status) {
+            wrapperPtr->callback = [this, wrapperPtr,
+                                    callback{std::move(wrapperPtr->callback)}](ibmw::rpc::Status status) {
                 // fill protocol
-                RpcMsgList rpc_msg_list;
-                RpcMsg rpc_msg;
+                RpcMsgList rpcMsgList;
+                RpcMsg rpcMsg;
 
                 // fill metadata
-                rpc_msg.event_type = ibmw::protocols::service_introspection::ServiceEventType::kClient;
-                rpc_msg.time_stamp = ibmw::common::util::GetCurTimestampNs();
-                rpc_msg.service_name = wrapper_ptr->info.func_name;
-                rpc_msg.module_name = wrapper_ptr->info.module_name;
-                rpc_msg.driver_type = std::string(wrapper_ptr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_DRIVER));
-                rpc_msg.sequence_number =
-                    ParseSequenceNumber(wrapper_ptr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_REQUEST_ID));
-                rpc_msg.status_code = status.Code();
+                rpcMsg.event_type = ibmw::protocols::service_introspection::ServiceEventType::kClient;
+                rpcMsg.time_stamp = ibmw::common::util::GetCurTimestampNs();
+                rpcMsg.service_name = wrapperPtr->info.func_name;
+                rpcMsg.module_name = wrapperPtr->info.module_name;
+                rpcMsg.driver_type = std::string(wrapperPtr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_DRIVER));
+                rpcMsg.sequence_number =
+                    ParseSequenceNumber(wrapperPtr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_REQUEST_ID));
+                rpcMsg.status_code = status.Code();
 
-                std::string_view rpc_serialization_type;
+                std::string_view rpcSerializationType;
                 if (options_.rpc_serialization_type == Options::RpcSerializationType::kJson) {
-                    rpc_serialization_type = "json";
+                    rpcSerializationType = "json";
                 } else {
-                    rpc_serialization_type = wrapper_ptr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_SERIALIZATION_TYPE);
+                    rpcSerializationType = wrapperPtr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_SERIALIZATION_TYPE);
                 }
 
                 if (options_.mode != Options::Mode::kMeta) { // fill request and response
-                    auto req_str = TrySerializeReqWithCache(*wrapper_ptr, rpc_serialization_type)->JoinToCharVector();
-                    auto rsp_str = TrySerializeRspWithCache(*wrapper_ptr, rpc_serialization_type)->JoinToCharVector();
-                    rpc_msg.request = std::string(req_str.data(), req_str.size());
-                    rpc_msg.response = std::string(rsp_str.data(), rsp_str.size());
+                    auto reqStr = TrySerializeReqWithCache(*wrapperPtr, rpcSerializationType)->JoinToCharVector();
+                    auto rspStr = TrySerializeRspWithCache(*wrapperPtr, rpcSerializationType)->JoinToCharVector();
+                    rpcMsg.request = std::string(reqStr.data(), reqStr.size());
+                    rpcMsg.response = std::string(rspStr.data(), rspStr.size());
                 }
 
-                rpc_msg_list.rpc_msg.emplace_back(std::move(rpc_msg));
+                rpcMsgList.rpc_msg.emplace_back(std::move(rpcMsg));
 
                 // publish
                 ibmw::transport::Context ctx;
                 ctx.SetSerializationType("json");
-                client_info_publisher_->Send(kMsgTypeName, ctx, static_cast<const void*>(&rpc_msg_list));
+                client_info_publisher_->Send(kMsgTypeName, ctx, static_cast<const void*>(&rpcMsgList));
 
                 // call user's callback
                 callback(status);
             };
 
-            h(wrapper_ptr);
+            h(wrapperPtr);
         });
 }
 
@@ -235,49 +235,49 @@ void ServiceIntrospectionExtension::RegisterServiceFilter()
 
     core_ptr_->GetServiceDispatcher().RegisterServerFilter(
         "service_introspection",
-        [this](const std::shared_ptr<ibmw::runtime::core::service::ServiceMessageFrame>& wrapper_ptr,
+        [this](const std::shared_ptr<ibmw::runtime::core::service::ServiceMessageFrame>& wrapperPtr,
                ibmw::runtime::core::service::FrameworkAsyncRpcHandle&& h) {
-            wrapper_ptr->callback = [this, wrapper_ptr,
-                                     callback{std::move(wrapper_ptr->callback)}](ibmw::rpc::Status status) {
-                RpcMsgList rpc_msg_list;
-                RpcMsg rpc_msg;
+            wrapperPtr->callback = [this, wrapperPtr,
+                                    callback{std::move(wrapperPtr->callback)}](ibmw::rpc::Status status) {
+                RpcMsgList rpcMsgList;
+                RpcMsg rpcMsg;
 
                 // fill metadata
-                rpc_msg.event_type = ibmw::protocols::service_introspection::ServiceEventType::kServer;
-                rpc_msg.time_stamp = ibmw::common::util::GetCurTimestampNs();
-                rpc_msg.service_name = wrapper_ptr->info.func_name;
-                rpc_msg.module_name = wrapper_ptr->info.module_name;
-                rpc_msg.driver_type = std::string(wrapper_ptr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_DRIVER));
-                rpc_msg.sequence_number =
-                    ParseSequenceNumber(wrapper_ptr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_RESPONSE_ID));
-                rpc_msg.status_code = status.Code();
+                rpcMsg.event_type = ibmw::protocols::service_introspection::ServiceEventType::kServer;
+                rpcMsg.time_stamp = ibmw::common::util::GetCurTimestampNs();
+                rpcMsg.service_name = wrapperPtr->info.func_name;
+                rpcMsg.module_name = wrapperPtr->info.module_name;
+                rpcMsg.driver_type = std::string(wrapperPtr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_DRIVER));
+                rpcMsg.sequence_number =
+                    ParseSequenceNumber(wrapperPtr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_RESPONSE_ID));
+                rpcMsg.status_code = status.Code();
 
-                std::string_view rpc_serialization_type;
+                std::string_view rpcSerializationType;
                 if (options_.rpc_serialization_type == Options::RpcSerializationType::kJson) {
-                    rpc_serialization_type = "json";
+                    rpcSerializationType = "json";
                 } else {
-                    rpc_serialization_type = wrapper_ptr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_SERIALIZATION_TYPE);
+                    rpcSerializationType = wrapperPtr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_SERIALIZATION_TYPE);
                 }
 
                 if (options_.mode == Options::Mode::kFull) { // fill request and response
-                    auto req_str = TrySerializeReqWithCache(*wrapper_ptr, rpc_serialization_type)->JoinToCharVector();
-                    auto rsp_str = TrySerializeRspWithCache(*wrapper_ptr, rpc_serialization_type)->JoinToCharVector();
-                    rpc_msg.request = std::string(req_str.data(), req_str.size());
-                    rpc_msg.response = std::string(rsp_str.data(), rsp_str.size());
+                    auto reqStr = TrySerializeReqWithCache(*wrapperPtr, rpcSerializationType)->JoinToCharVector();
+                    auto rspStr = TrySerializeRspWithCache(*wrapperPtr, rpcSerializationType)->JoinToCharVector();
+                    rpcMsg.request = std::string(reqStr.data(), reqStr.size());
+                    rpcMsg.response = std::string(rspStr.data(), rspStr.size());
                 }
 
-                rpc_msg_list.rpc_msg.emplace_back(std::move(rpc_msg));
+                rpcMsgList.rpc_msg.emplace_back(std::move(rpcMsg));
 
                 // publish
                 ibmw::transport::Context ctx;
                 ctx.SetSerializationType("json");
-                server_info_publisher_->Send(kMsgTypeName, ctx, static_cast<const void*>(&rpc_msg_list));
+                server_info_publisher_->Send(kMsgTypeName, ctx, static_cast<const void*>(&rpcMsgList));
 
                 // call user's callback
                 callback(status);
             };
 
-            h(wrapper_ptr);
+            h(wrapperPtr);
         });
 }
 

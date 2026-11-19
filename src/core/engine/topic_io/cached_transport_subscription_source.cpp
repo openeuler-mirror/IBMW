@@ -37,10 +37,10 @@ uint64_t ParseUint64(std::string_view value)
 }
 
 std::string SubscriptionKey(const ibmw::runtime::core::transport::TransportDriver& driver,
-                            const TopicAdvertisement& advertisement, std::string_view module_name,
+                            const TopicAdvertisement& advertisement, std::string_view moduleName,
                             const ibmw::transport::QosDescriptor& qos)
 {
-    return std::to_string(reinterpret_cast<uintptr_t>(&driver)) + '\0' + std::string(module_name) + '\0' +
+    return std::to_string(reinterpret_cast<uintptr_t>(&driver)) + '\0' + std::string(moduleName) + '\0' +
            advertisement.topic.topic + '\0' + advertisement.topic.msg_type + '\0' +
            advertisement.topic.serialization_type + '\0' + advertisement.topic.schema.schema_hash + '\0' +
            advertisement.type_support_package + '\0' + nlohmann::json(qos.policies).dump();
@@ -98,27 +98,27 @@ struct InFlightGuard {
 // callback) are left. Cold and out of line: Stop() is not on the delivery path.
 [[gnu::cold, gnu::noinline]] void WaitForOtherDeliveries(SubscriptionState& state, std::unique_lock<std::mutex>& lock)
 {
-    size_t own_depth = 0;
+    size_t ownDepth = 0;
     for (auto* d = state.deliveries; d; d = d->next) {
-        own_depth += d->thread == std::this_thread::get_id();
+        ownDepth += d->thread == std::this_thread::get_id();
     }
-    while (!state.idle_cv.wait_for(lock, std::chrono::seconds(5), [&] { return state.in_flight <= own_depth; })) {
+    while (!state.idle_cv.wait_for(lock, std::chrono::seconds(5), [&] { return state.in_flight <= ownDepth; })) {
         // Returning early would let a running callback outlive its owner.
         if (state.logger) {
             MW_LOG(*state.logger, ibmw::common::util::kLogLevelWarn,
                    "Stopping cached {} subscription for topic '{}': still waiting for {} running callback(s).",
-                   state.driver_name, state.advertisement.topic.topic, state.in_flight - own_depth);
+                   state.driver_name, state.advertisement.topic.topic, state.in_flight - ownDepth);
         }
     }
 }
 
 void DeliverFrame(const std::shared_ptr<SubscriptionState>& state, ibmw::runtime::core::transport::MessageFrame& frame,
-                  bool loaned_payload, std::function<void()>&& release)
+                  bool loanedPayload, std::function<void()>&& release)
 {
-    InFlightGuard in_flight_guard{state};
-    ReleaseGuard release_guard{std::move(release)};
+    InFlightGuard inFlightGuard{state};
+    ReleaseGuard releaseGuard{std::move(release)};
     TopicAdvertisement advertisement;
-    std::string driver_name;
+    std::string driverName;
     ibmw::transport::SerializedMessageCallback callback;
     const ibmw::common::util::LoggerWrapper* logger = nullptr;
     try {
@@ -127,10 +127,10 @@ void DeliverFrame(const std::shared_ptr<SubscriptionState>& state, ibmw::runtime
             if (!state->active) {
                 return;
             }
-            in_flight_guard.Arm();
+            inFlightGuard.Arm();
             logger = state->logger;
             advertisement = state->advertisement;
-            driver_name = state->driver_name;
+            driverName = state->driver_name;
             callback = state->callback;
         }
         ibmw::extension::MessageView view{.topic = frame.info.topic_name,
@@ -158,25 +158,25 @@ void DeliverFrame(const std::shared_ptr<SubscriptionState>& state, ibmw::runtime
         if (!payload) {
             return;
         }
-        const std::string_view sequence_text =
+        const std::string_view sequenceText =
             frame.ctx_ref ? frame.ctx_ref.GetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_PUB_SEQ) : std::string_view{};
-        const uint64_t sequence = loaned_payload && sequence_text.empty()
+        const uint64_t sequence = loanedPayload && sequenceText.empty()
                                       ? state->loaned_sequence.fetch_add(1, std::memory_order_relaxed) + 1
-                                      : ParseUint64(sequence_text);
-        const uint64_t publish_timestamp =
+                                      : ParseUint64(sequenceText);
+        const uint64_t publishTimestamp =
             frame.ctx_ref ? ParseUint64(frame.ctx_ref.GetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_PUB_TIMESTAMP)) : 0;
         callback(ibmw::transport::SerializedMessage{.topic = advertisement.topic,
                                                     .identity = {.source_id = advertisement.runtime_id,
                                                                  .publisher_id = advertisement.publisher_id,
                                                                  .sequence = sequence},
-                                                    .publish_timestamp = publish_timestamp,
+                                                    .publish_timestamp = publishTimestamp,
                                                     .receive_timestamp = ibmw::common::util::GetCurTimestampNs(),
-                                                    .source_driver = driver_name,
+                                                    .source_driver = driverName,
                                                     .payload = std::move(payload)});
     } catch (const std::exception& error) {
         if (logger) {
             MW_LOG(*logger, ibmw::common::util::kLogLevelError, "Cached {} subscription failed for topic '{}': {}.",
-                   driver_name, advertisement.topic.topic, error.what());
+                   driverName, advertisement.topic.topic, error.what());
         }
         std::lock_guard lock(state->mutex);
         if (!state->error) {
@@ -186,7 +186,7 @@ void DeliverFrame(const std::shared_ptr<SubscriptionState>& state, ibmw::runtime
     } catch (...) {
         if (logger) {
             MW_LOG(*logger, ibmw::common::util::kLogLevelError,
-                   "Cached {} subscription failed for topic '{}' with an unknown error.", driver_name,
+                   "Cached {} subscription failed for topic '{}' with an unknown error.", driverName,
                    advertisement.topic.topic);
         }
         std::lock_guard lock(state->mutex);
@@ -200,27 +200,27 @@ void DeliverFrame(const std::shared_ptr<SubscriptionState>& state, ibmw::runtime
 } // namespace
 
 std::shared_ptr<CachedTransportSubscriptionRegistry::SubscriptionState> CachedTransportSubscriptionRegistry::Attach(
-    std::string driver_name, std::string module_name, ibmw::runtime::core::transport::TransportDriver& driver,
-    const TopicAdvertisement& advertisement, ibmw::util::TypeSupportRef type_support,
-    const ibmw::transport::QosDescriptor& requested_qos, ibmw::transport::SerializedMessageCallback callback)
+    std::string driverName, std::string moduleName, ibmw::runtime::core::transport::TransportDriver& driver,
+    const TopicAdvertisement& advertisement, ibmw::util::TypeSupportRef typeSupport,
+    const ibmw::transport::QosDescriptor& requestedQos, ibmw::transport::SerializedMessageCallback callback)
 {
-    MW_ASSERT(type_support, "Cached subscription requires TypeSupport.");
-    MW_ASSERT(type_support.TypeName() == advertisement.topic.msg_type,
-              "TypeSupport '{}' does not match advertised type '{}'.", type_support.TypeName(),
+    MW_ASSERT(typeSupport, "Cached subscription requires TypeSupport.");
+    MW_ASSERT(typeSupport.TypeName() == advertisement.topic.msg_type,
+              "TypeSupport '{}' does not match advertised type '{}'.", typeSupport.TypeName(),
               advertisement.topic.msg_type);
 
-    const std::string subscription_key = SubscriptionKey(driver, advertisement, module_name, requested_qos);
+    const std::string subscriptionKey = SubscriptionKey(driver, advertisement, moduleName, requestedQos);
     {
-        std::lock_guard registry_lock(mutex_);
-        const auto existing = states_.find(subscription_key);
+        std::lock_guard registryLock(mutex_);
+        const auto existing = states_.find(subscriptionKey);
         if (existing != states_.end()) {
             auto& state = existing->second;
-            std::lock_guard state_lock(state->mutex);
+            std::lock_guard stateLock(state->mutex);
             MW_ASSERT(!state->active && state->in_flight == 0, "Cached subscription for '{}' is already active.",
                       advertisement.topic.topic);
             state->callback = std::move(callback);
             state->advertisement = advertisement;
-            state->driver_name = std::move(driver_name);
+            state->driver_name = std::move(driverName);
             state->logger = &logger_;
             state->error = nullptr;
             state->active = true;
@@ -231,16 +231,16 @@ std::shared_ptr<CachedTransportSubscriptionRegistry::SubscriptionState> CachedTr
     auto state = std::make_shared<SubscriptionState>();
     state->callback = std::move(callback);
     state->advertisement = advertisement;
-    state->driver_name = std::move(driver_name);
+    state->driver_name = std::move(driverName);
     state->logger = &logger_;
     state->active = true;
     auto handler = std::make_unique<ibmw::runtime::core::transport::MessageHandlerWrapper>();
     handler->info = {.msg_type = advertisement.topic.msg_type,
                      .topic_name = advertisement.topic.topic,
                      .pkg_path = advertisement.type_support_package,
-                     .module_name = std::move(module_name),
-                     .msg_type_support_ref = type_support};
-    handler->requested_qos = requested_qos;
+                     .module_name = std::move(moduleName),
+                     .msg_type_support_ref = typeSupport};
+    handler->requested_qos = requestedQos;
     handler->require_cache_serialization_types.emplace(advertisement.topic.serialization_type);
     handler->callback = [state](ibmw::runtime::core::transport::MessageFrame& frame, std::function<void()>&& release,
                                 const ibmw::runtime::core::transport::internal::CallbackInvocationEnvelopeV1*) {
@@ -250,24 +250,24 @@ std::shared_ptr<CachedTransportSubscriptionRegistry::SubscriptionState> CachedTr
     // The driver keeps references to the handlers, so they are owned by this
     // source before the driver sees them: a later throw (rejection, bad_alloc)
     // must not destroy a handler the driver may still call.
-    auto* handler_ptr = handler.get();
+    auto* handlerPtr = handler.get();
     {
         std::lock_guard lock(mutex_);
         handlers_.emplace_back(std::move(handler));
     }
     try {
-        MW_ASSERT(driver.OnMessage(*handler_ptr), "Driver '{}' rejected cached serialized subscription for '{}'.",
+        MW_ASSERT(driver.OnMessage(*handlerPtr), "Driver '{}' rejected cached serialized subscription for '{}'.",
                   driver.Name(), advertisement.topic.topic);
-        auto loaned_handler = std::make_unique<ibmw::runtime::core::transport::LoanedMessageHandlerWrapper>();
-        loaned_handler->info = handler_ptr->info;
-        loaned_handler->callback = [state, info = loaned_handler->info,
-                                    min_size = type_support.NativeHandle()->msg_min_size](
-                                       const ibmw_transport_context_base_t* context, const void* payload,
-                                       size_t payload_size, std::function<void()>&& release) {
+        auto loanedHandler = std::make_unique<ibmw::runtime::core::transport::LoanedMessageHandlerWrapper>();
+        loanedHandler->info = handlerPtr->info;
+        loanedHandler->callback = [state, info = loanedHandler->info,
+                                   minSize = typeSupport.NativeHandle()->msg_min_size](
+                                      const ibmw_transport_context_base_t* context, const void* payload,
+                                      size_t payloadSize, std::function<void()>&& release) {
             // The payload is read as one typed message: a loan smaller than the
             // type, or of a type whose size is unknown, is dropped (COMM-024).
-            if (payload == nullptr || min_size == 0 || payload_size < min_size) [[unlikely]] {
-                ReleaseGuard release_guard{std::move(release)};
+            if (payload == nullptr || minSize == 0 || payloadSize < minSize) [[unlikely]] {
+                ReleaseGuard releaseGuard{std::move(release)};
                 if (!state->undersized_loan_reported.exchange(true, std::memory_order_relaxed)) {
                     const ibmw::common::util::LoggerWrapper* logger = nullptr;
                     {
@@ -278,8 +278,8 @@ std::shared_ptr<CachedTransportSubscriptionRegistry::SubscriptionState> CachedTr
                         MW_LOG(*logger, ibmw::common::util::kLogLevelWarn,
                                "Dropping loaned message of {} bytes on topic '{}': type '{}' needs {} bytes{}. "
                                "Further drops on this subscription are not reported.",
-                               payload_size, info.topic_name, info.msg_type, min_size,
-                               min_size == 0 ? " (size unknown)" : "");
+                               payloadSize, info.topic_name, info.msg_type, minSize,
+                               minSize == 0 ? " (size unknown)" : "");
                     }
                 }
                 return;
@@ -288,16 +288,16 @@ std::shared_ptr<CachedTransportSubscriptionRegistry::SubscriptionState> CachedTr
                 .info = info, .msg_ptr = payload, .ctx_ref = ibmw::transport::ContextRef(context)};
             DeliverFrame(state, frame, true, std::move(release));
         };
-        auto* loaned_handler_ptr = loaned_handler.get();
+        auto* loanedHandlerPtr = loanedHandler.get();
         {
             std::lock_guard lock(mutex_);
-            loaned_handlers_.emplace_back(std::move(loaned_handler));
+            loaned_handlers_.emplace_back(std::move(loanedHandler));
         }
         // Kept even if rejected: a driver may have stored the callback anyway.
-        static_cast<void>(driver.AttachLoaned(*loaned_handler_ptr));
+        static_cast<void>(driver.AttachLoaned(*loanedHandlerPtr));
         {
             std::lock_guard lock(mutex_);
-            states_.emplace(subscription_key, state);
+            states_.emplace(subscriptionKey, state);
         }
     } catch (...) {
         // The driver may still hold (and call) the handlers: make sure a failed
@@ -310,16 +310,16 @@ std::shared_ptr<CachedTransportSubscriptionRegistry::SubscriptionState> CachedTr
 }
 
 CachedTransportSubscriptionSource::CachedTransportSubscriptionSource(
-    std::string driver_name, std::string module_name, ibmw::runtime::core::transport::TransportDriver& driver,
-    TopicAdvertisement advertisement, ibmw::util::TypeSupportRef type_support,
-    CachedTransportSubscriptionRegistry& registry, ibmw::transport::QosDescriptor requested_qos)
-    : driver_name_(std::move(driver_name)),
-      module_name_(std::move(module_name)),
+    std::string driverName, std::string moduleName, ibmw::runtime::core::transport::TransportDriver& driver,
+    TopicAdvertisement advertisement, ibmw::util::TypeSupportRef typeSupport,
+    CachedTransportSubscriptionRegistry& registry, ibmw::transport::QosDescriptor requestedQos)
+    : driver_name_(std::move(driverName)),
+      module_name_(std::move(moduleName)),
       driver_(driver),
       advertisement_(std::move(advertisement)),
-      type_support_(type_support),
+      type_support_(typeSupport),
       registry_(registry),
-      requested_qos_(std::move(requested_qos))
+      requested_qos_(std::move(requestedQos))
 {}
 
 CachedTransportSubscriptionSource::~CachedTransportSubscriptionSource()

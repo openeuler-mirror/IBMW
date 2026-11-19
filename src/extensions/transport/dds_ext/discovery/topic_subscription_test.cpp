@@ -65,13 +65,13 @@ dds::TypeSupport MakeType()
 TEST(DdsTopicSubscription, ReplacesReaderForOwnershipAndPreservesSameQosReconnect)
 {
     const uint32_t domain = 140 + ::getpid() % 50;
-    const std::string topic_name = "ownership_" + std::to_string(::getpid());
+    const std::string topicName = "ownership_" + std::to_string(::getpid());
     Participant participant(
         dds::DomainParticipantFactory::get_instance()->create_participant(domain, dds::PARTICIPANT_QOS_DEFAULT));
     ASSERT_TRUE(participant);
     auto type = MakeType();
     ASSERT_EQ(type.register_type(participant.get()), compat::kReturnCodeOk);
-    auto* topic = participant->create_topic(topic_name, type.get_type_name(), dds::TOPIC_QOS_DEFAULT);
+    auto* topic = participant->create_topic(topicName, type.get_type_name(), dds::TOPIC_QOS_DEFAULT);
     auto* publisher = participant->create_publisher(dds::PUBLISHER_QOS_DEFAULT);
     ASSERT_NE(topic, nullptr);
     ASSERT_NE(publisher, nullptr);
@@ -91,7 +91,7 @@ TEST(DdsTopicSubscription, ReplacesReaderForOwnershipAndPreservesSameQosReconnec
     std::atomic<unsigned> received{0};
     ibmw::runtime::core::topic_io::TopicSubscription subscription(
         {.source = {.backend = DiscoveryBackend::kDds, .domain_id = domain},
-         .topic = topic_name,
+         .topic = topicName,
          .qos = {.policies = {{"reliability", "reliable"}}}});
     subscription.Start([&](auto&&) { ++received; });
     // Both directions, plus a same-QoS reconnect, in one persistent observer.
@@ -125,7 +125,7 @@ TEST(DdsTopicSubscription, ReplacesReaderForOwnershipAndPreservesSameQosReconnec
         ASSERT_TRUE(wait([&] {
             const auto snapshot = discovery->Query(Clock::now());
             return std::none_of(snapshot.endpoints.begin(), snapshot.endpoints.end(), [&](const auto& endpoint) {
-                return endpoint.wire_topic_name == topic_name && endpoint.role == EndpointRole::kPublisher;
+                return endpoint.wire_topic_name == topicName && endpoint.role == EndpointRole::kPublisher;
             });
         }));
         // Let the subscription's independent discovery cache observe the removal.

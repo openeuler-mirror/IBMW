@@ -200,14 +200,14 @@ TEST(RpcClientToolTest, TimeoutCompletesPendingRecord)
     ManualTimedExecutor executor;
     RpcClientTool<int> tool;
     tool.RegisterTimeoutExecutor(executor.Handle());
-    std::vector<int> timed_out;
-    tool.RegisterTimeoutHandle([&](int&& v) { timed_out.push_back(v); });
+    std::vector<int> timedOut;
+    tool.RegisterTimeoutHandle([&](int&& v) { timedOut.push_back(v); });
 
     ASSERT_TRUE(tool.Record(1, 1s, 10));
     ASSERT_TRUE(tool.Record(2, 1s, 20));
     ASSERT_EQ(tool.GetRecord(2), 20);
     executor.RunAll();
-    EXPECT_EQ(timed_out, (std::vector<int>{10}));
+    EXPECT_EQ(timedOut, (std::vector<int>{10}));
     int abandoned = 0;
     tool.AbandonAll([&](int&&) { ++abandoned; });
     EXPECT_EQ(abandoned, 0);
@@ -251,32 +251,32 @@ TEST(RpcClientToolTest, AbandonAllWaitsForRunningTimeoutTask)
     std::promise<void> entered;
     std::promise<void> release;
     std::shared_future<void> released = release.get_future().share();
-    std::vector<int> timed_out;
+    std::vector<int> timedOut;
     tool.RegisterTimeoutHandle([&](int&& v) {
-        timed_out.push_back(v);
+        timedOut.push_back(v);
         entered.set_value();
         released.wait();
     });
     ASSERT_TRUE(tool.Record(1, 1s, 10));
     ASSERT_TRUE(tool.Record(2, 1s, 20));
 
-    std::thread timeout_thread([&] { executor.RunOne(); }); // times out record 1
+    std::thread timeoutThread([&] { executor.RunOne(); }); // times out record 1
     entered.get_future().wait();
 
     std::vector<int> abandoned;
     std::atomic<bool> done{false};
-    std::thread abandon_thread([&] {
+    std::thread abandonThread([&] {
         tool.AbandonAll([&](int&& v) { abandoned.push_back(v); });
         done = true;
     });
     std::this_thread::sleep_for(50ms);
     EXPECT_FALSE(done.load()) << "AbandonAll did not wait for the running timeout task";
     release.set_value();
-    timeout_thread.join();
-    abandon_thread.join();
+    timeoutThread.join();
+    abandonThread.join();
     executor.RunAll(); // record 2's timeout: a no-op now
 
-    EXPECT_EQ(timed_out, (std::vector<int>{10}));
+    EXPECT_EQ(timedOut, (std::vector<int>{10}));
     EXPECT_EQ(abandoned, (std::vector<int>{20}));
 }
 
@@ -334,9 +334,9 @@ struct TestRecorder {
     std::unique_ptr<int> payload;
 };
 
-TestRecorder MakeRecorder(uint32_t req_id)
+TestRecorder MakeRecorder(uint32_t reqId)
 {
-    return TestRecorder{req_id, std::make_unique<int>(static_cast<int>(req_id) * 3)};
+    return TestRecorder{reqId, std::make_unique<int>(static_cast<int>(reqId) * 3)};
 }
 
 TEST(RpcClientToolTest, RecordThenGetRecordReturnsOnce)
@@ -395,12 +395,12 @@ TEST(RpcClientToolTest, TimeoutDeliversUnansweredRecord)
     ExecutorAccess access(&exe);
 
     std::atomic_int timeouts = 0;
-    std::atomic_uint32_t timed_out_id = 0;
+    std::atomic_uint32_t timedOutId = 0;
     {
         RpcClientTool<TestRecorder> tool;
         tool.RegisterTimeoutExecutor(ibmw::executor::ExecutorHandle(access.NativeHandle()));
         tool.RegisterTimeoutHandle([&](TestRecorder&& rec) {
-            timed_out_id = rec.req_id;
+            timedOutId = rec.req_id;
             ++timeouts;
         });
 
@@ -414,7 +414,7 @@ TEST(RpcClientToolTest, TimeoutDeliversUnansweredRecord)
             std::this_thread::sleep_for(1ms);
         }
         EXPECT_EQ(timeouts.load(), 1);
-        EXPECT_EQ(timed_out_id.load(), 21u);
+        EXPECT_EQ(timedOutId.load(), 21u);
         EXPECT_FALSE(tool.GetRecord(21).has_value());
 
         // Shutdown waits for the remaining timer of 22 while the tool is alive.
@@ -434,14 +434,14 @@ TEST(RpcClientToolTest, TimeoutRacingResponseDeliversExactlyOnce)
     ExecutorAccess access(&exe);
 
     std::vector<std::atomic_int> delivered(kReqs);
-    std::atomic_int timeout_count = 0;
-    std::atomic_int response_count = 0;
+    std::atomic_int timeoutCount = 0;
+    std::atomic_int responseCount = 0;
     {
         RpcClientTool<TestRecorder> tool;
         tool.RegisterTimeoutExecutor(ibmw::executor::ExecutorHandle(access.NativeHandle()));
         tool.RegisterTimeoutHandle([&](TestRecorder&& rec) {
             ++delivered[rec.req_id];
-            ++timeout_count;
+            ++timeoutCount;
         });
 
         // Timeouts of 0..1ms land while the responders take the same ids.
@@ -467,7 +467,7 @@ TEST(RpcClientToolTest, TimeoutRacingResponseDeliversExactlyOnce)
                     if (rec) {
                         EXPECT_EQ(rec->req_id, id);
                         ++delivered[id];
-                        ++response_count;
+                        ++responseCount;
                     }
                 }
             });
@@ -481,14 +481,14 @@ TEST(RpcClientToolTest, TimeoutRacingResponseDeliversExactlyOnce)
         exe.Shutdown();
     }
 
-    int not_once = 0;
+    int notOnce = 0;
     for (uint32_t id = 0; id < kReqs; ++id) {
         if (delivered[id].load() != 1) {
-            ++not_once;
+            ++notOnce;
         }
     }
-    EXPECT_EQ(not_once, 0);
-    EXPECT_EQ(timeout_count.load() + response_count.load(), static_cast<int>(kReqs));
+    EXPECT_EQ(notOnce, 0);
+    EXPECT_EQ(timeoutCount.load() + responseCount.load(), static_cast<int>(kReqs));
 }
 
 TEST(RpcClientToolTest, ConcurrentRecordSameIdHasSingleWinner)
@@ -498,8 +498,8 @@ TEST(RpcClientToolTest, ConcurrentRecordSameIdHasSingleWinner)
     RpcClientTool<TestRecorder> tool;
 
     for (uint32_t round = 0; round < kRounds; ++round) {
-        std::atomic_int record_wins = 0;
-        std::atomic_int take_wins = 0;
+        std::atomic_int recordWins = 0;
+        std::atomic_int takeWins = 0;
         std::atomic_int ready = 0;
         std::vector<std::thread> threads;
         for (int t = 0; t < kThreads; ++t) {
@@ -509,7 +509,7 @@ TEST(RpcClientToolTest, ConcurrentRecordSameIdHasSingleWinner)
                     std::this_thread::yield();
                 }
                 if (tool.Record(round, 1s, MakeRecorder(round))) {
-                    ++record_wins;
+                    ++recordWins;
                 }
             });
         }
@@ -525,7 +525,7 @@ TEST(RpcClientToolTest, ConcurrentRecordSameIdHasSingleWinner)
                     std::this_thread::yield();
                 }
                 if (tool.GetRecord(round)) {
-                    ++take_wins;
+                    ++takeWins;
                 }
             });
         }
@@ -533,8 +533,8 @@ TEST(RpcClientToolTest, ConcurrentRecordSameIdHasSingleWinner)
             t.join();
         }
 
-        ASSERT_EQ(record_wins.load(), 1) << "round " << round;
-        ASSERT_EQ(take_wins.load(), 1) << "round " << round;
+        ASSERT_EQ(recordWins.load(), 1) << "round " << round;
+        ASSERT_EQ(takeWins.load(), 1) << "round " << round;
     }
 }
 

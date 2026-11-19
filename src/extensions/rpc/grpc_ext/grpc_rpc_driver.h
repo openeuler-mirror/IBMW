@@ -45,29 +45,29 @@ public:
     };
 
 public:
-    explicit GrpcRpcDriver(const std::shared_ptr<boost::asio::io_context>& io_ptr,
-                           const std::shared_ptr<server::AsioHttp2Server>& http2_svr_ptr,
-                           const std::shared_ptr<client::AsioHttp2ClientPool>& http2_cli_pool_ptr)
-        : io_ptr_(io_ptr), http2_svr_ptr_(http2_svr_ptr), http2_cli_pool_ptr_(http2_cli_pool_ptr)
+    explicit GrpcRpcDriver(const std::shared_ptr<boost::asio::io_context>& ioPtr,
+                           const std::shared_ptr<server::AsioHttp2Server>& http2SvrPtr,
+                           const std::shared_ptr<client::AsioHttp2ClientPool>& http2CliPoolPtr)
+        : io_ptr_(ioPtr), http2_svr_ptr_(http2SvrPtr), http2_cli_pool_ptr_(http2CliPoolPtr)
     {}
 
     ~GrpcRpcDriver() override = default;
 
     [[nodiscard]] std::string_view Name() const noexcept override { return "grpc"; }
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
 
-    void SetServiceCatalog(const runtime::core::service::ServiceCatalog* service_catalog_ptr) noexcept override
+    void SetServiceCatalog(const runtime::core::service::ServiceCatalog* serviceCatalogPtr) noexcept override
     {
-        service_catalog_ptr_ = service_catalog_ptr;
+        service_catalog_ptr_ = serviceCatalogPtr;
     }
 
-    bool RegisterServiceFunc(const runtime::core::service::ServiceFuncWrapper& service_func_wrapper) noexcept override;
-    bool RegisterClientFunc(const runtime::core::service::ClientFuncWrapper& client_func_wrapper) noexcept override;
+    bool RegisterServiceFunc(const runtime::core::service::ServiceFuncWrapper& serviceFuncWrapper) noexcept override;
+    bool RegisterClientFunc(const runtime::core::service::ClientFuncWrapper& clientFuncWrapper) noexcept override;
     void Call(
-        const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& client_call_wrapper_ptr) noexcept override;
+        const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& clientCallWrapperPtr) noexcept override;
 
 private:
     enum class State : uint32_t {

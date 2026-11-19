@@ -21,37 +21,37 @@ std::shared_ptr<const std::string> ParameterHandle::GetParameter(std::string_vie
 {
     std::lock_guard<std::mutex> lck(parameter_map_mutex_);
 
-    auto find_itr = parameter_map_.find(key);
-    if (find_itr != parameter_map_.end()) {
+    auto findItr = parameter_map_.find(key);
+    if (findItr != parameter_map_.end()) {
         MW_TRACE("Get parameter '{}'", key);
 
-        return find_itr->second;
+        return findItr->second;
     }
 
     MW_TRACE("Can not get parameter '{}'", key);
     return std::shared_ptr<std::string>();
 }
 
-void ParameterHandle::SetParameter(std::string_view key, const std::shared_ptr<std::string>& value_ptr)
+void ParameterHandle::SetParameter(std::string_view key, const std::shared_ptr<std::string>& valuePtr)
 {
     std::lock_guard<std::mutex> lck(parameter_map_mutex_);
 
-    auto find_itr = parameter_map_.find(key);
-    if (find_itr != parameter_map_.end()) {
-        if (!value_ptr || value_ptr->empty()) [[unlikely]] {
+    auto findItr = parameter_map_.find(key);
+    if (findItr != parameter_map_.end()) {
+        if (!valuePtr || valuePtr->empty()) [[unlikely]] {
             MW_TRACE("Erase parameter '{}'", key);
-            parameter_map_.erase(find_itr);
+            parameter_map_.erase(findItr);
             return;
         }
 
         MW_TRACE("Update parameter '{}'", key);
-        find_itr->second = value_ptr;
+        findItr->second = valuePtr;
 
         return;
     }
 
     MW_TRACE("Set parameter '{}'", key);
-    parameter_map_.emplace(key, value_ptr);
+    parameter_map_.emplace(key, valuePtr);
 }
 
 std::vector<std::string> ParameterHandle::ListParameter() const

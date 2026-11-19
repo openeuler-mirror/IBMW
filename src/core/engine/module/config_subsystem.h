@@ -47,7 +47,7 @@ public:
 
     // Receives the complete root configuration, including the ibmw map.
     void Initialize(YAML::Node root) override;
-    void Initialize(const std::filesystem::path& cfg_file_path);
+    void Initialize(const std::filesystem::path& cfgFilePath);
     void Start() override;
     void Shutdown() override;
 
@@ -59,7 +59,7 @@ public:
 
     void SetDefaultConfigFilePath(std::string_view path) { default_cfg_access_.SetConfigFilePath(path); }
 
-    const ConfiguratorAccess& GetConfiguratorAccess(const util::ModuleDetailInfo& module_info);
+    const ConfiguratorAccess& GetConfiguratorAccess(const util::ModuleDetailInfo& moduleInfo);
 
     YAML::Node GetIbmwOptionsNode(std::string_view key);
 

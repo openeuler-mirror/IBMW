@@ -58,35 +58,35 @@ public:
         return true;
     }
 
-    bool LoadTopicConfig(const std::string& topic_name, const YAML::Node& config)
+    bool LoadTopicConfig(const std::string& topicName, const YAML::Node& config)
     {
         if (!config["zero_copy"]) {
             return true;
         }
 
         auto zc = config["zero_copy"];
-        ZeroCopyConfig topic_config = global_config_;
+        ZeroCopyConfig topicConfig = global_config_;
 
         if (zc["mode"]) {
-            topic_config.mode = ParseMode(zc["mode"].as<std::string>());
+            topicConfig.mode = ParseMode(zc["mode"].as<std::string>());
         }
         if (zc["log_level"]) {
-            topic_config.log_level = ParseLogLevel(zc["log_level"].as<std::string>());
+            topicConfig.log_level = ParseLogLevel(zc["log_level"].as<std::string>());
         }
         if (zc["monitoring"]) {
-            topic_config.monitoring_enabled = zc["monitoring"].as<bool>();
+            topicConfig.monitoring_enabled = zc["monitoring"].as<bool>();
         }
         if (zc["monitoring_interval"]) {
-            topic_config.monitoring_interval_sec = zc["monitoring_interval"].as<uint32_t>();
+            topicConfig.monitoring_interval_sec = zc["monitoring_interval"].as<uint32_t>();
         }
 
-        topic_configs_[topic_name] = topic_config;
+        topic_configs_[topicName] = topicConfig;
         return true;
     }
 
-    const ZeroCopyConfig& GetConfig(const std::string& topic_name) const
+    const ZeroCopyConfig& GetConfig(const std::string& topicName) const
     {
-        auto it = topic_configs_.find(topic_name);
+        auto it = topic_configs_.find(topicName);
         if (it != topic_configs_.end()) {
             return it->second;
         }
@@ -96,9 +96,9 @@ public:
     const ZeroCopyConfig& GetGlobalConfig() const { return global_config_; }
 
     void SetGlobalConfig(const ZeroCopyConfig& config) { global_config_ = config; }
-    void SetTopicConfig(const std::string& topic_name, const ZeroCopyConfig& config)
+    void SetTopicConfig(const std::string& topicName, const ZeroCopyConfig& config)
     {
-        topic_configs_[topic_name] = config;
+        topic_configs_[topicName] = config;
     }
 
     void Clear()
@@ -108,35 +108,35 @@ public:
     }
 
 private:
-    ZeroCopyConfig::Mode ParseMode(const std::string& mode_str)
+    ZeroCopyConfig::Mode ParseMode(const std::string& modeStr)
     {
-        if (mode_str == "auto") {
+        if (modeStr == "auto") {
             return ZeroCopyConfig::Mode::AUTO;
         }
-        if (mode_str == "strict") {
+        if (modeStr == "strict") {
             return ZeroCopyConfig::Mode::STRICT;
         }
-        if (mode_str == "compat") {
+        if (modeStr == "compat") {
             return ZeroCopyConfig::Mode::COMPAT;
         }
         return ZeroCopyConfig::Mode::AUTO;
     }
 
-    ZeroCopyConfig::LogLevel ParseLogLevel(const std::string& level_str)
+    ZeroCopyConfig::LogLevel ParseLogLevel(const std::string& levelStr)
     {
-        if (level_str == "debug") {
+        if (levelStr == "debug") {
             return ZeroCopyConfig::LogLevel::DEBUG;
         }
-        if (level_str == "info") {
+        if (levelStr == "info") {
             return ZeroCopyConfig::LogLevel::INFO;
         }
-        if (level_str == "warn") {
+        if (levelStr == "warn") {
             return ZeroCopyConfig::LogLevel::WARN;
         }
-        if (level_str == "error") {
+        if (levelStr == "error") {
             return ZeroCopyConfig::LogLevel::ERROR;
         }
-        if (level_str == "off") {
+        if (levelStr == "off") {
             return ZeroCopyConfig::LogLevel::OFF;
         }
         return ZeroCopyConfig::LogLevel::WARN;

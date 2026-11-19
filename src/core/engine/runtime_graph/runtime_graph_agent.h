@@ -77,7 +77,7 @@ private:
     };
 
     void Serve();
-    void HandleClient(int client_fd);
+    void HandleClient(int clientFd);
     nlohmann::json HandleRequest(const nlohmann::json& request);
     TopicAdvertisement FindTopic(const nlohmann::json& params) const;
     void ReportDroppedClient(std::string_view reason);

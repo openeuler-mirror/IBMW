@@ -41,8 +41,8 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
 
-    auto cfg_path = core_.GetConfigurator().GetConfigFilePath();
-    opts_ = LoadBenchOptions(cfg_path);
+    auto cfgPath = core_.GetConfigurator().GetConfigFilePath();
+    opts_ = LoadBenchOptions(cfgPath);
     stats_ = ibmw::common::util::LatencyStats(opts_.label);
     // Reserve room for `duration_sec * hz` plus 20% headroom so Add() is
     // amortised O(1) without vector reallocation skewing tail latency.
@@ -61,8 +61,8 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     // long as size >= sizeof(BenchPlainHeader). We treat the typed
     // `const T&` as the SHM chunk base and reinterpret the first 24 B as
     // a BenchPlainHeader, mirroring the previous raw-callback shape.
-    auto handle_chunk = [this](const void* payload, size_t size) {
-        uint64_t recv_ns = ibmw::common::util::MonotonicNs();
+    auto handleChunk = [this](const void* payload, size_t size) {
+        uint64_t recvNs = ibmw::common::util::MonotonicNs();
 
         if (payload == nullptr || size < sizeof(BenchPlainHeader)) {
             dropped_.fetch_add(1, std::memory_order_relaxed);
@@ -75,7 +75,7 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
         // iceoryx chunk is 8-byte aligned in practice.
         std::memcpy(&header, payload, sizeof(BenchPlainHeader));
 
-        uint64_t latency_ns = (recv_ns >= header.send_ns) ? (recv_ns - header.send_ns) : 0;
+        uint64_t latencyNs = (recvNs >= header.send_ns) ? (recvNs - header.send_ns) : 0;
         uint32_t seq = static_cast<uint32_t>(header.sequence_num);
 
         // Skip warmup samples to avoid first-publish JIT/COW penalties
@@ -86,7 +86,7 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
 
         {
             std::lock_guard<std::mutex> lk(stats_mu_);
-            stats_.Add(latency_ns);
+            stats_.Add(latencyNs);
         }
         received_.fetch_add(1, std::memory_order_relaxed);
     };
@@ -95,22 +95,22 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     // The dispatcher routes AttachLoaned to iceoryx (the only driver
     // overriding it today), which composes the same
     // "/transport_zc_pod/<topic>/<msg_type>" URL the publisher used.
-    // The typed `const ALIAS&` is reinterpreted by `handle_chunk` as a
+    // The typed `const ALIAS&` is reinterpreted by `handleChunk` as a
     // raw byte region; we pass `size` through so flexible-suffix sizes
     // are handled correctly even though sizeof(ALIAS) is fixed.
-#define IBMW_LOAN_V2_SUB_ATTACH(LBL, N, ALIAS)                                                                      \
-    {                                                                                                               \
-        const std::string msg_type = MakeDdsMsgType<ALIAS>();                                                       \
-        bool ok = ibmw::transport::LoanedSubscriber<ALIAS>::AttachBytes(                                            \
-            subscriber, msg_type,                                                                                   \
-            [handle_chunk](const ALIAS& msg, size_t size) { handle_chunk(static_cast<const void*>(&msg), size); }); \
-        if (!ok) {                                                                                                  \
-            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,                                           \
-                   "SubscriberModule: LoanedSubscriber<" LBL                                                        \
-                   ">::AttachBytes "                                                                                \
-                   "failed");                                                                                       \
-            return false;                                                                                           \
-        }                                                                                                           \
+#define IBMW_LOAN_V2_SUB_ATTACH(LBL, N, ALIAS)                                                                    \
+    {                                                                                                             \
+        const std::string msgType = MakeDdsMsgType<ALIAS>();                                                      \
+        bool ok = ibmw::transport::LoanedSubscriber<ALIAS>::AttachBytes(                                          \
+            subscriber, msgType,                                                                                  \
+            [handleChunk](const ALIAS& msg, size_t size) { handleChunk(static_cast<const void*>(&msg), size); }); \
+        if (!ok) {                                                                                                \
+            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,                                         \
+                   "SubscriberModule: LoanedSubscriber<" LBL                                                      \
+                   ">::AttachBytes "                                                                              \
+                   "failed");                                                                                     \
+            return false;                                                                                         \
+        }                                                                                                         \
     }
     IBMW_BENCH_PLAIN_FOR_EACH(IBMW_LOAN_V2_SUB_ATTACH)
 #undef IBMW_LOAN_V2_SUB_ATTACH

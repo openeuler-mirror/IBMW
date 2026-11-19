@@ -96,7 +96,7 @@ std::string Encode(const Snapshot& snapshot)
     return result;
 }
 
-Snapshot Decode(std::string_view payload, std::string_view reply_key, const DiscoverySource& source)
+Snapshot Decode(std::string_view payload, std::string_view replyKey, const DiscoverySource& source)
 {
     if (payload.empty() || payload.size() > kMaxSnapshotBytes) {
         throw std::runtime_error("Invalid Zenoh discovery snapshot size.");
@@ -116,7 +116,7 @@ Snapshot Decode(std::string_view payload, std::string_view reply_key, const Disc
     Snapshot result{.instance = ReadString(root, "instance", true),
                     .domain = ReadString(root, "domain"),
                     .revision = root["revision"].asUInt64()};
-    if (result.domain != source.domain || reply_key != SnapshotKey(result.domain, result.instance)) {
+    if (result.domain != source.domain || replyKey != SnapshotKey(result.domain, result.instance)) {
         throw std::runtime_error("Zenoh discovery reply key or domain does not match its snapshot.");
     }
     std::set<std::string> ids;

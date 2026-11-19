@@ -50,7 +50,7 @@ public:
 
 class RuntimeTapServer {
 public:
-    RuntimeTapServer(PublishTapCapability& publish_tap, std::string runtime_id, std::filesystem::path socket_directory,
+    RuntimeTapServer(PublishTapCapability& publishTap, std::string runtimeId, std::filesystem::path socketDirectory,
                      ibmw::common::util::LoggerWrapper logger = {});
     ~RuntimeTapServer();
 
@@ -59,7 +59,7 @@ public:
 
     void Start();
     TapSessionDescriptor StartSession(const TopicAdvertisement& advertisement);
-    bool StopSession(std::string_view session_id);
+    bool StopSession(std::string_view sessionId);
     void Shutdown();
 
 private:
@@ -93,8 +93,8 @@ public:
     using DroppedMessageCallback = std::function<void(uint64_t)>;
     using StreamErrorCallback = std::function<void(const std::string&)>;
 
-    explicit UnixRuntimeTapClient(std::string control_socket, DroppedMessageCallback dropped_message_callback = {},
-                                  StreamErrorCallback stream_error_callback = {},
+    explicit UnixRuntimeTapClient(std::string controlSocket, DroppedMessageCallback droppedMessageCallback = {},
+                                  StreamErrorCallback streamErrorCallback = {},
                                   ibmw::common::util::LoggerWrapper logger = {});
     ~UnixRuntimeTapClient() override;
 
@@ -104,7 +104,7 @@ public:
 
 private:
     void ReadLoop(TopicAdvertisement advertisement, ibmw::transport::SerializedMessageCallback callback);
-    void ReportDroppedTotal(uint64_t dropped_total);
+    void ReportDroppedTotal(uint64_t droppedTotal);
     void ReportStreamError(std::string error);
 
     const std::string control_socket_;

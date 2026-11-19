@@ -191,7 +191,7 @@ ibmw::util::SchemaDescriptor BuildSchema(std::string_view type)
         canonical, [](std::string_view nested) { return ReadTextFile(MessageDefinitionPath(nested)); });
 }
 
-std::vector<std::filesystem::path> RosbagMcapPaths(const std::filesystem::path& bag_path,
+std::vector<std::filesystem::path> RosbagMcapPaths(const std::filesystem::path& bagPath,
                                                    const rosbag2_storage::BagMetadata& metadata)
 {
     std::vector<std::filesystem::path> result;
@@ -199,7 +199,7 @@ std::vector<std::filesystem::path> RosbagMcapPaths(const std::filesystem::path& 
         return result;
     }
     for (const auto& relative : metadata.relative_file_paths) {
-        const auto path = bag_path / relative;
+        const auto path = bagPath / relative;
         if (std::filesystem::is_regular_file(path)) {
             result.emplace_back(path);
         }
@@ -213,14 +213,13 @@ std::unordered_map<std::string, ibmw::util::SchemaDescriptor> ReadMcapSchemas(
     std::unordered_map<std::string, ibmw::util::SchemaDescriptor> result;
     for (const auto& path : paths) {
         mcap::McapReader reader;
-        const auto open_result = reader.open(path.string());
-        MW_ASSERT(open_result.ok(), "Cannot open ROS2 MCAP '{}': {}.", path.string(), open_result.message);
-        const auto summary_result = reader.readSummary(mcap::ReadSummaryMethod::AllowFallbackScan);
-        MW_ASSERT(summary_result.ok(), "Cannot read ROS2 MCAP summary '{}': {}.", path.string(),
-                  summary_result.message);
+        const auto openResult = reader.open(path.string());
+        MW_ASSERT(openResult.ok(), "Cannot open ROS2 MCAP '{}': {}.", path.string(), openResult.message);
+        const auto summaryResult = reader.readSummary(mcap::ReadSummaryMethod::AllowFallbackScan);
+        MW_ASSERT(summaryResult.ok(), "Cannot read ROS2 MCAP summary '{}': {}.", path.string(), summaryResult.message);
         const auto schemas = reader.schemas();
-        for (const auto& [channel_id, channel] : reader.channels()) {
-            static_cast<void>(channel_id);
+        for (const auto& [channelId, channel] : reader.channels()) {
+            static_cast<void>(channelId);
             if (!channel || channel->schemaId == 0) {
                 continue;
             }
@@ -268,13 +267,13 @@ rosbag2_storage::TopicMetadata ToRosbagTopic(const BagChannelInfo& channel)
     MW_ASSERT(schema.schema_encoding == "ros2msg" &&
                   (channel.topic.serialization_type == "ros2" || channel.topic.serialization_type == "cdr"),
               "IBMW channel '{}' does not contain a ROS2 message Schema.", channel.topic.topic);
-    const std::string ros_type = schema.type_name.substr(5);
-    MW_ASSERT(channel.topic.msg_type == schema.type_name && schema.schema_name == ros_type &&
+    const std::string rosType = schema.type_name.substr(5);
+    MW_ASSERT(channel.topic.msg_type == schema.type_name && schema.schema_name == rosType &&
                   !schema.schema_data.empty() &&
                   schema.schema_hash == ibmw::util::ComputeSchemaHash(schema.schema_data),
               "IBMW channel '{}' has an invalid ROS2 Schema.", channel.topic.topic);
     return rosbag2_storage::TopicMetadata{.name = channel.topic.topic,
-                                          .type = ros_type,
+                                          .type = rosType,
                                           .serialization_format = "cdr",
                                           .offered_qos_profiles = QosYaml(channel.topic.qos)};
 }
@@ -369,7 +368,7 @@ std::string QosYaml(const QosDescriptor& descriptor)
                              : value->second == "unknown"        ? RMW_QOS_POLICY_LIVELINESS_UNKNOWN
                                                                  : RMW_QOS_POLICY_LIVELINESS_SYSTEM_DEFAULT;
     }
-    const auto set_duration = [&profile, &descriptor](std::string_view name, rmw_time_t& target) {
+    const auto setDuration = [&profile, &descriptor](std::string_view name, rmw_time_t& target) {
         const auto value = descriptor.policies.find(std::string(name) + "_ns");
         if (value == descriptor.policies.end()) {
             return;
@@ -378,9 +377,9 @@ std::string QosYaml(const QosDescriptor& descriptor)
         target.sec = static_cast<int64_t>(ns / 1000000000ull);
         target.nsec = static_cast<uint64_t>(ns % 1000000000ull);
     };
-    set_duration("deadline", profile.deadline);
-    set_duration("lifespan", profile.lifespan);
-    set_duration("liveliness_lease_duration", profile.liveliness_lease_duration);
+    setDuration("deadline", profile.deadline);
+    setDuration("lifespan", profile.lifespan);
+    setDuration("liveliness_lease_duration", profile.liveliness_lease_duration);
     if (const auto value = find("avoid_ros_namespace_conventions"); value != descriptor.policies.end()) {
         profile.avoid_ros_namespace_conventions = value->second == "true" || value->second == "1";
     }
@@ -391,28 +390,28 @@ std::string QosYaml(const QosDescriptor& descriptor)
 
 } // namespace
 
-void Rosbag2BagReader::Open(const std::filesystem::path& bag_path, const ReaderOpenOptions& options)
+void Rosbag2BagReader::Open(const std::filesystem::path& bagPath, const ReaderOpenOptions& options)
 {
-    const auto absolute = std::filesystem::absolute(bag_path);
-    const bool direct_file = std::filesystem::is_regular_file(absolute);
-    MW_ASSERT(direct_file || std::filesystem::is_directory(absolute),
+    const auto absolute = std::filesystem::absolute(bagPath);
+    const bool directFile = std::filesystem::is_regular_file(absolute);
+    MW_ASSERT(directFile || std::filesystem::is_directory(absolute),
               "rosbag2 input '{}' must be a bag directory or data file.", absolute.string());
-    if (!direct_file) {
-        const auto metadata_path = absolute / "metadata.yaml";
-        MW_ASSERT(std::filesystem::is_regular_file(metadata_path), "rosbag2 metadata '{}' does not exist.",
-                  metadata_path.string());
+    if (!directFile) {
+        const auto metadataPath = absolute / "metadata.yaml";
+        MW_ASSERT(std::filesystem::is_regular_file(metadataPath), "rosbag2 metadata '{}' does not exist.",
+                  metadataPath.string());
     }
     rosbag2_cpp::Reader reader;
-    rosbag2_storage::StorageOptions storage_options;
-    storage_options.uri = absolute.string();
-    storage_options.storage_config_uri = options.storage_config_file.string();
-    if (direct_file) {
+    rosbag2_storage::StorageOptions storageOptions;
+    storageOptions.uri = absolute.string();
+    storageOptions.storage_config_uri = options.storage_config_file.string();
+    if (directFile) {
         const auto extension = absolute.extension().string();
         MW_ASSERT(extension == ".mcap" || extension == ".db3", "Unsupported standalone rosbag2 data file '{}'.",
                   absolute.string());
-        storage_options.storage_id = extension == ".mcap" ? "mcap" : "sqlite3";
+        storageOptions.storage_id = extension == ".mcap" ? "mcap" : "sqlite3";
     }
-    reader.open(storage_options);
+    reader.open(storageOptions);
     const auto& metadata = reader.get_metadata();
     info_ = {};
     info_.bag_path = std::filesystem::canonical(absolute);
@@ -425,7 +424,7 @@ void Rosbag2BagReader::Open(const std::filesystem::path& bag_path, const ReaderO
     info_.compression_mode = metadata.compression_mode.empty() ? "none" : metadata.compression_mode;
     info_.compression_format = metadata.compression_format;
     for (const auto& file : metadata.files) {
-        const auto path = direct_file ? absolute : info_.bag_path / file.path;
+        const auto path = directFile ? absolute : info_.bag_path / file.path;
         info_.files.emplace_back(
             BagFileInfo{.path = path,
                         .start_timestamp = TimestampFromRosbag(file.starting_time),
@@ -434,25 +433,25 @@ void Rosbag2BagReader::Open(const std::filesystem::path& bag_path, const ReaderO
                         .size = std::filesystem::is_regular_file(path) ? std::filesystem::file_size(path) : 0});
         info_.total_size += info_.files.back().size;
     }
-    const auto embedded_schemas = (direct_file && absolute.extension() == ".mcap")
-                                      ? ReadMcapSchemas({absolute})
-                                      : ReadMcapSchemas(RosbagMcapPaths(info_.bag_path, metadata));
+    const auto embeddedSchemas = (directFile && absolute.extension() == ".mcap")
+                                     ? ReadMcapSchemas({absolute})
+                                     : ReadMcapSchemas(RosbagMcapPaths(info_.bag_path, metadata));
     const auto topics = metadata.topics_with_message_count;
     for (size_t index = 0; index < topics.size(); ++index) {
         const auto& topic = topics[index].topic_metadata;
         MW_ASSERT(topic.serialization_format == "cdr", "ROS2 topic '{}' uses unsupported serialization format '{}'.",
                   topic.name, topic.serialization_format);
-        const auto embedded = embedded_schemas.find(topic.name);
-        const auto schema = embedded == embedded_schemas.end() ? BuildSchema(topic.type) : embedded->second;
+        const auto embedded = embeddedSchemas.find(topic.name);
+        const auto schema = embedded == embeddedSchemas.end() ? BuildSchema(topic.type) : embedded->second;
         MW_ASSERT(schema.schema_name == topic.type,
                   "ROS2 MCAP topic '{}' Schema type '{}' does not match metadata type '{}'.", topic.name,
                   schema.schema_name, topic.type);
-        const uint16_t schema_id = static_cast<uint16_t>(info_.schemas.size());
-        const uint16_t channel_id = static_cast<uint16_t>(info_.channels.size());
-        info_.schemas.emplace_back(BagSchemaInfo{.id = schema_id, .descriptor = schema, .hash_valid = true});
+        const uint16_t schemaId = static_cast<uint16_t>(info_.schemas.size());
+        const uint16_t channelId = static_cast<uint16_t>(info_.channels.size());
+        info_.schemas.emplace_back(BagSchemaInfo{.id = schemaId, .descriptor = schema, .hash_valid = true});
         info_.channels.emplace_back(
-            BagChannelInfo{.id = channel_id,
-                           .schema_id = schema_id,
+            BagChannelInfo{.id = channelId,
+                           .schema_id = schemaId,
                            .topic = {.topic = topic.name,
                                      .msg_type = schema.type_name,
                                      .serialization_type = "ros2",
@@ -460,7 +459,7 @@ void Rosbag2BagReader::Open(const std::filesystem::path& bag_path, const ReaderO
                                      .qos = ParseQosProfiles(topic.name, topic.offered_qos_profiles)},
                            .message_count = topics[index].message_count});
     }
-    bag_path_ = direct_file ? absolute : info_.bag_path;
+    bag_path_ = directFile ? absolute : info_.bag_path;
     storage_id_ = metadata.storage_identifier;
     storage_config_file_ = options.storage_config_file;
     reader.close();
@@ -473,16 +472,16 @@ void Rosbag2BagReader::ReadMessages(const BagReadOptions& options, const Message
 {
     MW_ASSERT(callback, "Bag message callback cannot be empty.");
     rosbag2_cpp::Reader reader;
-    rosbag2_storage::StorageOptions storage_options;
-    storage_options.uri = bag_path_.string();
-    storage_options.storage_id = storage_id_;
-    storage_options.storage_config_uri = storage_config_file_.string();
-    reader.open(storage_options);
+    rosbag2_storage::StorageOptions storageOptions;
+    storageOptions.uri = bag_path_.string();
+    storageOptions.storage_id = storage_id_;
+    storageOptions.storage_config_uri = storage_config_file_.string();
+    reader.open(storageOptions);
     std::unordered_map<std::string, BagChannelInfo> channels;
     for (const auto& channel : info_.channels) {
         channels.emplace(channel.topic.topic, channel);
     }
-    const std::set<std::string> selected_topics(options.topics.begin(), options.topics.end());
+    const std::set<std::string> selectedTopics(options.topics.begin(), options.topics.end());
     while (reader.has_next()) {
         const auto message = reader.read_next();
         if (!message || !message->serialized_data) {
@@ -490,7 +489,7 @@ void Rosbag2BagReader::ReadMessages(const BagReadOptions& options, const Message
         }
         const uint64_t timestamp = message->time_stamp;
         if (timestamp < options.start_timestamp || (options.end_timestamp != 0 && timestamp >= options.end_timestamp) ||
-            (!selected_topics.empty() && !selected_topics.contains(message->topic_name))) {
+            (!selectedTopics.empty() && !selectedTopics.contains(message->topic_name))) {
             continue;
         }
         const auto channel = channels.find(message->topic_name);
@@ -530,14 +529,14 @@ BagConvertResult ConvertBagToRosbag2(const BagReader& reader, const StorageOptio
                                                                 std::filesystem::is_empty(options.output_path)),
               "ROS2 output '{}' must not already contain files.", options.output_path.string());
     rosbag2_cpp::Writer writer;
-    rosbag2_storage::StorageOptions storage_options;
-    storage_options.uri = std::filesystem::absolute(options.output_path).string();
-    storage_options.storage_id = options.storage_id;
-    storage_options.max_bagfile_size = options.max_bag_size;
-    storage_options.max_bagfile_duration = options.max_bag_duration_ns / 1000000000ull;
-    storage_options.storage_preset_profile = options.storage_preset_profile;
-    storage_options.storage_config_uri = options.storage_config_file.string();
-    writer.open(storage_options);
+    rosbag2_storage::StorageOptions storageOptions;
+    storageOptions.uri = std::filesystem::absolute(options.output_path).string();
+    storageOptions.storage_id = options.storage_id;
+    storageOptions.max_bagfile_size = options.max_bag_size;
+    storageOptions.max_bagfile_duration = options.max_bag_duration_ns / 1000000000ull;
+    storageOptions.storage_preset_profile = options.storage_preset_profile;
+    storageOptions.storage_config_uri = options.storage_config_file.string();
+    writer.open(storageOptions);
     for (const auto& [topic, metadata] : registered) {
         static_cast<void>(topic);
         writer.create_topic(metadata);

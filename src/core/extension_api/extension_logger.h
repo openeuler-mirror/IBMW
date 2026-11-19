@@ -45,14 +45,14 @@ public:
                       static_cast<ExtensionLogger*>(ctx)->fallback_level_.load(std::memory_order_relaxed));
               },
               .log =
-                  [](void* ctx, ibmw_log_level_t level, uint32_t line, const char* file_name, const char* function_name,
-                     const char* log_data, size_t log_data_size) {
+                  [](void* ctx, ibmw_log_level_t level, uint32_t line, const char* fileName, const char* functionName,
+                     const char* logData, size_t logDataSize) {
                       auto* self = static_cast<ExtensionLogger*>(ctx);
                       if (static_cast<uint32_t>(level) < self->fallback_level_.load(std::memory_order_relaxed)) {
                           return;
                       }
-                      ibmw::common::util::SimpleLogger::Log(static_cast<uint32_t>(level), line, file_name,
-                                                            function_name, log_data, log_data_size);
+                      ibmw::common::util::SimpleLogger::Log(static_cast<uint32_t>(level), line, fileName, functionName,
+                                                            logData, logDataSize);
                   },
               .ctx = this}
     {}

@@ -43,26 +43,26 @@ public:
 
     std::string_view Name() const noexcept override { return "local"; }
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
 
     const Options& GetOptions() const { return options_; }
     State GetState() const { return state_.load(); }
 
-    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr) { logger_ptr_ = logger_ptr; }
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr) { logger_ptr_ = loggerPtr; }
     const ibmw::common::util::LoggerWrapper& GetLogger() const { return *logger_ptr_; }
 
-    void SetServiceCatalog(const ServiceCatalog* service_catalog_ptr) noexcept override
+    void SetServiceCatalog(const ServiceCatalog* serviceCatalogPtr) noexcept override
     {
-        service_catalog_ptr_ = service_catalog_ptr;
+        service_catalog_ptr_ = serviceCatalogPtr;
     }
 
-    bool RegisterServiceFunc(const ServiceFuncWrapper& service_func_wrapper) noexcept override;
-    bool RegisterClientFunc(const ClientFuncWrapper& client_func_wrapper) noexcept override;
-    void Call(const std::shared_ptr<ServiceMessageFrame>& client_call_wrapper_ptr) noexcept override;
+    bool RegisterServiceFunc(const ServiceFuncWrapper& serviceFuncWrapper) noexcept override;
+    bool RegisterClientFunc(const ClientFuncWrapper& clientFuncWrapper) noexcept override;
+    void Call(const std::shared_ptr<ServiceMessageFrame>& clientCallWrapperPtr) noexcept override;
 
-    void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& get_executor_func);
+    void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& getExecutorFunc);
 
 private:
     Options options_;
@@ -84,9 +84,9 @@ private:
 
         const ibmw::common::util::LoggerWrapper& GetLogger() const { return *logger_ptr; }
 
-        void OnDirectResult(uint32_t req_id, ibmw::rpc::Status status);
-        void OnSerializedResult(uint32_t cur_req_id, const std::weak_ptr<ServiceMessageFrame>& service_invoke_weak,
-                                const std::string& serialization_type, ibmw::rpc::Status status);
+        void OnDirectResult(uint32_t reqId, ibmw::rpc::Status status);
+        void OnSerializedResult(uint32_t curReqId, const std::weak_ptr<ServiceMessageFrame>& serviceInvokeWeak,
+                                const std::string& serializationType, ibmw::rpc::Status status);
     };
     std::shared_ptr<CallbackContext> cb_ctx_ptr_;
 

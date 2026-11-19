@@ -37,8 +37,8 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
 
-    auto cfg_path = core_.GetConfigurator().GetConfigFilePath();
-    opts_ = LoadBenchOptions(cfg_path);
+    auto cfgPath = core_.GetConfigurator().GetConfigFilePath();
+    opts_ = LoadBenchOptions(cfgPath);
     stats_ = ibmw::common::util::LatencyStats(opts_.label);
     size_t expected = static_cast<size_t>(opts_.duration_sec) * static_cast<size_t>(opts_.hz);
     stats_.Reserve(expected + expected / RESERVE_HEADROOM_DIVISOR + RESERVE_SLACK);
@@ -61,25 +61,25 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
         bool ok = ibmw::transport::OnMessage<ALIAS>(subscriber, [this](const std::shared_ptr<const ALIAS>& msg) { \
             /* Capture recv_ns immediately to keep the gap to the engine */                                       \
             /* delivery instant tight; defer all bookkeeping until after. */                                      \
-            uint64_t recv_ns = ibmw::common::util::MonotonicNs();                                                 \
+            uint64_t recvNs = ibmw::common::util::MonotonicNs();                                                  \
             if (!msg) {                                                                                           \
                 dropped_.fetch_add(1, std::memory_order_relaxed);                                                 \
                 return;                                                                                           \
             }                                                                                                     \
-            uint64_t send_ns = ExtractBenchSendNs(*msg);                                                          \
+            uint64_t sendNs = ExtractBenchSendNs(*msg);                                                           \
             uint32_t seq = ExtractBenchSendSeq(*msg);                                                             \
-            if (send_ns == 0) {                                                                                   \
+            if (sendNs == 0) {                                                                                    \
                 dropped_.fetch_add(1, std::memory_order_relaxed);                                                 \
                 return;                                                                                           \
             }                                                                                                     \
-            uint64_t latency_ns = (recv_ns >= send_ns) ? (recv_ns - send_ns) : 0;                                 \
+            uint64_t latencyNs = (recvNs >= sendNs) ? (recvNs - sendNs) : 0;                                      \
             /* Skip warmup samples to avoid first-publish JIT/COW   */                                            \
             /* penalties skewing the percentile tail.                */                                           \
             if (seq < opts_.warmup_messages)                                                                      \
                 return;                                                                                           \
             {                                                                                                     \
                 std::lock_guard<std::mutex> lk(stats_mu_);                                                        \
-                stats_.Add(latency_ns);                                                                           \
+                stats_.Add(latencyNs);                                                                            \
             }                                                                                                     \
             received_.fetch_add(1, std::memory_order_relaxed);                                                    \
         });                                                                                                       \

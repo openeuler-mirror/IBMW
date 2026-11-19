@@ -48,8 +48,8 @@ public:
 
     /// Rounded up to a power of two and clamped to [1, kMaxShards]. `hash` is
     /// used for shard selection and copied into every shard.
-    explicit ConcurrentHashMap(size_t shard_count = kDefaultShards, const Hash& hash = Hash())
-        : hash_(hash), shard_count_(RoundUpPow2(shard_count))
+    explicit ConcurrentHashMap(size_t shardCount = kDefaultShards, const Hash& hash = Hash())
+        : hash_(hash), shard_count_(RoundUpPow2(shardCount))
     {
         // deque: shards hold a mutex (not movable) and Hash need not be default
         // constructible.

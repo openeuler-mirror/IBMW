@@ -95,8 +95,8 @@ TEST(ExtensionLoaderAbi, InitializesMatchingRuntimeV2AcrossDso)
 {
     auto library = OpenFixture(EXTENSION_RUNTIME_V2_FIXTURE_PATH);
     ASSERT_NE(library, nullptr) << dlerror();
-    const uint32_t engine_inits = InitializationCount(library.get(), "IbmwExtFixtureEngineInitCount");
-    const uint32_t runtime_inits = InitializationCount(library.get(), "IbmwExtFixtureRuntimeInitCount");
+    const uint32_t engineInits = InitializationCount(library.get(), "IbmwExtFixtureEngineInitCount");
+    const uint32_t runtimeInits = InitializationCount(library.get(), "IbmwExtFixtureRuntimeInitCount");
     Engine engine;
     ExtensionBus bus;
     bus.RegisterCorePtr(&engine);
@@ -104,8 +104,8 @@ TEST(ExtensionLoaderAbi, InitializesMatchingRuntimeV2AcrossDso)
     options["items"][0]["name"] = "extension-v2-fixture";
     options["items"][0]["path"] = EXTENSION_RUNTIME_V2_FIXTURE_PATH;
     EXPECT_NO_THROW(bus.Initialize(options));
-    EXPECT_EQ(InitializationCount(library.get(), "IbmwExtFixtureEngineInitCount"), engine_inits);
-    EXPECT_EQ(InitializationCount(library.get(), "IbmwExtFixtureRuntimeInitCount"), runtime_inits + 1);
+    EXPECT_EQ(InitializationCount(library.get(), "IbmwExtFixtureEngineInitCount"), engineInits);
+    EXPECT_EQ(InitializationCount(library.get(), "IbmwExtFixtureRuntimeInitCount"), runtimeInits + 1);
     bus.Shutdown();
 }
 
@@ -197,18 +197,18 @@ TEST(ExtensionLoaderAbi, RejectsWrongSizeBeforeCreate)
 
 TEST(ExtensionLoaderAbi, RejectsSecondLoadAndKeepsFirstExtension)
 {
-    auto second_library = OpenFixture(EXTENSION_LEGACY_FIXTURE_PATH);
-    ASSERT_NE(second_library, nullptr) << dlerror();
+    auto secondLibrary = OpenFixture(EXTENSION_LEGACY_FIXTURE_PATH);
+    ASSERT_NE(secondLibrary, nullptr) << dlerror();
 
     ExtensionLoader loader;
     loader.LoadExtension(EXTENSION_V2_FIXTURE_PATH);
-    auto* first_extension = loader.GetExtension();
-    ASSERT_NE(first_extension, nullptr);
+    auto* firstExtension = loader.GetExtension();
+    ASSERT_NE(firstExtension, nullptr);
 
     EXPECT_THROW(loader.LoadExtension(EXTENSION_LEGACY_FIXTURE_PATH), ibmw::common::util::IbmwException);
-    EXPECT_EQ(loader.GetExtension(), first_extension);
+    EXPECT_EQ(loader.GetExtension(), firstExtension);
     EXPECT_EQ(loader.GetExtension()->Name(), "extension-v2-fixture");
-    EXPECT_EQ(CreateCount(second_library.get()), 0U);
+    EXPECT_EQ(CreateCount(secondLibrary.get()), 0U);
     EXPECT_TRUE(loader.GetDynamicLib().IsLoaded());
     EXPECT_NO_THROW(loader.UnLoadExtension());
     EXPECT_EQ(loader.GetExtension(), nullptr);
@@ -228,9 +228,9 @@ TEST(ExtensionLoaderAbi, DestroyThrowLeaksDsoAndClearsLoaderState)
 
 #if defined(RTLD_NOLOAD)
     dlerror();
-    Library still_mapped(dlopen(EXTENSION_V2_DESTROY_THROWS_FIXTURE_PATH, RTLD_NOW | RTLD_LOCAL | RTLD_NOLOAD));
-    ASSERT_NE(still_mapped, nullptr) << dlerror();
-    EXPECT_EQ(CreateCount(still_mapped.get()), creates + 1);
+    Library stillMapped(dlopen(EXTENSION_V2_DESTROY_THROWS_FIXTURE_PATH, RTLD_NOW | RTLD_LOCAL | RTLD_NOLOAD));
+    ASSERT_NE(stillMapped, nullptr) << dlerror();
+    EXPECT_EQ(CreateCount(stillMapped.get()), creates + 1);
 #endif
 }
 
@@ -238,15 +238,15 @@ TEST(ExtensionLoaderAbi, DestroyThrowLeaksDsoAndClearsLoaderState)
 // explicit paths and bare names resolved through the loader search path.
 TEST(DynamicLibPath, ResolvesFullPathWithoutThrowing)
 {
-    ibmw::common::util::DynamicLib by_path;
-    ASSERT_TRUE(by_path.Load(EXTENSION_V2_FIXTURE_PATH));
-    EXPECT_EQ(by_path.GetLibFullPath(), std::filesystem::canonical(EXTENSION_V2_FIXTURE_PATH).string());
+    ibmw::common::util::DynamicLib byPath;
+    ASSERT_TRUE(byPath.Load(EXTENSION_V2_FIXTURE_PATH));
+    EXPECT_EQ(byPath.GetLibFullPath(), std::filesystem::canonical(EXTENSION_V2_FIXTURE_PATH).string());
 
 #if defined(__GLIBC__) // soname of a library resolved through the search path
-    ibmw::common::util::DynamicLib by_name;
-    ASSERT_TRUE(by_name.Load("libm.so.6"));
-    EXPECT_TRUE(std::filesystem::path(by_name.GetLibFullPath()).is_absolute()) << by_name.GetLibFullPath();
-    EXPECT_TRUE(std::filesystem::exists(by_name.GetLibFullPath())) << by_name.GetLibFullPath();
+    ibmw::common::util::DynamicLib byName;
+    ASSERT_TRUE(byName.Load("libm.so.6"));
+    EXPECT_TRUE(std::filesystem::path(byName.GetLibFullPath()).is_absolute()) << byName.GetLibFullPath();
+    EXPECT_TRUE(std::filesystem::exists(byName.GetLibFullPath())) << byName.GetLibFullPath();
 #endif
 }
 
@@ -256,8 +256,8 @@ TEST(ExtensionBusLifecycle, NameMismatchDestroysLoadedExtension)
 {
     auto library = OpenFixture(EXTENSION_V2_FIXTURE_PATH);
     ASSERT_NE(library, nullptr) << dlerror();
-    const uint32_t created_before = CreateCount(library.get());
-    const uint32_t destroyed_before = InitializationCount(library.get(), "IbmwExtFixtureDestroyCount");
+    const uint32_t createdBefore = CreateCount(library.get());
+    const uint32_t destroyedBefore = InitializationCount(library.get(), "IbmwExtFixtureDestroyCount");
 
     Engine engine;
     ExtensionBus bus;
@@ -267,14 +267,14 @@ TEST(ExtensionBusLifecycle, NameMismatchDestroysLoadedExtension)
     options["items"][0]["path"] = EXTENSION_V2_FIXTURE_PATH;
     EXPECT_ANY_THROW(bus.Initialize(options));
 
-    EXPECT_EQ(CreateCount(library.get()), created_before + 1U);
-    EXPECT_EQ(InitializationCount(library.get(), "IbmwExtFixtureDestroyCount"), destroyed_before + 1U);
+    EXPECT_EQ(CreateCount(library.get()), createdBefore + 1U);
+    EXPECT_EQ(InitializationCount(library.get(), "IbmwExtFixtureDestroyCount"), destroyedBefore + 1U);
     bus.Shutdown();
 }
 
 class CountingExtension final : public ibmw::EngineExtensionBase {
 public:
-    CountingExtension(std::string name, bool init_ok) : name_(std::move(name)), init_ok_(init_ok) {}
+    CountingExtension(std::string name, bool initOk) : name_(std::move(name)), init_ok_(initOk) {}
     std::string_view Name() const noexcept override { return name_; }
     bool Initialize(Engine*) noexcept override { return init_ok_; }
     void Shutdown() noexcept override { ++shutdown_count; }

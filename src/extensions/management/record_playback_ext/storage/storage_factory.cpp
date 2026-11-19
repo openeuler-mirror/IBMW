@@ -51,30 +51,30 @@ void EnsureBuiltinPlugins()
 
 } // namespace
 
-void RegisterStoragePlugin(std::string storage_id, StoragePluginFactory factory)
+void RegisterStoragePlugin(std::string storageId, StoragePluginFactory factory)
 {
     EnsureBuiltinPlugins();
-    MW_ASSERT(!storage_id.empty(), "Storage Plugin ID cannot be empty.");
-    MW_ASSERT(factory, "Storage Plugin '{}' has no factory.", storage_id);
+    MW_ASSERT(!storageId.empty(), "Storage Plugin ID cannot be empty.");
+    MW_ASSERT(factory, "Storage Plugin '{}' has no factory.", storageId);
     auto& registry = Registry();
     std::lock_guard lock(registry.mutex);
-    MW_ASSERT(registry.factories.emplace(storage_id, std::move(factory)).second,
-              "Storage Plugin '{}' is already registered.", storage_id);
+    MW_ASSERT(registry.factories.emplace(storageId, std::move(factory)).second,
+              "Storage Plugin '{}' is already registered.", storageId);
 }
 
-std::unique_ptr<Storage> CreateStorage(std::string_view storage_id)
+std::unique_ptr<Storage> CreateStorage(std::string_view storageId)
 {
     EnsureBuiltinPlugins();
     auto& registry = Registry();
     StoragePluginFactory factory;
     {
         std::lock_guard lock(registry.mutex);
-        const auto found = registry.factories.find(std::string(storage_id));
-        MW_ASSERT(found != registry.factories.end(), "Unknown Storage Plugin '{}'.", storage_id);
+        const auto found = registry.factories.find(std::string(storageId));
+        MW_ASSERT(found != registry.factories.end(), "Unknown Storage Plugin '{}'.", storageId);
         factory = found->second;
     }
     auto storage = factory();
-    MW_ASSERT(storage != nullptr, "Storage Plugin '{}' returned a null writer.", storage_id);
+    MW_ASSERT(storage != nullptr, "Storage Plugin '{}' returned a null writer.", storageId);
     return storage;
 }
 
@@ -85,9 +85,9 @@ std::vector<std::string> AvailableStoragePlugins()
     std::lock_guard lock(registry.mutex);
     std::vector<std::string> result;
     result.reserve(registry.factories.size());
-    for (const auto& [storage_id, factory] : registry.factories) {
+    for (const auto& [storageId, factory] : registry.factories) {
         static_cast<void>(factory);
-        result.emplace_back(storage_id);
+        result.emplace_back(storageId);
     }
     return result;
 }

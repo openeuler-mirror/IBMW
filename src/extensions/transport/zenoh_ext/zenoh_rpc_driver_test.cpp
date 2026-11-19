@@ -55,9 +55,9 @@ const ibmw_type_support_base_t* JsonIntTypeSupport()
         .move = [](void*, void* from, void* to) { *static_cast<int*>(to) = *static_cast<int*>(from); },
         .serialize =
             [](void*, ibmw_string_view_t, const void* msg, const ibmw_buffer_array_allocator_t* allocator,
-               ibmw_buffer_array_t* buffer_array) {
+               ibmw_buffer_array_t* bufferArray) {
                 const std::string text = std::to_string(*static_cast<const int*>(msg));
-                auto buf = allocator->allocate(allocator->ctx, buffer_array, text.size());
+                auto buf = allocator->allocate(allocator->ctx, bufferArray, text.size());
                 if (buf.data == nullptr) {
                     return false;
                 }
@@ -97,9 +97,9 @@ const ibmw_type_support_base_t* JsonBlobTypeSupport()
                    void* to) { *static_cast<std::string*>(to) = std::move(*static_cast<std::string*>(from)); },
         .serialize =
             [](void*, ibmw_string_view_t, const void* msg, const ibmw_buffer_array_allocator_t* allocator,
-               ibmw_buffer_array_t* buffer_array) {
+               ibmw_buffer_array_t* bufferArray) {
                 const auto& text = *static_cast<const std::string*>(msg);
-                auto buf = allocator->allocate(allocator->ctx, buffer_array, text.size());
+                auto buf = allocator->allocate(allocator->ctx, bufferArray, text.size());
                 if (buf.data == nullptr) {
                     return false;
                 }
@@ -133,9 +133,9 @@ std::vector<char> Frame(const std::string& fields, const std::string& body)
 {
     const std::string data = std::string(1, '\4') + "json" + fields + body;
     std::vector<char> out(4 + data.size());
-    common::util::BufferOperator buf_oper(out.data(), out.size());
-    buf_oper.SetUint32(static_cast<uint32_t>(data.size()));
-    buf_oper.SetBuffer(data.data(), data.size());
+    common::util::BufferOperator bufOper(out.data(), out.size());
+    bufOper.SetUint32(static_cast<uint32_t>(data.size()));
+    bufOper.SetBuffer(data.data(), data.size());
     return out;
 }
 
@@ -218,9 +218,9 @@ protected:
                 z_owned_slice_t slice;
                 z_bytes_to_slice(z_sample_payload(sample), &slice);
                 const z_loaned_shm_t* shm = nullptr;
-                const bool is_shm = z_bytes_to_loaned_shm(z_sample_payload(sample), &shm) == Z_OK;
+                const bool isShm = z_bytes_to_loaned_shm(z_sample_payload(sample), &shm) == Z_OK;
                 std::lock_guard lock(mutex_);
-                shm_.push_back(is_shm);
+                shm_.push_back(isShm);
                 seen_.emplace_back(std::string(z_string_data(z_loan(key)), z_string_len(z_loan(key))),
                                    std::string(reinterpret_cast<const char*>(z_slice_data(z_loan(slice))),
                                                z_slice_len(z_loan(slice))));
@@ -244,11 +244,11 @@ protected:
     static void ExpectFrame(const std::string& payload, size_t size, char last)
     {
         ASSERT_GE(payload.size(), 4u);
-        const uint32_t frame_len = common::util::GetUint32FromBuf(payload.data());
-        EXPECT_GT(frame_len, size);
-        EXPECT_LT(frame_len, size + 256);
-        ASSERT_LE(4 + size_t{frame_len}, payload.size());
-        EXPECT_EQ(payload[4 + frame_len - 1], last);
+        const uint32_t frameLen = common::util::GetUint32FromBuf(payload.data());
+        EXPECT_GT(frameLen, size);
+        EXPECT_LT(frameLen, size + 256);
+        ASSERT_LE(4 + size_t{frameLen}, payload.size());
+        EXPECT_EQ(payload[4 + frameLen - 1], last);
     }
 
     // Answers a call. The frame's callback holds the frame: it is released first.
@@ -360,14 +360,14 @@ TEST_F(ZenohRpcDriverTest, ClientCompletesCallOnlyWithAnswerOnItsKey)
     // [len][u8 "json"][u8 pattern][req id]...: the id follows the pattern.
     const auto seen = WaitSeen(1);
     ASSERT_EQ(seen.size(), 1u);
-    const std::string req_id = seen[0].second.substr(4 + 1 + 4 + 1 + a.size(), 4);
+    const std::string reqId = seen[0].second.substr(4 + 1 + 4 + 1 + a.size(), 4);
     const std::string ok(4, '\0');
 
-    Put("rsp/" + b, Frame(req_id + ok, "99"));
+    Put("rsp/" + b, Frame(reqId + ok, "99"));
     std::this_thread::sleep_for(100ms);
     EXPECT_TRUE(completed().empty());
 
-    Put("rsp/" + a, Frame(req_id + ok, "5"));
+    Put("rsp/" + a, Frame(reqId + ok, "5"));
     const auto deadline = std::chrono::steady_clock::now() + 5s;
     while (completed().empty() && std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(5ms);
@@ -414,9 +414,9 @@ TEST_F(ZenohRpcDriverTest, RefusedServerIsNotServed)
 {
     auto& driver = NewDriver();
     std::atomic<int> served = 0;
-    auto refused_info = infos_[0];
-    refused_info.rsp_type_support_ref = ibmw::util::TypeSupportRef(UnnamedTypeSupport());
-    const runtime::core::service::ServiceFuncWrapper refused{.info = refused_info,
+    auto refusedInfo = infos_[0];
+    refusedInfo.rsp_type_support_ref = ibmw::util::TypeSupportRef(UnnamedTypeSupport());
+    const runtime::core::service::ServiceFuncWrapper refused{.info = refusedInfo,
                                                              .service_func = [&](const auto& frame) {
                                                                  served += 100;
                                                                  Answer(frame);
@@ -449,10 +449,10 @@ TEST_F(ZenohRpcDriverTest, RefusedDuplicateKeepsTheFirstServer)
                                                                  Answer(frame);
                                                              }};
     ASSERT_TRUE(driver.RegisterServiceFunc(service));
-    auto refused_info = infos_[0];
-    refused_info.module_name = "other";
-    refused_info.rsp_type_support_ref = ibmw::util::TypeSupportRef(UnnamedTypeSupport());
-    EXPECT_FALSE(driver.RegisterServiceFunc({.info = refused_info, .service_func = [](const auto&) {}}));
+    auto refusedInfo = infos_[0];
+    refusedInfo.module_name = "other";
+    refusedInfo.rsp_type_support_ref = ibmw::util::TypeSupportRef(UnnamedTypeSupport());
+    EXPECT_FALSE(driver.RegisterServiceFunc({.info = refusedInfo, .service_func = [](const auto&) {}}));
     const std::string a = Pattern("/test/a");
     ASSERT_NO_FATAL_FAILURE(PeerPublishes({"req/" + a}));
     Watch("rsp/" + a);
@@ -527,8 +527,8 @@ TEST_F(ZenohRpcDriverTest, ClientsOfOneFunctionShareItsAnswers)
     ASSERT_EQ(seen.size(), 2u);
     for (int i = 0; i < 2; ++i) {
         // [len][u8 "json"][u8 pattern][req id]...: the id follows the pattern.
-        const std::string req_id = seen[i].second.substr(4 + 1 + 4 + 1 + a.size(), 4);
-        Put("rsp/" + a, Frame(req_id + std::string(4, '\0'), std::to_string(5 + i)));
+        const std::string reqId = seen[i].second.substr(4 + 1 + 4 + 1 + a.size(), 4);
+        Put("rsp/" + a, Frame(reqId + std::string(4, '\0'), std::to_string(5 + i)));
     }
     const auto deadline = std::chrono::steady_clock::now() + 5s;
     auto done = [&] {
@@ -617,11 +617,11 @@ TEST_F(ZenohRpcDriverTest, ServerRefusesAnAnswerTooLongForItsFrame)
     const auto seen = WaitSeen(0);
     ASSERT_EQ(seen.size(), 1u); // only the refusal
     // [u32 len = 13][u8 4]["json"][u32 req id][u32 code]
-    const std::string& answer_frame = seen[0].second;
-    ASSERT_EQ(answer_frame.size(), 4u + 1 + 4 + 4 + 4);
-    EXPECT_EQ(common::util::GetUint32FromBuf(answer_frame.data()), 13u);
-    EXPECT_EQ(answer_frame.substr(4 + 1 + 4, 4), std::string(3, '\0') + '\1');
-    EXPECT_EQ(common::util::GetUint32FromBuf(answer_frame.data() + 4 + 1 + 4 + 4),
+    const std::string& answerFrame = seen[0].second;
+    ASSERT_EQ(answerFrame.size(), 4u + 1 + 4 + 4 + 4);
+    EXPECT_EQ(common::util::GetUint32FromBuf(answerFrame.data()), 13u);
+    EXPECT_EQ(answerFrame.substr(4 + 1 + 4, 4), std::string(3, '\0') + '\1');
+    EXPECT_EQ(common::util::GetUint32FromBuf(answerFrame.data() + 4 + 1 + 4 + 4),
               uint32_t{IBMW_RPC_STATUS_SVR_SERIALIZATION_FAILED});
 }
 
@@ -892,8 +892,8 @@ TEST_F(ZenohRpcDriverTest, ClientCachedRequestInSeveralBuffersIsCopiedWhole)
     const auto seen = WaitSeen(1);
     ASSERT_EQ(seen.size(), 1u);
     ExpectFrame(seen[0].second, 600, 'z');
-    const uint32_t frame_len = common::util::GetUint32FromBuf(seen[0].second.data());
-    EXPECT_EQ(seen[0].second.substr(4 + frame_len - 600, 600), *req);
+    const uint32_t frameLen = common::util::GetUint32FromBuf(seen[0].second.data());
+    EXPECT_EQ(seen[0].second.substr(4 + frameLen - 600, 600), *req);
     std::lock_guard lock(mutex_);
     EXPECT_TRUE(shm_[0]);
 }
@@ -984,8 +984,8 @@ TEST_F(ZenohRpcDriverTest, ServerCachedAnswerInSeveralBuffersIsCopiedWhole)
     const auto seen = WaitSeen(1);
     ASSERT_EQ(seen.size(), 1u);
     ExpectFrame(seen[0].second, 600, 'w');
-    const uint32_t frame_len = common::util::GetUint32FromBuf(seen[0].second.data());
-    EXPECT_EQ(seen[0].second.substr(4 + frame_len - 600, 600), *answer);
+    const uint32_t frameLen = common::util::GetUint32FromBuf(seen[0].second.data());
+    EXPECT_EQ(seen[0].second.substr(4 + frameLen - 600, 600), *answer);
     std::lock_guard lock(mutex_);
     EXPECT_TRUE(shm_[0]);
 }

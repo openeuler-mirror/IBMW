@@ -263,8 +263,7 @@ public:
     static SubscriptionReporterState* Subscription(IoxSubscriptionState* subscription) noexcept;
     static const DirectPublisherOps* DirectOps(const IoxPublisher* publisher) noexcept;
     static bool PreparePublisherInstall(IoxPublisher* publisher) noexcept;
-    static void InstallPublisher(IoxPublisher* publisher,
-                                 std::unique_ptr<const DirectPublisherOps> direct_ops) noexcept;
+    static void InstallPublisher(IoxPublisher* publisher, std::unique_ptr<const DirectPublisherOps> directOps) noexcept;
 };
 
 template <bool Reported>

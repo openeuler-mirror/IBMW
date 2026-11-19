@@ -144,7 +144,7 @@ TEST(ShmPolicyTest, BlockingRequiresBothSides)
     PublisherOptions po;
     po.pools = {{64, 32}};
     Publisher discarding(url, po);
-    Subscriber blocking_sub(url, SubscriberOptions{2, QueueFullPolicy::kBlockProducer, 4});
+    Subscriber blockingSub(url, SubscriberOptions{2, QueueFullPolicy::kBlockProducer, 4});
     ASSERT_TRUE(WaitFor([&] { return discarding.HasSubscribers(); }));
     auto t0 = std::chrono::steady_clock::now();
     for (uint64_t s = 1; s <= 10; ++s) {
@@ -155,7 +155,7 @@ TEST(ShmPolicyTest, BlockingRequiresBothSides)
 
     auto url2 = UniqueUrl("po04b");
     Publisher waiting(url2, Lossless());
-    Subscriber discard_sub(url2, SubscriberOptions{2, QueueFullPolicy::kDiscardOldest, 4});
+    Subscriber discardSub(url2, SubscriberOptions{2, QueueFullPolicy::kDiscardOldest, 4});
     ASSERT_TRUE(WaitFor([&] { return waiting.HasSubscribers(); }));
     for (uint64_t s = 1; s <= 10; ++s) {
         PublishSeq(waiting, s);

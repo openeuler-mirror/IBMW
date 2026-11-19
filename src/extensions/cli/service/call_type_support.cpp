@@ -64,7 +64,7 @@ nlohmann::json RequestJson(const YAML::Node& node, size_t depth = 0)
     }
     bool boolean;
     int64_t integer;
-    uint64_t unsigned_integer;
+    uint64_t unsignedInteger;
     double number;
     if (YAML::convert<bool>::decode(node, boolean)) {
         return boolean;
@@ -72,8 +72,8 @@ nlohmann::json RequestJson(const YAML::Node& node, size_t depth = 0)
     if (YAML::convert<int64_t>::decode(node, integer)) {
         return integer;
     }
-    if (YAML::convert<uint64_t>::decode(node, unsigned_integer)) {
-        return unsigned_integer;
+    if (YAML::convert<uint64_t>::decode(node, unsignedInteger)) {
+        return unsignedInteger;
     }
     if (YAML::convert<double>::decode(node, number)) {
         if (!std::isfinite(number)) {
@@ -141,9 +141,9 @@ CallTypes LoadCallTypes(const CallOptions& options)
             throw std::invalid_argument(
                 "Type must be 'request_type -> response_type'; native pkg/srv/Type requires --ros2.");
         }
-        const auto request_name = Trim(options.type.substr(0, arrow));
-        const auto response_name = Trim(options.type.substr(arrow + 2));
-        if (request_name.empty() || response_name.empty()) {
+        const auto requestName = Trim(options.type.substr(0, arrow));
+        const auto responseName = Trim(options.type.substr(arrow + 2));
+        if (requestName.empty() || responseName.empty()) {
             throw std::invalid_argument("Both request and response types are required.");
         }
         if (options.packages.empty()) {
@@ -157,7 +157,7 @@ CallTypes LoadCallTypes(const CallOptions& options)
                 ibmw::util::TypeSupportRef type(entry);
                 const std::string name(type.TypeName());
                 // Only the requested pair can make this call ambiguous.
-                if (name != request_name && name != response_name) {
+                if (name != requestName && name != responseName) {
                     continue;
                 }
                 const auto [it, inserted] = types.emplace(name, type);
@@ -175,8 +175,8 @@ CallTypes LoadCallTypes(const CallOptions& options)
             }
             return it->second;
         };
-        out.request = find(request_name);
-        out.response = find(response_name);
+        out.request = find(requestName);
+        out.response = find(responseName);
         if (options.backend == "dds") {
             for (const auto type : {out.request, out.response}) {
                 if (!(type.TypeName().starts_with("dds:") || type.TypeName().starts_with("ros2:")) ||

@@ -37,9 +37,9 @@ RecordTopicSelector::RecordTopicSelector(Options options) : options_(std::move(o
 std::set<std::string> RecordTopicSelector::Select(const CaptureGraph& graph) const
 {
     std::set<std::string> result(options_.explicit_topics.begin(), options_.explicit_topics.end());
-    const std::regex include_pattern(options_.regex.empty() ? "a^" : options_.regex);
-    const std::regex exclude_pattern(options_.exclude_regex.empty() ? "a^" : options_.exclude_regex);
-    const std::set<std::string> explicit_topics(options_.explicit_topics.begin(), options_.explicit_topics.end());
+    const std::regex includePattern(options_.regex.empty() ? "a^" : options_.regex);
+    const std::regex excludePattern(options_.exclude_regex.empty() ? "a^" : options_.exclude_regex);
+    const std::set<std::string> explicitTopics(options_.explicit_topics.begin(), options_.explicit_topics.end());
 
     for (const auto& topic : graph.Topics()) {
         const auto advertisements = graph.Find(topic);
@@ -48,9 +48,9 @@ std::set<std::string> RecordTopicSelector::Select(const CaptureGraph& graph) con
         const bool hidden =
             !advertisements.empty() && std::all_of(advertisements.begin(), advertisements.end(),
                                                    [](const auto& advertisement) { return advertisement.hidden; });
-        const bool selected_by_pattern =
-            options_.all || (!options_.regex.empty() && std::regex_search(topic, include_pattern));
-        if (!selected_by_pattern) {
+        const bool selectedByPattern =
+            options_.all || (!options_.regex.empty() && std::regex_search(topic, includePattern));
+        if (!selectedByPattern) {
             continue;
         }
         if (hidden && !options_.include_hidden_topics) {
@@ -63,7 +63,7 @@ std::set<std::string> RecordTopicSelector::Select(const CaptureGraph& graph) con
     }
 
     for (auto it = result.begin(); it != result.end();) {
-        if (!options_.exclude_regex.empty() && std::regex_search(*it, exclude_pattern)) {
+        if (!options_.exclude_regex.empty() && std::regex_search(*it, excludePattern)) {
             it = result.erase(it);
             continue;
         }
@@ -79,7 +79,7 @@ std::set<std::string> RecordTopicSelector::Select(const CaptureGraph& graph) con
         // Explicit topic names are authoritative even when hidden or not yet
         // advertised; discovery can attach them later unless leaf topics were
         // explicitly disabled.
-        if (explicit_topics.contains(*it)) {
+        if (explicitTopics.contains(*it)) {
             ++it;
             continue;
         }

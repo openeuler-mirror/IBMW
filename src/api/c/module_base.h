@@ -99,7 +99,7 @@ typedef struct {
      * Input 2: Driver slot id
      * Input 3: Driver pointer
      */
-    void (*set_driver_slot)(void* ctx, ibmw_driver_slot_t slot_id, void* driver_ptr);
+    void (*set_driver_slot)(void* ctx, ibmw_driver_slot_t slotId, void* driverPtr);
 
     /// Implement pointer
     void* ctx;

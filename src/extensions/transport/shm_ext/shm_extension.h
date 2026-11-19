@@ -50,7 +50,7 @@ public:
 
     std::string_view Name() const noexcept override { return "shm_extension"; }
 
-    bool OnInit(runtime::core::Engine* core_ptr) override;
+    bool OnInit(runtime::core::Engine* corePtr) override;
     void OnShutdown() override;
 
 private:
@@ -70,7 +70,7 @@ IBMW_SHM_EXPORT ShmBusOptions MakeShmBusOptions(const ShmExtension::Options& opt
 // driver_name: the built-in local transport, or a configured extension named
 // "<driver_name>_extension" (e.g. iceoryx_extension for "iceoryx"; net_extension
 // for tcp, udp and http); empty if nobody does.
-IBMW_SHM_EXPORT std::string FindDriverNameConflict(std::string_view driver_name,
-                                                   const std::vector<std::string>& extension_names);
+IBMW_SHM_EXPORT std::string FindDriverNameConflict(std::string_view driverName,
+                                                   const std::vector<std::string>& extensionNames);
 
 } // namespace ibmw::extensions::shm_extension

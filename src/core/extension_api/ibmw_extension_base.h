@@ -39,7 +39,7 @@ public:
 
     virtual std::string_view Name() const noexcept = 0;
 
-    virtual bool Initialize(runtime::core::Engine* core_ptr) noexcept = 0;
+    virtual bool Initialize(runtime::core::Engine* corePtr) noexcept = 0;
     virtual void Shutdown() noexcept = 0;
 
     // New extensions can opt into the narrow extension-facing runtime contract.

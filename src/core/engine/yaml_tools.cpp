@@ -48,71 +48,71 @@ size_t LevenshteinDistance(const std::string& s1, const std::string& s2)
 
 std::string FindClosestMatch(const YAML::Node& node, const std::string& target)
 {
-    std::string closest_match;
-    size_t min_distance = 4;
+    std::string closestMatch;
+    size_t minDistance = 4;
 
     for (YAML::const_iterator it = node.begin(); it != node.end(); ++it) {
         const std::string& key = it->first.as<std::string>();
         size_t distance = LevenshteinDistance(key, target);
-        if (distance < min_distance) {
-            min_distance = distance;
-            closest_match = key;
+        if (distance < minDistance) {
+            minDistance = distance;
+            closestMatch = key;
         }
     }
-    return closest_match;
+    return closestMatch;
 }
 
-std::string CheckYamlNodes(YAML::Node standard_node, YAML::Node checked_node, const std::string& path, uint32_t level)
+std::string CheckYamlNodes(YAML::Node standardNode, YAML::Node checkedNode, const std::string& path, uint32_t level)
 {
     std::stringstream msg;
 
-    if (!checked_node) {
+    if (!checkedNode) {
         return msg.str();
     }
 
-    if (!standard_node) {
+    if (!standardNode) {
         msg << "- Unused options: '" << path << "'" << std::endl;
         return msg.str();
     }
 
     // avoid yaml node recursion depth
-    constexpr uint32_t MAX_CHECK_DEPTH = 20;
-    if (level >= MAX_CHECK_DEPTH) {
+    constexpr uint32_t maxCheckDepth = 20;
+    if (level >= maxCheckDepth) {
         return msg.str();
     }
 
-    switch (checked_node.Type()) {
+    switch (checkedNode.Type()) {
         case YAML::NodeType::Sequence:
-            if (!standard_node.IsSequence()) {
+            if (!standardNode.IsSequence()) {
                 msg << "- Unused options: '" << path << "'" << std::endl;
             } else {
-                for (size_t i = 0; i < checked_node.size(); ++i) {
-                    if (i >= standard_node.size()) {
-                        msg << "- Unused options: '" << path << "[" << checked_node[i] << "]'" << std::endl;
+                for (size_t i = 0; i < checkedNode.size(); ++i) {
+                    if (i >= standardNode.size()) {
+                        msg << "- Unused options: '" << path << "[" << checkedNode[i] << "]'" << std::endl;
                     } else {
-                        msg << CheckYamlNodes(standard_node[i], checked_node[i], path + "[" + std::to_string(i) + "]",
+                        msg << CheckYamlNodes(standardNode[i], checkedNode[i], path + "[" + std::to_string(i) + "]",
                                               level + 1);
                     }
                 }
             }
             break;
         case YAML::NodeType::Map:
-            if (!standard_node.IsMap()) {
+            if (!standardNode.IsMap()) {
                 msg << "ConfigurationName Warning: '" << path << "'" << std::endl;
             } else {
-                for (YAML::const_iterator it = checked_node.begin(); it != checked_node.end(); ++it) {
+                for (YAML::const_iterator it = checkedNode.begin(); it != checkedNode.end(); ++it) {
                     const std::string& key = it->first.as<std::string>();
-                    if (!standard_node[key]) {
+                    if (!standardNode[key]) {
                         msg << "- Unused options: '" << path << "." << key << "'!";
 
-                        std::string closest_match = FindClosestMatch(standard_node, key);
-                        if (!closest_match.empty()) {
-                            msg << " Did you mean: '" << path << "." << closest_match << "'?" << std::endl;
+                        std::string closestMatch = FindClosestMatch(standardNode, key);
+                        if (!closestMatch.empty()) {
+                            msg << " Did you mean: '" << path << "." << closestMatch << "'?" << std::endl;
                         } else {
                             msg << std::endl;
                         }
                     } else {
-                        msg << CheckYamlNodes(standard_node[key], checked_node[key], path + "." + key, level + 1);
+                        msg << CheckYamlNodes(standardNode[key], checkedNode[key], path + "." + key, level + 1);
                     }
                 }
             }

@@ -67,12 +67,12 @@ public:
     // Takes ownership of the Paho message and topic buffer and frees them on
     // every path (TRANS-010), including drops, unknown topics, exceptions and
     // tasks discarded by the executor.
-    void HandleServerMsg(std::string_view topic, char* topic_raw, MQTTAsync_message* message) const noexcept
+    void HandleServerMsg(std::string_view topic, char* topicRaw, MQTTAsync_message* message) const noexcept
     {
         // One in-flight count per message, released after the Paho buffers.
         // Pairs with Shutdown(): either the flag is seen here or the count there.
         InflightGuard guard(state_);
-        PahoMessage owned(message, topic_raw);
+        PahoMessage owned(message, topicRaw);
         if (state_->shutdown.load()) [[unlikely]] {
             return;
         }
@@ -80,15 +80,15 @@ public:
         try {
             MW_TRACE("Mqtt recv msg, topic: {}", topic);
 
-            auto find_topic_itr = msg_handle_map_.find(topic);
-            if (find_topic_itr == msg_handle_map_.end()) [[unlikely]] {
+            auto findTopicItr = msg_handle_map_.find(topic);
+            if (findTopicItr == msg_handle_map_.end()) [[unlikely]] {
                 MW_WARN_INTERVAL(1000, "Unregisted topic: {}", topic);
                 return;
             }
 
             if (executor_) {
                 executor_.Dispatch(
-                    [guard = std::move(guard), handler = find_topic_itr->second, owned = std::move(owned)]() mutable {
+                    [guard = std::move(guard), handler = findTopicItr->second, owned = std::move(owned)]() mutable {
                         // Queued behind a shutdown: the handler's owner may be gone.
                         if (guard.State()->shutdown.load(std::memory_order_acquire)) [[unlikely]] {
                             return;
@@ -99,7 +99,7 @@ public:
                 return;
             }
             RunningOnThisThread running(state_);
-            RunHandler(find_topic_itr->second, owned.message);
+            RunHandler(findTopicItr->second, owned.message);
         } catch (const std::exception& e) {
             // The topic buffer may already be released with a failed task.
             MW_ERROR("Handle msg failed, exception info: {}", e.what());
@@ -128,26 +128,26 @@ public:
         if (state_->active.load() <= idle) {
             return;
         }
-        auto next_warn = std::chrono::steady_clock::now() + kSlowShutdownWarn;
+        auto nextWarn = std::chrono::steady_clock::now() + kSlowShutdownWarn;
         while (state_->active.load(std::memory_order_acquire) > idle) {
-            if (std::chrono::steady_clock::now() >= next_warn) {
+            if (std::chrono::steady_clock::now() >= nextWarn) {
                 MW_WARN("Mqtt msg catalog shutdown is waiting for {} message handler(s).",
                         state_->active.load(std::memory_order_relaxed) - idle);
-                next_warn += kSlowShutdownWarn;
+                nextWarn += kSlowShutdownWarn;
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     }
 
-    void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& get_executor_func)
+    void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& getExecutorFunc)
     {
-        get_executor_func_ = get_executor_func;
+        get_executor_func_ = getExecutorFunc;
     }
 
-    void InitExecutor(std::string_view executor_name)
+    void InitExecutor(std::string_view executorName)
     {
-        executor_ = get_executor_func_(executor_name);
-        MW_REQUIRE(executor_, "Can not get executor {}.", executor_name);
+        executor_ = get_executor_func_(executorName);
+        MW_REQUIRE(executor_, "Can not get executor {}.", executorName);
     }
 
 private:

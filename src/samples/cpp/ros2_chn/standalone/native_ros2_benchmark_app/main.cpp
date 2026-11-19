@@ -108,7 +108,7 @@ bool ParseArgs(int argc, char** argv, Options* options)
 {
     for (int ii = 1; ii < argc; ++ii) {
         std::string arg = argv[ii];
-        auto require_value = [&](const char* name) -> const char* {
+        auto requireValue = [&](const char* name) -> const char* {
             if (ii + 1 >= argc) {
                 std::cerr << "Missing value for " << name << "\n";
                 return nullptr;
@@ -117,44 +117,44 @@ bool ParseArgs(int argc, char** argv, Options* options)
         };
 
         if (arg == "--role") {
-            const char* value = require_value("--role");
+            const char* value = requireValue("--role");
             if (value == nullptr) {
                 return false;
             }
             options->role = value;
         } else if (arg == "--executor") {
-            const char* value = require_value("--executor");
+            const char* value = requireValue("--executor");
             if (value == nullptr) {
                 return false;
             }
             options->executor = value;
         } else if (arg == "--threads") {
-            const char* value = require_value("--threads");
+            const char* value = requireValue("--threads");
             if (value == nullptr || !ParseUint(value, &options->threads)) {
                 return false;
             }
         } else if (arg == "--msg-size") {
-            const char* value = require_value("--msg-size");
+            const char* value = requireValue("--msg-size");
             if (value == nullptr || !ParseUint(value, &options->msg_size)) {
                 return false;
             }
         } else if (arg == "--msg-count") {
-            const char* value = require_value("--msg-count");
+            const char* value = requireValue("--msg-count");
             if (value == nullptr || !ParseUint(value, &options->msg_count)) {
                 return false;
             }
         } else if (arg == "--frequency") {
-            const char* value = require_value("--frequency");
+            const char* value = requireValue("--frequency");
             if (value == nullptr || !ParseUint(value, &options->frequency)) {
                 return false;
             }
         } else if (arg == "--warmup-count") {
-            const char* value = require_value("--warmup-count");
+            const char* value = requireValue("--warmup-count");
             if (value == nullptr || !ParseUint(value, &options->warmup_count)) {
                 return false;
             }
         } else if (arg == "--reliability") {
-            const char* value = require_value("--reliability");
+            const char* value = requireValue("--reliability");
             if (value == nullptr) {
                 return false;
             }
@@ -164,35 +164,35 @@ bool ParseArgs(int argc, char** argv, Options* options)
                 return false;
             }
         } else if (arg == "--topic") {
-            const char* value = require_value("--topic");
+            const char* value = requireValue("--topic");
             if (value == nullptr) {
                 return false;
             }
             options->topic = value;
         } else if (arg == "--label") {
-            const char* value = require_value("--label");
+            const char* value = requireValue("--label");
             if (value == nullptr) {
                 return false;
             }
             options->label = value;
         } else if (arg == "--csv-path") {
-            const char* value = require_value("--csv-path");
+            const char* value = requireValue("--csv-path");
             if (value == nullptr) {
                 return false;
             }
             options->csv_path = value;
         } else if (arg == "--wait-after-send-ms") {
-            const char* value = require_value("--wait-after-send-ms");
+            const char* value = requireValue("--wait-after-send-ms");
             if (value == nullptr || !ParseUint(value, &options->wait_after_send_ms)) {
                 return false;
             }
         } else if (arg == "--wait-for-match-ms") {
-            const char* value = require_value("--wait-for-match-ms");
+            const char* value = requireValue("--wait-for-match-ms");
             if (value == nullptr || !ParseUint(value, &options->wait_for_match_ms)) {
                 return false;
             }
         } else if (arg == "--listen-ms") {
-            const char* value = require_value("--listen-ms");
+            const char* value = requireValue("--listen-ms");
             if (value == nullptr || !ParseUint(value, &options->listen_ms)) {
                 return false;
             }
@@ -261,9 +261,9 @@ int PrintReport(const Options& options, const Samples& samples)
     }
 
     std::sort(values.begin(), values.end());
-    const uint32_t received_count = static_cast<uint32_t>(values.size());
-    const uint32_t dropped = options.msg_count - received_count;
-    const double loss_rate = static_cast<double>(dropped) * 100.0 / static_cast<double>(options.msg_count);
+    const uint32_t receivedCount = static_cast<uint32_t>(values.size());
+    const uint32_t dropped = options.msg_count - receivedCount;
+    const double lossRate = static_cast<double>(dropped) * 100.0 / static_cast<double>(options.msg_count);
 
     std::cout << "Native ROS2 benchmark completed, report:\n";
     std::cout << "role: " << options.role << "\n";
@@ -273,17 +273,17 @@ int PrintReport(const Options& options, const Samples& samples)
     std::cout << "warmup count: " << options.warmup_count << "\n";
     std::cout << "msg size: " << options.msg_size << " bytes\n";
     std::cout << "send count : " << options.msg_count << "\n";
-    std::cout << "recv count: " << received_count << "\n";
+    std::cout << "recv count: " << receivedCount << "\n";
     std::cout << "label: " << options.label << "\n";
     std::cout << std::fixed << std::setprecision(REPORT_PRECISION);
-    std::cout << "loss rate: " << loss_rate << " %\n";
+    std::cout << "loss rate: " << lossRate << " %\n";
 
     if (!options.csv_path.empty()) {
-        bool need_header = false;
+        bool needHeader = false;
         {
             std::ifstream peek(options.csv_path, std::ios::binary | std::ios::ate);
             if (!peek.is_open() || peek.tellg() == std::streampos(0)) {
-                need_header = true;
+                needHeader = true;
             }
         }
         std::ofstream out(options.csv_path, std::ios::binary | std::ios::app);
@@ -291,7 +291,7 @@ int PrintReport(const Options& options, const Samples& samples)
             std::cerr << "failed to open CSV path for append: " << options.csv_path << "\n";
             return EXIT_CODE_ERROR;
         }
-        if (need_header) {
+        if (needHeader) {
             out << ibmw::common::util::LatencyStats::kCsvHeader;
         }
         stats.AppendCsvRow(out);
@@ -321,7 +321,7 @@ rclcpp::Subscription<BenchmarkMessage>::SharedPtr CreateSubscription(const Optio
 {
     return node->create_subscription<BenchmarkMessage>(
         options.topic, CreateQos(options), [samples, count = options.msg_count](const BenchmarkMessage::SharedPtr msg) {
-            const uint64_t recv_timestamp = NowNs();
+            const uint64_t recvTimestamp = NowNs();
             if (msg->seq >= count) {
                 return;
             }
@@ -331,7 +331,7 @@ rclcpp::Subscription<BenchmarkMessage>::SharedPtr CreateSubscription(const Optio
                 return;
             }
             samples->received[msg->seq] = true;
-            samples->latencies_ns[msg->seq] = recv_timestamp >= msg->timestamp ? recv_timestamp - msg->timestamp : 0;
+            samples->latencies_ns[msg->seq] = recvTimestamp >= msg->timestamp ? recvTimestamp - msg->timestamp : 0;
             samples->recv_count.fetch_add(1, std::memory_order_relaxed);
             samples->cv.notify_one();
         });
@@ -364,13 +364,13 @@ void PublishMessages(const Options& options, const rclcpp::Publisher<BenchmarkMe
     BenchmarkMessage msg;
     msg.data.resize(options.msg_size, 0x42);
     const auto period = std::chrono::nanoseconds(1000000000ULL / options.frequency);
-    auto next_send = Clock::now();
+    auto nextSend = Clock::now();
     for (uint32_t seq = 0; seq < options.msg_count; ++seq) {
         msg.seq = seq;
         msg.timestamp = NowNs();
         publisher->publish(msg);
-        next_send += period;
-        std::this_thread::sleep_until(next_send);
+        nextSend += period;
+        std::this_thread::sleep_until(nextSend);
     }
 }
 
@@ -380,13 +380,13 @@ int RunPublisherOnly(const Options& options)
     auto publisher = node->create_publisher<BenchmarkMessage>(options.topic, CreateQos(options));
     auto executor = CreateExecutor(options);
     executor->add_node(node);
-    std::thread spin_thread([&]() { executor->spin(); });
+    std::thread spinThread([&]() { executor->spin(); });
 
     if (!WaitForSubscriber(publisher, std::chrono::milliseconds(options.wait_for_match_ms))) {
         std::cerr << "Native ROS2 publisher failed: no matched subscriber before publish\n";
         executor->cancel();
-        if (spin_thread.joinable()) {
-            spin_thread.join();
+        if (spinThread.joinable()) {
+            spinThread.join();
         }
         return 1;
     }
@@ -394,8 +394,8 @@ int RunPublisherOnly(const Options& options)
     PublishMessages(options, publisher);
     std::this_thread::sleep_for(std::chrono::milliseconds(options.wait_after_send_ms));
     executor->cancel();
-    if (spin_thread.joinable()) {
-        spin_thread.join();
+    if (spinThread.joinable()) {
+        spinThread.join();
     }
     return 0;
 }
@@ -407,7 +407,7 @@ int RunSubscriberOnly(const Options& options)
     auto subscription = CreateSubscription(options, node, &samples);
     auto executor = CreateExecutor(options);
     executor->add_node(node);
-    std::thread spin_thread([&]() { executor->spin(); });
+    std::thread spinThread([&]() { executor->spin(); });
 
     {
         std::unique_lock<std::mutex> lock(samples.mutex);
@@ -416,23 +416,23 @@ int RunSubscriberOnly(const Options& options)
     }
 
     executor->cancel();
-    if (spin_thread.joinable()) {
-        spin_thread.join();
+    if (spinThread.joinable()) {
+        spinThread.join();
     }
     return PrintReport(options, samples);
 }
 
 int RunCombined(const Options& options)
 {
-    auto pub_node = std::make_shared<rclcpp::Node>("native_ros2_benchmark_pub");
-    auto sub_node = std::make_shared<rclcpp::Node>("native_ros2_benchmark_sub");
+    auto pubNode = std::make_shared<rclcpp::Node>("native_ros2_benchmark_pub");
+    auto subNode = std::make_shared<rclcpp::Node>("native_ros2_benchmark_sub");
     Samples samples(options.msg_count);
-    auto subscription = CreateSubscription(options, sub_node, &samples);
-    auto publisher = pub_node->create_publisher<BenchmarkMessage>(options.topic, CreateQos(options));
+    auto subscription = CreateSubscription(options, subNode, &samples);
+    auto publisher = pubNode->create_publisher<BenchmarkMessage>(options.topic, CreateQos(options));
     auto executor = CreateExecutor(options);
-    executor->add_node(pub_node);
-    executor->add_node(sub_node);
-    std::thread spin_thread([&]() { executor->spin(); });
+    executor->add_node(pubNode);
+    executor->add_node(subNode);
+    std::thread spinThread([&]() { executor->spin(); });
 
     std::this_thread::sleep_for(std::chrono::seconds(1));
     PublishMessages(options, publisher);
@@ -443,8 +443,8 @@ int RunCombined(const Options& options)
     }
 
     executor->cancel();
-    if (spin_thread.joinable()) {
-        spin_thread.join();
+    if (spinThread.joinable()) {
+        spinThread.join();
     }
     return PrintReport(options, samples);
 }

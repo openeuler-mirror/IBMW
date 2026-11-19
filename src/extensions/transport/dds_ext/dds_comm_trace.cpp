@@ -298,10 +298,10 @@ std::array<uint8_t, SHA256_SIZE> Sha256(const uint8_t* data, size_t size) noexce
 {
     std::array<uint8_t, SHA256_SIZE> result{};
     EVP_MD_CTX* context = EVP_MD_CTX_new();
-    unsigned int result_size = 0;
+    unsigned int resultSize = 0;
     if (context == nullptr || EVP_DigestInit_ex(context, EVP_sha256(), nullptr) != 1 ||
-        EVP_DigestUpdate(context, data, size) != 1 || EVP_DigestFinal_ex(context, result.data(), &result_size) != 1 ||
-        result_size != result.size()) {
+        EVP_DigestUpdate(context, data, size) != 1 || EVP_DigestFinal_ex(context, result.data(), &resultSize) != 1 ||
+        resultSize != result.size()) {
         result.fill(0);
         io_error.store(true, std::memory_order_relaxed);
     }
@@ -372,8 +372,8 @@ bool ValidateAndDuplicateDirectory(const char* value, int* output) noexcept
     if (!ParseFd(value, &source)) {
         return false;
     }
-    const int status_flags = fcntl(source, F_GETFL);
-    if (status_flags < 0 || (status_flags & O_DIRECTORY) == 0) {
+    const int statusFlags = fcntl(source, F_GETFL);
+    if (statusFlags < 0 || (statusFlags & O_DIRECTORY) == 0) {
         return false;
     }
     struct stat status {};
@@ -385,8 +385,8 @@ bool ValidateAndDuplicateDirectory(const char* value, int* output) noexcept
     if (copy < 0) {
         return false;
     }
-    const int source_flags = fcntl(source, F_GETFD);
-    if (source_flags < 0 || fcntl(source, F_SETFD, source_flags | FD_CLOEXEC) != 0) {
+    const int sourceFlags = fcntl(source, F_GETFD);
+    if (sourceFlags < 0 || fcntl(source, F_SETFD, sourceFlags | FD_CLOEXEC) != 0) {
         close(copy);
         return false;
     }
@@ -514,10 +514,10 @@ bool WriteAll(int fd, const uint8_t* data, size_t size) noexcept
     return true;
 }
 
-bool PublishFile(const std::string& final_name, const uint8_t* data, size_t size) noexcept
+bool PublishFile(const std::string& finalName, const uint8_t* data, size_t size) noexcept
 {
-    const std::string part_name = final_name + ".part";
-    const int fd = openat(directory_fd, part_name.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+    const std::string partName = finalName + ".part";
+    const int fd = openat(directory_fd, partName.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (fd < 0) {
         return false;
     }
@@ -527,19 +527,19 @@ bool PublishFile(const std::string& final_name, const uint8_t* data, size_t size
     if (!synced || !closed) {
         return false;
     }
-    if (renameat(directory_fd, part_name.c_str(), directory_fd, final_name.c_str()) != 0) {
+    if (renameat(directory_fd, partName.c_str(), directory_fd, finalName.c_str()) != 0) {
         return false;
     }
-    const bool inject_sync_failure = directory_sync_failure_for_test.exchange(false);
-    if (!inject_sync_failure && fsync(directory_fd) == 0) {
+    const bool injectSyncFailure = directory_sync_failure_for_test.exchange(false);
+    if (!injectSyncFailure && fsync(directory_fd) == 0) {
         return true;
     }
 
-    const bool unlinked = unlinkat(directory_fd, final_name.c_str(), 0) == 0;
-    const bool rollback_synced = fsync(directory_fd) == 0;
-    if (!unlinked || !rollback_synced) {
+    const bool unlinked = unlinkat(directory_fd, finalName.c_str(), 0) == 0;
+    const bool rollbackSynced = fsync(directory_fd) == 0;
+    if (!unlinked || !rollbackSynced) {
         const int poison =
-            openat(directory_fd, part_name.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+            openat(directory_fd, partName.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
         if (poison >= 0) {
             static constexpr uint8_t marker[] = "publication rollback unconfirmed\n";
             (void)WriteAll(poison, marker, sizeof(marker) - 1);
@@ -596,7 +596,7 @@ void ExportSegment(const Event* events, size_t count) noexcept
     for (size_t i = 0; i < count; ++i) {
         SerializeEvent(events[i], file.data() + STAGE_HEADER_SIZE + i * sizeof(Event));
     }
-    const auto payload_sha = Sha256(file.data() + STAGE_HEADER_SIZE, count * sizeof(Event));
+    const auto payloadSha = Sha256(file.data() + STAGE_HEADER_SIZE, count * sizeof(Event));
     uint8_t* header = file.data();
     const uint8_t magic[8] = {'I', 'B', 'M', 'W', 'D', 'C', 'T', 0};
     std::memcpy(header, magic, sizeof(magic));
@@ -617,7 +617,7 @@ void ExportSegment(const Event* events, size_t count) noexcept
     PutLe<uint64_t>(header + STAGE_DROPPED_OFFSET, dropped);
     PutLe<uint64_t>(header + STAGE_INVALID_IDENTITY_OFFSET, invalid_identity_count.load(std::memory_order_relaxed));
     PutLe<uint64_t>(header + STAGE_UNSUPPORTED_ASYNC_OFFSET, unsupported_async_count.load(std::memory_order_relaxed));
-    std::memcpy(header + STAGE_PAYLOAD_SHA_OFFSET, payload_sha.data(), payload_sha.size());
+    std::memcpy(header + STAGE_PAYLOAD_SHA_OFFSET, payloadSha.data(), payloadSha.size());
     header[STAGE_MODE_OFFSET] = static_cast<uint8_t>(binding.mode);
     header[STAGE_SAMPLING_ALGORITHM_OFFSET] = SamplingAlgorithm(binding.mode);
     PutLe<uint16_t>(header + STAGE_SAMPLING_PERMYRIAD_OFFSET, SamplingPermyriad(binding.mode));
@@ -662,14 +662,14 @@ void WorkerMain() noexcept
 
 uint64_t Pending() noexcept
 {
-    const uint64_t write_position = enqueue_position.load(std::memory_order_acquire);
-    const uint64_t read_position = dequeue_position.load(std::memory_order_acquire);
-    return write_position >= read_position ? write_position - read_position : 0;
+    const uint64_t writePosition = enqueue_position.load(std::memory_order_acquire);
+    const uint64_t readPosition = dequeue_position.load(std::memory_order_acquire);
+    return writePosition >= readPosition ? writePosition - readPosition : 0;
 }
 
 SnapshotV1 Snapshot() noexcept
 {
-    const bool captured_sealed = sealed.load(std::memory_order_acquire);
+    const bool capturedSealed = sealed.load(std::memory_order_acquire);
     const uint32_t active =
         static_cast<uint32_t>(producer_gate.load(std::memory_order_acquire) & kProducerGateCountMask);
     return SnapshotV1{kAbiVersion,
@@ -679,13 +679,13 @@ SnapshotV1 Snapshot() noexcept
                       unsupported_async_count.load(),
                       Pending(),
                       active,
-                      static_cast<uint8_t>(captured_sealed),
+                      static_cast<uint8_t>(capturedSealed),
                       {}};
 }
 
 SnapshotV2 Snapshot2() noexcept
 {
-    const bool captured_sealed = sealed.load(std::memory_order_acquire);
+    const bool capturedSealed = sealed.load(std::memory_order_acquire);
     const uint32_t active =
         static_cast<uint32_t>(producer_gate.load(std::memory_order_acquire) & kProducerGateCountMask);
     return SnapshotV2{kAbiVersionV2,
@@ -701,7 +701,7 @@ SnapshotV2 Snapshot2() noexcept
                       export_discarded_count.load(),
                       active,
                       owner_count.load(),
-                      static_cast<uint8_t>(captured_sealed),
+                      static_cast<uint8_t>(capturedSealed),
                       static_cast<uint8_t>(managed.load()),
                       static_cast<uint8_t>(io_error.load()),
                       0};
@@ -792,20 +792,20 @@ void ResetCountersAndRing() noexcept
     }
 }
 
-bool ParseManagedBinding(RuntimeMode requested_mode, Binding* parsed, int* duplicated_fd) noexcept
+bool ParseManagedBinding(RuntimeMode requestedMode, Binding* parsed, int* duplicatedFd) noexcept
 {
     const char* run = std::getenv("MW_PERF_RUN_ID");
     const char* capability = std::getenv("MW_PERF_CAPABILITY_ID");
     const char* path = std::getenv("MW_PERF_PATH_ID");
     const char* deployment = std::getenv("MW_PERF_DEPLOYMENT_MODE");
-    const char* topology_generation = std::getenv("MW_PERF_TOPOLOGY_GENERATION");
-    const char* topology_sha = std::getenv("MW_PERF_TOPOLOGY_SHA256");
+    const char* topologyGeneration = std::getenv("MW_PERF_TOPOLOGY_GENERATION");
+    const char* topologySha = std::getenv("MW_PERF_TOPOLOGY_SHA256");
     if (!SafeId(run) || !SafeId(capability) || !SafeId(path) || !SafeId(deployment) ||
-        std::strcmp(deployment, "managed") != 0 || !SafeId(topology_generation) || !LowerHex64(topology_sha) ||
-        !ValidateAndDuplicateDirectory(std::getenv("MW_PERF_COMM_TRACE_DIR_FD"), duplicated_fd)) {
+        std::strcmp(deployment, "managed") != 0 || !SafeId(topologyGeneration) || !LowerHex64(topologySha) ||
+        !ValidateAndDuplicateDirectory(std::getenv("MW_PERF_COMM_TRACE_DIR_FD"), duplicatedFd)) {
         return false;
     }
-    *parsed = Binding{run, capability, path, deployment, topology_sha, topology_generation, requested_mode};
+    *parsed = Binding{run, capability, path, deployment, topologySha, topologyGeneration, requestedMode};
     return true;
 }
 
@@ -863,7 +863,7 @@ void ExportExact() noexcept
     for (size_t i = 0; i < count; ++i) {
         SerializeExactEvent(events[i], file.data() + kHeaderSize + i * sizeof(ExactEvent));
     }
-    const auto payload_sha = Sha256(file.data() + kHeaderSize, count * sizeof(ExactEvent));
+    const auto payloadSha = Sha256(file.data() + kHeaderSize, count * sizeof(ExactEvent));
     const uint8_t magic[8] = {'I', 'B', 'M', 'W', 'D', 'C', 'E', 0};
     std::memcpy(file.data(), magic, sizeof(magic));
     PutLe<uint16_t>(file.data() + FILE_VERSION_OFFSET, FILE_FORMAT_VERSION);
@@ -880,7 +880,7 @@ void ExportExact() noexcept
     PutLe<uint64_t>(file.data() + EXACT_MISSING_REGISTRATION_OFFSET, exact_missing_registration.load());
     PutLe<uint64_t>(file.data() + EXACT_UNSUPPORTED_ASYNC_OFFSET, exact_unsupported_async.load());
     PutLe<uint64_t>(file.data() + EXACT_UNSUPPORTED_MULTI_HANDLER_OFFSET, exact_unsupported_multi_handler.load());
-    std::memcpy(file.data() + EXACT_PAYLOAD_SHA_OFFSET, payload_sha.data(), payload_sha.size());
+    std::memcpy(file.data() + EXACT_PAYLOAD_SHA_OFFSET, payloadSha.data(), payloadSha.size());
     if (!PublishFile(exact_prefix + ".ibce", file.data(), file.size())) {
         io_error.store(true, std::memory_order_relaxed);
     } else {
@@ -963,19 +963,19 @@ bool MakeSampleKey(const SampleIdentity& identity, SampleKey* output) noexcept
     return SampleKeyValid(*output);
 }
 
-bool MakeDeliveryKey(const SampleIdentity& identity, const Guid& reader_guid, DeliveryKey* output) noexcept
+bool MakeDeliveryKey(const SampleIdentity& identity, const Guid& readerGuid, DeliveryKey* output) noexcept
 {
     if (output == nullptr || !MakeSampleKey(identity, &output->sample)) {
         return false;
     }
-    CopyGuid(reader_guid, output->reader_guid);
+    CopyGuid(readerGuid, output->reader_guid);
     return GuidBytesKnown(output->reader_guid);
 }
 
-bool WriterMatches(const SampleKey& key, const Guid& writer_guid) noexcept
+bool WriterMatches(const SampleKey& key, const Guid& writerGuid) noexcept
 {
     uint8_t expected[16];
-    CopyGuid(writer_guid, expected);
+    CopyGuid(writerGuid, expected);
     return std::memcmp(key.writer_guid, expected, sizeof(expected)) == 0;
 }
 
@@ -988,48 +988,48 @@ bool Initialize() noexcept
 {
     // Runtime-off intentionally returns before consulting any other environment,
     // touching lifecycle state/ring slots, reading a clock, opening, or locking.
-    const RuntimeMode requested_mode = ParseMode(std::getenv("IBMW_COMM_TRACE"));
-    if (requested_mode == RuntimeMode::off) {
+    const RuntimeMode requestedMode = ParseMode(std::getenv("IBMW_COMM_TRACE"));
+    if (requestedMode == RuntimeMode::off) {
         return true;
     }
 
     const char* sink = std::getenv("IBMW_COMM_TRACE_SINK");
-    const bool requested_managed = sink != nullptr && std::strcmp(sink, "managed") == 0;
-    const bool ring_only = sink == nullptr || std::strcmp(sink, "none") == 0;
-    if (!requested_managed && !ring_only) {
+    const bool requestedManaged = sink != nullptr && std::strcmp(sink, "managed") == 0;
+    const bool ringOnly = sink == nullptr || std::strcmp(sink, "none") == 0;
+    if (!requestedManaged && !ringOnly) {
         return false;
     }
 
     Binding parsed;
-    parsed.mode = requested_mode;
-    int parsed_fd = -1;
-    if (requested_managed && !ParseManagedBinding(requested_mode, &parsed, &parsed_fd)) {
+    parsed.mode = requestedMode;
+    int parsedFd = -1;
+    if (requestedManaged && !ParseManagedBinding(requestedMode, &parsed, &parsedFd)) {
         return false;
     }
 
     std::lock_guard<std::mutex> lock(lifecycle_mutex);
     if (owner_count.load(std::memory_order_relaxed) != 0) {
-        if (managed.load() != requested_managed || (requested_managed && !(binding == parsed)) ||
-            runtime_mode.load() != requested_mode) {
-            if (parsed_fd >= 0) {
-                close(parsed_fd);
+        if (managed.load() != requestedManaged || (requestedManaged && !(binding == parsed)) ||
+            runtime_mode.load() != requestedMode) {
+            if (parsedFd >= 0) {
+                close(parsedFd);
             }
             return false;
         }
-        if (parsed_fd >= 0) {
-            close(parsed_fd);
+        if (parsedFd >= 0) {
+            close(parsedFd);
         }
         owner_count.fetch_add(1);
         return true;
     }
 
     ResetCountersAndRing();
-    runtime_mode.store(requested_mode, std::memory_order_release);
-    managed.store(requested_managed, std::memory_order_release);
+    runtime_mode.store(requestedMode, std::memory_order_release);
+    managed.store(requestedManaged, std::memory_order_release);
     const char* capability = std::getenv("MW_PERF_CAPABILITY_ID");
-    const char* exact_required = std::getenv("MW_PERF_EXACT_REQUIRED");
-    exact_enabled.store(requested_managed && requested_mode == RuntimeMode::full && exact_required != nullptr &&
-                            std::strcmp(exact_required, "1") == 0 && capability != nullptr &&
+    const char* exactRequired = std::getenv("MW_PERF_EXACT_REQUIRED");
+    exact_enabled.store(requestedManaged && requestedMode == RuntimeMode::full && exactRequired != nullptr &&
+                            std::strcmp(exactRequired, "1") == 0 && capability != nullptr &&
                             std::strcmp(capability, kExactCapabilityId) == 0,
                         std::memory_order_release);
     sealed.store(false, std::memory_order_release);
@@ -1039,9 +1039,9 @@ bool Initialize() noexcept
     next_ordinal = 0;
     last_segment_dropped = 0;
 
-    if (requested_managed) {
+    if (requestedManaged) {
         binding = std::move(parsed);
-        directory_fd = parsed_fd;
+        directory_fd = parsedFd;
         process_id = getpid();
         if (!ReadStartTicks(&process_start_ticks) || !FillRandom(stream_id.data(), stream_id.size())) {
             close(directory_fd);
@@ -1066,11 +1066,10 @@ bool Initialize() noexcept
             return false;
         }
         if (exact_enabled.load(std::memory_order_acquire)) {
-            const std::string exact_meta = ExactMetaJson();
-            exact_meta_sha256 = Sha256(reinterpret_cast<const uint8_t*>(exact_meta.data()), exact_meta.size());
-            if (io_error.load() ||
-                !PublishFile(exact_prefix + ".exact.meta.json", reinterpret_cast<const uint8_t*>(exact_meta.data()),
-                             exact_meta.size())) {
+            const std::string exactMeta = ExactMetaJson();
+            exact_meta_sha256 = Sha256(reinterpret_cast<const uint8_t*>(exactMeta.data()), exactMeta.size());
+            if (io_error.load() || !PublishFile(exact_prefix + ".exact.meta.json",
+                                                reinterpret_cast<const uint8_t*>(exactMeta.data()), exactMeta.size())) {
                 close(directory_fd);
                 directory_fd = -1;
                 runtime_mode.store(RuntimeMode::off);
@@ -1109,8 +1108,8 @@ void Shutdown() noexcept
     owner_count.store(0, std::memory_order_release);
     CloseProducerGateAndSeal();
     WaitForProducers();
-    const bool was_managed = managed.load(std::memory_order_acquire);
-    if (was_managed) {
+    const bool wasManaged = managed.load(std::memory_order_acquire);
+    if (wasManaged) {
         stop_worker.store(true, std::memory_order_release);
         worker_wakeup.notify_all();
         lock.unlock();
@@ -1122,18 +1121,18 @@ void Shutdown() noexcept
         lock.lock();
         const bool finalized =
             sealed.load() && (producer_gate.load() & kProducerGateCountMask) == 0 && Pending() == 0 && !io_error.load();
-        const std::string seal_json = SealJson(finalized);
-        if (!PublishFile(prefix + ".seal.json", reinterpret_cast<const uint8_t*>(seal_json.data()), seal_json.size())) {
+        const std::string sealJson = SealJson(finalized);
+        if (!PublishFile(prefix + ".seal.json", reinterpret_cast<const uint8_t*>(sealJson.data()), sealJson.size())) {
             io_error.store(true);
         }
         if (exact_enabled.load(std::memory_order_acquire)) {
             const ExactSnapshot exact = ExactSnapshotNow();
-            const bool exact_finalized = finalized && exact.pending == 0 && exact.dropped == 0 &&
-                                         exact.invalid_identity == 0 && exact.missing_registration == 0 &&
-                                         exact.unsupported_async == 0 && exact.unsupported_multi_handler == 0;
-            const std::string exact_seal = ExactSealJson(exact_finalized);
-            if (!PublishFile(exact_prefix + ".exact.seal.json", reinterpret_cast<const uint8_t*>(exact_seal.data()),
-                             exact_seal.size())) {
+            const bool exactFinalized = finalized && exact.pending == 0 && exact.dropped == 0 &&
+                                        exact.invalid_identity == 0 && exact.missing_registration == 0 &&
+                                        exact.unsupported_async == 0 && exact.unsupported_multi_handler == 0;
+            const std::string exactSeal = ExactSealJson(exactFinalized);
+            if (!PublishFile(exact_prefix + ".exact.seal.json", reinterpret_cast<const uint8_t*>(exactSeal.data()),
+                             exactSeal.size())) {
                 io_error.store(true);
             }
         }
@@ -1260,7 +1259,7 @@ void ExactCallbackEnd() noexcept
     exact_callback_admission.reset();
 }
 
-void ExactSubmitCallback(uint64_t start_ns, uint64_t end_ns, const DeliveryKey& key, uint64_t callback_registration_id,
+void ExactSubmitCallback(uint64_t startNs, uint64_t endNs, const DeliveryKey& key, uint64_t callbackRegistrationId,
                          uint8_t status) noexcept
 {
     if (!ExactActive()) {
@@ -1273,11 +1272,11 @@ void ExactSubmitCallback(uint64_t start_ns, uint64_t end_ns, const DeliveryKey& 
             return;
         }
     }
-    if (!SampleKeyValid(key.sample) || !GuidBytesKnown(key.reader_guid) || end_ns < start_ns) {
+    if (!SampleKeyValid(key.sample) || !GuidBytesKnown(key.reader_guid) || endNs < startNs) {
         exact_invalid_identity.fetch_add(1, std::memory_order_relaxed);
         return;
     }
-    if (callback_registration_id == 0) {
+    if (callbackRegistrationId == 0) {
         exact_missing_registration.fetch_add(1, std::memory_order_relaxed);
         return;
     }
@@ -1293,13 +1292,13 @@ void ExactSubmitCallback(uint64_t start_ns, uint64_t end_ns, const DeliveryKey& 
         return;
     }
     ExactEvent event{};
-    event.start_timestamp_ns = start_ns;
-    event.end_timestamp_ns = end_ns;
+    event.start_timestamp_ns = startNs;
+    event.end_timestamp_ns = endNs;
     CopyBytes(key.sample.writer_guid, event.writer_guid);
     event.sequence_high = key.sample.sequence_high;
     event.sequence_low = key.sample.sequence_low;
     CopyBytes(key.reader_guid, event.reader_guid);
-    event.callback_registration_id = callback_registration_id;
+    event.callback_registration_id = callbackRegistrationId;
     event.kind = static_cast<uint8_t>(ExactEventKind::callback_span);
     event.status = status;
     event.schema_version = kSchemaVersion;
@@ -1407,26 +1406,26 @@ const QueryV2 query2{kAbiVersionV2, sizeof(QueryV2), reinterpret_cast<uint64_t>(
 const QueryV2 query2{kAbiVersionV2, sizeof(QueryV2), 0, &Snapshot2, &RequestSeal};
 #endif
 
-Event MakeEvent(uint64_t start_ns, uint64_t end_ns, const SampleKey& key, uint32_t topic_hash, EventKind kind,
+Event MakeEvent(uint64_t startNs, uint64_t endNs, const SampleKey& key, uint32_t topicHash, EventKind kind,
                 uint8_t status) noexcept
 {
     Event event{};
-    event.start_timestamp_ns = start_ns;
-    event.end_timestamp_ns = end_ns;
+    event.start_timestamp_ns = startNs;
+    event.end_timestamp_ns = endNs;
     CopyBytes(key.writer_guid, event.writer_guid);
     event.sequence_high = key.sequence_high;
     event.sequence_low = key.sequence_low;
-    event.topic_hash = topic_hash;
+    event.topic_hash = topicHash;
     event.kind = static_cast<uint8_t>(kind);
     event.status = status;
     event.schema_version = kSchemaVersion;
     return event;
 }
 
-Event MakeEvent(uint64_t start_ns, uint64_t end_ns, const DeliveryKey& key, uint32_t topic_hash, EventKind kind,
+Event MakeEvent(uint64_t startNs, uint64_t endNs, const DeliveryKey& key, uint32_t topicHash, EventKind kind,
                 uint8_t status) noexcept
 {
-    Event event = MakeEvent(start_ns, end_ns, key.sample, topic_hash, kind, status);
+    Event event = MakeEvent(startNs, endNs, key.sample, topicHash, kind, status);
     CopyBytes(key.reader_guid, event.reader_guid);
     return event;
 }

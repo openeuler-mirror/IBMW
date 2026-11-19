@@ -35,7 +35,7 @@ public:
     OpCli(Context& ctx, ibmw::common::util::SourceLocation loc) noexcept : OpBase(ctx, loc) {}
 
     template <class Q, class P, concepts::RawClient<Q, P> TClient>
-    [[nodiscard]] res::Client<Q, P> Init(std::string_view service_name, TClient&& client);
+    [[nodiscard]] res::Client<Q, P> Init(std::string_view serviceName, TClient&& client);
 
     template <class Q, class P>
     co::Task<ibmw::rpc::Status> Call(const res::Service<Q, P>& srv, const Q& q, P& p);
@@ -46,7 +46,7 @@ public:
 private:
     template <class Q, class P>
     std::function<ibmw::co::Task<ibmw::rpc::Status>(ibmw::rpc::ContextRef, const Q&, P&)> CreateCallFunction(
-        std::string_view func_full_name) const;
+        std::string_view funcFullName) const;
 };
 
 } // namespace ibmw::context

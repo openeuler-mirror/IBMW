@@ -38,19 +38,19 @@ public:
     ParameterStore(const ParameterStore&) = delete;
     ParameterStore& operator=(const ParameterStore&) = delete;
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
 
-    const ParameterHandleAccess& GetParamsAccess(const util::ModuleDetailInfo& module_info);
-    const ParameterHandleAccess& GetParamsAccess(std::string_view module_name = "core")
+    const ParameterHandleAccess& GetParamsAccess(const util::ModuleDetailInfo& moduleInfo);
+    const ParameterHandleAccess& GetParamsAccess(std::string_view moduleName = "core")
     {
-        return GetParamsAccess(util::ModuleDetailInfo{.module_name = std::string(module_name), .pkg_path = "core"});
+        return GetParamsAccess(util::ModuleDetailInfo{.module_name = std::string(moduleName), .pkg_path = "core"});
     }
 
     std::list<std::pair<std::string, std::string>> GenInitializationReport() const override;
 
-    ParameterHandle* GetParams(std::string_view module_name) const;
+    ParameterHandle* GetParams(std::string_view moduleName) const;
     std::vector<std::string> ListModules() const;
 
 private:

@@ -40,10 +40,10 @@ public:
     ExtensionLoader(const ExtensionLoader&) = delete;
     ExtensionLoader& operator=(const ExtensionLoader&) = delete;
 
-    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr) { logger_ptr_ = logger_ptr; }
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr) { logger_ptr_ = loggerPtr; }
     const ibmw::common::util::LoggerWrapper& GetLogger() const { return *logger_ptr_; }
 
-    void LoadExtension(std::string_view ext_path);
+    void LoadExtension(std::string_view extPath);
 
     void UnLoadExtension();
 

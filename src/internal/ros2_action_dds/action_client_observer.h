@@ -45,9 +45,9 @@ public:
     };
 
     template <typename UuidT>
-    void ResetActiveGoal(const UuidT& goal_id)
+    void ResetActiveGoal(const UuidT& goalId)
     {
-        active_goal_key_ = UuidToString(goal_id);
+        active_goal_key_ = UuidToString(goalId);
         matched_feedback_ = false;
         latest_feedback_ = FeedbackT{};
         matched_status_ = false;
@@ -58,9 +58,9 @@ public:
     }
 
     template <typename UuidT>
-    bool ObserveFeedback(const UuidT& goal_id, const FeedbackT& feedback)
+    bool ObserveFeedback(const UuidT& goalId, const FeedbackT& feedback)
     {
-        if (!GoalMatchesActive(goal_id)) {
+        if (!GoalMatchesActive(goalId)) {
             return false;
         }
         matched_feedback_ = true;
@@ -73,30 +73,30 @@ public:
     const FeedbackT& LatestFeedback() const { return latest_feedback_; }
 
     template <typename StatusListT>
-    void ObserveStatusList(const StatusListT& status_list)
+    void ObserveStatusList(const StatusListT& statusList)
     {
         observed_arrays_ = SaturatingIncrement(observed_arrays_, 1);
 
-        std::size_t matching_statuses = 0;
-        int8_t latest_status = kActionClientGoalStatusUnknown;
-        uint32_t status_mask = 0;
-        for (const auto& status : status_list) {
+        std::size_t matchingStatuses = 0;
+        int8_t latestStatus = kActionClientGoalStatusUnknown;
+        uint32_t statusMask = 0;
+        for (const auto& status : statusList) {
             if (GoalMatchesActive(status.goal_info.goal_id)) {
-                ++matching_statuses;
-                latest_status = status.status;
-                status_mask |= StatusMaskBit(status.status);
+                ++matchingStatuses;
+                latestStatus = status.status;
+                statusMask |= StatusMaskBit(status.status);
             }
         }
-        if (matching_statuses == 0) {
+        if (matchingStatuses == 0) {
             return;
         }
         matched_status_ = true;
-        matched_statuses_ = SaturatingIncrement(matched_statuses_, matching_statuses);
-        latest_status_ = latest_status;
-        observed_status_mask_ |= status_mask;
+        matched_statuses_ = SaturatingIncrement(matched_statuses_, matchingStatuses);
+        latest_status_ = latestStatus;
+        observed_status_mask_ |= statusMask;
     }
 
-    StatusSummary SummarizeTerminalStatus(int8_t terminal_status) const
+    StatusSummary SummarizeTerminalStatus(int8_t terminalStatus) const
     {
         StatusSummary summary;
         summary.available = matched_status_;
@@ -104,7 +104,7 @@ public:
         summary.matched_statuses = matched_statuses_;
         summary.latest_status = latest_status_;
         summary.observed_status_mask = observed_status_mask_;
-        summary.saw_terminal = (observed_status_mask_ & StatusMaskBit(terminal_status)) != 0;
+        summary.saw_terminal = (observed_status_mask_ & StatusMaskBit(terminalStatus)) != 0;
         return summary;
     }
 
@@ -122,8 +122,8 @@ public:
 
     static uint32_t StatusMaskBit(int8_t status)
     {
-        constexpr int STATUS_MASK_BITS = 32;
-        if (status < 0 || status >= STATUS_MASK_BITS) {
+        constexpr int statusMaskBits = 32;
+        if (status < 0 || status >= statusMaskBits) {
             return 0;
         }
         return uint32_t{1} << static_cast<uint8_t>(status);
@@ -131,9 +131,9 @@ public:
 
 private:
     template <typename UuidT>
-    bool GoalMatchesActive(const UuidT& goal_id) const
+    bool GoalMatchesActive(const UuidT& goalId) const
     {
-        return !active_goal_key_.empty() && UuidToString(goal_id) == active_goal_key_;
+        return !active_goal_key_.empty() && UuidToString(goalId) == active_goal_key_;
     }
 
     std::string active_goal_key_;

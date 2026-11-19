@@ -30,14 +30,14 @@ public:
     using PlanBuilder = std::function<CapturePlan(std::string_view topic)>;
     using EventCallback = std::function<void(std::string_view topic, std::string_view description, bool started)>;
 
-    DynamicCaptureController(ibmw::transport::SerializedMessageCallback callback, EventCallback event_callback = {});
+    DynamicCaptureController(ibmw::transport::SerializedMessageCallback callback, EventCallback eventCallback = {});
     ~DynamicCaptureController();
 
     DynamicCaptureController(const DynamicCaptureController&) = delete;
     DynamicCaptureController& operator=(const DynamicCaptureController&) = delete;
 
-    void Reconcile(const std::set<std::string>& selected_topics, const CaptureGraph& graph,
-                   const PlanBuilder& build_plan, const RegistrySubscriptionFilter& available = {});
+    void Reconcile(const std::set<std::string>& selectedTopics, const CaptureGraph& graph, const PlanBuilder& buildPlan,
+                   const RegistrySubscriptionFilter& available = {});
     void StopAll();
 
     size_t ActiveCount() const noexcept;

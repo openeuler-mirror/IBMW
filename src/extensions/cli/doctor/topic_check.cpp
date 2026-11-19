@@ -23,7 +23,7 @@
 
 namespace ibmw::cli::doctor {
 
-std::vector<TopicCheckResult> CheckTopics(const discovery::DiscoverySnapshot& snapshot, bool include_hidden)
+std::vector<TopicCheckResult> CheckTopics(const discovery::DiscoverySnapshot& snapshot, bool includeHidden)
 {
     using discovery::EndpointRole;
     using Name = std::pair<bool, std::string>; // true means a wire name
@@ -41,14 +41,14 @@ std::vector<TopicCheckResult> CheckTopics(const discovery::DiscoverySnapshot& sn
             continue; // Partial/stale endpoints cannot establish an absent subscriber.
         }
         std::map<Key, TopicCheckResult> groups;
-        std::map<Key, std::set<std::string>> publisher_participants;
+        std::map<Key, std::set<std::string>> publisherParticipants;
         std::set<std::tuple<std::string, std::string, EndpointRole>> seen;
-        std::set<Name> unknown_subscriber_types;
-        std::map<Name, size_t> subscriber_totals;
-        bool unnamed_subscriber = false;
-        bool unnamed_endpoint = false;
+        std::set<Name> unknownSubscriberTypes;
+        std::map<Name, size_t> subscriberTotals;
+        bool unnamedSubscriber = false;
+        bool unnamedEndpoint = false;
         for (const auto& endpoint : snapshot.endpoints) {
-            if (endpoint.source != source.source || (endpoint.hidden && !include_hidden)) {
+            if (endpoint.source != source.source || (endpoint.hidden && !includeHidden)) {
                 continue;
             }
             if (!endpoint.endpoint_id.empty() &&
@@ -60,8 +60,8 @@ std::vector<TopicCheckResult> CheckTopics(const discovery::DiscoverySnapshot& sn
             const Name type{endpoint.type_name.empty(),
                             endpoint.type_name.empty() ? endpoint.wire_type_name : endpoint.type_name};
             if (topic.second.empty()) {
-                unnamed_endpoint = true;
-                unnamed_subscriber |= endpoint.role == EndpointRole::kSubscriber;
+                unnamedEndpoint = true;
+                unnamedSubscriber |= endpoint.role == EndpointRole::kSubscriber;
                 continue;
             }
             auto& group = groups[{topic, type}];
@@ -70,16 +70,16 @@ std::vector<TopicCheckResult> CheckTopics(const discovery::DiscoverySnapshot& sn
             group.type = type.second;
             if (endpoint.role == EndpointRole::kPublisher) {
                 ++group.publishers;
-                publisher_participants[{topic, type}].insert(endpoint.participant_id);
+                publisherParticipants[{topic, type}].insert(endpoint.participant_id);
             } else {
                 ++group.subscribers;
-                ++subscriber_totals[topic];
+                ++subscriberTotals[topic];
                 if (type.second.empty()) {
-                    unknown_subscriber_types.insert(topic);
+                    unknownSubscriberTypes.insert(topic);
                 }
             }
         }
-        if (unnamed_endpoint) {
+        if (unnamedEndpoint) {
             results.push_back({.source = source.source,
                                .status = CheckStatus::kUnknown,
                                .message = "An endpoint has no topic name; the check is incomplete."});
@@ -88,24 +88,23 @@ std::vector<TopicCheckResult> CheckTopics(const discovery::DiscoverySnapshot& sn
             if (group.publishers == 0) {
                 group.status = CheckStatus::kSkipped;
                 group.message = "No publisher observed; subscriber-only topics are outside this check.";
-            } else if ((key.second.second.empty() && subscriber_totals[key.first] > 0) ||
-                       (group.subscribers == 0 &&
-                        (unnamed_subscriber || unknown_subscriber_types.contains(key.first)))) {
+            } else if ((key.second.second.empty() && subscriberTotals[key.first] > 0) ||
+                       (group.subscribers == 0 && (unnamedSubscriber || unknownSubscriberTypes.contains(key.first)))) {
                 group.status = CheckStatus::kUnknown;
                 group.message = "Incomplete endpoint metadata prevents determining subscriber presence.";
             } else if (group.subscribers == 0) {
                 // An RPC server's reply writer has readers only while clients exist.
                 // Every publisher in the group must have its own request reader;
                 // one healthy server must not hide a separate orphan reply writer.
-                const auto& participants = publisher_participants.at(key);
-                const bool idle_rpc_reply =
+                const auto& participants = publisherParticipants.at(key);
+                const bool idleRpcReply =
                     source.source.backend == discovery::DiscoveryBackend::kDds &&
                     group.topic.starts_with("ibmw_rpc/rr/") && !group.type.empty() &&
                     std::all_of(participants.begin(), participants.end(), [&](const auto& participant) {
                         return !participant.empty() &&
                                std::any_of(
                                    snapshot.endpoints.begin(), snapshot.endpoints.end(), [&](const auto& request) {
-                                       return request.source == source.source && (!request.hidden || include_hidden) &&
+                                       return request.source == source.source && (!request.hidden || includeHidden) &&
                                               request.role == EndpointRole::kSubscriber &&
                                               request.participant_id == participant &&
                                               (request.topic_name.empty()
@@ -113,8 +112,8 @@ std::vector<TopicCheckResult> CheckTopics(const discovery::DiscoverySnapshot& sn
                                                    : request.topic_name) == "ibmw_rpc/rq/" + group.topic.substr(12);
                                    });
                     });
-                group.status = idle_rpc_reply ? CheckStatus::kSkipped : CheckStatus::kWarning;
-                group.message = idle_rpc_reply
+                group.status = idleRpcReply ? CheckStatus::kSkipped : CheckStatus::kWarning;
+                group.message = idleRpcReply
                                     ? "Idle RPC reply publisher has a request subscriber in the same participant; no "
                                       "active client is required."
                                     : "Publisher without subscriber observed in this source for this topic/type.";
@@ -124,7 +123,7 @@ std::vector<TopicCheckResult> CheckTopics(const discovery::DiscoverySnapshot& sn
             }
             results.push_back(std::move(group));
         }
-        if (groups.empty() && !unnamed_endpoint) {
+        if (groups.empty() && !unnamedEndpoint) {
             results.push_back({.source = source.source,
                                .status = CheckStatus::kSkipped,
                                .message = "No visible topic endpoints observed in this source."});

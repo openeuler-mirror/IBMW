@@ -61,7 +61,7 @@ RuntimeMode mode() noexcept;
 void SetModeForTest(RuntimeMode value) noexcept;
 void SetClockForTest(ClockForTest clock) noexcept;
 transport::internal::PublishEnvelopeV1 CapturePublishEnvelope() noexcept;
-void Emit(EventKind kind, uint64_t token = 0, uint32_t topic_hash = 0, uint16_t driver_hash = 0) noexcept;
+void Emit(EventKind kind, uint64_t token = 0, uint32_t topicHash = 0, uint16_t driverHash = 0) noexcept;
 // Spans are consumed as enter/exit pairs. Capacity below two returns zero.
 // Only one drain consumer may run at a time; a concurrent caller returns zero.
 size_t drain(Event*, size_t) noexcept;
@@ -77,7 +77,7 @@ uint64_t CurrentCallbackRegistrationId() noexcept;
 
 class CallbackScope final {
 public:
-    explicit CallbackScope(uint64_t callback_registration_id) noexcept;
+    explicit CallbackScope(uint64_t callbackRegistrationId) noexcept;
     ~CallbackScope() noexcept;
 
     CallbackScope(const CallbackScope&) = delete;
@@ -89,8 +89,8 @@ private:
 
 class Scope final {
 public:
-    Scope(EventKind enter, EventKind exit, uint64_t token = 0, uint32_t topic_hash = 0,
-          uint16_t driver_hash = 0) noexcept;
+    Scope(EventKind enter, EventKind exit, uint64_t token = 0, uint32_t topicHash = 0,
+          uint16_t driverHash = 0) noexcept;
     ~Scope() noexcept;
 
     Scope(const Scope&) = delete;

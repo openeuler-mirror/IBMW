@@ -95,30 +95,30 @@ ShmExtension::Options ParseShmExtensionOptions(const YAML::Node& node)
 
 ShmBusOptions MakeShmBusOptions(const ShmExtension::Options& options)
 {
-    ShmBusOptions bus_options;
-    bus_options.domain = options.domain;
-    bus_options.root_dir = options.root_dir;
-    bus_options.group = options.group;
-    bus_options.runtime_name = options.runtime_id.empty() ? "shm" + std::to_string(::getpid()) : options.runtime_id;
-    bus_options.shm_init_size = options.shm_init_size;
-    bus_options.max_bytes_per_publisher = options.max_bytes_per_publisher;
-    bus_options.prefault = options.prefault;
-    bus_options.require_read_only = options.require_read_only;
-    return bus_options;
+    ShmBusOptions busOptions;
+    busOptions.domain = options.domain;
+    busOptions.root_dir = options.root_dir;
+    busOptions.group = options.group;
+    busOptions.runtime_name = options.runtime_id.empty() ? "shm" + std::to_string(::getpid()) : options.runtime_id;
+    busOptions.shm_init_size = options.shm_init_size;
+    busOptions.max_bytes_per_publisher = options.max_bytes_per_publisher;
+    busOptions.prefault = options.prefault;
+    busOptions.require_read_only = options.require_read_only;
+    return busOptions;
 }
 
-std::string FindDriverNameConflict(std::string_view driver_name, const std::vector<std::string>& extension_names)
+std::string FindDriverNameConflict(std::string_view driverName, const std::vector<std::string>& extensionNames)
 {
-    if (driver_name == "local") {
+    if (driverName == "local") {
         return "the built-in local transport";
     }
     // net_extension registers tcp, udp and http; the others register "<x>" from "<x>_extension".
-    const bool net = driver_name == "tcp" || driver_name == "udp" || driver_name == "http";
-    const std::string owner = net ? "net_extension" : std::string(driver_name) + "_extension";
+    const bool net = driverName == "tcp" || driverName == "udp" || driverName == "http";
+    const std::string owner = net ? "net_extension" : std::string(driverName) + "_extension";
     if (!net && owner == "net_extension") {
         return {}; // net_extension registers no "net" driver
     }
-    for (const auto& name : extension_names) {
+    for (const auto& name : extensionNames) {
         if (name == owner && name != "shm_extension") {
             return "extension '" + name + "'";
         }
@@ -131,18 +131,18 @@ ShmExtension::ShmExtension()
     SetExtensionLogger(&g_logger);
 }
 
-bool ShmExtension::OnInit(runtime::core::Engine* core_ptr)
+bool ShmExtension::OnInit(runtime::core::Engine* corePtr)
 {
-    YAML::Node extension_options_node = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
-    if (extension_options_node && !extension_options_node.IsNull()) {
-        options_ = ParseShmExtensionOptions(extension_options_node);
+    YAML::Node extensionOptionsNode = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
+    if (extensionOptionsNode && !extensionOptionsNode.IsNull()) {
+        options_ = ParseShmExtensionOptions(extensionOptionsNode);
     }
     MW_REQUIRE(!options_.driver_name.empty(), "shm_extension: driver_name must not be empty.");
-    std::vector<std::string> extension_names;
+    std::vector<std::string> extensionNames;
     for (const auto& ext : core_ptr_->GetExtensionBus().GetOptions().extensions_options) {
-        extension_names.push_back(ext.name);
+        extensionNames.push_back(ext.name);
     }
-    const std::string conflict = FindDriverNameConflict(options_.driver_name, extension_names);
+    const std::string conflict = FindDriverNameConflict(options_.driver_name, extensionNames);
     MW_REQUIRE(conflict.empty(),
                "shm_extension: driver_name '{}' is also registered by {}; the engine would use only one of them. "
                "Load only one of the two extensions, or give shm_extension another driver_name.",
@@ -154,8 +154,8 @@ bool ShmExtension::OnInit(runtime::core::Engine* core_ptr)
         runtime::core::Before(runtime::core::Phase::kInitialize, runtime::core::Subsystem::kTransport),
         [this] { RegisterShmTransportDriver(); });
 
-    extension_options_node = options_;
-    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extension_options_node);
+    extensionOptionsNode = options_;
+    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extensionOptionsNode);
     return true;
 }
 
@@ -182,17 +182,17 @@ void ShmExtension::OnShutdown()
 
 void ShmExtension::RegisterShmTransportDriver()
 {
-    auto concrete_driver = std::make_unique<ShmTransportDriver>(*shm_bus_, options_.driver_name);
-    auto* concrete_ptr = concrete_driver.get();
-    std::unique_ptr<runtime::core::transport::TransportDriver> driver_ptr = std::move(concrete_driver);
+    auto concreteDriver = std::make_unique<ShmTransportDriver>(*shm_bus_, options_.driver_name);
+    auto* concretePtr = concreteDriver.get();
+    std::unique_ptr<runtime::core::transport::TransportDriver> driverPtr = std::move(concreteDriver);
 
     core_ptr_->GetTransportBus().RegisterTransportDriver(
-        std::move(driver_ptr),
+        std::move(driverPtr),
         runtime::core::transport::TransportDriverCapabilitiesV1{
-            .shutdown_v1 = static_cast<runtime::core::transport::TransportShutdownCapabilityV1*>(concrete_ptr),
+            .shutdown_v1 = static_cast<runtime::core::transport::TransportShutdownCapabilityV1*>(concretePtr),
             .loaned_pod_registration_v1 =
-                static_cast<runtime::core::transport::LoanedPodRegistrationCapabilityV1*>(concrete_ptr),
-            .retained_loan_v1 = static_cast<runtime::core::transport::RetainedLoanCapabilityV1*>(concrete_ptr)},
+                static_cast<runtime::core::transport::LoanedPodRegistrationCapabilityV1*>(concretePtr),
+            .retained_loan_v1 = static_cast<runtime::core::transport::RetainedLoanCapabilityV1*>(concretePtr)},
         runtime::core::transport::SerializedTransportCapabilityV2{
             .capture_mode = runtime::core::transport::SerializedCaptureMode::kCachedSerialized,
             .publish_mode = runtime::core::transport::SerializedPublishMode::kBus,

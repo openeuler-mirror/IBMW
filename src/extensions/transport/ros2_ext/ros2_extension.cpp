@@ -102,12 +102,12 @@ Ros2Extension::Ros2Extension()
     SetExtensionLogger(&g_logger);
 }
 
-bool Ros2Extension::OnInit(runtime::core::Engine* core_ptr)
+bool Ros2Extension::OnInit(runtime::core::Engine* corePtr)
 {
-    YAML::Node extension_options_node = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
+    YAML::Node extensionOptionsNode = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
 
-    if (extension_options_node && !extension_options_node.IsNull()) {
-        options_ = extension_options_node.as<Options>();
+    if (extensionOptionsNode && !extensionOptionsNode.IsNull()) {
+        options_ = extensionOptionsNode.as<Options>();
     }
 
     rclcpp::InitOptions op;
@@ -121,25 +121,25 @@ bool Ros2Extension::OnInit(runtime::core::Engine* core_ptr)
     ros2_context_ = std::make_shared<rclcpp::Context>();
     ros2_context_->init(0, nullptr, op);
     ros2_node_ptr_ = std::make_shared<rclcpp::Node>(options_.node_name, rclcpp::NodeOptions().context(ros2_context_));
-    rclcpp::ExecutorOptions executor_options;
-    executor_options.context = ros2_context_;
+    rclcpp::ExecutorOptions executorOptions;
+    executorOptions.context = ros2_context_;
 
     if (options_.executor_type == "SingleThreaded") {
-        ros2_node_executor_ptr_ = std::make_shared<rclcpp::executors::SingleThreadedExecutor>(executor_options);
+        ros2_node_executor_ptr_ = std::make_shared<rclcpp::executors::SingleThreadedExecutor>(executorOptions);
     } else if (options_.executor_type == "StaticSingleThreaded") {
-        ros2_node_executor_ptr_ = std::make_shared<rclcpp::executors::StaticSingleThreadedExecutor>(executor_options);
+        ros2_node_executor_ptr_ = std::make_shared<rclcpp::executors::StaticSingleThreadedExecutor>(executorOptions);
     } else if (options_.executor_type == "MultiThreaded") {
         ros2_node_executor_ptr_ =
-            std::make_shared<rclcpp::executors::MultiThreadedExecutor>(executor_options, options_.executor_thread_num);
+            std::make_shared<rclcpp::executors::MultiThreadedExecutor>(executorOptions, options_.executor_thread_num);
     } else if (options_.executor_type == "EventsExecutor") {
 #if RCLCPP_VERSION_MAJOR == 16
         // Humble: use irobot events_executor
         ros2_node_executor_ptr_ = std::make_shared<rclcpp::executors::EventsExecutor>(
-            std::make_unique<LockFreeEventsQueue>(), false, executor_options);
+            std::make_unique<LockFreeEventsQueue>(), false, executorOptions);
 #elif RCLCPP_VERSION_MAJOR == 28
         // Jazzy: use system events_executor in experimental namespace
         ros2_node_executor_ptr_ = std::make_shared<rclcpp::experimental::executors::EventsExecutor>(
-            std::make_unique<LockFreeEventsQueue>(), false, executor_options);
+            std::make_unique<LockFreeEventsQueue>(), false, executorOptions);
 #endif
     } else {
         MW_THROW("Invalid ros2 executor_type '{}'.", options_.executor_type);
@@ -147,7 +147,7 @@ bool Ros2Extension::OnInit(runtime::core::Engine* core_ptr)
 
     ros2_node_executor_ptr_->add_node(ros2_node_ptr_);
 
-    core_ptr->RegisterHook(runtime::core::AfterPhase(runtime::core::Phase::kStart), [this] {
+    corePtr->RegisterHook(runtime::core::AfterPhase(runtime::core::Phase::kStart), [this] {
         ros2_thread_ptr_ = std::make_unique<std::thread>([this]() {
             SetExecutorThreadSchedOption();
             ros2_node_executor_ptr_->spin();
@@ -162,8 +162,8 @@ bool Ros2Extension::OnInit(runtime::core::Engine* core_ptr)
         runtime::core::Before(runtime::core::Phase::kInitialize, runtime::core::Subsystem::kTransport),
         [this] { RegisterRos2TransportDriver(); });
 
-    extension_options_node = options_;
-    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extension_options_node);
+    extensionOptionsNode = options_;
+    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extensionOptionsNode);
 
     return true;
 }
@@ -199,28 +199,28 @@ void Ros2Extension::SetExecutorThreadSchedOption()
 
 void Ros2Extension::RegisterRos2RpcDriver()
 {
-    std::unique_ptr<runtime::core::service::ServiceDriver> ros2_rpc_driver_ptr = std::make_unique<Ros2RpcDriver>();
+    std::unique_ptr<runtime::core::service::ServiceDriver> ros2RpcDriverPtr = std::make_unique<Ros2RpcDriver>();
 
-    static_cast<Ros2RpcDriver*>(ros2_rpc_driver_ptr.get())
-        ->RegisterGetExecutorFunc([this](std::string_view executor_name) -> ibmw::executor::ExecutorHandle {
-            return core_ptr_->GetExecutorBus().GetExecutor(executor_name);
+    static_cast<Ros2RpcDriver*>(ros2RpcDriverPtr.get())
+        ->RegisterGetExecutorFunc([this](std::string_view executorName) -> ibmw::executor::ExecutorHandle {
+            return core_ptr_->GetExecutorBus().GetExecutor(executorName);
         });
 
-    static_cast<Ros2RpcDriver*>(ros2_rpc_driver_ptr.get())->SetNodePtr(ros2_node_ptr_);
+    static_cast<Ros2RpcDriver*>(ros2RpcDriverPtr.get())->SetNodePtr(ros2_node_ptr_);
 
-    core_ptr_->GetServiceDispatcher().RegisterRpcDriver(std::move(ros2_rpc_driver_ptr));
+    core_ptr_->GetServiceDispatcher().RegisterRpcDriver(std::move(ros2RpcDriverPtr));
 }
 
 void Ros2Extension::RegisterRos2TransportDriver()
 {
-    std::unique_ptr<runtime::core::transport::TransportDriver> ros2_transport_driver_ptr =
+    std::unique_ptr<runtime::core::transport::TransportDriver> ros2TransportDriverPtr =
         std::make_unique<Ros2TransportDriver>();
 
-    static_cast<Ros2TransportDriver*>(ros2_transport_driver_ptr.get())->SetNodePtr(ros2_node_ptr_);
+    static_cast<Ros2TransportDriver*>(ros2TransportDriverPtr.get())->SetNodePtr(ros2_node_ptr_);
 
-    const auto operations = static_cast<Ros2TransportDriver*>(ros2_transport_driver_ptr.get())->SerializedOperations();
+    const auto operations = static_cast<Ros2TransportDriver*>(ros2TransportDriverPtr.get())->SerializedOperations();
     core_ptr_->GetTransportBus().RegisterTransportDriver(
-        std::move(ros2_transport_driver_ptr), {},
+        std::move(ros2TransportDriverPtr), {},
         runtime::core::transport::SerializedTransportCapabilityV2{
             .capture_mode = runtime::core::transport::SerializedCaptureMode::kNativeSerialized,
             .publish_mode = runtime::core::transport::SerializedPublishMode::kBus,

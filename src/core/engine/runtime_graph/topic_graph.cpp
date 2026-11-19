@@ -35,9 +35,9 @@ void TopicGraph::MergeRuntime(const RuntimeRegistration& runtime)
         for (const auto& existing : entries) {
             if (existing.topic.msg_type == advertisement.topic.msg_type &&
                 existing.topic.serialization_type == advertisement.topic.serialization_type) {
-                const bool existing_has_schema = !existing.topic.schema.schema_data.empty();
-                const bool advertisement_has_schema = !advertisement.topic.schema.schema_data.empty();
-                if (existing_has_schema && advertisement_has_schema) {
+                const bool existingHasSchema = !existing.topic.schema.schema_data.empty();
+                const bool advertisementHasSchema = !advertisement.topic.schema.schema_data.empty();
+                if (existingHasSchema && advertisementHasSchema) {
                     MW_ASSERT(existing.topic.schema.schema_hash == advertisement.topic.schema.schema_hash &&
                                   existing.topic.schema.schema_data == advertisement.topic.schema.schema_data,
                               "Conflicting Schema advertisements for topic '{}' and type '{}'.",
@@ -69,9 +69,9 @@ void TopicGraph::ReplaceRuntimes(const std::vector<RuntimeRegistration>& runtime
     }
 }
 
-std::vector<TopicAdvertisement> TopicGraph::Find(std::string_view topic_name) const
+std::vector<TopicAdvertisement> TopicGraph::Find(std::string_view topicName) const
 {
-    const auto found = topics_.find(std::string(topic_name));
+    const auto found = topics_.find(std::string(topicName));
     return found == topics_.end() ? std::vector<TopicAdvertisement>{} : found->second;
 }
 

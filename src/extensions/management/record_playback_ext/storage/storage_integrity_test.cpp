@@ -106,9 +106,9 @@ std::string InsertSchema(uint64_t id)
            schema.schema_data + "','" + schema.schema_hash + "')";
 }
 
-std::string InsertChannel(uint64_t id, uint64_t schema_id)
+std::string InsertChannel(uint64_t id, uint64_t schemaId)
 {
-    return "INSERT INTO channels VALUES(" + std::to_string(id) + "," + std::to_string(schema_id) +
+    return "INSERT INTO channels VALUES(" + std::to_string(id) + "," + std::to_string(schemaId) +
            ",'/storage_test','test:StorageMessage','cdr','{}')";
 }
 
@@ -143,16 +143,15 @@ ibmw::transport::SerializedMessage TestMessage(uint64_t sequence)
 }
 
 template <typename StorageType, typename ReaderType>
-void ExpectContentRoundTrip(const std::filesystem::path& path, std::string_view storage_id)
+void ExpectContentRoundTrip(const std::filesystem::path& path, std::string_view storageId)
 {
     StorageType storage;
-    storage.Open({.output_path = path, .storage_id = std::string(storage_id)});
-    const auto schema_id = storage.RegisterSchema(TestSchema());
-    const auto channel_id = storage.RegisterChannel({.topic = TestMessage(0).topic}, schema_id);
-    storage.Write(channel_id, TestMessage(std::numeric_limits<uint32_t>::max()));
-    EXPECT_THROW(
-        storage.Write(channel_id, TestMessage(static_cast<uint64_t>(std::numeric_limits<uint32_t>::max()) + 1)),
-        ibmw::common::util::IbmwException);
+    storage.Open({.output_path = path, .storage_id = std::string(storageId)});
+    const auto schemaId = storage.RegisterSchema(TestSchema());
+    const auto channelId = storage.RegisterChannel({.topic = TestMessage(0).topic}, schemaId);
+    storage.Write(channelId, TestMessage(std::numeric_limits<uint32_t>::max()));
+    EXPECT_THROW(storage.Write(channelId, TestMessage(static_cast<uint64_t>(std::numeric_limits<uint32_t>::max()) + 1)),
+                 ibmw::common::util::IbmwException);
     storage.SetCloseStatus(true, {});
     storage.Close();
 
@@ -178,13 +177,13 @@ void ExpectContentRoundTrip(const std::filesystem::path& path, std::string_view 
 // EXT-044: both readers compare each file with its metadata.yaml entry; a
 // mismatch means the bag was not closed cleanly.
 template <typename StorageType, typename ReaderType>
-void ExpectMetadataMismatchIsUnclean(const std::filesystem::path& path, std::string_view storage_id)
+void ExpectMetadataMismatchIsUnclean(const std::filesystem::path& path, std::string_view storageId)
 {
     StorageType storage;
-    storage.Open({.output_path = path, .storage_id = std::string(storage_id)});
-    const auto channel_id =
+    storage.Open({.output_path = path, .storage_id = std::string(storageId)});
+    const auto channelId =
         storage.RegisterChannel({.topic = TestMessage(0).topic}, storage.RegisterSchema(TestSchema()));
-    storage.Write(channel_id, TestMessage(1));
+    storage.Write(channelId, TestMessage(1));
     storage.SetCloseStatus(true, {});
     storage.Close();
     {
@@ -259,13 +258,13 @@ TEST(SqliteBagReaderIntegrityTest, RejectsCorruptAndMissingTables)
     SqliteBagReader reader;
     EXPECT_THROW(reader.Open(corrupt), ibmw::common::util::IbmwException);
 
-    const std::vector<std::vector<std::string>> missing_table_fixtures{
+    const std::vector<std::vector<std::string>> missingTableFixtures{
         {kSchemasTable, kChannelsTable}, {kSchemasTable, kMessagesTable}, {kChannelsTable, kMessagesTable}};
-    for (size_t index = 0; index < missing_table_fixtures.size(); ++index) {
+    for (size_t index = 0; index < missingTableFixtures.size(); ++index) {
         const auto path = temporary.Path() / ("missing-" + std::to_string(index) + ".db3");
-        ExecuteSql(path, missing_table_fixtures[index]);
-        SqliteBagReader missing_table_reader;
-        EXPECT_THROW(missing_table_reader.Open(path), ibmw::common::util::IbmwException) << "fixture index " << index;
+        ExecuteSql(path, missingTableFixtures[index]);
+        SqliteBagReader missingTableReader;
+        EXPECT_THROW(missingTableReader.Open(path), ibmw::common::util::IbmwException) << "fixture index " << index;
     }
 }
 
@@ -293,25 +292,25 @@ TEST(SqliteBagReaderIntegrityTest, FailedOpenDoesNotLeakConnection)
 TEST(SqliteBagReaderIntegrityTest, RejectsInvalidReferencesAndNarrowing)
 {
     TemporaryDirectory temporary("ibmw-sqlite-ids");
-    const auto expect_rejected = [&](std::string_view name, std::vector<std::string> rows) {
+    const auto expectRejected = [&](std::string_view name, std::vector<std::string> rows) {
         const auto path = temporary.Path() / (std::string(name) + ".db3");
         std::vector<std::string> statements{kSchemasTable, kChannelsTable, kMessagesTable};
         statements.insert(statements.end(), rows.begin(), rows.end());
         ExecuteSql(path, statements);
-        const size_t open_fds = OpenFileDescriptorCount();
+        const size_t openFds = OpenFileDescriptorCount();
         {
             SqliteBagReader reader;
             EXPECT_THROW(reader.Open(path), ibmw::common::util::IbmwException) << name;
         }
         // A rejected file is closed again (no statement keeps it open).
-        EXPECT_EQ(OpenFileDescriptorCount(), open_fds) << name;
+        EXPECT_EQ(OpenFileDescriptorCount(), openFds) << name;
     };
 
-    expect_rejected("schema-overflow", {InsertSchema(65536)});
-    expect_rejected("channel-overflow", {InsertSchema(1), InsertChannel(65536, 1)});
-    expect_rejected("missing-schema", {InsertSchema(1), InsertChannel(1, 2)});
-    expect_rejected("duplicate-schema", {InsertSchema(1), InsertSchema(1)});
-    expect_rejected("duplicate-channel", {InsertSchema(1), InsertChannel(1, 1), InsertChannel(1, 1)});
+    expectRejected("schema-overflow", {InsertSchema(65536)});
+    expectRejected("channel-overflow", {InsertSchema(1), InsertChannel(65536, 1)});
+    expectRejected("missing-schema", {InsertSchema(1), InsertChannel(1, 2)});
+    expectRejected("duplicate-schema", {InsertSchema(1), InsertSchema(1)});
+    expectRejected("duplicate-channel", {InsertSchema(1), InsertChannel(1, 1), InsertChannel(1, 1)});
 }
 
 TEST(SqliteBagReaderIntegrityTest, EnforcesSequenceBoundaryOnRead)
@@ -320,9 +319,9 @@ TEST(SqliteBagReaderIntegrityTest, EnforcesSequenceBoundaryOnRead)
     const auto valid = temporary.Path() / "valid.db3";
     ExecuteSql(valid, {kSchemasTable, kChannelsTable, kMessagesTable, InsertSchema(1), InsertChannel(1, 1),
                        InsertMessage(std::numeric_limits<uint32_t>::max())});
-    SqliteBagReader valid_reader;
-    ASSERT_NO_THROW(valid_reader.Open(valid));
-    ASSERT_NO_THROW(valid_reader.ReadMessages({}, [](BagMessage&& message) {
+    SqliteBagReader validReader;
+    ASSERT_NO_THROW(validReader.Open(valid));
+    ASSERT_NO_THROW(validReader.ReadMessages({}, [](BagMessage&& message) {
         EXPECT_EQ(message.sequence, std::numeric_limits<uint32_t>::max());
         return true;
     }));
@@ -330,10 +329,9 @@ TEST(SqliteBagReaderIntegrityTest, EnforcesSequenceBoundaryOnRead)
     const auto overflow = temporary.Path() / "overflow.db3";
     ExecuteSql(overflow, {kSchemasTable, kChannelsTable, kMessagesTable, InsertSchema(1), InsertChannel(1, 1),
                           InsertMessage(static_cast<uint64_t>(std::numeric_limits<uint32_t>::max()) + 1)});
-    SqliteBagReader overflow_reader;
-    ASSERT_NO_THROW(overflow_reader.Open(overflow));
-    EXPECT_THROW(overflow_reader.ReadMessages({}, [](BagMessage&&) { return true; }),
-                 ibmw::common::util::IbmwException);
+    SqliteBagReader overflowReader;
+    ASSERT_NO_THROW(overflowReader.Open(overflow));
+    EXPECT_THROW(overflowReader.ReadMessages({}, [](BagMessage&&) { return true; }), ibmw::common::util::IbmwException);
 }
 
 // EXT-036: per-channel counts match the messages of each channel, both for
@@ -342,12 +340,12 @@ TEST(SqliteBagReaderIntegrityTest, EnforcesSequenceBoundaryOnRead)
 TEST(SqliteBagReaderIntegrityTest, CountsMessagesPerChannel)
 {
     TemporaryDirectory temporary("ibmw-sqlite-counts");
-    for (const int channel_count : {3, 5}) {
-        const auto path = temporary.Path() / ("counts" + std::to_string(channel_count) + ".db3");
+    for (const int channelCount : {3, 5}) {
+        const auto path = temporary.Path() / ("counts" + std::to_string(channelCount) + ".db3");
         std::vector<std::string> statements{
             kSchemasTable, kChannelsTable, kMessagesTable, InsertSchema(1),
             "INSERT INTO channels VALUES(1,1,'/a','test:StorageMessage','cdr','{\"reliability\":\"reliable\"}')"};
-        for (int id = 2; id <= channel_count; ++id) {
+        for (int id = 2; id <= channelCount; ++id) {
             statements.push_back("INSERT INTO channels VALUES(" + std::to_string(id) + ",1,'/t" + std::to_string(id) +
                                  "','test:StorageMessage','cdr','{}')");
         }
@@ -360,13 +358,13 @@ TEST(SqliteBagReaderIntegrityTest, CountsMessagesPerChannel)
         }
         ExecuteSql(path, statements);
         SqliteBagReader reader;
-        ASSERT_NO_THROW(reader.Open(path)) << channel_count;
+        ASSERT_NO_THROW(reader.Open(path)) << channelCount;
         const auto& channels = reader.Info().channels;
-        ASSERT_EQ(channels.size(), static_cast<size_t>(channel_count));
-        EXPECT_EQ(channels[0].message_count, 3u) << channel_count;
-        EXPECT_EQ(channels[1].message_count, 2u) << channel_count;
-        for (int id = 3; id <= channel_count; ++id) {
-            EXPECT_EQ(channels[id - 1].message_count, 0u) << channel_count;
+        ASSERT_EQ(channels.size(), static_cast<size_t>(channelCount));
+        EXPECT_EQ(channels[0].message_count, 3u) << channelCount;
+        EXPECT_EQ(channels[1].message_count, 2u) << channelCount;
+        for (int id = 3; id <= channelCount; ++id) {
+            EXPECT_EQ(channels[id - 1].message_count, 0u) << channelCount;
         }
         EXPECT_EQ(channels[0].topic.qos.policies.at("reliability"), "reliable");
         EXPECT_TRUE(reader.Info().closed_cleanly);
@@ -397,7 +395,7 @@ TEST(SqliteBagReaderIntegrityTest, IntegrityCheckCanBeDisabled)
     ExecuteSql(path, {"PRAGMA page_size=4096", kSchemasTable, kChannelsTable, kMessagesTable, InsertSchema(1),
                       InsertChannel(1, 1), InsertMessage(1), "CREATE TABLE unrelated(data BLOB)",
                       "INSERT INTO unrelated VALUES(zeroblob(100))"});
-    int64_t root_page = 0;
+    int64_t rootPage = 0;
     {
         sqlite3* database = nullptr;
         ASSERT_EQ(sqlite3_open(path.c_str(), &database), SQLITE_OK);
@@ -406,14 +404,14 @@ TEST(SqliteBagReaderIntegrityTest, IntegrityCheckCanBeDisabled)
                                      &statement, nullptr),
                   SQLITE_OK);
         ASSERT_EQ(sqlite3_step(statement), SQLITE_ROW);
-        root_page = sqlite3_column_int64(statement, 0);
+        rootPage = sqlite3_column_int64(statement, 0);
         sqlite3_finalize(statement);
         ASSERT_EQ(sqlite3_close(database), SQLITE_OK);
     }
-    ASSERT_GT(root_page, 1);
+    ASSERT_GT(rootPage, 1);
     {
         std::fstream file(path, std::ios::in | std::ios::out | std::ios::binary);
-        file.seekp((root_page - 1) * 4096);
+        file.seekp((rootPage - 1) * 4096);
         file.put(static_cast<char>(0xff)); // invalid b-tree page type
     }
 

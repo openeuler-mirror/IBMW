@@ -87,9 +87,9 @@ public:
     }
 
     // `need` bytes are needed; false if the pool cannot hold them.
-    bool Need(const std::string& key, uint64_t need, uint64_t pool_size)
+    bool Need(const std::string& key, uint64_t need, uint64_t poolSize)
     {
-        if (need > pool_size) {
+        if (need > poolSize) {
             return false;
         }
         Raise(key, need);
@@ -98,12 +98,12 @@ public:
 
     // A loan of `size` was too small: double it, at most to the pool size;
     // false if it already was the whole pool.
-    bool Grow(const std::string& key, uint64_t size, uint64_t pool_size)
+    bool Grow(const std::string& key, uint64_t size, uint64_t poolSize)
     {
-        if (size >= pool_size) {
+        if (size >= poolSize) {
             return false;
         }
-        Raise(key, size > pool_size / 2 ? pool_size : std::max<uint64_t>(size * 2, 1));
+        Raise(key, size > poolSize / 2 ? poolSize : std::max<uint64_t>(size * 2, 1));
         return true;
     }
 
@@ -120,73 +120,73 @@ private:
 };
 
 inline std::pair<std::shared_ptr<ibmw::util::BufferArrayView>, size_t> SerializeMsgSupportedZenoh(
-    runtime::core::transport::MessageFrame& msg_wrapper, std::string_view serialization_type,
+    runtime::core::transport::MessageFrame& msgWrapper, std::string_view serializationType,
     ibmw::util::BufferArrayAllocatorRef allocator)
 {
-    auto& serialization_cache = msg_wrapper.serialization_cache;
-    const auto& info = msg_wrapper.info;
+    auto& serializationCache = msgWrapper.serialization_cache;
+    const auto& info = msgWrapper.info;
 
-    auto finditr = serialization_cache.find(serialization_type);
-    if (finditr != serialization_cache.end()) {
+    auto finditr = serializationCache.find(serializationType);
+    if (finditr != serializationCache.end()) {
         return {finditr->second, finditr->second->BufferSize()};
     }
-    auto buffer_array_ptr = std::make_unique<ibmw::util::BufferArray>(allocator);
-    bool serialize_ret = info.msg_type_support_ref.Serialize(serialization_type, msg_wrapper.msg_ptr,
-                                                             buffer_array_ptr->AllocatorNativeHandle(),
-                                                             buffer_array_ptr->BufferArrayNativeHandle());
-    MW_ASSERT(serialize_ret, "Serialize failed.");
+    auto bufferArrayPtr = std::make_unique<ibmw::util::BufferArray>(allocator);
+    bool serializeRet = info.msg_type_support_ref.Serialize(serializationType, msgWrapper.msg_ptr,
+                                                            bufferArrayPtr->AllocatorNativeHandle(),
+                                                            bufferArrayPtr->BufferArrayNativeHandle());
+    MW_ASSERT(serializeRet, "Serialize failed.");
 
-    return {nullptr, buffer_array_ptr->BufferSize()};
+    return {nullptr, bufferArrayPtr->BufferSize()};
 }
 
 inline std::pair<std::shared_ptr<ibmw::util::BufferArrayView>, size_t> SerializeReqSupportedZenoh(
-    runtime::core::service::ServiceMessageFrame& invoke_wrapper, std::string_view serialization_type,
+    runtime::core::service::ServiceMessageFrame& invokeWrapper, std::string_view serializationType,
     ibmw::util::BufferArrayAllocatorRef allocator)
 {
-    const auto& info = invoke_wrapper.info;
-    auto& req_serialization_cache = invoke_wrapper.req_serialization_cache;
+    const auto& info = invokeWrapper.info;
+    auto& reqSerializationCache = invokeWrapper.req_serialization_cache;
 
-    auto find_itr = req_serialization_cache.find(serialization_type);
-    if (find_itr != req_serialization_cache.end()) {
-        return {find_itr->second, find_itr->second->BufferSize()};
+    auto findItr = reqSerializationCache.find(serializationType);
+    if (findItr != reqSerializationCache.end()) {
+        return {findItr->second, findItr->second->BufferSize()};
     }
 
-    auto buffer_array_ptr = std::make_unique<ibmw::util::BufferArray>(allocator);
-    bool serialize_ret = info.req_type_support_ref.Serialize(serialization_type, invoke_wrapper.req_ptr,
-                                                             buffer_array_ptr->AllocatorNativeHandle(),
-                                                             buffer_array_ptr->BufferArrayNativeHandle());
+    auto bufferArrayPtr = std::make_unique<ibmw::util::BufferArray>(allocator);
+    bool serializeRet = info.req_type_support_ref.Serialize(serializationType, invokeWrapper.req_ptr,
+                                                            bufferArrayPtr->AllocatorNativeHandle(),
+                                                            bufferArrayPtr->BufferArrayNativeHandle());
 
-    MW_ASSERT(serialize_ret, "Serialize failed.");
+    MW_ASSERT(serializeRet, "Serialize failed.");
 
-    return {nullptr, buffer_array_ptr->BufferSize()};
+    return {nullptr, bufferArrayPtr->BufferSize()};
 }
 
 inline std::pair<std::shared_ptr<ibmw::util::BufferArrayView>, size_t> SerializeRspSupportedZenoh(
-    runtime::core::service::ServiceMessageFrame& invoke_wrapper, std::string_view serialization_type,
+    runtime::core::service::ServiceMessageFrame& invokeWrapper, std::string_view serializationType,
     ibmw::util::BufferArrayAllocatorRef allocator)
 {
-    const auto& info = invoke_wrapper.info;
-    auto& rsp_serialization_cache = invoke_wrapper.rsp_serialization_cache;
+    const auto& info = invokeWrapper.info;
+    auto& rspSerializationCache = invokeWrapper.rsp_serialization_cache;
 
-    auto find_itr = rsp_serialization_cache.find(serialization_type);
-    if (find_itr != rsp_serialization_cache.end()) {
-        return {find_itr->second, find_itr->second->BufferSize()};
+    auto findItr = rspSerializationCache.find(serializationType);
+    if (findItr != rspSerializationCache.end()) {
+        return {findItr->second, findItr->second->BufferSize()};
     }
 
-    auto buffer_array_ptr = std::make_unique<ibmw::util::BufferArray>(allocator);
-    bool serialize_ret = info.rsp_type_support_ref.Serialize(serialization_type, invoke_wrapper.rsp_ptr,
-                                                             buffer_array_ptr->AllocatorNativeHandle(),
-                                                             buffer_array_ptr->BufferArrayNativeHandle());
+    auto bufferArrayPtr = std::make_unique<ibmw::util::BufferArray>(allocator);
+    bool serializeRet = info.rsp_type_support_ref.Serialize(serializationType, invokeWrapper.rsp_ptr,
+                                                            bufferArrayPtr->AllocatorNativeHandle(),
+                                                            bufferArrayPtr->BufferArrayNativeHandle());
 
-    MW_ASSERT(serialize_ret, "Serialize failed.");
+    MW_ASSERT(serializeRet, "Serialize failed.");
 
-    return {nullptr, buffer_array_ptr->BufferSize()};
+    return {nullptr, bufferArrayPtr->BufferSize()};
 }
 
 // A frame's length prefix is a uint32: a longer frame cannot be sent.
-inline bool FitsFrame(uint64_t frame_len) noexcept
+inline bool FitsFrame(uint64_t frameLen) noexcept
 {
-    return frame_len <= std::numeric_limits<uint32_t>::max();
+    return frameLen <= std::numeric_limits<uint32_t>::max();
 }
 
 // Copies the buffers of an already serialized message to `dst`, one after the

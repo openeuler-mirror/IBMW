@@ -38,11 +38,10 @@ uint64_t OverlayClock() noexcept
 
 class OverlayDriver final : public TransportDriver, public internal::CommTraceSendOverlayV1 {
 public:
-    explicit OverlayDriver(std::string name, bool valid_descriptor = true)
+    explicit OverlayDriver(std::string name, bool validDescriptor = true)
         : name_(std::move(name)),
           descriptor_{internal::kPublishEnvelopeAbiV1, sizeof(internal::OverlayDescriptorV1),
-                      sizeof(internal::PublishEnvelopeV1), 0,
-                      valid_descriptor ? internal::kCommTraceSendOverlayIdV1 : 0}
+                      sizeof(internal::PublishEnvelopeV1), 0, validDescriptor ? internal::kCommTraceSendOverlayIdV1 : 0}
     {}
 
     std::string_view Name() const noexcept override { return name_; }

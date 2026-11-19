@@ -37,6 +37,6 @@ struct TopicCheckResult {
 
 // Checks observed endpoint presence only, not QoS or data delivery. Sources,
 // domains, observer configurations, logical/wire names and types stay separate.
-std::vector<TopicCheckResult> CheckTopics(const discovery::DiscoverySnapshot& snapshot, bool include_hidden = false);
+std::vector<TopicCheckResult> CheckTopics(const discovery::DiscoverySnapshot& snapshot, bool includeHidden = false);
 
 } // namespace ibmw::cli::doctor

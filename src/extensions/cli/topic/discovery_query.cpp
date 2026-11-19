@@ -44,9 +44,9 @@ DiscoverySnapshot DiscoverTopics(const Invocation& invocation)
     return snapshot;
 }
 
-bool IsVisible(const DiscoveredEndpoint& endpoint, bool include_hidden_topics)
+bool IsVisible(const DiscoveredEndpoint& endpoint, bool includeHiddenTopics)
 {
-    return include_hidden_topics || !endpoint.hidden;
+    return includeHiddenTopics || !endpoint.hidden;
 }
 
 std::string_view TopicName(const DiscoveredEndpoint& endpoint)
@@ -59,23 +59,23 @@ std::string_view TypeName(const DiscoveredEndpoint& endpoint)
     return endpoint.type_name.empty() ? endpoint.wire_type_name : endpoint.type_name;
 }
 
-std::vector<std::string> VisibleTopicNames(const DiscoverySnapshot& snapshot, bool include_hidden_topics)
+std::vector<std::string> VisibleTopicNames(const DiscoverySnapshot& snapshot, bool includeHiddenTopics)
 {
     std::set<std::string> result;
     for (const auto& endpoint : snapshot.endpoints) {
-        if (IsVisible(endpoint, include_hidden_topics)) {
+        if (IsVisible(endpoint, includeHiddenTopics)) {
             result.emplace(TopicName(endpoint));
         }
     }
     return {result.begin(), result.end()};
 }
 
-std::vector<DiscoveredEndpoint> VisibleEndpoints(const DiscoverySnapshot& snapshot, std::string_view topic_name,
-                                                 bool include_hidden_topics)
+std::vector<DiscoveredEndpoint> VisibleEndpoints(const DiscoverySnapshot& snapshot, std::string_view topicName,
+                                                 bool includeHiddenTopics)
 {
     std::vector<DiscoveredEndpoint> result;
     for (const auto& endpoint : snapshot.endpoints) {
-        if (TopicName(endpoint) == topic_name && IsVisible(endpoint, include_hidden_topics)) {
+        if (TopicName(endpoint) == topicName && IsVisible(endpoint, includeHiddenTopics)) {
             result.emplace_back(endpoint);
         }
     }

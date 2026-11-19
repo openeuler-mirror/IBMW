@@ -29,11 +29,11 @@ namespace ibmw::common::util {
 
 namespace {
 
-std::vector<char> MakeFrame(uint32_t declared_len, size_t payload_len)
+std::vector<char> MakeFrame(uint32_t declaredLen, size_t payloadLen)
 {
-    std::vector<char> buf(4 + payload_len, 'x');
+    std::vector<char> buf(4 + payloadLen, 'x');
     BufferOperator op(buf.data(), buf.size());
-    op.SetUint32(declared_len);
+    op.SetUint32(declaredLen);
     return buf;
 }
 

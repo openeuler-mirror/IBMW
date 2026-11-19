@@ -292,13 +292,13 @@ TEST(CoroAsyncScopeDeathTest, EscapingExceptionTerminates)
 TEST(CoroAsyncScope, SpawnedTaskFrameDestroyedBeforeDone)
 {
     auto body = [](std::shared_ptr<int>) -> Task<int> { co_return 7; };
-    AsyncScope inline_scope;
+    AsyncScope inlineScope;
     auto owner = std::make_shared<int>(0);
     std::weak_ptr<int> weak = owner;
-    EXPECT_TRUE(inline_scope.spawn(body(std::move(owner))));
+    EXPECT_TRUE(inlineScope.spawn(body(std::move(owner))));
     EXPECT_TRUE(weak.expired());
-    EXPECT_EQ(inline_scope.ActiveCount(), 0u);
-    SyncWait(inline_scope.complete());
+    EXPECT_EQ(inlineScope.ActiveCount(), 0u);
+    SyncWait(inlineScope.complete());
 
     ThreadPool pool(4);
     for (int round = 0; round < 200; ++round) {

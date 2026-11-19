@@ -47,19 +47,19 @@ namespace ibmw::common::util {
 // checked (resolved) path, so a symlink re-pointed after the check is not
 // followed. One canonical() and two stat() calls per load. A path that cannot
 // be resolved is left to dlopen to report, unless fail_closed is set.
-inline std::string CheckLibraryTrust(const std::string& lib_name, std::string& dlopen_name, bool fail_closed = false)
+inline std::string CheckLibraryTrust(const std::string& libName, std::string& dlopenName, bool failClosed = false)
 {
-    dlopen_name = lib_name;
-    if (lib_name.find('/') == std::string::npos) {
+    dlopenName = libName;
+    if (libName.find('/') == std::string::npos) {
         return {};
     }
     std::error_code ec;
-    const auto file = std::filesystem::canonical(lib_name, ec);
+    const auto file = std::filesystem::canonical(libName, ec);
     struct stat status {};
     if (ec || ::stat(file.c_str(), &status) != 0) {
-        return fail_closed ? "Refusing to load '" + lib_name + "': it cannot be resolved." : std::string();
+        return failClosed ? "Refusing to load '" + libName + "': it cannot be resolved." : std::string();
     }
-    const auto trusted_owner = [](const struct stat& st) {
+    const auto trustedOwner = [](const struct stat& st) {
 #if defined(__OHOS__)
         constexpr uid_t kShellUid = 2000;
         constexpr uid_t kFirstAppUid = 10000;
@@ -74,17 +74,17 @@ inline std::string CheckLibraryTrust(const std::string& lib_name, std::string& d
 #else
     constexpr const char* kTrustedOwners = "the current user or root";
 #endif
-    if (!trusted_owner(status) || (status.st_mode & S_IWOTH) != 0) {
+    if (!trustedOwner(status) || (status.st_mode & S_IWOTH) != 0) {
         return "Refusing to load '" + file.string() + "': the library must be owned by " + kTrustedOwners +
                " and not writable by others.";
     }
     const auto directory = file.parent_path();
-    if (::stat(directory.c_str(), &status) != 0 || !trusted_owner(status) ||
+    if (::stat(directory.c_str(), &status) != 0 || !trustedOwner(status) ||
         ((status.st_mode & S_IWOTH) != 0 && (status.st_mode & S_ISVTX) == 0)) {
         return "Refusing to load '" + file.string() + "': directory '" + directory.string() + "' must be owned by " +
                kTrustedOwners + " and not writable by others.";
     }
-    dlopen_name = file.string();
+    dlopenName = file.string();
     return {};
 }
 
@@ -108,21 +108,21 @@ public:
         swap(lib_full_path_, other.lib_full_path_);
     }
 
-    bool Load(const std::string& lib_name)
+    bool Load(const std::string& libName)
     {
         Unload();
-        lib_name_ = lib_name;
-        std::string dlopen_name;
-        LoadError() = CheckLibraryTrust(lib_name_, dlopen_name);
+        lib_name_ = libName;
+        std::string dlopenName;
+        LoadError() = CheckLibraryTrust(lib_name_, dlopenName);
         if (!LoadError().empty()) {
             (void)dlerror(); // GetErr() must not report an older error next time
             return false;
         }
 
 #if defined(IBMW_ENABLE_DLOPEN_DEEPBIND) && defined(RTLD_DEEPBIND)
-        handle_ = dlopen(dlopen_name.c_str(), RTLD_NOW | RTLD_LOCAL | RTLD_DEEPBIND);
+        handle_ = dlopen(dlopenName.c_str(), RTLD_NOW | RTLD_LOCAL | RTLD_DEEPBIND);
 #else
-        handle_ = dlopen(dlopen_name.c_str(), RTLD_NOW | RTLD_LOCAL);
+        handle_ = dlopen(dlopenName.c_str(), RTLD_NOW | RTLD_LOCAL);
 #endif
 
         if (nullptr == handle_) {
@@ -137,8 +137,8 @@ public:
         if (dlinfo(handle_, RTLD_DI_LINKMAP, &lm) == 0 && lm != nullptr && lm->l_name != nullptr &&
             lm->l_name[0] != '\0') {
             std::error_code ec;
-            auto full_path = std::filesystem::canonical(std::filesystem::path(lm->l_name), ec);
-            lib_full_path_ = ec ? std::string(lm->l_name) : full_path.string();
+            auto fullPath = std::filesystem::canonical(std::filesystem::path(lm->l_name), ec);
+            lib_full_path_ = ec ? std::string(lm->l_name) : fullPath.string();
         }
 #else
         try {
@@ -174,13 +174,13 @@ public:
     // crash if invoked after dependent resources are already freed.
     void LeakHandle() { handle_ = nullptr; }
 
-    SymbolType GetSymbol(const std::string& symbol_name)
+    SymbolType GetSymbol(const std::string& symbolName)
     {
         if (nullptr == handle_) {
             throw std::runtime_error("DynamicLib does not load any lib.");
         }
 
-        return dlsym(handle_, symbol_name.c_str());
+        return dlsym(handle_, symbolName.c_str());
     }
 
     const std::string& GetLibName() const { return lib_name_; }

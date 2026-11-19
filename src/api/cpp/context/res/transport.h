@@ -35,7 +35,7 @@ class Publisher : public Transport<T> {
 public:
     void Send(const T& msg,
               ibmw::common::util::SourceLocation loc = ibmw::common::util::SourceLocation::current()) const;
-    void Send(ibmw::transport::ContextRef ch_ctx, const T& msg,
+    void Send(ibmw::transport::ContextRef chCtx, const T& msg,
               ibmw::common::util::SourceLocation loc = ibmw::common::util::SourceLocation::current()) const;
 };
 

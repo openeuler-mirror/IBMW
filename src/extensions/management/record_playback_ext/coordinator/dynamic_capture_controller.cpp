@@ -23,8 +23,8 @@
 namespace ibmw::extensions::record_playback_extension {
 
 DynamicCaptureController::DynamicCaptureController(ibmw::transport::SerializedMessageCallback callback,
-                                                   EventCallback event_callback)
-    : callback_(std::move(callback)), event_callback_(std::move(event_callback))
+                                                   EventCallback eventCallback)
+    : callback_(std::move(callback)), event_callback_(std::move(eventCallback))
 {
     MW_ASSERT(callback_, "Dynamic capture callback cannot be empty.");
 }
@@ -37,17 +37,16 @@ DynamicCaptureController::~DynamicCaptureController()
     }
 }
 
-void DynamicCaptureController::Reconcile(const std::set<std::string>& selected_topics, const CaptureGraph& graph,
-                                         const PlanBuilder& build_plan, const RegistrySubscriptionFilter& available)
+void DynamicCaptureController::Reconcile(const std::set<std::string>& selectedTopics, const CaptureGraph& graph,
+                                         const PlanBuilder& buildPlan, const RegistrySubscriptionFilter& available)
 {
     for (auto& [topic, entry] : entries_) {
-        if (entry.active &&
-            (!selected_topics.contains(topic) || !SourceStillAvailable(*entry.plan, graph, available))) {
+        if (entry.active && (!selectedTopics.contains(topic) || !SourceStillAvailable(*entry.plan, graph, available))) {
             Stop(topic, entry);
         }
     }
 
-    for (const auto& topic : selected_topics) {
+    for (const auto& topic : selectedTopics) {
         if (graph.Find(topic).empty()) {
             continue;
         }
@@ -60,7 +59,7 @@ void DynamicCaptureController::Reconcile(const std::set<std::string>& selected_t
             continue;
         }
 
-        auto plan = build_plan(topic);
+        auto plan = buildPlan(topic);
         MW_ASSERT(!plan.Entries().empty(), "Capture planner returned an empty plan for topic '{}'.", topic);
         Entry replacement{.plan = std::make_unique<CapturePlan>(std::move(plan))};
         if (existing == entries_.end()) {
@@ -74,7 +73,7 @@ void DynamicCaptureController::Reconcile(const std::set<std::string>& selected_t
 
 void DynamicCaptureController::StopAll()
 {
-    std::exception_ptr first_error;
+    std::exception_ptr firstError;
     for (auto& [topic, entry] : entries_) {
         if (!entry.active) {
             continue;
@@ -82,13 +81,13 @@ void DynamicCaptureController::StopAll()
         try {
             Stop(topic, entry);
         } catch (...) {
-            if (!first_error) {
-                first_error = std::current_exception();
+            if (!firstError) {
+                firstError = std::current_exception();
             }
         }
     }
-    if (first_error) {
-        std::rethrow_exception(first_error);
+    if (firstError) {
+        std::rethrow_exception(firstError);
     }
 }
 

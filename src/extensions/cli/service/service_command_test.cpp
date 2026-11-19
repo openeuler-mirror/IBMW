@@ -320,8 +320,8 @@ private:
 TEST_F(RegistryServiceCommandTest, ActualRuntimePublishesServicesAndRefreshesAppModeRegistrations)
 {
     CalculatorModule module;
-    ibmw::rpc::ServiceBase late_service("json", "demo.Late");
-    ibmw::json::rpc::RegisterServiceFunc<Request, Response>(late_service, "Compute",
+    ibmw::rpc::ServiceBase lateService("json", "demo.Late");
+    ibmw::json::rpc::RegisterServiceFunc<Request, Response>(lateService, "Compute",
                                                             [](const Request&, Response&) -> uint32_t { return 0; });
     ibmw::runtime::core::Engine engine;
     engine.GetModuleBus().RegisterModule(module.NativeHandle());
@@ -347,7 +347,7 @@ ibmw:
     EXPECT_EQ(Query({"list"}).output, std::string(kName) + '\n');
 
     ibmw::rpc::ServiceRef handle(engine.GetServiceDispatcher().GetRpcAccess("late-app").NativeHandle());
-    ASSERT_TRUE(handle.RegisterService(&late_service));
+    ASSERT_TRUE(handle.RegisterService(&lateService));
     ASSERT_TRUE((ibmw::json::rpc::RegisterClientFunc<Request, Response>(handle, "demo.Absent", "Compute")));
     auto stopped = engine.AsyncStart();
     const auto snapshot = ibmw::discovery::DiscoverRegistryServices(directory_);

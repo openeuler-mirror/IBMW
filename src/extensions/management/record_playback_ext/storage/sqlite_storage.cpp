@@ -135,10 +135,10 @@ StorageSchemaId SqliteStorage::RegisterSchema(const ibmw::util::SchemaDescriptor
     return id;
 }
 
-StorageChannelId SqliteStorage::RegisterChannel(const StorageChannelDescriptor& channel, StorageSchemaId schema_id)
+StorageChannelId SqliteStorage::RegisterChannel(const StorageChannelDescriptor& channel, StorageSchemaId schemaId)
 {
     MW_ASSERT(open_, "SQLite storage is not open.");
-    const auto schema = schemas_.find(schema_id);
+    const auto schema = schemas_.find(schemaId);
     MW_ASSERT(schema != schemas_.end(), "Unknown SQLite Schema ID.");
     MW_ASSERT(!channel.topic.topic.empty(), "Channel topic cannot be empty.");
     MW_ASSERT(channel.topic.msg_type == schema->second.type_name, "Channel type '{}' does not match Schema type '{}'.",
@@ -150,19 +150,19 @@ StorageChannelId SqliteStorage::RegisterChannel(const StorageChannelDescriptor& 
     const auto existing = channel_ids_.find(key);
     if (existing != channel_ids_.end()) {
         const auto stored = channels_.find(existing->second);
-        MW_ASSERT(stored != channels_.end() && stored->second.schema_id == schema_id,
+        MW_ASSERT(stored != channels_.end() && stored->second.schema_id == schemaId,
                   "Existing Channel '{}' references a different Schema.", channel.topic.topic);
         return existing->second;
     }
     const auto id = next_channel_id_++;
     channel_ids_.emplace(key, id);
-    channels_.emplace(id, StoredChannel{.schema_id = schema_id, .descriptor = channel});
+    channels_.emplace(id, StoredChannel{.schema_id = schemaId, .descriptor = channel});
     sqlite3_stmt* statement = nullptr;
     MW_ASSERT(
         sqlite3_prepare_v2(database_, "INSERT INTO channels VALUES(?,?,?,?,?,?)", -1, &statement, nullptr) == SQLITE_OK,
         "Failed to prepare SQLite Channel insert.");
     sqlite3_bind_int(statement, CHANNEL_PARAM_ID, id);
-    sqlite3_bind_int(statement, CHANNEL_PARAM_SCHEMA_ID, schema_id);
+    sqlite3_bind_int(statement, CHANNEL_PARAM_SCHEMA_ID, schemaId);
     BindText(statement, CHANNEL_PARAM_TOPIC, channel.topic.topic);
     BindText(statement, CHANNEL_PARAM_MSG_TYPE, channel.topic.msg_type);
     BindText(statement, CHANNEL_PARAM_SERIALIZATION_TYPE, channel.topic.serialization_type);
@@ -174,21 +174,21 @@ StorageChannelId SqliteStorage::RegisterChannel(const StorageChannelDescriptor& 
     return id;
 }
 
-void SqliteStorage::Write(StorageChannelId channel_id, const ibmw::transport::SerializedMessage& message)
+void SqliteStorage::Write(StorageChannelId channelId, const ibmw::transport::SerializedMessage& message)
 {
     MW_ASSERT(open_ && message.payload != nullptr, "SQLite storage is not writable.");
-    const auto channel = channels_.find(channel_id);
+    const auto channel = channels_.find(channelId);
     MW_ASSERT(channel != channels_.end(), "Unknown SQLite Channel ID.");
     MW_ASSERT(message.topic.topic == channel->second.descriptor.topic.topic &&
                   message.topic.msg_type == channel->second.descriptor.topic.msg_type &&
                   message.topic.serialization_type == channel->second.descriptor.topic.serialization_type,
-              "Message descriptor does not match Channel ID {}.", channel_id);
+              "Message descriptor does not match Channel ID {}.", channelId);
     MW_ASSERT(message.identity.sequence <= std::numeric_limits<uint32_t>::max(),
               "Message sequence {} exceeds the cross-format uint32 range.", message.identity.sequence);
-    const uint64_t log_time = message.receive_timestamp != 0 ? message.receive_timestamp : message.publish_timestamp;
-    const uint64_t publish_time = message.publish_timestamp != 0 ? message.publish_timestamp : log_time;
+    const uint64_t logTime = message.receive_timestamp != 0 ? message.receive_timestamp : message.publish_timestamp;
+    const uint64_t publishTime = message.publish_timestamp != 0 ? message.publish_timestamp : logTime;
     const std::string payload = message.payload->JoinToString();
-    if (ShouldSplit(log_time, payload.size())) {
+    if (ShouldSplit(logTime, payload.size())) {
         current_split_reason_ =
             options_.max_bag_size > 0 &&
                     current_file_estimated_size_ + payload.size() + MESSAGE_OVERHEAD_BYTES > options_.max_bag_size
@@ -200,29 +200,29 @@ void SqliteStorage::Write(StorageChannelId channel_id, const ibmw::transport::Se
 
     sqlite3_reset(insert_message_);
     sqlite3_clear_bindings(insert_message_);
-    sqlite3_bind_int(insert_message_, MESSAGE_PARAM_CHANNEL_ID, channel_id);
+    sqlite3_bind_int(insert_message_, MESSAGE_PARAM_CHANNEL_ID, channelId);
     sqlite3_bind_int64(insert_message_, MESSAGE_PARAM_SEQUENCE, static_cast<sqlite3_int64>(message.identity.sequence));
-    sqlite3_bind_int64(insert_message_, MESSAGE_PARAM_LOG_TIME, static_cast<sqlite3_int64>(log_time));
-    sqlite3_bind_int64(insert_message_, MESSAGE_PARAM_PUBLISH_TIME, static_cast<sqlite3_int64>(publish_time));
+    sqlite3_bind_int64(insert_message_, MESSAGE_PARAM_LOG_TIME, static_cast<sqlite3_int64>(logTime));
+    sqlite3_bind_int64(insert_message_, MESSAGE_PARAM_PUBLISH_TIME, static_cast<sqlite3_int64>(publishTime));
     sqlite3_bind_blob64(insert_message_, MESSAGE_PARAM_PAYLOAD, payload.data(), payload.size(), SQLITE_TRANSIENT);
     MW_ASSERT(sqlite3_step(insert_message_) == SQLITE_DONE, "Failed to insert SQLite message: {}.",
               sqlite3_errmsg(database_));
 
     if (summary_.message_count == 0) {
-        summary_.start_timestamp = log_time;
-        summary_.end_timestamp = log_time;
+        summary_.start_timestamp = logTime;
+        summary_.end_timestamp = logTime;
     } else {
-        summary_.start_timestamp = std::min(summary_.start_timestamp, log_time);
-        summary_.end_timestamp = std::max(summary_.end_timestamp, log_time);
+        summary_.start_timestamp = std::min(summary_.start_timestamp, logTime);
+        summary_.end_timestamp = std::max(summary_.end_timestamp, logTime);
     }
     ++summary_.message_count;
-    ++summary_.channel_message_counts[channel_id];
+    ++summary_.channel_message_counts[channelId];
     if (current_file_message_count_ == 0) {
-        current_file_start_timestamp_ = log_time;
-        current_file_end_timestamp_ = log_time;
+        current_file_start_timestamp_ = logTime;
+        current_file_end_timestamp_ = logTime;
     } else {
-        current_file_start_timestamp_ = std::min(current_file_start_timestamp_, log_time);
-        current_file_end_timestamp_ = std::max(current_file_end_timestamp_, log_time);
+        current_file_start_timestamp_ = std::min(current_file_start_timestamp_, logTime);
+        current_file_end_timestamp_ = std::max(current_file_end_timestamp_, logTime);
     }
     ++current_file_message_count_;
     current_file_estimated_size_ += payload.size() + MESSAGE_OVERHEAD_BYTES;
@@ -246,16 +246,16 @@ void SqliteStorage::Flush()
     Execute("BEGIN IMMEDIATE TRANSACTION");
 }
 
-void SqliteStorage::SetMessageStatistics(uint64_t dropped_message_count, uint64_t duplicate_message_count)
+void SqliteStorage::SetMessageStatistics(uint64_t droppedMessageCount, uint64_t duplicateMessageCount)
 {
-    summary_.dropped_message_count = dropped_message_count;
-    summary_.duplicate_message_count = duplicate_message_count;
+    summary_.dropped_message_count = droppedMessageCount;
+    summary_.duplicate_message_count = duplicateMessageCount;
 }
 
-void SqliteStorage::SetCloseStatus(bool clean, std::string error_message)
+void SqliteStorage::SetCloseStatus(bool clean, std::string errorMessage)
 {
     requested_clean_close_ = clean;
-    summary_.error_message = std::move(error_message);
+    summary_.error_message = std::move(errorMessage);
 }
 
 void SqliteStorage::OpenNewFile()
@@ -369,17 +369,17 @@ void SqliteStorage::ApplyConfiguration()
     }
 }
 
-bool SqliteStorage::ShouldSplit(uint64_t log_time, size_t payload_size) const
+bool SqliteStorage::ShouldSplit(uint64_t logTime, size_t payloadSize) const
 {
     if (current_file_message_count_ == 0) {
         return false;
     }
     if (options_.max_bag_size > 0 &&
-        current_file_estimated_size_ + payload_size + MESSAGE_OVERHEAD_BYTES > options_.max_bag_size) {
+        current_file_estimated_size_ + payloadSize + MESSAGE_OVERHEAD_BYTES > options_.max_bag_size) {
         return true;
     }
-    return options_.max_bag_duration_ns > 0 && log_time >= current_file_start_timestamp_ &&
-           log_time - current_file_start_timestamp_ >= options_.max_bag_duration_ns;
+    return options_.max_bag_duration_ns > 0 && logTime >= current_file_start_timestamp_ &&
+           logTime - current_file_start_timestamp_ >= options_.max_bag_duration_ns;
 }
 
 void SqliteStorage::Execute(std::string_view sql) const
@@ -408,15 +408,15 @@ void SqliteStorage::WriteMetadata()
     information["compression_format"] = "";
 
     YAML::Node files(YAML::NodeType::Sequence);
-    for (const auto& summary_file : summary_.files) {
+    for (const auto& summaryFile : summary_.files) {
         YAML::Node file;
-        file["path"] = summary_file.relative_path.string();
-        file["start_timestamp"] = summary_file.start_timestamp;
-        file["end_timestamp"] = summary_file.end_timestamp;
-        file["message_count"] = summary_file.message_count;
-        file["size"] = summary_file.file_size;
+        file["path"] = summaryFile.relative_path.string();
+        file["start_timestamp"] = summaryFile.start_timestamp;
+        file["end_timestamp"] = summaryFile.end_timestamp;
+        file["message_count"] = summaryFile.message_count;
+        file["size"] = summaryFile.file_size;
         file["compression"] = "none";
-        file["split_reason"] = summary_file.split_reason;
+        file["split_reason"] = summaryFile.split_reason;
         files.push_back(file);
     }
     information["files"] = files;

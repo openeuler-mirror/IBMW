@@ -76,7 +76,7 @@ public:
     explicit LatencyStats(std::string label) : label_(std::move(label)) {}
 
     void Reserve(size_t n) { samples_.reserve(n); }
-    void Add(uint64_t latency_ns) { samples_.push_back(latency_ns); }
+    void Add(uint64_t latencyNs) { samples_.push_back(latencyNs); }
     size_t Count() const { return samples_.size(); }
     const std::string& Label() const { return label_; }
     const std::vector<uint64_t>& Samples() const { return samples_; }
@@ -123,10 +123,10 @@ public:
     void AppendCsvRow(std::ostream& out)
     {
         auto s = Compute();
-        auto to_us = [](double ns) { return ns / NS_PER_US; };
-        out << label_ << ',' << s.count << ',' << to_us(s.min_ns) << ',' << to_us(s.avg_ns) << ',' << to_us(s.stddev_ns)
-            << ',' << to_us(s.p50_ns) << ',' << to_us(s.p90_ns) << ',' << to_us(s.p99_ns) << ',' << to_us(s.p999_ns)
-            << ',' << to_us(s.max_ns) << '\n';
+        auto toUs = [](double ns) { return ns / NS_PER_US; };
+        out << label_ << ',' << s.count << ',' << toUs(s.min_ns) << ',' << toUs(s.avg_ns) << ',' << toUs(s.stddev_ns)
+            << ',' << toUs(s.p50_ns) << ',' << toUs(s.p90_ns) << ',' << toUs(s.p99_ns) << ',' << toUs(s.p999_ns) << ','
+            << toUs(s.max_ns) << '\n';
     }
 
     // Human-readable single-line summary (us units).

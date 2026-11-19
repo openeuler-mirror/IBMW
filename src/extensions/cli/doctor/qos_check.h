@@ -34,6 +34,6 @@ struct QosCheckResult {
     std::string message;
 };
 
-std::vector<QosCheckResult> CheckQos(const discovery::DiscoverySnapshot& snapshot, bool include_hidden = false);
+std::vector<QosCheckResult> CheckQos(const discovery::DiscoverySnapshot& snapshot, bool includeHidden = false);
 
 } // namespace ibmw::cli::doctor

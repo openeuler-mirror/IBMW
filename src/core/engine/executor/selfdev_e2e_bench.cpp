@@ -94,8 +94,8 @@ void BenchDispatch(uint32_t producers, uint64_t total)
 {
     BenchExecutor<ParallelExecutor> exe("bench_parallel", 4);
     std::atomic_uint64_t executed = 0;
-    const uint64_t per_producer = total / producers;
-    const uint64_t expected = per_producer * producers;
+    const uint64_t perProducer = total / producers;
+    const uint64_t expected = perProducer * producers;
 
     std::atomic_bool go = false;
     std::vector<std::thread> threads;
@@ -104,7 +104,7 @@ void BenchDispatch(uint32_t producers, uint64_t total)
             while (!go.load(std::memory_order_acquire)) {
                 std::this_thread::yield();
             }
-            for (uint64_t jj = 0; jj < per_producer; ++jj) {
+            for (uint64_t jj = 0; jj < perProducer; ++jj) {
                 exe.Get().Dispatch([&executed]() { executed.fetch_add(1, std::memory_order_release); });
             }
         });
@@ -119,20 +119,20 @@ void BenchDispatch(uint32_t producers, uint64_t total)
     Report("dispatch_p" + std::to_string(producers) + "_w4", expected / sec / 1e6, "Mtask/s");
 }
 
-co::Task<void> PingPong(co::IbmwExecutor a, co::IbmwExecutor b, uint64_t round_trips)
+co::Task<void> PingPong(co::IbmwExecutor a, co::IbmwExecutor b, uint64_t roundTrips)
 {
-    for (uint64_t ii = 0; ii < round_trips; ++ii) {
+    for (uint64_t ii = 0; ii < roundTrips; ++ii) {
         co_await co::Schedule(a);
         co_await co::Schedule(b);
     }
 }
 
 template <typename Executor>
-void BenchCoHops(const char* exe_tag, uint64_t round_trips, uint32_t chains, uint32_t threads_per_exe)
+void BenchCoHops(const char* exeTag, uint64_t roundTrips, uint32_t chains, uint32_t threadsPerExe)
 {
-    BenchExecutor<Executor> exe_a("bench_co_a", threads_per_exe);
-    BenchExecutor<Executor> exe_b("bench_co_b", threads_per_exe);
-    const uint64_t per_chain = round_trips / chains;
+    BenchExecutor<Executor> exeA("bench_co_a", threadsPerExe);
+    BenchExecutor<Executor> exeB("bench_co_b", threadsPerExe);
+    const uint64_t perChain = roundTrips / chains;
 
     std::atomic_bool go = false;
     std::vector<std::thread> waiters;
@@ -141,7 +141,7 @@ void BenchCoHops(const char* exe_tag, uint64_t round_trips, uint32_t chains, uin
             while (!go.load(std::memory_order_acquire)) {
                 std::this_thread::yield();
             }
-            co::SyncWait(PingPong(exe_a.Co(), exe_b.Co(), per_chain));
+            co::SyncWait(PingPong(exeA.Co(), exeB.Co(), perChain));
         });
     }
     const auto start = Clock::now();
@@ -150,13 +150,13 @@ void BenchCoHops(const char* exe_tag, uint64_t round_trips, uint32_t chains, uin
         t.join();
     }
     const double sec = SecondsSince(start);
-    const double hops = 2.0 * static_cast<double>(per_chain * chains);
+    const double hops = 2.0 * static_cast<double>(perChain * chains);
 
     const std::string tag =
-        std::string("co_hop_") + exe_tag + "_c" + std::to_string(chains) + "_t" + std::to_string(threads_per_exe);
+        std::string("co_hop_") + exeTag + "_c" + std::to_string(chains) + "_t" + std::to_string(threadsPerExe);
     Report(tag + "_throughput", hops / sec / 1e6, "Mhop/s");
     if (chains == 1) {
-        Report(tag + "_roundtrip_latency", sec / static_cast<double>(per_chain) * 1e9, "ns");
+        Report(tag + "_roundtrip_latency", sec / static_cast<double>(perChain) * 1e9, "ns");
     }
 }
 
@@ -166,7 +166,7 @@ struct BenchRecorder {
     uint64_t cookie[2] = {0, 0};
 };
 
-void BenchRpcTool(uint32_t threads, uint32_t per_thread, uint32_t window)
+void BenchRpcTool(uint32_t threads, uint32_t perThread, uint32_t window)
 {
     util::RpcClientTool<BenchRecorder> tool;
     std::atomic_uint64_t found = 0;
@@ -174,21 +174,21 @@ void BenchRpcTool(uint32_t threads, uint32_t per_thread, uint32_t window)
     std::vector<std::thread> workers;
     for (uint32_t tt = 0; tt < threads; ++tt) {
         workers.emplace_back([&, tt]() {
-            const uint32_t base = tt * per_thread;
-            uint64_t local_found = 0;
+            const uint32_t base = tt * perThread;
+            uint64_t localFound = 0;
             while (!go.load(std::memory_order_acquire)) {
                 std::this_thread::yield();
             }
             // Keep `window` requests in flight, answering the oldest one.
-            for (uint32_t ii = 0; ii < per_thread + window; ++ii) {
-                if (ii < per_thread) {
+            for (uint32_t ii = 0; ii < perThread + window; ++ii) {
+                if (ii < perThread) {
                     tool.Record(base + ii, std::chrono::seconds(1), BenchRecorder{ii, ii, {ii, tt}});
                 }
                 if (ii >= window && tool.GetRecord(base + ii - window)) {
-                    ++local_found;
+                    ++localFound;
                 }
             }
-            found += local_found;
+            found += localFound;
         });
     }
     const auto start = Clock::now();
@@ -197,7 +197,7 @@ void BenchRpcTool(uint32_t threads, uint32_t per_thread, uint32_t window)
         t.join();
     }
     const double sec = SecondsSince(start);
-    const uint64_t total = static_cast<uint64_t>(threads) * per_thread;
+    const uint64_t total = static_cast<uint64_t>(threads) * perThread;
     if (found.load() != total) {
         std::fprintf(stderr, "rpc tool lost records: %lu of %lu\n", static_cast<unsigned long>(found.load()),
                      static_cast<unsigned long>(total));

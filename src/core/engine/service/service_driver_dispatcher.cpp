@@ -51,35 +51,35 @@ void ServiceDriverDispatcher::Shutdown()
         return;
     }
 
-    size_t error_count = 0;
-    std::string first_error;
+    size_t errorCount = 0;
+    std::string firstError;
     for (auto& driver : rpc_driver_index_vec_) {
         MW_TRACE("Shutdown service driver '{}'.", driver->Name());
         try {
             driver->Shutdown();
         } catch (const std::exception& e) {
-            ++error_count;
-            if (first_error.empty()) {
-                first_error = e.what();
+            ++errorCount;
+            if (firstError.empty()) {
+                firstError = e.what();
             }
             MW_ERROR("Shutdown service driver '{}' failed: {}", driver->Name(), e.what());
         } catch (...) {
-            ++error_count;
-            if (first_error.empty()) {
-                first_error = "unknown exception";
+            ++errorCount;
+            if (firstError.empty()) {
+                firstError = "unknown exception";
             }
             MW_ERROR("Shutdown service driver '{}' failed: unknown exception", driver->Name());
         }
     }
-    if (error_count != 0) {
-        MW_ERROR("Service driver shutdown completed with {} error(s); first error: {}", error_count, first_error);
+    if (errorCount != 0) {
+        MW_ERROR("Service driver shutdown completed with {} error(s); first error: {}", errorCount, firstError);
     }
 }
 
-void ServiceDriverDispatcher::SetServiceCatalog(ServiceCatalog* service_catalog_ptr)
+void ServiceDriverDispatcher::SetServiceCatalog(ServiceCatalog* serviceCatalogPtr)
 {
     MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
-    service_catalog_ptr_ = service_catalog_ptr;
+    service_catalog_ptr_ = serviceCatalogPtr;
 }
 
 void ServiceDriverDispatcher::SetClientFrameworkAsyncRpcFilterBus(FrameworkAsyncRpcFilterBus* ptr)
@@ -122,12 +122,12 @@ void ServiceDriverDispatcher::SetServersDriversRules(
     servers_drivers_rules_ = rules;
 }
 
-void ServiceDriverDispatcher::RegisterRpcDriver(ServiceDriver* rpc_driver_ptr)
+void ServiceDriverDispatcher::RegisterRpcDriver(ServiceDriver* rpcDriverPtr)
 {
     MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
 
-    rpc_driver_index_vec_.emplace_back(rpc_driver_ptr);
-    rpc_driver_index_map_.emplace(rpc_driver_ptr->Name(), rpc_driver_ptr);
+    rpc_driver_index_vec_.emplace_back(rpcDriverPtr);
+    rpc_driver_index_map_.emplace(rpcDriverPtr->Name(), rpcDriverPtr);
 }
 
 bool ServiceDriverDispatcher::RegisterServiceFunc(RegisterServiceFuncAccessInfoWrapper&& wrapper)
@@ -147,12 +147,12 @@ bool ServiceDriverDispatcher::RegisterServiceFunc(RegisterServiceFuncAccessInfoW
         return false;
     }
 
-    auto func_name = ibmw::util::ToStdStringView(wrapper.func_name);
+    auto funcName = ibmw::util::ToStdStringView(wrapper.func_name);
 
     // Create func wrapper
-    auto service_func_wrapper_ptr = std::make_unique<ServiceFuncWrapper>();
-    service_func_wrapper_ptr->info =
-        ServiceInfo{.func_name = std::string(func_name),
+    auto serviceFuncWrapperPtr = std::make_unique<ServiceFuncWrapper>();
+    serviceFuncWrapperPtr->info =
+        ServiceInfo{.func_name = std::string(funcName),
                     .pkg_path = std::string(wrapper.pkg_path),
                     .module_name = std::string(wrapper.module_name),
                     .index = ++server_index_,
@@ -161,52 +161,52 @@ bool ServiceDriverDispatcher::RegisterServiceFunc(RegisterServiceFuncAccessInfoW
                     .rsp_type_support_ref = ibmw::util::TypeSupportRef(wrapper.rsp_type_support)};
 
     // Create filter
-    auto filter_name_vec = GetFilterRules(func_name, servers_filters_rules_);
-    server_filter_bus_ptr_->CreateFilterCollectorIfNotExist(func_name, filter_name_vec);
+    auto filterNameVec = GetFilterRules(funcName, servers_filters_rules_);
+    server_filter_bus_ptr_->CreateFilterCollectorIfNotExist(funcName, filterNameVec);
 
     // Register func wrapper
-    const auto& filter_collector = server_filter_bus_ptr_->GetFilterCollector(func_name);
+    const auto& filterCollector = server_filter_bus_ptr_->GetFilterCollector(funcName);
 
-    auto service_func_shared_ptr = std::make_shared<ibmw::rpc::ServiceFunc>(wrapper.service_func);
+    auto serviceFuncSharedPtr = std::make_shared<ibmw::rpc::ServiceFunc>(wrapper.service_func);
 
-    service_func_wrapper_ptr->service_func =
-        [&filter_collector, service_func_shared_ptr](const std::shared_ptr<ServiceMessageFrame>& invoke_wrapper_ptr) {
-            filter_collector.InvokeRpc(
-                [service_func_ptr =
-                     service_func_shared_ptr.get()](const std::shared_ptr<ServiceMessageFrame>& invoke_wrapper_ptr) {
-                    auto callback = std::move(invoke_wrapper_ptr->callback);
-                    invoke_wrapper_ptr->callback = nullptr;
-                    auto service_callback = std::make_shared<ibmw::rpc::ServiceCallback>(
+    serviceFuncWrapperPtr->service_func =
+        [&filterCollector, serviceFuncSharedPtr](const std::shared_ptr<ServiceMessageFrame>& invokeWrapperPtr) {
+            filterCollector.InvokeRpc(
+                [serviceFuncPtr =
+                     serviceFuncSharedPtr.get()](const std::shared_ptr<ServiceMessageFrame>& invokeWrapperPtr) {
+                    auto callback = std::move(invokeWrapperPtr->callback);
+                    invokeWrapperPtr->callback = nullptr;
+                    auto serviceCallback = std::make_shared<ibmw::rpc::ServiceCallback>(
                         [callback{std::move(callback)}](uint32_t status) { callback(ibmw::rpc::Status(status)); });
 
                     // set request id into context if available
-                    auto& ctx_ref = invoke_wrapper_ptr->ctx_ref;
-                    ctx_ref.SetMetaValue(IBMW_RPC_CONTEXT_KEY_RESPONSE_ID,
-                                         ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_REQUEST_ID));
+                    auto& ctxRef = invokeWrapperPtr->ctx_ref;
+                    ctxRef.SetMetaValue(IBMW_RPC_CONTEXT_KEY_RESPONSE_ID,
+                                        ctxRef.GetMetaValue(IBMW_RPC_CONTEXT_KEY_REQUEST_ID));
 
-                    (*service_func_ptr)(invoke_wrapper_ptr->ctx_ref.NativeHandle(), invoke_wrapper_ptr->req_ptr,
-                                        invoke_wrapper_ptr->rsp_ptr, service_callback->NativeHandle());
+                    (*serviceFuncPtr)(invokeWrapperPtr->ctx_ref.NativeHandle(), invokeWrapperPtr->req_ptr,
+                                      invokeWrapperPtr->rsp_ptr, serviceCallback->NativeHandle());
                 },
-                invoke_wrapper_ptr);
+                invokeWrapperPtr);
         };
 
-    const auto& service_func_wrapper_ref = *service_func_wrapper_ptr;
+    const auto& serviceFuncWrapperRef = *serviceFuncWrapperPtr;
 
-    if (!service_catalog_ptr_->RegisterServiceFunc(std::move(service_func_wrapper_ptr))) {
+    if (!service_catalog_ptr_->RegisterServiceFunc(std::move(serviceFuncWrapperPtr))) {
         return false;
     }
 
-    auto driver_itr = servers_driver_index_map_.find(func_name);
-    if (driver_itr == servers_driver_index_map_.end()) {
-        auto driver_ptr_vec = GetDriversByRules(func_name, servers_drivers_rules_);
-        auto emplace_ret = servers_driver_index_map_.emplace(func_name, std::move(driver_ptr_vec));
-        driver_itr = emplace_ret.first;
+    auto driverItr = servers_driver_index_map_.find(funcName);
+    if (driverItr == servers_driver_index_map_.end()) {
+        auto driverPtrVec = GetDriversByRules(funcName, servers_drivers_rules_);
+        auto emplaceRet = servers_driver_index_map_.emplace(funcName, std::move(driverPtrVec));
+        driverItr = emplaceRet.first;
     }
 
     bool ret = true;
-    for (auto& itr : driver_itr->second) {
-        MW_TRACE("Register service func '{}' to driver '{}'.", func_name, itr->Name());
-        ret &= itr->RegisterServiceFunc(service_func_wrapper_ref);
+    for (auto& itr : driverItr->second) {
+        MW_TRACE("Register service func '{}' to driver '{}'.", funcName, itr->Name());
+        ret &= itr->RegisterServiceFunc(serviceFuncWrapperRef);
     }
     return ret;
 }
@@ -223,12 +223,12 @@ bool ServiceDriverDispatcher::RegisterClientFunc(RegisterClientFuncAccessInfoWra
         return false;
     }
 
-    auto func_name = ibmw::util::ToStdStringView(wrapper.func_name);
+    auto funcName = ibmw::util::ToStdStringView(wrapper.func_name);
 
     // Create func wrapper
-    auto client_func_wrapper_ptr = std::make_unique<ClientFuncWrapper>();
-    client_func_wrapper_ptr->info =
-        ServiceInfo{.func_name = std::string(func_name),
+    auto clientFuncWrapperPtr = std::make_unique<ClientFuncWrapper>();
+    clientFuncWrapperPtr->info =
+        ServiceInfo{.func_name = std::string(funcName),
                     .pkg_path = std::string(wrapper.pkg_path),
                     .module_name = std::string(wrapper.module_name),
                     .index = ++client_index_,
@@ -237,30 +237,30 @@ bool ServiceDriverDispatcher::RegisterClientFunc(RegisterClientFuncAccessInfoWra
                     .rsp_type_support_ref = ibmw::util::TypeSupportRef(wrapper.rsp_type_support)};
 
     // initialize request_id for this func  (only in Init state)
-    request_id_map_.try_emplace(std::string(func_name), 0);
+    request_id_map_.try_emplace(std::string(funcName), 0);
 
     // Create filter
-    auto filter_name_vec = GetFilterRules(func_name, clients_filters_rules_);
-    client_filter_bus_ptr_->CreateFilterCollectorIfNotExist(func_name, filter_name_vec);
+    auto filterNameVec = GetFilterRules(funcName, clients_filters_rules_);
+    client_filter_bus_ptr_->CreateFilterCollectorIfNotExist(funcName, filterNameVec);
 
     // Register func wrapper
-    const auto& client_func_wrapper_ref = *client_func_wrapper_ptr;
+    const auto& clientFuncWrapperRef = *clientFuncWrapperPtr;
 
-    if (!service_catalog_ptr_->RegisterClientFunc(std::move(client_func_wrapper_ptr))) {
+    if (!service_catalog_ptr_->RegisterClientFunc(std::move(clientFuncWrapperPtr))) {
         return false;
     }
 
-    auto driver_itr = clients_driver_index_map_.find(func_name);
-    if (driver_itr == clients_driver_index_map_.end()) {
-        auto driver_ptr_vec = GetDriversByRules(func_name, clients_drivers_rules_);
-        auto emplace_ret = clients_driver_index_map_.emplace(func_name, std::move(driver_ptr_vec));
-        driver_itr = emplace_ret.first;
+    auto driverItr = clients_driver_index_map_.find(funcName);
+    if (driverItr == clients_driver_index_map_.end()) {
+        auto driverPtrVec = GetDriversByRules(funcName, clients_drivers_rules_);
+        auto emplaceRet = clients_driver_index_map_.emplace(funcName, std::move(driverPtrVec));
+        driverItr = emplaceRet.first;
     }
 
     bool ret = true;
-    for (auto& itr : driver_itr->second) {
-        MW_TRACE("Register client func '{}' to driver '{}'.", func_name, itr->Name());
-        ret &= itr->RegisterClientFunc(client_func_wrapper_ref);
+    for (auto& itr : driverItr->second) {
+        MW_TRACE("Register client func '{}' to driver '{}'.", funcName, itr->Name());
+        ret &= itr->RegisterClientFunc(clientFuncWrapperRef);
     }
     return ret;
 }
@@ -269,173 +269,166 @@ bool ServiceDriverDispatcher::RegisterClientFunc(RegisterClientFuncAccessInfoWra
 // the client callback (exactly once) instead of an exception.
 void ServiceDriverDispatcher::Call(CallAccessInfoWrapper&& wrapper)
 {
-    auto completion_ptr = std::make_shared<ClientCompletion>(ibmw::rpc::ClientCallback(wrapper.callback));
+    auto completionPtr = std::make_shared<ClientCompletion>(ibmw::rpc::ClientCallback(wrapper.callback));
 
     if (state_.load() != State::kStart) [[unlikely]] {
         MW_WARN("Service call '{}' rejected: service dispatcher is not started.",
                 util::ToStdStringView(wrapper.func_name));
-        completion_ptr->Complete(IBMW_RPC_STATUS_CLI_NOT_READY);
+        completionPtr->Complete(IBMW_RPC_STATUS_CLI_NOT_READY);
         return;
     }
 
-    std::shared_ptr<ServiceMessageFrame> client_call_wrapper_ptr;
+    std::shared_ptr<ServiceMessageFrame> clientCallWrapperPtr;
     try {
-        CallImpl(wrapper, completion_ptr, client_call_wrapper_ptr);
+        CallImpl(wrapper, completionPtr, clientCallWrapperPtr);
     } catch (const std::exception& e) {
         MW_ERROR("Service call '{}' failed: {}", util::ToStdStringView(wrapper.func_name), e.what());
-        FailCall(completion_ptr, client_call_wrapper_ptr);
+        FailCall(completionPtr, clientCallWrapperPtr);
     } catch (...) {
         MW_ERROR("Service call '{}' failed with a non-std exception.", util::ToStdStringView(wrapper.func_name));
-        FailCall(completion_ptr, client_call_wrapper_ptr);
+        FailCall(completionPtr, clientCallWrapperPtr);
     }
 }
 
 // Before the frame owns the callback, call it directly; afterwards go through
 // CallResultCallback(), which is a no-op if a result was already delivered.
-void ServiceDriverDispatcher::FailCall(const std::shared_ptr<ClientCompletion>& completion_ptr,
-                                       const std::shared_ptr<ServiceMessageFrame>& client_call_wrapper_ptr) noexcept
+void ServiceDriverDispatcher::FailCall(const std::shared_ptr<ClientCompletion>& completionPtr,
+                                       const std::shared_ptr<ServiceMessageFrame>& clientCallWrapperPtr) noexcept
 {
-    if (client_call_wrapper_ptr && client_call_wrapper_ptr->callback) {
-        CallResultCallback(*client_call_wrapper_ptr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
-    } else if (completion_ptr) {
+    if (clientCallWrapperPtr && clientCallWrapperPtr->callback) {
+        CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
+    } else if (completionPtr) {
         try {
-            completion_ptr->Complete(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR);
+            completionPtr->Complete(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR);
         } catch (...) {
         }
     }
 }
 
-void ServiceDriverDispatcher::CallImpl(CallAccessInfoWrapper& wrapper,
-                                       std::shared_ptr<ClientCompletion>& completion_ptr,
-                                       std::shared_ptr<ServiceMessageFrame>& client_call_wrapper_ptr)
+void ServiceDriverDispatcher::CallImpl(CallAccessInfoWrapper& wrapper, std::shared_ptr<ClientCompletion>& completionPtr,
+                                       std::shared_ptr<ServiceMessageFrame>& clientCallWrapperPtr)
 {
-    auto func_name = util::ToStdStringView(wrapper.func_name);
-    ibmw::rpc::ContextRef ctx_ref(wrapper.ctx_ptr);
+    auto funcName = util::ToStdStringView(wrapper.func_name);
+    ibmw::rpc::ContextRef ctxRef(wrapper.ctx_ptr);
 
     // Find registered func
-    const auto* client_func_wrapper_ptr =
-        service_catalog_ptr_->GetClientFuncWrapperPtr(func_name, wrapper.pkg_path, wrapper.module_name);
+    const auto* clientFuncWrapperPtr =
+        service_catalog_ptr_->GetClientFuncWrapperPtr(funcName, wrapper.pkg_path, wrapper.module_name);
 
     // If func is not registered
-    if (client_func_wrapper_ptr == nullptr) [[unlikely]] {
-        MW_WARN("Func is not registered, func: {}, pkg: {}, module: {}", func_name, wrapper.pkg_path,
+    if (clientFuncWrapperPtr == nullptr) [[unlikely]] {
+        MW_WARN("Func is not registered, func: {}, pkg: {}, module: {}", funcName, wrapper.pkg_path,
                 wrapper.module_name);
 
-        completion_ptr->Complete(IBMW_RPC_STATUS_CLI_FUNC_NOT_REGISTERED);
+        completionPtr->Complete(IBMW_RPC_STATUS_CLI_FUNC_NOT_REGISTERED);
         return;
     }
 
     // Check ctx; claimed atomically so concurrent calls cannot both pass.
-    if (ctx_ref.GetType() != ibmw_rpc_context_type_t::IBMW_RPC_CLIENT_CONTEXT || !ctx_ref.TrySetUsed()) {
-        completion_ptr->Complete(IBMW_RPC_STATUS_CLI_INVALID_CONTEXT);
+    if (ctxRef.GetType() != ibmw_rpc_context_type_t::IBMW_RPC_CLIENT_CONTEXT || !ctxRef.TrySetUsed()) {
+        completionPtr->Complete(IBMW_RPC_STATUS_CLI_INVALID_CONTEXT);
         return;
     }
 
     // set request id into context if available
-    auto it = request_id_map_.find(func_name);
+    auto it = request_id_map_.find(funcName);
     if (it != request_id_map_.end()) {
         uint32_t seq = ++(it->second);
-        ctx_ref.SetMetaValue(IBMW_RPC_CONTEXT_KEY_REQUEST_ID, std::to_string(seq));
+        ctxRef.SetMetaValue(IBMW_RPC_CONTEXT_KEY_REQUEST_ID, std::to_string(seq));
     }
 
-    if (ctx_ref.GetSerializationType().empty()) {
-        const auto& req_ts = client_func_wrapper_ptr->info.req_type_support_ref;
-        if (req_ts.SerializationTypesSupportedNum() > 0) {
-            ctx_ref.SetSerializationType(req_ts.DefaultSerializationType());
+    if (ctxRef.GetSerializationType().empty()) {
+        const auto& reqTs = clientFuncWrapperPtr->info.req_type_support_ref;
+        if (reqTs.SerializationTypesSupportedNum() > 0) {
+            ctxRef.SetSerializationType(reqTs.DefaultSerializationType());
         }
         // If no serialization types supported (e.g. ROS2 types), leave empty.
         // The local driver will use copy-based delivery instead of serialization.
     }
 
     // Find filter
-    const auto& filter_collector = client_filter_bus_ptr_->GetFilterCollector(func_name);
+    const auto& filterCollector = client_filter_bus_ptr_->GetFilterCollector(funcName);
 
     // Create a wrapper
-    client_call_wrapper_ptr =
-        std::make_shared<ServiceMessageFrame>(ServiceMessageFrame{.info = client_func_wrapper_ptr->info,
-                                                                  .req_ptr = wrapper.req_ptr,
-                                                                  .rsp_ptr = wrapper.rsp_ptr,
-                                                                  .ctx_ref = ctx_ref});
+    clientCallWrapperPtr = std::make_shared<ServiceMessageFrame>(ServiceMessageFrame{
+        .info = clientFuncWrapperPtr->info, .req_ptr = wrapper.req_ptr, .rsp_ptr = wrapper.rsp_ptr, .ctx_ref = ctxRef});
 
     // No reference back to the frame: if a driver drops the frame without a
     // result, the frame and the completion are freed and the caller is told.
-    client_call_wrapper_ptr->callback = [completion_ptr{std::move(completion_ptr)}](ibmw::rpc::Status status) {
-        completion_ptr->Complete(status.Code());
+    clientCallWrapperPtr->callback = [completionPtr{std::move(completionPtr)}](ibmw::rpc::Status status) {
+        completionPtr->Complete(status.Code());
     };
 
     // Initiate a call
-    filter_collector.InvokeRpc(
-        [this](const std::shared_ptr<ServiceMessageFrame>& client_call_wrapper_ptr) {
+    filterCollector.InvokeRpc(
+        [this](const std::shared_ptr<ServiceMessageFrame>& clientCallWrapperPtr) {
             // When timeout is not set, the default 5s timeout
-            if (client_call_wrapper_ptr->ctx_ref.Timeout().count() == 0) {
-                client_call_wrapper_ptr->ctx_ref.SetTimeout(DEFAULT_RPC_TIMEOUT);
+            if (clientCallWrapperPtr->ctx_ref.Timeout().count() == 0) {
+                clientCallWrapperPtr->ctx_ref.SetTimeout(DEFAULT_RPC_TIMEOUT);
             }
 
-            std::string_view func_name = client_call_wrapper_ptr->info.func_name;
+            std::string_view funcName = clientCallWrapperPtr->info.func_name;
 
-            auto find_itr = clients_driver_index_map_.find(func_name);
+            auto findItr = clients_driver_index_map_.find(funcName);
 
-            if (find_itr == clients_driver_index_map_.end()) [[unlikely]] {
-                MW_WARN("Service call found no driver to handle, func name '{}'.", func_name);
-                CallResultCallback(*client_call_wrapper_ptr,
-                                   ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_NO_DRIVER_TO_HANDLE));
+            if (findItr == clients_driver_index_map_.end()) [[unlikely]] {
+                MW_WARN("Service call found no driver to handle, func name '{}'.", funcName);
+                CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_NO_DRIVER_TO_HANDLE));
                 return;
             }
 
-            const auto& driver_ptr_vec = find_itr->second;
+            const auto& driverPtrVec = findItr->second;
 
-            if (driver_ptr_vec.empty()) [[unlikely]] {
-                MW_WARN("Service call found no driver to handle, func name '{}'.", func_name);
-                CallResultCallback(*client_call_wrapper_ptr,
-                                   ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_NO_DRIVER_TO_HANDLE));
+            if (driverPtrVec.empty()) [[unlikely]] {
+                MW_WARN("Service call found no driver to handle, func name '{}'.", funcName);
+                CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_NO_DRIVER_TO_HANDLE));
                 return;
             }
 
             // If a driver is specified in ctx, the specified driver is used
-            std::string_view to_addr(client_call_wrapper_ptr->ctx_ref.GetToAddr());
-            if (!to_addr.empty()) {
+            std::string_view toAddr(clientCallWrapperPtr->ctx_ref.GetToAddr());
+            if (!toAddr.empty()) {
                 // to_addr format: driver_name://url_str
-                MW_TRACE("Service call use the specified address '{}', func name '{}'.", to_addr, func_name);
-                auto pos = to_addr.find("://");
+                MW_TRACE("Service call use the specified address '{}', func name '{}'.", toAddr, funcName);
+                auto pos = toAddr.find("://");
                 if (pos != std::string_view::npos) {
-                    auto addr_driver = to_addr.substr(0, pos);
+                    auto addrDriver = toAddr.substr(0, pos);
 
-                    auto driver_itr = rpc_driver_index_map_.find(addr_driver);
-                    if (driver_itr != rpc_driver_index_map_.end()) {
-                        auto* driver_ptr = driver_itr->second;
+                    auto driverItr = rpc_driver_index_map_.find(addrDriver);
+                    if (driverItr != rpc_driver_index_map_.end()) {
+                        auto* driverPtr = driverItr->second;
 
-                        if (std::find(driver_ptr_vec.begin(), driver_ptr_vec.end(), driver_ptr) !=
-                            driver_ptr_vec.end()) {
-                            driver_ptr->Call(client_call_wrapper_ptr);
+                        if (std::find(driverPtrVec.begin(), driverPtrVec.end(), driverPtr) != driverPtrVec.end()) {
+                            driverPtr->Call(clientCallWrapperPtr);
                             return;
                         }
                     }
                 }
-                MW_ERROR("Service call address '{}' is invalid, func name '{}'.", to_addr, func_name);
-                CallResultCallback(*client_call_wrapper_ptr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_INVALID_ADDR));
+                MW_ERROR("Service call address '{}' is invalid, func name '{}'.", toAddr, funcName);
+                CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_INVALID_ADDR));
                 return;
             }
 
             // Use the first driver of the configuration
-            auto& driver = *(driver_ptr_vec[0]);
-            MW_TRACE("Service call use driver '{}', func name '{}'.", driver.Name(), func_name);
-            client_call_wrapper_ptr->ctx_ref.SetMetaValue(IBMW_RPC_CONTEXT_KEY_DRIVER, driver.Name());
-            driver.Call(client_call_wrapper_ptr);
+            auto& driver = *(driverPtrVec[0]);
+            MW_TRACE("Service call use driver '{}', func name '{}'.", driver.Name(), funcName);
+            clientCallWrapperPtr->ctx_ref.SetMetaValue(IBMW_RPC_CONTEXT_KEY_DRIVER, driver.Name());
+            driver.Call(clientCallWrapperPtr);
         },
-        client_call_wrapper_ptr);
+        clientCallWrapperPtr);
 }
 
 ServiceDriverDispatcher::FuncDriverInfoMap ServiceDriverDispatcher::GetClientsDriverInfo() const
 {
     std::unordered_map<std::string_view, std::vector<std::string_view>> result;
     for (const auto& itr : clients_driver_index_map_) {
-        std::vector<std::string_view> drivers_name;
-        drivers_name.reserve(itr.second.size());
+        std::vector<std::string_view> driversName;
+        driversName.reserve(itr.second.size());
         for (const auto& item : itr.second) {
-            drivers_name.emplace_back(item->Name());
+            driversName.emplace_back(item->Name());
         }
 
-        result.emplace(itr.first, std::move(drivers_name));
+        result.emplace(itr.first, std::move(driversName));
     }
 
     return result;
@@ -445,46 +438,46 @@ ServiceDriverDispatcher::FuncDriverInfoMap ServiceDriverDispatcher::GetServersDr
 {
     std::unordered_map<std::string_view, std::vector<std::string_view>> result;
     for (const auto& itr : servers_driver_index_map_) {
-        std::vector<std::string_view> drivers_name;
+        std::vector<std::string_view> driversName;
         for (const auto& item : itr.second) {
-            drivers_name.emplace_back(item->Name());
+            driversName.emplace_back(item->Name());
         }
 
-        result.emplace(itr.first, std::move(drivers_name));
+        result.emplace(itr.first, std::move(driversName));
     }
 
     return result;
 }
 
 std::vector<ServiceDriver*> ServiceDriverDispatcher::GetDriversByRules(
-    std::string_view func_name, const std::vector<std::pair<std::string, std::vector<std::string>>>& rules)
+    std::string_view funcName, const std::vector<std::pair<std::string, std::vector<std::string>>>& rules)
 {
     for (const auto& item : rules) {
-        const auto& func_regex = item.first;
-        const auto& enable_drivers = item.second;
+        const auto& funcRegex = item.first;
+        const auto& enableDrivers = item.second;
 
         try {
-            if (std::regex_match(func_name.begin(), func_name.end(), std::regex(func_regex, std::regex::ECMAScript))) {
-                std::vector<ServiceDriver*> driver_ptr_vec;
+            if (std::regex_match(funcName.begin(), funcName.end(), std::regex(funcRegex, std::regex::ECMAScript))) {
+                std::vector<ServiceDriver*> driverPtrVec;
 
-                for (const auto& driver_name : enable_drivers) {
+                for (const auto& driverName : enableDrivers) {
                     auto itr = std::find_if(rpc_driver_index_vec_.begin(), rpc_driver_index_vec_.end(),
-                                            [&driver_name](const ServiceDriver* driver_ptr) -> bool {
-                                                return driver_ptr->Name() == driver_name;
+                                            [&driverName](const ServiceDriver* driverPtr) -> bool {
+                                                return driverPtr->Name() == driverName;
                                             });
 
                     if (itr == rpc_driver_index_vec_.end()) [[unlikely]] {
-                        MW_WARN("Can not find '{}' in driver list.", driver_name);
+                        MW_WARN("Can not find '{}' in driver list.", driverName);
                         continue;
                     }
 
-                    driver_ptr_vec.emplace_back(*itr);
+                    driverPtrVec.emplace_back(*itr);
                 }
 
-                return driver_ptr_vec;
+                return driverPtrVec;
             }
         } catch (const std::exception& e) {
-            MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}", func_regex, func_name, e.what());
+            MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}", funcRegex, funcName, e.what());
         }
     }
 
@@ -492,18 +485,18 @@ std::vector<ServiceDriver*> ServiceDriverDispatcher::GetDriversByRules(
 }
 
 std::vector<std::string> ServiceDriverDispatcher::GetFilterRules(
-    std::string_view func_name, const std::vector<std::pair<std::string, std::vector<std::string>>>& rules)
+    std::string_view funcName, const std::vector<std::pair<std::string, std::vector<std::string>>>& rules)
 {
     for (const auto& item : rules) {
-        const auto& func_regex = item.first;
+        const auto& funcRegex = item.first;
         const auto& filters = item.second;
 
         try {
-            if (std::regex_match(func_name.begin(), func_name.end(), std::regex(func_regex, std::regex::ECMAScript))) {
+            if (std::regex_match(funcName.begin(), funcName.end(), std::regex(funcRegex, std::regex::ECMAScript))) {
                 return filters;
             }
         } catch (const std::exception& e) {
-            MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}", func_regex, func_name, e.what());
+            MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}", funcRegex, funcName, e.what());
         }
     }
 

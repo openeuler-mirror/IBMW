@@ -69,11 +69,11 @@ private:
 
 void OnShutdownSignal(int sig)
 {
-    const int saved_errno = errno;
+    const int savedErrno = errno;
     const unsigned char byte = static_cast<unsigned char>(sig);
     // Non-blocking: if the pipe is full a shutdown request is already pending.
     [[maybe_unused]] auto ret = write(g_signal_pipe[1], &byte, 1);
-    errno = saved_errno;
+    errno = savedErrno;
 }
 
 // No engine (yet / anymore): die from the signal like the default disposition
@@ -166,22 +166,22 @@ void PrintVersion()
 
 int RunRuntimeCommand(const ibmw::cli::Invocation& invocation)
 {
-    const std::string cfg_file_path = invocation.positional_args.front();
+    const std::string cfgFilePath = invocation.positional_args.front();
 
     // Defaults
-    const bool register_signal = !invocation.HasOption("--no-signal");
-    int32_t running_duration = 0;
-    bool dump_cfg = invocation.HasOption("--dump-cfg");
-    std::string dump_cfg_path = invocation.OptionValue("--dump-cfg", "./dump_cfg.yaml");
-    bool dump_report = invocation.HasOption("--dump-report");
-    std::string dump_report_path = invocation.OptionValue("--dump-report", "./init_report.txt");
+    const bool registerSignal = !invocation.HasOption("--no-signal");
+    int32_t runningDuration = 0;
+    bool dumpCfg = invocation.HasOption("--dump-cfg");
+    std::string dumpCfgPath = invocation.OptionValue("--dump-cfg", "./dump_cfg.yaml");
+    bool dumpReport = invocation.HasOption("--dump-report");
+    std::string dumpReportPath = invocation.OptionValue("--dump-report", "./init_report.txt");
 
-    if (!ParseDuration(invocation.OptionValue("--duration", "0"), running_duration)) {
+    if (!ParseDuration(invocation.OptionValue("--duration", "0"), runningDuration)) {
         std::cerr << "Error: --duration requires a non-negative integer number of seconds.\n";
         return 1;
     }
 
-    if (register_signal && !StartSignalThread()) {
+    if (registerSignal && !StartSignalThread()) {
         std::cerr << "Error: failed to set up SIGINT/SIGTERM handling.\n";
         return 1;
     }
@@ -190,26 +190,26 @@ int RunRuntimeCommand(const ibmw::cli::Invocation& invocation)
 
     try {
         Engine core;
-        ScopedSignalCore signal_core(&core);
+        ScopedSignalCore signalCore(&core);
 
         Engine::Options options;
-        options.cfg_file_path = cfg_file_path;
+        options.cfg_file_path = cfgFilePath;
 
         core.Initialize(options);
 
-        if (dump_cfg) {
-            DumpToFile(dump_cfg_path, core.GetConfigSubsystem().GetRootOptionsNode());
+        if (dumpCfg) {
+            DumpToFile(dumpCfgPath, core.GetConfigSubsystem().GetRootOptionsNode());
         }
 
-        if (dump_report) {
-            DumpToFile(dump_report_path, core.GenInitializationReport());
+        if (dumpReport) {
+            DumpToFile(dumpReportPath, core.GenInitializationReport());
         }
 
-        if (running_duration == 0) {
+        if (runningDuration == 0) {
             core.Start(); // Blocked here
         } else {
             auto fu = core.AsyncStart();
-            std::this_thread::sleep_for(std::chrono::seconds(running_duration));
+            std::this_thread::sleep_for(std::chrono::seconds(runningDuration));
             core.Shutdown();
             fu.wait();
         }
@@ -233,27 +233,27 @@ int RunRuntimeCommand(const ibmw::cli::Invocation& invocation)
 int RunCli(int argc, char** argv)
 {
     // "ibmw --cli-config <path> <command> ..." or "ibmw --cli-config=<path> <command> ...".
-    constexpr std::string_view CLI_CONFIG_INLINE_PREFIX = "--cli-config=";
-    constexpr int SEPARATE_PATH_INDEX = 2;
-    constexpr int COMMAND_INDEX_AFTER_SEPARATE_PATH = 3;
-    constexpr int COMMAND_INDEX_AFTER_INLINE_PATH = 2;
-    std::filesystem::path cli_config_path;
-    int command_index = 1;
+    constexpr std::string_view cliConfigInlinePrefix = "--cli-config=";
+    constexpr int separatePathIndex = 2;
+    constexpr int commandIndexAfterSeparatePath = 3;
+    constexpr int commandIndexAfterInlinePath = 2;
+    std::filesystem::path cliConfigPath;
+    int commandIndex = 1;
     if (argc > 1 && std::string_view(argv[1]) == "--cli-config") {
-        if (argc > SEPARATE_PATH_INDEX) {
-            cli_config_path = argv[SEPARATE_PATH_INDEX];
+        if (argc > separatePathIndex) {
+            cliConfigPath = argv[separatePathIndex];
         }
-        command_index = COMMAND_INDEX_AFTER_SEPARATE_PATH;
-    } else if (argc > 1 && std::string_view(argv[1]).starts_with(CLI_CONFIG_INLINE_PREFIX)) {
-        cli_config_path = std::string_view(argv[1]).substr(CLI_CONFIG_INLINE_PREFIX.size());
-        command_index = COMMAND_INDEX_AFTER_INLINE_PATH;
+        commandIndex = commandIndexAfterSeparatePath;
+    } else if (argc > 1 && std::string_view(argv[1]).starts_with(cliConfigInlinePrefix)) {
+        cliConfigPath = std::string_view(argv[1]).substr(cliConfigInlinePrefix.size());
+        commandIndex = commandIndexAfterInlinePath;
     }
-    if (command_index != 1 && (cli_config_path.empty() || argc <= command_index)) {
+    if (commandIndex != 1 && (cliConfigPath.empty() || argc <= commandIndex)) {
         std::cerr << "Error: '--cli-config' requires a path and a command.\n";
         return 1;
     }
     std::vector<char*> arguments{argv[0]};
-    for (int index = command_index; index < argc; ++index) {
+    for (int index = commandIndex; index < argc; ++index) {
         arguments.push_back(argv[index]);
     }
 
@@ -282,13 +282,13 @@ int RunCli(int argc, char** argv)
     const bool help = command.empty() || command == "help" || command == "--help" || command == "-h";
     if (!help && !app.HasSubcommand(command)) {
         const auto result =
-            RunCliCommandFromProviders(static_cast<int>(arguments.size()) - 1, arguments.data() + 1, cli_config_path);
+            RunCliCommandFromProviders(static_cast<int>(arguments.size()) - 1, arguments.data() + 1, cliConfigPath);
         if (result != kCliCommandNotFound) {
             return result;
         }
     }
-    const bool version_command = command == "version" || command == "--version" || command == "-v";
-    if (!help && !version_command && !cli_config_path.empty() && app.HasSubcommand(command)) {
+    const bool versionCommand = command == "version" || command == "--version" || command == "-v";
+    if (!help && !versionCommand && !cliConfigPath.empty() && app.HasSubcommand(command)) {
         std::cerr << "Error: '--cli-config' applies only to provider commands.\n";
         return 1;
     }

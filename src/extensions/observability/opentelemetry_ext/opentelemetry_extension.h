@@ -89,7 +89,7 @@ public:
 
     std::string_view Name() const noexcept override { return "opentelemetry_extension"; }
 
-    bool OnInit(runtime::core::Engine* core_ptr) override;
+    bool OnInit(runtime::core::Engine* corePtr) override;
     void OnShutdown() override;
 
 private:
@@ -100,19 +100,19 @@ private:
 
     enum class RpcFilterType { kClient, kServer };
 
-    void TransportTraceFilter(TransportFilterType type, bool upload_msg,
-                              ibmw::runtime::core::transport::MessageFrame& msg_wrapper,
+    void TransportTraceFilter(TransportFilterType type, bool uploadMsg,
+                              ibmw::runtime::core::transport::MessageFrame& msgWrapper,
                               ibmw::runtime::core::transport::FrameworkAsyncTransportHandle&& h);
 
-    void RpcTraceFilter(RpcFilterType type, bool upload_msg,
-                        const std::shared_ptr<ibmw::runtime::core::service::ServiceMessageFrame>& wrapper_ptr,
+    void RpcTraceFilter(RpcFilterType type, bool uploadMsg,
+                        const std::shared_ptr<ibmw::runtime::core::service::ServiceMessageFrame>& wrapperPtr,
                         ibmw::runtime::core::service::FrameworkAsyncRpcHandle&& h);
 
-    void TransportMetricsFilter(TransportFilterType type, ibmw::runtime::core::transport::MessageFrame& msg_wrapper,
+    void TransportMetricsFilter(TransportFilterType type, ibmw::runtime::core::transport::MessageFrame& msgWrapper,
                                 ibmw::runtime::core::transport::FrameworkAsyncTransportHandle&& h);
 
     void RpcMetricsFilter(RpcFilterType type,
-                          const std::shared_ptr<ibmw::runtime::core::service::ServiceMessageFrame>& wrapper_ptr,
+                          const std::shared_ptr<ibmw::runtime::core::service::ServiceMessageFrame>& wrapperPtr,
                           ibmw::runtime::core::service::FrameworkAsyncRpcHandle&& h);
 
 private:

@@ -25,9 +25,9 @@ bool Ros2PublisherModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
     try {
-        const auto config_path = core_.GetConfigurator().GetConfigFilePath();
-        if (!config_path.empty()) {
-            const auto root = YAML::LoadFile(std::string(config_path));
+        const auto configPath = core_.GetConfigurator().GetConfigFilePath();
+        if (!configPath.empty()) {
+            const auto root = YAML::LoadFile(std::string(configPath));
             const auto node = root["Ros2PublisherModule"] ? root["Ros2PublisherModule"] : root;
             if (node["topic"]) {
                 topic_name_ = node["topic"].as<std::string>();

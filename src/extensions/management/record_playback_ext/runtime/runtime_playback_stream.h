@@ -37,8 +37,7 @@ class RuntimePlaybackServer {
 public:
     using MessageHandler = std::function<void(const TopicAdvertisement&, ibmw::transport::SerializedMessage&&)>;
 
-    RuntimePlaybackServer(std::string runtime_id, std::filesystem::path socket_directory,
-                          MessageHandler message_handler);
+    RuntimePlaybackServer(std::string runtimeId, std::filesystem::path socketDirectory, MessageHandler messageHandler);
     ~RuntimePlaybackServer();
 
     RuntimePlaybackServer(const RuntimePlaybackServer&) = delete;
@@ -49,7 +48,7 @@ public:
 
     void Start();
     TapSessionDescriptor StartSession(const TopicAdvertisement& advertisement);
-    bool StopSession(std::string_view session_id);
+    bool StopSession(std::string_view sessionId);
     void Shutdown();
 
 private:
@@ -66,7 +65,7 @@ private:
 
 class UnixRuntimePlaybackClient {
 public:
-    explicit UnixRuntimePlaybackClient(std::string control_socket);
+    explicit UnixRuntimePlaybackClient(std::string controlSocket);
     ~UnixRuntimePlaybackClient();
 
     UnixRuntimePlaybackClient(const UnixRuntimePlaybackClient&) = delete;

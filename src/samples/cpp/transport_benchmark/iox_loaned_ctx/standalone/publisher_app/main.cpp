@@ -53,10 +53,10 @@ int g_signal_pipe[2] = {-1, -1};
 
 void SignalHandler(int sig)
 {
-    const int saved_errno = errno;
+    const int savedErrno = errno;
     const unsigned char byte = static_cast<unsigned char>(sig);
     [[maybe_unused]] auto ret = write(g_signal_pipe[1], &byte, 1);
-    errno = saved_errno;
+    errno = savedErrno;
 }
 
 bool InstallSignalHandlers()

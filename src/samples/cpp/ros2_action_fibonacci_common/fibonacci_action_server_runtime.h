@@ -134,10 +134,10 @@ public:
         std::vector<std::string> pruned_keys;
     };
 
-    AcceptGoalDecision AcceptGoal(const UuidT& goal_id, const TimeT& stamp, int32_t order)
+    AcceptGoalDecision AcceptGoal(const UuidT& goalId, const TimeT& stamp, int32_t order)
     {
         const auto decision =
-            runtime_.AcceptGoal(goal_id, stamp, order, kDefaultMaxConcurrentGoals, kDefaultMaxRetainedGoals);
+            runtime_.AcceptGoal(goalId, stamp, order, kDefaultMaxConcurrentGoals, kDefaultMaxRetainedGoals);
         AcceptGoalDecision out;
         out.accepted = decision.accepted;
         out.failure = ToFibonacciFailure(decision.failure);
@@ -145,10 +145,10 @@ public:
         return out;
     }
 
-    GetResultDecision GetResult(const UuidT& goal_id, PendingResultT pending_result,
-                                std::size_t max_pending_results_per_goal = kDefaultMaxPendingResultsPerGoal)
+    GetResultDecision GetResult(const UuidT& goalId, PendingResultT pendingResult,
+                                std::size_t maxPendingResultsPerGoal = kDefaultMaxPendingResultsPerGoal)
     {
-        const auto decision = runtime_.GetResult(goal_id, std::move(pending_result), max_pending_results_per_goal);
+        const auto decision = runtime_.GetResult(goalId, std::move(pendingResult), maxPendingResultsPerGoal);
         GetResultDecision out;
         out.immediate = decision.immediate;
         out.status = decision.status;
@@ -157,9 +157,9 @@ public:
         return out;
     }
 
-    CancelDecision CancelGoal(const UuidT& goal_id, const TimeT& stamp)
+    CancelDecision CancelGoal(const UuidT& goalId, const TimeT& stamp)
     {
-        const auto decision = runtime_.CancelGoal(goal_id, stamp);
+        const auto decision = runtime_.CancelGoal(goalId, stamp);
         CancelDecision out;
         out.return_code = decision.return_code;
         for (const auto& goal : decision.goals_canceling) {
@@ -205,7 +205,7 @@ public:
 
     void RequestStopAll() { runtime_.RequestStopAll(); }
 
-    bool HasGoal(const UuidT& goal_id) const { return runtime_.HasGoal(goal_id); }
+    bool HasGoal(const UuidT& goalId) const { return runtime_.HasGoal(goalId); }
 
 private:
     static GoalAcceptanceFailure ToFibonacciFailure(ibmw::action::GoalAcceptanceFailure failure)

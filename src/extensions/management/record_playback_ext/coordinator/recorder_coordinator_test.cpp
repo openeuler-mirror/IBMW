@@ -49,12 +49,12 @@ public:
         channels_[++next_channel_] = channel.topic.topic;
         return next_channel_;
     }
-    void Write(StorageChannelId channel_id, const ibmw::transport::SerializedMessage&) override
+    void Write(StorageChannelId channelId, const ibmw::transport::SerializedMessage&) override
     {
         if (record_->write_gate.valid()) {
             record_->write_gate.wait();
         }
-        ++record_->topic_messages[channels_.at(channel_id)];
+        ++record_->topic_messages[channels_.at(channelId)];
     }
     void Flush() override {}
     void SetMessageStatistics(uint64_t dropped, uint64_t) override { record_->dropped = dropped; }
@@ -70,18 +70,18 @@ private:
     StorageSummary summary_;
 };
 
-ibmw::transport::TopicDescriptor MakeTopic(std::string topic, std::string msg_type, std::string schema_data)
+ibmw::transport::TopicDescriptor MakeTopic(std::string topic, std::string msgType, std::string schemaData)
 {
     ibmw::transport::TopicDescriptor descriptor;
     descriptor.topic = std::move(topic);
-    descriptor.msg_type = msg_type;
+    descriptor.msg_type = msgType;
     descriptor.serialization_type = "cdr";
-    descriptor.schema.type_name = std::move(msg_type);
+    descriptor.schema.type_name = std::move(msgType);
     descriptor.schema.serialization_type = "cdr";
     descriptor.schema.schema_name = descriptor.schema.type_name;
     descriptor.schema.schema_encoding = "ros2msg";
-    descriptor.schema.schema_hash = ibmw::util::ComputeSchemaHash(schema_data);
-    descriptor.schema.schema_data = std::move(schema_data);
+    descriptor.schema.schema_hash = ibmw::util::ComputeSchemaHash(schemaData);
+    descriptor.schema.schema_data = std::move(schemaData);
     return descriptor;
 }
 

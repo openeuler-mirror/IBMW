@@ -44,11 +44,11 @@ struct convert<ibmw::extensions::record_playback_extension::PlaybackAction::Opti
         node["play_duration_s"] = rhs.play_duration_s;
 
         node["topic_meta_list"] = YAML::Node();
-        for (const auto& topic_meta : rhs.topic_meta_list) {
-            Node topic_meta_node;
-            topic_meta_node["topic"] = topic_meta.topic_name;
-            topic_meta_node["msg_type"] = topic_meta.msg_type;
-            node["topic_meta_list"].push_back(topic_meta_node);
+        for (const auto& topicMeta : rhs.topic_meta_list) {
+            Node topicMetaNode;
+            topicMetaNode["topic"] = topicMeta.topic_name;
+            topicMetaNode["msg_type"] = topicMeta.msg_type;
+            node["topic_meta_list"].push_back(topicMetaNode);
         }
 
         return node;
@@ -81,11 +81,11 @@ struct convert<ibmw::extensions::record_playback_extension::PlaybackAction::Opti
         }
 
         if (node["topic_meta_list"] && node["topic_meta_list"].IsSequence()) {
-            for (const auto& topic_meta_node : node["topic_meta_list"]) {
-                auto topic_meta = Options::TopicMeta{.topic_name = topic_meta_node["topic"].as<std::string>(),
-                                                     .msg_type = topic_meta_node["msg_type"].as<std::string>()};
+            for (const auto& topicMetaNode : node["topic_meta_list"]) {
+                auto topicMeta = Options::TopicMeta{.topic_name = topicMetaNode["topic"].as<std::string>(),
+                                                    .msg_type = topicMetaNode["msg_type"].as<std::string>()};
 
-                rhs.topic_meta_list.emplace_back(std::move(topic_meta));
+                rhs.topic_meta_list.emplace_back(std::move(topicMeta));
             }
         }
 
@@ -105,13 +105,13 @@ PlaybackAction::~PlaybackAction() noexcept
     }
 }
 
-void PlaybackAction::Initialize(YAML::Node options_node)
+void PlaybackAction::Initialize(YAML::Node optionsNode)
 {
     MW_REQUIRE(std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
                "Playback action can only be initialized once.");
 
-    if (options_node && !options_node.IsNull()) {
-        options_ = options_node.as<Options>();
+    if (optionsNode && !optionsNode.IsNull()) {
+        options_ = optionsNode.as<Options>();
     }
 
     MW_REQUIRE(get_type_support_func_, "Get type support function is not set before initialize.");
@@ -121,14 +121,13 @@ void PlaybackAction::Initialize(YAML::Node options_node)
     task_state_->owner = this;
 
     // check metadata.yaml
-    auto metadata_yaml_file_path = std::filesystem::path(options_.bag_path) / "metadata.yaml";
+    auto metadataYamlFilePath = std::filesystem::path(options_.bag_path) / "metadata.yaml";
 
-    MW_REQUIRE(
-        std::filesystem::exists(metadata_yaml_file_path) && std::filesystem::is_regular_file(metadata_yaml_file_path),
-        "Can not find 'metadata.yaml' in bag path '{}'.", options_.bag_path);
+    MW_REQUIRE(std::filesystem::exists(metadataYamlFilePath) && std::filesystem::is_regular_file(metadataYamlFilePath),
+               "Can not find 'metadata.yaml' in bag path '{}'.", options_.bag_path);
 
-    auto metadata_root_node = YAML::LoadFile(metadata_yaml_file_path.string());
-    metadata_ = metadata_root_node["ibmw_bagfile_information"].as<MetaData>();
+    auto metadataRootNode = YAML::LoadFile(metadataYamlFilePath.string());
+    metadata_ = metadataRootNode["ibmw_bagfile_information"].as<MetaData>();
 
     // check version
     MW_REQUIRE(metadata_.version == kVersion, "Version inconsistency, cur extension version: {}, bag version: {}",
@@ -136,11 +135,11 @@ void PlaybackAction::Initialize(YAML::Node options_node)
 
     // check select topic meta
     if (!options_.topic_meta_list.empty()) {
-        std::vector<TopicMeta> select_topics;
+        std::vector<TopicMeta> selectTopics;
         for (auto item : options_.topic_meta_list) {
             auto finditr =
-                std::find_if(metadata_.topics.begin(), metadata_.topics.end(), [&item](const auto& topic_meta) {
-                    return (item.topic_name == topic_meta.topic_name) && (item.msg_type == topic_meta.msg_type);
+                std::find_if(metadata_.topics.begin(), metadata_.topics.end(), [&item](const auto& topicMeta) {
+                    return (item.topic_name == topicMeta.topic_name) && (item.msg_type == topicMeta.msg_type);
                 });
 
             if (finditr == metadata_.topics.end()) [[unlikely]] {
@@ -148,26 +147,26 @@ void PlaybackAction::Initialize(YAML::Node options_node)
                         options_.bag_path);
                 continue;
             }
-            select_topics.emplace_back(*finditr);
+            selectTopics.emplace_back(*finditr);
         }
 
-        if (metadata_.topics.size() != select_topics.size()) {
-            metadata_.topics = std::move(select_topics); // replace topic meta with selected topics
+        if (metadata_.topics.size() != selectTopics.size()) {
+            metadata_.topics = std::move(selectTopics); // replace topic meta with selected topics
         }
     }
 
     // check topic meta
-    for (auto& topic_meta : metadata_.topics) {
+    for (auto& topicMeta : metadata_.topics) {
         // check msg type
-        auto type_support_ref = get_type_support_func_(topic_meta.msg_type);
-        MW_REQUIRE(type_support_ref, "Can not find type '{}' in any type support pkg!", topic_meta.msg_type);
+        auto typeSupportRef = get_type_support_func_(topicMeta.msg_type);
+        MW_REQUIRE(typeSupportRef, "Can not find type '{}' in any type support pkg!", topicMeta.msg_type);
 
         // check serialization type
-        bool check_ret = type_support_ref.CheckSerializationTypeSupported(topic_meta.serialization_type);
-        MW_REQUIRE(check_ret, "Msg type '{}' does not support serialization type '{}'.", topic_meta.msg_type,
-                   topic_meta.serialization_type);
+        bool checkRet = typeSupportRef.CheckSerializationTypeSupported(topicMeta.serialization_type);
+        MW_REQUIRE(checkRet, "Msg type '{}' does not support serialization type '{}'.", topicMeta.msg_type,
+                   topicMeta.serialization_type);
 
-        topic_meta_map_.emplace(topic_meta.id, topic_meta);
+        topic_meta_map_.emplace(topicMeta.id, topicMeta);
     }
 
     // check bag files
@@ -209,10 +208,10 @@ void PlaybackAction::Initialize(YAML::Node options_node)
     }
     cur_mcap_file_index_ = ii - 1;
 
-    for (auto& topic_meta : metadata_.topics) {
-        topic_name_to_topic_id_map_[topic_meta.topic_name] = topic_meta.id;
+    for (auto& topicMeta : metadata_.topics) {
+        topic_name_to_topic_id_map_[topicMeta.topic_name] = topicMeta.id;
     }
-    options_node = options_;
+    optionsNode = options_;
 }
 
 void PlaybackAction::Start()
@@ -232,15 +231,15 @@ void PlaybackAction::Start()
             generation = ++playback_generation_;
         }
 
-        auto task_state = task_state_;
+        auto taskState = task_state_;
         PlaybackAction* action = nullptr;
-        if (!task_state || !task_state->Enter(action)) {
+        if (!taskState || !taskState->Enter(action)) {
             return;
         }
         struct Guard {
             std::shared_ptr<TaskState> state;
             ~Guard() { state->Leave(); }
-        } guard{task_state};
+        } guard{taskState};
         action->StartPlaybackImpl(options_.skip_duration_s, options_.play_duration_s, generation);
     }
 }
@@ -273,7 +272,7 @@ void PlaybackAction::Shutdown()
     if (task_state_) {
         task_state_->StopAndWait();
     }
-    std::lock_guard<std::mutex> db_lck(db_mutex_);
+    std::lock_guard<std::mutex> dbLck(db_mutex_);
     ClosePlayback();
 }
 
@@ -290,19 +289,19 @@ void PlaybackAction::InitExecutor()
 }
 
 void PlaybackAction::RegisterGetExecutorFunc(
-    const std::function<executor::ExecutorHandle(std::string_view)>& get_executor_func)
+    const std::function<executor::ExecutorHandle(std::string_view)>& getExecutorFunc)
 {
     MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
 
-    get_executor_func_ = get_executor_func;
+    get_executor_func_ = getExecutorFunc;
 }
 
 void PlaybackAction::RegisterGetTypeSupportFunc(
-    const std::function<ibmw::util::TypeSupportRef(std::string_view)>& get_type_support_func)
+    const std::function<ibmw::util::TypeSupportRef(std::string_view)>& getTypeSupportFunc)
 {
     MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
 
-    get_type_support_func_ = get_type_support_func;
+    get_type_support_func_ = getTypeSupportFunc;
 }
 
 void PlaybackAction::RegisterPubRecordFunc(std::function<void(const OneRecord&)>&& func)
@@ -312,7 +311,7 @@ void PlaybackAction::RegisterPubRecordFunc(std::function<void(const OneRecord&)>
     pub_record_func_ = std::move(func);
 }
 
-bool PlaybackAction::StartSignalPlayback(uint64_t skip_duration_s, uint64_t play_duration_s)
+bool PlaybackAction::StartSignalPlayback(uint64_t skipDurationS, uint64_t playDurationS)
 {
     MW_REQUIRE(state_.load() == State::kStart, "Method can only be called when state is 'Start'.");
 
@@ -333,17 +332,17 @@ bool PlaybackAction::StartSignalPlayback(uint64_t skip_duration_s, uint64_t play
         generation = ++playback_generation_;
     }
 
-    auto task_state = task_state_;
+    auto taskState = task_state_;
     PlaybackAction* action = nullptr;
-    if (!task_state || !task_state->Enter(action)) {
+    if (!taskState || !taskState->Enter(action)) {
         EndPlayback(generation);
         return false;
     }
     struct Guard {
         std::shared_ptr<TaskState> state;
         ~Guard() { state->Leave(); }
-    } guard{task_state};
-    action->StartPlaybackImpl(skip_duration_s, play_duration_s, generation);
+    } guard{taskState};
+    action->StartPlaybackImpl(skipDurationS, playDurationS, generation);
     return true;
 }
 
@@ -370,18 +369,18 @@ void PlaybackAction::EndPlayback(uint64_t generation)
     }
 }
 
-void PlaybackAction::StartPlaybackImpl(uint64_t skip_duration_s, uint64_t play_duration_s, uint64_t generation)
+void PlaybackAction::StartPlaybackImpl(uint64_t skipDurationS, uint64_t playDurationS, uint64_t generation)
 {
     {
         // A previous playback may still hold the reader.
-        std::lock_guard<std::mutex> db_lck(db_mutex_);
+        std::lock_guard<std::mutex> dbLck(db_mutex_);
         ClosePlayback();
         start_playback_timestamp_ =
-            AddSaturated(metadata_.files[0].start_timestamp, SecondsToNsSaturated(skip_duration_s));
-        if (play_duration_s == 0) {
+            AddSaturated(metadata_.files[0].start_timestamp, SecondsToNsSaturated(skipDurationS));
+        if (playDurationS == 0) {
             stop_playback_timestamp_ = 0;
         } else {
-            stop_playback_timestamp_ = AddSaturated(start_playback_timestamp_, SecondsToNsSaturated(play_duration_s));
+            stop_playback_timestamp_ = AddSaturated(start_playback_timestamp_, SecondsToNsSaturated(playDurationS));
         }
         size_t ii = 1;
         for (; ii < metadata_.files.size(); ++ii) {
@@ -396,16 +395,16 @@ void PlaybackAction::StartPlaybackImpl(uint64_t skip_duration_s, uint64_t play_d
     MW_TRACE(
         "Start a new playback, skip_duration_s: {}, play_duration_s: {}, start_playback_timestamp: {}, "
         "stop_playback_timestamp: {}",
-        skip_duration_s, play_duration_s, start_playback_timestamp_, stop_playback_timestamp_);
+        skipDurationS, playDurationS, start_playback_timestamp_, stop_playback_timestamp_);
 
-    auto task_state = task_state_;
-    MW_ASSERT(task_state != nullptr, "Playback task state is not initialized.");
+    auto taskState = task_state_;
+    MW_ASSERT(taskState != nullptr, "Playback task state is not initialized.");
     // Double buffering (EXT-031, intended): two scheduling chains, each batch's
     // last task reads and schedules the next one. Reads are serialized by
     // db_mutex_, so the chains get consecutive batches without overlap, and one
     // batch is always queued ahead: reading never delays the next publish.
-    AddPlaybackTasks(task_state, generation);
-    AddPlaybackTasks(task_state, generation);
+    AddPlaybackTasks(taskState, generation);
+    AddPlaybackTasks(taskState, generation);
 }
 
 bool PlaybackAction::OpenNewMcaptoPlayBack()
@@ -416,39 +415,39 @@ bool PlaybackAction::OpenNewMcaptoPlayBack()
                 metadata_.files.size());
         return false;
     }
-    const auto& mcap_file_meta = metadata_.files[cur_mcap_file_index_];
-    const auto mcap_file_path = SafeBagFilePath(real_bag_path_, mcap_file_meta.path);
+    const auto& mcapFileMeta = metadata_.files[cur_mcap_file_index_];
+    const auto mcapFilePath = SafeBagFilePath(real_bag_path_, mcapFileMeta.path);
     ++cur_mcap_file_index_;
-    uint64_t cur_mcap_start_timestamp = mcap_file_meta.start_timestamp;
+    uint64_t curMcapStartTimestamp = mcapFileMeta.start_timestamp;
 
-    if (stop_playback_timestamp_ && cur_mcap_start_timestamp > stop_playback_timestamp_) [[unlikely]] {
-        MW_INFO("cur_mcap_start_timestamp: {}, stop_playback_timestamp: {}", cur_mcap_start_timestamp,
+    if (stop_playback_timestamp_ && curMcapStartTimestamp > stop_playback_timestamp_) [[unlikely]] {
+        MW_INFO("cur_mcap_start_timestamp: {}, stop_playback_timestamp: {}", curMcapStartTimestamp,
                 stop_playback_timestamp_);
         return false;
     }
     reader_ = std::make_unique<mcap::McapReader>();
-    auto ret = reader_->open(mcap_file_path.string());
+    auto ret = reader_->open(mcapFilePath.string());
     if (!ret.ok()) [[unlikely]] {
-        MW_ERROR("open mcap file {} failed, error: {}", mcap_file_path.string(), ret.message);
+        MW_ERROR("open mcap file {} failed, error: {}", mcapFilePath.string(), ret.message);
         return false;
     }
     auto summary = reader_->readSummary(mcap::ReadSummaryMethod::AllowFallbackScan);
     const auto& channels = reader_->channels();
 
     if (channels.empty()) [[unlikely]] {
-        MW_ERROR("No channels found in mcap file: {}", mcap_file_path.string());
+        MW_ERROR("No channels found in mcap file: {}", mcapFilePath.string());
         return false;
     }
 
     // Channel ids are per file.
     channel_id_to_topic_id_map_.clear();
     unknown_channel_warned_ = false;
-    for (auto& [channel_id, channel] : reader_->channels()) {
+    for (auto& [channelId, channel] : reader_->channels()) {
         auto iter = topic_name_to_topic_id_map_.find(channel->topic);
         if (iter == topic_name_to_topic_id_map_.end()) {
             continue;
         }
-        channel_id_to_topic_id_map_[channel_id] = iter->second;
+        channel_id_to_topic_id_map_[channelId] = iter->second;
     }
 
     mcap::ReadMessageOptions options;
@@ -459,8 +458,8 @@ bool PlaybackAction::OpenNewMcaptoPlayBack()
     } else {
         options.endTime = mcap::MaxTime;
     }
-    options.topicFilter = [&](std::string_view topic_name) {
-        if (topic_name_to_topic_id_map_.find(std::string(topic_name)) != topic_name_to_topic_id_map_.end()) {
+    options.topicFilter = [&](std::string_view topicName) {
+        if (topic_name_to_topic_id_map_.find(std::string(topicName)) != topic_name_to_topic_id_map_.end()) {
             return true;
         }
         return false;
@@ -472,9 +471,9 @@ bool PlaybackAction::OpenNewMcaptoPlayBack()
     return true;
 }
 
-void PlaybackAction::AddPlaybackTasks(const std::shared_ptr<TaskState>& task_state, uint64_t generation)
+void PlaybackAction::AddPlaybackTasks(const std::shared_ptr<TaskState>& taskState, uint64_t generation)
 {
-    if (!task_state) {
+    if (!taskState) {
         return;
     }
     {
@@ -487,19 +486,19 @@ void PlaybackAction::AddPlaybackTasks(const std::shared_ptr<TaskState>& task_sta
 
     // Output up to 1s of data or up to 1000 records at a time
     constexpr size_t kMaxRecordSize = 1000;
-    constexpr uint64_t MAX_BATCH_SPAN_NS = 1000000000;
+    constexpr uint64_t maxBatchSpanNs = 1000000000;
     std::vector<OneRecord> records;
     records.reserve(kMaxRecordSize);
 
-    uint64_t start_timestamp = 0;
+    uint64_t startTimestamp = 0;
     {
-        std::lock_guard<std::mutex> db_lck(db_mutex_);
+        std::lock_guard<std::mutex> dbLck(db_mutex_);
         // A newer playback may have taken over the reader meanwhile.
         if (playback_generation_.load(std::memory_order_relaxed) != generation) [[unlikely]] {
             return;
         }
-        start_timestamp = start_timestamp_;
-        uint64_t cur_start_timestamp = 0;
+        startTimestamp = start_timestamp_;
+        uint64_t curStartTimestamp = 0;
 
         while (true) {
             if (!msg_reader_itr_ || *msg_reader_itr_ == msg_reader_ptr_->end()) {
@@ -508,8 +507,8 @@ void PlaybackAction::AddPlaybackTasks(const std::shared_ptr<TaskState>& task_sta
                 }
             }
             const auto& message = (**msg_reader_itr_).message;
-            auto topic_itr = channel_id_to_topic_id_map_.find(message.channelId);
-            if (topic_itr == channel_id_to_topic_id_map_.end()) [[unlikely]] {
+            auto topicItr = channel_id_to_topic_id_map_.find(message.channelId);
+            if (topicItr == channel_id_to_topic_id_map_.end()) [[unlikely]] {
                 // A channel missing from the file summary: never published as
                 // another topic.
                 if (!unknown_channel_warned_) {
@@ -519,7 +518,7 @@ void PlaybackAction::AddPlaybackTasks(const std::shared_ptr<TaskState>& task_sta
                 (*msg_reader_itr_)++;
                 continue;
             }
-            uint64_t topic_id = topic_itr->second;
+            uint64_t topicId = topicItr->second;
             uint64_t timestamp = message.logTime;
             // Bounded by the record the reader already holds in memory.
             size_t size = message.dataSize;
@@ -533,18 +532,18 @@ void PlaybackAction::AddPlaybackTasks(const std::shared_ptr<TaskState>& task_sta
                 break;
             }
 
-            ibmw_buffer_view_t buffer_view{.data = data.get(), .len = size};
+            ibmw_buffer_view_t bufferView{.data = data.get(), .len = size};
 
-            ibmw_buffer_array_view_t buffer_array_view{.data = &buffer_view, .len = 1};
-            records.emplace_back(OneRecord{.topic_index = static_cast<uint64_t>(topic_id),
+            ibmw_buffer_array_view_t bufferArrayView{.data = &bufferView, .len = 1};
+            records.emplace_back(OneRecord{.topic_index = static_cast<uint64_t>(topicId),
                                            .dt = timestamp - start_playback_timestamp_,
                                            .buffer_view_ptr = std::shared_ptr<ibmw::util::BufferArrayView>(
-                                               new ibmw::util::BufferArrayView(buffer_array_view),
-                                               [data_ptr = std::move(data)](const auto* ptr) { delete ptr; })});
+                                               new ibmw::util::BufferArrayView(bufferArrayView),
+                                               [dataPtr = std::move(data)](const auto* ptr) { delete ptr; })});
 
-            if (cur_start_timestamp == 0) [[unlikely]] {
-                cur_start_timestamp = timestamp;
-            } else if ((timestamp - cur_start_timestamp) >= MAX_BATCH_SPAN_NS || records.size() >= kMaxRecordSize)
+            if (curStartTimestamp == 0) [[unlikely]] {
+                curStartTimestamp = timestamp;
+            } else if ((timestamp - curStartTimestamp) >= maxBatchSpanNs || records.size() >= kMaxRecordSize)
                 [[unlikely]] {
                 break;
             }
@@ -562,40 +561,40 @@ void PlaybackAction::AddPlaybackTasks(const std::shared_ptr<TaskState>& task_sta
     for (size_t ii = 0; ii < len; ++ii) {
         // add publish task
         auto& record = records[ii];
-        auto tp = ibmw::common::util::GetTimePointFromTimestampNs(start_timestamp + record.dt);
+        auto tp = ibmw::common::util::GetTimePointFromTimestampNs(startTimestamp + record.dt);
 
         if (ii < len - 1) {
-            executor_.DispatchAt(tp, [task_state, generation, record{std::move(record)}]() {
+            executor_.DispatchAt(tp, [taskState, generation, record{std::move(record)}]() {
                 PlaybackAction* action = nullptr;
-                if (!task_state->Enter(action)) {
+                if (!taskState->Enter(action)) {
                     return;
                 }
                 struct Guard {
                     std::shared_ptr<TaskState> state;
                     ~Guard() { state->Leave(); }
-                } guard{task_state};
+                } guard{taskState};
                 if (action->playback_generation_.load(std::memory_order_relaxed) != generation) [[unlikely]] {
                     return;
                 }
                 action->pub_record_func_(record);
             });
         } else {
-            executor_.DispatchAt(tp, [task_state, generation, record{std::move(record)}]() {
+            executor_.DispatchAt(tp, [taskState, generation, record{std::move(record)}]() {
                 PlaybackAction* action = nullptr;
-                if (!task_state->Enter(action)) {
+                if (!taskState->Enter(action)) {
                     return;
                 }
                 struct Guard {
                     std::shared_ptr<TaskState> state;
                     ~Guard() { state->Leave(); }
-                } guard{task_state};
+                } guard{taskState};
                 if (action->playback_generation_.load(std::memory_order_relaxed) != generation) [[unlikely]] {
                     return;
                 }
                 action->pub_record_func_(record);
 
                 // add new playback tasks to last publish task
-                action->AddPlaybackTasks(task_state, generation);
+                action->AddPlaybackTasks(taskState, generation);
             });
         }
     }

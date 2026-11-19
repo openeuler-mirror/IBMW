@@ -17,21 +17,21 @@
 
 namespace ibmw::runtime::core::service {
 
-bool ServiceCatalog::RegisterServiceFunc(std::unique_ptr<ServiceFuncWrapper>&& service_func_wrapper_ptr)
+bool ServiceCatalog::RegisterServiceFunc(std::unique_ptr<ServiceFuncWrapper>&& serviceFuncWrapperPtr)
 {
-    Key key{.func_name = service_func_wrapper_ptr->info.func_name,
-            .pkg_path = service_func_wrapper_ptr->info.pkg_path,
-            .module_name = service_func_wrapper_ptr->info.module_name};
+    Key key{.func_name = serviceFuncWrapperPtr->info.func_name,
+            .pkg_path = serviceFuncWrapperPtr->info.pkg_path,
+            .module_name = serviceFuncWrapperPtr->info.module_name};
 
-    auto emplace_ret = service_func_wrapper_map_.try_emplace(key, std::move(service_func_wrapper_ptr));
+    auto emplaceRet = service_func_wrapper_map_.try_emplace(key, std::move(serviceFuncWrapperPtr));
 
-    if (!emplace_ret.second) {
+    if (!emplaceRet.second) {
         MW_ERROR("Service func '{}' is registered repeatedly, module '{}', pkg path '{}'", key.func_name,
                  key.module_name, key.pkg_path);
         return false;
     }
 
-    service_index_map_[key.func_name].emplace_back(emplace_ret.first->second.get());
+    service_index_map_[key.func_name].emplace_back(emplaceRet.first->second.get());
 
     MW_TRACE("Service func '{}' is successfully registered, module '{}', pkg path '{}'", key.func_name, key.module_name,
              key.pkg_path);
@@ -39,21 +39,21 @@ bool ServiceCatalog::RegisterServiceFunc(std::unique_ptr<ServiceFuncWrapper>&& s
     return true;
 }
 
-bool ServiceCatalog::RegisterClientFunc(std::unique_ptr<ClientFuncWrapper>&& client_func_wrapper_ptr)
+bool ServiceCatalog::RegisterClientFunc(std::unique_ptr<ClientFuncWrapper>&& clientFuncWrapperPtr)
 {
-    Key key{.func_name = client_func_wrapper_ptr->info.func_name,
-            .pkg_path = client_func_wrapper_ptr->info.pkg_path,
-            .module_name = client_func_wrapper_ptr->info.module_name};
+    Key key{.func_name = clientFuncWrapperPtr->info.func_name,
+            .pkg_path = clientFuncWrapperPtr->info.pkg_path,
+            .module_name = clientFuncWrapperPtr->info.module_name};
 
-    auto emplace_ret = client_func_wrapper_map_.try_emplace(key, std::move(client_func_wrapper_ptr));
+    auto emplaceRet = client_func_wrapper_map_.try_emplace(key, std::move(clientFuncWrapperPtr));
 
-    if (!emplace_ret.second) {
+    if (!emplaceRet.second) {
         MW_ERROR("Client func '{}' is registered repeatedly, module '{}', pkg path '{}'", key.func_name,
                  key.module_name, key.pkg_path);
         return false;
     }
 
-    client_index_map_[key.func_name].emplace_back(emplace_ret.first->second.get());
+    client_index_map_[key.func_name].emplace_back(emplaceRet.first->second.get());
 
     MW_TRACE("Client func '{}' is successfully registered, module '{}', pkg path '{}'", key.func_name, key.module_name,
              key.pkg_path);
@@ -61,28 +61,27 @@ bool ServiceCatalog::RegisterClientFunc(std::unique_ptr<ClientFuncWrapper>&& cli
     return true;
 }
 
-const ServiceFuncWrapper* ServiceCatalog::GetServiceFuncWrapperPtr(std::string_view func_name,
-                                                                   std::string_view pkg_path,
-                                                                   std::string_view module_name) const
+const ServiceFuncWrapper* ServiceCatalog::GetServiceFuncWrapperPtr(std::string_view funcName, std::string_view pkgPath,
+                                                                   std::string_view moduleName) const
 {
-    auto find_itr =
-        service_func_wrapper_map_.find(Key{.func_name = func_name, .pkg_path = pkg_path, .module_name = module_name});
+    auto findItr =
+        service_func_wrapper_map_.find(Key{.func_name = funcName, .pkg_path = pkgPath, .module_name = moduleName});
 
-    if (find_itr != service_func_wrapper_map_.end()) {
-        return find_itr->second.get();
+    if (findItr != service_func_wrapper_map_.end()) {
+        return findItr->second.get();
     }
 
     return nullptr;
 }
 
-const ClientFuncWrapper* ServiceCatalog::GetClientFuncWrapperPtr(std::string_view func_name, std::string_view pkg_path,
-                                                                 std::string_view module_name) const
+const ClientFuncWrapper* ServiceCatalog::GetClientFuncWrapperPtr(std::string_view funcName, std::string_view pkgPath,
+                                                                 std::string_view moduleName) const
 {
-    auto find_itr =
-        client_func_wrapper_map_.find(Key{.func_name = func_name, .pkg_path = pkg_path, .module_name = module_name});
+    auto findItr =
+        client_func_wrapper_map_.find(Key{.func_name = funcName, .pkg_path = pkgPath, .module_name = moduleName});
 
-    if (find_itr != client_func_wrapper_map_.end()) {
-        return find_itr->second.get();
+    if (findItr != client_func_wrapper_map_.end()) {
+        return findItr->second.get();
     }
 
     return nullptr;

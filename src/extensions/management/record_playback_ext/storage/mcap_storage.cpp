@@ -46,36 +46,36 @@ void ValidateSchema(const ibmw::util::SchemaDescriptor& schema)
 
 int CompressionLevel(std::string_view format, std::string_view level)
 {
-    constexpr int ZSTD_LEVEL_FAST = 2;
-    constexpr int ZSTD_LEVEL_SLOW = 10;
-    constexpr int ZSTD_LEVEL_SLOWEST = 19;
-    constexpr int LZ4_LEVEL_SLOW = 9;
-    constexpr int LZ4_LEVEL_SLOWEST = 12;
+    constexpr int zstdLevelFast = 2;
+    constexpr int zstdLevelSlow = 10;
+    constexpr int zstdLevelSlowest = 19;
+    constexpr int lz4LevelSlow = 9;
+    constexpr int lz4LevelSlowest = 12;
     if (format == "zstd") {
         if (level == "fastest") {
             return 1;
         }
         if (level == "fast") {
-            return ZSTD_LEVEL_FAST;
+            return zstdLevelFast;
         }
         if (level == "default") {
             return 0;
         }
         if (level == "slow") {
-            return ZSTD_LEVEL_SLOW;
+            return zstdLevelSlow;
         }
         if (level == "slowest") {
-            return ZSTD_LEVEL_SLOWEST;
+            return zstdLevelSlowest;
         }
     } else if (format == "lz4") {
         if (level == "fastest" || level == "fast" || level == "default") {
             return 0;
         }
         if (level == "slow") {
-            return LZ4_LEVEL_SLOW;
+            return lz4LevelSlow;
         }
         if (level == "slowest") {
-            return LZ4_LEVEL_SLOWEST;
+            return lz4LevelSlowest;
         }
     }
     MW_ASSERT(false, "Invalid MCAP compression level '{}'.", level);
@@ -143,18 +143,18 @@ StorageSchemaId McapStorage::RegisterSchema(const ibmw::util::SchemaDescriptor& 
     const auto id = next_schema_id_++;
     schemas_by_key_.emplace(key, StoredSchema{.id = id, .descriptor = schema});
     schemas_by_id_.emplace(id, schema);
-    mcap::Schema mcap_schema(schema.schema_name, schema.schema_encoding, schema.schema_data);
-    writer_->addSchema(mcap_schema);
-    MW_ASSERT(mcap_schema.id != 0, "MCAP returned an invalid Schema ID.");
-    current_schema_ids_.emplace(id, mcap_schema.id);
+    mcap::Schema mcapSchema(schema.schema_name, schema.schema_encoding, schema.schema_data);
+    writer_->addSchema(mcapSchema);
+    MW_ASSERT(mcapSchema.id != 0, "MCAP returned an invalid Schema ID.");
+    current_schema_ids_.emplace(id, mcapSchema.id);
     return id;
 }
 
-StorageChannelId McapStorage::RegisterChannel(const StorageChannelDescriptor& channel, StorageSchemaId schema_id)
+StorageChannelId McapStorage::RegisterChannel(const StorageChannelDescriptor& channel, StorageSchemaId schemaId)
 {
     MW_ASSERT(state_ == State::kOpen, "Storage is not open.");
-    const auto schema = schemas_by_id_.find(schema_id);
-    MW_ASSERT(schema != schemas_by_id_.end(), "Schema ID {} is not registered.", schema_id);
+    const auto schema = schemas_by_id_.find(schemaId);
+    MW_ASSERT(schema != schemas_by_id_.end(), "Schema ID {} is not registered.", schemaId);
     MW_ASSERT(!channel.topic.topic.empty(), "Channel topic cannot be empty.");
     MW_ASSERT(channel.topic.msg_type == schema->second.type_name, "Channel type '{}' does not match Schema type '{}'.",
               channel.topic.msg_type, schema->second.type_name);
@@ -164,7 +164,7 @@ StorageChannelId McapStorage::RegisterChannel(const StorageChannelDescriptor& ch
     const std::string key = ChannelKey(channel);
     const auto existing = channels_by_key_.find(key);
     if (existing != channels_by_key_.end()) {
-        MW_ASSERT(existing->second.schema_id == schema_id, "Existing Channel '{}' references a different Schema.",
+        MW_ASSERT(existing->second.schema_id == schemaId, "Existing Channel '{}' references a different Schema.",
                   channel.topic.topic);
         return existing->second.id;
     }
@@ -178,39 +178,39 @@ StorageChannelId McapStorage::RegisterChannel(const StorageChannelDescriptor& ch
     for (const auto& [policy, value] : channel.topic.qos.policies) {
         metadata.emplace("qos." + policy, value);
     }
-    const auto current_schema = current_schema_ids_.find(schema_id);
-    MW_ASSERT(current_schema != current_schema_ids_.end(), "Schema ID {} is unavailable in the current MCAP file.",
-              schema_id);
-    mcap::Channel mcap_channel(channel.topic.topic, MessageEncoding(channel.topic.serialization_type),
-                               current_schema->second, metadata);
-    writer_->addChannel(mcap_channel);
-    MW_ASSERT(mcap_channel.id != 0, "MCAP returned an invalid Channel ID.");
+    const auto currentSchema = current_schema_ids_.find(schemaId);
+    MW_ASSERT(currentSchema != current_schema_ids_.end(), "Schema ID {} is unavailable in the current MCAP file.",
+              schemaId);
+    mcap::Channel mcapChannel(channel.topic.topic, MessageEncoding(channel.topic.serialization_type),
+                              currentSchema->second, metadata);
+    writer_->addChannel(mcapChannel);
+    MW_ASSERT(mcapChannel.id != 0, "MCAP returned an invalid Channel ID.");
 
     const auto id = next_channel_id_++;
-    StoredChannel stored{.id = id, .schema_id = schema_id, .descriptor = channel};
+    StoredChannel stored{.id = id, .schema_id = schemaId, .descriptor = channel};
     channels_by_key_.emplace(key, stored);
     channels_by_id_.emplace(id, std::move(stored));
-    current_channel_ids_.emplace(id, mcap_channel.id);
+    current_channel_ids_.emplace(id, mcapChannel.id);
     summary_.channel_message_counts.emplace(id, 0);
     return id;
 }
 
-void McapStorage::Write(StorageChannelId channel_id, const ibmw::transport::SerializedMessage& message)
+void McapStorage::Write(StorageChannelId channelId, const ibmw::transport::SerializedMessage& message)
 {
     MW_ASSERT(state_ == State::kOpen, "Storage is not open.");
-    const auto channel = channels_by_id_.find(channel_id);
-    MW_ASSERT(channel != channels_by_id_.end(), "Channel ID {} is not registered.", channel_id);
+    const auto channel = channels_by_id_.find(channelId);
+    MW_ASSERT(channel != channels_by_id_.end(), "Channel ID {} is not registered.", channelId);
     MW_ASSERT(message.payload != nullptr, "Cannot write a null payload.");
     MW_ASSERT(message.topic.topic == channel->second.descriptor.topic.topic &&
                   message.topic.msg_type == channel->second.descriptor.topic.msg_type &&
                   message.topic.serialization_type == channel->second.descriptor.topic.serialization_type,
-              "Message descriptor does not match Channel ID {}.", channel_id);
+              "Message descriptor does not match Channel ID {}.", channelId);
 
-    const uint64_t log_time = message.receive_timestamp != 0 ? message.receive_timestamp : message.publish_timestamp;
-    const uint64_t publish_time = message.publish_timestamp != 0 ? message.publish_timestamp : log_time;
+    const uint64_t logTime = message.receive_timestamp != 0 ? message.receive_timestamp : message.publish_timestamp;
+    const uint64_t publishTime = message.publish_timestamp != 0 ? message.publish_timestamp : logTime;
 
     const std::string payload = message.payload->JoinToString();
-    if (ShouldSplit(log_time, payload.size())) {
+    if (ShouldSplit(logTime, payload.size())) {
         const std::string reason =
             options_.max_bag_size > 0 && current_file_estimated_size_ + payload.size() + 64 > options_.max_bag_size
                 ? "size"
@@ -219,9 +219,9 @@ void McapStorage::Write(StorageChannelId channel_id, const ibmw::transport::Seri
         CloseCurrentFile();
         OpenNewFile();
     }
-    const auto current_channel = current_channel_ids_.find(channel_id);
-    MW_ASSERT(current_channel != current_channel_ids_.end(), "Channel ID {} is unavailable in the current MCAP file.",
-              channel_id);
+    const auto currentChannel = current_channel_ids_.find(channelId);
+    MW_ASSERT(currentChannel != current_channel_ids_.end(), "Channel ID {} is unavailable in the current MCAP file.",
+              channelId);
     MW_ASSERT(message.identity.sequence <= std::numeric_limits<uint32_t>::max(),
               "Message sequence {} exceeds MCAP uint32 range.", message.identity.sequence);
     const auto sequence = static_cast<uint32_t>(message.identity.sequence);
@@ -231,52 +231,52 @@ void McapStorage::Write(StorageChannelId channel_id, const ibmw::transport::Seri
         }
         const std::string format = options_.compression_format;
         const int level = compression_level_;
-        pending_messages_.emplace_back(PendingMessage{.channel_id = current_channel->second,
+        pending_messages_.emplace_back(PendingMessage{.channel_id = currentChannel->second,
                                                       .sequence = sequence,
-                                                      .log_time = log_time,
-                                                      .publish_time = publish_time,
+                                                      .log_time = logTime,
+                                                      .publish_time = publishTime,
                                                       .payload = compression_pool_->Submit([payload, format, level] {
                                                           return CompressBuffer(payload, format, level);
                                                       })});
     } else {
-        WriteMcapMessage(current_channel->second, sequence, log_time, publish_time, payload);
+        WriteMcapMessage(currentChannel->second, sequence, logTime, publishTime, payload);
     }
-    AccountMessage(channel_id, log_time, payload.size());
+    AccountMessage(channelId, logTime, payload.size());
 }
 
-void McapStorage::WriteMcapMessage(mcap::ChannelId channel_id, uint32_t sequence, uint64_t log_time,
-                                   uint64_t publish_time, const std::string& payload)
+void McapStorage::WriteMcapMessage(mcap::ChannelId channelId, uint32_t sequence, uint64_t logTime, uint64_t publishTime,
+                                   const std::string& payload)
 {
-    mcap::Message mcap_message{.channelId = channel_id,
-                               .sequence = sequence,
-                               .logTime = log_time,
-                               .publishTime = publish_time,
-                               .dataSize = static_cast<uint64_t>(payload.size()),
-                               .data = reinterpret_cast<const std::byte*>(payload.data())};
-    const auto result = writer_->write(mcap_message);
+    mcap::Message mcapMessage{.channelId = channelId,
+                              .sequence = sequence,
+                              .logTime = logTime,
+                              .publishTime = publishTime,
+                              .dataSize = static_cast<uint64_t>(payload.size()),
+                              .data = reinterpret_cast<const std::byte*>(payload.data())};
+    const auto result = writer_->write(mcapMessage);
     MW_ASSERT(result.ok(), "Failed to write MCAP message: {}.", result.message);
 }
 
-void McapStorage::AccountMessage(StorageChannelId channel_id, uint64_t log_time, size_t payload_size)
+void McapStorage::AccountMessage(StorageChannelId channelId, uint64_t logTime, size_t payloadSize)
 {
     if (summary_.message_count == 0) {
-        summary_.start_timestamp = log_time;
-        summary_.end_timestamp = log_time;
+        summary_.start_timestamp = logTime;
+        summary_.end_timestamp = logTime;
     } else {
-        summary_.start_timestamp = std::min(summary_.start_timestamp, log_time);
-        summary_.end_timestamp = std::max(summary_.end_timestamp, log_time);
+        summary_.start_timestamp = std::min(summary_.start_timestamp, logTime);
+        summary_.end_timestamp = std::max(summary_.end_timestamp, logTime);
     }
     ++summary_.message_count;
-    ++summary_.channel_message_counts[channel_id];
+    ++summary_.channel_message_counts[channelId];
     if (current_file_message_count_ == 0) {
-        current_file_start_timestamp_ = log_time;
-        current_file_end_timestamp_ = log_time;
+        current_file_start_timestamp_ = logTime;
+        current_file_end_timestamp_ = logTime;
     } else {
-        current_file_start_timestamp_ = std::min(current_file_start_timestamp_, log_time);
-        current_file_end_timestamp_ = std::max(current_file_end_timestamp_, log_time);
+        current_file_start_timestamp_ = std::min(current_file_start_timestamp_, logTime);
+        current_file_end_timestamp_ = std::max(current_file_end_timestamp_, logTime);
     }
     ++current_file_message_count_;
-    current_file_estimated_size_ += payload_size + MESSAGE_OVERHEAD_BYTES;
+    current_file_estimated_size_ += payloadSize + MESSAGE_OVERHEAD_BYTES;
 }
 
 void McapStorage::DrainPendingMessage()
@@ -322,16 +322,16 @@ void McapStorage::Close()
     state_ = State::kClosed;
 }
 
-void McapStorage::SetMessageStatistics(uint64_t dropped_message_count, uint64_t duplicate_message_count)
+void McapStorage::SetMessageStatistics(uint64_t droppedMessageCount, uint64_t duplicateMessageCount)
 {
-    summary_.dropped_message_count = dropped_message_count;
-    summary_.duplicate_message_count = duplicate_message_count;
+    summary_.dropped_message_count = droppedMessageCount;
+    summary_.duplicate_message_count = duplicateMessageCount;
 }
 
-void McapStorage::SetCloseStatus(bool clean, std::string error_message)
+void McapStorage::SetCloseStatus(bool clean, std::string errorMessage)
 {
     requested_clean_close_ = clean;
-    summary_.error_message = std::move(error_message);
+    summary_.error_message = std::move(errorMessage);
 }
 
 std::string McapStorage::SchemaKey(const ibmw::util::SchemaDescriptor& schema)
@@ -345,28 +345,28 @@ std::string McapStorage::ChannelKey(const StorageChannelDescriptor& channel)
            channel.topic.schema.schema_hash;
 }
 
-std::string McapStorage::MessageEncoding(std::string_view serialization_type)
+std::string McapStorage::MessageEncoding(std::string_view serializationType)
 {
-    return serialization_type == "ros2" ? "cdr" : std::string(serialization_type);
+    return serializationType == "ros2" ? "cdr" : std::string(serializationType);
 }
 
-void McapStorage::OpenNewFile(std::string split_reason)
+void McapStorage::OpenNewFile(std::string splitReason)
 {
     mcap_path_ = options_.output_path / ("data_" + std::to_string(file_index_++) + ".mcap");
     writer_ = std::make_unique<mcap::McapWriter>();
-    auto writer_options = mcap::McapWriterOptions("ibmw");
-    writer_options.compression = Compression();
+    auto writerOptions = mcap::McapWriterOptions("ibmw");
+    writerOptions.compression = Compression();
     compression_level_ = 0;
     if (options_.storage_preset_profile == "fastwrite") {
-        writer_options.noChunkCRC = true;
-        writer_options.noSummaryCRC = true;
-        writer_options.compressionLevel = mcap::CompressionLevel::Fastest;
+        writerOptions.noChunkCRC = true;
+        writerOptions.noSummaryCRC = true;
+        writerOptions.compressionLevel = mcap::CompressionLevel::Fastest;
         if (options_.compression_mode != "none") {
             compression_level_ = CompressionLevel(options_.compression_format, "fastest");
         }
     } else if (options_.storage_preset_profile == "small") {
-        writer_options.compressionLevel = mcap::CompressionLevel::Slow;
-        writer_options.forceCompression = true;
+        writerOptions.compressionLevel = mcap::CompressionLevel::Slow;
+        writerOptions.forceCompression = true;
         if (options_.compression_mode != "none") {
             compression_level_ = CompressionLevel(options_.compression_format, "slow");
         }
@@ -374,13 +374,13 @@ void McapStorage::OpenNewFile(std::string split_reason)
     if (!options_.storage_config_file.empty()) {
         const auto config = YAML::LoadFile(options_.storage_config_file.string());
         if (config["chunk_size"]) {
-            writer_options.chunkSize = config["chunk_size"].as<uint64_t>();
+            writerOptions.chunkSize = config["chunk_size"].as<uint64_t>();
         }
         if (config["no_chunking"]) {
-            writer_options.noChunking = config["no_chunking"].as<bool>();
+            writerOptions.noChunking = config["no_chunking"].as<bool>();
         }
         if (config["force_compression"]) {
-            writer_options.forceCompression = config["force_compression"].as<bool>();
+            writerOptions.forceCompression = config["force_compression"].as<bool>();
         }
         if (config["compression_level"]) {
             const std::string level = config["compression_level"].as<std::string>();
@@ -392,31 +392,31 @@ void McapStorage::OpenNewFile(std::string split_reason)
                 {"slowest", mcap::CompressionLevel::Slowest}};
             const auto found = levels.find(level);
             MW_ASSERT(found != levels.end(), "Invalid MCAP compression level.");
-            writer_options.compressionLevel = found->second;
+            writerOptions.compressionLevel = found->second;
             if (options_.compression_mode != "none") {
                 compression_level_ = CompressionLevel(options_.compression_format, level);
             }
         }
     }
-    const auto result = writer_->open(mcap_path_.string(), writer_options);
+    const auto result = writer_->open(mcap_path_.string(), writerOptions);
     MW_ASSERT(result.ok(), "Failed to open MCAP '{}': {}.", mcap_path_.string(), result.message);
     current_file_start_timestamp_ = 0;
     current_file_end_timestamp_ = 0;
     current_file_message_count_ = 0;
     current_file_estimated_size_ = 0;
-    current_split_reason_ = std::move(split_reason);
+    current_split_reason_ = std::move(splitReason);
     current_schema_ids_.clear();
     current_channel_ids_.clear();
 
     for (const auto& [id, schema] : schemas_by_id_) {
-        mcap::Schema mcap_schema(schema.schema_name, schema.schema_encoding, schema.schema_data);
-        writer_->addSchema(mcap_schema);
-        current_schema_ids_.emplace(id, mcap_schema.id);
+        mcap::Schema mcapSchema(schema.schema_name, schema.schema_encoding, schema.schema_data);
+        writer_->addSchema(mcapSchema);
+        current_schema_ids_.emplace(id, mcapSchema.id);
     }
     for (const auto& [id, channel] : channels_by_id_) {
         const auto schema = schemas_by_id_.find(channel.schema_id);
-        const auto current_schema = current_schema_ids_.find(channel.schema_id);
-        MW_ASSERT(schema != schemas_by_id_.end() && current_schema != current_schema_ids_.end(),
+        const auto currentSchema = current_schema_ids_.find(channel.schema_id);
+        MW_ASSERT(schema != schemas_by_id_.end() && currentSchema != current_schema_ids_.end(),
                   "Cannot restore Channel {} in a split MCAP file.", id);
         mcap::KeyValueMap metadata{{"ibmw_msg_type", channel.descriptor.topic.msg_type},
                                    {"serialization_type", channel.descriptor.topic.serialization_type},
@@ -427,11 +427,11 @@ void McapStorage::OpenNewFile(std::string split_reason)
         for (const auto& [policy, value] : channel.descriptor.topic.qos.policies) {
             metadata.emplace("qos." + policy, value);
         }
-        mcap::Channel mcap_channel(channel.descriptor.topic.topic,
-                                   MessageEncoding(channel.descriptor.topic.serialization_type), current_schema->second,
-                                   metadata);
-        writer_->addChannel(mcap_channel);
-        current_channel_ids_.emplace(id, mcap_channel.id);
+        mcap::Channel mcapChannel(channel.descriptor.topic.topic,
+                                  MessageEncoding(channel.descriptor.topic.serialization_type), currentSchema->second,
+                                  metadata);
+        writer_->addChannel(mcapChannel);
+        current_channel_ids_.emplace(id, mcapChannel.id);
     }
 }
 
@@ -443,7 +443,7 @@ void McapStorage::CloseCurrentFile()
     DrainPendingMessages();
     writer_->close();
     writer_.reset();
-    StorageFileSummary file_summary{
+    StorageFileSummary fileSummary{
         .relative_path = mcap_path_.filename(),
         .start_timestamp = current_file_start_timestamp_,
         .end_timestamp = current_file_end_timestamp_,
@@ -455,20 +455,20 @@ void McapStorage::CloseCurrentFile()
         while (pending_files_.size() >= options_.compression_queue_size) {
             DrainPendingFile();
         }
-        const auto input_path = mcap_path_;
+        const auto inputPath = mcap_path_;
         const std::string format = options_.compression_format;
         const int level = compression_level_;
-        pending_files_.emplace_back(PendingFile{.summary = std::move(file_summary),
-                                                .output_path = compression_pool_->Submit([input_path, format, level] {
-                                                    return CompressFile(input_path, format, level).string();
+        pending_files_.emplace_back(PendingFile{.summary = std::move(fileSummary),
+                                                .output_path = compression_pool_->Submit([inputPath, format, level] {
+                                                    return CompressFile(inputPath, format, level).string();
                                                 })});
         return;
     }
 
-    file_summary.file_size = std::filesystem::file_size(mcap_path_);
-    summary_.file_size += file_summary.file_size;
-    summary_.relative_files.emplace_back(file_summary.relative_path);
-    summary_.files.emplace_back(std::move(file_summary));
+    fileSummary.file_size = std::filesystem::file_size(mcap_path_);
+    summary_.file_size += fileSummary.file_size;
+    summary_.relative_files.emplace_back(fileSummary.relative_path);
+    summary_.files.emplace_back(std::move(fileSummary));
 }
 
 void McapStorage::DrainPendingFile()
@@ -476,9 +476,9 @@ void McapStorage::DrainPendingFile()
     MW_ASSERT(!pending_files_.empty(), "No pending file to drain.");
     auto pending = std::move(pending_files_.front());
     pending_files_.pop_front();
-    const std::filesystem::path output_path = pending.output_path.get();
-    pending.summary.relative_path = output_path.filename();
-    pending.summary.file_size = std::filesystem::file_size(output_path);
+    const std::filesystem::path outputPath = pending.output_path.get();
+    pending.summary.relative_path = outputPath.filename();
+    pending.summary.file_size = std::filesystem::file_size(outputPath);
     summary_.file_size += pending.summary.file_size;
     summary_.relative_files.emplace_back(pending.summary.relative_path);
     summary_.files.emplace_back(std::move(pending.summary));
@@ -491,17 +491,17 @@ void McapStorage::DrainPendingFiles()
     }
 }
 
-bool McapStorage::ShouldSplit(uint64_t log_time, size_t payload_size) const
+bool McapStorage::ShouldSplit(uint64_t logTime, size_t payloadSize) const
 {
     if (current_file_message_count_ == 0) {
         return false;
     }
     if (options_.max_bag_size > 0 &&
-        current_file_estimated_size_ + payload_size + MESSAGE_OVERHEAD_BYTES > options_.max_bag_size) {
+        current_file_estimated_size_ + payloadSize + MESSAGE_OVERHEAD_BYTES > options_.max_bag_size) {
         return true;
     }
-    return options_.max_bag_duration_ns > 0 && log_time >= current_file_start_timestamp_ &&
-           log_time - current_file_start_timestamp_ >= options_.max_bag_duration_ns;
+    return options_.max_bag_duration_ns > 0 && logTime >= current_file_start_timestamp_ &&
+           logTime - current_file_start_timestamp_ >= options_.max_bag_duration_ns;
 }
 
 mcap::Compression McapStorage::Compression() const
@@ -528,15 +528,15 @@ void McapStorage::WriteMetadata()
     information["compression_threads"] = options_.compression_threads;
 
     YAML::Node files(YAML::NodeType::Sequence);
-    for (const auto& summary_file : summary_.files) {
+    for (const auto& summaryFile : summary_.files) {
         YAML::Node file;
-        file["path"] = summary_file.relative_path.string();
-        file["start_timestamp"] = summary_file.start_timestamp;
-        file["end_timestamp"] = summary_file.end_timestamp;
-        file["message_count"] = summary_file.message_count;
-        file["size"] = summary_file.file_size;
-        file["compression"] = summary_file.compression;
-        file["split_reason"] = summary_file.split_reason;
+        file["path"] = summaryFile.relative_path.string();
+        file["start_timestamp"] = summaryFile.start_timestamp;
+        file["end_timestamp"] = summaryFile.end_timestamp;
+        file["message_count"] = summaryFile.message_count;
+        file["size"] = summaryFile.file_size;
+        file["compression"] = summaryFile.compression;
+        file["split_reason"] = summaryFile.split_reason;
         files.push_back(file);
     }
     information["files"] = files;

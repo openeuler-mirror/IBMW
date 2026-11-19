@@ -71,17 +71,17 @@ namespace ibmw::runtime::core::executor {
 
 thread_local const ThreadPoolExecutor* ThreadPoolExecutor::tl_current_executor_ = nullptr;
 
-void ThreadPoolExecutor::Initialize(std::string_view name, YAML::Node options_node)
+void ThreadPoolExecutor::Initialize(std::string_view name, YAML::Node optionsNode)
 {
     MW_REQUIRE(std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
                "ThreadPoolExecutor can only be initialized once.");
 
     name_ = std::string(name);
 
-    if (options_node && !options_node.IsNull()) {
-        options_ = options_node.as<Options>();
-        if (options_node["shutdown_grace_ms"]) {
-            shutdown_grace_ms_ = options_node["shutdown_grace_ms"].as<int32_t>();
+    if (optionsNode && !optionsNode.IsNull()) {
+        options_ = optionsNode.as<Options>();
+        if (optionsNode["shutdown_grace_ms"]) {
+            shutdown_grace_ms_ = optionsNode["shutdown_grace_ms"].as<int32_t>();
         }
     }
 
@@ -146,8 +146,8 @@ void ThreadPoolExecutor::Initialize(std::string_view name, YAML::Node options_no
         }
     }
 
-    options_node = options_;
-    options_node["shutdown_grace_ms"] = shutdown_grace_ms_;
+    optionsNode = options_;
+    optionsNode["shutdown_grace_ms"] = shutdown_grace_ms_;
 }
 
 void ThreadPoolExecutor::Start()
@@ -174,10 +174,10 @@ void ThreadPoolExecutor::Shutdown()
     // there is nothing to wait for (joining itself fails below as before).
     if (io_ptr_ && !IsInCurrentExecutor()) {
         std::unique_lock<std::mutex> lck(exit_mutex_);
-        auto all_exited = [this] { return running_threads_ == 0; };
+        auto allExited = [this] { return running_threads_ == 0; };
         if (shutdown_grace_ms_ < 0) {
-            exit_cv_.wait(lck, all_exited);
-        } else if (!exit_cv_.wait_for(lck, std::chrono::milliseconds(shutdown_grace_ms_), all_exited)) {
+            exit_cv_.wait(lck, allExited);
+        } else if (!exit_cv_.wait_for(lck, std::chrono::milliseconds(shutdown_grace_ms_), allExited)) {
             lck.unlock();
             MW_WARN(
                 "Async pool executor '{}' still busy {} ms after shutdown, stopping it; "
@@ -202,17 +202,17 @@ bool ThreadPoolExecutor::IsInCurrentExecutor() const noexcept
 
 void ThreadPoolExecutor::Dispatch(ibmw::executor::Task&& task) noexcept
 {
-    auto cur_state = state_.load(std::memory_order_acquire);
-    if (cur_state != State::kInit && cur_state != State::kStart) [[unlikely]] {
+    auto curState = state_.load(std::memory_order_acquire);
+    if (curState != State::kInit && curState != State::kStart) [[unlikely]] {
         MW_ERROR("Async pool executor '{}' can only execute task when state is 'Init' or 'Start'.", name_);
         return;
     }
 
     try {
         asio::post(*io_ptr_, [task{std::move(task)}]() mutable {
-            auto run_task = std::move(task);
-            if (run_task) {
-                run_task();
+            auto runTask = std::move(task);
+            if (runTask) {
+                runTask();
             }
         });
     } catch (const std::exception& e) {
@@ -232,65 +232,65 @@ std::chrono::system_clock::time_point ThreadPoolExecutor::Now() const noexcept
 
 void ThreadPoolExecutor::DispatchAt(std::chrono::system_clock::time_point tp, ibmw::executor::Task&& task) noexcept
 {
-    auto cur_state = state_.load(std::memory_order_acquire);
-    if (cur_state != State::kInit && cur_state != State::kStart) [[unlikely]] {
+    auto curState = state_.load(std::memory_order_acquire);
+    if (curState != State::kInit && curState != State::kStart) [[unlikely]] {
         MW_ERROR("Async pool executor '{}' can only execute task when state is 'Init' or 'Start'.", name_);
         return;
     }
 
     try {
         if (!options_.use_system_clock) {
-            auto timer_ptr = std::make_shared<asio::steady_timer>(*io_ptr_);
-            timer_ptr->expires_after(tp - Now());
-            timer_ptr->async_wait([this, timer_ptr, task{std::move(task)}](asio::error_code ec) mutable {
+            auto timerPtr = std::make_shared<asio::steady_timer>(*io_ptr_);
+            timerPtr->expires_after(tp - Now());
+            timerPtr->async_wait([this, timerPtr, task{std::move(task)}](asio::error_code ec) mutable {
                 if (ec) [[unlikely]] {
                     MW_ERROR("Async pool executor '{}' timer get err, code '{}', msg: {}", Name(), ec.value(),
                              ec.message());
                     return;
                 }
 
-                auto diff_time = std::chrono::steady_clock::now() - timer_ptr->expiry();
+                auto diffTime = std::chrono::steady_clock::now() - timerPtr->expiry();
 
-                if (options_.timeout_alarm_interval_ms >= 0 && diff_time > options_.timeout_alarm_threshold_us)
+                if (options_.timeout_alarm_interval_ms >= 0 && diffTime > options_.timeout_alarm_threshold_us)
                     [[unlikely]] {
                     MW_WARN_INTERVAL(
                         static_cast<uint64_t>(options_.timeout_alarm_interval_ms),
                         "Async pool executor '{}' timer delay too much, error time value '{}', require '{}'. "
                         "Perhaps the CPU load is too high",
-                        Name(), std::chrono::duration_cast<std::chrono::microseconds>(diff_time),
+                        Name(), std::chrono::duration_cast<std::chrono::microseconds>(diffTime),
                         options_.timeout_alarm_threshold_us);
                 }
 
-                auto run_task = std::move(task);
-                if (run_task) {
-                    run_task();
+                auto runTask = std::move(task);
+                if (runTask) {
+                    runTask();
                 }
             });
         } else {
-            auto timer_ptr = std::make_shared<asio::system_timer>(*io_ptr_);
-            timer_ptr->expires_at(tp);
-            timer_ptr->async_wait([this, timer_ptr, task{std::move(task)}](asio::error_code ec) mutable {
+            auto timerPtr = std::make_shared<asio::system_timer>(*io_ptr_);
+            timerPtr->expires_at(tp);
+            timerPtr->async_wait([this, timerPtr, task{std::move(task)}](asio::error_code ec) mutable {
                 if (ec) [[unlikely]] {
                     MW_ERROR("Async pool executor '{}' timer get err, code '{}', msg: {}", Name(), ec.value(),
                              ec.message());
                     return;
                 }
 
-                auto diff_time = std::chrono::system_clock::now() - timer_ptr->expiry();
+                auto diffTime = std::chrono::system_clock::now() - timerPtr->expiry();
 
-                if (options_.timeout_alarm_interval_ms >= 0 && diff_time > options_.timeout_alarm_threshold_us)
+                if (options_.timeout_alarm_interval_ms >= 0 && diffTime > options_.timeout_alarm_threshold_us)
                     [[unlikely]] {
                     MW_WARN_INTERVAL(
                         static_cast<uint64_t>(options_.timeout_alarm_interval_ms),
                         "Async pool executor '{}' timer delay too much, error time value '{}', require '{}'. "
                         "Perhaps the CPU load is too high",
-                        Name(), std::chrono::duration_cast<std::chrono::microseconds>(diff_time),
+                        Name(), std::chrono::duration_cast<std::chrono::microseconds>(diffTime),
                         options_.timeout_alarm_threshold_us);
                 }
 
-                auto run_task = std::move(task);
-                if (run_task) {
-                    run_task();
+                auto runTask = std::move(task);
+                if (runTask) {
+                    runTask();
                 }
             });
         }

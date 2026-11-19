@@ -60,15 +60,15 @@ std::vector<CaptureEndpoint> CaptureGraph::Subscriptions(std::string_view topic,
                                                          const RegistrySubscriptionFilter& available) const
 {
     std::vector<CaptureEndpoint> result;
-    std::vector<TopicAdvertisement> registry_advertisements;
+    std::vector<TopicAdvertisement> registryAdvertisements;
     for (const auto& endpoint : Find(topic)) {
         if (endpoint.registry_advertisement) {
-            registry_advertisements.push_back(*endpoint.registry_advertisement);
+            registryAdvertisements.push_back(*endpoint.registry_advertisement);
         }
     }
-    if (!registry_advertisements.empty()) {
+    if (!registryAdvertisements.empty()) {
         for (auto& selected :
-             ibmw::runtime::core::topic_io::SelectRegistrySubscriptions(registry_advertisements, available)) {
+             ibmw::runtime::core::topic_io::SelectRegistrySubscriptions(registryAdvertisements, available)) {
             result.push_back({.topic = selected.publisher.topic,
                               .driver = selected.driver,
                               .registry_advertisement = selected.publisher,
@@ -151,19 +151,19 @@ void CapturePlan::StartAll(ibmw::transport::SerializedMessageCallback callback)
 
 void CapturePlan::StopAll()
 {
-    std::exception_ptr first_error;
+    std::exception_ptr firstError;
     while (started_count_ > 0) {
         --started_count_;
         try {
             entries_[started_count_].source->Stop();
         } catch (...) {
-            if (!first_error) {
-                first_error = std::current_exception();
+            if (!firstError) {
+                firstError = std::current_exception();
             }
         }
     }
-    if (first_error) {
-        std::rethrow_exception(first_error);
+    if (firstError) {
+        std::rethrow_exception(firstError);
     }
 }
 

@@ -38,7 +38,7 @@ public:
     }
 
 private:
-    DiscoverySnapshot QueryImpl(bool cleanup_stale);
+    DiscoverySnapshot QueryImpl(bool cleanupStale);
     DiscoverySource source_;
     std::optional<ibmw::runtime::core::runtime_graph::RuntimeRegistry> registry_;
     std::vector<ibmw::runtime::core::runtime_graph::RuntimeRegistration> runtimes_;

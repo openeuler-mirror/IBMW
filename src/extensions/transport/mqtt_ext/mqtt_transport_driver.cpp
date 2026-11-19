@@ -43,19 +43,19 @@ struct convert<ibmw::extensions::mqtt_extension::MqttTransportDriver::Options> {
         Node node;
 
         node["publishers"] = YAML::Node();
-        for (const auto& pub_topic_options : rhs.pub_topics_options) {
-            Node pub_topic_options_node;
-            pub_topic_options_node["topic"] = pub_topic_options.topic_name;
-            pub_topic_options_node["qos"] = pub_topic_options.qos;
-            node["publishers"].push_back(pub_topic_options_node);
+        for (const auto& pubTopicOptions : rhs.pub_topics_options) {
+            Node pubTopicOptionsNode;
+            pubTopicOptionsNode["topic"] = pubTopicOptions.topic_name;
+            pubTopicOptionsNode["qos"] = pubTopicOptions.qos;
+            node["publishers"].push_back(pubTopicOptionsNode);
         }
 
         node["subscribers"] = YAML::Node();
-        for (const auto& sub_topic_options : rhs.sub_topics_options) {
-            Node sub_topic_options_node;
-            sub_topic_options_node["topic"] = sub_topic_options.topic_name;
-            sub_topic_options_node["qos"] = sub_topic_options.qos;
-            node["subscribers"].push_back(sub_topic_options_node);
+        for (const auto& subTopicOptions : rhs.sub_topics_options) {
+            Node subTopicOptionsNode;
+            subTopicOptionsNode["topic"] = subTopicOptions.topic_name;
+            subTopicOptionsNode["qos"] = subTopicOptions.qos;
+            node["subscribers"].push_back(subTopicOptionsNode);
         }
 
         return node;
@@ -64,34 +64,34 @@ struct convert<ibmw::extensions::mqtt_extension::MqttTransportDriver::Options> {
     static bool decode(const Node& node, Options& rhs)
     {
         if (node["publishers"] && node["publishers"].IsSequence()) {
-            for (const auto& pub_topic_options_node : node["publishers"]) {
+            for (const auto& pubTopicOptionsNode : node["publishers"]) {
                 int qos = 2;
 
-                if (pub_topic_options_node["qos"]) {
-                    qos = pub_topic_options_node["qos"].as<int>();
+                if (pubTopicOptionsNode["qos"]) {
+                    qos = pubTopicOptionsNode["qos"].as<int>();
                 }
                 MW_ASSERT(qos >= 0 && qos <= MAX_MQTT_QOS, "Invalid Mqtt qos: {}", qos);
 
-                auto pub_topic_options = Options::PubTopicOptions{
-                    .topic_name = pub_topic_options_node["topic"].as<std::string>(), .qos = qos};
+                auto pubTopicOptions =
+                    Options::PubTopicOptions{.topic_name = pubTopicOptionsNode["topic"].as<std::string>(), .qos = qos};
 
-                rhs.pub_topics_options.emplace_back(std::move(pub_topic_options));
+                rhs.pub_topics_options.emplace_back(std::move(pubTopicOptions));
             }
         }
 
         if (node["subscribers"] && node["subscribers"].IsSequence()) {
-            for (const auto& sub_topic_options_node : node["subscribers"]) {
+            for (const auto& subTopicOptionsNode : node["subscribers"]) {
                 int qos = 2;
 
-                if (sub_topic_options_node["qos"]) {
-                    qos = sub_topic_options_node["qos"].as<int>();
+                if (subTopicOptionsNode["qos"]) {
+                    qos = subTopicOptionsNode["qos"].as<int>();
                 }
                 MW_ASSERT(qos >= 0 && qos <= MAX_MQTT_QOS, "Invalid Mqtt qos: {}", qos);
 
-                auto sub_topic_options = Options::SubTopicOptions{
-                    .topic_name = sub_topic_options_node["topic"].as<std::string>(), .qos = qos};
+                auto subTopicOptions =
+                    Options::SubTopicOptions{.topic_name = subTopicOptionsNode["topic"].as<std::string>(), .qos = qos};
 
-                rhs.sub_topics_options.emplace_back(std::move(sub_topic_options));
+                rhs.sub_topics_options.emplace_back(std::move(subTopicOptions));
             }
         }
 
@@ -102,16 +102,16 @@ struct convert<ibmw::extensions::mqtt_extension::MqttTransportDriver::Options> {
 
 namespace ibmw::extensions::mqtt_extension {
 
-void MqttTransportDriver::Initialize(YAML::Node options_node)
+void MqttTransportDriver::Initialize(YAML::Node optionsNode)
 {
     MW_REQUIRE(std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
                "Mqtt transport driver can only be initialized once.");
 
-    if (options_node && !options_node.IsNull()) {
-        options_ = options_node.as<Options>();
+    if (optionsNode && !optionsNode.IsNull()) {
+        options_ = optionsNode.as<Options>();
     }
 
-    options_node = options_;
+    optionsNode = options_;
 }
 
 void MqttTransportDriver::Start()
@@ -132,32 +132,32 @@ void MqttTransportDriver::Shutdown()
     msg_handle_catalog_ptr_->Shutdown();
 }
 
-bool MqttTransportDriver::RegisterSendType(const runtime::core::transport::SendTypeWrapper& send_type_wrapper) noexcept
+bool MqttTransportDriver::RegisterSendType(const runtime::core::transport::SendTypeWrapper& sendTypeWrapper) noexcept
 {
     try {
         MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
 
         namespace util = ibmw::common::util;
 
-        const auto& info = send_type_wrapper.info;
+        const auto& info = sendTypeWrapper.info;
 
         int qos = 2;
 
-        auto find_option_itr =
+        auto findOptionItr =
             std::find_if(options_.pub_topics_options.begin(), options_.pub_topics_options.end(),
-                         [topic_name = info.topic_name](const Options::PubTopicOptions& pub_option) {
+                         [topicName = info.topic_name](const Options::PubTopicOptions& pubOption) {
                              try {
-                                 return std::regex_match(topic_name.begin(), topic_name.end(),
-                                                         std::regex(pub_option.topic_name, std::regex::ECMAScript));
+                                 return std::regex_match(topicName.begin(), topicName.end(),
+                                                         std::regex(pubOption.topic_name, std::regex::ECMAScript));
                              } catch (const std::exception& e) {
                                  MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}",
-                                         pub_option.topic_name, topic_name, e.what());
+                                         pubOption.topic_name, topicName, e.what());
                                  return false;
                              }
                          });
 
-        if (find_option_itr != options_.pub_topics_options.end()) {
-            qos = find_option_itr->qos;
+        if (findOptionItr != options_.pub_topics_options.end()) {
+            qos = findOptionItr->qos;
         }
 
         pub_cfg_info_map_.emplace(info.topic_name, PubCfgInfo{.qos = qos});
@@ -177,7 +177,7 @@ bool MqttTransportDriver::RegisterSendType(const runtime::core::transport::SendT
     }
 }
 
-bool MqttTransportDriver::OnMessage(const runtime::core::transport::MessageHandlerWrapper& message_handler) noexcept
+bool MqttTransportDriver::OnMessage(const runtime::core::transport::MessageHandlerWrapper& messageHandler) noexcept
 {
     try {
         MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
@@ -188,68 +188,68 @@ bool MqttTransportDriver::OnMessage(const runtime::core::transport::MessageHandl
 
         namespace util = ibmw::common::util;
 
-        const auto& info = message_handler.info;
+        const auto& info = messageHandler.info;
 
         int qos = 2;
 
-        auto find_option_itr =
+        auto findOptionItr =
             std::find_if(options_.sub_topics_options.begin(), options_.sub_topics_options.end(),
-                         [topic_name = info.topic_name](const Options::SubTopicOptions& sub_option) {
+                         [topicName = info.topic_name](const Options::SubTopicOptions& subOption) {
                              try {
-                                 return std::regex_match(topic_name.begin(), topic_name.end(),
-                                                         std::regex(sub_option.topic_name, std::regex::ECMAScript));
+                                 return std::regex_match(topicName.begin(), topicName.end(),
+                                                         std::regex(subOption.topic_name, std::regex::ECMAScript));
                              } catch (const std::exception& e) {
                                  MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}",
-                                         sub_option.topic_name, topic_name, e.what());
+                                         subOption.topic_name, topicName, e.what());
                                  return false;
                              }
                          });
 
-        if (find_option_itr != options_.sub_topics_options.end()) {
-            qos = find_option_itr->qos;
+        if (findOptionItr != options_.sub_topics_options.end()) {
+            qos = findOptionItr->qos;
         }
 
         std::string pattern =
             std::string("/transport/") + util::UrlEncode(info.topic_name) + "/" + util::UrlEncode(info.msg_type);
 
-        auto find_itr = message_handler_map_.find(pattern);
-        if (find_itr != message_handler_map_.end()) {
-            find_itr->second->AddMessageHandlerWrapper(&message_handler);
+        auto findItr = message_handler_map_.find(pattern);
+        if (findItr != message_handler_map_.end()) {
+            findItr->second->AddMessageHandlerWrapper(&messageHandler);
             return true;
         }
 
-        auto msg_handler_tool_unique_ptr = std::make_unique<ibmw::runtime::core::transport::MessageHandlerTool>();
-        msg_handler_tool_unique_ptr->AddMessageHandlerWrapper(&message_handler);
+        auto msgHandlerToolUniquePtr = std::make_unique<ibmw::runtime::core::transport::MessageHandlerTool>();
+        msgHandlerToolUniquePtr->AddMessageHandlerWrapper(&messageHandler);
 
-        auto* msg_handler_tool_ptr = msg_handler_tool_unique_ptr.get();
+        auto* msgHandlerToolPtr = msgHandlerToolUniquePtr.get();
 
-        message_handler_map_.emplace(pattern, std::move(msg_handler_tool_unique_ptr));
+        message_handler_map_.emplace(pattern, std::move(msgHandlerToolUniquePtr));
 
-        auto handle = [this, topic_name = info.topic_name, msg_handler_tool_ptr](MQTTAsync_message* message) {
-            auto ctx_ptr = std::make_shared<ibmw::transport::Context>(
+        auto handle = [this, topicName = info.topic_name, msgHandlerToolPtr](MQTTAsync_message* message) {
+            auto ctxPtr = std::make_shared<ibmw::transport::Context>(
                 ibmw_transport_context_type_t::IBMW_TRANSPORT_SUBSCRIBER_CONTEXT);
 
             // parsing mqtt package
-            util::ConstBufferOperator buf_oper(static_cast<const char*>(message->payload), message->payloadlen);
+            util::ConstBufferOperator bufOper(static_cast<const char*>(message->payload), message->payloadlen);
 
-            std::string serialization_type(buf_oper.GetString(util::BufferLenType::kUInt8));
-            ctx_ptr->SetSerializationType(serialization_type);
+            std::string serializationType(bufOper.GetString(util::BufferLenType::kUInt8));
+            ctxPtr->SetSerializationType(serializationType);
 
             // Get context
-            size_t ctx_num = buf_oper.GetUint8();
-            for (size_t ii = 0; ii < ctx_num; ++ii) {
-                auto key = buf_oper.GetString(util::BufferLenType::kUInt16);
-                auto val = buf_oper.GetString(util::BufferLenType::kUInt16);
-                ctx_ptr->SetMetaValue(key, val);
+            size_t ctxNum = bufOper.GetUint8();
+            for (size_t ii = 0; ii < ctxNum; ++ii) {
+                auto key = bufOper.GetString(util::BufferLenType::kUInt16);
+                auto val = bufOper.GetString(util::BufferLenType::kUInt16);
+                ctxPtr->SetMetaValue(key, val);
             }
 
-            ctx_ptr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_DRIVER, Name());
+            ctxPtr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_DRIVER, Name());
 
             // Get message buf
-            auto remaining_buf = buf_oper.GetRemainingBuffer();
+            auto remainingBuf = bufOper.GetRemainingBuffer();
 
-            msg_handler_tool_ptr->DoMessageCallback(
-                ctx_ptr, serialization_type, static_cast<const void*>(remaining_buf.data()), remaining_buf.size());
+            msgHandlerToolPtr->DoMessageCallback(ctxPtr, serializationType,
+                                                 static_cast<const void*>(remainingBuf.data()), remainingBuf.size());
         };
 
         msg_handle_catalog_ptr_->RegisterMsgHandle(pattern, std::move(handle));
@@ -265,99 +265,98 @@ bool MqttTransportDriver::OnMessage(const runtime::core::transport::MessageHandl
     }
 }
 
-void MqttTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wrapper) noexcept
+void MqttTransportDriver::Send(runtime::core::transport::MessageFrame& msgWrapper) noexcept
 {
     try {
         MW_REQUIRE(state_.load() == State::kStart, "Method can only be called when state is 'Start'.");
 
         namespace util = ibmw::common::util;
 
-        const auto& info = msg_wrapper.info;
+        const auto& info = msgWrapper.info;
 
         int qos = 2;
 
-        auto find_itr = pub_cfg_info_map_.find(info.topic_name);
-        if (find_itr != pub_cfg_info_map_.end()) {
-            qos = find_itr->second.qos;
+        auto findItr = pub_cfg_info_map_.find(info.topic_name);
+        if (findItr != pub_cfg_info_map_.end()) {
+            qos = findItr->second.qos;
         }
 
         // Determine the data serialization type, first look for ctx. If it is not configured in ctx, use the first
         // supported serialization type.
-        auto publish_type_support_ref = info.msg_type_support_ref;
+        auto publishTypeSupportRef = info.msg_type_support_ref;
 
         // The context is optional: without one, no meta data is sent.
-        std::string_view serialization_type;
-        if (msg_wrapper.ctx_ref) {
-            serialization_type = msg_wrapper.ctx_ref.GetSerializationType();
+        std::string_view serializationType;
+        if (msgWrapper.ctx_ref) {
+            serializationType = msgWrapper.ctx_ref.GetSerializationType();
         }
-        if (serialization_type.empty()) {
-            serialization_type = publish_type_support_ref.DefaultSerializationType();
+        if (serializationType.empty()) {
+            serializationType = publishTypeSupportRef.DefaultSerializationType();
         }
 
         // msg serialization
-        auto buffer_array_view_ptr =
-            ibmw::runtime::core::transport::SerializeMsgWithCache(msg_wrapper, serialization_type);
-        MW_REQUIRE(buffer_array_view_ptr,
+        auto bufferArrayViewPtr = ibmw::runtime::core::transport::SerializeMsgWithCache(msgWrapper, serializationType);
+        MW_REQUIRE(bufferArrayViewPtr,
                    "Msg serialization failed, serialization_type {}, pkg_path: {}, module_name: {}, topic_name: {}, "
                    "msg_type: {}",
-                   serialization_type, info.pkg_path, info.module_name, info.topic_name, info.msg_type);
+                   serializationType, info.pkg_path, info.module_name, info.topic_name, info.msg_type);
 
         // Fill the content
-        const auto* buffer_array_data = buffer_array_view_ptr->Data();
-        const size_t buffer_array_len = buffer_array_view_ptr->Size();
-        size_t msg_size = buffer_array_view_ptr->BufferSize();
+        const auto* bufferArrayData = bufferArrayViewPtr->Data();
+        const size_t bufferArrayLen = bufferArrayViewPtr->Size();
+        size_t msgSize = bufferArrayViewPtr->BufferSize();
 
         // context
-        ibmw_string_view_array_t meta_key_vals{};
-        if (msg_wrapper.ctx_ref) {
-            meta_key_vals = msg_wrapper.ctx_ref.GetMetaKeyValsArray();
+        ibmw_string_view_array_t metaKeyVals{};
+        if (msgWrapper.ctx_ref) {
+            metaKeyVals = msgWrapper.ctx_ref.GetMetaKeyValsArray();
         }
-        const auto* meta_key_vals_array = meta_key_vals.str_array;
-        const size_t meta_key_vals_array_len = meta_key_vals.len;
-        MW_REQUIRE(meta_key_vals_array_len / META_STRINGS_PER_ENTRY <= MAX_UINT8_FIELD_VALUE,
+        const auto* metaKeyValsArray = metaKeyVals.str_array;
+        const size_t metaKeyValsArrayLen = metaKeyVals.len;
+        MW_REQUIRE(metaKeyValsArrayLen / META_STRINGS_PER_ENTRY <= MAX_UINT8_FIELD_VALUE,
                    "Too much context meta, require less than {}, but actually {}.", MAX_UINT8_FIELD_VALUE,
-                   meta_key_vals_array_len / META_STRINGS_PER_ENTRY);
+                   metaKeyValsArrayLen / META_STRINGS_PER_ENTRY);
 
-        size_t context_meta_kv_size = 1;
-        for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {
-            context_meta_kv_size += (UINT16_LEN_PREFIX_SIZE + meta_key_vals_array[ii].len);
+        size_t contextMetaKvSize = 1;
+        for (size_t ii = 0; ii < metaKeyValsArrayLen; ++ii) {
+            contextMetaKvSize += (UINT16_LEN_PREFIX_SIZE + metaKeyValsArray[ii].len);
         }
 
-        size_t mqtt_pkg_size = 1 + serialization_type.size() + context_meta_kv_size + msg_size;
+        size_t mqttPkgSize = 1 + serializationType.size() + contextMetaKvSize + msgSize;
 
-        MW_REQUIRE(mqtt_pkg_size <= max_pkg_size_,
+        MW_REQUIRE(mqttPkgSize <= max_pkg_size_,
                    "Mqtt publish failed, pkg is too large, limit {} bytes, actual {} bytes", max_pkg_size_,
-                   mqtt_pkg_size);
+                   mqttPkgSize);
 
-        std::vector<char> msg_buf_vec(mqtt_pkg_size);
+        std::vector<char> msgBufVec(mqttPkgSize);
 
-        util::BufferOperator buf_oper(msg_buf_vec.data(), msg_buf_vec.size());
+        util::BufferOperator bufOper(msgBufVec.data(), msgBufVec.size());
 
-        buf_oper.SetString(serialization_type, util::BufferLenType::kUInt8);
+        bufOper.SetString(serializationType, util::BufferLenType::kUInt8);
 
-        buf_oper.SetUint8(static_cast<uint8_t>(meta_key_vals_array_len / META_STRINGS_PER_ENTRY));
-        for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {
-            buf_oper.SetString(ibmw::util::ToStdStringView(meta_key_vals_array[ii]), util::BufferLenType::kUInt16);
+        bufOper.SetUint8(static_cast<uint8_t>(metaKeyValsArrayLen / META_STRINGS_PER_ENTRY));
+        for (size_t ii = 0; ii < metaKeyValsArrayLen; ++ii) {
+            bufOper.SetString(ibmw::util::ToStdStringView(metaKeyValsArray[ii]), util::BufferLenType::kUInt16);
         }
 
         // data
-        for (size_t ii = 0; ii < buffer_array_len; ++ii) {
-            buf_oper.SetBuffer(static_cast<const char*>(buffer_array_data[ii].data), buffer_array_data[ii].len);
+        for (size_t ii = 0; ii < bufferArrayLen; ++ii) {
+            bufOper.SetBuffer(static_cast<const char*>(bufferArrayData[ii].data), bufferArrayData[ii].len);
         }
 
         MQTTAsync_message pubmsg = MQTTAsync_message_initializer;
-        pubmsg.payload = msg_buf_vec.data();
-        pubmsg.payloadlen = static_cast<int>(msg_buf_vec.size()); // <= max_pkg_size_ <= INT_MAX
+        pubmsg.payload = msgBufVec.data();
+        pubmsg.payloadlen = static_cast<int>(msgBufVec.size()); // <= max_pkg_size_ <= INT_MAX
         pubmsg.qos = qos;
         pubmsg.retained = 0;
 
         // Set url
-        std::string mqtt_pub_topic =
+        std::string mqttPubTopic =
             std::string("/transport/") + util::UrlEncode(info.topic_name) + "/" + util::UrlEncode(info.msg_type);
 
-        MW_TRACE("Mqtt publish to '{}'", mqtt_pub_topic);
-        int rc = MQTTAsync_sendMessage(client_, mqtt_pub_topic.data(), &pubmsg, NULL);
-        MW_CHECK_WARN(rc == MQTTASYNC_SUCCESS, "publish mqtt msg failed, topic: {}, code: {}", mqtt_pub_topic, rc);
+        MW_TRACE("Mqtt publish to '{}'", mqttPubTopic);
+        int rc = MQTTAsync_sendMessage(client_, mqttPubTopic.data(), &pubmsg, NULL);
+        MW_CHECK_WARN(rc == MQTTASYNC_SUCCESS, "publish mqtt msg failed, topic: {}, code: {}", mqttPubTopic, rc);
         return;
     } catch (const std::exception& e) {
         MW_ERROR("{}", e.what());
@@ -366,11 +365,11 @@ void MqttTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wrapp
 
 void MqttTransportDriver::SubscribeMqttTopic()
 {
-    for (auto sub_info : sub_info_vec_) {
+    for (auto subInfo : sub_info_vec_) {
         // todo:Replace with MQTTClient_subscribeMany
-        int rc = MQTTAsync_subscribe(client_, sub_info.topic.data(), sub_info.qos, NULL);
+        int rc = MQTTAsync_subscribe(client_, subInfo.topic.data(), subInfo.qos, NULL);
         if (rc != MQTTASYNC_SUCCESS) {
-            MW_ERROR("Failed to subscribe mqtt, topic: {} return code: {}", sub_info.topic, rc);
+            MW_ERROR("Failed to subscribe mqtt, topic: {} return code: {}", subInfo.topic, rc);
         }
     }
 }
@@ -378,10 +377,10 @@ void MqttTransportDriver::SubscribeMqttTopic()
 void MqttTransportDriver::UnSubscribeMqttTopic()
 {
     // todo:Replace with MQTTClient_unsubscribeMany
-    for (const auto& sub_info : sub_info_vec_) {
-        int rc = MQTTAsync_unsubscribe(client_, sub_info.topic.data(), NULL);
+    for (const auto& subInfo : sub_info_vec_) {
+        int rc = MQTTAsync_unsubscribe(client_, subInfo.topic.data(), NULL);
         if (rc != MQTTASYNC_SUCCESS) {
-            MW_WARN("Failed to unsubscribe mqtt, topic: {} return code: {}", sub_info.topic, rc);
+            MW_WARN("Failed to unsubscribe mqtt, topic: {} return code: {}", subInfo.topic, rc);
         }
     }
 }

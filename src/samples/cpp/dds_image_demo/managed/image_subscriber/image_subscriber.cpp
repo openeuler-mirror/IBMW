@@ -42,18 +42,18 @@ bool ImageSubscriberModule::Setup(ibmw::Runtime core)
     bool ret = ibmw::transport::OnMessage<ImageMsg>(subscriber, [logger](const std::shared_ptr<const ImageMsg>& msg) {
         // Process image in callback
         auto now = std::chrono::system_clock::now();
-        auto recv_timestamp = std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch()).count();
+        auto recvTimestamp = std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch()).count();
 
         // Calculate latency
-        int64_t latency_us = recv_timestamp - msg->timestamp;
+        int64_t latencyUs = recvTimestamp - msg->timestamp;
 
         // Verify image data (check first few pixels)
         const uint8_t* data = msg->data.data();
-        uint32_t pixel_count = msg->width * msg->height;
+        uint32_t pixelCount = msg->width * msg->height;
 
         // Calculate simple checksum for verification
         uint64_t checksum = 0;
-        for (uint32_t i = 0; i < std::min(100u, pixel_count * 3); ++i) {
+        for (uint32_t i = 0; i < std::min(100u, pixelCount * 3); ++i) {
             checksum += data[i];
         }
 
@@ -62,7 +62,7 @@ bool ImageSubscriberModule::Setup(ibmw::Runtime core)
                "data_size={} bytes, latency={} us, "
                "checksum(first 100 bytes)={}, "
                "first pixel RGB=({},{},{})",
-               msg->frame_id, msg->width, msg->height, static_cast<uint32_t>(msg->encoding), msg->data_size, latency_us,
+               msg->frame_id, msg->width, msg->height, static_cast<uint32_t>(msg->encoding), msg->data_size, latencyUs,
                checksum, static_cast<int>(data[0]), static_cast<int>(data[1]), static_cast<int>(data[2]));
     });
 

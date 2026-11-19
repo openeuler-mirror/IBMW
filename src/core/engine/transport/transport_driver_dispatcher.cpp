@@ -78,45 +78,45 @@ void TransportDriverDispatcher::Shutdown()
     observability::CoreMetricsController().DisableLoanedReceive(this);
 #endif
 
-    std::vector<std::shared_ptr<PublishTapState>> publish_taps;
+    std::vector<std::shared_ptr<PublishTapState>> publishTaps;
     {
         std::lock_guard lock(publish_taps_mutex_);
-        publish_taps.reserve(publish_taps_.size());
-        for (auto& [handle, tap_state] : publish_taps_) {
+        publishTaps.reserve(publish_taps_.size());
+        for (auto& [handle, tapState] : publish_taps_) {
             static_cast<void>(handle);
-            publish_taps.emplace_back(std::move(tap_state));
+            publishTaps.emplace_back(std::move(tapState));
         }
         publish_taps_.clear();
         publish_tap_count_.store(0, std::memory_order_release);
     }
-    for (const auto& tap_state : publish_taps) {
-        DeactivatePublishTap(tap_state);
+    for (const auto& tapState : publishTaps) {
+        DeactivatePublishTap(tapState);
     }
 
-    const bool shutdown_profile = IsTransportShutdownProfileEnabled();
-    size_t error_count = 0;
-    std::string first_error;
+    const bool shutdownProfile = IsTransportShutdownProfileEnabled();
+    size_t errorCount = 0;
+    std::string firstError;
     for (auto& driver : transport_driver_index_vec_) {
-        if (shutdown_profile) {
+        if (shutdownProfile) {
             MW_INFO("Transport shutdown profile [driver-start]: {}", driver->Name());
         }
         MW_TRACE("Shutdown transport driver '{}'.", driver->Name());
         try {
             driver->Shutdown();
         } catch (const std::exception& e) {
-            ++error_count;
-            if (first_error.empty()) {
-                first_error = e.what();
+            ++errorCount;
+            if (firstError.empty()) {
+                firstError = e.what();
             }
             MW_ERROR("Shutdown transport driver '{}' failed: {}", driver->Name(), e.what());
         } catch (...) {
-            ++error_count;
-            if (first_error.empty()) {
-                first_error = "unknown exception";
+            ++errorCount;
+            if (firstError.empty()) {
+                firstError = "unknown exception";
             }
             MW_ERROR("Shutdown transport driver '{}' failed: unknown exception", driver->Name());
         }
-        if (shutdown_profile) {
+        if (shutdownProfile) {
             MW_INFO("Transport shutdown profile [driver-done]: {}", driver->Name());
         }
     }
@@ -125,15 +125,15 @@ void TransportDriverDispatcher::Shutdown()
     observability::CoreMetricsController().InvalidateCachedEntries(this);
 #endif
     owned_legacy_message_handler_pool_.clear();
-    if (error_count != 0) {
-        MW_ERROR("Transport driver shutdown completed with {} error(s); first error: {}", error_count, first_error);
+    if (errorCount != 0) {
+        MW_ERROR("Transport driver shutdown completed with {} error(s); first error: {}", errorCount, firstError);
     }
 }
 
-void TransportDriverDispatcher::SetTransportCatalog(TransportCatalog* transport_catalog_ptr)
+void TransportDriverDispatcher::SetTransportCatalog(TransportCatalog* transportCatalogPtr)
 {
     MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
-    transport_catalog_ptr_ = transport_catalog_ptr;
+    transport_catalog_ptr_ = transportCatalogPtr;
 }
 
 void TransportDriverDispatcher::SetPublishFrameworkAsyncTransportFilterBus(FrameworkAsyncTransportFilterBus* ptr)
@@ -176,31 +176,31 @@ void TransportDriverDispatcher::SetSubTopicsDriversRules(
     sub_topics_drivers_rules_ = rules;
 }
 
-void TransportDriverDispatcher::RegisterTransportDriver(TransportDriver* transport_driver_ptr)
+void TransportDriverDispatcher::RegisterTransportDriver(TransportDriver* transportDriverPtr)
 {
-    RegisterTransportDriver(transport_driver_ptr, {});
+    RegisterTransportDriver(transportDriverPtr, {});
 }
 
-void TransportDriverDispatcher::RegisterTransportDriver(TransportDriver* transport_driver_ptr,
+void TransportDriverDispatcher::RegisterTransportDriver(TransportDriver* transportDriverPtr,
                                                         TransportDriverCapabilitiesV1 capabilities)
 {
     MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
 
-    transport_driver_index_vec_.emplace_back(transport_driver_ptr);
-    transport_driver_capabilities_map_.emplace(transport_driver_ptr, capabilities);
+    transport_driver_index_vec_.emplace_back(transportDriverPtr);
+    transport_driver_capabilities_map_.emplace(transportDriverPtr, capabilities);
 }
 
 TransportDriverDispatcher::TopicDriverInfoMap TransportDriverDispatcher::GetPubTopicDriverInfo() const
 {
     std::unordered_map<std::string_view, std::vector<std::string_view>> result;
     for (const auto& itr : pub_topics_driver_index_map_) {
-        std::vector<std::string_view> drivers_name;
-        drivers_name.reserve(itr.second.size());
+        std::vector<std::string_view> driversName;
+        driversName.reserve(itr.second.size());
         for (const auto& item : itr.second) {
-            drivers_name.emplace_back(item->Name());
+            driversName.emplace_back(item->Name());
         }
 
-        result.emplace(itr.first, std::move(drivers_name));
+        result.emplace(itr.first, std::move(driversName));
     }
 
     return result;
@@ -210,13 +210,13 @@ TransportDriverDispatcher::TopicDriverInfoMap TransportDriverDispatcher::GetSubT
 {
     std::unordered_map<std::string_view, std::vector<std::string_view>> result;
     for (const auto& itr : sub_topics_driver_index_map_) {
-        std::vector<std::string_view> drivers_name;
-        drivers_name.reserve(itr.second.size());
+        std::vector<std::string_view> driversName;
+        driversName.reserve(itr.second.size());
         for (const auto& item : itr.second) {
-            drivers_name.emplace_back(item->Name());
+            driversName.emplace_back(item->Name());
         }
 
-        result.emplace(itr.first, std::move(drivers_name));
+        result.emplace(itr.first, std::move(driversName));
     }
 
     return result;
@@ -234,35 +234,34 @@ std::vector<TransportDriverDispatcher::LoanedPodTopicInfo> TransportDriverDispat
 }
 
 std::vector<TransportDriver*> TransportDriverDispatcher::GetDriversByRules(
-    std::string_view topic_name, const std::vector<std::pair<std::string, std::vector<std::string>>>& rules)
+    std::string_view topicName, const std::vector<std::pair<std::string, std::vector<std::string>>>& rules)
 {
     for (const auto& item : rules) {
-        const auto& topic_regex = item.first;
-        const auto& enable_drivers = item.second;
+        const auto& topicRegex = item.first;
+        const auto& enableDrivers = item.second;
 
         try {
-            if (std::regex_match(topic_name.begin(), topic_name.end(),
-                                 std::regex(topic_regex, std::regex::ECMAScript))) {
-                std::vector<TransportDriver*> driver_ptr_vec;
+            if (std::regex_match(topicName.begin(), topicName.end(), std::regex(topicRegex, std::regex::ECMAScript))) {
+                std::vector<TransportDriver*> driverPtrVec;
 
-                for (const auto& driver_name : enable_drivers) {
+                for (const auto& driverName : enableDrivers) {
                     auto itr = std::find_if(transport_driver_index_vec_.begin(), transport_driver_index_vec_.end(),
-                                            [&driver_name](const TransportDriver* driver_ptr) -> bool {
-                                                return driver_ptr->Name() == driver_name;
+                                            [&driverName](const TransportDriver* driverPtr) -> bool {
+                                                return driverPtr->Name() == driverName;
                                             });
 
                     if (itr == transport_driver_index_vec_.end()) [[unlikely]] {
-                        MW_WARN("Can not find '{}' in driver list.", driver_name);
+                        MW_WARN("Can not find '{}' in driver list.", driverName);
                         continue;
                     }
 
-                    driver_ptr_vec.emplace_back(*itr);
+                    driverPtrVec.emplace_back(*itr);
                 }
 
-                return driver_ptr_vec;
+                return driverPtrVec;
             }
         } catch (const std::exception& e) {
-            MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}", topic_regex, topic_name, e.what());
+            MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}", topicRegex, topicName, e.what());
         }
     }
 
@@ -270,19 +269,18 @@ std::vector<TransportDriver*> TransportDriverDispatcher::GetDriversByRules(
 }
 
 std::vector<std::string> TransportDriverDispatcher::GetFilterRules(
-    std::string_view topic_name, const std::vector<std::pair<std::string, std::vector<std::string>>>& rules)
+    std::string_view topicName, const std::vector<std::pair<std::string, std::vector<std::string>>>& rules)
 {
     for (const auto& item : rules) {
-        const auto& topic_regex = item.first;
+        const auto& topicRegex = item.first;
         const auto& filters = item.second;
 
         try {
-            if (std::regex_match(topic_name.begin(), topic_name.end(),
-                                 std::regex(topic_regex, std::regex::ECMAScript))) {
+            if (std::regex_match(topicName.begin(), topicName.end(), std::regex(topicRegex, std::regex::ECMAScript))) {
                 return filters;
             }
         } catch (const std::exception& e) {
-            MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}", topic_regex, topic_name, e.what());
+            MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}", topicRegex, topicName, e.what());
         }
     }
 

@@ -20,25 +20,25 @@
 namespace ibmw::runtime::core::topic_io {
 
 std::shared_ptr<ibmw::util::BufferArrayView> AcquireSerializedPayload(ibmw::extension::MessageView& message,
-                                                                      std::string_view target_serialization_type,
-                                                                      SerializedPayloadPolicy transcode_policy)
+                                                                      std::string_view targetSerializationType,
+                                                                      SerializedPayloadPolicy transcodePolicy)
 {
-    MW_ASSERT(!target_serialization_type.empty(), "Target serialization type cannot be empty.");
+    MW_ASSERT(!targetSerializationType.empty(), "Target serialization type cannot be empty.");
 
-    if (message.available_serialization_types.contains(std::string(target_serialization_type)) ||
+    if (message.available_serialization_types.contains(std::string(targetSerializationType)) ||
         message.has_typed_message) {
-        return message.acquire_serialized(target_serialization_type);
+        return message.acquire_serialized(targetSerializationType);
     }
 
-    MW_ASSERT(transcode_policy == SerializedPayloadPolicy::kAllow,
+    MW_ASSERT(transcodePolicy == SerializedPayloadPolicy::kAllow,
               "Message only contains serialized formats that do not match target '{}'; "
               "transcoding is disabled.",
-              target_serialization_type);
+              targetSerializationType);
 
     MW_ASSERT(!message.available_serialization_types.empty(),
               "Message has neither a typed object nor a serialized payload.");
 
-    return message.acquire_serialized(target_serialization_type);
+    return message.acquire_serialized(targetSerializationType);
 }
 
 } // namespace ibmw::runtime::core::topic_io

@@ -44,7 +44,7 @@ public:
         // Register SetTimeRatio handler
         RegisterServiceFunc("SetTimeRatio", nullptr, ibmw::json::GetJsonMessageTypeSupport<SetTimeRatioReq>(),
                             ibmw::json::GetJsonMessageTypeSupport<CommonRsp>(),
-                            ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctx_ptr, const void* req,
+                            ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctxPtr, const void* req,
                                                           void* rsp, ibmw_function_base_t* callback) {
                                 HandleSetTimeRatio(*static_cast<const SetTimeRatioReq*>(req),
                                                    *static_cast<CommonRsp*>(rsp));
@@ -55,7 +55,7 @@ public:
         // Register Pause handler
         RegisterServiceFunc("Pause", nullptr, ibmw::json::GetJsonMessageTypeSupport<PauseReq>(),
                             ibmw::json::GetJsonMessageTypeSupport<CommonRsp>(),
-                            ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctx_ptr, const void* req,
+                            ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctxPtr, const void* req,
                                                           void* rsp, ibmw_function_base_t* callback) {
                                 HandlePause(*static_cast<const PauseReq*>(req), *static_cast<CommonRsp*>(rsp));
                                 auto ops = static_cast<const ibmw_function_service_callback_ops_t*>(callback->ops);
@@ -65,7 +65,7 @@ public:
         // Register GetTimeRatio handler
         RegisterServiceFunc("GetTimeRatio", nullptr, ibmw::json::GetJsonMessageTypeSupport<GetTimeRatioReq>(),
                             ibmw::json::GetJsonMessageTypeSupport<CommonRsp>(),
-                            ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctx_ptr, const void* req,
+                            ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctxPtr, const void* req,
                                                           void* rsp, ibmw_function_base_t* callback) {
                                 HandleGetTimeRatio(*static_cast<const GetTimeRatioReq*>(req),
                                                    *static_cast<CommonRsp*>(rsp));

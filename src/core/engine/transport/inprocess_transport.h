@@ -48,26 +48,26 @@ public:
     std::string_view Name() const noexcept override { return "local"; }
     IBMW_DECLARE_DRIVER_SLOT("local")
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
 
     const Options& GetOptions() const { return options_; }
     State GetState() const { return state_.load(); }
 
-    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr) { logger_ptr_ = logger_ptr; }
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr) { logger_ptr_ = loggerPtr; }
     const ibmw::common::util::LoggerWrapper& GetLogger() const { return *logger_ptr_; }
 
-    void SetTransportCatalog(const TransportCatalog* transport_catalog_ptr) noexcept override
+    void SetTransportCatalog(const TransportCatalog* transportCatalogPtr) noexcept override
     {
-        transport_catalog_ptr_ = transport_catalog_ptr;
+        transport_catalog_ptr_ = transportCatalogPtr;
     }
 
-    bool RegisterSendType(const SendTypeWrapper& send_type_wrapper) noexcept override;
-    bool OnMessage(const MessageHandlerWrapper& message_handler) noexcept override;
-    void Send(MessageFrame& msg_wrapper) noexcept override;
+    bool RegisterSendType(const SendTypeWrapper& sendTypeWrapper) noexcept override;
+    bool OnMessage(const MessageHandlerWrapper& messageHandler) noexcept override;
+    void Send(MessageFrame& msgWrapper) noexcept override;
 
-    void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& get_executor_func);
+    void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& getExecutorFunc);
 
 private:
     Options options_;
@@ -118,7 +118,7 @@ private:
         std::atomic<uint64_t>* counter_;
     };
     void DrainInflight();
-    void ReportIncompatibleCopy(const TransportInfo& pub_info, std::string_view sub_pkg_path) noexcept;
+    void ReportIncompatibleCopy(const TransportInfo& pubInfo, std::string_view subPkgPath) noexcept;
 
     std::mutex incompatible_copy_mutex_;
     std::unordered_set<std::string> incompatible_copy_reported_;

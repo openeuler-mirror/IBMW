@@ -131,7 +131,7 @@ int MemfdCreate(const char* name, unsigned flags)
 
 } // namespace
 
-Result<Segment> CreateSegment(const char* name, size_t size, bool seal_write, bool prefault)
+Result<Segment> CreateSegment(const char* name, size_t size, bool sealWrite, bool prefault)
 {
     Segment seg;
     seg.fd = UniqueFd(MemfdCreate(name, MFD_CLOEXEC | MFD_ALLOW_SEALING));
@@ -148,7 +148,7 @@ Result<Segment> CreateSegment(const char* name, size_t size, bool seal_write, bo
     }
     seg.map = Mapping(p, size);
     int seals = F_SEAL_SHRINK | F_SEAL_GROW;
-    if (seal_write && !fault::no_future_write_seal.load(std::memory_order_relaxed) &&
+    if (sealWrite && !fault::no_future_write_seal.load(std::memory_order_relaxed) &&
         ::fcntl(seg.fd.Get(), F_ADD_SEALS, seals | F_SEAL_FUTURE_WRITE) == 0) {
         seg.read_only_enforced = true;
     } else if (::fcntl(seg.fd.Get(), F_ADD_SEALS, seals) != 0) {
@@ -215,14 +215,14 @@ Result<Mapping> MapSegment(int fd, size_t size, bool writable)
     return Mapping(p, size);
 }
 
-bool FutexWait(std::atomic<uint32_t>* word, uint32_t expected, int64_t timeout_ns) noexcept
+bool FutexWait(std::atomic<uint32_t>* word, uint32_t expected, int64_t timeoutNs) noexcept
 {
     static_assert(sizeof(std::atomic<uint32_t>) == sizeof(uint32_t));
     struct timespec ts {};
     struct timespec* tsp = nullptr;
-    if (timeout_ns >= 0) {
-        ts.tv_sec = static_cast<time_t>(timeout_ns / 1000000000);
-        ts.tv_nsec = static_cast<long>(timeout_ns % 1000000000);
+    if (timeoutNs >= 0) {
+        ts.tv_sec = static_cast<time_t>(timeoutNs / 1000000000);
+        ts.tv_nsec = static_cast<long>(timeoutNs % 1000000000);
         tsp = &ts;
     }
     long r = ::syscall(SYS_futex, reinterpret_cast<uint32_t*>(word), FUTEX_WAIT, expected, tsp, nullptr, 0);

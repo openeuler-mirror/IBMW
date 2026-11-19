@@ -141,8 +141,8 @@ TEST(CrashSignalHandlingTest, CrashAfterDestructionUsesPreviousHandler)
     const pid_t child = fork();
     ASSERT_GE(child, 0);
     if (child == 0) {
-        const rlimit no_core{0, 0};
-        (void)setrlimit(RLIMIT_CORE, &no_core);
+        const rlimit noCore{0, 0};
+        (void)setrlimit(RLIMIT_CORE, &noCore);
         dup2(fds[1], STDERR_FILENO);
         close(fds[0]);
         signal(SIGSEGV, SIG_DFL);
@@ -176,8 +176,8 @@ TEST(CrashSignalHandlingTest, CrashAfterEarlierOwnerIsGoneIsStillReported)
     const pid_t child = fork();
     ASSERT_GE(child, 0);
     if (child == 0) {
-        const rlimit no_core{0, 0};
-        (void)setrlimit(RLIMIT_CORE, &no_core);
+        const rlimit noCore{0, 0};
+        (void)setrlimit(RLIMIT_CORE, &noCore);
         dup2(fds[1], STDERR_FILENO);
         close(fds[0]);
         signal(SIGSEGV, SIG_DFL);
@@ -211,8 +211,8 @@ TEST(CrashSignalHandlingTest, RawTraceIsWrittenBeforeTheSymbolizedReport)
     const pid_t child = fork();
     ASSERT_GE(child, 0);
     if (child == 0) {
-        const rlimit no_core{0, 0};
-        (void)setrlimit(RLIMIT_CORE, &no_core);
+        const rlimit noCore{0, 0};
+        (void)setrlimit(RLIMIT_CORE, &noCore);
         dup2(fds[1], STDERR_FILENO);
         close(fds[0]);
         CrashSignalHandling handling;
@@ -250,8 +250,8 @@ TEST(CrashSignalHandlingTest, BlockedStderrStillEndsTheProcess)
     const pid_t child = fork();
     ASSERT_GE(child, 0);
     if (child == 0) {
-        const rlimit no_core{0, 0};
-        (void)setrlimit(RLIMIT_CORE, &no_core);
+        const rlimit noCore{0, 0};
+        (void)setrlimit(RLIMIT_CORE, &noCore);
         int fds[2];
         if (pipe(fds) != 0) {
             _exit(1);
@@ -293,7 +293,7 @@ bool CurrentThreadHasAltStack()
 TEST(CrashSignalHandlingTest, ExecutorThreadsGetAltStackOnlyWhileInstalled)
 {
     SKIP_WITHOUT_CRASH_HANDLERS();
-    const auto worker_has_alt_stack = [] {
+    const auto workerHasAltStack = [] {
         executor::ThreadPoolExecutor executor;
         executor.Initialize("alt-stack-test", YAML::Load("{thread_num: 1}"));
         executor.Start();
@@ -303,12 +303,12 @@ TEST(CrashSignalHandlingTest, ExecutorThreadsGetAltStackOnlyWhileInstalled)
         executor.Shutdown();
         return has;
     };
-    EXPECT_FALSE(worker_has_alt_stack());
+    EXPECT_FALSE(workerHasAltStack());
     {
         CrashSignalHandling handling;
-        EXPECT_TRUE(worker_has_alt_stack());
+        EXPECT_TRUE(workerHasAltStack());
     }
-    EXPECT_FALSE(worker_has_alt_stack());
+    EXPECT_FALSE(workerHasAltStack());
 }
 
 [[gnu::noinline]] int Recurse(int depth)
@@ -326,8 +326,8 @@ TEST(CrashSignalHandlingTest, StackOverflowOnWorkerThreadIsReported)
     const pid_t child = fork();
     ASSERT_GE(child, 0);
     if (child == 0) {
-        const rlimit no_core{0, 0};
-        (void)setrlimit(RLIMIT_CORE, &no_core);
+        const rlimit noCore{0, 0};
+        (void)setrlimit(RLIMIT_CORE, &noCore);
         dup2(fds[1], STDERR_FILENO);
         close(fds[0]);
         CrashSignalHandling handling;

@@ -67,21 +67,21 @@ struct convert<ibmw::runtime::core::executor::WatchdogExecutor::Options> {
 
 namespace ibmw::runtime::core::executor {
 
-void WatchdogExecutor::Initialize(YAML::Node options_node)
+void WatchdogExecutor::Initialize(YAML::Node optionsNode)
 {
     MW_REQUIRE(std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
                "WatchdogExecutor can only be initialized once.");
 
-    if (options_node && !options_node.IsNull()) {
-        options_ = options_node.as<Options>();
+    if (optionsNode && !optionsNode.IsNull()) {
+        options_ = optionsNode.as<Options>();
     }
 
     name_ = options_.name;
 
     // Warn once the queue reaches 95% of its capacity.
-    constexpr double QUEUE_WARN_RATIO = 0.95;
+    constexpr double queueWarnRatio = 0.95;
     queue_threshold_ = options_.queue_threshold;
-    queue_warn_threshold_ = queue_threshold_ * QUEUE_WARN_RATIO;
+    queue_warn_threshold_ = queue_threshold_ * queueWarnRatio;
 
     thread_ptr_ = std::make_unique<std::thread>([this]() {
         thread_id_.store(std::this_thread::get_id(), std::memory_order_relaxed);
@@ -97,16 +97,16 @@ void WatchdogExecutor::Initialize(YAML::Node options_node)
 
         while (state_.load() != State::kShutdown) {
             // Multi-producer-single-consumer optimization
-            std::queue<ibmw::executor::Task> tmp_queue;
+            std::queue<ibmw::executor::Task> tmpQueue;
 
             {
                 std::unique_lock<std::mutex> lck(mutex_);
                 cond_.wait(lck, [this] { return !queue_.empty() || state_.load() == State::kShutdown; });
-                queue_.swap(tmp_queue);
+                queue_.swap(tmpQueue);
             }
 
-            while (!tmp_queue.empty()) {
-                auto& task = tmp_queue.front();
+            while (!tmpQueue.empty()) {
+                auto& task = tmpQueue.front();
 
                 try {
                     task();
@@ -115,32 +115,32 @@ void WatchdogExecutor::Initialize(YAML::Node options_node)
                     MW_FATAL("Watchdog executor run task get exception, {}", e.what());
                 }
 
-                tmp_queue.pop();
+                tmpQueue.pop();
             }
         }
 
         // Drain what was queued before shutdown. Dispatch re-checks the state under
         // mutex_, so once this swap observes an empty queue nothing else can enter.
         while (true) {
-            std::queue<ibmw::executor::Task> tmp_queue;
+            std::queue<ibmw::executor::Task> tmpQueue;
             {
                 std::unique_lock<std::mutex> lck(mutex_);
                 if (queue_.empty()) {
                     break;
                 }
-                queue_.swap(tmp_queue);
+                queue_.swap(tmpQueue);
             }
-            while (!tmp_queue.empty()) {
-                tmp_queue.front()();
+            while (!tmpQueue.empty()) {
+                tmpQueue.front()();
                 --queue_task_num_;
-                tmp_queue.pop();
+                tmpQueue.pop();
             }
         }
 
         thread_id_.store(std::thread::id{}, std::memory_order_relaxed);
     });
 
-    options_node = options_;
+    optionsNode = options_;
 
     MW_INFO("[Watchdog] initialized");
 }
@@ -172,8 +172,8 @@ void WatchdogExecutor::Shutdown()
 }
 void WatchdogExecutor::Dispatch(ibmw::executor::Task&& task)
 {
-    auto cur_state = state_.load(std::memory_order_acquire);
-    if (cur_state != State::kInit && cur_state != State::kStart) [[unlikely]] {
+    auto curState = state_.load(std::memory_order_acquire);
+    if (curState != State::kInit && curState != State::kStart) [[unlikely]] {
         MW_LOG(simple_logger_, ibmw::common::util::kLogLevelError,
                "Watchdog executor can only execute task when state is 'Init' or 'Start'.");
 
@@ -182,9 +182,9 @@ void WatchdogExecutor::Dispatch(ibmw::executor::Task&& task)
 
     // Pre-check threshold using current count (approximate). The actual
     // increment happens after successful insertion to avoid counter divergence.
-    uint32_t approx_count = queue_task_num_.load(std::memory_order_relaxed);
+    uint32_t approxCount = queue_task_num_.load(std::memory_order_relaxed);
 
-    if (options_.threshold_alarm_interval_ms >= 0 && approx_count >= queue_threshold_) [[unlikely]] {
+    if (options_.threshold_alarm_interval_ms >= 0 && approxCount >= queue_threshold_) [[unlikely]] {
         MW_LOG_INTERVAL(static_cast<uint64_t>(options_.threshold_alarm_interval_ms), simple_logger_,
                         ibmw::common::util::kLogLevelWarn,
                         "The number of tasks in the watchdog executor has reached the threshold '{}', the task will "
@@ -193,11 +193,11 @@ void WatchdogExecutor::Dispatch(ibmw::executor::Task&& task)
         return;
     }
 
-    if (options_.threshold_alarm_interval_ms >= 0 && approx_count >= queue_warn_threshold_) [[unlikely]] {
+    if (options_.threshold_alarm_interval_ms >= 0 && approxCount >= queue_warn_threshold_) [[unlikely]] {
         MW_LOG_INTERVAL(static_cast<uint64_t>(options_.threshold_alarm_interval_ms), simple_logger_,
                         ibmw::common::util::kLogLevelWarn,
                         "The number of tasks in the watchdog executor is about to reach the threshold: '{} / {}'",
-                        approx_count, queue_threshold_);
+                        approxCount, queue_threshold_);
     }
 
     {

@@ -26,9 +26,9 @@ namespace {
 
 using ibmw::transport::SerializedMessage;
 
-SerializedMessage MakeMessage(size_t payload_size)
+SerializedMessage MakeMessage(size_t payloadSize)
 {
-    const std::string bytes(payload_size, 'x');
+    const std::string bytes(payloadSize, 'x');
     const ibmw::util::BufferArrayView view(bytes.data(), bytes.size());
     SerializedMessage message;
     message.payload = ibmw::transport::CopySerializedPayload(view);
@@ -86,16 +86,16 @@ TEST(RecordQueueTest, CloseUnblocksAWaitingProducerAndDrainsQueuedData)
     ASSERT_EQ(queue.Push(MakeMessage(4)), RecordQueue::PushResult::kPushed);
 
     std::promise<void> started;
-    auto started_future = started.get_future();
-    auto blocked_push = std::async(std::launch::async, [&queue, &started] {
+    auto startedFuture = started.get_future();
+    auto blockedPush = std::async(std::launch::async, [&queue, &started] {
         started.set_value();
         return queue.Push(MakeMessage(4));
     });
-    started_future.wait();
-    EXPECT_EQ(blocked_push.wait_for(20ms), std::future_status::timeout);
+    startedFuture.wait();
+    EXPECT_EQ(blockedPush.wait_for(20ms), std::future_status::timeout);
 
     queue.Close();
-    EXPECT_EQ(blocked_push.get(), RecordQueue::PushResult::kClosed);
+    EXPECT_EQ(blockedPush.get(), RecordQueue::PushResult::kClosed);
 
     auto queued = queue.Pop();
     ASSERT_TRUE(queued.has_value());

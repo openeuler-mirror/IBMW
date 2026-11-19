@@ -61,14 +61,14 @@ bool DdsWaitForAcks(void* context, std::chrono::milliseconds timeout) noexcept
     return static_cast<DdsTransportDriver*>(context)->WaitForSerializedAcknowledgments(timeout);
 }
 
-QosDescriptor DdsPublisherQos(void* context, std::string_view topic, std::string_view msg_type) noexcept
+QosDescriptor DdsPublisherQos(void* context, std::string_view topic, std::string_view msgType) noexcept
 {
-    return static_cast<DdsTransportDriver*>(context)->PublisherQos(topic, msg_type);
+    return static_cast<DdsTransportDriver*>(context)->PublisherQos(topic, msgType);
 }
 
-QosDescriptor DdsSubscriberQos(void* context, std::string_view topic, std::string_view msg_type) noexcept
+QosDescriptor DdsSubscriberQos(void* context, std::string_view topic, std::string_view msgType) noexcept
 {
-    return static_cast<DdsTransportDriver*>(context)->SubscriberQos(topic, msg_type);
+    return static_cast<DdsTransportDriver*>(context)->SubscriberQos(topic, msgType);
 }
 
 } // namespace
@@ -180,37 +180,37 @@ DdsExtension::DdsExtension()
     SetExtensionLogger(&g_logger);
 }
 
-bool DdsExtension::OnInit(runtime::core::Engine* core_ptr)
+bool DdsExtension::OnInit(runtime::core::Engine* corePtr)
 {
-    YAML::Node extension_options_node = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
+    YAML::Node extensionOptionsNode = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
 
-    if (extension_options_node && !extension_options_node.IsNull()) {
-        options_ = extension_options_node.as<Options>();
+    if (extensionOptionsNode && !extensionOptionsNode.IsNull()) {
+        options_ = extensionOptionsNode.as<Options>();
     }
 
     // Translate extension transport policy into bus-level config.
-    DdsBusTransportConfig bus_transport_config;
+    DdsBusTransportConfig busTransportConfig;
     switch (options_.transport_policy) {
         case DdsExtension::TransportPolicy::kDefault:
-            bus_transport_config.policy = DdsBusTransportPolicy::kDefault;
+            busTransportConfig.policy = DdsBusTransportPolicy::kDefault;
             break;
         case DdsExtension::TransportPolicy::kShmOnly:
-            bus_transport_config.policy = DdsBusTransportPolicy::kShmOnly;
+            busTransportConfig.policy = DdsBusTransportPolicy::kShmOnly;
             break;
         case DdsExtension::TransportPolicy::kTcpOnly:
-            bus_transport_config.policy = DdsBusTransportPolicy::kTcpOnly;
+            busTransportConfig.policy = DdsBusTransportPolicy::kTcpOnly;
             break;
     }
-    bus_transport_config.tcp_listen_port = options_.tcp_listen_port;
-    bus_transport_config.tcp_peer_port = options_.tcp_peer_port;
-    bus_transport_config.tcp_addr = options_.tcp_addr;
-    DdsBusXmlProfileConfig xml_profile_config;
-    xml_profile_config.file = options_.xml_profile_file;
-    xml_profile_config.participant_profile = options_.xml_profile_name;
+    busTransportConfig.tcp_listen_port = options_.tcp_listen_port;
+    busTransportConfig.tcp_peer_port = options_.tcp_peer_port;
+    busTransportConfig.tcp_addr = options_.tcp_addr;
+    DdsBusXmlProfileConfig xmlProfileConfig;
+    xmlProfileConfig.file = options_.xml_profile_file;
+    xmlProfileConfig.participant_profile = options_.xml_profile_name;
 
     // Create DDS Bus (but don't initialize yet - wait for logger)
-    dds_bus_ = std::make_unique<DdsBus>(options_.domain_id, options_.participant_name, bus_transport_config,
-                                        xml_profile_config);
+    dds_bus_ =
+        std::make_unique<DdsBus>(options_.domain_id, options_.participant_name, busTransportConfig, xmlProfileConfig);
 
     core_ptr_->RegisterHook(runtime::core::After(runtime::core::Phase::kInitialize, runtime::core::Subsystem::kLogger),
                             [this] { InitDdsBus(); });
@@ -223,8 +223,8 @@ bool DdsExtension::OnInit(runtime::core::Engine* core_ptr)
         runtime::core::Before(runtime::core::Phase::kInitialize, runtime::core::Subsystem::kService),
         [this] { RegisterDdsRpcDriver(); });
 
-    extension_options_node = options_;
-    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extension_options_node);
+    extensionOptionsNode = options_;
+    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extensionOptionsNode);
 
 #ifdef IBMW_ENABLE_COMM_TRACE
     // Open trace production only after extension configuration has succeeded.
@@ -271,22 +271,22 @@ void DdsExtension::InitDdsBus()
 
 void DdsExtension::RegisterDdsTransportDriver()
 {
-    std::unique_ptr<runtime::core::transport::TransportDriver> dds_transport_driver_ptr =
+    std::unique_ptr<runtime::core::transport::TransportDriver> ddsTransportDriverPtr =
         std::make_unique<DdsTransportDriver>(*dds_bus_);
 
     // Register executor function for DDS transport driver
-    auto get_executor_func = [this](std::string_view executor_name) -> ibmw::executor::ExecutorHandle {
-        return core_ptr_->GetExecutorBus().GetExecutor(executor_name);
+    auto getExecutorFunc = [this](std::string_view executorName) -> ibmw::executor::ExecutorHandle {
+        return core_ptr_->GetExecutorBus().GetExecutor(executorName);
     };
 
-    auto* driver_ptr = static_cast<DdsTransportDriver*>(dds_transport_driver_ptr.get());
-    driver_ptr->RegisterGetExecutorFunc(get_executor_func);
+    auto* driverPtr = static_cast<DdsTransportDriver*>(ddsTransportDriverPtr.get());
+    driverPtr->RegisterGetExecutorFunc(getExecutorFunc);
 
     // Set global driver pointer for LoanedMessage API access
-    SetDdsTransportDriver(driver_ptr);
+    SetDdsTransportDriver(driverPtr);
 
     core_ptr_->GetTransportBus().RegisterTransportDriver(
-        std::move(dds_transport_driver_ptr), {},
+        std::move(ddsTransportDriverPtr), {},
         runtime::core::transport::SerializedTransportCapabilityV2{
             .capture_mode = runtime::core::transport::SerializedCaptureMode::kNativeSerialized,
             .publish_mode = runtime::core::transport::SerializedPublishMode::kNativeSerialized,
@@ -299,7 +299,7 @@ void DdsExtension::RegisterDdsTransportDriver()
             .supports_ack = true,
             .provider_name = Name(),
             .provider_instance_option = "participant_name",
-            .operations = {.context = driver_ptr,
+            .operations = {.context = driverPtr,
                            .supports_topic = &DdsSupportsTopic,
                            .attach_subscriber = &DdsAttachSubscriber,
                            .detach_subscriber = &DdsDetachSubscriber,
@@ -312,15 +312,14 @@ void DdsExtension::RegisterDdsTransportDriver()
 
 void DdsExtension::RegisterDdsRpcDriver()
 {
-    std::unique_ptr<runtime::core::service::ServiceDriver> dds_rpc_driver_ptr =
-        std::make_unique<DdsRpcDriver>(*dds_bus_);
+    std::unique_ptr<runtime::core::service::ServiceDriver> ddsRpcDriverPtr = std::make_unique<DdsRpcDriver>(*dds_bus_);
 
-    auto* driver_ptr = static_cast<DdsRpcDriver*>(dds_rpc_driver_ptr.get());
-    driver_ptr->RegisterGetExecutorFunc([this](std::string_view executor_name) -> ibmw::executor::ExecutorHandle {
-        return core_ptr_->GetExecutorBus().GetExecutor(executor_name);
+    auto* driverPtr = static_cast<DdsRpcDriver*>(ddsRpcDriverPtr.get());
+    driverPtr->RegisterGetExecutorFunc([this](std::string_view executorName) -> ibmw::executor::ExecutorHandle {
+        return core_ptr_->GetExecutorBus().GetExecutor(executorName);
     });
 
-    core_ptr_->GetServiceDispatcher().RegisterRpcDriver(std::move(dds_rpc_driver_ptr));
+    core_ptr_->GetServiceDispatcher().RegisterRpcDriver(std::move(ddsRpcDriverPtr));
 }
 
 } // namespace ibmw::extensions::dds_extension

@@ -44,15 +44,15 @@ int main(int argc, char** argv)
             throw std::runtime_error("Missing fixture types.");
         }
         std::ofstream counter(argv[6]);
-        std::mutex counter_mutex;
-        std::string custom_name = argv[7];
+        std::mutex counterMutex;
+        std::string customName = argv[7];
         ibmw::rpc::ServiceFunc handler(
             [&](const ibmw_service_context_base_t*, const void* req, void* rsp, ibmw_function_base_t* callback) {
                 uint32_t code = 0;
                 try {
                     const auto input = nlohmann::json::parse(request.SimpleSerialize("json", req));
                     {
-                        std::lock_guard lock(counter_mutex);
+                        std::lock_guard lock(counterMutex);
                         counter << input.dump() << std::endl;
                     }
                     std::this_thread::sleep_for(std::chrono::milliseconds(input.value("delay_ms", 0)));
@@ -78,7 +78,7 @@ int main(int argc, char** argv)
         engine.RegisterHook(core::After(core::Phase::kInitialize, core::Subsystem::kService), [&] {
             const auto* service = engine.GetServiceDispatcher().GetRpcAccess("call-fixture").NativeHandle();
             if (!service->register_service_func(service->ctx, ibmw::util::ToIbmwStringView(argv[5]),
-                                                custom_name.empty() ? nullptr : custom_name.c_str(),
+                                                customName.empty() ? nullptr : customName.c_str(),
                                                 request.NativeHandle(), response.NativeHandle(),
                                                 handler.NativeHandle())) {
                 throw std::runtime_error("Cannot register fixture service.");

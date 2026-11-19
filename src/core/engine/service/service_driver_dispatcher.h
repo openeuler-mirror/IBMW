@@ -113,10 +113,10 @@ public:
 
     State GetState() const { return state_.load(); }
 
-    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr) { logger_ptr_ = logger_ptr; }
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr) { logger_ptr_ = loggerPtr; }
     const ibmw::common::util::LoggerWrapper& GetLogger() const { return *logger_ptr_; }
 
-    void SetServiceCatalog(ServiceCatalog* service_catalog_ptr);
+    void SetServiceCatalog(ServiceCatalog* serviceCatalogPtr);
 
     void SetClientsFiltersRules(const std::vector<std::pair<std::string, std::vector<std::string>>>& rules);
     void SetServersFiltersRules(const std::vector<std::pair<std::string, std::vector<std::string>>>& rules);
@@ -127,7 +127,7 @@ public:
     void SetClientsDriversRules(const std::vector<std::pair<std::string, std::vector<std::string>>>& rules);
     void SetServersDriversRules(const std::vector<std::pair<std::string, std::vector<std::string>>>& rules);
 
-    void RegisterRpcDriver(ServiceDriver* rpc_driver_ptr);
+    void RegisterRpcDriver(ServiceDriver* rpcDriverPtr);
 
     bool RegisterServiceFunc(RegisterServiceFuncAccessInfoWrapper&& wrapper);
     bool RegisterClientFunc(RegisterClientFuncAccessInfoWrapper&& wrapper);
@@ -138,15 +138,15 @@ public:
     FuncDriverInfoMap GetServersDriverInfo() const;
 
 private:
-    void CallImpl(CallAccessInfoWrapper& wrapper, std::shared_ptr<ClientCompletion>& completion_ptr,
-                  std::shared_ptr<ServiceMessageFrame>& client_call_wrapper_ptr);
-    void FailCall(const std::shared_ptr<ClientCompletion>& completion_ptr,
-                  const std::shared_ptr<ServiceMessageFrame>& client_call_wrapper_ptr) noexcept;
+    void CallImpl(CallAccessInfoWrapper& wrapper, std::shared_ptr<ClientCompletion>& completionPtr,
+                  std::shared_ptr<ServiceMessageFrame>& clientCallWrapperPtr);
+    void FailCall(const std::shared_ptr<ClientCompletion>& completionPtr,
+                  const std::shared_ptr<ServiceMessageFrame>& clientCallWrapperPtr) noexcept;
 
     std::vector<ServiceDriver*> GetDriversByRules(
-        std::string_view func_name, const std::vector<std::pair<std::string, std::vector<std::string>>>& rules);
+        std::string_view funcName, const std::vector<std::pair<std::string, std::vector<std::string>>>& rules);
 
-    std::vector<std::string> GetFilterRules(std::string_view func_name,
+    std::vector<std::string> GetFilterRules(std::string_view funcName,
                                             const std::vector<std::pair<std::string, std::vector<std::string>>>& rules);
 
 private:

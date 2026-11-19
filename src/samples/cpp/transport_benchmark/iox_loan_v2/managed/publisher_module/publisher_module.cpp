@@ -57,8 +57,8 @@ bool PublisherModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
 
-    auto cfg_path = core_.GetConfigurator().GetConfigFilePath();
-    opts_ = LoadBenchOptions(cfg_path);
+    auto cfgPath = core_.GetConfigurator().GetConfigFilePath();
+    opts_ = LoadBenchOptions(cfgPath);
     if (PayloadSizeLabel(opts_.payload_bytes) == nullptr) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
                "PublisherModule: payload_bytes={} not in supported bench "
@@ -105,8 +105,8 @@ bool PublisherModule::PreparePodTopics()
     // while the driver is still in Init state and PoshRuntime is available.
 #define IBMW_LOAN_V2_RUN_ENSUREPOD(LBL, N, ALIAS)                         \
     {                                                                     \
-        const std::string msg_type = MakeDdsMsgType<ALIAS>();             \
-        if (!driver_->EnsurePodTopic(kTopic, msg_type, (N))) {            \
+        const std::string msgType = MakeDdsMsgType<ALIAS>();              \
+        if (!driver_->EnsurePodTopic(kTopic, msgType, (N))) {             \
             MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, \
                    "PublisherModule: EnsurePodTopic<" LBL "> failed");    \
             return false;                                                 \
@@ -144,13 +144,13 @@ void PublisherModule::PublishLoop()
 {
     using clock = std::chrono::steady_clock;
 
-    const auto period_ns =
+    const auto periodNs =
         std::chrono::nanoseconds(static_cast<int64_t>(1'000'000'000ULL / std::max<uint32_t>(opts_.hz, 1)));
     const auto deadline = clock::now() + std::chrono::seconds(opts_.duration_sec);
 
     uint32_t seq = 0;
-    uint64_t loan_failed = 0;
-    auto next_tick = clock::now();
+    uint64_t loanFailed = 0;
+    auto nextTick = clock::now();
 
     // Pre-compute the msg_type string per size so the hot path does no
     // allocation. Static so each is constructed exactly once, first call.
@@ -166,7 +166,7 @@ void PublisherModule::PublishLoop()
     if (opts_.payload_bytes == (N)) {                                                            \
         auto sample = ibmw::transport::LoanedSample<ALIAS>::Borrow(sender_##N##_, msg_type_##N); \
         if (!sample.is_valid()) {                                                                \
-            ++loan_failed;                                                                       \
+            ++loanFailed;                                                                        \
         } else {                                                                                 \
             /* Direct write into the iceoryx SHM chunk via typed wrapper.    */                  \
             /* Same fill helper iox_send uses on its heap object, so the     */                  \
@@ -183,19 +183,19 @@ void PublisherModule::PublishLoop()
 #undef IBMW_LOAN_V2_LOOP_DISPATCH
         ++seq;
 
-        next_tick += period_ns;
+        nextTick += periodNs;
         auto now = clock::now();
-        if (next_tick > now) {
-            std::this_thread::sleep_until(next_tick);
+        if (nextTick > now) {
+            std::this_thread::sleep_until(nextTick);
         } else {
             // Behind schedule -- drop the catch-up to avoid burst artifacts
             // skewing the subscriber's percentile tail.
-            next_tick = now;
+            nextTick = now;
         }
     }
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo, "PublisherModule done: total_seq={} loan_failed={}",
-           seq, loan_failed);
+           seq, loanFailed);
 }
 
 } // namespace ibmw::samples::transport_benchmark::iox_loan_v2

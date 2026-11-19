@@ -50,9 +50,9 @@ struct DdsBusXmlProfileConfig {
 
 class DdsBus {
 public:
-    DdsBus(uint32_t domain_id, const std::string& participant_name, const DdsBusTransportConfig& transport_config = {});
-    DdsBus(uint32_t domain_id, const std::string& participant_name, const DdsBusTransportConfig& transport_config,
-           const DdsBusXmlProfileConfig& xml_profile_config);
+    DdsBus(uint32_t domainId, const std::string& participantName, const DdsBusTransportConfig& transportConfig = {});
+    DdsBus(uint32_t domainId, const std::string& participantName, const DdsBusTransportConfig& transportConfig,
+           const DdsBusXmlProfileConfig& xmlProfileConfig);
     ~DdsBus();
 
     void Initialize();

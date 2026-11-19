@@ -33,11 +33,11 @@ struct convert<ibmw::runtime::core::executor::ExecutorBus::Options> {
 
         node["executors"] = YAML::Node();
         for (const auto& executor : rhs.executors_options) {
-            Node executor_node;
-            executor_node["name"] = executor.name;
-            executor_node["type"] = executor.type;
-            executor_node["options"] = executor.options;
-            node["executors"].push_back(executor_node);
+            Node executorNode;
+            executorNode["name"] = executor.name;
+            executorNode["type"] = executor.type;
+            executorNode["options"] = executor.options;
+            node["executors"].push_back(executorNode);
         }
 
         return node;
@@ -50,17 +50,17 @@ struct convert<ibmw::runtime::core::executor::ExecutorBus::Options> {
         }
 
         if (node["executors"] && node["executors"].IsSequence()) {
-            for (const auto& executor_node : node["executors"]) {
-                auto executor_options = Options::ExecutorOptions{.name = executor_node["name"].as<std::string>(),
-                                                                 .type = executor_node["type"].as<std::string>()};
+            for (const auto& executorNode : node["executors"]) {
+                auto executorOptions = Options::ExecutorOptions{.name = executorNode["name"].as<std::string>(),
+                                                                .type = executorNode["type"].as<std::string>()};
 
-                if (executor_node["options"]) {
-                    executor_options.options = executor_node["options"];
+                if (executorNode["options"]) {
+                    executorOptions.options = executorNode["options"];
                 } else {
-                    executor_options.options = YAML::Node(YAML::NodeType::Null);
+                    executorOptions.options = YAML::Node(YAML::NodeType::Null);
                 }
 
-                rhs.executors_options.emplace_back(std::move(executor_options));
+                rhs.executors_options.emplace_back(std::move(executorOptions));
             }
         }
 
@@ -71,7 +71,7 @@ struct convert<ibmw::runtime::core::executor::ExecutorBus::Options> {
 
 namespace ibmw::runtime::core::executor {
 
-void ExecutorBus::Initialize(YAML::Node options_node)
+void ExecutorBus::Initialize(YAML::Node optionsNode)
 {
     RegisterAsioExecutorGenFunc();
     RegisterTBBExecutorGenFunc();
@@ -81,38 +81,38 @@ void ExecutorBus::Initialize(YAML::Node options_node)
     MW_REQUIRE(std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
                "Executor bus can only be initialized once.");
 
-    if (options_node && !options_node.IsNull()) {
-        options_ = options_node.as<Options>();
+    if (optionsNode && !optionsNode.IsNull()) {
+        options_ = optionsNode.as<Options>();
     }
 
     // Generate a executor
-    for (auto& executor_options : options_.executors_options) {
-        MW_REQUIRE((executor_access_map_.find(executor_options.name) == executor_access_map_.end()) &&
-                       (used_executor_names_.find(executor_options.name) == used_executor_names_.end()),
-                   "Duplicate executor name '{}'.", executor_options.name);
+    for (auto& executorOptions : options_.executors_options) {
+        MW_REQUIRE((executor_access_map_.find(executorOptions.name) == executor_access_map_.end()) &&
+                       (used_executor_names_.find(executorOptions.name) == used_executor_names_.end()),
+                   "Duplicate executor name '{}'.", executorOptions.name);
 
-        auto finditr = executor_gen_func_map_.find(executor_options.type);
-        MW_REQUIRE(finditr != executor_gen_func_map_.end(), "Invalid executor type '{}'.", executor_options.type);
+        auto finditr = executor_gen_func_map_.find(executorOptions.type);
+        MW_REQUIRE(finditr != executor_gen_func_map_.end(), "Invalid executor type '{}'.", executorOptions.type);
 
-        auto executor_ptr = finditr->second();
-        MW_REQUIRE(executor_ptr, "Gen executor failed, executor name '{}', executor type '{}'.", executor_options.name,
-                   executor_options.type);
+        auto executorPtr = finditr->second();
+        MW_REQUIRE(executorPtr, "Gen executor failed, executor name '{}', executor type '{}'.", executorOptions.name,
+                   executorOptions.type);
 
-        executor_ptr->Initialize(executor_options.name, executor_options.options);
+        executorPtr->Initialize(executorOptions.name, executorOptions.options);
 
-        MW_TRACE("Gen executor '{}' success.", executor_ptr->Name());
+        MW_TRACE("Gen executor '{}' success.", executorPtr->Name());
 
-        auto access_ptr = std::make_unique<ExecutorAccess>(executor_ptr.get());
+        auto accessPtr = std::make_unique<ExecutorAccess>(executorPtr.get());
 
         {
             std::unique_lock<std::shared_mutex> lck(executor_access_mutex_);
-            executor_access_map_.emplace(executor_options.name, std::move(access_ptr));
+            executor_access_map_.emplace(executorOptions.name, std::move(accessPtr));
         }
 
-        executor_vec_.emplace_back(std::move(executor_ptr));
+        executor_vec_.emplace_back(std::move(executorPtr));
     }
 
-    options_node = options_;
+    optionsNode = options_;
 
     MW_INFO("[Executors] initialized");
 }
@@ -159,35 +159,35 @@ void ExecutorBus::Shutdown()
     executor_gen_func_map_.clear();
 }
 
-void ExecutorBus::RegisterExecutorGenFunc(std::string_view type, ExecutorGenFunc&& executor_gen_func)
+void ExecutorBus::RegisterExecutorGenFunc(std::string_view type, ExecutorGenFunc&& executorGenFunc)
 {
     MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
 
-    executor_gen_func_map_.emplace(type, std::move(executor_gen_func));
+    executor_gen_func_map_.emplace(type, std::move(executorGenFunc));
 }
 
-const ExecutorBusAccess& ExecutorBus::GetExecutorAccess(const util::ModuleDetailInfo& module_info)
+const ExecutorBusAccess& ExecutorBus::GetExecutorAccess(const util::ModuleDetailInfo& moduleInfo)
 {
     MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
 
-    auto itr = executor_bus_access_map_.find(module_info.module_name);
+    auto itr = executor_bus_access_map_.find(moduleInfo.module_name);
     if (itr != executor_bus_access_map_.end()) {
         return *(itr->second);
     }
 
-    auto access_ptr = std::make_unique<ExecutorBusAccess>(executor_access_map_);
-    access_ptr->SetLogger(logger_ptr_);
+    auto accessPtr = std::make_unique<ExecutorBusAccess>(executor_access_map_);
+    accessPtr->SetLogger(logger_ptr_);
 
-    auto emplace_ret = executor_bus_access_map_.emplace(module_info.module_name, std::move(access_ptr));
+    auto emplaceRet = executor_bus_access_map_.emplace(moduleInfo.module_name, std::move(accessPtr));
 
-    return *(emplace_ret.first->second);
+    return *(emplaceRet.first->second);
 }
 
-ibmw::executor::ExecutorHandle ExecutorBus::GetExecutor(std::string_view executor_name)
+ibmw::executor::ExecutorHandle ExecutorBus::GetExecutor(std::string_view executorName)
 {
     {
         std::shared_lock<std::shared_mutex> lck(executor_access_mutex_);
-        auto finditr = executor_access_map_.find(executor_name);
+        auto finditr = executor_access_map_.find(executorName);
         if (finditr != executor_access_map_.end()) {
             return ibmw::executor::ExecutorHandle(finditr->second->NativeHandle());
         }
@@ -196,7 +196,7 @@ ibmw::executor::ExecutorHandle ExecutorBus::GetExecutor(std::string_view executo
         return ibmw::executor::ExecutorHandle();
     }
 
-    MW_WARN("Get executor failed, executor name '{}'", executor_name);
+    MW_WARN("Get executor failed, executor name '{}'", executorName);
 
     return ibmw::executor::ExecutorHandle();
 }
@@ -260,33 +260,32 @@ std::list<std::pair<std::string, std::string>> ExecutorBus::GenInitializationRep
 {
     MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
 
-    std::string executor_summary;
+    std::string executorSummary;
 
     // Types line
-    std::vector<std::string> executor_type_vec;
+    std::vector<std::string> executorTypeVec;
     for (const auto& itr : executor_gen_func_map_) {
-        executor_type_vec.emplace_back(itr.first);
+        executorTypeVec.emplace_back(itr.first);
     }
-    executor_summary +=
-        "  types: " + (executor_type_vec.empty() ? "(none)" : ibmw::common::util::JoinVec(executor_type_vec, ", ")) +
-        "\n";
+    executorSummary +=
+        "  types: " + (executorTypeVec.empty() ? "(none)" : ibmw::common::util::JoinVec(executorTypeVec, ", ")) + "\n";
 
     // Executor instances table
     if (!executor_vec_.empty()) {
-        std::vector<std::vector<std::string>> executor_info_table = {{"name", "type", "threadsafe", "timed"}};
+        std::vector<std::vector<std::string>> executorInfoTable = {{"name", "type", "threadsafe", "timed"}};
 
         for (const auto& item : executor_vec_) {
-            executor_info_table.push_back({std::string(item->Name()), std::string(item->Type()),
-                                           item->ThreadSafe() ? "Y" : "N", item->SupportsTimedDispatch() ? "Y" : "N"});
+            executorInfoTable.push_back({std::string(item->Name()), std::string(item->Type()),
+                                         item->ThreadSafe() ? "Y" : "N", item->SupportsTimedDispatch() ? "Y" : "N"});
         }
 
-        executor_summary += ibmw::common::util::FormatTree(executor_info_table);
+        executorSummary += ibmw::common::util::FormatTree(executorInfoTable);
     }
 
-    std::list<std::pair<std::string, std::string>> report{{"Executors", executor_summary}};
+    std::list<std::pair<std::string, std::string>> report{{"Executors", executorSummary}};
 
-    for (const auto& driver_ptr : executor_vec_) {
-        report.splice(report.end(), driver_ptr->GenInitializationReport());
+    for (const auto& driverPtr : executor_vec_) {
+        report.splice(report.end(), driverPtr->GenInitializationReport());
     }
 
     return report;

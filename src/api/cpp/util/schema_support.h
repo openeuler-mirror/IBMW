@@ -39,28 +39,28 @@ struct SchemaDescriptor {
 /**
  * @brief Return the cross-platform hash format used by Schema Support v1.
  */
-inline std::string ComputeSchemaHash(std::string_view schema_data)
+inline std::string ComputeSchemaHash(std::string_view schemaData)
 {
     constexpr uint64_t kFnvOffsetBasis = 0xcbf29ce484222325ULL;
     constexpr uint64_t kFnvPrime = 0x100000001b3ULL;
     // A 64-bit hash printed as fixed-width lowercase hex.
-    constexpr int HASH_HEX_DIGITS = 16;
+    constexpr int hashHexDigits = 16;
 
     uint64_t hash = kFnvOffsetBasis;
-    for (const unsigned char byte : schema_data) {
+    for (const unsigned char byte : schemaData) {
         hash ^= byte;
         hash *= kFnvPrime;
     }
 
     std::ostringstream output;
-    output << "fnv1a64:" << std::hex << std::setfill('0') << std::setw(HASH_HEX_DIGITS) << hash;
+    output << "fnv1a64:" << std::hex << std::setfill('0') << std::setw(hashHexDigits) << hash;
     return output.str();
 }
 
 class SchemaSupportRef {
 public:
     SchemaSupportRef() = default;
-    explicit SchemaSupportRef(const ibmw_schema_support_base_t* base_ptr) : base_ptr_(base_ptr) {}
+    explicit SchemaSupportRef(const ibmw_schema_support_base_t* basePtr) : base_ptr_(basePtr) {}
 
     explicit operator bool() const { return base_ptr_ != nullptr; }
 

@@ -22,9 +22,9 @@
 
 namespace ibmw::runtime::core::util {
 
-void SetNameForCurrentThread(std::string_view thread_name);
+void SetNameForCurrentThread(std::string_view threadName);
 
-void BindCpuForCurrentThread(const std::vector<uint32_t>& cpu_set);
+void BindCpuForCurrentThread(const std::vector<uint32_t>& cpuSet);
 
 void SetCpuSchedForCurrentThread(std::string_view sched);
 

@@ -33,8 +33,8 @@ using Awaitable = boost::asio::awaitable<T>;
 
 class AsioHttp2ClientPool : public std::enable_shared_from_this<AsioHttp2ClientPool> {
 public:
-    explicit AsioHttp2ClientPool(const std::shared_ptr<IOCtx>& io_ptr)
-        : io_ptr_(io_ptr),
+    explicit AsioHttp2ClientPool(const std::shared_ptr<IOCtx>& ioPtr)
+        : io_ptr_(ioPtr),
           mgr_strand_(boost::asio::make_strand(*io_ptr_)),
           logger_ptr_(std::make_shared<ibmw::common::util::LoggerWrapper>())
     {}
@@ -44,11 +44,11 @@ public:
     AsioHttp2ClientPool(const AsioHttp2ClientPool&) = delete;
     AsioHttp2ClientPool& operator=(const AsioHttp2ClientPool&) = delete;
 
-    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr)
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr)
     {
         MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
 
-        logger_ptr_ = logger_ptr;
+        logger_ptr_ = loggerPtr;
     }
 
     void Initialize(const ClientPoolOptions& options)
@@ -81,20 +81,20 @@ public:
         });
     }
 
-    Awaitable<std::shared_ptr<AsioHttp2Client>> GetClient(const ClientOptions& client_options)
+    Awaitable<std::shared_ptr<AsioHttp2Client>> GetClient(const ClientOptions& clientOptions)
     {
         return boost::asio::co_spawn(
             mgr_strand_,
-            [this, client_options]() -> Awaitable<std::shared_ptr<AsioHttp2Client>> {
+            [this, clientOptions]() -> Awaitable<std::shared_ptr<AsioHttp2Client>> {
                 if (state_.load() != State::kStart) [[unlikely]] {
                     MW_WARN("Method can only be called when state is 'Start'.");
                     co_return std::shared_ptr<AsioHttp2Client>();
                 }
 
                 // The separator keeps host "10.0.0.1" service "23" apart from "10.0.0.12" "3".
-                auto client_key = client_options.host + '\n' + client_options.service;
+                auto clientKey = clientOptions.host + '\n' + clientOptions.service;
 
-                auto itr = client_map_.find(client_key);
+                auto itr = client_map_.find(clientKey);
                 if (itr != client_map_.end()) {
                     if (itr->second->IsRunning()) {
                         co_return itr->second;
@@ -114,12 +114,12 @@ public:
                     MW_REQUIRE(client_map_.size() < options_.max_client_num, "Client pool is full.");
                 }
 
-                auto client_ptr = std::make_shared<AsioHttp2Client>(io_ptr_);
-                client_ptr->SetLogger(logger_ptr_);
-                client_ptr->Initialize(client_options);
-                client_ptr->Start();
-                client_map_.emplace(client_key, client_ptr);
-                co_return client_ptr;
+                auto clientPtr = std::make_shared<AsioHttp2Client>(io_ptr_);
+                clientPtr->SetLogger(logger_ptr_);
+                clientPtr->Initialize(clientOptions);
+                clientPtr->Start();
+                client_map_.emplace(clientKey, clientPtr);
+                co_return clientPtr;
             },
             boost::asio::use_awaitable);
     }

@@ -44,13 +44,13 @@ DiscoverySnapshot RegistryDiscoveryProvider::QueryReadOnly()
     return QueryImpl(false);
 }
 
-DiscoverySnapshot RegistryDiscoveryProvider::QueryImpl(bool cleanup_stale)
+DiscoverySnapshot RegistryDiscoveryProvider::QueryImpl(bool cleanupStale)
 {
     if (!registry_) {
         throw std::logic_error("Registry discovery has not been started.");
     }
     ibmw::runtime::core::runtime_graph::TopicGraph graph;
-    runtimes_ = cleanup_stale ? registry_->DiscoverLocalRuntimes() : registry_->InspectLocalRuntimes();
+    runtimes_ = cleanupStale ? registry_->DiscoverLocalRuntimes() : registry_->InspectLocalRuntimes();
     graph.ReplaceRuntimes(runtimes_);
 
     DiscoverySnapshot result;

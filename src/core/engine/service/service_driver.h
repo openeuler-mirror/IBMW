@@ -36,7 +36,7 @@ public:
     // Implementations assign their effective options back to options_node.
     // YAML::Node shares storage with the caller's tree, so this fills in the
     // config that --dump_cfg writes out; it is not a dead store.
-    virtual void Initialize(YAML::Node options_node) = 0;
+    virtual void Initialize(YAML::Node optionsNode) = 0;
     virtual void Start() = 0;
     virtual void Shutdown() = 0;
 
@@ -47,38 +47,38 @@ public:
      * @note
      * 1. This method will only be called once before 'Initialize'.
      *
-     * @param service_catalog_ptr
+     * @param serviceCatalogPtr
      */
-    virtual void SetServiceCatalog(const ServiceCatalog* service_catalog_ptr) noexcept {}
+    virtual void SetServiceCatalog(const ServiceCatalog* serviceCatalogPtr) noexcept {}
 
     /**
      * @brief Register service func
      * @note
      * 1. This method will only be called after 'Initialize' and before 'Start'.
      *
-     * @param service_func_wrapper
+     * @param serviceFuncWrapper
      * @return Register result
      */
-    virtual bool RegisterServiceFunc(const ServiceFuncWrapper& service_func_wrapper) noexcept = 0;
+    virtual bool RegisterServiceFunc(const ServiceFuncWrapper& serviceFuncWrapper) noexcept = 0;
 
     /**
      * @brief Register client func
      * @note
      * 1. This method will only be called after 'Initialize' and before 'Start'.
      *
-     * @param client_func_wrapper
+     * @param clientFuncWrapper
      * @return Register result
      */
-    virtual bool RegisterClientFunc(const ClientFuncWrapper& client_func_wrapper) noexcept = 0;
+    virtual bool RegisterClientFunc(const ClientFuncWrapper& clientFuncWrapper) noexcept = 0;
 
     /**
      * @brief Invoke a service call
      * @note
      * 1. This method will only be called after 'Start' and before 'Shutdown'.
      *
-     * @param client_call_wrapper_ptr
+     * @param clientCallWrapperPtr
      */
-    virtual void Call(const std::shared_ptr<ServiceMessageFrame>& client_call_wrapper_ptr) noexcept = 0;
+    virtual void Call(const std::shared_ptr<ServiceMessageFrame>& clientCallWrapperPtr) noexcept = 0;
 };
 
 } // namespace ibmw::runtime::core::service

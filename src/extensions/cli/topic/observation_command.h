@@ -35,9 +35,9 @@ struct ObservationOptions {
     std::chrono::duration<double> duration;
 };
 
-void AddObservationOptions(ibmw::cli::Command& command, std::optional<size_t> default_window = std::nullopt);
+void AddObservationOptions(ibmw::cli::Command& command, std::optional<size_t> defaultWindow = std::nullopt);
 ObservationOptions ParseObservationOptions(const Invocation& invocation, std::string_view command,
-                                           std::optional<size_t> default_window = std::nullopt);
+                                           std::optional<size_t> defaultWindow = std::nullopt);
 // Observe runs on subscription callbacks. Print runs on the calling thread;
 // its final invocation follows Stop(), after all subscription callbacks drain.
 // Poll runs every iteration on the calling thread and may request early completion.

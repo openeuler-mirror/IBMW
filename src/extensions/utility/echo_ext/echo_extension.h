@@ -49,7 +49,7 @@ public:
 
     std::string_view Name() const noexcept override { return "echo_extension"; }
 
-    bool OnInit(runtime::core::Engine* core_ptr) override;
+    bool OnInit(runtime::core::Engine* corePtr) override;
     void OnShutdown() override;
 
 private:
@@ -57,7 +57,7 @@ private:
 
     void RegisterEchoTransport();
 
-    void FormatJson(std::string& json_str);
+    void FormatJson(std::string& jsonStr);
 
 private:
     Options options_;

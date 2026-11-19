@@ -38,15 +38,15 @@ bool Ros2RpcClientModule::Setup(ibmw::Runtime core)
         MW_REQUIRE(executor_ && executor_.SupportsTimedDispatch(), "Get executor 'work_thread_pool' failed.");
 
         // Get service handle
-        auto rpc_handle = core_.GetService();
-        MW_REQUIRE(rpc_handle, "Get service handle failed.");
+        auto rpcHandle = core_.GetService();
+        MW_REQUIRE(rpcHandle, "Get service handle failed.");
 
         // Register ROS2 RPC client
-        bool ret = example_ros2::srv::RegisterRosTestRpcClientFunc(rpc_handle);
+        bool ret = example_ros2::srv::RegisterRosTestRpcClientFunc(rpcHandle);
         MW_REQUIRE(ret, "Register ROS2 RPC client failed.");
 
         // Create access object
-        access_ = std::make_shared<example_ros2::srv::RosTestRpcCoAccess>(rpc_handle);
+        access_ = std::make_shared<example_ros2::srv::RosTestRpcCoAccess>(rpcHandle);
 
         MW_INFO("Ros2RpcClientModule::Setup succeeded.");
     } catch (const std::exception& e) {
@@ -88,12 +88,12 @@ ibmw::co::Task<void> Ros2RpcClientModule::MainLoop()
     try {
         MW_INFO("Start ROS2 RPC MainLoop.");
 
-        ibmw::co::IbmwExecutor work_executor(executor_);
-        co_await ibmw::co::Schedule(work_executor);
+        ibmw::co::IbmwExecutor workExecutor(executor_);
+        co_await ibmw::co::Schedule(workExecutor);
 
         uint32_t count = 0;
         while (run_flag_) {
-            co_await ibmw::co::ScheduleAfter(work_executor, std::chrono::seconds(1));
+            co_await ibmw::co::ScheduleAfter(workExecutor, std::chrono::seconds(1));
             count++;
 
             MW_INFO("RPC call #{} -------------------------", count);
@@ -103,10 +103,10 @@ ibmw::co::Task<void> Ros2RpcClientModule::MainLoop()
             example_ros2::srv::RosTestRpc_Response rsp;
             req.data = {0x01, 0x02, 0x03, 0x04, 0x05};
 
-            auto ctx_ptr = access_->NewContextSharedPtr();
-            ctx_ptr->SetTimeout(RPC_TIMEOUT);
+            auto ctxPtr = access_->NewContextSharedPtr();
+            ctxPtr->SetTimeout(RPC_TIMEOUT);
 
-            auto status = co_await access_->RosTestRpc(ctx_ptr, req, rsp);
+            auto status = co_await access_->RosTestRpc(ctxPtr, req, rsp);
 
             if (status.OK()) {
                 MW_INFO("RPC OK: code={}", rsp.code);

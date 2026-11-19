@@ -69,12 +69,12 @@ ZenohExtension::ZenohExtension()
     SetExtensionLogger(&g_logger);
 }
 
-bool ZenohExtension::OnInit(runtime::core::Engine* core_ptr)
+bool ZenohExtension::OnInit(runtime::core::Engine* corePtr)
 {
-    YAML::Node extension_options_node = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
+    YAML::Node extensionOptionsNode = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
 
-    if (extension_options_node && !extension_options_node.IsNull()) {
-        options_ = extension_options_node.as<Options>();
+    if (extensionOptionsNode && !extensionOptionsNode.IsNull()) {
+        options_ = extensionOptionsNode.as<Options>();
     }
 
     zenoh_bus_ptr_->Initialize(options_.native_cfg_path, options_.shm_pool_size);
@@ -87,8 +87,8 @@ bool ZenohExtension::OnInit(runtime::core::Engine* core_ptr)
         runtime::core::Before(runtime::core::Phase::kInitialize, runtime::core::Subsystem::kService),
         [this] { RegisterZenohRpcDriver(); });
 
-    extension_options_node = options_;
-    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extension_options_node);
+    extensionOptionsNode = options_;
+    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extensionOptionsNode);
 
     return true;
 }
@@ -102,13 +102,12 @@ void ZenohExtension::OnShutdown()
 
 void ZenohExtension::RegisterZenohTransportDriver()
 {
-    std::unique_ptr<runtime::core::transport::TransportDriver> zenoh_transport_driver_ptr =
+    std::unique_ptr<runtime::core::transport::TransportDriver> zenohTransportDriverPtr =
         std::make_unique<ZenohTransportDriver>(zenoh_bus_ptr_, options_.limit_domain, options_.shm_init_loan_size);
 
-    const auto operations =
-        static_cast<ZenohTransportDriver*>(zenoh_transport_driver_ptr.get())->SerializedOperations();
+    const auto operations = static_cast<ZenohTransportDriver*>(zenohTransportDriverPtr.get())->SerializedOperations();
     core_ptr_->GetTransportBus().RegisterTransportDriver(
-        std::move(zenoh_transport_driver_ptr), {},
+        std::move(zenohTransportDriverPtr), {},
         runtime::core::transport::SerializedTransportCapabilityV2{
             .capture_mode = runtime::core::transport::SerializedCaptureMode::kNativeSerialized,
             .publish_mode = runtime::core::transport::SerializedPublishMode::kBus,
@@ -124,15 +123,15 @@ void ZenohExtension::RegisterZenohTransportDriver()
 
 void ZenohExtension::RegisterZenohRpcDriver()
 {
-    std::unique_ptr<runtime::core::service::ServiceDriver> zenoh_rpc_driver_ptr =
+    std::unique_ptr<runtime::core::service::ServiceDriver> zenohRpcDriverPtr =
         std::make_unique<ZenohRpcDriver>(zenoh_bus_ptr_, options_.limit_domain);
 
-    static_cast<ZenohRpcDriver*>(zenoh_rpc_driver_ptr.get())
-        ->RegisterGetExecutorFunc([this](std::string_view executor_name) -> ibmw::executor::ExecutorHandle {
-            return core_ptr_->GetExecutorBus().GetExecutor(executor_name);
+    static_cast<ZenohRpcDriver*>(zenohRpcDriverPtr.get())
+        ->RegisterGetExecutorFunc([this](std::string_view executorName) -> ibmw::executor::ExecutorHandle {
+            return core_ptr_->GetExecutorBus().GetExecutor(executorName);
         });
 
-    core_ptr_->GetServiceDispatcher().RegisterRpcDriver(std::move(zenoh_rpc_driver_ptr));
+    core_ptr_->GetServiceDispatcher().RegisterRpcDriver(std::move(zenohRpcDriverPtr));
 }
 
 } // namespace ibmw::extensions::zenoh_extension

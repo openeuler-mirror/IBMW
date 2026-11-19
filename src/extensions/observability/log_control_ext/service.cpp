@@ -37,20 +37,20 @@ void LogControlServiceImpl::HandleGetModuleLogLevel(
         return;
     }
 
-    const auto& log_lvl_map = logging_subsystem_ptr_->GetAllLoggerLevels();
+    const auto& logLvlMap = logging_subsystem_ptr_->GetAllLoggerLevels();
 
     // if empty, then get all modules
     if (req.module_names.empty()) {
-        for (const auto& itr : log_lvl_map) {
+        for (const auto& itr : logLvlMap) {
             rsp.module_log_level_map.emplace(
                 itr.first, std::string(ibmw::runtime::core::logger::LogLevelTool::GetLogLevelName(itr.second)));
         }
         return;
     }
 
-    for (const auto& module_name : req.module_names) {
-        auto finditr = log_lvl_map.find(module_name);
-        if (module_name.empty() || finditr == log_lvl_map.end()) {
+    for (const auto& moduleName : req.module_names) {
+        auto finditr = logLvlMap.find(moduleName);
+        if (moduleName.empty() || finditr == logLvlMap.end()) {
             rsp.module_log_level_map.clear();
             SetErrorCode(ErrorCode::kInvalidModuleName, rsp);
             return;
@@ -75,7 +75,7 @@ void LogControlServiceImpl::HandleSetModuleLogLevel(
         return;
     }
     const auto levels = logging_subsystem_ptr_->GetAllLoggerLevels();
-    std::unordered_map<std::string, ibmw_log_level_t> log_lvl_settings;
+    std::unordered_map<std::string, ibmw_log_level_t> logLvlSettings;
     // Validate the entire request before mutating any logger. This is not a
     // concurrent transaction across loggers; individual levels remain atomic.
     for (const auto& [name, value] : req.module_log_level_map) {
@@ -88,9 +88,9 @@ void LogControlServiceImpl::HandleSetModuleLogLevel(
             SetErrorCode(ErrorCode::kInvalidLogLevel, rsp);
             return;
         }
-        log_lvl_settings.emplace(name, ibmw::runtime::core::logger::LogLevelTool::GetLogLevelFromName(*level));
+        logLvlSettings.emplace(name, ibmw::runtime::core::logger::LogLevelTool::GetLogLevelFromName(*level));
     }
-    logging_subsystem_ptr_->SetLoggerLevels(log_lvl_settings);
+    logging_subsystem_ptr_->SetLoggerLevels(logLvlSettings);
 }
 
 } // namespace ibmw::extensions::log_control_extension

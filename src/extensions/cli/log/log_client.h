@@ -33,10 +33,10 @@ struct CallFailure {
 // Returns validated, uppercase levels without printing the result. Transport
 // diagnostics use diagnostic_name; transport failures preserve their exit code.
 std::map<std::string, std::string> QueryLogLevels(const Invocation& connection,
-                                                  const std::vector<std::string>& module_names,
-                                                  std::string_view diagnostic_name = "ibmw log");
+                                                  const std::vector<std::string>& moduleNames,
+                                                  std::string_view diagnosticName = "ibmw log");
 
-void SetLogLevel(const Invocation& connection, std::string_view module_name, std::string_view level,
-                 std::string_view diagnostic_name = "ibmw log");
+void SetLogLevel(const Invocation& connection, std::string_view moduleName, std::string_view level,
+                 std::string_view diagnosticName = "ibmw log");
 
 } // namespace ibmw::cli::log

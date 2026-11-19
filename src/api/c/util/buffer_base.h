@@ -92,7 +92,7 @@ typedef struct {
      * Input 3: Size of new capacity
      * Output: True if reserve success, false if failed
      */
-    bool (*reserve)(void* ctx, ibmw_buffer_array_t* buffer_array, size_t new_cap);
+    bool (*reserve)(void* ctx, ibmw_buffer_array_t* bufferArray, size_t newCap);
 
     /**
      * @brief Function to allocate a new buffer for a buffer array
@@ -108,7 +108,7 @@ typedef struct {
      * Input 3: Size of new buffer
      * Output: New buffer
      */
-    ibmw_buffer_t (*allocate)(void* ctx, ibmw_buffer_array_t* buffer_array, size_t new_buffer_size);
+    ibmw_buffer_t (*allocate)(void* ctx, ibmw_buffer_array_t* bufferArray, size_t newBufferSize);
 
     /**
      * @brief Function to release the buffer array
@@ -120,7 +120,7 @@ typedef struct {
      * Input 1: Pointer to ctx
      * Input 2: Pointer to buffer array
      */
-    void (*release)(void* ctx, ibmw_buffer_array_t* buffer_array);
+    void (*release)(void* ctx, ibmw_buffer_array_t* bufferArray);
 
     /// Implement pointer
     void* ctx;

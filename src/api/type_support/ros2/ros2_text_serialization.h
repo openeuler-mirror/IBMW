@@ -46,7 +46,7 @@ const MessageMembers& Members()
 }
 
 inline void ReadMessage(const Json& value, void* message, const MessageMembers& members, size_t depth,
-                        size_t& array_budget);
+                        size_t& arrayBudget);
 inline Json WriteMessage(const void* message, const MessageMembers& members, size_t depth = 0);
 
 template <typename Callback>
@@ -114,7 +114,7 @@ inline size_t ElementSize(const MessageMember& f)
 }
 
 inline void ReadMessage(const Json& value, void* message, const MessageMembers& members, size_t depth,
-                        size_t& array_budget)
+                        size_t& arrayBudget)
 {
     using rosidl_typesupport_introspection_cpp::ROS_TYPE_MESSAGE;
     if (depth > MAX_MESSAGE_DEPTH || !value.is_object()) {
@@ -148,11 +148,11 @@ inline void ReadMessage(const Json& value, void* message, const MessageMembers& 
                 if (!f.resize_function) {
                     throw std::invalid_argument("Array cannot be resized: " + it.key());
                 }
-                const size_t element_size = std::max<size_t>(ElementSize(f), 1);
-                if (count > array_budget / element_size) {
+                const size_t elementSize = std::max<size_t>(ElementSize(f), 1);
+                if (count > arrayBudget / elementSize) {
                     throw std::length_error("Arrays exceed the decoded size limit: " + it.key());
                 }
-                array_budget -= count * element_size;
+                arrayBudget -= count * elementSize;
                 f.resize_function(storage, count);
             }
         }
@@ -161,7 +161,7 @@ inline void ReadMessage(const Json& value, void* message, const MessageMembers& 
             if (f.type_id_ == ROS_TYPE_MESSAGE) {
                 void* nested = f.is_array_ ? f.get_function(storage, index) : storage;
                 ReadMessage(item, nested, *static_cast<const MessageMembers*>(f.members_->data), depth + 1,
-                            array_budget);
+                            arrayBudget);
             } else {
                 Scalar(f.type_id_, [&](auto* tag) {
                     using T = std::remove_pointer_t<decltype(tag)>;
@@ -187,8 +187,8 @@ inline void ReadMessage(const Json& value, void* message, const MessageMembers& 
 
 inline void ReadMessage(const Json& value, void* message, const MessageMembers& members)
 {
-    size_t array_budget = kMaxTextArrayBytes;
-    ReadMessage(value, message, members, 0, array_budget);
+    size_t arrayBudget = kMaxTextArrayBytes;
+    ReadMessage(value, message, members, 0, arrayBudget);
 }
 
 inline Json WriteMessage(const void* message, const MessageMembers& members, size_t depth)

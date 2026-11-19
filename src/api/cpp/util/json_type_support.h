@@ -88,27 +88,27 @@ const ibmw_type_support_base_t* GetJsonMessageTypeSupport()
                    void* to) { *static_cast<JsonType*>(to) = *static_cast<const JsonType*>(from); },
         .move = [](void* ctx, void* from,
                    void* to) { *static_cast<JsonType*>(to) = std::move(*static_cast<JsonType*>(from)); },
-        .serialize = [](void* ctx, ibmw_string_view_t serialization_type, const void* msg,
-                        const ibmw_buffer_array_allocator_t* allocator, ibmw_buffer_array_t* buffer_array) -> bool {
-            std::string_view ser_type(serialization_type.str, serialization_type.len);
+        .serialize = [](void* ctx, ibmw_string_view_t serializationType, const void* msg,
+                        const ibmw_buffer_array_allocator_t* allocator, ibmw_buffer_array_t* bufferArray) -> bool {
+            std::string_view serType(serializationType.str, serializationType.len);
 
-            if (ser_type == "json") {
+            if (serType == "json") {
                 try {
                     nlohmann::json j;
                     to_json(j, *static_cast<const JsonType*>(msg));
-                    std::string json_str = j.dump();
+                    std::string jsonStr = j.dump();
 
                     // Allocate buffer via the framework allocator
-                    ibmw_buffer_t buf = allocator->allocate(allocator->ctx, buffer_array, json_str.size());
-                    if (buf.data == nullptr || buf.len < json_str.size()) {
+                    ibmw_buffer_t buf = allocator->allocate(allocator->ctx, bufferArray, jsonStr.size());
+                    if (buf.data == nullptr || buf.len < jsonStr.size()) {
                         return false;
                     }
 
-                    std::memcpy(buf.data, json_str.data(), json_str.size());
+                    std::memcpy(buf.data, jsonStr.data(), jsonStr.size());
 
                     // Update the last buffer with actual size
-                    if (buffer_array->len > 0) {
-                        buffer_array->data[buffer_array->len - 1].len = json_str.size();
+                    if (bufferArray->len > 0) {
+                        bufferArray->data[bufferArray->len - 1].len = jsonStr.size();
                     }
 
                     return true;
@@ -120,24 +120,24 @@ const ibmw_type_support_base_t* GetJsonMessageTypeSupport()
             // Unknown serialization type
             return false;
         },
-        .deserialize = [](void* ctx, ibmw_string_view_t serialization_type, ibmw_buffer_array_view_t buffer_array_view,
+        .deserialize = [](void* ctx, ibmw_string_view_t serializationType, ibmw_buffer_array_view_t bufferArrayView,
                           void* msg) -> bool {
-            std::string_view ser_type(serialization_type.str, serialization_type.len);
+            std::string_view serType(serializationType.str, serializationType.len);
 
-            if (ser_type == "json") {
+            if (serType == "json") {
                 try {
                     // Collect all buffers into a single string
-                    std::string json_str;
-                    for (size_t i = 0; i < buffer_array_view.len; ++i) {
-                        json_str.append(static_cast<const char*>(buffer_array_view.data[i].data),
-                                        buffer_array_view.data[i].len);
+                    std::string jsonStr;
+                    for (size_t i = 0; i < bufferArrayView.len; ++i) {
+                        jsonStr.append(static_cast<const char*>(bufferArrayView.data[i].data),
+                                       bufferArrayView.data[i].len);
                     }
 
-                    if (json_str.empty()) {
+                    if (jsonStr.empty()) {
                         return false;
                     }
 
-                    nlohmann::json j = nlohmann::json::parse(json_str);
+                    nlohmann::json j = nlohmann::json::parse(jsonStr);
                     from_json(j, *static_cast<JsonType*>(msg));
 
                     return true;

@@ -24,8 +24,8 @@ enum class SequenceResult { kWarmup, kAccepted, kDuplicate, kOutOfRange };
 
 class SequenceAccounting {
 public:
-    SequenceAccounting(uint32_t message_count, uint32_t warmup_messages)
-        : message_count_(message_count), warmup_messages_(warmup_messages), seen_(message_count, false)
+    SequenceAccounting(uint32_t messageCount, uint32_t warmupMessages)
+        : message_count_(messageCount), warmup_messages_(warmupMessages), seen_(messageCount, false)
     {}
 
     bool IsFixedCount() const { return message_count_ != 0; }
@@ -53,15 +53,15 @@ public:
             ++unique_;
             return SequenceResult::kAccepted;
         }
-        const uint64_t measured_sequence = sequence - warmup_messages_;
-        if (measured_sequence >= message_count_) {
+        const uint64_t measuredSequence = sequence - warmup_messages_;
+        if (measuredSequence >= message_count_) {
             return SequenceResult::kOutOfRange;
         }
-        if (seen_[measured_sequence]) {
+        if (seen_[measuredSequence]) {
             ++duplicate_;
             return SequenceResult::kDuplicate;
         }
-        seen_[measured_sequence] = true;
+        seen_[measuredSequence] = true;
         ++unique_;
         return SequenceResult::kAccepted;
     }
@@ -71,10 +71,10 @@ public:
     uint64_t Duplicate() const { return duplicate_; }
     uint64_t OutOfOrder() const { return out_of_order_; }
     uint64_t Missing() const { return IsFixedCount() && message_count_ > unique_ ? message_count_ - unique_ : 0; }
-    bool StrictRunValid(uint64_t invalid_payload, uint64_t invalid_timestamp) const
+    bool StrictRunValid(uint64_t invalidPayload, uint64_t invalidTimestamp) const
     {
         return IsFixedCount() && Missing() == 0 && received_ == message_count_ && duplicate_ == 0 &&
-               out_of_order_ == 0 && invalid_payload == 0 && invalid_timestamp == 0;
+               out_of_order_ == 0 && invalidPayload == 0 && invalidTimestamp == 0;
     }
 
 private:
@@ -94,19 +94,18 @@ private:
 // of the same sequence can still be accepted.
 class SubscriberAccounting {
 public:
-    SubscriberAccounting(uint32_t message_count, uint32_t warmup_messages) : sequences_(message_count, warmup_messages)
-    {}
+    SubscriberAccounting(uint32_t messageCount, uint32_t warmupMessages) : sequences_(messageCount, warmupMessages) {}
 
-    SequenceResult Observe(uint32_t sequence, bool timestamp_valid, bool payload_valid)
+    SequenceResult Observe(uint32_t sequence, bool timestampValid, bool payloadValid)
     {
-        if (!timestamp_valid) {
+        if (!timestampValid) {
             ++invalid_timestamp_;
             return SequenceResult::kOutOfRange;
         }
         if (sequences_.IsWarmup(sequence)) {
             return sequences_.Observe(sequence);
         }
-        if (!payload_valid || !sequences_.IsExpectedSequence(sequence)) {
+        if (!payloadValid || !sequences_.IsExpectedSequence(sequence)) {
             ++invalid_payload_;
             return SequenceResult::kOutOfRange;
         }
@@ -138,21 +137,21 @@ struct PublisherRunStatus {
     bool valid;
 };
 
-inline PublisherRunStatus MakePublisherRunStatus(uint32_t message_count, uint32_t warmup_messages,
-                                                 uint64_t attempted_total, bool duration_elapsed)
+inline PublisherRunStatus MakePublisherRunStatus(uint32_t messageCount, uint32_t warmupMessages,
+                                                 uint64_t attemptedTotal, bool durationElapsed)
 {
-    const uint64_t attempted_measured = attempted_total > warmup_messages ? attempted_total - warmup_messages : 0;
-    if (message_count == 0) {
-        return {attempted_total, attempted_measured, duration_elapsed, duration_elapsed};
+    const uint64_t attemptedMeasured = attemptedTotal > warmupMessages ? attemptedTotal - warmupMessages : 0;
+    if (messageCount == 0) {
+        return {attemptedTotal, attemptedMeasured, durationElapsed, durationElapsed};
     }
-    const uint64_t expected_total = static_cast<uint64_t>(warmup_messages) + message_count;
-    const bool complete = attempted_total == expected_total;
-    return {attempted_total, attempted_measured, complete, complete && attempted_measured == message_count};
+    const uint64_t expectedTotal = static_cast<uint64_t>(warmupMessages) + messageCount;
+    const bool complete = attemptedTotal == expectedTotal;
+    return {attemptedTotal, attemptedMeasured, complete, complete && attemptedMeasured == messageCount};
 }
 
-inline bool ShouldAppendCsv(uint32_t message_count, bool fixed_count_valid)
+inline bool ShouldAppendCsv(uint32_t messageCount, bool fixedCountValid)
 {
-    return message_count == 0 || fixed_count_valid;
+    return messageCount == 0 || fixedCountValid;
 }
 
 } // namespace ibmw::samples::transport_benchmark::iox_send

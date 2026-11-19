@@ -39,23 +39,23 @@ inline bool ValidString(ibmw_string_view_t value) noexcept
 }
 
 // Not noexcept: type_name() and the list callbacks are package code.
-inline bool ValidTypeSupport(const ibmw_type_support_base_t* type_support)
+inline bool ValidTypeSupport(const ibmw_type_support_base_t* typeSupport)
 {
-    if (type_support == nullptr || type_support->type_name == nullptr || type_support->create == nullptr ||
-        type_support->destroy == nullptr || type_support->copy == nullptr || type_support->move == nullptr ||
-        type_support->serialize == nullptr || type_support->deserialize == nullptr ||
-        type_support->serialization_types_supported_num == nullptr ||
-        type_support->serialization_types_supported_list == nullptr ||
-        type_support->custom_type_support_ptr == nullptr || !ValidString(type_support->type_name(type_support->ctx))) {
+    if (typeSupport == nullptr || typeSupport->type_name == nullptr || typeSupport->create == nullptr ||
+        typeSupport->destroy == nullptr || typeSupport->copy == nullptr || typeSupport->move == nullptr ||
+        typeSupport->serialize == nullptr || typeSupport->deserialize == nullptr ||
+        typeSupport->serialization_types_supported_num == nullptr ||
+        typeSupport->serialization_types_supported_list == nullptr || typeSupport->custom_type_support_ptr == nullptr ||
+        !ValidString(typeSupport->type_name(typeSupport->ctx))) {
         return false;
     }
-    const size_t count = type_support->serialization_types_supported_num(type_support->ctx);
-    const auto* serialization_types = type_support->serialization_types_supported_list(type_support->ctx);
-    if (count == 0 || serialization_types == nullptr) {
+    const size_t count = typeSupport->serialization_types_supported_num(typeSupport->ctx);
+    const auto* serializationTypes = typeSupport->serialization_types_supported_list(typeSupport->ctx);
+    if (count == 0 || serializationTypes == nullptr) {
         return false;
     }
     for (size_t index = 0; index < count; ++index) {
-        if (!ValidString(serialization_types[index])) {
+        if (!ValidString(serializationTypes[index])) {
             return false;
         }
     }

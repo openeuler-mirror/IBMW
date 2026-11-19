@@ -40,16 +40,16 @@ struct convert<ibmw::runtime::core::allocator::MemoryBus::Options> {
 
 namespace ibmw::runtime::core::allocator {
 
-void MemoryBus::Initialize(YAML::Node options_node)
+void MemoryBus::Initialize(YAML::Node optionsNode)
 {
     MW_REQUIRE(std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
                "MemoryBus bus can only be initialized once.");
 
-    if (options_node && !options_node.IsNull()) {
-        options_ = options_node.as<Options>();
+    if (optionsNode && !optionsNode.IsNull()) {
+        options_ = optionsNode.as<Options>();
     }
 
-    options_node = options_;
+    optionsNode = options_;
 
     MW_INFO("[Memory] initialized");
 }
@@ -71,7 +71,7 @@ void MemoryBus::Shutdown()
     MW_INFO("[Memory] stopped");
 }
 
-const AllocatorAccess& MemoryBus::GetAllocatorAccess(const util::ModuleDetailInfo& module_info)
+const AllocatorAccess& MemoryBus::GetAllocatorAccess(const util::ModuleDetailInfo& moduleInfo)
 {
     MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
 

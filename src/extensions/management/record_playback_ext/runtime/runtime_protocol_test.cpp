@@ -81,8 +81,8 @@ private:
 
 class TestPublishTapCapability final : public PublishTapCapability {
 public:
-    explicit TestPublishTapCapability(ibmw::runtime::core::transport::TransportBus& transport_bus)
-        : transport_bus_(transport_bus)
+    explicit TestPublishTapCapability(ibmw::runtime::core::transport::TransportBus& transportBus)
+        : transport_bus_(transportBus)
     {}
 
     uint64_t Register(Callback callback) override
@@ -170,18 +170,18 @@ bool ReceiveExactly(int fd, void* data, size_t size)
 uint64_t NetworkToHost64(uint64_t value)
 {
 #if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
-    constexpr unsigned HALF_BITS = 32;
-    return (static_cast<uint64_t>(ntohl(static_cast<uint32_t>(value))) << HALF_BITS) |
-           ntohl(static_cast<uint32_t>(value >> HALF_BITS));
+    constexpr unsigned halfBits = 32;
+    return (static_cast<uint64_t>(ntohl(static_cast<uint32_t>(value))) << halfBits) |
+           ntohl(static_cast<uint32_t>(value >> halfBits));
 #else
     return value;
 #endif
 }
 
-TopicAdvertisement TestAdvertisement(std::string runtime_id)
+TopicAdvertisement TestAdvertisement(std::string runtimeId)
 {
-    const std::string schema_data = "struct RuntimeMessage { octet value; };";
-    return TopicAdvertisement{.runtime_id = std::move(runtime_id),
+    const std::string schemaData = "struct RuntimeMessage { octet value; };";
+    return TopicAdvertisement{.runtime_id = std::move(runtimeId),
                               .publisher_id = "publisher-0",
                               .topic = {.topic = "runtime_protocol_test",
                                         .msg_type = "dds:RuntimeMessage",
@@ -190,33 +190,33 @@ TopicAdvertisement TestAdvertisement(std::string runtime_id)
                                                    .serialization_type = "cdr",
                                                    .schema_name = "RuntimeMessage",
                                                    .schema_encoding = "omgidl",
-                                                   .schema_data = schema_data,
-                                                   .schema_hash = ibmw::util::ComputeSchemaHash(schema_data)}}};
+                                                   .schema_data = schemaData,
+                                                   .schema_hash = ibmw::util::ComputeSchemaHash(schemaData)}}};
 }
 
 mode_t Permissions(const std::filesystem::path& path)
 {
     struct stat value {};
     EXPECT_EQ(::lstat(path.c_str(), &value), 0);
-    constexpr mode_t PERMISSION_BITS = 0777;
-    return value.st_mode & PERMISSION_BITS;
+    constexpr mode_t permissionBits = 0777;
+    return value.st_mode & permissionBits;
 }
 
 TEST(RuntimeProtocolTest, RegistrationRequiresV2AndOwnerOnlyPermissions)
 {
     RuntimeTemporaryDirectory temporary;
-    const auto registration_path = temporary.RegistryDirectory() / "runtime.json";
-    const auto start_time = ReadProcessStartTimeTicks(::getpid());
-    ASSERT_TRUE(start_time.has_value());
+    const auto registrationPath = temporary.RegistryDirectory() / "runtime.json";
+    const auto startTime = ReadProcessStartTimeTicks(::getpid());
+    ASSERT_TRUE(startTime.has_value());
     RuntimeRegistration registration{.runtime_id = "runtime",
                                      .pid = ::getpid(),
-                                     .process_start_time_ticks = *start_time,
+                                     .process_start_time_ticks = *startTime,
                                      .control_socket = (temporary.RegistryDirectory() / "runtime.sock").string()};
-    WriteRuntimeRegistration(registration, registration_path);
+    WriteRuntimeRegistration(registration, registrationPath);
 
     EXPECT_EQ(Permissions(temporary.Path()), 0700);
-    EXPECT_EQ(Permissions(registration_path), 0600);
-    std::ifstream input(registration_path);
+    EXPECT_EQ(Permissions(registrationPath), 0600);
+    std::ifstream input(registrationPath);
     const auto json = nlohmann::json::parse(input);
     EXPECT_EQ(json.at("protocol_version"), kRuntimeProtocolVersion);
     EXPECT_EQ(RuntimeRegistrationFromJson(json).protocol_version, kRuntimeProtocolVersion);
@@ -234,29 +234,29 @@ TEST(RuntimeProtocolTest, DiscoveryRemovesAStaleSameUidRegistration)
     RuntimeTemporaryDirectory temporary;
     std::filesystem::permissions(temporary.Path(), std::filesystem::perms::owner_all,
                                  std::filesystem::perm_options::replace);
-    const auto socket_path = temporary.RegistryDirectory() / "stale.sock";
-    const int socket_fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    ASSERT_GE(socket_fd, 0);
+    const auto socketPath = temporary.RegistryDirectory() / "stale.sock";
+    const int socketFd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    ASSERT_GE(socketFd, 0);
     sockaddr_un address{};
     address.sun_family = AF_UNIX;
-    std::memcpy(address.sun_path, socket_path.c_str(), socket_path.string().size() + 1);
-    ASSERT_EQ(::bind(socket_fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)), 0);
-    std::filesystem::permissions(socket_path, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
+    std::memcpy(address.sun_path, socketPath.c_str(), socketPath.string().size() + 1);
+    ASSERT_EQ(::bind(socketFd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)), 0);
+    std::filesystem::permissions(socketPath, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
                                  std::filesystem::perm_options::replace);
 
-    const auto start_time = ReadProcessStartTimeTicks(::getpid());
-    ASSERT_TRUE(start_time.has_value());
-    const auto registration_path = temporary.RegistryDirectory() / "stale.json";
+    const auto startTime = ReadProcessStartTimeTicks(::getpid());
+    ASSERT_TRUE(startTime.has_value());
+    const auto registrationPath = temporary.RegistryDirectory() / "stale.json";
     WriteRuntimeRegistration(RuntimeRegistration{.runtime_id = "stale",
                                                  .pid = ::getpid(),
-                                                 .process_start_time_ticks = *start_time + 1,
-                                                 .control_socket = socket_path.string()},
-                             registration_path);
+                                                 .process_start_time_ticks = *startTime + 1,
+                                                 .control_socket = socketPath.string()},
+                             registrationPath);
 
     EXPECT_TRUE(RuntimeRegistry(temporary.Path()).DiscoverLocalRuntimes().empty());
-    EXPECT_FALSE(std::filesystem::exists(registration_path));
-    EXPECT_FALSE(std::filesystem::exists(socket_path));
-    ::close(socket_fd);
+    EXPECT_FALSE(std::filesystem::exists(registrationPath));
+    EXPECT_FALSE(std::filesystem::exists(socketPath));
+    ::close(socketFd);
 }
 
 TEST(RuntimeProtocolTest, DiscoveryRejectsAControlSocketOutsideRegistry)
@@ -265,34 +265,34 @@ TEST(RuntimeProtocolTest, DiscoveryRejectsAControlSocketOutsideRegistry)
     RuntimeTemporaryDirectory outside;
     std::filesystem::permissions(registry.Path(), std::filesystem::perms::owner_all,
                                  std::filesystem::perm_options::replace);
-    const auto outside_socket = outside.Path() / "runtime.sock";
-    const int socket_fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    ASSERT_GE(socket_fd, 0);
+    const auto outsideSocket = outside.Path() / "runtime.sock";
+    const int socketFd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    ASSERT_GE(socketFd, 0);
     sockaddr_un address{};
     address.sun_family = AF_UNIX;
-    ASSERT_LT(outside_socket.string().size(), sizeof(address.sun_path));
-    std::memcpy(address.sun_path, outside_socket.c_str(), outside_socket.string().size() + 1);
-    ASSERT_EQ(::bind(socket_fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)), 0);
-    std::filesystem::permissions(outside_socket,
+    ASSERT_LT(outsideSocket.string().size(), sizeof(address.sun_path));
+    std::memcpy(address.sun_path, outsideSocket.c_str(), outsideSocket.string().size() + 1);
+    ASSERT_EQ(::bind(socketFd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)), 0);
+    std::filesystem::permissions(outsideSocket,
                                  std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
                                  std::filesystem::perm_options::replace);
 
-    const auto start_time = ReadProcessStartTimeTicks(::getpid());
-    ASSERT_TRUE(start_time.has_value());
-    const auto registration_path = registry.RegistryDirectory() / "runtime.json";
+    const auto startTime = ReadProcessStartTimeTicks(::getpid());
+    ASSERT_TRUE(startTime.has_value());
+    const auto registrationPath = registry.RegistryDirectory() / "runtime.json";
     const auto registration = RuntimeRegistration{.runtime_id = "runtime",
                                                   .pid = ::getpid(),
-                                                  .process_start_time_ticks = *start_time,
-                                                  .control_socket = outside_socket.string()};
-    std::ofstream(registration_path) << RuntimeRegistrationToJson(registration).dump() << '\n';
-    std::filesystem::permissions(registration_path,
+                                                  .process_start_time_ticks = *startTime,
+                                                  .control_socket = outsideSocket.string()};
+    std::ofstream(registrationPath) << RuntimeRegistrationToJson(registration).dump() << '\n';
+    std::filesystem::permissions(registrationPath,
                                  std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
                                  std::filesystem::perm_options::replace);
 
     EXPECT_TRUE(RuntimeRegistry(registry.Path()).DiscoverLocalRuntimes().empty());
-    EXPECT_TRUE(std::filesystem::exists(registration_path));
-    EXPECT_TRUE(std::filesystem::exists(outside_socket));
-    ::close(socket_fd);
+    EXPECT_TRUE(std::filesystem::exists(registrationPath));
+    EXPECT_TRUE(std::filesystem::exists(outsideSocket));
+    ::close(socketFd);
 }
 
 TEST(RuntimeProtocolTest, AgentRejectsUnsafeRuntimeId)
@@ -309,19 +309,19 @@ TEST(RuntimeProtocolTest, DiscoveryPreservesOversizedRegistration)
     RuntimeTemporaryDirectory temporary;
     std::filesystem::permissions(temporary.Path(), std::filesystem::perms::owner_all,
                                  std::filesystem::perm_options::replace);
-    const auto registration_path = temporary.RegistryDirectory() / "oversized.json";
+    const auto registrationPath = temporary.RegistryDirectory() / "oversized.json";
     {
-        std::ofstream output(registration_path, std::ios::binary);
+        std::ofstream output(registrationPath, std::ios::binary);
         ASSERT_TRUE(output.is_open());
         output.seekp(static_cast<std::streamoff>(kRuntimeMaxControlMessage));
         output.put('\0');
     }
-    std::filesystem::permissions(registration_path,
+    std::filesystem::permissions(registrationPath,
                                  std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
                                  std::filesystem::perm_options::replace);
 
     EXPECT_TRUE(RuntimeRegistry(temporary.Path()).DiscoverLocalRuntimes().empty());
-    EXPECT_TRUE(std::filesystem::exists(registration_path));
+    EXPECT_TRUE(std::filesystem::exists(registrationPath));
 }
 
 TEST(RuntimeProtocolTest, DiscoveryPreservesCorruptRegistrationAndOwnedSocket)
@@ -329,25 +329,25 @@ TEST(RuntimeProtocolTest, DiscoveryPreservesCorruptRegistrationAndOwnedSocket)
     RuntimeTemporaryDirectory temporary;
     std::filesystem::permissions(temporary.Path(), std::filesystem::perms::owner_all,
                                  std::filesystem::perm_options::replace);
-    const auto registration_path = temporary.RegistryDirectory() / "corrupt.json";
-    std::ofstream(registration_path) << "{not-json\n";
-    const auto socket_path = temporary.RegistryDirectory() / "corrupt.sock";
-    const int socket_fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    ASSERT_GE(socket_fd, 0);
+    const auto registrationPath = temporary.RegistryDirectory() / "corrupt.json";
+    std::ofstream(registrationPath) << "{not-json\n";
+    const auto socketPath = temporary.RegistryDirectory() / "corrupt.sock";
+    const int socketFd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    ASSERT_GE(socketFd, 0);
     sockaddr_un address{};
     address.sun_family = AF_UNIX;
-    std::memcpy(address.sun_path, socket_path.c_str(), socket_path.string().size() + 1);
-    ASSERT_EQ(::bind(socket_fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)), 0);
-    std::filesystem::permissions(registration_path,
+    std::memcpy(address.sun_path, socketPath.c_str(), socketPath.string().size() + 1);
+    ASSERT_EQ(::bind(socketFd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)), 0);
+    std::filesystem::permissions(registrationPath,
                                  std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
                                  std::filesystem::perm_options::replace);
-    std::filesystem::permissions(socket_path, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
+    std::filesystem::permissions(socketPath, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
                                  std::filesystem::perm_options::replace);
 
     EXPECT_TRUE(RuntimeRegistry(temporary.Path()).DiscoverLocalRuntimes().empty());
-    EXPECT_TRUE(std::filesystem::exists(registration_path));
-    EXPECT_TRUE(std::filesystem::exists(socket_path));
-    ::close(socket_fd);
+    EXPECT_TRUE(std::filesystem::exists(registrationPath));
+    EXPECT_TRUE(std::filesystem::exists(socketPath));
+    ::close(socketFd);
 }
 
 TEST(RuntimeProtocolTest, ExplicitRegistryRootIsIsolatedAndUnknownVersionsArePreserved)
@@ -357,18 +357,18 @@ TEST(RuntimeProtocolTest, ExplicitRegistryRootIsIsolatedAndUnknownVersionsArePre
     std::ofstream(legacy) << "{old-data}";
     RuntimeGraphAgent agent({.registration = {.runtime_id = "current"}, .registry_path = temporary.Path()});
     ASSERT_NO_THROW(agent.Initialize());
-    const auto registration_path = temporary.RegistryDirectory() / "current.json";
-    const auto socket_path = temporary.RegistryDirectory() / "current.sock";
-    EXPECT_EQ(agent.Registration().control_socket, socket_path.string());
+    const auto registrationPath = temporary.RegistryDirectory() / "current.json";
+    const auto socketPath = temporary.RegistryDirectory() / "current.sock";
+    EXPECT_EQ(agent.Registration().control_socket, socketPath.string());
     ASSERT_EQ(RuntimeRegistry(temporary.Path()).DiscoverLocalRuntimes().size(), 1u);
     EXPECT_FALSE(std::filesystem::exists(temporary.Path() / "current.json"));
     auto json = RuntimeRegistrationToJson(agent.Registration());
     for (const auto version : {1u, kRuntimeProtocolVersion + 1}) {
         json["protocol_version"] = version;
-        std::ofstream(registration_path) << json.dump();
+        std::ofstream(registrationPath) << json.dump();
         EXPECT_TRUE(RuntimeRegistry(temporary.Path()).DiscoverLocalRuntimes().empty());
-        EXPECT_TRUE(std::filesystem::exists(registration_path));
-        EXPECT_TRUE(std::filesystem::exists(socket_path));
+        EXPECT_TRUE(std::filesystem::exists(registrationPath));
+        EXPECT_TRUE(std::filesystem::exists(socketPath));
     }
     EXPECT_TRUE(std::filesystem::exists(legacy));
     agent.Shutdown();
@@ -391,13 +391,13 @@ TEST(RuntimeProtocolTest, ControlRpcRejectsAnUnknownVersion)
         nlohmann::json{{"protocol_version", kRuntimeProtocolVersion + 1}, {"id", 7}, {"method", "ListTopics"}}.dump() +
         "\n";
     ASSERT_TRUE(SendExactly(fd, request.data(), request.size()));
-    std::string response_data;
+    std::string responseData;
     char byte = 0;
     while (::recv(fd, &byte, 1, 0) == 1 && byte != '\n') {
-        response_data.push_back(byte);
+        responseData.push_back(byte);
     }
     ::close(fd);
-    const auto response = nlohmann::json::parse(response_data);
+    const auto response = nlohmann::json::parse(responseData);
     EXPECT_EQ(response.at("protocol_version"), kRuntimeProtocolVersion);
     EXPECT_FALSE(response.at("ok").get<bool>());
     EXPECT_NE(response.at("error").get<std::string>().find("protocol version"), std::string::npos);
@@ -407,17 +407,17 @@ TEST(RuntimeProtocolTest, ControlRpcRejectsAnUnknownVersion)
 TEST(RuntimeProtocolTest, TapFramesCarryV1AndOwnerOnlySocket)
 {
     RuntimeTemporaryDirectory temporary;
-    ibmw::runtime::core::transport::TransportBus transport_bus;
-    transport_bus.Initialize(YAML::Load(R"(
+    ibmw::runtime::core::transport::TransportBus transportBus;
+    transportBus.Initialize(YAML::Load(R"(
 drivers:
   - type: local
 publishers:
   - topic: runtime_protocol_test
     enable_drivers: [local]
 )"));
-    transport_bus.Start();
-    TestPublishTapCapability publish_tap(transport_bus);
-    RuntimeTapServer server(publish_tap, "tap-runtime", temporary.Path());
+    transportBus.Start();
+    TestPublishTapCapability publishTap(transportBus);
+    RuntimeTapServer server(publishTap, "tap-runtime", temporary.Path());
     server.Start();
     const auto session = server.StartSession(TestAdvertisement("tap-runtime"));
     EXPECT_EQ(Permissions(session.stream_socket), 0600);
@@ -425,7 +425,7 @@ publishers:
     ASSERT_GE(fd, 0);
 
     const std::string payload = "tap-payload";
-    auto payload_view = std::make_shared<ibmw::util::BufferArrayView>(payload.data(), payload.size());
+    auto payloadView = std::make_shared<ibmw::util::BufferArrayView>(payload.data(), payload.size());
     ibmw::transport::Context context;
     ibmw::runtime::core::transport::MessageFrame frame{.info = {.msg_type = "dds:RuntimeMessage",
                                                                 .topic_name = "runtime_protocol_test",
@@ -433,23 +433,23 @@ publishers:
                                                                 .module_name = "publisher",
                                                                 .index = 0},
                                                        .ctx_ref = ibmw::transport::ContextRef(context)};
-    frame.serialization_cache.emplace("cdr", payload_view);
-    transport_bus.Send(std::move(frame));
+    frame.serialization_cache.emplace("cdr", payloadView);
+    transportBus.Send(std::move(frame));
 
     RuntimeStreamHeader header{};
     ASSERT_TRUE(ReceiveExactly(fd, &header, sizeof(header)));
     EXPECT_EQ(ntohl(header.magic), kRuntimeTapMagic);
     EXPECT_EQ(ntohl(header.protocol_version), kRuntimeProtocolVersion);
     EXPECT_EQ(header.reserved, 0U);
-    const uint32_t json_size = ntohl(header.json_size);
-    const uint64_t payload_size = NetworkToHost64(header.payload_size);
-    ASSERT_LE(json_size, kRuntimeMaxStreamHeader);
-    ASSERT_EQ(payload_size, payload.size());
-    std::string metadata(json_size, '\0');
-    std::string received_payload(payload_size, '\0');
+    const uint32_t jsonSize = ntohl(header.json_size);
+    const uint64_t payloadSize = NetworkToHost64(header.payload_size);
+    ASSERT_LE(jsonSize, kRuntimeMaxStreamHeader);
+    ASSERT_EQ(payloadSize, payload.size());
+    std::string metadata(jsonSize, '\0');
+    std::string receivedPayload(payloadSize, '\0');
     ASSERT_TRUE(ReceiveExactly(fd, metadata.data(), metadata.size()));
-    ASSERT_TRUE(ReceiveExactly(fd, received_payload.data(), received_payload.size()));
-    EXPECT_EQ(received_payload, payload);
+    ASSERT_TRUE(ReceiveExactly(fd, receivedPayload.data(), receivedPayload.size()));
+    EXPECT_EQ(receivedPayload, payload);
     EXPECT_EQ(nlohmann::json::parse(metadata).at("kind"), "message");
 
     auto stop = std::async(std::launch::async, [&] { return server.StopSession(session.session_id); });
@@ -458,7 +458,7 @@ publishers:
     ASSERT_EQ(stop.wait_for(std::chrono::seconds(2)), std::future_status::ready);
     EXPECT_TRUE(stop.get());
     server.Shutdown();
-    transport_bus.Shutdown();
+    transportBus.Shutdown();
 }
 
 TEST(RuntimeProtocolTest, PlaybackRejectsAnUnknownStreamVersion)
@@ -483,9 +483,9 @@ TEST(RuntimeProtocolTest, PlaybackRejectsAnUnknownStreamVersion)
     ASSERT_TRUE(ReceiveExactly(fd, &terminal, sizeof(terminal)));
     EXPECT_EQ(ntohl(terminal.magic), kRuntimePlaybackTerminalMagic);
     EXPECT_EQ(ntohl(terminal.protocol_version), kRuntimeProtocolVersion);
-    const uint32_t json_size = ntohl(terminal.json_size);
-    ASSERT_LE(json_size, kRuntimeMaxStreamHeader);
-    std::string body(json_size, '\0');
+    const uint32_t jsonSize = ntohl(terminal.json_size);
+    ASSERT_LE(jsonSize, kRuntimeMaxStreamHeader);
+    std::string body(jsonSize, '\0');
     ASSERT_TRUE(ReceiveExactly(fd, body.data(), body.size()));
     const auto result = nlohmann::json::parse(body);
     EXPECT_FALSE(result.at("ok").get<bool>());

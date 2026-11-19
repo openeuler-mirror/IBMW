@@ -85,10 +85,10 @@ TEST_F(ParameterServiceRegressionTest, SetRejectsUnknownModuleAndEmptyKey)
     EXPECT_EQ(ok.code, 0u);
     EXPECT_EQ(Get("k"), "v");
 
-    auto bad_module = service_.Call(&TestableService::HandleSet, proto::SetParameterReq{"nope", "k", "x"});
-    EXPECT_EQ(bad_module.msg, "INVALID_MODULE_NAME");
-    auto bad_key = service_.Call(&TestableService::HandleSet, proto::SetParameterReq{"mod", "", "x"});
-    EXPECT_EQ(bad_key.msg, "INVALID_PARAMETER_NAME");
+    auto badModule = service_.Call(&TestableService::HandleSet, proto::SetParameterReq{"nope", "k", "x"});
+    EXPECT_EQ(badModule.msg, "INVALID_MODULE_NAME");
+    auto badKey = service_.Call(&TestableService::HandleSet, proto::SetParameterReq{"mod", "", "x"});
+    EXPECT_EQ(badKey.msg, "INVALID_PARAMETER_NAME");
     EXPECT_EQ(store_.GetParams("mod")->ListParameter().size(), 1u);
 }
 

@@ -43,15 +43,15 @@ public:
     static constexpr std::size_t kObservationCap = Observer::kObservationCap;
 
     template <typename UuidT>
-    void ResetActiveGoal(const UuidT& goal_id)
+    void ResetActiveGoal(const UuidT& goalId)
     {
-        observer_.ResetActiveGoal(goal_id);
+        observer_.ResetActiveGoal(goalId);
     }
 
     template <typename UuidT>
-    bool ObserveFeedback(const UuidT& goal_id, const FeedbackPayload& feedback)
+    bool ObserveFeedback(const UuidT& goalId, const FeedbackPayload& feedback)
     {
-        return observer_.ObserveFeedback(goal_id, feedback);
+        return observer_.ObserveFeedback(goalId, feedback);
     }
 
     bool HasFeedback() const { return observer_.HasFeedback(); }
@@ -59,14 +59,14 @@ public:
     const FeedbackPayload& LatestFeedback() const { return observer_.LatestFeedback(); }
 
     template <typename StatusListT>
-    void ObserveStatusList(const StatusListT& status_list)
+    void ObserveStatusList(const StatusListT& statusList)
     {
-        observer_.ObserveStatusList(status_list);
+        observer_.ObserveStatusList(statusList);
     }
 
-    StatusSummary SummarizeTerminalStatus(int8_t terminal_status) const
+    StatusSummary SummarizeTerminalStatus(int8_t terminalStatus) const
     {
-        return observer_.SummarizeTerminalStatus(terminal_status);
+        return observer_.SummarizeTerminalStatus(terminalStatus);
     }
 
     static std::size_t SaturatingIncrement(std::size_t value, std::size_t increment)

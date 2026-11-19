@@ -91,8 +91,8 @@ public:
         size_ = 0;
     }
 
-    ReceivedLoan(const void* data, size_t size, ibmw_function_base_t* release_callback) noexcept
-        : data_(data), size_(size), release_(release_callback)
+    ReceivedLoan(const void* data, size_t size, ibmw_function_base_t* releaseCallback) noexcept
+        : data_(data), size_(size), release_(releaseCallback)
     {}
 
 private:
@@ -155,7 +155,7 @@ public:
 
 private:
     friend class ReceiverRef;
-    explicit LoanedSubscription(ibmw_loaned_subscription_base_t* base_ptr) noexcept : base_ptr_(base_ptr) {}
+    explicit LoanedSubscription(ibmw_loaned_subscription_base_t* basePtr) noexcept : base_ptr_(basePtr) {}
 
     ibmw_loaned_subscription_base_t* base_ptr_ = nullptr;
 };
@@ -163,7 +163,7 @@ private:
 class SenderRef {
 public:
     SenderRef() = default;
-    explicit SenderRef(const ibmw_transport_sender_base_t* base_ptr) : base_ptr_(base_ptr) {}
+    explicit SenderRef(const ibmw_transport_sender_base_t* basePtr) : base_ptr_(basePtr) {}
     ~SenderRef() = default;
 
     explicit operator bool() const { return (base_ptr_ != nullptr); }
@@ -173,36 +173,36 @@ public:
     /**
      * @brief Register a type to be published
      *
-     * @param msg_type_support
+     * @param msgTypeSupport
      * @return Register result
      */
-    bool RegisterSendType(const ibmw_type_support_base_t* msg_type_support)
+    bool RegisterSendType(const ibmw_type_support_base_t* msgTypeSupport)
     {
         MW_ASSERT(base_ptr_, "Reference is null.");
-        return base_ptr_->register_send_type(base_ptr_->ctx, msg_type_support);
+        return base_ptr_->register_send_type(base_ptr_->ctx, msgTypeSupport);
     }
 
-    bool RegisterLoanedPodTopic(std::string_view msg_type, size_t initial_size_hint,
+    bool RegisterLoanedPodTopic(std::string_view msgType, size_t initialSizeHint,
                                 size_t alignment = alignof(std::max_align_t))
     {
         MW_ASSERT(base_ptr_, "Reference is null.");
         if (base_ptr_->register_loaned_pod_topic == nullptr) {
             return false;
         }
-        return base_ptr_->register_loaned_pod_topic(base_ptr_->ctx, ibmw::util::ToIbmwStringView(msg_type),
-                                                    initial_size_hint, alignment);
+        return base_ptr_->register_loaned_pod_topic(base_ptr_->ctx, ibmw::util::ToIbmwStringView(msgType),
+                                                    initialSizeHint, alignment);
     }
 
     /**
      * @brief Publish a msg
      *
-     * @param msg_type
-     * @param msg_ptr
+     * @param msgType
+     * @param msgPtr
      */
-    void Send(std::string_view msg_type, ContextRef ctx_ref, const void* msg_ptr)
+    void Send(std::string_view msgType, ContextRef ctxRef, const void* msgPtr)
     {
         MW_ASSERT(base_ptr_, "Reference is null.");
-        base_ptr_->send(base_ptr_->ctx, ibmw::util::ToIbmwStringView(msg_type), ctx_ref.NativeHandle(), msg_ptr);
+        base_ptr_->send(base_ptr_->ctx, ibmw::util::ToIbmwStringView(msgType), ctxRef.NativeHandle(), msgPtr);
     }
 
     /**
@@ -216,11 +216,11 @@ public:
         return ibmw::util::ToStdStringView(base_ptr_->get_topic(base_ptr_->ctx));
     }
 
-    void MergeSubscribeContextToPublishContext(const ContextRef subscribe_ctx_ref, ContextRef publish_ctx_ref) const
+    void MergeSubscribeContextToPublishContext(const ContextRef subscribeCtxRef, ContextRef publishCtxRef) const
     {
         MW_ASSERT(base_ptr_, "Reference is null.");
-        base_ptr_->merge_subscribe_context_to_publish_context(base_ptr_->ctx, subscribe_ctx_ref.NativeHandle(),
-                                                              publish_ctx_ref.NativeHandle());
+        base_ptr_->merge_subscribe_context_to_publish_context(base_ptr_->ctx, subscribeCtxRef.NativeHandle(),
+                                                              publishCtxRef.NativeHandle());
     }
 
     /**
@@ -232,11 +232,11 @@ public:
      * successful Loan() with exactly one PublishLoaned() or
      * ReleaseLoaned() call (typically wrapped by LoanedSample<T> RAII).
      */
-    LoanedSampleHandle Loan(std::string_view msg_type, size_t requested_size, LoanMode mode = kLoanModePodOnly)
+    LoanedSampleHandle Loan(std::string_view msgType, size_t requestedSize, LoanMode mode = kLoanModePodOnly)
     {
         MW_ASSERT(base_ptr_, "Reference is null.");
         LoanedSampleHandle handle{};
-        base_ptr_->loan(base_ptr_->ctx, ibmw::util::ToIbmwStringView(msg_type), requested_size, mode, &handle);
+        base_ptr_->loan(base_ptr_->ctx, ibmw::util::ToIbmwStringView(msgType), requestedSize, mode, &handle);
         return handle;
     }
 
@@ -259,7 +259,7 @@ private:
 class ReceiverRef {
 public:
     ReceiverRef() = default;
-    explicit ReceiverRef(const ibmw_transport_receiver_base_t* base_ptr) : base_ptr_(base_ptr) {}
+    explicit ReceiverRef(const ibmw_transport_receiver_base_t* basePtr) : base_ptr_(basePtr) {}
     ~ReceiverRef() = default;
 
     explicit operator bool() const { return (base_ptr_ != nullptr); }
@@ -269,14 +269,14 @@ public:
     /**
      * @brief Subscribe to a certain type
      *
-     * @param msg_type_support
+     * @param msgTypeSupport
      * @param callback
      * @return Subscribe result
      */
-    bool OnMessage(const ibmw_type_support_base_t* msg_type_support, MessageCallback&& callback)
+    bool OnMessage(const ibmw_type_support_base_t* msgTypeSupport, MessageCallback&& callback)
     {
         MW_ASSERT(base_ptr_, "Reference is null.");
-        return base_ptr_->on_message(base_ptr_->ctx, msg_type_support, callback.NativeHandle());
+        return base_ptr_->on_message(base_ptr_->ctx, msgTypeSupport, callback.NativeHandle());
     }
 
     /**
@@ -288,47 +288,47 @@ public:
      * does not implement attach_loaned (i.e. cannot do zero-copy receive).
      * This API returns failure rather than silently using OnMessage.
      *
-     * @param msg_type_support
+     * @param msgTypeSupport
      * @param callback
      * @return Subscribe result (false on driver no-support or rejected binding)
      */
-    bool AttachLoaned(const ibmw_type_support_base_t* msg_type_support, LoanedMessageCallback&& callback)
+    bool AttachLoaned(const ibmw_type_support_base_t* msgTypeSupport, LoanedMessageCallback&& callback)
     {
         MW_ASSERT(base_ptr_, "Reference is null.");
         if (base_ptr_->attach_loaned == nullptr) {
             return false;
         }
-        return base_ptr_->attach_loaned(base_ptr_->ctx, msg_type_support, callback.NativeHandle());
+        return base_ptr_->attach_loaned(base_ptr_->ctx, msgTypeSupport, callback.NativeHandle());
     }
 
-    bool AttachLoanedRetained(const ibmw_type_support_base_t* msg_type_support, LoanedMessageCallback&& callback,
-                              LoanedSubscription* out_subscription, RetainedLoanOptions options)
+    bool AttachLoanedRetained(const ibmw_type_support_base_t* msgTypeSupport, LoanedMessageCallback&& callback,
+                              LoanedSubscription* outSubscription, RetainedLoanOptions options)
     {
         MW_ASSERT(base_ptr_, "Reference is null.");
-        if (out_subscription == nullptr || options.max_outstanding == 0 ||
+        if (outSubscription == nullptr || options.max_outstanding == 0 ||
             base_ptr_->attach_loaned_retained == nullptr) {
             return false;
         }
 
-        ibmw_loaned_subscription_base_t* native_subscription = nullptr;
-        const bool attached = base_ptr_->attach_loaned_retained(
-            base_ptr_->ctx, msg_type_support, callback.NativeHandle(),
-            ibmw_retained_loan_options_t{options.max_outstanding}, &native_subscription);
-        if (!attached || native_subscription == nullptr) {
-            if (native_subscription != nullptr && native_subscription->destroy != nullptr) {
-                native_subscription->destroy(native_subscription->ctx);
+        ibmw_loaned_subscription_base_t* nativeSubscription = nullptr;
+        const bool attached = base_ptr_->attach_loaned_retained(base_ptr_->ctx, msgTypeSupport, callback.NativeHandle(),
+                                                                ibmw_retained_loan_options_t{options.max_outstanding},
+                                                                &nativeSubscription);
+        if (!attached || nativeSubscription == nullptr) {
+            if (nativeSubscription != nullptr && nativeSubscription->destroy != nullptr) {
+                nativeSubscription->destroy(nativeSubscription->ctx);
             }
             return false;
         }
-        if (native_subscription->stop == nullptr || native_subscription->close == nullptr ||
-            native_subscription->destroy == nullptr) {
-            if (native_subscription->destroy != nullptr) {
-                native_subscription->destroy(native_subscription->ctx);
+        if (nativeSubscription->stop == nullptr || nativeSubscription->close == nullptr ||
+            nativeSubscription->destroy == nullptr) {
+            if (nativeSubscription->destroy != nullptr) {
+                nativeSubscription->destroy(nativeSubscription->ctx);
             }
             return false;
         }
 
-        *out_subscription = LoanedSubscription(native_subscription);
+        *outSubscription = LoanedSubscription(nativeSubscription);
         return true;
     }
 
@@ -350,7 +350,7 @@ private:
 class TransportRef {
 public:
     TransportRef() = default;
-    explicit TransportRef(const ibmw_transport_handle_base_t* base_ptr) : base_ptr_(base_ptr) {}
+    explicit TransportRef(const ibmw_transport_handle_base_t* basePtr) : base_ptr_(basePtr) {}
     ~TransportRef() = default;
 
     explicit operator bool() const { return (base_ptr_ != nullptr); }
@@ -385,11 +385,11 @@ public:
         return usable ? ReceiverRef(receiver) : ReceiverRef();
     }
 
-    void MergeSubscribeContextToPublishContext(const ContextRef subscribe_ctx_ref, ContextRef publish_ctx_ref) const
+    void MergeSubscribeContextToPublishContext(const ContextRef subscribeCtxRef, ContextRef publishCtxRef) const
     {
         MW_ASSERT(base_ptr_, "Reference is null.");
-        base_ptr_->merge_subscribe_context_to_publish_context(base_ptr_->ctx, subscribe_ctx_ref.NativeHandle(),
-                                                              publish_ctx_ref.NativeHandle());
+        base_ptr_->merge_subscribe_context_to_publish_context(base_ptr_->ctx, subscribeCtxRef.NativeHandle(),
+                                                              publishCtxRef.NativeHandle());
     }
 
 private:
@@ -398,37 +398,37 @@ private:
 
 class SenderAccessBase {
 public:
-    explicit SenderAccessBase(SenderRef publisher, std::string_view msg_type_name)
-        : publisher_(publisher), msg_type_name_(msg_type_name)
+    explicit SenderAccessBase(SenderRef publisher, std::string_view msgTypeName)
+        : publisher_(publisher), msg_type_name_(msgTypeName)
     {}
     virtual ~SenderAccessBase() = default;
 
     SenderAccessBase(const SenderAccessBase&) = delete;
     SenderAccessBase& operator=(const SenderAccessBase&) = delete;
 
-    std::shared_ptr<Context> NewContextSharedPtr(ContextRef ctx_ref = ContextRef()) const
+    std::shared_ptr<Context> NewContextSharedPtr(ContextRef ctxRef = ContextRef()) const
     {
-        auto result_ctx = default_ctx_ptr_ ? std::make_shared<Context>(*default_ctx_ptr_) : std::make_shared<Context>();
-        if (ctx_ref) {
-            publisher_.MergeSubscribeContextToPublishContext(ctx_ref, result_ctx);
+        auto resultCtx = default_ctx_ptr_ ? std::make_shared<Context>(*default_ctx_ptr_) : std::make_shared<Context>();
+        if (ctxRef) {
+            publisher_.MergeSubscribeContextToPublishContext(ctxRef, resultCtx);
         }
 
-        return result_ctx;
+        return resultCtx;
     }
 
-    void SetDefaultContextSharedPtr(const std::shared_ptr<Context>& ctx_ptr) { default_ctx_ptr_ = ctx_ptr; }
+    void SetDefaultContextSharedPtr(const std::shared_ptr<Context>& ctxPtr) { default_ctx_ptr_ = ctxPtr; }
 
     std::shared_ptr<Context> GetDefaultContextSharedPtr() const { return default_ctx_ptr_; }
 
     std::string_view GetTopic() const { return publisher_.GetTopic(); }
 
-    bool RegisterLoanedPodTopic(size_t initial_size_hint, size_t alignment = alignof(std::max_align_t))
+    bool RegisterLoanedPodTopic(size_t initialSizeHint, size_t alignment = alignof(std::max_align_t))
     {
-        return publisher_.RegisterLoanedPodTopic(msg_type_name_, initial_size_hint, alignment);
+        return publisher_.RegisterLoanedPodTopic(msg_type_name_, initialSizeHint, alignment);
     }
 
 protected:
-    void SendImpl(ContextRef ctx_ref, const void* msg_ptr) { publisher_.Send(msg_type_name_, ctx_ref, msg_ptr); }
+    void SendImpl(ContextRef ctxRef, const void* msgPtr) { publisher_.Send(msg_type_name_, ctxRef, msgPtr); }
 
     // Phase 7 §7.3 §K-3.4: typed-layer building blocks for the loan fast
     // lane. Subclasses (SenderAccess<T> per transport) wrap these in
@@ -438,9 +438,9 @@ protected:
     // on the same SendTypeWrapper. Loan path intentionally bypasses
     // ctx-meta (pub_seq / pub_ts) and the publish filter chain — see
     // dispatcher.Loan() comment.
-    LoanedSampleHandle LoanImpl(size_t requested_size, LoanMode mode = kLoanModePodOnly)
+    LoanedSampleHandle LoanImpl(size_t requestedSize, LoanMode mode = kLoanModePodOnly)
     {
-        return publisher_.Loan(msg_type_name_, requested_size, mode);
+        return publisher_.Loan(msg_type_name_, requestedSize, mode);
     }
 
     void PublishLoanedImpl(LoanedSampleHandle& handle) { publisher_.PublishLoaned(handle); }
@@ -462,8 +462,8 @@ class SenderAccess;
 
 class ReceiverAccessBase {
 public:
-    explicit ReceiverAccessBase(ReceiverRef subscriber, std::string_view msg_type_name)
-        : subscriber_(subscriber), msg_type_name_(msg_type_name)
+    explicit ReceiverAccessBase(ReceiverRef subscriber, std::string_view msgTypeName)
+        : subscriber_(subscriber), msg_type_name_(msgTypeName)
     {}
     virtual ~ReceiverAccessBase() = default;
 

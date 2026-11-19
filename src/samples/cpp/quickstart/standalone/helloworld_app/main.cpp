@@ -51,10 +51,10 @@ private:
 
 void SignalHandler(int sig)
 {
-    const int saved_errno = errno;
+    const int savedErrno = errno;
     const unsigned char byte = static_cast<unsigned char>(sig);
     [[maybe_unused]] auto ret = write(g_signal_pipe[1], &byte, 1);
-    errno = saved_errno;
+    errno = savedErrno;
 }
 
 bool InstallSignalHandlers()
@@ -96,7 +96,7 @@ int32_t main(int32_t argc, char** argv)
 
     try {
         Engine core;
-        ScopedSignalCore signal_core(&core);
+        ScopedSignalCore signalCore(&core);
 
         // Initialize
         Engine::Options options;
@@ -107,24 +107,24 @@ int32_t main(int32_t argc, char** argv)
         core.Initialize(options);
 
         // Create Module
-        ibmw::Runtime module_handle(core.GetModuleBus().CreateModule("HelloWorldModule"));
-        MW_LOG(module_handle.GetLogger(), ibmw::common::util::kLogLevelInfo, "This is an example log.");
+        ibmw::Runtime moduleHandle(core.GetModuleBus().CreateModule("HelloWorldModule"));
+        MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo, "This is an example log.");
 
         // Read cfg
-        auto file_path = module_handle.GetConfigurator().GetConfigFilePath();
-        if (!file_path.empty()) {
-            YAML::Node cfg_node = YAML::LoadFile(std::string(file_path));
-            for (const auto& itr : cfg_node) {
+        auto filePath = moduleHandle.GetConfigurator().GetConfigFilePath();
+        if (!filePath.empty()) {
+            YAML::Node cfgNode = YAML::LoadFile(std::string(filePath));
+            for (const auto& itr : cfgNode) {
                 std::string k = itr.first.as<std::string>();
                 std::string v = itr.second.as<std::string>();
-                MW_LOG(module_handle.GetLogger(), ibmw::common::util::kLogLevelInfo, "cfg [{} : {}]", k, v);
+                MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo, "cfg [{} : {}]", k, v);
             }
         }
 
         // Start
         auto fu = core.AsyncStart();
 
-        MW_LOG(module_handle.GetLogger(), ibmw::common::util::kLogLevelInfo, "Run succeeded.");
+        MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo, "Run succeeded.");
 
         // Wait
         fu.wait();

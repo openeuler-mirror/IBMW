@@ -237,20 +237,20 @@ struct LateStartAwaitable {
 TEST(CoroTask, AsyncCompletionDuringStartResumesOnCompletingThread)
 {
     for (int i = 0; i < 50; ++i) {
-        std::thread::id child_thread;
-        std::thread::id parent_thread;
+        std::thread::id childThread;
+        std::thread::id parentThread;
         auto child = [&]() -> Task<int> {
-            co_await LateStartAwaitable(&child_thread);
+            co_await LateStartAwaitable(&childThread);
             co_return 7;
         };
         auto parent = [&]() -> Task<int> {
             int v = co_await child();
-            parent_thread = detail::CurrentThreadId();
+            parentThread = detail::CurrentThreadId();
             co_return v;
         };
         EXPECT_EQ(*SyncWait(parent()), 7);
-        EXPECT_NE(child_thread, detail::CurrentThreadId());
-        EXPECT_EQ(parent_thread, child_thread);
+        EXPECT_NE(childThread, detail::CurrentThreadId());
+        EXPECT_EQ(parentThread, childThread);
     }
 }
 
@@ -260,14 +260,14 @@ TEST(CoroTask, OnThenAlwaysContinuesOnPool)
 {
     test::ThreadPool pool(2);
     for (int i = 0; i < 20000; ++i) {
-        bool on_worker = false;
-        auto sync_child = []() -> Task<int> { co_return 1; };
-        auto chained = On(pool.GetScheduler(), sync_child()) | Then([&](int x) {
-                           on_worker = pool.IsWorkerThread();
+        bool onWorker = false;
+        auto syncChild = []() -> Task<int> { co_return 1; };
+        auto chained = On(pool.GetScheduler(), syncChild()) | Then([&](int x) {
+                           onWorker = pool.IsWorkerThread();
                            return x;
                        });
         ASSERT_EQ(*SyncWait(std::move(chained)), 1);
-        ASSERT_TRUE(on_worker) << "iteration " << i;
+        ASSERT_TRUE(onWorker) << "iteration " << i;
     }
 }
 
@@ -299,7 +299,7 @@ TEST(CoroTask, HandoffParentSuspendsFirst)
 {
     for (int i = 0; i < 20; ++i) {
         std::coroutine_handle<> parked;
-        std::thread::id parent_thread;
+        std::thread::id parentThread;
         std::atomic<bool> done{false};
         auto child = [&]() -> Task<int> {
             co_await ParkAwaitable(&parked);
@@ -307,7 +307,7 @@ TEST(CoroTask, HandoffParentSuspendsFirst)
         };
         auto parent = [&]() -> Task<int> {
             int v = co_await child();
-            parent_thread = detail::CurrentThreadId();
+            parentThread = detail::CurrentThreadId();
             co_return v;
         };
         int result = 0;
@@ -326,7 +326,7 @@ TEST(CoroTask, HandoffParentSuspendsFirst)
         t.join();
         EXPECT_TRUE(done.load());
         EXPECT_EQ(result, 7);
-        EXPECT_EQ(parent_thread, resumer);
+        EXPECT_EQ(parentThread, resumer);
     }
 }
 

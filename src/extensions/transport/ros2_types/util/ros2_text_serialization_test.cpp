@@ -59,17 +59,17 @@ TEST(Ros2TextSerializationTest, ArraysBeyondTheBudgetAreRejected)
 
 TEST(Ros2TextSerializationTest, NestedArraysShareTheBudget)
 {
-    const size_t dim_size = sizeof(std_msgs::msg::MultiArrayDimension);
+    const size_t dimSize = sizeof(std_msgs::msg::MultiArrayDimension);
     Json input = DataOf(2);
     input["layout"] = Json{{"dim", Json::array({Json::object(), Json::object()})}};
 
     Msg msg;
-    size_t budget = 2 * dim_size + 2 * sizeof(double);
+    size_t budget = 2 * dimSize + 2 * sizeof(double);
     ReadMessage(input, &msg, Members<Msg>(), 0, budget);
     EXPECT_EQ(msg.layout.dim.size(), 2u);
     EXPECT_EQ(budget, 0u);
 
-    budget = 2 * dim_size + 2 * sizeof(double) - 1;
+    budget = 2 * dimSize + 2 * sizeof(double) - 1;
     EXPECT_THROW(ReadMessage(input, &msg, Members<Msg>(), 0, budget), std::length_error);
 }
 

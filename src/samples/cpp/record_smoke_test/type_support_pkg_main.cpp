@@ -58,12 +58,12 @@ const ibmw_type_support_base_t* HeaderTranscodingTypeSupport()
         .copy = [](void* ctx, const void* from, void* to) { HeaderCdrTypeSupport()->copy(ctx, from, to); },
         .move = [](void* ctx, void* from, void* to) { HeaderCdrTypeSupport()->move(ctx, from, to); },
         .serialize =
-            [](void* ctx, ibmw_string_view_t serialization_type, const void* message,
+            [](void* ctx, ibmw_string_view_t serializationType, const void* message,
                const ibmw_buffer_array_allocator_t* allocator, ibmw_buffer_array_t* buffers) {
-                if (IsSerialization(serialization_type, "cdr")) {
-                    return HeaderCdrTypeSupport()->serialize(ctx, serialization_type, message, allocator, buffers);
+                if (IsSerialization(serializationType, "cdr")) {
+                    return HeaderCdrTypeSupport()->serialize(ctx, serializationType, message, allocator, buffers);
                 }
-                if (!IsSerialization(serialization_type, "json") || message == nullptr || allocator == nullptr ||
+                if (!IsSerialization(serializationType, "json") || message == nullptr || allocator == nullptr ||
                     allocator->allocate == nullptr || buffers == nullptr) {
                     return false;
                 }
@@ -85,11 +85,11 @@ const ibmw_type_support_base_t* HeaderTranscodingTypeSupport()
                 }
             },
         .deserialize =
-            [](void* ctx, ibmw_string_view_t serialization_type, ibmw_buffer_array_view_t buffers, void* message) {
-                if (IsSerialization(serialization_type, "cdr")) {
-                    return HeaderCdrTypeSupport()->deserialize(ctx, serialization_type, buffers, message);
+            [](void* ctx, ibmw_string_view_t serializationType, ibmw_buffer_array_view_t buffers, void* message) {
+                if (IsSerialization(serializationType, "cdr")) {
+                    return HeaderCdrTypeSupport()->deserialize(ctx, serializationType, buffers, message);
                 }
-                if (!IsSerialization(serialization_type, "json") || message == nullptr || buffers.data == nullptr ||
+                if (!IsSerialization(serializationType, "json") || message == nullptr || buffers.data == nullptr ||
                     buffers.len == 0) {
                     return false;
                 }

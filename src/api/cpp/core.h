@@ -49,7 +49,7 @@ struct ModuleDescriptor {
 class Runtime {
 public:
     Runtime() = default;
-    explicit Runtime(const ibmw_core_base_t* base_ptr) : base_ptr_(base_ptr)
+    explicit Runtime(const ibmw_core_base_t* basePtr) : base_ptr_(basePtr)
     {
         if (base_ptr_) {
             // A rejected core throws instead of aborting the host process: the
@@ -109,14 +109,14 @@ public:
     {
         MW_ASSERT(base_ptr_, "Reference is null.");
         MW_ASSERT(base_ptr_->info, "Core info accessor is null.");
-        ibmw_module_info_t module_info = base_ptr_->info(base_ptr_->ctx);
-        return ModuleDescriptor{.module_name = util::ToStdStringView(module_info.module_name),
-                                .major_version = module_info.major_version,
-                                .minor_version = module_info.minor_version,
-                                .patch_version = module_info.patch_version,
-                                .build_version = module_info.build_version,
-                                .author = util::ToStdStringView(module_info.author),
-                                .description = util::ToStdStringView(module_info.description)};
+        ibmw_module_info_t moduleInfo = base_ptr_->info(base_ptr_->ctx);
+        return ModuleDescriptor{.module_name = util::ToStdStringView(moduleInfo.module_name),
+                                .major_version = moduleInfo.major_version,
+                                .minor_version = moduleInfo.minor_version,
+                                .patch_version = moduleInfo.patch_version,
+                                .build_version = moduleInfo.build_version,
+                                .author = util::ToStdStringView(moduleInfo.author),
+                                .description = util::ToStdStringView(moduleInfo.description)};
     }
 
     /**

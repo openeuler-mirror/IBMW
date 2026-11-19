@@ -40,37 +40,35 @@ struct convert<ibmw::extensions::ros2_extension::Ros2TransportDriver::Options> {
         Node node;
 
         node["publishers"] = YAML::Node();
-        for (const auto& pub_topic_options : rhs.pub_topics_options) {
-            Node pub_topic_options_node;
-            pub_topic_options_node["topic"] = pub_topic_options.topic_name;
-            pub_topic_options_node["use_serialized"] = pub_topic_options.use_serialized;
-            pub_topic_options_node["qos"]["history"] = pub_topic_options.qos.history;
-            pub_topic_options_node["qos"]["depth"] = pub_topic_options.qos.depth;
-            pub_topic_options_node["qos"]["reliability"] = pub_topic_options.qos.reliability;
-            pub_topic_options_node["qos"]["durability"] = pub_topic_options.qos.durability;
-            pub_topic_options_node["qos"]["lifespan"] = pub_topic_options.qos.lifespan;
-            pub_topic_options_node["qos"]["deadline"] = pub_topic_options.qos.deadline;
-            pub_topic_options_node["qos"]["liveliness"] = pub_topic_options.qos.liveliness;
-            pub_topic_options_node["qos"]["liveliness_lease_duration"] =
-                pub_topic_options.qos.liveliness_lease_duration;
-            node["publishers"].push_back(pub_topic_options_node);
+        for (const auto& pubTopicOptions : rhs.pub_topics_options) {
+            Node pubTopicOptionsNode;
+            pubTopicOptionsNode["topic"] = pubTopicOptions.topic_name;
+            pubTopicOptionsNode["use_serialized"] = pubTopicOptions.use_serialized;
+            pubTopicOptionsNode["qos"]["history"] = pubTopicOptions.qos.history;
+            pubTopicOptionsNode["qos"]["depth"] = pubTopicOptions.qos.depth;
+            pubTopicOptionsNode["qos"]["reliability"] = pubTopicOptions.qos.reliability;
+            pubTopicOptionsNode["qos"]["durability"] = pubTopicOptions.qos.durability;
+            pubTopicOptionsNode["qos"]["lifespan"] = pubTopicOptions.qos.lifespan;
+            pubTopicOptionsNode["qos"]["deadline"] = pubTopicOptions.qos.deadline;
+            pubTopicOptionsNode["qos"]["liveliness"] = pubTopicOptions.qos.liveliness;
+            pubTopicOptionsNode["qos"]["liveliness_lease_duration"] = pubTopicOptions.qos.liveliness_lease_duration;
+            node["publishers"].push_back(pubTopicOptionsNode);
         }
 
         node["subscribers"] = YAML::Node();
-        for (const auto& sub_topic_options : rhs.sub_topics_options) {
-            Node sub_topic_options_node;
-            sub_topic_options_node["topic"] = sub_topic_options.topic_name;
-            sub_topic_options_node["use_serialized"] = sub_topic_options.use_serialized;
-            sub_topic_options_node["qos"]["history"] = sub_topic_options.qos.history;
-            sub_topic_options_node["qos"]["depth"] = sub_topic_options.qos.depth;
-            sub_topic_options_node["qos"]["reliability"] = sub_topic_options.qos.reliability;
-            sub_topic_options_node["qos"]["durability"] = sub_topic_options.qos.durability;
-            sub_topic_options_node["qos"]["lifespan"] = sub_topic_options.qos.lifespan;
-            sub_topic_options_node["qos"]["deadline"] = sub_topic_options.qos.deadline;
-            sub_topic_options_node["qos"]["liveliness"] = sub_topic_options.qos.liveliness;
-            sub_topic_options_node["qos"]["liveliness_lease_duration"] =
-                sub_topic_options.qos.liveliness_lease_duration;
-            node["subscribers"].push_back(sub_topic_options_node);
+        for (const auto& subTopicOptions : rhs.sub_topics_options) {
+            Node subTopicOptionsNode;
+            subTopicOptionsNode["topic"] = subTopicOptions.topic_name;
+            subTopicOptionsNode["use_serialized"] = subTopicOptions.use_serialized;
+            subTopicOptionsNode["qos"]["history"] = subTopicOptions.qos.history;
+            subTopicOptionsNode["qos"]["depth"] = subTopicOptions.qos.depth;
+            subTopicOptionsNode["qos"]["reliability"] = subTopicOptions.qos.reliability;
+            subTopicOptionsNode["qos"]["durability"] = subTopicOptions.qos.durability;
+            subTopicOptionsNode["qos"]["lifespan"] = subTopicOptions.qos.lifespan;
+            subTopicOptionsNode["qos"]["deadline"] = subTopicOptions.qos.deadline;
+            subTopicOptionsNode["qos"]["liveliness"] = subTopicOptions.qos.liveliness;
+            subTopicOptionsNode["qos"]["liveliness_lease_duration"] = subTopicOptions.qos.liveliness_lease_duration;
+            node["subscribers"].push_back(subTopicOptionsNode);
         }
 
         return node;
@@ -110,30 +108,30 @@ struct convert<ibmw::extensions::ros2_extension::Ros2TransportDriver::Options> {
     static bool decode(const Node& node, Options& rhs)
     {
         if (node["publishers"] && node["publishers"].IsSequence()) {
-            for (const auto& pub_topic_options_node : node["publishers"]) {
-                auto pub_topic_options =
-                    Options::PubTopicOptions{.topic_name = pub_topic_options_node["topic"].as<std::string>()};
-                if (pub_topic_options_node["qos"]) {
-                    decodeQos(pub_topic_options_node["qos"], pub_topic_options.qos);
+            for (const auto& pubTopicOptionsNode : node["publishers"]) {
+                auto pubTopicOptions =
+                    Options::PubTopicOptions{.topic_name = pubTopicOptionsNode["topic"].as<std::string>()};
+                if (pubTopicOptionsNode["qos"]) {
+                    decodeQos(pubTopicOptionsNode["qos"], pubTopicOptions.qos);
                 }
-                if (pub_topic_options_node["use_serialized"]) {
-                    pub_topic_options.use_serialized = pub_topic_options_node["use_serialized"].as<bool>();
+                if (pubTopicOptionsNode["use_serialized"]) {
+                    pubTopicOptions.use_serialized = pubTopicOptionsNode["use_serialized"].as<bool>();
                 }
-                rhs.pub_topics_options.emplace_back(std::move(pub_topic_options));
+                rhs.pub_topics_options.emplace_back(std::move(pubTopicOptions));
             }
         }
 
         if (node["subscribers"] && node["subscribers"].IsSequence()) {
-            for (const auto& sub_topic_options_node : node["subscribers"]) {
-                auto sub_topic_options =
-                    Options::SubTopicOptions{.topic_name = sub_topic_options_node["topic"].as<std::string>()};
-                if (sub_topic_options_node["use_serialized"]) {
-                    sub_topic_options.use_serialized = sub_topic_options_node["use_serialized"].as<bool>();
+            for (const auto& subTopicOptionsNode : node["subscribers"]) {
+                auto subTopicOptions =
+                    Options::SubTopicOptions{.topic_name = subTopicOptionsNode["topic"].as<std::string>()};
+                if (subTopicOptionsNode["use_serialized"]) {
+                    subTopicOptions.use_serialized = subTopicOptionsNode["use_serialized"].as<bool>();
                 }
-                if (sub_topic_options_node["qos"]) {
-                    decodeQos(sub_topic_options_node["qos"], sub_topic_options.qos);
+                if (subTopicOptionsNode["qos"]) {
+                    decodeQos(subTopicOptionsNode["qos"], subTopicOptions.qos);
                 }
-                rhs.sub_topics_options.emplace_back(std::move(sub_topic_options));
+                rhs.sub_topics_options.emplace_back(std::move(subTopicOptions));
             }
         }
 
@@ -154,56 +152,56 @@ struct Ros2TypeSupportHandle {
     const rosidl_message_type_support_t* handle = nullptr;
 };
 
-Ros2TypeSupportHandle LoadRos2TypeSupport(std::string_view ibmw_type_name)
+Ros2TypeSupportHandle LoadRos2TypeSupport(std::string_view ibmwTypeName)
 {
-    MW_ASSERT(ibmw_type_name.starts_with(ROS2_TYPE_PREFIX) && ibmw_type_name.size() > ROS2_TYPE_PREFIX.size(),
-              "Invalid ROS2 message type '{}'.", ibmw_type_name);
-    const std::string ros2_type_name(ibmw_type_name.substr(ROS2_TYPE_PREFIX.size()));
-    auto library = rclcpp::get_typesupport_library(ros2_type_name, "rosidl_typesupport_cpp");
-    MW_ASSERT(library != nullptr, "Cannot load ROS2 TypeSupport library for '{}'.", ros2_type_name);
-    const auto* handle = rclcpp::get_typesupport_handle(ros2_type_name, "rosidl_typesupport_cpp", *library);
-    MW_ASSERT(handle != nullptr, "Cannot load ROS2 TypeSupport handle for '{}'.", ros2_type_name);
+    MW_ASSERT(ibmwTypeName.starts_with(ROS2_TYPE_PREFIX) && ibmwTypeName.size() > ROS2_TYPE_PREFIX.size(),
+              "Invalid ROS2 message type '{}'.", ibmwTypeName);
+    const std::string ros2TypeName(ibmwTypeName.substr(ROS2_TYPE_PREFIX.size()));
+    auto library = rclcpp::get_typesupport_library(ros2TypeName, "rosidl_typesupport_cpp");
+    MW_ASSERT(library != nullptr, "Cannot load ROS2 TypeSupport library for '{}'.", ros2TypeName);
+    const auto* handle = rclcpp::get_typesupport_handle(ros2TypeName, "rosidl_typesupport_cpp", *library);
+    MW_ASSERT(handle != nullptr, "Cannot load ROS2 TypeSupport handle for '{}'.", ros2TypeName);
     return {.library = std::move(library), .handle = handle};
 }
 
 void ApplyQosDescriptor(const runtime::core::transport::QosDescriptor& descriptor,
                         Ros2TransportDriver::Options::QosOptions& qos)
 {
-    const auto apply_string = [&](std::string_view name, std::string& value) {
+    const auto applyString = [&](std::string_view name, std::string& value) {
         const auto found = descriptor.policies.find(std::string(name));
         if (found != descriptor.policies.end()) {
             value = found->second;
         }
     };
-    const auto apply_int32 = [&](std::string_view name, int32_t& value) {
+    const auto applyInt32 = [&](std::string_view name, int32_t& value) {
         const auto found = descriptor.policies.find(std::string(name));
         if (found != descriptor.policies.end()) {
             value = std::stoi(found->second);
         }
     };
-    const auto apply_duration = [&descriptor](std::string_view canonical_name, std::string_view legacy_name,
-                                              int64_t& value) {
-        auto found = descriptor.policies.find(std::string(canonical_name));
+    const auto applyDuration = [&descriptor](std::string_view canonicalName, std::string_view legacyName,
+                                             int64_t& value) {
+        auto found = descriptor.policies.find(std::string(canonicalName));
         if (found == descriptor.policies.end()) {
-            found = descriptor.policies.find(std::string(legacy_name));
+            found = descriptor.policies.find(std::string(legacyName));
         }
         if (found != descriptor.policies.end()) {
             value = std::stoll(found->second);
         }
     };
-    apply_string("history", qos.history);
-    apply_int32("depth", qos.depth);
-    apply_string("reliability", qos.reliability);
-    apply_string("durability", qos.durability);
-    apply_string("liveliness", qos.liveliness);
-    apply_duration("deadline_ms", "deadline", qos.deadline);
-    apply_duration("lifespan_ms", "lifespan", qos.lifespan);
-    apply_duration("liveliness_lease_duration_ms", "liveliness_lease_duration", qos.liveliness_lease_duration);
+    applyString("history", qos.history);
+    applyInt32("depth", qos.depth);
+    applyString("reliability", qos.reliability);
+    applyString("durability", qos.durability);
+    applyString("liveliness", qos.liveliness);
+    applyDuration("deadline_ms", "deadline", qos.deadline);
+    applyDuration("lifespan_ms", "lifespan", qos.lifespan);
+    applyDuration("liveliness_lease_duration_ms", "liveliness_lease_duration", qos.liveliness_lease_duration);
 }
 
 void ApplyQosProfileDescriptor(const runtime::core::transport::QosDescriptor& descriptor, rclcpp::QoS& qos)
 {
-    const auto apply_duration = [&descriptor](std::string_view name, const auto& setter) {
+    const auto applyDuration = [&descriptor](std::string_view name, const auto& setter) {
         const auto found = descriptor.policies.find(std::string(name));
         if (found == descriptor.policies.end()) {
             return;
@@ -212,9 +210,9 @@ void ApplyQosProfileDescriptor(const runtime::core::transport::QosDescriptor& de
         MW_ASSERT(nanoseconds >= 0, "ROS2 QoS duration '{}' cannot be negative.", name);
         setter(rclcpp::Duration::from_nanoseconds(nanoseconds));
     };
-    apply_duration("deadline_ns", [&qos](const auto& value) { qos.deadline(value); });
-    apply_duration("lifespan_ns", [&qos](const auto& value) { qos.lifespan(value); });
-    apply_duration("liveliness_lease_duration_ns", [&qos](const auto& value) { qos.liveliness_lease_duration(value); });
+    applyDuration("deadline_ns", [&qos](const auto& value) { qos.deadline(value); });
+    applyDuration("lifespan_ns", [&qos](const auto& value) { qos.lifespan(value); });
+    applyDuration("liveliness_lease_duration_ns", [&qos](const auto& value) { qos.liveliness_lease_duration(value); });
     const auto avoid = descriptor.policies.find("avoid_ros_namespace_conventions");
     if (avoid != descriptor.policies.end()) {
         MW_ASSERT(avoid->second == "true" || avoid->second == "false" || avoid->second == "1" || avoid->second == "0",
@@ -225,16 +223,16 @@ void ApplyQosProfileDescriptor(const runtime::core::transport::QosDescriptor& de
 
 } // namespace
 
-void Ros2TransportDriver::Initialize(YAML::Node options_node)
+void Ros2TransportDriver::Initialize(YAML::Node optionsNode)
 {
     MW_REQUIRE(std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
                "Ros2 transport driver can only be initialized once.");
 
-    if (options_node && !options_node.IsNull()) {
-        options_ = options_node.as<Options>();
+    if (optionsNode && !optionsNode.IsNull()) {
+        options_ = optionsNode.as<Options>();
     }
 
-    options_node = options_;
+    optionsNode = options_;
 }
 
 void Ros2TransportDriver::Start()
@@ -310,7 +308,7 @@ runtime::core::transport::SerializedTransportOperationsV2 Ros2TransportDriver::S
                 }};
 }
 
-ibmw::transport::QosDescriptor Ros2TransportDriver::EndpointQos(std::string_view topic, std::string_view msg_type,
+ibmw::transport::QosDescriptor Ros2TransportDriver::EndpointQos(std::string_view topic, std::string_view msgType,
                                                                 bool publisher) const noexcept
 {
     try {
@@ -318,9 +316,9 @@ ibmw::transport::QosDescriptor Ros2TransportDriver::EndpointQos(std::string_view
             return {};
         }
         std::optional<rmw_qos_profile_t> qos;
-        std::string wire_topic;
-        if (msg_type.starts_with("ros2:")) {
-            const Key key{std::string(topic), std::string(msg_type)};
+        std::string wireTopic;
+        if (msgType.starts_with("ros2:")) {
+            const Key key{std::string(topic), std::string(msgType)};
             if (publisher) {
                 const auto it = ros2_send_type_wrapper_map_.find(key);
                 if (it != ros2_send_type_wrapper_map_.end()) {
@@ -328,29 +326,29 @@ ibmw::transport::QosDescriptor Ros2TransportDriver::EndpointQos(std::string_view
                         qos = *actual;
                     }
                     if (const auto* name = rcl_publisher_get_topic_name(it->second.publisher_ptr.get())) {
-                        wire_topic = name;
+                        wireTopic = name;
                     }
                 }
             } else {
                 const auto it = ros2_message_handler_map_.find(key);
                 if (it != ros2_message_handler_map_.end()) {
                     qos = it->second.ros_sub_handle_ptr->get_actual_qos().get_rmw_qos_profile();
-                    wire_topic = it->second.ros_sub_handle_ptr->get_topic_name();
+                    wireTopic = it->second.ros_sub_handle_ptr->get_topic_name();
                 }
             }
         } else {
-            const auto name = std::string(topic) + "/" + Ros2NameEncode(msg_type);
+            const auto name = std::string(topic) + "/" + Ros2NameEncode(msgType);
             if (publisher) {
                 const auto it = publisher_map_.find(name);
                 if (it != publisher_map_.end()) {
                     qos = it->second->get_actual_qos().get_rmw_qos_profile();
-                    wire_topic = it->second->get_topic_name();
+                    wireTopic = it->second->get_topic_name();
                 }
             } else {
                 const auto it = message_handler_map_.find(name);
                 if (it != message_handler_map_.end()) {
                     qos = it->second.ros_sub_handle_ptr->get_actual_qos().get_rmw_qos_profile();
-                    wire_topic = it->second.ros_sub_handle_ptr->get_topic_name();
+                    wireTopic = it->second.ros_sub_handle_ptr->get_topic_name();
                 }
             }
         }
@@ -359,8 +357,8 @@ ibmw::transport::QosDescriptor Ros2TransportDriver::EndpointQos(std::string_view
         }
         auto result = detail::DescribeQos(*qos);
         result.policies["qos_provenance"] = "actual_entity";
-        if (!wire_topic.empty()) {
-            result.policies["wire_topic_name"] = wire_topic;
+        if (!wireTopic.empty()) {
+            result.policies["wire_topic_name"] = wireTopic;
         }
         size_t domain = 0;
         if (rcl_node_get_domain_id(ros2_node_ptr_->get_node_base_interface()->get_rcl_node_handle(), &domain) ==
@@ -451,32 +449,32 @@ bool Ros2TransportDriver::DetachSerializedSubscriber(
     return true;
 }
 
-bool Ros2TransportDriver::RegisterSendType(const runtime::core::transport::SendTypeWrapper& send_type_wrapper) noexcept
+bool Ros2TransportDriver::RegisterSendType(const runtime::core::transport::SendTypeWrapper& sendTypeWrapper) noexcept
 {
     try {
         MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
 
-        const auto& info = send_type_wrapper.info;
+        const auto& info = sendTypeWrapper.info;
 
         rclcpp::QoS qos(GetQos(Options::QosOptions()));
 
-        auto find_qos_option =
+        auto findQosOption =
             std::find_if(options_.pub_topics_options.begin(), options_.pub_topics_options.end(),
-                         [&info](const Options::PubTopicOptions& pub_option) {
+                         [&info](const Options::PubTopicOptions& pubOption) {
                              try {
                                  return std::regex_match(info.topic_name.begin(), info.topic_name.end(),
-                                                         std::regex(pub_option.topic_name, std::regex::ECMAScript));
+                                                         std::regex(pubOption.topic_name, std::regex::ECMAScript));
                              } catch (const std::exception& e) {
                                  MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}",
-                                         pub_option.topic_name, info.topic_name, e.what());
+                                         pubOption.topic_name, info.topic_name, e.what());
                                  return false;
                              }
                          });
 
-        bool use_serialized = false;
-        if (find_qos_option != options_.pub_topics_options.end()) {
-            qos = GetQos(find_qos_option->qos);
-            use_serialized = find_qos_option->use_serialized;
+        bool useSerialized = false;
+        if (findQosOption != options_.pub_topics_options.end()) {
+            qos = GetQos(findQosOption->qos);
+            useSerialized = findQosOption->use_serialized;
         }
 
         if (CheckRosMsg(info.msg_type)) {
@@ -486,20 +484,20 @@ bool Ros2TransportDriver::RegisterSendType(const runtime::core::transport::SendT
                 return true;
             }
 
-            auto unique_ptr = std::make_unique<rcl_publisher_t>(rcl_get_zero_initialized_publisher());
+            auto uniquePtr = std::make_unique<rcl_publisher_t>(rcl_get_zero_initialized_publisher());
 
-            rcl_publisher_t* publisher_ptr = unique_ptr.get();
-            auto type_support = LoadRos2TypeSupport(info.msg_type);
+            rcl_publisher_t* publisherPtr = uniquePtr.get();
+            auto typeSupport = LoadRos2TypeSupport(info.msg_type);
 
-            std::string ros2_topic_name =
+            std::string ros2TopicName =
                 rclcpp::extend_name_with_sub_namespace(info.topic_name, ros2_node_ptr_->get_sub_namespace());
 
-            rcl_publisher_options_t publisher_options = rcl_publisher_get_default_options();
-            publisher_options.qos = qos.get_rmw_qos_profile();
+            rcl_publisher_options_t publisherOptions = rcl_publisher_get_default_options();
+            publisherOptions.qos = qos.get_rmw_qos_profile();
 
             rcl_ret_t ret = rcl_publisher_init(
-                publisher_ptr, ros2_node_ptr_->get_node_base_interface()->get_shared_rcl_node_handle().get(),
-                type_support.handle, ros2_topic_name.c_str(), &publisher_options);
+                publisherPtr, ros2_node_ptr_->get_node_base_interface()->get_shared_rcl_node_handle().get(),
+                typeSupport.handle, ros2TopicName.c_str(), &publisherOptions);
 
             if (ret != RMW_RET_OK) {
                 MW_WARN("Ros2 publisher init failed, type '{}', error info: {}", info.msg_type,
@@ -509,25 +507,25 @@ bool Ros2TransportDriver::RegisterSendType(const runtime::core::transport::SendT
             }
 
             ros2_send_type_wrapper_map_.emplace(std::move(key),
-                                                RosPubWrapper{.publisher_ptr = std::move(unique_ptr),
-                                                              .use_serialized = use_serialized,
-                                                              .type_support_library = std::move(type_support.library)});
+                                                RosPubWrapper{.publisher_ptr = std::move(uniquePtr),
+                                                              .use_serialized = useSerialized,
+                                                              .type_support_library = std::move(typeSupport.library)});
 
             MW_INFO("ros2 driver register publish type for topic '{}' success.", info.topic_name);
 
             return true;
         }
 
-        std::string real_ros2_topic_name = info.topic_name + "/" + Ros2NameEncode(info.msg_type);
+        std::string realRos2TopicName = info.topic_name + "/" + Ros2NameEncode(info.msg_type);
 
-        if (publisher_map_.find(real_ros2_topic_name) == publisher_map_.end()) {
+        if (publisher_map_.find(realRos2TopicName) == publisher_map_.end()) {
             publisher_map_.emplace(
-                real_ros2_topic_name,
-                ros2_node_ptr_->create_publisher<ros2_ext_proto::msg::RosMsgWrapper>(real_ros2_topic_name, qos));
+                realRos2TopicName,
+                ros2_node_ptr_->create_publisher<ros2_ext_proto::msg::RosMsgWrapper>(realRos2TopicName, qos));
         }
 
         MW_INFO("ros2 driver register publish type for topic '{}' success, real ros2 topic name is '{}'.",
-                info.topic_name, real_ros2_topic_name);
+                info.topic_name, realRos2TopicName);
 
         return true;
     } catch (const std::exception& e) {
@@ -536,149 +534,149 @@ bool Ros2TransportDriver::RegisterSendType(const runtime::core::transport::SendT
     }
 }
 
-bool Ros2TransportDriver::OnMessage(const runtime::core::transport::MessageHandlerWrapper& message_handler) noexcept
+bool Ros2TransportDriver::OnMessage(const runtime::core::transport::MessageHandlerWrapper& messageHandler) noexcept
 {
     try {
         MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
 
-        const auto& info = message_handler.info;
+        const auto& info = messageHandler.info;
 
-        Options::QosOptions requested_qos;
-        bool use_serialized = false;
+        Options::QosOptions requestedQos;
+        bool useSerialized = false;
 
-        auto find_option =
+        auto findOption =
             std::find_if(options_.sub_topics_options.begin(), options_.sub_topics_options.end(),
-                         [&info](const Options::SubTopicOptions& sub_option) {
+                         [&info](const Options::SubTopicOptions& subOption) {
                              try {
                                  return std::regex_match(info.topic_name.begin(), info.topic_name.end(),
-                                                         std::regex(sub_option.topic_name, std::regex::ECMAScript));
+                                                         std::regex(subOption.topic_name, std::regex::ECMAScript));
                              } catch (const std::exception& e) {
                                  MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}",
-                                         sub_option.topic_name, info.topic_name, e.what());
+                                         subOption.topic_name, info.topic_name, e.what());
                                  return false;
                              }
                          });
 
-        if (find_option != options_.sub_topics_options.end()) {
-            requested_qos = find_option->qos;
-            use_serialized = find_option->use_serialized;
+        if (findOption != options_.sub_topics_options.end()) {
+            requestedQos = findOption->qos;
+            useSerialized = findOption->use_serialized;
         }
-        ApplyQosDescriptor(message_handler.requested_qos, requested_qos);
-        rclcpp::QoS qos(GetQos(requested_qos));
-        ApplyQosProfileDescriptor(message_handler.requested_qos, qos);
+        ApplyQosDescriptor(messageHandler.requested_qos, requestedQos);
+        rclcpp::QoS qos(GetQos(requestedQos));
+        ApplyQosProfileDescriptor(messageHandler.requested_qos, qos);
 
         if (CheckRosMsg(info.msg_type)) {
             Key key{.topic_name = info.topic_name, .msg_type = info.msg_type};
 
-            auto find_itr = ros2_message_handler_map_.find(key);
-            if (find_itr != ros2_message_handler_map_.end()) {
-                find_itr->second.msg_handler_tool_ptr->AddMessageHandlerWrapper(&message_handler);
+            auto findItr = ros2_message_handler_map_.find(key);
+            if (findItr != ros2_message_handler_map_.end()) {
+                findItr->second.msg_handler_tool_ptr->AddMessageHandlerWrapper(&messageHandler);
                 return true;
             }
 
-            auto msg_handler_tool_unique_ptr = std::make_unique<ibmw::runtime::core::transport::MessageHandlerTool>();
-            msg_handler_tool_unique_ptr->AddMessageHandlerWrapper(&message_handler);
+            auto msgHandlerToolUniquePtr = std::make_unique<ibmw::runtime::core::transport::MessageHandlerTool>();
+            msgHandlerToolUniquePtr->AddMessageHandlerWrapper(&messageHandler);
 
-            auto* msg_handler_tool_ptr = msg_handler_tool_unique_ptr.get();
-            auto type_support = LoadRos2TypeSupport(info.msg_type);
-            const auto* ros2_type_support = type_support.handle;
+            auto* msgHandlerToolPtr = msgHandlerToolUniquePtr.get();
+            auto typeSupport = LoadRos2TypeSupport(info.msg_type);
+            const auto* ros2TypeSupport = typeSupport.handle;
 
-            std::string ros2_topic_name =
+            std::string ros2TopicName =
                 rclcpp::extend_name_with_sub_namespace(info.topic_name, ros2_node_ptr_->get_sub_namespace());
 
-            auto node_topics_interface = rclcpp::node_interfaces::get_node_topics_interface(*ros2_node_ptr_);
+            auto nodeTopicsInterface = rclcpp::node_interfaces::get_node_topics_interface(*ros2_node_ptr_);
 
 #if RCLCPP_VERSION_MAJOR == 16
-            rclcpp::SubscriptionFactory factory{
-                [&message_handler, msg_handler_tool_ptr, use_serialized, ros2_type_support](
-                    rclcpp::node_interfaces::NodeBaseInterface* node_base, const std::string& topic_name,
-                    const rclcpp::QoS& qos) -> rclcpp::SubscriptionBase::SharedPtr {
-                    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>>& options =
-                        rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>>();
+            rclcpp::SubscriptionFactory factory{[&messageHandler, msgHandlerToolPtr, useSerialized, ros2TypeSupport](
+                                                    rclcpp::node_interfaces::NodeBaseInterface* nodeBase,
+                                                    const std::string& topicName,
+                                                    const rclcpp::QoS& qos) -> rclcpp::SubscriptionBase::SharedPtr {
+                const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>>& options =
+                    rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>>();
 
-                    std::shared_ptr<Ros2AdapterSubscription> subscriber = std::make_shared<Ros2AdapterSubscription>(
-                        node_base, *ros2_type_support, topic_name, options.to_rcl_subscription_options<void>(qos),
-                        message_handler, *msg_handler_tool_ptr, use_serialized);
-                    return std::dynamic_pointer_cast<rclcpp::SubscriptionBase>(subscriber);
-                }};
+                std::shared_ptr<Ros2AdapterSubscription> subscriber = std::make_shared<Ros2AdapterSubscription>(
+                    nodeBase, *ros2TypeSupport, topicName, options.to_rcl_subscription_options<void>(qos),
+                    messageHandler, *msgHandlerToolPtr, useSerialized);
+                return std::dynamic_pointer_cast<rclcpp::SubscriptionBase>(subscriber);
+            }};
 #elif RCLCPP_VERSION_MAJOR == 28
-            rclcpp::SubscriptionFactory factory{
-                [&message_handler, msg_handler_tool_ptr, use_serialized, ros2_type_support](
-                    rclcpp::node_interfaces::NodeBaseInterface* node_base, const std::string& topic_name,
-                    const rclcpp::QoS& qos) -> rclcpp::SubscriptionBase::SharedPtr {
-                    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>>& options =
-                        rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>>();
+            rclcpp::SubscriptionFactory factory{[&messageHandler, msgHandlerToolPtr, useSerialized, ros2TypeSupport](
+                                                    rclcpp::node_interfaces::NodeBaseInterface* nodeBase,
+                                                    const std::string& topicName,
+                                                    const rclcpp::QoS& qos) -> rclcpp::SubscriptionBase::SharedPtr {
+                const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>>& options =
+                    rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>>();
 
-                    std::shared_ptr<Ros2AdapterSubscription> subscriber = std::make_shared<Ros2AdapterSubscription>(
-                        node_base, *ros2_type_support, topic_name, options.to_rcl_subscription_options(qos),
-                        message_handler, *msg_handler_tool_ptr, use_serialized);
-                    return std::dynamic_pointer_cast<rclcpp::SubscriptionBase>(subscriber);
-                }};
+                std::shared_ptr<Ros2AdapterSubscription> subscriber = std::make_shared<Ros2AdapterSubscription>(
+                    nodeBase, *ros2TypeSupport, topicName, options.to_rcl_subscription_options(qos), messageHandler,
+                    *msgHandlerToolPtr, useSerialized);
+                return std::dynamic_pointer_cast<rclcpp::SubscriptionBase>(subscriber);
+            }};
 #endif
 
-            auto subscriber = node_topics_interface->create_subscription(ros2_topic_name, factory, qos);
-            node_topics_interface->add_subscription(subscriber, nullptr);
+            auto subscriber = nodeTopicsInterface->create_subscription(ros2TopicName, factory, qos);
+            nodeTopicsInterface->add_subscription(subscriber, nullptr);
 
-            ros2_message_handler_map_.emplace(
-                key, RosSubWrapper{.msg_handler_tool_ptr = std::move(msg_handler_tool_unique_ptr),
-                                   .ros_sub_handle_ptr = std::move(subscriber),
-                                   .type_support_library = std::move(type_support.library)});
+            ros2_message_handler_map_.emplace(key,
+                                              RosSubWrapper{.msg_handler_tool_ptr = std::move(msgHandlerToolUniquePtr),
+                                                            .ros_sub_handle_ptr = std::move(subscriber),
+                                                            .type_support_library = std::move(typeSupport.library)});
 
             MW_INFO("subscribe topic '{}' success.", info.topic_name);
 
             return true;
         }
 
-        std::string real_ros2_topic_name = info.topic_name + "/" + Ros2NameEncode(info.msg_type);
+        std::string realRos2TopicName = info.topic_name + "/" + Ros2NameEncode(info.msg_type);
 
-        auto find_itr = message_handler_map_.find(real_ros2_topic_name);
-        if (find_itr != message_handler_map_.end()) {
-            find_itr->second.msg_handler_tool_ptr->AddMessageHandlerWrapper(&message_handler);
+        auto findItr = message_handler_map_.find(realRos2TopicName);
+        if (findItr != message_handler_map_.end()) {
+            findItr->second.msg_handler_tool_ptr->AddMessageHandlerWrapper(&messageHandler);
             return true;
         }
 
-        auto msg_handler_tool_unique_ptr = std::make_unique<ibmw::runtime::core::transport::MessageHandlerTool>();
-        msg_handler_tool_unique_ptr->AddMessageHandlerWrapper(&message_handler);
+        auto msgHandlerToolUniquePtr = std::make_unique<ibmw::runtime::core::transport::MessageHandlerTool>();
+        msgHandlerToolUniquePtr->AddMessageHandlerWrapper(&messageHandler);
 
-        auto* msg_handler_tool_ptr = msg_handler_tool_unique_ptr.get();
+        auto* msgHandlerToolPtr = msgHandlerToolUniquePtr.get();
 
-        auto ros_sub_handle_ptr = ros2_node_ptr_->create_subscription<ros2_ext_proto::msg::RosMsgWrapper>(
-            real_ros2_topic_name, qos,
-            [this, topic_name = info.topic_name,
-             msg_handler_tool_ptr](ros2_ext_proto::msg::RosMsgWrapper::UniquePtr wrapper_msg) {
+        auto rosSubHandlePtr = ros2_node_ptr_->create_subscription<ros2_ext_proto::msg::RosMsgWrapper>(
+            realRos2TopicName, qos,
+            [this, topicName = info.topic_name,
+             msgHandlerToolPtr](ros2_ext_proto::msg::RosMsgWrapper::UniquePtr wrapperMsg) {
                 try {
-                    auto ctx_ptr = std::make_shared<ibmw::transport::Context>(
+                    auto ctxPtr = std::make_shared<ibmw::transport::Context>(
                         ibmw_transport_context_type_t::IBMW_TRANSPORT_SUBSCRIBER_CONTEXT);
 
-                    const std::string& serialization_type = wrapper_msg->serialization_type;
-                    ctx_ptr->SetSerializationType(serialization_type);
+                    const std::string& serializationType = wrapperMsg->serialization_type;
+                    ctxPtr->SetSerializationType(serializationType);
 
-                    size_t context_size = wrapper_msg->context.size() / 2;
-                    for (size_t ii = 0; ii < context_size; ++ii) {
-                        const auto& key = wrapper_msg->context[ii * 2];
-                        const auto& val = wrapper_msg->context[ii * 2 + 1];
-                        ctx_ptr->SetMetaValue(key, val);
+                    size_t contextSize = wrapperMsg->context.size() / 2;
+                    for (size_t ii = 0; ii < contextSize; ++ii) {
+                        const auto& key = wrapperMsg->context[ii * 2];
+                        const auto& val = wrapperMsg->context[ii * 2 + 1];
+                        ctxPtr->SetMetaValue(key, val);
                     }
 
-                    ctx_ptr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_DRIVER, Name());
+                    ctxPtr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_DRIVER, Name());
 
                     if (state_.load() != State::kStart) [[unlikely]] {
                         return;
                     }
 
-                    msg_handler_tool_ptr->DoMessageCallback(ctx_ptr, serialization_type,
-                                                            static_cast<const void*>(wrapper_msg->data.data()),
-                                                            wrapper_msg->data.size());
+                    msgHandlerToolPtr->DoMessageCallback(ctxPtr, serializationType,
+                                                         static_cast<const void*>(wrapperMsg->data.data()),
+                                                         wrapperMsg->data.size());
                 } catch (const std::exception& e) {
                     MW_ERROR("{}", e.what());
                 }
             });
 
-        message_handler_map_.emplace(real_ros2_topic_name,
-                                     SubWrapper{.msg_handler_tool_ptr = std::move(msg_handler_tool_unique_ptr),
-                                                .ros_sub_handle_ptr = std::move(ros_sub_handle_ptr)});
+        message_handler_map_.emplace(realRos2TopicName,
+                                     SubWrapper{.msg_handler_tool_ptr = std::move(msgHandlerToolUniquePtr),
+                                                .ros_sub_handle_ptr = std::move(rosSubHandlePtr)});
 
-        MW_INFO("subscribe topic '{}' success, real ros2 topic name is '{}'.", info.topic_name, real_ros2_topic_name);
+        MW_INFO("subscribe topic '{}' success, real ros2 topic name is '{}'.", info.topic_name, realRos2TopicName);
 
         return true;
     } catch (const std::exception& e) {
@@ -687,12 +685,12 @@ bool Ros2TransportDriver::OnMessage(const runtime::core::transport::MessageHandl
     }
 }
 
-void Ros2TransportDriver::Send(runtime::core::transport::MessageFrame& msg_wrapper) noexcept
+void Ros2TransportDriver::Send(runtime::core::transport::MessageFrame& msgWrapper) noexcept
 {
     try {
         MW_REQUIRE(state_.load() == State::kStart, "Method can only be called when state is 'Start'.");
 
-        const auto& info = msg_wrapper.info;
+        const auto& info = msgWrapper.info;
 
         if (CheckRosMsg(info.msg_type)) {
             Key key{.topic_name = info.topic_name, .msg_type = info.msg_type};
@@ -704,31 +702,31 @@ void Ros2TransportDriver::Send(runtime::core::transport::MessageFrame& msg_wrapp
                 info.msg_type, info.topic_name, info.module_name, info.pkg_path);
 
             rcl_publisher_t& publisher = *(finditr->second.publisher_ptr);
-            bool use_serialized = finditr->second.use_serialized;
+            bool useSerialized = finditr->second.use_serialized;
 
-            if (use_serialized || (msg_wrapper.msg_ptr == nullptr && !msg_wrapper.serialization_cache.empty()))
+            if (useSerialized || (msgWrapper.msg_ptr == nullptr && !msgWrapper.serialization_cache.empty()))
                 [[unlikely]] {
-                std::string_view serialization_type = msg_wrapper.ctx_ref.GetSerializationType();
-                if (serialization_type.empty()) {
-                    serialization_type = info.msg_type_support_ref.DefaultSerializationType();
+                std::string_view serializationType = msgWrapper.ctx_ref.GetSerializationType();
+                if (serializationType.empty()) {
+                    serializationType = info.msg_type_support_ref.DefaultSerializationType();
                 }
 
-                auto buffer_array_view_ptr =
-                    ibmw::runtime::core::transport::SerializeMsgWithCache(msg_wrapper, serialization_type);
-                MW_REQUIRE(buffer_array_view_ptr,
+                auto bufferArrayViewPtr =
+                    ibmw::runtime::core::transport::SerializeMsgWithCache(msgWrapper, serializationType);
+                MW_REQUIRE(bufferArrayViewPtr,
                            "Msg serialization failed, serialization_type {}, pkg_path: {}, module_name: {}, "
                            "topic_name: {}, msg_type: {}",
-                           serialization_type, info.pkg_path, info.module_name, info.topic_name, info.msg_type);
+                           serializationType, info.pkg_path, info.module_name, info.topic_name, info.msg_type);
 
-                const auto* buffer_array_data = buffer_array_view_ptr->Data();
-                const size_t buffer_array_len = buffer_array_view_ptr->Size();
+                const auto* bufferArrayData = bufferArrayViewPtr->Data();
+                const size_t bufferArrayLen = bufferArrayViewPtr->Size();
 
-                rcl_serialized_message_t rcl_ser = rmw_get_zero_initialized_serialized_message();
-                rcl_ser.buffer = static_cast<uint8_t*>(const_cast<void*>(buffer_array_data[buffer_array_len - 1].data));
-                rcl_ser.buffer_length = buffer_array_data[buffer_array_len - 1].len;
-                rcl_ser.buffer_capacity = buffer_array_data[buffer_array_len - 1].len;
+                rcl_serialized_message_t rclSer = rmw_get_zero_initialized_serialized_message();
+                rclSer.buffer = static_cast<uint8_t*>(const_cast<void*>(bufferArrayData[bufferArrayLen - 1].data));
+                rclSer.buffer_length = bufferArrayData[bufferArrayLen - 1].len;
+                rclSer.buffer_capacity = bufferArrayData[bufferArrayLen - 1].len;
 
-                rcl_ret_t ret = rcl_publish_serialized_message(&publisher, &rcl_ser, nullptr);
+                rcl_ret_t ret = rcl_publish_serialized_message(&publisher, &rclSer, nullptr);
                 if (ret != RMW_RET_OK) {
                     MW_WARN(
                         "Publish serialized msg type '{}' failed in ros2 transport driver, topic '{}', module '{}', "
@@ -739,8 +737,8 @@ void Ros2TransportDriver::Send(runtime::core::transport::MessageFrame& msg_wrapp
                 return;
             }
 
-            ibmw::runtime::core::transport::CheckMsg(msg_wrapper);
-            rcl_ret_t ret = rcl_publish(&publisher, msg_wrapper.msg_ptr, nullptr);
+            ibmw::runtime::core::transport::CheckMsg(msgWrapper);
+            rcl_ret_t ret = rcl_publish(&publisher, msgWrapper.msg_ptr, nullptr);
             if (ret != RMW_RET_OK) {
                 MW_WARN(
                     "Publish msg type '{}' failed in ros2 transport driver, topic '{}', module '{}', lib path '{}', "
@@ -751,104 +749,103 @@ void Ros2TransportDriver::Send(runtime::core::transport::MessageFrame& msg_wrapp
             return;
         }
 
-        std::string real_ros2_topic_name = info.topic_name + "/" + Ros2NameEncode(info.msg_type);
+        std::string realRos2TopicName = info.topic_name + "/" + Ros2NameEncode(info.msg_type);
 
-        auto finditr = publisher_map_.find(real_ros2_topic_name);
+        auto finditr = publisher_map_.find(realRos2TopicName);
         MW_REQUIRE(
             finditr != publisher_map_.end(),
             "Publish msg type '{}' unregistered in ros2 transport driver, topic '{}', module '{}', lib path '{}'",
             info.msg_type, info.topic_name, info.module_name, info.pkg_path);
 
-        auto ros2_publisher_ptr = finditr->second;
+        auto ros2PublisherPtr = finditr->second;
 
-        auto publish_type_support_ref = info.msg_type_support_ref;
+        auto publishTypeSupportRef = info.msg_type_support_ref;
 
-        std::string_view serialization_type = msg_wrapper.ctx_ref.GetSerializationType();
-        if (serialization_type.empty()) {
-            serialization_type = publish_type_support_ref.DefaultSerializationType();
+        std::string_view serializationType = msgWrapper.ctx_ref.GetSerializationType();
+        if (serializationType.empty()) {
+            serializationType = publishTypeSupportRef.DefaultSerializationType();
         }
 
-        auto buffer_array_view_ptr =
-            ibmw::runtime::core::transport::SerializeMsgWithCache(msg_wrapper, serialization_type);
-        MW_REQUIRE(buffer_array_view_ptr,
+        auto bufferArrayViewPtr = ibmw::runtime::core::transport::SerializeMsgWithCache(msgWrapper, serializationType);
+        MW_REQUIRE(bufferArrayViewPtr,
                    "Msg serialization failed, serialization_type {}, pkg_path: {}, module_name: {}, topic_name: {}, "
                    "msg_type: {}",
-                   serialization_type, info.pkg_path, info.module_name, info.topic_name, info.msg_type);
+                   serializationType, info.pkg_path, info.module_name, info.topic_name, info.msg_type);
 
-        const auto* buffer_array_data = buffer_array_view_ptr->Data();
-        const size_t buffer_array_len = buffer_array_view_ptr->Size();
-        size_t msg_size = buffer_array_view_ptr->BufferSize();
+        const auto* bufferArrayData = bufferArrayViewPtr->Data();
+        const size_t bufferArrayLen = bufferArrayViewPtr->Size();
+        size_t msgSize = bufferArrayViewPtr->BufferSize();
 
-        ros2_ext_proto::msg::RosMsgWrapper wrapper_msg;
-        wrapper_msg.serialization_type = serialization_type;
+        ros2_ext_proto::msg::RosMsgWrapper wrapperMsg;
+        wrapperMsg.serialization_type = serializationType;
 
-        auto [meta_key_vals_array, meta_key_vals_array_len] = msg_wrapper.ctx_ref.GetMetaKeyValsArray();
-        wrapper_msg.context.reserve(meta_key_vals_array_len);
-        for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {
-            wrapper_msg.context.emplace_back(ibmw::util::ToStdStringView(meta_key_vals_array[ii]));
+        auto [metaKeyValsArray, metaKeyValsArrayLen] = msgWrapper.ctx_ref.GetMetaKeyValsArray();
+        wrapperMsg.context.reserve(metaKeyValsArrayLen);
+        for (size_t ii = 0; ii < metaKeyValsArrayLen; ++ii) {
+            wrapperMsg.context.emplace_back(ibmw::util::ToStdStringView(metaKeyValsArray[ii]));
         }
 
-        wrapper_msg.data.resize(msg_size);
+        wrapperMsg.data.resize(msgSize);
 
-        auto* cur_pos = wrapper_msg.data.data();
-        for (size_t ii = 0; ii < buffer_array_len; ++ii) {
-            memcpy(cur_pos, buffer_array_data[ii].data, buffer_array_data[ii].len);
-            cur_pos += buffer_array_data[ii].len;
+        auto* curPos = wrapperMsg.data.data();
+        for (size_t ii = 0; ii < bufferArrayLen; ++ii) {
+            memcpy(curPos, bufferArrayData[ii].data, bufferArrayData[ii].len);
+            curPos += bufferArrayData[ii].len;
         }
 
-        ros2_publisher_ptr->publish(wrapper_msg);
+        ros2PublisherPtr->publish(wrapperMsg);
     } catch (const std::exception& e) {
         MW_ERROR("{}", e.what());
     }
 }
 
-rclcpp::QoS Ros2TransportDriver::GetQos(const Options::QosOptions& qos_option)
+rclcpp::QoS Ros2TransportDriver::GetQos(const Options::QosOptions& qosOption)
 {
-    rclcpp::QoS qos(qos_option.depth);
+    rclcpp::QoS qos(qosOption.depth);
 
-    if (qos_option.history == "keep_last") {
-        qos.keep_last(qos_option.depth);
-    } else if (qos_option.history == "keep_all") {
+    if (qosOption.history == "keep_last") {
+        qos.keep_last(qosOption.depth);
+    } else if (qosOption.history == "keep_all") {
         qos.history(rclcpp::HistoryPolicy::KeepAll);
     } else {
         qos.history(rclcpp::HistoryPolicy::SystemDefault);
     }
 
-    if (qos_option.reliability == "reliable") {
+    if (qosOption.reliability == "reliable") {
         qos.reliability(rclcpp::ReliabilityPolicy::Reliable);
-    } else if (qos_option.reliability == "best_effort") {
+    } else if (qosOption.reliability == "best_effort") {
         qos.reliability(rclcpp::ReliabilityPolicy::BestEffort);
     } else {
         qos.reliability(rclcpp::ReliabilityPolicy::SystemDefault);
     }
 
-    if (qos_option.durability == "volatile") {
+    if (qosOption.durability == "volatile") {
         qos.durability(rclcpp::DurabilityPolicy::Volatile);
-    } else if (qos_option.durability == "transient_local") {
+    } else if (qosOption.durability == "transient_local") {
         qos.durability(rclcpp::DurabilityPolicy::TransientLocal);
     } else {
         qos.durability(rclcpp::DurabilityPolicy::SystemDefault);
     }
 
-    if (qos_option.liveliness == "automatic") {
+    if (qosOption.liveliness == "automatic") {
         qos.liveliness(rclcpp::LivelinessPolicy::Automatic);
-    } else if (qos_option.liveliness == "manual_by_topic") {
+    } else if (qosOption.liveliness == "manual_by_topic") {
         qos.liveliness(rclcpp::LivelinessPolicy::ManualByTopic);
     } else {
         qos.liveliness(rclcpp::LivelinessPolicy::SystemDefault);
     }
 
-    if (qos_option.deadline != -1) {
-        qos.deadline(rclcpp::Duration::from_nanoseconds(qos_option.deadline * NS_PER_MS));
+    if (qosOption.deadline != -1) {
+        qos.deadline(rclcpp::Duration::from_nanoseconds(qosOption.deadline * NS_PER_MS));
     }
 
-    if (qos_option.lifespan != -1) {
-        qos.lifespan(rclcpp::Duration::from_nanoseconds(qos_option.lifespan * NS_PER_MS));
+    if (qosOption.lifespan != -1) {
+        qos.lifespan(rclcpp::Duration::from_nanoseconds(qosOption.lifespan * NS_PER_MS));
     }
 
-    if (qos_option.liveliness_lease_duration != -1) {
+    if (qosOption.liveliness_lease_duration != -1) {
         qos.liveliness_lease_duration(
-            rclcpp::Duration::from_nanoseconds(qos_option.liveliness_lease_duration * NS_PER_MS));
+            rclcpp::Duration::from_nanoseconds(qosOption.liveliness_lease_duration * NS_PER_MS));
     }
     return qos;
 }

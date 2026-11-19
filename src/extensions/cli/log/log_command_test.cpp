@@ -58,9 +58,9 @@ TEST(LogCommandTest, HelpUsesModuleArgumentsAndServiceBackends)
 
 TEST(LogCommandTest, InvalidCallsFailBeforeLoadingOrContactingABackend)
 {
-    const auto no_backend = Invoke({"list"});
-    EXPECT_NE(no_backend.error.find("exactly one backend"), std::string::npos);
-    EXPECT_EQ(no_backend.error.find("--ros2"), std::string::npos);
+    const auto noBackend = Invoke({"list"});
+    EXPECT_NE(noBackend.error.find("exactly one backend"), std::string::npos);
+    EXPECT_EQ(noBackend.error.find("--ros2"), std::string::npos);
     for (const auto& args : std::vector<std::vector<std::string>>{{"set", "car"},
                                                                   {"set", "car", "INFO", "extra", "--dds"},
                                                                   {"list", "car", "extra", "--dds"},

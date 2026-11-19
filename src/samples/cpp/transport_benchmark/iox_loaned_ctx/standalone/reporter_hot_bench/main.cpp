@@ -101,13 +101,13 @@ __attribute__((noinline)) void NoopAdd(void* owner, ibmw_reporter_slot_v1* slot,
     asm volatile("" : : "r"(owner), "r"(slot), "r"(value) : "memory");
 }
 
-__attribute__((noinline)) void RunControl(Control control, const ibmw_reporter_v1* real_api,
+__attribute__((noinline)) void RunControl(Control control, const ibmw_reporter_v1* realApi,
                                           const std::array<ibmw_reporter_slot_v1*, ATOMIC_SLOT_COUNT>& slots,
                                           uint64_t count)
 {
-    static const ibmw_reporter_v1 noop_api{
+    static const ibmw_reporter_v1 noopApi{
         IBMW_REPORTER_ABI_VERSION_V1, sizeof(ibmw_reporter_v1), nullptr, nullptr, &NoopAdd, {0}, nullptr};
-    auto* noop_slot = reinterpret_cast<ibmw_reporter_slot_v1*>(const_cast<int*>(&kMetricsOwner));
+    auto* noopSlot = reinterpret_cast<ibmw_reporter_slot_v1*>(const_cast<int*>(&kMetricsOwner));
     for (uint64_t i = 0; i < count; ++i) {
         switch (control) {
             case Control::kEmpty:
@@ -129,14 +129,14 @@ __attribute__((noinline)) void RunControl(Control control, const ibmw_reporter_v
                 break;
             }
             case Control::kNoopAbi: {
-                const ibmw_reporter_v1* api = Opaque(&noop_api);
-                api->add(api->owner, noop_slot, 1);
-                api->add(api->owner, noop_slot, 1);
-                api->add(api->owner, noop_slot, 1);
+                const ibmw_reporter_v1* api = Opaque(&noopApi);
+                api->add(api->owner, noopSlot, 1);
+                api->add(api->owner, noopSlot, 1);
+                api->add(api->owner, noopSlot, 1);
                 break;
             }
             case Control::kAtomic: {
-                const ibmw_reporter_v1* api = Opaque(real_api);
+                const ibmw_reporter_v1* api = Opaque(realApi);
                 api->add(api->owner, slots[0], 1);
                 api->add(api->owner, slots[1], 1);
                 api->add(api->owner, slots.back(), 1);
@@ -180,24 +180,24 @@ bool ParseControls(std::string_view text, std::array<Control, CONTROL_LANE_COUNT
 
 int main(int argc, char** argv)
 {
-    const bool controls_mode = argc == CONTROLS_MODE_ARGC && std::strcmp(argv[1], "--controls") == 0;
-    if (argc != 1 && !controls_mode) {
+    const bool controlsMode = argc == CONTROLS_MODE_ARGC && std::strcmp(argv[1], "--controls") == 0;
+    if (argc != 1 && !controlsMode) {
         std::cerr << "usage: " << argv[0] << " [--controls empty,null,noop_abi,atomic]\n";
         return 1;
     }
     std::array<Control, CONTROL_LANE_COUNT> controls{};
-    std::array<std::string_view, CONTROL_LANE_COUNT> control_names{};
-    if (controls_mode && !ParseControls(argv[CONTROLS_VALUE_ARG], &controls, &control_names)) {
+    std::array<std::string_view, CONTROL_LANE_COUNT> controlNames{};
+    if (controlsMode && !ParseControls(argv[CONTROLS_VALUE_ARG], &controls, &controlNames)) {
         std::cerr << "--controls requires exactly one permutation of "
                      "empty,null,noop_abi,atomic\n";
         return 1;
     }
     // The slot kind names the gate this run belongs to; the hook itself is the
     // same ABI call for every transport.
-    std::string_view hot_kind = "direct_iceoryx_loan";
-    if (const char* requested_kind = std::getenv("IBMW_REPORTER_HOT_KIND")) {
-        hot_kind = requested_kind;
-        if (hot_kind != "direct_iceoryx_loan" && hot_kind != "direct_shm_loan") {
+    std::string_view hotKind = "direct_iceoryx_loan";
+    if (const char* requestedKind = std::getenv("IBMW_REPORTER_HOT_KIND")) {
+        hotKind = requestedKind;
+        if (hotKind != "direct_iceoryx_loan" && hotKind != "direct_shm_loan") {
             std::cerr << "IBMW_REPORTER_HOT_KIND must be direct_iceoryx_loan or "
                          "direct_shm_loan\n";
             return 1;
@@ -207,8 +207,8 @@ int main(int argc, char** argv)
     auto& metrics = ibmw::runtime::core::observability::CoreMetricsController();
     metrics.Initialize(&kMetricsOwner);
     const char* mode = std::getenv("IBMW_CORE_METRICS");
-    const bool counters_requested = mode != nullptr && std::string_view(mode) == "counters";
-    if (metrics.Enabled() != counters_requested) {
+    const bool countersRequested = mode != nullptr && std::string_view(mode) == "counters";
+    if (metrics.Enabled() != countersRequested) {
         std::cerr << "Core Metrics initialization did not select the requested mode\n";
         return EXIT_CODE_METRICS_MODE_MISMATCH;
     }
@@ -217,33 +217,33 @@ int main(int argc, char** argv)
     // bound; an off/null run is the compile-out baseline, not instrumentation.
     const ibmw_reporter_v1* api = ibmw_reporter_query_v1();
 #ifdef IBMW_ENABLE_CORE_METRICS
-    if ((api != nullptr) != counters_requested) {
+    if ((api != nullptr) != countersRequested) {
         std::cerr << "Reporter binding does not match the Core Metrics mode\n";
         metrics.FinalizeSnapshot(&kMetricsOwner);
         return EXIT_CODE_PRECONDITION_FAILED;
     }
 #endif
-    if (controls_mode) {
+    if (controlsMode) {
 #ifndef IBMW_ENABLE_CORE_METRICS
         std::cerr << "controls mode requires instrumented Core Metrics\n";
         return EXIT_CODE_PRECONDITION_FAILED;
 #else
-        if (!counters_requested || api == nullptr) {
+        if (!countersRequested || api == nullptr) {
             std::cerr << "controls mode requires IBMW_CORE_METRICS=counters and a "
                          "real Reporter binding\n";
             metrics.FinalizeSnapshot(&kMetricsOwner);
             return EXIT_CODE_PRECONDITION_FAILED;
         }
         std::array<ibmw_reporter_slot_v1*, ATOMIC_SLOT_COUNT> slots{};
-        constexpr std::array<const char*, ATOMIC_SLOT_COUNT> metric_names{"micro_atomic_0", "micro_atomic_1",
-                                                                          "micro_atomic_2"};
+        constexpr std::array<const char*, ATOMIC_SLOT_COUNT> metricNames{"micro_atomic_0", "micro_atomic_1",
+                                                                         "micro_atomic_2"};
         static constexpr char kind[] = "reporter_micro_control";
         for (size_t i = 0; i < slots.size(); ++i) {
             ibmw_reporter_slot_descriptor_v1 descriptor{};
             descriptor.abi_version = IBMW_REPORTER_ABI_VERSION_V1;
             descriptor.struct_size = sizeof(descriptor);
             descriptor.kind = {kind, sizeof(kind) - 1};
-            descriptor.metric = {metric_names[i], std::strlen(metric_names[i])};
+            descriptor.metric = {metricNames[i], std::strlen(metricNames[i])};
             slots[i] = api->register_slot(api->owner, &descriptor);
             if (slots[i] == nullptr) {
                 std::cerr << "Reporter control slot registration failed\n";
@@ -256,44 +256,44 @@ int main(int argc, char** argv)
         for (size_t position = 0; position < controls.size(); ++position) {
             const Control lane = controls[position];
             RunControl(lane, api, slots, kWarmup);
-            const uint64_t start_ns = MonotonicNowNs();
+            const uint64_t startNs = MonotonicNowNs();
             RunControl(lane, api, slots, kMeasured);
-            const uint64_t elapsed_ns = MonotonicNowNs() - start_ns;
+            const uint64_t elapsedNs = MonotonicNowNs() - startNs;
             const size_t index = static_cast<size_t>(lane);
-            results[index] = {elapsed_ns, static_cast<double>(elapsed_ns) / kMeasured};
+            results[index] = {elapsedNs, static_cast<double>(elapsedNs) / kMeasured};
         }
-        const uint64_t expected_atomic = ATOMIC_SLOT_COUNT * (kWarmup + kMeasured);
-        uint64_t observed_atomic = 0;
+        const uint64_t expectedAtomic = ATOMIC_SLOT_COUNT * (kWarmup + kMeasured);
+        uint64_t observedAtomic = 0;
         for (ibmw_reporter_slot_v1* slot : slots) {
-            const auto* reporter_slot =
+            const auto* reporterSlot =
                 reinterpret_cast<const ibmw::runtime::core::observability::Registry::ReporterSlot*>(slot);
-            observed_atomic += metrics.registry().ReporterValueForTesting(reporter_slot);
+            observedAtomic += metrics.registry().ReporterValueForTesting(reporterSlot);
         }
-        const bool conservation_valid = observed_atomic == expected_atomic;
-        const bool controls_snapshot_valid = metrics.FinalizeSnapshot(&kMetricsOwner);
-        if (!controls_snapshot_valid) {
+        const bool conservationValid = observedAtomic == expectedAtomic;
+        const bool controlsSnapshotValid = metrics.FinalizeSnapshot(&kMetricsOwner);
+        if (!controlsSnapshotValid) {
             std::cerr << "Core Metrics final snapshot failed\n";
             return EXIT_CODE_SNAPSHOT_FAILED;
         }
         std::cout << std::setprecision(std::numeric_limits<double>::max_digits10) << "{\"order\":[";
-        for (size_t i = 0; i < control_names.size(); ++i) {
+        for (size_t i = 0; i < controlNames.size(); ++i) {
             if (i != 0) {
                 std::cout << ',';
             }
-            std::cout << '\"' << control_names[i] << '\"';
+            std::cout << '\"' << controlNames[i] << '\"';
         }
         std::cout << "],\"iterations\":" << kMeasured << ",\"warmup\":" << kWarmup << ",\"lanes\":{";
-        constexpr std::array<std::string_view, CONTROL_LANE_COUNT> lane_names{"empty", "null", "noop_abi", "atomic"};
-        for (size_t i = 0; i < lane_names.size(); ++i) {
+        constexpr std::array<std::string_view, CONTROL_LANE_COUNT> laneNames{"empty", "null", "noop_abi", "atomic"};
+        for (size_t i = 0; i < laneNames.size(); ++i) {
             if (i != 0) {
                 std::cout << ',';
             }
-            std::cout << '\"' << lane_names[i] << "\":{\"elapsed_ns\":" << results[i].elapsed_ns
+            std::cout << '\"' << laneNames[i] << "\":{\"elapsed_ns\":" << results[i].elapsed_ns
                       << ",\"ns_per_message\":" << results[i].ns_per_message << '}';
         }
-        std::cout << "},\"atomic\":{\"expected_count\":" << expected_atomic << ",\"observed_count\":" << observed_atomic
-                  << "},\"conservation_valid\":" << (conservation_valid ? "true" : "false") << "}\n";
-        return conservation_valid ? 0 : EXIT_CODE_CONSERVATION_FAILED;
+        std::cout << "},\"atomic\":{\"expected_count\":" << expectedAtomic << ",\"observed_count\":" << observedAtomic
+                  << "},\"conservation_valid\":" << (conservationValid ? "true" : "false") << "}\n";
+        return conservationValid ? 0 : EXIT_CODE_CONSERVATION_FAILED;
 #endif
     }
     ibmw_reporter_slot_v1* slot = nullptr;
@@ -302,7 +302,7 @@ int main(int argc, char** argv)
         ibmw_reporter_slot_descriptor_v1 d{};
         d.abi_version = IBMW_REPORTER_ABI_VERSION_V1;
         d.struct_size = sizeof(d);
-        d.kind = {hot_kind.data(), hot_kind.size()};
+        d.kind = {hotKind.data(), hotKind.size()};
         d.metric = {metric, sizeof(metric) - 1};
         slot = api->register_slot(api->owner, &d);
         if (slot == nullptr) {

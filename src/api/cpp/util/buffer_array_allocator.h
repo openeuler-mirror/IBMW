@@ -25,45 +25,45 @@ namespace ibmw::util {
 
 class SimpleBufferArrayAllocator {
 public:
-    static bool Reserve(ibmw_buffer_array_t* buffer_array, size_t new_cap)
+    static bool Reserve(ibmw_buffer_array_t* bufferArray, size_t newCap)
     {
         // C ABI contract: never shrink, and leave the array unchanged on failure.
-        if (new_cap <= buffer_array->capacity) {
+        if (newCap <= bufferArray->capacity) {
             return true;
         }
-        if (new_cap > SIZE_MAX / sizeof(ibmw_buffer_t)) [[unlikely]] {
+        if (newCap > SIZE_MAX / sizeof(ibmw_buffer_t)) [[unlikely]] {
             return false;
         }
 
-        ibmw_buffer_t* new_data;
+        ibmw_buffer_t* newData;
         try {
-            new_data = new ibmw_buffer_t[new_cap];
+            newData = new ibmw_buffer_t[newCap];
         } catch (...) {
             return false;
         }
 
-        ibmw_buffer_t* cur_data = buffer_array->data;
-        if (cur_data) {
-            memcpy(new_data, cur_data, buffer_array->len * sizeof(ibmw_buffer_t));
-            delete[] cur_data;
+        ibmw_buffer_t* curData = bufferArray->data;
+        if (curData) {
+            memcpy(newData, curData, bufferArray->len * sizeof(ibmw_buffer_t));
+            delete[] curData;
         }
 
-        buffer_array->data = new_data;
-        buffer_array->capacity = new_cap;
+        bufferArray->data = newData;
+        bufferArray->capacity = newCap;
         return true;
     }
 
-    static ibmw_buffer_t Allocate(ibmw_buffer_array_t* buffer_array, size_t size)
+    static ibmw_buffer_t Allocate(ibmw_buffer_array_t* bufferArray, size_t size)
     {
         // Grow the array before allocating the payload so a failed grow cannot leak it.
-        if (buffer_array->capacity <= buffer_array->len) [[unlikely]] {
+        if (bufferArray->capacity <= bufferArray->len) [[unlikely]] {
             static constexpr size_t kInitCapacitySize = 2;
-            if (buffer_array->capacity > SIZE_MAX / 2) [[unlikely]] {
+            if (bufferArray->capacity > SIZE_MAX / 2) [[unlikely]] {
                 return ibmw_buffer_t{nullptr, 0};
             }
-            size_t new_capacity =
-                (buffer_array->capacity < kInitCapacitySize) ? kInitCapacitySize : (buffer_array->capacity << 1);
-            if (!Reserve(buffer_array, new_capacity)) [[unlikely]] {
+            size_t newCapacity =
+                (bufferArray->capacity < kInitCapacitySize) ? kInitCapacitySize : (bufferArray->capacity << 1);
+            if (!Reserve(bufferArray, newCapacity)) [[unlikely]] {
                 return ibmw_buffer_t{nullptr, 0};
             }
         }
@@ -73,37 +73,37 @@ public:
             return ibmw_buffer_t{nullptr, 0};
         }
 
-        return (buffer_array->data[buffer_array->len++] = ibmw_buffer_t{data, size});
+        return (bufferArray->data[bufferArray->len++] = ibmw_buffer_t{data, size});
     }
 
-    static void Release(ibmw_buffer_array_t* buffer_array)
+    static void Release(ibmw_buffer_array_t* bufferArray)
     {
-        for (size_t ii = 0; ii < buffer_array->len; ++ii) {
-            std::free(buffer_array->data[ii].data);
-            buffer_array->data[ii].data = nullptr;
-            buffer_array->data[ii].len = 0;
+        for (size_t ii = 0; ii < bufferArray->len; ++ii) {
+            std::free(bufferArray->data[ii].data);
+            bufferArray->data[ii].data = nullptr;
+            bufferArray->data[ii].len = 0;
         }
 
-        if (buffer_array->data) {
-            delete[] buffer_array->data;
-            buffer_array->data = nullptr;
-            buffer_array->len = 0;
-            buffer_array->capacity = 0;
+        if (bufferArray->data) {
+            delete[] bufferArray->data;
+            bufferArray->data = nullptr;
+            bufferArray->len = 0;
+            bufferArray->capacity = 0;
         }
     }
 
     static const ibmw_buffer_array_allocator_t* NativeHandle()
     {
         static constexpr ibmw_buffer_array_allocator_t kSimpleBufferArrayAllocator{
-            .reserve = [](void* ctx, ibmw_buffer_array_t* buffer_array, size_t new_cap) -> bool {
-                return Reserve(buffer_array, new_cap); //
+            .reserve = [](void* ctx, ibmw_buffer_array_t* bufferArray, size_t newCap) -> bool {
+                return Reserve(bufferArray, newCap); //
             },
-            .allocate = [](void* ctx, ibmw_buffer_array_t* buffer_array, size_t size) -> ibmw_buffer_t {
-                return Allocate(buffer_array, size);
+            .allocate = [](void* ctx, ibmw_buffer_array_t* bufferArray, size_t size) -> ibmw_buffer_t {
+                return Allocate(bufferArray, size);
             },
             .release =
-                [](void* ctx, ibmw_buffer_array_t* buffer_array) {
-                    Release(buffer_array); //
+                [](void* ctx, ibmw_buffer_array_t* bufferArray) {
+                    Release(bufferArray); //
                 },
             .ctx = nullptr};
 
@@ -123,32 +123,32 @@ public:
 
     const ibmw_buffer_array_allocator_t* NativeHandle() const { return &base_; }
 
-    static bool Reserve(ibmw_buffer_array_t* buffer_array, size_t new_cap)
+    static bool Reserve(ibmw_buffer_array_t* bufferArray, size_t newCap)
     {
         // C ABI contract: never shrink, and leave the array unchanged on failure.
-        if (new_cap <= buffer_array->capacity) {
+        if (newCap <= bufferArray->capacity) {
             return true;
         }
-        if (new_cap > SIZE_MAX / sizeof(ibmw_buffer_t)) [[unlikely]] {
+        if (newCap > SIZE_MAX / sizeof(ibmw_buffer_t)) [[unlikely]] {
             return false;
         }
 
-        ibmw_buffer_t* cur_data = buffer_array->data;
+        ibmw_buffer_t* curData = bufferArray->data;
         try {
-            buffer_array->data = new ibmw_buffer_t[new_cap];
+            bufferArray->data = new ibmw_buffer_t[newCap];
         } catch (...) {
             return false;
         }
-        buffer_array->capacity = new_cap;
+        bufferArray->capacity = newCap;
 
-        if (cur_data) {
-            memcpy(buffer_array->data, cur_data, buffer_array->len * sizeof(ibmw_buffer_t));
-            delete[] cur_data;
+        if (curData) {
+            memcpy(bufferArray->data, curData, bufferArray->len * sizeof(ibmw_buffer_t));
+            delete[] curData;
         }
         return true;
     }
 
-    ibmw_buffer_t Allocate(ibmw_buffer_array_t* buffer_array, size_t size)
+    ibmw_buffer_t Allocate(ibmw_buffer_array_t* bufferArray, size_t size)
     {
         if (out_of_memory_) [[unlikely]] {
             return ibmw_buffer_t{nullptr, 0};
@@ -163,14 +163,14 @@ public:
         }
 
         // Grow the array before taking the bytes so a failed grow consumes nothing.
-        if (buffer_array->capacity <= buffer_array->len) [[unlikely]] {
+        if (bufferArray->capacity <= bufferArray->len) [[unlikely]] {
             static constexpr size_t kInitCapacitySize = 2;
-            if (buffer_array->capacity > SIZE_MAX / 2) [[unlikely]] {
+            if (bufferArray->capacity > SIZE_MAX / 2) [[unlikely]] {
                 return ibmw_buffer_t{nullptr, 0};
             }
-            size_t new_capacity =
-                (buffer_array->capacity < kInitCapacitySize) ? kInitCapacitySize : (buffer_array->capacity << 1);
-            if (!Reserve(buffer_array, new_capacity)) [[unlikely]] {
+            size_t newCapacity =
+                (bufferArray->capacity < kInitCapacitySize) ? kInitCapacitySize : (bufferArray->capacity << 1);
+            if (!Reserve(bufferArray, newCapacity)) [[unlikely]] {
                 return ibmw_buffer_t{nullptr, 0};
             }
         }
@@ -179,21 +179,21 @@ public:
         // region as one packet (see the iceoryx transport driver).
         void* data = cur_ptr_;
         cur_ptr_ = static_cast<char*>(cur_ptr_) + size;
-        return (buffer_array->data[buffer_array->len++] = ibmw_buffer_t{data, size});
+        return (bufferArray->data[bufferArray->len++] = ibmw_buffer_t{data, size});
     }
 
-    static void Release(ibmw_buffer_array_t* buffer_array)
+    static void Release(ibmw_buffer_array_t* bufferArray)
     {
-        for (size_t ii = 0; ii < buffer_array->len; ++ii) {
-            buffer_array->data[ii].data = nullptr;
-            buffer_array->data[ii].len = 0;
+        for (size_t ii = 0; ii < bufferArray->len; ++ii) {
+            bufferArray->data[ii].data = nullptr;
+            bufferArray->data[ii].len = 0;
         }
 
-        if (buffer_array->data) {
-            delete[] buffer_array->data;
-            buffer_array->data = nullptr;
-            buffer_array->len = 0;
-            buffer_array->capacity = 0;
+        if (bufferArray->data) {
+            delete[] bufferArray->data;
+            bufferArray->data = nullptr;
+            bufferArray->len = 0;
+            bufferArray->capacity = 0;
         }
     }
 
@@ -202,15 +202,15 @@ public:
     static ibmw_buffer_array_allocator_t GenBase(void* ctx)
     {
         return ibmw_buffer_array_allocator_t{
-            .reserve = [](void* ctx, ibmw_buffer_array_t* buffer_array, size_t new_cap) -> bool {
-                return Reserve(buffer_array, new_cap); //
+            .reserve = [](void* ctx, ibmw_buffer_array_t* bufferArray, size_t newCap) -> bool {
+                return Reserve(bufferArray, newCap); //
             },
-            .allocate = [](void* ctx, ibmw_buffer_array_t* buffer_array, size_t size) -> ibmw_buffer_t {
-                return static_cast<FlatBufferArrayAllocator*>(ctx)->Allocate(buffer_array, size);
+            .allocate = [](void* ctx, ibmw_buffer_array_t* bufferArray, size_t size) -> ibmw_buffer_t {
+                return static_cast<FlatBufferArrayAllocator*>(ctx)->Allocate(bufferArray, size);
             },
             .release =
-                [](void* ctx, ibmw_buffer_array_t* buffer_array) {
-                    Release(buffer_array); //
+                [](void* ctx, ibmw_buffer_array_t* bufferArray) {
+                    Release(bufferArray); //
                 },
             .ctx = ctx};
     }

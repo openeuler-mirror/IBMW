@@ -146,7 +146,7 @@ public:
     void AddSendAttempt(std::string_view, std::string_view, std::string_view);
     void AddSendReturned(std::string_view, std::string_view, std::string_view);
     std::string SnapshotJsonl() const;
-    std::string ReporterSnapshotJsonl(uint64_t first_sequence = 1) const;
+    std::string ReporterSnapshotJsonl(uint64_t firstSequence = 1) const;
     size_t StorageSizeForTesting() const;
     LogicalSlot* RegisterLogicalSlot(std::string_view topic, std::string_view type, std::string_view pkg = {},
                                      std::string_view module = {});
@@ -171,7 +171,7 @@ public:
     bool WriteSnapshot(const std::string& directory) const;
 
 private:
-    std::string SerializeJsonl(bool include_core, bool include_reporter, uint64_t first_sequence) const;
+    std::string SerializeJsonl(bool includeCore, bool includeReporter, uint64_t firstSequence) const;
     mutable std::mutex mutex_;
     std::vector<LogicalSlot*> logical_slots_;
     std::vector<DriverSlot*> driver_slots_;
@@ -291,7 +291,7 @@ public:
     size_t StorageSizeForTesting() const;
     bool Register(const void*, const transport::SendTypeWrapper*, std::string_view pkg, std::string_view module,
                   std::string_view topic, std::string_view type, const std::vector<transport::TransportDriver*>&,
-                  MetricsEntry** cached_entry = nullptr);
+                  MetricsEntry** cachedEntry = nullptr);
     MetricsEntry* Find(const void*, const transport::SendTypeWrapper*) noexcept;
     MetricsEntry* Find(const void*, std::string_view pkg, std::string_view module, std::string_view topic,
                        std::string_view type) noexcept;
@@ -300,7 +300,7 @@ public:
     Registry::DriverSlot* FindLoanDriver(const CachedMetricsGate&, const transport::TransportDriver*) noexcept;
     void CacheLoanDriverSlots(const void* dispatcher, const std::vector<transport::TransportDriver*>&);
     bool RegisterPod(const void* dispatcher, const void* registration, std::string_view topic, std::string_view type,
-                     const transport::TransportDriver*, PodMetricsEntry** cached_entry = nullptr);
+                     const transport::TransportDriver*, PodMetricsEntry** cachedEntry = nullptr);
     Registry::ReporterSlot* RegisterReporterSlot(const ibmw_reporter_slot_descriptor_v1* descriptor) noexcept;
     bool PrepareReporterBatch(const ibmw_reporter_slot_descriptor_v1* descriptors, size_t count,
                               ibmw_reporter_slot_v1** slots, ibmw_reporter_batch_transaction_v1** transaction) noexcept;
@@ -310,7 +310,7 @@ public:
     PodMetricsEntry* FindPod(const void* dispatcher, const void* registration) noexcept;
     std::shared_ptr<Registry::LoanedReceiveSlot> RegisterLoanedReceive(
         const void* dispatcher, const void* registration, std::string_view topic, std::string_view type,
-        std::string_view driver, const std::shared_ptr<LoanedReceiveGate>& lifecycle_gate);
+        std::string_view driver, const std::shared_ptr<LoanedReceiveGate>& lifecycleGate);
     void UnregisterLoanedReceive(const void* dispatcher, const void* registration) noexcept;
     void DisableLoanedReceive(const void* dispatcher) noexcept;
     Registry& registry() noexcept { return runtime_.registry(); }

@@ -91,38 +91,38 @@ void PlainPublisherModule::PublishLoop()
     }
 
     while (running_) {
-        auto loaned_msg = loaned_publisher_->borrow_loaned_message();
+        auto loanedMsg = loaned_publisher_->borrow_loaned_message();
 
-        if (!loaned_msg.is_valid()) {
-            MW_ERROR("Failed to borrow loaned message: {}", loaned_msg.error_message());
+        if (!loanedMsg.is_valid()) {
+            MW_ERROR("Failed to borrow loaned message: {}", loanedMsg.error_message());
             std::this_thread::sleep_for(PUBLISH_PERIOD);
             continue;
         }
 
-        if (loaned_msg.is_zero_copy()) {
+        if (loanedMsg.is_zero_copy()) {
             zero_copy_count_++;
         } else {
             fallback_count_++;
         }
 
-        double expected_x = 1.0 + publish_count_ * 0.1;
-        double expected_y = 2.0 + publish_count_ * 0.2;
-        double expected_z = 3.0 + publish_count_ * 0.3;
+        double expectedX = 1.0 + publish_count_ * 0.1;
+        double expectedY = 2.0 + publish_count_ * 0.2;
+        double expectedZ = 3.0 + publish_count_ * 0.3;
 
-        loaned_msg->x = expected_x;
-        loaned_msg->y = expected_y;
-        loaned_msg->z = expected_z;
+        loanedMsg->x = expectedX;
+        loanedMsg->y = expectedY;
+        loanedMsg->z = expectedZ;
 
         if (publish_count_ % LOG_EVERY_NTH == 0) {
-            void* msg_ptr = loaned_msg.GetRawPointer();
+            void* msgPtr = loanedMsg.GetRawPointer();
             MW_INFO(
                 "[SEND] Point[{}] x={:.2f}, y={:.2f}, z={:.2f}, "
                 "is_zero_copy={}, is_plain={}, ptr={}",
-                publish_count_, expected_x, expected_y, expected_z, loaned_msg.is_zero_copy(),
-                loaned_msg.is_plain_type(), msg_ptr);
+                publish_count_, expectedX, expectedY, expectedZ, loanedMsg.is_zero_copy(), loanedMsg.is_plain_type(),
+                msgPtr);
         }
 
-        bool success = loaned_publisher_->publish(std::move(loaned_msg));
+        bool success = loaned_publisher_->publish(std::move(loanedMsg));
 
         if (success) {
             publish_count_++;
@@ -145,8 +145,8 @@ void PlainPublisherModule::PrintStatistics()
     MW_INFO("Fallback: {}", fallback_count_);
 
     if (driver_) {
-        std::string dds_topic = loaned_publisher_ ? loaned_publisher_->get_topic_name() : "";
-        const auto* stats = driver_->GetZeroCopyStats(dds_topic);
+        std::string ddsTopic = loaned_publisher_ ? loaned_publisher_->get_topic_name() : "";
+        const auto* stats = driver_->GetZeroCopyStats(ddsTopic);
         if (stats) {
             MW_INFO("Driver loan_success: {}", stats->loan_success.load());
             MW_INFO("Driver loan_failure: {}", stats->loan_failure.load());

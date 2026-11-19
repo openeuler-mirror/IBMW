@@ -70,8 +70,8 @@ inline bool StartDetached(Sender&& sender)
             delete p;
         }
     };
-    static std::unique_ptr<unifex::async_scope, AsyncScopeDeleter> scope_ptr{new unifex::async_scope()};
-    scope_ptr->spawn((Sender&&)sender);
+    static std::unique_ptr<unifex::async_scope, AsyncScopeDeleter> scopePtr{new unifex::async_scope()};
+    scopePtr->spawn((Sender&&)sender);
     return true;
 }
 

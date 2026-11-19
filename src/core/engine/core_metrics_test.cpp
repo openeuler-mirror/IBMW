@@ -110,10 +110,10 @@ public:
     void WaitDisabled() noexcept override
     {
         std::unique_lock lock(mutex_);
-        const size_t own_depth = CurrentDepth();
+        const size_t ownDepth = CurrentDepth();
         ++waiters_;
         waiter_entered_.notify_all();
-        drained_.wait(lock, [this, own_depth] { return active_ <= own_depth; });
+        drained_.wait(lock, [this, ownDepth] { return active_ <= ownDepth; });
         --waiters_;
     }
 
@@ -187,14 +187,14 @@ TEST_F(CoreMetrics, FreezeKeepsStableConcurrentSlots)
     ASSERT_NE(driver, nullptr);
     registry.Freeze();
     EXPECT_EQ(registry.RegisterLogicalSlot("later", "type"), nullptr);
-    constexpr int INCREMENTS_PER_THREAD = 1000;
+    constexpr int incrementsPerThread = 1000;
     std::thread a([&] {
-        for (int i = 0; i < INCREMENTS_PER_THREAD; ++i) {
+        for (int i = 0; i < incrementsPerThread; ++i) {
             registry.AddLogicalAttempt(logical);
         }
     });
     std::thread b([&] {
-        for (int i = 0; i < INCREMENTS_PER_THREAD; ++i) {
+        for (int i = 0; i < incrementsPerThread; ++i) {
             registry.AddSendAttempt(driver);
             registry.AddSendReturned(driver);
         }
@@ -202,7 +202,7 @@ TEST_F(CoreMetrics, FreezeKeepsStableConcurrentSlots)
     a.join();
     b.join();
     const auto json = registry.SnapshotJsonl();
-    const std::string count = std::to_string(INCREMENTS_PER_THREAD);
+    const std::string count = std::to_string(incrementsPerThread);
     EXPECT_NE(json.find("\"attempted\":" + count), std::string::npos);
     EXPECT_NE(json.find("\"returned\":" + count), std::string::npos);
 }
@@ -254,10 +254,10 @@ TEST_F(CoreMetrics, DispatcherShutdownInvalidatesCachedMetricsBeforeFinalize)
     transport::TransportCatalog catalog;
     transport::TransportDriverDispatcher dispatcher;
     ReceiveMetricsDriver driver;
-    transport::FrameworkAsyncTransportFilterBus publish_filters;
+    transport::FrameworkAsyncTransportFilterBus publishFilters;
     controller.Initialize(&dispatcher);
     dispatcher.SetTransportCatalog(&catalog);
-    dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publish_filters);
+    dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publishFilters);
     dispatcher.SetPubTopicsDriversRules({{".*", {"receive-driver"}}});
     dispatcher.RegisterTransportDriver(&driver);
     dispatcher.Initialize();
@@ -295,10 +295,10 @@ TEST_F(CoreMetrics, RefusedPublisherRegistersNoMetrics)
     transport::TransportCatalog catalog;
     transport::TransportDriverDispatcher dispatcher;
     ReceiveMetricsDriver driver;
-    transport::FrameworkAsyncTransportFilterBus publish_filters;
+    transport::FrameworkAsyncTransportFilterBus publishFilters;
     controller.Initialize(&dispatcher);
     dispatcher.SetTransportCatalog(&catalog);
-    dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publish_filters);
+    dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publishFilters);
     dispatcher.SetPubTopicsDriversRules({{".*", {"receive-driver"}}});
     dispatcher.RegisterTransportDriver(&driver);
     dispatcher.Initialize();
@@ -344,8 +344,8 @@ TEST_F(CoreMetrics, InvalidateWaitsForCachedMetricsReader)
 
     auto invalidation =
         std::async(std::launch::async, [&controller, dispatcher] { controller.InvalidateCachedEntries(dispatcher); });
-    constexpr std::chrono::milliseconds BLOCKED_CHECK_TIMEOUT{25};
-    EXPECT_EQ(invalidation.wait_for(BLOCKED_CHECK_TIMEOUT), std::future_status::timeout);
+    constexpr std::chrono::milliseconds blockedCheckTimeout{25};
+    EXPECT_EQ(invalidation.wait_for(blockedCheckTimeout), std::future_status::timeout);
     release.set_value();
     reader.get();
     EXPECT_EQ(invalidation.wait_for(std::chrono::seconds(1)), std::future_status::ready);
@@ -438,8 +438,8 @@ TEST_F(CoreMetrics, DispatcherReceiveUpdatesAuditableCounters)
     dispatcher.RegisterTransportDriver(&driver);
     dispatcher.Initialize();
 
-    ibmw_type_support_base_t type_support{};
-    type_support.type_name = [](void*) { return ibmw::util::ToIbmwStringView("Frame"); };
+    ibmw_type_support_base_t typeSupport{};
+    typeSupport.type_name = [](void*) { return ibmw::util::ToIbmwStringView("Frame"); };
     int callbacks = 0;
     ibmw::transport::LoanedMessageCallback callback([&callbacks](const ibmw_transport_context_base_t*, const void*,
                                                                  size_t, ibmw_function_base_t*) { ++callbacks; });
@@ -447,7 +447,7 @@ TEST_F(CoreMetrics, DispatcherReceiveUpdatesAuditableCounters)
         dispatcher.AttachLoaned(transport::MessageHandlerAccessInfoWrapper{.pkg_path = "pkg",
                                                                            .module_name = "module",
                                                                            .topic_name = "camera",
-                                                                           .msg_type_support = &type_support,
+                                                                           .msg_type_support = &typeSupport,
                                                                            .callback = callback.NativeHandle()}));
 
     int releases = 0;
@@ -472,52 +472,52 @@ TEST_F(CoreMetrics, ConcurrentSelfShutdownDrainsDetachedGatesWithoutDeadlock)
     auto& controller = Controller::Instance();
     const void* lifecycle = reinterpret_cast<const void*>(0x4300);
     const void* dispatcher = reinterpret_cast<const void*>(0x4301);
-    const void* registration_a = reinterpret_cast<const void*>(0x4302);
-    const void* registration_b = reinterpret_cast<const void*>(0x4303);
+    const void* registrationA = reinterpret_cast<const void*>(0x4302);
+    const void* registrationB = reinterpret_cast<const void*>(0x4303);
     controller.Initialize(lifecycle);
 
-    auto gate_a = std::make_shared<ConcurrentReceiveGate>();
-    auto gate_b = std::make_shared<ConcurrentReceiveGate>();
-    ASSERT_NE(controller.RegisterLoanedReceive(dispatcher, registration_a, "a", "Frame", "driver", gate_a), nullptr);
-    ASSERT_NE(controller.RegisterLoanedReceive(dispatcher, registration_b, "b", "Frame", "driver", gate_b), nullptr);
+    auto gateA = std::make_shared<ConcurrentReceiveGate>();
+    auto gateB = std::make_shared<ConcurrentReceiveGate>();
+    ASSERT_NE(controller.RegisterLoanedReceive(dispatcher, registrationA, "a", "Frame", "driver", gateA), nullptr);
+    ASSERT_NE(controller.RegisterLoanedReceive(dispatcher, registrationB, "b", "Frame", "driver", gateB), nullptr);
 
-    TwoPartyBarrier callbacks_entered;
-    int callbacks_a = 0;
-    int callbacks_b = 0;
-    int releases_a = 0;
-    int releases_b = 0;
+    TwoPartyBarrier callbacksEntered;
+    int callbacksA = 0;
+    int callbacksB = 0;
+    int releasesA = 0;
+    int releasesB = 0;
     std::thread a([&] {
-        gate_a->Invoke(
+        gateA->Invoke(
             [&] {
-                ++callbacks_a;
-                callbacks_entered.ArriveAndWait();
+                ++callbacksA;
+                callbacksEntered.ArriveAndWait();
                 controller.DisableLoanedReceive(dispatcher);
             },
-            [&] { ++releases_a; });
+            [&] { ++releasesA; });
     });
     std::thread b([&] {
-        gate_b->Invoke(
+        gateB->Invoke(
             [&] {
-                ++callbacks_b;
-                callbacks_entered.ArriveAndWait();
+                ++callbacksB;
+                callbacksEntered.ArriveAndWait();
                 controller.DisableLoanedReceive(dispatcher);
             },
-            [&] { ++releases_b; });
+            [&] { ++releasesB; });
     });
     a.join();
     b.join();
 
-    EXPECT_EQ(callbacks_a, 1);
-    EXPECT_EQ(callbacks_b, 1);
-    EXPECT_EQ(releases_a, 1);
-    EXPECT_EQ(releases_b, 1);
-    gate_a->Invoke([&] { ++callbacks_a; }, [&] { ++releases_a; });
-    gate_b->Invoke([&] { ++callbacks_b; }, [&] { ++releases_b; });
-    EXPECT_EQ(callbacks_a, 1);
-    EXPECT_EQ(callbacks_b, 1);
-    EXPECT_EQ(releases_a, 2);
-    EXPECT_EQ(releases_b, 2);
-    EXPECT_EQ(controller.RegisterLoanedReceive(dispatcher, registration_a, "late", "Frame", "driver", gate_a), nullptr);
+    EXPECT_EQ(callbacksA, 1);
+    EXPECT_EQ(callbacksB, 1);
+    EXPECT_EQ(releasesA, 1);
+    EXPECT_EQ(releasesB, 1);
+    gateA->Invoke([&] { ++callbacksA; }, [&] { ++releasesA; });
+    gateB->Invoke([&] { ++callbacksB; }, [&] { ++releasesB; });
+    EXPECT_EQ(callbacksA, 1);
+    EXPECT_EQ(callbacksB, 1);
+    EXPECT_EQ(releasesA, 2);
+    EXPECT_EQ(releasesB, 2);
+    EXPECT_EQ(controller.RegisterLoanedReceive(dispatcher, registrationA, "late", "Frame", "driver", gateA), nullptr);
 }
 
 TEST_F(CoreMetrics, SelfShutdownWaitsForOtherInvocationButNotItself)
@@ -531,17 +531,17 @@ TEST_F(CoreMetrics, SelfShutdownWaitsForOtherInvocationButNotItself)
     auto gate = std::make_shared<ConcurrentReceiveGate>();
     ASSERT_NE(controller.RegisterLoanedReceive(dispatcher, registration, "same", "Frame", "driver", gate), nullptr);
 
-    TwoPartyBarrier callbacks_entered;
-    std::atomic_bool disable_returned{false};
+    TwoPartyBarrier callbacksEntered;
+    std::atomic_bool disableReturned{false};
     std::atomic_int callbacks{0};
     std::atomic_int releases{0};
     std::thread stopper([&] {
         gate->Invoke(
             [&] {
                 ++callbacks;
-                callbacks_entered.ArriveAndWait();
+                callbacksEntered.ArriveAndWait();
                 controller.DisableLoanedReceive(dispatcher);
-                disable_returned.store(true, std::memory_order_release);
+                disableReturned.store(true, std::memory_order_release);
             },
             [&] { ++releases; });
     });
@@ -549,16 +549,16 @@ TEST_F(CoreMetrics, SelfShutdownWaitsForOtherInvocationButNotItself)
         gate->Invoke(
             [&] {
                 ++callbacks;
-                callbacks_entered.ArriveAndWait();
+                callbacksEntered.ArriveAndWait();
                 gate->WaitForWaiters(1);
-                EXPECT_FALSE(disable_returned.load(std::memory_order_acquire));
+                EXPECT_FALSE(disableReturned.load(std::memory_order_acquire));
             },
             [&] { ++releases; });
     });
     stopper.join();
     other.join();
 
-    EXPECT_TRUE(disable_returned.load(std::memory_order_acquire));
+    EXPECT_TRUE(disableReturned.load(std::memory_order_acquire));
     EXPECT_EQ(callbacks.load(), 2);
     EXPECT_EQ(releases.load(), 2);
     gate->Invoke([&] { ++callbacks; }, [&] { ++releases; });
@@ -577,51 +577,51 @@ TEST_F(CoreMetrics, ConcurrentExternalShutdownsBothWaitForCallbackExit)
     auto gate = std::make_shared<ConcurrentReceiveGate>();
     ASSERT_NE(controller.RegisterLoanedReceive(dispatcher, registration, "external", "Frame", "driver", gate), nullptr);
 
-    std::mutex callback_mutex;
-    std::condition_variable callback_state;
-    bool callback_entered = false;
-    bool permit_callback_exit = false;
+    std::mutex callbackMutex;
+    std::condition_variable callbackState;
+    bool callbackEntered = false;
+    bool permitCallbackExit = false;
     std::atomic_int callbacks{0};
     std::atomic_int releases{0};
-    std::atomic_int disables_returned{0};
-    TwoPartyBarrier second_started;
+    std::atomic_int disablesReturned{0};
+    TwoPartyBarrier secondStarted;
     std::thread callback([&] {
         gate->Invoke(
             [&] {
                 ++callbacks;
-                std::unique_lock lock(callback_mutex);
-                callback_entered = true;
-                callback_state.notify_all();
-                callback_state.wait(lock, [&] { return permit_callback_exit; });
+                std::unique_lock lock(callbackMutex);
+                callbackEntered = true;
+                callbackState.notify_all();
+                callbackState.wait(lock, [&] { return permitCallbackExit; });
             },
             [&] { ++releases; });
     });
     {
-        std::unique_lock lock(callback_mutex);
-        callback_state.wait(lock, [&] { return callback_entered; });
+        std::unique_lock lock(callbackMutex);
+        callbackState.wait(lock, [&] { return callbackEntered; });
     }
     std::thread first([&] {
         controller.DisableLoanedReceive(dispatcher);
-        ++disables_returned;
+        ++disablesReturned;
     });
     std::thread second([&] {
-        second_started.ArriveAndWait();
+        secondStarted.ArriveAndWait();
         controller.DisableLoanedReceive(dispatcher);
-        ++disables_returned;
+        ++disablesReturned;
     });
-    second_started.ArriveAndWait();
+    secondStarted.ArriveAndWait();
     gate->WaitForWaiters(1);
-    EXPECT_EQ(disables_returned.load(), 0);
+    EXPECT_EQ(disablesReturned.load(), 0);
     {
-        std::lock_guard lock(callback_mutex);
-        permit_callback_exit = true;
+        std::lock_guard lock(callbackMutex);
+        permitCallbackExit = true;
     }
-    callback_state.notify_all();
+    callbackState.notify_all();
     callback.join();
     first.join();
     second.join();
 
-    EXPECT_EQ(disables_returned.load(), 2);
+    EXPECT_EQ(disablesReturned.load(), 2);
     EXPECT_EQ(callbacks.load(), 1);
     EXPECT_EQ(releases.load(), 1);
     gate->Invoke([&] { ++callbacks; }, [&] { ++releases; });
@@ -634,10 +634,10 @@ TEST_F(CoreMetrics, PodSidecarSeparatesDispatcherRegistrationAndDriver)
     ASSERT_EQ(setenv("IBMW_CORE_METRICS", "counters", 1), 0);
     auto& controller = Controller::Instance();
     const void* lifecycle = reinterpret_cast<const void*>(0x4100);
-    const void* dispatcher_a = reinterpret_cast<const void*>(0x4101);
-    const void* dispatcher_b = reinterpret_cast<const void*>(0x4102);
-    const void* registration_a = reinterpret_cast<const void*>(0x4201);
-    const void* registration_b = reinterpret_cast<const void*>(0x4202);
+    const void* dispatcherA = reinterpret_cast<const void*>(0x4101);
+    const void* dispatcherB = reinterpret_cast<const void*>(0x4102);
+    const void* registrationA = reinterpret_cast<const void*>(0x4201);
+    const void* registrationB = reinterpret_cast<const void*>(0x4202);
     controller.Initialize(lifecycle);
 
     class NamedDriver final : public transport::TransportDriver {
@@ -652,17 +652,17 @@ TEST_F(CoreMetrics, PodSidecarSeparatesDispatcherRegistrationAndDriver)
         void Send(transport::MessageFrame&) noexcept override {}
     } driver;
 
-    ASSERT_TRUE(controller.RegisterPod(dispatcher_a, registration_a, "pod-a", "Frame", &driver));
-    ASSERT_TRUE(controller.RegisterPod(dispatcher_b, registration_b, "pod-b", "Frame", &driver));
-    EXPECT_NE(controller.FindPod(dispatcher_a, registration_a), nullptr);
-    EXPECT_EQ(controller.FindPod(dispatcher_a, registration_b), nullptr);
-    EXPECT_NE(controller.FindPod(dispatcher_b, registration_b), nullptr);
+    ASSERT_TRUE(controller.RegisterPod(dispatcherA, registrationA, "pod-a", "Frame", &driver));
+    ASSERT_TRUE(controller.RegisterPod(dispatcherB, registrationB, "pod-b", "Frame", &driver));
+    EXPECT_NE(controller.FindPod(dispatcherA, registrationA), nullptr);
+    EXPECT_EQ(controller.FindPod(dispatcherA, registrationB), nullptr);
+    EXPECT_NE(controller.FindPod(dispatcherB, registrationB), nullptr);
 
-    controller.UnregisterPod(dispatcher_a, registration_a);
-    EXPECT_EQ(controller.FindPod(dispatcher_a, registration_a), nullptr);
-    EXPECT_NE(controller.FindPod(dispatcher_b, registration_b), nullptr);
+    controller.UnregisterPod(dispatcherA, registrationA);
+    EXPECT_EQ(controller.FindPod(dispatcherA, registrationA), nullptr);
+    EXPECT_NE(controller.FindPod(dispatcherB, registrationB), nullptr);
     controller.Start(lifecycle);
-    EXPECT_TRUE(controller.RegisterPod(dispatcher_a, registration_a, "late", "Frame", &driver));
+    EXPECT_TRUE(controller.RegisterPod(dispatcherA, registrationA, "late", "Frame", &driver));
     EXPECT_TRUE(controller.FinalizeSnapshot(lifecycle));
     unsetenv("IBMW_CORE_METRICS");
 }
@@ -729,18 +729,18 @@ TEST_F(CoreMetrics, ReporterBatchTokensAreRetiredAcrossResetAndAddressReuse)
     descriptor.metric = {"count", 5};
 
     std::array<ibmw_reporter_slot_v1*, 1> slots{};
-    ibmw_reporter_batch_transaction_v1* old_token = nullptr;
-    ASSERT_TRUE(registry.PrepareReporterBatch(&descriptor, 1, slots.data(), &old_token));
-    ASSERT_NE(old_token, nullptr);
+    ibmw_reporter_batch_transaction_v1* oldToken = nullptr;
+    ASSERT_TRUE(registry.PrepareReporterBatch(&descriptor, 1, slots.data(), &oldToken));
+    ASSERT_NE(oldToken, nullptr);
     registry.Reset();
 
-    ibmw_reporter_batch_transaction_v1* new_token = nullptr;
-    ASSERT_TRUE(registry.PrepareReporterBatch(&descriptor, 1, slots.data(), &new_token));
-    ASSERT_NE(new_token, nullptr);
-    EXPECT_NE(new_token, old_token);
-    EXPECT_FALSE(registry.CommitReporterBatch(old_token));
-    EXPECT_TRUE(registry.CommitReporterBatch(new_token));
-    registry.AbortReporterBatch(old_token);
+    ibmw_reporter_batch_transaction_v1* newToken = nullptr;
+    ASSERT_TRUE(registry.PrepareReporterBatch(&descriptor, 1, slots.data(), &newToken));
+    ASSERT_NE(newToken, nullptr);
+    EXPECT_NE(newToken, oldToken);
+    EXPECT_FALSE(registry.CommitReporterBatch(oldToken));
+    EXPECT_TRUE(registry.CommitReporterBatch(newToken));
+    registry.AbortReporterBatch(oldToken);
 }
 
 TEST_F(CoreMetrics, ReporterBatchFailureLeavesOutputsAndRegistryUnpublished)
@@ -792,11 +792,11 @@ TEST_F(CoreMetrics, ControllerOwnsFullFrameworkIdentityAndFreezesFailOpen)
     EXPECT_TRUE(controller.Register(dispatcher, wrapper2, "pkg-b", "module-b", topic, type, drivers));
     topic.assign("overwritten");
     type.assign("overwritten");
-    auto* first_identity = controller.Find(dispatcher, "pkg-a", "module-a", "temporary-topic", "temporary-type");
-    auto* second_identity = controller.Find(dispatcher, "pkg-b", "module-b", "temporary-topic", "temporary-type");
-    ASSERT_NE(first_identity, nullptr);
-    ASSERT_NE(second_identity, nullptr);
-    EXPECT_NE(first_identity->logical, second_identity->logical);
+    auto* firstIdentity = controller.Find(dispatcher, "pkg-a", "module-a", "temporary-topic", "temporary-type");
+    auto* secondIdentity = controller.Find(dispatcher, "pkg-b", "module-b", "temporary-topic", "temporary-type");
+    ASSERT_NE(firstIdentity, nullptr);
+    ASSERT_NE(secondIdentity, nullptr);
+    EXPECT_NE(firstIdentity->logical, secondIdentity->logical);
     const auto json = controller.registry().SnapshotJsonl();
     EXPECT_NE(json.find("\"pkg\":\"pkg-a\",\"module\":\"module-a\",\"topic\":\"temporary-topic\""), std::string::npos);
     EXPECT_NE(json.find("\"pkg\":\"pkg-b\",\"module\":\"module-b\",\"topic\":\"temporary-topic\""), std::string::npos);
@@ -888,12 +888,12 @@ TEST_F(CoreMetrics, RegistryResetClearsViewsAndOwningStorage)
     ASSERT_NE(registry.RegisterLogicalSlot("old", "type"), nullptr);
     auto receive = registry.RegisterLoanedReceiveSlot("old", "type", "driver");
     ASSERT_NE(receive, nullptr);
-    std::weak_ptr<Registry::LoanedReceiveSlot> weak_receive = receive;
+    std::weak_ptr<Registry::LoanedReceiveSlot> weakReceive = receive;
     receive.reset();
     ASSERT_EQ(registry.StorageSizeForTesting(), 2U);
     registry.Reset();
     EXPECT_EQ(registry.StorageSizeForTesting(), 0U);
-    EXPECT_TRUE(weak_receive.expired());
+    EXPECT_TRUE(weakReceive.expired());
     EXPECT_TRUE(registry.SnapshotJsonl().empty());
 }
 
@@ -909,33 +909,33 @@ TEST_F(CoreMetrics, ResetForTestingDrainsGatesBeforeReclaimingStorage)
     auto gate = std::make_shared<ConcurrentReceiveGate>();
     ASSERT_NE(controller.RegisterLoanedReceive(dispatcher, registration, "topic", "Frame", "driver", gate), nullptr);
 
-    std::mutex callback_mutex;
-    std::condition_variable callback_state;
+    std::mutex callbackMutex;
+    std::condition_variable callbackState;
     bool entered = false;
-    bool release_callback = false;
+    bool releaseCallback = false;
     std::thread callback([&] {
         gate->Invoke(
             [&] {
-                std::unique_lock lock(callback_mutex);
+                std::unique_lock lock(callbackMutex);
                 entered = true;
-                callback_state.notify_all();
-                callback_state.wait(lock, [&] { return release_callback; });
+                callbackState.notify_all();
+                callbackState.wait(lock, [&] { return releaseCallback; });
             },
             [] {});
     });
     {
-        std::unique_lock lock(callback_mutex);
-        callback_state.wait(lock, [&] { return entered; });
+        std::unique_lock lock(callbackMutex);
+        callbackState.wait(lock, [&] { return entered; });
     }
     auto reset = std::async(std::launch::async, [&] { controller.ResetForTesting(); });
     gate->WaitForWaiters(1);
     EXPECT_EQ(reset.wait_for(0ms), std::future_status::timeout);
     EXPECT_GT(controller.StorageSizeForTesting(), 0U);
     {
-        std::lock_guard lock(callback_mutex);
-        release_callback = true;
+        std::lock_guard lock(callbackMutex);
+        releaseCallback = true;
     }
-    callback_state.notify_all();
+    callbackState.notify_all();
     callback.join();
     EXPECT_EQ(reset.wait_for(1s), std::future_status::ready);
     reset.get();
@@ -951,8 +951,8 @@ TEST_F(CoreMetrics, RepeatedStartedGenerationsKeepStorageBounded)
     auto& controller = Controller::Instance();
     const void* dispatcher = reinterpret_cast<const void*>(0x7200);
 
-    constexpr uintptr_t GENERATION_COUNT = 20;
-    for (uintptr_t generation = 1; generation <= GENERATION_COUNT; ++generation) {
+    constexpr uintptr_t generationCount = 20;
+    for (uintptr_t generation = 1; generation <= generationCount; ++generation) {
         const void* lifecycle = reinterpret_cast<const void*>(0x7300 + generation);
         const auto* wrapper = reinterpret_cast<const transport::SendTypeWrapper*>(0x7400 + generation);
         controller.Initialize(lifecycle);

@@ -46,7 +46,7 @@ public:
     StrandExecutor() : logger_ptr_(std::make_shared<ibmw::common::util::LoggerWrapper>()) {}
     ~StrandExecutor() override = default;
 
-    void Initialize(std::string_view name, YAML::Node options_node) override;
+    void Initialize(std::string_view name, YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
 
@@ -66,7 +66,7 @@ public:
 
     State GetState() const { return state_.load(); }
 
-    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr) { logger_ptr_ = logger_ptr; }
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr) { logger_ptr_ = loggerPtr; }
     const ibmw::common::util::LoggerWrapper& GetLogger() const { return *logger_ptr_; }
 
 private:

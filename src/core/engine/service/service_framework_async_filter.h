@@ -37,19 +37,18 @@ public:
 
     void RegisterFilter(const FrameworkAsyncRpcFilter& filter)
     {
-        final_filter_ = [final_filter{std::move(final_filter_)}, &filter](
-                            const std::shared_ptr<ServiceMessageFrame>& invoke_wrapper_ptr,
-                            FrameworkAsyncRpcHandle&& h) {
-            filter(invoke_wrapper_ptr, [&final_filter, h{std::move(h)}](
-                                           const std::shared_ptr<ServiceMessageFrame>& invoke_wrapper_ptr) mutable {
-                final_filter(invoke_wrapper_ptr, std::move(h));
+        final_filter_ = [finalFilter{std::move(final_filter_)}, &filter](
+                            const std::shared_ptr<ServiceMessageFrame>& invokeWrapperPtr, FrameworkAsyncRpcHandle&& h) {
+            filter(invokeWrapperPtr, [&finalFilter, h{std::move(h)}](
+                                         const std::shared_ptr<ServiceMessageFrame>& invokeWrapperPtr) mutable {
+                finalFilter(invokeWrapperPtr, std::move(h));
             });
         };
     }
 
-    void InvokeRpc(FrameworkAsyncRpcHandle&& h, const std::shared_ptr<ServiceMessageFrame>& invoke_wrapper_ptr) const
+    void InvokeRpc(FrameworkAsyncRpcHandle&& h, const std::shared_ptr<ServiceMessageFrame>& invokeWrapperPtr) const
     {
-        final_filter_(invoke_wrapper_ptr, std::move(h));
+        final_filter_(invokeWrapperPtr, std::move(h));
     }
 
     // Back to the no-filter state (never an empty function: InvokeRpc() does
@@ -59,8 +58,8 @@ public:
 private:
     static FrameworkAsyncRpcFilter PassThrough()
     {
-        return [](const std::shared_ptr<ServiceMessageFrame>& invoke_wrapper_ptr, FrameworkAsyncRpcHandle&& h) {
-            h(invoke_wrapper_ptr);
+        return [](const std::shared_ptr<ServiceMessageFrame>& invokeWrapperPtr, FrameworkAsyncRpcHandle&& h) {
+            h(invokeWrapperPtr);
         };
     }
 
@@ -77,8 +76,8 @@ public:
 
     void RegisterFilter(std::string_view name, FrameworkAsyncRpcFilter&& filter)
     {
-        auto emplace_ret = filter_map_.emplace(name, std::move(filter));
-        MW_ASSERT(emplace_ret.second, "Register filter {} failed.", name);
+        auto emplaceRet = filter_map_.emplace(name, std::move(filter));
+        MW_ASSERT(emplaceRet.second, "Register filter {} failed.", name);
     }
 
     std::vector<std::string> GetAllFiltersName() const
@@ -92,50 +91,50 @@ public:
         return result;
     }
 
-    void CreateFilterCollector(std::string_view func_name, const std::vector<std::string>& filter_name_vec)
+    void CreateFilterCollector(std::string_view funcName, const std::vector<std::string>& filterNameVec)
     {
-        if (filter_name_vec.empty()) [[unlikely]] {
+        if (filterNameVec.empty()) [[unlikely]] {
             return;
         }
 
-        auto collector_ptr = std::make_unique<FrameworkAsyncRpcFilterCollector>();
+        auto collectorPtr = std::make_unique<FrameworkAsyncRpcFilterCollector>();
 
-        for (const auto& name : filter_name_vec) {
-            auto find_itr = filter_map_.find(name);
-            MW_ASSERT(find_itr != filter_map_.end(), "Can not find filter: {}", name);
+        for (const auto& name : filterNameVec) {
+            auto findItr = filter_map_.find(name);
+            MW_ASSERT(findItr != filter_map_.end(), "Can not find filter: {}", name);
 
-            collector_ptr->RegisterFilter(find_itr->second);
+            collectorPtr->RegisterFilter(findItr->second);
         }
 
-        auto emplace_ret = filter_collector_map_.emplace(func_name, std::move(collector_ptr));
+        auto emplaceRet = filter_collector_map_.emplace(funcName, std::move(collectorPtr));
 
-        MW_ASSERT(emplace_ret.second, "Func {} set filter collector failed.", func_name);
+        MW_ASSERT(emplaceRet.second, "Func {} set filter collector failed.", funcName);
 
-        filter_names_map_.emplace(func_name, filter_name_vec);
+        filter_names_map_.emplace(funcName, filterNameVec);
     }
 
-    void CreateFilterCollectorIfNotExist(std::string_view topic_name, const std::vector<std::string>& filter_name_vec)
+    void CreateFilterCollectorIfNotExist(std::string_view topicName, const std::vector<std::string>& filterNameVec)
     {
-        if (filter_collector_map_.find(topic_name) == filter_collector_map_.end()) {
-            CreateFilterCollector(topic_name, filter_name_vec);
+        if (filter_collector_map_.find(topicName) == filter_collector_map_.end()) {
+            CreateFilterCollector(topicName, filterNameVec);
         }
     }
 
-    const FrameworkAsyncRpcFilterCollector& GetFilterCollector(std::string_view func_name) const
+    const FrameworkAsyncRpcFilterCollector& GetFilterCollector(std::string_view funcName) const
     {
-        auto find_itr = filter_collector_map_.find(func_name);
-        if (find_itr != filter_collector_map_.end()) {
-            return *(find_itr->second);
+        auto findItr = filter_collector_map_.find(funcName);
+        if (findItr != filter_collector_map_.end()) {
+            return *(findItr->second);
         }
 
         return default_filter_collector_;
     }
 
-    std::vector<std::string> GetFilterNameVec(std::string_view func_name) const
+    std::vector<std::string> GetFilterNameVec(std::string_view funcName) const
     {
-        auto find_itr = filter_names_map_.find(func_name);
-        if (find_itr != filter_names_map_.end()) {
-            return find_itr->second;
+        auto findItr = filter_names_map_.find(funcName);
+        if (findItr != filter_names_map_.end()) {
+            return findItr->second;
         }
 
         return {};

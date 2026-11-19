@@ -232,11 +232,11 @@ inline int32_t GetLocalTimeZone()
     return (int32_t)difftime(lmt, gmt);
 }
 
-inline bool IsPassDay(time_t l_time, time_t r_time, int32_t time_zone)
+inline bool IsPassDay(time_t lTime, time_t rTime, int32_t timeZone)
 {
-    time_t l_day = static_cast<time_t>((l_time + time_zone) / kSecondPerDay);
-    time_t r_day = static_cast<time_t>((r_time + time_zone) / kSecondPerDay);
-    return (l_day > r_day);
+    time_t lDay = static_cast<time_t>((lTime + timeZone) / kSecondPerDay);
+    time_t rDay = static_cast<time_t>((rTime + timeZone) / kSecondPerDay);
+    return (lDay > rDay);
 }
 
 inline time_t GetDayStartTime(time_t t)
@@ -261,9 +261,9 @@ inline uint32_t GetWeekStartTime(time_t t)
     return static_cast<uint32_t>(GetDayStartTime(t - (GetWeekDay(t) - 1) * kSecondPerDay));
 }
 
-inline int32_t GetDayCount(time_t l_time, time_t r_time, int32_t time_zone)
+inline int32_t GetDayCount(time_t lTime, time_t rTime, int32_t timeZone)
 {
-    return static_cast<int32_t>((l_time + time_zone - r_time) / kSecondPerDay);
+    return static_cast<int32_t>((lTime + timeZone - rTime) / kSecondPerDay);
 }
 
 inline std::string_view GetWeekDayStr(time_t t)

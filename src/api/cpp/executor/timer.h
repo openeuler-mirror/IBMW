@@ -104,48 +104,48 @@ public:
 private:
     // The loop only holds a weak reference: once the last user handle is gone the
     // Timer is destroyed (~Timer cancels) instead of rescheduling itself forever.
-    void ExecuteLoop(std::chrono::system_clock::time_point planned_time, uint64_t generation)
+    void ExecuteLoop(std::chrono::system_clock::time_point plannedTime, uint64_t generation)
     {
-        auto weak_this = this->weak_from_this();
-        MW_ASSERT(!weak_this.expired(), "Timer must be owned by a std::shared_ptr (use CreateTimer).");
-        executor_.DispatchAt(planned_time, [weak_this = std::move(weak_this), planned_time, generation]() {
-            auto shared_this = weak_this.lock();
-            if (!shared_this || shared_this->IsCancelled()) {
+        auto weakThis = this->weak_from_this();
+        MW_ASSERT(!weakThis.expired(), "Timer must be owned by a std::shared_ptr (use CreateTimer).");
+        executor_.DispatchAt(plannedTime, [weakThis = std::move(weakThis), plannedTime, generation]() {
+            auto sharedThis = weakThis.lock();
+            if (!sharedThis || sharedThis->IsCancelled()) {
                 return;
             }
 
             // Skip current execution if timer was reset or restarted
-            if (generation != shared_this->generation_.load(std::memory_order_acquire)) {
+            if (generation != sharedThis->generation_.load(std::memory_order_acquire)) {
                 return;
             }
 
-            shared_this->ExecuteTask();
+            sharedThis->ExecuteTask();
 
-            auto now = shared_this->executor_.Now();
+            auto now = sharedThis->executor_.Now();
             auto next =
-                std::chrono::time_point_cast<std::chrono::system_clock::duration>(planned_time + shared_this->period_);
+                std::chrono::time_point_cast<std::chrono::system_clock::duration>(plannedTime + sharedThis->period_);
 
             // If now is ahead of the next call time, skip some times.
             if (next < now) {
-                if (shared_this->period_ == std::chrono::nanoseconds::zero()) {
+                if (sharedThis->period_ == std::chrono::nanoseconds::zero()) {
                     next = now;
                 } else {
-                    auto now_ahead = now - next;
-                    auto skip_count = 1 + ((now_ahead - std::chrono::nanoseconds(1)) / shared_this->period_);
+                    auto nowAhead = now - next;
+                    auto skipCount = 1 + ((nowAhead - std::chrono::nanoseconds(1)) / sharedThis->period_);
                     next = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
-                        next + (skip_count * shared_this->period_));
+                        next + (skipCount * sharedThis->period_));
                 }
             }
 
             // A Reset() during the task owns the schedule from here on; do not start a second chain.
-            if (generation != shared_this->generation_.load(std::memory_order_acquire)) {
+            if (generation != sharedThis->generation_.load(std::memory_order_acquire)) {
                 return;
             }
             // Fails only when a concurrent Reset() already stored its own time; keep that value.
-            auto expected = planned_time;
-            shared_this->next_call_time_.compare_exchange_strong(expected, next, std::memory_order_acq_rel);
+            auto expected = plannedTime;
+            sharedThis->next_call_time_.compare_exchange_strong(expected, next, std::memory_order_acq_rel);
 
-            shared_this->ExecuteLoop(next, generation);
+            sharedThis->ExecuteLoop(next, generation);
         });
     }
 
@@ -157,13 +157,13 @@ private:
 // stops. Keep it (e.g. as a member) for as long as the timer should run.
 template <typename TaskType>
 [[nodiscard]] std::shared_ptr<TimerBase> CreateTimer(ExecutorHandle executor, std::chrono::nanoseconds period,
-                                                     TaskType&& task, bool auto_start = true)
+                                                     TaskType&& task, bool autoStart = true)
 {
     MW_ASSERT(executor, "Executor is null.");
     MW_ASSERT(executor.SupportsTimedDispatch(), "Executor does not support timer scheduling.");
     MW_ASSERT(period >= std::chrono::nanoseconds::zero(), "Timer period must not be negative.");
     auto timer = std::make_shared<Timer<TaskType>>(executor, period, std::forward<TaskType>(task));
-    if (auto_start) {
+    if (autoStart) {
         timer->Reset();
     }
     return timer;

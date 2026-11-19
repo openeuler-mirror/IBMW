@@ -56,7 +56,7 @@ public:
     // Implementations assign their effective options back to options_node.
     // YAML::Node shares storage with the caller's tree, so this fills in the
     // config that --dump_cfg writes out; it is not a dead store.
-    virtual void Initialize(YAML::Node options_node) = 0;
+    virtual void Initialize(YAML::Node optionsNode) = 0;
     virtual void Start() = 0;
     virtual void Shutdown() = 0;
 
@@ -67,29 +67,29 @@ public:
      * @note
      * 1. This method will only be called once before 'Initialize'.
      *
-     * @param transport_catalog_ptr
+     * @param transportCatalogPtr
      */
-    virtual void SetTransportCatalog(const TransportCatalog* transport_catalog_ptr) noexcept {}
+    virtual void SetTransportCatalog(const TransportCatalog* transportCatalogPtr) noexcept {}
 
     /**
      * @brief Register publish type
      * @note
      * 1. This method will only be called after 'Initialize' and before 'Start'.
      *
-     * @param send_type_wrapper
+     * @param sendTypeWrapper
      * @return Register result
      */
-    virtual bool RegisterSendType(const SendTypeWrapper& send_type_wrapper) noexcept = 0;
+    virtual bool RegisterSendType(const SendTypeWrapper& sendTypeWrapper) noexcept = 0;
 
     /**
      * @brief Subscribe
      * @note
      * 1. This method will only be called after 'Initialize' and before 'Start'.
      *
-     * @param message_handler
+     * @param messageHandler
      * @return Subscribe result
      */
-    virtual bool OnMessage(const MessageHandlerWrapper& message_handler) noexcept = 0;
+    virtual bool OnMessage(const MessageHandlerWrapper& messageHandler) noexcept = 0;
 
     /**
      * @brief Subscribe via the zero-copy receive fast lane.
@@ -104,15 +104,15 @@ public:
      * supported). The dispatcher surfaces false to the caller; this API does
      * not silently replace zero-copy delivery with OnMessage.
      *
-     * The callback embedded in `message_handler.callback` is a
+     * The callback embedded in `messageHandler.callback` is a
      * `LoanedMessageCallback` (see transport_catalog.h) — driver invokes
      * it directly with (ctx_ptr, payload_ptr, payload_size, release).
      *
-     * @param message_handler
+     * @param messageHandler
      * @return Subscribe result (false if driver cannot do zero-copy
      *         receive for this topic+type)
      */
-    virtual bool AttachLoaned(const LoanedMessageHandlerWrapper& /*message_handler*/) noexcept { return false; }
+    virtual bool AttachLoaned(const LoanedMessageHandlerWrapper& /*messageHandler*/) noexcept { return false; }
 
     /**
      * @brief Publish
@@ -121,7 +121,7 @@ public:
      *
      * @param publish_wrapper
      */
-    virtual void Send(MessageFrame& msg_wrapper) noexcept = 0;
+    virtual void Send(MessageFrame& msgWrapper) noexcept = 0;
 
     /**
      * @brief Borrow a loaned sample from the transport's destination buffer.
@@ -136,18 +136,18 @@ public:
      *
      * @param info             topic/type identification (must match a previously
      *                         registered SendType).
-     * @param requested_size   user payload size in bytes.
+     * @param requestedSize   user payload size in bytes.
      * @param mode             desired wire-format layout (see LoanMode).
      * @param ctx              ctx-meta source for kCtxMetaThenPayload mode;
      *                         must be non-null in that mode and ignored in
      *                         kPodOnly mode (callers may pass nullptr).
-     * @param[out] out_handle  populated on success; contents are undefined on
+     * @param[out] outHandle  populated on success; contents are undefined on
      *                         failure.
      * @return true on success; false if the transport does not support loans
      *         for this (info, mode) pair, or temporarily cannot fulfill it.
      */
-    virtual bool LoanSample(const TransportInfo& /*info*/, size_t /*requested_size*/, LoanMode /*mode*/,
-                            const ibmw::transport::Context* /*ctx*/, LoanedSampleHandle& /*out_handle*/) noexcept
+    virtual bool LoanSample(const TransportInfo& /*info*/, size_t /*requestedSize*/, LoanMode /*mode*/,
+                            const ibmw::transport::Context* /*ctx*/, LoanedSampleHandle& /*outHandle*/) noexcept
     {
         return false;
     }
@@ -160,7 +160,7 @@ public:
      * message directly into a loaned destination chunk (avoiding an
      * intermediate heap buffer) override this. The chunk is fully populated
      * with header + CDR bytes on success; the caller only needs to invoke
-     * PublishLoaned(out_handle) to transmit.
+     * PublishLoaned(outHandle) to transmit.
      *
      * Default implementation returns false. Callers (typed wrappers in
      * iox_style_publisher.h) fall back to the regular Send() path on false.
@@ -169,13 +169,13 @@ public:
      * @param ctx              ctx-meta source (always required: this entry
      *                         point only makes sense for kCtxMetaThenPayload
      *                         layout).
-     * @param msg_ptr          typed message pointer; the driver dispatches
+     * @param msgPtr          typed message pointer; the driver dispatches
      *                         to info.msg_type_support_ref to serialize.
-     * @param[out] out_handle  populated on success.
+     * @param[out] outHandle  populated on success.
      * @return true on success.
      */
     virtual bool LoanSerializedSample(const TransportInfo& /*info*/, const ibmw::transport::Context& /*ctx*/,
-                                      const void* /*msg_ptr*/, LoanedSampleHandle& /*out_handle*/) noexcept
+                                      const void* /*msgPtr*/, LoanedSampleHandle& /*outHandle*/) noexcept
     {
         return false;
     }

@@ -24,15 +24,15 @@ namespace ibmw::runtime::core::configurator {
 
 class ConfiguratorAccess {
 public:
-    explicit ConfiguratorAccess(std::string_view config_file_path = "")
-        : config_file_path_(config_file_path), base_(GenBase(this))
+    explicit ConfiguratorAccess(std::string_view configFilePath = "")
+        : config_file_path_(configFilePath), base_(GenBase(this))
     {}
     ~ConfiguratorAccess() = default;
 
     void SetConfigFilePath(std::string_view path)
     {
-        auto& mutable_path = const_cast<std::string&>(config_file_path_);
-        mutable_path = path;
+        auto& mutablePath = const_cast<std::string&>(config_file_path_);
+        mutablePath = path;
     }
 
     ConfiguratorAccess(const ConfiguratorAccess&) = delete;

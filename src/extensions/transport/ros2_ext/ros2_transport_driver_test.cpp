@@ -33,9 +33,9 @@ TEST(Ros2SerializedCaptureTest, DynamicSubscriptionRetainsPayloadAndDrainsBefore
     init.shutdown_on_signal = false;
     context->init(0, nullptr, init);
     auto node = std::make_shared<rclcpp::Node>("ibmw_capture_test", rclcpp::NodeOptions().context(context));
-    rclcpp::ExecutorOptions executor_options;
-    executor_options.context = context;
-    rclcpp::executors::SingleThreadedExecutor executor(executor_options);
+    rclcpp::ExecutorOptions executorOptions;
+    executorOptions.context = context;
+    rclcpp::executors::SingleThreadedExecutor executor(executorOptions);
     executor.add_node(node);
     Ros2TransportDriver driver;
     driver.SetNodePtr(node);
@@ -88,10 +88,10 @@ TEST(Ros2SerializedCaptureTest, DynamicSubscriptionRetainsPayloadAndDrainsBefore
     EXPECT_EQ(detached.wait_for(50ms), std::future_status::timeout);
     release.set_value();
     EXPECT_TRUE(detached.get());
-    const auto stopped_count = count.load();
+    const auto stoppedCount = count.load();
     publisher->publish(message);
     std::this_thread::sleep_for(100ms);
-    EXPECT_EQ(count.load(), stopped_count);
+    EXPECT_EQ(count.load(), stoppedCount);
     spinner.request_stop();
     spinner.join();
     driver.Shutdown();

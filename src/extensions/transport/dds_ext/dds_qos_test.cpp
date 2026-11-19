@@ -135,9 +135,9 @@ subscribers:
 
     const auto writer = WriterQos();
     const auto reader = ReaderQos();
-    const eprosima::fastdds::dds::DataReaderQos default_reader;
+    const eprosima::fastdds::dds::DataReaderQos defaultReader;
     EXPECT_EQ(writer.resource_limits().extra_samples, SAFE_DEFAULT_EXTRA_SAMPLES);
-    EXPECT_EQ(reader.resource_limits().extra_samples, default_reader.resource_limits().extra_samples);
+    EXPECT_EQ(reader.resource_limits().extra_samples, defaultReader.resource_limits().extra_samples);
 }
 
 TEST_F(DdsQosTest, BestEffortWriterDoesNotForceHeadroom)
@@ -150,9 +150,9 @@ publishers:
 )yaml");
 
     const auto qos = WriterQos();
-    const eprosima::fastdds::dds::DataWriterQos default_writer;
+    const eprosima::fastdds::dds::DataWriterQos defaultWriter;
     EXPECT_EQ(qos.reliability().kind, eprosima::fastdds::dds::BEST_EFFORT_RELIABILITY_QOS);
-    EXPECT_EQ(qos.resource_limits().extra_samples, default_writer.resource_limits().extra_samples);
+    EXPECT_EQ(qos.resource_limits().extra_samples, defaultWriter.resource_limits().extra_samples);
 }
 
 TEST_F(DdsQosTest, KeepAllWriterDoesNotForceHeadroom)
@@ -165,9 +165,9 @@ publishers:
 )yaml");
 
     const auto qos = WriterQos();
-    const eprosima::fastdds::dds::DataWriterQos default_writer;
+    const eprosima::fastdds::dds::DataWriterQos defaultWriter;
     EXPECT_EQ(qos.history().kind, eprosima::fastdds::dds::KEEP_ALL_HISTORY_QOS);
-    EXPECT_EQ(qos.resource_limits().extra_samples, default_writer.resource_limits().extra_samples);
+    EXPECT_EQ(qos.resource_limits().extra_samples, defaultWriter.resource_limits().extra_samples);
 }
 
 TEST_F(DdsQosTest, MinusOnePreservesFastDdsDefault)
@@ -179,8 +179,8 @@ publishers:
     qos: {history: keep_last, reliability: reliable}
 )yaml");
 
-    const eprosima::fastdds::dds::DataWriterQos default_writer;
-    EXPECT_EQ(WriterQos().resource_limits().extra_samples, default_writer.resource_limits().extra_samples);
+    const eprosima::fastdds::dds::DataWriterQos defaultWriter;
+    EXPECT_EQ(WriterQos().resource_limits().extra_samples, defaultWriter.resource_limits().extra_samples);
 }
 
 TEST_F(DdsQosTest, InvalidHeadroomUsesSafeDefault)

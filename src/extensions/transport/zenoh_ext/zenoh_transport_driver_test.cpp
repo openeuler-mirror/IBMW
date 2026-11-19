@@ -54,9 +54,9 @@ const ibmw_type_support_base_t* BlobTypeSupport()
                    void* to) { *static_cast<std::string*>(to) = std::move(*static_cast<std::string*>(from)); },
         .serialize =
             [](void*, ibmw_string_view_t, const void* msg, const ibmw_buffer_array_allocator_t* allocator,
-               ibmw_buffer_array_t* buffer_array) {
+               ibmw_buffer_array_t* bufferArray) {
                 const auto& text = *static_cast<const std::string*>(msg);
-                auto buf = allocator->allocate(allocator->ctx, buffer_array, text.size());
+                auto buf = allocator->allocate(allocator->ctx, bufferArray, text.size());
                 if (buf.data == nullptr) {
                     return false;
                 }
@@ -115,13 +115,13 @@ protected:
                 z_bytes_to_slice(payload, &slice);
                 const auto* data = reinterpret_cast<const char*>(z_slice_data(z_loan(slice)));
                 const size_t len = z_slice_len(z_loan(slice));
-                const uint32_t frame_len = len < 4 ? 0 : common::util::GetUint32FromBuf(data);
-                const bool whole = frame_len != 0 && 4 + size_t{frame_len} <= len;
-                const char last = whole ? data[4 + frame_len - 1] : '\0';
-                const size_t tail = whole ? std::min<size_t>(frame_len, 4096) : 0;
+                const uint32_t frameLen = len < 4 ? 0 : common::util::GetUint32FromBuf(data);
+                const bool whole = frameLen != 0 && 4 + size_t{frameLen} <= len;
+                const char last = whole ? data[4 + frameLen - 1] : '\0';
+                const size_t tail = whole ? std::min<size_t>(frameLen, 4096) : 0;
                 std::lock_guard lock(mutex_);
-                seen_.push_back({len, z_bytes_to_loaned_shm(payload, &shm) == Z_OK, frame_len, last,
-                                 whole ? std::string(data + 4 + frame_len - tail, tail) : std::string()});
+                seen_.push_back({len, z_bytes_to_loaned_shm(payload, &shm) == Z_OK, frameLen, last,
+                                 whole ? std::string(data + 4 + frameLen - tail, tail) : std::string()});
                 z_drop(z_move(slice));
             },
             sub));

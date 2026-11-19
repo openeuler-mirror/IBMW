@@ -22,11 +22,11 @@
 
 namespace ibmw::extensions::record_playback_extension {
 
-CompressionTaskPool::CompressionTaskPool(size_t thread_count)
+CompressionTaskPool::CompressionTaskPool(size_t threadCount)
 {
-    MW_ASSERT(thread_count > 0, "Compression worker count cannot be zero.");
-    workers_.reserve(thread_count);
-    for (size_t index = 0; index < thread_count; ++index) {
+    MW_ASSERT(threadCount > 0, "Compression worker count cannot be zero.");
+    workers_.reserve(threadCount);
+    for (size_t index = 0; index < threadCount; ++index) {
         workers_.emplace_back([this] { Run(); });
     }
 }

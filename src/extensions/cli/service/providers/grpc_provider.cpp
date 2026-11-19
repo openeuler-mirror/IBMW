@@ -31,10 +31,10 @@ public:
         client->Initialize({.host = address.host, .service = address.port});
         client->Start();
         asio::steady_timer timer(*io, deadline);
-        bool timed_out = false;
+        bool timedOut = false;
         timer.async_wait([&](boost::system::error_code error) {
             if (!error) {
-                timed_out = true;
+                timedOut = true;
                 client->Shutdown();
             }
         });
@@ -73,7 +73,7 @@ public:
                 client->Shutdown();
             });
         io->run();
-        if (timed_out) {
+        if (timedOut) {
             throw std::runtime_error("gRPC service discovery timed out.");
         }
         if (failure) {

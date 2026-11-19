@@ -32,13 +32,13 @@ public:
     using OnDataCallback = std::function<void(const uint8_t* data, size_t len)>;
     using OnEofCallback = std::function<void()>;
     using OnHeaderCallback = std::function<void(const Headers& headers)>;
-    using OnRstCallback = std::function<void(uint32_t error_code)>;
+    using OnRstCallback = std::function<void(uint32_t errorCode)>;
 
 public:
     explicit Request(size_t capacity = 8192) : body_(capacity) {}
 
     [[nodiscard]] int32_t GetStreamId() const { return stream_id_; }
-    void SetStreamId(int32_t stream_id) { stream_id_ = stream_id; }
+    void SetStreamId(int32_t streamId) { stream_id_ = streamId; }
 
     void SetUrl(const common::util::Url<std::string>& url) { url_ = url; }
     [[nodiscard]] const common::util::Url<std::string>& GetUrl() const { return url_; }

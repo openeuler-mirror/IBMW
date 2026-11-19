@@ -34,12 +34,12 @@ ibmw::discovery::ServiceDiscoverySnapshot DiscoverServices(const Invocation& inv
     return snapshot;
 }
 
-ServiceTypes VisibleServices(const ibmw::discovery::ServiceDiscoverySnapshot& snapshot, bool include_hidden)
+ServiceTypes VisibleServices(const ibmw::discovery::ServiceDiscoverySnapshot& snapshot, bool includeHidden)
 {
     ServiceTypes result;
     for (const auto& endpoint : snapshot.services) {
         const auto& service = endpoint.advertisement;
-        if (!service.server || (!include_hidden && service.hidden)) {
+        if (!service.server || (!includeHidden && service.hidden)) {
             continue;
         }
         result[service.service_name].insert(

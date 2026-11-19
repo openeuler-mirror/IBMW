@@ -56,7 +56,7 @@ inline std::shared_ptr<ibmw::util::BufferArrayView> CopySerializedPayload(const 
 
     auto* view = new ibmw::util::BufferArrayView(bytes->data(), bytes->size());
     return std::shared_ptr<ibmw::util::BufferArrayView>(
-        view, [bytes](const ibmw::util::BufferArrayView* owned_view) { delete owned_view; });
+        view, [bytes](const ibmw::util::BufferArrayView* ownedView) { delete ownedView; });
 }
 
 } // namespace ibmw::transport

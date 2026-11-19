@@ -34,11 +34,11 @@ int RunModuleCommand(int argc, const char* const* argv)
         for (int index = 0; index < argc; ++index) {
             arguments.emplace_back(argv[index]);
         }
-        std::vector<char*> mutable_argv;
+        std::vector<char*> mutableArgv;
         for (auto& argument : arguments) {
-            mutable_argv.push_back(argument.data());
+            mutableArgv.push_back(argument.data());
         }
-        return module.Run(static_cast<int>(mutable_argv.size()), mutable_argv.data());
+        return module.Run(static_cast<int>(mutableArgv.size()), mutableArgv.data());
     } catch (const std::exception& error) {
         std::cerr << "ibmw module: error: " << error.what() << '\n';
     } catch (...) {

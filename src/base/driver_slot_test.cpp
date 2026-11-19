@@ -127,19 +127,19 @@ struct MultiDriverModuleStub {
     StubDdsDriver* dds_drv = nullptr;
     StubIceoryxDriver* iox_drv = nullptr;
 
-    void Dispatch(ibmw_driver_slot_t slot_id, void* driver_ptr)
+    void Dispatch(ibmw_driver_slot_t slotId, void* driverPtr)
     {
         bool results[] = {
             ([&]() -> bool {
-                if (slot_id == IBMW_DRIVER_ID(StubDdsDriver)) {
-                    dds_drv = static_cast<StubDdsDriver*>(driver_ptr);
+                if (slotId == IBMW_DRIVER_ID(StubDdsDriver)) {
+                    dds_drv = static_cast<StubDdsDriver*>(driverPtr);
                     return true;
                 }
                 return false;
             }()),
             ([&]() -> bool {
-                if (slot_id == IBMW_DRIVER_ID(StubIceoryxDriver)) {
-                    iox_drv = static_cast<StubIceoryxDriver*>(driver_ptr);
+                if (slotId == IBMW_DRIVER_ID(StubIceoryxDriver)) {
+                    iox_drv = static_cast<StubIceoryxDriver*>(driverPtr);
                     return true;
                 }
                 return false;

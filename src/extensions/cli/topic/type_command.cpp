@@ -35,12 +35,12 @@ using ibmw::discovery::EndpointRole;
 
 int RunTopicTypeCommandImpl(const Invocation& invocation)
 {
-    const std::string topic_name = invocation.positional_args.front();
+    const std::string topicName = invocation.positional_args.front();
     const auto graph = DiscoverTopics(invocation);
-    const auto advertisements = VisibleEndpoints(graph, topic_name, invocation.HasOption("--include-hidden-topics"));
+    const auto advertisements = VisibleEndpoints(graph, topicName, invocation.HasOption("--include-hidden-topics"));
     if (advertisements.empty()) {
         if (graph.Succeeded()) {
-            std::cerr << "ibmw: error: Unknown topic '" << topic_name << "'.\n";
+            std::cerr << "ibmw: error: Unknown topic '" << topicName << "'.\n";
         }
         return 1;
     }

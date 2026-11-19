@@ -37,27 +37,27 @@ public:
     OpPub(Context& ctx, ibmw::common::util::SourceLocation loc) noexcept : OpBase(ctx, loc) {}
 
     template <class T>
-    [[nodiscard]] res::Publisher<T> Init(std::string_view topic_name);
+    [[nodiscard]] res::Publisher<T> Init(std::string_view topicName);
 
     template <class T>
     void Send(const res::Transport<T>& ch, const T& msg);
 
     template <class T>
-    void Send(const res::Transport<T>& ch, ibmw::transport::ContextRef ch_ctx, const T& msg);
+    void Send(const res::Transport<T>& ch, ibmw::transport::ContextRef chCtx, const T& msg);
 
 private:
     template <class T>
-    std::pair<res::Publisher<T>, TransportResource&> DoInit(std::string_view topic_name);
+    std::pair<res::Publisher<T>, TransportResource&> DoInit(std::string_view topicName);
 
     template <class T>
     static typename Context::SendFunction<T> CreateSendFunction();
 };
 
 template <class T>
-res::Publisher<T> OpPub::Init(std::string_view topic_name)
+res::Publisher<T> OpPub::Init(std::string_view topicName)
 {
-    auto [transport, transport_ctx] = DoInit<T>(topic_name);
-    transport_ctx.pub_f = CreateSendFunction<T>();
+    auto [transport, transportCtx] = DoInit<T>(topicName);
+    transportCtx.pub_f = CreateSendFunction<T>();
     return transport;
 }
 

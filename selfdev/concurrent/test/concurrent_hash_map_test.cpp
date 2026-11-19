@@ -241,14 +241,14 @@ TEST(ConcurrentHashMapTest, MixedStress)
 TEST(ConcurrentHashMapTest, ShardDistribution)
 {
     ConcurrentHashMap<uint32_t, int> m(16);
-    std::vector<int> per_shard(m.ShardCount(), 0);
+    std::vector<int> perShard(m.ShardCount(), 0);
     constexpr uint32_t kKeys = 65536;
     for (uint32_t k = 0; k < kKeys; ++k) {
-        ++per_shard[m.ShardIndex(k)];
+        ++perShard[m.ShardIndex(k)];
     }
     const double mean = static_cast<double>(kKeys) / static_cast<double>(m.ShardCount());
-    for (size_t i = 0; i < per_shard.size(); ++i) {
-        EXPECT_LT(std::abs(per_shard[i] - mean), mean * 0.5) << "shard " << i << ": " << per_shard[i];
+    for (size_t i = 0; i < perShard.size(); ++i) {
+        EXPECT_LT(std::abs(perShard[i] - mean), mean * 0.5) << "shard " << i << ": " << perShard[i];
     }
 }
 
@@ -343,8 +343,8 @@ bool FinishesInTime(std::function<void()> body)
         } mark{*done};
         body();
     });
-    const auto give_up = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-    while (!*done && std::chrono::steady_clock::now() < give_up) {
+    const auto giveUp = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!*done && std::chrono::steady_clock::now() < giveUp) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     if (!*done) {
@@ -432,12 +432,12 @@ TEST(NodeCacheTest, AllocatorRoutesSingleObjects)
         char c[64];
     };
     NodeCache c;
-    NodeCache other_cache;
+    NodeCache otherCache;
     NodeCacheAllocator<uint64_t> a(&c);
     NodeCacheAllocator<Wide> w(a);
     EXPECT_TRUE(a == w);
     EXPECT_FALSE(a != w);
-    EXPECT_TRUE(a != NodeCacheAllocator<uint64_t>(&other_cache));
+    EXPECT_TRUE(a != NodeCacheAllocator<uint64_t>(&otherCache));
 
     uint64_t* one = a.allocate(1);
     a.deallocate(one, 1);

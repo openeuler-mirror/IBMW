@@ -33,7 +33,7 @@ public:
     OpSrv(Context& ctx, ibmw::common::util::SourceLocation loc) noexcept : OpBase(ctx, loc) {}
 
     template <class Q, class P>
-    [[nodiscard]] res::Service<Q, P> Init(std::string_view func_full_name);
+    [[nodiscard]] res::Service<Q, P> Init(std::string_view funcFullName);
 
     template <class Q, class P, concepts::SupportedServer<Q, P> TServer>
     void ServeInline(const res::Service<Q, P>& srv, TServer server);

@@ -38,10 +38,10 @@ bool BenchmarkSubscriberModule::Setup(ibmw::Runtime core)
 
     try {
         // Read cfg
-        auto file_path = core_.GetConfigurator().GetConfigFilePath();
-        if (!file_path.empty()) {
-            YAML::Node cfg_node = YAML::LoadFile(std::string(file_path));
-            max_topic_number_ = cfg_node["max_topic_number"].as<uint32_t>();
+        auto filePath = core_.GetConfigurator().GetConfigFilePath();
+        if (!filePath.empty()) {
+            YAML::Node cfgNode = YAML::LoadFile(std::string(filePath));
+            max_topic_number_ = cfgNode["max_topic_number"].as<uint32_t>();
         }
 
         // Subscribe
@@ -54,12 +54,12 @@ bool BenchmarkSubscriberModule::Setup(ibmw::Runtime core)
         MW_REQUIRE(ret, "Subscribe failed.");
 
         for (uint32_t ii = 0; ii < max_topic_number_; ++ii) {
-            auto topic_name = "test_topic_" + std::to_string(ii);
+            auto topicName = "test_topic_" + std::to_string(ii);
 
-            topic_record_vec_.emplace_back(TopicRecord{.topic_name = topic_name});
+            topic_record_vec_.emplace_back(TopicRecord{.topic_name = topicName});
 
-            auto subscriber = core_.GetTransport().GetSubscriber(topic_name);
-            MW_REQUIRE(subscriber, "Get subscriber for topic '{}' failed.", topic_name);
+            auto subscriber = core_.GetTransport().GetSubscriber(topicName);
+            MW_REQUIRE(subscriber, "Get subscriber for topic '{}' failed.", topicName);
 
             bool ret = ibmw::transport::OnMessage<example_ros2::msg::BenchmarkMessage>(
                 subscriber, [this, ii](const std::shared_ptr<const example_ros2::msg::BenchmarkMessage>& data) {
@@ -124,84 +124,84 @@ void BenchmarkSubscriberModule::BenchmarkSignalHandle(
 }
 
 void BenchmarkSubscriberModule::BenchmarkMessageHandle(
-    uint32_t topic_index, const std::shared_ptr<const example_ros2::msg::BenchmarkMessage>& data)
+    uint32_t topicIndex, const std::shared_ptr<const example_ros2::msg::BenchmarkMessage>& data)
 {
-    auto recv_timestamp = ibmw::common::util::GetCurTimestampNs();
+    auto recvTimestamp = ibmw::common::util::GetCurTimestampNs();
 
-    auto& topic_record = topic_record_vec_[topic_index];
+    auto& topicRecord = topic_record_vec_[topicIndex];
 
     if (run_state_.load() != State::kRunning) [[unlikely]] {
-        MW_WARN("Topic '{}' is end bench.", topic_record.topic_name);
+        MW_WARN("Topic '{}' is end bench.", topicRecord.topic_name);
         return;
     }
 
-    auto data_size = static_cast<uint32_t>(data->data.size());
-    if (data_size != cur_bench_message_size_) [[unlikely]] {
-        MW_WARN("Topic '{}' get error data size {}, expect {}.", topic_record.topic_name, data_size,
+    auto dataSize = static_cast<uint32_t>(data->data.size());
+    if (dataSize != cur_bench_message_size_) [[unlikely]] {
+        MW_WARN("Topic '{}' get error data size {}, expect {}.", topicRecord.topic_name, dataSize,
                 cur_bench_message_size_);
         return;
     }
 
     auto seq = data->seq;
 
-    auto& msg_record_vec = topic_record.msg_record_vec;
+    auto& msgRecordVec = topicRecord.msg_record_vec;
 
-    if (seq >= msg_record_vec.size()) [[unlikely]] {
-        MW_WARN("Invalid seq {}, Topic '{}'.", seq, topic_record.topic_name);
+    if (seq >= msgRecordVec.size()) [[unlikely]] {
+        MW_WARN("Invalid seq {}, Topic '{}'.", seq, topicRecord.topic_name);
         return;
     }
 
-    auto& msg_record = msg_record_vec[seq];
+    auto& msgRecord = msgRecordVec[seq];
 
-    msg_record.recv = true;
-    msg_record.send_timestamp = data->timestamp;
-    msg_record.recv_timestamp = recv_timestamp;
+    msgRecord.recv = true;
+    msgRecord.send_timestamp = data->timestamp;
+    msgRecord.recv_timestamp = recvTimestamp;
 }
 
 void BenchmarkSubscriberModule::Evaluate() const
 {
     MW_INFO("Benchmark plan {} completed, evaluate...", cur_bench_plan_id_);
 
-    size_t send_count = cur_bench_expect_send_num_ * cur_bench_topic_number_;
+    size_t sendCount = cur_bench_expect_send_num_ * cur_bench_topic_number_;
 
-    std::vector<uint32_t> statistics_array;
-    statistics_array.reserve(send_count);
+    std::vector<uint32_t> statisticsArray;
+    statisticsArray.reserve(sendCount);
 
-    uint64_t sum_latency = 0;
+    uint64_t sumLatency = 0;
 
     for (size_t ii = 0; ii < cur_bench_topic_number_; ++ii) {
-        for (const auto& msg_record : topic_record_vec_[ii].msg_record_vec) {
-            if (!msg_record.recv) [[unlikely]] {
+        for (const auto& msgRecord : topic_record_vec_[ii].msg_record_vec) {
+            if (!msgRecord.recv) [[unlikely]] {
                 continue;
             }
 
             uint32_t latency = 0;
-            if (msg_record.recv_timestamp < msg_record.send_timestamp) [[unlikely]] {
-                MW_WARN("Invalid timestamp, recv timestamp: {}, send timestamp: {}", msg_record.recv_timestamp,
-                        msg_record.send_timestamp);
+            if (msgRecord.recv_timestamp < msgRecord.send_timestamp) [[unlikely]] {
+                MW_WARN("Invalid timestamp, recv timestamp: {}, send timestamp: {}", msgRecord.recv_timestamp,
+                        msgRecord.send_timestamp);
             } else {
-                latency = static_cast<uint32_t>(msg_record.recv_timestamp - msg_record.send_timestamp);
+                latency = static_cast<uint32_t>(msgRecord.recv_timestamp - msgRecord.send_timestamp);
             }
 
-            sum_latency += latency;
-            statistics_array.emplace_back(latency);
+            sumLatency += latency;
+            statisticsArray.emplace_back(latency);
         }
     }
 
-    size_t recv_count = statistics_array.size();
+    size_t recvCount = statisticsArray.size();
 
-    double loss_rate = static_cast<double>(send_count - recv_count) / send_count * 100.0;
+    double lossRate = static_cast<double>(sendCount - recvCount) / sendCount * 100.0;
 
-    std::sort(statistics_array.begin(), statistics_array.end());
+    std::sort(statisticsArray.begin(), statisticsArray.end());
 
-    uint32_t min_latency = statistics_array.front();
-    uint32_t max_latency = statistics_array.back();
+    uint32_t minLatency = statisticsArray.front();
+    uint32_t maxLatency = statisticsArray.back();
 
-    uint32_t p90_latency = statistics_array[static_cast<size_t>(recv_count * 0.9)];
-    uint32_t p99_latency = statistics_array[static_cast<size_t>(recv_count * 0.99)];
-    uint32_t p999_latency = statistics_array[static_cast<size_t>(recv_count * 0.999)];
+    uint32_t p90Latency = statisticsArray[static_cast<size_t>(recvCount * 0.9)];
+    uint32_t p99Latency = statisticsArray[static_cast<size_t>(recvCount * 0.99)];
+    uint32_t p999Latency = statisticsArray[static_cast<size_t>(recvCount * 0.999)];
 
-    uint32_t avg_latency = sum_latency / recv_count;
+    uint32_t avgLatency = sumLatency / recvCount;
 
     MW_INFO(R"str(Benchmark plan {} completed, report:
 mode: {}
@@ -221,9 +221,9 @@ p99 latency: {} us
 p999 latency: {} us
 )str",
             cur_bench_plan_id_, cur_bench_mode_, cur_bench_send_frequency_, cur_bench_topic_number_,
-            cur_bench_parallel_number_, cur_bench_message_size_, cur_bench_expect_send_num_, send_count, recv_count,
-            loss_rate, min_latency / NS_PER_US, max_latency / NS_PER_US, avg_latency / NS_PER_US,
-            p90_latency / NS_PER_US, p99_latency / NS_PER_US, p999_latency / NS_PER_US);
+            cur_bench_parallel_number_, cur_bench_message_size_, cur_bench_expect_send_num_, sendCount, recvCount,
+            lossRate, minLatency / NS_PER_US, maxLatency / NS_PER_US, avgLatency / NS_PER_US, p90Latency / NS_PER_US,
+            p99Latency / NS_PER_US, p999Latency / NS_PER_US);
 }
 
 } // namespace ibmw::examples::cpp::ros2_chn::benchmark_subscriber_module

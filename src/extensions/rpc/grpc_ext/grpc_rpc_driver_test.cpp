@@ -113,9 +113,9 @@ const ibmw_type_support_base_t* IntTypeSupport()
         .move = [](void*, void* from, void* to) { *static_cast<int*>(to) = *static_cast<int*>(from); },
         .serialize =
             [](void*, ibmw_string_view_t, const void* msg, const ibmw_buffer_array_allocator_t* allocator,
-               ibmw_buffer_array_t* buffer_array) {
+               ibmw_buffer_array_t* bufferArray) {
                 const std::string text = std::to_string(*static_cast<const int*>(msg));
-                auto buf = allocator->allocate(allocator->ctx, buffer_array, text.size());
+                auto buf = allocator->allocate(allocator->ctx, bufferArray, text.size());
                 if (buf.data == nullptr) {
                     return false;
                 }
@@ -149,11 +149,11 @@ const ibmw_type_support_base_t* OversizedNegativeIntTypeSupport()
     static const ibmw_type_support_base_t ts = [] {
         ibmw_type_support_base_t base = *IntTypeSupport();
         base.serialize = [](void* ctx, ibmw_string_view_t type, const void* msg,
-                            const ibmw_buffer_array_allocator_t* allocator, ibmw_buffer_array_t* buffer_array) {
+                            const ibmw_buffer_array_allocator_t* allocator, ibmw_buffer_array_t* bufferArray) {
             if (*static_cast<const int*>(msg) >= 0) {
-                return IntTypeSupport()->serialize(ctx, type, msg, allocator, buffer_array);
+                return IntTypeSupport()->serialize(ctx, type, msg, allocator, bufferArray);
             }
-            return allocator->allocate(allocator->ctx, buffer_array, grpc::kMaxGrpcMessageLength + 1).data != nullptr;
+            return allocator->allocate(allocator->ctx, bufferArray, grpc::kMaxGrpcMessageLength + 1).data != nullptr;
         };
         return base;
     }();
@@ -303,7 +303,7 @@ void Answer(const std::shared_ptr<ServiceMessageFrame>& frame, uint32_t code)
 // One driver serving "cdr:/test/svc" and calling itself over loopback.
 class GrpcRpcDriverTest : public ::testing::Test {
 protected:
-    void SetUpDriver(runtime::core::service::ServiceFunc func, size_t max_request_body_size = 16U << 20)
+    void SetUpDriver(runtime::core::service::ServiceFunc func, size_t maxRequestBodySize = 16U << 20)
     {
         const uint16_t port = FreeTcpPort();
         svr_addr_ = "127.0.0.1:" + std::to_string(port);
@@ -325,7 +325,7 @@ protected:
         ASSERT_TRUE(driver_->RegisterClientFunc(client_));
 
         svr_->Initialize(server::ServerOptions{.ep = {asio::ip::address_v4::loopback(), port},
-                                               .http2_settings = {.max_request_body_size = max_request_body_size}});
+                                               .http2_settings = {.max_request_body_size = maxRequestBodySize}});
         svr_->Start();
         pool_->Initialize(client::ClientPoolOptions{});
         pool_->Start();
@@ -360,10 +360,10 @@ protected:
         for (const auto& [key, value] : meta) {
             ctx->SetMetaValue(key, value);
         }
-        auto req_ptr = std::make_shared<int>(req);
+        auto reqPtr = std::make_shared<int>(req);
         auto frame = std::make_shared<ServiceMessageFrame>(ServiceMessageFrame{
-            .info = info_, .req_ptr = req_ptr.get(), .rsp_ptr = &result->rsp, .ctx_ref = ibmw::rpc::ContextRef(*ctx)});
-        frame->callback = [result, ctx, req_ptr](ibmw::rpc::Status status) {
+            .info = info_, .req_ptr = reqPtr.get(), .rsp_ptr = &result->rsp, .ctx_ref = ibmw::rpc::ContextRef(*ctx)});
+        frame->callback = [result, ctx, reqPtr](ibmw::rpc::Status status) {
             std::lock_guard lock(result->mutex);
             result->code = status.Code();
             result->cv.notify_all();
@@ -640,18 +640,18 @@ TEST(GrpcServerAcceptTest, AcceptFailureBacksOffAndRecovers)
 
     // Lower the soft fd limit to the highest open descriptor + 1 so the
     // server's accept() fails with EMFILE.
-    int max_fd = 0;
+    int maxFd = 0;
     if (DIR* dir = opendir("/proc/self/fd")) {
         while (auto* ent = readdir(dir)) {
-            max_fd = std::max(max_fd, atoi(ent->d_name));
+            maxFd = std::max(maxFd, atoi(ent->d_name));
         }
         closedir(dir);
     }
-    rlimit old_lim{};
-    ASSERT_EQ(getrlimit(RLIMIT_NOFILE, &old_lim), 0);
-    rlimit low_lim = old_lim;
-    low_lim.rlim_cur = static_cast<rlim_t>(max_fd + 1);
-    ASSERT_EQ(setrlimit(RLIMIT_NOFILE, &low_lim), 0);
+    rlimit oldLim{};
+    ASSERT_EQ(getrlimit(RLIMIT_NOFILE, &oldLim), 0);
+    rlimit lowLim = oldLim;
+    lowLim.rlim_cur = static_cast<rlim_t>(maxFd + 1);
+    ASSERT_EQ(setrlimit(RLIMIT_NOFILE, &lowLim), 0);
     // Take the descriptors still free below the limit (e.g. the one opendir
     // used), so that accept() really has none left.
     std::vector<int> fillers;
@@ -661,34 +661,34 @@ TEST(GrpcServerAcceptTest, AcceptFailureBacksOffAndRecovers)
     EXPECT_EQ(errno, EMFILE);
 
     sock.connect(asio::ip::tcp::endpoint(asio::ip::address_v4::loopback(), port)); // sits in the backlog
-    auto cpu_seconds = [] {
+    auto cpuSeconds = [] {
         rusage ru{};
         getrusage(RUSAGE_SELF, &ru);
         return ru.ru_utime.tv_sec + ru.ru_stime.tv_sec + (ru.ru_utime.tv_usec + ru.ru_stime.tv_usec) / 1e6;
     };
-    const double cpu0 = cpu_seconds();
+    const double cpu0 = cpuSeconds();
     std::this_thread::sleep_for(500ms);
-    const double cpu_used = cpu_seconds() - cpu0;
-    ASSERT_EQ(setrlimit(RLIMIT_NOFILE, &old_lim), 0);
+    const double cpuUsed = cpuSeconds() - cpu0;
+    ASSERT_EQ(setrlimit(RLIMIT_NOFILE, &oldLim), 0);
     for (int fd : fillers) {
         close(fd);
     }
 
     // A spinning accept loop burns about the whole 500ms on one core.
-    EXPECT_LT(cpu_used, 0.15) << "accept loop spins on EMFILE";
+    EXPECT_LT(cpuUsed, 0.15) << "accept loop spins on EMFILE";
 
     // Descriptors are back: the pending connection gets accepted and served
     // (the server answers the HTTP/2 preface with its SETTINGS frame).
     static const char kPreface[] = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
     asio::write(sock, asio::buffer(kPreface, sizeof(kPreface) - 1));
-    std::array<char, 9> frame_header{};
+    std::array<char, 9> frameHeader{};
     sock.non_blocking(false);
     timeval tv{.tv_sec = 5, .tv_usec = 0};
     setsockopt(sock.native_handle(), SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     boost::system::error_code ec;
-    asio::read(sock, asio::buffer(frame_header), ec);
+    asio::read(sock, asio::buffer(frameHeader), ec);
     EXPECT_FALSE(ec) << ec.message();
-    EXPECT_EQ(frame_header[3], 0x4) << "expected a SETTINGS frame"; // type octet
+    EXPECT_EQ(frameHeader[3], 0x4) << "expected a SETTINGS frame"; // type octet
 
     svr->Shutdown();
 }
@@ -714,11 +714,11 @@ TEST(GrpcServerAcceptTest, ConnectionLimitIsEnforced)
     asio::io_context cio;
     // True if the server answers the preface within the timeout. Plain recv():
     // asio's blocking read polls again after SO_RCVTIMEO expires.
-    auto served = [](asio::ip::tcp::socket& sock, int timeout_ms) {
-        timeval tv{.tv_sec = timeout_ms / 1000, .tv_usec = (timeout_ms % 1000) * 1000};
+    auto served = [](asio::ip::tcp::socket& sock, int timeoutMs) {
+        timeval tv{.tv_sec = timeoutMs / 1000, .tv_usec = (timeoutMs % 1000) * 1000};
         setsockopt(sock.native_handle(), SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-        std::array<char, 9> frame_header{};
-        return ::recv(sock.native_handle(), frame_header.data(), frame_header.size(), 0) > 0;
+        std::array<char, 9> frameHeader{};
+        return ::recv(sock.native_handle(), frameHeader.data(), frameHeader.size(), 0) > 0;
     };
     std::vector<std::unique_ptr<asio::ip::tcp::socket>> socks;
     for (int i = 0; i < 3; ++i) {

@@ -82,12 +82,12 @@ std::string DetectSqliteFormat(const std::filesystem::path& path)
     MW_ASSERT(sqlite3_open_v2(path.c_str(), &database, SQLITE_OPEN_READONLY, nullptr) == SQLITE_OK,
               "Cannot open SQLite bag '{}'.", path.string());
     const std::unique_ptr<sqlite3, decltype(&sqlite3_close_v2)> guard(database, &sqlite3_close_v2);
-    const auto has_table = [database](std::string_view table) {
+    const auto hasTable = [database](std::string_view table) {
         sqlite3_stmt* statement = nullptr;
         MW_ASSERT(sqlite3_prepare_v2(database, "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", -1,
                                      &statement, nullptr) == SQLITE_OK,
                   "Cannot inspect SQLite bag schema.");
-        const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> statement_guard(statement, &sqlite3_finalize);
+        const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> statementGuard(statement, &sqlite3_finalize);
         MW_ASSERT(sqlite3_bind_text(statement, 1, table.data(), static_cast<int>(table.size()), SQLITE_TRANSIENT) ==
                       SQLITE_OK,
                   "Cannot inspect SQLite bag table '{}'.", table);
@@ -95,10 +95,10 @@ std::string DetectSqliteFormat(const std::filesystem::path& path)
         MW_ASSERT(result == SQLITE_ROW || result == SQLITE_DONE, "Cannot inspect SQLite bag table '{}'.", table);
         return result == SQLITE_ROW;
     };
-    if (has_table("schemas") && has_table("channels")) {
+    if (hasTable("schemas") && hasTable("channels")) {
         return "ibmw";
     }
-    if (has_table("topics")) {
+    if (hasTable("topics")) {
         return "rosbag2";
     }
     MW_ASSERT(false, "Cannot identify SQLite bag ecosystem from '{}'.", path.string());
@@ -122,25 +122,25 @@ std::string DetectBagFormat(const BagConvertOptions& options)
         MW_ASSERT(false, "Cannot identify standalone bag file '{}'.", absolute.string());
         return {};
     }
-    const auto metadata_path = absolute / "metadata.yaml";
-    MW_ASSERT(std::filesystem::is_regular_file(metadata_path), "Bag metadata '{}' does not exist.",
-              metadata_path.string());
-    const auto root = YAML::LoadFile(metadata_path.string());
+    const auto metadataPath = absolute / "metadata.yaml";
+    MW_ASSERT(std::filesystem::is_regular_file(metadataPath), "Bag metadata '{}' does not exist.",
+              metadataPath.string());
+    const auto root = YAML::LoadFile(metadataPath.string());
     if (root["ibmw_bagfile_information"]) {
         return "ibmw";
     }
     if (root["rosbag2_bagfile_information"]) {
         return "rosbag2";
     }
-    MW_ASSERT(false, "Cannot identify bag ecosystem from '{}'.", metadata_path.string());
+    MW_ASSERT(false, "Cannot identify bag ecosystem from '{}'.", metadataPath.string());
     return {};
 }
 
 std::unique_ptr<BagReader> OpenInput(const BagConvertOptions& options)
 {
-    const auto input_format = DetectBagFormat(options);
-    MW_ASSERT(input_format == "ibmw" || input_format == "rosbag2", "Input format must be auto, ibmw, or rosbag2.");
-    if (input_format == "rosbag2") {
+    const auto inputFormat = DetectBagFormat(options);
+    MW_ASSERT(inputFormat == "ibmw" || inputFormat == "rosbag2", "Input format must be auto, ibmw, or rosbag2.");
+    if (inputFormat == "rosbag2") {
         auto reader = std::make_unique<Rosbag2BagReader>();
         reader->Open(options.input_path, ReaderOpenOptions{.expected_storage_id = options.input_storage_id,
                                                            .storage_config_file = options.input_storage_config_file});
@@ -164,7 +164,7 @@ BagConvertResult ConvertBag(const BagConvertOptions& options)
               "Output format must be ibmw or rosbag2.");
 
     auto reader = OpenInput(options);
-    const auto& input_info = reader->Info();
+    const auto& inputInfo = reader->Info();
 
     if (options.output_format == "rosbag2") {
         return ConvertBagToRosbag2(*reader, options.output);
@@ -173,51 +173,51 @@ BagConvertResult ConvertBag(const BagConvertOptions& options)
     auto storage = CreateStorage(options.output.storage_id);
     storage->Open(options.output);
 
-    std::unordered_map<std::string, RegisteredChannel> channel_ids;
-    const auto register_channel = [&](const BagChannelInfo& channel) -> StorageChannelId {
+    std::unordered_map<std::string, RegisteredChannel> channelIds;
+    const auto registerChannel = [&](const BagChannelInfo& channel) -> StorageChannelId {
         const std::string key = ChannelKey(channel);
-        const auto existing = channel_ids.find(key);
-        if (existing != channel_ids.end()) {
+        const auto existing = channelIds.find(key);
+        if (existing != channelIds.end()) {
             MW_ASSERT(existing->second.topic.serialization_type == channel.topic.serialization_type &&
                           existing->second.topic.schema.schema_hash == channel.topic.schema.schema_hash,
                       "Conflicting Channel descriptor for topic '{}'.", channel.topic.topic);
             return existing->second.id;
         }
 
-        const auto schema_id = storage->RegisterSchema(channel.topic.schema);
-        const auto channel_id = storage->RegisterChannel(ToStorageChannel(channel), schema_id);
-        channel_ids.emplace(key, RegisteredChannel{.id = channel_id, .topic = channel.topic});
-        return channel_id;
+        const auto schemaId = storage->RegisterSchema(channel.topic.schema);
+        const auto channelId = storage->RegisterChannel(ToStorageChannel(channel), schemaId);
+        channelIds.emplace(key, RegisteredChannel{.id = channelId, .topic = channel.topic});
+        return channelId;
     };
 
     try {
-        for (const auto& schema : input_info.schemas) {
+        for (const auto& schema : inputInfo.schemas) {
             static_cast<void>(storage->RegisterSchema(schema.descriptor));
         }
-        for (const auto& channel : input_info.channels) {
-            static_cast<void>(register_channel(channel));
+        for (const auto& channel : inputInfo.channels) {
+            static_cast<void>(registerChannel(channel));
         }
 
         reader->ReadMessages({}, [&](BagMessage&& input) {
-            const auto channel_id = register_channel(input.channel);
-            storage->Write(channel_id, ibmw::transport::SerializedMessage{.topic = input.channel.topic,
-                                                                          .identity = {.sequence = input.sequence},
-                                                                          .publish_timestamp = input.publish_time,
-                                                                          .receive_timestamp = input.log_time,
-                                                                          .payload = std::move(input.payload)});
+            const auto channelId = registerChannel(input.channel);
+            storage->Write(channelId, ibmw::transport::SerializedMessage{.topic = input.channel.topic,
+                                                                         .identity = {.sequence = input.sequence},
+                                                                         .publish_timestamp = input.publish_time,
+                                                                         .receive_timestamp = input.log_time,
+                                                                         .payload = std::move(input.payload)});
             return true;
         });
 
-        MW_ASSERT(storage->Summary().message_count == input_info.message_count,
+        MW_ASSERT(storage->Summary().message_count == inputInfo.message_count,
                   "Converted message count {} does not match input message count {}.", storage->Summary().message_count,
-                  input_info.message_count);
-        storage->SetMessageStatistics(input_info.dropped_message_count, input_info.duplicate_message_count);
+                  inputInfo.message_count);
+        storage->SetMessageStatistics(inputInfo.dropped_message_count, inputInfo.duplicate_message_count);
         storage->SetCloseStatus(true, {});
         storage->Close();
     } catch (...) {
         const auto error = std::current_exception();
         try {
-            storage->SetMessageStatistics(input_info.dropped_message_count, input_info.duplicate_message_count);
+            storage->SetMessageStatistics(inputInfo.dropped_message_count, inputInfo.duplicate_message_count);
             storage->SetCloseStatus(false, "Bag conversion failed: " + CurrentExceptionMessage(error));
             storage->Close();
         } catch (...) {
@@ -226,14 +226,14 @@ BagConvertResult ConvertBag(const BagConvertOptions& options)
     }
 
     const auto& summary = storage->Summary();
-    return BagConvertResult{.input_storage_id = input_info.storage_id,
+    return BagConvertResult{.input_storage_id = inputInfo.storage_id,
                             .output_storage_id = options.output.storage_id,
                             .output_path = summary.output_path,
-                            .input_message_count = input_info.message_count,
+                            .input_message_count = inputInfo.message_count,
                             .output_message_count = summary.message_count,
-                            .schema_count = input_info.schemas.size(),
-                            .channel_count = channel_ids.size(),
-                            .input_closed_cleanly = input_info.closed_cleanly};
+                            .schema_count = inputInfo.schemas.size(),
+                            .channel_count = channelIds.size(),
+                            .input_closed_cleanly = inputInfo.closed_cleanly};
 }
 
 } // namespace ibmw::extensions::record_playback_extension

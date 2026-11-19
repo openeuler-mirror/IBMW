@@ -34,8 +34,8 @@ void ParameterServiceImpl::LogHandlerFailure(const char* what) noexcept
 void ParameterServiceImpl::HandleSet(const ibmw::protocols::parameter_extension::SetParameterReq& req,
                                      ibmw::protocols::parameter_extension::SetParameterRsp& rsp)
 {
-    auto* parameter_handle_ptr = parameter_store_ptr_->GetParams(req.module_name);
-    if (parameter_handle_ptr == nullptr) {
+    auto* parameterHandlePtr = parameter_store_ptr_->GetParams(req.module_name);
+    if (parameterHandlePtr == nullptr) {
         SetErrorCode(ErrorCode::kInvalidModuleName, rsp);
         return;
     }
@@ -43,14 +43,14 @@ void ParameterServiceImpl::HandleSet(const ibmw::protocols::parameter_extension:
         SetErrorCode(ErrorCode::kInvalidParameterName, rsp);
         return;
     }
-    parameter_handle_ptr->SetParameterValue(req.parameter_key, req.parameter_value);
+    parameterHandlePtr->SetParameterValue(req.parameter_key, req.parameter_value);
 }
 
 void ParameterServiceImpl::HandleGet(const ibmw::protocols::parameter_extension::GetParameterReq& req,
                                      ibmw::protocols::parameter_extension::GetParameterRsp& rsp)
 {
-    auto* parameter_handle_ptr = parameter_store_ptr_->GetParams(req.module_name);
-    if (parameter_handle_ptr == nullptr) {
+    auto* parameterHandlePtr = parameter_store_ptr_->GetParams(req.module_name);
+    if (parameterHandlePtr == nullptr) {
         SetErrorCode(ErrorCode::kInvalidModuleName, rsp);
         return;
     }
@@ -59,9 +59,9 @@ void ParameterServiceImpl::HandleGet(const ibmw::protocols::parameter_extension:
         SetErrorCode(ErrorCode::kInvalidParameterName, rsp);
         return;
     }
-    auto parameter_ptr = parameter_handle_ptr->GetParameter(req.parameter_key);
-    if (parameter_ptr) {
-        rsp.parameter_value = *parameter_ptr;
+    auto parameterPtr = parameterHandlePtr->GetParameter(req.parameter_key);
+    if (parameterPtr) {
+        rsp.parameter_value = *parameterPtr;
     } else {
         SetErrorCode(ErrorCode::kParameterNotFound, rsp);
     }
@@ -70,40 +70,40 @@ void ParameterServiceImpl::HandleGet(const ibmw::protocols::parameter_extension:
 void ParameterServiceImpl::HandleList(const ibmw::protocols::parameter_extension::ListParameterReq& req,
                                       ibmw::protocols::parameter_extension::ListParameterRsp& rsp)
 {
-    auto* parameter_handle_ptr = parameter_store_ptr_->GetParams(req.module_name);
-    if (parameter_handle_ptr == nullptr) {
+    auto* parameterHandlePtr = parameter_store_ptr_->GetParams(req.module_name);
+    if (parameterHandlePtr == nullptr) {
         SetErrorCode(ErrorCode::kInvalidModuleName, rsp);
         return;
     }
 
-    rsp.parameter_keys = parameter_handle_ptr->ListParameter();
+    rsp.parameter_keys = parameterHandlePtr->ListParameter();
     std::sort(rsp.parameter_keys.begin(), rsp.parameter_keys.end());
 }
 
 void ParameterServiceImpl::HandleDump(const ibmw::protocols::parameter_extension::DumpParameterReq& req,
                                       ibmw::protocols::parameter_extension::DumpParameterRsp& rsp)
 {
-    for (const auto& module_name : req.module_names) {
-        auto* parameter_handle_ptr = parameter_store_ptr_->GetParams(module_name);
+    for (const auto& moduleName : req.module_names) {
+        auto* parameterHandlePtr = parameter_store_ptr_->GetParams(moduleName);
 
         // Check the legality of module name
-        if (parameter_handle_ptr == nullptr) {
+        if (parameterHandlePtr == nullptr) {
             rsp.module_parameter_map.clear();
             SetErrorCode(ErrorCode::kInvalidModuleName, rsp);
             return;
         }
 
-        auto& parameter_map = rsp.module_parameter_map[module_name];
+        auto& parameterMap = rsp.module_parameter_map[moduleName];
 
-        const auto& parameter_names = parameter_handle_ptr->ListParameter();
+        const auto& parameterNames = parameterHandlePtr->ListParameter();
 
-        for (const auto& parameter_name : parameter_names) {
-            auto parameter_ptr = parameter_handle_ptr->GetParameter(parameter_name);
-            if (!parameter_ptr) [[unlikely]] {
+        for (const auto& parameterName : parameterNames) {
+            auto parameterPtr = parameterHandlePtr->GetParameter(parameterName);
+            if (!parameterPtr) [[unlikely]] {
                 continue;
             }
 
-            parameter_map.value.emplace(parameter_name, *parameter_ptr);
+            parameterMap.value.emplace(parameterName, *parameterPtr);
         }
     }
 }
@@ -117,26 +117,26 @@ void ParameterServiceImpl::HandleLoad(const ibmw::protocols::parameter_extension
                           const decltype(req.module_parameter_map)::mapped_type*>>
         targets;
     targets.reserve(req.module_parameter_map.size());
-    for (const auto& [module_name, parameter_map] : req.module_parameter_map) {
-        auto* parameter_handle_ptr = parameter_store_ptr_->GetParams(module_name);
+    for (const auto& [moduleName, parameterMap] : req.module_parameter_map) {
+        auto* parameterHandlePtr = parameter_store_ptr_->GetParams(moduleName);
 
         // Check the legality of module name
-        if (parameter_handle_ptr == nullptr) {
+        if (parameterHandlePtr == nullptr) {
             SetErrorCode(ErrorCode::kInvalidModuleName, rsp);
             return;
         }
-        for (const auto& [key, value] : parameter_map.value) {
+        for (const auto& [key, value] : parameterMap.value) {
             if (key.empty()) {
                 SetErrorCode(ErrorCode::kInvalidParameterName, rsp);
                 return;
             }
         }
-        targets.emplace_back(parameter_handle_ptr, &parameter_map);
+        targets.emplace_back(parameterHandlePtr, &parameterMap);
     }
 
-    for (const auto& [parameter_handle_ptr, parameter_map] : targets) {
-        for (const auto& [key, value] : parameter_map->value) {
-            parameter_handle_ptr->SetParameter(key, value);
+    for (const auto& [parameterHandlePtr, parameterMap] : targets) {
+        for (const auto& [key, value] : parameterMap->value) {
+            parameterHandlePtr->SetParameter(key, value);
         }
     }
 }

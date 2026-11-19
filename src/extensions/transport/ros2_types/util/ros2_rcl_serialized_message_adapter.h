@@ -76,11 +76,11 @@ public:
                                               "Ros2RclSerializedMessageAdapter: invalid pointer for reallocate.");
                       return nullptr;
                   },
-                  .zero_allocate = [](size_t number_of_elements, size_t size_of_element, void* state) -> void* {
+                  .zero_allocate = [](size_t numberOfElements, size_t sizeOfElement, void* state) -> void* {
                       auto* bawa = static_cast<ibmw_buffer_array_with_allocator_t*>(state);
                       const ibmw_buffer_array_allocator_t* allocator = bawa->allocator;
                       ibmw_buffer_t buffer =
-                          allocator->allocate(allocator->ctx, bawa->buffer_array, number_of_elements * size_of_element);
+                          allocator->allocate(allocator->ctx, bawa->buffer_array, numberOfElements * sizeOfElement);
                       memset(buffer.data, 0, buffer.len);
                       return buffer.data;
                   },

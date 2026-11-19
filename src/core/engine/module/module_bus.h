@@ -65,25 +65,25 @@ public:
     ModuleBus(const ModuleBus&) = delete;
     ModuleBus& operator=(const ModuleBus&) = delete;
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
 
     void RegisterModule(std::string_view pkg, const ibmw_module_base_t* module);
     void RegisterModule(const ibmw_module_base_t* module) { RegisterModule("core", module); }
 
-    const ibmw_core_base_t* CreateModule(std::string_view pkg, ibmw_module_info_t module_info);
-    const ibmw_core_base_t* CreateModule(ibmw_module_info_t module_info) { return CreateModule("core", module_info); }
-    const ibmw_core_base_t* CreateModule(std::string_view pkg, std::string_view module_name)
+    const ibmw_core_base_t* CreateModule(std::string_view pkg, ibmw_module_info_t moduleInfo);
+    const ibmw_core_base_t* CreateModule(ibmw_module_info_t moduleInfo) { return CreateModule("core", moduleInfo); }
+    const ibmw_core_base_t* CreateModule(std::string_view pkg, std::string_view moduleName)
     {
-        return CreateModule(pkg, ibmw_module_info_t{.module_name = ibmw::util::ToIbmwStringView(module_name)});
+        return CreateModule(pkg, ibmw_module_info_t{.module_name = ibmw::util::ToIbmwStringView(moduleName)});
     }
-    const ibmw_core_base_t* CreateModule(std::string_view module_name)
+    const ibmw_core_base_t* CreateModule(std::string_view moduleName)
     {
-        return CreateModule(ibmw_module_info_t{.module_name = ibmw::util::ToIbmwStringView(module_name)});
+        return CreateModule(ibmw_module_info_t{.module_name = ibmw::util::ToIbmwStringView(moduleName)});
     }
 
-    void RegisterCoreAccessConfigurator(CoreAccessConfigurator&& module_access_configurator);
+    void RegisterCoreAccessConfigurator(CoreAccessConfigurator&& moduleAccessConfigurator);
 
     // Information query interface
     const std::vector<std::string>& GetModuleNameList() const;
@@ -110,7 +110,7 @@ public:
      *        Modules that don't opt in see no effect (the base-class
      *        SetDriverSlot no-op runs).
      */
-    void BroadcastDriverSlot(ibmw_driver_slot_t slot_id, void* driver_ptr);
+    void BroadcastDriverSlot(ibmw_driver_slot_t slotId, void* driverPtr);
 
     std::list<std::pair<std::string, std::string>> GenInitializationReport() const override;
 
@@ -122,11 +122,11 @@ private:
         std::unique_ptr<CoreAccess> core_access_ptr; // The ibmw handle provided to the module
     };
 
-    std::optional<Options::ModuleOptions> GetModuleOptions(std::string_view module_name);
-    void InitModule(ModuleWrapper* module_wrapper_ptr);
-    void RunLifecyclePhase(const std::string& module_name, ibmw::extension::ModuleLifecyclePhase phase,
+    std::optional<Options::ModuleOptions> GetModuleOptions(std::string_view moduleName);
+    void InitModule(ModuleWrapper* moduleWrapperPtr);
+    void RunLifecyclePhase(const std::string& moduleName, ibmw::extension::ModuleLifecyclePhase phase,
                            const std::function<void()>& operation);
-    void UpdateLifecycleResult(const std::string& module_name, ibmw::extension::ModuleLifecyclePhase phase,
+    void UpdateLifecycleResult(const std::string& moduleName, ibmw::extension::ModuleLifecyclePhase phase,
                                ibmw::extension::ModuleLifecycleResult result, std::string reason = {});
 
 private:

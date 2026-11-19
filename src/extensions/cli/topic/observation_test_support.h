@@ -63,14 +63,14 @@ public:
     // while holding its session lock, which OnPublish also takes.
     bool Unregister(uint64_t) override
     {
-        std::lock_guard emit_lock(emit_mutex_);
+        std::lock_guard emitLock(emit_mutex_);
         std::lock_guard lock(mutex_);
         callback_ = {};
         return true;
     }
     bool Emit(std::string_view bytes = "payload", std::string_view serialization = "cdr")
     {
-        std::lock_guard emit_lock(emit_mutex_);
+        std::lock_guard emitLock(emit_mutex_);
         Callback callback;
         {
             std::lock_guard lock(mutex_);

@@ -57,13 +57,13 @@ bool Invocation::HasOption(std::string_view name) const
     return options.find(std::string(name)) != options.end();
 }
 
-std::string Invocation::OptionValue(std::string_view name, std::string default_value) const
+std::string Invocation::OptionValue(std::string_view name, std::string defaultValue) const
 {
     const auto finditr = options.find(std::string(name));
     if (finditr == options.end() || finditr->second.empty()) {
-        return default_value;
+        return defaultValue;
     }
-    return finditr->second.back().empty() ? default_value : finditr->second.back();
+    return finditr->second.back().empty() ? defaultValue : finditr->second.back();
 }
 
 Command::Command(std::string name, std::string description)
@@ -93,24 +93,24 @@ Command& Command::AddArgument(std::string syntax, std::string description, bool 
     return *this;
 }
 
-Command& Command::AddOption(std::string long_name, std::string short_name, std::string metavar, std::string description,
-                            OptionValueMode value_mode)
+Command& Command::AddOption(std::string longName, std::string shortName, std::string metavar, std::string description,
+                            OptionValueMode valueMode)
 {
-    std::string display = long_name;
-    if (!short_name.empty()) {
-        display = short_name + ", " + display;
+    std::string display = longName;
+    if (!shortName.empty()) {
+        display = shortName + ", " + display;
     }
-    if (value_mode == OptionValueMode::kRequired) {
+    if (valueMode == OptionValueMode::kRequired) {
         display += " <" + metavar + ">";
-    } else if (value_mode == OptionValueMode::kOptional) {
+    } else if (valueMode == OptionValueMode::kOptional) {
         display += "[=<" + metavar + ">]";
     }
 
-    options_.push_back(OptionSpec{.canonical_name = std::move(long_name),
-                                  .short_name = std::move(short_name),
+    options_.push_back(OptionSpec{.canonical_name = std::move(longName),
+                                  .short_name = std::move(shortName),
                                   .display = std::move(display),
                                   .description = std::move(description),
-                                  .value_mode = value_mode,
+                                  .value_mode = valueMode,
                                   .parser_visible = true});
     return *this;
 }
@@ -161,74 +161,73 @@ const Command::OptionSpec* Command::FindOption(std::string_view token) const
     return nullptr;
 }
 
-bool Command::ContainsHelpRequest(const std::vector<std::string>& raw_args, size_t argument_index) const
+bool Command::ContainsHelpRequest(const std::vector<std::string>& rawArgs, size_t argumentIndex) const
 {
-    for (size_t index = argument_index; index < raw_args.size(); ++index) {
-        if (raw_args[index] == "--") {
+    for (size_t index = argumentIndex; index < rawArgs.size(); ++index) {
+        if (rawArgs[index] == "--") {
             break;
         }
-        if (raw_args[index] == "--help" || raw_args[index] == "-h") {
+        if (rawArgs[index] == "--help" || rawArgs[index] == "-h") {
             return true;
         }
     }
     return false;
 }
 
-int Command::Dispatch(const std::vector<std::string>& raw_args, size_t argument_index,
-                      std::vector<std::string> command_path) const
+int Command::Dispatch(const std::vector<std::string>& rawArgs, size_t argumentIndex,
+                      std::vector<std::string> commandPath) const
 {
     if (passthrough_ && handler_ && subcommands_.empty()) {
-        return Invoke(raw_args, argument_index, std::move(command_path));
+        return Invoke(rawArgs, argumentIndex, std::move(commandPath));
     }
-    if (argument_index >= raw_args.size()) {
+    if (argumentIndex >= rawArgs.size()) {
         if (!subcommands_.empty()) {
-            PrintHelp(std::cout, JoinPath(command_path));
+            PrintHelp(std::cout, JoinPath(commandPath));
             return 0;
         }
-        return Invoke(raw_args, argument_index, std::move(command_path));
+        return Invoke(rawArgs, argumentIndex, std::move(commandPath));
     }
 
-    if (raw_args[argument_index] == "--help" || raw_args[argument_index] == "-h") {
-        PrintHelp(std::cout, JoinPath(command_path));
+    if (rawArgs[argumentIndex] == "--help" || rawArgs[argumentIndex] == "-h") {
+        PrintHelp(std::cout, JoinPath(commandPath));
         return 0;
     }
 
-    if (raw_args[argument_index] == "help" && !subcommands_.empty()) {
-        PrintHelp(std::cout, JoinPath(command_path));
+    if (rawArgs[argumentIndex] == "help" && !subcommands_.empty()) {
+        PrintHelp(std::cout, JoinPath(commandPath));
         return 0;
     }
 
-    if (auto* subcommand = FindSubcommand(raw_args[argument_index])) {
-        command_path.push_back(subcommand->name_);
-        return subcommand->Dispatch(raw_args, argument_index + 1, std::move(command_path));
+    if (auto* subcommand = FindSubcommand(rawArgs[argumentIndex])) {
+        commandPath.push_back(subcommand->name_);
+        return subcommand->Dispatch(rawArgs, argumentIndex + 1, std::move(commandPath));
     }
 
-    if (ContainsHelpRequest(raw_args, argument_index) && handler_) {
-        PrintHelp(std::cout, JoinPath(command_path));
+    if (ContainsHelpRequest(rawArgs, argumentIndex) && handler_) {
+        PrintHelp(std::cout, JoinPath(commandPath));
         return 0;
     }
 
     if (!subcommands_.empty() && !handler_) {
-        PrintError("unknown subcommand '" + raw_args[argument_index] + "'");
+        PrintError("unknown subcommand '" + rawArgs[argumentIndex] + "'");
         return 1;
     }
 
-    return Invoke(raw_args, argument_index, std::move(command_path));
+    return Invoke(rawArgs, argumentIndex, std::move(commandPath));
 }
 
-int Command::Invoke(const std::vector<std::string>& raw_args, size_t argument_index,
-                    std::vector<std::string> command_path) const
+int Command::Invoke(const std::vector<std::string>& rawArgs, size_t argumentIndex,
+                    std::vector<std::string> commandPath) const
 {
-    Invocation invocation{.raw_args = raw_args, .command_path = std::move(command_path)};
+    Invocation invocation{.raw_args = rawArgs, .command_path = std::move(commandPath)};
 
     std::string error;
-    if (!passthrough_ && !ParseInvocation(raw_args, argument_index, invocation.command_path, invocation, error)) {
+    if (!passthrough_ && !ParseInvocation(rawArgs, argumentIndex, invocation.command_path, invocation, error)) {
         return 1;
     }
 
     if (passthrough_) {
-        invocation.positional_args.assign(raw_args.begin() + static_cast<std::ptrdiff_t>(argument_index),
-                                          raw_args.end());
+        invocation.positional_args.assign(rawArgs.begin() + static_cast<std::ptrdiff_t>(argumentIndex), rawArgs.end());
     }
 
     if (!handler_) {
@@ -238,16 +237,16 @@ int Command::Invoke(const std::vector<std::string>& raw_args, size_t argument_in
     return handler_(invocation);
 }
 
-bool Command::ParseInvocation(const std::vector<std::string>& raw_args, size_t argument_index,
-                              const std::vector<std::string>& command_path, Invocation& invocation,
+bool Command::ParseInvocation(const std::vector<std::string>& rawArgs, size_t argumentIndex,
+                              const std::vector<std::string>& commandPath, Invocation& invocation,
                               std::string& error) const
 {
-    static_cast<void>(command_path);
-    for (size_t index = argument_index; index < raw_args.size(); ++index) {
-        const auto& token = raw_args[index];
+    static_cast<void>(commandPath);
+    for (size_t index = argumentIndex; index < rawArgs.size(); ++index) {
+        const auto& token = rawArgs[index];
         if (token == "--") {
-            invocation.positional_args.insert(invocation.positional_args.end(), raw_args.begin() + index + 1,
-                                              raw_args.end());
+            invocation.positional_args.insert(invocation.positional_args.end(), rawArgs.begin() + index + 1,
+                                              rawArgs.end());
             break;
         }
 
@@ -263,9 +262,9 @@ bool Command::ParseInvocation(const std::vector<std::string>& raw_args, size_t a
             return false;
         }
 
-        const auto [name, inline_value] = SplitOption(token);
+        const auto [name, inlineValue] = SplitOption(token);
         if (option->value_mode == OptionValueMode::kNone) {
-            if (!inline_value.empty()) {
+            if (!inlineValue.empty()) {
                 error = "option '" + std::string(name) + "' does not take a value";
                 PrintError(error);
                 return false;
@@ -274,14 +273,14 @@ bool Command::ParseInvocation(const std::vector<std::string>& raw_args, size_t a
             continue;
         }
 
-        std::string value(inline_value);
+        std::string value(inlineValue);
         if (value.empty() && option->value_mode == OptionValueMode::kRequired) {
-            if (index + 1 >= raw_args.size() || StartsWith(raw_args[index + 1], "-")) {
+            if (index + 1 >= rawArgs.size() || StartsWith(rawArgs[index + 1], "-")) {
                 error = "option '" + std::string(name) + "' requires a value";
                 PrintError(error);
                 return false;
             }
-            value = raw_args[++index];
+            value = rawArgs[++index];
         }
         invocation.options[option->canonical_name].push_back(std::move(value));
     }
@@ -294,10 +293,10 @@ bool Command::ParseInvocation(const std::vector<std::string>& raw_args, size_t a
         }
     }
 
-    const bool accepts_extra_positionals = !arguments_.empty() && arguments_.back().variadic;
-    if (!accepts_extra_positionals && invocation.positional_args.size() > arguments_.size()) {
-        const auto unexpected_index = arguments_.empty() ? 0 : arguments_.size();
-        error = "unexpected positional argument '" + invocation.positional_args[unexpected_index] + "'";
+    const bool acceptsExtraPositionals = !arguments_.empty() && arguments_.back().variadic;
+    if (!acceptsExtraPositionals && invocation.positional_args.size() > arguments_.size()) {
+        const auto unexpectedIndex = arguments_.empty() ? 0 : arguments_.size();
+        error = "unexpected positional argument '" + invocation.positional_args[unexpectedIndex] + "'";
         PrintError(error);
         return false;
     }
@@ -309,9 +308,9 @@ void Command::PrintError(std::string_view message) const
     std::cerr << "ibmw: error: " << message << "\n";
 }
 
-void Command::PrintHelp(std::ostream& output, std::string invocation_path) const
+void Command::PrintHelp(std::ostream& output, std::string invocationPath) const
 {
-    output << "Usage: " << invocation_path;
+    output << "Usage: " << invocationPath;
     if (!subcommands_.empty()) {
         output << " <command>";
     }
@@ -359,17 +358,17 @@ void Command::PrintHelp(std::ostream& output, std::string invocation_path) const
 
 int Command::Run(int argc, char** argv) const
 {
-    std::vector<std::string> raw_args;
-    raw_args.reserve(static_cast<size_t>(std::max(argc, 1)));
+    std::vector<std::string> rawArgs;
+    rawArgs.reserve(static_cast<size_t>(std::max(argc, 1)));
     for (int index = 0; index < argc; ++index) {
-        raw_args.emplace_back(argv[index] == nullptr ? "" : argv[index]);
+        rawArgs.emplace_back(argv[index] == nullptr ? "" : argv[index]);
     }
-    if (raw_args.empty()) {
-        raw_args.emplace_back(name_);
+    if (rawArgs.empty()) {
+        rawArgs.emplace_back(name_);
     }
 
-    std::vector<std::string> command_path{name_};
-    return Dispatch(raw_args, 1, std::move(command_path));
+    std::vector<std::string> commandPath{name_};
+    return Dispatch(rawArgs, 1, std::move(commandPath));
 }
 
 } // namespace ibmw::cli

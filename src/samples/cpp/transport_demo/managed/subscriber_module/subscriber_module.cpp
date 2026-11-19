@@ -32,10 +32,9 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     // Subscribe to DDS messages
     bool ret = ibmw::transport::OnMessage<ExampleEventMsg>(
         subscriber, [this](const std::shared_ptr<const ExampleEventMsg>& msg) {
-            const std::string msg_text = msg->msg();
-            const int32_t msg_num = msg->num();
-            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo, "Received: msg='{}', num={}", msg_text,
-                   msg_num);
+            const std::string msgText = msg->msg();
+            const int32_t msgNum = msg->num();
+            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo, "Received: msg='{}', num={}", msgText, msgNum);
         });
 
     if (!ret) {

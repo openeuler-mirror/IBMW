@@ -79,23 +79,23 @@ ModuleCheckSummary RunModuleChecks(const ModuleDoctorOptions& options, const Inv
 {
     ModuleCheckSummary summary;
     const bool report = invocation.HasOption("--report");
-    const bool failed_only = invocation.HasOption("--report-failed");
-    const auto skip = [&](const std::string& runtime_id, const char* reason) {
+    const bool failedOnly = invocation.HasOption("--report-failed");
+    const auto skip = [&](const std::string& runtimeId, const char* reason) {
         ++summary.skipped;
-        if (failed_only) {
+        if (failedOnly) {
             return;
         }
         std::cout << "[SKIP] module";
-        if (!runtime_id.empty()) {
-            std::cout << " runtime=" << std::quoted(runtime_id);
+        if (!runtimeId.empty()) {
+            std::cout << " runtime=" << std::quoted(runtimeId);
         }
         std::cout << '\n' << "  " << reason << '\n';
     };
-    const auto error = [&](const std::string& runtime_id, const char* reason) {
+    const auto error = [&](const std::string& runtimeId, const char* reason) {
         ++summary.query_errors;
         std::cerr << "ibmw doctor module: error: ";
-        if (!runtime_id.empty()) {
-            std::cerr << "runtime " << std::quoted(runtime_id) << ": ";
+        if (!runtimeId.empty()) {
+            std::cerr << "runtime " << std::quoted(runtimeId) << ": ";
         }
         std::cerr << reason << '\n';
     };
@@ -133,7 +133,7 @@ ModuleCheckSummary RunModuleChecks(const ModuleDoctorOptions& options, const Inv
                     ++summary.skipped;
                 }
                 if (!report && result.status != CheckStatus::kWarning &&
-                    (result.status != CheckStatus::kSkipped || failed_only)) {
+                    (result.status != CheckStatus::kSkipped || failedOnly)) {
                     continue;
                 }
                 std::cout << '[' << status << "] module runtime=" << std::quoted(runtime.runtime_id)

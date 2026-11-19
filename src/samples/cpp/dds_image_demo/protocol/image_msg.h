@@ -77,9 +77,9 @@ struct ImageMsg {
     void deserialize(eprosima::fastcdr::Cdr& cdr)
     {
         cdr >> frame_id >> timestamp >> width >> height;
-        uint32_t enc_val;
-        cdr >> enc_val;
-        encoding = static_cast<ImageEncoding>(enc_val);
+        uint32_t encVal;
+        cdr >> encVal;
+        encoding = static_cast<ImageEncoding>(encVal);
         cdr >> data >> data_size;
     }
 };
@@ -97,17 +97,17 @@ namespace fastcdr {
 // Size calculation for the compat CdrSizeCalculator
 template <>
 inline size_t calculate_serialized_size(CdrSizeCalculator& calculator,
-                                        const ibmw::examples::dds_image_demo::ImageMsg& data, size_t& current_alignment)
+                                        const ibmw::examples::dds_image_demo::ImageMsg& data, size_t& currentAlignment)
 {
     size_t total = 0;
-    total += calculator.calculate_member_serialized_size(MemberId(0), data.frame_id, current_alignment);
-    total += calculator.calculate_member_serialized_size(MemberId(1), data.timestamp, current_alignment);
-    total += calculator.calculate_member_serialized_size(MemberId(2), data.width, current_alignment);
-    total += calculator.calculate_member_serialized_size(MemberId(3), data.height, current_alignment);
+    total += calculator.calculate_member_serialized_size(MemberId(0), data.frame_id, currentAlignment);
+    total += calculator.calculate_member_serialized_size(MemberId(1), data.timestamp, currentAlignment);
+    total += calculator.calculate_member_serialized_size(MemberId(2), data.width, currentAlignment);
+    total += calculator.calculate_member_serialized_size(MemberId(3), data.height, currentAlignment);
     total += calculator.calculate_member_serialized_size(MemberId(4), static_cast<uint32_t>(data.encoding),
-                                                         current_alignment);
-    total += calculator.calculate_member_serialized_size(MemberId(5), data.data, current_alignment);
-    total += calculator.calculate_member_serialized_size(MemberId(6), data.data_size, current_alignment);
+                                                         currentAlignment);
+    total += calculator.calculate_member_serialized_size(MemberId(5), data.data, currentAlignment);
+    total += calculator.calculate_member_serialized_size(MemberId(6), data.data_size, currentAlignment);
     return total;
 }
 
@@ -126,9 +126,9 @@ inline void deserialize(Cdr& cdr, ibmw::examples::dds_image_demo::ImageMsg& data
     cdr >> data.frame_id >> data.timestamp >> data.width >> data.height;
 
     // Enum: read as uint32_t then cast
-    uint32_t enc_val;
-    cdr >> enc_val;
-    data.encoding = static_cast<ibmw::examples::dds_image_demo::ImageEncoding>(enc_val);
+    uint32_t encVal;
+    cdr >> encVal;
+    data.encoding = static_cast<ibmw::examples::dds_image_demo::ImageEncoding>(encVal);
 
     cdr >> data.data >> data.data_size;
 }

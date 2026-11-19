@@ -33,7 +33,7 @@ using Task = ibmw::util::Function<ibmw_function_executor_task_ops_t>;
 class ExecutorHandle {
 public:
     ExecutorHandle() = default;
-    explicit ExecutorHandle(const ibmw_executor_base_t* base_ptr) : base_ptr_(base_ptr) {}
+    explicit ExecutorHandle(const ibmw_executor_base_t* basePtr) : base_ptr_(basePtr) {}
     ~ExecutorHandle() = default;
 
     explicit operator bool() const { return (base_ptr_ != nullptr); }

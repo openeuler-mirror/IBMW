@@ -75,29 +75,28 @@ private:
 };
 } // namespace
 
-YAML::Node SubscriptionRuntimeConfig(ibmw::discovery::DiscoveryOptions& source,
-                                     const std::filesystem::path& config_file)
+YAML::Node SubscriptionRuntimeConfig(ibmw::discovery::DiscoveryOptions& source, const std::filesystem::path& configFile)
 {
     Require(source.backend != DiscoveryBackend::kRegistry,
             "Registry subscription connections come from registry metadata.");
     const std::string driver(ibmw::discovery::BackendName(source.backend));
-    const std::string extension_name = driver + "_extension";
+    const std::string extensionName = driver + "_extension";
     YAML::Node root;
     YAML::Node extension;
     YAML::Node transport;
-    extension["name"] = extension_name;
+    extension["name"] = extensionName;
     extension["path"] = TransportLibrary(driver).string();
     transport["type"] = driver;
     auto runtime = root["ibmw"];
-    const auto resolve_path = [&](const std::string& value) {
+    const auto resolvePath = [&](const std::string& value) {
         Require(!value.empty(), "Transport configuration path cannot be empty.");
         std::filesystem::path path(value);
-        return (path.is_absolute() ? path : std::filesystem::absolute(config_file).parent_path() / path)
+        return (path.is_absolute() ? path : std::filesystem::absolute(configFile).parent_path() / path)
             .lexically_normal()
             .string();
     };
-    if (!config_file.empty()) {
-        const auto input = YAML::LoadFile(config_file.string());
+    if (!configFile.empty()) {
+        const auto input = YAML::LoadFile(configFile.string());
         const auto config = input["ibmw"];
         Require(config.IsMap(), "--config-file must contain an ibmw map.");
         const auto items = config["extensions"]["items"];
@@ -105,15 +104,15 @@ YAML::Node SubscriptionRuntimeConfig(ibmw::discovery::DiscoveryOptions& source,
         unsigned matches = 0;
         // Items of other extensions may lack fields; only the selected one is checked.
         for (const auto& item : items) {
-            if (!item.IsMap() || !item["name"] || item["name"].as<std::string>() != extension_name) {
+            if (!item.IsMap() || !item["name"] || item["name"].as<std::string>() != extensionName) {
                 continue;
             }
             ++matches;
-            Require(bool(item["path"]), "--config-file " + extension_name + " requires a path.");
+            Require(bool(item["path"]), "--config-file " + extensionName + " requires a path.");
             extension = YAML::Clone(item);
-            extension["path"] = resolve_path(item["path"].as<std::string>());
+            extension["path"] = resolvePath(item["path"].as<std::string>());
         }
-        Require(matches == 1, "--config-file must contain exactly one " + extension_name + ".");
+        Require(matches == 1, "--config-file must contain exactly one " + extensionName + ".");
         matches = 0;
         const auto drivers = config["messaging"]["drivers"];
         Require(drivers.IsSequence(), "--config-file requires ibmw.messaging.drivers.");
@@ -137,7 +136,7 @@ YAML::Node SubscriptionRuntimeConfig(ibmw::discovery::DiscoveryOptions& source,
     if (source.backend == DiscoveryBackend::kZenoh) {
         if (source.zenoh_config.empty() && settings["native_cfg_path"] &&
             !settings["native_cfg_path"].as<std::string>().empty()) {
-            source.zenoh_config = resolve_path(settings["native_cfg_path"].as<std::string>());
+            source.zenoh_config = resolvePath(settings["native_cfg_path"].as<std::string>());
         }
         if (!source.zenoh_config.empty()) {
             source.zenoh_config = std::filesystem::absolute(source.zenoh_config);
@@ -153,7 +152,7 @@ YAML::Node SubscriptionRuntimeConfig(ibmw::discovery::DiscoveryOptions& source,
         settings[source.backend == DiscoveryBackend::kDds ? "participant_name" : "node_name"] =
             "ibmw_topic_" + std::to_string(::getpid());
         if (settings["xml_profile_file"] && !settings["xml_profile_file"].as<std::string>().empty()) {
-            settings["xml_profile_file"] = resolve_path(settings["xml_profile_file"].as<std::string>());
+            settings["xml_profile_file"] = resolvePath(settings["xml_profile_file"].as<std::string>());
         }
     }
     extension["options"] = settings;
@@ -363,11 +362,11 @@ public:
                 }
                 Require(operations.supports_topic(operations.context, subscription.topic),
                         "Selected transport cannot subscribe to this topic type.");
-                const auto requested_qos = subscription.requested_qos;
+                const auto requestedQos = subscription.requested_qos;
                 Add(key, std::make_unique<TransportSubscriptionSource>(
                              std::string(ibmw::discovery::BackendName(options.source.backend)), operations,
                              std::move(subscription), engine->GetLogger()));
-                network_qos.emplace(key, requested_qos);
+                network_qos.emplace(key, requestedQos);
             }
             // Keep network readers alive when publishers disappear. They automatically
             // match publishers that subsequently return with the same wire address.

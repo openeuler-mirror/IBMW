@@ -43,9 +43,9 @@ std::string RosTypeForDdsName(const std::string& type)
     if (!std::regex_match(type, match, pattern)) {
         return {};
     }
-    constexpr size_t INTERFACE_KIND_GROUP = 2;
-    constexpr size_t TYPE_NAME_GROUP = 3;
-    return "ros2:" + match[1].str() + "/" + match[INTERFACE_KIND_GROUP].str() + "/" + match[TYPE_NAME_GROUP].str();
+    constexpr size_t interfaceKindGroup = 2;
+    constexpr size_t typeNameGroup = 3;
+    return "ros2:" + match[1].str() + "/" + match[interfaceKindGroup].str() + "/" + match[typeNameGroup].str();
 }
 
 void EmitYaml(YAML::Emitter& output, const Json& value)
@@ -187,9 +187,9 @@ std::string EchoFormatter::Format(const ibmw::transport::SerializedMessage& mess
             }
         }
         if (!type && message.source_driver == "dds" && format == "cdr") {
-            const auto ros_type = RosTypeForDdsName(message.topic.msg_type);
-            if (!ros_type.empty()) {
-                type = types_.Find(ros_type);
+            const auto rosType = RosTypeForDdsName(message.topic.msg_type);
+            if (!rosType.empty()) {
+                type = types_.Find(rosType);
                 // This adapts only the decoder invocation. Keep the received descriptor
                 // and wire identity intact, and never replace an exact native decoder.
                 if (type) {

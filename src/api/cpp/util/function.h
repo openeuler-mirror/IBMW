@@ -87,16 +87,16 @@ public:
         }
     }
 
-    Function(ibmw_function_base_t* function_base)
+    Function(ibmw_function_base_t* functionBase)
     {
-        if (function_base == nullptr) [[unlikely]] {
+        if (functionBase == nullptr) [[unlikely]] {
             base_.ops = nullptr;
             return;
         }
 
-        base_.ops = std::exchange(function_base->ops, nullptr);
+        base_.ops = std::exchange(functionBase->ops, nullptr);
         if (base_.ops) {
-            static_cast<const OpsType*>(base_.ops)->relocator(&(function_base->object_buf), &(base_.object_buf));
+            static_cast<const OpsType*>(base_.ops)->relocator(&(functionBase->object_buf), &(base_.object_buf));
         }
     }
 

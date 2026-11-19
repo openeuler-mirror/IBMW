@@ -37,7 +37,7 @@ constexpr int64_t SAMPLE_RESPONSE_CODE = 123;
 
 class RosTestRpcSyncServiceImpl : public example_ros2::srv::RosTestRpcSyncService {
 public:
-    explicit RosTestRpcSyncServiceImpl(ibmw::Runtime module_handle) : module_handle_(module_handle) {}
+    explicit RosTestRpcSyncServiceImpl(ibmw::Runtime moduleHandle) : module_handle_(moduleHandle) {}
     ~RosTestRpcSyncServiceImpl() override = default;
 
     ibmw::rpc::Status RosTestRpc(ibmw::rpc::ContextRef ctx, const example_ros2::srv::RosTestRpc_Request& req,
@@ -79,10 +79,10 @@ private:
 
 void SignalHandler(int sig)
 {
-    const int saved_errno = errno;
+    const int savedErrno = errno;
     const unsigned char byte = static_cast<unsigned char>(sig);
     [[maybe_unused]] auto ret = write(g_signal_pipe[1], &byte, 1);
-    errno = saved_errno;
+    errno = savedErrno;
 }
 
 bool InstallSignalHandlers()
@@ -124,7 +124,7 @@ int32_t main(int32_t argc, char** argv)
 
     try {
         Engine core;
-        ScopedSignalCore signal_core(&core);
+        ScopedSignalCore signalCore(&core);
 
         // Initialize
         Engine::Options options;
@@ -135,17 +135,17 @@ int32_t main(int32_t argc, char** argv)
         core.Initialize(options);
 
         // Create Module
-        ibmw::Runtime module_handle(core.GetModuleBus().CreateModule("NormalRpcSyncServerModule"));
+        ibmw::Runtime moduleHandle(core.GetModuleBus().CreateModule("NormalRpcSyncServerModule"));
 
         // Create service
-        auto service_ptr = std::make_shared<RosTestRpcSyncServiceImpl>(module_handle);
+        auto servicePtr = std::make_shared<RosTestRpcSyncServiceImpl>(moduleHandle);
 
         // Register service
-        bool ret = module_handle.GetService().RegisterService(service_ptr.get());
-        MW_CHECK_LOG_THROW(module_handle.GetLogger(), ret, ibmw::common::util::kLogLevelError,
+        bool ret = moduleHandle.GetService().RegisterService(servicePtr.get());
+        MW_CHECK_LOG_THROW(moduleHandle.GetLogger(), ret, ibmw::common::util::kLogLevelError,
                            "Register service failed.");
 
-        MW_LOG(module_handle.GetLogger(), ibmw::common::util::kLogLevelInfo, "Register service succeeded.");
+        MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo, "Register service succeeded.");
 
         // Start
         core.Start();

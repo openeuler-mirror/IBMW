@@ -73,13 +73,13 @@ public:
 
     void on_data_available(dds::DataReader* reader) override
     {
-        dds::SampleInfo sample_info;
+        dds::SampleInfo sampleInfo;
         ReqT request;
-        while (reader->take_next_sample(&request, &sample_info) == kReturnOk) {
-            if (!sample_info.valid_data) {
+        while (reader->take_next_sample(&request, &sampleInfo) == kReturnOk) {
+            if (!sampleInfo.valid_data) {
                 continue;
             }
-            const auto identity = ibmw::internal::ros2_action_dds::MakeCanonicalServiceRequestIdentity(sample_info);
+            const auto identity = ibmw::internal::ros2_action_dds::MakeCanonicalServiceRequestIdentity(sampleInfo);
             (owner_.*handler_)(request, identity);
             request = ReqT();
         }
@@ -106,7 +106,7 @@ struct ServiceEndpoint {
 // to (owner.*handler). Returns false on any creation failure.
 template <typename OwnerT, typename ReqT, typename RspT>
 bool CreateService(dds::DomainParticipant* participant, dds::Publisher* publisher, dds::Subscriber* subscriber,
-                   const std::string& req_topic_name, const std::string& rsp_topic_name,
+                   const std::string& reqTopicName, const std::string& rspTopicName,
                    ServiceEndpoint<OwnerT, ReqT, RspT>& endpoint, OwnerT& owner,
                    typename ServiceListener<OwnerT, ReqT>::Handler handler)
 {
@@ -115,25 +115,25 @@ bool CreateService(dds::DomainParticipant* participant, dds::Publisher* publishe
     endpoint.req_ts.register_type(participant);
     endpoint.rsp_ts.register_type(participant);
     endpoint.req_topic =
-        participant->create_topic(req_topic_name, endpoint.req_ts.get_type_name(), dds::TOPIC_QOS_DEFAULT);
+        participant->create_topic(reqTopicName, endpoint.req_ts.get_type_name(), dds::TOPIC_QOS_DEFAULT);
     endpoint.rsp_topic =
-        participant->create_topic(rsp_topic_name, endpoint.rsp_ts.get_type_name(), dds::TOPIC_QOS_DEFAULT);
+        participant->create_topic(rspTopicName, endpoint.rsp_ts.get_type_name(), dds::TOPIC_QOS_DEFAULT);
     if (endpoint.req_topic == nullptr || endpoint.rsp_topic == nullptr) {
-        ActionLog(ActionLogLevel::kError, "create service topics failed: " + req_topic_name);
+        ActionLog(ActionLogLevel::kError, "create service topics failed: " + reqTopicName);
         return false;
     }
-    dds::DataReaderQos reader_qos;
-    ibmw::internal::ros2_action_dds::ApplyServiceEndpointQos(reader_qos);
-    dds::DataWriterQos writer_qos;
-    ibmw::internal::ros2_action_dds::ApplyServiceEndpointQos(writer_qos);
+    dds::DataReaderQos readerQos;
+    ibmw::internal::ros2_action_dds::ApplyServiceEndpointQos(readerQos);
+    dds::DataWriterQos writerQos;
+    ibmw::internal::ros2_action_dds::ApplyServiceEndpointQos(writerQos);
     endpoint.listener = std::make_unique<ServiceListener<OwnerT, ReqT>>(owner, handler);
-    endpoint.reader = subscriber->create_datareader(endpoint.req_topic, reader_qos, endpoint.listener.get());
-    endpoint.writer = publisher->create_datawriter(endpoint.rsp_topic, writer_qos);
+    endpoint.reader = subscriber->create_datareader(endpoint.req_topic, readerQos, endpoint.listener.get());
+    endpoint.writer = publisher->create_datawriter(endpoint.rsp_topic, writerQos);
     if (endpoint.reader == nullptr || endpoint.writer == nullptr) {
-        ActionLog(ActionLogLevel::kError, "create service reader/writer failed: " + req_topic_name);
+        ActionLog(ActionLogLevel::kError, "create service reader/writer failed: " + reqTopicName);
         return false;
     }
-    ActionLog(ActionLogLevel::kInfo, "Service endpoint rq=" + req_topic_name + " rr=" + rsp_topic_name);
+    ActionLog(ActionLogLevel::kInfo, "Service endpoint rq=" + reqTopicName + " rr=" + rspTopicName);
     return true;
 }
 
@@ -141,26 +141,26 @@ bool CreateService(dds::DomainParticipant* participant, dds::Publisher* publishe
 // appended to owned_types so the caller keeps it alive for the participant's
 // lifetime, matching the existing server ownership model.
 template <typename MsgT>
-bool CreatePublisher(dds::DomainParticipant* participant, dds::Publisher* publisher, const std::string& topic_name,
-                     const ibmw::internal::ros2_action_dds::EndpointQosProfile& qos_profile,
-                     std::vector<dds::TypeSupport>& owned_types, dds::Topic*& topic, dds::DataWriter*& writer)
+bool CreatePublisher(dds::DomainParticipant* participant, dds::Publisher* publisher, const std::string& topicName,
+                     const ibmw::internal::ros2_action_dds::EndpointQosProfile& qosProfile,
+                     std::vector<dds::TypeSupport>& ownedTypes, dds::Topic*& topic, dds::DataWriter*& writer)
 {
-    auto type_support = ibmw::internal::ros2_action_dds::MakeTypeSupport<MsgT>();
-    type_support.register_type(participant);
-    owned_types.push_back(type_support);
-    topic = participant->create_topic(topic_name, type_support.get_type_name(), dds::TOPIC_QOS_DEFAULT);
+    auto typeSupport = ibmw::internal::ros2_action_dds::MakeTypeSupport<MsgT>();
+    typeSupport.register_type(participant);
+    ownedTypes.push_back(typeSupport);
+    topic = participant->create_topic(topicName, typeSupport.get_type_name(), dds::TOPIC_QOS_DEFAULT);
     if (topic == nullptr) {
-        ActionLog(ActionLogLevel::kError, "create topic failed: " + topic_name);
+        ActionLog(ActionLogLevel::kError, "create topic failed: " + topicName);
         return false;
     }
     dds::DataWriterQos qos;
-    ibmw::internal::ros2_action_dds::ApplyEndpointQosProfile(qos, qos_profile);
+    ibmw::internal::ros2_action_dds::ApplyEndpointQosProfile(qos, qosProfile);
     writer = publisher->create_datawriter(topic, qos);
     if (writer == nullptr) {
-        ActionLog(ActionLogLevel::kError, "create writer failed: " + topic_name);
+        ActionLog(ActionLogLevel::kError, "create writer failed: " + topicName);
         return false;
     }
-    ActionLog(ActionLogLevel::kInfo, "Topic endpoint " + topic_name);
+    ActionLog(ActionLogLevel::kInfo, "Topic endpoint " + topicName);
     return true;
 }
 

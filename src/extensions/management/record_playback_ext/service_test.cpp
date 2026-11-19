@@ -49,11 +49,11 @@ public:
     // Runs func_name through its registered service function; reports whether
     // the response callback ran.
     template <typename Req, typename Rsp>
-    bool Call(std::string_view func_name, const Req& req, Rsp& rsp)
+    bool Call(std::string_view funcName, const Req& req, Rsp& rsp)
     {
         bool replied = false;
         for (auto& wrapper : service_func_wrapper_vec_) {
-            if (wrapper.func_name != func_name) {
+            if (wrapper.func_name != funcName) {
                 continue;
             }
             ibmw::rpc::ServiceCallback callback([&replied](uint32_t) { replied = true; });
@@ -112,11 +112,11 @@ protected:
         return ref;
     }
 
-    UpdateRecordActionRsp UpdateTopic(std::string topic_name, std::optional<double> sample_freq)
+    UpdateRecordActionRsp UpdateTopic(std::string topicName, std::optional<double> sampleFreq)
     {
         UpdateRecordActionReq req{.action_name = "act"};
         req.topic_metas.push_back(
-            ProtoTopicMeta{.topic_name = std::move(topic_name), .msg_type = "t", .sample_freq = sample_freq});
+            ProtoTopicMeta{.topic_name = std::move(topicName), .msg_type = "t", .sample_freq = sampleFreq});
         UpdateRecordActionRsp rsp;
         EXPECT_TRUE(service_.Call("UpdateRecordAction", req, rsp));
         return rsp;
@@ -193,15 +193,15 @@ TEST_F(RecordServiceTest, OversizedMetadataIsRejected)
 {
     AddAction("signal", true);
     CommonRsp rsp;
-    UpdateMetadataReq big_value{.action_name = "act"};
-    big_value.kv_pairs["k"] = std::string(RecordPlaybackServiceImpl::kMaxMetadataValueSize + 1, 'a');
-    EXPECT_TRUE(service_.Call("UpdateMetadata", big_value, rsp));
+    UpdateMetadataReq bigValue{.action_name = "act"};
+    bigValue.kv_pairs["k"] = std::string(RecordPlaybackServiceImpl::kMaxMetadataValueSize + 1, 'a');
+    EXPECT_TRUE(service_.Call("UpdateMetadata", bigValue, rsp));
     EXPECT_EQ(rsp.msg, "INVALID_ARGUMENT");
 
-    UpdateMetadataReq big_key{.action_name = "act"};
-    big_key.kv_pairs[std::string(RecordPlaybackServiceImpl::kMaxMetadataKeySize + 1, 'k')] = "v";
+    UpdateMetadataReq bigKey{.action_name = "act"};
+    bigKey.kv_pairs[std::string(RecordPlaybackServiceImpl::kMaxMetadataKeySize + 1, 'k')] = "v";
     rsp = {};
-    EXPECT_TRUE(service_.Call("UpdateMetadata", big_key, rsp));
+    EXPECT_TRUE(service_.Call("UpdateMetadata", bigKey, rsp));
     EXPECT_EQ(rsp.msg, "INVALID_ARGUMENT");
 
     UpdateMetadataReq many{.action_name = "act"};
@@ -221,11 +221,11 @@ TEST_F(RecordServiceTest, OversizedMetadataIsRejected)
 TEST_F(RecordServiceTest, ExtraAttributeCountIsBounded)
 {
     auto& action = AddAction("imd", true);
-    std::unordered_map<std::string, std::string> kv_pairs;
+    std::unordered_map<std::string, std::string> kvPairs;
     for (size_t i = 0; i < RecordAction::kMaxExtraAttributes + 100; ++i) {
-        kv_pairs["k" + std::to_string(i)] = "v";
+        kvPairs["k" + std::to_string(i)] = "v";
     }
-    action.UpdateMetadata(std::move(kv_pairs));
+    action.UpdateMetadata(std::move(kvPairs));
     // Existing keys can still be updated at the limit.
     action.UpdateMetadata({{"k0", "updated"}});
     // Waits for the queued updates: the action executor is single threaded.
@@ -249,13 +249,13 @@ TEST_F(RecordServiceTest, MetadataBeforeBagOpenWritesNoFile)
 {
     const auto cwd = root_ / "cwd";
     fs::create_directories(cwd);
-    const auto previous_cwd = fs::current_path();
+    const auto previousCwd = fs::current_path();
     fs::current_path(cwd);
     auto& action = AddAction("signal", true);
     action.UpdateMetadata({{"k", "v"}});
     EXPECT_EQ(action.UpdateTopicMetaRecord({}, std::nullopt), RecordAction::UpdateResult::kOk);
     action.Shutdown();
-    fs::current_path(previous_cwd);
+    fs::current_path(previousCwd);
     EXPECT_TRUE(fs::is_empty(cwd));
 }
 
@@ -293,10 +293,10 @@ TEST_F(RecordServiceTest, MetadataIsReplacedAtomically)
     auto tmp = metadata;
     tmp += ".tmp";
     ASSERT_TRUE(fs::create_directory(tmp));
-    const auto old_content = read();
+    const auto oldContent = read();
     action.UpdateMetadata({{"k", "v2"}});
     wait();
-    EXPECT_EQ(read(), old_content);
+    EXPECT_EQ(read(), oldContent);
     fs::remove(tmp);
     action.Shutdown();
 }

@@ -120,7 +120,7 @@ TEST(ZenohDiscoveryProtocolTest, RejectsWildcardNulAndNoncanonicalWireKeys)
                                       .domain = "robot",
                                       .revision = 1,
                                       .endpoints = {{.endpoint_id = "1", .topic_name = "/a", .type_name = "T"}}};
-    const auto reply_key = zenoh_protocol::SnapshotKey("robot", "abc");
+    const auto replyKey = zenoh_protocol::SnapshotKey("robot", "abc");
     const std::vector<std::string> invalid{"",
                                            "transport/*",
                                            "transport/**",
@@ -132,11 +132,11 @@ TEST(ZenohDiscoveryProtocolTest, RejectsWildcardNulAndNoncanonicalWireKeys)
     for (const auto& key : invalid) {
         snapshot.endpoints.front().wire_topic_name = key;
         EXPECT_FALSE(zenoh_protocol::IsConcreteKey(key));
-        EXPECT_THROW(zenoh_protocol::Decode(zenoh_protocol::Encode(snapshot), reply_key, source), std::runtime_error);
+        EXPECT_THROW(zenoh_protocol::Decode(zenoh_protocol::Encode(snapshot), replyKey, source), std::runtime_error);
     }
     snapshot.endpoints.front().wire_topic_name = "transport/exact";
     ASSERT_TRUE(zenoh_protocol::IsConcreteKey("transport/exact"));
-    EXPECT_NO_THROW(zenoh_protocol::Decode(zenoh_protocol::Encode(snapshot), reply_key, source));
+    EXPECT_NO_THROW(zenoh_protocol::Decode(zenoh_protocol::Encode(snapshot), replyKey, source));
 }
 
 // Exercises the production registration hooks. Message types are deliberately
@@ -349,9 +349,9 @@ TEST_F(ZenohDiscoveryTest, TopicObserverReceivesOncePerWireSampleAndStops)
         EXPECT_EQ(message.payload->JoinToString(), "sample");
         ++count;
     });
-    const auto discovery_deadline = Clock::now() + 5s;
+    const auto discoveryDeadline = Clock::now() + 5s;
     bool subscribed = false;
-    while (!(subscribed = observer.Refresh()) && Clock::now() < discovery_deadline) {
+    while (!(subscribed = observer.Refresh()) && Clock::now() < discoveryDeadline) {
         std::this_thread::sleep_for(50ms);
     }
     ASSERT_TRUE(subscribed);
@@ -446,10 +446,10 @@ TEST_F(ZenohDiscoveryTest, NativeCaptureAttachesAfterStartAndDrainsCallbackBefor
     EXPECT_EQ(detached.wait_for(50ms), std::future_status::timeout);
     release.set_value();
     EXPECT_TRUE(detached.get());
-    const auto stopped_count = count.load();
+    const auto stoppedCount = count.load();
     sender.bus->Send(options.wire_topic_name, bytes.data(), bytes.size());
     std::this_thread::sleep_for(100ms);
-    EXPECT_EQ(count.load(), stopped_count);
+    EXPECT_EQ(count.load(), stoppedCount);
     ASSERT_TRUE(retained);
     EXPECT_EQ(retained->JoinToString(), R"({"sequence":1})");
 }
@@ -539,9 +539,9 @@ TEST_F(ZenohDiscoveryTest, ReplacesInstanceSnapshotsAndPreservesGoodRepliesOnErr
 
     // A second queryable returns malformed metadata while the good responder
     // remains active. The source must report failure without losing good data.
-    const auto bad_key = zenoh_protocol::SnapshotKey("robot", "bad");
+    const auto badKey = zenoh_protocol::SnapshotKey("robot", "bad");
     z_view_keyexpr_t key;
-    ASSERT_EQ(z_view_keyexpr_from_str(&key, bad_key.c_str()), Z_OK);
+    ASSERT_EQ(z_view_keyexpr_from_str(&key, badKey.c_str()), Z_OK);
     zenoh_detail::Owned<z_owned_queryable_t> queryable;
     zenoh_detail::Owned<z_owned_closure_query_t> callback;
     zenoh_detail::Owned<z_owned_fifo_handler_query_t> queries;

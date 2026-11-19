@@ -65,10 +65,10 @@ struct convert<ibmw::extensions::topic_logger_extension::TopicLoggerDriver::Opti
 
 namespace ibmw::extensions::topic_logger_extension {
 
-void TopicLoggerDriver::Initialize(YAML::Node options_node)
+void TopicLoggerDriver::Initialize(YAML::Node optionsNode)
 {
-    if (options_node && !options_node.IsNull()) {
-        options_ = options_node.as<Options>();
+    if (optionsNode && !optionsNode.IsNull()) {
+        options_ = optionsNode.as<Options>();
     }
 
     // register timer
@@ -83,8 +83,8 @@ void TopicLoggerDriver::Initialize(YAML::Node options_node)
 
     static const std::string kMsgTypeName = "json:" + std::string(LogData::kTypeName);
 
-    auto timer_task = [this]() {
-        std::unique_ptr<LogData> log_data_ptr;
+    auto timerTask = [this]() {
+        std::unique_ptr<LogData> logDataPtr;
 
         {
             std::unique_lock<std::mutex> lck(mutex_);
@@ -96,36 +96,36 @@ void TopicLoggerDriver::Initialize(YAML::Node options_node)
             }
 
             // swap
-            current_log_data_.swap(log_data_ptr);
+            current_log_data_.swap(logDataPtr);
 
             // fill header
-            log_data_ptr->header.time_stamp = ibmw::common::util::GetCurTimestampNs();
-            log_data_ptr->header.sequence_num = sequence_num_++;
-            log_data_ptr->dropped_count = dropped_msg_count_;
+            logDataPtr->header.time_stamp = ibmw::common::util::GetCurTimestampNs();
+            logDataPtr->header.sequence_num = sequence_num_++;
+            logDataPtr->dropped_count = dropped_msg_count_;
 
             dropped_msg_count_ = 0;
         }
 
         ibmw::transport::Context ctx;
         ctx.SetSerializationType("json");
-        log_publisher_.Send(kMsgTypeName, ctx, static_cast<const void*>(log_data_ptr.get()));
+        log_publisher_.Send(kMsgTypeName, ctx, static_cast<const void*>(logDataPtr.get()));
     };
 
     timer_ptr_ = ibmw::executor::CreateTimer(timer_executor_, std::chrono::milliseconds(options_.interval_ms),
-                                             std::move(timer_task), false);
-    options_node = options_;
+                                             std::move(timerTask), false);
+    optionsNode = options_;
 
     run_flag_.store(true);
 }
 
-void TopicLoggerDriver::Log(const runtime::core::logger::LogDataWrapper& log_data_wrapper) noexcept
+void TopicLoggerDriver::Log(const runtime::core::logger::LogDataWrapper& logDataWrapper) noexcept
 {
     try {
         if (!run_flag_.load()) [[unlikely]] {
             return;
         }
 
-        if (!CheckLog(log_data_wrapper)) [[unlikely]] {
+        if (!CheckLog(logDataWrapper)) [[unlikely]] {
             return;
         }
 
@@ -133,19 +133,19 @@ void TopicLoggerDriver::Log(const runtime::core::logger::LogDataWrapper& log_dat
         using LogData = ibmw::protocols::topic_logger::LogData;
 
         // fill single log data
-        SingleLogData single_log_data;
-        single_log_data.module_name = std::string(log_data_wrapper.module_name);
-        single_log_data.thread_id = log_data_wrapper.thread_id;
-        single_log_data.time_point = log_data_wrapper.t.time_since_epoch().count();
-        single_log_data.level = static_cast<ibmw::protocols::topic_logger::LogLevel>(log_data_wrapper.lvl);
-        single_log_data.line = log_data_wrapper.line;
-        single_log_data.file_name = log_data_wrapper.file_name;
-        single_log_data.function_name = log_data_wrapper.function_name;
+        SingleLogData singleLogData;
+        singleLogData.module_name = std::string(logDataWrapper.module_name);
+        singleLogData.thread_id = logDataWrapper.thread_id;
+        singleLogData.time_point = logDataWrapper.t.time_since_epoch().count();
+        singleLogData.level = static_cast<ibmw::protocols::topic_logger::LogLevel>(logDataWrapper.lvl);
+        singleLogData.line = logDataWrapper.line;
+        singleLogData.file_name = logDataWrapper.file_name;
+        singleLogData.function_name = logDataWrapper.function_name;
 
-        const auto* log_data_ptr_raw = log_data_wrapper.log_data;
-        size_t used_msg_size =
-            common::util::SafeUtf8TruncationLength(log_data_ptr_raw, log_data_wrapper.log_data_size, max_msg_size_);
-        single_log_data.message = std::string(log_data_ptr_raw, used_msg_size);
+        const auto* logDataPtrRaw = logDataWrapper.log_data;
+        size_t usedMsgSize =
+            common::util::SafeUtf8TruncationLength(logDataPtrRaw, logDataWrapper.log_data_size, max_msg_size_);
+        singleLogData.message = std::string(logDataPtrRaw, usedMsgSize);
 
         {
             std::unique_lock<std::mutex> lck(mutex_);
@@ -160,7 +160,7 @@ void TopicLoggerDriver::Log(const runtime::core::logger::LogDataWrapper& log_dat
                 return;
             }
 
-            current_log_data_->logs.emplace_back(std::move(single_log_data));
+            current_log_data_->logs.emplace_back(std::move(singleLogData));
 
             // if timer is stop, then reset it
             if (!publish_flag_) [[unlikely]] {
@@ -173,34 +173,34 @@ void TopicLoggerDriver::Log(const runtime::core::logger::LogDataWrapper& log_dat
     }
 }
 
-bool TopicLoggerDriver::CheckLog(const runtime::core::logger::LogDataWrapper& log_data_wrapper)
+bool TopicLoggerDriver::CheckLog(const runtime::core::logger::LogDataWrapper& logDataWrapper)
 {
     {
         std::shared_lock lock(module_filter_map_mutex_);
-        auto find_itr = module_filter_map_.find(log_data_wrapper.module_name);
-        if (find_itr != module_filter_map_.end()) {
-            return find_itr->second;
+        auto findItr = module_filter_map_.find(logDataWrapper.module_name);
+        if (findItr != module_filter_map_.end()) {
+            return findItr->second;
         }
     }
 
-    bool if_log = false;
+    bool ifLog = false;
 
     try {
-        if (std::regex_match(log_data_wrapper.module_name.begin(), log_data_wrapper.module_name.end(),
+        if (std::regex_match(logDataWrapper.module_name.begin(), logDataWrapper.module_name.end(),
                              std::regex(options_.module_filter, std::regex::ECMAScript))) {
-            if_log = true;
+            ifLog = true;
         }
     } catch (const std::exception& e) {
         // module_name is a string_view and need not be NUL-terminated.
         (void)fprintf(stderr, "Regex get exception, expr: %s, string: %.*s, exception info: %s\n",
-                      options_.module_filter.c_str(), static_cast<int>(log_data_wrapper.module_name.size()),
-                      log_data_wrapper.module_name.data(), e.what());
+                      options_.module_filter.c_str(), static_cast<int>(logDataWrapper.module_name.size()),
+                      logDataWrapper.module_name.data(), e.what());
     }
 
     std::unique_lock lock(module_filter_map_mutex_);
-    module_filter_map_.emplace(log_data_wrapper.module_name, if_log);
+    module_filter_map_.emplace(logDataWrapper.module_name, ifLog);
 
-    return if_log;
+    return ifLog;
 }
 
 void TopicLoggerDriver::RegisterLogPublisher()

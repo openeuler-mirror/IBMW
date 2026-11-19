@@ -95,7 +95,7 @@ inline Cdr& operator<<(Cdr& cdr, const MemberId& /*mid*/)
 class CdrSizeCalculator;
 
 template <typename T>
-size_t calculate_serialized_size(CdrSizeCalculator& calculator, const T& data, size_t& current_alignment);
+size_t calculate_serialized_size(CdrSizeCalculator& calculator, const T& data, size_t& currentAlignment);
 
 // ========================================================================
 // CdrSizeCalculator — v2 class for precise size calculation.
@@ -110,31 +110,30 @@ public:
     EncodingAlgorithmFlag get_encoding() const { return encoding_; }
 
     // Type-level begin/end — return 0 overhead for PLAIN_CDR
-    size_t begin_calculate_type_serialized_size(EncodingAlgorithmFlag encoding, size_t& current_alignment)
+    size_t begin_calculate_type_serialized_size(EncodingAlgorithmFlag encoding, size_t& currentAlignment)
     {
         encoding_ = encoding;
-        (void)current_alignment;
+        (void)currentAlignment;
         return 0;
     }
 
-    size_t end_calculate_type_serialized_size(EncodingAlgorithmFlag /*previous_encoding*/,
-                                              size_t& /*current_alignment*/)
+    size_t end_calculate_type_serialized_size(EncodingAlgorithmFlag /*previousEncoding*/, size_t& /*currentAlignment*/)
     {
         return 0;
     }
 
     // ---- Generic calculate_serialized_size (dispatches to template below) ----
     template <typename T>
-    size_t calculate_serialized_size(const T& data, size_t& current_alignment)
+    size_t calculate_serialized_size(const T& data, size_t& currentAlignment)
     {
-        return calculate_serialized_size_impl(data, current_alignment);
+        return calculate_serialized_size_impl(data, currentAlignment);
     }
 
     // ---- Per-member size calculation (MemberId is ignored) ----
     template <typename T>
-    size_t calculate_member_serialized_size(MemberId /*mid*/, const T& data, size_t& current_alignment)
+    size_t calculate_member_serialized_size(MemberId /*mid*/, const T& data, size_t& currentAlignment)
     {
-        return calculate_serialized_size_impl(data, current_alignment);
+        return calculate_serialized_size_impl(data, currentAlignment);
     }
 
 private:
@@ -152,42 +151,42 @@ private:
 
     template <typename T>
     typename std::enable_if<std::is_arithmetic<T>::value, size_t>::type calculate_serialized_size_impl(
-        const T& /*data*/, size_t& current_alignment)
+        const T& /*data*/, size_t& currentAlignment)
     {
-        size_t padding = align(current_alignment, sizeof(T)) - current_alignment;
-        current_alignment += padding + sizeof(T);
+        size_t padding = align(currentAlignment, sizeof(T)) - currentAlignment;
+        currentAlignment += padding + sizeof(T);
         return padding + sizeof(T);
     }
 
     // std::string: 4-byte length prefix + characters + 1 null terminator
-    size_t calculate_serialized_size_impl(const std::string& data, size_t& current_alignment)
+    size_t calculate_serialized_size_impl(const std::string& data, size_t& currentAlignment)
     {
-        size_t padding = align(current_alignment, LENGTH_PREFIX_SIZE) - current_alignment;
-        size_t str_size = LENGTH_PREFIX_SIZE + data.size() + 1;
-        current_alignment += padding + str_size;
-        return padding + str_size;
+        size_t padding = align(currentAlignment, LENGTH_PREFIX_SIZE) - currentAlignment;
+        size_t strSize = LENGTH_PREFIX_SIZE + data.size() + 1;
+        currentAlignment += padding + strSize;
+        return padding + strSize;
     }
 
     // std::vector: 4-byte length + elements
     template <typename T>
-    size_t calculate_serialized_size_impl(const std::vector<T>& data, size_t& current_alignment)
+    size_t calculate_serialized_size_impl(const std::vector<T>& data, size_t& currentAlignment)
     {
-        size_t padding = align(current_alignment, LENGTH_PREFIX_SIZE) - current_alignment;
+        size_t padding = align(currentAlignment, LENGTH_PREFIX_SIZE) - currentAlignment;
         size_t total = padding + LENGTH_PREFIX_SIZE;
-        current_alignment += padding + LENGTH_PREFIX_SIZE;
+        currentAlignment += padding + LENGTH_PREFIX_SIZE;
         for (const auto& elem : data) {
-            total += calculate_serialized_size_impl(elem, current_alignment);
+            total += calculate_serialized_size_impl(elem, currentAlignment);
         }
         return total;
     }
 
     // std::array: elements laid out sequentially
     template <typename T, size_t N>
-    size_t calculate_serialized_size_impl(const std::array<T, N>& data, size_t& current_alignment)
+    size_t calculate_serialized_size_impl(const std::array<T, N>& data, size_t& currentAlignment)
     {
         size_t total = 0;
         for (size_t i = 0; i < N; ++i) {
-            total += calculate_serialized_size_impl(data[i], current_alignment);
+            total += calculate_serialized_size_impl(data[i], currentAlignment);
         }
         return total;
     }
@@ -195,11 +194,11 @@ private:
     // Enum types: serialize as their underlying type
     template <typename T>
     typename std::enable_if<std::is_enum<T>::value, size_t>::type calculate_serialized_size_impl(
-        const T& data, size_t& current_alignment)
+        const T& data, size_t& currentAlignment)
     {
         using UT = typename std::underlying_type<T>::type;
         UT val = static_cast<UT>(data);
-        return calculate_serialized_size_impl(val, current_alignment);
+        return calculate_serialized_size_impl(val, currentAlignment);
     }
 
     // Fallback for user-defined types that have a free-function
@@ -208,10 +207,10 @@ private:
     template <typename T>
     typename std::enable_if<
         !std::is_arithmetic<T>::value && !std::is_enum<T>::value && !std::is_same<T, std::string>::value, size_t>::type
-    calculate_serialized_size_impl(const T& data, size_t& current_alignment)
+    calculate_serialized_size_impl(const T& data, size_t& currentAlignment)
     {
         // Call the free function specialization generated by fastddsgen
-        return ::eprosima::fastcdr::calculate_serialized_size(*this, data, current_alignment);
+        return ::eprosima::fastcdr::calculate_serialized_size(*this, data, currentAlignment);
     }
 };
 
@@ -284,14 +283,14 @@ inline void deserialize_type(eprosima::fastcdr::Cdr& cdr, eprosima::fastcdr::Enc
 {
     // In PLAIN_CDR (v1), fields are serialized in order without member IDs.
     // We call the callback with sequential MemberId values.
-    constexpr uint32_t MAX_MEMBER_ID = 1000;
-    uint32_t member_id = 0;
-    while (callback(cdr, eprosima::fastcdr::MemberId(member_id))) {
-        ++member_id;
+    constexpr uint32_t maxMemberId = 1000;
+    uint32_t memberId = 0;
+    while (callback(cdr, eprosima::fastcdr::MemberId(memberId))) {
+        ++memberId;
         // Safety: if we've read past the buffer, the Cdr >> operator
         // would have thrown, so this loop terminates naturally.
         // Also limit to a reasonable max to prevent infinite loops.
-        if (member_id > MAX_MEMBER_ID) {
+        if (memberId > maxMemberId) {
             break;
         }
     }

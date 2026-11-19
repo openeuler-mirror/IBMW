@@ -84,7 +84,7 @@ std::optional<Options> ParseArgs(int argc, char* argv[])
     Options options;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
-        auto require_value = [&](const char* flag) -> const char* {
+        auto requireValue = [&](const char* flag) -> const char* {
             if (i + 1 >= argc) {
                 std::cerr << "Missing value for " << flag << std::endl;
                 return nullptr;
@@ -94,13 +94,13 @@ std::optional<Options> ParseArgs(int argc, char* argv[])
         };
 
         if (arg == "--action-name") {
-            const char* value = require_value("--action-name");
+            const char* value = requireValue("--action-name");
             if (value == nullptr) {
                 return std::nullopt;
             }
             options.action_name = value;
         } else if (arg == "--feedback-delay-ms") {
-            const char* value = require_value("--feedback-delay-ms");
+            const char* value = requireValue("--feedback-delay-ms");
             if (value == nullptr) {
                 return std::nullopt;
             }
@@ -144,8 +144,8 @@ public:
             [this](const rclcpp_action::GoalUUID&, std::shared_ptr<const Fibonacci::Goal> goal) {
                 return HandleGoal(goal);
             },
-            [this](const std::shared_ptr<GoalHandleFibonacci>& goal_handle) { return HandleCancel(goal_handle); },
-            [this](const std::shared_ptr<GoalHandleFibonacci>& goal_handle) { HandleAccepted(goal_handle); });
+            [this](const std::shared_ptr<GoalHandleFibonacci>& goalHandle) { return HandleCancel(goalHandle); },
+            [this](const std::shared_ptr<GoalHandleFibonacci>& goalHandle) { HandleAccepted(goalHandle); });
     }
 
     ~FibonacciActionServer() override { JoinWorkers(); }
@@ -186,13 +186,13 @@ private:
         return rclcpp_action::CancelResponse::ACCEPT;
     }
 
-    void HandleAccepted(const std::shared_ptr<GoalHandleFibonacci>& goal_handle)
+    void HandleAccepted(const std::shared_ptr<GoalHandleFibonacci>& goalHandle)
     {
         std::lock_guard<std::mutex> lock(workers_mutex_);
-        workers_.emplace_back([this, goal_handle] { Execute(goal_handle); });
+        workers_.emplace_back([this, goalHandle] { Execute(goalHandle); });
     }
 
-    void Execute(const std::shared_ptr<GoalHandleFibonacci>& goal_handle) const
+    void Execute(const std::shared_ptr<GoalHandleFibonacci>& goalHandle) const
     {
         struct ActiveGoalGuard {
             explicit ActiveGoalGuard(std::atomic<int32_t>& active) : active(active) {}
@@ -200,13 +200,13 @@ private:
             std::atomic<int32_t>& active;
         } guard(active_goals_);
 
-        const auto goal = goal_handle->get_goal();
+        const auto goal = goalHandle->get_goal();
         auto feedback = std::make_shared<Fibonacci::Feedback>();
         auto result = std::make_shared<Fibonacci::Result>();
 
         if (goal->order <= 0) {
             result->sequence.clear();
-            goal_handle->succeed(result);
+            goalHandle->succeed(result);
             std::cout << "GOAL_SUCCEEDED sequence=[]" << std::endl;
             std::cout.flush();
             return;
@@ -220,9 +220,9 @@ private:
         }
 
         for (int32_t index = static_cast<int32_t>(sequence.size()); index < goal->order; ++index) {
-            if (goal_handle->is_canceling()) {
+            if (goalHandle->is_canceling()) {
                 result->sequence = sequence;
-                goal_handle->canceled(result);
+                goalHandle->canceled(result);
                 std::cout << "GOAL_CANCELED sequence=" << JoinSequence(result->sequence) << std::endl;
                 std::cout.flush();
                 return;
@@ -231,22 +231,22 @@ private:
             sequence.push_back(sequence[static_cast<std::size_t>(index) - 1U] +
                                sequence[static_cast<std::size_t>(index) - 2U]);
             feedback->sequence = sequence;
-            goal_handle->publish_feedback(feedback);
+            goalHandle->publish_feedback(feedback);
             std::cout << "FEEDBACK_SENT sequence=" << JoinSequence(sequence) << std::endl;
             std::cout.flush();
             std::this_thread::sleep_for(std::chrono::milliseconds(options_.feedback_delay_ms));
         }
 
-        if (goal_handle->is_canceling()) {
+        if (goalHandle->is_canceling()) {
             result->sequence = sequence;
-            goal_handle->canceled(result);
+            goalHandle->canceled(result);
             std::cout << "GOAL_CANCELED sequence=" << JoinSequence(result->sequence) << std::endl;
             std::cout.flush();
             return;
         }
 
         result->sequence = sequence;
-        goal_handle->succeed(result);
+        goalHandle->succeed(result);
         std::cout << "GOAL_SUCCEEDED sequence=" << JoinSequence(result->sequence) << std::endl;
         std::cout.flush();
     }

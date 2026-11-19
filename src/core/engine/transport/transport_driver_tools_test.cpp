@@ -55,9 +55,9 @@ void TestMove(void*, void* from, void* to)
 }
 
 bool TestSerialize(void*, ibmw_string_view_t, const void* msg, const ibmw_buffer_array_allocator_t* allocator,
-                   ibmw_buffer_array_t* buffer_array)
+                   ibmw_buffer_array_t* bufferArray)
 {
-    auto buffer = allocator->allocate(allocator->ctx, buffer_array, sizeof(TestPayload));
+    auto buffer = allocator->allocate(allocator->ctx, bufferArray, sizeof(TestPayload));
     if (buffer.data == nullptr || buffer.len != sizeof(TestPayload)) {
         return false;
     }
@@ -65,13 +65,13 @@ bool TestSerialize(void*, ibmw_string_view_t, const void* msg, const ibmw_buffer
     return true;
 }
 
-bool TestDeserialize(void*, ibmw_string_view_t, ibmw_buffer_array_view_t buffer_array_view, void* msg)
+bool TestDeserialize(void*, ibmw_string_view_t, ibmw_buffer_array_view_t bufferArrayView, void* msg)
 {
-    if (buffer_array_view.len == 0 || buffer_array_view.data[0].data == nullptr ||
-        buffer_array_view.data[0].len != sizeof(TestPayload)) {
+    if (bufferArrayView.len == 0 || bufferArrayView.data[0].data == nullptr ||
+        bufferArrayView.data[0].len != sizeof(TestPayload)) {
         return false;
     }
-    std::memcpy(msg, buffer_array_view.data[0].data, sizeof(TestPayload));
+    std::memcpy(msg, bufferArrayView.data[0].data, sizeof(TestPayload));
     return true;
 }
 
@@ -136,14 +136,14 @@ struct Observed {
     int value = 0;
 };
 
-MessageHandlerWrapper MakeHandler(Observed* observed, const ibmw_type_support_base_t* type_support)
+MessageHandlerWrapper MakeHandler(Observed* observed, const ibmw_type_support_base_t* typeSupport)
 {
     MessageHandlerWrapper handler;
     handler.info.msg_type = "transport_driver_tools_test/TestPayload";
     handler.info.topic_name = "topic";
     handler.info.pkg_path = "pkg";
     handler.info.module_name = "module";
-    handler.info.msg_type_support_ref = ibmw::util::TypeSupportRef(type_support);
+    handler.info.msg_type_support_ref = ibmw::util::TypeSupportRef(typeSupport);
     handler.callback = [observed](auto& frame, auto&& release, const auto*) {
         ++observed->calls;
         CheckMsg(frame);
@@ -160,38 +160,38 @@ std::shared_ptr<ibmw::transport::Context> MakeContext()
 
 TEST(MessageHandlerToolTest, DeserializeFailureSkipsOnlyThatHandler)
 {
-    Observed bad_seen;
-    Observed good_seen;
-    auto bad = MakeHandler(&bad_seen, FailingTypeSupport());
-    auto good = MakeHandler(&good_seen, TestTypeSupport());
+    Observed badSeen;
+    Observed goodSeen;
+    auto bad = MakeHandler(&badSeen, FailingTypeSupport());
+    auto good = MakeHandler(&goodSeen, TestTypeSupport());
     MessageHandlerTool tool;
     tool.AddMessageHandlerWrapper(&bad);
     tool.AddMessageHandlerWrapper(&good);
 
     TestPayload payload{.value = 7};
     EXPECT_NO_THROW(tool.DoMessageCallback(MakeContext(), "test", &payload, sizeof(payload)));
-    EXPECT_EQ(bad_seen.calls, 0);
-    EXPECT_EQ(good_seen.calls, 1);
-    EXPECT_EQ(good_seen.value, 7);
+    EXPECT_EQ(badSeen.calls, 0);
+    EXPECT_EQ(goodSeen.calls, 1);
+    EXPECT_EQ(goodSeen.value, 7);
     EXPECT_EQ(tool.DeserializeFailureCount(), 1u);
 
     // A truncated payload from the peer fails for every handler.
     EXPECT_NO_THROW(tool.DoMessageCallback(MakeContext(), "test", &payload, sizeof(payload) - 1));
-    EXPECT_EQ(good_seen.calls, 1);
+    EXPECT_EQ(goodSeen.calls, 1);
     EXPECT_EQ(tool.DeserializeFailureCount(), 3u);
 
     ibmw::util::BufferArrayView view(&payload, sizeof(payload));
     EXPECT_NO_THROW(tool.DoMessageCallback(MakeContext(), "test", view));
-    EXPECT_EQ(good_seen.calls, 2);
+    EXPECT_EQ(goodSeen.calls, 2);
     EXPECT_EQ(tool.DeserializeFailureCount(), 4u);
 }
 
 TEST(MessageHandlerToolTest, FanoutSerializeFailureSkipsFollowers)
 {
-    Observed first_seen;
-    Observed second_seen;
-    auto first = MakeHandler(&first_seen, FailingTypeSupport());
-    auto second = MakeHandler(&second_seen, TestTypeSupport());
+    Observed firstSeen;
+    Observed secondSeen;
+    auto first = MakeHandler(&firstSeen, FailingTypeSupport());
+    auto second = MakeHandler(&secondSeen, TestTypeSupport());
     MessageHandlerTool tool;
     tool.AddMessageHandlerWrapper(&first);
     tool.AddMessageHandlerWrapper(&second);
@@ -199,18 +199,18 @@ TEST(MessageHandlerToolTest, FanoutSerializeFailureSkipsFollowers)
     auto payload = std::make_shared<TestPayload>();
     payload->value = 9;
     EXPECT_NO_THROW(tool.DoMessageCallback(MakeContext(), first, payload));
-    EXPECT_EQ(first_seen.calls, 1);
-    EXPECT_EQ(first_seen.value, 9);
-    EXPECT_EQ(second_seen.calls, 0);
+    EXPECT_EQ(firstSeen.calls, 1);
+    EXPECT_EQ(firstSeen.value, 9);
+    EXPECT_EQ(secondSeen.calls, 0);
     EXPECT_EQ(tool.SerializeFailureCount(), 1u);
 }
 
 TEST(MessageHandlerToolTest, FanoutDeliversToAllHandlers)
 {
-    Observed first_seen;
-    Observed second_seen;
-    auto first = MakeHandler(&first_seen, TestTypeSupport());
-    auto second = MakeHandler(&second_seen, TestTypeSupport());
+    Observed firstSeen;
+    Observed secondSeen;
+    auto first = MakeHandler(&firstSeen, TestTypeSupport());
+    auto second = MakeHandler(&secondSeen, TestTypeSupport());
     MessageHandlerTool tool;
     tool.AddMessageHandlerWrapper(&first);
     tool.AddMessageHandlerWrapper(&second);
@@ -218,8 +218,8 @@ TEST(MessageHandlerToolTest, FanoutDeliversToAllHandlers)
     auto payload = std::make_shared<TestPayload>();
     payload->value = 11;
     tool.DoMessageCallback(MakeContext(), first, payload);
-    EXPECT_EQ(first_seen.value, 11);
-    EXPECT_EQ(second_seen.value, 11);
+    EXPECT_EQ(firstSeen.value, 11);
+    EXPECT_EQ(secondSeen.value, 11);
     EXPECT_EQ(tool.SerializeFailureCount(), 0u);
 }
 

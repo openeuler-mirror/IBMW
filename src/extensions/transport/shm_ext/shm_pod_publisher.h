@@ -103,10 +103,10 @@ private:
 
 class ShmRawPodPublisher {
 public:
-    ShmRawPodPublisher(ShmTransportDriver* driver, std::string topic, std::string msg_type) : driver_(driver)
+    ShmRawPodPublisher(ShmTransportDriver* driver, std::string topic, std::string msgType) : driver_(driver)
     {
         info_.topic_name = std::move(topic);
-        info_.msg_type = std::move(msg_type);
+        info_.msg_type = std::move(msgType);
     }
 
     // Invalid sample if `bytes` is 0 or the loan fails.
@@ -151,15 +151,15 @@ private:
 // Registers the POD topic; nullptr if `driver` is null or registration fails
 // (wrong state, conflicting size hint).
 inline std::unique_ptr<ShmRawPodPublisher> CreateShmRawPodPublisher(ShmTransportDriver* driver, std::string_view topic,
-                                                                    std::string_view msg_type, size_t initial_size_hint)
+                                                                    std::string_view msgType, size_t initialSizeHint)
 {
     if (driver == nullptr) {
         return nullptr;
     }
-    if (!driver->EnsurePodTopic(topic, msg_type, initial_size_hint)) {
+    if (!driver->EnsurePodTopic(topic, msgType, initialSizeHint)) {
         return nullptr;
     }
-    return std::make_unique<ShmRawPodPublisher>(driver, std::string(topic), std::string(msg_type));
+    return std::make_unique<ShmRawPodPublisher>(driver, std::string(topic), std::string(msgType));
 }
 
 } // namespace ibmw::extensions::shm_extension

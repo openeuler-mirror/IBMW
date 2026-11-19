@@ -101,7 +101,7 @@ bool CurrentExeIs(ibmw::executor::ExecutorHandle handle)
 TEST(IbmwCoExecutorTest, ScheduleResumesOnExecutorWithThreadContext)
 {
     StartedExecutor<ParallelExecutor> work("co_work", "{thread_num: 2}");
-    const auto caller_exe = g_thread_ctx.exe.NativeHandle();
+    const auto callerExe = g_thread_ctx.exe.NativeHandle();
 
     auto body = [&]() -> co::Task<std::pair<bool, bool>> {
         co_await co::Schedule(work.Co());
@@ -113,28 +113,28 @@ TEST(IbmwCoExecutorTest, ScheduleResumesOnExecutorWithThreadContext)
     EXPECT_TRUE(result->first);
     EXPECT_TRUE(result->second);
     // The awaiting thread's own context is untouched.
-    EXPECT_EQ(g_thread_ctx.exe.NativeHandle(), caller_exe);
+    EXPECT_EQ(g_thread_ctx.exe.NativeHandle(), callerExe);
 }
 
 TEST(IbmwCoExecutorTest, ResumerRestoresDispatchingWorkerContext)
 {
-    StartedExecutor<ParallelExecutor> exe_a("co_a", "{thread_num: 1}");
-    StartedExecutor<ParallelExecutor> exe_c("co_c", "{thread_num: 1}");
+    StartedExecutor<ParallelExecutor> exeA("co_a", "{thread_num: 1}");
+    StartedExecutor<ParallelExecutor> exeC("co_c", "{thread_num: 1}");
     StartedExecutor<ParallelExecutor> sentinel("co_sentinel", "{thread_num: 1}");
 
     // The single worker of exe_a carries a context unrelated to exe_a.
-    RunOn(exe_a.Handle(), [&]() {
+    RunOn(exeA.Handle(), [&]() {
         g_thread_ctx.exe = sentinel.Handle();
         return true;
     });
 
     auto body = [&]() -> co::Task<std::pair<bool, bool>> {
-        co_await co::Schedule(exe_a.Co());
-        const bool on_a = CurrentExeIs(exe_a.Handle()) && exe_a.Get().IsInCurrentExecutor();
+        co_await co::Schedule(exeA.Co());
+        const bool onA = CurrentExeIs(exeA.Handle()) && exeA.Get().IsInCurrentExecutor();
         // Suspending here makes the exe_a resumer return before the coroutine ends.
-        co_await co::Schedule(exe_c.Co());
-        const bool on_c = CurrentExeIs(exe_c.Handle()) && exe_c.Get().IsInCurrentExecutor();
-        co_return std::make_pair(on_a, on_c);
+        co_await co::Schedule(exeC.Co());
+        const bool onC = CurrentExeIs(exeC.Handle()) && exeC.Get().IsInCurrentExecutor();
+        co_return std::make_pair(onA, onC);
     };
 
     auto result = co::SyncWait(body());
@@ -144,8 +144,8 @@ TEST(IbmwCoExecutorTest, ResumerRestoresDispatchingWorkerContext)
 
     // Single-threaded executors run tasks in FIFO order, so these probes run
     // after the resumers have returned.
-    EXPECT_TRUE(RunOn(exe_a.Handle(), [&]() { return CurrentExeIs(sentinel.Handle()); }));
-    EXPECT_TRUE(RunOn(exe_c.Handle(), []() { return !g_thread_ctx.exe; }));
+    EXPECT_TRUE(RunOn(exeA.Handle(), [&]() { return CurrentExeIs(sentinel.Handle()); }));
+    EXPECT_TRUE(RunOn(exeC.Handle(), []() { return !g_thread_ctx.exe; }));
 }
 
 // A coroutine type (not ibmw::co::Task) whose unhandled_exception rethrows,
@@ -164,9 +164,9 @@ struct RethrowingCoroutine {
     std::coroutine_handle<promise_type> handle;
 };
 
-RethrowingCoroutine ThrowWhenResumed(bool* saw_exe)
+RethrowingCoroutine ThrowWhenResumed(bool* sawExe)
 {
-    *saw_exe = static_cast<bool>(g_thread_ctx.exe);
+    *sawExe = static_cast<bool>(g_thread_ctx.exe);
     throw std::runtime_error("resume throws");
     co_return;
 }
@@ -174,23 +174,23 @@ RethrowingCoroutine ThrowWhenResumed(bool* saw_exe)
 // The resumer restores the worker's context even when resume() throws.
 TEST(IbmwCoExecutorTest, ResumerRestoresContextWhenResumeThrows)
 {
-    StartedExecutor<ParallelExecutor> exe_a("co_throw_a", "{thread_num: 1}");
+    StartedExecutor<ParallelExecutor> exeA("co_throw_a", "{thread_num: 1}");
     StartedExecutor<ParallelExecutor> sentinel("co_throw_sentinel", "{thread_num: 1}");
 
-    const bool ok = RunOn(exe_a.Handle(), [&]() {
+    const bool ok = RunOn(exeA.Handle(), [&]() {
         g_thread_ctx.exe = sentinel.Handle();
-        bool saw_exe = false;
-        RethrowingCoroutine c = ThrowWhenResumed(&saw_exe);
+        bool sawExe = false;
+        RethrowingCoroutine c = ThrowWhenResumed(&sawExe);
         bool threw = false;
         try {
-            co::details::MakeResumer(exe_a.Handle(), c.handle)();
+            co::details::MakeResumer(exeA.Handle(), c.handle)();
         } catch (const std::runtime_error&) {
             threw = true;
         }
         c.handle.destroy();
         const bool restored = CurrentExeIs(sentinel.Handle());
         g_thread_ctx.exe = {};
-        return threw && saw_exe && restored;
+        return threw && sawExe && restored;
     });
     EXPECT_TRUE(ok);
 }
@@ -239,30 +239,30 @@ TEST(IbmwCoExecutorTest, ScheduleAtResumesNoEarlierOnTimedExecutor)
         co_await co::ScheduleAt(timed.Co(), handle.Now() - 1s);
         co_return CurrentExeIs(handle);
     };
-    auto past_result = co::SyncWait(past());
-    ASSERT_TRUE(past_result.has_value());
-    EXPECT_TRUE(*past_result);
+    auto pastResult = co::SyncWait(past());
+    ASSERT_TRUE(pastResult.has_value());
+    EXPECT_TRUE(*pastResult);
 }
 
 TEST(IbmwCoExecutorTest, OnThenRunsContinuationOnExecutor)
 {
     StartedExecutor<ParallelExecutor> work("co_on_then", "{thread_num: 2}");
-    std::atomic_bool body_on_exe = false;
-    std::atomic_bool then_on_exe = false;
+    std::atomic_bool bodyOnExe = false;
+    std::atomic_bool thenOnExe = false;
 
     auto body = [&]() -> co::Task<int> {
-        body_on_exe = work.Get().IsInCurrentExecutor() && CurrentExeIs(work.Handle());
+        bodyOnExe = work.Get().IsInCurrentExecutor() && CurrentExeIs(work.Handle());
         co_return 41;
     };
 
     auto result = co::SyncWait(co::On(work.Co(), body()) | co::Then([&](int v) {
-                                   then_on_exe = work.Get().IsInCurrentExecutor() && CurrentExeIs(work.Handle());
+                                   thenOnExe = work.Get().IsInCurrentExecutor() && CurrentExeIs(work.Handle());
                                    return v + 1;
                                }));
     ASSERT_TRUE(result.has_value());
     EXPECT_EQ(*result, 42);
-    EXPECT_TRUE(body_on_exe.load());
-    EXPECT_TRUE(then_on_exe.load());
+    EXPECT_TRUE(bodyOnExe.load());
+    EXPECT_TRUE(thenOnExe.load());
 }
 
 TEST(IbmwCoExecutorTest, ExceptionPropagatesThroughCoAwait)
@@ -303,8 +303,8 @@ TEST(IbmwCoExecutorTest, ExceptionPropagatesThroughCoAwait)
 
 TEST(IbmwCoExecutorTest, ConcurrentHopsKeepThreadContextConsistent)
 {
-    StartedExecutor<ParallelExecutor> exe_a("co_hop_a", "{thread_num: 4}");
-    StartedExecutor<ParallelExecutor> exe_b("co_hop_b", "{thread_num: 4}");
+    StartedExecutor<ParallelExecutor> exeA("co_hop_a", "{thread_num: 4}");
+    StartedExecutor<ParallelExecutor> exeB("co_hop_b", "{thread_num: 4}");
     constexpr int kWaiters = 8;
     constexpr int kHops = 500;
     std::atomic_int mismatches = 0;
@@ -313,12 +313,12 @@ TEST(IbmwCoExecutorTest, ConcurrentHopsKeepThreadContextConsistent)
     auto hopper = [&]() -> co::Task<int> {
         int hops = 0;
         for (int ii = 0; ii < kHops; ++ii) {
-            co_await co::Schedule(exe_a.Co());
-            if (!CurrentExeIs(exe_a.Handle()) || !exe_a.Get().IsInCurrentExecutor()) {
+            co_await co::Schedule(exeA.Co());
+            if (!CurrentExeIs(exeA.Handle()) || !exeA.Get().IsInCurrentExecutor()) {
                 ++mismatches;
             }
-            co_await co::Schedule(exe_b.Co());
-            if (!CurrentExeIs(exe_b.Handle()) || !exe_b.Get().IsInCurrentExecutor()) {
+            co_await co::Schedule(exeB.Co());
+            if (!CurrentExeIs(exeB.Handle()) || !exeB.Get().IsInCurrentExecutor()) {
                 ++mismatches;
             }
             hops += 2;
@@ -352,44 +352,44 @@ TEST(IbmwCoExecutorTest, ConcurrentHopsKeepThreadContextConsistent)
 // exe would fail.
 TEST(IbmwCoExecutorTest, ThreadCtxScopeSetsExeAndRestoresContext)
 {
-    StartedExecutor<ParallelExecutor> exe_a("co_scope_a", "{thread_num: 1}");
+    StartedExecutor<ParallelExecutor> exeA("co_scope_a", "{thread_num: 1}");
     StartedExecutor<ParallelExecutor> sentinel("co_scope_sentinel", "{thread_num: 1}");
 
-    const bool ok = RunOn(exe_a.Handle(), [&]() {
+    const bool ok = RunOn(exeA.Handle(), [&]() {
         // A ctx_ptr identified by its owner (no Context is needed: the weak_ptr
         // is only compared, never locked and dereferenced).
         const auto owner = std::make_shared<int>(0);
-        const std::shared_ptr<ibmw::context::Context> ctx_marker(owner, nullptr);
-        const auto is_previous = [&]() {
+        const std::shared_ptr<ibmw::context::Context> ctxMarker(owner, nullptr);
+        const auto isPrevious = [&]() {
             const auto& ctx = g_thread_ctx.ctx_ptr;
-            return CurrentExeIs(sentinel.Handle()) && !ctx.owner_before(ctx_marker) && !ctx_marker.owner_before(ctx) &&
+            return CurrentExeIs(sentinel.Handle()) && !ctx.owner_before(ctxMarker) && !ctxMarker.owner_before(ctx) &&
                    !ctx.expired() && g_thread_ctx.active_rpc_context.has_value();
         };
-        g_thread_ctx.ctx_ptr = ctx_marker;
+        g_thread_ctx.ctx_ptr = ctxMarker;
         g_thread_ctx.exe = sentinel.Handle();
         g_thread_ctx.active_rpc_context = ibmw::rpc::ContextRef();
-        const bool before = is_previous();
+        const bool before = isPrevious();
         bool inside = false;
         {
-            co::details::ThreadCtxScope scope(exe_a.Handle());
-            inside = CurrentExeIs(exe_a.Handle()) && !g_thread_ctx.ctx_ptr.expired() &&
+            co::details::ThreadCtxScope scope(exeA.Handle());
+            inside = CurrentExeIs(exeA.Handle()) && !g_thread_ctx.ctx_ptr.expired() &&
                      g_thread_ctx.active_rpc_context.has_value();
             g_thread_ctx.ctx_ptr.reset();
             g_thread_ctx.active_rpc_context.reset();
         }
-        const bool restored = is_previous();
+        const bool restored = isPrevious();
         bool threw = false;
         try {
-            co::details::ThreadCtxScope scope(exe_a.Handle());
+            co::details::ThreadCtxScope scope(exeA.Handle());
             g_thread_ctx.ctx_ptr.reset();
             g_thread_ctx.active_rpc_context.reset();
             throw std::runtime_error("leave the scope");
         } catch (const std::runtime_error&) {
             threw = true;
         }
-        const bool restored_after_throw = is_previous();
+        const bool restoredAfterThrow = isPrevious();
         g_thread_ctx = {};
-        return before && inside && restored && threw && restored_after_throw;
+        return before && inside && restored && threw && restoredAfterThrow;
     });
     EXPECT_TRUE(ok);
 }
@@ -403,7 +403,7 @@ TEST(IbmwCoExecutorTest, ThreadCtxScopeSetsExeAndRestoresContext)
 // coroutine must resume on a worker of the executor it called from.
 class FakeRpcService {
 public:
-    explicit FakeRpcService(bool inline_completion) : inline_completion_(inline_completion) {}
+    explicit FakeRpcService(bool inlineCompletion) : inline_completion_(inlineCompletion) {}
     ~FakeRpcService()
     {
         std::lock_guard<std::mutex> lock(mu_);
@@ -417,14 +417,14 @@ public:
 
 private:
     // Answers rsp = 2 * req with status OK.
-    static void Call(void* ctx, ibmw_string_view_t, const ibmw_service_context_base_t*, const void* req_ptr,
-                     void* rsp_ptr, ibmw_function_base_t* callback_base)
+    static void Call(void* ctx, ibmw_string_view_t, const ibmw_service_context_base_t*, const void* reqPtr,
+                     void* rspPtr, ibmw_function_base_t* callbackBase)
     {
         auto* self = static_cast<FakeRpcService*>(ctx);
         self->calls_.fetch_add(1);
-        ibmw::rpc::ClientCallback callback(callback_base);
-        auto complete = [req_ptr, rsp_ptr, callback = std::move(callback)]() {
-            *static_cast<int*>(rsp_ptr) = 2 * *static_cast<const int*>(req_ptr);
+        ibmw::rpc::ClientCallback callback(callbackBase);
+        auto complete = [reqPtr, rspPtr, callback = std::move(callback)]() {
+            *static_cast<int*>(rspPtr) = 2 * *static_cast<const int*>(reqPtr);
             callback(static_cast<uint32_t>(IBMW_RPC_STATUS_OK));
         };
         if (self->inline_completion_) {
@@ -461,12 +461,12 @@ TEST(IbmwCoExecutorTest, CoroutineRpcCallResumesOnCallerExecutor)
     constexpr int kWaiters = 4;
     constexpr int kCallsPerWaiter = 200;
 
-    for (const bool inline_completion : {false, true}) {
-        FakeRpcService service(inline_completion);
+    for (const bool inlineCompletion : {false, true}) {
+        FakeRpcService service(inlineCompletion);
         DoubleClient client(service.Ref());
-        std::atomic_int bad_status = 0;
-        std::atomic_int bad_rsp = 0;
-        std::atomic_int bad_exe = 0;
+        std::atomic_int badStatus = 0;
+        std::atomic_int badRsp = 0;
+        std::atomic_int badExe = 0;
         std::atomic_int ok = 0;
 
         auto caller = [&](int base) -> co::Task<int> {
@@ -476,21 +476,21 @@ TEST(IbmwCoExecutorTest, CoroutineRpcCallResumesOnCallerExecutor)
                 int rsp = 0;
                 const int req = base + ii;
                 const ibmw::rpc::Status status = co_await client.Double(req, rsp);
-                const bool status_ok = status.OK();
-                const bool rsp_ok = rsp == 2 * req;
+                const bool statusOk = status.OK();
+                const bool rspOk = rsp == 2 * req;
                 // CallAwaitable resumes on a worker of the calling executor with
                 // g_thread_ctx.exe set to it (IN-09 covers what depends on that).
-                const bool exe_ok = work.Get().IsInCurrentExecutor() && CurrentExeIs(work.Handle());
-                if (!status_ok) {
-                    ++bad_status;
+                const bool exeOk = work.Get().IsInCurrentExecutor() && CurrentExeIs(work.Handle());
+                if (!statusOk) {
+                    ++badStatus;
                 }
-                if (!rsp_ok) {
-                    ++bad_rsp;
+                if (!rspOk) {
+                    ++badRsp;
                 }
-                if (!exe_ok) {
-                    ++bad_exe;
+                if (!exeOk) {
+                    ++badExe;
                 }
-                if (status_ok && rsp_ok && exe_ok) {
+                if (statusOk && rspOk && exeOk) {
                     ++good;
                 }
             }
@@ -510,11 +510,11 @@ TEST(IbmwCoExecutorTest, CoroutineRpcCallResumesOnCallerExecutor)
             t.join();
         }
 
-        EXPECT_EQ(bad_status.load(), 0) << "inline_completion=" << inline_completion;
-        EXPECT_EQ(bad_rsp.load(), 0) << "inline_completion=" << inline_completion;
-        EXPECT_EQ(bad_exe.load(), 0) << "inline_completion=" << inline_completion;
-        EXPECT_EQ(ok.load(), kWaiters * kCallsPerWaiter) << "inline_completion=" << inline_completion;
-        EXPECT_EQ(service.Calls(), kWaiters * kCallsPerWaiter) << "inline_completion=" << inline_completion;
+        EXPECT_EQ(badStatus.load(), 0) << "inline_completion=" << inlineCompletion;
+        EXPECT_EQ(badRsp.load(), 0) << "inline_completion=" << inlineCompletion;
+        EXPECT_EQ(badExe.load(), 0) << "inline_completion=" << inlineCompletion;
+        EXPECT_EQ(ok.load(), kWaiters * kCallsPerWaiter) << "inline_completion=" << inlineCompletion;
+        EXPECT_EQ(service.Calls(), kWaiters * kCallsPerWaiter) << "inline_completion=" << inlineCompletion;
     }
 }
 
@@ -535,7 +535,7 @@ struct BackToBackResult {
 };
 
 co::Task<BackToBackResult> BackToBackCalls(DoubleClient& client, ParallelExecutor& work,
-                                           ibmw::executor::ExecutorHandle work_handle, int calls)
+                                           ibmw::executor::ExecutorHandle workHandle, int calls)
 {
     BackToBackResult result;
     try {
@@ -545,13 +545,13 @@ co::Task<BackToBackResult> BackToBackCalls(DoubleClient& client, ParallelExecuto
             if (status.OK() && rsp == 2 * ii) {
                 ++result.calls_ok;
             }
-            if (work.IsInCurrentExecutor() && CurrentExeIs(work_handle)) {
+            if (work.IsInCurrentExecutor() && CurrentExeIs(workHandle)) {
                 ++result.resumed_ok;
             }
         }
-        if (CurrentExeIs(work_handle)) {
+        if (CurrentExeIs(workHandle)) {
             co_await co::Schedule(co::IbmwExecutor(g_thread_ctx.exe));
-            result.rescheduled = work.IsInCurrentExecutor() && CurrentExeIs(work_handle);
+            result.rescheduled = work.IsInCurrentExecutor() && CurrentExeIs(workHandle);
         }
     } catch (const std::exception& e) {
         result.error = e.what();
@@ -563,17 +563,17 @@ TEST(IbmwCoExecutorTest, BackToBackRpcCallsKeepResumeExecutor)
 {
     StartedExecutor<ParallelExecutor> work("co_rpc_b2b", "{thread_num: 2}");
     constexpr int kCalls = 3;
-    const auto worker_exe_before = RunOn(work.Handle(), []() { return g_thread_ctx.exe.NativeHandle(); });
+    const auto workerExeBefore = RunOn(work.Handle(), []() { return g_thread_ctx.exe.NativeHandle(); });
 
-    for (const bool inline_completion : {false, true}) {
-        for (const bool under_on : {false, true}) {
-            FakeRpcService service(inline_completion);
+    for (const bool inlineCompletion : {false, true}) {
+        for (const bool underOn : {false, true}) {
+            FakeRpcService service(inlineCompletion);
             DoubleClient client(service.Ref());
-            const std::string where = std::string("inline_completion=") + (inline_completion ? "1" : "0") +
-                                      " under_on=" + (under_on ? "1" : "0");
+            const std::string where = std::string("inline_completion=") + (inlineCompletion ? "1" : "0") +
+                                      " under_on=" + (underOn ? "1" : "0");
 
             std::optional<BackToBackResult> result;
-            if (under_on) {
+            if (underOn) {
                 // co::On sets g_thread_ctx.exe for the first call.
                 result = co::SyncWait(co::On(work.Co(), BackToBackCalls(client, work.Get(), work.Handle(), kCalls)));
             } else {
@@ -593,7 +593,7 @@ TEST(IbmwCoExecutorTest, BackToBackRpcCallsKeepResumeExecutor)
         }
     }
     // The resumer restores the worker's own context after each resume.
-    EXPECT_EQ(RunOn(work.Handle(), []() { return g_thread_ctx.exe.NativeHandle(); }), worker_exe_before);
+    EXPECT_EQ(RunOn(work.Handle(), []() { return g_thread_ctx.exe.NativeHandle(); }), workerExeBefore);
 }
 
 } // namespace

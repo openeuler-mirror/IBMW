@@ -60,7 +60,7 @@ struct convert<ibmw::runtime::core::executor::StrandExecutor::Options> {
 
 namespace ibmw::runtime::core::executor {
 
-void StrandExecutor::Initialize(std::string_view name, YAML::Node options_node)
+void StrandExecutor::Initialize(std::string_view name, YAML::Node optionsNode)
 {
     MW_REQUIRE(get_asio_handle_, "Get asio handle is not set before initialize.");
 
@@ -69,8 +69,8 @@ void StrandExecutor::Initialize(std::string_view name, YAML::Node options_node)
 
     name_ = std::string(name);
 
-    if (options_node && !options_node.IsNull()) {
-        options_ = options_node.as<Options>();
+    if (optionsNode && !optionsNode.IsNull()) {
+        options_ = optionsNode.as<Options>();
     }
 
     start_sys_tp_ = std::chrono::system_clock::now();
@@ -79,13 +79,13 @@ void StrandExecutor::Initialize(std::string_view name, YAML::Node options_node)
     MW_REQUIRE(!options_.bind_thread_pool_executor_name.empty(),
                "Invalide bind async pool executor name, name is empty.");
 
-    auto* io_ptr = get_asio_handle_(options_.bind_thread_pool_executor_name);
+    auto* ioPtr = get_asio_handle_(options_.bind_thread_pool_executor_name);
 
-    MW_REQUIRE(io_ptr, "Invalide bind async pool executor name, can not get asio io context.");
+    MW_REQUIRE(ioPtr, "Invalide bind async pool executor name, can not get asio io context.");
 
-    strand_ptr_ = std::make_unique<Strand>(asio::make_strand(*io_ptr));
+    strand_ptr_ = std::make_unique<Strand>(asio::make_strand(*ioPtr));
 
-    options_node = options_;
+    optionsNode = options_;
 }
 
 void StrandExecutor::Start()
@@ -134,47 +134,47 @@ void StrandExecutor::DispatchAt(std::chrono::system_clock::time_point tp, ibmw::
 
     try {
         if (!options_.use_system_clock) {
-            auto timer_ptr = std::make_shared<asio::steady_timer>(*strand_ptr_);
-            timer_ptr->expires_after(tp - Now());
-            timer_ptr->async_wait([this, timer_ptr, task{std::move(task)}](asio::error_code ec) {
+            auto timerPtr = std::make_shared<asio::steady_timer>(*strand_ptr_);
+            timerPtr->expires_after(tp - Now());
+            timerPtr->async_wait([this, timerPtr, task{std::move(task)}](asio::error_code ec) {
                 if (ec) [[unlikely]] {
                     MW_ERROR("Serial queue executor '{}' timer get err, code '{}', msg: {}", Name(), ec.value(),
                              ec.message());
                     return;
                 }
 
-                auto diff_time = std::chrono::steady_clock::now() - timer_ptr->expiry();
-                if (options_.timeout_alarm_interval_ms >= 0 && diff_time > options_.timeout_alarm_threshold_us)
+                auto diffTime = std::chrono::steady_clock::now() - timerPtr->expiry();
+                if (options_.timeout_alarm_interval_ms >= 0 && diffTime > options_.timeout_alarm_threshold_us)
                     [[unlikely]] {
                     MW_WARN_INTERVAL(
                         static_cast<uint64_t>(options_.timeout_alarm_interval_ms),
                         "Serial queue executor '{}' timer delay too much, error time value '{}', require '{}'. "
                         "Perhaps the CPU load is too high",
-                        Name(), std::chrono::duration_cast<std::chrono::microseconds>(diff_time),
+                        Name(), std::chrono::duration_cast<std::chrono::microseconds>(diffTime),
                         options_.timeout_alarm_threshold_us);
                 }
 
                 task();
             });
         } else {
-            auto timer_ptr = std::make_shared<asio::system_timer>(*strand_ptr_);
-            timer_ptr->expires_at(tp);
-            timer_ptr->async_wait([this, timer_ptr, task{std::move(task)}](asio::error_code ec) {
+            auto timerPtr = std::make_shared<asio::system_timer>(*strand_ptr_);
+            timerPtr->expires_at(tp);
+            timerPtr->async_wait([this, timerPtr, task{std::move(task)}](asio::error_code ec) {
                 if (ec) [[unlikely]] {
                     MW_ERROR("Serial queue executor '{}' timer get err, code '{}', msg: {}", Name(), ec.value(),
                              ec.message());
                     return;
                 }
 
-                auto diff_time = std::chrono::system_clock::now() - timer_ptr->expiry();
+                auto diffTime = std::chrono::system_clock::now() - timerPtr->expiry();
 
-                if (options_.timeout_alarm_interval_ms >= 0 && diff_time > options_.timeout_alarm_threshold_us)
+                if (options_.timeout_alarm_interval_ms >= 0 && diffTime > options_.timeout_alarm_threshold_us)
                     [[unlikely]] {
                     MW_WARN_INTERVAL(
                         static_cast<uint64_t>(options_.timeout_alarm_interval_ms),
                         "Serial queue executor '{}' timer delay too much, error time value '{}', require '{}'. "
                         "Perhaps the CPU load is too high",
-                        Name(), std::chrono::duration_cast<std::chrono::microseconds>(diff_time),
+                        Name(), std::chrono::duration_cast<std::chrono::microseconds>(diffTime),
                         options_.timeout_alarm_threshold_us);
                 }
 

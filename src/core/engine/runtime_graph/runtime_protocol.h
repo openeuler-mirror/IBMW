@@ -56,12 +56,12 @@ struct RuntimeStreamHeader {
 };
 static_assert(sizeof(RuntimeStreamHeader) == 24);
 
-inline void ConfigureRuntimeSocket(int fd, std::chrono::seconds receive_timeout = kRuntimeSocketTimeout)
+inline void ConfigureRuntimeSocket(int fd, std::chrono::seconds receiveTimeout = kRuntimeSocketTimeout)
 {
     const timeval timeout{
         .tv_sec = static_cast<time_t>(std::chrono::duration_cast<std::chrono::seconds>(kRuntimeSocketTimeout).count()),
         .tv_usec = 0};
-    const timeval receive{.tv_sec = static_cast<time_t>(receive_timeout.count()), .tv_usec = 0};
+    const timeval receive{.tv_sec = static_cast<time_t>(receiveTimeout.count()), .tv_usec = 0};
     MW_ASSERT(::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &receive, sizeof(receive)) == 0 &&
                   ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) == 0,
               "Cannot configure Runtime IPC socket timeout: {}.", std::strerror(errno));

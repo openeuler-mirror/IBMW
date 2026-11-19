@@ -122,10 +122,10 @@ void BlobMove(void*, void* from, void* to)
     *static_cast<BlobMsg*>(to) = std::move(*static_cast<BlobMsg*>(from));
 }
 bool BlobSerialize(void*, ibmw_string_view_t, const void* msg, const ibmw_buffer_array_allocator_t* allocator,
-                   ibmw_buffer_array_t* buffer_array)
+                   ibmw_buffer_array_t* bufferArray)
 {
     const auto& data = static_cast<const BlobMsg*>(msg)->data;
-    auto b = allocator->allocate(allocator->ctx, buffer_array, data.size());
+    auto b = allocator->allocate(allocator->ctx, bufferArray, data.size());
     if (b.data == nullptr || b.len != data.size()) {
         return false;
     }
@@ -175,10 +175,10 @@ std::string Topic(const char* name, size_t payload, int index)
 ibmw_logger_base_t g_warn_logger{
     .get_log_level = [](void*) { return static_cast<ibmw_log_level_t>(common::util::kLogLevelWarn); },
     .log =
-        [](void*, ibmw_log_level_t level, uint32_t line, const char* file_name, const char* function_name,
-           const char* log_data, size_t log_data_size) {
-            common::util::SimpleLogger::Log(static_cast<uint32_t>(level), line, file_name, function_name, log_data,
-                                            log_data_size);
+        [](void*, ibmw_log_level_t level, uint32_t line, const char* fileName, const char* functionName,
+           const char* logData, size_t logDataSize) {
+            common::util::SimpleLogger::Log(static_cast<uint32_t>(level), line, fileName, functionName, logData,
+                                            logDataSize);
         },
     .ctx = nullptr,
 };
@@ -271,11 +271,11 @@ double Median(std::vector<double> v)
 
 // One discarded repetition (page faults, frequency ramp), then --reps.
 template <class Op>
-void Measure(const char* name, size_t payload, int threads, Op op, const std::function<uint64_t()>& extra_fails = {},
+void Measure(const char* name, size_t payload, int threads, Op op, const std::function<uint64_t()>& extraFails = {},
              const std::atomic<uint64_t>* delivered = nullptr)
 {
     (void)RunRep(threads, op);
-    const uint64_t delivered_before = delivered != nullptr ? delivered->load() : 0;
+    const uint64_t deliveredBefore = delivered != nullptr ? delivered->load() : 0;
     std::vector<double> mops;
     uint64_t ops = 0;
     uint64_t fails = 0;
@@ -285,8 +285,8 @@ void Measure(const char* name, size_t payload, int threads, Op op, const std::fu
         ops += rep.ops;
         fails += rep.fails;
     }
-    if (extra_fails) {
-        fails += extra_fails();
+    if (extraFails) {
+        fails += extraFails();
     }
     const double m = Median(mops);
     const auto [lo, hi] = std::minmax_element(mops.begin(), mops.end());
@@ -295,7 +295,7 @@ void Measure(const char* name, size_t payload, int threads, Op op, const std::fu
         "ops=%llu fails=%llu delivered=%llu\n",
         name, payload, threads, threads * 1000.0 / m, m, *lo, *hi, static_cast<unsigned long long>(ops),
         static_cast<unsigned long long>(fails),
-        static_cast<unsigned long long>(delivered != nullptr ? delivered->load() - delivered_before : 0));
+        static_cast<unsigned long long>(delivered != nullptr ? delivered->load() - deliveredBefore : 0));
     std::fflush(stdout);
 }
 
@@ -573,12 +573,12 @@ int Main(int argc, char** argv)
     }
 #ifdef IBMW_SHM_EXT_BENCH_REPORTER_HOST
     metrics.Start(&kMetricsOwner);
-    const bool snapshot_ok = metrics.FinalizeSnapshot(&kMetricsOwner);
-    std::printf("METRICS_FINAL_SNAPSHOT=%s\n", snapshot_ok ? "ok" : "fail");
+    const bool snapshotOk = metrics.FinalizeSnapshot(&kMetricsOwner);
+    std::printf("METRICS_FINAL_SNAPSHOT=%s\n", snapshotOk ? "ok" : "fail");
 #endif
     std::printf("PIN_FAILURES=%llu\n", static_cast<unsigned long long>(g_pin_failures.load()));
 #ifdef IBMW_SHM_EXT_BENCH_REPORTER_HOST
-    if (!snapshot_ok) {
+    if (!snapshotOk) {
         return 1;
     }
 #endif

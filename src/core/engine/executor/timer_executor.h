@@ -50,7 +50,7 @@ public:
     TimerExecutor() : logger_ptr_(std::make_shared<ibmw::common::util::LoggerWrapper>()) {}
     ~TimerExecutor() override = default;
 
-    void Initialize(std::string_view name, YAML::Node options_node) override;
+    void Initialize(std::string_view name, YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
 
@@ -67,11 +67,11 @@ public:
     void DispatchAt(std::chrono::system_clock::time_point tp, ibmw::executor::Task&& task) noexcept override;
 
     void RegisterGetExecutorFunc(
-        const std::function<ibmw::executor::ExecutorHandle(std::string_view)>& get_executor_func);
+        const std::function<ibmw::executor::ExecutorHandle(std::string_view)>& getExecutorFunc);
 
     State GetState() const { return state_.load(); }
 
-    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr) { logger_ptr_ = logger_ptr; }
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr) { logger_ptr_ = loggerPtr; }
     const ibmw::common::util::LoggerWrapper& GetLogger() const { return *logger_ptr_; }
 
 private:
@@ -95,8 +95,8 @@ private:
 
         TaskList Tick()
         {
-            TaskList task_list;
-            task_list.swap(wheel[current_pos]);
+            TaskList taskList;
+            taskList.swap(wheel[current_pos]);
 
             ++current_pos;
             if (current_pos == wheel.size()) [[unlikely]] {
@@ -104,7 +104,7 @@ private:
                 borrow_func();
             }
 
-            return task_list;
+            return taskList;
         }
     };
 

@@ -22,9 +22,9 @@ namespace ibmw::runtime::core::runtime_graph {
 nlohmann::json TopicAdvertisementToJson(const TopicAdvertisement& advertisement)
 {
     const auto& topic = advertisement.topic;
-    nlohmann::json capture_capabilities = nlohmann::json::object();
+    nlohmann::json captureCapabilities = nlohmann::json::object();
     for (const auto& [driver, capability] : advertisement.capture_capabilities) {
-        capture_capabilities[driver] = {
+        captureCapabilities[driver] = {
             {"abi_version", capability.abi_version},
             {"mode", capability.mode},
             {"priority", capability.priority},
@@ -36,9 +36,9 @@ nlohmann::json TopicAdvertisementToJson(const TopicAdvertisement& advertisement)
             {"provider_clear_option", capability.provider_clear_option},
             {"provider_strip_leading_slash_option", capability.provider_strip_leading_slash_option}};
     }
-    nlohmann::json driver_qos = nlohmann::json::object();
+    nlohmann::json driverQos = nlohmann::json::object();
     for (const auto& [driver, qos] : advertisement.driver_qos) {
-        driver_qos[driver] = qos.policies;
+        driverQos[driver] = qos.policies;
     }
     return nlohmann::json{{"runtime_id", advertisement.runtime_id},
                           {"control_socket", advertisement.control_socket},
@@ -55,10 +55,10 @@ nlohmann::json TopicAdvertisementToJson(const TopicAdvertisement& advertisement)
                             {"hash", topic.schema.schema_hash}}},
                           {"qos", topic.qos.policies},
                           {"module_name", advertisement.module_name},
-                          {"driver_qos", std::move(driver_qos)},
+                          {"driver_qos", std::move(driverQos)},
                           {"available_drivers", topic.available_drivers},
                           {"type_support_package", advertisement.type_support_package},
-                          {"capture_capabilities", std::move(capture_capabilities)},
+                          {"capture_capabilities", std::move(captureCapabilities)},
                           {"published", advertisement.published},
                           {"hidden", advertisement.hidden}};
 }
@@ -80,8 +80,8 @@ TopicAdvertisement TopicAdvertisementFromJson(const nlohmann::json& value)
                                   .schema_encoding = schema.at("encoding").get<std::string>(),
                                   .schema_data = schema.at("data").get<std::string>(),
                                   .schema_hash = schema.at("hash").get<std::string>()};
-    const bool has_schema = !advertisement.topic.schema.schema_data.empty();
-    if (has_schema) {
+    const bool hasSchema = !advertisement.topic.schema.schema_data.empty();
+    if (hasSchema) {
         MW_ASSERT(advertisement.topic.schema.type_name == advertisement.topic.msg_type &&
                       advertisement.topic.schema.serialization_type == advertisement.topic.serialization_type &&
                       !advertisement.topic.schema.schema_name.empty() &&
@@ -130,9 +130,9 @@ TopicAdvertisement TopicAdvertisementFromJson(const nlohmann::json& value)
     advertisement.published = value.value("published", true);
     advertisement.hidden = value.value("hidden", false);
     advertisement.module_name = value.at("module_name").get<std::string>();
-    const auto& driver_qos = value.at("driver_qos");
-    MW_ASSERT(driver_qos.is_object(), "driver_qos must be an object.");
-    for (const auto& [driver, policies] : driver_qos.items()) {
+    const auto& driverQos = value.at("driver_qos");
+    MW_ASSERT(driverQos.is_object(), "driver_qos must be an object.");
+    for (const auto& [driver, policies] : driverQos.items()) {
         advertisement.driver_qos[driver].policies = policies.get<std::map<std::string, std::string>>();
     }
 

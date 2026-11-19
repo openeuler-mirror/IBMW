@@ -40,8 +40,8 @@ using ResponsePtr = std::shared_ptr<Response>;
 
 class AsioHttp2Client : public std::enable_shared_from_this<AsioHttp2Client> {
 public:
-    explicit AsioHttp2Client(const std::shared_ptr<IOCtx>& io_ptr)
-        : io_ptr_(io_ptr),
+    explicit AsioHttp2Client(const std::shared_ptr<IOCtx>& ioPtr)
+        : io_ptr_(ioPtr),
           mgr_strand_(boost::asio::make_strand(*io_ptr_)),
           logger_ptr_(std::make_shared<ibmw::common::util::LoggerWrapper>())
     {}
@@ -51,11 +51,11 @@ public:
     AsioHttp2Client(const AsioHttp2Client&) = delete;
     AsioHttp2Client& operator=(const AsioHttp2Client&) = delete;
 
-    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr)
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr)
     {
         MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
 
-        logger_ptr_ = logger_ptr;
+        logger_ptr_ = loggerPtr;
     }
 
     void Initialize(const ClientOptions& options)
@@ -81,27 +81,27 @@ public:
 
         auto self = shared_from_this();
         boost::asio::dispatch(mgr_strand_, [this, self]() {
-            for (auto& connection_ptr : connection_ptr_list_) {
-                connection_ptr->Shutdown();
+            for (auto& connectionPtr : connection_ptr_list_) {
+                connectionPtr->Shutdown();
             }
             connection_ptr_list_.clear();
         });
     }
 
-    Awaitable<ResponsePtr> HttpSendRecvCo(const RequestPtr& req_ptr,
+    Awaitable<ResponsePtr> HttpSendRecvCo(const RequestPtr& reqPtr,
                                           std::chrono::nanoseconds timeout = std::chrono::seconds(5))
     {
         return boost::asio::co_spawn(
             mgr_strand_,
-            [this, req_ptr, timeout]() -> Awaitable<ResponsePtr> {
+            [this, reqPtr, timeout]() -> Awaitable<ResponsePtr> {
                 MW_REQUIRE(state_.load() == State::kStart, "Method can only be called when state is 'Start'.");
 
-                std::shared_ptr<Connection> connection_ptr;
+                std::shared_ptr<Connection> connectionPtr;
 
                 for (auto itr = connection_ptr_list_.begin(); itr != connection_ptr_list_.end();) {
                     if ((*itr)->IsRunning()) {
                         if ((*itr)->CheckIdleAndUse()) {
-                            connection_ptr = *itr;
+                            connectionPtr = *itr;
                             break;
                         }
                         ++itr;
@@ -110,15 +110,15 @@ public:
                     }
                 }
 
-                if (!connection_ptr) {
-                    connection_ptr = std::make_shared<Connection>(io_ptr_, logger_ptr_);
-                    connection_ptr->Initialize(connection_options_ptr_);
-                    connection_ptr->Start();
+                if (!connectionPtr) {
+                    connectionPtr = std::make_shared<Connection>(io_ptr_, logger_ptr_);
+                    connectionPtr->Initialize(connection_options_ptr_);
+                    connectionPtr->Start();
                 }
 
-                connection_ptr_list_.emplace_back(connection_ptr);
+                connection_ptr_list_.emplace_back(connectionPtr);
 
-                co_return co_await connection_ptr->HttpSendRecvCo(req_ptr, timeout);
+                co_return co_await connectionPtr->HttpSendRecvCo(reqPtr, timeout);
             },
             boost::asio::use_awaitable);
     }

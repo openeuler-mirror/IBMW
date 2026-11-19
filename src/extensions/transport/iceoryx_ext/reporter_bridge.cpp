@@ -43,14 +43,14 @@ void* CreateDriverReporterState() noexcept
 {
     const auto* api = QueryHost<ibmw_reporter_v1>("ibmw_reporter_query_v1");
     const auto* batch = QueryHost<ibmw_reporter_batch_v1>("ibmw_reporter_query_batch_v1");
-    const bool valid_api = api && api->abi_version == IBMW_REPORTER_ABI_VERSION_V1 && api->owner &&
-                           api->struct_size >= offsetof(ibmw_reporter_v1, add) + sizeof(api->add) &&
-                           api->register_slot && api->add;
-    const bool valid_batch = batch && batch->abi_version == IBMW_REPORTER_BATCH_ABI_VERSION_V1 &&
-                             batch->owner == (valid_api ? api->owner : nullptr) &&
-                             batch->struct_size >= offsetof(ibmw_reporter_batch_v1, abort) + sizeof(batch->abort) &&
-                             batch->prepare && batch->commit && batch->abort;
-    if (!valid_api || !valid_batch) {
+    const bool validApi = api && api->abi_version == IBMW_REPORTER_ABI_VERSION_V1 && api->owner &&
+                          api->struct_size >= offsetof(ibmw_reporter_v1, add) + sizeof(api->add) &&
+                          api->register_slot && api->add;
+    const bool validBatch = batch && batch->abi_version == IBMW_REPORTER_BATCH_ABI_VERSION_V1 &&
+                            batch->owner == (validApi ? api->owner : nullptr) &&
+                            batch->struct_size >= offsetof(ibmw_reporter_batch_v1, abort) + sizeof(batch->abort) &&
+                            batch->prepare && batch->commit && batch->abort;
+    if (!validApi || !validBatch) {
         return nullptr;
     }
     try {
@@ -130,10 +130,10 @@ bool PrepareSubscriptionReporter(void* opaque, IoxSubscriberRegistrationOptions&
         auto state = std::make_unique<SubscriptionReporterState>();
         auto reporter = std::make_unique<IoxReceiveReporter>();
         state->transaction = std::make_shared<ReporterBatchRegistration>();
-        const bool has_add_signed =
+        const bool hasAddSigned =
             driver->api->struct_size >= offsetof(ibmw_reporter_v1, add_signed) + sizeof(driver->api->add_signed) &&
             driver->api->add_signed;
-        if (!has_add_signed ||
+        if (!hasAddSigned ||
             !PrepareIoxReceiveReporterSlots(driver->api, driver->batch, *state->transaction, *reporter, topic, type)) {
             return false;
         }
@@ -178,14 +178,14 @@ bool ReporterSidecarAccess::PreparePublisherInstall(IoxPublisher* publisher) noe
     }
 }
 void ReporterSidecarAccess::InstallPublisher(IoxPublisher* publisher,
-                                             std::unique_ptr<const DirectPublisherOps> direct_ops) noexcept
+                                             std::unique_ptr<const DirectPublisherOps> directOps) noexcept
 {
     auto* state = Publisher(publisher);
-    if (!state || !direct_ops) {
+    if (!state || !directOps) {
         return;
     }
-    const auto* active = direct_ops.get();
-    state->storage.push_back(std::move(direct_ops));
+    const auto* active = directOps.get();
+    state->storage.push_back(std::move(directOps));
     state->active.store(active, std::memory_order_release);
 }
 

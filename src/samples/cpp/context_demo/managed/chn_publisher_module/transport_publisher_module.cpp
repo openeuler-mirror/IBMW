@@ -26,13 +26,13 @@ bool ChnPublisherModule::Setup(ibmw::Runtime core)
     ctx_ptr_->LetMe();
 
     try {
-        auto cfg_path = ctx_ptr_->GetConfigFilePath();
-        if (!cfg_path.empty()) {
-            YAML::Node cfg_node = YAML::LoadFile(std::string(cfg_path));
-            topic_name_ = cfg_node["topic"].as<std::string>();
-            transport_frq_ = cfg_node["transport_frq"].as<double>();
-            if (cfg_node["executor"]) {
-                executor_name_ = cfg_node["executor"].as<std::string>();
+        auto cfgPath = ctx_ptr_->GetConfigFilePath();
+        if (!cfgPath.empty()) {
+            YAML::Node cfgNode = YAML::LoadFile(std::string(cfgPath));
+            topic_name_ = cfgNode["topic"].as<std::string>();
+            transport_frq_ = cfgNode["transport_frq"].as<double>();
+            if (cfgNode["executor"]) {
+                executor_name_ = cfgNode["executor"].as<std::string>();
             }
         }
 
@@ -69,9 +69,9 @@ void ChnPublisherModule::RunPublishLoopTask()
 {
     using namespace std::chrono_literals;
 
-    const auto interval_ms_double = 1000.0 / transport_frq_;
+    const auto intervalMsDouble = 1000.0 / transport_frq_;
 
-    const auto interval = std::chrono::milliseconds(static_cast<uint32_t>(interval_ms_double));
+    const auto interval = std::chrono::milliseconds(static_cast<uint32_t>(intervalMsDouble));
 
     uint32_t count = 0;
 

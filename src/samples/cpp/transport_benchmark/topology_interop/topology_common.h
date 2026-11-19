@@ -68,12 +68,12 @@ struct Options {
     uint32_t warmup = 50;
     uint32_t count = 3000;
 };
-inline bool Uint(const char* s, uint32_t* v, bool allow_zero = false)
+inline bool Uint(const char* s, uint32_t* v, bool allowZero = false)
 {
     try {
         size_t n = 0;
         auto x = std::stoul(s, &n);
-        if (!*s || s[n] || (!allow_zero && !x) || x > UINT32_MAX) {
+        if (!*s || s[n] || (!allowZero && !x) || x > UINT32_MAX) {
             return false;
         }
         *v = x;

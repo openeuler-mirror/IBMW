@@ -42,18 +42,18 @@ public:
     ServiceCatalog(const ServiceCatalog&) = delete;
     ServiceCatalog& operator=(const ServiceCatalog&) = delete;
 
-    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr) { logger_ptr_ = logger_ptr; }
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr) { logger_ptr_ = loggerPtr; }
     const ibmw::common::util::LoggerWrapper& GetLogger() const { return *logger_ptr_; }
 
-    bool RegisterServiceFunc(std::unique_ptr<ServiceFuncWrapper>&& service_func_wrapper_ptr);
+    bool RegisterServiceFunc(std::unique_ptr<ServiceFuncWrapper>&& serviceFuncWrapperPtr);
 
-    bool RegisterClientFunc(std::unique_ptr<ClientFuncWrapper>&& client_func_wrapper_ptr);
+    bool RegisterClientFunc(std::unique_ptr<ClientFuncWrapper>&& clientFuncWrapperPtr);
 
-    const ServiceFuncWrapper* GetServiceFuncWrapperPtr(std::string_view func_name, std::string_view pkg_path,
-                                                       std::string_view module_name) const;
+    const ServiceFuncWrapper* GetServiceFuncWrapperPtr(std::string_view funcName, std::string_view pkgPath,
+                                                       std::string_view moduleName) const;
 
-    const ClientFuncWrapper* GetClientFuncWrapperPtr(std::string_view func_name, std::string_view pkg_path,
-                                                     std::string_view module_name) const;
+    const ClientFuncWrapper* GetClientFuncWrapperPtr(std::string_view funcName, std::string_view pkgPath,
+                                                     std::string_view moduleName) const;
 
     const auto& GetServiceFuncWrapperMap() const { return service_func_wrapper_map_; }
     const auto& GetClientFuncWrapperMap() const { return client_func_wrapper_map_; }

@@ -122,10 +122,10 @@ TEST(BagCaptureGraphTest, CachedSinglePublisherPriorityAndDynamicEligibility)
     auto second = first;
     second.publisher_id = "other";
     EXPECT_EQ(RegistryGraph({first, second}).Subscriptions("/topic")[0].driver, "dds");
-    const auto no_typed = [](const io::RegistrySubscription& subscription) { return subscription.driver != "iceoryx"; };
-    EXPECT_EQ(RegistryGraph({first}).Subscriptions("/topic", no_typed)[0].driver, "dds");
+    const auto noTyped = [](const io::RegistrySubscription& subscription) { return subscription.driver != "iceoryx"; };
+    EXPECT_EQ(RegistryGraph({first}).Subscriptions("/topic", noTyped)[0].driver, "dds");
     first.capture_capabilities.erase("dds");
-    EXPECT_EQ(RegistryGraph({first}).Subscriptions("/topic", no_typed)[0].driver, "runtime-tap");
+    EXPECT_EQ(RegistryGraph({first}).Subscriptions("/topic", noTyped)[0].driver, "runtime-tap");
     first.type_support_package.clear();
     EXPECT_EQ(RegistryGraph({first}).Subscriptions("/topic")[0].driver, "runtime-tap");
 }
@@ -145,11 +145,11 @@ TEST(BagCaptureGraphTest, ShmNamedCachedDriverRoutesLikeIceoryx)
     auto second = first;
     second.publisher_id = "other";
     EXPECT_EQ(RegistryGraph({first, second}).Subscriptions("/topic")[0].driver, "dds");
-    const auto no_typed = [](const io::RegistrySubscription& subscription) { return subscription.driver != "shm"; };
-    EXPECT_EQ(RegistryGraph({first}).Subscriptions("/topic", no_typed)[0].driver, "dds");
+    const auto noTyped = [](const io::RegistrySubscription& subscription) { return subscription.driver != "shm"; };
+    EXPECT_EQ(RegistryGraph({first}).Subscriptions("/topic", noTyped)[0].driver, "dds");
     first.capture_capabilities.erase("dds");
     second.capture_capabilities.erase("dds");
-    EXPECT_EQ(RegistryGraph({first}).Subscriptions("/topic", no_typed)[0].driver, "runtime-tap");
+    EXPECT_EQ(RegistryGraph({first}).Subscriptions("/topic", noTyped)[0].driver, "runtime-tap");
     const auto taps = RegistryGraph({first, second}).Subscriptions("/topic");
     ASSERT_EQ(taps.size(), 2u);
     EXPECT_EQ(taps[0].driver, "runtime-tap");
@@ -162,15 +162,15 @@ TEST(BagCaptureGraphTest, NativeAddressMappingAndIsolatedObserverConfiguration)
 {
     auto ros = RegistryPublisher("ros2");
     ros.topic.msg_type = "ros2:std_msgs/msg/String";
-    const auto ros_options = io::RegistrySubscriberOptions({ros, "ros2"});
-    EXPECT_EQ(ros_options.wire_topic_name, "/topic");
-    EXPECT_EQ(ros_options.wire_type_name, "std_msgs/msg/String");
+    const auto rosOptions = io::RegistrySubscriberOptions({ros, "ros2"});
+    EXPECT_EQ(rosOptions.wire_topic_name, "/topic");
+    EXPECT_EQ(rosOptions.wire_type_name, "std_msgs/msg/String");
     auto zenoh = RegistryPublisher("zenoh");
     auto& capability = zenoh.capture_capabilities["zenoh"];
     capability.extension_options_yaml = "{limit_domain: /robot}";
     capability.provider_strip_leading_slash_option = "limit_domain";
-    const auto zenoh_options = io::RegistrySubscriberOptions({zenoh, "zenoh"});
-    EXPECT_EQ(zenoh_options.wire_topic_name, "transport/%2Ftopic/dds%3AMessage/robot");
+    const auto zenohOptions = io::RegistrySubscriberOptions({zenoh, "zenoh"});
+    EXPECT_EQ(zenohOptions.wire_topic_name, "transport/%2Ftopic/dds%3AMessage/robot");
     capability.extension_options_yaml = "{limit_domain: ''}";
     EXPECT_EQ(io::RegistrySubscriberOptions({zenoh, "zenoh"}).wire_topic_name, "transport/%2Ftopic/dds%3AMessage");
     EXPECT_FALSE(

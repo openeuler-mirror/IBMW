@@ -23,7 +23,7 @@ namespace ibmw::extensions::grpc_extension::grpc {
 
 constexpr std::chrono::nanoseconds kDefaultTimeout = std::chrono::nanoseconds::max();
 
-std::optional<std::chrono::nanoseconds> ParseTimeout(const std::string& timeout_str);
+std::optional<std::chrono::nanoseconds> ParseTimeout(const std::string& timeoutStr);
 
 std::string FormatTimeout(std::chrono::nanoseconds timeout);
 

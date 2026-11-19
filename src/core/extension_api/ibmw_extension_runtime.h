@@ -106,7 +106,7 @@ struct MessageView {
     ibmw::transport::ContextRef context;
     bool has_typed_message = false;
     std::unordered_set<std::string> available_serialization_types;
-    std::function<std::shared_ptr<ibmw::util::BufferArrayView>(std::string_view serialization_type)> acquire_serialized;
+    std::function<std::shared_ptr<ibmw::util::BufferArrayView>(std::string_view serializationType)> acquire_serialized;
 };
 
 struct SubscriptionOptions {
@@ -155,7 +155,7 @@ public:
     virtual std::vector<TransportEndpointV2> GetTransportEndpoints() const = 0;
     virtual bool Subscribe(SubscriptionOptions options, MessageCallback callback) = 0;
     virtual PublisherHandle RegisterPublisher(PublisherOptions options) = 0;
-    virtual void Send(PublisherHandle publisher, ibmw::transport::ContextRef context, std::string serialization_type,
+    virtual void Send(PublisherHandle publisher, ibmw::transport::ContextRef context, std::string serializationType,
                       std::shared_ptr<ibmw::util::BufferArrayView> payload) = 0;
     virtual uint64_t RegisterPublishTap(PublishTap tap) = 0;
     virtual bool UnregisterPublishTap(uint64_t handle) = 0;

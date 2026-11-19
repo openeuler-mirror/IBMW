@@ -125,21 +125,21 @@ std::string ReadAll(int fd)
 // ends up in ChildResult::out; g_callback_fd is a second pipe (extra). With
 // kill_after_sec > 0 the child is killed with SIGKILL if it is still running
 // after that many seconds (its output so far is kept).
-ChildResult RunInChild(Options opt, const std::function<void()>& body, unsigned kill_after_sec = 0)
+ChildResult RunInChild(Options opt, const std::function<void()>& body, unsigned killAfterSec = 0)
 {
-    int out_pipe[2];
-    int extra_pipe[2];
-    EXPECT_EQ(pipe(out_pipe), 0);
-    EXPECT_EQ(pipe(extra_pipe), 0);
+    int outPipe[2];
+    int extraPipe[2];
+    EXPECT_EQ(pipe(outPipe), 0);
+    EXPECT_EQ(pipe(extraPipe), 0);
 
     pid_t pid = fork();
     if (pid == 0) {
-        close(out_pipe[0]);
-        close(extra_pipe[0]);
+        close(outPipe[0]);
+        close(extraPipe[0]);
         if (opt.output_fd != -1) {
-            opt.output_fd = out_pipe[1];
+            opt.output_fd = outPipe[1];
         }
-        g_callback_fd = extra_pipe[1];
+        g_callback_fd = extraPipe[1];
         if (!Install(opt)) {
             _exit(100);
         }
@@ -147,13 +147,13 @@ ChildResult RunInChild(Options opt, const std::function<void()>& body, unsigned 
         _exit(0);
     }
 
-    close(out_pipe[1]);
-    close(extra_pipe[1]);
+    close(outPipe[1]);
+    close(extraPipe[1]);
     std::thread killer;
     std::atomic<bool> reaped{false};
-    if (kill_after_sec > 0) {
-        killer = std::thread([pid, kill_after_sec, &reaped] {
-            for (unsigned i = 0; i < kill_after_sec * 10 && !reaped.load(); ++i) {
+    if (killAfterSec > 0) {
+        killer = std::thread([pid, killAfterSec, &reaped] {
+            for (unsigned i = 0; i < killAfterSec * 10 && !reaped.load(); ++i) {
                 usleep(100 * 1000);
             }
             if (!reaped.load()) {
@@ -162,10 +162,10 @@ ChildResult RunInChild(Options opt, const std::function<void()>& body, unsigned 
         });
     }
     ChildResult r;
-    r.out = ReadAll(out_pipe[0]);
-    r.extra = ReadAll(extra_pipe[0]);
-    close(out_pipe[0]);
-    close(extra_pipe[0]);
+    r.out = ReadAll(outPipe[0]);
+    r.extra = ReadAll(extraPipe[0]);
+    close(outPipe[0]);
+    close(extraPipe[0]);
     waitpid(pid, &r.status, 0);
     reaped.store(true);
     if (killer.joinable()) {
@@ -391,7 +391,7 @@ constexpr bool kTsanMayHangOnOverflow = false;
 // CH-15 (5.6: deadline so a hang fails instead of blocking ctest)
 TEST(CrashHandlerTest, StackOverflowUsesAltStack)
 {
-    ChildResult r = RunInChild(Options{}, [] { (void)Recurse(0); }, /*kill_after_sec=*/15);
+    ChildResult r = RunInChild(Options{}, [] { (void)Recurse(0); }, /*killAfterSec=*/15);
     ASSERT_TRUE(WIFSIGNALED(r.status));
     if (kTsanMayHangOnOverflow && WTERMSIG(r.status) == SIGKILL) {
         EXPECT_TRUE(r.out.empty()) << r.out;
@@ -583,10 +583,10 @@ TEST(CrashHandlerTest, RawPartPrecedesSymbolizedPart)
     EXPECT_LT(header, raw);
     EXPECT_LT(raw, sym);
     // Raw frames name the test executable through the module table.
-    const std::string raw_part = r.out.substr(raw, sym - raw);
-    EXPECT_NE(raw_part.find("ibmw_selfdev_crash_handler_test+0x"), std::string::npos) << raw_part;
-    EXPECT_NE(raw_part.find(" [base 0x"), std::string::npos) << raw_part;
-    EXPECT_EQ(raw_part.find("CrashHere"), std::string::npos) << "raw part must not use symbols: " << raw_part;
+    const std::string rawPart = r.out.substr(raw, sym - raw);
+    EXPECT_NE(rawPart.find("ibmw_selfdev_crash_handler_test+0x"), std::string::npos) << rawPart;
+    EXPECT_NE(rawPart.find(" [base 0x"), std::string::npos) << rawPart;
+    EXPECT_EQ(rawPart.find("CrashHere"), std::string::npos) << "raw part must not use symbols: " << rawPart;
 }
 
 // CH-29b: symbolize = false gives the raw part alone (module+offset still
@@ -676,14 +676,14 @@ std::string TestModulePath(const char* built)
     if (n <= 0) {
         return built;
     }
-    const std::string exe_path(exe, static_cast<size_t>(n));
-    const std::string built_path(built);
-    const size_t exe_slash = exe_path.rfind('/');
-    const size_t built_slash = built_path.rfind('/');
-    if (exe_slash == std::string::npos || built_slash == std::string::npos) {
+    const std::string exePath(exe, static_cast<size_t>(n));
+    const std::string builtPath(built);
+    const size_t exeSlash = exePath.rfind('/');
+    const size_t builtSlash = builtPath.rfind('/');
+    if (exeSlash == std::string::npos || builtSlash == std::string::npos) {
         return built;
     }
-    return exe_path.substr(0, exe_slash) + built_path.substr(built_slash);
+    return exePath.substr(0, exeSlash) + builtPath.substr(builtSlash);
 }
 
 // CH-33: one thread holds the loader lock (inside the constructor of a
@@ -728,7 +728,7 @@ TEST(CrashHandlerTest, LoaderLockHeldStillWritesRawReport)
             }
             CrashHere();
         },
-        /*kill_after_sec=*/8);
+        /*killAfterSec=*/8);
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     EXPECT_NE(r.out.find("*** IBMW crash: signal 11 (SIGSEGV)"), std::string::npos) << r.out;
     EXPECT_NE(r.out.find("*** raw stacktrace (no symbol lookup):\n#00 pc 0x"), std::string::npos) << r.out;
@@ -805,24 +805,24 @@ __attribute__((noinline, no_sanitize("address", "undefined"))) void CallThroughP
     asm volatile("" ::: "memory");
 }
 
-void ExpectReportNamesCaller(const ChildResult& r, const std::string& pc_hex)
+void ExpectReportNamesCaller(const ChildResult& r, const std::string& pcHex)
 {
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
     EXPECT_NE(r.out.find("*** IBMW crash: signal 11 (SIGSEGV)"), std::string::npos) << r.out;
-    EXPECT_NE(r.out.find("*** pc 0x" + pc_hex + "  (not in a loaded module)"), std::string::npos) << r.out;
+    EXPECT_NE(r.out.find("*** pc 0x" + pcHex + "  (not in a loaded module)"), std::string::npos) << r.out;
 #if (defined(__x86_64__) || defined(__aarch64__)) && defined(__linux__)
     // The caller line comes from the interrupted context ([sp] / LR) and names
     // the test executable through the module table.
     const size_t caller = r.out.find("*** caller 0x");
     ASSERT_NE(caller, std::string::npos) << r.out;
-    const std::string caller_line = r.out.substr(caller, r.out.find('\n', caller) - caller);
-    EXPECT_NE(caller_line.find("ibmw_selfdev_crash_handler_test+0x"), std::string::npos) << caller_line;
+    const std::string callerLine = r.out.substr(caller, r.out.find('\n', caller) - caller);
+    EXPECT_NE(callerLine.find("ibmw_selfdev_crash_handler_test+0x"), std::string::npos) << callerLine;
     // The stack walk restarts at the caller: frame #00 is the bad pc, frame #01
     // the function that made the call.
     EXPECT_NE(r.out.find("*** end of stacktrace"), std::string::npos) << r.out;
     EXPECT_EQ(r.out.find("faulted"), std::string::npos) << r.out;
-    EXPECT_NE(r.out.find("#00 pc 0x" + pc_hex), std::string::npos) << r.out;
+    EXPECT_NE(r.out.find("#00 pc 0x" + pcHex), std::string::npos) << r.out;
     EXPECT_EQ(FrameIndexOf(r.out, "CallThroughPointer"), 1) << r.out;
 #endif
 }
@@ -831,7 +831,7 @@ void ExpectReportNamesCaller(const ChildResult& r, const std::string& pc_hex)
 // and a full stacktrace from the caller on.
 TEST(CrashHandlerTest, NullFunctionPointerCallNamesCaller)
 {
-    ChildResult r = RunInChild(Options{}, [] { CallThroughPointer(&g_null_fn); }, /*kill_after_sec=*/15);
+    ChildResult r = RunInChild(Options{}, [] { CallThroughPointer(&g_null_fn); }, /*killAfterSec=*/15);
     ExpectReportNamesCaller(r, "0000000000000000");
 }
 
@@ -840,7 +840,7 @@ TEST(CrashHandlerTest, NullFunctionPointerCallNamesCaller)
 // written; now the header goes out first and the walk starts at the caller.
 TEST(CrashHandlerTest, WildFunctionPointerCallNamesCaller)
 {
-    ChildResult r = RunInChild(Options{}, [] { CallThroughPointer(&g_wild_fn); }, /*kill_after_sec=*/15);
+    ChildResult r = RunInChild(Options{}, [] { CallThroughPointer(&g_wild_fn); }, /*killAfterSec=*/15);
     ExpectReportNamesCaller(r, "0000000000001234");
 }
 
@@ -863,7 +863,7 @@ TEST(CrashHandlerTest, FaultInStackCaptureLeavesHeaderAndMarker)
 {
     Options opt;
     opt.reraise = false;
-    ChildResult r = RunInChild(opt, [] { JumpToWildWithJunkReturn(); }, /*kill_after_sec=*/15);
+    ChildResult r = RunInChild(opt, [] { JumpToWildWithJunkReturn(); }, /*killAfterSec=*/15);
     ASSERT_TRUE(WIFEXITED(r.status)) << r.out;
     EXPECT_EQ(WEXITSTATUS(r.status), 128 + SIGSEGV) << r.out;
     const size_t header = r.out.find("*** IBMW crash: signal 11 (SIGSEGV)");
@@ -911,14 +911,14 @@ void ExpectLateOverflowReport(const ChildResult& r, bool refreshed)
     }
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
     EXPECT_NE(r.out.find("*** IBMW crash: signal 11 (SIGSEGV)"), std::string::npos) << r.out;
-    const std::string pc_line = HeaderLine(r.out, "*** pc 0x");
+    const std::string pcLine = HeaderLine(r.out, "*** pc 0x");
     if (refreshed) {
-        EXPECT_NE(pc_line.find("libibmw_selfdev_crash_handler_late_lib.so+0x"), std::string::npos) << r.out;
+        EXPECT_NE(pcLine.find("libibmw_selfdev_crash_handler_late_lib.so+0x"), std::string::npos) << r.out;
         EXPECT_NE(r.out.find("libibmw_selfdev_crash_handler_late_lib.so+0x", r.out.find("*** raw stacktrace")),
                   std::string::npos)
             << r.out;
     } else {
-        EXPECT_NE(pc_line.find("(not in a loaded module)"), std::string::npos) << r.out;
+        EXPECT_NE(pcLine.find("(not in a loaded module)"), std::string::npos) << r.out;
     }
     // A stack overflow is a data fault on the guard page: [sp] is not read
     // (it would fault again) and no caller line is printed.
@@ -939,7 +939,7 @@ TEST(CrashHandlerTest, StackOverflowInLateLibraryWritesFullReport)
             auto* recurse = reinterpret_cast<int (*)(int)>(LateSymbol("CrashTestLateRecurse"));
             (void)recurse(0);
         },
-        /*kill_after_sec=*/15);
+        /*killAfterSec=*/15);
     ExpectLateOverflowReport(r, /*refreshed=*/false);
 }
 
@@ -953,7 +953,7 @@ TEST(CrashHandlerTest, RefreshModulesNamesLateLibrary)
             RefreshModules();
             (void)recurse(0);
         },
-        /*kill_after_sec=*/15);
+        /*killAfterSec=*/15);
     ExpectLateOverflowReport(r, /*refreshed=*/true);
 }
 
@@ -969,7 +969,7 @@ TEST(CrashHandlerTest, DataFaultInLateLibraryHasNoCallerLine)
 {
     ChildResult r = RunInChild(
         Options{}, [] { CallLateNullWrite(reinterpret_cast<void (*)()>(LateSymbol("CrashTestLateNullWrite"))); },
-        /*kill_after_sec=*/15);
+        /*killAfterSec=*/15);
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
     EXPECT_NE(r.out.find("fault addr 0x0000000000000000"), std::string::npos) << r.out;
@@ -994,7 +994,7 @@ __attribute__((noinline, no_sanitize("address", "undefined"))) void CallIntoData
 // caller line and the walk from the caller are kept.
 TEST(CrashHandlerTest, CallIntoDataInsideModuleNamesCaller)
 {
-    ChildResult r = RunInChild(Options{}, [] { CallIntoData(); }, /*kill_after_sec=*/15);
+    ChildResult r = RunInChild(Options{}, [] { CallIntoData(); }, /*killAfterSec=*/15);
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
     EXPECT_NE(HeaderLine(r.out, "*** pc 0x").find("ibmw_selfdev_crash_handler_test+0x"), std::string::npos) << r.out;
@@ -1075,7 +1075,7 @@ TEST(CrashHandlerTest, InterruptedContextIsRestoredAfterTheWalk)
             }
             CallThroughPointer(&g_wild_fn);
         },
-        /*kill_after_sec=*/15);
+        /*killAfterSec=*/15);
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out << r.extra;
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
     // The context was moved for the walk (caller line, frame #01 the caller) ...
@@ -1132,7 +1132,7 @@ TEST(CrashHandlerTest, ModuleTableFullIsReported)
             RefreshModules();
             CrashHere();
         },
-        /*kill_after_sec=*/60);
+        /*killAfterSec=*/60);
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
     const std::string marker = HeaderLine(r.out, "*** module table full: ");
@@ -1151,7 +1151,7 @@ TEST(CrashHandlerTest, ModuleTableFullIsReported)
 // CH-45b
 TEST(CrashHandlerTest, NoModuleTableFullMarkerBelowCap)
 {
-    ChildResult r = RunInChild(Options{}, [] { CrashHere(); }, /*kill_after_sec=*/15);
+    ChildResult r = RunInChild(Options{}, [] { CrashHere(); }, /*killAfterSec=*/15);
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     EXPECT_EQ(r.out.find("module table full"), std::string::npos) << r.out;
 }
@@ -1197,23 +1197,23 @@ TEST(CrashHandlerTest, ConcurrentRefreshNeverNamesWrongModule)
                 }
                 CallLateNullWrite(fn);
             },
-            /*kill_after_sec=*/15);
+            /*killAfterSec=*/15);
         ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
         EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
-        const uintptr_t fn_offset = std::strtoull(r.extra.c_str(), nullptr, 16);
-        ASSERT_NE(fn_offset, 0u) << r.extra;
-        const std::string pc_line = HeaderLine(r.out, "*** pc 0x");
-        const bool is_named = pc_line.find("libibmw_selfdev_crash_handler_late_lib.so+0x") != std::string::npos;
-        const bool is_bare = pc_line.find("(not in a loaded module)") != std::string::npos;
-        EXPECT_TRUE(is_named || is_bare) << pc_line;
-        if (is_named) {
+        const uintptr_t fnOffset = std::strtoull(r.extra.c_str(), nullptr, 16);
+        ASSERT_NE(fnOffset, 0u) << r.extra;
+        const std::string pcLine = HeaderLine(r.out, "*** pc 0x");
+        const bool isNamed = pcLine.find("libibmw_selfdev_crash_handler_late_lib.so+0x") != std::string::npos;
+        const bool isBare = pcLine.find("(not in a loaded module)") != std::string::npos;
+        EXPECT_TRUE(isNamed || isBare) << pcLine;
+        if (isNamed) {
             // Not a torn entry: the offset lies in CrashTestLateNullWrite's code.
-            const size_t off_pos = pc_line.find("late_lib.so+0x") + std::strlen("late_lib.so+0x");
-            const uintptr_t off = std::strtoull(pc_line.c_str() + off_pos, nullptr, 16);
-            EXPECT_GE(off, fn_offset) << pc_line;
-            EXPECT_LT(off, fn_offset + 0x400) << pc_line;
+            const size_t offPos = pcLine.find("late_lib.so+0x") + std::strlen("late_lib.so+0x");
+            const uintptr_t off = std::strtoull(pcLine.c_str() + offPos, nullptr, 16);
+            EXPECT_GE(off, fnOffset) << pcLine;
+            EXPECT_LT(off, fnOffset + 0x400) << pcLine;
             ++named;
-        } else if (is_bare) {
+        } else if (isBare) {
             ++bare;
         }
         EXPECT_NE(r.out.find("*** end of stacktrace"), std::string::npos) << r.out;
@@ -1267,7 +1267,7 @@ TEST(CrashHandlerTest, SentSignalNamesSenderInsteadOfFaultAddress)
                     pause();
                 }
             },
-            /*kill_after_sec=*/15);
+            /*killAfterSec=*/15);
         ASSERT_TRUE(WIFSIGNALED(r.status)) << c.name << "\n" << r.out;
         EXPECT_EQ(WTERMSIG(r.status), c.signo) << c.name << "\n" << r.out;
         const std::string header = HeaderLine(r.out, "*** IBMW crash: signal ");
@@ -1328,7 +1328,7 @@ TEST(CrashHandlerTest, SeccompTrapShowsCallAddress)
             syscall(SYS_getppid);
             _exit(142);
         },
-        /*kill_after_sec=*/15);
+        /*killAfterSec=*/15);
     ASSERT_TRUE(WIFSIGNALED(r.status)) << "exit " << (WIFEXITED(r.status) ? WEXITSTATUS(r.status) : -1) << "\n"
                                        << r.out;
     EXPECT_EQ(WTERMSIG(r.status), SIGSYS) << r.out;
@@ -1426,7 +1426,7 @@ TEST(CrashHandlerTest, LongReportIsTruncatedWithMarkerAndTrailer)
     opt.report_callback = &CallbackToFd;
     ChildResult r = RunInChild(
         opt, [] { (void)DeepTemplateFrames<std::make_integer_sequence<int, 300>>(200); },
-        /*kill_after_sec=*/30);
+        /*killAfterSec=*/30);
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out.substr(0, 4096);
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV);
     EXPECT_EQ(r.out.find("faulted"), std::string::npos);
@@ -1446,9 +1446,9 @@ TEST(CrashHandlerTest, LongReportIsTruncatedWithMarkerAndTrailer)
     EXPECT_NE(r.extra.find(marker), std::string::npos) << r.extra.substr(r.extra.size() - 512);
     EXPECT_TRUE(EndsWith(r.extra, " frames)\n")) << r.extra.substr(r.extra.size() - 512);
     EXPECT_LT(r.extra.size(), 64u * 1024u);
-    const size_t extra_sym = r.extra.find("*** symbolized stacktrace:\n");
-    ASSERT_NE(extra_sym, std::string::npos) << r.extra.substr(0, 4096);
-    EXPECT_NE(r.extra.find("DeepTemplateFrames", extra_sym), std::string::npos) << r.extra.substr(extra_sym, 4096);
+    const size_t extraSym = r.extra.find("*** symbolized stacktrace:\n");
+    ASSERT_NE(extraSym, std::string::npos) << r.extra.substr(0, 4096);
+    EXPECT_NE(r.extra.find("DeepTemplateFrames", extraSym), std::string::npos) << r.extra.substr(extraSym, 4096);
 }
 
 // CH-55 (C-4): a report that fits has no truncation marker.
@@ -1470,10 +1470,10 @@ long long MillisSince(std::chrono::steady_clock::time_point start)
 
 void BlockWatchdogAndHang(const char*, size_t, void*)
 {
-    sigset_t alarm_only;
-    sigemptyset(&alarm_only);
-    sigaddset(&alarm_only, SIGALRM);
-    pthread_sigmask(SIG_BLOCK, &alarm_only, nullptr);
+    sigset_t alarmOnly;
+    sigemptyset(&alarmOnly);
+    sigaddset(&alarmOnly, SIGALRM);
+    pthread_sigmask(SIG_BLOCK, &alarmOnly, nullptr);
     for (;;) {
         usleep(10 * 1000);
     }
@@ -1497,11 +1497,11 @@ TEST(CrashHandlerTest, WatchdogEndsReportWhoseCallbackBlocksSigalrm)
             std::thread worker([] { CrashHere(); });
             worker.join();
         },
-        /*kill_after_sec=*/10);
-    const long long elapsed_ms = MillisSince(start);
+        /*killAfterSec=*/10);
+    const long long elapsedMs = MillisSince(start);
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << "killed after the 10 s limit: the watchdog did not end it\n" << r.out;
-    EXPECT_LT(elapsed_ms, 3000) << r.out;
+    EXPECT_LT(elapsedMs, 3000) << r.out;
     EXPECT_NE(r.out.find("*** end of stacktrace"), std::string::npos) << r.out;
 }
 
@@ -1596,7 +1596,7 @@ TEST(CrashHandlerTest, WatchdogRestoresInterruptedContext)
             g_inject = kInjectHangInWalk;
             CallThroughPointer(&g_wild_fn);
         },
-        /*kill_after_sec=*/15);
+        /*killAfterSec=*/15);
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
     EXPECT_NE(r.out.find("*** caller 0x"), std::string::npos) << r.out;
@@ -1657,11 +1657,11 @@ TEST(CrashHandlerTest, WatchdogHandedOverFromJoiningThreadRestoresContext)
             });
             worker.join();
         },
-        /*kill_after_sec=*/15);
-    const long long elapsed_ms = MillisSince(start);
+        /*killAfterSec=*/15);
+    const long long elapsedMs = MillisSince(start);
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
-    EXPECT_LT(elapsed_ms, 2000) << r.out;
+    EXPECT_LT(elapsedMs, 2000) << r.out;
     EXPECT_NE(r.out.find("*** IBMW crash: report timed out"), std::string::npos)
         << "the walk did not hang, or the reporting thread did not take the handed-over signal\n"
         << r.out;
@@ -1689,7 +1689,7 @@ TEST(CrashHandlerTest, FaultWhileDemanglingForCallbackIsSymbolLookupFault)
             g_inject = kInjectFaultInDemangle;
             CrashHere();
         },
-        /*kill_after_sec=*/15);
+        /*killAfterSec=*/15);
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
     // output_fd does not demangle: its report is complete.
@@ -1709,7 +1709,7 @@ TEST(CrashHandlerTest, FaultWhileDemanglingForCallbackIsSymbolLookupFault)
 // the static initialization above (an exception thrown by another static
 // constructor) looks the function up itself; none happens in a signal
 // handler.
-extern "C" _Unwind_Ptr _Unwind_GetIPInfo(struct _Unwind_Context* ctx, int* ip_before_insn)
+extern "C" _Unwind_Ptr _Unwind_GetIPInfo(struct _Unwind_Context* ctx, int* ipBeforeInsn)
 {
     using crash_handler_test::GetIPInfoFn;
     GetIPInfoFn real = crash_handler_test::g_real_get_ip_info;
@@ -1721,7 +1721,7 @@ extern "C" _Unwind_Ptr _Unwind_GetIPInfo(struct _Unwind_Context* ctx, int* ip_be
         crash_handler_test::HangInWalk();
     }
 #endif
-    return real(ctx, ip_before_insn);
+    return real(ctx, ipBeforeInsn);
 }
 
 extern "C" char* __cxa_demangle(const char* mangled, char* out, size_t* len, int* status)

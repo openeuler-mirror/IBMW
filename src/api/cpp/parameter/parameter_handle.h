@@ -27,7 +27,7 @@ using ParameterValReleaseCallback = util::Function<ibmw_function_parameter_val_r
 class ParamsRef {
 public:
     ParamsRef() = default;
-    explicit ParamsRef(const ibmw_parameter_handle_base_t* base_ptr) : base_ptr_(base_ptr) {}
+    explicit ParamsRef(const ibmw_parameter_handle_base_t* basePtr) : base_ptr_(basePtr) {}
     ~ParamsRef() = default;
 
     explicit operator bool() const { return (base_ptr_ != nullptr); }
@@ -37,14 +37,14 @@ public:
     std::string GetParameter(std::string_view key) const
     {
         MW_ASSERT(base_ptr_, "Reference is null.");
-        auto view_holder = base_ptr_->get_parameter(base_ptr_->ctx, util::ToIbmwStringView(key));
+        auto viewHolder = base_ptr_->get_parameter(base_ptr_->ctx, util::ToIbmwStringView(key));
         std::string result;
-        if (view_holder.parameter_val.len) {
-            result = util::ToStdString(view_holder.parameter_val);
+        if (viewHolder.parameter_val.len) {
+            result = util::ToStdString(viewHolder.parameter_val);
         }
         // Existing empty values also own a holder; only missing keys have no callback.
-        if (view_holder.release_callback) {
-            ParameterValReleaseCallback(view_holder.release_callback)();
+        if (viewHolder.release_callback) {
+            ParameterValReleaseCallback(viewHolder.release_callback)();
         }
         return result;
     }

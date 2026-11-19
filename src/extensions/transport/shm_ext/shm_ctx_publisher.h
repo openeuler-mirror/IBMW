@@ -48,13 +48,13 @@ namespace ibmw::extensions::shm_extension {
 
 class ShmCtxMetaPublisher {
 public:
-    ShmCtxMetaPublisher(runtime::core::transport::TransportDriver* driver, std::string topic, std::string msg_type,
-                        ibmw::util::TypeSupportRef type_support)
+    ShmCtxMetaPublisher(runtime::core::transport::TransportDriver* driver, std::string topic, std::string msgType,
+                        ibmw::util::TypeSupportRef typeSupport)
         : driver_(driver)
     {
         info_.topic_name = std::move(topic);
-        info_.msg_type = std::move(msg_type);
-        info_.msg_type_support_ref = type_support;
+        info_.msg_type = std::move(msgType);
+        info_.msg_type_support_ref = typeSupport;
     }
 
     // Loan, serialize `msg` into the chunk and publish. False if the loan or
@@ -86,8 +86,8 @@ private:
 template <typename MsgType>
 class ShmCtxMetaTypedPublisher {
 public:
-    ShmCtxMetaTypedPublisher(runtime::core::transport::TransportDriver* driver, std::string topic, std::string msg_type)
-        : impl_(driver, std::move(topic), std::move(msg_type),
+    ShmCtxMetaTypedPublisher(runtime::core::transport::TransportDriver* driver, std::string topic, std::string msgType)
+        : impl_(driver, std::move(topic), std::move(msgType),
                 ibmw::util::TypeSupportRef(ibmw::GetMessageTypeSupport<MsgType>()))
     {}
 
@@ -105,12 +105,12 @@ private:
 // Returns nullptr if `driver` is null.
 template <typename MsgType>
 std::unique_ptr<ShmCtxMetaTypedPublisher<MsgType>> CreateShmCtxMetaTypedPublisher(
-    runtime::core::transport::TransportDriver* driver, std::string_view topic, std::string_view msg_type)
+    runtime::core::transport::TransportDriver* driver, std::string_view topic, std::string_view msgType)
 {
     if (driver == nullptr) {
         return nullptr;
     }
-    return std::make_unique<ShmCtxMetaTypedPublisher<MsgType>>(driver, std::string(topic), std::string(msg_type));
+    return std::make_unique<ShmCtxMetaTypedPublisher<MsgType>>(driver, std::string(topic), std::string(msgType));
 }
 
 } // namespace ibmw::extensions::shm_extension

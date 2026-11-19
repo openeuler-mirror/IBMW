@@ -92,17 +92,17 @@ public:
     using ResultPayload = typename Hook::ResultPayload;
     using FeedbackPayload = typename Hook::FeedbackPayload;
 
-    explicit ActionServerNode(std::string action_name) : action_name_(std::move(action_name)) {}
+    explicit ActionServerNode(std::string actionName) : action_name_(std::move(actionName)) {}
     ~ActionServerNode() { Stop(); }
 
     ActionServerNode(const ActionServerNode&) = delete;
     ActionServerNode& operator=(const ActionServerNode&) = delete;
 
-    bool Start(uint32_t domain_id)
+    bool Start(uint32_t domainId)
     {
         dds::DomainParticipantQos pqos;
         pqos.name("ibmw_action_dds_server");
-        participant_ = dds::DomainParticipantFactory::get_instance()->create_participant(domain_id, pqos);
+        participant_ = dds::DomainParticipantFactory::get_instance()->create_participant(domainId, pqos);
         if (participant_ == nullptr) {
             ActionLog(ActionLogLevel::kError, "create_participant failed");
             return false;
@@ -114,28 +114,28 @@ public:
             return false;
         }
 
-        const auto endpoint_names = ibmw::internal::ros2_action_dds::MakeEndpointNames(action_name_);
-        if (!CreateService<SendGoalRequest, SendGoalResponse>(endpoint_names.send_goal_request,
-                                                              endpoint_names.send_goal_reply, send_goal_,
+        const auto endpointNames = ibmw::internal::ros2_action_dds::MakeEndpointNames(action_name_);
+        if (!CreateService<SendGoalRequest, SendGoalResponse>(endpointNames.send_goal_request,
+                                                              endpointNames.send_goal_reply, send_goal_,
                                                               &ActionServerNode::OnSendGoal)) {
             return false;
         }
-        if (!CreateService<GetResultRequest, GetResultResponse>(endpoint_names.get_result_request,
-                                                                endpoint_names.get_result_reply, get_result_,
+        if (!CreateService<GetResultRequest, GetResultResponse>(endpointNames.get_result_request,
+                                                                endpointNames.get_result_reply, get_result_,
                                                                 &ActionServerNode::OnGetResult)) {
             return false;
         }
         if (!CreateService<action_msgs::srv::CancelGoal::Request, action_msgs::srv::CancelGoal::Response>(
-                endpoint_names.cancel_goal_request, endpoint_names.cancel_goal_reply, cancel_goal_,
+                endpointNames.cancel_goal_request, endpointNames.cancel_goal_reply, cancel_goal_,
                 &ActionServerNode::OnCancelGoal)) {
             return false;
         }
-        if (!CreatePublisher<FeedbackMessage>(endpoint_names.feedback,
+        if (!CreatePublisher<FeedbackMessage>(endpointNames.feedback,
                                               ibmw::internal::ros2_action_dds::FeedbackQosProfile(), feedback_topic_,
                                               feedback_writer_)) {
             return false;
         }
-        if (!CreatePublisher<action_msgs::msg::GoalStatusArray>(endpoint_names.status,
+        if (!CreatePublisher<action_msgs::msg::GoalStatusArray>(endpointNames.status,
                                                                 ibmw::internal::ros2_action_dds::StatusQosProfile(),
                                                                 status_topic_, status_writer_)) {
             return false;
@@ -183,17 +183,17 @@ public:
         SendGoalResponse response;
         response.accepted = false;
         response.stamp = NowTime();
-        bool publish_status = false;
+        bool publishStatus = false;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             const auto decision = runtime_.AcceptGoal(request.goal_id, response.stamp, Bind::GoalInputOf(request));
             if (decision.accepted) {
                 workers_[decision.key] = std::thread([this, key = decision.key] { ExecuteGoal(key); });
                 response.accepted = true;
-                publish_status = true;
+                publishStatus = true;
             } else if (decision.failure == GoalAcceptanceFailure::kInvalidGoal) {
                 ActionLog(ActionLogLevel::kWarn, "Rejecting goal: validation failed");
-                publish_status = true;
+                publishStatus = true;
             } else if (decision.failure == GoalAcceptanceFailure::kDuplicateGoal) {
                 ActionLog(ActionLogLevel::kWarn, "Rejecting duplicate goal id");
             } else if (decision.failure == GoalAcceptanceFailure::kCapacityFull) {
@@ -202,7 +202,7 @@ public:
         }
 
         WriteResponse(send_goal_.writer, response, identity);
-        if (publish_status) {
+        if (publishStatus) {
             PublishStatus();
         }
     }
@@ -272,20 +272,20 @@ private:
     }
 
     template <typename ReqT, typename RspT>
-    bool CreateService(const std::string& req_topic_name, const std::string& rsp_topic_name,
+    bool CreateService(const std::string& reqTopicName, const std::string& rspTopicName,
                        ServiceEndpoint<ReqT, RspT>& endpoint,
                        void (ActionServerNode::*handler)(const ReqT&, const rtps::SampleIdentity&))
     {
-        return server::CreateService<ActionServerNode, ReqT, RspT>(
-            participant_, publisher_, subscriber_, req_topic_name, rsp_topic_name, endpoint, *this, handler);
+        return server::CreateService<ActionServerNode, ReqT, RspT>(participant_, publisher_, subscriber_, reqTopicName,
+                                                                   rspTopicName, endpoint, *this, handler);
     }
 
     template <typename MsgT>
-    bool CreatePublisher(const std::string& topic_name,
-                         const ibmw::internal::ros2_action_dds::EndpointQosProfile& qos_profile, dds::Topic*& topic,
+    bool CreatePublisher(const std::string& topicName,
+                         const ibmw::internal::ros2_action_dds::EndpointQosProfile& qosProfile, dds::Topic*& topic,
                          dds::DataWriter*& writer)
     {
-        return server::CreatePublisher<MsgT>(participant_, publisher_, topic_name, qos_profile, owned_types_, topic,
+        return server::CreatePublisher<MsgT>(participant_, publisher_, topicName, qosProfile, owned_types_, topic,
                                              writer);
     }
 
@@ -309,8 +309,8 @@ private:
         while (!stopping_.load()) {
             std::this_thread::sleep_for(EXECUTE_POLL_INTERVAL);
             std::vector<PendingResult> pending;
-            ResultPayload final_result{};
-            int8_t final_status = action_msgs::msg::GoalStatus::STATUS_UNKNOWN;
+            ResultPayload finalResult{};
+            int8_t finalStatus = action_msgs::msg::GoalStatus::STATUS_UNKNOWN;
             bool terminal = false;
             {
                 std::lock_guard<std::mutex> lock(mutex_);
@@ -321,16 +321,16 @@ private:
                 if (transition.terminal) {
                     terminal = true;
                     pending = std::move(transition.pending_results);
-                    final_result = transition.final_result;
-                    final_status = transition.final_status;
+                    finalResult = transition.final_result;
+                    finalStatus = transition.final_status;
                 }
             }
             PublishFeedback(key);
             PublishStatus();
             if (terminal) {
-                auto response = Bind::ToGetResultResponse(final_status, final_result);
-                for (const auto& pending_result : pending) {
-                    WriteResponse(get_result_.writer, response, pending_result.identity);
+                auto response = Bind::ToGetResultResponse(finalStatus, finalResult);
+                for (const auto& pendingResult : pending) {
+                    WriteResponse(get_result_.writer, response, pendingResult.identity);
                 }
                 return;
             }
@@ -355,17 +355,17 @@ private:
     {
         action_msgs::msg::GoalStatusArray array;
         const auto now = Clock::now();
-        std::vector<std::thread> retained_workers;
+        std::vector<std::thread> retainedWorkers;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             const auto snapshot = runtime_.SnapshotStatusAndPrune(now, std::chrono::seconds(60));
             for (const auto& key : snapshot.pruned_keys) {
-                auto worker_it = workers_.find(key);
-                if (worker_it != workers_.end()) {
-                    if (worker_it->second.joinable()) {
-                        retained_workers.push_back(std::move(worker_it->second));
+                auto workerIt = workers_.find(key);
+                if (workerIt != workers_.end()) {
+                    if (workerIt->second.joinable()) {
+                        retainedWorkers.push_back(std::move(workerIt->second));
                     }
-                    workers_.erase(worker_it);
+                    workers_.erase(workerIt);
                 }
             }
             for (const auto& entry : snapshot.status_list) {
@@ -376,7 +376,7 @@ private:
                 array.status_list.push_back(status);
             }
         }
-        for (auto& worker : retained_workers) {
+        for (auto& worker : retainedWorkers) {
             if (worker.joinable()) {
                 worker.join();
             }

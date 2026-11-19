@@ -331,18 +331,18 @@ int RunRuntimeShutdownOom(const std::string& url, uint32_t n)
 }
 
 // Takes the ids of "as <uid> <gid> <groups|->" for good; false on failure.
-bool BecomeUser(const char* uid_arg, const char* gid_arg, const char* groups_arg)
+bool BecomeUser(const char* uidArg, const char* gidArg, const char* groupsArg)
 {
     std::vector<gid_t> groups;
-    if (std::strcmp(groups_arg, "-") != 0) {
-        for (const char* p = groups_arg; *p != '\0';) {
+    if (std::strcmp(groupsArg, "-") != 0) {
+        for (const char* p = groupsArg; *p != '\0';) {
             char* end = nullptr;
             groups.push_back(static_cast<gid_t>(std::strtoul(p, &end, 10)));
             p = *end == ',' ? end + 1 : end;
         }
     }
-    const auto uid = static_cast<uid_t>(std::strtoul(uid_arg, nullptr, 10));
-    const auto gid = static_cast<gid_t>(std::strtoul(gid_arg, nullptr, 10));
+    const auto uid = static_cast<uid_t>(std::strtoul(uidArg, nullptr, 10));
+    const auto gid = static_cast<gid_t>(std::strtoul(gidArg, nullptr, 10));
     if (::setgroups(groups.size(), groups.data()) != 0 || ::setresgid(gid, gid, gid) != 0 ||
         ::setresuid(uid, uid, uid) != 0 || ::geteuid() != uid || ::getegid() != gid) {
         return false;

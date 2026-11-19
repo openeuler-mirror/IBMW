@@ -66,9 +66,9 @@ public:
         /// Largest UDP payload over IPv4: 65535 - 8 byte UDP header - 20 byte IP header
         static constexpr size_t MAX_UDP_PAYLOAD_SIZE = 65507;
 
-        static Options Verify(const Options& verify_options)
+        static Options Verify(const Options& verifyOptions)
         {
-            Options options(verify_options);
+            Options options(verifyOptions);
 
             if (options.max_session_num < 1) {
                 options.max_session_num = 1;
@@ -90,8 +90,8 @@ public:
         }
     };
 
-    explicit AsioUdpServer(const std::shared_ptr<IOCtx>& io_ptr)
-        : io_ptr_(io_ptr),
+    explicit AsioUdpServer(const std::shared_ptr<IOCtx>& ioPtr)
+        : io_ptr_(ioPtr),
           mgr_strand_(boost::asio::make_strand(*io_ptr_)),
           mgr_timer_(mgr_strand_),
           sock_(mgr_strand_), // used only on the mgr strand
@@ -103,11 +103,11 @@ public:
     AsioUdpServer(const AsioUdpServer&) = delete;
     AsioUdpServer& operator=(const AsioUdpServer&) = delete;
 
-    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr)
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr)
     {
         MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
 
-        logger_ptr_ = logger_ptr;
+        logger_ptr_ = loggerPtr;
     }
 
     template <typename... Args>
@@ -156,38 +156,38 @@ public:
             [this, self]() -> Awaitable<void> {
                 while (state_.load() == State::kStart) {
                     try {
-                        auto msg_buf = std::make_shared<boost::asio::streambuf>();
-                        boost::asio::ip::udp::endpoint remote_ep;
+                        auto msgBuf = std::make_shared<boost::asio::streambuf>();
+                        boost::asio::ip::udp::endpoint remoteEp;
                         // One spare byte: a datagram that fills it was longer than the
                         // limit and has been truncated by the kernel, so drop it.
-                        size_t read_data_size = co_await sock_.async_receive_from(
-                            msg_buf->prepare(options_.max_package_size + 1), remote_ep, boost::asio::use_awaitable);
-                        MW_TRACE("udp svr session async read {} bytes from {}", read_data_size,
-                                 ibmw::common::util::SSToString(remote_ep));
-                        if (read_data_size > options_.max_package_size) [[unlikely]] {
-                            OnTruncatedDatagram(remote_ep);
+                        size_t readDataSize = co_await sock_.async_receive_from(
+                            msgBuf->prepare(options_.max_package_size + 1), remoteEp, boost::asio::use_awaitable);
+                        MW_TRACE("udp svr session async read {} bytes from {}", readDataSize,
+                                 ibmw::common::util::SSToString(remoteEp));
+                        if (readDataSize > options_.max_package_size) [[unlikely]] {
+                            OnTruncatedDatagram(remoteEp);
                             continue;
                         }
-                        msg_buf->commit(read_data_size);
+                        msgBuf->commit(readDataSize);
 
-                        std::shared_ptr<Session> session_ptr;
+                        std::shared_ptr<Session> sessionPtr;
 
-                        auto finditr = session_ptr_map_.find(remote_ep);
+                        auto finditr = session_ptr_map_.find(remoteEp);
                         if (finditr != session_ptr_map_.end()) {
-                            session_ptr = finditr->second;
+                            sessionPtr = finditr->second;
                         } else if (session_ptr_map_.size() >= options_.max_session_num) [[unlikely]] {
                             // Not stopping the receive loop: that would also block the
                             // known endpoints (TRANS-032).
-                            OnSessionTableFull(remote_ep);
+                            OnSessionTableFull(remoteEp);
                             continue;
                         } else {
-                            session_ptr = std::make_shared<Session>(io_ptr_, logger_ptr_, msg_handle_ptr_, remote_ep);
-                            session_ptr->Initialize(session_options_ptr_);
-                            session_ptr->Start();
-                            session_ptr_map_.emplace(remote_ep, session_ptr);
+                            sessionPtr = std::make_shared<Session>(io_ptr_, logger_ptr_, msg_handle_ptr_, remoteEp);
+                            sessionPtr->Initialize(session_options_ptr_);
+                            sessionPtr->Start();
+                            session_ptr_map_.emplace(remoteEp, sessionPtr);
                         }
 
-                        session_ptr->HandleMsg(msg_buf);
+                        sessionPtr->HandleMsg(msgBuf);
                     } catch (const std::exception& e) {
                         MW_TRACE("udp svr accept connection get exception and exit, exception info: {}", e.what());
                     }
@@ -237,38 +237,38 @@ public:
 
         auto self = shared_from_this();
         boost::asio::dispatch(mgr_strand_, [this, self]() {
-            constexpr uint32_t STOP_STEP_SHUTDOWN_SOCKET = 1;
-            constexpr uint32_t STOP_STEP_CANCEL_SOCKET = 2;
-            constexpr uint32_t STOP_STEP_CLOSE_SOCKET = 3;
-            constexpr uint32_t STOP_STEP_CANCEL_MGR_TIMER = 4;
-            uint32_t stop_step = STOP_STEP_SHUTDOWN_SOCKET;
-            while (stop_step) {
+            constexpr uint32_t stopStepShutdownSocket = 1;
+            constexpr uint32_t stopStepCancelSocket = 2;
+            constexpr uint32_t stopStepCloseSocket = 3;
+            constexpr uint32_t stopStepCancelMgrTimer = 4;
+            uint32_t stopStep = stopStepShutdownSocket;
+            while (stopStep) {
                 try {
-                    switch (stop_step) {
-                        case STOP_STEP_SHUTDOWN_SOCKET:
+                    switch (stopStep) {
+                        case stopStepShutdownSocket:
                             sock_.shutdown(boost::asio::ip::udp::socket::shutdown_both);
-                            ++stop_step;
-                        case STOP_STEP_CANCEL_SOCKET:
+                            ++stopStep;
+                        case stopStepCancelSocket:
                             sock_.cancel();
-                            ++stop_step;
-                        case STOP_STEP_CLOSE_SOCKET:
+                            ++stopStep;
+                        case stopStepCloseSocket:
                             sock_.close();
-                            ++stop_step;
-                        case STOP_STEP_CANCEL_MGR_TIMER:
+                            ++stopStep;
+                        case stopStepCancelMgrTimer:
                             mgr_timer_.cancel();
-                            ++stop_step;
+                            ++stopStep;
                         default:
-                            stop_step = 0;
+                            stopStep = 0;
                             break;
                     }
                 } catch (const std::exception& e) {
-                    MW_WARN("udp svr stop get exception at step {}, exception info: {}", stop_step, e.what());
-                    ++stop_step;
+                    MW_WARN("udp svr stop get exception at step {}, exception info: {}", stopStep, e.what());
+                    ++stopStep;
                 }
             }
 
-            for (auto& session_ptr : session_ptr_map_) {
-                session_ptr.second->Shutdown();
+            for (auto& sessionPtr : session_ptr_map_) {
+                sessionPtr.second->Shutdown();
             }
 
             session_ptr_map_.clear();
@@ -286,15 +286,15 @@ private:
 
     class Session : public std::enable_shared_from_this<Session> {
     public:
-        Session(const std::shared_ptr<IOCtx>& io_ptr,
-                const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr,
-                const std::shared_ptr<MsgHandle>& msg_handle_ptr, const Udp::endpoint& remote_ep)
-            : io_ptr_(io_ptr),
+        Session(const std::shared_ptr<IOCtx>& ioPtr,
+                const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr,
+                const std::shared_ptr<MsgHandle>& msgHandlePtr, const Udp::endpoint& remoteEp)
+            : io_ptr_(ioPtr),
               session_mgr_strand_(boost::asio::make_strand(*io_ptr_)),
               timer_(session_mgr_strand_),
-              logger_ptr_(logger_ptr),
-              msg_handle_ptr_(msg_handle_ptr),
-              remote_ep_(remote_ep)
+              logger_ptr_(loggerPtr),
+              msg_handle_ptr_(msgHandlePtr),
+              remote_ep_(remoteEp)
         {}
 
         ~Session() = default;
@@ -302,12 +302,12 @@ private:
         Session(const Session&) = delete;
         Session& operator=(const Session&) = delete;
 
-        void Initialize(const std::shared_ptr<const SessionOptions>& session_options_ptr)
+        void Initialize(const std::shared_ptr<const SessionOptions>& sessionOptionsPtr)
         {
             MW_REQUIRE(std::atomic_exchange(&state_, SessionState::kInit) == SessionState::kPreInit,
                        "Method can only be called when state is 'PreInit'.");
 
-            session_options_ptr_ = session_options_ptr;
+            session_options_ptr_ = sessionOptionsPtr;
         }
 
         void Start()
@@ -357,33 +357,33 @@ private:
 
             auto self = shared_from_this();
             boost::asio::dispatch(session_mgr_strand_, [this, self]() {
-                uint32_t stop_step = 1;
-                while (stop_step) {
+                uint32_t stopStep = 1;
+                while (stopStep) {
                     try {
-                        switch (stop_step) {
+                        switch (stopStep) {
                             case 1:
                                 timer_.cancel();
-                                ++stop_step;
+                                ++stopStep;
                             default:
-                                stop_step = 0;
+                                stopStep = 0;
                                 break;
                         }
                     } catch (const std::exception& e) {
-                        MW_TRACE("udp svr session mgr stop get exception at step {}, exception info: {}", stop_step,
+                        MW_TRACE("udp svr session mgr stop get exception at step {}, exception info: {}", stopStep,
                                  e.what());
-                        ++stop_step;
+                        ++stopStep;
                     }
                 }
             });
         }
 
-        void HandleMsg(const std::shared_ptr<boost::asio::streambuf>& msg_buf_ptr)
+        void HandleMsg(const std::shared_ptr<boost::asio::streambuf>& msgBufPtr)
         {
             auto self = shared_from_this();
-            boost::asio::dispatch(*io_ptr_, [this, self, msg_buf_ptr]() {
+            boost::asio::dispatch(*io_ptr_, [this, self, msgBufPtr]() {
                 tick_has_data_ = true;
 
-                (*msg_handle_ptr_)(remote_ep_, msg_buf_ptr);
+                (*msg_handle_ptr_)(remote_ep_, msgBufPtr);
             });
         }
 
@@ -429,7 +429,7 @@ private:
         kShutdown,
     };
 
-    [[gnu::cold, gnu::noinline]] void OnTruncatedDatagram(const Udp::endpoint& remote_ep)
+    [[gnu::cold, gnu::noinline]] void OnTruncatedDatagram(const Udp::endpoint& remoteEp)
     {
         // Log the 1st, 2nd, 4th, 8th, ... drop so a flood cannot flood the log.
         const uint64_t count = ++truncated_count_;
@@ -437,17 +437,17 @@ private:
             return;
         }
         MW_WARN("udp svr dropped a datagram longer than max_package_size {} from {} ({} dropped so far).",
-                options_.max_package_size, ibmw::common::util::SSToString(remote_ep), count);
+                options_.max_package_size, ibmw::common::util::SSToString(remoteEp), count);
     }
 
-    [[gnu::cold, gnu::noinline]] void OnSessionTableFull(const Udp::endpoint& remote_ep)
+    [[gnu::cold, gnu::noinline]] void OnSessionTableFull(const Udp::endpoint& remoteEp)
     {
         if (table_full_) {
             return;
         }
         table_full_ = true;
         MW_WARN("udp svr session table is full ({} sessions), dropping datagrams from new endpoints such as {}.",
-                session_ptr_map_.size(), ibmw::common::util::SSToString(remote_ep));
+                session_ptr_map_.size(), ibmw::common::util::SSToString(remoteEp));
     }
 
     // IO CTX

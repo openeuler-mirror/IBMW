@@ -74,11 +74,11 @@ int RunLogCommand(int argc, const char* const* argv)
         for (int i = 0; i < argc; ++i) {
             args.emplace_back(argv[i]);
         }
-        std::vector<char*> mutable_args;
+        std::vector<char*> mutableArgs;
         for (auto& arg : args) {
-            mutable_args.push_back(arg.data());
+            mutableArgs.push_back(arg.data());
         }
-        return command.Run(static_cast<int>(mutable_args.size()), mutable_args.data());
+        return command.Run(static_cast<int>(mutableArgs.size()), mutableArgs.data());
     } catch (const log::CallFailure& failure) {
         return failure.exit_code;
     } catch (const std::exception& error) {

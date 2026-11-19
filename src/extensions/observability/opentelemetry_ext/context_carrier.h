@@ -24,19 +24,19 @@ namespace ibmw::extensions::opentelemetry_extension {
 template <typename ContetxRefType>
 class ContextCarrier : public opentelemetry::context::propagation::TextMapCarrier {
 public:
-    explicit ContextCarrier(ContetxRefType ctx_ref) : ctx_ref_(ctx_ref) {}
+    explicit ContextCarrier(ContetxRefType ctxRef) : ctx_ref_(ctxRef) {}
     ContextCarrier() = default;
 
     virtual std::string_view Get(std::string_view key) const noexcept override
     {
-        std::string real_key = std::string(kCtxKeyPrefix) + std::string(key);
-        return ctx_ref_.GetMetaValue(real_key);
+        std::string realKey = std::string(kCtxKeyPrefix) + std::string(key);
+        return ctx_ref_.GetMetaValue(realKey);
     }
 
     virtual void Set(std::string_view key, std::string_view value) noexcept override
     {
-        std::string real_key = std::string(kCtxKeyPrefix) + std::string(key);
-        ctx_ref_.SetMetaValue(real_key, value);
+        std::string realKey = std::string(kCtxKeyPrefix) + std::string(key);
+        ctx_ref_.SetMetaValue(realKey, value);
     }
 
     ContetxRefType ctx_ref_;

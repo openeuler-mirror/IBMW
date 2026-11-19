@@ -133,15 +133,15 @@ TEST_F(Ros2DiscoveryTest, ReportsGraphMetadataWithoutPublishingBusinessData)
     EXPECT_EQ(ids.size(), 2u);
     EXPECT_EQ(roles, (std::set{EndpointRole::kPublisher, EndpointRole::kSubscriber}));
     // Hidden topics are returned to the CLI with a flag, not discarded here.
-    auto hidden_snapshot = provider->Query(Clock::now() + 200ms);
+    auto hiddenSnapshot = provider->Query(Clock::now() + 200ms);
     EXPECT_TRUE(std::any_of(
-        hidden_snapshot.endpoints.begin(), hidden_snapshot.endpoints.end(),
+        hiddenSnapshot.endpoints.begin(), hiddenSnapshot.endpoints.end(),
         [&](const auto& endpoint) { return endpoint.topic_name == topic_ + "/_hidden" && endpoint.hidden; }));
 
     publisher.reset();
     subscriber.reset();
-    const auto after_removal = WaitForTopic(*provider, 0);
-    EXPECT_TRUE(std::none_of(after_removal.endpoints.begin(), after_removal.endpoints.end(),
+    const auto afterRemoval = WaitForTopic(*provider, 0);
+    EXPECT_TRUE(std::none_of(afterRemoval.endpoints.begin(), afterRemoval.endpoints.end(),
                              [&](const auto& endpoint) { return endpoint.topic_name == topic_; }));
 }
 

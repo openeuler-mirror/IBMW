@@ -60,7 +60,7 @@ public:
     ServiceDispatcher(const ServiceDispatcher&) = delete;
     ServiceDispatcher& operator=(const ServiceDispatcher&) = delete;
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
 
@@ -68,15 +68,15 @@ public:
 
     std::list<std::pair<std::string, std::string>> GenInitializationReport() const override;
 
-    void RegisterRpcDriver(std::unique_ptr<ServiceDriver>&& rpc_driver_ptr);
+    void RegisterRpcDriver(std::unique_ptr<ServiceDriver>&& rpcDriverPtr);
 
     void RegisterGetExecutorFunc(
-        const std::function<ibmw::executor::ExecutorHandle(std::string_view)>& get_executor_func);
+        const std::function<ibmw::executor::ExecutorHandle(std::string_view)>& getExecutorFunc);
 
-    const ServiceAccess& GetRpcAccess(const util::ModuleDetailInfo& module_info);
-    const ServiceAccess& GetRpcAccess(std::string_view module_name = "core")
+    const ServiceAccess& GetRpcAccess(const util::ModuleDetailInfo& moduleInfo);
+    const ServiceAccess& GetRpcAccess(std::string_view moduleName = "core")
     {
-        return GetRpcAccess(util::ModuleDetailInfo{.module_name = std::string(module_name), .pkg_path = "core"});
+        return GetRpcAccess(util::ModuleDetailInfo{.module_name = std::string(moduleName), .pkg_path = "core"});
     }
 
     void RegisterClientFilter(std::string_view name, FrameworkAsyncRpcFilter&& filter);

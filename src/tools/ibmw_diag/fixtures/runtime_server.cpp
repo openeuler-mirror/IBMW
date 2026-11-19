@@ -163,18 +163,18 @@ int main(int argc, char** argv)
         }
         std::cout << "READY" << std::endl;
         auto next = std::chrono::steady_clock::now();
-        std::string previous_probe;
+        std::string previousProbe;
         while (!stopped) {
             producer.Publish();
             journal.Snapshot({{"producer_speed", producer.Speed()}, {"peer_speed", peer.Speed()}});
             std::string probe;
             std::getline(std::ifstream(directory / "probe.txt"), probe);
-            if (!probe.empty() && probe != previous_probe) {
+            if (!probe.empty() && probe != previousProbe) {
                 for (unsigned level = 0; level < IBMW_LOG_LEVEL_OFF; ++level) {
                     producer.Log(level, probe + ":" + std::to_string(level));
                 }
                 peer.Log(IBMW_LOG_LEVEL_FATAL, probe + ":END");
-                previous_probe = probe;
+                previousProbe = probe;
             }
             next += 40ms;
             std::this_thread::sleep_until(next);

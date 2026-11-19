@@ -53,11 +53,11 @@ protected:
 
     // Creates a bag folder (imd mode copies the extra files synchronously)
     // and returns its extra_file folder.
-    fs::path Record(const std::vector<std::string>& extra_file_path)
+    fs::path Record(const std::vector<std::string>& extraFilePath)
     {
         YAML::Node options = YAML::Load("{mode: imd, executor: none, topic_meta_list: []}");
         options["bag_path"] = (root_ / "bags").string();
-        for (const auto& path : extra_file_path) {
+        for (const auto& path : extraFilePath) {
             options["extra_file_path"].push_back(path);
         }
 

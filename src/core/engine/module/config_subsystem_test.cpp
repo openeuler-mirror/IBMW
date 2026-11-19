@@ -92,9 +92,9 @@ TEST_F(ConfigSubsystemTempCfgTest, AcceptsNonAsciiModuleNameWithoutSeparators)
 
 TEST_F(ConfigSubsystemTempCfgTest, WritesOwnerOnlyFile)
 {
-    const mode_t old_mask = ::umask(022);
+    const mode_t oldMask = ::umask(022);
     cfg_.GetConfiguratorAccess(Info("good_mod"));
-    ::umask(old_mask);
+    ::umask(oldMask);
     const auto file = dir_ / "tmp" / "temp_cfg_file_for_good_mod.yaml";
     struct stat st {};
     ASSERT_EQ(::lstat(file.c_str(), &st), 0);

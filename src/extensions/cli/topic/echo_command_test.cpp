@@ -51,8 +51,8 @@ TEST(EchoFormatterTest, PreservesStructuredValuesAndSelectsNestedArrayFields)
     EXPECT_EQ(field.Format(message), "42");
     EchoFormatter missing("yaml", "absent", false);
     EXPECT_THROW(missing.Format(message), std::runtime_error);
-    EchoFormatter bad_index("yaml", "items.2", false);
-    EXPECT_THROW(bad_index.Format(message), std::runtime_error);
+    EchoFormatter badIndex("yaml", "items.2", false);
+    EXPECT_THROW(badIndex.Format(message), std::runtime_error);
     EXPECT_THROW(EchoFormatter("yaml", "items..value", false), std::invalid_argument);
 }
 
@@ -231,10 +231,10 @@ TEST_F(RegistryEchoTest, OncePrintsOneStructuredMessageAndDetaches)
     const auto documents = YAML::LoadAll(result.output);
     ASSERT_GE(documents.size(), 1u);
     EXPECT_EQ(documents.front()["value"].as<int>(), 42);
-    constexpr std::string_view DOCUMENT_SEPARATOR = "---";
-    const auto separator = result.output.find(DOCUMENT_SEPARATOR);
+    constexpr std::string_view documentSeparator = "---";
+    const auto separator = result.output.find(documentSeparator);
     ASSERT_NE(separator, std::string::npos);
-    EXPECT_EQ(result.output.find(DOCUMENT_SEPARATOR, separator + DOCUMENT_SEPARATOR.size()), std::string::npos)
+    EXPECT_EQ(result.output.find(documentSeparator, separator + documentSeparator.size()), std::string::npos)
         << result.output;
     EXPECT_FALSE(tap.Emit());
     const auto selected =
@@ -250,10 +250,10 @@ TEST_F(RegistryEchoTest, AutomaticallyLoadsRegistryDecoderAndAcceptsExplicitPack
     EXPECT_EQ(automatic.code, 0) << automatic.error;
     EXPECT_EQ(automatic.output, "{\"value\":\"hello\"}\n");
     SetFormat("test_binary");
-    const auto explicit_package = Receive(
+    const auto explicitPackage = Receive(
         "\x01hello", "test_binary", {"--once", "--format", "json", "--type-support", ECHO_TYPE_SUPPORT_FIXTURE_PATH});
-    EXPECT_EQ(explicit_package.code, 0) << explicit_package.error;
-    EXPECT_EQ(explicit_package.output, automatic.output);
+    EXPECT_EQ(explicitPackage.code, 0) << explicitPackage.error;
+    EXPECT_EQ(explicitPackage.output, automatic.output);
 }
 
 TEST_F(RegistryEchoTest, DecoderErrorsReachCallerAndRawWorksWithoutTypeSupport)

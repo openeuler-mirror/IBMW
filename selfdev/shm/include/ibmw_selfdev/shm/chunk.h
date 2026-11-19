@@ -50,7 +50,7 @@ static_assert(sizeof(ChunkHeader) == kChunkHeaderSize);
 // (see Subscriber::PayloadSize).
 class ChunkView {
 public:
-    static ChunkView FromUserPayload(const void* user_payload) noexcept;
+    static ChunkView FromUserPayload(const void* userPayload) noexcept;
 
     bool Valid() const noexcept;
     uint32_t PayloadSize() const noexcept { return header_->payload_size; }

@@ -72,27 +72,27 @@ std::optional<boost::asio::ip::basic_endpoint<Protocol>> ParseIpEndpoint(std::st
         return std::nullopt;
     }
 
-    uint32_t port_num = 0;
-    auto [ptr, ec] = std::from_chars(port.data(), port.data() + port.size(), port_num);
-    if (ec != std::errc() || ptr != port.data() + port.size() || port_num == 0 || port_num > 65535) {
+    uint32_t portNum = 0;
+    auto [ptr, ec] = std::from_chars(port.data(), port.data() + port.size(), portNum);
+    if (ec != std::errc() || ptr != port.data() + port.size() || portNum == 0 || portNum > 65535) {
         return std::nullopt;
     }
 
     // INET6_ADDRSTRLEN with scope id fits easily; longer strings are invalid.
-    char host_buf[64];
-    if (host.size() >= sizeof(host_buf)) {
+    char hostBuf[64];
+    if (host.size() >= sizeof(hostBuf)) {
         return std::nullopt;
     }
-    host.copy(host_buf, host.size());
-    host_buf[host.size()] = '\0';
+    host.copy(hostBuf, host.size());
+    hostBuf[host.size()] = '\0';
 
-    boost::system::error_code addr_ec;
-    auto addr = boost::asio::ip::make_address(host_buf, addr_ec);
-    if (addr_ec) {
+    boost::system::error_code addrEc;
+    auto addr = boost::asio::ip::make_address(hostBuf, addrEc);
+    if (addrEc) {
         return std::nullopt;
     }
 
-    return boost::asio::ip::basic_endpoint<Protocol>(addr, static_cast<uint16_t>(port_num));
+    return boost::asio::ip::basic_endpoint<Protocol>(addr, static_cast<uint16_t>(portNum));
 }
 
 } // namespace ibmw::common::net

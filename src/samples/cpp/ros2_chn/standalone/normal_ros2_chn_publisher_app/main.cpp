@@ -62,29 +62,29 @@ int32_t main(int32_t argc, char** argv)
         core.Initialize(options);
 
         // Create Module
-        ibmw::Runtime module_handle(core.GetModuleBus().CreateModule("NormalPublisherModule"));
+        ibmw::Runtime moduleHandle(core.GetModuleBus().CreateModule("NormalPublisherModule"));
 
-        std::string topic_name = "test_topic";
-        double transport_frq = 0.5;
+        std::string topicName = "test_topic";
+        double transportFrq = 0.5;
 
         // Read cfg
-        auto file_path = module_handle.GetConfigurator().GetConfigFilePath();
-        if (!file_path.empty()) {
-            YAML::Node cfg_node = YAML::LoadFile(std::string(file_path));
-            topic_name = cfg_node["topic"].as<std::string>();
-            transport_frq = cfg_node["transport_frq"].as<double>();
+        auto filePath = moduleHandle.GetConfigurator().GetConfigFilePath();
+        if (!filePath.empty()) {
+            YAML::Node cfgNode = YAML::LoadFile(std::string(filePath));
+            topicName = cfgNode["topic"].as<std::string>();
+            transportFrq = cfgNode["transport_frq"].as<double>();
         }
 
         // Register publish type
-        auto publisher = module_handle.GetTransport().GetPublisher(topic_name);
-        MW_CHECK_LOG_THROW(module_handle.GetLogger(), publisher, ibmw::common::util::kLogLevelError,
-                           "Get publisher for topic '{}' failed.", topic_name);
+        auto publisher = moduleHandle.GetTransport().GetPublisher(topicName);
+        MW_CHECK_LOG_THROW(moduleHandle.GetLogger(), publisher, ibmw::common::util::kLogLevelError,
+                           "Get publisher for topic '{}' failed.", topicName);
 
         bool ret = ibmw::transport::RegisterSendType<example_ros2::msg::RosTestMsg>(publisher);
-        MW_CHECK_LOG_THROW(module_handle.GetLogger(), ret, ibmw::common::util::kLogLevelError,
+        MW_CHECK_LOG_THROW(moduleHandle.GetLogger(), ret, ibmw::common::util::kLogLevelError,
                            "Register publishType failed.");
 
-        ibmw::transport::SenderAccess<example_ros2::msg::RosTestMsg> publisher_access(publisher);
+        ibmw::transport::SenderAccess<example_ros2::msg::RosTestMsg> publisherAccess(publisher);
 
         // Start
         auto fu = core.AsyncStart();
@@ -92,11 +92,10 @@ int32_t main(int32_t argc, char** argv)
         // Publish event
         uint32_t count = 0;
         while (run_flag) {
-            std::this_thread::sleep_for(
-                std::chrono::milliseconds(static_cast<uint32_t>(MS_PER_SECOND / transport_frq)));
+            std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<uint32_t>(MS_PER_SECOND / transportFrq)));
 
             count++;
-            MW_LOG(module_handle.GetLogger(), ibmw::common::util::kLogLevelInfo,
+            MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo,
                    "Loop count : {} -------------------------", count);
 
             // publish ros event
@@ -104,9 +103,9 @@ int32_t main(int32_t argc, char** argv)
             msg.data = {1, 2, 3, 4};
             msg.num = count + MESSAGE_NUM_OFFSET;
 
-            MW_LOG(module_handle.GetLogger(), ibmw::common::util::kLogLevelInfo, "Publish new ros event, data:\n{}",
+            MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo, "Publish new ros event, data:\n{}",
                    example_ros2::msg::to_yaml(msg));
-            publisher_access.Send(msg);
+            publisherAccess.Send(msg);
         }
 
         // Shutdown

@@ -36,8 +36,8 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
 
-    auto cfg_path = core_.GetConfigurator().GetConfigFilePath();
-    opts_ = LoadBenchOptions(cfg_path);
+    auto cfgPath = core_.GetConfigurator().GetConfigFilePath();
+    opts_ = LoadBenchOptions(cfgPath);
     stats_ = ibmw::common::util::LatencyStats(opts_.label);
     size_t expected = static_cast<size_t>(opts_.duration_sec) * static_cast<size_t>(opts_.hz ? opts_.hz : 100000);
     stats_.Reserve(expected + expected / RESERVE_HEADROOM_DIVISOR + RESERVE_SLACK);
@@ -60,20 +60,20 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
         bool ok = ibmw::transport::OnMessage<ALIAS>(subscriber, [this](const std::shared_ptr<const ALIAS>& msg) { \
             /* Capture recv_ns immediately to keep the gap to the engine */                                       \
             /* delivery instant tight; defer all bookkeeping until after. */                                      \
-            uint64_t recv_ns = ibmw::common::util::MonotonicNs();                                                 \
+            uint64_t recvNs = ibmw::common::util::MonotonicNs();                                                  \
             if (!msg) {                                                                                           \
                 dropped_.fetch_add(1, std::memory_order_relaxed);                                                 \
                 return;                                                                                           \
             }                                                                                                     \
-            uint64_t send_ns = ExtractBenchPlainSendNs(*msg);                                                     \
+            uint64_t sendNs = ExtractBenchPlainSendNs(*msg);                                                      \
             uint32_t seq = ExtractBenchPlainSeq(*msg);                                                            \
-            if (send_ns == 0) {                                                                                   \
+            if (sendNs == 0) {                                                                                    \
                 dropped_.fetch_add(1, std::memory_order_relaxed);                                                 \
                 return;                                                                                           \
             }                                                                                                     \
-            uint64_t latency_ns = (recv_ns >= send_ns) ? (recv_ns - send_ns) : 0;                                 \
+            uint64_t latencyNs = (recvNs >= sendNs) ? (recvNs - sendNs) : 0;                                      \
             if (opts_.measure_begin_monotonic_ns != 0) {                                                          \
-                if (send_ns < opts_.measure_begin_monotonic_ns || send_ns >= opts_.measure_end_monotonic_ns)      \
+                if (sendNs < opts_.measure_begin_monotonic_ns || sendNs >= opts_.measure_end_monotonic_ns)        \
                     return;                                                                                       \
             } else if (opts_.measured_sec != 0) {                                                                 \
                 const auto now = std::chrono::steady_clock::now();                                                \
@@ -97,7 +97,7 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
                     missing_ += seq - last_sequence_ - 1;                                                         \
                 last_sequence_ = seq;                                                                             \
                 have_last_sequence_ = true;                                                                       \
-                stats_.Add(latency_ns);                                                                           \
+                stats_.Add(latencyNs);                                                                            \
             }                                                                                                     \
             received_.fetch_add(1, std::memory_order_relaxed);                                                    \
         });                                                                                                       \
@@ -146,10 +146,10 @@ void SubscriberModule::Stop()
     uint64_t received = received_.load();
     uint64_t dropped = dropped_.load();
     const uint64_t unique = unique_;
-    const uint64_t span_missing =
+    const uint64_t spanMissing =
         have_last_sequence_ ? static_cast<uint64_t>(last_sequence_) - first_sequence_ + 1 - unique : 0;
     const bool valid =
-        unique > 0 && duplicate_ == 0 && out_of_order_ == 0 && missing_ == 0 && span_missing == 0 && dropped == 0;
+        unique > 0 && duplicate_ == 0 && out_of_order_ == 0 && missing_ == 0 && spanMissing == 0 && dropped == 0;
     std::string human = stats_.ToHumanString();
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo, "SubscriberModule Stop: received={} dropped={} {}",
@@ -163,7 +163,7 @@ void SubscriberModule::Stop()
                    << ",\n  \"measure_end_monotonic_ns\": " << opts_.measure_end_monotonic_ns
                    << ",\n  \"unique_measured\": " << unique << ",\n  \"duplicate\": " << duplicate_
                    << ",\n  \"out_of_order\": " << out_of_order_ << ",\n  \"missing\": " << missing_
-                   << ",\n  \"span_missing\": " << span_missing << ",\n  \"first_seq\": " << first_sequence_
+                   << ",\n  \"span_missing\": " << spanMissing << ",\n  \"first_seq\": " << first_sequence_
                    << ",\n  \"last_seq\": " << last_sequence_ << ",\n  \"invalid\": " << dropped
                    << ",\n  \"valid\": " << (valid ? "true" : "false") << "\n}\n";
         }

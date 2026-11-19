@@ -118,11 +118,11 @@ Registry::LogicalSlot* Registry::RegisterLogicalSlot(std::string_view topic, std
     }
     auto slot =
         std::make_unique<LogicalSlot>(std::string(pkg), std::string(module), std::string(topic), std::string(type));
-    auto slot_ptr = slot.get();
+    auto slotPtr = slot.get();
     logical_storage_.push_back(std::move(slot));
-    logical_slots_.push_back(slot_ptr);
-    logical_.emplace(std::move(key), slot_ptr);
-    return slot_ptr;
+    logical_slots_.push_back(slotPtr);
+    logical_.emplace(std::move(key), slotPtr);
+    return slotPtr;
 }
 Registry::DriverSlot* Registry::RegisterDriverSlot(std::string_view topic, std::string_view type,
                                                    std::string_view driver, std::string_view pkg,
@@ -138,11 +138,11 @@ Registry::DriverSlot* Registry::RegisterDriverSlot(std::string_view topic, std::
     }
     auto slot = std::make_unique<DriverSlot>(std::string(pkg), std::string(module), std::string(topic),
                                              std::string(type), std::string(driver));
-    auto slot_ptr = slot.get();
+    auto slotPtr = slot.get();
     driver_storage_.push_back(std::move(slot));
-    driver_slots_.push_back(slot_ptr);
-    drivers_.emplace(std::move(key), slot_ptr);
-    return slot_ptr;
+    driver_slots_.push_back(slotPtr);
+    drivers_.emplace(std::move(key), slotPtr);
+    return slotPtr;
 }
 Registry::DriverSlot* Registry::RegisterLoanDriverSlot(std::string_view driver)
 {
@@ -155,11 +155,11 @@ Registry::DriverSlot* Registry::RegisterLoanDriverSlot(std::string_view driver)
         return found->second;
     }
     auto slot = std::make_unique<DriverSlot>("", "", "", "", std::string(driver));
-    auto slot_ptr = slot.get();
+    auto slotPtr = slot.get();
     driver_storage_.push_back(std::move(slot));
-    driver_slots_.push_back(slot_ptr);
-    loan_drivers_.emplace(std::move(key), slot_ptr);
-    return slot_ptr;
+    driver_slots_.push_back(slotPtr);
+    loan_drivers_.emplace(std::move(key), slotPtr);
+    return slotPtr;
 }
 Registry::RegistrationMark Registry::MarkRegistration() const
 {
@@ -203,11 +203,11 @@ Registry::PodLogicalSlot* Registry::RegisterPodLogicalSlot(std::string_view topi
         return found->second;
     }
     auto slot = std::make_unique<PodLogicalSlot>(std::string(topic), std::string(type));
-    auto slot_ptr = slot.get();
+    auto slotPtr = slot.get();
     pod_logical_storage_.push_back(std::move(slot));
-    pod_logical_slots_.push_back(slot_ptr);
-    pod_logical_.emplace(std::move(key), slot_ptr);
-    return slot_ptr;
+    pod_logical_slots_.push_back(slotPtr);
+    pod_logical_.emplace(std::move(key), slotPtr);
+    return slotPtr;
 }
 Registry::PodDriverSlot* Registry::RegisterPodDriverSlot(std::string_view topic, std::string_view type,
                                                          std::string_view driver)
@@ -221,11 +221,11 @@ Registry::PodDriverSlot* Registry::RegisterPodDriverSlot(std::string_view topic,
         return found->second;
     }
     auto slot = std::make_unique<PodDriverSlot>(std::string(topic), std::string(type), std::string(driver));
-    auto slot_ptr = slot.get();
+    auto slotPtr = slot.get();
     pod_driver_storage_.push_back(std::move(slot));
-    pod_driver_slots_.push_back(slot_ptr);
-    pod_drivers_.emplace(std::move(key), slot_ptr);
-    return slot_ptr;
+    pod_driver_slots_.push_back(slotPtr);
+    pod_drivers_.emplace(std::move(key), slotPtr);
+    return slotPtr;
 }
 std::shared_ptr<Registry::LoanedReceiveSlot> Registry::RegisterLoanedReceiveSlot(std::string_view topic,
                                                                                  std::string_view type,
@@ -368,12 +368,12 @@ void Registry::AddSendReturned(std::string_view topic, std::string_view type, st
         AddSendReturned(found->second);
     }
 }
-std::string Registry::SerializeJsonl(bool include_core, bool include_reporter, uint64_t first_sequence) const
+std::string Registry::SerializeJsonl(bool includeCore, bool includeReporter, uint64_t firstSequence) const
 {
     std::lock_guard lock(mutex_);
     std::ostringstream out;
-    uint64_t sequence = first_sequence;
-    if (include_core) {
+    uint64_t sequence = firstSequence;
+    if (includeCore) {
         for (auto& slot : logical_slots_) {
             out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
                 << ",\"kind\":\"logical_publish\",\"cumulative\":{\"pkg\":" << Json(slot->pkg)
@@ -427,7 +427,7 @@ std::string Registry::SerializeJsonl(bool include_core, bool include_reporter, u
             }
         }
     }
-    if (include_reporter) {
+    if (includeReporter) {
         AppendReporterJsonlLocked(out, sequence);
     }
     return out.str();
@@ -436,9 +436,9 @@ std::string Registry::SnapshotJsonl() const
 {
     return SerializeJsonl(true, true, 1);
 }
-std::string Registry::ReporterSnapshotJsonl(uint64_t first_sequence) const
+std::string Registry::ReporterSnapshotJsonl(uint64_t firstSequence) const
 {
-    return SerializeJsonl(false, true, first_sequence);
+    return SerializeJsonl(false, true, firstSequence);
 }
 size_t Registry::StorageSizeForTesting() const
 {
@@ -481,8 +481,8 @@ bool Runtime::FinalizeSnapshot()
     if (mode() != ObservationMode::kCounters) {
         return true;
     }
-    const char* output_dir = std::getenv("IBMW_OBSERVABILITY_OUTPUT_DIR");
-    return registry_.WriteSnapshot(output_dir && *output_dir ? output_dir : ".");
+    const char* outputDir = std::getenv("IBMW_OBSERVABILITY_OUTPUT_DIR");
+    return registry_.WriteSnapshot(outputDir && *outputDir ? outputDir : ".");
 }
 void Runtime::Initialize()
 {
@@ -646,7 +646,7 @@ bool Controller::FinalizeSnapshot()
 void Controller::ResetForTesting()
 {
     std::vector<std::shared_ptr<LoanedReceiveGate>> gates;
-    std::vector<std::shared_ptr<CachedMetricsGate>> cached_gates;
+    std::vector<std::shared_ptr<CachedMetricsGate>> cachedGates;
     {
         std::lock_guard lock(mutex_);
         for (auto& [dispatcher, entries] : entries_) {
@@ -659,12 +659,12 @@ void Controller::ResetForTesting()
         }
         for (const auto& [_, gate] : cached_metric_gates_) {
             gate->state.fetch_or(CachedMetricsGate::kClosed, std::memory_order_acq_rel);
-            cached_gates.push_back(gate);
+            cachedGates.push_back(gate);
         }
         state_ = State::kStopped;
     }
     DisableGates(gates);
-    for (const auto& gate : cached_gates) {
+    for (const auto& gate : cachedGates) {
         std::unique_lock lock(gate->mutex);
         gate->drained.wait(
             lock, [&] { return (gate->state.load(std::memory_order_acquire) & CachedMetricsGate::kReaders) == 0; });
@@ -703,9 +703,9 @@ void Controller::InvalidateCachedEntries(const void* dispatcher) noexcept
     std::shared_ptr<CachedMetricsGate> gate;
     {
         std::lock_guard lock(mutex_);
-        auto gate_it = cached_metric_gates_.find(dispatcher);
-        if (gate_it != cached_metric_gates_.end()) {
-            gate = gate_it->second;
+        auto gateIt = cached_metric_gates_.find(dispatcher);
+        if (gateIt != cached_metric_gates_.end()) {
+            gate = gateIt->second;
         }
         if (gate) {
             gate->state.fetch_or(CachedMetricsGate::kClosed, std::memory_order_acq_rel);
@@ -747,27 +747,27 @@ size_t Controller::StorageSizeForTesting() const
 }
 bool Controller::Register(const void* dispatcher, const transport::SendTypeWrapper* wrapper, std::string_view pkg,
                           std::string_view module, std::string_view topic, std::string_view type,
-                          const std::vector<transport::TransportDriver*>& drivers, MetricsEntry** cached_entry)
+                          const std::vector<transport::TransportDriver*>& drivers, MetricsEntry** cachedEntry)
 {
-    if (cached_entry) {
-        *cached_entry = nullptr;
+    if (cachedEntry) {
+        *cachedEntry = nullptr;
     }
     if (!Enabled()) {
         return true;
     }
-    std::lock_guard controller_lock(mutex_);
+    std::lock_guard controllerLock(mutex_);
     if (state_ != State::kInitialized || runtime_.registry().IsFrozen()) {
         return true;
     }
-    const auto registry_mark = runtime_.registry().MarkRegistration();
-    const auto entry_storage_mark = entry_storage_.size();
-    std::vector<const transport::TransportDriver*> added_loan_drivers;
+    const auto registryMark = runtime_.registry().MarkRegistration();
+    const auto entryStorageMark = entry_storage_.size();
+    std::vector<const transport::TransportDriver*> addedLoanDrivers;
     auto rollback = [&] {
-        for (auto* driver : added_loan_drivers) {
+        for (auto* driver : addedLoanDrivers) {
             loan_drivers_.erase(driver);
         }
-        runtime_.registry().RollbackRegistration(registry_mark);
-        entry_storage_.resize(entry_storage_mark);
+        runtime_.registry().RollbackRegistration(registryMark);
+        entry_storage_.resize(entryStorageMark);
         auto it = entries_.find(dispatcher);
         if (it != entries_.end() && it->second.access.empty() && it->second.framework.empty()) {
             entries_.erase(it);
@@ -783,15 +783,15 @@ bool Controller::Register(const void* dispatcher, const transport::SendTypeWrapp
                 action();
             }
         }
-    } registration_guard{rollback, committed};
-    auto values_it = entries_.find(dispatcher);
-    if (values_it == entries_.end()) {
-        values_it = entries_.emplace(dispatcher, Entries{}).first;
+    } registrationGuard{rollback, committed};
+    auto valuesIt = entries_.find(dispatcher);
+    if (valuesIt == entries_.end()) {
+        valuesIt = entries_.emplace(dispatcher, Entries{}).first;
     }
-    auto& values = values_it->second;
-    const Key framework_key{std::string(pkg), std::string(module), std::string(topic), std::string(type)};
+    auto& values = valuesIt->second;
+    const Key frameworkKey{std::string(pkg), std::string(module), std::string(topic), std::string(type)};
     if ((wrapper && values.access.find(wrapper) != values.access.end()) ||
-        values.framework.find(framework_key) != values.framework.end()) {
+        values.framework.find(frameworkKey) != values.framework.end()) {
         return false;
     }
     auto entry = std::make_unique<MetricsEntry>();
@@ -808,13 +808,13 @@ bool Controller::Register(const void* dispatcher, const transport::SendTypeWrapp
             return true;
         }
         entry->drivers.push_back(slot);
-        auto* loan_slot = runtime_.registry().RegisterLoanDriverSlot(driver->Name());
-        if (!loan_slot) {
+        auto* loanSlot = runtime_.registry().RegisterLoanDriverSlot(driver->Name());
+        if (!loanSlot) {
             rollback();
             return true;
         }
-        if (loan_drivers_.emplace(driver, loan_slot).second) {
-            added_loan_drivers.push_back(driver);
+        if (loan_drivers_.emplace(driver, loanSlot).second) {
+            addedLoanDrivers.push_back(driver);
         }
     }
     if (entry->drivers.size() != drivers.size()) {
@@ -823,27 +823,27 @@ bool Controller::Register(const void* dispatcher, const transport::SendTypeWrapp
     }
     values.access.reserve(values.access.size() + (wrapper ? 1 : 0));
     values.framework.reserve(values.framework.size() + 1);
-    auto* entry_ptr = entry.get();
+    auto* entryPtr = entry.get();
     entry_storage_.push_back(std::move(entry));
-    const auto framework_result = values.framework.emplace(framework_key, entry_ptr);
-    if (!framework_result.second) {
+    const auto frameworkResult = values.framework.emplace(frameworkKey, entryPtr);
+    if (!frameworkResult.second) {
         return false;
     }
     if (wrapper) {
         try {
-            if (!values.access.emplace(wrapper, entry_ptr).second) {
-                values.framework.erase(framework_result.first);
+            if (!values.access.emplace(wrapper, entryPtr).second) {
+                values.framework.erase(frameworkResult.first);
                 return false;
             }
         } catch (...) {
-            values.framework.erase(framework_result.first);
+            values.framework.erase(frameworkResult.first);
             throw;
         }
     }
-    if (cached_entry) {
-        *cached_entry = entry_ptr;
+    if (cachedEntry) {
+        *cachedEntry = entryPtr;
     }
-    if (cached_entry) {
+    if (cachedEntry) {
         cached_entry_dispatchers_.insert(dispatcher);
     }
     committed = true;
@@ -852,24 +852,24 @@ bool Controller::Register(const void* dispatcher, const transport::SendTypeWrapp
 MetricsEntry* Controller::Find(const void* dispatcher, const transport::SendTypeWrapper* wrapper) noexcept
 {
     std::lock_guard lock(mutex_);
-    auto entries_it = entries_.find(dispatcher);
-    if (entries_it == entries_.end()) {
+    auto entriesIt = entries_.find(dispatcher);
+    if (entriesIt == entries_.end()) {
         return nullptr;
     }
-    auto found = entries_it->second.access.find(wrapper);
-    return found == entries_it->second.access.end() ? nullptr : found->second;
+    auto found = entriesIt->second.access.find(wrapper);
+    return found == entriesIt->second.access.end() ? nullptr : found->second;
 }
 MetricsEntry* Controller::Find(const void* dispatcher, std::string_view pkg, std::string_view module,
                                std::string_view topic, std::string_view type) noexcept
 {
     std::lock_guard lock(mutex_);
-    auto entries_it = entries_.find(dispatcher);
-    if (entries_it == entries_.end()) {
+    auto entriesIt = entries_.find(dispatcher);
+    if (entriesIt == entries_.end()) {
         return nullptr;
     }
-    auto found = entries_it->second.framework.find(
+    auto found = entriesIt->second.framework.find(
         Key{std::string(pkg), std::string(module), std::string(topic), std::string(type)});
-    return found == entries_it->second.framework.end() ? nullptr : found->second;
+    return found == entriesIt->second.framework.end() ? nullptr : found->second;
 }
 Registry::DriverSlot* Controller::FindLoanDriver(const transport::TransportDriver* driver) noexcept
 {
@@ -880,8 +880,8 @@ Registry::DriverSlot* Controller::FindLoanDriver(const transport::TransportDrive
 Registry::DriverSlot* Controller::FindLoanDriver(const CachedMetricsGate& gate,
                                                  const transport::TransportDriver* driver) noexcept
 {
-    for (const auto& [cached_driver, slot] : gate.loan_driver_slots) {
-        if (cached_driver == driver) {
+    for (const auto& [cachedDriver, slot] : gate.loan_driver_slots) {
+        if (cachedDriver == driver) {
             return slot;
         }
     }
@@ -912,10 +912,10 @@ void Controller::CacheLoanDriverSlots(const void* dispatcher, const std::vector<
 }
 bool Controller::RegisterPod(const void* dispatcher, const void* registration, std::string_view topic,
                              std::string_view type, const transport::TransportDriver* driver,
-                             PodMetricsEntry** cached_entry)
+                             PodMetricsEntry** cachedEntry)
 {
-    if (cached_entry) {
-        *cached_entry = nullptr;
+    if (cachedEntry) {
+        *cachedEntry = nullptr;
     }
     if (!Enabled()) {
         return true;
@@ -934,15 +934,15 @@ bool Controller::RegisterPod(const void* dispatcher, const void* registration, s
     if (!out->logical || !out->driver) {
         return true;
     }
-    auto* out_ptr = out.get();
+    auto* outPtr = out.get();
     pod_entry_storage_.push_back(std::move(out));
-    if (!pod.emplace(registration, out_ptr).second) {
+    if (!pod.emplace(registration, outPtr).second) {
         return false;
     }
-    if (cached_entry) {
-        *cached_entry = out_ptr;
+    if (cachedEntry) {
+        *cachedEntry = outPtr;
     }
-    if (cached_entry) {
+    if (cachedEntry) {
         cached_entry_dispatchers_.insert(dispatcher);
     }
     return true;
@@ -953,20 +953,20 @@ void Controller::UnregisterPod(const void* dispatcher, const void* registration)
         return;
     }
     std::lock_guard lock(mutex_);
-    auto entries_it = entries_.find(dispatcher);
-    if (entries_it != entries_.end()) {
-        entries_it->second.pod.erase(registration);
+    auto entriesIt = entries_.find(dispatcher);
+    if (entriesIt != entries_.end()) {
+        entriesIt->second.pod.erase(registration);
     }
 }
 PodMetricsEntry* Controller::FindPod(const void* dispatcher, const void* registration) noexcept
 {
     std::lock_guard lock(mutex_);
-    auto entries_it = entries_.find(dispatcher);
-    if (entries_it == entries_.end()) {
+    auto entriesIt = entries_.find(dispatcher);
+    if (entriesIt == entries_.end()) {
         return nullptr;
     }
-    auto found = entries_it->second.pod.find(registration);
-    return found == entries_it->second.pod.end() ? nullptr : found->second;
+    auto found = entriesIt->second.pod.find(registration);
+    return found == entriesIt->second.pod.end() ? nullptr : found->second;
 }
 std::shared_ptr<Registry::LoanedReceiveSlot> Controller::RegisterLoanedReceive(
     const void* dispatcher, const void* registration, std::string_view topic, std::string_view type,
@@ -1004,16 +1004,16 @@ void Controller::UnregisterLoanedReceive(const void* dispatcher, const void* reg
     const ReceiveRegistrationKey key{dispatcher, registration};
     {
         std::lock_guard lock(mutex_);
-        auto entries_it = entries_.find(dispatcher);
-        if (entries_it == entries_.end()) {
+        auto entriesIt = entries_.find(dispatcher);
+        if (entriesIt == entries_.end()) {
             return;
         }
-        auto found = entries_it->second.loaned_receive.find(registration);
-        if (found == entries_it->second.loaned_receive.end()) {
+        auto found = entriesIt->second.loaned_receive.find(registration);
+        if (found == entriesIt->second.loaned_receive.end()) {
             return;
         }
         gate = found->second.gate.lock();
-        entries_it->second.loaned_receive.erase(found);
+        entriesIt->second.loaned_receive.erase(found);
         DrainState().draining_registrations.insert(key);
     }
     if (gate) {
@@ -1040,7 +1040,7 @@ void Controller::DisableLoanedReceive(const void* dispatcher) noexcept
         }
         token = stored;
         {
-            std::lock_guard token_lock(token->mutex);
+            std::lock_guard tokenLock(token->mutex);
             if (!token->complete && !token->draining) {
                 token->draining = true;
                 token->complete = false;
@@ -1049,26 +1049,26 @@ void Controller::DisableLoanedReceive(const void* dispatcher) noexcept
         }
         if (owner) {
             DrainState().disabled_dispatchers.insert(dispatcher);
-            auto entries_it = entries_.find(dispatcher);
-            if (entries_it != entries_.end()) {
-                for (auto& [_, entry] : entries_it->second.loaned_receive) {
+            auto entriesIt = entries_.find(dispatcher);
+            if (entriesIt != entries_.end()) {
+                for (auto& [_, entry] : entriesIt->second.loaned_receive) {
                     if (auto gate = entry.gate.lock()) {
                         gates.push_back(std::move(gate));
                     }
                 }
-                entries_it->second.loaned_receive.clear();
+                entriesIt->second.loaned_receive.clear();
             }
             token->gates = gates;
         }
     }
     if (!owner) {
-        std::vector<std::shared_ptr<LoanedReceiveGate>> shared_gates;
+        std::vector<std::shared_ptr<LoanedReceiveGate>> sharedGates;
         {
-            std::lock_guard token_lock(token->mutex);
-            shared_gates = token->gates;
+            std::lock_guard tokenLock(token->mutex);
+            sharedGates = token->gates;
         }
         bool self = false;
-        for (const auto& gate : shared_gates) {
+        for (const auto& gate : sharedGates) {
             if (gate) {
                 gate->BeginDisable();
             }
@@ -1079,10 +1079,10 @@ void Controller::DisableLoanedReceive(const void* dispatcher) noexcept
         if (self) {
             return;
         }
-        std::unique_lock token_lock(token->mutex);
-        token->done.wait(token_lock, [&] { return token->complete; });
-        token_lock.unlock();
-        for (auto& gate : shared_gates) {
+        std::unique_lock tokenLock(token->mutex);
+        token->done.wait(tokenLock, [&] { return token->complete; });
+        tokenLock.unlock();
+        for (auto& gate : sharedGates) {
             if (gate) {
                 gate->WaitDisabled();
             }
@@ -1091,7 +1091,7 @@ void Controller::DisableLoanedReceive(const void* dispatcher) noexcept
     }
     DisableGates(gates);
     {
-        std::lock_guard token_lock(token->mutex);
+        std::lock_guard tokenLock(token->mutex);
         token->draining = false;
         token->complete = true;
         token->done.notify_all();

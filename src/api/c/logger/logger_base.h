@@ -62,8 +62,8 @@ typedef struct {
      * Input 6: Log data
      * Input 7: Log data size
      */
-    void (*log)(void* ctx, ibmw_log_level_t lvl, uint32_t line, const char* file_name, const char* function_name,
-                const char* log_data, size_t log_data_size);
+    void (*log)(void* ctx, ibmw_log_level_t lvl, uint32_t line, const char* fileName, const char* functionName,
+                const char* logData, size_t logDataSize);
 
     /// Implement pointer
     void* ctx;

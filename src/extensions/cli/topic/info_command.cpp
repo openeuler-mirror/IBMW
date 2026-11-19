@@ -98,13 +98,13 @@ void PrintEndpoint(const DiscoveredEndpoint& endpoint, std::string_view role)
 
 int RunTopicInfoCommandImpl(const Invocation& invocation)
 {
-    const std::string topic_name = invocation.positional_args.front();
+    const std::string topicName = invocation.positional_args.front();
     const auto graph = DiscoverTopics(invocation);
     // Like ROS 2, an explicit info query also resolves hidden topics.
-    const auto advertisements = VisibleEndpoints(graph, topic_name, true);
+    const auto advertisements = VisibleEndpoints(graph, topicName, true);
     if (advertisements.empty()) {
         if (graph.Succeeded()) {
-            std::cerr << "ibmw: error: Unknown topic '" << topic_name << "'.\n";
+            std::cerr << "ibmw: error: Unknown topic '" << topicName << "'.\n";
         }
         return 1;
     }
@@ -121,17 +121,17 @@ int RunTopicInfoCommandImpl(const Invocation& invocation)
     }
     std::cout << '\n';
 
-    size_t publisher_count = 0;
-    size_t subscriber_count = 0;
+    size_t publisherCount = 0;
+    size_t subscriberCount = 0;
     for (const auto& advertisement : advertisements) {
         if (advertisement.role == EndpointRole::kPublisher) {
-            ++publisher_count;
+            ++publisherCount;
         } else {
-            ++subscriber_count;
+            ++subscriberCount;
         }
     }
-    std::cout << "Publisher count: " << publisher_count << '\n';
-    std::cout << "Subscription count: " << subscriber_count << '\n';
+    std::cout << "Publisher count: " << publisherCount << '\n';
+    std::cout << "Subscription count: " << subscriberCount << '\n';
 
     if (invocation.HasOption("--verbose")) {
         std::cout << "\nPublishers:\n";

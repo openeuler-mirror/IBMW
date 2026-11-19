@@ -28,11 +28,11 @@ class ServerSession : public Session {
 public:
     int InitSession(Http2Settings settings) override;
 
-    int SubmitResponse(const ResponsePtr& response_ptr) override;
+    int SubmitResponse(const ResponsePtr& responsePtr) override;
 
     int ParseRecvMessage(std::string_view in) override;
 
-    void OnFullRequest(const RequestPtr& request_ptr);
+    void OnFullRequest(const RequestPtr& requestPtr);
     [[nodiscard]] size_t MaxRequestBodySize() const { return settings_.max_request_body_size; }
     // In the order the requests completed.
     [[nodiscard]] std::forward_list<RequestPtr> GetFullRequestList();

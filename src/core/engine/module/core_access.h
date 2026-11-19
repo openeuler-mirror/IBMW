@@ -21,7 +21,7 @@ namespace ibmw::runtime::core::module {
 
 class CoreAccess {
 public:
-    explicit CoreAccess(ibmw_module_info_t module_info) : module_info_(module_info), base_(GenBase(this)) {}
+    explicit CoreAccess(ibmw_module_info_t moduleInfo) : module_info_(moduleInfo), base_(GenBase(this)) {}
     ~CoreAccess() = default;
 
     CoreAccess(const CoreAccess&) = delete;

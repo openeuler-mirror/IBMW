@@ -34,31 +34,31 @@ RecordQueue::PushResult RecordQueue::Push(ibmw::transport::SerializedMessage mes
         return PushResult::kInvalid;
     }
 
-    const size_t payload_size = message.PayloadSize();
+    const size_t payloadSize = message.PayloadSize();
     std::unique_lock lock(mutex_);
 
     if (closed_) {
         return PushResult::kClosed;
     }
 
-    if (options_.max_bytes > 0 && payload_size > options_.max_bytes) {
+    if (options_.max_bytes > 0 && payloadSize > options_.max_bytes) {
         ++dropped_;
         return PushResult::kDropped;
     }
 
-    if (options_.full_policy == FullPolicy::kDropNewest && !FitsLocked(payload_size)) {
+    if (options_.full_policy == FullPolicy::kDropNewest && !FitsLocked(payloadSize)) {
         ++dropped_;
         return PushResult::kDropped;
     }
 
     if (options_.full_policy == FullPolicy::kBlock) {
-        not_full_cv_.wait(lock, [this, payload_size] { return closed_ || FitsLocked(payload_size); });
+        not_full_cv_.wait(lock, [this, payloadSize] { return closed_ || FitsLocked(payloadSize); });
         if (closed_) {
             return PushResult::kClosed;
         }
     }
 
-    queued_bytes_ += payload_size;
+    queued_bytes_ += payloadSize;
     queue_.emplace_back(std::move(message));
     ++pushed_;
     lock.unlock();
@@ -121,12 +121,12 @@ RecordQueue::Statistics RecordQueue::GetStatistics() const
                       .closed = closed_};
 }
 
-bool RecordQueue::FitsLocked(size_t payload_size) const noexcept
+bool RecordQueue::FitsLocked(size_t payloadSize) const noexcept
 {
     if (options_.max_messages > 0 && queue_.size() >= options_.max_messages) {
         return false;
     }
-    if (options_.max_bytes > 0 && payload_size > options_.max_bytes - queued_bytes_) {
+    if (options_.max_bytes > 0 && payloadSize > options_.max_bytes - queued_bytes_) {
         return false;
     }
     return true;

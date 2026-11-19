@@ -86,17 +86,17 @@ std::string SerializeRos2(uint64_t sequence)
 }
 
 template <typename StorageType>
-void WriteCdrBag(const std::filesystem::path& output, std::string storage_id)
+void WriteCdrBag(const std::filesystem::path& output, std::string storageId)
 {
     std::filesystem::remove_all(output);
     StorageType storage;
-    storage.Open(StorageOptions{.output_path = output, .storage_id = std::move(storage_id)});
+    storage.Open(StorageOptions{.output_path = output, .storage_id = std::move(storageId)});
     auto schema = ibmw::util::SchemaSupportRef(ibmw::dds::GetDdsMessageSchemaSupport<Header>(
                                                    "ibmw::protocols::common::Header", ibmw::dds::schema::kHeaderIdl,
                                                    "ibmw::protocols::common::Header"))
                       .ToDescriptor();
-    const auto schema_id = storage.RegisterSchema(schema);
-    const auto make_channel = [&](std::string topic) {
+    const auto schemaId = storage.RegisterSchema(schema);
+    const auto makeChannel = [&](std::string topic) {
         TopicDescriptor descriptor{.topic = std::move(topic),
                                    .msg_type = schema.type_name,
                                    .serialization_type = schema.serialization_type,
@@ -105,26 +105,26 @@ void WriteCdrBag(const std::filesystem::path& output, std::string storage_id)
                                                         {"depth", "20"},
                                                         {"reliability", "reliable"},
                                                         {"durability", "volatile"}}}};
-        return std::pair{storage.RegisterChannel(StorageChannelDescriptor{descriptor}, schema_id),
+        return std::pair{storage.RegisterChannel(StorageChannelDescriptor{descriptor}, schemaId),
                          std::move(descriptor)};
     };
-    auto [data_channel, data_topic] = make_channel("/ibmw_play_smoke/data");
-    auto [secondary_channel, secondary_topic] = make_channel("/ibmw_play_smoke/secondary");
+    auto [dataChannel, dataTopic] = makeChannel("/ibmw_play_smoke/data");
+    auto [secondaryChannel, secondaryTopic] = makeChannel("/ibmw_play_smoke/secondary");
 
     for (uint64_t index = 0; index < 10; ++index) {
         const auto timestamp = kStartNs + index * kStepNs;
-        storage.Write(data_channel,
+        storage.Write(dataChannel,
                       SerializedMessage{
-                          .topic = data_topic,
+                          .topic = dataTopic,
                           .identity = {.source_id = "play-smoke-fixture", .publisher_id = "data", .sequence = index},
                           .publish_timestamp = timestamp,
                           .receive_timestamp = timestamp,
                           .source_driver = "fixture",
                           .payload = Own(SerializeHeader(index, "data-" + std::to_string(index)))});
         storage.Write(
-            secondary_channel,
+            secondaryChannel,
             SerializedMessage{
-                .topic = secondary_topic,
+                .topic = secondaryTopic,
                 .identity = {.source_id = "play-smoke-fixture", .publisher_id = "secondary", .sequence = index},
                 .publish_timestamp = timestamp + 1000000ull,
                 .receive_timestamp = timestamp + 1000000ull,
@@ -170,13 +170,13 @@ void WriteRos2Bag(const std::filesystem::path& output)
 void WriteOutOfOrderCdrBag(const std::filesystem::path& output)
 {
     std::filesystem::remove_all(output);
-    const auto writer_config = output.parent_path() / ".reader-fixture-writer.yaml";
+    const auto writerConfig = output.parent_path() / ".reader-fixture-writer.yaml";
     {
-        std::ofstream config(writer_config, std::ios::trunc);
+        std::ofstream config(writerConfig, std::ios::trunc);
         config << "chunk_size: 1\nno_chunking: false\n";
     }
     McapStorage storage;
-    storage.Open(StorageOptions{.output_path = output, .storage_id = "mcap", .storage_config_file = writer_config});
+    storage.Open(StorageOptions{.output_path = output, .storage_id = "mcap", .storage_config_file = writerConfig});
     auto schema = ibmw::util::SchemaSupportRef(ibmw::dds::GetDdsMessageSchemaSupport<Header>(
                                                    "ibmw::protocols::common::Header", ibmw::dds::schema::kHeaderIdl,
                                                    "ibmw::protocols::common::Header"))
@@ -203,7 +203,7 @@ void WriteOutOfOrderCdrBag(const std::filesystem::path& output)
     storage.SetMessageStatistics(0, 0);
     storage.SetCloseStatus(true, {});
     storage.Close();
-    std::filesystem::remove(writer_config);
+    std::filesystem::remove(writerConfig);
 }
 
 } // namespace

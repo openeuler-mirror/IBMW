@@ -124,14 +124,14 @@ PublicationConfig ParsePublicationOptions(const Invocation& invocation)
             "--iceoryx, --shm or --local.");
     }
     const auto& driver = result.driver;
-    const bool dds_or_ros = driver == "dds" || driver == "ros2";
+    const bool ddsOrRos = driver == "dds" || driver == "ros2";
     const bool network = driver == "tcp" || driver == "udp" || driver == "http";
     const auto require = [&](const char* option, bool supported) {
         if (invocation.HasOption(option) && !supported) {
             throw std::invalid_argument(std::string(option) + " does not apply to --" + driver + ".");
         }
     };
-    require("--domain", dds_or_ros);
+    require("--domain", ddsOrRos);
     require("--dds-domain", driver == "dds");
     require("--ros-domain", driver == "ros2");
     require("--ros2-compatible", driver == "dds");
@@ -151,7 +151,7 @@ PublicationConfig ParsePublicationOptions(const Invocation& invocation)
         require(option, driver == "shm");
     }
     for (const auto* option : {"--qos-reliability", "--qos-durability", "--qos-history", "--qos-depth"}) {
-        if (invocation.HasOption(option) && !dds_or_ros) {
+        if (invocation.HasOption(option) && !ddsOrRos) {
             throw std::invalid_argument(std::string(option) + " only applies to DDS/ROS 2.");
         }
     }
@@ -166,7 +166,7 @@ PublicationConfig ParsePublicationOptions(const Invocation& invocation)
     auto options = transport["options"];
     publisher["topic"] = ".*"; // This Engine owns one publisher.
     const auto identity = "ibmw_topic_pub_" + std::to_string(::getpid());
-    if (dds_or_ros) {
+    if (ddsOrRos) {
         std::string domain = OptionValue(invocation, "--domain", "0");
         if (driver == "ros2" && !invocation.HasOption("--domain")) {
             if (const char* value = std::getenv("ROS_DOMAIN_ID"); value && *value) {

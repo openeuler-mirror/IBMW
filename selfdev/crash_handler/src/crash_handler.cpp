@@ -81,7 +81,7 @@ public:
         buf_[len_] = '\0';
     }
 
-    void PutHex(uintptr_t v, int min_width) noexcept
+    void PutHex(uintptr_t v, int minWidth) noexcept
     {
         char tmp[2 * sizeof(uintptr_t)];
         int n = 0;
@@ -89,7 +89,7 @@ public:
             tmp[n++] = "0123456789abcdef"[v & 0xf];
             v >>= 4;
         } while (v != 0 && n < static_cast<int>(sizeof(tmp)));
-        for (int i = n; i < min_width; ++i) {
+        for (int i = n; i < minWidth; ++i) {
             PutChar('0');
         }
         while (n > 0) {
@@ -97,7 +97,7 @@ public:
         }
     }
 
-    void PutDec(long long v, int min_width = 0) noexcept
+    void PutDec(long long v, int minWidth = 0) noexcept
     {
         unsigned long long u = v < 0 ? 0ULL - static_cast<unsigned long long>(v) : static_cast<unsigned long long>(v);
         if (v < 0) {
@@ -109,7 +109,7 @@ public:
             tmp[n++] = static_cast<char>('0' + u % 10);
             u /= 10;
         } while (u != 0);
-        for (int i = n; i < min_width; ++i) {
+        for (int i = n; i < minWidth; ++i) {
             PutChar('0');
         }
         while (n > 0) {
@@ -221,23 +221,23 @@ const char* SignalName(int signo) noexcept
     }
 }
 
-size_t FormatFrame(char* buf, size_t buf_size, size_t index, const void* pc, bool symbolize, bool demangle) noexcept
+size_t FormatFrame(char* buf, size_t bufSize, size_t index, const void* pc, bool symbolize, bool demangle) noexcept
 {
-    if (buf == nullptr || buf_size == 0) {
+    if (buf == nullptr || bufSize == 0) {
         return 0;
     }
-    Writer w(buf, buf_size);
+    Writer w(buf, bufSize);
     PutFrame(w, index, pc, symbolize, demangle);
     return w.Len();
 }
 
-size_t FormatStack(char* buf, size_t buf_size, const void* const* frames, size_t count, bool symbolize,
+size_t FormatStack(char* buf, size_t bufSize, const void* const* frames, size_t count, bool symbolize,
                    bool demangle) noexcept
 {
-    if (buf == nullptr || buf_size == 0) {
+    if (buf == nullptr || bufSize == 0) {
         return 0;
     }
-    Writer w(buf, buf_size);
+    Writer w(buf, bufSize);
     if (frames == nullptr) {
         return 0;
     }
@@ -259,8 +259,8 @@ struct UnwindState {
 _Unwind_Reason_Code UnwindCallback(_Unwind_Context* ctx, void* arg)
 {
     auto* st = static_cast<UnwindState*>(arg);
-    int ip_before_insn = 0;
-    uintptr_t pc = _Unwind_GetIPInfo(ctx, &ip_before_insn);
+    int ipBeforeInsn = 0;
+    uintptr_t pc = _Unwind_GetIPInfo(ctx, &ipBeforeInsn);
     if (pc == 0) {
         return _URC_END_OF_STACK;
     }
@@ -273,7 +273,7 @@ _Unwind_Reason_Code UnwindCallback(_Unwind_Context* ctx, void* arg)
     }
     // Return addresses point after the call; step back into the call
     // instruction so symbol and line lookups name the caller correctly.
-    if (ip_before_insn == 0) {
+    if (ipBeforeInsn == 0) {
         --pc;
     }
     st->frames[st->count++] = reinterpret_cast<void*>(pc);
@@ -369,12 +369,12 @@ long CurrentTid() noexcept
 #endif
 }
 
-void* PcFromContext(void* raw_ctx) noexcept
+void* PcFromContext(void* rawCtx) noexcept
 {
-    if (raw_ctx == nullptr) {
+    if (rawCtx == nullptr) {
         return nullptr;
     }
-    auto* uctx = static_cast<ucontext_t*>(raw_ctx);
+    auto* uctx = static_cast<ucontext_t*>(rawCtx);
     (void)uctx;
 #if defined(REG_RIP) // x86_64
     return reinterpret_cast<void*>(uctx->uc_mcontext.gregs[REG_RIP]);
@@ -401,12 +401,12 @@ void* PcFromContext(void* raw_ctx) noexcept
 // used for an instruction-fetch fault: elsewhere [sp] is whatever the
 // interrupted function keeps there (and after a stack overflow, sp points
 // into the guard page).
-void* CallerFromContext(void* raw_ctx) noexcept
+void* CallerFromContext(void* rawCtx) noexcept
 {
-    if (raw_ctx == nullptr) {
+    if (rawCtx == nullptr) {
         return nullptr;
     }
-    auto* uctx = static_cast<ucontext_t*>(raw_ctx);
+    auto* uctx = static_cast<ucontext_t*>(rawCtx);
     (void)uctx;
 #if defined(__x86_64__) && defined(REG_RSP)
     return *reinterpret_cast<void* const*>(uctx->uc_mcontext.gregs[REG_RSP]);
@@ -444,12 +444,12 @@ static_assert(std::atomic<ucontext_t*>::is_always_lock_free);
 // faults. The original registers are saved and put back by
 // RestoreInterruptedContext() right after the walk, so a core dump or a
 // debugger still sees the faulting pc and sp.
-bool ResumeAtCaller(void* raw_ctx, void* caller) noexcept
+bool ResumeAtCaller(void* rawCtx, void* caller) noexcept
 {
-    if (raw_ctx == nullptr || caller == nullptr) {
+    if (rawCtx == nullptr || caller == nullptr) {
         return false;
     }
-    auto* uctx = static_cast<ucontext_t*>(raw_ctx);
+    auto* uctx = static_cast<ucontext_t*>(rawCtx);
     (void)uctx;
 #if defined(__x86_64__) && defined(REG_RSP) && defined(REG_RIP)
     g_moved = {static_cast<uintptr_t>(uctx->uc_mcontext.gregs[REG_RIP]),
@@ -801,12 +801,12 @@ bool HandOverWatchdog(long reporter) noexcept
 void HandleWatchdog(int)
 {
     const long reporter = g_handling_tid.load();
-    const bool on_reporter = reporter != 0 && reporter == CurrentTid();
+    const bool onReporter = reporter != 0 && reporter == CurrentTid();
     const int fires = g_watchdog_fires.fetch_add(1);
-    bool write_message = false;
+    bool writeMessage = false;
     if (fires == 0) {
         alarm(1);
-        if (reporter != 0 && !on_reporter) {
+        if (reporter != 0 && !onReporter) {
             // Set before the hand-over: the reporting thread may run the signal
             // before tgkill returns here.
             g_watchdog_handed_over.store(true);
@@ -815,14 +815,14 @@ void HandleWatchdog(int)
             }
             g_watchdog_handed_over.store(false);
         }
-        write_message = true;
-    } else if (fires == 1 && on_reporter && g_watchdog_handed_over.load()) {
-        write_message = true; // the handed-over signal; the re-armed alarm still runs
+        writeMessage = true;
+    } else if (fires == 1 && onReporter && g_watchdog_handed_over.load()) {
+        writeMessage = true; // the handed-over signal; the re-armed alarm still runs
     }
-    if (write_message && g_cfg.output_fd >= 0) {
+    if (writeMessage && g_cfg.output_fd >= 0) {
         static const char kMsg[] = "*** IBMW crash: report timed out\n";
         WriteAll(g_cfg.output_fd, kMsg, sizeof(kMsg) - 1);
-    } else if (!write_message && g_cfg.output_fd >= 0) {
+    } else if (!writeMessage && g_cfg.output_fd >= 0) {
         // Last resort: one attempt, only on a socket (ENOTSOCK otherwise).
         static const char kForced[] = "\n*** IBMW crash: report timed out, ended by the watchdog's last resort\n";
 #if defined(MSG_NOSIGNAL)
@@ -896,19 +896,19 @@ void ArmWatchdog(unsigned seconds) noexcept
 }
 
 // Drops the handler's own frames from g_frames[0, count): the stack starts at
-// the interrupted pc (`walk_pc`, the caller when the context was moved
+// the interrupted pc (`walkPc`, the caller when the context was moved
 // there). If the unwinder could not cross the signal frame, walk_pc is
 // prepended instead; a moved context gets the faulting `pc` prepended as
 // frame #00. Returns the first frame; `count` is updated.
-void** TrimHandlerFrames(size_t& count, void* walk_pc, void* pc, bool unwind_from_caller) noexcept
+void** TrimHandlerFrames(size_t& count, void* walkPc, void* pc, bool unwindFromCaller) noexcept
 {
     void** frames = g_frames;
-    if (walk_pc == nullptr) {
+    if (walkPc == nullptr) {
         return frames;
     }
     size_t start = count;
     for (size_t i = 0; i < count; ++i) {
-        if (g_frames[i] == walk_pc) {
+        if (g_frames[i] == walkPc) {
             start = i;
             break;
         }
@@ -921,10 +921,10 @@ void** TrimHandlerFrames(size_t& count, void* walk_pc, void* pc, bool unwind_fro
             --count;
         }
         std::memmove(g_frames + 1, g_frames, count * sizeof(void*));
-        g_frames[0] = walk_pc;
+        g_frames[0] = walkPc;
         ++count;
     }
-    if (unwind_from_caller) {
+    if (unwindFromCaller) {
         if (frames == g_frames) {
             if (count == g_cfg.max_frames && count > 0) {
                 --count;
@@ -986,7 +986,7 @@ void RunCallback(int signo, const siginfo_t* info, void* pc, void* caller, long 
     g_cfg.report_callback(g_report, w.Len(), g_cfg.report_user_data);
 }
 
-void HandleSignal(int signo, siginfo_t* info, void* raw_ctx)
+void HandleSignal(int signo, siginfo_t* info, void* rawCtx)
 {
     // A fault inside the handler must re-enter it (see below). Install() keeps
     // the synchronous signals out of sa_mask and sets SA_NODEFER, but a layer
@@ -996,12 +996,12 @@ void HandleSignal(int signo, siginfo_t* info, void* raw_ctx)
     // unblock it, it resets the handler and ends the process with SIGABRT.
     // pthread_sigmask is async-signal-safe.
     {
-        sigset_t sync_signals;
-        sigemptyset(&sync_signals);
-        for (int sync_sig : {SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL, SIGTRAP}) {
-            sigaddset(&sync_signals, sync_sig);
+        sigset_t syncSignals;
+        sigemptyset(&syncSignals);
+        for (int syncSig : {SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL, SIGTRAP}) {
+            sigaddset(&syncSignals, syncSig);
         }
-        pthread_sigmask(SIG_UNBLOCK, &sync_signals, nullptr);
+        pthread_sigmask(SIG_UNBLOCK, &syncSignals, nullptr);
     }
     const long tid = CurrentTid();
     long expected = 0;
@@ -1022,7 +1022,7 @@ void HandleSignal(int signo, siginfo_t* info, void* raw_ctx)
     g_handling_signo = signo;
     ArmWatchdog(g_cfg.report_timeout_sec);
 
-    void* const pc = PcFromContext(raw_ctx);
+    void* const pc = PcFromContext(rawCtx);
 
     // Header first, before anything reads the interrupted stack: if reading
     // it, the unwinder or the symbol lookup faults or hangs, signal, fault
@@ -1040,16 +1040,16 @@ void HandleSignal(int signo, siginfo_t* info, void* raw_ctx)
     // not from the module table: a module loaded after the last refresh is
     // missing from it, and data inside a module is in it.
     void* caller = nullptr;
-    bool unwind_from_caller = false;
+    bool unwindFromCaller = false;
     if (signo == SIGSEGV && HasFaultAddress(signo, info) && info->si_addr == pc) {
         g_stage = kStageCaller;
-        caller = CallerFromContext(raw_ctx);
+        caller = CallerFromContext(rawCtx);
         if (g_cfg.output_fd >= 0) {
             Writer w(g_report, sizeof(g_report));
             PutCaller(w, caller);
             WriteAll(g_cfg.output_fd, g_report, w.Len());
         }
-        unwind_from_caller = ResumeAtCaller(raw_ctx, caller);
+        unwindFromCaller = ResumeAtCaller(rawCtx, caller);
     }
 
     g_stage = kStageCapture;
@@ -1057,7 +1057,7 @@ void HandleSignal(int signo, siginfo_t* info, void* raw_ctx)
     RestoreInterruptedContext();
     g_stage = kStageRaw;
 
-    void** const frames = TrimHandlerFrames(count, unwind_from_caller ? caller : pc, pc, unwind_from_caller);
+    void** const frames = TrimHandlerFrames(count, unwindFromCaller ? caller : pc, pc, unwindFromCaller);
     WriteFdReport(frames, count);
     RunCallback(signo, info, pc, caller, tid, frames, count);
 
@@ -1200,13 +1200,13 @@ std::vector<int> DefaultSignals()
     return {SIGABRT, SIGBUS, SIGFPE, SIGILL, SIGQUIT, SIGSEGV, SIGSYS, SIGTRAP, SIGXCPU, SIGXFSZ};
 }
 
-size_t CaptureStack(void** frames, size_t max_frames, size_t skip) noexcept
+size_t CaptureStack(void** frames, size_t maxFrames, size_t skip) noexcept
 {
-    if (frames == nullptr || max_frames == 0) {
+    if (frames == nullptr || maxFrames == 0) {
         return 0;
     }
     // +1 skips CaptureStack itself.
-    UnwindState st{frames, max_frames, skip + 1, 0};
+    UnwindState st{frames, maxFrames, skip + 1, 0};
     _Unwind_Backtrace(&UnwindCallback, &st);
     return st.count;
 }
@@ -1267,8 +1267,8 @@ bool Install(const Options& options)
         // process as the original signal. abort() in the callback is the same.
         sigfillset(&action.sa_mask);
         sigdelset(&action.sa_mask, sig);
-        for (int sync_sig : {SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL, SIGTRAP}) {
-            sigdelset(&action.sa_mask, sync_sig);
+        for (int syncSig : {SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL, SIGTRAP}) {
+            sigdelset(&action.sa_mask, syncSig);
         }
         action.sa_sigaction = &HandleSignal;
 

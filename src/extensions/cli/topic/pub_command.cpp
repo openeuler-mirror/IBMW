@@ -49,7 +49,7 @@ int RunTopicPubCommandImpl(const Invocation& invocation)
     auto publication = ParsePublicationOptions(invocation);
     const auto& driver = publication.driver;
     const auto& topic = publication.topic;
-    const auto& type_name = publication.type_name;
+    const auto& typeName = publication.type_name;
     auto& config = publication.root;
     auto runtime = config["ibmw"];
 
@@ -65,12 +65,12 @@ int RunTopicPubCommandImpl(const Invocation& invocation)
         types.Load(package);
         runtime["runtime_graph"]["type_support_pkgs"].push_back(package);
     }
-    const auto type = types.Find(type_name);
+    const auto type = types.Find(typeName);
     if (!type) {
-        throw std::invalid_argument("No TypeSupport for '" + type_name + "' in the supplied libraries.");
+        throw std::invalid_argument("No TypeSupport for '" + typeName + "' in the supplied libraries.");
     }
     if (!type.CheckSerializationTypeSupported("json")) {
-        throw std::invalid_argument("TypeSupport for '" + type_name + "' does not support JSON message input.");
+        throw std::invalid_argument("TypeSupport for '" + typeName + "' does not support JSON message input.");
     }
     const auto documents = YAML::LoadAll(invocation.positional_args.at(2));
     if (documents.size() != 1) {
@@ -80,28 +80,28 @@ int RunTopicPubCommandImpl(const Invocation& invocation)
     auto object = type.CreateSharedPtr();
     const ibmw_buffer_view_t buffer{.data = text.data(), .len = text.size()};
     if (!object || !type.Deserialize("json", {.data = &buffer, .len = 1}, object.get())) {
-        throw std::invalid_argument("Invalid fields, values or bounds for message type '" + type_name + "'.");
+        throw std::invalid_argument("Invalid fields, values or bounds for message type '" + typeName + "'.");
     }
     // Serialize before starting any transport: input/conversion failures must not create a publisher.
     const auto serialization = std::string(type.DefaultSerializationType());
     const auto bytes = type.SimpleSerialize(serialization, object.get());
     if (bytes.empty()) {
-        throw std::runtime_error("Message serialization failed for '" + type_name + "'.");
+        throw std::runtime_error("Message serialization failed for '" + typeName + "'.");
     }
-    if (driver == "dds" && !type_name.starts_with("dds:") && !type_name.starts_with("ros2:")) {
+    if (driver == "dds" && !typeName.starts_with("dds:") && !typeName.starts_with("ros2:")) {
         throw std::invalid_argument("DDS publishing requires a dds: or ros2: message type.");
     }
 
     LoggerLevelGuard logger;
     core::Engine engine;
     auto& bus = engine.GetTransportBus();
-    const auto package = types.PackagePath(type_name);
+    const auto package = types.PackagePath(typeName);
     const std::string module = "ibmw-topic-pub";
     const core::transport::SendTypeWrapper* registered = nullptr;
     // Register before RuntimeGraph snapshots the catalog, just as modules do.
     engine.RegisterHook(core::After(core::Phase::kInitialize, core::Subsystem::kTransport), [&] {
         core::transport::SendTypeWrapper registration;
-        registration.info = {.msg_type = type_name,
+        registration.info = {.msg_type = typeName,
                              .topic_name = topic,
                              .pkg_path = package,
                              .module_name = module,
@@ -109,7 +109,7 @@ int RunTopicPubCommandImpl(const Invocation& invocation)
         if (!bus.RegisterSendType(std::move(registration))) {
             throw std::runtime_error("Cannot register publisher.");
         }
-        registered = bus.GetTransportCatalog()->GetSendTypeWrapperPtr(type_name, topic, package, module);
+        registered = bus.GetTransportCatalog()->GetSendTypeWrapperPtr(typeName, topic, package, module);
         if (!registered || registered->cached_drivers.empty()) {
             throw std::runtime_error("No driver selected for publisher.");
         }
@@ -130,7 +130,7 @@ int RunTopicPubCommandImpl(const Invocation& invocation)
             }
         }
     } cleanup{engine, running};
-    std::cerr << "Publishing " << topic << " [" << type_name << "] via " << driver << '\n';
+    std::cerr << "Publishing " << topic << " [" << typeName << "] via " << driver << '\n';
     WaitUntil(Clock::now() +
               std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(publication.wait)));
     const auto period =

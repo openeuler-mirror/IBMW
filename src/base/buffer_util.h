@@ -176,46 +176,46 @@ public:
 
     void SetBuffer(std::span<const char> buffer) { SetBuffer(buffer.data(), buffer.size()); }
 
-    void SetString(std::string_view s, BufferLenType len_type = BufferLenType::kUInt64)
+    void SetString(std::string_view s, BufferLenType lenType = BufferLenType::kUInt64)
     {
-        size_t str_len = s.size();
+        size_t strLen = s.size();
 
-        if (reinterpret_cast<uintptr_t>(cur_) + (static_cast<size_t>(len_type) + str_len) >
+        if (reinterpret_cast<uintptr_t>(cur_) + (static_cast<size_t>(lenType) + strLen) >
             reinterpret_cast<uintptr_t>(end_)) [[unlikely]] {
             throw BufferOutOfBoundsException();
         }
 
-        switch (len_type) {
+        switch (lenType) {
             case BufferLenType::kUInt8:
-                if (str_len > std::numeric_limits<uint8_t>::max()) [[unlikely]] {
+                if (strLen > std::numeric_limits<uint8_t>::max()) [[unlikely]] {
                     throw std::runtime_error("String length out of range.");
                 }
-                SetUint8(static_cast<uint8_t>(str_len));
+                SetUint8(static_cast<uint8_t>(strLen));
                 break;
             case BufferLenType::kUInt16:
-                if (str_len > std::numeric_limits<uint16_t>::max()) [[unlikely]] {
+                if (strLen > std::numeric_limits<uint16_t>::max()) [[unlikely]] {
                     throw std::runtime_error("String length out of range.");
                 }
-                SetUint16(static_cast<uint16_t>(str_len));
+                SetUint16(static_cast<uint16_t>(strLen));
                 break;
             case BufferLenType::kUInt32:
-                if (str_len > std::numeric_limits<uint32_t>::max()) [[unlikely]] {
+                if (strLen > std::numeric_limits<uint32_t>::max()) [[unlikely]] {
                     throw std::runtime_error("String length out of range.");
                 }
-                SetUint32(static_cast<uint32_t>(str_len));
+                SetUint32(static_cast<uint32_t>(strLen));
                 break;
             case BufferLenType::kUInt64:
-                if (str_len > std::numeric_limits<uint64_t>::max()) [[unlikely]] {
+                if (strLen > std::numeric_limits<uint64_t>::max()) [[unlikely]] {
                     throw std::runtime_error("String length out of range.");
                 }
-                SetUint64(static_cast<uint64_t>(str_len));
+                SetUint64(static_cast<uint64_t>(strLen));
                 break;
             default:
                 throw std::runtime_error("Invalid buffer len type.");
         }
 
-        memcpy(cur_, s.data(), str_len);
-        cur_ += str_len;
+        memcpy(cur_, s.data(), strLen);
+        cur_ += strLen;
     }
 
     size_t GetRemainingSize() const { return end_ - cur_; }
@@ -311,29 +311,29 @@ public:
         cur_ += len;
     }
 
-    std::string_view GetString(BufferLenType len_type = BufferLenType::kUInt64)
+    std::string_view GetString(BufferLenType lenType = BufferLenType::kUInt64)
     {
-        size_t str_len = 0;
-        switch (len_type) {
+        size_t strLen = 0;
+        switch (lenType) {
             case BufferLenType::kUInt8:
-                str_len = GetUint8();
+                strLen = GetUint8();
                 break;
             case BufferLenType::kUInt16:
-                str_len = GetUint16();
+                strLen = GetUint16();
                 break;
             case BufferLenType::kUInt32:
-                str_len = GetUint32();
+                strLen = GetUint32();
                 // On 32-bit targets a wire u32 can wrap the uintptr bound check below.
                 if constexpr (sizeof(uintptr_t) < 8) {
-                    if (str_len > GetRemainingSize()) [[unlikely]] {
+                    if (strLen > GetRemainingSize()) [[unlikely]] {
                         throw BufferOutOfBoundsException();
                     }
                 }
                 break;
             case BufferLenType::kUInt64:
-                str_len = GetUint64();
+                strLen = GetUint64();
                 // Wire-controlled 64-bit length: reject before `cur_ + str_len` can wrap.
-                if (str_len > GetRemainingSize()) [[unlikely]] {
+                if (strLen > GetRemainingSize()) [[unlikely]] {
                     throw BufferOutOfBoundsException();
                 }
                 break;
@@ -341,12 +341,12 @@ public:
                 throw std::runtime_error("Invalid buffer len type.");
         }
 
-        if (reinterpret_cast<uintptr_t>(cur_) + (str_len) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]] {
+        if (reinterpret_cast<uintptr_t>(cur_) + (strLen) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]] {
             throw BufferOutOfBoundsException();
         }
 
-        std::string_view s(cur_, str_len);
-        cur_ += str_len;
+        std::string_view s(cur_, strLen);
+        cur_ += strLen;
         return s;
     }
 
@@ -368,13 +368,13 @@ private:
 inline std::span<const char> GetLengthPrefixedPayload(const char* ptr, size_t len)
 {
     ConstBufferOperator prefix(ptr, len);
-    const uint32_t payload_len = prefix.GetUint32();
+    const uint32_t payloadLen = prefix.GetUint32();
     // Explicit check (once per message): on 32-bit targets a wire u32 could wrap
     // GetBuffer's uintptr bound check.
-    if (payload_len > prefix.GetRemainingSize()) [[unlikely]] {
+    if (payloadLen > prefix.GetRemainingSize()) [[unlikely]] {
         throw BufferOutOfBoundsException();
     }
-    return prefix.GetBuffer(payload_len);
+    return prefix.GetBuffer(payloadLen);
 }
 
 } // namespace ibmw::common::util

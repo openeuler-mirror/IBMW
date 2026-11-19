@@ -57,20 +57,20 @@ struct convert<ibmw::extensions::record_playback_extension::MetaData> {
 
         node["topics"] = YAML::Node();
         for (const auto& topic : rhs.topics) {
-            Node topic_node;
-            topic_node["id"] = topic.id;
-            topic_node["topic"] = topic.topic_name;
-            topic_node["msg_type"] = topic.msg_type;
-            topic_node["serialization_type"] = topic.serialization_type;
-            node["topics"].push_back(topic_node);
+            Node topicNode;
+            topicNode["id"] = topic.id;
+            topicNode["topic"] = topic.topic_name;
+            topicNode["msg_type"] = topic.msg_type;
+            topicNode["serialization_type"] = topic.serialization_type;
+            node["topics"].push_back(topicNode);
         }
 
         node["files"] = YAML::Node();
         for (const auto& file : rhs.files) {
-            Node file_node;
-            file_node["path"] = file.path;
-            file_node["start_timestamp"] = file.start_timestamp;
-            node["files"].push_back(file_node);
+            Node fileNode;
+            fileNode["path"] = file.path;
+            fileNode["start_timestamp"] = file.start_timestamp;
+            node["files"].push_back(fileNode);
         }
         return node;
     }
@@ -90,21 +90,21 @@ struct convert<ibmw::extensions::record_playback_extension::MetaData> {
         }
 
         if (node["topics"] && node["topics"].IsSequence()) {
-            for (const auto& topic_node : node["topics"]) {
+            for (const auto& topicNode : node["topics"]) {
                 ibmw::extensions::record_playback_extension::TopicMeta topic{
-                    .id = topic_node["id"].as<uint64_t>(),
-                    .topic_name = topic_node["topic"].as<std::string>(),
-                    .msg_type = topic_node["msg_type"].as<std::string>(),
-                    .serialization_type = topic_node["serialization_type"].as<std::string>()};
+                    .id = topicNode["id"].as<uint64_t>(),
+                    .topic_name = topicNode["topic"].as<std::string>(),
+                    .msg_type = topicNode["msg_type"].as<std::string>(),
+                    .serialization_type = topicNode["serialization_type"].as<std::string>()};
 
                 rhs.topics.emplace_back(std::move(topic));
             }
         }
 
         if (node["files"] && node["files"].IsSequence()) {
-            for (const auto& file_node : node["files"]) {
-                auto file = Obj::FileMeta{.path = file_node["path"].as<std::string>(),
-                                          .start_timestamp = file_node["start_timestamp"].as<uint64_t>()};
+            for (const auto& fileNode : node["files"]) {
+                auto file = Obj::FileMeta{.path = fileNode["path"].as<std::string>(),
+                                          .start_timestamp = fileNode["start_timestamp"].as<uint64_t>()};
 
                 rhs.files.emplace_back(std::move(file));
             }

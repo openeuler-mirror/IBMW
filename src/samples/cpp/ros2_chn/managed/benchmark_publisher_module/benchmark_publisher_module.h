@@ -51,9 +51,9 @@ private:
         uint32_t msg_count;
     };
 
-    void StartSinglePlan(uint32_t plan_id, BenchPlan plan);
-    void StartMultiTopicPlan(uint32_t plan_id, BenchPlan plan);
-    void StartParallelPlan(uint32_t plan_id, BenchPlan plan);
+    void StartSinglePlan(uint32_t planId, BenchPlan plan);
+    void StartMultiTopicPlan(uint32_t planId, BenchPlan plan);
+    void StartParallelPlan(uint32_t planId, BenchPlan plan);
 
 private:
     ibmw::Runtime core_;

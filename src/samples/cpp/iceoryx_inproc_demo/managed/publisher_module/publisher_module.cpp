@@ -81,7 +81,7 @@ void PublisherModule::Stop()
 void PublisherModule::PublishLoop()
 {
     while (running_) {
-        const size_t payload_size = kPayloadSizes[msg_count_ % kPayloadSizes.size()];
+        const size_t payloadSize = kPayloadSizes[msg_count_ % kPayloadSizes.size()];
 
         CompressedImage msg;
         msg.format("jpeg");
@@ -92,11 +92,11 @@ void PublisherModule::PublishLoop()
                 .count()));
 
         auto& data = msg.data();
-        data.resize(payload_size);
+        data.resize(payloadSize);
         // Fill with a recognisable byte pattern so the subscriber can verify
         // payload integrity end-to-end through the shared-memory hop.
         const auto pattern = static_cast<uint8_t>(msg_count_ & 0xFF);
-        for (size_t i = 0; i < payload_size; ++i) {
+        for (size_t i = 0; i < payloadSize; ++i) {
             data[i] = static_cast<uint8_t>(pattern + (i & 0xFF));
         }
 
@@ -104,7 +104,7 @@ void PublisherModule::PublishLoop()
 
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
                "Published compressed_image #{} format='{}' payload_size={} bytes pattern=0x{:02x}", msg_count_,
-               msg.format(), payload_size, pattern);
+               msg.format(), payloadSize, pattern);
 
         ++msg_count_;
         std::this_thread::sleep_for(std::chrono::seconds(1));

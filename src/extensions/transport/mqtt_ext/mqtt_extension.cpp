@@ -132,31 +132,31 @@ MqttExtension::Options MqttExtension::ParseOptions(const YAML::Node& node)
     return node.as<Options>();
 }
 
-bool MqttExtension::OnInit(runtime::core::Engine* core_ptr)
+bool MqttExtension::OnInit(runtime::core::Engine* corePtr)
 {
-    YAML::Node extension_options_node = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
+    YAML::Node extensionOptionsNode = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
 
-    if (extension_options_node && !extension_options_node.IsNull()) {
-        options_ = ParseOptions(extension_options_node);
+    if (extensionOptionsNode && !extensionOptionsNode.IsNull()) {
+        options_ = ParseOptions(extensionOptionsNode);
     }
 
     // Validate the connection options (URL, TLS files) up front so that a
     // misconfiguration fails initialization instead of retrying forever.
     {
-        MQTTAsync_connectOptions conn_opts = MQTTAsync_connectOptions_initializer;
-        MQTTAsync_SSLOptions ssl_opts = MQTTAsync_SSLOptions_initializer;
-        BuildConnectOptions(conn_opts, ssl_opts);
+        MQTTAsync_connectOptions connOpts = MQTTAsync_connectOptions_initializer;
+        MQTTAsync_SSLOptions sslOpts = MQTTAsync_SSLOptions_initializer;
+        BuildConnectOptions(connOpts, sslOpts);
     }
 
     // The catalog must exist before the client can deliver any message.
     msg_handle_catalog_ptr_ = std::make_shared<MsgHandleCatalog>();
 
     // initialize mqtt
-    const int create_rc = MQTTAsync_create(&client_, options_.broker_addr.c_str(), options_.client_id.c_str(),
-                                           MQTTCLIENT_PERSISTENCE_NONE, NULL);
-    if (create_rc != MQTTASYNC_SUCCESS) {
+    const int createRc = MQTTAsync_create(&client_, options_.broker_addr.c_str(), options_.client_id.c_str(),
+                                          MQTTCLIENT_PERSISTENCE_NONE, NULL);
+    if (createRc != MQTTASYNC_SUCCESS) {
         client_ = nullptr;
-        MW_ERROR("Failed to create mqtt client for '{}', rc: {}", options_.broker_addr, create_rc);
+        MW_ERROR("Failed to create mqtt client for '{}', rc: {}", options_.broker_addr, createRc);
         return false;
     }
 
@@ -216,8 +216,8 @@ bool MqttExtension::OnInit(runtime::core::Engine* core_ptr)
             hooks_enabled_ = false;
         });
 
-        extension_options_node = options_;
-        core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extension_options_node);
+        extensionOptionsNode = options_;
+        core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extensionOptionsNode);
     } catch (...) {
         MQTTAsync_destroy(&client_);
         client_ = nullptr;
@@ -286,12 +286,12 @@ void MqttExtension::OnShutdown()
         }
     };
     auto wait = std::make_shared<DisconnectWait>();
-    MQTTAsync_disconnectOptions disc_opts = MQTTAsync_disconnectOptions_initializer;
-    disc_opts.timeout = 1000;
-    disc_opts.onSuccess = [](void* context, MQTTAsync_successData*) { DisconnectWait::Done(context); };
-    disc_opts.onFailure = [](void* context, MQTTAsync_failureData*) { DisconnectWait::Done(context); };
-    disc_opts.context = wait.get();
-    if (MQTTAsync_disconnect(client_, &disc_opts) == MQTTASYNC_SUCCESS) {
+    MQTTAsync_disconnectOptions discOpts = MQTTAsync_disconnectOptions_initializer;
+    discOpts.timeout = 1000;
+    discOpts.onSuccess = [](void* context, MQTTAsync_successData*) { DisconnectWait::Done(context); };
+    discOpts.onFailure = [](void* context, MQTTAsync_failureData*) { DisconnectWait::Done(context); };
+    discOpts.context = wait.get();
+    if (MQTTAsync_disconnect(client_, &discOpts) == MQTTASYNC_SUCCESS) {
         std::unique_lock<std::mutex> lock(wait->mutex);
         if (!wait->cv.wait_for(lock, std::chrono::milliseconds(2000), [&] { return wait->done; })) {
             MW_WARN("Mqtt disconnect did not complete in time.");
@@ -304,14 +304,14 @@ void MqttExtension::OnShutdown()
 
 void MqttExtension::RegisterMqttTransportDriver()
 {
-    std::unique_ptr<runtime::core::transport::TransportDriver> mqtt_transport_driver_ptr =
+    std::unique_ptr<runtime::core::transport::TransportDriver> mqttTransportDriverPtr =
         std::make_unique<MqttTransportDriver>(client_, options_.max_pkg_size_k * BYTES_PER_KIB,
                                               msg_handle_catalog_ptr_);
 
     reconnect_hook_.emplace_back(
-        [ptr = static_cast<MqttTransportDriver*>(mqtt_transport_driver_ptr.get())]() { ptr->SubscribeMqttTopic(); });
+        [ptr = static_cast<MqttTransportDriver*>(mqttTransportDriverPtr.get())]() { ptr->SubscribeMqttTopic(); });
     core_ptr_->GetTransportBus().RegisterTransportDriver(
-        std::move(mqtt_transport_driver_ptr), {},
+        std::move(mqttTransportDriverPtr), {},
         runtime::core::transport::SerializedTransportCapabilityV2{
             .capture_mode = runtime::core::transport::SerializedCaptureMode::kCachedSerialized,
             .publish_mode = runtime::core::transport::SerializedPublishMode::kBus,
@@ -327,28 +327,28 @@ void MqttExtension::RegisterMqttTransportDriver()
 
 void MqttExtension::RegisterMqttRpcDriver()
 {
-    std::unique_ptr<runtime::core::service::ServiceDriver> mqtt_rpc_driver_ptr = std::make_unique<MqttRpcDriver>(
+    std::unique_ptr<runtime::core::service::ServiceDriver> mqttRpcDriverPtr = std::make_unique<MqttRpcDriver>(
         options_.client_id, client_, options_.max_pkg_size_k * BYTES_PER_KIB, msg_handle_catalog_ptr_);
 
-    static_cast<MqttRpcDriver*>(mqtt_rpc_driver_ptr.get())
-        ->RegisterGetExecutorFunc([this](std::string_view executor_name) -> ibmw::executor::ExecutorHandle {
-            return core_ptr_->GetExecutorBus().GetExecutor(executor_name);
+    static_cast<MqttRpcDriver*>(mqttRpcDriverPtr.get())
+        ->RegisterGetExecutorFunc([this](std::string_view executorName) -> ibmw::executor::ExecutorHandle {
+            return core_ptr_->GetExecutorBus().GetExecutor(executorName);
         });
 
     reconnect_hook_.emplace_back(
-        [ptr = static_cast<MqttRpcDriver*>(mqtt_rpc_driver_ptr.get())]() { ptr->SubscribeMqttTopic(); });
-    core_ptr_->GetServiceDispatcher().RegisterRpcDriver(std::move(mqtt_rpc_driver_ptr));
+        [ptr = static_cast<MqttRpcDriver*>(mqttRpcDriverPtr.get())]() { ptr->SubscribeMqttTopic(); });
+    core_ptr_->GetServiceDispatcher().RegisterRpcDriver(std::move(mqttRpcDriverPtr));
 }
 
-void MqttExtension::BuildConnectOptions(MQTTAsync_connectOptions& conn_opts, MQTTAsync_SSLOptions& ssl_opts)
+void MqttExtension::BuildConnectOptions(MQTTAsync_connectOptions& connOpts, MQTTAsync_SSLOptions& sslOpts)
 {
-    conn_opts.keepAliveInterval = static_cast<int>(options_.keep_alive_s);
-    conn_opts.cleansession = options_.clean_session ? 1 : 0;
+    connOpts.keepAliveInterval = static_cast<int>(options_.keep_alive_s);
+    connOpts.cleansession = options_.clean_session ? 1 : 0;
 
     if (!options_.username.empty()) {
-        conn_opts.username = options_.username.c_str();
+        connOpts.username = options_.username.c_str();
         if (!options_.password.empty()) {
-            conn_opts.password = options_.password.c_str();
+            connOpts.password = options_.password.c_str();
         }
     }
 
@@ -358,7 +358,7 @@ void MqttExtension::BuildConnectOptions(MQTTAsync_connectOptions& conn_opts, MQT
 
     // check if need to set ssl options
     if (ret->protocol == "ssl" || ret->protocol == "mqtts") {
-        SetSSL(conn_opts, ssl_opts);
+        SetSSL(connOpts, sslOpts);
     } else {
         MW_CHECK_WARN(options_.truststore.empty(),
                       "Broker protocol is not ssl/mqtts, the truststore you set will be ignored.");
@@ -374,20 +374,20 @@ void MqttExtension::BuildConnectOptions(MQTTAsync_connectOptions& conn_opts, MQT
 
 int MqttExtension::StartConnect()
 {
-    MQTTAsync_connectOptions conn_opts = MQTTAsync_connectOptions_initializer;
-    MQTTAsync_SSLOptions ssl_opts = MQTTAsync_SSLOptions_initializer;
-    BuildConnectOptions(conn_opts, ssl_opts);
+    MQTTAsync_connectOptions connOpts = MQTTAsync_connectOptions_initializer;
+    MQTTAsync_SSLOptions sslOpts = MQTTAsync_SSLOptions_initializer;
+    BuildConnectOptions(connOpts, sslOpts);
 
-    conn_opts.onSuccess = [](void* context, MQTTAsync_successData*) {
+    connOpts.onSuccess = [](void* context, MQTTAsync_successData*) {
         static_cast<MqttExtension*>(context)->OnConnected();
     };
-    conn_opts.onFailure = [](void* context, MQTTAsync_failureData* response) {
+    connOpts.onFailure = [](void* context, MQTTAsync_failureData* response) {
         static_cast<MqttExtension*>(context)->OnConnectFailed((!response || !response->message) ? "Unknown error"
                                                                                                 : response->message);
     };
-    conn_opts.context = this;
+    connOpts.context = this;
     // Paho copies the options (including TLS settings) before returning.
-    return MQTTAsync_connect(client_, &conn_opts);
+    return MQTTAsync_connect(client_, &connOpts);
 }
 
 void MqttExtension::RequestConnect(bool delayed)
@@ -501,40 +501,40 @@ void MqttExtension::RunReconnectHooksLocked()
     }
 }
 
-int MqttExtension::OnMsgRecv(char* topic, int topic_len, MQTTAsync_message* message)
+int MqttExtension::OnMsgRecv(char* topic, int topicLen, MQTTAsync_message* message)
 {
-    std::string_view topic_str = topic_len ? std::string_view(topic, topic_len) : std::string_view(topic);
-    msg_handle_catalog_ptr_->HandleServerMsg(topic_str, topic, message);
+    std::string_view topicStr = topicLen ? std::string_view(topic, topicLen) : std::string_view(topic);
+    msg_handle_catalog_ptr_->HandleServerMsg(topicStr, topic, message);
     return 1;
 }
 
-void MqttExtension::SetSSL(MQTTAsync_connectOptions& conn_opts, MQTTAsync_SSLOptions& ssl_opts) const
+void MqttExtension::SetSSL(MQTTAsync_connectOptions& connOpts, MQTTAsync_SSLOptions& sslOpts) const
 {
     // check if set ca file
     MW_REQUIRE(!options_.truststore.empty(), "Use ssl/mqtts must set truststore");
-    ssl_opts.trustStore = options_.truststore.c_str();
+    sslOpts.trustStore = options_.truststore.c_str();
     // Paho defaults to no host name check: any certificate from the trusted CA
     // would be accepted for any broker.
-    ssl_opts.verify = options_.tls_verify_hostname ? 1 : 0;
+    sslOpts.verify = options_.tls_verify_hostname ? 1 : 0;
 
-    bool has_cert = !options_.client_cert.empty();
-    bool has_key = !options_.client_key.empty();
+    bool hasCert = !options_.client_cert.empty();
+    bool hasKey = !options_.client_key.empty();
 
     // client_cert and client_key must be set together ,which means use double authentication
-    if (has_cert || has_key) {
-        MW_REQUIRE(has_cert && has_key,
+    if (hasCert || hasKey) {
+        MW_REQUIRE(hasCert && hasKey,
                    "When using client certificate authentication, both cert_path and key_path must be set");
 
         // set client certificate and key
-        ssl_opts.keyStore = options_.client_cert.c_str();
-        ssl_opts.privateKey = options_.client_key.c_str();
+        sslOpts.keyStore = options_.client_cert.c_str();
+        sslOpts.privateKey = options_.client_key.c_str();
 
         // set client key password
         if (!options_.client_key_password.empty()) {
-            ssl_opts.privateKeyPassword = options_.client_key_password.c_str();
+            sslOpts.privateKeyPassword = options_.client_key_password.c_str();
         }
     }
-    conn_opts.ssl = &ssl_opts;
+    connOpts.ssl = &sslOpts;
 }
 
 } // namespace ibmw::extensions::mqtt_extension

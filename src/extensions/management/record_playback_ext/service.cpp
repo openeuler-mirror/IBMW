@@ -24,15 +24,15 @@
 namespace ibmw::extensions::record_playback_extension {
 
 void RecordPlaybackServiceImpl::ReportHandlerException(
-    std::string_view func_name, ibmw::protocols::record_playback_extension::CommonRsp& rsp) noexcept
+    std::string_view funcName, ibmw::protocols::record_playback_extension::CommonRsp& rsp) noexcept
 {
     try {
         try {
             throw;
         } catch (const std::exception& e) {
-            MW_ERROR("Record playback service '{}' failed: {}", func_name, e.what());
+            MW_ERROR("Record playback service '{}' failed: {}", funcName, e.what());
         } catch (...) {
-            MW_ERROR("Record playback service '{}' failed: unknown exception", func_name);
+            MW_ERROR("Record playback service '{}' failed: unknown exception", funcName);
         }
         SetErrorCode(ErrorCode::kInternalError, rsp);
     } catch (...) {
@@ -43,27 +43,27 @@ void RecordPlaybackServiceImpl::HandleStartRecord(const ibmw::protocols::record_
                                                   ibmw::protocols::record_playback_extension::StartRecordRsp& rsp)
 {
     auto finditr = record_action_map_ptr_->find(req.action_name);
-    auto& common_rsp = rsp.common_rsp;
+    auto& commonRsp = rsp.common_rsp;
 
     if (finditr == record_action_map_ptr_->end()) {
-        SetErrorCode(ErrorCode::kInvalidActionName, common_rsp);
+        SetErrorCode(ErrorCode::kInvalidActionName, commonRsp);
         return;
     }
 
-    auto& action_wrapper = *(finditr->second);
+    auto& actionWrapper = *(finditr->second);
 
-    if (action_wrapper.GetOptions().mode != RecordAction::Options::Mode::kSignal) {
-        SetErrorCode(ErrorCode::kInvalidActionMode, common_rsp);
+    if (actionWrapper.GetOptions().mode != RecordAction::Options::Mode::kSignal) {
+        SetErrorCode(ErrorCode::kInvalidActionMode, commonRsp);
         return;
     }
 
-    uint64_t preparation_duration_s = req.preparation_duration_s;
-    uint64_t record_duration_s = req.record_duration_s;
+    uint64_t preparationDurationS = req.preparation_duration_s;
+    uint64_t recordDurationS = req.record_duration_s;
 
     std::string filefolder;
-    bool ret = action_wrapper.StartSignalRecord(preparation_duration_s, record_duration_s, filefolder);
+    bool ret = actionWrapper.StartSignalRecord(preparationDurationS, recordDurationS, filefolder);
     if (!ret) {
-        SetErrorCode(ErrorCode::kStartRecordFailed, common_rsp);
+        SetErrorCode(ErrorCode::kStartRecordFailed, commonRsp);
         return;
     }
 
@@ -79,14 +79,14 @@ void RecordPlaybackServiceImpl::HandleStopRecord(const ibmw::protocols::record_p
         return;
     }
 
-    auto& action_wrapper = *(finditr->second);
+    auto& actionWrapper = *(finditr->second);
 
-    if (action_wrapper.GetOptions().mode != RecordAction::Options::Mode::kSignal) {
+    if (actionWrapper.GetOptions().mode != RecordAction::Options::Mode::kSignal) {
         SetErrorCode(ErrorCode::kInvalidActionMode, rsp);
         return;
     }
 
-    bool ret = action_wrapper.StopSignalRecord();
+    bool ret = actionWrapper.StopSignalRecord();
     if (!ret) {
         SetErrorCode(ErrorCode::kStopRecordFailed, rsp);
         return;
@@ -103,17 +103,17 @@ void RecordPlaybackServiceImpl::HandleStartPlayback(
         return;
     }
 
-    auto& action_wrapper = *(finditr->second);
+    auto& actionWrapper = *(finditr->second);
 
-    if (action_wrapper.GetOptions().mode != PlaybackAction::Options::Mode::kSignal) {
+    if (actionWrapper.GetOptions().mode != PlaybackAction::Options::Mode::kSignal) {
         SetErrorCode(ErrorCode::kInvalidActionMode, rsp);
         return;
     }
 
-    uint64_t skip_duration_s = req.skip_duration_s;
-    uint64_t play_duration_s = req.play_duration_s;
+    uint64_t skipDurationS = req.skip_duration_s;
+    uint64_t playDurationS = req.play_duration_s;
 
-    bool ret = action_wrapper.StartSignalPlayback(skip_duration_s, play_duration_s);
+    bool ret = actionWrapper.StartSignalPlayback(skipDurationS, playDurationS);
     if (!ret) {
         SetErrorCode(ErrorCode::kStartPlaybackFailed, rsp);
         return;
@@ -130,14 +130,14 @@ void RecordPlaybackServiceImpl::HandleStopPlayback(
         return;
     }
 
-    auto& action_wrapper = *(finditr->second);
+    auto& actionWrapper = *(finditr->second);
 
-    if (action_wrapper.GetOptions().mode != PlaybackAction::Options::Mode::kSignal) {
+    if (actionWrapper.GetOptions().mode != PlaybackAction::Options::Mode::kSignal) {
         SetErrorCode(ErrorCode::kInvalidActionMode, rsp);
         return;
     }
 
-    action_wrapper.StopSignalPlayback();
+    actionWrapper.StopSignalPlayback();
 }
 
 void RecordPlaybackServiceImpl::HandleUpdateMetadata(
@@ -159,18 +159,18 @@ void RecordPlaybackServiceImpl::HandleUpdateMetadata(
             return;
         }
     }
-    std::unordered_map<std::string, std::string> kv_pairs;
+    std::unordered_map<std::string, std::string> kvPairs;
     for (const auto& [key, value] : req.kv_pairs) {
         if (key.empty()) [[unlikely]] {
             MW_WARN("Received metadata update with empty key. Skipping.");
             continue;
         }
-        kv_pairs[key] = value;
+        kvPairs[key] = value;
     }
 
-    auto& action_wrapper = *(finditr->second);
+    auto& actionWrapper = *(finditr->second);
 
-    action_wrapper.UpdateMetadata(std::move(kv_pairs));
+    actionWrapper.UpdateMetadata(std::move(kvPairs));
 }
 
 void RecordPlaybackServiceImpl::HandleUpdateRecordAction(
@@ -181,36 +181,36 @@ void RecordPlaybackServiceImpl::HandleUpdateRecordAction(
     MW_INFO("Received update record action request: {}",
             nlohmann::json(req).dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
     auto finditr = record_action_map_ptr_->find(req.action_name);
-    auto& common_rsp = rsp.common_rsp;
+    auto& commonRsp = rsp.common_rsp;
     if (finditr == record_action_map_ptr_->end()) {
-        SetErrorCode(ErrorCode::kInvalidActionName, common_rsp);
+        SetErrorCode(ErrorCode::kInvalidActionName, commonRsp);
         return;
     }
 
-    auto& action_wrapper = *(finditr->second);
-    std::vector<TopicMeta> topic_metas;
-    topic_metas.reserve(req.topic_metas.size());
-    for (const auto& topic_meta : req.topic_metas) {
-        if (!RecordAction::IsValidSampleFreq(topic_meta.sample_freq.value_or(0))) {
-            SetErrorCode(ErrorCode::kInvalidArgument, common_rsp);
+    auto& actionWrapper = *(finditr->second);
+    std::vector<TopicMeta> topicMetas;
+    topicMetas.reserve(req.topic_metas.size());
+    for (const auto& topicMeta : req.topic_metas) {
+        if (!RecordAction::IsValidSampleFreq(topicMeta.sample_freq.value_or(0))) {
+            SetErrorCode(ErrorCode::kInvalidArgument, commonRsp);
             return;
         }
-        topic_metas.emplace_back(
-            TopicMeta{.topic_name = topic_meta.topic_name,
-                      .msg_type = topic_meta.msg_type,
-                      .record_enabled = topic_meta.record_enabled,
-                      .sample_freq = topic_meta.sample_freq.has_value() ? topic_meta.sample_freq.value() : 0});
+        topicMetas.emplace_back(
+            TopicMeta{.topic_name = topicMeta.topic_name,
+                      .msg_type = topicMeta.msg_type,
+                      .record_enabled = topicMeta.record_enabled,
+                      .sample_freq = topicMeta.sample_freq.has_value() ? topicMeta.sample_freq.value() : 0});
     }
 
-    switch (action_wrapper.UpdateTopicMetaRecord(std::move(topic_metas), req.record_enabled)) {
+    switch (actionWrapper.UpdateTopicMetaRecord(std::move(topicMetas), req.record_enabled)) {
         case RecordAction::UpdateResult::kOk:
-            SetErrorCode(ErrorCode::kSuc, common_rsp);
+            SetErrorCode(ErrorCode::kSuc, commonRsp);
             break;
         case RecordAction::UpdateResult::kTopicNotFound:
-            SetErrorCode(ErrorCode::kTopicNotFound, common_rsp);
+            SetErrorCode(ErrorCode::kTopicNotFound, commonRsp);
             break;
         case RecordAction::UpdateResult::kNotRunning:
-            SetErrorCode(ErrorCode::kActionNotRunning, common_rsp);
+            SetErrorCode(ErrorCode::kActionNotRunning, commonRsp);
             break;
     }
 }
@@ -219,63 +219,63 @@ void RecordPlaybackServiceImpl::HandleGetRecordActionStatus(
     const ibmw::protocols::record_playback_extension::GetRecordActionStatusReq& req,
     ibmw::protocols::record_playback_extension::GetRecordActionStatusRsp& rsp)
 {
-    auto& common_rsp = rsp.common_rsp;
+    auto& commonRsp = rsp.common_rsp;
 
-    std::vector<std::pair<std::string_view, RecordAction*>> action_vec;
+    std::vector<std::pair<std::string_view, RecordAction*>> actionVec;
 
     // If action_names is empty, then return all record actions' status.
     if (req.action_names.empty()) {
-        action_vec.reserve(record_action_map_ptr_->size());
+        actionVec.reserve(record_action_map_ptr_->size());
         for (auto& itr : *record_action_map_ptr_) {
-            action_vec.emplace_back(itr.first, itr.second.get());
+            actionVec.emplace_back(itr.first, itr.second.get());
         }
 
-        std::sort(action_vec.begin(), action_vec.end(),
+        std::sort(actionVec.begin(), actionVec.end(),
                   [](const auto& lhs, const auto& rhs) { return lhs.first < rhs.first; });
     } else {
-        action_vec.reserve(req.action_names.size());
-        for (const auto& action_name : req.action_names) {
-            auto finditr = record_action_map_ptr_->find(action_name);
+        actionVec.reserve(req.action_names.size());
+        for (const auto& actionName : req.action_names) {
+            auto finditr = record_action_map_ptr_->find(actionName);
             if (finditr == record_action_map_ptr_->end()) {
-                SetErrorCode(ErrorCode::kInvalidActionName, common_rsp);
+                SetErrorCode(ErrorCode::kInvalidActionName, commonRsp);
                 return;
             }
 
-            action_vec.emplace_back(std::string_view(action_name), finditr->second.get());
+            actionVec.emplace_back(std::string_view(actionName), finditr->second.get());
         }
     }
 
-    rsp.record_action_status_list.reserve(action_vec.size());
+    rsp.record_action_status_list.reserve(actionVec.size());
 
-    std::vector<RecordAction::StatusSnapshot> snapshot_vec(action_vec.size());
+    std::vector<RecordAction::StatusSnapshot> snapshotVec(actionVec.size());
 
     ibmw::util::DynamicLatch latch;
-    for (size_t i = 0; i < action_vec.size(); ++i) {
-        action_vec[i].second->GetStatusSnapshot(snapshot_vec[i], latch);
+    for (size_t i = 0; i < actionVec.size(); ++i) {
+        actionVec[i].second->GetStatusSnapshot(snapshotVec[i], latch);
     }
     latch.CloseAndWait();
 
-    for (size_t i = 0; i < action_vec.size(); ++i) {
-        const auto& action_name = action_vec[i].first;
-        const auto& snapshot = snapshot_vec[i];
+    for (size_t i = 0; i < actionVec.size(); ++i) {
+        const auto& actionName = actionVec[i].first;
+        const auto& snapshot = snapshotVec[i];
 
         rsp.record_action_status_list.emplace_back();
         auto& status = rsp.record_action_status_list.back();
-        status.action_name = std::string(action_name);
+        status.action_name = std::string(actionName);
         status.record_enabled = snapshot.record_enabled;
 
         status.topic_meta_list.reserve(snapshot.topic_meta_list.size());
-        for (const auto& topic_meta : snapshot.topic_meta_list) {
-            ibmw::protocols::record_playback_extension::ProtoTopicMeta proto_topic_meta;
-            proto_topic_meta.topic_name = topic_meta.topic_name;
-            proto_topic_meta.msg_type = topic_meta.msg_type;
-            proto_topic_meta.record_enabled = topic_meta.record_enabled;
-            proto_topic_meta.sample_freq = topic_meta.sample_freq;
-            status.topic_meta_list.emplace_back(std::move(proto_topic_meta));
+        for (const auto& topicMeta : snapshot.topic_meta_list) {
+            ibmw::protocols::record_playback_extension::ProtoTopicMeta protoTopicMeta;
+            protoTopicMeta.topic_name = topicMeta.topic_name;
+            protoTopicMeta.msg_type = topicMeta.msg_type;
+            protoTopicMeta.record_enabled = topicMeta.record_enabled;
+            protoTopicMeta.sample_freq = topicMeta.sample_freq;
+            status.topic_meta_list.emplace_back(std::move(protoTopicMeta));
         }
     }
 
-    SetErrorCode(ErrorCode::kSuc, common_rsp);
+    SetErrorCode(ErrorCode::kSuc, commonRsp);
 }
 
 } // namespace ibmw::extensions::record_playback_extension

@@ -116,35 +116,35 @@ public:
     // CreatePublisher helpers
     template <class T>
     [[nodiscard]] res::Publisher<T> CreatePublisher(
-        std::string_view topic_name,
+        std::string_view topicName,
         ibmw::common::util::SourceLocation loc = ibmw::common::util::SourceLocation::current());
 
     // CreateSubscriber helpers
     template <class T>
     [[nodiscard]] res::Subscriber<T> CreateSubscriber(
-        std::string_view topic_name,
+        std::string_view topicName,
         ibmw::common::util::SourceLocation loc = ibmw::common::util::SourceLocation::current());
 
     template <class T, concepts::SupportedSubscriber<T> TCallback>
     [[nodiscard]] res::Subscriber<T> CreateSubscriber(
-        std::string_view topic_name, TCallback&& callback,
+        std::string_view topicName, TCallback&& callback,
         ibmw::common::util::SourceLocation loc = ibmw::common::util::SourceLocation::current());
 
     template <class T, concepts::SupportedSubscriber<T> TCallback>
     [[nodiscard]] res::Subscriber<T> CreateSubscriber(
-        std::string_view topic_name, const ibmw::executor::ExecutorHandle& exe, TCallback&& callback,
+        std::string_view topicName, const ibmw::executor::ExecutorHandle& exe, TCallback&& callback,
         ibmw::common::util::SourceLocation loc = ibmw::common::util::SourceLocation::current());
 
     // CreateClient for service client class
     template <class TServiceClient>
     [[nodiscard]] TServiceClient CreateClient(
-        std::string_view service_name = "",
+        std::string_view serviceName = "",
         ibmw::common::util::SourceLocation loc = ibmw::common::util::SourceLocation::current());
 
     // CreateServer for service server class
     template <class TServiceServer>
     [[nodiscard]] std::shared_ptr<TServiceServer> CreateServer(
-        std::string_view service_name = "",
+        std::string_view serviceName = "",
         ibmw::common::util::SourceLocation loc = ibmw::common::util::SourceLocation::current());
 
     // Extract client call function from RPC resource
@@ -274,26 +274,26 @@ inline OpLog Context::log(ibmw::common::util::SourceLocation loc)
 
 // Context CreatePublisher helper impl
 template <class T>
-inline res::Publisher<T> Context::CreatePublisher(std::string_view topic_name, ibmw::common::util::SourceLocation loc)
+inline res::Publisher<T> Context::CreatePublisher(std::string_view topicName, ibmw::common::util::SourceLocation loc)
 {
-    return pub(loc).Init<T>(topic_name);
+    return pub(loc).Init<T>(topicName);
 }
 
 // publisher init
 template <class T>
-std::pair<res::Publisher<T>, TransportResource&> OpPub::DoInit(std::string_view topic_name)
+std::pair<res::Publisher<T>, TransportResource&> OpPub::DoInit(std::string_view topicName)
 {
-    TransportResource transport_ctx;
-    transport_ctx.pub = ctx_.core_.GetTransport().GetPublisher(topic_name);
-    MW_ASSERT_LOC(loc_, transport_ctx.pub, "Get publisher for topic [{}] failed.", topic_name);
+    TransportResource transportCtx;
+    transportCtx.pub = ctx_.core_.GetTransport().GetPublisher(topicName);
+    MW_ASSERT_LOC(loc_, transportCtx.pub, "Get publisher for topic [{}] failed.", topicName);
 
-    const bool registered = transport_ctx.pub.RegisterSendType(ibmw::GetMessageTypeSupport<T>());
-    MW_ASSERT_LOC(loc_, registered, "Register publish type for topic [{}] failed.", topic_name);
+    const bool registered = transportCtx.pub.RegisterSendType(ibmw::GetMessageTypeSupport<T>());
+    MW_ASSERT_LOC(loc_, registered, "Register publish type for topic [{}] failed.", topicName);
 
-    const size_t idx = ctx_.transport_resources_.emplace_back(std::move(transport_ctx));
+    const size_t idx = ctx_.transport_resources_.emplace_back(std::move(transportCtx));
 
     res::Publisher<T> res;
-    res.name_ = std::string(topic_name);
+    res.name_ = std::string(topicName);
     res.idx_ = idx;
     res.context_id_ = ctx_.id_;
     return {res, ctx_.transport_resources_[idx]};
@@ -301,14 +301,14 @@ std::pair<res::Publisher<T>, TransportResource&> OpPub::DoInit(std::string_view 
 
 // publisher publish
 template <class T>
-void OpPub::Send(const res::Transport<T>& ch, ibmw::transport::ContextRef ch_ctx, const T& msg)
+void OpPub::Send(const res::Transport<T>& ch, ibmw::transport::ContextRef chCtx, const T& msg)
 {
-    auto& transport_ctx = ctx_.GetTransportResource(ch, loc_);
+    auto& transportCtx = ctx_.GetTransportResource(ch, loc_);
     if (!ctx_.Running() || ctx_.GetPubState() != context::TransportState::kOn) [[unlikely]] {
         ctx_.log().Trace("Publisher is not ready.");
         return;
     }
-    std::any_cast<typename Context::SendFunction<T>&>(transport_ctx.pub_f)(transport_ctx.pub, ch_ctx, msg);
+    std::any_cast<typename Context::SendFunction<T>&>(transportCtx.pub_f)(transportCtx.pub, chCtx, msg);
 }
 
 template <class T>
@@ -321,23 +321,23 @@ void OpPub::Send(const res::Transport<T>& ch, const T& msg)
 template <class T>
 Context::SendFunction<T> OpPub::CreateSendFunction()
 {
-    return [](ibmw::transport::SenderRef publisher, ibmw::transport::ContextRef ctx_ref, const T& msg) {
-        ibmw::transport::PublishMsg(publisher, ctx_ref, msg);
+    return [](ibmw::transport::SenderRef publisher, ibmw::transport::ContextRef ctxRef, const T& msg) {
+        ibmw::transport::PublishMsg(publisher, ctxRef, msg);
     };
 }
 
 // subscriber init
 template <class T>
-std::pair<res::Subscriber<T>, TransportResource&> OpSub::DoInit(std::string_view topic_name)
+std::pair<res::Subscriber<T>, TransportResource&> OpSub::DoInit(std::string_view topicName)
 {
-    TransportResource transport_ctx;
-    transport_ctx.sub = ctx_.core_.GetTransport().GetSubscriber(topic_name);
-    MW_ASSERT_LOC(loc_, transport_ctx.sub, "Get subscriber for topic [{}] failed.", topic_name);
+    TransportResource transportCtx;
+    transportCtx.sub = ctx_.core_.GetTransport().GetSubscriber(topicName);
+    MW_ASSERT_LOC(loc_, transportCtx.sub, "Get subscriber for topic [{}] failed.", topicName);
 
-    const size_t idx = ctx_.transport_resources_.emplace_back(std::move(transport_ctx));
+    const size_t idx = ctx_.transport_resources_.emplace_back(std::move(transportCtx));
 
     res::Subscriber<T> res;
-    res.name_ = std::string(topic_name);
+    res.name_ = std::string(topicName);
     res.idx_ = idx;
     res.context_id_ = ctx_.id_;
     return {res, ctx_.transport_resources_[idx]};
@@ -345,26 +345,26 @@ std::pair<res::Subscriber<T>, TransportResource&> OpSub::DoInit(std::string_view
 
 // Context CreateSubscriber helpers impls
 template <class T>
-inline res::Subscriber<T> Context::CreateSubscriber(std::string_view topic_name, ibmw::common::util::SourceLocation loc)
+inline res::Subscriber<T> Context::CreateSubscriber(std::string_view topicName, ibmw::common::util::SourceLocation loc)
 {
-    return sub(loc).Init<T>(topic_name);
+    return sub(loc).Init<T>(topicName);
 }
 
 template <class T, concepts::SupportedSubscriber<T> TCallback>
-inline res::Subscriber<T> Context::CreateSubscriber(std::string_view topic_name, TCallback&& callback,
+inline res::Subscriber<T> Context::CreateSubscriber(std::string_view topicName, TCallback&& callback,
                                                     ibmw::common::util::SourceLocation loc)
 {
-    auto s = sub(loc).Init<T>(topic_name);
+    auto s = sub(loc).Init<T>(topicName);
     sub(loc).SubscribeInline(s, std::forward<TCallback>(callback));
     return s;
 }
 
 template <class T, concepts::SupportedSubscriber<T> TCallback>
-inline res::Subscriber<T> Context::CreateSubscriber(std::string_view topic_name,
+inline res::Subscriber<T> Context::CreateSubscriber(std::string_view topicName,
                                                     const ibmw::executor::ExecutorHandle& exe, TCallback&& callback,
                                                     ibmw::common::util::SourceLocation loc)
 {
-    auto s = sub(loc).Init<T>(topic_name);
+    auto s = sub(loc).Init<T>(topicName);
     sub(loc).SubscribeOn(s, exe, std::forward<TCallback>(callback));
     return s;
 }
@@ -403,9 +403,9 @@ inline void InvokeSubscriberCallback(Context& ctx, F&& f) noexcept
 template <class T, concepts::SupportedSubscriber<T> TCallback>
 void OpSub::DoOnMessage(const res::Subscriber<T>& ch, TCallback callback, ibmw::executor::ExecutorHandle exe)
 {
-    auto& transport_ctx = ctx_.GetTransportResource(ch, loc_);
-    auto& sub_fn = std::any_cast<typename Context::SubscribeFunction<T>&>(transport_ctx.sub_f);
-    const bool ok = sub_fn(transport_ctx.sub, StandardizeSubscriber<T>(std::move(callback)), std::move(exe));
+    auto& transportCtx = ctx_.GetTransportResource(ch, loc_);
+    auto& subFn = std::any_cast<typename Context::SubscribeFunction<T>&>(transportCtx.sub_f);
+    const bool ok = subFn(transportCtx.sub, StandardizeSubscriber<T>(std::move(callback)), std::move(exe));
     MW_ASSERT_LOC(loc_, ok, "Subscribe [{}] failed.", ch.GetName());
 }
 
@@ -421,65 +421,64 @@ Context::SubscribeFunction<T> OpSub::CreateSubscribeFunction()
 template <class T, class F>
 bool OpSub::RawOnMessage(ibmw::transport::ReceiverRef subscriber, ibmw::executor::ExecutorHandle exe, F&& callback)
 {
-    auto type_support = ibmw::GetMessageTypeSupport<T>();
+    auto typeSupport = ibmw::GetMessageTypeSupport<T>();
 
-    auto cb_ptr = std::make_shared<typename Context::TransportCallback<T>>(std::forward<F>(callback));
+    auto cbPtr = std::make_shared<typename Context::TransportCallback<T>>(std::forward<F>(callback));
     auto ctx = details::GetCurrentContext();
 
     if (!exe) {
-        return subscriber.OnMessage(
-            type_support, [cb_ptr, ctx_ptr = ctx->shared_from_this()](
-                              const ibmw_transport_context_base_t* chn_ctx_ptr, const void* msg_ptr,
-                              ibmw_function_base_t* release_callback_base) mutable {
-                transport::SubscriberReleaseCallback release_callback(release_callback_base);
+        return subscriber.OnMessage(typeSupport, [cbPtr, ctxPtr = ctx->shared_from_this()](
+                                                     const ibmw_transport_context_base_t* chnCtxPtr, const void* msgPtr,
+                                                     ibmw_function_base_t* releaseCallbackBase) mutable {
+            transport::SubscriberReleaseCallback releaseCallback(releaseCallbackBase);
 
-                // Save and restore the caller's thread-local context around
-                // inline dispatch so we don't clobber the publisher's context
-                // (on every exit path, including a throwing user callback).
-                details::ScopedThreadContextRestore restore_ctx;
-                ctx_ptr->LetMe();
+            // Save and restore the caller's thread-local context around
+            // inline dispatch so we don't clobber the publisher's context
+            // (on every exit path, including a throwing user callback).
+            details::ScopedThreadContextRestore restoreCtx;
+            ctxPtr->LetMe();
 
-                if (!ctx_ptr->Running() || ctx_ptr->GetSubState() != context::TransportState::kOn) [[unlikely]] {
-                    ctx_ptr->log().Trace("Subscriber is not ready.");
-                    if (release_callback) {
-                        release_callback();
-                    }
-                    return;
+            if (!ctxPtr->Running() || ctxPtr->GetSubState() != context::TransportState::kOn) [[unlikely]] {
+                ctxPtr->log().Trace("Subscriber is not ready.");
+                if (releaseCallback) {
+                    releaseCallback();
                 }
-                details::InvokeSubscriberCallback(*ctx_ptr, [&] {
-                    (*cb_ptr)(ibmw::transport::ContextRef(chn_ctx_ptr),
-                              std::shared_ptr<const T>(
-                                  static_cast<const T*>(msg_ptr),
-                                  [release_callback{std::move(release_callback)}](const T*) { release_callback(); }));
-                });
+                return;
+            }
+            details::InvokeSubscriberCallback(*ctxPtr, [&] {
+                (*cbPtr)(ibmw::transport::ContextRef(chnCtxPtr),
+                         std::shared_ptr<const T>(
+                             static_cast<const T*>(msgPtr),
+                             [releaseCallback{std::move(releaseCallback)}](const T*) { releaseCallback(); }));
             });
+        });
     }
 
     return subscriber.OnMessage(
-        type_support, [ctx_ptr = ctx->shared_from_this(), exeref = std::move(exe), cb_ptr = std::move(cb_ptr)](
-                          const ibmw_transport_context_base_t* chn_ctx_ptr, const void* msg_ptr,
-                          ibmw_function_base_t* release_callback_base) mutable {
+        typeSupport, [ctxPtr = ctx->shared_from_this(), exeref = std::move(exe), cbPtr = std::move(cbPtr)](
+                         const ibmw_transport_context_base_t* chnCtxPtr, const void* msgPtr,
+                         ibmw_function_base_t* releaseCallbackBase) mutable {
             // Take ownership of the driver buffer first so the early return below releases it.
-            transport::SubscriberReleaseCallback release_callback(release_callback_base);
-            if (!ctx_ptr->Running() || ctx_ptr->GetSubState() != context::TransportState::kOn) [[unlikely]] {
-                ctx_ptr->log().Trace("Subscriber is not ready.");
-                if (release_callback) {
-                    release_callback();
+            transport::SubscriberReleaseCallback releaseCallback(releaseCallbackBase);
+            if (!ctxPtr->Running() || ctxPtr->GetSubState() != context::TransportState::kOn) [[unlikely]] {
+                ctxPtr->log().Trace("Subscriber is not ready.");
+                if (releaseCallback) {
+                    releaseCallback();
                 }
                 return;
             }
 
             auto msg = std::shared_ptr<const T>(
-                static_cast<const T*>(msg_ptr),
-                [release_callback{std::move(release_callback)}](const T*) { release_callback(); });
-            exeref.Dispatch([cb_ptr, ctx_ptr, chn_ctx_ptr, msg = std::move(msg)]() mutable {
-                ctx_ptr->LetMe();
-                if (!ctx_ptr->Running() || ctx_ptr->GetSubState() != context::TransportState::kOn) [[unlikely]] {
-                    ctx_ptr->log().Trace("Subscriber is not ready.");
+                static_cast<const T*>(msgPtr),
+                [releaseCallback{std::move(releaseCallback)}](const T*) { releaseCallback(); });
+            exeref.Dispatch([cbPtr, ctxPtr, chnCtxPtr, msg = std::move(msg)]() mutable {
+                ctxPtr->LetMe();
+                if (!ctxPtr->Running() || ctxPtr->GetSubState() != context::TransportState::kOn) [[unlikely]] {
+                    ctxPtr->log().Trace("Subscriber is not ready.");
                     return;
                 }
                 details::InvokeSubscriberCallback(
-                    *ctx_ptr, [&] { (*cb_ptr)(ibmw::transport::ContextRef(chn_ctx_ptr), std::move(msg)); });
+                    *ctxPtr, [&] { (*cbPtr)(ibmw::transport::ContextRef(chnCtxPtr), std::move(msg)); });
             });
         });
 }
@@ -511,10 +510,10 @@ auto OpSub::StandardizeSubscriber(F&& cb)
 template <class... Args>
 inline void OpLog::Log(std::uint32_t level, fmt::format_string<Args...> fmt, Args&&... args)
 {
-    const auto& cur_lgr = ctx_.GetLogger();
-    if (level >= cur_lgr.GetLogLevel()) {
-        std::string log_str = ::ibmw_fmt::format(fmt, std::forward<Args>(args)...);
-        cur_lgr.Log(level, loc_.line(), loc_.file_name(), loc_.function_name(), log_str.c_str(), log_str.size());
+    const auto& curLgr = ctx_.GetLogger();
+    if (level >= curLgr.GetLogLevel()) {
+        std::string logStr = ::ibmw_fmt::format(fmt, std::forward<Args>(args)...);
+        curLgr.Log(level, loc_.line(), loc_.file_name(), loc_.function_name(), logStr.c_str(), logStr.size());
     }
 }
 
@@ -525,29 +524,29 @@ inline OpLog Log(ibmw::common::util::SourceLocation loc = ibmw::common::util::So
 
 // Context CreateClient for service client class
 template <class TServiceClient>
-inline TServiceClient Context::CreateClient(std::string_view service_name, ibmw::common::util::SourceLocation loc)
+inline TServiceClient Context::CreateClient(std::string_view serviceName, ibmw::common::util::SourceLocation loc)
 {
     TServiceClient client;
-    client.Init(shared_from_this(), std::string(service_name));
+    client.Init(shared_from_this(), std::string(serviceName));
     return client;
 }
 
 template <class Q, class P, concepts::RawClient<Q, P> TClient>
-res::Client<Q, P> OpCli::Init(std::string_view service_name, TClient&& client)
+res::Client<Q, P> OpCli::Init(std::string_view serviceName, TClient&& client)
 {
-    RpcResource rpc_ctx;
+    RpcResource rpcCtx;
 
-    rpc_ctx.call_f = Context::Client<Q, P>(
+    rpcCtx.call_f = Context::Client<Q, P>(
         [client = std::move(client)](ibmw::rpc::ContextRef ctx, const Q& q, P& p) -> ibmw::co::Task<ibmw::rpc::Status> {
             co_return co_await client(ctx, q, p);
         });
 
-    rpc_ctx.func_name = std::string(service_name);
+    rpcCtx.func_name = std::string(serviceName);
 
-    const size_t idx = ctx_.rpc_resources_.emplace_back(std::move(rpc_ctx));
+    const size_t idx = ctx_.rpc_resources_.emplace_back(std::move(rpcCtx));
 
     res::Client<Q, P> res;
-    res.name_ = std::string(service_name);
+    res.name_ = std::string(serviceName);
     res.idx_ = idx;
     res.context_id_ = ctx_.id_;
 
@@ -564,32 +563,32 @@ template <class Q, class P>
 co::Task<ibmw::rpc::Status> OpCli::Call(const res::Service<Q, P>& srv, ibmw::rpc::ContextRef ctx, const Q& q, P& p)
 {
     details::GetCurrentContext(loc_)->LetMe();
-    auto& rpc_ctx = ctx_.GetRpcResource(srv, loc_);
+    auto& rpcCtx = ctx_.GetRpcResource(srv, loc_);
     co_return co_await std::any_cast<
-        std::function<ibmw::co::Task<ibmw::rpc::Status>(ibmw::rpc::ContextRef, const Q&, P&)>&>(rpc_ctx.call_f)(ctx, q,
-                                                                                                                p);
+        std::function<ibmw::co::Task<ibmw::rpc::Status>(ibmw::rpc::ContextRef, const Q&, P&)>&>(rpcCtx.call_f)(ctx, q,
+                                                                                                               p);
 }
 
 template <class TServiceServer>
-std::shared_ptr<TServiceServer> Context::CreateServer(std::string_view service_name,
+std::shared_ptr<TServiceServer> Context::CreateServer(std::string_view serviceName,
                                                       ibmw::common::util::SourceLocation loc)
 {
     auto server = std::make_shared<TServiceServer>();
-    server->Init(shared_from_this(), std::string(service_name));
+    server->Init(shared_from_this(), std::string(serviceName));
     return server;
 }
 
 // OpSrv::Init implementation
 template <class Q, class P>
-res::Service<Q, P> OpSrv::Init(std::string_view service_name)
+res::Service<Q, P> OpSrv::Init(std::string_view serviceName)
 {
-    RpcResource rpc_ctx;
-    rpc_ctx.func_name = std::string(service_name);
+    RpcResource rpcCtx;
+    rpcCtx.func_name = std::string(serviceName);
 
-    const size_t idx = ctx_.rpc_resources_.emplace_back(std::move(rpc_ctx));
+    const size_t idx = ctx_.rpc_resources_.emplace_back(std::move(rpcCtx));
 
     res::Service<Q, P> res;
-    res.name_ = std::string(service_name);
+    res.name_ = std::string(serviceName);
     res.idx_ = idx;
     res.context_id_ = ctx_.id_;
 
@@ -600,15 +599,15 @@ res::Service<Q, P> OpSrv::Init(std::string_view service_name)
 template <class Q, class P, concepts::SupportedServer<Q, P> TServer>
 void OpSrv::ServeInline(const res::Service<Q, P>& srv, TServer server)
 {
-    auto& rpc_ctx = ctx_.GetRpcResource(srv, loc_);
+    auto& rpcCtx = ctx_.GetRpcResource(srv, loc_);
 
-    auto standardized_server = StandardizeServer<Q, P, TServer>(std::move(server));
-    rpc_ctx.serve_f = Context::Server<Q, P>(
-        [server_func = std::move(standardized_server), ctx_ptr = ctx_.weak_from_this()](
-            ibmw::rpc::ContextRef rpc_ctx, const Q& q, P& p) -> ibmw::co::Task<ibmw::rpc::Status> {
-            if (auto ctx = ctx_ptr.lock()) {
+    auto standardizedServer = StandardizeServer<Q, P, TServer>(std::move(server));
+    rpcCtx.serve_f =
+        Context::Server<Q, P>([serverFunc = std::move(standardizedServer), ctxPtr = ctx_.weak_from_this()](
+                                  ibmw::rpc::ContextRef rpcCtx, const Q& q, P& p) -> ibmw::co::Task<ibmw::rpc::Status> {
+            if (auto ctx = ctxPtr.lock()) {
                 ctx->LetMe();
-                co_return co_await server_func(rpc_ctx, q, p);
+                co_return co_await serverFunc(rpcCtx, q, p);
             }
             co_return ibmw::rpc::Status(IBMW_RPC_STATUS_SVR_NOT_READY);
         });
@@ -618,17 +617,17 @@ void OpSrv::ServeInline(const res::Service<Q, P>& srv, TServer server)
 template <class Q, class P, concepts::SupportedServer<Q, P> TServer>
 void OpSrv::ServeOn(const res::Service<Q, P>& srv, ibmw::executor::ExecutorHandle exe, TServer server)
 {
-    auto& rpc_ctx = ctx_.GetRpcResource(srv, loc_);
+    auto& rpcCtx = ctx_.GetRpcResource(srv, loc_);
 
-    auto standardized_server = StandardizeServer<Q, P, TServer>(std::move(server));
-    auto ctx_ptr = ctx_.shared_from_this();
+    auto standardizedServer = StandardizeServer<Q, P, TServer>(std::move(server));
+    auto ctxPtr = ctx_.shared_from_this();
 
-    rpc_ctx.serve_f =
-        Context::Server<Q, P>([server_func = std::move(standardized_server), exe = std::move(exe), ctx_ptr](
+    rpcCtx.serve_f =
+        Context::Server<Q, P>([serverFunc = std::move(standardizedServer), exe = std::move(exe), ctxPtr](
                                   ibmw::rpc::ContextRef ctx, const Q& q, P& p) -> ibmw::co::Task<ibmw::rpc::Status> {
             co_await ibmw::co::Schedule(ibmw::co::IbmwExecutor(exe));
-            ctx_ptr->LetMe();
-            co_return co_await server_func(ctx, q, p);
+            ctxPtr->LetMe();
+            co_return co_await serverFunc(ctx, q, p);
         });
 }
 
@@ -638,9 +637,9 @@ ibmw::co::Task<ibmw::rpc::Status> OpSrv::Serving(const res::Service<Q, P>& srv, 
                                                  P& p)
 {
     details::GetCurrentContext(loc_)->LetMe();
-    auto& rpc_ctx = ctx_.GetRpcResource(srv, loc_);
+    auto& rpcCtx = ctx_.GetRpcResource(srv, loc_);
 
-    if (!rpc_ctx.serve_f.has_value()) {
+    if (!rpcCtx.serve_f.has_value()) {
         co_return ibmw::rpc::Status(IBMW_RPC_STATUS_SVR_NOT_IMPLEMENTED);
     }
 
@@ -649,7 +648,7 @@ ibmw::co::Task<ibmw::rpc::Status> OpSrv::Serving(const res::Service<Q, P>& srv, 
         co_return ibmw::rpc::Status(IBMW_RPC_STATUS_SVR_NOT_READY);
     }
 
-    co_return co_await std::any_cast<Context::Server<Q, P>&>(rpc_ctx.serve_f)(ctx, q, p);
+    co_return co_await std::any_cast<Context::Server<Q, P>&>(rpcCtx.serve_f)(ctx, q, p);
 }
 
 // OpSrv::StandardizeServer implementation
@@ -718,10 +717,10 @@ inline void Publisher<T>::Send(const T& msg, ibmw::common::util::SourceLocation 
 }
 
 template <class T>
-inline void Publisher<T>::Send(ibmw::transport::ContextRef ch_ctx, const T& msg,
+inline void Publisher<T>::Send(ibmw::transport::ContextRef chCtx, const T& msg,
                                ibmw::common::util::SourceLocation loc) const
 {
-    ibmw::context::details::GetCurrentContext(loc)->pub().Send(*this, ch_ctx, msg);
+    ibmw::context::details::GetCurrentContext(loc)->pub().Send(*this, chCtx, msg);
 }
 
 template <class T>
@@ -752,11 +751,11 @@ template <class Q, class P>
 inline co::Task<ibmw::rpc::Status> Client<Q, P>::Call(ibmw::rpc::ContextRef ctx, const Q& q, P& p,
                                                       ibmw::common::util::SourceLocation loc) const
 {
-    auto ctx_ptr = ibmw::context::details::GetCurrentContext(loc);
-    if (ctx_ptr->GetCliState() != context::RpcState::kOn) [[unlikely]] {
+    auto ctxPtr = ibmw::context::details::GetCurrentContext(loc);
+    if (ctxPtr->GetCliState() != context::RpcState::kOn) [[unlikely]] {
         co_return ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_NOT_READY);
     }
-    co_return co_await ctx_ptr->cli().Call(*this, ctx, q, p);
+    co_return co_await ctxPtr->cli().Call(*this, ctx, q, p);
 }
 
 // Implementation of Server methods
@@ -764,8 +763,8 @@ template <class Q, class P>
 template <typename TServer>
 inline void Server<Q, P>::ServeInline(TServer server, ibmw::common::util::SourceLocation loc) const
 {
-    auto ctx_ptr = ibmw::context::details::GetCurrentContext(loc);
-    ctx_ptr->srv(loc).ServeInline(*this, std::move(server));
+    auto ctxPtr = ibmw::context::details::GetCurrentContext(loc);
+    ctxPtr->srv(loc).ServeInline(*this, std::move(server));
 }
 
 template <class Q, class P>
@@ -773,8 +772,8 @@ template <typename TServer>
 inline void Server<Q, P>::ServeOn(const ibmw::executor::ExecutorHandle& exe, TServer server,
                                   ibmw::common::util::SourceLocation loc) const
 {
-    auto ctx_ptr = ibmw::context::details::GetCurrentContext(loc);
-    ctx_ptr->srv(loc).ServeOn(*this, exe, std::move(server));
+    auto ctxPtr = ibmw::context::details::GetCurrentContext(loc);
+    ctxPtr->srv(loc).ServeOn(*this, exe, std::move(server));
 }
 
 } // namespace ibmw::context::res

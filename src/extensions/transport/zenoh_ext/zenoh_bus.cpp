@@ -48,15 +48,15 @@ ZenohBus::ZenohBus()
     z_publisher_put_options_default(&z_pub_options_);
 }
 
-void ZenohBus::Initialize(const std::string& native_cfg_path, size_t shm_pool_size)
+void ZenohBus::Initialize(const std::string& nativeCfgPath, size_t shmPoolSize)
 {
     if (initialized_) {
         throw std::logic_error("Zenoh bus is already initialized.");
     }
-    if (!native_cfg_path.empty()) {
-        if (zc_config_from_file(&z_config_, native_cfg_path.c_str()) != Z_OK) {
-            MW_ERROR("Unable to load configuration file: {}", native_cfg_path);
-            throw std::runtime_error("Unable to load Zenoh configuration: " + native_cfg_path);
+    if (!nativeCfgPath.empty()) {
+        if (zc_config_from_file(&z_config_, nativeCfgPath.c_str()) != Z_OK) {
+            MW_ERROR("Unable to load configuration file: {}", nativeCfgPath);
+            throw std::runtime_error("Unable to load Zenoh configuration: " + nativeCfgPath);
         }
         PrintZenohCgf(z_config_);
     } else {
@@ -68,7 +68,7 @@ void ZenohBus::Initialize(const std::string& native_cfg_path, size_t shm_pool_si
         throw std::runtime_error("Unable to open Zenoh session.");
     }
 
-    shm_pool_size_ = shm_pool_size;
+    shm_pool_size_ = shmPoolSize;
     initialized_ = true;
 }
 
@@ -80,12 +80,12 @@ bool ZenohBus::InCallback() noexcept
 std::string ZenohBus::PrettyConfig(const z_loaned_string_t* text)
 {
     const char* begin = z_string_data(text);
-    Json::Value json_data;
+    Json::Value jsonData;
     std::unique_ptr<Json::CharReader> reader(Json::CharReaderBuilder().newCharReader());
-    reader->parse(begin, begin + z_string_len(text), &json_data, nullptr);
-    Json::StreamWriterBuilder writer_builder;
-    writer_builder["indentation"] = "    ";
-    return Json::writeString(writer_builder, json_data);
+    reader->parse(begin, begin + z_string_len(text), &jsonData, nullptr);
+    Json::StreamWriterBuilder writerBuilder;
+    writerBuilder["indentation"] = "    ";
+    return Json::writeString(writerBuilder, jsonData);
 }
 
 void ZenohBus::Shutdown()
@@ -127,7 +127,7 @@ void ZenohBus::Freeze() noexcept
     frozen_.store(true);
 }
 
-bool ZenohBus::RegisterPublisher(const std::string& keyexpr, bool shm_enabled)
+bool ZenohBus::RegisterPublisher(const std::string& keyexpr, bool shmEnabled)
 {
     if (!initialized_) {
         return false;
@@ -145,17 +145,17 @@ bool ZenohBus::RegisterPublisher(const std::string& keyexpr, bool shm_enabled)
         return false;
     }
 
-    z_owned_publisher_t z_pub;
-    if (z_declare_publisher(z_loan(z_session_), &z_pub, z_loan(key), nullptr) < 0) {
+    z_owned_publisher_t zPub;
+    if (z_declare_publisher(z_loan(z_session_), &zPub, z_loan(key), nullptr) < 0) {
         MW_ERROR("Unable to declare Publisher!");
         return false;
     }
 
-    z_pub_catalog_.emplace(keyexpr, std::make_shared<ZenohPubCtx>(ZenohPubCtx{z_pub, shm_enabled}));
+    z_pub_catalog_.emplace(keyexpr, std::make_shared<ZenohPubCtx>(ZenohPubCtx{zPub, shmEnabled}));
     MW_TRACE("Publisher with keyexpr: {} registered successfully.", keyexpr.c_str());
 
     // Create shared memory provider
-    if (!shm_initialized_.load() && shm_enabled) {
+    if (!shm_initialized_.load() && shmEnabled) {
         z_memory_layout_new(&shm_layout_, shm_pool_size_, alignment_);
         z_posix_shm_provider_new(&shm_provider_, z_loan(shm_layout_));
         shm_initialized_.store(true);
@@ -202,11 +202,11 @@ bool ZenohBus::RegisterSubscriber(const std::string& keyexpr, MsgHandleFunc hand
     if (z_view_keyexpr_from_str(&key, keyexpr.c_str()) < 0) {
         return false;
     }
-    z_owned_closure_sample_t z_callback;
+    z_owned_closure_sample_t zCallback;
     auto* callback = new SubscriberCallback{.handle = std::move(handle), .released = {}};
     std::future<void> released = callback->released.get_future();
     z_closure(
-        &z_callback,
+        &zCallback,
         [](z_loaned_sample_t* sample, void* arg) {
             const bool outer = std::exchange(in_bus_callback, true); // local puts nest callbacks
             static_cast<SubscriberCallback*>(arg)->handle(sample);
@@ -221,15 +221,15 @@ bool ZenohBus::RegisterSubscriber(const std::string& keyexpr, MsgHandleFunc hand
         },
         callback);
 
-    z_owned_subscriber_t z_sub;
+    z_owned_subscriber_t zSub;
 
     // On failure zenoh still owns the closure and drops it, which deletes the callback.
-    if (z_declare_subscriber(z_loan(z_session_), &z_sub, z_loan(key), z_move(z_callback), nullptr) < 0) {
+    if (z_declare_subscriber(z_loan(z_session_), &zSub, z_loan(key), z_move(zCallback), nullptr) < 0) {
         MW_ERROR("Unable to declare Subscriber!");
         return false;
     }
 
-    z_sub_catalog_.emplace(keyexpr, ZenohSubCtx{z_sub, std::move(released)});
+    z_sub_catalog_.emplace(keyexpr, ZenohSubCtx{zSub, std::move(released)});
 
     MW_TRACE("Subscriber with keyexpr: {} registered successfully.", keyexpr.c_str());
     return true;
@@ -271,12 +271,12 @@ void ZenohBus::RecordDiscoveryEndpoint(ibmw::discovery::EndpointRole role, std::
     discovery_.Record(role, std::move(topic), std::move(type), std::move(key));
 }
 
-void ZenohBus::StartDiscovery(const std::string& limit_domain)
+void ZenohBus::StartDiscovery(const std::string& limitDomain)
 {
     if (!initialized_) {
         throw std::logic_error("Zenoh bus is not initialized.");
     }
-    discovery_.Start(z_loan(z_session_), limit_domain);
+    discovery_.Start(z_loan(z_session_), limitDomain);
 }
 
 void ZenohBus::StopDiscovery() noexcept
@@ -285,23 +285,23 @@ void ZenohBus::StopDiscovery() noexcept
 }
 
 bool ZenohBus::RegisterRpcNode(const std::string& keyexpr, MsgHandleFunc handle, const std::string& role,
-                               bool shm_enabled)
+                               bool shmEnabled)
 {
-    std::string pub_keyexpr;
-    std::string sub_keyexpr;
+    std::string pubKeyexpr;
+    std::string subKeyexpr;
 
     if (role == "client") {
-        pub_keyexpr = "req/" + keyexpr;
-        sub_keyexpr = "rsp/" + keyexpr;
+        pubKeyexpr = "req/" + keyexpr;
+        subKeyexpr = "rsp/" + keyexpr;
     } else if (role == "server") {
-        pub_keyexpr = "rsp/" + keyexpr;
-        sub_keyexpr = "req/" + keyexpr;
+        pubKeyexpr = "rsp/" + keyexpr;
+        subKeyexpr = "req/" + keyexpr;
     } else {
         MW_ERROR("Invalid role: {}", role);
         return false;
     }
 
-    if (!RegisterPublisher(pub_keyexpr, shm_enabled)) {
+    if (!RegisterPublisher(pubKeyexpr, shmEnabled)) {
         MW_ERROR("Unable to register the publisher of {} {}.", role, keyexpr);
         return false;
     }
@@ -309,35 +309,34 @@ bool ZenohBus::RegisterRpcNode(const std::string& keyexpr, MsgHandleFunc handle,
     // all clients of the function. Requests go to the first server only.
     {
         std::lock_guard lock(z_catalog_mutex_);
-        if (z_sub_catalog_.contains(sub_keyexpr)) {
+        if (z_sub_catalog_.contains(subKeyexpr)) {
             if (role == "server") {
                 MW_WARN("Server {} is registered again; zenoh requests keep going to the first one.", keyexpr);
             }
             return true;
         }
     }
-    if (!RegisterSubscriber(sub_keyexpr, std::move(handle))) {
+    if (!RegisterSubscriber(subKeyexpr, std::move(handle))) {
         MW_ERROR("Unable to register the subscriber of {} {}.", role, keyexpr);
         return false;
     }
     MW_INFO("{} with keyexpr: {} ,role: {} , shm_enabled: {}  is registered successfully.", role, keyexpr.c_str(), role,
-            shm_enabled);
+            shmEnabled);
     return true;
 }
 
-void ZenohBus::Send(const std::string& topic, char* serialized_data_ptr, uint64_t serialized_data_len)
+void ZenohBus::Send(const std::string& topic, char* serializedDataPtr, uint64_t serializedDataLen)
 {
-    auto z_pub_iter = z_pub_catalog_.find(topic);
-    if (z_pub_iter == z_pub_catalog_.end()) [[unlikely]] {
+    auto zPubIter = z_pub_catalog_.find(topic);
+    if (zPubIter == z_pub_catalog_.end()) [[unlikely]] {
         MW_ERROR("Url: {} is not registered!", topic);
         return;
     }
 
-    z_owned_bytes_t z_payload;
+    z_owned_bytes_t zPayload;
 
-    z_bytes_from_buf(&z_payload, reinterpret_cast<uint8_t*>(serialized_data_ptr), serialized_data_len, nullptr,
-                     nullptr);
-    z_publisher_put(z_loan(z_pub_iter->second->z_pub), z_move(z_payload), &z_pub_options_);
+    z_bytes_from_buf(&zPayload, reinterpret_cast<uint8_t*>(serializedDataPtr), serializedDataLen, nullptr, nullptr);
+    z_publisher_put(z_loan(zPubIter->second->z_pub), z_move(zPayload), &z_pub_options_);
 }
 
 } // namespace ibmw::extensions::zenoh_extension

@@ -64,15 +64,15 @@ static_assert(static_cast<uint8_t>(LoanMode::kCtxMetaThenPayloadUnreported) ==
 
 class SenderAccess {
 public:
-    SenderAccess(std::string_view pkg_path, std::string_view module_name, std::string_view topic_name,
-                 ibmw::common::util::LoggerWrapper& logger, TransportDriverDispatcher& transport_driver_bus,
-                 const std::unordered_set<std::string>& passed_context_meta_keys)
-        : pkg_path_(pkg_path),
-          module_name_(module_name),
-          topic_name_(topic_name),
+    SenderAccess(std::string_view pkgPath, std::string_view moduleName, std::string_view topicName,
+                 ibmw::common::util::LoggerWrapper& logger, TransportDriverDispatcher& transportDriverBus,
+                 const std::unordered_set<std::string>& passedContextMetaKeys)
+        : pkg_path_(pkgPath),
+          module_name_(moduleName),
+          topic_name_(topicName),
           logger_(logger),
-          transport_driver_dispatcher_(transport_driver_bus),
-          passed_context_meta_keys_(passed_context_meta_keys),
+          transport_driver_dispatcher_(transportDriverBus),
+          passed_context_meta_keys_(passedContextMetaKeys),
           base_(GenBase(this))
     {}
     ~SenderAccess() = default;
@@ -93,11 +93,11 @@ private:
     void ReportAbiException(const char* entry) noexcept
     {
         abi_exception_count_.fetch_add(1, std::memory_order_relaxed);
-        const int64_t now_ms =
+        const int64_t nowMs =
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
                 .count();
         int64_t next = next_report_ms_.load(std::memory_order_relaxed);
-        if (now_ms < next || !next_report_ms_.compare_exchange_strong(next, now_ms + 1000, std::memory_order_relaxed)) {
+        if (nowMs < next || !next_report_ms_.compare_exchange_strong(next, nowMs + 1000, std::memory_order_relaxed)) {
             return;
         }
         try {
@@ -115,52 +115,52 @@ private:
         }
     }
 
-    bool RegisterSendType(const ibmw_type_support_base_t* msg_type_support)
+    bool RegisterSendType(const ibmw_type_support_base_t* msgTypeSupport)
     {
         return transport_driver_dispatcher_.RegisterSendType(
             RegisterSendTypeAccessInfoWrapper{.pkg_path = pkg_path_,
                                               .module_name = module_name_,
                                               .topic_name = topic_name_,
-                                              .msg_type_support = msg_type_support});
+                                              .msg_type_support = msgTypeSupport});
     }
 
-    void Send(ibmw_string_view_t msg_type, const ibmw_transport_context_base_t* ctx_ptr, const void* msg_ptr)
+    void Send(ibmw_string_view_t msgType, const ibmw_transport_context_base_t* ctxPtr, const void* msgPtr)
     {
         transport_driver_dispatcher_.Send(SendAccessInfoWrapper{.pkg_path = pkg_path_,
                                                                 .module_name = module_name_,
                                                                 .topic_name = topic_name_,
-                                                                .msg_type = msg_type,
-                                                                .ctx_ptr = ctx_ptr,
-                                                                .msg_ptr = msg_ptr});
+                                                                .msg_type = msgType,
+                                                                .ctx_ptr = ctxPtr,
+                                                                .msg_ptr = msgPtr});
     }
 
-    bool RegisterLoanedPodTopic(ibmw_string_view_t msg_type, size_t initial_size_hint, size_t alignment)
+    bool RegisterLoanedPodTopic(ibmw_string_view_t msgType, size_t initialSizeHint, size_t alignment)
     {
         return transport_driver_dispatcher_.RegisterLoanedPodTopic(
             RegisterLoanedPodAccessInfoWrapper{.pkg_path = pkg_path_,
                                                .module_name = module_name_,
                                                .topic_name = topic_name_,
-                                               .msg_type = msg_type,
-                                               .initial_size_hint = initial_size_hint,
+                                               .msg_type = msgType,
+                                               .initial_size_hint = initialSizeHint,
                                                .alignment = alignment});
     }
 
-    void MergeSubscribeContextToPublishContext(const ibmw_transport_context_base_t* subscribe_ctx_ptr,
-                                               const ibmw_transport_context_base_t* publish_ctx_ptr)
+    void MergeSubscribeContextToPublishContext(const ibmw_transport_context_base_t* subscribeCtxPtr,
+                                               const ibmw_transport_context_base_t* publishCtxPtr)
     {
-        ibmw::transport::ContextRef subscribe_ctx_ref(subscribe_ctx_ptr);
-        ibmw::transport::ContextRef publish_ctx_ref(publish_ctx_ptr);
+        ibmw::transport::ContextRef subscribeCtxRef(subscribeCtxPtr);
+        ibmw::transport::ContextRef publishCtxRef(publishCtxPtr);
 
-        if (subscribe_ctx_ref.GetType() != ibmw_transport_context_type_t::IBMW_TRANSPORT_SUBSCRIBER_CONTEXT ||
-            publish_ctx_ref.GetType() != ibmw_transport_context_type_t::IBMW_TRANSPORT_PUBLISHER_CONTEXT) [[unlikely]] {
+        if (subscribeCtxRef.GetType() != ibmw_transport_context_type_t::IBMW_TRANSPORT_SUBSCRIBER_CONTEXT ||
+            publishCtxRef.GetType() != ibmw_transport_context_type_t::IBMW_TRANSPORT_PUBLISHER_CONTEXT) [[unlikely]] {
             MW_WARN("Invalid context type!");
             return;
         }
 
         for (const auto& key : passed_context_meta_keys_) {
-            auto val = subscribe_ctx_ref.GetMetaValue(key);
+            auto val = subscribeCtxRef.GetMetaValue(key);
             if (!val.empty()) {
-                publish_ctx_ref.SetMetaValue(key, val);
+                publishCtxRef.SetMetaValue(key, val);
             }
         }
     }
@@ -170,16 +170,16 @@ private:
     // forward to the dispatcher. The handle is reinterpret_cast across
     // the boundary; static_asserts at the top of this header guarantee
     // layout equivalence.
-    void Loan(ibmw_string_view_t msg_type, size_t requested_size, ibmw_loan_mode_t mode,
-              ibmw_loaned_sample_handle_t* out_handle)
+    void Loan(ibmw_string_view_t msgType, size_t requestedSize, ibmw_loan_mode_t mode,
+              ibmw_loaned_sample_handle_t* outHandle)
     {
         auto handle = transport_driver_dispatcher_.Loan(LoanAccessInfoWrapper{.pkg_path = pkg_path_,
                                                                               .module_name = module_name_,
                                                                               .topic_name = topic_name_,
-                                                                              .msg_type = msg_type,
-                                                                              .requested_size = requested_size,
+                                                                              .msg_type = msgType,
+                                                                              .requested_size = requestedSize,
                                                                               .mode = static_cast<LoanMode>(mode)});
-        *reinterpret_cast<LoanedSampleHandle*>(out_handle) = handle;
+        *reinterpret_cast<LoanedSampleHandle*>(outHandle) = handle;
     }
 
     void PublishLoaned(ibmw_loaned_sample_handle_t* handle)
@@ -196,25 +196,25 @@ private:
     {
         return ibmw_transport_sender_base_t{
             .struct_size = sizeof(ibmw_transport_sender_base_t),
-            .register_send_type = [](void* ctx, const ibmw_type_support_base_t* msg_type_support) -> bool {
+            .register_send_type = [](void* ctx, const ibmw_type_support_base_t* msgTypeSupport) -> bool {
                 if (ctx == nullptr) {
                     return false;
                 }
                 try {
-                    return static_cast<SenderAccess*>(ctx)->RegisterSendType(msg_type_support);
+                    return static_cast<SenderAccess*>(ctx)->RegisterSendType(msgTypeSupport);
                 } catch (...) {
                     static_cast<SenderAccess*>(ctx)->ReportAbiException("register_send_type");
                     return false;
                 }
             },
             .send =
-                [](void* ctx, ibmw_string_view_t msg_type, const ibmw_transport_context_base_t* ctx_ptr,
-                   const void* msg_ptr) {
+                [](void* ctx, ibmw_string_view_t msgType, const ibmw_transport_context_base_t* ctxPtr,
+                   const void* msgPtr) {
                     if (ctx == nullptr) {
                         return;
                     }
                     try {
-                        static_cast<SenderAccess*>(ctx)->Send(msg_type, ctx_ptr, msg_ptr);
+                        static_cast<SenderAccess*>(ctx)->Send(msgType, ctxPtr, msgPtr);
                     } catch (...) {
                         static_cast<SenderAccess*>(ctx)->ReportAbiException("send");
                     }
@@ -231,32 +231,32 @@ private:
                 }
             },
             .merge_subscribe_context_to_publish_context =
-                [](void* ctx,                                              //
-                   const ibmw_transport_context_base_t* subscribe_ctx_ptr, //
-                   const ibmw_transport_context_base_t* publish_ctx_ptr) { //
+                [](void* ctx,                                            //
+                   const ibmw_transport_context_base_t* subscribeCtxPtr, //
+                   const ibmw_transport_context_base_t* publishCtxPtr) { //
                     if (ctx == nullptr) {
                         return;
                     }
                     try {
-                        static_cast<SenderAccess*>(ctx)->MergeSubscribeContextToPublishContext(subscribe_ctx_ptr,
-                                                                                               publish_ctx_ptr);
+                        static_cast<SenderAccess*>(ctx)->MergeSubscribeContextToPublishContext(subscribeCtxPtr,
+                                                                                               publishCtxPtr);
                     } catch (...) {
                         static_cast<SenderAccess*>(ctx)->ReportAbiException(
                             "merge_subscribe_context_to_publish_context");
                     }
                 },
             .loan =
-                [](void* ctx, ibmw_string_view_t msg_type, size_t requested_size, ibmw_loan_mode_t mode,
-                   ibmw_loaned_sample_handle_t* out_handle) {
-                    if (out_handle == nullptr) {
+                [](void* ctx, ibmw_string_view_t msgType, size_t requestedSize, ibmw_loan_mode_t mode,
+                   ibmw_loaned_sample_handle_t* outHandle) {
+                    if (outHandle == nullptr) {
                         return;
                     }
-                    *out_handle = {};
+                    *outHandle = {};
                     if (ctx == nullptr) {
                         return;
                     }
                     try {
-                        static_cast<SenderAccess*>(ctx)->Loan(msg_type, requested_size, mode, out_handle);
+                        static_cast<SenderAccess*>(ctx)->Loan(msgType, requestedSize, mode, outHandle);
                     } catch (...) {
                         static_cast<SenderAccess*>(ctx)->ReportAbiException("loan");
                     }
@@ -284,14 +284,13 @@ private:
                     }
                 },
             .ctx = ctx,
-            .register_loaned_pod_topic = [](void* ctx, ibmw_string_view_t msg_type, size_t initial_size_hint,
+            .register_loaned_pod_topic = [](void* ctx, ibmw_string_view_t msgType, size_t initialSizeHint,
                                             size_t alignment) -> bool {
                 if (ctx == nullptr) {
                     return false;
                 }
                 try {
-                    return static_cast<SenderAccess*>(ctx)->RegisterLoanedPodTopic(msg_type, initial_size_hint,
-                                                                                   alignment);
+                    return static_cast<SenderAccess*>(ctx)->RegisterLoanedPodTopic(msgType, initialSizeHint, alignment);
                 } catch (...) {
                     static_cast<SenderAccess*>(ctx)->ReportAbiException("register_loaned_pod_topic");
                     return false;
@@ -318,12 +317,12 @@ private:
 
 class ReceiverAccess {
 public:
-    ReceiverAccess(std::string_view pkg_path, std::string_view module_name, std::string_view topic_name,
-                   TransportDriverDispatcher& transport_driver_bus)
-        : pkg_path_(pkg_path),
-          module_name_(module_name),
-          topic_name_(topic_name),
-          transport_driver_dispatcher_(transport_driver_bus),
+    ReceiverAccess(std::string_view pkgPath, std::string_view moduleName, std::string_view topicName,
+                   TransportDriverDispatcher& transportDriverBus)
+        : pkg_path_(pkgPath),
+          module_name_(moduleName),
+          topic_name_(topicName),
+          transport_driver_dispatcher_(transportDriverBus),
           base_(GenBase(this))
     {}
     ~ReceiverAccess() = default;
@@ -334,13 +333,13 @@ public:
     const ibmw_transport_receiver_base_t* NativeHandle() const { return &base_; }
 
 private:
-    bool OnMessage(const ibmw_type_support_base_t* msg_type_support, ibmw_function_base_t* callback)
+    bool OnMessage(const ibmw_type_support_base_t* msgTypeSupport, ibmw_function_base_t* callback)
     {
         return transport_driver_dispatcher_.OnMessage(
             MessageHandlerAccessInfoWrapper{.pkg_path = pkg_path_,
                                             .module_name = module_name_,
                                             .topic_name = topic_name_,
-                                            .msg_type_support = msg_type_support,
+                                            .msg_type_support = msgTypeSupport,
                                             .callback = callback});
     }
 
@@ -348,13 +347,13 @@ private:
     // SenderAccess loan dispatch; iterates drivers first-success-wins via
     // the dispatcher and returns false if no driver supports zero-copy
     // receive for this topic+type.
-    bool AttachLoaned(const ibmw_type_support_base_t* msg_type_support, ibmw_function_base_t* callback)
+    bool AttachLoaned(const ibmw_type_support_base_t* msgTypeSupport, ibmw_function_base_t* callback)
     {
         return transport_driver_dispatcher_.AttachLoaned(
             MessageHandlerAccessInfoWrapper{.pkg_path = pkg_path_,
                                             .module_name = module_name_,
                                             .topic_name = topic_name_,
-                                            .msg_type_support = msg_type_support,
+                                            .msg_type_support = msgTypeSupport,
                                             .callback = callback});
     }
 
@@ -377,10 +376,10 @@ private:
                         } catch (...) {
                         }
                     },
-                .close = [](void* ctx, uint64_t timeout_ms) -> bool {
+                .close = [](void* ctx, uint64_t timeoutMs) -> bool {
                     try {
                         return static_cast<SubscriptionBase*>(ctx)->subscription_->Close(
-                            std::chrono::milliseconds(timeout_ms));
+                            std::chrono::milliseconds(timeoutMs));
                     } catch (...) {
                         return false;
                     }
@@ -402,19 +401,19 @@ private:
         ibmw_loaned_subscription_base_t base_;
     };
 
-    bool AttachLoanedRetained(const ibmw_type_support_base_t* msg_type_support, ibmw_function_base_t* callback,
-                              ibmw_retained_loan_options_t options, ibmw_loaned_subscription_base_t** out_subscription)
+    bool AttachLoanedRetained(const ibmw_type_support_base_t* msgTypeSupport, ibmw_function_base_t* callback,
+                              ibmw_retained_loan_options_t options, ibmw_loaned_subscription_base_t** outSubscription)
     {
-        if (options.max_outstanding == 0 || out_subscription == nullptr) {
+        if (options.max_outstanding == 0 || outSubscription == nullptr) {
             return false;
         }
-        *out_subscription = nullptr;
+        *outSubscription = nullptr;
 
         auto subscription = transport_driver_dispatcher_.AttachLoanedRetained(
             MessageHandlerAccessInfoWrapper{.pkg_path = pkg_path_,
                                             .module_name = module_name_,
                                             .topic_name = topic_name_,
-                                            .msg_type_support = msg_type_support,
+                                            .msg_type_support = msgTypeSupport,
                                             .callback = callback},
             RetainedLoanOptions{options.max_outstanding});
         if (!subscription) {
@@ -422,7 +421,7 @@ private:
         }
 
         auto* base = new SubscriptionBase(std::move(subscription));
-        *out_subscription = base->NativeHandle();
+        *outSubscription = base->NativeHandle();
         return true;
     }
 
@@ -430,18 +429,18 @@ private:
     {
         return ibmw_transport_receiver_base_t{
             .struct_size = sizeof(ibmw_transport_receiver_base_t),
-            .on_message = [](void* ctx, const ibmw_type_support_base_t* msg_type_support,
+            .on_message = [](void* ctx, const ibmw_type_support_base_t* msgTypeSupport,
                              ibmw_function_base_t* callback) -> bool {
                 try {
-                    return static_cast<ReceiverAccess*>(ctx)->OnMessage(msg_type_support, callback);
+                    return static_cast<ReceiverAccess*>(ctx)->OnMessage(msgTypeSupport, callback);
                 } catch (...) {
                     return false;
                 }
             },
-            .attach_loaned = [](void* ctx, const ibmw_type_support_base_t* msg_type_support,
+            .attach_loaned = [](void* ctx, const ibmw_type_support_base_t* msgTypeSupport,
                                 ibmw_function_base_t* callback) -> bool {
                 try {
-                    return static_cast<ReceiverAccess*>(ctx)->AttachLoaned(msg_type_support, callback);
+                    return static_cast<ReceiverAccess*>(ctx)->AttachLoaned(msgTypeSupport, callback);
                 } catch (...) {
                     return false;
                 }
@@ -454,15 +453,15 @@ private:
                 }
             },
             .ctx = ctx,
-            .attach_loaned_retained = [](void* ctx, const ibmw_type_support_base_t* msg_type_support,
+            .attach_loaned_retained = [](void* ctx, const ibmw_type_support_base_t* msgTypeSupport,
                                          ibmw_function_base_t* callback, ibmw_retained_loan_options_t options,
-                                         ibmw_loaned_subscription_base_t** out_subscription) -> bool {
-                if (out_subscription != nullptr) {
-                    *out_subscription = nullptr;
+                                         ibmw_loaned_subscription_base_t** outSubscription) -> bool {
+                if (outSubscription != nullptr) {
+                    *outSubscription = nullptr;
                 }
                 try {
-                    return static_cast<ReceiverAccess*>(ctx)->AttachLoanedRetained(msg_type_support, callback, options,
-                                                                                   out_subscription);
+                    return static_cast<ReceiverAccess*>(ctx)->AttachLoanedRetained(msgTypeSupport, callback, options,
+                                                                                   outSubscription);
                 } catch (...) {
                     return false;
                 }
@@ -487,18 +486,18 @@ public:
     using ReceiverAccessMap = std::unordered_map<std::string, std::unique_ptr<ReceiverAccess>,
                                                  ibmw::common::util::StringHash, std::equal_to<>>;
 
-    TransportAccess(std::string_view pkg_path, std::string_view module_name, ibmw::common::util::LoggerWrapper& logger,
-                    TransportDriverDispatcher& transport_driver_bus,
-                    const std::unordered_set<std::string>& passed_context_meta_keys, std::atomic_bool& start_flag,
-                    SenderAccessMap& publisher_access_map, ReceiverAccessMap& subscriber_access_map)
-        : pkg_path_(pkg_path),
-          module_name_(module_name),
+    TransportAccess(std::string_view pkgPath, std::string_view moduleName, ibmw::common::util::LoggerWrapper& logger,
+                    TransportDriverDispatcher& transportDriverBus,
+                    const std::unordered_set<std::string>& passedContextMetaKeys, std::atomic_bool& startFlag,
+                    SenderAccessMap& publisherAccessMap, ReceiverAccessMap& subscriberAccessMap)
+        : pkg_path_(pkgPath),
+          module_name_(moduleName),
           logger_(logger),
-          transport_driver_dispatcher_(transport_driver_bus),
-          passed_context_meta_keys_(passed_context_meta_keys),
-          start_flag_(start_flag),
-          publisher_access_map_(publisher_access_map),
-          subscriber_access_map_(subscriber_access_map),
+          transport_driver_dispatcher_(transportDriverBus),
+          passed_context_meta_keys_(passedContextMetaKeys),
+          start_flag_(startFlag),
+          publisher_access_map_(publisherAccessMap),
+          subscriber_access_map_(subscriberAccessMap),
           base_(GenBase(this))
     {}
 
@@ -512,13 +511,13 @@ public:
     const ibmw::common::util::LoggerWrapper& GetLogger() const { return logger_; }
 
 private:
-    const ibmw_transport_sender_base_t* GetPublisher(ibmw_string_view_t input_topic)
+    const ibmw_transport_sender_base_t* GetPublisher(ibmw_string_view_t inputTopic)
     {
-        auto topic = ibmw::util::ToStdStringView(input_topic);
+        auto topic = ibmw::util::ToStdStringView(inputTopic);
 
-        auto find_itr = publisher_access_map_.find(topic);
-        if (find_itr != publisher_access_map_.end()) {
-            return find_itr->second->NativeHandle();
+        auto findItr = publisher_access_map_.find(topic);
+        if (findItr != publisher_access_map_.end()) {
+            return findItr->second->NativeHandle();
         }
 
         if (start_flag_.load()) {
@@ -526,20 +525,20 @@ private:
             return nullptr;
         }
 
-        auto emplace_ret = publisher_access_map_.emplace(
+        auto emplaceRet = publisher_access_map_.emplace(
             topic, std::make_unique<SenderAccess>(pkg_path_, module_name_, topic, logger_, transport_driver_dispatcher_,
                                                   passed_context_meta_keys_));
 
-        return emplace_ret.first->second->NativeHandle();
+        return emplaceRet.first->second->NativeHandle();
     }
 
-    const ibmw_transport_receiver_base_t* GetSubscriber(ibmw_string_view_t input_topic)
+    const ibmw_transport_receiver_base_t* GetSubscriber(ibmw_string_view_t inputTopic)
     {
-        auto topic = ibmw::util::ToStdStringView(input_topic);
+        auto topic = ibmw::util::ToStdStringView(inputTopic);
 
-        auto find_itr = subscriber_access_map_.find(topic);
-        if (find_itr != subscriber_access_map_.end()) {
-            return find_itr->second->NativeHandle();
+        auto findItr = subscriber_access_map_.find(topic);
+        if (findItr != subscriber_access_map_.end()) {
+            return findItr->second->NativeHandle();
         }
 
         if (start_flag_.load()) {
@@ -547,28 +546,28 @@ private:
             return nullptr;
         }
 
-        auto emplace_ret = subscriber_access_map_.emplace(
+        auto emplaceRet = subscriber_access_map_.emplace(
             topic, std::make_unique<ReceiverAccess>(pkg_path_, module_name_, topic, transport_driver_dispatcher_));
 
-        return emplace_ret.first->second->NativeHandle();
+        return emplaceRet.first->second->NativeHandle();
     }
 
-    void MergeSubscribeContextToPublishContext(const ibmw_transport_context_base_t* subscribe_ctx_ptr,
-                                               const ibmw_transport_context_base_t* publish_ctx_ptr)
+    void MergeSubscribeContextToPublishContext(const ibmw_transport_context_base_t* subscribeCtxPtr,
+                                               const ibmw_transport_context_base_t* publishCtxPtr)
     {
-        ibmw::transport::ContextRef subscribe_ctx_ref(subscribe_ctx_ptr);
-        ibmw::transport::ContextRef publish_ctx_ref(publish_ctx_ptr);
+        ibmw::transport::ContextRef subscribeCtxRef(subscribeCtxPtr);
+        ibmw::transport::ContextRef publishCtxRef(publishCtxPtr);
 
-        if (subscribe_ctx_ref.GetType() != ibmw_transport_context_type_t::IBMW_TRANSPORT_SUBSCRIBER_CONTEXT ||
-            publish_ctx_ref.GetType() != ibmw_transport_context_type_t::IBMW_TRANSPORT_PUBLISHER_CONTEXT) [[unlikely]] {
+        if (subscribeCtxRef.GetType() != ibmw_transport_context_type_t::IBMW_TRANSPORT_SUBSCRIBER_CONTEXT ||
+            publishCtxRef.GetType() != ibmw_transport_context_type_t::IBMW_TRANSPORT_PUBLISHER_CONTEXT) [[unlikely]] {
             MW_WARN("Invalid context type!");
             return;
         }
 
         for (const auto& key : passed_context_meta_keys_) {
-            auto val = subscribe_ctx_ref.GetMetaValue(key);
+            auto val = subscribeCtxRef.GetMetaValue(key);
             if (!val.empty()) {
-                publish_ctx_ref.SetMetaValue(key, val);
+                publishCtxRef.SetMetaValue(key, val);
             }
         }
     }
@@ -592,12 +591,12 @@ private:
                 }
             },
             .merge_subscribe_context_to_publish_context =
-                [](void* ctx,                                              //
-                   const ibmw_transport_context_base_t* subscribe_ctx_ptr, //
-                   const ibmw_transport_context_base_t* publish_ctx_ptr) { //
+                [](void* ctx,                                            //
+                   const ibmw_transport_context_base_t* subscribeCtxPtr, //
+                   const ibmw_transport_context_base_t* publishCtxPtr) { //
                     try {
-                        static_cast<TransportAccess*>(ctx)->MergeSubscribeContextToPublishContext(subscribe_ctx_ptr,
-                                                                                                  publish_ctx_ptr);
+                        static_cast<TransportAccess*>(ctx)->MergeSubscribeContextToPublishContext(subscribeCtxPtr,
+                                                                                                  publishCtxPtr);
                     } catch (...) {
                     }
                 },

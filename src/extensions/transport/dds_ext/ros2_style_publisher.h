@@ -36,9 +36,9 @@ namespace ibmw::extensions::dds_extension {
 template <typename MsgType>
 class Ros2StylePublisher {
 public:
-    Ros2StylePublisher(eprosima::fastdds::dds::DataWriter* writer, const std::string& topic_name, bool is_plain,
+    Ros2StylePublisher(eprosima::fastdds::dds::DataWriter* writer, const std::string& topicName, bool isPlain,
                        const ZeroCopyConfig& config = ZeroCopyConfig::Auto())
-        : writer_(writer), topic_name_(topic_name), is_plain_(is_plain), config_(config)
+        : writer_(writer), topic_name_(topicName), is_plain_(isPlain), config_(config)
     {}
 
     ~Ros2StylePublisher() = default;
@@ -54,7 +54,7 @@ public:
         return BorrowLoanedMessage<MsgType>(writer_, topic_name_, is_plain_, config_);
     }
 
-    bool publish(LoanedMessage<MsgType>&& loaned_msg) { return SendLoaned(std::move(loaned_msg)); }
+    bool publish(LoanedMessage<MsgType>&& loanedMsg) { return SendLoaned(std::move(loanedMsg)); }
 
     bool publish(const MsgType& msg)
     {

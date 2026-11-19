@@ -75,14 +75,14 @@ void SubscriberModule::OnPointMessage(const std::shared_ptr<const geometry_msgs:
     uint64_t count = ++point_count_;
 
     // Validate data is reasonable (no NaN, finite values)
-    bool data_ok = std::isfinite(msg->x) && std::isfinite(msg->y) && std::isfinite(msg->z);
+    bool dataOk = std::isfinite(msg->x) && std::isfinite(msg->y) && std::isfinite(msg->z);
 
     if (count % LOG_EVERY_NTH == 0 || count <= ALWAYS_LOGGED_COUNT) {
         MW_INFO("[RECV] Point[{}] x={:.2f}, y={:.2f}, z={:.2f}, valid={}, ptr={}", count, msg->x, msg->y, msg->z,
-                data_ok ? "YES" : "NO", static_cast<const void*>(msg.get()));
+                dataOk ? "YES" : "NO", static_cast<const void*>(msg.get()));
     }
 
-    if (!data_ok) {
+    if (!dataOk) {
         MW_ERROR("[RECV] Point[{}] contains invalid data!", count);
     }
 }
@@ -91,10 +91,10 @@ void SubscriberModule::OnStringMessage(const std::shared_ptr<const std_msgs::msg
 {
     uint64_t count = ++string_count_;
 
-    bool data_ok = !msg->data.empty();
+    bool dataOk = !msg->data.empty();
 
     if (count % LOG_EVERY_NTH == 0 || count <= ALWAYS_LOGGED_COUNT) {
-        MW_INFO("[RECV] String[{}] data=\"{}\", valid={}, ptr={}", count, msg->data, data_ok ? "YES" : "NO",
+        MW_INFO("[RECV] String[{}] data=\"{}\", valid={}, ptr={}", count, msg->data, dataOk ? "YES" : "NO",
                 static_cast<const void*>(msg.get()));
     }
 }

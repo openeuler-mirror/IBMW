@@ -116,7 +116,7 @@ std::optional<int> Rank(const std::string& value, std::initializer_list<const ch
     return {};
 }
 
-bool Fingerprint(const std::string& value, bool with_size)
+bool Fingerprint(const std::string& value, bool withSize)
 {
     if (value.size() < 31 || (value.substr(0, 3) != "f1:" && value.substr(0, 3) != "f2:")) {
         return false;
@@ -127,7 +127,7 @@ bool Fingerprint(const std::string& value, bool with_size)
             return false;
         }
     }
-    if (!with_size) {
+    if (!withSize) {
         return value.size() == 31;
     }
     if (value.size() < 33 || value[31] != ':') {
@@ -356,24 +356,24 @@ private:
     {
         const auto samples = Integer(Value(a_, "resource_limits.max_samples"));
         const auto instances = Integer(Value(a_, "resource_limits.max_instances"));
-        const auto per_instance = Integer(Value(a_, "resource_limits.max_samples_per_instance"));
+        const auto perInstance = Integer(Value(a_, "resource_limits.max_samples_per_instance"));
         if (!a_.contains("resource_limits.max_samples") && !a_.contains("resource_limits.max_instances") &&
             !a_.contains("resource_limits.max_samples_per_instance")) {
             return Add("resource_limits", Status::kSkipped,
                        "Resource limits are local and not advertised in endpoint discovery.");
         }
-        if (!samples || !instances || !per_instance) {
+        if (!samples || !instances || !perInstance) {
             return Add("resource_limits", Status::kUnknown, "Incomplete or malformed resource limits.");
         }
         const auto valid = [](int64_t value) { return value == -1 || (value > 0 && value <= INT32_MAX); };
-        bool ok = valid(*samples) && valid(*instances) && valid(*per_instance);
+        bool ok = valid(*samples) && valid(*instances) && valid(*perInstance);
         if (ok && Value(a_, "topic_kind") == "keyed" && *samples != -1) {
             // Fast DDS enforces the aggregate allocation bound for keyed endpoints only.
             // Each operand fits int32; their product safely fits int64.
-            ok &= *instances != -1 && *per_instance != -1 && *instances * *per_instance <= *samples;
+            ok &= *instances != -1 && *perInstance != -1 && *instances * *perInstance <= *samples;
         }
         if (history == "keep_last" && depth) {
-            ok &= *depth > 0 && (*per_instance == -1 || *depth <= *per_instance);
+            ok &= *depth > 0 && (*perInstance == -1 || *depth <= *perInstance);
         }
         Add("resource_limits", ok ? Status::kOk : Status::kWarning,
             ok ? "Local history/resource limits are consistent."
@@ -466,16 +466,16 @@ private:
                     }
                 }
             }
-            const bool needs_objects = Value(a_, "dds_profile") == "fastdds2" && !equal;
+            const bool needsObjects = Value(a_, "dds_profile") == "fastdds2" && !equal;
             Add("type_consistency",
-                !comparable || needs_objects ? Status::kUnknown
-                : equal                      ? Status::kOk
-                                             : Status::kWarning,
-                !comparable     ? "TypeObjects/identifiers were advertised but cannot be compared from this snapshot."
-                : needs_objects ? "Different identifiers require Fast DDS 2 TypeObject consistency checks; this "
-                                  "snapshot has only fingerprints."
-                : equal         ? "Advertised type identifiers agree (strict Fast DDS matching profile)."
-                                : "Advertised type identifiers differ under the strict Fast DDS matching profile.");
+                !comparable || needsObjects ? Status::kUnknown
+                : equal                     ? Status::kOk
+                                            : Status::kWarning,
+                !comparable    ? "TypeObjects/identifiers were advertised but cannot be compared from this snapshot."
+                : needsObjects ? "Different identifiers require Fast DDS 2 TypeObject consistency checks; this "
+                                 "snapshot has only fingerprints."
+                : equal        ? "Advertised type identifiers agree (strict Fast DDS matching profile)."
+                               : "Advertised type identifiers differ under the strict Fast DDS matching profile.");
         } else if ((a == "none" || a == "present") && (b == "none" || b == "present")) {
             const auto profile = Value(b_, "dds_profile");
             const auto force = Rank(Value(b_, "type_consistency.force_type_validation"), {"false", "true"});
@@ -512,7 +512,7 @@ private:
 };
 } // namespace
 
-std::vector<QosCheckResult> CheckQos(const discovery::DiscoverySnapshot& snapshot, bool include_hidden)
+std::vector<QosCheckResult> CheckQos(const discovery::DiscoverySnapshot& snapshot, bool includeHidden)
 {
     std::vector<QosCheckResult> results;
     for (const auto& source : snapshot.sources) {
@@ -527,7 +527,7 @@ std::vector<QosCheckResult> CheckQos(const discovery::DiscoverySnapshot& snapsho
         std::set<std::tuple<std::string, std::string, Role>> seen;
         for (size_t index = 0; index < snapshot.endpoints.size(); ++index) {
             const auto& endpoint = snapshot.endpoints[index];
-            if (endpoint.source != source.source || (endpoint.hidden && !include_hidden)) {
+            if (endpoint.source != source.source || (endpoint.hidden && !includeHidden)) {
                 continue;
             }
             if (!endpoint.endpoint_id.empty() &&

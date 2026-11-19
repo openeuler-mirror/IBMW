@@ -25,15 +25,14 @@ extern "C" const ibmw_type_support_package_v1_t* IbmwDynlibGetTypeSupportPackage
                                                         ibmw::json::GetJsonMessageTypeSupport<SumResponse>()};
     // Runtime Tap requires the schema exported by a normal generated type package.
     static const ibmw_schema_support_base_t* schemas[] = {ibmw::json::GetJsonMessageSchemaSupport<Message>()};
-    static const ibmw_schema_support_package_v1_t schema_package{
-        .abi_version = IBMW_SCHEMA_SUPPORT_ABI_VERSION_V1,
-        .struct_size = sizeof(ibmw_schema_support_package_v1_t),
-        .entry_count = 1,
-        .entries = schemas};
+    static const ibmw_schema_support_package_v1_t schemaPackage{.abi_version = IBMW_SCHEMA_SUPPORT_ABI_VERSION_V1,
+                                                                .struct_size = sizeof(ibmw_schema_support_package_v1_t),
+                                                                .entry_count = 1,
+                                                                .entries = schemas};
     static const ibmw_type_support_package_v1_t package{.abi_version = IBMW_TYPE_SUPPORT_PACKAGE_ABI_VERSION_V2,
                                                         .struct_size = sizeof(ibmw_type_support_package_v1_t),
                                                         .entry_count = 3,
                                                         .entries = entries,
-                                                        .schema_support = &schema_package};
+                                                        .schema_support = &schemaPackage};
     return &package;
 }

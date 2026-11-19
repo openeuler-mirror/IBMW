@@ -26,7 +26,7 @@ namespace ibmw::examples::cpp::record_smoke_test {
 
 class RecordSmokeModule final : public ibmw::Module {
 public:
-    RecordSmokeModule(std::string module_name, std::string message_kind);
+    RecordSmokeModule(std::string moduleName, std::string messageKind);
     ~RecordSmokeModule() override = default;
 
     ibmw::ModuleDescriptor Info() const override { return ibmw::ModuleDescriptor{.module_name = module_name_}; }
@@ -40,7 +40,7 @@ private:
     bool RegisterSubscriber(ibmw::transport::ReceiverRef subscriber, const std::string& topic);
     void PublishLoop();
     void Publish(ibmw::transport::SenderRef publisher, uint64_t sequence);
-    void PublishClock(uint64_t timestamp_ns);
+    void PublishClock(uint64_t timestampNs);
 
     const std::string module_name_;
     const std::string message_kind_;

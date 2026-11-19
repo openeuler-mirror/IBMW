@@ -36,22 +36,22 @@ TEST(RecordDiscoveryOptionsTest, DefaultAndExplicitRegistryUseTheSameSource)
     EXPECT_NO_THROW(defaults.Validate());
 
     const char* argv[] = {"--registry", "--registry-path", "/tmp/record-registry"};
-    RecordDiscoveryOptions explicit_registry;
+    RecordDiscoveryOptions explicitRegistry;
     for (int index = 0; index < 3; ++index) {
-        ASSERT_TRUE(explicit_registry.ParseArgument(index, 3, argv));
+        ASSERT_TRUE(explicitRegistry.ParseArgument(index, 3, argv));
     }
-    EXPECT_NO_THROW(explicit_registry.Validate());
-    EXPECT_EQ(explicit_registry.source.backend, defaults.source.backend);
-    EXPECT_EQ(explicit_registry.source.backend, DiscoveryBackend::kRegistry);
-    EXPECT_EQ(explicit_registry.source.registry_path, "/tmp/record-registry");
-    EXPECT_FALSE(explicit_registry.Network());
+    EXPECT_NO_THROW(explicitRegistry.Validate());
+    EXPECT_EQ(explicitRegistry.source.backend, defaults.source.backend);
+    EXPECT_EQ(explicitRegistry.source.backend, DiscoveryBackend::kRegistry);
+    EXPECT_EQ(explicitRegistry.source.registry_path, "/tmp/record-registry");
+    EXPECT_FALSE(explicitRegistry.Network());
 
-    RecordDiscoveryOptions custom_registry;
+    RecordDiscoveryOptions customRegistry;
     int index = 1;
-    ASSERT_TRUE(custom_registry.ParseArgument(index, 3, argv));
-    EXPECT_NO_THROW(custom_registry.Validate());
-    EXPECT_EQ(custom_registry.source.backend, defaults.source.backend);
-    EXPECT_EQ(custom_registry.source.registry_path, explicit_registry.source.registry_path);
+    ASSERT_TRUE(customRegistry.ParseArgument(index, 3, argv));
+    EXPECT_NO_THROW(customRegistry.Validate());
+    EXPECT_EQ(customRegistry.source.backend, defaults.source.backend);
+    EXPECT_EQ(customRegistry.source.registry_path, explicitRegistry.source.registry_path);
 }
 
 DiscoveredEndpoint Publisher(std::string id = "writer")
@@ -81,14 +81,14 @@ TEST(RecordDiscoveryRegression, ReaderQosCoversAllPublishersAndIgnoresSubscriber
 {
     runtime::core::runtime_graph::TypeSupportRegistry types;
     auto reliable = Publisher();
-    auto best_effort = Publisher("other-writer");
-    best_effort.qos.policies = {{"reliability", "best_effort"}, {"durability", "volatile"}};
-    auto subscriber = best_effort;
+    auto bestEffort = Publisher("other-writer");
+    bestEffort.qos.policies = {{"reliability", "best_effort"}, {"durability", "volatile"}};
+    auto subscriber = bestEffort;
     subscriber.role = EndpointRole::kSubscriber;
     subscriber.endpoint_id = "reader";
     auto graph = ResolveNetworkCaptureGraph({.endpoints = {reliable, subscriber}}, types);
     EXPECT_EQ(graph.Find(reliable.wire_topic_name)[0].topic.qos.policies.at("reliability"), "reliable");
-    graph = ResolveNetworkCaptureGraph({.endpoints = {reliable, best_effort, subscriber}}, types);
+    graph = ResolveNetworkCaptureGraph({.endpoints = {reliable, bestEffort, subscriber}}, types);
     for (const auto& endpoint : graph.Find(reliable.wire_topic_name)) {
         EXPECT_EQ(endpoint.topic.qos.policies.at("reliability"), "best_effort");
         EXPECT_EQ(endpoint.topic.qos.policies.at("durability"), "volatile");
@@ -103,12 +103,12 @@ TEST(RecordDiscoveryRegression, Ros2AndZenohPreserveTheirNativeSubscriptionAddre
                                                                 .type_name = "std_msgs/msg/String",
                                                                 .serialization_type = "cdr"}}},
                                                 types);
-    const auto& ros_endpoint = ros.Find("/chatter").front();
-    EXPECT_EQ(ros_endpoint.wire_topic_name, "/chatter");
-    EXPECT_EQ(ros_endpoint.wire_type_name, "std_msgs/msg/String");
-    EXPECT_EQ(ros_endpoint.topic.msg_type, "ros2:std_msgs/msg/String");
-    EXPECT_EQ(ros_endpoint.topic.serialization_type, "ros2");
-    EXPECT_FALSE(ros_endpoint.registry_advertisement);
+    const auto& rosEndpoint = ros.Find("/chatter").front();
+    EXPECT_EQ(rosEndpoint.wire_topic_name, "/chatter");
+    EXPECT_EQ(rosEndpoint.wire_type_name, "std_msgs/msg/String");
+    EXPECT_EQ(rosEndpoint.topic.msg_type, "ros2:std_msgs/msg/String");
+    EXPECT_EQ(rosEndpoint.topic.serialization_type, "ros2");
+    EXPECT_FALSE(rosEndpoint.registry_advertisement);
 
     const auto zenoh =
         ResolveNetworkCaptureGraph({.endpoints = {{.source = {.backend = DiscoveryBackend::kZenoh},
@@ -116,11 +116,11 @@ TEST(RecordDiscoveryRegression, Ros2AndZenohPreserveTheirNativeSubscriptionAddre
                                                    .type_name = "json:Message",
                                                    .wire_topic_name = "transport/%2Fchatter/json%3AMessage/robot"}}},
                                    types);
-    const auto& zenoh_endpoint = zenoh.Find("/chatter").front();
-    EXPECT_EQ(zenoh_endpoint.wire_topic_name, "transport/%2Fchatter/json%3AMessage/robot");
-    EXPECT_EQ(zenoh_endpoint.wire_type_name, "json:Message");
-    EXPECT_TRUE(zenoh_endpoint.topic.serialization_type.empty());
-    EXPECT_FALSE(zenoh_endpoint.registry_advertisement);
+    const auto& zenohEndpoint = zenoh.Find("/chatter").front();
+    EXPECT_EQ(zenohEndpoint.wire_topic_name, "transport/%2Fchatter/json%3AMessage/robot");
+    EXPECT_EQ(zenohEndpoint.wire_type_name, "json:Message");
+    EXPECT_TRUE(zenohEndpoint.topic.serialization_type.empty());
+    EXPECT_FALSE(zenohEndpoint.registry_advertisement);
 }
 
 TEST(RecordDiscoveryRegression, ConflictingPublisherTypesAreRejectedButSubscribersDoNotSelectCaptureType)
@@ -233,9 +233,9 @@ TEST(RecordDiscoveryRegression, Ros2ConfigurationOwnsDomainAndZenohCanSeparateOb
     const auto ros = LoadRecordConnection(options, types);
     EXPECT_EQ(options.source.domain_id, 87u);
     EXPECT_EQ(ros.driver, "ros2");
-    const auto ros_extensions = ros.runtime_config["ibmw"]["extensions"]["items"];
-    ASSERT_EQ(ros_extensions.size(), 1u);
-    EXPECT_NE(ros_extensions[0]["options"]["node_name"].as<std::string>(), "publisher");
+    const auto rosExtensions = ros.runtime_config["ibmw"]["extensions"]["items"];
+    ASSERT_EQ(rosExtensions.size(), 1u);
+    EXPECT_NE(rosExtensions[0]["options"]["node_name"].as<std::string>(), "publisher");
     options.source.backend = DiscoveryBackend::kZenoh;
     options.source.zenoh_config = temporary.path / "observer.json5";
     const auto zenoh = LoadRecordConnection(options, types);

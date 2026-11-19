@@ -173,7 +173,7 @@ void CheckResponseValidation(const char* payload)
 {
     const ibmw::util::TypeSupportRef type(GetParameterTypeSupport<T>());
     const nlohmann::json valid = T{};
-    const bool has_payload = *payload != '\0';
+    const bool hasPayload = *payload != '\0';
     auto decode = [&](const nlohmann::json& wire, bool expected) {
         SCOPED_TRACE(wire.dump());
         const auto encoded = wire.dump();
@@ -215,7 +215,7 @@ void CheckResponseValidation(const char* payload)
     decode(invalid, false);
     auto failure = nlohmann::json{{"code", 2}, {"msg", "REMOTE_ERROR"}};
     decode(failure, true); // Error responses need not contain a success payload.
-    if (has_payload) {
+    if (hasPayload) {
         invalid = valid;
         invalid.erase(payload);
         decode(invalid, false);

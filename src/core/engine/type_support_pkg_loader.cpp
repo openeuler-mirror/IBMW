@@ -32,26 +32,26 @@ void TypeSupportPkgLoader::LoadTypeSupportPkg(std::string_view path)
 
 bool TypeSupportPkgLoader::TryLoadTypeSupportPkg(std::string_view path)
 {
-    std::string candidate_path(path);
+    std::string candidatePath(path);
     // CORE-017: a refused library is an error, like in the extension loader.
-    std::string dlopen_name;
-    const auto untrusted = ibmw::common::util::CheckLibraryTrust(candidate_path, dlopen_name);
+    std::string dlopenName;
+    const auto untrusted = ibmw::common::util::CheckLibraryTrust(candidatePath, dlopenName);
     MW_ASSERT(untrusted.empty(), "{}", untrusted);
     ibmw::common::util::DynamicLib candidate;
-    if (!candidate.Load(candidate_path)) {
+    if (!candidate.Load(candidatePath)) {
         return false;
     }
 
-    auto* get_package_func = candidate.GetSymbol(package_check::kGetPackageV1FuncName);
-    if (get_package_func == nullptr) {
+    auto* getPackageFunc = candidate.GetSymbol(package_check::kGetPackageV1FuncName);
+    if (getPackageFunc == nullptr) {
         return false;
     }
 
     const auto validated =
-        package_check::Validate(reinterpret_cast<package_check::GetPackageV1Func>(get_package_func)(), candidate_path);
+        package_check::Validate(reinterpret_cast<package_check::GetPackageV1Func>(getPackageFunc)(), candidatePath);
 
     dynamic_lib_.Swap(candidate);
-    path_ = std::move(candidate_path);
+    path_ = std::move(candidatePath);
     type_support_array_ = validated.types;
     schema_support_array_ = validated.schemas;
     return true;

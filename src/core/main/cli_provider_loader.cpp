@@ -37,8 +37,8 @@ namespace {
 
 std::filesystem::path ExecutableDirectory()
 {
-    constexpr size_t EXECUTABLE_PATH_BUFFER_SIZE = 4096;
-    std::array<char, EXECUTABLE_PATH_BUFFER_SIZE> buffer{};
+    constexpr size_t executablePathBufferSize = 4096;
+    std::array<char, executablePathBufferSize> buffer{};
     const ssize_t size = ::readlink("/proc/self/exe", buffer.data(), buffer.size() - 1);
     if (size <= 0) {
         return std::filesystem::current_path();
@@ -52,18 +52,18 @@ std::filesystem::path DefaultCliConfigPath()
         return std::filesystem::path(configured);
     }
 
-    const auto executable_directory = ExecutableDirectory();
-    const auto adjacent = executable_directory / "cli.yaml";
+    const auto executableDirectory = ExecutableDirectory();
+    const auto adjacent = executableDirectory / "cli.yaml";
     if (std::filesystem::exists(adjacent)) {
         return adjacent;
     }
-    const auto build_tree = executable_directory.parent_path() / "cli.yaml";
-    if (std::filesystem::exists(build_tree)) {
-        return build_tree;
+    const auto buildTree = executableDirectory.parent_path() / "cli.yaml";
+    if (std::filesystem::exists(buildTree)) {
+        return buildTree;
     }
 
     // Installed layout: <prefix>/bin/ibmw and <prefix>/share/ibmw/cli.yaml.
-    return executable_directory.parent_path() / "share" / "ibmw" / "cli.yaml";
+    return executableDirectory.parent_path() / "share" / "ibmw" / "cli.yaml";
 }
 
 std::string ReadString(ibmw_string_view_t value, std::string_view field)
@@ -87,42 +87,42 @@ struct LoadedProvider {
     std::vector<LoadedCommand> commands;
 };
 
-std::filesystem::path ResolveProviderPath(const std::filesystem::path& config_path, std::string_view value)
+std::filesystem::path ResolveProviderPath(const std::filesystem::path& configPath, std::string_view value)
 {
     std::filesystem::path path(value);
     if (path.is_relative()) {
-        path = config_path.parent_path() / path;
+        path = configPath.parent_path() / path;
     }
     return path.lexically_normal();
 }
 
-std::vector<std::unique_ptr<LoadedProvider>> LoadProviders(const std::filesystem::path& config_path)
+std::vector<std::unique_ptr<LoadedProvider>> LoadProviders(const std::filesystem::path& configPath)
 {
-    YAML::Node root = YAML::LoadFile(config_path.string());
+    YAML::Node root = YAML::LoadFile(configPath.string());
     if (!root.IsMap() || !root["providers"] || !root["providers"].IsSequence()) {
         throw std::runtime_error("CLI configuration must contain a 'providers' sequence.");
     }
 
     std::vector<std::unique_ptr<LoadedProvider>> providers;
-    std::set<std::string> command_names;
-    for (const auto& provider_node : root["providers"]) {
-        if (!provider_node.IsMap() || !provider_node["library"] || !provider_node["library"].IsScalar()) {
+    std::set<std::string> commandNames;
+    for (const auto& providerNode : root["providers"]) {
+        if (!providerNode.IsMap() || !providerNode["library"] || !providerNode["library"].IsScalar()) {
             throw std::runtime_error("Each CLI provider requires a scalar 'library' path.");
         }
-        const auto library_path = ResolveProviderPath(config_path, provider_node["library"].as<std::string>());
+        const auto libraryPath = ResolveProviderPath(configPath, providerNode["library"].as<std::string>());
         auto provider = std::make_unique<LoadedProvider>();
-        provider->path = library_path.string();
+        provider->path = libraryPath.string();
         if (!provider->library.Load(provider->path)) {
             throw std::runtime_error("Cannot load CLI provider '" + provider->path +
                                      "': " + ibmw::common::util::DynamicLib::GetErr());
         }
 
         using EntryFunc = ibmw_cli_entry_v1_t (*)();
-        auto* entry_symbol = provider->library.GetSymbol("IbmwCliEntryV1");
-        if (entry_symbol == nullptr) {
+        auto* entrySymbol = provider->library.GetSymbol("IbmwCliEntryV1");
+        if (entrySymbol == nullptr) {
             throw std::runtime_error("CLI provider '" + provider->path + "' does not export IbmwCliEntryV1.");
         }
-        const auto entry = reinterpret_cast<EntryFunc>(entry_symbol)();
+        const auto entry = reinterpret_cast<EntryFunc>(entrySymbol)();
         if (entry.abi_version != kIbmwCliAbiVersionV1) {
             throw std::runtime_error("CLI provider '" + provider->path + "' ABI version mismatch.");
         }
@@ -147,7 +147,7 @@ std::vector<std::unique_ptr<LoadedProvider>> LoadProviders(const std::filesystem
                 throw std::runtime_error("CLI provider '" + provider->path +
                                          "' contains an invalid command descriptor.");
             }
-            if (!command_names.emplace(loaded.name).second) {
+            if (!commandNames.emplace(loaded.name).second) {
                 throw std::runtime_error("Duplicate CLI command '" + loaded.name + "'.");
             }
             provider->commands.emplace_back(std::move(loaded));
@@ -159,24 +159,24 @@ std::vector<std::unique_ptr<LoadedProvider>> LoadProviders(const std::filesystem
 
 } // namespace
 
-int RunCliCommandFromProviders(int argc, char** argv, const std::filesystem::path& configured_path)
+int RunCliCommandFromProviders(int argc, char** argv, const std::filesystem::path& configuredPath)
 {
     if (argc < 1 || argv == nullptr || argv[0] == nullptr) {
         return kCliCommandNotFound;
     }
 
-    const auto config_path = configured_path.empty() ? DefaultCliConfigPath() : configured_path;
-    if (!std::filesystem::is_regular_file(config_path)) {
-        std::cerr << "CLI configuration not found: '" << config_path.string() << "'.\n";
+    const auto configPath = configuredPath.empty() ? DefaultCliConfigPath() : configuredPath;
+    if (!std::filesystem::is_regular_file(configPath)) {
+        std::cerr << "CLI configuration not found: '" << configPath.string() << "'.\n";
         return 1;
     }
 
     try {
-        auto providers = LoadProviders(config_path);
-        const std::string command_name = argv[0];
+        auto providers = LoadProviders(configPath);
+        const std::string commandName = argv[0];
         for (auto& provider : providers) {
             for (const auto& command : provider->commands) {
-                if (command.name == command_name) {
+                if (command.name == commandName) {
                     return command.invoke(argc, const_cast<const char* const*>(argv));
                 }
             }

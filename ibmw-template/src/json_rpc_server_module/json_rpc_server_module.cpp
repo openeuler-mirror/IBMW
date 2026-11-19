@@ -72,8 +72,8 @@ bool JsonRpcServerModule::Setup(ibmw::Runtime core)
     service_ = std::make_unique<ComputeServiceImpl>();
 
     // Register the service on the RPC handle
-    auto rpc_handle = core_.GetService();
-    bool ret = rpc_handle.RegisterService(service_.get());
+    auto rpcHandle = core_.GetService();
+    bool ret = rpcHandle.RegisterService(service_.get());
     if (!ret) {
         MW_ERROR("Failed to register ComputeService!");
         return false;

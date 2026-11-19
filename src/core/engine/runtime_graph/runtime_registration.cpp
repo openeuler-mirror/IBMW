@@ -55,9 +55,9 @@ bool IsValidRuntimeId(std::string_view value) noexcept
     });
 }
 
-std::string GenerateRuntimeId(std::string_view requested_id, std::string_view executable_name)
+std::string GenerateRuntimeId(std::string_view requestedId, std::string_view executableName)
 {
-    std::string value = requested_id.empty() ? std::string(executable_name) : std::string(requested_id);
+    std::string value = requestedId.empty() ? std::string(executableName) : std::string(requestedId);
     if (value.empty()) {
         value = "ibmw-runtime";
     }
@@ -65,7 +65,7 @@ std::string GenerateRuntimeId(std::string_view requested_id, std::string_view ex
         const unsigned char byte = static_cast<unsigned char>(ch);
         return std::isalnum(byte) || ch == '-' || ch == '_' ? ch : '-';
     });
-    if (requested_id.empty()) {
+    if (requestedId.empty()) {
         value += "-" + std::to_string(static_cast<int64_t>(::getpid()));
     }
     return value;
@@ -130,7 +130,7 @@ RuntimeRegistration RuntimeRegistrationFromJson(const nlohmann::json& value)
         const auto& services = value.at("services");
         MW_ASSERT(services.is_array(), "Runtime services must be a JSON array.");
         registration.services.emplace();
-        std::unordered_set<std::string> endpoint_ids;
+        std::unordered_set<std::string> endpointIds;
         for (const auto& item : services) {
             ibmw::extension::ServiceAdvertisement service{
                 .endpoint_id = item.at("endpoint_id").get<std::string>(),
@@ -143,7 +143,7 @@ RuntimeRegistration RuntimeRegistrationFromJson(const nlohmann::json& value)
                 .server = item.at("server").get<bool>(),
                 .hidden = item.at("hidden").get<bool>()};
             MW_ASSERT(!service.endpoint_id.empty() && !service.service_name.empty() && !service.request_type.empty() &&
-                          !service.response_type.empty() && endpoint_ids.emplace(service.endpoint_id).second,
+                          !service.response_type.empty() && endpointIds.emplace(service.endpoint_id).second,
                       "Runtime registration contains an invalid or duplicate service endpoint.");
             registration.services->push_back(std::move(service));
         }
@@ -165,11 +165,11 @@ std::optional<uint64_t> ReadProcessStartTimeTicks(int64_t pid)
     }
     std::string line;
     std::getline(input, line);
-    const auto command_end = line.rfind(')');
-    if (command_end == std::string::npos || command_end + PROC_STAT_COMMAND_END_LENGTH >= line.size()) {
+    const auto commandEnd = line.rfind(')');
+    if (commandEnd == std::string::npos || commandEnd + PROC_STAT_COMMAND_END_LENGTH >= line.size()) {
         return std::nullopt;
     }
-    std::istringstream fields(line.substr(command_end + PROC_STAT_COMMAND_END_LENGTH));
+    std::istringstream fields(line.substr(commandEnd + PROC_STAT_COMMAND_END_LENGTH));
     std::string value;
     for (int field = PROC_STAT_FIRST_FIELD_AFTER_COMMAND; field <= PROC_STAT_START_TIME_FIELD; ++field) {
         if (!(fields >> value)) {
@@ -195,13 +195,13 @@ void WriteRuntimeRegistration(const RuntimeRegistration& registration, const std
     MW_ASSERT(registration.protocol_version == kRuntimeProtocolVersion,
               "Unsupported Runtime registration protocol version {}.", registration.protocol_version);
     MW_ASSERT(IsValidRuntimeId(registration.runtime_id), "Runtime registration contains an invalid runtime ID.");
-    const auto registry_dir = path.parent_path().lexically_normal();
-    const auto registration_name = path.filename().string();
-    const auto expected_registration_name = registration.runtime_id + ".json";
-    const auto socket_path = std::filesystem::path(registration.control_socket);
-    MW_ASSERT(registration_name == expected_registration_name &&
-                  socket_path.filename() == registration.runtime_id + ".sock" &&
-                  socket_path.parent_path().lexically_normal() == registry_dir,
+    const auto registryDir = path.parent_path().lexically_normal();
+    const auto registrationName = path.filename().string();
+    const auto expectedRegistrationName = registration.runtime_id + ".json";
+    const auto socketPath = std::filesystem::path(registration.control_socket);
+    MW_ASSERT(registrationName == expectedRegistrationName &&
+                  socketPath.filename() == registration.runtime_id + ".sock" &&
+                  socketPath.parent_path().lexically_normal() == registryDir,
               "Runtime registration paths must stay within the registry directory.");
     const auto directory = OpenRuntimeDirectory(path.parent_path(), true);
     const auto payload = RuntimeRegistrationToJson(registration).dump(2) + '\n';
@@ -210,7 +210,7 @@ void WriteRuntimeRegistration(const RuntimeRegistration& registration, const std
     std::string temporary;
     for (size_t attempt = 0; attempt < MAX_TEMPORARY_FILE_ATTEMPTS; ++attempt) {
         temporary =
-            registration_name + "." + std::to_string(::getpid()) + "." + std::to_string(sequence.fetch_add(1)) + ".tmp";
+            registrationName + "." + std::to_string(::getpid()) + "." + std::to_string(sequence.fetch_add(1)) + ".tmp";
         output =
             RuntimeFileDescriptor(::openat(directory.Get(), temporary.c_str(),
                                            O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, PRIVATE_FILE_MODE));
@@ -230,7 +230,7 @@ void WriteRuntimeRegistration(const RuntimeRegistration& registration, const std
             MW_ASSERT(written > 0, "Failed to write runtime registration.");
             offset += static_cast<size_t>(written);
         }
-        MW_ASSERT(::renameat(directory.Get(), temporary.c_str(), directory.Get(), registration_name.c_str()) == 0,
+        MW_ASSERT(::renameat(directory.Get(), temporary.c_str(), directory.Get(), registrationName.c_str()) == 0,
                   "Failed to publish runtime registration.");
     } catch (...) {
         ::unlinkat(directory.Get(), temporary.c_str(), 0);

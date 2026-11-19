@@ -118,39 +118,39 @@ struct DdsLoanedAsyncProfileStats {
                 .count());
     }
 
-    static void UpdateMax(std::atomic<uint64_t>& max_value, uint64_t value) noexcept
+    static void UpdateMax(std::atomic<uint64_t>& maxValue, uint64_t value) noexcept
     {
-        uint64_t current = max_value.load(std::memory_order_relaxed);
+        uint64_t current = maxValue.load(std::memory_order_relaxed);
         while (current < value &&
-               !max_value.compare_exchange_weak(current, value, std::memory_order_relaxed, std::memory_order_relaxed)) {
+               !maxValue.compare_exchange_weak(current, value, std::memory_order_relaxed, std::memory_order_relaxed)) {
         }
     }
 
-    static size_t LatencyBucketIndex(uint64_t value_ns) noexcept
+    static size_t LatencyBucketIndex(uint64_t valueNs) noexcept
     {
-        uint64_t upper_ns = LATENCY_BUCKET_FIRST_UPPER_NS;
+        uint64_t upperNs = LATENCY_BUCKET_FIRST_UPPER_NS;
         for (size_t i = 0; i + 1 < kLatencyBucketCount; ++i) {
-            if (value_ns <= upper_ns) {
+            if (valueNs <= upperNs) {
                 return i;
             }
-            upper_ns *= LATENCY_BUCKET_GROWTH_FACTOR;
+            upperNs *= LATENCY_BUCKET_GROWTH_FACTOR;
         }
         return kLatencyBucketCount - 1;
     }
 
     static uint64_t LatencyBucketUpperNs(size_t index) noexcept
     {
-        uint64_t upper_ns = LATENCY_BUCKET_FIRST_UPPER_NS;
+        uint64_t upperNs = LATENCY_BUCKET_FIRST_UPPER_NS;
         for (size_t i = 0; i < index && i + 1 < kLatencyBucketCount; ++i) {
-            upper_ns *= LATENCY_BUCKET_GROWTH_FACTOR;
+            upperNs *= LATENCY_BUCKET_GROWTH_FACTOR;
         }
-        return upper_ns;
+        return upperNs;
     }
 
     static void ObserveLatencyBucket(std::array<std::atomic<uint64_t>, kLatencyBucketCount>& buckets,
-                                     uint64_t value_ns) noexcept
+                                     uint64_t valueNs) noexcept
     {
-        buckets[LatencyBucketIndex(value_ns)].fetch_add(1, std::memory_order_relaxed);
+        buckets[LatencyBucketIndex(valueNs)].fetch_add(1, std::memory_order_relaxed);
     }
 
     static uint64_t EstimateP99BucketNs(const std::array<std::atomic<uint64_t>, kLatencyBucketCount>& buckets,
@@ -184,8 +184,8 @@ class DdsLoanReclaimer : public std::enable_shared_from_this<DdsLoanReclaimer> {
 public:
     using DataReader = eprosima::fastdds::dds::DataReader;
 
-    DdsLoanReclaimer(DataReader* reader, std::shared_ptr<std::mutex> reader_mutex)
-        : reader_(reader), reader_mutex_(std::move(reader_mutex))
+    DdsLoanReclaimer(DataReader* reader, std::shared_ptr<std::mutex> readerMutex)
+        : reader_(reader), reader_mutex_(std::move(readerMutex))
     {
         worker_ = std::thread([this]() { Run(); });
     }
@@ -240,11 +240,11 @@ public:
     using LoanableSequence = eprosima::fastdds::dds::LoanableSequence<void*>;
     using SampleInfoSeq = eprosima::fastdds::dds::SampleInfoSeq;
 
-    DdsLoanBatch(std::shared_ptr<DdsLoanReclaimer> reclaimer, const std::string& topic_name = "",
-                 std::shared_ptr<DdsLoanedAsyncProfileStats> profile_stats = nullptr)
+    DdsLoanBatch(std::shared_ptr<DdsLoanReclaimer> reclaimer, const std::string& topicName = "",
+                 std::shared_ptr<DdsLoanedAsyncProfileStats> profileStats = nullptr)
         : reclaimer_(std::move(reclaimer)),
-          topic_name_(topic_name),
-          profile_stats_(std::move(profile_stats)),
+          topic_name_(topicName),
+          profile_stats_(std::move(profileStats)),
           create_ns_(profile_stats_ ? DdsLoanedAsyncProfileStats::NowNs() : 0)
     {}
 
@@ -285,7 +285,7 @@ public:
         return ret;
     }
 
-    std::shared_ptr<void> CreateSharedPtr(size_t index, std::shared_ptr<DdsLoanBatch> batch_holder)
+    std::shared_ptr<void> CreateSharedPtr(size_t index, std::shared_ptr<DdsLoanBatch> batchHolder)
     {
         std::lock_guard<std::mutex> lock(mutex_);
 
@@ -306,10 +306,10 @@ public:
         }
 
         return std::shared_ptr<void>(data,
-                                     [batch_holder](void*) mutable { batch_holder->DecrementRefCount(batch_holder); });
+                                     [batchHolder](void*) mutable { batchHolder->DecrementRefCount(batchHolder); });
     }
 
-    std::shared_ptr<void> CreateBatchHold(std::shared_ptr<DdsLoanBatch> batch_holder)
+    std::shared_ptr<void> CreateBatchHold(std::shared_ptr<DdsLoanBatch> batchHolder)
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (returned_) {
@@ -322,7 +322,7 @@ public:
         }
 
         return std::shared_ptr<void>(this,
-                                     [batch_holder](void*) mutable { batch_holder->DecrementRefCount(batch_holder); });
+                                     [batchHolder](void*) mutable { batchHolder->DecrementRefCount(batchHolder); });
     }
 
     size_t GetSampleCount() const { return data_seq_.length(); }
@@ -353,25 +353,25 @@ public:
     int GetActiveRefCount() const { return active_ref_count_.load(); }
 
 private:
-    void DecrementRefCount(const std::shared_ptr<DdsLoanBatch>& batch_holder)
+    void DecrementRefCount(const std::shared_ptr<DdsLoanBatch>& batchHolder)
     {
         std::shared_ptr<DdsLoanReclaimer> reclaimer;
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            int prev_count = active_ref_count_.fetch_sub(1);
-            if (prev_count == 1 && !returned_ && data_seq_.length() > 0) {
+            int prevCount = active_ref_count_.fetch_sub(1);
+            if (prevCount == 1 && !returned_ && data_seq_.length() > 0) {
                 returned_ = true;
                 reclaimer = reclaimer_;
             }
         }
         if (reclaimer) {
             if (profile_stats_) {
-                const uint64_t lifetime_ns = DdsLoanedAsyncProfileStats::NowNs() - create_ns_;
+                const uint64_t lifetimeNs = DdsLoanedAsyncProfileStats::NowNs() - create_ns_;
                 profile_stats_->reclaimer_enqueues.fetch_add(1, std::memory_order_relaxed);
-                profile_stats_->batch_lifetime_total_ns.fetch_add(lifetime_ns, std::memory_order_relaxed);
-                DdsLoanedAsyncProfileStats::UpdateMax(profile_stats_->batch_lifetime_max_ns, lifetime_ns);
+                profile_stats_->batch_lifetime_total_ns.fetch_add(lifetimeNs, std::memory_order_relaxed);
+                DdsLoanedAsyncProfileStats::UpdateMax(profile_stats_->batch_lifetime_max_ns, lifetimeNs);
             }
-            reclaimer->Enqueue(batch_holder);
+            reclaimer->Enqueue(batchHolder);
         }
     }
 
@@ -380,7 +380,7 @@ private:
         if (!reclaimer_) {
             return kRetcodePreconditionNotMet;
         }
-        std::lock_guard<std::mutex> reader_lock(*reclaimer_->reader_mutex());
+        std::lock_guard<std::mutex> readerLock(*reclaimer_->reader_mutex());
         return reclaimer_->reader()->take(data_seq_, info_seq_);
     }
 
@@ -389,14 +389,14 @@ private:
         if (!reclaimer_) {
             return;
         }
-        const uint64_t start_ns = profile_stats_ ? DdsLoanedAsyncProfileStats::NowNs() : 0;
-        std::lock_guard<std::mutex> reader_lock(*reclaimer_->reader_mutex());
+        const uint64_t startNs = profile_stats_ ? DdsLoanedAsyncProfileStats::NowNs() : 0;
+        std::lock_guard<std::mutex> readerLock(*reclaimer_->reader_mutex());
         reclaimer_->reader()->return_loan(data_seq_, info_seq_);
         if (profile_stats_) {
-            const uint64_t elapsed_ns = DdsLoanedAsyncProfileStats::NowNs() - start_ns;
+            const uint64_t elapsedNs = DdsLoanedAsyncProfileStats::NowNs() - startNs;
             profile_stats_->return_count.fetch_add(1, std::memory_order_relaxed);
-            profile_stats_->return_total_ns.fetch_add(elapsed_ns, std::memory_order_relaxed);
-            DdsLoanedAsyncProfileStats::UpdateMax(profile_stats_->return_max_ns, elapsed_ns);
+            profile_stats_->return_total_ns.fetch_add(elapsedNs, std::memory_order_relaxed);
+            DdsLoanedAsyncProfileStats::UpdateMax(profile_stats_->return_max_ns, elapsedNs);
         }
     }
 
@@ -443,33 +443,33 @@ inline void DdsLoanReclaimer::Run()
 class DdsLoanBus {
 public:
     static std::shared_ptr<DdsLoanBatch> CreateLoanBatch(
-        std::shared_ptr<DdsLoanReclaimer> reclaimer, const std::string& topic_name,
-        std::shared_ptr<DdsLoanedAsyncProfileStats> profile_stats = nullptr)
+        std::shared_ptr<DdsLoanReclaimer> reclaimer, const std::string& topicName,
+        std::shared_ptr<DdsLoanedAsyncProfileStats> profileStats = nullptr)
     {
-        return std::make_shared<DdsLoanBatch>(std::move(reclaimer), topic_name, std::move(profile_stats));
+        return std::make_shared<DdsLoanBatch>(std::move(reclaimer), topicName, std::move(profileStats));
     }
 };
 
 /**
  * @brief Parse loan mode string
  */
-inline LoanMode ParseLoanMode(const std::string& mode_str)
+inline LoanMode ParseLoanMode(const std::string& modeStr)
 {
-    if (mode_str == "sync") {
+    if (modeStr == "sync") {
         return LoanMode::SYNC;
     }
-    if (mode_str == "async") {
+    if (modeStr == "async") {
         return LoanMode::ASYNC;
     }
     return LoanMode::AUTO;
 }
 
-inline LoanMode ResolveEffectiveLoanMode(LoanMode configured_mode, bool has_executor)
+inline LoanMode ResolveEffectiveLoanMode(LoanMode configuredMode, bool hasExecutor)
 {
-    if (configured_mode == LoanMode::AUTO) {
-        return has_executor ? LoanMode::ASYNC : LoanMode::SYNC;
+    if (configuredMode == LoanMode::AUTO) {
+        return hasExecutor ? LoanMode::ASYNC : LoanMode::SYNC;
     }
-    return configured_mode;
+    return configuredMode;
 }
 
 inline const char* LoanModeToString(LoanMode mode) noexcept

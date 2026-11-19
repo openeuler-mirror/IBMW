@@ -71,73 +71,73 @@ inline bool DecodePercentEscape(std::string_view str, size_t i, char& out)
 
 inline std::string UrlEncode(std::string_view str, bool up = true)
 {
-    std::string ret_str;
-    ret_str.reserve(str.length() * PERCENT_ESCAPE_LENGTH);
+    std::string retStr;
+    retStr.reserve(str.length() * PERCENT_ESCAPE_LENGTH);
 
     for (unsigned char c : str) {
         if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
-            ret_str += static_cast<char>(c);
+            retStr += static_cast<char>(c);
         } else if (c == ' ') {
-            ret_str += '+';
+            retStr += '+';
         } else {
-            ret_str += '%';
-            ret_str += static_cast<char>(ToHex(c >> HEX_NIBBLE_BITS, up));
-            ret_str += static_cast<char>(ToHex(c & 0xF, up));
+            retStr += '%';
+            retStr += static_cast<char>(ToHex(c >> HEX_NIBBLE_BITS, up));
+            retStr += static_cast<char>(ToHex(c & 0xF, up));
         }
     }
-    return ret_str;
+    return retStr;
 }
 
 inline std::string UrlDecode(std::string_view str)
 {
-    std::string ret_str;
-    ret_str.reserve(str.length());
+    std::string retStr;
+    retStr.reserve(str.length());
 
     for (size_t i = 0; i < str.length(); ++i) {
         if (str[i] == '+') {
-            ret_str += ' ';
+            retStr += ' ';
         } else if (char decoded; str[i] == '%' && DecodePercentEscape(str, i, decoded)) {
-            ret_str += decoded;
+            retStr += decoded;
             i += PERCENT_ESCAPE_HEX_DIGITS;
         } else {
-            ret_str += str[i];
+            retStr += str[i];
         }
     }
 
-    return ret_str;
+    return retStr;
 }
 
 inline std::string HttpHeaderEncode(std::string_view str, bool up = true)
 {
-    std::string ret_str;
-    ret_str.reserve(str.length() * PERCENT_ESCAPE_LENGTH);
+    std::string retStr;
+    retStr.reserve(str.length() * PERCENT_ESCAPE_LENGTH);
 
     for (unsigned char c : str) {
         if (std::isalnum(c) || c == '-') {
-            ret_str += static_cast<char>(c);
+            retStr += static_cast<char>(c);
         } else {
-            ret_str += '%';
-            ret_str += static_cast<char>(ToHex(c >> HEX_NIBBLE_BITS, up));
-            ret_str += static_cast<char>(ToHex(c & 0xF, up));
+            retStr += '%';
+            retStr += static_cast<char>(ToHex(c >> HEX_NIBBLE_BITS, up));
+            retStr += static_cast<char>(ToHex(c & 0xF, up));
         }
     }
-    return ret_str;
+    return retStr;
 }
 
 inline std::string HttpHeaderDecode(std::string_view str)
 {
-    std::string ret_str;
-    ret_str.reserve(str.length());
+    std::string retStr;
+    retStr.reserve(str.length());
 
     for (size_t i = 0; i < str.length(); ++i) {
         if (char decoded; str[i] == '%' && DecodePercentEscape(str, i, decoded)) {
-            ret_str += decoded;
+            retStr += decoded;
             i += PERCENT_ESCAPE_HEX_DIGITS;
         } else {
-            ret_str += str[i];
+            retStr += str[i];
         }
     }
-    return ret_str;
+    return retStr;
 }
 
 } // namespace ibmw::common::util

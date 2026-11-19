@@ -111,19 +111,19 @@ TEST_F(DynamicLibTrustTest, LoadsTheCheckedPath)
 {
     const auto link = std::filesystem::temp_directory_path() / (dir_.filename().string() + "_link.so");
     std::filesystem::create_symlink(lib_, link);
-    std::string dlopen_name;
-    EXPECT_EQ(CheckLibraryTrust(link.string(), dlopen_name), "");
-    EXPECT_EQ(dlopen_name, std::filesystem::canonical(lib_).string());
+    std::string dlopenName;
+    EXPECT_EQ(CheckLibraryTrust(link.string(), dlopenName), "");
+    EXPECT_EQ(dlopenName, std::filesystem::canonical(lib_).string());
     std::filesystem::remove(link);
 }
 
 TEST_F(DynamicLibTrustTest, FailClosedRefusesUnresolvablePaths)
 {
     const auto missing = (dir_ / "libmissing.so").string();
-    std::string dlopen_name;
-    EXPECT_EQ(CheckLibraryTrust(missing, dlopen_name), "");
-    EXPECT_NE(CheckLibraryTrust(missing, dlopen_name, true).find("cannot be resolved"), std::string::npos);
-    EXPECT_EQ(CheckLibraryTrust("libc.so", dlopen_name, true), ""); // bare names use the search path
+    std::string dlopenName;
+    EXPECT_EQ(CheckLibraryTrust(missing, dlopenName), "");
+    EXPECT_NE(CheckLibraryTrust(missing, dlopenName, true).find("cannot be resolved"), std::string::npos);
+    EXPECT_EQ(CheckLibraryTrust("libc.so", dlopenName, true), ""); // bare names use the search path
 }
 
 TEST_F(DynamicLibTrustTest, ChecksRelativePaths)

@@ -82,11 +82,11 @@ struct ActionServerBinding<ActionTraits<example_interfaces::action::Fibonacci>,
         return response;
     }
 
-    static Traits::FeedbackMessage ToFeedbackMessage(const Traits::GoalId& goal_id,
+    static Traits::FeedbackMessage ToFeedbackMessage(const Traits::GoalId& goalId,
                                                      const Hook::FeedbackPayload& feedback)
     {
         Traits::FeedbackMessage message;
-        message.goal_id = goal_id;
+        message.goal_id = goalId;
         message.feedback.sequence = feedback;
         return message;
     }

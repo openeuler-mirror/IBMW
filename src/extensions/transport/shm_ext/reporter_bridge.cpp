@@ -54,7 +54,7 @@ bool HasAddSigned(const ibmw_reporter_v1* api) noexcept
 
 } // namespace
 
-std::shared_ptr<void> CreateDriverReporterState(std::string_view driver_name) noexcept
+std::shared_ptr<void> CreateDriverReporterState(std::string_view driverName) noexcept
 {
     const auto* api = QueryHost<ibmw_reporter_v1>("ibmw_reporter_query_v1");
     const auto* batch = QueryHost<ibmw_reporter_batch_v1>("ibmw_reporter_query_batch_v1");
@@ -62,16 +62,16 @@ std::shared_ptr<void> CreateDriverReporterState(std::string_view driver_name) no
         return nullptr;
     }
     try {
-        return std::make_shared<DriverReporterState>(DriverReporterState{api, batch, std::string(driver_name)});
+        return std::make_shared<DriverReporterState>(DriverReporterState{api, batch, std::string(driverName)});
     } catch (...) {
         return nullptr;
     }
 }
 
-bool PreparePublisherReporter(void* driver_state, ShmPublisher& publisher,
+bool PreparePublisherReporter(void* driverState, ShmPublisher& publisher,
                               const runtime::core::transport::TransportInfo& info) noexcept
 {
-    const auto* driver = static_cast<const DriverReporterState*>(driver_state);
+    const auto* driver = static_cast<const DriverReporterState*>(driverState);
     if (!driver) {
         return true;
     }
@@ -90,10 +90,10 @@ bool PreparePublisherReporter(void* driver_state, ShmPublisher& publisher,
     }
 }
 
-bool PrepareSubscriptionReporter(void* driver_state, ShmSubscriptionOptions& options, std::string_view topic,
+bool PrepareSubscriptionReporter(void* driverState, ShmSubscriptionOptions& options, std::string_view topic,
                                  std::string_view type) noexcept
 {
-    const auto* driver = static_cast<const DriverReporterState*>(driver_state);
+    const auto* driver = static_cast<const DriverReporterState*>(driverState);
     if (!driver) {
         return true;
     }

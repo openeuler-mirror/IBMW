@@ -20,15 +20,15 @@
 
 namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_co_server_module {
 
-inline co::Task<ibmw::rpc::Status> TimeCostLogServerFilter(ibmw::rpc::ContextRef ctx, const void* req_ptr,
-                                                           void* rsp_ptr, const ibmw::rpc::CoRpcHandle& next)
+inline co::Task<ibmw::rpc::Status> TimeCostLogServerFilter(ibmw::rpc::ContextRef ctx, const void* reqPtr, void* rspPtr,
+                                                           const ibmw::rpc::CoRpcHandle& next)
 {
-    auto begin_time = std::chrono::steady_clock::now();
-    const auto& status = co_await next(ctx, req_ptr, rsp_ptr);
-    auto end_time = std::chrono::steady_clock::now();
+    auto beginTime = std::chrono::steady_clock::now();
+    const auto& status = co_await next(ctx, reqPtr, rspPtr);
+    auto endTime = std::chrono::steady_clock::now();
 
     MW_INFO("Svr rpc time cost {} us",
-            std::chrono::duration_cast<std::chrono::microseconds>(end_time - begin_time).count());
+            std::chrono::duration_cast<std::chrono::microseconds>(endTime - beginTime).count());
 
     co_return status;
 }

@@ -180,8 +180,8 @@ struct IoxBusControl {
 };
 
 namespace internal {
-std::shared_ptr<IoxBusControl> ReinitializeIoxBusControl(std::shared_ptr<IoxBusControl> current, bool shutdown_complete,
-                                                         bool resources_empty);
+std::shared_ptr<IoxBusControl> ReinitializeIoxBusControl(std::shared_ptr<IoxBusControl> current, bool shutdownComplete,
+                                                         bool resourcesEmpty);
 }
 
 // Keeps registration completion accounting alive independently of the bus
@@ -283,12 +283,12 @@ namespace internal {
 template <typename Release, typename Complete, typename Dispatch>
 void RunIoxAcquiredPayload(Release&& release, Complete&& complete, Dispatch&& dispatch) noexcept
 {
-    bool release_on_exit = true;
+    bool releaseOnExit = true;
     try {
-        dispatch(release_on_exit);
+        dispatch(releaseOnExit);
     } catch (...) {
     }
-    if (release_on_exit) {
+    if (releaseOnExit) {
         release();
     }
     complete();
@@ -298,9 +298,9 @@ void RunIoxAcquiredPayload(Release&& release, Complete&& complete, Dispatch&& di
 // Keep the sequencing in a helper whose contract deliberately has no access
 // to IceoryxBus::mutex_.
 template <typename CloseGate, typename Detach, typename Wait, typename Remove>
-bool RunIoxRegistrationRollback(CloseGate&& close_gate, Detach&& detach, Wait&& wait, Remove&& remove) noexcept
+bool RunIoxRegistrationRollback(CloseGate&& closeGate, Detach&& detach, Wait&& wait, Remove&& remove) noexcept
 {
-    close_gate();
+    closeGate();
     detach();
     if (!wait()) {
         return false;
@@ -310,14 +310,14 @@ bool RunIoxRegistrationRollback(CloseGate&& close_gate, Detach&& detach, Wait&& 
 }
 
 template <typename CloseGate, typename Detach, typename WaitCallbacks, typename WaitSubscription, typename Cleanup>
-void RunIoxSubscriptionTeardown(CloseGate&& close_gate, Detach&& detach, WaitCallbacks&& wait_callbacks,
-                                WaitSubscription&& wait_subscription, Cleanup&& cleanup) noexcept
+void RunIoxSubscriptionTeardown(CloseGate&& closeGate, Detach&& detach, WaitCallbacks&& waitCallbacks,
+                                WaitSubscription&& waitSubscription, Cleanup&& cleanup) noexcept
 {
-    close_gate();
+    closeGate();
     detach();
-    while (!wait_callbacks()) {
+    while (!waitCallbacks()) {
     }
-    while (!wait_subscription()) {
+    while (!waitSubscription()) {
     }
     cleanup();
 }
@@ -337,11 +337,11 @@ struct IoxRawLoanRequest {
     uint32_t alignment;
 };
 
-std::optional<IoxRawLoanRequest> MakeIoxRawLoanRequest(size_t requested_size, size_t alignment) noexcept;
+std::optional<IoxRawLoanRequest> MakeIoxRawLoanRequest(size_t requestedSize, size_t alignment) noexcept;
 
 // Returns the normalized power-of-two growth target accepted by iceoryx, or
 // nullopt when min_size cannot fit its uint32_t payload-size ABI.
-std::optional<size_t> NextIoxShmSize(size_t current_size, size_t min_size) noexcept;
+std::optional<size_t> NextIoxShmSize(size_t currentSize, size_t minSize) noexcept;
 
 class IoxAsyncStop {
 public:
@@ -352,7 +352,7 @@ public:
     IoxAsyncStop& operator=(const IoxAsyncStop&) = delete;
 
     void Request(std::shared_ptr<void> keepalive = {}) noexcept;
-    bool Close(std::chrono::milliseconds timeout, bool called_from_callback = false) noexcept;
+    bool Close(std::chrono::milliseconds timeout, bool calledFromCallback = false) noexcept;
     bool Complete() const noexcept;
 
 private:
@@ -394,7 +394,7 @@ public:
     template <typename Loan>
     bool TryTrackLoan(Loan&& loan)
     {
-        std::lock_guard<std::mutex> operation_lock(operation_mutex_);
+        std::lock_guard<std::mutex> operationLock(operation_mutex_);
         std::lock_guard<std::mutex> lock(mutex_);
         if (closing_ || !loan()) {
             return false;
@@ -407,7 +407,7 @@ public:
     void CompleteTrackedLoan(Complete&& complete) noexcept
     {
         {
-            std::lock_guard<std::mutex> operation_lock(operation_mutex_);
+            std::lock_guard<std::mutex> operationLock(operation_mutex_);
             complete();
         }
         {
@@ -425,7 +425,7 @@ public:
     template <typename Replace>
     bool ReplaceTrackedLoan(Replace&& replace)
     {
-        std::lock_guard<std::mutex> operation_lock(operation_mutex_);
+        std::lock_guard<std::mutex> operationLock(operation_mutex_);
         std::lock_guard<std::mutex> lock(mutex_);
         if (outstanding_ == 0) {
             return false;
@@ -453,30 +453,30 @@ class IoxPublisher {
     friend struct DirectPublisherOps;
 
 public:
-    IoxPublisher(std::string_view url, size_t shm_size, IoxDeliveryOptions delivery = {});
+    IoxPublisher(std::string_view url, size_t shmSize, IoxDeliveryOptions delivery = {});
     ~IoxPublisher();
 
     IoxPublisher(const IoxPublisher&) = delete;
     IoxPublisher& operator=(const IoxPublisher&) = delete;
 
-    IoxLoanedShm LoanShm(size_t min_size);
-    void UpdateLoanShm(IoxLoanedShm& loaned_shm, size_t min_size);
-    void SendShm(IoxLoanedShm& loaned_shm);
+    IoxLoanedShm LoanShm(size_t minSize);
+    void UpdateLoanShm(IoxLoanedShm& loanedShm, size_t minSize);
+    void SendShm(IoxLoanedShm& loanedShm);
 
     // ----- Zero-copy POD-only path -----
     // These bypass IoxLoanedShm RAII (caller owns the lifecycle via the raw
     // chunk pointer), so they integrate with the core LoanedSampleHandle API.
     // LoanRaw returns nullptr on failure. The returned pointer is valid until
     // PublishRaw or ReleaseRaw is called.
-    void* LoanRaw(size_t requested_size, size_t alignment = iox::CHUNK_DEFAULT_USER_PAYLOAD_ALIGNMENT);
-    void PublishRaw(void* chunk_ptr) noexcept;
-    void ReleaseRaw(void* chunk_ptr) noexcept;
+    void* LoanRaw(size_t requestedSize, size_t alignment = iox::CHUNK_DEFAULT_USER_PAYLOAD_ALIGNMENT);
+    void PublishRaw(void* chunkPtr) noexcept;
+    void ReleaseRaw(void* chunkPtr) noexcept;
 
     void BeginShutdown() noexcept { loan_tracker_.BeginShutdown(); }
     bool WaitForLoans(std::chrono::milliseconds timeout) noexcept { return loan_tracker_.WaitForLoans(timeout); }
 
 private:
-    void ReleaseShm(IoxLoanedShm& loaned_shm) noexcept;
+    void ReleaseShm(IoxLoanedShm& loanedShm) noexcept;
 
     IoxLoanTracker loan_tracker_;
     size_t shm_size_;
@@ -502,7 +502,7 @@ public:
     IceoryxBus(const IceoryxBus&) = delete;
     IceoryxBus& operator=(const IceoryxBus&) = delete;
 
-    void Initialize(uint64_t shm_init_size, std::string_view runtime_id);
+    void Initialize(uint64_t shmInitSize, std::string_view runtimeId);
     void SetDeliveryOptions(IoxDeliveryOptions options) noexcept;
     // Must be called by the runtime lifecycle owner, never from a listener
     // callback. Callback-thread calls are rejected promptly without teardown.
@@ -511,7 +511,7 @@ public:
 
     IoxOperationLease TryAcquireOperation() noexcept { return control_->operation_gate.TryAcquire(); }
 
-    IoxPublisher* RegisterPublisher(std::string_view url, size_t initial_size_hint = 0, bool* created = nullptr);
+    IoxPublisher* RegisterPublisher(std::string_view url, size_t initialSizeHint = 0, bool* created = nullptr);
     std::shared_ptr<IoxSubscriptionState> RegisterSubscriber(std::string_view url, MsgHandleFunc&& handle,
                                                              IoxSubscriberRegistrationOptions options = {});
     bool ReserveSubscriberUrl(std::string_view url);

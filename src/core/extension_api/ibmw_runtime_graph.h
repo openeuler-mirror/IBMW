@@ -110,9 +110,9 @@ struct RuntimeGraphOptions {
 class RuntimeGraphV1 {
 public:
     using StartTapHandler = std::function<TapSessionDescriptor(const TopicAdvertisement&)>;
-    using StopTapHandler = std::function<bool(std::string_view session_id)>;
+    using StopTapHandler = std::function<bool(std::string_view sessionId)>;
     using StartPlaybackHandler = std::function<TapSessionDescriptor(const TopicAdvertisement&)>;
-    using StopPlaybackHandler = std::function<bool(std::string_view session_id)>;
+    using StopPlaybackHandler = std::function<bool(std::string_view sessionId)>;
 
     virtual ~RuntimeGraphV1() = default;
     // Explicit runtime_graph settings take precedence; TypeSupport packages merge.

@@ -59,9 +59,9 @@ using TapWireHeader = RuntimeStreamHeader;
 uint64_t HostToNetwork64(uint64_t value)
 {
 #if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
-    constexpr int HALF_WORD_BITS = 32;
-    return (static_cast<uint64_t>(htonl(static_cast<uint32_t>(value))) << HALF_WORD_BITS) |
-           htonl(static_cast<uint32_t>(value >> HALF_WORD_BITS));
+    constexpr int halfWordBits = 32;
+    return (static_cast<uint64_t>(htonl(static_cast<uint32_t>(value))) << halfWordBits) |
+           htonl(static_cast<uint32_t>(value >> halfWordBits));
 #else
     return value;
 #endif
@@ -181,19 +181,19 @@ std::shared_ptr<ibmw::util::BufferArrayView> MakeOwnedPayload(std::vector<uint8_
 
 bool SendFrame(int fd, const nlohmann::json& metadata, std::string_view payload)
 {
-    const std::string header_json = metadata.dump();
-    MW_ASSERT(header_json.size() <= kRuntimeMaxStreamHeader, "Runtime tap header is too large.");
+    const std::string headerJson = metadata.dump();
+    MW_ASSERT(headerJson.size() <= kRuntimeMaxStreamHeader, "Runtime tap header is too large.");
     MW_ASSERT(payload.size() <= kRuntimeMaxStreamPayload, "Runtime tap payload is too large.");
     TapWireHeader header{.magic = htonl(kRuntimeTapMagic),
                          .protocol_version = htonl(kRuntimeProtocolVersion),
-                         .json_size = htonl(static_cast<uint32_t>(header_json.size())),
+                         .json_size = htonl(static_cast<uint32_t>(headerJson.size())),
                          .reserved = 0,
                          .payload_size = HostToNetwork64(payload.size())};
-    return SendAll(fd, &header, sizeof(header)) && SendAll(fd, header_json.data(), header_json.size()) &&
+    return SendAll(fd, &header, sizeof(header)) && SendAll(fd, headerJson.data(), headerJson.size()) &&
            SendAll(fd, payload.data(), payload.size());
 }
 
-bool SendMessage(int fd, const ibmw::transport::SerializedMessage& message, uint64_t dropped_total)
+bool SendMessage(int fd, const ibmw::transport::SerializedMessage& message, uint64_t droppedTotal)
 {
     const nlohmann::json metadata{{"kind", "message"},
                                   {"source_id", message.identity.source_id},
@@ -202,20 +202,20 @@ bool SendMessage(int fd, const ibmw::transport::SerializedMessage& message, uint
                                   {"publish_timestamp", message.publish_timestamp},
                                   {"receive_timestamp", message.receive_timestamp},
                                   {"source_driver", message.source_driver},
-                                  {"dropped_total", dropped_total}};
+                                  {"dropped_total", droppedTotal}};
     return SendFrame(fd, metadata, message.payload->JoinToString());
 }
 
-bool SendDroppedMessages(int fd, uint64_t dropped_total)
+bool SendDroppedMessages(int fd, uint64_t droppedTotal)
 {
-    return SendFrame(fd, nlohmann::json{{"kind", "dropped"}, {"dropped_total", dropped_total}}, {});
+    return SendFrame(fd, nlohmann::json{{"kind", "dropped"}, {"dropped_total", droppedTotal}}, {});
 }
 
-bool SendTerminal(int fd, uint64_t dropped_total, std::string_view error)
+bool SendTerminal(int fd, uint64_t droppedTotal, std::string_view error)
 {
     return SendFrame(
         fd,
-        nlohmann::json{{"kind", "terminal"}, {"ok", error.empty()}, {"error", error}, {"dropped_total", dropped_total}},
+        nlohmann::json{{"kind", "terminal"}, {"ok", error.empty()}, {"error", error}, {"dropped_total", droppedTotal}},
         {});
 }
 
@@ -283,9 +283,9 @@ struct RuntimeTapServer::Session {
                 }
                 while (true) {
                     std::optional<ibmw::transport::SerializedMessage> message;
-                    uint64_t dropped_to_report = 0;
-                    uint64_t final_dropped_total = 0;
-                    std::string terminal_error;
+                    uint64_t droppedToReport = 0;
+                    uint64_t finalDroppedTotal = 0;
+                    std::string terminalError;
                     bool finish = false;
                     {
                         std::unique_lock lock(mutex);
@@ -295,7 +295,7 @@ struct RuntimeTapServer::Session {
                         });
                         if (dropped_total != reported_dropped_total) {
                             reported_dropped_total = dropped_total;
-                            dropped_to_report = reported_dropped_total;
+                            droppedToReport = reported_dropped_total;
                         }
                         if (!queue.empty()) {
                             message.emplace(std::move(queue.front()));
@@ -304,13 +304,13 @@ struct RuntimeTapServer::Session {
                         } else if ((stopping.load() || !stream_error.empty()) &&
                                    dropped_total == reported_dropped_total) {
                             finish = true;
-                            final_dropped_total = dropped_total;
-                            terminal_error = stream_error;
+                            finalDroppedTotal = dropped_total;
+                            terminalError = stream_error;
                         }
                     }
-                    if (dropped_to_report != 0 && !SendDroppedMessages(accepted, dropped_to_report)) {
+                    if (droppedToReport != 0 && !SendDroppedMessages(accepted, droppedToReport)) {
                         if (!stopping.load()) {
-                            Fail("Runtime tap '" + id + "' could not report " + std::to_string(dropped_to_report) +
+                            Fail("Runtime tap '" + id + "' could not report " + std::to_string(droppedToReport) +
                                  " dropped message(s).");
                         }
                         break;
@@ -322,7 +322,7 @@ struct RuntimeTapServer::Session {
                         break;
                     }
                     if (finish) {
-                        if (!SendTerminal(accepted, final_dropped_total, terminal_error)) {
+                        if (!SendTerminal(accepted, finalDroppedTotal, terminalError)) {
                             if (!stopping.load()) {
                                 Fail("Runtime tap '" + id + "' failed to send its terminal status.");
                             }
@@ -334,25 +334,25 @@ struct RuntimeTapServer::Session {
                 Fail("Runtime tap '" + id + "' stream failed: " + error.what());
                 if (accepted >= 0) {
                     std::string failure;
-                    uint64_t final_dropped_total = 0;
+                    uint64_t finalDroppedTotal = 0;
                     {
                         std::lock_guard lock(mutex);
                         failure = stream_error;
-                        final_dropped_total = dropped_total;
+                        finalDroppedTotal = dropped_total;
                     }
-                    static_cast<void>(SendTerminal(accepted, final_dropped_total, failure));
+                    static_cast<void>(SendTerminal(accepted, finalDroppedTotal, failure));
                 }
             } catch (...) {
                 Fail("Runtime tap '" + id + "' stream failed unexpectedly.");
                 if (accepted >= 0) {
                     std::string failure;
-                    uint64_t final_dropped_total = 0;
+                    uint64_t finalDroppedTotal = 0;
                     {
                         std::lock_guard lock(mutex);
                         failure = stream_error;
-                        final_dropped_total = dropped_total;
+                        finalDroppedTotal = dropped_total;
                     }
-                    static_cast<void>(SendTerminal(accepted, final_dropped_total, failure));
+                    static_cast<void>(SendTerminal(accepted, finalDroppedTotal, failure));
                 }
             }
             accepting = false;
@@ -384,18 +384,18 @@ struct RuntimeTapServer::Session {
 
     std::string Stop()
     {
-        std::lock_guard stop_lock(stop_mutex);
+        std::lock_guard stopLock(stop_mutex);
         accepting = false;
         stopping = true;
         cv.notify_all();
-        const int listen_fd = server_fd.exchange(-1);
-        if (listen_fd >= 0) {
-            ::shutdown(listen_fd, SHUT_RDWR);
-            ::close(listen_fd);
+        const int listenFd = server_fd.exchange(-1);
+        if (listenFd >= 0) {
+            ::shutdown(listenFd, SHUT_RDWR);
+            ::close(listenFd);
         }
-        const int connected_fd = client_fd.load();
-        if (connected_fd >= 0) {
-            ::shutdown(connected_fd, SHUT_RDWR);
+        const int connectedFd = client_fd.load();
+        if (connectedFd >= 0) {
+            ::shutdown(connectedFd, SHUT_RDWR);
         }
         if (stream_thread.joinable()) {
             stream_thread.join();
@@ -408,11 +408,11 @@ struct RuntimeTapServer::Session {
     ~Session() { static_cast<void>(Stop()); }
 };
 
-RuntimeTapServer::RuntimeTapServer(PublishTapCapability& publish_tap, std::string runtime_id,
-                                   std::filesystem::path socket_directory, ibmw::common::util::LoggerWrapper logger)
-    : publish_tap_(publish_tap),
-      runtime_id_(std::move(runtime_id)),
-      socket_directory_(ibmw::extension::RuntimeRegistryDirectory(socket_directory)),
+RuntimeTapServer::RuntimeTapServer(PublishTapCapability& publishTap, std::string runtimeId,
+                                   std::filesystem::path socketDirectory, ibmw::common::util::LoggerWrapper logger)
+    : publish_tap_(publishTap),
+      runtime_id_(std::move(runtimeId)),
+      socket_directory_(ibmw::extension::RuntimeRegistryDirectory(socketDirectory)),
       logger_(std::move(logger))
 {}
 
@@ -437,16 +437,16 @@ TapSessionDescriptor RuntimeTapServer::StartSession(const TopicAdvertisement& ad
     MW_ASSERT(started_.load(), "Runtime tap server is not started.");
     MW_ASSERT(advertisement.runtime_id == runtime_id_, "Tap request runtime '{}' does not match '{}'.",
               advertisement.runtime_id, runtime_id_);
-    uint64_t numeric_id = 0;
+    uint64_t numericId = 0;
     {
         std::lock_guard lock(sessions_mutex_);
-        numeric_id = next_session_id_++;
+        numericId = next_session_id_++;
     }
-    const std::string id = runtime_id_ + "-tap-" + std::to_string(numeric_id);
+    const std::string id = runtime_id_ + "-tap-" + std::to_string(numericId);
     auto session = std::make_shared<Session>();
     session->id = id;
     session->socket_path =
-        socket_directory_ / ("tap-" + std::to_string(::getpid()) + "-" + std::to_string(numeric_id) + ".sock");
+        socket_directory_ / ("tap-" + std::to_string(::getpid()) + "-" + std::to_string(numericId) + ".sock");
     session->advertisement = advertisement;
     session->Start();
     {
@@ -464,13 +464,13 @@ TapSessionDescriptor RuntimeTapServer::StartSession(const TopicAdvertisement& ad
     return {.session_id = id, .stream_socket = session->socket_path.string()};
 }
 
-bool RuntimeTapServer::StopSession(std::string_view session_id)
+bool RuntimeTapServer::StopSession(std::string_view sessionId)
 {
     std::shared_ptr<Session> session;
-    uint64_t tap_handle = 0;
+    uint64_t tapHandle = 0;
     {
         std::lock_guard lock(sessions_mutex_);
-        const auto found = sessions_.find(std::string(session_id));
+        const auto found = sessions_.find(std::string(sessionId));
         if (found == sessions_.end()) {
             return false;
         }
@@ -485,15 +485,15 @@ bool RuntimeTapServer::StopSession(std::string_view session_id)
         }
         RebuildTopicFilterLocked();
         if (sessions_.empty()) {
-            tap_handle = publish_tap_handle_;
+            tapHandle = publish_tap_handle_;
             publish_tap_handle_ = 0;
         }
     }
-    if (tap_handle != 0) {
-        publish_tap_.Unregister(tap_handle);
+    if (tapHandle != 0) {
+        publish_tap_.Unregister(tapHandle);
     }
-    const std::string stream_error = session->Stop();
-    MW_ASSERT(stream_error.empty(), "Runtime tap session '{}' failed: {}.", session_id, stream_error);
+    const std::string streamError = session->Stop();
+    MW_ASSERT(streamError.empty(), "Runtime tap session '{}' failed: {}.", sessionId, streamError);
     return true;
 }
 
@@ -503,23 +503,23 @@ void RuntimeTapServer::Shutdown()
         return;
     }
     std::unordered_map<std::string, std::shared_ptr<Session>> sessions;
-    uint64_t tap_handle = 0;
+    uint64_t tapHandle = 0;
     {
         std::lock_guard lock(sessions_mutex_);
         sessions.swap(sessions_);
         sessions_by_publisher_.clear();
         RebuildTopicFilterLocked();
-        tap_handle = publish_tap_handle_;
+        tapHandle = publish_tap_handle_;
         publish_tap_handle_ = 0;
     }
-    if (tap_handle != 0) {
-        publish_tap_.Unregister(tap_handle);
+    if (tapHandle != 0) {
+        publish_tap_.Unregister(tapHandle);
     }
     for (auto& [id, session] : sessions) {
-        const std::string stream_error = session->Stop();
-        if (!stream_error.empty()) {
+        const std::string streamError = session->Stop();
+        if (!streamError.empty()) {
             MW_LOG(logger_, ibmw::common::util::kLogLevelError, "Runtime tap session '{}' stopped with an error: {}",
-                   id, stream_error);
+                   id, streamError);
         }
     }
 }
@@ -547,11 +547,11 @@ void RuntimeTapServer::OnPublish(ibmw::extension::MessageView& frame)
 
 void RuntimeTapServer::CapturePublish(ibmw::extension::MessageView& frame)
 {
-    const std::string publisher_id = std::string(frame.module_name) + "-" + std::to_string(frame.endpoint_index);
+    const std::string publisherId = std::string(frame.module_name) + "-" + std::to_string(frame.endpoint_index);
     std::vector<std::shared_ptr<Session>> matching;
     {
         std::lock_guard lock(sessions_mutex_);
-        const auto [first, last] = sessions_by_publisher_.equal_range(publisher_id);
+        const auto [first, last] = sessions_by_publisher_.equal_range(publisherId);
         for (auto item = first; item != last; ++item) {
             const auto& session = item->second;
             // equal_range already matched publisher_id.
@@ -570,24 +570,24 @@ void RuntimeTapServer::CapturePublish(ibmw::extension::MessageView& frame)
     std::sort(matching.begin(), matching.end(), [](const auto& lhs, const auto& rhs) {
         return lhs->advertisement.topic.serialization_type < rhs->advertisement.topic.serialization_type;
     });
-    std::string_view cached_format;
+    std::string_view cachedFormat;
     std::shared_ptr<ibmw::util::BufferArrayView> payload;
     for (const auto& session : matching) {
         try {
             const auto& format = session->advertisement.topic.serialization_type;
-            if (!payload || cached_format != format) {
+            if (!payload || cachedFormat != format) {
                 const auto borrowed = AcquireSerializedPayload(frame, format);
                 MW_ASSERT(borrowed != nullptr, "Runtime tap serialization returned an empty payload.");
                 payload = ibmw::transport::CopySerializedPayload(*borrowed);
-                cached_format = format;
+                cachedFormat = format;
             }
             const auto sequence = ParseUint64(frame.context.GetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_PUB_SEQ));
-            const auto publish_timestamp =
+            const auto publishTimestamp =
                 ParseUint64(frame.context.GetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_PUB_TIMESTAMP));
             session->Enqueue(ibmw::transport::SerializedMessage{
                 .topic = session->advertisement.topic,
-                .identity = {.source_id = runtime_id_, .publisher_id = publisher_id, .sequence = sequence},
-                .publish_timestamp = publish_timestamp,
+                .identity = {.source_id = runtime_id_, .publisher_id = publisherId, .sequence = sequence},
+                .publish_timestamp = publishTimestamp,
                 .receive_timestamp = ibmw::common::util::GetCurTimestampNs(),
                 .source_driver = "runtime-tap",
                 .payload = payload});
@@ -601,13 +601,13 @@ void RuntimeTapServer::CapturePublish(ibmw::extension::MessageView& frame)
     }
 }
 
-UnixRuntimeTapClient::UnixRuntimeTapClient(std::string control_socket, DroppedMessageCallback dropped_message_callback,
-                                           StreamErrorCallback stream_error_callback,
+UnixRuntimeTapClient::UnixRuntimeTapClient(std::string controlSocket, DroppedMessageCallback droppedMessageCallback,
+                                           StreamErrorCallback streamErrorCallback,
                                            ibmw::common::util::LoggerWrapper logger)
-    : control_socket_(control_socket),
-      agent_client_(std::move(control_socket)),
-      dropped_message_callback_(std::move(dropped_message_callback)),
-      stream_error_callback_(std::move(stream_error_callback)),
+    : control_socket_(controlSocket),
+      agent_client_(std::move(controlSocket)),
+      dropped_message_callback_(std::move(droppedMessageCallback)),
+      stream_error_callback_(std::move(streamErrorCallback)),
       logger_(std::move(logger))
 {}
 
@@ -698,17 +698,17 @@ void UnixRuntimeTapClient::StopTap()
     if (reader_thread_.joinable()) {
         reader_thread_.join();
     }
-    const int closed_fd = stream_fd_.exchange(-1);
-    if (closed_fd >= 0) {
-        ::close(closed_fd);
+    const int closedFd = stream_fd_.exchange(-1);
+    if (closedFd >= 0) {
+        ::close(closedFd);
     }
     session_id_.clear();
-    std::optional<std::string> stream_error;
+    std::optional<std::string> streamError;
     {
         std::lock_guard lock(stream_error_mutex_);
-        stream_error = stream_error_;
+        streamError = stream_error_;
     }
-    MW_ASSERT(!stream_error, "{}", stream_error.value_or(""));
+    MW_ASSERT(!streamError, "{}", streamError.value_or(""));
 }
 
 void UnixRuntimeTapClient::ReadLoop(TopicAdvertisement advertisement,
@@ -718,8 +718,8 @@ void UnixRuntimeTapClient::ReadLoop(TopicAdvertisement advertisement,
         const int fd = stream_fd_.load();
         while (true) {
             TapWireHeader wire{};
-            const auto header_result = ReceiveAll(fd, &wire, sizeof(wire));
-            if (header_result.status == ReceiveStatus::kEof) {
+            const auto headerResult = ReceiveAll(fd, &wire, sizeof(wire));
+            if (headerResult.status == ReceiveStatus::kEof) {
                 if (!stop_requested_.load() && !terminal_received_.load()) {
                     remote_closed_ = true;
                     MW_LOG(logger_, ibmw::common::util::kLogLevelWarn,
@@ -729,41 +729,41 @@ void UnixRuntimeTapClient::ReadLoop(TopicAdvertisement advertisement,
                 }
                 break;
             }
-            if (header_result.status != ReceiveStatus::kOk) {
+            if (headerResult.status != ReceiveStatus::kOk) {
                 if (stop_requested_.load()) {
                     break;
                 }
-                if (header_result.status == ReceiveStatus::kTruncated) {
+                if (headerResult.status == ReceiveStatus::kTruncated) {
                     ReportStreamError("Runtime tap stream for '" + advertisement.topic.topic +
                                       "' ended with a partial frame header.");
                 } else {
                     ReportStreamError("Runtime tap stream receive failed for '" + advertisement.topic.topic +
-                                      "': " + std::system_category().message(header_result.error_number));
+                                      "': " + std::system_category().message(headerResult.error_number));
                 }
                 break;
             }
             const uint32_t magic = ntohl(wire.magic);
-            const uint32_t protocol_version = ntohl(wire.protocol_version);
-            const uint32_t json_size = ntohl(wire.json_size);
-            const uint64_t payload_size = NetworkToHost64(wire.payload_size);
+            const uint32_t protocolVersion = ntohl(wire.protocol_version);
+            const uint32_t jsonSize = ntohl(wire.json_size);
+            const uint64_t payloadSize = NetworkToHost64(wire.payload_size);
             MW_ASSERT(magic == kRuntimeTapMagic, "Invalid Runtime tap stream magic.");
-            MW_ASSERT(protocol_version == kRuntimeProtocolVersion,
-                      "Unsupported Runtime tap stream protocol version {}.", protocol_version);
+            MW_ASSERT(protocolVersion == kRuntimeProtocolVersion, "Unsupported Runtime tap stream protocol version {}.",
+                      protocolVersion);
             MW_ASSERT(wire.reserved == 0, "Runtime tap stream reserved field is nonzero.");
-            MW_ASSERT(json_size <= kRuntimeMaxStreamHeader, "Runtime tap header is too large.");
-            MW_ASSERT(payload_size <= kRuntimeMaxStreamPayload, "Runtime tap payload is too large.");
+            MW_ASSERT(jsonSize <= kRuntimeMaxStreamHeader, "Runtime tap header is too large.");
+            MW_ASSERT(payloadSize <= kRuntimeMaxStreamPayload, "Runtime tap payload is too large.");
 
-            std::string json_data(json_size, '\0');
+            std::string jsonData(jsonSize, '\0');
             std::vector<uint8_t> payload;
-            const auto json_result = ReceiveAll(fd, json_data.data(), json_data.size());
-            const auto payload_result = json_result.status == ReceiveStatus::kOk
-                                            ? ReceivePayload(fd, payload, static_cast<size_t>(payload_size))
-                                            : ReceiveResult{.status = ReceiveStatus::kTruncated};
-            if (json_result.status != ReceiveStatus::kOk || payload_result.status != ReceiveStatus::kOk) {
+            const auto jsonResult = ReceiveAll(fd, jsonData.data(), jsonData.size());
+            const auto payloadResult = jsonResult.status == ReceiveStatus::kOk
+                                           ? ReceivePayload(fd, payload, static_cast<size_t>(payloadSize))
+                                           : ReceiveResult{.status = ReceiveStatus::kTruncated};
+            if (jsonResult.status != ReceiveStatus::kOk || payloadResult.status != ReceiveStatus::kOk) {
                 if (stop_requested_.load()) {
                     break;
                 }
-                const auto& failure = json_result.status != ReceiveStatus::kOk ? json_result : payload_result;
+                const auto& failure = jsonResult.status != ReceiveStatus::kOk ? jsonResult : payloadResult;
                 if (failure.status == ReceiveStatus::kError) {
                     ReportStreamError("Runtime tap stream body receive failed for '" + advertisement.topic.topic +
                                       "': " + std::system_category().message(failure.error_number));
@@ -773,10 +773,10 @@ void UnixRuntimeTapClient::ReadLoop(TopicAdvertisement advertisement,
                 }
                 break;
             }
-            const auto metadata = nlohmann::json::parse(json_data);
+            const auto metadata = nlohmann::json::parse(jsonData);
             const std::string kind = metadata.value("kind", "message");
-            const uint64_t dropped_total = metadata.value("dropped_total", 0ull);
-            ReportDroppedTotal(dropped_total);
+            const uint64_t droppedTotal = metadata.value("dropped_total", 0ull);
+            ReportDroppedTotal(droppedTotal);
             if (kind == "dropped") {
                 MW_ASSERT(payload.empty(), "Runtime tap drop frame contains a payload.");
                 continue;
@@ -785,10 +785,10 @@ void UnixRuntimeTapClient::ReadLoop(TopicAdvertisement advertisement,
                 MW_ASSERT(payload.empty(), "Runtime tap terminal frame contains a payload.");
                 terminal_received_ = true;
                 const bool ok = metadata.value("ok", false);
-                const std::string terminal_error = metadata.value("error", "");
+                const std::string terminalError = metadata.value("error", "");
                 if (!ok) {
-                    ReportStreamError(terminal_error.empty() ? "Runtime tap stream reported an unspecified failure."
-                                                             : terminal_error);
+                    ReportStreamError(terminalError.empty() ? "Runtime tap stream reported an unspecified failure."
+                                                            : terminalError);
                 } else if (!stop_requested_.load()) {
                     remote_closed_ = true;
                 }
@@ -812,12 +812,12 @@ void UnixRuntimeTapClient::ReadLoop(TopicAdvertisement advertisement,
     }
 }
 
-void UnixRuntimeTapClient::ReportDroppedTotal(uint64_t dropped_total)
+void UnixRuntimeTapClient::ReportDroppedTotal(uint64_t droppedTotal)
 {
-    MW_ASSERT(dropped_total >= reported_dropped_total_, "Runtime tap dropped-message counter regressed from {} to {}.",
-              reported_dropped_total_, dropped_total);
-    const uint64_t delta = dropped_total - reported_dropped_total_;
-    reported_dropped_total_ = dropped_total;
+    MW_ASSERT(droppedTotal >= reported_dropped_total_, "Runtime tap dropped-message counter regressed from {} to {}.",
+              reported_dropped_total_, droppedTotal);
+    const uint64_t delta = droppedTotal - reported_dropped_total_;
+    reported_dropped_total_ = droppedTotal;
     if (delta == 0) {
         return;
     }
@@ -831,15 +831,15 @@ void UnixRuntimeTapClient::ReportDroppedTotal(uint64_t dropped_total)
 
 void UnixRuntimeTapClient::ReportStreamError(std::string error)
 {
-    bool first_error = false;
+    bool firstError = false;
     {
         std::lock_guard lock(stream_error_mutex_);
         if (!stream_error_) {
             stream_error_ = error;
-            first_error = true;
+            firstError = true;
         }
     }
-    if (!first_error) {
+    if (!firstError) {
         return;
     }
     const int fd = stream_fd_.load();
@@ -850,9 +850,9 @@ void UnixRuntimeTapClient::ReportStreamError(std::string error)
     if (stream_error_callback_) {
         try {
             stream_error_callback_(error);
-        } catch (const std::exception& callback_error) {
+        } catch (const std::exception& callbackError) {
             MW_LOG(logger_, ibmw::common::util::kLogLevelError, "Runtime tap stream-error callback failed: {}",
-                   callback_error.what());
+                   callbackError.what());
         } catch (...) {
             MW_LOG(logger_, ibmw::common::util::kLogLevelError,
                    "Runtime tap stream-error callback failed unexpectedly.");

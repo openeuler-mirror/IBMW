@@ -23,7 +23,7 @@ namespace ibmw::logger {
 class LoggerRef {
 public:
     LoggerRef() = default;
-    explicit LoggerRef(const ibmw_logger_base_t* base_ptr) : base_ptr_(base_ptr) {}
+    explicit LoggerRef(const ibmw_logger_base_t* basePtr) : base_ptr_(basePtr) {}
     ~LoggerRef() = default;
 
     explicit operator bool() const { return (base_ptr_ != nullptr); }
@@ -36,12 +36,12 @@ public:
         return static_cast<uint32_t>(base_ptr_->get_log_level(base_ptr_->ctx));
     }
 
-    void Log(uint32_t lvl, uint32_t line, const char* file_name, const char* function_name, const char* log_data,
-             size_t log_data_size) const
+    void Log(uint32_t lvl, uint32_t line, const char* fileName, const char* functionName, const char* logData,
+             size_t logDataSize) const
     {
         MW_ASSERT(base_ptr_, "Reference is null.");
-        base_ptr_->log(base_ptr_->ctx, static_cast<ibmw_log_level_t>(lvl), line, file_name, function_name, log_data,
-                       log_data_size);
+        base_ptr_->log(base_ptr_->ctx, static_cast<ibmw_log_level_t>(lvl), line, fileName, functionName, logData,
+                       logDataSize);
     };
 
 private:
@@ -56,10 +56,10 @@ inline LoggerRef GetSimpleLoggerRef()
             return static_cast<ibmw_log_level_t>(ibmw::common::util::SimpleLogger::GetLogLevel());
         },
         .log =
-            [](void* ctx, ibmw_log_level_t lvl, uint32_t line, const char* file_name, const char* function_name,
-               const char* log_data, size_t log_data_size) {
-                ibmw::common::util::SimpleLogger::Log(static_cast<uint32_t>(lvl), line, file_name, function_name,
-                                                      log_data, log_data_size); //
+            [](void* ctx, ibmw_log_level_t lvl, uint32_t line, const char* fileName, const char* functionName,
+               const char* logData, size_t logDataSize) {
+                ibmw::common::util::SimpleLogger::Log(static_cast<uint32_t>(lvl), line, fileName, functionName, logData,
+                                                      logDataSize); //
             }};
 
     return LoggerRef(&kSimpleLogger);

@@ -88,7 +88,7 @@ void EchoOne(Subscriber* sub, Echo* e)
     }
 }
 
-int RunEcho(bool use_listener)
+int RunEcho(bool useListener)
 {
     // Echo process: subscribe to "ping", answer on "pong".
     std::string base = std::to_string(::getppid());
@@ -97,7 +97,7 @@ int RunEcho(bool use_listener)
     Echo e{&pub};
     std::printf("ready\n");
     std::fflush(stdout);
-    if (use_listener) {
+    if (useListener) {
         Listener l;
         l.Attach(sub, [](Subscriber* s, void* p) { EchoOne(s, static_cast<Echo*>(p)); }, &e);
         while (!e.stop.load()) {
@@ -135,7 +135,7 @@ Stats Summarize(std::vector<double>& v)
     return {at(0.5), at(0.99), at(0.999), v.back(), sum / static_cast<double>(v.size())};
 }
 
-pid_t SpawnEcho(const char* self, bool listener, int* out_fd)
+pid_t SpawnEcho(const char* self, bool listener, int* outFd)
 {
     int fds[2];
     if (::pipe(fds) != 0) {
@@ -153,7 +153,7 @@ pid_t SpawnEcho(const char* self, bool listener, int* out_fd)
     if (::read(fds[0], buf, 6) != 6) {
         std::exit(1);
     }
-    *out_fd = fds[0];
+    *outFd = fds[0];
     return pid;
 }
 
@@ -236,10 +236,10 @@ void RunLatency(const char* self, bool listener, const std::vector<uint32_t>& si
         for (int k = 0; k < 50; ++k) {
             std::memcpy(b.data(), a.data(), size);
         }
-        double copy_us = static_cast<double>(NowNs() - c0) / 50.0 / 1000.0;
+        double copyUs = static_cast<double>(NowNs() - c0) / 50.0 / 1000.0;
         auto s = Summarize(lat);
         std::printf("  %10u %8.2f %8.2f %8.2f %8.2f %8.2f %8.2f %6d\n", size, s.mean, s.p50, s.p99, s.p999, s.max,
-                    copy_us, lost);
+                    copyUs, lost);
     }
     auto loan = ping.Loan(sizeof(Msg));
     if (loan) {
@@ -318,7 +318,7 @@ int main(int argc, char** argv)
     }
     int iterations = 10000;
     std::vector<uint32_t> sizes = {64, 1024, 4096, 65536, 1u << 20, 4u << 20};
-    double tput_seconds = 2.0;
+    double tputSeconds = 2.0;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--iterations" && i + 1 < argc) {
@@ -326,7 +326,7 @@ int main(int argc, char** argv)
         }
         if (a == "--quick") {
             iterations = 2000;
-            tput_seconds = 0.5;
+            tputSeconds = 0.5;
         }
         if (a == "--sizes" && i + 1 < argc) {
             sizes.clear();
@@ -341,9 +341,9 @@ int main(int argc, char** argv)
     std::printf("ibmw_shm benchmark (pid %d, %u cpus)\n", ::getpid(), std::thread::hardware_concurrency());
     RunLatency(argv[0], false, sizes, iterations);
     RunLatency(argv[0], true, sizes, iterations);
-    std::printf("\nTHROUGHPUT 1:1 same process, DISCARD_OLDEST queue 256, %.1fs:\n", tput_seconds);
+    std::printf("\nTHROUGHPUT 1:1 same process, DISCARD_OLDEST queue 256, %.1fs:\n", tputSeconds);
     for (uint32_t s : {64u, 4096u, 1u << 20}) {
-        RunThroughput(s, tput_seconds);
+        RunThroughput(s, tputSeconds);
     }
     RunIdleCpu(2.0);
     return 0;

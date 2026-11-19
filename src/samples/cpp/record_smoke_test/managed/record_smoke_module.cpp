@@ -23,18 +23,18 @@
 
 namespace ibmw::examples::cpp::record_smoke_test {
 
-RecordSmokeModule::RecordSmokeModule(std::string module_name, std::string message_kind)
-    : module_name_(std::move(module_name)), message_kind_(std::move(message_kind))
+RecordSmokeModule::RecordSmokeModule(std::string moduleName, std::string messageKind)
+    : module_name_(std::move(moduleName)), message_kind_(std::move(messageKind))
 {}
 
 bool RecordSmokeModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
     try {
-        const auto config_path = core_.GetConfigurator().GetConfigFilePath();
-        MW_CHECK_LOG_THROW(core_.GetLogger(), !config_path.empty(), ibmw::common::util::kLogLevelError,
+        const auto configPath = core_.GetConfigurator().GetConfigFilePath();
+        MW_CHECK_LOG_THROW(core_.GetLogger(), !configPath.empty(), ibmw::common::util::kLogLevelError,
                            "Record smoke module requires a configuration file.");
-        const auto root = YAML::LoadFile(std::string(config_path));
+        const auto root = YAML::LoadFile(std::string(configPath));
         const auto node = root[module_name_] ? root[module_name_] : root;
         MW_CHECK_LOG_THROW(core_.GetLogger(), node && node.IsMap(), ibmw::common::util::kLogLevelError,
                            "Invalid configuration for '{}'.", module_name_);
@@ -155,19 +155,19 @@ void RecordSmokeModule::Stop()
 void RecordSmokeModule::PublishLoop()
 {
     const auto period = std::chrono::duration<double>(1.0 / frequency_hz_);
-    const auto started_at = std::chrono::steady_clock::now();
+    const auto startedAt = std::chrono::steady_clock::now();
     uint64_t sequence = 0;
-    uint64_t clock_sequence = 0;
-    bool clock_active_logged = false;
+    uint64_t clockSequence = 0;
+    bool clockActiveLogged = false;
     while (running_.load()) {
         const auto elapsed =
-            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started_at);
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - startedAt);
         if (!clock_topic_.empty() && elapsed >= std::chrono::milliseconds(clock_delay_ms_)) {
-            PublishClock(clock_start_ns_ + clock_sequence++ * clock_step_ns_);
-            if (!clock_active_logged) {
+            PublishClock(clock_start_ns_ + clockSequence++ * clock_step_ns_);
+            if (!clockActiveLogged) {
                 MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
                        "Record smoke clock publisher active: topic='{}', start_ns={}.", clock_topic_, clock_start_ns_);
-                clock_active_logged = true;
+                clockActiveLogged = true;
             }
         }
         for (auto publisher : publishers_) {
@@ -191,9 +191,9 @@ void RecordSmokeModule::Publish(ibmw::transport::SenderRef publisher, uint64_t s
     generated::PublishJson(publisher, sequence);
 }
 
-void RecordSmokeModule::PublishClock(uint64_t timestamp_ns)
+void RecordSmokeModule::PublishClock(uint64_t timestampNs)
 {
-    generated::PublishClock(clock_publisher_, timestamp_ns);
+    generated::PublishClock(clock_publisher_, timestampNs);
 }
 
 } // namespace ibmw::examples::cpp::record_smoke_test

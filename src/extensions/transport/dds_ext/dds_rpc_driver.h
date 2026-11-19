@@ -70,16 +70,16 @@ inline bool DdsRpcWriteSucceeded(dds_rpc_return::ReturnCode_t ret)
 }
 
 // Request id a reply answers, if it is meant for the client whose reply reader
-// is `reader_guid`. Requests carry 32-bit ids with high word 0 (the client
+// is `readerGuid`. Requests carry 32-bit ids with high word 0 (the client
 // tool keys records by uint32_t and skips ids still in flight on wrap), so a
 // reply with any other high word is not one of ours.
-inline std::optional<uint32_t> DdsRpcReplySeq(const dds_rpc_rtps::SampleIdentity& related_id,
-                                              const dds_rpc_rtps::GUID_t& reader_guid)
+inline std::optional<uint32_t> DdsRpcReplySeq(const dds_rpc_rtps::SampleIdentity& relatedId,
+                                              const dds_rpc_rtps::GUID_t& readerGuid)
 {
-    if (related_id.writer_guid() != reader_guid || related_id.sequence_number().high != 0) [[unlikely]] {
+    if (relatedId.writer_guid() != readerGuid || relatedId.sequence_number().high != 0) [[unlikely]] {
         return std::nullopt;
     }
-    return related_id.sequence_number().low;
+    return relatedId.sequence_number().low;
 }
 
 class DdsRpcDriver : public runtime::core::service::ServiceDriver, public ibmw::extension::ServiceClientReadinessV1 {
@@ -90,27 +90,27 @@ public:
     };
 
 public:
-    explicit DdsRpcDriver(DdsBus& dds_bus);
+    explicit DdsRpcDriver(DdsBus& ddsBus);
     ~DdsRpcDriver() override;
 
     std::string_view Name() const noexcept override { return "dds"; }
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
     bool IsClientReady(std::string_view module, std::string_view function) const noexcept override;
 
     std::list<std::pair<std::string, std::string>> GenInitializationReport() const noexcept override;
 
-    void SetServiceCatalog(const runtime::core::service::ServiceCatalog* service_catalog_ptr) noexcept override
+    void SetServiceCatalog(const runtime::core::service::ServiceCatalog* serviceCatalogPtr) noexcept override
     {
-        service_catalog_ptr_ = service_catalog_ptr;
+        service_catalog_ptr_ = serviceCatalogPtr;
     }
 
-    bool RegisterServiceFunc(const runtime::core::service::ServiceFuncWrapper& service_func_wrapper) noexcept override;
-    bool RegisterClientFunc(const runtime::core::service::ClientFuncWrapper& client_func_wrapper) noexcept override;
+    bool RegisterServiceFunc(const runtime::core::service::ServiceFuncWrapper& serviceFuncWrapper) noexcept override;
+    bool RegisterClientFunc(const runtime::core::service::ClientFuncWrapper& clientFuncWrapper) noexcept override;
     void Call(
-        const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& client_call_wrapper_ptr) noexcept override;
+        const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& clientCallWrapperPtr) noexcept override;
 
     using GetExecutorFunc = std::function<ibmw::executor::ExecutorHandle(std::string_view)>;
     void RegisterGetExecutorFunc(GetExecutorFunc func) { get_executor_func_ = std::move(func); }
@@ -174,15 +174,15 @@ private:
     };
 
     // ----------- Helpers -----------
-    std::string GetRequestTopicName(const std::string& func_name) const;
-    std::string GetReplyTopicName(const std::string& func_name) const;
+    std::string GetRequestTopicName(const std::string& funcName) const;
+    std::string GetReplyTopicName(const std::string& funcName) const;
 
     /// Extract the service name from func_name for DDS topic naming.
     /// e.g. "ros2:/add_two_ints" -> "/add_two_ints"
-    static std::string ExtractServiceName(const std::string& func_name);
+    static std::string ExtractServiceName(const std::string& funcName);
 
-    eprosima::fastdds::dds::Topic* GetOrCreateTopic(const std::string& topic_name,
-                                                    eprosima::fastdds::dds::TypeSupport type_support);
+    eprosima::fastdds::dds::Topic* GetOrCreateTopic(const std::string& topicName,
+                                                    eprosima::fastdds::dds::TypeSupport typeSupport);
 
 private:
     enum class State : uint32_t { kPreInit, kInit, kStart, kShutdown };

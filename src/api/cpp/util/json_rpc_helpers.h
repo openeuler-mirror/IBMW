@@ -59,22 +59,22 @@ namespace ibmw::json::rpc {
  * @tparam ReqType  Request struct (must satisfy JsonMessage concept).
  * @tparam RspType  Response struct (must satisfy JsonMessage concept).
  * @param service   The ServiceBase to register on.
- * @param func_name The function name (e.g. "Compute").
+ * @param funcName The function name (e.g. "Compute").
  * @param handler   Business logic: receives (const ReqType&, RspType&),
  *                  returns uint32_t status code (0 = success).
  */
 template <typename ReqType, typename RspType>
-void RegisterServiceFunc(ibmw::rpc::ServiceBase& service, std::string_view func_name,
+void RegisterServiceFunc(ibmw::rpc::ServiceBase& service, std::string_view funcName,
                          std::function<uint32_t(const ReqType&, RspType&)>&& handler)
 {
     service.RegisterServiceFunc(
-        func_name, nullptr, ibmw::json::GetJsonMessageTypeSupport<ReqType>(),
+        funcName, nullptr, ibmw::json::GetJsonMessageTypeSupport<ReqType>(),
         ibmw::json::GetJsonMessageTypeSupport<RspType>(),
-        ibmw::rpc::ServiceFunc([handler{std::move(handler)}](const ibmw_service_context_base_t* /*ctx_ptr*/,
-                                                             const void* req_ptr, void* rsp_ptr,
+        ibmw::rpc::ServiceFunc([handler{std::move(handler)}](const ibmw_service_context_base_t* /*ctxPtr*/,
+                                                             const void* reqPtr, void* rspPtr,
                                                              ibmw_function_base_t* callback) {
-            auto& req = *static_cast<const ReqType*>(req_ptr);
-            auto& rsp = *static_cast<RspType*>(rsp_ptr);
+            auto& req = *static_cast<const ReqType*>(reqPtr);
+            auto& rsp = *static_cast<RspType*>(rspPtr);
 
             uint32_t code = handler(req, rsp);
 
@@ -90,19 +90,19 @@ void RegisterServiceFunc(ibmw::rpc::ServiceBase& service, std::string_view func_
  * advanced use cases (e.g. reading metadata, tracing).
  */
 template <typename ReqType, typename RspType>
-void RegisterServiceFunc(ibmw::rpc::ServiceBase& service, std::string_view func_name,
+void RegisterServiceFunc(ibmw::rpc::ServiceBase& service, std::string_view funcName,
                          std::function<uint32_t(ibmw::rpc::ContextRef, const ReqType&, RspType&)>&& handler)
 {
     service.RegisterServiceFunc(
-        func_name, nullptr, ibmw::json::GetJsonMessageTypeSupport<ReqType>(),
+        funcName, nullptr, ibmw::json::GetJsonMessageTypeSupport<ReqType>(),
         ibmw::json::GetJsonMessageTypeSupport<RspType>(),
-        ibmw::rpc::ServiceFunc([handler{std::move(handler)}](const ibmw_service_context_base_t* ctx_ptr,
-                                                             const void* req_ptr, void* rsp_ptr,
+        ibmw::rpc::ServiceFunc([handler{std::move(handler)}](const ibmw_service_context_base_t* ctxPtr,
+                                                             const void* reqPtr, void* rspPtr,
                                                              ibmw_function_base_t* callback) {
-            auto& req = *static_cast<const ReqType*>(req_ptr);
-            auto& rsp = *static_cast<RspType*>(rsp_ptr);
+            auto& req = *static_cast<const ReqType*>(reqPtr);
+            auto& rsp = *static_cast<RspType*>(rspPtr);
 
-            uint32_t code = handler(ibmw::rpc::ContextRef(ctx_ptr), req, rsp);
+            uint32_t code = handler(ibmw::rpc::ContextRef(ctxPtr), req, rsp);
 
             auto ops = static_cast<const ibmw_function_service_callback_ops_t*>(callback->ops);
             ops->invoker(callback->object_buf, code);
@@ -116,18 +116,18 @@ void RegisterServiceFunc(ibmw::rpc::ServiceBase& service, std::string_view func_
  *
  * @tparam ReqType  Request struct.
  * @tparam RspType  Response struct.
- * @param service_ref  The service reference.
- * @param service_name The service name (e.g. "my_project.ComputeService").
- * @param func_name    The function name (e.g. "Compute").
+ * @param serviceRef  The service reference.
+ * @param serviceName The service name (e.g. "my_project.ComputeService").
+ * @param funcName    The function name (e.g. "Compute").
  * @return true if registration succeeded.
  */
 template <typename ReqType, typename RspType>
-bool RegisterClientFunc(ibmw::rpc::ServiceRef service_ref, std::string_view service_name, std::string_view func_name)
+bool RegisterClientFunc(ibmw::rpc::ServiceRef serviceRef, std::string_view serviceName, std::string_view funcName)
 {
-    std::string full_func_name = ibmw::rpc::GetFullFuncName("json", service_name, func_name);
+    std::string fullFuncName = ibmw::rpc::GetFullFuncName("json", serviceName, funcName);
 
-    return service_ref.RegisterClientFunc(full_func_name, nullptr, ibmw::json::GetJsonMessageTypeSupport<ReqType>(),
-                                          ibmw::json::GetJsonMessageTypeSupport<RspType>());
+    return serviceRef.RegisterClientFunc(fullFuncName, nullptr, ibmw::json::GetJsonMessageTypeSupport<ReqType>(),
+                                         ibmw::json::GetJsonMessageTypeSupport<RspType>());
 }
 
 // ── Client: typed synchronous Call ──────────────────────────────────────────
@@ -140,29 +140,29 @@ bool RegisterClientFunc(ibmw::rpc::ServiceRef service_ref, std::string_view serv
  *
  * @tparam ReqType  Request struct.
  * @tparam RspType  Response struct.
- * @param service_ref  The service reference.
- * @param service_name The service name.
- * @param func_name    The function name.
+ * @param serviceRef  The service reference.
+ * @param serviceName The service name.
+ * @param funcName    The function name.
  * @param req          The request message.
  * @param rsp          [out] The response message.
  * @param timeout      Optional timeout (default: 3 seconds).
  * @return RPC status.
  */
 template <typename ReqType, typename RspType>
-ibmw::rpc::Status Call(ibmw::rpc::ServiceRef service_ref, std::string_view service_name, std::string_view func_name,
+ibmw::rpc::Status Call(ibmw::rpc::ServiceRef serviceRef, std::string_view serviceName, std::string_view funcName,
                        const ReqType& req, RspType& rsp,
                        std::chrono::nanoseconds timeout = std::chrono::milliseconds(3000))
 {
-    std::string full_func_name = ibmw::rpc::GetFullFuncName("json", service_name, func_name);
+    std::string fullFuncName = ibmw::rpc::GetFullFuncName("json", serviceName, funcName);
 
-    auto ctx_ptr = std::make_shared<ibmw::rpc::Context>();
-    ctx_ptr->SetTimeout(timeout);
-    ctx_ptr->SetFunctionName(full_func_name);
+    auto ctxPtr = std::make_shared<ibmw::rpc::Context>();
+    ctxPtr->SetTimeout(timeout);
+    ctxPtr->SetFunctionName(fullFuncName);
 
     auto result = std::make_shared<ibmw::rpc::details::SyncCallResult>();
 
-    service_ref.Call(full_func_name, *ctx_ptr, &req, &rsp,
-                     [ctx_ptr, result](uint32_t code) { result->Set(ibmw::rpc::Status(code)); });
+    serviceRef.Call(fullFuncName, *ctxPtr, &req, &rsp,
+                    [ctxPtr, result](uint32_t code) { result->Set(ibmw::rpc::Status(code)); });
 
     return result->Get();
 }
@@ -172,27 +172,27 @@ ibmw::rpc::Status Call(ibmw::rpc::ServiceRef service_ref, std::string_view servi
  *
  * @tparam ReqType  Request struct.
  * @tparam RspType  Response struct.
- * @param service_ref  The service reference.
- * @param service_name The service name.
- * @param func_name    The function name.
+ * @param serviceRef  The service reference.
+ * @param serviceName The service name.
+ * @param funcName    The function name.
  * @param req          The request message.
  * @param rsp          [out] The response message (must outlive the callback).
  * @param callback     Called with the RPC status when complete.
  * @param timeout      Optional timeout (default: 3 seconds).
  */
 template <typename ReqType, typename RspType>
-void CallAsync(ibmw::rpc::ServiceRef service_ref, std::string_view service_name, std::string_view func_name,
+void CallAsync(ibmw::rpc::ServiceRef serviceRef, std::string_view serviceName, std::string_view funcName,
                const ReqType& req, RspType& rsp, std::function<void(ibmw::rpc::Status)>&& callback,
                std::chrono::nanoseconds timeout = std::chrono::milliseconds(3000))
 {
-    std::string full_func_name = ibmw::rpc::GetFullFuncName("json", service_name, func_name);
+    std::string fullFuncName = ibmw::rpc::GetFullFuncName("json", serviceName, funcName);
 
-    auto ctx_ptr = std::make_shared<ibmw::rpc::Context>();
-    ctx_ptr->SetTimeout(timeout);
-    ctx_ptr->SetFunctionName(full_func_name);
+    auto ctxPtr = std::make_shared<ibmw::rpc::Context>();
+    ctxPtr->SetTimeout(timeout);
+    ctxPtr->SetFunctionName(fullFuncName);
 
-    service_ref.Call(full_func_name, *ctx_ptr, &req, &rsp,
-                     [ctx_ptr, callback{std::move(callback)}](uint32_t code) { callback(ibmw::rpc::Status(code)); });
+    serviceRef.Call(fullFuncName, *ctxPtr, &req, &rsp,
+                    [ctxPtr, callback{std::move(callback)}](uint32_t code) { callback(ibmw::rpc::Status(code)); });
 }
 
 } // namespace ibmw::json::rpc

@@ -47,11 +47,11 @@ public:
     PackageLoader(const PackageLoader&) = delete;
     PackageLoader& operator=(const PackageLoader&) = delete;
 
-    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr) { logger_ptr_ = logger_ptr; }
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr) { logger_ptr_ = loggerPtr; }
     const ibmw::common::util::LoggerWrapper& GetLogger() const { return *logger_ptr_; }
 
-    void LoadPkg(std::string_view pkg_path, const std::vector<std::string>& disable_modules,
-                 const std::vector<std::string>& enable_modules);
+    void LoadPkg(std::string_view pkgPath, const std::vector<std::string>& disableModules,
+                 const std::vector<std::string>& enableModules);
 
     void UnLoadPkg();
 
@@ -59,8 +59,8 @@ public:
 
     const std::vector<std::string>& GetLoadedModuleNameList() const { return loaded_module_name_vec_; }
 
-    const ibmw_module_base_t* GetModule(std::string_view module_name);
-    void DestroyModule(const ibmw_module_base_t* module_ptr);
+    const ibmw_module_base_t* GetModule(std::string_view moduleName);
+    void DestroyModule(const ibmw_module_base_t* modulePtr);
 
     /**
      * @brief Broadcast a transport driver pointer to every loaded module
@@ -68,17 +68,17 @@ public:
      *        skips packages whose pkg entry has no `set_driver_slot`
      *        callback (i.e. modules that need no driver injection).
      *
-     * @param slot_id    Stable 64-bit driver slot id (FNV-1a of stable id).
-     * @param driver_ptr Type-erased driver pointer.
+     * @param slotId    Stable 64-bit driver slot id (FNV-1a of stable id).
+     * @param driverPtr Type-erased driver pointer.
      */
-    void BroadcastDriverSlot(ibmw_driver_slot_t slot_id, void* driver_ptr);
+    void BroadcastDriverSlot(ibmw_driver_slot_t slotId, void* driverPtr);
 
     auto& GetDynamicLib() { return dynamic_lib_; }
 
 private:
     using CreateModuleFunc = const ibmw_module_base_t* (*)(ibmw_string_view_t);
-    void CreateModules(CreateModuleFunc create_module_fn, const std::vector<std::string>& disable_modules,
-                       const std::vector<std::string>& enable_modules);
+    void CreateModules(CreateModuleFunc createModuleFn, const std::vector<std::string>& disableModules,
+                       const std::vector<std::string>& enableModules);
 
     std::shared_ptr<ibmw::common::util::LoggerWrapper> logger_ptr_;
 
@@ -88,7 +88,7 @@ private:
     using DestroyModuleFunc = void (*)(const ibmw_module_base_t*);
     DestroyModuleFunc destroy_func_ = nullptr;
 
-    using SetDriverSlotFunc = void (*)(ibmw_string_view_t module_name, ibmw_driver_slot_t slot_id, void* driver_ptr);
+    using SetDriverSlotFunc = void (*)(ibmw_string_view_t moduleName, ibmw_driver_slot_t slotId, void* driverPtr);
     SetDriverSlotFunc set_driver_slot_func_ = nullptr;
 
     std::vector<std::string> module_name_vec_;

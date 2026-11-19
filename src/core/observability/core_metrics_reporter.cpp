@@ -35,8 +35,8 @@ struct Registry::ReporterState {
         const uint64_t nonce;
         bool active = true;
         std::vector<std::unique_ptr<ReporterSlot>> slots;
-        Transaction(Registry* owner_in, uint64_t generation_in, uint64_t nonce_in)
-            : owner(owner_in), generation(generation_in), nonce(nonce_in)
+        Transaction(Registry* ownerIn, uint64_t generationIn, uint64_t nonceIn)
+            : owner(ownerIn), generation(generationIn), nonce(nonceIn)
         {}
     };
     std::vector<ReporterSlot*> slots;
@@ -98,11 +98,11 @@ std::string Json(std::string_view value)
             default:
                 if (c < 0x20) {
                     static constexpr char hex[] = "0123456789abcdef";
-                    constexpr int NIBBLE_BITS = 4;
-                    constexpr int NIBBLE_MASK = 0xF;
+                    constexpr int nibbleBits = 4;
+                    constexpr int nibbleMask = 0xF;
                     out += "\\u00";
-                    out += hex[c >> NIBBLE_BITS];
-                    out += hex[c & NIBBLE_MASK];
+                    out += hex[c >> nibbleBits];
+                    out += hex[c & nibbleMask];
                 } else {
                     out += static_cast<char>(c);
                 }

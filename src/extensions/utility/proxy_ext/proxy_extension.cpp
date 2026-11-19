@@ -33,20 +33,20 @@ struct convert<ibmw::extensions::proxy_extension::ProxyExtension::Options> {
         Node node;
 
         node["type_support_pkgs"] = Node(NodeType::Sequence);
-        for (const auto& type_support_pkg : rhs.type_support_pkgs) {
-            Node type_support_pkg_node;
-            type_support_pkg_node["path"] = type_support_pkg.path;
-            node["type_support_pkgs"].push_back(type_support_pkg_node);
+        for (const auto& typeSupportPkg : rhs.type_support_pkgs) {
+            Node typeSupportPkgNode;
+            typeSupportPkgNode["path"] = typeSupportPkg.path;
+            node["type_support_pkgs"].push_back(typeSupportPkgNode);
         }
 
         node["executor"] = rhs.executor;
         node["proxy_actions"] = Node(NodeType::Sequence);
 
-        for (const auto& proxy_action : rhs.proxy_actions) {
-            Node proxy_action_node;
-            proxy_action_node["name"] = proxy_action.name;
-            proxy_action_node["options"] = proxy_action.options;
-            node["proxy_actions"].push_back(proxy_action_node);
+        for (const auto& proxyAction : rhs.proxy_actions) {
+            Node proxyActionNode;
+            proxyActionNode["name"] = proxyAction.name;
+            proxyActionNode["options"] = proxyAction.options;
+            node["proxy_actions"].push_back(proxyActionNode);
         }
         return node;
     }
@@ -58,10 +58,10 @@ struct convert<ibmw::extensions::proxy_extension::ProxyExtension::Options> {
         }
 
         if (node["type_support_pkgs"] && node["type_support_pkgs"].IsSequence()) {
-            for (const auto& type_support_pkg_node : node["type_support_pkgs"]) {
-                Options::TypeSupportPkg type_support_pkg;
-                type_support_pkg.path = type_support_pkg_node["path"].as<std::string>();
-                rhs.type_support_pkgs.push_back(std::move(type_support_pkg));
+            for (const auto& typeSupportPkgNode : node["type_support_pkgs"]) {
+                Options::TypeSupportPkg typeSupportPkg;
+                typeSupportPkg.path = typeSupportPkgNode["path"].as<std::string>();
+                rhs.type_support_pkgs.push_back(std::move(typeSupportPkg));
             }
         }
 
@@ -70,11 +70,11 @@ struct convert<ibmw::extensions::proxy_extension::ProxyExtension::Options> {
         }
 
         if (node["proxy_actions"] && node["proxy_actions"].IsSequence()) {
-            for (const auto& proxy_action_node : node["proxy_actions"]) {
-                Options::ProxyAction proxy_action;
-                proxy_action.name = proxy_action_node["name"].as<std::string>();
-                proxy_action.options = proxy_action_node["options"];
-                rhs.proxy_actions.push_back(std::move(proxy_action));
+            for (const auto& proxyActionNode : node["proxy_actions"]) {
+                Options::ProxyAction proxyAction;
+                proxyAction.name = proxyActionNode["name"].as<std::string>();
+                proxyAction.options = proxyActionNode["options"];
+                rhs.proxy_actions.push_back(std::move(proxyAction));
             }
         }
         return true;
@@ -90,95 +90,95 @@ ProxyExtension::ProxyExtension()
     SetExtensionLogger(&g_logger);
 }
 
-bool ProxyExtension::OnInit(runtime::core::Engine* core_ptr)
+bool ProxyExtension::OnInit(runtime::core::Engine* corePtr)
 {
-    YAML::Node extension_options_node = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
+    YAML::Node extensionOptionsNode = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
 
-    if (extension_options_node && !extension_options_node.IsNull()) {
-        options_ = extension_options_node.as<Options>();
+    if (extensionOptionsNode && !extensionOptionsNode.IsNull()) {
+        options_ = extensionOptionsNode.as<Options>();
         MW_TRACE("Load extension options.");
     }
 
     // type support
-    for (auto& type_support_pkg : options_.type_support_pkgs) {
+    for (auto& typeSupportPkg : options_.type_support_pkgs) {
         // check duplicate pkg
         auto finditr = std::find_if(options_.type_support_pkgs.begin(), options_.type_support_pkgs.end(),
-                                    [&type_support_pkg](const auto& op) {
-                                        if (&type_support_pkg == &op) {
+                                    [&typeSupportPkg](const auto& op) {
+                                        if (&typeSupportPkg == &op) {
                                             return false;
                                         }
-                                        return op.path == type_support_pkg.path;
+                                        return op.path == typeSupportPkg.path;
                                     });
-        MW_REQUIRE(finditr == options_.type_support_pkgs.end(), "Duplicate pkg path {}", type_support_pkg.path);
-        InitTypeSupport(type_support_pkg);
+        MW_REQUIRE(finditr == options_.type_support_pkgs.end(), "Duplicate pkg path {}", typeSupportPkg.path);
+        InitTypeSupport(typeSupportPkg);
     }
     MW_TRACE("Load {} pkg and {} type.", type_support_pkg_loader_vec_.size(), type_support_map_.size());
 
     // proxy action
-    for (auto& proxy_action : options_.proxy_actions) {
+    for (auto& proxyAction : options_.proxy_actions) {
         // check duplicate proxy action name
         auto finditr =
-            std::find_if(options_.proxy_actions.begin(), options_.proxy_actions.end(), [&proxy_action](const auto& op) {
-                if (&proxy_action == &op) {
+            std::find_if(options_.proxy_actions.begin(), options_.proxy_actions.end(), [&proxyAction](const auto& op) {
+                if (&proxyAction == &op) {
                     return false;
                 }
-                return op.name == proxy_action.name;
+                return op.name == proxyAction.name;
             });
-        MW_REQUIRE(finditr == options_.proxy_actions.end(), "Duplicate proxy action name {}", proxy_action.name);
+        MW_REQUIRE(finditr == options_.proxy_actions.end(), "Duplicate proxy action name {}", proxyAction.name);
 
-        auto action_ptr = std::make_unique<ProxyAction>();
+        auto actionPtr = std::make_unique<ProxyAction>();
 
-        action_ptr->RegisterGetExecutorFunc([this](std::string_view name) -> ibmw::executor::ExecutorHandle {
+        actionPtr->RegisterGetExecutorFunc([this](std::string_view name) -> ibmw::executor::ExecutorHandle {
             return core_ptr_->GetExecutorBus().GetExecutor(name);
         });
-        action_ptr->RegisterGetTypeSupportFunc([this](std::string_view name) -> ibmw::util::TypeSupportRef {
+        actionPtr->RegisterGetTypeSupportFunc([this](std::string_view name) -> ibmw::util::TypeSupportRef {
             auto finditr = type_support_map_.find(name);
             MW_REQUIRE(finditr != type_support_map_.end(), "Can not find type support for msg type '{}'.", name);
             return finditr->second.type_support_ref;
         });
-        action_ptr->Initialize(proxy_action.options);
+        actionPtr->Initialize(proxyAction.options);
 
-        proxy_action_map_.emplace(proxy_action.name, std::move(action_ptr));
+        proxy_action_map_.emplace(proxyAction.name, std::move(actionPtr));
     }
 
     core_ptr_->RegisterHook(runtime::core::Before(runtime::core::Phase::kInitialize, runtime::core::Subsystem::kModule),
                             [this] {
-                                for (auto& proxy_action_itr : proxy_action_map_) {
-                                    proxy_action_itr.second->InitExecutor();
+                                for (auto& proxyActionItr : proxy_action_map_) {
+                                    proxyActionItr.second->InitExecutor();
                                 }
                                 RegisterSubTransport();
                                 RegisterPubTransport();
                             });
 
-    extension_options_node = options_;
-    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extension_options_node);
+    extensionOptionsNode = options_;
+    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extensionOptionsNode);
     return true;
 }
 
 void ProxyExtension::InitTypeSupport(Options::TypeSupportPkg& options)
 {
-    auto loader_ptr = std::make_unique<ibmw::runtime::core::util::TypeSupportPkgLoader>();
-    loader_ptr->LoadTypeSupportPkg(options.path);
+    auto loaderPtr = std::make_unique<ibmw::runtime::core::util::TypeSupportPkgLoader>();
+    loaderPtr->LoadTypeSupportPkg(options.path);
 
-    options.path = loader_ptr->GetDynamicLib().GetLibFullPath();
+    options.path = loaderPtr->GetDynamicLib().GetLibFullPath();
 
-    auto type_support_array = loader_ptr->GetTypeSupportArray();
-    for (const auto* item : type_support_array) {
-        ibmw::util::TypeSupportRef type_support_ref(item);
-        auto type_name = type_support_ref.TypeName();
+    auto typeSupportArray = loaderPtr->GetTypeSupportArray();
+    for (const auto* item : typeSupportArray) {
+        ibmw::util::TypeSupportRef typeSupportRef(item);
+        auto typeName = typeSupportRef.TypeName();
 
         // check duplicate type
-        auto finditr = type_support_map_.find(type_name);
+        auto finditr = type_support_map_.find(typeName);
         if (finditr != type_support_map_.end()) {
-            MW_WARN("Duplicate msg type '{}' in {} and {}.", type_name, options.path, finditr->second.options.path);
+            MW_WARN("Duplicate msg type '{}' in {} and {}.", typeName, options.path, finditr->second.options.path);
             continue;
         }
 
         type_support_map_.emplace(
-            type_name, TypeSupportWrapper{
-                           .options = options, .type_support_ref = type_support_ref, .loader_ptr = loader_ptr.get()});
+            typeName,
+            TypeSupportWrapper{.options = options, .type_support_ref = typeSupportRef, .loader_ptr = loaderPtr.get()});
     }
-    type_support_pkg_loader_vec_.emplace_back(std::move(loader_ptr));
+    type_support_pkg_loader_vec_.emplace_back(std::move(loaderPtr));
     MW_TRACE("Load {} type support pkgs.", type_support_pkg_loader_vec_.size());
 }
 
@@ -186,68 +186,67 @@ void ProxyExtension::RegisterSubTransport()
 {
     using namespace ibmw::runtime::core::transport;
 
-    for (const auto& [_, proxy_action] : proxy_action_map_) {
-        const auto& action_topic_meta_map = proxy_action->GetTopicMetaMap();
-        for (const auto& [_, topic_meta] : action_topic_meta_map) {
-            auto finditr = type_support_map_.find(topic_meta.msg_type);
+    for (const auto& [_, proxyAction] : proxy_action_map_) {
+        const auto& actionTopicMetaMap = proxyAction->GetTopicMetaMap();
+        for (const auto& [_, topicMeta] : actionTopicMetaMap) {
+            auto finditr = type_support_map_.find(topicMeta.msg_type);
             MW_REQUIRE(finditr != type_support_map_.end(), "Can not find type '{}' in any type support pkg!",
-                       topic_meta.msg_type);
+                       topicMeta.msg_type);
 
-            const auto& type_support_wrapper = finditr->second;
+            const auto& typeSupportWrapper = finditr->second;
 
-            MessageHandlerWrapper message_handler{
-                .info = {.msg_type = topic_meta.msg_type,
-                         .topic_name = topic_meta.topic_name,
-                         .pkg_path = type_support_wrapper.options.path,
-                         .module_name = "core",
-                         .msg_type_support_ref = type_support_wrapper.type_support_ref}};
+            MessageHandlerWrapper messageHandler{.info = {.msg_type = topicMeta.msg_type,
+                                                          .topic_name = topicMeta.topic_name,
+                                                          .pkg_path = typeSupportWrapper.options.path,
+                                                          .module_name = "core",
+                                                          .msg_type_support_ref = typeSupportWrapper.type_support_ref}};
 
-            for (const auto type_list = type_support_wrapper.type_support_ref.SerializationTypesSupportedListSpan();
-                 const auto& type : type_list) {
-                message_handler.require_cache_serialization_types.emplace(type.str);
+            for (const auto typeList = typeSupportWrapper.type_support_ref.SerializationTypesSupportedListSpan();
+                 const auto& type : typeList) {
+                messageHandler.require_cache_serialization_types.emplace(type.str);
             }
 
-            message_handler.callback = [this, action_raw_ptr = proxy_action.get()](
-                                           MessageFrame& msg_wrapper, std::function<void()>&& release_callback,
-                                           const internal::CallbackInvocationEnvelopeV1*) {
-                if (msg_wrapper.msg_ptr == nullptr && msg_wrapper.serialization_cache.size() == 0) [[unlikely]] {
+            messageHandler.callback = [this, actionRawPtr = proxyAction.get()](
+                                          MessageFrame& msgWrapper, std::function<void()>&& releaseCallback,
+                                          const internal::CallbackInvocationEnvelopeV1*) {
+                if (msgWrapper.msg_ptr == nullptr && msgWrapper.serialization_cache.size() == 0) [[unlikely]] {
                     MW_WARN("Receive empty msg, ignore it.");
-                    release_callback();
+                    releaseCallback();
                     return;
                 }
-                action_raw_ptr->GetExecutor().Dispatch([this, msg_wrapper,
-                                                        topic_meta_map = action_raw_ptr->GetTopicMetaMap()]() {
+                actionRawPtr->GetExecutor().Dispatch([this, msgWrapper,
+                                                      topicMetaMap = actionRawPtr->GetTopicMetaMap()]() {
                     runtime::core::util::TopicMetaKey key{
-                        .topic_name = msg_wrapper.info.topic_name,
-                        .msg_type = msg_wrapper.info.msg_type,
+                        .topic_name = msgWrapper.info.topic_name,
+                        .msg_type = msgWrapper.info.msg_type,
                     };
 
-                    auto finditr = topic_meta_map.find(key);
-                    MW_REQUIRE(finditr != topic_meta_map.end(),
-                               "Can not find topic meta, topic name: {}, msg type: {}.", key.topic_name, key.msg_type);
+                    auto finditr = topicMetaMap.find(key);
+                    MW_REQUIRE(finditr != topicMetaMap.end(), "Can not find topic meta, topic name: {}, msg type: {}.",
+                               key.topic_name, key.msg_type);
 
-                    for (auto& pub_topic_name : finditr->second.pub_topic_name) {
-                        runtime::core::util::TopicMetaKey pub_key{
-                            .topic_name = pub_topic_name,
+                    for (auto& pubTopicName : finditr->second.pub_topic_name) {
+                        runtime::core::util::TopicMetaKey pubKey{
+                            .topic_name = pubTopicName,
                             .msg_type = key.msg_type,
                         };
-                        const auto& topic_pub_wrapper = topic_pub_wrapper_map_.find(pub_key)->second;
-                        MW_REQUIRE(topic_pub_wrapper.send_type_wrapper_ptr, "Get publish type wrapper failed!");
+                        const auto& topicPubWrapper = topic_pub_wrapper_map_.find(pubKey)->second;
+                        MW_REQUIRE(topicPubWrapper.send_type_wrapper_ptr, "Get publish type wrapper failed!");
 
                         ibmw::transport::Context ctx;
-                        MessageFrame pub_msg_wrapper{
-                            .info = topic_pub_wrapper.send_type_wrapper_ptr->info,
-                            .msg_ptr = msg_wrapper.msg_ptr,
+                        MessageFrame pubMsgWrapper{
+                            .info = topicPubWrapper.send_type_wrapper_ptr->info,
+                            .msg_ptr = msgWrapper.msg_ptr,
                             .ctx_ref = ctx,
                         };
-                        pub_msg_wrapper.serialization_cache = msg_wrapper.serialization_cache;
+                        pubMsgWrapper.serialization_cache = msgWrapper.serialization_cache;
 
-                        core_ptr_->GetTransportBus().Send(std::move(pub_msg_wrapper));
+                        core_ptr_->GetTransportBus().Send(std::move(pubMsgWrapper));
                     }
                 });
-                release_callback();
+                releaseCallback();
             };
-            bool ret = core_ptr_->GetTransportBus().OnMessage(std::move(message_handler));
+            bool ret = core_ptr_->GetTransportBus().OnMessage(std::move(messageHandler));
             MW_REQUIRE(ret, "Register subscribe transport failed!");
         }
     }
@@ -257,49 +256,49 @@ void ProxyExtension::RegisterPubTransport()
 {
     using namespace ibmw::runtime::core::transport;
 
-    for (auto& proxy_action_itr : proxy_action_map_) {
+    for (auto& proxyActionItr : proxy_action_map_) {
         // register publish type
-        auto& proxy_action = *(proxy_action_itr.second);
+        auto& proxyAction = *(proxyActionItr.second);
 
-        const auto& topic_meta_map = proxy_action.GetTopicMetaMap();
+        const auto& topicMetaMap = proxyAction.GetTopicMetaMap();
 
-        for (const auto& [_, topic_meta] : topic_meta_map) {
-            auto finditr = type_support_map_.find(topic_meta.msg_type);
+        for (const auto& [_, topicMeta] : topicMetaMap) {
+            auto finditr = type_support_map_.find(topicMeta.msg_type);
             MW_REQUIRE(finditr != type_support_map_.end(), "Can not find type '{}' in any type support pkg!",
-                       topic_meta.msg_type);
+                       topicMeta.msg_type);
 
-            const auto& type_support_wrapper = finditr->second;
+            const auto& typeSupportWrapper = finditr->second;
 
             // register publish type
-            for (auto& pub_topic_name : topic_meta.pub_topic_name) {
-                SendTypeWrapper send_type_wrapper;
-                send_type_wrapper.info = TransportInfo{.msg_type = topic_meta.msg_type,
-                                                       .topic_name = pub_topic_name,
-                                                       .pkg_path = type_support_wrapper.options.path,
-                                                       .module_name = "core",
-                                                       .msg_type_support_ref = type_support_wrapper.type_support_ref};
+            for (auto& pubTopicName : topicMeta.pub_topic_name) {
+                SendTypeWrapper sendTypeWrapper;
+                sendTypeWrapper.info = TransportInfo{.msg_type = topicMeta.msg_type,
+                                                     .topic_name = pubTopicName,
+                                                     .pkg_path = typeSupportWrapper.options.path,
+                                                     .module_name = "core",
+                                                     .msg_type_support_ref = typeSupportWrapper.type_support_ref};
 
-                bool ret = core_ptr_->GetTransportBus().RegisterSendType(std::move(send_type_wrapper));
+                bool ret = core_ptr_->GetTransportBus().RegisterSendType(std::move(sendTypeWrapper));
                 MW_REQUIRE(ret, "Register publish type failed!");
             }
         }
         // map send_type_wrapper_ptr
-        for (const auto& [_, topic_meta] : topic_meta_map) {
-            for (auto& pub_topic_name : topic_meta.pub_topic_name) {
-                runtime::core::util::TopicMetaKey key{.topic_name = pub_topic_name, .msg_type = topic_meta.msg_type};
-                auto finditr = type_support_map_.find(topic_meta.msg_type);
+        for (const auto& [_, topicMeta] : topicMetaMap) {
+            for (auto& pubTopicName : topicMeta.pub_topic_name) {
+                runtime::core::util::TopicMetaKey key{.topic_name = pubTopicName, .msg_type = topicMeta.msg_type};
+                auto finditr = type_support_map_.find(topicMeta.msg_type);
                 MW_REQUIRE(finditr != type_support_map_.end(), "Can not find type '{}' in any type support pkg!",
-                           topic_meta.msg_type);
+                           topicMeta.msg_type);
 
-                const auto& type_support_wrapper = finditr->second;
+                const auto& typeSupportWrapper = finditr->second;
 
-                const auto* send_type_wrapper_ptr =
+                const auto* sendTypeWrapperPtr =
                     core_ptr_->GetTransportBus().GetTransportCatalog()->GetSendTypeWrapperPtr(
-                        topic_meta.msg_type, pub_topic_name, type_support_wrapper.options.path, "core");
+                        topicMeta.msg_type, pubTopicName, typeSupportWrapper.options.path, "core");
 
-                MW_REQUIRE(send_type_wrapper_ptr, "Get publish type wrapper failed!");
+                MW_REQUIRE(sendTypeWrapperPtr, "Get publish type wrapper failed!");
 
-                topic_pub_wrapper_map_.emplace(key, TopicPubWrapper{.send_type_wrapper_ptr = send_type_wrapper_ptr});
+                topic_pub_wrapper_map_.emplace(key, TopicPubWrapper{.send_type_wrapper_ptr = sendTypeWrapperPtr});
             }
         }
     }
@@ -307,8 +306,8 @@ void ProxyExtension::RegisterPubTransport()
 
 void ProxyExtension::OnShutdown()
 {
-    for (auto& proxy_action_itr : proxy_action_map_) {
-        proxy_action_itr.second->Shutdown();
+    for (auto& proxyActionItr : proxy_action_map_) {
+        proxyActionItr.second->Shutdown();
     }
 }
 

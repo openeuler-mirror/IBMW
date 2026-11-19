@@ -40,12 +40,12 @@ TopicLoggerExtension::TopicLoggerExtension()
     SetExtensionLogger(&g_logger);
 }
 
-bool TopicLoggerExtension::OnInit(runtime::core::Engine* core_ptr)
+bool TopicLoggerExtension::OnInit(runtime::core::Engine* corePtr)
 {
-    YAML::Node extension_options_node = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
+    YAML::Node extensionOptionsNode = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
 
-    if (extension_options_node && !extension_options_node.IsNull()) {
-        options_ = extension_options_node.as<Options>();
+    if (extensionOptionsNode && !extensionOptionsNode.IsNull()) {
+        options_ = extensionOptionsNode.as<Options>();
     }
 
     core_ptr_->RegisterHook(runtime::core::Before(runtime::core::Phase::kInitialize, runtime::core::Subsystem::kLogger),
@@ -78,8 +78,8 @@ bool TopicLoggerExtension::OnInit(runtime::core::Engine* core_ptr)
             }
         });
 
-    extension_options_node = options_;
-    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extension_options_node);
+    extensionOptionsNode = options_;
+    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extensionOptionsNode);
 
     return true;
 }
@@ -94,39 +94,38 @@ void TopicLoggerExtension::RegisterTopicLoggerDriver()
     namespace core = runtime::core;
     core_ptr_->GetLoggingSubsystem().RegisterLoggerDriverGenFunc(
         "topic_logger", [this]() -> std::unique_ptr<core::logger::LoggerDriverBase> {
-            auto topic_logger_driver_ptr = std::make_unique<TopicLoggerDriver>();
+            auto topicLoggerDriverPtr = std::make_unique<TopicLoggerDriver>();
 
             // register core
-            topic_logger_driver_ptr->RegisterGetSenderRefFunc(
-                [this](std::string_view topic_name) -> ibmw::transport::SenderRef {
+            topicLoggerDriverPtr->RegisterGetSenderRefFunc(
+                [this](std::string_view topicName) -> ibmw::transport::SenderRef {
                     return ibmw::transport::TransportRef(core_ptr_->GetTransportBus().GetBusAccess().NativeHandle())
-                        .GetPublisher(topic_name);
+                        .GetPublisher(topicName);
                 });
 
             // register get_executor_func
-            topic_logger_driver_ptr->RegisterGetExecutorFunc(
-                [this](std::string_view executor_name) -> ibmw::executor::ExecutorHandle {
-                    return core_ptr_->GetExecutorBus().GetExecutor(executor_name);
+            topicLoggerDriverPtr->RegisterGetExecutorFunc(
+                [this](std::string_view executorName) -> ibmw::executor::ExecutorHandle {
+                    return core_ptr_->GetExecutorBus().GetExecutor(executorName);
                 });
 
             // register publisher
-            post_init_transport_hook_task_vec_.emplace_back([topic_logger_driver = topic_logger_driver_ptr.get()]() {
-                topic_logger_driver->RegisterLogPublisher();
-            });
+            post_init_transport_hook_task_vec_.emplace_back(
+                [topicLoggerDriver = topicLoggerDriverPtr.get()]() { topicLoggerDriver->RegisterLogPublisher(); });
 
             // set max_msg_size
             pre_start_hook_task_vec_.emplace_back(
-                [topic_logger_driver = topic_logger_driver_ptr.get()]() { topic_logger_driver->SetMaxMsgSize(); });
+                [topicLoggerDriver = topicLoggerDriverPtr.get()]() { topicLoggerDriver->SetMaxMsgSize(); });
 
             // startup publisher
             post_start_transport_hook_task_vec_.emplace_back(
-                [topic_logger_driver = topic_logger_driver_ptr.get()]() { topic_logger_driver->StartupPublisher(); });
+                [topicLoggerDriver = topicLoggerDriverPtr.get()]() { topicLoggerDriver->StartupPublisher(); });
 
             // stop publisher
             pre_shutdown_transport_hook_task_vec_.emplace_back(
-                [topic_logger_driver = topic_logger_driver_ptr.get()]() { topic_logger_driver->StopPublisher(); });
+                [topicLoggerDriver = topicLoggerDriverPtr.get()]() { topicLoggerDriver->StopPublisher(); });
 
-            return topic_logger_driver_ptr;
+            return topicLoggerDriverPtr;
         });
 }
 

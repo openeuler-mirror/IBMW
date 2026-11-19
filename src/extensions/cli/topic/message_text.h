@@ -58,7 +58,7 @@ inline Json FromYaml(const YAML::Node& node, size_t depth = 0)
     }
     bool boolean;
     int64_t integer;
-    uint64_t unsigned_integer;
+    uint64_t unsignedInteger;
     double number;
     if (YAML::convert<bool>::decode(node, boolean)) {
         return boolean;
@@ -66,8 +66,8 @@ inline Json FromYaml(const YAML::Node& node, size_t depth = 0)
     if (YAML::convert<int64_t>::decode(node, integer)) {
         return integer;
     }
-    if (YAML::convert<uint64_t>::decode(node, unsigned_integer)) {
-        return unsigned_integer;
+    if (YAML::convert<uint64_t>::decode(node, unsignedInteger)) {
+        return unsignedInteger;
     }
     if (YAML::convert<double>::decode(node, number)) {
         if (!std::isfinite(number)) {

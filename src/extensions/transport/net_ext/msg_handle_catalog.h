@@ -73,21 +73,21 @@ private:
 
         // 1 byte uri len : n byte uri : buf.len-1-n byte data
         try {
-            const void* buf_data = buf->data().data();
-            size_t buf_size = buf->size();
+            const void* bufData = buf->data().data();
+            size_t bufSize = buf->size();
 
-            if (buf_size <= 1) [[unlikely]] {
-                MW_WARN_INTERVAL(kPeerLogIntervalMs, "Invalid msg, buf size: {}", buf_size);
+            if (bufSize <= 1) [[unlikely]] {
+                MW_WARN_INTERVAL(kPeerLogIntervalMs, "Invalid msg, buf size: {}", bufSize);
                 return;
             }
 
-            uint8_t uri_size = static_cast<const uint8_t*>(buf_data)[0];
-            if (buf_size <= static_cast<size_t>(uri_size) + 1) [[unlikely]] {
-                MW_WARN_INTERVAL(kPeerLogIntervalMs, "Invalid msg, buf size: {}, uri size: {}", buf_size, uri_size);
+            uint8_t uriSize = static_cast<const uint8_t*>(bufData)[0];
+            if (bufSize <= static_cast<size_t>(uriSize) + 1) [[unlikely]] {
+                MW_WARN_INTERVAL(kPeerLogIntervalMs, "Invalid msg, buf size: {}, uri size: {}", bufSize, uriSize);
                 return;
             }
 
-            std::string_view uri = std::string_view(static_cast<const char*>(buf_data) + 1, uri_size);
+            std::string_view uri = std::string_view(static_cast<const char*>(bufData) + 1, uriSize);
             auto finditr = msg_handle_map_.find(uri);
             if (finditr == msg_handle_map_.end()) [[unlikely]] {
                 MW_WARN_INTERVAL(kPeerLogIntervalMs, "Unregisted uri: {}", uri);

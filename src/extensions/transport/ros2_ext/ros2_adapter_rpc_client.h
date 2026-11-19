@@ -27,18 +27,18 @@ namespace ibmw::extensions::ros2_extension {
 
 class Ros2AdapterClient : public rclcpp::ClientBase {
 public:
-    Ros2AdapterClient(rclcpp::node_interfaces::NodeBaseInterface* node_base,
-                      rclcpp::node_interfaces::NodeGraphInterface::SharedPtr node_graph,
-                      const runtime::core::service::ClientFuncWrapper& client_func_wrapper,
-                      const std::string& real_ros2_func_name, const rclcpp::QoS& qos,
-                      ibmw::executor::ExecutorHandle timeout_executor);
+    Ros2AdapterClient(rclcpp::node_interfaces::NodeBaseInterface* nodeBase,
+                      rclcpp::node_interfaces::NodeGraphInterface::SharedPtr nodeGraph,
+                      const runtime::core::service::ClientFuncWrapper& clientFuncWrapper,
+                      const std::string& realRos2FuncName, const rclcpp::QoS& qos,
+                      ibmw::executor::ExecutorHandle timeoutExecutor);
     ~Ros2AdapterClient() override = default;
 
     std::shared_ptr<void> create_response() override;
     std::shared_ptr<rmw_request_id_t> create_request_header() override;
-    void handle_response(std::shared_ptr<rmw_request_id_t> request_header, std::shared_ptr<void> response) override;
+    void handle_response(std::shared_ptr<rmw_request_id_t> requestHeader, std::shared_ptr<void> response) override;
 
-    void Call(const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& client_call_wrapper_ptr);
+    void Call(const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& clientCallWrapperPtr);
 
     void Start() { run_flag_.store(true); }
     void Shutdown() { run_flag_.store(false); }
@@ -54,18 +54,18 @@ private:
 
 class Ros2AdapterWrapperClient : public rclcpp::ClientBase {
 public:
-    Ros2AdapterWrapperClient(rclcpp::node_interfaces::NodeBaseInterface* node_base,
-                             rclcpp::node_interfaces::NodeGraphInterface::SharedPtr node_graph,
-                             const runtime::core::service::ClientFuncWrapper& client_func_wrapper,
-                             const std::string& real_ros2_func_name, const rclcpp::QoS& qos,
-                             ibmw::executor::ExecutorHandle timeout_executor);
+    Ros2AdapterWrapperClient(rclcpp::node_interfaces::NodeBaseInterface* nodeBase,
+                             rclcpp::node_interfaces::NodeGraphInterface::SharedPtr nodeGraph,
+                             const runtime::core::service::ClientFuncWrapper& clientFuncWrapper,
+                             const std::string& realRos2FuncName, const rclcpp::QoS& qos,
+                             ibmw::executor::ExecutorHandle timeoutExecutor);
     ~Ros2AdapterWrapperClient() override = default;
 
     std::shared_ptr<void> create_response() override;
     std::shared_ptr<rmw_request_id_t> create_request_header() override;
-    void handle_response(std::shared_ptr<rmw_request_id_t> request_header, std::shared_ptr<void> response) override;
+    void handle_response(std::shared_ptr<rmw_request_id_t> requestHeader, std::shared_ptr<void> response) override;
 
-    void Call(const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& client_call_wrapper_ptr);
+    void Call(const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& clientCallWrapperPtr);
 
     void Start() { run_flag_.store(true); }
     void Shutdown() { run_flag_.store(false); }

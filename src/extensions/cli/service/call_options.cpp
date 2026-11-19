@@ -233,11 +233,11 @@ CallOptions ParseCallOptions(const Invocation& in)
     return out;
 }
 
-void AddCallTransportOptions(Command& command, bool native_ros2)
+void AddCallTransportOptions(Command& command, bool nativeRos2)
 {
     using Mode = OptionValueMode;
     command.AddOption("--dds", "-d", {}, "Call through DDS");
-    if (native_ros2) {
+    if (nativeRos2) {
         command.AddOption("--ros2", "-r", {}, "Call a native ROS 2 service");
     }
     command.AddOption("--zenoh", "-z", {}, "Call through Zenoh");
@@ -260,11 +260,11 @@ void AddCallTransportOptions(Command& command, bool native_ros2)
           {"--mqtt-truststore", "MQTT TLS CA certificate"},
           {"--mqtt-client-cert", "MQTT TLS client certificate"},
           {"--mqtt-client-key", "MQTT TLS client private key"}}) {
-        if (native_ros2 || std::string_view(name) != "--ros-domain") {
+        if (nativeRos2 || std::string_view(name) != "--ros-domain") {
             command.AddOption(name, {}, "value", description, Mode::kRequired);
         }
     }
-    if (native_ros2) {
+    if (nativeRos2) {
         command.AddOption("--ros2-compatible", {}, {}, "DDS: use ROS 2 request/reply topic naming");
     }
 }

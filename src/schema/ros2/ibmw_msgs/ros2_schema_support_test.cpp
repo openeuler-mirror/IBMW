@@ -27,7 +27,7 @@ namespace {
 
 TEST(Ros2SchemaSupport, PreservesMsgNamespaceForNestedCrossPackageArrays)
 {
-    const auto load_definition = [](std::string_view type) {
+    const auto loadDefinition = [](std::string_view type) {
         if (type == "ibmw_msgs/msg/JointCommandArray") {
             return std::string("MessageHeader header\nJointCommand[] joints\n");
         }
@@ -43,7 +43,7 @@ TEST(Ros2SchemaSupport, PreservesMsgNamespaceForNestedCrossPackageArrays)
         return std::string();
     };
     const ibmw::util::SchemaSupportRef support(
-        ibmw::ros2::GetRos2MessageSchemaSupport<ibmw_msgs::msg::JointCommandArray>(load_definition));
+        ibmw::ros2::GetRos2MessageSchemaSupport<ibmw_msgs::msg::JointCommandArray>(loadDefinition));
     ASSERT_TRUE(support);
     EXPECT_EQ(support.SchemaName(), "ibmw_msgs/msg/JointCommandArray");
     EXPECT_EQ(support.SchemaEncoding(), "ros2msg");

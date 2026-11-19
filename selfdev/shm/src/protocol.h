@@ -90,17 +90,17 @@ struct ConnHeader {
 static_assert(std::atomic<uint64_t>::is_always_lock_free);
 static_assert(std::atomic<uint32_t>::is_always_lock_free);
 
-inline size_t ConnSegmentSize(uint32_t delivery_slots, uint32_t return_slots) noexcept
+inline size_t ConnSegmentSize(uint32_t deliverySlots, uint32_t returnSlots) noexcept
 {
-    return sizeof(ConnHeader) + sizeof(uint64_t) * (static_cast<size_t>(delivery_slots) + return_slots);
+    return sizeof(ConnHeader) + sizeof(uint64_t) * (static_cast<size_t>(deliverySlots) + returnSlots);
 }
 inline std::atomic<uint64_t>* DeliverySlots(ConnHeader* h) noexcept
 {
     return reinterpret_cast<std::atomic<uint64_t>*>(reinterpret_cast<uint8_t*>(h) + sizeof(ConnHeader));
 }
-inline std::atomic<uint64_t>* ReturnSlots(ConnHeader* h, uint32_t delivery_slots) noexcept
+inline std::atomic<uint64_t>* ReturnSlots(ConnHeader* h, uint32_t deliverySlots) noexcept
 {
-    return DeliverySlots(h) + delivery_slots;
+    return DeliverySlots(h) + deliverySlots;
 }
 
 // ---- control messages over the SOCK_SEQPACKET connection

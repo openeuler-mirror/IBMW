@@ -57,10 +57,10 @@ public:
 
     auto& GetExecutor() { return executor_; }
 
-    void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& get_executor_func);
+    void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& getExecutorFunc);
 
     void RegisterGetTypeSupportFunc(
-        const std::function<ibmw::util::TypeSupportRef(std::string_view)>& get_type_support_func);
+        const std::function<ibmw::util::TypeSupportRef(std::string_view)>& getTypeSupportFunc);
 
 private:
     Options options_;

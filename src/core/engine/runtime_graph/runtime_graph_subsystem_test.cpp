@@ -53,10 +53,10 @@ TEST(RuntimeGraphSubsystemTest, LoadsFallbackTypeSupportAndAllowsSharedConfigura
     ASSERT_TRUE(legacy.FindSchema("json:fixture.Message", "json").has_value());
     EXPECT_FALSE(legacy.FindSchema("json:fixture.Message", "json")->schema_hash.empty());
 
-    YAML::Node current_options;
-    current_options["type_support_pkgs"].push_back(TYPE_SUPPORT_V1_FIXTURE_PATH);
+    YAML::Node currentOptions;
+    currentOptions["type_support_pkgs"].push_back(TYPE_SUPPORT_V1_FIXTURE_PATH);
     RuntimeGraphSubsystem current;
-    current.Configure(current_options);
+    current.Configure(currentOptions);
     EXPECT_NO_THROW(current.ApplyFallbackOptions(fallback));
     EXPECT_EQ(current.TypeSupportPackage("json:fixture.Message"), legacy.TypeSupportPackage("json:fixture.Message"));
 }
@@ -97,7 +97,7 @@ protected:
     }
     void TearDown() override { std::filesystem::remove_all(directory_); }
 
-    RuntimeRegistration Initialize(bool enable_tap = false, std::function<void(Engine&)> check = {})
+    RuntimeRegistration Initialize(bool enableTap = false, std::function<void(Engine&)> check = {})
     {
         YAML::Node config = YAML::Load(R"(
 ibmw:
@@ -116,7 +116,7 @@ ibmw:
         config["ibmw"]["config"]["temp_cfg_path"] = (directory_ / "resolved").string();
         config["ibmw"]["extensions"]["items"][0]["path"] = EXTENSION_V2_FIXTURE_PATH;
         config["ibmw"]["runtime_graph"]["type_support_pkgs"].push_back(TYPE_SUPPORT_V1_FIXTURE_PATH);
-        if (enable_tap) {
+        if (enableTap) {
             config["ibmw"].remove("extensions");
             config["ibmw"]["runtime_graph"]["enabled"] = true;
             config["ibmw"]["runtime_graph"]["registry_path"] = directory_.string();

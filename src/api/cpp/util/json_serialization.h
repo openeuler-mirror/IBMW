@@ -54,15 +54,15 @@ inline bool RegisterSendType(ibmw::transport::SenderRef publisher)
  * @brief Send a JSON message with an explicit context.
  */
 template <JsonMessage JsonType>
-inline void Send(ibmw::transport::SenderRef publisher, ibmw::transport::ContextRef ctx_ref, const JsonType& msg)
+inline void Send(ibmw::transport::SenderRef publisher, ibmw::transport::ContextRef ctxRef, const JsonType& msg)
 {
     static const std::string kMsgTypeName = "json:" + std::string(JsonType::kTypeName);
 
-    if (ctx_ref) {
-        if (ctx_ref.GetSerializationType().empty()) {
-            ctx_ref.SetSerializationType("json");
+    if (ctxRef) {
+        if (ctxRef.GetSerializationType().empty()) {
+            ctxRef.SetSerializationType("json");
         }
-        publisher.Send(kMsgTypeName, ctx_ref, static_cast<const void*>(&msg));
+        publisher.Send(kMsgTypeName, ctxRef, static_cast<const void*>(&msg));
         return;
     }
 
@@ -93,16 +93,16 @@ inline bool OnMessage(
 {
     return subscriber.OnMessage(
         ibmw::json::GetJsonMessageTypeSupport<JsonType>(),
-        [callback{std::move(callback)}](const ibmw_transport_context_base_t* ctx_ptr, const void* msg_ptr,
-                                        ibmw_function_base_t* release_callback_base) {
-            ibmw::transport::SubscriberReleaseCallback release_callback(release_callback_base);
+        [callback{std::move(callback)}](const ibmw_transport_context_base_t* ctxPtr, const void* msgPtr,
+                                        ibmw_function_base_t* releaseCallbackBase) {
+            ibmw::transport::SubscriberReleaseCallback releaseCallback(releaseCallbackBase);
             // This invoker is noexcept: a throwing user callback must not terminate
             // the transport thread.
             try {
-                callback(ibmw::transport::ContextRef(ctx_ptr),
+                callback(ibmw::transport::ContextRef(ctxPtr),
                          std::shared_ptr<const JsonType>(
-                             static_cast<const JsonType*>(msg_ptr),
-                             [release_callback{std::move(release_callback)}](const JsonType*) { release_callback(); }));
+                             static_cast<const JsonType*>(msgPtr),
+                             [releaseCallback{std::move(releaseCallback)}](const JsonType*) { releaseCallback(); }));
             } catch (const std::exception& e) {
                 (void)std::fprintf(stderr, "JSON subscriber callback threw: %s\n", e.what());
             } catch (...) {

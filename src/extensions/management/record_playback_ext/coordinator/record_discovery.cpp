@@ -106,7 +106,7 @@ RecordConnection LoadRecordConnection(RecordDiscoveryOptions& options,
     const YAML::Node root = YAML::LoadFile(path.string());
     MW_ASSERT(root.IsMap() && root["ibmw"] && root["ibmw"].IsMap(), "Recorder config must contain an 'ibmw' map.");
     const auto ibmw = root["ibmw"];
-    const auto local_path = [&](const std::string& value) {
+    const auto localPath = [&](const std::string& value) {
         MW_ASSERT(!value.empty(), "Recorder configuration path cannot be empty.");
         std::filesystem::path file(value);
         return (file.is_relative() ? path.parent_path() / file : file).lexically_normal().string();
@@ -114,17 +114,17 @@ RecordConnection LoadRecordConnection(RecordDiscoveryOptions& options,
     const auto extensions = ibmw["extensions"];
     MW_ASSERT(extensions && extensions.IsMap() && extensions["items"].IsSequence(),
               "Recorder config requires ibmw.extensions.items.");
-    const std::string extension_name = result.driver + "_extension";
+    const std::string extensionName = result.driver + "_extension";
     YAML::Node selected;
     for (const auto& extension : extensions["items"]) {
-        if (extension["name"].as<std::string>() != extension_name) {
+        if (extension["name"].as<std::string>() != extensionName) {
             continue;
         }
-        MW_ASSERT(!selected.IsMap(), "Recorder config contains multiple '{}' items.", extension_name);
+        MW_ASSERT(!selected.IsMap(), "Recorder config contains multiple '{}' items.", extensionName);
         selected = YAML::Clone(extension);
-        selected["path"] = local_path(extension["path"].as<std::string>());
+        selected["path"] = localPath(extension["path"].as<std::string>());
     }
-    MW_ASSERT(selected.IsMap(), "Recorder config requires a '{}' item.", extension_name);
+    MW_ASSERT(selected.IsMap(), "Recorder config requires a '{}' item.", extensionName);
     auto settings = selected["options"];
     if (!settings || settings.IsNull()) {
         settings = YAML::Node(YAML::NodeType::Map);
@@ -142,7 +142,7 @@ RecordConnection LoadRecordConnection(RecordDiscoveryOptions& options,
             settings.remove("limit_domain");
         }
         if (settings["native_cfg_path"] && !settings["native_cfg_path"].as<std::string>().empty()) {
-            const auto native = local_path(settings["native_cfg_path"].as<std::string>());
+            const auto native = localPath(settings["native_cfg_path"].as<std::string>());
             settings["native_cfg_path"] = native;
             if (options.source.zenoh_config.empty()) {
                 options.source.zenoh_config = native;
@@ -165,7 +165,7 @@ RecordConnection LoadRecordConnection(RecordDiscoveryOptions& options,
         settings["domain_id"] = options.source.domain_id;
         settings[options.source.backend == DiscoveryBackend::kDds ? "participant_name" : "node_name"] = unique;
         if (settings["xml_profile_file"] && !settings["xml_profile_file"].as<std::string>().empty()) {
-            settings["xml_profile_file"] = local_path(settings["xml_profile_file"].as<std::string>());
+            settings["xml_profile_file"] = localPath(settings["xml_profile_file"].as<std::string>());
         }
     }
     selected["options"] = settings;
@@ -193,7 +193,7 @@ RecordConnection LoadRecordConnection(RecordDiscoveryOptions& options,
         const auto packages = graph["type_support_pkgs"];
         MW_ASSERT(packages.IsSequence(), "ibmw.runtime_graph.type_support_pkgs must be a sequence.");
         for (const auto& package : packages) {
-            types.Load(local_path(package.IsScalar() ? package.as<std::string>() : package["path"].as<std::string>()));
+            types.Load(localPath(package.IsScalar() ? package.as<std::string>() : package["path"].as<std::string>()));
         }
     }
     return result;
@@ -276,9 +276,9 @@ CaptureGraph ResolveNetworkCaptureGraph(const ibmw::discovery::DiscoverySnapshot
     return graph;
 }
 
-void ValidateCaptureSchemas(const CaptureGraph& graph, const std::set<std::string>& selected_topics)
+void ValidateCaptureSchemas(const CaptureGraph& graph, const std::set<std::string>& selectedTopics)
 {
-    for (const auto& name : selected_topics) {
+    for (const auto& name : selectedTopics) {
         static_cast<void>(graph.Subscriptions(name));
         const bool published = std::any_of(graph.Find(name).begin(), graph.Find(name).end(),
                                            [](const auto& endpoint) { return endpoint.published; });

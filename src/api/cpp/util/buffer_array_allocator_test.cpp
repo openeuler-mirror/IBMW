@@ -95,9 +95,9 @@ TEST(FlatBufferArrayAllocatorTest, OversizedAllocationFails)
 
     FlatBufferArrayAllocator wrapping(region, sizeof(region));
     ibmw_buffer_array_t other{nullptr, 0, 0};
-    const auto* wrap_base = wrapping.NativeHandle();
-    wrap_base->allocate(wrap_base->ctx, &other, 10);
-    auto huge = wrap_base->allocate(wrap_base->ctx, &other, SIZE_MAX - 5);
+    const auto* wrapBase = wrapping.NativeHandle();
+    wrapBase->allocate(wrapBase->ctx, &other, 10);
+    auto huge = wrapBase->allocate(wrapBase->ctx, &other, SIZE_MAX - 5);
     EXPECT_EQ(huge.data, nullptr);
     EXPECT_TRUE(wrapping.IsOutOfMemory());
     EXPECT_EQ(other.len, 1u);

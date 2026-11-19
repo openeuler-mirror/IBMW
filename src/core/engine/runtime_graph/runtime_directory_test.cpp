@@ -46,15 +46,15 @@ TEST_F(RuntimeDirectoryTest, RejectsSymlinkComponentsWithoutCreatingTheirChildre
 
 TEST_F(RuntimeDirectoryTest, RejectsSharedDirectoriesWithoutChangingPermissions)
 {
-    constexpr mode_t WORLD_READABLE_MODE = 0755;
-    constexpr mode_t GROUP_WRITABLE_MODE = 0770;
-    constexpr mode_t PERMISSION_BITS = 0777;
-    ASSERT_EQ(::chmod(root_.c_str(), WORLD_READABLE_MODE), 0);
+    constexpr mode_t worldReadableMode = 0755;
+    constexpr mode_t groupWritableMode = 0770;
+    constexpr mode_t permissionBits = 0777;
+    ASSERT_EQ(::chmod(root_.c_str(), worldReadableMode), 0);
     EXPECT_THROW(OpenRuntimeDirectory(root_, true), ibmw::common::util::IbmwException);
     struct stat status {};
     ASSERT_EQ(::stat(root_.c_str(), &status), 0);
-    EXPECT_EQ(status.st_mode & PERMISSION_BITS, WORLD_READABLE_MODE);
-    ASSERT_EQ(::chmod(root_.c_str(), GROUP_WRITABLE_MODE), 0);
+    EXPECT_EQ(status.st_mode & permissionBits, worldReadableMode);
+    ASSERT_EQ(::chmod(root_.c_str(), groupWritableMode), 0);
     EXPECT_THROW(OpenRuntimeDirectory(root_ / "private", true), ibmw::common::util::IbmwException);
     EXPECT_FALSE(std::filesystem::exists(root_ / "private"));
 }
@@ -65,12 +65,12 @@ TEST_F(RuntimeDirectoryTest, RegistrationNeverTruncatesSymlinkTargets)
     std::ofstream(victim) << "keep";
     const auto directory = root_ / "v2";
     const auto fd = OpenRuntimeDirectory(directory, true);
-    const auto registration_path = directory / "runtime.json";
-    std::filesystem::create_symlink(victim, registration_path);
+    const auto registrationPath = directory / "runtime.json";
+    std::filesystem::create_symlink(victim, registrationPath);
     std::filesystem::create_symlink(victim, directory / "runtime.json.tmp");
     // Occupy every temporary name WriteRuntimeRegistration tries.
-    constexpr unsigned TEMPORARY_NAME_ATTEMPTS = 64;
-    for (unsigned i = 0; i < TEMPORARY_NAME_ATTEMPTS; ++i) {
+    constexpr unsigned temporaryNameAttempts = 64;
+    for (unsigned i = 0; i < temporaryNameAttempts; ++i) {
         std::filesystem::create_symlink(
             victim, directory / ("runtime.json." + std::to_string(::getpid()) + "." + std::to_string(i) + ".tmp"));
     }
@@ -79,11 +79,11 @@ TEST_F(RuntimeDirectoryTest, RegistrationNeverTruncatesSymlinkTargets)
                                            .process_start_time_ticks = *ReadProcessStartTimeTicks(::getpid()),
                                            .control_socket = (directory / "runtime.sock").string()};
     try {
-        WriteRuntimeRegistration(registration, registration_path);
-        EXPECT_FALSE(std::filesystem::is_symlink(registration_path));
+        WriteRuntimeRegistration(registration, registrationPath);
+        EXPECT_FALSE(std::filesystem::is_symlink(registrationPath));
     } catch (const ibmw::common::util::IbmwException&) {
         // Exhausting the bounded set of temporary names must fail closed.
-        EXPECT_TRUE(std::filesystem::is_symlink(registration_path));
+        EXPECT_TRUE(std::filesystem::is_symlink(registrationPath));
     }
     std::string content;
     std::ifstream(victim) >> content;

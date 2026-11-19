@@ -34,7 +34,7 @@ struct CallOptions {
     YAML::Node root;
 };
 void AddCallOptions(Command& command);
-void AddCallTransportOptions(Command& command, bool native_ros2 = true);
+void AddCallTransportOptions(Command& command, bool nativeRos2 = true);
 CallOptions ParseCallOptions(const Invocation& invocation);
 std::string CallLibrary(std::string_view filename);
 } // namespace ibmw::cli::service

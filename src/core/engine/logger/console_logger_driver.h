@@ -42,7 +42,7 @@ public:
 
     std::string_view Type() const noexcept override { return "console"; }
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override {}
     void Shutdown() override { run_flag_.store(false); }
 
@@ -56,18 +56,17 @@ public:
         return FlushOnLogExecutor(log_executor_, []() { std::cout.flush(); }, deadline);
     }
 
-    void RegisterGetExecutorFunc(
-        const std::function<ibmw::executor::ExecutorHandle(std::string_view)>& get_executor_func)
+    void RegisterGetExecutorFunc(const std::function<ibmw::executor::ExecutorHandle(std::string_view)>& getExecutorFunc)
     {
-        get_executor_func_ = get_executor_func;
+        get_executor_func_ = getExecutorFunc;
     }
 
     bool AllowDuplicates() const noexcept override { return false; }
 
-    void Log(const LogDataWrapper& log_data_wrapper) noexcept override;
+    void Log(const LogDataWrapper& logDataWrapper) noexcept override;
 
 private:
-    bool CheckLog(const LogDataWrapper& log_data_wrapper);
+    bool CheckLog(const LogDataWrapper& logDataWrapper);
 
 private:
     Options options_;

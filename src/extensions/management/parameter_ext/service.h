@@ -77,13 +77,13 @@ protected:
     template <typename Req, typename Rsp>
     uint32_t Invoke(void (ParameterServiceImpl::*handler)(const Req&, Rsp&), const void* req, void* rsp) noexcept
     {
-        auto& typed_rsp = *static_cast<Rsp*>(rsp);
+        auto& typedRsp = *static_cast<Rsp*>(rsp);
         if (parameter_store_ptr_ == nullptr) [[unlikely]] {
-            SetErrorCode(ErrorCode::kNotReady, typed_rsp);
+            SetErrorCode(ErrorCode::kNotReady, typedRsp);
             return 0;
         }
         try {
-            (this->*handler)(*static_cast<const Req*>(req), typed_rsp);
+            (this->*handler)(*static_cast<const Req*>(req), typedRsp);
             return 0;
         } catch (const std::exception& e) {
             LogHandlerFailure(e.what());
@@ -91,8 +91,8 @@ protected:
             LogHandlerFailure("unknown exception");
         }
         try {
-            typed_rsp = Rsp{};
-            SetErrorCode(ErrorCode::kInternalError, typed_rsp);
+            typedRsp = Rsp{};
+            SetErrorCode(ErrorCode::kInternalError, typedRsp);
         } catch (...) {
             // Out of memory: the status alone reports the failure.
         }

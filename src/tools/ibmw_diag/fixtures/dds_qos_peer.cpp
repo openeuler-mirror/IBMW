@@ -57,62 +57,62 @@ int main(int argc, char** argv)
         const std::string policy = argv[2];
         const std::filesystem::path directory = argv[3];
         auto* factory = fd::DomainParticipantFactory::get_instance();
-        auto* publisher_participant = factory->create_participant(domain, fd::PARTICIPANT_QOS_DEFAULT);
-        auto* subscriber_participant = factory->create_participant(domain, fd::PARTICIPANT_QOS_DEFAULT);
-        if (!publisher_participant || !subscriber_participant) {
+        auto* publisherParticipant = factory->create_participant(domain, fd::PARTICIPANT_QOS_DEFAULT);
+        auto* subscriberParticipant = factory->create_participant(domain, fd::PARTICIPANT_QOS_DEFAULT);
+        if (!publisherParticipant || !subscriberParticipant) {
             throw std::runtime_error("Cannot create DDS participants");
         }
         fd::TypeSupport type(new ibmw::dds::GenericDdsPubSubType<Message>("ibmw::protocols::common::Header"));
-        type.register_type(publisher_participant);
-        type.register_type(subscriber_participant);
-        auto* publisher_topic =
-            publisher_participant->create_topic("/diag/qos", type.get_type_name(), fd::TOPIC_QOS_DEFAULT);
-        auto* subscriber_topic =
-            subscriber_participant->create_topic("/diag/qos", type.get_type_name(), fd::TOPIC_QOS_DEFAULT);
-        fd::DataWriterQos writer_qos;
-        fd::DataReaderQos good_qos;
-        fd::DataReaderQos requested_qos;
-        writer_qos.reliability().kind = fd::RELIABLE_RELIABILITY_QOS;
-        good_qos.reliability().kind = fd::RELIABLE_RELIABILITY_QOS;
-        requested_qos.reliability().kind = fd::RELIABLE_RELIABILITY_QOS;
-        writer_qos.history().depth = good_qos.history().depth = requested_qos.history().depth = 10;
+        type.register_type(publisherParticipant);
+        type.register_type(subscriberParticipant);
+        auto* publisherTopic =
+            publisherParticipant->create_topic("/diag/qos", type.get_type_name(), fd::TOPIC_QOS_DEFAULT);
+        auto* subscriberTopic =
+            subscriberParticipant->create_topic("/diag/qos", type.get_type_name(), fd::TOPIC_QOS_DEFAULT);
+        fd::DataWriterQos writerQos;
+        fd::DataReaderQos goodQos;
+        fd::DataReaderQos requestedQos;
+        writerQos.reliability().kind = fd::RELIABLE_RELIABILITY_QOS;
+        goodQos.reliability().kind = fd::RELIABLE_RELIABILITY_QOS;
+        requestedQos.reliability().kind = fd::RELIABLE_RELIABILITY_QOS;
+        writerQos.history().depth = goodQos.history().depth = requestedQos.history().depth = 10;
         if (policy == "deadline") {
-            writer_qos.deadline().period = {2, 0};
-            good_qos.deadline().period = {2, 0};
-            requested_qos.deadline().period = {0, 500000000};
+            writerQos.deadline().period = {2, 0};
+            goodQos.deadline().period = {2, 0};
+            requestedQos.deadline().period = {0, 500000000};
         } else if (policy == "liveliness") {
-            requested_qos.liveliness().kind = fd::MANUAL_BY_TOPIC_LIVELINESS_QOS;
+            requestedQos.liveliness().kind = fd::MANUAL_BY_TOPIC_LIVELINESS_QOS;
         } else if (policy == "liveliness_lease_duration") {
-            writer_qos.liveliness().lease_duration = {2, 0};
-            writer_qos.liveliness().announcement_period = {0, 500000000};
-            good_qos.liveliness().lease_duration = {2, 0};
-            requested_qos.liveliness().lease_duration = {1, 0};
+            writerQos.liveliness().lease_duration = {2, 0};
+            writerQos.liveliness().announcement_period = {0, 500000000};
+            goodQos.liveliness().lease_duration = {2, 0};
+            requestedQos.liveliness().lease_duration = {1, 0};
         } else if (policy == "ownership") {
-            requested_qos.ownership().kind = fd::EXCLUSIVE_OWNERSHIP_QOS;
+            requestedQos.ownership().kind = fd::EXCLUSIVE_OWNERSHIP_QOS;
         } else if (policy == "depth") {
-            requested_qos.history().depth = 3;
+            requestedQos.history().depth = 3;
         }
-        fd::PublisherQos publisher_qos;
-        fd::SubscriberQos good_subscriber_qos;
-        fd::SubscriberQos requested_subscriber_qos;
+        fd::PublisherQos publisherQos;
+        fd::SubscriberQos goodSubscriberQos;
+        fd::SubscriberQos requestedSubscriberQos;
         if (policy == "partition" || policy == "partition_wildcard") {
-            publisher_qos.partition().push_back("robot/front");
-            good_subscriber_qos.partition().push_back("robot/front");
-            requested_subscriber_qos.partition().push_back(policy == "partition" ? "robot/back" : "robot/*");
+            publisherQos.partition().push_back("robot/front");
+            goodSubscriberQos.partition().push_back("robot/front");
+            requestedSubscriberQos.partition().push_back(policy == "partition" ? "robot/back" : "robot/*");
         }
-        auto* publisher = publisher_participant->create_publisher(publisher_qos);
-        auto* good_subscriber = subscriber_participant->create_subscriber(good_subscriber_qos);
-        auto* requested_subscriber = subscriber_participant->create_subscriber(requested_subscriber_qos);
-        auto* writer = publisher->create_datawriter(publisher_topic, writer_qos);
-        auto* good_reader = good_subscriber->create_datareader(subscriber_topic, good_qos);
-        auto* requested_reader = requested_subscriber->create_datareader(subscriber_topic, requested_qos);
-        if (!writer || !good_reader || !requested_reader) {
+        auto* publisher = publisherParticipant->create_publisher(publisherQos);
+        auto* goodSubscriber = subscriberParticipant->create_subscriber(goodSubscriberQos);
+        auto* requestedSubscriber = subscriberParticipant->create_subscriber(requestedSubscriberQos);
+        auto* writer = publisher->create_datawriter(publisherTopic, writerQos);
+        auto* goodReader = goodSubscriber->create_datareader(subscriberTopic, goodQos);
+        auto* requestedReader = requestedSubscriber->create_datareader(subscriberTopic, requestedQos);
+        if (!writer || !goodReader || !requestedReader) {
             throw std::runtime_error("Cannot create DDS endpoints");
         }
         std::signal(SIGTERM, Stop);
         std::signal(SIGINT, Stop);
-        std::ofstream good_log(directory / "good.jsonl");
-        std::ofstream requested_log(directory / "requested.jsonl");
+        std::ofstream goodLog(directory / "good.jsonl");
+        std::ofstream requestedLog(directory / "requested.jsonl");
         std::ofstream sent(directory / "sent.jsonl");
         auto drain = [](fd::DataReader* reader, std::ofstream& output) {
             Message value;
@@ -131,14 +131,14 @@ int main(int argc, char** argv)
             value.sequence_num(++sequence);
             writer->write(&value);
             sent << "{\"sequence\":" << sequence << "}" << std::endl;
-            drain(good_reader, good_log);
-            drain(requested_reader, requested_log);
+            drain(goodReader, goodLog);
+            drain(requestedReader, requestedLog);
             std::this_thread::sleep_for(std::chrono::milliseconds(40));
         }
-        publisher_participant->delete_contained_entities();
-        subscriber_participant->delete_contained_entities();
-        factory->delete_participant(publisher_participant);
-        factory->delete_participant(subscriber_participant);
+        publisherParticipant->delete_contained_entities();
+        subscriberParticipant->delete_contained_entities();
+        factory->delete_participant(publisherParticipant);
+        factory->delete_participant(subscriberParticipant);
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

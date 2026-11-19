@@ -31,25 +31,25 @@ inline constexpr size_t kMaxDecompressedFileSize = size_t{4} << 30;    // 4 GiB
 inline constexpr size_t kMaxDecompressReserveHint = size_t{64} << 20; // 64 MiB
 
 // Bytes to reserve for a frame that declares `declared` output bytes.
-inline size_t DecompressReserveHint(unsigned long long declared, size_t max_output_size)
+inline size_t DecompressReserveHint(unsigned long long declared, size_t maxOutputSize)
 {
-    if (declared > max_output_size) {
+    if (declared > maxOutputSize) {
         return 0;
     }
     return declared < kMaxDecompressReserveHint ? static_cast<size_t>(declared) : kMaxDecompressReserveHint;
 }
 
-std::string CompressBuffer(std::string_view input, std::string_view format, int compression_level = 0);
+std::string CompressBuffer(std::string_view input, std::string_view format, int compressionLevel = 0);
 
 std::string DecompressBuffer(std::string_view input, std::string_view format,
-                             size_t max_output_size = kMaxDecompressedPayloadSize);
+                             size_t maxOutputSize = kMaxDecompressedPayloadSize);
 
-std::filesystem::path CompressedFilePath(const std::filesystem::path& input_path, std::string_view format);
+std::filesystem::path CompressedFilePath(const std::filesystem::path& inputPath, std::string_view format);
 
-std::filesystem::path CompressFile(const std::filesystem::path& input_path, std::string_view format,
-                                   int compression_level = 0);
+std::filesystem::path CompressFile(const std::filesystem::path& inputPath, std::string_view format,
+                                   int compressionLevel = 0);
 
-std::string ReadCompressedFile(const std::filesystem::path& input_path, std::string_view format,
-                               size_t max_output_size = kMaxDecompressedFileSize);
+std::string ReadCompressedFile(const std::filesystem::path& inputPath, std::string_view format,
+                               size_t maxOutputSize = kMaxDecompressedFileSize);
 
 } // namespace ibmw::extensions::record_playback_extension

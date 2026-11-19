@@ -48,9 +48,9 @@ constexpr std::string_view kTopic = "dds_bench_loaned_topic";
 // ':' and '.' in the type name becomes '_', and the result is appended to
 // the IBMW topic after "_native_". The type name is the full msg_type
 // (i.e. "dds:" + DdsTypeName<T>::get()).
-inline std::string ResolveDdsTopicName(const std::string& msg_type)
+inline std::string ResolveDdsTopicName(const std::string& msgType)
 {
-    std::string encoded = msg_type;
+    std::string encoded = msgType;
     std::replace(encoded.begin(), encoded.end(), ':', '_');
     std::replace(encoded.begin(), encoded.end(), '.', '_');
     return std::string(kTopic) + "_native_" + encoded;
@@ -76,8 +76,8 @@ bool PublisherModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
 
-    auto cfg_path = core_.GetConfigurator().GetConfigFilePath();
-    opts_ = LoadBenchOptions(cfg_path);
+    auto cfgPath = core_.GetConfigurator().GetConfigFilePath();
+    opts_ = LoadBenchOptions(cfgPath);
     if (PayloadSizeLabel(opts_.payload_bytes) == nullptr) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
                "PublisherModule: payload_bytes={} not in supported bench "
@@ -139,36 +139,36 @@ bool PublisherModule::Run()
     //   borrow_loaned_message() -> write Plain fields directly into the
     //   loaned SHM chunk -> publish(std::move(loaned)). No engine CDR,
     //   no heap copy.
-#define IBMW_PUB_RUN_CREATE(LBL, N, ALIAS)                                                             \
-    {                                                                                                  \
-        auto& slot = slot_##N##_;                                                                      \
-        const std::string dds_topic = ResolveDdsTopicName(MsgTypeOf<ALIAS>());                         \
-        slot.typed_pub = ibmw::extensions::dds_extension::create_publisher<ALIAS>(driver_, dds_topic); \
-        if (slot.typed_pub == nullptr) {                                                               \
-            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,                              \
-                   "PublisherModule: create_publisher<" LBL                                            \
-                   "> failed for "                                                                     \
-                   "dds_topic={}",                                                                     \
-                   dds_topic);                                                                         \
-            return false;                                                                              \
-        }                                                                                              \
-        /* Surface plain-ness + loan capability up-front so a missing      */                          \
-        /* DataSharing wiring (yaml typo, no compatible reader, etc.) is   */                          \
-        /* visible in the log instead of silently degrading to fallback.   */                          \
-        bool can_loan = slot.typed_pub->can_loan_messages();                                           \
-        bool is_plain = driver_->IsPlainType(dds_topic);                                               \
-        MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,                                   \
-               "PublisherModule: slot " LBL                                                            \
-               " ready dds_topic={} is_plain={} "                                                      \
-               "can_loan={}",                                                                          \
-               dds_topic, is_plain, can_loan);                                                         \
-        if (!is_plain || !can_loan) {                                                                  \
-            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,                              \
-                   "PublisherModule: slot " LBL                                                        \
-                   " not zero-copy capable -- "                                                        \
-                   "publish would silently fall back to copy path");                                   \
-            return false;                                                                              \
-        }                                                                                              \
+#define IBMW_PUB_RUN_CREATE(LBL, N, ALIAS)                                                            \
+    {                                                                                                 \
+        auto& slot = slot_##N##_;                                                                     \
+        const std::string ddsTopic = ResolveDdsTopicName(MsgTypeOf<ALIAS>());                         \
+        slot.typed_pub = ibmw::extensions::dds_extension::create_publisher<ALIAS>(driver_, ddsTopic); \
+        if (slot.typed_pub == nullptr) {                                                              \
+            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,                             \
+                   "PublisherModule: create_publisher<" LBL                                           \
+                   "> failed for "                                                                    \
+                   "dds_topic={}",                                                                    \
+                   ddsTopic);                                                                         \
+            return false;                                                                             \
+        }                                                                                             \
+        /* Surface plain-ness + loan capability up-front so a missing      */                         \
+        /* DataSharing wiring (yaml typo, no compatible reader, etc.) is   */                         \
+        /* visible in the log instead of silently degrading to fallback.   */                         \
+        bool canLoan = slot.typed_pub->can_loan_messages();                                           \
+        bool isPlain = driver_->IsPlainType(ddsTopic);                                                \
+        MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,                                  \
+               "PublisherModule: slot " LBL                                                           \
+               " ready dds_topic={} is_plain={} "                                                     \
+               "can_loan={}",                                                                         \
+               ddsTopic, isPlain, canLoan);                                                           \
+        if (!isPlain || !canLoan) {                                                                   \
+            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,                             \
+                   "PublisherModule: slot " LBL                                                       \
+                   " not zero-copy capable -- "                                                       \
+                   "publish would silently fall back to copy path");                                  \
+            return false;                                                                             \
+        }                                                                                             \
     }
     IBMW_BENCH_PLAIN_FOR_EACH(IBMW_PUB_RUN_CREATE)
 #undef IBMW_PUB_RUN_CREATE
@@ -201,7 +201,7 @@ bool PublisherModule::WaitForSelectedPublisherMatch()
         return false;
     }
 
-    auto wait_for_slot = [&](auto& slot, const char* label) -> bool {
+    auto waitForSlot = [&](auto& slot, const char* label) -> bool {
         if (!slot.typed_pub) {
             MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
                    "PublisherModule: slot {} has no typed publisher before match wait", label);
@@ -209,29 +209,28 @@ bool PublisherModule::WaitForSelectedPublisherMatch()
         }
 
         const auto deadline = clock::now() + kWriterMatchTimeout;
-        int matched_count = 0;
+        int matchedCount = 0;
         while (running_ && clock::now() <= deadline) {
-            matched_count = driver_->GetPublicationMatchedCount(slot.typed_pub->get_topic_name());
-            if (matched_count > 0) {
+            matchedCount = driver_->GetPublicationMatchedCount(slot.typed_pub->get_topic_name());
+            if (matchedCount > 0) {
                 MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
-                       "PublisherModule: slot {} matched subscriber current_count={}", label, matched_count);
+                       "PublisherModule: slot {} matched subscriber current_count={}", label, matchedCount);
                 return true;
             }
             std::this_thread::sleep_for(kWriterMatchPoll);
         }
 
-        matched_count = driver_->GetPublicationMatchedCount(slot.typed_pub->get_topic_name());
+        matchedCount = driver_->GetPublicationMatchedCount(slot.typed_pub->get_topic_name());
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
                "PublisherModule: slot {} failed to match subscriber before publish "
                "timeout_ms={} current_count={}",
-               label, std::chrono::duration_cast<std::chrono::milliseconds>(kWriterMatchTimeout).count(),
-               matched_count);
+               label, std::chrono::duration_cast<std::chrono::milliseconds>(kWriterMatchTimeout).count(), matchedCount);
         return false;
     };
 
-#define IBMW_PUB_WAIT_MATCH(LBL, N, ALIAS)      \
-    if (opts_.payload_bytes == (N)) {           \
-        return wait_for_slot(slot_##N##_, LBL); \
+#define IBMW_PUB_WAIT_MATCH(LBL, N, ALIAS)    \
+    if (opts_.payload_bytes == (N)) {         \
+        return waitForSlot(slot_##N##_, LBL); \
     } else
     IBMW_BENCH_PLAIN_FOR_EACH(IBMW_PUB_WAIT_MATCH)
     {
@@ -246,13 +245,13 @@ void PublisherModule::PublishLoop()
 {
     using clock = std::chrono::steady_clock;
 
-    const auto period_ns =
+    const auto periodNs =
         std::chrono::nanoseconds(static_cast<int64_t>(1'000'000'000ULL / std::max<uint32_t>(opts_.hz, 1)));
 
     uint32_t seq = 0;
-    uint64_t loan_failed = 0;
-    uint64_t publish_failed = 0;
-    uint64_t fallback_count = 0;
+    uint64_t loanFailed = 0;
+    uint64_t publishFailed = 0;
+    uint64_t fallbackCount = 0;
 
     if (!WaitForSelectedPublisherMatch()) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
@@ -262,7 +261,7 @@ void PublisherModule::PublishLoop()
     }
 
     const auto deadline = clock::now() + std::chrono::seconds(opts_.duration_sec);
-    auto next_tick = clock::now();
+    auto nextTick = clock::now();
 
     while (running_ && clock::now() < deadline) {
         // Static fan-out by payload_bytes. The if-chain is fully resolved
@@ -273,10 +272,10 @@ void PublisherModule::PublishLoop()
     if (opts_.payload_bytes == (N)) {                                         \
         auto loaned = slot_##N##_.typed_pub->borrow_loaned_message();         \
         if (!loaned.is_valid()) {                                             \
-            ++loan_failed;                                                    \
+            ++loanFailed;                                                     \
         } else {                                                              \
             if (!loaned.is_zero_copy())                                       \
-                ++fallback_count;                                             \
+                ++fallbackCount;                                              \
             /* Write the Plain bench fields DIRECTLY into the loaned SHM   */ \
             /* chunk -- no intermediate heap object, no memcpy. The        */ \
             /* generated FastCDR layout for our Plain types matches the    */ \
@@ -284,33 +283,33 @@ void PublisherModule::PublishLoop()
             /* layout), which is what makes this end-to-end zero-copy.     */ \
             FillBenchPlainPayload(*loaned, seq);                              \
             if (!slot_##N##_.typed_pub->publish(std::move(loaned))) {         \
-                ++publish_failed;                                             \
+                ++publishFailed;                                              \
             }                                                                 \
         }                                                                     \
     } else
         IBMW_BENCH_PLAIN_FOR_EACH(IBMW_PUB_LOOP_DISPATCH)
         {
             // Caught by the Setup() validation; defensive only.
-            ++publish_failed;
+            ++publishFailed;
         }
 #undef IBMW_PUB_LOOP_DISPATCH
         ++seq;
 
-        next_tick += period_ns;
+        nextTick += periodNs;
         auto now = clock::now();
-        if (next_tick > now) {
-            std::this_thread::sleep_until(next_tick);
+        if (nextTick > now) {
+            std::this_thread::sleep_until(nextTick);
         } else {
             // Behind schedule -- drop the catch-up to avoid burst artifacts
             // skewing the subscriber's percentile tail.
-            next_tick = now;
+            nextTick = now;
         }
     }
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "PublisherModule done: total_seq={} loan_failed={} publish_failed={} "
            "fallback={}",
-           seq, loan_failed, publish_failed, fallback_count);
+           seq, loanFailed, publishFailed, fallbackCount);
 }
 
 } // namespace ibmw::samples::transport_benchmark::dds_loaned

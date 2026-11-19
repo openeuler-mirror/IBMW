@@ -113,18 +113,18 @@ RotateFileLoggerDriver::~RotateFileLoggerDriver()
     }
 }
 
-void RotateFileLoggerDriver::Initialize(YAML::Node options_node)
+void RotateFileLoggerDriver::Initialize(YAML::Node optionsNode)
 {
-    if (options_node && !options_node.IsNull()) {
-        options_ = options_node.as<Options>();
+    if (optionsNode && !optionsNode.IsNull()) {
+        options_ = optionsNode.as<Options>();
     }
 
-    std::filesystem::path log_path(options_.path);
-    base_file_name_ = (log_path / options_.filename).string();
+    std::filesystem::path logPath(options_.path);
+    base_file_name_ = (logPath / options_.filename).string();
     max_file_size_bytes_ = static_cast<int64_t>(options_.max_file_size_m) * BYTES_PER_MEGABYTE;
 
-    if (!(std::filesystem::exists(log_path) && std::filesystem::is_directory(log_path))) {
-        std::filesystem::create_directories(log_path);
+    if (!(std::filesystem::exists(logPath) && std::filesystem::is_directory(logPath))) {
+        std::filesystem::create_directories(logPath);
     }
 
     log_executor_ = get_executor_func_(""); // if input an  empty string , use watchdog_executor
@@ -154,61 +154,61 @@ void RotateFileLoggerDriver::Initialize(YAML::Node options_node)
                   options_.sync_executor_name);
 
         // define a timer task to put sync work into log executor
-        auto timer_task = [this]() {
-            auto sync_work = [this]() {
+        auto timerTask = [this]() {
+            auto syncWork = [this]() {
                 (void)fflush(file_);
                 if (!logger::Fsync(file_)) {
                     (void)fprintf(stderr, "sync log file:  %s failed.\n", base_file_name_.c_str());
                 }
             };
-            log_executor_.Dispatch(std::move(sync_work));
+            log_executor_.Dispatch(std::move(syncWork));
         };
         sync_timer_ = executor::CreateTimer(timer_executor_, std::chrono::milliseconds(options_.sync_interval_ms),
-                                            std::move(timer_task));
+                                            std::move(timerTask));
     }
 
-    options_node = options_;
+    optionsNode = options_;
 
     run_flag_.store(true);
 }
 
-void RotateFileLoggerDriver::Log(const LogDataWrapper& log_data_wrapper) noexcept
+void RotateFileLoggerDriver::Log(const LogDataWrapper& logDataWrapper) noexcept
 {
     try {
         if (!run_flag_.load()) [[unlikely]] {
             return;
         }
 
-        if (!CheckLog(log_data_wrapper)) [[unlikely]] {
+        if (!CheckLog(logDataWrapper)) [[unlikely]] {
             return;
         }
 
-        std::string log_data_str = formatter_.Format(log_data_wrapper);
+        std::string logDataStr = formatter_.Format(logDataWrapper);
 
         if (!options_.enable_sync) { // disable sync and use C++ API
-            auto log_work = [this, log_data_str{std::move(log_data_str)}]() {
+            auto logWork = [this, logDataStr{std::move(logDataStr)}]() {
                 if (!ofs_.is_open() || ofs_.tellp() > max_file_size_bytes_) {
                     if (!OpenNewFile()) {
                         return;
                     }
                 }
-                ofs_.write(log_data_str.data(), log_data_str.size()) << '\n';
+                ofs_.write(logDataStr.data(), logDataStr.size()) << '\n';
             };
 
-            log_executor_.Dispatch(std::move(log_work));
+            log_executor_.Dispatch(std::move(logWork));
         } else { // enable sync and use C API
-            auto log_work = [this, log_data_str{std::move(log_data_str)}]() {
+            auto logWork = [this, logDataStr{std::move(logDataStr)}]() {
                 if (!file_ || ftell(file_) > max_file_size_bytes_) {
                     if (!OpenNewFile()) {
                         return;
                     }
                 }
-                (void)fwrite(log_data_str.data(), 1, log_data_str.size(), file_);
+                (void)fwrite(logDataStr.data(), 1, logDataStr.size(), file_);
                 (void)fputc('\n', file_);
                 (void)fflush(file_);
             };
 
-            log_executor_.Dispatch(std::move(log_work));
+            log_executor_.Dispatch(std::move(logWork));
         }
     } catch (const std::exception& e) {
         (void)fprintf(stderr, "Log get exception: %s\n", e.what());
@@ -249,19 +249,19 @@ void RotateFileLoggerDriver::FlushStreams() noexcept
 
 bool RotateFileLoggerDriver::OpenNewFile()
 {
-    bool rename_flag = false;
+    bool renameFlag = false;
 
     if (!options_.enable_sync) { // disable sync
         // if log file exceed max size, close it
         if (ofs_.is_open()) {
-            rename_flag = (ofs_.tellp() > max_file_size_bytes_);
+            renameFlag = (ofs_.tellp() > max_file_size_bytes_);
             ofs_.flush();
             ofs_.clear();
             ofs_.close();
         }
 
         // rename old log file if needed
-        if (rename_flag && (std::filesystem::status(base_file_name_).type() == std::filesystem::file_type::regular)) {
+        if (renameFlag && (std::filesystem::status(base_file_name_).type() == std::filesystem::file_type::regular)) {
             Rename();
         }
 
@@ -275,14 +275,14 @@ bool RotateFileLoggerDriver::OpenNewFile()
         // if log file exceed max size, close it
         if (file_ != NULL) {
             (void)fseek(file_, 0, SEEK_END);
-            rename_flag = (ftell(file_) > max_file_size_bytes_);
+            renameFlag = (ftell(file_) > max_file_size_bytes_);
             (void)fflush(file_);
             (void)fclose(file_);
             file_ = nullptr;
         }
 
         // rename old log file if needed
-        if (rename_flag && (std::filesystem::status(base_file_name_).type() == std::filesystem::file_type::regular)) {
+        if (renameFlag && (std::filesystem::status(base_file_name_).type() == std::filesystem::file_type::regular)) {
             Rename();
         }
 
@@ -322,101 +322,101 @@ void RotateFileLoggerDriver::CleanLogFile()
         return;
     }
 
-    std::filesystem::path log_dir = std::filesystem::path(base_file_name_).parent_path();
+    std::filesystem::path logDir = std::filesystem::path(base_file_name_).parent_path();
 
-    std::map<uint32_t, std::string> log_files;
+    std::map<uint32_t, std::string> logFiles;
 
-    const std::filesystem::directory_iterator end_itr;
-    for (std::filesystem::directory_iterator itr(log_dir); itr != end_itr; ++itr) {
-        const std::string& cur_log_file_name = itr->path().string();
+    const std::filesystem::directory_iterator endItr;
+    for (std::filesystem::directory_iterator itr(logDir); itr != endItr; ++itr) {
+        const std::string& curLogFileName = itr->path().string();
 
-        if (cur_log_file_name.size() <= base_file_name_.size() + 1) {
+        if (curLogFileName.size() <= base_file_name_.size() + 1) {
             continue;
         }
-        if (cur_log_file_name.substr(0, base_file_name_.size() + 1) != (base_file_name_ + "_")) {
-            continue;
-        }
-
-        std::string cur_log_file_name_suffix = cur_log_file_name.substr(base_file_name_.size() + 1);
-        cur_log_file_name_suffix = cur_log_file_name_suffix.substr(0, cur_log_file_name_suffix.find('_'));
-
-        if (!ibmw::common::util::IsDigitStr(cur_log_file_name_suffix)) {
+        if (curLogFileName.substr(0, base_file_name_.size() + 1) != (base_file_name_ + "_")) {
             continue;
         }
 
-        uint32_t cur_idx = atoi(cur_log_file_name_suffix.c_str());
-        log_files.emplace(cur_idx, cur_log_file_name);
+        std::string curLogFileNameSuffix = curLogFileName.substr(base_file_name_.size() + 1);
+        curLogFileNameSuffix = curLogFileNameSuffix.substr(0, curLogFileNameSuffix.find('_'));
+
+        if (!ibmw::common::util::IsDigitStr(curLogFileNameSuffix)) {
+            continue;
+        }
+
+        uint32_t curIdx = atoi(curLogFileNameSuffix.c_str());
+        logFiles.emplace(curIdx, curLogFileName);
     }
 
-    if (log_files.size() <= options_.max_file_num) {
+    if (logFiles.size() <= options_.max_file_num) {
         return;
     }
 
-    uint32_t del_num = log_files.size() - options_.max_file_num;
-    for (auto& itr : log_files) {
-        if (del_num == 0) {
+    uint32_t delNum = logFiles.size() - options_.max_file_num;
+    for (auto& itr : logFiles) {
+        if (delNum == 0) {
             break;
         }
         std::filesystem::remove(itr.second);
-        --del_num;
+        --delNum;
     }
 }
 
 uint32_t RotateFileLoggerDriver::GetNextIndex()
 {
     uint32_t idx = 1;
-    std::filesystem::path log_dir = std::filesystem::path(base_file_name_).parent_path();
+    std::filesystem::path logDir = std::filesystem::path(base_file_name_).parent_path();
 
-    const std::filesystem::directory_iterator end_itr;
-    for (std::filesystem::directory_iterator itr(log_dir); itr != end_itr; ++itr) {
-        const std::string& cur_log_file_name = itr->path().string();
-        if (cur_log_file_name.size() <= base_file_name_.size() + 1) {
+    const std::filesystem::directory_iterator endItr;
+    for (std::filesystem::directory_iterator itr(logDir); itr != endItr; ++itr) {
+        const std::string& curLogFileName = itr->path().string();
+        if (curLogFileName.size() <= base_file_name_.size() + 1) {
             continue;
         }
-        if (cur_log_file_name.substr(0, base_file_name_.size() + 1) != (base_file_name_ + "_")) {
+        if (curLogFileName.substr(0, base_file_name_.size() + 1) != (base_file_name_ + "_")) {
             continue;
         }
 
-        std::string cur_log_file_name_suffix = cur_log_file_name.substr(base_file_name_.size() + 1);
-        cur_log_file_name_suffix = cur_log_file_name_suffix.substr(0, cur_log_file_name_suffix.find('_'));
+        std::string curLogFileNameSuffix = curLogFileName.substr(base_file_name_.size() + 1);
+        curLogFileNameSuffix = curLogFileNameSuffix.substr(0, curLogFileNameSuffix.find('_'));
 
-        if (!ibmw::common::util::IsDigitStr(cur_log_file_name_suffix)) {
+        if (!ibmw::common::util::IsDigitStr(curLogFileNameSuffix)) {
             continue;
         }
-        uint32_t cur_idx = atoi(cur_log_file_name_suffix.c_str());
-        if (cur_idx >= idx) {
-            idx = cur_idx + 1;
+        uint32_t curIdx = atoi(curLogFileNameSuffix.c_str());
+        if (curIdx >= idx) {
+            idx = curIdx + 1;
         }
     }
 
     return idx;
 }
 
-bool RotateFileLoggerDriver::CheckLog(const LogDataWrapper& log_data_wrapper)
+bool RotateFileLoggerDriver::CheckLog(const LogDataWrapper& logDataWrapper)
 {
     {
         std::shared_lock lock(module_filter_map_mutex_);
-        auto find_itr = module_filter_map_.find(log_data_wrapper.module_name);
-        if (find_itr != module_filter_map_.end()) {
-            return find_itr->second;
+        auto findItr = module_filter_map_.find(logDataWrapper.module_name);
+        if (findItr != module_filter_map_.end()) {
+            return findItr->second;
         }
     }
 
-    bool if_log = false;
+    bool ifLog = false;
 
     try {
-        if (std::regex_match(log_data_wrapper.module_name.begin(), log_data_wrapper.module_name.end(),
+        if (std::regex_match(logDataWrapper.module_name.begin(), logDataWrapper.module_name.end(),
                              compiled_module_filter_)) {
-            if_log = true;
+            ifLog = true;
         }
     } catch (const std::exception& e) {
         (void)fprintf(stderr, "Regex get exception, expr: %s, string: %s, exception info: %s\n",
-                      options_.module_filter.c_str(), log_data_wrapper.module_name.data(), e.what());
+                      options_.module_filter.c_str(), logDataWrapper.module_name.data(), e.what());
     }
 
     std::unique_lock lock(module_filter_map_mutex_);
-    module_filter_map_.emplace(log_data_wrapper.module_name, if_log);
+    module_filter_map_.emplace(logDataWrapper.module_name, ifLog);
 
-    return if_log;
+    return ifLog;
 }
 } // namespace ibmw::runtime::core::logger

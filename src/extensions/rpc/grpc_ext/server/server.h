@@ -40,9 +40,9 @@ namespace ibmw::extensions::grpc_extension::server {
 
 class AsioHttp2Server : public std::enable_shared_from_this<AsioHttp2Server> {
 public:
-    explicit AsioHttp2Server(const std::shared_ptr<IOCtx>& io_ptr)
-        : io_ptr_(io_ptr),
-          mgr_strand_(boost::asio::make_strand(*io_ptr)),
+    explicit AsioHttp2Server(const std::shared_ptr<IOCtx>& ioPtr)
+        : io_ptr_(ioPtr),
+          mgr_strand_(boost::asio::make_strand(*ioPtr)),
           acceptor_(mgr_strand_),
           acceptor_timer_(mgr_strand_),
           mgr_timer_(mgr_strand_),
@@ -57,11 +57,11 @@ public:
 
     const ibmw::common::util::LoggerWrapper& GetLogger() const noexcept { return *logger_ptr_; }
 
-    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr)
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr)
     {
         MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
 
-        logger_ptr_ = logger_ptr;
+        logger_ptr_ = loggerPtr;
     }
 
     void RegisterHttpHandleFunc(std::string_view pattern, HttpHandle handle)
@@ -111,7 +111,7 @@ public:
             mgr_strand_,
             [this, self]() -> Awaitable<void> {
                 while (state_.load() == State::kStart) {
-                    bool accept_failed = false;
+                    bool acceptFailed = false;
                     try {
                         if (connection_ptr_list_.size() >= options_.max_connection_num) {
                             acceptor_timer_.expires_after(options_.mgr_timer_dt);
@@ -119,23 +119,23 @@ public:
                             continue;
                         }
 
-                        auto connection_ptr = std::make_shared<Connection>(io_ptr_, logger_ptr_, dispatcher_ptr_);
-                        connection_ptr->Initialize(connection_options_ptr_);
+                        auto connectionPtr = std::make_shared<Connection>(io_ptr_, logger_ptr_, dispatcher_ptr_);
+                        connectionPtr->Initialize(connection_options_ptr_);
 
-                        co_await acceptor_.async_accept(connection_ptr->Socket(), boost::asio::use_awaitable);
+                        co_await acceptor_.async_accept(connectionPtr->Socket(), boost::asio::use_awaitable);
                         MW_TRACE("Http svr accept a new connection, remote addr is {}",
-                                 ibmw::common::util::SSToString(connection_ptr->Socket().remote_endpoint()));
-                        connection_ptr->Start();
+                                 ibmw::common::util::SSToString(connectionPtr->Socket().remote_endpoint()));
+                        connectionPtr->Start();
 
-                        connection_ptr_list_.emplace_back(connection_ptr);
+                        connection_ptr_list_.emplace_back(connectionPtr);
                     } catch (const std::exception& e) {
                         MW_WARN("Http svr accept connection get exception and exit, exception info: {}", e.what());
-                        accept_failed = true;
+                        acceptFailed = true;
                     }
 
                     // Back off after a failed accept (e.g. EMFILE) instead of spinning
                     // on the same error.
-                    if (accept_failed && state_.load() == State::kStart) {
+                    if (acceptFailed && state_.load() == State::kStart) {
                         try {
                             acceptor_timer_.expires_after(kAcceptRetryDelay);
                             co_await acceptor_timer_.async_wait(boost::asio::use_awaitable);
@@ -204,8 +204,8 @@ public:
             }
 
             // connection_ptr_list_ is only touched on mgr_strand_.
-            for (auto& connection_ptr : connection_ptr_list_) {
-                connection_ptr->Shutdown();
+            for (auto& connectionPtr : connection_ptr_list_) {
+                connectionPtr->Shutdown();
             }
 
             connection_ptr_list_.clear();

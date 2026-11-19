@@ -59,29 +59,29 @@ IceoryxExtension::IceoryxExtension()
     SetExtensionLogger(&g_logger);
 }
 
-bool IceoryxExtension::OnInit(runtime::core::Engine* core_ptr)
+bool IceoryxExtension::OnInit(runtime::core::Engine* corePtr)
 {
-    YAML::Node extension_options_node = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
+    YAML::Node extensionOptionsNode = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
 
-    if (extension_options_node && !extension_options_node.IsNull()) {
-        options_ = extension_options_node.as<Options>();
+    if (extensionOptionsNode && !extensionOptionsNode.IsNull()) {
+        options_ = extensionOptionsNode.as<Options>();
     }
 
-    std::string runtime_id = "iceoryx" + std::to_string(getpid());
+    std::string runtimeId = "iceoryx" + std::to_string(getpid());
 
     if (!options_.runtime_id.empty()) {
-        runtime_id = options_.runtime_id;
+        runtimeId = options_.runtime_id;
     }
 
-    iceoryx_bus_.Initialize(options_.shm_init_size, runtime_id);
+    iceoryx_bus_.Initialize(options_.shm_init_size, runtimeId);
 
     core_ptr_->RegisterHook(
         runtime::core::Before(runtime::core::Phase::kInitialize, runtime::core::Subsystem::kTransport),
         [this] { RegisterIceoryxTransportDriver(); });
 
-    extension_options_node = options_;
+    extensionOptionsNode = options_;
 
-    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extension_options_node);
+    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extensionOptionsNode);
 
     return true;
 }
@@ -95,18 +95,17 @@ void IceoryxExtension::OnShutdown()
 
 void IceoryxExtension::RegisterIceoryxTransportDriver()
 {
-    auto concrete_driver = std::make_unique<IceoryxTransportDriver>(iceoryx_bus_);
-    auto* concrete_ptr = concrete_driver.get();
-    std::unique_ptr<runtime::core::transport::TransportDriver> iceoryx_transport_driver_ptr =
-        std::move(concrete_driver);
+    auto concreteDriver = std::make_unique<IceoryxTransportDriver>(iceoryx_bus_);
+    auto* concretePtr = concreteDriver.get();
+    std::unique_ptr<runtime::core::transport::TransportDriver> iceoryxTransportDriverPtr = std::move(concreteDriver);
 
     core_ptr_->GetTransportBus().RegisterTransportDriver(
-        std::move(iceoryx_transport_driver_ptr),
+        std::move(iceoryxTransportDriverPtr),
         runtime::core::transport::TransportDriverCapabilitiesV1{
-            .shutdown_v1 = static_cast<runtime::core::transport::TransportShutdownCapabilityV1*>(concrete_ptr),
+            .shutdown_v1 = static_cast<runtime::core::transport::TransportShutdownCapabilityV1*>(concretePtr),
             .loaned_pod_registration_v1 =
-                static_cast<runtime::core::transport::LoanedPodRegistrationCapabilityV1*>(concrete_ptr),
-            .retained_loan_v1 = static_cast<runtime::core::transport::RetainedLoanCapabilityV1*>(concrete_ptr)},
+                static_cast<runtime::core::transport::LoanedPodRegistrationCapabilityV1*>(concretePtr),
+            .retained_loan_v1 = static_cast<runtime::core::transport::RetainedLoanCapabilityV1*>(concretePtr)},
         runtime::core::transport::SerializedTransportCapabilityV2{
             .capture_mode = runtime::core::transport::SerializedCaptureMode::kCachedSerialized,
             .publish_mode = runtime::core::transport::SerializedPublishMode::kBus,

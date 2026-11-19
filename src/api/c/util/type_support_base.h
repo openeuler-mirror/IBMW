@@ -81,8 +81,8 @@ typedef struct {
      * Input 5: Pointer to the buffer array
      * Output: Serialization result
      */
-    bool (*serialize)(void* ctx, ibmw_string_view_t serialization_type, const void* msg,
-                      const ibmw_buffer_array_allocator_t* allocator, ibmw_buffer_array_t* buffer_array);
+    bool (*serialize)(void* ctx, ibmw_string_view_t serializationType, const void* msg,
+                      const ibmw_buffer_array_allocator_t* allocator, ibmw_buffer_array_t* bufferArray);
 
     /**
      * @brief Function to deserialize the msg
@@ -93,7 +93,7 @@ typedef struct {
      * Input 4: Pointer to the msg to be deserialized
      * Output: Deserialization result
      */
-    bool (*deserialize)(void* ctx, ibmw_string_view_t serialization_type, ibmw_buffer_array_view_t buffer_array_view,
+    bool (*deserialize)(void* ctx, ibmw_string_view_t serializationType, ibmw_buffer_array_view_t bufferArrayView,
                         void* msg);
 
     /**

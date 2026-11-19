@@ -54,10 +54,10 @@ void RealTimeModule::Stop()
     }
     MW_INFO("Stop succeeded.");
 }
-void RealTimeModule::StartWorkLoopByExecutor(std::string_view executor_name)
+void RealTimeModule::StartWorkLoopByExecutor(std::string_view executorName)
 {
-    auto executor = core_.GetExecutor().GetExecutor(executor_name);
-    MW_REQUIRE(executor && executor.SupportsTimedDispatch(), "Get executor '{}' failed.", executor_name);
+    auto executor = core_.GetExecutor().GetExecutor(executorName);
+    MW_REQUIRE(executor && executor.SupportsTimedDispatch(), "Get executor '{}' failed.", executorName);
     scope_.spawn(co::On(co::IbmwExecutor(executor), WorkLoop(executor)));
 }
 co::Task<void> RealTimeModule::WorkLoop(ibmw::executor::ExecutorHandle executor)
@@ -65,43 +65,43 @@ co::Task<void> RealTimeModule::WorkLoop(ibmw::executor::ExecutorHandle executor)
     try {
         MW_INFO("Start WorkLoop in {}.", executor.Name());
 #ifdef __linux__
-        char thread_name[16];
-        pthread_getname_np(pthread_self(), thread_name, sizeof(thread_name));
+        char threadName[16];
+        pthread_getname_np(pthread_self(), threadName, sizeof(threadName));
         int policy = 0;
         struct sched_param param;
         pthread_getschedparam(pthread_self(), &policy, &param);
-        MW_INFO("Executor name: {}, thread_name: {}, policy: {}, priority: {}", executor.Name(), thread_name, policy,
+        MW_INFO("Executor name: {}, thread_name: {}, policy: {}, priority: {}", executor.Name(), threadName, policy,
                 param.sched_priority);
 #endif
         uint32_t count = 0;
         while (run_flag_) {
             count++;
-            auto start_tp = std::chrono::steady_clock::now();
+            auto startTp = std::chrono::steady_clock::now();
             co_await co::ScheduleAfter(co::IbmwExecutor(executor), LOOP_PERIOD);
-            auto end_tp = std::chrono::steady_clock::now();
+            auto endTp = std::chrono::steady_clock::now();
 #ifdef __linux__
-            cpu_set_t cur_cpuset;
-            CPU_ZERO(&cur_cpuset);
-            auto pthread_getaffinity_np_ret = pthread_getaffinity_np(pthread_self(), sizeof(cpu_set_t), &cur_cpuset);
-            MW_REQUIRE(pthread_getaffinity_np_ret == 0, "Call 'pthread_getaffinity_np' get error: {}",
-                       pthread_getaffinity_np_ret);
-            uint32_t cpu_size = std::thread::hardware_concurrency();
-            std::string cur_cpuset_str;
-            for (int ii = 0; ii < cpu_size; ii++) {
-                if (CPU_ISSET(ii, &cur_cpuset)) {
-                    cur_cpuset_str += std::to_string(ii);
-                    cur_cpuset_str += CPU_LIST_SEPARATOR;
+            cpu_set_t curCpuset;
+            CPU_ZERO(&curCpuset);
+            auto pthreadGetaffinityNpRet = pthread_getaffinity_np(pthread_self(), sizeof(cpu_set_t), &curCpuset);
+            MW_REQUIRE(pthreadGetaffinityNpRet == 0, "Call 'pthread_getaffinity_np' get error: {}",
+                       pthreadGetaffinityNpRet);
+            uint32_t cpuSize = std::thread::hardware_concurrency();
+            std::string curCpusetStr;
+            for (int ii = 0; ii < cpuSize; ii++) {
+                if (CPU_ISSET(ii, &curCpuset)) {
+                    curCpusetStr += std::to_string(ii);
+                    curCpusetStr += CPU_LIST_SEPARATOR;
                 }
             }
-            cur_cpuset_str = cur_cpuset_str.substr(0, cur_cpuset_str.size() - CPU_LIST_SEPARATOR.size());
-            unsigned int current_cpu = 0;
-            unsigned int current_node = 0;
-            int getcpu_ret = getcpu(&current_cpu, &current_node);
-            MW_REQUIRE(getcpu_ret == 0, "Call 'getcpu' get error: {}", getcpu_ret);
+            curCpusetStr = curCpusetStr.substr(0, curCpusetStr.size() - CPU_LIST_SEPARATOR.size());
+            unsigned int currentCpu = 0;
+            unsigned int currentNode = 0;
+            int getcpuRet = getcpu(&currentCpu, &currentNode);
+            MW_REQUIRE(getcpuRet == 0, "Call 'getcpu' get error: {}", getcpuRet);
             MW_INFO("Loop count: {}, executor name: {}, sleep for {}, cpu: {}, node: {}, use cpu: '{}'", count,
-                    executor.Name(), end_tp - start_tp, current_cpu, current_node, cur_cpuset_str);
+                    executor.Name(), endTp - startTp, currentCpu, currentNode, curCpusetStr);
 #else
-            MW_INFO("Loop count: {}, executor name: {}, sleep for {}", count, executor.Name(), end_tp - start_tp);
+            MW_INFO("Loop count: {}, executor name: {}, sleep for {}", count, executor.Name(), endTp - startTp);
 #endif
         }
         MW_INFO("Exit WorkLoop.");

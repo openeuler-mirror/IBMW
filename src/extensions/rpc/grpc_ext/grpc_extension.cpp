@@ -84,14 +84,14 @@ struct convert<ibmw::extensions::grpc_extension::GrpcExtension::Options> {
 
 namespace ibmw::extensions::grpc_extension {
 
-auto WrapIbmwLoggerRef(ibmw::logger::LoggerRef logger_ref) -> std::shared_ptr<ibmw::common::util::LoggerWrapper>
+auto WrapIbmwLoggerRef(ibmw::logger::LoggerRef loggerRef) -> std::shared_ptr<ibmw::common::util::LoggerWrapper>
 {
     return std::make_shared<ibmw::common::util::LoggerWrapper>(ibmw::common::util::LoggerWrapper{
-        .get_log_level_func = [logger_ref]() -> uint32_t { return logger_ref.GetLogLevel(); },
+        .get_log_level_func = [loggerRef]() -> uint32_t { return loggerRef.GetLogLevel(); },
         .log_func =
-            [logger_ref](uint32_t lvl, uint32_t line, const char* file_name, const char* function_name,
-                         const char* log_data, size_t log_data_size) {
-                logger_ref.Log(lvl, line, file_name, function_name, log_data, log_data_size); //
+            [loggerRef](uint32_t lvl, uint32_t line, const char* fileName, const char* functionName,
+                        const char* logData, size_t logDataSize) {
+                loggerRef.Log(lvl, line, fileName, functionName, logData, logDataSize); //
             }});
 }
 
@@ -102,10 +102,8 @@ auto WrapExtensionLogger() -> std::shared_ptr<ibmw::common::util::LoggerWrapper>
     return std::make_shared<ibmw::common::util::LoggerWrapper>(ibmw::common::util::LoggerWrapper{
         .get_log_level_func = []() -> uint32_t { return g_logger.Get().GetLogLevel(); },
         .log_func =
-            [](uint32_t lvl, uint32_t line, const char* file_name, const char* function_name, const char* log_data,
-               size_t log_data_size) {
-                g_logger.Get().Log(lvl, line, file_name, function_name, log_data, log_data_size);
-            }});
+            [](uint32_t lvl, uint32_t line, const char* fileName, const char* functionName, const char* logData,
+               size_t logDataSize) { g_logger.Get().Log(lvl, line, fileName, functionName, logData, logDataSize); }});
 }
 
 GrpcExtension::GrpcExtension()
@@ -113,12 +111,12 @@ GrpcExtension::GrpcExtension()
     SetExtensionLogger(&g_logger);
 }
 
-bool GrpcExtension::OnInit(runtime::core::Engine* core_ptr)
+bool GrpcExtension::OnInit(runtime::core::Engine* corePtr)
 {
-    YAML::Node extension_options_node = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
+    YAML::Node extensionOptionsNode = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
 
-    if (extension_options_node && !extension_options_node.IsNull()) {
-        options_ = extension_options_node.as<Options>();
+    if (extensionOptionsNode && !extensionOptionsNode.IsNull()) {
+        options_ = extensionOptionsNode.as<Options>();
     }
     // A gRPC message has a 5-byte prefix: a smaller limit rejects every request.
     MW_REQUIRE(options_.max_request_body_size >= 5, "Grpc max_request_body_size must be at least 5, got {}.",
@@ -182,8 +180,8 @@ bool GrpcExtension::OnInit(runtime::core::Engine* core_ptr)
         asio_executor_ptr_->Join();
     });
 
-    extension_options_node = options_;
-    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extension_options_node);
+    extensionOptionsNode = options_;
+    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extensionOptionsNode);
 
     return true;
 }
@@ -206,10 +204,10 @@ void GrpcExtension::OnShutdown()
 
 void GrpcExtension::RegisterGrpcRpcDriver()
 {
-    std::unique_ptr<runtime::core::service::ServiceDriver> grpc_rpc_driver_ptr =
+    std::unique_ptr<runtime::core::service::ServiceDriver> grpcRpcDriverPtr =
         std::make_unique<GrpcRpcDriver>(asio_executor_ptr_->IO(), http2_svr_ptr_, http2_cli_pool_ptr_);
 
-    core_ptr_->GetServiceDispatcher().RegisterRpcDriver(std::move(grpc_rpc_driver_ptr));
+    core_ptr_->GetServiceDispatcher().RegisterRpcDriver(std::move(grpcRpcDriverPtr));
 }
 
 } // namespace ibmw::extensions::grpc_extension

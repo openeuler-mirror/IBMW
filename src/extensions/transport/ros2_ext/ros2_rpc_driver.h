@@ -117,44 +117,44 @@ public:
 
     std::string_view Name() const noexcept override { return "ros2"; }
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
     bool IsClientReady(std::string_view module, std::string_view function) const noexcept override;
 
     std::list<std::pair<std::string, std::string>> GenInitializationReport() const noexcept override;
 
-    void SetServiceCatalog(const runtime::core::service::ServiceCatalog* service_catalog_ptr) noexcept override
+    void SetServiceCatalog(const runtime::core::service::ServiceCatalog* serviceCatalogPtr) noexcept override
     {
-        service_catalog_ptr_ = service_catalog_ptr;
+        service_catalog_ptr_ = serviceCatalogPtr;
     }
 
-    bool RegisterServiceFunc(const runtime::core::service::ServiceFuncWrapper& service_func_wrapper) noexcept override;
-    bool RegisterClientFunc(const runtime::core::service::ClientFuncWrapper& client_func_wrapper) noexcept override;
+    bool RegisterServiceFunc(const runtime::core::service::ServiceFuncWrapper& serviceFuncWrapper) noexcept override;
+    bool RegisterClientFunc(const runtime::core::service::ClientFuncWrapper& clientFuncWrapper) noexcept override;
     void Call(
-        const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& client_call_wrapper_ptr) noexcept override;
+        const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& clientCallWrapperPtr) noexcept override;
 
-    void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& get_executor_func);
+    void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& getExecutorFunc);
 
-    void SetNodePtr(const std::shared_ptr<rclcpp::Node>& ros2_node_ptr) { ros2_node_ptr_ = ros2_node_ptr; }
+    void SetNodePtr(const std::shared_ptr<rclcpp::Node>& ros2NodePtr) { ros2_node_ptr_ = ros2NodePtr; }
 
-    static std::string GetRemappedFuncName(const std::string& input_string, const std::string& matching_rule,
-                                           const std::string& remapping_rule);
+    static std::string GetRemappedFuncName(const std::string& inputString, const std::string& matchingRule,
+                                           const std::string& remappingRule);
 
 private:
-    static bool CheckRosFunc(std::string_view func_name) { return func_name.starts_with("ros2:"); }
+    static bool CheckRosFunc(std::string_view funcName) { return funcName.starts_with("ros2:"); }
 
-    std::string GetRealRosFuncName(std::string_view func_name, bool encode_name = true)
+    std::string GetRealRosFuncName(std::string_view funcName, bool encodeName = true)
     {
-        auto find_itr = func_name.find(':');
-        MW_REQUIRE(find_itr != std::string::npos, "Input string does not contain delimiter: ':' ");
-        auto raw_ros_func_name = func_name.substr(find_itr + 1);
-        std::string ros_func_name = encode_name ? Ros2NameEncode(raw_ros_func_name) : std::string(raw_ros_func_name);
-        return rclcpp::extend_name_with_sub_namespace(ros_func_name, ros2_node_ptr_->get_sub_namespace());
+        auto findItr = funcName.find(':');
+        MW_REQUIRE(findItr != std::string::npos, "Input string does not contain delimiter: ':' ");
+        auto rawRosFuncName = funcName.substr(findItr + 1);
+        std::string rosFuncName = encodeName ? Ros2NameEncode(rawRosFuncName) : std::string(rawRosFuncName);
+        return rclcpp::extend_name_with_sub_namespace(rosFuncName, ros2_node_ptr_->get_sub_namespace());
     }
 
 private:
-    rclcpp::QoS GetQos(const Options::QosOptions& qos_option);
+    rclcpp::QoS GetQos(const Options::QosOptions& qosOption);
 
 private:
     enum class State : uint32_t {

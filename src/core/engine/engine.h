@@ -220,7 +220,7 @@ private:
     void RunHooks(HookPoint point);
     void SetCoreLogger();
     void ResetCoreLogger();
-    ibmw::executor::ExecutorHandle GetExecutor(std::string_view executor_name);
+    ibmw::executor::ExecutorHandle GetExecutor(std::string_view executorName);
     void InitCoreAccess(const util::ModuleDetailInfo& info, module::CoreAccess& access);
     void CheckCfgFile() const;
     void StartImpl();

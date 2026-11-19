@@ -103,26 +103,26 @@ void NonPlainPublisherModule::PublishLoop()
     // Use LoanedMessage API to verify fallback behavior, then publish via traditional API
     while (running_) {
         // Step 1: Verify LoanedMessage API behavior for non-Plain type
-        auto loaned_msg = loaned_publisher_->borrow_loaned_message();
+        auto loanedMsg = loaned_publisher_->borrow_loaned_message();
 
-        if (!loaned_msg.is_valid()) {
+        if (!loanedMsg.is_valid()) {
             // Expected in STRICT mode for non-Plain types
             invalid_count_++;
 
             if (publish_count_ % LOG_EVERY_NTH == 0) {
                 MW_INFO("[SEND] String[{}] borrow rejected (STRICT mode): {}", publish_count_,
-                        loaned_msg.error_message());
+                        loanedMsg.error_message());
             }
         } else {
             // AUTO/COMPAT mode: valid but not zero-copy
-            if (loaned_msg.is_zero_copy()) {
+            if (loanedMsg.is_zero_copy()) {
                 MW_WARN("Unexpected: non-Plain type got zero-copy!");
             }
             fallback_count_++;
 
             if (publish_count_ % LOG_EVERY_NTH == 0) {
                 MW_INFO("[SEND] String[{}] borrow ok: is_zero_copy={}, is_plain={}, is_valid=true", publish_count_,
-                        loaned_msg.is_zero_copy(), loaned_msg.is_plain_type());
+                        loanedMsg.is_zero_copy(), loanedMsg.is_plain_type());
             }
             // Let loaned_msg go out of scope - don't publish via DataWriter for non-Plain
         }

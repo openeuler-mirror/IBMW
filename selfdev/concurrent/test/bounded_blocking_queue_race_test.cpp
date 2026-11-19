@@ -120,8 +120,8 @@ protected:
 
     static void ResetParks()
     {
-        for (auto& of_role : bbq_race::parks) {
-            for (bbq_race::Park& p : of_role) {
+        for (auto& ofRole : bbq_race::parks) {
+            for (bbq_race::Park& p : ofRole) {
                 p.armed = false;
                 p.arrived = false;
                 p.released = false;
@@ -136,8 +136,8 @@ protected:
     static void Release(Role r, Point p) { bbq_race::parks[r][p].released = true; }
     static void ReleaseAll()
     {
-        for (auto& of_role : bbq_race::parks) {
-            for (bbq_race::Park& p : of_role) {
+        for (auto& ofRole : bbq_race::parks) {
+            for (bbq_race::Park& p : ofRole) {
                 p.released = true;
             }
         }
@@ -182,12 +182,12 @@ protected:
     // kTimed goes to sleep, so kTimed sleeps timed; then kFirst sleeps, not
     // timed (nothing spins then), after kTimed. kSpinner then spins (parked
     // at kSpun), so the wakes of two pushes are skipped. A third push, past
-    // kSkipGrace, wakes kTimed, the oldest sleeper, `third_at` after it
+    // kSkipGrace, wakes kTimed, the oldest sleeper, `thirdAt` after it
     // started (or soon if zero). Once kTimed took an item, kSpinner takes the
     // other one: no skip is outstanding then, yet the third item is queued
     // and its wake was taken by kTimed. Returns whether it went so (kTimed
     // took an item before kSpinner); fails if an item was left queued.
-    static bool StolenWakeTrial(std::chrono::microseconds third_at)
+    static bool StolenWakeTrial(std::chrono::microseconds thirdAt)
     {
         ResetParks();
         BoundedBlockingQueue<int> q;
@@ -197,7 +197,7 @@ protected:
         consumers.push_back(Consumer(q, got, kFirst));
         bool scripted = Arrived(kFirst, bbq_race::kSpun);
         Arm(kTimed, bbq_race::kTaken);
-        const auto timed_start = std::chrono::steady_clock::now();
+        const auto timedStart = std::chrono::steady_clock::now();
         consumers.push_back(Consumer(q, got, kTimed));
         std::this_thread::sleep_for(1ms);
         Release(kFirst, bbq_race::kSpun);
@@ -207,10 +207,10 @@ protected:
         scripted = Arrived(kSpinner, bbq_race::kSpun) && scripted;
         EXPECT_TRUE(q.Push(0));
         EXPECT_TRUE(q.Push(1));
-        if (third_at == third_at.zero()) {
+        if (thirdAt == thirdAt.zero()) {
             std::this_thread::sleep_for(200us);
         } else {
-            std::this_thread::sleep_until(timed_start + third_at);
+            std::this_thread::sleep_until(timedStart + thirdAt);
         }
         EXPECT_TRUE(q.Push(2));
         scripted = Arrived(kTimed, bbq_race::kTaken, 100ms) && scripted;
@@ -282,7 +282,7 @@ protected:
         ResetParks();
         BoundedBlockingQueue<int> q;
         std::atomic<int> got{0};
-        std::atomic<int> timed_value{-1};
+        std::atomic<int> timedValue{-1};
         std::vector<std::thread> consumers;
         std::atomic<bool> go{false};
         const auto finish = [&] {
@@ -300,13 +300,13 @@ protected:
         if (!Arrived(kOther, bbq_race::kSpun, 100ms)) {
             return finish();
         }
-        if (!StartAsleep(consumers, q, got, kTimed, bbq_race::kAsleepTimed, &timed_value)) {
+        if (!StartAsleep(consumers, q, got, kTimed, bbq_race::kAsleepTimed, &timedValue)) {
             return finish();
         }
-        const auto timed_start = std::chrono::steady_clock::now();
-        const unsigned other_asleep = Hits(kOther, bbq_race::kAsleep);
+        const auto timedStart = std::chrono::steady_clock::now();
+        const unsigned otherAsleep = Hits(kOther, bbq_race::kAsleep);
         Release(kOther, bbq_race::kSpun);
-        if (!Hit(kOther, bbq_race::kAsleep, other_asleep)) {
+        if (!Hit(kOther, bbq_race::kAsleep, otherAsleep)) {
             return finish();
         }
         go = true;
@@ -324,18 +324,18 @@ protected:
         // Item 0 skipped, items 1 and 2 signalled, well within kTimed's kBackstop.
         bool scripted = Hits(kNone, bbq_race::kSkipped) == skipped + 1 &&
                         Hits(kNone, bbq_race::kSignal) == signals + 2 &&
-                        std::chrono::steady_clock::now() - timed_start < 5ms;
+                        std::chrono::steady_clock::now() - timedStart < 5ms;
         scripted = Arrived(kFirst, bbq_race::kTaken, 100ms) && Arrived(kTimed, bbq_race::kTaken, 100ms) && scripted;
         if (!scripted) {
             return finish();
         }
-        const unsigned timed_covered = Hits(kTimed, bbq_race::kCovered);
-        const unsigned timed_signals = Hits(kTimed, bbq_race::kSignal);
+        const unsigned timedCovered = Hits(kTimed, bbq_race::kCovered);
+        const unsigned timedSignals = Hits(kTimed, bbq_race::kSignal);
         Release(kTimed, bbq_race::kTaken);
         // kTimed took item 1 and passed nothing on, so kOther still sleeps.
-        scripted = Eventually([&] { return got.load() >= 1; }, 1s) && timed_value == 1 &&
-                   Hits(kTimed, bbq_race::kCovered) == timed_covered &&
-                   Hits(kTimed, bbq_race::kSignal) == timed_signals && got.load() == 1;
+        scripted = Eventually([&] { return got.load() >= 1; }, 1s) && timedValue == 1 &&
+                   Hits(kTimed, bbq_race::kCovered) == timedCovered &&
+                   Hits(kTimed, bbq_race::kSignal) == timedSignals && got.load() == 1;
         Release(kFirst, bbq_race::kTaken);
         const bool all = Eventually([&] { return got.load() == 3; }, 1s);
         EXPECT_TRUE(all) << 3 - got.load() << " items left queued" << (scripted ? "" : " (not as scripted)");
@@ -358,30 +358,30 @@ protected:
         ResetParks();
         BoundedBlockingQueue<int> q;
         std::atomic<int> got{0};
-        std::atomic<int> first_value{-1};
-        std::atomic<int> spinner_value{-1};
+        std::atomic<int> firstValue{-1};
+        std::atomic<int> spinnerValue{-1};
         std::vector<std::thread> threads;
         std::atomic<bool> go{false};
-        std::atomic<bool> go_push{false};
+        std::atomic<bool> goPush{false};
         std::atomic<bool> pushed{false};
         const auto finish = [&] {
             go = true;
-            go_push = true;
+            goPush = true;
             Finish(q, threads);
             return false;
         };
         Arm(kSpinner, bbq_race::kCounted);
-        threads.push_back(Gated(q, got, kSpinner, go, &spinner_value));
-        threads.emplace_back([&q, &go_push, &pushed] {
+        threads.push_back(Gated(q, got, kSpinner, go, &spinnerValue));
+        threads.emplace_back([&q, &goPush, &pushed] {
             bbq_race::role = kPusher;
-            while (!go_push) {
+            while (!goPush) {
                 std::this_thread::sleep_for(20us);
             }
             q.Push(2); // false once a trial that went otherwise aborted the queue
             pushed = true;
         });
         Arm(kFirst, bbq_race::kSpun);
-        threads.push_back(Consumer(q, got, kFirst, &first_value));
+        threads.push_back(Consumer(q, got, kFirst, &firstValue));
         if (!Arrived(kFirst, bbq_race::kSpun, 100ms)) {
             return finish();
         }
@@ -400,7 +400,7 @@ protected:
         }
         Arm(kPusher, bbq_race::kCovered);
         Arm(kPusher, bbq_race::kSignal);
-        go_push = true;
+        goPush = true;
         // kTimed still counted as timed when kPusher read the counts.
         if (!Arrived(kPusher, bbq_race::kCovered, 100ms)) {
             return finish();
@@ -418,14 +418,14 @@ protected:
         if (!Eventually([&] { return got.load() >= 2; }, 100ms)) {
             return finish();
         }
-        if (first_value != 0 || spinner_value != 1 || got.load() != 2) {
+        if (firstValue != 0 || spinnerValue != 1 || got.load() != 2) {
             return finish();
         }
-        const unsigned pusher_skipped = Hits(kPusher, bbq_race::kSkipped);
+        const unsigned pusherSkipped = Hits(kPusher, bbq_race::kSkipped);
         Release(kPusher, bbq_race::kCovered);
         // Signalled (parked at kSignal), or returned from Push without.
         Eventually([&] { return Arrived(kPusher, bbq_race::kSignal, 0ms) || pushed.load(); }, 1s);
-        const bool skip = Hits(kPusher, bbq_race::kSkipped) > pusher_skipped;
+        const bool skip = Hits(kPusher, bbq_race::kSkipped) > pusherSkipped;
         const bool returned = pushed; // not yet if kPusher stalled on its way
         const bool signalled = bbq_race::parks[kPusher][bbq_race::kSignal].arrived;
         ReleaseAll();

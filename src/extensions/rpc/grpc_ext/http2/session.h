@@ -40,16 +40,16 @@ using SessionPtr = std::shared_ptr<Session>;
 class Stream {
 public:
     [[nodiscard]] int32_t GetStreamId() const { return stream_id_; }
-    void SetStreamId(int32_t stream_id) { stream_id_ = stream_id; }
+    void SetStreamId(int32_t streamId) { stream_id_ = streamId; }
 
     void SetSession(Session* session) { session_ = session; }
     [[nodiscard]] Session* GetSession() const { return session_; }
 
-    void SetRequest(const RequestPtr& request_ptr) { request_ptr_ = request_ptr; }
+    void SetRequest(const RequestPtr& requestPtr) { request_ptr_ = requestPtr; }
     [[nodiscard]] const RequestPtr& GetRequest() const { return request_ptr_; }
     RequestPtr GetMutableRequest() { return std::move(request_ptr_); }
 
-    void SetResponse(const ResponsePtr& response_ptr) { response_ptr_ = response_ptr; }
+    void SetResponse(const ResponsePtr& responsePtr) { response_ptr_ = responsePtr; }
     [[nodiscard]] const ResponsePtr& GetResponse() const { return response_ptr_; }
     ResponsePtr GetMutableResponse() { return std::move(response_ptr_); }
 
@@ -83,17 +83,17 @@ public:
     virtual int InitSession(Http2Settings settings) = 0;
 
     virtual StreamPtr CreateStream();
-    virtual StreamPtr FindStream(int32_t stream_id);
-    virtual void AddStream(StreamPtr&& stream_ptr);
-    virtual void RemoveStream(int32_t stream_id);
+    virtual StreamPtr FindStream(int32_t streamId);
+    virtual void AddStream(StreamPtr&& streamPtr);
+    virtual void RemoveStream(int32_t streamId);
 
-    virtual int SubmitRequest(const RequestPtr& request_ptr) { return -1; }
-    virtual int SubmitResponse(const ResponsePtr& response_ptr) { return -1; }
+    virtual int SubmitRequest(const RequestPtr& requestPtr) { return -1; }
+    virtual int SubmitResponse(const ResponsePtr& responsePtr) { return -1; }
 
-    virtual int SubmitHeader(int32_t stream_id, const Headers& headers);
-    virtual int SubmitData(int32_t stream_id, SimpleBuffer&& buffer);
-    virtual int SubmitTrailer(int32_t stream_id, const Trailers& trailers);
-    virtual int SubmitReset(int32_t stream_id, uint32_t error_code);
+    virtual int SubmitHeader(int32_t streamId, const Headers& headers);
+    virtual int SubmitData(int32_t streamId, SimpleBuffer&& buffer);
+    virtual int SubmitTrailer(int32_t streamId, const Trailers& trailers);
+    virtual int SubmitReset(int32_t streamId, uint32_t errorCode);
 
     virtual int ParseRecvMessage(std::string_view in);
     virtual int GetSendMessage(SimpleBuffer& out);

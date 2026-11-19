@@ -55,10 +55,10 @@ private:
 
 void SignalHandler(int sig)
 {
-    const int saved_errno = errno;
+    const int savedErrno = errno;
     const unsigned char byte = static_cast<unsigned char>(sig);
     [[maybe_unused]] auto ret = write(g_signal_pipe[1], &byte, 1);
-    errno = saved_errno;
+    errno = savedErrno;
 }
 
 bool InstallSignalHandlers()
@@ -100,7 +100,7 @@ int32_t main(int32_t argc, char** argv)
 
     try {
         Engine core;
-        ScopedSignalCore signal_core(&core);
+        ScopedSignalCore signalCore(&core);
 
         // Initialize
         Engine::Options options;
@@ -111,28 +111,28 @@ int32_t main(int32_t argc, char** argv)
         core.Initialize(options);
 
         // Create Module
-        ibmw::Runtime module_handle(core.GetModuleBus().CreateModule("NormalSubscriberModule"));
+        ibmw::Runtime moduleHandle(core.GetModuleBus().CreateModule("NormalSubscriberModule"));
 
-        std::string topic_name = "test_topic";
+        std::string topicName = "test_topic";
 
         // Read cfg
-        auto file_path = module_handle.GetConfigurator().GetConfigFilePath();
-        if (!file_path.empty()) {
-            YAML::Node cfg_node = YAML::LoadFile(std::string(file_path));
-            topic_name = cfg_node["topic"].as<std::string>();
+        auto filePath = moduleHandle.GetConfigurator().GetConfigFilePath();
+        if (!filePath.empty()) {
+            YAML::Node cfgNode = YAML::LoadFile(std::string(filePath));
+            topicName = cfgNode["topic"].as<std::string>();
         }
 
         // Subscribe
-        auto subscriber = module_handle.GetTransport().GetSubscriber(topic_name);
-        MW_CHECK_LOG_THROW(module_handle.GetLogger(), subscriber, ibmw::common::util::kLogLevelError,
-                           "Get subscriber for topic '{}' failed.", topic_name);
+        auto subscriber = moduleHandle.GetTransport().GetSubscriber(topicName);
+        MW_CHECK_LOG_THROW(moduleHandle.GetLogger(), subscriber, ibmw::common::util::kLogLevelError,
+                           "Get subscriber for topic '{}' failed.", topicName);
 
         bool ret = ibmw::transport::OnMessage<example_ros2::msg::RosTestMsg>(
-            subscriber, [module_handle](const std::shared_ptr<const example_ros2::msg::RosTestMsg>& data) {
-                MW_LOG(module_handle.GetLogger(), ibmw::common::util::kLogLevelInfo, "Receive new ros event, data:\n{}",
+            subscriber, [moduleHandle](const std::shared_ptr<const example_ros2::msg::RosTestMsg>& data) {
+                MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo, "Receive new ros event, data:\n{}",
                        example_ros2::msg::to_yaml(*data));
             });
-        MW_CHECK_LOG_THROW(module_handle.GetLogger(), ret, ibmw::common::util::kLogLevelError, "Subscribe failed.");
+        MW_CHECK_LOG_THROW(moduleHandle.GetLogger(), ret, ibmw::common::util::kLogLevelError, "Subscribe failed.");
 
         // Start
         core.Start();

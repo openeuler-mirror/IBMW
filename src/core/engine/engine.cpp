@@ -96,7 +96,7 @@ Engine::~Engine()
 
 void Engine::BuildSubsystemTable()
 {
-    auto get_executor_fn = std::bind(&Engine::GetExecutor, this, std::placeholders::_1);
+    auto getExecutorFn = std::bind(&Engine::GetExecutor, this, std::placeholders::_1);
 
     subsystems_ = {
         // 0 — Configurator (root; no dependencies, accepts a path or root node)
@@ -159,7 +159,7 @@ void Engine::BuildSubsystemTable()
          .config_key = "logging",
          .instance = &logging_subsystem_,
          .depends_on = {Subsystem::kExecutor},
-         .pre_init = [this, get_executor_fn] { logging_subsystem_.RegisterGetExecutorFunc(get_executor_fn); },
+         .pre_init = [this, getExecutorFn] { logging_subsystem_.RegisterGetExecutorFunc(getExecutorFn); },
          .post_init =
              [this] {
                  SetCoreLogger();
@@ -187,7 +187,7 @@ void Engine::BuildSubsystemTable()
          .config_key = "service",
          .instance = &service_dispatcher_,
          .depends_on = {Subsystem::kLogger, Subsystem::kExecutor},
-         .pre_init = [this, get_executor_fn] { service_dispatcher_.RegisterGetExecutorFunc(get_executor_fn); },
+         .pre_init = [this, getExecutorFn] { service_dispatcher_.RegisterGetExecutorFunc(getExecutorFn); },
          .post_init = {},
          .pre_shutdown = {}},
 
@@ -198,8 +198,8 @@ void Engine::BuildSubsystemTable()
          .instance = &transport_bus_,
          .depends_on = {Subsystem::kLogger, Subsystem::kExecutor},
          .pre_init =
-             [this, get_executor_fn] {
-                 transport_bus_.RegisterGetExecutorFunc(get_executor_fn);
+             [this, getExecutorFn] {
+                 transport_bus_.RegisterGetExecutorFunc(getExecutorFn);
 #ifdef IBMW_ENABLE_CORE_METRICS
                  CoreMetricsController().Initialize(this);
 #endif
@@ -256,22 +256,22 @@ void Engine::ResolveInitOrder()
     const size_t n = subsystems_.size();
 
     // Map Subsystem id → index in subsystems_ vector.
-    std::unordered_map<uint8_t, size_t> id_to_idx;
-    id_to_idx.reserve(n);
+    std::unordered_map<uint8_t, size_t> idToIdx;
+    idToIdx.reserve(n);
     for (size_t i = 0; i < n; ++i) {
-        id_to_idx[static_cast<uint8_t>(subsystems_[i].id)] = i;
+        idToIdx[static_cast<uint8_t>(subsystems_[i].id)] = i;
     }
 
     // Compute in-degrees.
-    std::vector<size_t> in_degree(n, 0);
+    std::vector<size_t> inDegree(n, 0);
     for (size_t i = 0; i < n; ++i) {
-        in_degree[i] = subsystems_[i].depends_on.size();
+        inDegree[i] = subsystems_[i].depends_on.size();
     }
 
     // Seed the queue with zero-degree nodes.
     std::queue<size_t> ready;
     for (size_t i = 0; i < n; ++i) {
-        if (in_degree[i] == 0) {
+        if (inDegree[i] == 0) {
             ready.push(i);
         }
     }
@@ -281,8 +281,8 @@ void Engine::ResolveInitOrder()
     std::vector<std::vector<size_t>> adj(n);
     for (size_t i = 0; i < n; ++i) {
         for (auto dep : subsystems_[i].depends_on) {
-            auto it = id_to_idx.find(static_cast<uint8_t>(dep));
-            MW_REQUIRE(it != id_to_idx.end(), "Subsystem '{}' declares dependency on unknown subsystem id {}.",
+            auto it = idToIdx.find(static_cast<uint8_t>(dep));
+            MW_REQUIRE(it != idToIdx.end(), "Subsystem '{}' declares dependency on unknown subsystem id {}.",
                        subsystems_[i].name, static_cast<int>(dep));
             adj[it->second].push_back(i);
         }
@@ -297,7 +297,7 @@ void Engine::ResolveInitOrder()
         init_order_.push_back(idx);
 
         for (size_t dependent : adj[idx]) {
-            if (--in_degree[dependent] == 0) {
+            if (--inDegree[dependent] == 0) {
                 ready.push(dependent);
             }
         }
@@ -311,24 +311,24 @@ void Engine::ResolveInitOrder()
     // logger/executors they hold handles to. Move Extension right before Logger,
     // which is still after everything that depends on it (e.g. Container).
     shutdown_order_.assign(init_order_.rbegin(), init_order_.rend());
-    const auto ext_it = id_to_idx.find(static_cast<uint8_t>(Subsystem::kExtension));
-    const auto log_it = id_to_idx.find(static_cast<uint8_t>(Subsystem::kLogger));
-    if (ext_it != id_to_idx.end() && log_it != id_to_idx.end()) {
-        auto ext_pos = std::find(shutdown_order_.begin(), shutdown_order_.end(), ext_it->second);
-        auto log_pos = std::find(shutdown_order_.begin(), shutdown_order_.end(), log_it->second);
-        if (log_pos < ext_pos) {
-            std::rotate(log_pos, ext_pos, ext_pos + 1);
+    const auto extIt = idToIdx.find(static_cast<uint8_t>(Subsystem::kExtension));
+    const auto logIt = idToIdx.find(static_cast<uint8_t>(Subsystem::kLogger));
+    if (extIt != idToIdx.end() && logIt != idToIdx.end()) {
+        auto extPos = std::find(shutdown_order_.begin(), shutdown_order_.end(), extIt->second);
+        auto logPos = std::find(shutdown_order_.begin(), shutdown_order_.end(), logIt->second);
+        if (logPos < extPos) {
+            std::rotate(logPos, extPos, extPos + 1);
         }
     }
 
     // Every subsystem must stop before the subsystems it depends on.
-    std::vector<size_t> stop_rank(n);
+    std::vector<size_t> stopRank(n);
     for (size_t r = 0; r < n; ++r) {
-        stop_rank[shutdown_order_[r]] = r;
+        stopRank[shutdown_order_[r]] = r;
     }
     for (size_t i = 0; i < n; ++i) {
         for (auto dep : subsystems_[i].depends_on) {
-            MW_REQUIRE(stop_rank[i] < stop_rank[id_to_idx[static_cast<uint8_t>(dep)]],
+            MW_REQUIRE(stopRank[i] < stopRank[idToIdx[static_cast<uint8_t>(dep)]],
                        "Subsystem '{}' would stop after its dependency.", subsystems_[i].name);
         }
     }
@@ -380,7 +380,7 @@ void Engine::Initialize(const Options& options)
 
     phase_.store(Phase::kInitialize, std::memory_order_release);
 
-    size_t initialized_count = 0;
+    size_t initializedCount = 0;
     try {
         for (size_t pos : init_order_) {
             auto& entry = subsystems_[pos];
@@ -413,7 +413,7 @@ void Engine::Initialize(const Options& options)
             }
 
             RunHooks(After(Phase::kInitialize, entry.id));
-            ++initialized_count;
+            ++initializedCount;
         }
 
         // Validate the config file after all subsystems have registered their keys.
@@ -437,31 +437,31 @@ void Engine::Initialize(const Options& options)
         // Rollback in shutdown order, including the subsystem that failed: it may
         // already own threads or resources. Subsystem Shutdown() is idempotent and
         // state-guarded, so it is safe on a partially initialized instance.
-        const size_t rollback_count = std::min(initialized_count + 1, init_order_.size());
-        if (initialized_count < init_order_.size()) {
+        const size_t rollbackCount = std::min(initializedCount + 1, init_order_.size());
+        if (initializedCount < init_order_.size()) {
             MW_WARN("Initialization failed at subsystem '{}'; rolling back {} subsystem(s).",
-                    subsystems_[init_order_[initialized_count]].name, rollback_count);
+                    subsystems_[init_order_[initializedCount]].name, rollbackCount);
         } else {
-            MW_WARN("Post-initialization step failed; rolling back {} subsystem(s).", rollback_count);
+            MW_WARN("Post-initialization step failed; rolling back {} subsystem(s).", rollbackCount);
         }
-        std::vector<bool> to_rollback(subsystems_.size(), false);
-        for (size_t i = 0; i < rollback_count; ++i) {
-            to_rollback[init_order_[i]] = true;
+        std::vector<bool> toRollback(subsystems_.size(), false);
+        for (size_t i = 0; i < rollbackCount; ++i) {
+            toRollback[init_order_[i]] = true;
         }
         for (size_t pos : shutdown_order_) {
-            if (!to_rollback[pos]) {
+            if (!toRollback[pos]) {
                 continue;
             }
-            auto& rb_entry = subsystems_[pos];
+            auto& rbEntry = subsystems_[pos];
             try {
-                if (rb_entry.pre_shutdown) {
-                    rb_entry.pre_shutdown();
+                if (rbEntry.pre_shutdown) {
+                    rbEntry.pre_shutdown();
                 }
-                rb_entry.instance->Shutdown();
+                rbEntry.instance->Shutdown();
             } catch (const std::exception& e) {
-                MW_ERROR("Rollback shutdown of '{}' failed: {}", rb_entry.name, e.what());
+                MW_ERROR("Rollback shutdown of '{}' failed: {}", rbEntry.name, e.what());
             } catch (...) {
-                MW_ERROR("Rollback shutdown of '{}' failed: unknown exception", rb_entry.name);
+                MW_ERROR("Rollback shutdown of '{}' failed: unknown exception", rbEntry.name);
             }
         }
         phase_.store(Phase::kStopped, std::memory_order_release);
@@ -475,7 +475,7 @@ void Engine::Initialize(const Options& options)
 
 void Engine::StartImpl()
 {
-    std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
+    std::lock_guard<std::mutex> lifecycleLock(lifecycle_mutex_);
     phase_.store(Phase::kStart, std::memory_order_release);
 #ifdef IBMW_ENABLE_CORE_METRICS
     CoreMetricsController().Start(this);
@@ -522,7 +522,7 @@ bool Engine::ShutdownImpl()
         return true;
     }
 
-    std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
+    std::lock_guard<std::mutex> lifecycleLock(lifecycle_mutex_);
     // kConfigure: Initialize never ran, no subsystem holds anything.
     // kStopped: torn down already, by an earlier call or the Initialize
     // rollback; running every Shutdown() again would include subsystems that
@@ -545,42 +545,42 @@ bool Engine::ShutdownImpl()
 
     phase_.store(Phase::kStopping, std::memory_order_release);
 
-    std::string first_error;
-    size_t error_count = 0;
-    const auto record_error = [this, &first_error, &error_count](std::string_view operation, std::string_view detail) {
-        ++error_count;
-        if (first_error.empty()) {
-            first_error = std::string(operation) + ": " + std::string(detail);
+    std::string firstError;
+    size_t errorCount = 0;
+    const auto recordError = [this, &firstError, &errorCount](std::string_view operation, std::string_view detail) {
+        ++errorCount;
+        if (firstError.empty()) {
+            firstError = std::string(operation) + ": " + std::string(detail);
         }
         MW_ERROR("Engine teardown '{}' failed: {}", operation, detail);
     };
-    const auto run_stage = [&record_error](std::string_view operation, const auto& fn) {
+    const auto runStage = [&recordError](std::string_view operation, const auto& fn) {
         try {
             fn();
         } catch (const std::exception& e) {
-            record_error(operation, e.what());
+            recordError(operation, e.what());
         } catch (...) {
-            record_error(operation, "unknown exception");
+            recordError(operation, "unknown exception");
         }
     };
-    const auto run_shutdown_hooks = [this, &run_stage](HookPoint point, std::string_view name) {
+    const auto runShutdownHooks = [this, &runStage](HookPoint point, std::string_view name) {
         const auto hooks = SnapshotHooks(point);
         for (size_t i = 0; i < hooks.size(); ++i) {
-            run_stage(std::string(name) + " hook #" + std::to_string(i), hooks[i]);
+            runStage(std::string(name) + " hook #" + std::to_string(i), hooks[i]);
         }
     };
 
-    run_shutdown_hooks(BeforePhase(Phase::kStopping), "before stopping phase");
+    runShutdownHooks(BeforePhase(Phase::kStopping), "before stopping phase");
 
     // Dependency-respecting shutdown order (see ResolveInitOrder()).
     for (size_t pos : shutdown_order_) {
         auto& entry = subsystems_[pos];
-        run_shutdown_hooks(Before(Phase::kStopping, entry.id), std::string("before ") + std::string(entry.name));
+        runShutdownHooks(Before(Phase::kStopping, entry.id), std::string("before ") + std::string(entry.name));
         if (entry.pre_shutdown) {
-            run_stage(std::string(entry.name) + " pre_shutdown", entry.pre_shutdown);
+            runStage(std::string(entry.name) + " pre_shutdown", entry.pre_shutdown);
         }
-        run_stage(std::string(entry.name) + " Shutdown", [&entry] { entry.instance->Shutdown(); });
-        run_shutdown_hooks(After(Phase::kStopping, entry.id), std::string("after ") + std::string(entry.name));
+        runStage(std::string(entry.name) + " Shutdown", [&entry] { entry.instance->Shutdown(); });
+        runShutdownHooks(After(Phase::kStopping, entry.id), std::string("after ") + std::string(entry.name));
     }
 
 #ifdef IBMW_ENABLE_CORE_METRICS
@@ -589,13 +589,13 @@ bool Engine::ShutdownImpl()
     }
 #endif
 
-    run_shutdown_hooks(AfterPhase(Phase::kStopping), "after stopping phase");
+    runShutdownHooks(AfterPhase(Phase::kStopping), "after stopping phase");
 
     phase_.store(Phase::kStopped, std::memory_order_release);
     shutdown_impl_flag_.store(true, std::memory_order_release);
     shutdown_impl_in_progress_.store(false, std::memory_order_release);
-    if (error_count != 0) {
-        MW_ERROR("Engine teardown completed with {} error(s); first error: {}", error_count, first_error);
+    if (errorCount != 0) {
+        MW_ERROR("Engine teardown completed with {} error(s); first error: {}", errorCount, firstError);
     }
     return true;
 }
@@ -659,8 +659,8 @@ void Engine::Shutdown()
 
 void Engine::PrintStartupInfo() const
 {
-    constexpr const auto* version_str = util::GetIbmwVersion();
-    MW_INFO("IBMW v{} | IB Middleware Framework", version_str);
+    constexpr const auto* versionStr = util::GetIbmwVersion();
+    MW_INFO("IBMW v{} | IB Middleware Framework", versionStr);
 }
 
 // ---------------------------------------------------------------------------
@@ -669,16 +669,16 @@ void Engine::PrintStartupInfo() const
 
 void Engine::SetCoreLogger()
 {
-    const auto* core_logger_ptr = logging_subsystem_.GetLoggerAccess("core").NativeHandle();
+    const auto* coreLoggerPtr = logging_subsystem_.GetLoggerAccess("core").NativeHandle();
 
-    logger_ptr_->get_log_level_func = [core_logger_ptr]() -> uint32_t {
-        return core_logger_ptr->get_log_level(core_logger_ptr->ctx);
+    logger_ptr_->get_log_level_func = [coreLoggerPtr]() -> uint32_t {
+        return coreLoggerPtr->get_log_level(coreLoggerPtr->ctx);
     };
 
-    logger_ptr_->log_func = [core_logger_ptr](uint32_t lvl, uint32_t line, const char* file_name,
-                                              const char* function_name, const char* log_data, size_t log_data_size) {
-        core_logger_ptr->log(core_logger_ptr->ctx, static_cast<ibmw_log_level_t>(lvl), line, file_name, function_name,
-                             log_data, log_data_size);
+    logger_ptr_->log_func = [coreLoggerPtr](uint32_t lvl, uint32_t line, const char* fileName, const char* functionName,
+                                            const char* logData, size_t logDataSize) {
+        coreLoggerPtr->log(coreLoggerPtr->ctx, static_cast<ibmw_log_level_t>(lvl), line, fileName, functionName,
+                           logData, logDataSize);
     };
 }
 
@@ -692,12 +692,12 @@ void Engine::ResetCoreLogger()
 // Executor lookup
 // ---------------------------------------------------------------------------
 
-ibmw::executor::ExecutorHandle Engine::GetExecutor(std::string_view executor_name)
+ibmw::executor::ExecutorHandle Engine::GetExecutor(std::string_view executorName)
 {
-    if (executor_name.empty() || executor_name == watchdog_executor_.Name()) {
+    if (executorName.empty() || executorName == watchdog_executor_.Name()) {
         return ibmw::executor::ExecutorHandle(watchdog_executor_.NativeHandle());
     }
-    return GetExecutorBus().GetExecutor(executor_name);
+    return GetExecutorBus().GetExecutor(executorName);
 }
 
 // ---------------------------------------------------------------------------
@@ -721,11 +721,11 @@ void Engine::InitCoreAccess(const util::ModuleDetailInfo& info, module::CoreAcce
 
 void Engine::CheckCfgFile() const
 {
-    std::string check_msg = util::CheckYamlNodes(config_subsystem_.GetRootOptionsNode()["ibmw"],
-                                                 config_subsystem_.GetUserRootOptionsNode()["ibmw"], "ibmw");
+    std::string checkMsg = util::CheckYamlNodes(config_subsystem_.GetRootOptionsNode()["ibmw"],
+                                                config_subsystem_.GetUserRootOptionsNode()["ibmw"], "ibmw");
 
-    if (!check_msg.empty()) {
-        MW_WARN("Configuration Name Warning in \"{}\":\n{}", config_subsystem_.GetConfigureFilePath(), check_msg);
+    if (!checkMsg.empty()) {
+        MW_WARN("Configuration Name Warning in \"{}\":\n{}", config_subsystem_.GetConfigureFilePath(), checkMsg);
     }
 }
 
@@ -748,20 +748,20 @@ std::string Engine::GenInitializationReport() const
     std::list<std::pair<std::string, std::string>> report;
 
     // System info header — always first.
-    std::vector<std::vector<std::string>> base_info_table = {
+    std::vector<std::vector<std::string>> baseInfoTable = {
         {"Version", util::GetIbmwVersion()},
         {"Config", config_subsystem_.GetConfigureFilePath()},
         {"Executable", ibmw::common::util::GetExecutablePath()},
         {"PID", ibmw::common::util::GetCurrentProcessPid()},
     };
-    report.emplace_back("System", ibmw::common::util::FormatTree(base_info_table, false));
+    report.emplace_back("System", ibmw::common::util::FormatTree(baseInfoTable, false));
 
     // Polymorphic report generation — iterate in init order.
     for (size_t pos : init_order_) {
         const auto& entry = subsystems_[pos];
-        auto sub_report = entry.instance->GenInitializationReport();
-        if (!sub_report.empty()) {
-            report.splice(report.end(), std::move(sub_report));
+        auto subReport = entry.instance->GenInitializationReport();
+        if (!subReport.empty()) {
+            report.splice(report.end(), std::move(subReport));
         }
     }
 

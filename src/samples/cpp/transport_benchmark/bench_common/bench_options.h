@@ -84,10 +84,10 @@ struct BenchOptions {
 // Parse the `bench_options` block from a yaml file path (typically
 // returned by core.GetConfigurator().GetConfigFilePath()). Throws on
 // malformed yaml; returns defaults for missing optional fields.
-inline BenchOptions LoadBenchOptions(std::string_view yaml_file_path)
+inline BenchOptions LoadBenchOptions(std::string_view yamlFilePath)
 {
     BenchOptions opt;
-    YAML::Node root = YAML::LoadFile(std::string(yaml_file_path));
+    YAML::Node root = YAML::LoadFile(std::string(yamlFilePath));
     YAML::Node bo = root["bench_options"];
     if (!bo && root.IsMap()) {
         for (const auto& entry : root) {
@@ -99,7 +99,7 @@ inline BenchOptions LoadBenchOptions(std::string_view yaml_file_path)
     }
     if (!bo) {
         throw std::runtime_error(std::string("LoadBenchOptions: missing top-level 'bench_options' in ") +
-                                 std::string(yaml_file_path));
+                                 std::string(yamlFilePath));
     }
     if (bo["payload_bytes"]) {
         opt.payload_bytes = bo["payload_bytes"].as<size_t>();
@@ -175,28 +175,28 @@ public:
     // Appends one row for `stats` labelled with `stats.Label()` to
     // `csv_path`. If the file is empty / does not exist, writes
     // LatencyStats::kCsvHeader first. No-op if `csv_path` is empty.
-    static bool FinalizeAndAppend(std::string_view csv_path, ibmw::common::util::LatencyStats& stats)
+    static bool FinalizeAndAppend(std::string_view csvPath, ibmw::common::util::LatencyStats& stats)
     {
-        if (csv_path.empty()) {
+        if (csvPath.empty()) {
             return true;
         }
         static std::mutex mu;
         std::lock_guard<std::mutex> lk(mu);
 
-        bool need_header = false;
+        bool needHeader = false;
         {
-            std::ifstream peek(std::string(csv_path), std::ios::binary | std::ios::ate);
+            std::ifstream peek(std::string(csvPath), std::ios::binary | std::ios::ate);
             if (!peek.is_open() || peek.tellg() == std::streampos(0)) {
-                need_header = true;
+                needHeader = true;
             }
         }
 
-        std::ofstream out(std::string(csv_path), std::ios::binary | std::ios::app);
+        std::ofstream out(std::string(csvPath), std::ios::binary | std::ios::app);
         if (!out.is_open()) {
-            std::cerr << "BenchCsvWriter: failed to open " << csv_path << " for append\n";
+            std::cerr << "BenchCsvWriter: failed to open " << csvPath << " for append\n";
             return false;
         }
-        if (need_header) {
+        if (needHeader) {
             out << ibmw::common::util::LatencyStats::kCsvHeader;
         }
         stats.AppendCsvRow(out);

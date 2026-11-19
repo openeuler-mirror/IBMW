@@ -56,14 +56,13 @@ bool ConfigTestModule::Run()
 
     // Get DDS topic names
     const auto& options = driver_->GetOptions();
-    std::string point_dds_topic = options.ros2_compatible ? options.ros2_topic_prefix + "/point_topic" : "point_topic";
-    std::string string_dds_topic =
-        options.ros2_compatible ? options.ros2_topic_prefix + "/string_topic" : "string_topic";
+    std::string pointDdsTopic = options.ros2_compatible ? options.ros2_topic_prefix + "/point_topic" : "point_topic";
+    std::string stringDdsTopic = options.ros2_compatible ? options.ros2_topic_prefix + "/string_topic" : "string_topic";
 
-    MW_INFO("Point DDS topic: {}", point_dds_topic);
-    MW_INFO("String DDS topic: {}", string_dds_topic);
-    MW_INFO("Point is_plain: {}", driver_->IsPlainType(point_dds_topic));
-    MW_INFO("String is_plain: {}", driver_->IsPlainType(string_dds_topic));
+    MW_INFO("Point DDS topic: {}", pointDdsTopic);
+    MW_INFO("String DDS topic: {}", stringDdsTopic);
+    MW_INFO("Point is_plain: {}", driver_->IsPlainType(pointDdsTopic));
+    MW_INFO("String is_plain: {}", driver_->IsPlainType(stringDdsTopic));
 
     TestAutoModePlain();
     TestAutoModeNonPlain();
@@ -88,13 +87,13 @@ bool ConfigTestModule::TestAutoModePlain()
     MW_INFO("--- Test: AUTO + Plain ---");
 
     const auto& options = driver_->GetOptions();
-    std::string dds_topic = options.ros2_compatible ? options.ros2_topic_prefix + "/point_topic" : "point_topic";
+    std::string ddsTopic = options.ros2_compatible ? options.ros2_topic_prefix + "/point_topic" : "point_topic";
 
-    auto* writer = driver_->GetDataWriter(dds_topic);
-    bool is_plain = driver_->IsPlainType(dds_topic);
+    auto* writer = driver_->GetDataWriter(ddsTopic);
+    bool isPlain = driver_->IsPlainType(ddsTopic);
     auto config = dds_ext::ZeroCopyConfig::Auto();
 
-    auto loaned = dds_ext::BorrowLoanedMessage<geometry_msgs::msg::Point>(writer, dds_topic, is_plain, config);
+    auto loaned = dds_ext::BorrowLoanedMessage<geometry_msgs::msg::Point>(writer, ddsTopic, isPlain, config);
 
     if (!loaned.is_valid()) {
         MW_ERROR("  FAIL: Expected valid, got invalid: {}", loaned.error_message());
@@ -119,13 +118,13 @@ bool ConfigTestModule::TestAutoModeNonPlain()
     MW_INFO("--- Test: AUTO + NonPlain ---");
 
     const auto& options = driver_->GetOptions();
-    std::string dds_topic = options.ros2_compatible ? options.ros2_topic_prefix + "/string_topic" : "string_topic";
+    std::string ddsTopic = options.ros2_compatible ? options.ros2_topic_prefix + "/string_topic" : "string_topic";
 
-    auto* writer = driver_->GetDataWriter(dds_topic);
-    bool is_plain = driver_->IsPlainType(dds_topic);
+    auto* writer = driver_->GetDataWriter(ddsTopic);
+    bool isPlain = driver_->IsPlainType(ddsTopic);
     auto config = dds_ext::ZeroCopyConfig::Auto();
 
-    auto loaned = dds_ext::BorrowLoanedMessage<std_msgs::msg::String>(writer, dds_topic, is_plain, config);
+    auto loaned = dds_ext::BorrowLoanedMessage<std_msgs::msg::String>(writer, ddsTopic, isPlain, config);
 
     if (!loaned.is_valid()) {
         MW_ERROR("  FAIL: Expected valid (fallback), got invalid: {}", loaned.error_message());
@@ -153,13 +152,13 @@ bool ConfigTestModule::TestStrictModePlain()
     MW_INFO("--- Test: STRICT + Plain ---");
 
     const auto& options = driver_->GetOptions();
-    std::string dds_topic = options.ros2_compatible ? options.ros2_topic_prefix + "/point_topic" : "point_topic";
+    std::string ddsTopic = options.ros2_compatible ? options.ros2_topic_prefix + "/point_topic" : "point_topic";
 
-    auto* writer = driver_->GetDataWriter(dds_topic);
-    bool is_plain = driver_->IsPlainType(dds_topic);
+    auto* writer = driver_->GetDataWriter(ddsTopic);
+    bool isPlain = driver_->IsPlainType(ddsTopic);
     auto config = dds_ext::ZeroCopyConfig::Strict();
 
-    auto loaned = dds_ext::BorrowLoanedMessage<geometry_msgs::msg::Point>(writer, dds_topic, is_plain, config);
+    auto loaned = dds_ext::BorrowLoanedMessage<geometry_msgs::msg::Point>(writer, ddsTopic, isPlain, config);
 
     // In STRICT mode, Plain type should still be valid (zero-copy or fail)
     MW_INFO("  is_valid={}, is_zero_copy={}", loaned.is_valid(), loaned.is_zero_copy());
@@ -183,13 +182,13 @@ bool ConfigTestModule::TestStrictModeNonPlain()
     MW_INFO("--- Test: STRICT + NonPlain ---");
 
     const auto& options = driver_->GetOptions();
-    std::string dds_topic = options.ros2_compatible ? options.ros2_topic_prefix + "/string_topic" : "string_topic";
+    std::string ddsTopic = options.ros2_compatible ? options.ros2_topic_prefix + "/string_topic" : "string_topic";
 
-    auto* writer = driver_->GetDataWriter(dds_topic);
-    bool is_plain = driver_->IsPlainType(dds_topic);
+    auto* writer = driver_->GetDataWriter(ddsTopic);
+    bool isPlain = driver_->IsPlainType(ddsTopic);
     auto config = dds_ext::ZeroCopyConfig::Strict();
 
-    auto loaned = dds_ext::BorrowLoanedMessage<std_msgs::msg::String>(writer, dds_topic, is_plain, config);
+    auto loaned = dds_ext::BorrowLoanedMessage<std_msgs::msg::String>(writer, ddsTopic, isPlain, config);
 
     if (loaned.is_valid()) {
         MW_ERROR("  FAIL: Expected invalid for STRICT + NonPlain, got valid");
@@ -209,13 +208,13 @@ bool ConfigTestModule::TestCompatModePlain()
     MW_INFO("--- Test: COMPAT + Plain ---");
 
     const auto& options = driver_->GetOptions();
-    std::string dds_topic = options.ros2_compatible ? options.ros2_topic_prefix + "/point_topic" : "point_topic";
+    std::string ddsTopic = options.ros2_compatible ? options.ros2_topic_prefix + "/point_topic" : "point_topic";
 
-    auto* writer = driver_->GetDataWriter(dds_topic);
-    bool is_plain = driver_->IsPlainType(dds_topic);
+    auto* writer = driver_->GetDataWriter(ddsTopic);
+    bool isPlain = driver_->IsPlainType(ddsTopic);
     auto config = dds_ext::ZeroCopyConfig::Compat();
 
-    auto loaned = dds_ext::BorrowLoanedMessage<geometry_msgs::msg::Point>(writer, dds_topic, is_plain, config);
+    auto loaned = dds_ext::BorrowLoanedMessage<geometry_msgs::msg::Point>(writer, ddsTopic, isPlain, config);
 
     if (!loaned.is_valid()) {
         MW_ERROR("  FAIL: Expected valid (heap), got invalid: {}", loaned.error_message());
@@ -245,13 +244,13 @@ bool ConfigTestModule::TestCompatModeNonPlain()
     MW_INFO("--- Test: COMPAT + NonPlain ---");
 
     const auto& options = driver_->GetOptions();
-    std::string dds_topic = options.ros2_compatible ? options.ros2_topic_prefix + "/string_topic" : "string_topic";
+    std::string ddsTopic = options.ros2_compatible ? options.ros2_topic_prefix + "/string_topic" : "string_topic";
 
-    auto* writer = driver_->GetDataWriter(dds_topic);
-    bool is_plain = driver_->IsPlainType(dds_topic);
+    auto* writer = driver_->GetDataWriter(ddsTopic);
+    bool isPlain = driver_->IsPlainType(ddsTopic);
     auto config = dds_ext::ZeroCopyConfig::Compat();
 
-    auto loaned = dds_ext::BorrowLoanedMessage<std_msgs::msg::String>(writer, dds_topic, is_plain, config);
+    auto loaned = dds_ext::BorrowLoanedMessage<std_msgs::msg::String>(writer, ddsTopic, isPlain, config);
 
     if (!loaned.is_valid()) {
         MW_ERROR("  FAIL: Expected valid (heap), got invalid: {}", loaned.error_message());

@@ -42,9 +42,9 @@ public:
     };
 
 public:
-    MqttTransportDriver(MQTTAsync& client, uint32_t max_pkg_size,
-                        const std::shared_ptr<MsgHandleCatalog>& msg_handle_catalog_ptr)
-        : client_(client), max_pkg_size_(max_pkg_size), msg_handle_catalog_ptr_(msg_handle_catalog_ptr)
+    MqttTransportDriver(MQTTAsync& client, uint32_t maxPkgSize,
+                        const std::shared_ptr<MsgHandleCatalog>& msgHandleCatalogPtr)
+        : client_(client), max_pkg_size_(maxPkgSize), msg_handle_catalog_ptr_(msgHandleCatalogPtr)
     {}
 
     ~MqttTransportDriver() override = default;
@@ -52,18 +52,18 @@ public:
     std::string_view Name() const noexcept override { return "mqtt"; }
     IBMW_DECLARE_DRIVER_SLOT("ibmw.transport.mqtt")
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
 
-    void SetTransportCatalog(const runtime::core::transport::TransportCatalog* transport_catalog_ptr) noexcept override
+    void SetTransportCatalog(const runtime::core::transport::TransportCatalog* transportCatalogPtr) noexcept override
     {
-        transport_catalog_ptr_ = transport_catalog_ptr;
+        transport_catalog_ptr_ = transportCatalogPtr;
     }
 
-    bool RegisterSendType(const runtime::core::transport::SendTypeWrapper& send_type_wrapper) noexcept override;
-    bool OnMessage(const runtime::core::transport::MessageHandlerWrapper& message_handler) noexcept override;
-    void Send(runtime::core::transport::MessageFrame& msg_wrapper) noexcept override;
+    bool RegisterSendType(const runtime::core::transport::SendTypeWrapper& sendTypeWrapper) noexcept override;
+    bool OnMessage(const runtime::core::transport::MessageHandlerWrapper& messageHandler) noexcept override;
+    void Send(runtime::core::transport::MessageFrame& msgWrapper) noexcept override;
 
     void SubscribeMqttTopic();
     void UnSubscribeMqttTopic();

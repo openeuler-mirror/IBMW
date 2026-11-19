@@ -25,10 +25,10 @@ bool ROS2CdrSerializer::Serialize<std_msgs::msg::UInt8MultiArray>(const std_msgs
                                                                   rtps_compat::SerializedPayload_t* payload)
 {
     try {
-        const uint32_t estimated_size = EstimateSize(msg);
-        if (payload->max_size < estimated_size) {
-            payload->reserve(estimated_size);
-            if (payload->data == nullptr || payload->max_size < estimated_size) {
+        const uint32_t estimatedSize = EstimateSize(msg);
+        if (payload->max_size < estimatedSize) {
+            payload->reserve(estimatedSize);
+            if (payload->data == nullptr || payload->max_size < estimatedSize) {
                 return false;
             }
         }
@@ -80,9 +80,9 @@ void ROS2CdrSerializer::SerializeMessage(eprosima::fastcdr::Cdr& cdr, const std_
 template <>
 void ROS2CdrSerializer::DeserializeMessage(eprosima::fastcdr::Cdr& cdr, std_msgs::msg::UInt8MultiArray& msg)
 {
-    uint32_t dimension_count = 0;
-    cdr >> dimension_count;
-    msg.layout.dim.resize(dimension_count);
+    uint32_t dimensionCount = 0;
+    cdr >> dimensionCount;
+    msg.layout.dim.resize(dimensionCount);
     for (auto& dim : msg.layout.dim) {
         cdr >> dim.label;
         cdr >> dim.size;

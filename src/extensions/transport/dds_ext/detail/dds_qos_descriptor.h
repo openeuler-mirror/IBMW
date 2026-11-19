@@ -51,14 +51,14 @@ void ApplyQosDescriptor(const runtime::core::transport::QosDescriptor& descripto
 
     const auto depth = descriptor.policies.find("depth");
     if (depth != descriptor.policies.end() && qos.history().kind == eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS) {
-        if (const auto parsed_depth = ParsePositiveDepth(depth->second)) {
-            qos.history().depth = *parsed_depth;
+        if (const auto parsedDepth = ParsePositiveDepth(depth->second)) {
+            qos.history().depth = *parsedDepth;
             if (qos.resource_limits().max_samples_per_instance >= 0 &&
-                qos.resource_limits().max_samples_per_instance < *parsed_depth) {
-                qos.resource_limits().max_samples_per_instance = *parsed_depth;
+                qos.resource_limits().max_samples_per_instance < *parsedDepth) {
+                qos.resource_limits().max_samples_per_instance = *parsedDepth;
             }
-            if (qos.resource_limits().max_samples >= 0 && qos.resource_limits().max_samples < *parsed_depth) {
-                qos.resource_limits().max_samples = *parsed_depth;
+            if (qos.resource_limits().max_samples >= 0 && qos.resource_limits().max_samples < *parsedDepth) {
+                qos.resource_limits().max_samples = *parsedDepth;
             }
         }
     }

@@ -29,11 +29,11 @@ bool TimerModule::Setup(ibmw::Runtime core)
 bool TimerModule::Run()
 {
     using namespace std::chrono_literals;
-    auto start_time = timer_executor_.Now();
-    auto task = [logger = core_.GetLogger(), start_time](ibmw::executor::TimerBase& timer) {
+    auto startTime = timer_executor_.Now();
+    auto task = [logger = core_.GetLogger(), startTime](ibmw::executor::TimerBase& timer) {
         static int count = 0;
         auto now = timer.Executor().Now();
-        auto timepoint = std::chrono::duration_cast<std::chrono::milliseconds>(now - start_time).count();
+        auto timepoint = std::chrono::duration_cast<std::chrono::milliseconds>(now - startTime).count();
         MW_LOG(logger, ibmw::common::util::kLogLevelInfo, "Executed {} times, execute timepoint: {} ms", ++count,
                timepoint);
         if (count >= 10) {

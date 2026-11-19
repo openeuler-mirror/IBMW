@@ -34,11 +34,11 @@ bool NormalPublisherModule::Setup(ibmw::Runtime core)
 
     try {
         // Read cfg
-        auto file_path = core_.GetConfigurator().GetConfigFilePath();
-        if (!file_path.empty()) {
-            YAML::Node cfg_node = YAML::LoadFile(std::string(file_path));
-            topic_name_ = cfg_node["topic"].as<std::string>();
-            transport_frq_ = cfg_node["transport_frq"].as<double>();
+        auto filePath = core_.GetConfigurator().GetConfigFilePath();
+        if (!filePath.empty()) {
+            YAML::Node cfgNode = YAML::LoadFile(std::string(filePath));
+            topic_name_ = cfgNode["topic"].as<std::string>();
+            transport_frq_ = cfgNode["transport_frq"].as<double>();
         }
 
         // Get executor handle
@@ -96,7 +96,7 @@ void NormalPublisherModule::MainLoop()
     try {
         MW_INFO("Start MainLoop.");
 
-        ibmw::transport::SenderAccess<example_ros2::msg::RosTestMsg> publisher_access(publisher_);
+        ibmw::transport::SenderAccess<example_ros2::msg::RosTestMsg> publisherAccess(publisher_);
 
         uint32_t count = 0;
         while (run_flag_) {
@@ -112,7 +112,7 @@ void NormalPublisherModule::MainLoop()
             msg.num = count + MESSAGE_NUM_OFFSET;
 
             MW_INFO("Publish new ros event, data:\n{}", example_ros2::msg::to_yaml(msg));
-            publisher_access.Send(msg);
+            publisherAccess.Send(msg);
         }
 
         MW_INFO("Exit MainLoop.");

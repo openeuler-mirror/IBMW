@@ -87,8 +87,8 @@ int Check(const Module& m, int n)
 
 int main(int argc, char** argv)
 {
-    const bool pre_thread = argc == 5 && std::strcmp(argv[4], "pre-thread") == 0;
-    if (argc != 4 && !pre_thread) {
+    const bool preThread = argc == 5 && std::strcmp(argv[4], "pre-thread") == 0;
+    if (argc != 4 && !preThread) {
         std::fprintf(stderr, "usage: %s <module.so> <deepbind|local> <iterations> [pre-thread]\n", argv[0]);
         return 2;
     }
@@ -109,18 +109,18 @@ int main(int argc, char** argv)
 
     // Started before dlopen(); waits for the loaded module.
     std::promise<Module> loaded;
-    int pre_failures = 0;
-    void* pre_slot = nullptr;
+    int preFailures = 0;
+    void* preSlot = nullptr;
     std::thread pre;
-    if (pre_thread) {
-        pre = std::thread([&loaded, &pre_failures, &pre_slot, n] {
+    if (preThread) {
+        pre = std::thread([&loaded, &preFailures, &preSlot, n] {
             const Module m = loaded.get_future().get();
             if (m.slot == nullptr) {
                 return;
             }
-            pre_slot = m.slot();
+            preSlot = m.slot();
             std::printf("pre-thread: ");
-            pre_failures = Check(m, n);
+            preFailures = Check(m, n);
         });
     }
 
@@ -132,7 +132,7 @@ int main(int argc, char** argv)
         m.host_slot = reinterpret_cast<void* (*)()>(dlsym(module, "CoroDsoHostSlot"));
     }
     const bool ok = m.slot != nullptr && m.loop != nullptr && m.host_slot != nullptr;
-    if (pre_thread) {
+    if (preThread) {
         loaded.set_value(ok ? m : Module{});
         pre.join();
     }
@@ -146,12 +146,12 @@ int main(int argc, char** argv)
     }
 
     int failures = 0;
-    if (pre_thread) {
+    if (preThread) {
         // Each thread has its own slot, and all DSOs agree on the main thread's.
-        void* const main_slot = m.slot();
-        std::printf("main thread slot %p, host slot %p\n", main_slot, m.host_slot());
-        failures += pre_failures;
-        if (main_slot == pre_slot || main_slot != m.host_slot()) {
+        void* const mainSlot = m.slot();
+        std::printf("main thread slot %p, host slot %p\n", mainSlot, m.host_slot());
+        failures += preFailures;
+        if (mainSlot == preSlot || mainSlot != m.host_slot()) {
             ++failures;
         }
     } else {

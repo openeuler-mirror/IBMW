@@ -29,7 +29,7 @@ std::vector<int> DefaultSignals();
 /// terminated and holds the same parts (header, raw frames, then symbolized
 /// frames with demangled names). Runs in signal context but may do
 /// non-signal-safe work such as logging, at the caller's risk.
-using ReportCallback = void (*)(const char* report, size_t len, void* user_data);
+using ReportCallback = void (*)(const char* report, size_t len, void* userData);
 
 struct Options {
     std::vector<int> signals = DefaultSignals();
@@ -155,17 +155,17 @@ void RefreshModules() noexcept;
 /// (frame 0 is the caller of CaptureStack). Each entry points inside the call
 /// instruction (return address - 1), except signal-interrupted frames which
 /// hold the exact interrupted pc. Does not allocate.
-size_t CaptureStack(void** frames, size_t max_frames, size_t skip = 0) noexcept;
+size_t CaptureStack(void** frames, size_t maxFrames, size_t skip = 0) noexcept;
 
 /// Formats one frame as
 ///   "#03 pc 0x000055d0c1a2b3c4  /system/lib64/libfoo.so+0x1b3c4 (symbol+0x24)\n".
 /// Output is always NUL terminated and truncated to fit. Returns the number
 /// of bytes written, excluding the NUL. Allocation free unless demangle is set.
-size_t FormatFrame(char* buf, size_t buf_size, size_t index, const void* pc, bool symbolize, bool demangle) noexcept;
+size_t FormatFrame(char* buf, size_t bufSize, size_t index, const void* pc, bool symbolize, bool demangle) noexcept;
 
 /// Formats `count` frames, one line each. Same guarantees as FormatFrame.
 /// A null `frames` formats nothing.
-size_t FormatStack(char* buf, size_t buf_size, const void* const* frames, size_t count, bool symbolize,
+size_t FormatStack(char* buf, size_t bufSize, const void* const* frames, size_t count, bool symbolize,
                    bool demangle) noexcept;
 
 /// "SIGSEGV", "SIGABRT", ... or "UNKNOWN". Async-signal-safe.

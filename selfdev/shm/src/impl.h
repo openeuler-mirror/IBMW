@@ -125,9 +125,9 @@ public:
     static Result<std::shared_ptr<PublisherImpl>> Create(std::string_view url, const PublisherOptions& options);
     ~PublisherImpl() override;
 
-    Result<void*> Loan(uint32_t payload_size, uint32_t alignment) noexcept;
-    bool Publish(void* user_payload) noexcept;
-    bool Release(void* user_payload) noexcept;
+    Result<void*> Loan(uint32_t payloadSize, uint32_t alignment) noexcept;
+    bool Publish(void* userPayload) noexcept;
+    bool Release(void* userPayload) noexcept;
     void StopBlocking() noexcept;
     bool HasSubscribers() const noexcept;
     // Not const: releases quarantined chunks whose subscriber is gone first.
@@ -150,8 +150,8 @@ private:
 
     PublisherImpl() = default;
 
-    Result<uint32_t> GrowLocked(uint32_t class_shift, uint32_t exact_count = 0);
-    bool LocateLocked(void* user_payload, uint32_t* seg, uint32_t* idx) noexcept;
+    Result<uint32_t> GrowLocked(uint32_t classShift, uint32_t exactCount = 0);
+    bool LocateLocked(void* userPayload, uint32_t* seg, uint32_t* idx) noexcept;
     void DropRefLocked(uint32_t seg, uint32_t idx) noexcept;
     bool ReclaimLocked(PubConn& conn, uint64_t handle) noexcept;
     void DrainReturnsLocked(PubConn& conn) noexcept;
@@ -258,8 +258,8 @@ public:
     // HasData() plus a counter that grows with every delivery, read atomically.
     bool Poll(uint64_t* version) const noexcept;
     Result<const void*> Take() noexcept;
-    void Release(const void* user_payload) noexcept;
-    size_t PayloadSize(const void* user_payload) const noexcept;
+    void Release(const void* userPayload) noexcept;
+    size_t PayloadSize(const void* userPayload) const noexcept;
     SubscriberStats Stats() const noexcept;
     void SetNotifySlot(uint32_t slot) noexcept;
     void Shutdown() noexcept;

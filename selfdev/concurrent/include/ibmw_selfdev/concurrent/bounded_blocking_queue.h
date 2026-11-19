@@ -544,7 +544,7 @@ private:
     };
 
     static size_t Normalize(size_t capacity) { return capacity == 0 ? 1 : capacity; }
-    static size_t Index(uint64_t lane_index) { return static_cast<size_t>(lane_index % kBlockSlots); }
+    static size_t Index(uint64_t laneIndex) { return static_cast<size_t>(laneIndex % kBlockSlots); }
 
     template <class... Args>
     PushResult TryEmplaceImpl(Args&&... args)
@@ -1225,7 +1225,7 @@ private:
     bool SleepPop(std::unique_lock<std::mutex>& lock, Clock::time_point deadline, Clock::duration asleep, bool& timed,
                   bool* signalled)
     {
-        const auto note_signal = [&] {
+        const auto noteSignal = [&] {
             if (signalled != nullptr && Clock::duration(pop_signalled_.load(std::memory_order_relaxed)) >= asleep) {
                 *signalled = true;
             }
@@ -1233,7 +1233,7 @@ private:
         if (!timed || pop_spinners_.load(std::memory_order_seq_cst) == 0 || skip_gate_.Off()) {
             IBMW_SELFDEV_BBQ_RACE_POINT(kAsleep); // under wait_mu_, as kAsleepTimed and kTimedWoken
             const bool woken = SleepUntil(not_empty_, lock, deadline);
-            note_signal();
+            noteSignal();
             return woken;
         }
         struct Timed {
@@ -1245,7 +1245,7 @@ private:
         IBMW_SELFDEV_BBQ_RACE_POINT(kAsleepTimed);
         const bool woken = SleepUntil(not_empty_, lock, until);
         IBMW_SELFDEV_BBQ_RACE_POINT(kTimedWoken);
-        note_signal();
+        noteSignal();
         if (woken) {
             return true;
         }

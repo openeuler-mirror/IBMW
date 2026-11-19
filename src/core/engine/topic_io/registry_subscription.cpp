@@ -163,9 +163,8 @@ std::vector<RegistrySubscription> SelectRegistrySubscriptions(
             std::string ownership;
             bool compatible = true;
             for (const auto& publisher : publishers) {
-                const auto per_driver = publisher.driver_qos.find(driver);
-                const auto& offered =
-                    per_driver == publisher.driver_qos.end() ? publisher.topic.qos : per_driver->second;
+                const auto perDriver = publisher.driver_qos.find(driver);
+                const auto& offered = perDriver == publisher.driver_qos.end() ? publisher.topic.qos : perDriver->second;
                 const auto value = [&](const char* name) {
                     const auto found = offered.policies.find(name);
                     return found == offered.policies.end() ? std::string{} : found->second;

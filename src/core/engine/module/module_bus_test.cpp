@@ -28,14 +28,14 @@ struct CModule {
     void* driver = nullptr;
 };
 
-ibmw_module_base_t CModuleBase(CModule* module, bool with_callback)
+ibmw_module_base_t CModuleBase(CModule* module, bool withCallback)
 {
     ibmw_module_base_t base{};
-    if (with_callback) {
-        base.set_driver_slot = [](void* ctx, ibmw_driver_slot_t slot_id, void* driver_ptr) {
+    if (withCallback) {
+        base.set_driver_slot = [](void* ctx, ibmw_driver_slot_t slotId, void* driverPtr) {
             auto* m = static_cast<CModule*>(ctx);
-            m->slot = slot_id;
-            m->driver = driver_ptr;
+            m->slot = slotId;
+            m->driver = driverPtr;
         };
     }
     base.ctx = module;
@@ -48,10 +48,10 @@ public:
     bool Setup(ibmw::Runtime) override { return true; }
     bool Run() override { return true; }
     void Stop() override {}
-    void SetDriverSlot(ibmw_driver_slot_t slot_id, void* driver_ptr) override
+    void SetDriverSlot(ibmw_driver_slot_t slotId, void* driverPtr) override
     {
-        slot = slot_id;
-        driver = driver_ptr;
+        slot = slotId;
+        driver = driverPtr;
     }
 
     ibmw_driver_slot_t slot = 0;
@@ -61,24 +61,24 @@ public:
 TEST(ModuleBusDriverSlot, ReachesEachModuleThroughItsOwnCallback)
 {
     int driver = 0;
-    CModule with_callback;
+    CModule withCallback;
     // Holds bytes that would be read as a vtable if ctx were cast to ibmw::Module.
-    CModule without_callback{0x5a5a5a5a5a5a5a5aULL, reinterpret_cast<void*>(0x5a5a5a5a5a5a5a5aULL)};
-    const ibmw_module_base_t c_base = CModuleBase(&with_callback, true);
-    const ibmw_module_base_t no_callback_base = CModuleBase(&without_callback, false);
-    SlotModule cpp_module;
+    CModule withoutCallback{0x5a5a5a5a5a5a5a5aULL, reinterpret_cast<void*>(0x5a5a5a5a5a5a5a5aULL)};
+    const ibmw_module_base_t cBase = CModuleBase(&withCallback, true);
+    const ibmw_module_base_t noCallbackBase = CModuleBase(&withoutCallback, false);
+    SlotModule cppModule;
 
     ModuleBus bus;
-    bus.RegisterModule(&c_base);
-    bus.RegisterModule(&no_callback_base);
-    bus.RegisterModule(cpp_module.NativeHandle());
+    bus.RegisterModule(&cBase);
+    bus.RegisterModule(&noCallbackBase);
+    bus.RegisterModule(cppModule.NativeHandle());
     bus.BroadcastDriverSlot(42, &driver);
 
-    EXPECT_EQ(with_callback.slot, 42u);
-    EXPECT_EQ(with_callback.driver, &driver);
-    EXPECT_EQ(without_callback.slot, 0x5a5a5a5a5a5a5a5aULL);
-    EXPECT_EQ(cpp_module.slot, 42u);
-    EXPECT_EQ(cpp_module.driver, &driver);
+    EXPECT_EQ(withCallback.slot, 42u);
+    EXPECT_EQ(withCallback.driver, &driver);
+    EXPECT_EQ(withoutCallback.slot, 0x5a5a5a5a5a5a5a5aULL);
+    EXPECT_EQ(cppModule.slot, 42u);
+    EXPECT_EQ(cppModule.driver, &driver);
 }
 
 } // namespace

@@ -89,9 +89,9 @@ typedef struct {
  * @note
  * Signature:
  * void (*)(
- *     const ibmw_transport_context_base_t* ctx_ptr,
+ *     const ibmw_transport_context_base_t* ctxPtr,
  *     const void* msg,
- *     ibmw_function_base_t* release_callback)
+ *     ibmw_function_base_t* releaseCallback)
  * Input 1: Const pointer to transport message handler context
  * Input 2: Const pointer to msg
  * Input 3: Release callback, which ops type is 'ibmw_function_receiver_release_callback_ops_t'
@@ -99,8 +99,8 @@ typedef struct {
  * C++ subscriber wrappers contain user exceptions before they reach this ABI.
  */
 typedef struct {
-    void (*invoker)(void* object, const ibmw_transport_context_base_t* ctx_ptr, const void* msg,
-                    ibmw_function_base_t* release_callback);
+    void (*invoker)(void* object, const ibmw_transport_context_base_t* ctxPtr, const void* msg,
+                    ibmw_function_base_t* releaseCallback);
     void (*relocator)(void* from, void* to);
     void (*destroyer)(void* object);
 } ibmw_function_receiver_callback_ops_t;
@@ -117,10 +117,10 @@ typedef struct {
  *
  * Signature:
  * void (*)(
- *     const ibmw_transport_context_base_t* ctx_ptr,
- *     const void* payload_ptr,
- *     size_t payload_size,
- *     ibmw_function_base_t* release_callback)
+ *     const ibmw_transport_context_base_t* ctxPtr,
+ *     const void* payloadPtr,
+ *     size_t payloadSize,
+ *     ibmw_function_base_t* releaseCallback)
  * Input 1: Const pointer to transport message handler context (may carry
  *          driver-private metadata such as iceoryx ChunkHeader bits)
  * Input 2: Const pointer to user-writable payload region
@@ -131,8 +131,8 @@ typedef struct {
  * C++ LoanedSubscriber bridge catches user exceptions before invoking this ABI.
  */
 typedef struct {
-    void (*invoker)(void* object, const ibmw_transport_context_base_t* ctx_ptr, const void* payload_ptr,
-                    size_t payload_size, ibmw_function_base_t* release_callback);
+    void (*invoker)(void* object, const ibmw_transport_context_base_t* ctxPtr, const void* payloadPtr,
+                    size_t payloadSize, ibmw_function_base_t* releaseCallback);
     void (*relocator)(void* from, void* to);
     void (*destroyer)(void* object);
 } ibmw_function_loaned_receiver_callback_ops_t;
@@ -156,7 +156,7 @@ typedef struct {
  */
 typedef struct ibmw_loaned_subscription_base_t {
     void (*stop)(void* ctx);
-    bool (*close)(void* ctx, uint64_t timeout_ms);
+    bool (*close)(void* ctx, uint64_t timeoutMs);
     void (*destroy)(void* ctx);
     void* ctx;
 } ibmw_loaned_subscription_base_t;
@@ -186,7 +186,7 @@ typedef struct {
      * Input 2: Msg type support
      * Return: Register result
      */
-    bool (*register_send_type)(void* ctx, const ibmw_type_support_base_t* msg_type_support);
+    bool (*register_send_type)(void* ctx, const ibmw_type_support_base_t* msgTypeSupport);
 
     /**
      * @brief Function to publish msg
@@ -196,7 +196,7 @@ typedef struct {
      * Input 3: Const pointer to transport send context
      * Input 4: Const pointer to msg
      */
-    void (*send)(void* ctx, ibmw_string_view_t msg_type, const ibmw_transport_context_base_t* ctx_ptr, const void* msg);
+    void (*send)(void* ctx, ibmw_string_view_t msgType, const ibmw_transport_context_base_t* ctxPtr, const void* msg);
 
     /**
      * @brief Function to get topic for current publisher
@@ -213,9 +213,8 @@ typedef struct {
      * Input 2: Transport message handler context
      * Input 3: Transport send context, for output
      */
-    void (*merge_subscribe_context_to_publish_context)(void* ctx,
-                                                       const ibmw_transport_context_base_t* subscribe_ctx_ptr,
-                                                       const ibmw_transport_context_base_t* publish_ctx_ptr);
+    void (*merge_subscribe_context_to_publish_context)(void* ctx, const ibmw_transport_context_base_t* subscribeCtxPtr,
+                                                       const ibmw_transport_context_base_t* publishCtxPtr);
 
     /**
      * @brief Function to borrow a loaned sample for zero-copy publishing.
@@ -230,8 +229,8 @@ typedef struct {
      * Input 4: Wire-format layout
      * Input 5: Output handle (zeroed on failure)
      */
-    void (*loan)(void* ctx, ibmw_string_view_t msg_type, size_t requested_size, ibmw_loan_mode_t mode,
-                 ibmw_loaned_sample_handle_t* out_handle);
+    void (*loan)(void* ctx, ibmw_string_view_t msgType, size_t requestedSize, ibmw_loan_mode_t mode,
+                 ibmw_loaned_sample_handle_t* outHandle);
 
     /**
      * @brief Function to publish a previously loaned sample.
@@ -269,8 +268,7 @@ typedef struct {
      * Input 4: Nonzero power-of-two payload alignment
      * Return: Registration result
      */
-    bool (*register_loaned_pod_topic)(void* ctx, ibmw_string_view_t msg_type, size_t initial_size_hint,
-                                      size_t alignment);
+    bool (*register_loaned_pod_topic)(void* ctx, ibmw_string_view_t msgType, size_t initialSizeHint, size_t alignment);
 } ibmw_transport_sender_base_t;
 
 /**
@@ -293,7 +291,7 @@ typedef struct {
      * Input 3: Msg callback, which ops type is 'ibmw_function_receiver_callback_ops_t'
      * Return: Subscribe result
      */
-    bool (*on_message)(void* ctx, const ibmw_type_support_base_t* msg_type_support, ibmw_function_base_t* callback);
+    bool (*on_message)(void* ctx, const ibmw_type_support_base_t* msgTypeSupport, ibmw_function_base_t* callback);
 
     /**
      * @brief Function to subscribe loaned msg (zero-copy receive fast lane)
@@ -316,7 +314,7 @@ typedef struct {
      * Return:  Subscribe result (false if driver does not support zero-copy
      *          receive or the type binding is rejected)
      */
-    bool (*attach_loaned)(void* ctx, const ibmw_type_support_base_t* msg_type_support, ibmw_function_base_t* callback);
+    bool (*attach_loaned)(void* ctx, const ibmw_type_support_base_t* msgTypeSupport, ibmw_function_base_t* callback);
 
     /**
      * @brief Function to get topic for current subscriber
@@ -339,9 +337,9 @@ typedef struct {
      * out_subscription receives an owned control handle. The callback receives
      * a release callback whose ownership may be moved beyond callback return.
      */
-    bool (*attach_loaned_retained)(void* ctx, const ibmw_type_support_base_t* msg_type_support,
+    bool (*attach_loaned_retained)(void* ctx, const ibmw_type_support_base_t* msgTypeSupport,
                                    ibmw_function_base_t* callback, ibmw_retained_loan_options_t options,
-                                   ibmw_loaned_subscription_base_t** out_subscription);
+                                   ibmw_loaned_subscription_base_t** outSubscription);
 } ibmw_transport_receiver_base_t;
 
 /**
@@ -379,9 +377,8 @@ typedef struct {
      * Input 2: Transport message handler context
      * Input 3: Transport send context, for output
      */
-    void (*merge_subscribe_context_to_publish_context)(void* ctx,
-                                                       const ibmw_transport_context_base_t* subscribe_ctx_ptr,
-                                                       const ibmw_transport_context_base_t* publish_ctx_ptr);
+    void (*merge_subscribe_context_to_publish_context)(void* ctx, const ibmw_transport_context_base_t* subscribeCtxPtr,
+                                                       const ibmw_transport_context_base_t* publishCtxPtr);
 
     /// Implement pointer
     void* ctx;

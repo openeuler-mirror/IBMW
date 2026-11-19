@@ -57,13 +57,13 @@ struct convert<ibmw::runtime::core::executor::MainLoopExecutor::Options> {
 
 namespace ibmw::runtime::core::executor {
 
-void MainLoopExecutor::Initialize(YAML::Node options_node)
+void MainLoopExecutor::Initialize(YAML::Node optionsNode)
 {
     MW_REQUIRE(std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
                "Main thread executor can only be initialized once.");
 
-    if (options_node && !options_node.IsNull()) {
-        options_ = options_node.as<Options>();
+    if (optionsNode && !optionsNode.IsNull()) {
+        options_ = optionsNode.as<Options>();
     }
 
     name_ = options_.name;
@@ -78,7 +78,7 @@ void MainLoopExecutor::Initialize(YAML::Node options_node)
 
     main_thread_id_ = std::this_thread::get_id();
 
-    options_node = options_;
+    optionsNode = options_;
 
     MW_INFO("[MainLoop] initialized");
 }

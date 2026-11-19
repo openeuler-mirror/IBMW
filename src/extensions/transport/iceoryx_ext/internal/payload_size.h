@@ -23,18 +23,18 @@
 
 namespace ibmw::extensions::iceoryx_extension::internal {
 
-inline std::optional<uint32_t> ValidateEncodedPayloadSize(const void* payload, size_t payload_size) noexcept
+inline std::optional<uint32_t> ValidateEncodedPayloadSize(const void* payload, size_t payloadSize) noexcept
 {
-    if (payload == nullptr || payload_size < sizeof(uint32_t)) {
+    if (payload == nullptr || payloadSize < sizeof(uint32_t)) {
         return std::nullopt;
     }
 
-    const auto encoded_size = common::util::GetUint32FromBuf(static_cast<const char*>(payload));
-    if (encoded_size < sizeof(uint32_t) || encoded_size > payload_size) {
+    const auto encodedSize = common::util::GetUint32FromBuf(static_cast<const char*>(payload));
+    if (encodedSize < sizeof(uint32_t) || encodedSize > payloadSize) {
         return std::nullopt;
     }
 
-    return encoded_size;
+    return encodedSize;
 }
 
 } // namespace ibmw::extensions::iceoryx_extension::internal

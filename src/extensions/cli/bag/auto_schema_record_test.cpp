@@ -42,22 +42,22 @@ public:
     RecorderProcess(const std::filesystem::path& registry, const std::filesystem::path& output,
                     const std::filesystem::path& log)
     {
-        const std::string registry_path = registry.string();
-        const std::string output_path = output.string();
+        const std::string registryPath = registry.string();
+        const std::string outputPath = output.string();
         const int fd = ::open(log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
         if (fd < 0) {
             throw std::runtime_error("Cannot open recorder log");
         }
         pid_ = ::fork();
         if (pid_ == 0) {
-            constexpr int EXEC_FAILED_EXIT_CODE = 127;
+            constexpr int execFailedExitCode = 127;
             ::dup2(fd, STDOUT_FILENO);
             ::dup2(fd, STDERR_FILENO);
             ::close(fd);
             ::execl(IBMW_RECORD_TEST_EXECUTABLE, IBMW_RECORD_TEST_EXECUTABLE, "bag", "record", "-a", "--registry",
-                    "--registry-path", registry_path.c_str(), "--serialization-format", "auto", "-o",
-                    output_path.c_str(), nullptr);
-            ::_exit(EXEC_FAILED_EXIT_CODE);
+                    "--registry-path", registryPath.c_str(), "--serialization-format", "auto", "-o", outputPath.c_str(),
+                    nullptr);
+            ::_exit(execFailedExitCode);
         }
         ::close(fd);
         if (pid_ < 0) {
@@ -111,21 +111,21 @@ TEST_P(BagAutoSchemaRecord, ResolvesActualZenohFormatForInitialAndLateRegistryTo
     ASSERT_EQ(::getsockname(socket, reinterpret_cast<sockaddr*>(&address), &size), 0);
     const auto endpoint = "tcp/127.0.0.1:" + std::to_string(ntohs(address.sin_port));
     ::close(socket);
-    const auto server_config = directory / "server.json5";
-    const auto client_config = directory / "client.json5";
-    std::ofstream(server_config) << "{mode:'peer',scouting:{multicast:{enabled:false}},listen:{endpoints:['" << endpoint
-                                 << "']}}";
-    std::ofstream(client_config) << "{mode:'peer',scouting:{multicast:{enabled:false}},listen:{endpoints:['tcp/"
-                                    "127.0.0.1:0']},connect:{endpoints:['"
-                                 << endpoint << "']}}";
+    const auto serverConfig = directory / "server.json5";
+    const auto clientConfig = directory / "client.json5";
+    std::ofstream(serverConfig) << "{mode:'peer',scouting:{multicast:{enabled:false}},listen:{endpoints:['" << endpoint
+                                << "']}}";
+    std::ofstream(clientConfig) << "{mode:'peer',scouting:{multicast:{enabled:false}},listen:{endpoints:['tcp/"
+                                   "127.0.0.1:0']},connect:{endpoints:['"
+                                << endpoint << "']}}";
     ibmw::extensions::zenoh_extension::ZenohBus sender;
-    sender.Initialize(server_config.string(), 1024 * 1024);
+    sender.Initialize(serverConfig.string(), 1024 * 1024);
     ASSERT_TRUE(sender.RegisterPublisher("transport/%2Finitial/test%3AAutoSchema", false));
     ASSERT_TRUE(sender.RegisterPublisher("transport/%2Flate/test%3AAutoSchema", false));
     graph::TypeSupportRegistry schemas;
     schemas.Load(AUTO_SCHEMA_PACKAGE);
     ASSERT_FALSE(schemas.Find("test:AutoSchema"));
-    const auto make_topic = [&](const std::string& name) {
+    const auto makeTopic = [&](const std::string& name) {
         graph::TopicAdvertisement topic{
             .publisher_id = name,
             .topic = {.topic = name,
@@ -139,13 +139,13 @@ TEST_P(BagAutoSchemaRecord, ResolvesActualZenohFormatForInitialAndLateRegistryTo
                                        .priority = 1,
                                        .extension_name = "zenoh_extension",
                                        .extension_path = ZENOH_RECORD_EXTENSION,
-                                       .extension_options_yaml = "native_cfg_path: " + client_config.string()}}}};
+                                       .extension_options_yaml = "native_cfg_path: " + clientConfig.string()}}}};
         topic.topic.schema = *schemas.FindSchema("test:AutoSchema", "cdr");
         return topic;
     };
     const auto registry = directory / "registry";
     graph::RuntimeGraphAgent initial(
-        {.registration = {.runtime_id = "initial", .topics = {make_topic("/initial")}}, .registry_path = registry});
+        {.registration = {.runtime_id = "initial", .topics = {makeTopic("/initial")}}, .registry_path = registry});
     initial.Initialize();
     const auto output = directory / "bag";
     RecorderProcess recorder(registry, output, directory / "record.log");
@@ -156,7 +156,7 @@ TEST_P(BagAutoSchemaRecord, ResolvesActualZenohFormatForInitialAndLateRegistryTo
     buffer.SetString(format, ibmw::common::util::BufferLenType::kUInt8);
     buffer.SetUint8(0);
     buffer.SetBuffer("{}", 2);
-    const auto send_for = [&](std::chrono::milliseconds duration, bool late) {
+    const auto sendFor = [&](std::chrono::milliseconds duration, bool late) {
         const auto deadline = Clock::now() + duration;
         while (Clock::now() < deadline) {
             sender.Send("transport/%2Finitial/test%3AAutoSchema", bytes.data(), bytes.size());
@@ -166,11 +166,11 @@ TEST_P(BagAutoSchemaRecord, ResolvesActualZenohFormatForInitialAndLateRegistryTo
             std::this_thread::sleep_for(30ms);
         }
     };
-    send_for(3s, false);
+    sendFor(3s, false);
     graph::RuntimeGraphAgent late(
-        {.registration = {.runtime_id = "late", .topics = {make_topic("/late")}}, .registry_path = registry});
+        {.registration = {.runtime_id = "late", .topics = {makeTopic("/late")}}, .registry_path = registry});
     late.Initialize();
-    send_for(2s, true);
+    sendFor(2s, true);
     const int status = recorder.Stop();
     std::ifstream log(directory / "record.log");
     const std::string diagnostic((std::istreambuf_iterator<char>(log)), {});

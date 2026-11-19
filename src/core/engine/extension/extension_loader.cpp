@@ -25,29 +25,29 @@ static constexpr const char* kExtEntryFuncName = "IbmwExtEntryV3";
 // the rejection and are never called.
 static constexpr const char* kOldExtEntryFuncNames[] = {"IbmwExtEntryV2", "IbmwExtEntry"};
 
-void ExtensionLoader::LoadExtension(std::string_view ext_path)
+void ExtensionLoader::LoadExtension(std::string_view extPath)
 {
     MW_REQUIRE(!dynamic_lib_.IsLoaded() && extension_ptr_ == nullptr,
-               "Extension loader already owns lib {}; unload it before loading {}.", ext_path_, ext_path);
+               "Extension loader already owns lib {}; unload it before loading {}.", ext_path_, extPath);
 
-    ext_path_ = ext_path;
+    ext_path_ = extPath;
 
     MW_REQUIRE(dynamic_lib_.Load(ext_path_), "Load dynamic lib failed, lib path {}, error info {}", ext_path_,
                ibmw::common::util::DynamicLib::GetErr());
 
     try {
-        auto* entry_sym = dynamic_lib_.GetSymbol(kExtEntryFuncName);
-        if (entry_sym == nullptr) {
-            for (const char* old_name : kOldExtEntryFuncNames) {
-                MW_REQUIRE(dynamic_lib_.GetSymbol(old_name) == nullptr,
+        auto* entrySym = dynamic_lib_.GetSymbol(kExtEntryFuncName);
+        if (entrySym == nullptr) {
+            for (const char* oldName : kOldExtEntryFuncNames) {
+                MW_REQUIRE(dynamic_lib_.GetSymbol(oldName) == nullptr,
                            "Extension lib {} exports '{}' from an older IBMW extension ABI; "
                            "rebuild it against this IBMW (extension ABI {}).",
-                           ext_path_, old_name, kIbmwExtensionAbiVersionV3);
+                           ext_path_, oldName, kIbmwExtensionAbiVersionV3);
             }
             MW_REQUIRE(false, "Cannot find symbol '{}' in lib {}.", kExtEntryFuncName, ext_path_);
         }
 
-        const auto entry = reinterpret_cast<ExtEntryFunc>(entry_sym)();
+        const auto entry = reinterpret_cast<ExtEntryFunc>(entrySym)();
         MW_REQUIRE(entry.abi_version == kIbmwExtensionAbiVersionV3,
                    "Extension ABI version mismatch in lib {}: expected {}, got {}.", ext_path_,
                    kIbmwExtensionAbiVersionV3, entry.abi_version);

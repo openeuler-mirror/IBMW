@@ -42,7 +42,7 @@ public:
     WatchdogExecutor() : base_(GenBase(this)) {}
     ~WatchdogExecutor() override = default;
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
 

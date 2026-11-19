@@ -74,13 +74,12 @@ private:
 
     void RunWriter();
     void WriteMessage(const ibmw::transport::SerializedMessage& message);
-    void BufferSnapshot(ibmw::transport::SerializedMessage message, uint64_t queue_sequence);
-    void FlushSnapshot(uint64_t queue_target);
-    void FlushReadySnapshots(uint64_t popped_messages);
+    void BufferSnapshot(ibmw::transport::SerializedMessage message, uint64_t queueSequence);
+    void FlushSnapshot(uint64_t queueTarget);
+    void FlushReadySnapshots(uint64_t poppedMessages);
     std::optional<StorageSchemaId> FindOrRegisterSchema(const ibmw::transport::TopicDescriptor& topic);
-    StorageChannelId FindOrRegisterChannel(const ibmw::transport::SerializedMessage& message,
-                                           StorageSchemaId schema_id);
-    StorageChannelId FindOrRegisterChannel(const StorageChannelDescriptor& channel, StorageSchemaId schema_id);
+    StorageChannelId FindOrRegisterChannel(const ibmw::transport::SerializedMessage& message, StorageSchemaId schemaId);
+    StorageChannelId FindOrRegisterChannel(const StorageChannelDescriptor& channel, StorageSchemaId schemaId);
     static std::string SchemaKey(const ibmw::transport::TopicDescriptor& topic);
     static std::string ChannelKey(const ibmw::transport::TopicDescriptor& topic);
 

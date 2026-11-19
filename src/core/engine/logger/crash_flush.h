@@ -25,7 +25,7 @@
 
 namespace ibmw::runtime::core::logger {
 
-// Runs `flush` on `log_executor` after the log tasks already queued there and
+// Runs `flush` on `logExecutor` after the log tasks already queued there and
 // waits for it until `deadline`. Used by LoggerDriverBase::FlushForCrash():
 // the crash report is logged and then the process ends, while the console and
 // rotate_file drivers write on their log executor, so without this wait the
@@ -38,16 +38,16 @@ namespace ibmw::runtime::core::logger {
 // The deadline bounds the wait for the task (checked every 1 ms), not the
 // Dispatch() call, which takes the executor's queue lock.
 template <typename Flush>
-bool FlushOnLogExecutor(ibmw::executor::ExecutorHandle& log_executor, Flush&& flush,
+bool FlushOnLogExecutor(ibmw::executor::ExecutorHandle& logExecutor, Flush&& flush,
                         std::chrono::steady_clock::time_point deadline) noexcept
 {
     try {
-        if (!log_executor || log_executor.IsInCurrentExecutor()) {
+        if (!logExecutor || logExecutor.IsInCurrentExecutor()) {
             return false;
         }
 
         auto done = std::make_shared<std::atomic_bool>(false);
-        log_executor.Dispatch([done, flush = std::forward<Flush>(flush)]() mutable {
+        logExecutor.Dispatch([done, flush = std::forward<Flush>(flush)]() mutable {
             flush();
             done->store(true, std::memory_order_release);
         });

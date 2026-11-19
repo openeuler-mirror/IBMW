@@ -55,19 +55,19 @@ ParameterExtension::ParameterExtension()
     SetExtensionLogger(&g_logger);
 }
 
-bool ParameterExtension::OnInit(runtime::core::Engine* core_ptr)
+bool ParameterExtension::OnInit(runtime::core::Engine* corePtr)
 {
-    YAML::Node extension_options_node = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
+    YAML::Node extensionOptionsNode = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
 
-    if (extension_options_node && !extension_options_node.IsNull()) {
-        options_ = extension_options_node.as<Options>();
+    if (extensionOptionsNode && !extensionOptionsNode.IsNull()) {
+        options_ = extensionOptionsNode.as<Options>();
     }
 
     core_ptr_->RegisterHook(runtime::core::Before(runtime::core::Phase::kInitialize, runtime::core::Subsystem::kModule),
                             [this] { RegisterRpcService(); });
 
-    extension_options_node = options_;
-    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extension_options_node);
+    extensionOptionsNode = options_;
+    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extensionOptionsNode);
 
     return true;
 }
@@ -84,9 +84,9 @@ void ParameterExtension::RegisterRpcService()
 
     service_ptr_->SetParameterStore(&(core_ptr_->GetParameterStore()));
 
-    auto service_ref = ibmw::rpc::ServiceRef(core_ptr_->GetServiceDispatcher().GetRpcAccess().NativeHandle());
+    auto serviceRef = ibmw::rpc::ServiceRef(core_ptr_->GetServiceDispatcher().GetRpcAccess().NativeHandle());
 
-    bool ret = service_ref.RegisterService(service_ptr_.get());
+    bool ret = serviceRef.RegisterService(service_ptr_.get());
     MW_CHECK_ERROR(ret, "Register service failed.");
 }
 

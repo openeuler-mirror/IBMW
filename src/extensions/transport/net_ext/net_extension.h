@@ -65,7 +65,7 @@ public:
 
     std::string_view Name() const noexcept override { return "net_extension"; }
 
-    bool OnInit(runtime::core::Engine* core_ptr) override;
+    bool OnInit(runtime::core::Engine* corePtr) override;
     void OnShutdown() override;
 
     // Throws, naming the option, when a required one is missing.

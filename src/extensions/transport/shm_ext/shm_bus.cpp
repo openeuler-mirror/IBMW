@@ -94,13 +94,13 @@ bool IsShmCallbackThread() noexcept
     return t_current_subscription != nullptr;
 }
 
-std::optional<size_t> NextShmLoanSize(size_t current, size_t min_size) noexcept
+std::optional<size_t> NextShmLoanSize(size_t current, size_t minSize) noexcept
 {
-    if (min_size > kMaxLoanSize) {
+    if (minSize > kMaxLoanSize) {
         return std::nullopt;
     }
     size_t size = std::clamp<size_t>(current, 1, kMaxLoanSize);
-    while (size < min_size) {
+    while (size < minSize) {
         size = std::min(size * 2, kMaxLoanSize);
     }
     return size;
@@ -263,9 +263,9 @@ void CheckUrlLength(std::string_view url)
 
 } // namespace
 
-ShmPublisher::ShmPublisher(std::string url, const ShmBusOptions& bus_options, const ShmDeliveryOptions& delivery,
-                           size_t size_hint)
-    : url_(std::move(url)), size_hint_(size_hint), publisher_(url_, MakeShmPublisherOptions(bus_options, delivery))
+ShmPublisher::ShmPublisher(std::string url, const ShmBusOptions& busOptions, const ShmDeliveryOptions& delivery,
+                           size_t sizeHint)
+    : url_(std::move(url)), size_hint_(sizeHint), publisher_(url_, MakeShmPublisherOptions(busOptions, delivery))
 {
     for (auto& slot : slots_) {
         slot.owner = this;
@@ -741,10 +741,10 @@ bool ShmSubscription::TryFinalize() noexcept
 
 // ============================================================ listener pool
 
-void ShmListenerPool::SetThreadName(std::string thread_name)
+void ShmListenerPool::SetThreadName(std::string threadName)
 {
     std::lock_guard<std::mutex> lock(mu_);
-    thread_name_ = std::move(thread_name);
+    thread_name_ = std::move(threadName);
 }
 
 void ShmListenerPool::SetThreadSetup(std::function<void()> setup)
@@ -758,13 +758,13 @@ bool ShmListenerPool::Attach(const std::shared_ptr<ShmSubscription>& subscriptio
     std::lock_guard<std::mutex> lock(mu_);
     // attach_mu_ is held across the listener's Attach so Finalize() either sees
     // the listener to detach from or stops this attach.
-    std::lock_guard<std::mutex> attach_lock(subscription->attach_mu_);
+    std::lock_guard<std::mutex> attachLock(subscription->attach_mu_);
     if (subscription->listener_ || subscription->attach_closed_ || subscription->Stopping()) {
         return true;
     }
     // Written before the listener's lock publishes the subscription to its thread.
     subscription->thread_setup_ = thread_setup_;
-    auto try_attach = [&](const std::shared_ptr<shm::Listener>& l) {
+    auto tryAttach = [&](const std::shared_ptr<shm::Listener>& l) {
         if (!l->Attach(subscription->subscriber_, &ShmSubscription::OnEvent, subscription.get())) {
             return false;
         }
@@ -772,7 +772,7 @@ bool ShmListenerPool::Attach(const std::shared_ptr<ShmSubscription>& subscriptio
         return true;
     };
     for (auto& l : listeners_) {
-        if (try_attach(l)) {
+        if (tryAttach(l)) {
             return true;
         }
     }
@@ -784,7 +784,7 @@ bool ShmListenerPool::Attach(const std::shared_ptr<ShmSubscription>& subscriptio
         return false;
     }
     listeners_.push_back(l);
-    return try_attach(l);
+    return tryAttach(l);
 }
 
 size_t ShmListenerPool::Threads() const
@@ -843,8 +843,8 @@ void ShmBus::Initialize(const ShmBusOptions& options)
     if (initialized_ && !shut_down_) {
         throw std::runtime_error("shm bus is already initialized");
     }
-    const auto init_size = NextShmLoanSize(options.shm_init_size, options.shm_init_size);
-    if (!init_size) {
+    const auto initSize = NextShmLoanSize(options.shm_init_size, options.shm_init_size);
+    if (!initSize) {
         throw std::runtime_error("shm_init_size exceeds the largest shm payload");
     }
     shm::RuntimeOptions ro;
@@ -876,7 +876,7 @@ void ShmBus::Initialize(const ShmBusOptions& options)
         ResetForNewGenerationLocked();
     }
     options_ = options;
-    options_.shm_init_size = *init_size;
+    options_.shm_init_size = *initSize;
     listeners_.SetThreadName(options_.listener_thread_name);
     initialized_ = true;
 }
@@ -924,7 +924,7 @@ void ShmBus::SetListenerThreadSetup(std::function<void()> setup)
     listeners_.SetThreadSetup(std::move(setup));
 }
 
-ShmPublisher* ShmBus::RegisterPublisher(std::string_view url, size_t size_hint, bool* created,
+ShmPublisher* ShmBus::RegisterPublisher(std::string_view url, size_t sizeHint, bool* created,
                                         const std::function<bool(ShmPublisher&)>& prepare)
 {
     auto operation = TryAcquireOperation();
@@ -953,7 +953,7 @@ ShmPublisher* ShmBus::RegisterPublisher(std::string_view url, size_t size_hint, 
         }
         return it->second.get();
     }
-    const auto hint = NextShmLoanSize(size_hint == 0 ? options_.shm_init_size : size_hint, 1);
+    const auto hint = NextShmLoanSize(sizeHint == 0 ? options_.shm_init_size : sizeHint, 1);
     if (!hint) {
         throw std::runtime_error("shm publisher size hint exceeds the largest shm payload");
     }
@@ -1085,7 +1085,7 @@ std::shared_ptr<ShmSubscription> ShmBus::RegisterSubscriber(std::string_view url
             registry_->reserved.emplace(url);
         }
     }
-    bool attach_now = false;
+    bool attachNow = false;
     std::shared_ptr<ShmSubscription> subscription;
     try {
         subscription =
@@ -1101,7 +1101,7 @@ std::shared_ptr<ShmSubscription> ShmBus::RegisterSubscriber(std::string_view url
             }
             registry_->reserved.erase(registry_->reserved.find(url));
             registry_->subscriptions.emplace(std::string(url), subscription);
-            attach_now = registry_->delivery_started;
+            attachNow = registry_->delivery_started;
         }
     } catch (...) {
         RollbackSubscriberUrl(url);
@@ -1110,7 +1110,7 @@ std::shared_ptr<ShmSubscription> ShmBus::RegisterSubscriber(std::string_view url
     // Attached last: no callback can run before the subscription is
     // registered, so Close()/shutdown always see it. Decided under the registry
     // lock, so StartDelivery()'s snapshot has it whenever this skips the attach.
-    if (attach_now && !listeners_.Attach(subscription)) {
+    if (attachNow && !listeners_.Attach(subscription)) {
         subscription->Stop();
         subscription->TryFinalize();
         throw std::runtime_error("cannot attach shm subscriber to a listener thread");

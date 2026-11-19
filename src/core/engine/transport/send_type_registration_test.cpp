@@ -42,7 +42,7 @@ const ibmw_type_support_base_t kTs = MakeTypeSupport();
 // Refuses publishers of module "bad"; counts sends.
 class RecordingDriver : public TransportDriver {
 public:
-    explicit RecordingDriver(std::string name, bool refuse_bad) : name_(std::move(name)), refuse_bad_(refuse_bad) {}
+    explicit RecordingDriver(std::string name, bool refuseBad) : name_(std::move(name)), refuse_bad_(refuseBad) {}
     std::string_view Name() const noexcept override { return name_; }
     IBMW_DECLARE_DRIVER_SLOT("recording")
 
@@ -118,10 +118,10 @@ TEST_F(SendTypeRegistrationTest, RefusedByOneDriverIsDisabledOnAll)
 
     EXPECT_EQ(catalog_.GetSendTypeWrapperPtr("T", "topic", "pkg", "bad"), nullptr);
     ASSERT_NE(catalog_.GetSendTypeWrapperPtr("T", "topic", "pkg", "good"), nullptr);
-    const auto& by_topic = catalog_.GetPubTopicIndexMap();
-    ASSERT_EQ(by_topic.count("topic"), 1u);
-    ASSERT_EQ(by_topic.at("topic").size(), 1u);
-    EXPECT_EQ(by_topic.at("topic")[0]->info.module_name, "good");
+    const auto& byTopic = catalog_.GetPubTopicIndexMap();
+    ASSERT_EQ(byTopic.count("topic"), 1u);
+    ASSERT_EQ(byTopic.at("topic").size(), 1u);
+    EXPECT_EQ(byTopic.at("topic")[0]->info.module_name, "good");
 
     dispatcher_.Start();
     SendOnce(bad);
@@ -157,8 +157,8 @@ TEST_F(SendTypeRegistrationTest, CallerContextIsClaimedOnce)
     ibmw_transport_context_base_ops_t ops = *ctx.NativeHandle()->ops;
     ops.try_set_used = nullptr;
     ibmw::transport::Context fresh;
-    const ibmw_transport_context_base_t no_claim{.ops = &ops, .ctx = &fresh};
-    good.Send("T", ibmw::transport::ContextRef(&no_claim), &msg);
+    const ibmw_transport_context_base_t noClaim{.ops = &ops, .ctx = &fresh};
+    good.Send("T", ibmw::transport::ContextRef(&noClaim), &msg);
     EXPECT_EQ(a_.sends, 1);
 
     good.Send("T", ibmw::transport::ContextRef(), &msg);

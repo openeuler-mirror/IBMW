@@ -63,8 +63,8 @@ private:
 
 class ShutdownTestSubsystem final : public ISubsystem {
 public:
-    ShutdownTestSubsystem(std::string name, std::vector<std::string>* events, bool throw_on_shutdown)
-        : name_(std::move(name)), events_(events), throw_on_shutdown_(throw_on_shutdown)
+    ShutdownTestSubsystem(std::string name, std::vector<std::string>* events, bool throwOnShutdown)
+        : name_(std::move(name)), events_(events), throw_on_shutdown_(throwOnShutdown)
     {}
 
     void Initialize(YAML::Node) override
@@ -100,19 +100,19 @@ protected:
     static void ConfigureTransportOnly(Engine& engine, const std::shared_ptr<EngineShutdownDriverState>& state)
     {
         auto driver = std::make_unique<EngineShutdownDriver>(state);
-        auto* driver_ptr = driver.get();
+        auto* driverPtr = driver.get();
         engine.transport_bus_.RegisterTransportDriver(
             std::move(driver), transport::TransportDriverCapabilitiesV1{
-                                   .shutdown_v1 = static_cast<transport::TransportShutdownCapabilityV1*>(driver_ptr)});
+                                   .shutdown_v1 = static_cast<transport::TransportShutdownCapabilityV1*>(driverPtr)});
         engine.transport_bus_.Initialize(YAML::Load(R"(
 drivers:
   - type: engine-shutdown
 )"));
 
-        const auto transport_pos = std::find_if(engine.subsystems_.begin(), engine.subsystems_.end(),
-                                                [](const auto& entry) { return entry.id == Subsystem::kTransport; });
-        ASSERT_NE(transport_pos, engine.subsystems_.end());
-        engine.init_order_ = {static_cast<size_t>(transport_pos - engine.subsystems_.begin())};
+        const auto transportPos = std::find_if(engine.subsystems_.begin(), engine.subsystems_.end(),
+                                               [](const auto& entry) { return entry.id == Subsystem::kTransport; });
+        ASSERT_NE(transportPos, engine.subsystems_.end());
+        engine.init_order_ = {static_cast<size_t>(transportPos - engine.subsystems_.begin())};
         engine.shutdown_order_ = engine.init_order_;
     }
 
@@ -164,16 +164,16 @@ TEST_F(EngineShutdownFixture, PublicShutdownRetriesAfterAsyncPrepareVeto)
     Engine engine;
     ConfigureTransportOnly(engine, state);
 
-    int stopping_hook_calls = 0;
-    engine.RegisterHook(BeforePhase(Phase::kStopping), [&stopping_hook_calls] { ++stopping_hook_calls; });
-    auto shutdown_future = engine.AsyncStart();
+    int stoppingHookCalls = 0;
+    engine.RegisterHook(BeforePhase(Phase::kStopping), [&stoppingHookCalls] { ++stoppingHookCalls; });
+    auto shutdownFuture = engine.AsyncStart();
 
     engine.Shutdown();
-    ASSERT_EQ(shutdown_future.wait_for(2s), std::future_status::ready);
-    EXPECT_NO_THROW(shutdown_future.get());
+    ASSERT_EQ(shutdownFuture.wait_for(2s), std::future_status::ready);
+    EXPECT_NO_THROW(shutdownFuture.get());
     EXPECT_EQ(engine.GetPhase(), Phase::kRunning);
     EXPECT_FALSE(ImplCompleted(engine));
-    EXPECT_EQ(stopping_hook_calls, 0);
+    EXPECT_EQ(stoppingHookCalls, 0);
     EXPECT_EQ(state->prepare_calls.load(), 1);
     EXPECT_EQ(state->shutdown_calls.load(), 0);
 
@@ -181,7 +181,7 @@ TEST_F(EngineShutdownFixture, PublicShutdownRetriesAfterAsyncPrepareVeto)
     EXPECT_NO_THROW(engine.Shutdown());
     EXPECT_EQ(engine.GetPhase(), Phase::kStopped);
     EXPECT_TRUE(ImplCompleted(engine));
-    EXPECT_EQ(stopping_hook_calls, 1);
+    EXPECT_EQ(stoppingHookCalls, 1);
     EXPECT_EQ(state->prepare_calls.load(), 2);
     EXPECT_EQ(state->shutdown_calls.load(), 1);
 }
@@ -189,17 +189,17 @@ TEST_F(EngineShutdownFixture, PublicShutdownRetriesAfterAsyncPrepareVeto)
 TEST_F(EngineShutdownFixture, AsyncStartDestructorSignalsBeforeJoin)
 {
     auto state = std::make_shared<EngineShutdownDriverState>();
-    std::future<void> shutdown_future;
+    std::future<void> shutdownFuture;
     const auto begin = std::chrono::steady_clock::now();
     {
         Engine engine;
         ConfigureTransportOnly(engine, state);
-        shutdown_future = engine.AsyncStart();
+        shutdownFuture = engine.AsyncStart();
     }
 
     EXPECT_LT(std::chrono::steady_clock::now() - begin, 2s);
-    ASSERT_EQ(shutdown_future.wait_for(0s), std::future_status::ready);
-    EXPECT_NO_THROW(shutdown_future.get());
+    ASSERT_EQ(shutdownFuture.wait_for(0s), std::future_status::ready);
+    EXPECT_NO_THROW(shutdownFuture.get());
     EXPECT_EQ(state->prepare_calls.load(), 2);
     EXPECT_EQ(state->shutdown_calls.load(), 0);
 }
@@ -212,11 +212,11 @@ TEST_F(EngineShutdownFixture, ThrowingSubsystemDoesNotSkipLaterTeardown)
     Engine engine;
     ConfigureSubsystems(engine, &later, &throwing);
 
-    auto shutdown_future = engine.AsyncStart();
+    auto shutdownFuture = engine.AsyncStart();
     engine.Shutdown();
 
-    ASSERT_EQ(shutdown_future.wait_for(2s), std::future_status::ready);
-    EXPECT_NO_THROW(shutdown_future.get());
+    ASSERT_EQ(shutdownFuture.wait_for(2s), std::future_status::ready);
+    EXPECT_NO_THROW(shutdownFuture.get());
     EXPECT_EQ(events, (std::vector<std::string>{"throwing", "later"}));
     EXPECT_EQ(engine.GetPhase(), Phase::kStopped);
     EXPECT_TRUE(ImplCompleted(engine));
@@ -229,20 +229,20 @@ TEST_F(EngineShutdownFixture, StoppingHookCanCallPublicShutdown)
     Engine engine;
     ConfigureTransportOnly(engine, state);
 
-    std::atomic_int hook_calls = 0;
+    std::atomic_int hookCalls = 0;
     engine.RegisterHook(BeforePhase(Phase::kStopping), [&] {
-        ++hook_calls;
+        ++hookCalls;
         engine.Shutdown();
     });
 
-    auto shutdown_future = engine.AsyncStart();
+    auto shutdownFuture = engine.AsyncStart();
     engine.Shutdown();
 
-    ASSERT_EQ(shutdown_future.wait_for(2s), std::future_status::ready);
-    EXPECT_NO_THROW(shutdown_future.get());
+    ASSERT_EQ(shutdownFuture.wait_for(2s), std::future_status::ready);
+    EXPECT_NO_THROW(shutdownFuture.get());
     EXPECT_EQ(engine.GetPhase(), Phase::kStopped);
     EXPECT_TRUE(ImplCompleted(engine));
-    EXPECT_EQ(hook_calls.load(), 1);
+    EXPECT_EQ(hookCalls.load(), 1);
     EXPECT_EQ(state->prepare_calls.load(), 1);
     EXPECT_EQ(state->shutdown_calls.load(), 1);
 }
@@ -272,10 +272,10 @@ TEST_F(EngineShutdownFixture, InitFailureRollsBackFailingSubsystem)
     ShutdownTestSubsystem bad("bad", &events, false);
     bad.ThrowOnInit();
     Engine engine;
-    auto& ok_entry = Entry(engine, Subsystem::kMainThread);
-    auto& bad_entry = Entry(engine, Subsystem::kWatchdog);
-    ok_entry.instance = &ok;
-    bad_entry.instance = &bad;
+    auto& okEntry = Entry(engine, Subsystem::kMainThread);
+    auto& badEntry = Entry(engine, Subsystem::kWatchdog);
+    okEntry.instance = &ok;
+    badEntry.instance = &bad;
     SetInitOrder(engine, {IndexOf(engine, Subsystem::kConfigurator), IndexOf(engine, Subsystem::kMainThread),
                           IndexOf(engine, Subsystem::kWatchdog)});
 
@@ -293,7 +293,7 @@ TEST_F(EngineShutdownFixture, NoSecondTeardownAfterInitRollback)
     ShutdownTestSubsystem bad("bad", &events, false);
     ShutdownTestSubsystem never("never", &events, false);
     bad.ThrowOnInit();
-    int stopping_hooks = 0;
+    int stoppingHooks = 0;
     {
         Engine engine;
         Entry(engine, Subsystem::kMainThread).instance = &ok;
@@ -301,28 +301,28 @@ TEST_F(EngineShutdownFixture, NoSecondTeardownAfterInitRollback)
         Entry(engine, Subsystem::kExecutor).instance = &never;
         SetInitOrder(engine, {IndexOf(engine, Subsystem::kConfigurator), IndexOf(engine, Subsystem::kMainThread),
                               IndexOf(engine, Subsystem::kWatchdog), IndexOf(engine, Subsystem::kExecutor)});
-        engine.RegisterHook(BeforePhase(Phase::kStopping), [&] { ++stopping_hooks; });
+        engine.RegisterHook(BeforePhase(Phase::kStopping), [&] { ++stoppingHooks; });
 
         EXPECT_ANY_THROW(engine.Initialize({.config_node = YAML::Load("ibmw: {}")}));
         engine.Shutdown();
         engine.Shutdown();
     }
     EXPECT_EQ(events, (std::vector<std::string>{"bad.init", "bad", "ok"}));
-    EXPECT_EQ(stopping_hooks, 0);
+    EXPECT_EQ(stoppingHooks, 0);
 }
 
 TEST_F(EngineShutdownFixture, NeverInitializedEngineHasNothingToTearDown)
 {
     std::vector<std::string> events;
     ShutdownTestSubsystem never("never", &events, false);
-    int stopping_hooks = 0;
+    int stoppingHooks = 0;
     {
         Engine engine;
         Entry(engine, Subsystem::kMainThread).instance = &never;
-        engine.RegisterHook(BeforePhase(Phase::kStopping), [&] { ++stopping_hooks; });
+        engine.RegisterHook(BeforePhase(Phase::kStopping), [&] { ++stoppingHooks; });
     }
     EXPECT_TRUE(events.empty());
-    EXPECT_EQ(stopping_hooks, 0);
+    EXPECT_EQ(stoppingHooks, 0);
 }
 
 // CORE-010: hooks may be registered (e.g. by extensions) while another thread

@@ -29,12 +29,12 @@ namespace ibmw::runtime::core::logger {
 
 class LogFormatter {
 public:
-    std::string Format(const LogDataWrapper& log_data_wrapper)
+    std::string Format(const LogDataWrapper& logDataWrapper)
     {
         std::string buffer;
-        buffer.reserve(log_data_wrapper.log_data_size + estimated_size_); // reserve space for log data
+        buffer.reserve(logDataWrapper.log_data_size + estimated_size_); // reserve space for log data
         for (const auto& handler : format_handlers_) {
-            handler(log_data_wrapper, buffer);
+            handler(logDataWrapper, buffer);
         }
         return buffer;
     }
@@ -47,13 +47,13 @@ public:
             format_handlers_.clear();
 
             size_t pos = 0;
-            size_t last_text_pos = 0;
+            size_t lastTextPos = 0;
 
             while (pos < pattern.length()) {
                 if (pattern[pos] == '%' && pos + 1 < pattern.length()) {
                     // deal with normal text
                     if (pos > 0 && pattern[pos - 1] != '%') {
-                        auto text = std::string_view(pattern.data() + last_text_pos, pos - last_text_pos);
+                        auto text = std::string_view(pattern.data() + lastTextPos, pos - lastTextPos);
                         if (!text.empty()) {
                             estimated_size_ += text.length();
                             format_handlers_.emplace_back(
@@ -150,15 +150,15 @@ public:
                             break;
                     }
                     pos += SPECIFIER_LENGTH;
-                    last_text_pos = pos;
+                    lastTextPos = pos;
                 } else {
                     ++pos;
                 }
             }
 
             // deal with the last text
-            if (last_text_pos < pattern.length()) {
-                std::string_view text(pattern.data() + last_text_pos, pattern.length() - last_text_pos);
+            if (lastTextPos < pattern.length()) {
+                std::string_view text(pattern.data() + lastTextPos, pattern.length() - lastTextPos);
                 estimated_size_ += text.length();
                 format_handlers_.emplace_back(
                     [text = std::string(text)](const LogDataWrapper&, std::string& buffer) { buffer.append(text); });
@@ -178,13 +178,13 @@ private:
     // format microseconds
     static void FormatMicroseconds(const LogDataWrapper& data, std::string& buffer)
     {
-        constexpr int WIDTH = 6;
+        constexpr int width = 6;
 
-        char micro_str[WIDTH + 1];
+        char microStr[width + 1];
 
-        sprintf(micro_str, "%06" PRIu64, ibmw::common::util::GetTimestampUs(data.t) % 1000000);
+        sprintf(microStr, "%06" PRIu64, ibmw::common::util::GetTimestampUs(data.t) % 1000000);
 
-        buffer.append(micro_str, WIDTH);
+        buffer.append(microStr, width);
     }
 
     static void FormatYear(const LogDataWrapper& data, std::string& buffer)
@@ -269,19 +269,19 @@ private:
         if constexpr (sizeof(folder_seps) == 2) {
             // One separator (the default "/").
             const char* rv = std::strrchr(data.file_name, folder_seps[0]);
-            const char* short_name = (rv != nullptr) ? rv + 1 : data.file_name;
-            buffer.append(short_name);
+            const char* shortName = (rv != nullptr) ? rv + 1 : data.file_name;
+            buffer.append(shortName);
         } else {
             // Several separators: FOLDER_SEPS was overridden.
             if (data.file_name == nullptr) [[unlikely]] {
                 return;
             }
 
-            std::string_view file_name(data.file_name);
-            size_t pos = file_name.find_last_of(folder_seps);
+            std::string_view fileName(data.file_name);
+            size_t pos = fileName.find_last_of(folder_seps);
 
-            const char* short_name = (pos != std::string_view::npos) ? file_name.data() + pos + 1 : file_name.data();
-            buffer.append(short_name);
+            const char* shortName = (pos != std::string_view::npos) ? fileName.data() + pos + 1 : fileName.data();
+            buffer.append(shortName);
         }
     }
 

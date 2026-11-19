@@ -45,19 +45,19 @@ struct convert<ibmw::extensions::record_playback_extension::RecordAction::Option
 
         node["bag_path"] = rhs.bag_path;
 
-        Node storage_policy = YAML::Node();
-        storage_policy["max_bag_size_m"] = rhs.storage_policy.max_bag_size_m;
-        storage_policy["max_bag_num"] = rhs.storage_policy.max_bag_num;
-        storage_policy["msg_write_interval"] = rhs.storage_policy.msg_write_interval;
-        storage_policy["msg_write_interval_time"] = rhs.storage_policy.msg_write_interval_time;
-        storage_policy["compression_mode"] = rhs.storage_policy.compression_mode;
-        storage_policy["compression_level"] = rhs.storage_policy.compression_level;
-        storage_policy["new_folder_daily"] = rhs.storage_policy.new_folder_daily;
-        storage_policy["min_free_space_m"] = rhs.storage_policy.min_free_space_m;
-        storage_policy["max_folder_num"] = rhs.storage_policy.max_folder_num;
-        storage_policy["max_total_size_m"] = rhs.storage_policy.max_total_size_m;
+        Node storagePolicy = YAML::Node();
+        storagePolicy["max_bag_size_m"] = rhs.storage_policy.max_bag_size_m;
+        storagePolicy["max_bag_num"] = rhs.storage_policy.max_bag_num;
+        storagePolicy["msg_write_interval"] = rhs.storage_policy.msg_write_interval;
+        storagePolicy["msg_write_interval_time"] = rhs.storage_policy.msg_write_interval_time;
+        storagePolicy["compression_mode"] = rhs.storage_policy.compression_mode;
+        storagePolicy["compression_level"] = rhs.storage_policy.compression_level;
+        storagePolicy["new_folder_daily"] = rhs.storage_policy.new_folder_daily;
+        storagePolicy["min_free_space_m"] = rhs.storage_policy.min_free_space_m;
+        storagePolicy["max_folder_num"] = rhs.storage_policy.max_folder_num;
+        storagePolicy["max_total_size_m"] = rhs.storage_policy.max_total_size_m;
 
-        node["storage_policy"] = storage_policy;
+        node["storage_policy"] = storagePolicy;
 
         node["record_enabled"] = rhs.record_enabled;
 
@@ -75,15 +75,15 @@ struct convert<ibmw::extensions::record_playback_extension::RecordAction::Option
         node["executor"] = rhs.executor;
 
         node["topic_meta_list"] = YAML::Node();
-        for (const auto& topic_meta : rhs.topic_meta_list) {
-            Node topic_meta_node;
-            topic_meta_node["topic"] = topic_meta.topic_name;
-            topic_meta_node["msg_type"] = topic_meta.msg_type;
-            topic_meta_node["serialization_type"] = topic_meta.serialization_type;
-            topic_meta_node["sample_freq"] = topic_meta.sample_freq;
-            topic_meta_node["record_enabled"] = topic_meta.record_enabled;
-            topic_meta_node["cache_last_msg"] = topic_meta.cache_last_msg;
-            node["topic_meta_list"].push_back(topic_meta_node);
+        for (const auto& topicMeta : rhs.topic_meta_list) {
+            Node topicMetaNode;
+            topicMetaNode["topic"] = topicMeta.topic_name;
+            topicMetaNode["msg_type"] = topicMeta.msg_type;
+            topicMetaNode["serialization_type"] = topicMeta.serialization_type;
+            topicMetaNode["sample_freq"] = topicMeta.sample_freq;
+            topicMetaNode["record_enabled"] = topicMeta.record_enabled;
+            topicMetaNode["cache_last_msg"] = topicMeta.cache_last_msg;
+            node["topic_meta_list"].push_back(topicMetaNode);
         }
 
         return node;
@@ -111,58 +111,58 @@ struct convert<ibmw::extensions::record_playback_extension::RecordAction::Option
         }
 
         if (node["storage_policy"]) {
-            Node storage_policy = node["storage_policy"];
+            Node storagePolicy = node["storage_policy"];
 
-            if (storage_policy["max_bag_size_m"]) {
-                rhs.storage_policy.max_bag_size_m = storage_policy["max_bag_size_m"].as<uint32_t>();
+            if (storagePolicy["max_bag_size_m"]) {
+                rhs.storage_policy.max_bag_size_m = storagePolicy["max_bag_size_m"].as<uint32_t>();
             }
 
-            if (storage_policy["max_bag_num"]) {
-                rhs.storage_policy.max_bag_num = storage_policy["max_bag_num"].as<uint32_t>();
+            if (storagePolicy["max_bag_num"]) {
+                rhs.storage_policy.max_bag_num = storagePolicy["max_bag_num"].as<uint32_t>();
             }
 
-            if (storage_policy["msg_write_interval"]) {
-                rhs.storage_policy.msg_write_interval = storage_policy["msg_write_interval"].as<uint32_t>();
+            if (storagePolicy["msg_write_interval"]) {
+                rhs.storage_policy.msg_write_interval = storagePolicy["msg_write_interval"].as<uint32_t>();
             }
 
-            if (storage_policy["msg_write_interval_time"]) {
-                rhs.storage_policy.msg_write_interval_time = storage_policy["msg_write_interval_time"].as<uint32_t>();
+            if (storagePolicy["msg_write_interval_time"]) {
+                rhs.storage_policy.msg_write_interval_time = storagePolicy["msg_write_interval_time"].as<uint32_t>();
             }
 
-            if (storage_policy["compression_mode"]) {
-                auto compression_mode =
-                    ibmw::common::util::StrToLower(storage_policy["compression_mode"].as<std::string>());
-                static const std::unordered_set<std::string> valid_compression_mode_set = {"none", "lz4", "zstd"};
-                if (!valid_compression_mode_set.contains(compression_mode)) {
-                    throw ibmw::common::util::IbmwException("Invalid compression mode: " + compression_mode);
+            if (storagePolicy["compression_mode"]) {
+                auto compressionMode =
+                    ibmw::common::util::StrToLower(storagePolicy["compression_mode"].as<std::string>());
+                static const std::unordered_set<std::string> validCompressionModeSet = {"none", "lz4", "zstd"};
+                if (!validCompressionModeSet.contains(compressionMode)) {
+                    throw ibmw::common::util::IbmwException("Invalid compression mode: " + compressionMode);
                 }
-                rhs.storage_policy.compression_mode = compression_mode;
+                rhs.storage_policy.compression_mode = compressionMode;
             }
 
-            if (storage_policy["compression_level"]) {
-                auto compression_level = storage_policy["compression_level"].as<std::string>();
-                static const std::unordered_set<std::string> valid_compression_level_set = {
-                    "fastest", "fast", "default", "slow", "slowest"};
-                if (!valid_compression_level_set.contains(compression_level)) {
-                    throw ibmw::common::util::IbmwException("Invalid compression level: " + compression_level);
+            if (storagePolicy["compression_level"]) {
+                auto compressionLevel = storagePolicy["compression_level"].as<std::string>();
+                static const std::unordered_set<std::string> validCompressionLevelSet = {"fastest", "fast", "default",
+                                                                                         "slow", "slowest"};
+                if (!validCompressionLevelSet.contains(compressionLevel)) {
+                    throw ibmw::common::util::IbmwException("Invalid compression level: " + compressionLevel);
                 }
-                rhs.storage_policy.compression_level = compression_level;
+                rhs.storage_policy.compression_level = compressionLevel;
             }
 
-            if (storage_policy["new_folder_daily"]) {
-                rhs.storage_policy.new_folder_daily = storage_policy["new_folder_daily"].as<bool>();
+            if (storagePolicy["new_folder_daily"]) {
+                rhs.storage_policy.new_folder_daily = storagePolicy["new_folder_daily"].as<bool>();
             }
 
-            if (storage_policy["min_free_space_m"]) {
-                rhs.storage_policy.min_free_space_m = storage_policy["min_free_space_m"].as<uint32_t>();
+            if (storagePolicy["min_free_space_m"]) {
+                rhs.storage_policy.min_free_space_m = storagePolicy["min_free_space_m"].as<uint32_t>();
             }
 
-            if (storage_policy["max_folder_num"]) {
-                rhs.storage_policy.max_folder_num = storage_policy["max_folder_num"].as<uint32_t>();
+            if (storagePolicy["max_folder_num"]) {
+                rhs.storage_policy.max_folder_num = storagePolicy["max_folder_num"].as<uint32_t>();
             }
 
-            if (storage_policy["max_total_size_m"]) {
-                rhs.storage_policy.max_total_size_m = storage_policy["max_total_size_m"].as<uint32_t>();
+            if (storagePolicy["max_total_size_m"]) {
+                rhs.storage_policy.max_total_size_m = storagePolicy["max_total_size_m"].as<uint32_t>();
             }
         }
 
@@ -170,8 +170,8 @@ struct convert<ibmw::extensions::record_playback_extension::RecordAction::Option
             rhs.extra_attributes = node["extra_attributes"];
         }
         if (node["extra_file_path"] && node["extra_file_path"].IsSequence()) {
-            for (const auto& file_path : node["extra_file_path"]) {
-                rhs.extra_file_path.emplace_back(file_path.as<std::string>());
+            for (const auto& filePath : node["extra_file_path"]) {
+                rhs.extra_file_path.emplace_back(filePath.as<std::string>());
             }
         }
         if (node["max_preparation_duration_s"]) {
@@ -184,28 +184,28 @@ struct convert<ibmw::extensions::record_playback_extension::RecordAction::Option
         rhs.executor = node["executor"].as<std::string>();
 
         if (node["topic_meta_list"] && node["topic_meta_list"].IsSequence()) {
-            for (const auto& topic_meta_node : node["topic_meta_list"]) {
-                auto topic_meta = ibmw::extensions::record_playback_extension::TopicMeta{
-                    .topic_name = topic_meta_node["topic"].as<std::string>(),
-                    .msg_type = topic_meta_node["msg_type"].as<std::string>()};
+            for (const auto& topicMetaNode : node["topic_meta_list"]) {
+                auto topicMeta = ibmw::extensions::record_playback_extension::TopicMeta{
+                    .topic_name = topicMetaNode["topic"].as<std::string>(),
+                    .msg_type = topicMetaNode["msg_type"].as<std::string>()};
 
-                if (topic_meta_node["serialization_type"]) {
-                    topic_meta.serialization_type = topic_meta_node["serialization_type"].as<std::string>();
+                if (topicMetaNode["serialization_type"]) {
+                    topicMeta.serialization_type = topicMetaNode["serialization_type"].as<std::string>();
                 }
 
-                if (topic_meta_node["sample_freq"]) {
-                    topic_meta.sample_freq = topic_meta_node["sample_freq"].as<double>();
+                if (topicMetaNode["sample_freq"]) {
+                    topicMeta.sample_freq = topicMetaNode["sample_freq"].as<double>();
                 }
 
-                if (topic_meta_node["record_enabled"]) {
-                    topic_meta.record_enabled = topic_meta_node["record_enabled"].as<bool>();
+                if (topicMetaNode["record_enabled"]) {
+                    topicMeta.record_enabled = topicMetaNode["record_enabled"].as<bool>();
                 }
 
-                if (topic_meta_node["cache_last_msg"]) {
-                    topic_meta.cache_last_msg = topic_meta_node["cache_last_msg"].as<bool>();
+                if (topicMetaNode["cache_last_msg"]) {
+                    topicMeta.cache_last_msg = topicMetaNode["cache_last_msg"].as<bool>();
                 }
 
-                rhs.topic_meta_list.emplace_back(std::move(topic_meta));
+                rhs.topic_meta_list.emplace_back(std::move(topicMeta));
             }
         }
 
@@ -236,18 +236,18 @@ void WriteMetadataFile(const std::filesystem::path& path, const YAML::Node& node
     if (path.empty()) {
         return;
     }
-    auto tmp_path = path;
-    tmp_path += ".tmp";
-    std::ofstream ofs(tmp_path, std::ios::trunc);
+    auto tmpPath = path;
+    tmpPath += ".tmp";
+    std::ofstream ofs(tmpPath, std::ios::trunc);
     ofs << node;
     ofs.close();
     std::error_code ec;
     if (!ofs) {
-        MW_ERROR("Failed to write '{}', '{}' is not updated.", tmp_path.string(), path.string());
-        std::filesystem::remove(tmp_path, ec);
+        MW_ERROR("Failed to write '{}', '{}' is not updated.", tmpPath.string(), path.string());
+        std::filesystem::remove(tmpPath, ec);
         return;
     }
-    std::filesystem::rename(tmp_path, path, ec);
+    std::filesystem::rename(tmpPath, path, ec);
     if (ec) {
         MW_ERROR("Failed to replace '{}': {}", path.string(), ec.message());
     }
@@ -278,53 +278,53 @@ void RecordAction::Initialize(YAML::Node options)
     task_state_->owner = this;
 
     // check topic meta
-    for (auto& topic_meta : options_.topic_meta_list) {
+    for (auto& topicMeta : options_.topic_meta_list) {
         // check msg type
-        auto type_support_ref = get_type_support_func_(topic_meta.msg_type);
-        MW_REQUIRE(type_support_ref, "Can not find type '{}' in any type support pkg!", topic_meta.msg_type);
+        auto typeSupportRef = get_type_support_func_(topicMeta.msg_type);
+        MW_REQUIRE(typeSupportRef, "Can not find type '{}' in any type support pkg!", topicMeta.msg_type);
 
         // check serialization type
-        if (!topic_meta.serialization_type.empty()) {
-            bool check_ret = type_support_ref.CheckSerializationTypeSupported(topic_meta.serialization_type);
-            const bool has_native_schema =
-                get_schema_support_func_(topic_meta.msg_type, topic_meta.serialization_type).has_value();
-            MW_REQUIRE(check_ret || has_native_schema,
+        if (!topicMeta.serialization_type.empty()) {
+            bool checkRet = typeSupportRef.CheckSerializationTypeSupported(topicMeta.serialization_type);
+            const bool hasNativeSchema =
+                get_schema_support_func_(topicMeta.msg_type, topicMeta.serialization_type).has_value();
+            MW_REQUIRE(checkRet || hasNativeSchema,
                        "Msg type '{}' does not support serialization type '{}' and has "
                        "no native Schema Support for it.",
-                       topic_meta.msg_type, topic_meta.serialization_type);
+                       topicMeta.msg_type, topicMeta.serialization_type);
         } else {
-            MW_REQUIRE(type_support_ref.SerializationTypesSupportedNum() > 0,
+            MW_REQUIRE(typeSupportRef.SerializationTypesSupportedNum() > 0,
                        "Msg type '{}' has no default serialization type; configure one "
                        "explicitly.",
-                       topic_meta.msg_type);
-            topic_meta.serialization_type = type_support_ref.DefaultSerializationType();
+                       topicMeta.msg_type);
+            topicMeta.serialization_type = typeSupportRef.DefaultSerializationType();
         }
         // check sample freq
-        MW_REQUIRE(IsValidSampleFreq(topic_meta.sample_freq), "Sample freq must be 0 or a finite value >= {}",
+        MW_REQUIRE(IsValidSampleFreq(topicMeta.sample_freq), "Sample freq must be 0 or a finite value >= {}",
                    kMinSampleFreq);
     }
 
-    for (auto& topic_meta_option : options_.topic_meta_list) {
-        ibmw::transport::TopicMetaKey key{.topic_name = topic_meta_option.topic_name,
-                                          .msg_type = topic_meta_option.msg_type};
+    for (auto& topicMetaOption : options_.topic_meta_list) {
+        ibmw::transport::TopicMetaKey key{.topic_name = topicMetaOption.topic_name,
+                                          .msg_type = topicMetaOption.msg_type};
 
         MW_REQUIRE(topic_meta_map_.find(key) == topic_meta_map_.end(),
-                   "Duplicate topic meta, topic name: {}, msg type: {}.", topic_meta_option.topic_name,
-                   topic_meta_option.msg_type);
+                   "Duplicate topic meta, topic name: {}, msg type: {}.", topicMetaOption.topic_name,
+                   topicMetaOption.msg_type);
 
-        uint32_t topic_id = metadata_.topics.size();
-        TopicMeta topic_meta{
-            .id = topic_id,
-            .topic_name = topic_meta_option.topic_name,
-            .msg_type = topic_meta_option.msg_type,
-            .serialization_type = topic_meta_option.serialization_type,
-            .record_enabled = topic_meta_option.record_enabled,
-            .cache_last_msg = topic_meta_option.cache_last_msg,
-            .sample_freq = topic_meta_option.sample_freq,
+        uint32_t topicId = metadata_.topics.size();
+        TopicMeta topicMeta{
+            .id = topicId,
+            .topic_name = topicMetaOption.topic_name,
+            .msg_type = topicMetaOption.msg_type,
+            .serialization_type = topicMetaOption.serialization_type,
+            .record_enabled = topicMetaOption.record_enabled,
+            .cache_last_msg = topicMetaOption.cache_last_msg,
+            .sample_freq = topicMetaOption.sample_freq,
         };
 
-        metadata_.topics.emplace_back(topic_meta);
-        topic_meta_map_.emplace(key, topic_meta);
+        metadata_.topics.emplace_back(topicMeta);
+        topic_meta_map_.emplace(key, topicMeta);
     }
     // misc
     // 0 disables splitting like the other storage_policy limits.
@@ -342,34 +342,34 @@ void RecordAction::Initialize(YAML::Node options)
     }
 
     SetMcapOptions();
-    for (auto& topic_meta : metadata_.topics) {
-        auto schema = get_schema_support_func_(topic_meta.msg_type, topic_meta.serialization_type);
+    for (auto& topicMeta : metadata_.topics) {
+        auto schema = get_schema_support_func_(topicMeta.msg_type, topicMeta.serialization_type);
         MW_REQUIRE(schema.has_value(),
                    "Cannot record topic '{}': Schema Support is missing for type '{}' "
                    "and serialization '{}'.",
-                   topic_meta.topic_name, topic_meta.msg_type, topic_meta.serialization_type);
+                   topicMeta.topic_name, topicMeta.msg_type, topicMeta.serialization_type);
         MW_REQUIRE(!schema->schema_name.empty() && !schema->schema_encoding.empty() && !schema->schema_data.empty() &&
                        !schema->schema_hash.empty(),
                    "Cannot record topic '{}': Schema Support for type '{}' contains an "
                    "empty required field.",
-                   topic_meta.topic_name, topic_meta.msg_type);
+                   topicMeta.topic_name, topicMeta.msg_type);
         MW_REQUIRE(schema->schema_hash == ibmw::util::ComputeSchemaHash(schema->schema_data),
-                   "Cannot record topic '{}': Schema hash mismatch for type '{}'.", topic_meta.topic_name,
-                   topic_meta.msg_type);
+                   "Cannot record topic '{}': Schema hash mismatch for type '{}'.", topicMeta.topic_name,
+                   topicMeta.msg_type);
 
-        const std::string channel_encoding =
-            topic_meta.serialization_type == "ros2" ? "cdr" : topic_meta.serialization_type;
-        mcap_info_map_.emplace(topic_meta.id, McapStruct{.schema_name = schema->schema_name,
-                                                         .schema_format = schema->schema_encoding,
-                                                         .schema_data = schema->schema_data,
-                                                         .schema_hash = schema->schema_hash,
-                                                         .transport_name = topic_meta.topic_name,
-                                                         .transport_format = channel_encoding});
+        const std::string channelEncoding =
+            topicMeta.serialization_type == "ros2" ? "cdr" : topicMeta.serialization_type;
+        mcap_info_map_.emplace(topicMeta.id, McapStruct{.schema_name = schema->schema_name,
+                                                        .schema_format = schema->schema_encoding,
+                                                        .schema_data = schema->schema_data,
+                                                        .schema_hash = schema->schema_hash,
+                                                        .transport_name = topicMeta.topic_name,
+                                                        .transport_format = channelEncoding});
         // init topic runtime info for sample_freq
-        topic_runtime_map_[topic_meta.id].last_timestamp = 0;
-        topic_runtime_map_[topic_meta.id].sample_interval = SampleIntervalNs(topic_meta.sample_freq);
-        topic_runtime_map_[topic_meta.id].record_enabled = topic_meta.record_enabled;
-        topic_runtime_map_[topic_meta.id].cache_last_msg = topic_meta.cache_last_msg;
+        topic_runtime_map_[topicMeta.id].last_timestamp = 0;
+        topic_runtime_map_[topicMeta.id].sample_interval = SampleIntervalNs(topicMeta.sample_freq);
+        topic_runtime_map_[topicMeta.id].record_enabled = topicMeta.record_enabled;
+        topic_runtime_map_[topicMeta.id].cache_last_msg = topicMeta.cache_last_msg;
     }
 
     parent_bag_path_ = std::filesystem::absolute(options_.bag_path);
@@ -411,7 +411,7 @@ void RecordAction::Shutdown()
     CloseRecord();
 }
 
-void RecordAction::InitExecutor(ibmw::executor::ExecutorHandle timer_executor)
+void RecordAction::InitExecutor(ibmw::executor::ExecutorHandle timerExecutor)
 {
     MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
 
@@ -421,25 +421,25 @@ void RecordAction::InitExecutor(ibmw::executor::ExecutorHandle timer_executor)
     MW_REQUIRE(executor_, "Can not get executor {}.", options_.executor);
     MW_REQUIRE(executor_.ThreadSafe(), "Record executor {} is not thread safe!", options_.executor);
 
-    auto task_state = task_state_;
-    auto timer_task = [task_state]() {
+    auto taskState = task_state_;
+    auto timerTask = [taskState]() {
         RecordAction* action = nullptr;
-        if (!task_state || !task_state->Enter(action)) {
+        if (!taskState || !taskState->Enter(action)) {
             return;
         }
         struct Guard {
             std::shared_ptr<TaskState> state;
             ~Guard() { state->Leave(); }
-        } guard{task_state};
-        action->executor_.Dispatch([task_state]() {
+        } guard{taskState};
+        action->executor_.Dispatch([taskState]() {
             RecordAction* action = nullptr;
-            if (!task_state || !task_state->Enter(action)) {
+            if (!taskState || !taskState->Enter(action)) {
                 return;
             }
             struct Guard {
                 std::shared_ptr<TaskState> state;
                 ~Guard() { state->Leave(); }
-            } guard{task_state};
+            } guard{taskState};
             if (action->state_.load() == State::kStart) {
                 // A silent topic brings no record that would end the signal record.
                 if (action->recording_flag_ && action->stop_record_timestamp_ != 0 &&
@@ -451,11 +451,11 @@ void RecordAction::InitExecutor(ibmw::executor::ExecutorHandle timer_executor)
             }
         });
     };
-    executor_for_async_ = timer_executor;
+    executor_for_async_ = timerExecutor;
 
-    sync_timer_ = executor::CreateTimer(timer_executor,
-                                        std::chrono::milliseconds(options_.storage_policy.msg_write_interval_time),
-                                        std::move(timer_task), false);
+    sync_timer_ =
+        executor::CreateTimer(timerExecutor, std::chrono::milliseconds(options_.storage_policy.msg_write_interval_time),
+                              std::move(timerTask), false);
 }
 
 void RecordAction::FlushToDisk()
@@ -467,28 +467,28 @@ void RecordAction::FlushToDisk()
 }
 
 void RecordAction::RegisterGetExecutorFunc(
-    const std::function<executor::ExecutorHandle(std::string_view)>& get_executor_func)
+    const std::function<executor::ExecutorHandle(std::string_view)>& getExecutorFunc)
 {
     MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
 
-    get_executor_func_ = get_executor_func;
+    get_executor_func_ = getExecutorFunc;
 }
 
 void RecordAction::RegisterGetTypeSupportFunc(
-    const std::function<ibmw::util::TypeSupportRef(std::string_view)>& get_type_support_func)
+    const std::function<ibmw::util::TypeSupportRef(std::string_view)>& getTypeSupportFunc)
 {
     MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
 
-    get_type_support_func_ = get_type_support_func;
+    get_type_support_func_ = getTypeSupportFunc;
 }
 
 void RecordAction::RegisterGetSchemaSupportFunc(
     const std::function<std::optional<ibmw::util::SchemaDescriptor>(std::string_view, std::string_view)>&
-        get_schema_support_func)
+        getSchemaSupportFunc)
 {
     MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
 
-    get_schema_support_func_ = get_schema_support_func;
+    get_schema_support_func_ = getSchemaSupportFunc;
 }
 
 void RecordAction::AddRecord(OneRecord&& record)
@@ -498,66 +498,66 @@ void RecordAction::AddRecord(OneRecord&& record)
     }
 
     if (options_.mode == Options::Mode::kImd) {
-        auto task_state = task_state_;
-        executor_.Dispatch([task_state, record{std::move(record)}]() mutable {
+        auto taskState = task_state_;
+        executor_.Dispatch([taskState, record{std::move(record)}]() mutable {
             RecordAction* action = nullptr;
-            if (!task_state || !task_state->Enter(action)) {
+            if (!taskState || !taskState->Enter(action)) {
                 return;
             }
             struct Guard {
                 std::shared_ptr<TaskState> state;
                 ~Guard() { state->Leave(); }
-            } guard{task_state};
+            } guard{taskState};
             if (action->state_.load() != State::kStart) {
                 return;
             }
-            auto& runtime_info = action->topic_runtime_map_[record.topic_index];
-            if (!action->options_.record_enabled || !runtime_info.record_enabled) {
+            auto& runtimeInfo = action->topic_runtime_map_[record.topic_index];
+            if (!action->options_.record_enabled || !runtimeInfo.record_enabled) {
                 return;
             }
-            if (runtime_info.sample_interval > 0 && record.log_timestamp >= runtime_info.last_timestamp &&
-                record.log_timestamp - runtime_info.last_timestamp < runtime_info.sample_interval) {
+            if (runtimeInfo.sample_interval > 0 && record.log_timestamp >= runtimeInfo.last_timestamp &&
+                record.log_timestamp - runtimeInfo.last_timestamp < runtimeInfo.sample_interval) {
                 return;
             }
-            runtime_info.last_timestamp = record.log_timestamp;
-            if (runtime_info.cache_last_msg) {
-                runtime_info.last_msg = record;
+            runtimeInfo.last_timestamp = record.log_timestamp;
+            if (runtimeInfo.cache_last_msg) {
+                runtimeInfo.last_msg = record;
             }
 
             action->AddRecordImpl(std::move(record));
         });
     } else if (options_.mode == Options::Mode::kSignal) {
-        auto task_state = task_state_;
-        executor_.Dispatch([task_state, record{std::move(record)}]() mutable {
+        auto taskState = task_state_;
+        executor_.Dispatch([taskState, record{std::move(record)}]() mutable {
             RecordAction* action = nullptr;
-            if (!task_state || !task_state->Enter(action)) {
+            if (!taskState || !taskState->Enter(action)) {
                 return;
             }
             struct Guard {
                 std::shared_ptr<TaskState> state;
                 ~Guard() { state->Leave(); }
-            } guard{task_state};
+            } guard{taskState};
             if (action->state_.load() != State::kStart) {
                 return;
             }
 
-            auto& runtime_info = action->topic_runtime_map_[record.topic_index];
-            if (!action->options_.record_enabled || !runtime_info.record_enabled) {
+            auto& runtimeInfo = action->topic_runtime_map_[record.topic_index];
+            if (!action->options_.record_enabled || !runtimeInfo.record_enabled) {
                 return;
             }
-            if (runtime_info.sample_interval > 0 && record.log_timestamp >= runtime_info.last_timestamp &&
-                record.log_timestamp - runtime_info.last_timestamp < runtime_info.sample_interval) {
+            if (runtimeInfo.sample_interval > 0 && record.log_timestamp >= runtimeInfo.last_timestamp &&
+                record.log_timestamp - runtimeInfo.last_timestamp < runtimeInfo.sample_interval) {
                 return;
             }
-            runtime_info.last_timestamp = record.log_timestamp;
-            if (runtime_info.cache_last_msg) {
-                runtime_info.last_msg = record;
+            runtimeInfo.last_timestamp = record.log_timestamp;
+            if (runtimeInfo.cache_last_msg) {
+                runtimeInfo.last_msg = record;
             }
 
-            uint64_t cur_timestamp = record.log_timestamp;
+            uint64_t curTimestamp = record.log_timestamp;
 
             if (action->recording_flag_) {
-                if (action->stop_record_timestamp_ != 0 && cur_timestamp > action->stop_record_timestamp_) {
+                if (action->stop_record_timestamp_ != 0 && curTimestamp > action->stop_record_timestamp_) {
                     action->recording_flag_ = false;
                     action->CloseRecord();
                 }
@@ -571,10 +571,10 @@ void RecordAction::AddRecord(OneRecord&& record)
                     action->BoundPreparationCache();
                 }
 
-                auto cur_cache_begin_timestamp = action->cur_cache_.begin()->log_timestamp;
+                auto curCacheBeginTimestamp = action->cur_cache_.begin()->log_timestamp;
 
-                if (cur_timestamp >= cur_cache_begin_timestamp &&
-                    (cur_timestamp - cur_cache_begin_timestamp) > action->max_preparation_duration_ns_) {
+                if (curTimestamp >= curCacheBeginTimestamp &&
+                    (curTimestamp - curCacheBeginTimestamp) > action->max_preparation_duration_ns_) {
                     action->cur_cache_.swap(action->last_cache_);
                     action->cur_cache_.clear();
                     action->last_cache_bytes_ = std::exchange(action->cur_cache_bytes_, 0);
@@ -584,8 +584,7 @@ void RecordAction::AddRecord(OneRecord&& record)
     }
 }
 
-bool RecordAction::StartSignalRecord(uint64_t preparation_duration_s, uint64_t record_duration_s,
-                                     std::string& filefolder)
+bool RecordAction::StartSignalRecord(uint64_t preparationDurationS, uint64_t recordDurationS, std::string& filefolder)
 {
     MW_REQUIRE(state_.load() == State::kStart, "Method can only be called when state is 'Start'.");
 
@@ -596,17 +595,17 @@ bool RecordAction::StartSignalRecord(uint64_t preparation_duration_s, uint64_t r
 
     util::DynamicLatch latch;
     auto error = std::make_shared<std::exception_ptr>();
-    auto task_state = task_state_;
-    auto task = [task_state, preparation_duration_s, record_duration_s, &filefolder, error, &latch]() {
+    auto taskState = task_state_;
+    auto task = [taskState, preparationDurationS, recordDurationS, &filefolder, error, &latch]() {
         RecordAction* action = nullptr;
-        if (!task_state || !task_state->Enter(action)) {
+        if (!taskState || !taskState->Enter(action)) {
             latch.CountDown();
             return;
         }
         struct Guard {
             std::shared_ptr<TaskState> state;
             ~Guard() { state->Leave(); }
-        } guard{task_state};
+        } guard{taskState};
         try {
             if (action->state_.load() != State::kStart) [[unlikely]] {
                 latch.CountDown();
@@ -628,31 +627,31 @@ bool RecordAction::StartSignalRecord(uint64_t preparation_duration_s, uint64_t r
 
             uint64_t now = ibmw::common::util::GetCurTimestampNs();
 
-            action->stop_record_timestamp_ = AddSaturated(now, SecondsToNsSaturated(record_duration_s));
+            action->stop_record_timestamp_ = AddSaturated(now, SecondsToNsSaturated(recordDurationS));
 
-            uint64_t start_record_timestamp = SubSaturated(now, SecondsToNsSaturated(preparation_duration_s));
+            uint64_t startRecordTimestamp = SubSaturated(now, SecondsToNsSaturated(preparationDurationS));
 
             // Use binary search to locate the starting point for recording in the cache
-            size_t last_cache_size = action->last_cache_.size();
-            size_t cur_cache_size = action->cur_cache_.size();
-            size_t all_cache_size = last_cache_size + cur_cache_size;
+            size_t lastCacheSize = action->last_cache_.size();
+            size_t curCacheSize = action->cur_cache_.size();
+            size_t allCacheSize = lastCacheSize + curCacheSize;
 
-            if (all_cache_size == 0) {
+            if (allCacheSize == 0) {
                 latch.CountDown();
                 return;
             }
 
-            auto get_cahce_timestamp = [&](size_t idx) {
-                return (idx < last_cache_size) ? action->last_cache_[idx].log_timestamp
-                                               : action->cur_cache_[idx - last_cache_size].log_timestamp;
+            auto getCahceTimestamp = [&](size_t idx) {
+                return (idx < lastCacheSize) ? action->last_cache_[idx].log_timestamp
+                                             : action->cur_cache_[idx - lastCacheSize].log_timestamp;
             };
 
             size_t low = 0;
-            size_t high = all_cache_size - 1;
+            size_t high = allCacheSize - 1;
 
             while (low < high) {
                 size_t mid = low + (high - low) / 2;
-                if (get_cahce_timestamp(mid) < start_record_timestamp) {
+                if (getCahceTimestamp(mid) < startRecordTimestamp) {
                     low = mid + 1;
                 } else {
                     high = mid;
@@ -660,16 +659,16 @@ bool RecordAction::StartSignalRecord(uint64_t preparation_duration_s, uint64_t r
             }
 
             // Write cache to db
-            if (low < last_cache_size) {
-                for (size_t ii = low; ii < last_cache_size; ++ii) {
+            if (low < lastCacheSize) {
+                for (size_t ii = low; ii < lastCacheSize; ++ii) {
                     action->AddRecordImpl(std::move(action->last_cache_[ii]));
                 }
 
-                for (size_t ii = 0; ii < cur_cache_size; ++ii) {
+                for (size_t ii = 0; ii < curCacheSize; ++ii) {
                     action->AddRecordImpl(std::move(action->cur_cache_[ii]));
                 }
             } else {
-                for (size_t ii = low - last_cache_size; ii < cur_cache_size; ++ii) {
+                for (size_t ii = low - lastCacheSize; ii < curCacheSize; ++ii) {
                     action->AddRecordImpl(std::move(action->cur_cache_[ii]));
                 }
             }
@@ -706,16 +705,16 @@ bool RecordAction::StopSignalRecord()
         MW_WARN("Cur action mode is not signal mode.");
         return false;
     }
-    auto task_state = task_state_;
-    executor_.Dispatch([task_state]() {
+    auto taskState = task_state_;
+    executor_.Dispatch([taskState]() {
         RecordAction* action = nullptr;
-        if (!task_state || !task_state->Enter(action)) {
+        if (!taskState || !taskState->Enter(action)) {
             return;
         }
         struct Guard {
             std::shared_ptr<TaskState> state;
             ~Guard() { state->Leave(); }
-        } guard{task_state};
+        } guard{taskState};
         if (action->state_.load() != State::kStart) {
             return;
         }
@@ -730,33 +729,33 @@ bool RecordAction::StopSignalRecord()
     return true;
 }
 
-void RecordAction::UpdateMetadata(std::unordered_map<std::string, std::string>&& kv_pairs)
+void RecordAction::UpdateMetadata(std::unordered_map<std::string, std::string>&& kvPairs)
 {
-    auto task_state = task_state_;
-    executor_.Dispatch([task_state, move_kv_pairs = std::move(kv_pairs)] {
+    auto taskState = task_state_;
+    executor_.Dispatch([taskState, moveKvPairs = std::move(kvPairs)] {
         RecordAction* action = nullptr;
-        if (!task_state || !task_state->Enter(action)) {
+        if (!taskState || !taskState->Enter(action)) {
             return;
         }
         struct Guard {
             std::shared_ptr<TaskState> state;
             ~Guard() { state->Leave(); }
-        } guard{task_state};
+        } guard{taskState};
         if (action->state_.load() != State::kStart) {
             return;
         }
         if (!action->metadata_.extra_attributes.IsMap()) {
             action->metadata_.extra_attributes = YAML::Node(YAML::NodeType::Map);
         }
-        for (const auto& [key, value] : move_kv_pairs) {
+        for (const auto& [key, value] : moveKvPairs) {
             const YAML::Node& attributes = action->metadata_.extra_attributes;
             if (attributes.size() >= kMaxExtraAttributes && !attributes[key]) [[unlikely]] {
                 MW_WARN("Metadata already has {} extra attributes, dropping key '{}'.", kMaxExtraAttributes, key);
                 continue;
             }
             try {
-                YAML::Node parsed_node = YAML::Load(value);
-                action->metadata_.extra_attributes[key] = parsed_node;
+                YAML::Node parsedNode = YAML::Load(value);
+                action->metadata_.extra_attributes[key] = parsedNode;
             } catch (...) {
                 action->metadata_.extra_attributes[key] = value;
             }
@@ -768,76 +767,76 @@ void RecordAction::UpdateMetadata(std::unordered_map<std::string, std::string>&&
     });
 }
 
-RecordAction::UpdateResult RecordAction::UpdateTopicMetaRecord(std::vector<TopicMeta>&& topic_meta_list,
-                                                               std::optional<bool> action_record_enabled)
+RecordAction::UpdateResult RecordAction::UpdateTopicMetaRecord(std::vector<TopicMeta>&& topicMetaList,
+                                                               std::optional<bool> actionRecordEnabled)
 {
     util::DynamicLatch latch;
-    auto task_state = task_state_;
+    auto taskState = task_state_;
     auto result = UpdateResult::kNotRunning;
     if (!latch.TryAdd()) {
         return result;
     }
-    executor_.DispatchOrRun([task_state, move_topic_meta_list = std::move(topic_meta_list), action_record_enabled,
-                             &result, &latch]() mutable {
-        RecordAction* action = nullptr;
-        if (task_state && task_state->Enter(action)) {
-            struct Guard {
-                std::shared_ptr<TaskState> state;
-                ~Guard() { state->Leave(); }
-            } guard{task_state};
-            if (action->state_.load() == State::kStart) {
-                std::vector<uint32_t> ids;
-                ids.reserve(move_topic_meta_list.size());
-                for (const auto& topic_meta : move_topic_meta_list) {
-                    ibmw::transport::TopicMetaKey key{.topic_name = topic_meta.topic_name,
-                                                      .msg_type = topic_meta.msg_type};
-                    auto itr = action->topic_meta_map_.find(key);
-                    if (itr == action->topic_meta_map_.end()) [[unlikely]] {
-                        MW_WARN("Topic meta not found: {} {}", topic_meta.topic_name, topic_meta.msg_type);
-                        result = UpdateResult::kTopicNotFound;
-                        break;
+    executor_.DispatchOrRun(
+        [taskState, moveTopicMetaList = std::move(topicMetaList), actionRecordEnabled, &result, &latch]() mutable {
+            RecordAction* action = nullptr;
+            if (taskState && taskState->Enter(action)) {
+                struct Guard {
+                    std::shared_ptr<TaskState> state;
+                    ~Guard() { state->Leave(); }
+                } guard{taskState};
+                if (action->state_.load() == State::kStart) {
+                    std::vector<uint32_t> ids;
+                    ids.reserve(moveTopicMetaList.size());
+                    for (const auto& topicMeta : moveTopicMetaList) {
+                        ibmw::transport::TopicMetaKey key{.topic_name = topicMeta.topic_name,
+                                                          .msg_type = topicMeta.msg_type};
+                        auto itr = action->topic_meta_map_.find(key);
+                        if (itr == action->topic_meta_map_.end()) [[unlikely]] {
+                            MW_WARN("Topic meta not found: {} {}", topicMeta.topic_name, topicMeta.msg_type);
+                            result = UpdateResult::kTopicNotFound;
+                            break;
+                        }
+                        ids.push_back(itr->second.id);
                     }
-                    ids.push_back(itr->second.id);
-                }
-                if (result != UpdateResult::kTopicNotFound) {
-                    if (action_record_enabled.has_value()) {
-                        action->options_.record_enabled = action_record_enabled.value();
+                    if (result != UpdateResult::kTopicNotFound) {
+                        if (actionRecordEnabled.has_value()) {
+                            action->options_.record_enabled = actionRecordEnabled.value();
+                        }
+                        for (size_t i = 0; i < ids.size(); ++i) {
+                            auto& runtime = action->topic_runtime_map_[ids[i]];
+                            runtime.record_enabled = moveTopicMetaList[i].record_enabled;
+                            runtime.sample_interval = SampleIntervalNs(moveTopicMetaList[i].sample_freq);
+                        }
+                        result = UpdateResult::kOk;
                     }
-                    for (size_t i = 0; i < ids.size(); ++i) {
-                        auto& runtime = action->topic_runtime_map_[ids[i]];
-                        runtime.record_enabled = move_topic_meta_list[i].record_enabled;
-                        runtime.sample_interval = SampleIntervalNs(move_topic_meta_list[i].sample_freq);
-                    }
-                    result = UpdateResult::kOk;
                 }
             }
-        }
-        latch.CountDown();
-    });
+            latch.CountDown();
+        });
     latch.CloseAndWait();
     return result;
 }
 
 void RecordAction::GetStatusSnapshot(StatusSnapshot& snapshot, ibmw::util::DynamicLatch& latch)
 {
-    auto task_state = task_state_;
+    auto taskState = task_state_;
     if (!latch.TryAdd()) {
         return;
     }
-    executor_.DispatchOrRun([task_state, &snapshot, &latch]() {
+    executor_.DispatchOrRun([taskState, &snapshot, &latch]() {
         RecordAction* action = nullptr;
-        if (task_state && task_state->Enter(action)) {
+        if (taskState && taskState->Enter(action)) {
             struct Guard {
                 std::shared_ptr<TaskState> state;
                 ~Guard() { state->Leave(); }
-            } guard{task_state};
+            } guard{taskState};
             if (action->state_.load() == State::kStart) {
                 snapshot.record_enabled = action->options_.record_enabled;
                 snapshot.topic_meta_list = action->metadata_.topics;
-                for (auto& topic_meta : snapshot.topic_meta_list) {
-                    auto itr = action->topic_runtime_map_.find(topic_meta.id);
+                for (auto& topicMeta : snapshot.topic_meta_list) {
+                    auto itr = action->topic_runtime_map_.find(topicMeta.id);
                     if (itr != action->topic_runtime_map_.end()) {
-                        topic_meta.record_enabled = itr->second.record_enabled;
+                        topicMeta.record_enabled = itr->second.record_enabled;
                     }
                 }
             }
@@ -857,13 +856,13 @@ size_t RecordAction::GetFileSize() const
 bool RecordAction::IsNewFolderNeeded(uint64_t timestamp) const
 {
     if (options_.storage_policy.new_folder_daily && !metadata_.files.empty()) {
-        uint64_t last_timestamp = metadata_.files.back().start_timestamp;
-        auto last_sec = static_cast<time_t>(last_timestamp / 1000000000ULL);
-        auto current_sec = static_cast<time_t>(timestamp / 1000000000ULL);
-        auto last_tm = ibmw::common::util::TimeT2TmLocal(last_sec);
-        auto current_tm = ibmw::common::util::TimeT2TmLocal(current_sec);
-        return (last_tm.tm_mday != current_tm.tm_mday || last_tm.tm_mon != current_tm.tm_mon ||
-                last_tm.tm_year != current_tm.tm_year);
+        uint64_t lastTimestamp = metadata_.files.back().start_timestamp;
+        auto lastSec = static_cast<time_t>(lastTimestamp / 1000000000ULL);
+        auto currentSec = static_cast<time_t>(timestamp / 1000000000ULL);
+        auto lastTm = ibmw::common::util::TimeT2TmLocal(lastSec);
+        auto currentTm = ibmw::common::util::TimeT2TmLocal(currentSec);
+        return (lastTm.tm_mday != currentTm.tm_mday || lastTm.tm_mon != currentTm.tm_mon ||
+                lastTm.tm_year != currentTm.tm_year);
     }
     return false;
 }
@@ -887,12 +886,11 @@ void RecordAction::AddRecordImpl(OneRecord&& record)
 
     // try to open a new
     if (!writing_cached_messages_ && cur_data_size_ * estimated_overhead_ >= max_bag_size_) [[unlikely]] {
-        size_t original_cur_data_size = cur_data_size_;
+        size_t originalCurDataSize = cur_data_size_;
         cur_data_size_ = 0;
         // No file (a failed open) says nothing about the overhead: keep the estimate.
-        if (const size_t file_size = GetFileSize(); file_size != 0 && original_cur_data_size != 0) {
-            estimated_overhead_ =
-                std::max(MIN_ESTIMATED_OVERHEAD, static_cast<double>(file_size) / original_cur_data_size);
+        if (const size_t fileSize = GetFileSize(); fileSize != 0 && originalCurDataSize != 0) {
+            estimated_overhead_ = std::max(MIN_ESTIMATED_OVERHEAD, static_cast<double>(fileSize) / originalCurDataSize);
         }
 
         if (IsNewFolderNeeded(record.log_timestamp)) [[unlikely]] {
@@ -986,14 +984,14 @@ bool CollectExtraFileTree(const std::filesystem::path& root, uintmax_t budget, s
 
 } // namespace
 
-// `extra_file_dir` is passed by value from the record thread: the copy may
+// `extraFileDir` is passed by value from the record thread: the copy may
 // run in the background while the next bag folder is opened.
-void RecordAction::CopyExtraFilePathToNewFolder(const std::filesystem::path& extra_file_dir) const
+void RecordAction::CopyExtraFilePathToNewFolder(const std::filesystem::path& extraFileDir) const
 {
     uintmax_t copied = 0;
 
-    for (const auto& file_path_str : options_.extra_file_path) {
-        if (file_path_str.empty()) [[unlikely]] {
+    for (const auto& filePathStr : options_.extra_file_path) {
+        if (filePathStr.empty()) [[unlikely]] {
             MW_WARN("Extra file path is empty, skip copying.");
             continue;
         }
@@ -1001,32 +999,32 @@ void RecordAction::CopyExtraFilePathToNewFolder(const std::filesystem::path& ext
         try {
             // The copy keeps the configured name; if the configured path itself is
             // a link, its target is copied.
-            std::filesystem::path configured = std::filesystem::absolute(file_path_str).lexically_normal();
+            std::filesystem::path configured = std::filesystem::absolute(filePathStr).lexically_normal();
             if (configured.filename().empty()) {
                 configured = configured.parent_path(); // trailing separator
             }
             const auto name = configured.filename();
             if (name.empty() || name == "." || name == "..") {
-                MW_WARN("Extra file path '{}' has no file name, skip copying.", file_path_str);
+                MW_WARN("Extra file path '{}' has no file name, skip copying.", filePathStr);
                 continue;
             }
-            const std::filesystem::path src_path = std::filesystem::weakly_canonical(configured);
-            if (!std::filesystem::exists(src_path)) {
-                MW_WARN("Extra file path '{}' does not exist, skip copying.", src_path.string());
+            const std::filesystem::path srcPath = std::filesystem::weakly_canonical(configured);
+            if (!std::filesystem::exists(srcPath)) {
+                MW_WARN("Extra file path '{}' does not exist, skip copying.", srcPath.string());
                 continue;
             }
             // Each entry gets its own name below extra_file: an entry with the
             // same name as an earlier one is not copied over it.
-            const std::filesystem::path dest = extra_file_dir / name;
+            const std::filesystem::path dest = extraFileDir / name;
             if (std::filesystem::exists(std::filesystem::symlink_status(dest))) {
-                MW_WARN("Extra file '{}' has already existed, skip copying '{}'.", dest.string(), src_path.string());
+                MW_WARN("Extra file '{}' has already existed, skip copying '{}'.", dest.string(), srcPath.string());
                 continue;
             }
 
-            if (std::filesystem::is_directory(src_path)) {
+            if (std::filesystem::is_directory(srcPath)) {
                 std::vector<ExtraFileEntry> entries;
                 uintmax_t total = copied;
-                if (!CollectExtraFileTree(src_path, kMaxExtraFileBytes, entries, total)) {
+                if (!CollectExtraFileTree(srcPath, kMaxExtraFileBytes, entries, total)) {
                     continue;
                 }
                 // A failure part way leaves a partial tree (reported below); the
@@ -1036,47 +1034,46 @@ void RecordAction::CopyExtraFilePathToNewFolder(const std::filesystem::path& ext
                 for (const auto& entry : entries) {
                     if (entry.is_dir) {
                         std::filesystem::create_directories(dest / entry.rel);
-                    } else if (std::filesystem::is_regular_file(
-                                   std::filesystem::symlink_status(src_path / entry.rel))) {
+                    } else if (std::filesystem::is_regular_file(std::filesystem::symlink_status(srcPath / entry.rel))) {
                         // Re-checked: the entry may have been replaced since it was listed.
-                        std::filesystem::copy_file(src_path / entry.rel, dest / entry.rel);
+                        std::filesystem::copy_file(srcPath / entry.rel, dest / entry.rel);
                     } else {
-                        MW_WARN("Extra file '{}' changed while copying, skip it.", (src_path / entry.rel).string());
+                        MW_WARN("Extra file '{}' changed while copying, skip it.", (srcPath / entry.rel).string());
                     }
                 }
-            } else if (std::filesystem::is_regular_file(src_path)) {
-                const uintmax_t size = std::filesystem::file_size(src_path);
+            } else if (std::filesystem::is_regular_file(srcPath)) {
+                const uintmax_t size = std::filesystem::file_size(srcPath);
                 if (size > kMaxExtraFileBytes - copied) {
-                    MW_WARN("Extra file path '{}' exceeds the {} bytes limit, skip copying.", src_path.string(),
+                    MW_WARN("Extra file path '{}' exceeds the {} bytes limit, skip copying.", srcPath.string(),
                             kMaxExtraFileBytes);
                     continue;
                 }
-                std::filesystem::create_directories(extra_file_dir);
-                std::filesystem::copy_file(src_path, dest);
+                std::filesystem::create_directories(extraFileDir);
+                std::filesystem::copy_file(srcPath, dest);
                 copied += size;
             } else {
-                MW_WARN("Extra file path '{}' is neither regular file nor directory, skip copying.", src_path.string());
+                MW_WARN("Extra file path '{}' is neither regular file nor directory, skip copying.", srcPath.string());
             }
         } catch (const std::filesystem::filesystem_error& e) {
-            MW_WARN("Copy extra file path '{}' failed: {}", file_path_str, e.what());
+            MW_WARN("Copy extra file path '{}' failed: {}", filePathStr, e.what());
         }
     }
 }
 
 void RecordAction::SetMcapOptions()
 {
-    static std::unordered_map<std::string, mcap::Compression> compression_mode_map = {
+    static std::unordered_map<std::string, mcap::Compression> compressionModeMap = {
         {"none", mcap::Compression::None},
         {"zstd", mcap::Compression::Zstd},
         {"lz4", mcap::Compression::Lz4},
     };
-    static std::unordered_map<std::string, mcap::CompressionLevel> compression_level_map = {
+    static std::unordered_map<std::string, mcap::CompressionLevel> compressionLevelMap = {
         {"fastest", mcap::CompressionLevel::Fastest}, {"fast", mcap::CompressionLevel::Fast},
         {"default", mcap::CompressionLevel::Default}, {"slow", mcap::CompressionLevel::Slow},
         {"slowest", mcap::CompressionLevel::Slowest},
     };
-    mcap_options.compression_mode = compression_mode_map[options_.storage_policy.compression_mode];
-    mcap_options.compression_level = compression_level_map[options_.storage_policy.compression_level];
+    mcap_options.compression_mode = compressionModeMap[options_.storage_policy.compression_mode];
+    mcap_options.compression_level = compressionLevelMap[options_.storage_policy.compression_level];
 }
 
 void RecordAction::BoundPreparationCache()
@@ -1087,9 +1084,9 @@ void RecordAction::BoundPreparationCache()
     cur_cache_bytes_ += bytes(cur_cache_.back());
     while (last_cache_bytes_ + cur_cache_bytes_ > max_preparation_cache_bytes_ &&
            last_cache_.size() + cur_cache_.size() > 1) {
-        const bool from_last = !last_cache_.empty();
-        auto& cache = from_last ? last_cache_ : cur_cache_;
-        (from_last ? last_cache_bytes_ : cur_cache_bytes_) -= bytes(cache.front());
+        const bool fromLast = !last_cache_.empty();
+        auto& cache = fromLast ? last_cache_ : cur_cache_;
+        (fromLast ? last_cache_bytes_ : cur_cache_bytes_) -= bytes(cache.front());
         cache.pop_front();
         if (dropped_cache_records_++ == 0) {
             MW_WARN("Records before the start exceed max_preparation_cache_m {} MB, dropping the oldest.",
@@ -1136,8 +1133,8 @@ bool RecordAction::OpenNewFolderToRecord()
     // Short of space, only the first folder is created (writing starts
     // paused): a new folder would stay empty and could push out folders with
     // data under max_folder_num.
-    const bool has_space = HasEnoughFreeSpace();
-    if (!has_space && !real_bag_path_.empty()) {
+    const bool hasSpace = HasEnoughFreeSpace();
+    if (!hasSpace && !real_bag_path_.empty()) {
         return false;
     }
 
@@ -1146,8 +1143,8 @@ bool RecordAction::OpenNewFolderToRecord()
     snprintf(buf, sizeof(buf), "_%04d%02d%02d_%02d%02d%02d", (tm.tm_year + TM_YEAR_BASE) % FOUR_DIGIT_LIMIT,
              (tm.tm_mon + 1) % TWO_DIGIT_LIMIT, (tm.tm_mday) % TWO_DIGIT_LIMIT, (tm.tm_hour) % TWO_DIGIT_LIMIT,
              (tm.tm_min) % TWO_DIGIT_LIMIT, (tm.tm_sec) % TWO_DIGIT_LIMIT);
-    auto new_bag_base_name = "ibmwbag" + std::string(buf);
-    std::filesystem::path new_real_bag_path;
+    auto newBagBaseName = "ibmwbag" + std::string(buf);
+    std::filesystem::path newRealBagPath;
 
     // Names have second precision: a folder started in the same second gets a
     // "_01".."_99" suffix. create_directory() fails on an existing path, so a
@@ -1156,70 +1153,69 @@ bool RecordAction::OpenNewFolderToRecord()
         if (!parent_bag_path_.empty()) {
             std::filesystem::create_directories(parent_bag_path_);
         }
-        for (uint32_t seq = 0; seq < kMaxBagFolderSeq && new_real_bag_path.empty(); ++seq) {
-            auto candidate = parent_bag_path_ / new_bag_base_name;
+        for (uint32_t seq = 0; seq < kMaxBagFolderSeq && newRealBagPath.empty(); ++seq) {
+            auto candidate = parent_bag_path_ / newBagBaseName;
             if (seq != 0) {
-                char seq_buf[4];
-                snprintf(seq_buf, sizeof(seq_buf), "_%02u", seq);
-                candidate += seq_buf;
+                char seqBuf[4];
+                snprintf(seqBuf, sizeof(seqBuf), "_%02u", seq);
+                candidate += seqBuf;
             }
             if (std::filesystem::create_directory(candidate)) {
-                new_real_bag_path = std::move(candidate);
+                newRealBagPath = std::move(candidate);
             }
         }
     } catch (const std::filesystem::filesystem_error& e) {
         MW_WARN("Create bag directory under '{}' failed: {}", parent_bag_path_.string(), e.what());
         return false;
     }
-    if (new_real_bag_path.empty()) {
-        MW_WARN("Bag path '{}' and its numbered variants already exist!",
-                (parent_bag_path_ / new_bag_base_name).string());
+    if (newRealBagPath.empty()) {
+        MW_WARN("Bag path '{}' and its numbered variants already exist!", (parent_bag_path_ / newBagBaseName).string());
         return false;
     }
 
-    if (has_space && options_.storage_policy.max_folder_num > 0) {
+    if (hasSpace && options_.storage_policy.max_folder_num > 0) {
         // Removing whole folders can take long: asynchronous once recording.
         if (state_.load() != State::kStart) {
-            bag_retention::PruneBagFolders(parent_bag_path_, new_real_bag_path, options_.storage_policy.max_folder_num);
+            bag_retention::PruneBagFolders(parent_bag_path_, newRealBagPath, options_.storage_policy.max_folder_num);
         } else {
-            auto task_state = task_state_;
-            executor_for_async_.Dispatch([task_state, parent = parent_bag_path_, keep = new_real_bag_path,
-                                          max_num = options_.storage_policy.max_folder_num]() {
+            auto taskState = task_state_;
+            executor_for_async_.Dispatch([taskState, parent = parent_bag_path_, keep = newRealBagPath,
+                                          maxNum = options_.storage_policy.max_folder_num]() {
                 RecordAction* action = nullptr;
-                if (!task_state || !task_state->Enter(action)) {
+                if (!taskState || !taskState->Enter(action)) {
                     return;
                 }
                 struct Guard {
                     std::shared_ptr<TaskState> state;
                     ~Guard() { state->Leave(); }
-                } guard{task_state};
-                bag_retention::PruneBagFolders(parent, keep, max_num);
+                } guard{taskState};
+                bag_retention::PruneBagFolders(parent, keep, maxNum);
             });
         }
     }
 
-    real_bag_path_ = new_real_bag_path;
+    real_bag_path_ = newRealBagPath;
     metadata_yaml_file_path_ = real_bag_path_ / "metadata.yaml";
     metadata_.files.clear();
     cur_exec_count_ = 0;
     cur_data_size_ = 0;
 
     // use async operation to copy extra file path to new folder
-    auto extra_file_dir = real_bag_path_ / "extra_file";
+    auto extraFileDir = real_bag_path_ / "extra_file";
     if (state_.load() != State::kStart) {
-        CopyExtraFilePathToNewFolder(extra_file_dir);
+        CopyExtraFilePathToNewFolder(extraFileDir);
     } else {
-        auto task_state = task_state_;
-        executor_for_async_.Dispatch([task_state, extra_file_dir = std::move(extra_file_dir)]() {
+        auto taskState = task_state_;
+        executor_for_async_.Dispatch([taskState, extraFileDir = std::move(extraFileDir)]() {
             RecordAction* action = nullptr;
-            if (!task_state || !task_state->Enter(action)) {
+            if (!taskState || !taskState->Enter(action)) {
                 return;
             }
             struct Guard {
                 std::shared_ptr<TaskState> state;
                 ~Guard() { state->Leave(); }
-            } guard{task_state};
-            action->CopyExtraFilePathToNewFolder(extra_file_dir);
+            } guard{taskState};
+            action->CopyExtraFilePathToNewFolder(extraFileDir);
         });
     }
 
@@ -1238,16 +1234,16 @@ void RecordAction::OpenNewMcapToRecord(uint64_t timestamp)
     }
     writer_ = std::make_unique<mcap::McapWriter>();
 
-    char time_buf[16];
+    char timeBuf[16];
     time_t sec = static_cast<time_t>(timestamp / 1000000000ULL);
     auto tm = ibmw::common::util::TimeT2TmLocal(sec);
-    snprintf(time_buf, sizeof(time_buf), "%04d%02d%02d_%02d%02d%02d", (tm.tm_year + TM_YEAR_BASE) % FOUR_DIGIT_LIMIT,
+    snprintf(timeBuf, sizeof(timeBuf), "%04d%02d%02d_%02d%02d%02d", (tm.tm_year + TM_YEAR_BASE) % FOUR_DIGIT_LIMIT,
              (tm.tm_mon + 1) % TWO_DIGIT_LIMIT, (tm.tm_mday) % TWO_DIGIT_LIMIT, (tm.tm_hour) % TWO_DIGIT_LIMIT,
              (tm.tm_min) % TWO_DIGIT_LIMIT, (tm.tm_sec) % TWO_DIGIT_LIMIT);
 
-    std::string cur_mcap_file_name = "ibmwbag_" + std::string(time_buf) + ".mcap";
+    std::string curMcapFileName = "ibmwbag_" + std::string(timeBuf) + ".mcap";
 
-    cur_mcap_file_path_ = (real_bag_path_ / cur_mcap_file_name).string();
+    cur_mcap_file_path_ = (real_bag_path_ / curMcapFileName).string();
 
     MW_INFO("Open new mcap file to record: {}", cur_mcap_file_path_);
 
@@ -1268,23 +1264,23 @@ void RecordAction::OpenNewMcapToRecord(uint64_t timestamp)
     }
     write_paused_ = false; // HasEnoughFreeSpace() leaves it set without min_free_space_m
 
-    std::unordered_map<std::string, mcap::SchemaId> schema_id_by_identity;
-    for (auto& [idx, mcap_info] : mcap_info_map_) {
-        const std::string schema_identity =
-            mcap_info.schema_name + '\0' + mcap_info.schema_format + '\0' + mcap_info.schema_hash;
-        auto schema_id_itr = schema_id_by_identity.find(schema_identity);
-        if (schema_id_itr == schema_id_by_identity.end()) {
-            mcap::Schema schema(mcap_info.schema_name, mcap_info.schema_format, mcap_info.schema_data);
+    std::unordered_map<std::string, mcap::SchemaId> schemaIdByIdentity;
+    for (auto& [idx, mcapInfo] : mcap_info_map_) {
+        const std::string schemaIdentity =
+            mcapInfo.schema_name + '\0' + mcapInfo.schema_format + '\0' + mcapInfo.schema_hash;
+        auto schemaIdItr = schemaIdByIdentity.find(schemaIdentity);
+        if (schemaIdItr == schemaIdByIdentity.end()) {
+            mcap::Schema schema(mcapInfo.schema_name, mcapInfo.schema_format, mcapInfo.schema_data);
             writer_->addSchema(schema);
-            schema_id_itr = schema_id_by_identity.emplace(schema_identity, schema.id).first;
+            schemaIdItr = schemaIdByIdentity.emplace(schemaIdentity, schema.id).first;
         }
 
-        mcap::Channel channel(mcap_info.transport_name, mcap_info.transport_format, schema_id_itr->second);
+        mcap::Channel channel(mcapInfo.transport_name, mcapInfo.transport_format, schemaIdItr->second);
         writer_->addChannel(channel);
         topic_runtime_map_[idx].transport_id = channel.id;
     }
 
-    metadata_.files.emplace_back(MetaData::FileMeta{.path = cur_mcap_file_name, .start_timestamp = timestamp});
+    metadata_.files.emplace_back(MetaData::FileMeta{.path = curMcapFileName, .start_timestamp = timestamp});
     // check and del record file
     if (options_.storage_policy.max_bag_num > 0 && metadata_.files.size() > options_.storage_policy.max_bag_num) {
         auto itr = metadata_.files.begin();
@@ -1303,12 +1299,12 @@ void RecordAction::OpenNewMcapToRecord(uint64_t timestamp)
 
     // write last msg in cache to mcap file
     writing_cached_messages_ = true;
-    for (auto& [topic_id, topic_runtime_info] : topic_runtime_map_) {
-        if (topic_runtime_info.cache_last_msg && topic_runtime_info.last_msg.buffer_view_ptr != nullptr) {
-            MW_DEBUG("Write last msg in cache to mcap file: topic id {}, {} bytes.", topic_id,
-                     topic_runtime_info.last_msg.buffer_view_ptr->BufferSize());
-            topic_runtime_info.last_msg.log_timestamp = timestamp;
-            AddRecordImpl(std::move(topic_runtime_info.last_msg));
+    for (auto& [topicId, topicRuntimeInfo] : topic_runtime_map_) {
+        if (topicRuntimeInfo.cache_last_msg && topicRuntimeInfo.last_msg.buffer_view_ptr != nullptr) {
+            MW_DEBUG("Write last msg in cache to mcap file: topic id {}, {} bytes.", topicId,
+                     topicRuntimeInfo.last_msg.buffer_view_ptr->BufferSize());
+            topicRuntimeInfo.last_msg.log_timestamp = timestamp;
+            AddRecordImpl(std::move(topicRuntimeInfo.last_msg));
         }
     }
     writing_cached_messages_ = false;
@@ -1338,28 +1334,28 @@ bool IsBagFolderName(const std::string& name)
 
 } // namespace
 
-void PruneBagFolders(const std::filesystem::path& parent, const std::filesystem::path& keep, uint32_t max_num)
+void PruneBagFolders(const std::filesystem::path& parent, const std::filesystem::path& keep, uint32_t maxNum)
 {
-    if (max_num == 0) {
+    if (maxNum == 0) {
         return;
     }
-    const auto keep_name = keep.filename().string();
-    size_t folder_num = 1; // `keep`
+    const auto keepName = keep.filename().string();
+    size_t folderNum = 1; // `keep`
     std::vector<std::string> older;
     std::error_code ec;
     for (std::filesystem::directory_iterator it(parent, ec), end; !ec && it != end; it.increment(ec)) {
         auto name = it->path().filename().string();
-        if (!IsBagFolderName(name) || name == keep_name) {
+        if (!IsBagFolderName(name) || name == keepName) {
             continue;
         }
         // A symbolic link is not a folder this recorder created: never removed.
-        std::error_code status_ec;
-        if (!std::filesystem::is_directory(it->symlink_status(status_ec)) || status_ec) {
+        std::error_code statusEc;
+        if (!std::filesystem::is_directory(it->symlink_status(statusEc)) || statusEc) {
             continue;
         }
-        ++folder_num;
+        ++folderNum;
         // A newer folder (another day started meanwhile) is never removed.
-        if (name < keep_name) {
+        if (name < keepName) {
             older.push_back(std::move(name));
         }
     }
@@ -1367,24 +1363,24 @@ void PruneBagFolders(const std::filesystem::path& parent, const std::filesystem:
         MW_WARN("Can not list bag folders in '{}': {}", parent.string(), ec.message());
         return;
     }
-    if (folder_num <= max_num) {
+    if (folderNum <= maxNum) {
         return;
     }
     // The names sort by their timestamp.
     std::sort(older.begin(), older.end());
-    const size_t remove_num = std::min(folder_num - max_num, older.size());
-    for (size_t i = 0; i < remove_num; ++i) {
+    const size_t removeNum = std::min(folderNum - maxNum, older.size());
+    for (size_t i = 0; i < removeNum; ++i) {
         const auto path = parent / older[i];
         std::filesystem::remove_all(path, ec);
         if (ec) {
             MW_WARN("Remove old bag folder '{}' failed: {}", path.string(), ec.message());
         } else {
-            MW_INFO("Removed old bag folder '{}' (max_folder_num {}).", path.string(), max_num);
+            MW_INFO("Removed old bag folder '{}' (max_folder_num {}).", path.string(), maxNum);
         }
     }
 }
 
-void PruneBagFiles(const std::filesystem::path& dir, std::deque<MetaData::FileMeta>& files, uint64_t max_bytes)
+void PruneBagFiles(const std::filesystem::path& dir, std::deque<MetaData::FileMeta>& files, uint64_t maxBytes)
 {
     std::vector<uint64_t> sizes;
     sizes.reserve(files.size());
@@ -1396,7 +1392,7 @@ void PruneBagFiles(const std::filesystem::path& dir, std::deque<MetaData::FileMe
         total += sizes.back();
     }
     size_t removed = 0;
-    while (total > max_bytes && files.size() - removed > 1) {
+    while (total > maxBytes && files.size() - removed > 1) {
         const auto path = dir / files[removed].path;
         std::error_code ec;
         std::filesystem::remove(path, ec);

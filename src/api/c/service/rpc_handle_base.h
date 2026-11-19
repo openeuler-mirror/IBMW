@@ -51,7 +51,7 @@ typedef ibmw_function_service_result_ops_t ibmw_function_client_callback_ops_t;
  * @note
  * Signature:
  * void (*)(
- *     const ibmw_service_context_base_t* ctx_ptr,
+ *     const ibmw_service_context_base_t* ctxPtr,
  *     const void* req,
  *     void* rsp,
  *     ibmw_function_base_t* callback)
@@ -61,7 +61,7 @@ typedef ibmw_function_service_result_ops_t ibmw_function_client_callback_ops_t;
  * Input 4: Rpc result callback, which ops type is 'ibmw_function_service_callback_ops_t'
  */
 typedef struct {
-    void (*invoker)(void* object, const ibmw_service_context_base_t* ctx_ptr, const void* req, void* rsp,
+    void (*invoker)(void* object, const ibmw_service_context_base_t* ctxPtr, const void* req, void* rsp,
                     ibmw_function_base_t* callback);
     void (*relocator)(void* from, void* to);
     void (*destroyer)(void* object);
@@ -90,9 +90,9 @@ typedef struct {
      * Input 6: Service_func
      * Output: Registration result
      */
-    bool (*register_service_func)(void* ctx, ibmw_string_view_t func_name, const void* custom_type_support_ptr,
-                                  const ibmw_type_support_base_t* req_type_support,
-                                  const ibmw_type_support_base_t* rsp_type_support, ibmw_function_base_t* service_func);
+    bool (*register_service_func)(void* ctx, ibmw_string_view_t funcName, const void* customTypeSupportPtr,
+                                  const ibmw_type_support_base_t* reqTypeSupport,
+                                  const ibmw_type_support_base_t* rspTypeSupport, ibmw_function_base_t* serviceFunc);
 
     /**
      * @brief Function to register rpc client function
@@ -104,9 +104,9 @@ typedef struct {
      * Input 5: Rsp type support
      * Output: Registration result
      */
-    bool (*register_client_func)(void* ctx, ibmw_string_view_t func_name, const void* custom_type_support_ptr,
-                                 const ibmw_type_support_base_t* req_type_support,
-                                 const ibmw_type_support_base_t* rsp_type_support);
+    bool (*register_client_func)(void* ctx, ibmw_string_view_t funcName, const void* customTypeSupportPtr,
+                                 const ibmw_type_support_base_t* reqTypeSupport,
+                                 const ibmw_type_support_base_t* rspTypeSupport);
 
     /**
      * @brief Function to invoke rpc
@@ -118,8 +118,8 @@ typedef struct {
      * Input 5: Pointer to rsp
      * Input 6: Rpc Invoke callback, which ops type is 'ibmw_function_client_callback_ops_t'
      */
-    void (*call)(void* ctx, ibmw_string_view_t func_name, const ibmw_service_context_base_t* ctx_ptr,
-                 const void* req_ptr, void* rsp_ptr, ibmw_function_base_t* callback);
+    void (*call)(void* ctx, ibmw_string_view_t funcName, const ibmw_service_context_base_t* ctxPtr, const void* reqPtr,
+                 void* rspPtr, ibmw_function_base_t* callback);
 
     /**
      * @brief Function to merge server context to client context
@@ -128,8 +128,8 @@ typedef struct {
      * Input 2: Rpc server context
      * Input 3: Rpc client context, for output
      */
-    void (*merge_server_context_to_client_context)(void* ctx, const ibmw_service_context_base_t* server_ctx_ptr,
-                                                   const ibmw_service_context_base_t* client_ctx_ptr);
+    void (*merge_server_context_to_client_context)(void* ctx, const ibmw_service_context_base_t* serverCtxPtr,
+                                                   const ibmw_service_context_base_t* clientCtxPtr);
 
     /// Implement pointer
     void* ctx;

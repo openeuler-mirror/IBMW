@@ -50,12 +50,12 @@ private:
 };
 
 inline std::shared_ptr<Context> GetCurrentContext(
-    const ibmw::common::util::SourceLocation& call_loc = ibmw::common::util::SourceLocation::current())
+    const ibmw::common::util::SourceLocation& callLoc = ibmw::common::util::SourceLocation::current())
 {
-    const std::shared_ptr ctx_ptr = g_thread_ctx.ctx_ptr.lock();
+    const std::shared_ptr ctxPtr = g_thread_ctx.ctx_ptr.lock();
 
-    MW_ASSERT_LOC(call_loc, ctx_ptr != nullptr, "Broken context !");
-    return ctx_ptr;
+    MW_ASSERT_LOC(callLoc, ctxPtr != nullptr, "Broken context !");
+    return ctxPtr;
 }
 
 } // namespace ibmw::context::details

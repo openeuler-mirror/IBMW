@@ -58,15 +58,15 @@ const Table* EmptyTable()
 TEST(ContextTest, LogReportsCallerFunction)
 {
     static RecordedLog recorded;
-    static const ibmw_logger_base_t logger{
-        .struct_size = sizeof(ibmw_logger_base_t),
-        .get_log_level = [](void*) { return IBMW_LOG_LEVEL_INFO; },
-        .log =
-            [](void*, ibmw_log_level_t lvl, uint32_t, const char*, const char* function_name, const char* log_data,
-               size_t log_data_size) {
-                recorded = {static_cast<uint32_t>(lvl), function_name, std::string(log_data, log_data_size)};
-            },
-        .ctx = nullptr};
+    static const ibmw_logger_base_t logger{.struct_size = sizeof(ibmw_logger_base_t),
+                                           .get_log_level = [](void*) { return IBMW_LOG_LEVEL_INFO; },
+                                           .log =
+                                               [](void*, ibmw_log_level_t lvl, uint32_t, const char*,
+                                                  const char* functionName, const char* logData, size_t logDataSize) {
+                                                   recorded = {static_cast<uint32_t>(lvl), functionName,
+                                                               std::string(logData, logDataSize)};
+                                               },
+                                           .ctx = nullptr};
     // Only the logger is used; other sub-handles just need complete empty tables.
     ibmw_core_base_t base{};
     base.abi_version = IBMW_CORE_ABI_VERSION;

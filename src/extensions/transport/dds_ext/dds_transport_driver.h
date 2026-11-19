@@ -148,24 +148,24 @@ public:
     };
 
 public:
-    explicit DdsTransportDriver(DdsBus& dds_bus);
+    explicit DdsTransportDriver(DdsBus& ddsBus);
     ~DdsTransportDriver() override = default;
 
     std::string_view Name() const noexcept override { return "dds"; }
     IBMW_DECLARE_DRIVER_SLOT("ibmw.transport.dds")
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
 
     std::list<std::pair<std::string, std::string>> GenInitializationReport() const noexcept override;
 
-    bool RegisterSendType(const runtime::core::transport::SendTypeWrapper& send_type_wrapper) noexcept override;
-    bool OnMessage(const runtime::core::transport::MessageHandlerWrapper& message_handler) noexcept override;
-    void Send(runtime::core::transport::MessageFrame& msg_wrapper) noexcept override;
+    bool RegisterSendType(const runtime::core::transport::SendTypeWrapper& sendTypeWrapper) noexcept override;
+    bool OnMessage(const runtime::core::transport::MessageHandlerWrapper& messageHandler) noexcept override;
+    void Send(runtime::core::transport::MessageFrame& msgWrapper) noexcept override;
 #ifdef IBMW_ENABLE_COMM_TRACE
     const runtime::core::transport::internal::OverlayDescriptorV1& Descriptor() const noexcept override;
-    void SendObserved(runtime::core::transport::MessageFrame& msg_wrapper,
+    void SendObserved(runtime::core::transport::MessageFrame& msgWrapper,
                       const runtime::core::transport::internal::PublishEnvelopeV1& envelope) noexcept override;
 #endif
 
@@ -180,9 +180,9 @@ public:
     bool WaitForSerializedAcknowledgments(std::chrono::milliseconds timeout) noexcept;
 
     runtime::core::transport::QosDescriptor PublisherQos(std::string_view topic,
-                                                         std::string_view msg_type) const noexcept;
+                                                         std::string_view msgType) const noexcept;
     runtime::core::transport::QosDescriptor SubscriberQos(std::string_view topic,
-                                                          std::string_view msg_type) const noexcept;
+                                                          std::string_view msgType) const noexcept;
 
     // ----- Phase 7 §7.3 §K-3.6: user-level zero-copy loan fast lane -----
     //
@@ -199,9 +199,9 @@ public:
     // PlainCdr serialized form, so the user-visible payload region begins at
     // chunk + 4. Requests larger than this are rejected (FastDDS loan_sample
     // takes no size parameter; chunk size is fixed by the type).
-    bool LoanSample(const runtime::core::transport::TransportInfo& info, size_t requested_size,
+    bool LoanSample(const runtime::core::transport::TransportInfo& info, size_t requestedSize,
                     runtime::core::transport::LoanMode mode, const ibmw::transport::Context* ctx,
-                    runtime::core::transport::LoanedSampleHandle& out_handle) noexcept override;
+                    runtime::core::transport::LoanedSampleHandle& outHandle) noexcept override;
     void PublishLoaned(runtime::core::transport::LoanedSampleHandle& handle) noexcept override;
     void ReleaseLoaned(runtime::core::transport::LoanedSampleHandle& handle) noexcept override;
 
@@ -210,16 +210,16 @@ public:
     void RegisterGetExecutorFunc(GetExecutorFunc func) { get_executor_func_ = std::move(func); }
 
     // Zero-copy API helpers
-    bool IsPlainType(const std::string& dds_topic_name) const;
-    bool CanLoanMessages(const std::string& dds_topic_name) const;
-    eprosima::fastdds::dds::DataWriter* GetDataWriter(const std::string& dds_topic_name);
+    bool IsPlainType(const std::string& ddsTopicName) const;
+    bool CanLoanMessages(const std::string& ddsTopicName) const;
+    eprosima::fastdds::dds::DataWriter* GetDataWriter(const std::string& ddsTopicName);
     // Returns -1 if the topic is unknown or the DDS status query fails.
-    int GetPublicationMatchedCount(const std::string& dds_topic_name) const;
+    int GetPublicationMatchedCount(const std::string& ddsTopicName) const;
     // Queries the actual registered reader; returns -1 after retirement or on failure.
-    int GetSubscriptionMatchedCount(const std::string& dds_topic_name) const;
-    const ZeroCopyStats* GetZeroCopyStats(const std::string& dds_topic_name) const;
-    void UpdateStats(const std::string& dds_topic_name, bool is_zero_copy);
-    const ZeroCopyConfig& GetZeroCopyConfig(const std::string& dds_topic_name) const;
+    int GetSubscriptionMatchedCount(const std::string& ddsTopicName) const;
+    const ZeroCopyStats* GetZeroCopyStats(const std::string& ddsTopicName) const;
+    void UpdateStats(const std::string& ddsTopicName, bool isZeroCopy);
+    const ZeroCopyConfig& GetZeroCopyConfig(const std::string& ddsTopicName) const;
     const ZeroCopyConfigBus& GetConfigBus() const { return zero_copy_config_mgr_; }
     const Options& GetOptions() const { return options_; }
 
@@ -229,16 +229,16 @@ private:
     // DDS data reader listener
     class DdsDataReaderListener : public eprosima::fastdds::dds::DataReaderListener {
     public:
-        DdsDataReaderListener(std::shared_ptr<runtime::core::transport::MessageHandlerTool> message_handler_tool,
-                              const runtime::core::transport::MessageHandlerWrapper& message_handler,
-                              std::string dds_topic_name, bool is_plain, ibmw::executor::ExecutorHandle executor,
-                              LoanMode loan_mode)
-            : message_handler_tool_(std::move(message_handler_tool)),
-              message_handler_(message_handler),
-              dds_topic_name_(std::move(dds_topic_name)),
-              is_plain_(is_plain),
+        DdsDataReaderListener(std::shared_ptr<runtime::core::transport::MessageHandlerTool> messageHandlerTool,
+                              const runtime::core::transport::MessageHandlerWrapper& messageHandler,
+                              std::string ddsTopicName, bool isPlain, ibmw::executor::ExecutorHandle executor,
+                              LoanMode loanMode)
+            : message_handler_tool_(std::move(messageHandlerTool)),
+              message_handler_(messageHandler),
+              dds_topic_name_(std::move(ddsTopicName)),
+              is_plain_(isPlain),
               executor_(executor),
-              loan_mode_(loan_mode)
+              loan_mode_(loanMode)
         {}
 
         void on_data_available(eprosima::fastdds::dds::DataReader* reader) override;
@@ -298,11 +298,11 @@ private:
         static void IncrementAsyncPending(const std::shared_ptr<AsyncCallbackState>& state,
                                           const std::shared_ptr<DdsLoanedAsyncProfileStats>& stats);
         static void LogAsyncProfileSnapshot(const std::shared_ptr<DdsLoanedAsyncProfileStats>& stats,
-                                            std::string_view reason, uint64_t pending_current);
+                                            std::string_view reason, uint64_t pendingCurrent);
         static bool IsReaderStatusProfileEnabled() noexcept;
         static bool IsNonPlainProfileEnabled() noexcept;
         static void LogNonPlainProfileSnapshot(const std::shared_ptr<NonPlainProfileStats>& stats,
-                                               std::string_view reason, uint64_t pending_current);
+                                               std::string_view reason, uint64_t pendingCurrent);
 
         std::shared_ptr<runtime::core::transport::MessageHandlerTool> message_handler_tool_;
         const runtime::core::transport::MessageHandlerWrapper& message_handler_;
@@ -364,33 +364,33 @@ private:
     };
 
 private:
-    std::string GetDdsTopicName(const std::string& ibmw_topic, const std::string& msg_type) const;
+    std::string GetDdsTopicName(const std::string& ibmwTopic, const std::string& msgType) const;
 
-    eprosima::fastdds::dds::DataWriterQos GetWriterQos(const std::string& topic_name,
-                                                       const std::string& dds_topic_name) const;
-    eprosima::fastdds::dds::DataReaderQos GetReaderQos(const std::string& topic_name,
-                                                       const std::string& dds_topic_name) const;
+    eprosima::fastdds::dds::DataWriterQos GetWriterQos(const std::string& topicName,
+                                                       const std::string& ddsTopicName) const;
+    eprosima::fastdds::dds::DataReaderQos GetReaderQos(const std::string& topicName,
+                                                       const std::string& ddsTopicName) const;
 
-    void SendPlainType(runtime::core::transport::MessageFrame& msg_wrapper, PublisherInfo& pub_info,
-                       const std::string& dds_topic_name);
-    void SendNonPlainType(runtime::core::transport::MessageFrame& msg_wrapper, PublisherInfo& pub_info,
-                          const std::string& dds_topic_name
+    void SendPlainType(runtime::core::transport::MessageFrame& msgWrapper, PublisherInfo& pubInfo,
+                       const std::string& ddsTopicName);
+    void SendNonPlainType(runtime::core::transport::MessageFrame& msgWrapper, PublisherInfo& pubInfo,
+                          const std::string& ddsTopicName
 #ifdef IBMW_ENABLE_COMM_TRACE
                           ,
                           const runtime::core::transport::internal::PublishEnvelopeV1* envelope
 #endif
     );
 #ifdef IBMW_ENABLE_COMM_TRACE
-    void SendImpl(runtime::core::transport::MessageFrame& msg_wrapper,
+    void SendImpl(runtime::core::transport::MessageFrame& msgWrapper,
                   const runtime::core::transport::internal::PublishEnvelopeV1* envelope) noexcept;
 #endif
 
-    std::pair<ibmw::executor::ExecutorHandle, LoanMode> GetExecutorAndLoanMode(const std::string& topic_name) const;
+    std::pair<ibmw::executor::ExecutorHandle, LoanMode> GetExecutorAndLoanMode(const std::string& topicName) const;
 
-    static bool IsRos2DdsType(const std::string& dds_type_name);
+    static bool IsRos2DdsType(const std::string& ddsTypeName);
     static bool IsPublishProfileEnabled() noexcept;
     static void LogPublishProfileSnapshot(const std::shared_ptr<PublishProfileStats>& stats, std::string_view reason,
-                                          std::string_view dds_topic_name);
+                                          std::string_view ddsTopicName);
 
 private:
     DdsBus& dds_bus_;

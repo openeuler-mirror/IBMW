@@ -190,20 +190,20 @@ public:
     }
 
     // Maps a connection segment and sends it with the Welcome.
-    bool SendWelcome(bool seal_conn = true)
+    bool SendWelcome(bool sealConn = true)
     {
         size_t size = ConnSegmentSize(dslots, rslots);
-        UniqueFd conn_fd;
-        if (seal_conn) {
+        UniqueFd connFd;
+        if (sealConn) {
             auto seg = CreateSegment("raw_conn", size, false, true);
             if (!seg) {
                 return false;
             }
             conn_ = std::move(seg.value().map);
-            conn_fd = std::move(seg.value().fd);
+            connFd = std::move(seg.value().fd);
         } else {
-            conn_fd = UnsealedMemfd(size);
-            void* p = ::mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, conn_fd.Get(), 0);
+            connFd = UnsealedMemfd(size);
+            void* p = ::mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, connFd.Get(), 0);
             if (p == MAP_FAILED) {
                 return false;
             }
@@ -223,7 +223,7 @@ public:
         wm.delivery_slots = dslots;
         wm.return_slots = rslots;
         wm.segment_size = size;
-        int fd = conn_fd.Get();
+        int fd = connFd.Get();
         return SendMessage(sock_.Get(), &wm, sizeof(wm), &fd, 1);
     }
 
@@ -237,12 +237,12 @@ public:
     }
 
     // Accepts one subscriber, answers its Hello and announces segment 0.
-    bool Handshake(bool seal_conn = true)
+    bool Handshake(bool sealConn = true)
     {
-        if (!AcceptHello() || !SendWelcome(seal_conn)) {
+        if (!AcceptHello() || !SendWelcome(sealConn)) {
             return false;
         }
-        if (!seal_conn) {
+        if (!sealConn) {
             return true;
         }
         std::vector<uint8_t> buf;
@@ -531,7 +531,7 @@ TEST(ShmRegressionTest, SubscriberRejectsUnsealedConnSegment)
     RawPublisher raw;
     ASSERT_TRUE(raw.Listen(url));
     Subscriber sub(url, SubscriberOptions{4, QueueFullPolicy::kDiscardOldest, 4});
-    ASSERT_TRUE(raw.Handshake(/*seal_conn=*/false));
+    ASSERT_TRUE(raw.Handshake(/*sealConn=*/false));
     EXPECT_TRUE(raw.Closed());
     EXPECT_EQ(sub.Stats().connections, 0u);
 }
@@ -564,7 +564,7 @@ TEST(ShmRegressionTest, LosslessReturnRingNeverOverflows)
         });
     }
     uint64_t taken = 0;
-    auto take_for = [&](std::chrono::milliseconds d) {
+    auto takeFor = [&](std::chrono::milliseconds d) {
         auto end = std::chrono::steady_clock::now() + d;
         while (std::chrono::steady_clock::now() < end) {
             if (auto t = sub.Take()) {
@@ -573,13 +573,13 @@ TEST(ShmRegressionTest, LosslessReturnRingNeverOverflows)
             }
         }
     };
-    take_for(1500ms);
+    takeFor(1500ms);
     stop = true;
-    take_for(200ms); // lets blocked producers finish
+    takeFor(200ms); // lets blocked producers finish
     for (auto& t : producers) {
         t.join();
     }
-    take_for(50ms);
+    takeFor(50ms);
     EXPECT_EQ(taken, published.load());
     EXPECT_EQ(sub.Stats().return_ring_full, 0u);
     EXPECT_EQ(pub.Stats().bad_returns, 0u);
@@ -934,9 +934,9 @@ TEST(ShmRegressionTest, ConflictingInitIsRejected)
     auto r = Runtime::Init(other);
     ASSERT_FALSE(r.ok());
     EXPECT_EQ(r.error(), Error::kAlreadyInitialized);
-    RuntimeOptions other_root;
-    other_root.root_dir = "/nonexistent_rg19";
-    EXPECT_EQ(Runtime::Init(other_root).error(), Error::kAlreadyInitialized);
+    RuntimeOptions otherRoot;
+    otherRoot.root_dir = "/nonexistent_rg19";
+    EXPECT_EQ(Runtime::Init(otherRoot).error(), Error::kAlreadyInitialized);
     RuntimeOptions invalid;
     invalid.domain = "a/b";
     EXPECT_EQ(Runtime::Init(invalid).error(), Error::kInvalidArg);
@@ -1233,26 +1233,26 @@ TEST(ShmRegressionTest, ServiceDirectoryLengthIsChecked)
 {
     const size_t fixed = std::string("/ibmw_shm.").size() + Euid().size() + 2; // + ".d"
     ASSERT_LT(test::TestRoot().size() + fixed + 2, 63u);
-    auto root_for = [&](size_t dir_len) {
+    auto rootFor = [&](size_t dirLen) {
         std::string root = test::TestRoot() + "/";
-        root.append(dir_len - fixed - root.size(), 'r');
+        root.append(dirLen - fixed - root.size(), 'r');
         ::mkdir(root.c_str(), 0700);
         return root;
     };
-    const std::string ok_root = root_for(63);
-    const std::string long_root = root_for(64);
-    auto r = Probe({UniqueUrl("rg27")}, {"IBMW_SHM_ROOT=" + ok_root, "IBMW_SHM_DOMAIN=d"});
+    const std::string okRoot = rootFor(63);
+    const std::string longRoot = rootFor(64);
+    auto r = Probe({UniqueUrl("rg27")}, {"IBMW_SHM_ROOT=" + okRoot, "IBMW_SHM_DOMAIN=d"});
     EXPECT_EQ(r.dir.size(), 63u);
     EXPECT_EQ(r.pub, "ok");
     EXPECT_EQ(r.sub, "ok");
-    r = Probe({UniqueUrl("rg27")}, {"IBMW_SHM_ROOT=" + long_root, "IBMW_SHM_DOMAIN=d"});
+    r = Probe({UniqueUrl("rg27")}, {"IBMW_SHM_ROOT=" + longRoot, "IBMW_SHM_DOMAIN=d"});
     EXPECT_EQ(r.pub, "invalid_arg");
     EXPECT_EQ(r.sub, "invalid_arg");
-    r = Probe({UniqueUrl("rg27"), "d", long_root}, {});
+    r = Probe({UniqueUrl("rg27"), "d", longRoot}, {});
     EXPECT_EQ(r.init, "invalid_arg");
     // A publisher with an unusable runtime must not exist half-way.
     struct stat st {};
-    EXPECT_NE(::stat((long_root + "/ibmw_shm." + Euid() + ".d").c_str(), &st), 0);
+    EXPECT_NE(::stat((longRoot + "/ibmw_shm." + Euid() + ".d").c_str(), &st), 0);
 }
 
 // RG-28 (third review, M14) Root, domain and group follow one rule: explicit option,
@@ -1260,14 +1260,14 @@ TEST(ShmRegressionTest, ServiceDirectoryLengthIsChecked)
 TEST(ShmRegressionTest, OptionThenEnvironmentThenDefault)
 {
     const std::string root = test::TestRoot();
-    const std::string opt_root = root + "/rg28";
-    ::mkdir(opt_root.c_str(), 0700);
+    const std::string optRoot = root + "/rg28";
+    ::mkdir(optRoot.c_str(), 0700);
     auto url = UniqueUrl("rg28");
-    auto r = Probe({url, "optdom", opt_root}, {"IBMW_SHM_DOMAIN=envdom"});
+    auto r = Probe({url, "optdom", optRoot}, {"IBMW_SHM_DOMAIN=envdom"});
     EXPECT_EQ(r.init, "ok");
-    EXPECT_EQ(r.dir, opt_root + "/ibmw_shm." + Euid() + ".optdom");
-    r = Probe({url, "-", opt_root}, {"IBMW_SHM_DOMAIN=envdom"});
-    EXPECT_EQ(r.dir, opt_root + "/ibmw_shm." + Euid() + ".envdom");
+    EXPECT_EQ(r.dir, optRoot + "/ibmw_shm." + Euid() + ".optdom");
+    r = Probe({url, "-", optRoot}, {"IBMW_SHM_DOMAIN=envdom"});
+    EXPECT_EQ(r.dir, optRoot + "/ibmw_shm." + Euid() + ".envdom");
     r = Probe({url}, {"IBMW_SHM_DOMAIN=envdom"});
     EXPECT_EQ(r.dir, root + "/ibmw_shm." + Euid() + ".envdom");
     r = Probe({url}, {"IBMW_SHM_DOMAIN="});
@@ -1700,20 +1700,20 @@ TEST(ShmRegressionTest, CrossUidGroupMode)
         return std::vector<std::string>{"IBMW_SHM_ROOT=" + root, "IBMW_SHM_DOMAIN=" + domain,
                                         "IBMW_SHM_GROUP=" + group};
     };
-    const bool peer_groups = PeerGroupsSupported();
-    RecordProperty("so_peergroups", peer_groups ? "yes" : "no");
-    const std::vector<std::string> as_pub{"as", "4201", group, "-"};
+    const bool peerGroups = PeerGroupsSupported();
+    RecordProperty("so_peergroups", peerGroups ? "yes" : "no");
+    const std::vector<std::string> asPub{"as", "4201", group, "-"};
     // Without SO_PEERGROUPS membership must be the effective gid (docs, 3.7).
-    const std::vector<std::string> as_sub = peer_groups ? std::vector<std::string>{"as", "4202", "4302", group}
-                                                        : std::vector<std::string>{"as", "4202", group, "-"};
-    const std::vector<std::string> as_other{"as", "4203", "4303", "-"};
+    const std::vector<std::string> asSub = peerGroups ? std::vector<std::string>{"as", "4202", "4302", group}
+                                                      : std::vector<std::string>{"as", "4202", group, "-"};
+    const std::vector<std::string> asOther{"as", "4203", "4303", "-"};
     auto args = [](std::vector<std::string> as, const std::vector<std::string>& rest) {
         as.insert(as.end(), rest.begin(), rest.end());
         return as;
     };
 
     const auto url = UniqueUrl("rg39");
-    auto pub = test::SpawnPeer(args(as_pub, {"pub", url, "10", "1", "64"}), env("dom"));
+    auto pub = test::SpawnPeer(args(asPub, {"pub", url, "10", "1", "64"}), env("dom"));
     struct Reap {
         test::Peer& p;
         ~Reap()
@@ -1747,11 +1747,11 @@ TEST(ShmRegressionTest, CrossUidGroupMode)
     EXPECT_EQ(st.st_gid, kGroup);
 
     // Not in the group: the runtime refuses the directory.
-    auto r = Probe({UniqueUrl("rg39")}, env("dom"), as_other);
+    auto r = Probe({UniqueUrl("rg39")}, env("dom"), asOther);
     EXPECT_EQ(r.pub, "permission");
     EXPECT_EQ(r.sub, "permission");
 
-    auto sub = test::SpawnPeer(args(as_sub, {"sub", url, "10", "1", "64"}), env("dom"));
+    auto sub = test::SpawnPeer(args(asSub, {"sub", url, "10", "1", "64"}), env("dom"));
     ASSERT_EQ(test::ReadLine(sub), "ready");
     EXPECT_EQ(test::ReadLine(pub), "done 10");
     EXPECT_EQ(test::ReadLine(sub), "done 10");
@@ -1770,7 +1770,7 @@ TEST(ShmRegressionTest, CrossUidGroupMode)
         ASSERT_EQ(::mkdir(d.c_str(), 0700), 0);
         ASSERT_EQ(::chown(d.c_str(), 4201, f.gid), 0);
         ASSERT_EQ(::chmod(d.c_str(), f.mode), 0);
-        r = Probe({UniqueUrl("rg39")}, env(f.domain), as_sub);
+        r = Probe({UniqueUrl("rg39")}, env(f.domain), asSub);
         EXPECT_EQ(r.pub, "permission") << f.domain;
         EXPECT_EQ(r.sub, "permission") << f.domain;
     }
@@ -1879,11 +1879,11 @@ TEST(ShmRegressionTest, SegmentsMapWithoutFstat)
     }
     EXPECT_EQ(sub.Stats().connections, 1u);
 
-    auto raw_url = UniqueUrl("rg43");
+    auto rawUrl = UniqueUrl("rg43");
     RawPublisher raw;
-    ASSERT_TRUE(raw.Listen(raw_url));
-    Subscriber strict(raw_url, SubscriberOptions{4, QueueFullPolicy::kDiscardOldest, 4});
-    ASSERT_TRUE(raw.Handshake(/*seal_conn=*/false));
+    ASSERT_TRUE(raw.Listen(rawUrl));
+    Subscriber strict(rawUrl, SubscriberOptions{4, QueueFullPolicy::kDiscardOldest, 4});
+    ASSERT_TRUE(raw.Handshake(/*sealConn=*/false));
     EXPECT_TRUE(raw.Closed());
     EXPECT_EQ(strict.Stats().connections, 0u);
 }
@@ -1901,8 +1901,8 @@ TEST(ShmRegressionTest, DiagnosticsAreRateLimited)
         return n;
     };
     // Start right after a second boundary, so the burst stays in one window.
-    const uint64_t start_s = NowNs() / 1'000'000'000;
-    while (NowNs() / 1'000'000'000 == start_s) {
+    const uint64_t startS = NowNs() / 1'000'000'000;
+    while (NowNs() / 1'000'000'000 == startS) {
         std::this_thread::sleep_for(1ms);
     }
     std::string out = CaptureStderr([] {

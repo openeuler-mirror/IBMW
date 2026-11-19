@@ -37,13 +37,13 @@ public:
 
     ~ZeroCopyMonitor() { Stop(); }
 
-    void Start(uint32_t interval_sec)
+    void Start(uint32_t intervalSec)
     {
         if (running_.load()) {
             return;
         }
 
-        interval_sec_ = interval_sec;
+        interval_sec_ = intervalSec;
         running_.store(true);
 
         monitor_thread_ = std::thread([this]() { MonitorLoop(); });

@@ -76,7 +76,7 @@ struct PendingCall {
 
 } // namespace
 
-CallResult ExecuteCall(CallOptions options, CallTypes types, std::string_view text, std::string_view diagnostic_name)
+CallResult ExecuteCall(CallOptions options, CallTypes types, std::string_view text, std::string_view diagnosticName)
 {
     auto pending = std::make_shared<PendingCall>();
     pending->request = types.request.CreateSharedPtr();
@@ -144,9 +144,9 @@ CallResult ExecuteCall(CallOptions options, CallTypes types, std::string_view te
                 "The selected RPC extension lacks client readiness support; rebuild the extension with this CLI.");
         }
         std::cerr << "Waiting for client readiness via " << options.backend << '\n';
-        const auto ready_deadline = std::chrono::steady_clock::now() + options.discovery_timeout;
+        const auto readyDeadline = std::chrono::steady_clock::now() + options.discovery_timeout;
         while (!call_signal && !readiness->IsClientReady("ibmw-service-call", types.function)) {
-            if (std::chrono::steady_clock::now() >= ready_deadline) {
+            if (std::chrono::steady_clock::now() >= readyDeadline) {
                 throw std::runtime_error("Client readiness timed out; no request was sent.");
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -156,7 +156,7 @@ CallResult ExecuteCall(CallOptions options, CallTypes types, std::string_view te
         const auto interrupted = call_signal;
         engine.Shutdown();
         running.get();
-        std::cerr << diagnostic_name << ": interrupted before sending; no request was sent.\n";
+        std::cerr << diagnosticName << ": interrupted before sending; no request was sent.\n";
         return {128 + interrupted, {}};
     }
     auto result = pending->result.get_future();
@@ -179,12 +179,12 @@ CallResult ExecuteCall(CallOptions options, CallTypes types, std::string_view te
     engine.Shutdown();
     running.get();
     if (interrupted) {
-        std::cerr << diagnostic_name << ": interrupted; the request may already have executed.\n";
+        std::cerr << diagnosticName << ": interrupted; the request may already have executed.\n";
         return {128 + interrupted, {}};
     }
     const auto status = result.get();
     if (!status.OK()) {
-        std::cerr << diagnostic_name << ": " << status.ToString() << '\n';
+        std::cerr << diagnosticName << ": " << status.ToString() << '\n';
         return {1, {}};
     }
     const auto response = types.response.SimpleSerialize("json", pending->response.get());

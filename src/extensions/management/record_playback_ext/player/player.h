@@ -46,7 +46,7 @@ struct PlayerOptions {
 
 class PlayerControl {
 public:
-    explicit PlayerControl(bool start_paused) : paused_(start_paused) {}
+    explicit PlayerControl(bool startPaused) : paused_(startPaused) {}
 
     void TogglePause();
     void Stop();
@@ -73,15 +73,15 @@ public:
     using TranscodeCallback = std::function<ibmw::transport::SerializedMessage(
         const TopicAdvertisement& advertisement, const ibmw::transport::SerializedMessage& message)>;
 
-    BagPlayer(const BagReader& reader, PlayerOptions options, PlayerControl& control, EventCallback event_callback = {},
-              PlayerPublisherSupportCallback player_publisher_support_callback = {},
-              PlayerPublishCallback player_publish_callback = {},
-              RouteCompatibilityCallback route_compatibility_callback = {}, TranscodeCallback transcode_callback = {});
+    BagPlayer(const BagReader& reader, PlayerOptions options, PlayerControl& control, EventCallback eventCallback = {},
+              PlayerPublisherSupportCallback playerPublisherSupportCallback = {},
+              PlayerPublishCallback playerPublishCallback = {},
+              RouteCompatibilityCallback routeCompatibilityCallback = {}, TranscodeCallback transcodeCallback = {});
 
     uint64_t Play();
 
 private:
-    uint64_t PlayOnce(uint64_t loop_index);
+    uint64_t PlayOnce(uint64_t loopIndex);
 
     const BagReader& reader_;
     PlayerOptions options_;

@@ -29,7 +29,7 @@ struct Record {
 };
 bool ReadSelfStartTicks(uint64_t* ticks);
 std::string Json(const std::string& value);
-bool WriteArtifact(std::ostream& out, const std::vector<Record>& rs, const std::string& run_id, const std::string& lane,
-                   const std::string& role, const std::string& sink_id, uint64_t pid, uint64_t ticks,
+bool WriteArtifact(std::ostream& out, const std::vector<Record>& rs, const std::string& runId, const std::string& lane,
+                   const std::string& role, const std::string& sinkId, uint64_t pid, uint64_t ticks,
                    const std::string& topic, bool complete);
 } // namespace ibmw::topology

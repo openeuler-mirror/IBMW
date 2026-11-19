@@ -30,7 +30,7 @@ namespace ibmw::runtime::core::topic_io {
 // Discovery's domain is authoritative; relative connection paths are resolved
 // against the optional configuration file. No business modules are loaded.
 YAML::Node SubscriptionRuntimeConfig(ibmw::discovery::DiscoveryOptions& source,
-                                     const std::filesystem::path& config_file);
+                                     const std::filesystem::path& configFile);
 
 class TopicSubscription final {
 public:

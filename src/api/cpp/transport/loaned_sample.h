@@ -153,12 +153,12 @@ public:
     /// type on the given publisher. Returns an empty wrapper on failure
     /// (no driver supports the loan, dispatcher not Started, etc.).
     /// Wire-format mode defaults to kPodOnly (raw payload).
-    static LoanedSample Borrow(SenderRef sender, std::string_view msg_type, LoanMode mode = kLoanModePodOnly) noexcept
+    static LoanedSample Borrow(SenderRef sender, std::string_view msgType, LoanMode mode = kLoanModePodOnly) noexcept
     {
         if (!sender) {
             return {};
         }
-        auto handle = sender.Loan(msg_type, sizeof(T), mode);
+        auto handle = sender.Loan(msgType, sizeof(T), mode);
         if (handle.user_payload_ptr == nullptr) {
             return {};
         }
@@ -173,13 +173,13 @@ public:
     /// Named distinctly from Borrow() to avoid overload ambiguity when
     /// callers pass an integer literal that LoanMode (uint8_t) could
     /// also accept.
-    static LoanedSample BorrowBytes(SenderRef sender, std::string_view msg_type, size_t bytes,
+    static LoanedSample BorrowBytes(SenderRef sender, std::string_view msgType, size_t bytes,
                                     LoanMode mode = kLoanModePodOnly) noexcept
     {
         if (!sender || bytes < sizeof(T)) {
             return {};
         }
-        auto handle = sender.Loan(msg_type, bytes, mode);
+        auto handle = sender.Loan(msgType, bytes, mode);
         if (handle.user_payload_ptr == nullptr) {
             return {};
         }

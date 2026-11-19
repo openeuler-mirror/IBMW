@@ -67,7 +67,7 @@ TEST_F(RuntimeGraphAgentTest, ServesRequestsAndStopsTapAfterIdleTimeout)
     agent.SetStartTapHandler([](const TopicAdvertisement&) {
         return TapSessionDescriptor{.session_id = "test-session", .stream_socket = "/unused"};
     });
-    agent.SetStopTapHandler([](std::string_view session_id) { return session_id == "test-session"; });
+    agent.SetStopTapHandler([](std::string_view sessionId) { return sessionId == "test-session"; });
     agent.Initialize();
     agent.Start();
     RuntimeGraphAgentClient client(agent.Registration().control_socket);
@@ -107,14 +107,14 @@ TEST_F(RuntimeGraphAgentTest, IncompleteRequestTimesOutWithoutStoppingService)
     std::memcpy(address.sun_path, path.c_str(), path.size() + 1);
     ASSERT_EQ(::connect(socket.fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)), 0);
     ConfigureRuntimeSocket(socket.fd);
-    const std::string incomplete_request = "{\"method\":";
-    ASSERT_EQ(::send(socket.fd, incomplete_request.data(), incomplete_request.size(), MSG_NOSIGNAL),
-              static_cast<ssize_t>(incomplete_request.size()));
+    const std::string incompleteRequest = "{\"method\":";
+    ASSERT_EQ(::send(socket.fd, incompleteRequest.data(), incompleteRequest.size(), MSG_NOSIGNAL),
+              static_cast<ssize_t>(incompleteRequest.size()));
 
     // Accepted sockets must still bound stalled clients after the listener fix.
     pollfd pending{.fd = socket.fd, .events = POLLIN, .revents = 0};
-    const auto deadline_ms = std::chrono::duration_cast<std::chrono::milliseconds>(kRuntimeSocketTimeout + 2s).count();
-    ASSERT_EQ(::poll(&pending, 1, static_cast<int>(deadline_ms)), 1);
+    const auto deadlineMs = std::chrono::duration_cast<std::chrono::milliseconds>(kRuntimeSocketTimeout + 2s).count();
+    ASSERT_EQ(::poll(&pending, 1, static_cast<int>(deadlineMs)), 1);
     std::string response;
     while (response.find('\n') == std::string::npos) {
         char buffer[1024];
@@ -275,13 +275,13 @@ TEST_F(RuntimeGraphAgentTest, ShutdownWakesIdleListenerAndRemovesRegistration)
     RuntimeGraphAgent agent({.registration = {.runtime_id = "shutdown-agent"}, .registry_path = directory_});
     agent.Initialize();
     agent.Start();
-    const auto socket_path = agent.Registration().control_socket;
-    ASSERT_TRUE(RuntimeGraphAgentClient(socket_path).ListTopics().empty());
+    const auto socketPath = agent.Registration().control_socket;
+    ASSERT_TRUE(RuntimeGraphAgentClient(socketPath).ListTopics().empty());
 
     const auto started = std::chrono::steady_clock::now();
     agent.Shutdown();
     EXPECT_LT(std::chrono::steady_clock::now() - started, 2s);
-    EXPECT_FALSE(std::filesystem::exists(socket_path));
+    EXPECT_FALSE(std::filesystem::exists(socketPath));
     EXPECT_FALSE(
         std::filesystem::exists(ibmw::extension::RuntimeRegistryDirectory(directory_) / "shutdown-agent.json"));
 }
@@ -396,14 +396,14 @@ TEST_F(RuntimeGraphAgentTest, SocketsAreCloseOnExec)
     EXPECT_EQ(InheritableSockets(), expected);
 
     FakeAgent fake(directory_ / "fake.sock", 1, 500ms);
-    std::set<int> during_call;
-    std::thread observer([&during_call] {
+    std::set<int> duringCall;
+    std::thread observer([&duringCall] {
         std::this_thread::sleep_for(200ms);
-        during_call = InheritableSockets();
+        duringCall = InheritableSockets();
     });
     EXPECT_TRUE(RuntimeGraphAgentClient(fake.Path()).StopTap("s"));
     observer.join();
-    EXPECT_EQ(during_call, expected);
+    EXPECT_EQ(duringCall, expected);
 }
 
 // COMM-027: a client dropped before its answer is delivered is no longer
@@ -426,35 +426,35 @@ TEST_F(RuntimeGraphAgentTest, DroppedClientsAreLoggedAtMostOncePerSecond)
     agent.Initialize();
     agent.Start();
     const auto& path = agent.Registration().control_socket;
-    const auto warning_count = [&] {
+    const auto warningCount = [&] {
         const std::lock_guard lock(mutex);
         return warnings.size();
     };
     // Hangs up right after the request: the agent's answer fails with EPIPE.
-    const auto drop_client = [&] {
+    const auto dropClient = [&] {
         RawClient client(path);
         client.Send(R"({"protocol_version":)" + std::to_string(kRuntimeProtocolVersion) +
                     R"(,"id":1,"method":"ListTopics"})"
                     "\n");
     };
 
-    drop_client();
-    for (int i = 0; i < 100 && warning_count() == 0; ++i) {
+    dropClient();
+    for (int i = 0; i < 100 && warningCount() == 0; ++i) {
         std::this_thread::sleep_for(20ms);
     }
-    drop_client();
+    dropClient();
     RuntimeGraphAgentClient client(path);
     EXPECT_TRUE(client.ListTopics().empty()); // the agent has served the second drop
-    ASSERT_EQ(warning_count(), 1u);
+    ASSERT_EQ(warningCount(), 1u);
     EXPECT_EQ(warnings[0].rfind("Runtime Agent 'drop-agent' dropped a client: ", 0), 0u) << warnings[0];
     EXPECT_NE(warnings[0].find("Failed to send Runtime Agent response: Broken pipe."), std::string::npos)
         << warnings[0];
     EXPECT_NE(warnings[0].find("(1 dropped so far)"), std::string::npos) << warnings[0];
 
     std::this_thread::sleep_for(1100ms);
-    drop_client();
+    dropClient();
     EXPECT_TRUE(client.ListTopics().empty());
-    ASSERT_EQ(warning_count(), 2u);
+    ASSERT_EQ(warningCount(), 2u);
     EXPECT_NE(warnings[1].find("(3 dropped so far)"), std::string::npos) << warnings[1];
 }
 

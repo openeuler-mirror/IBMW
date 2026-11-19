@@ -71,16 +71,16 @@ Result<const void*> Subscriber::Take() noexcept
     return impl_->Take();
 }
 
-void Subscriber::Release(const void* user_payload) noexcept
+void Subscriber::Release(const void* userPayload) noexcept
 {
-    if (impl_ && user_payload != nullptr) {
-        impl_->Release(user_payload);
+    if (impl_ && userPayload != nullptr) {
+        impl_->Release(userPayload);
     }
 }
 
-size_t Subscriber::PayloadSize(const void* user_payload) const noexcept
+size_t Subscriber::PayloadSize(const void* userPayload) const noexcept
 {
-    return impl_ ? impl_->PayloadSize(user_payload) : 0;
+    return impl_ ? impl_->PayloadSize(userPayload) : 0;
 }
 
 SubscriberStats Subscriber::Stats() const noexcept
@@ -191,30 +191,30 @@ void SubscriberImpl::ConnectTo(const std::string& path, uint32_t attempt) noexce
             }
         }
     }
-    auto give_up = [&] {
+    auto giveUp = [&] {
         std::lock_guard<std::mutex> lock(mu_);
         known_paths_.erase(path);
     };
     // Out of memory or descriptors here, not a problem of the publisher.
-    auto rescan_later = [&] {
-        give_up();
+    auto rescanLater = [&] {
+        giveUp();
         rt_->ScheduleRescan();
     };
     struct sockaddr_un addr {};
     if (path.size() >= sizeof(addr.sun_path)) { // the runtime keeps names shorter
         Log("publisher socket path too long", url_);
-        return give_up();
+        return giveUp();
     }
     addr.sun_family = AF_UNIX;
     std::memcpy(addr.sun_path, path.c_str(), path.size() + 1);
     struct stat before {};
     if (::lstat(path.c_str(), &before) != 0) {
-        return give_up();
+        return giveUp();
     }
 
     UniqueFd sock(::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
     if (!sock.Valid()) {
-        return rescan_later();
+        return rescanLater();
     }
     if (::connect(sock.Get(), reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) != 0) {
         if (errno == EAGAIN) {
@@ -232,12 +232,12 @@ void SubscriberImpl::ConnectTo(const std::string& path, uint32_t attempt) noexce
         } else {
             Log("connect failed", url_);
         }
-        return give_up();
+        return giveUp();
     }
     PeerCredentials peer;
     if (!GetPeerCredentials(sock.Get(), &peer) || !rt_->PeerAllowed(peer, sock.Get())) {
         Log("publisher credentials not allowed", url_);
-        return give_up();
+        return giveUp();
     }
     HelloMsg hello{};
     hello.h = {kMsgMagic, MsgType::kHello};
@@ -253,7 +253,7 @@ void SubscriberImpl::ConnectTo(const std::string& path, uint32_t attempt) noexce
         if (SendWouldBlock(errno)) {
             return RetryConnect(path, attempt);
         }
-        return give_up();
+        return giveUp();
     }
 
     std::shared_ptr<SubConn> conn;
@@ -261,7 +261,7 @@ void SubscriberImpl::ConnectTo(const std::string& path, uint32_t attempt) noexce
         conn = std::make_shared<SubConn>();
         conn->path = path;
     } catch (...) { // std::bad_alloc
-        return rescan_later();
+        return rescanLater();
     }
     conn->sub = weak_from_this();
     conn->sock = std::move(sock);
@@ -496,14 +496,14 @@ void SubscriberImpl::HandleHangup(const std::shared_ptr<SubConn>& conn) noexcept
 
 bool SubscriberImpl::Send(const std::shared_ptr<SubConn>& conn, const void* msg, size_t len) noexcept
 {
-    const bool was_empty = conn->out.Empty();
+    const bool wasEmpty = conn->out.Empty();
     switch (conn->out.Send(conn->sock.Get(), msg, len, -1)) {
         case SendQueue::Status::kSent:
             return true;
         case SendQueue::Status::kQueued: {
             // The publisher's socket is full: not a fault. EPOLLOUT sends the
             // rest in order (FlushOut).
-            if (was_empty) {
+            if (wasEmpty) {
                 rt_->ModFd(conn->sock.Get(), conn->epoll_tag, EPOLLIN | EPOLLRDHUP | EPOLLOUT);
             }
             std::lock_guard<std::mutex> lock(mu_);
@@ -754,10 +754,10 @@ void SubscriberImpl::PushReturnLocked(SubConn& conn, uint64_t handle) noexcept
     h->return_write.store(conn.return_write, std::memory_order_release);
 }
 
-void SubscriberImpl::Release(const void* user_payload) noexcept
+void SubscriberImpl::Release(const void* userPayload) noexcept
 {
     std::lock_guard<std::mutex> lock(mu_);
-    auto it = held_.find(user_payload);
+    auto it = held_.find(userPayload);
     if (it == held_.end()) {
         return;
     }
@@ -772,10 +772,10 @@ void SubscriberImpl::Release(const void* user_payload) noexcept
     }
 }
 
-size_t SubscriberImpl::PayloadSize(const void* user_payload) const noexcept
+size_t SubscriberImpl::PayloadSize(const void* userPayload) const noexcept
 {
     std::lock_guard<std::mutex> lock(mu_);
-    auto it = held_.find(user_payload);
+    auto it = held_.find(userPayload);
     return it == held_.end() ? 0 : it->second.size;
 }
 

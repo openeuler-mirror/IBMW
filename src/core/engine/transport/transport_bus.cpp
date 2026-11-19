@@ -35,28 +35,28 @@ struct convert<ibmw::runtime::core::transport::TransportBus::Options> {
 
         node["drivers"] = YAML::Node();
         for (const auto& driver : rhs.drivers_options) {
-            Node driver_options_node;
-            driver_options_node["type"] = driver.type;
-            driver_options_node["options"] = driver.options;
-            node["drivers"].push_back(driver_options_node);
+            Node driverOptionsNode;
+            driverOptionsNode["type"] = driver.type;
+            driverOptionsNode["options"] = driver.options;
+            node["drivers"].push_back(driverOptionsNode);
         }
 
         node["publishers"] = YAML::Node();
-        for (const auto& pub_topic_options : rhs.pub_topics_options) {
-            Node pub_topic_options_node;
-            pub_topic_options_node["topic"] = pub_topic_options.topic_name;
-            pub_topic_options_node["enable_drivers"] = pub_topic_options.enable_drivers;
-            pub_topic_options_node["enable_filters"] = pub_topic_options.enable_filters;
-            node["publishers"].push_back(pub_topic_options_node);
+        for (const auto& pubTopicOptions : rhs.pub_topics_options) {
+            Node pubTopicOptionsNode;
+            pubTopicOptionsNode["topic"] = pubTopicOptions.topic_name;
+            pubTopicOptionsNode["enable_drivers"] = pubTopicOptions.enable_drivers;
+            pubTopicOptionsNode["enable_filters"] = pubTopicOptions.enable_filters;
+            node["publishers"].push_back(pubTopicOptionsNode);
         }
 
         node["subscribers"] = YAML::Node();
-        for (const auto& sub_topic_options : rhs.sub_topics_options) {
-            Node sub_topic_options_node;
-            sub_topic_options_node["topic"] = sub_topic_options.topic_name;
-            sub_topic_options_node["enable_drivers"] = sub_topic_options.enable_drivers;
-            sub_topic_options_node["enable_filters"] = sub_topic_options.enable_filters;
-            node["subscribers"].push_back(sub_topic_options_node);
+        for (const auto& subTopicOptions : rhs.sub_topics_options) {
+            Node subTopicOptionsNode;
+            subTopicOptionsNode["topic"] = subTopicOptions.topic_name;
+            subTopicOptionsNode["enable_drivers"] = subTopicOptions.enable_drivers;
+            subTopicOptionsNode["enable_filters"] = subTopicOptions.enable_filters;
+            node["subscribers"].push_back(subTopicOptionsNode);
         }
 
         return node;
@@ -69,46 +69,46 @@ struct convert<ibmw::runtime::core::transport::TransportBus::Options> {
         }
 
         if (node["drivers"] && node["drivers"].IsSequence()) {
-            for (const auto& driver_options_node : node["drivers"]) {
-                auto driver_options = Options::DriverOptions{.type = driver_options_node["type"].as<std::string>()};
+            for (const auto& driverOptionsNode : node["drivers"]) {
+                auto driverOptions = Options::DriverOptions{.type = driverOptionsNode["type"].as<std::string>()};
 
-                if (driver_options_node["options"]) {
-                    driver_options.options = driver_options_node["options"];
+                if (driverOptionsNode["options"]) {
+                    driverOptions.options = driverOptionsNode["options"];
                 } else {
-                    driver_options.options = YAML::Node(YAML::NodeType::Null);
+                    driverOptions.options = YAML::Node(YAML::NodeType::Null);
                 }
 
-                rhs.drivers_options.emplace_back(std::move(driver_options));
+                rhs.drivers_options.emplace_back(std::move(driverOptions));
             }
         }
 
         if (node["publishers"] && node["publishers"].IsSequence()) {
-            for (const auto& pub_topic_options_node : node["publishers"]) {
-                auto pub_topic_options = Options::PubTopicOptions{
-                    .topic_name = pub_topic_options_node["topic"].as<std::string>(),
-                    .enable_drivers = pub_topic_options_node["enable_drivers"].as<std::vector<std::string>>()};
+            for (const auto& pubTopicOptionsNode : node["publishers"]) {
+                auto pubTopicOptions = Options::PubTopicOptions{
+                    .topic_name = pubTopicOptionsNode["topic"].as<std::string>(),
+                    .enable_drivers = pubTopicOptionsNode["enable_drivers"].as<std::vector<std::string>>()};
 
-                if (pub_topic_options_node["enable_filters"]) {
-                    pub_topic_options.enable_filters =
-                        pub_topic_options_node["enable_filters"].as<std::vector<std::string>>();
+                if (pubTopicOptionsNode["enable_filters"]) {
+                    pubTopicOptions.enable_filters =
+                        pubTopicOptionsNode["enable_filters"].as<std::vector<std::string>>();
                 }
 
-                rhs.pub_topics_options.emplace_back(std::move(pub_topic_options));
+                rhs.pub_topics_options.emplace_back(std::move(pubTopicOptions));
             }
         }
 
         if (node["subscribers"] && node["subscribers"].IsSequence()) {
-            for (const auto& sub_topic_options_node : node["subscribers"]) {
-                auto sub_topic_options = Options::SubTopicOptions{
-                    .topic_name = sub_topic_options_node["topic"].as<std::string>(),
-                    .enable_drivers = sub_topic_options_node["enable_drivers"].as<std::vector<std::string>>()};
+            for (const auto& subTopicOptionsNode : node["subscribers"]) {
+                auto subTopicOptions = Options::SubTopicOptions{
+                    .topic_name = subTopicOptionsNode["topic"].as<std::string>(),
+                    .enable_drivers = subTopicOptionsNode["enable_drivers"].as<std::vector<std::string>>()};
 
-                if (sub_topic_options_node["enable_filters"]) {
-                    sub_topic_options.enable_filters =
-                        sub_topic_options_node["enable_filters"].as<std::vector<std::string>>();
+                if (subTopicOptionsNode["enable_filters"]) {
+                    subTopicOptions.enable_filters =
+                        subTopicOptionsNode["enable_filters"].as<std::vector<std::string>>();
                 }
 
-                rhs.sub_topics_options.emplace_back(std::move(sub_topic_options));
+                rhs.sub_topics_options.emplace_back(std::move(subTopicOptions));
             }
         }
 
@@ -132,7 +132,7 @@ bool IsTransportShutdownProfileEnabled()
 
 } // namespace
 
-void TransportBus::Initialize(YAML::Node options_node)
+void TransportBus::Initialize(YAML::Node optionsNode)
 {
     RegisterInProcessTransport();
     RegisterDebugLogFilter();
@@ -140,8 +140,8 @@ void TransportBus::Initialize(YAML::Node options_node)
     MW_REQUIRE(std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
                "Transport bus can only be initialized once.");
 
-    if (options_node && !options_node.IsNull()) {
-        options_ = options_node.as<Options>();
+    if (optionsNode && !optionsNode.IsNull()) {
+        options_ = optionsNode.as<Options>();
     }
 
     transport_catalog_ptr_ = std::make_unique<TransportCatalog>();
@@ -152,60 +152,60 @@ void TransportBus::Initialize(YAML::Node options_node)
     transport_driver_dispatcher_.SetPublishFrameworkAsyncTransportFilterBus(&publish_filter_bus_);
     transport_driver_dispatcher_.SetSubscribeFrameworkAsyncTransportFilterBus(&subscribe_filter_bus_);
 
-    std::vector<std::string> transport_driver_name_vec;
+    std::vector<std::string> transportDriverNameVec;
 
     // Initialize the specified driver according to the configuration
-    for (auto& driver_options : options_.drivers_options) {
+    for (auto& driverOptions : options_.drivers_options) {
         auto finditr = std::find_if(transport_driver_vec_.begin(), transport_driver_vec_.end(),
-                                    [&driver_options](const auto& ptr) { return ptr->Name() == driver_options.type; });
+                                    [&driverOptions](const auto& ptr) { return ptr->Name() == driverOptions.type; });
 
-        MW_REQUIRE(finditr != transport_driver_vec_.end(), "Invalid transport driver type '{}'", driver_options.type);
+        MW_REQUIRE(finditr != transport_driver_vec_.end(), "Invalid transport driver type '{}'", driverOptions.type);
 
         (*finditr)->SetTransportCatalog(transport_catalog_ptr_.get());
-        (*finditr)->Initialize(driver_options.options);
+        (*finditr)->Initialize(driverOptions.options);
 
         transport_driver_dispatcher_.RegisterTransportDriver(finditr->get(),
                                                              transport_driver_capabilities_map_.at(finditr->get()));
 
         used_transport_driver_vec_.emplace_back(finditr->get());
-        transport_driver_name_vec.emplace_back((*finditr)->Name());
+        transportDriverNameVec.emplace_back((*finditr)->Name());
     }
 
     // Set rules
-    std::vector<std::pair<std::string, std::vector<std::string>>> pub_drivers_rules;
-    std::vector<std::pair<std::string, std::vector<std::string>>> pub_filters_rules;
+    std::vector<std::pair<std::string, std::vector<std::string>>> pubDriversRules;
+    std::vector<std::pair<std::string, std::vector<std::string>>> pubFiltersRules;
     for (const auto& item : options_.pub_topics_options) {
-        for (const auto& driver_name : item.enable_drivers) {
-            MW_REQUIRE(std::find(transport_driver_name_vec.begin(), transport_driver_name_vec.end(), driver_name) !=
-                           transport_driver_name_vec.end(),
-                       "Invalid transport driver type '{}' for pub topic '{}'", driver_name, item.topic_name);
+        for (const auto& driverName : item.enable_drivers) {
+            MW_REQUIRE(std::find(transportDriverNameVec.begin(), transportDriverNameVec.end(), driverName) !=
+                           transportDriverNameVec.end(),
+                       "Invalid transport driver type '{}' for pub topic '{}'", driverName, item.topic_name);
         }
 
-        pub_drivers_rules.emplace_back(item.topic_name, item.enable_drivers);
-        pub_filters_rules.emplace_back(item.topic_name, item.enable_filters);
+        pubDriversRules.emplace_back(item.topic_name, item.enable_drivers);
+        pubFiltersRules.emplace_back(item.topic_name, item.enable_filters);
     }
-    transport_driver_dispatcher_.SetPubTopicsDriversRules(pub_drivers_rules);
-    transport_driver_dispatcher_.SetPublishFiltersRules(pub_filters_rules);
+    transport_driver_dispatcher_.SetPubTopicsDriversRules(pubDriversRules);
+    transport_driver_dispatcher_.SetPublishFiltersRules(pubFiltersRules);
 
-    std::vector<std::pair<std::string, std::vector<std::string>>> sub_drivers_rules;
-    std::vector<std::pair<std::string, std::vector<std::string>>> sub_filters_rules;
+    std::vector<std::pair<std::string, std::vector<std::string>>> subDriversRules;
+    std::vector<std::pair<std::string, std::vector<std::string>>> subFiltersRules;
     for (const auto& item : options_.sub_topics_options) {
-        for (const auto& driver_name : item.enable_drivers) {
-            MW_REQUIRE(std::find(transport_driver_name_vec.begin(), transport_driver_name_vec.end(), driver_name) !=
-                           transport_driver_name_vec.end(),
-                       "Invalid transport driver type '{}' for sub topic '{}'", driver_name, item.topic_name);
+        for (const auto& driverName : item.enable_drivers) {
+            MW_REQUIRE(std::find(transportDriverNameVec.begin(), transportDriverNameVec.end(), driverName) !=
+                           transportDriverNameVec.end(),
+                       "Invalid transport driver type '{}' for sub topic '{}'", driverName, item.topic_name);
         }
 
-        sub_drivers_rules.emplace_back(item.topic_name, item.enable_drivers);
-        sub_filters_rules.emplace_back(item.topic_name, item.enable_filters);
+        subDriversRules.emplace_back(item.topic_name, item.enable_drivers);
+        subFiltersRules.emplace_back(item.topic_name, item.enable_filters);
     }
-    transport_driver_dispatcher_.SetSubTopicsDriversRules(sub_drivers_rules);
-    transport_driver_dispatcher_.SetSubscribeFiltersRules(sub_filters_rules);
+    transport_driver_dispatcher_.SetSubTopicsDriversRules(subDriversRules);
+    transport_driver_dispatcher_.SetSubscribeFiltersRules(subFiltersRules);
 
     // Initialize driver bus
     transport_driver_dispatcher_.Initialize();
 
-    options_node = options_;
+    optionsNode = options_;
 
     MW_INFO("[Transport] initialized");
 }
@@ -230,7 +230,7 @@ void TransportBus::Shutdown()
 
 bool TransportBus::CanShutdownFromCurrentThread() const noexcept
 {
-    std::lock_guard<std::mutex> shutdown_lock(shutdown_mutex_);
+    std::lock_guard<std::mutex> shutdownLock(shutdown_mutex_);
     return CanShutdownFromCurrentThreadUnlocked();
 }
 
@@ -261,7 +261,7 @@ bool TransportBus::TryPrepareShutdownUnlocked()
         return false;
     }
 
-    const auto prepare_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    const auto prepareDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
     for (const auto* driver : used_transport_driver_vec_) {
         if (prepared_shutdown_drivers_.contains(driver)) {
             continue;
@@ -271,7 +271,7 @@ bool TransportBus::TryPrepareShutdownUnlocked()
             continue;
         }
         const auto remaining = std::max(
-            std::chrono::duration_cast<std::chrono::milliseconds>(prepare_deadline - std::chrono::steady_clock::now()),
+            std::chrono::duration_cast<std::chrono::milliseconds>(prepareDeadline - std::chrono::steady_clock::now()),
             std::chrono::milliseconds(0));
         if (!capabilities->second.shutdown_v1->TryPrepareShutdown(remaining)) {
             MW_ERROR(
@@ -288,13 +288,13 @@ bool TransportBus::TryPrepareShutdownUnlocked()
 
 bool TransportBus::TryPrepareShutdown()
 {
-    std::lock_guard<std::mutex> shutdown_lock(shutdown_mutex_);
+    std::lock_guard<std::mutex> shutdownLock(shutdown_mutex_);
     return TryPrepareShutdownUnlocked();
 }
 
 bool TransportBus::TryShutdown()
 {
-    std::lock_guard<std::mutex> shutdown_lock(shutdown_mutex_);
+    std::lock_guard<std::mutex> shutdownLock(shutdown_mutex_);
     if (state_.load() == State::kShutdown) {
         return true;
     }
@@ -306,15 +306,15 @@ bool TransportBus::TryShutdown()
 
     MW_INFO("[Transport] stopped");
 
-    const bool shutdown_profile = IsTransportShutdownProfileEnabled();
-    if (shutdown_profile) {
+    const bool shutdownProfile = IsTransportShutdownProfileEnabled();
+    if (shutdownProfile) {
         MW_INFO("Transport shutdown profile [enter]: access_wraps={} drivers={}", transport_access_wrap_map_.size(),
                 transport_driver_vec_.size());
     }
 
     transport_driver_dispatcher_.Shutdown();
 
-    if (shutdown_profile) {
+    if (shutdownProfile) {
         MW_INFO("Transport shutdown profile [dispatcher-done]");
     }
 
@@ -341,148 +341,143 @@ std::list<std::pair<std::string, std::string>> TransportBus::GenInitializationRe
 {
     MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
 
-    std::vector<std::vector<std::string>> pub_topic_info_table = {
-        {"topic", "msg type", "module", "drivers", "filters"}};
+    std::vector<std::vector<std::string>> pubTopicInfoTable = {{"topic", "msg type", "module", "drivers", "filters"}};
 
-    const auto& pub_topic_driver_info = transport_driver_dispatcher_.GetPubTopicDriverInfo();
-    const auto& pub_topic_index_map = transport_catalog_ptr_->GetPubTopicIndexMap();
+    const auto& pubTopicDriverInfo = transport_driver_dispatcher_.GetPubTopicDriverInfo();
+    const auto& pubTopicIndexMap = transport_catalog_ptr_->GetPubTopicIndexMap();
 
     // Used to track entries with the same topic and msg_type
-    std::unordered_map<util::TopicMetaKey, size_t, util::TopicMetaKey::Hash> pub_topic_msg_indices;
+    std::unordered_map<util::TopicMetaKey, size_t, util::TopicMetaKey::Hash> pubTopicMsgIndices;
 
-    for (const auto& pub_topic_index_itr : pub_topic_index_map) {
-        auto topic_name = pub_topic_index_itr.first;
-        auto pub_topic_driver_itr = pub_topic_driver_info.find(topic_name);
-        MW_REQUIRE(pub_topic_driver_itr != pub_topic_driver_info.end(), "Invalid transport catalog info.");
+    for (const auto& pubTopicIndexItr : pubTopicIndexMap) {
+        auto topicName = pubTopicIndexItr.first;
+        auto pubTopicDriverItr = pubTopicDriverInfo.find(topicName);
+        MW_REQUIRE(pubTopicDriverItr != pubTopicDriverInfo.end(), "Invalid transport catalog info.");
 
-        auto filter_name_vec = publish_filter_bus_.GetFilterNameVec(topic_name);
+        auto filterNameVec = publish_filter_bus_.GetFilterNameVec(topicName);
 
-        for (const auto& item : pub_topic_index_itr.second) {
+        for (const auto& item : pubTopicIndexItr.second) {
             auto key = util::TopicMetaKey{
-                .topic_name = std::string(topic_name),
+                .topic_name = std::string(topicName),
                 .msg_type = std::string(item->info.msg_type),
             };
-            auto it = pub_topic_msg_indices.find(key);
+            auto it = pubTopicMsgIndices.find(key);
 
-            if (it != pub_topic_msg_indices.end()) {
-                pub_topic_info_table[it->second][TOPIC_TABLE_MODULE_COLUMN] += "\n" + item->info.module_name;
+            if (it != pubTopicMsgIndices.end()) {
+                pubTopicInfoTable[it->second][TOPIC_TABLE_MODULE_COLUMN] += "\n" + item->info.module_name;
             } else {
-                pub_topic_info_table.push_back({std::string(topic_name), std::string(item->info.msg_type),
-                                                item->info.module_name,
-                                                ibmw::common::util::JoinVec(pub_topic_driver_itr->second, ","),
-                                                ibmw::common::util::JoinVec(filter_name_vec, ",")});
-                pub_topic_msg_indices.emplace(key, pub_topic_info_table.size() - 1);
+                pubTopicInfoTable.push_back({std::string(topicName), std::string(item->info.msg_type),
+                                             item->info.module_name,
+                                             ibmw::common::util::JoinVec(pubTopicDriverItr->second, ","),
+                                             ibmw::common::util::JoinVec(filterNameVec, ",")});
+                pubTopicMsgIndices.emplace(key, pubTopicInfoTable.size() - 1);
             }
         }
     }
 
-    std::vector<std::vector<std::string>> sub_topic_info_table = {
-        {"topic", "msg type", "module", "drivers", "filters"}};
+    std::vector<std::vector<std::string>> subTopicInfoTable = {{"topic", "msg type", "module", "drivers", "filters"}};
 
-    const auto& sub_topic_driver_info = transport_driver_dispatcher_.GetSubTopicDriverInfo();
-    const auto& sub_topic_index_map = transport_catalog_ptr_->GetSubTopicIndexMap();
+    const auto& subTopicDriverInfo = transport_driver_dispatcher_.GetSubTopicDriverInfo();
+    const auto& subTopicIndexMap = transport_catalog_ptr_->GetSubTopicIndexMap();
 
-    std::unordered_map<util::TopicMetaKey, size_t, util::TopicMetaKey::Hash> sub_topic_msg_indices;
+    std::unordered_map<util::TopicMetaKey, size_t, util::TopicMetaKey::Hash> subTopicMsgIndices;
 
-    for (const auto& sub_topic_index_itr : sub_topic_index_map) {
-        auto topic_name = sub_topic_index_itr.first;
-        auto sub_topic_driver_itr = sub_topic_driver_info.find(topic_name);
-        MW_REQUIRE(sub_topic_driver_itr != sub_topic_driver_info.end(), "Invalid transport catalog info.");
+    for (const auto& subTopicIndexItr : subTopicIndexMap) {
+        auto topicName = subTopicIndexItr.first;
+        auto subTopicDriverItr = subTopicDriverInfo.find(topicName);
+        MW_REQUIRE(subTopicDriverItr != subTopicDriverInfo.end(), "Invalid transport catalog info.");
 
-        auto filter_name_vec = subscribe_filter_bus_.GetFilterNameVec(topic_name);
+        auto filterNameVec = subscribe_filter_bus_.GetFilterNameVec(topicName);
 
-        for (const auto& item : sub_topic_index_itr.second) {
+        for (const auto& item : subTopicIndexItr.second) {
             auto key = util::TopicMetaKey{
-                .topic_name = std::string(topic_name),
+                .topic_name = std::string(topicName),
                 .msg_type = std::string(item->info.msg_type),
             };
-            auto it = sub_topic_msg_indices.find(key);
+            auto it = subTopicMsgIndices.find(key);
 
-            if (it != sub_topic_msg_indices.end()) {
-                sub_topic_info_table[it->second][TOPIC_TABLE_MODULE_COLUMN] += "\n" + item->info.module_name;
+            if (it != subTopicMsgIndices.end()) {
+                subTopicInfoTable[it->second][TOPIC_TABLE_MODULE_COLUMN] += "\n" + item->info.module_name;
             } else {
-                sub_topic_info_table.push_back({std::string(topic_name), std::string(item->info.msg_type),
-                                                item->info.module_name,
-                                                ibmw::common::util::JoinVec(sub_topic_driver_itr->second, ","),
-                                                ibmw::common::util::JoinVec(filter_name_vec, ",")});
-                sub_topic_msg_indices.emplace(key, sub_topic_info_table.size() - 1);
+                subTopicInfoTable.push_back({std::string(topicName), std::string(item->info.msg_type),
+                                             item->info.module_name,
+                                             ibmw::common::util::JoinVec(subTopicDriverItr->second, ","),
+                                             ibmw::common::util::JoinVec(filterNameVec, ",")});
+                subTopicMsgIndices.emplace(key, subTopicInfoTable.size() - 1);
             }
         }
     }
 
-    std::vector<std::string> transport_driver_name_vec;
-    transport_driver_name_vec.reserve(transport_driver_vec_.size());
+    std::vector<std::string> transportDriverNameVec;
+    transportDriverNameVec.reserve(transport_driver_vec_.size());
     for (const auto& item : transport_driver_vec_) {
-        transport_driver_name_vec.emplace_back(item->Name());
+        transportDriverNameVec.emplace_back(item->Name());
     }
 
-    auto transport_pub_filter_name_vec = publish_filter_bus_.GetAllFiltersName();
-    auto transport_sub_filter_name_vec = subscribe_filter_bus_.GetAllFiltersName();
+    auto transportPubFilterNameVec = publish_filter_bus_.GetAllFiltersName();
+    auto transportSubFilterNameVec = subscribe_filter_bus_.GetAllFiltersName();
 
-    std::string transport_summary;
-    transport_summary +=
+    std::string transportSummary;
+    transportSummary +=
         "  drivers: " +
-        (transport_driver_name_vec.empty() ? "(none)" : ibmw::common::util::JoinVec(transport_driver_name_vec, ", ")) +
-        "\n";
-    transport_summary +=
+        (transportDriverNameVec.empty() ? "(none)" : ibmw::common::util::JoinVec(transportDriverNameVec, ", ")) + "\n";
+    transportSummary +=
         "  pub filters: " +
-        (transport_pub_filter_name_vec.empty() ? "(none)"
-                                               : ibmw::common::util::JoinVec(transport_pub_filter_name_vec, ", ")) +
+        (transportPubFilterNameVec.empty() ? "(none)" : ibmw::common::util::JoinVec(transportPubFilterNameVec, ", ")) +
         "\n";
-    transport_summary +=
+    transportSummary +=
         "  sub filters: " +
-        (transport_sub_filter_name_vec.empty() ? "(none)"
-                                               : ibmw::common::util::JoinVec(transport_sub_filter_name_vec, ", ")) +
+        (transportSubFilterNameVec.empty() ? "(none)" : ibmw::common::util::JoinVec(transportSubFilterNameVec, ", ")) +
         "\n";
 
     // Append publisher table if non-empty
-    if (pub_topic_info_table.size() > 1) {
-        transport_summary += "  publishers:\n" + ibmw::common::util::FormatTree(pub_topic_info_table, true, "    ");
+    if (pubTopicInfoTable.size() > 1) {
+        transportSummary += "  publishers:\n" + ibmw::common::util::FormatTree(pubTopicInfoTable, true, "    ");
     }
     // Append subscriber table if non-empty
-    if (sub_topic_info_table.size() > 1) {
-        transport_summary += "  subscribers:\n" + ibmw::common::util::FormatTree(sub_topic_info_table, true, "    ");
+    if (subTopicInfoTable.size() > 1) {
+        transportSummary += "  subscribers:\n" + ibmw::common::util::FormatTree(subTopicInfoTable, true, "    ");
     }
 
-    std::list<std::pair<std::string, std::string>> report{{"Transport", transport_summary}};
+    std::list<std::pair<std::string, std::string>> report{{"Transport", transportSummary}};
 
-    for (const auto& driver_ptr : used_transport_driver_vec_) {
-        report.splice(report.end(), driver_ptr->GenInitializationReport());
+    for (const auto& driverPtr : used_transport_driver_vec_) {
+        report.splice(report.end(), driverPtr->GenInitializationReport());
     }
 
     return report;
 }
 
-void TransportBus::RegisterTransportDriver(std::unique_ptr<TransportDriver>&& transport_driver_ptr)
+void TransportBus::RegisterTransportDriver(std::unique_ptr<TransportDriver>&& transportDriverPtr)
 {
-    RegisterTransportDriver(std::move(transport_driver_ptr), {});
+    RegisterTransportDriver(std::move(transportDriverPtr), {});
 }
 
-void TransportBus::RegisterTransportDriver(std::unique_ptr<TransportDriver>&& transport_driver_ptr,
+void TransportBus::RegisterTransportDriver(std::unique_ptr<TransportDriver>&& transportDriverPtr,
                                            TransportDriverCapabilitiesV1 capabilities)
 {
     MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
 
-    transport_driver_capabilities_map_.emplace(transport_driver_ptr.get(), capabilities);
-    transport_driver_vec_.emplace_back(std::move(transport_driver_ptr));
+    transport_driver_capabilities_map_.emplace(transportDriverPtr.get(), capabilities);
+    transport_driver_vec_.emplace_back(std::move(transportDriverPtr));
 }
 
-void TransportBus::RegisterTransportDriver(std::unique_ptr<TransportDriver>&& transport_driver_ptr,
+void TransportBus::RegisterTransportDriver(std::unique_ptr<TransportDriver>&& transportDriverPtr,
                                            TransportDriverCapabilitiesV1 capabilities,
-                                           const SerializedTransportCapabilityV2& serialized_capability)
+                                           const SerializedTransportCapabilityV2& serializedCapability)
 {
     MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
-    MW_REQUIRE(transport_driver_ptr != nullptr, "Cannot register a null transport driver.");
-    MW_REQUIRE(serialized_capability.HasValidContract(),
+    MW_REQUIRE(transportDriverPtr != nullptr, "Cannot register a null transport driver.");
+    MW_REQUIRE(serializedCapability.HasValidContract(),
                "Transport driver '{}' registered an invalid serialized capability "
                "contract (version {}, size {}).",
-               transport_driver_ptr->Name(), serialized_capability.abi_version, serialized_capability.struct_size);
+               transportDriverPtr->Name(), serializedCapability.abi_version, serializedCapability.struct_size);
 
-    auto* driver = transport_driver_ptr.get();
-    const auto [capability, inserted] = serialized_transport_capabilities_map_.emplace(driver, serialized_capability);
+    auto* driver = transportDriverPtr.get();
+    const auto [capability, inserted] = serialized_transport_capabilities_map_.emplace(driver, serializedCapability);
     MW_REQUIRE(inserted, "Transport driver '{}' registered its serialized capability twice.", driver->Name());
     try {
-        RegisterTransportDriver(std::move(transport_driver_ptr), capabilities);
+        RegisterTransportDriver(std::move(transportDriverPtr), capabilities);
     } catch (...) {
         serialized_transport_capabilities_map_.erase(capability);
         throw;
@@ -490,29 +485,29 @@ void TransportBus::RegisterTransportDriver(std::unique_ptr<TransportDriver>&& tr
 }
 
 void TransportBus::RegisterGetExecutorFunc(
-    const std::function<executor::ExecutorHandle(std::string_view)>& get_executor_func)
+    const std::function<executor::ExecutorHandle(std::string_view)>& getExecutorFunc)
 {
     MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
 
-    get_executor_func_ = get_executor_func;
+    get_executor_func_ = getExecutorFunc;
 }
 
-const TransportAccess& TransportBus::GetBusAccess(const util::ModuleDetailInfo& module_info)
+const TransportAccess& TransportBus::GetBusAccess(const util::ModuleDetailInfo& moduleInfo)
 {
     MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
 
-    auto itr = transport_access_wrap_map_.find(module_info.module_name);
+    auto itr = transport_access_wrap_map_.find(moduleInfo.module_name);
     if (itr != transport_access_wrap_map_.end()) {
         return itr->second->transport_handle_access;
     }
 
-    auto emplace_ret = transport_access_wrap_map_.emplace(
-        module_info.module_name,
-        std::make_unique<TransportAccessWrap>(module_info.pkg_path, module_info.module_name, *logger_ptr_,
+    auto emplaceRet = transport_access_wrap_map_.emplace(
+        moduleInfo.module_name,
+        std::make_unique<TransportAccessWrap>(moduleInfo.pkg_path, moduleInfo.module_name, *logger_ptr_,
                                               transport_driver_dispatcher_, passed_context_meta_keys_,
                                               transport_access_start_flag_));
 
-    return emplace_ret.first->second->transport_handle_access;
+    return emplaceRet.first->second->transport_handle_access;
 }
 
 const TransportDriverDispatcher& TransportBus::GetTransportDriverDispatcher() const
@@ -572,47 +567,47 @@ const SerializedTransportCapabilityV2* TransportBus::GetSerializedTransportCapab
 
 void TransportBus::RegisterInProcessTransport()
 {
-    std::unique_ptr<TransportDriver> local_transport_driver_ptr = std::make_unique<InProcessTransport>();
+    std::unique_ptr<TransportDriver> localTransportDriverPtr = std::make_unique<InProcessTransport>();
 
-    static_cast<InProcessTransport*>(local_transport_driver_ptr.get())->RegisterGetExecutorFunc(get_executor_func_);
+    static_cast<InProcessTransport*>(localTransportDriverPtr.get())->RegisterGetExecutorFunc(get_executor_func_);
 
-    static_cast<InProcessTransport*>(local_transport_driver_ptr.get())->SetLogger(logger_ptr_);
+    static_cast<InProcessTransport*>(localTransportDriverPtr.get())->SetLogger(logger_ptr_);
 
-    RegisterTransportDriver(std::move(local_transport_driver_ptr));
+    RegisterTransportDriver(std::move(localTransportDriverPtr));
 }
 
 void TransportBus::RegisterDebugLogFilter()
 {
-    RegisterPublishFilter("debug_log", [this](MessageFrame& msg_wrapper, FrameworkAsyncTransportHandle&& h) {
-        auto buf_ptr = TrySerializeMsgWithCache(msg_wrapper, internal::kDebugLogSerializationFormat);
+    RegisterPublishFilter("debug_log", [this](MessageFrame& msgWrapper, FrameworkAsyncTransportHandle&& h) {
+        auto bufPtr = TrySerializeMsgWithCache(msgWrapper, internal::kDebugLogSerializationFormat);
 
-        if (buf_ptr) {
-            auto msg_str = buf_ptr->JoinToString();
+        if (bufPtr) {
+            auto msgStr = bufPtr->JoinToString();
 
             MW_INFO("Transport send a new msg. msg type: {}, topic name: {}, context: {}, msg: {}",
-                    msg_wrapper.info.msg_type, msg_wrapper.info.topic_name, msg_wrapper.ctx_ref.ToString(), msg_str);
+                    msgWrapper.info.msg_type, msgWrapper.info.topic_name, msgWrapper.ctx_ref.ToString(), msgStr);
         } else {
-            MW_INFO("Transport send a new msg. msg type: {}, topic name: {}, context: {}", msg_wrapper.info.msg_type,
-                    msg_wrapper.info.topic_name, msg_wrapper.ctx_ref.ToString());
+            MW_INFO("Transport send a new msg. msg type: {}, topic name: {}, context: {}", msgWrapper.info.msg_type,
+                    msgWrapper.info.topic_name, msgWrapper.ctx_ref.ToString());
         }
 
-        h(msg_wrapper);
+        h(msgWrapper);
     });
 
-    RegisterSubscribeFilter("debug_log", [this](MessageFrame& msg_wrapper, FrameworkAsyncTransportHandle&& h) {
-        auto buf_ptr = TrySerializeMsgWithCache(msg_wrapper, internal::kDebugLogSerializationFormat);
+    RegisterSubscribeFilter("debug_log", [this](MessageFrame& msgWrapper, FrameworkAsyncTransportHandle&& h) {
+        auto bufPtr = TrySerializeMsgWithCache(msgWrapper, internal::kDebugLogSerializationFormat);
 
-        if (buf_ptr) {
-            auto msg_str = buf_ptr->JoinToString();
+        if (bufPtr) {
+            auto msgStr = bufPtr->JoinToString();
 
             MW_INFO("Transport message handler handle a new msg. msg type: {}, topic name: {}, context: {}, msg: {}",
-                    msg_wrapper.info.msg_type, msg_wrapper.info.topic_name, msg_wrapper.ctx_ref.ToString(), msg_str);
+                    msgWrapper.info.msg_type, msgWrapper.info.topic_name, msgWrapper.ctx_ref.ToString(), msgStr);
         } else {
             MW_INFO("Transport message handler handle a new msg. msg type: {}, topic name: {}, context: {}",
-                    msg_wrapper.info.msg_type, msg_wrapper.info.topic_name, msg_wrapper.ctx_ref.ToString());
+                    msgWrapper.info.msg_type, msgWrapper.info.topic_name, msgWrapper.ctx_ref.ToString());
         }
 
-        h(msg_wrapper);
+        h(msgWrapper);
     });
 }
 

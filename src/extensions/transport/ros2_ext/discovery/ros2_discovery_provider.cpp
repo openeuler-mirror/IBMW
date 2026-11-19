@@ -61,18 +61,18 @@ public:
         }
         source_ = DescribeSource(options);
         context_ = std::make_shared<rclcpp::Context>();
-        rclcpp::InitOptions init_options;
-        init_options.set_domain_id(options.domain_id);
-        init_options.shutdown_on_signal = false;
-        init_options.auto_initialize_logging(false);
-        context_->init(0, nullptr, init_options);
+        rclcpp::InitOptions initOptions;
+        initOptions.set_domain_id(options.domain_id);
+        initOptions.shutdown_on_signal = false;
+        initOptions.auto_initialize_logging(false);
+        context_->init(0, nullptr, initOptions);
 
-        rclcpp::NodeOptions node_options;
-        node_options.use_global_arguments(false).enable_rosout(false);
+        rclcpp::NodeOptions nodeOptions;
+        nodeOptions.use_global_arguments(false).enable_rosout(false);
         // A full rclcpp::Node also creates a TimeSource parameter-event subscriber.
         // Only construct the base and graph interfaces needed for discovery.
         node_ = std::make_shared<rclcpp::node_interfaces::NodeBase>("_ibmw_discovery", "/", context_,
-                                                                    *node_options.get_rcl_node_options(), false, false);
+                                                                    *nodeOptions.get_rcl_node_options(), false, false);
         graph_ = std::make_unique<rclcpp::node_interfaces::NodeGraph>(node_.get());
     }
 

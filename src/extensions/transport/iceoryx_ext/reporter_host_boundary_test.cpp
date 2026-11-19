@@ -59,20 +59,20 @@ TEST_F(ReporterHostBoundary, DeepbindIceoryxResolvesTheHostOwner)
 #endif
     );
     ASSERT_NE(plugin, nullptr) << dlerror();
-    auto plugin_query = reinterpret_cast<Query>(dlsym(plugin, "ibmw_iceoryx_query_host_reporter_v1"));
-    ASSERT_NE(plugin_query, nullptr) << dlerror();
+    auto pluginQuery = reinterpret_cast<Query>(dlsym(plugin, "ibmw_iceoryx_query_host_reporter_v1"));
+    ASSERT_NE(pluginQuery, nullptr) << dlerror();
     void* host = dlopen(nullptr, RTLD_NOW | RTLD_LOCAL);
     ASSERT_NE(host, nullptr);
-    auto host_query = reinterpret_cast<Query>(dlsym(host, "ibmw_reporter_query_v1"));
-    ASSERT_NE(host_query, nullptr);
+    auto hostQuery = reinterpret_cast<Query>(dlsym(host, "ibmw_reporter_query_v1"));
+    ASSERT_NE(hostQuery, nullptr);
 
     Dl_info owner{};
-    ASSERT_NE(dladdr(reinterpret_cast<void*>(host_query), &owner), 0);
+    ASSERT_NE(dladdr(reinterpret_cast<void*>(hostQuery), &owner), 0);
     ASSERT_NE(owner.dli_fname, nullptr);
     EXPECT_EQ(std::strstr(owner.dli_fname, "ibmw_iceoryx_transport"), nullptr);
 #ifdef IBMW_ENABLE_REPORTER_V1
-    const auto* api = plugin_query();
-    ASSERT_EQ(api, host_query());
+    const auto* api = pluginQuery();
+    ASSERT_EQ(api, hostQuery());
     ASSERT_NE(api, nullptr);
     ibmw_reporter_slot_descriptor_v1 descriptor{};
     descriptor.abi_version = IBMW_REPORTER_ABI_VERSION_V1;
@@ -83,8 +83,8 @@ TEST_F(ReporterHostBoundary, DeepbindIceoryxResolvesTheHostOwner)
     ASSERT_NE(slot, nullptr);
     api->add(api->owner, slot, 1);
 #else
-    EXPECT_EQ(plugin_query(), nullptr);
-    EXPECT_EQ(host_query(), nullptr);
+    EXPECT_EQ(pluginQuery(), nullptr);
+    EXPECT_EQ(hostQuery(), nullptr);
 #endif
     dlclose(host);
     dlclose(plugin);
@@ -131,45 +131,45 @@ TEST_F(ReporterHostBoundary, RetiredSlotsRemainSafeAndGenerationIsolated)
     auto& controller = ibmw::runtime::core::observability::Controller::Instance();
 
     controller.Initialize();
-    const auto* first_api = ibmw_reporter_query_v1();
-    ASSERT_NE(first_api, nullptr);
-    ibmw_reporter_slot_descriptor_v1 old_descriptor{};
-    old_descriptor.abi_version = IBMW_REPORTER_ABI_VERSION_V1;
-    old_descriptor.struct_size = sizeof(old_descriptor);
-    old_descriptor.kind = {"retired_generation", 18};
-    old_descriptor.metric = {"old_count", 9};
-    auto* old_slot = first_api->register_slot(first_api->owner, &old_descriptor);
-    ASSERT_NE(old_slot, nullptr);
-    first_api->add(first_api->owner, old_slot, 1);
+    const auto* firstApi = ibmw_reporter_query_v1();
+    ASSERT_NE(firstApi, nullptr);
+    ibmw_reporter_slot_descriptor_v1 oldDescriptor{};
+    oldDescriptor.abi_version = IBMW_REPORTER_ABI_VERSION_V1;
+    oldDescriptor.struct_size = sizeof(oldDescriptor);
+    oldDescriptor.kind = {"retired_generation", 18};
+    oldDescriptor.metric = {"old_count", 9};
+    auto* oldSlot = firstApi->register_slot(firstApi->owner, &oldDescriptor);
+    ASSERT_NE(oldSlot, nullptr);
+    firstApi->add(firstApi->owner, oldSlot, 1);
     controller.Start();
     ASSERT_TRUE(controller.FinalizeSnapshot());
 
     // The V1 API has no unregister operation, so an extension may add late.
-    constexpr uint64_t LATE_ADD_VALUE = 2;
-    constexpr uint64_t RETIRED_ADD_VALUE = 4;
-    constexpr uint64_t NEW_COUNT_VALUE = 8;
-    first_api->add(first_api->owner, old_slot, LATE_ADD_VALUE);
+    constexpr uint64_t lateAddValue = 2;
+    constexpr uint64_t retiredAddValue = 4;
+    constexpr uint64_t newCountValue = 8;
+    firstApi->add(firstApi->owner, oldSlot, lateAddValue);
 
     controller.Initialize();
-    const auto* second_api = ibmw_reporter_query_v1();
-    ASSERT_NE(second_api, nullptr);
-    ibmw_reporter_slot_descriptor_v1 new_descriptor{};
-    new_descriptor.abi_version = IBMW_REPORTER_ABI_VERSION_V1;
-    new_descriptor.struct_size = sizeof(new_descriptor);
-    new_descriptor.kind = {"current_generation", 18};
-    new_descriptor.metric = {"new_count", 9};
-    auto* new_slot = second_api->register_slot(second_api->owner, &new_descriptor);
-    ASSERT_NE(new_slot, nullptr);
-    EXPECT_NE(new_slot, old_slot);
+    const auto* secondApi = ibmw_reporter_query_v1();
+    ASSERT_NE(secondApi, nullptr);
+    ibmw_reporter_slot_descriptor_v1 newDescriptor{};
+    newDescriptor.abi_version = IBMW_REPORTER_ABI_VERSION_V1;
+    newDescriptor.struct_size = sizeof(newDescriptor);
+    newDescriptor.kind = {"current_generation", 18};
+    newDescriptor.metric = {"new_count", 9};
+    auto* newSlot = secondApi->register_slot(secondApi->owner, &newDescriptor);
+    ASSERT_NE(newSlot, nullptr);
+    EXPECT_NE(newSlot, oldSlot);
 
-    first_api->add(first_api->owner, old_slot, RETIRED_ADD_VALUE);
-    second_api->add(second_api->owner, new_slot, NEW_COUNT_VALUE);
+    firstApi->add(firstApi->owner, oldSlot, retiredAddValue);
+    secondApi->add(secondApi->owner, newSlot, newCountValue);
     const auto snapshot = controller.registry().ReporterSnapshotJsonl();
     EXPECT_EQ(snapshot.find("retired_generation"), std::string::npos);
     EXPECT_EQ(snapshot.find("old_count"), std::string::npos);
     EXPECT_NE(snapshot.find("current_generation"), std::string::npos);
     EXPECT_NE(snapshot.find("\"metric\":\"new_count\""), std::string::npos);
-    EXPECT_NE(snapshot.find("\"value\":" + std::to_string(NEW_COUNT_VALUE)), std::string::npos);
+    EXPECT_NE(snapshot.find("\"value\":" + std::to_string(newCountValue)), std::string::npos);
 
     controller.Start();
     EXPECT_TRUE(controller.FinalizeSnapshot());
@@ -194,23 +194,23 @@ TEST_F(ReporterHostBoundary, RetainedReceiveSnapshotsAllMetricsAndCallbackConser
     constexpr uint64_t kCompleted = 2;
     constexpr uint64_t kThrewStd = 1;
     constexpr uint64_t kThrewNonstd = 1;
-    constexpr uint64_t DELIVERED = 4;
-    constexpr uint64_t RELEASED = 3;
-    constexpr int64_t OUTSTANDING_ADDED = 2;
-    constexpr uint64_t OUTSTANDING_PEAK = 2;
-    api->add(api->owner, reporter.delivered, DELIVERED);
+    constexpr uint64_t delivered = 4;
+    constexpr uint64_t released = 3;
+    constexpr int64_t outstandingAdded = 2;
+    constexpr uint64_t outstandingPeak = 2;
+    api->add(api->owner, reporter.delivered, delivered);
     api->add(api->owner, reporter.callback_entered, kEntered);
     api->add(api->owner, reporter.callback_completed, kCompleted);
     api->add(api->owner, reporter.callback_threw_std, kThrewStd);
     api->add(api->owner, reporter.callback_threw_nonstd, kThrewNonstd);
-    api->add(api->owner, reporter.released, RELEASED);
-    api->add_signed(api->owner, reporter.outstanding, OUTSTANDING_ADDED);
+    api->add(api->owner, reporter.released, released);
+    api->add_signed(api->owner, reporter.outstanding, outstandingAdded);
     api->add_signed(api->owner, reporter.outstanding, -1);
-    api->add(api->owner, reporter.outstanding_peak, OUTSTANDING_PEAK);
+    api->add(api->owner, reporter.outstanding_peak, outstandingPeak);
     api->add(api->owner, reporter.limit_drop, 1);
 
     const auto snapshot = controller.registry().ReporterSnapshotJsonl();
-    const auto expect_metric = [&](std::string_view metric, uint64_t value) {
+    const auto expectMetric = [&](std::string_view metric, uint64_t value) {
         const auto record = std::string("\"metric\":\"") + std::string(metric) +
                             "\",\"topic\":\"retained/topic\",\"type\":"
                             "\"RetainedType\",\"driver\":\"iceoryx\",\"value\":" +
@@ -218,20 +218,20 @@ TEST_F(ReporterHostBoundary, RetainedReceiveSnapshotsAllMetricsAndCallbackConser
         EXPECT_NE(snapshot.find(record), std::string::npos) << metric;
     };
 
-    size_t retained_records = 0;
+    size_t retainedRecords = 0;
     for (size_t pos = 0; (pos = snapshot.find("\"kind\":\"retained_iceoryx_receive\"", pos)) != std::string::npos;
-         ++retained_records, ++pos) {
+         ++retainedRecords, ++pos) {
     }
-    EXPECT_EQ(retained_records, 9u);
-    expect_metric("receive_delivered", DELIVERED);
-    expect_metric("callback_entered", kEntered);
-    expect_metric("callback_completed", kCompleted);
-    expect_metric("callback_threw_std", kThrewStd);
-    expect_metric("callback_threw_nonstd", kThrewNonstd);
-    expect_metric("receive_released", RELEASED);
-    expect_metric("outstanding_current", 1);
-    expect_metric("outstanding_peak", OUTSTANDING_PEAK);
-    expect_metric("limit_drop", 1);
+    EXPECT_EQ(retainedRecords, 9u);
+    expectMetric("receive_delivered", delivered);
+    expectMetric("callback_entered", kEntered);
+    expectMetric("callback_completed", kCompleted);
+    expectMetric("callback_threw_std", kThrewStd);
+    expectMetric("callback_threw_nonstd", kThrewNonstd);
+    expectMetric("receive_released", released);
+    expectMetric("outstanding_current", 1);
+    expectMetric("outstanding_peak", outstandingPeak);
+    expectMetric("limit_drop", 1);
     EXPECT_EQ(kEntered, kCompleted + kThrewStd + kThrewNonstd);
 }
 #endif
@@ -248,11 +248,11 @@ TEST_F(ReporterHostBoundary, BatchVisibilityRollbackAndIndependence)
     ASSERT_NE(batch, nullptr);
     ASSERT_EQ(batch->owner, v1->owner);
 
-    constexpr size_t SMALL_BATCH_SIZE = 6;
-    constexpr size_t LARGE_BATCH_SIZE = 9;
-    static constexpr std::array<const char*, LARGE_BATCH_SIZE> metrics{"m0", "m1", "m2", "m3", "m4",
-                                                                       "m5", "m6", "m7", "m8"};
-    const auto make_descriptors = [&](size_t count, const char* kind) {
+    constexpr size_t smallBatchSize = 6;
+    constexpr size_t largeBatchSize = 9;
+    static constexpr std::array<const char*, largeBatchSize> metrics{"m0", "m1", "m2", "m3", "m4",
+                                                                     "m5", "m6", "m7", "m8"};
+    const auto makeDescriptors = [&](size_t count, const char* kind) {
         std::vector<ibmw_reporter_slot_descriptor_v1> descriptors(count);
         for (size_t i = 0; i < count; ++i) {
             descriptors[i].abi_version = IBMW_REPORTER_ABI_VERSION_V1;
@@ -262,7 +262,7 @@ TEST_F(ReporterHostBoundary, BatchVisibilityRollbackAndIndependence)
         }
         return descriptors;
     };
-    const auto count_kind = [&](std::string_view kind) {
+    const auto countKind = [&](std::string_view kind) {
         const auto snapshot = controller.registry().ReporterSnapshotJsonl();
         const std::string needle = "\"kind\":\"" + std::string(kind) + "\"";
         size_t count = 0;
@@ -271,39 +271,39 @@ TEST_F(ReporterHostBoundary, BatchVisibilityRollbackAndIndependence)
         return count;
     };
 
-    auto six = make_descriptors(SMALL_BATCH_SIZE, "batch_six");
-    std::array<ibmw_reporter_slot_v1*, SMALL_BATCH_SIZE> six_slots{};
+    auto six = makeDescriptors(smallBatchSize, "batch_six");
+    std::array<ibmw_reporter_slot_v1*, smallBatchSize> sixSlots{};
     ibmw_reporter_batch_transaction_v1* transaction = nullptr;
-    ASSERT_TRUE(batch->prepare(batch->owner, six.data(), six.size(), six_slots.data(), &transaction));
-    EXPECT_EQ(count_kind("batch_six"), 0u);
+    ASSERT_TRUE(batch->prepare(batch->owner, six.data(), six.size(), sixSlots.data(), &transaction));
+    EXPECT_EQ(countKind("batch_six"), 0u);
     batch->abort(batch->owner, transaction);
-    EXPECT_EQ(count_kind("batch_six"), 0u);
+    EXPECT_EQ(countKind("batch_six"), 0u);
 
-    for (size_t fail_at = 0; fail_at < six.size(); ++fail_at) {
+    for (size_t failAt = 0; failAt < six.size(); ++failAt) {
         auto invalid = six;
-        invalid[fail_at].metric = {nullptr, 0};
+        invalid[failAt].metric = {nullptr, 0};
         transaction = nullptr;
-        EXPECT_FALSE(batch->prepare(batch->owner, invalid.data(), invalid.size(), six_slots.data(), &transaction));
+        EXPECT_FALSE(batch->prepare(batch->owner, invalid.data(), invalid.size(), sixSlots.data(), &transaction));
         EXPECT_EQ(transaction, nullptr);
-        EXPECT_EQ(count_kind("batch_six"), 0u);
+        EXPECT_EQ(countKind("batch_six"), 0u);
     }
 
-    ASSERT_TRUE(batch->prepare(batch->owner, six.data(), six.size(), six_slots.data(), &transaction));
+    ASSERT_TRUE(batch->prepare(batch->owner, six.data(), six.size(), sixSlots.data(), &transaction));
     ASSERT_TRUE(batch->commit(batch->owner, transaction));
-    EXPECT_EQ(count_kind("batch_six"), SMALL_BATCH_SIZE);
+    EXPECT_EQ(countKind("batch_six"), smallBatchSize);
 
-    auto nine = make_descriptors(LARGE_BATCH_SIZE, "batch_nine");
-    std::array<ibmw_reporter_slot_v1*, LARGE_BATCH_SIZE> nine_slots{};
-    ASSERT_TRUE(batch->prepare(batch->owner, nine.data(), nine.size(), nine_slots.data(), &transaction));
-    EXPECT_EQ(count_kind("batch_nine"), 0u);
+    auto nine = makeDescriptors(largeBatchSize, "batch_nine");
+    std::array<ibmw_reporter_slot_v1*, largeBatchSize> nineSlots{};
+    ASSERT_TRUE(batch->prepare(batch->owner, nine.data(), nine.size(), nineSlots.data(), &transaction));
+    EXPECT_EQ(countKind("batch_nine"), 0u);
     ASSERT_TRUE(batch->commit(batch->owner, transaction));
-    EXPECT_EQ(count_kind("batch_nine"), LARGE_BATCH_SIZE);
+    EXPECT_EQ(countKind("batch_nine"), largeBatchSize);
 
-    auto first = six_slots;
-    ASSERT_TRUE(batch->prepare(batch->owner, six.data(), six.size(), six_slots.data(), &transaction));
+    auto first = sixSlots;
+    ASSERT_TRUE(batch->prepare(batch->owner, six.data(), six.size(), sixSlots.data(), &transaction));
     ASSERT_TRUE(batch->commit(batch->owner, transaction));
-    EXPECT_NE(first[0], six_slots[0]);
-    EXPECT_EQ(count_kind("batch_six"), 12u);
+    EXPECT_NE(first[0], sixSlots[0]);
+    EXPECT_EQ(countKind("batch_six"), 12u);
 }
 
 TEST_F(ReporterHostBoundary, BatchOwnerMismatchAndOrdinaryV1FailClosed)

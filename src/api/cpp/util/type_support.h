@@ -34,7 +34,7 @@ namespace ibmw::util {
 class TypeSupportRef {
 public:
     TypeSupportRef() = default;
-    explicit TypeSupportRef(const ibmw_type_support_base_t* base_ptr) : base_ptr_(base_ptr) {}
+    explicit TypeSupportRef(const ibmw_type_support_base_t* basePtr) : base_ptr_(basePtr) {}
     ~TypeSupportRef() = default;
 
     explicit operator bool() const { return (base_ptr_ != nullptr); }
@@ -50,22 +50,22 @@ public:
     std::shared_ptr<void> CreateSharedPtr() const
     {
         return std::shared_ptr<void>(base_ptr_->create(base_ptr_->ctx),
-                                     [base_ptr{this->base_ptr_}](void* ptr) { base_ptr->destroy(base_ptr->ctx, ptr); });
+                                     [basePtr{this->base_ptr_}](void* ptr) { basePtr->destroy(basePtr->ctx, ptr); });
     }
 
     void Copy(const void* from, void* to) const { base_ptr_->copy(base_ptr_->ctx, from, to); }
 
     void Move(void* from, void* to) const { base_ptr_->move(base_ptr_->ctx, from, to); }
 
-    bool Serialize(std::string_view serialization_type, const void* msg, const ibmw_buffer_array_allocator_t* allocator,
-                   ibmw_buffer_array_t* buffer_array) const
+    bool Serialize(std::string_view serializationType, const void* msg, const ibmw_buffer_array_allocator_t* allocator,
+                   ibmw_buffer_array_t* bufferArray) const
     {
-        return base_ptr_->serialize(base_ptr_->ctx, ToIbmwStringView(serialization_type), msg, allocator, buffer_array);
+        return base_ptr_->serialize(base_ptr_->ctx, ToIbmwStringView(serializationType), msg, allocator, bufferArray);
     }
 
-    bool Deserialize(std::string_view serialization_type, ibmw_buffer_array_view_t buffer_array_view, void* msg) const
+    bool Deserialize(std::string_view serializationType, ibmw_buffer_array_view_t bufferArrayView, void* msg) const
     {
-        return base_ptr_->deserialize(base_ptr_->ctx, ToIbmwStringView(serialization_type), buffer_array_view, msg);
+        return base_ptr_->deserialize(base_ptr_->ctx, ToIbmwStringView(serializationType), bufferArrayView, msg);
     }
 
     size_t SerializationTypesSupportedNum() const
@@ -88,38 +88,38 @@ public:
         if (count == 0) {
             return {};
         }
-        const auto* serialization_types = base_ptr_->serialization_types_supported_list(base_ptr_->ctx);
-        return serialization_types == nullptr ? std::span<const ibmw_string_view_t>{}
-                                              : std::span<const ibmw_string_view_t>(serialization_types, count);
+        const auto* serializationTypes = base_ptr_->serialization_types_supported_list(base_ptr_->ctx);
+        return serializationTypes == nullptr ? std::span<const ibmw_string_view_t>{}
+                                             : std::span<const ibmw_string_view_t>(serializationTypes, count);
     }
 
     const void* CustomTypeSupportPtr() const { return base_ptr_->custom_type_support_ptr(base_ptr_->ctx); }
 
     std::string_view DefaultSerializationType() const
     {
-        const auto serialization_types = SerializationTypesSupportedListSpan();
-        return serialization_types.empty() ? std::string_view{} : ToStdStringView(serialization_types.front());
+        const auto serializationTypes = SerializationTypesSupportedListSpan();
+        return serializationTypes.empty() ? std::string_view{} : ToStdStringView(serializationTypes.front());
     }
 
-    bool CheckSerializationTypeSupported(std::string_view serialization_type) const
+    bool CheckSerializationTypeSupported(std::string_view serializationType) const
     {
-        auto serialization_type_span = SerializationTypesSupportedListSpan();
-        auto finditr = std::find_if(
-            serialization_type_span.begin(), serialization_type_span.end(),
-            [serialization_type](ibmw_string_view_t s) { return serialization_type == ToStdStringView(s); });
+        auto serializationTypeSpan = SerializationTypesSupportedListSpan();
+        auto finditr =
+            std::find_if(serializationTypeSpan.begin(), serializationTypeSpan.end(),
+                         [serializationType](ibmw_string_view_t s) { return serializationType == ToStdStringView(s); });
 
-        return (finditr != serialization_type_span.end());
+        return (finditr != serializationTypeSpan.end());
     }
 
-    std::string SimpleSerialize(std::string_view serialization_type, const void* msg) const
+    std::string SimpleSerialize(std::string_view serializationType, const void* msg) const
     {
-        ibmw::util::BufferArray buffer_array;
+        ibmw::util::BufferArray bufferArray;
 
-        bool ret = base_ptr_->serialize(base_ptr_->ctx, ToIbmwStringView(serialization_type), msg,
-                                        buffer_array.AllocatorNativeHandle(), buffer_array.BufferArrayNativeHandle());
+        bool ret = base_ptr_->serialize(base_ptr_->ctx, ToIbmwStringView(serializationType), msg,
+                                        bufferArray.AllocatorNativeHandle(), bufferArray.BufferArrayNativeHandle());
 
         if (ret) {
-            return buffer_array.JoinToString();
+            return bufferArray.JoinToString();
         }
 
         return "";

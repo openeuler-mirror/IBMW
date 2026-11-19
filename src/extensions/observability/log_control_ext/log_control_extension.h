@@ -34,7 +34,7 @@ public:
 
     std::string_view Name() const noexcept override { return "log_control_extension"; }
 
-    bool OnInit(runtime::core::Engine* core_ptr) override;
+    bool OnInit(runtime::core::Engine* corePtr) override;
     void OnShutdown() override;
 
 private:

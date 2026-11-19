@@ -35,7 +35,7 @@ public:
 
 private:
     void PublishLoop();
-    void GenerateTestImage(uint32_t width, uint32_t height, uint64_t frame_id, uint8_t* buffer, size_t& data_size);
+    void GenerateTestImage(uint32_t width, uint32_t height, uint64_t frameId, uint8_t* buffer, size_t& dataSize);
 
 private:
     ibmw::Runtime core_;

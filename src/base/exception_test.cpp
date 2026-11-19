@@ -58,8 +58,8 @@ TEST(MwAssert, LocVariantReportsGivenLocation)
 TEST(MwAssert, CallerVariablesAreNotShadowed)
 {
     const auto msg = Message([] {
-        const int mw_assert_loc = 5;
-        MW_ASSERT(mw_assert_loc == 4, "value {}", mw_assert_loc);
+        const int mwAssertLoc = 5;
+        MW_ASSERT(mwAssertLoc == 4, "value {}", mwAssertLoc);
     });
     EXPECT_NE(msg.find("]: value 5"), std::string::npos) << msg;
 }

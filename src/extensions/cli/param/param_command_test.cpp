@@ -58,9 +58,9 @@ TEST(ParamCommandTest, HelpUsesModuleArgumentsAndServiceBackends)
 
 TEST(ParamCommandTest, InvalidCallsFailBeforeLoadingOrContactingABackend)
 {
-    const auto no_backend = Invoke({"get", "car", "speed"});
-    EXPECT_NE(no_backend.error.find("exactly one backend"), std::string::npos);
-    EXPECT_EQ(no_backend.error.find("--ros2"), std::string::npos);
+    const auto noBackend = Invoke({"get", "car", "speed"});
+    EXPECT_NE(noBackend.error.find("exactly one backend"), std::string::npos);
+    EXPECT_EQ(noBackend.error.find("--ros2"), std::string::npos);
     for (const auto& args :
          std::vector<std::vector<std::string>>{{"get", "car"},
                                                {"set", "car", "speed"},

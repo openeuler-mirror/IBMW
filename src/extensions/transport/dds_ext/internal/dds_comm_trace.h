@@ -152,8 +152,8 @@ void CopyGuid(const Guid& source, uint8_t destination[16]) noexcept;
 bool GuidBytesKnown(const uint8_t guid[16]) noexcept;
 bool SampleKeyValid(const SampleKey& key) noexcept;
 bool MakeSampleKey(const SampleIdentity& identity, SampleKey* output) noexcept;
-bool MakeDeliveryKey(const SampleIdentity& identity, const Guid& reader_guid, DeliveryKey* output) noexcept;
-bool WriterMatches(const SampleKey& key, const Guid& writer_guid) noexcept;
+bool MakeDeliveryKey(const SampleIdentity& identity, const Guid& readerGuid, DeliveryKey* output) noexcept;
+bool WriterMatches(const SampleKey& key, const Guid& writerGuid) noexcept;
 bool ShouldSample(const SampleKey& key) noexcept;
 
 struct SnapshotV1 final {
@@ -269,19 +269,19 @@ uint64_t NowNs() noexcept;
 void Submit(Event event) noexcept;
 void InvalidIdentity() noexcept;
 void UnsupportedAsync() noexcept;
-Event MakeEvent(uint64_t start_ns, uint64_t end_ns, const SampleKey& key, uint32_t topic_hash, EventKind kind,
+Event MakeEvent(uint64_t startNs, uint64_t endNs, const SampleKey& key, uint32_t topicHash, EventKind kind,
                 uint8_t status = 0) noexcept;
-Event MakeEvent(uint64_t start_ns, uint64_t end_ns, const DeliveryKey& key, uint32_t topic_hash, EventKind kind,
+Event MakeEvent(uint64_t startNs, uint64_t endNs, const DeliveryKey& key, uint32_t topicHash, EventKind kind,
                 uint8_t status = 0) noexcept;
 
 bool ExactActive() noexcept;
-inline bool ShouldEmitPublishWrite(bool valid_publish_envelope) noexcept
+inline bool ShouldEmitPublishWrite(bool validPublishEnvelope) noexcept
 {
-    return valid_publish_envelope || !ExactActive();
+    return validPublishEnvelope || !ExactActive();
 }
 bool ExactCallbackBegin() noexcept;
 void ExactCallbackEnd() noexcept;
-void ExactSubmitCallback(uint64_t start_ns, uint64_t end_ns, const DeliveryKey& key, uint64_t callback_registration_id,
+void ExactSubmitCallback(uint64_t startNs, uint64_t endNs, const DeliveryKey& key, uint64_t callbackRegistrationId,
                          uint8_t status = 0) noexcept;
 void ExactInvalidIdentity() noexcept;
 void ExactMissingRegistration() noexcept;

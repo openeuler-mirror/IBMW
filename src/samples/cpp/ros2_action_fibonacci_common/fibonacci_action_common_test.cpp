@@ -69,9 +69,9 @@ TestUuid MakeUuid(uint8_t value)
 
 template <typename StatusSnapshotT>
 const typename std::decay_t<decltype(std::declval<StatusSnapshotT>().status_list)>::value_type* FindStatus(
-    const StatusSnapshotT& snapshot, const TestUuid& goal_id)
+    const StatusSnapshotT& snapshot, const TestUuid& goalId)
 {
-    const auto key = UuidToString(goal_id);
+    const auto key = UuidToString(goalId);
     for (const auto& status : snapshot.status_list) {
         if (UuidToString(status.goal_id) == key) {
             return &status;
@@ -108,98 +108,98 @@ TEST(FibonacciActionCommon, QosProfilesMatchHumbleFastddsContract)
 
 TEST(FibonacciActionCommon, AppliesFastddsQosProfiles)
 {
-    eprosima::fastdds::dds::DataReaderQos service_reader_qos;
-    ApplyServiceEndpointQos(service_reader_qos);
-    EXPECT_EQ(service_reader_qos.reliability().kind, eprosima::fastdds::dds::RELIABLE_RELIABILITY_QOS);
-    EXPECT_EQ(service_reader_qos.durability().kind, eprosima::fastdds::dds::VOLATILE_DURABILITY_QOS);
-    EXPECT_EQ(service_reader_qos.history().kind, eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS);
-    EXPECT_EQ(service_reader_qos.history().depth, 10);
-    EXPECT_EQ(service_reader_qos.data_sharing().kind(), eprosima::fastdds::dds::OFF);
+    eprosima::fastdds::dds::DataReaderQos serviceReaderQos;
+    ApplyServiceEndpointQos(serviceReaderQos);
+    EXPECT_EQ(serviceReaderQos.reliability().kind, eprosima::fastdds::dds::RELIABLE_RELIABILITY_QOS);
+    EXPECT_EQ(serviceReaderQos.durability().kind, eprosima::fastdds::dds::VOLATILE_DURABILITY_QOS);
+    EXPECT_EQ(serviceReaderQos.history().kind, eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS);
+    EXPECT_EQ(serviceReaderQos.history().depth, 10);
+    EXPECT_EQ(serviceReaderQos.data_sharing().kind(), eprosima::fastdds::dds::OFF);
 
-    eprosima::fastdds::dds::DataWriterQos feedback_writer_qos;
-    ApplyFeedbackEndpointQos(feedback_writer_qos);
-    EXPECT_EQ(feedback_writer_qos.reliability().kind, eprosima::fastdds::dds::RELIABLE_RELIABILITY_QOS);
-    EXPECT_EQ(feedback_writer_qos.durability().kind, eprosima::fastdds::dds::VOLATILE_DURABILITY_QOS);
-    EXPECT_EQ(feedback_writer_qos.history().kind, eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS);
-    EXPECT_EQ(feedback_writer_qos.history().depth, 10);
-    EXPECT_EQ(feedback_writer_qos.data_sharing().kind(), eprosima::fastdds::dds::OFF);
+    eprosima::fastdds::dds::DataWriterQos feedbackWriterQos;
+    ApplyFeedbackEndpointQos(feedbackWriterQos);
+    EXPECT_EQ(feedbackWriterQos.reliability().kind, eprosima::fastdds::dds::RELIABLE_RELIABILITY_QOS);
+    EXPECT_EQ(feedbackWriterQos.durability().kind, eprosima::fastdds::dds::VOLATILE_DURABILITY_QOS);
+    EXPECT_EQ(feedbackWriterQos.history().kind, eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS);
+    EXPECT_EQ(feedbackWriterQos.history().depth, 10);
+    EXPECT_EQ(feedbackWriterQos.data_sharing().kind(), eprosima::fastdds::dds::OFF);
 
-    eprosima::fastdds::dds::DataReaderQos status_reader_qos;
-    ApplyStatusEndpointQos(status_reader_qos);
-    EXPECT_EQ(status_reader_qos.reliability().kind, eprosima::fastdds::dds::RELIABLE_RELIABILITY_QOS);
-    EXPECT_EQ(status_reader_qos.durability().kind, eprosima::fastdds::dds::TRANSIENT_LOCAL_DURABILITY_QOS);
-    EXPECT_EQ(status_reader_qos.history().kind, eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS);
-    EXPECT_EQ(status_reader_qos.history().depth, 1);
-    EXPECT_EQ(status_reader_qos.data_sharing().kind(), eprosima::fastdds::dds::OFF);
+    eprosima::fastdds::dds::DataReaderQos statusReaderQos;
+    ApplyStatusEndpointQos(statusReaderQos);
+    EXPECT_EQ(statusReaderQos.reliability().kind, eprosima::fastdds::dds::RELIABLE_RELIABILITY_QOS);
+    EXPECT_EQ(statusReaderQos.durability().kind, eprosima::fastdds::dds::TRANSIENT_LOCAL_DURABILITY_QOS);
+    EXPECT_EQ(statusReaderQos.history().kind, eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS);
+    EXPECT_EQ(statusReaderQos.history().depth, 1);
+    EXPECT_EQ(statusReaderQos.data_sharing().kind(), eprosima::fastdds::dds::OFF);
 }
 
 TEST(FibonacciActionCommon, BuildsServiceRequestWriteParamsWithReplyReaderIdentity)
 {
-    eprosima::fastrtps::rtps::GUID_t reply_reader_guid;
-    reply_reader_guid.guidPrefix.value[0] = 0x42;
-    reply_reader_guid.entityId.value[3] = 0x07;
+    eprosima::fastrtps::rtps::GUID_t replyReaderGuid;
+    replyReaderGuid.guidPrefix.value[0] = 0x42;
+    replyReaderGuid.entityId.value[3] = 0x07;
 
-    const auto params = MakeServiceRequestWriteParams(reply_reader_guid, 17);
-    const auto& related_id = params.related_sample_identity();
-    EXPECT_EQ(related_id.writer_guid(), reply_reader_guid);
-    EXPECT_EQ(related_id.sequence_number().high, 0);
-    EXPECT_EQ(related_id.sequence_number().low, 17);
+    const auto params = MakeServiceRequestWriteParams(replyReaderGuid, 17);
+    const auto& relatedId = params.related_sample_identity();
+    EXPECT_EQ(relatedId.writer_guid(), replyReaderGuid);
+    EXPECT_EQ(relatedId.sequence_number().high, 0);
+    EXPECT_EQ(relatedId.sequence_number().low, 17);
 }
 
 TEST(FibonacciActionCommon, CanonicalizesServiceRequestIdentityWithRelatedWriterGuid)
 {
-    eprosima::fastdds::dds::SampleInfo sample_info;
-    sample_info.sample_identity.writer_guid().guidPrefix.value[0] = 0x01;
-    sample_info.sample_identity.writer_guid().entityId.value[3] = 0x02;
-    sample_info.sample_identity.sequence_number(eprosima::fastrtps::rtps::SequenceNumber_t(0, 31));
-    sample_info.related_sample_identity.writer_guid().guidPrefix.value[0] = 0x03;
-    sample_info.related_sample_identity.writer_guid().entityId.value[3] = 0x04;
+    eprosima::fastdds::dds::SampleInfo sampleInfo;
+    sampleInfo.sample_identity.writer_guid().guidPrefix.value[0] = 0x01;
+    sampleInfo.sample_identity.writer_guid().entityId.value[3] = 0x02;
+    sampleInfo.sample_identity.sequence_number(eprosima::fastrtps::rtps::SequenceNumber_t(0, 31));
+    sampleInfo.related_sample_identity.writer_guid().guidPrefix.value[0] = 0x03;
+    sampleInfo.related_sample_identity.writer_guid().entityId.value[3] = 0x04;
 
-    const auto identity = MakeCanonicalServiceRequestIdentity(sample_info);
-    EXPECT_EQ(identity.writer_guid(), sample_info.related_sample_identity.writer_guid());
+    const auto identity = MakeCanonicalServiceRequestIdentity(sampleInfo);
+    EXPECT_EQ(identity.writer_guid(), sampleInfo.related_sample_identity.writer_guid());
     EXPECT_EQ(identity.sequence_number().low, 31);
 }
 
 TEST(FibonacciActionCommon, KeepsSampleWriterGuidWhenRelatedWriterGuidIsUnknown)
 {
-    eprosima::fastdds::dds::SampleInfo sample_info;
-    sample_info.sample_identity.writer_guid().guidPrefix.value[0] = 0x05;
-    sample_info.sample_identity.writer_guid().entityId.value[3] = 0x06;
-    sample_info.sample_identity.sequence_number(eprosima::fastrtps::rtps::SequenceNumber_t(0, 41));
-    sample_info.related_sample_identity.writer_guid() = eprosima::fastrtps::rtps::GUID_t::unknown();
+    eprosima::fastdds::dds::SampleInfo sampleInfo;
+    sampleInfo.sample_identity.writer_guid().guidPrefix.value[0] = 0x05;
+    sampleInfo.sample_identity.writer_guid().entityId.value[3] = 0x06;
+    sampleInfo.sample_identity.sequence_number(eprosima::fastrtps::rtps::SequenceNumber_t(0, 41));
+    sampleInfo.related_sample_identity.writer_guid() = eprosima::fastrtps::rtps::GUID_t::unknown();
 
-    const auto identity = MakeCanonicalServiceRequestIdentity(sample_info);
-    EXPECT_EQ(identity.writer_guid(), sample_info.sample_identity.writer_guid());
+    const auto identity = MakeCanonicalServiceRequestIdentity(sampleInfo);
+    EXPECT_EQ(identity.writer_guid(), sampleInfo.sample_identity.writer_guid());
     EXPECT_EQ(identity.sequence_number().low, 41);
 }
 
 TEST(FibonacciActionCommon, BuildsServiceResponseWriteParamsFromCanonicalRequestIdentity)
 {
-    eprosima::fastrtps::rtps::SampleIdentity request_identity;
-    request_identity.writer_guid().guidPrefix.value[0] = 0x09;
-    request_identity.writer_guid().entityId.value[3] = 0x0A;
-    request_identity.sequence_number(eprosima::fastrtps::rtps::SequenceNumber_t(0, 53));
+    eprosima::fastrtps::rtps::SampleIdentity requestIdentity;
+    requestIdentity.writer_guid().guidPrefix.value[0] = 0x09;
+    requestIdentity.writer_guid().entityId.value[3] = 0x0A;
+    requestIdentity.sequence_number(eprosima::fastrtps::rtps::SequenceNumber_t(0, 53));
 
-    const auto params = MakeServiceResponseWriteParams(request_identity);
-    EXPECT_EQ(params.related_sample_identity().writer_guid(), request_identity.writer_guid());
+    const auto params = MakeServiceResponseWriteParams(requestIdentity);
+    EXPECT_EQ(params.related_sample_identity().writer_guid(), requestIdentity.writer_guid());
     EXPECT_EQ(params.related_sample_identity().sequence_number().low, 53);
 }
 
 TEST(FibonacciActionCommon, MatchesServiceRepliesByGuidAndSequence)
 {
-    eprosima::fastrtps::rtps::GUID_t reply_reader_guid;
-    reply_reader_guid.guidPrefix.value[0] = 0x0B;
-    reply_reader_guid.entityId.value[3] = 0x0C;
-    eprosima::fastrtps::rtps::SampleIdentity related_id;
-    related_id.writer_guid() = reply_reader_guid;
-    related_id.sequence_number(eprosima::fastrtps::rtps::SequenceNumber_t(0, 67));
+    eprosima::fastrtps::rtps::GUID_t replyReaderGuid;
+    replyReaderGuid.guidPrefix.value[0] = 0x0B;
+    replyReaderGuid.entityId.value[3] = 0x0C;
+    eprosima::fastrtps::rtps::SampleIdentity relatedId;
+    relatedId.writer_guid() = replyReaderGuid;
+    relatedId.sequence_number(eprosima::fastrtps::rtps::SequenceNumber_t(0, 67));
 
-    EXPECT_TRUE(ServiceReplyMatchesRequest(related_id, reply_reader_guid, 67));
+    EXPECT_TRUE(ServiceReplyMatchesRequest(relatedId, replyReaderGuid, 67));
 
-    auto wrong_guid = reply_reader_guid;
-    wrong_guid.guidPrefix.value[0] = 0x0D;
-    EXPECT_FALSE(ServiceReplyMatchesRequest(related_id, wrong_guid, 67));
-    EXPECT_FALSE(ServiceReplyMatchesRequest(related_id, reply_reader_guid, 68));
+    auto wrongGuid = replyReaderGuid;
+    wrongGuid.guidPrefix.value[0] = 0x0D;
+    EXPECT_FALSE(ServiceReplyMatchesRequest(relatedId, wrongGuid, 67));
+    EXPECT_FALSE(ServiceReplyMatchesRequest(relatedId, replyReaderGuid, 68));
 }
 
 TEST(FibonacciActionCommon, BuildsBoundedFibonacciSequence)
@@ -224,28 +224,28 @@ TEST(FibonacciActionCommon, ValidatesGoalCapacity)
 TEST(FibonacciActionCommon, DetectsCancelAllAndSpecificGoalRequests)
 {
     TestUuid zero;
-    TestTime zero_time;
+    TestTime zeroTime;
     EXPECT_TRUE(IsZeroUuid(zero));
-    EXPECT_TRUE(IsCancelAllActiveRequest(zero, zero_time));
+    EXPECT_TRUE(IsCancelAllActiveRequest(zero, zeroTime));
 
     TestUuid specific;
     specific.uuid[3] = 7;
     EXPECT_FALSE(IsZeroUuid(specific));
-    EXPECT_FALSE(IsCancelAllActiveRequest(specific, zero_time));
+    EXPECT_FALSE(IsCancelAllActiveRequest(specific, zeroTime));
     EXPECT_EQ(UuidToString(specific).size(), specific.uuid.size());
 
-    TestTime non_zero_time{.sec = 1, .nanosec = 0};
-    EXPECT_FALSE(IsCancelAllActiveRequest(zero, non_zero_time));
+    TestTime nonZeroTime{.sec = 1, .nanosec = 0};
+    EXPECT_FALSE(IsCancelAllActiveRequest(zero, nonZeroTime));
 }
 
 TEST(FibonacciActionCommon, AppliesDeterministicResultRetentionWindow)
 {
     using Clock = std::chrono::steady_clock;
-    const auto terminal_time = Clock::time_point{} + std::chrono::seconds(10);
-    EXPECT_FALSE(ResultRetentionExpired<Clock>(terminal_time, terminal_time + std::chrono::seconds(60),
-                                               std::chrono::seconds(60)));
-    EXPECT_TRUE(ResultRetentionExpired<Clock>(terminal_time, terminal_time + std::chrono::seconds(61),
-                                              std::chrono::seconds(60)));
+    const auto terminalTime = Clock::time_point{} + std::chrono::seconds(10);
+    EXPECT_FALSE(
+        ResultRetentionExpired<Clock>(terminalTime, terminalTime + std::chrono::seconds(60), std::chrono::seconds(60)));
+    EXPECT_TRUE(
+        ResultRetentionExpired<Clock>(terminalTime, terminalTime + std::chrono::seconds(61), std::chrono::seconds(60)));
 }
 
 TEST(ActionGoalLedger, TracksGenericAcceptanceGetResultAndTerminalRetention)
@@ -263,9 +263,9 @@ TEST(ActionGoalLedger, TracksGenericAcceptanceGetResultAndTerminalRetention)
     EXPECT_FALSE(duplicate.accepted);
     EXPECT_EQ(duplicate.code, ibmw::internal::ros2_action_dds::ActionGoalAcceptCode::kDuplicateGoal);
 
-    const auto over_active_capacity = ledger.AcceptGoal(MakeUuid(62), stamp, kGoalStatusAccepted, 1, 2);
-    EXPECT_FALSE(over_active_capacity.accepted);
-    EXPECT_EQ(over_active_capacity.code, ibmw::internal::ros2_action_dds::ActionGoalAcceptCode::kCapacityFull);
+    const auto overActiveCapacity = ledger.AcceptGoal(MakeUuid(62), stamp, kGoalStatusAccepted, 1, 2);
+    EXPECT_FALSE(overActiveCapacity.accepted);
+    EXPECT_EQ(overActiveCapacity.code, ibmw::internal::ros2_action_dds::ActionGoalAcceptCode::kCapacityFull);
 
     const auto pending = ledger.GetResult(MakeUuid(61), 42, kDefaultMaxPendingResultsPerGoal);
     EXPECT_FALSE(pending.immediate);
@@ -293,8 +293,8 @@ TEST(ActionGoalLedger, TracksGenericAcceptanceGetResultAndTerminalRetention)
     EXPECT_TRUE(pruned.status_list.empty());
     EXPECT_FALSE(ledger.HasGoal(MakeUuid(61)));
 
-    const auto after_prune = ledger.AcceptGoal(MakeUuid(62), stamp, kGoalStatusAccepted, 1, 2);
-    EXPECT_TRUE(after_prune.accepted);
+    const auto afterPrune = ledger.AcceptGoal(MakeUuid(62), stamp, kGoalStatusAccepted, 1, 2);
+    EXPECT_TRUE(afterPrune.accepted);
 }
 
 TEST(ActionGoalLedger, BoundsPendingResultsPerGoalAndKeepsQueuedOrder)
@@ -312,10 +312,10 @@ TEST(ActionGoalLedger, BoundsPendingResultsPerGoalAndKeepsQueuedOrder)
     EXPECT_FALSE(second.immediate);
     EXPECT_EQ(second.code, ibmw::internal::ros2_action_dds::ActionGetResultCode::kDeferred);
 
-    const auto over_cap = ledger.GetResult(MakeUuid(63), 30, 2);
-    EXPECT_TRUE(over_cap.immediate);
-    EXPECT_EQ(over_cap.status, kGoalStatusUnknown);
-    EXPECT_EQ(over_cap.code, ibmw::internal::ros2_action_dds::ActionGetResultCode::kPendingQueueFull);
+    const auto overCap = ledger.GetResult(MakeUuid(63), 30, 2);
+    EXPECT_TRUE(overCap.immediate);
+    EXPECT_EQ(overCap.status, kGoalStatusUnknown);
+    EXPECT_EQ(overCap.code, ibmw::internal::ros2_action_dds::ActionGetResultCode::kPendingQueueFull);
 
     const auto terminal = ledger.MarkTerminal(accepted.key, kGoalStatusSucceeded, now);
     ASSERT_TRUE(terminal.found);
@@ -345,9 +345,9 @@ TEST(ActionGoalLedger, KeepsUnknownAndTerminalGetResultImmediateWithoutEnqueue)
     EXPECT_EQ(immediate.status, kGoalStatusSucceeded);
     EXPECT_EQ(immediate.code, ibmw::internal::ros2_action_dds::ActionGetResultCode::kImmediateTerminal);
 
-    const auto repeated_terminal = ledger.MarkTerminal(accepted.key, kGoalStatusSucceeded, now);
-    ASSERT_TRUE(repeated_terminal.found);
-    EXPECT_TRUE(repeated_terminal.pending_results.empty());
+    const auto repeatedTerminal = ledger.MarkTerminal(accepted.key, kGoalStatusSucceeded, now);
+    ASSERT_TRUE(repeatedTerminal.found);
+    EXPECT_TRUE(repeatedTerminal.pending_results.empty());
 }
 
 TEST(ActionGoalLedger, MatchesSpecificCancelAllStopAllAndGoalInfoQueries)
@@ -359,15 +359,15 @@ TEST(ActionGoalLedger, MatchesSpecificCancelAllStopAllAndGoalInfoQueries)
     ASSERT_TRUE(first.accepted);
     ASSERT_TRUE(second.accepted);
 
-    const auto goal_info = ledger.GoalInfoForKey(first.key);
-    ASSERT_TRUE(goal_info.has_value());
-    EXPECT_EQ(UuidToString(goal_info->goal_id), UuidToString(MakeUuid(71)));
-    EXPECT_EQ(goal_info->stamp.sec, stamp.sec);
+    const auto goalInfo = ledger.GoalInfoForKey(first.key);
+    ASSERT_TRUE(goalInfo.has_value());
+    EXPECT_EQ(UuidToString(goalInfo->goal_id), UuidToString(MakeUuid(71)));
+    EXPECT_EQ(goalInfo->stamp.sec, stamp.sec);
 
-    const auto unknown_specific =
+    const auto unknownSpecific =
         ledger.CancelGoal(MakeUuid(73), stamp, kGoalStatusCanceling, kCancelReturnNone, kCancelReturnUnknownGoalId);
-    EXPECT_EQ(unknown_specific.return_code, kCancelReturnUnknownGoalId);
-    EXPECT_TRUE(unknown_specific.goals_canceling.empty());
+    EXPECT_EQ(unknownSpecific.return_code, kCancelReturnUnknownGoalId);
+    EXPECT_TRUE(unknownSpecific.goals_canceling.empty());
 
     const auto specific = ledger.CancelGoal(MakeUuid(71), TestTime{}, kGoalStatusCanceling, kCancelReturnNone,
                                             kCancelReturnUnknownGoalId);
@@ -377,30 +377,30 @@ TEST(ActionGoalLedger, MatchesSpecificCancelAllStopAllAndGoalInfoQueries)
     EXPECT_TRUE(ledger.IsCancelRequested(first.key));
 
     auto status = ledger.SnapshotStatusAndPrune(TestClock::time_point{}, std::chrono::seconds(60));
-    const auto* first_status = FindStatus(status, MakeUuid(71));
-    ASSERT_NE(first_status, nullptr);
-    EXPECT_EQ(first_status->status, kGoalStatusCanceling);
+    const auto* firstStatus = FindStatus(status, MakeUuid(71));
+    ASSERT_NE(firstStatus, nullptr);
+    EXPECT_EQ(firstStatus->status, kGoalStatusCanceling);
 
     ASSERT_TRUE(
         ledger.MarkTerminal(first.key, kGoalStatusCanceled, TestClock::time_point{} + std::chrono::seconds(1)).found);
 
-    const auto cancel_all =
+    const auto cancelAll =
         ledger.CancelGoal(TestUuid{}, TestTime{}, kGoalStatusCanceling, kCancelReturnNone, kCancelReturnUnknownGoalId);
-    EXPECT_EQ(cancel_all.return_code, kCancelReturnNone);
-    ASSERT_EQ(cancel_all.goals_canceling.size(), 1U);
-    EXPECT_EQ(UuidToString(cancel_all.goals_canceling[0].goal_id), UuidToString(MakeUuid(72)));
+    EXPECT_EQ(cancelAll.return_code, kCancelReturnNone);
+    ASSERT_EQ(cancelAll.goals_canceling.size(), 1U);
+    EXPECT_EQ(UuidToString(cancelAll.goals_canceling[0].goal_id), UuidToString(MakeUuid(72)));
 
-    TestLedger stop_all_ledger;
-    const auto stop_goal = stop_all_ledger.AcceptGoal(MakeUuid(74), stamp, kGoalStatusAccepted, 4, 32);
-    ASSERT_TRUE(stop_goal.accepted);
-    stop_all_ledger.RequestStopAll();
-    EXPECT_TRUE(stop_all_ledger.IsCancelRequested(stop_goal.key));
+    TestLedger stopAllLedger;
+    const auto stopGoal = stopAllLedger.AcceptGoal(MakeUuid(74), stamp, kGoalStatusAccepted, 4, 32);
+    ASSERT_TRUE(stopGoal.accepted);
+    stopAllLedger.RequestStopAll();
+    EXPECT_TRUE(stopAllLedger.IsCancelRequested(stopGoal.key));
 
-    TestLedger empty_ledger;
-    const auto empty_cancel_all = empty_ledger.CancelGoal(TestUuid{}, TestTime{}, kGoalStatusCanceling,
-                                                          kCancelReturnNone, kCancelReturnUnknownGoalId);
-    EXPECT_EQ(empty_cancel_all.return_code, kCancelReturnNone);
-    EXPECT_TRUE(empty_cancel_all.goals_canceling.empty());
+    TestLedger emptyLedger;
+    const auto emptyCancelAll = emptyLedger.CancelGoal(TestUuid{}, TestTime{}, kGoalStatusCanceling, kCancelReturnNone,
+                                                       kCancelReturnUnknownGoalId);
+    EXPECT_EQ(emptyCancelAll.return_code, kCancelReturnNone);
+    EXPECT_TRUE(emptyCancelAll.goals_canceling.empty());
 }
 
 TEST(ActionClientObserver, FiltersActiveGoalAndCapturesLatestGenericFeedback)
@@ -461,10 +461,10 @@ TEST(ActionClientObserver, ResetClearsObservationAndCountersSaturate)
     observer.ResetActiveGoal(MakeUuid(86));
     EXPECT_FALSE(observer.HasFeedback());
     EXPECT_TRUE(observer.LatestFeedback().empty());
-    auto reset_summary = observer.SummarizeTerminalStatus(4);
-    EXPECT_FALSE(reset_summary.available);
-    EXPECT_EQ(reset_summary.observed_arrays, 0U);
-    EXPECT_EQ(reset_summary.matched_statuses, 0U);
+    auto resetSummary = observer.SummarizeTerminalStatus(4);
+    EXPECT_FALSE(resetSummary.available);
+    EXPECT_EQ(resetSummary.observed_arrays, 0U);
+    EXPECT_EQ(resetSummary.matched_statuses, 0U);
     EXPECT_FALSE(observer.ObserveFeedback(MakeUuid(85), std::string("stale")));
 
     for (std::size_t i = 0; i < TestObserver::kObservationCap + 5; ++i) {
@@ -485,13 +485,13 @@ TEST(FibonacciActionServerRuntime, AcceptsValidGoalsAndRejectsInvalidDuplicateAn
     TestRuntime runtime;
     const TestTime stamp{.sec = 10, .nanosec = 20};
 
-    const auto invalid_low = runtime.AcceptGoal(MakeUuid(1), stamp, 0);
-    EXPECT_FALSE(invalid_low.accepted);
-    EXPECT_EQ(invalid_low.failure, GoalAcceptanceFailure::kInvalidOrder);
+    const auto invalidLow = runtime.AcceptGoal(MakeUuid(1), stamp, 0);
+    EXPECT_FALSE(invalidLow.accepted);
+    EXPECT_EQ(invalidLow.failure, GoalAcceptanceFailure::kInvalidOrder);
 
-    const auto invalid_high = runtime.AcceptGoal(MakeUuid(2), stamp, kMaxFibonacciOrder + 1);
-    EXPECT_FALSE(invalid_high.accepted);
-    EXPECT_EQ(invalid_high.failure, GoalAcceptanceFailure::kInvalidOrder);
+    const auto invalidHigh = runtime.AcceptGoal(MakeUuid(2), stamp, kMaxFibonacciOrder + 1);
+    EXPECT_FALSE(invalidHigh.accepted);
+    EXPECT_EQ(invalidHigh.failure, GoalAcceptanceFailure::kInvalidOrder);
 
     const auto first = runtime.AcceptGoal(MakeUuid(3), stamp, 8);
     EXPECT_TRUE(first.accepted);
@@ -505,9 +505,9 @@ TEST(FibonacciActionServerRuntime, AcceptsValidGoalsAndRejectsInvalidDuplicateAn
     EXPECT_TRUE(runtime.AcceptGoal(MakeUuid(5), stamp, 8).accepted);
     EXPECT_TRUE(runtime.AcceptGoal(MakeUuid(6), stamp, 8).accepted);
 
-    const auto over_active_capacity = runtime.AcceptGoal(MakeUuid(7), stamp, 8);
-    EXPECT_FALSE(over_active_capacity.accepted);
-    EXPECT_EQ(over_active_capacity.failure, GoalAcceptanceFailure::kCapacityFull);
+    const auto overActiveCapacity = runtime.AcceptGoal(MakeUuid(7), stamp, 8);
+    EXPECT_FALSE(overActiveCapacity.accepted);
+    EXPECT_EQ(overActiveCapacity.failure, GoalAcceptanceFailure::kCapacityFull);
 }
 
 TEST(FibonacciActionServerRuntime, EnforcesRetainedCapacityAcrossTerminalGoals)
@@ -517,8 +517,8 @@ TEST(FibonacciActionServerRuntime, EnforcesRetainedCapacityAcrossTerminalGoals)
     const auto now = TestClock::time_point{} + std::chrono::seconds(5);
 
     for (uint8_t index = 1; index <= kDefaultMaxRetainedGoals; ++index) {
-        const auto goal_id = MakeUuid(index);
-        const auto accepted = runtime.AcceptGoal(goal_id, stamp, 1);
+        const auto goalId = MakeUuid(index);
+        const auto accepted = runtime.AcceptGoal(goalId, stamp, 1);
         ASSERT_TRUE(accepted.accepted) << static_cast<int>(index);
         ASSERT_TRUE(runtime.StartExecuting(accepted.key));
         const auto transition = runtime.AdvanceExecution(accepted.key, now);
@@ -526,9 +526,9 @@ TEST(FibonacciActionServerRuntime, EnforcesRetainedCapacityAcrossTerminalGoals)
         ASSERT_EQ(transition.final_status, kGoalStatusSucceeded);
     }
 
-    const auto over_retained_capacity = runtime.AcceptGoal(MakeUuid(99), stamp, 1);
-    EXPECT_FALSE(over_retained_capacity.accepted);
-    EXPECT_EQ(over_retained_capacity.failure, GoalAcceptanceFailure::kCapacityFull);
+    const auto overRetainedCapacity = runtime.AcceptGoal(MakeUuid(99), stamp, 1);
+    EXPECT_FALSE(overRetainedCapacity.accepted);
+    EXPECT_EQ(overRetainedCapacity.failure, GoalAcceptanceFailure::kCapacityFull);
 }
 
 TEST(FibonacciActionServerRuntime, DefersGetResultUntilTerminalAndThenReturnsImmediateResult)
@@ -574,11 +574,11 @@ TEST(FibonacciActionServerRuntime, BoundsPendingResultQueueAndRejectsNewestOverC
     EXPECT_FALSE(second.immediate);
     EXPECT_FALSE(second.queue_full);
 
-    const auto over_cap = runtime.GetResult(MakeUuid(14), 300, 2);
-    EXPECT_TRUE(over_cap.immediate);
-    EXPECT_EQ(over_cap.status, kGoalStatusUnknown);
-    EXPECT_TRUE(over_cap.sequence.empty());
-    EXPECT_TRUE(over_cap.queue_full);
+    const auto overCap = runtime.GetResult(MakeUuid(14), 300, 2);
+    EXPECT_TRUE(overCap.immediate);
+    EXPECT_EQ(overCap.status, kGoalStatusUnknown);
+    EXPECT_TRUE(overCap.sequence.empty());
+    EXPECT_TRUE(overCap.queue_full);
 
     ASSERT_TRUE(runtime.StartExecuting(accepted.key));
     const auto transition = runtime.AdvanceExecution(accepted.key, TestClock::time_point{} + std::chrono::seconds(10));
@@ -620,9 +620,9 @@ TEST(FibonacciActionServerRuntime, CancelsSpecificGoalsAllGoalsAndIgnoresTermina
     ASSERT_TRUE(first.accepted);
     ASSERT_TRUE(second.accepted);
 
-    const auto unknown_specific = runtime.CancelGoal(MakeUuid(12), stamp);
-    EXPECT_EQ(unknown_specific.return_code, kCancelReturnUnknownGoalId);
-    EXPECT_TRUE(unknown_specific.goals_canceling.empty());
+    const auto unknownSpecific = runtime.CancelGoal(MakeUuid(12), stamp);
+    EXPECT_EQ(unknownSpecific.return_code, kCancelReturnUnknownGoalId);
+    EXPECT_TRUE(unknownSpecific.goals_canceling.empty());
 
     const auto specific = runtime.CancelGoal(MakeUuid(10), TestTime{});
     EXPECT_EQ(specific.return_code, kCancelReturnNone);
@@ -630,24 +630,24 @@ TEST(FibonacciActionServerRuntime, CancelsSpecificGoalsAllGoalsAndIgnoresTermina
     EXPECT_EQ(UuidToString(specific.goals_canceling[0].goal_id), UuidToString(MakeUuid(10)));
 
     auto status = runtime.SnapshotStatusAndPrune(TestClock::time_point{});
-    const auto* first_status = FindStatus(status, MakeUuid(10));
-    ASSERT_NE(first_status, nullptr);
-    EXPECT_EQ(first_status->status, kGoalStatusCanceling);
+    const auto* firstStatus = FindStatus(status, MakeUuid(10));
+    ASSERT_NE(firstStatus, nullptr);
+    EXPECT_EQ(firstStatus->status, kGoalStatusCanceling);
 
     ASSERT_TRUE(runtime.StartExecuting(first.key));
     const auto canceled = runtime.AdvanceExecution(first.key, TestClock::time_point{} + std::chrono::seconds(1));
     ASSERT_TRUE(canceled.terminal);
     EXPECT_EQ(canceled.final_status, kGoalStatusCanceled);
 
-    const auto cancel_all = runtime.CancelGoal(TestUuid{}, TestTime{});
-    EXPECT_EQ(cancel_all.return_code, kCancelReturnNone);
-    ASSERT_EQ(cancel_all.goals_canceling.size(), 1U);
-    EXPECT_EQ(UuidToString(cancel_all.goals_canceling[0].goal_id), UuidToString(MakeUuid(11)));
+    const auto cancelAll = runtime.CancelGoal(TestUuid{}, TestTime{});
+    EXPECT_EQ(cancelAll.return_code, kCancelReturnNone);
+    ASSERT_EQ(cancelAll.goals_canceling.size(), 1U);
+    EXPECT_EQ(UuidToString(cancelAll.goals_canceling[0].goal_id), UuidToString(MakeUuid(11)));
 
-    TestRuntime empty_runtime;
-    const auto empty_cancel_all = empty_runtime.CancelGoal(TestUuid{}, TestTime{});
-    EXPECT_EQ(empty_cancel_all.return_code, kCancelReturnNone);
-    EXPECT_TRUE(empty_cancel_all.goals_canceling.empty());
+    TestRuntime emptyRuntime;
+    const auto emptyCancelAll = emptyRuntime.CancelGoal(TestUuid{}, TestTime{});
+    EXPECT_EQ(emptyCancelAll.return_code, kCancelReturnNone);
+    EXPECT_TRUE(emptyCancelAll.goals_canceling.empty());
 }
 
 TEST(FibonacciActionServerRuntime, AdvancesExecutionFeedbackStatusAndStrictRetention)
@@ -662,26 +662,25 @@ TEST(FibonacciActionServerRuntime, AdvancesExecutionFeedbackStatusAndStrictReten
     ASSERT_TRUE(feedback.has_value());
     EXPECT_EQ(feedback->sequence, std::vector<int32_t>({0, 1}));
 
-    const auto non_terminal =
-        runtime.AdvanceExecution(accepted.key, TestClock::time_point{} + std::chrono::seconds(10));
-    EXPECT_TRUE(non_terminal.found);
-    EXPECT_FALSE(non_terminal.terminal);
+    const auto nonTerminal = runtime.AdvanceExecution(accepted.key, TestClock::time_point{} + std::chrono::seconds(10));
+    EXPECT_TRUE(nonTerminal.found);
+    EXPECT_FALSE(nonTerminal.terminal);
     feedback = runtime.SnapshotFeedback(accepted.key);
     ASSERT_TRUE(feedback.has_value());
     EXPECT_EQ(feedback->sequence, std::vector<int32_t>({0, 1, 1}));
 
-    const auto terminal_time = TestClock::time_point{} + std::chrono::seconds(20);
-    const auto terminal = runtime.AdvanceExecution(accepted.key, terminal_time);
+    const auto terminalTime = TestClock::time_point{} + std::chrono::seconds(20);
+    const auto terminal = runtime.AdvanceExecution(accepted.key, terminalTime);
     ASSERT_TRUE(terminal.terminal);
     EXPECT_EQ(terminal.final_status, kGoalStatusSucceeded);
     EXPECT_EQ(terminal.final_sequence, std::vector<int32_t>({0, 1, 1}));
 
-    auto retained = runtime.SnapshotStatusAndPrune(terminal_time + std::chrono::seconds(60));
+    auto retained = runtime.SnapshotStatusAndPrune(terminalTime + std::chrono::seconds(60));
     EXPECT_TRUE(retained.pruned_keys.empty());
     ASSERT_EQ(retained.status_list.size(), 1U);
     EXPECT_EQ(retained.status_list[0].status, kGoalStatusSucceeded);
 
-    auto pruned = runtime.SnapshotStatusAndPrune(terminal_time + std::chrono::seconds(61));
+    auto pruned = runtime.SnapshotStatusAndPrune(terminalTime + std::chrono::seconds(61));
     EXPECT_EQ(pruned.pruned_keys, std::vector<std::string>({accepted.key}));
     EXPECT_TRUE(pruned.status_list.empty());
     EXPECT_FALSE(runtime.SnapshotFeedback(accepted.key).has_value());

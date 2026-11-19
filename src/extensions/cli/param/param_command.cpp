@@ -70,10 +70,10 @@ Rsp Call(const Invocation& invocation, std::string_view method, const Req& reque
     for (const auto* name : {"--service", "--hide-type", "--filter", "--param-type", "--param-prefixes"}) {
         rpc.options.erase(name);
     }
-    const auto service_name = invocation.OptionValue("--service", protocol::kServiceName);
-    const auto function = ibmw::rpc::GetFullFuncName("json", service_name, method);
-    const auto json_request = nlohmann::json(request).dump();
-    rpc.positional_args = {function, {}, json_request};
+    const auto serviceName = invocation.OptionValue("--service", protocol::kServiceName);
+    const auto function = ibmw::rpc::GetFullFuncName("json", serviceName, method);
+    const auto jsonRequest = nlohmann::json(request).dump();
+    rpc.positional_args = {function, {}, jsonRequest};
     // ParseCallOptions validates the generic service type label. Actual protocol
     // TypeSupport is built in below, so users never provide a library or type pair.
     rpc.positional_args[1] = std::string(Req::kTypeName) + " -> " + Rsp::kTypeName;
@@ -91,7 +91,7 @@ Rsp Call(const Invocation& invocation, std::string_view method, const Req& reque
         !types.response.CheckSerializationTypeSupported(types.serialization)) {
         throw std::invalid_argument("The selected serialization is not supported by the parameter protocol.");
     }
-    const auto result = service::ExecuteCall(std::move(options), std::move(types), json_request, "ibmw param");
+    const auto result = service::ExecuteCall(std::move(options), std::move(types), jsonRequest, "ibmw param");
     if (result.exit_code != 0) {
         throw CallFailure{result.exit_code};
     }
@@ -220,11 +220,11 @@ int RunParamCommand(int argc, const char* const* argv)
         for (int i = 0; i < argc; ++i) {
             args.emplace_back(argv[i]);
         }
-        std::vector<char*> mutable_args;
+        std::vector<char*> mutableArgs;
         for (auto& arg : args) {
-            mutable_args.push_back(arg.data());
+            mutableArgs.push_back(arg.data());
         }
-        return command.Run(static_cast<int>(mutable_args.size()), mutable_args.data());
+        return command.Run(static_cast<int>(mutableArgs.size()), mutableArgs.data());
     } catch (const param::CallFailure& failure) {
         return failure.exit_code;
     } catch (const std::exception& error) {

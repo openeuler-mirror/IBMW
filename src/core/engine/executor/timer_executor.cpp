@@ -68,7 +68,7 @@ struct convert<ibmw::runtime::core::executor::TimerExecutor::Options> {
 
 namespace ibmw::runtime::core::executor {
 
-void TimerExecutor::Initialize(std::string_view name, YAML::Node options_node)
+void TimerExecutor::Initialize(std::string_view name, YAML::Node optionsNode)
 {
     MW_REQUIRE(get_executor_func_, "Get executor function is not set before initialize.");
 
@@ -77,8 +77,8 @@ void TimerExecutor::Initialize(std::string_view name, YAML::Node options_node)
 
     name_ = std::string(name);
 
-    if (options_node && !options_node.IsNull()) {
-        options_ = options_node.as<Options>();
+    if (optionsNode && !optionsNode.IsNull()) {
+        options_ = optionsNode.as<Options>();
     }
 
     if (!options_.bind_executor.empty()) {
@@ -100,31 +100,31 @@ void TimerExecutor::Initialize(std::string_view name, YAML::Node options_node)
         MW_REQUIRE(sz >= 2, "Timer executor '{}': every wheel_size entry must be at least 2.", name_);
     }
 
-    uint64_t cur_scale = 1;
+    uint64_t curScale = 1;
     for (size_t ii = 0; ii < options_.wheel_size.size(); ++ii) {
-        uint64_t start_pos = (ii == 0) ? 0 : 1;
-        const uint64_t unit = cur_scale;
+        uint64_t startPos = (ii == 0) ? 0 : 1;
+        const uint64_t unit = curScale;
         timing_wheel_vec_.emplace_back(
-            TimingWheelTool{.current_pos = start_pos,
-                            .scale = (cur_scale *= options_.wheel_size[ii]),
+            TimingWheelTool{.current_pos = startPos,
+                            .scale = (curScale *= options_.wheel_size[ii]),
                             .unit = unit,
                             // Slot 0 counts as pulled: the next wheel_size slots are free.
                             .limit = (options_.wheel_size[ii] + 1) * unit,
                             .wheel = std::vector<TaskList>(options_.wheel_size[ii]),
                             .borrow_func = [ii, this]() {
-                                TaskList task_list;
+                                TaskList taskList;
                                 if (ii < options_.wheel_size.size() - 1) {
                                     // A slot of the level above is pulled down here, before it
                                     // starts (when every level below wraps): one more slot of it is
                                     // free from now on.
                                     auto& upper = timing_wheel_vec_[ii + 1];
                                     upper.limit += upper.unit;
-                                    task_list = upper.Tick();
+                                    taskList = upper.Tick();
                                 } else {
                                     auto itr = timing_task_map_.find(timing_task_map_pos_);
                                     ++timing_task_map_pos_;
                                     if (itr != timing_task_map_.end()) {
-                                        task_list = std::move(itr->second);
+                                        taskList = std::move(itr->second);
                                         timing_task_map_.erase(itr);
                                     }
                                 }
@@ -132,18 +132,18 @@ void TimerExecutor::Initialize(std::string_view name, YAML::Node options_node)
                                 // Slot of a task within this level: its tick in units of the
                                 // level below, as in DispatchAt().
                                 auto& level = timing_wheel_vec_[ii];
-                                while (!task_list.empty()) {
-                                    auto itr = task_list.begin();
-                                    auto& cur_list = level.wheel[(itr->tick_count / level.unit) % level.wheel.size()];
-                                    cur_list.splice(cur_list.end(), task_list, itr);
+                                while (!taskList.empty()) {
+                                    auto itr = taskList.begin();
+                                    auto& curList = level.wheel[(itr->tick_count / level.unit) % level.wheel.size()];
+                                    curList.splice(curList.end(), taskList, itr);
                                 }
                             }});
     }
 
     timing_task_map_pos_ = 1;
-    timing_task_map_unit_ = cur_scale;
+    timing_task_map_unit_ = curScale;
 
-    options_node = options_;
+    optionsNode = options_;
 }
 
 void TimerExecutor::Start()
@@ -169,14 +169,14 @@ void TimerExecutor::Shutdown()
     timer_thread_ptr_.reset();
     // The dropped tasks are destroyed after the lock is released: a task's
     // destructor may call back into this executor.
-    decltype(timing_task_map_) dropped_map;
-    decltype(timing_wheel_vec_) dropped_wheels;
+    decltype(timing_task_map_) droppedMap;
+    decltype(timing_wheel_vec_) droppedWheels;
     {
         // DispatchAt() checks start_flag_ under this lock.
         std::unique_lock<std::shared_mutex> lck(tick_mutex_);
         start_flag_.store(false, std::memory_order_relaxed);
-        dropped_map.swap(timing_task_map_);
-        dropped_wheels.swap(timing_wheel_vec_);
+        droppedMap.swap(timing_task_map_);
+        droppedWheels.swap(timing_wheel_vec_);
     }
     get_executor_func_ = nullptr;
 }
@@ -217,7 +217,7 @@ std::chrono::system_clock::time_point TimerExecutor::Now() const noexcept
 void TimerExecutor::DispatchAt(std::chrono::system_clock::time_point tp, ibmw::executor::Task&& task) noexcept
 {
     try {
-        const uint64_t tp_ns = ibmw::common::util::GetTimestampNs(tp);
+        const uint64_t tpNs = ibmw::common::util::GetTimestampNs(tp);
 
         std::unique_lock<std::shared_mutex> lck(tick_mutex_);
 
@@ -231,37 +231,36 @@ void TimerExecutor::DispatchAt(std::chrono::system_clock::time_point tp, ibmw::e
         }
 
         // Compare before subtracting: a time point before the start is due.
-        if (tp_ns < start_time_point_ || tp_ns - start_time_point_ < current_tick_count_ * dt_count_) {
+        if (tpNs < start_time_point_ || tpNs - start_time_point_ < current_tick_count_ * dt_count_) {
             lck.unlock();
             Dispatch(std::move(task));
             return;
         }
 
-        const uint64_t target_tick = (tp_ns - start_time_point_) / dt_count_;
+        const uint64_t targetTick = (tpNs - start_time_point_) / dt_count_;
 
         // Level 0 holds the next wheel_size[0] ticks. A slot of a higher level
         // is pulled one level down before it starts, so a task goes to the
         // first level whose slot for it is not pulled yet and comes up within
         // one rotation (target below the level's limit), otherwise to the far map.
         auto& level0 = timing_wheel_vec_[0];
-        if (target_tick - current_tick_count_ < level0.wheel.size()) {
-            level0.wheel[target_tick % level0.wheel.size()].emplace_back(
-                TaskWithTimestamp{target_tick, std::move(task)});
+        if (targetTick - current_tick_count_ < level0.wheel.size()) {
+            level0.wheel[targetTick % level0.wheel.size()].emplace_back(TaskWithTimestamp{targetTick, std::move(task)});
             return;
         }
         for (size_t ii = 1; ii < timing_wheel_vec_.size(); ++ii) {
             auto& level = timing_wheel_vec_[ii];
-            if (target_tick < level.limit) {
+            if (targetTick < level.limit) {
                 // Unsorted: the pull-down places each task by its own tick; the order
                 // within one tick is not guaranteed.
-                level.wheel[(target_tick / level.unit) % level.wheel.size()].emplace_back(
-                    TaskWithTimestamp{target_tick, std::move(task)});
+                level.wheel[(targetTick / level.unit) % level.wheel.size()].emplace_back(
+                    TaskWithTimestamp{targetTick, std::move(task)});
                 return;
             }
         }
 
-        timing_task_map_[target_tick / timing_task_map_unit_].emplace_back(
-            TaskWithTimestamp{target_tick, std::move(task)});
+        timing_task_map_[targetTick / timing_task_map_unit_].emplace_back(
+            TaskWithTimestamp{targetTick, std::move(task)});
     } catch (const std::exception& e) {
         MW_ERROR("{}", e.what());
     }
@@ -276,10 +275,10 @@ void TimerExecutor::WarnTimedTaskDropped() const noexcept
 }
 
 void TimerExecutor::RegisterGetExecutorFunc(
-    const std::function<ibmw::executor::ExecutorHandle(std::string_view)>& get_executor_func)
+    const std::function<ibmw::executor::ExecutorHandle(std::string_view)>& getExecutorFunc)
 {
     MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
-    get_executor_func_ = get_executor_func;
+    get_executor_func_ = getExecutorFunc;
 }
 
 void TimerExecutor::TimerLoop()
@@ -297,14 +296,13 @@ void TimerExecutor::TimerLoop()
         MW_WARN("Set thread policy for time manipulator executor '{}' get exception, {}", Name(), e.what());
     }
 
-    auto last_loop_sys_tp = std::chrono::system_clock::now();
-    auto last_loop_std_tp = std::chrono::steady_clock::now();
+    auto lastLoopSysTp = std::chrono::system_clock::now();
+    auto lastLoopStdTp = std::chrono::steady_clock::now();
 
     // Record the initial time. Ticks follow the steady clock unless
     // use_system_clock is set, but Now() and DispatchAt() always speak system
     // time (like the thread pool executor), so system_clock::now() + d works.
-    start_time_point_ =
-        std::chrono::duration_cast<std::chrono::nanoseconds>(last_loop_sys_tp.time_since_epoch()).count();
+    start_time_point_ = std::chrono::duration_cast<std::chrono::nanoseconds>(lastLoopSysTp.time_since_epoch()).count();
 
     start_flag_.store(true);
     start_flag_.notify_all();
@@ -312,41 +310,41 @@ void TimerExecutor::TimerLoop()
     while (state_.load() != State::kShutdown) {
         try {
             // sleep a dt
-            auto real_dt = options_.dt;
+            auto realDt = options_.dt;
             do {
                 // Maximum sleep time
                 static constexpr auto kMaxSleepDt = std::chrono::seconds(1);
 
-                auto sleep_time = (real_dt > kMaxSleepDt) ? kMaxSleepDt : real_dt;
-                real_dt -= sleep_time;
+                auto sleepTime = (realDt > kMaxSleepDt) ? kMaxSleepDt : realDt;
+                realDt -= sleepTime;
 
                 // A small optimization to prevent real_dt from being too small
-                if (real_dt.count() && options_.dt < kMaxSleepDt && real_dt <= options_.dt) {
-                    sleep_time += real_dt;
-                    real_dt = std::chrono::nanoseconds(0);
+                if (realDt.count() && options_.dt < kMaxSleepDt && realDt <= options_.dt) {
+                    sleepTime += realDt;
+                    realDt = std::chrono::nanoseconds(0);
                 }
 
                 if (!options_.use_system_clock) {
                     std::this_thread::sleep_until(
-                        last_loop_std_tp +=
-                        std::chrono::duration_cast<std::chrono::steady_clock::time_point::duration>(sleep_time));
+                        lastLoopStdTp +=
+                        std::chrono::duration_cast<std::chrono::steady_clock::time_point::duration>(sleepTime));
                 } else {
                     std::this_thread::sleep_until(
-                        last_loop_sys_tp +=
-                        std::chrono::duration_cast<std::chrono::system_clock::time_point::duration>(sleep_time));
+                        lastLoopSysTp +=
+                        std::chrono::duration_cast<std::chrono::system_clock::time_point::duration>(sleepTime));
                 }
-            } while (state_.load() != State::kShutdown && real_dt.count());
+            } while (state_.load() != State::kShutdown && realDt.count());
 
             // Perform an immediate task
             if (!bind_executor_ref_) {
-                std::queue<ibmw::executor::Task> tmp_queue;
+                std::queue<ibmw::executor::Task> tmpQueue;
 
                 imd_mutex_.lock();
-                imd_queue_.swap(tmp_queue);
+                imd_queue_.swap(tmpQueue);
                 imd_mutex_.unlock();
 
-                while (!tmp_queue.empty()) {
-                    auto& task = tmp_queue.front();
+                while (!tmpQueue.empty()) {
+                    auto& task = tmpQueue.front();
 
                     try {
                         task();
@@ -354,7 +352,7 @@ void TimerExecutor::TimerLoop()
                         MW_FATAL("Time wheel executor run task get exception, {}", e.what());
                     }
 
-                    tmp_queue.pop();
+                    tmpQueue.pop();
                 }
             }
 
@@ -362,7 +360,7 @@ void TimerExecutor::TimerLoop()
             tick_mutex_.lock();
 
             // Take out the task
-            TaskList task_list = timing_wheel_vec_[0].Tick();
+            TaskList taskList = timing_wheel_vec_[0].Tick();
 
             // Update time point BEFORE dispatching tasks, so that Now() and
             // DispatchAt() see the current tick during task execution.
@@ -371,7 +369,7 @@ void TimerExecutor::TimerLoop()
             tick_mutex_.unlock();
 
             // Perform tasks (outside the lock)
-            for (auto& itr : task_list) {
+            for (auto& itr : taskList) {
                 if (bind_executor_ref_) {
                     bind_executor_ref_.Dispatch(std::move(itr.task));
                 } else {

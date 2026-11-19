@@ -19,7 +19,7 @@
 
 namespace ibmw::discovery {
 
-ServiceDiscoverySnapshot DiscoverRegistryServices(const std::filesystem::path& registry_path);
+ServiceDiscoverySnapshot DiscoverRegistryServices(const std::filesystem::path& registryPath);
 
 ServiceDiscoverySnapshot DiscoverServices(const std::vector<ServiceDiscoveryOptions>& sources,
                                           std::chrono::milliseconds timeout = std::chrono::seconds(2));

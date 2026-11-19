@@ -37,22 +37,22 @@ public:
     struct OperationState final {
         template <typename Receiver2>
             requires std::constructible_from<Receiver, Receiver2>
-        OperationState(executor::ExecutorHandle executor_ref, Receiver2&& r) //
+        OperationState(executor::ExecutorHandle executorRef, Receiver2&& r) //
             noexcept(std::is_nothrow_constructible_v<Receiver, Receiver2>)
-            : executor_ref_(executor_ref), receiver_((Receiver2&&)r)
+            : executor_ref_(executorRef), receiver_((Receiver2&&)r)
         {}
 
         friend void tag_invoke(stdexec::start_t, OperationState& op) noexcept
         {
-            op.executor_ref_.Dispatch([r{(Receiver&&)op.receiver_}, executor_ref{op.executor_ref_}]() mutable {
-                auto previous_thread_ctx = ibmw::context::details::g_thread_ctx;
-                ibmw::context::details::g_thread_ctx.exe = executor_ref;
+            op.executor_ref_.Dispatch([r{(Receiver&&)op.receiver_}, executorRef{op.executor_ref_}]() mutable {
+                auto previousThreadCtx = ibmw::context::details::g_thread_ctx;
+                ibmw::context::details::g_thread_ctx.exe = executorRef;
                 try {
                     stdexec::set_value((Receiver&&)r);
                 } catch (...) {
                     stdexec::set_error((Receiver&&)r, std::current_exception());
                 }
-                ibmw::context::details::g_thread_ctx = std::move(previous_thread_ctx);
+                ibmw::context::details::g_thread_ctx = std::move(previousThreadCtx);
             });
         }
 
@@ -67,7 +67,7 @@ public:
         using completion_signatures =
             stdexec::completion_signatures<stdexec::set_value_t(), stdexec::set_error_t(std::exception_ptr)>;
 
-        explicit Task(executor::ExecutorHandle executor_ref) noexcept : executor_ref_(executor_ref) {}
+        explicit Task(executor::ExecutorHandle executorRef) noexcept : executor_ref_(executorRef) {}
 
         template <class R>
         friend auto tag_invoke(stdexec::connect_t, const Task& self, R&& rec) //
@@ -98,25 +98,24 @@ public:
     struct ExecutorAtOperationState final {
         template <typename Receiver2>
             requires std::constructible_from<Receiver, Receiver2>
-        ExecutorAtOperationState(executor::ExecutorHandle executor_ref, std::chrono::system_clock::time_point tp,
+        ExecutorAtOperationState(executor::ExecutorHandle executorRef, std::chrono::system_clock::time_point tp,
                                  Receiver2&& r) //
             noexcept(std::is_nothrow_constructible_v<Receiver, Receiver2>)
-            : executor_ref_(executor_ref), tp_(tp), receiver_((Receiver2&&)r)
+            : executor_ref_(executorRef), tp_(tp), receiver_((Receiver2&&)r)
         {}
 
         friend void tag_invoke(stdexec::start_t, ExecutorAtOperationState& op) noexcept
         {
-            op.executor_ref_.DispatchAt(op.tp_,
-                                        [r{(Receiver&&)op.receiver_}, executor_ref{op.executor_ref_}]() mutable {
-                                            auto previous_thread_ctx = ibmw::context::details::g_thread_ctx;
-                                            ibmw::context::details::g_thread_ctx.exe = executor_ref;
-                                            try {
-                                                stdexec::set_value((Receiver&&)r);
-                                            } catch (...) {
-                                                stdexec::set_error((Receiver&&)r, std::current_exception());
-                                            }
-                                            ibmw::context::details::g_thread_ctx = std::move(previous_thread_ctx);
-                                        });
+            op.executor_ref_.DispatchAt(op.tp_, [r{(Receiver&&)op.receiver_}, executorRef{op.executor_ref_}]() mutable {
+                auto previousThreadCtx = ibmw::context::details::g_thread_ctx;
+                ibmw::context::details::g_thread_ctx.exe = executorRef;
+                try {
+                    stdexec::set_value((Receiver&&)r);
+                } catch (...) {
+                    stdexec::set_error((Receiver&&)r, std::current_exception());
+                }
+                ibmw::context::details::g_thread_ctx = std::move(previousThreadCtx);
+            });
         }
 
     private:
@@ -132,8 +131,8 @@ public:
         using completion_signatures =
             stdexec::completion_signatures<stdexec::set_value_t(), stdexec::set_error_t(std::exception_ptr)>;
 
-        ExecutorAtTask(executor::ExecutorHandle executor_ref, std::chrono::system_clock::time_point tp) noexcept
-            : executor_ref_(executor_ref), tp_(tp)
+        ExecutorAtTask(executor::ExecutorHandle executorRef, std::chrono::system_clock::time_point tp) noexcept
+            : executor_ref_(executorRef), tp_(tp)
         {}
 
         template <class R>
@@ -164,7 +163,7 @@ public:
     };
 
 public:
-    explicit IbmwExecutor(executor::ExecutorHandle executor_ref) noexcept : executor_ref_(executor_ref) {}
+    explicit IbmwExecutor(executor::ExecutorHandle executorRef) noexcept : executor_ref_(executorRef) {}
 
     friend Task tag_invoke(stdexec::schedule_t, const IbmwExecutor& s) noexcept { return Task(s.executor_ref_); }
 
@@ -204,12 +203,11 @@ private:
 // Context
 class IbmwContext {
 public:
-    explicit IbmwContext(executor::ExecutorBusRef executor_bus_ref = {}) noexcept : executor_bus_ref_(executor_bus_ref)
-    {}
+    explicit IbmwContext(executor::ExecutorBusRef executorBusRef = {}) noexcept : executor_bus_ref_(executorBusRef) {}
 
-    IbmwExecutor GetExecutor(std::string_view executor_name)
+    IbmwExecutor GetExecutor(std::string_view executorName)
     {
-        return IbmwExecutor(executor_bus_ref_.GetExecutor(executor_name));
+        return IbmwExecutor(executor_bus_ref_.GetExecutor(executorName));
     }
 
     explicit operator bool() const { return static_cast<bool>(executor_bus_ref_); }
@@ -241,10 +239,10 @@ namespace details {
 
 // Resumes h on the executor's thread with g_thread_ctx.exe set (see
 // ThreadCtxScope for what is set and restored).
-inline auto MakeResumer(executor::ExecutorHandle executor_ref, std::coroutine_handle<> h)
+inline auto MakeResumer(executor::ExecutorHandle executorRef, std::coroutine_handle<> h)
 {
-    return [executor_ref, h]() {
-        ThreadCtxScope scope(executor_ref);
+    return [executorRef, h]() {
+        ThreadCtxScope scope(executorRef);
         h.resume();
     };
 }
@@ -267,7 +265,7 @@ public:
     // Awaiter
     class ScheduleAwaiter {
     public:
-        explicit ScheduleAwaiter(executor::ExecutorHandle executor_ref) noexcept : executor_ref_(executor_ref) {}
+        explicit ScheduleAwaiter(executor::ExecutorHandle executorRef) noexcept : executor_ref_(executorRef) {}
 
         bool await_ready() const noexcept { return false; }
         IBMW_SELFDEV_CORO_NOINLINE void await_suspend(std::coroutine_handle<> h)
@@ -283,8 +281,8 @@ public:
     // Awaiter
     class ScheduleAfterAwaiter {
     public:
-        ScheduleAfterAwaiter(executor::ExecutorHandle executor_ref, const std::chrono::nanoseconds& dt) noexcept
-            : executor_ref_(executor_ref), dt_(dt)
+        ScheduleAfterAwaiter(executor::ExecutorHandle executorRef, const std::chrono::nanoseconds& dt) noexcept
+            : executor_ref_(executorRef), dt_(dt)
         {}
 
         bool await_ready() const noexcept { return false; }
@@ -302,9 +300,9 @@ public:
     // Awaiter
     class ScheduleAtAwaiter {
     public:
-        ScheduleAtAwaiter(executor::ExecutorHandle executor_ref,
+        ScheduleAtAwaiter(executor::ExecutorHandle executorRef,
                           const std::chrono::system_clock::time_point& tp) noexcept
-            : executor_ref_(executor_ref), tp_(tp)
+            : executor_ref_(executorRef), tp_(tp)
         {}
 
         bool await_ready() const noexcept { return false; }
@@ -319,7 +317,7 @@ public:
         std::chrono::system_clock::time_point tp_;
     };
 
-    explicit IbmwExecutor(executor::ExecutorHandle executor_ref = {}) noexcept : executor_ref_(executor_ref) {}
+    explicit IbmwExecutor(executor::ExecutorHandle executorRef = {}) noexcept : executor_ref_(executorRef) {}
 
     ScheduleAwaiter schedule() const noexcept { return ScheduleAwaiter(executor_ref_); }
 
@@ -361,12 +359,11 @@ static_assert(ibmw::selfdev::coro::TimedScheduler<IbmwExecutor>);
 // Context
 class IbmwContext {
 public:
-    explicit IbmwContext(executor::ExecutorBusRef executor_bus_ref = {}) noexcept : executor_bus_ref_(executor_bus_ref)
-    {}
+    explicit IbmwContext(executor::ExecutorBusRef executorBusRef = {}) noexcept : executor_bus_ref_(executorBusRef) {}
 
-    IbmwExecutor GetExecutor(std::string_view executor_name) const
+    IbmwExecutor GetExecutor(std::string_view executorName) const
     {
-        return IbmwExecutor(executor_bus_ref_.GetExecutor(executor_name));
+        return IbmwExecutor(executor_bus_ref_.GetExecutor(executorName));
     }
 
     explicit operator bool() const { return static_cast<bool>(executor_bus_ref_); }
@@ -397,26 +394,26 @@ public:
     struct OperationState final {
         template <typename Receiver2>
             requires std::constructible_from<Receiver, Receiver2>
-        explicit OperationState(executor::ExecutorHandle executor_ref,
+        explicit OperationState(executor::ExecutorHandle executorRef,
                                 Receiver2&& r) noexcept(std::is_nothrow_constructible_v<Receiver, Receiver2>)
-            : executor_ref_(executor_ref), receiver_((Receiver2&&)r)
+            : executor_ref_(executorRef), receiver_((Receiver2&&)r)
         {}
 
         void start() noexcept
         {
-            auto receiver_ptr = std::make_unique<Receiver>(std::move(receiver_));
-            executor_ref_.Dispatch([receiver_ptr{std::move(receiver_ptr)}, executor_ref{executor_ref_}]() mutable {
-                auto previous_thread_ctx = ibmw::context::details::g_thread_ctx;
-                ibmw::context::details::g_thread_ctx.exe = executor_ref;
+            auto receiverPtr = std::make_unique<Receiver>(std::move(receiver_));
+            executor_ref_.Dispatch([receiverPtr{std::move(receiverPtr)}, executorRef{executor_ref_}]() mutable {
+                auto previousThreadCtx = ibmw::context::details::g_thread_ctx;
+                ibmw::context::details::g_thread_ctx.exe = executorRef;
                 // Keep ownership in receiver_ptr: the heap receiver is freed with the task
                 // (release() here leaked one Receiver per scheduled task).
-                auto* receiver = receiver_ptr.get();
+                auto* receiver = receiverPtr.get();
                 try {
                     unifex::set_value(std::move(*receiver));
                 } catch (...) {
                     unifex::set_error(std::move(*receiver), std::current_exception());
                 }
-                ibmw::context::details::g_thread_ctx = std::move(previous_thread_ctx);
+                ibmw::context::details::g_thread_ctx = std::move(previousThreadCtx);
             });
         }
 
@@ -435,7 +432,7 @@ public:
 
         static constexpr bool sends_done = false;
 
-        explicit Task(executor::ExecutorHandle executor_ref) noexcept : executor_ref_(executor_ref) {}
+        explicit Task(executor::ExecutorHandle executorRef) noexcept : executor_ref_(executorRef) {}
 
         template <typename Receiver>
         auto connect(Receiver&& receiver)
@@ -452,28 +449,28 @@ public:
     struct ExecutorAfterOperationState final {
         template <typename Receiver2>
             requires std::constructible_from<Receiver, Receiver2>
-        explicit ExecutorAfterOperationState(executor::ExecutorHandle executor_ref, const std::chrono::nanoseconds& dt,
+        explicit ExecutorAfterOperationState(executor::ExecutorHandle executorRef, const std::chrono::nanoseconds& dt,
                                              Receiver2&& r) //
             noexcept(std::is_nothrow_constructible_v<Receiver, Receiver2>)
-            : executor_ref_(executor_ref), dt_(dt), receiver_((Receiver2&&)r)
+            : executor_ref_(executorRef), dt_(dt), receiver_((Receiver2&&)r)
         {}
 
         void start() noexcept
         {
-            auto receiver_ptr = std::make_unique<Receiver>(std::move(receiver_));
+            auto receiverPtr = std::make_unique<Receiver>(std::move(receiver_));
             executor_ref_.DispatchAfter(dt_,
-                                        [receiver_ptr{std::move(receiver_ptr)}, executor_ref{executor_ref_}]() mutable {
-                                            auto previous_thread_ctx = ibmw::context::details::g_thread_ctx;
-                                            ibmw::context::details::g_thread_ctx.exe = executor_ref;
+                                        [receiverPtr{std::move(receiverPtr)}, executorRef{executor_ref_}]() mutable {
+                                            auto previousThreadCtx = ibmw::context::details::g_thread_ctx;
+                                            ibmw::context::details::g_thread_ctx.exe = executorRef;
                                             // Keep ownership in receiver_ptr: the heap receiver is freed with the task
                                             // (release() here leaked one Receiver per scheduled task).
-                                            auto* receiver = receiver_ptr.get();
+                                            auto* receiver = receiverPtr.get();
                                             try {
                                                 unifex::set_value(std::move(*receiver));
                                             } catch (...) {
                                                 unifex::set_error(std::move(*receiver), std::current_exception());
                                             }
-                                            ibmw::context::details::g_thread_ctx = std::move(previous_thread_ctx);
+                                            ibmw::context::details::g_thread_ctx = std::move(previousThreadCtx);
                                         });
         }
 
@@ -494,8 +491,8 @@ public:
 
         static constexpr bool sends_done = false;
 
-        explicit ExecutorAfterTask(executor::ExecutorHandle executor_ref, const std::chrono::nanoseconds& dt) noexcept
-            : executor_ref_(executor_ref), dt_(dt)
+        explicit ExecutorAfterTask(executor::ExecutorHandle executorRef, const std::chrono::nanoseconds& dt) noexcept
+            : executor_ref_(executorRef), dt_(dt)
         {}
 
         template <typename Receiver>
@@ -515,30 +512,29 @@ public:
     struct ExecutorAtOperationState final {
         template <typename Receiver2>
             requires std::constructible_from<Receiver, Receiver2>
-        explicit ExecutorAtOperationState(executor::ExecutorHandle executor_ref,
+        explicit ExecutorAtOperationState(executor::ExecutorHandle executorRef,
                                           const std::chrono::system_clock::time_point& tp,
                                           Receiver2&& r) //
             noexcept(std::is_nothrow_constructible_v<Receiver, Receiver2>)
-            : executor_ref_(executor_ref), tp_(tp), receiver_((Receiver2&&)r)
+            : executor_ref_(executorRef), tp_(tp), receiver_((Receiver2&&)r)
         {}
 
         void start() noexcept
         {
-            auto receiver_ptr = std::make_unique<Receiver>(std::move(receiver_));
-            executor_ref_.DispatchAt(tp_,
-                                     [receiver_ptr{std::move(receiver_ptr)}, executor_ref{executor_ref_}]() mutable {
-                                         auto previous_thread_ctx = ibmw::context::details::g_thread_ctx;
-                                         ibmw::context::details::g_thread_ctx.exe = executor_ref;
-                                         // Keep ownership in receiver_ptr: the heap receiver is freed with the task
-                                         // (release() here leaked one Receiver per scheduled task).
-                                         auto* receiver = receiver_ptr.get();
-                                         try {
-                                             unifex::set_value(std::move(*receiver));
-                                         } catch (...) {
-                                             unifex::set_error(std::move(*receiver), std::current_exception());
-                                         }
-                                         ibmw::context::details::g_thread_ctx = std::move(previous_thread_ctx);
-                                     });
+            auto receiverPtr = std::make_unique<Receiver>(std::move(receiver_));
+            executor_ref_.DispatchAt(tp_, [receiverPtr{std::move(receiverPtr)}, executorRef{executor_ref_}]() mutable {
+                auto previousThreadCtx = ibmw::context::details::g_thread_ctx;
+                ibmw::context::details::g_thread_ctx.exe = executorRef;
+                // Keep ownership in receiver_ptr: the heap receiver is freed with the task
+                // (release() here leaked one Receiver per scheduled task).
+                auto* receiver = receiverPtr.get();
+                try {
+                    unifex::set_value(std::move(*receiver));
+                } catch (...) {
+                    unifex::set_error(std::move(*receiver), std::current_exception());
+                }
+                ibmw::context::details::g_thread_ctx = std::move(previousThreadCtx);
+            });
         }
 
     private:
@@ -558,9 +554,9 @@ public:
 
         static constexpr bool sends_done = false;
 
-        explicit ExecutorAtTask(executor::ExecutorHandle executor_ref,
+        explicit ExecutorAtTask(executor::ExecutorHandle executorRef,
                                 const std::chrono::system_clock::time_point& tp) noexcept
-            : executor_ref_(executor_ref), tp_(tp)
+            : executor_ref_(executorRef), tp_(tp)
         {}
 
         template <typename Receiver>
@@ -575,7 +571,7 @@ public:
     };
 
 public:
-    explicit IbmwExecutor(executor::ExecutorHandle executor_ref = {}) noexcept : executor_ref_(executor_ref) {}
+    explicit IbmwExecutor(executor::ExecutorHandle executorRef = {}) noexcept : executor_ref_(executorRef) {}
 
     Task schedule() const noexcept { return Task(executor_ref_); }
 
@@ -608,12 +604,11 @@ private:
 // Context
 class IbmwContext {
 public:
-    explicit IbmwContext(executor::ExecutorBusRef executor_bus_ref = {}) noexcept : executor_bus_ref_(executor_bus_ref)
-    {}
+    explicit IbmwContext(executor::ExecutorBusRef executorBusRef = {}) noexcept : executor_bus_ref_(executorBusRef) {}
 
-    IbmwExecutor GetExecutor(std::string_view executor_name) const
+    IbmwExecutor GetExecutor(std::string_view executorName) const
     {
-        return IbmwExecutor(executor_bus_ref_.GetExecutor(executor_name));
+        return IbmwExecutor(executor_bus_ref_.GetExecutor(executorName));
     }
 
     explicit operator bool() const { return static_cast<bool>(executor_bus_ref_); }

@@ -36,17 +36,17 @@ public:
     constexpr SourceLocation() noexcept = default;
 
 #if defined(__GNUC__) || defined(__clang__)
-    static constexpr SourceLocation current(const char* file_name = __builtin_FILE(),
+    static constexpr SourceLocation current(const char* fileName = __builtin_FILE(),
                                             std::uint_least32_t line = __builtin_LINE(),
-                                            const char* function_name = __builtin_FUNCTION()) noexcept
+                                            const char* functionName = __builtin_FUNCTION()) noexcept
     {
-        return SourceLocation(file_name, line, function_name);
+        return SourceLocation(fileName, line, functionName);
     }
 #else
-    static constexpr SourceLocation current(const char* file_name = "unknown", std::uint_least32_t line = 0,
-                                            const char* function_name = "unknown") noexcept
+    static constexpr SourceLocation current(const char* fileName = "unknown", std::uint_least32_t line = 0,
+                                            const char* functionName = "unknown") noexcept
     {
-        return SourceLocation(file_name, line, function_name);
+        return SourceLocation(fileName, line, functionName);
     }
 #endif
 
@@ -55,8 +55,8 @@ public:
     [[nodiscard]] constexpr const char* function_name() const noexcept { return function_name_; }
 
 private:
-    constexpr SourceLocation(const char* file_name, std::uint_least32_t line, const char* function_name) noexcept
-        : file_name_(file_name), line_(line), function_name_(function_name)
+    constexpr SourceLocation(const char* fileName, std::uint_least32_t line, const char* functionName) noexcept
+        : file_name_(fileName), line_(line), function_name_(functionName)
     {}
 
     const char* file_name_ = "unknown";

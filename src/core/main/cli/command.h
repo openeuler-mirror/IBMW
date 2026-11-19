@@ -38,7 +38,7 @@ struct Invocation {
     std::unordered_map<std::string, std::vector<std::string>> options;
 
     bool HasOption(std::string_view name) const;
-    std::string OptionValue(std::string_view name, std::string default_value = {}) const;
+    std::string OptionValue(std::string_view name, std::string defaultValue = {}) const;
 };
 
 using CommandHandler = std::function<int(const Invocation&)>;
@@ -55,8 +55,8 @@ public:
     Command& AddSubcommand(std::string name, std::string description);
     Command& AddAlias(std::string alias);
     Command& AddArgument(std::string syntax, std::string description, bool required = true, bool variadic = false);
-    Command& AddOption(std::string long_name, std::string short_name, std::string metavar, std::string description,
-                       OptionValueMode value_mode = OptionValueMode::kNone);
+    Command& AddOption(std::string longName, std::string shortName, std::string metavar, std::string description,
+                       OptionValueMode valueMode = OptionValueMode::kNone);
 
     // Adds an option line for a pass-through command whose detailed parser lives
     // in another component, such as a CLI provider.
@@ -66,7 +66,7 @@ public:
     Command& SetPassthrough(bool passthrough);
 
     int Run(int argc, char** argv) const;
-    void PrintHelp(std::ostream& output, std::string invocation_path) const;
+    void PrintHelp(std::ostream& output, std::string invocationPath) const;
 
 private:
     struct ArgumentSpec {
@@ -87,14 +87,13 @@ private:
 
     Command* FindSubcommand(std::string_view token) const;
     const OptionSpec* FindOption(std::string_view token) const;
-    int Dispatch(const std::vector<std::string>& raw_args, size_t argument_index,
-                 std::vector<std::string> command_path) const;
-    int Invoke(const std::vector<std::string>& raw_args, size_t argument_index,
-               std::vector<std::string> command_path) const;
-    bool ParseInvocation(const std::vector<std::string>& raw_args, size_t argument_index,
-                         const std::vector<std::string>& command_path, Invocation& invocation,
-                         std::string& error) const;
-    bool ContainsHelpRequest(const std::vector<std::string>& raw_args, size_t argument_index) const;
+    int Dispatch(const std::vector<std::string>& rawArgs, size_t argumentIndex,
+                 std::vector<std::string> commandPath) const;
+    int Invoke(const std::vector<std::string>& rawArgs, size_t argumentIndex,
+               std::vector<std::string> commandPath) const;
+    bool ParseInvocation(const std::vector<std::string>& rawArgs, size_t argumentIndex,
+                         const std::vector<std::string>& commandPath, Invocation& invocation, std::string& error) const;
+    bool ContainsHelpRequest(const std::vector<std::string>& rawArgs, size_t argumentIndex) const;
     void PrintError(std::string_view message) const;
 
     std::string name_;

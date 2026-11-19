@@ -30,7 +30,7 @@ public:
     void MergeRuntime(const RuntimeRegistration& runtime);
     void ReplaceRuntimes(const std::vector<RuntimeRegistration>& runtimes);
 
-    std::vector<TopicAdvertisement> Find(std::string_view topic_name) const;
+    std::vector<TopicAdvertisement> Find(std::string_view topicName) const;
     std::vector<std::string> Topics() const;
 
 private:

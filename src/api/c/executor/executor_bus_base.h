@@ -42,7 +42,7 @@ typedef struct {
      * Input 1: Implement pointer to executor bus handle
      * Input 2: Executor name
      */
-    const ibmw_executor_base_t* (*get_executor)(void* ctx, ibmw_string_view_t executor_name);
+    const ibmw_executor_base_t* (*get_executor)(void* ctx, ibmw_string_view_t executorName);
 
     /// Implement pointer
     void* ctx;

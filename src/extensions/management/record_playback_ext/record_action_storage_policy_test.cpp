@@ -77,13 +77,13 @@ protected:
         return names;
     }
 
-    // Initializes an imd recorder on `bag_path` (it opens a bag folder and
+    // Initializes an imd recorder on `bagPath` (it opens a bag folder and
     // file at once), shuts it down and returns the parsed storage policy.
-    static RecordAction::Options::StoragePolicy Record(const fs::path& bag_path, const std::string& storage_policy)
+    static RecordAction::Options::StoragePolicy Record(const fs::path& bagPath, const std::string& storagePolicy)
     {
         YAML::Node options = YAML::Load("{mode: imd, executor: none, topic_meta_list: []}");
-        options["bag_path"] = bag_path.string();
-        options["storage_policy"] = YAML::Load(storage_policy);
+        options["bag_path"] = bagPath.string();
+        options["storage_policy"] = YAML::Load(storagePolicy);
 
         RecordAction action;
         action.RegisterGetExecutorFunc([](std::string_view) { return ibmw::executor::ExecutorHandle(); });
@@ -229,11 +229,11 @@ TEST_F(RecordActionStoragePolicyTest, LowFreeSpacePausesWriting)
     }
 
     Record(root_ / "bags2", "{min_free_space_m: 1}");
-    bool has_mcap = false;
+    bool hasMcap = false;
     for (const auto& entry : fs::recursive_directory_iterator(root_ / "bags2")) {
-        has_mcap = has_mcap || entry.path().extension() == ".mcap";
+        hasMcap = hasMcap || entry.path().extension() == ".mcap";
     }
-    EXPECT_TRUE(has_mcap);
+    EXPECT_TRUE(hasMcap);
 }
 
 // A folder newer than the one kept (another day started meanwhile) is
@@ -267,8 +267,8 @@ protected:
 
     ibmw::executor::ExecutorHandle Handle() const { return ibmw::executor::ExecutorHandle(access_->NativeHandle()); }
 
-    void Initialize(RecordAction& action, const std::string& mode, const std::string& storage_policy,
-                    const std::string& extra_options = "{}")
+    void Initialize(RecordAction& action, const std::string& mode, const std::string& storagePolicy,
+                    const std::string& extraOptions = "{}")
     {
         action.RegisterGetExecutorFunc([this](std::string_view) { return Handle(); });
         // A type with no serialization of its own: topics are recorded through the schema below.
@@ -289,8 +289,8 @@ protected:
         YAML::Node options = YAML::Load("{executor: storage-policy-test, topic_meta_list: []}");
         options["mode"] = mode;
         options["bag_path"] = (root_ / "bags").string();
-        options["storage_policy"] = YAML::Load(storage_policy);
-        for (const auto& kv : YAML::Load(extra_options)) {
+        options["storage_policy"] = YAML::Load(storagePolicy);
+        for (const auto& kv : YAML::Load(extraOptions)) {
             options[kv.first.as<std::string>()] = kv.second;
         }
         action.Initialize(options);
@@ -307,12 +307,12 @@ protected:
         ASSERT_EQ(future.wait_for(std::chrono::seconds(5)), std::future_status::ready);
     }
 
-    void Add(RecordAction& action, uint64_t log_timestamp, uint64_t topic_index = 1, uint32_t sequence = 0)
+    void Add(RecordAction& action, uint64_t logTimestamp, uint64_t topicIndex = 1, uint32_t sequence = 0)
     {
         action.AddRecord(
-            {.topic_index = topic_index,
-             .log_timestamp = log_timestamp,
-             .pub_timestamp = log_timestamp,
+            {.topic_index = topicIndex,
+             .log_timestamp = logTimestamp,
+             .pub_timestamp = logTimestamp,
              .pub_sequence = sequence,
              .buffer_view_ptr = std::make_shared<ibmw::util::BufferArrayView>(payload_.data(), payload_.size())});
     }
@@ -387,10 +387,10 @@ TEST_F(RecordActionFreeSpaceTest, SignalRecordDoesNotStartWhileShortOfSpace)
 // size; the oldest records go first. 0 keeps only the time window.
 TEST_F(RecordActionFreeSpaceTest, PreparationCacheIsBoundedBySize)
 {
-    for (const uint32_t limit_m : {0u, 1u}) {
+    for (const uint32_t limitM : {0u, 1u}) {
         RecordAction action;
         Initialize(action, "signal", "{}",
-                   "{max_preparation_duration_s: 100, max_preparation_cache_m: " + std::to_string(limit_m) +
+                   "{max_preparation_duration_s: 100, max_preparation_cache_m: " + std::to_string(limitM) +
                        ", topic_meta_list: [{topic: /t, msg_type: t, serialization_type: json}]}");
         const uint64_t now = ibmw::common::util::GetCurTimestampNs();
         for (uint32_t i = 0; i < 5; ++i) {
@@ -411,7 +411,7 @@ TEST_F(RecordActionFreeSpaceTest, PreparationCacheIsBoundedBySize)
             }
             reader.close();
         }
-        if (limit_m == 0) {
+        if (limitM == 0) {
             EXPECT_EQ(sequences, (std::vector<uint32_t>{0, 1, 2, 3, 4}));
         } else {
             EXPECT_EQ(sequences, (std::vector<uint32_t>{4}));
@@ -433,14 +433,14 @@ TEST_F(RecordActionFreeSpaceTest, FailedOpenPausesAndRetries)
     ASSERT_EQ(McapFiles().size(), 1u);
 
     // A directory in place of the next file: opening it fails for root too.
-    const uint64_t split_ns = now + 1'000'000'000;
-    const auto tm = ibmw::common::util::TimeT2TmLocal(static_cast<time_t>(split_ns / 1'000'000'000));
+    const uint64_t splitNs = now + 1'000'000'000;
+    const auto tm = ibmw::common::util::TimeT2TmLocal(static_cast<time_t>(splitNs / 1'000'000'000));
     char name[64];
     snprintf(name, sizeof(name), "ibmwbag_%04d%02d%02d_%02d%02d%02d.mcap", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
              tm.tm_hour, tm.tm_min, tm.tm_sec);
     const fs::path blocker = McapFiles()[0].parent_path() / name;
     ASSERT_TRUE(fs::create_directory(blocker));
-    Add(action, split_ns);
+    Add(action, splitNs);
     Drain();
     fs::remove(blocker);
     EXPECT_EQ(McapFiles().size(), 1u);
@@ -476,16 +476,16 @@ TEST_F(RecordActionFreeSpaceTest, SignalRecordEndsWithoutMessages)
     ASSERT_FALSE(folder.empty());
 
     // A start while recording leaves the folder empty.
-    std::string next_folder;
-    ASSERT_TRUE(action.StartSignalRecord(0, 1, next_folder));
-    EXPECT_TRUE(next_folder.empty());
+    std::string nextFolder;
+    ASSERT_TRUE(action.StartSignalRecord(0, 1, nextFolder));
+    EXPECT_TRUE(nextFolder.empty());
 
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    while (next_folder.empty() && std::chrono::steady_clock::now() < deadline) {
+    while (nextFolder.empty() && std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        ASSERT_TRUE(action.StartSignalRecord(0, 60, next_folder));
+        ASSERT_TRUE(action.StartSignalRecord(0, 60, nextFolder));
     }
-    EXPECT_FALSE(next_folder.empty()) << "the record did not end";
+    EXPECT_FALSE(nextFolder.empty()) << "the record did not end";
     action.Shutdown();
 }
 

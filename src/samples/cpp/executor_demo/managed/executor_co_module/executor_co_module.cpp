@@ -31,12 +31,12 @@ bool ExecutorCoModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
     ctx_ = co::IbmwContext(core_.GetExecutor());
-    auto work_executor = core_.GetExecutor().GetExecutor("work_executor");
-    MW_REQUIRE(work_executor, "Can not get work_executor");
-    auto thread_safe_executor = core_.GetExecutor().GetExecutor("thread_safe_executor");
-    MW_REQUIRE(thread_safe_executor && thread_safe_executor.ThreadSafe(), "Can not get thread_safe_executor");
-    auto time_schedule_executor = core_.GetExecutor().GetExecutor("time_schedule_executor");
-    MW_REQUIRE(time_schedule_executor && time_schedule_executor.SupportsTimedDispatch(),
+    auto workExecutor = core_.GetExecutor().GetExecutor("work_executor");
+    MW_REQUIRE(workExecutor, "Can not get work_executor");
+    auto threadSafeExecutor = core_.GetExecutor().GetExecutor("thread_safe_executor");
+    MW_REQUIRE(threadSafeExecutor && threadSafeExecutor.ThreadSafe(), "Can not get thread_safe_executor");
+    auto timeScheduleExecutor = core_.GetExecutor().GetExecutor("time_schedule_executor");
+    MW_REQUIRE(timeScheduleExecutor && timeScheduleExecutor.SupportsTimedDispatch(),
                "Can not get time_schedule_executor");
     MW_INFO("Setup succeeded.");
     return true;
@@ -57,14 +57,14 @@ void ExecutorCoModule::Stop()
 }
 co::Task<void> ExecutorCoModule::SimpleExecuteDemo()
 {
-    auto work_executor = ctx_.GetExecutor("work_executor");
-    co_await co::Schedule(work_executor);
+    auto workExecutor = ctx_.GetExecutor("work_executor");
+    co_await co::Schedule(workExecutor);
     MW_INFO("This is a simple task");
     co_return;
 }
 co::Task<void> ExecutorCoModule::ThreadSafeDemo()
 {
-    auto thread_safe_executor = ctx_.GetExecutor("thread_safe_executor");
+    auto threadSafeExecutor = ctx_.GetExecutor("thread_safe_executor");
     co::AsyncScope scope;
     uint32_t n = 0;
     auto task = [&n]() -> co::Task<void> {
@@ -72,7 +72,7 @@ co::Task<void> ExecutorCoModule::ThreadSafeDemo()
         co_return;
     };
     for (size_t ii = 0; ii < DEMO_TASK_COUNT; ++ii) {
-        scope.spawn(co::On(thread_safe_executor, task()));
+        scope.spawn(co::On(threadSafeExecutor, task()));
     }
     co_await co::On(co::InlineExecutor(), scope.complete());
     MW_INFO("Value of n is {}", n);
@@ -81,13 +81,13 @@ co::Task<void> ExecutorCoModule::ThreadSafeDemo()
 co::Task<void> ExecutorCoModule::TimeScheduleDemo()
 {
     MW_INFO("Start loop.");
-    auto time_executor = ctx_.GetExecutor("time_schedule_executor");
-    co_await co::Schedule(time_executor);
+    auto timeExecutor = ctx_.GetExecutor("time_schedule_executor");
+    co_await co::Schedule(timeExecutor);
     uint32_t count = 0;
     while (run_flag_) {
         count++;
         MW_INFO("Loop count : {} -------------------------", count);
-        co_await co::ScheduleAfter(time_executor, std::chrono::seconds(1));
+        co_await co::ScheduleAfter(timeExecutor, std::chrono::seconds(1));
     }
     MW_INFO("Exit loop.");
     co_return;

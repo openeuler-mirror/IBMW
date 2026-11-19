@@ -42,7 +42,7 @@ protected:
 
 class LoanedPodRegistrationCapabilityV1 {
 public:
-    virtual bool RegisterLoanedPodTopic(const TransportInfo& info, size_t initial_size_hint,
+    virtual bool RegisterLoanedPodTopic(const TransportInfo& info, size_t initialSizeHint,
                                         size_t alignment) noexcept = 0;
 
 protected:
@@ -52,7 +52,7 @@ protected:
 class RetainedLoanCapabilityV1 {
 public:
     virtual std::unique_ptr<LoanedSubscriptionHandle> AttachLoanedRetained(
-        const LoanedMessageHandlerWrapper& message_handler, RetainedLoanOptions options) noexcept = 0;
+        const LoanedMessageHandlerWrapper& messageHandler, RetainedLoanOptions options) noexcept = 0;
 
 protected:
     virtual ~RetainedLoanCapabilityV1() = default;

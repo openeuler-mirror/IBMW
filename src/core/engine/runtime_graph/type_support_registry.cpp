@@ -21,47 +21,47 @@
 
 namespace ibmw::runtime::core::runtime_graph {
 
-void TypeSupportRegistry::Load(std::string_view package_path)
+void TypeSupportRegistry::Load(std::string_view packagePath)
 {
-    MW_ASSERT(TryLoad(package_path), "Library '{}' is not a TypeSupport package.", package_path);
+    MW_ASSERT(TryLoad(packagePath), "Library '{}' is not a TypeSupport package.", packagePath);
 }
 
-bool TypeSupportRegistry::TryLoad(std::string_view package_path)
+bool TypeSupportRegistry::TryLoad(std::string_view packagePath)
 {
-    std::lock_guard load_lock(load_mutex_);
-    std::string request_key(package_path);
+    std::lock_guard loadLock(load_mutex_);
+    std::string requestKey(packagePath);
     // Bare library names retain dlopen's search semantics, even if a file with
     // that name exists in the current directory.
-    if (package_path.find('/') != std::string_view::npos) {
+    if (packagePath.find('/') != std::string_view::npos) {
         std::error_code error;
-        const auto canonical = std::filesystem::canonical(package_path, error);
+        const auto canonical = std::filesystem::canonical(packagePath, error);
         if (!error) {
-            request_key = canonical.string();
+            requestKey = canonical.string();
         }
     }
-    if (loaded_package_paths_.contains(request_key)) {
+    if (loaded_package_paths_.contains(requestKey)) {
         return true;
     }
     auto loader = std::make_unique<ibmw::extension::TypeSupportPackageLoader>();
-    if (!loader->TryLoad(package_path)) {
+    if (!loader->TryLoad(packagePath)) {
         return false;
     }
-    const auto resolved_path = loader->ResolvedPath();
-    if (loaded_package_paths_.contains(resolved_path)) {
+    const auto resolvedPath = loader->ResolvedPath();
+    if (loaded_package_paths_.contains(resolvedPath)) {
         loader->Unload();
-        loaded_package_paths_.emplace(request_key);
+        loaded_package_paths_.emplace(requestKey);
         return true;
     }
     {
         std::lock_guard lock(mutex_);
-        RegisterLoaded(resolved_path, std::move(loader));
+        RegisterLoaded(resolvedPath, std::move(loader));
     }
-    loaded_package_paths_.emplace(resolved_path);
-    loaded_package_paths_.emplace(request_key);
+    loaded_package_paths_.emplace(resolvedPath);
+    loaded_package_paths_.emplace(requestKey);
     return true;
 }
 
-void TypeSupportRegistry::RegisterLoaded(std::string package_path,
+void TypeSupportRegistry::RegisterLoaded(std::string packagePath,
                                          std::unique_ptr<ibmw::extension::TypeSupportPackageLoader> loader)
 {
     // The whole package is checked before any lookup can see it: a rejected
@@ -69,13 +69,13 @@ void TypeSupportRegistry::RegisterLoaded(std::string package_path,
     std::vector<std::pair<std::string, TypeSupportEntry>> types;
     std::unordered_map<std::string, TypeSupportEntry> qualified;
     for (const auto* item : loader->TypeSupports()) {
-        ibmw::util::TypeSupportRef type_support(item);
-        std::string type_name(type_support.TypeName());
-        TypeSupportEntry entry{package_path, type_support};
-        auto key = PackageTypeKey(package_path, type_name);
+        ibmw::util::TypeSupportRef typeSupport(item);
+        std::string typeName(typeSupport.TypeName());
+        TypeSupportEntry entry{packagePath, typeSupport};
+        auto key = PackageTypeKey(packagePath, typeName);
         MW_ASSERT(!type_support_by_package_name_.contains(key) && qualified.emplace(std::move(key), entry).second,
-                  "Duplicate msg type '{}' in TypeSupport package {}.", type_name, package_path);
-        types.emplace_back(std::move(type_name), std::move(entry));
+                  "Duplicate msg type '{}' in TypeSupport package {}.", typeName, packagePath);
+        types.emplace_back(std::move(typeName), std::move(entry));
     }
     std::unordered_map<std::string, ibmw::util::SchemaDescriptor> schemas;
     for (const auto* item : loader->SchemaSupports()) {
@@ -93,10 +93,10 @@ void TypeSupportRegistry::RegisterLoaded(std::string package_path,
 
     loaders_.reserve(loaders_.size() + 1);
     type_support_by_package_name_.merge(qualified);
-    for (auto& [type_name, entry] : types) {
+    for (auto& [typeName, entry] : types) {
         // Package-qualified lookup remains available; the first unqualified
         // registration is kept deterministic.
-        type_support_by_name_.emplace(std::move(type_name), std::move(entry));
+        type_support_by_name_.emplace(std::move(typeName), std::move(entry));
     }
     schemas_.merge(schemas);
     loaders_.emplace_back(std::move(loader));
@@ -124,48 +124,48 @@ void TypeSupportRegistry::RequireSameSchema(const ibmw::util::SchemaDescriptor& 
               descriptor.serialization_type);
 }
 
-ibmw::util::TypeSupportRef TypeSupportRegistry::Find(std::string_view msg_type, std::string_view package_path) const
+ibmw::util::TypeSupportRef TypeSupportRegistry::Find(std::string_view msgType, std::string_view packagePath) const
 {
     std::lock_guard lock(mutex_);
-    if (!package_path.empty()) {
-        const auto exact = type_support_by_package_name_.find(PackageTypeKey(package_path, msg_type));
+    if (!packagePath.empty()) {
+        const auto exact = type_support_by_package_name_.find(PackageTypeKey(packagePath, msgType));
         if (exact != type_support_by_package_name_.end()) {
             return exact->second.type_support;
         }
     }
-    const auto found = type_support_by_name_.find(std::string(msg_type));
+    const auto found = type_support_by_name_.find(std::string(msgType));
     return found == type_support_by_name_.end() ? ibmw::util::TypeSupportRef{} : found->second.type_support;
 }
 
-std::string TypeSupportRegistry::PackagePath(std::string_view msg_type, std::string_view package_path) const
+std::string TypeSupportRegistry::PackagePath(std::string_view msgType, std::string_view packagePath) const
 {
     std::lock_guard lock(mutex_);
-    if (!package_path.empty()) {
-        const auto exact = type_support_by_package_name_.find(PackageTypeKey(package_path, msg_type));
+    if (!packagePath.empty()) {
+        const auto exact = type_support_by_package_name_.find(PackageTypeKey(packagePath, msgType));
         if (exact != type_support_by_package_name_.end()) {
             return exact->second.package_path;
         }
     }
-    const auto found = type_support_by_name_.find(std::string(msg_type));
+    const auto found = type_support_by_name_.find(std::string(msgType));
     return found == type_support_by_name_.end() ? std::string{} : found->second.package_path;
 }
 
-std::optional<ibmw::util::SchemaDescriptor> TypeSupportRegistry::FindSchema(std::string_view msg_type,
-                                                                            std::string_view serialization_type) const
+std::optional<ibmw::util::SchemaDescriptor> TypeSupportRegistry::FindSchema(std::string_view msgType,
+                                                                            std::string_view serializationType) const
 {
     std::lock_guard lock(mutex_);
-    const auto found = schemas_.find(SchemaKey(msg_type, serialization_type));
+    const auto found = schemas_.find(SchemaKey(msgType, serializationType));
     return found == schemas_.end() ? std::nullopt : std::optional<ibmw::util::SchemaDescriptor>(found->second);
 }
 
-std::string TypeSupportRegistry::PackageTypeKey(std::string_view package_path, std::string_view msg_type)
+std::string TypeSupportRegistry::PackageTypeKey(std::string_view packagePath, std::string_view msgType)
 {
-    return std::string(package_path) + '\0' + std::string(msg_type);
+    return std::string(packagePath) + '\0' + std::string(msgType);
 }
 
-std::string TypeSupportRegistry::SchemaKey(std::string_view msg_type, std::string_view serialization_type)
+std::string TypeSupportRegistry::SchemaKey(std::string_view msgType, std::string_view serializationType)
 {
-    return std::string(msg_type) + '\0' + std::string(serialization_type);
+    return std::string(msgType) + '\0' + std::string(serializationType);
 }
 
 } // namespace ibmw::runtime::core::runtime_graph

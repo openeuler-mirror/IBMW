@@ -30,9 +30,9 @@ struct ClientOptions {
     size_t max_connection_num = 10;
     http2::Session::Http2Settings http2_settings;
 
-    static ClientOptions Verify(const ClientOptions& verify_options)
+    static ClientOptions Verify(const ClientOptions& verifyOptions)
     {
-        ClientOptions options(verify_options);
+        ClientOptions options(verifyOptions);
 
         options.max_connection_num = std::max<size_t>(options.max_connection_num, 1);
 
@@ -59,9 +59,9 @@ struct ClientPoolOptions {
 
     size_t max_client_num = 1000;
 
-    static ClientPoolOptions Verify(const ClientPoolOptions& verify_options)
+    static ClientPoolOptions Verify(const ClientPoolOptions& verifyOptions)
     {
-        ClientPoolOptions options(verify_options);
+        ClientPoolOptions options(verifyOptions);
 
         options.max_client_num = std::max<size_t>(options.max_client_num, MIN_CLIENT_NUM);
 

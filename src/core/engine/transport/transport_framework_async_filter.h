@@ -35,17 +35,17 @@ public:
 
     void RegisterFilter(const FrameworkAsyncTransportFilter& filter)
     {
-        final_filter_ = [final_filter{std::move(final_filter_)}, &filter](MessageFrame& msg_wrapper,
-                                                                          FrameworkAsyncTransportHandle&& h) {
-            filter(msg_wrapper, [&final_filter, h{std::move(h)}](MessageFrame& msg_wrapper) mutable {
-                final_filter(msg_wrapper, std::move(h));
+        final_filter_ = [finalFilter{std::move(final_filter_)}, &filter](MessageFrame& msgWrapper,
+                                                                         FrameworkAsyncTransportHandle&& h) {
+            filter(msgWrapper, [&finalFilter, h{std::move(h)}](MessageFrame& msgWrapper) mutable {
+                finalFilter(msgWrapper, std::move(h));
             });
         };
     }
 
-    void InvokeTransport(FrameworkAsyncTransportHandle&& h, MessageFrame& msg_wrapper) const
+    void InvokeTransport(FrameworkAsyncTransportHandle&& h, MessageFrame& msgWrapper) const
     {
-        final_filter_(msg_wrapper, std::move(h));
+        final_filter_(msgWrapper, std::move(h));
     }
 
     // Back to the no-filter state (never an empty function: InvokeTransport()
@@ -55,7 +55,7 @@ public:
 private:
     static FrameworkAsyncTransportFilter PassThrough()
     {
-        return [](MessageFrame& msg_wrapper, FrameworkAsyncTransportHandle&& h) { h(msg_wrapper); };
+        return [](MessageFrame& msgWrapper, FrameworkAsyncTransportHandle&& h) { h(msgWrapper); };
     }
 
     FrameworkAsyncTransportFilter final_filter_;
@@ -71,8 +71,8 @@ public:
 
     void RegisterFilter(std::string_view name, FrameworkAsyncTransportFilter&& filter)
     {
-        auto emplace_ret = filter_map_.emplace(name, std::move(filter));
-        MW_ASSERT(emplace_ret.second, "Register filter {} failed.", name);
+        auto emplaceRet = filter_map_.emplace(name, std::move(filter));
+        MW_ASSERT(emplaceRet.second, "Register filter {} failed.", name);
     }
 
     std::vector<std::string> GetAllFiltersName() const
@@ -86,50 +86,50 @@ public:
         return result;
     }
 
-    void CreateFilterCollector(std::string_view topic_name, const std::vector<std::string>& filter_name_vec)
+    void CreateFilterCollector(std::string_view topicName, const std::vector<std::string>& filterNameVec)
     {
-        if (filter_name_vec.empty()) [[unlikely]] {
+        if (filterNameVec.empty()) [[unlikely]] {
             return;
         }
 
-        auto collector_ptr = std::make_unique<FrameworkAsyncTransportFilterCollector>();
+        auto collectorPtr = std::make_unique<FrameworkAsyncTransportFilterCollector>();
 
-        for (const auto& name : filter_name_vec) {
-            auto find_itr = filter_map_.find(name);
-            MW_ASSERT(find_itr != filter_map_.end(), "Can not find filter: {}", name);
+        for (const auto& name : filterNameVec) {
+            auto findItr = filter_map_.find(name);
+            MW_ASSERT(findItr != filter_map_.end(), "Can not find filter: {}", name);
 
-            collector_ptr->RegisterFilter(find_itr->second);
+            collectorPtr->RegisterFilter(findItr->second);
         }
 
-        auto emplace_ret = filter_collector_map_.emplace(topic_name, std::move(collector_ptr));
+        auto emplaceRet = filter_collector_map_.emplace(topicName, std::move(collectorPtr));
 
-        MW_ASSERT(emplace_ret.second, "Func {} set filter collector failed.", topic_name);
+        MW_ASSERT(emplaceRet.second, "Func {} set filter collector failed.", topicName);
 
-        filter_names_map_.emplace(topic_name, filter_name_vec);
+        filter_names_map_.emplace(topicName, filterNameVec);
     }
 
-    void CreateFilterCollectorIfNotExist(std::string_view topic_name, const std::vector<std::string>& filter_name_vec)
+    void CreateFilterCollectorIfNotExist(std::string_view topicName, const std::vector<std::string>& filterNameVec)
     {
-        if (filter_collector_map_.find(topic_name) == filter_collector_map_.end()) {
-            CreateFilterCollector(topic_name, filter_name_vec);
+        if (filter_collector_map_.find(topicName) == filter_collector_map_.end()) {
+            CreateFilterCollector(topicName, filterNameVec);
         }
     }
 
-    const FrameworkAsyncTransportFilterCollector& GetFilterCollector(std::string_view topic_name) const
+    const FrameworkAsyncTransportFilterCollector& GetFilterCollector(std::string_view topicName) const
     {
-        auto find_itr = filter_collector_map_.find(topic_name);
-        if (find_itr != filter_collector_map_.end()) {
-            return *(find_itr->second);
+        auto findItr = filter_collector_map_.find(topicName);
+        if (findItr != filter_collector_map_.end()) {
+            return *(findItr->second);
         }
 
         return default_filter_collector_;
     }
 
-    std::vector<std::string> GetFilterNameVec(std::string_view topic_name) const
+    std::vector<std::string> GetFilterNameVec(std::string_view topicName) const
     {
-        auto find_itr = filter_names_map_.find(topic_name);
-        if (find_itr != filter_names_map_.end()) {
-            return find_itr->second;
+        auto findItr = filter_names_map_.find(topicName);
+        if (findItr != filter_names_map_.end()) {
+            return findItr->second;
         }
 
         return {};

@@ -171,7 +171,7 @@ TEST(BoundedBlockingQueueAllocTest, FailedBlockAllocationRuns)
 // holding a capacity slot; sleeping consumers and producers must still be
 // woken (cf. BQ-22 / BQ-23 for a throwing constructor).
 template <class T>
-void FailedBlockWithSleepers(bool consumer_first)
+void FailedBlockWithSleepers(bool consumerFirst)
 {
     BoundedBlockingQueue<T> q(1);
     T out;
@@ -183,7 +183,7 @@ void FailedBlockWithSleepers(bool consumer_first)
     std::atomic<bool> pushed{false};
     std::thread consumer;
     std::thread producer;
-    const auto start_consumer = [&] {
+    const auto startConsumer = [&] {
         consumer = std::thread([&] {
             T o;
             if (q.Pop(o)) {
@@ -191,8 +191,8 @@ void FailedBlockWithSleepers(bool consumer_first)
             }
         });
     };
-    if (consumer_first) {
-        start_consumer();
+    if (consumerFirst) {
+        startConsumer();
         std::this_thread::sleep_for(50ms);
     }
     {
@@ -200,13 +200,13 @@ void FailedBlockWithSleepers(bool consumer_first)
         EXPECT_THROW(q.Push(T(kFirstBlockTicket)), std::bad_alloc);
     }
     producer = std::thread([&] { pushed = q.Push(T(7)); });
-    if (!consumer_first) {
+    if (!consumerFirst) {
         std::this_thread::sleep_for(50ms);
         EXPECT_FALSE(pushed.load());
-        start_consumer();
+        startConsumer();
     }
     const bool delivered = Eventually([&] { return got.load() == 7 && pushed.load(); });
-    EXPECT_TRUE(delivered) << "consumer first: " << consumer_first;
+    EXPECT_TRUE(delivered) << "consumer first: " << consumerFirst;
     if (!delivered) {
         q.Abort();
     }
@@ -217,9 +217,9 @@ void FailedBlockWithSleepers(bool consumer_first)
 
 TEST(BoundedBlockingQueueAllocTest, FailedBlockAllocationWakesSleepers)
 {
-    for (bool consumer_first : {true, false}) {
-        FailedBlockWithSleepers<int64_t>(consumer_first);
-        FailedBlockWithSleepers<LockedInt>(consumer_first);
+    for (bool consumerFirst : {true, false}) {
+        FailedBlockWithSleepers<int64_t>(consumerFirst);
+        FailedBlockWithSleepers<LockedInt>(consumerFirst);
     }
 }
 

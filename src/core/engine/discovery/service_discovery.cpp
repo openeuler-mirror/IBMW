@@ -118,20 +118,20 @@ ServiceDiscoverySnapshot DiscoverServices(const std::vector<ServiceDiscoveryOpti
     return result;
 }
 
-ServiceDiscoverySnapshot DiscoverRegistryServices(const std::filesystem::path& registry_path)
+ServiceDiscoverySnapshot DiscoverRegistryServices(const std::filesystem::path& registryPath)
 {
     const ServiceDiscoverySource source{.backend = ServiceDiscoveryBackend::kRegistry,
-                                        .instance_id = registry_path.lexically_normal().string()};
+                                        .instance_id = registryPath.lexically_normal().string()};
     ServiceDiscoverySnapshot result;
     ServiceDiscoverySourceStatus status{.source = source, .status = DiscoveryStatus::kReady};
     try {
-        if (registry_path.empty()) {
+        if (registryPath.empty()) {
             throw std::invalid_argument("Registry path must not be empty.");
         }
-        if (std::filesystem::exists(registry_path) && !std::filesystem::is_directory(registry_path)) {
-            throw std::invalid_argument("Registry root is not a directory: " + registry_path.string());
+        if (std::filesystem::exists(registryPath) && !std::filesystem::is_directory(registryPath)) {
+            throw std::invalid_argument("Registry root is not a directory: " + registryPath.string());
         }
-        const runtime::core::runtime_graph::RuntimeRegistry registry(registry_path);
+        const runtime::core::runtime_graph::RuntimeRegistry registry(registryPath);
         for (const auto& runtime : registry.DiscoverLocalRuntimes()) {
             if (!runtime.services) {
                 status.status = DiscoveryStatus::kError;

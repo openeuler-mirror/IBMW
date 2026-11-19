@@ -110,9 +110,9 @@ constexpr size_t CHUNK_GROWTH_FACTOR = 2;
 
 std::optional<IoxDeliveryOptions> IceoryxTransportDriver::ResolveDeliveryOptions(const Options& options) noexcept
 {
-    const bool any_explicit = !options.benchmark_profile.empty() || !options.publisher_too_slow_policy.empty() ||
-                              !options.subscriber_queue_full_policy.empty() || options.subscriber_queue_capacity != 1;
-    if (!any_explicit) {
+    const bool anyExplicit = !options.benchmark_profile.empty() || !options.publisher_too_slow_policy.empty() ||
+                             !options.subscriber_queue_full_policy.empty() || options.subscriber_queue_capacity != 1;
+    if (!anyExplicit) {
         return IoxDeliveryOptions{};
     }
     if (options.benchmark_profile != kCoreMetricsLosslessProfile ||
@@ -168,22 +168,22 @@ extern "C" IBMW_ICEORYX_EXPORT const ibmw_reporter_v1* ibmw_iceoryx_query_host_r
     return api;
 #endif
 }
-void IceoryxTransportDriver::Initialize(YAML::Node options_node)
+void IceoryxTransportDriver::Initialize(YAML::Node optionsNode)
 {
     static_assert(std::is_nothrow_move_assignable_v<Options>);
-    std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
+    std::lock_guard<std::mutex> lifecycleLock(lifecycle_mutex_);
     // shm_init_size is an extension option checked by IceoryxBus::Initialize;
     // a copy in the driver options is a legacy field and ignored.
 
     MW_REQUIRE(state_.load() == State::kPreInit, "Iceoryx transport driver can only be initialized once.");
 
     Options options;
-    if (options_node && !options_node.IsNull()) {
+    if (optionsNode && !optionsNode.IsNull()) {
         MW_REQUIRE(
-            !options_node["executor"] && !options_node["callback_executor"] && !options_node["subscribers"],
+            !optionsNode["executor"] && !optionsNode["callback_executor"] && !optionsNode["subscribers"],
             "Iceoryx transport driver does not support callback executor options; "
             "use listener_thread_* options or the Context::CreateSubscriber(..., executor, cb) API-layer binding.");
-        options = options_node.as<Options>();
+        options = optionsNode.as<Options>();
     }
 
     const auto delivery = ResolveDeliveryOptions(options);
@@ -206,7 +206,7 @@ void IceoryxTransportDriver::Initialize(YAML::Node options_node)
 
 void IceoryxTransportDriver::Start()
 {
-    std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
+    std::lock_guard<std::mutex> lifecycleLock(lifecycle_mutex_);
     MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
     state_.store(State::kStart);
 }
@@ -222,7 +222,7 @@ bool IceoryxTransportDriver::TryPrepareShutdown(std::chrono::milliseconds timeou
         return false;
     }
     {
-        std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
+        std::lock_guard<std::mutex> lifecycleLock(lifecycle_mutex_);
         shutdown_started_ = true;
     }
     return iceoryx_bus_.TryPrepareShutdown(timeout);
@@ -250,10 +250,9 @@ void IceoryxTransportDriver::Shutdown()
     state_.store(State::kShutdown);
 }
 
-bool IceoryxTransportDriver::RegisterSendType(
-    const runtime::core::transport::SendTypeWrapper& send_type_wrapper) noexcept
+bool IceoryxTransportDriver::RegisterSendType(const runtime::core::transport::SendTypeWrapper& sendTypeWrapper) noexcept
 {
-    std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
+    std::lock_guard<std::mutex> lifecycleLock(lifecycle_mutex_);
     try {
         if (shutdown_started_) {
             return false;
@@ -261,18 +260,18 @@ bool IceoryxTransportDriver::RegisterSendType(
         MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
         namespace util = ibmw::common::util;
 
-        const auto& info = send_type_wrapper.info;
+        const auto& info = sendTypeWrapper.info;
         std::string pattern =
             std::string("/transport/") + util::UrlEncode(info.topic_name) + "/" + util::UrlEncode(info.msg_type);
 
-        bool publisher_created = false;
-        auto* publisher = iceoryx_bus_.RegisterPublisher(pattern, 0, &publisher_created);
+        bool publisherCreated = false;
+        auto* publisher = iceoryx_bus_.RegisterPublisher(pattern, 0, &publisherCreated);
         if (!publisher) {
             return false;
         }
         if (!internal::PreparePublisherRegistration(
-                publisher_created,
-                [&] { return PreparePublisherReporter(reporter_state_, publisher, info, publisher_created); },
+                publisherCreated,
+                [&] { return PreparePublisherReporter(reporter_state_, publisher, info, publisherCreated); },
                 [&] { iceoryx_bus_.RollbackPublisher(pattern, publisher); })) {
             return false;
         }
@@ -290,18 +289,18 @@ bool IceoryxTransportDriver::RegisterSendType(
 }
 
 bool IceoryxTransportDriver::RegisterLoanedPodTopic(const runtime::core::transport::TransportInfo& info,
-                                                    size_t initial_size_hint, size_t alignment) noexcept
+                                                    size_t initialSizeHint, size_t alignment) noexcept
 {
     if (state_.load() != State::kInit) {
         MW_ERROR("Loaned POD topics can only be registered in Init state.");
         return false;
     }
-    return EnsurePodTopic(info.topic_name, info.msg_type, initial_size_hint, alignment);
+    return EnsurePodTopic(info.topic_name, info.msg_type, initialSizeHint, alignment);
 }
 
-bool IceoryxTransportDriver::OnMessage(const runtime::core::transport::MessageHandlerWrapper& message_handler) noexcept
+bool IceoryxTransportDriver::OnMessage(const runtime::core::transport::MessageHandlerWrapper& messageHandler) noexcept
 {
-    std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
+    std::lock_guard<std::mutex> lifecycleLock(lifecycle_mutex_);
     try {
         if (shutdown_started_) {
             return false;
@@ -314,28 +313,28 @@ bool IceoryxTransportDriver::OnMessage(const runtime::core::transport::MessageHa
 
         namespace util = ibmw::common::util;
 
-        const auto& info = message_handler.info;
+        const auto& info = messageHandler.info;
         std::string pattern =
             std::string("/transport/") + util::UrlEncode(info.topic_name) + "/" + util::UrlEncode(info.msg_type);
 
-        auto find_itr = message_handler_map_.find(pattern);
-        if (find_itr != message_handler_map_.end()) {
-            find_itr->second->AddMessageHandlerWrapper(&message_handler);
+        auto findItr = message_handler_map_.find(pattern);
+        if (findItr != message_handler_map_.end()) {
+            findItr->second->AddMessageHandlerWrapper(&messageHandler);
             return true;
         }
 
         // if not registered, register subscriber with url bind to handle to iceoryx
-        auto msg_handler_tool = std::make_shared<runtime::core::transport::MessageHandlerTool>();
-        msg_handler_tool->AddMessageHandlerWrapper(&message_handler);
+        auto msgHandlerTool = std::make_shared<runtime::core::transport::MessageHandlerTool>();
+        msgHandlerTool->AddMessageHandlerWrapper(&messageHandler);
 
-        auto sched_info_set = std::make_shared<std::atomic_bool>(false);
-        auto listener_options = options_;
+        auto schedInfoSet = std::make_shared<std::atomic_bool>(false);
+        auto listenerOptions = options_;
 
-        auto handle = [sched_info_set, listener_options = std::move(listener_options), msg_handler_tool](
-                          const void* payload, size_t payload_size, std::function<void()>&& release) {
-            const auto validated_pkg_size = internal::ValidateEncodedPayloadSize(payload, payload_size);
-            if (!validated_pkg_size) {
-                MW_WARN_INTERVAL(1000, "Discard malformed iceoryx transport chunk: size {}.", payload_size);
+        auto handle = [schedInfoSet, listenerOptions = std::move(listenerOptions), msgHandlerTool](
+                          const void* payload, size_t payloadSize, std::function<void()>&& release) {
+            const auto validatedPkgSize = internal::ValidateEncodedPayloadSize(payload, payloadSize);
+            if (!validatedPkgSize) {
+                MW_WARN_INTERVAL(1000, "Discard malformed iceoryx transport chunk: size {}.", payloadSize);
                 if (release) {
                     release();
                 }
@@ -343,51 +342,51 @@ bool IceoryxTransportDriver::OnMessage(const runtime::core::transport::MessageHa
             }
             try {
                 // if not set sched info, set it
-                if (!sched_info_set->exchange(true)) [[unlikely]] {
-                    auto thread_name = listener_options.listener_thread_name;
-                    if (!thread_name.empty()) {
-                        runtime::core::util::SetNameForCurrentThread(thread_name);
+                if (!schedInfoSet->exchange(true)) [[unlikely]] {
+                    auto threadName = listenerOptions.listener_thread_name;
+                    if (!threadName.empty()) {
+                        runtime::core::util::SetNameForCurrentThread(threadName);
                     }
 
-                    auto cpu_set = listener_options.listener_thread_bind_cpu;
-                    if (!cpu_set.empty()) {
-                        runtime::core::util::BindCpuForCurrentThread(cpu_set);
+                    auto cpuSet = listenerOptions.listener_thread_bind_cpu;
+                    if (!cpuSet.empty()) {
+                        runtime::core::util::BindCpuForCurrentThread(cpuSet);
                     }
 
-                    auto sched_policy = listener_options.listener_thread_sched_policy;
-                    if (!sched_policy.empty()) {
-                        runtime::core::util::SetCpuSchedForCurrentThread(sched_policy);
+                    auto schedPolicy = listenerOptions.listener_thread_sched_policy;
+                    if (!schedPolicy.empty()) {
+                        runtime::core::util::SetCpuSchedForCurrentThread(schedPolicy);
                     }
                 }
                 // read data from shared memory : pkg_size | serialization_type | ctx_num | ctx_key1 | ctx_val1 | ... |
                 // ctx_keyN | ctx_valN | msg_buffer
-                auto ctx_ptr = std::make_shared<ibmw::transport::Context>(
+                auto ctxPtr = std::make_shared<ibmw::transport::Context>(
                     ibmw_transport_context_type_t::IBMW_TRANSPORT_SUBSCRIBER_CONTEXT);
 
-                const uint32_t pkg_size = *validated_pkg_size;
+                const uint32_t pkgSize = *validatedPkgSize;
 
-                util::ConstBufferOperator buf_oper(static_cast<const char*>(payload) + PKG_SIZE_FIELD_SIZE,
-                                                   pkg_size - PKG_SIZE_FIELD_SIZE);
+                util::ConstBufferOperator bufOper(static_cast<const char*>(payload) + PKG_SIZE_FIELD_SIZE,
+                                                  pkgSize - PKG_SIZE_FIELD_SIZE);
 
                 // get serialization type
-                std::string serialization_type(buf_oper.GetString(util::BufferLenType::kUInt8));
-                ctx_ptr->SetSerializationType(serialization_type);
+                std::string serializationType(bufOper.GetString(util::BufferLenType::kUInt8));
+                ctxPtr->SetSerializationType(serializationType);
 
                 //  get context meta
-                size_t ctx_num = buf_oper.GetUint8();
-                for (size_t ii = 0; ii < ctx_num; ++ii) {
-                    auto key = buf_oper.GetString(util::BufferLenType::kUInt16);
-                    auto val = buf_oper.GetString(util::BufferLenType::kUInt16);
-                    ctx_ptr->SetMetaValue(key, val);
+                size_t ctxNum = bufOper.GetUint8();
+                for (size_t ii = 0; ii < ctxNum; ++ii) {
+                    auto key = bufOper.GetString(util::BufferLenType::kUInt16);
+                    auto val = bufOper.GetString(util::BufferLenType::kUInt16);
+                    ctxPtr->SetMetaValue(key, val);
                 }
 
-                ctx_ptr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_DRIVER, "iceoryx");
+                ctxPtr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_DRIVER, "iceoryx");
 
                 // get msg buffer
-                auto remaining_buf = buf_oper.GetRemainingBuffer();
+                auto remainingBuf = bufOper.GetRemainingBuffer();
 
-                msg_handler_tool->DoMessageCallback(
-                    ctx_ptr, serialization_type, static_cast<const void*>(remaining_buf.data()), remaining_buf.size());
+                msgHandlerTool->DoMessageCallback(ctxPtr, serializationType,
+                                                  static_cast<const void*>(remainingBuf.data()), remainingBuf.size());
             } catch (const std::exception& e) {
                 MW_WARN_INTERVAL(1000, "Handle Iceoryx transport msg failed, exception info: {}", e.what());
             } catch (...) {
@@ -400,8 +399,8 @@ bool IceoryxTransportDriver::OnMessage(const runtime::core::transport::MessageHa
 
         auto registration = iceoryx_bus_.RegisterSubscriber(pattern, std::move(handle));
         try {
-            const auto emplace_result = message_handler_map_.emplace(pattern, std::move(msg_handler_tool));
-            if (!emplace_result.second) {
+            const auto emplaceResult = message_handler_map_.emplace(pattern, std::move(msgHandlerTool));
+            if (!emplaceResult.second) {
                 throw std::runtime_error("Iceoryx message handler URL is already registered");
             }
         } catch (...) {
@@ -425,7 +424,7 @@ bool IceoryxTransportDriver::OnMessage(const runtime::core::transport::MessageHa
 //         v                                              |
 // release old shm   ——> loan double size   ——> try to write msg on shm  ——> if enough then publish
 //
-void IceoryxTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wrapper) noexcept
+void IceoryxTransportDriver::Send(runtime::core::transport::MessageFrame& msgWrapper) noexcept
 {
     try {
         MW_REQUIRE(state_.load() == State::kStart, "Method can only be called when state is 'Start'.");
@@ -436,106 +435,106 @@ void IceoryxTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wr
         }
         namespace util = ibmw::common::util;
 
-        const auto& info = msg_wrapper.info;
+        const auto& info = msgWrapper.info;
 
-        std::string iceoryx_pub_topic =
+        std::string iceoryxPubTopic =
             std::string("/transport/") + util::UrlEncode(info.topic_name) + "/" + util::UrlEncode(info.msg_type);
 
         // find publisher
-        auto* iox_pub_ctx_ptr = iceoryx_bus_.GetPublisher(operation, iceoryx_pub_topic);
-        MW_REQUIRE(iox_pub_ctx_ptr != nullptr, "Url: {} not registered for publishing!", iceoryx_pub_topic);
+        auto* ioxPubCtxPtr = iceoryx_bus_.GetPublisher(operation, iceoryxPubTopic);
+        MW_REQUIRE(ioxPubCtxPtr != nullptr, "Url: {} not registered for publishing!", iceoryxPubTopic);
 
-        auto publish_type_support_ref = info.msg_type_support_ref;
+        auto publishTypeSupportRef = info.msg_type_support_ref;
 
         // get serialization type
-        std::string_view serialization_type = msg_wrapper.ctx_ref.GetSerializationType();
-        if (serialization_type.empty()) {
-            serialization_type = publish_type_support_ref.DefaultSerializationType();
+        std::string_view serializationType = msgWrapper.ctx_ref.GetSerializationType();
+        if (serializationType.empty()) {
+            serializationType = publishTypeSupportRef.DefaultSerializationType();
         }
 
         // statistics context meta
-        auto [meta_key_vals_array, meta_key_vals_array_len] = msg_wrapper.ctx_ref.GetMetaKeyValsArray();
-        MW_REQUIRE(meta_key_vals_array_len / META_STRINGS_PER_ENTRY <= MAX_UINT8_FIELD_VALUE,
+        auto [metaKeyValsArray, metaKeyValsArrayLen] = msgWrapper.ctx_ref.GetMetaKeyValsArray();
+        MW_REQUIRE(metaKeyValsArrayLen / META_STRINGS_PER_ENTRY <= MAX_UINT8_FIELD_VALUE,
                    "Too much context meta, require less than {}, but actually {}.", MAX_UINT8_FIELD_VALUE,
-                   meta_key_vals_array_len / META_STRINGS_PER_ENTRY);
+                   metaKeyValsArrayLen / META_STRINGS_PER_ENTRY);
 
-        size_t context_meta_kv_size = 1;
-        for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {
-            context_meta_kv_size += (UINT16_LEN_PREFIX_SIZE + meta_key_vals_array[ii].len);
+        size_t contextMetaKvSize = 1;
+        for (size_t ii = 0; ii < metaKeyValsArrayLen; ++ii) {
+            contextMetaKvSize += (UINT16_LEN_PREFIX_SIZE + metaKeyValsArray[ii].len);
         }
 
         // check serialization cache
-        auto& serialization_cache = msg_wrapper.serialization_cache;
-        auto finditr = serialization_cache.find(serialization_type);
-        if (finditr != serialization_cache.end()) {
+        auto& serializationCache = msgWrapper.serialization_cache;
+        auto finditr = serializationCache.find(serializationType);
+        if (finditr != serializationCache.end()) {
             // publish with cache
-            auto buffer_array_view_ptr = finditr->second;
+            auto bufferArrayViewPtr = finditr->second;
 
-            const auto* buffer_array_data = buffer_array_view_ptr->Data();
-            const size_t buffer_array_len = buffer_array_view_ptr->Size();
-            size_t msg_size = buffer_array_view_ptr->BufferSize();
+            const auto* bufferArrayData = bufferArrayViewPtr->Data();
+            const size_t bufferArrayLen = bufferArrayViewPtr->Size();
+            size_t msgSize = bufferArrayViewPtr->BufferSize();
 
-            size_t shn_size = PKG_SIZE_FIELD_SIZE + 1 + serialization_type.size() + context_meta_kv_size + msg_size;
-            auto loaned_shm = iox_pub_ctx_ptr->LoanShm(shn_size);
-            util::BufferOperator buf_oper(static_cast<char*>(loaned_shm.Ptr()), loaned_shm.Size());
+            size_t shnSize = PKG_SIZE_FIELD_SIZE + 1 + serializationType.size() + contextMetaKvSize + msgSize;
+            auto loanedShm = ioxPubCtxPtr->LoanShm(shnSize);
+            util::BufferOperator bufOper(static_cast<char*>(loanedShm.Ptr()), loanedShm.Size());
 
-            buf_oper.SetUint32(shn_size);
+            bufOper.SetUint32(shnSize);
 
-            buf_oper.SetString(serialization_type, util::BufferLenType::kUInt8);
+            bufOper.SetString(serializationType, util::BufferLenType::kUInt8);
 
-            buf_oper.SetUint8(static_cast<uint8_t>(meta_key_vals_array_len / META_STRINGS_PER_ENTRY));
-            for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {
-                buf_oper.SetString(ibmw::util::ToStdStringView(meta_key_vals_array[ii]), util::BufferLenType::kUInt16);
+            bufOper.SetUint8(static_cast<uint8_t>(metaKeyValsArrayLen / META_STRINGS_PER_ENTRY));
+            for (size_t ii = 0; ii < metaKeyValsArrayLen; ++ii) {
+                bufOper.SetString(ibmw::util::ToStdStringView(metaKeyValsArray[ii]), util::BufferLenType::kUInt16);
             }
 
-            for (size_t ii = 0; ii < buffer_array_len; ++ii) {
-                buf_oper.SetBuffer(static_cast<const char*>(buffer_array_data[ii].data), buffer_array_data[ii].len);
+            for (size_t ii = 0; ii < bufferArrayLen; ++ii) {
+                bufOper.SetBuffer(static_cast<const char*>(bufferArrayData[ii].data), bufferArrayData[ii].len);
             }
 
-            iox_pub_ctx_ptr->SendShm(loaned_shm);
+            ioxPubCtxPtr->SendShm(loanedShm);
 
-            MW_TRACE("Iceoryx publish to '{}'", iceoryx_pub_topic);
+            MW_TRACE("Iceoryx publish to '{}'", iceoryxPubTopic);
 
             return;
         }
 
         // publish without cache
-        CheckMsg(msg_wrapper);
+        CheckMsg(msgWrapper);
 
-        size_t min_shm_size = PKG_SIZE_FIELD_SIZE + 1 + serialization_type.size() + context_meta_kv_size;
-        auto loaned_shm = iox_pub_ctx_ptr->LoanShm(min_shm_size);
+        size_t minShmSize = PKG_SIZE_FIELD_SIZE + 1 + serializationType.size() + contextMetaKvSize;
+        auto loanedShm = ioxPubCtxPtr->LoanShm(minShmSize);
 
         while (true) {
-            util::BufferOperator buf_oper(static_cast<char*>(loaned_shm.Ptr()), loaned_shm.Size());
+            util::BufferOperator bufOper(static_cast<char*>(loanedShm.Ptr()), loanedShm.Size());
 
             // skip pkg_size
-            buf_oper.Skip(PKG_SIZE_FIELD_SIZE);
+            bufOper.Skip(PKG_SIZE_FIELD_SIZE);
 
             // write serialization type on loaned shm
-            buf_oper.SetString(serialization_type, util::BufferLenType::kUInt8);
+            bufOper.SetString(serializationType, util::BufferLenType::kUInt8);
 
             // write context meta on loaned shm
-            buf_oper.SetUint8(static_cast<uint8_t>(meta_key_vals_array_len / META_STRINGS_PER_ENTRY));
-            for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {
-                buf_oper.SetString(ibmw::util::ToStdStringView(meta_key_vals_array[ii]), util::BufferLenType::kUInt16);
+            bufOper.SetUint8(static_cast<uint8_t>(metaKeyValsArrayLen / META_STRINGS_PER_ENTRY));
+            for (size_t ii = 0; ii < metaKeyValsArrayLen; ++ii) {
+                bufOper.SetString(ibmw::util::ToStdStringView(metaKeyValsArray[ii]), util::BufferLenType::kUInt16);
             }
 
             // write msg on loaned shm
-            ibmw::util::FlatBufferArrayAllocator allocator(static_cast<char*>(loaned_shm.Ptr()) + min_shm_size,
-                                                           loaned_shm.Size() - min_shm_size);
-            ibmw::util::BufferArray buffer_array(allocator.NativeHandle());
+            ibmw::util::FlatBufferArrayAllocator allocator(static_cast<char*>(loanedShm.Ptr()) + minShmSize,
+                                                           loanedShm.Size() - minShmSize);
+            ibmw::util::BufferArray bufferArray(allocator.NativeHandle());
 
-            bool serialize_ret = info.msg_type_support_ref.Serialize(serialization_type, msg_wrapper.msg_ptr,
-                                                                     buffer_array.AllocatorNativeHandle(),
-                                                                     buffer_array.BufferArrayNativeHandle());
+            bool serializeRet = info.msg_type_support_ref.Serialize(serializationType, msgWrapper.msg_ptr,
+                                                                    bufferArray.AllocatorNativeHandle(),
+                                                                    bufferArray.BufferArrayNativeHandle());
 
-            if (!serialize_ret) [[unlikely]] {
+            if (!serializeRet) [[unlikely]] {
                 if (allocator.IsOutOfMemory()) {
                     // release old shm and loan a new size shm
-                    if (loaned_shm.Size() == std::numeric_limits<size_t>::max()) {
+                    if (loanedShm.Size() == std::numeric_limits<size_t>::max()) {
                         throw std::length_error("Iceoryx shm growth overflow");
                     }
-                    iox_pub_ctx_ptr->UpdateLoanShm(loaned_shm, loaned_shm.Size() + 1U);
+                    ioxPubCtxPtr->UpdateLoanShm(loanedShm, loanedShm.Size() + 1U);
                     continue;
                 }
 
@@ -543,15 +542,15 @@ void IceoryxTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wr
             }
 
             // write info pkg length on loaned shm
-            buf_oper.JumpTo(0);
-            buf_oper.SetUint32(min_shm_size + buffer_array.BufferSize());
+            bufOper.JumpTo(0);
+            bufOper.SetUint32(minShmSize + bufferArray.BufferSize());
 
             break;
         }
 
-        iox_pub_ctx_ptr->SendShm(loaned_shm);
+        ioxPubCtxPtr->SendShm(loanedShm);
 
-        MW_TRACE("Iceoryx publish to '{}'", iceoryx_pub_topic);
+        MW_TRACE("Iceoryx publish to '{}'", iceoryxPubTopic);
 
         return;
     } catch (const std::exception& e) {
@@ -572,24 +571,24 @@ void IceoryxTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wr
 // otherwise be misinterpreted as raw payload).
 
 namespace {
-inline std::string MakePodKey(std::string_view topic, std::string_view msg_type)
+inline std::string MakePodKey(std::string_view topic, std::string_view msgType)
 {
     std::string k;
-    k.reserve(topic.size() + 1 + msg_type.size());
-    k.append(topic).append("|").append(msg_type);
+    k.reserve(topic.size() + 1 + msgType.size());
+    k.append(topic).append("|").append(msgType);
     return k;
 }
 
-inline std::string MakePodUrl(std::string_view topic, std::string_view msg_type)
+inline std::string MakePodUrl(std::string_view topic, std::string_view msgType)
 {
     namespace util = ibmw::common::util;
-    return std::string("/transport_zc_pod/") + util::UrlEncode(topic) + "/" + util::UrlEncode(msg_type);
+    return std::string("/transport_zc_pod/") + util::UrlEncode(topic) + "/" + util::UrlEncode(msgType);
 }
 
-inline std::string MakeStdTransportUrl(std::string_view topic, std::string_view msg_type)
+inline std::string MakeStdTransportUrl(std::string_view topic, std::string_view msgType)
 {
     namespace util = ibmw::common::util;
-    return std::string("/transport/") + util::UrlEncode(topic) + "/" + util::UrlEncode(msg_type);
+    return std::string("/transport/") + util::UrlEncode(topic) + "/" + util::UrlEncode(msgType);
 }
 
 // The handle mode distinguishes this two-pointer plain token from the
@@ -638,10 +637,10 @@ private:
 };
 } // namespace
 
-bool IceoryxTransportDriver::EnsurePodTopic(std::string_view topic, std::string_view msg_type, size_t initial_size_hint,
+bool IceoryxTransportDriver::EnsurePodTopic(std::string_view topic, std::string_view msgType, size_t initialSizeHint,
                                             size_t alignment) noexcept
 {
-    std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
+    std::lock_guard<std::mutex> lifecycleLock(lifecycle_mutex_);
     try {
         if (shutdown_started_ || state_.load() != State::kInit) {
             return false;
@@ -650,24 +649,24 @@ bool IceoryxTransportDriver::EnsurePodTopic(std::string_view topic, std::string_
         if (!operation) {
             return false;
         }
-        if (initial_size_hint == 0 || initial_size_hint > std::numeric_limits<uint32_t>::max() || alignment == 0 ||
+        if (initialSizeHint == 0 || initialSizeHint > std::numeric_limits<uint32_t>::max() || alignment == 0 ||
             alignment > std::numeric_limits<uint32_t>::max() || (alignment & (alignment - 1)) != 0) {
-            MW_ERROR("EnsurePodTopic: invalid size/alignment ({}, {})", initial_size_hint, alignment);
+            MW_ERROR("EnsurePodTopic: invalid size/alignment ({}, {})", initialSizeHint, alignment);
             return false;
         }
-        auto key = MakePodKey(topic, msg_type);
+        auto key = MakePodKey(topic, msgType);
         if (const auto existing = pod_pub_map_.find(key); existing != pod_pub_map_.end()) {
-            return existing->second.initial_size_hint == initial_size_hint && existing->second.alignment == alignment;
+            return existing->second.initial_size_hint == initialSizeHint && existing->second.alignment == alignment;
         }
 
-        auto url = MakePodUrl(topic, msg_type);
-        iceoryx_bus_.RegisterPublisher(url, initial_size_hint);
+        auto url = MakePodUrl(topic, msgType);
+        iceoryx_bus_.RegisterPublisher(url, initialSizeHint);
         auto* pub = iceoryx_bus_.GetPublisher(operation, url);
         if (pub == nullptr) {
             MW_ERROR("EnsurePodTopic: failed to obtain publisher for url={}", url);
             return false;
         }
-        pod_pub_map_.emplace(std::move(key), PodPublisherEndpoint{pub, initial_size_hint, alignment});
+        pod_pub_map_.emplace(std::move(key), PodPublisherEndpoint{pub, initialSizeHint, alignment});
         MW_INFO("Registered iceoryx zero-copy POD publisher, url: {}", url);
         return true;
     } catch (const std::exception& e) {
@@ -676,21 +675,21 @@ bool IceoryxTransportDriver::EnsurePodTopic(std::string_view topic, std::string_
     }
 }
 
-bool IceoryxTransportDriver::RegisterPodSubscriber(std::string_view topic, std::string_view msg_type,
+bool IceoryxTransportDriver::RegisterPodSubscriber(std::string_view topic, std::string_view msgType,
                                                    PodMessageCallback callback) noexcept
 {
-    std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
+    std::lock_guard<std::mutex> lifecycleLock(lifecycle_mutex_);
     try {
         if (shutdown_started_ || state_.load() != State::kInit) {
             return false;
         }
-        auto url = MakePodUrl(topic, msg_type);
+        auto url = MakePodUrl(topic, msgType);
 
-        auto cb_storage = std::make_shared<PodMessageCallback>(std::move(callback));
+        auto cbStorage = std::make_shared<PodMessageCallback>(std::move(callback));
 
-        auto handle = [cb_storage](const void* payload, size_t payload_size, std::function<void()>&& release) {
+        auto handle = [cbStorage](const void* payload, size_t payloadSize, std::function<void()>&& release) {
             try {
-                (*cb_storage)(payload, payload_size);
+                (*cbStorage)(payload, payloadSize);
             } catch (const std::exception& e) {
                 MW_WARN_INTERVAL(1000, "POD subscriber callback threw: {}", e.what());
             } catch (...) {
@@ -719,9 +718,9 @@ bool IceoryxTransportDriver::RegisterPodSubscriber(std::string_view topic, std::
 // wrapped in a callback that drops ctx_ptr (POD path has none) and forwards
 // the real release token to the dispatcher.
 bool IceoryxTransportDriver::AttachLoaned(
-    const runtime::core::transport::LoanedMessageHandlerWrapper& message_handler) noexcept
+    const runtime::core::transport::LoanedMessageHandlerWrapper& messageHandler) noexcept
 {
-    std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
+    std::lock_guard<std::mutex> lifecycleLock(lifecycle_mutex_);
     if (state_.load() != State::kInit) [[unlikely]] {
         MW_ERROR("AttachLoaned called outside Init state.");
         return false;
@@ -731,11 +730,11 @@ bool IceoryxTransportDriver::AttachLoaned(
     }
 
     try {
-        const auto& info = message_handler.info;
-        auto loaned_cb = message_handler.callback;
-        auto handle = [loaned_cb = std::move(loaned_cb)](const void* payload, size_t size,
-                                                         std::function<void()>&& release) {
-            loaned_cb(/*ctx_ptr=*/nullptr, payload, size, std::move(release));
+        const auto& info = messageHandler.info;
+        auto loanedCb = messageHandler.callback;
+        auto handle = [loanedCb = std::move(loanedCb)](const void* payload, size_t size,
+                                                       std::function<void()>&& release) {
+            loanedCb(/*ctxPtr=*/nullptr, payload, size, std::move(release));
         };
         return static_cast<bool>(
             iceoryx_bus_.RegisterSubscriber(MakePodUrl(info.topic_name, info.msg_type), std::move(handle)));
@@ -766,10 +765,10 @@ private:
 } // namespace
 
 std::unique_ptr<runtime::core::transport::LoanedSubscriptionHandle> IceoryxTransportDriver::AttachLoanedRetained(
-    const runtime::core::transport::LoanedMessageHandlerWrapper& message_handler,
+    const runtime::core::transport::LoanedMessageHandlerWrapper& messageHandler,
     runtime::core::transport::RetainedLoanOptions options) noexcept
 {
-    std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
+    std::lock_guard<std::mutex> lifecycleLock(lifecycle_mutex_);
     if (state_.load() != State::kInit || options.max_outstanding == 0 ||
         options.max_outstanding > iox::MAX_CHUNKS_HELD_PER_SUBSCRIBER_SIMULTANEOUSLY) {
         MW_ERROR("Invalid retained loan max_outstanding {}; iceoryx supports 1..{}.", options.max_outstanding,
@@ -781,15 +780,15 @@ std::unique_ptr<runtime::core::transport::LoanedSubscriptionHandle> IceoryxTrans
     }
 
     try {
-        const auto& info = message_handler.info;
+        const auto& info = messageHandler.info;
         const auto url = MakePodUrl(info.topic_name, info.msg_type);
         if (!iceoryx_bus_.ReserveSubscriberUrl(url)) {
             return nullptr;
         }
-        auto callback = message_handler.callback;
-        IoxSubscriberRegistrationOptions registration_options{
+        auto callback = messageHandler.callback;
+        IoxSubscriberRegistrationOptions registrationOptions{
             .retained = true, .url_reserved = true, .max_outstanding = options.max_outstanding};
-        if (!PrepareSubscriptionReporter(reporter_state_, registration_options, info.topic_name, info.msg_type)) {
+        if (!PrepareSubscriptionReporter(reporter_state_, registrationOptions, info.topic_name, info.msg_type)) {
             iceoryx_bus_.RollbackSubscriberUrl(url);
             return nullptr;
         }
@@ -798,7 +797,7 @@ std::unique_ptr<runtime::core::transport::LoanedSubscriptionHandle> IceoryxTrans
             [callback = std::move(callback)](const void* payload, size_t size, std::function<void()>&& release) {
                 callback(nullptr, payload, size, std::move(release));
             },
-            std::move(registration_options));
+            std::move(registrationOptions));
         if (!CommitSubscriptionReporter(state.get())) {
             // The state owns the transaction. Its stop worker closes and detaches
             // callbacks, waits for callbacks and retained loans, removes the
@@ -808,11 +807,11 @@ std::unique_ptr<runtime::core::transport::LoanedSubscriptionHandle> IceoryxTrans
         }
         return std::make_unique<IoxLoanedSubscriptionHandle>(std::move(state));
     } catch (const std::exception& e) {
-        iceoryx_bus_.RollbackSubscriberUrl(MakePodUrl(message_handler.info.topic_name, message_handler.info.msg_type));
+        iceoryx_bus_.RollbackSubscriberUrl(MakePodUrl(messageHandler.info.topic_name, messageHandler.info.msg_type));
         MW_ERROR("AttachLoanedRetained exception: {}", e.what());
         return nullptr;
     } catch (...) {
-        iceoryx_bus_.RollbackSubscriberUrl(MakePodUrl(message_handler.info.topic_name, message_handler.info.msg_type));
+        iceoryx_bus_.RollbackSubscriberUrl(MakePodUrl(messageHandler.info.topic_name, messageHandler.info.msg_type));
         MW_ERROR("AttachLoanedRetained failed with an unknown exception.");
         return nullptr;
     }
@@ -823,40 +822,40 @@ template <bool Reported>
 IBMW_NOINLINE bool DirectPublisherOps::RawLoanImpl(const DirectPublisherOps* ops, IceoryxTransportDriver* driver,
                                                    IoxPublisher* pub,
                                                    const runtime::core::transport::TransportInfo& info,
-                                                   size_t requested_size, const ibmw::transport::Context& ctx,
-                                                   runtime::core::transport::LoanedSampleHandle& out_handle)
+                                                   size_t requestedSize, const ibmw::transport::Context& ctx,
+                                                   runtime::core::transport::LoanedSampleHandle& outHandle)
 {
     DirectLoanReporterOutcome<Reported> outcome(Reported ? const_cast<DirectReporterBinding*>(&ops->binding) : nullptr);
-    std::string_view serialization_type = ctx.GetSerializationType();
-    if (serialization_type.empty()) {
-        serialization_type = info.msg_type_support_ref.DefaultSerializationType();
+    std::string_view serializationType = ctx.GetSerializationType();
+    if (serializationType.empty()) {
+        serializationType = info.msg_type_support_ref.DefaultSerializationType();
     }
-    auto kv_map = ctx.GetMetaKeyVals();
-    const size_t header_size = driver->ComputeCtxMetaHeaderSize(serialization_type, kv_map);
-    if (header_size == 0) {
+    auto kvMap = ctx.GetMetaKeyVals();
+    const size_t headerSize = driver->ComputeCtxMetaHeaderSize(serializationType, kvMap);
+    if (headerSize == 0) {
         return false;
     }
-    size_t total_size = 0;
-    if (!internal::CheckedAddSize(header_size, requested_size, total_size) ||
-        total_size > std::numeric_limits<uint32_t>::max()) {
+    size_t totalSize = 0;
+    if (!internal::CheckedAddSize(headerSize, requestedSize, totalSize) ||
+        totalSize > std::numeric_limits<uint32_t>::max()) {
         return false;
     }
-    void* chunk = pub->LoanRaw(total_size);
+    void* chunk = pub->LoanRaw(totalSize);
     if (!chunk) {
         return false;
     }
-    RawLoanGuard chunk_guard(pub, chunk);
-    if (driver->EncodeCtxMetaHeader(chunk, total_size, static_cast<uint32_t>(total_size), serialization_type, kv_map) !=
-        header_size) {
+    RawLoanGuard chunkGuard(pub, chunk);
+    if (driver->EncodeCtxMetaHeader(chunk, totalSize, static_cast<uint32_t>(totalSize), serializationType, kvMap) !=
+        headerSize) {
         return false;
     }
     auto* token = new CtxMetaLoanToken{pub, chunk, ops};
-    chunk_guard.Disarm();
-    out_handle.user_payload_ptr = static_cast<char*>(chunk) + header_size;
-    out_handle.user_payload_size = requested_size;
-    out_handle.mode = runtime::core::transport::LoanMode::kCtxMetaThenPayload;
-    out_handle.driver_token = token;
-    out_handle.source_driver = driver;
+    chunkGuard.Disarm();
+    outHandle.user_payload_ptr = static_cast<char*>(chunk) + headerSize;
+    outHandle.user_payload_size = requestedSize;
+    outHandle.mode = runtime::core::transport::LoanMode::kCtxMetaThenPayload;
+    outHandle.driver_token = token;
+    outHandle.source_driver = driver;
     if constexpr (Reported) {
         outcome.MarkSuccess();
     }
@@ -865,14 +864,14 @@ IBMW_NOINLINE bool DirectPublisherOps::RawLoanImpl(const DirectPublisherOps* ops
 
 bool IceoryxTransportDriver::ReportedRawCtxLoan(IceoryxTransportDriver* driver, IoxPublisher* pub,
                                                 const runtime::core::transport::TransportInfo& info,
-                                                size_t requested_size, const ibmw::transport::Context& ctx,
-                                                runtime::core::transport::LoanedSampleHandle& out_handle)
+                                                size_t requestedSize, const ibmw::transport::Context& ctx,
+                                                runtime::core::transport::LoanedSampleHandle& outHandle)
 {
     const auto* ops = ReporterSidecarAccess::DirectOps(pub);
     if (ops == nullptr || ops->raw_loan == nullptr) {
         return false;
     }
-    return ops->raw_loan(ops, driver, pub, info, requested_size, ctx, out_handle);
+    return ops->raw_loan(ops, driver, pub, info, requestedSize, ctx, outHandle);
 }
 
 template bool DirectPublisherOps::RawLoanImpl<true>(const DirectPublisherOps*, IceoryxTransportDriver*, IoxPublisher*,
@@ -882,56 +881,56 @@ template bool DirectPublisherOps::RawLoanImpl<true>(const DirectPublisherOps*, I
 #endif
 
 bool IceoryxTransportDriver::PlainRawCtxLoan(IceoryxTransportDriver* driver, IoxPublisher* pub,
-                                             const runtime::core::transport::TransportInfo& info, size_t requested_size,
+                                             const runtime::core::transport::TransportInfo& info, size_t requestedSize,
                                              const ibmw::transport::Context& ctx,
-                                             runtime::core::transport::LoanedSampleHandle& out_handle)
+                                             runtime::core::transport::LoanedSampleHandle& outHandle)
 {
-    std::string_view serialization_type = ctx.GetSerializationType();
-    if (serialization_type.empty()) {
-        serialization_type = info.msg_type_support_ref.DefaultSerializationType();
+    std::string_view serializationType = ctx.GetSerializationType();
+    if (serializationType.empty()) {
+        serializationType = info.msg_type_support_ref.DefaultSerializationType();
     }
-    auto kv_map = ctx.GetMetaKeyVals();
-    const size_t header_size = ComputeCtxMetaHeaderSize(serialization_type, kv_map);
-    if (header_size == 0) {
+    auto kvMap = ctx.GetMetaKeyVals();
+    const size_t headerSize = ComputeCtxMetaHeaderSize(serializationType, kvMap);
+    if (headerSize == 0) {
         return false;
     }
-    size_t total_size = 0;
-    if (!internal::CheckedAddSize(header_size, requested_size, total_size) ||
-        total_size > std::numeric_limits<uint32_t>::max()) {
+    size_t totalSize = 0;
+    if (!internal::CheckedAddSize(headerSize, requestedSize, totalSize) ||
+        totalSize > std::numeric_limits<uint32_t>::max()) {
         return false;
     }
-    void* chunk = pub->LoanRaw(total_size);
+    void* chunk = pub->LoanRaw(totalSize);
     if (chunk == nullptr) {
         return false;
     }
-    RawLoanGuard chunk_guard(pub, chunk);
-    if (EncodeCtxMetaHeader(chunk, total_size, static_cast<uint32_t>(total_size), serialization_type, kv_map) !=
-        header_size) {
+    RawLoanGuard chunkGuard(pub, chunk);
+    if (EncodeCtxMetaHeader(chunk, totalSize, static_cast<uint32_t>(totalSize), serializationType, kvMap) !=
+        headerSize) {
         return false;
     }
     auto* token = new PlainCtxMetaLoanToken{pub, chunk};
-    chunk_guard.Disarm();
-    out_handle.user_payload_ptr = static_cast<char*>(chunk) + header_size;
-    out_handle.user_payload_size = requested_size;
-    out_handle.mode = runtime::core::transport::LoanMode::kCtxMetaThenPayloadUnreported;
-    out_handle.driver_token = token;
-    out_handle.source_driver = driver;
+    chunkGuard.Disarm();
+    outHandle.user_payload_ptr = static_cast<char*>(chunk) + headerSize;
+    outHandle.user_payload_size = requestedSize;
+    outHandle.mode = runtime::core::transport::LoanMode::kCtxMetaThenPayloadUnreported;
+    outHandle.driver_token = token;
+    outHandle.source_driver = driver;
     return true;
 }
 
 #ifndef IBMW_ENABLE_REPORTER_V1
 bool IceoryxTransportDriver::ReportedRawCtxLoan(IceoryxTransportDriver* driver, IoxPublisher* publisher,
                                                 const runtime::core::transport::TransportInfo& info,
-                                                size_t requested_size, const ibmw::transport::Context& context,
+                                                size_t requestedSize, const ibmw::transport::Context& context,
                                                 runtime::core::transport::LoanedSampleHandle& handle)
 {
-    return PlainRawCtxLoan(driver, publisher, info, requested_size, context, handle);
+    return PlainRawCtxLoan(driver, publisher, info, requestedSize, context, handle);
 }
 #endif
 
-bool IceoryxTransportDriver::LoanSample(const runtime::core::transport::TransportInfo& info, size_t requested_size,
+bool IceoryxTransportDriver::LoanSample(const runtime::core::transport::TransportInfo& info, size_t requestedSize,
                                         runtime::core::transport::LoanMode mode, const ibmw::transport::Context* ctx,
-                                        runtime::core::transport::LoanedSampleHandle& out_handle) noexcept
+                                        runtime::core::transport::LoanedSampleHandle& outHandle) noexcept
 {
     // Phase 7 §X1: ctx-meta path collapsed into the base virtual function.
     if (mode == runtime::core::transport::LoanMode::kCtxMetaThenPayload) {
@@ -954,7 +953,7 @@ bool IceoryxTransportDriver::LoanSample(const runtime::core::transport::Transpor
                 return false;
             }
 
-            return raw_ctx_loan_dispatch_(this, pub, info, requested_size, *ctx, out_handle);
+            return raw_ctx_loan_dispatch_(this, pub, info, requestedSize, *ctx, outHandle);
         } catch (const std::exception& e) {
             MW_ERROR("LoanSample[ctx-meta] exception: {}", e.what());
             return false;
@@ -976,16 +975,16 @@ bool IceoryxTransportDriver::LoanSample(const runtime::core::transport::Transpor
                 info.topic_name, info.msg_type);
             return false;
         }
-        void* chunk = it->second.publisher->LoanRaw(requested_size, it->second.alignment);
+        void* chunk = it->second.publisher->LoanRaw(requestedSize, it->second.alignment);
         if (chunk == nullptr) {
             return false;
         }
 
-        out_handle.user_payload_ptr = chunk;
-        out_handle.user_payload_size = requested_size;
-        out_handle.mode = runtime::core::transport::LoanMode::kPodOnly;
-        out_handle.driver_token = static_cast<void*>(it->second.publisher);
-        out_handle.source_driver = this; // Phase 7 §7.3 §K-3.3
+        outHandle.user_payload_ptr = chunk;
+        outHandle.user_payload_size = requestedSize;
+        outHandle.mode = runtime::core::transport::LoanMode::kPodOnly;
+        outHandle.driver_token = static_cast<void*>(it->second.publisher);
+        outHandle.source_driver = this; // Phase 7 §7.3 §K-3.3
         return true;
     } catch (const std::exception& e) {
         MW_ERROR("LoanSample exception: {}", e.what());
@@ -1011,24 +1010,24 @@ constexpr size_t kMaxLoanRetries = 16; // 4 KB * 2^16 ~= 256 MB cap
 struct PlainSerializedLoanPolicy {
     void Retry() noexcept {}
     void MarkSuccess() noexcept {}
-    void* MakeToken(IoxPublisher* pub, void* chunk, runtime::core::transport::LoanedSampleHandle& out_handle) const
+    void* MakeToken(IoxPublisher* pub, void* chunk, runtime::core::transport::LoanedSampleHandle& outHandle) const
     {
-        out_handle.mode = runtime::core::transport::LoanMode::kCtxMetaThenPayloadUnreported;
+        outHandle.mode = runtime::core::transport::LoanMode::kCtxMetaThenPayloadUnreported;
         return new PlainCtxMetaLoanToken{pub, chunk};
     }
 };
 
 #ifdef IBMW_ENABLE_REPORTER_V1
 struct ReportedSerializedLoanPolicy {
-    ReportedSerializedLoanPolicy(const DirectPublisherOps* direct_ops, DirectReporterBinding* reporter_binding)
-        : ops(direct_ops), binding(reporter_binding), outcome(binding)
+    ReportedSerializedLoanPolicy(const DirectPublisherOps* directOps, DirectReporterBinding* reporterBinding)
+        : ops(directOps), binding(reporterBinding), outcome(binding)
     {}
 
     void Retry() noexcept { ReporterAdd(binding->api, binding->slots.retry, 1); }
     void MarkSuccess() noexcept { outcome.MarkSuccess(); }
-    void* MakeToken(IoxPublisher* pub, void* chunk, runtime::core::transport::LoanedSampleHandle& out_handle) const
+    void* MakeToken(IoxPublisher* pub, void* chunk, runtime::core::transport::LoanedSampleHandle& outHandle) const
     {
-        out_handle.mode = runtime::core::transport::LoanMode::kCtxMetaThenPayload;
+        outHandle.mode = runtime::core::transport::LoanMode::kCtxMetaThenPayload;
         return new CtxMetaLoanToken{pub, chunk, ops};
     }
 
@@ -1038,13 +1037,13 @@ struct ReportedSerializedLoanPolicy {
 };
 
 struct UnreportedDirectSerializedLoanPolicy {
-    explicit UnreportedDirectSerializedLoanPolicy(const DirectPublisherOps* direct_ops) noexcept : ops(direct_ops) {}
+    explicit UnreportedDirectSerializedLoanPolicy(const DirectPublisherOps* directOps) noexcept : ops(directOps) {}
 
     void Retry() noexcept {}
     void MarkSuccess() noexcept {}
-    void* MakeToken(IoxPublisher* pub, void* chunk, runtime::core::transport::LoanedSampleHandle& out_handle) const
+    void* MakeToken(IoxPublisher* pub, void* chunk, runtime::core::transport::LoanedSampleHandle& outHandle) const
     {
-        out_handle.mode = runtime::core::transport::LoanMode::kCtxMetaThenPayload;
+        outHandle.mode = runtime::core::transport::LoanMode::kCtxMetaThenPayload;
         return new CtxMetaLoanToken{pub, chunk, ops};
     }
 
@@ -1055,67 +1054,66 @@ struct UnreportedDirectSerializedLoanPolicy {
 template <typename LoanPolicy>
 IBMW_NOINLINE bool LoanSerializedSampleImpl(IceoryxTransportDriver* driver, IoxPublisher* pub,
                                             const runtime::core::transport::TransportInfo& info,
-                                            const ibmw::transport::Context& ctx, const void* msg_ptr,
-                                            runtime::core::transport::LoanedSampleHandle& out_handle,
-                                            LoanPolicy& policy)
+                                            const ibmw::transport::Context& ctx, const void* msgPtr,
+                                            runtime::core::transport::LoanedSampleHandle& outHandle, LoanPolicy& policy)
 {
-    std::string_view serialization_type = ctx.GetSerializationType();
-    if (serialization_type.empty()) {
-        serialization_type = info.msg_type_support_ref.DefaultSerializationType();
+    std::string_view serializationType = ctx.GetSerializationType();
+    if (serializationType.empty()) {
+        serializationType = info.msg_type_support_ref.DefaultSerializationType();
     }
 
-    auto kv_map = ctx.GetMetaKeyVals();
-    size_t header_size = IceoryxTransportDriver::ComputeCtxMetaHeaderSize(serialization_type, kv_map);
-    if (header_size == 0) {
+    auto kvMap = ctx.GetMetaKeyVals();
+    size_t headerSize = IceoryxTransportDriver::ComputeCtxMetaHeaderSize(serializationType, kvMap);
+    if (headerSize == 0) {
         return false;
     }
 
     // Start with header_size + a generous payload hint. On serialize-OOM we
     // double the chunk size and retry. Capped to avoid runaway growth.
-    size_t chunk_size = 0;
-    if (!internal::CheckedAddSize(header_size, kInitialPayloadHint, chunk_size) ||
-        chunk_size > std::numeric_limits<uint32_t>::max()) {
+    size_t chunkSize = 0;
+    if (!internal::CheckedAddSize(headerSize, kInitialPayloadHint, chunkSize) ||
+        chunkSize > std::numeric_limits<uint32_t>::max()) {
         return false;
     }
     void* chunk = nullptr;
-    size_t actual_payload_size = 0;
+    size_t actualPayloadSize = 0;
     bool ok = false;
 
     for (size_t attempt = 0; attempt < kMaxLoanRetries; ++attempt) {
-        chunk = pub->LoanRaw(chunk_size);
+        chunk = pub->LoanRaw(chunkSize);
         if (chunk == nullptr) {
             // iceoryx pool exhausted -- bail; nothing else to try.
             MW_WARN(
                 "LoanSerializedSample: LoanRaw({}) returned null on "
                 "attempt {}",
-                chunk_size, attempt);
+                chunkSize, attempt);
             return false;
         }
 
         // Serialize into the post-header region. We do NOT write the header
         // yet because we don't know the final pkg_size (depends on what the
         // serializer produces). Header is written after a successful serialize.
-        void* payload_region = static_cast<char*>(chunk) + header_size;
-        size_t payload_capacity = chunk_size - header_size;
+        void* payloadRegion = static_cast<char*>(chunk) + headerSize;
+        size_t payloadCapacity = chunkSize - headerSize;
 
-        ibmw::util::FlatBufferArrayAllocator allocator(payload_region, payload_capacity);
-        ibmw::util::BufferArray buffer_array(allocator.NativeHandle());
+        ibmw::util::FlatBufferArrayAllocator allocator(payloadRegion, payloadCapacity);
+        ibmw::util::BufferArray bufferArray(allocator.NativeHandle());
 
-        bool serialize_ret = info.msg_type_support_ref.Serialize(
-            serialization_type, msg_ptr, buffer_array.AllocatorNativeHandle(), buffer_array.BufferArrayNativeHandle());
+        bool serializeRet = info.msg_type_support_ref.Serialize(
+            serializationType, msgPtr, bufferArray.AllocatorNativeHandle(), bufferArray.BufferArrayNativeHandle());
 
-        if (serialize_ret) {
-            actual_payload_size = buffer_array.BufferSize();
+        if (serializeRet) {
+            actualPayloadSize = bufferArray.BufferSize();
             // Now write the header with the final pkg_size.
-            size_t total_size = 0;
-            if (!internal::CheckedAddSize(header_size, actual_payload_size, total_size) ||
-                total_size > std::numeric_limits<uint32_t>::max()) {
+            size_t totalSize = 0;
+            if (!internal::CheckedAddSize(headerSize, actualPayloadSize, totalSize) ||
+                totalSize > std::numeric_limits<uint32_t>::max()) {
                 pub->ReleaseRaw(chunk);
                 return false;
             }
             size_t written = IceoryxTransportDriver::EncodeCtxMetaHeader(
-                chunk, chunk_size, static_cast<uint32_t>(total_size), serialization_type, kv_map);
-            if (written != header_size) {
+                chunk, chunkSize, static_cast<uint32_t>(totalSize), serializationType, kvMap);
+            if (written != headerSize) {
                 // Should never happen (we sized chunk_size >= header_size), but
                 // be defensive.
                 pub->ReleaseRaw(chunk);
@@ -1138,10 +1136,10 @@ IBMW_NOINLINE bool LoanSerializedSampleImpl(IceoryxTransportDriver* driver, IoxP
         }
         // A retry means another LoanRaw/Serialize attempt will actually occur;
         // terminal OOM on the final allowed attempt is not a retry.
-        if (attempt + 1 >= kMaxLoanRetries || chunk_size > std::numeric_limits<uint32_t>::max() / CHUNK_GROWTH_FACTOR) {
+        if (attempt + 1 >= kMaxLoanRetries || chunkSize > std::numeric_limits<uint32_t>::max() / CHUNK_GROWTH_FACTOR) {
             break;
         }
-        chunk_size *= CHUNK_GROWTH_FACTOR;
+        chunkSize *= CHUNK_GROWTH_FACTOR;
         policy.Retry();
     }
 
@@ -1149,17 +1147,17 @@ IBMW_NOINLINE bool LoanSerializedSampleImpl(IceoryxTransportDriver* driver, IoxP
         MW_ERROR(
             "LoanSerializedSample: gave up after {} growth retries "
             "(final chunk_size={})",
-            kMaxLoanRetries, chunk_size);
+            kMaxLoanRetries, chunkSize);
         return false;
     }
 
-    RawLoanGuard chunk_guard(pub, chunk);
-    void* token = policy.MakeToken(pub, chunk, out_handle);
-    chunk_guard.Disarm();
-    out_handle.user_payload_ptr = static_cast<void*>(static_cast<char*>(chunk) + header_size);
-    out_handle.user_payload_size = actual_payload_size;
-    out_handle.driver_token = static_cast<void*>(token);
-    out_handle.source_driver = driver; // Phase 7 §7.3 §K-3.3
+    RawLoanGuard chunkGuard(pub, chunk);
+    void* token = policy.MakeToken(pub, chunk, outHandle);
+    chunkGuard.Disarm();
+    outHandle.user_payload_ptr = static_cast<void*>(static_cast<char*>(chunk) + headerSize);
+    outHandle.user_payload_size = actualPayloadSize;
+    outHandle.driver_token = static_cast<void*>(token);
+    outHandle.source_driver = driver; // Phase 7 §7.3 §K-3.3
     policy.MarkSuccess();
     return true;
 }
@@ -1170,49 +1168,49 @@ IBMW_NOINLINE bool LoanSerializedSampleImpl(IceoryxTransportDriver* driver, IoxP
 template <bool Reported>
 IBMW_NOINLINE bool DirectPublisherOps::LoanImpl(const DirectPublisherOps* ops, IceoryxTransportDriver* driver,
                                                 IoxPublisher* pub, const runtime::core::transport::TransportInfo& info,
-                                                const ibmw::transport::Context& ctx, const void* msg_ptr,
-                                                runtime::core::transport::LoanedSampleHandle& out_handle)
+                                                const ibmw::transport::Context& ctx, const void* msgPtr,
+                                                runtime::core::transport::LoanedSampleHandle& outHandle)
 {
     if constexpr (Reported) {
         ReportedSerializedLoanPolicy policy{ops, const_cast<DirectReporterBinding*>(&ops->binding)};
-        return LoanSerializedSampleImpl(driver, pub, info, ctx, msg_ptr, out_handle, policy);
+        return LoanSerializedSampleImpl(driver, pub, info, ctx, msgPtr, outHandle, policy);
     } else {
         UnreportedDirectSerializedLoanPolicy policy{ops};
-        return LoanSerializedSampleImpl(driver, pub, info, ctx, msg_ptr, out_handle, policy);
+        return LoanSerializedSampleImpl(driver, pub, info, ctx, msgPtr, outHandle, policy);
     }
 }
 
 bool IceoryxTransportDriver::ReportedSerializedCtxLoan(IceoryxTransportDriver* driver, IoxPublisher* pub,
                                                        const runtime::core::transport::TransportInfo& info,
-                                                       const ibmw::transport::Context& ctx, const void* msg_ptr,
-                                                       runtime::core::transport::LoanedSampleHandle& out_handle)
+                                                       const ibmw::transport::Context& ctx, const void* msgPtr,
+                                                       runtime::core::transport::LoanedSampleHandle& outHandle)
 {
     const auto* ops = ReporterSidecarAccess::DirectOps(pub);
     if (ops == nullptr || ops->serialized_loan == nullptr) {
         return false;
     }
-    return ops->serialized_loan(ops, driver, pub, info, ctx, msg_ptr, out_handle);
+    return ops->serialized_loan(ops, driver, pub, info, ctx, msgPtr, outHandle);
 }
 
 template <bool Reported, bool Publish>
 IBMW_NOINLINE void DirectPublisherOps::CompleteImpl(const DirectPublisherOps* ops, IoxPublisher* pub,
-                                                    void* chunk_ptr) noexcept
+                                                    void* chunkPtr) noexcept
 {
     auto completion = [](void* context) noexcept {
         if constexpr (Reported) {
-            const auto* direct_ops = static_cast<const DirectPublisherOps*>(context);
-            const auto& binding = direct_ops->binding;
+            const auto* directOps = static_cast<const DirectPublisherOps*>(context);
+            const auto& binding = directOps->binding;
             ReporterAdd(binding.api, Publish ? binding.slots.publish : binding.slots.release, 1);
         }
     };
-    if (chunk_ptr == nullptr) {
+    if (chunkPtr == nullptr) {
         return;
     }
-    pub->loan_tracker_.CompleteTrackedLoan([pub, chunk_ptr, completion, ops] {
+    pub->loan_tracker_.CompleteTrackedLoan([pub, chunkPtr, completion, ops] {
         if constexpr (Publish) {
-            pub->publisher_.publish(chunk_ptr);
+            pub->publisher_.publish(chunkPtr);
         } else {
-            pub->publisher_.release(chunk_ptr);
+            pub->publisher_.release(chunkPtr);
         }
         completion(const_cast<DirectPublisherOps*>(ops));
     });
@@ -1239,11 +1237,11 @@ std::unique_ptr<const DirectPublisherOps> MakeUnreportedDirectPublisherOps()
 
 bool IceoryxTransportDriver::PlainSerializedCtxLoan(IceoryxTransportDriver* driver, IoxPublisher* pub,
                                                     const runtime::core::transport::TransportInfo& info,
-                                                    const ibmw::transport::Context& ctx, const void* msg_ptr,
-                                                    runtime::core::transport::LoanedSampleHandle& out_handle)
+                                                    const ibmw::transport::Context& ctx, const void* msgPtr,
+                                                    runtime::core::transport::LoanedSampleHandle& outHandle)
 {
     PlainSerializedLoanPolicy policy;
-    return LoanSerializedSampleImpl(driver, pub, info, ctx, msg_ptr, out_handle, policy);
+    return LoanSerializedSampleImpl(driver, pub, info, ctx, msgPtr, outHandle, policy);
 }
 
 #ifndef IBMW_ENABLE_REPORTER_V1
@@ -1259,15 +1257,15 @@ bool IceoryxTransportDriver::ReportedSerializedCtxLoan(IceoryxTransportDriver* d
 #undef IBMW_NOINLINE
 
 bool IceoryxTransportDriver::LoanSerializedSample(const runtime::core::transport::TransportInfo& info,
-                                                  const ibmw::transport::Context& ctx, const void* msg_ptr,
-                                                  runtime::core::transport::LoanedSampleHandle& out_handle) noexcept
+                                                  const ibmw::transport::Context& ctx, const void* msgPtr,
+                                                  runtime::core::transport::LoanedSampleHandle& outHandle) noexcept
 {
     try {
         auto operation = iceoryx_bus_.TryAcquireOperation();
         if (!operation) {
             return false;
         }
-        if (msg_ptr == nullptr) {
+        if (msgPtr == nullptr) {
             return false;
         }
         if (!info.msg_type_support_ref) {
@@ -1286,7 +1284,7 @@ bool IceoryxTransportDriver::LoanSerializedSample(const runtime::core::transport
                 info.topic_name, info.msg_type);
             return false;
         }
-        return serialized_ctx_loan_dispatch_(this, pub, info, ctx, msg_ptr, out_handle);
+        return serialized_ctx_loan_dispatch_(this, pub, info, ctx, msgPtr, outHandle);
     } catch (const std::exception& e) {
         MW_ERROR("LoanSerializedSample exception: {}", e.what());
         return false;
@@ -1294,16 +1292,16 @@ bool IceoryxTransportDriver::LoanSerializedSample(const runtime::core::transport
 }
 
 size_t IceoryxTransportDriver::ComputeCtxMetaHeaderSize(
-    std::string_view serialization_type, const std::unordered_map<std::string_view, std::string_view>& kv) noexcept
+    std::string_view serializationType, const std::unordered_map<std::string_view, std::string_view>& kv) noexcept
 {
-    if (serialization_type.size() > std::numeric_limits<uint8_t>::max()) {
+    if (serializationType.size() > std::numeric_limits<uint8_t>::max()) {
         return 0;
     }
     if (kv.size() > std::numeric_limits<uint8_t>::max()) {
         return 0;
     }
 
-    size_t size = PKG_SIZE_FIELD_SIZE + 1 + serialization_type.size() + 1;
+    size_t size = PKG_SIZE_FIELD_SIZE + 1 + serializationType.size() + 1;
     for (const auto& [k, v] : kv) {
         if (k.size() > std::numeric_limits<uint16_t>::max() || v.size() > std::numeric_limits<uint16_t>::max()) {
             return 0;
@@ -1314,28 +1312,28 @@ size_t IceoryxTransportDriver::ComputeCtxMetaHeaderSize(
 }
 
 size_t IceoryxTransportDriver::EncodeCtxMetaHeader(
-    void* buffer, size_t buffer_size, uint32_t total_size, std::string_view serialization_type,
+    void* buffer, size_t bufferSize, uint32_t totalSize, std::string_view serializationType,
     const std::unordered_map<std::string_view, std::string_view>& kv) noexcept
 {
     try {
         namespace util = ibmw::common::util;
-        size_t header_size = ComputeCtxMetaHeaderSize(serialization_type, kv);
-        if (header_size == 0) {
+        size_t headerSize = ComputeCtxMetaHeaderSize(serializationType, kv);
+        if (headerSize == 0) {
             return 0;
         }
-        if (buffer_size < header_size) {
+        if (bufferSize < headerSize) {
             return 0;
         }
 
-        util::BufferOperator buf_oper(static_cast<char*>(buffer), buffer_size);
-        buf_oper.SetUint32(total_size);
-        buf_oper.SetString(serialization_type, util::BufferLenType::kUInt8);
-        buf_oper.SetUint8(static_cast<uint8_t>(kv.size()));
+        util::BufferOperator bufOper(static_cast<char*>(buffer), bufferSize);
+        bufOper.SetUint32(totalSize);
+        bufOper.SetString(serializationType, util::BufferLenType::kUInt8);
+        bufOper.SetUint8(static_cast<uint8_t>(kv.size()));
         for (const auto& [k, v] : kv) {
-            buf_oper.SetString(k, util::BufferLenType::kUInt16);
-            buf_oper.SetString(v, util::BufferLenType::kUInt16);
+            bufOper.SetString(k, util::BufferLenType::kUInt16);
+            bufOper.SetString(v, util::BufferLenType::kUInt16);
         }
-        return header_size;
+        return headerSize;
     } catch (const std::exception&) {
         return 0;
     }

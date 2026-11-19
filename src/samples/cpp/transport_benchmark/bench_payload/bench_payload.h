@@ -95,7 +95,7 @@ inline bool FillBenchPod(void* buf, size_t size, uint32_t seq) noexcept
 // `hdr->size` in the closed range [sizeof(BenchPodHeader), size]; outside
 // that range indicates either pool corruption or a config mismatch and the
 // chunk is dropped.
-inline bool ParseBenchPod(const void* buf, size_t size, uint64_t* out_send_ns, uint32_t* out_seq) noexcept
+inline bool ParseBenchPod(const void* buf, size_t size, uint64_t* outSendNs, uint32_t* outSeq) noexcept
 {
     if (buf == nullptr || size < sizeof(BenchPodHeader)) {
         return false;
@@ -104,11 +104,11 @@ inline bool ParseBenchPod(const void* buf, size_t size, uint64_t* out_send_ns, u
     if (hdr->size < sizeof(BenchPodHeader) || hdr->size > size) {
         return false;
     }
-    if (out_send_ns) {
-        *out_send_ns = hdr->send_ns;
+    if (outSendNs) {
+        *outSendNs = hdr->send_ns;
     }
-    if (out_seq) {
-        *out_seq = hdr->seq;
+    if (outSeq) {
+        *outSeq = hdr->seq;
     }
     return true;
 }
@@ -139,18 +139,18 @@ inline bool ParseBenchPod(const void* buf, size_t size, uint64_t* out_send_ns, u
 // affect the cross-sample comparison we care about.
 
 template <typename CompressedImageT>
-inline void FillCompressedImageBench(CompressedImageT& msg, std::string_view label, uint32_t seq, size_t payload_bytes)
+inline void FillCompressedImageBench(CompressedImageT& msg, std::string_view label, uint32_t seq, size_t payloadBytes)
 {
     msg.format("");
     msg.header().frame_id(std::string(label));
     msg.header().sequence_num(seq);
     msg.header().time_stamp(ibmw::common::util::MonotonicNs());
 
-    size_t data_bytes = payload_bytes > sizeof(BenchPodHeader) ? payload_bytes - sizeof(BenchPodHeader) : 0;
+    size_t dataBytes = payloadBytes > sizeof(BenchPodHeader) ? payloadBytes - sizeof(BenchPodHeader) : 0;
     auto& data = msg.data();
-    data.resize(data_bytes);
-    if (data_bytes > 0) {
-        std::memset(data.data(), kBenchFillerMagic, data_bytes);
+    data.resize(dataBytes);
+    if (dataBytes > 0) {
+        std::memset(data.data(), kBenchFillerMagic, dataBytes);
     }
 }
 

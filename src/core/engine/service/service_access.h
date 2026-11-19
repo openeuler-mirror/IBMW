@@ -25,12 +25,12 @@ namespace ibmw::runtime::core::service {
 
 class ServiceAccess {
 public:
-    ServiceAccess(std::string_view pkg_path, std::string_view module_name, ServiceDriverDispatcher& rpc_driver_bus,
-                  const std::unordered_set<std::string>& passed_context_meta_keys)
-        : pkg_path_(pkg_path),
-          module_name_(module_name),
-          service_driver_dispatcher_(rpc_driver_bus),
-          passed_context_meta_keys_(passed_context_meta_keys),
+    ServiceAccess(std::string_view pkgPath, std::string_view moduleName, ServiceDriverDispatcher& rpcDriverBus,
+                  const std::unordered_set<std::string>& passedContextMetaKeys)
+        : pkg_path_(pkgPath),
+          module_name_(moduleName),
+          service_driver_dispatcher_(rpcDriverBus),
+          passed_context_meta_keys_(passedContextMetaKeys),
           base_(GenBase(this))
     {}
 
@@ -42,70 +42,69 @@ public:
     const ibmw_service_handle_base_t* NativeHandle() const { return &base_; }
 
 private:
-    bool RegisterServiceFunc(ibmw_string_view_t func_name, const void* custom_type_support_ptr,
-                             const ibmw_type_support_base_t* req_type_support,
-                             const ibmw_type_support_base_t* rsp_type_support,
-                             ibmw_function_base_t* service_func) noexcept
+    bool RegisterServiceFunc(ibmw_string_view_t funcName, const void* customTypeSupportPtr,
+                             const ibmw_type_support_base_t* reqTypeSupport,
+                             const ibmw_type_support_base_t* rspTypeSupport, ibmw_function_base_t* serviceFunc) noexcept
     {
         return service_driver_dispatcher_.RegisterServiceFunc(
             RegisterServiceFuncAccessInfoWrapper{.pkg_path = pkg_path_,
                                                  .module_name = module_name_,
-                                                 .func_name = func_name,
-                                                 .custom_type_support_ptr = custom_type_support_ptr,
-                                                 .req_type_support = req_type_support,
-                                                 .rsp_type_support = rsp_type_support,
-                                                 .service_func = service_func});
+                                                 .func_name = funcName,
+                                                 .custom_type_support_ptr = customTypeSupportPtr,
+                                                 .req_type_support = reqTypeSupport,
+                                                 .rsp_type_support = rspTypeSupport,
+                                                 .service_func = serviceFunc});
     }
 
-    bool RegisterClientFunc(ibmw_string_view_t func_name, const void* custom_type_support_ptr,
-                            const ibmw_type_support_base_t* req_type_support,
-                            const ibmw_type_support_base_t* rsp_type_support) noexcept
+    bool RegisterClientFunc(ibmw_string_view_t funcName, const void* customTypeSupportPtr,
+                            const ibmw_type_support_base_t* reqTypeSupport,
+                            const ibmw_type_support_base_t* rspTypeSupport) noexcept
     {
         return service_driver_dispatcher_.RegisterClientFunc(
             RegisterClientFuncAccessInfoWrapper{.pkg_path = pkg_path_,
                                                 .module_name = module_name_,
-                                                .func_name = func_name,
-                                                .custom_type_support_ptr = custom_type_support_ptr,
-                                                .req_type_support = req_type_support,
-                                                .rsp_type_support = rsp_type_support});
+                                                .func_name = funcName,
+                                                .custom_type_support_ptr = customTypeSupportPtr,
+                                                .req_type_support = reqTypeSupport,
+                                                .rsp_type_support = rspTypeSupport});
     }
 
-    void Call(ibmw_string_view_t func_name, const ibmw_service_context_base_t* ctx_ptr, const void* req_ptr,
-              void* rsp_ptr, ibmw_function_base_t* callback) noexcept
+    void Call(ibmw_string_view_t funcName, const ibmw_service_context_base_t* ctxPtr, const void* reqPtr, void* rspPtr,
+              ibmw_function_base_t* callback) noexcept
     {
         // The dispatcher reports failures through the callback; this only guards
         // against allocation failure before it could take the callback over.
         try {
             service_driver_dispatcher_.Call(CallAccessInfoWrapper{.pkg_path = pkg_path_,
                                                                   .module_name = module_name_,
-                                                                  .func_name = func_name,
-                                                                  .ctx_ptr = ctx_ptr,
-                                                                  .req_ptr = req_ptr,
-                                                                  .rsp_ptr = rsp_ptr,
+                                                                  .func_name = funcName,
+                                                                  .ctx_ptr = ctxPtr,
+                                                                  .req_ptr = reqPtr,
+                                                                  .rsp_ptr = rspPtr,
                                                                   .callback = callback});
         } catch (...) {
             std::fprintf(stderr, "IBMW: service call setup failed before dispatch.\n");
         }
     }
 
-    void MergeServerContextToClientContext(const ibmw_service_context_base_t* server_ctx_ptr,
-                                           const ibmw_service_context_base_t* client_ctx_ptr)
+    void MergeServerContextToClientContext(const ibmw_service_context_base_t* serverCtxPtr,
+                                           const ibmw_service_context_base_t* clientCtxPtr)
     {
-        ibmw::rpc::ContextRef server_ctx_ref(server_ctx_ptr);
-        ibmw::rpc::ContextRef client_ctx_ref(client_ctx_ptr);
+        ibmw::rpc::ContextRef serverCtxRef(serverCtxPtr);
+        ibmw::rpc::ContextRef clientCtxRef(clientCtxPtr);
 
-        if (server_ctx_ref.GetType() != ibmw_rpc_context_type_t::IBMW_RPC_SERVER_CONTEXT ||
-            client_ctx_ref.GetType() != ibmw_rpc_context_type_t::IBMW_RPC_CLIENT_CONTEXT) [[unlikely]] {
+        if (serverCtxRef.GetType() != ibmw_rpc_context_type_t::IBMW_RPC_SERVER_CONTEXT ||
+            clientCtxRef.GetType() != ibmw_rpc_context_type_t::IBMW_RPC_CLIENT_CONTEXT) [[unlikely]] {
             MW_LOG_INTERVAL(1000, service_driver_dispatcher_.GetLogger(), ibmw::common::util::kLogLevelWarn,
                             "Service context merge skipped: expected server and client contexts, got types {} and {}.",
-                            static_cast<int>(server_ctx_ref.GetType()), static_cast<int>(client_ctx_ref.GetType()));
+                            static_cast<int>(serverCtxRef.GetType()), static_cast<int>(clientCtxRef.GetType()));
             return;
         }
 
         for (const auto& key : passed_context_meta_keys_) {
-            auto val = server_ctx_ref.GetMetaValue(key);
+            auto val = serverCtxRef.GetMetaValue(key);
             if (!val.empty()) {
-                client_ctx_ref.SetMetaValue(key, val);
+                clientCtxRef.SetMetaValue(key, val);
             }
         }
     }
@@ -114,29 +113,29 @@ private:
     {
         return ibmw_service_handle_base_t{
             .struct_size = sizeof(ibmw_service_handle_base_t),
-            .register_service_func = [](void* ctx, ibmw_string_view_t func_name, const void* custom_type_support_ptr,
-                                        const ibmw_type_support_base_t* req_type_support,
-                                        const ibmw_type_support_base_t* rsp_type_support,
-                                        ibmw_function_base_t* service_func) -> bool {
+            .register_service_func = [](void* ctx, ibmw_string_view_t funcName, const void* customTypeSupportPtr,
+                                        const ibmw_type_support_base_t* reqTypeSupport,
+                                        const ibmw_type_support_base_t* rspTypeSupport,
+                                        ibmw_function_base_t* serviceFunc) -> bool {
                 return static_cast<ServiceAccess*>(ctx)->RegisterServiceFunc(
-                    func_name, custom_type_support_ptr, req_type_support, rsp_type_support, service_func);
+                    funcName, customTypeSupportPtr, reqTypeSupport, rspTypeSupport, serviceFunc);
             },
-            .register_client_func = [](void* ctx, ibmw_string_view_t func_name, const void* custom_type_support_ptr,
-                                       const ibmw_type_support_base_t* req_type_support,
-                                       const ibmw_type_support_base_t* rsp_type_support) -> bool {
-                return static_cast<ServiceAccess*>(ctx)->RegisterClientFunc(func_name, custom_type_support_ptr,
-                                                                            req_type_support, rsp_type_support);
+            .register_client_func = [](void* ctx, ibmw_string_view_t funcName, const void* customTypeSupportPtr,
+                                       const ibmw_type_support_base_t* reqTypeSupport,
+                                       const ibmw_type_support_base_t* rspTypeSupport) -> bool {
+                return static_cast<ServiceAccess*>(ctx)->RegisterClientFunc(funcName, customTypeSupportPtr,
+                                                                            reqTypeSupport, rspTypeSupport);
             },
             .call =
-                [](void* ctx, ibmw_string_view_t func_name, const ibmw_service_context_base_t* ctx_ptr,
-                   const void* req_ptr, void* rsp_ptr, ibmw_function_base_t* callback) {
-                    static_cast<ServiceAccess*>(ctx)->Call(func_name, ctx_ptr, req_ptr, rsp_ptr, callback); //
+                [](void* ctx, ibmw_string_view_t funcName, const ibmw_service_context_base_t* ctxPtr,
+                   const void* reqPtr, void* rspPtr, ibmw_function_base_t* callback) {
+                    static_cast<ServiceAccess*>(ctx)->Call(funcName, ctxPtr, reqPtr, rspPtr, callback); //
                 },
             .merge_server_context_to_client_context =
-                [](void* ctx,                                           //
-                   const ibmw_service_context_base_t* server_ctx_ptr,   //
-                   const ibmw_service_context_base_t* client_ctx_ptr) { //
-                    static_cast<ServiceAccess*>(ctx)->MergeServerContextToClientContext(server_ctx_ptr, client_ctx_ptr);
+                [](void* ctx,                                         //
+                   const ibmw_service_context_base_t* serverCtxPtr,   //
+                   const ibmw_service_context_base_t* clientCtxPtr) { //
+                    static_cast<ServiceAccess*>(ctx)->MergeServerContextToClientContext(serverCtxPtr, clientCtxPtr);
                 },
             .ctx = ctx};
     }

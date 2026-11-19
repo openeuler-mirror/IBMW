@@ -59,8 +59,8 @@ bool PublisherModule::Setup(ibmw::Runtime core)
 
     // Driver is injected between Initialize() and Start(); only opts loading
     // lives in Setup. Driver-bound resources are created in Run().
-    auto cfg_path = core_.GetConfigurator().GetConfigFilePath();
-    opts_ = LoadBenchOptions(cfg_path);
+    auto cfgPath = core_.GetConfigurator().GetConfigFilePath();
+    opts_ = LoadBenchOptions(cfgPath);
     if (PayloadSizeLabel(opts_.payload_bytes) == nullptr) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
                "PublisherModule: payload_bytes={} not in supported bench "
@@ -167,13 +167,13 @@ void PublisherModule::PublishLoop()
     using clock = std::chrono::steady_clock;
 
     const uint32_t batch = std::max<uint32_t>(opts_.batch_size, 1);
-    const auto batch_period_ns = BatchPacingPeriod(opts_.hz, batch);
+    const auto batchPeriodNs = BatchPacingPeriod(opts_.hz, batch);
     const auto deadline = clock::now() + std::chrono::seconds(opts_.duration_sec);
-    const bool shared_window = opts_.measure_begin_monotonic_ns != 0;
+    const bool sharedWindow = opts_.measure_begin_monotonic_ns != 0;
     const auto begin = clock::time_point(std::chrono::nanoseconds(opts_.measure_begin_monotonic_ns));
     const auto end = clock::time_point(std::chrono::nanoseconds(opts_.measure_end_monotonic_ns));
-    const auto send_begin = begin - std::chrono::seconds(opts_.warmup_sec);
-    const auto send_end = end + std::chrono::seconds(opts_.duration_sec - opts_.warmup_sec - opts_.measured_sec);
+    const auto sendBegin = begin - std::chrono::seconds(opts_.warmup_sec);
+    const auto sendEnd = end + std::chrono::seconds(opts_.duration_sec - opts_.warmup_sec - opts_.measured_sec);
 
     // The CDR sertype is the only KV the receive side needs to
     // disambiguate the payload encoding. Setting it explicitly here keeps
@@ -185,54 +185,54 @@ void PublisherModule::PublishLoop()
     ctx.SetSerializationType("cdr");
 
     uint32_t seq = 0;
-    uint64_t publish_failed = 0;
+    uint64_t publishFailed = 0;
     // Keep an absolute schedule. Resetting an overdue tick to now creates
     // catch-up bursts whose CPU load depends on scheduler jitter.
-    auto next_tick = shared_window ? send_begin : clock::now();
-    if (shared_window && clock::now() < send_begin) {
-        std::this_thread::sleep_until(send_begin);
+    auto nextTick = sharedWindow ? sendBegin : clock::now();
+    if (sharedWindow && clock::now() < sendBegin) {
+        std::this_thread::sleep_until(sendBegin);
     }
 
-    while (running_ && clock::now() < (shared_window ? send_end : deadline)) {
-        const uint32_t this_batch = batch;
-        for (uint32_t batch_pos = 0;
-             batch_pos < this_batch && running_ && clock::now() < (shared_window ? send_end : deadline); ++batch_pos) {
+    while (running_ && clock::now() < (sharedWindow ? sendEnd : deadline)) {
+        const uint32_t thisBatch = batch;
+        for (uint32_t batchPos = 0;
+             batchPos < thisBatch && running_ && clock::now() < (sharedWindow ? sendEnd : deadline); ++batchPos) {
             // Static fan-out by payload_bytes. The if-chain is fully resolved
             // at compile time per branch -- the only runtime cost over the
             // single-type loop is one `==` per iteration per non-matching
             // branch (negligible: 5 cmps at most for the largest bank).
-#define IBMW_PUB_LOOP_DISPATCH(LBL, N, ALIAS)                                                                         \
-    if (opts_.payload_bytes == (N)) {                                                                                 \
-        /* Heap-allocate the message: 4 MB on the stack would blow past   */                                          \
-        /* the default 8 MB pthread stack on the publisher thread.        */                                          \
-        auto msg = std::make_unique<ALIAS>();                                                                         \
-        FillBenchPlainPayload(*msg, seq);                                                                             \
-        const uint64_t send_ns = ExtractBenchPlainSendNs(*msg);                                                       \
-        const bool measured =                                                                                         \
-            shared_window && send_ns >= opts_.measure_begin_monotonic_ns && send_ns < opts_.measure_end_monotonic_ns; \
-        if (measured) {                                                                                               \
-            if (!have_attempt_)                                                                                       \
-                first_attempt_seq_ = seq;                                                                             \
-            last_attempt_seq_ = seq;                                                                                  \
-            have_attempt_ = true;                                                                                     \
-            ++measured_attempts_;                                                                                     \
-        }                                                                                                             \
-        if (!slot_##N##_.typed_pub->publish(ctx, *msg)) {                                                             \
-            ++publish_failed;                                                                                         \
-            if (measured)                                                                                             \
-                ++measured_fail_;                                                                                     \
-        } else if (measured) {                                                                                        \
-            if (!have_success_)                                                                                       \
-                first_success_seq_ = seq;                                                                             \
-            last_success_seq_ = seq;                                                                                  \
-            have_success_ = true;                                                                                     \
-            ++measured_success_;                                                                                      \
-        }                                                                                                             \
+#define IBMW_PUB_LOOP_DISPATCH(LBL, N, ALIAS)                                                                      \
+    if (opts_.payload_bytes == (N)) {                                                                              \
+        /* Heap-allocate the message: 4 MB on the stack would blow past   */                                       \
+        /* the default 8 MB pthread stack on the publisher thread.        */                                       \
+        auto msg = std::make_unique<ALIAS>();                                                                      \
+        FillBenchPlainPayload(*msg, seq);                                                                          \
+        const uint64_t sendNs = ExtractBenchPlainSendNs(*msg);                                                     \
+        const bool measured =                                                                                      \
+            sharedWindow && sendNs >= opts_.measure_begin_monotonic_ns && sendNs < opts_.measure_end_monotonic_ns; \
+        if (measured) {                                                                                            \
+            if (!have_attempt_)                                                                                    \
+                first_attempt_seq_ = seq;                                                                          \
+            last_attempt_seq_ = seq;                                                                               \
+            have_attempt_ = true;                                                                                  \
+            ++measured_attempts_;                                                                                  \
+        }                                                                                                          \
+        if (!slot_##N##_.typed_pub->publish(ctx, *msg)) {                                                          \
+            ++publishFailed;                                                                                       \
+            if (measured)                                                                                          \
+                ++measured_fail_;                                                                                  \
+        } else if (measured) {                                                                                     \
+            if (!have_success_)                                                                                    \
+                first_success_seq_ = seq;                                                                          \
+            last_success_seq_ = seq;                                                                               \
+            have_success_ = true;                                                                                  \
+            ++measured_success_;                                                                                   \
+        }                                                                                                          \
     } else
             IBMW_BENCH_PLAIN_FOR_EACH(IBMW_PUB_LOOP_DISPATCH)
             {
                 // Caught by the Setup() validation; defensive only.
-                ++publish_failed;
+                ++publishFailed;
             }
 #undef IBMW_PUB_LOOP_DISPATCH
             ++seq;
@@ -240,16 +240,16 @@ void PublisherModule::PublishLoop()
         // Fixed-batch open-loop pacing keeps scheduler work distinguishable from
         // transport work and removes the old per-message sleep dependency.
         if (opts_.hz != 0) {
-            next_tick += batch_period_ns;
+            nextTick += batchPeriodNs;
             auto now = clock::now();
-            next_tick = AdvancePacingDeadline<clock>(next_tick, batch_period_ns, now);
-            std::this_thread::sleep_until(next_tick);
+            nextTick = AdvancePacingDeadline<clock>(nextTick, batchPeriodNs, now);
+            std::this_thread::sleep_until(nextTick);
         }
     }
-    completed_send_window_ = clock::now() >= (shared_window ? send_end : deadline);
+    completed_send_window_ = clock::now() >= (sharedWindow ? sendEnd : deadline);
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo, "PublisherModule done: total_seq={} publish_failed={}",
-           seq, publish_failed);
+           seq, publishFailed);
 }
 
 } // namespace ibmw::samples::transport_benchmark::iox_loaned_ctx

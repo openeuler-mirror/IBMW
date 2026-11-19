@@ -102,10 +102,10 @@ TEST(LoadBenchOptions, ValidatesSharedMeasurementWindow)
     TempFile legacy(
         "bench_options:\n  measured_sec: 2\n  measure_begin_monotonic_ns: 0\n  measure_end_monotonic_ns: 0\n");
     EXPECT_NO_THROW(LoadBenchOptions(legacy.path()));
-    TempFile short_duration(
+    TempFile shortDuration(
         "bench_options:\n  duration_sec: 2\n  warmup_sec: 2\n  measured_sec: 1\n  measure_begin_monotonic_ns: 1\n  "
         "measure_end_monotonic_ns: 1000000001\n");
-    EXPECT_THROW(LoadBenchOptions(short_duration.path()), std::runtime_error);
+    EXPECT_THROW(LoadBenchOptions(shortDuration.path()), std::runtime_error);
 }
 
 TEST(LoadBenchOptions, AppliesDefaultsForMissingFields)
@@ -165,15 +165,15 @@ TEST(BenchCsvWriter, EmptyPathIsNoop)
 TEST(BenchCsvWriter, WritesHeaderOnFirstAppendThenRowsOnly)
 {
     // Use a fresh temp path; remove first to ensure non-existent.
-    std::string csv_path;
+    std::string csvPath;
     {
         char tpl[] = "/tmp/ibmw_bench_csv_XXXXXX";
         int fd = mkstemp(tpl);
         ASSERT_GE(fd, 0);
         ::close(fd);
-        csv_path = tpl;
+        csvPath = tpl;
         // Truncate to zero-length so writer treats as needing header.
-        std::ofstream(csv_path, std::ios::trunc).close();
+        std::ofstream(csvPath, std::ios::trunc).close();
     }
 
     {
@@ -181,17 +181,17 @@ TEST(BenchCsvWriter, WritesHeaderOnFirstAppendThenRowsOnly)
         for (uint64_t i = 1; i <= 10; ++i) {
             s1.Add(i * 1000);
         }
-        ASSERT_TRUE(BenchCsvWriter::FinalizeAndAppend(csv_path, s1));
+        ASSERT_TRUE(BenchCsvWriter::FinalizeAndAppend(csvPath, s1));
     }
     {
         ibmw::common::util::LatencyStats s2("row_b");
         for (uint64_t i = 1; i <= 10; ++i) {
             s2.Add(i * 2000);
         }
-        ASSERT_TRUE(BenchCsvWriter::FinalizeAndAppend(csv_path, s2));
+        ASSERT_TRUE(BenchCsvWriter::FinalizeAndAppend(csvPath, s2));
     }
 
-    std::ifstream in(csv_path);
+    std::ifstream in(csvPath);
     std::stringstream buf;
     buf << in.rdbuf();
     std::string content = buf.str();
@@ -206,7 +206,7 @@ TEST(BenchCsvWriter, WritesHeaderOnFirstAppendThenRowsOnly)
     size_t second = content.find("label,count", first + 1);
     EXPECT_EQ(second, std::string::npos);
 
-    std::filesystem::remove(csv_path);
+    std::filesystem::remove(csvPath);
 }
 
 } // namespace ibmw::samples::transport_benchmark

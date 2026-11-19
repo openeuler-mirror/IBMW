@@ -32,9 +32,9 @@ bool PlaybackSubscriber::Subscribe(ibmw::transport::ReceiverRef subscriber, Call
 {
     return ibmw::transport::OnMessage<Header>(subscriber, [callback{std::move(callback)}](
                                                               const std::shared_ptr<const Header>& message) {
-        const PlaybackMessage playback_message{
+        const PlaybackMessage playbackMessage{
             .sequence = message->sequence_num(), .timestamp = message->time_stamp(), .frame_id = message->frame_id()};
-        callback(playback_message);
+        callback(playbackMessage);
     });
 }
 

@@ -68,11 +68,11 @@ public:
 
     std::string_view Name() const noexcept override { return "mqtt_extension"; }
 
-    bool OnInit(runtime::core::Engine* core_ptr) override;
+    bool OnInit(runtime::core::Engine* corePtr) override;
     void OnShutdown() override;
 
 private:
-    void SetSSL(MQTTAsync_connectOptions& conn_opts, MQTTAsync_SSLOptions& ssl_opts) const;
+    void SetSSL(MQTTAsync_connectOptions& connOpts, MQTTAsync_SSLOptions& sslOpts) const;
     void RegisterMqttRpcDriver();
     void RegisterMqttTransportDriver();
 
@@ -80,7 +80,7 @@ private:
     // after a lost connection, is made from connect_thread_ with the same full
     // option set (TLS, credentials). Paho callback threads never sleep, block
     // or recurse; they only record state and wake the thread.
-    void BuildConnectOptions(MQTTAsync_connectOptions& conn_opts, MQTTAsync_SSLOptions& ssl_opts);
+    void BuildConnectOptions(MQTTAsync_connectOptions& connOpts, MQTTAsync_SSLOptions& sslOpts);
     int StartConnect();
     void RequestConnect(bool delayed);
     void ConnectLoop();
@@ -90,7 +90,7 @@ private:
     void OnConnectFailed(const char* message);
     void OnConnectLost(const char* cause);
     void RunReconnectHooksLocked();
-    int OnMsgRecv(char* topic, int topic_len, MQTTAsync_message* message);
+    int OnMsgRecv(char* topic, int topicLen, MQTTAsync_message* message);
 
 private:
     Options options_;

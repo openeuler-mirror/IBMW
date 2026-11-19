@@ -26,11 +26,11 @@ namespace ibmw::extensions::record_playback_extension {
 
 using BagReaderPluginFactory = std::function<std::unique_ptr<BagReader>()>;
 
-__attribute__((visibility("default"))) void RegisterBagReaderPlugin(std::string storage_id,
+__attribute__((visibility("default"))) void RegisterBagReaderPlugin(std::string storageId,
                                                                     BagReaderPluginFactory factory);
 
 __attribute__((visibility("default"))) std::unique_ptr<BagReader> CreateBagReader(
-    const std::filesystem::path& bag_path, const ReaderOpenOptions& options = {});
+    const std::filesystem::path& bagPath, const ReaderOpenOptions& options = {});
 
 __attribute__((visibility("default"))) std::vector<std::string> AvailableBagReaderPlugins();
 

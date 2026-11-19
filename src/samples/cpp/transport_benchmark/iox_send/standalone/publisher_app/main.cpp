@@ -64,10 +64,10 @@ private:
 
 void SignalHandler(int sig)
 {
-    const int saved_errno = errno;
+    const int savedErrno = errno;
     const unsigned char byte = static_cast<unsigned char>(sig);
     [[maybe_unused]] auto ret = write(g_signal_pipe[1], &byte, 1);
-    errno = saved_errno;
+    errno = savedErrno;
 }
 
 bool InstallSignalHandlers()
@@ -112,7 +112,7 @@ int main(int argc, char** argv)
 
     try {
         Engine engine;
-        ScopedSignalCore signal_core(&engine);
+        ScopedSignalCore signalCore(&engine);
 
         ibmw::samples::transport_benchmark::iox_send::PublisherModule pub;
         engine.GetModuleBus().RegisterModule(pub.NativeHandle());

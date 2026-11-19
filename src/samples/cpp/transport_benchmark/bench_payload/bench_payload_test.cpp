@@ -71,11 +71,11 @@ TEST(ParseBenchPod, RoundTripsFillThenParse)
     std::vector<std::byte> buf(256);
     ASSERT_TRUE(FillBenchPod(buf.data(), buf.size(), 99));
 
-    uint64_t send_ns = 0;
+    uint64_t sendNs = 0;
     uint32_t seq = 0;
-    ASSERT_TRUE(ParseBenchPod(buf.data(), buf.size(), &send_ns, &seq));
+    ASSERT_TRUE(ParseBenchPod(buf.data(), buf.size(), &sendNs, &seq));
     EXPECT_EQ(seq, 99u);
-    EXPECT_GT(send_ns, 0u);
+    EXPECT_GT(sendNs, 0u);
 }
 
 TEST(ParseBenchPod, RejectsSizeMismatch)
@@ -152,8 +152,8 @@ TEST(BenchPlainPayloads, DispatchByPayloadBytesHitsAllSizes)
 {
     size_t hits = 0;
     for (std::size_t n : {1024u, 16384u, 262144u, 1048576u, 4194304u}) {
-        bool ok = DispatchByPayloadBytes(n, [&](auto type_tag) {
-            using PlainT = typename decltype(type_tag)::type;
+        bool ok = DispatchByPayloadBytes(n, [&](auto typeTag) {
+            using PlainT = typename decltype(typeTag)::type;
             EXPECT_EQ(PlainT::kPayloadBytes, n);
             EXPECT_EQ(sizeof(PlainT), n);
             ++hits;
@@ -208,9 +208,9 @@ TEST(BenchPlainPayloads, CdrSpecsAndContextTraitsLink)
     eprosima::fastcdr::serialize(cdr, msg);
 
     BenchPlainPayload1KB out{};
-    eprosima::fastcdr::FastBuffer fb_in(buf.data(), buf.size());
-    eprosima::fastcdr::Cdr cdr_in(fb_in, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN, eprosima::fastcdr::Cdr::DDS_CDR);
-    eprosima::fastcdr::deserialize(cdr_in, out);
+    eprosima::fastcdr::FastBuffer fbIn(buf.data(), buf.size());
+    eprosima::fastcdr::Cdr cdrIn(fbIn, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN, eprosima::fastcdr::Cdr::DDS_CDR);
+    eprosima::fastcdr::deserialize(cdrIn, out);
     EXPECT_EQ(out.header.sequence_num, msg.header.sequence_num);
     EXPECT_EQ(out.header.payload_bytes, msg.header.payload_bytes);
     EXPECT_EQ(out.filler[0], msg.filler[0]);

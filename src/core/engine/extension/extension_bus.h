@@ -46,16 +46,16 @@ public:
     ExtensionBus(const ExtensionBus&) = delete;
     ExtensionBus& operator=(const ExtensionBus&) = delete;
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
 
     void RegisterExtension(EngineExtensionBase* extension);
 
-    void RegisterCorePtr(Engine* core_ptr);
+    void RegisterCorePtr(Engine* corePtr);
 
-    YAML::Node GetExtensionOptionsNode(std::string_view ext_name) const;
-    void UpdateExtensionOptionsNode(std::string_view ext_name, YAML::Node options);
+    YAML::Node GetExtensionOptionsNode(std::string_view extName) const;
+    void UpdateExtensionOptionsNode(std::string_view extName, YAML::Node options);
 
     const Options& GetOptions() const { return options_; }
 

@@ -58,17 +58,17 @@ Error Publisher::InitError() const noexcept
     return init_error_;
 }
 
-Result<void*> Publisher::Loan(uint32_t payload_size, uint32_t alignment) noexcept
+Result<void*> Publisher::Loan(uint32_t payloadSize, uint32_t alignment) noexcept
 {
     if (!impl_) {
         return Error::kNotConnected;
     }
-    return impl_->Loan(payload_size, alignment);
+    return impl_->Loan(payloadSize, alignment);
 }
 
-bool Publisher::Publish(void* user_payload) noexcept
+bool Publisher::Publish(void* userPayload) noexcept
 {
-    return impl_ && user_payload != nullptr && impl_->Publish(user_payload);
+    return impl_ && userPayload != nullptr && impl_->Publish(userPayload);
 }
 
 void Publisher::StopBlocking() noexcept
@@ -78,9 +78,9 @@ void Publisher::StopBlocking() noexcept
     }
 }
 
-bool Publisher::Release(void* user_payload) noexcept
+bool Publisher::Release(void* userPayload) noexcept
 {
-    return impl_ && user_payload != nullptr && impl_->Release(user_payload);
+    return impl_ && userPayload != nullptr && impl_->Release(userPayload);
 }
 
 bool Publisher::HasSubscribers() const noexcept
@@ -93,9 +93,9 @@ PublisherStats Publisher::Stats() const noexcept
     return impl_ ? impl_->Stats() : PublisherStats{};
 }
 
-ChunkView ChunkView::FromUserPayload(const void* user_payload) noexcept
+ChunkView ChunkView::FromUserPayload(const void* userPayload) noexcept
 {
-    auto* p = static_cast<const uint8_t*>(user_payload);
+    auto* p = static_cast<const uint8_t*>(userPayload);
     uint32_t back;
     std::memcpy(&back, p - sizeof(uint32_t), sizeof(back));
     return ChunkView(reinterpret_cast<const ChunkHeader*>(p - back));
@@ -121,12 +121,12 @@ uint32_t ClassShiftFor(uint64_t bytes) noexcept
     return shift;
 }
 
-uint32_t InitialChunks(uint32_t class_shift) noexcept
+uint32_t InitialChunks(uint32_t classShift) noexcept
 {
-    if (class_shift < 20) {
+    if (classShift < 20) {
         return 4; // < 1 MB
     }
-    if (class_shift < 24) {
+    if (classShift < 24) {
         return 2; // < 16 MB
     }
     return 1;
@@ -217,31 +217,31 @@ Result<std::shared_ptr<PublisherImpl>> PublisherImpl::Create(std::string_view ur
     std::snprintf(name, sizeof(name), "%s.%d.%08x.sock", RuntimeImpl::HashPrefix(self->hash_).c_str(),
                   static_cast<int>(::getpid()), static_cast<uint32_t>(RandomU64()));
     self->socket_path_ = rt->ServiceDir() + "/" + name;
-    std::string tmp_path = rt->ServiceDir() + "/." + name + ".tmp";
+    std::string tmpPath = rt->ServiceDir() + "/." + name + ".tmp";
     struct sockaddr_un addr {};
-    if (tmp_path.size() >= sizeof(addr.sun_path)) {
+    if (tmpPath.size() >= sizeof(addr.sun_path)) {
         return Error::kInvalidArg;
     }
     addr.sun_family = AF_UNIX;
-    std::memcpy(addr.sun_path, tmp_path.c_str(), tmp_path.size() + 1);
+    std::memcpy(addr.sun_path, tmpPath.c_str(), tmpPath.size() + 1);
 
     self->listen_ = UniqueFd(::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
     if (!self->listen_.Valid()) {
         return Error::kSystem;
     }
-    ::unlink(tmp_path.c_str());
+    ::unlink(tmpPath.c_str());
     if (::bind(self->listen_.Get(), reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) != 0) {
         return errno == EACCES ? Error::kPermission : Error::kSystem;
     }
     // Before the rename: a subscriber must never meet a socket it cannot
     // connect to, and a socket left with the wrong group is not a warning.
-    if (!rt->SetSocketAccess(tmp_path.c_str())) {
+    if (!rt->SetSocketAccess(tmpPath.c_str())) {
         Error e = errno == EPERM || errno == EACCES ? Error::kPermission : Error::kSystem;
-        ::unlink(tmp_path.c_str());
+        ::unlink(tmpPath.c_str());
         return e;
     }
-    if (::listen(self->listen_.Get(), 128) != 0 || ::rename(tmp_path.c_str(), self->socket_path_.c_str()) != 0) {
-        ::unlink(tmp_path.c_str());
+    if (::listen(self->listen_.Get(), 128) != 0 || ::rename(tmpPath.c_str(), self->socket_path_.c_str()) != 0) {
+        ::unlink(tmpPath.c_str());
         return Error::kSystem;
     }
     bool added = false;
@@ -296,17 +296,17 @@ void PublisherImpl::Shutdown() noexcept
 
 // ------------------------------------------------------------------ pool
 
-Result<uint32_t> PublisherImpl::GrowLocked(uint32_t class_shift, uint32_t exact_count)
+Result<uint32_t> PublisherImpl::GrowLocked(uint32_t classShift, uint32_t exactCount)
 {
     if (segments_.size() >= kMaxSegmentsPerPublisher) {
         return Error::kNoMemory;
     }
-    uint64_t stride = (1ull << class_shift) + kChunkHeaderSize;
+    uint64_t stride = (1ull << classShift) + kChunkHeaderSize;
     // On demand the class roughly doubles; eager pools ask for an exact size.
-    uint32_t want = exact_count != 0 ? exact_count : std::max(InitialChunks(class_shift), class_chunks_[class_shift]);
+    uint32_t want = exactCount != 0 ? exactCount : std::max(InitialChunks(classShift), class_chunks_[classShift]);
     uint64_t budget = options_.max_bytes > segment_bytes_ ? options_.max_bytes - segment_bytes_ : 0;
     uint64_t fit = budget / stride;
-    if (exact_count != 0 && fit < exact_count) {
+    if (exactCount != 0 && fit < exactCount) {
         return Error::kNoMemory;
     }
     uint32_t count = static_cast<uint32_t>(std::min<uint64_t>({want, fit, kMaxChunksPerSegment}));
@@ -345,21 +345,21 @@ Result<uint32_t> PublisherImpl::GrowLocked(uint32_t class_shift, uint32_t exact_
         ps->state.assign(count, static_cast<uint8_t>(ChunkState::kFree));
         // Every chunk of the class can be on the free list at once; with the
         // capacity reserved here DropRefLocked() never allocates.
-        free_[class_shift].reserve(class_chunks_[class_shift] + count);
+        free_[classShift].reserve(class_chunks_[classShift] + count);
         segments_.reserve(segments_.size() + 1);
     } catch (...) { // std::bad_alloc
         return Error::kNoMemory;
     }
     ps->id = static_cast<uint32_t>(segments_.size());
-    ps->class_shift = class_shift;
+    ps->class_shift = classShift;
     ps->count = count;
     ps->stride = stride;
     ps->seg = std::move(seg.value());
     read_only_enforced_ = read_only_enforced_ && ps->seg.read_only_enforced;
     for (uint32_t i = count; i-- > 0;) {
-        free_[class_shift].push_back((static_cast<uint64_t>(ps->id) << 32) | i);
+        free_[classShift].push_back((static_cast<uint64_t>(ps->id) << 32) | i);
     }
-    class_chunks_[class_shift] += count;
+    class_chunks_[classShift] += count;
     segment_bytes_ += size;
 
     const PoolSegment& ref = *ps;
@@ -400,7 +400,7 @@ bool PublisherImpl::SendSegmentLocked(PubConn& conn, const PoolSegment& seg) noe
 
 bool PublisherImpl::SendLocked(PubConn& conn, const void* msg, size_t len, int fd, UniqueFd owned) noexcept
 {
-    const bool was_empty = conn.out.Empty();
+    const bool wasEmpty = conn.out.Empty();
     switch (conn.out.Send(conn.sock.Get(), msg, len, fd, std::move(owned))) {
         case SendQueue::Status::kSent:
             return true;
@@ -408,7 +408,7 @@ bool PublisherImpl::SendLocked(PubConn& conn, const void* msg, size_t len, int f
             // The subscriber's socket is full: not a fault. EPOLLOUT sends the
             // rest in order (FlushOut). mu_ serialises the ModFd calls.
             ++stats_.deferred_sends;
-            if (was_empty) {
+            if (wasEmpty) {
                 rt_->ModFd(conn.sock.Get(), conn.epoll_tag, EPOLLIN | EPOLLRDHUP | EPOLLOUT);
             }
             return true;
@@ -424,9 +424,9 @@ bool PublisherImpl::SendLocked(PubConn& conn, const void* msg, size_t len, int f
     return false;
 }
 
-bool PublisherImpl::LocateLocked(void* user_payload, uint32_t* seg, uint32_t* idx) noexcept
+bool PublisherImpl::LocateLocked(void* userPayload, uint32_t* seg, uint32_t* idx) noexcept
 {
-    auto* p = static_cast<uint8_t*>(user_payload);
+    auto* p = static_cast<uint8_t*>(userPayload);
     for (auto& s : segments_) {
         if (!s->seg.map.Contains(p)) {
             continue;
@@ -762,13 +762,13 @@ void PublisherImpl::PeerExited(uint64_t id) noexcept
 
 // ---------------------------------------------------------------- loaning
 
-Result<void*> PublisherImpl::Loan(uint32_t payload_size, uint32_t alignment) noexcept
+Result<void*> PublisherImpl::Loan(uint32_t payloadSize, uint32_t alignment) noexcept
 {
     if (!IsPowerOfTwo(alignment) || alignment > kMaxPayloadAlignment) {
         return Error::kInvalidArg;
     }
     uint64_t need =
-        static_cast<uint64_t>(payload_size) + (alignment > kChunkHeaderSize ? alignment - kChunkHeaderSize : 0);
+        static_cast<uint64_t>(payloadSize) + (alignment > kChunkHeaderSize ? alignment - kChunkHeaderSize : 0);
     uint32_t shift = ClassShiftFor(std::max<uint64_t>(need, 1));
     if (shift > kMaxClassShift) {
         return Error::kInvalidArg;
@@ -830,7 +830,7 @@ Result<void*> PublisherImpl::Loan(uint32_t payload_size, uint32_t alignment) noe
     h->segment_id = seg;
     h->chunk_index = idx;
     h->generation = s.generation[idx];
-    h->payload_size = payload_size;
+    h->payload_size = payloadSize;
     h->payload_offset = offset;
     h->payload_alignment = alignment;
     h->sequence = 0;
@@ -839,12 +839,12 @@ Result<void*> PublisherImpl::Loan(uint32_t payload_size, uint32_t alignment) noe
     return static_cast<void*>(base + offset);
 }
 
-bool PublisherImpl::Release(void* user_payload) noexcept
+bool PublisherImpl::Release(void* userPayload) noexcept
 {
     std::lock_guard<std::mutex> lock(mu_);
     uint32_t seg;
     uint32_t idx;
-    if (!LocateLocked(user_payload, &seg, &idx)) {
+    if (!LocateLocked(userPayload, &seg, &idx)) {
         return false;
     }
     if (segments_[seg]->state[idx] != static_cast<uint8_t>(ChunkState::kLoaned)) {
@@ -1001,7 +1001,7 @@ PublisherImpl::Delivery PublisherImpl::DeliverLocked(PubConn& conn, uint64_t han
     return ready || flushed ? Delivery::kDelivered : Delivery::kQueued;
 }
 
-bool PublisherImpl::Publish(void* user_payload) noexcept
+bool PublisherImpl::Publish(void* userPayload) noexcept
 {
     std::vector<std::shared_ptr<PubConn>> wake;
     std::vector<std::shared_ptr<PubConn>> waiting;
@@ -1010,7 +1010,7 @@ bool PublisherImpl::Publish(void* user_payload) noexcept
     uint64_t handle = 0;
     {
         std::lock_guard<std::mutex> lock(mu_);
-        if (!LocateLocked(user_payload, &seg, &idx)) {
+        if (!LocateLocked(userPayload, &seg, &idx)) {
             return false;
         }
         auto& s = *segments_[seg];

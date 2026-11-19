@@ -37,7 +37,7 @@ std::vector<RuntimeRegistration> RuntimeRegistry::InspectLocalRuntimes() const
     return DiscoverLocalRuntimesImpl(false);
 }
 
-std::vector<RuntimeRegistration> RuntimeRegistry::DiscoverLocalRuntimesImpl(bool cleanup_stale) const
+std::vector<RuntimeRegistration> RuntimeRegistry::DiscoverLocalRuntimesImpl(bool cleanupStale) const
 {
     std::vector<RuntimeRegistration> result;
     if (!std::filesystem::exists(registry_path_)) {
@@ -47,9 +47,9 @@ std::vector<RuntimeRegistration> RuntimeRegistry::DiscoverLocalRuntimesImpl(bool
     const auto directory = OpenRuntimeDirectory(registry_path_, false);
 
     for (const auto& entry : std::filesystem::directory_iterator(registry_path_)) {
-        struct stat registration_stat {};
-        if (::lstat(entry.path().c_str(), &registration_stat) != 0 || !S_ISREG(registration_stat.st_mode) ||
-            registration_stat.st_uid != ::geteuid() || (registration_stat.st_mode & GROUP_OTHER_PERMISSION_BITS) != 0 ||
+        struct stat registrationStat {};
+        if (::lstat(entry.path().c_str(), &registrationStat) != 0 || !S_ISREG(registrationStat.st_mode) ||
+            registrationStat.st_uid != ::geteuid() || (registrationStat.st_mode & GROUP_OTHER_PERMISSION_BITS) != 0 ||
             entry.path().extension() != ".json") {
             continue;
         }
@@ -58,9 +58,9 @@ std::vector<RuntimeRegistration> RuntimeRegistry::DiscoverLocalRuntimesImpl(bool
             // after the lstat above.
             const RuntimeFileDescriptor file(::openat(directory.Get(), entry.path().filename().c_str(),
                                                       O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC));
-            struct stat file_stat {};
-            if (file.Get() < 0 || ::fstat(file.Get(), &file_stat) != 0 || !S_ISREG(file_stat.st_mode) ||
-                file_stat.st_uid != ::geteuid() || (file_stat.st_mode & GROUP_OTHER_PERMISSION_BITS) != 0) {
+            struct stat fileStat {};
+            if (file.Get() < 0 || ::fstat(file.Get(), &fileStat) != 0 || !S_ISREG(fileStat.st_mode) ||
+                fileStat.st_uid != ::geteuid() || (fileStat.st_mode & GROUP_OTHER_PERMISSION_BITS) != 0) {
                 continue;
             }
             const auto data = ReadRuntimeFileBelow(file.Get(), kRuntimeMaxControlMessage);
@@ -69,36 +69,36 @@ std::vector<RuntimeRegistration> RuntimeRegistry::DiscoverLocalRuntimesImpl(bool
             }
             const auto value = nlohmann::json::parse(*data);
             auto registration = RuntimeRegistrationFromJson(value);
-            const auto expected_socket_name = registration.runtime_id + ".sock";
-            const bool registration_name_matches = entry.path().filename() == registration.runtime_id + ".json";
-            const auto configured_socket = std::filesystem::path(registration.control_socket);
-            const auto registry_dir = registry_path_.lexically_normal();
-            const bool socket_in_registry = configured_socket.filename() == expected_socket_name &&
-                                            configured_socket.parent_path().lexically_normal() == registry_dir;
-            const auto process_start_time = ReadProcessStartTimeTicks(registration.pid);
-            struct stat socket_stat {};
-            const bool valid_socket = socket_in_registry && ::lstat(configured_socket.c_str(), &socket_stat) == 0 &&
-                                      S_ISSOCK(socket_stat.st_mode) && socket_stat.st_uid == ::geteuid() &&
-                                      (socket_stat.st_mode & GROUP_OTHER_PERMISSION_BITS) == 0;
-            if (!registration_name_matches || !socket_in_registry) {
+            const auto expectedSocketName = registration.runtime_id + ".sock";
+            const bool registrationNameMatches = entry.path().filename() == registration.runtime_id + ".json";
+            const auto configuredSocket = std::filesystem::path(registration.control_socket);
+            const auto registryDir = registry_path_.lexically_normal();
+            const bool socketInRegistry = configuredSocket.filename() == expectedSocketName &&
+                                          configuredSocket.parent_path().lexically_normal() == registryDir;
+            const auto processStartTime = ReadProcessStartTimeTicks(registration.pid);
+            struct stat socketStat {};
+            const bool validSocket = socketInRegistry && ::lstat(configuredSocket.c_str(), &socketStat) == 0 &&
+                                     S_ISSOCK(socketStat.st_mode) && socketStat.st_uid == ::geteuid() &&
+                                     (socketStat.st_mode & GROUP_OTHER_PERMISSION_BITS) == 0;
+            if (!registrationNameMatches || !socketInRegistry) {
                 continue;
             }
             const bool stale =
                 !IsProcessAlive(registration.pid) ||
-                (process_start_time.has_value() && *process_start_time != registration.process_start_time_ticks);
+                (processStartTime.has_value() && *processStartTime != registration.process_start_time_ticks);
             if (stale) {
-                if (!cleanup_stale) {
+                if (!cleanupStale) {
                     continue;
                 }
                 std::error_code error;
-                if (socket_in_registry && socket_stat.st_uid == ::geteuid() && S_ISSOCK(socket_stat.st_mode) &&
-                    (socket_stat.st_mode & GROUP_OTHER_PERMISSION_BITS) == 0) {
-                    std::filesystem::remove(configured_socket, error);
+                if (socketInRegistry && socketStat.st_uid == ::geteuid() && S_ISSOCK(socketStat.st_mode) &&
+                    (socketStat.st_mode & GROUP_OTHER_PERMISSION_BITS) == 0) {
+                    std::filesystem::remove(configuredSocket, error);
                 }
                 std::filesystem::remove(entry.path(), error);
                 continue;
             }
-            if (!process_start_time.has_value() || !valid_socket) {
+            if (!processStartTime.has_value() || !validSocket) {
                 continue;
             }
             result.emplace_back(std::move(registration));
@@ -113,12 +113,12 @@ std::vector<RuntimeRegistration> RuntimeRegistry::DiscoverLocalRuntimesImpl(bool
     return result;
 }
 
-std::vector<TopicAdvertisement> RuntimeRegistry::FindTopic(std::string_view topic_name) const
+std::vector<TopicAdvertisement> RuntimeRegistry::FindTopic(std::string_view topicName) const
 {
     std::vector<TopicAdvertisement> result;
     for (const auto& runtime : DiscoverLocalRuntimes()) {
         for (const auto& topic : runtime.topics) {
-            if (topic.topic.topic == topic_name) {
+            if (topic.topic.topic == topicName) {
                 result.emplace_back(topic);
             }
         }

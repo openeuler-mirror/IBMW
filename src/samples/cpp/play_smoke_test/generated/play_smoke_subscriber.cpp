@@ -39,13 +39,13 @@ namespace ibmw::examples::cpp::play_smoke_test::generated {
 namespace {
 
 ReceivedMessage Result(ibmw::transport::ContextRef context, uint64_t sequence, std::string payload,
-                       std::string_view decoded_serialization)
+                       std::string_view decodedSerialization)
 {
-    const auto context_serialization = context.GetSerializationType();
+    const auto contextSerialization = context.GetSerializationType();
     return ReceivedMessage{.sequence = sequence,
                            .payload = std::move(payload),
-                           .serialization = context_serialization.empty() ? std::string(decoded_serialization)
-                                                                          : std::string(context_serialization),
+                           .serialization = contextSerialization.empty() ? std::string(decodedSerialization)
+                                                                         : std::string(contextSerialization),
                            .driver = std::string(context.GetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_DRIVER))};
 }
 
@@ -130,8 +130,8 @@ bool RegisterJsonSubscriber(ibmw::transport::ReceiverRef subscriber, MessageCall
     return subscriber.OnMessage(
         JsonFirstHeaderTypeSupport(),
         [callback = std::move(callback)](const ibmw_transport_context_base_t* context, const void* message,
-                                         ibmw_function_base_t* release_base) {
-            ibmw::transport::SubscriberReleaseCallback release(release_base);
+                                         ibmw_function_base_t* releaseBase) {
+            ibmw::transport::SubscriberReleaseCallback release(releaseBase);
             const auto* value = static_cast<const JsonHeader*>(message);
             callback(Result(ibmw::transport::ContextRef(context), value->sequence_num, value->frame_id, "json"));
             release();
@@ -143,8 +143,8 @@ bool RegisterRos2Subscriber(ibmw::transport::ReceiverRef subscriber, MessageCall
     return subscriber.OnMessage(
         ibmw::GetRos2MessageTypeSupport<RosTestMsg>(),
         [callback = std::move(callback)](const ibmw_transport_context_base_t* context, const void* message,
-                                         ibmw_function_base_t* release_base) {
-            ibmw::transport::SubscriberReleaseCallback release(release_base);
+                                         ibmw_function_base_t* releaseBase) {
+            ibmw::transport::SubscriberReleaseCallback release(releaseBase);
             const auto* value = static_cast<const RosTestMsg*>(message);
             callback(Result(ibmw::transport::ContextRef(context), static_cast<uint64_t>(value->num),
                             "ros2-" + std::to_string(value->num), "ros2"));

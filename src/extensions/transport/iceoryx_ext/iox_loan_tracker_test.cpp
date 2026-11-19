@@ -39,10 +39,10 @@ private:
 TEST(IoxLoanTracker, ClosingRejectsNewLoansAndAllowsRetryAfterRelease)
 {
     IoxLoanTracker tracker;
-    int loan_attempts = 0;
+    int loanAttempts = 0;
 
     ASSERT_TRUE(tracker.TryTrackLoan([&] {
-        ++loan_attempts;
+        ++loanAttempts;
         return true;
     }));
     EXPECT_EQ(tracker.Outstanding(), 1U);
@@ -50,10 +50,10 @@ TEST(IoxLoanTracker, ClosingRejectsNewLoansAndAllowsRetryAfterRelease)
     tracker.BeginShutdown();
     EXPECT_TRUE(tracker.IsClosing());
     EXPECT_FALSE(tracker.TryTrackLoan([&] {
-        ++loan_attempts;
+        ++loanAttempts;
         return true;
     }));
-    EXPECT_EQ(loan_attempts, 1);
+    EXPECT_EQ(loanAttempts, 1);
     EXPECT_FALSE(tracker.WaitForLoans(std::chrono::milliseconds(1)));
 
     int releases = 0;
@@ -78,7 +78,7 @@ TEST(IoxLoanTracker, FailedGrowthKeepsOldLoanOutstandingUntilRaiiRelease)
     ASSERT_TRUE(tracker.TryTrackLoan([] { return true; }));
     int releases = 0;
     {
-        ScopedTrackedLoanRelease raii_release(tracker, releases);
+        ScopedTrackedLoanRelease raiiRelease(tracker, releases);
         const size_t oversized = static_cast<size_t>(std::numeric_limits<uint32_t>::max()) + 1U;
 
         EXPECT_FALSE(tracker.ReplaceTrackedLoan([&] { return NextIoxShmSize(64U, oversized).has_value(); }));
@@ -109,17 +109,17 @@ TEST(IoxLoanTracker, PublisherStopAndTimeoutRemainBoundedDuringBlockedPublish)
 {
     IoxLoanTracker tracker;
     ASSERT_TRUE(tracker.TryTrackLoan([] { return true; }));
-    std::promise<void> publish_entered_promise;
-    auto publish_entered = publish_entered_promise.get_future();
-    std::promise<void> consumer_unblocks_promise;
-    auto consumer_unblocks = consumer_unblocks_promise.get_future().share();
+    std::promise<void> publishEnteredPromise;
+    auto publishEntered = publishEnteredPromise.get_future();
+    std::promise<void> consumerUnblocksPromise;
+    auto consumerUnblocks = consumerUnblocksPromise.get_future().share();
     auto publish = std::async(std::launch::async, [&] {
         tracker.CompleteTrackedLoan([&] {
-            publish_entered_promise.set_value();
-            consumer_unblocks.wait();
+            publishEnteredPromise.set_value();
+            consumerUnblocks.wait();
         });
     });
-    ASSERT_EQ(publish_entered.wait_for(std::chrono::seconds(1)), std::future_status::ready);
+    ASSERT_EQ(publishEntered.wait_for(std::chrono::seconds(1)), std::future_status::ready);
 
     const auto begin = std::chrono::steady_clock::now();
     tracker.BeginShutdown();
@@ -127,7 +127,7 @@ TEST(IoxLoanTracker, PublisherStopAndTimeoutRemainBoundedDuringBlockedPublish)
     EXPECT_LT(std::chrono::steady_clock::now() - begin, std::chrono::milliseconds(200));
     EXPECT_TRUE(tracker.IsClosing());
 
-    consumer_unblocks_promise.set_value();
+    consumerUnblocksPromise.set_value();
     EXPECT_EQ(publish.wait_for(std::chrono::seconds(1)), std::future_status::ready);
     EXPECT_TRUE(tracker.WaitForLoans(std::chrono::milliseconds(10)));
 }
@@ -153,15 +153,15 @@ TEST(IoxOperationGate, CloseIsIrreversibleAndDrainsEstablishedLease)
 TEST(IoxOperationGate, PostCloseAdmissionIsRejectedWithoutSleep)
 {
     IoxOperationGate gate;
-    std::promise<void> closed_promise;
-    auto closed = closed_promise.get_future().share();
+    std::promise<void> closedPromise;
+    auto closed = closedPromise.get_future().share();
     auto admission = std::async(std::launch::async, [&] {
         closed.wait();
         return gate.TryAcquire();
     });
 
     gate.Close();
-    closed_promise.set_value();
+    closedPromise.set_value();
     EXPECT_FALSE(admission.get());
     EXPECT_TRUE(gate.WaitForQuiescence(std::chrono::milliseconds(0)));
 }
@@ -191,25 +191,25 @@ TEST(IoxOperationGate, LookupBeforeCloseCannotLoanAfterPublisherShutdownBegins)
 {
     IoxOperationGate gate;
     IoxLoanTracker tracker;
-    std::promise<void> lookup_complete_promise;
-    auto lookup_complete = lookup_complete_promise.get_future();
-    std::promise<void> publisher_closing_promise;
-    auto publisher_closing = publisher_closing_promise.get_future().share();
+    std::promise<void> lookupCompletePromise;
+    auto lookupComplete = lookupCompletePromise.get_future();
+    std::promise<void> publisherClosingPromise;
+    auto publisherClosing = publisherClosingPromise.get_future().share();
 
     auto operation = std::async(std::launch::async, [&] {
         auto lease = gate.TryAcquire();
         if (!lease) {
             return true;
         }
-        lookup_complete_promise.set_value();
-        publisher_closing.wait();
+        lookupCompletePromise.set_value();
+        publisherClosing.wait();
         return !tracker.TryTrackLoan([] { return true; });
     });
 
-    ASSERT_EQ(lookup_complete.wait_for(std::chrono::seconds(1)), std::future_status::ready);
+    ASSERT_EQ(lookupComplete.wait_for(std::chrono::seconds(1)), std::future_status::ready);
     gate.Close();
     tracker.BeginShutdown();
-    publisher_closing_promise.set_value();
+    publisherClosingPromise.set_value();
 
     EXPECT_TRUE(operation.get());
     EXPECT_TRUE(gate.WaitForQuiescence(std::chrono::milliseconds(0)));
@@ -234,7 +234,7 @@ TEST(IoxCallbackContextRegistry, FailedRetriesDoNotAccumulateContexts)
 TEST(IoxRegistrationGuard, SharedControlOutlivesOwnerAndNotifiesCompletion)
 {
     auto owner = std::make_shared<IoxBusControl>();
-    std::weak_ptr<IoxBusControl> weak_control = owner;
+    std::weak_ptr<IoxBusControl> weakControl = owner;
     auto guard = std::make_unique<IoxRegistrationGuard>(owner);
     {
         std::lock_guard<std::mutex> lock(owner->mutex);
@@ -242,22 +242,22 @@ TEST(IoxRegistrationGuard, SharedControlOutlivesOwnerAndNotifiesCompletion)
         ASSERT_EQ(owner->registrations_in_flight, 1U);
     }
 
-    auto waiter_control = owner;
-    auto completion = std::async(std::launch::async, [waiter_control] {
-        std::unique_lock<std::mutex> lock(waiter_control->mutex);
-        waiter_control->registration_cv.wait(
-            lock, [&waiter_control] { return waiter_control->registrations_in_flight == 0; });
+    auto waiterControl = owner;
+    auto completion = std::async(std::launch::async, [waiterControl] {
+        std::unique_lock<std::mutex> lock(waiterControl->mutex);
+        waiterControl->registration_cv.wait(lock,
+                                            [&waiterControl] { return waiterControl->registrations_in_flight == 0; });
         return true;
     });
     owner.reset();
-    ASSERT_FALSE(weak_control.expired());
+    ASSERT_FALSE(weakControl.expired());
 
     guard.reset();
     EXPECT_EQ(completion.wait_for(std::chrono::milliseconds(100)), std::future_status::ready);
     EXPECT_TRUE(completion.get());
 
-    waiter_control.reset();
-    EXPECT_TRUE(weak_control.expired());
+    waiterControl.reset();
+    EXPECT_TRUE(weakControl.expired());
 }
 
 } // namespace

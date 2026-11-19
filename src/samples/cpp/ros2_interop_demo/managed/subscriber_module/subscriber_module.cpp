@@ -53,8 +53,8 @@ void SubscriberModule::OnMessage(ibmw::transport::ContextRef ctx,
     MW_INFO("Received [{}]: {}", receive_count_, msg->data);
 
     // 打印Context信息
-    auto serialization_type = ctx.GetSerializationType();
-    MW_DEBUG("Serialization type: {}", serialization_type);
+    auto serializationType = ctx.GetSerializationType();
+    MW_DEBUG("Serialization type: {}", serializationType);
 }
 
 } // namespace ibmw::examples::ros2_interop_demo

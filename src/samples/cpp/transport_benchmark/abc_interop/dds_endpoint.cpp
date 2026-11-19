@@ -178,9 +178,9 @@ public:
             for (uint64_t seq = 0; running_ && seq < g_options.warmup + g_options.count; ++seq) {
                 std_msgs::msg::UInt8MultiArray msg;
                 msg.data.assign(kPayloadBytes, kFillerMagic);
-                const uint64_t send_ns = ibmw::common::util::MonotonicNs();
-                std::memcpy(msg.data.data(), &send_ns, sizeof(send_ns));
-                std::memcpy(msg.data.data() + sizeof(send_ns), &seq, sizeof(seq));
+                const uint64_t sendNs = ibmw::common::util::MonotonicNs();
+                std::memcpy(msg.data.data(), &sendNs, sizeof(sendNs));
+                std::memcpy(msg.data.data() + sizeof(sendNs), &seq, sizeof(seq));
                 ibmw::ros2::transport::Send(sender_, kType, msg);
                 next += period;
                 std::this_thread::sleep_until(next);
@@ -216,17 +216,17 @@ private:
             return false;
         }
 
-        const std::string dds_topic = ibmw::extensions::dds_extension::ROS2TypeHelper::ConvertToDdsTopicName(
+        const std::string ddsTopic = ibmw::extensions::dds_extension::ROS2TypeHelper::ConvertToDdsTopicName(
             g_options.topic, driver_->GetOptions().ros2_topic_prefix);
         const auto deadline = clock::now() + kMatchTimeout;
-        bool query_succeeded = false;
-        int matched_count = -1;
+        bool querySucceeded = false;
+        int matchedCount = -1;
         while (running_ && clock::now() <= deadline) {
-            matched_count = driver_->GetPublicationMatchedCount(dds_topic);
-            if (matched_count >= 0) {
-                query_succeeded = true;
+            matchedCount = driver_->GetPublicationMatchedCount(ddsTopic);
+            if (matchedCount >= 0) {
+                querySucceeded = true;
             }
-            if (matched_count > 0) {
+            if (matchedCount > 0) {
                 return true;
             }
             std::this_thread::sleep_for(kMatchPoll);
@@ -234,11 +234,11 @@ private:
 
         if (!running_) {
             std::cerr << "B publisher subscriber match wait cancelled\n";
-        } else if (!query_succeeded) {
-            std::cerr << "B publisher DDS match query failed for 10 seconds: " << dds_topic << '\n';
+        } else if (!querySucceeded) {
+            std::cerr << "B publisher DDS match query failed for 10 seconds: " << ddsTopic << '\n';
         } else {
-            std::cerr << "B publisher timed out after 10 seconds waiting for subscriber: " << dds_topic
-                      << " current_count=" << matched_count << '\n';
+            std::cerr << "B publisher timed out after 10 seconds waiting for subscriber: " << ddsTopic
+                      << " current_count=" << matchedCount << '\n';
         }
         return false;
     }
@@ -259,12 +259,12 @@ public:
         if (!g_options.jsonl.empty()) {
             const char* run = std::getenv("MW_PERF_RUN_ID");
             const char* schema = std::getenv("MW_PERF_ARTIFACT_SCHEMA_VERSION");
-            const char* producer_pid_env = std::getenv("MW_PERF_PRODUCER_PID");
-            const char* producer_start_ticks_env = std::getenv("MW_PERF_PRODUCER_START_TIME_TICKS");
+            const char* producerPidEnv = std::getenv("MW_PERF_PRODUCER_PID");
+            const char* producerStartTicksEnv = std::getenv("MW_PERF_PRODUCER_START_TIME_TICKS");
             run_id_ = run ? run : "";
             artifact_ready_ = !run_id_.empty() && schema && std::string(schema) == ibmw::abc::kLatencySchema &&
-                              PositiveUint64(producer_pid_env, &producer_pid_) &&
-                              PositiveUint64(producer_start_ticks_env, &producer_start_ticks_);
+                              PositiveUint64(producerPidEnv, &producer_pid_) &&
+                              PositiveUint64(producerStartTicksEnv, &producer_start_ticks_);
             jsonl_.open(g_options.jsonl, std::ios::out | std::ios::trunc);
             artifact_ready_ = artifact_ready_ && static_cast<bool>(jsonl_);
             if (!artifact_ready_) {
@@ -286,28 +286,28 @@ public:
                     ++invalid_payload_;
                     return;
                 }
-                bool zero_filler = true;
-                bool magic_filler = true;
+                bool zeroFiller = true;
+                bool magicFiller = true;
                 for (size_t i = 16; i < msg->data.size(); ++i) {
-                    zero_filler = zero_filler && msg->data[i] == 0;
-                    magic_filler = magic_filler && msg->data[i] == kFillerMagic;
+                    zeroFiller = zeroFiller && msg->data[i] == 0;
+                    magicFiller = magicFiller && msg->data[i] == kFillerMagic;
                 }
-                if (!zero_filler && !magic_filler) {
+                if (!zeroFiller && !magicFiller) {
                     std::lock_guard<std::mutex> lock(mu_);
                     ++invalid_payload_;
                     return;
                 }
-                uint64_t send_ns = 0;
+                uint64_t sendNs = 0;
                 uint64_t seq = 0;
-                std::memcpy(&send_ns, msg->data.data(), sizeof(send_ns));
-                std::memcpy(&seq, msg->data.data() + sizeof(send_ns), sizeof(seq));
+                std::memcpy(&sendNs, msg->data.data(), sizeof(sendNs));
+                std::memcpy(&seq, msg->data.data() + sizeof(sendNs), sizeof(seq));
                 if (seq < g_options.warmup || seq >= static_cast<uint64_t>(g_options.warmup) + g_options.count) {
                     return;
                 }
                 const auto now = ibmw::common::util::MonotonicNs();
                 std::lock_guard<std::mutex> lock(mu_);
                 ++received_;
-                if (send_ns == 0 || send_ns > now) {
+                if (sendNs == 0 || sendNs > now) {
                     ++invalid_timestamp_;
                     return;
                 }
@@ -323,8 +323,8 @@ public:
                 }
                 seen_[index] = true;
                 ++unique_;
-                stats_.Add(now - send_ns);
-                latency_records_[index] = {seq, send_ns, now, msg->data.size()};
+                stats_.Add(now - sendNs);
+                latency_records_[index] = {seq, sendNs, now, msg->data.size()};
                 if (unique_ == g_options.count && g_engine) {
                     g_engine->Shutdown();
                 }
@@ -424,10 +424,10 @@ private:
 
 void SignalHandler(int sig)
 {
-    const int saved_errno = errno;
+    const int savedErrno = errno;
     const unsigned char byte = static_cast<unsigned char>(sig);
     [[maybe_unused]] auto ret = write(g_signal_pipe[1], &byte, 1);
-    errno = saved_errno;
+    errno = savedErrno;
 }
 
 bool InstallSignalHandlers()
@@ -476,7 +476,7 @@ int main(int argc, char** argv)
         if (g_options.role == "sub" && !subscriber.ArtifactReady()) {
             return 1;
         }
-        ScopedSignalCore signal_core(&engine);
+        ScopedSignalCore signalCore(&engine);
         if (g_options.role == "pub") {
             engine.GetModuleBus().RegisterModule(publisher.NativeHandle());
         } else {

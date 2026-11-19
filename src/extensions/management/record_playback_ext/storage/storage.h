@@ -81,14 +81,14 @@ public:
 
     virtual void Open(const StorageOptions& options) = 0;
     virtual StorageSchemaId RegisterSchema(const ibmw::util::SchemaDescriptor& schema) = 0;
-    virtual StorageChannelId RegisterChannel(const StorageChannelDescriptor& channel, StorageSchemaId schema_id) = 0;
-    virtual void Write(StorageChannelId channel_id, const ibmw::transport::SerializedMessage& message) = 0;
+    virtual StorageChannelId RegisterChannel(const StorageChannelDescriptor& channel, StorageSchemaId schemaId) = 0;
+    virtual void Write(StorageChannelId channelId, const ibmw::transport::SerializedMessage& message) = 0;
     virtual void Flush() = 0;
-    virtual void SetMessageStatistics(uint64_t dropped_message_count, uint64_t duplicate_message_count) = 0;
-    virtual void SetCloseStatus(bool clean, std::string error_message)
+    virtual void SetMessageStatistics(uint64_t droppedMessageCount, uint64_t duplicateMessageCount) = 0;
+    virtual void SetCloseStatus(bool clean, std::string errorMessage)
     {
         static_cast<void>(clean);
-        static_cast<void>(error_message);
+        static_cast<void>(errorMessage);
     }
     virtual void Close() = 0;
 

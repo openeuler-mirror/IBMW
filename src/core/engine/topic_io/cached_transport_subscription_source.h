@@ -62,11 +62,11 @@ public:
         Delivery* deliveries = nullptr;
     };
 
-    std::shared_ptr<SubscriptionState> Attach(std::string driver_name, std::string module_name,
+    std::shared_ptr<SubscriptionState> Attach(std::string driverName, std::string moduleName,
                                               ibmw::runtime::core::transport::TransportDriver& driver,
                                               const TopicAdvertisement& advertisement,
-                                              ibmw::util::TypeSupportRef type_support,
-                                              const ibmw::transport::QosDescriptor& requested_qos,
+                                              ibmw::util::TypeSupportRef typeSupport,
+                                              const ibmw::transport::QosDescriptor& requestedQos,
                                               ibmw::transport::SerializedMessageCallback callback);
 
 private:
@@ -79,11 +79,11 @@ private:
 
 class CachedTransportSubscriptionSource final : public SerializedMessageSource {
 public:
-    CachedTransportSubscriptionSource(std::string driver_name, std::string module_name,
+    CachedTransportSubscriptionSource(std::string driverName, std::string moduleName,
                                       ibmw::runtime::core::transport::TransportDriver& driver,
-                                      TopicAdvertisement advertisement, ibmw::util::TypeSupportRef type_support,
+                                      TopicAdvertisement advertisement, ibmw::util::TypeSupportRef typeSupport,
                                       CachedTransportSubscriptionRegistry& registry,
-                                      ibmw::transport::QosDescriptor requested_qos = {});
+                                      ibmw::transport::QosDescriptor requestedQos = {});
     ~CachedTransportSubscriptionSource() override;
 
     void Start(ibmw::transport::SerializedMessageCallback callback) override;

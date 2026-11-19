@@ -108,8 +108,8 @@ std::optional<RuntimeRegistration> ReadRegistrationFile(const std::filesystem::p
 
 bool IsLiveRegistration(const RuntimeRegistration& registration)
 {
-    const auto start_time = ReadProcessStartTimeTicks(registration.pid);
-    return start_time && *start_time == registration.process_start_time_ticks;
+    const auto startTime = ReadProcessStartTimeTicks(registration.pid);
+    return startTime && *startTime == registration.process_start_time_ticks;
 }
 
 bool IsListeningSocket(const std::filesystem::path& path)
@@ -201,9 +201,9 @@ void RuntimeGraphAgent::Initialize()
         const auto root = OpenRuntimeDirectory(options_.registry_path.parent_path(), true);
         const auto directory = OpenRuntimeDirectory(options_.registry_path, true);
         registration.pid = static_cast<int64_t>(::getpid());
-        const auto process_start_time = ReadProcessStartTimeTicks(registration.pid);
-        MW_ASSERT(process_start_time.has_value(), "Cannot determine Runtime process start time.");
-        registration.process_start_time_ticks = *process_start_time;
+        const auto processStartTime = ReadProcessStartTimeTicks(registration.pid);
+        MW_ASSERT(processStartTime.has_value(), "Cannot determine Runtime process start time.");
+        registration.process_start_time_ticks = *processStartTime;
         registration.control_socket = (options_.registry_path / (registration.runtime_id + ".sock")).string();
         registration_path_ = options_.registry_path / (registration.runtime_id + ".json");
         for (auto& topic : registration.topics) {
@@ -211,7 +211,7 @@ void RuntimeGraphAgent::Initialize()
             topic.control_socket = registration.control_socket;
         }
 
-        RuntimeIdLock runtime_lock(options_.registry_path / (registration.runtime_id + ".lock"));
+        RuntimeIdLock runtimeLock(options_.registry_path / (registration.runtime_id + ".lock"));
         const auto existing = ReadRegistrationFile(registration_path_);
         MW_ASSERT(!existing || !IsLiveRegistration(*existing), "Runtime ID '{}' is already used by PID {}.",
                   registration.runtime_id, existing ? existing->pid : 0);
@@ -230,8 +230,8 @@ void RuntimeGraphAgent::Initialize()
                                      std::filesystem::perm_options::replace);
         // Idle control traffic must not time out accept() and stop the service.
         // Apply request I/O deadlines only to accepted sockets in Serve().
-        constexpr int LISTEN_BACKLOG = 16;
-        MW_ASSERT(::listen(fd, LISTEN_BACKLOG) == 0, "Failed to listen on Runtime Agent socket.");
+        constexpr int listenBacklog = 16;
+        MW_ASSERT(::listen(fd, listenBacklog) == 0, "Failed to listen on Runtime Agent socket.");
         WriteRuntimeRegistration(registration, registration_path_);
     } catch (...) {
         const int fd = server_fd_.exchange(-1);
@@ -280,7 +280,7 @@ void RuntimeGraphAgent::Shutdown()
         // Shutdown() runs from the destructor: a leftover registration is only
         // stale (discovery drops it once this process is gone), not an error.
         try {
-            RuntimeIdLock runtime_lock(options_.registry_path / (options_.registration.runtime_id + ".lock"));
+            RuntimeIdLock runtimeLock(options_.registry_path / (options_.registration.runtime_id + ".lock"));
             const auto existing = ReadRegistrationFile(registration_path_);
             if (!existing || SameRegistrationOwner(*existing, options_.registration)) {
                 std::error_code error;
@@ -345,35 +345,35 @@ void RuntimeGraphAgent::ReportDroppedClient(std::string_view reason)
            dropped_clients_);
 }
 
-void RuntimeGraphAgent::HandleClient(int client_fd)
+void RuntimeGraphAgent::HandleClient(int clientFd)
 {
     nlohmann::json response;
     try {
-        constexpr size_t RECV_BUFFER_SIZE = 4096;
-        std::string request_data;
-        std::array<char, RECV_BUFFER_SIZE> buffer{};
+        constexpr size_t recvBufferSize = 4096;
+        std::string requestData;
+        std::array<char, recvBufferSize> buffer{};
         const auto deadline = std::chrono::steady_clock::now() + kRuntimeRequestTimeout;
         bool complete = false;
-        while (!complete && request_data.size() < kRuntimeMaxControlMessage) {
-            const ssize_t received = ::recv(client_fd, buffer.data(), buffer.size(), 0);
+        while (!complete && requestData.size() < kRuntimeMaxControlMessage) {
+            const ssize_t received = ::recv(clientFd, buffer.data(), buffer.size(), 0);
             if (received < 0 && errno == EINTR) {
                 continue;
             }
             MW_ASSERT(received >= 0, "Runtime Agent request timed out.");
             MW_ASSERT(received > 0, "Runtime Agent request ended without a newline.");
             complete = std::memchr(buffer.data(), '\n', static_cast<size_t>(received)) != nullptr;
-            request_data.append(buffer.data(), static_cast<size_t>(received));
+            requestData.append(buffer.data(), static_cast<size_t>(received));
             MW_ASSERT(complete || std::chrono::steady_clock::now() < deadline, "Runtime Agent request timed out.");
         }
-        MW_ASSERT(complete && request_data.size() < kRuntimeMaxControlMessage, "Invalid Runtime Agent request size.");
-        response = HandleRequest(nlohmann::json::parse(request_data));
+        MW_ASSERT(complete && requestData.size() < kRuntimeMaxControlMessage, "Invalid Runtime Agent request size.");
+        response = HandleRequest(nlohmann::json::parse(requestData));
     } catch (const std::exception& error) {
         response = nlohmann::json{
             {"protocol_version", kRuntimeProtocolVersion}, {"id", nullptr}, {"ok", false}, {"error", error.what()}};
     }
-    const std::string response_data = response.dump() + "\n";
-    MW_ASSERT(response_data.size() < kRuntimeMaxControlMessage, "Runtime Agent response is too large.");
-    SendAll(client_fd, response_data);
+    const std::string responseData = response.dump() + "\n";
+    MW_ASSERT(responseData.size() < kRuntimeMaxControlMessage, "Runtime Agent response is too large.");
+    SendAll(clientFd, responseData);
 }
 
 nlohmann::json RuntimeGraphAgent::HandleRequest(const nlohmann::json& request)
@@ -406,8 +406,8 @@ nlohmann::json RuntimeGraphAgent::HandleRequest(const nlohmann::json& request)
         result = nlohmann::json{{"session_id", session.session_id}, {"stream_socket", session.stream_socket}};
     } else if (method == "StopTap") {
         MW_ASSERT(stop_tap_handler_, "Runtime does not support StopTap.");
-        const std::string session_id = params.at("session_id").get<std::string>();
-        result = nlohmann::json{{"stopped", stop_tap_handler_(session_id)}};
+        const std::string sessionId = params.at("session_id").get<std::string>();
+        result = nlohmann::json{{"stopped", stop_tap_handler_(sessionId)}};
     } else if (method == "StartPlayback") {
         MW_ASSERT(start_playback_handler_, "Runtime does not support StartPlayback.");
         const auto session = start_playback_handler_(FindTopic(params));
@@ -416,8 +416,8 @@ nlohmann::json RuntimeGraphAgent::HandleRequest(const nlohmann::json& request)
         result = nlohmann::json{{"session_id", session.session_id}, {"stream_socket", session.stream_socket}};
     } else if (method == "StopPlayback") {
         MW_ASSERT(stop_playback_handler_, "Runtime does not support StopPlayback.");
-        const std::string session_id = params.at("session_id").get<std::string>();
-        result = nlohmann::json{{"stopped", stop_playback_handler_(session_id)}};
+        const std::string sessionId = params.at("session_id").get<std::string>();
+        result = nlohmann::json{{"stopped", stop_playback_handler_(sessionId)}};
     } else {
         MW_ASSERT(false, "Unknown Runtime Agent method '{}'.", method);
     }
@@ -427,14 +427,14 @@ nlohmann::json RuntimeGraphAgent::HandleRequest(const nlohmann::json& request)
 
 TopicAdvertisement RuntimeGraphAgent::FindTopic(const nlohmann::json& params) const
 {
-    const std::string topic_name = params.at("topic").get<std::string>();
-    const std::string publisher_id = params.value("publisher_id", "");
+    const std::string topicName = params.at("topic").get<std::string>();
+    const std::string publisherId = params.value("publisher_id", "");
     for (const auto& topic : options_.registration.topics) {
-        if (topic.topic.topic == topic_name && (publisher_id.empty() || topic.publisher_id == publisher_id)) {
+        if (topic.topic.topic == topicName && (publisherId.empty() || topic.publisher_id == publisherId)) {
             return topic;
         }
     }
-    MW_ASSERT(false, "Topic '{}' is not advertised by this Runtime.", topic_name);
+    MW_ASSERT(false, "Topic '{}' is not advertised by this Runtime.", topicName);
     return {};
 }
 

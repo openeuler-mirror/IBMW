@@ -28,8 +28,8 @@ namespace {
 
 class TemporaryXmlProfile {
 public:
-    explicit TemporaryXmlProfile(std::string profile_name)
-        : path_(std::filesystem::temp_directory_path() / ("ibmw_dds_profile_" + profile_name + ".xml"))
+    explicit TemporaryXmlProfile(std::string profileName)
+        : path_(std::filesystem::temp_directory_path() / ("ibmw_dds_profile_" + profileName + ".xml"))
     {}
 
     ~TemporaryXmlProfile()
@@ -41,7 +41,7 @@ public:
     TemporaryXmlProfile(const TemporaryXmlProfile&) = delete;
     TemporaryXmlProfile& operator=(const TemporaryXmlProfile&) = delete;
 
-    void Write(const std::string& profile_name, const std::string& participant_name, bool with_locators = false) const
+    void Write(const std::string& profileName, const std::string& participantName, bool withLocators = false) const
     {
         std::ofstream output(path_);
         ASSERT_TRUE(output.is_open());
@@ -51,22 +51,22 @@ public:
     <transport_descriptors>
       <transport_descriptor>
         <transport_id>)xml"
-               << profile_name << R"xml(_shm</transport_id>
+               << profileName << R"xml(_shm</transport_id>
         <type>SHM</type>
       </transport_descriptor>
       <transport_descriptor>
         <transport_id>)xml"
-               << profile_name << R"xml(_udp</transport_id>
+               << profileName << R"xml(_udp</transport_id>
         <type>UDPv4</type>
       </transport_descriptor>
     </transport_descriptors>
     <participant profile_name=")xml"
-               << profile_name << R"xml(" is_default_profile="false">
+               << profileName << R"xml(" is_default_profile="false">
       <rtps>
         <name>)xml"
-               << participant_name << R"xml(</name>
+               << participantName << R"xml(</name>
 )xml";
-        if (with_locators) {
+        if (withLocators) {
             output << R"xml(        <defaultUnicastLocatorList>
           <locator>
             <udpv4>
@@ -114,9 +114,9 @@ public:
         output << R"xml(        <useBuiltinTransports>false</useBuiltinTransports>
         <userTransports>
           <transport_id>)xml"
-               << profile_name << R"xml(_shm</transport_id>
+               << profileName << R"xml(_shm</transport_id>
           <transport_id>)xml"
-               << profile_name << R"xml(_udp</transport_id>
+               << profileName << R"xml(_udp</transport_id>
         </userTransports>
       </rtps>
     </participant>
@@ -135,54 +135,54 @@ private:
 
 uint32_t UniqueDomain()
 {
-    static std::atomic_uint32_t next_domain{180};
-    return next_domain.fetch_add(1);
+    static std::atomic_uint32_t nextDomain{180};
+    return nextDomain.fetch_add(1);
 }
 
 std::string UniqueName(const char* suffix)
 {
-    static std::atomic_uint32_t next_name{0};
-    return std::string("ibmw_dds_xml_") + suffix + "_" + std::to_string(next_name.fetch_add(1));
+    static std::atomic_uint32_t nextName{0};
+    return std::string("ibmw_dds_xml_") + suffix + "_" + std::to_string(nextName.fetch_add(1));
 }
 
-DdsBusXmlProfileConfig XmlConfig(const TemporaryXmlProfile& xml, const std::string& profile_name)
+DdsBusXmlProfileConfig XmlConfig(const TemporaryXmlProfile& xml, const std::string& profileName)
 {
-    return {xml.path(), profile_name};
+    return {xml.path(), profileName};
 }
 
 TEST(DdsXmlProfileTest, InitializeRejectsFileWithoutProfileName)
 {
-    DdsBusXmlProfileConfig xml_config;
-    xml_config.file = "/tmp/ibmw_dds_missing_profile.xml";
-    DdsBus bus(UniqueDomain(), UniqueName("file_only"), {}, xml_config);
+    DdsBusXmlProfileConfig xmlConfig;
+    xmlConfig.file = "/tmp/ibmw_dds_missing_profile.xml";
+    DdsBus bus(UniqueDomain(), UniqueName("file_only"), {}, xmlConfig);
 
     EXPECT_THROW(bus.Initialize(), std::runtime_error);
 }
 
 TEST(DdsXmlProfileTest, InitializeRejectsProfileNameWithoutFile)
 {
-    DdsBusXmlProfileConfig xml_config;
-    xml_config.participant_profile = UniqueName("name_only");
-    DdsBus bus(UniqueDomain(), UniqueName("name_only_bus"), {}, xml_config);
+    DdsBusXmlProfileConfig xmlConfig;
+    xmlConfig.participant_profile = UniqueName("name_only");
+    DdsBus bus(UniqueDomain(), UniqueName("name_only_bus"), {}, xmlConfig);
 
     EXPECT_THROW(bus.Initialize(), std::runtime_error);
 }
 
 TEST(DdsXmlProfileTest, InitializeRejectsMissingXmlFile)
 {
-    DdsBusXmlProfileConfig xml_config;
-    xml_config.file = (std::filesystem::temp_directory_path() / UniqueName("missing") / "profile.xml").string();
-    xml_config.participant_profile = UniqueName("missing_profile");
-    DdsBus bus(UniqueDomain(), UniqueName("missing_bus"), {}, xml_config);
+    DdsBusXmlProfileConfig xmlConfig;
+    xmlConfig.file = (std::filesystem::temp_directory_path() / UniqueName("missing") / "profile.xml").string();
+    xmlConfig.participant_profile = UniqueName("missing_profile");
+    DdsBus bus(UniqueDomain(), UniqueName("missing_bus"), {}, xmlConfig);
 
     EXPECT_THROW(bus.Initialize(), std::runtime_error);
 }
 
 TEST(DdsXmlProfileTest, InitializeRejectsUnknownProfileName)
 {
-    const std::string profile_name = UniqueName("known");
-    TemporaryXmlProfile xml(profile_name);
-    xml.Write(profile_name, "xml_participant_name");
+    const std::string profileName = UniqueName("known");
+    TemporaryXmlProfile xml(profileName);
+    xml.Write(profileName, "xml_participant_name");
 
     DdsBus bus(UniqueDomain(), UniqueName("unknown_bus"), {}, XmlConfig(xml, UniqueName("unknown_profile")));
 
@@ -191,30 +191,30 @@ TEST(DdsXmlProfileTest, InitializeRejectsUnknownProfileName)
 
 TEST(DdsXmlProfileTest, InitializeUsesMixedXmlProfileAndOverridesParticipantName)
 {
-    const std::string profile_name = UniqueName("mixed");
-    const std::string participant_name = UniqueName("participant");
-    TemporaryXmlProfile xml(profile_name);
-    xml.Write(profile_name, "name_from_xml");
-    DdsBus bus(UniqueDomain(), participant_name, {}, XmlConfig(xml, profile_name));
+    const std::string profileName = UniqueName("mixed");
+    const std::string participantName = UniqueName("participant");
+    TemporaryXmlProfile xml(profileName);
+    xml.Write(profileName, "name_from_xml");
+    DdsBus bus(UniqueDomain(), participantName, {}, XmlConfig(xml, profileName));
 
     ASSERT_NO_THROW(bus.Initialize());
     ASSERT_NE(bus.GetParticipant(), nullptr);
 
     eprosima::fastdds::dds::DomainParticipantQos qos;
     bus.GetParticipant()->get_qos(qos);
-    EXPECT_EQ(qos.name(), participant_name);
+    EXPECT_EQ(qos.name(), participantName);
     EXPECT_FALSE(qos.transport().use_builtin_transports);
     EXPECT_EQ(qos.transport().user_transports.size(), 2u);
 }
 
 TEST(DdsXmlProfileTest, ShmOnlyPolicyOverridesXmlTransports)
 {
-    const std::string profile_name = UniqueName("policy");
-    TemporaryXmlProfile xml(profile_name);
-    xml.Write(profile_name, "name_from_xml", true);
+    const std::string profileName = UniqueName("policy");
+    TemporaryXmlProfile xml(profileName);
+    xml.Write(profileName, "name_from_xml", true);
     DdsBusTransportConfig config;
     config.policy = DdsBusTransportPolicy::kShmOnly;
-    DdsBus bus(UniqueDomain(), UniqueName("policy_bus"), config, XmlConfig(xml, profile_name));
+    DdsBus bus(UniqueDomain(), UniqueName("policy_bus"), config, XmlConfig(xml, profileName));
 
     ASSERT_NO_THROW(bus.Initialize());
     ASSERT_NE(bus.GetParticipant(), nullptr);

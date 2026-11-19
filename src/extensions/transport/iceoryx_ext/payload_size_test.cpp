@@ -27,10 +27,10 @@ namespace {
 
 constexpr size_t TEST_PAYLOAD_SIZE = 8;
 
-std::array<char, TEST_PAYLOAD_SIZE> PayloadWithEncodedSize(uint32_t encoded_size)
+std::array<char, TEST_PAYLOAD_SIZE> PayloadWithEncodedSize(uint32_t encodedSize)
 {
     std::array<char, TEST_PAYLOAD_SIZE> payload{};
-    common::util::SetBufFromUint32(payload.data(), encoded_size);
+    common::util::SetBufFromUint32(payload.data(), encodedSize);
     return payload;
 }
 
@@ -42,15 +42,15 @@ TEST(IceoryxPayloadSize, RejectsNullPayload)
 TEST(IceoryxPayloadSize, RejectsPayloadsShorterThanSizePrefix)
 {
     const std::array<char, 4> payload{};
-    for (size_t payload_size = 0; payload_size < sizeof(uint32_t); ++payload_size) {
-        EXPECT_FALSE(ValidateEncodedPayloadSize(payload.data(), payload_size));
+    for (size_t payloadSize = 0; payloadSize < sizeof(uint32_t); ++payloadSize) {
+        EXPECT_FALSE(ValidateEncodedPayloadSize(payload.data(), payloadSize));
     }
 }
 
 TEST(IceoryxPayloadSize, RejectsEncodedSizeShorterThanSizePrefix)
 {
-    for (const uint32_t encoded_size : {0u, 3u}) {
-        const auto payload = PayloadWithEncodedSize(encoded_size);
+    for (const uint32_t encodedSize : {0u, 3u}) {
+        const auto payload = PayloadWithEncodedSize(encodedSize);
         EXPECT_FALSE(ValidateEncodedPayloadSize(payload.data(), payload.size()));
     }
 }

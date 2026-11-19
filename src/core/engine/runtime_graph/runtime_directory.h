@@ -83,10 +83,10 @@ inline RuntimeFileDescriptor OpenRuntimeDirectory(const std::filesystem::path& p
         MW_ASSERT(child.Get() >= 0, "Cannot safely open runtime directory '{}'.", path.string());
         struct stat status {};
         MW_ASSERT(::fstat(child.Get(), &status) == 0, "Cannot inspect runtime directory.");
-        const bool trusted_owner = status.st_uid == ::geteuid() || status.st_uid == 0;
-        const bool protected_ancestor =
+        const bool trustedOwner = status.st_uid == ::geteuid() || status.st_uid == 0;
+        const bool protectedAncestor =
             (status.st_mode & 022) == 0 || (status.st_uid == 0 && (status.st_mode & S_ISVTX) != 0);
-        MW_ASSERT(trusted_owner && protected_ancestor, "Untrusted runtime directory ancestor '{}'.", path.string());
+        MW_ASSERT(trustedOwner && protectedAncestor, "Untrusted runtime directory ancestor '{}'.", path.string());
         directory = std::move(child);
     }
     struct stat status {};
@@ -98,7 +98,7 @@ inline RuntimeFileDescriptor OpenRuntimeDirectory(const std::filesystem::path& p
 
 // Reads the whole file when it holds fewer than max_size bytes. The bound is
 // on the bytes read, not on st_size, which may change or be 0 (procfs).
-inline std::optional<std::string> ReadRuntimeFileBelow(int fd, size_t max_size)
+inline std::optional<std::string> ReadRuntimeFileBelow(int fd, size_t maxSize)
 {
     std::string data;
     char buffer[8 * 1024]; // also safe on small (musl 128 KiB) thread stacks
@@ -114,7 +114,7 @@ inline std::optional<std::string> ReadRuntimeFileBelow(int fd, size_t max_size)
             return data;
         }
         data.append(buffer, static_cast<size_t>(received));
-        if (data.size() >= max_size) {
+        if (data.size() >= maxSize) {
             return std::nullopt;
         }
     }

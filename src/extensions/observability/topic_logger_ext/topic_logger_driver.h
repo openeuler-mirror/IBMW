@@ -46,20 +46,19 @@ public:
 
     std::string_view Type() const noexcept override { return "topic_logger"; }
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override {}
     void Shutdown() override { run_flag_.store(false); }
 
-    void RegisterGetExecutorFunc(
-        const std::function<ibmw::executor::ExecutorHandle(std::string_view)>& get_executor_func)
+    void RegisterGetExecutorFunc(const std::function<ibmw::executor::ExecutorHandle(std::string_view)>& getExecutorFunc)
     {
-        get_executor_func_ = get_executor_func;
+        get_executor_func_ = getExecutorFunc;
     }
 
     void RegisterGetSenderRefFunc(
-        const std::function<ibmw::transport::SenderRef(std::string_view)>& get_publisher_ref_func)
+        const std::function<ibmw::transport::SenderRef(std::string_view)>& getPublisherRefFunc)
     {
-        get_publisher_ref_func_ = get_publisher_ref_func;
+        get_publisher_ref_func_ = getPublisherRefFunc;
     }
 
     void RegisterLogPublisher();
@@ -86,10 +85,10 @@ public:
 
     bool AllowDuplicates() const noexcept override { return true; }
 
-    void Log(const runtime::core::logger::LogDataWrapper& log_data_wrapper) noexcept override;
+    void Log(const runtime::core::logger::LogDataWrapper& logDataWrapper) noexcept override;
 
 private:
-    bool CheckLog(const runtime::core::logger::LogDataWrapper& log_data_wrapper);
+    bool CheckLog(const runtime::core::logger::LogDataWrapper& logDataWrapper);
 
 private:
     Options options_;

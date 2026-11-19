@@ -28,9 +28,9 @@ class ClientSession : public Session {
 public:
     int InitSession(Http2Settings settings) override;
 
-    int SubmitRequest(const RequestPtr& request_ptr) override;
+    int SubmitRequest(const RequestPtr& requestPtr) override;
 
-    void OnFullResponse(const ResponsePtr& response_ptr);
+    void OnFullResponse(const ResponsePtr& responsePtr);
     [[nodiscard]] std::forward_list<ResponsePtr> GetFullResponseList();
 
     bool ResponseListEmpty() const { return full_response_list_.empty(); }

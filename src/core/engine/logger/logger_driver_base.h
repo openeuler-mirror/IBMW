@@ -58,7 +58,7 @@ public:
     // Implementations assign their effective options back to options_node.
     // YAML::Node shares storage with the caller's tree, so this fills in the
     // config that --dump_cfg writes out; it is not a dead store.
-    virtual void Initialize(YAML::Node options_node) = 0;
+    virtual void Initialize(YAML::Node optionsNode) = 0;
     virtual void Start() = 0;
     virtual void Shutdown() = 0;
 
@@ -102,9 +102,9 @@ public:
      * 1. This method will only be called after 'Initialize' and before 'Shutdown'.
      * 2. Driver can define the actual behavior.
      *
-     * @param log_data_wrapper Log data
+     * @param logDataWrapper Log data
      */
-    virtual void Log(const LogDataWrapper& log_data_wrapper) noexcept = 0;
+    virtual void Log(const LogDataWrapper& logDataWrapper) noexcept = 0;
 };
 
 } // namespace ibmw::runtime::core::logger

@@ -57,10 +57,10 @@ private:
 
 void SignalHandler(int sig)
 {
-    const int saved_errno = errno;
+    const int savedErrno = errno;
     const unsigned char byte = static_cast<unsigned char>(sig);
     [[maybe_unused]] auto ret = write(g_signal_pipe[1], &byte, 1);
-    errno = saved_errno;
+    errno = savedErrno;
 }
 
 bool InstallSignalHandlers()
@@ -104,10 +104,10 @@ int main(int argc, char** argv)
 
     try {
         Engine core;
-        ScopedSignalCore signal_core(&core);
+        ScopedSignalCore signalCore(&core);
 
-        ConfigTestModule config_test;
-        core.GetModuleBus().RegisterModule(config_test.NativeHandle());
+        ConfigTestModule configTest;
+        core.GetModuleBus().RegisterModule(configTest.NativeHandle());
 
         Engine::Options options;
         if (argc > 1) {
@@ -128,7 +128,7 @@ int main(int argc, char** argv)
             }
         }
         if (driver) {
-            config_test.SetDdsDriver(driver);
+            configTest.SetDdsDriver(driver);
             std::cout << "DDS Driver found\n";
         } else {
             std::cerr << "DDS Driver not found - tests will fail\n";

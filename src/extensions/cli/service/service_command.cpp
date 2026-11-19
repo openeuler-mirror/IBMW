@@ -41,19 +41,19 @@ int RunServiceCommand(int argc, const char* const* argv)
             arguments.emplace_back(argv[index]);
         }
         // Match topic's parent-level and subcommand-level hidden-name switches.
-        bool include_hidden = false;
+        bool includeHidden = false;
         while (arguments.size() > 1 && arguments[1] == "--include-hidden-services") {
-            include_hidden = true;
+            includeHidden = true;
             arguments.erase(arguments.begin() + 1);
         }
-        if (include_hidden && arguments.size() > 1 && service.HasSubcommand(arguments[1])) {
+        if (includeHidden && arguments.size() > 1 && service.HasSubcommand(arguments[1])) {
             arguments.insert(arguments.begin() + 2, "--include-hidden-services");
         }
-        std::vector<char*> mutable_argv;
+        std::vector<char*> mutableArgv;
         for (auto& argument : arguments) {
-            mutable_argv.push_back(argument.data());
+            mutableArgv.push_back(argument.data());
         }
-        return service.Run(static_cast<int>(mutable_argv.size()), mutable_argv.data());
+        return service.Run(static_cast<int>(mutableArgv.size()), mutableArgv.data());
     } catch (const std::exception& error) {
         std::cerr << "ibmw service: error: " << error.what() << '\n';
     } catch (...) {

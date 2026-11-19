@@ -27,12 +27,12 @@ namespace logger = ibmw::runtime::core::logger;
 class TestService : public LogControlServiceImpl {
 public:
     template <typename Rsp, typename Req>
-    Rsp Call(std::string_view name, const Req& request, uint32_t expected_status = 0)
+    Rsp Call(std::string_view name, const Req& request, uint32_t expectedStatus = 0)
     {
         Rsp response;
         unsigned completed = 0;
         ibmw::rpc::ServiceCallback callback([&](uint32_t status) {
-            EXPECT_EQ(status, expected_status);
+            EXPECT_EQ(status, expectedStatus);
             ++completed;
         });
         for (auto& method : service_func_wrapper_vec_) {
@@ -148,9 +148,9 @@ TEST(LogControlFailureTest, HandlerExceptionsCompleteTheRpcWithFailure)
 {
     TestService service;
     // Without a logging subsystem the call is answered with NOT_READY (EXT-014).
-    const auto not_ready =
+    const auto notReady =
         service.Call<protocol::GetModuleLogLevelRsp>("GetModuleLogLevel", protocol::GetModuleLogLevelReq{});
-    EXPECT_EQ(not_ready.msg, "NOT_READY");
+    EXPECT_EQ(notReady.msg, "NOT_READY");
     logger::LoggingSubsystem logging;
     service.SetLoggingSubsystem(&logging);
     // The subsystem rejects calls before Start; the RPC must still complete once.
@@ -195,7 +195,7 @@ void CheckResponseValidation(const char* payload)
 {
     const ibmw::util::TypeSupportRef type(GetLogControlTypeSupport<T>());
     const nlohmann::json valid = T{};
-    const bool has_payload = *payload != '\0';
+    const bool hasPayload = *payload != '\0';
     auto decode = [&](const nlohmann::json& wire, bool expected) {
         SCOPED_TRACE(wire.dump());
         const auto encoded = wire.dump();
@@ -237,7 +237,7 @@ void CheckResponseValidation(const char* payload)
     decode(invalid, false);
     auto failure = nlohmann::json{{"code", 2}, {"msg", "REMOTE_ERROR"}};
     decode(failure, true); // Error responses need not contain a success payload.
-    if (has_payload) {
+    if (hasPayload) {
         invalid = valid;
         invalid.erase(payload);
         decode(invalid, false);

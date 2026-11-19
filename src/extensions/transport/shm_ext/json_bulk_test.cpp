@@ -273,11 +273,11 @@ public:
     }
     void Start() { dispatcher_.Start(); }
 
-    bool HasSubscribers(const std::string& topic, const std::string& msg_type)
+    bool HasSubscribers(const std::string& topic, const std::string& msgType)
     {
         auto lease = bus_.TryAcquireOperation();
         auto* pub = bus_.GetPublisher(
-            lease, "/transport_zc_pod/" + common::util::UrlEncode(topic) + "/" + common::util::UrlEncode(msg_type));
+            lease, "/transport_zc_pod/" + common::util::UrlEncode(topic) + "/" + common::util::UrlEncode(msgType));
         return pub != nullptr && pub->HasSubscribers();
     }
 
@@ -347,10 +347,10 @@ TEST(JsonBulkShmTest, InProcessDeliveryIsZeroCopy)
     EXPECT_EQ(rx.payloads[0], data);
     // Both sides use the shared memory itself: the subscriber maps the chunk
     // the publisher wrote (at another address), it gets no heap copy.
-    const auto written_mapping = MappingOf(written);
-    const auto read_mapping = MappingOf(rx.addresses[0]);
-    EXPECT_NE(written_mapping.find("memfd:"), std::string::npos) << written_mapping;
-    EXPECT_NE(read_mapping.find("memfd:"), std::string::npos) << read_mapping;
+    const auto writtenMapping = MappingOf(written);
+    const auto readMapping = MappingOf(rx.addresses[0]);
+    EXPECT_NE(writtenMapping.find("memfd:"), std::string::npos) << writtenMapping;
+    EXPECT_NE(readMapping.find("memfd:"), std::string::npos) << readMapping;
     EXPECT_EQ(stats->delivered.load(), 1u);
     EXPECT_EQ(stats->rejected.load(), 0u);
 }
@@ -406,11 +406,11 @@ TEST(JsonBulkShmTest, ForeignDefinitionIsCountedNotDelivered)
 // skipped otherwise. Publishes three clouds once a subscriber is seen.
 TEST(JsonBulkPeerRole, Publish)
 {
-    const char* topic_env = std::getenv(kPeerTopicEnv);
-    if (topic_env == nullptr) {
+    const char* topicEnv = std::getenv(kPeerTopicEnv);
+    if (topicEnv == nullptr) {
         GTEST_SKIP() << "peer role only";
     }
-    const std::string topic(topic_env);
+    const std::string topic(topicEnv);
     // The test environment of this process made its own root; join the parent's.
     const char* root = std::getenv(kPeerRootEnv);
     ASSERT_NE(root, nullptr);
@@ -443,16 +443,16 @@ TEST(JsonBulkShmTest, CrossProcessDelivery)
 
     // The child is this test binary in the peer role, told the shm root of this
     // process (set by the test environment), so both share one shm domain.
-    std::vector<std::string> env_strings;
+    std::vector<std::string> envStrings;
     for (char** e = environ; *e != nullptr; ++e) {
-        env_strings.emplace_back(*e);
+        envStrings.emplace_back(*e);
     }
-    env_strings.push_back(std::string(kPeerTopicEnv) + "=" + topic);
+    envStrings.push_back(std::string(kPeerTopicEnv) + "=" + topic);
     const char* root = std::getenv("IBMW_SHM_ROOT");
     ASSERT_NE(root, nullptr);
-    env_strings.push_back(std::string(kPeerRootEnv) + "=" + root);
+    envStrings.push_back(std::string(kPeerRootEnv) + "=" + root);
     std::vector<char*> envp;
-    for (auto& e : env_strings) {
+    for (auto& e : envStrings) {
         envp.push_back(e.data());
     }
     envp.push_back(nullptr);

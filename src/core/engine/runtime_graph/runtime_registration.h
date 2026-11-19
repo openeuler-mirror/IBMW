@@ -30,8 +30,8 @@ namespace ibmw::runtime::core::runtime_graph {
 
 using ibmw::extension::RuntimeRegistration;
 
-std::string GenerateRuntimeId(std::string_view requested_id, std::string_view executable_name);
-bool IsValidRuntimeId(std::string_view runtime_id) noexcept;
+std::string GenerateRuntimeId(std::string_view requestedId, std::string_view executableName);
+bool IsValidRuntimeId(std::string_view runtimeId) noexcept;
 nlohmann::json RuntimeRegistrationToJson(const RuntimeRegistration& registration);
 RuntimeRegistration RuntimeRegistrationFromJson(const nlohmann::json& value);
 std::optional<uint64_t> ReadProcessStartTimeTicks(int64_t pid);

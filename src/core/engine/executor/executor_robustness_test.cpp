@@ -118,11 +118,11 @@ TEST(ExecutorRobustness, TimerExecutorRunsTasksOnEveryLevelAtTheirTick)
     exe.Initialize("timer_levels", YAML::Load("{dt_us: 1000, wheel_size: [4, 4]}"));
     exe.Start();
 
-    const std::vector<int> offsets_ms = {5, 7, 9, 15, 16, 17, 21, 31, 33, 47, 64, 70, 150};
+    const std::vector<int> offsetsMs = {5, 7, 9, 15, 16, 17, 21, 31, 33, 47, 64, 70, 150};
     std::mutex mutex;
     std::vector<std::pair<int, std::chrono::nanoseconds>> runs; // (offset, run time - target)
     const auto base = exe.Now();
-    for (int offset : offsets_ms) {
+    for (int offset : offsetsMs) {
         const auto target = base + std::chrono::milliseconds(offset);
         exe.DispatchAt(target, ibmw::executor::Task([&, offset, target] {
                            std::lock_guard lock(mutex);
@@ -132,14 +132,14 @@ TEST(ExecutorRobustness, TimerExecutorRunsTasksOnEveryLevelAtTheirTick)
     for (int i = 0; i < 100; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
         std::lock_guard lock(mutex);
-        if (runs.size() == offsets_ms.size()) {
+        if (runs.size() == offsetsMs.size()) {
             break;
         }
     }
     exe.Shutdown();
-    ASSERT_EQ(runs.size(), offsets_ms.size());
+    ASSERT_EQ(runs.size(), offsetsMs.size());
     for (size_t i = 0; i < runs.size(); ++i) {
-        EXPECT_EQ(runs[i].first, offsets_ms[i]) << "out of order at " << i;
+        EXPECT_EQ(runs[i].first, offsetsMs[i]) << "out of order at " << i;
         EXPECT_GE(runs[i].second, std::chrono::nanoseconds(0)) << "offset " << runs[i].first << " ms ran early";
         EXPECT_LE(runs[i].second, std::chrono::milliseconds(2)) << "offset " << runs[i].first << " ms ran late";
     }
@@ -162,7 +162,7 @@ TEST(ExecutorRobustness, TimerExecutorPlacesTasksDispatchedAtAnyTick)
         std::mutex mutex;
         int done = 0;
         std::vector<std::chrono::nanoseconds> wrong; // lateness of tasks not run at their tick
-        auto dispatch_targets = [&] {
+        auto dispatchTargets = [&] {
             const auto now = exe.Now(); // runs on the timer thread: time stands still
             for (int k = 0; k < kTargets; ++k) {
                 const auto target = now + std::chrono::milliseconds(k);
@@ -181,7 +181,7 @@ TEST(ExecutorRobustness, TimerExecutorPlacesTasksDispatchedAtAnyTick)
                            const auto now = exe.Now();
                            for (int d = 0; d < kDispatchers; ++d) {
                                exe.DispatchAt(now + std::chrono::milliseconds(d),
-                                              ibmw::executor::Task(dispatch_targets));
+                                              ibmw::executor::Task(dispatchTargets));
                            }
                        }));
         for (int i = 0; i < 250; ++i) {
@@ -228,10 +228,10 @@ TEST(ExecutorRobustness, TimerExecutorDispatchOutsideRunningState)
     exe.SetLogger(MakeLogger());
     exe.RegisterGetExecutorFunc([](std::string_view) { return ibmw::executor::ExecutorHandle(); });
     exe.Initialize("timer_state", YAML::Load("{dt_us: 1000, wheel_size: [4, 4]}"));
-    std::atomic<int> before_start{0};
+    std::atomic<int> beforeStart{0};
     std::atomic<int> early{0};
-    std::atomic<int> after_shutdown{0};
-    exe.DispatchAt(std::chrono::system_clock::now(), ibmw::executor::Task([&] { ++before_start; }));
+    std::atomic<int> afterShutdown{0};
+    exe.DispatchAt(std::chrono::system_clock::now(), ibmw::executor::Task([&] { ++beforeStart; }));
     exe.Start();
     exe.DispatchAt(std::chrono::system_clock::time_point(std::chrono::seconds(1)),
                    ibmw::executor::Task([&] { ++early; }));
@@ -240,23 +240,23 @@ TEST(ExecutorRobustness, TimerExecutorDispatchOutsideRunningState)
     }
     exe.Shutdown();
     exe.DispatchAt(std::chrono::system_clock::now() + std::chrono::hours(1),
-                   ibmw::executor::Task([&] { ++after_shutdown; }));
-    EXPECT_EQ(before_start.load(), 0);
+                   ibmw::executor::Task([&] { ++afterShutdown; }));
+    EXPECT_EQ(beforeStart.load(), 0);
     EXPECT_EQ(early.load(), 1);
-    EXPECT_EQ(after_shutdown.load(), 0);
+    EXPECT_EQ(afterShutdown.load(), 0);
 }
 
 TEST(ExecutorRobustness, RotateFileLoggerDestructsAfterFailedSyncInitialize)
 {
     static const ibmw_executor_base_t kDummy{};
-    const auto log_dir = std::filesystem::temp_directory_path() / ("ibmw_logger_test_" + std::to_string(::getpid()));
+    const auto logDir = std::filesystem::temp_directory_path() / ("ibmw_logger_test_" + std::to_string(::getpid()));
     {
         logger::RotateFileLoggerDriver drv;
         drv.RegisterGetExecutorFunc([](std::string_view) { return ibmw::executor::ExecutorHandle(&kDummy); });
         // enable_sync without sync_executor_name fails before the log file is opened.
-        EXPECT_ANY_THROW(drv.Initialize(YAML::Load("{enable_sync: true, path: " + log_dir.string() + "}")));
+        EXPECT_ANY_THROW(drv.Initialize(YAML::Load("{enable_sync: true, path: " + logDir.string() + "}")));
     } // ~RotateFileLoggerDriver must not fclose(nullptr)
-    std::filesystem::remove_all(log_dir);
+    std::filesystem::remove_all(logDir);
 }
 
 // With 'shutdown_grace_ms: -1' Shutdown() drains everything queued behind a
@@ -288,9 +288,9 @@ TEST(ExecutorRobustness, ThreadPoolShutdownDoesNotWaitForFarTimers)
     exe.Initialize("pool_far_timer", YAML::Load("thread_num: 2"));
     exe.Start();
 
-    std::atomic_bool far_ran{false};
+    std::atomic_bool farRan{false};
     std::atomic_uint32_t ran{0};
-    exe.DispatchAt(exe.Now() + std::chrono::hours(1), ibmw::executor::Task([&] { far_ran = true; }));
+    exe.DispatchAt(exe.Now() + std::chrono::hours(1), ibmw::executor::Task([&] { farRan = true; }));
     for (int i = 0; i < 100; ++i) {
         exe.Dispatch(ibmw::executor::Task([&ran] { ++ran; }));
     }
@@ -299,7 +299,7 @@ TEST(ExecutorRobustness, ThreadPoolShutdownDoesNotWaitForFarTimers)
     exe.Shutdown();
     EXPECT_LT(std::chrono::steady_clock::now() - begin, std::chrono::seconds(5));
     EXPECT_EQ(ran.load(), 100u);
-    EXPECT_FALSE(far_ran.load());
+    EXPECT_FALSE(farRan.load());
 }
 
 // CORE-028: a handler throwing out of io_context::run() (Tasks themselves are

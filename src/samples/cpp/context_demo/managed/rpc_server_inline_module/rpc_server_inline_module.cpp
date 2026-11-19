@@ -30,25 +30,25 @@ bool RpcServerInlineModule::Setup(ibmw::Runtime core)
     ctx_ptr_ = std::make_shared<ibmw::context::Context>(core);
     ctx_ptr_->LetMe();
     try {
-        auto cfg_path = ctx_ptr_->GetConfigFilePath();
-        if (!cfg_path.empty()) {
-            YAML::Node cfg_node = YAML::LoadFile(std::string(cfg_path));
+        auto cfgPath = ctx_ptr_->GetConfigFilePath();
+        if (!cfgPath.empty()) {
+            YAML::Node cfgNode = YAML::LoadFile(std::string(cfgPath));
         }
 
-        auto server_handle = ctx_ptr_->CreateServer<ibmw::protocols::example::ExampleServiceCoServer>();
+        auto serverHandle = ctx_ptr_->CreateServer<ibmw::protocols::example::ExampleServiceCoServer>();
 
-        server_handle->GetBarData.ServeInline([this](ibmw::rpc::ContextRef ctx,
-                                                     const ibmw::protocols::example::GetBarDataReq& req,
-                                                     ibmw::protocols::example::GetBarDataRsp& rsp) {
+        serverHandle->GetBarData.ServeInline([this](ibmw::rpc::ContextRef ctx,
+                                                    const ibmw::protocols::example::GetBarDataReq& req,
+                                                    ibmw::protocols::example::GetBarDataRsp& rsp) {
             MW_INFO("RpcServerInlineModule handle GetBarData server inline service call. context: {}, req msg: {}",
                     ctx.ToString(), req.msg());
             rsp.msg("echo " + req.msg());
             return ibmw::rpc::Status();
         });
 
-        server_handle->GetFooData.ServeInline([this](ibmw::rpc::ContextRef ctx,
-                                                     const ibmw::protocols::example::GetFooDataReq& req,
-                                                     ibmw::protocols::example::GetFooDataRsp& rsp) {
+        serverHandle->GetFooData.ServeInline([this](ibmw::rpc::ContextRef ctx,
+                                                    const ibmw::protocols::example::GetFooDataReq& req,
+                                                    ibmw::protocols::example::GetFooDataRsp& rsp) {
             MW_INFO("RpcServerInlineModule handle GetFooData server inline service call. context: {}, req msg: {}",
                     ctx.ToString(), req.msg());
             rsp.msg("echo " + req.msg());

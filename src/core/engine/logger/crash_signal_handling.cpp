@@ -182,36 +182,36 @@ constexpr size_t MAX_STACK_FRAMES = 32;
 void* FaultingPc(void* _ctx)
 {
     ucontext_t* uctx = static_cast<ucontext_t*>(_ctx);
-    void* error_addr = nullptr;
+    void* errorAddr = nullptr;
 
 #ifdef REG_RIP         // x86_64
-    error_addr = reinterpret_cast<void*>(uctx->uc_mcontext.gregs[REG_RIP]);
+    errorAddr = reinterpret_cast<void*>(uctx->uc_mcontext.gregs[REG_RIP]);
 #elif defined(REG_EIP) // x86_32
-    error_addr = reinterpret_cast<void*>(uctx->uc_mcontext.gregs[REG_EIP]);
+    errorAddr = reinterpret_cast<void*>(uctx->uc_mcontext.gregs[REG_EIP]);
 #elif defined(__arm__)
-    error_addr = reinterpret_cast<void*>(uctx->uc_mcontext.arm_pc);
+    errorAddr = reinterpret_cast<void*>(uctx->uc_mcontext.arm_pc);
 #elif defined(__aarch64__)
 #if defined(__APPLE__)
-    error_addr = reinterpret_cast<void*>(uctx->uc_mcontext->__ss.__pc);
+    errorAddr = reinterpret_cast<void*>(uctx->uc_mcontext->__ss.__pc);
 #else
-    error_addr = reinterpret_cast<void*>(uctx->uc_mcontext.pc);
+    errorAddr = reinterpret_cast<void*>(uctx->uc_mcontext.pc);
 #endif
 #elif defined(__mips__)
-    error_addr = reinterpret_cast<void*>(reinterpret_cast<struct sigcontext*>(&uctx->uc_mcontext)->sc_pc);
+    errorAddr = reinterpret_cast<void*>(reinterpret_cast<struct sigcontext*>(&uctx->uc_mcontext)->sc_pc);
 #elif defined(__ppc__) || defined(__powerpc) || defined(__powerpc__) || defined(__POWERPC__)
-    error_addr = reinterpret_cast<void*>(uctx->uc_mcontext.regs->nip);
+    errorAddr = reinterpret_cast<void*>(uctx->uc_mcontext.regs->nip);
 #elif defined(__riscv)
-    error_addr = reinterpret_cast<void*>(uctx->uc_mcontext.__gregs[REG_PC]);
+    errorAddr = reinterpret_cast<void*>(uctx->uc_mcontext.__gregs[REG_PC]);
 #elif defined(__s390x__)
-    error_addr = reinterpret_cast<void*>(uctx->uc_mcontext.psw.addr);
+    errorAddr = reinterpret_cast<void*>(uctx->uc_mcontext.psw.addr);
 #elif defined(__APPLE__) && defined(__x86_64__)
-    error_addr = reinterpret_cast<void*>(uctx->uc_mcontext->__ss.__rip);
+    errorAddr = reinterpret_cast<void*>(uctx->uc_mcontext->__ss.__rip);
 #elif defined(__APPLE__)
-    error_addr = reinterpret_cast<void*>(uctx->uc_mcontext->__ss.__eip);
+    errorAddr = reinterpret_cast<void*>(uctx->uc_mcontext->__ss.__eip);
 #endif
 
     (void)uctx;
-    return error_addr;
+    return errorAddr;
 }
 } // namespace
 
@@ -220,10 +220,10 @@ void CrashSignalHandling::HandleSignal(int, siginfo_t* info, void* _ctx)
     ucontext_t* uctx = static_cast<ucontext_t*>(_ctx);
 
     backward::StackTrace st;
-    void* error_addr = FaultingPc(_ctx);
+    void* errorAddr = FaultingPc(_ctx);
 
-    if (error_addr) {
-        st.load_from(error_addr, MAX_STACK_FRAMES, reinterpret_cast<void*>(uctx), info->si_addr);
+    if (errorAddr) {
+        st.load_from(errorAddr, MAX_STACK_FRAMES, reinterpret_cast<void*>(uctx), info->si_addr);
     } else {
         st.load_here(MAX_STACK_FRAMES, reinterpret_cast<void*>(uctx), info->si_addr);
     }
@@ -321,11 +321,11 @@ void CrashSignalHandling::SigHandler(int signo, siginfo_t* info, void* _ctx)
     // reads blocks. Bound it all with a watchdog (SIGALRM is left unblocked by
     // InstallHandlers).
     g_crash_signo = signo;
-    struct sigaction on_timeout;
-    std::memset(&on_timeout, 0, sizeof on_timeout);
-    on_timeout.sa_handler = &CrashReportTimeout;
-    sigemptyset(&on_timeout.sa_mask);
-    (void)sigaction(SIGALRM, &on_timeout, nullptr);
+    struct sigaction onTimeout;
+    std::memset(&onTimeout, 0, sizeof onTimeout);
+    onTimeout.sa_handler = &CrashReportTimeout;
+    sigemptyset(&onTimeout.sa_mask);
+    (void)sigaction(SIGALRM, &onTimeout, nullptr);
     alarm(10);
 
     // The raw part first: the crash is reported even if the symbolized trace
@@ -349,15 +349,15 @@ void CrashSignalHandling::SigHandler(int signo, siginfo_t* info, void* _ctx)
 
 void CrashSignalHandling::EnsureAltStack()
 {
-    const size_t stack_size = util::kCrashAltStackSize;
-    alt_stack_ = static_cast<char*>(std::malloc(stack_size));
+    const size_t stackSize = util::kCrashAltStackSize;
+    alt_stack_ = static_cast<char*>(std::malloc(stackSize));
     if (alt_stack_ == nullptr) {
         return;
     }
 
     stack_t ss;
     ss.ss_sp = alt_stack_;
-    ss.ss_size = stack_size;
+    ss.ss_size = stackSize;
     ss.ss_flags = 0;
     if (sigaltstack(&ss, &previous_alt_stack_) < 0) {
         std::free(alt_stack_); // never installed

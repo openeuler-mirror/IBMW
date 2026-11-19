@@ -158,22 +158,22 @@ TEST_F(InProcessServiceTest, ThrowAfterKeepingCallbackCompletesOnceAndReleasesRe
     });
 
     int completions = 0;
-    uint32_t last_code = 0;
-    std::weak_ptr<ServiceMessageFrame> weak_frame;
+    uint32_t lastCode = 0;
+    std::weak_ptr<ServiceMessageFrame> weakFrame;
     {
         auto frame = std::make_shared<ServiceMessageFrame>(
             ServiceMessageFrame{.info = client_info_, .req_ptr = &req_, .rsp_ptr = &rsp_, .ctx_ref = client_ctx_});
         frame->callback = [&](ibmw::rpc::Status status) {
             ++completions;
-            last_code = status.Code();
+            lastCode = status.Code();
         };
-        weak_frame = frame;
+        weakFrame = frame;
         driver_->Call(frame);
     }
     EXPECT_EQ(completions, 1);
-    EXPECT_EQ(last_code, static_cast<uint32_t>(IBMW_RPC_STATUS_SVR_DRIVER_INTERNAL_ERROR));
+    EXPECT_EQ(lastCode, static_cast<uint32_t>(IBMW_RPC_STATUS_SVR_DRIVER_INTERNAL_ERROR));
     // Only the driver's record could still keep the client frame alive.
-    EXPECT_TRUE(weak_frame.expired());
+    EXPECT_TRUE(weakFrame.expired());
 
     ASSERT_TRUE(pending);
     pending->callback(ibmw::rpc::Status(IBMW_RPC_STATUS_OK));
@@ -185,10 +185,10 @@ TEST_F(InProcessServiceTest, ThrowAfterKeepingCallbackCompletesOnceAndReleasesRe
 TEST_F(InProcessServiceTest, RequestDeserializationFailureIsServerSide)
 {
     bool served = false;
-    ServiceInfo service_info = MakeInfo();
-    service_info.req_type_support_ref = ibmw::util::TypeSupportRef(&kUndeserializableTs);
-    service_info.rsp_type_support_ref = ibmw::util::TypeSupportRef(&kSerializingTs);
-    SetUpService([&served](const std::shared_ptr<ServiceMessageFrame>&) { served = true; }, service_info);
+    ServiceInfo serviceInfo = MakeInfo();
+    serviceInfo.req_type_support_ref = ibmw::util::TypeSupportRef(&kUndeserializableTs);
+    serviceInfo.rsp_type_support_ref = ibmw::util::TypeSupportRef(&kSerializingTs);
+    SetUpService([&served](const std::shared_ptr<ServiceMessageFrame>&) { served = true; }, serviceInfo);
     client_info_.pkg_path = "client_pkg";
     client_info_.req_type_support_ref = ibmw::util::TypeSupportRef(&kSerializingTs);
     client_info_.rsp_type_support_ref = ibmw::util::TypeSupportRef(&kSerializingTs);
@@ -201,14 +201,14 @@ TEST_F(InProcessServiceTest, RequestDeserializationFailureIsServerSide)
 
 TEST_F(InProcessServiceTest, ResponseDeserializationFailureIsClientSide)
 {
-    ServiceInfo service_info = MakeInfo();
-    service_info.req_type_support_ref = ibmw::util::TypeSupportRef(&kSerializingTs);
-    service_info.rsp_type_support_ref = ibmw::util::TypeSupportRef(&kSerializingTs);
+    ServiceInfo serviceInfo = MakeInfo();
+    serviceInfo.req_type_support_ref = ibmw::util::TypeSupportRef(&kSerializingTs);
+    serviceInfo.rsp_type_support_ref = ibmw::util::TypeSupportRef(&kSerializingTs);
     SetUpService(
         [](const std::shared_ptr<ServiceMessageFrame>& frame) {
             frame->callback(ibmw::rpc::Status(IBMW_RPC_STATUS_OK));
         },
-        service_info);
+        serviceInfo);
     client_info_.pkg_path = "client_pkg";
     client_info_.req_type_support_ref = ibmw::util::TypeSupportRef(&kSerializingTs);
     client_info_.rsp_type_support_ref = ibmw::util::TypeSupportRef(&kUndeserializableTs);
@@ -317,9 +317,9 @@ TEST_P(HoldingDispatcherTest, DroppedCallFreesFrameAndReportsInternalError)
     ASSERT_TRUE(driver_->held);
     EXPECT_TRUE(codes_.empty());
 
-    std::weak_ptr<ServiceMessageFrame> weak_frame = driver_->held;
+    std::weak_ptr<ServiceMessageFrame> weakFrame = driver_->held;
     driver_->held.reset();
-    EXPECT_TRUE(weak_frame.expired());
+    EXPECT_TRUE(weakFrame.expired());
     ASSERT_EQ(codes_.size(), 1u);
     EXPECT_EQ(codes_[0], static_cast<uint32_t>(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
 }
@@ -331,9 +331,9 @@ TEST_P(HoldingDispatcherTest, AnsweredCallReportsOnlyTheAnswer)
     ASSERT_TRUE(driver_->held);
     CallResultCallback(*driver_->held, ibmw::rpc::Status(IBMW_RPC_STATUS_OK));
 
-    std::weak_ptr<ServiceMessageFrame> weak_frame = driver_->held;
+    std::weak_ptr<ServiceMessageFrame> weakFrame = driver_->held;
     driver_->held.reset();
-    EXPECT_TRUE(weak_frame.expired());
+    EXPECT_TRUE(weakFrame.expired());
     ASSERT_EQ(codes_.size(), 1u);
     EXPECT_EQ(codes_[0], static_cast<uint32_t>(IBMW_RPC_STATUS_OK));
 }
@@ -365,8 +365,8 @@ TEST(ServiceAccessMergeContext, WrongContextTypesAreLogged)
         .get_log_level_func = [] { return ibmw::common::util::kLogLevelTrace; },
         .log_func = [&logs](uint32_t, uint32_t, const char*, const char*, const char* data,
                             size_t size) { logs.emplace_back(data, size); }}));
-    const std::unordered_set<std::string> passed_keys{"trace"}; // ServiceAccess keeps a reference
-    ServiceAccess access("pkg", "mod", dispatcher, passed_keys);
+    const std::unordered_set<std::string> passedKeys{"trace"}; // ServiceAccess keeps a reference
+    ServiceAccess access("pkg", "mod", dispatcher, passedKeys);
     const auto* handle = access.NativeHandle();
 
     ibmw::rpc::Context server(ibmw_rpc_context_type_t::IBMW_RPC_SERVER_CONTEXT);
@@ -376,11 +376,11 @@ TEST(ServiceAccessMergeContext, WrongContextTypesAreLogged)
     EXPECT_EQ(client.GetMetaValue("trace"), "t1");
     EXPECT_TRUE(logs.empty());
 
-    ibmw::rpc::Context other_client;
+    ibmw::rpc::Context otherClient;
     for (int i = 0; i < 3; ++i) {
-        handle->merge_server_context_to_client_context(handle->ctx, client.NativeHandle(), other_client.NativeHandle());
+        handle->merge_server_context_to_client_context(handle->ctx, client.NativeHandle(), otherClient.NativeHandle());
     }
-    EXPECT_TRUE(other_client.GetMetaValue("trace").empty());
+    EXPECT_TRUE(otherClient.GetMetaValue("trace").empty());
     ASSERT_EQ(logs.size(), 1u);
     EXPECT_NE(logs[0].find("Service context merge skipped"), std::string::npos) << logs[0];
 }

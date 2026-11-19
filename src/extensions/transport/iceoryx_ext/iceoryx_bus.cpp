@@ -148,14 +148,14 @@ void IoxNotificationGate::Close() noexcept
 bool IoxNotificationGate::WaitForQuiescence(std::chrono::milliseconds timeout) noexcept
 {
     const auto deadline = std::chrono::steady_clock::now() + std::max(timeout, std::chrono::milliseconds(0));
-    const auto poll_interval =
+    const auto pollInterval =
         std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::milliseconds(1));
     while (Active() != 0) {
         const auto now = std::chrono::steady_clock::now();
         if (now >= deadline) {
             return false;
         }
-        std::this_thread::sleep_for(std::min(deadline - now, poll_interval));
+        std::this_thread::sleep_for(std::min(deadline - now, pollInterval));
     }
     return true;
 }
@@ -219,47 +219,46 @@ std::string TruncateString(std::string_view input)
         return std::string(input);
     }
 
-    size_t ellipsis_length = 3;
-    size_t prefix_length = (iox::MAX_RUNTIME_NAME_LENGTH - ellipsis_length) / 2;
-    size_t suffix_length = iox::MAX_RUNTIME_NAME_LENGTH - ellipsis_length - prefix_length;
+    size_t ellipsisLength = 3;
+    size_t prefixLength = (iox::MAX_RUNTIME_NAME_LENGTH - ellipsisLength) / 2;
+    size_t suffixLength = iox::MAX_RUNTIME_NAME_LENGTH - ellipsisLength - prefixLength;
 
-    std::string truncated_string;
-    truncated_string.reserve(iox::MAX_RUNTIME_NAME_LENGTH);
-    truncated_string.append(input.substr(0, prefix_length));
-    truncated_string.append("...");
-    truncated_string.append(input.substr(input.length() - suffix_length));
+    std::string truncatedString;
+    truncatedString.reserve(iox::MAX_RUNTIME_NAME_LENGTH);
+    truncatedString.append(input.substr(0, prefixLength));
+    truncatedString.append("...");
+    truncatedString.append(input.substr(input.length() - suffixLength));
 
     MW_WARN(
         "Input url is too long. Each part should be less than {} characters. The input :{} has been truncated to :{}, "
         "which may lead to potential risks.",
-        iox::MAX_RUNTIME_NAME_LENGTH, input, truncated_string);
+        iox::MAX_RUNTIME_NAME_LENGTH, input, truncatedString);
 
-    return truncated_string;
+    return truncatedString;
 }
 
 // iceoryx uses the iox::cxx::TruncateToCapacity_t to limit the length of the string to 100 characters
 IdString_t String2IdString(std::string_view str)
 {
-    std::string truncated_str = TruncateString(str);
-    IoxTruncateToCapacity truncate_to_capacity;
-    return {truncate_to_capacity, truncated_str.c_str(), truncated_str.length()};
+    std::string truncatedStr = TruncateString(str);
+    IoxTruncateToCapacity truncateToCapacity;
+    return {truncateToCapacity, truncatedStr.c_str(), truncatedStr.length()};
 }
 
 // The iox description has three parts: "service name", "instance", "specific object"
 iox::capro::ServiceDescription Url2ServiceDescription(std::string_view url)
 {
-    size_t first_slash_pos = url.find('/');
-    size_t second_slash_pos = url.find('/', first_slash_pos + 1);
-    size_t third_slash_pos = url.find('/', second_slash_pos + 1);
+    size_t firstSlashPos = url.find('/');
+    size_t secondSlashPos = url.find('/', firstSlashPos + 1);
+    size_t thirdSlashPos = url.find('/', secondSlashPos + 1);
 
-    return iox::capro::ServiceDescription{
-        String2IdString(url.substr(0, second_slash_pos - 0)),
-        String2IdString(url.substr(second_slash_pos, third_slash_pos - second_slash_pos)),
-        String2IdString(url.substr(third_slash_pos))};
+    return iox::capro::ServiceDescription{String2IdString(url.substr(0, secondSlashPos - 0)),
+                                          String2IdString(url.substr(secondSlashPos, thirdSlashPos - secondSlashPos)),
+                                          String2IdString(url.substr(thirdSlashPos))};
 }
 
-IoxPublisher::IoxPublisher(std::string_view url, size_t shm_size, IoxDeliveryOptions delivery)
-    : shm_size_(NextIoxShmSize(shm_size, shm_size).value()), publisher_(Url2ServiceDescription(url), [delivery] {
+IoxPublisher::IoxPublisher(std::string_view url, size_t shmSize, IoxDeliveryOptions delivery)
+    : shm_size_(NextIoxShmSize(shmSize, shmSize).value()), publisher_(Url2ServiceDescription(url), [delivery] {
           iox::popo::PublisherOptions options;
           if (delivery.lossless) {
               options.subscriberTooSlowPolicy = iox::popo::ConsumerTooSlowPolicy::WAIT_FOR_CONSUMER;
@@ -300,22 +299,22 @@ size_t IoxLoanTracker::Outstanding() const noexcept
     return outstanding_;
 }
 
-IoxLoanedShm IoxPublisher::LoanShm(size_t min_size)
+IoxLoanedShm IoxPublisher::LoanShm(size_t minSize)
 {
     void* chunk = nullptr;
-    size_t loan_size = 0;
+    size_t loanSize = 0;
     const bool loaned = loan_tracker_.TryTrackLoan([&] {
-        const auto next_size = NextIoxShmSize(shm_size_, min_size);
-        if (!next_size) {
+        const auto nextSize = NextIoxShmSize(shm_size_, minSize);
+        if (!nextSize) {
             return false;
         }
-        shm_size_ = *next_size;
-        auto loan_result = publisher_.loan(shm_size_);
-        if (loan_result.has_error()) {
+        shm_size_ = *nextSize;
+        auto loanResult = publisher_.loan(shm_size_);
+        if (loanResult.has_error()) {
             return false;
         }
-        chunk = loan_result.value();
-        loan_size = shm_size_;
+        chunk = loanResult.value();
+        loanSize = shm_size_;
         return true;
     });
     if (!loaned) {
@@ -323,36 +322,36 @@ IoxLoanedShm IoxPublisher::LoanShm(size_t min_size)
                                                            : "Failed to loan shm");
     }
 
-    return IoxLoanedShm(chunk, loan_size, this);
+    return IoxLoanedShm(chunk, loanSize, this);
 }
 
-void IoxPublisher::ReleaseShm(IoxLoanedShm& loaned_shm) noexcept
+void IoxPublisher::ReleaseShm(IoxLoanedShm& loanedShm) noexcept
 {
-    if (loaned_shm.ptr_) {
-        loan_tracker_.CompleteTrackedLoan([this, &loaned_shm] { publisher_.release(loaned_shm.ptr_); });
-        loaned_shm.ptr_ = nullptr;
+    if (loanedShm.ptr_) {
+        loan_tracker_.CompleteTrackedLoan([this, &loanedShm] { publisher_.release(loanedShm.ptr_); });
+        loanedShm.ptr_ = nullptr;
     }
 }
 
-void IoxPublisher::UpdateLoanShm(IoxLoanedShm& loaned_shm, size_t min_size)
+void IoxPublisher::UpdateLoanShm(IoxLoanedShm& loanedShm, size_t minSize)
 {
     const bool replaced = loan_tracker_.ReplaceTrackedLoan([&] {
-        const auto next_size = NextIoxShmSize(shm_size_, min_size);
-        if (!next_size) {
+        const auto nextSize = NextIoxShmSize(shm_size_, minSize);
+        if (!nextSize) {
             return false;
         }
-        auto loan_result = publisher_.loan(*next_size);
-        if (loan_result.has_error()) {
+        auto loanResult = publisher_.loan(*nextSize);
+        if (loanResult.has_error()) {
             return false;
         }
-        void* const old_chunk = loaned_shm.ptr_;
-        void* const new_chunk = loan_result.value();
-        if (old_chunk) {
-            publisher_.release(old_chunk);
+        void* const oldChunk = loanedShm.ptr_;
+        void* const newChunk = loanResult.value();
+        if (oldChunk) {
+            publisher_.release(oldChunk);
         }
-        shm_size_ = *next_size;
-        loaned_shm.ptr_ = new_chunk;
-        loaned_shm.size_ = *next_size;
+        shm_size_ = *nextSize;
+        loanedShm.ptr_ = newChunk;
+        loanedShm.size_ = *nextSize;
         return true;
     });
     if (!replaced) {
@@ -360,13 +359,13 @@ void IoxPublisher::UpdateLoanShm(IoxLoanedShm& loaned_shm, size_t min_size)
     }
 }
 
-void IoxPublisher::SendShm(IoxLoanedShm& loaned_shm)
+void IoxPublisher::SendShm(IoxLoanedShm& loanedShm)
 {
-    if (!loaned_shm.ptr_) {
+    if (!loanedShm.ptr_) {
         return;
     }
-    loan_tracker_.CompleteTrackedLoan([this, &loaned_shm] { publisher_.publish(loaned_shm.ptr_); });
-    loaned_shm.ptr_ = nullptr;
+    loan_tracker_.CompleteTrackedLoan([this, &loanedShm] { publisher_.publish(loanedShm.ptr_); });
+    loanedShm.ptr_ = nullptr;
 }
 
 // ---------- Zero-copy POD-only path ----------
@@ -375,48 +374,48 @@ void IoxPublisher::SendShm(IoxLoanedShm& loaned_shm)
 // Caller is responsible for passing the same pointer back via PublishRaw or
 // ReleaseRaw. This API exists so the core LoanedSampleHandle (which already
 // carries its own driver_token) does not need to nest an RAII helper.
-std::optional<IoxRawLoanRequest> MakeIoxRawLoanRequest(size_t requested_size, size_t alignment) noexcept
+std::optional<IoxRawLoanRequest> MakeIoxRawLoanRequest(size_t requestedSize, size_t alignment) noexcept
 {
-    if (requested_size > std::numeric_limits<uint32_t>::max() || alignment == 0 ||
+    if (requestedSize > std::numeric_limits<uint32_t>::max() || alignment == 0 ||
         alignment > std::numeric_limits<uint32_t>::max() || (alignment & (alignment - 1)) != 0) {
         return std::nullopt;
     }
-    return IoxRawLoanRequest{static_cast<uint32_t>(requested_size), static_cast<uint32_t>(alignment)};
+    return IoxRawLoanRequest{static_cast<uint32_t>(requestedSize), static_cast<uint32_t>(alignment)};
 }
 
-std::optional<size_t> NextIoxShmSize(size_t current_size, size_t min_size) noexcept
+std::optional<size_t> NextIoxShmSize(size_t currentSize, size_t minSize) noexcept
 {
     constexpr size_t kMaxPayload = std::numeric_limits<uint32_t>::max();
-    if (min_size > kMaxPayload) {
+    if (minSize > kMaxPayload) {
         return std::nullopt;
     }
-    size_t size = current_size == 0 ? 1U : current_size;
+    size_t size = currentSize == 0 ? 1U : currentSize;
     if (size > kMaxPayload) {
         return std::nullopt;
     }
-    while (size < min_size) {
+    while (size < minSize) {
         if (size > kMaxPayload / 2U) {
             size = kMaxPayload;
             break;
         }
         size *= 2U;
     }
-    return size >= min_size ? std::optional<size_t>(size) : std::nullopt;
+    return size >= minSize ? std::optional<size_t>(size) : std::nullopt;
 }
 
-void* IoxPublisher::LoanRaw(size_t requested_size, size_t alignment)
+void* IoxPublisher::LoanRaw(size_t requestedSize, size_t alignment)
 {
-    const auto request = MakeIoxRawLoanRequest(requested_size, alignment);
+    const auto request = MakeIoxRawLoanRequest(requestedSize, alignment);
     if (!request) {
         return nullptr;
     }
     void* chunk = nullptr;
     if (!loan_tracker_.TryTrackLoan([&] {
-            auto loan_result = publisher_.loan(request->payload_size, request->alignment);
-            if (loan_result.has_error()) {
+            auto loanResult = publisher_.loan(request->payload_size, request->alignment);
+            if (loanResult.has_error()) {
                 return false;
             }
-            chunk = loan_result.value();
+            chunk = loanResult.value();
             return true;
         })) {
         return nullptr;
@@ -424,20 +423,20 @@ void* IoxPublisher::LoanRaw(size_t requested_size, size_t alignment)
     return chunk;
 }
 
-void IoxPublisher::PublishRaw(void* chunk_ptr) noexcept
+void IoxPublisher::PublishRaw(void* chunkPtr) noexcept
 {
-    if (chunk_ptr == nullptr) {
+    if (chunkPtr == nullptr) {
         return;
     }
-    loan_tracker_.CompleteTrackedLoan([this, chunk_ptr] { publisher_.publish(chunk_ptr); });
+    loan_tracker_.CompleteTrackedLoan([this, chunkPtr] { publisher_.publish(chunkPtr); });
 }
 
-void IoxPublisher::ReleaseRaw(void* chunk_ptr) noexcept
+void IoxPublisher::ReleaseRaw(void* chunkPtr) noexcept
 {
-    if (chunk_ptr == nullptr) {
+    if (chunkPtr == nullptr) {
         return;
     }
-    loan_tracker_.CompleteTrackedLoan([this, chunk_ptr] { publisher_.release(chunk_ptr); });
+    loan_tracker_.CompleteTrackedLoan([this, chunkPtr] { publisher_.release(chunkPtr); });
 }
 
 iox::popo::SubscriberOptions MakeSubscriberOptions(bool retained, IoxDeliveryOptions delivery) noexcept
@@ -463,8 +462,8 @@ iox::popo::SubscriberOptions MakeSubscriberOptions(bool retained, IoxDeliveryOpt
 }
 
 struct IoxAsyncStop::State {
-    explicit State(std::function<void()> stop_action)
-        : completion_future(completion_promise.get_future().share()), action(std::move(stop_action))
+    explicit State(std::function<void()> stopAction)
+        : completion_future(completion_promise.get_future().share()), action(std::move(stopAction))
     {}
 
     mutable std::mutex mutex;
@@ -533,13 +532,13 @@ void IoxAsyncStop::Run(std::shared_ptr<State> state) noexcept
     }
 }
 
-bool IoxAsyncStop::Close(std::chrono::milliseconds timeout, bool called_from_callback) noexcept
+bool IoxAsyncStop::Close(std::chrono::milliseconds timeout, bool calledFromCallback) noexcept
 {
-    if (called_from_callback) {
+    if (calledFromCallback) {
         return false;
     }
-    const auto wait_timeout = std::max(timeout, std::chrono::milliseconds(0));
-    return state_->completion_future.wait_for(wait_timeout) == std::future_status::ready;
+    const auto waitTimeout = std::max(timeout, std::chrono::milliseconds(0));
+    return state_->completion_future.wait_for(waitTimeout) == std::future_status::ready;
 }
 
 bool IoxAsyncStop::Complete() const noexcept
@@ -550,9 +549,9 @@ bool IoxAsyncStop::Complete() const noexcept
 IceoryxBus::IceoryxBus() : control_(std::make_shared<IoxBusControl>()) {}
 
 std::shared_ptr<IoxBusControl> internal::ReinitializeIoxBusControl(std::shared_ptr<IoxBusControl> current,
-                                                                   bool shutdown_complete, bool resources_empty)
+                                                                   bool shutdownComplete, bool resourcesEmpty)
 {
-    if (shutdown_complete && resources_empty) {
+    if (shutdownComplete && resourcesEmpty) {
         return std::make_shared<IoxBusControl>();
     }
     return current;
@@ -595,14 +594,14 @@ IceoryxBus::~IceoryxBus()
 bool IceoryxBus::ReserveSubscriberUrl(std::string_view url)
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    std::lock_guard<std::mutex> control_lock(control_->mutex);
+    std::lock_guard<std::mutex> controlLock(control_->mutex);
     return !control_->shutting_down && control_->listener && control_->subscriptions.Reserve(url);
 }
 
 void IceoryxBus::RollbackSubscriberUrl(std::string_view url) noexcept
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    std::lock_guard<std::mutex> control_lock(control_->mutex);
+    std::lock_guard<std::mutex> controlLock(control_->mutex);
     control_->subscriptions.Rollback(url);
 }
 
@@ -613,25 +612,25 @@ void IceoryxBus::AbortSubscriber(const std::shared_ptr<IoxSubscriptionState>& st
     }
 }
 
-void IceoryxBus::Initialize(uint64_t shm_init_size, std::string_view runtime_id)
+void IceoryxBus::Initialize(uint64_t shmInitSize, std::string_view runtimeId)
 {
     std::lock_guard<std::mutex> lock(mutex_);
     control_ = internal::ReinitializeIoxBusControl(std::move(control_), prepared_ && !iox_listener_ptr_,
                                                    iox_pub_catalog_.empty());
     prepared_ = false;
-    if (shm_init_size > std::numeric_limits<uint32_t>::max()) {
+    if (shmInitSize > std::numeric_limits<uint32_t>::max()) {
         throw std::runtime_error("Iceoryx initial shm size exceeds payload limit");
     }
-    const auto normalized_size = NextIoxShmSize(static_cast<size_t>(shm_init_size), static_cast<size_t>(shm_init_size));
-    if (!normalized_size) {
+    const auto normalizedSize = NextIoxShmSize(static_cast<size_t>(shmInitSize), static_cast<size_t>(shmInitSize));
+    if (!normalizedSize) {
         throw std::runtime_error("Iceoryx initial shm size exceeds payload limit");
     }
-    shm_init_size_ = *normalized_size;
-    const std::string runtime_name(runtime_id);
-    iox::runtime::PoshRuntime::initRuntime(iox::RuntimeName_t(kIoxTruncateToCapacity, runtime_name.c_str()));
+    shm_init_size_ = *normalizedSize;
+    const std::string runtimeName(runtimeId);
+    iox::runtime::PoshRuntime::initRuntime(iox::RuntimeName_t(kIoxTruncateToCapacity, runtimeName.c_str()));
 
     iox_listener_ptr_ = std::make_shared<iox::popo::Listener>();
-    std::lock_guard<std::mutex> control_lock(control_->mutex);
+    std::lock_guard<std::mutex> controlLock(control_->mutex);
     control_->shutting_down = false;
     control_->listener = iox_listener_ptr_;
 }
@@ -649,7 +648,7 @@ bool IceoryxBus::TryPrepareShutdown(std::chrono::milliseconds timeout) noexcept
     }
 
     try {
-        const auto shutdown_deadline = std::chrono::steady_clock::now() + timeout;
+        const auto shutdownDeadline = std::chrono::steady_clock::now() + timeout;
         std::vector<std::pair<std::string, std::shared_ptr<IoxSubscriptionState>>> states;
         std::vector<std::pair<std::string, IoxPublisher*>> publishers;
         std::shared_ptr<IoxBusControl> control;
@@ -662,7 +661,7 @@ bool IceoryxBus::TryPrepareShutdown(std::chrono::milliseconds timeout) noexcept
         }
         control->operation_gate.Close();
         {
-            std::unique_lock<std::mutex> control_lock(control->mutex);
+            std::unique_lock<std::mutex> controlLock(control->mutex);
             control->shutting_down = true;
         }
         {
@@ -672,8 +671,8 @@ bool IceoryxBus::TryPrepareShutdown(std::chrono::milliseconds timeout) noexcept
             }
         }
         {
-            std::unique_lock<std::mutex> control_lock(control->mutex);
-            if (!control->registration_cv.wait_until(control_lock, shutdown_deadline,
+            std::unique_lock<std::mutex> controlLock(control->mutex);
+            if (!control->registration_cv.wait_until(controlLock, shutdownDeadline,
                                                      [&control] { return control->registrations_in_flight == 0; })) {
                 MW_WARN(
                     "Timed out waiting for iceoryx subscriber registration to "
@@ -687,7 +686,7 @@ bool IceoryxBus::TryPrepareShutdown(std::chrono::milliseconds timeout) noexcept
             if (prepared_) {
                 return true;
             }
-            std::lock_guard<std::mutex> control_lock(control->mutex);
+            std::lock_guard<std::mutex> controlLock(control->mutex);
             for (auto& entry : control->subscriptions.Entries()) {
                 entry.second->Stop();
             }
@@ -703,7 +702,7 @@ bool IceoryxBus::TryPrepareShutdown(std::chrono::milliseconds timeout) noexcept
         }
         for (auto& [url, subscription] : states) {
             const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
-                shutdown_deadline - std::chrono::steady_clock::now());
+                shutdownDeadline - std::chrono::steady_clock::now());
             if (!subscription->Close(std::max(remaining, std::chrono::milliseconds(0)))) {
                 MW_WARN("Timed out preparing iceoryx subscription '{}' for shutdown.", url);
                 return false;
@@ -711,7 +710,7 @@ bool IceoryxBus::TryPrepareShutdown(std::chrono::milliseconds timeout) noexcept
         }
         {
             const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
-                shutdown_deadline - std::chrono::steady_clock::now());
+                shutdownDeadline - std::chrono::steady_clock::now());
             if (!control->operation_gate.WaitForQuiescence(std::max(remaining, std::chrono::milliseconds(0)))) {
                 MW_WARN(
                     "Timed out waiting for active iceoryx operations during "
@@ -721,7 +720,7 @@ bool IceoryxBus::TryPrepareShutdown(std::chrono::milliseconds timeout) noexcept
         }
         for (auto& [url, publisher] : publishers) {
             const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
-                shutdown_deadline - std::chrono::steady_clock::now());
+                shutdownDeadline - std::chrono::steady_clock::now());
             if (!publisher->WaitForLoans(std::max(remaining, std::chrono::milliseconds(0)))) {
                 MW_WARN(
                     "Timed out preparing iceoryx publisher '{}' with outstanding "
@@ -758,7 +757,7 @@ void IceoryxBus::Shutdown()
     }
     decltype(control_->subscriptions.ExtractAll()) subscriptions;
     decltype(iox_pub_catalog_) publishers;
-    std::vector<std::shared_ptr<IoxSubscriptionCallbackContext>> callback_contexts;
+    std::vector<std::shared_ptr<IoxSubscriptionCallbackContext>> callbackContexts;
     std::shared_ptr<iox::popo::Listener> listener;
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -768,17 +767,17 @@ void IceoryxBus::Shutdown()
                 "resources were not finalized.");
             return;
         }
-        std::lock_guard<std::mutex> control_lock(control_->mutex);
+        std::lock_guard<std::mutex> controlLock(control_->mutex);
         listener = std::move(control_->listener);
         subscriptions = control_->subscriptions.ExtractAll();
-        callback_contexts = control_->callback_contexts.ExtractAll();
+        callbackContexts = control_->callback_contexts.ExtractAll();
         iox_listener_ptr_.reset();
         publishers.swap(iox_pub_catalog_);
     }
     // Destroy states/publishers only after both control locks are released.
     subscriptions.clear();
     listener.reset();
-    callback_contexts.clear();
+    callbackContexts.clear();
     publishers.clear();
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -786,7 +785,7 @@ void IceoryxBus::Shutdown()
     }
 }
 
-IoxPublisher* IceoryxBus::RegisterPublisher(std::string_view url, size_t initial_size_hint, bool* created)
+IoxPublisher* IceoryxBus::RegisterPublisher(std::string_view url, size_t initialSizeHint, bool* created)
 {
     auto operation = TryAcquireOperation();
     if (!operation) {
@@ -794,7 +793,7 @@ IoxPublisher* IceoryxBus::RegisterPublisher(std::string_view url, size_t initial
     }
     std::lock_guard<std::mutex> lock(mutex_);
     {
-        std::lock_guard<std::mutex> control_lock(control_->mutex);
+        std::lock_guard<std::mutex> controlLock(control_->mutex);
         if (control_->shutting_down || iox_listener_ptr_ == nullptr) {
             throw std::runtime_error("Iceoryx bus is shutting down");
         }
@@ -805,12 +804,12 @@ IoxPublisher* IceoryxBus::RegisterPublisher(std::string_view url, size_t initial
         }
         return it->second.get();
     }
-    const size_t requested_size = initial_size_hint == 0 ? shm_init_size_ : initial_size_hint;
-    const auto initial_size = NextIoxShmSize(requested_size, requested_size);
-    if (!initial_size) {
+    const size_t requestedSize = initialSizeHint == 0 ? shm_init_size_ : initialSizeHint;
+    const auto initialSize = NextIoxShmSize(requestedSize, requestedSize);
+    if (!initialSize) {
         throw std::runtime_error("Iceoryx publisher shm size exceeds payload limit");
     }
-    auto publisher = std::make_unique<IoxPublisher>(url, *initial_size, delivery_options_);
+    auto publisher = std::make_unique<IoxPublisher>(url, *initialSize, delivery_options_);
     auto* result = publisher.get();
     iox_pub_catalog_.try_emplace(std::string(url), std::move(publisher));
     if (created) {
@@ -838,7 +837,7 @@ std::shared_ptr<IoxSubscriptionState> IceoryxBus::RegisterSubscriber(std::string
         std::lock_guard<std::mutex> lock(mutex_);
         control = control_;
         registration.emplace(control);
-        std::lock_guard<std::mutex> control_lock(control->mutex);
+        std::lock_guard<std::mutex> controlLock(control->mutex);
         if (control->shutting_down) {
             throw std::runtime_error("Iceoryx bus is shutting down");
         }
@@ -855,33 +854,33 @@ std::shared_ptr<IoxSubscriptionState> IceoryxBus::RegisterSubscriber(std::string
     }
 
     std::shared_ptr<IoxSubscriptionState> subscription;
-    std::shared_ptr<IoxSubscriptionCallbackContext> callback_context;
+    std::shared_ptr<IoxSubscriptionCallbackContext> callbackContext;
     bool attached = false;
     try {
         subscription = std::make_shared<IoxSubscriptionState>(url, std::move(handle), std::move(options), control);
-        callback_context = std::make_shared<IoxSubscriptionCallbackContext>(subscription);
-        subscription->SetCallbackContext(callback_context);
+        callbackContext = std::make_shared<IoxSubscriptionCallbackContext>(subscription);
+        subscription->SetCallbackContext(callbackContext);
         {
-            std::lock_guard<std::mutex> control_lock(control->mutex);
-            control->callback_contexts.Add(callback_context);
+            std::lock_guard<std::mutex> controlLock(control->mutex);
+            control->callback_contexts.Add(callbackContext);
         }
         listener
             ->attachEvent(
                 subscription->Subscriber(), iox::popo::SubscriberEvent::DATA_RECEIVED,
                 iox::popo::createNotificationCallback<iox::popo::UntypedSubscriber, IoxSubscriptionCallbackContext>(
-                    OnReceivedCallback, *callback_context))
+                    OnReceivedCallback, *callbackContext))
             .or_else([](auto) { throw std::runtime_error("Unable to attach a subscriber!"); });
         attached = true;
 
-        std::lock_guard<std::mutex> control_lock(control->mutex);
+        std::lock_guard<std::mutex> controlLock(control->mutex);
         if (control->shutting_down || !control->subscriptions.Commit(url, subscription)) {
             throw std::runtime_error("Iceoryx subscriber URL is already registered");
         }
     } catch (...) {
         const bool quiescent = internal::RunIoxRegistrationRollback(
             [&] {
-                if (callback_context) {
-                    callback_context->Close();
+                if (callbackContext) {
+                    callbackContext->Close();
                 }
             },
             [&] {
@@ -889,19 +888,19 @@ std::shared_ptr<IoxSubscriptionState> IceoryxBus::RegisterSubscriber(std::string
                     listener->detachEvent(subscription->Subscriber(), iox::popo::SubscriberEvent::DATA_RECEIVED);
                 }
             },
-            [&] { return !callback_context || callback_context->WaitForQuiescence(std::chrono::seconds(1)); },
+            [&] { return !callbackContext || callbackContext->WaitForQuiescence(std::chrono::seconds(1)); },
             [&] {
-                std::lock_guard<std::mutex> control_lock(control->mutex);
+                std::lock_guard<std::mutex> controlLock(control->mutex);
                 control->subscriptions.Rollback(url);
-                if (callback_context) {
-                    control->callback_contexts.Remove(callback_context.get());
+                if (callbackContext) {
+                    control->callback_contexts.Remove(callbackContext.get());
                 }
             });
         if (!quiescent) {
             MW_ERROR(
                 "Timed out quiescing iceoryx registration callback; callback "
                 "context remains owned for later shutdown cleanup.");
-            std::lock_guard<std::mutex> control_lock(control->mutex);
+            std::lock_guard<std::mutex> controlLock(control->mutex);
             control->subscriptions.Rollback(url);
         }
         throw;
@@ -916,7 +915,7 @@ IoxPublisher* IceoryxBus::GetPublisher(const IoxOperationLease& lease, std::stri
     }
     std::lock_guard<std::mutex> lock(mutex_);
     {
-        std::lock_guard<std::mutex> control_lock(control_->mutex);
+        std::lock_guard<std::mutex> controlLock(control_->mutex);
         if (control_->shutting_down) {
             return nullptr;
         }
@@ -1006,7 +1005,7 @@ void IoxSubscriptionState::DetachFromListener() noexcept
 {
     std::shared_ptr<iox::popo::Listener> listener;
     if (control_) {
-        std::lock_guard<std::mutex> control_lock(control_->mutex);
+        std::lock_guard<std::mutex> controlLock(control_->mutex);
         listener = control_->listener;
     }
     if (listener) {
@@ -1094,11 +1093,11 @@ void IoxSubscriptionState::OnDataImpl() noexcept
                 break;
             }
 
-            auto take_result = subscriber_->take();
-            if (take_result.has_error()) {
+            auto takeResult = subscriber_->take();
+            if (takeResult.has_error()) {
                 break;
             }
-            payload = take_result.value();
+            payload = takeResult.value();
 
             if (!lease_limiter_.TryAcquire()) {
 #ifdef IBMW_ENABLE_REPORTER_V1
@@ -1112,14 +1111,14 @@ void IoxSubscriptionState::OnDataImpl() noexcept
             }
 #ifdef IBMW_ENABLE_REPORTER_V1
             if constexpr (Reported) {
-                auto* reporter_state = ReporterSidecarAccess::Subscription(this);
-                AddReporter(reporter_state->reporter.get(), reporter_state->reporter->delivered, 1);
-                AddReporterSigned(reporter_state->reporter.get(), reporter_state->reporter->outstanding, 1);
+                auto* reporterState = ReporterSidecarAccess::Subscription(this);
+                AddReporter(reporterState->reporter.get(), reporterState->reporter->delivered, 1);
+                AddReporterSigned(reporterState->reporter.get(), reporterState->reporter->outstanding, 1);
                 const size_t outstanding = lease_limiter_.Outstanding();
-                if (outstanding > reporter_state->reported_peak) {
-                    AddReporter(reporter_state->reporter.get(), reporter_state->reporter->outstanding_peak,
-                                outstanding - reporter_state->reported_peak);
-                    reporter_state->reported_peak = outstanding;
+                if (outstanding > reporterState->reported_peak) {
+                    AddReporter(reporterState->reporter.get(), reporterState->reporter->outstanding_peak,
+                                outstanding - reporterState->reported_peak);
+                    reporterState->reported_peak = outstanding;
                 }
             }
 #endif
@@ -1135,51 +1134,51 @@ void IoxSubscriptionState::OnDataImpl() noexcept
                 }
                 cv_.notify_all();
             },
-            [this, payload](bool& release_on_exit) {
+            [this, payload](bool& releaseOnExit) {
                 if (!retained_) {
                     struct ScopedRelease {
                         IoxSubscriptionState* state;
                         const void* payload;
                         bool released = false;
-                    } scoped_release{this, payload};
-                    auto release = std::function<void()>([scope = &scoped_release] {
+                    } scopedRelease{this, payload};
+                    auto release = std::function<void()>([scope = &scopedRelease] {
                         if (!scope->released) {
                             scope->released = true;
                             scope->state->template Release<Reported>(scope->payload);
                         }
                     });
-                    auto chunk_header = iox::mepoo::ChunkHeader::fromUserPayload(payload);
-                    const size_t payload_size = chunk_header ? chunk_header->userPayloadSize() : 0;
-                    auto* previous_callback_subscription = current_callback_subscription;
+                    auto chunkHeader = iox::mepoo::ChunkHeader::fromUserPayload(payload);
+                    const size_t payloadSize = chunkHeader ? chunkHeader->userPayloadSize() : 0;
+                    auto* previousCallbackSubscription = current_callback_subscription;
                     current_callback_subscription = this;
                     try {
-                        callback_(payload, payload_size, std::move(release));
+                        callback_(payload, payloadSize, std::move(release));
                     } catch (...) {
-                        current_callback_subscription = previous_callback_subscription;
-                        if (!scoped_release.released) {
+                        current_callback_subscription = previousCallbackSubscription;
+                        if (!scopedRelease.released) {
                             Release<Reported>(payload);
                         }
-                        release_on_exit = false;
+                        releaseOnExit = false;
                         throw;
                     }
-                    current_callback_subscription = previous_callback_subscription;
-                    if (!scoped_release.released) {
+                    current_callback_subscription = previousCallbackSubscription;
+                    if (!scopedRelease.released) {
                         Release<Reported>(payload);
                     }
-                    release_on_exit = false;
+                    releaseOnExit = false;
                     return;
                 }
                 std::shared_ptr<IoxReleaseToken> token;
                 try {
                     auto self = shared_from_this();
                     token = std::make_shared<IoxReleaseToken>([self, payload] { self->Release<Reported>(payload); });
-                    release_on_exit = false;
+                    releaseOnExit = false;
 
-                    auto chunk_header = iox::mepoo::ChunkHeader::fromUserPayload(payload);
-                    const size_t payload_size = chunk_header ? chunk_header->userPayloadSize() : 0;
+                    auto chunkHeader = iox::mepoo::ChunkHeader::fromUserPayload(payload);
+                    const size_t payloadSize = chunkHeader ? chunkHeader->userPayloadSize() : 0;
                     auto release = std::function<void()>([token] { token->Release(); });
 
-                    auto* previous_callback_subscription = current_callback_subscription;
+                    auto* previousCallbackSubscription = current_callback_subscription;
                     current_callback_subscription = this;
                     try {
 #ifdef IBMW_ENABLE_REPORTER_V1
@@ -1188,7 +1187,7 @@ void IoxSubscriptionState::OnDataImpl() noexcept
                                         ReporterSidecarAccess::Subscription(this)->reporter->callback_entered, 1);
                         }
 #endif
-                        callback_(payload, payload_size, std::move(release));
+                        callback_(payload, payloadSize, std::move(release));
 #ifdef IBMW_ENABLE_REPORTER_V1
                         if constexpr (Reported) {
                             AddReporter(ReporterSidecarAccess::Subscription(this)->reporter.get(),
@@ -1202,7 +1201,7 @@ void IoxSubscriptionState::OnDataImpl() noexcept
                                         ReporterSidecarAccess::Subscription(this)->reporter->callback_threw_std, 1);
                         }
 #endif
-                        current_callback_subscription = previous_callback_subscription;
+                        current_callback_subscription = previousCallbackSubscription;
                         throw;
                     } catch (...) {
 #ifdef IBMW_ENABLE_REPORTER_V1
@@ -1211,10 +1210,10 @@ void IoxSubscriptionState::OnDataImpl() noexcept
                                         ReporterSidecarAccess::Subscription(this)->reporter->callback_threw_nonstd, 1);
                         }
 #endif
-                        current_callback_subscription = previous_callback_subscription;
+                        current_callback_subscription = previousCallbackSubscription;
                         throw;
                     }
-                    current_callback_subscription = previous_callback_subscription;
+                    current_callback_subscription = previousCallbackSubscription;
                 } catch (const std::exception& e) {
                     MW_WARN("Iceoryx subscriber callback setup or callback threw: {}", e.what());
                     if (token) {

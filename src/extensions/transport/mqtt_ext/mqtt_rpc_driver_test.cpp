@@ -46,9 +46,9 @@ const ibmw_type_support_base_t* JsonIntTypeSupport()
         .move = [](void*, void* from, void* to) { *static_cast<int*>(to) = *static_cast<int*>(from); },
         .serialize =
             [](void*, ibmw_string_view_t, const void* msg, const ibmw_buffer_array_allocator_t* allocator,
-               ibmw_buffer_array_t* buffer_array) {
+               ibmw_buffer_array_t* bufferArray) {
                 const std::string text = std::to_string(*static_cast<const int*>(msg));
-                auto buf = allocator->allocate(allocator->ctx, buffer_array, text.size());
+                auto buf = allocator->allocate(allocator->ctx, bufferArray, text.size());
                 if (buf.data == nullptr) {
                     return false;
                 }
@@ -80,20 +80,20 @@ protected:
     void SetUp() override { Init(false); }
 
     // buffer_offline: publishes are queued by Paho, so calls stay pending.
-    void Init(bool buffer_offline)
+    void Init(bool bufferOffline)
     {
-        MQTTAsync_createOptions create_opts = MQTTAsync_createOptions_initializer;
-        create_opts.sendWhileDisconnected = buffer_offline ? 1 : 0;
+        MQTTAsync_createOptions createOpts = MQTTAsync_createOptions_initializer;
+        createOpts.sendWhileDisconnected = bufferOffline ? 1 : 0;
         ASSERT_EQ(MQTTAsync_createWithOptions(&client_, "tcp://127.0.0.1:1", "ibmw_rpc_test",
-                                              MQTTCLIENT_PERSISTENCE_NONE, nullptr, &create_opts),
+                                              MQTTCLIENT_PERSISTENCE_NONE, nullptr, &createOpts),
                   MQTTASYNC_SUCCESS);
-        if (buffer_offline) {
+        if (bufferOffline) {
             // Paho queues offline publishes only once a connection is wanted.
-            MQTTAsync_connectOptions conn_opts = MQTTAsync_connectOptions_initializer;
-            conn_opts.automaticReconnect = 1;
-            conn_opts.minRetryInterval = 60;
-            conn_opts.maxRetryInterval = 60;
-            ASSERT_EQ(MQTTAsync_connect(client_, &conn_opts), MQTTASYNC_SUCCESS);
+            MQTTAsync_connectOptions connOpts = MQTTAsync_connectOptions_initializer;
+            connOpts.automaticReconnect = 1;
+            connOpts.minRetryInterval = 60;
+            connOpts.maxRetryInterval = 60;
+            ASSERT_EQ(MQTTAsync_connect(client_, &connOpts), MQTTASYNC_SUCCESS);
         }
         driver_ = std::make_unique<MqttRpcDriver>("ibmw_rpc_test", client_, 1024 * 1024,
                                                   std::make_shared<MsgHandleCatalog>());
@@ -194,13 +194,13 @@ TEST_F(MqttRpcDriverTest, RegistrationAfterSealIsRejected)
 }
 
 // A request as a client sends it: [serialization][answer topic][req id][no meta][body].
-MQTTAsync_message* NewRequest(const std::string& answer_topic, const std::string& body)
+MQTTAsync_message* NewRequest(const std::string& answerTopic, const std::string& body)
 {
     std::string payload;
     payload += static_cast<char>(4);
     payload += "json";
-    payload += static_cast<char>(answer_topic.size());
-    payload += answer_topic;
+    payload += static_cast<char>(answerTopic.size());
+    payload += answerTopic;
     payload.append(4, '\0'); // req id
     payload += '\0';         // meta count
     payload += body;
@@ -232,11 +232,11 @@ TEST_F(MqttRpcDriverTest, RequestWithForeignAnswerTopicIsDropped)
     ASSERT_TRUE(driver.RegisterServiceFunc(service));
     driver.Start();
 
-    auto deliver = [&](const std::string& answer_topic, const std::string& body) {
+    auto deliver = [&](const std::string& answerTopic, const std::string& body) {
         const std::string topic = "ibmw_rpc_req/%2Ftest%2Fsvc";
         char* raw = static_cast<char*>(MQTTAsync_malloc(topic.size() + 1));
         std::memcpy(raw, topic.c_str(), topic.size() + 1);
-        catalog->HandleServerMsg(raw, raw, NewRequest(answer_topic, body));
+        catalog->HandleServerMsg(raw, raw, NewRequest(answerTopic, body));
     };
     deliver("sensors/temperature", "1");
     deliver("ibmw_rpc_req/%2Ftest%2Fsvc", "2");

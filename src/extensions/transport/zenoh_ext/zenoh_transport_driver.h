@@ -40,12 +40,12 @@ public:
     };
 
 public:
-    ZenohTransportDriver(const std::shared_ptr<ZenohBus>& zenoh_util_ptr, const std::string& limit_domain,
-                         size_t shm_init_loan_size)
-        : zenoh_bus_ptr_(zenoh_util_ptr),
-          limit_domain_(NormalizeLimitDomain(limit_domain)),
+    ZenohTransportDriver(const std::shared_ptr<ZenohBus>& zenohUtilPtr, const std::string& limitDomain,
+                         size_t shmInitLoanSize)
+        : zenoh_bus_ptr_(zenohUtilPtr),
+          limit_domain_(NormalizeLimitDomain(limitDomain)),
           key_suffix_(LimitDomainKeySuffix(limit_domain_)),
-          shm_init_loan_size_(shm_init_loan_size)
+          shm_init_loan_size_(shmInitLoanSize)
     {}
 
     ~ZenohTransportDriver() override = default;
@@ -53,18 +53,18 @@ public:
     std::string_view Name() const noexcept override { return "zenoh"; }
     IBMW_DECLARE_DRIVER_SLOT("zenoh")
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
 
-    void SetTransportCatalog(const runtime::core::transport::TransportCatalog* transport_catalog_ptr) noexcept override
+    void SetTransportCatalog(const runtime::core::transport::TransportCatalog* transportCatalogPtr) noexcept override
     {
-        transport_catalog_ptr_ = transport_catalog_ptr;
+        transport_catalog_ptr_ = transportCatalogPtr;
     }
 
-    bool RegisterSendType(const runtime::core::transport::SendTypeWrapper& send_type_wrapper) noexcept override;
-    bool OnMessage(const runtime::core::transport::MessageHandlerWrapper& message_handler) noexcept override;
-    void Send(runtime::core::transport::MessageFrame& msg_wrapper) noexcept override;
+    bool RegisterSendType(const runtime::core::transport::SendTypeWrapper& sendTypeWrapper) noexcept override;
+    bool OnMessage(const runtime::core::transport::MessageHandlerWrapper& messageHandler) noexcept override;
+    void Send(runtime::core::transport::MessageFrame& msgWrapper) noexcept override;
 
     runtime::core::transport::SerializedTransportOperationsV2 SerializedOperations() noexcept;
     runtime::core::transport::SerializedSubscriberHandle AttachSerializedSubscriber(

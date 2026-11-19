@@ -251,10 +251,10 @@ bench::Sample RunSparse(int consumers, uint64_t total, std::chrono::microseconds
     // Lets the consumers start and go to sleep before the first push.
     constexpr auto kSettle = std::chrono::milliseconds(20);
     typename Impl::template Q<P> q(0);
-    std::vector<double> consumer_ns(static_cast<size_t>(consumers)); // read after join
+    std::vector<double> consumerNs(static_cast<size_t>(consumers)); // read after join
     std::vector<std::thread> threads;
     for (int c = 0; c < consumers; ++c) {
-        threads.emplace_back([&q, &ns = consumer_ns[static_cast<size_t>(c)]] {
+        threads.emplace_back([&q, &ns = consumerNs[static_cast<size_t>(c)]] {
             const double cpu0 = ThreadCpuNs();
             P task;
             while (true) {
@@ -268,14 +268,14 @@ bench::Sample RunSparse(int consumers, uint64_t total, std::chrono::microseconds
         });
     }
     std::this_thread::sleep_for(kSettle);
-    double push_ns = 0;
+    double pushNs = 0;
     // Paced against a fixed schedule so sleep overshoot does not add up.
     auto next = std::chrono::steady_clock::now();
     for (uint64_t i = 0; i < total; ++i) {
         P task = MakeTask<P>(i);
         const double cpu0 = ThreadCpuNs();
         q.Push(std::move(task));
-        push_ns += ThreadCpuNs() - cpu0;
+        pushNs += ThreadCpuNs() - cpu0;
         next += gap;
         std::this_thread::sleep_until(next);
     }
@@ -285,11 +285,11 @@ bench::Sample RunSparse(int consumers, uint64_t total, std::chrono::microseconds
     for (auto& t : threads) {
         t.join();
     }
-    double cpu_ns = push_ns;
-    for (double ns : consumer_ns) {
-        cpu_ns += ns;
+    double cpuNs = pushNs;
+    for (double ns : consumerNs) {
+        cpuNs += ns;
     }
-    return {total, cpu_ns};
+    return {total, cpuNs};
 }
 
 // Fan-out to idle consumers: one producer pushes `consumers` tasks at once,
@@ -327,7 +327,7 @@ bench::Sample RunBurst(int consumers, uint64_t bursts, std::chrono::microseconds
             }
         });
     }
-    double total_ns = 0;
+    double totalNs = 0;
     for (uint64_t b = 0; b < bursts; ++b) {
         std::this_thread::sleep_for(gap);
         const size_t until = static_cast<size_t>(b + 1) * n;
@@ -341,7 +341,7 @@ bench::Sample RunBurst(int consumers, uint64_t bursts, std::chrono::microseconds
         for (const Clock::time_point& t : starts) {
             last = std::max(last, t);
         }
-        total_ns += std::chrono::duration<double, std::nano>(last - t0).count();
+        totalNs += std::chrono::duration<double, std::nano>(last - t0).count();
     }
     for (int c = 0; c < consumers; ++c) {
         q.Push(P());
@@ -349,7 +349,7 @@ bench::Sample RunBurst(int consumers, uint64_t bursts, std::chrono::microseconds
     for (auto& t : threads) {
         t.join();
     }
-    return {bursts, total_ns};
+    return {bursts, totalNs};
 }
 
 // Single thread: push one task, pop it, run it.

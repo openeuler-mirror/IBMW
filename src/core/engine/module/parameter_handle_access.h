@@ -24,7 +24,7 @@ namespace ibmw::runtime::core::parameter {
 
 class ParameterHandleAccess {
 public:
-    explicit ParameterHandleAccess(ParameterHandle& parameter_handle) : base_(GenBase(&parameter_handle)) {}
+    explicit ParameterHandleAccess(ParameterHandle& parameterHandle) : base_(GenBase(&parameterHandle)) {}
     ~ParameterHandleAccess() = default;
 
     ParameterHandleAccess(const ParameterHandleAccess&) = delete;

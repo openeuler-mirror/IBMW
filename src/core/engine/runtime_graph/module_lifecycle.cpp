@@ -57,8 +57,8 @@ template <typename Enum, std::size_t N>
 Enum FromName(const nlohmann::json& value, const std::pair<Enum, std::string_view> (&names)[N])
 {
     const auto name = value.get<std::string>();
-    for (const auto& [candidate, candidate_name] : names) {
-        if (candidate_name == name) {
+    for (const auto& [candidate, candidateName] : names) {
+        if (candidateName == name) {
             return candidate;
         }
     }

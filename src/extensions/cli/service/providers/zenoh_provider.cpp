@@ -75,14 +75,14 @@ public:
             Owned<z_owned_closure_reply_t> callback;
             Owned<z_owned_fifo_handler_reply_t> replies;
             z_fifo_channel_reply_new(&callback.value, &replies.value, 64);
-            z_get_options_t query_options;
-            z_get_options_default(&query_options);
-            query_options.target = Z_QUERY_TARGET_ALL;
-            query_options.consolidation = z_query_consolidation_none();
-            query_options.timeout_ms = std::max<int64_t>(
+            z_get_options_t queryOptions;
+            z_get_options_default(&queryOptions);
+            queryOptions.target = Z_QUERY_TARGET_ALL;
+            queryOptions.consolidation = z_query_consolidation_none();
+            queryOptions.timeout_ms = std::max<int64_t>(
                 1,
                 std::chrono::duration_cast<std::chrono::milliseconds>(next - std::chrono::steady_clock::now()).count());
-            Check(z_get(z_loan(session_.value), z_loan(key), "", z_move(callback.value), &query_options),
+            Check(z_get(z_loan(session_.value), z_loan(key), "", z_move(callback.value), &queryOptions),
                   "Query Zenoh service directory");
             while (std::chrono::steady_clock::now() < next) {
                 Owned<z_owned_reply_t> reply;

@@ -99,14 +99,14 @@ struct convert<ibmw::extensions::net_extension::NetExtension::Options> {
 
 namespace ibmw::extensions::net_extension {
 
-auto WrapIbmwLoggerRef(ibmw::logger::LoggerRef logger_ref) -> std::shared_ptr<ibmw::common::util::LoggerWrapper>
+auto WrapIbmwLoggerRef(ibmw::logger::LoggerRef loggerRef) -> std::shared_ptr<ibmw::common::util::LoggerWrapper>
 {
     return std::make_shared<ibmw::common::util::LoggerWrapper>(ibmw::common::util::LoggerWrapper{
-        .get_log_level_func = [logger_ref]() -> uint32_t { return logger_ref.GetLogLevel(); },
+        .get_log_level_func = [loggerRef]() -> uint32_t { return loggerRef.GetLogLevel(); },
         .log_func =
-            [logger_ref](uint32_t lvl, uint32_t line, const char* file_name, const char* function_name,
-                         const char* log_data, size_t log_data_size) {
-                logger_ref.Log(lvl, line, file_name, function_name, log_data, log_data_size); //
+            [loggerRef](uint32_t lvl, uint32_t line, const char* fileName, const char* functionName,
+                        const char* logData, size_t logDataSize) {
+                loggerRef.Log(lvl, line, fileName, functionName, logData, logDataSize); //
             }});
 }
 
@@ -117,10 +117,8 @@ auto WrapExtensionLogger() -> std::shared_ptr<ibmw::common::util::LoggerWrapper>
     return std::make_shared<ibmw::common::util::LoggerWrapper>(ibmw::common::util::LoggerWrapper{
         .get_log_level_func = []() -> uint32_t { return g_logger.Get().GetLogLevel(); },
         .log_func =
-            [](uint32_t lvl, uint32_t line, const char* file_name, const char* function_name, const char* log_data,
-               size_t log_data_size) {
-                g_logger.Get().Log(lvl, line, file_name, function_name, log_data, log_data_size);
-            }});
+            [](uint32_t lvl, uint32_t line, const char* fileName, const char* functionName, const char* logData,
+               size_t logDataSize) { g_logger.Get().Log(lvl, line, fileName, functionName, logData, logDataSize); }});
 }
 
 NetExtension::NetExtension()
@@ -133,12 +131,12 @@ NetExtension::Options NetExtension::ParseOptions(const YAML::Node& node)
     return node.as<Options>();
 }
 
-bool NetExtension::OnInit(runtime::core::Engine* core_ptr)
+bool NetExtension::OnInit(runtime::core::Engine* corePtr)
 {
-    YAML::Node extension_options_node = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
+    YAML::Node extensionOptionsNode = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
 
-    if (extension_options_node && !extension_options_node.IsNull()) {
-        options_ = ParseOptions(extension_options_node);
+    if (extensionOptionsNode && !extensionOptionsNode.IsNull()) {
+        options_ = ParseOptions(extensionOptionsNode);
     }
 
     asio_executor_ptr_ = std::make_shared<ibmw::common::net::AsioExecutor>(options_.thread_num);
@@ -251,8 +249,8 @@ bool NetExtension::OnInit(runtime::core::Engine* core_ptr)
         asio_executor_ptr_->Join();
     });
 
-    extension_options_node = options_;
-    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extension_options_node);
+    extensionOptionsNode = options_;
+    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extensionOptionsNode);
 
     return true;
 }
@@ -303,19 +301,19 @@ void NetExtension::OnShutdown()
 
 void NetExtension::RegisterHttpRpcDriver()
 {
-    std::unique_ptr<runtime::core::service::ServiceDriver> http_rpc_driver_ptr =
+    std::unique_ptr<runtime::core::service::ServiceDriver> httpRpcDriverPtr =
         std::make_unique<HttpRpcDriver>(asio_executor_ptr_->IO(), http_cli_pool_ptr_, http_svr_ptr_);
 
-    core_ptr_->GetServiceDispatcher().RegisterRpcDriver(std::move(http_rpc_driver_ptr));
+    core_ptr_->GetServiceDispatcher().RegisterRpcDriver(std::move(httpRpcDriverPtr));
 }
 
 void NetExtension::RegisterHttpTransportDriver()
 {
-    std::unique_ptr<runtime::core::transport::TransportDriver> http_transport_driver_ptr =
+    std::unique_ptr<runtime::core::transport::TransportDriver> httpTransportDriverPtr =
         std::make_unique<HttpTransportDriver>(asio_executor_ptr_->IO(), http_cli_pool_ptr_, http_svr_ptr_);
 
     core_ptr_->GetTransportBus().RegisterTransportDriver(
-        std::move(http_transport_driver_ptr), {},
+        std::move(httpTransportDriverPtr), {},
         runtime::core::transport::SerializedTransportCapabilityV2{
             .capture_mode = runtime::core::transport::SerializedCaptureMode::kRuntimeTap,
             .publish_mode = runtime::core::transport::SerializedPublishMode::kBus,
@@ -325,12 +323,12 @@ void NetExtension::RegisterHttpTransportDriver()
 
 void NetExtension::RegisterTcpTransportDriver()
 {
-    std::unique_ptr<runtime::core::transport::TransportDriver> tcp_transport_driver_ptr =
+    std::unique_ptr<runtime::core::transport::TransportDriver> tcpTransportDriverPtr =
         std::make_unique<TcpTransportDriver>(asio_executor_ptr_->IO(), tcp_cli_pool_ptr_, tcp_svr_ptr_,
                                              tcp_msg_handle_catalog_ptr_);
 
     core_ptr_->GetTransportBus().RegisterTransportDriver(
-        std::move(tcp_transport_driver_ptr), {},
+        std::move(tcpTransportDriverPtr), {},
         runtime::core::transport::SerializedTransportCapabilityV2{
             .capture_mode = runtime::core::transport::SerializedCaptureMode::kRuntimeTap,
             .publish_mode = runtime::core::transport::SerializedPublishMode::kBus,
@@ -340,12 +338,12 @@ void NetExtension::RegisterTcpTransportDriver()
 
 void NetExtension::RegisterUdpTransportDriver()
 {
-    std::unique_ptr<runtime::core::transport::TransportDriver> udp_transport_driver_ptr =
+    std::unique_ptr<runtime::core::transport::TransportDriver> udpTransportDriverPtr =
         std::make_unique<UdpTransportDriver>(asio_executor_ptr_->IO(), udp_cli_pool_ptr_, udp_svr_ptr_,
                                              udp_msg_handle_catalog_ptr_);
 
     core_ptr_->GetTransportBus().RegisterTransportDriver(
-        std::move(udp_transport_driver_ptr), {},
+        std::move(udpTransportDriverPtr), {},
         runtime::core::transport::SerializedTransportCapabilityV2{
             .capture_mode = runtime::core::transport::SerializedCaptureMode::kRuntimeTap,
             .publish_mode = runtime::core::transport::SerializedPublishMode::kBus,

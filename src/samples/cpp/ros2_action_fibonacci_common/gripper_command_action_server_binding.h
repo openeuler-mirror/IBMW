@@ -116,11 +116,11 @@ struct ActionServerBinding<ActionTraits<control_msgs::action::GripperCommand>,
         return response;
     }
 
-    static Traits::FeedbackMessage ToFeedbackMessage(const Traits::GoalId& goal_id,
+    static Traits::FeedbackMessage ToFeedbackMessage(const Traits::GoalId& goalId,
                                                      const Hook::FeedbackPayload& feedback)
     {
         Traits::FeedbackMessage message;
-        message.goal_id = goal_id;
+        message.goal_id = goalId;
         message.feedback.position = feedback.position;
         message.feedback.effort = feedback.effort;
         message.feedback.stalled = feedback.stalled;

@@ -55,10 +55,10 @@ private:
 
 void SignalHandler(int sig)
 {
-    const int saved_errno = errno;
+    const int savedErrno = errno;
     const unsigned char byte = static_cast<unsigned char>(sig);
     [[maybe_unused]] auto ret = write(g_signal_pipe[1], &byte, 1);
-    errno = saved_errno;
+    errno = savedErrno;
 }
 
 bool InstallSignalHandlers()
@@ -100,14 +100,14 @@ int32_t main(int32_t argc, char** argv)
 
     try {
         Engine core;
-        ScopedSignalCore signal_core(&core);
+        ScopedSignalCore signalCore(&core);
 
         // Register modules
-        my_project::JsonPublisherModule publisher_module;
-        my_project::JsonSubscriberModule subscriber_module;
+        my_project::JsonPublisherModule publisherModule;
+        my_project::JsonSubscriberModule subscriberModule;
 
-        core.GetModuleBus().RegisterModule(publisher_module.NativeHandle());
-        core.GetModuleBus().RegisterModule(subscriber_module.NativeHandle());
+        core.GetModuleBus().RegisterModule(publisherModule.NativeHandle());
+        core.GetModuleBus().RegisterModule(subscriberModule.NativeHandle());
 
         // Initialize
         Engine::Options options;

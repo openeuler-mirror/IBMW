@@ -47,9 +47,9 @@ inline std::string GetRos2TypeName()
  * @brief Register a ROS2 message type for publishing (2-arg: explicit name)
  */
 template <typename ROS2MsgType>
-inline bool RegisterSendType(ibmw::transport::SenderRef publisher, const std::string& ros2_type_name)
+inline bool RegisterSendType(ibmw::transport::SenderRef publisher, const std::string& ros2TypeName)
 {
-    auto* ts = GetIbmwTypeSupport<ROS2MsgType>(ros2_type_name);
+    auto* ts = GetIbmwTypeSupport<ROS2MsgType>(ros2TypeName);
     if (!ts) {
         return false;
     }
@@ -69,14 +69,14 @@ inline bool RegisterSendType(ibmw::transport::SenderRef publisher)
  * @brief Send a ROS2 message (3-arg: explicit name)
  */
 template <typename ROS2MsgType>
-inline void Send(ibmw::transport::SenderRef publisher, const std::string& ros2_type_name, const ROS2MsgType& msg)
+inline void Send(ibmw::transport::SenderRef publisher, const std::string& ros2TypeName, const ROS2MsgType& msg)
 {
-    std::string ibmw_type_name = "ros2:" + ros2_type_name;
+    std::string ibmwTypeName = "ros2:" + ros2TypeName;
 
     ibmw::transport::Context ctx;
     ctx.SetSerializationType("ros2");
 
-    publisher.Send(ibmw_type_name, ctx, static_cast<const void*>(&msg));
+    publisher.Send(ibmwTypeName, ctx, static_cast<const void*>(&msg));
 }
 
 /**
@@ -92,13 +92,13 @@ inline void Send(ibmw::transport::SenderRef publisher, const ROS2MsgType& msg)
  * @brief Send a ROS2 message (with context, explicit name)
  */
 template <typename ROS2MsgType>
-inline void Send(ibmw::transport::SenderRef publisher, const std::string& ros2_type_name,
-                 ibmw::transport::ContextRef ctx, const ROS2MsgType& msg)
+inline void Send(ibmw::transport::SenderRef publisher, const std::string& ros2TypeName, ibmw::transport::ContextRef ctx,
+                 const ROS2MsgType& msg)
 {
-    std::string ibmw_type_name = "ros2:" + ros2_type_name;
+    std::string ibmwTypeName = "ros2:" + ros2TypeName;
     ctx.SetSerializationType("ros2");
 
-    publisher.Send(ibmw_type_name, ctx, static_cast<const void*>(&msg));
+    publisher.Send(ibmwTypeName, ctx, static_cast<const void*>(&msg));
 }
 
 /**
@@ -115,46 +115,46 @@ inline void Send(ibmw::transport::SenderRef publisher, ibmw::transport::ContextR
  */
 template <typename ROS2MsgType>
 inline bool OnMessage(
-    ibmw::transport::ReceiverRef subscriber, const std::string& ros2_type_name,
+    ibmw::transport::ReceiverRef subscriber, const std::string& ros2TypeName,
     std::function<void(ibmw::transport::ContextRef, const std::shared_ptr<const ROS2MsgType>&)>&& callback)
 {
-    auto* ts = GetIbmwTypeSupport<ROS2MsgType>(ros2_type_name);
+    auto* ts = GetIbmwTypeSupport<ROS2MsgType>(ros2TypeName);
     if (!ts) {
         return false;
     }
 
-    return subscriber.OnMessage(
-        ts, [callback{std::move(callback)}](const ibmw_transport_context_base_t* ctx_ptr, const void* msg_ptr,
-                                            ibmw_function_base_t* release_callback_base) {
-            ibmw::transport::SubscriberReleaseCallback release_callback(release_callback_base);
+    return subscriber.OnMessage(ts, [callback{std::move(callback)}](const ibmw_transport_context_base_t* ctxPtr,
+                                                                    const void* msgPtr,
+                                                                    ibmw_function_base_t* releaseCallbackBase) {
+        ibmw::transport::SubscriberReleaseCallback releaseCallback(releaseCallbackBase);
 
-            callback(ibmw::transport::ContextRef(ctx_ptr),
-                     std::shared_ptr<const ROS2MsgType>(static_cast<const ROS2MsgType*>(msg_ptr),
-                                                        [release_callback{std::move(release_callback)}](
-                                                            const ROS2MsgType*) mutable { release_callback(); }));
-        });
+        callback(ibmw::transport::ContextRef(ctxPtr),
+                 std::shared_ptr<const ROS2MsgType>(
+                     static_cast<const ROS2MsgType*>(msgPtr),
+                     [releaseCallback{std::move(releaseCallback)}](const ROS2MsgType*) mutable { releaseCallback(); }));
+    });
 }
 
 /**
  * @brief OnMessage to ROS2 messages (without context, explicit name)
  */
 template <typename ROS2MsgType>
-inline bool OnMessage(ibmw::transport::ReceiverRef subscriber, const std::string& ros2_type_name,
+inline bool OnMessage(ibmw::transport::ReceiverRef subscriber, const std::string& ros2TypeName,
                       std::function<void(const std::shared_ptr<const ROS2MsgType>&)>&& callback)
 {
-    auto* ts = GetIbmwTypeSupport<ROS2MsgType>(ros2_type_name);
+    auto* ts = GetIbmwTypeSupport<ROS2MsgType>(ros2TypeName);
     if (!ts) {
         return false;
     }
 
     return subscriber.OnMessage(
-        ts, [callback{std::move(callback)}](const ibmw_transport_context_base_t* ctx_ptr, const void* msg_ptr,
-                                            ibmw_function_base_t* release_callback_base) {
-            ibmw::transport::SubscriberReleaseCallback release_callback(release_callback_base);
+        ts, [callback{std::move(callback)}](const ibmw_transport_context_base_t* ctxPtr, const void* msgPtr,
+                                            ibmw_function_base_t* releaseCallbackBase) {
+            ibmw::transport::SubscriberReleaseCallback releaseCallback(releaseCallbackBase);
 
             callback(std::shared_ptr<const ROS2MsgType>(
-                static_cast<const ROS2MsgType*>(msg_ptr),
-                [release_callback{std::move(release_callback)}](const ROS2MsgType*) mutable { release_callback(); }));
+                static_cast<const ROS2MsgType*>(msgPtr),
+                [releaseCallback{std::move(releaseCallback)}](const ROS2MsgType*) mutable { releaseCallback(); }));
         });
 }
 
@@ -217,19 +217,19 @@ public:
 
     void Send(const MsgType& msg) { Send(ContextRef(), msg); }
 
-    void Send(ContextRef ctx_ref, const MsgType& msg)
+    void Send(ContextRef ctxRef, const MsgType& msg)
     {
-        if (ctx_ref) {
-            if (ctx_ref.GetSerializationType().empty()) {
-                ctx_ref.SetSerializationType("ros2");
+        if (ctxRef) {
+            if (ctxRef.GetSerializationType().empty()) {
+                ctxRef.SetSerializationType("ros2");
             }
-            SendImpl(ctx_ref, static_cast<const void*>(&msg));
+            SendImpl(ctxRef, static_cast<const void*>(&msg));
             return;
         }
 
-        auto ctx_ptr = NewContextSharedPtr();
-        ctx_ptr->SetSerializationType("ros2");
-        SendImpl(*ctx_ptr, static_cast<const void*>(&msg));
+        auto ctxPtr = NewContextSharedPtr();
+        ctxPtr->SetSerializationType("ros2");
+        SendImpl(*ctxPtr, static_cast<const void*>(&msg));
     }
 
     LoanedSample<MsgType> Loan(LoanMode mode = kLoanModePodOnly)

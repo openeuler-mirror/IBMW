@@ -117,9 +117,9 @@ TEST_F(RegistryTopicCommandTest, DefaultAndExplicitRegistryPreserveTopicListing)
     EXPECT_EQ(defaults.code, 0);
     EXPECT_TRUE(defaults.error.empty());
     EXPECT_EQ(defaults.output, "/shared\n/subscribe_only\n");
-    const auto explicit_registry = Query({"list", "--registry"});
-    EXPECT_EQ(explicit_registry.code, 0);
-    EXPECT_EQ(explicit_registry.output, defaults.output);
+    const auto explicitRegistry = Query({"list", "--registry"});
+    EXPECT_EQ(explicitRegistry.code, 0);
+    EXPECT_EQ(explicitRegistry.output, defaults.output);
     EXPECT_EQ(Query({"list", "--show-types"}).output, "/shared [example/Message]\n/subscribe_only [example/Other]\n");
     EXPECT_EQ(Query({"list", "-c"}).output, "2\n");
     EXPECT_EQ(Query({"list", "-c", "--include-hidden-topics"}).output, "3\n");
@@ -149,7 +149,7 @@ TEST_F(RegistryTopicCommandTest, TypeFindAndInfoUseUnifiedRegistryEndpoints)
 
 TEST_F(RegistryTopicCommandTest, CombinedQueriesKeepRegistryResultsAndReturnFailure)
 {
-    ScopedPluginDirectory no_plugins("/dev/null");
+    ScopedPluginDirectory noPlugins("/dev/null");
     for (const std::string command : {"list", "type", "find", "info"}) {
         SCOPED_TRACE(command);
         std::vector<std::string> arguments{command};
@@ -174,7 +174,7 @@ TEST_F(RegistryTopicCommandTest, CombinedQueriesKeepRegistryResultsAndReturnFail
 
 TEST(TopicCommandTest, UnavailableBackendIsNotReportedAsUnknownTopic)
 {
-    ScopedPluginDirectory no_plugins("/dev/null");
+    ScopedPluginDirectory noPlugins("/dev/null");
     for (const std::string flag : {"-d", "--dds", "-r", "--ros2", "-z", "--zenoh"}) {
         SCOPED_TRACE(flag);
         std::vector<std::string> arguments{"info", "/missing", flag};
@@ -222,14 +222,14 @@ TEST(TopicCommandTest, ReportsDiscoveryFailureAtProviderBoundary)
 {
     const auto entry = IbmwCliEntryV1();
     ASSERT_EQ(entry.command_count, 1u);
-    const std::string invalid_path = "/tmp/" + std::string(5000, 'x');
+    const std::string invalidPath = "/tmp/" + std::string(5000, 'x');
     for (const std::string command : {"list", "type", "find", "info"}) {
         SCOPED_TRACE(command);
         std::vector<std::string> arguments{"topic", command};
         if (command != "list") {
             arguments.push_back("example");
         }
-        arguments.insert(arguments.end(), {"--registry-path", invalid_path});
+        arguments.insert(arguments.end(), {"--registry-path", invalidPath});
         std::vector<const char*> argv;
         for (const auto& argument : arguments) {
             argv.push_back(argument.c_str());
@@ -241,7 +241,7 @@ TEST(TopicCommandTest, ReportsDiscoveryFailureAtProviderBoundary)
         const auto error = testing::internal::GetCapturedStderr();
         EXPECT_EQ(result, 1);
         EXPECT_NE(error.find("ibmw topic: error:"), std::string::npos);
-        EXPECT_NE(error.find(invalid_path), std::string::npos);
+        EXPECT_NE(error.find(invalidPath), std::string::npos);
     }
 }
 

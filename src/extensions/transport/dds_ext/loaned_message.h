@@ -67,26 +67,26 @@ template <typename MsgType>
 class LoanedMessage {
 public:
     // Zero-copy constructor
-    LoanedMessage(void* loaned_ptr, eprosima::fastdds::dds::DataWriter* writer, bool is_plain)
-        : loaned_ptr_(loaned_ptr),
+    LoanedMessage(void* loanedPtr, eprosima::fastdds::dds::DataWriter* writer, bool isPlain)
+        : loaned_ptr_(loanedPtr),
           writer_(writer),
           is_loaned_(true),
-          is_plain_(is_plain),
+          is_plain_(isPlain),
           fallback_msg_(nullptr),
           published_(false)
     {}
 
     // Fallback (heap) constructor. `writer` lets SendLoaned() publish the heap
     // sample by copy; without it the fallback can never be written.
-    LoanedMessage(MsgType* fallback_msg, bool is_plain, const std::string& error_msg = "",
+    LoanedMessage(MsgType* fallbackMsg, bool isPlain, const std::string& errorMsg = "",
                   eprosima::fastdds::dds::DataWriter* writer = nullptr)
         : loaned_ptr_(nullptr),
           writer_(writer),
           is_loaned_(false),
-          is_plain_(is_plain),
-          fallback_msg_(fallback_msg),
+          is_plain_(isPlain),
+          fallback_msg_(fallbackMsg),
           published_(false),
-          error_msg_(error_msg)
+          error_msg_(errorMsg)
     {}
 
     // Move constructor
@@ -189,8 +189,8 @@ private:
 // ============================================================================
 
 template <typename MsgType>
-LoanedMessage<MsgType> BorrowLoanedMessage(eprosima::fastdds::dds::DataWriter* writer, const std::string& topic_name,
-                                           bool is_plain, const ZeroCopyConfig& config = ZeroCopyConfig::Auto());
+LoanedMessage<MsgType> BorrowLoanedMessage(eprosima::fastdds::dds::DataWriter* writer, const std::string& topicName,
+                                           bool isPlain, const ZeroCopyConfig& config = ZeroCopyConfig::Auto());
 
 template <typename MsgType>
 bool SendLoaned(LoanedMessage<MsgType>&& loaned);

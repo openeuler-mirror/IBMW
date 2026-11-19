@@ -141,7 +141,7 @@ public:
     }
 
     // Full handshake: Welcome + SegmentAdds, map everything, ack.
-    bool Handshake(const std::string& url, uint32_t expected_segments)
+    bool Handshake(const std::string& url, uint32_t expectedSegments)
     {
         if (!SendHello(url)) {
             return false;
@@ -168,7 +168,7 @@ public:
         if (!SendRaw(&ack, sizeof(ack))) {
             return false;
         }
-        for (uint32_t i = 0; i < expected_segments; ++i) {
+        for (uint32_t i = 0; i < expectedSegments; ++i) {
             if (Receive(&buf, &fds) <= 0) {
                 return false;
             }
@@ -307,8 +307,8 @@ TEST(ShmRobustnessTest, RejectsMalformedHandshake)
     {
         RawSubscriber raw;
         ASSERT_TRUE(raw.Connect(url));
-        MsgHeader early_ack{kMsgMagic, MsgType::kConnAck}; // before Hello
-        ASSERT_TRUE(raw.SendRaw(&early_ack, sizeof(early_ack)));
+        MsgHeader earlyAck{kMsgMagic, MsgType::kConnAck}; // before Hello
+        ASSERT_TRUE(raw.SendRaw(&earlyAck, sizeof(earlyAck)));
         EXPECT_TRUE(raw.Closed());
     }
     EXPECT_EQ(pub.Stats().connections, 0u);
@@ -755,7 +755,7 @@ TEST(ShmRobustnessTest, QuarantineEndsWithPeerProcessWithoutPidfd)
     struct NoPidfd {
         NoPidfd() { fault::no_pidfd.store(true); }
         ~NoPidfd() { fault::no_pidfd.store(false); }
-    } no_pidfd;
+    } noPidfd;
     QuarantineUntilPeerDies(UniqueUrl("rb17"));
 }
 
@@ -863,8 +863,8 @@ TEST(ShmRobustnessTest, LateOrderlyCloseDropsPidfdWatch)
     auto url = UniqueUrl("rb19");
     const int before = CountPidfds();
     QuarantinedPeer q(url, "sub_hold_drop_release", {});
-    const bool have_pidfd = CountPidfds() == before + 1;
-    RecordProperty("pidfd_watch", have_pidfd ? "yes" : "no");
+    const bool havePidfd = CountPidfds() == before + 1;
+    RecordProperty("pidfd_watch", havePidfd ? "yes" : "no");
     test::KillPeer(q.peer, SIGUSR1);
     ASSERT_EQ(test::ReadLine(q.peer), "released");
     ASSERT_TRUE(WaitFor([&] { return q.pub.Stats().quarantined_chunks == 0; }));

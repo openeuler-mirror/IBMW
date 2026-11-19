@@ -39,12 +39,12 @@ struct MessageIdentityHash {
 
     size_t operator()(const MessageIdentity& identity) const noexcept
     {
-        const size_t source_hash = std::hash<std::string>{}(identity.source_id);
-        const size_t publisher_hash = std::hash<std::string>{}(identity.publisher_id);
-        const size_t sequence_hash = std::hash<uint64_t>{}(identity.sequence);
-        size_t result = source_hash;
-        result ^= publisher_hash + HASH_GOLDEN_RATIO + (result << HASH_LEFT_SHIFT) + (result >> HASH_RIGHT_SHIFT);
-        result ^= sequence_hash + HASH_GOLDEN_RATIO + (result << HASH_LEFT_SHIFT) + (result >> HASH_RIGHT_SHIFT);
+        const size_t sourceHash = std::hash<std::string>{}(identity.source_id);
+        const size_t publisherHash = std::hash<std::string>{}(identity.publisher_id);
+        const size_t sequenceHash = std::hash<uint64_t>{}(identity.sequence);
+        size_t result = sourceHash;
+        result ^= publisherHash + HASH_GOLDEN_RATIO + (result << HASH_LEFT_SHIFT) + (result >> HASH_RIGHT_SHIFT);
+        result ^= sequenceHash + HASH_GOLDEN_RATIO + (result << HASH_LEFT_SHIFT) + (result >> HASH_RIGHT_SHIFT);
         return result;
     }
 };

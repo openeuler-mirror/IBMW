@@ -56,16 +56,16 @@ public:
     bool OnMessage(const MessageHandlerWrapper&) noexcept override { return false; }
     void Send(MessageFrame&) noexcept override {}
 
-    bool RegisterLoanedPodTopic(const TransportInfo& info, size_t size_hint, size_t alignment) noexcept override
+    bool RegisterLoanedPodTopic(const TransportInfo& info, size_t sizeHint, size_t alignment) noexcept override
     {
         ++registration_calls;
         last_info = &info;
-        last_size_hint = size_hint;
+        last_size_hint = sizeHint;
         last_alignment = alignment;
         return supports_registration;
     }
 
-    bool LoanSample(const TransportInfo& info, size_t requested_size, LoanMode mode, const ibmw::transport::Context*,
+    bool LoanSample(const TransportInfo& info, size_t requestedSize, LoanMode mode, const ibmw::transport::Context*,
                     LoanedSampleHandle& out) noexcept override
     {
         ++loan_calls;
@@ -78,11 +78,11 @@ public:
             return false;
         }
         EXPECT_EQ(&info, last_info);
-        if (mode != LoanMode::kPodOnly || requested_size > storage.size()) {
+        if (mode != LoanMode::kPodOnly || requestedSize > storage.size()) {
             return false;
         }
         out.user_payload_ptr = storage.data();
-        out.user_payload_size = requested_size;
+        out.user_payload_size = requestedSize;
         out.mode = mode;
         out.driver_token = storage.data();
         out.source_driver = forged_source ? forged_source : this;
@@ -167,20 +167,20 @@ TEST_F(PodRegistrationTest, PublicRegisterThenStartLoanPublishAndRelease)
 #ifdef IBMW_ENABLE_CORE_METRICS
 TEST(PodMetricsIntegration, RealDispatcherWorkloadWritesFinalSnapshot)
 {
-    const char* metrics_mode = std::getenv("IBMW_CORE_METRICS");
-    const char* output_dir = std::getenv("IBMW_OBSERVABILITY_OUTPUT_DIR");
-    if (metrics_mode == nullptr || std::string_view(metrics_mode) != "counters" || output_dir == nullptr ||
-        *output_dir == '\0') {
+    const char* metricsMode = std::getenv("IBMW_CORE_METRICS");
+    const char* outputDir = std::getenv("IBMW_OBSERVABILITY_OUTPUT_DIR");
+    if (metricsMode == nullptr || std::string_view(metricsMode) != "counters" || outputDir == nullptr ||
+        *outputDir == '\0') {
         GTEST_SKIP() << "Set IBMW_CORE_METRICS=counters and "
                         "IBMW_OBSERVABILITY_OUTPUT_DIR externally";
     }
 
-    const auto metrics_path = std::filesystem::path(output_dir) / "metrics.jsonl";
-    std::error_code remove_error;
-    std::filesystem::remove(metrics_path, remove_error);
+    const auto metricsPath = std::filesystem::path(outputDir) / "metrics.jsonl";
+    std::error_code removeError;
+    std::filesystem::remove(metricsPath, removeError);
 
     ibmw::common::util::LoggerWrapper logger;
-    std::unordered_set<std::string> passed_keys;
+    std::unordered_set<std::string> passedKeys;
     TransportCatalog catalog;
     TransportDriverDispatcher dispatcher;
     FakePodDriver driver;
@@ -194,7 +194,7 @@ TEST(PodMetricsIntegration, RealDispatcherWorkloadWritesFinalSnapshot)
                                                    static_cast<LoanedPodRegistrationCapabilityV1*>(&driver)});
     dispatcher.Initialize();
 
-    SenderAccess access("metrics-pkg", "metrics-module", "metrics-camera", logger, dispatcher, passed_keys);
+    SenderAccess access("metrics-pkg", "metrics-module", "metrics-camera", logger, dispatcher, passedKeys);
     ibmw::transport::SenderRef sender(access.NativeHandle());
     ASSERT_TRUE(sender.RegisterLoanedPodTopic("MetricsFrame", FRAME_SIZE, FRAME_ALIGNMENT));
 
@@ -215,8 +215,8 @@ TEST(PodMetricsIntegration, RealDispatcherWorkloadWritesFinalSnapshot)
     EXPECT_FALSE(metrics.FinalizeSnapshot(&dispatcher));
     dispatcher.Shutdown();
     ASSERT_TRUE(metrics.FinalizeSnapshot(&dispatcher));
-    std::ifstream input(metrics_path);
-    ASSERT_TRUE(input.is_open()) << metrics_path;
+    std::ifstream input(metricsPath);
+    ASSERT_TRUE(input.is_open()) << metricsPath;
     std::ostringstream contents;
     contents << input.rdbuf();
     const auto jsonl = contents.str();
@@ -245,7 +245,7 @@ TEST(PodRegistrationMetrics, PodLoanDoesNotTakeTheControllerMutex)
 {
     ASSERT_EQ(setenv("IBMW_CORE_METRICS", "counters", 1), 0);
     ibmw::common::util::LoggerWrapper logger;
-    std::unordered_set<std::string> passed_keys;
+    std::unordered_set<std::string> passedKeys;
     TransportCatalog catalog;
     TransportDriverDispatcher dispatcher;
     FakePodDriver driver;
@@ -258,7 +258,7 @@ TEST(PodRegistrationMetrics, PodLoanDoesNotTakeTheControllerMutex)
         &driver, TransportDriverCapabilitiesV1{.loaned_pod_registration_v1 =
                                                    static_cast<LoanedPodRegistrationCapabilityV1*>(&driver)});
     dispatcher.Initialize();
-    SenderAccess access("metrics-pkg", "metrics-module", "metrics-camera", logger, dispatcher, passed_keys);
+    SenderAccess access("metrics-pkg", "metrics-module", "metrics-camera", logger, dispatcher, passedKeys);
     ibmw::transport::SenderRef sender(access.NativeHandle());
     ASSERT_TRUE(sender.RegisterLoanedPodTopic("MetricsFrame", FRAME_SIZE, FRAME_ALIGNMENT));
     dispatcher.Start();
@@ -266,13 +266,13 @@ TEST(PodRegistrationMetrics, PodLoanDoesNotTakeTheControllerMutex)
     std::promise<void> release;
     NameBlockingPodDriver blocker;
     blocker.released = release.get_future().share();
-    int other_dispatcher = 0;
-    int other_registration = 0;
+    int otherDispatcher = 0;
+    int otherRegistration = 0;
     std::thread holder(
-        [&] { (void)metrics.RegisterPod(&other_dispatcher, &other_registration, "other", "Frame", &blocker); });
+        [&] { (void)metrics.RegisterPod(&otherDispatcher, &otherRegistration, "other", "Frame", &blocker); });
     blocker.entered.get_future().wait();
 
-    auto loan_task = std::async(std::launch::async, [&] {
+    auto loanTask = std::async(std::launch::async, [&] {
         auto loan = sender.Loan("MetricsFrame", 96);
         const bool loaned = loan.user_payload_ptr != nullptr;
         if (loaned) {
@@ -280,11 +280,11 @@ TEST(PodRegistrationMetrics, PodLoanDoesNotTakeTheControllerMutex)
         }
         return loaned;
     });
-    const auto status = loan_task.wait_for(std::chrono::seconds(10));
+    const auto status = loanTask.wait_for(std::chrono::seconds(10));
     release.set_value();
     holder.join();
     EXPECT_EQ(status, std::future_status::ready) << "Loan blocked on the controller mutex";
-    EXPECT_TRUE(loan_task.get());
+    EXPECT_TRUE(loanTask.get());
 
     const auto json = metrics.registry().SnapshotJsonl();
     EXPECT_NE(json.find("\"loan_attempted\":1"), std::string::npos);
@@ -316,9 +316,9 @@ TEST_F(PodRegistrationTest, RejectsInvalidConflictingAndLateRegistration)
 
 class RoutedPodDriver final : public FakePodDriver {
 public:
-    RoutedPodDriver(std::string name, bool supports_pod) : name_(std::move(name))
+    RoutedPodDriver(std::string name, bool supportsPod) : name_(std::move(name))
     {
-        supports_registration = supports_pod;
+        supports_registration = supportsPod;
     }
     std::string_view Name() const noexcept override { return name_; }
 
@@ -329,7 +329,7 @@ private:
 TEST(PodRegistrationRouting, SelectedPodDriverWinsOverNormalCatalog)
 {
     ibmw::common::util::LoggerWrapper logger;
-    std::unordered_set<std::string> passed_keys;
+    std::unordered_set<std::string> passedKeys;
     TransportCatalog catalog;
     TransportDriverDispatcher dispatcher;
     RoutedPodDriver first("normal-first", false);
@@ -350,7 +350,7 @@ TEST(PodRegistrationRouting, SelectedPodDriverWinsOverNormalCatalog)
     normal->cached_drivers = {&first, &selected};
     ASSERT_TRUE(catalog.RegisterSendType(std::move(normal)));
 
-    SenderAccess access("pkg", "module", "camera", logger, dispatcher, passed_keys);
+    SenderAccess access("pkg", "module", "camera", logger, dispatcher, passedKeys);
     ibmw::transport::SenderRef sender(access.NativeHandle());
     ASSERT_TRUE(sender.RegisterLoanedPodTopic("Frame", FRAME_SIZE, FRAME_ALIGNMENT));
     dispatcher.Start();
@@ -400,8 +400,8 @@ TEST(PodRegistrationRouting, LegacyDriverWithoutCapabilityFailsClearly)
     dispatcher.Initialize();
 
     ibmw::common::util::LoggerWrapper logger;
-    std::unordered_set<std::string> passed_keys;
-    SenderAccess access("pkg", "module", "camera", logger, dispatcher, passed_keys);
+    std::unordered_set<std::string> passedKeys;
+    SenderAccess access("pkg", "module", "camera", logger, dispatcher, passedKeys);
     EXPECT_FALSE(
         ibmw::transport::SenderRef(access.NativeHandle()).RegisterLoanedPodTopic("Frame", FRAME_SIZE, FRAME_ALIGNMENT));
     EXPECT_EQ(legacy.registration_calls, 0);
@@ -424,8 +424,8 @@ TEST(PodRegistrationRouting, CapabilityFailureDoesNotFallback)
     dispatcher.Initialize();
 
     ibmw::common::util::LoggerWrapper logger;
-    std::unordered_set<std::string> passed_keys;
-    SenderAccess access("pkg", "module", "camera", logger, dispatcher, passed_keys);
+    std::unordered_set<std::string> passedKeys;
+    SenderAccess access("pkg", "module", "camera", logger, dispatcher, passedKeys);
     EXPECT_FALSE(
         ibmw::transport::SenderRef(access.NativeHandle()).RegisterLoanedPodTopic("Frame", FRAME_SIZE, FRAME_ALIGNMENT));
     EXPECT_EQ(rejecting.registration_calls, 1);

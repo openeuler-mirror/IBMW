@@ -30,25 +30,25 @@ static constexpr const char* kOldPkgEntryFuncName = "IbmwPkgEntry";
 // a broken package from making the loader read far past its array.
 static constexpr size_t kMaxModulesPerPkg = 4096;
 
-void PackageLoader::LoadPkg(std::string_view pkg_path, const std::vector<std::string>& disable_modules,
-                            const std::vector<std::string>& enable_modules)
+void PackageLoader::LoadPkg(std::string_view pkgPath, const std::vector<std::string>& disableModules,
+                            const std::vector<std::string>& enableModules)
 {
-    pkg_path_ = pkg_path;
+    pkg_path_ = pkgPath;
 
     MW_REQUIRE(dynamic_lib_.Load(pkg_path_), "Load dynamic lib failed, lib path {}, error info {}", pkg_path_,
                ibmw::common::util::DynamicLib::GetErr());
 
     // pkg ABI: typed-slot dispatch via IbmwPkgEntryV2().
-    auto* entry_sym = dynamic_lib_.GetSymbol(kPkgEntryFuncName);
-    if (entry_sym == nullptr) {
+    auto* entrySym = dynamic_lib_.GetSymbol(kPkgEntryFuncName);
+    if (entrySym == nullptr) {
         MW_REQUIRE(dynamic_lib_.GetSymbol(kOldPkgEntryFuncName) == nullptr,
                    "Lib {} exports '{}' from an older IBMW package ABI; "
                    "rebuild it against this IBMW (package ABI {}).",
                    pkg_path_, kOldPkgEntryFuncName, IBMW_PKG_ABI_VERSION_V2);
     }
-    MW_REQUIRE(entry_sym != nullptr, "Cannot find symbol '{}' in lib {}.", kPkgEntryFuncName, pkg_path_);
+    MW_REQUIRE(entrySym != nullptr, "Cannot find symbol '{}' in lib {}.", kPkgEntryFuncName, pkg_path_);
 
-    auto entry = ((PkgEntryFunc)entry_sym)();
+    auto entry = ((PkgEntryFunc)entrySym)();
     MW_REQUIRE(entry.abi_version == IBMW_PKG_ABI_VERSION_V2 && entry.struct_size >= sizeof(ibmw_pkg_entry_v2_t),
                "Lib {} has package ABI version {} with struct_size {}; expected version {} and size at least {}. "
                "Rebuild it against this IBMW.",
@@ -57,53 +57,53 @@ void PackageLoader::LoadPkg(std::string_view pkg_path, const std::vector<std::st
                    entry.create_module != nullptr && entry.destroy_module != nullptr,
                "pkg ABI entry has null mandatory callbacks in lib {}.", pkg_path_);
 
-    auto* get_module_num_fn = entry.get_module_num;
-    auto* get_module_name_list_fn = entry.get_module_name_list;
-    auto* create_module_fn = entry.create_module;
-    auto* destroy_module_fn = entry.destroy_module;
+    auto* getModuleNumFn = entry.get_module_num;
+    auto* getModuleNameListFn = entry.get_module_name_list;
+    auto* createModuleFn = entry.create_module;
+    auto* destroyModuleFn = entry.destroy_module;
     set_driver_slot_func_ = entry.set_driver_slot;
 
-    destroy_func_ = destroy_module_fn;
+    destroy_func_ = destroyModuleFn;
 
-    size_t module_num = get_module_num_fn();
-    MW_REQUIRE(module_num > 0, "No module in lib {}.", pkg_path_);
-    MW_REQUIRE(module_num <= kMaxModulesPerPkg, "Lib {} reports {} modules, at most {} are supported.", pkg_path_,
-               module_num, kMaxModulesPerPkg);
+    size_t moduleNum = getModuleNumFn();
+    MW_REQUIRE(moduleNum > 0, "No module in lib {}.", pkg_path_);
+    MW_REQUIRE(moduleNum <= kMaxModulesPerPkg, "Lib {} reports {} modules, at most {} are supported.", pkg_path_,
+               moduleNum, kMaxModulesPerPkg);
 
-    const ibmw_string_view_t* module_name_array = get_module_name_list_fn();
-    MW_REQUIRE(module_name_array != nullptr, "Module name list is null in lib {}.", pkg_path_);
+    const ibmw_string_view_t* moduleNameArray = getModuleNameListFn();
+    MW_REQUIRE(moduleNameArray != nullptr, "Module name list is null in lib {}.", pkg_path_);
 
     // Check the module list
-    module_name_vec_.reserve(module_num);
-    for (size_t ii = 0; ii < module_num; ++ii) {
-        auto module_name = ibmw::util::ToStdStringView(module_name_array[ii]);
-        MW_REQUIRE(!module_name.empty(), "Module name index [{}] is empty in lib {}.", ii, pkg_path_);
+    module_name_vec_.reserve(moduleNum);
+    for (size_t ii = 0; ii < moduleNum; ++ii) {
+        auto moduleName = ibmw::util::ToStdStringView(moduleNameArray[ii]);
+        MW_REQUIRE(!moduleName.empty(), "Module name index [{}] is empty in lib {}.", ii, pkg_path_);
 
-        MW_REQUIRE(std::find(module_name_vec_.begin(), module_name_vec_.end(), module_name) == module_name_vec_.end(),
-                   "Module name '{}' repeated in lib {}.", module_name, pkg_path_);
+        MW_REQUIRE(std::find(module_name_vec_.begin(), module_name_vec_.end(), moduleName) == module_name_vec_.end(),
+                   "Module name '{}' repeated in lib {}.", moduleName, pkg_path_);
 
-        module_name_vec_.emplace_back(module_name);
+        module_name_vec_.emplace_back(moduleName);
     }
 
     // Loading module
-    loaded_module_name_vec_.reserve(module_num);
+    loaded_module_name_vec_.reserve(moduleNum);
 
     // Before loading the module, check whether the enabled and disabled modules conflict (alarm only once)
-    if (!disable_modules.empty() && !enable_modules.empty()) {
+    if (!disableModules.empty() && !enableModules.empty()) {
         MW_WARN(
             "Enabled modules and disabled modules are conflicted! Only enabled modules are loaded, disabled modules "
             "are ignored!\n");
         enable_or_disable_for_pkg_ = EnableOrDisable::kUseEnable;
-    } else if (!disable_modules.empty() && enable_modules.empty()) {
+    } else if (!disableModules.empty() && enableModules.empty()) {
         enable_or_disable_for_pkg_ = EnableOrDisable::kUseDisable;
-    } else if (disable_modules.empty() && !enable_modules.empty()) {
+    } else if (disableModules.empty() && !enableModules.empty()) {
         enable_or_disable_for_pkg_ = EnableOrDisable::kUseEnable;
     } else {
         enable_or_disable_for_pkg_ = EnableOrDisable::kUseNone;
     }
 
     try {
-        CreateModules(create_module_fn, disable_modules, enable_modules);
+        CreateModules(createModuleFn, disableModules, enableModules);
     } catch (...) {
         // The modules created so far would leak: nothing refers to them anymore.
         for (auto itr = loaded_module_name_vec_.rbegin(); itr != loaded_module_name_vec_.rend(); ++itr) {
@@ -117,45 +117,44 @@ void PackageLoader::LoadPkg(std::string_view pkg_path, const std::vector<std::st
     }
 }
 
-void PackageLoader::CreateModules(CreateModuleFunc create_module_fn, const std::vector<std::string>& disable_modules,
-                                  const std::vector<std::string>& enable_modules)
+void PackageLoader::CreateModules(CreateModuleFunc createModuleFn, const std::vector<std::string>& disableModules,
+                                  const std::vector<std::string>& enableModules)
 {
     for (size_t ii = 0; ii < module_name_vec_.size(); ++ii) {
-        const auto& module_name = module_name_vec_[ii];
-        auto finditr_disable = std::find(disable_modules.begin(), disable_modules.end(), module_name);
-        auto finditr_enable = std::find(enable_modules.begin(), enable_modules.end(), module_name);
+        const auto& moduleName = module_name_vec_[ii];
+        auto finditrDisable = std::find(disableModules.begin(), disableModules.end(), moduleName);
+        auto finditrEnable = std::find(enableModules.begin(), enableModules.end(), moduleName);
 
         // If enable_or_disable_for_pkg_ selects the disabled module, it will skip the module in the disabled list when
         // it encounters the module in the disabled list.
-        if (enable_or_disable_for_pkg_ == EnableOrDisable::kUseDisable && finditr_disable != disable_modules.end()) {
+        if (enable_or_disable_for_pkg_ == EnableOrDisable::kUseDisable && finditrDisable != disableModules.end()) {
             continue;
         }
 
         // If enable_or_disable_for_pkg_ selects the enable module, it will skip it if it encounters a module that is
         // not in the enable list.
-        if (enable_or_disable_for_pkg_ == EnableOrDisable::kUseEnable && finditr_enable == enable_modules.end()) {
+        if (enable_or_disable_for_pkg_ == EnableOrDisable::kUseEnable && finditrEnable == enableModules.end()) {
             continue;
         }
 
-        const ibmw_module_base_t* module_ptr = create_module_fn(ibmw::util::ToIbmwStringView(module_name));
+        const ibmw_module_base_t* modulePtr = createModuleFn(ibmw::util::ToIbmwStringView(moduleName));
 
-        MW_REQUIRE(module_ptr != nullptr, "Cannot create module '{}' in lib {}.", module_name, pkg_path_);
-        if (module_ptr->info == nullptr) [[unlikely]] {
-            DestroyModule(module_ptr);
-            MW_THROW("Module '{}' in lib {} has no info callback.", module_name, pkg_path_);
+        MW_REQUIRE(modulePtr != nullptr, "Cannot create module '{}' in lib {}.", moduleName, pkg_path_);
+        if (modulePtr->info == nullptr) [[unlikely]] {
+            DestroyModule(modulePtr);
+            MW_THROW("Module '{}' in lib {} has no info callback.", moduleName, pkg_path_);
         }
 
-        auto module_info = module_ptr->info(module_ptr->ctx);
-        auto real_module_name = ibmw::util::ToStdStringView(module_info.module_name);
-        if (real_module_name != module_name) [[unlikely]] {
-            const std::string real_name(real_module_name); // info may die with the module
-            DestroyModule(module_ptr);
-            MW_THROW("Require module name '{}', but get module name '{}' in lib {}.", module_name, real_name,
-                     pkg_path_);
+        auto moduleInfo = modulePtr->info(modulePtr->ctx);
+        auto realModuleName = ibmw::util::ToStdStringView(moduleInfo.module_name);
+        if (realModuleName != moduleName) [[unlikely]] {
+            const std::string realName(realModuleName); // info may die with the module
+            DestroyModule(modulePtr);
+            MW_THROW("Require module name '{}', but get module name '{}' in lib {}.", moduleName, realName, pkg_path_);
         }
 
-        loaded_module_name_vec_.emplace_back(module_name);
-        module_ptr_map_.emplace(module_name, module_ptr);
+        loaded_module_name_vec_.emplace_back(moduleName);
+        module_ptr_map_.emplace(moduleName, modulePtr);
     }
 }
 
@@ -165,8 +164,8 @@ void PackageLoader::UnLoadPkg()
         return;
     }
 
-    for (auto& module_ptr_itr : module_ptr_map_) {
-        DestroyModule(module_ptr_itr.second);
+    for (auto& modulePtrItr : module_ptr_map_) {
+        DestroyModule(modulePtrItr.second);
     }
 
     module_ptr_map_.clear();
@@ -177,19 +176,19 @@ void PackageLoader::UnLoadPkg()
     dynamic_lib_.Unload();
 }
 
-const ibmw_module_base_t* PackageLoader::GetModule(std::string_view module_name)
+const ibmw_module_base_t* PackageLoader::GetModule(std::string_view moduleName)
 {
-    auto finditr = module_ptr_map_.find(module_name);
+    auto finditr = module_ptr_map_.find(moduleName);
     if (finditr == module_ptr_map_.end()) {
-        MW_ERROR("No module name '{}' in lib {}", module_name, pkg_path_);
+        MW_ERROR("No module name '{}' in lib {}", moduleName, pkg_path_);
         return nullptr;
     }
     return finditr->second;
 }
 
-void PackageLoader::DestroyModule(const ibmw_module_base_t* module_ptr)
+void PackageLoader::DestroyModule(const ibmw_module_base_t* modulePtr)
 {
-    if (module_ptr == nullptr) {
+    if (modulePtr == nullptr) {
         MW_WARN("Destroy a null pointer!");
         return;
     }
@@ -199,17 +198,17 @@ void PackageLoader::DestroyModule(const ibmw_module_base_t* module_ptr)
         return;
     }
 
-    destroy_func_(module_ptr);
+    destroy_func_(modulePtr);
 }
 
-void PackageLoader::BroadcastDriverSlot(ibmw_driver_slot_t slot_id, void* driver_ptr)
+void PackageLoader::BroadcastDriverSlot(ibmw_driver_slot_t slotId, void* driverPtr)
 {
     if (set_driver_slot_func_ == nullptr) {
         // Package without driver-injection callback. Silently skip.
         return;
     }
-    for (const auto& module_name : loaded_module_name_vec_) {
-        set_driver_slot_func_(ibmw::util::ToIbmwStringView(module_name), slot_id, driver_ptr);
+    for (const auto& moduleName : loaded_module_name_vec_) {
+        set_driver_slot_func_(ibmw::util::ToIbmwStringView(moduleName), slotId, driverPtr);
     }
 }
 

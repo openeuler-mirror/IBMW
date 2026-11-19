@@ -244,9 +244,9 @@ void IntMove(void*, void* from, void* to)
     IntCopy(nullptr, from, to);
 }
 bool IntSerialize(void*, ibmw_string_view_t, const void* msg, const ibmw_buffer_array_allocator_t* allocator,
-                  ibmw_buffer_array_t* buffer_array)
+                  ibmw_buffer_array_t* bufferArray)
 {
-    auto b = allocator->allocate(allocator->ctx, buffer_array, sizeof(IntMsg));
+    auto b = allocator->allocate(allocator->ctx, bufferArray, sizeof(IntMsg));
     if (b.data == nullptr || b.len != sizeof(IntMsg)) {
         return false;
     }
@@ -301,10 +301,10 @@ void BlobMove(void*, void* from, void* to)
     *static_cast<BlobMsg*>(to) = std::move(*static_cast<BlobMsg*>(from));
 }
 bool BlobSerialize(void*, ibmw_string_view_t, const void* msg, const ibmw_buffer_array_allocator_t* allocator,
-                   ibmw_buffer_array_t* buffer_array)
+                   ibmw_buffer_array_t* bufferArray)
 {
     const auto& data = static_cast<const BlobMsg*>(msg)->data;
-    auto b = allocator->allocate(allocator->ctx, buffer_array, data.size());
+    auto b = allocator->allocate(allocator->ctx, bufferArray, data.size());
     if (b.data == nullptr || b.len != data.size()) {
         return false;
     }
@@ -463,8 +463,8 @@ struct Peer {
         posix_spawn_file_actions_init(&actions);
         posix_spawn_file_actions_adddup2(&actions, fds[1], STDOUT_FILENO);
         // Cross-testing: the build-time path does not exist on the target device.
-        const char* override_path = std::getenv("IBMW_SHM_EXT_PEER_PATH");
-        const std::string path = override_path != nullptr ? override_path : IBMW_SHM_EXT_PEER_PATH;
+        const char* overridePath = std::getenv("IBMW_SHM_EXT_PEER_PATH");
+        const std::string path = overridePath != nullptr ? overridePath : IBMW_SHM_EXT_PEER_PATH;
         std::vector<std::string> all{path};
         all.insert(all.end(), args.begin(), args.end());
         std::vector<char*> argv;
@@ -551,11 +551,10 @@ protected:
     }
 
     // Creates the bus and an initialized driver (state Init).
-    ShmTransportDriver& Init(YAML::Node options = YAML::Node(), ShmBusOptions bus_options = {},
-                             std::string name = "shm")
+    ShmTransportDriver& Init(YAML::Node options = YAML::Node(), ShmBusOptions busOptions = {}, std::string name = "shm")
     {
         bus_ = std::make_unique<ShmBus>();
-        bus_->Initialize(bus_options);
+        bus_->Initialize(busOptions);
         driver_ = std::make_unique<ShmTransportDriver>(*bus_, std::move(name));
         driver_->Initialize(options);
         return *driver_;
@@ -657,9 +656,9 @@ TEST(ShmDriverOptionsTest, ResolveDeliveryOptions)
     bad = o;
     bad.publisher_too_slow_policy = "DISCARD_OLDEST_DATA";
     EXPECT_FALSE(ShmTransportDriver::ResolveDeliveryOptions(bad).has_value());
-    ShmTransportDriver::Options only_capacity;
-    only_capacity.subscriber_queue_capacity = 4;
-    EXPECT_FALSE(ShmTransportDriver::ResolveDeliveryOptions(only_capacity).has_value());
+    ShmTransportDriver::Options onlyCapacity;
+    onlyCapacity.subscriber_queue_capacity = 4;
+    EXPECT_FALSE(ShmTransportDriver::ResolveDeliveryOptions(onlyCapacity).has_value());
 }
 
 // EXT-02 Loan size growth doubles from the hint and stops at the largest class.
@@ -688,8 +687,8 @@ TEST(ShmDriverOptionsTest, CtxMetaHeaderEncoding)
     EXPECT_EQ(buf[8], 1);
     EXPECT_EQ(ShmTransportDriver::EncodeCtxMetaHeader(buf.data(), size - 1, 1234, "ser", kv), 0u);
     EXPECT_EQ(ShmTransportDriver::ComputeCtxMetaHeaderSize(std::string(256, 's'), {}), 0u);
-    const std::string long_value(70000, 'v');
-    EXPECT_EQ(ShmTransportDriver::ComputeCtxMetaHeaderSize("ser", {{"k", long_value}}), 0u);
+    const std::string longValue(70000, 'v');
+    EXPECT_EQ(ShmTransportDriver::ComputeCtxMetaHeaderSize("ser", {{"k", longValue}}), 0u);
 }
 
 // ============================================================ lifecycle
@@ -740,8 +739,8 @@ TEST_F(ShmDriverTest, DriverNameAliasIsDropIn)
     std::lock_guard<std::mutex> lock(rx.mu);
     EXPECT_EQ(rx.driver, "iceoryx");
 
-    ShmBus default_bus;
-    ShmTransportDriver plain(default_bus);
+    ShmBus defaultBus;
+    ShmTransportDriver plain(defaultBus);
     EXPECT_EQ(plain.Name(), "shm");
     EXPECT_EQ(plain.Slot(), IBMW_DRIVER_ID(ShmTransportDriver));
 }
@@ -753,13 +752,13 @@ TEST_F(ShmDriverTest, InitializationReport)
         YAML::Load("{benchmark_profile: core_metrics_e2e_lossless_v1, publisher_too_slow_policy: WAIT_FOR_CONSUMER, "
                    "subscriber_queue_full_policy: BLOCK_PRODUCER, subscriber_queue_capacity: 256}"));
     const auto report = d.GenInitializationReport();
-    bool has_driver = false;
+    bool hasDriver = false;
     bool lossless = false;
     for (const auto& [k, v] : report) {
-        has_driver |= (k == "driver" && v == "shm");
+        hasDriver |= (k == "driver" && v == "shm");
         lossless |= (k == "delivery" && v == "lossless");
     }
-    EXPECT_TRUE(has_driver);
+    EXPECT_TRUE(hasDriver);
     EXPECT_TRUE(lossless);
 }
 
@@ -1078,9 +1077,9 @@ TEST_F(ShmDriverTest, SerializedLoanGrows)
     auto ctx = PubContext();
     transport::LoanedSampleHandle h;
     EXPECT_FALSE(d.LoanSerializedSample(info, *ctx, nullptr, h));
-    auto no_ts = info;
-    no_ts.msg_type_support_ref = ibmw::util::TypeSupportRef();
-    EXPECT_FALSE(d.LoanSerializedSample(no_ts, *ctx, &msg, h));
+    auto noTs = info;
+    noTs.msg_type_support_ref = ibmw::util::TypeSupportRef();
+    EXPECT_FALSE(d.LoanSerializedSample(noTs, *ctx, &msg, h));
     ASSERT_TRUE(d.LoanSerializedSample(info, *ctx, &msg, h));
     EXPECT_EQ(h.user_payload_size, msg.data.size());
     EXPECT_EQ(h.mode, transport::LoanMode::kCtxMetaThenPayloadUnreported);
@@ -1119,8 +1118,8 @@ TEST_F(ShmDriverTest, CtxMetaPublisherHelper)
     EXPECT_EQ(rx.Origin(), "test");
     EXPECT_EQ(Publisher(StdUrl(info.topic_name, kBlobType))->Outstanding(), 0u);
 
-    ShmCtxMetaPublisher no_driver(nullptr, std::string(info.topic_name), kBlobType, info.msg_type_support_ref);
-    EXPECT_FALSE(no_driver.Publish(*ctx, &msg));
+    ShmCtxMetaPublisher noDriver(nullptr, std::string(info.topic_name), kBlobType, info.msg_type_support_ref);
+    EXPECT_FALSE(noDriver.Publish(*ctx, &msg));
     ShmCtxMetaPublisher unregistered(base, UniqueTopic("/unregistered"), kBlobType, info.msg_type_support_ref);
     EXPECT_FALSE(unregistered.Publish(*ctx, &msg));
 }
@@ -1293,7 +1292,7 @@ TEST_F(ShmDriverTest, RetainedLoanLimitCloseAndReuse)
         release();
     });
     ASSERT_NE(sub, nullptr);
-    StopGuard stop_again{this};
+    StopGuard stopAgain{this};
     ASSERT_TRUE(WaitFor([&] { return sub->HasPublisher(); }));
     PublishPod(d, info, 5);
     ASSERT_TRUE(WaitFor([&] { return again.load() == 1; }));
@@ -1346,11 +1345,11 @@ TEST_F(ShmDriverTest, ShutdownRefusedOnCallbackThread)
     auto& d = Init();
     const auto info = IntInfo(UniqueTopic());
     Received rx;
-    std::atomic<int> can_shutdown{-1};
+    std::atomic<int> canShutdown{-1};
     std::atomic<int> prepared{-1};
     ASSERT_TRUE(d.RegisterSendType(SendType(info)));
     ASSERT_TRUE(d.OnMessage(Handler(info, &rx, [&] {
-        can_shutdown = d.CanShutdownFromCurrentThread() ? 1 : 0;
+        canShutdown = d.CanShutdownFromCurrentThread() ? 1 : 0;
         prepared = d.TryPrepareShutdown(10ms) ? 1 : 0;
         d.Shutdown(); // logged and ignored
     })));
@@ -1360,7 +1359,7 @@ TEST_F(ShmDriverTest, ShutdownRefusedOnCallbackThread)
     ASSERT_TRUE(WaitFor([&] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
     SendInt(info, 1);
     ASSERT_TRUE(WaitFor([&] { return rx.calls.load() == 1; }));
-    EXPECT_EQ(can_shutdown.load(), 0);
+    EXPECT_EQ(canShutdown.load(), 0);
     EXPECT_EQ(prepared.load(), 0);
     EXPECT_FALSE(bus_->Prepared());
     SendInt(info, 2); // still running
@@ -1413,10 +1412,10 @@ TEST_F(ShmDriverTest, ShutdownUnblocksLosslessPublisher)
                    "subscriber_queue_full_policy: BLOCK_PRODUCER, subscriber_queue_capacity: 256}"));
     const auto info = IntInfo(UniqueTopic());
     Received rx;
-    std::atomic<bool> release_handler{false};
+    std::atomic<bool> releaseHandler{false};
     ASSERT_TRUE(d.RegisterSendType(SendType(info)));
     ASSERT_TRUE(d.OnMessage(Handler(info, &rx, [&] {
-        while (!release_handler.load()) {
+        while (!releaseHandler.load()) {
             std::this_thread::sleep_for(1ms);
         }
     })));
@@ -1424,7 +1423,7 @@ TEST_F(ShmDriverTest, ShutdownUnblocksLosslessPublisher)
     std::atomic<int> sent{0};
     JoiningThread producer;
     JoiningThread closer;
-    StopGuard stop{this, [&] { release_handler = true; }};
+    StopGuard stop{this, [&] { releaseHandler = true; }};
     d.Start();
     ASSERT_TRUE(WaitFor([&] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
     producer = JoiningThread([&] {
@@ -1439,7 +1438,7 @@ TEST_F(ShmDriverTest, ShutdownUnblocksLosslessPublisher)
     EXPECT_LT(sent.load(), 400);
     closer = JoiningThread([&] {
         std::this_thread::sleep_for(50ms);
-        release_handler = true; // lets the in-flight callback finish
+        releaseHandler = true; // lets the in-flight callback finish
     });
     EXPECT_TRUE(d.TryPrepareShutdown(5s));
     producer.join();
@@ -1547,11 +1546,11 @@ TEST_F(ShmDriverTest, DuplicateAndForeignLoanHandlesAreIgnored)
     ASSERT_TRUE(d.LoanSample(info, sizeof(IntMsg), transport::LoanMode::kCtxMetaThenPayload, ctx.get(), a));
     ASSERT_TRUE(d.LoanSample(info, sizeof(IntMsg), transport::LoanMode::kCtxMetaThenPayload, ctx.get(), b));
     EXPECT_EQ(pub->Outstanding(), 2u);
-    auto a_copy = a;
-    const auto a_stale = a; // calls clear the handle passed in; keep a pristine copy
+    auto aCopy = a;
+    const auto aStale = a; // calls clear the handle passed in; keep a pristine copy
     d.PublishLoaned(a);
-    d.PublishLoaned(a_copy); // already given back
-    d.ReleaseLoaned(a_copy);
+    d.PublishLoaned(aCopy); // already given back
+    d.ReleaseLoaned(aCopy);
     EXPECT_EQ(pub->Outstanding(), 1u);
     EXPECT_EQ(pub->Stats().publishes, 1u);
     auto foreign = b;
@@ -1565,10 +1564,10 @@ TEST_F(ShmDriverTest, DuplicateAndForeignLoanHandlesAreIgnored)
     // `a` must not publish or release the new loan.
     transport::LoanedSampleHandle c;
     ASSERT_TRUE(d.LoanSample(info, sizeof(IntMsg), transport::LoanMode::kCtxMetaThenPayload, ctx.get(), c));
-    EXPECT_EQ(ShmLoanSlot::FromToken(c.driver_token), ShmLoanSlot::FromToken(a_stale.driver_token));
-    EXPECT_NE(c.driver_token, a_stale.driver_token);
-    auto s1 = a_stale;
-    auto s2 = a_stale;
+    EXPECT_EQ(ShmLoanSlot::FromToken(c.driver_token), ShmLoanSlot::FromToken(aStale.driver_token));
+    EXPECT_NE(c.driver_token, aStale.driver_token);
+    auto s1 = aStale;
+    auto s2 = aStale;
     d.PublishLoaned(s1);
     d.ReleaseLoaned(s2);
     EXPECT_EQ(pub->Outstanding(), 1u);
@@ -1579,18 +1578,18 @@ TEST_F(ShmDriverTest, DuplicateAndForeignLoanHandlesAreIgnored)
 
     transport::LoanedSampleHandle p;
     ASSERT_TRUE(d.LoanSample(info, sizeof(IntMsg), transport::LoanMode::kPodOnly, nullptr, p));
-    auto p_copy = p;
-    const auto p_stale = p;
+    auto pCopy = p;
+    const auto pStale = p;
     d.ReleaseLoaned(p);
-    d.ReleaseLoaned(p_copy);
-    d.PublishLoaned(p_copy);
+    d.ReleaseLoaned(pCopy);
+    d.PublishLoaned(pCopy);
     EXPECT_EQ(pod->Outstanding(), 0u);
     EXPECT_EQ(pod->Stats().publishes, 0u);
     transport::LoanedSampleHandle q;
     ASSERT_TRUE(d.LoanSample(info, sizeof(IntMsg), transport::LoanMode::kPodOnly, nullptr, q));
-    EXPECT_EQ(q.user_payload_ptr, p_stale.user_payload_ptr); // same chunk recycled
-    auto s3 = p_stale;
-    auto s4 = p_stale;
+    EXPECT_EQ(q.user_payload_ptr, pStale.user_payload_ptr); // same chunk recycled
+    auto s3 = pStale;
+    auto s4 = pStale;
     d.PublishLoaned(s3);
     d.ReleaseLoaned(s4);
     EXPECT_EQ(pod->Outstanding(), 1u);
@@ -1703,9 +1702,9 @@ TEST_F(ShmDriverTest, AliasKeepsTypedDriverSlot)
     Broadcast(typed, d);
     EXPECT_EQ(typed.driver_, &d);
 
-    SlotModule<IceoryxDriverStandIn> iceoryx_typed;
-    Broadcast(iceoryx_typed, d);
-    EXPECT_EQ(iceoryx_typed.driver_, nullptr);
+    SlotModule<IceoryxDriverStandIn> iceoryxTyped;
+    Broadcast(iceoryxTyped, d);
+    EXPECT_EQ(iceoryxTyped.driver_, nullptr);
     EXPECT_NE(d.Slot(), IBMW_DRIVER_ID(IceoryxDriverStandIn));
 }
 
@@ -1715,7 +1714,7 @@ TEST_F(ShmDriverTest, AliasServesDispatcherLoanApi)
 {
     auto& d = Init(YAML::Node(), {}, "iceoryx");
     const std::string topic = UniqueTopic();
-    const ibmw_string_view_t msg_type{kIntType, sizeof(kIntType) - 1};
+    const ibmw_string_view_t msgType{kIntType, sizeof(kIntType) - 1};
 
     transport::TransportCatalog catalog;
     transport::TransportDriverDispatcher dispatcher;
@@ -1732,7 +1731,7 @@ TEST_F(ShmDriverTest, AliasServesDispatcherLoanApi)
     ASSERT_TRUE(dispatcher.RegisterLoanedPodTopic(transport::RegisterLoanedPodAccessInfoWrapper{.pkg_path = "pkg",
                                                                                                 .module_name = "module",
                                                                                                 .topic_name = topic,
-                                                                                                .msg_type = msg_type,
+                                                                                                .msg_type = msgType,
                                                                                                 .initial_size_hint = 8,
                                                                                                 .alignment = 8}));
     std::atomic<uint64_t> received{0};
@@ -1757,7 +1756,7 @@ TEST_F(ShmDriverTest, AliasServesDispatcherLoanApi)
     auto handle = dispatcher.Loan(transport::LoanAccessInfoWrapper{.pkg_path = "pkg",
                                                                    .module_name = "module",
                                                                    .topic_name = topic,
-                                                                   .msg_type = msg_type,
+                                                                   .msg_type = msgType,
                                                                    .requested_size = sizeof(uint64_t),
                                                                    .mode = transport::LoanMode::kPodOnly});
     ASSERT_EQ(handle.source_driver, &d);
@@ -1850,39 +1849,39 @@ TEST_F(ShmDriverTest, ListenerThreadOptionsCoverEveryKindAndThread)
         ASSERT_TRUE(d.EnsurePodTopic(info.topic_name, kIntType, 8, 8));
     }
 
-    const auto std_info = IntInfo(UniqueTopic("/std"));
+    const auto stdInfo = IntInfo(UniqueTopic("/std"));
     Received rx;
-    ASSERT_TRUE(d.RegisterSendType(SendType(std_info)));
-    ASSERT_TRUE(d.OnMessage(Handler(std_info, &rx, [&probe] { probe.Record(); })));
+    ASSERT_TRUE(d.RegisterSendType(SendType(stdInfo)));
+    ASSERT_TRUE(d.OnMessage(Handler(stdInfo, &rx, [&probe] { probe.Record(); })));
 
-    const auto loaned_info = IntInfo(UniqueTopic("/loaned"));
-    ASSERT_TRUE(d.EnsurePodTopic(loaned_info.topic_name, kIntType, 8, 8));
+    const auto loanedInfo = IntInfo(UniqueTopic("/loaned"));
+    ASSERT_TRUE(d.EnsurePodTopic(loanedInfo.topic_name, kIntType, 8, 8));
     transport::LoanedMessageHandlerWrapper loaned;
-    loaned.info = loaned_info;
+    loaned.info = loanedInfo;
     loaned.callback = [&probe](const ibmw_transport_context_base_t*, const void*, size_t, std::function<void()>&&) {
         probe.Record();
     };
     ASSERT_TRUE(d.AttachLoaned(loaned));
 
-    const auto retained_info = IntInfo(UniqueTopic("/retained"));
-    ASSERT_TRUE(d.EnsurePodTopic(retained_info.topic_name, kIntType, 8, 8));
-    auto retained_wrapper = loaned;
-    retained_wrapper.info = retained_info;
-    auto retained = d.AttachLoanedRetained(retained_wrapper, {.max_outstanding = 1});
+    const auto retainedInfo = IntInfo(UniqueTopic("/retained"));
+    ASSERT_TRUE(d.EnsurePodTopic(retainedInfo.topic_name, kIntType, 8, 8));
+    auto retainedWrapper = loaned;
+    retainedWrapper.info = retainedInfo;
+    auto retained = d.AttachLoanedRetained(retainedWrapper, {.max_outstanding = 1});
     ASSERT_NE(retained, nullptr);
 
     StopGuard stop{this};
     d.Start();
     EXPECT_GE(bus_->ListenerThreads(), 2u);
     // Which subscriptions share a thread is unspecified: publish to all of them.
-    pods.push_back(loaned_info);
-    pods.push_back(retained_info);
+    pods.push_back(loanedInfo);
+    pods.push_back(retainedInfo);
     for (const auto& info : pods) {
         ASSERT_TRUE(WaitFor([&] { return HasSubscribers(PodUrl(info.topic_name, kIntType)); }));
         PublishPod(d, info, 1);
     }
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(StdUrl(std_info.topic_name, kIntType)); }));
-    SendInt(std_info, 1);
+    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(StdUrl(stdInfo.topic_name, kIntType)); }));
+    SendInt(stdInfo, 1);
     ASSERT_TRUE(WaitFor([&] { return probe.Count() == pods.size() + 1; }));
 
     std::lock_guard<std::mutex> lock(probe.mu);
@@ -1973,9 +1972,9 @@ TEST_F(ShmDriverTest, HandlersRegisterSafelyWhileSamplesArrive)
     auto& d = Init();
     const auto info = IntInfo(UniqueTopic());
 
-    ShmBus other_bus;
-    other_bus.Initialize({});
-    ShmTransportDriver other(other_bus);
+    ShmBus otherBus;
+    otherBus.Initialize({});
+    ShmTransportDriver other(otherBus);
     other.Initialize(YAML::Node());
     ASSERT_TRUE(other.RegisterSendType(SendType(info)));
     other.Start();
@@ -2199,7 +2198,7 @@ TEST(ShmGateTest, CloseRacingStripedAcquiresNeverReadsIdleEarly)
         }
         gate->Close();
         const bool idle = gate->WaitIdle(std::chrono::steady_clock::now() + 10s);
-        const size_t held_at_idle = held.load();
+        const size_t heldAtIdle = held.load();
         if (idle) {
             delete touched; // a holder still inside its lease now touches freed memory
         }
@@ -2209,7 +2208,7 @@ TEST(ShmGateTest, CloseRacingStripedAcquiresNeverReadsIdleEarly)
             delete touched;
         }
         ASSERT_TRUE(idle);
-        EXPECT_EQ(held_at_idle, 0u);
+        EXPECT_EQ(heldAtIdle, 0u);
         EXPECT_EQ(gate->Active(), 0u);
     }
 }
@@ -2247,18 +2246,18 @@ TEST_F(ShmDriverTest, ShutdownRacesConcurrentSendAndLoans)
                 }
             });
         }
-        auto halt_threads = [&] {
+        auto haltThreads = [&] {
             halt = true;
             threads.clear();
         };
-        StopGuard stop{this, halt_threads};
+        StopGuard stop{this, haltThreads};
         ASSERT_TRUE(WaitFor([&] { return ops.load() > 50; }));
         ASSERT_TRUE(d.TryPrepareShutdown(10s));
         d.Shutdown();
         EXPECT_EQ(bus_->PublisherCount(), 0u);
-        const uint64_t at_shutdown = ops.load();
-        ASSERT_TRUE(WaitFor([&] { return ops.load() > at_shutdown + 50; })); // refused, not crashed
-        halt_threads();
+        const uint64_t atShutdown = ops.load();
+        ASSERT_TRUE(WaitFor([&] { return ops.load() > atShutdown + 50; })); // refused, not crashed
+        haltThreads();
         EXPECT_EQ(d.SendFailures(), 0u);
     }
 }
@@ -2439,10 +2438,10 @@ TEST(ShmExtensionOptionsTest, GroupAndRequireReadOnly)
     ASSERT_TRUE(parsed.group.has_value());
     EXPECT_EQ(*parsed.group, 1234u);
     EXPECT_TRUE(parsed.require_read_only);
-    const auto bus_options = MakeShmBusOptions(parsed);
-    EXPECT_EQ(bus_options.group, std::optional<gid_t>(1234));
-    EXPECT_TRUE(bus_options.require_read_only);
-    EXPECT_TRUE(MakeShmPublisherOptions(bus_options, {}).require_read_only);
+    const auto busOptions = MakeShmBusOptions(parsed);
+    EXPECT_EQ(busOptions.group, std::optional<gid_t>(1234));
+    EXPECT_TRUE(busOptions.require_read_only);
+    EXPECT_TRUE(MakeShmPublisherOptions(busOptions, {}).require_read_only);
 
     auto defaults = ParseShmExtensionOptions(YAML::Load("{domain: d}"));
     EXPECT_FALSE(defaults.group.has_value());
@@ -2490,9 +2489,9 @@ TEST(ShmExtensionOptionsTest, DriverNameConflict)
 // selfdev health counters reach the initialization report.
 TEST_F(ShmDriverTest, ReportsSelfdevHealthCounters)
 {
-    ShmBusOptions bus_options;
-    bus_options.require_read_only = true;
-    auto& d = Init(YAML::Node(), bus_options);
+    ShmBusOptions busOptions;
+    busOptions.require_read_only = true;
+    auto& d = Init(YAML::Node(), busOptions);
     const auto info = IntInfo(UniqueTopic());
     Received rx;
     ASSERT_TRUE(d.RegisterSendType(SendType(info)));
@@ -2532,13 +2531,13 @@ TEST_F(ShmDriverTest, BusStatsSumEveryEndpoint)
     d.Start();
     ASSERT_TRUE(WaitFor([&] { return HasSubscribers(PodUrl(a.topic_name, kIntType)); }));
     const auto stats = bus_->Stats();
-    uint64_t expected_deferred = 0;
+    uint64_t expectedDeferred = 0;
     for (const auto& url : {PodUrl(a.topic_name, kIntType), PodUrl(b.topic_name, kIntType)}) {
         auto* pub = Publisher(url);
         ASSERT_NE(pub, nullptr);
-        expected_deferred += pub->Stats().deferred_sends;
+        expectedDeferred += pub->Stats().deferred_sends;
     }
-    EXPECT_GE(stats.deferred_sends, expected_deferred);
+    EXPECT_GE(stats.deferred_sends, expectedDeferred);
     EXPECT_EQ(stats.quarantined, 0u);
 }
 
@@ -2635,14 +2634,14 @@ TEST_F(ShmDriverTest, RefusedPublishReleasesLoan)
     ASSERT_TRUE(d.RegisterPodSubscriber(info.topic_name, kBlobType, RecordPod(&pods)));
     StopGuard stop{this};
     d.Start();
-    const auto std_url = StdUrl(info.topic_name, kBlobType);
-    const auto pod_url = PodUrl(info.topic_name, kBlobType);
+    const auto stdUrl = StdUrl(info.topic_name, kBlobType);
+    const auto podUrl = PodUrl(info.topic_name, kBlobType);
     // The library only allocates in a publish when it has a subscriber.
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(std_url) && HasSubscribers(pod_url); }));
-    auto* std_pub = Publisher(std_url);
-    auto* pod_pub = Publisher(pod_url);
-    ASSERT_NE(std_pub, nullptr);
-    ASSERT_NE(pod_pub, nullptr);
+    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(stdUrl) && HasSubscribers(podUrl); }));
+    auto* stdPub = Publisher(stdUrl);
+    auto* podPub = Publisher(podUrl);
+    ASSERT_NE(stdPub, nullptr);
+    ASSERT_NE(podPub, nullptr);
 
     transport::LoanedSampleHandle pod;
     ASSERT_TRUE(d.LoanSample(info, 8, transport::LoanMode::kPodOnly, nullptr, pod));
@@ -2650,8 +2649,8 @@ TEST_F(ShmDriverTest, RefusedPublishReleasesLoan)
     EXPECT_FALSE(d.TryPublishLoaned(pod));
     shm::test::FailAllocations(0);
     EXPECT_EQ(pod.driver_token, nullptr);
-    EXPECT_EQ(pod_pub->Outstanding(), 0u);
-    EXPECT_EQ(pod_pub->Stats().publishes, 0u);
+    EXPECT_EQ(podPub->Outstanding(), 0u);
+    EXPECT_EQ(podPub->Stats().publishes, 0u);
 
     auto ctx = PubContext();
     transport::LoanedSampleHandle meta;
@@ -2660,8 +2659,8 @@ TEST_F(ShmDriverTest, RefusedPublishReleasesLoan)
     shm::test::FailAllocations(1);
     EXPECT_FALSE(d.TryPublishLoaned(meta));
     shm::test::FailAllocations(0);
-    EXPECT_EQ(std_pub->Outstanding(), 0u);
-    EXPECT_EQ(std_pub->Stats().publishes, 0u);
+    EXPECT_EQ(stdPub->Outstanding(), 0u);
+    EXPECT_EQ(stdPub->Stats().publishes, 0u);
 
     // Send() from a serialization cache allocates nothing of its own once warm,
     // so the injected failure hits the library's publish.
@@ -2684,8 +2683,8 @@ TEST_F(ShmDriverTest, RefusedPublishReleasesLoan)
         EXPECT_NE(log.Last().find("was refused"), std::string::npos) << log.Last();
     }
     EXPECT_EQ(d.SendFailures(), 1u);
-    EXPECT_EQ(std_pub->Outstanding(), 0u);
-    EXPECT_EQ(std_pub->Stats().publishes, 1u);
+    EXPECT_EQ(stdPub->Outstanding(), 0u);
+    EXPECT_EQ(stdPub->Stats().publishes, 1u);
 
     d.Send(frame);
     ASSERT_TRUE(WaitFor([&] { return rx.Blobs() == 2; }));
@@ -2770,10 +2769,10 @@ TEST_F(ShmDriverTest, LoansHeldAcrossPrepareCanStillBeReturned)
     ASSERT_TRUE(d.EnsurePodTopic(info.topic_name, kIntType, 8, 8));
     StopGuard stop{this};
     d.Start();
-    auto* std_pub = Publisher(StdUrl(info.topic_name, kIntType));
-    auto* pod_pub = Publisher(PodUrl(info.topic_name, kIntType));
-    ASSERT_NE(std_pub, nullptr);
-    ASSERT_NE(pod_pub, nullptr);
+    auto* stdPub = Publisher(StdUrl(info.topic_name, kIntType));
+    auto* podPub = Publisher(PodUrl(info.topic_name, kIntType));
+    ASSERT_NE(stdPub, nullptr);
+    ASSERT_NE(podPub, nullptr);
 
     auto ctx = PubContext();
     transport::LoanedSampleHandle meta;
@@ -2788,12 +2787,12 @@ TEST_F(ShmDriverTest, LoansHeldAcrossPrepareCanStillBeReturned)
     EXPECT_FALSE(d.LoanSample(info, 8, transport::LoanMode::kPodOnly, nullptr, refused));
 
     EXPECT_TRUE(d.TryPublishLoaned(meta));
-    EXPECT_EQ(std_pub->Outstanding(), 0u);
-    EXPECT_EQ(std_pub->Stats().publishes, 1u);
+    EXPECT_EQ(stdPub->Outstanding(), 0u);
+    EXPECT_EQ(stdPub->Stats().publishes, 1u);
     EXPECT_FALSE(d.TryPrepareShutdown(10ms)); // the POD loan is still out
     d.ReleaseLoaned(pod);
     EXPECT_EQ(pod.driver_token, nullptr);
-    EXPECT_EQ(pod_pub->Outstanding(), 0u);
+    EXPECT_EQ(podPub->Outstanding(), 0u);
     EXPECT_TRUE(d.TryPrepareShutdown(1s));
     d.Shutdown();
     EXPECT_EQ(bus_->PublisherCount(), 0u);
@@ -2809,9 +2808,9 @@ TEST_F(ShmDriverTest, LoansAfterShutdownFailCleanly)
     ASSERT_TRUE(d.RegisterSendType(SendType(info)));
     ASSERT_TRUE(d.EnsurePodTopic(info.topic_name, kIntType, 8, 8));
     auto raw = CreateRawPodPublisher(&d, info.topic_name, kRawType, 64);
-    auto ctx_pub = CreateCtxMetaPublisher(&d, info.topic_name, kIntType);
+    auto ctxPub = CreateCtxMetaPublisher(&d, info.topic_name, kIntType);
     ASSERT_NE(raw, nullptr);
-    ASSERT_NE(ctx_pub, nullptr);
+    ASSERT_NE(ctxPub, nullptr);
     d.Start();
 
     auto ctx = PubContext();
@@ -2819,8 +2818,8 @@ TEST_F(ShmDriverTest, LoansAfterShutdownFailCleanly)
     transport::LoanedSampleHandle meta;
     ASSERT_TRUE(d.LoanSample(info, 8, transport::LoanMode::kPodOnly, nullptr, pod));
     ASSERT_TRUE(d.LoanSample(info, sizeof(IntMsg), transport::LoanMode::kCtxMetaThenPayload, ctx.get(), meta));
-    const auto pod_copy = pod;
-    const auto meta_copy = meta;
+    const auto podCopy = pod;
+    const auto metaCopy = meta;
     d.ReleaseLoaned(pod);
     d.ReleaseLoaned(meta);
     d.Shutdown();
@@ -2833,12 +2832,12 @@ TEST_F(ShmDriverTest, LoansAfterShutdownFailCleanly)
     EXPECT_FALSE(d.LoanSerializedSample(info, *ctx, &msg, h));
     EXPECT_EQ(h.driver_token, nullptr);
     EXPECT_FALSE(raw->borrow_loaned_sample(8).is_valid());
-    EXPECT_FALSE(ctx_pub->borrow_loaned_buffer(*ctx, 8).is_valid());
+    EXPECT_FALSE(ctxPub->borrow_loaned_buffer(*ctx, 8).is_valid());
 
-    auto s1 = pod_copy;
-    auto s2 = pod_copy;
-    auto s3 = meta_copy;
-    auto s4 = meta_copy;
+    auto s1 = podCopy;
+    auto s2 = podCopy;
+    auto s3 = metaCopy;
+    auto s4 = metaCopy;
     EXPECT_FALSE(d.TryPublishLoaned(s1));
     d.ReleaseLoaned(s2);
     EXPECT_FALSE(d.TryPublishLoaned(s3));
@@ -2896,24 +2895,24 @@ TEST(ShmIoxCompatTest, LoanWrappersWithoutDriver)
 {
     IoxLoanedSample<CompatPod> empty;
     EXPECT_FALSE(empty.is_valid());
-    IoxCtxMetaLoanedBuffer empty_buf;
-    EXPECT_FALSE(empty_buf.is_valid());
-    EXPECT_EQ(empty_buf.size(), 0u);
+    IoxCtxMetaLoanedBuffer emptyBuf;
+    EXPECT_FALSE(emptyBuf.is_valid());
+    EXPECT_EQ(emptyBuf.size(), 0u);
 
     CompatPod storage{};
     transport::LoanedSampleHandle h;
     h.user_payload_ptr = &storage;
     h.user_payload_size = sizeof(CompatPod) - 1;
     // Never released: a null driver marks the wrappers as not owning a loan.
-    IoxLoanedSample<CompatPod> short_loan(nullptr, h);
-    EXPECT_FALSE(short_loan.is_valid());
+    IoxLoanedSample<CompatPod> shortLoan(nullptr, h);
+    EXPECT_FALSE(shortLoan.is_valid());
     h.user_payload_size = sizeof(CompatPod);
-    IoxLoanedSample<CompatPod> no_driver(nullptr, h);
-    EXPECT_FALSE(no_driver.is_valid());
-    EXPECT_EQ(no_driver.get(), &storage);
-    const auto out = no_driver.ExtractForPublish();
+    IoxLoanedSample<CompatPod> noDriver(nullptr, h);
+    EXPECT_FALSE(noDriver.is_valid());
+    EXPECT_EQ(noDriver.get(), &storage);
+    const auto out = noDriver.ExtractForPublish();
     EXPECT_EQ(out.user_payload_ptr, &storage);
-    EXPECT_EQ(no_driver.get(), nullptr);
+    EXPECT_EQ(noDriver.get(), nullptr);
 
     IoxCtxMetaLoanedBuffer buf(nullptr, h);
     EXPECT_FALSE(buf.is_valid());
@@ -2926,8 +2925,8 @@ TEST(ShmIoxCompatTest, LoanWrappersWithoutDriver)
     EXPECT_FALSE(RegisterRawPodSubscriber(nullptr, "t", "Raw", [](const void*, size_t) {}));
     EXPECT_EQ(CreateCtxMetaPublisher(nullptr, "t", kBlobType), nullptr);
     EXPECT_EQ(CreateCtxMetaTypedPublisher<BlobMsg>(nullptr, "t", kBlobType), nullptr);
-    IoxCtxMetaTypedPublisher<BlobMsg> typed_no_driver(nullptr, "t", kBlobType);
-    EXPECT_FALSE(typed_no_driver.publish(*PubContext(), BlobMsg{"x"}));
+    IoxCtxMetaTypedPublisher<BlobMsg> typedNoDriver(nullptr, "t", kBlobType);
+    EXPECT_FALSE(typedNoDriver.publish(*PubContext(), BlobMsg{"x"}));
 }
 
 // EXT-49 Typed POD path (CreatePodPublisher / IoxStylePublisher /
@@ -3088,10 +3087,10 @@ TEST_F(ShmDriverTest, IoxCompatRawPodPublisher)
     EXPECT_FALSE(pub->publish(std::move(duplicate)));
 
     auto nh = native->Borrow(64).Extract();
-    ShmLoanedBytes native_first(&d, nh);
-    ShmLoanedBytes native_duplicate(&d, nh);
-    EXPECT_TRUE(native->Publish(std::move(native_first)));
-    EXPECT_FALSE(native->Publish(std::move(native_duplicate)));
+    ShmLoanedBytes nativeFirst(&d, nh);
+    ShmLoanedBytes nativeDuplicate(&d, nh);
+    EXPECT_TRUE(native->Publish(std::move(nativeFirst)));
+    EXPECT_FALSE(native->Publish(std::move(nativeDuplicate)));
     EXPECT_EQ(raw->Stats().publishes, publishes + 2);
     EXPECT_EQ(raw->Outstanding(), 0u);
 }
@@ -3199,55 +3198,55 @@ TEST_F(ShmDriverTest, IoxCompatForeignSampleGoesBackToItsDriver)
     const std::string topic = UniqueTopic();
     constexpr std::string_view kType = "shm_ext_test/CompatPod";
     constexpr std::string_view kRawType = "shm_ext_test/CompatRaw";
-    const auto info_a = BlobInfo(topic + "/a");
-    const auto info_b = BlobInfo(topic + "/b");
-    auto typed_a = CreatePodPublisher<CompatPod>(&a, info_a.topic_name, kType);
-    auto typed_b = CreatePodPublisher<CompatPod>(&b, info_b.topic_name, kType);
-    auto raw_a = CreateRawPodPublisher(&a, info_a.topic_name, kRawType, 64);
-    auto raw_b = CreateRawPodPublisher(&b, info_b.topic_name, kRawType, 64);
-    auto native_a = CreateShmRawPodPublisher(&a, info_a.topic_name, kRawType, 64);
-    auto native_b = CreateShmRawPodPublisher(&b, info_b.topic_name, kRawType, 64);
-    ASSERT_TRUE(native_a && native_b);
-    ASSERT_TRUE(a.RegisterSendType(SendType(info_a)));
-    ASSERT_TRUE(b.RegisterSendType(SendType(info_b)));
-    auto meta_a = CreateCtxMetaPublisher(&a, info_a.topic_name, kBlobType);
-    auto meta_b = CreateCtxMetaPublisher(&b, info_b.topic_name, kBlobType);
-    ASSERT_TRUE(typed_a && typed_b && raw_a && raw_b && meta_a && meta_b);
+    const auto infoA = BlobInfo(topic + "/a");
+    const auto infoB = BlobInfo(topic + "/b");
+    auto typedA = CreatePodPublisher<CompatPod>(&a, infoA.topic_name, kType);
+    auto typedB = CreatePodPublisher<CompatPod>(&b, infoB.topic_name, kType);
+    auto rawA = CreateRawPodPublisher(&a, infoA.topic_name, kRawType, 64);
+    auto rawB = CreateRawPodPublisher(&b, infoB.topic_name, kRawType, 64);
+    auto nativeA = CreateShmRawPodPublisher(&a, infoA.topic_name, kRawType, 64);
+    auto nativeB = CreateShmRawPodPublisher(&b, infoB.topic_name, kRawType, 64);
+    ASSERT_TRUE(nativeA && nativeB);
+    ASSERT_TRUE(a.RegisterSendType(SendType(infoA)));
+    ASSERT_TRUE(b.RegisterSendType(SendType(infoB)));
+    auto metaA = CreateCtxMetaPublisher(&a, infoA.topic_name, kBlobType);
+    auto metaB = CreateCtxMetaPublisher(&b, infoB.topic_name, kBlobType);
+    ASSERT_TRUE(typedA && typedB && rawA && rawB && metaA && metaB);
     a.Start();
     b.Start();
-    auto* typed_pub = Publisher(PodUrl(info_a.topic_name, std::string(kType)));
-    auto* raw_pub = Publisher(PodUrl(info_a.topic_name, std::string(kRawType)));
-    auto* meta_pub = Publisher(StdUrl(info_a.topic_name, kBlobType));
-    ASSERT_TRUE(typed_pub && raw_pub && meta_pub);
+    auto* typedPub = Publisher(PodUrl(infoA.topic_name, std::string(kType)));
+    auto* rawPub = Publisher(PodUrl(infoA.topic_name, std::string(kRawType)));
+    auto* metaPub = Publisher(StdUrl(infoA.topic_name, kBlobType));
+    ASSERT_TRUE(typedPub && rawPub && metaPub);
 
-    auto sample = typed_a->borrow_loaned_sample();
+    auto sample = typedA->borrow_loaned_sample();
     ASSERT_TRUE(sample.is_valid());
-    EXPECT_EQ(typed_pub->Outstanding(), 1u);
-    EXPECT_FALSE(typed_b->publish(std::move(sample)));
-    EXPECT_EQ(typed_pub->Outstanding(), 0u);
+    EXPECT_EQ(typedPub->Outstanding(), 1u);
+    EXPECT_FALSE(typedB->publish(std::move(sample)));
+    EXPECT_EQ(typedPub->Outstanding(), 0u);
 
-    auto bytes = raw_a->borrow_loaned_sample(16);
+    auto bytes = rawA->borrow_loaned_sample(16);
     ASSERT_TRUE(bytes.is_valid());
-    EXPECT_EQ(raw_pub->Outstanding(), 1u);
-    EXPECT_FALSE(raw_b->publish(std::move(bytes)));
-    EXPECT_EQ(raw_pub->Outstanding(), 0u);
+    EXPECT_EQ(rawPub->Outstanding(), 1u);
+    EXPECT_FALSE(rawB->publish(std::move(bytes)));
+    EXPECT_EQ(rawPub->Outstanding(), 0u);
 
     // The native raw publisher behaves the same.
-    auto native_bytes = native_a->Borrow(16);
-    ASSERT_TRUE(native_bytes.valid());
-    EXPECT_EQ(raw_pub->Outstanding(), 1u);
-    EXPECT_FALSE(native_b->Publish(std::move(native_bytes)));
-    EXPECT_EQ(raw_pub->Outstanding(), 0u);
+    auto nativeBytes = nativeA->Borrow(16);
+    ASSERT_TRUE(nativeBytes.valid());
+    EXPECT_EQ(rawPub->Outstanding(), 1u);
+    EXPECT_FALSE(nativeB->Publish(std::move(nativeBytes)));
+    EXPECT_EQ(rawPub->Outstanding(), 0u);
 
-    auto buf = meta_a->borrow_loaned_buffer(*PubContext(), 16);
+    auto buf = metaA->borrow_loaned_buffer(*PubContext(), 16);
     ASSERT_TRUE(buf.is_valid());
-    EXPECT_EQ(meta_pub->Outstanding(), 1u);
-    EXPECT_FALSE(meta_b->publish(std::move(buf)));
-    EXPECT_EQ(meta_pub->Outstanding(), 0u);
+    EXPECT_EQ(metaPub->Outstanding(), 1u);
+    EXPECT_FALSE(metaB->publish(std::move(buf)));
+    EXPECT_EQ(metaPub->Outstanding(), 0u);
 
-    EXPECT_EQ(typed_pub->Stats().publishes + raw_pub->Stats().publishes + meta_pub->Stats().publishes, 0u);
-    for (const auto& url : {PodUrl(info_b.topic_name, std::string(kType)),
-                            PodUrl(info_b.topic_name, std::string(kRawType)), StdUrl(info_b.topic_name, kBlobType)}) {
+    EXPECT_EQ(typedPub->Stats().publishes + rawPub->Stats().publishes + metaPub->Stats().publishes, 0u);
+    for (const auto& url : {PodUrl(infoB.topic_name, std::string(kType)),
+                            PodUrl(infoB.topic_name, std::string(kRawType)), StdUrl(infoB.topic_name, kBlobType)}) {
         auto* pub = Publisher(url);
         ASSERT_NE(pub, nullptr) << url;
         EXPECT_EQ(pub->Stats().publishes, 0u) << url;

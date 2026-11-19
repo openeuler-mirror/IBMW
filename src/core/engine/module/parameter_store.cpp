@@ -42,16 +42,16 @@ struct convert<ibmw::runtime::core::parameter::ParameterStore::Options> {
 
 namespace ibmw::runtime::core::parameter {
 
-void ParameterStore::Initialize(YAML::Node options_node)
+void ParameterStore::Initialize(YAML::Node optionsNode)
 {
     MW_REQUIRE(std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
                "ParameterStore bus can only be initialized once.");
 
-    if (options_node && !options_node.IsNull()) {
-        options_ = options_node.as<Options>();
+    if (optionsNode && !optionsNode.IsNull()) {
+        options_ = optionsNode.as<Options>();
     }
 
-    options_node = options_;
+    optionsNode = options_;
 
     MW_INFO("[Parameters] initialized");
 }
@@ -75,11 +75,11 @@ void ParameterStore::Shutdown()
     parameter_handle_access_wrap_map_.clear();
 }
 
-const ParameterHandleAccess& ParameterStore::GetParamsAccess(const util::ModuleDetailInfo& module_info)
+const ParameterHandleAccess& ParameterStore::GetParamsAccess(const util::ModuleDetailInfo& moduleInfo)
 {
     MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
 
-    auto itr = parameter_handle_access_wrap_map_.find(module_info.module_name);
+    auto itr = parameter_handle_access_wrap_map_.find(moduleInfo.module_name);
     if (itr != parameter_handle_access_wrap_map_.end()) {
         return itr->second->parameter_handle_access;
     }
@@ -87,16 +87,16 @@ const ParameterHandleAccess& ParameterStore::GetParamsAccess(const util::ModuleD
     auto ptr = std::make_unique<ParameterHandleAccessWrap>();
     ptr->parameter_handle.SetLogger(logger_ptr_);
 
-    auto emplace_ret = parameter_handle_access_wrap_map_.emplace(module_info.module_name, std::move(ptr));
+    auto emplaceRet = parameter_handle_access_wrap_map_.emplace(moduleInfo.module_name, std::move(ptr));
 
-    return emplace_ret.first->second->parameter_handle_access;
+    return emplaceRet.first->second->parameter_handle_access;
 }
 
-ParameterHandle* ParameterStore::GetParams(std::string_view module_name) const
+ParameterHandle* ParameterStore::GetParams(std::string_view moduleName) const
 {
     MW_REQUIRE(state_.load() == State::kStart, "Method can only be called when state is 'Start'.");
 
-    auto itr = parameter_handle_access_wrap_map_.find(module_name);
+    auto itr = parameter_handle_access_wrap_map_.find(moduleName);
     if (itr != parameter_handle_access_wrap_map_.end()) {
         return &(itr->second->parameter_handle);
     }

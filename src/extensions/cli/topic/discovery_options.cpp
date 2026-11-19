@@ -58,14 +58,14 @@ void RequireSelected(bool selected, std::string_view option, std::string_view ba
 
 } // namespace
 
-void AddDiscoveryOptions(ibmw::cli::Command& command, bool allow_all)
+void AddDiscoveryOptions(ibmw::cli::Command& command, bool allowAll)
 {
     using ibmw::cli::OptionValueMode;
     command.AddOption("--registry", {}, {}, "Query local runtime registrations across all drivers (default source)");
     command.AddOption("--dds", "-d", {}, "Query DDS endpoints in the selected domain");
     command.AddOption("--ros2", "-r", {}, "Query the ROS 2 graph in the selected domain");
     command.AddOption("--zenoh", "-z", {}, "Query IBMW Zenoh endpoint metadata");
-    if (allow_all) {
+    if (allowAll) {
         command.AddOption("--all", "-a", {}, "Query all four sources, not all domains");
     }
     command.AddOption("--domain", {}, "id", "Domain for selected DDS and ROS 2 sources", OptionValueMode::kRequired);
@@ -90,39 +90,39 @@ std::vector<ibmw::discovery::DiscoveryOptions> ParseDiscoveryOptions(const ibmw:
     const bool dds = all || invocation.HasOption("--dds");
     const bool ros2 = all || invocation.HasOption("--ros2");
     const bool zenoh = all || invocation.HasOption("--zenoh");
-    const bool registry_selected = all || invocation.HasOption("--registry") || !(dds || ros2 || zenoh);
+    const bool registrySelected = all || invocation.HasOption("--registry") || !(dds || ros2 || zenoh);
 
     const auto domain = ReadOption(invocation, "--domain");
-    const auto dds_domain = ReadOption(invocation, "--dds-domain");
-    const auto ros_domain = ReadOption(invocation, "--ros-domain");
-    const auto zenoh_domain = ReadOption(invocation, "--zenoh-domain");
-    const auto zenoh_config = ReadOption(invocation, "--zenoh-config");
+    const auto ddsDomain = ReadOption(invocation, "--dds-domain");
+    const auto rosDomain = ReadOption(invocation, "--ros-domain");
+    const auto zenohDomain = ReadOption(invocation, "--zenoh-domain");
+    const auto zenohConfig = ReadOption(invocation, "--zenoh-config");
     const auto registry = ReadOption(invocation, "--registry-path");
     if (domain) {
         RequireSelected(dds || ros2, "--domain", "DDS or ROS 2");
     }
-    if (dds_domain) {
+    if (ddsDomain) {
         RequireSelected(dds, "--dds-domain", "DDS");
     }
-    if (ros_domain) {
+    if (rosDomain) {
         RequireSelected(ros2, "--ros-domain", "ROS 2");
     }
-    if (zenoh_domain) {
+    if (zenohDomain) {
         RequireSelected(zenoh, "--zenoh-domain", "Zenoh");
     }
-    if (zenoh_config) {
+    if (zenohConfig) {
         RequireSelected(zenoh, "--zenoh-config", "Zenoh");
     }
     if (registry) {
-        RequireSelected(registry_selected, "--registry-path", "registry");
+        RequireSelected(registrySelected, "--registry-path", "registry");
     }
-    if ((registry && registry->empty()) || (zenoh_config && zenoh_config->empty())) {
+    if ((registry && registry->empty()) || (zenohConfig && zenohConfig->empty())) {
         throw std::invalid_argument("Discovery configuration paths must not be empty.");
     }
 
-    const uint32_t common_domain = domain ? ParseDomain(*domain, "--domain") : 0;
+    const uint32_t commonDomain = domain ? ParseDomain(*domain, "--domain") : 0;
     std::vector<DiscoveryOptions> result;
-    if (registry_selected) {
+    if (registrySelected) {
         DiscoveryOptions options;
         if (registry) {
             options.registry_path = *registry;
@@ -133,25 +133,25 @@ std::vector<ibmw::discovery::DiscoveryOptions> ParseDiscoveryOptions(const ibmw:
     // before 13 (PR66139) leaks the defaulted registry_path when an aggregate
     // initializer throws.
     if (dds) {
-        const uint32_t dds_domain_id = dds_domain ? ParseDomain(*dds_domain, "--dds-domain") : common_domain;
-        result.push_back(DiscoveryOptions{.backend = DiscoveryBackend::kDds, .domain_id = dds_domain_id});
+        const uint32_t ddsDomainId = ddsDomain ? ParseDomain(*ddsDomain, "--dds-domain") : commonDomain;
+        result.push_back(DiscoveryOptions{.backend = DiscoveryBackend::kDds, .domain_id = ddsDomainId});
     }
     if (ros2) {
-        uint32_t selected_domain = common_domain;
-        if (ros_domain) {
-            selected_domain = ParseDomain(*ros_domain, "--ros-domain");
+        uint32_t selectedDomain = commonDomain;
+        if (rosDomain) {
+            selectedDomain = ParseDomain(*rosDomain, "--ros-domain");
         } else if (!domain) {
             if (const char* environment = std::getenv("ROS_DOMAIN_ID");
                 environment != nullptr && *environment != '\0') {
-                selected_domain = ParseDomain(environment, "ROS_DOMAIN_ID");
+                selectedDomain = ParseDomain(environment, "ROS_DOMAIN_ID");
             }
         }
-        result.push_back(DiscoveryOptions{.backend = DiscoveryBackend::kRos2, .domain_id = selected_domain});
+        result.push_back(DiscoveryOptions{.backend = DiscoveryBackend::kRos2, .domain_id = selectedDomain});
     }
     if (zenoh) {
         result.push_back(DiscoveryOptions{.backend = DiscoveryBackend::kZenoh,
-                                          .zenoh_domain = zenoh_domain.value_or(""),
-                                          .zenoh_config = zenoh_config.value_or("")});
+                                          .zenoh_domain = zenohDomain.value_or(""),
+                                          .zenoh_config = zenohConfig.value_or("")});
     }
     return result;
 }

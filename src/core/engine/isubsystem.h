@@ -60,7 +60,7 @@ public:
     // Implementations assign their effective options back to options_node.
     // YAML::Node shares storage with the caller's tree, so this fills in the
     // config that --dump_cfg writes out; it is not a dead store.
-    virtual void Initialize(YAML::Node options_node) = 0;
+    virtual void Initialize(YAML::Node optionsNode) = 0;
     virtual void Start() = 0;
     virtual void Shutdown() = 0;
 
@@ -74,7 +74,7 @@ public:
 
     // --- Logger injection -----------------------------------------------------
 
-    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr) { logger_ptr_ = logger_ptr; }
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr) { logger_ptr_ = loggerPtr; }
 
     const ibmw::common::util::LoggerWrapper& GetLogger() const { return *logger_ptr_; }
 

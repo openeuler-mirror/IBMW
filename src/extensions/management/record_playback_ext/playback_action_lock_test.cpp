@@ -65,10 +65,10 @@ std::filesystem::path WriteTemporaryBag()
     const auto root = std::filesystem::temp_directory_path() / ("ibmw-playback-lock-" + std::to_string(::getpid()));
     std::filesystem::remove_all(root);
     std::filesystem::create_directories(root);
-    const auto mcap_path = root / "data_0.mcap";
+    const auto mcapPath = root / "data_0.mcap";
     mcap::McapWriter writer;
     mcap::McapWriterOptions options("ibmw");
-    if (!writer.open(mcap_path.string(), options).ok()) {
+    if (!writer.open(mcapPath.string(), options).ok()) {
         return {};
     }
     mcap::Schema schema("PlaybackMessage", "omgidl", "struct PlaybackMessage { octet data; }");
@@ -108,11 +108,11 @@ std::filesystem::path WriteBagWithChannelMissingFromSummary()
     const auto root = std::filesystem::temp_directory_path() / ("ibmw-playback-channel-" + std::to_string(::getpid()));
     std::filesystem::remove_all(root);
     std::filesystem::create_directories(root);
-    const auto mcap_path = root / "data_0.mcap";
+    const auto mcapPath = root / "data_0.mcap";
     mcap::McapWriter writer;
     mcap::McapWriterOptions options("ibmw");
     options.compression = mcap::Compression::None; // the patch below finds the record
-    if (!writer.open(mcap_path.string(), options).ok()) {
+    if (!writer.open(mcapPath.string(), options).ok()) {
         return {};
     }
     mcap::Schema schema("PlaybackMessage", "omgidl", "struct PlaybackMessage { octet data; }");
@@ -139,10 +139,10 @@ std::filesystem::path WriteBagWithChannelMissingFromSummary()
     // A channel record starts with its u16 id, the u16 schema id and the
     // u32-prefixed topic; the last one is in the summary.
     std::string record{static_cast<char>(hidden.id), '\0', static_cast<char>(schema.id), '\0'};
-    const uint32_t topic_size = hidden.topic.size();
-    record.append(reinterpret_cast<const char*>(&topic_size), sizeof(topic_size));
+    const uint32_t topicSize = hidden.topic.size();
+    record.append(reinterpret_cast<const char*>(&topicSize), sizeof(topicSize));
     record += hidden.topic;
-    std::fstream file(mcap_path, std::ios::in | std::ios::out | std::ios::binary);
+    std::fstream file(mcapPath, std::ios::in | std::ios::out | std::ios::binary);
     const std::string bytes{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
     const auto position = bytes.rfind(record);
     if (position == std::string::npos || position == bytes.find(record)) {
@@ -190,51 +190,51 @@ TEST(PlaybackActionLockRegression, ConcurrentStopReadCloseCompletes)
                                  "[{topic: /playback_lock, msg_type: dummy:PlaybackMessage}]}"));
     action.InitExecutor();
     std::atomic<uint64_t> published{0};
-    std::atomic<bool> first_publish{true};
-    std::promise<void> publish_entered;
-    auto publish_entered_future = publish_entered.get_future();
-    std::promise<void> release_publish;
-    auto release_publish_future = release_publish.get_future().share();
+    std::atomic<bool> firstPublish{true};
+    std::promise<void> publishEntered;
+    auto publishEnteredFuture = publishEntered.get_future();
+    std::promise<void> releasePublish;
+    auto releasePublishFuture = releasePublish.get_future().share();
     action.RegisterPubRecordFunc([&](const PlaybackAction::OneRecord&) {
         published.fetch_add(1, std::memory_order_relaxed);
-        if (first_publish.exchange(false, std::memory_order_relaxed)) {
-            publish_entered.set_value();
-            release_publish_future.wait();
+        if (firstPublish.exchange(false, std::memory_order_relaxed)) {
+            publishEntered.set_value();
+            releasePublishFuture.wait();
         }
     });
     action.Start();
     ASSERT_TRUE(action.StartSignalPlayback(0, 0));
-    ASSERT_EQ(publish_entered_future.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+    ASSERT_EQ(publishEnteredFuture.wait_for(std::chrono::seconds(5)), std::future_status::ready);
 
-    std::promise<void> stop_started;
-    auto stop_started_future = stop_started.get_future();
-    std::promise<void> close_started;
-    auto close_started_future = close_started.get_future();
+    std::promise<void> stopStarted;
+    auto stopStartedFuture = stopStarted.get_future();
+    std::promise<void> closeStarted;
+    auto closeStartedFuture = closeStarted.get_future();
     auto stop = std::async(std::launch::async, [&] {
-        stop_started.set_value();
+        stopStarted.set_value();
         try {
             action.StopSignalPlayback();
         } catch (...) {
         }
     });
     auto close = std::async(std::launch::async, [&] {
-        close_started.set_value();
+        closeStarted.set_value();
         action.Shutdown();
     });
-    const bool stop_was_started = stop_started_future.wait_for(std::chrono::seconds(1)) == std::future_status::ready;
-    const bool close_was_started = close_started_future.wait_for(std::chrono::seconds(1)) == std::future_status::ready;
-    release_publish.set_value();
+    const bool stopWasStarted = stopStartedFuture.wait_for(std::chrono::seconds(1)) == std::future_status::ready;
+    const bool closeWasStarted = closeStartedFuture.wait_for(std::chrono::seconds(1)) == std::future_status::ready;
+    releasePublish.set_value();
 
-    EXPECT_TRUE(stop_was_started);
-    EXPECT_TRUE(close_was_started);
-    const auto stop_status = stop.wait_for(std::chrono::seconds(5));
-    const auto close_status = close.wait_for(std::chrono::seconds(5));
-    EXPECT_EQ(stop_status, std::future_status::ready);
-    EXPECT_EQ(close_status, std::future_status::ready);
-    if (stop_status == std::future_status::ready) {
+    EXPECT_TRUE(stopWasStarted);
+    EXPECT_TRUE(closeWasStarted);
+    const auto stopStatus = stop.wait_for(std::chrono::seconds(5));
+    const auto closeStatus = close.wait_for(std::chrono::seconds(5));
+    EXPECT_EQ(stopStatus, std::future_status::ready);
+    EXPECT_EQ(closeStatus, std::future_status::ready);
+    if (stopStatus == std::future_status::ready) {
         stop.get();
     }
-    if (close_status == std::future_status::ready) {
+    if (closeStatus == std::future_status::ready) {
         EXPECT_NO_THROW(close.get());
     }
     executor.Shutdown();
@@ -319,7 +319,7 @@ TEST(PlaybackActionLockRegression, SignalPlaybackRestarts)
         std::sort(result.begin(), result.end());
         return result;
     };
-    const auto wait_for = [&](size_t count) {
+    const auto waitFor = [&](size_t count) {
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (std::chrono::steady_clock::now() < deadline) {
             {
@@ -339,20 +339,20 @@ TEST(PlaybackActionLockRegression, SignalPlaybackRestarts)
 
     // Stopped early: the 128 queued publishes (one batch) are dropped.
     ASSERT_TRUE(action.StartSignalPlayback(0, 0));
-    wait_for(1);
+    waitFor(1);
     action.StopSignalPlayback();
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
     EXPECT_LT(take().size(), 64u);
 
     // Started again: the whole bag once, nothing from the first run.
     ASSERT_TRUE(action.StartSignalPlayback(0, 0));
-    wait_for(128);
+    waitFor(128);
     std::this_thread::sleep_for(std::chrono::milliseconds(300)); // and the end
     EXPECT_EQ(take(), all);
 
     // After the natural end it starts once more.
     ASSERT_TRUE(action.StartSignalPlayback(0, 0));
-    wait_for(128);
+    waitFor(128);
     EXPECT_EQ(take(), all);
     action.Shutdown();
     executor.Shutdown();
@@ -412,13 +412,13 @@ TEST(PlaybackActionLockRegression, SkipsMessagesOfAChannelMissingFromTheSummary)
 
 TEST(PlaybackActionLockRegression, DoesNotManuallyUnlockGuardedMutexes)
 {
-    const auto source_path = std::filesystem::path(__FILE__).parent_path() / "playback_action.cpp";
-    std::ifstream source(source_path);
-    ASSERT_TRUE(source.is_open()) << source_path;
+    const auto sourcePath = std::filesystem::path(__FILE__).parent_path() / "playback_action.cpp";
+    std::ifstream source(sourcePath);
+    ASSERT_TRUE(source.is_open()) << sourcePath;
     const std::string contents{std::istreambuf_iterator<char>(source), std::istreambuf_iterator<char>()};
-    for (const std::string mutex_name : {"playback_state_mutex_", "db_mutex_"}) {
-        EXPECT_EQ(contents.find(mutex_name + ".unlock()"), std::string::npos)
-            << "A lock_guard-owned mutex must not be unlocked manually: " << mutex_name;
+    for (const std::string mutexName : {"playback_state_mutex_", "db_mutex_"}) {
+        EXPECT_EQ(contents.find(mutexName + ".unlock()"), std::string::npos)
+            << "A lock_guard-owned mutex must not be unlocked manually: " << mutexName;
     }
 }
 
@@ -428,13 +428,13 @@ TEST(PlaybackActionLockRegression, RejectsMetadataFilesOutsideBagRoot)
     ASSERT_FALSE(bag.empty());
     const auto outside = bag.parent_path() / "outside.mcap";
     std::ofstream(outside) << "outside";
-    const auto metadata_path = bag / "metadata.yaml";
-    std::ifstream input(metadata_path);
+    const auto metadataPath = bag / "metadata.yaml";
+    std::ifstream input(metadataPath);
     std::string metadata((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
     const auto marker = metadata.find("path: data_0.mcap");
     ASSERT_NE(marker, std::string::npos);
     metadata.replace(marker, std::string("path: data_0.mcap").size(), "path: ../outside.mcap");
-    std::ofstream(metadata_path) << metadata;
+    std::ofstream(metadataPath) << metadata;
     PlaybackAction action;
     action.RegisterGetTypeSupportFunc([](std::string_view type) {
         return type == "dummy:PlaybackMessage" ? ibmw::util::TypeSupportRef(DummyTypeSupport())
@@ -453,15 +453,15 @@ TEST(PlaybackActionLockRegression, SkipsMissingAndNonRegularFiles)
     const auto bag = WriteTemporaryBag();
     ASSERT_FALSE(bag.empty());
     std::filesystem::create_directories(bag / "folder.mcap");
-    const auto metadata_path = bag / "metadata.yaml";
-    auto metadata = YAML::LoadFile(metadata_path.string());
+    const auto metadataPath = bag / "metadata.yaml";
+    auto metadata = YAML::LoadFile(metadataPath.string());
     auto files = metadata["ibmw_bagfile_information"]["files"];
     files[0]["path"] = "missing.mcap";
     YAML::Node folder;
     folder["path"] = "folder.mcap";
     folder["start_timestamp"] = files[0]["start_timestamp"];
     files.push_back(folder);
-    std::ofstream(metadata_path) << metadata;
+    std::ofstream(metadataPath) << metadata;
     PlaybackAction action;
     action.RegisterGetTypeSupportFunc([](std::string_view type) {
         return type == "dummy:PlaybackMessage" ? ibmw::util::TypeSupportRef(DummyTypeSupport())

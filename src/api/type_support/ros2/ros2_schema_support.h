@@ -60,25 +60,25 @@ inline bool IsPrimitiveTypeName(std::string_view type)
     return false;
 }
 
-inline std::string CanonicalRos2TypeName(std::string_view package, std::string_view field_type)
+inline std::string CanonicalRos2TypeName(std::string_view package, std::string_view fieldType)
 {
-    const auto slash = field_type.find('/');
+    const auto slash = fieldType.find('/');
     if (slash == std::string_view::npos) {
-        return std::string(package) + "/msg/" + std::string(field_type);
+        return std::string(package) + "/msg/" + std::string(fieldType);
     }
-    const auto second = field_type.find('/', slash + 1);
+    const auto second = fieldType.find('/', slash + 1);
     if (second == std::string_view::npos) {
-        return std::string(field_type.substr(0, slash)) + "/msg/" + std::string(field_type.substr(slash + 1));
+        return std::string(fieldType.substr(0, slash)) + "/msg/" + std::string(fieldType.substr(slash + 1));
     }
-    return std::string(field_type);
+    return std::string(fieldType);
 }
 
-inline std::string CanonicalRos2SchemaFromDefinitions(std::string_view root_type,
-                                                      const Ros2DefinitionLoader& load_definition)
+inline std::string CanonicalRos2SchemaFromDefinitions(std::string_view rootType,
+                                                      const Ros2DefinitionLoader& loadDefinition)
 {
-    const std::string root = CanonicalRos2TypeName({}, root_type);
-    const auto root_slash = root.find('/');
-    if (root_slash == std::string::npos || root.front() == '/') {
+    const std::string root = CanonicalRos2TypeName({}, rootType);
+    const auto rootSlash = root.find('/');
+    if (rootSlash == std::string::npos || root.front() == '/') {
         throw std::invalid_argument("ROS2 type must include a package");
     }
 
@@ -92,7 +92,7 @@ inline std::string CanonicalRos2SchemaFromDefinitions(std::string_view root_type
     while (!pending.empty()) {
         const std::string current = std::move(pending.front());
         pending.pop();
-        const std::string definition = load_definition(current);
+        const std::string definition = loadDefinition(current);
         if (definition.empty()) {
             throw std::runtime_error("ROS2 message definition is empty for " + current);
         }
@@ -102,8 +102,8 @@ inline std::string CanonicalRos2SchemaFromDefinitions(std::string_view root_type
         }
         first = false;
 
-        const auto package_end = current.find('/');
-        const std::string package = current.substr(0, package_end);
+        const auto packageEnd = current.find('/');
+        const std::string package = current.substr(0, packageEnd);
         std::istringstream lines(definition);
         std::string line;
         while (std::getline(lines, line)) {
@@ -117,28 +117,28 @@ inline std::string CanonicalRos2SchemaFromDefinitions(std::string_view root_type
             }
 
             std::istringstream tokens(line);
-            std::string field_type;
-            tokens >> field_type;
+            std::string fieldType;
+            tokens >> fieldType;
             std::string declaration;
             std::getline(tokens, declaration);
             declaration = Trim(declaration);
-            if (field_type.empty() || declaration.empty()) {
+            if (fieldType.empty() || declaration.empty()) {
                 throw std::runtime_error("Invalid ROS2 message declaration in " + current + ": " + line);
             }
 
-            std::string array_suffix;
-            const auto array = field_type.find('[');
+            std::string arraySuffix;
+            const auto array = fieldType.find('[');
             if (array != std::string::npos) {
-                array_suffix = field_type.substr(array);
-                field_type.erase(array);
+                arraySuffix = fieldType.substr(array);
+                fieldType.erase(array);
             }
-            if (IsPrimitiveTypeName(field_type)) {
-                schema << field_type << array_suffix << ' ' << declaration << '\n';
+            if (IsPrimitiveTypeName(fieldType)) {
+                schema << fieldType << arraySuffix << ' ' << declaration << '\n';
                 continue;
             }
 
-            const std::string nested = CanonicalRos2TypeName(package, field_type);
-            schema << nested << array_suffix << ' ' << declaration << '\n';
+            const std::string nested = CanonicalRos2TypeName(package, fieldType);
+            schema << nested << arraySuffix << ' ' << declaration << '\n';
             if (visited.insert(nested).second) {
                 pending.push(nested);
             }
@@ -155,13 +155,13 @@ inline std::string ServiceMessageDefinition(const std::filesystem::path& path, b
     }
     std::stringstream selected;
     std::string line;
-    bool in_response = false;
+    bool inResponse = false;
     while (std::getline(input, line)) {
         if (Trim(line) == "---") {
-            in_response = true;
+            inResponse = true;
             continue;
         }
-        if (in_response == response) {
+        if (inResponse == response) {
             selected << line << '\n';
         }
     }
@@ -178,9 +178,9 @@ inline std::string LoadDefinitionFromPrefix(const std::filesystem::path& prefix,
     const std::string package(type.substr(0, first));
     const std::string kind(type.substr(first + 1, second - first - 1));
     const std::string name(type.substr(second + 1));
-    const auto package_share = prefix / "share" / package;
+    const auto packageShare = prefix / "share" / package;
     if (kind == "msg") {
-        std::ifstream input(package_share / "msg" / (name + ".msg"));
+        std::ifstream input(packageShare / "msg" / (name + ".msg"));
         if (!input) {
             return {};
         }
@@ -196,8 +196,8 @@ inline std::string LoadDefinitionFromPrefix(const std::filesystem::path& prefix,
         if (!request && !response) {
             return {};
         }
-        const auto suffix_size = request ? kRequest.size() : kResponse.size();
-        return ServiceMessageDefinition(package_share / "srv" / (name.substr(0, name.size() - suffix_size) + ".srv"),
+        const auto suffixSize = request ? kRequest.size() : kResponse.size();
+        return ServiceMessageDefinition(packageShare / "srv" / (name.substr(0, name.size() - suffixSize) + ".srv"),
                                         response);
     }
     return {};
@@ -230,11 +230,11 @@ inline std::string LoadRos2MessageDefinitionFromEnvironment(std::string_view typ
                              " in AMENT_PREFIX_PATH, COLCON_PREFIX_PATH, or CMAKE_PREFIX_PATH");
 }
 
-inline ibmw::util::SchemaDescriptor BuildRos2SchemaDescriptor(std::string_view root_type,
-                                                              const Ros2DefinitionLoader& load_definition)
+inline ibmw::util::SchemaDescriptor BuildRos2SchemaDescriptor(std::string_view rootType,
+                                                              const Ros2DefinitionLoader& loadDefinition)
 {
-    const std::string canonical = schema_detail::CanonicalRos2TypeName({}, root_type);
-    const std::string data = schema_detail::CanonicalRos2SchemaFromDefinitions(canonical, load_definition);
+    const std::string canonical = schema_detail::CanonicalRos2TypeName({}, rootType);
+    const std::string data = schema_detail::CanonicalRos2SchemaFromDefinitions(canonical, loadDefinition);
     return ibmw::util::SchemaDescriptor{.type_name = "ros2:" + canonical,
                                         .serialization_type = "ros2",
                                         .schema_name = canonical,
@@ -245,10 +245,10 @@ inline ibmw::util::SchemaDescriptor BuildRos2SchemaDescriptor(std::string_view r
 
 template <typename Ros2MessageType>
 const ibmw_schema_support_base_t* GetRos2MessageSchemaSupport(
-    Ros2DefinitionLoader load_definition = LoadRos2MessageDefinitionFromEnvironment)
+    Ros2DefinitionLoader loadDefinition = LoadRos2MessageDefinitionFromEnvironment)
 {
     static const std::string kRos2TypeName = rosidl_generator_traits::name<Ros2MessageType>();
-    static const ibmw::util::SchemaSupport kSchema(BuildRos2SchemaDescriptor(kRos2TypeName, load_definition));
+    static const ibmw::util::SchemaSupport kSchema(BuildRos2SchemaDescriptor(kRos2TypeName, loadDefinition));
     return kSchema.NativeHandle();
 }
 

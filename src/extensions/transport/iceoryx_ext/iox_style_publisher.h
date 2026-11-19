@@ -131,10 +131,10 @@ class IoxStylePublisher {
     static_assert(std::is_trivially_copyable_v<T>, "IoxStylePublisher<T> requires T to be trivially copyable.");
 
 public:
-    IoxStylePublisher(IceoryxTransportDriver* driver, std::string topic_name, std::string msg_type) : driver_(driver)
+    IoxStylePublisher(IceoryxTransportDriver* driver, std::string topicName, std::string msgType) : driver_(driver)
     {
-        info_.topic_name = std::move(topic_name);
-        info_.msg_type = std::move(msg_type);
+        info_.topic_name = std::move(topicName);
+        info_.msg_type = std::move(msgType);
     }
 
     IoxLoanedSample<T> borrow_loaned_sample() noexcept
@@ -188,36 +188,36 @@ private:
 // typed publisher. Returns nullptr on registration failure.
 template <typename T>
 std::shared_ptr<IoxStylePublisher<T>> CreatePodPublisher(IceoryxTransportDriver* driver, std::string_view topic,
-                                                         std::string_view msg_type)
+                                                         std::string_view msgType)
 {
     static_assert(std::is_trivially_copyable_v<T>, "CreatePodPublisher<T> requires T to be trivially copyable.");
     if (driver == nullptr) {
         return nullptr;
     }
-    if (!driver->EnsurePodTopic(topic, msg_type, sizeof(T))) {
+    if (!driver->EnsurePodTopic(topic, msgType, sizeof(T))) {
         return nullptr;
     }
-    return std::make_shared<IoxStylePublisher<T>>(driver, std::string(topic), std::string(msg_type));
+    return std::make_shared<IoxStylePublisher<T>>(driver, std::string(topic), std::string(msgType));
 }
 
 // Subscriber registration helper. Callback takes a const T& read directly
 // from the iceoryx SHM chunk; the chunk is released right after the callback
 // returns, so the caller MUST NOT retain the reference.
 template <typename T, typename Callback>
-bool RegisterPodSubscriber(IceoryxTransportDriver* driver, std::string_view topic, std::string_view msg_type,
+bool RegisterPodSubscriber(IceoryxTransportDriver* driver, std::string_view topic, std::string_view msgType,
                            Callback&& cb)
 {
     static_assert(std::is_trivially_copyable_v<T>, "RegisterPodSubscriber<T> requires T to be trivially copyable.");
     if (driver == nullptr) {
         return false;
     }
-    auto cb_holder = std::forward<Callback>(cb);
-    return driver->RegisterPodSubscriber(topic, msg_type,
-                                         [cb_holder = std::move(cb_holder)](const void* payload, size_t size) {
+    auto cbHolder = std::forward<Callback>(cb);
+    return driver->RegisterPodSubscriber(topic, msgType,
+                                         [cbHolder = std::move(cbHolder)](const void* payload, size_t size) {
                                              if (size < sizeof(T)) {
                                                  return;
                                              }
-                                             cb_holder(*static_cast<const T*>(payload));
+                                             cbHolder(*static_cast<const T*>(payload));
                                          });
 }
 
@@ -236,10 +236,10 @@ bool RegisterPodSubscriber(IceoryxTransportDriver* driver, std::string_view topi
 
 class IoxRawPodPublisher {
 public:
-    IoxRawPodPublisher(IceoryxTransportDriver* driver, std::string topic_name, std::string msg_type) : driver_(driver)
+    IoxRawPodPublisher(IceoryxTransportDriver* driver, std::string topicName, std::string msgType) : driver_(driver)
     {
-        info_.topic_name = std::move(topic_name);
-        info_.msg_type = std::move(msg_type);
+        info_.topic_name = std::move(topicName);
+        info_.msg_type = std::move(msgType);
     }
 
     // Borrow `bytes` of zero-copy SHM. Returns an empty handle on failure.
@@ -277,26 +277,26 @@ private:
 
 // Factory mirroring CreatePodPublisher<T> but for the raw variant.
 inline std::shared_ptr<IoxRawPodPublisher> CreateRawPodPublisher(IceoryxTransportDriver* driver, std::string_view topic,
-                                                                 std::string_view msg_type, size_t initial_size_hint)
+                                                                 std::string_view msgType, size_t initialSizeHint)
 {
     if (driver == nullptr) {
         return nullptr;
     }
-    if (!driver->EnsurePodTopic(topic, msg_type, initial_size_hint)) {
+    if (!driver->EnsurePodTopic(topic, msgType, initialSizeHint)) {
         return nullptr;
     }
-    return std::make_shared<IoxRawPodPublisher>(driver, std::string(topic), std::string(msg_type));
+    return std::make_shared<IoxRawPodPublisher>(driver, std::string(topic), std::string(msgType));
 }
 
 // Raw subscriber registration: callback receives raw (ptr, size). The chunk
 // is released right after the callback returns.
-inline bool RegisterRawPodSubscriber(IceoryxTransportDriver* driver, std::string_view topic, std::string_view msg_type,
+inline bool RegisterRawPodSubscriber(IceoryxTransportDriver* driver, std::string_view topic, std::string_view msgType,
                                      std::function<void(const void* payload, size_t size)> cb)
 {
     if (driver == nullptr) {
         return false;
     }
-    return driver->RegisterPodSubscriber(topic, msg_type, std::move(cb));
+    return driver->RegisterPodSubscriber(topic, msgType, std::move(cb));
 }
 
 // ============================================================================
@@ -318,7 +318,7 @@ inline bool RegisterRawPodSubscriber(IceoryxTransportDriver* driver, std::string
 //   auto pub = ibmw::extensions::iceoryx_extension::CreateCtxMetaPublisher(
 //       driver, "/img", "MyImage");           // RegisterSendType must
 //                                             // already have been called.
-//   auto loan = pub->borrow_loaned_buffer(ctx, /*payload_size=*/serialized.size());
+//   auto loan = pub->borrow_loaned_buffer(ctx, /*payloadSize=*/serialized.size());
 //   if (loan.is_valid()) {
 //     std::memcpy(loan.data(), serialized.data(), serialized.size());
 //     pub->publish(std::move(loan));
@@ -394,20 +394,20 @@ private:
 
 class IoxCtxMetaPublisher {
 public:
-    IoxCtxMetaPublisher(IceoryxTransportDriver* driver, std::string topic_name, std::string msg_type) : driver_(driver)
+    IoxCtxMetaPublisher(IceoryxTransportDriver* driver, std::string topicName, std::string msgType) : driver_(driver)
     {
-        info_.topic_name = std::move(topic_name);
-        info_.msg_type = std::move(msg_type);
+        info_.topic_name = std::move(topicName);
+        info_.msg_type = std::move(msgType);
     }
 
-    // Snapshot `ctx` and reserve `payload_size` bytes for the user payload.
+    // Snapshot `ctx` and reserve `payloadSize` bytes for the user payload.
     // The header (pkg_size + serialization_type + ctx-meta KVs) is filled at
     // borrow time; later edits to `ctx` will not be reflected.
-    IoxCtxMetaLoanedBuffer borrow_loaned_buffer(const ibmw::transport::Context& ctx, size_t payload_size) noexcept
+    IoxCtxMetaLoanedBuffer borrow_loaned_buffer(const ibmw::transport::Context& ctx, size_t payloadSize) noexcept
     {
         runtime::core::transport::LoanedSampleHandle handle;
-        bool ok = driver_->LoanSample(info_, payload_size, runtime::core::transport::LoanMode::kCtxMetaThenPayload,
-                                      &ctx, handle);
+        bool ok = driver_->LoanSample(info_, payloadSize, runtime::core::transport::LoanMode::kCtxMetaThenPayload, &ctx,
+                                      handle);
         if (!ok) {
             return {};
         }
@@ -440,12 +440,12 @@ private:
 // different receive-side assumptions). The receive side is the regular IBMW
 // MessageHandler flow.
 inline std::shared_ptr<IoxCtxMetaPublisher> CreateCtxMetaPublisher(IceoryxTransportDriver* driver,
-                                                                   std::string_view topic, std::string_view msg_type)
+                                                                   std::string_view topic, std::string_view msgType)
 {
     if (driver == nullptr) {
         return nullptr;
     }
-    return std::make_shared<IoxCtxMetaPublisher>(driver, std::string(topic), std::string(msg_type));
+    return std::make_shared<IoxCtxMetaPublisher>(driver, std::string(topic), std::string(msgType));
 }
 
 // IoxCtxMetaTypedPublisher<T> -- one-call typed wrapper around
@@ -472,8 +472,8 @@ inline std::shared_ptr<IoxCtxMetaPublisher> CreateCtxMetaPublisher(IceoryxTransp
 template <typename MsgType>
 class IoxCtxMetaTypedPublisher {
 public:
-    IoxCtxMetaTypedPublisher(IceoryxTransportDriver* driver, std::string topic, std::string msg_type)
-        : driver_(driver), topic_(std::move(topic)), msg_type_(std::move(msg_type))
+    IoxCtxMetaTypedPublisher(IceoryxTransportDriver* driver, std::string topic, std::string msgType)
+        : driver_(driver), topic_(std::move(topic)), msg_type_(std::move(msgType))
     {
         info_.topic_name = topic_;
         info_.msg_type = msg_type_;
@@ -516,12 +516,12 @@ private:
 template <typename MsgType>
 inline std::shared_ptr<IoxCtxMetaTypedPublisher<MsgType>> CreateCtxMetaTypedPublisher(IceoryxTransportDriver* driver,
                                                                                       std::string_view topic,
-                                                                                      std::string_view msg_type)
+                                                                                      std::string_view msgType)
 {
     if (driver == nullptr) {
         return nullptr;
     }
-    return std::make_shared<IoxCtxMetaTypedPublisher<MsgType>>(driver, std::string(topic), std::string(msg_type));
+    return std::make_shared<IoxCtxMetaTypedPublisher<MsgType>>(driver, std::string(topic), std::string(msgType));
 }
 
 } // namespace ibmw::extensions::iceoryx_extension

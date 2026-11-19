@@ -38,9 +38,9 @@ namespace ibmw::common::net {
  */
 class AsioExecutor {
 public:
-    explicit AsioExecutor(uint32_t threads_num = std::max<uint32_t>(std::thread::hardware_concurrency(), 1))
-        : threads_num_(threads_num),
-          io_ptr_(std::make_shared<boost::asio::io_context>(threads_num)),
+    explicit AsioExecutor(uint32_t threadsNum = std::max<uint32_t>(std::thread::hardware_concurrency(), 1))
+        : threads_num_(threadsNum),
+          io_ptr_(std::make_shared<boost::asio::io_context>(threadsNum)),
           work_guard_(io_ptr_->get_executor()),
           logger_ptr_(std::make_shared<ibmw::common::util::LoggerWrapper>())
     {}
@@ -62,15 +62,15 @@ public:
      * @brief Set the logger for errors from the executor threads
      * @note Call before Start; the logger must stay usable until Join returns
      */
-    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr)
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr)
     {
         if (state_.load() != State::kPreStart) [[unlikely]] {
             throw std::runtime_error("Method can only be called when state is 'PreStart'.");
         }
-        if (!logger_ptr) [[unlikely]] {
+        if (!loggerPtr) [[unlikely]] {
             throw std::invalid_argument("Logger is null.");
         }
-        logger_ptr_ = logger_ptr;
+        logger_ptr_ = loggerPtr;
     }
 
     const ibmw::common::util::LoggerWrapper& GetLogger() const { return *logger_ptr_; }
@@ -78,42 +78,42 @@ public:
     /**
      * @brief Register svr start method
      * @note The earlier the start func is registered, the earlier it will be executed.
-     * @param[in] start_func
+     * @param[in] startFunc
      */
-    void RegisterSvrStartFunc(std::function<void()>&& start_func)
+    void RegisterSvrStartFunc(std::function<void()>&& startFunc)
     {
         if (state_.load() != State::kPreStart) [[unlikely]] {
             throw std::runtime_error("Method can only be called when state is 'PreStart'.");
         }
 
-        start_func_vec_.emplace_back(std::move(start_func));
+        start_func_vec_.emplace_back(std::move(startFunc));
     }
 
     /**
      * @brief Register svr stop method
      * @note The earlier the stop func is registered, the later it will be executed.
-     * @param[in] stop_func
+     * @param[in] stopFunc
      */
-    void RegisterSvrStopFunc(std::function<void()>&& stop_func)
+    void RegisterSvrStopFunc(std::function<void()>&& stopFunc)
     {
         if (state_.load() != State::kPreStart) [[unlikely]] {
             throw std::runtime_error("Method can only be called when state is 'PreStart'.");
         }
 
-        stop_func_vec_.emplace_back(std::move(stop_func));
+        stop_func_vec_.emplace_back(std::move(stopFunc));
     }
 
     /**
      * @brief Register svr start/stop method
      * @note The earlier the start func is registered, the earlier it is executed. The earlier the stop func is
      * registered, the later it is executed.
-     * @param[in] start_func
-     * @param[in] stop_func
+     * @param[in] startFunc
+     * @param[in] stopFunc
      */
-    void RegisterSvrFunc(std::function<void()>&& start_func, std::function<void()>&& stop_func)
+    void RegisterSvrFunc(std::function<void()>&& startFunc, std::function<void()>&& stopFunc)
     {
-        RegisterSvrStartFunc(std::move(start_func));
-        RegisterSvrStopFunc(std::move(stop_func));
+        RegisterSvrStartFunc(std::move(startFunc));
+        RegisterSvrStopFunc(std::move(stopFunc));
     }
 
     /**
@@ -135,7 +135,7 @@ public:
 
         start_func_vec_.clear();
 
-        auto run_func = [this] {
+        auto runFunc = [this] {
             try {
                 io_ptr_->run();
             } catch (const std::exception& e) {
@@ -144,7 +144,7 @@ public:
         };
 
         for (uint32_t ii = 0; ii < threads_num_; ++ii) {
-            threads_.emplace_back(run_func);
+            threads_.emplace_back(runFunc);
         }
     }
 
@@ -194,14 +194,14 @@ public:
             throw std::runtime_error("Method can only be called when state is 'PreStart'.");
         }
 
-        auto sig_ptr = std::make_shared<boost::asio::signal_set>(*io_ptr_, SIGINT, SIGTERM);
+        auto sigPtr = std::make_shared<boost::asio::signal_set>(*io_ptr_, SIGINT, SIGTERM);
 
         start_func_vec_.emplace_back(
-            [this, sig_ptr] { sig_ptr->async_wait([this, sig_ptr](auto, auto) { Shutdown(); }); });
+            [this, sigPtr] { sigPtr->async_wait([this, sigPtr](auto, auto) { Shutdown(); }); });
 
-        stop_func_vec_.emplace_back([sig_ptr] {
-            sig_ptr->cancel();
-            sig_ptr->clear();
+        stop_func_vec_.emplace_back([sigPtr] {
+            sigPtr->cancel();
+            sigPtr->clear();
         });
     }
 

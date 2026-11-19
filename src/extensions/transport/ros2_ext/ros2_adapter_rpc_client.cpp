@@ -26,29 +26,29 @@
 
 namespace ibmw::extensions::ros2_extension {
 
-Ros2AdapterClient::Ros2AdapterClient(rclcpp::node_interfaces::NodeBaseInterface* node_base,
-                                     rclcpp::node_interfaces::NodeGraphInterface::SharedPtr node_graph,
-                                     const runtime::core::service::ClientFuncWrapper& client_func_wrapper,
-                                     const std::string& real_ros2_func_name, const rclcpp::QoS& qos,
-                                     ibmw::executor::ExecutorHandle timeout_executor)
-    : rclcpp::ClientBase(node_base, std::move(node_graph)),
-      client_func_wrapper_(client_func_wrapper),
-      real_ros2_func_name_(real_ros2_func_name)
+Ros2AdapterClient::Ros2AdapterClient(rclcpp::node_interfaces::NodeBaseInterface* nodeBase,
+                                     rclcpp::node_interfaces::NodeGraphInterface::SharedPtr nodeGraph,
+                                     const runtime::core::service::ClientFuncWrapper& clientFuncWrapper,
+                                     const std::string& realRos2FuncName, const rclcpp::QoS& qos,
+                                     ibmw::executor::ExecutorHandle timeoutExecutor)
+    : rclcpp::ClientBase(nodeBase, std::move(nodeGraph)),
+      client_func_wrapper_(clientFuncWrapper),
+      real_ros2_func_name_(realRos2FuncName)
 {
-    rcl_client_options_t client_options = rcl_client_get_default_options();
-    client_options.qos = qos.get_rmw_qos_profile();
+    rcl_client_options_t clientOptions = rcl_client_get_default_options();
+    clientOptions.qos = qos.get_rmw_qos_profile();
 
     rcl_ret_t ret = rcl_client_init(
         this->get_client_handle().get(), this->get_rcl_node_handle(),
         static_cast<const rosidl_service_type_support_t*>(client_func_wrapper_.info.custom_type_support_ptr),
-        real_ros2_func_name_.c_str(), &client_options);
+        real_ros2_func_name_.c_str(), &clientOptions);
     if (ret != RCL_RET_OK) {
         if (ret == RCL_RET_SERVICE_NAME_INVALID) {
-            auto* rcl_node_handle = this->get_rcl_node_handle();
+            auto* rclNodeHandle = this->get_rcl_node_handle();
             // this will throw on any validation problem
             rcl_reset_error();
-            rclcpp::expand_topic_or_service_name(real_ros2_func_name_, rcl_node_get_name(rcl_node_handle),
-                                                 rcl_node_get_namespace(rcl_node_handle), true);
+            rclcpp::expand_topic_or_service_name(real_ros2_func_name_, rcl_node_get_name(rclNodeHandle),
+                                                 rcl_node_get_namespace(rclNodeHandle), true);
         }
 
         MW_WARN("Create ros2 client failed, func name '{}', err info: {}", client_func_wrapper_.info.func_name,
@@ -58,10 +58,10 @@ Ros2AdapterClient::Ros2AdapterClient(rclcpp::node_interfaces::NodeBaseInterface*
         MW_TRACE("Create ros2 client successfully, func name '{}'", client_func_wrapper_.info.func_name);
     }
 
-    if (timeout_executor) {
-        client_tool_.RegisterTimeoutExecutor(timeout_executor);
-        client_tool_.RegisterTimeoutHandle([](auto&& client_call_wrapper_ptr) {
-            CallResultCallback(*client_call_wrapper_ptr, ibmw::rpc::Status(IBMW_RPC_STATUS_TIMEOUT));
+    if (timeoutExecutor) {
+        client_tool_.RegisterTimeoutExecutor(timeoutExecutor);
+        client_tool_.RegisterTimeoutHandle([](auto&& clientCallWrapperPtr) {
+            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_TIMEOUT));
         });
     }
 
@@ -98,89 +98,87 @@ std::shared_ptr<rmw_request_id_t> Ros2AdapterClient::create_request_header()
     return std::make_shared<rmw_request_id_t>();
 }
 
-void Ros2AdapterClient::handle_response(std::shared_ptr<rmw_request_id_t> request_header,
-                                        std::shared_ptr<void> response)
+void Ros2AdapterClient::handle_response(std::shared_ptr<rmw_request_id_t> requestHeader, std::shared_ptr<void> response)
 {
     if (!run_flag_.load()) {
         return;
     }
 
     MW_TRACE("Handle ros2 rsp, func name '{}', seq num '{}'", client_func_wrapper_.info.func_name,
-             request_header->sequence_number);
+             requestHeader->sequence_number);
 
     pthread_mutex_lock(&rpc_client_mutex_);
-    auto msg_recorder = client_tool_.GetRecord(request_header->sequence_number);
+    auto msgRecorder = client_tool_.GetRecord(requestHeader->sequence_number);
     pthread_mutex_unlock(&rpc_client_mutex_);
 
-    if (!msg_recorder) [[unlikely]] {
+    if (!msgRecorder) [[unlikely]] {
         // No record is found, which means that the call has timed out. The record has been deleted after the timeout
         // process is gone.
-        MW_TRACE("Can not get req id {} from recorder.", request_header->sequence_number);
+        MW_TRACE("Can not get req id {} from recorder.", requestHeader->sequence_number);
         return;
     }
 
-    auto client_call_wrapper_ptr = std::move(*msg_recorder);
-    client_func_wrapper_.info.rsp_type_support_ref.Move(response.get(), client_call_wrapper_ptr->rsp_ptr);
-    CallResultCallback(*client_call_wrapper_ptr, ibmw::rpc::Status(IBMW_RPC_STATUS_OK));
+    auto clientCallWrapperPtr = std::move(*msgRecorder);
+    client_func_wrapper_.info.rsp_type_support_ref.Move(response.get(), clientCallWrapperPtr->rsp_ptr);
+    CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_OK));
 }
 
-void Ros2AdapterClient::Call(
-    const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& client_call_wrapper_ptr)
+void Ros2AdapterClient::Call(const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& clientCallWrapperPtr)
 {
-    MW_TRACE("Invoke ros2 req, func name '{}'", client_call_wrapper_ptr->info.func_name);
+    MW_TRACE("Invoke ros2 req, func name '{}'", clientCallWrapperPtr->info.func_name);
 
-    auto timeout = client_call_wrapper_ptr->ctx_ref.Timeout();
-    auto record_ptr = client_call_wrapper_ptr;
+    auto timeout = clientCallWrapperPtr->ctx_ref.Timeout();
+    auto recordPtr = clientCallWrapperPtr;
 
-    int64_t sequence_number = 0;
+    int64_t sequenceNumber = 0;
 
     pthread_mutex_lock(&rpc_client_mutex_);
-    rcl_ret_t ret = rcl_send_request(get_client_handle().get(), client_call_wrapper_ptr->req_ptr, &sequence_number);
+    rcl_ret_t ret = rcl_send_request(get_client_handle().get(), clientCallWrapperPtr->req_ptr, &sequenceNumber);
 
-    MW_TRACE("Send ros2 req, func name '{}', seq num '{}'", client_call_wrapper_ptr->info.func_name, sequence_number);
+    MW_TRACE("Send ros2 req, func name '{}', seq num '{}'", clientCallWrapperPtr->info.func_name, sequenceNumber);
 
     if (RCL_RET_OK != ret) [[unlikely]] {
         pthread_mutex_unlock(&rpc_client_mutex_);
-        MW_WARN("Ros2 client send req failed, func name '{}', err info: {}", client_call_wrapper_ptr->info.func_name,
+        MW_WARN("Ros2 client send req failed, func name '{}', err info: {}", clientCallWrapperPtr->info.func_name,
                 rcl_get_error_string().str);
         rcl_reset_error();
-        CallResultCallback(*client_call_wrapper_ptr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_SEND_REQ_FAILED));
+        CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_SEND_REQ_FAILED));
         return;
     }
 
-    bool record_ret = client_tool_.Record(sequence_number, timeout, std::move(record_ptr));
+    bool recordRet = client_tool_.Record(sequenceNumber, timeout, std::move(recordPtr));
     pthread_mutex_unlock(&rpc_client_mutex_);
 
-    if (!record_ret) [[unlikely]] {
+    if (!recordRet) [[unlikely]] {
         MW_ERROR("Failed to record msg.");
-        CallResultCallback(*client_call_wrapper_ptr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
+        CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
         return;
     }
 }
 
-Ros2AdapterWrapperClient::Ros2AdapterWrapperClient(rclcpp::node_interfaces::NodeBaseInterface* node_base,
-                                                   rclcpp::node_interfaces::NodeGraphInterface::SharedPtr node_graph,
-                                                   const runtime::core::service::ClientFuncWrapper& client_func_wrapper,
-                                                   const std::string& real_ros2_func_name, const rclcpp::QoS& qos,
-                                                   ibmw::executor::ExecutorHandle timeout_executor)
-    : rclcpp::ClientBase(node_base, std::move(node_graph)),
-      client_func_wrapper_(client_func_wrapper),
-      real_ros2_func_name_(real_ros2_func_name)
+Ros2AdapterWrapperClient::Ros2AdapterWrapperClient(rclcpp::node_interfaces::NodeBaseInterface* nodeBase,
+                                                   rclcpp::node_interfaces::NodeGraphInterface::SharedPtr nodeGraph,
+                                                   const runtime::core::service::ClientFuncWrapper& clientFuncWrapper,
+                                                   const std::string& realRos2FuncName, const rclcpp::QoS& qos,
+                                                   ibmw::executor::ExecutorHandle timeoutExecutor)
+    : rclcpp::ClientBase(nodeBase, std::move(nodeGraph)),
+      client_func_wrapper_(clientFuncWrapper),
+      real_ros2_func_name_(realRos2FuncName)
 {
-    rcl_client_options_t client_options = rcl_client_get_default_options();
-    client_options.qos = qos.get_rmw_qos_profile();
+    rcl_client_options_t clientOptions = rcl_client_get_default_options();
+    clientOptions.qos = qos.get_rmw_qos_profile();
 
     rcl_ret_t ret =
         rcl_client_init(this->get_client_handle().get(), this->get_rcl_node_handle(),
                         rosidl_typesupport_cpp::get_service_type_support_handle<ros2_ext_proto::srv::RosRpcWrapper>(),
-                        real_ros2_func_name_.c_str(), &client_options);
+                        real_ros2_func_name_.c_str(), &clientOptions);
     if (ret != RCL_RET_OK) {
         if (ret == RCL_RET_SERVICE_NAME_INVALID) {
-            auto* rcl_node_handle = this->get_rcl_node_handle();
+            auto* rclNodeHandle = this->get_rcl_node_handle();
             // this will throw on any validation problem
             rcl_reset_error();
-            rclcpp::expand_topic_or_service_name(real_ros2_func_name_, rcl_node_get_name(rcl_node_handle),
-                                                 rcl_node_get_namespace(rcl_node_handle), true);
+            rclcpp::expand_topic_or_service_name(real_ros2_func_name_, rcl_node_get_name(rclNodeHandle),
+                                                 rcl_node_get_namespace(rclNodeHandle), true);
         }
 
         MW_WARN("Create ros2 client failed, func name '{}', err info: {}", client_func_wrapper_.info.func_name,
@@ -190,10 +188,10 @@ Ros2AdapterWrapperClient::Ros2AdapterWrapperClient(rclcpp::node_interfaces::Node
         MW_TRACE("Create ros2 client successfully, func name '{}'", client_func_wrapper_.info.func_name);
     }
 
-    if (timeout_executor) {
-        client_tool_.RegisterTimeoutExecutor(timeout_executor);
-        client_tool_.RegisterTimeoutHandle([](auto&& client_call_wrapper_ptr) {
-            CallResultCallback(*client_call_wrapper_ptr, ibmw::rpc::Status(IBMW_RPC_STATUS_TIMEOUT));
+    if (timeoutExecutor) {
+        client_tool_.RegisterTimeoutExecutor(timeoutExecutor);
+        client_tool_.RegisterTimeoutHandle([](auto&& clientCallWrapperPtr) {
+            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_TIMEOUT));
         });
     }
 
@@ -231,7 +229,7 @@ std::shared_ptr<rmw_request_id_t> Ros2AdapterWrapperClient::create_request_heade
     return std::make_shared<rmw_request_id_t>();
 }
 
-void Ros2AdapterWrapperClient::handle_response(std::shared_ptr<rmw_request_id_t> request_header,
+void Ros2AdapterWrapperClient::handle_response(std::shared_ptr<rmw_request_id_t> requestHeader,
                                                std::shared_ptr<void> response)
 {
     if (!run_flag_.load()) {
@@ -239,111 +237,111 @@ void Ros2AdapterWrapperClient::handle_response(std::shared_ptr<rmw_request_id_t>
     }
 
     MW_TRACE("Handle ros2 rsp, func name '{}', seq num '{}'", client_func_wrapper_.info.func_name,
-             request_header->sequence_number);
+             requestHeader->sequence_number);
 
     pthread_mutex_lock(&rpc_client_mutex_);
-    auto msg_recorder = client_tool_.GetRecord(request_header->sequence_number);
+    auto msgRecorder = client_tool_.GetRecord(requestHeader->sequence_number);
     pthread_mutex_unlock(&rpc_client_mutex_);
 
-    if (!msg_recorder) [[unlikely]] {
+    if (!msgRecorder) [[unlikely]] {
         // No record is found, which means that the call has timed out. The record has been deleted after the timeout
         // process is gone.
-        MW_TRACE("Can not get req id {} from recorder.", request_header->sequence_number);
+        MW_TRACE("Can not get req id {} from recorder.", requestHeader->sequence_number);
         return;
     }
 
-    auto client_call_wrapper_ptr = std::move(*msg_recorder);
+    auto clientCallWrapperPtr = std::move(*msgRecorder);
 
     // Create and deserialize client rsp
-    auto& wrapper_rsp = *(static_cast<ros2_ext_proto::srv::RosRpcWrapper::Response*>(response.get()));
+    auto& wrapperRsp = *(static_cast<ros2_ext_proto::srv::RosRpcWrapper::Response*>(response.get()));
 
-    if (wrapper_rsp.code) {
-        CallResultCallback(*client_call_wrapper_ptr, ibmw::rpc::Status(wrapper_rsp.code));
+    if (wrapperRsp.code) {
+        CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(wrapperRsp.code));
         return;
     }
 
-    ibmw_buffer_view_t buffer_view{.data = wrapper_rsp.data.data(), .len = wrapper_rsp.data.size()};
+    ibmw_buffer_view_t bufferView{.data = wrapperRsp.data.data(), .len = wrapperRsp.data.size()};
 
-    ibmw_buffer_array_view_t buffer_array_view{.data = &buffer_view, .len = 1};
+    ibmw_buffer_array_view_t bufferArrayView{.data = &bufferView, .len = 1};
 
-    bool deserialize_ret = client_func_wrapper_.info.rsp_type_support_ref.Deserialize(
-        wrapper_rsp.serialization_type, buffer_array_view, client_call_wrapper_ptr->rsp_ptr);
+    bool deserializeRet = client_func_wrapper_.info.rsp_type_support_ref.Deserialize(
+        wrapperRsp.serialization_type, bufferArrayView, clientCallWrapperPtr->rsp_ptr);
 
-    if (!deserialize_ret) {
+    if (!deserializeRet) {
         // Calling callback
-        CallResultCallback(*client_call_wrapper_ptr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DESERIALIZATION_FAILED));
+        CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DESERIALIZATION_FAILED));
         return;
     }
 
-    CallResultCallback(*client_call_wrapper_ptr, ibmw::rpc::Status(IBMW_RPC_STATUS_OK));
+    CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_OK));
 }
 
 void Ros2AdapterWrapperClient::Call(
-    const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& client_call_wrapper_ptr)
+    const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& clientCallWrapperPtr)
 {
-    MW_TRACE("Invoke ros2 req, func name '{}'", client_call_wrapper_ptr->info.func_name);
+    MW_TRACE("Invoke ros2 req, func name '{}'", clientCallWrapperPtr->info.func_name);
 
     // Check the legality of module name
-    auto serialization_type = client_call_wrapper_ptr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_SERIALIZATION_TYPE);
+    auto serializationType = clientCallWrapperPtr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_SERIALIZATION_TYPE);
 
-    auto buffer_array_view_ptr =
-        ibmw::runtime::core::service::TrySerializeReqWithCache(*client_call_wrapper_ptr, serialization_type);
-    if (!buffer_array_view_ptr) [[unlikely]] {
-        CallResultCallback(*client_call_wrapper_ptr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_SERIALIZATION_FAILED));
+    auto bufferArrayViewPtr =
+        ibmw::runtime::core::service::TrySerializeReqWithCache(*clientCallWrapperPtr, serializationType);
+    if (!bufferArrayViewPtr) [[unlikely]] {
+        CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_SERIALIZATION_FAILED));
         return;
     }
 
     // Fill wrapper_req
-    const auto* buffer_array_data = buffer_array_view_ptr->Data();
-    const size_t buffer_array_len = buffer_array_view_ptr->Size();
-    size_t req_size = buffer_array_view_ptr->BufferSize();
+    const auto* bufferArrayData = bufferArrayViewPtr->Data();
+    const size_t bufferArrayLen = bufferArrayViewPtr->Size();
+    size_t reqSize = bufferArrayViewPtr->BufferSize();
 
-    ros2_ext_proto::srv::RosRpcWrapper::Request wrapper_req;
-    wrapper_req.serialization_type = serialization_type;
+    ros2_ext_proto::srv::RosRpcWrapper::Request wrapperReq;
+    wrapperReq.serialization_type = serializationType;
 
-    auto [meta_key_vals_array, meta_key_vals_array_len] = client_call_wrapper_ptr->ctx_ref.GetMetaKeyValsArray();
+    auto [metaKeyValsArray, metaKeyValsArrayLen] = clientCallWrapperPtr->ctx_ref.GetMetaKeyValsArray();
     // The timeout is sent first as one extra key, value pair.
-    constexpr size_t TIMEOUT_META_STRINGS = 2;
-    wrapper_req.context.reserve(meta_key_vals_array_len + TIMEOUT_META_STRINGS);
-    wrapper_req.context.emplace_back("ibmw-timeout");
-    wrapper_req.context.emplace_back(std::to_string(client_call_wrapper_ptr->ctx_ref.Timeout().count()));
-    for (size_t ii = 0; ii < meta_key_vals_array_len; ++ii) {
-        wrapper_req.context.emplace_back(ibmw::util::ToStdStringView(meta_key_vals_array[ii]));
+    constexpr size_t timeoutMetaStrings = 2;
+    wrapperReq.context.reserve(metaKeyValsArrayLen + timeoutMetaStrings);
+    wrapperReq.context.emplace_back("ibmw-timeout");
+    wrapperReq.context.emplace_back(std::to_string(clientCallWrapperPtr->ctx_ref.Timeout().count()));
+    for (size_t ii = 0; ii < metaKeyValsArrayLen; ++ii) {
+        wrapperReq.context.emplace_back(ibmw::util::ToStdStringView(metaKeyValsArray[ii]));
     }
 
-    wrapper_req.data.resize(req_size);
+    wrapperReq.data.resize(reqSize);
 
-    auto* cur_pos = wrapper_req.data.data();
-    for (size_t ii = 0; ii < buffer_array_len; ++ii) {
-        memcpy(cur_pos, buffer_array_data[ii].data, buffer_array_data[ii].len);
-        cur_pos += buffer_array_data[ii].len;
+    auto* curPos = wrapperReq.data.data();
+    for (size_t ii = 0; ii < bufferArrayLen; ++ii) {
+        memcpy(curPos, bufferArrayData[ii].data, bufferArrayData[ii].len);
+        curPos += bufferArrayData[ii].len;
     }
 
-    auto timeout = client_call_wrapper_ptr->ctx_ref.Timeout();
-    auto record_ptr = client_call_wrapper_ptr;
+    auto timeout = clientCallWrapperPtr->ctx_ref.Timeout();
+    auto recordPtr = clientCallWrapperPtr;
 
-    int64_t sequence_number = 0;
+    int64_t sequenceNumber = 0;
 
     pthread_mutex_lock(&rpc_client_mutex_);
-    rcl_ret_t ret = rcl_send_request(get_client_handle().get(), &wrapper_req, &sequence_number);
+    rcl_ret_t ret = rcl_send_request(get_client_handle().get(), &wrapperReq, &sequenceNumber);
 
-    MW_TRACE("Send ros2 req, func name '{}', seq num '{}'", client_call_wrapper_ptr->info.func_name, sequence_number);
+    MW_TRACE("Send ros2 req, func name '{}', seq num '{}'", clientCallWrapperPtr->info.func_name, sequenceNumber);
 
     if (RCL_RET_OK != ret) [[unlikely]] {
         pthread_mutex_unlock(&rpc_client_mutex_);
-        MW_WARN("Ros2 client send req failed, func name '{}', err info: {}", client_call_wrapper_ptr->info.func_name,
+        MW_WARN("Ros2 client send req failed, func name '{}', err info: {}", clientCallWrapperPtr->info.func_name,
                 rcl_get_error_string().str);
         rcl_reset_error();
-        CallResultCallback(*client_call_wrapper_ptr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_SEND_REQ_FAILED));
+        CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_SEND_REQ_FAILED));
         return;
     }
 
-    bool record_ret = client_tool_.Record(sequence_number, timeout, std::move(record_ptr));
+    bool recordRet = client_tool_.Record(sequenceNumber, timeout, std::move(recordPtr));
     pthread_mutex_unlock(&rpc_client_mutex_);
 
-    if (!record_ret) [[unlikely]] {
+    if (!recordRet) [[unlikely]] {
         MW_ERROR("Failed to record msg.");
-        CallResultCallback(*client_call_wrapper_ptr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
+        CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
         return;
     }
 }

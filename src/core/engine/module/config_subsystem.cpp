@@ -101,10 +101,10 @@ int WritePrivateFile(const std::filesystem::path& path, const std::string& conte
 
 } // namespace
 
-void ConfigSubsystem::Initialize(const std::filesystem::path& cfg_file_path)
+void ConfigSubsystem::Initialize(const std::filesystem::path& cfgFilePath)
 {
     MW_REQUIRE(state_ == State::kPreInit, "Config service can only be initialized once.");
-    cfg_file_path_ = cfg_file_path;
+    cfg_file_path_ = cfgFilePath;
     YAML::Node root;
     if (!cfg_file_path_.empty()) {
         // A sealed descriptor is an immutable Linux file, but canonical() follows
@@ -127,11 +127,11 @@ void ConfigSubsystem::Initialize(const std::filesystem::path& cfg_file_path)
         }
         MW_INFO("Cfg file path: {}", cfg_file_path_.string());
         default_cfg_access_.SetConfigFilePath(cfg_file_path_.string());
-        std::ifstream file_stream(cfg_file_path_);
-        MW_REQUIRE(file_stream, "Can not open cfg file '{}'.", cfg_file_path_.string());
-        std::stringstream file_data;
-        file_data << file_stream.rdbuf();
-        root = YAML::Load(file_data.str());
+        std::ifstream fileStream(cfg_file_path_);
+        MW_REQUIRE(fileStream, "Can not open cfg file '{}'.", cfg_file_path_.string());
+        std::stringstream fileData;
+        fileData << fileStream.rdbuf();
+        root = YAML::Load(fileData.str());
         util::ReplaceEnvVarsInScalars(root);
     }
     InitializeRoot(std::move(root));
@@ -154,29 +154,29 @@ void ConfigSubsystem::InitializeRoot(YAML::Node root)
     root_options_node_ptr_ = new YAML::Node();
     user_root_options_node_ptr_ = new YAML::Node();
 
-    auto& ori_root_options_node = *ori_root_options_node_ptr_;
-    auto& root_options_node = *root_options_node_ptr_;
-    auto& user_root_options_node = *user_root_options_node_ptr_;
+    auto& oriRootOptionsNode = *ori_root_options_node_ptr_;
+    auto& rootOptionsNode = *root_options_node_ptr_;
+    auto& userRootOptionsNode = *user_root_options_node_ptr_;
 
-    ori_root_options_node = std::move(root);
-    user_root_options_node = YAML::Clone(ori_root_options_node);
+    oriRootOptionsNode = std::move(root);
+    userRootOptionsNode = YAML::Clone(oriRootOptionsNode);
 
-    if (!ori_root_options_node["ibmw"]) {
-        ori_root_options_node["ibmw"] = YAML::Node();
+    if (!oriRootOptionsNode["ibmw"]) {
+        oriRootOptionsNode["ibmw"] = YAML::Node();
     }
 
-    root_options_node["ibmw"] = YAML::Node();
+    rootOptionsNode["ibmw"] = YAML::Node();
 
-    YAML::Node config_options_node = GetIbmwOptionsNode("config");
-    if (config_options_node && !config_options_node.IsNull()) {
-        options_ = config_options_node.as<Options>();
+    YAML::Node configOptionsNode = GetIbmwOptionsNode("config");
+    if (configOptionsNode && !configOptionsNode.IsNull()) {
+        options_ = configOptionsNode.as<Options>();
     }
 
     if (!(std::filesystem::exists(options_.temp_cfg_path) && std::filesystem::is_directory(options_.temp_cfg_path))) {
         std::filesystem::create_directories(options_.temp_cfg_path);
     }
 
-    config_options_node = options_;
+    configOptionsNode = options_;
 
     MW_INFO("[Config] initialized");
 }
@@ -215,48 +215,48 @@ YAML::Node ConfigSubsystem::GetUserRootOptionsNode() const
     return *user_root_options_node_ptr_;
 }
 
-const ConfiguratorAccess& ConfigSubsystem::GetConfiguratorAccess(const util::ModuleDetailInfo& module_info)
+const ConfiguratorAccess& ConfigSubsystem::GetConfiguratorAccess(const util::ModuleDetailInfo& moduleInfo)
 {
     MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
 
-    MW_TRACE("Get configurator access for module '{}'.", module_info.module_name);
+    MW_TRACE("Get configurator access for module '{}'.", moduleInfo.module_name);
 
-    auto itr = cfg_access_map_.find(module_info.module_name);
+    auto itr = cfg_access_map_.find(moduleInfo.module_name);
     if (itr != cfg_access_map_.end()) {
         return *(itr->second);
     }
 
     // If the configuration file path is specified directly, use it
-    if (!module_info.cfg_file_path.empty()) {
-        auto emplace_ret = cfg_access_map_.emplace(module_info.module_name,
-                                                   std::make_unique<ConfiguratorAccess>(module_info.cfg_file_path));
-        return *(emplace_ret.first->second);
+    if (!moduleInfo.cfg_file_path.empty()) {
+        auto emplaceRet = cfg_access_map_.emplace(moduleInfo.module_name,
+                                                  std::make_unique<ConfiguratorAccess>(moduleInfo.cfg_file_path));
+        return *(emplaceRet.first->second);
     }
 
-    auto& ori_root_options_node = *ori_root_options_node_ptr_;
-    auto& root_options_node = *root_options_node_ptr_;
+    auto& oriRootOptionsNode = *ori_root_options_node_ptr_;
+    auto& rootOptionsNode = *root_options_node_ptr_;
 
     // If there is this module node in the root configuration file, the content will be generated into the temporary
     // configuration file
-    if (ori_root_options_node[module_info.module_name] && !ori_root_options_node[module_info.module_name].IsNull()) {
-        root_options_node[module_info.module_name] = ori_root_options_node[module_info.module_name];
+    if (oriRootOptionsNode[moduleInfo.module_name] && !oriRootOptionsNode[moduleInfo.module_name].IsNull()) {
+        rootOptionsNode[moduleInfo.module_name] = oriRootOptionsNode[moduleInfo.module_name];
 
         // module_name comes from the plugin; it must not escape temp_cfg_path.
-        MW_REQUIRE(IsSafeFileNameComponent(module_info.module_name),
+        MW_REQUIRE(IsSafeFileNameComponent(moduleInfo.module_name),
                    "Invalid module name '{}' for temp cfg file: must not contain path separators.",
-                   module_info.module_name);
+                   moduleInfo.module_name);
 
-        std::filesystem::path temp_cfg_file_path =
-            options_.temp_cfg_path / ("temp_cfg_file_for_" + module_info.module_name + ".yaml");
+        std::filesystem::path tempCfgFilePath =
+            options_.temp_cfg_path / ("temp_cfg_file_for_" + moduleInfo.module_name + ".yaml");
 
         std::stringstream ss;
-        ss << root_options_node[module_info.module_name];
-        const int err = WritePrivateFile(temp_cfg_file_path, ss.str());
-        MW_REQUIRE(err == 0, "Can not write temp cfg file '{}': {}.", temp_cfg_file_path.string(), std::strerror(err));
+        ss << rootOptionsNode[moduleInfo.module_name];
+        const int err = WritePrivateFile(tempCfgFilePath, ss.str());
+        MW_REQUIRE(err == 0, "Can not write temp cfg file '{}': {}.", tempCfgFilePath.string(), std::strerror(err));
 
-        auto emplace_ret = cfg_access_map_.emplace(module_info.module_name,
-                                                   std::make_unique<ConfiguratorAccess>(temp_cfg_file_path.string()));
-        return *(emplace_ret.first->second);
+        auto emplaceRet = cfg_access_map_.emplace(moduleInfo.module_name,
+                                                  std::make_unique<ConfiguratorAccess>(tempCfgFilePath.string()));
+        return *(emplaceRet.first->second);
     }
 
     if (default_cfg_access_.NativeHandle()->config_file_path(default_cfg_access_.NativeHandle()->ctx).len == 0 &&
@@ -271,35 +271,35 @@ YAML::Node ConfigSubsystem::GetIbmwOptionsNode(std::string_view key)
 {
     MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
 
-    auto& ori_root_options_node = *ori_root_options_node_ptr_;
-    auto& root_options_node = *root_options_node_ptr_;
+    auto& oriRootOptionsNode = *ori_root_options_node_ptr_;
+    auto& rootOptionsNode = *root_options_node_ptr_;
 
-    return root_options_node["ibmw"][key] = ori_root_options_node["ibmw"][key];
+    return rootOptionsNode["ibmw"][key] = oriRootOptionsNode["ibmw"][key];
 }
 
 std::list<std::pair<std::string, std::string>> ConfigSubsystem::GenInitializationReport() const
 {
     MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
 
-    auto check_msg = util::CheckYamlNodes(GetRootOptionsNode()["ibmw"], GetUserRootOptionsNode()["ibmw"], "ibmw");
+    auto checkMsg = util::CheckYamlNodes(GetRootOptionsNode()["ibmw"], GetUserRootOptionsNode()["ibmw"], "ibmw");
 
     // Summarize top-level keys instead of dumping the full config
-    std::string key_summary;
-    auto ibmw_node = (*root_options_node_ptr_)["ibmw"];
-    if (ibmw_node && ibmw_node.IsMap()) {
+    std::string keySummary;
+    auto ibmwNode = (*root_options_node_ptr_)["ibmw"];
+    if (ibmwNode && ibmwNode.IsMap()) {
         std::vector<std::string> keys;
-        for (auto it = ibmw_node.begin(); it != ibmw_node.end(); ++it) {
+        for (auto it = ibmwNode.begin(); it != ibmwNode.end(); ++it) {
             keys.emplace_back(it->first.as<std::string>());
         }
-        key_summary = "  sections: " + ibmw::common::util::JoinVec(keys, ", ") + "\n";
+        keySummary = "  sections: " + ibmw::common::util::JoinVec(keys, ", ") + "\n";
     } else {
-        key_summary = "  (empty)\n";
+        keySummary = "  (empty)\n";
     }
 
-    std::list<std::pair<std::string, std::string>> report{{"Configuration", key_summary}};
+    std::list<std::pair<std::string, std::string>> report{{"Configuration", keySummary}};
 
-    if (!check_msg.empty()) {
-        report.emplace_back(std::pair<std::string, std::string>{"Configuration Warning", "  " + check_msg + "\n"});
+    if (!checkMsg.empty()) {
+        report.emplace_back(std::pair<std::string, std::string>{"Configuration Warning", "  " + checkMsg + "\n"});
     }
 
     return report;

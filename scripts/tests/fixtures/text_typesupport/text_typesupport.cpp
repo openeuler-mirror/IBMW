@@ -56,7 +56,7 @@ int main()
         rejected = true;
     }
     Check(rejected);
-    const auto check_struct = [](auto object) {
+    const auto checkStruct = [](auto object) {
         IbmwFromJson({{"member_value", 42}}, object);
         Check(IbmwToJson(object).at("member_value") == 42);
     };

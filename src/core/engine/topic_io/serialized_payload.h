@@ -36,7 +36,7 @@ enum class SerializedPayloadPolicy {
  * unchanged. Transcoding is performed only when explicitly allowed.
  */
 std::shared_ptr<ibmw::util::BufferArrayView> AcquireSerializedPayload(
-    ibmw::extension::MessageView& message, std::string_view target_serialization_type,
-    SerializedPayloadPolicy transcode_policy = SerializedPayloadPolicy::kDisallow);
+    ibmw::extension::MessageView& message, std::string_view targetSerializationType,
+    SerializedPayloadPolicy transcodePolicy = SerializedPayloadPolicy::kDisallow);
 
 } // namespace ibmw::runtime::core::topic_io

@@ -34,12 +34,12 @@ public:
         asio::io_context io;
         beast::tcp_stream stream(io);
         asio::steady_timer timer(io, deadline);
-        bool timed_out = false;
+        bool timedOut = false;
         timer.async_wait([&](boost::system::error_code error) {
             if (error) {
                 return;
             }
-            timed_out = true;
+            timedOut = true;
             stream.socket().close(error);
         });
         std::string payload;
@@ -49,8 +49,8 @@ public:
             [&]() -> asio::awaitable<std::string> {
                 // The timer may already have fired before the coroutine starts. Do not
                 // open a new socket after its one-shot cancellation has been consumed.
-                if (timed_out || std::chrono::steady_clock::now() >= deadline) {
-                    timed_out = true;
+                if (timedOut || std::chrono::steady_clock::now() >= deadline) {
+                    timedOut = true;
                     throw std::runtime_error("HTTP service discovery timed out.");
                 }
                 co_await stream.async_connect(endpoints, asio::use_awaitable);
@@ -80,7 +80,7 @@ public:
                 stream.socket().close(ignored);
             });
         io.run();
-        if (timed_out) {
+        if (timedOut) {
             throw std::runtime_error("HTTP service discovery timed out.");
         }
         if (failure) {

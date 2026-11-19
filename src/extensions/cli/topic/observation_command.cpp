@@ -51,17 +51,17 @@ double Seconds(const Invocation& invocation, const std::string& name, const char
 } // namespace
 
 ObservationOptions ParseObservationOptions(const Invocation& invocation, std::string_view command,
-                                           std::optional<size_t> default_window)
+                                           std::optional<size_t> defaultWindow)
 {
     auto sources = ParseDiscoveryOptions(invocation);
     if (sources.size() != 1) {
         throw std::invalid_argument("topic " + std::string(command) + " accepts exactly one discovery source.");
     }
     size_t window = 0;
-    if (default_window) {
-        const auto window_text = OptionValue(invocation, "--window", std::to_string(*default_window));
-        const auto [end, error] = std::from_chars(window_text.data(), window_text.data() + window_text.size(), window);
-        if (error != std::errc{} || end != window_text.data() + window_text.size() || window < MIN_OBSERVATION_WINDOW) {
+    if (defaultWindow) {
+        const auto windowText = OptionValue(invocation, "--window", std::to_string(*defaultWindow));
+        const auto [end, error] = std::from_chars(windowText.data(), windowText.data() + windowText.size(), window);
+        if (error != std::errc{} || end != windowText.data() + windowText.size() || window < MIN_OBSERVATION_WINDOW) {
             throw std::invalid_argument("--window requires an integer of at least 2 messages.");
         }
     }
@@ -108,46 +108,46 @@ int RunObservation(ObservationOptions options, ibmw::transport::SerializedMessag
                    const std::function<void(bool final)>& print, const std::function<bool()>& poll)
 {
     SignalGuard signals;
-    LoggerLevelGuard logger_level;
+    LoggerLevelGuard loggerLevel;
     const auto topic = options.subscription.topic;
     TopicSubscription subscription(std::move(options.subscription));
     subscription.Start(std::move(observe));
-    const auto discovery_start = Clock::now();
-    std::optional<Clock::time_point> measurement_start;
-    auto next_refresh = discovery_start;
-    auto next_print = discovery_start + std::chrono::seconds(1);
-    uint64_t reported_dropped = 0;
+    const auto discoveryStart = Clock::now();
+    std::optional<Clock::time_point> measurementStart;
+    auto nextRefresh = discoveryStart;
+    auto nextPrint = discoveryStart + std::chrono::seconds(1);
+    uint64_t reportedDropped = 0;
     while (!stop_requested) {
         auto now = Clock::now();
-        if (now >= next_refresh) {
-            if (subscription.Refresh() && !measurement_start) {
-                measurement_start = Clock::now();
+        if (now >= nextRefresh) {
+            if (subscription.Refresh() && !measurementStart) {
+                measurementStart = Clock::now();
                 std::cerr << "Subscribed to " << topic << (options.window ? "; using a steady clock.\n" : ".\n");
             }
-            next_refresh = Clock::now() + SUBSCRIPTION_REFRESH_INTERVAL;
+            nextRefresh = Clock::now() + SUBSCRIPTION_REFRESH_INTERVAL;
             const auto dropped = subscription.DroppedMessages();
-            if (dropped != reported_dropped) {
+            if (dropped != reportedDropped) {
                 std::cerr << "ibmw topic " << options.command << ": Runtime Tap dropped " << dropped
                           << " message(s).\n";
-                reported_dropped = dropped;
+                reportedDropped = dropped;
             }
             now = Clock::now();
         }
         if (poll && poll()) {
             break;
         }
-        if (!measurement_start && now - discovery_start >= options.timeout) {
+        if (!measurementStart && now - discoveryStart >= options.timeout) {
             throw std::runtime_error("Timed out waiting for a publisher of '" + topic + "'.");
         }
-        if (measurement_start && now - *measurement_start >= options.duration) {
+        if (measurementStart && now - *measurementStart >= options.duration) {
             break;
         }
-        if (now >= next_print) {
+        if (now >= nextPrint) {
             if (print) {
                 print(false);
             }
             std::cout.flush();
-            next_print = now + std::chrono::seconds(1);
+            nextPrint = now + std::chrono::seconds(1);
         }
         std::this_thread::sleep_for(OBSERVATION_POLL_INTERVAL);
     }
@@ -162,14 +162,14 @@ int RunObservation(ObservationOptions options, ibmw::transport::SerializedMessag
     return 0;
 }
 
-void AddObservationOptions(ibmw::cli::Command& command, std::optional<size_t> default_window)
+void AddObservationOptions(ibmw::cli::Command& command, std::optional<size_t> defaultWindow)
 {
     command.AddArgument("<topic>", "Topic to observe (including hidden topics)");
     AddDiscoveryOptions(command, false);
     using Mode = ibmw::cli::OptionValueMode;
-    if (default_window) {
+    if (defaultWindow) {
         command.AddOption("--window", "-w", "messages",
-                          "Window size in messages, at least 2 (default: " + std::to_string(*default_window) + ")",
+                          "Window size in messages, at least 2 (default: " + std::to_string(*defaultWindow) + ")",
                           Mode::kRequired);
     }
     command.AddOption("--type", {}, "type", "Select a message type when the topic has multiple types", Mode::kRequired);

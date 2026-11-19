@@ -59,7 +59,7 @@ std::string ParseActionName(int argc, char** argv)
 constexpr uint32_t kMaxDomainId = 232;
 
 // Parses the whole of `text` as a base-10 integer in [min_value, max_value].
-bool ParseInteger(const char* text, uint32_t min_value, uint32_t max_value, uint32_t& out)
+bool ParseInteger(const char* text, uint32_t minValue, uint32_t maxValue, uint32_t& out)
 {
     if (text == nullptr || *text == '\0') {
         return false;
@@ -67,7 +67,7 @@ bool ParseInteger(const char* text, uint32_t min_value, uint32_t max_value, uint
     const char* end = text + std::strlen(text);
     uint32_t value = 0;
     const auto [ptr, ec] = std::from_chars(text, end, value);
-    if (ec != std::errc() || ptr != end || value < min_value || value > max_value) {
+    if (ec != std::errc() || ptr != end || value < minValue || value > maxValue) {
         return false;
     }
     out = value;
@@ -91,12 +91,12 @@ std::optional<uint32_t> ParseDomainId(int argc, char** argv)
             return 0U;
         }
     }
-    uint32_t domain_id = 0;
-    if (!ParseInteger(text, 0, kMaxDomainId, domain_id)) {
+    uint32_t domainId = 0;
+    if (!ParseInteger(text, 0, kMaxDomainId, domainId)) {
         std::cerr << "[FAIL] Invalid value for " << flag << ": '" << text << "'" << std::endl;
         return std::nullopt;
     }
-    return domain_id;
+    return domainId;
 }
 
 } // namespace
@@ -106,12 +106,12 @@ int main(int argc, char** argv)
     std::signal(SIGINT, HandleSignal);
     std::signal(SIGTERM, HandleSignal);
 
-    const auto domain_id = ParseDomainId(argc, argv);
-    if (!domain_id.has_value()) {
+    const auto domainId = ParseDomainId(argc, argv);
+    if (!domainId.has_value()) {
         return 2;
     }
     ibmw::action::ActionServerNode<Traits, Hook> server(ParseActionName(argc, argv));
-    if (!server.Start(*domain_id)) {
+    if (!server.Start(*domainId)) {
         return 1;
     }
     while (!g_stop.load()) {

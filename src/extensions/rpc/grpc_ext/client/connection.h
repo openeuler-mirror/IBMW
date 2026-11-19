@@ -65,14 +65,14 @@ using asio::experimental::awaitable_operators::operator||;
 
 class Connection : public std::enable_shared_from_this<Connection> {
 public:
-    Connection(const std::shared_ptr<boost::asio::io_context>& io_ptr,
-               const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr)
-        : io_ptr_(io_ptr),
-          socket_strand_(asio::make_strand(*io_ptr)),
+    Connection(const std::shared_ptr<boost::asio::io_context>& ioPtr,
+               const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr)
+        : io_ptr_(ioPtr),
+          socket_strand_(asio::make_strand(*ioPtr)),
           socket_(socket_strand_),
-          mgr_strand_(asio::make_strand(*io_ptr)),
+          mgr_strand_(asio::make_strand(*ioPtr)),
           timer_(socket_strand_),
-          logger_ptr_(logger_ptr)
+          logger_ptr_(loggerPtr)
     {}
 
     ~Connection() = default;
@@ -80,13 +80,13 @@ public:
     Connection(const Connection&) = delete;
     Connection& operator=(const Connection&) = delete;
 
-    void Initialize(const std::shared_ptr<const ConnectionOptions>& options_ptr)
+    void Initialize(const std::shared_ptr<const ConnectionOptions>& optionsPtr)
     {
         MW_REQUIRE(std::atomic_exchange(&state_, ConnectionState::kInit) == ConnectionState::kPreInit,
                    "Method can only be called when state is 'PreInit'.");
 
-        options_ptr_ = options_ptr;
-        nghttp2_session_.InitSession(options_ptr->http2_settings);
+        options_ptr_ = optionsPtr;
+        nghttp2_session_.InitSession(optionsPtr->http2_settings);
     }
 
     void Start()
@@ -154,18 +154,18 @@ public:
         });
     }
 
-    Awaitable<ResponsePtr> HttpSendRecvCo(const RequestPtr& req_ptr,
+    Awaitable<ResponsePtr> HttpSendRecvCo(const RequestPtr& reqPtr,
                                           std::chrono::nanoseconds timeout = std::chrono::seconds(5))
     {
         return boost::asio::co_spawn(
             socket_strand_,
-            [this, req_ptr, timeout]() -> Awaitable<ResponsePtr> {
+            [this, reqPtr, timeout]() -> Awaitable<ResponsePtr> {
                 MW_REQUIRE(state_.load() == ConnectionState::kStart,
                            "Method can only be called when state is 'Start'.");
 
                 try {
-                    auto start_time_point = chrono::steady_clock::now();
-                    chrono::nanoseconds cur_duration;
+                    auto startTimePoint = chrono::steady_clock::now();
+                    chrono::nanoseconds curDuration;
 
                     if (first_time_entry_) [[unlikely]] {
                         first_time_entry_ = false;
@@ -175,16 +175,16 @@ public:
                         auto const dst = co_await resolver.async_resolve(options_ptr_->host, options_ptr_->service,
                                                                          asio::use_awaitable);
 
-                        cur_duration = chrono::steady_clock::now() - start_time_point;
-                        auto connect_timeout = timeout - cur_duration;
-                        MW_REQUIRE(connect_timeout > chrono::nanoseconds::zero(), "Timeout before connection attempt.");
+                        curDuration = chrono::steady_clock::now() - startTimePoint;
+                        auto connectTimeout = timeout - curDuration;
+                        MW_REQUIRE(connectTimeout > chrono::nanoseconds::zero(), "Timeout before connection attempt.");
 
-                        asio::steady_timer connect_timer(socket_strand_, connect_timeout);
+                        asio::steady_timer connectTimer(socket_strand_, connectTimeout);
 
                         co_await (asio::async_connect(socket_, dst, asio::use_awaitable) ||
-                                  connect_timer.async_wait(asio::use_awaitable));
+                                  connectTimer.async_wait(asio::use_awaitable));
 
-                        MW_REQUIRE(connect_timer.expiry() >= chrono::steady_clock::now(),
+                        MW_REQUIRE(connectTimer.expiry() >= chrono::steady_clock::now(),
                                    "Timeout for connection attempt.");
                         MW_REQUIRE(socket_.is_open(), "Failed to connect to server.");
 
@@ -194,42 +194,42 @@ public:
 
                     // Submit request
                     MW_TRACE("Http2 cli session async write, remote addr {}, timeout {}ms.", RemoteAddr(),
-                             chrono::duration_cast<chrono::milliseconds>(timeout - cur_duration).count());
-                    int submit_ok = nghttp2_session_.SubmitRequest(req_ptr);
-                    MW_REQUIRE(submit_ok == 0, "Failed to submit request.");
+                             chrono::duration_cast<chrono::milliseconds>(timeout - curDuration).count());
+                    int submitOk = nghttp2_session_.SubmitRequest(reqPtr);
+                    MW_REQUIRE(submitOk == 0, "Failed to submit request.");
 
                     while (nghttp2_session_.ResponseListEmpty()) {
-                        cur_duration = chrono::steady_clock::now() - start_time_point;
-                        MW_REQUIRE(cur_duration < timeout, "Timeout before write.");
+                        curDuration = chrono::steady_clock::now() - startTimePoint;
+                        MW_REQUIRE(curDuration < timeout, "Timeout before write.");
 
                         // Write
-                        http2::SimpleBuffer send_buf(SEND_BUFFER_CAPACITY);
-                        auto ret = nghttp2_session_.GetSendMessage(send_buf);
+                        http2::SimpleBuffer sendBuf(SEND_BUFFER_CAPACITY);
+                        auto ret = nghttp2_session_.GetSendMessage(sendBuf);
                         MW_REQUIRE(ret == 0, "Failed to get send message.");
-                        if (!send_buf.Empty()) {
+                        if (!sendBuf.Empty()) {
                             MW_TRACE("Http2 cli session async write, remote addr {}, send_buf size: {}", RemoteAddr(),
-                                     send_buf.GetStringView().size());
-                            auto write_timer = asio::steady_timer(socket_strand_, timeout - cur_duration);
-                            auto write_result =
-                                co_await (asio::async_write(socket_, asio::buffer(send_buf.GetStringView()),
+                                     sendBuf.GetStringView().size());
+                            auto writeTimer = asio::steady_timer(socket_strand_, timeout - curDuration);
+                            auto writeResult =
+                                co_await (asio::async_write(socket_, asio::buffer(sendBuf.GetStringView()),
                                                             asio::use_awaitable) ||
-                                          write_timer.async_wait(asio::use_awaitable));
-                            MW_REQUIRE(write_timer.expiry() >= chrono::steady_clock::now(), "Timeout for write.");
-                            size_t nwrite = std::get<0>(write_result);
+                                          writeTimer.async_wait(asio::use_awaitable));
+                            MW_REQUIRE(writeTimer.expiry() >= chrono::steady_clock::now(), "Timeout for write.");
+                            size_t nwrite = std::get<0>(writeResult);
                             MW_TRACE("Http2 cli session write {} bytes to {}.", nwrite, RemoteAddr());
                             tick_has_data_ = true;
                         }
 
-                        cur_duration = chrono::steady_clock::now() - start_time_point;
-                        MW_REQUIRE(cur_duration < timeout, "Timeout after write.");
+                        curDuration = chrono::steady_clock::now() - startTimePoint;
+                        MW_REQUIRE(curDuration < timeout, "Timeout after write.");
 
                         // Read
                         std::array<uint8_t, READ_BUFFER_SIZE> buf;
-                        auto read_timer = asio::steady_timer(socket_strand_, timeout - cur_duration);
-                        auto read_result = co_await (socket_.async_read_some(asio::buffer(buf), asio::use_awaitable) ||
-                                                     read_timer.async_wait(asio::use_awaitable));
-                        MW_REQUIRE(read_timer.expiry() >= chrono::steady_clock::now(), "Timeout for read.");
-                        size_t nread = std::get<0>(read_result);
+                        auto readTimer = asio::steady_timer(socket_strand_, timeout - curDuration);
+                        auto readResult = co_await (socket_.async_read_some(asio::buffer(buf), asio::use_awaitable) ||
+                                                    readTimer.async_wait(asio::use_awaitable));
+                        MW_REQUIRE(readTimer.expiry() >= chrono::steady_clock::now(), "Timeout for read.");
+                        size_t nread = std::get<0>(readResult);
                         MW_TRACE("Http2 cli session read {} bytes from {}.", nread, RemoteAddr());
                         tick_has_data_ = true;
 
@@ -239,11 +239,11 @@ public:
 
                     idle_flag_ = true;
 
-                    auto rsp_list = nghttp2_session_.GetFullResponseList();
+                    auto rspList = nghttp2_session_.GetFullResponseList();
 
-                    auto rsp_list_size = std::distance(rsp_list.begin(), rsp_list.end());
-                    MW_REQUIRE(rsp_list_size == 1, "Response list size is not 1.");
-                    co_return rsp_list.front();
+                    auto rspListSize = std::distance(rspList.begin(), rspList.end());
+                    MW_REQUIRE(rspListSize == 1, "Response list size is not 1.");
+                    co_return rspList.front();
                 } catch (const std::exception& e) {
                     Shutdown();
                     MW_WARN_THROW("Http2 cli session send & recv failed and exit, remote addr {}, exception info: {}",
@@ -257,8 +257,8 @@ public:
 
     bool CheckIdleAndUse()
     {
-        bool is_idle = std::atomic_exchange(&idle_flag_, false);
-        return is_idle && state_ == ConnectionState::kStart;
+        bool isIdle = std::atomic_exchange(&idle_flag_, false);
+        return isIdle && state_ == ConnectionState::kStart;
     }
 
     std::string_view RemoteAddr() const { return remote_addr_; }

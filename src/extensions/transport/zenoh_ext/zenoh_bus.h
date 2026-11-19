@@ -47,7 +47,7 @@ public:
     ZenohBus(const ZenohBus&) = delete;
     ZenohBus& operator=(const ZenohBus&) = delete;
 
-    void Initialize(const std::string& native_cfg_path, size_t shm_pool_size);
+    void Initialize(const std::string& nativeCfgPath, size_t shmPoolSize);
     void Shutdown();
 
     // Caller owns the native handle. Its closure owns the callback until Zenoh
@@ -62,7 +62,7 @@ public:
     bool UnregisterSubscriber(const std::string& keyexpr);
     // Whether this thread runs a bus callback, which nothing on it can wait for.
     static bool InCallback() noexcept;
-    bool RegisterPublisher(const std::string& keyexpr, bool shm_enabled);
+    bool RegisterPublisher(const std::string& keyexpr, bool shmEnabled);
 
     // Ends registration; the drivers call it when they start. Sends read the
     // publisher catalog without a lock, so they may only come from a driver in
@@ -71,7 +71,7 @@ public:
 
     void RecordDiscoveryEndpoint(ibmw::discovery::EndpointRole role, std::string topic, std::string type,
                                  std::string key);
-    void StartDiscovery(const std::string& limit_domain);
+    void StartDiscovery(const std::string& limitDomain);
     void StopDiscovery() noexcept;
     void RecordService(std::string_view name, std::string_view request, std::string_view response)
     {
@@ -88,10 +88,10 @@ public:
 
     // Clients of one function share its answer subscriber. A function has one
     // server: a later one is accepted with a warning and never called.
-    bool RegisterRpcNode(const std::string& keyexpr, MsgHandleFunc handle, const std::string& role, bool shm_enabled);
+    bool RegisterRpcNode(const std::string& keyexpr, MsgHandleFunc handle, const std::string& role, bool shmEnabled);
 
     // Only from a driver in state Start, see Freeze().
-    void Send(const std::string& topic, char* serialized_data_ptr, uint64_t serialized_data_len);
+    void Send(const std::string& topic, char* serializedDataPtr, uint64_t serializedDataLen);
 
 public:
     z_owned_shm_provider_t shm_provider_;
@@ -110,15 +110,15 @@ public:
     }
 
 private:
-    static void PrintZenohCgf(z_owned_config_t z_config)
+    static void PrintZenohCgf(z_owned_config_t zConfig)
     {
-        z_owned_string_t out_config_string;
-        if (zc_config_to_string(z_loan(z_config), &out_config_string) != Z_OK) {
+        z_owned_string_t outConfigString;
+        if (zc_config_to_string(z_loan(zConfig), &outConfigString) != Z_OK) {
             MW_WARN("Unable to print the zenoh native configuration.");
             return;
         }
-        MW_INFO("Using custom zenoh native configuration: {}", PrettyConfig(z_loan(out_config_string)));
-        z_drop(z_move(out_config_string));
+        MW_INFO("Using custom zenoh native configuration: {}", PrettyConfig(z_loan(outConfigString)));
+        z_drop(z_move(outConfigString));
     }
 
     // Undeclares the subscriber and waits for its callback to be released.

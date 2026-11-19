@@ -104,8 +104,8 @@ unsigned long long StartTicks()
     std::ifstream file("/proc/self/stat");
     std::string text;
     getline(file, text);
-    const size_t right_parenthesis = text.rfind(')');
-    std::istringstream fields(text.substr(right_parenthesis + PROC_STAT_COMM_SUFFIX_CHARS));
+    const size_t rightParenthesis = text.rfind(')');
+    std::istringstream fields(text.substr(rightParenthesis + PROC_STAT_COMM_SUFFIX_CHARS));
     std::string value;
     for (int field = PROC_STAT_FIRST_FIELD; field <= PROC_STAT_START_TIME_FIELD; ++field) {
         fields >> value;
@@ -234,7 +234,7 @@ bool OnlyIntendedFds()
     if (directory == nullptr) {
         return false;
     }
-    const int scan_fd = dirfd(directory);
+    const int scanFd = dirfd(directory);
     bool valid = true;
     while (const dirent* entry = readdir(directory)) {
         char* end = nullptr;
@@ -243,7 +243,7 @@ bool OnlyIntendedFds()
             continue;
         }
         if (fd != STDIN_FILENO && fd != STDOUT_FILENO && fd != STDERR_FILENO && fd != TraceDirectoryFd() &&
-            fd != scan_fd) {
+            fd != scanFd) {
             valid = false;
         }
     }
@@ -379,12 +379,11 @@ int main(int argc, char** argv)
         return Happy();
     }
     if (mode == "stdio") {
-        const char stdout_message[] = "child-stdout-must-not-enter-protocol\n";
-        const char stderr_message[] = "child-stderr-must-not-enter-protocol\n";
+        const char stdoutMessage[] = "child-stdout-must-not-enter-protocol\n";
+        const char stderrMessage[] = "child-stderr-must-not-enter-protocol\n";
         char input = 0;
-        if (write(STDOUT_FILENO, stdout_message, sizeof(stdout_message) - 1) < 0 ||
-            write(STDERR_FILENO, stderr_message, sizeof(stderr_message) - 1) < 0 ||
-            read(STDIN_FILENO, &input, 1) != 0) {
+        if (write(STDOUT_FILENO, stdoutMessage, sizeof(stdoutMessage) - 1) < 0 ||
+            write(STDERR_FILENO, stderrMessage, sizeof(stderrMessage) - 1) < 0 || read(STDIN_FILENO, &input, 1) != 0) {
             return EXIT_FILE_OPERATION_FAILED;
         }
         return Happy();

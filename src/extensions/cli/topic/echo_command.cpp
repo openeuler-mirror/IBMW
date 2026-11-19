@@ -33,11 +33,11 @@ namespace {
 int RunTopicEchoCommandImpl(const Invocation& invocation)
 {
     auto options = ParseObservationOptions(invocation, "echo");
-    const auto queue_size_text = OptionValue(invocation, "--queue-size", "100");
-    size_t queue_size = 0;
-    const auto [end, parse_error] =
-        std::from_chars(queue_size_text.data(), queue_size_text.data() + queue_size_text.size(), queue_size);
-    if (parse_error != std::errc{} || end != queue_size_text.data() + queue_size_text.size() || queue_size == 0) {
+    const auto queueSizeText = OptionValue(invocation, "--queue-size", "100");
+    size_t queueSize = 0;
+    const auto [end, parseError] =
+        std::from_chars(queueSizeText.data(), queueSizeText.data() + queueSizeText.size(), queueSize);
+    if (parseError != std::errc{} || end != queueSizeText.data() + queueSizeText.size() || queueSize == 0) {
         throw std::invalid_argument("--queue-size requires a positive integer.");
     }
     const bool raw = invocation.HasOption("--raw");
@@ -59,18 +59,18 @@ int RunTopicEchoCommandImpl(const Invocation& invocation)
     std::mutex mutex;
     std::deque<ibmw::transport::SerializedMessage> pending;
     std::exception_ptr error;
-    bool accepted_once = false;
+    bool acceptedOnce = false;
     size_t printed = 0;
     const int result = RunObservation(
         std::move(options),
         [&](ibmw::transport::SerializedMessage&& message) {
             std::lock_guard lock(mutex);
-            if (error || (once && accepted_once)) {
+            if (error || (once && acceptedOnce)) {
                 return;
             }
             try {
-                if (pending.size() >= queue_size) {
-                    throw std::runtime_error("Echo output queue is full (" + std::to_string(queue_size) +
+                if (pending.size() >= queueSize) {
+                    throw std::runtime_error("Echo output queue is full (" + std::to_string(queueSize) +
                                              " messages); output cannot keep up with reception.");
                 }
                 // Queued samples can outlive the observer Engine during final drain
@@ -80,7 +80,7 @@ int RunTopicEchoCommandImpl(const Invocation& invocation)
                     message.payload = ibmw::transport::CopySerializedPayload(*message.payload);
                 }
                 pending.push_back(std::move(message));
-                accepted_once = true;
+                acceptedOnce = true;
             } catch (...) {
                 error = std::current_exception();
             }

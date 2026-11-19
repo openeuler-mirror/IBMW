@@ -28,14 +28,14 @@ constexpr std::chrono::seconds BENCH_ROUND_PAUSE{5};
 bool LoggerBenchModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
-    auto file_path = core_.GetConfigurator().GetConfigFilePath();
-    if (!file_path.empty()) {
-        YAML::Node cfg_node = YAML::LoadFile(std::string(file_path));
-        log_data_size_vec_ = cfg_node["log_data_size"].as<std::vector<uint32_t>>();
-        log_bench_num_ = cfg_node["log_bench_num"].as<uint32_t>();
+    auto filePath = core_.GetConfigurator().GetConfigFilePath();
+    if (!filePath.empty()) {
+        YAML::Node cfgNode = YAML::LoadFile(std::string(filePath));
+        log_data_size_vec_ = cfgNode["log_data_size"].as<std::vector<uint32_t>>();
+        log_bench_num_ = cfgNode["log_bench_num"].as<uint32_t>();
     }
-    auto work_executor = core_.GetExecutor().GetExecutor("work_executor");
-    MW_REQUIRE(work_executor, "Get executor 'work_thread_pool' failed.");
+    auto workExecutor = core_.GetExecutor().GetExecutor("work_executor");
+    MW_REQUIRE(workExecutor, "Get executor 'work_thread_pool' failed.");
     MW_INFO("Setup succeeded.");
     return true;
 }
@@ -43,32 +43,32 @@ bool LoggerBenchModule::Run()
 {
     run_flag_ = true;
     MW_INFO("Run succeeded.");
-    auto work_executor = core_.GetExecutor().GetExecutor("work_executor");
-    work_executor.Dispatch([this, work_executor]() {
+    auto workExecutor = core_.GetExecutor().GetExecutor("work_executor");
+    workExecutor.Dispatch([this, workExecutor]() {
         using namespace std::chrono;
-        std::vector<std::vector<std::string>> result_table = {
+        std::vector<std::vector<std::string>> resultTable = {
             {"log num", "log data size", "total duration(us)", "avg latency(ns)"}};
-        size_t bench_num = log_data_size_vec_.size();
-        for (size_t bench_count = 0; bench_count < bench_num; ++bench_count) {
-            uint32_t log_data_size = log_data_size_vec_[bench_count];
-            std::string log_data;
-            log_data.reserve(log_data_size);
-            for (size_t ii = 0; ii < log_data_size; ++ii) {
-                log_data += std::to_string(ii % DECIMAL_DIGIT_COUNT);
+        size_t benchNum = log_data_size_vec_.size();
+        for (size_t benchCount = 0; benchCount < benchNum; ++benchCount) {
+            uint32_t logDataSize = log_data_size_vec_[benchCount];
+            std::string logData;
+            logData.reserve(logDataSize);
+            for (size_t ii = 0; ii < logDataSize; ++ii) {
+                logData += std::to_string(ii % DECIMAL_DIGIT_COUNT);
             }
-            auto start_time_point = steady_clock::now();
+            auto startTimePoint = steady_clock::now();
             for (size_t ii = 0; ii < log_bench_num_; ++ii) {
-                MW_INFO("{}", log_data);
+                MW_INFO("{}", logData);
             }
-            auto end_time_point = steady_clock::now();
-            auto total_duration = end_time_point - start_time_point;
-            result_table.emplace_back(std::vector<std::string>{
-                std::to_string(log_bench_num_), std::to_string(log_data_size),
-                std::to_string(duration_cast<nanoseconds>(total_duration).count()),
-                std::to_string(duration_cast<nanoseconds>(total_duration).count() / log_bench_num_)});
+            auto endTimePoint = steady_clock::now();
+            auto totalDuration = endTimePoint - startTimePoint;
+            resultTable.emplace_back(std::vector<std::string>{
+                std::to_string(log_bench_num_), std::to_string(logDataSize),
+                std::to_string(duration_cast<nanoseconds>(totalDuration).count()),
+                std::to_string(duration_cast<nanoseconds>(totalDuration).count() / log_bench_num_)});
             std::this_thread::sleep_for(BENCH_ROUND_PAUSE);
         }
-        MW_INFO("report:\n{}", ibmw::common::util::FormatTree(result_table));
+        MW_INFO("report:\n{}", ibmw::common::util::FormatTree(resultTable));
         log_loop_stop_sig_.set_value();
     });
     return true;

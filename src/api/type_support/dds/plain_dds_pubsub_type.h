@@ -103,14 +103,14 @@ public:
     static constexpr uint32_t kEncapsulationHeaderBytes = 4u;
     static constexpr uint32_t kFixedSerializedSize = static_cast<uint32_t>(sizeof(T)) + kEncapsulationHeaderBytes;
 
-    explicit PlainDdsPubSubType(const std::string& type_name)
+    explicit PlainDdsPubSubType(const std::string& typeName)
     {
 #if IBMW_DDS_HAS_MODERN_FASTDDS
-        set_name(type_name);
+        set_name(typeName);
         max_serialized_type_size = kFixedSerializedSize;
         is_compute_key_provided = false;
 #else
-        setName(type_name.c_str());
+        setName(typeName.c_str());
         m_typeSize = kFixedSerializedSize;
         m_isGetKeyDefined = false;
         auto_fill_type_object(false);
@@ -145,15 +145,15 @@ public:
     // ========== Serialization (cross-host fallback only; SHM path skips this) ==
 #if IBMW_DDS_HAS_MODERN_FASTDDS
     bool serialize(const void* const data, rtps_compat::SerializedPayload_t& payload,
-                   eprosima::fastdds::dds::DataRepresentationId_t data_representation) override
+                   eprosima::fastdds::dds::DataRepresentationId_t dataRepresentation) override
 #else
-    bool serialize(void* data, rtps_compat::SerializedPayload_t* payload_ptr) override
+    bool serialize(void* data, rtps_compat::SerializedPayload_t* payloadPtr) override
 #endif
     {
 #if IBMW_DDS_HAS_MODERN_FASTDDS
-        static_cast<void>(data_representation);
+        static_cast<void>(dataRepresentation);
 #else
-        auto& payload = *payload_ptr;
+        auto& payload = *payloadPtr;
 #endif
         if (payload.max_size < kFixedSerializedSize) {
             payload.reserve(kFixedSerializedSize);
@@ -174,11 +174,11 @@ public:
 #if IBMW_DDS_HAS_MODERN_FASTDDS
     bool deserialize(rtps_compat::SerializedPayload_t& payload, void* data) override
 #else
-    bool deserialize(rtps_compat::SerializedPayload_t* payload_ptr, void* data) override
+    bool deserialize(rtps_compat::SerializedPayload_t* payloadPtr, void* data) override
 #endif
     {
 #if !IBMW_DDS_HAS_MODERN_FASTDDS
-        auto& payload = *payload_ptr;
+        auto& payload = *payloadPtr;
 #endif
         if (payload.length < kFixedSerializedSize) {
             return false;
@@ -190,9 +190,9 @@ public:
 
 #if IBMW_DDS_HAS_MODERN_FASTDDS
     uint32_t calculate_serialized_size(const void* const /*data*/,
-                                       eprosima::fastdds::dds::DataRepresentationId_t data_representation) override
+                                       eprosima::fastdds::dds::DataRepresentationId_t dataRepresentation) override
     {
-        static_cast<void>(data_representation);
+        static_cast<void>(dataRepresentation);
         return kFixedSerializedSize;
     }
 
@@ -200,13 +200,13 @@ public:
     void delete_data(void* data) override { delete static_cast<T*>(data); }
 
     bool compute_key(rtps_compat::SerializedPayload_t& /*payload*/, rtps_compat::InstanceHandle_t& /*ihandle*/,
-                     bool /*force_md5*/ = false) override
+                     bool /*forceMd5*/ = false) override
     {
         return false;
     }
 
     bool compute_key(const void* const /*data*/, rtps_compat::InstanceHandle_t& /*ihandle*/,
-                     bool /*force_md5*/ = false) override
+                     bool /*forceMd5*/ = false) override
     {
         return false;
     }
@@ -224,7 +224,7 @@ public:
     void deleteData(void* data) override { delete static_cast<T*>(data); }
 
     // ========== Key support (keyless types only) ==========
-    bool getKey(void* /*data*/, rtps_compat::InstanceHandle_t* /*ihandle*/, bool /*force_md5*/) override
+    bool getKey(void* /*data*/, rtps_compat::InstanceHandle_t* /*ihandle*/, bool /*forceMd5*/) override
     {
         return false;
     }

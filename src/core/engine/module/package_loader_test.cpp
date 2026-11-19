@@ -28,10 +28,10 @@ int LiveModules(PackageLoader& loader)
     return live == nullptr ? -1 : live();
 }
 
-std::string LoadError(PackageLoader& loader, const char* path, const std::vector<std::string>& enable_modules = {})
+std::string LoadError(PackageLoader& loader, const char* path, const std::vector<std::string>& enableModules = {})
 {
     try {
-        loader.LoadPkg(path, {}, enable_modules);
+        loader.LoadPkg(path, {}, enableModules);
     } catch (const std::exception& e) {
         return e.what();
     }

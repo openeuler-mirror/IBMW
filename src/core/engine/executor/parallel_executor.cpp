@@ -66,20 +66,20 @@ namespace ibmw::runtime::core::executor {
 
 thread_local const ParallelExecutor* ParallelExecutor::tl_current_executor_ = nullptr;
 
-void ParallelExecutor::Initialize(std::string_view name, YAML::Node options_node)
+void ParallelExecutor::Initialize(std::string_view name, YAML::Node optionsNode)
 {
     MW_REQUIRE(std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
                "ParallelExecutor can only be initialized once.");
 
     name_ = std::string(name);
-    if (options_node && !options_node.IsNull()) {
-        options_ = options_node.as<Options>();
+    if (optionsNode && !optionsNode.IsNull()) {
+        options_ = optionsNode.as<Options>();
     }
 
     // Warn once the queue reaches 95% of its capacity.
-    constexpr double QUEUE_WARN_RATIO = 0.95;
+    constexpr double queueWarnRatio = 0.95;
     queue_threshold_ = options_.queue_threshold;
-    queue_warn_threshold_ = queue_threshold_ * QUEUE_WARN_RATIO;
+    queue_warn_threshold_ = queue_threshold_ * queueWarnRatio;
 
     MW_REQUIRE(options_.thread_num > 0, "Invalide tbb pool executor options, thread num is zero.");
 
@@ -159,7 +159,7 @@ void ParallelExecutor::Initialize(std::string_view name, YAML::Node options_node
         });
     }
 
-    options_node = options_;
+    optionsNode = options_;
 }
 
 void ParallelExecutor::Start()
@@ -174,14 +174,14 @@ void ParallelExecutor::Shutdown()
         return;
     }
 
-    constexpr std::chrono::milliseconds WORKER_EXIT_POLL_INTERVAL{50};
+    constexpr std::chrono::milliseconds workerExitPollInterval{50};
     while (work_thread_num_.load()) {
 #if defined(IBMW_SELFDEV_CONCURRENT)
         qu_.Abort(); // sticky: one call is enough, repeating is harmless
 #else
         qu_.abort();
 #endif
-        std::this_thread::sleep_for(WORKER_EXIT_POLL_INTERVAL);
+        std::this_thread::sleep_for(workerExitPollInterval);
     }
 
     for (auto itr = threads_.begin(); itr != threads_.end();) {
@@ -194,7 +194,7 @@ void ParallelExecutor::Shutdown()
     // A Dispatch() that passed its state check may have queued a task after the
     // workers' final try_pop; run such stragglers here rather than drop them.
     // (Lifecycle-only: keeps Dispatch() free of extra synchronization.)
-    const auto* prev_executor = tl_current_executor_;
+    const auto* prevExecutor = tl_current_executor_;
     tl_current_executor_ = this;
     ibmw::executor::Task task;
 #if defined(IBMW_SELFDEV_CONCURRENT)
@@ -205,7 +205,7 @@ void ParallelExecutor::Shutdown()
         task();
         --queue_task_num_;
     }
-    tl_current_executor_ = prev_executor;
+    tl_current_executor_ = prevExecutor;
 }
 
 bool ParallelExecutor::IsInCurrentExecutor() const noexcept
@@ -215,8 +215,8 @@ bool ParallelExecutor::IsInCurrentExecutor() const noexcept
 
 void ParallelExecutor::Dispatch(ibmw::executor::Task&& task) noexcept
 {
-    auto cur_state = state_.load(std::memory_order_acquire);
-    if (cur_state != State::kInit && cur_state != State::kStart) [[unlikely]] {
+    auto curState = state_.load(std::memory_order_acquire);
+    if (curState != State::kInit && curState != State::kStart) [[unlikely]] {
         MW_ERROR("Tbb pool executor '{}' can only execute task when state is 'Init' or 'Start'.", name_);
 
         return;
@@ -224,9 +224,9 @@ void ParallelExecutor::Dispatch(ibmw::executor::Task&& task) noexcept
 
     // Approximate pre-check: use load() for threshold test to avoid inflating
     // the counter before the task is actually inserted.
-    uint32_t cur_queue_task_num = queue_task_num_.load(std::memory_order_relaxed);
+    uint32_t curQueueTaskNum = queue_task_num_.load(std::memory_order_relaxed);
 
-    if (options_.threshold_alarm_interval_ms >= 0 && cur_queue_task_num >= queue_threshold_) [[unlikely]] {
+    if (options_.threshold_alarm_interval_ms >= 0 && curQueueTaskNum >= queue_threshold_) [[unlikely]] {
         MW_WARN_INTERVAL(static_cast<uint64_t>(options_.threshold_alarm_interval_ms),
                          "The number of tasks in the tbb pool executor '{}' has reached the threshold '{}', the task "
                          "will not be delivered.",
@@ -234,11 +234,11 @@ void ParallelExecutor::Dispatch(ibmw::executor::Task&& task) noexcept
         return;
     }
 
-    if (options_.threshold_alarm_interval_ms >= 0 && cur_queue_task_num >= queue_warn_threshold_) [[unlikely]] {
+    if (options_.threshold_alarm_interval_ms >= 0 && curQueueTaskNum >= queue_warn_threshold_) [[unlikely]] {
         MW_WARN_INTERVAL(
             static_cast<uint64_t>(options_.threshold_alarm_interval_ms),
             "The number of tasks in the tbb pool executor '{}' is about to reach the threshold: '{} / {}'.", name_,
-            cur_queue_task_num, queue_threshold_);
+            curQueueTaskNum, queue_threshold_);
     }
 
     // Count before inserting: a worker may pop and decrement the task before

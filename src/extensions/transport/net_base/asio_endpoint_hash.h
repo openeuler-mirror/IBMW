@@ -36,11 +36,11 @@ struct AsioEndpointHash {
                 combine(byte);
             }
         } else {
-            const auto address_v6 = address.to_v6();
-            for (const auto byte : address_v6.to_bytes()) {
+            const auto addressV6 = address.to_v6();
+            for (const auto byte : addressV6.to_bytes()) {
                 combine(byte);
             }
-            combine(std::hash<unsigned long>{}(address_v6.scope_id()));
+            combine(std::hash<unsigned long>{}(addressV6.scope_id()));
         }
         combine(std::hash<unsigned short>{}(endpoint.port()));
         return seed;

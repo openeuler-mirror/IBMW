@@ -35,12 +35,12 @@ constexpr double NS_PER_US = 1000.0;
 constexpr std::chrono::seconds RPC_TIMEOUT{3};
 } // namespace
 
-std::vector<uint8_t> GenerateRandomString(int min_length, int max_length)
+std::vector<uint8_t> GenerateRandomString(int minLength, int maxLength)
 {
     static constexpr std::string_view kChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     srand(time(nullptr));
 
-    int length = rand() % (max_length - min_length + 1) + min_length;
+    int length = rand() % (maxLength - minLength + 1) + minLength;
     std::vector<uint8_t> result;
     result.reserve(length);
 
@@ -63,61 +63,61 @@ bool BenchmarkRpcClientModule::Setup(ibmw::Runtime core)
 
     try {
         // Read cfg
-        auto file_path = core_.GetConfigurator().GetConfigFilePath();
-        if (!file_path.empty()) {
-            YAML::Node cfg_node = YAML::LoadFile(std::string(file_path));
-            max_parallel_ = cfg_node["max_parallel"].as<uint32_t>();
+        auto filePath = core_.GetConfigurator().GetConfigFilePath();
+        if (!filePath.empty()) {
+            YAML::Node cfgNode = YAML::LoadFile(std::string(filePath));
+            max_parallel_ = cfgNode["max_parallel"].as<uint32_t>();
 
-            if (cfg_node["service_name"]) {
-                service_name_ = cfg_node["service_name"].as<std::string>();
+            if (cfgNode["service_name"]) {
+                service_name_ = cfgNode["service_name"].as<std::string>();
             }
 
-            if (cfg_node["bench_plans"] && cfg_node["bench_plans"].IsSequence()) {
-                for (const auto& bench_plan_node : cfg_node["bench_plans"]) {
-                    BenchPlan bench_plan;
+            if (cfgNode["bench_plans"] && cfgNode["bench_plans"].IsSequence()) {
+                for (const auto& benchPlanNode : cfgNode["bench_plans"]) {
+                    BenchPlan benchPlan;
 
-                    auto perf_mode = bench_plan_node["perf_mode"].as<std::string>();
-                    if (perf_mode == "fixed-freq") {
-                        bench_plan.mode = BenchPlan::PerfMod::kFixedFreq;
-                    } else if (perf_mode == "bench") {
-                        bench_plan.mode = BenchPlan::PerfMod::kBench;
+                    auto perfMode = benchPlanNode["perf_mode"].as<std::string>();
+                    if (perfMode == "fixed-freq") {
+                        benchPlan.mode = BenchPlan::PerfMod::kFixedFreq;
+                    } else if (perfMode == "bench") {
+                        benchPlan.mode = BenchPlan::PerfMod::kBench;
                     } else {
-                        throw ibmw::common::util::IbmwException("Unsupport perf mode: " + perf_mode);
+                        throw ibmw::common::util::IbmwException("Unsupport perf mode: " + perfMode);
                     }
 
-                    if (bench_plan.mode == BenchPlan::PerfMod::kFixedFreq) {
-                        bench_plan.freq = bench_plan_node["freq"].as<uint32_t>();
+                    if (benchPlan.mode == BenchPlan::PerfMod::kFixedFreq) {
+                        benchPlan.freq = benchPlanNode["freq"].as<uint32_t>();
                     }
 
-                    bench_plan.msg_size = bench_plan_node["msg_size"].as<uint32_t>();
-                    bench_plan.parallel = bench_plan_node["parallel"].as<uint32_t>();
-                    bench_plan.msg_count = bench_plan_node["msg_count"].as<uint32_t>();
+                    benchPlan.msg_size = benchPlanNode["msg_size"].as<uint32_t>();
+                    benchPlan.parallel = benchPlanNode["parallel"].as<uint32_t>();
+                    benchPlan.msg_count = benchPlanNode["msg_count"].as<uint32_t>();
 
-                    MW_REQUIRE(bench_plan.parallel <= max_parallel_,
-                               "Bench plan parallel({}) is greater than max parallel({})", bench_plan.parallel,
+                    MW_REQUIRE(benchPlan.parallel <= max_parallel_,
+                               "Bench plan parallel({}) is greater than max parallel({})", benchPlan.parallel,
                                max_parallel_);
 
-                    bench_plans_.emplace_back(bench_plan);
+                    bench_plans_.emplace_back(benchPlan);
                 }
             }
         }
 
         // Get service handle
-        auto rpc_handle = core_.GetService();
-        MW_REQUIRE(rpc_handle, "Get service handle failed.");
+        auto rpcHandle = core_.GetService();
+        MW_REQUIRE(rpcHandle, "Get service handle failed.");
 
         // Register rpc client
         bool ret = false;
         if (service_name_.empty()) {
-            ret = example_ros2::srv::RegisterRosTestRpcClientFunc(rpc_handle);
+            ret = example_ros2::srv::RegisterRosTestRpcClientFunc(rpcHandle);
         } else {
-            ret = example_ros2::srv::RegisterRosTestRpcClientFunc(rpc_handle, service_name_);
+            ret = example_ros2::srv::RegisterRosTestRpcClientFunc(rpcHandle, service_name_);
         }
 
         MW_REQUIRE(ret, "Register client failed.");
 
         // Create rpc access
-        access_ = std::make_shared<example_ros2::srv::RosTestRpcCoAccess>(rpc_handle);
+        access_ = std::make_shared<example_ros2::srv::RosTestRpcCoAccess>(rpcHandle);
 
         if (!service_name_.empty()) {
             access_->SetServiceName(service_name_);
@@ -129,9 +129,9 @@ bool BenchmarkRpcClientModule::Setup(ibmw::Runtime core)
                    "Get executor 'client_statistics_executor' failed.");
 
         for (uint32_t ii = 0; ii < max_parallel_; ++ii) {
-            auto executor_name = "client_executor_" + std::to_string(ii);
-            auto executor = core_.GetExecutor().GetExecutor(executor_name);
-            MW_REQUIRE(executor && executor.SupportsTimedDispatch(), "Get executor '{}' failed.", executor_name);
+            auto executorName = "client_executor_" + std::to_string(ii);
+            auto executor = core_.GetExecutor().GetExecutor(executorName);
+            MW_REQUIRE(executor && executor.SupportsTimedDispatch(), "Get executor '{}' failed.", executorName);
 
             executor_vec_.emplace_back(executor);
         }
@@ -176,8 +176,8 @@ co::Task<void> BenchmarkRpcClientModule::MainLoop()
     try {
         MW_INFO("Start Bench.");
 
-        auto statistics_executor = co::IbmwExecutor(client_statistics_executor_);
-        co_await co::Schedule(statistics_executor);
+        auto statisticsExecutor = co::IbmwExecutor(client_statistics_executor_);
+        co_await co::Schedule(statisticsExecutor);
 
         co_await WaitForServiceServer();
 
@@ -188,7 +188,7 @@ co::Task<void> BenchmarkRpcClientModule::MainLoop()
 
             co_await StartSinglePlan(ii, bench_plans_[ii]);
 
-            co_await co::ScheduleAfter(statistics_executor, std::chrono::seconds(1));
+            co_await co::ScheduleAfter(statisticsExecutor, std::chrono::seconds(1));
         }
 
         MW_INFO("Bench completed.");
@@ -203,8 +203,8 @@ co::Task<void> BenchmarkRpcClientModule::WaitForServiceServer()
 {
     MW_DEBUG("wait for service server...");
 
-    auto statistics_executor = co::IbmwExecutor(client_statistics_executor_);
-    co_await co::Schedule(statistics_executor);
+    auto statisticsExecutor = co::IbmwExecutor(client_statistics_executor_);
+    co_await co::Schedule(statisticsExecutor);
 
     example_ros2::srv::RosTestRpc_Request req;
     example_ros2::srv::RosTestRpc_Response rsp;
@@ -212,13 +212,13 @@ co::Task<void> BenchmarkRpcClientModule::WaitForServiceServer()
     req.data = {'a', 'b', 'c'};
 
     while (run_flag_) {
-        co_await co::ScheduleAfter(statistics_executor, std::chrono::seconds(1));
+        co_await co::ScheduleAfter(statisticsExecutor, std::chrono::seconds(1));
 
         // call rpc
-        auto ctx_ptr = access_->NewContextSharedPtr();
-        ctx_ptr->SetTimeout(RPC_TIMEOUT);
+        auto ctxPtr = access_->NewContextSharedPtr();
+        ctxPtr->SetTimeout(RPC_TIMEOUT);
 
-        auto status = co_await access_->RosTestRpc(ctx_ptr, req, rsp);
+        auto status = co_await access_->RosTestRpc(ctxPtr, req, rsp);
 
         if (!status.OK()) {
             MW_WARN("Server is not available!!!");
@@ -232,58 +232,58 @@ co::Task<void> BenchmarkRpcClientModule::WaitForServiceServer()
     co_return;
 }
 
-co::Task<void> BenchmarkRpcClientModule::StartSinglePlan(uint32_t plan_id, BenchPlan plan)
+co::Task<void> BenchmarkRpcClientModule::StartSinglePlan(uint32_t planId, BenchPlan plan)
 {
-    co::AsyncScope bench_scope;
+    co::AsyncScope benchScope;
 
-    std::vector<std::vector<uint32_t>> perf_datas;
-    perf_datas.resize(plan.parallel);
+    std::vector<std::vector<uint32_t>> perfDatas;
+    perfDatas.resize(plan.parallel);
     for (uint32_t ii = 0; ii < plan.parallel; ii++) {
-        perf_datas[ii].reserve(plan.msg_count);
+        perfDatas[ii].reserve(plan.msg_count);
     }
 
-    auto start_time = std::chrono::steady_clock::now();
+    auto startTime = std::chrono::steady_clock::now();
 
     // start coro
     for (uint32_t ii = 0; ii < plan.parallel; ii++) {
         if (plan.mode == BenchPlan::PerfMod::kFixedFreq) {
-            bench_scope.spawn(co::On(co::InlineExecutor(), StartFixedFreqPlan(ii, plan, perf_datas[ii])));
+            benchScope.spawn(co::On(co::InlineExecutor(), StartFixedFreqPlan(ii, plan, perfDatas[ii])));
         } else {
-            bench_scope.spawn(co::On(co::InlineExecutor(), StartBenchPlan(ii, plan, perf_datas[ii])));
+            benchScope.spawn(co::On(co::InlineExecutor(), StartBenchPlan(ii, plan, perfDatas[ii])));
         }
     }
 
-    auto statistics_executor = co::IbmwExecutor(client_statistics_executor_);
-    co_await co::On(statistics_executor, bench_scope.complete());
+    auto statisticsExecutor = co::IbmwExecutor(client_statistics_executor_);
+    co_await co::On(statisticsExecutor, benchScope.complete());
 
-    auto end_time = std::chrono::steady_clock::now();
+    auto endTime = std::chrono::steady_clock::now();
 
     // statistics
-    uint64_t total_time_ms = std::chrono::duration_cast<std::chrono::milliseconds>(end_time - start_time).count();
+    uint64_t totalTimeMs = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime).count();
 
-    std::vector<uint32_t> gather_vec;
-    for (auto& vec : perf_datas) {
-        gather_vec.insert(gather_vec.begin(), vec.begin(), vec.end());
+    std::vector<uint32_t> gatherVec;
+    for (auto& vec : perfDatas) {
+        gatherVec.insert(gatherVec.begin(), vec.begin(), vec.end());
     }
 
-    uint64_t correct_count = gather_vec.size();
-    uint64_t total_count = plan.msg_count * plan.parallel;
+    uint64_t correctCount = gatherVec.size();
+    uint64_t totalCount = plan.msg_count * plan.parallel;
 
-    double error_rate = static_cast<double>(total_count - correct_count) / total_count * 100;
-    double qps = (total_count * 1000.0) / total_time_ms;
+    double errorRate = static_cast<double>(totalCount - correctCount) / totalCount * 100;
+    double qps = (totalCount * 1000.0) / totalTimeMs;
 
-    std::sort(gather_vec.begin(), gather_vec.end());
+    std::sort(gatherVec.begin(), gatherVec.end());
 
-    uint32_t min_latency = gather_vec.front();
-    uint32_t max_latency = gather_vec.back();
+    uint32_t minLatency = gatherVec.front();
+    uint32_t maxLatency = gatherVec.back();
 
-    uint32_t p90_latency = gather_vec[static_cast<size_t>(correct_count * 0.9)];
-    uint32_t p99_latency = gather_vec[static_cast<size_t>(correct_count * 0.99)];
-    uint32_t p999_latency = gather_vec[static_cast<size_t>(correct_count * 0.999)];
+    uint32_t p90Latency = gatherVec[static_cast<size_t>(correctCount * 0.9)];
+    uint32_t p99Latency = gatherVec[static_cast<size_t>(correctCount * 0.99)];
+    uint32_t p999Latency = gatherVec[static_cast<size_t>(correctCount * 0.999)];
 
-    uint64_t sum_latency =
-        std::accumulate<std::vector<uint32_t>::iterator, uint64_t>(gather_vec.begin(), gather_vec.end(), 0);
-    uint32_t avg_latency = sum_latency / correct_count;
+    uint64_t sumLatency =
+        std::accumulate<std::vector<uint32_t>::iterator, uint64_t>(gatherVec.begin(), gatherVec.end(), 0);
+    uint32_t avgLatency = sumLatency / correctCount;
 
     if (plan.mode == BenchPlan::PerfMod::kFixedFreq) {
         MW_INFO(
@@ -304,9 +304,9 @@ p90 latency: {} us
 p99 latency: {} us
 p999 latency: {} us
 )str",
-            plan_id, plan.freq, plan.msg_size, plan.parallel, plan.msg_count, total_count, total_time_ms, correct_count,
-            error_rate, min_latency / NS_PER_US, max_latency / NS_PER_US, avg_latency / NS_PER_US,
-            p90_latency / NS_PER_US, p99_latency / NS_PER_US, p999_latency / NS_PER_US);
+            planId, plan.freq, plan.msg_size, plan.parallel, plan.msg_count, totalCount, totalTimeMs, correctCount,
+            errorRate, minLatency / NS_PER_US, maxLatency / NS_PER_US, avgLatency / NS_PER_US, p90Latency / NS_PER_US,
+            p99Latency / NS_PER_US, p999Latency / NS_PER_US);
     } else {
         MW_INFO(
             R"str(Benchmark plan {} completed, report:
@@ -326,95 +326,95 @@ p90 latency: {} us
 p99 latency: {} us
 p999 latency: {} us
 )str",
-            plan_id, plan.msg_size, plan.parallel, plan.msg_count, total_count, total_time_ms, correct_count,
-            error_rate, qps, min_latency / NS_PER_US, max_latency / NS_PER_US, avg_latency / NS_PER_US,
-            p90_latency / NS_PER_US, p99_latency / NS_PER_US, p999_latency / NS_PER_US);
+            planId, plan.msg_size, plan.parallel, plan.msg_count, totalCount, totalTimeMs, correctCount, errorRate, qps,
+            minLatency / NS_PER_US, maxLatency / NS_PER_US, avgLatency / NS_PER_US, p90Latency / NS_PER_US,
+            p99Latency / NS_PER_US, p999Latency / NS_PER_US);
     }
 
     co_return;
 }
 
-co::Task<void> BenchmarkRpcClientModule::StartFixedFreqPlan(uint32_t parallel_id, BenchPlan plan,
-                                                            std::vector<uint32_t>& perf_data)
+co::Task<void> BenchmarkRpcClientModule::StartFixedFreqPlan(uint32_t parallelId, BenchPlan plan,
+                                                            std::vector<uint32_t>& perfData)
 {
-    auto executor = executor_vec_[parallel_id];
-    auto ibmw_executor = co::IbmwExecutor(executor);
+    auto executor = executor_vec_[parallelId];
+    auto ibmwExecutor = co::IbmwExecutor(executor);
 
-    co_await co::Schedule(ibmw_executor);
+    co_await co::Schedule(ibmwExecutor);
 
     example_ros2::srv::RosTestRpc_Request req;
     example_ros2::srv::RosTestRpc_Response rsp;
     req.set__data(GenerateRandomString(plan.msg_size));
 
-    uint32_t send_count = 0;
+    uint32_t sendCount = 0;
 
-    uint32_t sleep_ns = static_cast<uint32_t>(1000000000 / plan.freq);
-    auto cur_tp = executor.Now();
+    uint32_t sleepNs = static_cast<uint32_t>(1000000000 / plan.freq);
+    auto curTp = executor.Now();
 
-    for (; send_count < plan.msg_count; ++send_count) {
+    for (; sendCount < plan.msg_count; ++sendCount) {
         if (!run_flag_.load()) [[unlikely]] {
             break;
         }
 
-        auto ctx_ptr = access_->NewContextSharedPtr();
-        ctx_ptr->SetTimeout(RPC_TIMEOUT);
+        auto ctxPtr = access_->NewContextSharedPtr();
+        ctxPtr->SetTimeout(RPC_TIMEOUT);
 
-        auto task_start_time = std::chrono::steady_clock::now();
-        auto status = co_await access_->RosTestRpc(ctx_ptr, req, rsp);
-        auto task_end_time = std::chrono::steady_clock::now();
+        auto taskStartTime = std::chrono::steady_clock::now();
+        auto status = co_await access_->RosTestRpc(ctxPtr, req, rsp);
+        auto taskEndTime = std::chrono::steady_clock::now();
 
         if (status.OK()) {
-            if (task_end_time > task_start_time) {
-                perf_data.emplace_back(
-                    std::chrono::duration_cast<std::chrono::nanoseconds>(task_end_time - task_start_time).count());
+            if (taskEndTime > taskStartTime) {
+                perfData.emplace_back(
+                    std::chrono::duration_cast<std::chrono::nanoseconds>(taskEndTime - taskStartTime).count());
             } else {
-                perf_data.emplace_back(0);
+                perfData.emplace_back(0);
             }
         }
 
-        cur_tp += std::chrono::duration_cast<std::chrono::system_clock::duration>(std::chrono::nanoseconds(sleep_ns));
-        co_await co::ScheduleAt(ibmw_executor, cur_tp);
+        curTp += std::chrono::duration_cast<std::chrono::system_clock::duration>(std::chrono::nanoseconds(sleepNs));
+        co_await co::ScheduleAt(ibmwExecutor, curTp);
     }
 
     co_return;
 }
 
-co::Task<void> BenchmarkRpcClientModule::StartBenchPlan(uint32_t parallel_id, BenchPlan plan,
-                                                        std::vector<uint32_t>& perf_data)
+co::Task<void> BenchmarkRpcClientModule::StartBenchPlan(uint32_t parallelId, BenchPlan plan,
+                                                        std::vector<uint32_t>& perfData)
 {
-    auto executor = executor_vec_[parallel_id];
-    auto ibmw_executor = co::IbmwExecutor(executor);
+    auto executor = executor_vec_[parallelId];
+    auto ibmwExecutor = co::IbmwExecutor(executor);
 
-    co_await co::Schedule(ibmw_executor);
+    co_await co::Schedule(ibmwExecutor);
 
     example_ros2::srv::RosTestRpc_Request req;
     example_ros2::srv::RosTestRpc_Response rsp;
     req.set__data(GenerateRandomString(plan.msg_size));
 
-    uint32_t send_count = 0;
+    uint32_t sendCount = 0;
 
-    for (; send_count < plan.msg_count; ++send_count) {
+    for (; sendCount < plan.msg_count; ++sendCount) {
         if (!run_flag_.load()) [[unlikely]] {
             break;
         }
 
-        auto ctx_ptr = access_->NewContextSharedPtr();
-        ctx_ptr->SetTimeout(RPC_TIMEOUT);
+        auto ctxPtr = access_->NewContextSharedPtr();
+        ctxPtr->SetTimeout(RPC_TIMEOUT);
 
-        auto task_start_time = std::chrono::steady_clock::now();
-        auto status = co_await access_->RosTestRpc(ctx_ptr, req, rsp);
-        auto task_end_time = std::chrono::steady_clock::now();
+        auto taskStartTime = std::chrono::steady_clock::now();
+        auto status = co_await access_->RosTestRpc(ctxPtr, req, rsp);
+        auto taskEndTime = std::chrono::steady_clock::now();
 
         if (status.OK()) {
-            if (task_end_time > task_start_time) {
-                perf_data.emplace_back(
-                    std::chrono::duration_cast<std::chrono::nanoseconds>(task_end_time - task_start_time).count());
+            if (taskEndTime > taskStartTime) {
+                perfData.emplace_back(
+                    std::chrono::duration_cast<std::chrono::nanoseconds>(taskEndTime - taskStartTime).count());
             } else {
-                perf_data.emplace_back(0);
+                perfData.emplace_back(0);
             }
         }
 
-        co_await co::Schedule(ibmw_executor);
+        co_await co::Schedule(ibmwExecutor);
     }
 
     co_return;

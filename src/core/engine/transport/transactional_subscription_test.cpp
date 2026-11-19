@@ -55,11 +55,11 @@ public:
 
 class ResidualCallbackDriver final : public TransportDriver, public RetainedLoanCapabilityV1 {
 public:
-    ResidualCallbackDriver(std::string name, bool on_message_result, bool attach_result, bool retained_result = true)
+    ResidualCallbackDriver(std::string name, bool onMessageResult, bool attachResult, bool retainedResult = true)
         : name_(std::move(name)),
-          on_message_result_(on_message_result),
-          attach_result_(attach_result),
-          retained_result_(retained_result)
+          on_message_result_(onMessageResult),
+          attach_result_(attachResult),
+          retained_result_(retainedResult)
     {}
 
     std::string_view Name() const noexcept override { return name_; }
@@ -175,11 +175,11 @@ struct CallbackBoundaryOrder final {
     uint32_t status = 99;
 };
 
-void RecordCallbackEnter(void* opaque, uint64_t registration_id) noexcept
+void RecordCallbackEnter(void* opaque, uint64_t registrationId) noexcept
 {
     auto& order = *static_cast<CallbackBoundaryOrder*>(opaque);
     order.enter_order = order.next++;
-    order.registration_id = registration_id;
+    order.registration_id = registrationId;
 }
 
 void RecordCallbackExit(void* opaque, uint32_t status) noexcept
@@ -253,15 +253,15 @@ TEST_F(TransactionalSubscription, AllDriverFailuresAllowSameKeyRetry)
     dispatcher.RegisterTransportDriver(&rejecting);
     dispatcher.Initialize();
 
-    int callback_calls = 0;
+    int callbackCalls = 0;
     MessageHandlerWrapper handler;
     handler.info.msg_type = "Frame";
     handler.info.topic_name = "camera";
     handler.info.pkg_path = "pkg";
     handler.info.module_name = "module";
-    handler.callback = [&callback_calls](MessageFrame&, std::function<void()>&& release,
-                                         const internal::CallbackInvocationEnvelopeV1*) {
-        ++callback_calls;
+    handler.callback = [&callbackCalls](MessageFrame&, std::function<void()>&& release,
+                                        const internal::CallbackInvocationEnvelopeV1*) {
+        ++callbackCalls;
         release();
     };
 
@@ -272,36 +272,36 @@ TEST_F(TransactionalSubscription, AllDriverFailuresAllowSameKeyRetry)
     ASSERT_NE(accepting.message_handler(), nullptr);
     EXPECT_EQ(accepting.message_handler()->info.msg_type, "Frame");
     EXPECT_EQ(accepting.message_handler()->info.topic_name, "camera");
-    const uint64_t failed_registration_id = accepting.message_handler()->callback_registration_id;
-    EXPECT_NE(failed_registration_id, 0U);
+    const uint64_t failedRegistrationId = accepting.message_handler()->callback_registration_id;
+    EXPECT_NE(failedRegistrationId, 0U);
     ASSERT_NE(rejecting.message_handler(), nullptr);
-    EXPECT_EQ(rejecting.message_handler()->callback_registration_id, failed_registration_id);
+    EXPECT_EQ(rejecting.message_handler()->callback_registration_id, failedRegistrationId);
 
     int releases = 0;
     accepting.TriggerMessage(releases);
-    EXPECT_EQ(callback_calls, 0);
+    EXPECT_EQ(callbackCalls, 0);
     EXPECT_EQ(releases, 1);
 
     accepting.set_on_message_result(true);
-    MessageHandlerWrapper retry_handler;
-    retry_handler.info.msg_type = "Frame";
-    retry_handler.info.topic_name = "camera";
-    retry_handler.info.pkg_path = "pkg";
-    retry_handler.info.module_name = "module";
-    retry_handler.callback = [&callback_calls](MessageFrame&, std::function<void()>&& release,
-                                               const internal::CallbackInvocationEnvelopeV1*) {
-        ++callback_calls;
+    MessageHandlerWrapper retryHandler;
+    retryHandler.info.msg_type = "Frame";
+    retryHandler.info.topic_name = "camera";
+    retryHandler.info.pkg_path = "pkg";
+    retryHandler.info.module_name = "module";
+    retryHandler.callback = [&callbackCalls](MessageFrame&, std::function<void()>&& release,
+                                             const internal::CallbackInvocationEnvelopeV1*) {
+        ++callbackCalls;
         release();
     };
-    EXPECT_TRUE(dispatcher.OnMessage(std::move(retry_handler)));
+    EXPECT_TRUE(dispatcher.OnMessage(std::move(retryHandler)));
     EXPECT_EQ(accepting.on_message_calls(), 2);
     EXPECT_EQ(rejecting.on_message_calls(), 2);
     EXPECT_EQ(catalog.GetMessageHandlerWrapperPtr("Frame", "camera", "pkg", "module"), accepting.message_handler());
-    EXPECT_GT(accepting.message_handler()->callback_registration_id, failed_registration_id);
+    EXPECT_GT(accepting.message_handler()->callback_registration_id, failedRegistrationId);
     EXPECT_EQ(rejecting.message_handler()->callback_registration_id,
               accepting.message_handler()->callback_registration_id);
     accepting.TriggerMessage(releases);
-    EXPECT_EQ(callback_calls, 1);
+    EXPECT_EQ(callbackCalls, 1);
     EXPECT_EQ(releases, 2);
 }
 
@@ -319,37 +319,37 @@ TEST_F(TransactionalSubscription, AccessOnMessageFailureDisablesResidualCallback
     dispatcher.RegisterTransportDriver(&rejecting);
     dispatcher.Initialize();
 
-    auto type_support = MakeTypeSupport();
-    int callback_calls = 0;
-    ibmw::transport::MessageCallback callback([&callback_calls](const ibmw_transport_context_base_t*, const void*,
-                                                                ibmw_function_base_t*) { ++callback_calls; });
+    auto typeSupport = MakeTypeSupport();
+    int callbackCalls = 0;
+    ibmw::transport::MessageCallback callback([&callbackCalls](const ibmw_transport_context_base_t*, const void*,
+                                                               ibmw_function_base_t*) { ++callbackCalls; });
     EXPECT_FALSE(dispatcher.OnMessage(MessageHandlerAccessInfoWrapper{.pkg_path = "pkg",
                                                                       .module_name = "module",
                                                                       .topic_name = "camera",
-                                                                      .msg_type_support = &type_support,
+                                                                      .msg_type_support = &typeSupport,
                                                                       .callback = callback.NativeHandle()}));
     EXPECT_EQ(catalog.GetMessageHandlerWrapperPtr("Frame", "camera", "pkg", "module"), nullptr);
     ASSERT_NE(accepting.message_handler(), nullptr);
     EXPECT_EQ(accepting.message_handler()->info.msg_type, "Frame");
-    const uint64_t failed_registration_id = accepting.message_handler()->callback_registration_id;
-    EXPECT_NE(failed_registration_id, 0U);
+    const uint64_t failedRegistrationId = accepting.message_handler()->callback_registration_id;
+    EXPECT_NE(failedRegistrationId, 0U);
     ASSERT_NE(rejecting.message_handler(), nullptr);
-    EXPECT_EQ(rejecting.message_handler()->callback_registration_id, failed_registration_id);
+    EXPECT_EQ(rejecting.message_handler()->callback_registration_id, failedRegistrationId);
 
     int releases = 0;
     accepting.TriggerMessage(releases);
-    EXPECT_EQ(callback_calls, 0);
+    EXPECT_EQ(callbackCalls, 0);
     EXPECT_EQ(releases, 1);
 
     accepting.set_on_message_result(true);
     EXPECT_TRUE(dispatcher.OnMessage(MessageHandlerAccessInfoWrapper{.pkg_path = "pkg",
                                                                      .module_name = "module",
                                                                      .topic_name = "camera",
-                                                                     .msg_type_support = &type_support,
+                                                                     .msg_type_support = &typeSupport,
                                                                      .callback = callback.NativeHandle()}));
     EXPECT_EQ(accepting.on_message_calls(), 2);
     EXPECT_EQ(rejecting.on_message_calls(), 2);
-    EXPECT_GT(accepting.message_handler()->callback_registration_id, failed_registration_id);
+    EXPECT_GT(accepting.message_handler()->callback_registration_id, failedRegistrationId);
     EXPECT_EQ(rejecting.message_handler()->callback_registration_id,
               accepting.message_handler()->callback_registration_id);
 }
@@ -368,27 +368,27 @@ TEST_F(TransactionalSubscription, AnySuccessfulOrdinaryDriverKeepsCallbackEnable
     dispatcher.RegisterTransportDriver(&accepting);
     dispatcher.Initialize();
 
-    int callback_calls = 0;
+    int callbackCalls = 0;
     MessageHandlerWrapper handler;
     handler.info.msg_type = "Frame";
     handler.info.topic_name = "camera";
     handler.info.pkg_path = "pkg";
     handler.info.module_name = "module";
-    constexpr uint64_t caller_supplied_registration_id = 741;
-    handler.callback_registration_id = caller_supplied_registration_id;
-    handler.callback = [&callback_calls](MessageFrame&, std::function<void()>&& release,
-                                         const internal::CallbackInvocationEnvelopeV1*) {
-        ++callback_calls;
+    constexpr uint64_t callerSuppliedRegistrationId = 741;
+    handler.callback_registration_id = callerSuppliedRegistrationId;
+    handler.callback = [&callbackCalls](MessageFrame&, std::function<void()>&& release,
+                                        const internal::CallbackInvocationEnvelopeV1*) {
+        ++callbackCalls;
         release();
     };
 
     EXPECT_TRUE(dispatcher.OnMessage(std::move(handler)));
     ASSERT_NE(rejecting.message_handler(), nullptr);
     ASSERT_NE(accepting.message_handler(), nullptr);
-    const uint64_t dispatcher_registration_id = accepting.message_handler()->callback_registration_id;
-    EXPECT_NE(dispatcher_registration_id, 0U);
-    EXPECT_NE(dispatcher_registration_id, caller_supplied_registration_id);
-    EXPECT_EQ(rejecting.message_handler()->callback_registration_id, dispatcher_registration_id);
+    const uint64_t dispatcherRegistrationId = accepting.message_handler()->callback_registration_id;
+    EXPECT_NE(dispatcherRegistrationId, 0U);
+    EXPECT_NE(dispatcherRegistrationId, callerSuppliedRegistrationId);
+    EXPECT_EQ(rejecting.message_handler()->callback_registration_id, dispatcherRegistrationId);
     EXPECT_NE(rejecting.message_handler(), accepting.message_handler());
     EXPECT_EQ(catalog.GetMessageHandlerWrapperPtr("Frame", "camera", "pkg", "module"), accepting.message_handler());
     MessageHandlerWrapper duplicate;
@@ -406,7 +406,7 @@ TEST_F(TransactionalSubscription, AnySuccessfulOrdinaryDriverKeepsCallbackEnable
     int releases = 0;
     rejecting.TriggerMessage(releases);
     accepting.TriggerMessage(releases);
-    EXPECT_EQ(callback_calls, 1);
+    EXPECT_EQ(callbackCalls, 1);
     EXPECT_EQ(releases, 2);
     dispatcher.Shutdown();
     EXPECT_TRUE(rejecting.shutdown_saw_valid_handler());
@@ -448,21 +448,21 @@ TEST_F(TransactionalSubscription, FailedLoanAttachDisablesEveryResidualCallback)
     dispatcher.RegisterTransportDriver(&second);
     dispatcher.Initialize();
 
-    auto type_support = MakeTypeSupport();
-    int callback_calls = 0;
-    ibmw::transport::LoanedMessageCallback callback([&callback_calls](const ibmw_transport_context_base_t*, const void*,
-                                                                      size_t,
-                                                                      ibmw_function_base_t*) { ++callback_calls; });
+    auto typeSupport = MakeTypeSupport();
+    int callbackCalls = 0;
+    ibmw::transport::LoanedMessageCallback callback([&callbackCalls](const ibmw_transport_context_base_t*, const void*,
+                                                                     size_t,
+                                                                     ibmw_function_base_t*) { ++callbackCalls; });
     EXPECT_FALSE(dispatcher.AttachLoaned(MessageHandlerAccessInfoWrapper{.pkg_path = "pkg",
                                                                          .module_name = "module",
                                                                          .topic_name = "camera",
-                                                                         .msg_type_support = &type_support,
+                                                                         .msg_type_support = &typeSupport,
                                                                          .callback = callback.NativeHandle()}));
 
     int releases = 0;
     first.TriggerLoaned(releases);
     second.TriggerLoaned(releases);
-    EXPECT_EQ(callback_calls, 0);
+    EXPECT_EQ(callbackCalls, 0);
     EXPECT_EQ(releases, 2);
 }
 
@@ -478,22 +478,22 @@ TEST_F(TransactionalSubscription, LoanedFirstSuccessDisablesOnlyFailedDriverGate
     dispatcher.RegisterTransportDriver(&second);
     dispatcher.Initialize();
 
-    auto type_support = MakeTypeSupport();
-    int callback_calls = 0;
-    ibmw::transport::LoanedMessageCallback callback([&callback_calls](const ibmw_transport_context_base_t*, const void*,
-                                                                      size_t,
-                                                                      ibmw_function_base_t*) { ++callback_calls; });
+    auto typeSupport = MakeTypeSupport();
+    int callbackCalls = 0;
+    ibmw::transport::LoanedMessageCallback callback([&callbackCalls](const ibmw_transport_context_base_t*, const void*,
+                                                                     size_t,
+                                                                     ibmw_function_base_t*) { ++callbackCalls; });
     EXPECT_TRUE(dispatcher.AttachLoaned(MessageHandlerAccessInfoWrapper{.pkg_path = "pkg",
                                                                         .module_name = "module",
                                                                         .topic_name = "camera",
-                                                                        .msg_type_support = &type_support,
+                                                                        .msg_type_support = &typeSupport,
                                                                         .callback = callback.NativeHandle()}));
 
     int releases = 0;
     first.TriggerLoaned(releases);
-    EXPECT_EQ(callback_calls, 0);
+    EXPECT_EQ(callbackCalls, 0);
     second.TriggerLoaned(releases);
-    EXPECT_EQ(callback_calls, 1);
+    EXPECT_EQ(callbackCalls, 1);
     EXPECT_EQ(releases, 2);
 }
 
@@ -507,23 +507,23 @@ TEST_F(TransactionalSubscription, MetricsOffLoanedCallbackCanConsumeReleaseExact
     dispatcher.RegisterTransportDriver(&driver);
     dispatcher.Initialize();
 
-    auto type_support = MakeTypeSupport();
-    int callback_calls = 0;
-    ibmw::transport::LoanedMessageCallback callback([&callback_calls](const ibmw_transport_context_base_t*, const void*,
-                                                                      size_t, ibmw_function_base_t* release_handle) {
-        ++callback_calls;
-        ibmw::transport::SubscriberReleaseCallback release(release_handle);
+    auto typeSupport = MakeTypeSupport();
+    int callbackCalls = 0;
+    ibmw::transport::LoanedMessageCallback callback([&callbackCalls](const ibmw_transport_context_base_t*, const void*,
+                                                                     size_t, ibmw_function_base_t* releaseHandle) {
+        ++callbackCalls;
+        ibmw::transport::SubscriberReleaseCallback release(releaseHandle);
         release();
     });
     ASSERT_TRUE(dispatcher.AttachLoaned(MessageHandlerAccessInfoWrapper{.pkg_path = "pkg",
                                                                         .module_name = "module",
                                                                         .topic_name = "camera",
-                                                                        .msg_type_support = &type_support,
+                                                                        .msg_type_support = &typeSupport,
                                                                         .callback = callback.NativeHandle()}));
 
     int releases = 0;
     driver.TriggerLoaned(releases);
-    EXPECT_EQ(callback_calls, 1);
+    EXPECT_EQ(callbackCalls, 1);
     EXPECT_EQ(releases, 1);
 }
 
@@ -546,21 +546,21 @@ TEST_F(TransactionalSubscription, FrozenMetricsRegistrationStillProbesUntilDrive
     dispatcher.RegisterTransportDriver(&second);
     dispatcher.Initialize();
 
-    auto type_support = MakeTypeSupport();
-    int callback_calls = 0;
-    ibmw::transport::LoanedMessageCallback callback([&callback_calls](const ibmw_transport_context_base_t*, const void*,
-                                                                      size_t,
-                                                                      ibmw_function_base_t*) { ++callback_calls; });
+    auto typeSupport = MakeTypeSupport();
+    int callbackCalls = 0;
+    ibmw::transport::LoanedMessageCallback callback([&callbackCalls](const ibmw_transport_context_base_t*, const void*,
+                                                                     size_t,
+                                                                     ibmw_function_base_t*) { ++callbackCalls; });
     EXPECT_TRUE(dispatcher.AttachLoaned(MessageHandlerAccessInfoWrapper{.pkg_path = "pkg",
                                                                         .module_name = "module",
                                                                         .topic_name = "camera",
-                                                                        .msg_type_support = &type_support,
+                                                                        .msg_type_support = &typeSupport,
                                                                         .callback = callback.NativeHandle()}));
 
     int releases = 0;
     first.TriggerLoaned(releases);
     second.TriggerLoaned(releases);
-    EXPECT_EQ(callback_calls, 1);
+    EXPECT_EQ(callbackCalls, 1);
     EXPECT_EQ(releases, 2);
 }
 #endif
@@ -579,24 +579,24 @@ TEST_F(TransactionalSubscription, RetainedFirstSuccessDisablesRejectedDriverGate
         &second, TransportDriverCapabilitiesV1{.retained_loan_v1 = static_cast<RetainedLoanCapabilityV1*>(&second)});
     dispatcher.Initialize();
 
-    auto type_support = MakeTypeSupport();
-    int callback_calls = 0;
-    ibmw::transport::LoanedMessageCallback callback([&callback_calls](const ibmw_transport_context_base_t*, const void*,
-                                                                      size_t,
-                                                                      ibmw_function_base_t*) { ++callback_calls; });
+    auto typeSupport = MakeTypeSupport();
+    int callbackCalls = 0;
+    ibmw::transport::LoanedMessageCallback callback([&callbackCalls](const ibmw_transport_context_base_t*, const void*,
+                                                                     size_t,
+                                                                     ibmw_function_base_t*) { ++callbackCalls; });
     auto handle = dispatcher.AttachLoanedRetained(MessageHandlerAccessInfoWrapper{.pkg_path = "pkg",
                                                                                   .module_name = "module",
                                                                                   .topic_name = "camera",
-                                                                                  .msg_type_support = &type_support,
+                                                                                  .msg_type_support = &typeSupport,
                                                                                   .callback = callback.NativeHandle()},
                                                   RetainedLoanOptions{1});
     ASSERT_NE(handle, nullptr);
 
     int releases = 0;
     first.TriggerLoaned(releases);
-    EXPECT_EQ(callback_calls, 0);
+    EXPECT_EQ(callbackCalls, 0);
     second.TriggerLoaned(releases);
-    EXPECT_EQ(callback_calls, 1);
+    EXPECT_EQ(callbackCalls, 1);
     EXPECT_EQ(releases, 2);
 }
 
@@ -611,30 +611,30 @@ TEST_F(TransactionalSubscription, RetainedStopAndCloseDisableResidualCallback)
         &driver, TransportDriverCapabilitiesV1{.retained_loan_v1 = static_cast<RetainedLoanCapabilityV1*>(&driver)});
     dispatcher.Initialize();
 
-    auto type_support = MakeTypeSupport();
-    int callback_calls = 0;
-    ibmw::transport::LoanedMessageCallback callback([&callback_calls](const ibmw_transport_context_base_t*, const void*,
-                                                                      size_t,
-                                                                      ibmw_function_base_t*) { ++callback_calls; });
+    auto typeSupport = MakeTypeSupport();
+    int callbackCalls = 0;
+    ibmw::transport::LoanedMessageCallback callback([&callbackCalls](const ibmw_transport_context_base_t*, const void*,
+                                                                     size_t,
+                                                                     ibmw_function_base_t*) { ++callbackCalls; });
     auto handle = dispatcher.AttachLoanedRetained(MessageHandlerAccessInfoWrapper{.pkg_path = "pkg",
                                                                                   .module_name = "module",
                                                                                   .topic_name = "camera",
-                                                                                  .msg_type_support = &type_support,
+                                                                                  .msg_type_support = &typeSupport,
                                                                                   .callback = callback.NativeHandle()},
                                                   RetainedLoanOptions{1});
     ASSERT_NE(handle, nullptr);
 
     int releases = 0;
     driver.TriggerLoaned(releases);
-    EXPECT_EQ(callback_calls, 1);
+    EXPECT_EQ(callbackCalls, 1);
     handle->Stop();
     EXPECT_EQ(driver.subscription()->stop_calls, 1);
     driver.TriggerLoaned(releases);
-    EXPECT_EQ(callback_calls, 1);
+    EXPECT_EQ(callbackCalls, 1);
     EXPECT_TRUE(handle->Close(std::chrono::milliseconds(1)));
     EXPECT_EQ(driver.subscription()->close_calls, 1);
     driver.TriggerLoaned(releases);
-    EXPECT_EQ(callback_calls, 1);
+    EXPECT_EQ(callbackCalls, 1);
     EXPECT_EQ(releases, 3);
 }
 
@@ -649,28 +649,27 @@ TEST_F(TransactionalSubscription, RetainedCallbackCanStopItsOwnHandle)
         &driver, TransportDriverCapabilitiesV1{.retained_loan_v1 = static_cast<RetainedLoanCapabilityV1*>(&driver)});
     dispatcher.Initialize();
 
-    auto type_support = MakeTypeSupport();
-    LoanedSubscriptionHandle* handle_ptr = nullptr;
-    int callback_calls = 0;
-    ibmw::transport::LoanedMessageCallback callback([&callback_calls, &handle_ptr](const ibmw_transport_context_base_t*,
-                                                                                   const void*, size_t,
-                                                                                   ibmw_function_base_t*) {
-        ++callback_calls;
-        ASSERT_NE(handle_ptr, nullptr);
-        handle_ptr->Stop();
-    });
+    auto typeSupport = MakeTypeSupport();
+    LoanedSubscriptionHandle* handlePtr = nullptr;
+    int callbackCalls = 0;
+    ibmw::transport::LoanedMessageCallback callback(
+        [&callbackCalls, &handlePtr](const ibmw_transport_context_base_t*, const void*, size_t, ibmw_function_base_t*) {
+            ++callbackCalls;
+            ASSERT_NE(handlePtr, nullptr);
+            handlePtr->Stop();
+        });
     auto handle = dispatcher.AttachLoanedRetained(MessageHandlerAccessInfoWrapper{.pkg_path = "pkg",
                                                                                   .module_name = "module",
                                                                                   .topic_name = "camera",
-                                                                                  .msg_type_support = &type_support,
+                                                                                  .msg_type_support = &typeSupport,
                                                                                   .callback = callback.NativeHandle()},
                                                   RetainedLoanOptions{1});
     ASSERT_NE(handle, nullptr);
-    handle_ptr = handle.get();
+    handlePtr = handle.get();
 
     int releases = 0;
     driver.TriggerLoaned(releases);
-    EXPECT_EQ(callback_calls, 1);
+    EXPECT_EQ(callbackCalls, 1);
     EXPECT_EQ(driver.subscription()->stop_calls, 1);
     EXPECT_EQ(releases, 1);
 }
@@ -690,21 +689,21 @@ TEST_F(TransactionalSubscription, RetainedStopReturnsWhileCallbackIsBlocked)
     std::mutex mutex;
     std::condition_variable state;
     bool entered = false;
-    bool release_callback = false;
-    int callback_calls = 0;
-    auto type_support = MakeTypeSupport();
+    bool releaseCallback = false;
+    int callbackCalls = 0;
+    auto typeSupport = MakeTypeSupport();
     ibmw::transport::LoanedMessageCallback callback(
         [&](const ibmw_transport_context_base_t*, const void*, size_t, ibmw_function_base_t*) {
-            ++callback_calls;
+            ++callbackCalls;
             std::unique_lock lock(mutex);
             entered = true;
             state.notify_all();
-            state.wait(lock, [&] { return release_callback; });
+            state.wait(lock, [&] { return releaseCallback; });
         });
     auto handle = dispatcher.AttachLoanedRetained(MessageHandlerAccessInfoWrapper{.pkg_path = "pkg",
                                                                                   .module_name = "module",
                                                                                   .topic_name = "camera",
-                                                                                  .msg_type_support = &type_support,
+                                                                                  .msg_type_support = &typeSupport,
                                                                                   .callback = callback.NativeHandle()},
                                                   RetainedLoanOptions{1});
     ASSERT_NE(handle, nullptr);
@@ -719,16 +718,16 @@ TEST_F(TransactionalSubscription, RetainedStopReturnsWhileCallbackIsBlocked)
     EXPECT_EQ(stopped.wait_for(200ms), std::future_status::timeout);
     {
         std::lock_guard lock(mutex);
-        release_callback = true;
+        releaseCallback = true;
     }
     state.notify_all();
     EXPECT_EQ(stopped.wait_for(200ms), std::future_status::ready);
     stopped.get();
     invoking.join();
     EXPECT_EQ(driver.subscription()->stop_calls, 1);
-    EXPECT_EQ(callback_calls, 1);
+    EXPECT_EQ(callbackCalls, 1);
     driver.TriggerLoaned(releases);
-    EXPECT_EQ(callback_calls, 1);
+    EXPECT_EQ(callbackCalls, 1);
     EXPECT_EQ(releases, 2);
 }
 
@@ -747,19 +746,19 @@ TEST_F(TransactionalSubscription, RetainedCloseUsesInnerTimeoutBudget)
     std::mutex mutex;
     std::condition_variable state;
     bool entered = false;
-    bool release_callback = false;
-    auto type_support = MakeTypeSupport();
+    bool releaseCallback = false;
+    auto typeSupport = MakeTypeSupport();
     ibmw::transport::LoanedMessageCallback callback(
         [&](const ibmw_transport_context_base_t*, const void*, size_t, ibmw_function_base_t*) {
             std::unique_lock lock(mutex);
             entered = true;
             state.notify_all();
-            state.wait(lock, [&] { return release_callback; });
+            state.wait(lock, [&] { return releaseCallback; });
         });
     auto handle = dispatcher.AttachLoanedRetained(MessageHandlerAccessInfoWrapper{.pkg_path = "pkg",
                                                                                   .module_name = "module",
                                                                                   .topic_name = "camera",
-                                                                                  .msg_type_support = &type_support,
+                                                                                  .msg_type_support = &typeSupport,
                                                                                   .callback = callback.NativeHandle()},
                                                   RetainedLoanOptions{1});
     ASSERT_NE(handle, nullptr);
@@ -779,7 +778,7 @@ TEST_F(TransactionalSubscription, RetainedCloseUsesInnerTimeoutBudget)
     const auto status = closed.wait_for(250ms);
     {
         std::lock_guard lock(mutex);
-        release_callback = true;
+        releaseCallback = true;
     }
     state.notify_all();
     invoking.join();

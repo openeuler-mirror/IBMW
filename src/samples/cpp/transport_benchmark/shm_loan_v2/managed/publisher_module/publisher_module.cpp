@@ -40,8 +40,8 @@ bool PublisherModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
 
-    auto cfg_path = core_.GetConfigurator().GetConfigFilePath();
-    opts_ = LoadBenchOptions(cfg_path);
+    auto cfgPath = core_.GetConfigurator().GetConfigFilePath();
+    opts_ = LoadBenchOptions(cfgPath);
     if (PayloadSizeLabel(opts_.payload_bytes) == nullptr) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
                "PublisherModule: payload_bytes={} not in supported bench "
@@ -97,13 +97,13 @@ void PublisherModule::PublishLoop()
 {
     using clock = std::chrono::steady_clock;
 
-    const auto period_ns =
+    const auto periodNs =
         std::chrono::nanoseconds(static_cast<int64_t>(1'000'000'000ULL / std::max<uint32_t>(opts_.hz, 1)));
     const auto deadline = clock::now() + std::chrono::seconds(opts_.duration_sec);
 
     uint32_t seq = 0;
-    uint64_t loan_failed = 0;
-    auto next_tick = clock::now();
+    uint64_t loanFailed = 0;
+    auto nextTick = clock::now();
 
 #define IBMW_SHM_LOAN_V2_LOOP_STATIC_TYPE(LBL, N, ALIAS) \
     static const std::string msg_type_##N = MakeDdsMsgType<ALIAS>();
@@ -115,7 +115,7 @@ void PublisherModule::PublishLoop()
     if (opts_.payload_bytes == (N)) {                                                            \
         auto sample = ibmw::transport::LoanedSample<ALIAS>::Borrow(sender_##N##_, msg_type_##N); \
         if (!sample.is_valid()) {                                                                \
-            ++loan_failed;                                                                       \
+            ++loanFailed;                                                                        \
         } else {                                                                                 \
             FillBenchPlainPayload(*sample, seq);                                                 \
             ibmw::transport::LoanedSample<ALIAS>::Publish(sender_##N##_, std::move(sample));     \
@@ -128,17 +128,17 @@ void PublisherModule::PublishLoop()
 #undef IBMW_SHM_LOAN_V2_LOOP_DISPATCH
         ++seq;
 
-        next_tick += period_ns;
+        nextTick += periodNs;
         auto now = clock::now();
-        if (next_tick > now) {
-            std::this_thread::sleep_until(next_tick);
+        if (nextTick > now) {
+            std::this_thread::sleep_until(nextTick);
         } else {
-            next_tick = now;
+            nextTick = now;
         }
     }
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo, "PublisherModule done: total_seq={} loan_failed={}",
-           seq, loan_failed);
+           seq, loanFailed);
 }
 
 } // namespace ibmw::samples::transport_benchmark::shm_loan_v2

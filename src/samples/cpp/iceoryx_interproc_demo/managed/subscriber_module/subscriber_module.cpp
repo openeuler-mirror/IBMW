@@ -36,11 +36,11 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
             // Re-derive the expected pattern from the first byte so the
             // subscriber can verify integrity end-to-end across the iox SHM
             // hop without sharing state with the publisher process.
-            uint8_t first_byte = size > 0 ? msg->data()[0] : 0;
-            bool integrity_ok = true;
+            uint8_t firstByte = size > 0 ? msg->data()[0] : 0;
+            bool integrityOk = true;
             for (size_t i = 0; i < size; ++i) {
-                if (msg->data()[i] != static_cast<uint8_t>(first_byte + (i & 0xFF))) {
-                    integrity_ok = false;
+                if (msg->data()[i] != static_cast<uint8_t>(firstByte + (i & 0xFF))) {
+                    integrityOk = false;
                     break;
                 }
             }
@@ -49,7 +49,7 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
                    "[SUB] Received compressed_image format='{}' frame_id='{}' "
                    "seq={} payload_size={} bytes integrity={}",
                    msg->format(), msg->header().frame_id(), msg->header().sequence_num(), size,
-                   integrity_ok ? "OK" : "MISMATCH");
+                   integrityOk ? "OK" : "MISMATCH");
         });
 
     if (!ret) {

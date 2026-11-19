@@ -57,7 +57,7 @@ public:
     TimeManipulatorExecutor() = default;
     ~TimeManipulatorExecutor() override = default;
 
-    void Initialize(std::string_view name, YAML::Node options_node) override;
+    void Initialize(std::string_view name, YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
 
@@ -76,7 +76,7 @@ public:
     State GetState() const { return state_.load(); }
 
     void RegisterGetExecutorFunc(
-        const std::function<ibmw::executor::ExecutorHandle(std::string_view)>& get_executor_func);
+        const std::function<ibmw::executor::ExecutorHandle(std::string_view)>& getExecutorFunc);
 
     // Ratios are applied in whole steps: N (fast) or 1/N (slow), N rounded to
     // the nearest integer; 0 or negative pauses. Returns false, leaving the
@@ -85,8 +85,7 @@ public:
     double GetTimeRatio() const;
 
 private:
-    void TimerLoop(std::chrono::system_clock::time_point start_sys_tp,
-                   std::chrono::steady_clock::time_point start_std_tp);
+    void TimerLoop(std::chrono::system_clock::time_point startSysTp, std::chrono::steady_clock::time_point startStdTp);
 
     struct TaskWithTimestamp {
         uint64_t tick_count; // Tick count since start_time
@@ -105,8 +104,8 @@ private:
 
         TaskList Tick()
         {
-            TaskList task_list;
-            task_list.swap(wheel[current_pos]);
+            TaskList taskList;
+            taskList.swap(wheel[current_pos]);
 
             ++current_pos;
             if (current_pos == wheel.size()) [[unlikely]] {
@@ -114,7 +113,7 @@ private:
                 borrow_func();
             }
 
-            return task_list;
+            return taskList;
         }
     };
 

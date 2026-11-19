@@ -86,32 +86,32 @@ TEST(RuntimeV2Abi, ModuleSetupFailsOnIncompatibleCoreWithoutAborting)
 
 TEST(RuntimeV2Abi, RejectsV1BeforeCallingTransportAccessor)
 {
-    auto* transport_access_calls =
+    auto* transportAccessCalls =
         static_cast<int*>(mmap(nullptr, sizeof(int), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0));
-    ASSERT_NE(transport_access_calls, MAP_FAILED);
-    *transport_access_calls = 0;
+    ASSERT_NE(transportAccessCalls, MAP_FAILED);
+    *transportAccessCalls = 0;
 
     ibmw_core_base_t base{};
     base.abi_version = 1;
-    base.ctx = transport_access_calls;
+    base.ctx = transportAccessCalls;
     base.transport_handle = [](void* ctx) -> const ibmw_transport_handle_base_t* {
         ++*static_cast<int*>(ctx);
         return nullptr;
     };
 
     ExpectRuntimeRejected(&base, "ABI version mismatch");
-    EXPECT_EQ(*transport_access_calls, 0);
-    EXPECT_EQ(munmap(transport_access_calls, sizeof(int)), 0);
+    EXPECT_EQ(*transportAccessCalls, 0);
+    EXPECT_EQ(munmap(transportAccessCalls, sizeof(int)), 0);
 }
 
 TEST(RuntimeV2Abi, RejectsMalformedCurrentVersionBeforeAnyAccessorCall)
 {
     constexpr size_t kAccessorCount = 7;
-    auto* accessor_calls = static_cast<int*>(
+    auto* accessorCalls = static_cast<int*>(
         mmap(nullptr, sizeof(int) * kAccessorCount, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0));
-    ASSERT_NE(accessor_calls, MAP_FAILED);
+    ASSERT_NE(accessorCalls, MAP_FAILED);
     for (size_t i = 0; i < kAccessorCount; ++i) {
-        accessor_calls[i] = 0;
+        accessorCalls[i] = 0;
     }
 
     ibmw_core_base_t base{};
@@ -143,13 +143,13 @@ TEST(RuntimeV2Abi, RejectsMalformedCurrentVersionBeforeAnyAccessorCall)
         return nullptr;
     };
     base.parameter_handle = nullptr;
-    base.ctx = accessor_calls;
+    base.ctx = accessorCalls;
 
     ExpectRuntimeRejected(&base, "Malformed current-version core ABI");
     for (size_t i = 0; i < kAccessorCount; ++i) {
-        EXPECT_EQ(accessor_calls[i], 0);
+        EXPECT_EQ(accessorCalls[i], 0);
     }
-    EXPECT_EQ(munmap(accessor_calls, sizeof(int) * kAccessorCount), 0);
+    EXPECT_EQ(munmap(accessorCalls, sizeof(int) * kAccessorCount), 0);
 }
 
 TEST(RuntimeV2Abi, RejectsNullReturnedSubHandleAfterValidFunctionTable)
@@ -217,7 +217,7 @@ const Table* FullTable()
 
 TEST(RuntimeV3Abi, RejectsUndersizedSubHandleTable)
 {
-    static const ibmw_logger_base_t short_logger = [] {
+    static const ibmw_logger_base_t shortLogger = [] {
         ibmw_logger_base_t t{};
         t.struct_size = sizeof(ibmw_logger_base_t) - sizeof(void*);
         return t;
@@ -228,7 +228,7 @@ TEST(RuntimeV3Abi, RejectsUndersizedSubHandleTable)
     base.info = [](void*) { return ibmw_module_info_t{}; };
     base.configurator = [](void*) { return FullTable<ibmw_configurator_base_t>(); };
     base.executor_bus = [](void*) { return FullTable<ibmw_executor_bus_base_t>(); };
-    base.logger = [](void*) { return &short_logger; };
+    base.logger = [](void*) { return &shortLogger; };
     base.memory_handle = [](void*) { return FullTable<ibmw_allocator_base_t>(); };
     base.service_handle = [](void*) { return FullTable<ibmw_service_handle_base_t>(); };
     base.transport_handle = [](void*) { return FullTable<ibmw_transport_handle_base_t>(); };
@@ -267,15 +267,13 @@ TEST(TransportV3Abi, UndersizedSenderOrReceiverIsNotReturned)
 {
     static ibmw_transport_sender_base_t sender = UsableSender();
     static ibmw_transport_receiver_base_t receiver = UsableReceiver();
-    ibmw_transport_handle_base_t transport_base{};
-    transport_base.struct_size = sizeof(transport_base);
-    transport_base.get_sender = [](void*, ibmw_string_view_t) -> const ibmw_transport_sender_base_t* {
-        return &sender;
-    };
-    transport_base.get_receiver = [](void*, ibmw_string_view_t) -> const ibmw_transport_receiver_base_t* {
+    ibmw_transport_handle_base_t transportBase{};
+    transportBase.struct_size = sizeof(transportBase);
+    transportBase.get_sender = [](void*, ibmw_string_view_t) -> const ibmw_transport_sender_base_t* { return &sender; };
+    transportBase.get_receiver = [](void*, ibmw_string_view_t) -> const ibmw_transport_receiver_base_t* {
         return &receiver;
     };
-    TransportRef transport(&transport_base);
+    TransportRef transport(&transportBase);
 
     sender.struct_size = sizeof(sender) - 1;
     receiver.struct_size = 0;
@@ -294,40 +292,38 @@ TEST(TransportV3Abi, SenderOrReceiverMissingRequiredEntryIsNotReturned)
 {
     static ibmw_transport_sender_base_t sender{};
     static ibmw_transport_receiver_base_t receiver{};
-    ibmw_transport_handle_base_t transport_base{};
-    transport_base.struct_size = sizeof(transport_base);
-    transport_base.get_sender = [](void*, ibmw_string_view_t) -> const ibmw_transport_sender_base_t* {
-        return &sender;
-    };
-    transport_base.get_receiver = [](void*, ibmw_string_view_t) -> const ibmw_transport_receiver_base_t* {
+    ibmw_transport_handle_base_t transportBase{};
+    transportBase.struct_size = sizeof(transportBase);
+    transportBase.get_sender = [](void*, ibmw_string_view_t) -> const ibmw_transport_sender_base_t* { return &sender; };
+    transportBase.get_receiver = [](void*, ibmw_string_view_t) -> const ibmw_transport_receiver_base_t* {
         return &receiver;
     };
-    TransportRef transport(&transport_base);
+    TransportRef transport(&transportBase);
 
-    const auto sender_without = [&](auto clear) {
+    const auto senderWithout = [&](auto clear) {
         sender = UsableSender();
         clear(sender);
         return static_cast<bool>(transport.GetPublisher("topic"));
     };
-    EXPECT_TRUE(sender_without([](auto&) {}));
-    EXPECT_FALSE(sender_without([](auto& t) { t.register_send_type = nullptr; }));
-    EXPECT_FALSE(sender_without([](auto& t) { t.send = nullptr; }));
-    EXPECT_FALSE(sender_without([](auto& t) { t.get_topic = nullptr; }));
-    EXPECT_FALSE(sender_without([](auto& t) { t.merge_subscribe_context_to_publish_context = nullptr; }));
-    EXPECT_FALSE(sender_without([](auto& t) { t.loan = nullptr; }));
-    EXPECT_FALSE(sender_without([](auto& t) { t.publish_loaned = nullptr; }));
-    EXPECT_FALSE(sender_without([](auto& t) { t.release_loaned = nullptr; }));
+    EXPECT_TRUE(senderWithout([](auto&) {}));
+    EXPECT_FALSE(senderWithout([](auto& t) { t.register_send_type = nullptr; }));
+    EXPECT_FALSE(senderWithout([](auto& t) { t.send = nullptr; }));
+    EXPECT_FALSE(senderWithout([](auto& t) { t.get_topic = nullptr; }));
+    EXPECT_FALSE(senderWithout([](auto& t) { t.merge_subscribe_context_to_publish_context = nullptr; }));
+    EXPECT_FALSE(senderWithout([](auto& t) { t.loan = nullptr; }));
+    EXPECT_FALSE(senderWithout([](auto& t) { t.publish_loaned = nullptr; }));
+    EXPECT_FALSE(senderWithout([](auto& t) { t.release_loaned = nullptr; }));
 
-    const auto receiver_without = [&](auto clear) {
+    const auto receiverWithout = [&](auto clear) {
         receiver = UsableReceiver();
         clear(receiver);
         return static_cast<bool>(transport.GetSubscriber("topic"));
     };
-    EXPECT_TRUE(receiver_without([](auto&) {}));
-    EXPECT_FALSE(receiver_without([](auto& t) { t.on_message = nullptr; }));
-    EXPECT_FALSE(receiver_without([](auto& t) { t.get_topic = nullptr; }));
+    EXPECT_TRUE(receiverWithout([](auto&) {}));
+    EXPECT_FALSE(receiverWithout([](auto& t) { t.on_message = nullptr; }));
+    EXPECT_FALSE(receiverWithout([](auto& t) { t.get_topic = nullptr; }));
     // Optional entries stay optional.
-    EXPECT_TRUE(receiver_without([](auto& t) { t.attach_loaned = nullptr; }));
+    EXPECT_TRUE(receiverWithout([](auto& t) { t.attach_loaned = nullptr; }));
 }
 
 ReceivedLoan MakeLoan(int& releases)
@@ -367,10 +363,10 @@ struct FakeSubscription {
     FakeSubscription()
     {
         base.stop = [](void* ctx) { ++static_cast<FakeSubscription*>(ctx)->stops; };
-        base.close = [](void* ctx, uint64_t timeout_ms) {
+        base.close = [](void* ctx, uint64_t timeoutMs) {
             auto* self = static_cast<FakeSubscription*>(ctx);
             ++self->closes;
-            self->timeout_ms = timeout_ms;
+            self->timeout_ms = timeoutMs;
             return self->close_result;
         };
         base.destroy = [](void* ctx) { ++static_cast<FakeSubscription*>(ctx)->destroys; };
@@ -429,12 +425,12 @@ TEST(LoanedSubscription, MoveCloseStopAndResetForwardToCHandle)
 
 TEST(TransportV2MalformedProvider, MissingNewFunctionPointersFailClosed)
 {
-    ibmw_transport_sender_base_t sender_base{};
-    SenderRef sender(&sender_base);
+    ibmw_transport_sender_base_t senderBase{};
+    SenderRef sender(&senderBase);
     EXPECT_FALSE(sender.RegisterLoanedPodTopic("Pod", sizeof(uint32_t), alignof(uint32_t)));
 
-    ibmw_transport_receiver_base_t receiver_base{};
-    ReceiverRef receiver(&receiver_base);
+    ibmw_transport_receiver_base_t receiverBase{};
+    ReceiverRef receiver(&receiverBase);
     LoanedSubscription subscription;
     LoanedMessageCallback callback(
         [](const ibmw_transport_context_base_t*, const void*, size_t, ibmw_function_base_t*) {});
@@ -443,8 +439,8 @@ TEST(TransportV2MalformedProvider, MissingNewFunctionPointersFailClosed)
 
 TEST(TransportV2MalformedProvider, MissingSenderAndReceiverAccessorsFailClosed)
 {
-    ibmw_transport_handle_base_t transport_base{};
-    TransportRef transport(&transport_base);
+    ibmw_transport_handle_base_t transportBase{};
+    TransportRef transport(&transportBase);
     EXPECT_FALSE(transport.GetPublisher("topic"));
     EXPECT_FALSE(transport.GetSubscriber("topic"));
 }
@@ -452,20 +448,20 @@ TEST(TransportV2MalformedProvider, MissingSenderAndReceiverAccessorsFailClosed)
 TEST(TransportV2MalformedProvider, MalformedSubscriptionVtableFailsClosed)
 {
     int destroys = 0;
-    ibmw_loaned_subscription_base_t subscription_base{};
-    subscription_base.ctx = &destroys;
-    subscription_base.stop = [](void*) {};
-    subscription_base.close = [](void*, uint64_t) { return true; };
-    subscription_base.destroy = [](void* ctx) { ++*static_cast<int*>(ctx); };
+    ibmw_loaned_subscription_base_t subscriptionBase{};
+    subscriptionBase.ctx = &destroys;
+    subscriptionBase.stop = [](void*) {};
+    subscriptionBase.close = [](void*, uint64_t) { return true; };
+    subscriptionBase.destroy = [](void* ctx) { ++*static_cast<int*>(ctx); };
 
-    ibmw_transport_receiver_base_t receiver_base{};
-    receiver_base.ctx = &subscription_base;
-    receiver_base.attach_loaned_retained = [](void* ctx, const ibmw_type_support_base_t*, ibmw_function_base_t*,
-                                              ibmw_retained_loan_options_t, ibmw_loaned_subscription_base_t** out) {
+    ibmw_transport_receiver_base_t receiverBase{};
+    receiverBase.ctx = &subscriptionBase;
+    receiverBase.attach_loaned_retained = [](void* ctx, const ibmw_type_support_base_t*, ibmw_function_base_t*,
+                                             ibmw_retained_loan_options_t, ibmw_loaned_subscription_base_t** out) {
         *out = static_cast<ibmw_loaned_subscription_base_t*>(ctx);
         return true;
     };
-    ReceiverRef receiver(&receiver_base);
+    ReceiverRef receiver(&receiverBase);
 
     const auto attach = [&] {
         LoanedSubscription subscription;
@@ -476,15 +472,15 @@ TEST(TransportV2MalformedProvider, MalformedSubscriptionVtableFailsClosed)
         EXPECT_FALSE(subscription);
     };
 
-    subscription_base.stop = nullptr;
+    subscriptionBase.stop = nullptr;
     attach();
     EXPECT_EQ(destroys, 1);
-    subscription_base.stop = [](void*) {};
-    subscription_base.close = nullptr;
+    subscriptionBase.stop = [](void*) {};
+    subscriptionBase.close = nullptr;
     attach();
     EXPECT_EQ(destroys, 2);
-    subscription_base.close = [](void*, uint64_t) { return true; };
-    subscription_base.destroy = nullptr;
+    subscriptionBase.close = [](void*, uint64_t) { return true; };
+    subscriptionBase.destroy = nullptr;
     attach();
     EXPECT_EQ(destroys, 2);
 }
@@ -492,19 +488,19 @@ TEST(TransportV2MalformedProvider, MalformedSubscriptionVtableFailsClosed)
 TEST(TransportV2MalformedProvider, FalseAttachWithNativeSubscriptionDestroysExactlyOnce)
 {
     int destroys = 0;
-    ibmw_loaned_subscription_base_t subscription_base{};
-    subscription_base.ctx = &destroys;
-    subscription_base.destroy = [](void* ctx) { ++*static_cast<int*>(ctx); };
+    ibmw_loaned_subscription_base_t subscriptionBase{};
+    subscriptionBase.ctx = &destroys;
+    subscriptionBase.destroy = [](void* ctx) { ++*static_cast<int*>(ctx); };
 
-    ibmw_transport_receiver_base_t receiver_base{};
-    receiver_base.ctx = &subscription_base;
-    receiver_base.attach_loaned_retained = [](void* ctx, const ibmw_type_support_base_t*, ibmw_function_base_t*,
-                                              ibmw_retained_loan_options_t, ibmw_loaned_subscription_base_t** out) {
+    ibmw_transport_receiver_base_t receiverBase{};
+    receiverBase.ctx = &subscriptionBase;
+    receiverBase.attach_loaned_retained = [](void* ctx, const ibmw_type_support_base_t*, ibmw_function_base_t*,
+                                             ibmw_retained_loan_options_t, ibmw_loaned_subscription_base_t** out) {
         *out = static_cast<ibmw_loaned_subscription_base_t*>(ctx);
         return false;
     };
 
-    ReceiverRef receiver(&receiver_base);
+    ReceiverRef receiver(&receiverBase);
     LoanedSubscription subscription;
     LoanedMessageCallback callback(
         [](const ibmw_transport_context_base_t*, const void*, size_t, ibmw_function_base_t*) {});
@@ -523,12 +519,12 @@ TEST(LoanedSubscriber, AttachLeaseBytesTransfersReleaseOwnership)
     ReceiverRef receiver(&fake.base);
     LoanedSubscription subscription;
     ReceivedLoan retained;
-    size_t seen_size = 0;
+    size_t seenSize = 0;
 
     ASSERT_TRUE(LoanedSubscriber<Pod>::AttachLeaseBytes(
         receiver, "Pod",
-        [&retained, &seen_size](const Pod&, size_t size, ReceivedLoan loan) {
-            seen_size = size;
+        [&retained, &seenSize](const Pod&, size_t size, ReceivedLoan loan) {
+            seenSize = size;
             retained = std::move(loan);
         },
         &subscription, RetainedLoanOptions{1}));
@@ -539,7 +535,7 @@ TEST(LoanedSubscriber, AttachLeaseBytesTransfersReleaseOwnership)
     LoanedMessageCallback callback(fake.retained_callback);
     callback(nullptr, &pod, sizeof(pod), release.NativeHandle());
 
-    EXPECT_EQ(seen_size, sizeof(pod));
+    EXPECT_EQ(seenSize, sizeof(pod));
     EXPECT_EQ(retained.Data(), &pod);
     EXPECT_EQ(releases, 0);
     retained.Release();
@@ -631,17 +627,17 @@ TEST(LoanedSubscriber, ThrowingAttachDispatcherReturnsFalseFromNoexceptApi)
 
 TEST(LoanedSubscriber, TypeNameAllocationFailureReturnsFalseFromNoexceptApi)
 {
-    bool dispatcher_called = false;
+    bool dispatcherCalled = false;
     ibmw_transport_receiver_base_t receiver{};
-    receiver.ctx = &dispatcher_called;
+    receiver.ctx = &dispatcherCalled;
     receiver.attach_loaned = [](void* ctx, const ibmw_type_support_base_t*, ibmw_function_base_t*) -> bool {
         *static_cast<bool*>(ctx) = true;
         return true;
     };
 
-    const std::string_view oversized_type("x", std::numeric_limits<size_t>::max());
-    EXPECT_FALSE(LoanedSubscriber<Pod>::Attach(ReceiverRef(&receiver), oversized_type, [](const Pod&) {}));
-    EXPECT_FALSE(dispatcher_called);
+    const std::string_view oversizedType("x", std::numeric_limits<size_t>::max());
+    EXPECT_FALSE(LoanedSubscriber<Pod>::Attach(ReceiverRef(&receiver), oversizedType, [](const Pod&) {}));
+    EXPECT_FALSE(dispatcherCalled);
 }
 
 // API-030: the dispatcher keeps the type support pointer in every driver's
@@ -651,19 +647,19 @@ TEST(LoanedSubscriber, PodTypeSupportIsStableAndComplete)
     struct Captured {
         const ibmw_type_support_base_t* type_support = nullptr;
     };
-    auto capture = [](void* ctx, const ibmw_type_support_base_t* type_support, ibmw_function_base_t*) -> bool {
-        static_cast<Captured*>(ctx)->type_support = type_support;
+    auto capture = [](void* ctx, const ibmw_type_support_base_t* typeSupport, ibmw_function_base_t*) -> bool {
+        static_cast<Captured*>(ctx)->type_support = typeSupport;
         return true;
     };
-    auto attach = [&](std::string_view msg_type) {
+    auto attach = [&](std::string_view msgType) {
         Captured captured;
         ibmw_transport_receiver_base_t receiver{};
         receiver.ctx = &captured;
         receiver.attach_loaned = capture;
-        EXPECT_TRUE(LoanedSubscriber<Pod>::Attach(ReceiverRef(&receiver), msg_type, [](const Pod&) {}));
+        EXPECT_TRUE(LoanedSubscriber<Pod>::Attach(ReceiverRef(&receiver), msgType, [](const Pod&) {}));
         return captured.type_support;
     };
-    auto name_of = [](const ibmw_type_support_base_t* ts) {
+    auto nameOf = [](const ibmw_type_support_base_t* ts) {
         const auto view = ts->type_name(ts->ctx);
         return std::string(view.str, view.len);
     };
@@ -671,15 +667,15 @@ TEST(LoanedSubscriber, PodTypeSupportIsStableAndComplete)
     const auto* first = attach("pod/A");
     ASSERT_NE(first, nullptr);
     const auto* second = attach("pod/B");
-    const ibmw_type_support_base_t* from_thread = nullptr;
-    std::thread([&] { from_thread = attach("pod/C"); }).join();
+    const ibmw_type_support_base_t* fromThread = nullptr;
+    std::thread([&] { fromThread = attach("pod/C"); }).join();
 
-    EXPECT_EQ(name_of(first), "pod/A");
-    EXPECT_EQ(name_of(second), "pod/B");
-    EXPECT_EQ(name_of(from_thread), "pod/C");
+    EXPECT_EQ(nameOf(first), "pod/A");
+    EXPECT_EQ(nameOf(second), "pod/B");
+    EXPECT_EQ(nameOf(fromThread), "pod/C");
     EXPECT_EQ(attach("pod/A"), first);
 
-    for (const auto* ts : {first, second, from_thread}) {
+    for (const auto* ts : {first, second, fromThread}) {
         ASSERT_NE(ts->create, nullptr);
         ASSERT_NE(ts->destroy, nullptr);
         ASSERT_NE(ts->copy, nullptr);

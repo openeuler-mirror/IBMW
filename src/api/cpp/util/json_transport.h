@@ -39,19 +39,19 @@ public:
 
     void Send(const MsgType& msg) { Send(ContextRef(), msg); }
 
-    void Send(ContextRef ctx_ref, const MsgType& msg)
+    void Send(ContextRef ctxRef, const MsgType& msg)
     {
-        if (ctx_ref) {
-            if (ctx_ref.GetSerializationType().empty()) {
-                ctx_ref.SetSerializationType("json");
+        if (ctxRef) {
+            if (ctxRef.GetSerializationType().empty()) {
+                ctxRef.SetSerializationType("json");
             }
-            SendImpl(ctx_ref, static_cast<const void*>(&msg));
+            SendImpl(ctxRef, static_cast<const void*>(&msg));
             return;
         }
 
-        auto ctx_ptr = NewContextSharedPtr();
-        ctx_ptr->SetSerializationType("json");
-        SendImpl(*ctx_ptr, static_cast<const void*>(&msg));
+        auto ctxPtr = NewContextSharedPtr();
+        ctxPtr->SetSerializationType("json");
+        SendImpl(*ctxPtr, static_cast<const void*>(&msg));
     }
 
     LoanedSample<MsgType> Loan(LoanMode mode = kLoanModePodOnly)

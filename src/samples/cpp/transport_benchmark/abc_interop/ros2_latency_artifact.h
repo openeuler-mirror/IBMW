@@ -31,7 +31,7 @@ struct LatencyRecord {
 bool ParseProcStartTimeTicks(const std::string& stat, uint64_t* ticks);
 bool ReadSelfStartTimeTicks(uint64_t* ticks);
 std::string JsonString(const std::string& value);
-bool WriteLatencyArtifact(std::ostream& out, const std::vector<LatencyRecord>& records, const std::string& run_id,
-                          uint64_t producer_pid, uint64_t producer_start_time_ticks, const std::string& topic,
+bool WriteLatencyArtifact(std::ostream& out, const std::vector<LatencyRecord>& records, const std::string& runId,
+                          uint64_t producerPid, uint64_t producerStartTimeTicks, const std::string& topic,
                           bool complete);
 } // namespace ibmw::abc

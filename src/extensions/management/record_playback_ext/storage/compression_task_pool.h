@@ -29,7 +29,7 @@ namespace ibmw::extensions::record_playback_extension {
 
 class CompressionTaskPool {
 public:
-    explicit CompressionTaskPool(size_t thread_count);
+    explicit CompressionTaskPool(size_t threadCount);
     ~CompressionTaskPool();
 
     CompressionTaskPool(const CompressionTaskPool&) = delete;

@@ -105,9 +105,8 @@ struct SerializedTransportOperationsV2 {
 
     // QoS query callbacks are optional but must be supplied as a pair. Returned
     // descriptors own their strings and remain independent of the driver.
-    QosDescriptor (*publisher_qos)(void* context, std::string_view topic, std::string_view msg_type) noexcept = nullptr;
-    QosDescriptor (*subscriber_qos)(void* context, std::string_view topic,
-                                    std::string_view msg_type) noexcept = nullptr;
+    QosDescriptor (*publisher_qos)(void* context, std::string_view topic, std::string_view msgType) noexcept = nullptr;
+    QosDescriptor (*subscriber_qos)(void* context, std::string_view topic, std::string_view msgType) noexcept = nullptr;
 };
 
 /**
@@ -154,37 +153,36 @@ struct SerializedTransportCapabilityV2 {
         if (!IsUsable()) {
             return false;
         }
-        const bool valid_capture_mode = capture_mode == SerializedCaptureMode::kRuntimeTap ||
-                                        capture_mode == SerializedCaptureMode::kNativeSerialized ||
-                                        capture_mode == SerializedCaptureMode::kCachedSerialized;
-        const bool valid_publish_mode =
+        const bool validCaptureMode = capture_mode == SerializedCaptureMode::kRuntimeTap ||
+                                      capture_mode == SerializedCaptureMode::kNativeSerialized ||
+                                      capture_mode == SerializedCaptureMode::kCachedSerialized;
+        const bool validPublishMode =
             publish_mode == SerializedPublishMode::kBus || publish_mode == SerializedPublishMode::kNativeSerialized;
-        const bool valid_serialization =
+        const bool validSerialization =
             serialization == SerializedFormatSupport::kTypeSupport || serialization == SerializedFormatSupport::kNative;
-        const bool valid_schema = schema == SerializedSchemaSupport::kTypeSupportPackage ||
-                                  schema == SerializedSchemaSupport::kRuntimeAdvertisement;
-        const bool valid_loan = loan == SerializedLoanSupport::kNone || loan == SerializedLoanSupport::kSharedPayload;
-        const bool valid_backpressure = backpressure == SerializedBackpressure::kTransportManaged ||
-                                        backpressure == SerializedBackpressure::kRejectOnPressure;
-        const bool valid_callback_thread = callback_thread == SerializedCallbackThread::kTransportManaged ||
-                                           callback_thread == SerializedCallbackThread::kConfiguredExecutor;
-        const bool valid_detach = detach == SerializedDetachSemantics::kQuiescentOnReturn;
-        const bool valid_publish_completion =
-            publish_completion == SerializedPublishCompletion::kPayloadConsumedOnReturn;
-        const bool native_capture = capture_mode == SerializedCaptureMode::kNativeSerialized;
-        const bool direct_capture = native_capture || capture_mode == SerializedCaptureMode::kCachedSerialized;
-        const bool native_publish = publish_mode == SerializedPublishMode::kNativeSerialized;
-        const bool valid_capture_operations =
-            !native_capture || (operations.context != nullptr && operations.supports_topic != nullptr &&
-                                operations.attach_subscriber != nullptr && operations.detach_subscriber != nullptr);
-        const bool valid_publish_operations =
-            !native_publish || (operations.context != nullptr && operations.supports_topic != nullptr &&
-                                operations.register_publisher != nullptr && operations.send != nullptr);
-        return valid_capture_mode && valid_publish_mode && valid_serialization && valid_schema && valid_loan &&
-               valid_backpressure && valid_callback_thread && valid_detach && valid_publish_completion &&
-               (!direct_capture || !provider_name.empty()) && valid_capture_operations && valid_publish_operations &&
-               (!native_capture || serialization == SerializedFormatSupport::kNative) &&
-               (!supports_ack || (native_publish && operations.wait_for_acknowledgments != nullptr)) &&
+        const bool validSchema = schema == SerializedSchemaSupport::kTypeSupportPackage ||
+                                 schema == SerializedSchemaSupport::kRuntimeAdvertisement;
+        const bool validLoan = loan == SerializedLoanSupport::kNone || loan == SerializedLoanSupport::kSharedPayload;
+        const bool validBackpressure = backpressure == SerializedBackpressure::kTransportManaged ||
+                                       backpressure == SerializedBackpressure::kRejectOnPressure;
+        const bool validCallbackThread = callback_thread == SerializedCallbackThread::kTransportManaged ||
+                                         callback_thread == SerializedCallbackThread::kConfiguredExecutor;
+        const bool validDetach = detach == SerializedDetachSemantics::kQuiescentOnReturn;
+        const bool validPublishCompletion = publish_completion == SerializedPublishCompletion::kPayloadConsumedOnReturn;
+        const bool nativeCapture = capture_mode == SerializedCaptureMode::kNativeSerialized;
+        const bool directCapture = nativeCapture || capture_mode == SerializedCaptureMode::kCachedSerialized;
+        const bool nativePublish = publish_mode == SerializedPublishMode::kNativeSerialized;
+        const bool validCaptureOperations =
+            !nativeCapture || (operations.context != nullptr && operations.supports_topic != nullptr &&
+                               operations.attach_subscriber != nullptr && operations.detach_subscriber != nullptr);
+        const bool validPublishOperations =
+            !nativePublish || (operations.context != nullptr && operations.supports_topic != nullptr &&
+                               operations.register_publisher != nullptr && operations.send != nullptr);
+        return validCaptureMode && validPublishMode && validSerialization && validSchema && validLoan &&
+               validBackpressure && validCallbackThread && validDetach && validPublishCompletion &&
+               (!directCapture || !provider_name.empty()) && validCaptureOperations && validPublishOperations &&
+               (!nativeCapture || serialization == SerializedFormatSupport::kNative) &&
+               (!supports_ack || (nativePublish && operations.wait_for_acknowledgments != nullptr)) &&
                ((operations.publisher_qos == nullptr) == (operations.subscriber_qos == nullptr));
     }
 };

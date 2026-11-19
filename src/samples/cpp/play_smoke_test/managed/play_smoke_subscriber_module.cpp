@@ -34,15 +34,15 @@ bool PlaySmokeSubscriberModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
     try {
-        const auto config_path = core_.GetConfigurator().GetConfigFilePath();
-        const auto root = YAML::LoadFile(std::string(config_path));
+        const auto configPath = core_.GetConfigurator().GetConfigFilePath();
+        const auto root = YAML::LoadFile(std::string(configPath));
         const auto node = root[name_] ? root[name_] : root;
         MW_CHECK_LOG_THROW(core_.GetLogger(), node && node["topics"], ibmw::common::util::kLogLevelError,
                            "{} requires a topics sequence.", name_);
         topics_ = node["topics"].as<std::vector<std::string>>();
-        const char* output_environment = std::getenv("PLAY_SMOKE_OUTPUT");
-        if (output_environment != nullptr) {
-            output_path_ = output_environment;
+        const char* outputEnvironment = std::getenv("PLAY_SMOKE_OUTPUT");
+        if (outputEnvironment != nullptr) {
+            output_path_ = outputEnvironment;
         } else if (node["output_file"]) {
             output_path_ = node["output_file"].as<std::string>();
         } else {

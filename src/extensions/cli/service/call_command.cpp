@@ -26,9 +26,9 @@ int RunCall(const Invocation& invocation)
     auto options = ParseCallOptions(invocation);
     auto types = LoadCallTypes(options);
     const auto text = ParseCallRequest(options.request);
-    const std::string dds_service_name(ibmw::rpc::GetFuncNameWithoutPrefix(types.function));
+    const std::string ddsServiceName(ibmw::rpc::GetFuncNameWithoutPrefix(types.function));
     if (options.backend == "dds" && invocation.HasOption("--ros2-compatible")) {
-        types.custom_service = dds_service_name.c_str();
+        types.custom_service = ddsServiceName.c_str();
     }
     const auto result = ExecuteCall(std::move(options), std::move(types), text);
     if (result.exit_code == 0) {

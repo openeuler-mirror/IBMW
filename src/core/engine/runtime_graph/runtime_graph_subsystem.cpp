@@ -111,11 +111,11 @@ void RuntimeGraphSubsystem::Configure(Options options)
     configured_ = true;
 }
 
-void RuntimeGraphSubsystem::Configure(YAML::Node options_node)
+void RuntimeGraphSubsystem::Configure(YAML::Node optionsNode)
 {
-    explicit_options_ = YAML::Clone(options_node);
-    if (options_node && !options_node.IsNull()) {
-        Configure(options_node.as<Options>());
+    explicit_options_ = YAML::Clone(optionsNode);
+    if (optionsNode && !optionsNode.IsNull()) {
+        Configure(optionsNode.as<Options>());
     } else {
         Configure(Options{});
     }
@@ -142,41 +142,41 @@ void RuntimeGraphSubsystem::ApplyFallbackOptions(const ibmw::extension::RuntimeG
 
 void RuntimeGraphSubsystem::LoadConfiguredTypeSupportPackages()
 {
-    std::set<std::string> configured_paths;
+    std::set<std::string> configuredPaths;
     for (const auto& package : options_.type_support_pkgs) {
-        MW_REQUIRE(configured_paths.emplace(package).second, "Duplicate TypeSupport package path {}.", package);
+        MW_REQUIRE(configuredPaths.emplace(package).second, "Duplicate TypeSupport package path {}.", package);
         type_support_registry_.Load(package);
     }
 }
 
-void RuntimeGraphSubsystem::RegisterTypeSupportPackage(std::string package_path)
+void RuntimeGraphSubsystem::RegisterTypeSupportPackage(std::string packagePath)
 {
     MW_REQUIRE(state_.load() == State::kPreInit, "TypeSupport packages must be registered before initialization.");
-    MW_REQUIRE(!package_path.empty(), "TypeSupport package path cannot be empty.");
-    type_support_registry_.Load(package_path);
+    MW_REQUIRE(!packagePath.empty(), "TypeSupport package path cannot be empty.");
+    type_support_registry_.Load(packagePath);
 }
 
-ibmw::util::TypeSupportRef RuntimeGraphSubsystem::FindTypeSupport(std::string_view msg_type,
-                                                                  std::string_view package_path) const
+ibmw::util::TypeSupportRef RuntimeGraphSubsystem::FindTypeSupport(std::string_view msgType,
+                                                                  std::string_view packagePath) const
 {
-    return type_support_registry_.Find(msg_type, package_path);
+    return type_support_registry_.Find(msgType, packagePath);
 }
 
-std::string RuntimeGraphSubsystem::TypeSupportPackage(std::string_view msg_type, std::string_view package_path) const
+std::string RuntimeGraphSubsystem::TypeSupportPackage(std::string_view msgType, std::string_view packagePath) const
 {
-    return type_support_registry_.PackagePath(msg_type, package_path);
+    return type_support_registry_.PackagePath(msgType, packagePath);
 }
 
-std::optional<ibmw::util::SchemaDescriptor> RuntimeGraphSubsystem::FindSchema(std::string_view msg_type,
-                                                                              std::string_view serialization_type) const
+std::optional<ibmw::util::SchemaDescriptor> RuntimeGraphSubsystem::FindSchema(std::string_view msgType,
+                                                                              std::string_view serializationType) const
 {
-    return type_support_registry_.FindSchema(msg_type, serialization_type);
+    return type_support_registry_.FindSchema(msgType, serializationType);
 }
 
-void RuntimeGraphSubsystem::HideModulePublishers(std::string module_name)
+void RuntimeGraphSubsystem::HideModulePublishers(std::string moduleName)
 {
     MW_REQUIRE(state_.load() == State::kPreInit, "Hidden publishers must be configured before initialization.");
-    hidden_module_publishers_.emplace(std::move(module_name));
+    hidden_module_publishers_.emplace(std::move(moduleName));
 }
 
 void RuntimeGraphSubsystem::SetStartTapHandler(RuntimeGraphAgent::StartTapHandler handler)
@@ -217,17 +217,16 @@ void RuntimeGraphSubsystem::SetStopPlaybackHandler(RuntimeGraphAgent::StopPlayba
 
 RuntimeRegistration RuntimeGraphSubsystem::BuildRegistration() const
 {
-    constexpr size_t EXECUTABLE_PATH_BUFFER_SIZE = 4096;
-    std::array<char, EXECUTABLE_PATH_BUFFER_SIZE> executable_buffer{};
-    const ssize_t executable_size =
-        ::readlink("/proc/self/exe", executable_buffer.data(), executable_buffer.size() - 1);
-    const std::string executable_name =
-        executable_size > 0
-            ? std::filesystem::path(std::string(executable_buffer.data(), static_cast<size_t>(executable_size)))
+    constexpr size_t executablePathBufferSize = 4096;
+    std::array<char, executablePathBufferSize> executableBuffer{};
+    const ssize_t executableSize = ::readlink("/proc/self/exe", executableBuffer.data(), executableBuffer.size() - 1);
+    const std::string executableName =
+        executableSize > 0
+            ? std::filesystem::path(std::string(executableBuffer.data(), static_cast<size_t>(executableSize)))
                   .filename()
                   .string()
             : "ibmw";
-    RuntimeRegistration registration{.runtime_id = GenerateRuntimeId(options_.runtime_id, executable_name)};
+    RuntimeRegistration registration{.runtime_id = GenerateRuntimeId(options_.runtime_id, executableName)};
 
     MW_REQUIRE(engine_, "Runtime Graph Engine is not configured.");
     auto runtime = extension::MakeExtensionRuntimeV2(*engine_);
@@ -235,18 +234,18 @@ RuntimeRegistration RuntimeGraphSubsystem::BuildRegistration() const
         if (endpoint.published && hidden_module_publishers_.contains(endpoint.module_name)) {
             continue;
         }
-        const std::string serialization_type(endpoint.type_support.DefaultSerializationType());
-        const auto schema = FindSchema(endpoint.msg_type, serialization_type);
-        const auto type_support_package = TypeSupportPackage(endpoint.msg_type, endpoint.package_path);
-        const bool supports_tap = endpoint.published && options_.enabled && schema.has_value();
+        const std::string serializationType(endpoint.type_support.DefaultSerializationType());
+        const auto schema = FindSchema(endpoint.msg_type, serializationType);
+        const auto typeSupportPackage = TypeSupportPackage(endpoint.msg_type, endpoint.package_path);
+        const bool supportsTap = endpoint.published && options_.enabled && schema.has_value();
         std::map<std::string, TransportCaptureCapability> capabilities;
         for (const auto& [driver, advertised] : endpoint.capture_capabilities) {
             TransportCaptureCapability capability{.mode = "runtime_tap"};
             capability.priority = advertised.priority;
             capability.abi_version = advertised.abi_version;
-            const bool cached_supported =
-                advertised.mode != ibmw::extension::CaptureMode::kCachedSerialized || !type_support_package.empty();
-            if (advertised.supports_topic && cached_supported && !advertised.extension_name.empty() &&
+            const bool cachedSupported =
+                advertised.mode != ibmw::extension::CaptureMode::kCachedSerialized || !typeSupportPackage.empty();
+            if (advertised.supports_topic && cachedSupported && !advertised.extension_name.empty() &&
                 !advertised.extension_path.empty() && !advertised.driver_options_yaml.empty()) {
                 capability.extension_name = advertised.extension_name;
                 capability.extension_path = advertised.extension_path;
@@ -263,7 +262,7 @@ RuntimeRegistration RuntimeGraphSubsystem::BuildRegistration() const
             }
             capabilities.emplace(driver, std::move(capability));
         }
-        if (supports_tap) {
+        if (supportsTap) {
             capabilities.emplace("runtime-tap", TransportCaptureCapability{.mode = "runtime_tap"});
         }
         registration.topics.emplace_back(TopicAdvertisement{
@@ -273,11 +272,11 @@ RuntimeRegistration RuntimeGraphSubsystem::BuildRegistration() const
                                 : "subscriber-" + endpoint.module_name + "-" + std::to_string(endpoint.index),
             .topic = {.topic = endpoint.topic,
                       .msg_type = endpoint.msg_type,
-                      .serialization_type = serialization_type,
+                      .serialization_type = serializationType,
                       .schema = schema.value_or(ibmw::util::SchemaDescriptor{}),
                       .qos = endpoint.qos,
                       .available_drivers = endpoint.drivers},
-            .type_support_package = type_support_package,
+            .type_support_package = typeSupportPackage,
             .capture_capabilities = std::move(capabilities),
             .published = endpoint.published,
             .hidden = IsHiddenTopic(endpoint.topic),
@@ -287,13 +286,13 @@ RuntimeRegistration RuntimeGraphSubsystem::BuildRegistration() const
     return registration;
 }
 
-void RuntimeGraphSubsystem::Initialize(YAML::Node options_node)
+void RuntimeGraphSubsystem::Initialize(YAML::Node optionsNode)
 {
     MW_REQUIRE(std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
                "Runtime Graph can only be initialized once.");
     if (!configured_) {
-        if (options_node && !options_node.IsNull()) {
-            options_ = options_node.as<Options>();
+        if (optionsNode && !optionsNode.IsNull()) {
+            options_ = optionsNode.as<Options>();
         }
         LoadConfiguredTypeSupportPackages();
         configured_ = true;
@@ -321,8 +320,8 @@ void RuntimeGraphSubsystem::Initialize(YAML::Node options_node)
             return tap_server_->StartSession(advertisement);
         }));
     agent_->SetStopTapHandler(stop_tap_handler_ ? stop_tap_handler_
-                                                : RuntimeGraphAgent::StopTapHandler([this](auto session_id) {
-                                                      return tap_server_->StopSession(session_id);
+                                                : RuntimeGraphAgent::StopTapHandler([this](auto sessionId) {
+                                                      return tap_server_->StopSession(sessionId);
                                                   }));
     if (start_playback_handler_) {
         agent_->SetStartPlaybackHandler(start_playback_handler_);
@@ -361,7 +360,7 @@ void RuntimeGraphSubsystem::RefreshServiceList()
     MW_REQUIRE(catalog, "Service catalog is not initialized.");
     const auto& drivers = dispatcher.GetServiceDriverDispatcher();
     std::vector<ibmw::extension::ServiceAdvertisement> services;
-    const auto append = [&](const auto& wrappers, const auto& driver_map, bool server) {
+    const auto append = [&](const auto& wrappers, const auto& driverMap, bool server) {
         for (const auto& [key, wrapper] : wrappers) {
             const auto& info = wrapper->info;
             ibmw::extension::ServiceAdvertisement service{
@@ -373,7 +372,7 @@ void RuntimeGraphSubsystem::RefreshServiceList()
                 .package_path = info.pkg_path,
                 .server = server,
                 .hidden = IsHiddenTopic(info.func_name)};
-            if (const auto found = driver_map.find(info.func_name); found != driver_map.end()) {
+            if (const auto found = driverMap.find(info.func_name); found != driverMap.end()) {
                 for (const auto driver : found->second) {
                     service.available_drivers.emplace_back(driver);
                 }
@@ -400,23 +399,22 @@ void RuntimeGraphSubsystem::DiscoverTypeSupportPackagesFromCatalog()
 {
     MW_REQUIRE(engine_, "Runtime Graph Engine is not configured.");
     auto runtime = extension::MakeExtensionRuntimeV2(*engine_);
-    std::set<std::string> package_paths;
+    std::set<std::string> packagePaths;
     for (const auto& endpoint : runtime->GetTransportEndpoints()) {
         if (!endpoint.package_path.empty() && endpoint.package_path != "core") {
-            package_paths.emplace(endpoint.package_path);
+            packagePaths.emplace(endpoint.package_path);
         }
     }
-    for (const auto& package_path : package_paths) {
+    for (const auto& packagePath : packagePaths) {
         // Best effort: a module loaded by bare name may live in a directory the
         // CORE-017 check refuses; skip it here instead of failing initialization.
-        std::string dlopen_name;
-        if (const auto untrusted = ibmw::common::util::CheckLibraryTrust(package_path, dlopen_name);
-            !untrusted.empty()) {
-            MW_WARN("Module package '{}' not probed for TypeSupport: {}", package_path, untrusted);
+        std::string dlopenName;
+        if (const auto untrusted = ibmw::common::util::CheckLibraryTrust(packagePath, dlopenName); !untrusted.empty()) {
+            MW_WARN("Module package '{}' not probed for TypeSupport: {}", packagePath, untrusted);
             continue;
         }
-        if (!type_support_registry_.TryLoad(package_path)) {
-            MW_WARN("Module package '{}' has no loadable TypeSupport package.", package_path);
+        if (!type_support_registry_.TryLoad(packagePath)) {
+            MW_WARN("Module package '{}' has no loadable TypeSupport package.", packagePath);
         }
     }
 }

@@ -23,17 +23,17 @@ namespace ibmw::allocator {
 class AllocatorRef {
 public:
     AllocatorRef() = default;
-    explicit AllocatorRef(const ibmw_allocator_base_t* base_ptr) : base_ptr_(base_ptr) {}
+    explicit AllocatorRef(const ibmw_allocator_base_t* basePtr) : base_ptr_(basePtr) {}
     ~AllocatorRef() = default;
 
     explicit operator bool() const { return (base_ptr_ != nullptr); }
 
     const ibmw_allocator_base_t* NativeHandle() const { return base_ptr_; }
 
-    void* GetThreadLocalBuf(size_t buf_size)
+    void* GetThreadLocalBuf(size_t bufSize)
     {
         MW_ASSERT(base_ptr_, "Reference is null.");
-        return base_ptr_->get_thread_local_buf(base_ptr_->ctx, buf_size);
+        return base_ptr_->get_thread_local_buf(base_ptr_->ctx, bufSize);
     }
 
 private:

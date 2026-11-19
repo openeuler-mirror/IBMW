@@ -195,11 +195,11 @@ TEST(MqttMsgHandleCatalog, ShutdownWaitsForRunningHandler)
     MsgHandleCatalog catalog;
     std::promise<void> entered;
     std::promise<void> release;
-    auto release_future = release.get_future().share();
+    auto releaseFuture = release.get_future().share();
     std::atomic<bool> finished{false};
     catalog.RegisterMsgHandle("t", [&](MQTTAsync_message*) {
         entered.set_value();
-        release_future.wait();
+        releaseFuture.wait();
         finished = true;
     });
 
@@ -224,9 +224,9 @@ TEST(MqttMsgHandleCatalog, ShutdownFromInsideHandlerDoesNotDeadlock)
 
 TEST(MqttMsgHandleCatalog, ShutdownFromInsideInlineExecutorHandlerDoesNotDeadlock)
 {
-    InlineExecutor inline_executor;
+    InlineExecutor inlineExecutor;
     MsgHandleCatalog catalog;
-    catalog.RegisterGetExecutorFunc([&](std::string_view) { return executor::ExecutorHandle(&inline_executor.base); });
+    catalog.RegisterGetExecutorFunc([&](std::string_view) { return executor::ExecutorHandle(&inlineExecutor.base); });
     catalog.InitExecutor("inline");
     int calls = 0;
     catalog.RegisterMsgHandle("t", [&](MQTTAsync_message*) {
@@ -247,11 +247,11 @@ TEST(MqttMsgHandleCatalog, ShutdownFromSerialExecutorWithQueuedMessageDoesNotDea
     MsgHandleCatalog catalog;
     UseExecutor(catalog, executor);
     std::atomic<int> calls{0};
-    std::promise<void> shutdown_returned;
+    std::promise<void> shutdownReturned;
     catalog.RegisterMsgHandle("t", [&](MQTTAsync_message*) {
         if (++calls == 1) {
             catalog.Shutdown();
-            shutdown_returned.set_value();
+            shutdownReturned.set_value();
         }
     });
     executor.Pause();
@@ -259,7 +259,7 @@ TEST(MqttMsgHandleCatalog, ShutdownFromSerialExecutorWithQueuedMessageDoesNotDea
     Deliver(catalog, "t");
     ASSERT_EQ(executor.Queued(), 2u);
     executor.Run();
-    ASSERT_EQ(shutdown_returned.get_future().wait_for(5s), std::future_status::ready);
+    ASSERT_EQ(shutdownReturned.get_future().wait_for(5s), std::future_status::ready);
     while (executor.Queued() != 0) {
         std::this_thread::sleep_for(1ms);
     }

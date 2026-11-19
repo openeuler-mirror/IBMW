@@ -34,9 +34,9 @@ namespace ibmw::runtime::core::logger {
 
 class LoggerAccess {
 public:
-    LoggerAccess(std::string_view module_name, ibmw_log_level_t lvl,
-                 const std::vector<std::unique_ptr<LoggerDriverBase>>& logger_driver_vec)
-        : module_name_(module_name), lvl_(lvl), logger_driver_vec_(logger_driver_vec), base_(GenBase(this))
+    LoggerAccess(std::string_view moduleName, ibmw_log_level_t lvl,
+                 const std::vector<std::unique_ptr<LoggerDriverBase>>& loggerDriverVec)
+        : module_name_(moduleName), lvl_(lvl), logger_driver_vec_(loggerDriverVec), base_(GenBase(this))
     {}
 
     ~LoggerAccess() = default;
@@ -53,8 +53,8 @@ public:
 private:
     ibmw_log_level_t GetLogLevel() const { return lvl_.load(std::memory_order_relaxed); }
 
-    void Log(ibmw_log_level_t lvl, uint32_t line, const char* file_name, const char* function_name,
-             const char* log_data, size_t log_data_size) const
+    void Log(ibmw_log_level_t lvl, uint32_t line, const char* fileName, const char* functionName, const char* logData,
+             size_t logDataSize) const
     {
         // Note: MW_LOG macro already checks lvl >= GetLogLevel() before calling
         // this method, so this check is redundant on the macro path. We keep it
@@ -68,36 +68,36 @@ private:
             thread_local size_t tid(std::hash<std::thread::id>{}(std::this_thread::get_id()));
 #endif
 
-            LogDataWrapper log_data_wrapper{.module_name = module_name_,
-                                            .thread_id = tid,
-                                            .t = std::chrono::system_clock::now(),
-                                            .lvl = lvl,
-                                            .line = line,
-                                            .file_name = file_name,
-                                            .function_name = function_name,
-                                            .log_data = log_data,
-                                            .log_data_size = log_data_size};
+            LogDataWrapper logDataWrapper{.module_name = module_name_,
+                                          .thread_id = tid,
+                                          .t = std::chrono::system_clock::now(),
+                                          .lvl = lvl,
+                                          .line = line,
+                                          .file_name = fileName,
+                                          .function_name = functionName,
+                                          .log_data = logData,
+                                          .log_data_size = logDataSize};
 
-            for (const auto& logger_driver_ptr : logger_driver_vec_) {
-                logger_driver_ptr->Log(log_data_wrapper);
+            for (const auto& loggerDriverPtr : logger_driver_vec_) {
+                loggerDriverPtr->Log(logDataWrapper);
             }
         }
     }
 
     static ibmw_logger_base_t GenBase(void* ctx)
     {
-        return ibmw_logger_base_t{.struct_size = sizeof(ibmw_logger_base_t),
-                                  .get_log_level = [](void* ctx) -> ibmw_log_level_t {
-                                      return static_cast<LoggerAccess*>(ctx)->GetLogLevel();
-                                  },
-                                  .log =
-                                      [](void* ctx, ibmw_log_level_t lvl, uint32_t line, const char* file_name,
-                                         const char* function_name, const char* log_data, size_t log_data_size) {
-                                          static_cast<LoggerAccess*>(ctx)->Log(lvl, line, file_name, function_name,
-                                                                               log_data,
-                                                                               log_data_size); //
-                                      },
-                                  .ctx = ctx};
+        return ibmw_logger_base_t{
+            .struct_size = sizeof(ibmw_logger_base_t),
+            .get_log_level = [](void* ctx) -> ibmw_log_level_t {
+                return static_cast<LoggerAccess*>(ctx)->GetLogLevel();
+            },
+            .log =
+                [](void* ctx, ibmw_log_level_t lvl, uint32_t line, const char* fileName, const char* functionName,
+                   const char* logData, size_t logDataSize) {
+                    static_cast<LoggerAccess*>(ctx)->Log(lvl, line, fileName, functionName, logData,
+                                                         logDataSize); //
+                },
+            .ctx = ctx};
     }
 
 private:

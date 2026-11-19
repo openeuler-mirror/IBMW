@@ -75,9 +75,9 @@ TEST(TimeManipulatorExecutorInit, RejectsInvalidDtAndWheelSizes)
 {
     for (const char* options : {"{bind_executor: x, dt_us: 0}", "{bind_executor: x, wheel_size: []}",
                                 "{bind_executor: x, wheel_size: [4, 1]}", "{bind_executor: x, wheel_size: [0]}"}) {
-        InlineExecutor inline_executor;
+        InlineExecutor inlineExecutor;
         TimeManipulatorExecutor executor;
-        executor.RegisterGetExecutorFunc([&](std::string_view) { return inline_executor.Handle(); });
+        executor.RegisterGetExecutorFunc([&](std::string_view) { return inlineExecutor.Handle(); });
         EXPECT_ANY_THROW(executor.Initialize("tm", YAML::Load(options))) << options;
     }
 }
@@ -89,9 +89,9 @@ TEST(TimeManipulatorExecutorInit, RejectsInvalidRatios)
     for (const char* options : {"{bind_executor: x, init_ratio: .nan}", "{bind_executor: x, init_ratio: .inf}",
                                 "{bind_executor: x, init_ratio: 1e12}", "{bind_executor: x, init_ratio: 1001}",
                                 "{bind_executor: x, max_ratio: 0.5}", "{bind_executor: x, max_ratio: .inf}"}) {
-        InlineExecutor inline_executor;
+        InlineExecutor inlineExecutor;
         TimeManipulatorExecutor executor;
-        executor.RegisterGetExecutorFunc([&](std::string_view) { return inline_executor.Handle(); });
+        executor.RegisterGetExecutorFunc([&](std::string_view) { return inlineExecutor.Handle(); });
         EXPECT_ANY_THROW(executor.Initialize("tm", YAML::Load(options))) << options;
     }
 }
@@ -121,10 +121,10 @@ TEST_F(TimeManipulatorExecutorTest, PauseEndsAtOnceOnResumeAndShutdown)
     ASSERT_TRUE(executor_.SetTimeRatio(0.0));
     std::this_thread::sleep_for(100ms); // the timer thread is paused by now
 
-    const auto paused_now = executor_.Now();
+    const auto pausedNow = executor_.Now();
     auto begin = std::chrono::steady_clock::now();
     ASSERT_TRUE(executor_.SetTimeRatio(1.0));
-    while (executor_.Now() == paused_now && std::chrono::steady_clock::now() - begin < 2s) {
+    while (executor_.Now() == pausedNow && std::chrono::steady_clock::now() - begin < 2s) {
         std::this_thread::sleep_for(1ms);
     }
     EXPECT_LT(std::chrono::steady_clock::now() - begin, 500ms);
@@ -140,24 +140,24 @@ TEST_F(TimeManipulatorExecutorTest, PauseEndsAtOnceOnResumeAndShutdown)
 // for are not due and do not run.
 TEST(TimeManipulatorExecutorSlowTick, ShutdownEndsItWithoutRunningItsTasks)
 {
-    for (const char* use_system_clock : {"false", "true"}) {
-        InlineExecutor inline_executor;
+    for (const char* useSystemClock : {"false", "true"}) {
+        InlineExecutor inlineExecutor;
         TimeManipulatorExecutor executor;
-        executor.RegisterGetExecutorFunc([&](std::string_view) { return inline_executor.Handle(); });
+        executor.RegisterGetExecutorFunc([&](std::string_view) { return inlineExecutor.Handle(); });
         executor.Initialize("tm", YAML::Load(std::string("{bind_executor: x, dt_us: 1000, "
                                                          "use_system_clock: ") +
-                                             use_system_clock + "}"));
+                                             useSystemClock + "}"));
         executor.Start();
         EXPECT_TRUE(executor.SetTimeRatio(0.0001)); // 10 s a tick, from the next tick on
         // The last 1 ms tick is over once Now() stays put: the long sleep has begun.
         auto seen = executor.Now();
-        auto seen_at = std::chrono::steady_clock::now();
-        const auto limit = seen_at + 5s;
-        while (std::chrono::steady_clock::now() - seen_at < 100ms && std::chrono::steady_clock::now() < limit) {
+        auto seenAt = std::chrono::steady_clock::now();
+        const auto limit = seenAt + 5s;
+        while (std::chrono::steady_clock::now() - seenAt < 100ms && std::chrono::steady_clock::now() < limit) {
             std::this_thread::sleep_for(1ms);
             if (const auto now = executor.Now(); now != seen) {
                 seen = now;
-                seen_at = std::chrono::steady_clock::now();
+                seenAt = std::chrono::steady_clock::now();
             }
         }
         std::atomic_bool ran = false;
@@ -176,14 +176,14 @@ TEST_F(TimeManipulatorExecutorTest, RatioChangeDoesNotShortenASlowTick)
     Init("{bind_executor: x, dt_us: 20000}");
     executor_.Start();
     ASSERT_TRUE(executor_.SetTimeRatio(0.02)); // 1 s a tick, from the next tick on
-    const auto start_now = executor_.Now();
+    const auto startNow = executor_.Now();
     const auto begin = std::chrono::steady_clock::now();
     while (std::chrono::steady_clock::now() - begin < 600ms) {
         ASSERT_TRUE(executor_.SetTimeRatio(0.02));
         std::this_thread::sleep_for(1ms);
     }
     const auto elapsed = std::chrono::steady_clock::now() - begin;
-    const auto ticks = (executor_.Now() - start_now) / 20ms;
+    const auto ticks = (executor_.Now() - startNow) / 20ms;
     EXPECT_LE(ticks, elapsed / 1s + 2);
 }
 
@@ -222,12 +222,12 @@ TEST_F(TimeManipulatorExecutorTest, TasksOnEveryLevelRunAtTheirTick)
     Init("{bind_executor: x, dt_us: 1000, wheel_size: [4, 4], init_ratio: 0}");
     executor_.Start(); // paused: the schedule is built against a fixed Now()
 
-    const std::vector<int> offsets_ms = {1, 3, 4, 5, 7, 9, 15, 16, 17, 21, 31, 33, 47, 64, 70, 150};
+    const std::vector<int> offsetsMs = {1, 3, 4, 5, 7, 9, 15, 16, 17, 21, 31, 33, 47, 64, 70, 150};
     std::mutex mutex;
     std::condition_variable cv;
     std::vector<std::pair<int, std::chrono::nanoseconds>> runs; // (offset, run time - target)
     const auto base = executor_.Now();
-    for (int offset : offsets_ms) {
+    for (int offset : offsetsMs) {
         const auto target = base + std::chrono::milliseconds(offset);
         executor_.DispatchAt(target, [&, offset, target] {
             std::lock_guard lock(mutex);
@@ -238,12 +238,12 @@ TEST_F(TimeManipulatorExecutorTest, TasksOnEveryLevelRunAtTheirTick)
     executor_.SetTimeRatio(4.0);
 
     std::unique_lock lock(mutex);
-    const bool all_ran = cv.wait_for(lock, 10s, [&] { return runs.size() == offsets_ms.size(); });
+    const bool allRan = cv.wait_for(lock, 10s, [&] { return runs.size() == offsetsMs.size(); });
     lock.unlock();
     executor_.Shutdown(); // no task may touch the locals after the test body
-    ASSERT_TRUE(all_ran) << "only " << runs.size() << " of " << offsets_ms.size() << " tasks ran";
+    ASSERT_TRUE(allRan) << "only " << runs.size() << " of " << offsetsMs.size() << " tasks ran";
     for (size_t i = 0; i < runs.size(); ++i) {
-        EXPECT_EQ(runs[i].first, offsets_ms[i]) << "out of order at " << i;
+        EXPECT_EQ(runs[i].first, offsetsMs[i]) << "out of order at " << i;
         EXPECT_EQ(runs[i].second, 1ms) << "offset " << runs[i].first << " ms ran at the wrong tick";
     }
 }
@@ -254,9 +254,9 @@ TEST_F(TimeManipulatorExecutorTest, TasksOnEveryLevelRunAtTheirTick)
 TEST(TimeManipulatorExecutorPlacement, TasksDispatchedAtAnyTickRunAtTheirTick)
 {
     for (const char* wheel : {"[4, 4]", "[2, 3, 2]"}) {
-        InlineExecutor inline_executor;
+        InlineExecutor inlineExecutor;
         TimeManipulatorExecutor executor;
-        executor.RegisterGetExecutorFunc([&](std::string_view) { return inline_executor.Handle(); });
+        executor.RegisterGetExecutorFunc([&](std::string_view) { return inlineExecutor.Handle(); });
         executor.Initialize(
             "tm", YAML::Load(std::string("{bind_executor: x, dt_us: 1000, init_ratio: 0, wheel_size: ") + wheel + "}"));
         executor.Start();
@@ -287,10 +287,10 @@ TEST(TimeManipulatorExecutorPlacement, TasksDispatchedAtAnyTickRunAtTheirTick)
         executor.SetTimeRatio(1.0);
 
         std::unique_lock lock(mutex);
-        const bool all_ran = cv.wait_for(lock, 10s, [&] { return done == kDispatchers * kTargets; });
+        const bool allRan = cv.wait_for(lock, 10s, [&] { return done == kDispatchers * kTargets; });
         lock.unlock();
         executor.Shutdown(); // no task may touch the locals after this iteration
-        ASSERT_TRUE(all_ran) << wheel << ": only " << done << " of " << kDispatchers * kTargets << " tasks ran";
+        ASSERT_TRUE(allRan) << wheel << ": only " << done << " of " << kDispatchers * kTargets << " tasks ran";
         EXPECT_TRUE(wrong.empty()) << wheel << ": " << wrong.size() << " tasks ran at the wrong tick, e.g. "
                                    << std::chrono::duration_cast<std::chrono::microseconds>(wrong.front()).count()
                                    << " us after the target";
@@ -299,9 +299,9 @@ TEST(TimeManipulatorExecutorPlacement, TasksDispatchedAtAnyTickRunAtTheirTick)
 
 TEST(TimeManipulatorExecutorPlacement, DispatchBeforeStartIsDropped)
 {
-    InlineExecutor inline_executor;
+    InlineExecutor inlineExecutor;
     TimeManipulatorExecutor executor;
-    executor.RegisterGetExecutorFunc([&](std::string_view) { return inline_executor.Handle(); });
+    executor.RegisterGetExecutorFunc([&](std::string_view) { return inlineExecutor.Handle(); });
     executor.Initialize("tm", YAML::Load("{bind_executor: x, dt_us: 1000}"));
     bool ran = false;
     executor.DispatchAt(std::chrono::system_clock::now(), [&ran] { ran = true; });

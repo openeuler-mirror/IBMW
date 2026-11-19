@@ -82,7 +82,7 @@ std::optional<Options> ParseArgs(int argc, char* argv[])
     Options options;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
-        auto require_value = [&](const char* flag) -> const char* {
+        auto requireValue = [&](const char* flag) -> const char* {
             if (i + 1 >= argc) {
                 std::cerr << "Missing value for " << flag << std::endl;
                 return nullptr;
@@ -92,19 +92,19 @@ std::optional<Options> ParseArgs(int argc, char* argv[])
         };
 
         if (arg == "--action-name") {
-            const char* value = require_value("--action-name");
+            const char* value = requireValue("--action-name");
             if (value == nullptr) {
                 return std::nullopt;
             }
             options.action_name = value;
         } else if (arg == "--mode") {
-            const char* value = require_value("--mode");
+            const char* value = requireValue("--mode");
             if (value == nullptr) {
                 return std::nullopt;
             }
             options.mode = value;
         } else if (arg == "--position") {
-            const char* value = require_value("--position");
+            const char* value = requireValue("--position");
             if (value == nullptr) {
                 return std::nullopt;
             }
@@ -112,7 +112,7 @@ std::optional<Options> ParseArgs(int argc, char* argv[])
                 return std::nullopt;
             }
         } else if (arg == "--effort") {
-            const char* value = require_value("--effort");
+            const char* value = requireValue("--effort");
             if (value == nullptr) {
                 return std::nullopt;
             }
@@ -120,7 +120,7 @@ std::optional<Options> ParseArgs(int argc, char* argv[])
                 return std::nullopt;
             }
         } else if (arg == "--cancel-delay-ms") {
-            const char* value = require_value("--cancel-delay-ms");
+            const char* value = requireValue("--cancel-delay-ms");
             if (value == nullptr) {
                 return std::nullopt;
             }
@@ -128,7 +128,7 @@ std::optional<Options> ParseArgs(int argc, char* argv[])
                 return std::nullopt;
             }
         } else if (arg == "--server-wait-seconds") {
-            const char* value = require_value("--server-wait-seconds");
+            const char* value = requireValue("--server-wait-seconds");
             if (value == nullptr) {
                 return std::nullopt;
             }
@@ -136,7 +136,7 @@ std::optional<Options> ParseArgs(int argc, char* argv[])
                 return std::nullopt;
             }
         } else if (arg == "--result-wait-seconds") {
-            const char* value = require_value("--result-wait-seconds");
+            const char* value = requireValue("--result-wait-seconds");
             if (value == nullptr) {
                 return std::nullopt;
             }
@@ -219,7 +219,7 @@ int main(int argc, char* argv[])
         return 0;
     }
 
-    RosScope ros_scope(argc, argv);
+    RosScope rosScope(argc, argv);
 
     auto node = rclcpp::Node::make_shared("ibmw_gripper_command_action_ros2_client");
     auto client = rclcpp_action::create_client<GripperCommand>(node, options->action_name);
@@ -237,89 +237,88 @@ int main(int argc, char* argv[])
     goal.command.position = options->position;
     goal.command.max_effort = options->effort;
 
-    std::promise<void> goal_response_promise;
-    std::promise<GoalHandleGripperCommand::WrappedResult> result_promise;
-    auto goal_response_future = goal_response_promise.get_future();
-    auto result_future = result_promise.get_future();
+    std::promise<void> goalResponsePromise;
+    std::promise<GoalHandleGripperCommand::WrappedResult> resultPromise;
+    auto goalResponseFuture = goalResponsePromise.get_future();
+    auto resultFuture = resultPromise.get_future();
 
-    bool saw_feedback = false;
-    GripperCommand::Feedback last_feedback;
+    bool sawFeedback = false;
+    GripperCommand::Feedback lastFeedback;
 
-    rclcpp_action::Client<GripperCommand>::SendGoalOptions send_goal_options;
-    send_goal_options.goal_response_callback =
-        [&goal_response_promise](const GoalHandleGripperCommand::SharedPtr& goal_handle) mutable {
-            std::cout << (goal_handle ? "[INFO] Goal accepted" : "[INFO] Goal rejected") << std::endl;
-            goal_response_promise.set_value();
+    rclcpp_action::Client<GripperCommand>::SendGoalOptions sendGoalOptions;
+    sendGoalOptions.goal_response_callback =
+        [&goalResponsePromise](const GoalHandleGripperCommand::SharedPtr& goalHandle) mutable {
+            std::cout << (goalHandle ? "[INFO] Goal accepted" : "[INFO] Goal rejected") << std::endl;
+            goalResponsePromise.set_value();
         };
-    send_goal_options.feedback_callback = [&saw_feedback, &last_feedback](
-                                              GoalHandleGripperCommand::SharedPtr,
-                                              const std::shared_ptr<const GripperCommand::Feedback>& feedback) mutable {
-        saw_feedback = true;
-        last_feedback = *feedback;
-        std::cout << "[INFO] Feedback position=" << last_feedback.position << " effort=" << last_feedback.effort
-                  << " reached_goal=" << last_feedback.reached_goal << std::endl;
+    sendGoalOptions.feedback_callback = [&sawFeedback, &lastFeedback](
+                                            GoalHandleGripperCommand::SharedPtr,
+                                            const std::shared_ptr<const GripperCommand::Feedback>& feedback) mutable {
+        sawFeedback = true;
+        lastFeedback = *feedback;
+        std::cout << "[INFO] Feedback position=" << lastFeedback.position << " effort=" << lastFeedback.effort
+                  << " reached_goal=" << lastFeedback.reached_goal << std::endl;
     };
-    send_goal_options.result_callback =
-        [&result_promise](const GoalHandleGripperCommand::WrappedResult& result) mutable {
-            result_promise.set_value(result);
-        };
+    sendGoalOptions.result_callback = [&resultPromise](const GoalHandleGripperCommand::WrappedResult& result) mutable {
+        resultPromise.set_value(result);
+    };
 
-    auto send_goal_future = client->async_send_goal(goal, send_goal_options);
-    const auto goal_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(options->result_wait_seconds);
-    if (!SpinUntilReady(executor, goal_response_future, goal_deadline)) {
+    auto sendGoalFuture = client->async_send_goal(goal, sendGoalOptions);
+    const auto goalDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(options->result_wait_seconds);
+    if (!SpinUntilReady(executor, goalResponseFuture, goalDeadline)) {
         return Fail("timed out waiting for goal response callback");
     }
 
-    auto goal_handle = send_goal_future.get();
-    if (!goal_handle) {
+    auto goalHandle = sendGoalFuture.get();
+    if (!goalHandle) {
         return Fail("goal was rejected by server");
     }
 
     if (options->mode == "cancel") {
         std::this_thread::sleep_for(std::chrono::milliseconds(options->cancel_delay_ms));
-        auto cancel_future = client->async_cancel_goal(goal_handle);
-        const auto cancel_deadline =
+        auto cancelFuture = client->async_cancel_goal(goalHandle);
+        const auto cancelDeadline =
             std::chrono::steady_clock::now() + std::chrono::seconds(options->result_wait_seconds);
-        if (!SpinUntilReady(executor, cancel_future, cancel_deadline)) {
+        if (!SpinUntilReady(executor, cancelFuture, cancelDeadline)) {
             return Fail("timed out waiting for cancel response");
         }
 
-        const auto cancel_response = cancel_future.get();
-        std::cout << "[INFO] Cancel return_code=" << cancel_response->return_code
-                  << " goals_canceling=" << cancel_response->goals_canceling.size() << std::endl;
-        if (cancel_response->return_code != 0) {
+        const auto cancelResponse = cancelFuture.get();
+        std::cout << "[INFO] Cancel return_code=" << cancelResponse->return_code
+                  << " goals_canceling=" << cancelResponse->goals_canceling.size() << std::endl;
+        if (cancelResponse->return_code != 0) {
             return Fail("cancel request was not accepted");
         }
     }
 
-    const auto result_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(options->result_wait_seconds);
-    if (!SpinUntilReady(executor, result_future, result_deadline)) {
+    const auto resultDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(options->result_wait_seconds);
+    if (!SpinUntilReady(executor, resultFuture, resultDeadline)) {
         return Fail("timed out waiting for terminal result");
     }
 
-    const auto wrapped_result = result_future.get();
+    const auto wrappedResult = resultFuture.get();
     if (options->mode == "success") {
-        if (wrapped_result.code != rclcpp_action::ResultCode::SUCCEEDED) {
+        if (wrappedResult.code != rclcpp_action::ResultCode::SUCCEEDED) {
             return Fail("expected SUCCEEDED result code");
         }
-        const auto& result = wrapped_result.result;
+        const auto& result = wrappedResult.result;
         std::cout << "[INFO] Result position=" << result->position << " effort=" << result->effort
                   << " reached_goal=" << result->reached_goal << std::endl;
         if (!CloseEnough(result->position, options->position) || !CloseEnough(result->effort, options->effort) ||
             result->stalled || !result->reached_goal) {
             return Fail("result fields did not match the expected gripper command outcome");
         }
-        if (!saw_feedback) {
+        if (!sawFeedback) {
             return Fail("expected at least one feedback callback before success result");
         }
-        if (last_feedback.position < 0.0 || last_feedback.position > options->position) {
+        if (lastFeedback.position < 0.0 || lastFeedback.position > options->position) {
             return Fail("feedback position was outside expected range");
         }
         std::cout << "[PASS] Success case matched deterministic GripperCommand result" << std::endl;
         return 0;
     }
 
-    if (wrapped_result.code != rclcpp_action::ResultCode::CANCELED) {
+    if (wrappedResult.code != rclcpp_action::ResultCode::CANCELED) {
         return Fail("expected CANCELED result code in cancel mode");
     }
     std::cout << "[PASS] Cancel case reached terminal CANCELED status" << std::endl;

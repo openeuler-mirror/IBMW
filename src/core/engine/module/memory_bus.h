@@ -34,14 +34,14 @@ public:
     MemoryBus(const MemoryBus&) = delete;
     MemoryBus& operator=(const MemoryBus&) = delete;
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
 
-    const AllocatorAccess& GetAllocatorAccess(const util::ModuleDetailInfo& module_info);
-    const AllocatorAccess& GetAllocatorAccess(std::string_view module_name = "core")
+    const AllocatorAccess& GetAllocatorAccess(const util::ModuleDetailInfo& moduleInfo);
+    const AllocatorAccess& GetAllocatorAccess(std::string_view moduleName = "core")
     {
-        return GetAllocatorAccess(util::ModuleDetailInfo{.module_name = std::string(module_name), .pkg_path = "core"});
+        return GetAllocatorAccess(util::ModuleDetailInfo{.module_name = std::string(moduleName), .pkg_path = "core"});
     }
 
     std::list<std::pair<std::string, std::string>> GenInitializationReport() const override;

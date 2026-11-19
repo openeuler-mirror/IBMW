@@ -101,8 +101,8 @@ public:
             throw std::runtime_error("Cannot load discovery plugin '" + path.string() +
                                      "': " + (error ? error : "unknown error"));
         }
-        std::string initialization_error;
-        bool initialization_failed = false;
+        std::string initializationError;
+        bool initializationFailed = false;
         try {
             const auto entry = reinterpret_cast<DiscoveryPluginV1 (*)()>(::dlsym(library_, "IbmwDiscoveryEntryV1"));
             if (!entry) {
@@ -118,19 +118,19 @@ public:
                 throw std::runtime_error("Discovery plugin returned a null provider: " + path.string());
             }
         } catch (const std::exception& error) {
-            initialization_failed = true;
-            initialization_error = error.what();
+            initializationFailed = true;
+            initializationError = error.what();
         } catch (...) {
-            initialization_failed = true;
-            initialization_error = "Unknown discovery plugin initialization failure.";
+            initializationFailed = true;
+            initializationError = "Unknown discovery plugin initialization failure.";
         }
         // Destroy plugin exceptions before unloading the code that owns their type.
-        if (initialization_failed) {
+        if (initializationFailed) {
             ::dlclose(library_);
-            if (initialization_error.empty()) {
-                initialization_error = "Discovery plugin initialization failed without a diagnostic.";
+            if (initializationError.empty()) {
+                initializationError = "Discovery plugin initialization failed without a diagnostic.";
             }
-            throw std::runtime_error(initialization_error);
+            throw std::runtime_error(initializationError);
         }
     }
     ~PluginProvider() override

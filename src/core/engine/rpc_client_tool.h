@@ -61,28 +61,28 @@ public:
     RpcClientTool(const RpcClientTool&) = delete;
     RpcClientTool& operator=(const RpcClientTool&) = delete;
 
-    void RegisterTimeoutExecutor(ibmw::executor::ExecutorHandle timeout_executor)
+    void RegisterTimeoutExecutor(ibmw::executor::ExecutorHandle timeoutExecutor)
     {
-        if (!timeout_executor.SupportsTimedDispatch()) {
+        if (!timeoutExecutor.SupportsTimedDispatch()) {
             throw std::runtime_error("Timeout executor do not support timer schedule.");
         }
 
-        timeout_executor_ = timeout_executor;
+        timeout_executor_ = timeoutExecutor;
     }
 
-    void RegisterTimeoutHandle(const TimeoutHandle& timeout_handle) { state_->timeout_handle = timeout_handle; }
+    void RegisterTimeoutHandle(const TimeoutHandle& timeoutHandle) { state_->timeout_handle = timeoutHandle; }
 
-    // False, leaving `msg_recorder` alone, when req_id is taken or after
+    // False, leaving `msgRecorder` alone, when req_id is taken or after
     // AbandonAll() (nothing would complete the record then).
-    bool Record(uint32_t req_id, std::chrono::nanoseconds timeout, MsgRecorder&& msg_recorder)
+    bool Record(uint32_t reqId, std::chrono::nanoseconds timeout, MsgRecorder&& msgRecorder)
     {
         if (state_->closed.load(std::memory_order_relaxed)) [[unlikely]] {
             return false;
         }
 #if defined(IBMW_SELFDEV_CONCURRENT)
-        bool ret = state_->client_msg_recorder_map.Emplace(req_id, std::move(msg_recorder));
+        bool ret = state_->client_msg_recorder_map.Emplace(reqId, std::move(msgRecorder));
 #else
-        bool ret = state_->client_msg_recorder_map.emplace(req_id, std::move(msg_recorder));
+        bool ret = state_->client_msg_recorder_map.emplace(reqId, std::move(msgRecorder));
 #endif
 
         if (!ret) [[unlikely]] {
@@ -94,10 +94,10 @@ public:
             // is a no-op once the tool is destroyed, and a task that already
             // locked the state keeps it alive while it runs (no check-then-use
             // race with the destructor).
-            std::weak_ptr<State> weak_state = state_;
+            std::weak_ptr<State> weakState = state_;
             try {
-                timeout_executor_.DispatchAfter(timeout, [weak_state = std::move(weak_state), req_id]() {
-                    auto state = weak_state.lock();
+                timeout_executor_.DispatchAfter(timeout, [weakState = std::move(weakState), reqId]() {
+                    auto state = weakState.lock();
                     if (!state) [[unlikely]] {
                         return;
                     }
@@ -109,16 +109,16 @@ public:
                         return;
                     }
 
-                    auto msg_recorder_op = state->Take(req_id);
-                    if (msg_recorder_op && state->timeout_handle) [[unlikely]] {
-                        InTimeoutHandle in_handle(*state);
-                        state->timeout_handle(std::move(*msg_recorder_op));
+                    auto msgRecorderOp = state->Take(reqId);
+                    if (msgRecorderOp && state->timeout_handle) [[unlikely]] {
+                        InTimeoutHandle inHandle(*state);
+                        state->timeout_handle(std::move(*msgRecorderOp));
                     }
                 });
             } catch (...) {
                 // A record without its timeout would never end: give it back, the
                 // caller reports the call as failed.
-                state_->Take(req_id);
+                state_->Take(reqId);
                 return false;
             }
         }
@@ -128,28 +128,28 @@ public:
 
     // For a failed Record(): the id is taken by a call still pending after a wrap
     // of the 32-bit ids, so try the next ones. Out of line, Record() stays the only
-    // cost of a normal call. `req_id` is the id recorded under on success.
+    // cost of a normal call. `reqId` is the id recorded under on success.
     template <typename NextId>
-    [[gnu::noinline, gnu::cold]] bool RetryRecord(uint32_t& req_id, std::chrono::nanoseconds timeout,
-                                                  const MsgRecorder& msg_recorder, NextId&& next_id)
+    [[gnu::noinline, gnu::cold]] bool RetryRecord(uint32_t& reqId, std::chrono::nanoseconds timeout,
+                                                  const MsgRecorder& msgRecorder, NextId&& nextId)
     {
         for (int retry = 0; retry < 8; ++retry) {
-            req_id = next_id();
-            if (Record(req_id, timeout, MsgRecorder(msg_recorder))) {
+            reqId = nextId();
+            if (Record(reqId, timeout, MsgRecorder(msgRecorder))) {
                 return true;
             }
         }
         return false;
     }
 
-    std::optional<MsgRecorder> GetRecord(uint32_t req_id) { return state_->Take(req_id); }
+    std::optional<MsgRecorder> GetRecord(uint32_t reqId) { return state_->Take(reqId); }
 
     // Takes the record only if `matches(record)`: an answer that does not
     // belong to the call (e.g. arrived for another function) leaves it pending.
     template <typename Pred>
-    std::optional<MsgRecorder> GetRecordIf(uint32_t req_id, Pred&& matches)
+    std::optional<MsgRecorder> GetRecordIf(uint32_t reqId, Pred&& matches)
     {
-        return state_->TakeIf(req_id, std::forward<Pred>(matches));
+        return state_->TakeIf(reqId, std::forward<Pred>(matches));
     }
 
     // Hands every remaining record to `handle` exactly once, so no call is
@@ -173,30 +173,30 @@ public:
 
 #if defined(IBMW_SELFDEV_CONCURRENT)
         // handle runs outside the shard locks: collect the ids, then take each.
-        auto complete = [this, &handle](uint32_t req_id) {
-            auto msg_recorder_op = state_->Take(req_id);
-            if (!msg_recorder_op) {
+        auto complete = [this, &handle](uint32_t reqId) {
+            auto msgRecorderOp = state_->Take(reqId);
+            if (!msgRecorderOp) {
                 return;
             }
             try {
-                handle(std::move(*msg_recorder_op));
+                handle(std::move(*msgRecorderOp));
             } catch (...) {
             }
         };
-        std::vector<uint32_t> req_ids;
+        std::vector<uint32_t> reqIds;
         try {
             state_->client_msg_recorder_map.ForEach(
-                [&req_ids](uint32_t req_id, const MsgRecorder&) { req_ids.push_back(req_id); });
+                [&reqIds](uint32_t reqId, const MsgRecorder&) { reqIds.push_back(reqId); });
         } catch (...) {
             // Out of memory: find the records one at a time instead (a full scan
             // each, cold path). Record() fails once closed; the bound is a
             // backstop.
-            req_ids.clear();
+            reqIds.clear();
             for (size_t left = state_->client_msg_recorder_map.Size(); left > 0; --left) {
                 std::optional<uint32_t> any;
-                state_->client_msg_recorder_map.ForEach([&any](uint32_t req_id, const MsgRecorder&) {
+                state_->client_msg_recorder_map.ForEach([&any](uint32_t reqId, const MsgRecorder&) {
                     if (!any) {
-                        any = req_id;
+                        any = reqId;
                     }
                 });
                 if (!any) {
@@ -205,8 +205,8 @@ public:
                 complete(*any);
             }
         }
-        for (uint32_t req_id : req_ids) {
-            complete(req_id);
+        for (uint32_t reqId : reqIds) {
+            complete(reqId);
         }
         state_->client_msg_recorder_map.Clear();
 #else
@@ -244,20 +244,20 @@ private:
 #if defined(IBMW_SELFDEV_CONCURRENT)
         // Find and erase under one shard lock: a timeout racing the response for
         // the same req_id gets the record exactly once.
-        std::optional<MsgRecorder> Take(uint32_t req_id) { return client_msg_recorder_map.Take(req_id); }
+        std::optional<MsgRecorder> Take(uint32_t reqId) { return client_msg_recorder_map.Take(reqId); }
 
         template <typename Pred>
-        std::optional<MsgRecorder> TakeIf(uint32_t req_id, Pred&& matches)
+        std::optional<MsgRecorder> TakeIf(uint32_t reqId, Pred&& matches)
         {
-            return client_msg_recorder_map.TakeIf(req_id, std::forward<Pred>(matches));
+            return client_msg_recorder_map.TakeIf(reqId, std::forward<Pred>(matches));
         }
 #else
-        std::optional<MsgRecorder> Take(uint32_t req_id)
+        std::optional<MsgRecorder> Take(uint32_t reqId)
         {
             typename ClientMsgRecorderMap::accessor ac;
-            bool find_ret = client_msg_recorder_map.find(ac, req_id);
+            bool findRet = client_msg_recorder_map.find(ac, reqId);
 
-            if (!find_ret) [[unlikely]] {
+            if (!findRet) [[unlikely]] {
                 return {};
             }
 
@@ -271,12 +271,12 @@ private:
         // Take() for records that satisfy `matches` only (kept separate so that
         // the plain Take() stays as it is).
         template <typename Pred>
-        std::optional<MsgRecorder> TakeIf(uint32_t req_id, Pred&& matches)
+        std::optional<MsgRecorder> TakeIf(uint32_t reqId, Pred&& matches)
         {
             typename ClientMsgRecorderMap::accessor ac;
-            bool find_ret = client_msg_recorder_map.find(ac, req_id);
+            bool findRet = client_msg_recorder_map.find(ac, reqId);
 
-            if (!find_ret || !matches(std::as_const(ac->second))) [[unlikely]] {
+            if (!findRet || !matches(std::as_const(ac->second))) [[unlikely]] {
                 return {};
             }
 

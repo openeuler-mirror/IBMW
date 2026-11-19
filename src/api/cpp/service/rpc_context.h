@@ -183,15 +183,15 @@ public:
 
         ss << "timeout: " << timeout_ns_ / NANOSECONDS_PER_MILLISECOND << "ms, meta: {";
 
-        bool first_meta = true;
+        bool firstMeta = true;
         for (const auto& [key, value] : meta_data_map_) {
-            const std::string key_copy(key);
-            const std::string value_copy(value);
-            if (!first_meta) {
+            const std::string keyCopy(key);
+            const std::string valueCopy(value);
+            if (!firstMeta) {
                 ss << ",";
             }
-            first_meta = false;
-            ss << "{\"" << key_copy << "\":\"" << value_copy << "\"}";
+            firstMeta = false;
+            ss << "{\"" << keyCopy << "\":\"" << valueCopy << "\"}";
         }
 
         ss << "}";
@@ -276,9 +276,9 @@ class ContextRef {
 public:
     ContextRef() = default;
     ContextRef(const Context& ctx) : base_ptr_(ctx.NativeHandle()) {}
-    ContextRef(const Context* ctx_ptr) : base_ptr_(ctx_ptr ? ctx_ptr->NativeHandle() : nullptr) {}
-    ContextRef(const std::shared_ptr<Context>& ctx_ptr) : base_ptr_(ctx_ptr ? ctx_ptr->NativeHandle() : nullptr) {}
-    explicit ContextRef(const ibmw_service_context_base_t* base_ptr) : base_ptr_(base_ptr) {}
+    ContextRef(const Context* ctxPtr) : base_ptr_(ctxPtr ? ctxPtr->NativeHandle() : nullptr) {}
+    ContextRef(const std::shared_ptr<Context>& ctxPtr) : base_ptr_(ctxPtr ? ctxPtr->NativeHandle() : nullptr) {}
+    explicit ContextRef(const ibmw_service_context_base_t* basePtr) : base_ptr_(basePtr) {}
     ~ContextRef() = default;
 
     explicit operator bool() const { return (base_ptr_ != nullptr); }
@@ -354,12 +354,12 @@ public:
     std::vector<std::string_view> GetMetaKeys() const
     {
         MW_ASSERT(base_ptr_ && base_ptr_->ops, "Reference is null.");
-        auto [str_array, len] = base_ptr_->ops->get_meta_keys(base_ptr_->ctx);
+        auto [strArray, len] = base_ptr_->ops->get_meta_keys(base_ptr_->ctx);
 
         std::vector<std::string_view> result;
         result.reserve(len);
         for (size_t ii = 0; ii < len; ++ii) {
-            result.emplace_back(ibmw::util::ToStdStringView(str_array[ii]));
+            result.emplace_back(ibmw::util::ToStdStringView(strArray[ii]));
         }
 
         return result;
@@ -368,12 +368,12 @@ public:
     std::unordered_map<std::string_view, std::string_view> GetMetaKeyVals() const
     {
         MW_ASSERT(base_ptr_ && base_ptr_->ops, "Reference is null.");
-        auto [str_array, len] = base_ptr_->ops->get_meta_key_vals(base_ptr_->ctx);
+        auto [strArray, len] = base_ptr_->ops->get_meta_key_vals(base_ptr_->ctx);
 
         std::unordered_map<std::string_view, std::string_view> result;
         for (size_t ii = 0; ii + 1 < len; ii += RPC_META_KEY_VALUE_STRIDE) {
-            auto key = ibmw::util::ToStdStringView(str_array[ii]);
-            auto val = ibmw::util::ToStdStringView(str_array[ii + 1]);
+            auto key = ibmw::util::ToStdStringView(strArray[ii]);
+            auto val = ibmw::util::ToStdStringView(strArray[ii + 1]);
             result.emplace(key, val);
         }
 
@@ -407,19 +407,19 @@ public:
         auto timeout = base_ptr_->ops->get_timeout_ns(base_ptr_->ctx);
         ss << "timeout: " << timeout / NANOSECONDS_PER_MILLISECOND << "ms, meta: {";
 
-        auto [str_array, len] = base_ptr_->ops->get_meta_key_vals(base_ptr_->ctx);
+        auto [strArray, len] = base_ptr_->ops->get_meta_key_vals(base_ptr_->ctx);
         for (size_t ii = 0; ii + 1 < len; ii += RPC_META_KEY_VALUE_STRIDE) {
             if (ii != 0) {
                 ss << ",";
             }
 
-            auto key = ibmw::util::ToStdStringView(str_array[ii]);
-            auto val = ibmw::util::ToStdStringView(str_array[ii + 1]);
+            auto key = ibmw::util::ToStdStringView(strArray[ii]);
+            auto val = ibmw::util::ToStdStringView(strArray[ii + 1]);
 
-            const std::string key_copy(key);
-            const std::string val_copy(val);
+            const std::string keyCopy(key);
+            const std::string valCopy(val);
 
-            ss << "{\"" << key_copy << "\":\"" << val_copy << "\"}";
+            ss << "{\"" << keyCopy << "\":\"" << valCopy << "\"}";
         }
 
         ss << "}";
@@ -440,15 +440,15 @@ inline Context::Context(ContextRef ref)
       type_(ref.GetType()),
       base_(ibmw_service_context_base_t{.ops = GenOpsBase(), .ctx = this})
 {
-    const auto* base_ptr = ref.NativeHandle();
-    MW_ASSERT(base_ptr && base_ptr->ops, "Reference is null.");
+    const auto* basePtr = ref.NativeHandle();
+    MW_ASSERT(basePtr && basePtr->ops, "Reference is null.");
 
-    timeout_ns_ = base_ptr->ops->get_timeout_ns(base_ptr->ctx);
+    timeout_ns_ = basePtr->ops->get_timeout_ns(basePtr->ctx);
 
-    auto [str_array, len] = base_ptr->ops->get_meta_key_vals(base_ptr->ctx);
+    auto [strArray, len] = basePtr->ops->get_meta_key_vals(basePtr->ctx);
     for (size_t ii = 0; ii + 1 < len; ii += RPC_META_KEY_VALUE_STRIDE) {
-        auto key = ibmw::util::ToStdStringView(str_array[ii]);
-        auto val = ibmw::util::ToStdStringView(str_array[ii + 1]);
+        auto key = ibmw::util::ToStdStringView(strArray[ii]);
+        auto val = ibmw::util::ToStdStringView(strArray[ii + 1]);
         if (auto [it, inserted] = meta_data_map_.emplace(key, val); inserted) {
             meta_views_.Add(it->first, it->second);
         }

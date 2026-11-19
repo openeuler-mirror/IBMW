@@ -82,17 +82,17 @@ static void status_field(const char* key, char* out, size_t n)
 // One line with the ids, capability sets and SELinux context of this process.
 static void print_state(const char* tag, const char* extra)
 {
-    char cap_inh[64];
-    char cap_eff[64];
-    char cap_prm[64];
-    char cap_bnd[64];
-    char cap_amb[64];
+    char capInh[64];
+    char capEff[64];
+    char capPrm[64];
+    char capBnd[64];
+    char capAmb[64];
     char context[128] = "?";
-    status_field("CapInh", cap_inh, sizeof cap_inh);
-    status_field("CapEff", cap_eff, sizeof cap_eff);
-    status_field("CapPrm", cap_prm, sizeof cap_prm);
-    status_field("CapBnd", cap_bnd, sizeof cap_bnd);
-    status_field("CapAmb", cap_amb, sizeof cap_amb);
+    status_field("CapInh", capInh, sizeof capInh);
+    status_field("CapEff", capEff, sizeof capEff);
+    status_field("CapPrm", capPrm, sizeof capPrm);
+    status_field("CapBnd", capBnd, sizeof capBnd);
+    status_field("CapAmb", capAmb, sizeof capAmb);
     FILE* f = fopen("/proc/self/attr/current", "r");
     if (f != NULL) {
         if (fgets(context, sizeof context, f) == NULL) {
@@ -104,7 +104,7 @@ static void print_state(const char* tag, const char* extra)
     printf(
         "%s uid=%u euid=%u gid=%u egid=%u groups=%d CapInh=%s CapEff=%s CapPrm=%s CapBnd=%s CapAmb=%s %scontext=%s\n",
         tag, (unsigned)getuid(), (unsigned)geteuid(), (unsigned)getgid(), (unsigned)getegid(), getgroups(0, NULL),
-        cap_inh, cap_eff, cap_prm, cap_bnd, cap_amb, extra, context);
+        capInh, capEff, capPrm, capBnd, capAmb, extra, context);
     fflush(stdout);
 }
 
@@ -118,14 +118,14 @@ int main(int argc, char** argv)
         fprintf(stderr, "usage: run_as <uid> <gid> <deny_dir> <cmd> [args...]\n");
         return 125;
     }
-    unsigned long uid_value;
-    unsigned long gid_value;
-    if (parse_id(argv[1], &uid_value) != 0 || parse_id(argv[2], &gid_value) != 0) {
+    unsigned long uidValue;
+    unsigned long gidValue;
+    if (parse_id(argv[1], &uidValue) != 0 || parse_id(argv[2], &gidValue) != 0) {
         errno = EINVAL;
         return die("ids-not-nonzero-decimal");
     }
-    const uid_t uid = (uid_t)uid_value;
-    const gid_t gid = (gid_t)gid_value;
+    const uid_t uid = (uid_t)uidValue;
+    const gid_t gid = (gid_t)gidValue;
     const char* deny = argv[3];
     struct stat st;
     if (stat(deny, &st) != 0) {
@@ -139,16 +139,16 @@ int main(int argc, char** argv)
     // comes from the dropped privileges and not from the directory or the path.
     // One name per process: the runner starts two run_as at the same time.
     char probe[4096];
-    const int probe_len = snprintf(probe, sizeof probe, "%s/run_as_probe.%d", deny, (int)getpid());
-    if (probe_len < 0 || (size_t)probe_len >= sizeof probe) {
+    const int probeLen = snprintf(probe, sizeof probe, "%s/run_as_probe.%d", deny, (int)getpid());
+    if (probeLen < 0 || (size_t)probeLen >= sizeof probe) {
         errno = ENAMETOOLONG;
         return die("deny-path-too-long");
     }
-    const int root_fd = open(probe, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-    if (root_fd < 0) {
+    const int rootFd = open(probe, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (rootFd < 0) {
         return die("deny-dir-root-create");
     }
-    close(root_fd);
+    close(rootFd);
     if (unlink(probe) != 0) {
         return die("deny-dir-root-unlink");
     }
@@ -194,25 +194,25 @@ int main(int argc, char** argv)
     const int groups = getgroups(0, NULL);
     const unsigned caps = now[0].effective | now[1].effective | now[0].permitted | now[1].permitted |
                           now[0].inheritable | now[1].inheritable;
-    char cap_amb[64];
-    status_field("CapAmb", cap_amb, sizeof cap_amb);
+    char capAmb[64];
+    status_field("CapAmb", capAmb, sizeof capAmb);
     if (r != uid || e != uid || s != uid || rg != gid || eg != gid || sg != gid || groups != 0 || caps != 0 ||
-        strcmp(cap_amb, "0000000000000000") != 0) {
+        strcmp(capAmb, "0000000000000000") != 0) {
         errno = EPERM;
         return die("verify-ids-caps");
     }
 
     // The DAC check the dropped capabilities would bypass.
     const int fd = open(probe, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-    const int deny_errno = errno;
+    const int denyErrno = errno;
     if (fd >= 0) {
         close(fd);
         unlink(probe);
         errno = EPERM;
         return die("deny-dir-writable");
     }
-    if (deny_errno != EACCES) {
-        errno = deny_errno;
+    if (denyErrno != EACCES) {
+        errno = denyErrno;
         return die("deny-dir-unexpected-errno");
     }
 

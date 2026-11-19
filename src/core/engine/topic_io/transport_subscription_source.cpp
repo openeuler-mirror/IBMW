@@ -20,10 +20,10 @@
 namespace ibmw::runtime::core::topic_io {
 
 TransportSubscriptionSource::TransportSubscriptionSource(
-    std::string driver_name, ibmw::runtime::core::transport::SerializedTransportOperationsV2 operations,
+    std::string driverName, ibmw::runtime::core::transport::SerializedTransportOperationsV2 operations,
     ibmw::runtime::core::transport::SerializedSubscriberOptionsV2 options,
     const ibmw::common::util::LoggerWrapper& logger)
-    : driver_name_(std::move(driver_name)), operations_(operations), options_(std::move(options)), logger_(logger)
+    : driver_name_(std::move(driverName)), operations_(operations), options_(std::move(options)), logger_(logger)
 {
     MW_ASSERT(operations_.context && operations_.attach_subscriber && operations_.detach_subscriber,
               "Driver '{}' has no serialized capture operations.", driver_name_);

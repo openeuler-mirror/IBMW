@@ -80,49 +80,49 @@ public:
             return {};
         }
 
-        std::unordered_map<std::string, std::pair<std::string, std::string>> extension_configs;
+        std::unordered_map<std::string, std::pair<std::string, std::string>> extensionConfigs;
         for (const auto& item : engine_.GetExtensionBus().GetOptions().extensions_options) {
-            extension_configs.emplace(item.name, std::make_pair(item.path, YAML::Dump(item.options)));
+            extensionConfigs.emplace(item.name, std::make_pair(item.path, YAML::Dump(item.options)));
         }
-        std::unordered_map<std::string, std::string> driver_configs;
+        std::unordered_map<std::string, std::string> driverConfigs;
         for (const auto& item : bus.GetOptions().drivers_options) {
-            driver_configs.emplace(item.type, YAML::Dump(item.options));
+            driverConfigs.emplace(item.type, YAML::Dump(item.options));
         }
         std::unordered_map<std::string, transport::TransportDriver*> drivers;
         for (auto* driver : bus.GetUsedTransportDriver()) {
             drivers.emplace(std::string(driver->Name()), driver);
         }
 
-        const auto publisher_drivers = bus.GetTransportDriverDispatcher().GetPubTopicDriverInfo();
-        const auto subscriber_drivers = bus.GetTransportDriverDispatcher().GetSubTopicDriverInfo();
+        const auto publisherDrivers = bus.GetTransportDriverDispatcher().GetPubTopicDriverInfo();
+        const auto subscriberDrivers = bus.GetTransportDriverDispatcher().GetSubTopicDriverInfo();
         std::vector<ext::TransportEndpointV2> result;
 
-        const auto append = [&](const auto& topic_map, const auto& driver_map, bool published) {
-            for (const auto& [topic_name, wrappers] : topic_map) {
-                std::vector<std::string> endpoint_drivers;
-                if (const auto found = driver_map.find(topic_name); found != driver_map.end()) {
-                    endpoint_drivers.reserve(found->second.size());
+        const auto append = [&](const auto& topicMap, const auto& driverMap, bool published) {
+            for (const auto& [topicName, wrappers] : topicMap) {
+                std::vector<std::string> endpointDrivers;
+                if (const auto found = driverMap.find(topicName); found != driverMap.end()) {
+                    endpointDrivers.reserve(found->second.size());
                     for (const auto driver : found->second) {
-                        endpoint_drivers.emplace_back(driver);
+                        endpointDrivers.emplace_back(driver);
                     }
                 }
                 for (const auto* wrapper : wrappers) {
                     ext::TransportEndpointV2 endpoint{.published = published,
-                                                      .topic = std::string(topic_name),
+                                                      .topic = std::string(topicName),
                                                       .msg_type = wrapper->info.msg_type,
                                                       .package_path = wrapper->info.pkg_path,
                                                       .module_name = wrapper->info.module_name,
                                                       .index = wrapper->info.index,
                                                       .type_support = wrapper->info.msg_type_support_ref,
-                                                      .drivers = endpoint_drivers};
+                                                      .drivers = endpointDrivers};
 
                     result.emplace_back(std::move(endpoint));
                 }
             }
         };
 
-        append(catalog->GetPubTopicIndexMap(), publisher_drivers, true);
-        append(catalog->GetSubTopicIndexMap(), subscriber_drivers, false);
+        append(catalog->GetPubTopicIndexMap(), publisherDrivers, true);
+        append(catalog->GetSubTopicIndexMap(), subscriberDrivers, false);
 
         for (const auto& pod : bus.GetTransportDriverDispatcher().GetLoanedPodTopics()) {
             const auto& info = pod.info;
@@ -141,35 +141,35 @@ public:
         }
 
         for (auto& endpoint : result) {
-            const std::string serialization_type(endpoint.type_support.DefaultSerializationType());
+            const std::string serializationType(endpoint.type_support.DefaultSerializationType());
             const ibmw::transport::TopicDescriptor topic{
-                .topic = endpoint.topic, .msg_type = endpoint.msg_type, .serialization_type = serialization_type};
-            for (const auto& driver_name : endpoint.drivers) {
+                .topic = endpoint.topic, .msg_type = endpoint.msg_type, .serialization_type = serializationType};
+            for (const auto& driverName : endpoint.drivers) {
                 // Keep an entry even when a driver cannot report QoS.
-                auto& driver_qos = endpoint.driver_qos[driver_name];
-                const auto driver = drivers.find(driver_name);
+                auto& driverQos = endpoint.driver_qos[driverName];
+                const auto driver = drivers.find(driverName);
                 if (driver == drivers.end()) {
                     continue;
                 }
                 const auto* capability = bus.GetSerializedTransportCapability(*driver->second);
-                const bool valid_capability = capability != nullptr && capability->HasValidContract();
-                const auto qos_query = valid_capability ? (endpoint.published ? capability->operations.publisher_qos
-                                                                              : capability->operations.subscriber_qos)
-                                                        : nullptr;
-                if (qos_query != nullptr) {
-                    driver_qos = qos_query(capability->operations.context, endpoint.topic, endpoint.msg_type);
+                const bool validCapability = capability != nullptr && capability->HasValidContract();
+                const auto qosQuery = validCapability ? (endpoint.published ? capability->operations.publisher_qos
+                                                                            : capability->operations.subscriber_qos)
+                                                      : nullptr;
+                if (qosQuery != nullptr) {
+                    driverQos = qosQuery(capability->operations.context, endpoint.topic, endpoint.msg_type);
                 }
                 // A single transport's QoS is also consumed by bag storage and playback.
                 if (endpoint.drivers.size() == 1) {
-                    endpoint.qos = driver_qos;
+                    endpoint.qos = driverQos;
                 }
 
                 ext::TransportCaptureCapabilityV1 advertised;
-                if (valid_capability) {
+                if (validCapability) {
                     advertised.abi_version = capability->abi_version;
                     advertised.priority = capability->capture_priority;
                     advertised.supports_topic =
-                        !serialization_type.empty() &&
+                        !serializationType.empty() &&
                         (capability->capture_mode != transport::SerializedCaptureMode::kNativeSerialized ||
                          capability->operations.supports_topic(capability->operations.context, topic));
                     if (capability->capture_mode == transport::SerializedCaptureMode::kNativeSerialized) {
@@ -181,15 +181,15 @@ public:
                     advertised.provider_instance_option = capability->provider_instance_option;
                     advertised.provider_clear_option = capability->provider_clear_option;
                     advertised.provider_strip_leading_slash_option = capability->provider_strip_leading_slash_option;
-                    const auto extension = extension_configs.find(advertised.extension_name);
-                    const auto config = driver_configs.find(driver_name);
-                    if (extension != extension_configs.end() && config != driver_configs.end()) {
+                    const auto extension = extensionConfigs.find(advertised.extension_name);
+                    const auto config = driverConfigs.find(driverName);
+                    if (extension != extensionConfigs.end() && config != driverConfigs.end()) {
                         advertised.extension_path = extension->second.first;
                         advertised.extension_options_yaml = extension->second.second;
                         advertised.driver_options_yaml = config->second;
                     }
                 }
-                endpoint.capture_capabilities.emplace(driver_name, std::move(advertised));
+                endpoint.capture_capabilities.emplace(driverName, std::move(advertised));
             }
         }
         return result;
@@ -255,13 +255,13 @@ public:
     }
 
     void Send(ibmw::extension::PublisherHandle publisher, ibmw::transport::ContextRef context,
-              std::string serialization_type, std::shared_ptr<ibmw::util::BufferArrayView> payload) override
+              std::string serializationType, std::shared_ptr<ibmw::util::BufferArrayView> payload) override
     {
         namespace transport = ibmw::runtime::core::transport;
         const auto* wrapper = static_cast<const transport::SendTypeWrapper*>(publisher.value);
         MW_REQUIRE(wrapper != nullptr, "Invalid extension publisher handle.");
         transport::MessageFrame frame{.info = wrapper->info, .msg_ptr = nullptr, .ctx_ref = context};
-        frame.serialization_cache.emplace(std::move(serialization_type), std::move(payload));
+        frame.serialization_cache.emplace(std::move(serializationType), std::move(payload));
         engine_.GetTransportBus().Send(std::move(frame));
     }
 

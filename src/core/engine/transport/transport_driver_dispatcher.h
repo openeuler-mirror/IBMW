@@ -119,10 +119,10 @@ public:
 
     State GetState() const { return state_.load(); }
 
-    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr) { logger_ptr_ = logger_ptr; }
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr) { logger_ptr_ = loggerPtr; }
     const ibmw::common::util::LoggerWrapper& GetLogger() const { return *logger_ptr_; }
 
-    void SetTransportCatalog(TransportCatalog* transport_catalog_ptr);
+    void SetTransportCatalog(TransportCatalog* transportCatalogPtr);
 
     void SetPublishFiltersRules(const std::vector<std::pair<std::string, std::vector<std::string>>>& rules);
     void SetSubscribeFiltersRules(const std::vector<std::pair<std::string, std::vector<std::string>>>& rules);
@@ -133,8 +133,8 @@ public:
     void SetPubTopicsDriversRules(const std::vector<std::pair<std::string, std::vector<std::string>>>& rules);
     void SetSubTopicsDriversRules(const std::vector<std::pair<std::string, std::vector<std::string>>>& rules);
 
-    void RegisterTransportDriver(TransportDriver* transport_driver_ptr);
-    void RegisterTransportDriver(TransportDriver* transport_driver_ptr, TransportDriverCapabilitiesV1 capabilities);
+    void RegisterTransportDriver(TransportDriver* transportDriverPtr);
+    void RegisterTransportDriver(TransportDriver* transportDriverPtr, TransportDriverCapabilitiesV1 capabilities);
 
     // for access
     bool OnMessage(MessageHandlerAccessInfoWrapper&& wrapper);
@@ -214,18 +214,18 @@ private:
         }
         return false;
     }
-    bool CommitSendType(std::unique_ptr<SendTypeWrapper>&& send_type_wrapper_ptr,
+    bool CommitSendType(std::unique_ptr<SendTypeWrapper>&& sendTypeWrapperPtr,
                         const std::vector<TransportDriver*>& drivers);
 
     std::vector<TransportDriver*> GetDriversByRules(
-        std::string_view topic_name, const std::vector<std::pair<std::string, std::vector<std::string>>>& rules);
+        std::string_view topicName, const std::vector<std::pair<std::string, std::vector<std::string>>>& rules);
 
-    std::vector<std::string> GetFilterRules(std::string_view topic_name,
+    std::vector<std::string> GetFilterRules(std::string_view topicName,
                                             const std::vector<std::pair<std::string, std::vector<std::string>>>& rules);
 
     struct PublishTapState;
     void InvokePublishTaps(MessageFrame& frame) noexcept;
-    void DeactivatePublishTap(const std::shared_ptr<PublishTapState>& tap_state);
+    void DeactivatePublishTap(const std::shared_ptr<PublishTapState>& tapState);
 
 private:
     std::atomic<State> state_ = State::kPreInit;
@@ -289,7 +289,7 @@ private:
             InvocationToken* previous;
         };
 
-        explicit PublishTapState(PublishTap input_tap) : tap(std::move(input_tap)) {}
+        explicit PublishTapState(PublishTap inputTap) : tap(std::move(inputTap)) {}
 
         static InvocationToken*& CurrentInvocation()
         {

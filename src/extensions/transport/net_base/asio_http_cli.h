@@ -59,9 +59,9 @@ public:
         /// Maximum number of connections
         size_t max_session_num = 1000;
 
-        static Options Verify(const Options& verify_options)
+        static Options Verify(const Options& verifyOptions)
         {
-            Options options(verify_options);
+            Options options(verifyOptions);
 
             if (options.max_session_num < 1) {
                 options.max_session_num = 1;
@@ -71,8 +71,8 @@ public:
         }
     };
 
-    explicit AsioHttpClient(const std::shared_ptr<IOCtx>& io_ptr)
-        : io_ptr_(io_ptr),
+    explicit AsioHttpClient(const std::shared_ptr<IOCtx>& ioPtr)
+        : io_ptr_(ioPtr),
           mgr_strand_(boost::asio::make_strand(*io_ptr_)),
           logger_ptr_(std::make_shared<ibmw::common::util::LoggerWrapper>())
     {}
@@ -82,11 +82,11 @@ public:
     AsioHttpClient(const AsioHttpClient&) = delete;
     AsioHttpClient& operator=(const AsioHttpClient&) = delete;
 
-    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr)
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr)
     {
         MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
 
-        logger_ptr_ = logger_ptr;
+        logger_ptr_ = loggerPtr;
     }
 
     void Initialize(const Options& options)
@@ -112,8 +112,8 @@ public:
 
         auto self = shared_from_this();
         boost::asio::dispatch(mgr_strand_, [this, self]() {
-            for (auto& session_ptr : session_ptr_list_) {
-                session_ptr->Shutdown();
+            for (auto& sessionPtr : session_ptr_list_) {
+                sessionPtr->Shutdown();
             }
 
             session_ptr_list_.clear();
@@ -131,12 +131,12 @@ public:
                 MW_CHECK_WARN_THROW(state_.load() == State::kStart, "Http cli is closed, will not send request.");
 
                 // Find an available session, if not create a new one. Also clean up the expired sessions
-                std::shared_ptr<Session> session_ptr;
+                std::shared_ptr<Session> sessionPtr;
 
                 for (auto itr = session_ptr_list_.begin(); itr != session_ptr_list_.end();) {
                     if ((*itr)->IsRunning()) {
                         if ((*itr)->CheckIdleAndUse()) {
-                            session_ptr = *itr;
+                            sessionPtr = *itr;
                             break;
                         }
                         ++itr;
@@ -145,18 +145,18 @@ public:
                     }
                 }
 
-                if (!session_ptr) {
+                if (!sessionPtr) {
                     MW_REQUIRE(session_ptr_list_.size() < options_.max_session_num,
                                "Http client session num reach the upper limit.");
 
-                    session_ptr = std::make_shared<Session>(io_ptr_, logger_ptr_);
-                    session_ptr->Initialize(session_options_ptr_);
-                    session_ptr->Start();
+                    sessionPtr = std::make_shared<Session>(io_ptr_, logger_ptr_);
+                    sessionPtr->Initialize(session_options_ptr_);
+                    sessionPtr->Start();
 
-                    session_ptr_list_.emplace_back(session_ptr);
+                    session_ptr_list_.emplace_back(sessionPtr);
                 }
 
-                co_return co_await session_ptr->HttpSendRecvCo<ReqBodyType, RspBodyType>(req, timeout);
+                co_return co_await sessionPtr->HttpSendRecvCo<ReqBodyType, RspBodyType>(req, timeout);
             },
             boost::asio::use_awaitable);
     }
@@ -178,14 +178,14 @@ private:
 
     class Session : public std::enable_shared_from_this<Session> {
     public:
-        Session(const std::shared_ptr<IOCtx>& io_ptr,
-                const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr)
-            : io_ptr_(io_ptr),
-              session_mgr_strand_(boost::asio::make_strand(*io_ptr)),
+        Session(const std::shared_ptr<IOCtx>& ioPtr,
+                const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr)
+            : io_ptr_(ioPtr),
+              session_mgr_strand_(boost::asio::make_strand(*ioPtr)),
               timer_(session_mgr_strand_),
-              session_socket_strand_(boost::asio::make_strand(*io_ptr)),
+              session_socket_strand_(boost::asio::make_strand(*ioPtr)),
               stream_(session_socket_strand_),
-              logger_ptr_(logger_ptr)
+              logger_ptr_(loggerPtr)
         {}
 
         ~Session() = default;
@@ -193,12 +193,12 @@ private:
         Session(const Session&) = delete;
         Session& operator=(const Session&) = delete;
 
-        void Initialize(const std::shared_ptr<const SessionOptions>& session_options_ptr)
+        void Initialize(const std::shared_ptr<const SessionOptions>& sessionOptionsPtr)
         {
             MW_REQUIRE(std::atomic_exchange(&state_, SessionState::kInit) == SessionState::kPreInit,
                        "Method can only be called when state is 'PreInit'.");
 
-            session_options_ptr_ = session_options_ptr;
+            session_options_ptr_ = sessionOptionsPtr;
         }
 
         void Start()
@@ -248,63 +248,63 @@ private:
 
             auto self = shared_from_this();
             boost::asio::dispatch(session_socket_strand_, [this, self]() {
-                constexpr uint32_t STOP_STEP_SHUTDOWN_SOCKET = 1;
-                constexpr uint32_t STOP_STEP_CANCEL_SOCKET = 2;
-                constexpr uint32_t STOP_STEP_CLOSE_SOCKET = 3;
-                constexpr uint32_t STOP_STEP_CANCEL_STREAM = 4;
-                constexpr uint32_t STOP_STEP_CLOSE_STREAM = 5;
-                constexpr uint32_t STOP_STEP_RELEASE_SOCKET = 6;
-                uint32_t stop_step = STOP_STEP_SHUTDOWN_SOCKET;
-                while (stop_step) {
+                constexpr uint32_t stopStepShutdownSocket = 1;
+                constexpr uint32_t stopStepCancelSocket = 2;
+                constexpr uint32_t stopStepCloseSocket = 3;
+                constexpr uint32_t stopStepCancelStream = 4;
+                constexpr uint32_t stopStepCloseStream = 5;
+                constexpr uint32_t stopStepReleaseSocket = 6;
+                uint32_t stopStep = stopStepShutdownSocket;
+                while (stopStep) {
                     try {
-                        switch (stop_step) {
-                            case STOP_STEP_SHUTDOWN_SOCKET:
+                        switch (stopStep) {
+                            case stopStepShutdownSocket:
                                 stream_.socket().shutdown(Tcp::socket::shutdown_both);
-                                ++stop_step;
-                            case STOP_STEP_CANCEL_SOCKET:
+                                ++stopStep;
+                            case stopStepCancelSocket:
                                 stream_.socket().cancel();
-                                ++stop_step;
-                            case STOP_STEP_CLOSE_SOCKET:
+                                ++stopStep;
+                            case stopStepCloseSocket:
                                 stream_.socket().close();
-                                ++stop_step;
-                            case STOP_STEP_CANCEL_STREAM:
+                                ++stopStep;
+                            case stopStepCancelStream:
                                 stream_.cancel();
-                                ++stop_step;
-                            case STOP_STEP_CLOSE_STREAM:
+                                ++stopStep;
+                            case stopStepCloseStream:
                                 stream_.close();
-                                ++stop_step;
-                            case STOP_STEP_RELEASE_SOCKET:
+                                ++stopStep;
+                            case stopStepReleaseSocket:
                                 stream_.release_socket();
-                                ++stop_step;
+                                ++stopStep;
                             default:
-                                stop_step = 0;
+                                stopStep = 0;
                                 break;
                         }
                     } catch (const std::exception& e) {
                         MW_TRACE("Http cli session stop get exception at step {}, remote addr {}, exception info: {}",
-                                 stop_step, RemoteAddr(), e.what());
-                        ++stop_step;
+                                 stopStep, RemoteAddr(), e.what());
+                        ++stopStep;
                     }
                 }
             });
 
             boost::asio::dispatch(session_mgr_strand_, [this, self]() {
-                uint32_t stop_step = 1;
-                while (stop_step) {
+                uint32_t stopStep = 1;
+                while (stopStep) {
                     try {
-                        switch (stop_step) {
+                        switch (stopStep) {
                             case 1:
                                 timer_.cancel();
-                                ++stop_step;
+                                ++stopStep;
                             default:
-                                stop_step = 0;
+                                stopStep = 0;
                                 break;
                         }
                     } catch (const std::exception& e) {
                         MW_TRACE(
                             "Http cli session mgr stop get exception at step {}, remote addr {}, exception info: {}",
-                            stop_step, RemoteAddr(), e.what());
-                        ++stop_step;
+                            stopStep, RemoteAddr(), e.what());
+                        ++stopStep;
                     }
                 }
             });
@@ -326,8 +326,8 @@ private:
                         namespace asio = boost::asio;
                         namespace http = boost::beast::http;
 
-                        auto start_time_point = chrono::steady_clock::now();
-                        chrono::nanoseconds cur_duration;
+                        auto startTimePoint = chrono::steady_clock::now();
+                        chrono::nanoseconds curDuration;
 
                         if (first_time_entry_) [[unlikely]] {
                             first_time_entry_ = false;
@@ -341,10 +341,10 @@ private:
                                 session_options_ptr_->host, session_options_ptr_->service, asio::use_awaitable);
 
                             // connect
-                            cur_duration = chrono::steady_clock::now() - start_time_point;
-                            MW_REQUIRE(cur_duration < timeout, "Timeout.");
+                            curDuration = chrono::steady_clock::now() - startTimePoint;
+                            MW_REQUIRE(curDuration < timeout, "Timeout.");
 
-                            stream_.expires_after(timeout - cur_duration);
+                            stream_.expires_after(timeout - curDuration);
                             co_await stream_.async_connect(dst, asio::use_awaitable);
 
                             remote_addr_ = ibmw::common::util::SSToString(stream_.socket().remote_endpoint());
@@ -352,31 +352,31 @@ private:
                         }
 
                         // write
-                        cur_duration = chrono::steady_clock::now() - start_time_point;
-                        MW_REQUIRE(cur_duration < timeout, "Timeout.");
+                        curDuration = chrono::steady_clock::now() - startTimePoint;
+                        MW_REQUIRE(curDuration < timeout, "Timeout.");
 
                         MW_TRACE("Http cli session async write, remote addr {}, timeout {}ms.", RemoteAddr(),
-                                 chrono::duration_cast<chrono::milliseconds>(timeout - cur_duration).count());
-                        stream_.expires_after(timeout - cur_duration);
-                        size_t write_size = co_await http::async_write(stream_, req, asio::use_awaitable);
-                        MW_TRACE("Http cli session write {} bytes to {}.", write_size, RemoteAddr());
+                                 chrono::duration_cast<chrono::milliseconds>(timeout - curDuration).count());
+                        stream_.expires_after(timeout - curDuration);
+                        size_t writeSize = co_await http::async_write(stream_, req, asio::use_awaitable);
+                        MW_TRACE("Http cli session write {} bytes to {}.", writeSize, RemoteAddr());
                         tick_has_data_ = true;
 
                         // read
-                        cur_duration = chrono::steady_clock::now() - start_time_point;
-                        MW_REQUIRE(cur_duration < timeout, "Timeout.");
+                        curDuration = chrono::steady_clock::now() - startTimePoint;
+                        MW_REQUIRE(curDuration < timeout, "Timeout.");
 
                         MW_TRACE("Http cli session async read, remote addr {}, timeout {}ms.", RemoteAddr(),
-                                 chrono::duration_cast<chrono::milliseconds>(timeout - cur_duration).count());
-                        stream_.expires_after(timeout - cur_duration);
-                        http::response_parser<RspBodyType> rsp_parser;
-                        rsp_parser.eager(true);
-                        constexpr uint64_t MAX_RSP_BODY_SIZE = 1024 * 1024 * 16;
-                        rsp_parser.body_limit(MAX_RSP_BODY_SIZE);
-                        size_t read_size = co_await http::async_read(stream_, buffer_, rsp_parser, asio::use_awaitable);
-                        MW_TRACE("Http cli session read {} bytes from {}.", read_size, RemoteAddr());
+                                 chrono::duration_cast<chrono::milliseconds>(timeout - curDuration).count());
+                        stream_.expires_after(timeout - curDuration);
+                        http::response_parser<RspBodyType> rspParser;
+                        rspParser.eager(true);
+                        constexpr uint64_t maxRspBodySize = 1024 * 1024 * 16;
+                        rspParser.body_limit(maxRspBodySize);
+                        size_t readSize = co_await http::async_read(stream_, buffer_, rspParser, asio::use_awaitable);
+                        MW_TRACE("Http cli session read {} bytes from {}.", readSize, RemoteAddr());
                         tick_has_data_ = true;
-                        Response<RspBodyType> rsp = rsp_parser.release();
+                        Response<RspBodyType> rsp = rspParser.release();
 
                         if (req.need_eof() || rsp.need_eof()) {
                             MW_TRACE("Http cli session close due to eof, remote addr {}.", RemoteAddr());
@@ -403,8 +403,8 @@ private:
 
         bool CheckIdleAndUse()
         {
-            bool is_idle = std::atomic_exchange(&idle_flag_, false);
-            if (!is_idle || state_ != SessionState::kStart) {
+            bool isIdle = std::atomic_exchange(&idle_flag_, false);
+            if (!isIdle || state_ != SessionState::kStart) {
                 return false;
             }
             return true;
@@ -486,9 +486,9 @@ public:
 
         static constexpr size_t MIN_CLIENT_NUM = 10;
 
-        static Options Verify(const Options& verify_options)
+        static Options Verify(const Options& verifyOptions)
         {
-            Options options(verify_options);
+            Options options(verifyOptions);
 
             if (options.max_client_num < MIN_CLIENT_NUM) {
                 options.max_client_num = MIN_CLIENT_NUM;
@@ -514,8 +514,8 @@ public:
         };
     };
 
-    explicit AsioHttpClientPool(const std::shared_ptr<IOCtx>& io_ptr)
-        : io_ptr_(io_ptr),
+    explicit AsioHttpClientPool(const std::shared_ptr<IOCtx>& ioPtr)
+        : io_ptr_(ioPtr),
           mgr_strand_(boost::asio::make_strand(*io_ptr_)),
           logger_ptr_(std::make_shared<ibmw::common::util::LoggerWrapper>())
     {}
@@ -525,11 +525,11 @@ public:
     AsioHttpClientPool(const AsioHttpClientPool&) = delete;
     AsioHttpClientPool& operator=(const AsioHttpClientPool&) = delete;
 
-    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr)
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr)
     {
         MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
 
-        logger_ptr_ = logger_ptr;
+        logger_ptr_ = loggerPtr;
     }
 
     void Initialize(const Options& options)
@@ -568,19 +568,19 @@ public:
      * @param options Http client options
      * @return http client
      */
-    Awaitable<std::shared_ptr<AsioHttpClient>> GetClient(const AsioHttpClient::Options& client_options)
+    Awaitable<std::shared_ptr<AsioHttpClient>> GetClient(const AsioHttpClient::Options& clientOptions)
     {
         return boost::asio::co_spawn(
             mgr_strand_,
-            [this, client_options]() -> Awaitable<std::shared_ptr<AsioHttpClient>> {
+            [this, clientOptions]() -> Awaitable<std::shared_ptr<AsioHttpClient>> {
                 if (state_.load() != State::kStart) [[unlikely]] {
                     MW_WARN("Http cli pool is closed, will not return cli instance.");
                     co_return std::shared_ptr<AsioHttpClient>();
                 }
 
-                ClientKey client_key{client_options.host, client_options.service};
+                ClientKey clientKey{clientOptions.host, clientOptions.service};
 
-                auto itr = client_map_.find(client_key);
+                auto itr = client_map_.find(clientKey);
                 if (itr != client_map_.end()) {
                     if (itr->second->IsRunning()) {
                         co_return itr->second;
@@ -601,13 +601,13 @@ public:
                                         "Http client num reach the upper limit.");
                 }
 
-                auto client_ptr = std::make_shared<AsioHttpClient>(io_ptr_);
-                client_ptr->SetLogger(logger_ptr_);
-                client_ptr->Initialize(client_options);
-                client_ptr->Start();
+                auto clientPtr = std::make_shared<AsioHttpClient>(io_ptr_);
+                clientPtr->SetLogger(logger_ptr_);
+                clientPtr->Initialize(clientOptions);
+                clientPtr->Start();
 
-                client_map_.emplace(std::move(client_key), client_ptr);
-                co_return client_ptr;
+                client_map_.emplace(std::move(clientKey), clientPtr);
+                co_return clientPtr;
             },
             boost::asio::use_awaitable);
     }

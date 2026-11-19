@@ -27,7 +27,7 @@ namespace ibmw::runtime::core::executor {
 
 class ExecutorAccess {
 public:
-    explicit ExecutorAccess(ExecutorBase* executor_ptr) : base_(GenBase(executor_ptr)) {}
+    explicit ExecutorAccess(ExecutorBase* executorPtr) : base_(GenBase(executorPtr)) {}
 
     ~ExecutorAccess() = default;
 
@@ -79,8 +79,8 @@ public:
                                                  ibmw::common::util::StringHash, std::equal_to<>>;
 
 public:
-    explicit ExecutorBusAccess(const ExecutorAccessMap& executor_access_map)
-        : executor_access_map_(executor_access_map), base_(GenBase(this))
+    explicit ExecutorBusAccess(const ExecutorAccessMap& executorAccessMap)
+        : executor_access_map_(executorAccessMap), base_(GenBase(this))
     {}
 
     ~ExecutorBusAccess() = default;
@@ -88,20 +88,20 @@ public:
     ExecutorBusAccess(const ExecutorBusAccess&) = delete;
     ExecutorBusAccess& operator=(const ExecutorBusAccess&) = delete;
 
-    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr) { logger_ptr_ = logger_ptr; }
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr) { logger_ptr_ = loggerPtr; }
     const ibmw::common::util::LoggerWrapper& GetLogger() const { return *logger_ptr_; }
 
     const ibmw_executor_bus_base_t* NativeHandle() const { return &base_; }
 
 private:
-    const ibmw_executor_base_t* GetExecutor(ibmw_string_view_t executor_name) const
+    const ibmw_executor_base_t* GetExecutor(ibmw_string_view_t executorName) const
     {
-        auto finditr = executor_access_map_.find(ibmw::util::ToStdStringView(executor_name));
+        auto finditr = executor_access_map_.find(ibmw::util::ToStdStringView(executorName));
         if (finditr != executor_access_map_.end()) {
             return finditr->second->NativeHandle();
         }
 
-        MW_WARN("Can not find executor '{}'.", ibmw::util::ToStdStringView(executor_name));
+        MW_WARN("Can not find executor '{}'.", ibmw::util::ToStdStringView(executorName));
 
         return nullptr;
     }
@@ -110,8 +110,8 @@ private:
     {
         return ibmw_executor_bus_base_t{
             .struct_size = sizeof(ibmw_executor_bus_base_t),
-            .get_executor = [](void* ctx, ibmw_string_view_t executor_name) -> const ibmw_executor_base_t* {
-                return static_cast<ExecutorBusAccess*>(ctx)->GetExecutor(executor_name);
+            .get_executor = [](void* ctx, ibmw_string_view_t executorName) -> const ibmw_executor_base_t* {
+                return static_cast<ExecutorBusAccess*>(ctx)->GetExecutor(executorName);
             },
             .ctx = ctx};
     }

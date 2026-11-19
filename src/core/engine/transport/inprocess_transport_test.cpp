@@ -188,10 +188,10 @@ struct Fixture {
         ASSERT_TRUE(catalog.OnMessage(std::move(handler)));
     }
 
-    void Publish(const TransportInfo& pub_info, int value)
+    void Publish(const TransportInfo& pubInfo, int value)
     {
         ibmw::transport::Context context;
-        MessageFrame frame{.info = pub_info, .msg_ptr = &value, .ctx_ref = ibmw::transport::ContextRef(context)};
+        MessageFrame frame{.info = pubInfo, .msg_ptr = &value, .ctx_ref = ibmw::transport::ContextRef(context)};
         transport.Send(frame);
     }
 };
@@ -235,8 +235,8 @@ TEST(InProcessTransportTest, ShutdownDrainsQueuedAsyncDeliveries)
     f.Subscribe(Info("pkg", "sub", IntTypeSupport<0>()));
     f.transport.Start();
 
-    const auto pub_info = Info("pkg", "pub", IntTypeSupport<0>());
-    f.Publish(pub_info, 7);
+    const auto pubInfo = Info("pkg", "pub", IntTypeSupport<0>());
+    f.Publish(pubInfo, 7);
     ASSERT_EQ(executor.Queued(), 1u);
 
     auto shutdown = std::async(std::launch::async, [&] { f.transport.Shutdown(); });
@@ -373,10 +373,10 @@ TEST(InProcessTransportTest, InlineDeliveryKeepsSerializationCacheForNextDriver)
     f.transport.Start();
 
     serialize_calls = 0;
-    const auto pub_info = Info("pub_pkg", "pub", SerializableIntTypeSupport());
+    const auto pubInfo = Info("pub_pkg", "pub", SerializableIntTypeSupport());
     int value = 7;
     ibmw::transport::Context context;
-    MessageFrame frame{.info = pub_info, .msg_ptr = &value, .ctx_ref = ibmw::transport::ContextRef(context)};
+    MessageFrame frame{.info = pubInfo, .msg_ptr = &value, .ctx_ref = ibmw::transport::ContextRef(context)};
     f.transport.Send(frame);
     EXPECT_EQ(f.calls.load(), 2);
     // A driver after this one finds the bytes in the cache.
@@ -388,7 +388,7 @@ TEST(InProcessTransportTest, InlineDeliveryKeepsSerializationCacheForNextDriver)
 // Each subscriber of a package sees the publisher's metadata in a Context of
 // its own: what one sets is not seen by the next (COMM-037). With an executor
 // the queued deliveries, which may run concurrently, hold distinct Contexts.
-void ExpectOwnContextPerSubscriber(const ibmw_type_support_base_t* ts, const std::string& sub_pkg,
+void ExpectOwnContextPerSubscriber(const ibmw_type_support_base_t* ts, const std::string& subPkg,
                                    GatedExecutor* executor = nullptr)
 {
     Fixture f;
@@ -404,7 +404,7 @@ void ExpectOwnContextPerSubscriber(const ibmw_type_support_base_t* ts, const std
     std::set<const void*> contexts;
     for (const char* module : {"a", "b", "c"}) {
         auto handler = std::make_unique<MessageHandlerWrapper>();
-        handler->info = Info(sub_pkg, module, ts);
+        handler->info = Info(subPkg, module, ts);
         handler->callback = [&, module](MessageFrame& frame, std::function<void()>&&,
                                         const internal::CallbackInvocationEnvelopeV1*) {
             std::lock_guard lock(mutex);
@@ -422,8 +422,8 @@ void ExpectOwnContextPerSubscriber(const ibmw_type_support_base_t* ts, const std
     int value = 7;
     ibmw::transport::Context context;
     context.SetMetaValue("pub_key", "v");
-    const auto pub_info = Info("pub_pkg", "pub", ts);
-    MessageFrame frame{.info = pub_info, .msg_ptr = &value, .ctx_ref = ibmw::transport::ContextRef(context)};
+    const auto pubInfo = Info("pub_pkg", "pub", ts);
+    MessageFrame frame{.info = pubInfo, .msg_ptr = &value, .ctx_ref = ibmw::transport::ContextRef(context)};
     f.transport.Send(frame);
     if (executor != nullptr) {
         // All three are queued, so all three Contexts are alive at once.

@@ -44,15 +44,15 @@ constexpr std::chrono::milliseconds STOP_POLL_INTERVAL(20);
 constexpr std::chrono::milliseconds ROUTE_RETRY_INTERVAL(100);
 constexpr std::chrono::milliseconds PAUSE_POLL_INTERVAL(50);
 
-std::string TopicKey(std::string_view topic, std::string_view msg_type, std::string_view serialization_type)
+std::string TopicKey(std::string_view topic, std::string_view msgType, std::string_view serializationType)
 {
-    return std::string(topic) + '\0' + std::string(msg_type) + '\0' + std::string(serialization_type);
+    return std::string(topic) + '\0' + std::string(msgType) + '\0' + std::string(serializationType);
 }
 
-std::string PlaybackSessionId(uint64_t loop_index)
+std::string PlaybackSessionId(uint64_t loopIndex)
 {
     return "playback-" + std::to_string(::getpid()) + "-" + std::to_string(ibmw::common::util::GetCurTimestampNs()) +
-           "-" + std::to_string(loop_index);
+           "-" + std::to_string(loopIndex);
 }
 
 bool IsLocalOnly(const TopicAdvertisement& advertisement)
@@ -93,19 +93,19 @@ void StopRoutes(RouteMap& routes)
     }
 }
 
-std::vector<TopicAdvertisement> SelectAdvertisements(
-    const std::vector<TopicAdvertisement>& advertisements, const BagChannelInfo& channel, std::string_view runtime_id,
-    const BagPlayer::RouteCompatibilityCallback& compatibility_callback)
+std::vector<TopicAdvertisement> SelectAdvertisements(const std::vector<TopicAdvertisement>& advertisements,
+                                                     const BagChannelInfo& channel, std::string_view runtimeId,
+                                                     const BagPlayer::RouteCompatibilityCallback& compatibilityCallback)
 {
     std::vector<TopicAdvertisement> matching;
     for (const auto& advertisement : advertisements) {
-        if (advertisement.runtime_id != runtime_id || advertisement.published ||
+        if (advertisement.runtime_id != runtimeId || advertisement.published ||
             advertisement.topic.msg_type != channel.topic.msg_type) {
             continue;
         }
         const bool exact = advertisement.topic.serialization_type == channel.topic.serialization_type &&
                            advertisement.topic.schema.schema_hash == channel.topic.schema.schema_hash;
-        if (!exact && (!compatibility_callback || !compatibility_callback(channel, advertisement))) {
+        if (!exact && (!compatibilityCallback || !compatibilityCallback(channel, advertisement))) {
             continue;
         }
         matching.emplace_back(advertisement);
@@ -161,17 +161,17 @@ bool PlayerControl::IsPaused() const
 }
 
 BagPlayer::BagPlayer(const BagReader& reader, PlayerOptions options, PlayerControl& control,
-                     EventCallback event_callback, PlayerPublisherSupportCallback player_publisher_support_callback,
-                     PlayerPublishCallback player_publish_callback,
-                     RouteCompatibilityCallback route_compatibility_callback, TranscodeCallback transcode_callback)
+                     EventCallback eventCallback, PlayerPublisherSupportCallback playerPublisherSupportCallback,
+                     PlayerPublishCallback playerPublishCallback, RouteCompatibilityCallback routeCompatibilityCallback,
+                     TranscodeCallback transcodeCallback)
     : reader_(reader),
       options_(std::move(options)),
       control_(control),
-      event_callback_(std::move(event_callback)),
-      player_publisher_support_callback_(std::move(player_publisher_support_callback)),
-      player_publish_callback_(std::move(player_publish_callback)),
-      route_compatibility_callback_(std::move(route_compatibility_callback)),
-      transcode_callback_(std::move(transcode_callback))
+      event_callback_(std::move(eventCallback)),
+      player_publisher_support_callback_(std::move(playerPublisherSupportCallback)),
+      player_publish_callback_(std::move(playerPublishCallback)),
+      route_compatibility_callback_(std::move(routeCompatibilityCallback)),
+      transcode_callback_(std::move(transcodeCallback))
 {
     MW_ASSERT(options_.read_ahead_queue_size > 0, "Read-ahead queue cannot be zero.");
     MW_ASSERT(options_.rate > 0.0, "Playback rate must be greater than zero.");
@@ -182,47 +182,47 @@ BagPlayer::BagPlayer(const BagReader& reader, PlayerOptions options, PlayerContr
 uint64_t BagPlayer::Play()
 {
     uint64_t published = 0;
-    uint64_t loop_index = 0;
+    uint64_t loopIndex = 0;
     do {
         if (!InterruptibleDelay(control_, options_.delay_seconds)) {
             break;
         }
-        published += PlayOnce(loop_index++);
+        published += PlayOnce(loopIndex++);
     } while (options_.loop && !control_.IsStopped());
     return published;
 }
 
-uint64_t BagPlayer::PlayOnce(uint64_t loop_index)
+uint64_t BagPlayer::PlayOnce(uint64_t loopIndex)
 {
     const auto& info = reader_.Info();
-    const std::set<std::string> selected_topics(options_.topics.begin(), options_.topics.end());
-    std::unordered_map<std::string, BagChannelInfo> route_channels;
+    const std::set<std::string> selectedTopics(options_.topics.begin(), options_.topics.end());
+    std::unordered_map<std::string, BagChannelInfo> routeChannels;
     for (auto channel : info.channels) {
-        if (!selected_topics.empty() && !selected_topics.contains(channel.topic.topic)) {
+        if (!selectedTopics.empty() && !selectedTopics.contains(channel.topic.topic)) {
             continue;
         }
         const auto remap = options_.remaps.find(channel.topic.topic);
         if (remap != options_.remaps.end()) {
             channel.topic.topic = remap->second;
         }
-        route_channels.try_emplace(
+        routeChannels.try_emplace(
             TopicKey(channel.topic.topic, channel.topic.msg_type, channel.topic.serialization_type),
             std::move(channel));
     }
-    MW_ASSERT(!route_channels.empty(), "No bag topics match the playback selection.");
+    MW_ASSERT(!routeChannels.empty(), "No bag topics match the playback selection.");
 
     RouteMap routes;
     RuntimeRegistry registry(options_.runtime_registry_path);
-    bool waiting_printed = false;
+    bool waitingPrinted = false;
     while (!control_.IsStopped()) {
         TopicGraph graph;
         if (!options_.runtime_routes.empty()) {
             graph.ReplaceRuntimes(registry.DiscoverLocalRuntimes());
         }
         bool complete = true;
-        RouteMap candidate_routes;
-        const auto add_routes = [&](const std::string& key, std::vector<TopicAdvertisement> advertisements) {
-            auto& entries = candidate_routes[key];
+        RouteMap candidateRoutes;
+        const auto addRoutes = [&](const std::string& key, std::vector<TopicAdvertisement> advertisements) {
+            auto& entries = candidateRoutes[key];
             for (auto advertisement : advertisements) {
                 auto client = std::make_unique<UnixRuntimePlaybackClient>(advertisement.control_socket);
                 try {
@@ -235,39 +235,39 @@ uint64_t BagPlayer::PlayOnce(uint64_t loop_index)
             }
             return true;
         };
-        for (const auto& [key, channel] : route_channels) {
-            bool player_owned = false;
+        for (const auto& [key, channel] : routeChannels) {
+            bool playerOwned = false;
             if (player_publisher_support_callback_) {
                 TopicAdvertisement publisher{.runtime_id = "bag-player",
                                              .publisher_id = "player-owned",
                                              .topic = channel.topic,
                                              .published = false};
                 if (player_publisher_support_callback_(publisher)) {
-                    candidate_routes[key].emplace_back(
+                    candidateRoutes[key].emplace_back(
                         Route{.advertisement = std::move(publisher), .player_owned = true});
-                    player_owned = true;
+                    playerOwned = true;
                 }
             }
-            const auto runtime_route = options_.runtime_routes.find(key);
-            if (runtime_route != options_.runtime_routes.end()) {
+            const auto runtimeRoute = options_.runtime_routes.find(key);
+            if (runtimeRoute != options_.runtime_routes.end()) {
                 auto advertisements = SelectAdvertisements(graph.Find(channel.topic.topic), channel,
-                                                           runtime_route->second, route_compatibility_callback_);
-                if (advertisements.empty() || !add_routes(key, std::move(advertisements))) {
+                                                           runtimeRoute->second, route_compatibility_callback_);
+                if (advertisements.empty() || !addRoutes(key, std::move(advertisements))) {
                     complete = false;
                     break;
                 }
             }
-            MW_ASSERT(player_owned || runtime_route != options_.runtime_routes.end(),
+            MW_ASSERT(playerOwned || runtimeRoute != options_.runtime_routes.end(),
                       "No configured playback route for topic '{}'.", channel.topic.topic);
         }
         if (complete) {
-            routes = std::move(candidate_routes);
+            routes = std::move(candidateRoutes);
             break;
         }
-        StopRoutes(candidate_routes);
-        if (!waiting_printed && event_callback_) {
+        StopRoutes(candidateRoutes);
+        if (!waitingPrinted && event_callback_) {
             event_callback_("Waiting for configured subscriber Runtime(s)...");
-            waiting_printed = true;
+            waitingPrinted = true;
         }
         std::this_thread::sleep_for(ROUTE_RETRY_INTERVAL);
     }
@@ -299,12 +299,12 @@ uint64_t BagPlayer::PlayOnce(uint64_t loop_index)
         std::exception_ptr error;
     } queue;
 
-    const uint64_t offset_ns = static_cast<uint64_t>(options_.start_offset_seconds * 1000000000.0);
-    const uint64_t playback_start_timestamp = info.start_timestamp + offset_ns;
-    BagReadOptions read_options{.start_timestamp = playback_start_timestamp, .topics = options_.topics};
+    const uint64_t offsetNs = static_cast<uint64_t>(options_.start_offset_seconds * 1000000000.0);
+    const uint64_t playbackStartTimestamp = info.start_timestamp + offsetNs;
+    BagReadOptions readOptions{.start_timestamp = playbackStartTimestamp, .topics = options_.topics};
     std::thread producer([&] {
         try {
-            reader_.ReadMessages(read_options, [&](BagMessage&& message) {
+            reader_.ReadMessages(readOptions, [&](BagMessage&& message) {
                 std::unique_lock lock(queue.mutex);
                 queue.can_push.wait(lock, [&] {
                     return queue.stopped || control_.IsStopped() ||
@@ -328,13 +328,12 @@ uint64_t BagPlayer::PlayOnce(uint64_t loop_index)
         queue.can_pop.notify_all();
     });
 
-    const std::string session_id = PlaybackSessionId(loop_index);
-    auto wall_origin = SteadyClock::now();
-    auto pause_started = SteadyClock::time_point{};
+    const std::string sessionId = PlaybackSessionId(loopIndex);
+    auto wallOrigin = SteadyClock::now();
+    auto pauseStarted = SteadyClock::time_point{};
     uint64_t published = 0;
-    std::exception_ptr playback_error;
-    const auto publish_to_route = [&](const std::vector<Route>& route,
-                                      const ibmw::transport::SerializedMessage& output) {
+    std::exception_ptr playbackError;
+    const auto publishToRoute = [&](const std::vector<Route>& route, const ibmw::transport::SerializedMessage& output) {
         for (size_t index = 0; index < route.size(); ++index) {
             auto copy = output;
             if (index + 1 != route.size()) {
@@ -372,24 +371,24 @@ uint64_t BagPlayer::PlayOnce(uint64_t loop_index)
                 queue.can_push.notify_one();
             }
 
-            const auto relative_ns =
-                static_cast<uint64_t>(static_cast<double>(message.log_time - playback_start_timestamp) / options_.rate);
+            const auto relativeNs =
+                static_cast<uint64_t>(static_cast<double>(message.log_time - playbackStartTimestamp) / options_.rate);
             while (!control_.IsStopped()) {
-                std::unique_lock control_lock(control_.mutex_);
+                std::unique_lock controlLock(control_.mutex_);
                 if (control_.paused_) {
-                    if (pause_started == SteadyClock::time_point{}) {
-                        pause_started = SteadyClock::now();
+                    if (pauseStarted == SteadyClock::time_point{}) {
+                        pauseStarted = SteadyClock::now();
                     }
-                    control_.cv_.wait_for(control_lock, PAUSE_POLL_INTERVAL);
+                    control_.cv_.wait_for(controlLock, PAUSE_POLL_INTERVAL);
                     continue;
                 }
-                if (pause_started != SteadyClock::time_point{}) {
-                    wall_origin += SteadyClock::now() - pause_started;
-                    pause_started = {};
+                if (pauseStarted != SteadyClock::time_point{}) {
+                    wallOrigin += SteadyClock::now() - pauseStarted;
+                    pauseStarted = {};
                 }
-                const auto message_target = wall_origin + std::chrono::nanoseconds(relative_ns);
-                if (SteadyClock::now() < message_target) {
-                    control_.cv_.wait_until(control_lock, message_target);
+                const auto messageTarget = wallOrigin + std::chrono::nanoseconds(relativeNs);
+                if (SteadyClock::now() < messageTarget) {
+                    control_.cv_.wait_until(controlLock, messageTarget);
                     continue;
                 }
                 break;
@@ -407,18 +406,18 @@ uint64_t BagPlayer::PlayOnce(uint64_t loop_index)
             MW_ASSERT(route != routes.end(), "No playback route for topic '{}'.", message.channel.topic.topic);
             ibmw::transport::SerializedMessage output{
                 .topic = message.channel.topic,
-                .identity = {.source_id = session_id,
+                .identity = {.source_id = sessionId,
                              .publisher_id = "channel-" + std::to_string(message.channel.id),
                              .sequence = message.sequence},
                 .publish_timestamp = message.publish_time,
                 .receive_timestamp = message.log_time,
                 .source_driver = "runtime-playback",
                 .payload = std::move(message.payload)};
-            publish_to_route(route->second, output);
+            publishToRoute(route->second, output);
             ++published;
         }
     } catch (...) {
-        playback_error = std::current_exception();
+        playbackError = std::current_exception();
     }
 
     {
@@ -430,20 +429,20 @@ uint64_t BagPlayer::PlayOnce(uint64_t loop_index)
     if (producer.joinable()) {
         producer.join();
     }
-    std::exception_ptr route_stop_error;
+    std::exception_ptr routeStopError;
     try {
         StopRoutes(routes);
     } catch (...) {
-        route_stop_error = std::current_exception();
+        routeStopError = std::current_exception();
     }
-    if (playback_error) {
-        std::rethrow_exception(playback_error);
+    if (playbackError) {
+        std::rethrow_exception(playbackError);
     }
     if (queue.error) {
         std::rethrow_exception(queue.error);
     }
-    if (route_stop_error) {
-        std::rethrow_exception(route_stop_error);
+    if (routeStopError) {
+        std::rethrow_exception(routeStopError);
     }
     return published;
 }

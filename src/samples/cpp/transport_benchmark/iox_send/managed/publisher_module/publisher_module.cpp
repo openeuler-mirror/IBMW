@@ -36,8 +36,8 @@ bool PublisherModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
 
-    auto cfg_path = core_.GetConfigurator().GetConfigFilePath();
-    opts_ = LoadBenchOptions(cfg_path);
+    auto cfgPath = core_.GetConfigurator().GetConfigFilePath();
+    opts_ = LoadBenchOptions(cfgPath);
     const std::string topic = opts_.topic.empty() ? std::string(kDefaultTopic) : opts_.topic;
     if (PayloadSizeLabel(opts_.payload_bytes) == nullptr) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
@@ -105,16 +105,16 @@ void PublisherModule::PublishLoop()
         std::this_thread::sleep_for(std::chrono::milliseconds(opts_.start_delay_ms));
     }
 
-    const auto period_ns =
+    const auto periodNs =
         std::chrono::nanoseconds(static_cast<int64_t>(1'000'000'000ULL / std::max<uint32_t>(opts_.hz, 1)));
     const auto deadline = clock::now() + std::chrono::seconds(opts_.duration_sec);
 
     uint32_t seq = 0;
-    auto next_tick = clock::now();
+    auto nextTick = clock::now();
 
-    const uint64_t fixed_total =
+    const uint64_t fixedTotal =
         static_cast<uint64_t>(opts_.warmup_messages) + static_cast<uint64_t>(opts_.message_count);
-    while (running_ && (opts_.message_count != 0 ? seq < fixed_total : clock::now() < deadline)) {
+    while (running_ && (opts_.message_count != 0 ? seq < fixedTotal : clock::now() < deadline)) {
         // Static fan-out by payload_bytes -- mirrors iox_loaned_ctx so
         // any latency delta vs. that sample is attributable solely to the
         // publish-side path (heap+memcpy here vs. ctx-meta loan there).
@@ -138,37 +138,37 @@ void PublisherModule::PublishLoop()
 #undef IBMW_PUB_LOOP_DISPATCH
         ++seq;
 
-        next_tick += period_ns;
+        nextTick += periodNs;
         auto now = clock::now();
-        if (next_tick > now) {
-            std::this_thread::sleep_until(next_tick);
+        if (nextTick > now) {
+            std::this_thread::sleep_until(nextTick);
         } else {
             // Behind schedule -- drop the catch-up to avoid burst artifacts
             // skewing the subscriber's percentile tail.
-            next_tick = now;
+            nextTick = now;
         }
     }
 
-    const auto status_value =
+    const auto statusValue =
         MakePublisherRunStatus(opts_.message_count, opts_.warmup_messages, seq, clock::now() >= deadline);
     if (!opts_.publisher_status_path.empty()) {
-        const std::string temporary_path = opts_.publisher_status_path + ".tmp";
+        const std::string temporaryPath = opts_.publisher_status_path + ".tmp";
         bool written = false;
         {
-            std::ofstream status(temporary_path, std::ios::trunc);
+            std::ofstream status(temporaryPath, std::ios::trunc);
             if (status) {
                 status << "{\n"
-                       << "  \"completion\": " << (status_value.completion ? "true" : "false") << ",\n"
-                       << "  \"attempted_total\": " << status_value.attempted_total << ",\n"
-                       << "  \"attempted_measured\": " << status_value.attempted_measured << ",\n"
-                       << "  \"valid\": " << (status_value.valid ? "true" : "false") << "\n"
+                       << "  \"completion\": " << (statusValue.completion ? "true" : "false") << ",\n"
+                       << "  \"attempted_total\": " << statusValue.attempted_total << ",\n"
+                       << "  \"attempted_measured\": " << statusValue.attempted_measured << ",\n"
+                       << "  \"valid\": " << (statusValue.valid ? "true" : "false") << "\n"
                        << "}\n";
                 status.flush();
                 written = status.good();
             }
         }
-        if (!written || std::rename(temporary_path.c_str(), opts_.publisher_status_path.c_str()) != 0) {
-            std::remove(temporary_path.c_str());
+        if (!written || std::rename(temporaryPath.c_str(), opts_.publisher_status_path.c_str()) != 0) {
+            std::remove(temporaryPath.c_str());
             MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
                    "PublisherModule: cannot atomically write publisher_status_path={}", opts_.publisher_status_path);
         }

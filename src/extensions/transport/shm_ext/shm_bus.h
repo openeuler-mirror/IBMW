@@ -53,8 +53,8 @@ namespace shm = ibmw::selfdev::shm;
 IBMW_SHM_EXPORT bool IsShmCallbackThread() noexcept;
 
 // Next loan size for a framed message: doubles `current` until it holds
-// `min_size`. nullopt when the result exceeds the largest selfdev class.
-IBMW_SHM_EXPORT std::optional<size_t> NextShmLoanSize(size_t current, size_t min_size) noexcept;
+// `minSize`. nullopt when the result exceeds the largest selfdev class.
+IBMW_SHM_EXPORT std::optional<size_t> NextShmLoanSize(size_t current, size_t minSize) noexcept;
 
 // Parses a numeric group id (decimal digits only). nullopt when `text` is not
 // a number, is out of range, or is (gid_t)-1, which chown() reads as "no change".
@@ -200,8 +200,7 @@ static_assert(alignof(ShmLoanSlot) >= ShmLoanSlot::kTagCount);
 
 class IBMW_SHM_EXPORT ShmPublisher {
 public:
-    ShmPublisher(std::string url, const ShmBusOptions& bus_options, const ShmDeliveryOptions& delivery,
-                 size_t size_hint);
+    ShmPublisher(std::string url, const ShmBusOptions& busOptions, const ShmDeliveryOptions& delivery, size_t sizeHint);
     ~ShmPublisher() = default;
 
     ShmPublisher(const ShmPublisher&) = delete;
@@ -353,8 +352,8 @@ private:
 // started only when the current ones are full.
 class IBMW_SHM_EXPORT ShmListenerPool {
 public:
-    explicit ShmListenerPool(std::string thread_name) : thread_name_(std::move(thread_name)) {}
-    void SetThreadName(std::string thread_name);
+    explicit ShmListenerPool(std::string threadName) : thread_name_(std::move(threadName)) {}
+    void SetThreadName(std::string threadName);
     // Applied once on each listener thread, before its first callback.
     void SetThreadSetup(std::function<void()> setup);
     // No-op (true) for a subscription already attached, stopped or finalized.
@@ -421,7 +420,7 @@ public:
     // failure or after shutdown started. `prepare` runs on a new publisher before
     // any other thread can look it up; when it returns false the publisher is
     // destroyed unpublished and the result is nullptr.
-    ShmPublisher* RegisterPublisher(std::string_view url, size_t size_hint = 0, bool* created = nullptr,
+    ShmPublisher* RegisterPublisher(std::string_view url, size_t sizeHint = 0, bool* created = nullptr,
                                     const std::function<bool(ShmPublisher&)>& prepare = {});
     // nullptr without a lease, after shutdown started, or when unknown.
     ShmPublisher* GetPublisher(const ShmOperationGate::Lease& lease, std::string_view url) const;

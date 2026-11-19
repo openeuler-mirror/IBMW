@@ -32,8 +32,8 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     // Driver injection happens between Initialize() and Start(); only opts
     // loading + stats reservation lives in Setup. RegisterRawPodSubscriber
     // happens in RegisterWithDriver().
-    auto cfg_path = core_.GetConfigurator().GetConfigFilePath();
-    opts_ = LoadBenchOptions(cfg_path);
+    auto cfgPath = core_.GetConfigurator().GetConfigFilePath();
+    opts_ = LoadBenchOptions(cfgPath);
     stats_ = ibmw::common::util::LatencyStats(opts_.label);
     // Reserve room for `duration_sec * hz` plus 20% headroom so Add() is
     // amortised O(1) without vector reallocation skewing tail latency.
@@ -58,16 +58,16 @@ bool SubscriberModule::RegisterWithDriver()
     bool ok = driver_->RegisterPodSubscriber(kTopic, kMsgType, [this](const void* payload, size_t size) {
         // Compute latency BEFORE any other work to keep the timestamp
         // tight to the shm listener delivery instant.
-        uint64_t recv_ns = ibmw::common::util::MonotonicNs();
+        uint64_t recvNs = ibmw::common::util::MonotonicNs();
 
-        uint64_t send_ns = 0;
+        uint64_t sendNs = 0;
         uint32_t seq = 0;
-        if (!ParseBenchPod(payload, size, &send_ns, &seq)) {
+        if (!ParseBenchPod(payload, size, &sendNs, &seq)) {
             dropped_.fetch_add(1, std::memory_order_relaxed);
             return;
         }
 
-        uint64_t latency_ns = (recv_ns >= send_ns) ? (recv_ns - send_ns) : 0;
+        uint64_t latencyNs = (recvNs >= sendNs) ? (recvNs - sendNs) : 0;
 
         // Skip warmup samples to avoid first-publish JIT/COW penalties
         // skewing the percentile tail.
@@ -77,7 +77,7 @@ bool SubscriberModule::RegisterWithDriver()
 
         {
             std::lock_guard<std::mutex> lk(stats_mu_);
-            stats_.Add(latency_ns);
+            stats_.Add(latencyNs);
         }
         received_.fetch_add(1, std::memory_order_relaxed);
     });

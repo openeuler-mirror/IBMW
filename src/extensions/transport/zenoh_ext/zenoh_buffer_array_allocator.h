@@ -25,8 +25,8 @@ namespace ibmw::util {
 
 class ZenohBufferArrayAllocator {
 public:
-    ZenohBufferArrayAllocator(uint64_t z_shm_capacity, void* z_shm_head_ptr)
-        : z_shm_capacity_(z_shm_capacity), z_shm_cur_ptr_(z_shm_head_ptr), base_(GenBase(this))
+    ZenohBufferArrayAllocator(uint64_t zShmCapacity, void* zShmHeadPtr)
+        : z_shm_capacity_(zShmCapacity), z_shm_cur_ptr_(zShmHeadPtr), base_(GenBase(this))
     {}
 
     ~ZenohBufferArrayAllocator() = default;
@@ -34,26 +34,26 @@ public:
     ZenohBufferArrayAllocator& operator=(const ZenohBufferArrayAllocator&) = delete;
     const ibmw_buffer_array_allocator_t* NativeHandle() const { return &base_; }
 
-    bool Reserve(ibmw_buffer_array_t* buffer_array, size_t new_cap)
+    bool Reserve(ibmw_buffer_array_t* bufferArray, size_t newCap)
     {
-        if (new_cap > SIZE_MAX / sizeof(ibmw_buffer_t)) [[unlikely]] {
+        if (newCap > SIZE_MAX / sizeof(ibmw_buffer_t)) [[unlikely]] {
             return false;
         }
 
-        ibmw_buffer_t* cur_data = buffer_array->data;
+        ibmw_buffer_t* curData = bufferArray->data;
 
-        buffer_array->data = new ibmw_buffer_t[new_cap];
-        buffer_array->capacity = new_cap;
+        bufferArray->data = new ibmw_buffer_t[newCap];
+        bufferArray->capacity = newCap;
 
-        if (cur_data) {
-            memcpy(buffer_array->data, cur_data, buffer_array->len * sizeof(ibmw_buffer_t));
-            delete[] cur_data;
+        if (curData) {
+            memcpy(bufferArray->data, curData, bufferArray->len * sizeof(ibmw_buffer_t));
+            delete[] curData;
         }
 
         return true;
     }
 
-    ibmw_buffer_t Allocate(ibmw_buffer_array_t* buffer_array, size_t size)
+    ibmw_buffer_t Allocate(ibmw_buffer_array_t* bufferArray, size_t size)
     {
         void* data = z_shm_cur_ptr_;
         z_shm_cur_ptr_ = static_cast<char*>(z_shm_cur_ptr_) + size;
@@ -68,25 +68,25 @@ public:
             return ibmw_buffer_t{nullptr, 0};
         }
 
-        if (buffer_array->capacity > buffer_array->len) {
-            return (buffer_array->data[buffer_array->len++] = ibmw_buffer_t{data, size});
+        if (bufferArray->capacity > bufferArray->len) {
+            return (bufferArray->data[bufferArray->len++] = ibmw_buffer_t{data, size});
         }
 
         static constexpr size_t kInitCapacitySzie = 2;
-        size_t new_capacity =
-            (buffer_array->capacity < kInitCapacitySzie) ? kInitCapacitySzie : (buffer_array->capacity << 1);
+        size_t newCapacity =
+            (bufferArray->capacity < kInitCapacitySzie) ? kInitCapacitySzie : (bufferArray->capacity << 1);
 
-        if (!Reserve(buffer_array, new_capacity)) [[unlikely]] {
+        if (!Reserve(bufferArray, newCapacity)) [[unlikely]] {
             return ibmw_buffer_t{nullptr, 0};
         }
 
-        return (buffer_array->data[buffer_array->len++] = ibmw_buffer_t{data, size});
+        return (bufferArray->data[bufferArray->len++] = ibmw_buffer_t{data, size});
     }
 
-    void Release(ibmw_buffer_array_t* buffer_array)
+    void Release(ibmw_buffer_array_t* bufferArray)
     {
-        if (buffer_array->data) {
-            delete[] buffer_array->data;
+        if (bufferArray->data) {
+            delete[] bufferArray->data;
         }
     }
 
@@ -95,15 +95,15 @@ public:
     static const ibmw_buffer_array_allocator_t GenBase(void* ctx)
     {
         return ibmw_buffer_array_allocator_t{
-            .reserve = [](void* ctx, ibmw_buffer_array_t* buffer_array, size_t new_cap) -> bool {
-                return static_cast<ZenohBufferArrayAllocator*>(ctx)->Reserve(buffer_array, new_cap); //
+            .reserve = [](void* ctx, ibmw_buffer_array_t* bufferArray, size_t newCap) -> bool {
+                return static_cast<ZenohBufferArrayAllocator*>(ctx)->Reserve(bufferArray, newCap); //
             },
-            .allocate = [](void* ctx, ibmw_buffer_array_t* buffer_array, size_t size) -> ibmw_buffer_t {
-                return static_cast<ZenohBufferArrayAllocator*>(ctx)->Allocate(buffer_array, size);
+            .allocate = [](void* ctx, ibmw_buffer_array_t* bufferArray, size_t size) -> ibmw_buffer_t {
+                return static_cast<ZenohBufferArrayAllocator*>(ctx)->Allocate(bufferArray, size);
             },
             .release =
-                [](void* ctx, ibmw_buffer_array_t* buffer_array) {
-                    static_cast<ZenohBufferArrayAllocator*>(ctx)->Release(buffer_array); //
+                [](void* ctx, ibmw_buffer_array_t* bufferArray) {
+                    static_cast<ZenohBufferArrayAllocator*>(ctx)->Release(bufferArray); //
                 },
             .ctx = ctx};
     }

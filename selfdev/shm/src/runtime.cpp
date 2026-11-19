@@ -179,14 +179,14 @@ void Log(const char* side, const char* what, const std::string& url, const char*
     // Second of the current window (high bits) and lines written in it: one
     // CAS, so the window only moves forward and no count is lost.
     static std::atomic<uint64_t> window{0};
-    const uint64_t now_s = NowNs() / 1'000'000'000;
+    const uint64_t nowS = NowNs() / 1'000'000'000;
     uint64_t cur = window.load(std::memory_order_relaxed);
     uint64_t next;
     do {
-        const uint64_t start_s = cur >> kCountBits;
+        const uint64_t startS = cur >> kCountBits;
         const uint64_t lines = cur & ((uint64_t{1} << kCountBits) - 1);
-        if (now_s > start_s) {
-            next = (now_s << kCountBits) | 1;
+        if (nowS > startS) {
+            next = (nowS << kCountBits) | 1;
         } else if (lines < kLogLinesPerSecond) {
             next = cur + 1;
         } else {
@@ -304,7 +304,7 @@ std::string RuntimeImpl::HashPrefix(uint64_t hash)
 }
 
 Result<std::string> RuntimeImpl::ResolveServiceDir(const RuntimeOptions& options, std::optional<gid_t>* group,
-                                                   std::string* root_out, std::string* domain_out)
+                                                   std::string* rootOut, std::string* domainOut)
 {
     auto env = [](const char* name) -> std::string {
         const char* v = std::getenv(name);
@@ -355,11 +355,11 @@ Result<std::string> RuntimeImpl::ResolveServiceDir(const RuntimeOptions& options
                  std::to_string(kMaxServiceDirLength - (dir.size() - root.size())) + " bytes");
         return Error::kInvalidArg;
     }
-    if (root_out != nullptr) {
-        *root_out = root;
+    if (rootOut != nullptr) {
+        *rootOut = root;
     }
-    if (domain_out != nullptr) {
-        *domain_out = domain;
+    if (domainOut != nullptr) {
+        *domainOut = domain;
     }
     return dir;
 }
@@ -424,13 +424,13 @@ Result<void> RuntimeImpl::Start(const RuntimeOptions& options)
     }
 
     std::promise<std::thread::id> started;
-    auto started_future = started.get_future();
+    auto startedFuture = started.get_future();
     thread_ = std::thread([this, &started] {
         ::pthread_setname_np(::pthread_self(), "ibmw_shm_ctl");
         started.set_value(std::this_thread::get_id());
         Loop();
     });
-    thread_id_ = started_future.get();
+    thread_id_ = startedFuture.get();
     return {};
 }
 
@@ -528,10 +528,10 @@ void RuntimeImpl::ModFd(int fd, uint64_t tag, uint32_t events) noexcept
     ::epoll_ctl(epoll_.Get(), EPOLL_CTL_MOD, fd, &ev);
 }
 
-bool RuntimeImpl::RunAfter(uint32_t delay_ms, std::function<void()> fn) noexcept
+bool RuntimeImpl::RunAfter(uint32_t delayMs, std::function<void()> fn) noexcept
 {
     try {
-        timers_.emplace(NowNs() + static_cast<uint64_t>(delay_ms) * 1000000ull, std::move(fn));
+        timers_.emplace(NowNs() + static_cast<uint64_t>(delayMs) * 1000000ull, std::move(fn));
         return true;
     } catch (...) { // std::bad_alloc
         return false;

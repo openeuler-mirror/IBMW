@@ -45,10 +45,10 @@ public:
     };
 
 public:
-    HttpRpcDriver(const std::shared_ptr<boost::asio::io_context>& io_ptr,
-                  const std::shared_ptr<ibmw::common::net::AsioHttpClientPool>& http_cli_pool_ptr,
-                  const std::shared_ptr<ibmw::common::net::AsioHttpServer>& http_svr_ptr)
-        : io_ptr_(io_ptr), http_cli_pool_ptr_(http_cli_pool_ptr), http_svr_ptr_(http_svr_ptr)
+    HttpRpcDriver(const std::shared_ptr<boost::asio::io_context>& ioPtr,
+                  const std::shared_ptr<ibmw::common::net::AsioHttpClientPool>& httpCliPoolPtr,
+                  const std::shared_ptr<ibmw::common::net::AsioHttpServer>& httpSvrPtr)
+        : io_ptr_(ioPtr), http_cli_pool_ptr_(httpCliPoolPtr), http_svr_ptr_(httpSvrPtr)
     {}
 
     ~HttpRpcDriver() override = default;
@@ -59,23 +59,23 @@ public:
 
     // RPC status for a non-200 answer: the status header if present, else
     // derived from the HTTP status code.
-    static uint32_t RpcStatusFromHttp(unsigned http_status, std::string_view rpc_status_header) noexcept;
+    static uint32_t RpcStatusFromHttp(unsigned httpStatus, std::string_view rpcStatusHeader) noexcept;
 
     std::string_view Name() const noexcept override { return "http"; }
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
 
-    void SetServiceCatalog(const runtime::core::service::ServiceCatalog* service_catalog_ptr) noexcept override
+    void SetServiceCatalog(const runtime::core::service::ServiceCatalog* serviceCatalogPtr) noexcept override
     {
-        service_catalog_ptr_ = service_catalog_ptr;
+        service_catalog_ptr_ = serviceCatalogPtr;
     }
 
-    bool RegisterServiceFunc(const runtime::core::service::ServiceFuncWrapper& service_func_wrapper) noexcept override;
-    bool RegisterClientFunc(const runtime::core::service::ClientFuncWrapper& client_func_wrapper) noexcept override;
+    bool RegisterServiceFunc(const runtime::core::service::ServiceFuncWrapper& serviceFuncWrapper) noexcept override;
+    bool RegisterClientFunc(const runtime::core::service::ClientFuncWrapper& clientFuncWrapper) noexcept override;
     void Call(
-        const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& client_call_wrapper_ptr) noexcept override;
+        const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& clientCallWrapperPtr) noexcept override;
 
 private:
     // Sets Access-Control-Allow-Origin if the request origin is allowed.

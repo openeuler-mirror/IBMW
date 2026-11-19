@@ -37,25 +37,25 @@ public:
         return 1;
     }
 
-    StorageChannelId RegisterChannel(const StorageChannelDescriptor& channel, StorageSchemaId schema_id) override
+    StorageChannelId RegisterChannel(const StorageChannelDescriptor& channel, StorageSchemaId schemaId) override
     {
         static_cast<void>(channel);
-        static_cast<void>(schema_id);
+        static_cast<void>(schemaId);
         return 1;
     }
 
-    void Write(StorageChannelId channel_id, const ibmw::transport::SerializedMessage& message) override
+    void Write(StorageChannelId channelId, const ibmw::transport::SerializedMessage& message) override
     {
-        static_cast<void>(channel_id);
+        static_cast<void>(channelId);
         static_cast<void>(message);
     }
 
     void Flush() override {}
 
-    void SetMessageStatistics(uint64_t dropped_message_count, uint64_t duplicate_message_count) override
+    void SetMessageStatistics(uint64_t droppedMessageCount, uint64_t duplicateMessageCount) override
     {
-        summary_.dropped_message_count = dropped_message_count;
-        summary_.duplicate_message_count = duplicate_message_count;
+        summary_.dropped_message_count = droppedMessageCount;
+        summary_.duplicate_message_count = duplicateMessageCount;
     }
 
     void Close() override { open_ = false; }

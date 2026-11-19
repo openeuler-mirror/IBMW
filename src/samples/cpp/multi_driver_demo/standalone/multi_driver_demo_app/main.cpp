@@ -51,10 +51,10 @@ private:
 
 void SignalHandler(int sig)
 {
-    const int saved_errno = errno;
+    const int savedErrno = errno;
     const unsigned char byte = static_cast<unsigned char>(sig);
     [[maybe_unused]] auto ret = write(g_signal_pipe[1], &byte, 1);
-    errno = saved_errno;
+    errno = savedErrno;
 }
 
 bool InstallSignalHandlers()
@@ -96,7 +96,7 @@ int32_t main(int32_t argc, char** argv)
 
     try {
         Engine core;
-        ScopedSignalCore signal_core(&core);
+        ScopedSignalCore signalCore(&core);
 
         Engine::Options options;
         if (argc > 1) {
@@ -105,7 +105,7 @@ int32_t main(int32_t argc, char** argv)
 
         core.Initialize(options);
 
-        ibmw::Runtime module_handle(core.GetModuleBus().CreateModule("MultiDriverModule"));
+        ibmw::Runtime moduleHandle(core.GetModuleBus().CreateModule("MultiDriverModule"));
 
         auto fu = core.AsyncStart();
         fu.wait();

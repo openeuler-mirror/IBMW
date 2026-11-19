@@ -67,29 +67,29 @@ public:
     static std::optional<IoxDeliveryOptions> ResolveDeliveryOptions(const Options& options) noexcept;
 
 public:
-    IceoryxTransportDriver(IceoryxBus& iceoryx_bus) : iceoryx_bus_(iceoryx_bus) {}
+    IceoryxTransportDriver(IceoryxBus& iceoryxBus) : iceoryx_bus_(iceoryxBus) {}
 
     ~IceoryxTransportDriver() override;
 
     std::string_view Name() const noexcept override { return "iceoryx"; }
     IBMW_DECLARE_DRIVER_SLOT("iceoryx")
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     bool CanShutdownFromCurrentThread() const noexcept override;
     bool TryPrepareShutdown(std::chrono::milliseconds timeout) noexcept override;
     void Shutdown() override;
 
-    void SetTransportCatalog(const runtime::core::transport::TransportCatalog* transport_catalog_ptr) noexcept override
+    void SetTransportCatalog(const runtime::core::transport::TransportCatalog* transportCatalogPtr) noexcept override
     {
-        transport_catalog_ptr_ = transport_catalog_ptr;
+        transport_catalog_ptr_ = transportCatalogPtr;
     }
 
-    bool RegisterSendType(const runtime::core::transport::SendTypeWrapper& send_type_wrapper) noexcept override;
-    bool RegisterLoanedPodTopic(const runtime::core::transport::TransportInfo& info, size_t initial_size_hint,
+    bool RegisterSendType(const runtime::core::transport::SendTypeWrapper& sendTypeWrapper) noexcept override;
+    bool RegisterLoanedPodTopic(const runtime::core::transport::TransportInfo& info, size_t initialSizeHint,
                                 size_t alignment) noexcept override;
-    bool OnMessage(const runtime::core::transport::MessageHandlerWrapper& message_handler) noexcept override;
-    void Send(runtime::core::transport::MessageFrame& msg_wrapper) noexcept override;
+    bool OnMessage(const runtime::core::transport::MessageHandlerWrapper& messageHandler) noexcept override;
+    void Send(runtime::core::transport::MessageFrame& msgWrapper) noexcept override;
 
     // Phase 7 §7.3 §U: receiver-side zero-copy fast lane override.
     // Reuses the existing RegisterPodSubscriber() machinery (POD URL
@@ -97,9 +97,9 @@ public:
     // dispatcher hands us a LoanedMessageHandlerCallback, we wrap it in a
     // PodMessageCallback that drops ctx_ptr/release (iceoryx releases the
     // chunk when the user callback returns) and forwards payload+size.
-    bool AttachLoaned(const runtime::core::transport::LoanedMessageHandlerWrapper& message_handler) noexcept override;
+    bool AttachLoaned(const runtime::core::transport::LoanedMessageHandlerWrapper& messageHandler) noexcept override;
     std::unique_ptr<runtime::core::transport::LoanedSubscriptionHandle> AttachLoanedRetained(
-        const runtime::core::transport::LoanedMessageHandlerWrapper& message_handler,
+        const runtime::core::transport::LoanedMessageHandlerWrapper& messageHandler,
         runtime::core::transport::RetainedLoanOptions options) noexcept override;
 
     // ----- Zero-copy Loan API (kPodOnly + kCtxMetaThenPayload) -----
@@ -107,13 +107,13 @@ public:
     // LoanSampleWithCtx() into the base virtual function family. ctx is
     // required (non-null) for kCtxMetaThenPayload mode and ignored for
     // kPodOnly mode (callers may pass nullptr).
-    bool LoanSample(const runtime::core::transport::TransportInfo& info, size_t requested_size,
+    bool LoanSample(const runtime::core::transport::TransportInfo& info, size_t requestedSize,
                     runtime::core::transport::LoanMode mode, const ibmw::transport::Context* ctx,
-                    runtime::core::transport::LoanedSampleHandle& out_handle) noexcept override;
+                    runtime::core::transport::LoanedSampleHandle& outHandle) noexcept override;
     // Phase 7 §X1: promoted from extension-only LoanSerializedSampleWithCtx().
     bool LoanSerializedSample(const runtime::core::transport::TransportInfo& info, const ibmw::transport::Context& ctx,
-                              const void* msg_ptr,
-                              runtime::core::transport::LoanedSampleHandle& out_handle) noexcept override;
+                              const void* msgPtr,
+                              runtime::core::transport::LoanedSampleHandle& outHandle) noexcept override;
     void PublishLoaned(runtime::core::transport::LoanedSampleHandle& handle) noexcept override;
     void ReleaseLoaned(runtime::core::transport::LoanedSampleHandle& handle) noexcept override;
 
@@ -121,14 +121,14 @@ public:
     // Lazily creates an iceoryx publisher under the URL prefix
     // "/transport_zc_pod/<topic>/<msg_type>". Idempotent.
     // Returns true if topic is now registered (or was already).
-    bool EnsurePodTopic(std::string_view topic, std::string_view msg_type, size_t initial_size_hint,
+    bool EnsurePodTopic(std::string_view topic, std::string_view msgType, size_t initialSizeHint,
                         size_t alignment = iox::CHUNK_DEFAULT_USER_PAYLOAD_ALIGNMENT) noexcept;
 
     // Register a POD subscriber. The callback receives a pointer into the
     // iceoryx SHM chunk and its size in bytes. The callback MUST NOT retain
     // the pointer beyond its own return (the chunk is released right after).
     using PodMessageCallback = std::function<void(const void* payload, size_t size)>;
-    bool RegisterPodSubscriber(std::string_view topic, std::string_view msg_type, PodMessageCallback callback) noexcept;
+    bool RegisterPodSubscriber(std::string_view topic, std::string_view msgType, PodMessageCallback callback) noexcept;
 
     // ----- Extension-only API (kept for benchmark baseline only;
     //        DO NOT USE in production code -- use LoanSample() with
@@ -150,16 +150,16 @@ public:
     // matches IceoryxTransportDriver::Send():
     //   pkg_size(4) + 1 + serialization_type.size() + 1 +
     //     sum_over_kv(2 + key.size() + 2 + val.size())
-    static size_t ComputeCtxMetaHeaderSize(std::string_view serialization_type,
+    static size_t ComputeCtxMetaHeaderSize(std::string_view serializationType,
                                            const std::unordered_map<std::string_view, std::string_view>& kv) noexcept;
 
     // Encode the ctx-meta header into [buffer, buffer + buffer_size). Writes
-    // the pkg_size field as `total_size`. Returns the number of bytes written
+    // the pkg_size field as `totalSize`. Returns the number of bytes written
     // (i.e. ComputeCtxMetaHeaderSize for these inputs) on success, or 0 if
     // any precondition fails (oversize string, oversize KV count, buffer too
     // small).
-    static size_t EncodeCtxMetaHeader(void* buffer, size_t buffer_size, uint32_t total_size,
-                                      std::string_view serialization_type,
+    static size_t EncodeCtxMetaHeader(void* buffer, size_t bufferSize, uint32_t totalSize,
+                                      std::string_view serializationType,
                                       const std::unordered_map<std::string_view, std::string_view>& kv) noexcept;
 
 private:

@@ -123,16 +123,15 @@ TEST(Rosbag2SchemaEquivalence, TypeSupportExportAndImportMatchExactly)
     ASSERT_EQ(expected.schema_hash, ibmw::util::ComputeSchemaHash(expected.schema_data));
 
     TemporaryDirectory temporary;
-    const auto output_path = temporary.Path() / "rosbag2";
+    const auto outputPath = temporary.Path() / "rosbag2";
     const SingleMessageBagReader source(expected);
-    const auto result =
-        ConvertBagToRosbag2(source, StorageOptions{.output_path = output_path, .storage_id = "sqlite3"});
+    const auto result = ConvertBagToRosbag2(source, StorageOptions{.output_path = outputPath, .storage_id = "sqlite3"});
     ASSERT_EQ(result.output_message_count, 1u);
     ASSERT_EQ(result.schema_count, 1u);
     ASSERT_EQ(result.channel_count, 1u);
 
     Rosbag2BagReader imported;
-    imported.Open(output_path);
+    imported.Open(outputPath);
     ASSERT_EQ(imported.Info().schemas.size(), 1u);
     ASSERT_EQ(imported.Info().channels.size(), 1u);
     ExpectEquivalentSchema(expected, imported.Info().schemas.front().descriptor);

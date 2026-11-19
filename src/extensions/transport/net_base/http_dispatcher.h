@@ -53,8 +53,8 @@ public:
             }
         }
 
-        static HttpHandle empty_handle;
-        return empty_handle;
+        static HttpHandle emptyHandle;
+        return emptyHandle;
     }
 
 private:

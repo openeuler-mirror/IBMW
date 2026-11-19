@@ -31,10 +31,10 @@ bool NormalRpcAsyncClientModule::Setup(ibmw::Runtime core)
 
     try {
         // Read cfg
-        std::string file_path = std::string(core_.GetConfigurator().GetConfigFilePath());
-        if (!file_path.empty()) {
-            YAML::Node cfg_node = YAML::LoadFile(file_path);
-            rpc_frq_ = cfg_node["rpc_frq"].as<double>();
+        std::string filePath = std::string(core_.GetConfigurator().GetConfigFilePath());
+        if (!filePath.empty()) {
+            YAML::Node cfgNode = YAML::LoadFile(filePath);
+            rpc_frq_ = cfgNode["rpc_frq"].as<double>();
         }
 
         // Get executor handle
@@ -42,11 +42,11 @@ bool NormalRpcAsyncClientModule::Setup(ibmw::Runtime core)
         MW_REQUIRE(executor_ && executor_.SupportsTimedDispatch(), "Get executor 'work_thread_pool' failed.");
 
         // Get service handle
-        auto rpc_handle = core_.GetService();
-        MW_REQUIRE(rpc_handle, "Get service handle failed.");
+        auto rpcHandle = core_.GetService();
+        MW_REQUIRE(rpcHandle, "Get service handle failed.");
 
         // Register rpc client
-        bool ret = example_ros2::srv::RegisterRosTestRpcClientFunc(rpc_handle);
+        bool ret = example_ros2::srv::RegisterRosTestRpcClientFunc(rpcHandle);
         MW_REQUIRE(ret, "Register client failed.");
     } catch (const std::exception& e) {
         MW_ERROR("Init failed, {}", e.what());
@@ -104,18 +104,18 @@ void NormalRpcAsyncClientModule::MainLoopFunc()
     example_ros2::srv::RosTestRpcAsyncAccess access(core_.GetService());
 
     // call rpc
-    auto req_ptr = std::make_shared<example_ros2::srv::RosTestRpc_Request>();
-    auto rsp_ptr = std::make_shared<example_ros2::srv::RosTestRpc_Response>();
-    req_ptr->data = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+    auto reqPtr = std::make_shared<example_ros2::srv::RosTestRpc_Request>();
+    auto rspPtr = std::make_shared<example_ros2::srv::RosTestRpc_Response>();
+    reqPtr->data = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
 
-    auto ctx_ptr = access.NewContextSharedPtr();
-    ctx_ptr->SetTimeout(RPC_TIMEOUT);
+    auto ctxPtr = access.NewContextSharedPtr();
+    ctxPtr->SetTimeout(RPC_TIMEOUT);
 
-    MW_INFO("start new service call. req:\n{}", example_ros2::srv::to_yaml(*req_ptr));
+    MW_INFO("start new service call. req:\n{}", example_ros2::srv::to_yaml(*reqPtr));
 
-    access.RosTestRpc(ctx_ptr, *req_ptr, *rsp_ptr, [this, ctx_ptr, req_ptr, rsp_ptr](ibmw::rpc::Status status) {
+    access.RosTestRpc(ctxPtr, *reqPtr, *rspPtr, [this, ctxPtr, reqPtr, rspPtr](ibmw::rpc::Status status) {
         if (status.OK()) {
-            MW_INFO("Client get rpc ret, status: {}, rsp: {}", status.ToString(), example_ros2::srv::to_yaml(*rsp_ptr));
+            MW_INFO("Client get rpc ret, status: {}, rsp: {}", status.ToString(), example_ros2::srv::to_yaml(*rspPtr));
         } else {
             MW_WARN("Client get rpc error ret, status: {}", status.ToString());
         }

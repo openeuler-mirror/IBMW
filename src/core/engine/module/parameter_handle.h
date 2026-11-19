@@ -33,11 +33,11 @@ public:
     ParameterHandle(const ParameterHandle&) = delete;
     ParameterHandle& operator=(const ParameterHandle&) = delete;
 
-    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr) { logger_ptr_ = logger_ptr; }
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& loggerPtr) { logger_ptr_ = loggerPtr; }
     const ibmw::common::util::LoggerWrapper& GetLogger() const { return *logger_ptr_; }
 
     std::shared_ptr<const std::string> GetParameter(std::string_view key);
-    void SetParameter(std::string_view key, const std::shared_ptr<std::string>& value_ptr);
+    void SetParameter(std::string_view key, const std::shared_ptr<std::string>& valuePtr);
     void SetParameter(std::string_view key, const std::string& value)
     {
         SetParameter(key, std::make_shared<std::string>(value));

@@ -92,10 +92,10 @@ public:
     // guarantee `fd` is still registered under `tag` and open (e.g. it holds
     // the connection that owns the fd and RemoveFd() has not run yet).
     void ModFd(int fd, uint64_t tag, uint32_t events) noexcept;
-    // Runs fn on the control thread after `delay_ms`. Control thread only.
+    // Runs fn on the control thread after `delayMs`. Control thread only.
     // Pending timers are the only thing that gives epoll_wait a timeout, so
     // an idle process still never wakes up. False when out of memory.
-    bool RunAfter(uint32_t delay_ms, std::function<void()> fn) noexcept;
+    bool RunAfter(uint32_t delayMs, std::function<void()> fn) noexcept;
     // Rescans the service directory for every subscriber later (backoff 10 ms
     // doubling to 1 s while scans keep failing). Discovery that failed (out
     // of memory, opendir error) calls this so no publisher is lost for good.

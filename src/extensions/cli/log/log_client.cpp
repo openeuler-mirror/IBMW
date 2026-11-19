@@ -50,14 +50,14 @@ void ValidateOptions(const Invocation& invocation)
 }
 
 template <typename Req, typename Rsp>
-Rsp Call(const Invocation& invocation, std::string_view method, const Req& request, std::string_view diagnostic_name)
+Rsp Call(const Invocation& invocation, std::string_view method, const Req& request, std::string_view diagnosticName)
 {
     Invocation rpc = invocation;
     rpc.options.erase("--service");
     const auto function =
         ibmw::rpc::GetFullFuncName("json", invocation.OptionValue("--service", protocol::kServiceName), method);
-    const auto json_request = nlohmann::json(request).dump();
-    rpc.positional_args = {function, std::string(Req::kTypeName) + " -> " + Rsp::kTypeName, json_request};
+    const auto jsonRequest = nlohmann::json(request).dump();
+    rpc.positional_args = {function, std::string(Req::kTypeName) + " -> " + Rsp::kTypeName, jsonRequest};
     auto options = service::ParseCallOptions(rpc);
     service::CallTypes types;
     types.function = function;
@@ -72,7 +72,7 @@ Rsp Call(const Invocation& invocation, std::string_view method, const Req& reque
         !types.response.CheckSerializationTypeSupported(types.serialization)) {
         throw std::invalid_argument("The selected serialization is not supported by the log protocol.");
     }
-    const auto result = service::ExecuteCall(std::move(options), std::move(types), json_request, diagnostic_name);
+    const auto result = service::ExecuteCall(std::move(options), std::move(types), jsonRequest, diagnosticName);
     if (result.exit_code != 0) {
         throw CallFailure{result.exit_code};
     }
@@ -90,17 +90,17 @@ Rsp Call(const Invocation& invocation, std::string_view method, const Req& reque
 } // namespace
 
 std::map<std::string, std::string> QueryLogLevels(const Invocation& connection,
-                                                  const std::vector<std::string>& module_names,
-                                                  std::string_view diagnostic_name)
+                                                  const std::vector<std::string>& moduleNames,
+                                                  std::string_view diagnosticName)
 {
     ValidateOptions(connection);
-    for (const auto& name : module_names) {
+    for (const auto& name : moduleNames) {
         if (name.empty()) {
             throw std::invalid_argument("Module name must not be empty.");
         }
     }
     auto response = Call<protocol::GetModuleLogLevelReq, protocol::GetModuleLogLevelRsp>(
-        connection, "GetModuleLogLevel", {module_names}, diagnostic_name);
+        connection, "GetModuleLogLevel", {moduleNames}, diagnosticName);
     for (auto& [name, value] : response.module_log_level_map) {
         const auto level = protocol::NormalizeLogLevel(value);
         if (!level) {
@@ -111,11 +111,11 @@ std::map<std::string, std::string> QueryLogLevels(const Invocation& connection,
     return std::move(response.module_log_level_map);
 }
 
-void SetLogLevel(const Invocation& connection, std::string_view module_name, std::string_view value,
-                 std::string_view diagnostic_name)
+void SetLogLevel(const Invocation& connection, std::string_view moduleName, std::string_view value,
+                 std::string_view diagnosticName)
 {
     ValidateOptions(connection);
-    if (module_name.empty()) {
+    if (moduleName.empty()) {
         throw std::invalid_argument("Module name must not be empty.");
     }
     const auto level = protocol::NormalizeLogLevel(value);
@@ -123,7 +123,7 @@ void SetLogLevel(const Invocation& connection, std::string_view module_name, std
         throw std::invalid_argument("Level must be TRACE, DEBUG, INFO, WARN, ERROR, FATAL or OFF (case-insensitive).");
     }
     Call<protocol::SetModuleLogLevelReq, protocol::SetModuleLogLevelRsp>(
-        connection, "SetModuleLogLevel", {{{std::string(module_name), std::string(*level)}}}, diagnostic_name);
+        connection, "SetModuleLogLevel", {{{std::string(moduleName), std::string(*level)}}}, diagnosticName);
 }
 
 } // namespace ibmw::cli::log

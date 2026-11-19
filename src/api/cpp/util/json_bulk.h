@@ -155,31 +155,31 @@ inline const char* JsonBulkStatusName(JsonBulkStatus status) noexcept
     return "unknown";
 }
 
-constexpr size_t JsonBulkPayloadOffset(size_t header_reserve) noexcept
+constexpr size_t JsonBulkPayloadOffset(size_t headerReserve) noexcept
 {
-    const size_t end = sizeof(JsonBulkFrame) + header_reserve;
+    const size_t end = sizeof(JsonBulkFrame) + headerReserve;
     return (end + kJsonBulkPayloadAlignment - 1) / kJsonBulkPayloadAlignment * kJsonBulkPayloadAlignment;
 }
 
-// Bytes of a frame with `header_reserve` bytes for the header JSON.
-constexpr size_t JsonBulkFrameSize(size_t header_reserve, size_t payload_bytes) noexcept
+// Bytes of a frame with `headerReserve` bytes for the header JSON.
+constexpr size_t JsonBulkFrameSize(size_t headerReserve, size_t payloadBytes) noexcept
 {
-    return JsonBulkPayloadOffset(header_reserve) + payload_bytes;
+    return JsonBulkPayloadOffset(headerReserve) + payloadBytes;
 }
 
 // Writes the frame header and header JSON into a region laid out by
 // JsonBulkFrameSize(header_reserve, payload_len); the payload is already in
 // place. False (region untouched) if the header JSON exceeds the reserve.
 template <JsonBulkHeader H>
-bool EncodeJsonBulkFrame(void* region, size_t region_size, size_t header_reserve, const H& header, size_t payload_len)
+bool EncodeJsonBulkFrame(void* region, size_t regionSize, size_t headerReserve, const H& header, size_t payloadLen)
 {
-    const size_t payload_offset = JsonBulkPayloadOffset(header_reserve);
-    if (region == nullptr || region_size < payload_offset || region_size - payload_offset < payload_len) {
+    const size_t payloadOffset = JsonBulkPayloadOffset(headerReserve);
+    if (region == nullptr || regionSize < payloadOffset || regionSize - payloadOffset < payloadLen) {
         return false;
     }
     nlohmann::json j = header;
     const std::string text = j.dump();
-    if (text.size() > header_reserve) {
+    if (text.size() > headerReserve) {
         return false;
     }
     auto* bytes = static_cast<std::byte*>(region);
@@ -189,8 +189,8 @@ bool EncodeJsonBulkFrame(void* region, size_t region_size, size_t header_reserve
     frame.version = kJsonBulkVersion;
     frame.header_offset = sizeof(JsonBulkFrame);
     frame.header_len = static_cast<uint32_t>(text.size());
-    frame.payload_offset = payload_offset;
-    frame.payload_len = payload_len;
+    frame.payload_offset = payloadOffset;
+    frame.payload_len = payloadLen;
     frame.schema_hash = JsonBulkSchemaHash<H>();
     std::memcpy(bytes, &frame, sizeof(frame));
     return true;
@@ -199,10 +199,10 @@ bool EncodeJsonBulkFrame(void* region, size_t region_size, size_t header_reserve
 // Validates a received region and parses its header; `payload` then views the
 // binary part inside the region.
 template <JsonBulkHeader H>
-JsonBulkStatus DecodeJsonBulkFrame(const void* region, size_t region_size, H& header,
+JsonBulkStatus DecodeJsonBulkFrame(const void* region, size_t regionSize, H& header,
                                    std::span<const std::byte>& payload) noexcept
 {
-    if (region == nullptr || region_size < sizeof(JsonBulkFrame)) {
+    if (region == nullptr || regionSize < sizeof(JsonBulkFrame)) {
         return JsonBulkStatus::kTooSmall;
     }
     JsonBulkFrame frame;
@@ -216,10 +216,10 @@ JsonBulkStatus DecodeJsonBulkFrame(const void* region, size_t region_size, H& he
     if (frame.schema_hash != JsonBulkSchemaHash<H>()) {
         return JsonBulkStatus::kSchemaMismatch;
     }
-    if (frame.header_offset != sizeof(JsonBulkFrame) || frame.header_len > region_size - frame.header_offset ||
+    if (frame.header_offset != sizeof(JsonBulkFrame) || frame.header_len > regionSize - frame.header_offset ||
         frame.payload_offset % kJsonBulkPayloadAlignment != 0 ||
-        frame.payload_offset < uint64_t{frame.header_offset} + frame.header_len || frame.payload_offset > region_size ||
-        frame.payload_len > region_size - frame.payload_offset) {
+        frame.payload_offset < uint64_t{frame.header_offset} + frame.header_len || frame.payload_offset > regionSize ||
+        frame.payload_len > regionSize - frame.payload_offset) {
         return JsonBulkStatus::kBadLayout;
     }
     const auto* bytes = static_cast<const std::byte*>(region);
@@ -259,8 +259,8 @@ public:
 private:
     template <JsonBulkHeader>
     friend class JsonBulkPublisher;
-    JsonBulkLoan(ibmw::transport::LoanedSample<JsonBulkFrame>&& sample, size_t header_reserve, size_t payload_len)
-        : sample_(std::move(sample)), header_reserve_(header_reserve), payload_len_(payload_len)
+    JsonBulkLoan(ibmw::transport::LoanedSample<JsonBulkFrame>&& sample, size_t headerReserve, size_t payloadLen)
+        : sample_(std::move(sample)), header_reserve_(headerReserve), payload_len_(payloadLen)
     {}
 
     ibmw::transport::LoanedSample<JsonBulkFrame> sample_;
@@ -271,27 +271,27 @@ private:
 template <JsonBulkHeader H>
 class JsonBulkPublisher {
 public:
-    explicit JsonBulkPublisher(ibmw::transport::SenderRef sender, size_t header_reserve = kJsonBulkDefaultHeaderReserve)
-        : sender_(sender), header_reserve_(header_reserve)
+    explicit JsonBulkPublisher(ibmw::transport::SenderRef sender, size_t headerReserve = kJsonBulkDefaultHeaderReserve)
+        : sender_(sender), header_reserve_(headerReserve)
     {}
 
-    // Registers the loan topic; Init state only. `initial_size_hint` is the
+    // Registers the loan topic; Init state only. `initialSizeHint` is the
     // typical payload size, larger loans are still served.
-    bool Register(size_t initial_size_hint)
+    bool Register(size_t initialSizeHint)
     {
-        return sender_.RegisterLoanedPodTopic(
-            JsonBulkMsgType<H>(), JsonBulkFrameSize(header_reserve_, initial_size_hint), kJsonBulkPayloadAlignment);
+        return sender_.RegisterLoanedPodTopic(JsonBulkMsgType<H>(), JsonBulkFrameSize(header_reserve_, initialSizeHint),
+                                              kJsonBulkPayloadAlignment);
     }
 
     // Empty loan if the transport cannot lend that much.
-    JsonBulkLoan Borrow(size_t payload_bytes)
+    JsonBulkLoan Borrow(size_t payloadBytes)
     {
         auto sample = ibmw::transport::LoanedSample<JsonBulkFrame>::BorrowBytes(
-            sender_, JsonBulkMsgType<H>(), JsonBulkFrameSize(header_reserve_, payload_bytes));
+            sender_, JsonBulkMsgType<H>(), JsonBulkFrameSize(header_reserve_, payloadBytes));
         if (!sample.is_valid()) {
             return {};
         }
-        return JsonBulkLoan(std::move(sample), header_reserve_, payload_bytes);
+        return JsonBulkLoan(std::move(sample), header_reserve_, payloadBytes);
     }
 
     // Writes the header and hands the frame to the transport. False, and the

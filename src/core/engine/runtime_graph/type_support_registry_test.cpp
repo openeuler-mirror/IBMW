@@ -63,8 +63,8 @@ TEST_F(TypeSupportRegistryTest, RepeatedDiscoveryLoadsCanonicalPackageOnlyOnce)
     TypeSupportRegistry registry;
     const auto alias = directory_ / "alias.so";
     std::filesystem::create_symlink(TYPE_SUPPORT_V1_FIXTURE_PATH, alias);
-    constexpr unsigned REPEAT_COUNT = 20;
-    for (unsigned i = 0; i < REPEAT_COUNT; ++i) {
+    constexpr unsigned repeatCount = 20;
+    for (unsigned i = 0; i < repeatCount; ++i) {
         registry.Load(TYPE_SUPPORT_V1_FIXTURE_PATH);
         EXPECT_TRUE(registry.TryLoad(alias.string()));
         registry.Load((directory_ / "." / "alias.so").string());
@@ -85,21 +85,21 @@ TEST_F(TypeSupportRegistryTest, ExistingLookupsProceedWhileAnotherPackageLoads)
     // requiring the build directory and /tmp to share a filesystem.
     const auto second = directory_ / "second.so";
     std::filesystem::copy_file(TYPE_SUPPORT_V1_FIXTURE_PATH, second);
-    const auto close_library = [](void* handle) { ::dlclose(handle); };
-    std::unique_ptr<void, decltype(close_library)> second_library(::dlopen(second.c_str(), RTLD_NOW | RTLD_LOCAL),
-                                                                  close_library);
-    ASSERT_NE(second_library, nullptr);
-    const auto set_second_hook = reinterpret_cast<SetHook>(::dlsym(second_library.get(), "SetTypeSupportLoadHook"));
-    const auto second_count = reinterpret_cast<unsigned (*)()>(::dlsym(second_library.get(), "TypeSupportLoadCount"));
-    ASSERT_NE(set_second_hook, nullptr);
-    ASSERT_NE(second_count, nullptr);
+    const auto closeLibrary = [](void* handle) { ::dlclose(handle); };
+    std::unique_ptr<void, decltype(closeLibrary)> secondLibrary(::dlopen(second.c_str(), RTLD_NOW | RTLD_LOCAL),
+                                                                closeLibrary);
+    ASSERT_NE(secondLibrary, nullptr);
+    const auto setSecondHook = reinterpret_cast<SetHook>(::dlsym(secondLibrary.get(), "SetTypeSupportLoadHook"));
+    const auto secondCount = reinterpret_cast<unsigned (*)()>(::dlsym(secondLibrary.get(), "TypeSupportLoadCount"));
+    ASSERT_NE(setSecondHook, nullptr);
+    ASSERT_NE(secondCount, nullptr);
     struct Gate {
         std::promise<void> entered;
         std::promise<void> release;
         std::shared_future<void> released = release.get_future().share();
     } gate;
     auto entered = gate.entered.get_future();
-    set_second_hook(
+    setSecondHook(
         [](void* context) {
             auto& gate = *static_cast<Gate*>(context);
             gate.entered.set_value();
@@ -115,8 +115,8 @@ TEST_F(TypeSupportRegistryTest, ExistingLookupsProceedWhileAnotherPackageLoads)
     const auto ready = lookup.wait_for(500ms);
     gate.release.set_value();
     loading.get();
-    EXPECT_EQ(second_count(), 1u);
-    set_second_hook(nullptr, nullptr);
+    EXPECT_EQ(secondCount(), 1u);
+    setSecondHook(nullptr, nullptr);
     EXPECT_EQ(started, std::future_status::ready);
     EXPECT_EQ(ready, std::future_status::ready);
     EXPECT_TRUE(lookup.get());

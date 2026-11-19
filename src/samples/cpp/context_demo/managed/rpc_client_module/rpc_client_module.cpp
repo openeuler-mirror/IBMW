@@ -34,10 +34,10 @@ bool RpcClientModule::Setup(ibmw::Runtime core)
     ctx_ptr_ = std::make_shared<ibmw::context::Context>(core);
     ctx_ptr_->LetMe();
     try {
-        auto cfg_path = ctx_ptr_->GetConfigFilePath();
-        if (!cfg_path.empty()) {
-            YAML::Node cfg_node = YAML::LoadFile(std::string(cfg_path));
-            rpc_frq_ = cfg_node["rpc_frq"].as<double>();
+        auto cfgPath = ctx_ptr_->GetConfigFilePath();
+        if (!cfgPath.empty()) {
+            YAML::Node cfgNode = YAML::LoadFile(std::string(cfgPath));
+            rpc_frq_ = cfgNode["rpc_frq"].as<double>();
         }
 
         time_executor_ = ctx_ptr_->CreateExecutor("time_schedule_executor");

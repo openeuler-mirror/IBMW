@@ -36,18 +36,18 @@ int RunTopicHzCommandImpl(const Invocation& invocation)
 {
     auto options = ParseObservationOptions(invocation, "hz", kDefaultHzWindow);
     RateStatistics statistics(options.window);
-    uint64_t printed_received = 0;
+    uint64_t printedReceived = 0;
     return RunObservation(
         std::move(options), [&](ibmw::transport::SerializedMessage&&) { statistics.Observe(); },
         [&](bool final) {
             const auto result = statistics.Snapshot();
-            if (final && result.received == printed_received) {
+            if (final && result.received == printedReceived) {
                 if (result.received == 0) {
                     std::cout << "no messages received\n";
                 }
                 return;
             }
-            if (result.received == printed_received) {
+            if (result.received == printedReceived) {
                 std::cout << "no new messages\n";
             } else if (result.window < RateStatistics::MIN_WINDOW || result.rate == 0) {
                 std::cout << "waiting for enough messages to calculate rate\n";
@@ -59,7 +59,7 @@ int RunTopicHzCommandImpl(const Invocation& invocation)
                        << "s window: " << result.window << '\n';
                 std::cout << output.str();
             }
-            printed_received = result.received;
+            printedReceived = result.received;
         });
 }
 

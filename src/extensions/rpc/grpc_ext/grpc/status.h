@@ -46,18 +46,18 @@ inline const char* ToGrpcStatus(uint32_t code) noexcept
 // The ibmw rpc status a client reports for a non-zero "grpc-status". Lossy:
 // several server statuses share one gRPC code (e.g. a serialization failure
 // comes back as SVR_DRIVER_INTERNAL_ERROR).
-inline uint32_t FromGrpcStatus(std::string_view grpc_status) noexcept
+inline uint32_t FromGrpcStatus(std::string_view grpcStatus) noexcept
 {
-    if (grpc_status == "4") {
+    if (grpcStatus == "4") {
         return IBMW_RPC_STATUS_TIMEOUT;
     }
-    if (grpc_status == "12") {
+    if (grpcStatus == "12") {
         return IBMW_RPC_STATUS_SVR_NOT_IMPLEMENTED;
     }
-    if (grpc_status == "13") {
+    if (grpcStatus == "13") {
         return IBMW_RPC_STATUS_SVR_DRIVER_INTERNAL_ERROR;
     }
-    if (grpc_status == "14") {
+    if (grpcStatus == "14") {
         return IBMW_RPC_STATUS_SVR_NOT_READY;
     }
     return IBMW_RPC_STATUS_CLI_UNKNOWN;

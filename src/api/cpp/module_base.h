@@ -89,14 +89,14 @@ public:
      * only for legitimate direct-driver-access needs (e.g. perf benches),
      * which are audited as transport-coupled by design (R10).
      *
-     * @param slot_id    Stable 64-bit driver slot id (FNV-1a of stable id).
-     * @param driver_ptr Type-erased driver pointer; user macro casts to
+     * @param slotId    Stable 64-bit driver slot id (FNV-1a of stable id).
+     * @param driverPtr Type-erased driver pointer; user macro casts to
      *                   the concrete DriverT*.
      */
-    virtual void SetDriverSlot(ibmw_driver_slot_t slot_id, void* driver_ptr)
+    virtual void SetDriverSlot(ibmw_driver_slot_t slotId, void* driverPtr)
     {
-        (void)slot_id;
-        (void)driver_ptr;
+        (void)slotId;
+        (void)driverPtr;
     }
 
     /**
@@ -112,77 +112,77 @@ private:
         return ibmw_module_base_t{
             .info = [](void* ctx) -> ibmw_module_info_t {
                 try {
-                    auto module_info = static_cast<Module*>(ctx)->Info();
-                    return ibmw_module_info_t{.module_name = ibmw::util::ToIbmwStringView(module_info.module_name),
-                                              .major_version = module_info.major_version,
-                                              .minor_version = module_info.minor_version,
-                                              .patch_version = module_info.patch_version,
-                                              .build_version = module_info.build_version,
-                                              .author = ibmw::util::ToIbmwStringView(module_info.author),
-                                              .description = ibmw::util::ToIbmwStringView(module_info.description)};
+                    auto moduleInfo = static_cast<Module*>(ctx)->Info();
+                    return ibmw_module_info_t{.module_name = ibmw::util::ToIbmwStringView(moduleInfo.module_name),
+                                              .major_version = moduleInfo.major_version,
+                                              .minor_version = moduleInfo.minor_version,
+                                              .patch_version = moduleInfo.patch_version,
+                                              .build_version = moduleInfo.build_version,
+                                              .author = ibmw::util::ToIbmwStringView(moduleInfo.author),
+                                              .description = ibmw::util::ToIbmwStringView(moduleInfo.description)};
                 } catch (...) {
                     return ibmw_module_info_t{};
                 }
             },
-            .setup = [](void* ctx, const ibmw_core_base_t* core_ptr) -> bool {
-                auto* module_ptr = static_cast<Module*>(ctx);
+            .setup = [](void* ctx, const ibmw_core_base_t* corePtr) -> bool {
+                auto* modulePtr = static_cast<Module*>(ctx);
 
                 // An incompatible core fails this module's setup; there is no
                 // logger to report through yet.
                 std::optional<Runtime> runtime;
                 try {
-                    runtime.emplace(core_ptr);
+                    runtime.emplace(corePtr);
                 } catch (const std::exception& e) {
                     std::fprintf(stderr, "[IBMW ERROR] Module setup rejected the core: %s\n", e.what());
                     return false;
                 }
-                module_ptr->core_ptr_ = core_ptr;
+                modulePtr->core_ptr_ = corePtr;
 
                 try {
-                    return module_ptr->Setup(*runtime);
+                    return modulePtr->Setup(*runtime);
                 } catch (const std::exception& e) {
-                    MW_LOG(Runtime(module_ptr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
+                    MW_LOG(Runtime(modulePtr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
                            "Setup module get exception: {}", e.what());
                     return false;
                 } catch (...) {
-                    MW_LOG(Runtime(module_ptr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
+                    MW_LOG(Runtime(modulePtr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
                            "Setup module get unknown exception.");
                     return false;
                 }
             },
             .run = [](void* ctx) -> bool {
-                auto* module_ptr = static_cast<Module*>(ctx);
+                auto* modulePtr = static_cast<Module*>(ctx);
 
                 try {
-                    return module_ptr->Run();
+                    return modulePtr->Run();
                 } catch (const std::exception& e) {
-                    MW_LOG(Runtime(module_ptr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
+                    MW_LOG(Runtime(modulePtr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
                            "Run module get exception: {}", e.what());
                     return false;
                 } catch (...) {
-                    MW_LOG(Runtime(module_ptr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
+                    MW_LOG(Runtime(modulePtr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
                            "Run module get unknown exception.");
                     return false;
                 }
             },
             .stop =
                 [](void* ctx) {
-                    auto* module_ptr = static_cast<Module*>(ctx);
+                    auto* modulePtr = static_cast<Module*>(ctx);
 
                     try {
-                        module_ptr->Stop();
+                        modulePtr->Stop();
                     } catch (const std::exception& e) {
-                        MW_LOG(Runtime(module_ptr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
+                        MW_LOG(Runtime(modulePtr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
                                "Stop module get exception: {}", e.what());
                     } catch (...) {
-                        MW_LOG(Runtime(module_ptr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
+                        MW_LOG(Runtime(modulePtr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
                                "Stop module get unknown exception.");
                     }
                 },
             .set_driver_slot =
-                [](void* ctx, ibmw_driver_slot_t slot_id, void* driver_ptr) {
+                [](void* ctx, ibmw_driver_slot_t slotId, void* driverPtr) {
                     try {
-                        static_cast<Module*>(ctx)->SetDriverSlot(slot_id, driver_ptr);
+                        static_cast<Module*>(ctx)->SetDriverSlot(slotId, driverPtr);
                     } catch (...) {
                     }
                 },
@@ -223,15 +223,15 @@ private:
 //   - Single-driver opt-in only. For modules needing more than one
 //     transport driver, use `IBMW_USE_DRIVERS(...)` below.
 // ---------------------------------------------------------------------------
-#define IBMW_USE_DRIVER(DriverT, member_ptr)                                  \
-public:                                                                       \
-    void SetDriverSlot(ibmw_driver_slot_t slot_id, void* driver_ptr) override \
-    {                                                                         \
-        if (slot_id == IBMW_DRIVER_ID(DriverT)) {                             \
-            (member_ptr) = static_cast<DriverT*>(driver_ptr);                 \
-        }                                                                     \
-    }                                                                         \
-                                                                              \
+#define IBMW_USE_DRIVER(DriverT, member_ptr)                                \
+public:                                                                     \
+    void SetDriverSlot(ibmw_driver_slot_t slotId, void* driverPtr) override \
+    {                                                                       \
+        if (slotId == IBMW_DRIVER_ID(DriverT)) {                            \
+            (member_ptr) = static_cast<DriverT*>(driverPtr);                \
+        }                                                                   \
+    }                                                                       \
+                                                                            \
 private:
 
 // ---------------------------------------------------------------------------
@@ -282,7 +282,7 @@ private:
 // Each IBMW_DRIVER_ENTRY expands to an immediately-invoked lambda
 // expression (IIFE) that evaluates to a `bool`: `true` on slot match
 // (after storing the typed pointer into the member) or `false` on miss.
-// The lambda captures `slot_id` and `driver_ptr` from the enclosing
+// The lambda captures `slotId` and `driverPtr` from the enclosing
 // SetDriverSlot override scope by reference (and `this` for the member).
 //
 // Because each entry is already a `bool` value (not a callable), the
@@ -290,23 +290,23 @@ private:
 // `bool results[] = { __VA_ARGS__ };`. This dodges the comma-operator
 // pitfall that would otherwise reduce a `(entry1, entry2)()` form to a
 // single invocation of `entry2()`.
-#define IBMW_DRIVER_ENTRY(DriverT, member_ptr)                \
-    ([&]() -> bool {                                          \
-        if (slot_id == IBMW_DRIVER_ID(DriverT)) {             \
-            (member_ptr) = static_cast<DriverT*>(driver_ptr); \
-            return true;                                      \
-        }                                                     \
-        return false;                                         \
+#define IBMW_DRIVER_ENTRY(DriverT, member_ptr)               \
+    ([&]() -> bool {                                         \
+        if (slotId == IBMW_DRIVER_ID(DriverT)) {             \
+            (member_ptr) = static_cast<DriverT*>(driverPtr); \
+            return true;                                     \
+        }                                                    \
+        return false;                                        \
     }())
 
-#define IBMW_USE_DRIVERS(...)                                                 \
-public:                                                                       \
-    void SetDriverSlot(ibmw_driver_slot_t slot_id, void* driver_ptr) override \
-    {                                                                         \
-        (void)slot_id;                                                        \
-        (void)driver_ptr;                                                     \
-        bool ibmw_use_drivers_results[] = {__VA_ARGS__};                      \
-        (void)ibmw_use_drivers_results;                                       \
-    }                                                                         \
-                                                                              \
+#define IBMW_USE_DRIVERS(...)                                               \
+public:                                                                     \
+    void SetDriverSlot(ibmw_driver_slot_t slotId, void* driverPtr) override \
+    {                                                                       \
+        (void)slotId;                                                       \
+        (void)driverPtr;                                                    \
+        bool ibmwUseDriversResults[] = {__VA_ARGS__};                       \
+        (void)ibmwUseDriversResults;                                        \
+    }                                                                       \
+                                                                            \
 private:

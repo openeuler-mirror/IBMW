@@ -54,9 +54,9 @@ public:
         head_.store(nodes_.back().get(), std::memory_order_release);
     }
 
-    ibmw::co::Task<Status> InvokeRpc(CoRpcHandlePtr h, ContextRef ctx_ref, const void* req, void* rsp) const
+    ibmw::co::Task<Status> InvokeRpc(CoRpcHandlePtr h, ContextRef ctxRef, const void* req, void* rsp) const
     {
-        return Run(head_.load(std::memory_order_acquire), ctx_ref, req, rsp, std::move(h));
+        return Run(head_.load(std::memory_order_acquire), ctxRef, req, rsp, std::move(h));
     }
 
     // Removes all filters; calls still inside them finish normally.
@@ -73,19 +73,18 @@ private:
         const Node* next = nullptr;
     };
 
-    static ibmw::co::Task<Status> Run(const Node* node, ContextRef ctx_ref, const void* req, void* rsp,
-                                      CoRpcHandlePtr h)
+    static ibmw::co::Task<Status> Run(const Node* node, ContextRef ctxRef, const void* req, void* rsp, CoRpcHandlePtr h)
     {
         if (node->next == nullptr) {
-            auto keep_alive = std::move(h);
-            co_return co_await (*keep_alive)(ctx_ref, req, rsp);
+            auto keepAlive = std::move(h);
+            co_return co_await (*keepAlive)(ctxRef, req, rsp);
         }
-        auto next_handle =
-            std::make_shared<CoRpcHandle>([next = node->next, h{std::move(h)}](ContextRef ctx_ref, const void* req,
+        auto nextHandle =
+            std::make_shared<CoRpcHandle>([next = node->next, h{std::move(h)}](ContextRef ctxRef, const void* req,
                                                                                void* rsp) -> ibmw::co::Task<Status> {
-                return Run(next, ctx_ref, req, rsp, h);
+                return Run(next, ctxRef, req, rsp, h);
             });
-        co_return co_await node->filter(ctx_ref, req, rsp, *next_handle);
+        co_return co_await node->filter(ctxRef, req, rsp, *nextHandle);
     }
 
     std::mutex mutex_;

@@ -178,10 +178,10 @@ void BlobMove(void*, void* from, void* to)
     *static_cast<BlobMsg*>(to) = std::move(*static_cast<BlobMsg*>(from));
 }
 bool BlobSerialize(void*, ibmw_string_view_t, const void* msg, const ibmw_buffer_array_allocator_t* allocator,
-                   ibmw_buffer_array_t* buffer_array)
+                   ibmw_buffer_array_t* bufferArray)
 {
     const auto& data = static_cast<const BlobMsg*>(msg)->data;
-    auto b = allocator->allocate(allocator->ctx, buffer_array, data.size());
+    auto b = allocator->allocate(allocator->ctx, bufferArray, data.size());
     if (b.data == nullptr || b.len != data.size()) {
         return false;
     }
@@ -300,24 +300,24 @@ TEST_F(ShmReporterHostBoundary, DeepbindShmResolvesTheHostOwner)
 #endif
     void* plugin = dlopen(SHM_EXTENSION_PATH, RTLD_NOW | RTLD_LOCAL | kDeepbind);
     ASSERT_NE(plugin, nullptr) << dlerror();
-    auto plugin_query = reinterpret_cast<Query>(dlsym(plugin, "ibmw_shm_query_host_reporter_v1"));
-    ASSERT_NE(plugin_query, nullptr) << dlerror();
-    Dl_info plugin_owner{};
-    ASSERT_NE(dladdr(reinterpret_cast<void*>(plugin_query), &plugin_owner), 0);
-    ASSERT_NE(plugin_owner.dli_fname, nullptr);
-    EXPECT_NE(std::strstr(plugin_owner.dli_fname, "ibmw_shm_transport"), nullptr);
+    auto pluginQuery = reinterpret_cast<Query>(dlsym(plugin, "ibmw_shm_query_host_reporter_v1"));
+    ASSERT_NE(pluginQuery, nullptr) << dlerror();
+    Dl_info pluginOwner{};
+    ASSERT_NE(dladdr(reinterpret_cast<void*>(pluginQuery), &pluginOwner), 0);
+    ASSERT_NE(pluginOwner.dli_fname, nullptr);
+    EXPECT_NE(std::strstr(pluginOwner.dli_fname, "ibmw_shm_transport"), nullptr);
     void* host = dlopen(nullptr, RTLD_NOW | RTLD_LOCAL);
     ASSERT_NE(host, nullptr);
-    auto host_query = reinterpret_cast<Query>(dlsym(host, "ibmw_reporter_query_v1"));
-    ASSERT_NE(host_query, nullptr);
+    auto hostQuery = reinterpret_cast<Query>(dlsym(host, "ibmw_reporter_query_v1"));
+    ASSERT_NE(hostQuery, nullptr);
 
     Dl_info owner{};
-    ASSERT_NE(dladdr(reinterpret_cast<void*>(host_query), &owner), 0);
+    ASSERT_NE(dladdr(reinterpret_cast<void*>(hostQuery), &owner), 0);
     ASSERT_NE(owner.dli_fname, nullptr);
     EXPECT_EQ(std::strstr(owner.dli_fname, "ibmw_shm_transport"), nullptr);
 #ifdef IBMW_ENABLE_REPORTER_V1
-    const auto* api = plugin_query();
-    ASSERT_EQ(api, host_query());
+    const auto* api = pluginQuery();
+    ASSERT_EQ(api, hostQuery());
     ASSERT_NE(api, nullptr);
     ibmw_reporter_slot_descriptor_v1 descriptor{};
     descriptor.abi_version = IBMW_REPORTER_ABI_VERSION_V1;
@@ -328,8 +328,8 @@ TEST_F(ShmReporterHostBoundary, DeepbindShmResolvesTheHostOwner)
     ASSERT_NE(slot, nullptr);
     api->add(api->owner, slot, 1);
 #else
-    EXPECT_EQ(plugin_query(), nullptr);
-    EXPECT_EQ(host_query(), nullptr);
+    EXPECT_EQ(pluginQuery(), nullptr);
+    EXPECT_EQ(hostQuery(), nullptr);
 #endif
     dlclose(host);
     dlclose(plugin);
@@ -380,11 +380,11 @@ std::optional<uint64_t> Value(const std::string& snapshot, std::string_view kind
 size_t Records(const std::string& snapshot, std::string_view kind, const std::string& topic)
 {
     const std::string needle = "\"kind\":\"" + std::string(kind) + "\",";
-    const std::string topic_field = "\"topic\":\"" + topic + "\"";
+    const std::string topicField = "\"topic\":\"" + topic + "\"";
     size_t count = 0;
     for (size_t pos = 0; (pos = snapshot.find(needle, pos)) != std::string::npos; ++pos) {
         const auto end = snapshot.find('\n', pos);
-        if (snapshot.substr(pos, end - pos).find(topic_field) != std::string::npos) {
+        if (snapshot.substr(pos, end - pos).find(topicField) != std::string::npos) {
             ++count;
         }
     }
@@ -412,8 +412,8 @@ protected:
 // release, a stale handle nothing). Framed Send() and POD loans add nothing.
 TEST_P(ShmReporterDriverName, DirectLoanSlotsFollowTheCtxMetaLoanPath)
 {
-    const std::string driver_name = GetParam();
-    auto& d = Init(driver_name);
+    const std::string driverName = GetParam();
+    auto& d = Init(driverName);
     const auto info = BlobInfo(UniqueTopic());
     ASSERT_TRUE(d.RegisterSendType(SendType(info)));
     ASSERT_TRUE(d.RegisterSendType(SendType(info))); // existing publisher: one family
@@ -436,7 +436,7 @@ TEST_P(ShmReporterDriverName, DirectLoanSlotsFollowTheCtxMetaLoanPath)
         return pub != nullptr && pub->HasSubscribers();
     }));
     const auto value = [&](std::string_view metric) {
-        return Value(Snapshot(), "direct_shm_loan", metric, info.topic_name, kBlobType, driver_name);
+        return Value(Snapshot(), "direct_shm_loan", metric, info.topic_name, kBlobType, driverName);
     };
     EXPECT_EQ(Records(Snapshot(), "direct_shm_loan", info.topic_name), 6u);
     EXPECT_EQ(value("logical_attempt"), 0u);
@@ -449,10 +449,10 @@ TEST_P(ShmReporterDriverName, DirectLoanSlotsFollowTheCtxMetaLoanPath)
     const auto stale = h;
     EXPECT_TRUE(d.TryPublishLoaned(h));
     // A stale copy owns no chunk.
-    auto stale_copy = stale;
-    EXPECT_FALSE(d.TryPublishLoaned(stale_copy));
-    stale_copy = stale;
-    d.ReleaseLoaned(stale_copy);
+    auto staleCopy = stale;
+    EXPECT_FALSE(d.TryPublishLoaned(staleCopy));
+    staleCopy = stale;
+    d.ReleaseLoaned(staleCopy);
     // Given back.
     ASSERT_TRUE(d.LoanSample(info, 16, transport::LoanMode::kCtxMetaThenPayload, ctx.get(), h));
     d.ReleaseLoaned(h);
@@ -466,9 +466,9 @@ TEST_P(ShmReporterDriverName, DirectLoanSlotsFollowTheCtxMetaLoanPath)
     // Refused by the library (out of memory with a subscriber connected).
     ASSERT_TRUE(d.LoanSample(info, 16, transport::LoanMode::kCtxMetaThenPayload, ctx.get(), h));
     ibmw::selfdev::shm::test::FailAllocations(1);
-    const bool refused_published = d.TryPublishLoaned(h);
+    const bool refusedPublished = d.TryPublishLoaned(h);
     ibmw::selfdev::shm::test::FailAllocations(0);
-    EXPECT_FALSE(refused_published);
+    EXPECT_FALSE(refusedPublished);
     // Not counted: framed Send() and POD loans.
     BlobMsg small{"s"};
     transport::MessageFrame frame{.info = info, .msg_ptr = &small, .ctx_ref = ctx};
@@ -493,8 +493,8 @@ TEST_P(ShmReporterDriverName, DirectLoanSlotsFollowTheCtxMetaLoanPath)
 // max_outstanding limit.
 TEST_P(ShmReporterDriverName, RetainedReceiveSlotsFollowTheLeasePath)
 {
-    const std::string driver_name = GetParam();
-    auto& d = Init(driver_name);
+    const std::string driverName = GetParam();
+    auto& d = Init(driverName);
     const auto info = BlobInfo(UniqueTopic());
     ASSERT_TRUE(d.EnsurePodTopic(info.topic_name, kBlobType, 8, 8));
     std::mutex mu;
@@ -526,7 +526,7 @@ TEST_P(ShmReporterDriverName, RetainedReceiveSlotsFollowTheLeasePath)
         return pub != nullptr && pub->HasSubscribers();
     }));
     const auto value = [&](std::string_view metric) {
-        return Value(Snapshot(), "retained_shm_receive", metric, info.topic_name, kBlobType, driver_name);
+        return Value(Snapshot(), "retained_shm_receive", metric, info.topic_name, kBlobType, driverName);
     };
     EXPECT_EQ(Records(Snapshot(), "retained_shm_receive", info.topic_name), 9u);
     const auto publish = [&](uint64_t v) {

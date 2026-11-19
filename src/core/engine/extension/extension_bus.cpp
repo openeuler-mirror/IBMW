@@ -28,12 +28,12 @@ struct convert<ibmw::runtime::core::extension::ExtensionBus::Options> {
         Node node;
 
         node["items"] = YAML::Node();
-        for (const auto& extension_options : rhs.extensions_options) {
-            Node extension_options_node;
-            extension_options_node["name"] = extension_options.name;
-            extension_options_node["path"] = extension_options.path;
-            extension_options_node["options"] = extension_options.options;
-            node["items"].push_back(extension_options_node);
+        for (const auto& extensionOptions : rhs.extensions_options) {
+            Node extensionOptionsNode;
+            extensionOptionsNode["name"] = extensionOptions.name;
+            extensionOptionsNode["path"] = extensionOptions.path;
+            extensionOptionsNode["options"] = extensionOptions.options;
+            node["items"].push_back(extensionOptionsNode);
         }
 
         return node;
@@ -46,18 +46,18 @@ struct convert<ibmw::runtime::core::extension::ExtensionBus::Options> {
         }
 
         if (node["items"] && node["items"].IsSequence()) {
-            for (const auto& extension_options_node : node["items"]) {
-                auto extension_options =
-                    Options::ExtensionOptions{.name = extension_options_node["name"].as<std::string>(),
-                                              .path = extension_options_node["path"].as<std::string>()};
+            for (const auto& extensionOptionsNode : node["items"]) {
+                auto extensionOptions =
+                    Options::ExtensionOptions{.name = extensionOptionsNode["name"].as<std::string>(),
+                                              .path = extensionOptionsNode["path"].as<std::string>()};
 
-                if (extension_options_node["options"]) {
-                    extension_options.options = extension_options_node["options"];
+                if (extensionOptionsNode["options"]) {
+                    extensionOptions.options = extensionOptionsNode["options"];
                 } else {
-                    extension_options.options = YAML::Node(YAML::NodeType::Null);
+                    extensionOptions.options = YAML::Node(YAML::NodeType::Null);
                 }
 
-                rhs.extensions_options.emplace_back(std::move(extension_options));
+                rhs.extensions_options.emplace_back(std::move(extensionOptions));
             }
         }
         return true;
@@ -67,104 +67,104 @@ struct convert<ibmw::runtime::core::extension::ExtensionBus::Options> {
 
 namespace ibmw::runtime::core::extension {
 
-void ExtensionBus::Initialize(YAML::Node options_node)
+void ExtensionBus::Initialize(YAML::Node optionsNode)
 {
     MW_REQUIRE(core_ptr_, "Ibmw core point is not set before ExtensionBus initialize.");
 
     MW_REQUIRE(std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
                "Extension bus can only be initialized once.");
 
-    if (options_node && !options_node.IsNull()) {
-        options_ = options_node.as<Options>();
+    if (optionsNode && !optionsNode.IsNull()) {
+        options_ = optionsNode.as<Options>();
     }
 
-    auto tmp_registered_ext_vec = registered_extension_vec_;
+    auto tmpRegisteredExtVec = registered_extension_vec_;
 
     // Load and initialize all extensions
-    for (auto& extension_options : options_.extensions_options) {
+    for (auto& extensionOptions : options_.extensions_options) {
         // Check duplicate extension name
         auto finditr = std::find_if(options_.extensions_options.begin(), options_.extensions_options.end(),
-                                    [&extension_options](const auto& op) {
-                                        if (&extension_options == &op) {
+                                    [&extensionOptions](const auto& op) {
+                                        if (&extensionOptions == &op) {
                                             return false;
                                         }
-                                        return op.name == extension_options.name;
+                                        return op.name == extensionOptions.name;
                                     });
-        MW_REQUIRE(finditr == options_.extensions_options.end(), "Duplicate extension name {}", extension_options.name);
+        MW_REQUIRE(finditr == options_.extensions_options.end(), "Duplicate extension name {}", extensionOptions.name);
 
-        EngineExtensionBase* extension_ptr = nullptr;
+        EngineExtensionBase* extensionPtr = nullptr;
 
-        if (!extension_options.path.empty()) {
+        if (!extensionOptions.path.empty()) {
             // Loading extensions
-            auto ext_loader_ptr = std::make_unique<ExtensionLoader>();
-            ext_loader_ptr->SetLogger(logger_ptr_);
-            ext_loader_ptr->LoadExtension(extension_options.path);
+            auto extLoaderPtr = std::make_unique<ExtensionLoader>();
+            extLoaderPtr->SetLogger(logger_ptr_);
+            extLoaderPtr->LoadExtension(extensionOptions.path);
 
-            extension_ptr = ext_loader_ptr->GetExtension();
+            extensionPtr = extLoaderPtr->GetExtension();
 
-            auto ext_name = extension_ptr->Name();
+            auto extName = extensionPtr->Name();
 
             // Check the extension name. The extension is not initialized yet, so it
             // can be destroyed and its lib unloaded instead of leaking both.
-            if (ext_name != extension_options.name) [[unlikely]] {
-                std::string got_name(ext_name);
-                ext_loader_ptr->UnLoadExtension();
-                MW_THROW("Require extension name '{}', but get extension name '{}' in lib {}.", extension_options.name,
-                         got_name, extension_options.path);
+            if (extName != extensionOptions.name) [[unlikely]] {
+                std::string gotName(extName);
+                extLoaderPtr->UnLoadExtension();
+                MW_THROW("Require extension name '{}', but get extension name '{}' in lib {}.", extensionOptions.name,
+                         gotName, extensionOptions.path);
             }
 
-            extension_options.path = ext_loader_ptr->GetDynamicLib().GetLibFullPath();
+            extensionOptions.path = extLoaderPtr->GetDynamicLib().GetLibFullPath();
 
-            extension_loader_vec_.emplace_back(std::move(ext_loader_ptr));
+            extension_loader_vec_.emplace_back(std::move(extLoaderPtr));
         } else {
             // Find in directly registered extensions
             auto finditr = std::find_if(
-                tmp_registered_ext_vec.begin(), tmp_registered_ext_vec.end(),
-                [&extension_options](const EngineExtensionBase* ext) { return ext->Name() == extension_options.name; });
+                tmpRegisteredExtVec.begin(), tmpRegisteredExtVec.end(),
+                [&extensionOptions](const EngineExtensionBase* ext) { return ext->Name() == extensionOptions.name; });
 
-            MW_REQUIRE(finditr != tmp_registered_ext_vec.end(), "Can not find extension {}", extension_options.name);
+            MW_REQUIRE(finditr != tmpRegisteredExtVec.end(), "Can not find extension {}", extensionOptions.name);
 
-            extension_ptr = *finditr;
+            extensionPtr = *finditr;
 
-            tmp_registered_ext_vec.erase(finditr);
+            tmpRegisteredExtVec.erase(finditr);
         }
 
         // Initialize the extension
         bool ret = false;
-        const auto required_runtime_abi = extension_ptr->RequiredRuntimeAbi();
-        MW_REQUIRE(required_runtime_abi == 0 || required_runtime_abi == ibmw::extension::kRuntimeAbiVersionV2,
+        const auto requiredRuntimeAbi = extensionPtr->RequiredRuntimeAbi();
+        MW_REQUIRE(requiredRuntimeAbi == 0 || requiredRuntimeAbi == ibmw::extension::kRuntimeAbiVersionV2,
                    "Extension '{}' requires Runtime ABI {}, but this Core supports {}. "
                    "Rebuild the extension with the matching Core headers.",
-                   extension_options.name, required_runtime_abi, ibmw::extension::kRuntimeAbiVersionV2);
-        if (required_runtime_abi != 0) {
+                   extensionOptions.name, requiredRuntimeAbi, ibmw::extension::kRuntimeAbiVersionV2);
+        if (requiredRuntimeAbi != 0) {
             if (!runtime_v2_) {
                 runtime_v2_ = MakeExtensionRuntimeV2(*core_ptr_);
             }
-            ret = extension_ptr->InitializeRuntime(runtime_v2_.get());
+            ret = extensionPtr->InitializeRuntime(runtime_v2_.get());
         } else {
-            ret = extension_ptr->Initialize(core_ptr_);
+            ret = extensionPtr->Initialize(core_ptr_);
         }
         if (!ret) [[unlikely]] {
             // Let the extension release whatever it acquired before failing; it is
             // not in used_extension_vec_, so Shutdown() below will not visit it.
-            extension_ptr->Shutdown();
-            MW_THROW("Init extension '{}' failed.", extension_options.name);
+            extensionPtr->Shutdown();
+            MW_THROW("Init extension '{}' failed.", extensionOptions.name);
         }
 
-        used_extension_vec_.emplace_back(extension_ptr);
-        MW_TRACE("Load extension '{}' succeeded.", extension_options.name);
+        used_extension_vec_.emplace_back(extensionPtr);
+        MW_TRACE("Load extension '{}' succeeded.", extensionOptions.name);
     }
 
-    if (!tmp_registered_ext_vec.empty()) {
-        std::vector<std::string> unconfigured_extensions;
-        unconfigured_extensions.reserve(tmp_registered_ext_vec.size());
-        for (auto* itr : tmp_registered_ext_vec) {
-            unconfigured_extensions.emplace_back(itr->Name());
+    if (!tmpRegisteredExtVec.empty()) {
+        std::vector<std::string> unconfiguredExtensions;
+        unconfiguredExtensions.reserve(tmpRegisteredExtVec.size());
+        for (auto* itr : tmpRegisteredExtVec) {
+            unconfiguredExtensions.emplace_back(itr->Name());
         }
-        MW_THROW("Some extensions are not configured, {}", ibmw::common::util::JoinVec(unconfigured_extensions, ","));
+        MW_THROW("Some extensions are not configured, {}", ibmw::common::util::JoinVec(unconfiguredExtensions, ","));
     }
 
-    options_node = options_;
+    optionsNode = options_;
 
     MW_INFO("[Extensions] initialized");
 }
@@ -205,19 +205,19 @@ void ExtensionBus::RegisterExtension(EngineExtensionBase* extension)
     registered_extension_vec_.emplace_back(extension);
 }
 
-void ExtensionBus::RegisterCorePtr(Engine* core_ptr)
+void ExtensionBus::RegisterCorePtr(Engine* corePtr)
 {
     MW_REQUIRE(state_.load() == State::kPreInit, "Method can only be called when state is 'PreInit'.");
 
-    core_ptr_ = core_ptr;
+    core_ptr_ = corePtr;
 }
 
-YAML::Node ExtensionBus::GetExtensionOptionsNode(std::string_view ext_name) const
+YAML::Node ExtensionBus::GetExtensionOptionsNode(std::string_view extName) const
 {
     MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
 
     auto finditr = std::find_if(options_.extensions_options.begin(), options_.extensions_options.end(),
-                                [ext_name](const auto& op) { return ext_name == op.name; });
+                                [extName](const auto& op) { return extName == op.name; });
 
     if (finditr != options_.extensions_options.end()) {
         return finditr->options;
@@ -226,12 +226,12 @@ YAML::Node ExtensionBus::GetExtensionOptionsNode(std::string_view ext_name) cons
     return YAML::Node();
 }
 
-void ExtensionBus::UpdateExtensionOptionsNode(std::string_view ext_name, YAML::Node options)
+void ExtensionBus::UpdateExtensionOptionsNode(std::string_view extName, YAML::Node options)
 {
     MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
 
     auto finditr = std::find_if(options_.extensions_options.begin(), options_.extensions_options.end(),
-                                [ext_name](const auto& op) { return ext_name == op.name; });
+                                [extName](const auto& op) { return extName == op.name; });
 
     if (finditr != options_.extensions_options.end()) {
         finditr->options = options;
@@ -242,19 +242,19 @@ std::list<std::pair<std::string, std::string>> ExtensionBus::GenInitializationRe
 {
     MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
 
-    std::string ext_summary;
+    std::string extSummary;
     if (options_.extensions_options.empty()) {
-        ext_summary = "  (none)\n";
+        extSummary = "  (none)\n";
     } else {
-        for (const auto& extension_options : options_.extensions_options) {
-            ext_summary += "  " + extension_options.name + "  (" + extension_options.path + ")\n";
+        for (const auto& extensionOptions : options_.extensions_options) {
+            extSummary += "  " + extensionOptions.name + "  (" + extensionOptions.path + ")\n";
         }
     }
 
-    std::list<std::pair<std::string, std::string>> report{{"Extensions", ext_summary}};
+    std::list<std::pair<std::string, std::string>> report{{"Extensions", extSummary}};
 
-    for (const auto& extension_ptr : used_extension_vec_) {
-        report.splice(report.end(), extension_ptr->GenInitializationReport());
+    for (const auto& extensionPtr : used_extension_vec_) {
+        report.splice(report.end(), extensionPtr->GenInitializationReport());
     }
 
     return report;

@@ -26,6 +26,6 @@ struct CallResult {
     std::string response;
 };
 // One request, no retries. Type libraries and message objects outlive Engine shutdown.
-CallResult ExecuteCall(CallOptions options, CallTypes types, std::string_view json_request,
-                       std::string_view diagnostic_name = "ibmw service call");
+CallResult ExecuteCall(CallOptions options, CallTypes types, std::string_view jsonRequest,
+                       std::string_view diagnosticName = "ibmw service call");
 } // namespace ibmw::cli::service

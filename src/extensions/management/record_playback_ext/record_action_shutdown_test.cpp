@@ -94,13 +94,13 @@ TEST_F(RecordActionExecutorFixture, ShutdownCompletesInsideRecordExecutor)
     InitializeAction(action);
     action.Start();
     std::promise<void> finished;
-    auto finished_future = finished.get_future();
+    auto finishedFuture = finished.get_future();
     Handle().Dispatch([&] {
         action.Shutdown();
         finished.set_value();
     });
 
-    ASSERT_EQ(finished_future.wait_for(std::chrono::seconds(1)), std::future_status::ready);
+    ASSERT_EQ(finishedFuture.wait_for(std::chrono::seconds(1)), std::future_status::ready);
 }
 
 TEST_F(RecordActionExecutorFixture, ShutdownCompletesFromAnotherThread)

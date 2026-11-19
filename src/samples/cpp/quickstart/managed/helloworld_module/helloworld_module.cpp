@@ -25,11 +25,11 @@ bool HelloWorldModule::Setup(ibmw::Runtime core)
     core_ = core;
 
     // Read cfg
-    auto file_path = core_.GetConfigurator().GetConfigFilePath();
-    if (!file_path.empty()) {
-        YAML::Node cfg_node = YAML::LoadFile(std::string(file_path));
-        YAML::Node module_cfg_node = cfg_node["HelloWorldModule"] ? cfg_node["HelloWorldModule"] : cfg_node;
-        for (const auto& itr : module_cfg_node) {
+    auto filePath = core_.GetConfigurator().GetConfigFilePath();
+    if (!filePath.empty()) {
+        YAML::Node cfgNode = YAML::LoadFile(std::string(filePath));
+        YAML::Node moduleCfgNode = cfgNode["HelloWorldModule"] ? cfgNode["HelloWorldModule"] : cfgNode;
+        for (const auto& itr : moduleCfgNode) {
             if (!itr.second.IsScalar()) {
                 continue;
             }

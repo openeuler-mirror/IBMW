@@ -26,10 +26,10 @@ bool NormalSubscriberModule::Setup(ibmw::Runtime core)
 
     try {
         // Read cfg
-        auto file_path = core_.GetConfigurator().GetConfigFilePath();
-        if (!file_path.empty()) {
-            YAML::Node cfg_node = YAML::LoadFile(std::string(file_path));
-            topic_name_ = cfg_node["topic"].as<std::string>();
+        auto filePath = core_.GetConfigurator().GetConfigFilePath();
+        if (!filePath.empty()) {
+            YAML::Node cfgNode = YAML::LoadFile(std::string(filePath));
+            topic_name_ = cfgNode["topic"].as<std::string>();
         }
 
         // Subscribe

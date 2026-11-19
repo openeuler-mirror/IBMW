@@ -52,12 +52,12 @@ TEST(RecordTopicSelectorTest, RegexAndExcludeFiltersAreApplied)
 
 TEST(RecordTopicSelectorTest, AllHonorsHiddenAndUnpublishedOptions)
 {
-    RecordTopicSelector default_selector({.all = true});
-    EXPECT_EQ(default_selector.Select(MakeGraph()), (std::set<std::string>{"/camera/debug", "/camera/raw"}));
+    RecordTopicSelector defaultSelector({.all = true});
+    EXPECT_EQ(defaultSelector.Select(MakeGraph()), (std::set<std::string>{"/camera/debug", "/camera/raw"}));
 
-    RecordTopicSelector inclusive_selector(
+    RecordTopicSelector inclusiveSelector(
         {.all = true, .include_hidden_topics = true, .include_unpublished_topics = true});
-    EXPECT_EQ(inclusive_selector.Select(MakeGraph()),
+    EXPECT_EQ(inclusiveSelector.Select(MakeGraph()),
               (std::set<std::string>{"/camera/debug", "/camera/raw", "/hidden", "/leaf"}));
 }
 

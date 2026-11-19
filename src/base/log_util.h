@@ -47,8 +47,8 @@ public:
 
     static void SetLogLevel(uint32_t level) { log_level_.store(level, std::memory_order_relaxed); }
 
-    static void Log(uint32_t lvl, uint32_t line, const char* file_name, const char* function_name, const char* log_data,
-                    size_t log_data_size)
+    static void Log(uint32_t lvl, uint32_t line, const char* fileName, const char* functionName, const char* logData,
+                    size_t logDataSize)
     {
         static constexpr std::string_view kLvlNameArray[] = {"Trace", "Debug", "Info", "Warn", "Error", "Fatal"};
 
@@ -57,20 +57,19 @@ public:
 
         auto t = std::chrono::system_clock::now();
         // Extract short file name (strip directory path)
-        const char* short_name = file_name;
-        if (file_name) {
-            const char* p = std::strrchr(file_name, '/');
+        const char* shortName = fileName;
+        if (fileName) {
+            const char* p = std::strrchr(fileName, '/');
             if (p) {
-                short_name = p + 1;
+                shortName = p + 1;
             }
         }
 
-        std::string log_str =
-            ::ibmw_fmt::format("{} {}.{:0>6} {}  ({}:{})", kLvlNameArray[lvl],
-                               GetTimeStr(std::chrono::system_clock::to_time_t(t)), (GetTimestampUs(t) % 1000000),
-                               std::string_view(log_data, log_data_size), short_name ? short_name : "?", line);
+        std::string logStr = ::ibmw_fmt::format(
+            "{} {}.{:0>6} {}  ({}:{})", kLvlNameArray[lvl], GetTimeStr(std::chrono::system_clock::to_time_t(t)),
+            (GetTimestampUs(t) % 1000000), std::string_view(logData, logDataSize), shortName ? shortName : "?", line);
 
-        fprintf(stderr, "%s\n", log_str.c_str());
+        fprintf(stderr, "%s\n", logStr.c_str());
     }
 
 private:
@@ -94,8 +93,8 @@ public:
 
     static uint32_t GetLogLevel() { return 0; }
 
-    void Log(uint32_t lvl, uint32_t line, const char* file_name, const char* function_name, const char* log_data,
-             size_t log_data_size) const
+    void Log(uint32_t lvl, uint32_t line, const char* fileName, const char* functionName, const char* logData,
+             size_t logDataSize) const
     {
         static constexpr std::string_view kLvlNameArray[] = {"Trace", "Debug", "Info", "Warn", "Error", "Fatal"};
 
@@ -107,20 +106,19 @@ public:
         auto t = std::chrono::system_clock::now();
 
         // Extract short file name (strip directory path)
-        const char* short_name = file_name;
-        if (file_name) {
-            const char* p = std::strrchr(file_name, '/');
+        const char* shortName = fileName;
+        if (fileName) {
+            const char* p = std::strrchr(fileName, '/');
             if (p) {
-                short_name = p + 1;
+                shortName = p + 1;
             }
         }
 
-        std::string log_str =
-            ::ibmw_fmt::format("{} {}.{:0>6} {}  ({}:{})", kLvlNameArray[lvl],
-                               GetTimeStr(std::chrono::system_clock::to_time_t(t)), (GetTimestampUs(t) % 1000000),
-                               std::string_view(log_data, log_data_size), short_name ? short_name : "?", line);
+        std::string logStr = ::ibmw_fmt::format(
+            "{} {}.{:0>6} {}  ({}:{})", kLvlNameArray[lvl], GetTimeStr(std::chrono::system_clock::to_time_t(t)),
+            (GetTimestampUs(t) % 1000000), std::string_view(logData, logDataSize), shortName ? shortName : "?", line);
         try {
-            queue_.Enqueue(std::move(log_str));
+            queue_.Enqueue(std::move(logStr));
         } catch (...) {
         }
     }
@@ -130,8 +128,8 @@ private:
     {
         while (true) {
             try {
-                auto log_str = queue_.Dequeue();
-                fprintf(stderr, "%s\n", log_str.c_str());
+                auto logStr = queue_.Dequeue();
+                fprintf(stderr, "%s\n", logStr.c_str());
             } catch (...) {
                 break;
             }
@@ -145,10 +143,10 @@ private:
 struct LoggerWrapper {
     uint32_t GetLogLevel() const { return get_log_level_func(); }
 
-    void Log(uint32_t lvl, uint32_t line, const char* file_name, const char* function_name, const char* log_data,
-             size_t log_data_size) const
+    void Log(uint32_t lvl, uint32_t line, const char* fileName, const char* functionName, const char* logData,
+             size_t logDataSize) const
     {
-        log_func(lvl, line, file_name, function_name, log_data, log_data_size);
+        log_func(lvl, line, fileName, functionName, logData, logDataSize);
     }
 
     using GetLogLevelFunc = std::function<uint32_t(void)>;
@@ -165,11 +163,11 @@ concept LoggerType = requires(T t) {
 };
 
 template <LoggerType Logger, typename... Args>
-inline void LogImpl(const Logger& logger, uint32_t lvl, uint32_t line, const char* file_name, const char* function_name,
+inline void LogImpl(const Logger& logger, uint32_t lvl, uint32_t line, const char* fileName, const char* functionName,
                     ::ibmw_fmt::format_string<Args...> fmt, Args&&... args)
 {
-    std::string log_str = ::ibmw_fmt::format(fmt, std::forward<Args>(args)...);
-    logger.Log(lvl, line, file_name, function_name, log_str.c_str(), log_str.size());
+    std::string logStr = ::ibmw_fmt::format(fmt, std::forward<Args>(args)...);
+    logger.Log(lvl, line, fileName, functionName, logStr.c_str(), logStr.size());
 }
 
 } // namespace ibmw::common::util

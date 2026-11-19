@@ -471,7 +471,7 @@ bool PubCycle(const Args& a, int cycle)
             struct StopSenders {
                 Senders& s;
                 ~StopSenders() { s.Stop(); }
-            } stop_senders{senders};
+            } stopSenders{senders};
             senders.Go(&module);
             for (size_t i = a.early; i < a.topics; ++i) {
                 senders.Spawn(i); // after dlopen
@@ -487,15 +487,15 @@ bool PubCycle(const Args& a, int cycle)
         });
     }
     loader.UnLoadExtension();
-    const bool mapped_after = Mapped(a.plugin);
+    const bool mappedAfter = Mapped(a.plugin);
     const bool ok = ready && !senders.Failed() && senders.Sent() == a.topics * a.messages &&
-                    verdict.rfind("OK", 0) == 0 && !loader.GetDynamicLib().IsLoaded() && mapped && mapped_after;
+                    verdict.rfind("OK", 0) == 0 && !loader.GetDynamicLib().IsLoaded() && mapped && mappedAfter;
     std::printf(
         "DYN_CYCLE role=pub cycle=%d topics=%zu early_threads=%zu sent=%llu probes=%llu mapped=%d "
         "unloaded=%d mapped_after_unload=%d sub=\"%s\" result=%s\n",
         cycle, a.topics, a.early, static_cast<unsigned long long>(senders.Sent()),
         static_cast<unsigned long long>(senders.Probes()), mapped ? 1 : 0, loader.GetDynamicLib().IsLoaded() ? 0 : 1,
-        mapped_after ? 1 : 0, verdict.c_str(), ok ? "PASS" : "FAIL");
+        mappedAfter ? 1 : 0, verdict.c_str(), ok ? "PASS" : "FAIL");
     std::fflush(stdout);
     return ok;
 }
@@ -531,15 +531,15 @@ bool SubCycle(const Args& a, int cycle)
         });
     }
     loader.UnLoadExtension();
-    const bool mapped_after = Mapped(a.plugin);
+    const bool mappedAfter = Mapped(a.plugin);
     const bool ok =
-        complete && received == a.topics * a.messages && !loader.GetDynamicLib().IsLoaded() && mapped && mapped_after;
+        complete && received == a.topics * a.messages && !loader.GetDynamicLib().IsLoaded() && mapped && mappedAfter;
     std::printf(
         "DYN_CYCLE role=sub cycle=%d topics=%zu received=%llu expected=%llu errors=%llu mapped=%d "
         "unloaded=%d mapped_after_unload=%d result=%s\n",
         cycle, a.topics, static_cast<unsigned long long>(received),
         static_cast<unsigned long long>(a.topics * a.messages), static_cast<unsigned long long>(errors), mapped ? 1 : 0,
-        loader.GetDynamicLib().IsLoaded() ? 0 : 1, mapped_after ? 1 : 0, ok ? "PASS" : "FAIL");
+        loader.GetDynamicLib().IsLoaded() ? 0 : 1, mappedAfter ? 1 : 0, ok ? "PASS" : "FAIL");
     std::fflush(stdout);
     return ok;
 }
@@ -612,9 +612,9 @@ bool ThrowCheck(const Args& a)
 {
     ExtensionLoader loader;
     auto* ext = Load(loader, a);
-    bool type_ok = false;
-    bool typed_catch = false;
-    bool typed_cast = false;
+    bool typeOk = false;
+    bool typedCatch = false;
+    bool typedCast = false;
     std::string type;
     std::string what;
     {
@@ -628,26 +628,26 @@ bool ThrowCheck(const Args& a)
             engine.Initialize(options);
         } catch (const std::exception& e) {
             type = typeid(e).name();
-            type_ok = type == typeid(::ibmw::common::util::IbmwException).name();
+            typeOk = type == typeid(::ibmw::common::util::IbmwException).name();
             what = e.what();
             // The handler match and dynamic_cast both compare the exe's typeinfo
             // with the plugin's.
             try {
                 throw;
             } catch (const ::ibmw::common::util::IbmwException&) {
-                typed_catch = true;
+                typedCatch = true;
             } catch (...) {
             }
-            typed_cast = dynamic_cast<const ::ibmw::common::util::IbmwException*>(&e) != nullptr;
+            typedCast = dynamic_cast<const ::ibmw::common::util::IbmwException*>(&e) != nullptr;
         } catch (...) {
             type = "not a std::exception";
         }
     }
     const bool abi = AbiCheck(loader);
     loader.UnLoadExtension();
-    const bool ok = type_ok && what.find("Shm benchmark delivery controls") != std::string::npos && abi;
+    const bool ok = typeOk && what.find("Shm benchmark delivery controls") != std::string::npos && abi;
     std::printf("DYN_THROW type_ok=%d type=%s typed_catch=%d typed_cast=%d what=\"%s\" abi=%s result=%s\n",
-                type_ok ? 1 : 0, type.c_str(), typed_catch ? 1 : 0, typed_cast ? 1 : 0, what.c_str(),
+                typeOk ? 1 : 0, type.c_str(), typedCatch ? 1 : 0, typedCast ? 1 : 0, what.c_str(),
                 abi ? "PASS" : "FAIL", ok ? "PASS" : "FAIL");
     std::fflush(stdout);
     return ok;

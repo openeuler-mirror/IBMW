@@ -52,23 +52,23 @@ public:
     ExecutorBus(const ExecutorBus&) = delete;
     ExecutorBus& operator=(const ExecutorBus&) = delete;
 
-    void Initialize(YAML::Node options_node) override;
+    void Initialize(YAML::Node optionsNode) override;
     void Start() override;
     void Shutdown() override;
 
-    void RegisterExecutorGenFunc(std::string_view type, ExecutorGenFunc&& executor_gen_func);
+    void RegisterExecutorGenFunc(std::string_view type, ExecutorGenFunc&& executorGenFunc);
 
-    const ExecutorBusAccess& GetExecutorAccess(const util::ModuleDetailInfo& module_info);
-    const ExecutorBusAccess& GetExecutorAccess(std::string_view module_name = "core")
+    const ExecutorBusAccess& GetExecutorAccess(const util::ModuleDetailInfo& moduleInfo);
+    const ExecutorBusAccess& GetExecutorAccess(std::string_view moduleName = "core")
     {
-        return GetExecutorAccess(util::ModuleDetailInfo{.module_name = std::string(module_name), .pkg_path = "core"});
+        return GetExecutorAccess(util::ModuleDetailInfo{.module_name = std::string(moduleName), .pkg_path = "core"});
     }
 
     std::list<std::pair<std::string, std::string>> GenInitializationReport() const override;
 
-    ibmw::executor::ExecutorHandle GetExecutor(std::string_view executor_name);
+    ibmw::executor::ExecutorHandle GetExecutor(std::string_view executorName);
 
-    void SetUsedExecutorName(std::string_view executor_name) { used_executor_names_.emplace(executor_name); }
+    void SetUsedExecutorName(std::string_view executorName) { used_executor_names_.emplace(executorName); }
 
     const std::vector<std::unique_ptr<ExecutorBase>>& GetAllExecutors() const { return executor_vec_; }
 

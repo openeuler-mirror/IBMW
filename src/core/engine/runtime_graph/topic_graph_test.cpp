@@ -22,11 +22,11 @@
 namespace ibmw::runtime::core::runtime_graph {
 namespace {
 
-TopicAdvertisement MakeAdvertisement(std::string topic, std::string publisher_id, bool published = true,
+TopicAdvertisement MakeAdvertisement(std::string topic, std::string publisherId, bool published = true,
                                      bool hidden = false)
 {
     TopicAdvertisement advertisement;
-    advertisement.publisher_id = std::move(publisher_id);
+    advertisement.publisher_id = std::move(publisherId);
     advertisement.topic.topic = std::move(topic);
     advertisement.topic.msg_type = "example/Message";
     advertisement.topic.serialization_type = "cdr";
@@ -35,10 +35,10 @@ TopicAdvertisement MakeAdvertisement(std::string topic, std::string publisher_id
     return advertisement;
 }
 
-RuntimeRegistration MakeRuntime(std::string runtime_id, std::vector<TopicAdvertisement> topics)
+RuntimeRegistration MakeRuntime(std::string runtimeId, std::vector<TopicAdvertisement> topics)
 {
     RuntimeRegistration runtime;
-    runtime.runtime_id = std::move(runtime_id);
+    runtime.runtime_id = std::move(runtimeId);
     runtime.control_socket = "/tmp/" + runtime.runtime_id + ".sock";
     runtime.topics = std::move(topics);
     return runtime;

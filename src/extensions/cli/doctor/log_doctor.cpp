@@ -160,11 +160,11 @@ LogCheckOptions PrepareLogCheck(const Invocation& invocation, bool root)
             connection.options.emplace(*it);
         }
     };
-    const auto backend_flag = "--" + result.backend;
-    if (invocation.HasOption(backend_flag)) {
-        connection.options[backend_flag] = invocation.options.at(backend_flag);
+    const auto backendFlag = "--" + result.backend;
+    if (invocation.HasOption(backendFlag)) {
+        connection.options[backendFlag] = invocation.options.at(backendFlag);
     } else {
-        connection.options[backend_flag] = {""}; // --all plus explicit --log-backend.
+        connection.options[backendFlag] = {""}; // --all plus explicit --log-backend.
     }
     for (const auto* flag :
          {"--service", "--timeout", "--discovery-timeout", "--transport-library", "--serialization", "--mqtt-client-id",
@@ -203,7 +203,7 @@ LogCheckOptions PrepareLogCheck(const Invocation& invocation, bool root)
     } else if (result.backend == "zenoh") {
         result.target = "domain=" + connection.OptionValue("--zenoh-domain");
     } else {
-        result.target = connection.OptionValue(backend_flag);
+        result.target = connection.OptionValue(backendFlag);
     }
     return result;
 }

@@ -77,12 +77,12 @@ TEST_F(ActionLogTest, ThrowingStreamIsSwallowed)
     struct FailingBuf : std::streambuf {
         int_type overflow(int_type) override { return traits_type::eof(); }
     } failing;
-    auto* old_buf = std::cerr.rdbuf(&failing);
-    const auto old_mask = std::cerr.exceptions();
+    auto* oldBuf = std::cerr.rdbuf(&failing);
+    const auto oldMask = std::cerr.exceptions();
     std::cerr.exceptions(std::ios::badbit);
     EXPECT_NO_THROW(ActionLog(ActionLogLevel::kError, "lost"));
-    std::cerr.exceptions(old_mask);
-    std::cerr.rdbuf(old_buf);
+    std::cerr.exceptions(oldMask);
+    std::cerr.rdbuf(oldBuf);
     std::cerr.clear();
 }
 

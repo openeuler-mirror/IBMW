@@ -35,59 +35,59 @@ namespace ibmw::extensions::dds_extension {
 // ============================================================================
 
 template <typename MsgType>
-LoanedMessage<MsgType> BorrowLoanedMessage(eprosima::fastdds::dds::DataWriter* writer, const std::string& topic_name,
-                                           bool is_plain, const ZeroCopyConfig& config)
+LoanedMessage<MsgType> BorrowLoanedMessage(eprosima::fastdds::dds::DataWriter* writer, const std::string& topicName,
+                                           bool isPlain, const ZeroCopyConfig& config)
 {
     // COMPAT mode: always use heap
     if (config.mode == ZeroCopyConfig::Mode::COMPAT) {
         MsgType* fallback = new (std::nothrow) MsgType();
         if (fallback == nullptr) {
-            return LoanedMessage<MsgType>(nullptr, is_plain, "Failed to allocate fallback memory");
+            return LoanedMessage<MsgType>(nullptr, isPlain, "Failed to allocate fallback memory");
         }
-        return LoanedMessage<MsgType>(fallback, is_plain, "", writer);
+        return LoanedMessage<MsgType>(fallback, isPlain, "", writer);
     }
 
     // Non-plain type cannot use loan
-    if (!is_plain) {
+    if (!isPlain) {
         if (config.mode == ZeroCopyConfig::Mode::STRICT) {
-            return LoanedMessage<MsgType>(nullptr, is_plain, "STRICT mode but type is not Plain");
+            return LoanedMessage<MsgType>(nullptr, isPlain, "STRICT mode but type is not Plain");
         }
         MsgType* fallback = new (std::nothrow) MsgType();
         if (fallback == nullptr) {
-            return LoanedMessage<MsgType>(nullptr, is_plain, "Failed to allocate fallback memory");
+            return LoanedMessage<MsgType>(nullptr, isPlain, "Failed to allocate fallback memory");
         }
-        return LoanedMessage<MsgType>(fallback, is_plain, "Non-Plain type, using fallback", writer);
+        return LoanedMessage<MsgType>(fallback, isPlain, "Non-Plain type, using fallback", writer);
     }
 
     // Try loan from DDS
     if (writer == nullptr) {
         if (config.mode == ZeroCopyConfig::Mode::STRICT) {
-            return LoanedMessage<MsgType>(nullptr, is_plain, "DataWriter is null");
+            return LoanedMessage<MsgType>(nullptr, isPlain, "DataWriter is null");
         }
         MsgType* fallback = new (std::nothrow) MsgType();
         if (fallback == nullptr) {
-            return LoanedMessage<MsgType>(nullptr, is_plain, "Failed to allocate fallback memory");
+            return LoanedMessage<MsgType>(nullptr, isPlain, "Failed to allocate fallback memory");
         }
-        return LoanedMessage<MsgType>(fallback, is_plain, "DataWriter is null, using fallback");
+        return LoanedMessage<MsgType>(fallback, isPlain, "DataWriter is null, using fallback");
     }
 
-    void* loaned_ptr = nullptr;
-    auto ret = writer->loan_sample(loaned_ptr);
+    void* loanedPtr = nullptr;
+    auto ret = writer->loan_sample(loanedPtr);
 
-    if (ret == loaned_msg_compat::RETCODE_OK && loaned_ptr != nullptr) {
-        return LoanedMessage<MsgType>(loaned_ptr, writer, is_plain);
+    if (ret == loaned_msg_compat::RETCODE_OK && loanedPtr != nullptr) {
+        return LoanedMessage<MsgType>(loanedPtr, writer, isPlain);
     }
 
     // Loan failed
     if (config.mode == ZeroCopyConfig::Mode::STRICT) {
-        return LoanedMessage<MsgType>(nullptr, is_plain, "Failed to loan sample from DDS");
+        return LoanedMessage<MsgType>(nullptr, isPlain, "Failed to loan sample from DDS");
     }
 
     MsgType* fallback = new (std::nothrow) MsgType();
     if (fallback == nullptr) {
-        return LoanedMessage<MsgType>(nullptr, is_plain, "Failed to allocate fallback memory");
+        return LoanedMessage<MsgType>(nullptr, isPlain, "Failed to allocate fallback memory");
     }
-    return LoanedMessage<MsgType>(fallback, is_plain, "Loan failed, using fallback", writer);
+    return LoanedMessage<MsgType>(fallback, isPlain, "Loan failed, using fallback", writer);
 }
 
 // ============================================================================
@@ -95,12 +95,12 @@ LoanedMessage<MsgType> BorrowLoanedMessage(eprosima::fastdds::dds::DataWriter* w
 // ============================================================================
 
 template <typename MsgType>
-bool CanLoanMessages(eprosima::fastdds::dds::DataWriter* writer, bool is_plain)
+bool CanLoanMessages(eprosima::fastdds::dds::DataWriter* writer, bool isPlain)
 {
     if (writer == nullptr) {
         return false;
     }
-    return is_plain;
+    return isPlain;
 }
 
 // ============================================================================
@@ -114,27 +114,27 @@ bool SendLoaned(LoanedMessage<MsgType>&& loaned)
         return false;
     }
 
-    void* msg_ptr = loaned.GetRawPointer();
-    bool is_loaned = loaned.IsLoaned();
+    void* msgPtr = loaned.GetRawPointer();
+    bool isLoaned = loaned.IsLoaned();
     auto* writer = loaned.GetWriter();
 
     loaned.MarkPublished();
 
-    if (is_loaned && writer != nullptr) {
-        bool success = fastdds_compat::Write(writer, msg_ptr);
+    if (isLoaned && writer != nullptr) {
+        bool success = fastdds_compat::Write(writer, msgPtr);
         if (success) {
             return true;
         }
-        writer->discard_loan(msg_ptr);
+        writer->discard_loan(msgPtr);
         return false;
     } else {
         if (writer != nullptr) {
-            bool success = fastdds_compat::Write(writer, msg_ptr);
-            delete static_cast<MsgType*>(msg_ptr);
+            bool success = fastdds_compat::Write(writer, msgPtr);
+            delete static_cast<MsgType*>(msgPtr);
             return success;
         } else {
-            if (msg_ptr != nullptr) {
-                delete static_cast<MsgType*>(msg_ptr);
+            if (msgPtr != nullptr) {
+                delete static_cast<MsgType*>(msgPtr);
             }
             return false;
         }

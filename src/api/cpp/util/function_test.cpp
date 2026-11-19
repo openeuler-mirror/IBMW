@@ -72,10 +72,10 @@ TEST(UtilFunction, EmptyStatesAreObservableBeforeCalling)
 {
     Task empty;
     EXPECT_FALSE(static_cast<bool>(empty));
-    Task from_null(nullptr);
-    EXPECT_FALSE(static_cast<bool>(from_null));
-    Task from_null_base(static_cast<ibmw_function_base_t*>(nullptr));
-    EXPECT_FALSE(static_cast<bool>(from_null_base));
+    Task fromNull(nullptr);
+    EXPECT_FALSE(static_cast<bool>(fromNull));
+    Task fromNullBase(static_cast<ibmw_function_base_t*>(nullptr));
+    EXPECT_FALSE(static_cast<bool>(fromNullBase));
 }
 
 // R-N6: a null function pointer or an empty std::function is an empty Function,
@@ -83,8 +83,8 @@ TEST(UtilFunction, EmptyStatesAreObservableBeforeCalling)
 TEST(UtilFunction, NullCallablesMakeAnEmptyFunction)
 {
     using FnPtr = void (*)();
-    FnPtr null_fn = nullptr;
-    EXPECT_FALSE(static_cast<bool>(Task(null_fn)));
+    FnPtr nullFn = nullptr;
+    EXPECT_FALSE(static_cast<bool>(Task(nullFn)));
     EXPECT_FALSE(static_cast<bool>(Task(static_cast<FnPtr>(nullptr))));
     EXPECT_FALSE(static_cast<bool>(Task(std::function<void()>())));
     Task assigned([] {});
@@ -93,13 +93,13 @@ TEST(UtilFunction, NullCallablesMakeAnEmptyFunction)
     assigned = std::function<void()>();
     EXPECT_FALSE(static_cast<bool>(assigned));
     int calls = 0;
-    static int static_calls = 0;
-    Task from_ptr(static_cast<FnPtr>([] { ++static_calls; }));
-    ASSERT_TRUE(static_cast<bool>(from_ptr));
-    from_ptr();
-    EXPECT_EQ(static_calls, 1);
-    Task from_std(std::function<void()>([&calls] { ++calls; }));
-    from_std();
+    static int staticCalls = 0;
+    Task fromPtr(static_cast<FnPtr>([] { ++staticCalls; }));
+    ASSERT_TRUE(static_cast<bool>(fromPtr));
+    fromPtr();
+    EXPECT_EQ(staticCalls, 1);
+    Task fromStd(std::function<void()>([&calls] { ++calls; }));
+    fromStd();
     EXPECT_EQ(calls, 1);
 }
 
