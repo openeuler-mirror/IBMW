@@ -41,8 +41,8 @@
 //      hot path looks up.
 // Both happen during pre-start preparation; neither is on the per-tick path.
 //
-// Static fan-out by yaml-driven payload_bytes uses the same X-macro
-// (IBMW_BENCH_PLAIN_FOR_EACH) iox_send / iox_loaned_ctx / dds_* / etc.
+// Static fan-out by yaml-driven payload_bytes uses the same type list
+// (BenchPlainTypeList) iox_send / iox_loaned_ctx / dds_* / etc.
 // already share, so any latency delta against those rows is
 // attributable solely to the publish-side API path.
 
@@ -92,12 +92,14 @@ private:
     ibmw::extensions::iceoryx_extension::IceoryxTransportDriver* driver_{nullptr};
     bool pod_topics_prepared_{false};
 
-    // One named SenderRef per Plain bench type. Same shape as iox_send so
+    // One SenderRef per Plain bench type. Same shape as iox_send so
     // the only per-row difference vs. iox_send is the publish-side call
     // (LoanedSample<T>::Borrow + Publish vs. Send).
-#define IBMW_LOAN_V2_SENDER_DECL(LBL, N, ALIAS) ibmw::transport::SenderRef sender_##N##_;
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_LOAN_V2_SENDER_DECL)
-#undef IBMW_LOAN_V2_SENDER_DECL
+    template <typename PlainT>
+    struct SenderSlot {
+        ibmw::transport::SenderRef sender;
+    };
+    BenchPlainSlots<SenderSlot> senders_;
 
     BenchOptions opts_;
     std::atomic<bool> running_{false};

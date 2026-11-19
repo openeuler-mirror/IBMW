@@ -30,9 +30,11 @@ namespace {
 constexpr std::string_view kTopic = "dds_bench_send_tcp_topic";
 
 // Pull the dds_send_tcp-specific bank helpers into the module namespace so
-// the existing X-macro expansions stay readable without explicit
+// the fan-out lambdas stay readable without explicit
 // qualification.
+using dds_send_bank::DispatchSendByPayloadBytes;
 using dds_send_bank::FillBenchSendPayload;
+using dds_send_bank::ForEachBenchSendType;
 using dds_send_bank::SendPayloadSizeLabel;
 } // namespace
 
@@ -58,17 +60,20 @@ bool PublisherModule::Setup(ibmw::Runtime core)
     // GetPublisher(kTopic) returns the same SenderRef each call (the
     // transport bus de-dups on topic name); each typed RegisterSendType
     // adds its own DDS DataWriter keyed on (topic, msg_type).
-#define IBMW_PUB_SETUP_REGISTER(LBL, N, ALIAS)                                  \
-    {                                                                           \
-        sender_##N##_ = core_.GetTransport().GetPublisher(std::string(kTopic)); \
-        if (!ibmw::transport::RegisterSendType<ALIAS>(sender_##N##_)) {         \
-            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,       \
-                   "PublisherModule: RegisterSendType<" LBL "> failed");        \
-            return false;                                                       \
-        }                                                                       \
+    bool registered = ForEachBenchSendType([this](auto typeTag) {
+        using SendT = typename decltype(typeTag)::type;
+        auto& sender = std::get<SenderSlot<SendT>>(senders_).sender;
+        sender = core_.GetTransport().GetPublisher(std::string(kTopic));
+        if (!ibmw::transport::RegisterSendType<SendT>(sender)) {
+            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
+                   "PublisherModule: RegisterSendType<{}> failed", SendPayloadSizeLabel(SendT::kPayloadBytes));
+            return false;
+        }
+        return true;
+    });
+    if (!registered) {
+        return false;
     }
-    IBMW_BENCH_SEND_FOR_EACH(IBMW_PUB_SETUP_REGISTER)
-#undef IBMW_PUB_SETUP_REGISTER
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "PublisherModule Setup OK: label={} payload_bytes={} ({}) hz={} "
@@ -113,24 +118,22 @@ void PublisherModule::PublishLoop()
         // any latency delta vs. that sample is attributable solely to the
         // publish-side path (CDR encode + transport copy here vs.
         // LoanedMessage zero-copy there).
-#define IBMW_PUB_LOOP_DISPATCH(LBL, N, ALIAS)                                \
-    if (opts_.payload_bytes == (N)) {                                        \
-        /* Heap-allocate the message: 4 MB on the stack would blow past   */ \
-        /* the default 8 MB pthread stack on the publisher thread.        */ \
-        auto msg = std::make_unique<ALIAS>();                                \
-        FillBenchSendPayload(*msg, seq);                                     \
-        /* Standard send path: engine CDR-serializes into a heap         */  \
-        /* BufferArray, then the dds driver hands the buffer to FastDDS  */  \
-        /* via GenericDdsPubSubType<T>::serialize. Wire format (CDR)     */  \
-        /* matches dds_loaned exactly so subscribers are byte-           */  \
-        /* interchangeable.                                              */  \
-        ibmw::transport::Send(sender_##N##_, *msg);                          \
-    } else
-        IBMW_BENCH_SEND_FOR_EACH(IBMW_PUB_LOOP_DISPATCH)
-        {
+        auto sendOne = [this, seq](auto typeTag) {
+            using SendT = typename decltype(typeTag)::type;
+            // Heap-allocate the message: 4 MB on the stack would blow past
+            // the default 8 MB pthread stack on the publisher thread.
+            auto msg = std::make_unique<SendT>();
+            FillBenchSendPayload(*msg, seq);
+            // Standard send path: engine CDR-serializes into a heap
+            // BufferArray, then the dds driver hands the buffer to FastDDS
+            // via GenericDdsPubSubType<T>::serialize. Wire format (CDR)
+            // matches dds_loaned exactly so subscribers are byte-
+            // interchangeable.
+            ibmw::transport::Send(std::get<SenderSlot<SendT>>(senders_).sender, *msg);
+        };
+        if (!DispatchSendByPayloadBytes(opts_.payload_bytes, sendOne)) {
             // Caught by the Setup() validation; defensive only.
         }
-#undef IBMW_PUB_LOOP_DISPATCH
         ++seq;
 
         nextTick += periodNs;

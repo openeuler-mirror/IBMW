@@ -36,7 +36,7 @@
 // Static-fan-out design (apples-to-apples with iox_loaned_ctx):
 //   The module registers all 5 typed publishers (one per Plain bench
 //   type) in Setup(); PublishLoop dispatches per-tick to the publisher
-//   matching opts_.payload_bytes via an inlined if-chain X-macro. The
+//   matching opts_.payload_bytes via DispatchByPayloadBytes. The
 //   same bank is shared across iox_loaned_ctx / iox_send / dds_loaned /
 //   dds_send / tcp_send so all rows compare a byte-identical message.
 //
@@ -81,9 +81,9 @@ private:
     // default-constructible (public-API tightening
     // of the iox_send sample to use the factory facade; semantics
     // unchanged vs. the prior GetPublisher + RegisterSendType<T> form).
-#define IBMW_PUB_SENDER_DECL(LBL, N, ALIAS) std::optional<ibmw::transport::SenderAccess<ALIAS>> sender_##N##_;
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_PUB_SENDER_DECL)
-#undef IBMW_PUB_SENDER_DECL
+    template <typename PlainT>
+    using SenderSlot = std::optional<ibmw::transport::SenderAccess<PlainT>>;
+    BenchPlainSlots<SenderSlot> senders_;
 
     BenchOptions opts_;
     std::atomic<bool> running_{false};

@@ -27,11 +27,6 @@
 #include "base/source_location.h"
 #include "base/time_util.h"
 
-#if __GLIBC__ == 2 && __GLIBC_MINOR__ < 30
-#include <sys/syscall.h>
-#define gettid() syscall(SYS_gettid)
-#endif
-
 namespace ibmw::common::util {
 
 constexpr uint32_t kLogLevelTrace = 0;

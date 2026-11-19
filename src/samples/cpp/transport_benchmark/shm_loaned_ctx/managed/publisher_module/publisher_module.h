@@ -72,9 +72,7 @@ private:
     ibmw::Runtime core_;
     ibmw::runtime::core::transport::TransportDriver* driver_{nullptr};
 
-#define IBMW_SHM_CTX_SLOT_DECL(LBL, N, ALIAS) TypedSlot<ALIAS> slot_##N##_;
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_SHM_CTX_SLOT_DECL)
-#undef IBMW_SHM_CTX_SLOT_DECL
+    BenchPlainSlots<TypedSlot> slots_;
 
     BenchOptions opts_;
     std::atomic<bool> running_{false};

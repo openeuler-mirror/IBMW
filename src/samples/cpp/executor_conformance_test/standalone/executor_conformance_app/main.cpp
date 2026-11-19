@@ -27,6 +27,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -77,13 +78,16 @@ struct TempConfigCleanup {
         }                                                                                                \
     } while (0)
 
-#define TEST_CASE(name) std::cout << "--- Test: " << (name) << " ---" << std::endl
+static void TestCase(std::string_view name)
+{
+    std::cout << "--- Test: " << name << " ---" << std::endl;
+}
 
-#define TEST_PASS(name)                                 \
-    do {                                                \
-        std::cout << "  PASS: " << (name) << std::endl; \
-        ++g_pass;                                       \
-    } while (0)
+static void TestPass(std::string_view name)
+{
+    std::cout << "  PASS: " << name << std::endl;
+    ++g_pass;
+}
 
 static std::string TempDir()
 {
@@ -211,7 +215,7 @@ static std::string TimeManipulatorConfig(const std::string& extensionPath)
 
 static bool TestPositiveExecutors()
 {
-    TEST_CASE("positive executor conformance");
+    TestCase("positive executor conformance");
 
     try {
         Engine engine;
@@ -371,7 +375,7 @@ static bool TestPositiveExecutors()
         engine.Shutdown();
         fu.wait();
 
-        TEST_PASS("positive executor conformance");
+        TestPass("positive executor conformance");
         return true;
     } catch (const std::exception& e) {
         std::cout << "  FAIL: exception: " << e.what() << std::endl;
@@ -382,7 +386,7 @@ static bool TestPositiveExecutors()
 
 static bool TestTimeManipulatorExecutor()
 {
-    TEST_CASE("time_manipulator extension executor conformance");
+    TestCase("time_manipulator extension executor conformance");
 
     const std::string extensionPath = FirstExistingFile({
         "./libibmw_time_manipulator.so",
@@ -446,7 +450,7 @@ static bool TestTimeManipulatorExecutor()
         engine.Shutdown();
         fu.wait();
 
-        TEST_PASS("time_manipulator extension executor conformance");
+        TestPass("time_manipulator extension executor conformance");
         return true;
     } catch (const std::exception& e) {
         std::cout << "  FAIL: exception: " << e.what() << std::endl;
@@ -457,7 +461,7 @@ static bool TestTimeManipulatorExecutor()
 
 static bool ExpectInitializeFailure(const std::string& name, const std::string& schedulingYaml)
 {
-    TEST_CASE(name);
+    TestCase(name);
     try {
         Engine engine;
         Engine::Options options;
@@ -468,14 +472,14 @@ static bool ExpectInitializeFailure(const std::string& name, const std::string& 
         return false;
     } catch (const std::exception& e) {
         std::cout << "  expected exception: " << e.what() << std::endl;
-        TEST_PASS(name);
+        TestPass(name);
         return true;
     }
 }
 
 static bool ExpectFullConfigInitializeFailure(const std::string& name, const std::string& yaml)
 {
-    TEST_CASE(name);
+    TestCase(name);
     try {
         Engine engine;
         Engine::Options options;
@@ -486,7 +490,7 @@ static bool ExpectFullConfigInitializeFailure(const std::string& name, const std
         return false;
     } catch (const std::exception& e) {
         std::cout << "  expected exception: " << e.what() << std::endl;
-        TEST_PASS(name);
+        TestPass(name);
         return true;
     }
 }

@@ -57,16 +57,18 @@
 //   compile.
 //
 // Static-fan-out dispatch:
-//   IBMW_BENCH_PLAIN_FOR_EACH(X) is an X-macro listing the (label, N)
-//   tuples; modules use it to register all 5 types in Setup() and to
-//   dispatch publish-side by `payload_bytes` from the yaml. See
-//   `DispatchByPayloadBytes()` below.
+//   BenchPlainTypeList lists the Plain bench types; modules walk it with
+//   ForEachBenchPlainType() to register every type in Setup() and pick
+//   the publish-side type by `payload_bytes` from the yaml with
+//   DispatchByPayloadBytes(). The IBMW_BENCH_PLAIN_FOR_EACH X-macro
+//   remains only to emit the per-type FastCDR specializations below.
 
 #pragma once
 
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <tuple>
 #include <type_traits>
 
 #include <fastcdr/Cdr.h>
@@ -134,20 +136,20 @@ using BenchPlainPayload256KB = BenchPlainPayload<PAYLOAD_SIZE_256KB>;
 using BenchPlainPayload1MB = BenchPlainPayload<PAYLOAD_SIZE_1MB>;
 using BenchPlainPayload4MB = BenchPlainPayload<PAYLOAD_SIZE_4MB>;
 
-// X-macro for static fan-out: X(LabelSuffix, N, Alias).
-//   LabelSuffix: "1KB", "4KB", "16KB", ... (used to compose label_<size> strings)
+// X-macro over the Plain bench types: X(LabelSuffix, N, Alias).
+//   LabelSuffix: "1KB", "4KB", "16KB", ...
 //   N:           the byte count
 //   Alias:       the matching type alias
-// Extra arguments after X are forwarded to every X call after Alias, so a
-// callback gets the caller's variables as macro parameters.
-#define IBMW_BENCH_PLAIN_FOR_EACH(X, ...)                                                                     \
-    X("1KB", 1024, ibmw::samples::transport_benchmark::BenchPlainPayload1KB __VA_OPT__(, ) __VA_ARGS__)       \
-    X("4KB", 4096, ibmw::samples::transport_benchmark::BenchPlainPayload4KB __VA_OPT__(, ) __VA_ARGS__)       \
-    X("16KB", 16384, ibmw::samples::transport_benchmark::BenchPlainPayload16KB __VA_OPT__(, ) __VA_ARGS__)    \
-    X("64KB", 65536, ibmw::samples::transport_benchmark::BenchPlainPayload64KB __VA_OPT__(, ) __VA_ARGS__)    \
-    X("256KB", 262144, ibmw::samples::transport_benchmark::BenchPlainPayload256KB __VA_OPT__(, ) __VA_ARGS__) \
-    X("1MB", 1048576, ibmw::samples::transport_benchmark::BenchPlainPayload1MB __VA_OPT__(, ) __VA_ARGS__)    \
-    X("4MB", 4194304, ibmw::samples::transport_benchmark::BenchPlainPayload4MB __VA_OPT__(, ) __VA_ARGS__)
+// Kept as a macro only to emit the FastCDR template specializations at the
+// end of this header; code that walks the types uses ForEachBenchPlainType.
+#define IBMW_BENCH_PLAIN_FOR_EACH(X)                                               \
+    X("1KB", 1024, ibmw::samples::transport_benchmark::BenchPlainPayload1KB)       \
+    X("4KB", 4096, ibmw::samples::transport_benchmark::BenchPlainPayload4KB)       \
+    X("16KB", 16384, ibmw::samples::transport_benchmark::BenchPlainPayload16KB)    \
+    X("64KB", 65536, ibmw::samples::transport_benchmark::BenchPlainPayload64KB)    \
+    X("256KB", 262144, ibmw::samples::transport_benchmark::BenchPlainPayload256KB) \
+    X("1MB", 1048576, ibmw::samples::transport_benchmark::BenchPlainPayload1MB)    \
+    X("4MB", 4194304, ibmw::samples::transport_benchmark::BenchPlainPayload4MB)
 
 // ---------------------------------------------------------------------------
 // Fill / extract helpers
@@ -205,28 +207,73 @@ struct TypeTag {
     using type = T;
 };
 
+// Plain bench types, smallest first. ForEachBenchPlainType walks this list.
+template <typename... Ts>
+struct BenchTypeList {};
+
+using BenchPlainTypeList =
+    BenchTypeList<BenchPlainPayload1KB, BenchPlainPayload4KB, BenchPlainPayload16KB, BenchPlainPayload64KB,
+                  BenchPlainPayload256KB, BenchPlainPayload1MB, BenchPlainPayload4MB>;
+
+// One Slot<PlainT> per Plain bench type; a module looks its slot up with
+// std::get<Slot<PlainT>>(slots).
+template <template <typename> class Slot>
+using BenchPlainSlots = std::tuple<Slot<BenchPlainPayload1KB>, Slot<BenchPlainPayload4KB>, Slot<BenchPlainPayload16KB>,
+                                   Slot<BenchPlainPayload64KB>, Slot<BenchPlainPayload256KB>,
+                                   Slot<BenchPlainPayload1MB>, Slot<BenchPlainPayload4MB>>;
+
+template <typename F, typename... Ts>
+inline bool ForEachBenchType(BenchTypeList<Ts...> /* types */, F& fn)
+{
+    return (fn(TypeTag<Ts>{}) && ...);
+}
+
+// Calls fn(TypeTag<PlainT>{}) for each Plain bench type in order and stops
+// at the first call that returns false. Returns true if every call
+// returned true.
+template <typename F>
+inline bool ForEachBenchPlainType(F&& fn)
+{
+    return ForEachBenchType(BenchPlainTypeList{}, fn);
+}
+
+// Calls fn(TypeTag<PlainT>{}) for the Plain bench type whose size is
+// payloadBytes. Returns false if payloadBytes is not in the supported
+// matrix.
 template <typename F>
 inline bool DispatchByPayloadBytes(std::size_t payloadBytes, F&& fn)
 {
-#define IBMW_BENCH_DISPATCH_CASE(LBL, N, ALIAS, BYTES, FN) \
-    if ((BYTES) == (N)) {                                  \
-        (FN)(TypeTag<ALIAS>{});                            \
-        return true;                                       \
-    }
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_BENCH_DISPATCH_CASE, payloadBytes, fn)
-#undef IBMW_BENCH_DISPATCH_CASE
-    return false;
+    // The walk stops (returns false) right after the matching type.
+    return !ForEachBenchPlainType([payloadBytes, &fn](auto typeTag) {
+        if (decltype(typeTag)::type::kPayloadBytes != payloadBytes) {
+            return true;
+        }
+        fn(typeTag);
+        return false;
+    });
 }
 
 // Static label suffix for a payload size (returns nullptr if unsupported).
 inline const char* PayloadSizeLabel(std::size_t payloadBytes) noexcept
 {
-#define IBMW_BENCH_LABEL_CASE(LBL, N, ALIAS, BYTES) \
-    if ((BYTES) == (N))                             \
-        return LBL;
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_BENCH_LABEL_CASE, payloadBytes)
-#undef IBMW_BENCH_LABEL_CASE
-    return nullptr;
+    switch (payloadBytes) {
+        case PAYLOAD_SIZE_1KB:
+            return "1KB";
+        case PAYLOAD_SIZE_4KB:
+            return "4KB";
+        case PAYLOAD_SIZE_16KB:
+            return "16KB";
+        case PAYLOAD_SIZE_64KB:
+            return "64KB";
+        case PAYLOAD_SIZE_256KB:
+            return "256KB";
+        case PAYLOAD_SIZE_1MB:
+            return "1MB";
+        case PAYLOAD_SIZE_4MB:
+            return "4MB";
+        default:
+            return nullptr;
+    }
 }
 
 } // namespace ibmw::samples::transport_benchmark

@@ -67,13 +67,16 @@ static int g_fail = 0;
         }                                                                                                \
     } while (0)
 
-#define TEST_CASE(name) std::cout << "--- Test: " << (name) << " ---" << std::endl
+static void TestCase(std::string_view name)
+{
+    std::cout << "--- Test: " << name << " ---" << std::endl;
+}
 
-#define TEST_PASS(name)                                 \
-    do {                                                \
-        std::cout << "  PASS: " << (name) << std::endl; \
-        ++g_pass;                                       \
-    } while (0)
+static void TestPass(std::string_view name)
+{
+    std::cout << "  PASS: " << name << std::endl;
+    ++g_pass;
+}
 
 // Capture stdout+stderr at file-descriptor level.
 // SimpleLogger writes to stderr; the console logger driver writes to stdout.
@@ -120,7 +123,8 @@ public:
             return {};
         }
         std::string result(static_cast<size_t>(sz), '\0');
-        (void)fread(result.data(), 1, static_cast<size_t>(sz), tmp_file_);
+        // A short read keeps only the bytes that were read.
+        result.resize(fread(result.data(), 1, static_cast<size_t>(sz), tmp_file_));
         return result;
     }
 
@@ -172,7 +176,7 @@ static const char* kTestConfig =
 // ---------------------------------------------------------------------------
 bool test_no_config_lifecycle()
 {
-    TEST_CASE("No-config lifecycle (init → async-start → shutdown)");
+    TestCase("No-config lifecycle (init → async-start → shutdown)");
 
     try {
         Engine engine;
@@ -189,7 +193,7 @@ bool test_no_config_lifecycle()
 
         TEST_ASSERT(engine.GetPhase() == Phase::kStopped, "Engine should be in Stopped phase after shutdown");
 
-        TEST_PASS("No-config lifecycle");
+        TestPass("No-config lifecycle");
         return true;
     } catch (const std::exception& e) {
         std::cout << "  FAIL: exception: " << e.what() << std::endl;
@@ -206,7 +210,7 @@ bool test_no_config_lifecycle()
 // ---------------------------------------------------------------------------
 bool test_topological_init_order()
 {
-    TEST_CASE("Topological init order verification");
+    TestCase("Topological init order verification");
 
     // Expected dependencies (subsystem → must appear after all deps):
     // Config:     (root)
@@ -314,7 +318,7 @@ bool test_topological_init_order()
         }
         std::cout << std::endl;
 
-        TEST_PASS("Topological init order verification");
+        TestPass("Topological init order verification");
         return true;
     } catch (const std::exception& e) {
         std::cout << "  FAIL: exception: " << e.what() << std::endl;
@@ -328,7 +332,7 @@ bool test_topological_init_order()
 // ---------------------------------------------------------------------------
 bool test_shutdown_reverse_order()
 {
-    TEST_CASE("Shutdown reverse order verification");
+    TestCase("Shutdown reverse order verification");
 
     try {
         TempConfig cfg(kTestConfig);
@@ -447,7 +451,7 @@ bool test_shutdown_reverse_order()
         }
         std::cout << std::endl;
 
-        TEST_PASS("Shutdown reverse order verification");
+        TestPass("Shutdown reverse order verification");
         return true;
     } catch (const std::exception& e) {
         std::cout << "  FAIL: exception: " << e.what() << std::endl;
@@ -465,7 +469,7 @@ bool test_shutdown_reverse_order()
 // ---------------------------------------------------------------------------
 bool test_r15_init_report()
 {
-    TEST_CASE("R15 initialization report (polymorphic generation)");
+    TestCase("R15 initialization report (polymorphic generation)");
 
     try {
         TempConfig cfg(kTestConfig);
@@ -525,7 +529,7 @@ bool test_r15_init_report()
         TEST_ASSERT(logs.find("--- Parameters ---") == std::string::npos,
                     "Report should NOT contain 'Parameters' section (empty report)");
 
-        TEST_PASS("R15 initialization report");
+        TestPass("R15 initialization report");
         return true;
     } catch (const std::exception& e) {
         std::cout << "  FAIL: exception: " << e.what() << std::endl;
@@ -543,7 +547,7 @@ bool test_r15_init_report()
 // ---------------------------------------------------------------------------
 bool test_init_rollback()
 {
-    TEST_CASE("Init rollback on module load failure");
+    TestCase("Init rollback on module load failure");
 
     // Write a temporary config that references a nonexistent .so.
     std::ostringstream content;
@@ -606,7 +610,7 @@ bool test_init_rollback()
 
         std::cout << "  Rollback shut down " << stopCount << " subsystem(s)" << std::endl;
 
-        TEST_PASS("Init rollback on module load failure");
+        TestPass("Init rollback on module load failure");
         return true;
     } catch (const std::exception& e) {
         std::cout << "  FAIL: unexpected exception: " << e.what() << std::endl;
@@ -620,7 +624,7 @@ bool test_init_rollback()
 // ---------------------------------------------------------------------------
 bool test_phase_transitions()
 {
-    TEST_CASE("Phase transitions (Configure → Initialize → Start → Running → Stopping → Stopped)");
+    TestCase("Phase transitions (Configure → Initialize → Start → Running → Stopping → Stopped)");
 
     try {
         Engine engine;
@@ -646,7 +650,7 @@ bool test_phase_transitions()
 
         TEST_ASSERT(engine.GetPhase() == Phase::kStopped, "Phase after shutdown should be Stopped");
 
-        TEST_PASS("Phase transitions");
+        TestPass("Phase transitions");
         return true;
     } catch (const std::exception& e) {
         std::cout << "  FAIL: exception: " << e.what() << std::endl;
@@ -660,7 +664,7 @@ bool test_phase_transitions()
 // ---------------------------------------------------------------------------
 bool test_config_lifecycle()
 {
-    TEST_CASE("Config-based lifecycle with YAML");
+    TestCase("Config-based lifecycle with YAML");
 
     // Write a minimal but valid config.
     std::ostringstream content;
@@ -706,7 +710,7 @@ bool test_config_lifecycle()
         TEST_ASSERT(logs.find("test_pool") != std::string::npos, "Report should contain custom executor 'test_pool'");
         TEST_ASSERT(logs.find("console") != std::string::npos, "Report should mention 'console' log driver");
 
-        TEST_PASS("Config-based lifecycle with YAML");
+        TestPass("Config-based lifecycle with YAML");
         return true;
     } catch (const std::exception& e) {
         std::cout << "  FAIL: exception: " << e.what() << std::endl;
@@ -723,7 +727,7 @@ bool test_config_lifecycle()
 // ---------------------------------------------------------------------------
 bool test_sequential_lifecycles()
 {
-    TEST_CASE("Sequential engine lifecycles (3 iterations)");
+    TestCase("Sequential engine lifecycles (3 iterations)");
     constexpr int lifecycleIterations = 3;
     // Brief delay to simulate real usage.
     constexpr std::chrono::milliseconds runDelay{50};
@@ -748,7 +752,7 @@ bool test_sequential_lifecycles()
                         "Iteration " + std::to_string(i) + ": engine should be Stopped");
         }
 
-        TEST_PASS("Sequential engine lifecycles");
+        TestPass("Sequential engine lifecycles");
         return true;
     } catch (const std::exception& e) {
         std::cout << "  FAIL: exception: " << e.what() << std::endl;

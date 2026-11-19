@@ -30,6 +30,7 @@ constexpr std::string_view kTopic = "dds_bench_send_tcp_topic";
 
 using dds_send_bank::ExtractBenchSendNs;
 using dds_send_bank::ExtractBenchSendSeq;
+using dds_send_bank::ForEachBenchSendType;
 using dds_send_bank::SendPayloadSizeLabel;
 } // namespace
 
@@ -56,41 +57,44 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     // OnMessage adds its own DDS DataReader keyed on (topic, msg_type).
     auto subscriber = core_.GetTransport().GetSubscriber(std::string(kTopic));
 
-#define IBMW_SUB_SETUP_REGISTER(LBL, N, ALIAS)                                                                    \
-    {                                                                                                             \
-        bool ok = ibmw::transport::OnMessage<ALIAS>(subscriber, [this](const std::shared_ptr<const ALIAS>& msg) { \
-            /* Capture recv_ns immediately to keep the gap to the engine */                                       \
-            /* delivery instant tight; defer all bookkeeping until after. */                                      \
-            uint64_t recvNs = ibmw::common::util::MonotonicNs();                                                  \
-            if (!msg) {                                                                                           \
-                dropped_.fetch_add(1, std::memory_order_relaxed);                                                 \
-                return;                                                                                           \
-            }                                                                                                     \
-            uint64_t sendNs = ExtractBenchSendNs(*msg);                                                           \
-            uint32_t seq = ExtractBenchSendSeq(*msg);                                                             \
-            if (sendNs == 0) {                                                                                    \
-                dropped_.fetch_add(1, std::memory_order_relaxed);                                                 \
-                return;                                                                                           \
-            }                                                                                                     \
-            uint64_t latencyNs = (recvNs >= sendNs) ? (recvNs - sendNs) : 0;                                      \
-            /* Skip warmup samples to avoid first-publish JIT/COW   */                                            \
-            /* penalties skewing the percentile tail.                */                                           \
-            if (seq < opts_.warmup_messages)                                                                      \
-                return;                                                                                           \
-            {                                                                                                     \
-                std::lock_guard<std::mutex> lk(stats_mu_);                                                        \
-                stats_.Add(latencyNs);                                                                            \
-            }                                                                                                     \
-            received_.fetch_add(1, std::memory_order_relaxed);                                                    \
-        });                                                                                                       \
-        if (!ok) {                                                                                                \
-            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,                                         \
-                   "SubscriberModule: OnMessage<" LBL "> failed");                                                \
-            return false;                                                                                         \
-        }                                                                                                         \
+    bool registered = ForEachBenchSendType([this, &subscriber](auto typeTag) {
+        using SendT = typename decltype(typeTag)::type;
+        bool ok = ibmw::transport::OnMessage<SendT>(subscriber, [this](const std::shared_ptr<const SendT>& msg) {
+            // Capture recv_ns immediately to keep the gap to the engine
+            // delivery instant tight; defer all bookkeeping until after.
+            uint64_t recvNs = ibmw::common::util::MonotonicNs();
+            if (!msg) {
+                dropped_.fetch_add(1, std::memory_order_relaxed);
+                return;
+            }
+            uint64_t sendNs = ExtractBenchSendNs(*msg);
+            uint32_t seq = ExtractBenchSendSeq(*msg);
+            if (sendNs == 0) {
+                dropped_.fetch_add(1, std::memory_order_relaxed);
+                return;
+            }
+            uint64_t latencyNs = (recvNs >= sendNs) ? (recvNs - sendNs) : 0;
+            // Skip warmup samples to avoid first-publish JIT/COW
+            // penalties skewing the percentile tail.
+            if (seq < opts_.warmup_messages) {
+                return;
+            }
+            {
+                std::lock_guard<std::mutex> lk(stats_mu_);
+                stats_.Add(latencyNs);
+            }
+            received_.fetch_add(1, std::memory_order_relaxed);
+        });
+        if (!ok) {
+            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "SubscriberModule: OnMessage<{}> failed",
+                   SendPayloadSizeLabel(SendT::kPayloadBytes));
+            return false;
+        }
+        return true;
+    });
+    if (!registered) {
+        return false;
     }
-    IBMW_BENCH_SEND_FOR_EACH(IBMW_SUB_SETUP_REGISTER)
-#undef IBMW_SUB_SETUP_REGISTER
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "SubscriberModule Setup OK: label={} payload_bytes={} ({}) hz={} "

@@ -48,6 +48,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <tuple>
 #include <type_traits>
 
 #include <fastcdr/Cdr.h>
@@ -108,6 +109,9 @@ using BenchSendPayload256KB = BenchSendPayload<PAYLOAD_SIZE_256KB>;
 using BenchSendPayload1MB = BenchSendPayload<PAYLOAD_SIZE_1MB>;
 using BenchSendPayload4MB = BenchSendPayload<PAYLOAD_SIZE_4MB>;
 
+// X-macro over the send bench types: X(LabelSuffix, N, Alias). Kept as a
+// macro only to emit the FastCDR template specializations at the end of
+// this header; code that walks the types uses ForEachBenchSendType.
 #define IBMW_BENCH_SEND_FOR_EACH(X)                                                              \
     X("1KB", 1024, ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload1KB)       \
     X("4KB", 4096, ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload4KB)       \
@@ -145,27 +149,72 @@ struct SendTypeTag {
     using type = T;
 };
 
+// Send bench types, smallest first. ForEachBenchSendType walks this list.
+template <typename... Ts>
+struct BenchSendTypeList {};
+
+using BenchSendAllTypes =
+    BenchSendTypeList<BenchSendPayload1KB, BenchSendPayload4KB, BenchSendPayload16KB, BenchSendPayload64KB,
+                      BenchSendPayload256KB, BenchSendPayload1MB, BenchSendPayload4MB>;
+
+// One Slot<SendT> per send bench type; a module looks its slot up with
+// std::get<Slot<SendT>>(slots).
+template <template <typename> class Slot>
+using BenchSendSlots = std::tuple<Slot<BenchSendPayload1KB>, Slot<BenchSendPayload4KB>, Slot<BenchSendPayload16KB>,
+                                  Slot<BenchSendPayload64KB>, Slot<BenchSendPayload256KB>, Slot<BenchSendPayload1MB>,
+                                  Slot<BenchSendPayload4MB>>;
+
+template <typename F, typename... Ts>
+inline bool ForEachBenchSendTypeIn(BenchSendTypeList<Ts...> /* types */, F& fn)
+{
+    return (fn(SendTypeTag<Ts>{}) && ...);
+}
+
+// Calls fn(SendTypeTag<SendT>{}) for each send bench type in order and
+// stops at the first call that returns false. Returns true if every call
+// returned true.
+template <typename F>
+inline bool ForEachBenchSendType(F&& fn)
+{
+    return ForEachBenchSendTypeIn(BenchSendAllTypes{}, fn);
+}
+
+// Calls fn(SendTypeTag<SendT>{}) for the send bench type whose size is
+// payloadBytes. Returns false if payloadBytes is not in the supported
+// matrix.
 template <typename F>
 inline bool DispatchSendByPayloadBytes(std::size_t payloadBytes, F&& fn)
 {
-#define IBMW_BENCH_SEND_DISPATCH_CASE(LBL, N, ALIAS) \
-    if (payloadBytes == (N)) {                       \
-        fn(SendTypeTag<ALIAS>{});                    \
-        return true;                                 \
-    }
-    IBMW_BENCH_SEND_FOR_EACH(IBMW_BENCH_SEND_DISPATCH_CASE)
-#undef IBMW_BENCH_SEND_DISPATCH_CASE
-    return false;
+    // The walk stops (returns false) right after the matching type.
+    return !ForEachBenchSendType([payloadBytes, &fn](auto typeTag) {
+        if (decltype(typeTag)::type::kPayloadBytes != payloadBytes) {
+            return true;
+        }
+        fn(typeTag);
+        return false;
+    });
 }
 
 inline const char* SendPayloadSizeLabel(std::size_t payloadBytes) noexcept
 {
-#define IBMW_BENCH_SEND_LABEL_CASE(LBL, N, ALIAS) \
-    if (payloadBytes == (N))                      \
-        return LBL;
-    IBMW_BENCH_SEND_FOR_EACH(IBMW_BENCH_SEND_LABEL_CASE)
-#undef IBMW_BENCH_SEND_LABEL_CASE
-    return nullptr;
+    switch (payloadBytes) {
+        case PAYLOAD_SIZE_1KB:
+            return "1KB";
+        case PAYLOAD_SIZE_4KB:
+            return "4KB";
+        case PAYLOAD_SIZE_16KB:
+            return "16KB";
+        case PAYLOAD_SIZE_64KB:
+            return "64KB";
+        case PAYLOAD_SIZE_256KB:
+            return "256KB";
+        case PAYLOAD_SIZE_1MB:
+            return "1MB";
+        case PAYLOAD_SIZE_4MB:
+            return "4MB";
+        default:
+            return nullptr;
+    }
 }
 
 } // namespace ibmw::samples::transport_benchmark::dds_send_bank

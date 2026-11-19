@@ -95,25 +95,26 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     // The dispatcher routes AttachLoaned to iceoryx (the only driver
     // overriding it today), which composes the same
     // "/transport_zc_pod/<topic>/<msg_type>" URL the publisher used.
-    // The typed `const ALIAS&` is reinterpreted by `handleChunk` as a
+    // The typed `const PlainT&` is reinterpreted by `handleChunk` as a
     // raw byte region; we pass `size` through so flexible-suffix sizes
-    // are handled correctly even though sizeof(ALIAS) is fixed.
-#define IBMW_LOAN_V2_SUB_ATTACH(LBL, N, ALIAS)                                                                    \
-    {                                                                                                             \
-        const std::string msgType = MakeDdsMsgType<ALIAS>();                                                      \
-        bool ok = ibmw::transport::LoanedSubscriber<ALIAS>::AttachBytes(                                          \
-            subscriber, msgType,                                                                                  \
-            [handleChunk](const ALIAS& msg, size_t size) { handleChunk(static_cast<const void*>(&msg), size); }); \
-        if (!ok) {                                                                                                \
-            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,                                         \
-                   "SubscriberModule: LoanedSubscriber<" LBL                                                      \
-                   ">::AttachBytes "                                                                              \
-                   "failed");                                                                                     \
-            return false;                                                                                         \
-        }                                                                                                         \
+    // are handled correctly even though sizeof(PlainT) is fixed.
+    bool attached = ForEachBenchPlainType([this, &subscriber, &handleChunk](auto typeTag) {
+        using PlainT = typename decltype(typeTag)::type;
+        const std::string msgType = MakeDdsMsgType<PlainT>();
+        bool ok = ibmw::transport::LoanedSubscriber<PlainT>::AttachBytes(
+            subscriber, msgType,
+            [handleChunk](const PlainT& msg, size_t size) { handleChunk(static_cast<const void*>(&msg), size); });
+        if (!ok) {
+            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
+                   "SubscriberModule: LoanedSubscriber<{}>::AttachBytes failed",
+                   PayloadSizeLabel(PlainT::kPayloadBytes));
+            return false;
+        }
+        return true;
+    });
+    if (!attached) {
+        return false;
     }
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_LOAN_V2_SUB_ATTACH)
-#undef IBMW_LOAN_V2_SUB_ATTACH
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "SubscriberModule Setup OK: label={} payload_bytes={} hz={} "

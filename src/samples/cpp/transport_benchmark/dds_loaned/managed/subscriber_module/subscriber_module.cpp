@@ -53,48 +53,51 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     // adds its own DDS DataReader keyed on (topic, msg_type).
     auto subscriber = core_.GetTransport().GetSubscriber(std::string(kTopic));
 
-#define IBMW_SUB_SETUP_REGISTER(LBL, N, ALIAS)                                                                    \
-    {                                                                                                             \
-        bool ok = ibmw::transport::OnMessage<ALIAS>(subscriber, [this](const std::shared_ptr<const ALIAS>& msg) { \
-            /* Capture recv_ns immediately to keep the gap to the engine */                                       \
-            /* delivery instant tight; defer all bookkeeping until after. */                                      \
-            uint64_t recvNs = ibmw::common::util::MonotonicNs();                                                  \
-            if (!msg) {                                                                                           \
-                dropped_.fetch_add(1, std::memory_order_relaxed);                                                 \
-                return;                                                                                           \
-            }                                                                                                     \
-            uint64_t sendNs = ExtractBenchPlainSendNs(*msg);                                                      \
-            uint32_t seq = ExtractBenchPlainSeq(*msg);                                                            \
-            if (sendNs == 0) {                                                                                    \
-                dropped_.fetch_add(1, std::memory_order_relaxed);                                                 \
-                return;                                                                                           \
-            }                                                                                                     \
-            uint64_t latencyNs = (recvNs >= sendNs) ? (recvNs - sendNs) : 0;                                      \
-            /* Skip warmup samples to avoid first-publish JIT/COW   */                                            \
-            /* penalties skewing the percentile tail.                */                                           \
-            if (seq < opts_.warmup_messages)                                                                      \
-                return;                                                                                           \
-            {                                                                                                     \
-                std::lock_guard<std::mutex> lk(stats_mu_);                                                        \
-                stats_.Add(latencyNs);                                                                            \
-            }                                                                                                     \
-            uint64_t received = received_.fetch_add(1, std::memory_order_relaxed) + 1;                            \
-            bool expected = false;                                                                                \
-            if (first_sample_logged_.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {        \
-                MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,                                      \
-                       "SubscriberModule first sample: payload_bytes={} seq={} "                                  \
-                       "received={} latency_ns={}",                                                               \
-                       opts_.payload_bytes, seq, received, latencyNs);                                            \
-            }                                                                                                     \
-        });                                                                                                       \
-        if (!ok) {                                                                                                \
-            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,                                         \
-                   "SubscriberModule: OnMessage<" LBL "> failed");                                                \
-            return false;                                                                                         \
-        }                                                                                                         \
+    bool registered = ForEachBenchPlainType([this, &subscriber](auto typeTag) {
+        using PlainT = typename decltype(typeTag)::type;
+        bool ok = ibmw::transport::OnMessage<PlainT>(subscriber, [this](const std::shared_ptr<const PlainT>& msg) {
+            // Capture recv_ns immediately to keep the gap to the engine
+            // delivery instant tight; defer all bookkeeping until after.
+            uint64_t recvNs = ibmw::common::util::MonotonicNs();
+            if (!msg) {
+                dropped_.fetch_add(1, std::memory_order_relaxed);
+                return;
+            }
+            uint64_t sendNs = ExtractBenchPlainSendNs(*msg);
+            uint32_t seq = ExtractBenchPlainSeq(*msg);
+            if (sendNs == 0) {
+                dropped_.fetch_add(1, std::memory_order_relaxed);
+                return;
+            }
+            uint64_t latencyNs = (recvNs >= sendNs) ? (recvNs - sendNs) : 0;
+            // Skip warmup samples to avoid first-publish JIT/COW
+            // penalties skewing the percentile tail.
+            if (seq < opts_.warmup_messages) {
+                return;
+            }
+            {
+                std::lock_guard<std::mutex> lk(stats_mu_);
+                stats_.Add(latencyNs);
+            }
+            uint64_t received = received_.fetch_add(1, std::memory_order_relaxed) + 1;
+            bool alreadyLogged = false;
+            if (first_sample_logged_.compare_exchange_strong(alreadyLogged, true, std::memory_order_acq_rel)) {
+                MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
+                       "SubscriberModule first sample: payload_bytes={} seq={} "
+                       "received={} latency_ns={}",
+                       opts_.payload_bytes, seq, received, latencyNs);
+            }
+        });
+        if (!ok) {
+            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "SubscriberModule: OnMessage<{}> failed",
+                   PayloadSizeLabel(PlainT::kPayloadBytes));
+            return false;
+        }
+        return true;
+    });
+    if (!registered) {
+        return false;
     }
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_SUB_SETUP_REGISTER)
-#undef IBMW_SUB_SETUP_REGISTER
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "SubscriberModule Setup OK: label={} payload_bytes={} ({}) hz={} "

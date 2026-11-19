@@ -27,10 +27,21 @@
 
 #if __GLIBC__ == 2 && __GLIBC_MINOR__ < 30
 #include <sys/syscall.h>
-#define gettid() syscall(SYS_gettid)
 #endif
 
 namespace ibmw::runtime::core::logger {
+
+#if defined(__GLIBC__) || defined(__OHOS__)
+// Kernel thread id of the caller. glibc before 2.30 has no gettid() wrapper.
+inline pid_t CurrentKernelThreadId()
+{
+#if __GLIBC__ == 2 && __GLIBC_MINOR__ < 30
+    return static_cast<pid_t>(syscall(SYS_gettid));
+#else
+    return gettid();
+#endif
+}
+#endif
 
 class LoggerAccess {
 public:
@@ -63,7 +74,7 @@ private:
         // tables with lvl, so they are dropped here (CORE-038).
         if (lvl >= lvl_.load(std::memory_order_relaxed) && static_cast<uint32_t>(lvl) < IBMW_LOG_LEVEL_OFF) {
 #if defined(__GLIBC__) || defined(__OHOS__) // OHOS musl has gettid() too
-            thread_local size_t tid(gettid());
+            thread_local size_t tid(CurrentKernelThreadId());
 #else
             thread_local size_t tid(std::hash<std::thread::id>{}(std::this_thread::get_id()));
 #endif

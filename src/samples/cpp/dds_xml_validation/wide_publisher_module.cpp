@@ -17,6 +17,7 @@
 
 #include <chrono>
 #include <iostream>
+#include <type_traits>
 
 #include "type_support/ros2/ros2_transport.h"
 
@@ -47,27 +48,28 @@ bool PublisherModule::Setup(ibmw::Runtime core)
     core_ = core;
     auto transport = core_.GetTransport();
 
-#define REGISTER_SENDER(field, type, topic)                      \
-    field = transport.GetPublisher(topic);                       \
-    if (!ibmw::ros2::transport::RegisterSendType<type>(field)) { \
-        return false;                                            \
+    // Registers the topic for one message type; stops at the first failure.
+    auto registerSender = [&transport](ibmw::transport::SenderRef& field, auto typeTag, auto topic) {
+        field = transport.GetPublisher(topic);
+        return ibmw::ros2::transport::RegisterSendType<typename decltype(typeTag)::type>(field);
+    };
+    bool registered =
+        registerSender(image_, std::type_identity<sensor_msgs::msg::Image>{}, kImageTopic) &&
+        registerSender(compressed_, std::type_identity<sensor_msgs::msg::CompressedImage>{}, kCompressedImageTopic) &&
+        registerSender(imu_, std::type_identity<sensor_msgs::msg::Imu>{}, kImuTopic) &&
+        registerSender(scan_, std::type_identity<sensor_msgs::msg::LaserScan>{}, kLaserScanTopic) &&
+        registerSender(cloud_, std::type_identity<sensor_msgs::msg::PointCloud2>{}, kPointCloudTopic) &&
+        registerSender(camera_, std::type_identity<sensor_msgs::msg::CameraInfo>{}, kCameraInfoTopic) &&
+        registerSender(odom_, std::type_identity<nav_msgs::msg::Odometry>{}, kOdometryTopic) &&
+        registerSender(path_, std::type_identity<nav_msgs::msg::Path>{}, kPathTopic) &&
+        registerSender(grid_, std::type_identity<nav_msgs::msg::OccupancyGrid>{}, kOccupancyGridTopic) &&
+        registerSender(metadata_, std::type_identity<nav_msgs::msg::MapMetaData>{}, kMapMetaDataTopic) &&
+        registerSender(tf_, std::type_identity<tf2_msgs::msg::TFMessage>{}, kTfTopic) &&
+        registerSender(marker_, std::type_identity<visualization_msgs::msg::MarkerArray>{}, kMarkerTopic) &&
+        registerSender(diagnostic_, std::type_identity<diagnostic_msgs::msg::DiagnosticArray>{}, kDiagnosticTopic);
+    if (!registered) {
+        return false;
     }
-
-    REGISTER_SENDER(image_, sensor_msgs::msg::Image, kImageTopic)
-    REGISTER_SENDER(compressed_, sensor_msgs::msg::CompressedImage, kCompressedImageTopic)
-    REGISTER_SENDER(imu_, sensor_msgs::msg::Imu, kImuTopic)
-    REGISTER_SENDER(scan_, sensor_msgs::msg::LaserScan, kLaserScanTopic)
-    REGISTER_SENDER(cloud_, sensor_msgs::msg::PointCloud2, kPointCloudTopic)
-    REGISTER_SENDER(camera_, sensor_msgs::msg::CameraInfo, kCameraInfoTopic)
-    REGISTER_SENDER(odom_, nav_msgs::msg::Odometry, kOdometryTopic)
-    REGISTER_SENDER(path_, nav_msgs::msg::Path, kPathTopic)
-    REGISTER_SENDER(grid_, nav_msgs::msg::OccupancyGrid, kOccupancyGridTopic)
-    REGISTER_SENDER(metadata_, nav_msgs::msg::MapMetaData, kMapMetaDataTopic)
-    REGISTER_SENDER(tf_, tf2_msgs::msg::TFMessage, kTfTopic)
-    REGISTER_SENDER(marker_, visualization_msgs::msg::MarkerArray, kMarkerTopic)
-    REGISTER_SENDER(diagnostic_, diagnostic_msgs::msg::DiagnosticArray, kDiagnosticTopic)
-
-#undef REGISTER_SENDER
 
     registrations_ok_ = true;
     auto service = core_.GetService();

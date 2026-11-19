@@ -58,17 +58,20 @@ bool PublisherModule::Setup(ibmw::Runtime core)
     // keyed on (topic, msg_type). SenderAccess<T> is immobile, so each
     // optional slot is emplaced directly from the SenderRef rather than
     // via the publisher_for<T> factory (which returns by value).
-#define IBMW_PUB_SETUP_REGISTER(LBL, N, ALIAS)                            \
-    {                                                                     \
-        sender_##N##_.emplace(core_.GetTransport().GetPublisher(topic));  \
-        if (!sender_##N##_->RegisterSendType()) {                         \
-            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, \
-                   "PublisherModule: RegisterSendType<" LBL "> failed");  \
-            return false;                                                 \
-        }                                                                 \
+    bool registered = ForEachBenchPlainType([this, &topic](auto typeTag) {
+        using PlainT = typename decltype(typeTag)::type;
+        auto& sender = std::get<SenderSlot<PlainT>>(senders_);
+        sender.emplace(core_.GetTransport().GetPublisher(topic));
+        if (!sender->RegisterSendType()) {
+            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
+                   "PublisherModule: RegisterSendType<{}> failed", PayloadSizeLabel(PlainT::kPayloadBytes));
+            return false;
+        }
+        return true;
+    });
+    if (!registered) {
+        return false;
     }
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_PUB_SETUP_REGISTER)
-#undef IBMW_PUB_SETUP_REGISTER
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "PublisherModule Setup OK: label={} payload_bytes={} ({}) hz={} "
@@ -118,24 +121,22 @@ void PublisherModule::PublishLoop()
         // Static fan-out by payload_bytes -- mirrors iox_loaned_ctx so
         // any latency delta vs. that sample is attributable solely to the
         // publish-side path (heap+memcpy here vs. ctx-meta loan there).
-#define IBMW_PUB_LOOP_DISPATCH(LBL, N, ALIAS)                                \
-    if (opts_.payload_bytes == (N)) {                                        \
-        /* Heap-allocate the message: 4 MB on the stack would blow past   */ \
-        /* the default 8 MB pthread stack on the publisher thread.        */ \
-        auto msg = std::make_unique<ALIAS>();                                \
-        FillBenchPlainPayload(*msg, seq);                                    \
-        /* Standard send path: engine CDR-serializes into a heap         */  \
-        /* BufferArray, then the iceoryx driver borrows an SHM chunk    */   \
-        /* and memcpy's the buffer into it. Wire format (pkg_size +     */   \
-        /* sertype + KV header + CDR payload) matches iox_loaned_ctx     */  \
-        /* exactly so subscribers are byte-interchangeable.              */  \
-        sender_##N##_->Send(*msg);                                           \
-    } else
-        IBMW_BENCH_PLAIN_FOR_EACH(IBMW_PUB_LOOP_DISPATCH)
-        {
+        auto sendOne = [this, seq](auto typeTag) {
+            using PlainT = typename decltype(typeTag)::type;
+            // Heap-allocate the message: 4 MB on the stack would blow past
+            // the default 8 MB pthread stack on the publisher thread.
+            auto msg = std::make_unique<PlainT>();
+            FillBenchPlainPayload(*msg, seq);
+            // Standard send path: engine CDR-serializes into a heap
+            // BufferArray, then the iceoryx driver borrows an SHM chunk
+            // and memcpy's the buffer into it. Wire format (pkg_size +
+            // sertype + KV header + CDR payload) matches iox_loaned_ctx
+            // exactly so subscribers are byte-interchangeable.
+            std::get<SenderSlot<PlainT>>(senders_)->Send(*msg);
+        };
+        if (!DispatchByPayloadBytes(opts_.payload_bytes, sendOne)) {
             // Caught by the Setup() validation; defensive only.
         }
-#undef IBMW_PUB_LOOP_DISPATCH
         ++seq;
 
         nextTick += periodNs;

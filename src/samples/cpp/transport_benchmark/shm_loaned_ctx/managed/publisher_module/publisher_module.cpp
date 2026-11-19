@@ -59,18 +59,20 @@ bool PublisherModule::Setup(ibmw::Runtime core)
 
     // RegisterSendType creates the driver-side publisher the ctx-meta loan
     // borrows from; it is only accepted while the engine is in Init.
-#define IBMW_SHM_CTX_SETUP_REGISTER(LBL, N, ALIAS)                            \
-    {                                                                         \
-        auto& slot = slot_##N##_;                                             \
-        slot.sender = core_.GetTransport().GetPublisher(std::string(kTopic)); \
-        if (!ibmw::transport::RegisterSendType<ALIAS>(slot.sender)) {         \
-            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,     \
-                   "PublisherModule: RegisterSendType<" LBL "> failed");      \
-            return false;                                                     \
-        }                                                                     \
+    bool registered = ForEachBenchPlainType([this](auto typeTag) {
+        using PlainT = typename decltype(typeTag)::type;
+        auto& slot = std::get<TypedSlot<PlainT>>(slots_);
+        slot.sender = core_.GetTransport().GetPublisher(std::string(kTopic));
+        if (!ibmw::transport::RegisterSendType<PlainT>(slot.sender)) {
+            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
+                   "PublisherModule: RegisterSendType<{}> failed", PayloadSizeLabel(PlainT::kPayloadBytes));
+            return false;
+        }
+        return true;
+    });
+    if (!registered) {
+        return false;
     }
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_SHM_CTX_SETUP_REGISTER)
-#undef IBMW_SHM_CTX_SETUP_REGISTER
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "PublisherModule Setup OK: label={} payload_bytes={} ({}) hz={} "
@@ -88,11 +90,13 @@ bool PublisherModule::Run()
         return false;
     }
 
-#define IBMW_SHM_CTX_RUN_CREATE(LBL, N, ALIAS)                                                      \
-    slot_##N##_.typed_pub = ibmw::extensions::shm_extension::CreateShmCtxMetaTypedPublisher<ALIAS>( \
-        driver_, kTopic, MakeDdsMsgType<ALIAS>());
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_SHM_CTX_RUN_CREATE)
-#undef IBMW_SHM_CTX_RUN_CREATE
+    std::apply(
+        [this]<typename... PlainTs>(TypedSlot<PlainTs>&... slot) {
+            ((slot.typed_pub = ibmw::extensions::shm_extension::CreateShmCtxMetaTypedPublisher<PlainTs>(
+                  driver_, kTopic, MakeDdsMsgType<PlainTs>())),
+             ...);
+        },
+        slots_);
 
     running_ = true;
     thread_ = std::thread([this]() { PublishLoop(); });
@@ -124,9 +128,7 @@ void PublisherModule::Stop()
                 << ",\n  \"valid\": " << (valid ? "true" : "false") << "\n}\n";
         }
     }
-#define IBMW_SHM_CTX_STOP_RESET(LBL, N, ALIAS) slot_##N##_.typed_pub.reset();
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_SHM_CTX_STOP_RESET)
-#undef IBMW_SHM_CTX_STOP_RESET
+    std::apply([](auto&... slot) { (slot.typed_pub.reset(), ...); }, slots_);
 }
 
 void PublisherModule::PublishLoop()
@@ -158,44 +160,46 @@ void PublisherModule::PublishLoop()
 
     while (running_ && clock::now() < stopAt) {
         for (uint32_t batchPos = 0; batchPos < batch && running_ && clock::now() < stopAt; ++batchPos) {
-#define IBMW_SHM_CTX_LOOP_DISPATCH(LBL, N, ALIAS)                                                      \
-    if (opts_.payload_bytes == (N)) {                                                                  \
-        /* Heap-allocated as in iox_loaned_ctx: 4 MB would not fit the stack. */                       \
-        auto msg = std::make_unique<ALIAS>();                                                          \
-        FillBenchPlainPayload(*msg, seq);                                                              \
-        /* Window bookkeeping only on the gate path; the matrix path publishes                         \
-           exactly as before. */                                                                       \
-        if (sharedWindow) {                                                                            \
-            const uint64_t sendNs = ExtractBenchPlainSendNs(*msg);                                     \
-            const bool measured =                                                                      \
-                sendNs >= opts_.measure_begin_monotonic_ns && sendNs < opts_.measure_end_monotonic_ns; \
-            if (measured) {                                                                            \
-                if (!have_attempt_)                                                                    \
-                    first_attempt_seq_ = seq;                                                          \
-                last_attempt_seq_ = seq;                                                               \
-                have_attempt_ = true;                                                                  \
-                ++measured_attempts_;                                                                  \
-            }                                                                                          \
-            if (!slot_##N##_.typed_pub->Publish(ctx, *msg)) {                                          \
-                ++publishFailed;                                                                       \
-                if (measured)                                                                          \
-                    ++measured_fail_;                                                                  \
-            } else if (measured) {                                                                     \
-                if (!have_success_)                                                                    \
-                    first_success_seq_ = seq;                                                          \
-                last_success_seq_ = seq;                                                               \
-                have_success_ = true;                                                                  \
-                ++measured_success_;                                                                   \
-            }                                                                                          \
-        } else if (!slot_##N##_.typed_pub->Publish(ctx, *msg)) {                                       \
-            ++publishFailed;                                                                           \
-        }                                                                                              \
-    } else
-            IBMW_BENCH_PLAIN_FOR_EACH(IBMW_SHM_CTX_LOOP_DISPATCH)
-            {
+            auto publishOne = [this, seq, sharedWindow, &ctx, &publishFailed](auto typeTag) {
+                using PlainT = typename decltype(typeTag)::type;
+                auto& slot = std::get<TypedSlot<PlainT>>(slots_);
+                // Heap-allocated as in iox_loaned_ctx: 4 MB would not fit the stack.
+                auto msg = std::make_unique<PlainT>();
+                FillBenchPlainPayload(*msg, seq);
+                /* Window bookkeeping only on the gate path; the matrix path publishes
+                   exactly as before. */
+                if (sharedWindow) {
+                    const uint64_t sendNs = ExtractBenchPlainSendNs(*msg);
+                    const bool measured =
+                        sendNs >= opts_.measure_begin_monotonic_ns && sendNs < opts_.measure_end_monotonic_ns;
+                    if (measured) {
+                        if (!have_attempt_) {
+                            first_attempt_seq_ = seq;
+                        }
+                        last_attempt_seq_ = seq;
+                        have_attempt_ = true;
+                        ++measured_attempts_;
+                    }
+                    if (!slot.typed_pub->Publish(ctx, *msg)) {
+                        ++publishFailed;
+                        if (measured) {
+                            ++measured_fail_;
+                        }
+                    } else if (measured) {
+                        if (!have_success_) {
+                            first_success_seq_ = seq;
+                        }
+                        last_success_seq_ = seq;
+                        have_success_ = true;
+                        ++measured_success_;
+                    }
+                } else if (!slot.typed_pub->Publish(ctx, *msg)) {
+                    ++publishFailed;
+                }
+            };
+            if (!DispatchByPayloadBytes(opts_.payload_bytes, publishOne)) {
                 ++publishFailed; // caught by Setup() validation; defensive only
             }
-#undef IBMW_SHM_CTX_LOOP_DISPATCH
             ++seq;
         }
         if (opts_.hz != 0) {

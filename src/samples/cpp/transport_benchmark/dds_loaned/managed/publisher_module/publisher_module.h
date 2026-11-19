@@ -39,7 +39,7 @@
 //   each type with the FastDDS Participant + creates a DataWriter); in
 //   Run() it wraps each DataWriter in a Ros2StylePublisher<PlainT>;
 //   PublishLoop dispatches per-tick to the publisher matching
-//   opts_.payload_bytes via an inlined if-chain X-macro. Same bank used
+//   opts_.payload_bytes via DispatchByPayloadBytes. Same bank used
 //   across all 5 non-POD samples so all rows compare a byte-identical
 //   message.
 
@@ -97,13 +97,10 @@ private:
     ibmw::Runtime core_;
     ibmw::extensions::dds_extension::DdsTransportDriver* driver_{nullptr};
 
-    // X-macro fan-out: one named slot per Plain bench type, generated
-    // from the same single source of truth (IBMW_BENCH_PLAIN_FOR_EACH)
-    // used by iox_loaned_ctx / dds_send / tcp_send so the bank stays in
-    // lock-step.
-#define IBMW_PUB_SLOT_DECL(LBL, N, ALIAS) TypedSlot<ALIAS> slot_##N##_;
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_PUB_SLOT_DECL)
-#undef IBMW_PUB_SLOT_DECL
+    // One slot per Plain bench type, from the same type list
+    // (BenchPlainSlots) used by iox_loaned_ctx / dds_send / tcp_send so the
+    // bank stays in lock-step.
+    BenchPlainSlots<TypedSlot> slots_;
 
     BenchOptions opts_;
     std::atomic<bool> running_{false};

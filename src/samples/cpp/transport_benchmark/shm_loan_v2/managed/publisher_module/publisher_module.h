@@ -56,9 +56,11 @@ private:
 
     ibmw::Runtime core_;
 
-#define IBMW_SHM_LOAN_V2_SENDER_DECL(LBL, N, ALIAS) ibmw::transport::SenderRef sender_##N##_;
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_SHM_LOAN_V2_SENDER_DECL)
-#undef IBMW_SHM_LOAN_V2_SENDER_DECL
+    template <typename PlainT>
+    struct SenderSlot {
+        ibmw::transport::SenderRef sender;
+    };
+    BenchPlainSlots<SenderSlot> senders_;
 
     BenchOptions opts_;
     std::atomic<bool> running_{false};

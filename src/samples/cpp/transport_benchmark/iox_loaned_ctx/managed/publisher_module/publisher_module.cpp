@@ -41,16 +41,12 @@ constexpr std::string_view kTopic = "iox_bench_ctx_topic";
 // is exactly what bench_plain_payloads.h registers, so we mirror that
 // here to compose the prefixed lookup key.
 template <typename PlainT>
-inline std::string CtxMsgType();
+inline std::string CtxMsgType()
+{
+    return std::string("dds:ibmw::samples::transport_benchmark::BenchPlainPayload") +
+           PayloadSizeLabel(PlainT::kPayloadBytes);
+}
 
-#define IBMW_PUB_MSG_TYPE_FN(LBL, N, ALIAS)                                                       \
-    template <>                                                                                   \
-    inline std::string CtxMsgType<ALIAS>()                                                        \
-    {                                                                                             \
-        return std::string("dds:") + "ibmw::samples::transport_benchmark::BenchPlainPayload" LBL; \
-    }
-IBMW_BENCH_PLAIN_FOR_EACH(IBMW_PUB_MSG_TYPE_FN)
-#undef IBMW_PUB_MSG_TYPE_FN
 } // namespace
 
 bool PublisherModule::Setup(ibmw::Runtime core)
@@ -80,18 +76,20 @@ bool PublisherModule::Setup(ibmw::Runtime core)
     // RegisterSendType callback, so by Run() time
     // IoxCtxMetaTypedPublisher<T> can find the publisher via
     // iceoryx_bus_.GetPublisher(url).
-#define IBMW_PUB_SETUP_REGISTER(LBL, N, ALIAS)                                \
-    {                                                                         \
-        auto& slot = slot_##N##_;                                             \
-        slot.sender = core_.GetTransport().GetPublisher(std::string(kTopic)); \
-        if (!ibmw::transport::RegisterSendType<ALIAS>(slot.sender)) {         \
-            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,     \
-                   "PublisherModule: RegisterSendType<" LBL "> failed");      \
-            return false;                                                     \
-        }                                                                     \
+    bool registered = ForEachBenchPlainType([this](auto typeTag) {
+        using PlainT = typename decltype(typeTag)::type;
+        auto& slot = std::get<TypedSlot<PlainT>>(slots_);
+        slot.sender = core_.GetTransport().GetPublisher(std::string(kTopic));
+        if (!ibmw::transport::RegisterSendType<PlainT>(slot.sender)) {
+            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
+                   "PublisherModule: RegisterSendType<{}> failed", PayloadSizeLabel(PlainT::kPayloadBytes));
+            return false;
+        }
+        return true;
+    });
+    if (!registered) {
+        return false;
     }
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_PUB_SETUP_REGISTER)
-#undef IBMW_PUB_SETUP_REGISTER
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "PublisherModule Setup OK: label={} payload_bytes={} ({}) hz={} "
@@ -115,19 +113,21 @@ bool PublisherModule::Run()
     // From now on, the chosen slot's publish path is:
     //   borrow chunk -> CDR-serialize-into-chunk -> emit ctx-meta header ->
     //   PublishLoaned, no heap copy.
-#define IBMW_PUB_RUN_CREATE(LBL, N, ALIAS)                                                                             \
-    {                                                                                                                  \
-        auto& slot = slot_##N##_;                                                                                      \
-        slot.typed_pub = ibmw::extensions::iceoryx_extension::CreateCtxMetaTypedPublisher<ALIAS>(driver_, kTopic,      \
-                                                                                                 CtxMsgType<ALIAS>()); \
-        if (slot.typed_pub == nullptr) {                                                                               \
-            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,                                              \
-                   "PublisherModule: CreateCtxMetaTypedPublisher<" LBL "> failed");                                    \
-            return false;                                                                                              \
-        }                                                                                                              \
+    bool created = ForEachBenchPlainType([this](auto typeTag) {
+        using PlainT = typename decltype(typeTag)::type;
+        auto& slot = std::get<TypedSlot<PlainT>>(slots_);
+        slot.typed_pub = ibmw::extensions::iceoryx_extension::CreateCtxMetaTypedPublisher<PlainT>(driver_, kTopic,
+                                                                                                  CtxMsgType<PlainT>());
+        if (slot.typed_pub == nullptr) {
+            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
+                   "PublisherModule: CreateCtxMetaTypedPublisher<{}> failed", PayloadSizeLabel(PlainT::kPayloadBytes));
+            return false;
+        }
+        return true;
+    });
+    if (!created) {
+        return false;
     }
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_PUB_RUN_CREATE)
-#undef IBMW_PUB_RUN_CREATE
 
     running_ = true;
     thread_ = std::thread([this]() { PublishLoop(); });
@@ -157,9 +157,7 @@ void PublisherModule::Stop()
                 << ",\n  \"valid\": " << (valid ? "true" : "false") << "\n}\n";
         }
     }
-#define IBMW_PUB_STOP_RESET(LBL, N, ALIAS) slot_##N##_.typed_pub.reset();
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_PUB_STOP_RESET)
-#undef IBMW_PUB_STOP_RESET
+    std::apply([](auto&... slot) { (slot.typed_pub.reset(), ...); }, slots_);
 }
 
 void PublisherModule::PublishLoop()
@@ -197,44 +195,45 @@ void PublisherModule::PublishLoop()
         const uint32_t thisBatch = batch;
         for (uint32_t batchPos = 0;
              batchPos < thisBatch && running_ && clock::now() < (sharedWindow ? sendEnd : deadline); ++batchPos) {
-            // Static fan-out by payload_bytes. The if-chain is fully resolved
-            // at compile time per branch -- the only runtime cost over the
-            // single-type loop is one `==` per iteration per non-matching
-            // branch (negligible: 5 cmps at most for the largest bank).
-#define IBMW_PUB_LOOP_DISPATCH(LBL, N, ALIAS)                                                                      \
-    if (opts_.payload_bytes == (N)) {                                                                              \
-        /* Heap-allocate the message: 4 MB on the stack would blow past   */                                       \
-        /* the default 8 MB pthread stack on the publisher thread.        */                                       \
-        auto msg = std::make_unique<ALIAS>();                                                                      \
-        FillBenchPlainPayload(*msg, seq);                                                                          \
-        const uint64_t sendNs = ExtractBenchPlainSendNs(*msg);                                                     \
-        const bool measured =                                                                                      \
-            sharedWindow && sendNs >= opts_.measure_begin_monotonic_ns && sendNs < opts_.measure_end_monotonic_ns; \
-        if (measured) {                                                                                            \
-            if (!have_attempt_)                                                                                    \
-                first_attempt_seq_ = seq;                                                                          \
-            last_attempt_seq_ = seq;                                                                               \
-            have_attempt_ = true;                                                                                  \
-            ++measured_attempts_;                                                                                  \
-        }                                                                                                          \
-        if (!slot_##N##_.typed_pub->publish(ctx, *msg)) {                                                          \
-            ++publishFailed;                                                                                       \
-            if (measured)                                                                                          \
-                ++measured_fail_;                                                                                  \
-        } else if (measured) {                                                                                     \
-            if (!have_success_)                                                                                    \
-                first_success_seq_ = seq;                                                                          \
-            last_success_seq_ = seq;                                                                               \
-            have_success_ = true;                                                                                  \
-            ++measured_success_;                                                                                   \
-        }                                                                                                          \
-    } else
-            IBMW_BENCH_PLAIN_FOR_EACH(IBMW_PUB_LOOP_DISPATCH)
-            {
+            // Static fan-out by payload_bytes. Each type's branch is resolved
+            // at compile time -- the only runtime cost over the single-type
+            // loop is one `==` per iteration per non-matching type
+            // (negligible: 7 compares at most).
+            auto publishOne = [this, seq, sharedWindow, &ctx, &publishFailed](auto typeTag) {
+                using PlainT = typename decltype(typeTag)::type;
+                // Heap-allocate the message: 4 MB on the stack would blow past
+                // the default 8 MB pthread stack on the publisher thread.
+                auto msg = std::make_unique<PlainT>();
+                FillBenchPlainPayload(*msg, seq);
+                const uint64_t sendNs = ExtractBenchPlainSendNs(*msg);
+                const bool measured = sharedWindow && sendNs >= opts_.measure_begin_monotonic_ns &&
+                                      sendNs < opts_.measure_end_monotonic_ns;
+                if (measured) {
+                    if (!have_attempt_) {
+                        first_attempt_seq_ = seq;
+                    }
+                    last_attempt_seq_ = seq;
+                    have_attempt_ = true;
+                    ++measured_attempts_;
+                }
+                if (!std::get<TypedSlot<PlainT>>(slots_).typed_pub->publish(ctx, *msg)) {
+                    ++publishFailed;
+                    if (measured) {
+                        ++measured_fail_;
+                    }
+                } else if (measured) {
+                    if (!have_success_) {
+                        first_success_seq_ = seq;
+                    }
+                    last_success_seq_ = seq;
+                    have_success_ = true;
+                    ++measured_success_;
+                }
+            };
+            if (!DispatchByPayloadBytes(opts_.payload_bytes, publishOne)) {
                 // Caught by the Setup() validation; defensive only.
                 ++publishFailed;
             }
-#undef IBMW_PUB_LOOP_DISPATCH
             ++seq;
         }
         // Fixed-batch open-loop pacing keeps scheduler work distinguishable from

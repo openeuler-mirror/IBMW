@@ -74,9 +74,9 @@ private:
     // GetSubscriber+OnMessage<T> to the subscriber_for<T> facade).
     // ReceiverAccess<T> is move-only and not default-constructible, so
     // each slot is held in std::optional and emplaced in Setup().
-#define IBMW_SUB_RECEIVER_DECL(LBL, N, ALIAS) std::optional<ibmw::transport::ReceiverAccess<ALIAS>> sub_##N##_;
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_SUB_RECEIVER_DECL)
-#undef IBMW_SUB_RECEIVER_DECL
+    template <typename PlainT>
+    using ReceiverSlot = std::optional<ibmw::transport::ReceiverAccess<PlainT>>;
+    BenchPlainSlots<ReceiverSlot> subs_;
 };
 
 } // namespace ibmw::samples::transport_benchmark::iox_send

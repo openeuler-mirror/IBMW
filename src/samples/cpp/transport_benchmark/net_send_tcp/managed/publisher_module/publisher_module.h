@@ -51,8 +51,8 @@
 // Static-fan-out design (apples-to-apples with the other Send rows):
 //   The module registers all 5 typed publishers (one per non-Plain
 //   bench type) in Setup(); PublishLoop dispatches per-tick to the
-//   publisher matching opts_.payload_bytes via an inlined if-chain
-//   X-macro. The same bank is shared across dds_send_shm /
+//   publisher matching opts_.payload_bytes via
+//   DispatchSendByPayloadBytes. The same bank is shared across dds_send_shm /
 //   dds_send_tcp / net_send_tcp so all three Send rows compare a
 //   byte-identical message.
 //
@@ -89,13 +89,15 @@ private:
 
     ibmw::Runtime core_;
 
-    // One named SenderRef per non-plain bench type. Generated from
-    // IBMW_BENCH_SEND_FOR_EACH (the net_send_tcp-specific bank) so the static
-    // fan-out stays in lock-step with iox_loaned_ctx / dds_loaned / etc.
-    // even though the underlying types differ (non-Plain vs Plain).
-#define IBMW_PUB_SENDER_DECL(LBL, N, ALIAS) ibmw::transport::SenderRef sender_##N##_;
-    IBMW_BENCH_SEND_FOR_EACH(IBMW_PUB_SENDER_DECL)
-#undef IBMW_PUB_SENDER_DECL
+    // One SenderRef per non-plain bench type, following the net_send_tcp-specific
+    // bank type list (BenchSendSlots) so the static fan-out stays in
+    // lock-step with iox_loaned_ctx / dds_loaned / etc. even though the
+    // underlying types differ (non-Plain vs Plain).
+    template <typename SendT>
+    struct SenderSlot {
+        ibmw::transport::SenderRef sender;
+    };
+    dds_send_bank::BenchSendSlots<SenderSlot> senders_;
 
     BenchOptions opts_;
     std::atomic<bool> running_{false};

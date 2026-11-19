@@ -52,22 +52,25 @@ bool PublisherModule::Setup(ibmw::Runtime core)
 
     // Setup() runs while the dispatcher is in Init, which is when both the
     // send type and the loaned POD topic must be registered.
-#define IBMW_SHM_LOAN_V2_SETUP_REGISTER(LBL, N, ALIAS)                                             \
-    {                                                                                              \
-        sender_##N##_ = core_.GetTransport().GetPublisher(std::string(kTopic));                    \
-        if (!ibmw::transport::RegisterSendType<ALIAS>(sender_##N##_)) {                            \
-            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,                          \
-                   "PublisherModule: RegisterSendType<" LBL "> failed");                           \
-            return false;                                                                          \
-        }                                                                                          \
-        if (!sender_##N##_.RegisterLoanedPodTopic(MakeDdsMsgType<ALIAS>(), (N), alignof(ALIAS))) { \
-            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,                          \
-                   "PublisherModule: RegisterLoanedPodTopic<" LBL "> failed");                     \
-            return false;                                                                          \
-        }                                                                                          \
+    bool registered = ForEachBenchPlainType([this](auto typeTag) {
+        using PlainT = typename decltype(typeTag)::type;
+        auto& sender = std::get<SenderSlot<PlainT>>(senders_).sender;
+        sender = core_.GetTransport().GetPublisher(std::string(kTopic));
+        if (!ibmw::transport::RegisterSendType<PlainT>(sender)) {
+            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
+                   "PublisherModule: RegisterSendType<{}> failed", PayloadSizeLabel(PlainT::kPayloadBytes));
+            return false;
+        }
+        if (!sender.RegisterLoanedPodTopic(MakeDdsMsgType<PlainT>(), PlainT::kPayloadBytes, alignof(PlainT))) {
+            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
+                   "PublisherModule: RegisterLoanedPodTopic<{}> failed", PayloadSizeLabel(PlainT::kPayloadBytes));
+            return false;
+        }
+        return true;
+    });
+    if (!registered) {
+        return false;
     }
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_SHM_LOAN_V2_SETUP_REGISTER)
-#undef IBMW_SHM_LOAN_V2_SETUP_REGISTER
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "PublisherModule Setup OK: label={} payload_bytes={} ({}) hz={} "
@@ -105,27 +108,23 @@ void PublisherModule::PublishLoop()
     uint64_t loanFailed = 0;
     auto nextTick = clock::now();
 
-#define IBMW_SHM_LOAN_V2_LOOP_STATIC_TYPE(LBL, N, ALIAS) \
-    static const std::string msg_type_##N = MakeDdsMsgType<ALIAS>();
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_SHM_LOAN_V2_LOOP_STATIC_TYPE)
-#undef IBMW_SHM_LOAN_V2_LOOP_STATIC_TYPE
-
     while (running_ && clock::now() < deadline) {
-#define IBMW_SHM_LOAN_V2_LOOP_DISPATCH(LBL, N, ALIAS)                                            \
-    if (opts_.payload_bytes == (N)) {                                                            \
-        auto sample = ibmw::transport::LoanedSample<ALIAS>::Borrow(sender_##N##_, msg_type_##N); \
-        if (!sample.is_valid()) {                                                                \
-            ++loanFailed;                                                                        \
-        } else {                                                                                 \
-            FillBenchPlainPayload(*sample, seq);                                                 \
-            ibmw::transport::LoanedSample<ALIAS>::Publish(sender_##N##_, std::move(sample));     \
-        }                                                                                        \
-    } else
-        IBMW_BENCH_PLAIN_FOR_EACH(IBMW_SHM_LOAN_V2_LOOP_DISPATCH)
-        {
+        auto publishOne = [this, seq, &loanFailed](auto typeTag) {
+            using PlainT = typename decltype(typeTag)::type;
+            // Built once per size, so the hot path does no allocation.
+            static const std::string msgType = MakeDdsMsgType<PlainT>();
+            auto& sender = std::get<SenderSlot<PlainT>>(senders_).sender;
+            auto sample = ibmw::transport::LoanedSample<PlainT>::Borrow(sender, msgType);
+            if (!sample.is_valid()) {
+                ++loanFailed;
+            } else {
+                FillBenchPlainPayload(*sample, seq);
+                ibmw::transport::LoanedSample<PlainT>::Publish(sender, std::move(sample));
+            }
+        };
+        if (!DispatchByPayloadBytes(opts_.payload_bytes, publishOne)) {
             // Caught by Setup() validation; defensive only.
         }
-#undef IBMW_SHM_LOAN_V2_LOOP_DISPATCH
         ++seq;
 
         nextTick += periodNs;

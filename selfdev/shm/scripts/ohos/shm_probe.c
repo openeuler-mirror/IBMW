@@ -47,7 +47,6 @@ static void report(const char* name, int ok)
     int e = errno;
     printf("%-34s %s errno=%d(%s)\n", name, ok ? "OK  " : "FAIL", ok ? 0 : e, ok ? "" : strerror(e));
 }
-#define R(name, ok) report(name, (ok))
 static long fx(atomic_uint* a, int op, unsigned v, const struct timespec* t)
 {
     return syscall(SYS_futex, a, op, v, t, NULL, 0);
@@ -97,11 +96,11 @@ int main(int argc, char** argv)
     setvbuf(stdout, NULL, _IONBF, 0);
     printf("uid=%d euid=%d pagesize=%ld\n", getuid(), geteuid(), sysconf(_SC_PAGESIZE));
     int mfd = syscall(SYS_memfd_create, "probe", MFD_CLOEXEC | MFD_ALLOW_SEALING);
-    R("memfd_create(ALLOW_SEALING)", mfd >= 0);
+    report("memfd_create(ALLOW_SEALING)", mfd >= 0);
     if (mfd < 0) {
         return 1;
     }
-    R("ftruncate", ftruncate(mfd, 1 << 20) == 0);
+    report("ftruncate", ftruncate(mfd, 1 << 20) == 0);
     struct statfs sf;
     int r = fstatfs(mfd, &sf);
     printf("%-34s f_type=0x%lx tmpfs=%d rc=%d\n", "fstatfs(memfd)", (unsigned long)sf.f_type, sf.f_type == TMPFS_MAGIC,
@@ -110,16 +109,16 @@ int main(int argc, char** argv)
     fstat(mfd, &st);
     printf("%-34s mode=%o nlink=%ld st_dev=%ld\n", "fstat(memfd)", st.st_mode, (long)st.st_nlink, (long)st.st_dev);
     void* w = mmap(NULL, 1 << 20, PROT_READ | PROT_WRITE, MAP_SHARED, mfd, 0);
-    R("mmap(RW,SHARED) before seal", w != MAP_FAILED);
-    R("F_SEAL_SHRINK|GROW|SEAL", fcntl(mfd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW) == 0);
-    R("F_SEAL_FUTURE_WRITE", fcntl(mfd, F_ADD_SEALS, F_SEAL_FUTURE_WRITE) == 0);
+    report("mmap(RW,SHARED) before seal", w != MAP_FAILED);
+    report("F_SEAL_SHRINK|GROW|SEAL", fcntl(mfd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW) == 0);
+    report("F_SEAL_FUTURE_WRITE", fcntl(mfd, F_ADD_SEALS, F_SEAL_FUTURE_WRITE) == 0);
     printf("%-34s 0x%x\n", "F_GET_SEALS", fcntl(mfd, F_GET_SEALS));
     errno = 0;
     void* w2 = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, mfd, 0);
     printf("%-34s %s errno=%d\n", "RW mmap after FUTURE_WRITE refused", w2 == MAP_FAILED ? "OK  " : "NOT-REFUSED",
            errno);
     void* ro = mmap(NULL, 4096, PROT_READ, MAP_SHARED, mfd, 0);
-    R("RO mmap after seal", ro != MAP_FAILED);
+    report("RO mmap after seal", ro != MAP_FAILED);
     if (ro != MAP_FAILED) {
         errno = 0;
         int m = mprotect(ro, 4096, PROT_READ | PROT_WRITE);
@@ -132,20 +131,21 @@ int main(int argc, char** argv)
 
     // Cross-process shared memory + SCM_RIGHTS + shared futex, over a named unix socket.
     char path[256];
-    R("socket path fits", snprintf(path, sizeof path, "%s/probe.%d.sock", dir, getpid()) < (int)sizeof path);
+    report("socket path fits", snprintf(path, sizeof path, "%s/probe.%d.sock", dir, getpid()) < (int)sizeof path);
     unlink(path);
     int ls = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
-    R("socket(AF_UNIX,SEQPACKET,NONBLOCK)", ls >= 0);
+    report("socket(AF_UNIX,SEQPACKET,NONBLOCK)", ls >= 0);
     struct sockaddr_un ad = {0};
     ad.sun_family = AF_UNIX;
-    R("socket path fits sun_path", snprintf(ad.sun_path, sizeof ad.sun_path, "%s", path) < (int)sizeof ad.sun_path);
-    R("bind(path)", bind(ls, (struct sockaddr*)&ad, sizeof ad) == 0);
-    R("listen", listen(ls, 128) == 0);
+    report("socket path fits sun_path",
+           snprintf(ad.sun_path, sizeof ad.sun_path, "%s", path) < (int)sizeof ad.sun_path);
+    report("bind(path)", bind(ls, (struct sockaddr*)&ad, sizeof ad) == 0);
+    report("listen", listen(ls, 128) == 0);
     atomic_uint* shared = (atomic_uint*)w;
     atomic_store(shared + 16, 0);
     atomic_store(shared + 32, 0);
     pid_t kid = fork();
-    R("fork", kid >= 0);
+    report("fork", kid >= 0);
     if (kid == 0) {
         int c = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
         if (connect(c, (struct sockaddr*)&ad, sizeof ad) != 0) {
@@ -174,14 +174,14 @@ int main(int argc, char** argv)
         _exit(0);
     }
     int ep = epoll_create1(EPOLL_CLOEXEC);
-    R("epoll_create1", ep >= 0);
+    report("epoll_create1", ep >= 0);
     struct epoll_event ev = {.events = EPOLLIN, .data.fd = ls};
-    R("epoll_ctl", epoll_ctl(ep, EPOLL_CTL_ADD, ls, &ev) == 0);
+    report("epoll_ctl", epoll_ctl(ep, EPOLL_CTL_ADD, ls, &ev) == 0);
     struct epoll_event out;
     int n = epoll_wait(ep, &out, 1, 3000);
-    R("epoll_wait(listen ready)", n == 1);
+    report("epoll_wait(listen ready)", n == 1);
     int a = accept4(ls, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
-    R("accept4", a >= 0);
+    report("accept4", a >= 0);
 #ifdef SO_PEERCRED
     struct ucred uc;
     socklen_t ul = sizeof uc;
@@ -240,12 +240,12 @@ int main(int argc, char** argv)
     printf("%-34s after %d msgs errno=%d(%s)\n", "SEQPACKET backpressure", sent, errno, strerror(errno));
     // inotify on the discovery directory.
     int in = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
-    R("inotify_init1", in >= 0);
+    report("inotify_init1", in >= 0);
     if (in >= 0) {
         int wd = inotify_add_watch(in, dir, IN_CREATE | IN_DELETE | IN_MOVED_TO | IN_DELETE_SELF);
-        R("inotify_add_watch", wd >= 0);
+        report("inotify_add_watch", wd >= 0);
         char f[300];
-        R("probe file path fits", snprintf(f, sizeof f, "%s/probe.%d.new", dir, getpid()) < (int)sizeof f);
+        report("probe file path fits", snprintf(f, sizeof f, "%s/probe.%d.new", dir, getpid()) < (int)sizeof f);
         int t = open(f, O_CREAT | O_WRONLY, 0600);
         close(t);
         unlink(f);
@@ -255,12 +255,12 @@ int main(int argc, char** argv)
         printf("%-34s bytes=%zd errno=%d\n", "inotify events delivered", il, il < 0 ? errno : 0);
         // A socket bound in the directory must fire the same events as a file.
         char s2[300];
-        R("probe socket path fits", snprintf(s2, sizeof s2, "%s/p%d.s", dir, getpid()) < (int)sizeof s2);
+        report("probe socket path fits", snprintf(s2, sizeof s2, "%s/p%d.s", dir, getpid()) < (int)sizeof s2);
         int ss = socket(AF_UNIX, SOCK_SEQPACKET, 0);
         struct sockaddr_un a2 = {0};
         a2.sun_family = AF_UNIX;
-        R("probe socket path fits sun_path",
-          snprintf(a2.sun_path, sizeof a2.sun_path, "%s", s2) < (int)sizeof a2.sun_path);
+        report("probe socket path fits sun_path",
+               snprintf(a2.sun_path, sizeof a2.sun_path, "%s", s2) < (int)sizeof a2.sun_path);
         bind(ss, (struct sockaddr*)&a2, sizeof a2);
         usleep(100000);
         il = read(in, ib, sizeof ib);

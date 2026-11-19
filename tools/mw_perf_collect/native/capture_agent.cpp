@@ -879,10 +879,8 @@ bool IdentityAlive(pid_t pid, uint64_t start)
     uint64_t actual = 0;
     return pid > 1 && ProcStart(pid, &actual) && actual == start;
 }
-void SignalIdentities(const std::map<pid_t, uint64_t>& known, int signal,
-#if defined(IBMW_CAPTURE_TEST_HOOKS)
-                      pid_t leader,
-#endif
+// leader is only read by the test-hook build.
+void SignalIdentities(const std::map<pid_t, uint64_t>& known, int signal, [[maybe_unused]] pid_t leader,
                       std::vector<std::string>* reasons)
 {
     for (const auto& [pid, start] : known) {
@@ -900,11 +898,6 @@ void SignalIdentities(const std::map<pid_t, uint64_t>& known, int signal,
         }
     }
 }
-#if defined(IBMW_CAPTURE_TEST_HOOKS)
-#define IBMW_SIGNAL_IDENTITIES(known, signal, leader, reasons) SignalIdentities(known, signal, leader, reasons)
-#else
-#define IBMW_SIGNAL_IDENTITIES(known, signal, leader, reasons) SignalIdentities(known, signal, reasons)
-#endif
 bool ReapNonblocking(pid_t leader, int* leaderStatus, bool* leaderReaped, bool* adoptedReaped,
                      std::vector<std::string>* reasons)
 {
@@ -1961,7 +1954,7 @@ int main(int argc, char** argv)
         if (DiscoverDescendants(pid, &known)) {
             desc = true;
             SignalLeaderGroup(pid, ticks, SIGTERM, &reasons);
-            IBMW_SIGNAL_IDENTITIES(known, SIGTERM, pid, &reasons);
+            SignalIdentities(known, SIGTERM, pid, &reasons);
         }
         ReapNonblocking(pid, &status, &reaped, &adoptedReaped, &reasons);
         desc = desc || adoptedReaped || known.size() > 1;
@@ -1972,19 +1965,19 @@ int main(int argc, char** argv)
             const int forwarded = static_cast<int>(g_forwarded_signal);
             g_forwarded_signal = 0;
             SignalLeaderGroup(pid, ticks, forwarded, &reasons);
-            IBMW_SIGNAL_IDENTITIES(known, forwarded, pid, &reasons);
+            SignalIdentities(known, forwarded, pid, &reasons);
         }
         if (timedout || Expired(deadline)) {
             timedout = true;
             Reason(&reasons, "timeout");
             SignalLeaderGroup(pid, ticks, SIGTERM, &reasons);
-            IBMW_SIGNAL_IDENTITIES(known, SIGTERM, pid, &reasons);
+            SignalIdentities(known, SIGTERM, pid, &reasons);
             auto grace = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
             while (std::chrono::steady_clock::now() < grace) {
                 if (DiscoverDescendants(pid, &known)) {
                     desc = true;
                 }
-                IBMW_SIGNAL_IDENTITIES(known, SIGTERM, pid, &reasons);
+                SignalIdentities(known, SIGTERM, pid, &reasons);
                 ReapNonblocking(pid, &status, &reaped, &adoptedReaped, &reasons);
                 desc = desc || adoptedReaped || known.size() > 1;
                 if (reaped) {
@@ -1995,11 +1988,11 @@ int main(int argc, char** argv)
             if (!reaped) {
                 Reason(&reasons, "sigkill_escalation");
                 SignalLeaderGroup(pid, ticks, SIGKILL, &reasons);
-                IBMW_SIGNAL_IDENTITIES(known, SIGKILL, pid, &reasons);
+                SignalIdentities(known, SIGKILL, pid, &reasons);
                 auto killDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
                 while (std::chrono::steady_clock::now() < killDeadline && !reaped) {
                     DiscoverDescendants(pid, &known);
-                    IBMW_SIGNAL_IDENTITIES(known, SIGKILL, pid, &reasons);
+                    SignalIdentities(known, SIGKILL, pid, &reasons);
                     ReapNonblocking(pid, &status, &reaped, &adoptedReaped, &reasons);
                     if (!reaped) {
                         std::this_thread::sleep_for(REAP_POLL_INTERVAL);
@@ -2014,13 +2007,13 @@ int main(int argc, char** argv)
         std::this_thread::sleep_for(REAP_POLL_INTERVAL);
     }
     DiscoverDescendants(pid, &known);
-    IBMW_SIGNAL_IDENTITIES(known, SIGTERM, pid, &reasons);
+    SignalIdentities(known, SIGTERM, pid, &reasons);
     auto adoptedGrace = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
     while (std::chrono::steady_clock::now() < adoptedGrace) {
         if (DiscoverDescendants(pid, &known)) {
             desc = true;
         }
-        IBMW_SIGNAL_IDENTITIES(known, SIGTERM, pid, &reasons);
+        SignalIdentities(known, SIGTERM, pid, &reasons);
         ReapNonblocking(pid, &status, &reaped, &adoptedReaped, &reasons);
         desc = desc || adoptedReaped || known.size() > 1;
         if (std::none_of(known.begin(), known.end(),
@@ -2029,11 +2022,11 @@ int main(int argc, char** argv)
         }
         std::this_thread::sleep_for(REAP_POLL_INTERVAL);
     }
-    IBMW_SIGNAL_IDENTITIES(known, SIGKILL, pid, &reasons);
+    SignalIdentities(known, SIGKILL, pid, &reasons);
     auto adoptedKill = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
     while (std::chrono::steady_clock::now() < adoptedKill) {
         DiscoverDescendants(pid, &known);
-        IBMW_SIGNAL_IDENTITIES(known, SIGKILL, pid, &reasons);
+        SignalIdentities(known, SIGKILL, pid, &reasons);
         ReapNonblocking(pid, &status, &reaped, &adoptedReaped, &reasons);
         if (std::none_of(known.begin(), known.end(),
                          [](const auto& item) { return IdentityAlive(item.first, item.second); })) {

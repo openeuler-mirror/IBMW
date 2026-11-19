@@ -81,9 +81,9 @@ private:
 
     // Per-Plain-type slot: holds the standard SenderRef registered in
     // Setup() (so the iceoryx publisher URL gets created in iceoryx_bus_)
-    // plus the ctx-meta typed publisher created in Run(). Templated so we
-    // can declare one named member per Plain type via the FOR_EACH X-macro
-    // below and look up the right slot at publish time.
+    // plus the ctx-meta typed publisher created in Run(). Templated so
+    // BenchPlainSlots can hold one slot per Plain type and the publish path
+    // can look up the right slot with std::get.
     template <typename PlainT>
     struct TypedSlot {
         ibmw::transport::SenderRef sender;
@@ -93,12 +93,9 @@ private:
     ibmw::Runtime core_;
     ibmw::extensions::iceoryx_extension::IceoryxTransportDriver* driver_{nullptr};
 
-    // One named slot per Plain bench type. Generated from the single source
-    // of truth IBMW_BENCH_PLAIN_FOR_EACH so adding a new size only requires
-    // editing the X-macro.
-#define IBMW_PUB_SLOT_DECL(LBL, N, ALIAS) TypedSlot<ALIAS> slot_##N##_;
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_PUB_SLOT_DECL)
-#undef IBMW_PUB_SLOT_DECL
+    // One slot per Plain bench type. BenchPlainSlots follows the bench type
+    // list, so adding a new size only requires editing that list.
+    BenchPlainSlots<TypedSlot> slots_;
 
     BenchOptions opts_;
     std::atomic<bool> running_{false};

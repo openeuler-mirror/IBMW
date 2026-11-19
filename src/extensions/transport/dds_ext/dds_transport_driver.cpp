@@ -74,13 +74,17 @@ inline std::string CompatWriteResultString(bool ret)
 {
     return ret ? "true" : "false";
 }
-#define COMPAT_IS_PLAIN(type) (type)->is_plain(eprosima::fastdds::dds::DEFAULT_DATA_REPRESENTATION)
-#define COMPAT_TYPE_SIZE(type) (type)->max_serialized_type_size
-#define COMPAT_SERIALIZE(ts, data, payload) \
-    (ts)->serialize((data), (payload), eprosima::fastdds::dds::DEFAULT_DATA_REPRESENTATION)
-#define COMPAT_DESERIALIZE(ts, payload, data) (ts)->deserialize((payload), (data))
+template <typename TypeSupportT>
+inline bool CompatIsPlain(const TypeSupportT& type)
+{
+    return type->is_plain(eprosima::fastdds::dds::DEFAULT_DATA_REPRESENTATION);
+}
+template <typename TypeSupportT>
+inline auto CompatTypeSize(const TypeSupportT& type)
+{
+    return type->max_serialized_type_size;
+}
 using compat_SerializedPayload_t = eprosima::fastdds::rtps::SerializedPayload_t;
-#define COMPAT_WRITE_SUCCESS(ret) (CompatWriteSuccess(ret))
 #else
 // FastRTPS 2.x (e.g., ROS2 Humble)
 namespace compat_dds {
@@ -88,10 +92,16 @@ using ReturnCode_t = eprosima::fastrtps::types::ReturnCode_t;
 constexpr auto RETCODE_OK = eprosima::fastrtps::types::ReturnCode_t::RETCODE_OK;
 constexpr auto RETCODE_NO_DATA = eprosima::fastrtps::types::ReturnCode_t::RETCODE_NO_DATA;
 } // namespace compat_dds
-#define COMPAT_IS_PLAIN(type) (type)->is_plain()
-#define COMPAT_TYPE_SIZE(type) (type)->m_typeSize
-#define COMPAT_SERIALIZE(ts, data, payload) (ts)->serialize((data), &(payload))
-#define COMPAT_DESERIALIZE(ts, payload, data) (ts)->deserialize(&(payload), (data))
+template <typename TypeSupportT>
+inline bool CompatIsPlain(const TypeSupportT& type)
+{
+    return type->is_plain();
+}
+template <typename TypeSupportT>
+inline auto CompatTypeSize(const TypeSupportT& type)
+{
+    return type->m_typeSize;
+}
 using compat_SerializedPayload_t = eprosima::fastrtps::rtps::SerializedPayload_t;
 using compat_Duration_t = eprosima::fastrtps::Duration_t;
 inline bool CompatWriteSuccess(bool ret)
@@ -110,7 +120,6 @@ inline std::string CompatWriteResultString(const compat_dds::ReturnCode_t& ret)
 {
     return std::to_string(ret());
 }
-#define COMPAT_WRITE_SUCCESS(ret) (CompatWriteSuccess(ret))
 #endif
 
 #ifdef IBMW_TF_RECEIPT_HEADER
@@ -1223,8 +1232,8 @@ bool DdsTransportDriver::RegisterSendType(const runtime::core::transport::SendTy
 #endif
 
         // Detect plain type
-        bool isPlain = COMPAT_IS_PLAIN(type);
-        uint32_t typeSize = static_cast<uint32_t>(COMPAT_TYPE_SIZE(type));
+        bool isPlain = CompatIsPlain(type);
+        uint32_t typeSize = static_cast<uint32_t>(CompatTypeSize(type));
 
         MW_INFO("Publisher registered: topic='{}', dds_topic='{}', is_plain={}, type_size={} bytes.", info.topic_name,
                 ddsTopicName, isPlain, typeSize);
@@ -1329,8 +1338,8 @@ bool DdsTransportDriver::OnMessage(const runtime::core::transport::MessageHandle
         auto [executor, loanMode] = GetExecutorAndLoanMode(info.topic_name);
 
         // Detect plain type
-        bool isPlain = COMPAT_IS_PLAIN(type);
-        uint32_t typeSize = static_cast<uint32_t>(COMPAT_TYPE_SIZE(type));
+        bool isPlain = CompatIsPlain(type);
+        uint32_t typeSize = static_cast<uint32_t>(CompatTypeSize(type));
 
         const bool usePlainLoanReceive = isPlain && !isRos2Type;
 
@@ -1531,7 +1540,7 @@ bool DdsTransportDriver::SendSerialized(runtime::core::transport::SerializedPubl
         const std::string payload = message.payload->JoinToString();
         RawCdrSample sample{.bytes = std::vector<uint8_t>(payload.begin(), payload.end())};
         const auto result = found->second.writer->write(&sample);
-        return COMPAT_WRITE_SUCCESS(result);
+        return CompatWriteSuccess(result);
     } catch (const std::exception& error) {
         MW_ERROR("SendSerialized failed: {}", error.what());
         return false;
@@ -1681,7 +1690,7 @@ void DdsTransportDriver::SendPlainType(runtime::core::transport::MessageFrame& m
 
             auto writeRet = pubInfo.writer->write(loanedSample);
 
-            if (COMPAT_WRITE_SUCCESS(writeRet)) {
+            if (CompatWriteSuccess(writeRet)) {
                 pubInfo.stats.zero_copy_publish++;
                 MW_TRACE("Published plain type via loan_sample (1-copy) to topic: {}.", ddsTopicName);
             } else {
@@ -1734,7 +1743,7 @@ void DdsTransportDriver::SendNonPlainType(runtime::core::transport::MessageFrame
             profileStats->nonplain_write_total_ns.fetch_add(writeNs, std::memory_order_relaxed);
             DdsLoanedAsyncProfileStats::UpdateMax(profileStats->nonplain_write_max_ns, writeNs);
         }
-        if (COMPAT_WRITE_SUCCESS(writeRet)) {
+        if (CompatWriteSuccess(writeRet)) {
             pubInfo.stats.fallback_publish++;
             MW_TRACE("Published non-plain type via regular write to topic: {}.", ddsTopicName);
         } else {
@@ -1755,7 +1764,7 @@ void DdsTransportDriver::SendNonPlainType(runtime::core::transport::MessageFrame
             emitPublishWrite ? (validPublishEnvelope ? envelope->publish_enter_ns : comm_trace::NowNs()) : 0;
         comm_trace::WriteParams traceParams;
         auto writeRet = pubInfo.writer->write(const_cast<void*>(msgPtr), traceParams);
-        if (COMPAT_WRITE_SUCCESS(writeRet) && emitPublishWrite) {
+        if (CompatWriteSuccess(writeRet) && emitPublishWrite) {
             const uint64_t traceEndNs = comm_trace::NowNs();
             comm_trace::SampleKey sampleKey;
             if (comm_trace::MakeSampleKey(traceParams.sample_identity(), &sampleKey) &&
@@ -2581,7 +2590,7 @@ void DdsTransportDriver::PublishLoaned(runtime::core::transport::LoanedSampleHan
     auto* writer = static_cast<eprosima::fastdds::dds::DataWriter*>(handle.driver_token);
     try {
         auto ret = writer->write(handle.user_payload_ptr);
-        if (!COMPAT_WRITE_SUCCESS(ret)) {
+        if (!CompatWriteSuccess(ret)) {
             MW_WARN("DdsTransportDriver::PublishLoaned: write failed; discarding loan.");
             writer->discard_loan(handle.user_payload_ptr);
         }

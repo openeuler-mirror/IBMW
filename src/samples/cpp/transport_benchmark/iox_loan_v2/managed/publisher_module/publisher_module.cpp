@@ -71,17 +71,20 @@ bool PublisherModule::Setup(ibmw::Runtime core)
     // shape to iox_send so the only row-vs-row difference is the publish
     // call. RegisterSendType<T> is what populates the SendTypeWrapper in
     // the transport catalog that dispatcher.Loan() will later look up.
-#define IBMW_LOAN_V2_SETUP_REGISTER(LBL, N, ALIAS)                              \
-    {                                                                           \
-        sender_##N##_ = core_.GetTransport().GetPublisher(std::string(kTopic)); \
-        if (!ibmw::transport::RegisterSendType<ALIAS>(sender_##N##_)) {         \
-            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,       \
-                   "PublisherModule: RegisterSendType<" LBL "> failed");        \
-            return false;                                                       \
-        }                                                                       \
+    bool registered = ForEachBenchPlainType([this](auto typeTag) {
+        using PlainT = typename decltype(typeTag)::type;
+        auto& sender = std::get<SenderSlot<PlainT>>(senders_).sender;
+        sender = core_.GetTransport().GetPublisher(std::string(kTopic));
+        if (!ibmw::transport::RegisterSendType<PlainT>(sender)) {
+            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
+                   "PublisherModule: RegisterSendType<{}> failed", PayloadSizeLabel(PlainT::kPayloadBytes));
+            return false;
+        }
+        return true;
+    });
+    if (!registered) {
+        return false;
     }
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_LOAN_V2_SETUP_REGISTER)
-#undef IBMW_LOAN_V2_SETUP_REGISTER
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "PublisherModule Setup OK: label={} payload_bytes={} ({}) hz={} "
@@ -103,17 +106,19 @@ bool PublisherModule::PreparePodTopics()
     // This populates pod_pub_map_ (keyed on topic + msg_type) so the hot
     // path LoanSample() lookup succeeds. This must run before Engine::Start(),
     // while the driver is still in Init state and PoshRuntime is available.
-#define IBMW_LOAN_V2_RUN_ENSUREPOD(LBL, N, ALIAS)                         \
-    {                                                                     \
-        const std::string msgType = MakeDdsMsgType<ALIAS>();              \
-        if (!driver_->EnsurePodTopic(kTopic, msgType, (N))) {             \
-            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, \
-                   "PublisherModule: EnsurePodTopic<" LBL "> failed");    \
-            return false;                                                 \
-        }                                                                 \
+    bool prepared = ForEachBenchPlainType([this](auto typeTag) {
+        using PlainT = typename decltype(typeTag)::type;
+        const std::string msgType = MakeDdsMsgType<PlainT>();
+        if (!driver_->EnsurePodTopic(kTopic, msgType, PlainT::kPayloadBytes)) {
+            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "PublisherModule: EnsurePodTopic<{}> failed",
+                   PayloadSizeLabel(PlainT::kPayloadBytes));
+            return false;
+        }
+        return true;
+    });
+    if (!prepared) {
+        return false;
     }
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_LOAN_V2_RUN_ENSUREPOD)
-#undef IBMW_LOAN_V2_RUN_ENSUREPOD
 
     pod_topics_prepared_ = true;
     return true;
@@ -152,35 +157,30 @@ void PublisherModule::PublishLoop()
     uint64_t loanFailed = 0;
     auto nextTick = clock::now();
 
-    // Pre-compute the msg_type string per size so the hot path does no
-    // allocation. Static so each is constructed exactly once, first call.
-#define IBMW_LOAN_V2_LOOP_STATIC_TYPE(LBL, N, ALIAS) static const std::string msg_type_##N = MakeDdsMsgType<ALIAS>();
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_LOAN_V2_LOOP_STATIC_TYPE)
-#undef IBMW_LOAN_V2_LOOP_STATIC_TYPE
-
     while (running_ && clock::now() < deadline) {
         // Static fan-out by payload_bytes -- identical shape to iox_send so
         // any latency delta is attributable solely to the publish-side path
         // (LoanedSample<T>::Borrow + Publish here vs. heap+Send there).
-#define IBMW_LOAN_V2_LOOP_DISPATCH(LBL, N, ALIAS)                                                \
-    if (opts_.payload_bytes == (N)) {                                                            \
-        auto sample = ibmw::transport::LoanedSample<ALIAS>::Borrow(sender_##N##_, msg_type_##N); \
-        if (!sample.is_valid()) {                                                                \
-            ++loanFailed;                                                                        \
-        } else {                                                                                 \
-            /* Direct write into the iceoryx SHM chunk via typed wrapper.    */                  \
-            /* Same fill helper iox_send uses on its heap object, so the     */                  \
-            /* wire bytes are byte-identical and the subscriber-side raw     */                  \
-            /* POD parse (reading BenchPlainHeader at offset 0) works as-is. */                  \
-            FillBenchPlainPayload(*sample, seq);                                                 \
-            ibmw::transport::LoanedSample<ALIAS>::Publish(sender_##N##_, std::move(sample));     \
-        }                                                                                        \
-    } else
-        IBMW_BENCH_PLAIN_FOR_EACH(IBMW_LOAN_V2_LOOP_DISPATCH)
-        {
+        auto publishOne = [this, seq, &loanFailed](auto typeTag) {
+            using PlainT = typename decltype(typeTag)::type;
+            // Built once per size, so the hot path does no allocation.
+            static const std::string msgType = MakeDdsMsgType<PlainT>();
+            auto& sender = std::get<SenderSlot<PlainT>>(senders_).sender;
+            auto sample = ibmw::transport::LoanedSample<PlainT>::Borrow(sender, msgType);
+            if (!sample.is_valid()) {
+                ++loanFailed;
+            } else {
+                // Direct write into the iceoryx SHM chunk via typed wrapper.
+                // Same fill helper iox_send uses on its heap object, so the
+                // wire bytes are byte-identical and the subscriber-side raw
+                // POD parse (reading BenchPlainHeader at offset 0) works as-is.
+                FillBenchPlainPayload(*sample, seq);
+                ibmw::transport::LoanedSample<PlainT>::Publish(sender, std::move(sample));
+            }
+        };
+        if (!DispatchByPayloadBytes(opts_.payload_bytes, publishOne)) {
             // Caught by Setup() validation; defensive only.
         }
-#undef IBMW_LOAN_V2_LOOP_DISPATCH
         ++seq;
 
         nextTick += periodNs;

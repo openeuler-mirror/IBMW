@@ -17,6 +17,7 @@
 
 #include <chrono>
 #include <iostream>
+#include <type_traits>
 
 #include "type_support/ros2/ros2_transport.h"
 
@@ -92,31 +93,35 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
 
-#define ON_MESSAGE(topic, type, fixture, bit)                                                        \
-    if (!ibmw::ros2::transport::OnMessage<type>(core_.GetTransport().GetSubscriber(topic),           \
-                                                [this](const std::shared_ptr<const type>& message) { \
-                                                    if (message && *message == fixture()) {          \
-                                                        mask_.fetch_or(1u << (bit));                 \
-                                                    }                                                \
-                                                })) {                                                \
-        return false;                                                                                \
+    // Sets mask bit `bit` once a message equal to the fixture arrives;
+    // stops at the first registration failure.
+    auto onMessage = [this](auto topic, auto typeTag, auto fixture, unsigned bit) {
+        using MsgT = typename decltype(typeTag)::type;
+        return ibmw::ros2::transport::OnMessage<MsgT>(core_.GetTransport().GetSubscriber(topic),
+                                                      [this, fixture, bit](const std::shared_ptr<const MsgT>& message) {
+                                                          if (message && *message == fixture()) {
+                                                              mask_.fetch_or(1u << bit);
+                                                          }
+                                                      });
+    };
+    bool registered =
+        onMessage(kImageTopic, std::type_identity<sensor_msgs::msg::Image>{}, &Image, 0) &&
+        onMessage(kCompressedImageTopic, std::type_identity<sensor_msgs::msg::CompressedImage>{}, &CompressedImage,
+                  1) &&
+        onMessage(kImuTopic, std::type_identity<sensor_msgs::msg::Imu>{}, &Imu, 2) &&
+        onMessage(kLaserScanTopic, std::type_identity<sensor_msgs::msg::LaserScan>{}, &LaserScan, 3) &&
+        onMessage(kPointCloudTopic, std::type_identity<sensor_msgs::msg::PointCloud2>{}, &PointCloud2, 4) &&
+        onMessage(kCameraInfoTopic, std::type_identity<sensor_msgs::msg::CameraInfo>{}, &CameraInfo, 5) &&
+        onMessage(kOdometryTopic, std::type_identity<nav_msgs::msg::Odometry>{}, &Odometry, 6) &&
+        onMessage(kPathTopic, std::type_identity<nav_msgs::msg::Path>{}, &Path, 7) &&
+        onMessage(kOccupancyGridTopic, std::type_identity<nav_msgs::msg::OccupancyGrid>{}, &OccupancyGrid, 8) &&
+        onMessage(kMapMetaDataTopic, std::type_identity<nav_msgs::msg::MapMetaData>{}, &MapMetaData, 9) &&
+        onMessage(kTfTopic, std::type_identity<tf2_msgs::msg::TFMessage>{}, &TFMessage, 10) &&
+        onMessage(kMarkerTopic, std::type_identity<visualization_msgs::msg::MarkerArray>{}, &MarkerArray, 11) &&
+        onMessage(kDiagnosticTopic, std::type_identity<diagnostic_msgs::msg::DiagnosticArray>{}, &DiagnosticArray, 12);
+    if (!registered) {
+        return false;
     }
-
-    ON_MESSAGE(kImageTopic, sensor_msgs::msg::Image, Image, 0)
-    ON_MESSAGE(kCompressedImageTopic, sensor_msgs::msg::CompressedImage, CompressedImage, 1)
-    ON_MESSAGE(kImuTopic, sensor_msgs::msg::Imu, Imu, 2)
-    ON_MESSAGE(kLaserScanTopic, sensor_msgs::msg::LaserScan, LaserScan, 3)
-    ON_MESSAGE(kPointCloudTopic, sensor_msgs::msg::PointCloud2, PointCloud2, 4)
-    ON_MESSAGE(kCameraInfoTopic, sensor_msgs::msg::CameraInfo, CameraInfo, 5)
-    ON_MESSAGE(kOdometryTopic, nav_msgs::msg::Odometry, Odometry, 6)
-    ON_MESSAGE(kPathTopic, nav_msgs::msg::Path, Path, 7)
-    ON_MESSAGE(kOccupancyGridTopic, nav_msgs::msg::OccupancyGrid, OccupancyGrid, 8)
-    ON_MESSAGE(kMapMetaDataTopic, nav_msgs::msg::MapMetaData, MapMetaData, 9)
-    ON_MESSAGE(kTfTopic, tf2_msgs::msg::TFMessage, TFMessage, 10)
-    ON_MESSAGE(kMarkerTopic, visualization_msgs::msg::MarkerArray, MarkerArray, 11)
-    ON_MESSAGE(kDiagnosticTopic, diagnostic_msgs::msg::DiagnosticArray, DiagnosticArray, 12)
-
-#undef ON_MESSAGE
 
     service_ = std::make_shared<SerializePoseGraphServiceImpl>(*this);
     return core_.GetService().RegisterService(service_.get());

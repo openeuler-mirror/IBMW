@@ -59,40 +59,44 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     // own iceoryx receive URL keyed on (topic, msg_type). ReceiverAccess<T>
     // is immobile, so each optional slot is emplaced directly from the
     // ReceiverRef rather than via the subscriber_for<T> factory.
-#define IBMW_SUB_SETUP_REGISTER(LBL, N, ALIAS)                                                                         \
-    {                                                                                                                  \
-        sub_##N##_.emplace(core_.GetTransport().GetSubscriber(topic));                                                 \
-        bool ok = sub_##N##_->OnMessage([this](const std::shared_ptr<const ALIAS>& msg) {                              \
-            uint64_t recvNs = ibmw::common::util::MonotonicNs();                                                       \
-            if (!msg) {                                                                                                \
-                std::lock_guard<std::mutex> lk(stats_mu_);                                                             \
-                accounting_->RecordInvalidPayload();                                                                   \
-                return;                                                                                                \
-            }                                                                                                          \
-            uint64_t sendNs = ExtractBenchPlainSendNs(*msg);                                                           \
-            uint32_t seq = ExtractBenchPlainSeq(*msg);                                                                 \
-            bool payloadValid =                                                                                        \
-                msg->header.payload_bytes == ALIAS::kPayloadBytes && msg->header.payload_bytes == opts_.payload_bytes; \
-            for (uint8_t byte : msg->filler) {                                                                         \
-                if (byte != kBenchPlainFillerMagic) {                                                                  \
-                    payloadValid = false;                                                                              \
-                    break;                                                                                             \
-                }                                                                                                      \
-            }                                                                                                          \
-            std::lock_guard<std::mutex> lk(stats_mu_);                                                                 \
-            const auto result = accounting_->Observe(seq, sendNs != 0 && recvNs >= sendNs, payloadValid);              \
-            if (result != SequenceResult::kAccepted)                                                                   \
-                return;                                                                                                \
-            stats_.Add(recvNs - sendNs);                                                                               \
-        });                                                                                                            \
-        if (!ok) {                                                                                                     \
-            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,                                              \
-                   "SubscriberModule: OnMessage<" LBL "> failed");                                                     \
-            return false;                                                                                              \
-        }                                                                                                              \
+    bool registered = ForEachBenchPlainType([this, &topic](auto typeTag) {
+        using PlainT = typename decltype(typeTag)::type;
+        auto& sub = std::get<ReceiverSlot<PlainT>>(subs_);
+        sub.emplace(core_.GetTransport().GetSubscriber(topic));
+        bool ok = sub->OnMessage([this](const std::shared_ptr<const PlainT>& msg) {
+            uint64_t recvNs = ibmw::common::util::MonotonicNs();
+            if (!msg) {
+                std::lock_guard<std::mutex> lk(stats_mu_);
+                accounting_->RecordInvalidPayload();
+                return;
+            }
+            uint64_t sendNs = ExtractBenchPlainSendNs(*msg);
+            uint32_t seq = ExtractBenchPlainSeq(*msg);
+            bool payloadValid =
+                msg->header.payload_bytes == PlainT::kPayloadBytes && msg->header.payload_bytes == opts_.payload_bytes;
+            for (uint8_t byte : msg->filler) {
+                if (byte != kBenchPlainFillerMagic) {
+                    payloadValid = false;
+                    break;
+                }
+            }
+            std::lock_guard<std::mutex> lk(stats_mu_);
+            const auto result = accounting_->Observe(seq, sendNs != 0 && recvNs >= sendNs, payloadValid);
+            if (result != SequenceResult::kAccepted) {
+                return;
+            }
+            stats_.Add(recvNs - sendNs);
+        });
+        if (!ok) {
+            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "SubscriberModule: OnMessage<{}> failed",
+                   PayloadSizeLabel(PlainT::kPayloadBytes));
+            return false;
+        }
+        return true;
+    });
+    if (!registered) {
+        return false;
     }
-    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_SUB_SETUP_REGISTER)
-#undef IBMW_SUB_SETUP_REGISTER
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "SubscriberModule Setup OK: label={} payload_bytes={} ({}) hz={} "
