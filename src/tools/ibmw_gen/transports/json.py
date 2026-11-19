@@ -638,7 +638,7 @@ def _gen_json_rpc_client_markerized_typesupport(
 
 namespace {ns} {{
 
-static constexpr const char* kServiceName = "{ns}.{service_name}";
+inline constexpr const char* kServiceName = "{ns}.{service_name}";
 
 }} // namespace {ns}
 

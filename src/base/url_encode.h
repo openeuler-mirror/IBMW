@@ -93,7 +93,8 @@ inline std::string UrlDecode(std::string_view str)
     std::string retStr;
     retStr.reserve(str.length());
 
-    for (size_t i = 0; i < str.length(); ++i) {
+    size_t i = 0;
+    while (i < str.length()) {
         if (str[i] == '+') {
             retStr += ' ';
         } else if (char decoded; str[i] == '%' && DecodePercentEscape(str, i, decoded)) {
@@ -102,6 +103,7 @@ inline std::string UrlDecode(std::string_view str)
         } else {
             retStr += str[i];
         }
+        ++i;
     }
 
     return retStr;
@@ -129,13 +131,15 @@ inline std::string HttpHeaderDecode(std::string_view str)
     std::string retStr;
     retStr.reserve(str.length());
 
-    for (size_t i = 0; i < str.length(); ++i) {
+    size_t i = 0;
+    while (i < str.length()) {
         if (char decoded; str[i] == '%' && DecodePercentEscape(str, i, decoded)) {
             retStr += decoded;
             i += PERCENT_ESCAPE_HEX_DIGITS;
         } else {
             retStr += str[i];
         }
+        ++i;
     }
     return retStr;
 }

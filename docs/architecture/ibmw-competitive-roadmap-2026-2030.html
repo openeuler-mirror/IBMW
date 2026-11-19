@@ -194,10 +194,10 @@
       const update = () => {
         const max = document.documentElement.scrollHeight - innerHeight;
         progress.style.width = `${max > 0 ? (scrollY / max) * 100 : 0}%`;
-        let current = sections[0]; sections.forEach(section => { if (section.getBoundingClientRect().top <= 120) current = section; });
+        let [current] = sections; sections.forEach(section => { if (section.getBoundingClientRect().top <= 120) current = section; });
         links.forEach(link => { const active = current && link.getAttribute('href') === `#${current.id}`; link.classList.toggle('active', active); active ? link.setAttribute('aria-current', 'true') : link.removeAttribute('aria-current'); });
       };
-      const observer = new IntersectionObserver(entries => entries.forEach(entry => { if (entry.isIntersecting) { entry.target.classList.add('visible'); observer.unobserve(entry.target); } }), { threshold: .08 });
+      const observer = new IntersectionObserver(entries => entries.forEach(entry => { if (entry.isIntersecting) { entry.target.classList.add('visible'); observer.unobserve(entry.target); } }), { threshold: 0.08 });
       document.querySelectorAll('.reveal').forEach(node => observer.observe(node)); addEventListener('scroll', update, { passive: true }); addEventListener('resize', update, { passive: true }); update();
     })();
   </script>

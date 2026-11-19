@@ -401,7 +401,7 @@ bool ReadStartTicks(uint64_t* output) noexcept
         return false;
     }
     std::array<char, PROC_STAT_BUFFER_SIZE> buffer{};
-    ssize_t count;
+    ssize_t count = -1;
     do {
         count = read(fd, buffer.data(), buffer.size() - 1);
     } while (count < 0 && errno == EINTR);

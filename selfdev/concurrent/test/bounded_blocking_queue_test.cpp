@@ -1470,7 +1470,7 @@ TEST(BoundedBlockingQueueTest, BurstsReachSleepingConsumers)
                     break;
                 default:
                     ok = Eventually([&got, &i] { return got.load() == i; });
-                    EXPECT_TRUE(ok) << "capacity " << capacity << ": " << i - got.load() << " items left queued";
+                    EXPECT_TRUE(ok) << "capacity " << capacity << ": " << (i - got.load()) << " items left queued";
                     std::this_thread::sleep_for(300us);
                     break;
             }
@@ -1531,7 +1531,7 @@ TEST(BoundedBlockingQueueTest, PopsThatSpunPassWakeupOn)
             }
         }
         const bool all = Eventually([&got] { return got.load() == kConsumers; }, 5s);
-        EXPECT_TRUE(all) << "trial " << trial << ": " << kConsumers - got.load() << " items left queued";
+        EXPECT_TRUE(all) << "trial " << trial << ": " << (kConsumers - got.load()) << " items left queued";
         q.Abort(); // releases the Pop calls that missed their wakeup
         for (auto& t : consumers) {
             t.join();
@@ -1750,7 +1750,7 @@ TEST(BoundedBlockingQueueTest, StarvedSpinnerDoesNotHoldBackItems)
     if (!setUp) {
         GTEST_SKIP() << "needs 4 CPUs, a pinned thread and SCHED_IDLE";
     }
-    EXPECT_TRUE(all) << kItems - got.load() << " items left queued";
+    EXPECT_TRUE(all) << (kItems - got.load()) << " items left queued";
 }
 
 // BQ-44: pushes wake sleepers although a starved consumer is counted as
@@ -1789,7 +1789,7 @@ TEST(BoundedBlockingQueueTest, QuietQueueWakesSleepersDespiteStarvedSpinner)
         if (!setUp) {
             GTEST_SKIP() << "needs 4 CPUs, a pinned thread and SCHED_IDLE";
         }
-        ASSERT_TRUE(all) << "trial " << trial << ": " << 2 - got.load() << " items left queued";
+        ASSERT_TRUE(all) << "trial " << trial << ": " << (2 - got.load()) << " items left queued";
     }
 }
 

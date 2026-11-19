@@ -109,33 +109,34 @@ bool PositiveUint64(const char* text, uint64_t* value)
 
 bool Parse(int argc, char** argv)
 {
-    for (int i = 1; i < argc; ++i) {
-        const std::string arg(argv[i]);
-        if (arg == "--help" || arg == "-h" || i + 1 >= argc) {
+    int i = 1;
+    while (i < argc) {
+        const std::string arg(argv[i++]);
+        if (arg == "--help" || arg == "-h" || i >= argc) {
             return false;
         }
         if (arg == "--role") {
-            g_options.role = argv[++i];
+            g_options.role = argv[i++];
         } else if (arg == "--config") {
-            g_options.config = argv[++i];
+            g_options.config = argv[i++];
         } else if (arg == "--topic") {
-            g_options.topic = argv[++i];
+            g_options.topic = argv[i++];
         } else if (arg == "--csv") {
-            g_options.csv = argv[++i];
+            g_options.csv = argv[i++];
         } else if (arg == "--status") {
-            g_options.status = argv[++i];
+            g_options.status = argv[i++];
         } else if (arg == "--jsonl") {
-            g_options.jsonl = argv[++i];
+            g_options.jsonl = argv[i++];
         } else if (arg == "--hz") {
-            if (!Uint(argv[++i], &g_options.hz)) {
+            if (!Uint(argv[i++], &g_options.hz)) {
                 return false;
             }
         } else if (arg == "--warmup-messages") {
-            if (!Uint(argv[++i], &g_options.warmup)) {
+            if (!Uint(argv[i++], &g_options.warmup)) {
                 return false;
             }
         } else if (arg == "--message-count") {
-            if (!Uint(argv[++i], &g_options.count)) {
+            if (!Uint(argv[i++], &g_options.count)) {
                 return false;
             }
         } else {

@@ -84,12 +84,13 @@ inline bool Uint(const char* s, uint32_t* v, bool allowZero = false)
 }
 inline bool Parse(int ac, char** av, Options& o, bool dds)
 {
-    for (int i = 1; i < ac; i++) {
-        std::string a = av[i];
-        if (a == "--help" || i + 1 >= ac) {
+    int i = 1;
+    while (i < ac) {
+        std::string a = av[i++];
+        if (a == "--help" || i >= ac) {
             return false;
         }
-        auto v = av[++i];
+        auto v = av[i++];
         if (a == "--role") {
             o.role = v;
         } else if (a == "--sink-id") {

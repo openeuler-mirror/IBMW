@@ -504,19 +504,20 @@ std::vector<int> ParseCpus(const std::string& list)
 
 int Main(int argc, char** argv)
 {
-    for (int i = 1; i < argc; ++i) {
-        const std::string a = argv[i];
-        if (i + 1 >= argc) {
+    int i = 1;
+    while (i < argc) {
+        const std::string a = argv[i++];
+        if (i >= argc) {
             // Best effort: a failed write to stderr is not reported further.
             static_cast<void>(std::fprintf(stderr, "usage: %s [--reps N] [--ms N] [--cpus a,b,c,...]\n", argv[0]));
             return 64;
         }
         if (a == "--reps") {
-            g_args.reps = std::stoi(argv[++i]);
+            g_args.reps = std::stoi(argv[i++]);
         } else if (a == "--ms") {
-            g_args.ms = std::stoi(argv[++i]);
+            g_args.ms = std::stoi(argv[i++]);
         } else if (a == "--cpus") {
-            g_args.cpus = ParseCpus(argv[++i]);
+            g_args.cpus = ParseCpus(argv[i++]);
         } else {
             // Best effort: a failed write to stderr is not reported further.
             static_cast<void>(std::fprintf(stderr, "unknown argument %s\n", a.c_str()));

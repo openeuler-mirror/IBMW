@@ -181,8 +181,9 @@ enum class ParseResult { kRun, kHelp, kError };
 
 ParseResult ParseOptions(int argc, char** argv, Options* options)
 {
-    for (int index = 1; index < argc; ++index) {
-        const std::string_view arg(argv[index]);
+    int index = 1;
+    while (index < argc) {
+        const std::string_view arg(argv[index++]);
         if (arg == "--help") {
             std::cout << "Usage: ibmw_publish_tap_benchmark [options]\n"
                       << "  --iterations N    measured sends per repeat (default 50000)\n"
@@ -192,7 +193,7 @@ ParseResult ParseOptions(int argc, char** argv, Options* options)
                       << "  --queue-depth N   bounded owned-copy slots (default 1024)\n";
             return ParseResult::kHelp;
         }
-        if (index + 1 >= argc) {
+        if (index >= argc) {
             std::cerr << "Missing value for " << arg << '\n';
             return ParseResult::kError;
         }
@@ -212,7 +213,7 @@ ParseResult ParseOptions(int argc, char** argv, Options* options)
         if (arg == "--queue-depth") {
             destination = &options->queue_depth;
         }
-        if (destination == nullptr || !ParseSize(argv[++index], destination)) {
+        if (destination == nullptr || !ParseSize(argv[index++], destination)) {
             std::cerr << "Invalid option or positive integer: " << arg << '\n';
             return ParseResult::kError;
         }

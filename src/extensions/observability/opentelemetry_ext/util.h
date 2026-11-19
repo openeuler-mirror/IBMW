@@ -19,10 +19,10 @@
 
 namespace ibmw::extensions::opentelemetry_extension {
 
-static constexpr std::string_view kCtxKeyPrefix = "ibmw_otp-";
+inline constexpr std::string_view kCtxKeyPrefix = "ibmw_otp-";
 
-static constexpr std::string_view kCtxKeyStartNewTrace = "ibmw_otp-start_new_trace";
-static constexpr std::string_view kCtxKeyTraceParent = "ibmw_otp-traceparent";
-static constexpr std::string_view kCtxKeyTraceState = "ibmw_otp-tracestate";
+inline constexpr std::string_view kCtxKeyStartNewTrace = "ibmw_otp-start_new_trace";
+inline constexpr std::string_view kCtxKeyTraceParent = "ibmw_otp-traceparent";
+inline constexpr std::string_view kCtxKeyTraceState = "ibmw_otp-tracestate";
 
 } // namespace ibmw::extensions::opentelemetry_extension

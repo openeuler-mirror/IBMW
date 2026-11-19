@@ -181,7 +181,7 @@ public:
             ss << "Unknown context, ";
         }
 
-        ss << "timeout: " << timeout_ns_ / NANOSECONDS_PER_MILLISECOND << "ms, meta: {";
+        ss << "timeout: " << (timeout_ns_ / NANOSECONDS_PER_MILLISECOND) << "ms, meta: {";
 
         bool firstMeta = true;
         for (const auto& [key, value] : meta_data_map_) {
@@ -405,7 +405,7 @@ public:
         }
 
         auto timeout = base_ptr_->ops->get_timeout_ns(base_ptr_->ctx);
-        ss << "timeout: " << timeout / NANOSECONDS_PER_MILLISECOND << "ms, meta: {";
+        ss << "timeout: " << (timeout / NANOSECONDS_PER_MILLISECOND) << "ms, meta: {";
 
         auto [strArray, len] = base_ptr_->ops->get_meta_key_vals(base_ptr_->ctx);
         for (size_t ii = 0; ii + 1 < len; ii += RPC_META_KEY_VALUE_STRIDE) {

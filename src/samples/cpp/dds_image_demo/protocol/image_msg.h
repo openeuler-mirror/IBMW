@@ -44,7 +44,7 @@ enum class ImageEncoding : uint32_t {
  * @brief Fixed-size image buffer size (1 MB).
  * Supports up to 640x480 RGB8 (921,600 bytes) or similar.
  */
-static constexpr size_t kImageBufferSize = 1048576;
+inline constexpr size_t kImageBufferSize = 1048576;
 
 /**
  * @brief Image message type for DDS zero-copy communication.

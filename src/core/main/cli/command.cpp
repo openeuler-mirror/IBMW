@@ -242,10 +242,11 @@ bool Command::ParseInvocation(const std::vector<std::string>& rawArgs, size_t ar
                               std::string& error) const
 {
     static_cast<void>(commandPath);
-    for (size_t index = argumentIndex; index < rawArgs.size(); ++index) {
-        const auto& token = rawArgs[index];
+    size_t cursor = argumentIndex;
+    while (cursor < rawArgs.size()) {
+        const auto& token = rawArgs[cursor++];
         if (token == "--") {
-            invocation.positional_args.insert(invocation.positional_args.end(), rawArgs.begin() + index + 1,
+            invocation.positional_args.insert(invocation.positional_args.end(), rawArgs.begin() + cursor,
                                               rawArgs.end());
             break;
         }
@@ -275,12 +276,12 @@ bool Command::ParseInvocation(const std::vector<std::string>& rawArgs, size_t ar
 
         std::string value(inlineValue);
         if (value.empty() && option->value_mode == OptionValueMode::kRequired) {
-            if (index + 1 >= rawArgs.size() || StartsWith(rawArgs[index + 1], "-")) {
+            if (cursor >= rawArgs.size() || StartsWith(rawArgs[cursor], "-")) {
                 error = "option '" + std::string(name) + "' requires a value";
                 PrintError(error);
                 return false;
             }
-            value = rawArgs[++index];
+            value = rawArgs[cursor++];
         }
         invocation.options[option->canonical_name].push_back(std::move(value));
     }

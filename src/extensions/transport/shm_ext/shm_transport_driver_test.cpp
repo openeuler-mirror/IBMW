@@ -66,8 +66,6 @@
 #error "IBMW_SHM_EXT_PEER_PATH must point at the ibmw_shm_ext_peer binary"
 #endif
 
-extern char** environ;
-
 namespace ibmw::extensions::shm_extension {
 namespace {
 

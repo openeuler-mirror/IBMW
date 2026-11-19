@@ -343,7 +343,7 @@ ssize_t ReceiveMessage(int sock, void* data, size_t cap, std::vector<UniqueFd>* 
     msg.msg_iovlen = 1;
     msg.msg_control = ctrl;
     msg.msg_controllen = sizeof(ctrl);
-    ssize_t n;
+    ssize_t n = -1;
     do {
         n = ::recvmsg(sock, &msg, MSG_DONTWAIT | MSG_CMSG_CLOEXEC);
     } while (n < 0 && errno == EINTR);

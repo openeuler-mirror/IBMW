@@ -30,8 +30,6 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-extern char** environ;
-
 namespace ibmw::discovery {
 namespace {
 using Clock = std::chrono::steady_clock;

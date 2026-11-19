@@ -352,26 +352,30 @@ double ParseDouble(std::string_view value, std::string_view option)
 RecordCliOptions ParseRecordOptions(int argc, const char* const* argv)
 {
     RecordCliOptions options;
-    for (int index = 2; index < argc; ++index) {
-        const std::string argument = argv[index];
-        if (options.discovery.ParseArgument(index, argc, argv)) {
+    int index = 2;
+    while (index < argc) {
+        int discoveryIndex = index;
+        const std::string argument = argv[index++];
+        if (options.discovery.ParseArgument(discoveryIndex, argc, argv)) {
+            // The discovery parser may consume a value after the option.
+            index = discoveryIndex + 1;
             continue;
         }
         if (argument == "-o" || argument == "--output") {
-            MW_ASSERT(index + 1 < argc, "{} requires a path.", argument);
-            options.output = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a path.", argument);
+            options.output = argv[index++];
         } else if (argument.starts_with("--output=")) {
             options.output = argument.substr(std::string("--output=").size());
         } else if (argument == "-a" || argument == "--all") {
             options.all = true;
         } else if (argument == "-e" || argument == "--regex") {
-            MW_ASSERT(index + 1 < argc, "{} requires a regular expression.", argument);
-            options.regex = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a regular expression.", argument);
+            options.regex = argv[index++];
         } else if (argument.starts_with("--regex=")) {
             options.regex = argument.substr(std::string("--regex=").size());
         } else if (argument == "-x" || argument == "--exclude") {
-            MW_ASSERT(index + 1 < argc, "{} requires a regular expression.", argument);
-            options.exclude_regex = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a regular expression.", argument);
+            options.exclude_regex = argv[index++];
         } else if (argument.starts_with("--exclude=")) {
             options.exclude_regex = argument.substr(std::string("--exclude=").size());
         } else if (argument == "--include-unpublished-topics") {
@@ -383,70 +387,70 @@ RecordCliOptions ParseRecordOptions(int argc, const char* const* argv)
         } else if (argument == "--no-discovery") {
             options.no_discovery = true;
         } else if (argument == "-p" || argument == "--polling-interval") {
-            MW_ASSERT(index + 1 < argc, "{} requires milliseconds.", argument);
-            options.polling_interval_ms = ParseUnsigned<uint32_t>(argv[++index], argument);
+            MW_ASSERT(index < argc, "{} requires milliseconds.", argument);
+            options.polling_interval_ms = ParseUnsigned<uint32_t>(argv[index++], argument);
         } else if (argument.starts_with("--polling-interval=")) {
             options.polling_interval_ms =
                 ParseUnsigned<uint32_t>(argument.substr(std::string("--polling-interval=").size()), argument);
         } else if (argument == "-s" || argument == "--storage") {
-            MW_ASSERT(index + 1 < argc, "{} requires a storage ID.", argument);
-            options.storage_id = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a storage ID.", argument);
+            options.storage_id = argv[index++];
         } else if (argument.starts_with("--storage=")) {
             options.storage_id = argument.substr(std::string("--storage=").size());
         } else if (argument == "-f" || argument == "--serialization-format") {
-            MW_ASSERT(index + 1 < argc, "{} requires a format.", argument);
-            options.serialization_format = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a format.", argument);
+            options.serialization_format = argv[index++];
         } else if (argument.starts_with("--serialization-format=")) {
             options.serialization_format = argument.substr(std::string("--serialization-format=").size());
         } else if (argument == "-b" || argument == "--max-bag-size") {
-            MW_ASSERT(index + 1 < argc, "{} requires bytes.", argument);
-            options.max_bag_size = ParseUnsigned<uint64_t>(argv[++index], argument);
+            MW_ASSERT(index < argc, "{} requires bytes.", argument);
+            options.max_bag_size = ParseUnsigned<uint64_t>(argv[index++], argument);
         } else if (argument.starts_with("--max-bag-size=")) {
             options.max_bag_size =
                 ParseUnsigned<uint64_t>(argument.substr(std::string("--max-bag-size=").size()), argument);
         } else if (argument == "-d" || argument == "--max-bag-duration") {
-            MW_ASSERT(index + 1 < argc, "{} requires seconds.", argument);
-            options.max_bag_duration_seconds = ParseDouble(argv[++index], argument);
+            MW_ASSERT(index < argc, "{} requires seconds.", argument);
+            options.max_bag_duration_seconds = ParseDouble(argv[index++], argument);
         } else if (argument.starts_with("--max-bag-duration=")) {
             options.max_bag_duration_seconds =
                 ParseDouble(argument.substr(std::string("--max-bag-duration=").size()), argument);
         } else if (argument == "--max-cache-size") {
-            MW_ASSERT(index + 1 < argc, "{} requires bytes.", argument);
-            options.max_cache_size = ParseSize(argv[++index], argument);
+            MW_ASSERT(index < argc, "{} requires bytes.", argument);
+            options.max_cache_size = ParseSize(argv[index++], argument);
         } else if (argument.starts_with("--max-cache-size=")) {
             options.max_cache_size = ParseSize(argument.substr(std::string("--max-cache-size=").size()), argument);
         } else if (argument == "--compression-mode") {
-            MW_ASSERT(index + 1 < argc, "{} requires a mode.", argument);
-            options.compression_mode = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a mode.", argument);
+            options.compression_mode = argv[index++];
         } else if (argument.starts_with("--compression-mode=")) {
             options.compression_mode = argument.substr(std::string("--compression-mode=").size());
         } else if (argument == "--compression-format") {
-            MW_ASSERT(index + 1 < argc, "{} requires a format.", argument);
-            options.compression_format = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a format.", argument);
+            options.compression_format = argv[index++];
         } else if (argument.starts_with("--compression-format=")) {
             options.compression_format = argument.substr(std::string("--compression-format=").size());
         } else if (argument == "--compression-queue-size") {
-            MW_ASSERT(index + 1 < argc, "{} requires a count.", argument);
-            options.compression_queue_size = ParseSize(argv[++index], argument);
+            MW_ASSERT(index < argc, "{} requires a count.", argument);
+            options.compression_queue_size = ParseSize(argv[index++], argument);
         } else if (argument.starts_with("--compression-queue-size=")) {
             options.compression_queue_size =
                 ParseSize(argument.substr(std::string("--compression-queue-size=").size()), argument);
         } else if (argument == "--compression-threads") {
-            MW_ASSERT(index + 1 < argc, "{} requires a count.", argument);
-            options.compression_threads = ParseSize(argv[++index], argument);
+            MW_ASSERT(index < argc, "{} requires a count.", argument);
+            options.compression_threads = ParseSize(argv[index++], argument);
         } else if (argument.starts_with("--compression-threads=")) {
             options.compression_threads =
                 ParseSize(argument.substr(std::string("--compression-threads=").size()), argument);
         } else if (argument == "--snapshot-mode") {
             options.snapshot_mode = true;
         } else if (argument == "--storage-preset-profile") {
-            MW_ASSERT(index + 1 < argc, "{} requires a profile.", argument);
-            options.storage_preset_profile = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a profile.", argument);
+            options.storage_preset_profile = argv[index++];
         } else if (argument.starts_with("--storage-preset-profile=")) {
             options.storage_preset_profile = argument.substr(std::string("--storage-preset-profile=").size());
         } else if (argument == "--storage-config-file") {
-            MW_ASSERT(index + 1 < argc, "{} requires a path.", argument);
-            options.storage_config_file = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a path.", argument);
+            options.storage_config_file = argv[index++];
         } else if (argument.starts_with("--storage-config-file=")) {
             options.storage_config_file = argument.substr(std::string("--storage-config-file=").size());
         } else if (argument == "--start-paused") {
@@ -454,8 +458,8 @@ RecordCliOptions ParseRecordOptions(int argc, const char* const* argv)
         } else if (argument == "--use-sim-time") {
             options.use_sim_time = true;
         } else if (argument == "--log-level") {
-            MW_ASSERT(index + 1 < argc, "{} requires a level.", argument);
-            options.log_level = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a level.", argument);
+            options.log_level = argv[index++];
         } else if (argument.starts_with("--log-level=")) {
             options.log_level = argument.substr(std::string("--log-level=").size());
         } else if (argument == "-h" || argument == "--help") {
@@ -502,11 +506,12 @@ RecordCliOptions ParseRecordOptions(int argc, const char* const* argv)
 InfoCliOptions ParseInfoOptions(int argc, const char* const* argv)
 {
     InfoCliOptions options;
-    for (int index = 2; index < argc; ++index) {
-        const std::string argument = argv[index];
+    int index = 2;
+    while (index < argc) {
+        const std::string argument = argv[index++];
         if (argument == "-s" || argument == "--storage") {
-            MW_ASSERT(index + 1 < argc, "{} requires a storage ID.", argument);
-            options.storage_id = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a storage ID.", argument);
+            options.storage_id = argv[index++];
         } else if (argument.starts_with("--storage=")) {
             options.storage_id = argument.substr(std::string("--storage=").size());
         } else if (argument == "-h" || argument == "--help") {
@@ -538,41 +543,42 @@ void ParseRemap(std::string_view value, PlayCliOptions& options)
 PlayCliOptions ParsePlayOptions(int argc, const char* const* argv)
 {
     PlayCliOptions options;
-    for (int index = 2; index < argc; ++index) {
-        const std::string argument = argv[index];
+    int index = 2;
+    while (index < argc) {
+        const std::string argument = argv[index++];
         if (argument == "-s" || argument == "--storage") {
-            MW_ASSERT(index + 1 < argc, "{} requires a storage ID.", argument);
-            options.storage_id = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a storage ID.", argument);
+            options.storage_id = argv[index++];
         } else if (argument.starts_with("--storage=")) {
             options.storage_id = argument.substr(std::string("--storage=").size());
         } else if (argument == "--read-ahead-queue-size") {
-            MW_ASSERT(index + 1 < argc, "{} requires a count.", argument);
-            options.read_ahead_queue_size = ParseSize(argv[++index], argument);
+            MW_ASSERT(index < argc, "{} requires a count.", argument);
+            options.read_ahead_queue_size = ParseSize(argv[index++], argument);
         } else if (argument.starts_with("--read-ahead-queue-size=")) {
             options.read_ahead_queue_size =
                 ParseSize(argument.substr(std::string("--read-ahead-queue-size=").size()), "--read-ahead-queue-size");
         } else if (argument == "-r" || argument == "--rate") {
-            MW_ASSERT(index + 1 < argc, "{} requires a factor.", argument);
-            options.rate = ParseDouble(argv[++index], argument);
+            MW_ASSERT(index < argc, "{} requires a factor.", argument);
+            options.rate = ParseDouble(argv[index++], argument);
         } else if (argument.starts_with("--rate=")) {
             options.rate = ParseDouble(argument.substr(std::string("--rate=").size()), "--rate");
         } else if (argument == "--topics") {
             MW_ASSERT(!options.bag_path.empty(), "Place the bag path before --topics.");
             const size_t previousSize = options.topics.size();
-            while (index + 1 < argc && argv[index + 1][0] != '-') {
-                options.topics.emplace_back(argv[++index]);
+            while (index < argc && argv[index][0] != '-') {
+                options.topics.emplace_back(argv[index++]);
             }
             MW_ASSERT(options.topics.size() != previousSize, "--topics requires at least one topic.");
         } else if (argument == "-l" || argument == "--loop") {
             options.loop = true;
         } else if (argument == "-m" || argument == "--remap") {
-            MW_ASSERT(index + 1 < argc, "{} requires from:=to.", argument);
-            ParseRemap(argv[++index], options);
+            MW_ASSERT(index < argc, "{} requires from:=to.", argument);
+            ParseRemap(argv[index++], options);
         } else if (argument.starts_with("--remap=")) {
             ParseRemap(argument.substr(std::string("--remap=").size()), options);
         } else if (argument == "-d" || argument == "--delay") {
-            MW_ASSERT(index + 1 < argc, "{} requires seconds.", argument);
-            options.delay_seconds = ParseDouble(argv[++index], argument);
+            MW_ASSERT(index < argc, "{} requires seconds.", argument);
+            options.delay_seconds = ParseDouble(argv[index++], argument);
         } else if (argument.starts_with("--delay=")) {
             options.delay_seconds = ParseDouble(argument.substr(std::string("--delay=").size()), "--delay");
         } else if (argument == "--disable-keyboard-controls") {
@@ -580,30 +586,30 @@ PlayCliOptions ParsePlayOptions(int argc, const char* const* argv)
         } else if (argument == "-p" || argument == "--start-paused") {
             options.start_paused = true;
         } else if (argument == "--start-offset") {
-            MW_ASSERT(index + 1 < argc, "{} requires seconds.", argument);
-            options.start_offset_seconds = ParseDouble(argv[++index], argument);
+            MW_ASSERT(index < argc, "{} requires seconds.", argument);
+            options.start_offset_seconds = ParseDouble(argv[index++], argument);
         } else if (argument.starts_with("--start-offset=")) {
             options.start_offset_seconds =
                 ParseDouble(argument.substr(std::string("--start-offset=").size()), "--start-offset");
         } else if (argument == "--config-file") {
-            MW_ASSERT(index + 1 < argc, "{} requires a path.", argument);
-            options.config_file = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a path.", argument);
+            options.config_file = argv[index++];
         } else if (argument.starts_with("--config-file=")) {
             options.config_file = argument.substr(std::string("--config-file=").size());
         } else if (argument == "--storage-config-file") {
-            MW_ASSERT(index + 1 < argc, "{} requires a path.", argument);
-            options.storage_config_file = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a path.", argument);
+            options.storage_config_file = argv[index++];
         } else if (argument.starts_with("--storage-config-file=")) {
             options.storage_config_file = argument.substr(std::string("--storage-config-file=").size());
         } else if (argument == "--wait-for-all-acked") {
-            MW_ASSERT(index + 1 < argc, "{} requires seconds.", argument);
-            options.wait_for_all_acked_seconds = ParseDouble(argv[++index], argument);
+            MW_ASSERT(index < argc, "{} requires seconds.", argument);
+            options.wait_for_all_acked_seconds = ParseDouble(argv[index++], argument);
         } else if (argument.starts_with("--wait-for-all-acked=")) {
             options.wait_for_all_acked_seconds =
                 ParseDouble(argument.substr(std::string("--wait-for-all-acked=").size()), "--wait-for-all-acked");
         } else if (argument == "--log-level") {
-            MW_ASSERT(index + 1 < argc, "{} requires a level.", argument);
-            options.log_level = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a level.", argument);
+            options.log_level = argv[index++];
         } else if (argument.starts_with("--log-level=")) {
             options.log_level = argument.substr(std::string("--log-level=").size());
         } else if (argument == "-h" || argument == "--help") {
@@ -635,89 +641,90 @@ PlayCliOptions ParsePlayOptions(int argc, const char* const* argv)
 ConvertCliOptions ParseConvertOptions(int argc, const char* const* argv)
 {
     ConvertCliOptions options;
-    for (int index = 2; index < argc; ++index) {
-        const std::string argument = argv[index];
+    int index = 2;
+    while (index < argc) {
+        const std::string argument = argv[index++];
         if (argument == "-i" || argument == "--input") {
-            MW_ASSERT(index + 1 < argc, "{} requires a bag path.", argument);
+            MW_ASSERT(index < argc, "{} requires a bag path.", argument);
             MW_ASSERT(options.input.empty(), "bag convert accepts one input bag.");
-            options.input = argv[++index];
+            options.input = argv[index++];
         } else if (argument.starts_with("--input=")) {
             MW_ASSERT(options.input.empty(), "bag convert accepts one input bag.");
             options.input = argument.substr(std::string("--input=").size());
         } else if (argument == "-o" || argument == "--output") {
-            MW_ASSERT(index + 1 < argc, "{} requires a bag path.", argument);
+            MW_ASSERT(index < argc, "{} requires a bag path.", argument);
             MW_ASSERT(options.output.empty(), "bag convert accepts one output bag.");
-            options.output = argv[++index];
+            options.output = argv[index++];
         } else if (argument.starts_with("--output=")) {
             MW_ASSERT(options.output.empty(), "bag convert accepts one output bag.");
             options.output = argument.substr(std::string("--output=").size());
         } else if (argument == "--input-format") {
-            MW_ASSERT(index + 1 < argc, "{} requires a format.", argument);
-            options.input_format = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a format.", argument);
+            options.input_format = argv[index++];
         } else if (argument.starts_with("--input-format=")) {
             options.input_format = argument.substr(std::string("--input-format=").size());
         } else if (argument == "--output-format") {
-            MW_ASSERT(index + 1 < argc, "{} requires a format.", argument);
-            options.output_format = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a format.", argument);
+            options.output_format = argv[index++];
         } else if (argument.starts_with("--output-format=")) {
             options.output_format = argument.substr(std::string("--output-format=").size());
         } else if (argument == "-s" || argument == "--storage") {
-            MW_ASSERT(index + 1 < argc, "{} requires a storage ID.", argument);
-            options.storage_id = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a storage ID.", argument);
+            options.storage_id = argv[index++];
         } else if (argument.starts_with("--storage=")) {
             options.storage_id = argument.substr(std::string("--storage=").size());
         } else if (argument == "--input-storage") {
-            MW_ASSERT(index + 1 < argc, "{} requires a storage ID.", argument);
-            options.input_storage_id = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a storage ID.", argument);
+            options.input_storage_id = argv[index++];
         } else if (argument.starts_with("--input-storage=")) {
             options.input_storage_id = argument.substr(std::string("--input-storage=").size());
         } else if (argument == "-b" || argument == "--max-bag-size") {
-            MW_ASSERT(index + 1 < argc, "{} requires bytes.", argument);
-            options.max_bag_size = ParseUnsigned<uint64_t>(argv[++index], argument);
+            MW_ASSERT(index < argc, "{} requires bytes.", argument);
+            options.max_bag_size = ParseUnsigned<uint64_t>(argv[index++], argument);
         } else if (argument.starts_with("--max-bag-size=")) {
             options.max_bag_size =
                 ParseUnsigned<uint64_t>(argument.substr(std::string("--max-bag-size=").size()), argument);
         } else if (argument == "-d" || argument == "--max-bag-duration") {
-            MW_ASSERT(index + 1 < argc, "{} requires seconds.", argument);
-            options.max_bag_duration_seconds = ParseDouble(argv[++index], argument);
+            MW_ASSERT(index < argc, "{} requires seconds.", argument);
+            options.max_bag_duration_seconds = ParseDouble(argv[index++], argument);
         } else if (argument.starts_with("--max-bag-duration=")) {
             options.max_bag_duration_seconds =
                 ParseDouble(argument.substr(std::string("--max-bag-duration=").size()), "--max-bag-duration");
         } else if (argument == "--compression-mode") {
-            MW_ASSERT(index + 1 < argc, "{} requires a mode.", argument);
-            options.compression_mode = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a mode.", argument);
+            options.compression_mode = argv[index++];
         } else if (argument.starts_with("--compression-mode=")) {
             options.compression_mode = argument.substr(std::string("--compression-mode=").size());
         } else if (argument == "--compression-format") {
-            MW_ASSERT(index + 1 < argc, "{} requires a format.", argument);
-            options.compression_format = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a format.", argument);
+            options.compression_format = argv[index++];
         } else if (argument.starts_with("--compression-format=")) {
             options.compression_format = argument.substr(std::string("--compression-format=").size());
         } else if (argument == "--compression-queue-size") {
-            MW_ASSERT(index + 1 < argc, "{} requires a count.", argument);
-            options.compression_queue_size = ParseSize(argv[++index], argument);
+            MW_ASSERT(index < argc, "{} requires a count.", argument);
+            options.compression_queue_size = ParseSize(argv[index++], argument);
         } else if (argument.starts_with("--compression-queue-size=")) {
             options.compression_queue_size =
                 ParseSize(argument.substr(std::string("--compression-queue-size=").size()), "--compression-queue-size");
         } else if (argument == "--compression-threads") {
-            MW_ASSERT(index + 1 < argc, "{} requires a count.", argument);
-            options.compression_threads = ParseSize(argv[++index], argument);
+            MW_ASSERT(index < argc, "{} requires a count.", argument);
+            options.compression_threads = ParseSize(argv[index++], argument);
         } else if (argument.starts_with("--compression-threads=")) {
             options.compression_threads =
                 ParseSize(argument.substr(std::string("--compression-threads=").size()), "--compression-threads");
         } else if (argument == "--storage-preset-profile") {
-            MW_ASSERT(index + 1 < argc, "{} requires a profile.", argument);
-            options.storage_preset_profile = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a profile.", argument);
+            options.storage_preset_profile = argv[index++];
         } else if (argument.starts_with("--storage-preset-profile=")) {
             options.storage_preset_profile = argument.substr(std::string("--storage-preset-profile=").size());
         } else if (argument == "--input-storage-config-file") {
-            MW_ASSERT(index + 1 < argc, "{} requires a path.", argument);
-            options.input_storage_config_file = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a path.", argument);
+            options.input_storage_config_file = argv[index++];
         } else if (argument.starts_with("--input-storage-config-file=")) {
             options.input_storage_config_file = argument.substr(std::string("--input-storage-config-file=").size());
         } else if (argument == "--storage-config-file") {
-            MW_ASSERT(index + 1 < argc, "{} requires a path.", argument);
-            options.storage_config_file = argv[++index];
+            MW_ASSERT(index < argc, "{} requires a path.", argument);
+            options.storage_config_file = argv[index++];
         } else if (argument.starts_with("--storage-config-file=")) {
             options.storage_config_file = argument.substr(std::string("--storage-config-file=").size());
         } else if (argument == "-h" || argument == "--help") {

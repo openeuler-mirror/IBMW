@@ -45,8 +45,6 @@
 #include "shm_ext/shm_transport_driver.h"
 #include "yaml-cpp/yaml.h"
 
-extern char** environ;
-
 namespace ibmw::extensions::shm_extension {
 namespace {
 

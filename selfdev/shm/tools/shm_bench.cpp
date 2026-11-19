@@ -318,18 +318,19 @@ int main(int argc, char** argv)
     int iterations = 10000;
     std::vector<uint32_t> sizes = {64, 1024, 4096, 65536, 1u << 20, 4u << 20};
     double tputSeconds = 2.0;
-    for (int i = 1; i < argc; ++i) {
-        std::string a = argv[i];
-        if (a == "--iterations" && i + 1 < argc) {
-            iterations = std::atoi(argv[++i]);
+    int i = 1;
+    while (i < argc) {
+        std::string a = argv[i++];
+        if (a == "--iterations" && i < argc) {
+            iterations = std::atoi(argv[i++]);
         }
         if (a == "--quick") {
             iterations = 2000;
             tputSeconds = 0.5;
         }
-        if (a == "--sizes" && i + 1 < argc) {
+        if (a == "--sizes" && i < argc) {
             sizes.clear();
-            std::string s = argv[++i];
+            std::string s = argv[i++];
             for (size_t p = 0; p < s.size();) {
                 size_t q = s.find(',', p);
                 sizes.push_back(static_cast<uint32_t>(std::strtoul(s.substr(p, q - p).c_str(), nullptr, 10)));

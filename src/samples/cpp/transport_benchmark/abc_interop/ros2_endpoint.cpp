@@ -90,36 +90,37 @@ bool PositiveUint64(const char* text, uint64_t* value)
 
 bool Parse(int argc, char** argv, Options* o)
 {
-    for (int i = 1; i < argc; ++i) {
-        const std::string a(argv[i]);
+    int i = 1;
+    while (i < argc) {
+        const std::string a(argv[i++]);
         if (a == "--help" || a == "-h") {
             return false;
         }
-        if (i + 1 >= argc) {
+        if (i >= argc) {
             return false;
         }
         if (a == "--topic") {
-            o->topic = argv[++i];
+            o->topic = argv[i++];
         } else if (a == "--hz") {
-            if (!Uint(argv[++i], &o->hz)) {
+            if (!Uint(argv[i++], &o->hz)) {
                 return false;
             }
         } else if (a == "--warmup-messages") {
-            if (!Uint(argv[++i], &o->warmup)) {
+            if (!Uint(argv[i++], &o->warmup)) {
                 return false;
             }
         } else if (a == "--message-count") {
-            if (!Uint(argv[++i], &o->count)) {
+            if (!Uint(argv[i++], &o->count)) {
                 return false;
             }
         } else if (a == "--csv") {
-            o->csv = argv[++i];
+            o->csv = argv[i++];
         } else if (a == "--status") {
-            o->status = argv[++i];
+            o->status = argv[i++];
         } else if (a == "--jsonl") {
-            o->jsonl = argv[++i];
+            o->jsonl = argv[i++];
         } else if (a == "--role") {
-            o->role = argv[++i];
+            o->role = argv[i++];
         } else {
             return false;
         }

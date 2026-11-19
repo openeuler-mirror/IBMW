@@ -114,7 +114,7 @@ std::optional<RollbackHandshake> ParseRollbackHandshake()
 void CompleteRollbackHandshake(const RollbackHandshake& handshake)
 {
     const char ready = 'R';
-    ssize_t written;
+    ssize_t written = -1;
     do {
         written = write(handshake.ready_fd, &ready, 1);
     } while (written < 0 && errno == EINTR);
@@ -123,7 +123,7 @@ void CompleteRollbackHandshake(const RollbackHandshake& handshake)
     }
 
     pollfd descriptor{handshake.release_fd, POLLIN, 0};
-    int polled;
+    int polled = -1;
     do {
         constexpr int rollbackReleaseWaitMs = 30000;
         polled = poll(&descriptor, 1, rollbackReleaseWaitMs);
@@ -132,7 +132,7 @@ void CompleteRollbackHandshake(const RollbackHandshake& handshake)
         throw std::runtime_error("rollback release handshake timed out or failed");
     }
     char release = 0;
-    ssize_t received;
+    ssize_t received = -1;
     do {
         received = read(handshake.release_fd, &release, 1);
     } while (received < 0 && errno == EINTR);
@@ -299,7 +299,7 @@ void CaptureV2ReadyRelease(const CaptureV2Handshake& handshake)
         throw std::runtime_error("v2 ready write failed");
     }
     pollfd descriptor{handshake.control_fd, POLLIN, 0};
-    int result;
+    int result = -1;
     do {
         result = poll(&descriptor, 1, kCaptureReleaseWaitMs);
     } while (result < 0 && errno == EINTR);
@@ -319,7 +319,7 @@ bool CaptureV2Complete(const CaptureV2Handshake& handshake)
         return false;
     }
     pollfd descriptor{handshake.control_fd, POLLIN | POLLHUP, 0};
-    int result;
+    int result = -1;
     do {
         result = poll(&descriptor, 1, kCaptureReleaseWaitMs);
     } while (result < 0 && errno == EINTR);

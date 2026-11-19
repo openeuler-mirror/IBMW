@@ -191,15 +191,15 @@ std::optional<Options> ParseArgs(int argc, char* argv[])
         }
         return true;
     };
-    for (int i = 1; i < argc; ++i) {
-        const std::string arg = argv[i];
+    int i = 1;
+    while (i < argc) {
+        const std::string arg = argv[i++];
         auto requireValue = [&i, &argc, &argv](const char* flag) -> const char* {
-            if (i + 1 >= argc) {
+            if (i >= argc) {
                 std::cerr << "[FAIL] Missing value for " << flag << std::endl;
                 return nullptr;
             }
-            ++i;
-            return argv[i];
+            return argv[i++];
         };
 
         if (arg == "--mode") {

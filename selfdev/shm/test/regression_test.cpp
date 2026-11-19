@@ -799,13 +799,15 @@ TEST(ShmRegressionTest, EvictionRaceIsNotCorruption)
     std::vector<std::thread> producers;
     for (int t = 0; t < kThreads; ++t) {
         producers.emplace_back([&pub] {
-            for (int i = 0; i < kPerThread; ++i) {
+            int i = 0;
+            while (i < kPerThread) {
                 auto l = pub.Loan(64);
                 if (!l) {
-                    --i;
+                    // No free slot yet: retry the same message.
                     continue;
                 }
                 pub.Publish(*l);
+                ++i;
             }
         });
     }

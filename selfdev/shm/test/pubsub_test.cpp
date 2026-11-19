@@ -480,16 +480,18 @@ TEST(ShmPubSubTest, ConcurrentThreads)
     std::atomic<uint64_t> published{0};
     for (int t = 0; t < kThreads; ++t) {
         producers.emplace_back([&pub, &published, t] {
-            for (int i = 0; i < kPerThread; ++i) {
+            int i = 0;
+            while (i < kPerThread) {
                 auto l = pub.Loan(96);
                 if (!l) {
+                    // No free slot yet: retry the same message.
                     std::this_thread::yield();
-                    --i;
                     continue;
                 }
                 FillPattern(*l, 96, static_cast<uint64_t>(t) * kPerThread + i);
                 pub.Publish(*l);
                 published.fetch_add(1);
+                ++i;
             }
         });
     }

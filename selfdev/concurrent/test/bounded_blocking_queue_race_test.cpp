@@ -218,7 +218,7 @@ protected:
         scripted = Eventually([&got] { return got.load() >= 1; }, 1s) && scripted;
         Release(kTimed, bbq_race::kTaken);
         const bool all = Eventually([&got] { return got.load() == 3; }, 1s);
-        EXPECT_TRUE(all) << 3 - got.load() << " items left queued" << (scripted ? "" : " (not as scripted)");
+        EXPECT_TRUE(all) << (3 - got.load()) << " items left queued" << (scripted ? "" : " (not as scripted)");
         ReleaseAll();
         q.Abort(); // releases the Pop calls that missed their wakeup
         for (auto& t : consumers) {
@@ -338,7 +338,7 @@ protected:
                    Hits(kTimed, bbq_race::kSignal) == timedSignals && got.load() == 1;
         Release(kFirst, bbq_race::kTaken);
         const bool all = Eventually([&got] { return got.load() == 3; }, 1s);
-        EXPECT_TRUE(all) << 3 - got.load() << " items left queued" << (scripted ? "" : " (not as scripted)");
+        EXPECT_TRUE(all) << (3 - got.load()) << " items left queued" << (scripted ? "" : " (not as scripted)");
         Finish(q, consumers);
         return scripted;
     }
@@ -430,7 +430,7 @@ protected:
         const bool signalled = bbq_race::parks[kPusher][bbq_race::kSignal].arrived;
         ReleaseAll();
         const bool all = Eventually([&got] { return got.load() == 3; }, 1s);
-        EXPECT_TRUE(all) << 3 - got.load() << " items left queued";
+        EXPECT_TRUE(all) << (3 - got.load()) << " items left queued";
         if (skip && returned) {
             EXPECT_TRUE(signalled) << "the push left item 2 to kTimed's kBackstop";
         }
@@ -459,7 +459,7 @@ protected:
                 }
             }
             const bool all = Eventually([&got] { return got.load() == kConsumers; }, 2s);
-            EXPECT_TRUE(all) << "trial " << trial << ": " << kConsumers - got.load() << " items left queued";
+            EXPECT_TRUE(all) << "trial " << trial << ": " << (kConsumers - got.load()) << " items left queued";
             q.Abort();
             for (auto& t : consumers) {
                 t.join();

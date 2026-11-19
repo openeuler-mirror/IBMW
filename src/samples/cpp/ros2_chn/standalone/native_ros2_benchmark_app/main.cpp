@@ -106,14 +106,15 @@ bool ParseUint(const std::string& value, uint32_t* out)
 
 bool ParseArgs(int argc, char** argv, Options* options)
 {
-    for (int ii = 1; ii < argc; ++ii) {
-        std::string arg = argv[ii];
+    int ii = 1;
+    while (ii < argc) {
+        std::string arg = argv[ii++];
         auto requireValue = [&ii, &argc, &argv](const char* name) -> const char* {
-            if (ii + 1 >= argc) {
+            if (ii >= argc) {
                 std::cerr << "Missing value for " << name << "\n";
                 return nullptr;
             }
-            return argv[++ii];
+            return argv[ii++];
         };
 
         if (arg == "--role") {

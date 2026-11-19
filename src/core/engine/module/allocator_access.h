@@ -42,7 +42,8 @@ private:
         }
 
         struct Buf {
-            Buf() : buf(malloc(kMinThreadLocalBufSize)), size(kMinThreadLocalBufSize) {}
+            // A failed allocation leaves size 0, so the next call tries again.
+            Buf() : buf(malloc(kMinThreadLocalBufSize)), size(buf != nullptr ? kMinThreadLocalBufSize : 0) {}
             ~Buf()
             {
                 if (buf != nullptr) {
@@ -55,7 +56,7 @@ private:
 
         thread_local Buf threadLocalBuf;
 
-        if (threadLocalBuf.size >= bufSize) {
+        if (threadLocalBuf.buf != nullptr && threadLocalBuf.size >= bufSize) {
             return threadLocalBuf.buf;
         }
 
@@ -63,12 +64,14 @@ private:
             free(threadLocalBuf.buf);
         }
 
-        while (threadLocalBuf.size < bufSize) {
-            threadLocalBuf.size <<= 1;
+        size_t newSize = kMinThreadLocalBufSize;
+        while (newSize < bufSize) {
+            newSize <<= 1;
         }
 
-        threadLocalBuf.buf = malloc(threadLocalBuf.size);
-
+        threadLocalBuf.buf = malloc(newSize);
+        // On failure the caller gets nullptr and the next call tries again.
+        threadLocalBuf.size = threadLocalBuf.buf != nullptr ? newSize : 0;
         return threadLocalBuf.buf;
     }
 

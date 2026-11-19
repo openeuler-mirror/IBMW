@@ -431,16 +431,17 @@ bool Parse(int argc, char** argv, Request* r, std::string* why)
     std::set<std::string> seen;
     bool command = false;
     std::string declaredProtocol;
-    for (int i = 1; i < argc; ++i) {
-        const std::string option = argv[i];
+    int optionIndex = 1;
+    while (optionIndex < argc) {
+        const std::string option = argv[optionIndex++];
         if (option == "--") {
             break;
         }
-        if (option == "--protocol" && i + 1 < argc) {
-            declaredProtocol = argv[i + 1];
+        if (option == "--protocol" && optionIndex < argc) {
+            declaredProtocol = argv[optionIndex];
         }
         if (option == "--env" || option.rfind("--", 0) == 0) {
-            ++i;
+            ++optionIndex; // skip the option value
         }
     }
     const std::set<std::string> v2OnlyOptions = {"--role",
@@ -455,8 +456,9 @@ bool Parse(int argc, char** argv, Request* r, std::string* why)
                                                  "--trust-registration-id",
                                                  "--trust-registration-sha256"};
     size_t bytes = 0;
-    for (int i = 1; i < argc; ++i) {
-        std::string a = argv[i];
+    int i = 1;
+    while (i < argc) {
+        std::string a = argv[i++];
         if (!Ascii(a, MAX_CONTRACT_STRING_CHARS)) {
             *why = "invalid_contract_string";
             return false;
@@ -475,14 +477,14 @@ bool Parse(int argc, char** argv, Request* r, std::string* why)
             continue;
         }
         if (a == "--env") {
-            if (++i == argc || !Ascii(argv[i], MAX_CONTRACT_STRING_CHARS)) {
+            if (i == argc || !Ascii(argv[i], MAX_CONTRACT_STRING_CHARS)) {
                 *why = "missing_env_name";
                 return false;
             }
-            r->env.push_back(argv[i]);
+            r->env.push_back(argv[i++]);
             continue;
         }
-        if (a.rfind("--", 0) != 0 || ++i == argc) {
+        if (a.rfind("--", 0) != 0 || i == argc) {
             *why = "invalid_arguments";
             return false;
         }
@@ -490,7 +492,7 @@ bool Parse(int argc, char** argv, Request* r, std::string* why)
             *why = "duplicate_option";
             return false;
         }
-        std::string v = argv[i];
+        std::string v = argv[i++];
         if (v2OnlyOptions.count(a) != 0 && declaredProtocol != "v2") {
             *why = "unknown_option";
             return false;
@@ -764,7 +766,7 @@ bool ReceiveAuthenticatedMarker(int fd, char expected, pid_t pid, uint64_t ticks
     message.msg_iovlen = 1;
     message.msg_control = control.data();
     message.msg_controllen = control.size();
-    ssize_t count;
+    ssize_t count = -1;
     do {
         count = recvmsg(fd, &message, 0);
     } while (count < 0 && errno == EINTR);
@@ -1094,7 +1096,7 @@ bool ReceiveDrainedSeqpacketClosure(int fd, short revents)
         message.msg_iovlen = 1;
         message.msg_control = control.data();
         message.msg_controllen = control.size();
-        ssize_t count;
+        ssize_t count = -1;
         do {
             count = recvmsg(fd, &message, MSG_DONTWAIT);
         } while (count < 0 && errno == EINTR);
@@ -1112,7 +1114,7 @@ bool ReceiveDrainedSeqpacketClosure(int fd, short revents)
     }
 
     pollfd drained{fd, static_cast<short>(POLLIN | PeerShutdownEvents()), 0};
-    int polled;
+    int polled = -1;
     do {
         polled = poll(&drained, 1, 0);
     } while (polled < 0 && errno == EINTR);
@@ -1456,7 +1458,7 @@ bool TarFile(int out, int dfd, const File& file, Deadline deadline)
         copied += size_t(n);
     }
     char extra;
-    ssize_t extraCount;
+    ssize_t extraCount = -1;
     do {
         extraCount = read(in, &extra, 1);
     } while (extraCount < 0 && errno == EINTR);
@@ -1869,8 +1871,7 @@ int main(int argc, char** argv)
             const auto completionDeadline =
                 std::min(deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds(r.completion_timeout));
             while (std::chrono::steady_clock::now() < completionDeadline && !completionObserved) {
-                int completionPolled;
-                completionPolled = PollUntil(&completionDescriptor, completionDeadline);
+                int completionPolled = PollUntil(&completionDescriptor, completionDeadline);
                 if (completionPolled < 0) {
                     Reason(&reasons, "completion_poll_failed");
                     break;
@@ -1915,8 +1916,7 @@ int main(int argc, char** argv)
             const auto eofDeadline =
                 std::min(deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds(r.completion_timeout));
             while (std::chrono::steady_clock::now() < eofDeadline && !completionEof) {
-                int eofPolled;
-                eofPolled = PollUntil(&eofDescriptor, eofDeadline);
+                int eofPolled = PollUntil(&eofDescriptor, eofDeadline);
                 if (eofPolled < 0) {
                     Reason(&reasons, "completion_poll_failed");
                     break;
