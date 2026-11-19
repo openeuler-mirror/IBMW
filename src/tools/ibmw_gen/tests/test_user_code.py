@@ -30,6 +30,7 @@ REPO = ROOT.parents[2]
 IBMW_GEN = ROOT / "ibmw_gen.py"
 SAMPLES = REPO / "src" / "samples" / "cpp"
 TEMPLATES = REPO / "skills" / "migration" / "templates"
+sys.path.insert(0, str(ROOT))
 
 
 # Default comment the generator writes into an empty user-code region.
@@ -215,7 +216,6 @@ class UserCodeRegionTest(unittest.TestCase):
                       "        // Fill in the msg fields here.\n"
                       "        msg_count_++;\n"
                       "        // IBMW: user code end (publish_body)\n", text)
-
 
     def test_old_placeholder_text_is_still_recognised(self):
         from generators.user_code import apply_user_code
