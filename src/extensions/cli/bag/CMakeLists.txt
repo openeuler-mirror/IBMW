@@ -16,6 +16,7 @@
 # instances; the recording runtime extension remains a separate DSO.
 add_library(ibmw_bag_cli_provider SHARED
             ${CMAKE_CURRENT_SOURCE_DIR}/bag_command.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/bag_options.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/bag_cli_provider.cpp)
 add_library(ibmw::extensions::bag_cli_provider ALIAS ibmw_bag_cli_provider)
 target_include_directories(

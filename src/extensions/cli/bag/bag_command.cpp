@@ -49,6 +49,7 @@
 #include <termios.h>
 #include <unistd.h>
 
+#include "bag_options.h"
 #include "base/exception.h"
 #include "engine/engine.h"
 #include "engine/transport/serialized_transport_driver.h"
@@ -74,6 +75,15 @@
 
 namespace ibmw::extensions::record_playback_extension {
 
+using bag_cli::ConvertCliOptions;
+using bag_cli::InfoCliOptions;
+using bag_cli::ParseConvertOptions;
+using bag_cli::ParseInfoOptions;
+using bag_cli::ParsePlayOptions;
+using bag_cli::ParseRecordOptions;
+using bag_cli::PlayCliOptions;
+using bag_cli::PrintBagUsage;
+using bag_cli::RecordCliOptions;
 using ibmw::runtime::core::runtime_graph::TopicAdvertisement;
 using ibmw::runtime::core::topic_io::RuntimeTapSource;
 using ibmw::runtime::core::topic_io::TransportSubscriptionSource;
@@ -131,155 +141,6 @@ struct SignalGuard {
     }
 };
 
-struct RecordCliOptions {
-    std::vector<std::string> topics;
-    std::filesystem::path output;
-    bool help_requested = false;
-    bool all = false;
-    std::string regex;
-    std::string exclude_regex;
-    bool include_unpublished_topics = false;
-    bool include_hidden_topics = false;
-    bool ignore_leaf_topics = false;
-    bool no_discovery = false;
-    RecordDiscoveryOptions discovery;
-    uint32_t polling_interval_ms = 100;
-    std::string storage_id = "mcap";
-    std::string serialization_format = "auto";
-    uint64_t max_bag_size = 0;
-    double max_bag_duration_seconds = 0.0;
-    size_t max_cache_size = 100 * 1024 * 1024;
-    std::string compression_mode = "none";
-    std::string compression_format;
-    size_t compression_queue_size = 1;
-    size_t compression_threads = 1;
-    bool snapshot_mode = false;
-    std::string storage_preset_profile;
-    std::filesystem::path storage_config_file;
-    bool start_paused = false;
-    bool use_sim_time = false;
-    std::string log_level = "info";
-};
-
-void PrintBagUsage()
-{
-    std::cout << "Usage:\n"
-                 "  ibmw bag record <topic> [<topic> ...] [options]\n"
-                 "  ibmw bag record -a [options]\n"
-                 "  ibmw bag info <bag_directory>\n"
-                 "  ibmw bag play <bag_directory>\n"
-                 "  ibmw bag convert <input_bag> -o <output_bag> [options]\n\n"
-                 "Record selection:\n"
-                 "  -a, --all                         Record all eligible topics\n"
-                 "  -e, --regex <regex>               Include matching topics\n"
-                 "  -x, --exclude <regex>             Exclude matching topics\n"
-                 "  --include-hidden-topics           Include hidden topics\n"
-                 "  --include-unpublished-topics      Include subscriber-only topics\n"
-                 "  --ignore-leaf-topics              Ignore topics without publishers\n"
-                 "  --no-discovery                    Use only the initial graph snapshot\n"
-                 "  --registry                        Query local runtime registrations (default)\n"
-                 "  --dds / --ros2 / --zenoh           Record topics from the selected network source\n"
-                 "  --zenoh-domain <name>             Zenoh business domain\n"
-                 "  --zenoh-config <path>             Optional separate discovery session config\n"
-                 "  --domain <id>                     DDS/ROS2 domain (config or environment)\n"
-                 "  --registry-path <path>            Local registration directory\n"
-                 "  --config-file <path>              Recorder transport and TypeSupport\n"
-                 "  -p, --polling-interval <ms>       Discovery polling period\n"
-                 "  -o, --output <bag_directory>      Output directory\n"
-                 "  -s, --storage <id>                mcap or sqlite3\n"
-                 "  -f, --serialization-format <fmt>  auto/cdr/json/ros2\n"
-                 "  -b, --max-bag-size <bytes>        Split size, zero disables\n"
-                 "  -d, --max-bag-duration <seconds>  Split duration, zero disables\n"
-                 "  --max-cache-size <bytes>          Bounded queue/cache size\n"
-                 "  --compression-mode <mode>         none/file/message\n"
-                 "  --compression-format <format>     zstd or lz4\n"
-                 "  --compression-queue-size <count>  Compression queue limit\n"
-                 "  --compression-threads <count>     Zero uses CPU count\n"
-                 "  --snapshot-mode                   Buffer until SIGUSR1\n"
-                 "  --storage-preset-profile <name>   Storage preset\n"
-                 "  --storage-config-file <path>      Storage YAML configuration\n"
-                 "  --start-paused                    Resume/pause with SIGUSR2\n"
-                 "  --use-sim-time                    Gate on /clock timestamps\n"
-                 "  --log-level <level>               debug/info/warn/error/fatal\n\n"
-                 "Info:\n"
-                 "  -s, --storage <id>                Require a storage plugin ID\n\n"
-                 "Play:\n"
-                 "  -s, --storage <id>                Require a storage plugin ID\n"
-                 "  --read-ahead-queue-size <count>   Bounded prefetch queue\n"
-                 "  -r, --rate <factor>               Playback rate greater than zero\n"
-                 "  --topics <topic> [<topic> ...]    Play selected topics\n"
-                 "  -l, --loop                        Repeat playback until stopped\n"
-                 "  -m, --remap <from:=to>            Remap a topic\n"
-                 "  -d, --delay <seconds>             Delay before each playback loop\n"
-                 "  --disable-keyboard-controls       Disable space pause/resume\n"
-                 "  -p, --start-paused                Start in paused state\n"
-                 "  --start-offset <seconds>          Skip from the bag start\n"
-                 "  --config-file <path>              Required playback transport configuration\n"
-                 "  --storage-config-file <path>      Reader configuration YAML\n"
-                 "  --wait-for-all-acked <seconds>    Wait for reliable acknowledgments\n"
-                 "  --log-level <level>               debug/info/warn/error/fatal\n\n"
-                 "Convert:\n"
-                 "  -i, --input <bag>                 Input bag (or positional)\n"
-                 "  -o, --output <bag_directory>      Output bag directory\n"
-                 "  --input-format <format>           auto, ibmw, or rosbag2\n"
-                 "  --output-format <format>          ibmw or rosbag2\n"
-                 "  -s, --storage <id>                Output storage: mcap or sqlite3\n"
-                 "  --input-storage <id>              Require input storage plugin ID\n"
-                 "  -b, --max-bag-size <bytes>        Output split size, zero disables\n"
-                 "  -d, --max-bag-duration <seconds>  Output split duration\n"
-                 "  --compression-mode <mode>         none/file/message (MCAP only)\n"
-                 "  --compression-format <format>     zstd or lz4\n"
-                 "  --compression-queue-size <count>  Compression queue limit\n"
-                 "  --compression-threads <count>     Zero uses CPU count\n"
-                 "  --storage-preset-profile <name>   Output storage preset\n"
-                 "  --input-storage-config-file <p>   Reader configuration YAML\n"
-                 "  --storage-config-file <path>      Writer configuration YAML\n";
-}
-
-struct InfoCliOptions {
-    std::filesystem::path bag_path;
-    std::string storage_id;
-    bool help_requested = false;
-};
-
-struct PlayCliOptions {
-    std::filesystem::path bag_path;
-    std::string storage_id;
-    size_t read_ahead_queue_size = 1000;
-    double rate = 1.0;
-    std::vector<std::string> topics;
-    bool loop = false;
-    std::map<std::string, std::string> remaps;
-    double delay_seconds = 0.0;
-    bool disable_keyboard_controls = false;
-    bool start_paused = false;
-    double start_offset_seconds = 0.0;
-    std::string log_level = "info";
-    std::filesystem::path config_file;
-    std::filesystem::path storage_config_file;
-    double wait_for_all_acked_seconds = -1.0;
-    bool help_requested = false;
-};
-
-struct ConvertCliOptions {
-    std::filesystem::path input;
-    std::filesystem::path output;
-    std::string input_format = "auto";
-    std::string output_format = "ibmw";
-    std::string input_storage_id;
-    std::string storage_id = "mcap";
-    uint64_t max_bag_size = 0;
-    double max_bag_duration_seconds = 0.0;
-    std::string compression_mode = "none";
-    std::string compression_format;
-    size_t compression_queue_size = 1;
-    size_t compression_threads = 1;
-    std::string storage_preset_profile;
-    std::filesystem::path input_storage_config_file;
-    std::filesystem::path storage_config_file;
-    bool help_requested = false;
-};
-
 uint32_t CliLogLevel(std::string_view level)
 {
     if (level == "debug") {
@@ -309,467 +170,6 @@ public:
 private:
     uint32_t previous_;
 };
-
-std::filesystem::path DefaultOutputPath()
-{
-    const auto now = std::chrono::system_clock::now();
-    const std::time_t time = std::chrono::system_clock::to_time_t(now);
-    std::tm localTime{};
-    if (localtime_r(&time, &localTime) == nullptr) {
-        return "ibmwbag"; // the clock cannot be converted: name without a timestamp
-    }
-    std::ostringstream name;
-    name << "ibmwbag_" << std::put_time(&localTime, "%Y%m%d_%H%M%S");
-    return name.str();
-}
-
-// The whole value must parse: no sign, whitespace or trailing text, and no
-// out-of-range value (std::stoull wraps "-1" and accepts "10abc").
-template <typename T>
-T ParseUnsigned(std::string_view value, std::string_view option)
-{
-    T result{};
-    const char* end = value.data() + value.size();
-    const auto [ptr, ec] = std::from_chars(value.data(), end, result);
-    MW_ASSERT(ec == std::errc() && ptr == end, "{} requires a valid non-negative integer.", option);
-    return result;
-}
-
-size_t ParseSize(std::string_view value, std::string_view option)
-{
-    return ParseUnsigned<size_t>(value, option);
-}
-
-double ParseDouble(std::string_view value, std::string_view option)
-{
-    double result = 0;
-    const char* end = value.data() + value.size();
-    const auto [ptr, ec] = std::from_chars(value.data(), end, result);
-    MW_ASSERT(ec == std::errc() && ptr == end && std::isfinite(result), "{} requires a numeric value.", option);
-    return result;
-}
-
-RecordCliOptions ParseRecordOptions(int argc, const char* const* argv)
-{
-    RecordCliOptions options;
-    int index = 2;
-    while (index < argc) {
-        int discoveryIndex = index;
-        const std::string argument = argv[index++];
-        if (options.discovery.ParseArgument(discoveryIndex, argc, argv)) {
-            // The discovery parser may consume a value after the option.
-            index = discoveryIndex + 1;
-            continue;
-        }
-        if (argument == "-o" || argument == "--output") {
-            MW_ASSERT(index < argc, "{} requires a path.", argument);
-            options.output = argv[index++];
-        } else if (argument.starts_with("--output=")) {
-            options.output = argument.substr(std::string("--output=").size());
-        } else if (argument == "-a" || argument == "--all") {
-            options.all = true;
-        } else if (argument == "-e" || argument == "--regex") {
-            MW_ASSERT(index < argc, "{} requires a regular expression.", argument);
-            options.regex = argv[index++];
-        } else if (argument.starts_with("--regex=")) {
-            options.regex = argument.substr(std::string("--regex=").size());
-        } else if (argument == "-x" || argument == "--exclude") {
-            MW_ASSERT(index < argc, "{} requires a regular expression.", argument);
-            options.exclude_regex = argv[index++];
-        } else if (argument.starts_with("--exclude=")) {
-            options.exclude_regex = argument.substr(std::string("--exclude=").size());
-        } else if (argument == "--include-unpublished-topics") {
-            options.include_unpublished_topics = true;
-        } else if (argument == "--include-hidden-topics") {
-            options.include_hidden_topics = true;
-        } else if (argument == "--ignore-leaf-topics") {
-            options.ignore_leaf_topics = true;
-        } else if (argument == "--no-discovery") {
-            options.no_discovery = true;
-        } else if (argument == "-p" || argument == "--polling-interval") {
-            MW_ASSERT(index < argc, "{} requires milliseconds.", argument);
-            options.polling_interval_ms = ParseUnsigned<uint32_t>(argv[index++], argument);
-        } else if (argument.starts_with("--polling-interval=")) {
-            options.polling_interval_ms =
-                ParseUnsigned<uint32_t>(argument.substr(std::string("--polling-interval=").size()), argument);
-        } else if (argument == "-s" || argument == "--storage") {
-            MW_ASSERT(index < argc, "{} requires a storage ID.", argument);
-            options.storage_id = argv[index++];
-        } else if (argument.starts_with("--storage=")) {
-            options.storage_id = argument.substr(std::string("--storage=").size());
-        } else if (argument == "-f" || argument == "--serialization-format") {
-            MW_ASSERT(index < argc, "{} requires a format.", argument);
-            options.serialization_format = argv[index++];
-        } else if (argument.starts_with("--serialization-format=")) {
-            options.serialization_format = argument.substr(std::string("--serialization-format=").size());
-        } else if (argument == "-b" || argument == "--max-bag-size") {
-            MW_ASSERT(index < argc, "{} requires bytes.", argument);
-            options.max_bag_size = ParseUnsigned<uint64_t>(argv[index++], argument);
-        } else if (argument.starts_with("--max-bag-size=")) {
-            options.max_bag_size =
-                ParseUnsigned<uint64_t>(argument.substr(std::string("--max-bag-size=").size()), argument);
-        } else if (argument == "-d" || argument == "--max-bag-duration") {
-            MW_ASSERT(index < argc, "{} requires seconds.", argument);
-            options.max_bag_duration_seconds = ParseDouble(argv[index++], argument);
-        } else if (argument.starts_with("--max-bag-duration=")) {
-            options.max_bag_duration_seconds =
-                ParseDouble(argument.substr(std::string("--max-bag-duration=").size()), argument);
-        } else if (argument == "--max-cache-size") {
-            MW_ASSERT(index < argc, "{} requires bytes.", argument);
-            options.max_cache_size = ParseSize(argv[index++], argument);
-        } else if (argument.starts_with("--max-cache-size=")) {
-            options.max_cache_size = ParseSize(argument.substr(std::string("--max-cache-size=").size()), argument);
-        } else if (argument == "--compression-mode") {
-            MW_ASSERT(index < argc, "{} requires a mode.", argument);
-            options.compression_mode = argv[index++];
-        } else if (argument.starts_with("--compression-mode=")) {
-            options.compression_mode = argument.substr(std::string("--compression-mode=").size());
-        } else if (argument == "--compression-format") {
-            MW_ASSERT(index < argc, "{} requires a format.", argument);
-            options.compression_format = argv[index++];
-        } else if (argument.starts_with("--compression-format=")) {
-            options.compression_format = argument.substr(std::string("--compression-format=").size());
-        } else if (argument == "--compression-queue-size") {
-            MW_ASSERT(index < argc, "{} requires a count.", argument);
-            options.compression_queue_size = ParseSize(argv[index++], argument);
-        } else if (argument.starts_with("--compression-queue-size=")) {
-            options.compression_queue_size =
-                ParseSize(argument.substr(std::string("--compression-queue-size=").size()), argument);
-        } else if (argument == "--compression-threads") {
-            MW_ASSERT(index < argc, "{} requires a count.", argument);
-            options.compression_threads = ParseSize(argv[index++], argument);
-        } else if (argument.starts_with("--compression-threads=")) {
-            options.compression_threads =
-                ParseSize(argument.substr(std::string("--compression-threads=").size()), argument);
-        } else if (argument == "--snapshot-mode") {
-            options.snapshot_mode = true;
-        } else if (argument == "--storage-preset-profile") {
-            MW_ASSERT(index < argc, "{} requires a profile.", argument);
-            options.storage_preset_profile = argv[index++];
-        } else if (argument.starts_with("--storage-preset-profile=")) {
-            options.storage_preset_profile = argument.substr(std::string("--storage-preset-profile=").size());
-        } else if (argument == "--storage-config-file") {
-            MW_ASSERT(index < argc, "{} requires a path.", argument);
-            options.storage_config_file = argv[index++];
-        } else if (argument.starts_with("--storage-config-file=")) {
-            options.storage_config_file = argument.substr(std::string("--storage-config-file=").size());
-        } else if (argument == "--start-paused") {
-            options.start_paused = true;
-        } else if (argument == "--use-sim-time") {
-            options.use_sim_time = true;
-        } else if (argument == "--log-level") {
-            MW_ASSERT(index < argc, "{} requires a level.", argument);
-            options.log_level = argv[index++];
-        } else if (argument.starts_with("--log-level=")) {
-            options.log_level = argument.substr(std::string("--log-level=").size());
-        } else if (argument == "-h" || argument == "--help") {
-            PrintBagUsage();
-            options.help_requested = true;
-            return options;
-        } else if (!argument.empty() && argument.front() == '-') {
-            MW_ASSERT(false, "Unsupported bag record option '{}'.", argument);
-        } else {
-            options.topics.emplace_back(argument);
-        }
-    }
-    MW_ASSERT(!options.topics.empty() || options.all || !options.regex.empty(),
-              "bag record requires topics, --all, or --regex.");
-    options.discovery.Validate();
-    MW_ASSERT(options.discovery.source.backend != ibmw::discovery::DiscoveryBackend::kDds || !options.use_sim_time,
-              "--use-sim-time requires logical /clock names; raw DDS recording does not remap topics.");
-    MW_ASSERT(options.polling_interval_ms > 0, "Polling interval must be greater than zero.");
-    MW_ASSERT(options.storage_id == "mcap" || options.storage_id == "sqlite3", "Storage must be mcap or sqlite3.");
-    MW_ASSERT(!options.serialization_format.empty(), "Serialization format cannot be empty.");
-    MW_ASSERT(options.max_bag_duration_seconds >= 0.0, "Max bag duration cannot be negative.");
-    MW_ASSERT(options.compression_mode == "none" || options.compression_mode == "file" ||
-                  options.compression_mode == "message",
-              "Unsupported compression mode '{}'.", options.compression_mode);
-    MW_ASSERT(options.compression_mode == "none" || options.compression_format == "zstd" ||
-                  options.compression_format == "lz4",
-              "Compression mode requires zstd or lz4 format.");
-    MW_ASSERT(options.storage_id == "mcap" || options.compression_mode == "none",
-              "Compression is only supported by MCAP storage.");
-    MW_ASSERT(options.compression_queue_size > 0, "Compression queue size must be greater than zero.");
-    MW_ASSERT(options.max_cache_size > 0,
-              "Max cache size must be greater than zero; synchronous recording is "
-              "unsupported.");
-    static const std::set<std::string> logLevels{"debug", "info", "warn", "error", "fatal"};
-    MW_ASSERT(logLevels.contains(options.log_level), "Invalid log level.");
-    MW_ASSERT(options.storage_config_file.empty() || std::filesystem::is_regular_file(options.storage_config_file),
-              "Storage config file does not exist.");
-    if (options.output.empty()) {
-        options.output = DefaultOutputPath();
-    }
-    return options;
-}
-
-InfoCliOptions ParseInfoOptions(int argc, const char* const* argv)
-{
-    InfoCliOptions options;
-    int index = 2;
-    while (index < argc) {
-        const std::string argument = argv[index++];
-        if (argument == "-s" || argument == "--storage") {
-            MW_ASSERT(index < argc, "{} requires a storage ID.", argument);
-            options.storage_id = argv[index++];
-        } else if (argument.starts_with("--storage=")) {
-            options.storage_id = argument.substr(std::string("--storage=").size());
-        } else if (argument == "-h" || argument == "--help") {
-            PrintBagUsage();
-            options.help_requested = true;
-            return options;
-        } else if (!argument.empty() && argument.front() == '-') {
-            MW_ASSERT(false, "Unsupported bag info option '{}'.", argument);
-        } else {
-            MW_ASSERT(options.bag_path.empty(), "bag info accepts one bag path.");
-            options.bag_path = argument;
-        }
-    }
-    MW_ASSERT(!options.bag_path.empty(), "bag info requires a bag path.");
-    return options;
-}
-
-void ParseRemap(std::string_view value, PlayCliOptions& options)
-{
-    constexpr std::string_view remapSeparator = ":=";
-    const auto separator = value.find(remapSeparator);
-    MW_ASSERT(separator != std::string_view::npos && separator != 0 && separator + remapSeparator.size() < value.size(),
-              "Remap '{}' must use from:=to syntax.", value);
-    const std::string from(value.substr(0, separator));
-    const std::string to(value.substr(separator + remapSeparator.size()));
-    MW_ASSERT(options.remaps.emplace(from, to).second, "Topic '{}' is remapped more than once.", from);
-}
-
-PlayCliOptions ParsePlayOptions(int argc, const char* const* argv)
-{
-    PlayCliOptions options;
-    int index = 2;
-    while (index < argc) {
-        const std::string argument = argv[index++];
-        if (argument == "-s" || argument == "--storage") {
-            MW_ASSERT(index < argc, "{} requires a storage ID.", argument);
-            options.storage_id = argv[index++];
-        } else if (argument.starts_with("--storage=")) {
-            options.storage_id = argument.substr(std::string("--storage=").size());
-        } else if (argument == "--read-ahead-queue-size") {
-            MW_ASSERT(index < argc, "{} requires a count.", argument);
-            options.read_ahead_queue_size = ParseSize(argv[index++], argument);
-        } else if (argument.starts_with("--read-ahead-queue-size=")) {
-            options.read_ahead_queue_size =
-                ParseSize(argument.substr(std::string("--read-ahead-queue-size=").size()), "--read-ahead-queue-size");
-        } else if (argument == "-r" || argument == "--rate") {
-            MW_ASSERT(index < argc, "{} requires a factor.", argument);
-            options.rate = ParseDouble(argv[index++], argument);
-        } else if (argument.starts_with("--rate=")) {
-            options.rate = ParseDouble(argument.substr(std::string("--rate=").size()), "--rate");
-        } else if (argument == "--topics") {
-            MW_ASSERT(!options.bag_path.empty(), "Place the bag path before --topics.");
-            const size_t previousSize = options.topics.size();
-            while (index < argc && argv[index][0] != '-') {
-                options.topics.emplace_back(argv[index++]);
-            }
-            MW_ASSERT(options.topics.size() != previousSize, "--topics requires at least one topic.");
-        } else if (argument == "-l" || argument == "--loop") {
-            options.loop = true;
-        } else if (argument == "-m" || argument == "--remap") {
-            MW_ASSERT(index < argc, "{} requires from:=to.", argument);
-            ParseRemap(argv[index++], options);
-        } else if (argument.starts_with("--remap=")) {
-            ParseRemap(argument.substr(std::string("--remap=").size()), options);
-        } else if (argument == "-d" || argument == "--delay") {
-            MW_ASSERT(index < argc, "{} requires seconds.", argument);
-            options.delay_seconds = ParseDouble(argv[index++], argument);
-        } else if (argument.starts_with("--delay=")) {
-            options.delay_seconds = ParseDouble(argument.substr(std::string("--delay=").size()), "--delay");
-        } else if (argument == "--disable-keyboard-controls") {
-            options.disable_keyboard_controls = true;
-        } else if (argument == "-p" || argument == "--start-paused") {
-            options.start_paused = true;
-        } else if (argument == "--start-offset") {
-            MW_ASSERT(index < argc, "{} requires seconds.", argument);
-            options.start_offset_seconds = ParseDouble(argv[index++], argument);
-        } else if (argument.starts_with("--start-offset=")) {
-            options.start_offset_seconds =
-                ParseDouble(argument.substr(std::string("--start-offset=").size()), "--start-offset");
-        } else if (argument == "--config-file") {
-            MW_ASSERT(index < argc, "{} requires a path.", argument);
-            options.config_file = argv[index++];
-        } else if (argument.starts_with("--config-file=")) {
-            options.config_file = argument.substr(std::string("--config-file=").size());
-        } else if (argument == "--storage-config-file") {
-            MW_ASSERT(index < argc, "{} requires a path.", argument);
-            options.storage_config_file = argv[index++];
-        } else if (argument.starts_with("--storage-config-file=")) {
-            options.storage_config_file = argument.substr(std::string("--storage-config-file=").size());
-        } else if (argument == "--wait-for-all-acked") {
-            MW_ASSERT(index < argc, "{} requires seconds.", argument);
-            options.wait_for_all_acked_seconds = ParseDouble(argv[index++], argument);
-        } else if (argument.starts_with("--wait-for-all-acked=")) {
-            options.wait_for_all_acked_seconds =
-                ParseDouble(argument.substr(std::string("--wait-for-all-acked=").size()), "--wait-for-all-acked");
-        } else if (argument == "--log-level") {
-            MW_ASSERT(index < argc, "{} requires a level.", argument);
-            options.log_level = argv[index++];
-        } else if (argument.starts_with("--log-level=")) {
-            options.log_level = argument.substr(std::string("--log-level=").size());
-        } else if (argument == "-h" || argument == "--help") {
-            PrintBagUsage();
-            options.help_requested = true;
-            return options;
-        } else if (!argument.empty() && argument.front() == '-') {
-            MW_ASSERT(false, "Unsupported bag play option '{}'.", argument);
-        } else {
-            MW_ASSERT(options.bag_path.empty(), "bag play accepts one bag path.");
-            options.bag_path = argument;
-        }
-    }
-    MW_ASSERT(!options.bag_path.empty(), "bag play requires a bag path.");
-    MW_ASSERT(options.read_ahead_queue_size > 0, "Read-ahead queue cannot be zero.");
-    MW_ASSERT(options.rate > 0.0, "Playback rate must be greater than zero.");
-    MW_ASSERT(options.delay_seconds >= 0.0, "Playback delay cannot be negative.");
-    MW_ASSERT(options.start_offset_seconds >= 0.0, "Playback start offset cannot be negative.");
-    MW_ASSERT(options.wait_for_all_acked_seconds >= -1.0, "Acknowledgment timeout cannot be less than -1.");
-    static const std::set<std::string> logLevels{"debug", "info", "warn", "error", "fatal"};
-    MW_ASSERT(logLevels.contains(options.log_level), "Unsupported log level '{}'.", options.log_level);
-    MW_ASSERT(!options.config_file.empty(), "bag play requires --config-file.");
-    MW_ASSERT(std::filesystem::is_regular_file(options.config_file), "Player config file does not exist.");
-    MW_ASSERT(options.storage_config_file.empty() || std::filesystem::is_regular_file(options.storage_config_file),
-              "Storage config file does not exist.");
-    return options;
-}
-
-ConvertCliOptions ParseConvertOptions(int argc, const char* const* argv)
-{
-    ConvertCliOptions options;
-    int index = 2;
-    while (index < argc) {
-        const std::string argument = argv[index++];
-        if (argument == "-i" || argument == "--input") {
-            MW_ASSERT(index < argc, "{} requires a bag path.", argument);
-            MW_ASSERT(options.input.empty(), "bag convert accepts one input bag.");
-            options.input = argv[index++];
-        } else if (argument.starts_with("--input=")) {
-            MW_ASSERT(options.input.empty(), "bag convert accepts one input bag.");
-            options.input = argument.substr(std::string("--input=").size());
-        } else if (argument == "-o" || argument == "--output") {
-            MW_ASSERT(index < argc, "{} requires a bag path.", argument);
-            MW_ASSERT(options.output.empty(), "bag convert accepts one output bag.");
-            options.output = argv[index++];
-        } else if (argument.starts_with("--output=")) {
-            MW_ASSERT(options.output.empty(), "bag convert accepts one output bag.");
-            options.output = argument.substr(std::string("--output=").size());
-        } else if (argument == "--input-format") {
-            MW_ASSERT(index < argc, "{} requires a format.", argument);
-            options.input_format = argv[index++];
-        } else if (argument.starts_with("--input-format=")) {
-            options.input_format = argument.substr(std::string("--input-format=").size());
-        } else if (argument == "--output-format") {
-            MW_ASSERT(index < argc, "{} requires a format.", argument);
-            options.output_format = argv[index++];
-        } else if (argument.starts_with("--output-format=")) {
-            options.output_format = argument.substr(std::string("--output-format=").size());
-        } else if (argument == "-s" || argument == "--storage") {
-            MW_ASSERT(index < argc, "{} requires a storage ID.", argument);
-            options.storage_id = argv[index++];
-        } else if (argument.starts_with("--storage=")) {
-            options.storage_id = argument.substr(std::string("--storage=").size());
-        } else if (argument == "--input-storage") {
-            MW_ASSERT(index < argc, "{} requires a storage ID.", argument);
-            options.input_storage_id = argv[index++];
-        } else if (argument.starts_with("--input-storage=")) {
-            options.input_storage_id = argument.substr(std::string("--input-storage=").size());
-        } else if (argument == "-b" || argument == "--max-bag-size") {
-            MW_ASSERT(index < argc, "{} requires bytes.", argument);
-            options.max_bag_size = ParseUnsigned<uint64_t>(argv[index++], argument);
-        } else if (argument.starts_with("--max-bag-size=")) {
-            options.max_bag_size =
-                ParseUnsigned<uint64_t>(argument.substr(std::string("--max-bag-size=").size()), argument);
-        } else if (argument == "-d" || argument == "--max-bag-duration") {
-            MW_ASSERT(index < argc, "{} requires seconds.", argument);
-            options.max_bag_duration_seconds = ParseDouble(argv[index++], argument);
-        } else if (argument.starts_with("--max-bag-duration=")) {
-            options.max_bag_duration_seconds =
-                ParseDouble(argument.substr(std::string("--max-bag-duration=").size()), "--max-bag-duration");
-        } else if (argument == "--compression-mode") {
-            MW_ASSERT(index < argc, "{} requires a mode.", argument);
-            options.compression_mode = argv[index++];
-        } else if (argument.starts_with("--compression-mode=")) {
-            options.compression_mode = argument.substr(std::string("--compression-mode=").size());
-        } else if (argument == "--compression-format") {
-            MW_ASSERT(index < argc, "{} requires a format.", argument);
-            options.compression_format = argv[index++];
-        } else if (argument.starts_with("--compression-format=")) {
-            options.compression_format = argument.substr(std::string("--compression-format=").size());
-        } else if (argument == "--compression-queue-size") {
-            MW_ASSERT(index < argc, "{} requires a count.", argument);
-            options.compression_queue_size = ParseSize(argv[index++], argument);
-        } else if (argument.starts_with("--compression-queue-size=")) {
-            options.compression_queue_size =
-                ParseSize(argument.substr(std::string("--compression-queue-size=").size()), "--compression-queue-size");
-        } else if (argument == "--compression-threads") {
-            MW_ASSERT(index < argc, "{} requires a count.", argument);
-            options.compression_threads = ParseSize(argv[index++], argument);
-        } else if (argument.starts_with("--compression-threads=")) {
-            options.compression_threads =
-                ParseSize(argument.substr(std::string("--compression-threads=").size()), "--compression-threads");
-        } else if (argument == "--storage-preset-profile") {
-            MW_ASSERT(index < argc, "{} requires a profile.", argument);
-            options.storage_preset_profile = argv[index++];
-        } else if (argument.starts_with("--storage-preset-profile=")) {
-            options.storage_preset_profile = argument.substr(std::string("--storage-preset-profile=").size());
-        } else if (argument == "--input-storage-config-file") {
-            MW_ASSERT(index < argc, "{} requires a path.", argument);
-            options.input_storage_config_file = argv[index++];
-        } else if (argument.starts_with("--input-storage-config-file=")) {
-            options.input_storage_config_file = argument.substr(std::string("--input-storage-config-file=").size());
-        } else if (argument == "--storage-config-file") {
-            MW_ASSERT(index < argc, "{} requires a path.", argument);
-            options.storage_config_file = argv[index++];
-        } else if (argument.starts_with("--storage-config-file=")) {
-            options.storage_config_file = argument.substr(std::string("--storage-config-file=").size());
-        } else if (argument == "-h" || argument == "--help") {
-            PrintBagUsage();
-            options.help_requested = true;
-            return options;
-        } else if (!argument.empty() && argument.front() == '-') {
-            MW_ASSERT(false, "Unsupported bag convert option '{}'.", argument);
-        } else {
-            MW_ASSERT(options.input.empty(), "bag convert accepts one input bag.");
-            options.input = argument;
-        }
-    }
-
-    MW_ASSERT(!options.input.empty(), "bag convert requires an input bag.");
-    MW_ASSERT(!options.output.empty(), "bag convert requires --output.");
-    MW_ASSERT(options.storage_id == "mcap" || options.storage_id == "sqlite3",
-              "Output storage must be mcap or sqlite3.");
-    MW_ASSERT(options.input_format == "auto" || options.input_format == "ibmw" || options.input_format == "rosbag2",
-              "Input format must be auto, ibmw, or rosbag2.");
-    MW_ASSERT(options.output_format == "ibmw" || options.output_format == "rosbag2",
-              "Output format must be ibmw or rosbag2.");
-    MW_ASSERT(
-        options.input_storage_id.empty() || options.input_storage_id == "mcap" || options.input_storage_id == "sqlite3",
-        "Input storage must be mcap or sqlite3.");
-    MW_ASSERT(options.max_bag_duration_seconds >= 0.0, "Max bag duration cannot be negative.");
-    MW_ASSERT(options.compression_mode == "none" || options.compression_mode == "file" ||
-                  options.compression_mode == "message",
-              "Unsupported compression mode '{}'.", options.compression_mode);
-    MW_ASSERT(options.compression_mode == "none" || options.storage_id == "mcap",
-              "Compression is only supported for MCAP output.");
-    MW_ASSERT(options.compression_mode == "none" || options.compression_format == "zstd" ||
-                  options.compression_format == "lz4",
-              "Compression requires zstd or lz4.");
-    MW_ASSERT(options.compression_mode != "none" || options.compression_format.empty(),
-              "Compression format requires a compression mode.");
-    MW_ASSERT(options.compression_mode == "none" || options.compression_queue_size > 0,
-              "Compression queue size cannot be zero.");
-    MW_ASSERT(options.input_storage_config_file.empty() ||
-                  std::filesystem::is_regular_file(options.input_storage_config_file),
-              "Input storage config file does not exist.");
-    MW_ASSERT(options.storage_config_file.empty() || std::filesystem::is_regular_file(options.storage_config_file),
-              "Output storage config file does not exist.");
-    return options;
-}
 
 uint32_t ReadClockUint32(const char* data, bool littleEndian)
 {
@@ -991,6 +391,26 @@ ibmw::transport::QosDescriptor MergePlaybackQos(ibmw::transport::QosDescriptor r
     return recorded;
 }
 
+bool HasYamlValue(const YAML::Node& node)
+{
+    return node.IsDefined() && !node.IsNull();
+}
+
+// ibmw.runtime_graph.registry_path wins over ibmw.bag_playback.runtime_registry_path.
+void ResolveRuntimeRegistryPath(const YAML::Node& runtimeGraph, const YAML::Node& bagPlayback,
+                                std::filesystem::path& registryPath)
+{
+    if (HasYamlValue(runtimeGraph) && HasYamlValue(runtimeGraph["registry_path"])) {
+        registryPath = runtimeGraph["registry_path"].as<std::string>();
+        MW_ASSERT(!registryPath.empty(), "ibmw.runtime_graph.registry_path cannot be empty.");
+        return;
+    }
+    if (HasYamlValue(bagPlayback) && HasYamlValue(bagPlayback["runtime_registry_path"])) {
+        registryPath = bagPlayback["runtime_registry_path"].as<std::string>();
+        MW_ASSERT(!registryPath.empty(), "ibmw.bag_playback.runtime_registry_path cannot be empty.");
+    }
+}
+
 ResolvedPlaybackConfig ResolvePlaybackConfig(const std::filesystem::path& configPath,
                                              const std::vector<BagChannelInfo>& channels)
 {
@@ -999,26 +419,15 @@ ResolvedPlaybackConfig ResolvePlaybackConfig(const std::filesystem::path& config
     MW_ASSERT(root.IsMap() && root["ibmw"] && root["ibmw"].IsMap(), "Player config must contain an 'ibmw' map.");
     const YAML::Node ibmw = root["ibmw"];
     const YAML::Node messaging = ibmw["messaging"];
-    MW_ASSERT(!messaging.IsDefined() || messaging.IsNull() || messaging.IsMap(), "ibmw.messaging must be a map.");
-    const bool hasMessaging = messaging.IsDefined() && !messaging.IsNull();
+    MW_ASSERT(!HasYamlValue(messaging) || messaging.IsMap(), "ibmw.messaging must be a map.");
+    const bool hasMessaging = HasYamlValue(messaging);
     const YAML::Node publishers = hasMessaging ? messaging["publishers"] : YAML::Node{};
     const YAML::Node bagPlayback = ibmw["bag_playback"];
-    MW_ASSERT(!bagPlayback.IsDefined() || bagPlayback.IsNull() || bagPlayback.IsMap(),
-              "ibmw.bag_playback must be a map.");
-    const YAML::Node runtimeRoutes =
-        bagPlayback.IsDefined() && !bagPlayback.IsNull() ? bagPlayback["runtime_routes"] : YAML::Node{};
+    MW_ASSERT(!HasYamlValue(bagPlayback) || bagPlayback.IsMap(), "ibmw.bag_playback must be a map.");
+    const YAML::Node runtimeRoutes = HasYamlValue(bagPlayback) ? bagPlayback["runtime_routes"] : YAML::Node{};
     const YAML::Node runtimeGraph = ibmw["runtime_graph"];
-    MW_ASSERT(!runtimeGraph.IsDefined() || runtimeGraph.IsNull() || runtimeGraph.IsMap(),
-              "ibmw.runtime_graph must be a map.");
-    if (runtimeGraph.IsDefined() && !runtimeGraph.IsNull() && runtimeGraph["registry_path"].IsDefined() &&
-        !runtimeGraph["registry_path"].IsNull()) {
-        result.runtime_registry_path = runtimeGraph["registry_path"].as<std::string>();
-        MW_ASSERT(!result.runtime_registry_path.empty(), "ibmw.runtime_graph.registry_path cannot be empty.");
-    } else if (bagPlayback.IsDefined() && !bagPlayback.IsNull() && bagPlayback["runtime_registry_path"].IsDefined() &&
-               !bagPlayback["runtime_registry_path"].IsNull()) {
-        result.runtime_registry_path = bagPlayback["runtime_registry_path"].as<std::string>();
-        MW_ASSERT(!result.runtime_registry_path.empty(), "ibmw.bag_playback.runtime_registry_path cannot be empty.");
-    }
+    MW_ASSERT(!HasYamlValue(runtimeGraph) || runtimeGraph.IsMap(), "ibmw.runtime_graph must be a map.");
+    ResolveRuntimeRegistryPath(runtimeGraph, bagPlayback, result.runtime_registry_path);
     for (const auto& channel : channels) {
         auto drivers = ResolvePlaybackDrivers(publishers, channel.topic.topic);
         MW_ASSERT(!drivers.contains("local"),
@@ -1060,45 +469,28 @@ std::string ExactTopicRegex(std::string_view topic)
     return result;
 }
 
-std::filesystem::path WritePlayerConfig(const std::filesystem::path& sourcePath,
-                                        const std::vector<BagChannelInfo>& channels, const PlaybackRouteMap& routes,
-                                        std::string logLevel)
+// Relative extension paths of the source config are resolved against its directory.
+void AbsolutizeExtensionPaths(YAML::Node& ibmw, const std::filesystem::path& sourcePath)
 {
-    const YAML::Node source = YAML::LoadFile(sourcePath.string());
-    const YAML::Node sourceIbmw = source["ibmw"];
-
-    YAML::Node root;
-    YAML::Node ibmw = root["ibmw"];
-    for (const std::string_view key :
-         {"config", "extensions", "main_loop", "watchdog", "scheduling", "logging", "memory", "runtime_graph"}) {
-        if (sourceIbmw[std::string(key)]) {
-            ibmw[std::string(key)] = YAML::Clone(sourceIbmw[std::string(key)]);
+    if (!ibmw["extensions"] || !ibmw["extensions"]["items"]) {
+        return;
+    }
+    for (auto extension : ibmw["extensions"]["items"]) {
+        if (!extension["path"]) {
+            continue;
+        }
+        std::filesystem::path path = extension["path"].as<std::string>();
+        if (path.is_relative() && path.has_parent_path()) {
+            extension["path"] = std::filesystem::absolute(sourcePath.parent_path() / path).lexically_normal().string();
         }
     }
-    // The Player-owned publisher Engine is an internal helper; Runtime route
-    // discovery is performed by the CLI process itself.  Disable registration
-    // even when the source config did not define a runtime_graph section.
-    ibmw["runtime_graph"]["enabled"] = false;
-    ibmw["runtime_graph"].remove("type_support_pkgs");
-    ibmw["runtime_graph"]["runtime_id"] = "ibmw-bag-player-" + std::to_string(::getpid());
-    if (ibmw["extensions"] && ibmw["extensions"]["items"]) {
-        for (auto extension : ibmw["extensions"]["items"]) {
-            if (!extension["path"]) {
-                continue;
-            }
-            std::filesystem::path path = extension["path"].as<std::string>();
-            if (path.is_relative() && path.has_parent_path()) {
-                extension["path"] =
-                    std::filesystem::absolute(sourcePath.parent_path() / path).lexically_normal().string();
-            }
-        }
-    }
-    std::transform(logLevel.begin(), logLevel.end(), logLevel.begin(),
-                   [](unsigned char value) { return static_cast<char>(std::toupper(value)); });
-    ibmw["logging"]["core_level"] = logLevel;
+}
 
-    YAML::Node messaging = YAML::Clone(sourceIbmw["messaging"]);
-    messaging.remove("subscribers");
+// Adds one bus publisher rule per routed channel that is not published
+// natively by DDS; returns the topics routed to ROS 2.
+std::set<std::string> AddPlayerBusPublishers(YAML::Node& messaging, const std::vector<BagChannelInfo>& channels,
+                                             const PlaybackRouteMap& routes)
+{
     messaging["publishers"] = YAML::Node(YAML::NodeType::Sequence);
     std::set<std::string> ros2Topics;
     for (const auto& channel : channels) {
@@ -1124,29 +516,67 @@ std::filesystem::path WritePlayerConfig(const std::filesystem::path& sourcePath,
     if (messaging["publishers"].size() == 0) {
         messaging.remove("publishers");
     }
+    return ros2Topics;
+}
 
-    if (!ros2Topics.empty() && messaging["drivers"] && messaging["drivers"].IsSequence()) {
-        for (auto driver : messaging["drivers"]) {
-            if (!driver["type"] || driver["type"].as<std::string>() != "ros2") {
-                continue;
+// ROS 2 drivers publish the played topics serialized, ahead of the configured rules.
+void AddRos2SerializedPublishers(YAML::Node& messaging, const std::set<std::string>& ros2Topics)
+{
+    if (ros2Topics.empty() || !messaging["drivers"] || !messaging["drivers"].IsSequence()) {
+        return;
+    }
+    for (auto driver : messaging["drivers"]) {
+        if (!driver["type"] || driver["type"].as<std::string>() != "ros2") {
+            continue;
+        }
+        YAML::Node options = driver["options"] ? driver["options"] : YAML::Node(YAML::NodeType::Map);
+        YAML::Node publishers(YAML::NodeType::Sequence);
+        for (const auto& topic : ros2Topics) {
+            YAML::Node publisher;
+            publisher["topic"] = ExactTopicRegex(topic);
+            publisher["use_serialized"] = true;
+            publishers.push_back(publisher);
+        }
+        if (options["publishers"] && options["publishers"].IsSequence()) {
+            for (const auto& publisher : options["publishers"]) {
+                publishers.push_back(YAML::Clone(publisher));
             }
-            YAML::Node options = driver["options"] ? driver["options"] : YAML::Node(YAML::NodeType::Map);
-            YAML::Node publishers(YAML::NodeType::Sequence);
-            for (const auto& topic : ros2Topics) {
-                YAML::Node publisher;
-                publisher["topic"] = ExactTopicRegex(topic);
-                publisher["use_serialized"] = true;
-                publishers.push_back(publisher);
-            }
-            if (options["publishers"] && options["publishers"].IsSequence()) {
-                for (const auto& publisher : options["publishers"]) {
-                    publishers.push_back(YAML::Clone(publisher));
-                }
-            }
-            options["publishers"] = publishers;
-            driver["options"] = options;
+        }
+        options["publishers"] = publishers;
+        driver["options"] = options;
+    }
+}
+
+std::filesystem::path WritePlayerConfig(const std::filesystem::path& sourcePath,
+                                        const std::vector<BagChannelInfo>& channels, const PlaybackRouteMap& routes,
+                                        std::string logLevel)
+{
+    const YAML::Node source = YAML::LoadFile(sourcePath.string());
+    const YAML::Node sourceIbmw = source["ibmw"];
+
+    YAML::Node root;
+    YAML::Node ibmw = root["ibmw"];
+    for (const std::string_view key :
+         {"config", "extensions", "main_loop", "watchdog", "scheduling", "logging", "memory", "runtime_graph"}) {
+        if (sourceIbmw[std::string(key)]) {
+            ibmw[std::string(key)] = YAML::Clone(sourceIbmw[std::string(key)]);
         }
     }
+    // The Player-owned publisher Engine is an internal helper; Runtime route
+    // discovery is performed by the CLI process itself.  Disable registration
+    // even when the source config did not define a runtime_graph section.
+    ibmw["runtime_graph"]["enabled"] = false;
+    ibmw["runtime_graph"].remove("type_support_pkgs");
+    ibmw["runtime_graph"]["runtime_id"] = "ibmw-bag-player-" + std::to_string(::getpid());
+    AbsolutizeExtensionPaths(ibmw, sourcePath);
+    std::transform(logLevel.begin(), logLevel.end(), logLevel.begin(),
+                   [](unsigned char value) { return static_cast<char>(std::toupper(value)); });
+    ibmw["logging"]["core_level"] = logLevel;
+
+    YAML::Node messaging = YAML::Clone(sourceIbmw["messaging"]);
+    messaging.remove("subscribers");
+    const std::set<std::string> ros2Topics = AddPlayerBusPublishers(messaging, channels, routes);
+    AddRos2SerializedPublishers(messaging, ros2Topics);
     ibmw["messaging"] = messaging;
 
     return WriteTemporaryConfig("ibmw-bag-player", root, "Player");
@@ -1298,18 +728,7 @@ public:
         }
 
         if (requestedDrivers.contains("dds")) {
-            MW_ASSERT(SupportsDdsSerializedPlayback(channel),
-                      "DDS cannot publish stored type '{}' with serialization '{}' for "
-                      "topic '{}' without a native serialized publisher.",
-                      channel.topic.msg_type, channel.topic.serialization_type, channel.topic.topic);
-            auto* serializedDriver =
-                dynamic_cast<runtime::core::transport::SerializedTransportDriverV2*>(drivers_.at("dds"));
-            MW_ASSERT(serializedDriver != nullptr, "Configured DDS driver has no serialized playback capability.");
-            auto topic = channel.topic;
-            topic.qos = MergePlaybackQos(std::move(topic.qos), configuredQos);
-            const auto handle = serializedDriver->RegisterSerializedPublisher({.topic = std::move(topic)});
-            MW_ASSERT(handle, "DDS serialized publisher registration failed for topic '{}'.", channel.topic.topic);
-            entry.direct_publishers.emplace_back(DirectPublisher{.driver = serializedDriver, .handle = handle});
+            RegisterDirectDdsPublisher(channel, configuredQos, entry);
         }
 
         for (const auto& driver : requestedDrivers) {
@@ -1318,24 +737,7 @@ public:
             }
         }
         if (entry.bus_publish) {
-            const auto typeSupport = type_support_registry_.Find(channel.topic.msg_type);
-            std::string packagePath = type_support_registry_.PackagePath(channel.topic.msg_type);
-            if (packagePath.empty()) {
-                packagePath = "ibmw-bag-player";
-            }
-            const std::string moduleName = "ibmw-bag-player-" + channel.topic.serialization_type;
-            runtime::core::transport::SendTypeWrapper wrapper;
-            wrapper.info = runtime::core::transport::TransportInfo{.msg_type = channel.topic.msg_type,
-                                                                   .topic_name = channel.topic.topic,
-                                                                   .pkg_path = packagePath,
-                                                                   .module_name = moduleName,
-                                                                   .msg_type_support_ref = typeSupport};
-            MW_ASSERT(transport_bus_.RegisterSendType(std::move(wrapper)),
-                      "Player publisher registration failed for topic '{}'.", channel.topic.topic);
-            const auto* registered = transport_bus_.GetTransportCatalog()->GetSendTypeWrapperPtr(
-                channel.topic.msg_type, channel.topic.topic, packagePath, moduleName);
-            MW_ASSERT(registered != nullptr, "Cannot resolve Player publisher for topic '{}'.", channel.topic.topic);
-            entry.transport_info = &registered->info;
+            RegisterBusPublisher(channel, entry);
         }
 
         MW_ASSERT(entry.transport_info != nullptr || !entry.direct_publishers.empty(),
@@ -1403,6 +805,45 @@ private:
         std::vector<DirectPublisher> direct_publishers;
     };
 
+    void RegisterDirectDdsPublisher(const BagChannelInfo& channel, const ibmw::transport::QosDescriptor& configuredQos,
+                                    Entry& entry)
+    {
+        MW_ASSERT(SupportsDdsSerializedPlayback(channel),
+                  "DDS cannot publish stored type '{}' with serialization '{}' for "
+                  "topic '{}' without a native serialized publisher.",
+                  channel.topic.msg_type, channel.topic.serialization_type, channel.topic.topic);
+        auto* serializedDriver =
+            dynamic_cast<runtime::core::transport::SerializedTransportDriverV2*>(drivers_.at("dds"));
+        MW_ASSERT(serializedDriver != nullptr, "Configured DDS driver has no serialized playback capability.");
+        auto topic = channel.topic;
+        topic.qos = MergePlaybackQos(std::move(topic.qos), configuredQos);
+        const auto handle = serializedDriver->RegisterSerializedPublisher({.topic = std::move(topic)});
+        MW_ASSERT(handle, "DDS serialized publisher registration failed for topic '{}'.", channel.topic.topic);
+        entry.direct_publishers.emplace_back(DirectPublisher{.driver = serializedDriver, .handle = handle});
+    }
+
+    void RegisterBusPublisher(const BagChannelInfo& channel, Entry& entry)
+    {
+        const auto typeSupport = type_support_registry_.Find(channel.topic.msg_type);
+        std::string packagePath = type_support_registry_.PackagePath(channel.topic.msg_type);
+        if (packagePath.empty()) {
+            packagePath = "ibmw-bag-player";
+        }
+        const std::string moduleName = "ibmw-bag-player-" + channel.topic.serialization_type;
+        runtime::core::transport::SendTypeWrapper wrapper;
+        wrapper.info = runtime::core::transport::TransportInfo{.msg_type = channel.topic.msg_type,
+                                                               .topic_name = channel.topic.topic,
+                                                               .pkg_path = packagePath,
+                                                               .module_name = moduleName,
+                                                               .msg_type_support_ref = typeSupport};
+        MW_ASSERT(transport_bus_.RegisterSendType(std::move(wrapper)),
+                  "Player publisher registration failed for topic '{}'.", channel.topic.topic);
+        const auto* registered = transport_bus_.GetTransportCatalog()->GetSendTypeWrapperPtr(
+            channel.topic.msg_type, channel.topic.topic, packagePath, moduleName);
+        MW_ASSERT(registered != nullptr, "Cannot resolve Player publisher for topic '{}'.", channel.topic.topic);
+        entry.transport_info = &registered->info;
+    }
+
     runtime::core::transport::TransportBus& transport_bus_;
     runtime::core::runtime_graph::TypeSupportRegistry& type_support_registry_;
     std::unordered_map<std::string, runtime::core::transport::TransportDriver*> drivers_;
@@ -1419,15 +860,8 @@ std::string FormatDuration(uint64_t nanoseconds)
     return output.str();
 }
 
-int RunInfo(int argc, const char* const* argv)
+void PrintBagSummary(const BagInfo& info)
 {
-    const auto options = ParseInfoOptions(argc, argv);
-    if (options.help_requested) {
-        return 0;
-    }
-    auto reader = CreateBagReader(options.bag_path, ReaderOpenOptions{.expected_storage_id = options.storage_id});
-    const auto& info = reader->Info();
-
     std::cout << "Files:             " << info.files.size() << '\n'
               << "Bag size:          " << info.total_size << " B\n"
               << "Storage id:        " << info.storage_id << '\n'
@@ -1447,7 +881,10 @@ int RunInfo(int argc, const char* const* argv)
         std::cout << '/' << info.compression_format;
     }
     std::cout << "\n\n";
+}
 
+void PrintFileInformation(const BagInfo& info)
+{
     std::cout << "File information:\n";
     for (const auto& file : info.files) {
         std::cout << "  " << file.path.filename().string() << "  size=" << file.size
@@ -1457,7 +894,10 @@ int RunInfo(int argc, const char* const* argv)
         }
         std::cout << '\n';
     }
+}
 
+void PrintTopicInformation(const BagInfo& info)
+{
     std::cout << "\nTopic information:\n";
     for (const auto& channel : info.channels) {
         std::cout << "  Topic: " << channel.topic.topic << '\n'
@@ -1467,14 +907,28 @@ int RunInfo(int argc, const char* const* argv)
                   << "    QoS:";
         if (channel.topic.qos.Empty()) {
             std::cout << " {}\n";
-        } else {
-            std::cout << '\n';
-            for (const auto& [policy, value] : channel.topic.qos.policies) {
-                std::cout << "      " << policy << ": " << value << '\n';
-            }
+            continue;
+        }
+        std::cout << '\n';
+        for (const auto& [policy, value] : channel.topic.qos.policies) {
+            std::cout << "      " << policy << ": " << value << '\n';
         }
     }
+}
 
+void PrintSchemaInformation(const BagInfo& info)
+{
+    std::cout << "\nSchema information:\n";
+    for (const auto& schema : info.schemas) {
+        std::cout << "  " << schema.descriptor.schema_name << " encoding=" << schema.descriptor.schema_encoding
+                  << " hash=" << schema.descriptor.schema_hash << " size=" << schema.descriptor.schema_data.size()
+                  << " valid=" << (schema.hash_valid ? "yes" : "no") << '\n';
+    }
+}
+
+// A cleanly closed version-1 bag whose files exist with the recorded sizes and message counts.
+bool FilesArePlayable(const BagInfo& info)
+{
     bool playable = info.closed_cleanly && info.version == 1 && !info.files.empty();
     uint64_t fileMessageCount = 0;
     for (const auto& file : info.files) {
@@ -1482,46 +936,78 @@ int RunInfo(int argc, const char* const* argv)
                    file.size == std::filesystem::file_size(file.path);
         fileMessageCount += file.message_count;
     }
-    playable = playable && fileMessageCount == info.message_count;
-    std::cout << "\nSchema information:\n";
-    for (const auto& schema : info.schemas) {
-        std::cout << "  " << schema.descriptor.schema_name << " encoding=" << schema.descriptor.schema_encoding
-                  << " hash=" << schema.descriptor.schema_hash << " size=" << schema.descriptor.schema_data.size()
-                  << " valid=" << (schema.hash_valid ? "yes" : "no") << '\n';
-        playable = playable && schema.hash_valid && !schema.descriptor.type_name.empty() &&
-                   !schema.descriptor.serialization_type.empty() && !schema.descriptor.schema_name.empty() &&
-                   !schema.descriptor.schema_encoding.empty() && !schema.descriptor.schema_data.empty() &&
-                   !schema.descriptor.schema_hash.empty();
-    }
+    return playable && fileMessageCount == info.message_count;
+}
+
+bool SchemasArePlayable(const BagInfo& info)
+{
+    return std::all_of(info.schemas.begin(), info.schemas.end(), [](const BagSchemaInfo& schema) {
+        return schema.hash_valid && !schema.descriptor.type_name.empty() &&
+               !schema.descriptor.serialization_type.empty() && !schema.descriptor.schema_name.empty() &&
+               !schema.descriptor.schema_encoding.empty() && !schema.descriptor.schema_data.empty() &&
+               !schema.descriptor.schema_hash.empty();
+    });
+}
+
+bool ChannelIsPlayable(const BagChannelInfo& channel)
+{
+    return !channel.topic.topic.empty() && !channel.topic.msg_type.empty() &&
+           !channel.topic.serialization_type.empty() && channel.topic.msg_type == channel.topic.schema.type_name &&
+           channel.topic.serialization_type == channel.topic.schema.serialization_type &&
+           channel.topic.schema.schema_hash == ibmw::util::ComputeSchemaHash(channel.topic.schema.schema_data);
+}
+
+bool ChannelsArePlayable(const BagInfo& info)
+{
     uint64_t channelMessageCount = 0;
+    bool playable = true;
     for (const auto& channel : info.channels) {
         channelMessageCount += channel.message_count;
-        playable = playable && !channel.topic.topic.empty() && !channel.topic.msg_type.empty() &&
-                   !channel.topic.serialization_type.empty() &&
-                   channel.topic.msg_type == channel.topic.schema.type_name &&
-                   channel.topic.serialization_type == channel.topic.schema.serialization_type &&
-                   channel.topic.schema.schema_hash == ibmw::util::ComputeSchemaHash(channel.topic.schema.schema_data);
+        playable = playable && ChannelIsPlayable(channel);
     }
-    playable =
-        playable && channelMessageCount == info.message_count && (info.message_count == 0 || !info.channels.empty());
+    return playable && channelMessageCount == info.message_count && (info.message_count == 0 || !info.channels.empty());
+}
 
+// Reads the whole bag: every message needs a payload and the count must match.
+bool ReadsAllMessages(BagReader& reader, uint64_t expectedCount, std::string& playbackError)
+{
+    bool payloadsPresent = true;
     uint64_t readableMessageCount = 0;
+    try {
+        reader.ReadMessages({}, [&payloadsPresent, &readableMessageCount](BagMessage&& message) {
+            if (message.payload == nullptr) {
+                payloadsPresent = false;
+                return false;
+            }
+            ++readableMessageCount;
+            return true;
+        });
+        return payloadsPresent && readableMessageCount == expectedCount;
+    } catch (const std::exception& error) {
+        playbackError = error.what();
+        return false;
+    }
+}
+
+int RunInfo(int argc, const char* const* argv)
+{
+    const auto options = ParseInfoOptions(argc, argv);
+    if (options.help_requested) {
+        return 0;
+    }
+    auto reader = CreateBagReader(options.bag_path, ReaderOpenOptions{.expected_storage_id = options.storage_id});
+    const auto& info = reader->Info();
+
+    PrintBagSummary(info);
+    PrintFileInformation(info);
+    PrintTopicInformation(info);
+    bool playable = FilesArePlayable(info);
+    PrintSchemaInformation(info);
+    playable = playable && SchemasArePlayable(info) && ChannelsArePlayable(info);
+
     std::string playbackError;
     if (playable) {
-        try {
-            reader->ReadMessages({}, [&playable, &readableMessageCount](BagMessage&& message) {
-                if (message.payload == nullptr) {
-                    playable = false;
-                    return false;
-                }
-                ++readableMessageCount;
-                return true;
-            });
-            playable = playable && readableMessageCount == info.message_count;
-        } catch (const std::exception& error) {
-            playable = false;
-            playbackError = error.what();
-        }
+        playable = ReadsAllMessages(*reader, info.message_count, playbackError);
     }
     if (!playbackError.empty()) {
         std::cout << "Playback validation error: " << playbackError << '\n';
@@ -1636,6 +1122,177 @@ private:
     std::thread thread_;
 };
 
+// The bag channels selected with --topics, renamed by --remap.
+std::vector<BagChannelInfo> SelectPlaybackChannels(const BagInfo& info, const PlayCliOptions& options)
+{
+    std::vector<BagChannelInfo> outputChannels;
+    const std::set<std::string> selectedTopics(options.topics.begin(), options.topics.end());
+    for (auto channel : info.channels) {
+        if (!selectedTopics.empty() && !selectedTopics.contains(channel.topic.topic)) {
+            continue;
+        }
+        const auto remap = options.remaps.find(channel.topic.topic);
+        if (remap != options.remaps.end()) {
+            channel.topic.topic = remap->second;
+        }
+        outputChannels.emplace_back(std::move(channel));
+    }
+    return outputChannels;
+}
+
+std::map<std::string, std::string> CollectRuntimeRoutes(const PlaybackRouteMap& playbackRoutes)
+{
+    std::map<std::string, std::string> runtimeRoutes;
+    for (const auto& [key, route] : playbackRoutes) {
+        if (route.runtime_id) {
+            runtimeRoutes.emplace(key, *route.runtime_id);
+        }
+    }
+    return runtimeRoutes;
+}
+
+// The publisher Engine the Player owns for routes with configured drivers.
+// Members are released in reverse order: publishers, Engine, config file.
+struct PlayerOwnedPublishing {
+    std::optional<TemporaryFileGuard> configGuard;
+    std::unique_ptr<EngineGuard> engineGuard;
+    std::unique_ptr<PlayerOwnedPublisherRegistry> publishers;
+};
+
+void StartPlayerOwnedPublishing(PlayerOwnedPublishing& publishing, const PlayCliOptions& options,
+                                const std::vector<BagChannelInfo>& outputChannels,
+                                const PlaybackRouteMap& playbackRoutes,
+                                runtime::core::runtime_graph::TypeSupportRegistry& typeSupportRegistry)
+{
+    LoadPlayerTypeSupportPackages(options.config_file, typeSupportRegistry);
+    const auto configPath = WritePlayerConfig(options.config_file, outputChannels, playbackRoutes, options.log_level);
+    publishing.configGuard.emplace(configPath);
+    auto engine = std::make_unique<runtime::core::Engine>();
+    engine->Initialize({.cfg_file_path = configPath.string()});
+    publishing.engineGuard = std::make_unique<EngineGuard>(std::move(engine));
+    publishing.publishers = std::make_unique<PlayerOwnedPublisherRegistry>(
+        publishing.engineGuard->Get().GetTransportBus(), typeSupportRegistry);
+    for (const auto& channel : outputChannels) {
+        const auto route = playbackRoutes.find(PlaybackTopicKey(channel.topic));
+        if (route == playbackRoutes.end() || route->second.drivers.empty()) {
+            continue;
+        }
+        publishing.publishers->Register(channel, route->second.drivers, route->second.configured_qos);
+    }
+    publishing.engineGuard->SetFuture(publishing.engineGuard->Get().AsyncStart());
+    constexpr std::chrono::milliseconds playerStartSettleTime(200);
+    std::this_thread::sleep_for(playerStartSettleTime);
+}
+
+bool PrintsPlaybackEvents(const PlayCliOptions& options)
+{
+    return options.log_level == "debug" || options.log_level == "info";
+}
+
+// Applies SIGUSR2 pause toggles and SIGINT/SIGTERM stops to `control`.
+std::jthread StartPlaybackSignalMonitor(PlayerControl& control, const PlayCliOptions& options)
+{
+    return std::jthread([&control, &options](std::stop_token stopToken) {
+        while (!stopToken.stop_requested() && !control.IsStopped()) {
+            if (g_pause_toggle_requested.exchange(false)) {
+                control.TogglePause();
+                if (PrintsPlaybackEvents(options)) {
+                    PrintPlaybackLine(PlaybackPauseMessage(control));
+                }
+            }
+            if (g_stop_requested.load()) {
+                control.Stop();
+                break;
+            }
+            std::this_thread::sleep_for(STOP_POLL_INTERVAL);
+        }
+    });
+}
+
+BagPlayer::EventCallback MakePlaybackEventCallback(const PlayCliOptions& options)
+{
+    BagPlayer::EventCallback eventCallback;
+    if (PrintsPlaybackEvents(options)) {
+        eventCallback = [](std::string_view message) { PrintPlaybackLine(message); };
+    }
+    if (options.log_level == "debug") {
+        std::ostringstream line;
+        line << "Playback read-ahead queue: " << options.read_ahead_queue_size
+             << ", selected topics: " << options.topics.size() << ", remaps: " << options.remaps.size();
+        PrintPlaybackLine(line.str());
+    }
+    return eventCallback;
+}
+
+PlayerOptions MakePlayerOptions(const PlayCliOptions& options, std::map<std::string, std::string> runtimeRoutes,
+                                std::filesystem::path runtimeRegistryPath)
+{
+    return PlayerOptions{.read_ahead_queue_size = options.read_ahead_queue_size,
+                         .rate = options.rate,
+                         .topics = options.topics,
+                         .loop = options.loop,
+                         .remaps = options.remaps,
+                         .delay_seconds = options.delay_seconds,
+                         .start_paused = options.start_paused,
+                         .start_offset_seconds = options.start_offset_seconds,
+                         .runtime_routes = std::move(runtimeRoutes),
+                         .runtime_registry_path = std::move(runtimeRegistryPath)};
+}
+
+void PrintPlaybackStart(const BagInfo& info, const PlayCliOptions& options)
+{
+    std::ostringstream line;
+    line << "Playing bag '" << info.bag_path.string() << "' at " << options.rate << "x.";
+    PrintPlaybackLine(line.str());
+    if (options.start_paused && (options.disable_keyboard_controls || ::isatty(STDIN_FILENO) == 0)) {
+        PrintPlaybackLine("Playback starts paused: send SIGUSR2 to PID " + std::to_string(::getpid()) +
+                          " to toggle pause.");
+    }
+}
+
+void WaitForPlaybackAcknowledgments(const PlayCliOptions& options, const PlayerOwnedPublisherRegistry* publishers)
+{
+    if (options.wait_for_all_acked_seconds < 0.0) {
+        return;
+    }
+    const auto timeout = std::chrono::milliseconds(static_cast<int64_t>(options.wait_for_all_acked_seconds * 1000.0));
+    MW_ASSERT(publishers == nullptr || publishers->WaitForAcknowledgments(timeout),
+              "Timed out waiting for Player publisher acknowledgments.");
+}
+
+bool HasDdsPlaybackRoute(const PlaybackRouteMap& playbackRoutes)
+{
+    return std::any_of(playbackRoutes.begin(), playbackRoutes.end(),
+                       [](const auto& route) { return route.second.drivers.contains("dds"); });
+}
+
+// Plays the bag once configured; returns the number of published messages.
+uint64_t PlayBag(const BagReader& reader, const PlayCliOptions& options, PlayerOptions playerOptions,
+                 PlayerControl& control, PlayerOwnedPublisherRegistry* publisherRegistry,
+                 runtime::core::runtime_graph::TypeSupportRegistry& typeSupportRegistry)
+{
+    BagPlayer::EventCallback eventCallback = MakePlaybackEventCallback(options);
+    BagPlayer player(
+        reader, std::move(playerOptions), control, std::move(eventCallback),
+        [publisherRegistry](const TopicAdvertisement& advertisement) {
+            return publisherRegistry != nullptr && publisherRegistry->Supports(advertisement);
+        },
+        [publisherRegistry](const TopicAdvertisement& advertisement,
+                            const ibmw::transport::SerializedMessage& message) {
+            MW_ASSERT(publisherRegistry != nullptr, "Player publisher registry is unavailable.");
+            publisherRegistry->Publish(advertisement, message);
+        },
+        [&typeSupportRegistry](const BagChannelInfo& channel, const TopicAdvertisement& advertisement) {
+            return CanTranscodePlayback(typeSupportRegistry, channel, advertisement);
+        },
+        [&typeSupportRegistry](const TopicAdvertisement& advertisement,
+                               const ibmw::transport::SerializedMessage& message) {
+            return TranscodePlaybackMessage(typeSupportRegistry, advertisement, message);
+        });
+    PrintPlaybackStart(reader.Info(), options);
+    return player.Play();
+}
+
 int RunPlay(int argc, const char* const* argv)
 {
     const auto options = ParsePlayOptions(argc, argv);
@@ -1650,63 +1307,17 @@ int RunPlay(int argc, const char* const* argv)
               "Playback start offset is outside the bag duration.");
 
     runtime::core::runtime_graph::TypeSupportRegistry playbackTypeSupportRegistry;
-    const auto routeCompatible = [&playbackTypeSupportRegistry](const BagChannelInfo& channel,
-                                                                const TopicAdvertisement& advertisement) {
-        return CanTranscodePlayback(playbackTypeSupportRegistry, channel, advertisement);
-    };
-    const auto transcode = [&playbackTypeSupportRegistry](const TopicAdvertisement& advertisement,
-                                                          const ibmw::transport::SerializedMessage& message) {
-        return TranscodePlaybackMessage(playbackTypeSupportRegistry, advertisement, message);
-    };
-    std::vector<BagChannelInfo> outputChannels;
-    const std::set<std::string> selectedTopics(options.topics.begin(), options.topics.end());
-    for (auto channel : reader->Info().channels) {
-        if (!selectedTopics.empty() && !selectedTopics.contains(channel.topic.topic)) {
-            continue;
-        }
-        const auto remap = options.remaps.find(channel.topic.topic);
-        if (remap != options.remaps.end()) {
-            channel.topic.topic = remap->second;
-        }
-        outputChannels.emplace_back(std::move(channel));
-    }
+    const std::vector<BagChannelInfo> outputChannels = SelectPlaybackChannels(reader->Info(), options);
     auto playbackConfig = ResolvePlaybackConfig(options.config_file, outputChannels);
     const auto& playbackRoutes = playbackConfig.routes;
     const bool hasPlayerOwnedRoutes = std::any_of(playbackRoutes.begin(), playbackRoutes.end(),
                                                   [](const auto& route) { return !route.second.drivers.empty(); });
-    std::map<std::string, std::string> runtimeRoutes;
-    for (const auto& [key, route] : playbackRoutes) {
-        if (route.runtime_id) {
-            runtimeRoutes.emplace(key, *route.runtime_id);
-        }
-    }
-    MW_ASSERT(options.wait_for_all_acked_seconds < 0.0 ||
-                  std::any_of(playbackRoutes.begin(), playbackRoutes.end(),
-                              [](const auto& route) { return route.second.drivers.contains("dds"); }),
+    std::map<std::string, std::string> runtimeRoutes = CollectRuntimeRoutes(playbackRoutes);
+    MW_ASSERT(options.wait_for_all_acked_seconds < 0.0 || HasDdsPlaybackRoute(playbackRoutes),
               "--wait-for-all-acked requires a configured DDS playback route.");
-    std::optional<TemporaryFileGuard> playerConfigGuard;
-    std::unique_ptr<EngineGuard> playerEngineGuard;
-    std::unique_ptr<PlayerOwnedPublisherRegistry> playerPublishers;
+    PlayerOwnedPublishing playerOwned;
     if (hasPlayerOwnedRoutes) {
-        LoadPlayerTypeSupportPackages(options.config_file, playbackTypeSupportRegistry);
-        const auto configPath =
-            WritePlayerConfig(options.config_file, outputChannels, playbackRoutes, options.log_level);
-        playerConfigGuard.emplace(configPath);
-        auto engine = std::make_unique<runtime::core::Engine>();
-        engine->Initialize({.cfg_file_path = configPath.string()});
-        playerEngineGuard = std::make_unique<EngineGuard>(std::move(engine));
-        playerPublishers = std::make_unique<PlayerOwnedPublisherRegistry>(playerEngineGuard->Get().GetTransportBus(),
-                                                                          playbackTypeSupportRegistry);
-        for (const auto& channel : outputChannels) {
-            const auto route = playbackRoutes.find(PlaybackTopicKey(channel.topic));
-            if (route == playbackRoutes.end() || route->second.drivers.empty()) {
-                continue;
-            }
-            playerPublishers->Register(channel, route->second.drivers, route->second.configured_qos);
-        }
-        playerEngineGuard->SetFuture(playerEngineGuard->Get().AsyncStart());
-        constexpr std::chrono::milliseconds playerStartSettleTime(200);
-        std::this_thread::sleep_for(playerStartSettleTime);
+        StartPlayerOwnedPublishing(playerOwned, options, outputChannels, playbackRoutes, playbackTypeSupportRegistry);
     }
 
     PlayerControl control(options.start_paused);
@@ -1714,77 +1325,578 @@ int RunPlay(int argc, const char* const* argv)
     g_pause_toggle_requested = false;
     SignalGuard signalGuard;
     KeyboardControlGuard keyboard(control, options.disable_keyboard_controls);
-    std::jthread signalMonitor([&control, &options](std::stop_token stopToken) {
-        while (!stopToken.stop_requested() && !control.IsStopped()) {
-            if (g_pause_toggle_requested.exchange(false)) {
-                control.TogglePause();
-                if (options.log_level == "debug" || options.log_level == "info") {
-                    PrintPlaybackLine(PlaybackPauseMessage(control));
-                }
-            }
-            if (g_stop_requested.load()) {
-                control.Stop();
-                break;
-            }
-            std::this_thread::sleep_for(STOP_POLL_INTERVAL);
-        }
-    });
+    std::jthread signalMonitor = StartPlaybackSignalMonitor(control, options);
 
-    BagPlayer::EventCallback eventCallback;
-    if (options.log_level == "debug" || options.log_level == "info") {
-        eventCallback = [](std::string_view message) { PrintPlaybackLine(message); };
-    }
-    if (options.log_level == "debug") {
-        std::ostringstream line;
-        line << "Playback read-ahead queue: " << options.read_ahead_queue_size
-             << ", selected topics: " << options.topics.size() << ", remaps: " << options.remaps.size();
-        PrintPlaybackLine(line.str());
-    }
-    BagPlayer player(
-        *reader,
-        PlayerOptions{.read_ahead_queue_size = options.read_ahead_queue_size,
-                      .rate = options.rate,
-                      .topics = options.topics,
-                      .loop = options.loop,
-                      .remaps = options.remaps,
-                      .delay_seconds = options.delay_seconds,
-                      .start_paused = options.start_paused,
-                      .start_offset_seconds = options.start_offset_seconds,
-                      .runtime_routes = std::move(runtimeRoutes),
-                      .runtime_registry_path = std::move(playbackConfig.runtime_registry_path)},
-        control, std::move(eventCallback),
-        [publisherRegistry = playerPublishers.get()](const TopicAdvertisement& advertisement) {
-            return publisherRegistry != nullptr && publisherRegistry->Supports(advertisement);
-        },
-        [publisherRegistry = playerPublishers.get()](const TopicAdvertisement& advertisement,
-                                                     const ibmw::transport::SerializedMessage& message) {
-            MW_ASSERT(publisherRegistry != nullptr, "Player publisher registry is unavailable.");
-            publisherRegistry->Publish(advertisement, message);
-        },
-        routeCompatible, transcode);
-    {
-        std::ostringstream line;
-        line << "Playing bag '" << reader->Info().bag_path.string() << "' at " << options.rate << "x.";
-        PrintPlaybackLine(line.str());
-    }
-    if (options.start_paused && (options.disable_keyboard_controls || ::isatty(STDIN_FILENO) == 0)) {
-        PrintPlaybackLine("Playback starts paused: send SIGUSR2 to PID " + std::to_string(::getpid()) +
-                          " to toggle pause.");
-    }
-    const uint64_t published = player.Play();
-    if (options.wait_for_all_acked_seconds >= 0.0) {
-        const auto timeout =
-            std::chrono::milliseconds(static_cast<int64_t>(options.wait_for_all_acked_seconds * 1000.0));
-        MW_ASSERT(playerPublishers == nullptr || playerPublishers->WaitForAcknowledgments(timeout),
-                  "Timed out waiting for Player publisher acknowledgments.");
-    }
+    const uint64_t published =
+        PlayBag(*reader, options,
+                MakePlayerOptions(options, std::move(runtimeRoutes), std::move(playbackConfig.runtime_registry_path)),
+                control, playerOwned.publishers.get(), playbackTypeSupportRegistry);
+    WaitForPlaybackAcknowledgments(options, playerOwned.publishers.get());
     control.Stop();
     signalMonitor.request_stop();
-    if (playerEngineGuard) {
-        playerEngineGuard->Stop();
+    if (playerOwned.engineGuard) {
+        playerOwned.engineGuard->Stop();
     }
     PrintPlaybackLine("Published " + std::to_string(published) + " message(s).");
     return 0;
+}
+
+bool TopicHasPublisher(const CaptureGraph& graph, std::string_view topic)
+{
+    const auto advertisements = graph.Find(topic);
+    return std::any_of(advertisements.begin(), advertisements.end(),
+                       [](const auto& advertisement) { return advertisement.published; });
+}
+
+// The selected topics that currently have a publisher, plus /clock for --use-sim-time.
+std::set<std::string> CaptureTopicsFor(const CaptureGraph& graph, const std::set<std::string>& selectedTopics,
+                                       bool useSimTime)
+{
+    std::set<std::string> result;
+    for (const auto& topic : selectedTopics) {
+        if (TopicHasPublisher(graph, topic)) {
+            result.emplace(topic);
+        }
+    }
+    if (useSimTime && TopicHasPublisher(graph, "/clock")) {
+        result.emplace("/clock");
+    }
+    return result;
+}
+
+// Native capture still needs schemas for the actual envelope format.
+// Only transcoding depends on serialization functions in the package.
+void LoadTopicTypeSupport(const CaptureGraph& graph, runtime::core::runtime_graph::TypeSupportRegistry& registry,
+                          const std::set<std::string>& topics)
+{
+    for (const auto& topic : topics) {
+        for (const auto& endpoint : graph.Find(topic)) {
+            if (endpoint.registry_advertisement && !endpoint.registry_advertisement->type_support_package.empty()) {
+                registry.Load(endpoint.registry_advertisement->type_support_package);
+            }
+        }
+    }
+}
+
+void RegisterUnpublishedChannels(const CaptureGraph& graph, RecorderCoordinator& coordinator,
+                                 const std::set<std::string>& topics)
+{
+    for (const auto& topic : topics) {
+        if (TopicHasPublisher(graph, topic)) {
+            continue;
+        }
+        for (const auto& advertisement : graph.Find(topic)) {
+            if (advertisement.published || advertisement.topic.serialization_type.empty()) {
+                continue;
+            }
+            coordinator.RegisterChannel(StorageChannelDescriptor{.topic = advertisement.topic});
+        }
+    }
+}
+
+// The Engine and serialized capture operations of a network recording.
+// Members are released in reverse order: Engine, logger, config file.
+struct RecorderEngine {
+    std::optional<TemporaryFileGuard> configGuard;
+    ibmw::common::util::LoggerWrapper fallbackLogger;
+    std::unique_ptr<EngineGuard> engineGuard;
+    runtime::core::transport::SerializedTransportOperationsV2 operations;
+};
+
+void StartRecorderEngine(RecorderEngine& recorder, const RecordCliOptions& options, const RecordConnection& connection)
+{
+    const auto configPath = WriteRecorderConfig(connection, options.log_level);
+    recorder.configGuard.emplace(configPath);
+    auto engine = std::make_unique<runtime::core::Engine>();
+    engine->Initialize({.cfg_file_path = configPath.string()});
+    recorder.engineGuard = std::make_unique<EngineGuard>(std::move(engine));
+    auto& bus = recorder.engineGuard->Get().GetTransportBus();
+    for (const auto* driver : bus.GetUsedTransportDriver()) {
+        if (driver->Name() != connection.driver) {
+            continue;
+        }
+        const auto* capability = bus.GetSerializedTransportCapability(*driver);
+        MW_ASSERT(capability && capability->HasValidContract() &&
+                      capability->capture_mode == runtime::core::transport::SerializedCaptureMode::kNativeSerialized,
+                  "Recorder driver '{}' does not provide native serialized capture.", connection.driver);
+        recorder.operations = capability->operations;
+    }
+    MW_ASSERT(recorder.operations.context, "Recorder driver '{}' is unavailable.", connection.driver);
+}
+
+// The first Runtime Tap failure; any failure stops the recording.
+struct RuntimeTapErrorState {
+    std::mutex mutex;
+    std::optional<std::string> error;
+};
+
+void RecordRuntimeTapError(RuntimeTapErrorState& state, const std::string& error)
+{
+    {
+        std::lock_guard lock(state.mutex);
+        if (!state.error) {
+            state.error = error;
+        }
+    }
+    g_stop_requested = true;
+}
+
+struct CaptureSourceContext {
+    const runtime::core::transport::SerializedTransportOperationsV2& operations;
+    const ibmw::common::util::LoggerWrapper& logger;
+    runtime::core::topic_io::RegistrySubscriptionRuntime& registrySubscriptions;
+    RecorderCoordinator*& runtimeTapCoordinator;
+    RuntimeTapErrorState& runtimeTapErrors;
+};
+
+std::unique_ptr<SerializedMessageSource> CreateRuntimeTapCaptureSource(const CaptureEndpoint& endpoint,
+                                                                       CaptureSourceContext& context)
+{
+    const auto& advertisement = *endpoint.registry_advertisement;
+    MW_ASSERT(!advertisement.control_socket.empty(), "Registry topic '{}' has no Runtime Tap socket.",
+              endpoint.topic.topic);
+    RecorderCoordinator*& runtimeTapCoordinator = context.runtimeTapCoordinator;
+    RuntimeTapErrorState& runtimeTapErrors = context.runtimeTapErrors;
+    return std::make_unique<RuntimeTapSource>(
+        advertisement,
+        std::make_unique<UnixRuntimeTapClient>(
+            advertisement.control_socket,
+            [&runtimeTapCoordinator](uint64_t dropped) {
+                if (runtimeTapCoordinator) {
+                    runtimeTapCoordinator->AddDroppedMessages(dropped);
+                }
+            },
+            [&runtimeTapErrors](const std::string& error) { RecordRuntimeTapError(runtimeTapErrors, error); },
+            context.logger));
+}
+
+std::unique_ptr<SerializedMessageSource> CreateCaptureSource(const CaptureEndpoint& endpoint,
+                                                             CaptureSourceContext& context)
+{
+    if (!endpoint.registry_advertisement) {
+        MW_ASSERT(context.operations.supports_topic(context.operations.context, endpoint.topic),
+                  "Driver '{}' does not support type '{}'.", endpoint.driver, endpoint.topic.msg_type);
+        return std::make_unique<TransportSubscriptionSource>(
+            endpoint.driver, context.operations,
+            runtime::core::transport::SerializedSubscriberOptionsV2{.topic = endpoint.topic,
+                                                                    .requested_qos = endpoint.topic.qos,
+                                                                    .wire_topic_name = endpoint.wire_topic_name,
+                                                                    .wire_type_name = endpoint.wire_type_name},
+            context.logger);
+    }
+    if (endpoint.driver != "runtime-tap") {
+        return context.registrySubscriptions.Create({*endpoint.registry_advertisement, endpoint.driver});
+    }
+    return CreateRuntimeTapCaptureSource(endpoint, context);
+}
+
+size_t ResolveCompressionThreads(size_t requested)
+{
+    return requested == 0 ? std::max<size_t>(1, std::thread::hardware_concurrency()) : requested;
+}
+
+RecorderCoordinator::Options MakeRecorderOptions(const RecordCliOptions& options)
+{
+    return RecorderCoordinator::Options{
+        .storage = {.output_path = options.output,
+                    .storage_id = options.storage_id,
+                    .max_bag_size = options.max_bag_size,
+                    .max_bag_duration_ns = static_cast<uint64_t>(options.max_bag_duration_seconds * NS_PER_SECOND),
+                    .compression_mode = options.compression_mode,
+                    .compression_format = options.compression_format,
+                    .compression_queue_size = options.compression_queue_size,
+                    .compression_threads = ResolveCompressionThreads(options.compression_threads),
+                    .storage_preset_profile = options.storage_preset_profile,
+                    .storage_config_file = options.storage_config_file},
+        .queue = {.max_messages = 0,
+                  .max_bytes = options.max_cache_size,
+                  .full_policy = RecordQueue::FullPolicy::kDropNewest},
+        .snapshot_mode = options.snapshot_mode};
+}
+
+// Pauses, completes, converts and time-stamps captured messages before they
+// reach the coordinator. The first conversion failure stops the recording.
+class RecordMessageAcceptor {
+public:
+    RecordMessageAcceptor(const RecordCliOptions& options,
+                          runtime::core::runtime_graph::TypeSupportRegistry& typeSupportRegistry,
+                          RecorderCoordinator& coordinator, bool recordClock)
+        : options_(options),
+          type_support_registry_(typeSupportRegistry),
+          coordinator_(coordinator),
+          recording_paused_(options.start_paused),
+          record_clock_(recordClock)
+    {}
+
+    void Accept(ibmw::transport::SerializedMessage&& message)
+    {
+        if (recording_paused_.load()) {
+            return;
+        }
+        if (message.topic.schema.schema_hash.empty() && !AttachSchema(message)) {
+            return;
+        }
+        if (options_.serialization_format != "auto" &&
+            message.topic.serialization_type != options_.serialization_format && !Convert(message)) {
+            return;
+        }
+        if (options_.use_sim_time && !ApplySimTime(message)) {
+            return;
+        }
+        if (coordinator_.Accept(std::move(message)) == RecordQueue::PushResult::kClosed) {
+            g_stop_requested = true;
+        }
+    }
+
+    // Returns true when recording is paused afterwards.
+    bool TogglePause()
+    {
+        const bool paused = !recording_paused_.load();
+        recording_paused_ = paused;
+        return paused;
+    }
+
+    void SetRecordClock(bool recordClock) { record_clock_ = recordClock; }
+
+    void ThrowIfFailed()
+    {
+        std::lock_guard lock(error_mutex_);
+        MW_ASSERT(!error_, "{}", error_.value_or(""));
+    }
+
+private:
+    void Fail(std::string error)
+    {
+        {
+            std::lock_guard lock(error_mutex_);
+            if (!error_) {
+                error_ = std::move(error);
+            }
+        }
+        g_stop_requested = true;
+    }
+
+    void FailConversion(const ibmw::transport::SerializedMessage& message, std::string_view reason)
+    {
+        Fail("Cannot transcode topic '" + message.topic.topic + "' type '" + message.topic.msg_type + "' from '" +
+             message.topic.serialization_type + "' to '" + options_.serialization_format + "': " + std::string(reason));
+    }
+
+    bool AttachSchema(ibmw::transport::SerializedMessage& message)
+    {
+        const auto schema = type_support_registry_.FindSchema(message.topic.msg_type, message.topic.serialization_type);
+        if (!schema) {
+            Fail("No schema for received topic '" + message.topic.topic + "' type '" + message.topic.msg_type +
+                 "' format '" + message.topic.serialization_type + "'.");
+            return false;
+        }
+        message.topic.schema = *schema;
+        return true;
+    }
+
+    bool Convert(ibmw::transport::SerializedMessage& message)
+    {
+        const auto typeSupport = type_support_registry_.Find(message.topic.msg_type);
+        const auto targetSchema =
+            type_support_registry_.FindSchema(message.topic.msg_type, options_.serialization_format);
+        if (!typeSupport || !targetSchema ||
+            !typeSupport.CheckSerializationTypeSupported(message.topic.serialization_type) ||
+            !typeSupport.CheckSerializationTypeSupported(options_.serialization_format)) {
+            FailConversion(message, "the loaded TypeSupport or target Schema is unavailable");
+            return false;
+        }
+        auto object = typeSupport.CreateSharedPtr();
+        if (!typeSupport.Deserialize(message.topic.serialization_type, *message.payload->NativeHandle(),
+                                     object.get())) {
+            FailConversion(message, "source deserialization failed");
+            return false;
+        }
+        std::string converted = typeSupport.SimpleSerialize(options_.serialization_format, object.get());
+        if (converted.empty()) {
+            FailConversion(message, "target serialization failed");
+            return false;
+        }
+        message.payload = MakeOwnedPayload(std::move(converted));
+        message.topic.serialization_type = options_.serialization_format;
+        message.topic.schema = *targetSchema;
+        return true;
+    }
+
+    // A /clock sample advances the simulated time and is kept only when /clock is recorded.
+    bool ApplyClock(ibmw::transport::SerializedMessage& message)
+    {
+        const auto timestamp = ExtractSimTime(message);
+        if (!timestamp) {
+            coordinator_.AddDroppedMessages();
+            return false;
+        }
+        current_sim_time_ = *timestamp;
+        sim_time_received_ = true;
+        message.publish_timestamp = *timestamp;
+        message.receive_timestamp = *timestamp;
+        return record_clock_.load();
+    }
+
+    // Other messages wait for the first /clock sample and take the simulated time.
+    bool ApplySimTime(ibmw::transport::SerializedMessage& message)
+    {
+        if (message.topic.topic == "/clock") {
+            return ApplyClock(message);
+        }
+        if (!sim_time_received_.load()) {
+            return false;
+        }
+        message.publish_timestamp = current_sim_time_.load();
+        message.receive_timestamp = current_sim_time_.load();
+        return true;
+    }
+
+    const RecordCliOptions& options_;
+    runtime::core::runtime_graph::TypeSupportRegistry& type_support_registry_;
+    RecorderCoordinator& coordinator_;
+    std::atomic<bool> recording_paused_;
+    std::atomic<bool> sim_time_received_{false};
+    std::atomic<uint64_t> current_sim_time_{0};
+    std::atomic<bool> record_clock_;
+    std::mutex error_mutex_;
+    std::optional<std::string> error_;
+};
+
+void PrintRecordingStart(const RecordCliOptions& options)
+{
+    std::cout << "Recording to '" << std::filesystem::absolute(options.output).string() << "' using "
+              << options.storage_id << " storage\n";
+    if (options.snapshot_mode) {
+        std::cout << "Snapshot mode: send SIGUSR1 to PID " << ::getpid() << " to flush the current snapshot.\n";
+    }
+    if (options.start_paused) {
+        std::cout << "Recording starts paused: send SIGUSR2 to PID " << ::getpid() << " to toggle pause.\n";
+    }
+}
+
+// SIGUSR2 toggles pause; SIGUSR1 flushes a snapshot in snapshot mode.
+void HandleRecordSignals(const RecordCliOptions& options, RecorderCoordinator& coordinator,
+                         RecordMessageAcceptor& acceptor)
+{
+    if (g_pause_toggle_requested.exchange(false)) {
+        std::cout << (acceptor.TogglePause() ? "Recording paused.\n" : "Recording resumed.\n");
+    }
+    if (!g_snapshot_requested.exchange(false)) {
+        return;
+    }
+    if (!options.snapshot_mode) {
+        std::cout << "Ignoring SIGUSR1 because snapshot mode is disabled.\n";
+        return;
+    }
+    // Bounded, so a stuck storage does not keep the loop from stopping.
+    constexpr std::chrono::seconds snapshotTimeout(5);
+    if (coordinator.TriggerSnapshot(snapshotTimeout)) {
+        std::cout << "Snapshot completed.\n";
+    } else {
+        std::cout << "Snapshot is still being written.\n";
+    }
+}
+
+// The discovered graph, the topics selected from it and the topics captured.
+struct RecordTopics {
+    CaptureGraph graph;
+    std::set<std::string> selected;
+    std::set<std::string> capture;
+};
+
+// The capture sources of a recording: transport subscriptions, registry
+// subscriptions and Runtime Tap streams, created on demand by the planner.
+struct RecordCapturePipeline {
+    RecordCapturePipeline(RecordTopics& topics, RecorderEngine& recorder)
+        : sourceContext{recorder.operations,
+                        recorder.engineGuard ? recorder.engineGuard->Get().GetLogger() : recorder.fallbackLogger,
+                        registrySubscriptions, runtimeTapCoordinator, runtimeTapErrors},
+          planner(
+              topics.graph,
+              [this](const CaptureEndpoint& endpoint) -> std::unique_ptr<SerializedMessageSource> {
+                  return CreateCaptureSource(endpoint, sourceContext);
+              },
+              registryAvailable)
+    {}
+
+    RecorderCoordinator* runtimeTapCoordinator = nullptr;
+    RuntimeTapErrorState runtimeTapErrors;
+    runtime::core::topic_io::RegistrySubscriptionRuntime registrySubscriptions;
+    const RegistrySubscriptionFilter registryAvailable = [this](const auto& subscription) {
+        return registrySubscriptions.Available(subscription);
+    };
+    CaptureSourceContext sourceContext;
+    BagCapturePlanner planner;
+};
+
+void SelectInitialTopics(RecordTopics& topics, RecordTopicSelector& selector, const RecordCliOptions& options,
+                         runtime::core::runtime_graph::TypeSupportRegistry& typeSupportRegistry)
+{
+    topics.selected = selector.Select(topics.graph);
+    ValidateCaptureSchemas(topics.graph, topics.selected);
+    topics.capture = CaptureTopicsFor(topics.graph, topics.selected, options.use_sim_time);
+    ValidateCaptureSchemas(topics.graph, topics.capture);
+    LoadTopicTypeSupport(topics.graph, typeSupportRegistry, topics.capture);
+}
+
+// The state of a recording that follows the discovered topic graph.
+struct RecordCaptureState {
+    const RecordCliOptions& options;
+    runtime::core::runtime_graph::TypeSupportRegistry& typeSupportRegistry;
+    RecordDiscovery& discovery;
+    RecordTopicSelector& selector;
+    RecordTopics& topics;
+    runtime::core::topic_io::RegistrySubscriptionRuntime& registrySubscriptions;
+    const RegistrySubscriptionFilter& registryAvailable;
+    const DynamicCaptureController::PlanBuilder& buildPlan;
+};
+
+// Queries the graph again and starts or stops capture for changed topics.
+void RefreshCapture(RecordCaptureState& state, RecorderCoordinator& coordinator, RecordMessageAcceptor& acceptor,
+                    DynamicCaptureController& controller)
+{
+    RecordTopics& topics = state.topics;
+    topics.graph = state.discovery.Query();
+    topics.selected = state.selector.Select(topics.graph);
+    ValidateCaptureSchemas(topics.graph, topics.selected);
+    RegisterUnpublishedChannels(topics.graph, coordinator, topics.selected);
+    acceptor.SetRecordClock(topics.selected.contains("/clock"));
+    topics.capture = CaptureTopicsFor(topics.graph, topics.selected, state.options.use_sim_time);
+    ValidateCaptureSchemas(topics.graph, topics.capture);
+    LoadTopicTypeSupport(topics.graph, state.typeSupportRegistry, topics.capture);
+    controller.Reconcile(topics.capture, topics.graph, state.buildPlan, state.registryAvailable);
+    state.registrySubscriptions.StartPending();
+}
+
+void RecordUntilStopped(RecordCaptureState& state, RecorderCoordinator& coordinator, RecordMessageAcceptor& acceptor,
+                        DynamicCaptureController& controller)
+{
+    while (!g_stop_requested.load()) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(state.options.polling_interval_ms));
+        HandleRecordSignals(state.options, coordinator, acceptor);
+        if (state.options.no_discovery) {
+            continue;
+        }
+        RefreshCapture(state, coordinator, acceptor, controller);
+    }
+}
+
+// Errors raised while the recording shuts down; the first one of each step is kept.
+struct RecordStopErrors {
+    std::exception_ptr source;
+    std::exception_ptr coordinator;
+    std::exception_ptr engine;
+};
+
+void StopCaptureSources(std::optional<DynamicCaptureController>& controller,
+                        runtime::core::topic_io::RegistrySubscriptionRuntime& registrySubscriptions,
+                        RecorderCoordinator*& runtimeTapCoordinator, RecordStopErrors& errors)
+{
+    try {
+        controller->StopAll();
+    } catch (...) {
+        errors.source = std::current_exception();
+    }
+    runtimeTapCoordinator = nullptr;
+    controller.reset();
+    try {
+        registrySubscriptions.Stop();
+    } catch (...) {
+        if (!errors.source) {
+            errors.source = std::current_exception();
+        }
+    }
+}
+
+void CloseRecording(RecorderCoordinator& coordinator, EngineGuard* engineGuard, RecordStopErrors& errors)
+{
+    try {
+        coordinator.Close();
+    } catch (...) {
+        errors.coordinator = std::current_exception();
+    }
+    if (engineGuard == nullptr) {
+        return;
+    }
+    try {
+        engineGuard->Stop();
+    } catch (...) {
+        errors.engine = std::current_exception();
+    }
+}
+
+void ThrowRecordErrors(RecordMessageAcceptor& acceptor, RuntimeTapErrorState& runtimeTapErrors,
+                       const RecordStopErrors& errors)
+{
+    acceptor.ThrowIfFailed();
+    {
+        std::lock_guard lock(runtimeTapErrors.mutex);
+        MW_ASSERT(!runtimeTapErrors.error, "{}", runtimeTapErrors.error.value_or(""));
+    }
+    for (const auto& error : {errors.source, errors.coordinator, errors.engine}) {
+        if (error) {
+            std::rethrow_exception(error);
+        }
+    }
+}
+
+// Stops capture, closes the bag and the Engine, then reports the first failure.
+void FinishRecording(std::optional<DynamicCaptureController>& controller, CaptureSourceContext& sourceContext,
+                     RecorderCoordinator& coordinator, RecorderEngine& recorder, RecordMessageAcceptor& acceptor)
+{
+    RecordStopErrors stopErrors;
+    StopCaptureSources(controller, sourceContext.registrySubscriptions, sourceContext.runtimeTapCoordinator,
+                       stopErrors);
+    CloseRecording(coordinator, recorder.engineGuard.get(), stopErrors);
+    ThrowRecordErrors(acceptor, sourceContext.runtimeTapErrors, stopErrors);
+}
+
+void PrintRecordSummary(const RecorderCoordinator& coordinator)
+{
+    const auto& summary = coordinator.Summary();
+    std::cout << "Recorded " << summary.message_count << " message(s) to '" << summary.output_path.string() << "'.\n";
+    if (const auto conflicts = coordinator.SchemaConflictMessages(); conflicts != 0) {
+        std::cerr << "Warning: dropped " << conflicts
+                  << " message(s) whose Schema conflicts with the one recorded for the same type.\n";
+    }
+}
+
+RecordTopicSelector::Options MakeTopicSelection(const RecordCliOptions& options)
+{
+    return {.explicit_topics = options.topics,
+            .all = options.all,
+            .regex = options.regex,
+            .exclude_regex = options.exclude_regex,
+            .include_hidden_topics = options.include_hidden_topics,
+            .include_unpublished_topics = options.include_unpublished_topics,
+            .ignore_leaf_topics = options.ignore_leaf_topics};
+}
+
+void ResetRecordSignals()
+{
+    g_stop_requested = false;
+    g_snapshot_requested = false;
+    g_pause_toggle_requested = false;
+}
+
+void PrintCaptureEvent(std::string_view topic, std::string_view description, bool started)
+{
+    std::cout << "  " << (started ? "started " : "stopped ") << topic << " -> " << description << '\n';
+}
+
+void StartCoordinator(RecorderCoordinator& coordinator, RecordCapturePipeline& capture, const RecordTopics& topics)
+{
+    coordinator.Initialize();
+    coordinator.Start();
+    capture.runtimeTapCoordinator = &coordinator;
+    RegisterUnpublishedChannels(topics.graph, coordinator, topics.selected);
+}
+
+void StartRecorderEngineLoop(RecorderEngine& recorder)
+{
+    if (recorder.engineGuard) {
+        recorder.engineGuard->SetFuture(recorder.engineGuard->Get().AsyncStart());
+    }
 }
 
 int RunRecord(int argc, const char* const* argv)
@@ -1797,359 +1909,44 @@ int RunRecord(int argc, const char* const* argv)
     runtime::core::runtime_graph::TypeSupportRegistry typeSupportRegistry;
     const auto connection = LoadRecordConnection(options.discovery, typeSupportRegistry);
     RecordDiscovery discovery(options.discovery, typeSupportRegistry);
-    CaptureGraph graph = discovery.Query(std::chrono::seconds(2));
-    RecordTopicSelector selector({.explicit_topics = options.topics,
-                                  .all = options.all,
-                                  .regex = options.regex,
-                                  .exclude_regex = options.exclude_regex,
-                                  .include_hidden_topics = options.include_hidden_topics,
-                                  .include_unpublished_topics = options.include_unpublished_topics,
-                                  .ignore_leaf_topics = options.ignore_leaf_topics});
-    auto selectedTopics = selector.Select(graph);
-    ValidateCaptureSchemas(graph, selectedTopics);
-    const auto topicHasPublisher = [&graph](std::string_view topic) {
-        const auto advertisements = graph.Find(topic);
-        return std::any_of(advertisements.begin(), advertisements.end(),
-                           [](const auto& advertisement) { return advertisement.published; });
-    };
-    const auto topicsWithPublishers = [&topicHasPublisher](const std::set<std::string>& topics) {
-        std::set<std::string> result;
-        for (const auto& topic : topics) {
-            if (topicHasPublisher(topic)) {
-                result.emplace(topic);
-            }
-        }
-        return result;
-    };
-    auto captureTopics = topicsWithPublishers(selectedTopics);
-    if (options.use_sim_time && topicHasPublisher("/clock")) {
-        captureTopics.emplace("/clock");
-    }
-    const auto loadTopicTypeSupport = [&graph, &typeSupportRegistry](const std::set<std::string>& topics) {
-        // Native capture still needs schemas for the actual envelope format.
-        // Only transcoding depends on serialization functions in the package.
-        for (const auto& topic : topics) {
-            for (const auto& endpoint : graph.Find(topic)) {
-                if (endpoint.registry_advertisement && !endpoint.registry_advertisement->type_support_package.empty()) {
-                    typeSupportRegistry.Load(endpoint.registry_advertisement->type_support_package);
-                }
-            }
-        }
-    };
-    ValidateCaptureSchemas(graph, captureTopics);
-    loadTopicTypeSupport(captureTopics);
-    std::optional<TemporaryFileGuard> configGuard;
-    ibmw::common::util::LoggerWrapper fallbackLogger;
-    std::unique_ptr<EngineGuard> engineGuard;
-    runtime::core::transport::SerializedTransportOperationsV2 operations;
+    constexpr std::chrono::seconds initialDiscoveryTimeout(2);
+    RecordTopics topics{.graph = discovery.Query(initialDiscoveryTimeout), .selected = {}, .capture = {}};
+    RecordTopicSelector selector(MakeTopicSelection(options));
+    SelectInitialTopics(topics, selector, options, typeSupportRegistry);
+    RecorderEngine recorder;
     if (options.discovery.Network()) {
-        const auto configPath = WriteRecorderConfig(connection, options.log_level);
-        configGuard.emplace(configPath);
-        auto engine = std::make_unique<runtime::core::Engine>();
-        engine->Initialize({.cfg_file_path = configPath.string()});
-        engineGuard = std::make_unique<EngineGuard>(std::move(engine));
-        auto& bus = engineGuard->Get().GetTransportBus();
-        for (const auto* driver : bus.GetUsedTransportDriver()) {
-            if (driver->Name() != connection.driver) {
-                continue;
-            }
-            const auto* capability = bus.GetSerializedTransportCapability(*driver);
-            MW_ASSERT(
-                capability && capability->HasValidContract() &&
-                    capability->capture_mode == runtime::core::transport::SerializedCaptureMode::kNativeSerialized,
-                "Recorder driver '{}' does not provide native serialized capture.", connection.driver);
-            operations = capability->operations;
-        }
-        MW_ASSERT(operations.context, "Recorder driver '{}' is unavailable.", connection.driver);
+        StartRecorderEngine(recorder, options, connection);
     }
-    const auto& captureLogger = engineGuard ? engineGuard->Get().GetLogger() : fallbackLogger;
-    RecorderCoordinator* runtimeTapCoordinator = nullptr;
-    std::mutex runtimeTapErrorMutex;
-    std::optional<std::string> runtimeTapError;
-    runtime::core::topic_io::RegistrySubscriptionRuntime registrySubscriptions;
-    const RegistrySubscriptionFilter registryAvailable = [&registrySubscriptions](const auto& subscription) {
-        return registrySubscriptions.Available(subscription);
-    };
-    BagCapturePlanner planner(
-        graph,
-        [&operations, &captureLogger, &registrySubscriptions, &runtimeTapCoordinator, &runtimeTapErrorMutex,
-         &runtimeTapError](const CaptureEndpoint& endpoint) -> std::unique_ptr<SerializedMessageSource> {
-            if (!endpoint.registry_advertisement) {
-                MW_ASSERT(operations.supports_topic(operations.context, endpoint.topic),
-                          "Driver '{}' does not support type '{}'.", endpoint.driver, endpoint.topic.msg_type);
-                return std::make_unique<TransportSubscriptionSource>(
-                    endpoint.driver, operations,
-                    runtime::core::transport::SerializedSubscriberOptionsV2{.topic = endpoint.topic,
-                                                                            .requested_qos = endpoint.topic.qos,
-                                                                            .wire_topic_name = endpoint.wire_topic_name,
-                                                                            .wire_type_name = endpoint.wire_type_name},
-                    captureLogger);
-            }
-            if (endpoint.driver != "runtime-tap") {
-                return registrySubscriptions.Create({*endpoint.registry_advertisement, endpoint.driver});
-            }
-            const auto& advertisement = *endpoint.registry_advertisement;
-            MW_ASSERT(!advertisement.control_socket.empty(), "Registry topic '{}' has no Runtime Tap socket.",
-                      endpoint.topic.topic);
-            return std::make_unique<RuntimeTapSource>(
-                advertisement, std::make_unique<UnixRuntimeTapClient>(
-                                   advertisement.control_socket,
-                                   [&runtimeTapCoordinator](uint64_t dropped) {
-                                       if (runtimeTapCoordinator) {
-                                           runtimeTapCoordinator->AddDroppedMessages(dropped);
-                                       }
-                                   },
-                                   [&runtimeTapErrorMutex, &runtimeTapError](const std::string& error) {
-                                       {
-                                           std::lock_guard lock(runtimeTapErrorMutex);
-                                           if (!runtimeTapError) {
-                                               runtimeTapError = error;
-                                           }
-                                       }
-                                       g_stop_requested = true;
-                                   },
-                                   captureLogger));
-        },
-        registryAvailable);
+    RecordCapturePipeline capture(topics, recorder);
 
-    RecorderCoordinator coordinator(
-        RecorderCoordinator::Options{
-            .storage = {.output_path = options.output,
-                        .storage_id = options.storage_id,
-                        .max_bag_size = options.max_bag_size,
-                        .max_bag_duration_ns = static_cast<uint64_t>(options.max_bag_duration_seconds * 1000000000.0),
-                        .compression_mode = options.compression_mode,
-                        .compression_format = options.compression_format,
-                        .compression_queue_size = options.compression_queue_size,
-                        .compression_threads = options.compression_threads == 0
-                                                   ? std::max<size_t>(1, std::thread::hardware_concurrency())
-                                                   : options.compression_threads,
-                        .storage_preset_profile = options.storage_preset_profile,
-                        .storage_config_file = options.storage_config_file},
-            .queue = {.max_messages = 0,
-                      .max_bytes = options.max_cache_size,
-                      .full_policy = RecordQueue::FullPolicy::kDropNewest},
-            .snapshot_mode = options.snapshot_mode},
-        CreateStorage(options.storage_id));
-    coordinator.Initialize();
-    coordinator.Start();
-    runtimeTapCoordinator = &coordinator;
+    RecorderCoordinator coordinator(MakeRecorderOptions(options), CreateStorage(options.storage_id));
+    StartCoordinator(coordinator, capture, topics);
+    PrintRecordingStart(options);
 
-    const auto registerUnpublishedChannels = [&topicHasPublisher, &graph,
-                                              &coordinator](const std::set<std::string>& topics) {
-        for (const auto& topic : topics) {
-            if (topicHasPublisher(topic)) {
-                continue;
-            }
-            for (const auto& advertisement : graph.Find(topic)) {
-                if (advertisement.published || advertisement.topic.serialization_type.empty()) {
-                    continue;
-                }
-                coordinator.RegisterChannel(StorageChannelDescriptor{.topic = advertisement.topic});
-            }
-        }
-    };
-    registerUnpublishedChannels(selectedTopics);
-
-    std::cout << "Recording to '" << std::filesystem::absolute(options.output).string() << "' using "
-              << options.storage_id << " storage\n";
-    if (options.snapshot_mode) {
-        std::cout << "Snapshot mode: send SIGUSR1 to PID " << ::getpid() << " to flush the current snapshot.\n";
-    }
-    if (options.start_paused) {
-        std::cout << "Recording starts paused: send SIGUSR2 to PID " << ::getpid() << " to toggle pause.\n";
-    }
-
-    g_stop_requested = false;
-    g_snapshot_requested = false;
-    g_pause_toggle_requested = false;
+    ResetRecordSignals();
     SignalGuard signalGuard;
-    std::atomic<bool> recordingPaused{options.start_paused};
-    std::atomic<bool> simTimeReceived{false};
-    std::atomic<uint64_t> currentSimTime{0};
-    std::atomic<bool> recordClock{selectedTopics.contains("/clock")};
-    std::mutex conversionErrorMutex;
-    std::optional<std::string> conversionError;
-    const auto failConversion = [&conversionErrorMutex, &conversionError, &options](
-                                    const ibmw::transport::SerializedMessage& message, std::string_view reason) {
-        std::lock_guard lock(conversionErrorMutex);
-        if (!conversionError) {
-            conversionError = "Cannot transcode topic '" + message.topic.topic + "' type '" + message.topic.msg_type +
-                              "' from '" + message.topic.serialization_type + "' to '" + options.serialization_format +
-                              "': " + std::string(reason);
-        }
-        g_stop_requested = true;
-    };
-    const auto acceptMessage = [&recordingPaused, &typeSupportRegistry, &conversionErrorMutex, &conversionError,
-                                &options, &failConversion, &coordinator, &currentSimTime, &simTimeReceived,
-                                &recordClock](ibmw::transport::SerializedMessage&& message) {
-        if (recordingPaused.load()) {
-            return;
-        }
-        if (message.topic.schema.schema_hash.empty()) {
-            const auto schema =
-                typeSupportRegistry.FindSchema(message.topic.msg_type, message.topic.serialization_type);
-            if (!schema) {
-                std::lock_guard lock(conversionErrorMutex);
-                if (!conversionError) {
-                    conversionError = "No schema for received topic '" + message.topic.topic + "' type '" +
-                                      message.topic.msg_type + "' format '" + message.topic.serialization_type + "'.";
-                }
-                g_stop_requested = true;
-                return;
-            }
-            message.topic.schema = *schema;
-        }
-        if (options.serialization_format != "auto" &&
-            message.topic.serialization_type != options.serialization_format) {
-            const auto typeSupport = typeSupportRegistry.Find(message.topic.msg_type);
-            const auto targetSchema =
-                typeSupportRegistry.FindSchema(message.topic.msg_type, options.serialization_format);
-            if (!typeSupport || !targetSchema ||
-                !typeSupport.CheckSerializationTypeSupported(message.topic.serialization_type) ||
-                !typeSupport.CheckSerializationTypeSupported(options.serialization_format)) {
-                failConversion(message, "the loaded TypeSupport or target Schema is unavailable");
-                return;
-            }
-            auto object = typeSupport.CreateSharedPtr();
-            if (!typeSupport.Deserialize(message.topic.serialization_type, *message.payload->NativeHandle(),
-                                         object.get())) {
-                failConversion(message, "source deserialization failed");
-                return;
-            }
-            std::string converted = typeSupport.SimpleSerialize(options.serialization_format, object.get());
-            if (converted.empty()) {
-                failConversion(message, "target serialization failed");
-                return;
-            }
-            message.payload = MakeOwnedPayload(std::move(converted));
-            message.topic.serialization_type = options.serialization_format;
-            message.topic.schema = *targetSchema;
-        }
-        if (options.use_sim_time) {
-            if (message.topic.topic == "/clock") {
-                const auto timestamp = ExtractSimTime(message);
-                if (!timestamp) {
-                    coordinator.AddDroppedMessages();
-                    return;
-                }
-                currentSimTime = *timestamp;
-                simTimeReceived = true;
-                message.publish_timestamp = *timestamp;
-                message.receive_timestamp = *timestamp;
-                if (!recordClock.load()) {
-                    return;
-                }
-            } else if (!simTimeReceived.load()) {
-                return;
-            } else {
-                message.publish_timestamp = currentSimTime.load();
-                message.receive_timestamp = currentSimTime.load();
-            }
-        }
-        if (coordinator.Accept(std::move(message)) == RecordQueue::PushResult::kClosed) {
-            g_stop_requested = true;
-        }
-    };
+    RecordMessageAcceptor acceptor(options, typeSupportRegistry, coordinator, topics.selected.contains("/clock"));
     std::optional<DynamicCaptureController> controller;
-    controller.emplace(acceptMessage, [](std::string_view topic, std::string_view description, bool started) {
-        std::cout << "  " << (started ? "started " : "stopped ") << topic << " -> " << description << '\n';
-    });
-    const auto buildPlan = [&planner](std::string_view topic) { return planner.BuildPlan(topic); };
-    controller->Reconcile(captureTopics, graph, buildPlan, registryAvailable);
-    registrySubscriptions.StartPending();
-    if (engineGuard) {
-        engineGuard->SetFuture(engineGuard->Get().AsyncStart());
-    }
-    while (!g_stop_requested.load()) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(options.polling_interval_ms));
-        if (g_pause_toggle_requested.exchange(false)) {
-            const bool paused = !recordingPaused.load();
-            recordingPaused = paused;
-            std::cout << (paused ? "Recording paused.\n" : "Recording resumed.\n");
-        }
-        if (g_snapshot_requested.exchange(false)) {
-            if (options.snapshot_mode) {
-                // Bounded, so a stuck storage does not keep the loop from stopping.
-                if (coordinator.TriggerSnapshot(std::chrono::seconds(5))) {
-                    std::cout << "Snapshot completed.\n";
-                } else {
-                    std::cout << "Snapshot is still being written.\n";
-                }
-            } else {
-                std::cout << "Ignoring SIGUSR1 because snapshot mode is disabled.\n";
-            }
-        }
-        if (options.no_discovery) {
-            continue;
-        }
-        graph = discovery.Query();
-        selectedTopics = selector.Select(graph);
-        ValidateCaptureSchemas(graph, selectedTopics);
-        registerUnpublishedChannels(selectedTopics);
-        recordClock = selectedTopics.contains("/clock");
-        captureTopics = topicsWithPublishers(selectedTopics);
-        if (options.use_sim_time && topicHasPublisher("/clock")) {
-            captureTopics.emplace("/clock");
-        }
-        ValidateCaptureSchemas(graph, captureTopics);
-        loadTopicTypeSupport(captureTopics);
-        controller->Reconcile(captureTopics, graph, buildPlan, registryAvailable);
-        registrySubscriptions.StartPending();
-    }
-    std::exception_ptr sourceStopError;
-    try {
-        controller->StopAll();
-    } catch (...) {
-        sourceStopError = std::current_exception();
-    }
-    runtimeTapCoordinator = nullptr;
-    controller.reset();
-    try {
-        registrySubscriptions.Stop();
-    } catch (...) {
-        if (!sourceStopError) {
-            sourceStopError = std::current_exception();
-        }
-    }
-    std::exception_ptr coordinatorCloseError;
-    try {
-        coordinator.Close();
-    } catch (...) {
-        coordinatorCloseError = std::current_exception();
-    }
-    std::exception_ptr engineStopError;
-    if (engineGuard) {
-        try {
-            engineGuard->Stop();
-        } catch (...) {
-            engineStopError = std::current_exception();
-        }
-    }
-    {
-        std::lock_guard lock(conversionErrorMutex);
-        MW_ASSERT(!conversionError, "{}", conversionError.value_or(""));
-    }
-    {
-        std::lock_guard lock(runtimeTapErrorMutex);
-        MW_ASSERT(!runtimeTapError, "{}", runtimeTapError.value_or(""));
-    }
-    if (sourceStopError) {
-        std::rethrow_exception(sourceStopError);
-    }
-    if (coordinatorCloseError) {
-        std::rethrow_exception(coordinatorCloseError);
-    }
-    if (engineStopError) {
-        std::rethrow_exception(engineStopError);
-    }
-
-    const auto& summary = coordinator.Summary();
-    std::cout << "Recorded " << summary.message_count << " message(s) to '" << summary.output_path.string() << "'.\n";
-    if (const auto conflicts = coordinator.SchemaConflictMessages(); conflicts != 0) {
-        std::cerr << "Warning: dropped " << conflicts
-                  << " message(s) whose Schema conflicts with the one recorded for the same type.\n";
-    }
+    controller.emplace(
+        [&acceptor](ibmw::transport::SerializedMessage&& message) { acceptor.Accept(std::move(message)); },
+        PrintCaptureEvent);
+    const DynamicCaptureController::PlanBuilder buildPlan = [&capture](std::string_view topic) {
+        return capture.planner.BuildPlan(topic);
+    };
+    controller->Reconcile(topics.capture, topics.graph, buildPlan, capture.registryAvailable);
+    capture.registrySubscriptions.StartPending();
+    StartRecorderEngineLoop(recorder);
+    RecordCaptureState state{options,
+                             typeSupportRegistry,
+                             discovery,
+                             selector,
+                             topics,
+                             capture.registrySubscriptions,
+                             capture.registryAvailable,
+                             buildPlan};
+    RecordUntilStopped(state, coordinator, acceptor, *controller);
+    FinishRecording(controller, capture.sourceContext, coordinator, recorder, acceptor);
+    PrintRecordSummary(coordinator);
     return 0;
 }
 
