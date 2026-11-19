@@ -159,6 +159,8 @@ private:
         void on_data_available(eprosima::fastdds::dds::DataReader* reader) override;
 
     private:
+        void OnServiceDone(ibmw::rpc::Status status, void* rsp, const dds_rpc_rtps::SampleIdentity& rid);
+
         DdsRpcDriver& driver_;
         ServerEndpoint& ep_;
     };
@@ -183,6 +185,12 @@ private:
 
     eprosima::fastdds::dds::Topic* GetOrCreateTopic(const std::string& topicName,
                                                     eprosima::fastdds::dds::TypeSupport typeSupport);
+    void AssignTopicNames(const void* customTypeSupportPtr, const std::string& funcName, std::string& requestTopic,
+                          std::string& replyTopic) const;
+    void SetupClientTimeout(ClientEndpoint& ep);
+    void CleanupClientEndpoints();
+    void CleanupServerEndpoints();
+    void DeleteTopicsAndEntities(eprosima::fastdds::dds::DomainParticipant* participant);
 
 private:
     enum class State : uint32_t { kPreInit, kInit, kStart, kShutdown };

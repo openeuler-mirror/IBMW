@@ -17,6 +17,7 @@
 #include "dds_ext/detail/dds_qos_descriptor.h"
 #include "dds_ext/detail/qos_observation.h"
 #include "dds_ext/global.h"
+#include "dds_ext/internal/dds_transport_compat.h"
 #include "dds_ext/ros2_type_helper.h"
 #ifdef IBMW_TF_RECEIPT_HEADER
 #include IBMW_TF_RECEIPT_HEADER
@@ -50,77 +51,6 @@
 #endif
 
 #include "base/time_util.h"
-
-// Compatibility for ReturnCode_t (FastDDS 3.x vs FastRTPS 2.x)
-#if __has_include(<fastdds/dds/core/detail/DDSReturnCode.hpp>)
-// FastDDS 3.x
-namespace compat_dds = eprosima::fastdds::dds;
-using compat_Duration_t = eprosima::fastdds::dds::Duration_t;
-inline bool CompatWriteSuccess(const eprosima::fastdds::dds::ReturnCode_t& ret)
-{
-    return ret == eprosima::fastdds::dds::RETCODE_OK;
-}
-inline bool CompatWriteSuccess(bool ret)
-{
-    return ret;
-}
-inline std::string CompatWriteResultString(const eprosima::fastdds::dds::ReturnCode_t& ret)
-{
-    std::ostringstream oss;
-    oss << ret;
-    return oss.str();
-}
-inline std::string CompatWriteResultString(bool ret)
-{
-    return ret ? "true" : "false";
-}
-template <typename TypeSupportT>
-inline bool CompatIsPlain(const TypeSupportT& type)
-{
-    return type->is_plain(eprosima::fastdds::dds::DEFAULT_DATA_REPRESENTATION);
-}
-template <typename TypeSupportT>
-inline auto CompatTypeSize(const TypeSupportT& type)
-{
-    return type->max_serialized_type_size;
-}
-using compat_SerializedPayload_t = eprosima::fastdds::rtps::SerializedPayload_t;
-#else
-// FastRTPS 2.x (e.g., ROS2 Humble)
-namespace compat_dds {
-using ReturnCode_t = eprosima::fastrtps::types::ReturnCode_t;
-constexpr auto RETCODE_OK = eprosima::fastrtps::types::ReturnCode_t::RETCODE_OK;
-constexpr auto RETCODE_NO_DATA = eprosima::fastrtps::types::ReturnCode_t::RETCODE_NO_DATA;
-} // namespace compat_dds
-template <typename TypeSupportT>
-inline bool CompatIsPlain(const TypeSupportT& type)
-{
-    return type->is_plain();
-}
-template <typename TypeSupportT>
-inline auto CompatTypeSize(const TypeSupportT& type)
-{
-    return type->m_typeSize;
-}
-using compat_SerializedPayload_t = eprosima::fastrtps::rtps::SerializedPayload_t;
-using compat_Duration_t = eprosima::fastrtps::Duration_t;
-inline bool CompatWriteSuccess(bool ret)
-{
-    return ret;
-}
-inline std::string CompatWriteResultString(bool ret)
-{
-    return ret ? "true" : "false";
-}
-inline bool CompatWriteSuccess(const compat_dds::ReturnCode_t& ret)
-{
-    return ret == compat_dds::RETCODE_OK;
-}
-inline std::string CompatWriteResultString(const compat_dds::ReturnCode_t& ret)
-{
-    return std::to_string(ret());
-}
-#endif
 
 #ifdef IBMW_TF_RECEIPT_HEADER
 namespace {
@@ -260,172 +190,11 @@ namespace ibmw::extensions::dds_extension {
 
 namespace {
 
-struct RawCdrSample {
-    std::vector<uint8_t> bytes;
-};
-
-constexpr size_t kMaxRawPayloadSize = 64u * 1024u * 1024u;
-// A CDR payload starts with a 2-byte encapsulation identifier.
-constexpr size_t CDR_ENCAPSULATION_ID_SIZE = 2;
 constexpr double PERCENT_PER_RATIO = 100.0;
 constexpr std::chrono::milliseconds ASYNC_CALLBACK_DRAIN_TIMEOUT{5000};
 // Dispatch counts between two periodic profile log lines.
 constexpr uint64_t PLAIN_PROFILE_LOG_INTERVAL = 256;
 constexpr uint64_t NON_PLAIN_PROFILE_LOG_INTERVAL = 1024;
-
-class RawCdrTopicDataType final : public eprosima::fastdds::dds::TopicDataType {
-public:
-    explicit RawCdrTopicDataType(const std::string& typeName)
-    {
-#if IBMW_FASTDDS_V3_PLUS
-        set_name(typeName);
-        max_serialized_type_size = kMaxRawPayloadSize;
-        is_compute_key_provided = false;
-#else
-        setName(typeName.c_str());
-        m_typeSize = kMaxRawPayloadSize;
-        m_isGetKeyDefined = false;
-        auto_fill_type_object(false);
-        auto_fill_type_information(false);
-#endif
-    }
-
-#if IBMW_FASTDDS_V3_PLUS
-    bool serialize(const void* const data, eprosima::fastdds::rtps::SerializedPayload_t& payload,
-                   eprosima::fastdds::dds::DataRepresentationId_t) override
-    {
-        return CopyToPayload(*static_cast<const RawCdrSample*>(data), payload);
-    }
-
-    bool deserialize(eprosima::fastdds::rtps::SerializedPayload_t& payload, void* data) override
-    {
-        return CopyFromPayload(payload, *static_cast<RawCdrSample*>(data));
-    }
-
-    uint32_t calculate_serialized_size(const void* const data, eprosima::fastdds::dds::DataRepresentationId_t) override
-    {
-        return static_cast<uint32_t>(static_cast<const RawCdrSample*>(data)->bytes.size());
-    }
-
-    void* create_data() override { return new RawCdrSample(); }
-    void delete_data(void* data) override { delete static_cast<RawCdrSample*>(data); }
-    bool compute_key(eprosima::fastdds::rtps::SerializedPayload_t&, eprosima::fastdds::rtps::InstanceHandle_t&,
-                     bool) override
-    {
-        return false;
-    }
-    bool compute_key(const void* const, eprosima::fastdds::rtps::InstanceHandle_t&, bool) override { return false; }
-#else
-    bool serialize(void* data, eprosima::fastrtps::rtps::SerializedPayload_t* payload) override
-    {
-        return CopyToPayload(*static_cast<const RawCdrSample*>(data), *payload);
-    }
-
-    bool deserialize(eprosima::fastrtps::rtps::SerializedPayload_t* payload, void* data) override
-    {
-        return CopyFromPayload(*payload, *static_cast<RawCdrSample*>(data));
-    }
-
-    std::function<uint32_t()> getSerializedSizeProvider(void* data) override
-    {
-        return [sample = static_cast<RawCdrSample*>(data)] { return static_cast<uint32_t>(sample->bytes.size()); };
-    }
-
-    void* createData() override { return new RawCdrSample(); }
-    void deleteData(void* data) override { delete static_cast<RawCdrSample*>(data); }
-    bool getKey(void*, eprosima::fastrtps::rtps::InstanceHandle_t*, bool) override { return false; }
-#endif
-
-private:
-    template <typename Payload>
-    static bool CopyToPayload(const RawCdrSample& sample, Payload& payload)
-    {
-        if (sample.bytes.size() > std::numeric_limits<uint32_t>::max()) {
-            return false;
-        }
-        const auto size = static_cast<uint32_t>(sample.bytes.size());
-        if (payload.max_size < size) {
-            payload.reserve(size);
-            if (payload.max_size < size) {
-                return false;
-            }
-        }
-        if (size != 0) {
-            std::copy_n(sample.bytes.data(), size, payload.data);
-        }
-        payload.length = size;
-        if (size >= CDR_ENCAPSULATION_ID_SIZE) {
-            payload.encapsulation = sample.bytes[1] == 0 ? CDR_BE : CDR_LE;
-        }
-        return true;
-    }
-
-    template <typename Payload>
-    static bool CopyFromPayload(const Payload& payload, RawCdrSample& sample)
-    {
-        if (payload.length > kMaxRawPayloadSize || payload.length > payload.max_size) {
-            return false;
-        }
-        if (payload.length == 0) {
-            sample.bytes.clear();
-            return true;
-        }
-        if (payload.data == nullptr) {
-            return false;
-        }
-        sample.bytes.assign(payload.data, payload.data + payload.length);
-        return true;
-    }
-};
-
-std::shared_ptr<ibmw::util::BufferArrayView> MakeOwnedPayload(std::vector<uint8_t> bytes)
-{
-    auto storage = std::make_shared<std::vector<uint8_t>>(std::move(bytes));
-    auto* view = new ibmw::util::BufferArrayView(storage->data(), storage->size());
-    return std::shared_ptr<ibmw::util::BufferArrayView>(
-        view, [storage](const ibmw::util::BufferArrayView* ptr) { delete ptr; });
-}
-
-class SerializedDataReaderListener final : public eprosima::fastdds::dds::DataReaderListener {
-public:
-    SerializedDataReaderListener(runtime::core::transport::TopicDescriptor descriptor,
-                                 runtime::core::transport::SerializedMessageCallback callback)
-        : descriptor_(std::move(descriptor)), callback_(std::move(callback))
-    {}
-
-    void on_data_available(eprosima::fastdds::dds::DataReader* reader) override
-    {
-        RawCdrSample sample;
-        eprosima::fastdds::dds::SampleInfo info;
-        while (reader->take_next_sample(&sample, &info) == compat_dds::RETCODE_OK) {
-            if (!info.valid_data) {
-                continue;
-            }
-            std::ostringstream publisher;
-            publisher << info.sample_identity.writer_guid();
-            const uint64_t sequence = info.sample_identity.sequence_number().to64long();
-            const auto publishNs = info.source_timestamp.to_ns();
-            try {
-                callback_(runtime::core::transport::SerializedMessage{
-                    .topic = descriptor_,
-                    .identity = {.source_id = "dds", .publisher_id = publisher.str(), .sequence = sequence},
-                    .publish_timestamp = publishNs > 0 ? static_cast<uint64_t>(publishNs) : 0,
-                    .receive_timestamp = ibmw::common::util::GetCurTimestampNs(),
-                    .source_driver = "dds",
-                    .payload = MakeOwnedPayload(std::move(sample.bytes))});
-            } catch (const std::exception& error) {
-                MW_ERROR("Raw DDS subscriber callback failed: {}", error.what());
-            } catch (...) {
-                MW_ERROR("Raw DDS subscriber callback failed.");
-            }
-            sample.bytes.clear();
-        }
-    }
-
-private:
-    runtime::core::transport::TopicDescriptor descriptor_;
-    runtime::core::transport::SerializedMessageCallback callback_;
-};
 
 } // namespace
 
@@ -483,6 +252,57 @@ DdsTransportDriver::DdsTransportDriver(DdsBus& ddsBus) : dds_bus_(ddsBus) {}
 // Lifecycle
 // ---------------------------------------------------------------------------
 
+void DdsTransportDriver::ValidateSubscriberExecutors() const
+{
+    for (const auto& subOpt : options_.sub_topics_options) {
+        LoanMode configuredLoanMode = ParseLoanMode(subOpt.loan_mode);
+        if (subOpt.executor.empty()) {
+            MW_REQUIRE(configuredLoanMode != LoanMode::ASYNC,
+                       "DDS subscriber loan_mode 'async' for topic pattern '{}' requires subscribers[].executor.",
+                       subOpt.topic_name);
+            continue;
+        }
+        MW_REQUIRE(get_executor_func_,
+                   "DDS subscriber executor '{}' configured for topic pattern '{}' but executor lookup function is "
+                   "not set.",
+                   subOpt.executor, subOpt.topic_name);
+
+        auto executor = get_executor_func_(subOpt.executor);
+        MW_REQUIRE(executor, "Invalid DDS subscriber executor '{}' for topic pattern '{}'.", subOpt.executor,
+                   subOpt.topic_name);
+
+        if (configuredLoanMode == LoanMode::SYNC) {
+            MW_WARN("DDS subscriber executor '{}' for topic pattern '{}' is ignored because loan_mode is 'sync'.",
+                    subOpt.executor, subOpt.topic_name);
+        }
+    }
+}
+
+void DdsTransportDriver::LoadZeroCopyConfig(YAML::Node& optionsNode)
+{
+    if (!optionsNode || optionsNode.IsNull()) {
+        return;
+    }
+    zero_copy_config_mgr_.LoadGlobalConfig(optionsNode);
+
+    if (optionsNode["publishers"]) {
+        for (const auto& topicOpt : optionsNode["publishers"]) {
+            if (topicOpt["topic"]) {
+                std::string topicName = topicOpt["topic"].as<std::string>();
+                zero_copy_config_mgr_.LoadTopicConfig(topicName, topicOpt);
+            }
+        }
+    }
+    if (optionsNode["subscribers"]) {
+        for (const auto& topicOpt : optionsNode["subscribers"]) {
+            if (topicOpt["topic"]) {
+                std::string topicName = topicOpt["topic"].as<std::string>();
+                zero_copy_config_mgr_.LoadTopicConfig(topicName, topicOpt);
+            }
+        }
+    }
+}
+
 void DdsTransportDriver::Initialize(YAML::Node optionsNode)
 {
     MW_REQUIRE(state_ == State::kPreInit, "DDS transport driver can only be initialized once.");
@@ -491,50 +311,10 @@ void DdsTransportDriver::Initialize(YAML::Node optionsNode)
         options_ = optionsNode.as<Options>();
     }
 
-    for (const auto& subOpt : options_.sub_topics_options) {
-        LoanMode configuredLoanMode = ParseLoanMode(subOpt.loan_mode);
-        if (!subOpt.executor.empty()) {
-            MW_REQUIRE(get_executor_func_,
-                       "DDS subscriber executor '{}' configured for topic pattern '{}' but executor lookup function is "
-                       "not set.",
-                       subOpt.executor, subOpt.topic_name);
-
-            auto executor = get_executor_func_(subOpt.executor);
-            MW_REQUIRE(executor, "Invalid DDS subscriber executor '{}' for topic pattern '{}'.", subOpt.executor,
-                       subOpt.topic_name);
-
-            if (configuredLoanMode == LoanMode::SYNC) {
-                MW_WARN("DDS subscriber executor '{}' for topic pattern '{}' is ignored because loan_mode is 'sync'.",
-                        subOpt.executor, subOpt.topic_name);
-            }
-        } else {
-            MW_REQUIRE(configuredLoanMode != LoanMode::ASYNC,
-                       "DDS subscriber loan_mode 'async' for topic pattern '{}' requires subscribers[].executor.",
-                       subOpt.topic_name);
-        }
-    }
+    ValidateSubscriberExecutors();
 
     // Load zero-copy configuration
-    if (optionsNode && !optionsNode.IsNull()) {
-        zero_copy_config_mgr_.LoadGlobalConfig(optionsNode);
-
-        if (optionsNode["publishers"]) {
-            for (const auto& topicOpt : optionsNode["publishers"]) {
-                if (topicOpt["topic"]) {
-                    std::string topicName = topicOpt["topic"].as<std::string>();
-                    zero_copy_config_mgr_.LoadTopicConfig(topicName, topicOpt);
-                }
-            }
-        }
-        if (optionsNode["subscribers"]) {
-            for (const auto& topicOpt : optionsNode["subscribers"]) {
-                if (topicOpt["topic"]) {
-                    std::string topicName = topicOpt["topic"].as<std::string>();
-                    zero_copy_config_mgr_.LoadTopicConfig(topicName, topicOpt);
-                }
-            }
-        }
-    }
+    LoadZeroCopyConfig(optionsNode);
 
     // Create publisher and subscriber
     publisher_ = dds_bus_.GetParticipant()->create_publisher(eprosima::fastdds::dds::PUBLISHER_QOS_DEFAULT);
@@ -571,22 +351,9 @@ void DdsTransportDriver::Start()
     MW_INFO("DDS transport driver started.");
 }
 
-void DdsTransportDriver::Shutdown()
-{
-    decltype(subscriber_map_) retiringSubscribers;
-    {
-        std::lock_guard lock(serialized_subscriber_mutex_);
-        if (state_ == State::kShutdown) {
-            return;
-        }
-        state_ = State::kShutdown;
-        // Retire readers atomically with status queries. Drain callbacks outside
-        // the lock: a callback may itself query subscription status.
-        retiringSubscribers.swap(subscriber_map_);
-    }
-
 #ifdef IBMW_TF_RECEIPT_HEADER
-    // Retire before any potentially blocking drain, including abandoned teardown.
+void DdsTransportDriver::RetireTfWriterReceipts()
+{
     for (auto& [topic, info] : publisher_map_) {
         if (info.writer) {
             const auto logical = dds_topic_to_ibmw_topic_.find(topic);
@@ -596,26 +363,26 @@ void DdsTransportDriver::Shutdown()
             }
         }
     }
+}
 #endif
 
-    const bool shutdownProfile = DdsDataReaderListener::IsAsyncProfileEnabled();
+void DdsTransportDriver::StopZeroCopyMonitor(bool shutdownProfile)
+{
+    if (!zero_copy_monitor_) {
+        return;
+    }
     if (shutdownProfile) {
-        MW_INFO("DDS shutdown profile [enter]: data_sharing={} subscribers={} publishers={} topics={}",
-                options_.enable_data_sharing, retiringSubscribers.size(), publisher_map_.size(), topic_map_.size());
+        MW_INFO("DDS shutdown profile [zero-copy-monitor-stop-start]");
     }
-
-    // Stop zero-copy monitoring
-    if (zero_copy_monitor_) {
-        if (shutdownProfile) {
-            MW_INFO("DDS shutdown profile [zero-copy-monitor-stop-start]");
-        }
-        zero_copy_monitor_->Stop();
-        zero_copy_monitor_.reset();
-        if (shutdownProfile) {
-            MW_INFO("DDS shutdown profile [zero-copy-monitor-stop-done]");
-        }
+    zero_copy_monitor_->Stop();
+    zero_copy_monitor_.reset();
+    if (shutdownProfile) {
+        MW_INFO("DDS shutdown profile [zero-copy-monitor-stop-done]");
     }
+}
 
+void DdsTransportDriver::DeleteSerializedEndpoints()
+{
     {
         std::lock_guard lock(serialized_subscriber_mutex_);
         for (auto& [handle, subInfo] : serialized_subscriber_map_) {
@@ -637,12 +404,11 @@ void DdsTransportDriver::Shutdown()
         }
         serialized_publisher_map_.clear();
     }
+}
 
-    // Detach listeners before draining. FastDDS DataSharing can otherwise start
-    // a fresh on_data_available while shutdown is waiting on the previous batch,
-    // and delete_datareader may deadlock with a callback thread returning a loan.
-    const bool abandonFastddsTeardown = options_.enable_data_sharing && !retiringSubscribers.empty();
-
+void DdsTransportDriver::DetachRetiringListeners(std::unordered_map<std::string, SubscriberInfo>& retiringSubscribers,
+                                                 bool shutdownProfile, bool abandonFastddsTeardown)
+{
     if (shutdownProfile) {
         MW_INFO("DDS shutdown profile [listener-detach-start]: subscribers={} abandon_fastdds_teardown={}",
                 retiringSubscribers.size(), abandonFastddsTeardown);
@@ -655,55 +421,49 @@ void DdsTransportDriver::Shutdown()
     if (shutdownProfile) {
         MW_INFO("DDS shutdown profile [listener-detach-done]");
     }
+}
 
-    // Clean up subscribers after the callback/loan drain has reached a stable
-    // zero. The listener has already been detached, so no new loan batches can be
-    // created while we wait.
+void DdsTransportDriver::DrainRetiringReaders(std::unordered_map<std::string, SubscriberInfo>& retiringSubscribers,
+                                              bool abandonFastddsTeardown)
+{
     for (auto& [key, subInfo] : retiringSubscribers) {
-        if (subInfo.reader) {
-            bool drained = true;
-            if (subInfo.listener) {
-                subInfo.listener->LogAsyncProfileOnShutdown("shutdown-start");
-                drained = subInfo.listener->WaitForAsyncCallbacks(ASYNC_CALLBACK_DRAIN_TIMEOUT);
-                if (drained) {
-                    subInfo.listener->StopReclaimerAndDrain();
-                } else {
-                    subInfo.listener->LogAsyncProfileOnShutdown("shutdown-timeout");
-                }
-            }
-
-            if (!drained) {
-                MW_ERROR(
-                    "DDS subscriber '{}' still has async callbacks in flight; skipping DataReader deletion to avoid "
-                    "loan UAF.",
-                    key);
-                (void)subInfo.listener.release();
-                continue;
-            }
-
-            if (abandonFastddsTeardown) {
-                continue;
-            }
-
-            auto ret = subscriber_->delete_datareader(subInfo.reader);
-            if (ret != compat_dds::RETCODE_OK) {
-                MW_ERROR("Failed to delete DDS DataReader for '{}'.", key);
-                (void)subInfo.listener.release();
+        if (!subInfo.reader) {
+            continue;
+        }
+        bool drained = true;
+        if (subInfo.listener) {
+            subInfo.listener->LogAsyncProfileOnShutdown("shutdown-start");
+            drained = subInfo.listener->WaitForAsyncCallbacks(ASYNC_CALLBACK_DRAIN_TIMEOUT);
+            if (drained) {
+                subInfo.listener->StopReclaimerAndDrain();
+            } else {
+                subInfo.listener->LogAsyncProfileOnShutdown("shutdown-timeout");
             }
         }
-    }
 
-    if (abandonFastddsTeardown) {
-        retiringSubscribers.clear();
-        dds_bus_.AbandonShutdown();
-        MW_WARN(
-            "DDS DataSharing subscriber shutdown: skipped FastDDS entity deletion to avoid known DataSharing teardown "
-            "deadlock; OS will reclaim resources.");
-        MW_INFO("DDS transport driver shutdown.");
-        return;
-    }
-    retiringSubscribers.clear();
+        if (!drained) {
+            MW_ERROR(
+                "DDS subscriber '{}' still has async callbacks in flight; skipping DataReader deletion to avoid "
+                "loan UAF.",
+                key);
+            (void)subInfo.listener.release();
+            continue;
+        }
 
+        if (abandonFastddsTeardown) {
+            continue;
+        }
+
+        auto ret = subscriber_->delete_datareader(subInfo.reader);
+        if (ret != compat_dds::RETCODE_OK) {
+            MW_ERROR("Failed to delete DDS DataReader for '{}'.", key);
+            (void)subInfo.listener.release();
+        }
+    }
+}
+
+void DdsTransportDriver::DeleteWritersAndTopics()
+{
     // Clean up publishers after readers have been detached/deleted. This avoids
     // reliable/DataSharing writer teardown waiting on an active local reader.
     for (auto& [key, pubInfo] : publisher_map_) {
@@ -731,6 +491,61 @@ void DdsTransportDriver::Shutdown()
         dds_bus_.GetParticipant()->delete_subscriber(subscriber_);
         subscriber_ = nullptr;
     }
+}
+
+void DdsTransportDriver::Shutdown()
+{
+    decltype(subscriber_map_) retiringSubscribers;
+    {
+        std::lock_guard lock(serialized_subscriber_mutex_);
+        if (state_ == State::kShutdown) {
+            return;
+        }
+        state_ = State::kShutdown;
+        // Retire readers atomically with status queries. Drain callbacks outside
+        // the lock: a callback may itself query subscription status.
+        retiringSubscribers.swap(subscriber_map_);
+    }
+
+#ifdef IBMW_TF_RECEIPT_HEADER
+    // Retire before any potentially blocking drain, including abandoned teardown.
+    RetireTfWriterReceipts();
+#endif
+
+    const bool shutdownProfile = DdsDataReaderListener::IsAsyncProfileEnabled();
+    if (shutdownProfile) {
+        MW_INFO("DDS shutdown profile [enter]: data_sharing={} subscribers={} publishers={} topics={}",
+                options_.enable_data_sharing, retiringSubscribers.size(), publisher_map_.size(), topic_map_.size());
+    }
+
+    // Stop zero-copy monitoring
+    StopZeroCopyMonitor(shutdownProfile);
+
+    DeleteSerializedEndpoints();
+
+    // Detach listeners before draining. FastDDS DataSharing can otherwise start
+    // a fresh on_data_available while shutdown is waiting on the previous batch,
+    // and delete_datareader may deadlock with a callback thread returning a loan.
+    const bool abandonFastddsTeardown = options_.enable_data_sharing && !retiringSubscribers.empty();
+    DetachRetiringListeners(retiringSubscribers, shutdownProfile, abandonFastddsTeardown);
+
+    // Clean up subscribers after the callback/loan drain has reached a stable
+    // zero. The listener has already been detached, so no new loan batches can be
+    // created while we wait.
+    DrainRetiringReaders(retiringSubscribers, abandonFastddsTeardown);
+
+    if (abandonFastddsTeardown) {
+        retiringSubscribers.clear();
+        dds_bus_.AbandonShutdown();
+        MW_WARN(
+            "DDS DataSharing subscriber shutdown: skipped FastDDS entity deletion to avoid known DataSharing teardown "
+            "deadlock; OS will reclaim resources.");
+        MW_INFO("DDS transport driver shutdown.");
+        return;
+    }
+    retiringSubscribers.clear();
+
+    DeleteWritersAndTopics();
 
     MW_INFO("DDS transport driver shutdown.");
 }
@@ -1106,36 +921,157 @@ bool DdsTransportDriver::IsRos2DdsType(const std::string& ddsTypeName)
 }
 
 // ---------------------------------------------------------------------------
-// Helper: get or create DDS topic
+// Helper: native type support and topic registration
 // ---------------------------------------------------------------------------
 
-static eprosima::fastdds::dds::Topic* GetOrCreateTopic(
-    eprosima::fastdds::dds::DomainParticipant* participant, const std::string& ddsTopicName,
-    const std::string& typeName, std::unordered_map<std::string, eprosima::fastdds::dds::Topic*>& topicMap)
+namespace {
+
+bool ResolvePublisherTypeSupport(const runtime::core::transport::TransportInfo& info, bool isRos2Type,
+                                 eprosima::fastdds::dds::TypeSupport& type)
 {
-    auto it = topicMap.find(ddsTopicName);
-    if (it != topicMap.end()) {
-        return it->second;
+    // Detect native DDS type: type name starts with "dds:" or is ROS2
+    bool isNativeDds = (info.msg_type.substr(0, 4) == "dds:") || isRos2Type;
+    const void* customPtr = info.msg_type_support_ref.CustomTypeSupportPtr();
+
+    if (!isNativeDds || customPtr == nullptr) {
+        MW_ERROR(
+            "Only native DDS mode is supported. Topic '{}', type: '{}'. "
+            "Use ibmw::transport::RegisterSendType<DdsType, DdsPubSubType>().",
+            info.topic_name, info.msg_type);
+        return false;
+    }
+    type = *static_cast<const eprosima::fastdds::dds::TypeSupport*>(customPtr);
+
+    if (isRos2Type) {
+        MW_INFO("Using ROS2 native type for topic '{}', type: '{}'.", info.topic_name, info.msg_type);
+    } else {
+        MW_INFO("Using native DDS type for topic '{}', type: '{}'.", info.topic_name, info.msg_type);
+    }
+    return true;
+}
+
+bool ResolveSubscriberTypeSupport(const runtime::core::transport::TransportInfo& info, bool isRos2Type,
+                                  eprosima::fastdds::dds::TypeSupport& type)
+{
+    bool isNativeDds = (info.msg_type.substr(0, 4) == "dds:") || isRos2Type;
+    const void* customPtr = info.msg_type_support_ref.CustomTypeSupportPtr();
+
+    if (!isNativeDds || customPtr == nullptr) {
+        MW_ERROR(
+            "Only native DDS mode is supported. Subscription '{}', type: '{}'. "
+            "Use ibmw::transport::Subscribe<DdsType, DdsPubSubType>().",
+            info.topic_name, info.msg_type);
+        return false;
+    }
+    type = *static_cast<const eprosima::fastdds::dds::TypeSupport*>(customPtr);
+
+    if (isRos2Type) {
+        MW_INFO("Using ROS2 native type for subscription '{}', type: '{}'.", info.topic_name, info.msg_type);
+    } else {
+        MW_INFO("Using native DDS type for subscription '{}', type: '{}'.", info.topic_name, info.msg_type);
+    }
+    return true;
+}
+
+// Logs the subscriber and tells whether its samples are received through plain loans.
+bool UsePlainLoanReceive(const runtime::core::transport::TransportInfo& info, const std::string& ddsTopicName,
+                         const eprosima::fastdds::dds::TypeSupport& type, bool isRos2Type, LoanMode loanMode)
+{
+    // Detect plain type
+    bool isPlain = CompatIsPlain(type);
+    uint32_t typeSize = static_cast<uint32_t>(CompatTypeSize(type));
+
+    const bool usePlainLoanReceive = isPlain && !isRos2Type;
+
+    MW_INFO(
+        "Subscriber registered: topic='{}', dds_topic='{}', is_plain={}, type_size={} bytes, "
+        "loan_mode={}, receive_path={}. ",
+        info.topic_name, ddsTopicName, isPlain, typeSize, LoanModeToString(loanMode),
+        usePlainLoanReceive ? "plain-loan" : "typed-object");
+    return usePlainLoanReceive;
+}
+
+} // namespace
+
+eprosima::fastdds::dds::Topic* DdsTransportDriver::RegisterNativeTopic(eprosima::fastdds::dds::TypeSupport& type,
+                                                                       const std::string& topicName,
+                                                                       const std::string& ddsTopicName, bool isRos2Type)
+{
+    // Register type with participant
+    type.register_type(dds_bus_.GetParticipant());
+
+    if (isRos2Type && options_.ros2_compatible) {
+        MW_INFO("ROS2 compatible mode: ibmw topic '{}' -> DDS topic '{}', DDS type: '{}'.", topicName, ddsTopicName,
+                type.get_type_name());
     }
 
-    // Check if already exists in participant
-    auto* topicDesc = participant->lookup_topicdescription(ddsTopicName);
-    if (topicDesc != nullptr) {
-        auto* topic = dynamic_cast<eprosima::fastdds::dds::Topic*>(topicDesc);
-        if (topic) {
-            topicMap[ddsTopicName] = topic;
-            return topic;
-        }
-        return nullptr;
-    }
+    // Get or create topic
+    auto* topic = GetOrCreateTopic(dds_bus_.GetParticipant(), ddsTopicName, type.get_type_name(), topic_map_);
 
-    // Create new topic
-    auto* topic = participant->create_topic(ddsTopicName, typeName, eprosima::fastdds::dds::TOPIC_QOS_DEFAULT);
-
-    if (topic) {
-        topicMap[ddsTopicName] = topic;
+    if (topic == nullptr) {
+        MW_ERROR("Failed to create DDS topic: {}.", ddsTopicName);
     }
     return topic;
+}
+
+eprosima::fastdds::dds::DataWriterQos DdsTransportDriver::GetNativeWriterQos(const std::string& topicName,
+                                                                             const std::string& ddsTopicName) const
+{
+    // Get QoS
+    auto writerQos = GetWriterQos(topicName, ddsTopicName);
+
+    // Writer-side DataSharing gate. Keep this explicit-only for ROS2-compatible
+    // interop: stock ROS2 CLI/listener peers should negotiate the default
+    // FastDDS data path unless the user deliberately opts into shared-memory
+    // data sharing for a controlled deployment.
+    if (options_.enable_data_sharing) {
+        writerQos.data_sharing().automatic();
+        MW_INFO("DataSharing enabled for writer (ros2_compatible={}, enable_data_sharing={}).",
+                options_.ros2_compatible, options_.enable_data_sharing);
+    }
+    return writerQos;
+}
+
+eprosima::fastdds::dds::DataReaderQos DdsTransportDriver::GetNativeReaderQos(
+    const std::string& topicName, const std::string& ddsTopicName,
+    const runtime::core::transport::QosDescriptor& requestedQos) const
+{
+    auto readerQos = GetReaderQos(topicName, ddsTopicName);
+    detail::ApplyQosDescriptor(requestedQos, readerQos);
+
+    // Reader-side DataSharing gate -- mirror the writer-side decision.
+    if (options_.enable_data_sharing) {
+        readerQos.data_sharing().automatic();
+        MW_INFO("DataSharing enabled for reader (ros2_compatible={}, enable_data_sharing={}).",
+                options_.ros2_compatible, options_.enable_data_sharing);
+    }
+    return readerQos;
+}
+
+void DdsTransportDriver::AddPublisher(const std::string& topicName, const std::string& ddsTopicName,
+                                      eprosima::fastdds::dds::Topic* topic, eprosima::fastdds::dds::DataWriter* writer,
+                                      const eprosima::fastdds::dds::TypeSupport& type)
+{
+    // Detect plain type
+    bool isPlain = CompatIsPlain(type);
+    uint32_t typeSize = static_cast<uint32_t>(CompatTypeSize(type));
+
+    MW_INFO("Publisher registered: topic='{}', dds_topic='{}', is_plain={}, type_size={} bytes.", topicName,
+            ddsTopicName, isPlain, typeSize);
+
+    // Store publisher info
+    PublisherInfo pubInfo;
+    pubInfo.topic = topic;
+    pubInfo.writer = writer;
+    pubInfo.native_type_support = type;
+    pubInfo.is_plain = isPlain;
+    pubInfo.type_size = typeSize;
+    if (!isPlain && IsPublishProfileEnabled()) {
+        pubInfo.publish_profile_stats = std::make_shared<PublishProfileStats>();
+    }
+
+    dds_topic_to_ibmw_topic_[ddsTopicName] = topicName;
+    publisher_map_.emplace(ddsTopicName, std::move(pubInfo));
 }
 
 // ---------------------------------------------------------------------------
@@ -1152,24 +1088,7 @@ bool DdsTransportDriver::RegisterSendType(const runtime::core::transport::SendTy
         bool isRos2Type = ROS2TypeHelper::IsROS2Type(info.msg_type);
 
         eprosima::fastdds::dds::TypeSupport type;
-
-        // Detect native DDS type: type name starts with "dds:" or is ROS2
-        bool isNativeDds = (info.msg_type.substr(0, 4) == "dds:") || isRos2Type;
-        const void* customPtr = info.msg_type_support_ref.CustomTypeSupportPtr();
-
-        if (isNativeDds && customPtr != nullptr) {
-            type = *static_cast<const eprosima::fastdds::dds::TypeSupport*>(customPtr);
-
-            if (isRos2Type) {
-                MW_INFO("Using ROS2 native type for topic '{}', type: '{}'.", info.topic_name, info.msg_type);
-            } else {
-                MW_INFO("Using native DDS type for topic '{}', type: '{}'.", info.topic_name, info.msg_type);
-            }
-        } else {
-            MW_ERROR(
-                "Only native DDS mode is supported. Topic '{}', type: '{}'. "
-                "Use ibmw::transport::RegisterSendType<DdsType, DdsPubSubType>().",
-                info.topic_name, info.msg_type);
+        if (!ResolvePublisherTypeSupport(info, isRos2Type, type)) {
             return false;
         }
 
@@ -1180,37 +1099,13 @@ bool DdsTransportDriver::RegisterSendType(const runtime::core::transport::SendTy
             return true;
         }
 
-        // Register type with participant
-        type.register_type(dds_bus_.GetParticipant());
-
-        if (isRos2Type && options_.ros2_compatible) {
-            MW_INFO("ROS2 compatible mode: ibmw topic '{}' -> DDS topic '{}', DDS type: '{}'.", info.topic_name,
-                    ddsTopicName, type.get_type_name());
-        }
-
-        // Get or create topic
-        auto* topic = GetOrCreateTopic(dds_bus_.GetParticipant(), ddsTopicName, type.get_type_name(), topic_map_);
-
+        auto* topic = RegisterNativeTopic(type, info.topic_name, ddsTopicName, isRos2Type);
         if (topic == nullptr) {
-            MW_ERROR("Failed to create DDS topic: {}.", ddsTopicName);
             return false;
         }
 
-        // Get QoS
-        auto writerQos = GetWriterQos(info.topic_name, ddsTopicName);
-
-        // Writer-side DataSharing gate. Keep this explicit-only for ROS2-compatible
-        // interop: stock ROS2 CLI/listener peers should negotiate the default
-        // FastDDS data path unless the user deliberately opts into shared-memory
-        // data sharing for a controlled deployment.
-        if (options_.enable_data_sharing) {
-            writerQos.data_sharing().automatic();
-            MW_INFO("DataSharing enabled for writer (ros2_compatible={}, enable_data_sharing={}).",
-                    options_.ros2_compatible, options_.enable_data_sharing);
-        }
-
         // Create DataWriter
-        auto* writer = publisher_->create_datawriter(topic, writerQos);
+        auto* writer = publisher_->create_datawriter(topic, GetNativeWriterQos(info.topic_name, ddsTopicName));
 
         if (writer == nullptr) {
             MW_ERROR("Failed to create DataWriter for topic: {}.", ddsTopicName);
@@ -1231,26 +1126,7 @@ bool DdsTransportDriver::RegisterSendType(const runtime::core::transport::SendTy
         }
 #endif
 
-        // Detect plain type
-        bool isPlain = CompatIsPlain(type);
-        uint32_t typeSize = static_cast<uint32_t>(CompatTypeSize(type));
-
-        MW_INFO("Publisher registered: topic='{}', dds_topic='{}', is_plain={}, type_size={} bytes.", info.topic_name,
-                ddsTopicName, isPlain, typeSize);
-
-        // Store publisher info
-        PublisherInfo pubInfo;
-        pubInfo.topic = topic;
-        pubInfo.writer = writer;
-        pubInfo.native_type_support = type;
-        pubInfo.is_plain = isPlain;
-        pubInfo.type_size = typeSize;
-        if (!isPlain && IsPublishProfileEnabled()) {
-            pubInfo.publish_profile_stats = std::make_shared<PublishProfileStats>();
-        }
-
-        dds_topic_to_ibmw_topic_[ddsTopicName] = info.topic_name;
-        publisher_map_.emplace(ddsTopicName, std::move(pubInfo));
+        AddPublisher(info.topic_name, ddsTopicName, topic, writer, type);
 
 #ifdef IBMW_TF_RECEIPT_HEADER
         unregistered.release();
@@ -1278,23 +1154,7 @@ bool DdsTransportDriver::OnMessage(const runtime::core::transport::MessageHandle
         bool isRos2Type = ROS2TypeHelper::IsROS2Type(info.msg_type);
 
         eprosima::fastdds::dds::TypeSupport type;
-
-        bool isNativeDds = (info.msg_type.substr(0, 4) == "dds:") || isRos2Type;
-        const void* customPtr = info.msg_type_support_ref.CustomTypeSupportPtr();
-
-        if (isNativeDds && customPtr != nullptr) {
-            type = *static_cast<const eprosima::fastdds::dds::TypeSupport*>(customPtr);
-
-            if (isRos2Type) {
-                MW_INFO("Using ROS2 native type for subscription '{}', type: '{}'.", info.topic_name, info.msg_type);
-            } else {
-                MW_INFO("Using native DDS type for subscription '{}', type: '{}'.", info.topic_name, info.msg_type);
-            }
-        } else {
-            MW_ERROR(
-                "Only native DDS mode is supported. Subscription '{}', type: '{}'. "
-                "Use ibmw::transport::Subscribe<DdsType, DdsPubSubType>().",
-                info.topic_name, info.msg_type);
+        if (!ResolveSubscriberTypeSupport(info, isRos2Type, type)) {
             return false;
         }
 
@@ -1307,47 +1167,18 @@ bool DdsTransportDriver::OnMessage(const runtime::core::transport::MessageHandle
             return true;
         }
 
-        // Register type with participant
-        type.register_type(dds_bus_.GetParticipant());
-
-        if (isRos2Type && options_.ros2_compatible) {
-            MW_INFO("ROS2 compatible mode: ibmw topic '{}' -> DDS topic '{}', DDS type: '{}'.", info.topic_name,
-                    ddsTopicName, type.get_type_name());
-        }
-
-        // Get or create topic
-        auto* topic = GetOrCreateTopic(dds_bus_.GetParticipant(), ddsTopicName, type.get_type_name(), topic_map_);
-
+        auto* topic = RegisterNativeTopic(type, info.topic_name, ddsTopicName, isRos2Type);
         if (topic == nullptr) {
-            MW_ERROR("Failed to create DDS topic: {}.", ddsTopicName);
             return false;
         }
 
         // Get QoS
-        auto readerQos = GetReaderQos(info.topic_name, ddsTopicName);
-        detail::ApplyQosDescriptor(messageHandler.requested_qos, readerQos);
-
-        // Reader-side DataSharing gate -- mirror the writer-side decision.
-        if (options_.enable_data_sharing) {
-            readerQos.data_sharing().automatic();
-            MW_INFO("DataSharing enabled for reader (ros2_compatible={}, enable_data_sharing={}).",
-                    options_.ros2_compatible, options_.enable_data_sharing);
-        }
+        auto readerQos = GetNativeReaderQos(info.topic_name, ddsTopicName, messageHandler.requested_qos);
 
         // Get executor and loan mode
         auto [executor, loanMode] = GetExecutorAndLoanMode(info.topic_name);
 
-        // Detect plain type
-        bool isPlain = CompatIsPlain(type);
-        uint32_t typeSize = static_cast<uint32_t>(CompatTypeSize(type));
-
-        const bool usePlainLoanReceive = isPlain && !isRos2Type;
-
-        MW_INFO(
-            "Subscriber registered: topic='{}', dds_topic='{}', is_plain={}, type_size={} bytes, "
-            "loan_mode={}, receive_path={}. ",
-            info.topic_name, ddsTopicName, isPlain, typeSize, LoanModeToString(loanMode),
-            usePlainLoanReceive ? "plain-loan" : "typed-object");
+        const bool usePlainLoanReceive = UsePlainLoanReceive(info, ddsTopicName, type, isRos2Type, loanMode);
 
         // Create subscribe tool
         auto messageHandlerTool = std::make_shared<runtime::core::transport::MessageHandlerTool>();
@@ -1380,195 +1211,6 @@ bool DdsTransportDriver::OnMessage(const runtime::core::transport::MessageHandle
         return true;
     } catch (const std::exception& e) {
         MW_ERROR("Subscribe failed: {}.", e.what());
-        return false;
-    }
-}
-
-runtime::core::transport::SerializedSubscriberHandle DdsTransportDriver::AttachSerializedSubscriber(
-    const runtime::core::transport::SerializedSubscriberOptionsV2& options,
-    runtime::core::transport::SerializedMessageCallback callback) noexcept
-{
-    try {
-        MW_REQUIRE(state_ == State::kInit || state_ == State::kStart,
-                   "Serialized subscription requires an initialized DDS driver.");
-        MW_REQUIRE(callback, "Serialized subscriber callback cannot be empty.");
-        const auto& descriptor = options.topic;
-        MW_REQUIRE(!descriptor.topic.empty(), "DDS topic cannot be empty.");
-        MW_REQUIRE(options.wire_topic_name.empty() == options.wire_type_name.empty(),
-                   "DDS subscription requires both native topic and type names.");
-        const bool isRos2Type = ROS2TypeHelper::IsROS2Type(descriptor.msg_type);
-        MW_REQUIRE(descriptor.msg_type.starts_with("dds:") || isRos2Type,
-                   "Raw DDS subscription requires a 'dds:' or 'ros2:' message type, got "
-                   "'{}'.",
-                   descriptor.msg_type);
-        MW_REQUIRE(descriptor.serialization_type == "cdr" || (isRos2Type && descriptor.serialization_type == "ros2"),
-                   "Raw DDS subscription only supports 'cdr' for DDS or 'ros2' CDR for "
-                   "ROS2, got '{}'.",
-                   descriptor.serialization_type);
-
-        const std::string ddsTypeName =
-            !options.wire_type_name.empty() ? options.wire_type_name
-            : isRos2Type
-                ? ROS2TypeHelper::ConvertToDdsTypeName(ROS2TypeHelper::ExtractROS2TypeName(descriptor.msg_type))
-                : descriptor.msg_type.substr(4);
-        const std::string ddsTopicName = options.wire_topic_name.empty()
-                                             ? GetDdsTopicName(descriptor.topic, descriptor.msg_type)
-                                             : options.wire_topic_name;
-        eprosima::fastdds::dds::TypeSupport type(new RawCdrTopicDataType(ddsTypeName));
-        type.register_type(dds_bus_.GetParticipant());
-
-        auto* topic = GetOrCreateTopic(dds_bus_.GetParticipant(), ddsTopicName, type.get_type_name(), topic_map_);
-        MW_REQUIRE(topic != nullptr, "Failed to create DDS topic '{}'.", ddsTopicName);
-        MW_REQUIRE(topic->get_type_name() == ddsTypeName,
-                   "DDS topic '{}' changed type from '{}' to '{}'; restart the subscription owner.", ddsTopicName,
-                   topic->get_type_name(), ddsTypeName);
-
-        auto listener = std::make_unique<SerializedDataReaderListener>(descriptor, std::move(callback));
-        auto readerQos = GetReaderQos(descriptor.topic, ddsTopicName);
-        detail::ApplyQosDescriptor(options.requested_qos.Empty() ? descriptor.qos : options.requested_qos, readerQos);
-        auto* reader = subscriber_->create_datareader(topic, readerQos, listener.get());
-        MW_REQUIRE(reader != nullptr, "Failed to create raw DDS DataReader for '{}'.", ddsTopicName);
-
-        const uint64_t handle = next_serialized_subscriber_handle_.fetch_add(1);
-        {
-            std::lock_guard lock(serialized_subscriber_mutex_);
-            serialized_subscriber_map_.emplace(handle, SerializedSubscriberInfo{.descriptor = descriptor,
-                                                                                .topic = topic,
-                                                                                .reader = reader,
-                                                                                .native_type_support = std::move(type),
-                                                                                .listener = std::move(listener)});
-        }
-        MW_INFO(
-            "Raw DDS subscriber registered: ibmw_topic='{}', dds_topic='{}', "
-            "dds_type='{}'.",
-            descriptor.topic, ddsTopicName, ddsTypeName);
-        return {.value = handle};
-    } catch (const std::exception& error) {
-        MW_ERROR("AttachSerializedSubscriber failed: {}", error.what());
-        return {};
-    }
-}
-
-bool DdsTransportDriver::DetachSerializedSubscriber(
-    runtime::core::transport::SerializedSubscriberHandle handle) noexcept
-{
-    try {
-        std::lock_guard lock(serialized_subscriber_mutex_);
-        const auto found = serialized_subscriber_map_.find(handle.value);
-        if (found == serialized_subscriber_map_.end()) {
-            return false;
-        }
-        if (found->second.reader) {
-            found->second.reader->set_listener(nullptr);
-            const auto result = subscriber_->delete_datareader(found->second.reader);
-            if (result != compat_dds::RETCODE_OK) {
-                MW_ERROR("Failed to delete raw DDS DataReader.");
-                return false;
-            }
-        }
-        serialized_subscriber_map_.erase(found);
-        return true;
-    } catch (const std::exception& error) {
-        MW_ERROR("DetachSerializedSubscriber failed: {}", error.what());
-        return false;
-    }
-}
-
-runtime::core::transport::SerializedPublisherHandle DdsTransportDriver::RegisterSerializedPublisher(
-    const runtime::core::transport::SerializedPublisherOptions& options) noexcept
-{
-    try {
-        MW_REQUIRE(state_ == State::kInit || state_ == State::kStart,
-                   "Serialized publisher requires an initialized DDS driver.");
-        const auto& descriptor = options.topic;
-        MW_REQUIRE(!descriptor.topic.empty(), "DDS topic cannot be empty.");
-        const bool isRos2Type = ROS2TypeHelper::IsROS2Type(descriptor.msg_type);
-        MW_REQUIRE(descriptor.msg_type.starts_with("dds:") || isRos2Type,
-                   "Raw DDS publisher requires a 'dds:' or 'ros2:' message type, got "
-                   "'{}'.",
-                   descriptor.msg_type);
-        MW_REQUIRE(descriptor.serialization_type == "cdr" || (isRos2Type && descriptor.serialization_type == "ros2"),
-                   "Raw DDS publisher only supports 'cdr' for DDS or 'ros2' CDR for "
-                   "ROS2, got '{}'.",
-                   descriptor.serialization_type);
-
-        const std::string ddsTypeName =
-            isRos2Type ? ROS2TypeHelper::ConvertToDdsTypeName(ROS2TypeHelper::ExtractROS2TypeName(descriptor.msg_type))
-                       : descriptor.msg_type.substr(4);
-        const std::string ddsTopicName = GetDdsTopicName(descriptor.topic, descriptor.msg_type);
-        eprosima::fastdds::dds::TypeSupport type(new RawCdrTopicDataType(ddsTypeName));
-        type.register_type(dds_bus_.GetParticipant());
-        auto* topic = GetOrCreateTopic(dds_bus_.GetParticipant(), ddsTopicName, type.get_type_name(), topic_map_);
-        MW_REQUIRE(topic != nullptr, "Failed to create DDS topic '{}'.", ddsTopicName);
-        auto writerQos = GetWriterQos(descriptor.topic, ddsTopicName);
-        detail::ApplyQosDescriptor(descriptor.qos, writerQos);
-        auto* writer = publisher_->create_datawriter(topic, writerQos);
-        MW_REQUIRE(writer != nullptr, "Failed to create raw DDS DataWriter for '{}'.", ddsTopicName);
-
-        const uint64_t handle = next_serialized_publisher_handle_.fetch_add(1);
-        {
-            std::lock_guard lock(serialized_publisher_mutex_);
-            serialized_publisher_map_.emplace(handle, SerializedPublisherInfo{.descriptor = descriptor,
-                                                                              .topic = topic,
-                                                                              .writer = writer,
-                                                                              .native_type_support = std::move(type)});
-        }
-        MW_INFO(
-            "Raw DDS publisher registered: ibmw_topic='{}', dds_topic='{}', "
-            "dds_type='{}'.",
-            descriptor.topic, ddsTopicName, ddsTypeName);
-        return {.value = handle};
-    } catch (const std::exception& error) {
-        MW_ERROR("RegisterSerializedPublisher failed: {}", error.what());
-        return {};
-    }
-}
-
-bool DdsTransportDriver::SendSerialized(runtime::core::transport::SerializedPublisherHandle handle,
-                                        const runtime::core::transport::SerializedMessage& message) noexcept
-{
-    try {
-        MW_REQUIRE(state_ == State::kStart, "Serialized publish requires a started DDS driver.");
-        MW_REQUIRE(message.payload != nullptr, "Serialized payload cannot be null.");
-        std::lock_guard lock(serialized_publisher_mutex_);
-        const auto found = serialized_publisher_map_.find(handle.value);
-        MW_REQUIRE(found != serialized_publisher_map_.end(), "Unknown publisher handle.");
-        MW_REQUIRE(message.topic.topic == found->second.descriptor.topic &&
-                       message.topic.msg_type == found->second.descriptor.msg_type &&
-                       message.topic.serialization_type == found->second.descriptor.serialization_type,
-                   "Serialized message does not match its DDS publisher.");
-        const std::string payload = message.payload->JoinToString();
-        RawCdrSample sample{.bytes = std::vector<uint8_t>(payload.begin(), payload.end())};
-        const auto result = found->second.writer->write(&sample);
-        return CompatWriteSuccess(result);
-    } catch (const std::exception& error) {
-        MW_ERROR("SendSerialized failed: {}", error.what());
-        return false;
-    }
-}
-
-bool DdsTransportDriver::WaitForSerializedAcknowledgments(std::chrono::milliseconds timeout) noexcept
-{
-    try {
-        std::lock_guard lock(serialized_publisher_mutex_);
-        const auto deadline = std::chrono::steady_clock::now() + timeout;
-        for (const auto& [handle, publisher] : serialized_publisher_map_) {
-            static_cast<void>(handle);
-            const auto now = std::chrono::steady_clock::now();
-            const auto remaining = now >= deadline
-                                       ? std::chrono::milliseconds::zero()
-                                       : std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now);
-            const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(remaining);
-            const auto nanoseconds = std::chrono::duration_cast<std::chrono::nanoseconds>(remaining - seconds);
-            const compat_Duration_t duration(static_cast<int32_t>(seconds.count()),
-                                             static_cast<uint32_t>(nanoseconds.count()));
-            if (!CompatWriteSuccess(publisher.writer->wait_for_acknowledgments(duration))) {
-                return false;
-            }
-        }
-        return true;
-    } catch (const std::exception& error) {
-        MW_ERROR("WaitForSerializedAcknowledgments failed: {}", error.what());
         return false;
     }
 }
@@ -1716,6 +1358,33 @@ void DdsTransportDriver::SendPlainType(runtime::core::transport::MessageFrame& m
 // SendNonPlainType - regular write for constructed C++ objects
 // ---------------------------------------------------------------------------
 
+namespace {
+
+// Records the outcome of one non-plain write in the zero-copy and publish profile statistics.
+template <typename WriteResult, typename ProfileStatsPtr>
+void CompleteNonPlainWrite(const WriteResult& writeRet, const ProfileStatsPtr& profileStats, uint64_t writeStartNs,
+                           ZeroCopyStats& stats, const std::string& ddsTopicName)
+{
+    if (profileStats) {
+        const uint64_t writeNs = DdsLoanedAsyncProfileStats::NowNs() - writeStartNs;
+        profileStats->nonplain_write_count.fetch_add(1, std::memory_order_relaxed);
+        profileStats->nonplain_write_total_ns.fetch_add(writeNs, std::memory_order_relaxed);
+        DdsLoanedAsyncProfileStats::UpdateMax(profileStats->nonplain_write_max_ns, writeNs);
+    }
+    if (CompatWriteSuccess(writeRet)) {
+        stats.fallback_publish++;
+        MW_TRACE("Published non-plain type via regular write to topic: {}.", ddsTopicName);
+    } else {
+        if (profileStats) {
+            profileStats->nonplain_write_failures.fetch_add(1, std::memory_order_relaxed);
+        }
+        stats.fallback_publish++;
+        MW_WARN("Failed to write non-plain type to topic: {}, ret={}", ddsTopicName, CompatWriteResultString(writeRet));
+    }
+}
+
+} // namespace
+
 void DdsTransportDriver::SendNonPlainType(runtime::core::transport::MessageFrame& msgWrapper, PublisherInfo& pubInfo,
                                           const std::string& ddsTopicName
 #ifdef IBMW_ENABLE_COMM_TRACE
@@ -1736,25 +1405,6 @@ void DdsTransportDriver::SendNonPlainType(runtime::core::transport::MessageFrame
     // deserialize into it: heap-owning fields would be unconstructed/invalid.
     const auto& profileStats = pubInfo.publish_profile_stats;
     const uint64_t writeStartNs = profileStats ? DdsLoanedAsyncProfileStats::NowNs() : 0;
-    const auto completeWrite = [&profileStats, &writeStartNs, &pubInfo, &ddsTopicName](const auto& writeRet) {
-        if (profileStats) {
-            const uint64_t writeNs = DdsLoanedAsyncProfileStats::NowNs() - writeStartNs;
-            profileStats->nonplain_write_count.fetch_add(1, std::memory_order_relaxed);
-            profileStats->nonplain_write_total_ns.fetch_add(writeNs, std::memory_order_relaxed);
-            DdsLoanedAsyncProfileStats::UpdateMax(profileStats->nonplain_write_max_ns, writeNs);
-        }
-        if (CompatWriteSuccess(writeRet)) {
-            pubInfo.stats.fallback_publish++;
-            MW_TRACE("Published non-plain type via regular write to topic: {}.", ddsTopicName);
-        } else {
-            if (profileStats) {
-                profileStats->nonplain_write_failures.fetch_add(1, std::memory_order_relaxed);
-            }
-            pubInfo.stats.fallback_publish++;
-            MW_WARN("Failed to write non-plain type to topic: {}, ret={}", ddsTopicName,
-                    CompatWriteResultString(writeRet));
-        }
-    };
 
 #ifdef IBMW_ENABLE_COMM_TRACE
     if (comm_trace::active()) {
@@ -1777,13 +1427,13 @@ void DdsTransportDriver::SendNonPlainType(runtime::core::transport::MessageFrame
                 comm_trace::InvalidIdentity();
             }
         }
-        completeWrite(writeRet);
+        CompleteNonPlainWrite(writeRet, profileStats, writeStartNs, pubInfo.stats, ddsTopicName);
         return;
     }
 #endif
 
     auto writeRet = pubInfo.writer->write(const_cast<void*>(msgPtr), eprosima::fastdds::dds::HANDLE_NIL);
-    completeWrite(writeRet);
+    CompleteNonPlainWrite(writeRet, profileStats, writeStartNs, pubInfo.stats, ddsTopicName);
 }
 
 // ---------------------------------------------------------------------------
@@ -1908,6 +1558,13 @@ bool DdsTransportDriver::DdsDataReaderListener::IsNonPlainProfileEnabled() noexc
     return value != nullptr && value[0] != '\0' && std::string_view(value) != "0";
 }
 
+namespace {
+uint64_t LoadRelaxed(const std::atomic<uint64_t>& value)
+{
+    return value.load(std::memory_order_relaxed);
+}
+} // namespace
+
 void DdsTransportDriver::DdsDataReaderListener::LogNonPlainProfileSnapshot(
     const std::shared_ptr<NonPlainProfileStats>& stats, std::string_view reason, uint64_t pendingCurrent)
 {
@@ -1917,13 +1574,13 @@ void DdsTransportDriver::DdsDataReaderListener::LogNonPlainProfileSnapshot(
 
     const auto avg = [](uint64_t total, uint64_t count) -> uint64_t { return count == 0 ? 0 : total / count; };
 
-    const uint64_t createCount = stats->create_count.load(std::memory_order_relaxed);
-    const uint64_t takeCount = stats->take_count.load(std::memory_order_relaxed);
-    const uint64_t odaCount = stats->on_data_available_count.load(std::memory_order_relaxed);
-    const uint64_t odaInterarrivalCount = stats->on_data_available_interarrival_count.load(std::memory_order_relaxed);
-    const uint64_t enqueueCount = stats->dispatch_enqueue_count.load(std::memory_order_relaxed);
-    const uint64_t wakeupCount = stats->dispatch_wakeup_count.load(std::memory_order_relaxed);
-    const uint64_t dispatchCount = stats->dispatch_count.load(std::memory_order_relaxed);
+    const uint64_t createCount = LoadRelaxed(stats->create_count);
+    const uint64_t takeCount = LoadRelaxed(stats->take_count);
+    const uint64_t odaCount = LoadRelaxed(stats->on_data_available_count);
+    const uint64_t odaInterarrivalCount = LoadRelaxed(stats->on_data_available_interarrival_count);
+    const uint64_t enqueueCount = LoadRelaxed(stats->dispatch_enqueue_count);
+    const uint64_t wakeupCount = LoadRelaxed(stats->dispatch_wakeup_count);
+    const uint64_t dispatchCount = LoadRelaxed(stats->dispatch_count);
     if (createCount == 0 && takeCount == 0 && dispatchCount == 0) {
         return;
     }
@@ -1940,27 +1597,20 @@ void DdsTransportDriver::DdsDataReaderListener::LogNonPlainProfileSnapshot(
         "wakeup_avg_ns={} wakeup_max_ns={} wakeup_p99_bucket_ns={} "
         "callback_before_dispatch_return={} callback_avg_ns={} callback_max_ns={} "
         "callback_p99_bucket_ns={}",
-        reason, odaCount,
-        avg(stats->on_data_available_interarrival_total_ns.load(std::memory_order_relaxed), odaInterarrivalCount),
-        stats->on_data_available_interarrival_max_ns.load(std::memory_order_relaxed),
+        reason, odaCount, avg(LoadRelaxed(stats->on_data_available_interarrival_total_ns), odaInterarrivalCount),
+        LoadRelaxed(stats->on_data_available_interarrival_max_ns),
         DdsLoanedAsyncProfileStats::EstimateP99BucketNs(stats->on_data_available_interarrival_buckets,
                                                         odaInterarrivalCount),
-        createCount, avg(stats->create_total_ns.load(std::memory_order_relaxed), createCount),
-        stats->create_max_ns.load(std::memory_order_relaxed), takeCount,
-        avg(stats->take_total_ns.load(std::memory_order_relaxed), takeCount),
-        stats->take_max_ns.load(std::memory_order_relaxed),
+        createCount, avg(LoadRelaxed(stats->create_total_ns), createCount), LoadRelaxed(stats->create_max_ns),
+        takeCount, avg(LoadRelaxed(stats->take_total_ns), takeCount), LoadRelaxed(stats->take_max_ns),
         DdsLoanedAsyncProfileStats::EstimateP99BucketNs(stats->take_buckets, takeCount),
-        stats->valid_samples.load(std::memory_order_relaxed), dispatchCount,
-        stats->dispatch_failures.load(std::memory_order_relaxed), pendingCurrent,
-        avg(stats->dispatch_enqueue_total_ns.load(std::memory_order_relaxed), enqueueCount),
-        stats->dispatch_enqueue_max_ns.load(std::memory_order_relaxed),
+        LoadRelaxed(stats->valid_samples), dispatchCount, LoadRelaxed(stats->dispatch_failures), pendingCurrent,
+        avg(LoadRelaxed(stats->dispatch_enqueue_total_ns), enqueueCount), LoadRelaxed(stats->dispatch_enqueue_max_ns),
         DdsLoanedAsyncProfileStats::EstimateP99BucketNs(stats->dispatch_enqueue_buckets, enqueueCount),
-        avg(stats->dispatch_wakeup_total_ns.load(std::memory_order_relaxed), wakeupCount),
-        stats->dispatch_wakeup_max_ns.load(std::memory_order_relaxed),
+        avg(LoadRelaxed(stats->dispatch_wakeup_total_ns), wakeupCount), LoadRelaxed(stats->dispatch_wakeup_max_ns),
         DdsLoanedAsyncProfileStats::EstimateP99BucketNs(stats->dispatch_wakeup_buckets, wakeupCount),
-        stats->callback_before_dispatch_return.load(std::memory_order_relaxed),
-        avg(stats->callback_total_ns.load(std::memory_order_relaxed), dispatchCount),
-        stats->callback_max_ns.load(std::memory_order_relaxed),
+        LoadRelaxed(stats->callback_before_dispatch_return), avg(LoadRelaxed(stats->callback_total_ns), dispatchCount),
+        LoadRelaxed(stats->callback_max_ns),
         DdsLoanedAsyncProfileStats::EstimateP99BucketNs(stats->callback_buckets, dispatchCount));
 }
 
@@ -2018,6 +1668,288 @@ void DdsTransportDriver::DdsDataReaderListener::LogAsyncProfileSnapshot(
         stats->return_max_ns.load(std::memory_order_relaxed));
 }
 
+namespace {
+
+// Profile of one async callback: wake-up after the dispatch returned, or a callback that ran first.
+template <typename Stats>
+void RecordCallbackWakeup(Stats& stats, uint64_t callbackStartNs, uint64_t dispatchReturnValue)
+{
+    if (dispatchReturnValue != 0 && callbackStartNs >= dispatchReturnValue) {
+        const uint64_t wakeupNs = callbackStartNs - dispatchReturnValue;
+        stats.dispatch_wakeup_count.fetch_add(1, std::memory_order_relaxed);
+        stats.dispatch_wakeup_total_ns.fetch_add(wakeupNs, std::memory_order_relaxed);
+        DdsLoanedAsyncProfileStats::UpdateMax(stats.dispatch_wakeup_max_ns, wakeupNs);
+        DdsLoanedAsyncProfileStats::ObserveLatencyBucket(stats.dispatch_wakeup_buckets, wakeupNs);
+    } else {
+        stats.callback_before_dispatch_return.fetch_add(1, std::memory_order_relaxed);
+    }
+}
+
+// Profile of handing one callback to the executor.
+template <typename Stats>
+void RecordDispatchEnqueue(Stats& stats, uint64_t dispatchSubmitNs, std::atomic<uint64_t>& dispatchReturnNs)
+{
+    const uint64_t dispatchReturnValue = DdsLoanedAsyncProfileStats::NowNs();
+    dispatchReturnNs.store(dispatchReturnValue, std::memory_order_release);
+    const uint64_t enqueueNs = dispatchReturnValue - dispatchSubmitNs;
+    stats.dispatch_enqueue_count.fetch_add(1, std::memory_order_relaxed);
+    stats.dispatch_enqueue_total_ns.fetch_add(enqueueNs, std::memory_order_relaxed);
+    DdsLoanedAsyncProfileStats::UpdateMax(stats.dispatch_enqueue_max_ns, enqueueNs);
+    DdsLoanedAsyncProfileStats::ObserveLatencyBucket(stats.dispatch_enqueue_buckets, enqueueNs);
+}
+
+// Start of a plain async callback; returns the dispatch count including it.
+uint64_t BeginPlainCallbackProfile(DdsLoanedAsyncProfileStats& stats, uint64_t callbackStartNs,
+                                   uint64_t dispatchSubmitNs,
+                                   const std::shared_ptr<std::atomic<uint64_t>>& dispatchReturnNs)
+{
+    const uint64_t queueNs = callbackStartNs - dispatchSubmitNs;
+    const uint64_t dispatchReturnValue = dispatchReturnNs ? dispatchReturnNs->load(std::memory_order_acquire) : 0;
+    const uint64_t currentDispatchCount = stats.dispatch_count.fetch_add(1, std::memory_order_relaxed) + 1;
+    stats.dispatch_queue_total_ns.fetch_add(queueNs, std::memory_order_relaxed);
+    DdsLoanedAsyncProfileStats::UpdateMax(stats.dispatch_queue_max_ns, queueNs);
+    RecordCallbackWakeup(stats, callbackStartNs, dispatchReturnValue);
+    return currentDispatchCount;
+}
+
+// Start of a non-plain async callback; returns the dispatch count including it.
+template <typename Stats>
+uint64_t BeginNonPlainCallbackProfile(Stats& stats, uint64_t callbackStartNs,
+                                      const std::shared_ptr<std::atomic<uint64_t>>& dispatchReturnNs)
+{
+    const uint64_t dispatchReturnValue = dispatchReturnNs ? dispatchReturnNs->load(std::memory_order_acquire) : 0;
+    const uint64_t currentDispatchCount = stats.dispatch_count.fetch_add(1, std::memory_order_relaxed) + 1;
+    RecordCallbackWakeup(stats, callbackStartNs, dispatchReturnValue);
+    return currentDispatchCount;
+}
+
+template <typename Stats>
+void RecordCallbackTime(Stats& stats, uint64_t callbackStartNs)
+{
+    const uint64_t callbackNs = DdsLoanedAsyncProfileStats::NowNs() - callbackStartNs;
+    stats.callback_total_ns.fetch_add(callbackNs, std::memory_order_relaxed);
+    DdsLoanedAsyncProfileStats::UpdateMax(stats.callback_max_ns, callbackNs);
+}
+
+template <typename Stats>
+void RecordNonPlainCallbackTime(Stats& stats, uint64_t callbackStartNs)
+{
+    const uint64_t callbackNs = DdsLoanedAsyncProfileStats::NowNs() - callbackStartNs;
+    stats.callback_total_ns.fetch_add(callbackNs, std::memory_order_relaxed);
+    DdsLoanedAsyncProfileStats::UpdateMax(stats.callback_max_ns, callbackNs);
+    DdsLoanedAsyncProfileStats::ObserveLatencyBucket(stats.callback_buckets, callbackNs);
+}
+
+// Comm-trace state of one non-plain sample, empty when comm trace is not built.
+struct NonPlainTraceState {
+#ifdef IBMW_ENABLE_COMM_TRACE
+    bool active = false;
+    uint64_t take_start_ns = 0;
+    uint64_t take_end_ns = 0;
+    comm_trace::DeliveryKey delivery_key;
+    bool identity_valid = false;
+#endif
+};
+
+template <typename Stats>
+void* CreateNonPlainSample(eprosima::fastdds::dds::TypeSupport& nativeTs, Stats* profileStats)
+{
+    const uint64_t createStartNs = profileStats ? DdsLoanedAsyncProfileStats::NowNs() : 0;
+    void* ddsMsg = nativeTs.create_data();
+    if (profileStats) {
+        const uint64_t createNs = DdsLoanedAsyncProfileStats::NowNs() - createStartNs;
+        profileStats->create_count.fetch_add(1, std::memory_order_relaxed);
+        profileStats->create_total_ns.fetch_add(createNs, std::memory_order_relaxed);
+        DdsLoanedAsyncProfileStats::UpdateMax(profileStats->create_max_ns, createNs);
+    }
+    return ddsMsg;
+}
+
+template <typename Stats>
+auto TakeNonPlainSample(eprosima::fastdds::dds::DataReader* reader, void* ddsMsg,
+                        eprosima::fastdds::dds::SampleInfo& sampleInfo, Stats* profileStats,
+                        [[maybe_unused]] NonPlainTraceState& trace)
+{
+    const uint64_t takeStartNs = profileStats ? DdsLoanedAsyncProfileStats::NowNs() : 0;
+#ifdef IBMW_ENABLE_COMM_TRACE
+    trace.active = comm_trace::active();
+    trace.take_start_ns = trace.active ? comm_trace::NowNs() : 0;
+#endif
+    auto ret = reader->take_next_sample(ddsMsg, &sampleInfo);
+#ifdef IBMW_ENABLE_COMM_TRACE
+    trace.take_end_ns = trace.active ? comm_trace::NowNs() : 0;
+#endif
+    if (profileStats) {
+        const uint64_t takeNs = DdsLoanedAsyncProfileStats::NowNs() - takeStartNs;
+        profileStats->take_count.fetch_add(1, std::memory_order_relaxed);
+        profileStats->take_total_ns.fetch_add(takeNs, std::memory_order_relaxed);
+        DdsLoanedAsyncProfileStats::UpdateMax(profileStats->take_max_ns, takeNs);
+        DdsLoanedAsyncProfileStats::ObserveLatencyBucket(profileStats->take_buckets, takeNs);
+    }
+    return ret;
+}
+
+#ifdef IBMW_ENABLE_COMM_TRACE
+// take_receive event of one valid sample.
+void SubmitTakeTrace(NonPlainTraceState& trace, const eprosima::fastdds::dds::SampleInfo& sampleInfo,
+                     eprosima::fastdds::dds::DataReader* reader, const std::string& ddsTopicName)
+{
+    trace.identity_valid =
+        trace.active && comm_trace::MakeDeliveryKey(sampleInfo.sample_identity, reader->guid(), &trace.delivery_key);
+    if (!trace.active) {
+        return;
+    }
+    if (trace.identity_valid) {
+        comm_trace::Submit(comm_trace::MakeEvent(trace.take_start_ns, trace.take_end_ns, trace.delivery_key,
+                                                 comm_trace::TopicHash(ddsTopicName.data(), ddsTopicName.size()),
+                                                 comm_trace::EventKind::take_receive));
+        return;
+    }
+    comm_trace::InvalidIdentity();
+    if (comm_trace::ExactActive()) {
+        comm_trace::ExactInvalidIdentity();
+    }
+}
+
+// Runs the only handler inside the exact-callback envelope.
+void InvokeWithExactTrace(const runtime::core::transport::MessageHandlerTool& handlerTool,
+                          const runtime::core::transport::MessageHandlerWrapper& messageHandler,
+                          const std::shared_ptr<ibmw::transport::Context>& ctxPtr,
+                          const std::shared_ptr<void>& msgSharedPtr, const comm_trace::DeliveryKey& traceDeliveryKey,
+                          bool exactCallbackAdmitted)
+{
+    const size_t handlerCount = handlerTool.MessageHandlerCount();
+    handlerTool.DoMessageCallbackWithInvoker(
+        ctxPtr, messageHandler, msgSharedPtr,
+        [traceDeliveryKey, handlerCount, exactCallbackAdmitted, multiReported = false](const auto& handler,
+                                                                                       auto&& invoke) mutable {
+            if (handlerCount != 1) {
+                if (!multiReported) {
+                    comm_trace::ExactUnsupportedMultiHandler();
+                    multiReported = true;
+                }
+                invoke(handler, nullptr);
+                return;
+            }
+            if (handler.callback_registration_id == 0) {
+                comm_trace::ExactMissingRegistration();
+                invoke(handler, nullptr);
+                return;
+            }
+            if (!exactCallbackAdmitted) {
+                invoke(handler, nullptr);
+                return;
+            }
+            ExactCallbackInvocationContext context{.delivery_key = traceDeliveryKey,
+                                                   .expected_registration_id = handler.callback_registration_id,
+                                                   .admitted = true};
+            const runtime::core::transport::internal::CallbackInvocationEnvelopeV1 envelope{
+                .abi_version = runtime::core::transport::internal::kCallbackInvocationEnvelopeAbiV1,
+                .struct_size = sizeof(envelope),
+                .flags = runtime::core::transport::internal::kCallbackInvocationEnvelopeValid,
+                .reserved = 0,
+                .context = &context,
+                .enter = &ExactCallbackEnter,
+                .exit = &ExactCallbackExit};
+            invoke(handler, &envelope);
+        });
+}
+
+// Ends the exact callback and submits the dispatch event of a synchronous delivery.
+void FinishDispatchTrace(const NonPlainTraceState& trace, bool exactCallbackAdmitted, uint64_t traceDispatchStartNs,
+                         const std::string& ddsTopicName, uint8_t status)
+{
+    if (exactCallbackAdmitted) {
+        comm_trace::ExactCallbackEnd();
+    }
+    if (trace.active && trace.identity_valid) {
+        comm_trace::Submit(comm_trace::MakeEvent(traceDispatchStartNs, comm_trace::NowNs(), trace.delivery_key,
+                                                 comm_trace::TopicHash(ddsTopicName.data(), ddsTopicName.size()),
+                                                 comm_trace::EventKind::dispatch, status));
+    }
+}
+#endif
+
+// Delivers one non-plain sample on the reader thread.
+void DispatchNonPlainSync(const runtime::core::transport::MessageHandlerTool& handlerTool,
+                          const runtime::core::transport::MessageHandlerWrapper& messageHandler,
+                          const std::shared_ptr<ibmw::transport::Context>& ctxPtr,
+                          const std::shared_ptr<void>& msgSharedPtr, [[maybe_unused]] const std::string& ddsTopicName,
+                          [[maybe_unused]] const NonPlainTraceState& trace)
+{
+#ifdef IBMW_ENABLE_COMM_TRACE
+    const uint64_t traceDispatchStartNs = trace.active && trace.identity_valid ? comm_trace::NowNs() : 0;
+    const bool exactCallbackAdmitted = trace.active && trace.identity_valid && comm_trace::ExactCallbackBegin();
+    try {
+        if (comm_trace::ExactActive() && trace.identity_valid) {
+            InvokeWithExactTrace(handlerTool, messageHandler, ctxPtr, msgSharedPtr, trace.delivery_key,
+                                 exactCallbackAdmitted);
+        } else {
+            handlerTool.DoMessageCallback(ctxPtr, messageHandler, msgSharedPtr);
+        }
+    } catch (...) {
+        FinishDispatchTrace(trace, exactCallbackAdmitted, traceDispatchStartNs, ddsTopicName, 1);
+        throw;
+    }
+    FinishDispatchTrace(trace, exactCallbackAdmitted, traceDispatchStartNs, ddsTopicName, 0);
+#else
+    handlerTool.DoMessageCallback(ctxPtr, messageHandler, msgSharedPtr);
+#endif
+}
+
+} // namespace
+
+void DdsTransportDriver::DdsDataReaderListener::DispatchPlainAsync(
+    const std::shared_ptr<ibmw::transport::Context>& ctxPtr, const std::shared_ptr<void>& msgPtr)
+{
+    const auto profileStats = async_profile_stats_;
+    IncrementAsyncPending(async_state_, profileStats);
+    const uint64_t dispatchSubmitNs = profileStats ? DdsLoanedAsyncProfileStats::NowNs() : 0;
+    auto dispatchReturnNs = profileStats ? std::make_shared<std::atomic<uint64_t>>(0) : nullptr;
+    try {
+        executor_.Dispatch([ctxPtr, msgSharedPtr = msgPtr, handlerTool = message_handler_tool_,
+                            messageHandler = &message_handler_, state = async_state_, profileStats, dispatchSubmitNs,
+                            dispatchReturnNs]() mutable {
+            uint64_t callbackStartNs = 0;
+            uint64_t currentDispatchCount = 0;
+            if (profileStats) {
+                callbackStartNs = DdsLoanedAsyncProfileStats::NowNs();
+                currentDispatchCount =
+                    BeginPlainCallbackProfile(*profileStats, callbackStartNs, dispatchSubmitNs, dispatchReturnNs);
+            }
+            try {
+                handlerTool->DoMessageCallback(ctxPtr, *messageHandler, msgSharedPtr);
+            } catch (...) {
+                if (profileStats) {
+                    RecordCallbackTime(*profileStats, callbackStartNs);
+                }
+                msgSharedPtr.reset();
+                FinishAsyncCallback(state);
+                throw;
+            }
+            if (profileStats) {
+                RecordCallbackTime(*profileStats, callbackStartNs);
+                if (currentDispatchCount % PLAIN_PROFILE_LOG_INTERVAL == 0) {
+                    const uint64_t pendingCurrent =
+                        static_cast<uint64_t>(state->pending.load(std::memory_order_acquire));
+                    LogAsyncProfileSnapshot(profileStats, "periodic", pendingCurrent);
+                }
+            }
+            msgSharedPtr.reset();
+            FinishAsyncCallback(state);
+        });
+        if (profileStats) {
+            RecordDispatchEnqueue(*profileStats, dispatchSubmitNs, *dispatchReturnNs);
+        }
+    } catch (...) {
+        if (profileStats) {
+            profileStats->dispatch_failures.fetch_add(1, std::memory_order_relaxed);
+        }
+        FinishAsyncCallback(async_state_);
+        throw;
+    }
+}
+
 void DdsTransportDriver::DdsDataReaderListener::HandlePlainType(eprosima::fastdds::dds::DataReader* reader)
 {
     // Create loan batch
@@ -2068,76 +2000,7 @@ void DdsTransportDriver::DdsDataReaderListener::HandlePlainType(eprosima::fastdd
         // Route to executor or call synchronously. Fan-out is centralized through
         // MessageHandlerTool so same-topic subscribers all receive the sample.
         if (asyncDispatch) {
-            const auto profileStats = async_profile_stats_;
-            IncrementAsyncPending(async_state_, profileStats);
-            const uint64_t dispatchSubmitNs = profileStats ? DdsLoanedAsyncProfileStats::NowNs() : 0;
-            auto dispatchReturnNs = profileStats ? std::make_shared<std::atomic<uint64_t>>(0) : nullptr;
-            try {
-                executor_.Dispatch([ctxPtr, msgSharedPtr, handlerTool = message_handler_tool_,
-                                    messageHandler = &message_handler_, state = async_state_, profileStats,
-                                    dispatchSubmitNs, dispatchReturnNs]() mutable {
-                    uint64_t callbackStartNs = 0;
-                    uint64_t currentDispatchCount = 0;
-                    if (profileStats) {
-                        callbackStartNs = DdsLoanedAsyncProfileStats::NowNs();
-                        const uint64_t queueNs = callbackStartNs - dispatchSubmitNs;
-                        const uint64_t dispatchReturnValue =
-                            dispatchReturnNs ? dispatchReturnNs->load(std::memory_order_acquire) : 0;
-                        currentDispatchCount = profileStats->dispatch_count.fetch_add(1, std::memory_order_relaxed) + 1;
-                        profileStats->dispatch_queue_total_ns.fetch_add(queueNs, std::memory_order_relaxed);
-                        DdsLoanedAsyncProfileStats::UpdateMax(profileStats->dispatch_queue_max_ns, queueNs);
-                        if (dispatchReturnValue != 0 && callbackStartNs >= dispatchReturnValue) {
-                            const uint64_t wakeupNs = callbackStartNs - dispatchReturnValue;
-                            profileStats->dispatch_wakeup_count.fetch_add(1, std::memory_order_relaxed);
-                            profileStats->dispatch_wakeup_total_ns.fetch_add(wakeupNs, std::memory_order_relaxed);
-                            DdsLoanedAsyncProfileStats::UpdateMax(profileStats->dispatch_wakeup_max_ns, wakeupNs);
-                            DdsLoanedAsyncProfileStats::ObserveLatencyBucket(profileStats->dispatch_wakeup_buckets,
-                                                                             wakeupNs);
-                        } else {
-                            profileStats->callback_before_dispatch_return.fetch_add(1, std::memory_order_relaxed);
-                        }
-                    }
-                    try {
-                        handlerTool->DoMessageCallback(ctxPtr, *messageHandler, msgSharedPtr);
-                    } catch (...) {
-                        if (profileStats) {
-                            const uint64_t callbackNs = DdsLoanedAsyncProfileStats::NowNs() - callbackStartNs;
-                            profileStats->callback_total_ns.fetch_add(callbackNs, std::memory_order_relaxed);
-                            DdsLoanedAsyncProfileStats::UpdateMax(profileStats->callback_max_ns, callbackNs);
-                        }
-                        msgSharedPtr.reset();
-                        FinishAsyncCallback(state);
-                        throw;
-                    }
-                    if (profileStats) {
-                        const uint64_t callbackNs = DdsLoanedAsyncProfileStats::NowNs() - callbackStartNs;
-                        profileStats->callback_total_ns.fetch_add(callbackNs, std::memory_order_relaxed);
-                        DdsLoanedAsyncProfileStats::UpdateMax(profileStats->callback_max_ns, callbackNs);
-                        if (currentDispatchCount % PLAIN_PROFILE_LOG_INTERVAL == 0) {
-                            const uint64_t pendingCurrent =
-                                static_cast<uint64_t>(state->pending.load(std::memory_order_acquire));
-                            LogAsyncProfileSnapshot(profileStats, "periodic", pendingCurrent);
-                        }
-                    }
-                    msgSharedPtr.reset();
-                    FinishAsyncCallback(state);
-                });
-                if (profileStats) {
-                    const uint64_t dispatchReturnValue = DdsLoanedAsyncProfileStats::NowNs();
-                    dispatchReturnNs->store(dispatchReturnValue, std::memory_order_release);
-                    const uint64_t enqueueNs = dispatchReturnValue - dispatchSubmitNs;
-                    profileStats->dispatch_enqueue_count.fetch_add(1, std::memory_order_relaxed);
-                    profileStats->dispatch_enqueue_total_ns.fetch_add(enqueueNs, std::memory_order_relaxed);
-                    DdsLoanedAsyncProfileStats::UpdateMax(profileStats->dispatch_enqueue_max_ns, enqueueNs);
-                    DdsLoanedAsyncProfileStats::ObserveLatencyBucket(profileStats->dispatch_enqueue_buckets, enqueueNs);
-                }
-            } catch (...) {
-                if (profileStats) {
-                    profileStats->dispatch_failures.fetch_add(1, std::memory_order_relaxed);
-                }
-                FinishAsyncCallback(async_state_);
-                throw;
-            }
+            DispatchPlainAsync(ctxPtr, msgSharedPtr);
         } else {
             message_handler_tool_->DoMessageCallback(ctxPtr, message_handler_, msgSharedPtr);
         }
@@ -2147,6 +2010,56 @@ void DdsTransportDriver::DdsDataReaderListener::HandlePlainType(eprosima::fastdd
 // ---------------------------------------------------------------------------
 // HandleNonPlainType - take_next_sample (1-copy)
 // ---------------------------------------------------------------------------
+
+void DdsTransportDriver::DdsDataReaderListener::DispatchNonPlainAsync(
+    const std::shared_ptr<ibmw::transport::Context>& ctxPtr, const std::shared_ptr<void>& msgPtr)
+{
+    const auto profileStats = nonplain_profile_stats_;
+    IncrementAsyncPending(async_state_, async_profile_stats_);
+    const uint64_t dispatchSubmitNs = profileStats ? DdsLoanedAsyncProfileStats::NowNs() : 0;
+    auto dispatchReturnNs = profileStats ? std::make_shared<std::atomic<uint64_t>>(0) : nullptr;
+    try {
+        executor_.Dispatch([ctxPtr, msgSharedPtr = msgPtr, handlerTool = message_handler_tool_,
+                            messageHandler = &message_handler_, state = async_state_, profileStats, dispatchSubmitNs,
+                            dispatchReturnNs]() mutable {
+            uint64_t callbackStartNs = 0;
+            uint64_t currentDispatchCount = 0;
+            if (profileStats) {
+                callbackStartNs = DdsLoanedAsyncProfileStats::NowNs();
+                currentDispatchCount = BeginNonPlainCallbackProfile(*profileStats, callbackStartNs, dispatchReturnNs);
+            }
+            try {
+                handlerTool->DoMessageCallback(ctxPtr, *messageHandler, msgSharedPtr);
+            } catch (...) {
+                if (profileStats) {
+                    RecordNonPlainCallbackTime(*profileStats, callbackStartNs);
+                }
+                msgSharedPtr.reset();
+                FinishAsyncCallback(state);
+                throw;
+            }
+            if (profileStats) {
+                RecordNonPlainCallbackTime(*profileStats, callbackStartNs);
+                if (currentDispatchCount % NON_PLAIN_PROFILE_LOG_INTERVAL == 0) {
+                    const uint64_t pendingCurrent =
+                        static_cast<uint64_t>(state->pending.load(std::memory_order_acquire));
+                    LogNonPlainProfileSnapshot(profileStats, "periodic", pendingCurrent);
+                }
+            }
+            msgSharedPtr.reset();
+            FinishAsyncCallback(state);
+        });
+        if (profileStats) {
+            RecordDispatchEnqueue(*profileStats, dispatchSubmitNs, *dispatchReturnNs);
+        }
+    } catch (...) {
+        if (profileStats) {
+            profileStats->dispatch_failures.fetch_add(1, std::memory_order_relaxed);
+        }
+        FinishAsyncCallback(async_state_);
+        throw;
+    }
+}
 
 void DdsTransportDriver::DdsDataReaderListener::HandleNonPlainType(eprosima::fastdds::dds::DataReader* reader)
 {
@@ -2163,237 +2076,51 @@ void DdsTransportDriver::DdsDataReaderListener::HandleNonPlainType(eprosima::fas
         }
 
         auto nativeTs = *static_cast<const eprosima::fastdds::dds::TypeSupport*>(customPtr);
-        const uint64_t createStartNs = profileStats ? DdsLoanedAsyncProfileStats::NowNs() : 0;
-        void* ddsMsg = nativeTs.create_data();
-        if (profileStats) {
-            const uint64_t createNs = DdsLoanedAsyncProfileStats::NowNs() - createStartNs;
-            profileStats->create_count.fetch_add(1, std::memory_order_relaxed);
-            profileStats->create_total_ns.fetch_add(createNs, std::memory_order_relaxed);
-            DdsLoanedAsyncProfileStats::UpdateMax(profileStats->create_max_ns, createNs);
-        }
+        void* ddsMsg = CreateNonPlainSample(nativeTs, profileStats.get());
         if (ddsMsg == nullptr) {
             MW_ERROR("DDS non-plain create_data returned null topic='{}' type='{}'.", message_handler_.info.topic_name,
                      message_handler_.info.msg_type);
             break;
         }
 
-        const uint64_t takeStartNs = profileStats ? DdsLoanedAsyncProfileStats::NowNs() : 0;
-#ifdef IBMW_ENABLE_COMM_TRACE
-        const bool traceActive = comm_trace::active();
-        const uint64_t traceTakeStartNs = traceActive ? comm_trace::NowNs() : 0;
-#endif
-        auto ret = reader->take_next_sample(ddsMsg, &sampleInfo);
-#ifdef IBMW_ENABLE_COMM_TRACE
-        const uint64_t traceTakeEndNs = traceActive ? comm_trace::NowNs() : 0;
-#endif
-        if (profileStats) {
-            const uint64_t takeNs = DdsLoanedAsyncProfileStats::NowNs() - takeStartNs;
-            profileStats->take_count.fetch_add(1, std::memory_order_relaxed);
-            profileStats->take_total_ns.fetch_add(takeNs, std::memory_order_relaxed);
-            DdsLoanedAsyncProfileStats::UpdateMax(profileStats->take_max_ns, takeNs);
-            DdsLoanedAsyncProfileStats::ObserveLatencyBucket(profileStats->take_buckets, takeNs);
-        }
+        NonPlainTraceState trace;
+        auto ret = TakeNonPlainSample(reader, ddsMsg, sampleInfo, profileStats.get(), trace);
         if (ret != kRetcodeOk) {
             nativeTs.delete_data(ddsMsg);
             break;
         }
 
-        if (sampleInfo.valid_data) {
-#ifdef IBMW_ENABLE_COMM_TRACE
-            comm_trace::DeliveryKey traceDeliveryKey;
-            const bool traceIdentityValid =
-                traceActive &&
-                comm_trace::MakeDeliveryKey(sampleInfo.sample_identity, reader->guid(), &traceDeliveryKey);
-            if (traceActive) {
-                if (traceIdentityValid) {
-                    comm_trace::Submit(
-                        comm_trace::MakeEvent(traceTakeStartNs, traceTakeEndNs, traceDeliveryKey,
-                                              comm_trace::TopicHash(dds_topic_name_.data(), dds_topic_name_.size()),
-                                              comm_trace::EventKind::take_receive));
-                } else {
-                    comm_trace::InvalidIdentity();
-                    if (comm_trace::ExactActive()) {
-                        comm_trace::ExactInvalidIdentity();
-                    }
-                }
-            }
-#endif
-            if (profileStats) {
-                profileStats->valid_samples.fetch_add(1, std::memory_order_relaxed);
-            }
-            auto ctxPtr = std::make_shared<ibmw::transport::Context>(
-                ibmw_transport_context_type_t::IBMW_TRANSPORT_SUBSCRIBER_CONTEXT);
-
-            // Wrap in shared_ptr with custom deleter
-            auto msgSharedPtr =
-                std::shared_ptr<void>(ddsMsg, [tsCopy = nativeTs](void* ptr) mutable { tsCopy.delete_data(ptr); });
-
-            if (loan_mode_ == LoanMode::ASYNC && executor_) {
-#ifdef IBMW_ENABLE_COMM_TRACE
-                if (traceActive && traceIdentityValid) {
-                    comm_trace::UnsupportedAsync();
-                }
-                if (comm_trace::ExactActive()) {
-                    comm_trace::ExactUnsupportedAsync();
-                }
-#endif
-                IncrementAsyncPending(async_state_, async_profile_stats_);
-                const uint64_t dispatchSubmitNs = profileStats ? DdsLoanedAsyncProfileStats::NowNs() : 0;
-                auto dispatchReturnNs = profileStats ? std::make_shared<std::atomic<uint64_t>>(0) : nullptr;
-                try {
-                    executor_.Dispatch([ctxPtr, msgSharedPtr, handlerTool = message_handler_tool_,
-                                        messageHandler = &message_handler_, state = async_state_, profileStats,
-                                        dispatchSubmitNs, dispatchReturnNs]() mutable {
-                        uint64_t callbackStartNs = 0;
-                        uint64_t currentDispatchCount = 0;
-                        if (profileStats) {
-                            callbackStartNs = DdsLoanedAsyncProfileStats::NowNs();
-                            const uint64_t queueNs = callbackStartNs - dispatchSubmitNs;
-                            const uint64_t dispatchReturnValue =
-                                dispatchReturnNs ? dispatchReturnNs->load(std::memory_order_acquire) : 0;
-                            currentDispatchCount =
-                                profileStats->dispatch_count.fetch_add(1, std::memory_order_relaxed) + 1;
-                            if (dispatchReturnValue != 0 && callbackStartNs >= dispatchReturnValue) {
-                                const uint64_t wakeupNs = callbackStartNs - dispatchReturnValue;
-                                profileStats->dispatch_wakeup_count.fetch_add(1, std::memory_order_relaxed);
-                                profileStats->dispatch_wakeup_total_ns.fetch_add(wakeupNs, std::memory_order_relaxed);
-                                DdsLoanedAsyncProfileStats::UpdateMax(profileStats->dispatch_wakeup_max_ns, wakeupNs);
-                                DdsLoanedAsyncProfileStats::ObserveLatencyBucket(profileStats->dispatch_wakeup_buckets,
-                                                                                 wakeupNs);
-                            } else {
-                                profileStats->callback_before_dispatch_return.fetch_add(1, std::memory_order_relaxed);
-                            }
-                        }
-                        try {
-                            handlerTool->DoMessageCallback(ctxPtr, *messageHandler, msgSharedPtr);
-                        } catch (...) {
-                            if (profileStats) {
-                                const uint64_t callbackNs = DdsLoanedAsyncProfileStats::NowNs() - callbackStartNs;
-                                profileStats->callback_total_ns.fetch_add(callbackNs, std::memory_order_relaxed);
-                                DdsLoanedAsyncProfileStats::UpdateMax(profileStats->callback_max_ns, callbackNs);
-                                DdsLoanedAsyncProfileStats::ObserveLatencyBucket(profileStats->callback_buckets,
-                                                                                 callbackNs);
-                            }
-                            msgSharedPtr.reset();
-                            FinishAsyncCallback(state);
-                            throw;
-                        }
-                        if (profileStats) {
-                            const uint64_t callbackNs = DdsLoanedAsyncProfileStats::NowNs() - callbackStartNs;
-                            profileStats->callback_total_ns.fetch_add(callbackNs, std::memory_order_relaxed);
-                            DdsLoanedAsyncProfileStats::UpdateMax(profileStats->callback_max_ns, callbackNs);
-                            DdsLoanedAsyncProfileStats::ObserveLatencyBucket(profileStats->callback_buckets,
-                                                                             callbackNs);
-                            if (currentDispatchCount % NON_PLAIN_PROFILE_LOG_INTERVAL == 0) {
-                                const uint64_t pendingCurrent =
-                                    static_cast<uint64_t>(state->pending.load(std::memory_order_acquire));
-                                LogNonPlainProfileSnapshot(profileStats, "periodic", pendingCurrent);
-                            }
-                        }
-                        msgSharedPtr.reset();
-                        FinishAsyncCallback(state);
-                    });
-                    if (profileStats) {
-                        const uint64_t dispatchReturnValue = DdsLoanedAsyncProfileStats::NowNs();
-                        dispatchReturnNs->store(dispatchReturnValue, std::memory_order_release);
-                        const uint64_t enqueueNs = dispatchReturnValue - dispatchSubmitNs;
-                        profileStats->dispatch_enqueue_count.fetch_add(1, std::memory_order_relaxed);
-                        profileStats->dispatch_enqueue_total_ns.fetch_add(enqueueNs, std::memory_order_relaxed);
-                        DdsLoanedAsyncProfileStats::UpdateMax(profileStats->dispatch_enqueue_max_ns, enqueueNs);
-                        DdsLoanedAsyncProfileStats::ObserveLatencyBucket(profileStats->dispatch_enqueue_buckets,
-                                                                         enqueueNs);
-                    }
-                } catch (...) {
-                    if (profileStats) {
-                        profileStats->dispatch_failures.fetch_add(1, std::memory_order_relaxed);
-                    }
-                    FinishAsyncCallback(async_state_);
-                    throw;
-                }
-            } else {
-#ifdef IBMW_ENABLE_COMM_TRACE
-                const uint64_t traceDispatchStartNs = traceActive && traceIdentityValid ? comm_trace::NowNs() : 0;
-                const bool exactCallbackAdmitted =
-                    traceActive && traceIdentityValid && comm_trace::ExactCallbackBegin();
-#endif
-                try {
-#ifdef IBMW_ENABLE_COMM_TRACE
-                    if (comm_trace::ExactActive() && traceIdentityValid) {
-                        const size_t handlerCount = message_handler_tool_->MessageHandlerCount();
-                        message_handler_tool_->DoMessageCallbackWithInvoker(
-                            ctxPtr, message_handler_, msgSharedPtr,
-                            [traceDeliveryKey, handlerCount, exactCallbackAdmitted, multiReported = false](
-                                const auto& handler, auto&& invoke) mutable {
-                                if (handlerCount != 1) {
-                                    if (!multiReported) {
-                                        comm_trace::ExactUnsupportedMultiHandler();
-                                        multiReported = true;
-                                    }
-                                    invoke(handler, nullptr);
-                                    return;
-                                }
-                                if (handler.callback_registration_id == 0) {
-                                    comm_trace::ExactMissingRegistration();
-                                    invoke(handler, nullptr);
-                                    return;
-                                }
-                                if (!exactCallbackAdmitted) {
-                                    invoke(handler, nullptr);
-                                    return;
-                                }
-                                ExactCallbackInvocationContext context{
-                                    .delivery_key = traceDeliveryKey,
-                                    .expected_registration_id = handler.callback_registration_id,
-                                    .admitted = true};
-                                const runtime::core::transport::internal::CallbackInvocationEnvelopeV1 envelope{
-                                    .abi_version = runtime::core::transport::internal::kCallbackInvocationEnvelopeAbiV1,
-                                    .struct_size = sizeof(envelope),
-                                    .flags = runtime::core::transport::internal::kCallbackInvocationEnvelopeValid,
-                                    .reserved = 0,
-                                    .context = &context,
-                                    .enter = &ExactCallbackEnter,
-                                    .exit = &ExactCallbackExit};
-                                invoke(handler, &envelope);
-                            });
-                    } else {
-                        message_handler_tool_->DoMessageCallback(ctxPtr, message_handler_, msgSharedPtr);
-                    }
-#else
-                    message_handler_tool_->DoMessageCallback(ctxPtr, message_handler_, msgSharedPtr);
-#endif
-                } catch (...) {
-#ifdef IBMW_ENABLE_COMM_TRACE
-                    if (exactCallbackAdmitted) {
-                        comm_trace::ExactCallbackEnd();
-                    }
-#endif
-#ifdef IBMW_ENABLE_COMM_TRACE
-                    if (traceActive && traceIdentityValid) {
-                        comm_trace::Submit(
-                            comm_trace::MakeEvent(traceDispatchStartNs, comm_trace::NowNs(), traceDeliveryKey,
-                                                  comm_trace::TopicHash(dds_topic_name_.data(), dds_topic_name_.size()),
-                                                  comm_trace::EventKind::dispatch, 1));
-                    }
-#endif
-                    throw;
-                }
-#ifdef IBMW_ENABLE_COMM_TRACE
-                if (exactCallbackAdmitted) {
-                    comm_trace::ExactCallbackEnd();
-                }
-#endif
-#ifdef IBMW_ENABLE_COMM_TRACE
-                if (traceActive && traceIdentityValid) {
-                    comm_trace::Submit(
-                        comm_trace::MakeEvent(traceDispatchStartNs, comm_trace::NowNs(), traceDeliveryKey,
-                                              comm_trace::TopicHash(dds_topic_name_.data(), dds_topic_name_.size()),
-                                              comm_trace::EventKind::dispatch));
-                }
-#endif
-            }
-        } else {
+        if (!sampleInfo.valid_data) {
             nativeTs.delete_data(ddsMsg);
+            continue;
         }
+#ifdef IBMW_ENABLE_COMM_TRACE
+        SubmitTakeTrace(trace, sampleInfo, reader, dds_topic_name_);
+#endif
+        if (profileStats) {
+            profileStats->valid_samples.fetch_add(1, std::memory_order_relaxed);
+        }
+        auto ctxPtr = std::make_shared<ibmw::transport::Context>(
+            ibmw_transport_context_type_t::IBMW_TRANSPORT_SUBSCRIBER_CONTEXT);
+
+        // Wrap in shared_ptr with custom deleter
+        auto msgSharedPtr =
+            std::shared_ptr<void>(ddsMsg, [tsCopy = nativeTs](void* ptr) mutable { tsCopy.delete_data(ptr); });
+
+        if (loan_mode_ != LoanMode::ASYNC || !executor_) {
+            DispatchNonPlainSync(*message_handler_tool_, message_handler_, ctxPtr, msgSharedPtr, dds_topic_name_,
+                                 trace);
+            continue;
+        }
+#ifdef IBMW_ENABLE_COMM_TRACE
+        if (trace.active && trace.identity_valid) {
+            comm_trace::UnsupportedAsync();
+        }
+        if (comm_trace::ExactActive()) {
+            comm_trace::ExactUnsupportedAsync();
+        }
+#endif
+        DispatchNonPlainAsync(ctxPtr, msgSharedPtr);
     }
 }
 
@@ -2509,6 +2236,32 @@ const ZeroCopyConfig& DdsTransportDriver::GetZeroCopyConfig(const std::string& d
 
 namespace {
 constexpr size_t kPlainCdrEncapHeaderBytes = 4;
+
+// Tells whether the publisher can loan requestedSize bytes and gives its usable loan size.
+bool CheckPlainLoanRequest(const auto& pubInfo, size_t requestedSize, const std::string& ddsTopicName,
+                           size_t& usableSize)
+{
+    if (!pubInfo.is_plain || pubInfo.writer == nullptr) {
+        MW_TRACE(
+            "DdsTransportDriver::LoanSample: topic={} not plain or writer "
+            "null; cannot loan.",
+            ddsTopicName);
+        return false;
+    }
+
+    // FastDDS loan_sample chunk size is fixed at type_size - encap header
+    // bytes (the user-visible payload region). Reject oversized requests
+    // up front so the user sees a clean failure instead of buffer overrun.
+    usableSize = (pubInfo.type_size > kPlainCdrEncapHeaderBytes) ? (pubInfo.type_size - kPlainCdrEncapHeaderBytes) : 0;
+    if (requestedSize > usableSize) {
+        MW_WARN(
+            "DdsTransportDriver::LoanSample: requested_size={} exceeds "
+            "PlainCdr usable size={} (type_size={}) for topic={}",
+            requestedSize, usableSize, pubInfo.type_size, ddsTopicName);
+        return false;
+    }
+    return true;
+}
 } // namespace
 
 bool DdsTransportDriver::LoanSample(const runtime::core::transport::TransportInfo& info, size_t requestedSize,
@@ -2537,24 +2290,8 @@ bool DdsTransportDriver::LoanSample(const runtime::core::transport::TransportInf
         }
         auto& pubInfo = it->second;
 
-        if (!pubInfo.is_plain || pubInfo.writer == nullptr) {
-            MW_TRACE(
-                "DdsTransportDriver::LoanSample: topic={} not plain or writer "
-                "null; cannot loan.",
-                ddsTopicName);
-            return false;
-        }
-
-        // FastDDS loan_sample chunk size is fixed at type_size - encap header
-        // bytes (the user-visible payload region). Reject oversized requests
-        // up front so the user sees a clean failure instead of buffer overrun.
-        size_t usableSize =
-            (pubInfo.type_size > kPlainCdrEncapHeaderBytes) ? (pubInfo.type_size - kPlainCdrEncapHeaderBytes) : 0;
-        if (requestedSize > usableSize) {
-            MW_WARN(
-                "DdsTransportDriver::LoanSample: requested_size={} exceeds "
-                "PlainCdr usable size={} (type_size={}) for topic={}",
-                requestedSize, usableSize, pubInfo.type_size, ddsTopicName);
+        size_t usableSize = 0;
+        if (!CheckPlainLoanRequest(pubInfo, requestedSize, ddsTopicName, usableSize)) {
             return false;
         }
 

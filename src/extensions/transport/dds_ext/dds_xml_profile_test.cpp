@@ -26,48 +26,43 @@
 namespace ibmw::extensions::dds_extension {
 namespace {
 
-class TemporaryXmlProfile {
-public:
-    explicit TemporaryXmlProfile(std::string profileName)
-        : path_(std::filesystem::temp_directory_path() / ("ibmw_dds_profile_" + profileName + ".xml"))
-    {}
-
-    ~TemporaryXmlProfile()
-    {
-        std::error_code error;
-        std::filesystem::remove(path_, error);
-    }
-
-    TemporaryXmlProfile(const TemporaryXmlProfile&) = delete;
-    TemporaryXmlProfile& operator=(const TemporaryXmlProfile&) = delete;
-
-    void Write(const std::string& profileName, const std::string& participantName, bool withLocators = false) const
-    {
-        std::ofstream output(path_);
-        ASSERT_TRUE(output.is_open());
-        output << R"xml(<?xml version="1.0"?>
+// Pieces of the written profile; the profile and participant names go between them.
+constexpr const char* kProfileHeadXml = R"xml(<?xml version="1.0"?>
 <dds xmlns="http://www.eprosima.com">
   <profiles>
     <transport_descriptors>
       <transport_descriptor>
-        <transport_id>)xml"
-               << profileName << R"xml(_shm</transport_id>
+        <transport_id>)xml";
+constexpr const char* kShmDescriptorTailXml = R"xml(_shm</transport_id>
         <type>SHM</type>
       </transport_descriptor>
       <transport_descriptor>
-        <transport_id>)xml"
-               << profileName << R"xml(_udp</transport_id>
+        <transport_id>)xml";
+constexpr const char* kUdpDescriptorTailXml = R"xml(_udp</transport_id>
         <type>UDPv4</type>
       </transport_descriptor>
     </transport_descriptors>
-    <participant profile_name=")xml"
-               << profileName << R"xml(" is_default_profile="false">
+    <participant profile_name=")xml";
+constexpr const char* kParticipantTailXml = R"xml(" is_default_profile="false">
       <rtps>
-        <name>)xml"
-               << participantName << R"xml(</name>
+        <name>)xml";
+constexpr const char* kNameTailXml = R"xml(</name>
 )xml";
-        if (withLocators) {
-            output << R"xml(        <defaultUnicastLocatorList>
+constexpr const char* kUserTransportsHeadXml = R"xml(        <useBuiltinTransports>false</useBuiltinTransports>
+        <userTransports>
+          <transport_id>)xml";
+constexpr const char* kShmTransportTailXml = R"xml(_shm</transport_id>
+          <transport_id>)xml";
+constexpr const char* kProfileTailXml = R"xml(_udp</transport_id>
+        </userTransports>
+      </rtps>
+    </participant>
+  </profiles>
+</dds>
+)xml";
+
+// Fixed locator lists written when a profile asks for them.
+constexpr const char* kLocatorListsXml = R"xml(        <defaultUnicastLocatorList>
           <locator>
             <udpv4>
               <address>192.168.1.2</address>
@@ -110,19 +105,32 @@ public:
           </initialPeersList>
         </builtin>
 )xml";
+
+class TemporaryXmlProfile {
+public:
+    explicit TemporaryXmlProfile(std::string profileName)
+        : path_(std::filesystem::temp_directory_path() / ("ibmw_dds_profile_" + profileName + ".xml"))
+    {}
+
+    ~TemporaryXmlProfile()
+    {
+        std::error_code error;
+        std::filesystem::remove(path_, error);
+    }
+
+    TemporaryXmlProfile(const TemporaryXmlProfile&) = delete;
+    TemporaryXmlProfile& operator=(const TemporaryXmlProfile&) = delete;
+
+    void Write(const std::string& profileName, const std::string& participantName, bool withLocators = false) const
+    {
+        std::ofstream output(path_);
+        ASSERT_TRUE(output.is_open());
+        output << kProfileHeadXml << profileName << kShmDescriptorTailXml << profileName << kUdpDescriptorTailXml
+               << profileName << kParticipantTailXml << participantName << kNameTailXml;
+        if (withLocators) {
+            output << kLocatorListsXml;
         }
-        output << R"xml(        <useBuiltinTransports>false</useBuiltinTransports>
-        <userTransports>
-          <transport_id>)xml"
-               << profileName << R"xml(_shm</transport_id>
-          <transport_id>)xml"
-               << profileName << R"xml(_udp</transport_id>
-        </userTransports>
-      </rtps>
-    </participant>
-  </profiles>
-</dds>
-)xml";
+        output << kUserTransportsHeadXml << profileName << kShmTransportTailXml << profileName << kProfileTailXml;
         output.close();
         ASSERT_TRUE(output.good());
     }

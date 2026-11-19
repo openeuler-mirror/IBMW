@@ -79,6 +79,52 @@ DiscoverySnapshot WaitFor(DiscoveryProvider& provider, size_t count)
     return snapshot;
 }
 
+// Writer with every policy the provider maps set to a non-default value.
+dds::DataWriterQos MappedWriterQos()
+{
+    constexpr int32_t deadlineSeconds = 2;
+    constexpr int32_t lifespanSeconds = 3;
+    constexpr int32_t leaseSeconds = 4;
+    dds::DataWriterQos writerQos;
+    writerQos.reliability().kind = dds::RELIABLE_RELIABILITY_QOS;
+    writerQos.durability().kind = dds::TRANSIENT_LOCAL_DURABILITY_QOS;
+    writerQos.deadline().period = {deadlineSeconds, 0};
+    writerQos.lifespan().duration = {lifespanSeconds, 0};
+    writerQos.liveliness().kind = dds::MANUAL_BY_TOPIC_LIVELINESS_QOS;
+    writerQos.liveliness().lease_duration = {leaseSeconds, 0};
+    writerQos.ownership().kind = dds::EXCLUSIVE_OWNERSHIP_QOS;
+    return writerQos;
+}
+
+dds::DataReaderQos MappedReaderQos()
+{
+    dds::DataReaderQos readerQos;
+    readerQos.reliability().kind = dds::BEST_EFFORT_RELIABILITY_QOS;
+    readerQos.durability().kind = dds::VOLATILE_DURABILITY_QOS;
+    return readerQos;
+}
+
+template <typename Policies>
+void ExpectMappedQos(EndpointRole role, const Policies& qos)
+{
+    if (role == EndpointRole::kPublisher) {
+        EXPECT_EQ(qos.at("reliability"), "reliable");
+        EXPECT_EQ(qos.at("durability"), "transient_local");
+        EXPECT_EQ(qos.at("deadline"), "2 s 0 ns");
+        EXPECT_EQ(qos.at("lifespan"), "3 s 0 ns");
+        EXPECT_EQ(qos.at("liveliness"), "manual_by_topic");
+        EXPECT_EQ(qos.at("liveliness_lease_duration"), "4 s 0 ns");
+        EXPECT_EQ(qos.at("ownership"), "exclusive");
+    } else {
+        EXPECT_EQ(qos.at("reliability"), "best_effort");
+        EXPECT_EQ(qos.at("durability"), "volatile");
+        EXPECT_EQ(qos.at("deadline"), "infinite");
+        EXPECT_EQ(qos.at("liveliness"), "automatic");
+        EXPECT_EQ(qos.at("ownership"), "shared");
+        EXPECT_FALSE(qos.contains("lifespan"));
+    }
+}
+
 TEST(DdsDiscoveryTest, DiscoversSilentEndpointsMapsQosAndRemovesCachedEndpoints)
 {
     const auto domain = static_cast<uint32_t>(80 + ::getpid() % 50);
@@ -96,20 +142,9 @@ TEST(DdsDiscoveryTest, DiscoversSilentEndpointsMapsQosAndRemovesCachedEndpoints)
     auto* subscriber = participant->create_subscriber(dds::SUBSCRIBER_QOS_DEFAULT);
     ASSERT_NE(publisher, nullptr);
     ASSERT_NE(subscriber, nullptr);
-    dds::DataWriterQos writerQos;
-    writerQos.reliability().kind = dds::RELIABLE_RELIABILITY_QOS;
-    writerQos.durability().kind = dds::TRANSIENT_LOCAL_DURABILITY_QOS;
-    writerQos.deadline().period = {2, 0};
-    writerQos.lifespan().duration = {3, 0};
-    writerQos.liveliness().kind = dds::MANUAL_BY_TOPIC_LIVELINESS_QOS;
-    writerQos.liveliness().lease_duration = {4, 0};
-    writerQos.ownership().kind = dds::EXCLUSIVE_OWNERSHIP_QOS;
-    auto* writer = publisher->create_datawriter(topic, writerQos);
+    auto* writer = publisher->create_datawriter(topic, MappedWriterQos());
     ASSERT_NE(writer, nullptr);
-    dds::DataReaderQos readerQos;
-    readerQos.reliability().kind = dds::BEST_EFFORT_RELIABILITY_QOS;
-    readerQos.durability().kind = dds::VOLATILE_DURABILITY_QOS;
-    auto* reader = subscriber->create_datareader(topic, readerQos);
+    auto* reader = subscriber->create_datareader(topic, MappedReaderQos());
     ASSERT_NE(reader, nullptr);
     const auto snapshot = WaitFor(*provider, 2);
     ASSERT_TRUE(snapshot.Succeeded());
@@ -124,23 +159,7 @@ TEST(DdsDiscoveryTest, DiscoversSilentEndpointsMapsQosAndRemovesCachedEndpoints)
         EXPECT_TRUE(endpoint.hidden);
         EXPECT_FALSE(endpoint.participant_id.empty());
         EXPECT_EQ(endpoint.available_drivers, std::vector<std::string>{"dds"});
-        const auto& qos = endpoint.qos.policies;
-        if (endpoint.role == EndpointRole::kPublisher) {
-            EXPECT_EQ(qos.at("reliability"), "reliable");
-            EXPECT_EQ(qos.at("durability"), "transient_local");
-            EXPECT_EQ(qos.at("deadline"), "2 s 0 ns");
-            EXPECT_EQ(qos.at("lifespan"), "3 s 0 ns");
-            EXPECT_EQ(qos.at("liveliness"), "manual_by_topic");
-            EXPECT_EQ(qos.at("liveliness_lease_duration"), "4 s 0 ns");
-            EXPECT_EQ(qos.at("ownership"), "exclusive");
-        } else {
-            EXPECT_EQ(qos.at("reliability"), "best_effort");
-            EXPECT_EQ(qos.at("durability"), "volatile");
-            EXPECT_EQ(qos.at("deadline"), "infinite");
-            EXPECT_EQ(qos.at("liveliness"), "automatic");
-            EXPECT_EQ(qos.at("ownership"), "shared");
-            EXPECT_FALSE(qos.contains("lifespan"));
-        }
+        ExpectMappedQos(endpoint.role, endpoint.qos.policies);
     }
     ASSERT_EQ(subscriber->delete_datareader(reader), compat::kReturnCodeOk);
     const auto remaining = WaitFor(*provider, 1);

@@ -985,6 +985,93 @@ bool ShouldSample(const SampleKey& key) noexcept
     return (SampleHash(key) & 0x0fU) == 0;
 }
 
+namespace {
+
+// Another owner already runs the trace: join it when the requested setup matches.
+bool JoinRunningTrace(bool requestedManaged, const Binding& parsed, RuntimeMode requestedMode, int parsedFd)
+{
+    if (managed.load() != requestedManaged || (requestedManaged && !(binding == parsed)) ||
+        runtime_mode.load() != requestedMode) {
+        if (parsedFd >= 0) {
+            close(parsedFd);
+        }
+        return false;
+    }
+    if (parsedFd >= 0) {
+        close(parsedFd);
+    }
+    owner_count.fetch_add(1);
+    return true;
+}
+
+void ResetLifecycleState(RuntimeMode requestedMode, bool requestedManaged)
+{
+    ResetCountersAndRing();
+    runtime_mode.store(requestedMode, std::memory_order_release);
+    managed.store(requestedManaged, std::memory_order_release);
+    const char* capability = std::getenv("MW_PERF_CAPABILITY_ID");
+    const char* exactRequired = std::getenv("MW_PERF_EXACT_REQUIRED");
+    exact_enabled.store(requestedManaged && requestedMode == RuntimeMode::full && exactRequired != nullptr &&
+                            std::strcmp(exactRequired, "1") == 0 && capability != nullptr &&
+                            std::strcmp(capability, kExactCapabilityId) == 0,
+                        std::memory_order_release);
+    sealed.store(false, std::memory_order_release);
+    io_error.store(false);
+    stop_worker.store(false);
+    next_segment = 0;
+    next_ordinal = 0;
+    last_segment_dropped = 0;
+}
+
+// A managed sink that failed to start leaves the trace off and sealed.
+bool AbandonManagedStart(bool clearExact)
+{
+    close(directory_fd);
+    directory_fd = -1;
+    runtime_mode.store(RuntimeMode::off);
+    managed.store(false);
+    if (clearExact) {
+        exact_enabled.store(false);
+    }
+    sealed.store(true);
+    return false;
+}
+
+bool StartManagedSink(Binding&& parsed, int parsedFd)
+{
+    binding = std::move(parsed);
+    directory_fd = parsedFd;
+    process_id = getpid();
+    if (!ReadStartTicks(&process_start_ticks) || !FillRandom(stream_id.data(), stream_id.size())) {
+        return AbandonManagedStart(false);
+    }
+    stream_hex = Hex(stream_id.data(), stream_id.size());
+    prefix = "ibmw_dds_trace." + std::to_string(process_id) + "." + stream_hex;
+    exact_prefix = "ibmw_dds_exact." + std::to_string(process_id) + "." + stream_hex;
+    const std::string meta = MetaJson();
+    meta_sha256 = Sha256(reinterpret_cast<const uint8_t*>(meta.data()), meta.size());
+    if (io_error.load() ||
+        !PublishFile(prefix + ".meta.json", reinterpret_cast<const uint8_t*>(meta.data()), meta.size())) {
+        return AbandonManagedStart(false);
+    }
+    if (exact_enabled.load(std::memory_order_acquire)) {
+        const std::string exactMeta = ExactMetaJson();
+        exact_meta_sha256 = Sha256(reinterpret_cast<const uint8_t*>(exactMeta.data()), exactMeta.size());
+        if (io_error.load() || !PublishFile(exact_prefix + ".exact.meta.json",
+                                            reinterpret_cast<const uint8_t*>(exactMeta.data()), exactMeta.size())) {
+            return AbandonManagedStart(true);
+        }
+    }
+    try {
+        worker = std::thread(&WorkerMain);
+    } catch (...) {
+        return AbandonManagedStart(false);
+    }
+    return true;
+}
+
+} // namespace
+
 bool Initialize() noexcept
 {
     // Runtime-off intentionally returns before consulting any other environment,
@@ -1010,86 +1097,13 @@ bool Initialize() noexcept
 
     std::lock_guard<std::mutex> lock(lifecycle_mutex);
     if (owner_count.load(std::memory_order_relaxed) != 0) {
-        if (managed.load() != requestedManaged || (requestedManaged && !(binding == parsed)) ||
-            runtime_mode.load() != requestedMode) {
-            if (parsedFd >= 0) {
-                close(parsedFd);
-            }
-            return false;
-        }
-        if (parsedFd >= 0) {
-            close(parsedFd);
-        }
-        owner_count.fetch_add(1);
-        return true;
+        return JoinRunningTrace(requestedManaged, parsed, requestedMode, parsedFd);
     }
 
-    ResetCountersAndRing();
-    runtime_mode.store(requestedMode, std::memory_order_release);
-    managed.store(requestedManaged, std::memory_order_release);
-    const char* capability = std::getenv("MW_PERF_CAPABILITY_ID");
-    const char* exactRequired = std::getenv("MW_PERF_EXACT_REQUIRED");
-    exact_enabled.store(requestedManaged && requestedMode == RuntimeMode::full && exactRequired != nullptr &&
-                            std::strcmp(exactRequired, "1") == 0 && capability != nullptr &&
-                            std::strcmp(capability, kExactCapabilityId) == 0,
-                        std::memory_order_release);
-    sealed.store(false, std::memory_order_release);
-    io_error.store(false);
-    stop_worker.store(false);
-    next_segment = 0;
-    next_ordinal = 0;
-    last_segment_dropped = 0;
+    ResetLifecycleState(requestedMode, requestedManaged);
 
-    if (requestedManaged) {
-        binding = std::move(parsed);
-        directory_fd = parsedFd;
-        process_id = getpid();
-        if (!ReadStartTicks(&process_start_ticks) || !FillRandom(stream_id.data(), stream_id.size())) {
-            close(directory_fd);
-            directory_fd = -1;
-            runtime_mode.store(RuntimeMode::off);
-            managed.store(false);
-            sealed.store(true);
-            return false;
-        }
-        stream_hex = Hex(stream_id.data(), stream_id.size());
-        prefix = "ibmw_dds_trace." + std::to_string(process_id) + "." + stream_hex;
-        exact_prefix = "ibmw_dds_exact." + std::to_string(process_id) + "." + stream_hex;
-        const std::string meta = MetaJson();
-        meta_sha256 = Sha256(reinterpret_cast<const uint8_t*>(meta.data()), meta.size());
-        if (io_error.load() ||
-            !PublishFile(prefix + ".meta.json", reinterpret_cast<const uint8_t*>(meta.data()), meta.size())) {
-            close(directory_fd);
-            directory_fd = -1;
-            runtime_mode.store(RuntimeMode::off);
-            managed.store(false);
-            sealed.store(true);
-            return false;
-        }
-        if (exact_enabled.load(std::memory_order_acquire)) {
-            const std::string exactMeta = ExactMetaJson();
-            exact_meta_sha256 = Sha256(reinterpret_cast<const uint8_t*>(exactMeta.data()), exactMeta.size());
-            if (io_error.load() || !PublishFile(exact_prefix + ".exact.meta.json",
-                                                reinterpret_cast<const uint8_t*>(exactMeta.data()), exactMeta.size())) {
-                close(directory_fd);
-                directory_fd = -1;
-                runtime_mode.store(RuntimeMode::off);
-                managed.store(false);
-                exact_enabled.store(false);
-                sealed.store(true);
-                return false;
-            }
-        }
-        try {
-            worker = std::thread(&WorkerMain);
-        } catch (...) {
-            close(directory_fd);
-            directory_fd = -1;
-            runtime_mode.store(RuntimeMode::off);
-            managed.store(false);
-            sealed.store(true);
-            return false;
-        }
+    if (requestedManaged && !StartManagedSink(std::move(parsed), parsedFd)) {
+        return false;
     }
     owner_count.store(1, std::memory_order_release);
     return true;

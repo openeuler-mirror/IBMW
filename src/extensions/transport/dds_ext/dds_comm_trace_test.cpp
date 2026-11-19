@@ -265,6 +265,92 @@ std::array<uint8_t, SHA256_SIZE> Digest(const uint8_t* data, size_t size)
     return result;
 }
 
+void RunBlockedExactCallback(std::atomic<bool>& callbackUpdated, std::atomic<bool>& callbackRelease)
+{
+    ASSERT_TRUE(ExactCallbackBegin());
+    ExactSubmitCallback(EXACT_START_NS, EXACT_END_NS, Delivery(EXACT_DELIVERY_SEQUENCE), EXACT_REGISTRATION_ID);
+    ExactInvalidIdentity();
+    ExactMissingRegistration();
+    ExactUnsupportedAsync();
+    ExactUnsupportedMultiHandler();
+    callbackUpdated.store(true, std::memory_order_release);
+    while (!callbackRelease.load(std::memory_order_acquire)) {
+        std::this_thread::yield();
+    }
+    ExactCallbackEnd();
+}
+
+void ExpectSynchronousCallbackSeal(const std::string& sealJson)
+{
+    EXPECT_NE(sealJson.find("\"record_count\":1"), std::string::npos);
+    EXPECT_NE(sealJson.find("\"invalid_identity\":1"), std::string::npos);
+    EXPECT_NE(sealJson.find("\"missing_registration\":1"), std::string::npos);
+    EXPECT_NE(sealJson.find("\"unsupported_async\":1"), std::string::npos);
+    EXPECT_NE(sealJson.find("\"unsupported_multi_handler\":1"), std::string::npos);
+    EXPECT_NE(sealJson.find("\"pending\":0"), std::string::npos);
+}
+
+void ExpectManagedMeta(const std::string& metaJson)
+{
+    EXPECT_EQ(JsonKeyCount(metaJson), 14U);
+    EXPECT_NE(metaJson.find("\"schema\":\"mw_perf.dds_comm_trace.meta.v1\""), std::string::npos);
+    EXPECT_NE(metaJson.find("\"run_id\":\"run-1\""), std::string::npos);
+    EXPECT_NE(metaJson.find("\"deployment_mode\":\"managed\""), std::string::npos);
+    EXPECT_NE(metaJson.find("\"topology_generation\":\"generation-7\""), std::string::npos);
+    EXPECT_NE(metaJson.find("\"trace_mode\":\"full\""), std::string::npos);
+    EXPECT_NE(metaJson.find("\"sampling_algorithm\":0"), std::string::npos);
+    EXPECT_NE(metaJson.find("\"sampling_permyriad\":10000"), std::string::npos);
+    EXPECT_EQ(metaJson.find("\"event_schema\""), std::string::npos);
+    EXPECT_EQ(metaJson.find("\"runtime_changed\""), std::string::npos);
+}
+
+void ExpectStageSegment(const std::vector<uint8_t>& bytes, const std::array<uint8_t, SHA256_SIZE>& expectedMetaSha,
+                        uint64_t expectedOrdinal, uint64_t& records)
+{
+    ASSERT_GE(bytes.size(), STAGE_HEADER_SIZE);
+    EXPECT_EQ(std::string(reinterpret_cast<const char*>(bytes.data()), 7), "IBMWDCT");
+    EXPECT_EQ(bytes[STAGE_VERSION_OFFSET], 1U);
+    EXPECT_EQ(GetLe16(bytes.data() + STAGE_HEADER_SIZE_OFFSET), STAGE_HEADER_SIZE);
+    EXPECT_EQ(bytes[STAGE_RECORD_SIZE_OFFSET], sizeof(Event));
+    EXPECT_EQ(bytes[STAGE_ENDIAN_OFFSET], 1U);
+    EXPECT_TRUE(std::all_of(bytes.begin() + STAGE_PADDING_OFFSET, bytes.begin() + STAGE_STREAM_ID_OFFSET,
+                            [](uint8_t value) { return value == 0; }));
+    EXPECT_TRUE(std::equal(expectedMetaSha.begin(), expectedMetaSha.end(), bytes.begin() + STAGE_META_SHA_OFFSET));
+    EXPECT_EQ(GetLe64(bytes.data() + STAGE_FIRST_ORDINAL_OFFSET), expectedOrdinal);
+    records = GetLe64(bytes.data() + STAGE_RECORD_COUNT_OFFSET);
+    EXPECT_LE(records, EXPORT_BATCH_CAPACITY);
+    EXPECT_EQ(bytes.size(), STAGE_HEADER_SIZE + records * sizeof(Event));
+    const auto expectedPayloadSha = Digest(bytes.data() + STAGE_HEADER_SIZE, records * sizeof(Event));
+    EXPECT_TRUE(
+        std::equal(expectedPayloadSha.begin(), expectedPayloadSha.end(), bytes.begin() + STAGE_PAYLOAD_SHA_OFFSET));
+    EXPECT_EQ(bytes[STAGE_MODE_OFFSET], static_cast<uint8_t>(RuntimeMode::full));
+    EXPECT_EQ(bytes[STAGE_SAMPLING_ALGORITHM_OFFSET], 0U);
+    EXPECT_EQ(GetLe16(bytes.data() + STAGE_SAMPLING_PERMYRIAD_OFFSET), FULL_SAMPLING_PERMYRIAD);
+    EXPECT_TRUE(std::all_of(bytes.begin() + STAGE_RESERVED_OFFSET, bytes.begin() + STAGE_HEADER_SIZE,
+                            [](uint8_t value) { return value == 0; }));
+    for (uint64_t record = 0; record < records; ++record) {
+        const uint8_t* event = bytes.data() + STAGE_HEADER_SIZE + record * sizeof(Event);
+        const uint8_t* readerGuid = event + offsetof(Event, reader_guid);
+        EXPECT_TRUE(
+            std::any_of(readerGuid, readerGuid + sizeof(Event::reader_guid), [](uint8_t value) { return value != 0; }));
+        EXPECT_EQ(event[offsetof(Event, kind)], static_cast<uint8_t>(EventKind::dispatch));
+        EXPECT_EQ(event[offsetof(Event, status)], 0U);
+    }
+}
+
+void ExpectManagedSeal(const std::string& sealJson, size_t segmentCount)
+{
+    EXPECT_EQ(JsonKeyCount(sealJson), 23U);
+    EXPECT_NE(sealJson.find("\"finalized\":true"), std::string::npos);
+    EXPECT_NE(sealJson.find("\"segment_count\":" + std::to_string(segmentCount)), std::string::npos);
+    EXPECT_NE(sealJson.find("\"record_count\":1025"), std::string::npos);
+    EXPECT_NE(sealJson.find("\"exported\":1025"), std::string::npos);
+    EXPECT_NE(sealJson.find("\"producer_pid\":"), std::string::npos);
+    EXPECT_NE(sealJson.find("\"producer_start_time_ticks\":"), std::string::npos);
+    EXPECT_EQ(sealJson.find("\"segments\""), std::string::npos);
+    EXPECT_EQ(sealJson.find("\"exported_records\""), std::string::npos);
+}
+
 class DdsCommTraceTest : public testing::Test {
 protected:
     void SetUp() override
@@ -660,19 +746,8 @@ TEST_F(DdsCommTraceTest, ShutdownWaitsForSynchronousExactCallbackBeforeCounterSe
 
     std::atomic<bool> callbackUpdated{false};
     std::atomic<bool> callbackRelease{false};
-    std::thread callback([&callbackUpdated, &callbackRelease] {
-        ASSERT_TRUE(ExactCallbackBegin());
-        ExactSubmitCallback(EXACT_START_NS, EXACT_END_NS, Delivery(EXACT_DELIVERY_SEQUENCE), EXACT_REGISTRATION_ID);
-        ExactInvalidIdentity();
-        ExactMissingRegistration();
-        ExactUnsupportedAsync();
-        ExactUnsupportedMultiHandler();
-        callbackUpdated.store(true, std::memory_order_release);
-        while (!callbackRelease.load(std::memory_order_acquire)) {
-            std::this_thread::yield();
-        }
-        ExactCallbackEnd();
-    });
+    std::thread callback(
+        [&callbackUpdated, &callbackRelease] { RunBlockedExactCallback(callbackUpdated, callbackRelease); });
     while (!callbackUpdated.load(std::memory_order_acquire)) {
         std::this_thread::yield();
     }
@@ -702,13 +777,7 @@ TEST_F(DdsCommTraceTest, ShutdownWaitsForSynchronousExactCallbackBeforeCounterSe
     EXPECT_EQ(GetLe64(bytes.data() + EXACT_UNSUPPORTED_ASYNC_OFFSET), 1U);
     EXPECT_EQ(GetLe64(bytes.data() + EXACT_UNSUPPORTED_MULTI_HANDLER_OFFSET), 1U);
     const auto sealBytes = ReadFile(directory.path() + "/" + *seal);
-    const std::string sealJson(sealBytes.begin(), sealBytes.end());
-    EXPECT_NE(sealJson.find("\"record_count\":1"), std::string::npos);
-    EXPECT_NE(sealJson.find("\"invalid_identity\":1"), std::string::npos);
-    EXPECT_NE(sealJson.find("\"missing_registration\":1"), std::string::npos);
-    EXPECT_NE(sealJson.find("\"unsupported_async\":1"), std::string::npos);
-    EXPECT_NE(sealJson.find("\"unsupported_multi_handler\":1"), std::string::npos);
-    EXPECT_NE(sealJson.find("\"pending\":0"), std::string::npos);
+    ExpectSynchronousCallbackSeal(std::string(sealBytes.begin(), sealBytes.end()));
 }
 
 TEST_F(DdsCommTraceTest, QuerySealClosesGateAndStabilizesAllProducerAccounting)
@@ -806,16 +875,7 @@ TEST_F(DdsCommTraceTest, ManagedExporterBindsMetaHeaderPayloadAndSeal)
     ASSERT_NE(sealIt, files.end());
     const auto meta = ReadFile(directory.path() + "/" + *metaIt);
     const std::string metaJson(meta.begin(), meta.end());
-    EXPECT_EQ(JsonKeyCount(metaJson), 14U);
-    EXPECT_NE(metaJson.find("\"schema\":\"mw_perf.dds_comm_trace.meta.v1\""), std::string::npos);
-    EXPECT_NE(metaJson.find("\"run_id\":\"run-1\""), std::string::npos);
-    EXPECT_NE(metaJson.find("\"deployment_mode\":\"managed\""), std::string::npos);
-    EXPECT_NE(metaJson.find("\"topology_generation\":\"generation-7\""), std::string::npos);
-    EXPECT_NE(metaJson.find("\"trace_mode\":\"full\""), std::string::npos);
-    EXPECT_NE(metaJson.find("\"sampling_algorithm\":0"), std::string::npos);
-    EXPECT_NE(metaJson.find("\"sampling_permyriad\":10000"), std::string::npos);
-    EXPECT_EQ(metaJson.find("\"event_schema\""), std::string::npos);
-    EXPECT_EQ(metaJson.find("\"runtime_changed\""), std::string::npos);
+    ExpectManagedMeta(metaJson);
 
     uint64_t expectedOrdinal = 0;
     size_t segmentCount = 0;
@@ -825,35 +885,8 @@ TEST_F(DdsCommTraceTest, ManagedExporterBindsMetaHeaderPayloadAndSeal)
             continue;
         }
         const auto bytes = ReadFile(directory.path() + "/" + name);
-        ASSERT_GE(bytes.size(), STAGE_HEADER_SIZE);
-        EXPECT_EQ(std::string(reinterpret_cast<const char*>(bytes.data()), 7), "IBMWDCT");
-        EXPECT_EQ(bytes[STAGE_VERSION_OFFSET], 1U);
-        EXPECT_EQ(GetLe16(bytes.data() + STAGE_HEADER_SIZE_OFFSET), STAGE_HEADER_SIZE);
-        EXPECT_EQ(bytes[STAGE_RECORD_SIZE_OFFSET], sizeof(Event));
-        EXPECT_EQ(bytes[STAGE_ENDIAN_OFFSET], 1U);
-        EXPECT_TRUE(std::all_of(bytes.begin() + STAGE_PADDING_OFFSET, bytes.begin() + STAGE_STREAM_ID_OFFSET,
-                                [](uint8_t value) { return value == 0; }));
-        EXPECT_TRUE(std::equal(expectedMetaSha.begin(), expectedMetaSha.end(), bytes.begin() + STAGE_META_SHA_OFFSET));
-        EXPECT_EQ(GetLe64(bytes.data() + STAGE_FIRST_ORDINAL_OFFSET), expectedOrdinal);
-        const uint64_t records = GetLe64(bytes.data() + STAGE_RECORD_COUNT_OFFSET);
-        EXPECT_LE(records, EXPORT_BATCH_CAPACITY);
-        EXPECT_EQ(bytes.size(), STAGE_HEADER_SIZE + records * sizeof(Event));
-        const auto expectedPayloadSha = Digest(bytes.data() + STAGE_HEADER_SIZE, records * sizeof(Event));
-        EXPECT_TRUE(
-            std::equal(expectedPayloadSha.begin(), expectedPayloadSha.end(), bytes.begin() + STAGE_PAYLOAD_SHA_OFFSET));
-        EXPECT_EQ(bytes[STAGE_MODE_OFFSET], static_cast<uint8_t>(RuntimeMode::full));
-        EXPECT_EQ(bytes[STAGE_SAMPLING_ALGORITHM_OFFSET], 0U);
-        EXPECT_EQ(GetLe16(bytes.data() + STAGE_SAMPLING_PERMYRIAD_OFFSET), FULL_SAMPLING_PERMYRIAD);
-        EXPECT_TRUE(std::all_of(bytes.begin() + STAGE_RESERVED_OFFSET, bytes.begin() + STAGE_HEADER_SIZE,
-                                [](uint8_t value) { return value == 0; }));
-        for (uint64_t record = 0; record < records; ++record) {
-            const uint8_t* event = bytes.data() + STAGE_HEADER_SIZE + record * sizeof(Event);
-            const uint8_t* readerGuid = event + offsetof(Event, reader_guid);
-            EXPECT_TRUE(std::any_of(readerGuid, readerGuid + sizeof(Event::reader_guid),
-                                    [](uint8_t value) { return value != 0; }));
-            EXPECT_EQ(event[offsetof(Event, kind)], static_cast<uint8_t>(EventKind::dispatch));
-            EXPECT_EQ(event[offsetof(Event, status)], 0U);
-        }
+        uint64_t records = 0;
+        ASSERT_NO_FATAL_FAILURE(ExpectStageSegment(bytes, expectedMetaSha, expectedOrdinal, records));
         expectedOrdinal += records;
         ++segmentCount;
     }
@@ -861,15 +894,7 @@ TEST_F(DdsCommTraceTest, ManagedExporterBindsMetaHeaderPayloadAndSeal)
     EXPECT_GE(segmentCount, 2U);
     const auto seal = ReadFile(directory.path() + "/" + *sealIt);
     const std::string sealJson(seal.begin(), seal.end());
-    EXPECT_EQ(JsonKeyCount(sealJson), 23U);
-    EXPECT_NE(sealJson.find("\"finalized\":true"), std::string::npos);
-    EXPECT_NE(sealJson.find("\"segment_count\":" + std::to_string(segmentCount)), std::string::npos);
-    EXPECT_NE(sealJson.find("\"record_count\":1025"), std::string::npos);
-    EXPECT_NE(sealJson.find("\"exported\":1025"), std::string::npos);
-    EXPECT_NE(sealJson.find("\"producer_pid\":"), std::string::npos);
-    EXPECT_NE(sealJson.find("\"producer_start_time_ticks\":"), std::string::npos);
-    EXPECT_EQ(sealJson.find("\"segments\""), std::string::npos);
-    EXPECT_EQ(sealJson.find("\"exported_records\""), std::string::npos);
+    ExpectManagedSeal(sealJson, segmentCount);
     EXPECT_TRUE(
         std::none_of(files.begin(), files.end(), [](const std::string& name) { return EndsWith(name, ".part"); }));
 }

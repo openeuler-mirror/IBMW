@@ -38,7 +38,7 @@ inline std::optional<int32_t> ParsePositiveDepth(std::string_view value)
 }
 
 template <typename Qos>
-void ApplyQosDescriptor(const runtime::core::transport::QosDescriptor& descriptor, Qos& qos)
+void ApplyHistoryDescriptor(const runtime::core::transport::QosDescriptor& descriptor, Qos& qos)
 {
     const auto history = descriptor.policies.find("history");
     if (history != descriptor.policies.end()) {
@@ -62,6 +62,12 @@ void ApplyQosDescriptor(const runtime::core::transport::QosDescriptor& descripto
             }
         }
     }
+}
+
+template <typename Qos>
+void ApplyQosDescriptor(const runtime::core::transport::QosDescriptor& descriptor, Qos& qos)
+{
+    ApplyHistoryDescriptor(descriptor, qos);
 
     const auto reliability = descriptor.policies.find("reliability");
     if (reliability != descriptor.policies.end()) {

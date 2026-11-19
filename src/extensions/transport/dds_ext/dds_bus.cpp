@@ -50,6 +50,33 @@ namespace dds_bus_ip_rtps = eprosima::fastdds::rtps;
 namespace dds_bus_ip_rtps = eprosima::fastrtps::rtps;
 #endif
 
+namespace {
+
+// Drops every transport and locator so that only the policy's own transport is used.
+void ClearTransports(eprosima::fastdds::dds::DomainParticipantQos& pqos)
+{
+    pqos.transport().use_builtin_transports = false;
+    pqos.transport().user_transports.clear();
+    pqos.wire_protocol().builtin.metatrafficUnicastLocatorList.clear();
+    pqos.wire_protocol().builtin.metatrafficMulticastLocatorList.clear();
+    pqos.wire_protocol().builtin.initialPeersList.clear();
+    pqos.wire_protocol().default_unicast_locator_list.clear();
+    pqos.wire_protocol().default_multicast_locator_list.clear();
+}
+
+dds_bus_ip_rtps::Locator_t MakeTcpLocator(const std::string& addr, uint16_t port)
+{
+    using dds_bus_ip_rtps::IPLocator;
+    dds_bus_ip_rtps::Locator_t locator;
+    locator.kind = LOCATOR_KIND_TCPv4;
+    IPLocator::setIPv4(locator, addr);
+    IPLocator::setPhysicalPort(locator, port);
+    IPLocator::setLogicalPort(locator, port);
+    return locator;
+}
+
+} // namespace
+
 DdsBus::DdsBus(uint32_t domainId, const std::string& participantName, const DdsBusTransportConfig& transportConfig)
     : domain_id_(domainId), participant_name_(participantName), transport_config_(transportConfig)
 {}
@@ -115,8 +142,6 @@ void DdsBus::Initialize()
 
 void DdsBus::ApplyTransportPolicy(eprosima::fastdds::dds::DomainParticipantQos& pqos)
 {
-    using dds_bus_ip_rtps::IPLocator;
-    using dds_bus_ip_rtps::Locator_t;
     using dds_bus_tcp_rtps::TCPv4TransportDescriptor;
     using eprosima::fastdds::rtps::SharedMemTransportDescriptor;
 
@@ -128,26 +153,14 @@ void DdsBus::ApplyTransportPolicy(eprosima::fastdds::dds::DomainParticipantQos& 
             break;
         }
         case DdsBusTransportPolicy::kShmOnly: {
-            pqos.transport().use_builtin_transports = false;
-            pqos.transport().user_transports.clear();
-            pqos.wire_protocol().builtin.metatrafficUnicastLocatorList.clear();
-            pqos.wire_protocol().builtin.metatrafficMulticastLocatorList.clear();
-            pqos.wire_protocol().builtin.initialPeersList.clear();
-            pqos.wire_protocol().default_unicast_locator_list.clear();
-            pqos.wire_protocol().default_multicast_locator_list.clear();
+            ClearTransports(pqos);
             auto shm = std::make_shared<SharedMemTransportDescriptor>();
             pqos.transport().user_transports.push_back(shm);
             MW_INFO("DDS Bus transport policy: shm_only");
             break;
         }
         case DdsBusTransportPolicy::kTcpOnly: {
-            pqos.transport().use_builtin_transports = false;
-            pqos.transport().user_transports.clear();
-            pqos.wire_protocol().builtin.metatrafficUnicastLocatorList.clear();
-            pqos.wire_protocol().builtin.metatrafficMulticastLocatorList.clear();
-            pqos.wire_protocol().builtin.initialPeersList.clear();
-            pqos.wire_protocol().default_unicast_locator_list.clear();
-            pqos.wire_protocol().default_multicast_locator_list.clear();
+            ClearTransports(pqos);
             auto tcp = std::make_shared<TCPv4TransportDescriptor>();
             if (transport_config_.tcp_listen_port != 0) {
                 tcp->add_listener_port(transport_config_.tcp_listen_port);
@@ -160,23 +173,15 @@ void DdsBus::ApplyTransportPolicy(eprosima::fastdds::dds::DomainParticipantQos& 
             // peer cannot route PDP back. Also clear default multicast
             // locator (UDP) which we no longer have a transport for.
             if (transport_config_.tcp_listen_port != 0) {
-                Locator_t listenLoc;
-                listenLoc.kind = LOCATOR_KIND_TCPv4;
-                IPLocator::setIPv4(listenLoc, transport_config_.tcp_addr);
-                IPLocator::setPhysicalPort(listenLoc, transport_config_.tcp_listen_port);
-                IPLocator::setLogicalPort(listenLoc, transport_config_.tcp_listen_port);
-                pqos.wire_protocol().builtin.metatrafficUnicastLocatorList.push_back(listenLoc);
+                pqos.wire_protocol().builtin.metatrafficUnicastLocatorList.push_back(
+                    MakeTcpLocator(transport_config_.tcp_addr, transport_config_.tcp_listen_port));
             }
 
             // Add the remote peer (other side's listener) so this participant
             // actively connects out for discovery + RTPS data.
             if (transport_config_.tcp_peer_port != 0) {
-                Locator_t initialPeer;
-                initialPeer.kind = LOCATOR_KIND_TCPv4;
-                IPLocator::setIPv4(initialPeer, transport_config_.tcp_addr);
-                IPLocator::setPhysicalPort(initialPeer, transport_config_.tcp_peer_port);
-                IPLocator::setLogicalPort(initialPeer, transport_config_.tcp_peer_port);
-                pqos.wire_protocol().builtin.initialPeersList.push_back(initialPeer);
+                pqos.wire_protocol().builtin.initialPeersList.push_back(
+                    MakeTcpLocator(transport_config_.tcp_addr, transport_config_.tcp_peer_port));
             }
 
             MW_INFO("DDS Bus transport policy: tcp_only, addr={}, listen_port={}, peer_port={}",

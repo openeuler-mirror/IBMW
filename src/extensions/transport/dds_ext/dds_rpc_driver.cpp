@@ -78,6 +78,48 @@ using DdsRpcAckDuration = eprosima::fastdds::dds::Duration_t;
 using DdsRpcAckDuration = eprosima::fastrtps::Duration_t;
 #endif
 
+// RPC endpoint QoS: RELIABLE + VOLATILE + KEEP_LAST(10) + data_sharing OFF.
+eprosima::fastdds::dds::DataReaderQos RpcReaderQos()
+{
+    eprosima::fastdds::dds::DataReaderQos rdrQos;
+    rdrQos.reliability().kind = eprosima::fastdds::dds::RELIABLE_RELIABILITY_QOS;
+    rdrQos.durability().kind = eprosima::fastdds::dds::VOLATILE_DURABILITY_QOS;
+    rdrQos.history().kind = eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS;
+    rdrQos.history().depth = RPC_HISTORY_DEPTH;
+    rdrQos.data_sharing().off();
+    // RPC strings/sequences can exceed the default-constructed type size.
+    // Let the DDS history pool grow its own buffers before codec serialization.
+    rdrQos.endpoint().history_memory_policy = dds_rpc_rtps::PREALLOCATED_WITH_REALLOC_MEMORY_MODE;
+    return rdrQos;
+}
+
+eprosima::fastdds::dds::DataWriterQos RpcWriterQos()
+{
+    eprosima::fastdds::dds::DataWriterQos wrtQos;
+    wrtQos.reliability().kind = eprosima::fastdds::dds::RELIABLE_RELIABILITY_QOS;
+    wrtQos.durability().kind = eprosima::fastdds::dds::VOLATILE_DURABILITY_QOS;
+    wrtQos.history().kind = eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS;
+    wrtQos.history().depth = RPC_HISTORY_DEPTH;
+    wrtQos.data_sharing().off();
+    wrtQos.endpoint().history_memory_policy = dds_rpc_rtps::PREALLOCATED_WITH_REALLOC_MEMORY_MODE;
+    return wrtQos;
+}
+
+// Request identity of a received request, used to correlate the response.
+// Identity is transported via RTPS inline QoS (WriteParams/SampleInfo),
+// matching rmw_fastrtps behavior:
+//   - sample_identity = request writer identity (GUID + seq)
+//   - related_sample_identity.writer_guid = client's reply reader GUID
+dds_rpc_rtps::SampleIdentity RequestIdentity(const eprosima::fastdds::dds::SampleInfo& sampleInfo)
+{
+    dds_rpc_rtps::SampleIdentity reqIdentity = sampleInfo.sample_identity;
+    const auto& relatedGuid = sampleInfo.related_sample_identity.writer_guid();
+    if (relatedGuid != dds_rpc_rtps::GUID_t::unknown()) {
+        reqIdentity.writer_guid() = relatedGuid;
+    }
+    return reqIdentity;
+}
+
 /// Encode a service name for ROS2 compatibility.
 /// Non-alphanumeric chars (except '/') are replaced with _XX hex encoding.
 /// This matches the Ros2NameEncode logic in ros2_extension.
@@ -174,6 +216,63 @@ void DdsRpcDriver::WaitForShutdown() const
     shutdown_done_.wait(false);
 }
 
+void DdsRpcDriver::CleanupClientEndpoints()
+{
+    // Clean up client endpoints. Without readers no answer arrives any more;
+    // the calls still waiting get a result (also from a timeout callback).
+    for (auto& [key, ep] : client_endpoints_) {
+        if (ep->reader) {
+            subscriber_->delete_datareader(ep->reader);
+        }
+        if (ep->writer) {
+            publisher_->delete_datawriter(ep->writer);
+        }
+        ep->client_tool.AbandonAll([](std::shared_ptr<runtime::core::service::ServiceMessageFrame>&& frame) {
+            runtime::core::service::CallResultCallback(*frame,
+                                                       ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
+        });
+    }
+    client_listeners_.clear();
+    client_endpoints_.clear();
+}
+
+void DdsRpcDriver::CleanupServerEndpoints()
+{
+    // Clean up server endpoints
+    for (auto& [key, ep] : server_endpoints_) {
+        if (ep->reader) {
+            subscriber_->delete_datareader(ep->reader);
+        }
+        if (ep->writer) {
+            const auto ret = ep->writer->wait_for_acknowledgments(DdsRpcAckDuration{2, 0u});
+            if (!DdsRpcWriteSucceeded(ret)) {
+                MW_WARN("DDS RPC server '{}' response acknowledgment timed out during shutdown.", key);
+            }
+            publisher_->delete_datawriter(ep->writer);
+        }
+    }
+    server_listeners_.clear();
+    server_endpoints_.clear();
+}
+
+void DdsRpcDriver::DeleteTopicsAndEntities(eprosima::fastdds::dds::DomainParticipant* participant)
+{
+    // Clean up topics
+    for (auto& [name, topic] : topic_map_) {
+        participant->delete_topic(topic);
+    }
+    topic_map_.clear();
+
+    if (publisher_) {
+        participant->delete_publisher(publisher_);
+        publisher_ = nullptr;
+    }
+    if (subscriber_) {
+        participant->delete_subscriber(subscriber_);
+        subscriber_ = nullptr;
+    }
+}
+
 void DdsRpcDriver::Shutdown()
 {
     if (std::atomic_exchange(&state_, State::kShutdown) == State::kShutdown) {
@@ -198,53 +297,9 @@ void DdsRpcDriver::Shutdown()
         builtin_timeout_timer_->Stop();
     }
 
-    // Clean up client endpoints. Without readers no answer arrives any more;
-    // the calls still waiting get a result (also from a timeout callback).
-    for (auto& [key, ep] : client_endpoints_) {
-        if (ep->reader) {
-            subscriber_->delete_datareader(ep->reader);
-        }
-        if (ep->writer) {
-            publisher_->delete_datawriter(ep->writer);
-        }
-        ep->client_tool.AbandonAll([](std::shared_ptr<runtime::core::service::ServiceMessageFrame>&& frame) {
-            runtime::core::service::CallResultCallback(*frame,
-                                                       ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
-        });
-    }
-    client_listeners_.clear();
-    client_endpoints_.clear();
-
-    // Clean up server endpoints
-    for (auto& [key, ep] : server_endpoints_) {
-        if (ep->reader) {
-            subscriber_->delete_datareader(ep->reader);
-        }
-        if (ep->writer) {
-            const auto ret = ep->writer->wait_for_acknowledgments(DdsRpcAckDuration{2, 0u});
-            if (!DdsRpcWriteSucceeded(ret)) {
-                MW_WARN("DDS RPC server '{}' response acknowledgment timed out during shutdown.", key);
-            }
-            publisher_->delete_datawriter(ep->writer);
-        }
-    }
-    server_listeners_.clear();
-    server_endpoints_.clear();
-
-    // Clean up topics
-    for (auto& [name, topic] : topic_map_) {
-        participant->delete_topic(topic);
-    }
-    topic_map_.clear();
-
-    if (publisher_) {
-        participant->delete_publisher(publisher_);
-        publisher_ = nullptr;
-    }
-    if (subscriber_) {
-        participant->delete_subscriber(subscriber_);
-        subscriber_ = nullptr;
-    }
+    CleanupClientEndpoints();
+    CleanupServerEndpoints();
+    DeleteTopicsAndEntities(participant);
 
     MW_INFO("DDS RPC driver shutdown.");
 }
@@ -298,6 +353,23 @@ std::string DdsRpcDriver::GetReplyTopicName(const std::string& funcName) const
     return "ibmw_rpc/rr/" + svc;
 }
 
+void DdsRpcDriver::AssignTopicNames(const void* customTypeSupportPtr, const std::string& funcName,
+                                    std::string& requestTopic, std::string& replyTopic) const
+{
+    // A set custom_type_support_ptr is a C string with the ROS2 service name to use for topics.
+    if (customTypeSupportPtr) {
+        std::string svc(static_cast<const char*>(customTypeSupportPtr));
+        if (!svc.empty() && svc[0] == '/') {
+            svc = svc.substr(1);
+        }
+        requestTopic = "rq/" + svc + "Request";
+        replyTopic = "rr/" + svc + "Reply";
+    } else {
+        requestTopic = GetRequestTopicName(funcName);
+        replyTopic = GetReplyTopicName(funcName);
+    }
+}
+
 eprosima::fastdds::dds::Topic* DdsRpcDriver::GetOrCreateTopic(const std::string& topicName,
                                                               eprosima::fastdds::dds::TypeSupport typeSupport)
 {
@@ -349,17 +421,7 @@ bool DdsRpcDriver::RegisterServiceFunc(const runtime::core::service::ServiceFunc
         // ROS2 service name (e.g. "/add_two_ints") to use for topic naming instead
         // of the func_name. The name is already in ROS2-ready format, so we
         // construct topics directly (no Ros2NameEncode needed).
-        if (info.custom_type_support_ptr) {
-            std::string svc(static_cast<const char*>(info.custom_type_support_ptr));
-            if (!svc.empty() && svc[0] == '/') {
-                svc = svc.substr(1);
-            }
-            ep->dds_topic_rq = "rq/" + svc + "Request";
-            ep->dds_topic_rr = "rr/" + svc + "Reply";
-        } else {
-            ep->dds_topic_rq = GetRequestTopicName(info.func_name);
-            ep->dds_topic_rr = GetReplyTopicName(info.func_name);
-        }
+        AssignTopicNames(info.custom_type_support_ptr, info.func_name, ep->dds_topic_rq, ep->dds_topic_rr);
 
         auto* reqDdsTsPtr =
             static_cast<const eprosima::fastdds::dds::TypeSupport*>(info.req_type_support_ref.CustomTypeSupportPtr());
@@ -372,23 +434,8 @@ bool DdsRpcDriver::RegisterServiceFunc(const runtime::core::service::ServiceFunc
         ep->topic_rr = GetOrCreateTopic(ep->dds_topic_rr, *rspDdsTsPtr);
 
         // QoS: RELIABLE + VOLATILE + KEEP_LAST(10) + data_sharing OFF
-        eprosima::fastdds::dds::DataReaderQos rdrQos;
-        rdrQos.reliability().kind = eprosima::fastdds::dds::RELIABLE_RELIABILITY_QOS;
-        rdrQos.durability().kind = eprosima::fastdds::dds::VOLATILE_DURABILITY_QOS;
-        rdrQos.history().kind = eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS;
-        rdrQos.history().depth = RPC_HISTORY_DEPTH;
-        rdrQos.data_sharing().off();
-        // RPC strings/sequences can exceed the default-constructed type size.
-        // Let the DDS history pool grow its own buffers before codec serialization.
-        rdrQos.endpoint().history_memory_policy = dds_rpc_rtps::PREALLOCATED_WITH_REALLOC_MEMORY_MODE;
-
-        eprosima::fastdds::dds::DataWriterQos wrtQos;
-        wrtQos.reliability().kind = eprosima::fastdds::dds::RELIABLE_RELIABILITY_QOS;
-        wrtQos.durability().kind = eprosima::fastdds::dds::VOLATILE_DURABILITY_QOS;
-        wrtQos.history().kind = eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS;
-        wrtQos.history().depth = RPC_HISTORY_DEPTH;
-        wrtQos.data_sharing().off();
-        wrtQos.endpoint().history_memory_policy = dds_rpc_rtps::PREALLOCATED_WITH_REALLOC_MEMORY_MODE;
+        const auto rdrQos = RpcReaderQos();
+        const auto wrtQos = RpcWriterQos();
 
         // Create listener
         auto listener = std::make_unique<ServerListener>(*this, *ep);
@@ -411,6 +458,22 @@ bool DdsRpcDriver::RegisterServiceFunc(const runtime::core::service::ServiceFunc
         MW_ERROR("RegisterServiceFunc failed: {}", e.what());
         return false;
     }
+}
+
+void DdsRpcDriver::SetupClientTimeout(ClientEndpoint& ep)
+{
+    // Setup timeout. Always on: a native .srv server cannot answer a failure,
+    // so without a configured timeout_executor a built-in timer is started
+    // with the first client (TRANS-049).
+    if (!timeout_executor_) {
+        builtin_timeout_timer_ = std::make_unique<RpcTimeoutTimer>();
+        timeout_executor_ = builtin_timeout_timer_->Handle();
+        MW_TRACE("DDS RPC driver: no timeout executor configured, using the built-in timer.");
+    }
+    ep.client_tool.RegisterTimeoutExecutor(timeout_executor_);
+    ep.client_tool.RegisterTimeoutHandle([](std::shared_ptr<runtime::core::service::ServiceMessageFrame>&& frame) {
+        runtime::core::service::CallResultCallback(*frame, ibmw::rpc::Status(IBMW_RPC_STATUS_TIMEOUT));
+    });
 }
 
 // ============================================================================
@@ -439,17 +502,7 @@ bool DdsRpcDriver::RegisterClientFunc(const runtime::core::service::ClientFuncWr
 
         // Create topics using native DDS TypeSupport
         // If custom_type_support_ptr is set, use it as ROS2 service name for topics.
-        if (info.custom_type_support_ptr) {
-            std::string svc(static_cast<const char*>(info.custom_type_support_ptr));
-            if (!svc.empty() && svc[0] == '/') {
-                svc = svc.substr(1);
-            }
-            ep->dds_topic_rq = "rq/" + svc + "Request";
-            ep->dds_topic_rr = "rr/" + svc + "Reply";
-        } else {
-            ep->dds_topic_rq = GetRequestTopicName(info.func_name);
-            ep->dds_topic_rr = GetReplyTopicName(info.func_name);
-        }
+        AssignTopicNames(info.custom_type_support_ptr, info.func_name, ep->dds_topic_rq, ep->dds_topic_rr);
 
         auto* reqDdsTsPtr =
             static_cast<const eprosima::fastdds::dds::TypeSupport*>(info.req_type_support_ref.CustomTypeSupportPtr());
@@ -462,21 +515,8 @@ bool DdsRpcDriver::RegisterClientFunc(const runtime::core::service::ClientFuncWr
         ep->topic_rr = GetOrCreateTopic(ep->dds_topic_rr, *rspDdsTsPtr);
 
         // QoS
-        eprosima::fastdds::dds::DataWriterQos wrtQos;
-        wrtQos.reliability().kind = eprosima::fastdds::dds::RELIABLE_RELIABILITY_QOS;
-        wrtQos.durability().kind = eprosima::fastdds::dds::VOLATILE_DURABILITY_QOS;
-        wrtQos.history().kind = eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS;
-        wrtQos.history().depth = RPC_HISTORY_DEPTH;
-        wrtQos.data_sharing().off();
-        wrtQos.endpoint().history_memory_policy = dds_rpc_rtps::PREALLOCATED_WITH_REALLOC_MEMORY_MODE;
-
-        eprosima::fastdds::dds::DataReaderQos rdrQos;
-        rdrQos.reliability().kind = eprosima::fastdds::dds::RELIABLE_RELIABILITY_QOS;
-        rdrQos.durability().kind = eprosima::fastdds::dds::VOLATILE_DURABILITY_QOS;
-        rdrQos.history().kind = eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS;
-        rdrQos.history().depth = RPC_HISTORY_DEPTH;
-        rdrQos.data_sharing().off();
-        rdrQos.endpoint().history_memory_policy = dds_rpc_rtps::PREALLOCATED_WITH_REALLOC_MEMORY_MODE;
+        const auto wrtQos = RpcWriterQos();
+        const auto rdrQos = RpcReaderQos();
 
         // Create listener
         auto listener = std::make_unique<ClientListener>(*this, *ep);
@@ -493,18 +533,7 @@ bool DdsRpcDriver::RegisterClientFunc(const runtime::core::service::ClientFuncWr
         auto instanceHandle = ep->reader->get_instance_handle();
         dds_rpc_rtps::iHandle2GUID(ep->reply_reader_guid, instanceHandle);
 
-        // Setup timeout. Always on: a native .srv server cannot answer a failure,
-        // so without a configured timeout_executor a built-in timer is started
-        // with the first client (TRANS-049).
-        if (!timeout_executor_) {
-            builtin_timeout_timer_ = std::make_unique<RpcTimeoutTimer>();
-            timeout_executor_ = builtin_timeout_timer_->Handle();
-            MW_TRACE("DDS RPC driver: no timeout executor configured, using the built-in timer.");
-        }
-        ep->client_tool.RegisterTimeoutExecutor(timeout_executor_);
-        ep->client_tool.RegisterTimeoutHandle([](std::shared_ptr<runtime::core::service::ServiceMessageFrame>&& frame) {
-            runtime::core::service::CallResultCallback(*frame, ibmw::rpc::Status(IBMW_RPC_STATUS_TIMEOUT));
-        });
+        SetupClientTimeout(*ep);
 
         MW_INFO("DDS RPC client registered: func='{}', rq='{}', rr='{}'", info.func_name, ep->dds_topic_rq,
                 ep->dds_topic_rr);
@@ -609,6 +638,33 @@ void DdsRpcDriver::Call(
 // ServerListener::on_data_available
 // ============================================================================
 
+void DdsRpcDriver::ServerListener::OnServiceDone(ibmw::rpc::Status status, void* rsp,
+                                                 const dds_rpc_rtps::SampleIdentity& rid)
+{
+    MW_TRACE("DDS RPC server: service completed, func='{}', status={}.", ep_.func_name, status.Code());
+
+    if (!status.OK()) [[unlikely]] {
+        MW_WARN(
+            "DDS RPC server: service failed for '{}', status={}. "
+            "Cannot communicate error in native .srv mode.",
+            ep_.func_name, status.Code());
+        // In native .srv mode we cannot send error codes — just don't respond.
+        // The client will timeout.
+        return;
+    }
+
+    // Write response directly — GenericDdsPubSubType handles CDR serialization
+    dds_rpc_rtps::WriteParams wparams;
+    wparams.related_sample_identity(rid);
+    auto writeOk = ep_.writer->write(rsp, wparams);
+    if (!DdsRpcWriteSucceeded(writeOk)) [[unlikely]] {
+        MW_ERROR("DDS RPC server: failed to write response for '{}'.", ep_.func_name);
+    } else {
+        MW_TRACE("DDS RPC server sent response: func='{}', identity seq=({},{})", ep_.func_name,
+                 rid.sequence_number().high, rid.sequence_number().low);
+    }
+}
+
 void DdsRpcDriver::ServerListener::on_data_available(eprosima::fastdds::dds::DataReader* reader)
 {
     const auto* sfw = ep_.service_func_wrapper;
@@ -629,15 +685,7 @@ void DdsRpcDriver::ServerListener::on_data_available(eprosima::fastdds::dds::Dat
         }
 
         // Capture the request identity for response correlation.
-        // Identity is transported via RTPS inline QoS (WriteParams/SampleInfo),
-        // matching rmw_fastrtps behavior:
-        //   - sample_identity = request writer identity (GUID + seq)
-        //   - related_sample_identity.writer_guid = client's reply reader GUID
-        dds_rpc_rtps::SampleIdentity reqIdentity = sampleInfo.sample_identity;
-        const auto& relatedGuid = sampleInfo.related_sample_identity.writer_guid();
-        if (relatedGuid != dds_rpc_rtps::GUID_t::unknown()) {
-            reqIdentity.writer_guid() = relatedGuid;
-        }
+        dds_rpc_rtps::SampleIdentity reqIdentity = RequestIdentity(sampleInfo);
 
         MW_TRACE("DDS RPC server received request: func='{}', identity seq=({},{})", info.func_name,
                  reqIdentity.sequence_number().high, reqIdentity.sequence_number().low);
@@ -662,32 +710,9 @@ void DdsRpcDriver::ServerListener::on_data_available(eprosima::fastdds::dds::Dat
         // Set callback — will be called when service func completes
         auto rid = std::make_shared<dds_rpc_rtps::SampleIdentity>(reqIdentity);
 
-        serviceInvokeWrapperPtr->callback = [this, serviceInvokeWrapperPtr, ctxPtr,
-                                             serviceReqPtrCaptured = serviceReqPtr, serviceRspPtr,
-                                             rid](ibmw::rpc::Status status) {
-            MW_TRACE("DDS RPC server: service completed, func='{}', status={}.", ep_.func_name, status.Code());
-
-            if (!status.OK()) [[unlikely]] {
-                MW_WARN(
-                    "DDS RPC server: service failed for '{}', status={}. "
-                    "Cannot communicate error in native .srv mode.",
-                    ep_.func_name, status.Code());
-                // In native .srv mode we cannot send error codes — just don't respond.
-                // The client will timeout.
-                return;
-            }
-
-            // Write response directly — GenericDdsPubSubType handles CDR serialization
-            dds_rpc_rtps::WriteParams wparams;
-            wparams.related_sample_identity(*rid);
-            auto writeOk = ep_.writer->write(serviceRspPtr.get(), wparams);
-            if (!DdsRpcWriteSucceeded(writeOk)) [[unlikely]] {
-                MW_ERROR("DDS RPC server: failed to write response for '{}'.", ep_.func_name);
-            } else {
-                MW_TRACE("DDS RPC server sent response: func='{}', identity seq=({},{})", ep_.func_name,
-                         rid->sequence_number().high, rid->sequence_number().low);
-            }
-        };
+        serviceInvokeWrapperPtr->callback =
+            [this, serviceInvokeWrapperPtr, ctxPtr, serviceReqPtrCaptured = serviceReqPtr, serviceRspPtr,
+             rid](ibmw::rpc::Status status) { OnServiceDone(status, serviceRspPtr.get(), *rid); };
 
         // Invoke service
         sfw->service_func(serviceInvokeWrapperPtr);

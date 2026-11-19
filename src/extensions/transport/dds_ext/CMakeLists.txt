@@ -27,6 +27,7 @@ set(DDS_EXTENSION_SOURCES
   dds_extension.cpp
   dds_bus.cpp
   dds_transport_driver.cpp
+  dds_transport_driver_serialized.cpp
   dds_rpc_driver.cpp
 )
 
@@ -290,6 +291,7 @@ if(IBMW_BUILD_TESTS)
       global.cpp
       dds_bus.cpp
       dds_transport_driver.cpp
+      dds_transport_driver_serialized.cpp
       dds_comm_trace.cpp)
     target_compile_definitions(ibmw_dds_native_identity_roundtrip_test PRIVATE
       IBMW_ENABLE_COMM_TRACE=1)

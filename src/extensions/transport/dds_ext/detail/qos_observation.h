@@ -173,11 +173,10 @@ inline void TypeInformation(Descriptor& result, const auto& information)
 #endif
 }
 
-// Captures the actual SEDP observation, including the absence of type metadata.
-template <typename Endpoint>
-Descriptor Discovery(const Endpoint& endpoint, bool publisher)
-{
 #if IBMW_FASTDDS_V3_PLUS
+template <typename Endpoint>
+Descriptor DiscoveredPolicies(const Endpoint& endpoint, bool publisher)
+{
     const auto& q = endpoint;
     auto result = Common(q.reliability, q.durability, q.liveliness, q.ownership, q.deadline);
     result.policies["presentation"] = Presentation(q.presentation);
@@ -215,7 +214,12 @@ Descriptor Discovery(const Endpoint& endpoint, bool publisher)
         result.policies["type_information"] = "present";
         TypeInformation(result, endpoint.type_information.type_information);
     }
+    return result;
+}
 #else
+template <typename Endpoint>
+Descriptor DiscoveredPolicies(const Endpoint& endpoint, bool publisher)
+{
     const auto& q = endpoint.m_qos;
     auto result = Common(q.m_reliability, q.m_durability, q.m_liveliness, q.m_ownership, q.m_deadline);
     result.policies["presentation"] = Presentation(q.m_presentation);
@@ -254,7 +258,15 @@ Descriptor Discovery(const Endpoint& endpoint, bool publisher)
     if (endpoint.has_type() && endpoint.type().m_type_object._d() != 0) {
         result.policies["type_information"] = "present";
     }
+    return result;
+}
 #endif
+
+// Captures the actual SEDP observation, including the absence of type metadata.
+template <typename Endpoint>
+Descriptor Discovery(const Endpoint& endpoint, bool publisher)
+{
+    auto result = DiscoveredPolicies(endpoint, publisher);
     result.policies["qos_provenance"] = "discovered";
     return result;
 }

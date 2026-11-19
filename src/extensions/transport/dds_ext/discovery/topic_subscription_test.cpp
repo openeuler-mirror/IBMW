@@ -62,6 +62,53 @@ dds::TypeSupport MakeType()
 #endif
 }
 
+constexpr auto POLL_INTERVAL = 20ms;
+
+dds::DataWriterQos ReliableWriterQos(dds::OwnershipQosPolicyKind ownership)
+{
+    dds::DataWriterQos qos;
+    qos.reliability().kind = dds::RELIABLE_RELIABILITY_QOS;
+    qos.ownership().kind = ownership;
+    return qos;
+}
+
+int32_t PublicationMatchedCount(dds::DataWriter& writer)
+{
+    dds::PublicationMatchedStatus status;
+    writer.get_publication_matched_status(status);
+    return status.current_count;
+}
+
+template <typename Predicate>
+bool WaitUntil(Predicate predicate)
+{
+    const auto deadline = Clock::now() + 6s;
+    do {
+        if (predicate()) {
+            return true;
+        }
+        std::this_thread::sleep_for(POLL_INTERVAL);
+    } while (Clock::now() < deadline);
+    return false;
+}
+
+bool NoPublisherLeft(DiscoveryProvider& discovery, const std::string& topicName)
+{
+    const auto snapshot = discovery.Query(Clock::now());
+    return std::none_of(snapshot.endpoints.begin(), snapshot.endpoints.end(), [&topicName](const auto& endpoint) {
+        return endpoint.wire_topic_name == topicName && endpoint.role == EndpointRole::kPublisher;
+    });
+}
+
+void KeepRefreshing(ibmw::runtime::core::topic_io::TopicSubscription& subscription, Clock::duration duration)
+{
+    const auto deadline = Clock::now() + duration;
+    while (Clock::now() < deadline) {
+        subscription.Refresh();
+        std::this_thread::sleep_for(POLL_INTERVAL);
+    }
+}
+
 TEST(DdsTopicSubscription, ReplacesReaderForOwnershipAndPreservesSameQosReconnect)
 {
     const uint32_t domain = 140 + ::getpid() % 50;
@@ -78,16 +125,6 @@ TEST(DdsTopicSubscription, ReplacesReaderForOwnershipAndPreservesSameQosReconnec
     auto discovery = CreateDiscoveryProvider(DiscoveryBackend::kDds);
     ASSERT_TRUE(discovery);
     discovery->Start({.backend = DiscoveryBackend::kDds, .domain_id = domain});
-    const auto wait = [](auto predicate) {
-        const auto deadline = Clock::now() + 6s;
-        do {
-            if (predicate()) {
-                return true;
-            }
-            std::this_thread::sleep_for(20ms);
-        } while (Clock::now() < deadline);
-        return false;
-    };
     std::atomic<unsigned> received{0};
     ibmw::runtime::core::topic_io::TopicSubscription subscription(
         {.source = {.backend = DiscoveryBackend::kDds, .domain_id = domain},
@@ -97,20 +134,15 @@ TEST(DdsTopicSubscription, ReplacesReaderForOwnershipAndPreservesSameQosReconnec
     // Both directions, plus a same-QoS reconnect, in one persistent observer.
     for (auto ownership : {dds::EXCLUSIVE_OWNERSHIP_QOS, dds::SHARED_OWNERSHIP_QOS, dds::SHARED_OWNERSHIP_QOS,
                            dds::EXCLUSIVE_OWNERSHIP_QOS}) {
-        dds::DataWriterQos qos;
-        qos.reliability().kind = dds::RELIABLE_RELIABILITY_QOS;
-        qos.ownership().kind = ownership;
-        auto* writer = publisher->create_datawriter(topic, qos);
+        auto* writer = publisher->create_datawriter(topic, ReliableWriterQos(ownership));
         ASSERT_NE(writer, nullptr);
-        ASSERT_TRUE(wait([&subscription, &writer] {
+        ASSERT_TRUE(WaitUntil([&subscription, &writer] {
             subscription.Refresh();
-            dds::PublicationMatchedStatus status;
-            writer->get_publication_matched_status(status);
-            return status.current_count == 1;
+            return PublicationMatchedCount(*writer) == 1;
         }));
         const auto before = received.load();
         ibmw::dds::GenericMsg message;
-        ASSERT_TRUE(wait([&writer, &message, &received, &before] {
+        ASSERT_TRUE(WaitUntil([&writer, &message, &received, &before] {
             writer->write(&message);
             return received.load() > before;
         }));
@@ -118,23 +150,11 @@ TEST(DdsTopicSubscription, ReplacesReaderForOwnershipAndPreservesSameQosReconnec
         for (int i = 0; i != 3; ++i) {
             subscription.Refresh();
         }
-        dds::PublicationMatchedStatus status;
-        writer->get_publication_matched_status(status);
-        EXPECT_EQ(status.current_count, 1);
+        EXPECT_EQ(PublicationMatchedCount(*writer), 1);
         ASSERT_EQ(publisher->delete_datawriter(writer), compat::kReturnCodeOk);
-        ASSERT_TRUE(wait([&discovery, &topicName] {
-            const auto snapshot = discovery->Query(Clock::now());
-            return std::none_of(
-                snapshot.endpoints.begin(), snapshot.endpoints.end(), [&topicName](const auto& endpoint) {
-                    return endpoint.wire_topic_name == topicName && endpoint.role == EndpointRole::kPublisher;
-                });
-        }));
+        ASSERT_TRUE(WaitUntil([&discovery, &topicName] { return NoPublisherLeft(*discovery, topicName); }));
         // Let the subscription's independent discovery cache observe the removal.
-        const auto deadline = Clock::now() + 200ms;
-        while (Clock::now() < deadline) {
-            subscription.Refresh();
-            std::this_thread::sleep_for(20ms);
-        }
+        KeepRefreshing(subscription, 200ms);
     }
     subscription.Stop();
 }

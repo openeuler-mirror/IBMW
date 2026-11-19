@@ -188,6 +188,31 @@ dds::TypeSupport MakeTypeSupport()
 #endif
 }
 
+std::string UniqueSuffix()
+{
+    return std::to_string(getpid()) + "_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+}
+
+// Fills the sample with a payload unique to this run and returns the payload.
+std::vector<uint8_t> FillUniqueSample(ibmw::dds::GenericMsg& sent)
+{
+    const uint64_t payloadToken = static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count()) ^
+                                  static_cast<uint64_t>(getpid());
+    std::vector<uint8_t> payload(sizeof(payloadToken));
+    std::copy_n(reinterpret_cast<const uint8_t*>(&payloadToken), sizeof(payloadToken), payload.data());
+    sent.serialization_type("id");
+    sent.data(payload);
+    sent.msg_context({});
+    return payload;
+}
+
+void ExpectSameSample(const ibmw::dds::GenericMsg& received, const ibmw::dds::GenericMsg& sent)
+{
+    EXPECT_EQ(received.serialization_type(), sent.serialization_type());
+    EXPECT_EQ(received.data(), sent.data());
+    EXPECT_EQ(received.msg_context(), sent.msg_context());
+}
+
 #ifdef IBMW_ENABLE_COMM_TRACE
 const ibmw_type_support_base_t* GenericMsgTypeSupport()
 {
@@ -229,6 +254,23 @@ uint64_t CoreEnvelopeClock() noexcept
 #endif
 
 #ifndef IBMW_ENABLE_COMM_TRACE
+void ExpectIdentityPreserved(const compat::SampleIdentity& writtenIdentity,
+                             const compat::SampleIdentity& receivedIdentity)
+{
+    ASSERT_TRUE(GuidKnown(writtenIdentity));
+    ASSERT_FALSE(writtenIdentity.sequence_number().high == -1 && writtenIdentity.sequence_number().low == 0);
+    EXPECT_TRUE(GuidEqual(writtenIdentity, receivedIdentity));
+    EXPECT_EQ(writtenIdentity.sequence_number().high, receivedIdentity.sequence_number().high);
+    EXPECT_EQ(writtenIdentity.sequence_number().low, receivedIdentity.sequence_number().low);
+}
+
+template <typename Qos>
+Qos ReliableQos(Qos qos)
+{
+    qos.reliability().kind = dds::RELIABLE_RELIABILITY_QOS;
+    return qos;
+}
+
 TEST(DdsNativeIdentityRoundTrip, WriterAssignedIdentityReachesReaderUnchanged)
 {
     ASSERT_TRUE(PrintProvenance());
@@ -243,8 +285,7 @@ TEST(DdsNativeIdentityRoundTrip, WriterAssignedIdentityReachesReaderUnchanged)
     dds::TypeSupport type = MakeTypeSupport();
     ASSERT_EQ(type.register_type(participant), compat::kReturnCodeOk);
 
-    const std::string unique =
-        std::to_string(getpid()) + "_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    const std::string unique = UniqueSuffix();
     auto* topic =
         participant->create_topic("ibmw_native_identity_" + unique, type.get_type_name(), dds::TOPIC_QOS_DEFAULT);
     ASSERT_NE(topic, nullptr);
@@ -253,12 +294,8 @@ TEST(DdsNativeIdentityRoundTrip, WriterAssignedIdentityReachesReaderUnchanged)
     ASSERT_NE(publisher, nullptr);
     ASSERT_NE(subscriber, nullptr);
 
-    dds::DataWriterQos writerQos = dds::DATAWRITER_QOS_DEFAULT;
-    dds::DataReaderQos readerQos = dds::DATAREADER_QOS_DEFAULT;
-    writerQos.reliability().kind = dds::RELIABLE_RELIABILITY_QOS;
-    readerQos.reliability().kind = dds::RELIABLE_RELIABILITY_QOS;
-    auto* writer = publisher->create_datawriter(topic, writerQos);
-    auto* reader = subscriber->create_datareader(topic, readerQos);
+    auto* writer = publisher->create_datawriter(topic, ReliableQos(dds::DATAWRITER_QOS_DEFAULT));
+    auto* reader = subscriber->create_datareader(topic, ReliableQos(dds::DATAREADER_QOS_DEFAULT));
     ASSERT_NE(writer, nullptr);
     ASSERT_NE(reader, nullptr);
 
@@ -270,14 +307,8 @@ TEST(DdsNativeIdentityRoundTrip, WriterAssignedIdentityReachesReaderUnchanged)
         5s))
         << "writer and reader did not match before timeout";
 
-    const uint64_t payloadToken = static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count()) ^
-                                  static_cast<uint64_t>(getpid());
-    std::vector<uint8_t> payload(sizeof(payloadToken));
-    std::copy_n(reinterpret_cast<const uint8_t*>(&payloadToken), sizeof(payloadToken), payload.data());
     ibmw::dds::GenericMsg sent;
-    sent.serialization_type("id");
-    sent.data(payload);
-    sent.msg_context({});
+    const std::vector<uint8_t> payload = FillUniqueSample(sent);
 
     compat::WriteParams writeParams;
     ASSERT_TRUE(compat::WriteWithParams(writer, &sent, writeParams));
@@ -297,18 +328,11 @@ TEST(DdsNativeIdentityRoundTrip, WriterAssignedIdentityReachesReaderUnchanged)
     EXPECT_EQ(received.data(), payload);
     EXPECT_EQ(received.msg_context(), sent.msg_context());
 
-    const compat::SampleIdentity& receivedIdentity = compat::ReceivedSampleIdentity(sampleInfo);
-    ASSERT_TRUE(GuidKnown(writtenIdentity));
-    ASSERT_FALSE(writtenIdentity.sequence_number().high == -1 && writtenIdentity.sequence_number().low == 0);
-    EXPECT_TRUE(GuidEqual(writtenIdentity, receivedIdentity));
-    EXPECT_EQ(writtenIdentity.sequence_number().high, receivedIdentity.sequence_number().high);
-    EXPECT_EQ(writtenIdentity.sequence_number().low, receivedIdentity.sequence_number().low);
+    ExpectIdentityPreserved(writtenIdentity, compat::ReceivedSampleIdentity(sampleInfo));
 }
 #else
-TEST(DdsNativeIdentityRoundTrip, OrdinaryNonPlainSingleDriverSyncCallbackPreservesIdentity)
+void EnableExactTrace()
 {
-    ASSERT_TRUE(PrintProvenance());
-
     setenv("IBMW_COMM_TRACE", "full", 1);
     setenv("IBMW_COMM_TRACE_SINK", "none", 1);
     setenv("MW_PERF_CAPABILITY_ID", comm_trace::kExactCapabilityId, 1);
@@ -316,176 +340,205 @@ TEST(DdsNativeIdentityRoundTrip, OrdinaryNonPlainSingleDriverSyncCallbackPreserv
     comm_trace::ResetForTest();
     ASSERT_TRUE(comm_trace::Initialize());
     comm_trace::SetExactEnabledForTest(true);
+}
 
-    const uint32_t domainId = 100U + static_cast<uint32_t>(getpid() % 100);
-    const std::string unique =
-        std::to_string(getpid()) + "_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
-    const std::string ibmwTopic = "identity_callback_" + unique;
-    const auto* typeSupport = GenericMsgTypeSupport();
-    ASSERT_NE(typeSupport, nullptr);
-    const std::string msgType(typeSupport->type_name(typeSupport->ctx).str,
-                              typeSupport->type_name(typeSupport->ctx).len);
+std::string MsgTypeName(const ibmw_type_support_base_t* typeSupport)
+{
+    return std::string(typeSupport->type_name(typeSupport->ctx).str, typeSupport->type_name(typeSupport->ctx).len);
+}
+
+std::string NativeDdsTopic(const std::string& ibmwTopic, const std::string& msgType)
+{
     std::string encodedType = msgType;
     std::replace(encodedType.begin(), encodedType.end(), ':', '_');
     std::replace(encodedType.begin(), encodedType.end(), '.', '_');
-    const std::string ddsTopic = ibmwTopic + "_native_" + encodedType;
+    return ibmwTopic + "_native_" + encodedType;
+}
 
-    DdsBus bus(domainId, "ibmw_identity_driver_" + unique);
-    bus.Initialize();
-    DdsTransportDriver driver(bus);
+void InitializeSyncSubscriber(DdsTransportDriver& driver, const std::string& ibmwTopic)
+{
     YAML::Node options;
     options["subscribers"][0]["topic"] = ibmwTopic;
     options["subscribers"][0]["loan_mode"] = "sync";
     driver.Initialize(options);
+}
+
+std::vector<comm_trace::Event> DrainStageEvents(const comm_trace::QueryV1& stageQuery)
+{
+    // Room for more than the three events one sample produces.
+    constexpr size_t maxStageEvents = 8;
+    std::vector<comm_trace::Event> stageEvents(maxStageEvents);
+    const size_t stageCount = stageQuery.drain(stageEvents.data(), stageEvents.size());
+    stageEvents.resize(stageCount);
+    return stageEvents;
+}
+
+// Dispatcher that routes every topic to the given DDS driver.
+struct DdsOnlyDispatcher {
+    explicit DdsOnlyDispatcher(DdsTransportDriver& driver)
+    {
+        dispatcher.SetTransportCatalog(&catalog);
+        dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publishFilters);
+        dispatcher.SetSubscribeFrameworkAsyncTransportFilterBus(&subscribeFilters);
+        dispatcher.SetPubTopicsDriversRules({{".*", {"dds"}}});
+        dispatcher.SetSubTopicsDriversRules({{".*", {"dds"}}});
+        dispatcher.RegisterTransportDriver(&driver);
+        dispatcher.Initialize();
+    }
 
     runtime::core::transport::TransportCatalog catalog;
     runtime::core::transport::FrameworkAsyncTransportFilterBus publishFilters;
     runtime::core::transport::FrameworkAsyncTransportFilterBus subscribeFilters;
     runtime::core::transport::TransportDriverDispatcher dispatcher;
-    dispatcher.SetTransportCatalog(&catalog);
-    dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publishFilters);
-    dispatcher.SetSubscribeFrameworkAsyncTransportFilterBus(&subscribeFilters);
-    dispatcher.SetPubTopicsDriversRules({{".*", {"dds"}}});
-    dispatcher.SetSubTopicsDriversRules({{".*", {"dds"}}});
-    dispatcher.RegisterTransportDriver(&driver);
-    dispatcher.Initialize();
+};
+
+// Keeps the last message delivered to the callback and how many were delivered.
+struct CallbackRecorder {
+    ibmw::transport::MessageCallback MakeCallback()
+    {
+        return ibmw::transport::MessageCallback(
+            [this](const ibmw_transport_context_base_t*, const void* message, ibmw_function_base_t* release) {
+                {
+                    std::lock_guard<std::mutex> lock(callbackMutex);
+                    callbackPayload = *static_cast<const ibmw::dds::GenericMsg*>(message);
+                    callbackCount.fetch_add(1, std::memory_order_relaxed);
+                }
+                ibmw::transport::SubscriberReleaseCallback releaseCallback(release);
+                releaseCallback();
+                callbackCv.notify_one();
+            });
+    }
+
+    bool WaitForOne()
+    {
+        std::unique_lock<std::mutex> lock(callbackMutex);
+        return callbackCv.wait_for(lock, 5s, [this] { return callbackCount.load(std::memory_order_relaxed) == 1; });
+    }
 
     std::mutex callbackMutex;
     std::condition_variable callbackCv;
     std::atomic<uint32_t> callbackCount{0};
     ibmw::dds::GenericMsg callbackPayload;
-    ibmw::transport::MessageCallback callback(
-        [&callbackMutex, &callbackPayload, &callbackCount, &callbackCv](
-            const ibmw_transport_context_base_t*, const void* message, ibmw_function_base_t* release) {
-            {
-                std::lock_guard<std::mutex> lock(callbackMutex);
-                callbackPayload = *static_cast<const ibmw::dds::GenericMsg*>(message);
-                callbackCount.fetch_add(1, std::memory_order_relaxed);
-            }
-            ibmw::transport::SubscriberReleaseCallback releaseCallback(release);
-            releaseCallback();
-            callbackCv.notify_one();
-        });
-    ASSERT_TRUE(dispatcher.OnMessage(
+};
+
+void RegisterIdentityHandler(DdsOnlyDispatcher& harness, const std::string& ibmwTopic,
+                             const ibmw_type_support_base_t* typeSupport, const std::string& msgType,
+                             ibmw::transport::MessageCallback& callback, uint64_t& callbackRegistrationId)
+{
+    ASSERT_TRUE(harness.dispatcher.OnMessage(
         runtime::core::transport::MessageHandlerAccessInfoWrapper{.pkg_path = "identity_test_pkg",
                                                                   .module_name = "identity_test_module",
                                                                   .topic_name = ibmwTopic,
                                                                   .msg_type_support = typeSupport,
                                                                   .callback = callback.NativeHandle()}));
     const auto* registeredHandler =
-        catalog.GetMessageHandlerWrapperPtr(msgType, ibmwTopic, "identity_test_pkg", "identity_test_module");
+        harness.catalog.GetMessageHandlerWrapperPtr(msgType, ibmwTopic, "identity_test_pkg", "identity_test_module");
     ASSERT_NE(registeredHandler, nullptr);
-    const auto subDrivers = dispatcher.GetSubTopicDriverInfo();
+    const auto subDrivers = harness.dispatcher.GetSubTopicDriverInfo();
     const auto subDriverIt = subDrivers.find(ibmwTopic);
     ASSERT_NE(subDriverIt, subDrivers.end());
     ASSERT_EQ(subDriverIt->second.size(), 1U);
     EXPECT_EQ(subDriverIt->second.front(), "dds");
-    const uint64_t callbackRegistrationId = registeredHandler->callback_registration_id;
+    callbackRegistrationId = registeredHandler->callback_registration_id;
     ASSERT_NE(callbackRegistrationId, 0U);
-    ASSERT_TRUE(dispatcher.RegisterSendType(
+    ASSERT_TRUE(harness.dispatcher.RegisterSendType(
         runtime::core::transport::RegisterSendTypeAccessInfoWrapper{.pkg_path = "identity_test_pkg",
                                                                     .module_name = "identity_test_module",
                                                                     .topic_name = ibmwTopic,
                                                                     .msg_type_support = typeSupport}));
-    dispatcher.Start();
+}
 
-    dds::TypeSupport nativeType = MakeTypeSupport();
-    ASSERT_FALSE(IsPlain(nativeType));
-    auto* writer = driver.GetDataWriter(ddsTopic);
-    ASSERT_NE(writer, nullptr);
-    ASSERT_TRUE(WaitUntil([&driver, &ddsTopic] { return driver.GetPublicationMatchedCount(ddsTopic) == 1; }, 5s))
-        << "driver writer did not match the driver reader";
-
-    const uint64_t payloadToken = static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count()) ^
-                                  static_cast<uint64_t>(getpid());
-    std::vector<uint8_t> payload(sizeof(payloadToken));
-    std::copy_n(reinterpret_cast<const uint8_t*>(&payloadToken), sizeof(payloadToken), payload.data());
-    ibmw::dds::GenericMsg sent;
-    sent.serialization_type("id");
-    sent.data(payload);
-    sent.msg_context({});
-
+void SendWithFakeClock(DdsOnlyDispatcher& harness, const std::string& ibmwTopic, const std::string& msgType,
+                       ibmw::dds::GenericMsg& sent)
+{
     runtime::core::observability::comm_trace::SetClockForTest(&CoreEnvelopeClock);
     runtime::core::observability::comm_trace::SetModeForTest(
         runtime::core::observability::comm_trace::RuntimeMode::full);
-    dispatcher.Send(
+    harness.dispatcher.Send(
         runtime::core::transport::SendAccessInfoWrapper{.pkg_path = "identity_test_pkg",
                                                         .module_name = "identity_test_module",
                                                         .topic_name = ibmwTopic,
                                                         .msg_type = ibmw_string_view_t{msgType.data(), msgType.size()},
                                                         .ctx_ptr = nullptr,
                                                         .msg_ptr = &sent});
+}
 
-    {
-        std::unique_lock<std::mutex> lock(callbackMutex);
-        ASSERT_TRUE(callbackCv.wait_for(lock, 5s, [&callbackCount] {
-            return callbackCount.load(std::memory_order_relaxed) == 1;
-        })) << "driver callback did not complete before timeout";
-    }
-    std::this_thread::sleep_for(100ms);
-    EXPECT_EQ(callbackCount.load(std::memory_order_relaxed), 1U);
-    EXPECT_EQ(callbackPayload.serialization_type(), sent.serialization_type());
-    EXPECT_EQ(callbackPayload.data(), sent.data());
-    EXPECT_EQ(callbackPayload.msg_context(), sent.msg_context());
+// The publish, take and dispatch events of the one sample that was sent.
+struct StageEvents {
+    comm_trace::SampleKey writtenKey{};
+    const comm_trace::Event* publishEvent = nullptr;
+    const comm_trace::Event* takeEvent = nullptr;
+    const comm_trace::Event* dispatchEvent = nullptr;
+};
 
-    comm_trace::SetExactEnabledForTest(false);
-    const auto* stageQuery = ibmw_dds_comm_trace_query_v1();
-    ASSERT_NE(stageQuery, nullptr);
-    std::vector<comm_trace::Event> stageEvents(8);
-    const size_t stageCount = stageQuery->drain(stageEvents.data(), stageEvents.size());
-    stageEvents.resize(stageCount);
-    ASSERT_EQ(stageEvents.size(), 3U);
+void FindStageEvents(const std::vector<comm_trace::Event>& stageEvents, StageEvents& stages)
+{
     const auto findStage = [&stageEvents](comm_trace::EventKind kind) -> const comm_trace::Event* {
         const auto it = std::find_if(stageEvents.begin(), stageEvents.end(), [kind](const comm_trace::Event& event) {
             return event.kind == static_cast<uint8_t>(kind);
         });
         return it == stageEvents.end() ? nullptr : &*it;
     };
-    const auto* publishEvent = findStage(comm_trace::EventKind::publish_write);
-    const auto* takeEvent = findStage(comm_trace::EventKind::take_receive);
-    const auto* dispatchEvent = findStage(comm_trace::EventKind::dispatch);
-    ASSERT_NE(publishEvent, nullptr);
-    ASSERT_NE(takeEvent, nullptr);
-    ASSERT_NE(dispatchEvent, nullptr);
-    comm_trace::SampleKey writtenKey{};
-    std::copy_n(publishEvent->writer_guid, sizeof(writtenKey.writer_guid), writtenKey.writer_guid);
-    writtenKey.sequence_high = publishEvent->sequence_high;
-    writtenKey.sequence_low = publishEvent->sequence_low;
-    ASSERT_TRUE(comm_trace::SampleKeyValid(writtenKey));
-    EXPECT_TRUE(comm_trace::WriterMatches(writtenKey, writer->guid()));
-    EXPECT_EQ(publishEvent->start_timestamp_ns, FAKE_ENVELOPE_CLOCK_NS);
+    stages.publishEvent = findStage(comm_trace::EventKind::publish_write);
+    stages.takeEvent = findStage(comm_trace::EventKind::take_receive);
+    stages.dispatchEvent = findStage(comm_trace::EventKind::dispatch);
+    ASSERT_NE(stages.publishEvent, nullptr);
+    ASSERT_NE(stages.takeEvent, nullptr);
+    ASSERT_NE(stages.dispatchEvent, nullptr);
+    std::copy_n(stages.publishEvent->writer_guid, sizeof(stages.writtenKey.writer_guid), stages.writtenKey.writer_guid);
+    stages.writtenKey.sequence_high = stages.publishEvent->sequence_high;
+    stages.writtenKey.sequence_low = stages.publishEvent->sequence_low;
+    ASSERT_TRUE(comm_trace::SampleKeyValid(stages.writtenKey));
+}
+
+void ExpectStageEvents(const std::vector<comm_trace::Event>& stageEvents, const StageEvents& stages,
+                       const dds::DataWriter* writer)
+{
+    EXPECT_TRUE(comm_trace::WriterMatches(stages.writtenKey, writer->guid()));
+    EXPECT_EQ(stages.publishEvent->start_timestamp_ns, FAKE_ENVELOPE_CLOCK_NS);
     for (const auto& event : stageEvents) {
         EXPECT_EQ(event.status, 0U);
         EXPECT_EQ(event.schema_version, comm_trace::kSchemaVersion);
-        EXPECT_TRUE(GuidBytesEqual(event.writer_guid, writtenKey.writer_guid));
-        EXPECT_TRUE(SequenceEqual(event, writtenKey));
+        EXPECT_TRUE(GuidBytesEqual(event.writer_guid, stages.writtenKey.writer_guid));
+        EXPECT_TRUE(SequenceEqual(event, stages.writtenKey));
         EXPECT_LE(event.start_timestamp_ns, event.end_timestamp_ns);
     }
-    uint8_t writerGuid[16]{};
+    uint8_t writerGuid[GUID_SIZE]{};
     comm_trace::CopyGuid(writer->guid(), writerGuid);
-    EXPECT_TRUE(GuidBytesEqual(publishEvent->writer_guid, writerGuid));
-    EXPECT_FALSE(comm_trace::GuidBytesKnown(publishEvent->reader_guid));
-    EXPECT_TRUE(comm_trace::GuidBytesKnown(takeEvent->reader_guid));
-    EXPECT_TRUE(GuidBytesEqual(takeEvent->reader_guid, dispatchEvent->reader_guid));
-    EXPECT_LE(publishEvent->start_timestamp_ns, takeEvent->start_timestamp_ns);
-    EXPECT_LE(takeEvent->end_timestamp_ns, dispatchEvent->start_timestamp_ns);
+    EXPECT_TRUE(GuidBytesEqual(stages.publishEvent->writer_guid, writerGuid));
+    EXPECT_FALSE(comm_trace::GuidBytesKnown(stages.publishEvent->reader_guid));
+    EXPECT_TRUE(comm_trace::GuidBytesKnown(stages.takeEvent->reader_guid));
+    EXPECT_TRUE(GuidBytesEqual(stages.takeEvent->reader_guid, stages.dispatchEvent->reader_guid));
+    EXPECT_LE(stages.publishEvent->start_timestamp_ns, stages.takeEvent->start_timestamp_ns);
+    EXPECT_LE(stages.takeEvent->end_timestamp_ns, stages.dispatchEvent->start_timestamp_ns);
+}
 
-    const comm_trace::ExactQuery* exactQuery = comm_trace::ExactQueryInternal();
-    ASSERT_NE(exactQuery, nullptr);
-    comm_trace::ExactEvent exactEvent{};
-    ASSERT_EQ(exactQuery->drain(&exactEvent, 1), 1U);
-    EXPECT_EQ(exactQuery->drain(&exactEvent, 1), 0U);
+void ExpectCallbackSpan(const comm_trace::ExactEvent& exactEvent, uint64_t callbackRegistrationId,
+                        const StageEvents& stages)
+{
     EXPECT_EQ(exactEvent.kind, static_cast<uint8_t>(comm_trace::ExactEventKind::callback_span));
     EXPECT_EQ(exactEvent.status, 0U);
     EXPECT_EQ(exactEvent.schema_version, comm_trace::kSchemaVersion);
     EXPECT_EQ(exactEvent.callback_registration_id, callbackRegistrationId);
-    EXPECT_TRUE(GuidBytesEqual(exactEvent.writer_guid, writtenKey.writer_guid));
-    EXPECT_TRUE(SequenceEqual(exactEvent, writtenKey));
-    EXPECT_TRUE(GuidBytesEqual(exactEvent.reader_guid, takeEvent->reader_guid));
-    EXPECT_LE(dispatchEvent->start_timestamp_ns, exactEvent.start_timestamp_ns);
+    EXPECT_TRUE(GuidBytesEqual(exactEvent.writer_guid, stages.writtenKey.writer_guid));
+    EXPECT_TRUE(SequenceEqual(exactEvent, stages.writtenKey));
+    EXPECT_TRUE(GuidBytesEqual(exactEvent.reader_guid, stages.takeEvent->reader_guid));
+    EXPECT_LE(stages.dispatchEvent->start_timestamp_ns, exactEvent.start_timestamp_ns);
     EXPECT_LE(exactEvent.start_timestamp_ns, exactEvent.end_timestamp_ns);
-    EXPECT_LE(exactEvent.end_timestamp_ns, dispatchEvent->end_timestamp_ns);
+    EXPECT_LE(exactEvent.end_timestamp_ns, stages.dispatchEvent->end_timestamp_ns);
+}
 
+void ExpectOneCallbackSpan(const comm_trace::ExactQuery& exactQuery, uint64_t callbackRegistrationId,
+                           const StageEvents& stages)
+{
+    comm_trace::ExactEvent exactEvent{};
+    ASSERT_EQ(exactQuery.drain(&exactEvent, 1), 1U);
+    EXPECT_EQ(exactQuery.drain(&exactEvent, 1), 0U);
+    ExpectCallbackSpan(exactEvent, callbackRegistrationId, stages);
+}
+
+void ExpectNothingLost(const comm_trace::QueryV1* stageQuery, const comm_trace::ExactQuery* exactQuery)
+{
     const auto stageSnapshot = stageQuery->snapshot();
     EXPECT_EQ(stageSnapshot.pending, 0U);
     EXPECT_EQ(stageSnapshot.dropped, 0U);
@@ -498,8 +551,64 @@ TEST(DdsNativeIdentityRoundTrip, OrdinaryNonPlainSingleDriverSyncCallbackPreserv
     EXPECT_EQ(exactSnapshot.missing_registration, 0U);
     EXPECT_EQ(exactSnapshot.unsupported_async, 0U);
     EXPECT_EQ(exactSnapshot.unsupported_multi_handler, 0U);
+}
 
-    dispatcher.Shutdown();
+TEST(DdsNativeIdentityRoundTrip, OrdinaryNonPlainSingleDriverSyncCallbackPreservesIdentity)
+{
+    ASSERT_TRUE(PrintProvenance());
+    ASSERT_NO_FATAL_FAILURE(EnableExactTrace());
+
+    const uint32_t domainId = 100U + static_cast<uint32_t>(getpid() % 100);
+    const std::string unique = UniqueSuffix();
+    const std::string ibmwTopic = "identity_callback_" + unique;
+    const auto* typeSupport = GenericMsgTypeSupport();
+    ASSERT_NE(typeSupport, nullptr);
+    const std::string msgType = MsgTypeName(typeSupport);
+    const std::string ddsTopic = NativeDdsTopic(ibmwTopic, msgType);
+
+    DdsBus bus(domainId, "ibmw_identity_driver_" + unique);
+    bus.Initialize();
+    DdsTransportDriver driver(bus);
+    InitializeSyncSubscriber(driver, ibmwTopic);
+
+    DdsOnlyDispatcher harness(driver);
+    CallbackRecorder recorder;
+    ibmw::transport::MessageCallback callback = recorder.MakeCallback();
+    uint64_t callbackRegistrationId = 0;
+    ASSERT_NO_FATAL_FAILURE(
+        RegisterIdentityHandler(harness, ibmwTopic, typeSupport, msgType, callback, callbackRegistrationId));
+    harness.dispatcher.Start();
+
+    ASSERT_FALSE(IsPlain(MakeTypeSupport()));
+    auto* writer = driver.GetDataWriter(ddsTopic);
+    ASSERT_NE(writer, nullptr);
+    ASSERT_TRUE(WaitUntil([&driver, &ddsTopic] { return driver.GetPublicationMatchedCount(ddsTopic) == 1; }, 5s))
+        << "driver writer did not match the driver reader";
+
+    ibmw::dds::GenericMsg sent;
+    FillUniqueSample(sent);
+    SendWithFakeClock(harness, ibmwTopic, msgType, sent);
+
+    ASSERT_TRUE(recorder.WaitForOne()) << "driver callback did not complete before timeout";
+    std::this_thread::sleep_for(100ms);
+    EXPECT_EQ(recorder.callbackCount.load(std::memory_order_relaxed), 1U);
+    ExpectSameSample(recorder.callbackPayload, sent);
+
+    comm_trace::SetExactEnabledForTest(false);
+    const auto* stageQuery = ibmw_dds_comm_trace_query_v1();
+    ASSERT_NE(stageQuery, nullptr);
+    const std::vector<comm_trace::Event> stageEvents = DrainStageEvents(*stageQuery);
+    ASSERT_EQ(stageEvents.size(), 3U);
+    StageEvents stages;
+    ASSERT_NO_FATAL_FAILURE(FindStageEvents(stageEvents, stages));
+    ExpectStageEvents(stageEvents, stages, writer);
+
+    const comm_trace::ExactQuery* exactQuery = comm_trace::ExactQueryInternal();
+    ASSERT_NE(exactQuery, nullptr);
+    ASSERT_NO_FATAL_FAILURE(ExpectOneCallbackSpan(*exactQuery, callbackRegistrationId, stages));
+    ExpectNothingLost(stageQuery, exactQuery);
+
+    harness.dispatcher.Shutdown();
     bus.Shutdown();
     comm_trace::Shutdown();
 }

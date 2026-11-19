@@ -292,6 +292,10 @@ private:
 
         void HandlePlainType(eprosima::fastdds::dds::DataReader* reader);
         void HandleNonPlainType(eprosima::fastdds::dds::DataReader* reader);
+        void DispatchPlainAsync(const std::shared_ptr<ibmw::transport::Context>& ctxPtr,
+                                const std::shared_ptr<void>& msgPtr);
+        void DispatchNonPlainAsync(const std::shared_ptr<ibmw::transport::Context>& ctxPtr,
+                                   const std::shared_ptr<void>& msgPtr);
         static void FinishAsyncCallback(const std::shared_ptr<AsyncCallbackState>& state);
         static void IncrementAsyncPending(const std::shared_ptr<AsyncCallbackState>& state,
                                           const std::shared_ptr<DdsLoanedAsyncProfileStats>& stats);
@@ -384,6 +388,30 @@ private:
 #endif
 
     std::pair<ibmw::executor::ExecutorHandle, LoanMode> GetExecutorAndLoanMode(const std::string& topicName) const;
+
+    void ValidateSubscriberExecutors() const;
+    void LoadZeroCopyConfig(YAML::Node& optionsNode);
+#ifdef IBMW_TF_RECEIPT_HEADER
+    void RetireTfWriterReceipts();
+#endif
+    void StopZeroCopyMonitor(bool shutdownProfile);
+    void DeleteSerializedEndpoints();
+    static void DetachRetiringListeners(std::unordered_map<std::string, SubscriberInfo>& retiringSubscribers,
+                                        bool shutdownProfile, bool abandonFastddsTeardown);
+    void DrainRetiringReaders(std::unordered_map<std::string, SubscriberInfo>& retiringSubscribers,
+                              bool abandonFastddsTeardown);
+    void DeleteWritersAndTopics();
+    eprosima::fastdds::dds::Topic* RegisterNativeTopic(eprosima::fastdds::dds::TypeSupport& type,
+                                                       const std::string& topicName, const std::string& ddsTopicName,
+                                                       bool isRos2Type);
+    eprosima::fastdds::dds::DataWriterQos GetNativeWriterQos(const std::string& topicName,
+                                                             const std::string& ddsTopicName) const;
+    eprosima::fastdds::dds::DataReaderQos GetNativeReaderQos(
+        const std::string& topicName, const std::string& ddsTopicName,
+        const runtime::core::transport::QosDescriptor& requestedQos) const;
+    void AddPublisher(const std::string& topicName, const std::string& ddsTopicName,
+                      eprosima::fastdds::dds::Topic* topic, eprosima::fastdds::dds::DataWriter* writer,
+                      const eprosima::fastdds::dds::TypeSupport& type);
 
     static bool IsRos2DdsType(const std::string& ddsTypeName);
     static bool IsPublishProfileEnabled() noexcept;
