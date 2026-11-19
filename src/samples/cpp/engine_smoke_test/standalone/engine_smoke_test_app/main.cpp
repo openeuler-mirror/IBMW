@@ -170,6 +170,45 @@ static const char* kTestConfig =
     "    backends:\n"
     "      - type: console\n";
 
+// Runs one init -> async-start -> shutdown cycle with the config at cfgPath and
+// returns the captured output with ANSI escape codes stripped.
+static std::string CaptureLifecycleLogs(const std::string& cfgPath)
+{
+    std::string logs;
+    {
+        OutputCapture cap;
+        Engine engine;
+        Engine::Options options;
+        options.cfg_file_path = cfgPath;
+        engine.Initialize(options);
+        // Shutdown while capture still active (to avoid mixing shutdown logs with test output).
+        auto fu = engine.AsyncStart();
+        engine.Shutdown();
+        fu.wait();
+        // Console logging is dispatched asynchronously through the watchdog
+        // executor; capture after start/shutdown so init log messages have been
+        // flushed into the file-descriptor capture.
+        logs = cap.Get();
+    }
+    // OutputCapture destroyed — stdout/stderr restored for TEST_ASSERT output.
+
+    // Strip ANSI escape codes for reliable regex matching.
+    std::regex ansiRe(R"(\x1b\[[0-9;]*m)");
+    return std::regex_replace(logs, ansiRe, "");
+}
+
+static void PrintOrder(std::string_view label, const std::vector<std::string>& order, std::string_view separator)
+{
+    std::cout << "  " << label << ": ";
+    for (size_t i = 0; i < order.size(); ++i) {
+        if (i > 0) {
+            std::cout << separator;
+        }
+        std::cout << order[i];
+    }
+    std::cout << std::endl;
+}
+
 // ---------------------------------------------------------------------------
 // Test 1: No-config lifecycle
 // ---------------------------------------------------------------------------
@@ -206,6 +245,58 @@ bool test_no_config_lifecycle()
 // Capture log output and verify the "initialized" messages appear in a
 // valid topological order (i.e., no subsystem initializes before its deps).
 // ---------------------------------------------------------------------------
+
+// Extract init order from log lines like "[Config] initialized"
+// SimpleLogger format:  "Info ... [Config] initialized  (file.cpp:line)"
+// Core logger format:   "Info ... [core] [Memory] initialized (file.cpp:line)"
+// We need the LAST bracketed name before "initialized".
+static std::vector<std::string> ParseInitOrder(const std::string& logs)
+{
+    std::vector<std::string> initOrder;
+    std::regex re(R"(\[(\w+)\] initialized)");
+    std::sregex_iterator it(logs.begin(), logs.end(), re);
+    std::sregex_iterator end;
+    for (; it != end; ++it) {
+        std::string name = (*it)[1].str();
+        // Skip "core" — in core logger format, [core] [Name] initialized,
+        // the regex matches [core] first but we actually want the next match.
+        if (name == "core") {
+            continue;
+        }
+        initOrder.push_back(name);
+    }
+    return initOrder;
+}
+
+struct DepSpec {
+    std::string name;
+    std::vector<std::string> deps;
+};
+
+// Verify each dependency constraint.
+static bool CheckInitDependencies(const std::vector<DepSpec>& depGraph, const std::vector<std::string>& initOrder)
+{
+    // Build position map.
+    std::unordered_map<std::string, size_t> posMap;
+    for (size_t i = 0; i < initOrder.size(); ++i) {
+        posMap[initOrder[i]] = i;
+    }
+
+    for (const auto& spec : depGraph) {
+        auto itSelf = posMap.find(spec.name);
+        TEST_ASSERT(itSelf != posMap.end(), "Subsystem '" + spec.name + "' not found in init order");
+        for (const auto& dep : spec.deps) {
+            auto itDep = posMap.find(dep);
+            TEST_ASSERT(itDep != posMap.end(),
+                        "Dependency '" + dep + "' of '" + spec.name + "' not found in init order");
+            TEST_ASSERT(itDep->second < itSelf->second, "'" + spec.name + "' (pos " + std::to_string(itSelf->second) +
+                                                            ") initialized before its dependency '" + dep + "' (pos " +
+                                                            std::to_string(itDep->second) + ")");
+        }
+    }
+    return true;
+}
+
 bool test_topological_init_order()
 {
     TestCase("Topological init order verification");
@@ -222,12 +313,6 @@ bool test_topological_init_order()
     // Transport:  Logging, Executors
     // Parameters: Logging
     // Modules:    Config, Extensions, Executors, Logging, Memory, RPC, Transport, Parameters
-
-    struct DepSpec {
-        std::string name;
-        std::vector<std::string> deps;
-    };
-
     std::vector<DepSpec> depGraph = {
         {"Config", {}},
         {"Extensions", {"Config"}},
@@ -244,77 +329,16 @@ bool test_topological_init_order()
 
     try {
         TempConfig cfg(kTestConfig);
-        std::string logs;
-        {
-            OutputCapture cap;
-            Engine engine;
-            Engine::Options options;
-            options.cfg_file_path = cfg.Path();
-            engine.Initialize(options);
-            // Shutdown while capture still active (to avoid mixing shutdown logs with test output).
-            auto fu = engine.AsyncStart();
-            engine.Shutdown();
-            fu.wait();
-            // Console logging is dispatched asynchronously through the watchdog
-            // executor; capture after start/shutdown so init log messages have been
-            // flushed into the file-descriptor capture.
-            logs = cap.Get();
-        }
-
-        // Strip ANSI escape codes for reliable regex matching.
-        std::regex ansiRe(R"(\x1b\[[0-9;]*m)");
-        logs = std::regex_replace(logs, ansiRe, "");
-
-        // Extract init order from log lines like "[Config] initialized"
-        // SimpleLogger format:  "Info ... [Config] initialized  (file.cpp:line)"
-        // Core logger format:   "Info ... [core] [Memory] initialized (file.cpp:line)"
-        // We need the LAST bracketed name before "initialized".
-        std::vector<std::string> initOrder;
-        std::regex re(R"(\[(\w+)\] initialized)");
-        std::sregex_iterator it(logs.begin(), logs.end(), re);
-        std::sregex_iterator end;
-        for (; it != end; ++it) {
-            std::string name = (*it)[1].str();
-            // Skip "core" — in core logger format, [core] [Name] initialized,
-            // the regex matches [core] first but we actually want the next match.
-            if (name == "core") {
-                continue;
-            }
-            initOrder.push_back(name);
-        }
+        const std::string logs = CaptureLifecycleLogs(cfg.Path());
+        const std::vector<std::string> initOrder = ParseInitOrder(logs);
 
         TEST_ASSERT(initOrder.size() == 11,
                     "Expected 11 subsystems to initialize, got " + std::to_string(initOrder.size()));
-
-        // Build position map.
-        std::unordered_map<std::string, size_t> posMap;
-        for (size_t i = 0; i < initOrder.size(); ++i) {
-            posMap[initOrder[i]] = i;
+        if (!CheckInitDependencies(depGraph, initOrder)) {
+            return false;
         }
 
-        // Verify each dependency constraint.
-        for (const auto& spec : depGraph) {
-            auto itSelf = posMap.find(spec.name);
-            TEST_ASSERT(itSelf != posMap.end(), "Subsystem '" + spec.name + "' not found in init order");
-            for (const auto& dep : spec.deps) {
-                auto itDep = posMap.find(dep);
-                TEST_ASSERT(itDep != posMap.end(),
-                            "Dependency '" + dep + "' of '" + spec.name + "' not found in init order");
-                TEST_ASSERT(itDep->second < itSelf->second, "'" + spec.name + "' (pos " +
-                                                                std::to_string(itSelf->second) +
-                                                                ") initialized before its dependency '" + dep +
-                                                                "' (pos " + std::to_string(itDep->second) + ")");
-            }
-        }
-
-        std::cout << "  Init order: ";
-        for (size_t i = 0; i < initOrder.size(); ++i) {
-            if (i > 0) {
-                std::cout << " → ";
-            }
-            std::cout << initOrder[i];
-        }
-        std::cout << std::endl;
+        PrintOrder("Init order", initOrder, " → ");
 
         TestPass("Topological init order verification");
         return true;
@@ -328,125 +352,115 @@ bool test_topological_init_order()
 // ---------------------------------------------------------------------------
 // Test 3: Shutdown reverse order
 // ---------------------------------------------------------------------------
+
+// Because stdout (core logger) and stderr (SimpleLogger) have different
+// buffering, log line ORDER in the capture may not reflect actual execution
+// order. We must use timestamps to reconstruct the true order.
+// Log formats:
+//   SimpleLogger: "Info YYYY-MM-DD HH:MM:SS.UUUUUU [Name] <action>  (file:line)"
+//   Core logger:  "Info YYYY-MM-DD HH:MM:SS.UUUUUU [core] [Name] <action> (file:line)"
+struct TimedEvent {
+    std::string timestamp;
+    std::string name;
+};
+
+// Parses one log line into a timed event of the given action; false when the
+// line is not such an event.
+static bool ParseTimedEvent(const std::string& line, const std::string& action, TimedEvent& event)
+{
+    // Check if this line contains the action keyword.
+    if (line.find("] " + action) == std::string::npos) {
+        return false;
+    }
+
+    // Extract timestamp.
+    std::regex tsRe(R"((\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d+))");
+    std::smatch tsMatch;
+    if (!std::regex_search(line, tsMatch, tsRe)) {
+        return false;
+    }
+    std::string ts = tsMatch[1].str();
+
+    // Extract the subsystem name: last [Name] before the action word.
+    // Use findall approach: find all [Word] in the line, take the last
+    // one before the action.
+    size_t actionPos = line.find("] " + action);
+    // The bracket before action_pos contains the name.
+    // Find the '[' that starts this bracket.
+    size_t bracketEnd = actionPos; // position of ']'
+    size_t bracketStart = line.rfind('[', bracketEnd);
+    if (bracketStart == std::string::npos) {
+        return false;
+    }
+    std::string name = line.substr(bracketStart + 1, bracketEnd - bracketStart - 1);
+    if (name.empty() || name == "core") {
+        return false;
+    }
+    event = {ts, name};
+    return true;
+}
+
+// Subsystem names of the given action, sorted by timestamp.
+static std::vector<std::string> ExtractTimedOrder(const std::string& logs, const std::string& action)
+{
+    std::vector<TimedEvent> events;
+    // Split logs into lines and process each line.
+    std::istringstream stream(logs);
+    std::string line;
+    TimedEvent event;
+    while (std::getline(stream, line)) {
+        if (ParseTimedEvent(line, action, event)) {
+            events.push_back(event);
+        }
+    }
+    // Sort by timestamp.
+    std::sort(events.begin(), events.end(),
+              [](const TimedEvent& a, const TimedEvent& b) { return a.timestamp < b.timestamp; });
+
+    std::vector<std::string> order;
+    for (const auto& e : events) {
+        order.push_back(e.name);
+    }
+    return order;
+}
+
+// Shutdown is the reverse of init, except that Extensions stop right
+// before Logging (they hold logger/executor handles; see
+// Engine::ResolveInitOrder()).
+static std::vector<std::string> ExpectedShutdownOrder(const std::vector<std::string>& initOrder)
+{
+    std::vector<std::string> expectedShutdown(initOrder.rbegin(), initOrder.rend());
+    auto extPos = std::find(expectedShutdown.begin(), expectedShutdown.end(), "Extensions");
+    auto logPos = std::find(expectedShutdown.begin(), expectedShutdown.end(), "Logging");
+    if (extPos != expectedShutdown.end() && logPos < extPos) {
+        std::rotate(logPos, extPos, extPos + 1);
+    }
+    return expectedShutdown;
+}
+
 bool test_shutdown_reverse_order()
 {
     TestCase("Shutdown reverse order verification");
 
     try {
         TempConfig cfg(kTestConfig);
-        std::string logs;
-        {
-            OutputCapture cap;
-            Engine engine;
-            Engine::Options options;
-            options.cfg_file_path = cfg.Path();
-            engine.Initialize(options);
-            auto fu = engine.AsyncStart();
-            engine.Shutdown();
-            fu.wait();
-            logs = cap.Get();
-        }
-        // OutputCapture destroyed — stdout/stderr restored for TEST_ASSERT output.
+        const std::string logs = CaptureLifecycleLogs(cfg.Path());
 
-        // Strip ANSI escape codes.
-        std::regex ansiRe(R"(\x1b\[[0-9;]*m)");
-        logs = std::regex_replace(logs, ansiRe, "");
+        const auto initOrder = ExtractTimedOrder(logs, "initialized");
+        const auto shutdownOrder = ExtractTimedOrder(logs, "stopped");
 
-        // Because stdout (core logger) and stderr (SimpleLogger) have different
-        // buffering, log line ORDER in the capture may not reflect actual execution
-        // order. We must use timestamps to reconstruct the true order.
-        // Log formats:
-        //   SimpleLogger: "Info YYYY-MM-DD HH:MM:SS.UUUUUU [Name] <action>  (file:line)"
-        //   Core logger:  "Info YYYY-MM-DD HH:MM:SS.UUUUUU [core] [Name] <action> (file:line)"
-        struct TimedEvent {
-            std::string timestamp;
-            std::string name;
-        };
+        TEST_ASSERT(initOrder.size() == 11, "Expected 11 init events, got " + std::to_string(initOrder.size()));
+        TEST_ASSERT(shutdownOrder.size() == 11,
+                    "Expected 11 shutdown events, got " + std::to_string(shutdownOrder.size()));
 
-        auto extractTimedEvents = [&logs](const std::string& action) {
-            std::vector<TimedEvent> events;
-            // Split logs into lines and process each line.
-            std::istringstream stream(logs);
-            std::string line;
-            while (std::getline(stream, line)) {
-                // Check if this line contains the action keyword.
-                if (line.find("] " + action) == std::string::npos) {
-                    continue;
-                }
-
-                // Extract timestamp.
-                std::regex tsRe(R"((\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d+))");
-                std::smatch tsMatch;
-                if (!std::regex_search(line, tsMatch, tsRe)) {
-                    continue;
-                }
-                std::string ts = tsMatch[1].str();
-
-                // Extract the subsystem name: last [Name] before the action word.
-                // Use findall approach: find all [Word] in the line, take the last
-                // one before the action.
-                size_t actionPos = line.find("] " + action);
-                // The bracket before action_pos contains the name.
-                // Find the '[' that starts this bracket.
-                size_t bracketEnd = actionPos; // position of ']'
-                size_t bracketStart = line.rfind('[', bracketEnd);
-                if (bracketStart == std::string::npos) {
-                    continue;
-                }
-                std::string name = line.substr(bracketStart + 1, bracketEnd - bracketStart - 1);
-                if (name.empty() || name == "core") {
-                    continue;
-                }
-                events.push_back({ts, name});
-            }
-            // Sort by timestamp.
-            std::sort(events.begin(), events.end(),
-                      [](const TimedEvent& a, const TimedEvent& b) { return a.timestamp < b.timestamp; });
-            return events;
-        };
-
-        auto initEvents = extractTimedEvents("initialized");
-        auto shutdownEvents = extractTimedEvents("stopped");
-
-        TEST_ASSERT(initEvents.size() == 11, "Expected 11 init events, got " + std::to_string(initEvents.size()));
-        TEST_ASSERT(shutdownEvents.size() == 11,
-                    "Expected 11 shutdown events, got " + std::to_string(shutdownEvents.size()));
-
-        // Build init order from timestamp-sorted events.
-        std::vector<std::string> initOrder;
-        for (const auto& e : initEvents) {
-            initOrder.push_back(e.name);
-        }
-
-        std::vector<std::string> shutdownOrder;
-        for (const auto& e : shutdownEvents) {
-            shutdownOrder.push_back(e.name);
-        }
-
-        // Shutdown is the reverse of init, except that Extensions stop right
-        // before Logging (they hold logger/executor handles; see
-        // Engine::ResolveInitOrder()).
-        std::vector<std::string> expectedShutdown(initOrder.rbegin(), initOrder.rend());
-        auto extPos = std::find(expectedShutdown.begin(), expectedShutdown.end(), "Extensions");
-        auto logPos = std::find(expectedShutdown.begin(), expectedShutdown.end(), "Logging");
-        if (extPos != expectedShutdown.end() && logPos < extPos) {
-            std::rotate(logPos, extPos, extPos + 1);
-        }
-
+        const auto expectedShutdown = ExpectedShutdownOrder(initOrder);
         for (size_t i = 0; i < expectedShutdown.size(); ++i) {
             TEST_ASSERT(shutdownOrder[i] == expectedShutdown[i], "Shutdown position " + std::to_string(i) +
                                                                      ": expected '" + expectedShutdown[i] + "', got '" +
                                                                      shutdownOrder[i] + "'");
         }
 
-        std::cout << "  Shutdown order: ";
-        for (size_t i = 0; i < shutdownOrder.size(); ++i) {
-            if (i > 0) {
-                std::cout << " -> ";
-            }
-            std::cout << shutdownOrder[i];
-        }
-        std::cout << std::endl;
+        PrintOrder("Shutdown order", shutdownOrder, " -> ");
 
         TestPass("Shutdown reverse order verification");
         return true;
@@ -463,29 +477,32 @@ bool test_shutdown_reverse_order()
 // before any subsystem Start() is called. We capture the output and verify
 // the report sections are present and in correct order.
 // ---------------------------------------------------------------------------
+
+// Verify the sections are present and each appears after the previous one.
+static bool CheckReportSections(const std::string& logs, const std::vector<std::string>& expectedSections)
+{
+    for (const auto& section : expectedSections) {
+        std::string marker = "--- " + section + " ---";
+        TEST_ASSERT(logs.find(marker) != std::string::npos, "Report missing expected section '" + section + "'");
+    }
+
+    size_t prevPos = 0;
+    for (const auto& section : expectedSections) {
+        std::string marker = "--- " + section + " ---";
+        size_t pos = logs.find(marker);
+        TEST_ASSERT(pos >= prevPos, "Section '" + section + "' appears before previous section in report");
+        prevPos = pos;
+    }
+    return true;
+}
+
 bool test_r15_init_report()
 {
     TestCase("R15 initialization report (polymorphic generation)");
 
     try {
         TempConfig cfg(kTestConfig);
-        std::string logs;
-        {
-            OutputCapture cap;
-            Engine engine;
-            Engine::Options options;
-            options.cfg_file_path = cfg.Path();
-            engine.Initialize(options);
-            auto fu = engine.AsyncStart();
-            engine.Shutdown();
-            fu.wait();
-            logs = cap.Get();
-        }
-        // OutputCapture destroyed.
-
-        // Strip ANSI escape codes.
-        std::regex ansiRe(R"(\x1b\[[0-9;]*m)");
-        logs = std::regex_replace(logs, ansiRe, "");
+        const std::string logs = CaptureLifecycleLogs(cfg.Path());
 
         // Expected sections (from subsystems that return non-empty reports):
         std::vector<std::string> expectedSections = {
@@ -498,19 +515,8 @@ bool test_r15_init_report()
             "Transport",     // TransportBus (has default 'local' driver)
             "Modules",       // ModuleBus (always reports, even if empty)
         };
-
-        for (const auto& section : expectedSections) {
-            std::string marker = "--- " + section + " ---";
-            TEST_ASSERT(logs.find(marker) != std::string::npos, "Report missing expected section '" + section + "'");
-        }
-
-        // Verify section order: each section must appear after the previous one.
-        size_t prevPos = 0;
-        for (const auto& section : expectedSections) {
-            std::string marker = "--- " + section + " ---";
-            size_t pos = logs.find(marker);
-            TEST_ASSERT(pos >= prevPos, "Section '" + section + "' appears before previous section in report");
-            prevPos = pos;
+        if (!CheckReportSections(logs, expectedSections)) {
+            return false;
         }
 
         // Verify System section contains key fields.
@@ -540,6 +546,42 @@ bool test_r15_init_report()
 // The engine should fail during Module initialization and roll back all
 // previously-initialized subsystems cleanly.
 // ---------------------------------------------------------------------------
+
+// Count "stopped" messages.
+static size_t CountStopped(const std::string& logs)
+{
+    constexpr std::string_view stoppedMarker = "] stopped";
+    size_t stopCount = 0;
+    size_t pos = 0;
+    while ((pos = logs.find(stoppedMarker, pos)) != std::string::npos) {
+        ++stopCount;
+        pos += stoppedMarker.size();
+    }
+    return stopCount;
+}
+
+// Initializes an engine that must fail; returns the captured output.
+static std::string CaptureFailedInit(const std::string& cfgPath, bool& caughtException, Phase& phaseAfterRollback)
+{
+    std::string logs;
+    {
+        OutputCapture cap;
+        Engine engine;
+        Engine::Options options;
+        options.cfg_file_path = cfgPath;
+
+        try {
+            engine.Initialize(options);
+        } catch (const std::exception&) {
+            caughtException = true;
+            phaseAfterRollback = engine.GetPhase();
+        }
+        logs = cap.Get();
+    }
+    // OutputCapture destroyed — stdout/stderr restored for TEST_ASSERT output.
+    return logs;
+}
+
 bool test_init_rollback()
 {
     TestCase("Init rollback on module load failure");
@@ -561,23 +603,8 @@ bool test_init_rollback()
     try {
         TempConfig cfg(content.str());
         bool caughtException = false;
-        std::string logs;
         Phase phaseAfterRollback = Phase::kConfigure;
-        {
-            OutputCapture cap;
-            Engine engine;
-            Engine::Options options;
-            options.cfg_file_path = cfg.Path();
-
-            try {
-                engine.Initialize(options);
-            } catch (const std::exception&) {
-                caughtException = true;
-                phaseAfterRollback = engine.GetPhase();
-            }
-            logs = cap.Get();
-        }
-        // OutputCapture destroyed — stdout/stderr restored for TEST_ASSERT output.
+        std::string logs = CaptureFailedInit(cfg.Path(), caughtException, phaseAfterRollback);
 
         TEST_ASSERT(caughtException, "Expected exception from loading nonexistent .so");
 
@@ -594,13 +621,7 @@ bool test_init_rollback()
 
         // Verify that initialized subsystems were shut down during rollback.
         // Count "stopped" messages — should be > 0.
-        constexpr std::string_view stoppedMarker = "] stopped";
-        size_t stopCount = 0;
-        size_t pos = 0;
-        while ((pos = logs.find(stoppedMarker, pos)) != std::string::npos) {
-            ++stopCount;
-            pos += stoppedMarker.size();
-        }
+        const size_t stopCount = CountStopped(logs);
         TEST_ASSERT(stopCount > 0, "Expected at least one 'stopped' message during rollback");
 
         std::cout << "  Rollback shut down " << stopCount << " subsystem(s)" << std::endl;

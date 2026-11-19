@@ -22,6 +22,7 @@
 #include <exception>
 #include <fstream>
 #include <functional>
+#include <future>
 #include <iostream>
 #include <mutex>
 #include <sstream>
@@ -213,6 +214,172 @@ static std::string TimeManipulatorConfig(const std::string& extensionPath)
     return out.str();
 }
 
+static bool CheckThreadPool(ExecutorHandle& tp1, ExecutorHandle& tp4, Engine& engine, std::future<void>& fu)
+{
+    TEST_ASSERT(tp1.Type() == "thread_pool" && tp1.ThreadSafe(), "thread_pool thread_num=1 should be thread-safe");
+    TEST_ASSERT(tp1.SupportsTimedDispatch(), "thread_pool should support timed dispatch");
+    TEST_ASSERT(!tp4.ThreadSafe(), "thread_pool thread_num=4 should not be thread-safe");
+
+    constexpr int kThreadPoolTasks = 64;
+    std::atomic<int> tpCounter{0};
+    std::mutex tpMutex;
+    std::condition_variable tpCv;
+    for (int i = 0; i < kThreadPoolTasks; ++i) {
+        tp1.Dispatch([&tpCounter, &tpMutex, &tpCv] {
+            if (tpCounter.fetch_add(1, std::memory_order_relaxed) + 1 == kThreadPoolTasks) {
+                std::lock_guard<std::mutex> lock(tpMutex);
+                tpCv.notify_one();
+            }
+        });
+    }
+    TEST_ASSERT_OR_SHUTDOWN(
+        WaitCv(tpMutex, tpCv, [&tpCounter] { return tpCounter.load(std::memory_order_relaxed) == kThreadPoolTasks; }),
+        "thread_pool should execute all dispatched tasks", engine, fu);
+
+    std::atomic<bool> tpTimerFired{false};
+    tp1.DispatchAfter(10ms, [&tpTimerFired] { tpTimerFired.store(true, std::memory_order_release); });
+    TEST_ASSERT_OR_SHUTDOWN(WaitUntil([&tpTimerFired] { return tpTimerFired.load(std::memory_order_acquire); }, 1s),
+                            "thread_pool DispatchAfter should fire", engine, fu);
+    return true;
+}
+
+// Strand tasks of several producers: each detects overlapping callbacks and
+// does a non-atomic increment.
+struct StrandRun {
+    static constexpr int kProducerThreads = 4;
+    static constexpr int kStrandTasksPerProducer = 64;
+    static constexpr int kStrandTasks = kProducerThreads * kStrandTasksPerProducer;
+
+    int strandCounter = 0;
+    int finalStrandCounter = -1;
+    std::atomic<int> strandDone{0};
+    std::atomic<int> activeStrandTasks{0};
+    std::atomic<bool> strandOverlap{false};
+    std::mutex strandMutex;
+    std::condition_variable strandCv;
+
+    void RunTask()
+    {
+        if (activeStrandTasks.fetch_add(1, std::memory_order_acq_rel) != 0) {
+            strandOverlap.store(true, std::memory_order_release);
+        }
+        const int next = strandCounter + 1;
+        strandCounter = next;
+        if (activeStrandTasks.fetch_sub(1, std::memory_order_acq_rel) != 1) {
+            strandOverlap.store(true, std::memory_order_release);
+        }
+        if (strandDone.fetch_add(1, std::memory_order_acq_rel) + 1 == kStrandTasks) {
+            std::lock_guard<std::mutex> lock(strandMutex);
+            finalStrandCounter = strandCounter;
+            strandCv.notify_one();
+        }
+    }
+
+    void Produce(ExecutorHandle& strand)
+    {
+        for (int i = 0; i < kStrandTasksPerProducer; ++i) {
+            strand.Dispatch([this] { RunTask(); });
+        }
+    }
+};
+
+static bool CheckStrand(ExecutorHandle& strand, Engine& engine, std::future<void>& fu)
+{
+    TEST_ASSERT(strand.Type() == "strand" && strand.ThreadSafe(), "strand should report thread-safe");
+    TEST_ASSERT(!strand.IsInCurrentExecutor(), "strand IsInCurrentExecutor is false by design");
+    StrandRun run;
+    std::vector<std::thread> producers;
+    for (int p = 0; p < StrandRun::kProducerThreads; ++p) {
+        producers.emplace_back([&run, &strand] { run.Produce(strand); });
+    }
+    for (auto& producer : producers) {
+        producer.join();
+    }
+    TEST_ASSERT_OR_SHUTDOWN(WaitCv(run.strandMutex, run.strandCv, [&run] { return run.finalStrandCounter >= 0; }),
+                            "strand should execute all producer tasks", engine, fu);
+    TEST_ASSERT(!run.strandOverlap.load(std::memory_order_acquire), "strand should not run callbacks concurrently");
+    TEST_ASSERT(run.finalStrandCounter == StrandRun::kStrandTasks, "strand should serialize non-atomic increments");
+    return true;
+}
+
+static bool CheckDedicated(ExecutorHandle& dedicated, Engine& engine, std::future<void>& fu)
+{
+    TEST_ASSERT(dedicated.Type() == "dedicated" && dedicated.ThreadSafe(), "dedicated should report thread-safe");
+    TEST_ASSERT(!dedicated.SupportsTimedDispatch(), "dedicated should not support timed dispatch");
+    constexpr int kFifoTasks = 32;
+    std::vector<int> order;
+    std::mutex fifoMutex;
+    std::condition_variable fifoCv;
+    for (int i = 0; i < kFifoTasks; ++i) {
+        dedicated.Dispatch([&fifoMutex, &order, &fifoCv, i] {
+            std::lock_guard<std::mutex> lock(fifoMutex);
+            order.push_back(i);
+            if (static_cast<int>(order.size()) == kFifoTasks) {
+                fifoCv.notify_one();
+            }
+        });
+    }
+    TEST_ASSERT_OR_SHUTDOWN(
+        WaitCv(fifoMutex, fifoCv, [&order] { return static_cast<int>(order.size()) == kFifoTasks; }),
+        "dedicated should execute FIFO tasks", engine, fu);
+    for (int i = 0; i < kFifoTasks; ++i) {
+        TEST_ASSERT(order[static_cast<size_t>(i)] == i, "dedicated task order should be FIFO");
+    }
+    return true;
+}
+
+static bool CheckParallel(ExecutorHandle& parallel, Engine& engine, std::future<void>& fu)
+{
+    TEST_ASSERT(parallel.Type() == "parallel" && !parallel.ThreadSafe(),
+                "parallel thread_num=4 should not be thread-safe");
+    TEST_ASSERT(!parallel.SupportsTimedDispatch(), "parallel should not support timed dispatch");
+    constexpr int kParallelTasks = 128;
+    std::atomic<int> parallelCounter{0};
+    std::mutex parallelMutex;
+    std::condition_variable parallelCv;
+    for (int i = 0; i < kParallelTasks; ++i) {
+        parallel.Dispatch([&parallelCounter, &parallelMutex, &parallelCv] {
+            if (parallelCounter.fetch_add(1, std::memory_order_relaxed) + 1 == kParallelTasks) {
+                std::lock_guard<std::mutex> lock(parallelMutex);
+                parallelCv.notify_one();
+            }
+        });
+    }
+    TEST_ASSERT_OR_SHUTDOWN(
+        WaitCv(parallelMutex, parallelCv,
+               [&parallelCounter] { return parallelCounter.load(std::memory_order_relaxed) == kParallelTasks; }),
+        "parallel should execute all dispatched tasks", engine, fu);
+    return true;
+}
+
+static bool CheckTimer(ExecutorHandle& timer, Engine& engine, std::future<void>& fu)
+{
+    TEST_ASSERT(timer.Type() == "timer" && timer.ThreadSafe(), "standalone timer should report thread-safe");
+    TEST_ASSERT(timer.SupportsTimedDispatch(), "timer should support timed dispatch");
+    const auto now1 = timer.Now();
+    TEST_ASSERT(WaitUntil([&timer, &now1] { return timer.Now() >= now1; }, 20ms), "timer Now should be monotonic");
+    const auto base = timer.Now();
+    std::vector<int> timerOrder;
+    std::mutex timerMutex;
+    std::condition_variable timerCv;
+    auto recordTimer = [&timerMutex, &timerOrder, &timerCv](int token) {
+        std::lock_guard<std::mutex> lock(timerMutex);
+        timerOrder.push_back(token);
+        if (timerOrder.size() == 3U) {
+            timerCv.notify_one();
+        }
+    };
+    timer.DispatchAfter(2ms, [&recordTimer, token = 1] { recordTimer(token); });
+    timer.DispatchAt(base + 8ms, [&recordTimer, token = 2] { recordTimer(token); });
+    timer.DispatchAfter(12ms, [&recordTimer, token = 3] { recordTimer(token); });
+    TEST_ASSERT_OR_SHUTDOWN(WaitCv(timerMutex, timerCv, [&timerOrder] { return timerOrder.size() == 3U; }),
+                            "timer DispatchAfter/DispatchAt tasks should fire", engine, fu);
+    TEST_ASSERT(timerOrder[0] <= timerOrder[1] && timerOrder[1] <= timerOrder[2],
+                "timer callbacks should fire in non-decreasing expected order");
+    TEST_ASSERT(timer.Now() >= now1, "timer Now should remain monotonic after callbacks");
+    return true;
+}
+
 static bool TestPositiveExecutors()
 {
     TestCase("positive executor conformance");
@@ -234,143 +401,11 @@ static bool TestPositiveExecutors()
 
         TEST_ASSERT(tp1 && tp4 && strand && dedicated && parallel && timer,
                     "all configured executors should be reachable");
-
-        TEST_ASSERT(tp1.Type() == "thread_pool" && tp1.ThreadSafe(), "thread_pool thread_num=1 should be thread-safe");
-        TEST_ASSERT(tp1.SupportsTimedDispatch(), "thread_pool should support timed dispatch");
-        TEST_ASSERT(!tp4.ThreadSafe(), "thread_pool thread_num=4 should not be thread-safe");
-
-        constexpr int kThreadPoolTasks = 64;
-        std::atomic<int> tpCounter{0};
-        std::mutex tpMutex;
-        std::condition_variable tpCv;
-        for (int i = 0; i < kThreadPoolTasks; ++i) {
-            tp1.Dispatch([&tpCounter, &tpMutex, &tpCv] {
-                if (tpCounter.fetch_add(1, std::memory_order_relaxed) + 1 == kThreadPoolTasks) {
-                    std::lock_guard<std::mutex> lock(tpMutex);
-                    tpCv.notify_one();
-                }
-            });
+        if (!CheckThreadPool(tp1, tp4, engine, fu) || !CheckStrand(strand, engine, fu) ||
+            !CheckDedicated(dedicated, engine, fu) || !CheckParallel(parallel, engine, fu) ||
+            !CheckTimer(timer, engine, fu)) {
+            return false;
         }
-        TEST_ASSERT_OR_SHUTDOWN(
-            WaitCv(tpMutex, tpCv,
-                   [&tpCounter] { return tpCounter.load(std::memory_order_relaxed) == kThreadPoolTasks; }),
-            "thread_pool should execute all dispatched tasks", engine, fu);
-
-        std::atomic<bool> tpTimerFired{false};
-        tp1.DispatchAfter(10ms, [&tpTimerFired] { tpTimerFired.store(true, std::memory_order_release); });
-        TEST_ASSERT_OR_SHUTDOWN(WaitUntil([&tpTimerFired] { return tpTimerFired.load(std::memory_order_acquire); }, 1s),
-                                "thread_pool DispatchAfter should fire", engine, fu);
-
-        TEST_ASSERT(strand.Type() == "strand" && strand.ThreadSafe(), "strand should report thread-safe");
-        TEST_ASSERT(!strand.IsInCurrentExecutor(), "strand IsInCurrentExecutor is false by design");
-        constexpr int kProducerThreads = 4;
-        constexpr int kStrandTasksPerProducer = 64;
-        constexpr int kStrandTasks = kProducerThreads * kStrandTasksPerProducer;
-        int strandCounter = 0;
-        int finalStrandCounter = -1;
-        std::atomic<int> strandDone{0};
-        std::atomic<int> activeStrandTasks{0};
-        std::atomic<bool> strandOverlap{false};
-        std::mutex strandMutex;
-        std::condition_variable strandCv;
-        std::vector<std::thread> producers;
-        for (int p = 0; p < kProducerThreads; ++p) {
-            producers.emplace_back([&strand, &activeStrandTasks, &strandOverlap, &strandCounter, &strandDone,
-                                    &strandMutex, &finalStrandCounter, &strandCv] {
-                for (int i = 0; i < kStrandTasksPerProducer; ++i) {
-                    strand.Dispatch([&activeStrandTasks, &strandOverlap, &strandCounter, &strandDone, &strandMutex,
-                                     &finalStrandCounter, &strandCv] {
-                        if (activeStrandTasks.fetch_add(1, std::memory_order_acq_rel) != 0) {
-                            strandOverlap.store(true, std::memory_order_release);
-                        }
-                        const int next = strandCounter + 1;
-                        strandCounter = next;
-                        if (activeStrandTasks.fetch_sub(1, std::memory_order_acq_rel) != 1) {
-                            strandOverlap.store(true, std::memory_order_release);
-                        }
-                        if (strandDone.fetch_add(1, std::memory_order_acq_rel) + 1 == kStrandTasks) {
-                            std::lock_guard<std::mutex> lock(strandMutex);
-                            finalStrandCounter = strandCounter;
-                            strandCv.notify_one();
-                        }
-                    });
-                }
-            });
-        }
-        for (auto& producer : producers) {
-            producer.join();
-        }
-        TEST_ASSERT_OR_SHUTDOWN(
-            WaitCv(strandMutex, strandCv, [&finalStrandCounter] { return finalStrandCounter >= 0; }),
-            "strand should execute all producer tasks", engine, fu);
-        TEST_ASSERT(!strandOverlap.load(std::memory_order_acquire), "strand should not run callbacks concurrently");
-        TEST_ASSERT(finalStrandCounter == kStrandTasks, "strand should serialize non-atomic increments");
-
-        TEST_ASSERT(dedicated.Type() == "dedicated" && dedicated.ThreadSafe(), "dedicated should report thread-safe");
-        TEST_ASSERT(!dedicated.SupportsTimedDispatch(), "dedicated should not support timed dispatch");
-        constexpr int kFifoTasks = 32;
-        std::vector<int> order;
-        std::mutex fifoMutex;
-        std::condition_variable fifoCv;
-        for (int i = 0; i < kFifoTasks; ++i) {
-            dedicated.Dispatch([&fifoMutex, &order, &fifoCv, i] {
-                std::lock_guard<std::mutex> lock(fifoMutex);
-                order.push_back(i);
-                if (static_cast<int>(order.size()) == kFifoTasks) {
-                    fifoCv.notify_one();
-                }
-            });
-        }
-        TEST_ASSERT_OR_SHUTDOWN(
-            WaitCv(fifoMutex, fifoCv, [&order] { return static_cast<int>(order.size()) == kFifoTasks; }),
-            "dedicated should execute FIFO tasks", engine, fu);
-        for (int i = 0; i < kFifoTasks; ++i) {
-            TEST_ASSERT(order[static_cast<size_t>(i)] == i, "dedicated task order should be FIFO");
-        }
-
-        TEST_ASSERT(parallel.Type() == "parallel" && !parallel.ThreadSafe(),
-                    "parallel thread_num=4 should not be thread-safe");
-        TEST_ASSERT(!parallel.SupportsTimedDispatch(), "parallel should not support timed dispatch");
-        constexpr int kParallelTasks = 128;
-        std::atomic<int> parallelCounter{0};
-        std::mutex parallelMutex;
-        std::condition_variable parallelCv;
-        for (int i = 0; i < kParallelTasks; ++i) {
-            parallel.Dispatch([&parallelCounter, &parallelMutex, &parallelCv] {
-                if (parallelCounter.fetch_add(1, std::memory_order_relaxed) + 1 == kParallelTasks) {
-                    std::lock_guard<std::mutex> lock(parallelMutex);
-                    parallelCv.notify_one();
-                }
-            });
-        }
-        TEST_ASSERT_OR_SHUTDOWN(
-            WaitCv(parallelMutex, parallelCv,
-                   [&parallelCounter] { return parallelCounter.load(std::memory_order_relaxed) == kParallelTasks; }),
-            "parallel should execute all dispatched tasks", engine, fu);
-
-        TEST_ASSERT(timer.Type() == "timer" && timer.ThreadSafe(), "standalone timer should report thread-safe");
-        TEST_ASSERT(timer.SupportsTimedDispatch(), "timer should support timed dispatch");
-        const auto now1 = timer.Now();
-        TEST_ASSERT(WaitUntil([&timer, &now1] { return timer.Now() >= now1; }, 20ms), "timer Now should be monotonic");
-        const auto base = timer.Now();
-        std::vector<int> timerOrder;
-        std::mutex timerMutex;
-        std::condition_variable timerCv;
-        auto recordTimer = [&timerMutex, &timerOrder, &timerCv](int token) {
-            std::lock_guard<std::mutex> lock(timerMutex);
-            timerOrder.push_back(token);
-            if (timerOrder.size() == 3U) {
-                timerCv.notify_one();
-            }
-        };
-        timer.DispatchAfter(2ms, [&recordTimer, token = 1] { recordTimer(token); });
-        timer.DispatchAt(base + 8ms, [&recordTimer, token = 2] { recordTimer(token); });
-        timer.DispatchAfter(12ms, [&recordTimer, token = 3] { recordTimer(token); });
-        TEST_ASSERT_OR_SHUTDOWN(WaitCv(timerMutex, timerCv, [&timerOrder] { return timerOrder.size() == 3U; }),
-                                "timer DispatchAfter/DispatchAt tasks should fire", engine, fu);
-        TEST_ASSERT(timerOrder[0] <= timerOrder[1] && timerOrder[1] <= timerOrder[2],
-                    "timer callbacks should fire in non-decreasing expected order");
-        TEST_ASSERT(timer.Now() >= now1, "timer Now should remain monotonic after callbacks");
 
         engine.Shutdown();
         fu.wait();
@@ -384,15 +419,62 @@ static bool TestPositiveExecutors()
     }
 }
 
-static bool TestTimeManipulatorExecutor()
+static bool CheckTimeManipulatorDispatch(ExecutorHandle& timeManip, ExecutorHandle& boundPool, Engine& engine,
+                                         std::future<void>& fu)
 {
-    TestCase("time_manipulator extension executor conformance");
+    std::atomic<bool> dispatchFired{false};
+    std::atomic<bool> ranOnBoundPool{false};
+    std::mutex dispatchMutex;
+    std::condition_variable dispatchCv;
+    timeManip.Dispatch([&ranOnBoundPool, &boundPool, &dispatchFired, &dispatchMutex, &dispatchCv] {
+        ranOnBoundPool.store(boundPool.IsInCurrentExecutor(), std::memory_order_release);
+        dispatchFired.store(true, std::memory_order_release);
+        std::lock_guard<std::mutex> lock(dispatchMutex);
+        dispatchCv.notify_one();
+    });
+    TEST_ASSERT_OR_SHUTDOWN(
+        WaitCv(dispatchMutex, dispatchCv, [&dispatchFired] { return dispatchFired.load(std::memory_order_acquire); }),
+        "time_manipulator Dispatch should delegate to bound executor", engine, fu);
+    TEST_ASSERT(ranOnBoundPool.load(std::memory_order_acquire),
+                "time_manipulator callback should run on bound executor");
+    return true;
+}
 
-    const std::string extensionPath = FirstExistingFile({
+static bool CheckTimeManipulatorTimer(ExecutorHandle& timeManip, Engine& engine, std::future<void>& fu)
+{
+    const auto now1 = timeManip.Now();
+    std::this_thread::sleep_for(15ms);
+    const auto now2 = timeManip.Now();
+    TEST_ASSERT(now2 > now1, "time_manipulator Now should advance");
+
+    std::atomic<bool> timerFired{false};
+    std::mutex timerMutex;
+    std::condition_variable timerCv;
+    timeManip.DispatchAfter(16ms, [&timerFired, &timerMutex, &timerCv] {
+        timerFired.store(true, std::memory_order_release);
+        std::lock_guard<std::mutex> lock(timerMutex);
+        timerCv.notify_one();
+    });
+    TEST_ASSERT_OR_SHUTDOWN(
+        WaitCv(timerMutex, timerCv, [&timerFired] { return timerFired.load(std::memory_order_acquire); }),
+        "time_manipulator DispatchAfter should fire", engine, fu);
+    return true;
+}
+
+static std::string TimeManipulatorExtensionPath()
+{
+    return FirstExistingFile({
         "./libibmw_time_manipulator.so",
         "./lib/libibmw_time_manipulator.so",
         "./build/libibmw_time_manipulator.so",
     });
+}
+
+static bool TestTimeManipulatorExecutor()
+{
+    TestCase("time_manipulator extension executor conformance");
+
+    const std::string extensionPath = TimeManipulatorExtensionPath();
     if (extensionPath.empty()) {
         std::cout << "  SKIP: libibmw_time_manipulator.so not available" << std::endl;
         return true;
@@ -413,39 +495,10 @@ static bool TestTimeManipulatorExecutor()
         TEST_ASSERT(timeManip.Type() == "time_manipulator", "executor type should be time_manipulator");
         TEST_ASSERT(timeManip.ThreadSafe(), "time_manipulator should mirror bound executor ThreadSafe");
         TEST_ASSERT(timeManip.SupportsTimedDispatch(), "time_manipulator should support timed dispatch");
-
-        std::atomic<bool> dispatchFired{false};
-        std::atomic<bool> ranOnBoundPool{false};
-        std::mutex dispatchMutex;
-        std::condition_variable dispatchCv;
-        timeManip.Dispatch([&ranOnBoundPool, &boundPool, &dispatchFired, &dispatchMutex, &dispatchCv] {
-            ranOnBoundPool.store(boundPool.IsInCurrentExecutor(), std::memory_order_release);
-            dispatchFired.store(true, std::memory_order_release);
-            std::lock_guard<std::mutex> lock(dispatchMutex);
-            dispatchCv.notify_one();
-        });
-        TEST_ASSERT_OR_SHUTDOWN(WaitCv(dispatchMutex, dispatchCv,
-                                       [&dispatchFired] { return dispatchFired.load(std::memory_order_acquire); }),
-                                "time_manipulator Dispatch should delegate to bound executor", engine, fu);
-        TEST_ASSERT(ranOnBoundPool.load(std::memory_order_acquire),
-                    "time_manipulator callback should run on bound executor");
-
-        const auto now1 = timeManip.Now();
-        std::this_thread::sleep_for(15ms);
-        const auto now2 = timeManip.Now();
-        TEST_ASSERT(now2 > now1, "time_manipulator Now should advance");
-
-        std::atomic<bool> timerFired{false};
-        std::mutex timerMutex;
-        std::condition_variable timerCv;
-        timeManip.DispatchAfter(16ms, [&timerFired, &timerMutex, &timerCv] {
-            timerFired.store(true, std::memory_order_release);
-            std::lock_guard<std::mutex> lock(timerMutex);
-            timerCv.notify_one();
-        });
-        TEST_ASSERT_OR_SHUTDOWN(
-            WaitCv(timerMutex, timerCv, [&timerFired] { return timerFired.load(std::memory_order_acquire); }),
-            "time_manipulator DispatchAfter should fire", engine, fu);
+        if (!CheckTimeManipulatorDispatch(timeManip, boundPool, engine, fu) ||
+            !CheckTimeManipulatorTimer(timeManip, engine, fu)) {
+            return false;
+        }
 
         engine.Shutdown();
         fu.wait();
@@ -512,34 +565,38 @@ static std::string TimeManipulatorFailureConfig(const std::string& extensionPath
     return out.str();
 }
 
-static bool TestNegativeCases()
-{
-    bool ok = true;
-    ok &= ExpectInitializeFailure("duplicate_executor_name", R"(  scheduling:
+struct NegativeCase {
+    const char* name;
+    const char* schedulingYaml;
+};
+
+// Scheduling sections Initialize() must reject, in the order they are run.
+static const NegativeCase kSchedulingNegativeCases[] = {
+    {"duplicate_executor_name", R"(  scheduling:
     executors:
       - name: dup
         type: thread_pool
       - name: dup
         type: dedicated
-)");
-    ok &= ExpectInitializeFailure("unknown_executor_type", R"(  scheduling:
+)"},
+    {"unknown_executor_type", R"(  scheduling:
     executors:
       - name: missing
         type: does_not_exist
-)");
-    ok &= ExpectInitializeFailure("strand_missing_bind", R"(  scheduling:
+)"},
+    {"strand_missing_bind", R"(  scheduling:
     executors:
       - name: strand_bad
         type: strand
-)");
-    ok &= ExpectInitializeFailure("strand_bind_missing", R"(  scheduling:
+)"},
+    {"strand_bind_missing", R"(  scheduling:
     executors:
       - name: strand_bad
         type: strand
         options:
           bind_thread_pool_executor_name: no_such_pool
-)");
-    ok &= ExpectInitializeFailure("strand_bind_not_thread_pool", R"(  scheduling:
+)"},
+    {"strand_bind_not_thread_pool", R"(  scheduling:
     executors:
       - name: dedicated_target
         type: dedicated
@@ -547,34 +604,38 @@ static bool TestNegativeCases()
         type: strand
         options:
           bind_thread_pool_executor_name: dedicated_target
-)");
-    ok &= ExpectInitializeFailure("parallel_thread_num_zero", R"(  scheduling:
+)"},
+    {"parallel_thread_num_zero", R"(  scheduling:
     executors:
       - name: parallel_bad
         type: parallel
         options:
           thread_num: 0
-)");
-    ok &= ExpectInitializeFailure("thread_pool_thread_num_zero", R"(  scheduling:
+)"},
+    {"thread_pool_thread_num_zero", R"(  scheduling:
     executors:
       - name: pool_bad
         type: thread_pool
         options:
           thread_num: 0
-)");
-    ok &= ExpectInitializeFailure("timer_bind_self", R"(  scheduling:
+)"},
+    {"timer_bind_self", R"(  scheduling:
     executors:
       - name: timer_bad
         type: timer
         options:
           bind_executor: timer_bad
-)");
+)"},
+};
 
-    const std::string extensionPath = FirstExistingFile({
-        "./libibmw_time_manipulator.so",
-        "./lib/libibmw_time_manipulator.so",
-        "./build/libibmw_time_manipulator.so",
-    });
+static bool TestNegativeCases()
+{
+    bool ok = true;
+    for (const auto& negativeCase : kSchedulingNegativeCases) {
+        ok &= ExpectInitializeFailure(negativeCase.name, negativeCase.schedulingYaml);
+    }
+
+    const std::string extensionPath = TimeManipulatorExtensionPath();
     if (!extensionPath.empty()) {
         ok &= ExpectFullConfigInitializeFailure(
             "time_manipulator_missing_bind", TimeManipulatorFailureConfig(extensionPath, R"(      - name: time_manip_bad

@@ -27,6 +27,22 @@ namespace {
 constexpr std::chrono::milliseconds LOOP_PERIOD{1000};
 // Written after every CPU id of the affinity list; cut off after the last one.
 constexpr std::string_view CPU_LIST_SEPARATOR = ", ";
+
+#ifdef __linux__
+// CPU ids set in the affinity mask, separated by CPU_LIST_SEPARATOR.
+std::string CpuListString(const cpu_set_t& cpuset)
+{
+    uint32_t cpuSize = std::thread::hardware_concurrency();
+    std::string cpusetStr;
+    for (int ii = 0; ii < cpuSize; ii++) {
+        if (CPU_ISSET(ii, &cpuset)) {
+            cpusetStr += std::to_string(ii);
+            cpusetStr += CPU_LIST_SEPARATOR;
+        }
+    }
+    return cpusetStr.substr(0, cpusetStr.size() - CPU_LIST_SEPARATOR.size());
+}
+#endif
 } // namespace
 
 bool RealTimeModule::Setup(ibmw::Runtime core)
@@ -85,15 +101,7 @@ co::Task<void> RealTimeModule::WorkLoop(ibmw::executor::ExecutorHandle executor)
             auto pthreadGetaffinityNpRet = pthread_getaffinity_np(pthread_self(), sizeof(cpu_set_t), &curCpuset);
             MW_REQUIRE(pthreadGetaffinityNpRet == 0, "Call 'pthread_getaffinity_np' get error: {}",
                        pthreadGetaffinityNpRet);
-            uint32_t cpuSize = std::thread::hardware_concurrency();
-            std::string curCpusetStr;
-            for (int ii = 0; ii < cpuSize; ii++) {
-                if (CPU_ISSET(ii, &curCpuset)) {
-                    curCpusetStr += std::to_string(ii);
-                    curCpusetStr += CPU_LIST_SEPARATOR;
-                }
-            }
-            curCpusetStr = curCpusetStr.substr(0, curCpusetStr.size() - CPU_LIST_SEPARATOR.size());
+            std::string curCpusetStr = CpuListString(curCpuset);
             unsigned int currentCpu = 0;
             unsigned int currentNode = 0;
             int getcpuRet = getcpu(&currentCpu, &currentNode);
