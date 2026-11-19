@@ -1174,6 +1174,43 @@ TEST(CrashHandlerTest, NoModuleTableFullMarkerBelowCap)
     EXPECT_EQ(r.out.find("module table full"), std::string::npos) << r.out;
 }
 
+// Child of CH-46: writes CrashTestLateNullWrite's offset in the late library
+// to g_callback_fd, then crashes in it while another thread keeps refreshing
+// the module table.
+void CrashWhileRefreshing()
+{
+    auto* fn = reinterpret_cast<void (*)()>(LateSymbol("CrashTestLateNullWrite"));
+    // The function's offset in the library, for the parent to compare.
+    // Only the child loads the library: the other late-library tests
+    // (also under --gtest_repeat) need it absent from the parent.
+    Dl_info info{};
+    if (dladdr(reinterpret_cast<void*>(fn), &info) == 0) {
+        _exit(113);
+    }
+    constexpr int hexBase = 16;
+    char line[64];
+    const auto offset = static_cast<unsigned long>(reinterpret_cast<uintptr_t>(info.dli_saddr) -
+                                                   reinterpret_cast<uintptr_t>(info.dli_fbase));
+    char* end = std::to_chars(line, line + sizeof(line) - 1, offset, hexBase).ptr;
+    *end++ = '\n';
+    const auto n = static_cast<ssize_t>(end - line);
+    if (write(g_callback_fd, line, static_cast<size_t>(n)) != n) {
+        _exit(114);
+    }
+    RefreshModules();
+    std::atomic<bool> started{false};
+    std::thread([&started] {
+        started.store(true);
+        for (;;) {
+            RefreshModules();
+        }
+    }).detach();
+    while (!started.load()) {
+        usleep(100);
+    }
+    CallLateNullWrite(fn);
+}
+
 // CH-46: a RefreshModules() running on another thread while a report is
 // written. The table being rewritten must never give a wrong module name or
 // offset: the pc line names the late library or, when a refresh overlapped
@@ -1184,41 +1221,8 @@ TEST(CrashHandlerTest, ConcurrentRefreshNeverNamesWrongModule)
     int named = 0;
     int bare = 0;
     for (int run = 0; run < kRuns; ++run) {
-        ChildResult r = RunInChild(
-            Options{},
-            [] {
-                auto* fn = reinterpret_cast<void (*)()>(LateSymbol("CrashTestLateNullWrite"));
-                // The function's offset in the library, for the parent to compare.
-                // Only the child loads the library: the other late-library tests
-                // (also under --gtest_repeat) need it absent from the parent.
-                Dl_info info{};
-                if (dladdr(reinterpret_cast<void*>(fn), &info) == 0) {
-                    _exit(113);
-                }
-                constexpr int hexBase = 16;
-                char line[64];
-                const auto offset = static_cast<unsigned long>(reinterpret_cast<uintptr_t>(info.dli_saddr) -
-                                                               reinterpret_cast<uintptr_t>(info.dli_fbase));
-                char* end = std::to_chars(line, line + sizeof(line) - 1, offset, hexBase).ptr;
-                *end++ = '\n';
-                const auto n = static_cast<ssize_t>(end - line);
-                if (write(g_callback_fd, line, static_cast<size_t>(n)) != n) {
-                    _exit(114);
-                }
-                RefreshModules();
-                std::atomic<bool> started{false};
-                std::thread([&started] {
-                    started.store(true);
-                    for (;;) {
-                        RefreshModules();
-                    }
-                }).detach();
-                while (!started.load()) {
-                    usleep(100);
-                }
-                CallLateNullWrite(fn);
-            },
-            15); // killAfterSec = 15
+        ChildResult r = RunInChild(Options{}, [] { CrashWhileRefreshing(); },
+                                   15); // killAfterSec = 15
         ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
         EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
         const uintptr_t fnOffset = std::strtoull(r.extra.c_str(), nullptr, 16);

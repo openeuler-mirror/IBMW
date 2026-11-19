@@ -984,6 +984,17 @@ void RunCallback(int signo, const siginfo_t* info, void* pc, void* caller, long 
     g_cfg.report_callback(g_report, w.Len(), g_cfg.report_user_data);
 }
 
+// Unblocks the synchronous signals on the calling thread; async-signal-safe.
+void UnblockSyncSignals()
+{
+    sigset_t syncSignals;
+    sigemptyset(&syncSignals);
+    for (int syncSig : {SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL, SIGTRAP}) {
+        sigaddset(&syncSignals, syncSig);
+    }
+    pthread_sigmask(SIG_UNBLOCK, &syncSignals, nullptr);
+}
+
 void HandleSignal(int signo, siginfo_t* info, void* rawCtx)
 {
     // A fault inside the handler must re-enter it (see below). Install() keeps
@@ -993,14 +1004,7 @@ void HandleSignal(int signo, siginfo_t* info, void* rawCtx)
     // second signal. SIGABRT counts as synchronous here: musl's abort() does not
     // unblock it, it resets the handler and ends the process with SIGABRT.
     // pthread_sigmask is async-signal-safe.
-    {
-        sigset_t syncSignals;
-        sigemptyset(&syncSignals);
-        for (int syncSig : {SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL, SIGTRAP}) {
-            sigaddset(&syncSignals, syncSig);
-        }
-        pthread_sigmask(SIG_UNBLOCK, &syncSignals, nullptr);
-    }
+    UnblockSyncSignals();
     const long tid = CurrentTid();
     long expected = 0;
     if (!g_handling_tid.compare_exchange_strong(expected, tid)) {
@@ -1189,6 +1193,38 @@ void UninstallLocked() noexcept
     g_installed.store(false);
 }
 
+// Whether a handler for `sig` is already installed (and its old action saved).
+bool IsSaved(int sig)
+{
+    bool duplicate = false;
+    for (size_t i = 0; i < g_saved_count; ++i) {
+        duplicate = duplicate || g_saved[i].signo == sig;
+    }
+    return duplicate;
+}
+
+// The action that routes `sig` to HandleSignal.
+struct sigaction HandlerAction(int sig)
+{
+    struct sigaction action {};
+    // No SA_RESETHAND: a second thread faulting while the first one reports
+    // must reach HandleSignal (and wait) instead of the default action.
+    // Terminate() restores SIG_DFL itself.
+    action.sa_flags = static_cast<int>(SA_SIGINFO | SA_ONSTACK | SA_NODEFER);
+    // Block asynchronous signals while reporting, but never the synchronous
+    // ones: a fault raised while it is blocked (e.g. SIGFPE inside the
+    // callback) makes the kernel kill the process with that signal, losing
+    // the original one. Unblocked, it re-enters HandleSignal, which ends the
+    // process as the original signal. abort() in the callback is the same.
+    sigfillset(&action.sa_mask);
+    sigdelset(&action.sa_mask, sig);
+    for (int syncSig : {SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL, SIGTRAP}) {
+        sigdelset(&action.sa_mask, syncSig);
+    }
+    action.sa_sigaction = &HandleSignal;
+    return action;
+}
+
 } // namespace
 
 std::vector<int> DefaultSignals()
@@ -1239,33 +1275,14 @@ bool Install(const Options& options)
     bool ok = SetupAltStack(options.alt_stack_size);
 
     for (int sig : options.signals) {
-        bool duplicate = false;
-        for (size_t i = 0; i < g_saved_count; ++i) {
-            duplicate = duplicate || g_saved[i].signo == sig;
-        }
-        if (duplicate) {
+        if (IsSaved(sig)) {
             continue;
         }
         if (g_saved_count >= kMaxSignals) {
             ok = false;
             break;
         }
-        struct sigaction action {};
-        // No SA_RESETHAND: a second thread faulting while the first one reports
-        // must reach HandleSignal (and wait) instead of the default action.
-        // Terminate() restores SIG_DFL itself.
-        action.sa_flags = static_cast<int>(SA_SIGINFO | SA_ONSTACK | SA_NODEFER);
-        // Block asynchronous signals while reporting, but never the synchronous
-        // ones: a fault raised while it is blocked (e.g. SIGFPE inside the
-        // callback) makes the kernel kill the process with that signal, losing
-        // the original one. Unblocked, it re-enters HandleSignal, which ends the
-        // process as the original signal. abort() in the callback is the same.
-        sigfillset(&action.sa_mask);
-        sigdelset(&action.sa_mask, sig);
-        for (int syncSig : {SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL, SIGTRAP}) {
-            sigdelset(&action.sa_mask, syncSig);
-        }
-        action.sa_sigaction = &HandleSignal;
+        struct sigaction action = HandlerAction(sig);
 
         SavedAction saved{};
         saved.signo = sig;
