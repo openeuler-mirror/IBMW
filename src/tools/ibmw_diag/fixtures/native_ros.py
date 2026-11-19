@@ -61,7 +61,7 @@ def main():
         # Keep infrastructure topics paired so root doctor exit codes measure
         # the application QoS case, independently of idle ROS logging/events.
         infrastructure_qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT,
-                                         durability=DurabilityPolicy.VOLATILE)
+                                        durability=DurabilityPolicy.VOLATILE)
         node.create_subscription(Log, "/rosout", lambda _: None, infrastructure_qos)
         node.create_subscription(ParameterEvent, "/parameter_events", lambda _: None, infrastructure_qos)
         good = QoSProfile(depth=10, reliability=qos.reliability, deadline=qos.deadline,

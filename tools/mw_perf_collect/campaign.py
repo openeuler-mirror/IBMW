@@ -673,8 +673,10 @@ def validate_companion_object(object_path: Path,
             remaining -= len(chunk)
         raw = b"".join(chunks)
         after = os.fstat(object_fd)
-        identity = lambda item: (item.st_dev, item.st_ino, item.st_size,
-                                 item.st_mtime_ns, item.st_ctime_ns)
+
+        def identity(item):
+            return (item.st_dev, item.st_ino, item.st_size,
+                    item.st_mtime_ns, item.st_ctime_ns)
         if len(raw) > _MAX_OBJECT_SIZE:
             return _result({"CAMPAIGN_OBJECT_SIZE"}, None, None)
         if len(raw) != info.st_size or identity(info) != identity(after):
@@ -883,8 +885,10 @@ def _read_canonical_payload_object(path: Path) -> dict[str, bytes]:
         raw = b"".join(chunks)
         after = os.fstat(fd)
         linked = os.stat(path, follow_symlinks=False)
-        identity = lambda item: (item.st_dev, item.st_ino, item.st_size,
-                                 item.st_mtime_ns, item.st_ctime_ns)
+
+        def identity(item):
+            return (item.st_dev, item.st_ino, item.st_size,
+                    item.st_mtime_ns, item.st_ctime_ns)
         if len(raw) != before.st_size or identity(before) != identity(after) \
                 or identity(after) != identity(linked):
             raise ValueError("object changed while reading")
@@ -1018,7 +1022,7 @@ def validate_exact_anchor_companion(
             "capability/resolution.json",
         }
         if not required.issubset(payloads) or any(_is_final_campaign_seal(name)
-                                                   for name in payloads):
+                                                  for name in payloads):
             raise ValueError("exact anchor payload set is invalid")
         manifest = _payload_json(payloads, "manifest.json", canonical=False)
         validation = _payload_json(payloads, "validation.json", canonical=False)
@@ -1075,7 +1079,7 @@ def _specialized_companion(role: str, path: Path, descriptor: dict[str, Any],
         if descriptor.get("evidence_contract", {}).get("id") == "mw_perf.p0a_contract.v9":
             from .formal_anchor import validate_formal_exact_anchor_companion
             return validate_formal_exact_anchor_companion(path, descriptor,
-                                                         object_store=object_store)
+                                                          object_store=object_store)
         return validate_exact_anchor_companion(path, descriptor)
     if role == "fault_evidence_tamper":
         from .fault_evaluation import validate_evidence_tamper_companion
@@ -1130,7 +1134,8 @@ def _validate_formal_campaign_graph(*, campaign_id: str,
     source = dict(retained_source)
     if formal.get("evidence_contract", {}).get("id") != "mw_perf.p0a_contract.v9":
         raise ValueError("formal registration must use v9")
-    if source.get("role") != "exact_anchor" or source.get("evidence_contract", {}).get("id") != "mw_perf.p0a_contract.v8":
+    if (source.get("role") != "exact_anchor"
+            or source.get("evidence_contract", {}).get("id") != "mw_perf.p0a_contract.v8"):
         raise ValueError("retained source must be the v8 exact anchor")
     all_descriptors = [formal, source] + [dict(registrations[role]) for role in _FINAL_ROLE_ORDER[1:]]
     if any(item.get("campaign_id") != campaign_id for item in all_descriptors):
@@ -1251,7 +1256,8 @@ def finalize_formal_campaign(campaign_root: Path, *, campaign_id: str,
         {"registrations": registrations, "retained_v8_source_descriptor": retained}))
     manifest_raw = _canonical_json_bytes(manifest, newline=True)
     validation_raw = _canonical_json_bytes(validation, newline=True)
-    manifest_sha = _hash(manifest_raw); validation_sha = _hash(validation_raw)
+    manifest_sha = _hash(manifest_raw)
+    validation_sha = _hash(validation_raw)
     root_sha = _hash(_CAMPAIGN_ROOT_DOMAIN_V2 + _canonical_json_bytes({
         "campaign_id": campaign_id, "manifest_sha256": manifest_sha,
         "registration_set_sha256": registration_set, "validation_sha256": validation_sha}))
@@ -1509,7 +1515,8 @@ def _validate_formal_campaign_documents(*, manifest: dict[str, Any], manifest_ra
     retained = manifest["retained_v8_source_descriptor"]
     registration_set = _hash(_REGISTRATION_SET_DOMAIN_V2 + _canonical_json_bytes(
         {"registrations": registrations, "retained_v8_source_descriptor": retained}))
-    manifest_sha = _hash(manifest_raw); validation_sha = _hash(validation_raw)
+    manifest_sha = _hash(manifest_raw)
+    validation_sha = _hash(validation_raw)
     root_sha = _hash(_CAMPAIGN_ROOT_DOMAIN_V2 + _canonical_json_bytes({
         "campaign_id": manifest["campaign_id"], "manifest_sha256": manifest_sha,
         "registration_set_sha256": registration_set, "validation_sha256": validation_sha}))

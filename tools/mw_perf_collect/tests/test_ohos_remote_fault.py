@@ -32,7 +32,9 @@ def _tar(path, manifest, files):
     with tarfile.open(path, "w", format=tarfile.USTAR_FORMAT) as stream:
         for name, raw in [("device_capture_manifest.json", _json(manifest)), *sorted(files.items())]:
             info = tarfile.TarInfo(name)
-            info.size = len(raw); info.mode = 0o600; info.uid = info.gid = info.mtime = 0
+            info.size = len(raw)
+            info.mode = 0o600
+            info.uid = info.gid = info.mtime = 0
             info.type = tarfile.REGTYPE
             stream.addfile(info, io.BytesIO(raw))
     raw = path.read_bytes()
@@ -60,16 +62,22 @@ def _mutate_trace(files, case_id, run_id):
     exact_name = next(name for name in files if name.endswith(".ibce"))
     producer_run = "wrong-runtime-run" if case_id == "producer_identity_mismatch" else run_id
     for name in (stage_meta_name, stage_seal_name, exact_meta_name, exact_seal_name):
-        value = json.loads(files[name]); value["run_id"] = producer_run
-        if name == stage_seal_name and case_id == "stage_loss": value["dropped"] = 1
+        value = json.loads(files[name])
+        value["run_id"] = producer_run
+        if name == stage_seal_name and case_id == "stage_loss":
+            value["dropped"] = 1
         if name == exact_seal_name and case_id == "callback_loss":
-            value["dropped"] = 1; value["finalized"] = False
+            value["dropped"] = 1
+            value["finalized"] = False
         files[name] = _json(value)
-    stage = bytearray(files[stage_name]); exact = bytearray(files[exact_name])
+    stage = bytearray(files[stage_name])
+    exact = bytearray(files[exact_name])
     stage[40:72] = hashlib.sha256(files[stage_meta_name]).digest()
     exact[32:64] = hashlib.sha256(files[exact_meta_name]).digest()
-    if case_id == "stage_loss": struct.pack_into("<Q", stage, 112, 1)
-    if case_id == "callback_loss": struct.pack_into("<Q", exact, 88, 1)
+    if case_id == "stage_loss":
+        struct.pack_into("<Q", stage, 112, 1)
+    if case_id == "callback_loss":
+        struct.pack_into("<Q", exact, 88, 1)
     if case_id == "stage_status":
         stage[256 + 61] = 1
         stage[136:168] = hashlib.sha256(stage[256:]).digest()
@@ -88,9 +96,9 @@ def _fault_fixture(root, case_id, anchor_registration, anchor_raw):
     run_id, challenge, nonce = f"fault-run-{index}", f"{index}" * 64, f"{index}" * 32
 
     registration = json.loads(Path(fixture[5]).read_bytes())
-    registration.update({"registration_role": "fault_runtime_subject",
-                         "registration_id": f"fault-registration-{index}",
-                         "production_anchor": {"registration_id": anchor_registration["registration_id"],
+    registration.update({"registration_role": "fault_runtime_subject", "registration_id": f"fault-registration-{index}",
+                         "production_anchor": {
+                             "registration_id": anchor_registration["registration_id"],
                              "sha256": hashlib.sha256(anchor_raw).hexdigest(),
                              "build_identity_sha256": anchor_registration["build_identity"]["sha256"]}})
     registration["runtime_images"][0]["sha256"] = "1" * 64
@@ -103,8 +111,10 @@ def _fault_fixture(root, case_id, anchor_registration, anchor_raw):
     registration["build_identity"]["sha256"] = ohos_registration.build_identity_sha256(registration)
     registration_raw = ohos_registration.canonical_bytes(registration)
     registration_path, approval_path = root / "fault-registration.json", root / "fault-approval.json"
-    registration_path.write_bytes(registration_raw); registration_path.chmod(0o600)
-    approval_path.write_bytes(approval_raw); approval_path.chmod(0o600)
+    registration_path.write_bytes(registration_raw)
+    registration_path.chmod(0o600)
+    approval_path.write_bytes(approval_raw)
+    approval_path.chmod(0o600)
     binding = {"id": registration["registration_id"], "sha256": hashlib.sha256(registration_raw).hexdigest()}
 
     request.update({"capture_role": "fault_runtime_subject", "fault": case_id,
@@ -115,7 +125,8 @@ def _fault_fixture(root, case_id, anchor_registration, anchor_raw):
         value = json.loads(files[name])
         value.update({"request_challenge": challenge, "run_id": run_id,
                       "capture_role": "fault_runtime_subject"})
-        if name == "device_runtime_attestation.json": value["prelaunch_images"] = request["runtime_images"]
+        if name == "device_runtime_attestation.json":
+            value["prelaunch_images"] = request["runtime_images"]
         for image, declared in zip(value.get("live_images", value["completion_images"]), request["runtime_images"]):
             image["expected_sha256"] = image["observed_sha256"] = declared["sha256"]
         if "completion_images" in value:
@@ -128,16 +139,18 @@ def _fault_fixture(root, case_id, anchor_registration, anchor_raw):
     completion = json.loads(files["device_completion.json"])
     attestation = json.loads(files["device_runtime_attestation.json"])
     manifest.update({"nonce": nonce, "request_challenge": challenge, "run_id": run_id,
-        "capture_role": "fault_runtime_subject", "fault": case_id,
-        "trust_registration": binding, "runtime_images": request["runtime_images"],
-        "completion_images": attestation["completion_images"],
-        "ready_images_sha256": attestation["ready_images_sha256"],
-        "completion_images_sha256": attestation["completion_images_sha256"],
-        "device_completion_sha256": hashlib.sha256(files["device_completion.json"]).hexdigest(),
-        "device_runtime_attestation_sha256": hashlib.sha256(files["device_runtime_attestation.json"]).hexdigest(),
-        "request_sha256": hashlib.sha256(_json(request)).hexdigest()})
+                     "capture_role": "fault_runtime_subject", "fault": case_id,
+                     "trust_registration": binding, "runtime_images": request["runtime_images"],
+                     "completion_images": attestation["completion_images"],
+                     "ready_images_sha256": attestation["ready_images_sha256"],
+                     "completion_images_sha256": attestation["completion_images_sha256"],
+                     "device_completion_sha256": hashlib.sha256(files["device_completion.json"]).hexdigest(),
+                     "device_runtime_attestation_sha256": hashlib.sha256(
+                         files["device_runtime_attestation.json"]).hexdigest(),
+                     "request_sha256": hashlib.sha256(_json(request)).hexdigest()})
     manifest["source_files"], manifest["archive_tree_sha256"] = _tree(files)
-    archive = root / f"capture-{challenge}.tar"; _tar(archive, manifest, files)
+    archive = root / f"capture-{challenge}.tar"
+    _tar(archive, manifest, files)
     archive_raw = archive.read_bytes()
     result.update({"archive_path": f"/data/capture/{archive.name}", "request_challenge": challenge,
                    "archive_sha256": hashlib.sha256(archive_raw).hexdigest(),
@@ -157,7 +170,8 @@ def _materialize(fixture, destination):
 @pytest.fixture
 def matrix_fixture(tmp_path):
     production = _fixture(tmp_path / "production-source")
-    anchor = tmp_path / "anchor"; (anchor / "registration").mkdir(parents=True)
+    anchor = tmp_path / "anchor"
+    (anchor / "registration").mkdir(parents=True)
     anchor_raw = Path(production[5]).read_bytes()
     (anchor / "registration/ohos_capture_registration.json").write_bytes(anchor_raw)
     (anchor / "registration/operator_approval.json").write_bytes(Path(production[7]).read_bytes())
@@ -181,7 +195,8 @@ def matrix_fixture(tmp_path):
     }
     registry_path = tmp_path / "trusted-roots.json"
     registry_raw = ohos_registration.canonical_bytes(registry)
-    registry_path.write_bytes(registry_raw); registry_path.chmod(0o600)
+    registry_path.write_bytes(registry_raw)
+    registry_path.chmod(0o600)
     return subjects, fixtures, anchor, registry_path, hashlib.sha256(registry_raw).hexdigest()
 
 
@@ -224,48 +239,58 @@ def test_all_three_apis_and_cli_happy_path(matrix_fixture, tmp_path):
     cli_subject = tmp_path / "cli-subject"
     fixture = fixtures["stage_loss"]
     result_path, request_path = tmp_path / "result.json", tmp_path / "request.json"
-    result_path.write_bytes(fixture[3]); request_path.write_bytes(fixture[4])
+    result_path.write_bytes(fixture[3])
+    request_path.write_bytes(fixture[4])
     assert main(["materialize-ohos-remote-fault", "--archive", str(fixture[0]),
-        "--result", str(result_path), "--request", str(request_path), "--registration", str(fixture[5]),
-        "--registration-sha256", fixture[6], "--approval", str(fixture[7]),
-        "--approval-sha256", fixture[8], "--destination", str(cli_subject)]) == 0
+                 "--result", str(result_path), "--request", str(request_path), "--registration", str(fixture[5]),
+                 "--registration-sha256", fixture[6], "--approval", str(fixture[7]),
+                 "--approval-sha256", fixture[8], "--destination", str(cli_subject)]) == 0
     assert main(["evaluate-ohos-remote-fault", "--subjects", str(tmp_path / "subjects"),
-        "--destination", str(tmp_path / "cli-matrix"), "--production-anchor", str(anchor),
-        "--companion-id", "cli-faults",
-        "--trusted-roots", str(registry), "--trusted-roots-sha256", registry_sha]) == 0
+                 "--destination", str(tmp_path / "cli-matrix"), "--production-anchor", str(anchor),
+                 "--companion-id", "cli-faults",
+                 "--trusted-roots", str(registry), "--trusted-roots-sha256", registry_sha]) == 0
     assert main(["package-ohos-remote-fault", "--matrix", str(matrix_root),
-        "--object-store", str(tmp_path / "cli-objects"), "--campaign-id", "campaign-1",
-        "--trusted-roots", str(registry),
-        "--trusted-roots-sha256", registry_sha]) == 0
+                 "--object-store", str(tmp_path / "cli-objects"), "--campaign-id", "campaign-1",
+                 "--trusted-roots", str(registry),
+                 "--trusted-roots-sha256", registry_sha]) == 0
 
 
 @pytest.mark.parametrize("mutation", ["receipt", "archive_registration", "approval_role_anchor",
-                                       "offline_request", "v1_request"])
+                                      "offline_request", "v1_request"])
 def test_forgery_mix_approval_offline_and_v1_are_rejected(matrix_fixture, tmp_path, mutation):
     subjects, fixtures, anchor, _registry, _registry_sha = matrix_fixture
     subject = subjects["stage_loss"]
     if mutation == "receipt":
-        path = subject / "validation/fault_receipt.json"; value = json.loads(path.read_bytes())
-        value["subject_run_id"] = "forged"; path.write_bytes(_json(value) + b"\n")
+        path = subject / "validation/fault_receipt.json"
+        value = json.loads(path.read_bytes())
+        value["subject_run_id"] = "forged"
+        path.write_bytes(_json(value) + b"\n")
     elif mutation == "archive_registration":
         (subject / "registration/registration.json").write_bytes(
             (subjects["callback_loss"] / "registration/registration.json").read_bytes())
     elif mutation == "approval_role_anchor":
-        path = subject / "registration/approval.json"; value = json.loads(path.read_bytes())
-        value["preregistration_declaration_sha256"] = "f" * 64; path.write_bytes(_json(value) + b"\n")
+        path = subject / "registration/approval.json"
+        value = json.loads(path.read_bytes())
+        value["preregistration_declaration_sha256"] = "f" * 64
+        path.write_bytes(_json(value) + b"\n")
     elif mutation == "offline_request":
-        path = subject / "raw/request.json"; value = json.loads(path.read_bytes())
-        value["run_id"] = "offline-mutated"; path.write_bytes(_json(value) + b"\n")
+        path = subject / "raw/request.json"
+        value = json.loads(path.read_bytes())
+        value["run_id"] = "offline-mutated"
+        path.write_bytes(_json(value) + b"\n")
     else:
-        path = subject / "raw/request.json"; value = json.loads(path.read_bytes())
-        value["protocol"] = "mw_perf.ohos_remote_capture.request.v1"; path.write_bytes(_json(value) + b"\n")
+        path = subject / "raw/request.json"
+        value = json.loads(path.read_bytes())
+        value["protocol"] = "mw_perf.ohos_remote_capture.request.v1"
+        path.write_bytes(_json(value) + b"\n")
     with pytest.raises(ohos_remote_fault.OhosRemoteFaultError):
         _evaluate(matrix_fixture, tmp_path / "bad")
 
 
 def test_fault_role_cannot_be_used_as_production(matrix_fixture, tmp_path):
     subjects, _fixtures, _anchor, _registry, _registry_sha = matrix_fixture
-    fake = tmp_path / "fake-anchor"; (fake / "registration").mkdir(parents=True)
+    fake = tmp_path / "fake-anchor"
+    (fake / "registration").mkdir(parents=True)
     (fake / "registration/ohos_capture_registration.json").write_bytes(
         (subjects["stage_loss"] / "registration/registration.json").read_bytes())
     (fake / "registration/operator_approval.json").write_bytes(
@@ -297,12 +322,18 @@ def test_matrix_shape_and_zero_identity_regressions(matrix_fixture, tmp_path, ch
     subjects, _fixtures, anchor, _registry, _registry_sha = matrix_fixture
     matrix_root = tmp_path / "matrix"
     _evaluate(matrix_fixture, matrix_root)
-    path = matrix_root / "runtime_fault_matrix.json"; value = json.loads(path.read_bytes())
-    if change == "missing": value["cases"].pop()
-    elif change == "extra": value["cases"].append(copy.deepcopy(value["cases"][0]))
-    elif change == "duplicate": value["cases"][1] = copy.deepcopy(value["cases"][0])
-    elif change == "misordered": value["cases"][0], value["cases"][1] = value["cases"][1], value["cases"][0]
-    else: value["fault_build_identity_sha256"] = "0" * 64
+    path = matrix_root / "runtime_fault_matrix.json"
+    value = json.loads(path.read_bytes())
+    if change == "missing":
+        value["cases"].pop()
+    elif change == "extra":
+        value["cases"].append(copy.deepcopy(value["cases"][0]))
+    elif change == "duplicate":
+        value["cases"][1] = copy.deepcopy(value["cases"][0])
+    elif change == "misordered":
+        value["cases"][0], value["cases"][1] = value["cases"][1], value["cases"][0]
+    else:
+        value["fault_build_identity_sha256"] = "0" * 64
     path.write_bytes(_json(value) + b"\n")
     with pytest.raises(ohos_remote_fault.OhosRemoteFaultError):
         _package(matrix_fixture, matrix_root, tmp_path / "objects")
@@ -311,8 +342,11 @@ def test_matrix_shape_and_zero_identity_regressions(matrix_fixture, tmp_path, ch
 def test_destination_collision_race_is_no_replace_and_partial_write_cleans(matrix_fixture, tmp_path, monkeypatch):
     subjects, _fixtures, anchor, _registry, _registry_sha = matrix_fixture
     destination = tmp_path / "race"
+
     def collide(kind):
-        assert kind == "matrix"; destination.mkdir(); (destination / "sentinel").write_text("keep")
+        assert kind == "matrix"
+        destination.mkdir()
+        (destination / "sentinel").write_text("keep")
     monkeypatch.setattr(ohos_remote_fault, "_publication_checkpoint", collide)
     with pytest.raises(FileExistsError):
         _evaluate(matrix_fixture, destination)
@@ -321,6 +355,7 @@ def test_destination_collision_race_is_no_replace_and_partial_write_cleans(matri
 
     monkeypatch.setattr(ohos_remote_fault, "_publication_checkpoint", lambda _kind: None)
     real_write = ohos_remote_fault.os.write
+
     def fail_write(fd, data):
         if "/.partial-" in os.readlink(f"/proc/self/fd/{fd}"):
             raise OSError("partial write")
@@ -336,11 +371,13 @@ def test_archive_change_during_read_and_package_source_race(matrix_fixture, tmp_
     fixture = fixtures["stage_loss"]
     real_read = ohos_remote_fault.os.read
     changed = False
+
     def mutate_read(fd, size):
         nonlocal changed
         data = real_read(fd, size)
         if not changed and Path(os.readlink(f"/proc/self/fd/{fd}")) == fixture[0]:
-            changed = True; os.utime(fixture[0], None)
+            changed = True
+            os.utime(fixture[0], None)
         return data
     monkeypatch.setattr(ohos_remote_fault.os, "read", mutate_read)
     with pytest.raises(ohos_remote_fault.OhosRemoteFaultError, match="changed"):
@@ -348,6 +385,7 @@ def test_archive_change_during_read_and_package_source_race(matrix_fixture, tmp_
     monkeypatch.setattr(ohos_remote_fault.os, "read", real_read)
 
     original = fixture[0].read_bytes()
+
     def mutate_after_validation():
         fixture[0].write_bytes(b"changed after validation")
     monkeypatch.setattr(ohos_remote_fault, "_retention_checkpoint", mutate_after_validation)
@@ -359,6 +397,7 @@ def test_archive_change_during_read_and_package_source_race(matrix_fixture, tmp_
     matrix_root = tmp_path / "matrix"
     _evaluate(matrix_fixture, matrix_root)
     real_build = campaign.build_companion_object_from_snapshot
+
     def mutate_then_build(snapshot, store, metadata):
         path = matrix_root / "runtime_fault_matrix.json"
         path.write_bytes(path.read_bytes() + b" ")
@@ -371,9 +410,11 @@ def test_archive_change_during_read_and_package_source_race(matrix_fixture, tmp_
 
 def test_valid_trace_and_mislabeled_case_are_rejected(tmp_path):
     production = _fixture(tmp_path / "production")
-    anchor_raw = Path(production[5]).read_bytes(); anchor = json.loads(anchor_raw)
+    anchor_raw = Path(production[5]).read_bytes()
+    anchor = json.loads(anchor_raw)
     fault = list(_fault_fixture(tmp_path / "fault", "stage_loss", anchor, anchor_raw))
-    request = copy.deepcopy(fault[2]); request["fault"] = "callback_loss"
+    request = copy.deepcopy(fault[2])
+    request["fault"] = "callback_loss"
     request_raw = _json(request) + b"\n"
     with pytest.raises(ohos_remote_fault.OhosRemoteFaultError):
         ohos_remote_fault.materialize_ohos_remote_fault_subject(
@@ -401,7 +442,8 @@ def test_external_registry_root_is_required_and_full_replacement_is_rejected(mat
         item["approval_sha256"] = f"{index + 5:x}" * 64
     replacement_raw = ohos_registration.canonical_bytes(replacement)
     replacement_path = tmp_path / "replacement-roots.json"
-    replacement_path.write_bytes(replacement_raw); replacement_path.chmod(0o600)
+    replacement_path.write_bytes(replacement_raw)
+    replacement_path.chmod(0o600)
     replacement_sha = hashlib.sha256(replacement_raw).hexdigest()
     assert replacement_sha != registry_sha
     with pytest.raises(ohos_remote_fault.OhosRemoteFaultError, match="external trusted-roots"):
@@ -420,7 +462,8 @@ def test_external_registry_root_is_required_and_full_replacement_is_rejected(mat
 
 def test_fault_receipt_rejects_additional_or_mismatched_semantic_failure(tmp_path, monkeypatch):
     production = _fixture(tmp_path / "production")
-    anchor_raw = Path(production[5]).read_bytes(); anchor = json.loads(anchor_raw)
+    anchor_raw = Path(production[5]).read_bytes()
+    anchor = json.loads(anchor_raw)
     fixture = _fault_fixture(tmp_path / "fault", "stage_loss", anchor, anchor_raw)
     monkeypatch.setattr(ohos_remote_fault.ohos_capture, "validate_capture_bytes", lambda *_args: {
         "semantic_validation": False, "fault_error": "imported trace semantic validation failed",
@@ -448,7 +491,8 @@ def test_registry_schema_is_closed_and_exactly_five_ordered_cases(matrix_fixture
             lambda item: item.update(unexpected=True),
             lambda item: item["cases"].pop(),
             lambda item: item["cases"].reverse()):
-        changed = copy.deepcopy(value); mutation(changed)
+        changed = copy.deepcopy(value)
+        mutation(changed)
         assert core._schema_errors(changed, schema)
 
 

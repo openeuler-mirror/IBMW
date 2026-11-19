@@ -85,21 +85,21 @@ def runtime_fault_observation_matches(case_id: str, observation: Mapping[str, An
              observation.get("exact_dropped") == 0)
     return {
         "stage_loss": common and observation.get("stage_dropped_after", 0) > 0 and
-                      observation.get("exact_dropped") == 0 and
-                      observation.get("stage_nonzero_status_count") == 0 and
-                      observation.get("exact_nonzero_status_count") == 0 and producer_run_id_matches and exact_finalized,
+        observation.get("exact_dropped") == 0 and
+        observation.get("stage_nonzero_status_count") == 0 and
+        observation.get("exact_nonzero_status_count") == 0 and producer_run_id_matches and exact_finalized,
         "callback_loss": common and observation.get("stage_dropped_after") == 0 and
-                         observation.get("exact_dropped", 0) > 0 and
-                         observation.get("stage_nonzero_status_count") == 0 and
-                         observation.get("exact_nonzero_status_count") == 0 and producer_run_id_matches and not exact_finalized,
+        observation.get("exact_dropped", 0) > 0 and
+        observation.get("stage_nonzero_status_count") == 0 and
+        observation.get("exact_nonzero_status_count") == 0 and producer_run_id_matches and not exact_finalized,
         "producer_identity_mismatch": common and clean and
-                                      observation.get("stage_nonzero_status_count") == 0 and
-                                      observation.get("exact_nonzero_status_count") == 0 and
-                                      not producer_run_id_matches and exact_finalized,
+        observation.get("stage_nonzero_status_count") == 0 and
+        observation.get("exact_nonzero_status_count") == 0 and
+        not producer_run_id_matches and exact_finalized,
         "stage_status": common and clean and observation.get("stage_nonzero_status_count", 0) > 0 and
-                        observation.get("exact_nonzero_status_count") == 0 and producer_run_id_matches and exact_finalized,
+        observation.get("exact_nonzero_status_count") == 0 and producer_run_id_matches and exact_finalized,
         "callback_status": common and clean and observation.get("stage_nonzero_status_count") == 0 and
-                           observation.get("exact_nonzero_status_count", 0) > 0 and producer_run_id_matches and exact_finalized,
+        observation.get("exact_nonzero_status_count", 0) > 0 and producer_run_id_matches and exact_finalized,
     }[case_id]
 
 
@@ -149,7 +149,7 @@ def _validate_runtime_resolution(files: Mapping[str, bytes], run_id: str,
                                  declarations: list[dict[str, Any]]) -> None:
     """Bind registered images to the independently archived runtime proof."""
     resolution, raw = _strict_subject_json(files, "capability/resolution.json",
-                                            "runtime resolution")
+                                           "runtime resolution")
     if (resolution.get("schema") != "mw_perf.p0a.resolution.v2"
             or resolution.get("run_id") != run_id
             or resolution.get("producer") != "mw_perf_collect"
@@ -777,7 +777,8 @@ def evaluate_runtime_fault_matrix(
             os.close(fd)
 
 
-def _validate_payload_snapshot(snapshot: PayloadSnapshot, report: dict[str, Any]) -> tuple[dict[str, Any], bytes, bytes]:
+def _validate_payload_snapshot(snapshot: PayloadSnapshot, report: dict[str, Any]) -> tuple[dict[str, Any], bytes,
+                                                                                           bytes]:
     files = snapshot.files
     expected_top = {_REPORT_NAME, _MATRIX_MANIFEST, _MATRIX_EVIDENCE}
     if (not expected_top.issubset(files)
@@ -890,7 +891,7 @@ def validate_runtime_fault_companion(
                     "classification": "candidate", "metric_availability": "unsupported",
                     "valid_for_comparison": False, "failure_code": "P0A_ARTIFACT"}
                 or stored.get("production_build_identity_sha256") ==
-                   stored.get("fault_build_identity_sha256")):
+                stored.get("fault_build_identity_sha256")):
             raise ValueError("runtime matrix acceptance invariants are invalid")
     except (KeyError, OSError, tarfile.TarError, EOFError, ValueError, TypeError):
         codes.add("RUNTIME_FAULT_PAYLOAD")

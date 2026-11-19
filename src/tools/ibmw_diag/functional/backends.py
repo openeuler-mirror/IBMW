@@ -127,7 +127,8 @@ class Backend:
 
     def topic_flags(self):
         if self.name == "mqtt":
-            return ["--mqtt", "--broker", self.settings["broker_addr"], "--client-id", self.identity + "-cli", *self.credentials]
+            return ["--mqtt", "--broker", self.settings["broker_addr"], "--client-id", self.identity + "-cli",
+                    *self.credentials]
         if self.name in ("dds", "ros2", "zenoh", "iceoryx"):
             return self.flags[4:]
         raise ValueError(self.name)

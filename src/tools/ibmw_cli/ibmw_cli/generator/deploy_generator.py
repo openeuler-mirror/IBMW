@@ -12,8 +12,9 @@
 # limitations under the License.
 
 from dataclasses import dataclass
-from jinja2 import Template
 from warnings import warn as print_warnings
+
+from jinja2 import Template
 
 from ibmw_cli.generator import GeneratorBase
 

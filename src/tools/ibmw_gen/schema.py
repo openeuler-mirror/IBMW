@@ -356,6 +356,7 @@ def _normalize_module_type_alias(mod: dict) -> None:
         mod["_orig_type"] = t
         mod["type"] = new_t
 
+
 # loaned_subscriber API style — controls which user-facing pattern the
 # generated module exposes. See docs/contributing/testing.md.
 #   callback : user overrides OnMessage(const T&) virtual; framework drives
@@ -529,8 +530,8 @@ def _validate_json_types(data: dict):
 
 
 def _validate_custom_dds_field_type(field_type: str, enum_names: set,
-                                      msg_names: set, msg_name: str,
-                                      field_name: str):
+                                    msg_names: set, msg_name: str,
+                                    field_name: str):
     """Validate a single field type in custom_dds_types.
 
     Accepts: primitives, enums, other message names (nested types),
@@ -558,7 +559,7 @@ def _validate_custom_dds_field_type(field_type: str, enum_names: set,
                    f"array type must have a size")
         # Recursively validate inner type
         _validate_custom_dds_field_type(inner_type, enum_names, msg_names,
-                                         msg_name, field_name)
+                                        msg_name, field_name)
         return
     if field_type.startswith("vector<"):
         if not field_type.endswith(">"):
@@ -566,7 +567,7 @@ def _validate_custom_dds_field_type(field_type: str, enum_names: set,
                    f"malformed vector type '{field_type}' (missing '>')")
         inner_type = field_type[7:-1].strip()
         _validate_custom_dds_field_type(inner_type, enum_names, msg_names,
-                                         msg_name, field_name)
+                                        msg_name, field_name)
         return
     _error(f"custom_dds_types message '{msg_name}' field '{field_name}': "
            f"unknown type '{field_type}'. Valid types: "
@@ -710,7 +711,7 @@ def _validate_custom_dds_types(data: dict):
                 _error(f"Duplicate field name '{f['name']}' in message '{msg['name']}'")
             field_names.add(f["name"])
             _validate_custom_dds_field_type(f["type"], enum_names, msg_names,
-                                             msg["name"], f["name"])
+                                            msg["name"], f["name"])
 
     # Detect circular references among messages
     _detect_circular_message_refs(messages, msg_names)
@@ -1213,7 +1214,6 @@ def _validate_modules(data: dict):
                 mod["ros2_packages"] = [mod["ros2_package"]]
 
 
-
 def _validate_apps(data: dict):
     """Validate the apps section."""
     if "apps" not in data:
@@ -1428,7 +1428,6 @@ def _enrich(data: dict):
             for pkg in m.get("ros2_packages", []):
                 direct_shm_packages.add(pkg)
     data["_direct_shm_packages"] = sorted(direct_shm_packages)
-
 
     # App enrichment
     for app in data.get("apps", []):

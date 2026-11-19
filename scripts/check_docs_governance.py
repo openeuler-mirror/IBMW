@@ -102,7 +102,7 @@ def markdown_files(repo: Path) -> tuple[list[Path], list[str]]:
 def link_destination(raw: str) -> str:
     value = raw.strip()
     if value.startswith("<") and ">" in value:
-        return value[1 : value.index(">")]
+        return value[1: value.index(">")]
     return value.split(maxsplit=1)[0] if value else ""
 
 

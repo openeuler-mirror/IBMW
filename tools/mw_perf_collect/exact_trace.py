@@ -110,7 +110,8 @@ def validate_managed_exact(files: dict[str, bytes], schemas: dict[str, dict[str,
         raise ValueError("required exact meta, stream, and seal are missing or duplicated")
     meta = strict_json_loads(files[meta_names[0]])
     seal = strict_json_loads(files[seal_names[0]])
-    if schema_errors(meta, schemas["mw_perf.dds_exact_callback.meta.v1"]) or schema_errors(seal, schemas["mw_perf.dds_exact_callback.seal.v1"]):
+    if (schema_errors(meta, schemas["mw_perf.dds_exact_callback.meta.v1"])
+            or schema_errors(seal, schemas["mw_perf.dds_exact_callback.seal.v1"])):
         raise ValueError("invalid exact meta or seal schema")
     for record in (meta, seal):
         if any(record.get(field) != value for field, value in expected.items()):
@@ -122,7 +123,8 @@ def validate_managed_exact(files: dict[str, bytes], schemas: dict[str, dict[str,
     if any(v is not None and meta.get(k) != v for k, v in controls.items()):
         raise ValueError("exact meta collector control mismatch")
     parsed = parse_binary(files[stream_names[0]])
-    if parsed["stream_id"] != meta["stream_id"] or parsed["meta_sha256"] != hashlib.sha256(files[meta_names[0]]).hexdigest():
+    if (parsed["stream_id"] != meta["stream_id"]
+            or parsed["meta_sha256"] != hashlib.sha256(files[meta_names[0]]).hexdigest()):
         raise ValueError("exact stream/meta hash mismatch")
     producer_fields = ("producer_pid", "producer_start_time_ticks")
     if any(meta[field] != seal[field] or meta[field] != parsed[field]
@@ -130,11 +132,13 @@ def validate_managed_exact(files: dict[str, bytes], schemas: dict[str, dict[str,
         raise ValueError("exact producer identity mismatch")
     fields = ("producer_pid", "producer_start_time_ticks", "record_count", "dropped",
               "invalid_identity", "missing_registration", "unsupported_async", "unsupported_multi_handler")
-    if any(seal[k] != parsed[k] for k in fields): raise ValueError("exact seal/header mismatch")
+    if any(seal[k] != parsed[k] for k in fields):
+        raise ValueError("exact seal/header mismatch")
     if (seal.get("finalized") is not True or seal.get("sealed") is not True
             or seal.get("io_error") is not False or seal.get("pending") != 0):
         raise ValueError("exact seal is not finalized")
-    if any(parsed[k] != 0 for k in fields[3:]): raise ValueError("exact loss or unsupported counter is nonzero")
+    if any(parsed[k] != 0 for k in fields[3:]):
+        raise ValueError("exact loss or unsupported counter is nonzero")
     return {"status": "exact_correlated", "stream_id": parsed["stream_id"],
             "record_count": parsed["record_count"], "events": parsed["events"],
             "dropped": 0, "invalid_identity": 0, "missing_registration": 0,

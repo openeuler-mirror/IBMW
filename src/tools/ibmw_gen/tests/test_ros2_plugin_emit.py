@@ -51,7 +51,8 @@ def _canonical_rpc_client_markers():
     header_path = REPO_ROOT / "src/api/cpp/rpc_marker.h"
     header_text = header_path.read_text(encoding="utf-8")
     return re.findall(
-        r'inline constexpr char kRpcClient(?:RequestParameterBuild|ResponseParameterConsume|ReturnStatusHandling)\[] =\s*"([^"]+)";',
+        r'inline constexpr char kRpcClient(?:RequestParameterBuild|ResponseParameterConsume|ReturnStatusHandling)\[] '
+        r'=\s*"([^"]+)";',
         header_text,
     )
 

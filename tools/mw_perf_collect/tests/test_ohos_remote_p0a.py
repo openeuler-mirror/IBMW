@@ -112,7 +112,7 @@ def _fixture(tmp_path):
         "capture_role": "exact_anchor", "campaign_id": "campaign-1", "fault": "none",
         "workload_id": capability,
         "registration_contract": {"id": "mw_perf.p0a_contract.v8",
-            "sha256": core._RESOURCE_SHA256["contracts/p0a-evidence-contract.v8.json"]},
+                                  "sha256": core._RESOURCE_SHA256["contracts/p0a-evidence-contract.v8.json"]},
         "runtime_images": [
             {"role": "sut", "name": "candidate", "source": "exe",
              "path": "/system/bin/candidate", "sha256": "a" * 64},
@@ -137,10 +137,10 @@ def _fixture(tmp_path):
         "registration_id": "registration-1",
         "capability_id": capability, "campaign_id": "campaign-1",
         "device": {"serial": "device-1", "os_name": "OpenHarmony", "os_version": "5.0",
-            "build_id": "build-1", "abi": "arm64-v8a", "os_image_sha256": "6" * 64},
+                   "build_id": "build-1", "abi": "arm64-v8a", "os_image_sha256": "6" * 64},
         "exact_boot_id": "boot-1",
         "toolchain": {"ohos_sdk_id": "sdk-1", "ohos_sdk_sha256": "7" * 64,
-            "compiler_id": "clang-1", "compiler_sha256": "8" * 64},
+                      "compiler_id": "clang-1", "compiler_sha256": "8" * 64},
         "source": {"commit": "9" * 40, "tree_sha256": "a" * 64},
         "capture_agent": {"path": "/system/bin/mw_perf_ohos_capture_agent",
                           "sha256": "f" * 64},
@@ -163,7 +163,8 @@ def _fixture(tmp_path):
     }
     approval_raw = ohos_registration.canonical_bytes(approval)
     approval_path = tmp_path / "operator-approval.json"
-    approval_path.write_bytes(approval_raw); approval_path.chmod(0o600)
+    approval_path.write_bytes(approval_raw)
+    approval_path.chmod(0o600)
     approval_sha256 = hashlib.sha256(approval_raw).hexdigest()
     registration["approval_artifact"] = {
         "schema": ohos_registration.APPROVAL_SCHEMA, "sha256": approval_sha256}
@@ -173,7 +174,7 @@ def _fixture(tmp_path):
     registration_path.write_bytes(registration_raw)
     registration_path.chmod(0o600)
     request["trust_registration"] = {"id": registration["registration_id"],
-        "sha256": hashlib.sha256(registration_raw).hexdigest()}
+                                     "sha256": hashlib.sha256(registration_raw).hexdigest()}
     files, pid, ticks = _native_trace(
         tmp_path, request["run_id"], capability, request["path_id"],
         request["topology_generation"], topology_sha256)
@@ -238,7 +239,9 @@ def _fixture(tmp_path):
         for name, raw in [("device_capture_manifest.json", _json(manifest)),
                           *sorted(files.items())]:
             info = tarfile.TarInfo(name)
-            info.size = len(raw); info.mode = 0o600; info.uid = info.gid = info.mtime = 0
+            info.size = len(raw)
+            info.mode = 0o600
+            info.uid = info.gid = info.mtime = 0
             info.type = tarfile.REGTYPE
             stream.addfile(info, io.BytesIO(raw))
     tar_raw = archive.read_bytes()
@@ -334,14 +337,14 @@ def test_materializes_complete_candidate_from_native_trace(tmp_path):
     assert len(resolution["ready_observations"]) == 5
     quality = json.loads((destination / "validation/trace_quality.json").read_bytes())
     assert quality["support"] == {"level": "remote_candidate_run_only",
-        "formal_p0a_completion": False, "failure_code": "P0A_ARTIFACT"}
+                                  "formal_p0a_completion": False, "failure_code": "P0A_ARTIFACT"}
     envelope = json.loads((destination / "validation/remote_capture_envelope.json").read_bytes())
     assert envelope["trust_classification"] == ohos_registration.TRUST_CLASSIFICATION
     forbidden = {"size", "start_address", "end_address", "permissions", "timestamp",
                  "cpu_seconds", "rss_bytes", "pss_bytes", "threads"}
     assert not forbidden.intersection({key for observation in
-        resolution["ready_observations"] + resolution["completion_observations"]
-        for key in observation})
+                                       resolution["ready_observations"] + resolution["completion_observations"]
+                                       for key in observation})
 
 
 def stat_mode(path):
@@ -353,7 +356,8 @@ def test_cli_and_destination_collision_are_no_replace(tmp_path):
     (archive, result, request, result_raw, request_raw, registration,
      registration_sha, approval, approval_sha) = fixture
     result_path, request_path = tmp_path / "result.json", tmp_path / "request.json"
-    result_path.write_bytes(result_raw); request_path.write_bytes(request_raw)
+    result_path.write_bytes(result_raw)
+    request_path.write_bytes(request_raw)
     destination = tmp_path / "candidate"
     assert main(["materialize-ohos-p0a-candidate", "--archive", str(archive),
                  "--result", str(result_path), "--request", str(request_path),
@@ -375,7 +379,8 @@ def test_rejects_tamper_and_replay_without_output(tmp_path):
     fixture = _fixture(tmp_path / "source")
     (archive, result, request, result_raw, request_raw, registration,
      registration_sha, approval, approval_sha) = fixture
-    tampered = copy.deepcopy(result); tampered["archive_sha256"] = "0" * 64
+    tampered = copy.deepcopy(result)
+    tampered["archive_sha256"] = "0" * 64
     with pytest.raises((ohos_capture.CaptureSemanticError,
                         ohos_remote_p0a.OhosP0aMaterializationError)):
         ohos_remote_p0a.materialize_ohos_p0a_candidate(
@@ -383,7 +388,8 @@ def test_rejects_tamper_and_replay_without_output(tmp_path):
             result_raw=result_raw, request_raw=request_raw,
             registration_path=registration, registration_sha256=registration_sha,
             approval_path=approval, approval_sha256=approval_sha)
-    replay = copy.deepcopy(request); replay["campaign_id"] = "other-campaign"
+    replay = copy.deepcopy(request)
+    replay["campaign_id"] = "other-campaign"
     with pytest.raises((ohos_capture.CaptureSemanticError,
                         ohos_remote_p0a.OhosP0aMaterializationError)):
         ohos_remote_p0a.materialize_ohos_p0a_candidate(
@@ -487,7 +493,7 @@ def _any_boot_registration(registration):
     value = copy.deepcopy(registration)
     value.pop("exact_boot_id")
     value["boot_policy"] = {"mode": "any_boot",
-        "os_image_sha256": value["device"]["os_image_sha256"]}
+                            "os_image_sha256": value["device"]["os_image_sha256"]}
     return value
 
 
@@ -512,7 +518,8 @@ def test_any_boot_is_rejected_by_create_validate_and_materialize(tmp_path):
 
     raw = ohos_registration.canonical_bytes(any_boot)
     path = tmp_path / "any-boot.json"
-    path.write_bytes(raw); path.chmod(0o600)
+    path.write_bytes(raw)
+    path.chmod(0o600)
     digest = hashlib.sha256(raw).hexdigest()
     assert main(["validate-ohos-p0a-registration", "--registration", str(path),
                  "--sha256", digest, "--approval", str(fixture[7]),
@@ -557,7 +564,8 @@ def test_remote_resolution_schemas_require_five_ordered_images(tmp_path):
             reordered = copy.deepcopy(value)
             reordered[field][0], reordered[field][1] = reordered[field][1], reordered[field][0]
             assert core._schema_errors(reordered, schema), field
-            shortened = copy.deepcopy(value); shortened[field].pop()
+            shortened = copy.deepcopy(value)
+            shortened[field].pop()
             assert core._schema_errors(shortened, schema), field
 
 
@@ -574,7 +582,8 @@ def test_partial_failure_cleans_staging(tmp_path):
 def test_offline_regeneration_is_byte_identical(tmp_path):
     fixture = _fixture(tmp_path / "source")
     first, second = tmp_path / "first", tmp_path / "second"
-    _materialize(fixture, first); _materialize(fixture, second)
+    _materialize(fixture, first)
+    _materialize(fixture, second)
     for relative in ("manifest.json", "validation.json", "capability/resolution.json",
                      "normalized/identity_trace.jsonl", "capability/hook_callgraph.json",
                      "normalized/comm_events.jsonl", "normalized/latency_samples.jsonl",
@@ -810,6 +819,7 @@ def test_authority_files_are_synced_and_sync_failure_cleans_staging(
             "resolution.json", "remote_capture_envelope.json"}.issubset(synced_files)
 
     failed = tmp_path / "failed"
+
     def failing_fsync(fd):
         if (stat.S_ISREG(os.fstat(fd).st_mode)
                 and os.readlink(f"/proc/self/fd/{fd}").endswith("/manifest.json")):
@@ -833,15 +843,15 @@ def test_remote_contract_keeps_host_v8_const_and_is_not_formalizable(tmp_path):
     assert remote["contract_family"] == "ohos_remote_capture_v2"
     assert remote_raw != host_raw
     descriptor = {"campaign_id": "campaign", "role": "exact_anchor",
-        "companion_id": "remote", "object_sha256": "0" * 64,
-        "bundle_manifest_sha256": "0" * 64, "archive_tree_sha256": "0" * 64,
-        "run_id": "run", "evidence_contract": {
-            "id": "mw_perf.p0a_ohos_remote_contract.v1",
-            "sha256": hashlib.sha256(remote_raw).hexdigest()},
-        "root_manifest_sha256": "0" * 64, "evidence_manifest_sha256": "0" * 64,
-        "build_identity_sha256": "0" * 64}
+                  "companion_id": "remote", "object_sha256": "0" * 64,
+                  "bundle_manifest_sha256": "0" * 64, "archive_tree_sha256": "0" * 64,
+                  "run_id": "run", "evidence_contract": {
+                      "id": "mw_perf.p0a_ohos_remote_contract.v1",
+                      "sha256": hashlib.sha256(remote_raw).hexdigest()},
+                  "root_manifest_sha256": "0" * 64, "evidence_manifest_sha256": "0" * 64,
+                  "build_identity_sha256": "0" * 64}
     with pytest.raises(ValueError, match="v8 exact anchor"):
         formal_anchor.materialize_formal_anchor(stage1_descriptor=descriptor,
-            stage1_object_path=tmp_path / "unused", companion_descriptors={},
-            object_store=tmp_path, destination=tmp_path / "formal",
-            campaign_id="campaign", companion_id="formal")
+                                                stage1_object_path=tmp_path / "unused", companion_descriptors={},
+                                                object_store=tmp_path, destination=tmp_path / "formal",
+                                                campaign_id="campaign", companion_id="formal")

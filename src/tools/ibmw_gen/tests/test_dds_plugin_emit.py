@@ -54,7 +54,8 @@ def _canonical_rpc_client_markers():
     header_path = REPO_ROOT / "src/api/cpp/rpc_marker.h"
     header_text = header_path.read_text(encoding="utf-8")
     return re.findall(
-        r'inline constexpr char kRpcClient(?:RequestParameterBuild|ResponseParameterConsume|ReturnStatusHandling)\[] =\s*"([^"]+)";',
+        r'inline constexpr char kRpcClient(?:RequestParameterBuild|ResponseParameterConsume|ReturnStatusHandling)\[] '
+        r'=\s*"([^"]+)";',
         header_text,
     )
 
@@ -694,7 +695,6 @@ class TestDdsPluginEmit(unittest.TestCase):
         )
         self.assertIn("co_await self->client_.Add.Call(req, rsp);", inc_cc)
         self.assertIn("co_await ibmw::co::ScheduleAfter(", inc_cc)
-
 
     def test_emit_dds_rpc_client_coroutine_contract(self):
         mod = {

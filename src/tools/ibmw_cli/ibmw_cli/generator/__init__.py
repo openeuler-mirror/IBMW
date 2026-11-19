@@ -12,8 +12,9 @@
 # limitations under the License.
 
 import os
-import sys
 import platform
+import sys
+
 from jinja2 import Environment, PackageLoader
 
 

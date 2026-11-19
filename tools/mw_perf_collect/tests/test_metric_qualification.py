@@ -74,17 +74,17 @@ def _source():
     sample_hash = hashlib.sha256(sample).hexdigest()
     formal = {"formal_anchor_id": H}
     return {"manifest": {"campaign_id": "campaign"},
-        "formal_descriptor": _descriptor("mw_perf.p0a_contract.v9"),
-        "formal": formal, "source_descriptor": _descriptor("mw_perf.p0a_contract.v8"),
-        "latency": {"content_sha256": H},
-        "delivery": {"content_sha256": H, "delivery_set_sha256": H,
-                     "observed_callback_count": 1},
-        "quality": {"content_sha256": H, "sample_set_sha256": H,
-                    "delivery_set_sha256": H, "stage_record_count": 3,
-                    "exact_record_count": 1},
-        "samples": {"bytes": sample, "content_sha256": sample_hash,
-                    "record_count": 1},
-        "identity": {"source_set_sha256": H}}
+            "formal_descriptor": _descriptor("mw_perf.p0a_contract.v9"),
+            "formal": formal, "source_descriptor": _descriptor("mw_perf.p0a_contract.v8"),
+            "latency": {"content_sha256": H},
+            "delivery": {"content_sha256": H, "delivery_set_sha256": H,
+                         "observed_callback_count": 1},
+            "quality": {"content_sha256": H, "sample_set_sha256": H,
+                        "delivery_set_sha256": H, "stage_record_count": 3,
+                        "exact_record_count": 1},
+            "samples": {"bytes": sample, "content_sha256": sample_hash,
+                        "record_count": 1},
+            "identity": {"source_set_sha256": H}}
 
 
 def _install_source(monkeypatch, source=None):
@@ -102,8 +102,10 @@ def _install_source(monkeypatch, source=None):
 def _build(tmp_path, monkeypatch):
     source = _install_source(monkeypatch)
     tmp_path.mkdir(parents=True, exist_ok=True)
-    campaign = tmp_path / "campaign"; campaign.mkdir()
-    store = tmp_path / "objects"; store.mkdir()
+    campaign = tmp_path / "campaign"
+    campaign.mkdir()
+    store = tmp_path / "objects"
+    store.mkdir()
     before = {path: path.read_bytes() for path in (campaign, store) if path.is_file()}
     destination = tmp_path / "qualification"
     registry, registry_hash = _registry(tmp_path)
@@ -115,8 +117,10 @@ def _build(tmp_path, monkeypatch):
 
 
 def _rewrite_json(path, mutate):
-    path.parent.chmod(0o700); path.chmod(0o600)
-    value = json.loads(path.read_bytes()); mutate(value)
+    path.parent.chmod(0o700)
+    path.chmod(0o600)
+    value = json.loads(path.read_bytes())
+    mutate(value)
     path.write_bytes(core._canonical_json_bytes(value, newline=True))
 
 
@@ -172,7 +176,8 @@ def test_build_validate_is_atomic_content_derived_and_non_comparable(tmp_path, m
     assert result["qualification_id"] not in json.dumps(
         checked["qualification"]["source_campaign"])
     assert all(word not in text.lower() for word in ("percentile_value", "threshold_value",
-        "overhead_value", "ranking_value", "regression_value", "acceptance_passed"))
+                                                     "overhead_value", "ranking_value", "regression_value",
+                                                     "acceptance_passed"))
 
 
 @pytest.mark.parametrize(("field", "mutate"), [
@@ -204,7 +209,8 @@ def test_validator_rejects_root_samples_and_coherent_rewrite(tmp_path, monkeypat
         destination, campaign_root=campaign, object_store=store,
         **_qualification_args(registry, "0" * 64))["valid"]
     samples = destination / "latency_samples.jsonl"
-    destination.chmod(0o700); samples.chmod(0o600)
+    destination.chmod(0o700)
+    samples.chmod(0o600)
     samples.write_bytes(samples.read_bytes() + b"{}\n")
     assert not qualification.validate_metric_qualification(
         destination, campaign_root=campaign, object_store=store,
@@ -231,8 +237,10 @@ def test_validator_rejects_root_samples_and_coherent_rewrite(tmp_path, monkeypat
 
 def test_failed_build_leaves_no_destination_or_staging(tmp_path, monkeypatch):
     _install_source(monkeypatch)
-    campaign = tmp_path / "campaign"; campaign.mkdir()
-    store = tmp_path / "objects"; store.mkdir()
+    campaign = tmp_path / "campaign"
+    campaign.mkdir()
+    store = tmp_path / "objects"
+    store.mkdir()
     registry, registry_hash = _registry(tmp_path)
     monkeypatch.setattr(qualification, "validate_metric_qualification",
                         lambda *args, **kwargs: {"valid": False})
@@ -247,7 +255,8 @@ def test_failed_build_leaves_no_destination_or_staging(tmp_path, monkeypatch):
 
 def test_compare_rejects_qualification_and_install_metadata_is_complete(
         tmp_path, monkeypatch):
-    destination, _campaign, _store, _registry_path, _registry_hash, _result, _source_value = _build(tmp_path, monkeypatch)
+    destination, _campaign, _store, _registry_path, _registry_hash, _result, _source_value = _build(tmp_path,
+                                                                                                    monkeypatch)
     plan = tmp_path / "plan.json"
     plan.write_text(json.dumps({"runs": [str(destination)]}))
     output = tmp_path / "comparison"
@@ -276,8 +285,10 @@ def test_registry_loader_rejects_wrong_hash_and_identity(tmp_path):
 
 def test_post_rename_race_removes_only_owned_destination(tmp_path, monkeypatch):
     _install_source(monkeypatch)
-    campaign_root = tmp_path / "campaign"; campaign_root.mkdir()
-    store = tmp_path / "objects"; store.mkdir()
+    campaign_root = tmp_path / "campaign"
+    campaign_root.mkdir()
+    store = tmp_path / "objects"
+    store.mkdir()
     registry, registry_hash = _registry(tmp_path)
 
     def mutate(phase, path):
@@ -328,14 +339,16 @@ def test_installed_cli_builds_and_validates_synthetic_v8_v9_campaign(tmp_path):
     campaign_root, store, registry, registry_hash, campaign_id = (
         _synthetic_campaign_fixture(tmp_path))
     repository = Path(__file__).parents[3]
-    cmake_source = tmp_path / "install-project"; cmake_source.mkdir()
+    cmake_source = tmp_path / "install-project"
+    cmake_source.mkdir()
     (cmake_source / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.24)\n"
         "project(ibmw LANGUAGES NONE)\n"
         "include(GNUInstallDirs)\n"
         "set(IBMW_INSTALL ON)\n"
         f"add_subdirectory(\"{repository / 'tools/mw_perf_collect'}\" collector)\n")
-    build = tmp_path / "cmake-build"; prefix = tmp_path / "prefix"
+    build = tmp_path / "cmake-build"
+    prefix = tmp_path / "prefix"
     subprocess.run(["cmake", "-S", str(cmake_source), "-B", str(build)], check=True)
     subprocess.run(["cmake", "--install", str(build), "--prefix", str(prefix),
                     "--component", "mw_perf_collect"], check=True)
@@ -379,4 +392,4 @@ def test_installed_cli_builds_and_validates_synthetic_v8_v9_campaign(tmp_path):
         assert checked.returncode != 0
     value = json.loads((destination / "metric_qualification.json").read_bytes())
     assert value["classification"] == {"metric_availability": "supported",
-        "valid_for_metric": True, "valid_for_comparison": False}
+                                       "valid_for_metric": True, "valid_for_comparison": False}

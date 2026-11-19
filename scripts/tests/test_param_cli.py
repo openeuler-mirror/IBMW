@@ -79,7 +79,8 @@ def main():
             "logging": {"core_level": "OFF", "backends": []},
             "runtime_graph": {"enabled": False},
             "extensions": {"items": [
-                {"name": extension + "_extension", "path": str(libraries / f"libibmw_{extension}_transport.so"), "options": settings},
+                {"name": extension + "_extension", "path": str(libraries / f"libibmw_{extension}_transport.so"),
+                 "options": settings},
                 {"name": "parameter_extension", "path": str(libraries / "libibmw_parameter_service.so"),
                  "options": {"service_name": service_name}}]},
             "service": {"drivers": [{"type": backend, "options": driver_options}],
@@ -141,7 +142,8 @@ def main():
             assert missing.returncode != 0 and "PARAMETER_NOT_FOUND" in missing.stderr, missing
         unavailable = run("get", "CarModule", "speed")
         assert unavailable.returncode != 0 and not unavailable.stdout, unavailable
-        print(f"param {backend}: list/get/set, module isolation, literal strings, errors, live reads, restart and unavailable server passed")
+        print(f"param {backend}: list/get/set, module isolation, literal strings, errors, live reads, restart and "
+              "unavailable server passed")
 
 
 if __name__ == "__main__":

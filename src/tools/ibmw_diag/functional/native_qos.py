@@ -30,7 +30,8 @@ class NativeQos(FunctionalCase):
         self.launch_process([self.options.qos_peer, domain, policy, directory], directory)
         self.wait_for(lambda: len(rows(directory / "good.jsonl")) >= 5, "native compatible DDS delivery", 10)
         if not incompatible:
-            self.wait_for(lambda: len(rows(directory / "requested.jsonl")) >= 5, "native compatible requested DDS delivery", 10)
+            self.wait_for(lambda: len(rows(directory / "requested.jsonl")) >= 5,
+                          "native compatible requested DDS delivery", 10)
         result = self.command("doctor", "--dds", "--domain", domain, "--timeout", "2",
                               "--http", f"127.0.0.1:{self.server.ports['http']}", "--log-backend", "http",
                               "--service", "diag/logs", "--report", "--include-warnings",
@@ -44,13 +45,26 @@ class NativeQos(FunctionalCase):
         transmitted = {item["sequence"] for item in rows(directory / "sent.jsonl")}
         self.assertTrue({item["sequence"] for item in rows(directory / "good.jsonl")} <= transmitted)
 
-    def test_deadline(self): self.check("deadline")
-    def test_liveliness(self): self.check("liveliness")
-    def test_liveliness_lease_duration(self): self.check("liveliness_lease_duration")
-    def test_ownership(self): self.check("ownership")
-    def test_partition(self): self.check("partition")
-    def test_partition_wildcard(self): self.check("partition_wildcard", False)
-    def test_history_depth(self): self.check("depth", False)
+    def test_deadline(self):
+        self.check("deadline")
+
+    def test_liveliness(self):
+        self.check("liveliness")
+
+    def test_liveliness_lease_duration(self):
+        self.check("liveliness_lease_duration")
+
+    def test_ownership(self):
+        self.check("ownership")
+
+    def test_partition(self):
+        self.check("partition")
+
+    def test_partition_wildcard(self):
+        self.check("partition_wildcard", False)
+
+    def test_history_depth(self):
+        self.check("depth", False)
 
 
 if __name__ == "__main__":

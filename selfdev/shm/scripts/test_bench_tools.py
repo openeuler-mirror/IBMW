@@ -131,7 +131,8 @@ class MetricsCheckTest(unittest.TestCase):
         out = []
         for payload, c in rows.items():
             for k, v in c.items():
-                out.append(json.dumps({"kind": "direct_shm_loan", "topic": f"b/ctx/{payload}/0", "metric": k, "value": v}))
+                out.append(json.dumps({"kind": "direct_shm_loan", "topic": f"b/ctx/{payload}/0", "metric": k,
+                                       "value": v}))
         self.jsonl.write_text("\n".join(out) + "\n")
 
     def check(self, mode, with_file=True):

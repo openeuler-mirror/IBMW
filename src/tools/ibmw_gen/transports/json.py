@@ -26,6 +26,8 @@
 from importlib import import_module
 from typing import Any, Callable
 
+from . import TransportSpec, register
+
 _common = import_module("generators._common")
 _COPYRIGHT = str(getattr(_common, "_COPYRIGHT"))
 
@@ -37,7 +39,6 @@ def _snake(name: str) -> str:
 _marker_preserve = import_module("generators.marker_preserve")
 extract_marker_regions = getattr(_marker_preserve, "extract_marker_regions")
 preserve_marker_regions = getattr(_marker_preserve, "preserve_marker_regions")
-from . import TransportSpec, register
 
 
 _JSON_RPC_SERVER_MARKERS = ["IBMW_RPC_SERVER_HANDLER_BODY"]
@@ -283,7 +284,6 @@ void {name}::PublishLoop()
 """
 
 
-
 # ── JSON Subscriber ──────────────────────────────────────────────────────────
 
 def _gen_json_subscriber_header(mod: dict[str, Any], ns: str) -> str:
@@ -389,7 +389,6 @@ void {name}::Stop()
 
 }} // namespace {ns}
 """
-
 
 
 # ── JSON RPC Server ──────────────────────────────────────────────────────────
@@ -554,7 +553,6 @@ namespace {ns} {{
 
 def emit_rpc_server_typesupport(mod: dict[str, Any], ns: str) -> dict[str, str]:
     return _gen_json_rpc_server_markerized_typesupport(mod, ns)
-
 
 
 # ── JSON RPC Client ──────────────────────────────────────────────────────────

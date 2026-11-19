@@ -13,7 +13,13 @@
 # limitations under the License.
 
 """Run the four-process ROS2 or DDS topology locally with bounded cleanup."""
-import argparse, json, os, pathlib, signal, subprocess, time
+import argparse
+import json
+import os
+import pathlib
+import signal
+import subprocess
+import time
 
 
 def ticks(pid):

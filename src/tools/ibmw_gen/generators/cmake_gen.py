@@ -67,7 +67,8 @@ def _emit_experimental_fibonacci_action(lines: list[str], action: dict[str, Any]
     lines.append("ibmw_find_target_package(action_msgs QUIET FEATURE ibmw-gen-experimental-action-fibonacci)")
     lines.append("ibmw_find_target_package(builtin_interfaces QUIET FEATURE ibmw-gen-experimental-action-fibonacci)")
     lines.append("ibmw_find_target_package(example_interfaces QUIET FEATURE ibmw-gen-experimental-action-fibonacci)")
-    lines.append("ibmw_find_target_package(unique_identifier_msgs QUIET FEATURE ibmw-gen-experimental-action-fibonacci)")
+    lines.append("ibmw_find_target_package(unique_identifier_msgs QUIET FEATURE "
+                 "ibmw-gen-experimental-action-fibonacci)")
     lines.append("")
     lines.append("set(IBMW_GEN_ACTION_FIBONACCI_DDS_ROS2_HEADERS")
     lines.append("  action_msgs::action_msgs__rosidl_generator_cpp")
@@ -77,7 +78,8 @@ def _emit_experimental_fibonacci_action(lines: list[str], action: dict[str, Any]
     lines.append("set(IBMW_GEN_ACTION_FIBONACCI_DDS_ROS2_LIBS)")
     lines.append("if(CMAKE_CROSSCOMPILING AND IBMW_TARGET_ROS2_TIER STREQUAL \"rosidl\")")
     lines.append("  ibmw_resolve_target_ros2_include_root(IBMW_GEN_ACTION_FIBONACCI_ROS2_INCLUDE_ROOT rmw/rmw/types.h)")
-    lines.append("  set(IBMW_GEN_ACTION_FIBONACCI_ROS2_RMW_INCLUDE_DIR ${IBMW_GEN_ACTION_FIBONACCI_ROS2_INCLUDE_ROOT}/rmw)")
+    lines.append("  set(IBMW_GEN_ACTION_FIBONACCI_ROS2_RMW_INCLUDE_DIR "
+                 "${IBMW_GEN_ACTION_FIBONACCI_ROS2_INCLUDE_ROOT}/rmw)")
     lines.append("  foreach(_ibmw_gen_action_ros2_lib IN ITEMS")
     lines.append("      example_interfaces__rosidl_typesupport_fastrtps_cpp")
     lines.append("      action_msgs__rosidl_typesupport_fastrtps_cpp")
@@ -131,7 +133,8 @@ def _emit_experimental_fibonacci_action(lines: list[str], action: dict[str, Any]
         lines.append(f"  add_executable({target} ${{{target}_SRC}})")
         lines.append(f"  target_include_directories({target}")
         lines.append("    PRIVATE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/experimental_actions/fibonacci>")
-        lines.append("            $<$<BOOL:${IBMW_GEN_ACTION_FIBONACCI_ROS2_RMW_INCLUDE_DIR}>:${IBMW_GEN_ACTION_FIBONACCI_ROS2_RMW_INCLUDE_DIR}>)")
+        lines.append("            $<$<BOOL:${IBMW_GEN_ACTION_FIBONACCI_ROS2_RMW_INCLUDE_DIR}>:"
+                     "${IBMW_GEN_ACTION_FIBONACCI_ROS2_RMW_INCLUDE_DIR}>)")
         lines.append(f"  target_link_libraries({target}")
         lines.append("    PRIVATE gflags::gflags")
         lines.append("            ibmw::core::engine")
@@ -141,7 +144,8 @@ def _emit_experimental_fibonacci_action(lines: list[str], action: dict[str, Any]
         lines.append("            ${IBMW_GEN_ACTION_FIBONACCI_DDS_ROS2_LIBS})")
         lines.append(f"  set_target_properties({target} PROPERTIES OUTPUT_NAME {target})")
         lines.append("else()")
-        lines.append(f"  message(STATUS \"Skipping {target}: requires DDS Action proof generated type targets and ${{{target}_SRC}}\")")
+        lines.append(f"  message(STATUS \"Skipping {target}: requires DDS Action proof generated type targets and "
+                     f"${{{target}_SRC}}\")")
         lines.append("endif()")
         lines.append("")
 
@@ -256,7 +260,8 @@ def generate_cmake(project: dict) -> str:
     # ros2_interop / loaned_* / direct_iceoryx_* / direct_shm_* modules.
     if ros2_msg_packages:
         lines.append("# --------------------------------------------------------------------------")
-        lines.append("# ROS2 message packages required by ros2_interop / loaned_* / direct_iceoryx_* / direct_shm_* modules.")
+        lines.append("# ROS2 message packages required by ros2_interop / loaned_* / direct_iceoryx_* / direct_shm_* "
+                     "modules.")
         lines.append("# --------------------------------------------------------------------------")
         lines.append("find_package(ament_cmake REQUIRED)")
         for pkg in ros2_msg_packages:
@@ -393,7 +398,7 @@ def generate_cmake(project: dict) -> str:
             rpc_target = f"{snake_svc}_rpc_gencode"
             rpc_gencode_targets[svc_name] = rpc_target
             idl_target = group_idl_target.get(group_name,
-                f"{_snake(group_name)}_idl_gencode")
+                                              f"{_snake(group_name)}_idl_gencode")
 
             lines.append(f"# RPC gencode: {svc_name}")
             lines.append(f"add_dds_idl_rpc_gencode_target(")
@@ -433,9 +438,9 @@ def generate_cmake(project: dict) -> str:
                 continue
 
             idl_target = group_idl_target.get(group_name,
-                f"{_snake(group_name)}_idl_gencode")
+                                              f"{_snake(group_name)}_idl_gencode")
             rpc_target = rpc_gencode_targets.get(svc_name,
-                f"{snake_svc}_rpc_gencode")
+                                                 f"{snake_svc}_rpc_gencode")
 
             lines.append(f"# DDS RPC: {svc_name}")
             lines.append(f"ibmw_add_dds_rpc({snake_svc}_cdr")

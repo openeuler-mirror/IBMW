@@ -16,11 +16,12 @@ import sys
 import csv
 import argparse
 
+
 def main():
     parser = argparse.ArgumentParser(description="A/B p99 performance comparator")
     parser.add_argument("baseline", help="Baseline CSV file")
     parser.add_argument("current", help="Current CSV file to verify")
-    parser.add_argument("--threshold", type=float, default=0.05, 
+    parser.add_argument("--threshold", type=float, default=0.05,
                         help="Maximum allowed deviation (default 0.05 = 5%)")
     args = parser.parse_args()
 
@@ -48,23 +49,24 @@ def main():
         if key not in current_data:
             print(f"WARNING: Key {key} missing in current data")
             continue
-        
+
         curr_val = current_data[key]
         delta = (curr_val - base_val) / base_val if base_val > 0 else 0
-        
+
         status = "PASS"
         if delta > args.threshold:
             status = "FAIL"
             failures.append((key, delta))
-        
-        print(f"{key[0]:<30} {key[1]:<10} {base_val:<10.2f} {curr_val:<10.2f} {delta*100:>+6.1f}%    {status}")
+
+        print(f"{key[0]:<30} {key[1]:<10} {base_val:<10.2f} {curr_val:<10.2f} {delta * 100:>+6.1f}%    {status}")
 
     if failures:
-        print(f"\nFAIL: {len(failures)} payload(s) exceeded the {args.threshold*100}% threshold.")
+        print(f"\nFAIL: {len(failures)} payload(s) exceeded the {args.threshold * 100}% threshold.")
         sys.exit(1)
-    
-    print(f"\nPASS: All payloads within {args.threshold*100}% threshold.")
+
+    print(f"\nPASS: All payloads within {args.threshold * 100}% threshold.")
     sys.exit(0)
+
 
 if __name__ == "__main__":
     main()

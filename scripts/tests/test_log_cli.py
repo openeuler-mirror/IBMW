@@ -80,7 +80,8 @@ def main():
                         "backends": [{"type": "console", "options": {"color": False, "pattern": "%v"}}]},
             "runtime_graph": {"enabled": False},
             "extensions": {"items": [
-                {"name": extension + "_extension", "path": str(libraries / f"libibmw_{extension}_transport.so"), "options": settings},
+                {"name": extension + "_extension", "path": str(libraries / f"libibmw_{extension}_transport.so"),
+                 "options": settings},
                 {"name": "log_control_extension", "path": str(libraries / "libibmw_log_control.so"),
                  "options": {"service_name": service_name}}]},
             "service": {"drivers": [{"type": backend, "options": driver_options}],
@@ -154,7 +155,8 @@ def main():
             assert success("list", "core") == "core OFF\n"
         unavailable = run("list")
         assert unavailable.returncode != 0 and not unavailable.stdout, unavailable
-        print(f"log {backend}: list/set, isolation, all levels, actual filtering, Unicode/large names, errors, restart and unavailable server passed")
+        print(f"log {backend}: list/set, isolation, all levels, actual filtering, Unicode/large names, errors, "
+              "restart and unavailable server passed")
 
 
 if __name__ == "__main__":

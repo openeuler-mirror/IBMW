@@ -356,8 +356,9 @@ def validate_directory_files(files: dict[str, bytes], schemas: dict[str, dict[st
     if run_type == "exact_run":
         from .exact_trace import validate_managed_exact
         exact_result = validate_managed_exact(files, schemas, schema_errors, expected,
-            producer_pid=producer_pid, producer_start_time_ticks=producer_start_time_ticks,
-            topology_generation=topology_generation, topology_sha256=topology_sha256)
+                                              producer_pid=producer_pid,
+                                              producer_start_time_ticks=producer_start_time_ticks,
+                                              topology_generation=topology_generation, topology_sha256=topology_sha256)
         exact_stream_id = exact_result.pop("stream_id")
         if exact_stream_id not in segments:
             raise ValueError("exact stream identity does not match a stage stream")
@@ -379,11 +380,11 @@ def validate_directory_files(files: dict[str, bytes], schemas: dict[str, dict[st
             "topology_generation": next(iter(metas.values()))[0]["topology_generation"],
             "topology_sha256": next(iter(metas.values()))[0]["topology_sha256"],
             "stage": {"dropped_before": total_dropped_before,
-                "dropped_after": total_dropped, "invalid_identity": total_invalid,
-                "unsupported_async": total_unsupported,
-                "export_discarded": total_export_discarded, "pending": total_pending,
-                "active_producers": total_active_producers, "io_error": any_io_error,
-                "exported": total_exported},
+                      "dropped_after": total_dropped, "invalid_identity": total_invalid,
+                      "unsupported_async": total_unsupported,
+                      "export_discarded": total_export_discarded, "pending": total_pending,
+                      "active_producers": total_active_producers, "io_error": any_io_error,
+                      "exported": total_exported},
             "exact": {field: exact_seal[field] for field in (
                 "record_count", "dropped", "invalid_identity", "missing_registration",
                 "unsupported_async", "unsupported_multi_handler", "pending", "io_error")},
@@ -617,7 +618,7 @@ def derive_normalized_results(identity_derivation: dict[str, Any],
                 "content_sha256": identity_derivation["content_sha256"],
                 "source_set_sha256": identity_derivation["source_set_sha256"],
                 "record_count": len(records),
-            }):
+    }):
         raise ValueError("normalized results hook input binding mismatch")
 
     identity_fields = ("run_id", "capability_id", "path_id", "deployment_mode", "stream_id",
@@ -699,9 +700,9 @@ def derive_normalized_results(identity_derivation: dict[str, Any],
     for sample in sorted(publishes, key=sample_order):
         start, end = publishes[sample]
         comm_records.append({"schema": "mw_perf.comm_event.v2", **common,
-            "event_kind": "publish", "key_scope": "sample", "writer_guid": sample[0],
-            "sequence_high": sample[1], "sequence_low": sample[2], "reader_guid": None,
-            "callback_registration_id": None, "start_ns": start, "end_ns": end})
+                             "event_kind": "publish", "key_scope": "sample", "writer_guid": sample[0],
+                             "sequence_high": sample[1], "sequence_low": sample[2], "reader_guid": None,
+                             "callback_registration_id": None, "start_ns": start, "end_ns": end})
         deliveries = sorted((item for item in delivery_by_key if item[:3] == sample),
                             key=lambda item: (bytes.fromhex(item[3]), item[4]))
         ranked_events = []
@@ -717,23 +718,23 @@ def derive_normalized_results(identity_derivation: dict[str, Any],
             kind, scope, start_field, end_field = fields
             record = delivery_by_key[delivery]
             comm_records.append({"schema": "mw_perf.comm_event.v2", **common,
-                "event_kind": kind, "key_scope": scope, "writer_guid": delivery[0],
-                "sequence_high": delivery[1], "sequence_low": delivery[2],
-                "reader_guid": delivery[3],
-                "callback_registration_id": delivery[4] if kind == "callback" else None,
-                "start_ns": record[start_field], "end_ns": record[end_field]})
+                                 "event_kind": kind, "key_scope": scope, "writer_guid": delivery[0],
+                                 "sequence_high": delivery[1], "sequence_low": delivery[2],
+                                 "reader_guid": delivery[3],
+                                 "callback_registration_id": delivery[4] if kind == "callback" else None,
+                                 "start_ns": record[start_field], "end_ns": record[end_field]})
         for delivery in deliveries:
             record = delivery_by_key[delivery]
             latency = record["callback_start_ns"] - record["publish_start_ns"]
             if latency < 0 or latency > uint64_max:
                 raise ValueError("normalized latency is outside uint64")
             latency_records.append({"schema": "mw_perf.latency_sample.v2", **common,
-                "measurement": "publish_start_to_callback_start", "unit": "ns",
-                "writer_guid": delivery[0], "sequence_high": delivery[1],
-                "sequence_low": delivery[2], "reader_guid": delivery[3],
-                "callback_registration_id": delivery[4],
-                "publish_start_ns": record["publish_start_ns"],
-                "callback_start_ns": record["callback_start_ns"], "latency_ns": latency})
+                                    "measurement": "publish_start_to_callback_start", "unit": "ns",
+                                    "writer_guid": delivery[0], "sequence_high": delivery[1],
+                                    "sequence_low": delivery[2], "reader_guid": delivery[3],
+                                    "callback_registration_id": delivery[4],
+                                    "publish_start_ns": record["publish_start_ns"],
+                                    "callback_start_ns": record["callback_start_ns"], "latency_ns": latency})
     outputs = {}
     for name, output_records in (("comm_events", comm_records),
                                  ("latency_samples", latency_records)):
@@ -789,7 +790,7 @@ def derive_communication_latency(identity_derivation: dict[str, Any],
     latency_bytes, latency_records = latency["bytes"], latency["records"]
     if (not latency_records
             or latency_bytes != b"".join(_canonical_bytes(item, newline=True)
-                                        for item in latency_records)
+                                         for item in latency_records)
             or hashlib.sha256(latency_bytes).hexdigest() != latency["content_sha256"]):
         raise ValueError("communication latency sample bytes are not canonical")
 
@@ -814,7 +815,7 @@ def derive_communication_latency(identity_derivation: dict[str, Any],
                 or sample.get("unit") != "ns"
                 or sample.get("clock_domain") != "producer_monotonic"
                 or sample.get("latency_ns") != sample.get("callback_start_ns")
-                    - sample.get("publish_start_ns")):
+                - sample.get("publish_start_ns")):
             raise ValueError("communication latency boundary arithmetic mismatch")
         for field in ("publish_start_ns", "callback_start_ns", "latency_ns"):
             number = sample.get(field)
@@ -858,23 +859,23 @@ def derive_communication_latency(identity_derivation: dict[str, Any],
             "hook_callgraph": {"content_sha256": hashlib.sha256(hook_bytes).hexdigest(),
                                "delivery_set_sha256": delivery_hash},
             "latency_samples": {"relative_path": "normalized/latency_samples.jsonl",
-                "schema_version": "mw_perf.latency_sample.v2",
-                "content_sha256": hashlib.sha256(latency_bytes).hexdigest(),
-                "record_count": len(latency_records)}},
+                                "schema_version": "mw_perf.latency_sample.v2",
+                                "content_sha256": hashlib.sha256(latency_bytes).hexdigest(),
+                                "record_count": len(latency_records)}},
         "metric": {"measurement": "publish_start_to_callback_start",
-            "start_boundary": "publish_write.start",
-            "end_boundary": "final_callback_invocation.start",
-            "formula": "callback_start_ns-publish_start_ns", "unit": "ns",
-            "clock_domain": "producer_monotonic"},
+                   "start_boundary": "publish_write.start",
+                   "end_boundary": "final_callback_invocation.start",
+                   "formula": "callback_start_ns-publish_start_ns", "unit": "ns",
+                   "clock_domain": "producer_monotonic"},
         "sample_set": {"coverage": "successful_exact_deliveries_only",
-            "key_fields": key_fields, "count": len(ordered_keys), "sha256": delivery_hash},
+                       "key_fields": key_fields, "count": len(ordered_keys), "sha256": delivery_hash},
         "quality": {"nonempty": True, "unique_delivery_keys": True,
-            "input_bindings_verified": True, "boundary_arithmetic_verified": True,
-            "single_clock_domain": True, "sample_set_equals_identity_delivery_set": True,
-            "zero_trace_loss_and_exclusion_counters": True},
+                    "input_bindings_verified": True, "boundary_arithmetic_verified": True,
+                    "single_clock_domain": True, "sample_set_equals_identity_delivery_set": True,
+                    "zero_trace_loss_and_exclusion_counters": True},
         "support": {"level": "candidate_run_only", "aggregation": "none",
-            "delivery_claim": "none", "performance_claim": "none",
-            "metric_availability": "unsupported", "valid_for_comparison": False},
+                    "delivery_claim": "none", "performance_claim": "none",
+                    "metric_availability": "unsupported", "valid_for_comparison": False},
         "conclusion_scope": "run_scoped_metric_artifact_integrity", "conclusion": "pass"}
     data = _canonical_bytes(value, newline=True)
     return {"value": value, "bytes": data,
@@ -994,8 +995,8 @@ def derive_communication_delivery(identity_derivation: dict[str, Any],
     sample_values = [{"writer_guid": key[0].hex(), "sequence_high": key[1],
                       "sequence_low": key[2]} for key in sorted(sample_set)]
     delivery_values = [{"writer_guid": key[0].hex(), "sequence_high": key[1],
-        "sequence_low": key[2], "reader_guid": key[3].hex(),
-        "callback_registration_id": key[4]} for key in callback_keys]
+                        "sequence_low": key[2], "reader_guid": key[3].hex(),
+                        "callback_registration_id": key[4]} for key in callback_keys]
     sample_hash = hashlib.sha256(_canonical_bytes(sample_values)).hexdigest()
     delivery_hash = hashlib.sha256(_canonical_bytes(delivery_values)).hexdigest()
     hook_value = hook_derivation["value"]
@@ -1018,30 +1019,30 @@ def derive_communication_delivery(identity_derivation: dict[str, Any],
             "raw_source_set_sha256": identity_derivation["source_set_sha256"],
             "resolution_content_sha256": hashlib.sha256(resolution_bytes).hexdigest(),
             "identity_trace": {"content_sha256": identity_derivation["content_sha256"],
-                "source_set_sha256": identity_derivation["source_set_sha256"],
-                "record_count": len(records)},
+                               "source_set_sha256": identity_derivation["source_set_sha256"],
+                               "record_count": len(records)},
             "hook_callgraph": {"content_sha256": hashlib.sha256(hook_bytes).hexdigest(),
-                "delivery_set_sha256": delivery_hash},
+                               "delivery_set_sha256": delivery_hash},
             "comm_events": {"content_sha256": comm["content_sha256"],
-                "record_count": comm["record_count"]},
+                            "record_count": comm["record_count"]},
             "latency_samples": {"content_sha256": latency["content_sha256"],
-                "record_count": latency["record_count"]},
+                                "record_count": latency["record_count"]},
             "communication_latency": {"content_sha256": communication_latency["content_sha256"],
-                "sample_set_sha256": communication_latency["sample_set_sha256"]}},
+                                      "sample_set_sha256": communication_latency["sample_set_sha256"]}},
         "expectations": frozen_expectations,
         "observed": {**comm_counts, "unique_sample_keys": len(sample_set),
-            "unique_delivery_keys": len(receive_set),
-            "distinct_reader_guids": len({key[3] for key in receive_set}),
-            "sample_set": {"count": len(sample_values), "sha256": sample_hash},
-            "delivery_set": {"count": len(delivery_values), "sha256": delivery_hash}},
+                     "unique_delivery_keys": len(receive_set),
+                     "distinct_reader_guids": len({key[3] for key in receive_set}),
+                     "sample_set": {"count": len(sample_values), "sha256": sample_hash},
+                     "delivery_set": {"count": len(delivery_values), "sha256": delivery_hash}},
         "correctness": {"complete_stage_set_equality": True,
-            "complete_callback_set_equality": True, "unique_identities": True,
-            "exactly_one_reader_per_sample": True,
-            "publish_raw_order_monotonic": True, "receive_raw_order_monotonic": True,
-            "dispatch_raw_order_monotonic": True,
-            "callback_completion_record_order_monotonic": True,
-            "missing_count": 0, "duplicate_count": 0, "out_of_order_count": 0,
-            "nonzero_status_count": 0, "trace_loss_and_exclusions_count": 0},
+                        "complete_callback_set_equality": True, "unique_identities": True,
+                        "exactly_one_reader_per_sample": True,
+                        "publish_raw_order_monotonic": True, "receive_raw_order_monotonic": True,
+                        "dispatch_raw_order_monotonic": True,
+                        "callback_completion_record_order_monotonic": True,
+                        "missing_count": 0, "duplicate_count": 0, "out_of_order_count": 0,
+                        "nonzero_status_count": 0, "trace_loss_and_exclusions_count": 0},
         "scope": "transport_identity_events_only", "payload_ordinal_claim": "none",
         "callback_order_basis": "exact_record_submission_at_callback_exit",
         "callback_entry_order_claim": "none",
@@ -1184,38 +1185,38 @@ def derive_trace_quality(identity_derivation: dict[str, Any],
                    else "mw_perf.trace_quality.v1"), **identity,
         "producer": "mw_perf_collect", "finalized": True,
         "registration_contract": {"version": registration_contract_version,
-            "sha256": registration_contract_sha256},
+                                  "sha256": registration_contract_sha256},
         "raw_source_set": {"sha256": source_hash, "file_count": len(source_set),
-            "record_count": sum(item["record_count"] for item in source_set)},
+                           "record_count": sum(item["record_count"] for item in source_set)},
         "topology": {"generation": facts["topology_generation"],
-            "sha256": facts["topology_sha256"]},
+                     "sha256": facts["topology_sha256"]},
         "trace_configuration": {"mode": "full", "sampling_algorithm": 0,
-            "sampling_permyriad": 10000},
+                                "sampling_permyriad": 10000},
         "upstream_delivery": {"content_sha256": communication_delivery["content_sha256"],
-            "record_count": 1, "schema_version": "mw_perf.communication_delivery.v2"},
+                              "record_count": 1, "schema_version": "mw_perf.communication_delivery.v2"},
         "reconciliation": {"stage_accepted": stage_exported,
-            "stage_eligible": stage_exported, "stage_exported": stage_exported,
-            "exact_accepted": exact_exported, "exact_eligible": exact_exported,
-            "exact_exported": exact_exported},
+                           "stage_eligible": stage_exported, "stage_exported": stage_exported,
+                           "exact_accepted": exact_exported, "exact_eligible": exact_exported,
+                           "exact_exported": exact_exported},
         "counts": {"stage_records": stage_exported, "exact_records": exact_exported,
-            "publish": len(publishes), "receive": len(receives), "dispatch": len(dispatches),
-            "callback": len(callback_events), "unique_sample_keys": sample_count,
-            "unique_delivery_keys": delivery_count},
+                   "publish": len(publishes), "receive": len(receives), "dispatch": len(dispatches),
+                   "callback": len(callback_events), "unique_sample_keys": sample_count,
+                   "unique_delivery_keys": delivery_count},
         "counters": {"stage": stage, "exact": exact,
-            "stage_nonzero_status": stage_nonzero_status,
-            "exact_nonzero_status": exact_nonzero_status},
+                     "stage_nonzero_status": stage_nonzero_status,
+                     "exact_nonzero_status": exact_nonzero_status},
         "key_coverage": {"sample_key_fields": ["writer_guid", "sequence_high", "sequence_low"],
-            "delivery_key_fields": ["writer_guid", "sequence_high", "sequence_low",
-                                    "reader_guid", "callback_registration_id"],
-            "sample_set_sha256": sample_hash, "delivery_set_sha256": delivery_hash,
-            "complete_stage_and_exact_set_equality": True},
+                         "delivery_key_fields": ["writer_guid", "sequence_high", "sequence_low",
+                                                 "reader_guid", "callback_registration_id"],
+                         "sample_set_sha256": sample_hash, "delivery_set_sha256": delivery_hash,
+                         "complete_stage_and_exact_set_equality": True},
         "loss_accounting": {"sampling_exclusion_count": 0, "trace_loss_count": 0,
-            "sampling_exclusion_distinct_from_trace_loss": True,
-            "zero_loss_exclusion_status_pending_and_io": True},
+                            "sampling_exclusion_distinct_from_trace_loss": True,
+                            "zero_loss_exclusion_status_pending_and_io": True},
         "support": {"level": ("remote_candidate_run_only"
-                                if registration_contract_version == "mw_perf.p0a_ohos_remote_contract.v1"
-                                else "candidate_run_only"), "formal_p0a_completion": False,
-            "failure_code": "P0A_ARTIFACT"},
+                              if registration_contract_version == "mw_perf.p0a_ohos_remote_contract.v1"
+                              else "candidate_run_only"), "formal_p0a_completion": False,
+                    "failure_code": "P0A_ARTIFACT"},
         "conclusion_scope": ("run_scoped_remote_trace_quality_artifact_integrity"
                              if registration_contract_version == "mw_perf.p0a_ohos_remote_contract.v1"
                              else "run_scoped_trace_quality_artifact_integrity"),
@@ -1257,7 +1258,8 @@ def scan_directory_fd(dirfd: int) -> dict[str, bytes]:
                     or any(getattr(before, field) != getattr(info, field) for field in compared)):
                 raise OSError("DDS trace entry changed before open")
             chunks: list[bytes] = []
-            while chunk := os.read(fd, 1024 * 1024): chunks.append(chunk)
+            while chunk := os.read(fd, 1024 * 1024):
+                chunks.append(chunk)
             after = os.fstat(fd)
             if ((before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)
                     != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns)):
@@ -1285,11 +1287,14 @@ def write_directory_finalization(dirfd: int, identity: dict[str, str], files: li
                  | getattr(os, "O_NOFOLLOW", 0), 0o600, dir_fd=dirfd)
     try:
         view = memoryview(data)
-        while view: view = view[os.write(fd, view):]
+        while view:
+            view = view[os.write(fd, view):]
         os.fsync(fd)
     except BaseException:
-        try: os.unlink(temporary, dir_fd=dirfd)
-        except OSError: pass
+        try:
+            os.unlink(temporary, dir_fd=dirfd)
+        except OSError:
+            pass
         raise
     finally:
         os.close(fd)

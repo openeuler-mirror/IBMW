@@ -56,7 +56,8 @@ def _canonical_rpc_client_markers():
     header_path = REPO_ROOT / "src/api/cpp/rpc_marker.h"
     header_text = header_path.read_text(encoding="utf-8")
     return re.findall(
-        r'inline constexpr char kRpcClient(?:RequestParameterBuild|ResponseParameterConsume|ReturnStatusHandling)\[] =\s*"([^"]+)";',
+        r'inline constexpr char kRpcClient(?:RequestParameterBuild|ResponseParameterConsume|ReturnStatusHandling)\[] '
+        r'=\s*"([^"]+)";',
         header_text,
     )
 
@@ -64,6 +65,7 @@ def _canonical_rpc_client_markers():
 def _method_marker(marker: str, method_name: str) -> str:
     snake = re.sub(r"(?<!^)(?=[A-Z])", "_", method_name).upper()
     return f"{marker}_{snake}"
+
 
 EXPECTED_JSON_TYPE_KEYS = {
     "publisher",
@@ -358,7 +360,8 @@ apps: []
         self.assertIn("#define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name)", inc_h)
         self.assertIn("IBMW_TS_RPC_SERVER_HANDLER_IMPL(", inc_cc)
         self.assertIn("std::unique_ptr<ibmw::rpc::ServiceBase> service_;", inc_h)
-        self.assertIn("explicit IbmwJsonRpcServerdemo_json_rpc_serverDemoServiceImpl(demo_json_rpc_server* owner);", inc_h)
+        self.assertIn("explicit IbmwJsonRpcServerdemo_json_rpc_serverDemoServiceImpl(demo_json_rpc_server* owner);",
+                      inc_h)
         self.assertIn("namespace ibmw::demo {", inc_cc)
         self.assertIn("owner_->HandleAdd(req, rsp);", inc_cc)
         # GEN-001: handlers are plain functions; a // marker anchor inside a
@@ -410,7 +413,6 @@ apps: []
             self.assertIn(handler_sig, inc_cc)
             self.assertLess(inc_cc.index(begin), inc_cc.index(end))
             self.assertLess(inc_cc.index(handler_sig), inc_cc.index(begin))
-
 
     def test_emit_json_rpc_client_inc_h_thread_form(self):
         mod = {

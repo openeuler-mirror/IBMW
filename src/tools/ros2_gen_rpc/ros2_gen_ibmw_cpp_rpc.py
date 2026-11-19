@@ -563,7 +563,7 @@ ibmw::co::Task<ibmw::rpc::Status> {{srv_filename}}IbmwImpl::{{srv_filename}}(
 
 }  // namespace srv
 }  // namespace {{pkg_name}}
-'''
+'''  # noqa: E501
 
     cc_file = str = t_cc_file \
         .replace("{{srv_filename}}", srv_filename) \

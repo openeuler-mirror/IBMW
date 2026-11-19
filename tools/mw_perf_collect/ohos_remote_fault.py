@@ -95,8 +95,10 @@ def _read_file_once(path: Path, label: str, limit: int) -> bytes:
         fd = os.open(path, flags)
         before = os.fstat(fd)
         named = os.stat(path, follow_symlinks=False)
-        identity = lambda item: (item.st_dev, item.st_ino, item.st_size,
-                                 item.st_mtime_ns, item.st_ctime_ns)
+
+        def identity(item):
+            return (item.st_dev, item.st_ino, item.st_size,
+                    item.st_mtime_ns, item.st_ctime_ns)
         if (not stat.S_ISREG(before.st_mode) or before.st_nlink != 1
                 or before.st_size < 1 or before.st_size > limit
                 or identity(before) != identity(named)):
@@ -439,7 +441,8 @@ def _matrix_snapshot(snapshot: PayloadSnapshot, trusted_roots_raw: bytes,
                      expected_trusted_roots_sha256: str) -> dict[str, Any]:
     files = snapshot.files
     expected = {"runtime_fault_matrix.json", _REGISTRY_FILE} | {f"subjects/{case}/{name}"
-        for case in CASE_IDS for name in _SUBJECT_FILES} | {f"anchor/{name}" for name in _ANCHOR_FILES}
+                                                                for case in CASE_IDS for name in _SUBJECT_FILES} | {
+                                                                    f"anchor/{name}" for name in _ANCHOR_FILES}
     if set(files) != expected:
         raise OhosRemoteFaultError("retained matrix inventory is not exact")
     subjects = {case: {name: files[f"subjects/{case}/{name}"] for name in _SUBJECT_FILES}

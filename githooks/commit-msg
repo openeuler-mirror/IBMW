@@ -63,7 +63,8 @@ def main() -> int:
     commit_type = match.group(1)
     if commit_type in BODY_REQUIRED_TYPES:
         body = "\n".join(lines[1:])
-        missing = [section for section in REQUIRED_SECTIONS if not re.search(rf"(?m)^{re.escape(section)}(?:\s|$)", body)]
+        missing = [section for section in REQUIRED_SECTIONS
+                   if not re.search(rf"(?m)^{re.escape(section)}(?:\s|$)", body)]
         if missing:
             return fail("non-trivial commits require body sections: " + ", ".join(missing))
     return 0

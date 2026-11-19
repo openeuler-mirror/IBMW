@@ -26,13 +26,13 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 
-from generators.cmake_gen import generate_cmake
-from generators.type_support_pkg_gen import (
+from generators.cmake_gen import generate_cmake  # noqa: E402
+from generators.type_support_pkg_gen import (  # noqa: E402
     collect_package_type_support,
     generate_type_support_package_source,
     generate_type_support_package_sources,
 )
-from schema import load_and_validate
+from schema import load_and_validate  # noqa: E402
 
 
 class TestTypeSupportPkgEmit(unittest.TestCase):

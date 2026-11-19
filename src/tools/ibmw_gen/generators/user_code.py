@@ -87,11 +87,11 @@ def validate_user_code(mod: dict) -> None:
     user_code = mod["user_code"]
     if not isinstance(user_code, dict):
         raise UserCodeError(f"Module '{name}': 'user_code' must be a mapping of "
-                         f"region name -> C++ code")
+                            f"region name -> C++ code")
     if mod_type not in ALLOWED_REGIONS:
         raise UserCodeError(f"Module '{name}': 'user_code' is not supported for "
-                         f"module type '{mod_type}'. Supported types: "
-                         f"{sorted(ALLOWED_REGIONS)}")
+                            f"module type '{mod_type}'. Supported types: "
+                            f"{sorted(ALLOWED_REGIONS)}")
     for region, code in user_code.items():
         region_s = str(region)
         base, _, method = region_s.partition(".")
@@ -104,10 +104,10 @@ def validate_user_code(mod: dict) -> None:
                 f"'{region_s}'. Allowed regions: {_region_list(mod_type)}")
         if not isinstance(code, str) or not code.strip():
             raise UserCodeError(f"Module '{name}': user_code '{region_s}' must be "
-                             f"a non-empty string of C++ code")
+                                f"a non-empty string of C++ code")
         if _BAD_CHARS.search(code) or "\r" in code:
             raise UserCodeError(f"Module '{name}': user_code '{region_s}' must not "
-                             f"contain control characters")
+                                f"contain control characters")
         for line in code.splitlines():
             stripped = line.strip()
             if _ANCHOR_LINE.match(stripped):
@@ -159,8 +159,12 @@ def apply_user_code(mod: dict, files: list[tuple[str, str]]) -> list[tuple[str, 
         base, _, method = str(region).partition(".")
         if method:
             stem = f"IBMW_{base.upper()}_{_snake(method).upper()}"
-            begin = lambda line, s=stem: line.strip() == f"// {s}_BEGIN"
-            end = lambda line, s=stem: line.strip() == f"// {s}_END"
+
+            def begin(line, s=stem):
+                return line.strip() == f"// {s}_BEGIN"
+
+            def end(line, s=stem):
+                return line.strip() == f"// {s}_END"
         else:
             pat_b = re.compile(rf"^\s*(?://|/\*) IBMW: user code begin \({base}\)")
             pat_e = re.compile(rf"^\s*(?://|/\*) IBMW: user code end \({base}\)")

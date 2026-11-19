@@ -12,8 +12,9 @@
 # limitations under the License.
 
 import os
-import yaml
 import subprocess
+
+import yaml
 
 from ibmw_cli.generator import GeneratorBase
 from ibmw_cli.generator.workspace_generator import WorkspaceGenerator

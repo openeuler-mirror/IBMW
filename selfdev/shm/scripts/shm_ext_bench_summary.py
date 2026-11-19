@@ -150,7 +150,8 @@ def main(root, pair=None, clean_only=False, min_clean=None, planned=None):
     print("|---|---|---|" + "---|" * (len(order) + (4 if len(order) == 2 else 1)))
     for key in data:
         if not all(data[key][label] for label in order):
-            print(f"| {key[0]} | {key[1]} | {key[2]} | no selected rounds for {[lb for lb in order if not data[key][lb]]} |")
+            print(f"| {key[0]} | {key[1]} | {key[2]} | no selected rounds for "
+                  f"{[lb for lb in order if not data[key][lb]]} |")
             continue
         cells, med = [], {}
         for label in order:

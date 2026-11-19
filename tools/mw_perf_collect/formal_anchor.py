@@ -129,11 +129,11 @@ def _formal_doc(schema: str, run_id: str, formal_hash: str,
                 source: dict[str, Any], evidence_hash: str,
                 **bindings: Any) -> dict[str, Any]:
     value: dict[str, Any] = {"schema": schema, "run_id": run_id,
-        "formal_anchor_sha256": formal_hash, "source_anchor": source,
-        "source_evidence_manifest_sha256": evidence_hash, "finalized": True,
-        "status": {"valid_for_p0a_completion": True,
-                    "metric_availability": "unsupported",
-                    "valid_for_comparison": False}, "conclusion": "pass"}
+                             "formal_anchor_sha256": formal_hash, "source_anchor": source,
+                             "source_evidence_manifest_sha256": evidence_hash, "finalized": True,
+                             "status": {"valid_for_p0a_completion": True,
+                                        "metric_availability": "unsupported",
+                                        "valid_for_comparison": False}, "conclusion": "pass"}
     value.update(bindings)
     return value
 
@@ -213,15 +213,17 @@ def validate_formal_anchor_snapshot(path: Path) -> dict[str, Any]:
         files = _snapshot_regular_files(root)
         if any(campaign._is_final_campaign_seal(name) for name in files):
             raise ValueError("formal snapshot contains a campaign seal")
-        formal = strict_json_loads(files[_FORMAL]); evidence = strict_json_loads(files[_EVIDENCE])
+        formal = strict_json_loads(files[_FORMAL])
+        evidence = strict_json_loads(files[_EVIDENCE])
         if formal["schema"] != "mw_perf.formal_anchor.v1" or formal["finalized"] is not True:
             raise ValueError("formal anchor is not finalized")
         formal_raw = files[_FORMAL]
         formal_schema = strict_json_loads((Path(__file__).parent / "schemas" /
-                                    "formal-anchor.schema.v1.json").read_bytes())
+                                           "formal-anchor.schema.v1.json").read_bytes())
         if core._schema_errors(formal, formal_schema) or formal_raw != _canonical(formal):
             raise ValueError("formal anchor schema or canonical encoding is invalid")
-        expected_id = dict(formal); expected_id.pop("formal_anchor_id")
+        expected_id = dict(formal)
+        expected_id.pop("formal_anchor_id")
         if formal["formal_anchor_id"] != _sha(_canonical(expected_id, newline=False)):
             raise ValueError("formal anchor id is not content-derived")
         formal_hash = _sha(formal_raw)
@@ -260,7 +262,7 @@ def validate_formal_anchor_snapshot(path: Path) -> dict[str, Any]:
                     or doc.get("source_anchor") != formal.get("source_anchor")
                     or any(doc.get(key) != value for key, value in expected_bindings.items())
                     or doc.get("source_evidence_manifest_sha256") !=
-                        formal["source_anchor"]["evidence_manifest_sha256"]
+                formal["source_anchor"]["evidence_manifest_sha256"]
                     or doc.get("finalized") is not True
                     or doc.get("status") != formal.get("status")
                     or doc.get("conclusion") != "pass"):
@@ -321,7 +323,7 @@ def validate_formal_archive_payload(payloads: Mapping[str, bytes], *,
                 or any(item.get("campaign_id") != formal_descriptor.get("campaign_id")
                        for item in expected_companions.values())
                 or formal_descriptor.get("build_identity_sha256") !=
-                    source_descriptor.get("build_identity_sha256")):
+                source_descriptor.get("build_identity_sha256")):
             raise ValueError("formal archive run binding is invalid")
         trusted_raw = campaign._validate_trusted_evidence_payload(
             payloads, evidence, expected_version="mw_perf.p0a_contract.v9",
@@ -367,7 +369,7 @@ def validate_formal_archive_payload(payloads: Mapping[str, bytes], *,
                     or document.get("run_id") != formal.get("run_id")
                     or document.get("source_anchor") != dict(source_descriptor)
                     or document.get("source_evidence_manifest_sha256") !=
-                        source_descriptor["evidence_manifest_sha256"]
+                source_descriptor["evidence_manifest_sha256"]
                     or document.get("finalized") is not True
                     or document.get("status") != status
                     or document.get("conclusion") != "pass"):
@@ -379,7 +381,7 @@ def validate_formal_archive_payload(payloads: Mapping[str, bytes], *,
                     document.get("companion") != expected_companions["rollback_trace_off"]
                     or name == _TRACE and document.get(
                         "source_trace_quality_content_sha256") !=
-                        formal["source_trace_quality_content_sha256"]):
+                    formal["source_trace_quality_content_sha256"]):
                 raise ValueError("formal artifact companion binding is invalid")
         return {"valid": True, "failure_codes": [], "descriptor": dict(formal_descriptor)}
     except (KeyError, TypeError, ValueError) as exc:
@@ -391,7 +393,7 @@ def validate_formal_exact_anchor_companion(
         *, object_store: Path | None = None,
         expected_source_descriptor: Mapping[str, Any] | None = None,
         expected_companion_descriptors: Mapping[str, Mapping[str, Any]] | None = None
-        ) -> dict[str, Any]:
+) -> dict[str, Any]:
     """Validate a v9 exact-anchor object and its embedded v8 closure."""
     if expected_descriptor is None:
         return {"valid": False, "failure_codes": ["FORMAL_EXPECTED_DESCRIPTOR"], "descriptor": None}
@@ -441,7 +443,8 @@ def materialize_formal_anchor(*, stage1_descriptor, stage1_object_path,
     if not isinstance(companion_descriptors, Mapping) or set(companion_descriptors) != set(_ROLES):
         raise ValueError("companion roles must be exact")
     companions = {role: _descriptor(companion_descriptors[role], role) for role in _ROLES}
-    store = Path(object_store); destination = Path(destination)
+    store = Path(object_store)
+    destination = Path(destination)
     if destination.exists():
         raise FileExistsError("destination already exists")
     stage1_path = Path(stage1_object_path)
@@ -467,11 +470,14 @@ def materialize_formal_anchor(*, stage1_descriptor, stage1_object_path,
     trusted_contract, contract_raw = core._trusted_p0a_contract("mw_perf.p0a_contract.v9")
     run_id = source["run_id"]
     formal = {"schema": "mw_perf.formal_anchor.v1", "formal_anchor_id": "0" * 64,
-        "run_id": run_id, "registration_contract": {"version": "mw_perf.p0a_contract.v9", "sha256": _sha(contract_raw)},
-        "source_anchor": source, "companions": companions,
-        "source_trace_quality_content_sha256": _sha(stage_files[_TRACE]), "finalized": True,
-        "status": {"valid_for_p0a_completion": True, "metric_availability": "unsupported", "valid_for_comparison": False}, "conclusion": "pass"}
-    formal["formal_anchor_id"] = _sha(_canonical({k: v for k, v in formal.items() if k != "formal_anchor_id"}, newline=False))
+              "run_id": run_id,
+              "registration_contract": {"version": "mw_perf.p0a_contract.v9", "sha256": _sha(contract_raw)},
+              "source_anchor": source, "companions": companions,
+              "source_trace_quality_content_sha256": _sha(stage_files[_TRACE]), "finalized": True,
+              "status": {"valid_for_p0a_completion": True, "metric_availability": "unsupported",
+                         "valid_for_comparison": False}, "conclusion": "pass"}
+    formal["formal_anchor_id"] = _sha(_canonical({k: v for k, v in formal.items() if k != "formal_anchor_id"},
+                                                 newline=False))
     formal_raw = _canonical(formal)
     formal_hash = _sha(formal_raw)
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -479,7 +485,9 @@ def materialize_formal_anchor(*, stage1_descriptor, stage1_object_path,
     published = False
     try:
         for relative, data in stage_files.items():
-            target = staging / relative; target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(data)
+            target = staging / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
         (staging / _CONTRACT).write_bytes(contract_raw)
         _write_json(staging, _FORMAL, formal)
         _write_json(staging, "validation/fault_injection.json", _formal_doc(
@@ -496,7 +504,11 @@ def materialize_formal_anchor(*, stage1_descriptor, stage1_object_path,
             source["evidence_manifest_sha256"],
             source_trace_quality_content_sha256=_sha(stage_files[_TRACE])))
         root_manifest = strict_json_loads((staging / "manifest.json").read_bytes())
-        root_manifest.update({"artifact_kind": "formal_anchor_snapshot", "formalization": {"source_anchor": source, "formal_anchor_id": formal["formal_anchor_id"], "contract_version": "mw_perf.p0a_contract.v9"}, "run_type": "formal_p0a", "candidate_only": False, "metric_availability": "unsupported", "valid_for_comparison": False})
+        root_manifest.update({"artifact_kind": "formal_anchor_snapshot",
+                              "formalization": {"source_anchor": source, "formal_anchor_id": formal["formal_anchor_id"],
+                                                "contract_version": "mw_perf.p0a_contract.v9"},
+                              "run_type": "formal_p0a", "candidate_only": False, "metric_availability": "unsupported",
+                              "valid_for_comparison": False})
         _write_json(staging, "manifest.json", root_manifest)
         validation = _formalize_validation(strict_json_loads(
             (staging / "validation.json").read_bytes()))
@@ -505,8 +517,10 @@ def materialize_formal_anchor(*, stage1_descriptor, stage1_object_path,
         (staging / _EVIDENCE).unlink()
         config = {"registration_contract_version": "mw_perf.p0a_contract.v9"}
         rebuilt = core.build_p0a_evidence_manifest(staging, config, run_id=run_id,
-            capability_id=stage_evidence["capability_id"], path_id=stage_evidence["path_id"],
-            deployment_mode="managed", run_type="formal_p0a", observer=False, measurement_kind="exact_correlated")
+                                                   capability_id=stage_evidence["capability_id"],
+                                                   path_id=stage_evidence["path_id"],
+                                                   deployment_mode="managed", run_type="formal_p0a", observer=False,
+                                                   measurement_kind="exact_correlated")
         if rebuilt is None:
             raise ValueError("could not regenerate formal evidence manifest")
         _write_json(staging, _EVIDENCE, rebuilt)
@@ -514,10 +528,11 @@ def materialize_formal_anchor(*, stage1_descriptor, stage1_object_path,
         descriptor = build_companion_object_from_snapshot(campaign.capture_payload_snapshot(staging), store, {
             "campaign_id": campaign_id, "role": "exact_anchor", "companion_id": companion_id,
             "run_id": run_id, "evidence_contract": {"id": "mw_perf.p0a_contract.v9", "sha256": _sha(contract_raw)},
-            "root_manifest_sha256": _sha((staging / "manifest.json").read_bytes()), "evidence_manifest_sha256": _sha((staging / _EVIDENCE).read_bytes()),
+            "root_manifest_sha256": _sha((staging / "manifest.json").read_bytes()),
+            "evidence_manifest_sha256": _sha((staging / _EVIDENCE).read_bytes()),
             "build_identity_sha256": source["build_identity_sha256"]})
-        result = {"report": strict_json_loads((staging / "manifest.json").read_bytes()), "formal_descriptor": descriptor,
-                  "source_descriptor": source, "formal_anchor_sha256": formal_hash}
+        result = {"report": strict_json_loads((staging / "manifest.json").read_bytes()),
+                  "formal_descriptor": descriptor, "source_descriptor": source, "formal_anchor_sha256": formal_hash}
         campaign._rename_noreplace(staging, destination)
         published = True
         return result

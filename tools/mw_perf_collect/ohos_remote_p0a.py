@@ -71,17 +71,18 @@ def _write(root: Path, relative: str, data: bytes) -> None:
 def _remote_resolution(request: dict[str, Any], attestation: dict[str, Any],
                        completion: dict[str, Any]) -> tuple[dict[str, Any], bytes, bytes]:
     declarations = [{"role": image["role"], "name": image["name"],
-        "source": image["source"], "path": image["path"], "sha256": image["sha256"]}
-        for image in request["runtime_images"]]
+                     "source": image["source"], "path": image["path"], "sha256": image["sha256"]}
+                    for image in request["runtime_images"]]
+
     def observed(images: list[dict[str, Any]], phase: str) -> list[dict[str, Any]]:
         values = []
         for image in images:
             value = {"phase": phase, "role": image["role"], "name": image["name"],
-                "source": image["source"], "path": image["expected_path"],
-                "sha256": image["observed_sha256"],
-                "device_major": image["observed_device_major"],
-                "device_minor": image["observed_device_minor"],
-                "inode": image["observed_inode"]}
+                     "source": image["source"], "path": image["expected_path"],
+                     "sha256": image["observed_sha256"],
+                     "device_major": image["observed_device_major"],
+                     "device_minor": image["observed_device_minor"],
+                     "inode": image["observed_inode"]}
             value["observation_id"] = core._observation_id(value)
             values.append(value)
         return values
@@ -90,17 +91,17 @@ def _remote_resolution(request: dict[str, Any], attestation: dict[str, Any],
     ready_by_key = {(item["role"], item["name"]): item for item in ready}
     completed_by_key = {(item["role"], item["name"]): item for item in completed}
     matches = [{**item,
-        "ready_observation": ready_by_key[(item["role"], item["name"])]["observation_id"],
-        "completion_observation": completed_by_key[(item["role"], item["name"])]["observation_id"]}
-        for item in declarations]
+                "ready_observation": ready_by_key[(item["role"], item["name"])]["observation_id"],
+                "completion_observation": completed_by_key[(item["role"], item["name"])]["observation_id"]}
+               for item in declarations]
     declaration_sha256 = hashlib.sha256(core._canonical_json_bytes(declarations)).hexdigest()
     proof = {"schema": "mw_perf.p0a.remote_resolution.v1",
-        "run_id": request["run_id"], "capability_id": request["capability_id"],
-        "path_id": request["path_id"], "deployment_mode": "managed",
-        "producer": "ohos_remote_capture_v2", "finalized": True,
-        "declaration_sha256": declaration_sha256, "declarations": declarations,
-        "ready_observations": ready, "completion_observations": completed,
-        "matches": matches, "resolved": True, "conclusion": "pass"}
+             "run_id": request["run_id"], "capability_id": request["capability_id"],
+             "path_id": request["path_id"], "deployment_mode": "managed",
+             "producer": "ohos_remote_capture_v2", "finalized": True,
+             "declaration_sha256": declaration_sha256, "declarations": declarations,
+             "ready_observations": ready, "completion_observations": completed,
+             "matches": matches, "resolved": True, "conclusion": "pass"}
     proof_bytes = _canonical(proof)
     declaration_record = {
         "schema": "mw_perf.p0a.remote_resolution_declarations.v1",
@@ -243,37 +244,40 @@ def _build_tree(staging: Path, archive_raw: bytes, result: dict[str, Any],
                           ("raw/remote_capture/archive.tar", archive_raw)):
         _write(staging, relative, raw)
     envelope = {"schema": "mw_perf.p0a.ohos_remote_capture_envelope.v1",
-        "run_id": request["run_id"], "capability_id": request["capability_id"],
-        "path_id": request["path_id"], "deployment_mode": "managed",
-        "registration_contract": {"version": _CONTRACT_VERSION,
-            "sha256": contract_sha256},
-        "trust_classification": ohos_registration.TRUST_CLASSIFICATION,
-        "trust_registration": {"relative_path": "registration/ohos_capture_registration.json",
-            "id": registration["registration_id"], "size": len(registration_raw),
-            "sha256": registration_digest},
-        "operator_approval": {"relative_path": "registration/operator_approval.json",
-            "schema": approval["schema"], "size": len(approval_raw),
-            "sha256": approval_digest},
-        "request": {"relative_path": "raw/remote_capture/request.json",
-            "size": len(request_raw), "sha256": hashlib.sha256(request_raw).hexdigest()},
-        "result": {"relative_path": "raw/remote_capture/result.json",
-            "size": len(result_raw), "sha256": hashlib.sha256(result_raw).hexdigest()},
-        "archive": {"relative_path": "raw/remote_capture/archive.tar",
-            "size": len(archive_raw), "sha256": hashlib.sha256(archive_raw).hexdigest()},
-        "device_capture_manifest": {"archive_member": "device_capture_manifest.json",
-            "size": len(manifest_raw), "sha256": hashlib.sha256(manifest_raw).hexdigest()},
-        "runtime_attestation": {"archive_member": _ATTESTATION,
-            "size": len(attestation_raw), "sha256": hashlib.sha256(attestation_raw).hexdigest()},
-        "device_completion": {"archive_member": _COMPLETION,
-            "size": len(completion_raw), "sha256": hashlib.sha256(completion_raw).hexdigest()},
-        "finalized": True}
+                "run_id": request["run_id"], "capability_id": request["capability_id"],
+                "path_id": request["path_id"], "deployment_mode": "managed",
+                "registration_contract": {"version": _CONTRACT_VERSION,
+                                          "sha256": contract_sha256},
+                "trust_classification": ohos_registration.TRUST_CLASSIFICATION,
+                "trust_registration": {"relative_path": "registration/ohos_capture_registration.json",
+                                       "id": registration["registration_id"], "size": len(registration_raw),
+                                       "sha256": registration_digest},
+                "operator_approval": {"relative_path": "registration/operator_approval.json",
+                                      "schema": approval["schema"], "size": len(approval_raw),
+                                      "sha256": approval_digest},
+                "request": {"relative_path": "raw/remote_capture/request.json",
+                            "size": len(request_raw), "sha256": hashlib.sha256(request_raw).hexdigest()},
+                "result": {"relative_path": "raw/remote_capture/result.json",
+                           "size": len(result_raw), "sha256": hashlib.sha256(result_raw).hexdigest()},
+                "archive": {"relative_path": "raw/remote_capture/archive.tar",
+                            "size": len(archive_raw), "sha256": hashlib.sha256(archive_raw).hexdigest()},
+                "device_capture_manifest": {"archive_member": "device_capture_manifest.json",
+                                            "size": len(manifest_raw),
+                                            "sha256": hashlib.sha256(manifest_raw).hexdigest()},
+                "runtime_attestation": {"archive_member": _ATTESTATION,
+                                        "size": len(attestation_raw),
+                                        "sha256": hashlib.sha256(attestation_raw).hexdigest()},
+                "device_completion": {"archive_member": _COMPLETION,
+                                      "size": len(completion_raw),
+                                      "sha256": hashlib.sha256(completion_raw).hexdigest()},
+                "finalized": True}
     _write(staging, "validation/remote_capture_envelope.json", _canonical(envelope))
     provenance = {
         "schema": "mw_perf.ohos_remote_p0a_import.v1", "formal_p0a": False,
         "run_id": request["run_id"], "campaign_id": request["campaign_id"],
         "trust_registration": binding,
         "operator_approval": {"relative_path": "registration/operator_approval.json",
-            "sha256": approval_digest, "authority": "retained_consistency_only"},
+                              "sha256": approval_digest, "authority": "retained_consistency_only"},
         "request_challenge": request["request_challenge"], "boot_id": attestation["boot_id"],
         "producer_pid": result["child_pid"],
         "producer_start_time_ticks": result["child_start_time_ticks"],
@@ -324,8 +328,8 @@ def _build_tree(staging: Path, archive_raw: bytes, result: dict[str, Any],
         "scenario_contract_hash": hashlib.sha256(b"{}").hexdigest(),
         "metric_availability": "unsupported", "measurement_kind": "exact_correlated",
         "remote_timing": {"schema": "mw_perf.ohos_remote_timing.v1",
-            "start_time": "unavailable", "end_time": "unavailable",
-            "reason": "ohos_remote_capture_v2_did_not_export_wall_clock_boundaries"},
+                          "start_time": "unavailable", "end_time": "unavailable",
+                          "reason": "ohos_remote_capture_v2_did_not_export_wall_clock_boundaries"},
         "pid": result["child_pid"],
         "pid_start_time_ticks": result["child_start_time_ticks"],
         "states": ["REMOTE_CAPTURE", "HOST_IMPORT", "VALIDATE", "PACKAGE"],
@@ -340,9 +344,9 @@ def _build_tree(staging: Path, archive_raw: bytes, result: dict[str, Any],
                            "topology_generation": request["topology_generation"],
                            "topology_sha256": request["topology_sha256"]},
         "sample_artifacts": {"collection": "not_collected",
-            "process": {"status": "not_collected"},
-            "network": {"status": "not_collected"},
-            "reason": "ohos_remote_capture_v2_did_not_collect_resource_samples"},
+                             "process": {"status": "not_collected"},
+                             "network": {"status": "not_collected"},
+                             "reason": "ohos_remote_capture_v2_did_not_collect_resource_samples"},
         "ohos_remote_import": {"relative_path": "environment/ohos_remote_import.json",
                                "content_sha256": hashlib.sha256(provenance_raw).hexdigest()},
     })
@@ -415,7 +419,7 @@ def materialize_ohos_p0a_candidate(
     try:
         os.mkdir(temporary_name, 0o700, dir_fd=parent_fd)
         staging_fd = os.open(temporary_name, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
-            | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0), dir_fd=parent_fd)
+                             | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0), dir_fd=parent_fd)
         staging_identity = (os.fstat(staging_fd).st_dev, os.fstat(staging_fd).st_ino)
         staging_access = Path(f"/proc/self/fd/{staging_fd}")
         archive_raw = ohos_capture._read_bound_archive(archive_path, result)
@@ -431,8 +435,10 @@ def materialize_ohos_p0a_candidate(
                                 key=lambda item: len(item.parts), reverse=True):
             fd = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
                          | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0))
-            try: os.fsync(fd)
-            finally: os.close(fd)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
         os.fsync(staging_fd)
         _publish_noreplace(parent_fd, temporary_name, output.name)
         return validation
@@ -446,5 +452,6 @@ def materialize_ohos_p0a_candidate(
             pass
         raise
     finally:
-        if staging_fd is not None: os.close(staging_fd)
+        if staging_fd is not None:
+            os.close(staging_fd)
         os.close(parent_fd)

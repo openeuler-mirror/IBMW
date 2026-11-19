@@ -31,13 +31,15 @@ class _MarkerPreserveModule(Protocol):
         self,
         source_text: str,
         markers: list[str],
-    ) -> dict[str, str]: ...
+    ) -> dict[str, str]:
+        ...
 
     def preserve_marker_regions(
         self,
         new_template: str,
         old_regions: dict[str, str],
-    ) -> str: ...
+    ) -> str:
+        ...
 
 
 marker_preserve = cast(

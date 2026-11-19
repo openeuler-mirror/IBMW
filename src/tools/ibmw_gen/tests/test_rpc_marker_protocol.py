@@ -54,7 +54,8 @@ class _TransportSpecProtocol(Protocol):
 class _TransportSpecFactory(Protocol):
     __dataclass_fields__: dict[str, object]
 
-    def __call__(self, *, name: str) -> _TransportSpecProtocol: ...
+    def __call__(self, *, name: str) -> _TransportSpecProtocol:
+        ...
 
 
 class _TransportsModule(Protocol):

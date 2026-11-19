@@ -246,7 +246,8 @@ class Ros2Field:
             if self.dependency is None or not self.dependency.resolved:
                 return f"external message reference {base} is unresolved for plain analysis"
             if self.dependency.kind != "msg":
-                return f"external {self.dependency.kind} reference {self.dependency.canonical} is unsupported for plain analysis"
+                return (f"external {self.dependency.kind} reference {self.dependency.canonical} is unsupported for "
+                        "plain analysis")
             if not self.dependency.plain_compatible:
                 return (
                     f"field {self.name} references nested dependency "
@@ -985,7 +986,8 @@ def _interface_capability(message_dicts: list[dict]) -> dict:
         "max_serialized_size_bytes": max_serialized_size_bytes,
         "zero_copy": _zero_copy_capability(all(c["is_plain"] for c in caps)),
         "transports": _transport_capability(all(c["is_plain"] for c in caps)),
-        "suggestions": sorted(suggestions, key=lambda item: (item.get("message", ""), item.get("field", ""), item["reason"])),
+        "suggestions": sorted(suggestions,
+                              key=lambda item: (item.get("message", ""), item.get("field", ""), item["reason"])),
     }
 
 
@@ -1090,9 +1092,11 @@ def _field_capability(field: Ros2Field) -> dict:
     if base in ("string", "wstring"):
         bounded = False
     max_serialized_size_known = bounded and not unresolved_external
-    contains_heap = contains_string or array_kind in ("unbounded", "bounded") or contains_nested_non_plain or unresolved_external
+    contains_heap = (contains_string or array_kind in ("unbounded", "bounded") or contains_nested_non_plain
+                     or unresolved_external)
     size_bytes = _field_serialized_size_bytes(field)
-    suggestions = _field_suggestions(field, contains_string, contains_unbounded_sequence, contains_bounded_sequence, contains_nested_non_plain, unresolved_external)
+    suggestions = _field_suggestions(field, contains_string, contains_unbounded_sequence, contains_bounded_sequence,
+                                     contains_nested_non_plain, unresolved_external)
     return {
         "field": field.name,
         "size_bytes": size_bytes,
@@ -1617,7 +1621,8 @@ def emit_reference_existing_interface_report(
         generated_files.append(f"include/{package_name}/ibmw_ros2_conversion.hpp")
     if rpc_bridge_header is not None:
         _write_text(os.path.join(out_root, "include", package_name, "ibmw_rpc_bridge_skeleton.hpp"), rpc_bridge_header)
-        _write_text(os.path.join(out_root, "include", package_name, "ibmw_rpc_bridge_runtime.hpp"), rpc_runtime_header or "")
+        _write_text(os.path.join(out_root, "include", package_name, "ibmw_rpc_bridge_runtime.hpp"),
+                    rpc_runtime_header or "")
         generated_files.extend(
             [
                 f"include/{package_name}/ibmw_rpc_bridge_skeleton.hpp",
@@ -1628,16 +1633,20 @@ def emit_reference_existing_interface_report(
         _write_text(os.path.join(out_root, "include", package_name, "ibmw_action_traits.hpp"), action_traits_header)
         generated_files.append(f"include/{package_name}/ibmw_action_traits.hpp")
     if action_binding_header is not None:
-        _write_text(os.path.join(out_root, "include", package_name, "ibmw_action_binding_skeleton.hpp"), action_binding_header)
+        _write_text(os.path.join(out_root, "include", package_name, "ibmw_action_binding_skeleton.hpp"),
+                    action_binding_header)
         generated_files.append(f"include/{package_name}/ibmw_action_binding_skeleton.hpp")
     if action_lifecycle_header is not None:
-        _write_text(os.path.join(out_root, "include", package_name, "ibmw_action_lifecycle_runtime_skeleton.hpp"), action_lifecycle_header)
+        _write_text(os.path.join(out_root, "include", package_name, "ibmw_action_lifecycle_runtime_skeleton.hpp"),
+                    action_lifecycle_header)
         generated_files.append(f"include/{package_name}/ibmw_action_lifecycle_runtime_skeleton.hpp")
     if action_handler_header is not None:
-        _write_text(os.path.join(out_root, "include", package_name, "ibmw_action_handler_skeleton.hpp"), action_handler_header)
+        _write_text(os.path.join(out_root, "include", package_name, "ibmw_action_handler_skeleton.hpp"),
+                    action_handler_header)
         generated_files.append(f"include/{package_name}/ibmw_action_handler_skeleton.hpp")
     if action_server_runtime_header is not None:
-        _write_text(os.path.join(out_root, "include", package_name, "ibmw_action_server_runtime.hpp"), action_server_runtime_header)
+        _write_text(os.path.join(out_root, "include", package_name, "ibmw_action_server_runtime.hpp"),
+                    action_server_runtime_header)
         generated_files.append(f"include/{package_name}/ibmw_action_server_runtime.hpp")
     if action_contract_yaml is not None:
         action_contract_name = f"{package_name}_action_runtime_contract.yaml"
@@ -1703,13 +1712,15 @@ def emit_reference_existing_interface_report(
         },
         "prefix_provenance": {
             "package_share": package_root,
-            "package_xml": os.path.join(package_root, "package.xml") if os.path.isfile(os.path.join(package_root, "package.xml")) else None,
+            "package_xml": os.path.join(package_root, "package.xml") if os.path.isfile(
+                os.path.join(package_root, "package.xml")) else None,
             "package_version": package_version,
             "version_source": package_version_source,
         },
         "output_dir": out_root,
         "targets": sorted(targets or ["dds_ros2"]),
-        "target_backend_status": _target_backend_status_report(sorted(targets or ["dds_ros2"]), files, backend_metadata_files),
+        "target_backend_status": _target_backend_status_report(sorted(targets or ["dds_ros2"]), files,
+                                                               backend_metadata_files),
         "backend_metadata_files": backend_metadata_files,
         "backend_generated_files": backend_generated_files,
         "selected_types": sorted(selected_types or []),
@@ -1782,7 +1793,8 @@ def emit_reference_existing_discovery_report(
             {
                 "package": package,
                 "package_share": package_root,
-                "package_xml": os.path.join(package_root, "package.xml") if os.path.isfile(os.path.join(package_root, "package.xml")) else None,
+                "package_xml": os.path.join(package_root, "package.xml") if os.path.isfile(
+                    os.path.join(package_root, "package.xml")) else None,
                 "package_version": version,
                 "version_source": version_source,
                 "available_types": available_types,
@@ -1838,7 +1850,8 @@ def emit_workspace_interface_discovery_report(
             {
                 "package": package,
                 "package_root": package_root,
-                "package_xml": os.path.join(package_root, "package.xml") if os.path.isfile(os.path.join(package_root, "package.xml")) else None,
+                "package_xml": os.path.join(package_root, "package.xml") if os.path.isfile(
+                    os.path.join(package_root, "package.xml")) else None,
                 "available_types": available_types,
                 "type_count": len(available_types),
                 "kinds": sorted({entry["kind"] for entry in available_types}),
@@ -2019,13 +2032,17 @@ def _emit_rosidl_artifact_package_from_files(
     if action_traits_header is not None:
         _write_text(os.path.join(out_root, "include", package, "ibmw_action_traits.hpp"), action_traits_header)
     if action_binding_header is not None:
-        _write_text(os.path.join(out_root, "include", package, "ibmw_action_binding_skeleton.hpp"), action_binding_header)
+        _write_text(os.path.join(out_root, "include", package, "ibmw_action_binding_skeleton.hpp"),
+                    action_binding_header)
     if action_lifecycle_header is not None:
-        _write_text(os.path.join(out_root, "include", package, "ibmw_action_lifecycle_runtime_skeleton.hpp"), action_lifecycle_header)
+        _write_text(os.path.join(out_root, "include", package, "ibmw_action_lifecycle_runtime_skeleton.hpp"),
+                    action_lifecycle_header)
     if action_handler_header is not None:
-        _write_text(os.path.join(out_root, "include", package, "ibmw_action_handler_skeleton.hpp"), action_handler_header)
+        _write_text(os.path.join(out_root, "include", package, "ibmw_action_handler_skeleton.hpp"),
+                    action_handler_header)
     if action_server_runtime_header is not None:
-        _write_text(os.path.join(out_root, "include", package, "ibmw_action_server_runtime.hpp"), action_server_runtime_header)
+        _write_text(os.path.join(out_root, "include", package, "ibmw_action_server_runtime.hpp"),
+                    action_server_runtime_header)
     if action_contract_yaml is not None:
         _write_text(os.path.join(out_root, f"{package}_action_runtime_contract.yaml"), action_contract_yaml)
     if runtime_project_yaml is not None:
@@ -2095,7 +2112,8 @@ def _emit_rosidl_artifact_package_from_files(
         "source_root": source_root,
         "output_dir": out_root,
         "targets": sorted(targets or ["dds_ros2"]),
-        "target_backend_status": _target_backend_status_report(sorted(targets or ["dds_ros2"]), files, backend_metadata_files),
+        "target_backend_status": _target_backend_status_report(sorted(targets or ["dds_ros2"]), files,
+                                                               backend_metadata_files),
         "backend_metadata_files": backend_metadata_files,
         "backend_generated_files": backend_generated_files,
         "files": emitted_files,
@@ -2204,7 +2222,8 @@ def _ibmw_wrapper_report(package: str, files: list[str]) -> dict:
         "action_runtime": {
             "traits_header": f"include/{package}/ibmw_action_traits.hpp" if actions else None,
             "binding_skeleton_header": f"include/{package}/ibmw_action_binding_skeleton.hpp" if actions else None,
-            "lifecycle_runtime_skeleton_header": f"include/{package}/ibmw_action_lifecycle_runtime_skeleton.hpp" if actions else None,
+            "lifecycle_runtime_skeleton_header":
+                f"include/{package}/ibmw_action_lifecycle_runtime_skeleton.hpp" if actions else None,
             "handler_skeleton_header": f"include/{package}/ibmw_action_handler_skeleton.hpp" if actions else None,
             "server_runtime_header": f"include/{package}/ibmw_action_server_runtime.hpp" if actions else None,
             "contract_manifest": f"{package}_action_runtime_contract.yaml" if actions else None,
@@ -2569,7 +2588,8 @@ def _render_ibmw_imported_srv_runtime_project_yaml(
 
     module_lines = []
     app_lines = []
-    include_dir_line = f"\n    ros2_imported_srv_adapter_include_dir: {adapter_include_dir}" if adapter_include_dir else ""
+    include_dir_line = (f"\n    ros2_imported_srv_adapter_include_dir: {adapter_include_dir}" if adapter_include_dir
+                        else "")
     for service in services:
         server_module = f"{service}RpcServerModule"
         client_module = f"{service}RpcClientModule"
@@ -3431,7 +3451,8 @@ def _normalize_reference_type_spec(spec: str, package_name: str) -> str:
             )
         return f"{package_name}/{parts[1]}/{parts[2]}"
     raise InterfaceParseError(
-        f"unsupported ROS2 interface type selector: {spec}; use Type, msg/Type, srv/Type, action/Type, or <package>/<kind>/<Type>"
+        f"unsupported ROS2 interface type selector: {spec}; use Type, msg/Type, srv/Type, action/Type, or "
+        "<package>/<kind>/<Type>"
     )
 
 
@@ -3542,7 +3563,8 @@ def _generate_package_dependency_closure(source_root: str, package: str, files: 
     for path in files:
         kind = _interface_kind_from_path(path)
         name = os.path.splitext(os.path.basename(path))[0]
-        rel = f"{kind}/{os.path.basename(path)}" if os.path.isfile(abs_source) else _interface_relative_path(path, package_root)
+        rel = (f"{kind}/{os.path.basename(path)}" if os.path.isfile(abs_source)
+               else _interface_relative_path(path, package_root))
         canonical = f"{package}/{kind}/{name}"
         selected.append({"canonical": canonical, "relative_path": rel, "kind": kind, "name": name})
         ir = parse_interface_file(path, search_roots=search_roots, resolve_dependencies=True)
@@ -3584,7 +3606,8 @@ def _generate_package_migration_manifest(
     for path in files:
         kind = _interface_kind_from_path(path)
         name = os.path.splitext(os.path.basename(path))[0]
-        rel = f"{kind}/{os.path.basename(path)}" if os.path.isfile(abs_source) else _interface_relative_path(path, package_root)
+        rel = (f"{kind}/{os.path.basename(path)}" if os.path.isfile(abs_source)
+               else _interface_relative_path(path, package_root))
         selected.append(
             {
                 "canonical": f"{package}/{kind}/{name}",
@@ -3764,7 +3787,9 @@ def _interface_import_verification_plan(
             {
                 "name": "perf_boundary",
                 "script": "scripts/verify_ros2_interface_import_live.sh",
-                "command": "VERIFY_LANES=perf_boundary bash scripts/verify_ros2_interface_import_live.sh --manifest <manifest>",
+                "command":
+                    "VERIFY_LANES=perf_boundary bash scripts/verify_ros2_interface_import_live.sh --manifest "
+                    "<manifest>",
                 "requires_manifest": True,
                 "guards_targets": perf_targets,
             }
@@ -3888,7 +3913,9 @@ def _json_backend_metadata(
         "metadata_only": True,
         "types_generated": types_header is not None,
         "types_header": types_header,
-        "reason": "JSON schema/type metadata emitted; JSON runtime/module lowering from ROS2 interface IR is not generated yet",
+        "reason":
+            "JSON schema/type metadata emitted; JSON runtime/module lowering from ROS2 interface IR is not generated "
+            "yet",
         "interfaces": _backend_interface_metadata(package, files, source_root=source_root),
     }
 
@@ -4239,7 +4266,9 @@ def _dds_native_backend_metadata(package: str, files: list[str], *, mode: str, s
         "source_root": os.path.abspath(source_root),
         "runtime_lowering_generated": False,
         "metadata_only": True,
-        "reason": "IBMW native DDS schema metadata emitted; IDL/schema/runtime lowering from ROS2 interface IR is not generated yet",
+        "reason":
+            "IBMW native DDS schema metadata emitted; IDL/schema/runtime lowering from ROS2 interface IR is not "
+            "generated yet",
         "eligible_interfaces": eligible,
         "degraded_interfaces": degraded,
         "interfaces": interfaces,
@@ -4316,7 +4345,9 @@ def _iceoryx_backend_metadata(
         "source_root": os.path.abspath(source_root),
         "runtime_lowering_generated": False,
         "metadata_only": True,
-        "reason": f"{target} eligibility metadata emitted; zero-copy runtime/module lowering from ROS2 interface IR is not generated yet",
+        "reason":
+            f"{target} eligibility metadata emitted; zero-copy runtime/module lowering from ROS2 interface IR is not "
+            "generated yet",
         "eligible_interfaces": eligible,
         "blocked_interfaces": blocked,
         "interfaces": interfaces,
@@ -4449,7 +4480,8 @@ def _metadata_only_degraded_backend_status(
     }
 
 
-def _target_backend_status_report(targets: list[str], files: list[str], backend_metadata_files: list[str] | None = None) -> dict:
+def _target_backend_status_report(targets: list[str], files: list[str],
+                                  backend_metadata_files: list[str] | None = None) -> dict:
     kinds = sorted({_interface_kind_from_path(path) for path in files})
     has_action = "action" in kinds
     has_srv = "srv" in kinds
@@ -4472,7 +4504,8 @@ def _target_backend_status_report(targets: list[str], files: list[str], backend_
                 target,
                 metadata_files,
                 runtime_boundary="metadata_only_no_native_dds_lowering",
-                reason="IBMW native DDS schema metadata emitted, but IDL/schema/runtime lowering from ROS2 interface IR is not generated yet",
+                reason="IBMW native DDS schema metadata emitted, but IDL/schema/runtime lowering from ROS2 interface "
+                       "IR is not generated yet",
                 next_step="consume metadata from the native DDS emitter and add field-level ROS2-to-IBMW type mapping",
             )
             entries.append(
@@ -4495,8 +4528,10 @@ def _target_backend_status_report(targets: list[str], files: list[str], backend_
                 target,
                 metadata_files,
                 runtime_boundary=f"metadata_only_no_{target}_lowering",
-                reason=f"{target} eligibility metadata emitted, but zero-copy runtime/module lowering from ROS2 interface IR is not generated yet",
-                next_step=f"consume eligibility metadata from the {target} emitter and generate wrappers only for plain/fixed-size messages",
+                reason=f"{target} eligibility metadata emitted, but zero-copy runtime/module lowering from ROS2 "
+                       "interface IR is not generated yet",
+                next_step=f"consume eligibility metadata from the {target} emitter and generate wrappers only for "
+                          "plain/fixed-size messages",
             )
             entries.append(
                 degraded
@@ -4516,21 +4551,18 @@ def _target_backend_status_report(targets: list[str], files: list[str], backend_
                         "target": target,
                         "status": "degraded",
                         "runtime_boundary": "metadata_only_no_runtime_lowering",
-                        "reason": "JSON schema metadata emitted, but JSON runtime/module lowering from ROS2 interface IR is not generated yet",
+                        "reason":
+                            "JSON schema metadata emitted, but JSON runtime/module lowering from ROS2 interface IR is "
+                            "not generated yet",
                         "generated_artifacts": json_metadata_files,
                         "next_step": "consume metadata from the JSON transport emitter and generate runtime wrappers",
                     }
                 )
             else:
                 entries.append(
-                    {
-                        "target": target,
-                        "status": "blocked",
-                        "runtime_boundary": "not_generated",
-                        "reason": "JSON lowering from ROS2 interface IR is not implemented yet",
-                        "next_step": "add JSON schema emitter and degraded diagnostics for unsupported ROS2 field shapes",
-                    }
-                )
+                    {"target": target, "status": "blocked", "runtime_boundary": "not_generated",
+                     "reason": "JSON lowering from ROS2 interface IR is not implemented yet",
+                     "next_step": "add JSON schema emitter and degraded diagnostics for unsupported ROS2 field shapes"})
         else:
             entries.append(
                 {

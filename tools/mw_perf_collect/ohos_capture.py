@@ -193,8 +193,8 @@ def _validate_v2_request(request: dict[str, Any]) -> None:
             or not isinstance(registration["id"], str) or not registration["id"]
             or _HEX64.fullmatch(registration["sha256"]) is None
             or [(item["role"], item["source"]) for item in images]
-               != [("sut", "exe"), ("extension", "maps"), ("fastdds", "maps"),
-                   ("fastcdr", "maps"), ("cpp_runtime", "maps")]):
+        != [("sut", "exe"), ("extension", "maps"), ("fastdds", "maps"),
+            ("fastcdr", "maps"), ("cpp_runtime", "maps")]):
         _fail("unsupported v2 capture contract")
     if images[0]["path"] != request["argv"][0]:
         _fail("sut executable path must equal argv[0]")
@@ -324,8 +324,10 @@ def _read_bound_archive(path: Path, result: dict[str, Any]) -> bytes:
             _fail("archive grew while hashing")
         after = os.fstat(fd)
         named_after = os.stat(path, follow_symlinks=False)
-        identity = lambda value: (value.st_dev, value.st_ino, value.st_size,
-                                  value.st_mtime_ns, value.st_ctime_ns)
+
+        def identity(value):
+            return (value.st_dev, value.st_ino, value.st_size,
+                    value.st_mtime_ns, value.st_ctime_ns)
         if identity(before) != identity(after) or identity(after) != identity(named_after):
             _fail("archive mutated or was replaced")
         if digest.hexdigest() != result["archive_sha256"]:

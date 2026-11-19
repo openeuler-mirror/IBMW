@@ -251,7 +251,7 @@ def test_report_is_canonical_closed_and_has_no_paths(tmp_path):
     report_path = experiment / "payload/fault_evidence_tamper.json"
     assert report_path.read_bytes() == _canonical_json_bytes(report, newline=True)
     schema = json.loads((Path(__file__).parents[1] /
-        "schemas/fault-evidence-tamper-result.schema.v1.json").read_text())
+                         "schemas/fault-evidence-tamper-result.schema.v1.json").read_text())
     assert _schema_errors(report, schema) == []
     changed = dict(report)
     changed["path"] = "/forbidden"
@@ -392,7 +392,7 @@ def test_companion_packages_complete_experiment_and_validates(tmp_path):
             "evidence_manifest_sha256": descriptor["evidence_manifest_sha256"],
             "build_identity_sha256": descriptor["build_identity_sha256"],
             "evidence_contract": descriptor["evidence_contract"],
-        }
+    }
 
 
 def test_specialized_companion_requires_expected_descriptor(tmp_path):

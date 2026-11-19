@@ -286,7 +286,7 @@ def main() -> int:
                 "take_receive": 1000,
                 "sync_dispatch": 1000,
                 "final_callback_invocation": 1000,
-            }
+    }
     assert manifest["p0a_hook_callgraph"]["collector_written"] is True
     assert manifest["p0a_hook_callgraph"]["content_sha256"] == hashlib.sha256(hook_bytes).hexdigest()
     comm_path = run_dir / "normalized/comm_events.jsonl"
@@ -331,8 +331,8 @@ def main() -> int:
     assert capability["sample_set"]["sha256"] == hook["delivery_set"]["sha256"]
     assert capability["sample_set"]["count"] == hook["delivery_set"]["count"] == 1000
     assert capability["support"] == {"level": "candidate_run_only", "aggregation": "none",
-        "delivery_claim": "none", "performance_claim": "none",
-        "metric_availability": "unsupported", "valid_for_comparison": False}
+                                     "delivery_claim": "none", "performance_claim": "none",
+                                     "metric_availability": "unsupported", "valid_for_comparison": False}
     assert capability["conclusion_scope"] == "run_scoped_metric_artifact_integrity"
     assert capability["conclusion"] == "pass" and "stats" not in capability
     assert capability_meta == {

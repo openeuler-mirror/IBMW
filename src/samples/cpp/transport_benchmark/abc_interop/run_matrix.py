@@ -172,11 +172,11 @@ def _managed_config(runner, build, source_work, lane, domain, roudi, metadata,
                        "order_seed": order_seed, "lane": lane, "block": block_id,
                        "sequence_index": sequence_index},
         "artifacts": {"latency": {"schema": "mw_perf.latency.csv.v1",
-            "format": "LatencyStats CSV", "path": str(source_work / "latency.csv"),
-            "result_path": str(source_work / "result.json"), "required": True,
-            "lane": lane, "expected_label": {"A": "abc_ros2_4KB", "B": "abc_dds_4KB",
-                                                "C": "iox_send_4KB", "S": "shm_send_4KB"}[lane],
-            "expected_count": 3000}},
+                                  "format": "LatencyStats CSV", "path": str(source_work / "latency.csv"),
+                                  "result_path": str(source_work / "result.json"), "required": True,
+                                  "lane": lane, "expected_label": {"A": "abc_ros2_4KB", "B": "abc_dds_4KB",
+                                                                   "C": "iox_send_4KB", "S": "shm_send_4KB"}[lane],
+                                  "expected_count": 3000}},
     }
 
 
@@ -211,7 +211,8 @@ def _run_managed_lane(base, config, lane):
     return run_dir, {**lane_result, "lane": lane, "valid": valid,
                      "returncode": completed.returncode, "validation_returncode": validation_rc,
                      "canonical_run_dir": str(run_dir),
-                     "validation_errors": lane_result.get("validation_errors", []) + ([] if valid else ["collector_validation_failed"])}
+                     "validation_errors": lane_result.get("validation_errors", []) + (
+                         [] if valid else ["collector_validation_failed"])}
 
 
 def main(argv=None):
@@ -249,7 +250,7 @@ def main(argv=None):
             if a.collector_managed:
                 source_work = work / "lane-output"
                 config = _managed_config(runner, a.build.resolve(), source_work, lane, domain,
-                    a.roudi, metadata, block_id, order, a.order_policy, a.order_seed, offset)
+                                         a.roudi, metadata, block_id, order, a.order_policy, a.order_seed, offset)
                 canonical, result = _run_managed_lane(work, config, lane)
                 result.update(block=block, comparison_block_id=block_id)
                 if canonical is not None:
@@ -293,11 +294,11 @@ def main(argv=None):
         output_root = a.output.resolve()
         blocks = [{"block_id": f"abc-block-{block}", "runs": [
             {"lane": lane, "path": str(canonical_runs.get((block, lane),
-                output_root / f"block-{block}" / lane))}
+                                                          output_root / f"block-{block}" / lane))}
             for lane in order]} for block in range(1, a.blocks + 1)]
         version = {"schema": "mw_perf.comparison-plan.v2", "schema_version": 2,
                    "lanes": sorted(order)} if "S" in order else {
-                   "schema": "mw_perf.comparison-plan.v1", "schema_version": 1}
+            "schema": "mw_perf.comparison-plan.v1", "schema_version": 1}
         plan = {**version, "contract": metadata["contract"], "profile": metadata["profile"],
                 "workload": metadata["workload"], "resource_scope": metadata["resource_scope"],
                 "order": order, "order_policy": a.order_policy,

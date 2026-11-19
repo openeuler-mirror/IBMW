@@ -26,8 +26,12 @@
 # Usage:
 #   python3 -m pytest tests/test_iceoryx_plugin_emit.py -v
 
+import os
 import pathlib
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]  # ibmw_gen/
@@ -426,11 +430,6 @@ class TestIceoryxPluginEmit(unittest.TestCase):
 # loses the implicit `transport: iceoryx` derivation in the generated cfg
 # yaml. Spawns the real ibmw_gen.py via subprocess (mirrors the harness
 # in test_no_overwrite.py) — must NOT bypass the CLI.
-
-import os
-import shutil
-import subprocess
-import tempfile
 
 IBMW_GEN_CLI = ROOT / "ibmw_gen.py"
 

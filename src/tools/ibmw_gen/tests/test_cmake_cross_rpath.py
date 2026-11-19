@@ -24,7 +24,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]  # ibmw_gen/
 sys.path.insert(0, str(ROOT))
 
-from generators.cmake_gen import generate_cmake
+from generators.cmake_gen import generate_cmake  # noqa: E402
 
 
 class TestCMakeCrossRpath(unittest.TestCase):

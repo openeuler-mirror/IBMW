@@ -211,8 +211,10 @@ def _source_derivation(campaign_root: Path, object_store: Path,
 
 def _qualification(source: Mapping[str, Any], declaration_sha256: str,
                    registry_entry: Mapping[str, Any], registry_sha256: str) -> dict[str, Any]:
-    latency = source["latency"]; delivery = source["delivery"]
-    quality = source["quality"]; samples = source["samples"]
+    latency = source["latency"]
+    delivery = source["delivery"]
+    quality = source["quality"]
+    samples = source["samples"]
     formal = source["formal"]
     value: dict[str, Any] = {
         "schema": SCHEMA,
@@ -258,7 +260,8 @@ def _qualification(source: Mapping[str, Any], declaration_sha256: str,
                            "valid_for_metric": True, "valid_for_comparison": False},
         "limitations": list(_LIMITATIONS),
     }
-    identity = dict(value); identity.pop("qualification_id")
+    identity = dict(value)
+    identity.pop("qualification_id")
     value["qualification_id"] = _sha(_ID_DOMAIN + _canonical(identity, newline=False))
     return value
 
@@ -364,7 +367,9 @@ def build_metric_qualification(campaign_root: Path, *, object_store: Path,
         for _ in range(128):
             candidate = destination.parent / f".{destination.name}.{secrets.token_hex(12)}.staging"
             try:
-                candidate.mkdir(mode=0o700); staging = candidate; break
+                candidate.mkdir(mode=0o700)
+                staging = candidate
+                break
             except FileExistsError:
                 continue
         if staging is None:
@@ -453,11 +458,11 @@ def validate_metric_qualification(path: Path, *, campaign_root: Path,
         expected_artifact = _sha(
             _ARTIFACT_DOMAIN + declaration_raw + samples_raw + qualification_raw)
         expected_seal = {"schema": "mw_perf.metric_qualification_seal.v1",
-            "qualification_id": value["qualification_id"],
-            "artifact_sha256": expected_artifact,
-            "declaration_sha256": _sha(declaration_raw),
-            "latency_samples_sha256": _sha(samples_raw),
-            "metric_qualification_sha256": _sha(qualification_raw), "finalized": True}
+                         "qualification_id": value["qualification_id"],
+                         "artifact_sha256": expected_artifact,
+                         "declaration_sha256": _sha(declaration_raw),
+                         "latency_samples_sha256": _sha(samples_raw),
+                         "metric_qualification_sha256": _sha(qualification_raw), "finalized": True}
         if seal != expected_seal:
             raise ValueError("qualification seal is invalid")
         return {"valid": True, "failure_codes": [], "qualification": value,

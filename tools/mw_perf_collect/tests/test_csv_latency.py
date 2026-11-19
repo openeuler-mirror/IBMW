@@ -36,7 +36,8 @@ def _config(root):
 
 
 def _write_sources(root, *, run_id="run", pid=10, ticks=20, valid=True):
-    csv_path = root / "source.csv"; csv_path.write_text(_csv())
+    csv_path = root / "source.csv"
+    csv_path.write_text(_csv())
     digest = hashlib.sha256(csv_path.read_bytes()).hexdigest()
     result = {"lane": "A", "valid": valid, "collector_managed": {
         "schema": "ibmw.abc.collector-managed.v1", "run_id": run_id,
@@ -49,18 +50,19 @@ def test_csv_rejects_malformed_negative_nonfinite_and_bad_quantiles(tmp_path):
     cases = ("bad\n", _csv(values="-1,2,1,1,2,3,4,5"),
              _csv(values="1,nan,1,1,2,3,4,5"), _csv(values="1,2,1,3,2,3,4,5"))
     for index, text in enumerate(cases):
-        path = tmp_path / str(index); path.write_text(text)
+        path = tmp_path / str(index)
+        path.write_text(text)
         assert validate_csv(path, "abc_ros2_4KB", 3000)["valid"] is False
 
 
 def test_config_schema_requires_versioned_csv_and_managed_resources():
     schema = json.loads((Path(__file__).parents[1] / "schemas/config.schema.v1.json").read_text())
     value = {"sut": {"mode": "managed", "command": ["/bin/true"]},
-        "collectors": {"process": {"include_descendants": True}, "network": {"interfaces": ["lo"]}},
-        "comparison": {"schema": "mw_perf.comparison-metadata.v1", "contract": "c", "profile": "p",
-            "workload": "w", "resource_scope": "r", "order": ["A", "B", "C"],
-            "lane": "A", "block": "b", "sequence_index": 0},
-        "artifacts": {"latency": _config(Path("/tmp"))}}
+             "collectors": {"process": {"include_descendants": True}, "network": {"interfaces": ["lo"]}},
+             "comparison": {"schema": "mw_perf.comparison-metadata.v1", "contract": "c", "profile": "p",
+                            "workload": "w", "resource_scope": "r", "order": ["A", "B", "C"],
+                            "lane": "A", "block": "b", "sequence_index": 0},
+             "artifacts": {"latency": _config(Path("/tmp"))}}
     assert not _schema_errors(value, schema)
     value["artifacts"]["latency"]["schema"] = "mw_perf.latency.v0"
     assert _schema_errors(value, schema)
@@ -68,14 +70,15 @@ def test_config_schema_requires_versioned_csv_and_managed_resources():
 
 def test_config_schema_binds_lane_set_to_metadata_version():
     schema = json.loads((Path(__file__).parents[1] / "schemas/config.schema.v1.json").read_text())
+
     def config(metadata, lane, order, artifact_lane=None):
         latency = {**_config(Path("/tmp")), "lane": artifact_lane or lane}
         return {"sut": {"mode": "managed", "command": ["/bin/true"]},
-            "collectors": {"process": {"include_descendants": True}, "network": {"interfaces": ["lo"]}},
-            "comparison": {"schema": f"mw_perf.comparison-metadata.{metadata}", "contract": "c",
-                "profile": "p", "workload": "w", "resource_scope": "r", "order": order,
-                "lane": lane, "block": "b", "sequence_index": 0},
-            "artifacts": {"latency": latency}}
+                "collectors": {"process": {"include_descendants": True}, "network": {"interfaces": ["lo"]}},
+                "comparison": {"schema": f"mw_perf.comparison-metadata.{metadata}", "contract": "c",
+                               "profile": "p", "workload": "w", "resource_scope": "r", "order": order,
+                               "lane": lane, "block": "b", "sequence_index": 0},
+                "artifacts": {"latency": latency}}
     assert not _schema_errors(config("v2", "S", ["S", "A", "B"]), schema)
     assert not _schema_errors(config("v2", "A", ["A", "B", "S"]), schema)
     assert not _schema_errors(config("v1", "C", ["C", "A", "B"]), schema)
@@ -91,7 +94,8 @@ def test_config_schema_binds_lane_set_to_metadata_version():
 
 
 def test_archive_rejects_stale_hash_and_identity(tmp_path):
-    config = _config(tmp_path); _write_sources(tmp_path)
+    config = _config(tmp_path)
+    _write_sources(tmp_path)
     baseline = snapshot(config)
     stale = archive(config, baseline, tmp_path / "stale/latency.csv", tmp_path / "stale/result.json",
                     run_id="run", mode="managed", pid=10, start_ticks=20,
@@ -100,8 +104,13 @@ def test_archive_rejects_stale_hash_and_identity(tmp_path):
     for name, mutation in (("run", lambda value: value["collector_managed"].update(run_id="other")),
                            ("pid", lambda value: value["collector_managed"].update(producer_pid=11)),
                            ("hash", lambda value: value["collector_managed"].update(latency_csv_sha256="0" * 64))):
-        case = tmp_path / name; case.mkdir(); cfg = _config(case); base = snapshot(cfg)
-        _write_sources(case); result = json.loads((case / "result.json").read_text()); mutation(result)
+        case = tmp_path / name
+        case.mkdir()
+        cfg = _config(case)
+        base = snapshot(cfg)
+        _write_sources(case)
+        result = json.loads((case / "result.json").read_text())
+        mutation(result)
         (case / "result.json").write_text(json.dumps(result))
         checked = archive(cfg, base, case / "raw/latency.csv", case / "raw/lane_result.json",
                           run_id="run", mode="managed", pid=10, start_ticks=20,
@@ -110,7 +119,9 @@ def test_archive_rejects_stale_hash_and_identity(tmp_path):
 
 
 def test_revalidation_binds_archive_and_lane_identity(tmp_path):
-    config = _config(tmp_path); baseline = snapshot(config); _write_sources(tmp_path)
+    config = _config(tmp_path)
+    baseline = snapshot(config)
+    _write_sources(tmp_path)
     artifact = archive(config, baseline, tmp_path / "raw/latency.csv", tmp_path / "raw/lane_result.json",
                        run_id="run", mode="managed", pid=10, start_ticks=20,
                        graceful_finalization=True)
@@ -139,15 +150,16 @@ while True: time.sleep(.01)
                 "path": str(csv_path), "result_path": str(result_path), "required": True,
                 "lane": "A", "expected_label": "abc_ros2_4KB", "expected_count": 3000}
     config = {"sut": {"mode": "managed", "command": [sys.executable, "-c", script,
-                str(csv_path), str(result_path)]}, "run": {"sample_seconds": .05},
-        "collectors": {"process": {"include_descendants": True, "interval_ms": 10},
-                       "network": {"interfaces": ["lo"]}},
-        "scenario_contract": {"scenario": "abc"},
-        "comparison": {"schema": "mw_perf.comparison-metadata.v1", "contract": "c",
-            "profile": "p", "workload": "w", "resource_scope": "r",
-            "order": ["A", "B", "C"], "lane": "A", "block": "b", "sequence_index": 0},
-        "artifacts": {"latency": artifact}}
-    config_path = tmp_path / "config.json"; config_path.write_text(json.dumps(config))
+                                                     str(csv_path), str(result_path)]}, "run": {"sample_seconds": .05},
+              "collectors": {"process": {"include_descendants": True, "interval_ms": 10},
+                             "network": {"interfaces": ["lo"]}},
+              "scenario_contract": {"scenario": "abc"},
+              "comparison": {"schema": "mw_perf.comparison-metadata.v1", "contract": "c",
+                             "profile": "p", "workload": "w", "resource_scope": "r",
+                             "order": ["A", "B", "C"], "lane": "A", "block": "b", "sequence_index": 0},
+              "artifacts": {"latency": artifact}}
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps(config))
     args = core.argparse.Namespace(config=str(config_path), adapter="generic", command=[],
                                    override_command=False, output=str(tmp_path / "runs"))
     assert core.run(args) == core.EXIT_OK
@@ -179,15 +191,16 @@ while True: time.sleep(.01)
                 "path": str(csv_path), "result_path": str(result_path), "required": True,
                 "lane": "S", "expected_label": "shm_send_4KB", "expected_count": 3000}
     config = {"sut": {"mode": "managed", "command": [sys.executable, "-c", script,
-                str(csv_path), str(result_path)]}, "run": {"sample_seconds": .05},
-        "collectors": {"process": {"include_descendants": True, "interval_ms": 10},
-                       "network": {"interfaces": ["lo"]}},
-        "scenario_contract": {"scenario": "abc"},
-        "comparison": {"schema": "mw_perf.comparison-metadata.v2", "contract": "c",
-            "profile": "p", "workload": "w", "resource_scope": "r",
-            "order": ["A", "B", "S"], "lane": "S", "block": "b", "sequence_index": 2},
-        "artifacts": {"latency": artifact}}
-    config_path = tmp_path / "config.json"; config_path.write_text(json.dumps(config))
+                                                     str(csv_path), str(result_path)]}, "run": {"sample_seconds": .05},
+              "collectors": {"process": {"include_descendants": True, "interval_ms": 10},
+                             "network": {"interfaces": ["lo"]}},
+              "scenario_contract": {"scenario": "abc"},
+              "comparison": {"schema": "mw_perf.comparison-metadata.v2", "contract": "c",
+                             "profile": "p", "workload": "w", "resource_scope": "r",
+                             "order": ["A", "B", "S"], "lane": "S", "block": "b", "sequence_index": 2},
+              "artifacts": {"latency": artifact}}
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps(config))
     args = core.argparse.Namespace(config=str(config_path), adapter="generic", command=[],
                                    override_command=False, output=str(tmp_path / "runs"))
     assert core.run(args) == core.EXIT_OK

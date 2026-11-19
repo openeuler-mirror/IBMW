@@ -240,8 +240,8 @@ class TestV1V2Equivalence(unittest.TestCase):
             "schema_version": 2,
             "messages": {
                 "M": {"wire": {"ros2": {"type": "x::M",
-                                         "include": "x/m.hpp",
-                                         "package": "x"}}},
+                                        "include": "x/m.hpp",
+                                        "package": "x"}}},
             },
             "modules": [{
                 "name": "isub",

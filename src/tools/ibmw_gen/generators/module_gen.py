@@ -12,7 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# pyright: reportImplicitRelativeImport=false, reportMissingTypeArgument=false, reportOptionalCall=false, reportArgumentType=false
+# pyright: reportImplicitRelativeImport=false, reportMissingTypeArgument=false
+# pyright: reportOptionalCall=false, reportArgumentType=false
 
 # Module code generator for ibmw-gen.
 # Generates .h and .cpp files for each module based on its type and transport.
@@ -988,7 +989,9 @@ def _gen_rpc_client_unified_cc(mod: dict[str, object], ns: str,
     snake = _snake(name)
     transport = str(mod.get("transport"))
     extra_includes = {
-        "dds": "#include \"cpp/co/ibmw_context.h\"\n#include \"cpp/co/on.h\"\n#include \"cpp/co/schedule.h\"\n#include \"cpp/co/sync_wait.h\"",
+        "dds":
+            "#include \"cpp/co/ibmw_context.h\"\n#include \"cpp/co/on.h\"\n#include \"cpp/co/schedule.h\"\n#include "
+            "\"cpp/co/sync_wait.h\"",
         "ros2": "#include \"yaml-cpp/yaml.h\"",
         "json": "",
     }[transport]
@@ -1232,23 +1235,16 @@ void {name}::Stop()
 """
 
 
-
 # The former `_gen_json_*` generator functions (publisher /
 # subscriber / rpc_server / rpc_client) have moved to
 # tools/ibmw_gen/transports/json.py. The plugin path in generate_modules()
 # now routes every (type, "json") module via _transports.get("json").
 
 
-
-
 # The former `_gen_ros2_*` generator functions (publisher /
 # subscriber / rpc_server / rpc_client main + skeleton) have moved to
 # tools/ibmw_gen/transports/ros2.py. The plugin path in generate_modules()
 # now routes every (type, "ros2") module via _transports.get("ros2").
-
-
-
-
 
 
 # The former `_gen_loaned_{publisher,subscriber}_iceoryx_{header,cc}`

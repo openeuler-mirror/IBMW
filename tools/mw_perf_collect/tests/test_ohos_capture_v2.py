@@ -42,10 +42,14 @@ def _request():
         "trust_registration": {"id": "registration-1", "sha256": "9" * 64},
         "runtime_images": [
             {"role": "sut", "name": "candidate", "source": "exe", "path": "/system/bin/candidate", "sha256": H},
-            {"role": "extension", "name": "dds-ext", "source": "maps", "path": "/system/lib64/libdds_ext.so", "sha256": "b" * 64},
-            {"role": "fastdds", "name": "fastdds", "source": "maps", "path": "/system/lib64/libfastdds.so", "sha256": "3" * 64},
-            {"role": "fastcdr", "name": "fastcdr", "source": "maps", "path": "/system/lib64/libfastcdr.so", "sha256": "4" * 64},
-            {"role": "cpp_runtime", "name": "libcxx", "source": "maps", "path": "/system/lib64/libc++.so", "sha256": "5" * 64},
+            {"role": "extension", "name": "dds-ext", "source": "maps", "path": "/system/lib64/libdds_ext.so",
+             "sha256": "b" * 64},
+            {"role": "fastdds", "name": "fastdds", "source": "maps", "path": "/system/lib64/libfastdds.so",
+             "sha256": "3" * 64},
+            {"role": "fastcdr", "name": "fastcdr", "source": "maps", "path": "/system/lib64/libfastcdr.so",
+             "sha256": "4" * 64},
+            {"role": "cpp_runtime", "name": "libcxx", "source": "maps", "path": "/system/lib64/libc++.so",
+             "sha256": "5" * 64},
         ],
         "ready_timeout_ms": 1000, "completion_timeout_ms": 1000,
         "argv": ["/system/bin/candidate"], "capability_id": "dds.ordinary.nonplain.single_driver.sync_callback",
@@ -117,8 +121,11 @@ def _fixture(tmp_path, mutate=None):
     archive = tmp_path / f"capture-{request['request_challenge']}.tar"
     with tarfile.open(archive, "w", format=tarfile.USTAR_FORMAT) as tar:
         for name, raw in [("device_capture_manifest.json", _json(manifest)), *sorted(files.items())]:
-            info = tarfile.TarInfo(name); info.size = len(raw); info.mode = 0o600
-            info.uid = info.gid = info.mtime = 0; info.type = tarfile.REGTYPE
+            info = tarfile.TarInfo(name)
+            info.size = len(raw)
+            info.mode = 0o600
+            info.uid = info.gid = info.mtime = 0
+            info.type = tarfile.REGTYPE
             tar.addfile(info, io.BytesIO(raw))
     tar_raw = archive.read_bytes()
     used = ((len(tar_raw.rstrip(b"\0")) + 511) // 512) * 512
@@ -143,9 +150,10 @@ def test_v2_happy_fixture_is_semantic_only(tmp_path):
 
 
 @pytest.mark.parametrize(("field", "value"), [("capture_role", "fault_runtime_matrix"),
-                                                ("fault", "rollback"), ("run_root", "/data/../capture")])
+                                              ("fault", "rollback"), ("run_root", "/data/../capture")])
 def test_v2_rejects_unsupported_roles_faults_and_paths(field, value):
-    request = _request(); request[field] = value
+    request = _request()
+    request[field] = value
     with pytest.raises(ohos_capture.CaptureSemanticError):
         ohos_capture._canonical_request(request)
 
@@ -202,7 +210,8 @@ def test_v2_closed_schemas_and_registry():
 
 def test_v2_rejects_replay_and_hash_tamper(tmp_path):
     archive, result, request = _fixture(tmp_path)
-    replay = copy.deepcopy(request); replay["campaign_id"] = "other"
+    replay = copy.deepcopy(request)
+    replay["campaign_id"] = "other"
     with pytest.raises(ohos_capture.CaptureSemanticError):
         ohos_capture.validate_capture_semantics(archive, result, replay)
 
@@ -220,7 +229,8 @@ def test_v2_rejects_extra_member_and_attestation_schema(tmp_path):
         ohos_capture.validate_capture_semantics(archive, result, request)
 
     def malformed(_request, _manifest, files):
-        value = json.loads(files["device_completion.json"]); value["extra"] = True
+        value = json.loads(files["device_completion.json"])
+        value["extra"] = True
         files["device_completion.json"] = _json(value)
     archive, result, request = _fixture(tmp_path / "schema", malformed)
     with pytest.raises(ohos_capture.CaptureSemanticError):

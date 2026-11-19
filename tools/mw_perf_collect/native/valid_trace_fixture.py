@@ -70,6 +70,7 @@ def main() -> None:
     meta_raw = canonical(meta)
     exact_required = os.environ.get("MW_PERF_EXACT_REQUIRED") == "1"
     writer, reader = bytes.fromhex("22" * 16), bytes.fromhex("33" * 16)
+
     def stage_event(kind: int, start: int, end: int) -> bytes:
         event = bytearray(64)
         struct.pack_into("<QQ", event, 0, start, end)

@@ -141,6 +141,7 @@ def binary_identity(path: str | Path) -> dict[str, Any]:
 
 def source_identity(root: str | Path) -> dict[str, Any]:
     source = Path(root).expanduser().resolve()
+
     def git(*args: str) -> bytes:
         return subprocess.run(["git", "-C", str(source), *args], check=True,
                               capture_output=True, timeout=15).stdout
@@ -186,7 +187,8 @@ def collect_provenance(root: str | Path, build: dict[str, Any], *, required: boo
                        artifact_binaries: list[str | Path] | None) -> dict[str, Any]:
     artifacts = list(artifact_binaries or [])
     declared = list(artifacts)
-    if sut_executable is not None: declared.insert(0, sut_executable)
+    if sut_executable is not None:
+        declared.insert(0, sut_executable)
     if required and (not sut_executable or not artifacts):
         raise ValueError("required IBMW provenance needs sut_executable and artifact_binaries")
     binaries = [binary_identity(path) for path in dict.fromkeys(map(str, declared))]
@@ -206,7 +208,8 @@ def _transport(path: str | Path | None) -> dict[str, Any]:
     summary: dict[str, Any] = {}
     # Keep this dependency-free and intentionally summarize only transport-like keys.
     for line in text.splitlines():
-        match = re.match(r"\s*([A-Za-z0-9_.-]*(?:transport|driver|shm|dds|iceoryx|zenoh|mqtt)[A-Za-z0-9_.-]*)\s*:\s*(.*?)\s*(?:#.*)?$", line, re.I)
+        match = re.match(r"\s*([A-Za-z0-9_.-]*(?:transport|driver|shm|dds|iceoryx|zenoh|mqtt)[A-Za-z0-9_.-]*)"
+                         r"\s*:\s*(.*?)\s*(?:#.*)?$", line, re.I)
         if match:
             value: Any = match.group(2).strip().strip("'\"")
             if value.lower() in {"true", "false"}:
@@ -316,10 +319,10 @@ def validate_core_metrics(path: Path) -> dict[str, Any]:
 
 
 def archive_core_metrics(value: Any, baseline: dict[str, Any], destination: Path, *, managed: bool,
-                          graceful_finalization: bool = True, run_id: str | None = None,
-                          adapter: str = "ibmw", build: Any = None, root: str | None = None,
-                          mode: str | None = None, sut_pid: int | None = None,
-                          sut_start_time_ticks: int | None = None) -> dict[str, Any]:
+                         graceful_finalization: bool = True, run_id: str | None = None,
+                         adapter: str = "ibmw", build: Any = None, root: str | None = None,
+                         mode: str | None = None, sut_pid: int | None = None,
+                         sut_start_time_ticks: int | None = None) -> dict[str, Any]:
     config = core_metrics_config(value)
     metadata = ("exists", "path", "mtime_ns", "size", "inode")
     current = core_metrics_snapshot(value)
@@ -343,7 +346,8 @@ def archive_core_metrics(value: Any, baseline: dict[str, Any], destination: Path
     if source is None:
         return {**result, "status": "unsupported", "reason": "core metrics not configured"}
     if not current["exists"]:
-        reason = "no final artifact after managed SUT stop" if managed else "attached mode has no final artifact; SUT was not stopped"
+        reason = ("no final artifact after managed SUT stop" if managed
+                  else "attached mode has no final artifact; SUT was not stopped")
         return {**result, "status": "unsupported", "source_path": str(source), "reason": reason}
     diagnostics = {"baseline": {key: baseline.get(key) for key in metadata},
                    "final": {key: current.get(key) for key in metadata}}
@@ -357,7 +361,8 @@ def archive_core_metrics(value: Any, baseline: dict[str, Any], destination: Path
     try:
         shutil.copy2(source, destination)
     except OSError as exc:
-        return {**result, "status": "invalid", "source_path": str(source), "validation_errors": [f"archive failed: {exc}"]}
+        return {**result, "status": "invalid", "source_path": str(source),
+                "validation_errors": [f"archive failed: {exc}"]}
     validation = validate_core_metrics(destination)
     try:
         provenance["archive_sha256"] = hashlib.sha256(destination.read_bytes()).hexdigest()
@@ -404,14 +409,16 @@ def collect_ibmw(
     if metrics_config["configured"]:
         core = {"status": "unsupported", "available": False, "required": metrics_config["required"],
                 "source_path": str(resolve_core_metrics(core_metrics)), "reason": "awaiting final artifact"}
-    return {
-        "schema_version": "mw_perf_collect.v1",
-        "manifest": {"middleware": "ibmw", "source_root": str(source), "version": _version(source), "build": cmake,
-                     "provenance": provenance_result},
-        "topology": {"transport": _transport(transport_config), "runtime": {"manifest": "external-only", "drivers": []}},
-        "capability": {"core_metrics": core, "external_p0": {"status": "supported", "features": ["version", "cmake", "transport_summary"]},
-                       "degradations": [] if core["available"] else ["core_metrics: unsupported; external P0 collection continues"]},
-    }
+    return {"schema_version": "mw_perf_collect.v1",
+            "manifest": {"middleware": "ibmw", "source_root": str(source), "version": _version(source), "build": cmake,
+                         "provenance": provenance_result},
+            "topology": {"transport": _transport(transport_config),
+                         "runtime": {"manifest": "external-only", "drivers": []}},
+            "capability": {"core_metrics": core,
+                           "external_p0": {"status": "supported",
+                                           "features": ["version", "cmake", "transport_summary"]},
+                           "degradations": [] if core["available"] else [
+                               "core_metrics: unsupported; external P0 collection continues"]}}
 
 
 __all__ = ["archive_core_metrics", "binary_identity", "collect_ibmw", "collect_provenance",

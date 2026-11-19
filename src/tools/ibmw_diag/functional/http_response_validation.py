@@ -59,8 +59,8 @@ def main():
                     valid[field] = empty
                 variants = [(valid, True), ({'code': 2, 'msg': 'REMOTE_ERROR'}, False)]
                 variants += [(x, False) for x in [{}, None, [], 0, 'text',
-                    {k: v for k, v in valid.items() if k != 'code'},
-                    {k: v for k, v in valid.items() if k != 'msg'}]]
+                                                  {k: v for k, v in valid.items() if k != 'code'},
+                                                  {k: v for k, v in valid.items() if k != 'msg'}]]
                 variants += [({**valid, 'code': code}, False) for code in [-1, 0.0, 0.5, True, '0', None]]
                 variants.append(({**valid, 'msg': 0}, False))
                 if method != 'Set':
@@ -76,10 +76,12 @@ def main():
                     server.response = json.dumps(body).encode()
                     before = len(received)
                     result = subprocess.run([args.cli, *command, '--http',
-                        f'127.0.0.1:{server.server_port}', '--service', 'wire-validation', '--timeout', '1'],
-                        capture_output=True, text=True, cwd=cwd, timeout=5)
+                                             f'127.0.0.1:{server.server_port}', '--service', 'wire-validation',
+                                             '--timeout', '1'],
+                                            capture_output=True, text=True, cwd=cwd, timeout=5)
                     detail = (command, body, result.returncode, result.stdout, result.stderr)
-                    assert len(received) == before + 1 and received[-1][0].endswith('/' + method), (received[-1:], detail)
+                    assert (len(received) == before + 1
+                            and received[-1][0].endswith('/' + method)), (received[-1:], detail)
                     assert (result.returncode == 0) == success, detail
                     if success:
                         assert result.stdout == output, detail

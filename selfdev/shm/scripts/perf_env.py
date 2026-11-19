@@ -203,7 +203,8 @@ def top_procs(pre, post, window, count=8):
         if key in before:
             delta = p["time"] - before[key]
             if delta > 0:
-                rows.append({"pid": p["pid"], "cores": round(delta / window, 3), "psr": p["psr"], "args": p["args"][:120]})
+                rows.append({"pid": p["pid"], "cores": round(delta / window, 3), "psr": p["psr"],
+                             "args": p["args"][:120]})
     rows.sort(key=lambda r: -r["cores"])
     return rows[:count]
 
@@ -348,7 +349,8 @@ def fmt_cpus(cpus):
 def verdict_line(r):
     line = (f"VERDICT {r['verdict']} window={r['window_s']:.2f}s busy={r['watched_busy_cores']:.3f} "
             f"own={fmt(r['own_cores'])} foreign={fmt(r['foreign_cores'])} (raw {fmt(r['foreign_cores_raw'])}) "
-            f"system={r['system_busy_cores']:.2f} other={fmt(r['other_busy_cores'])} foreign_bench={r['foreign_bench_start']}/{r['foreign_bench_end']} "
+            f"system={r['system_busy_cores']:.2f} other={fmt(r['other_busy_cores'])} "
+            f"foreign_bench={r['foreign_bench_start']}/{r['foreign_bench_end']} "
             f"freq={r['freq_min_khz']}..{r['freq_max_khz']}")
     if r["reasons"]:
         line += " reasons=" + " | ".join(r["reasons"])
@@ -422,7 +424,8 @@ def baseline(snaps, cpus, foreign, round_window=None):
 
     res = {"pairs": len(windows), "window_s": stats(windows), "cpus": fmt_cpus(cpus),
            "watched_busy_cores": stats(watched), "system_busy_cores": stats(system),
-           "per_cpu_busy_all": stats(allv), "per_cpu_busy_max": {str(c): round(max(v), 4) for c, v in per_cpu.items() if v},
+           "per_cpu_busy_all": stats(allv),
+           "per_cpu_busy_max": {str(c): round(max(v), 4) for c, v in per_cpu.items() if v},
            "pairs_with_foreign_bench": fprocs}
     if round_window:
         wins = [w for run in idle_runs(snaps, idle) for w in windows_of(run, round_window)]

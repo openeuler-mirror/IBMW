@@ -149,8 +149,8 @@ def _copy_tree(source_fd: int, destination_fd: int) -> dict[str, tuple[str, tupl
                         raise ValueError("anchor file changed during copy")
                     identities[relative] = ("file", _identity(before))
                     destination_child = os.open(member.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL
-                        | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0),
-                        0o600, dir_fd=output_fd)
+                                                | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0),
+                                                0o600, dir_fd=output_fd)
                     while True:
                         chunk = os.read(source_child, 1024 * 1024)
                         if not chunk:
@@ -397,8 +397,10 @@ def _read_immutable_object(path: Path) -> bytes:
         raw = b"".join(chunks)
         after = os.fstat(fd)
         linked = os.stat(path, follow_symlinks=False)
-        identity = lambda item: (item.st_dev, item.st_ino, item.st_mode, item.st_size,
-                                 item.st_mtime_ns, item.st_ctime_ns)
+
+        def identity(item):
+            return (item.st_dev, item.st_ino, item.st_mode, item.st_size,
+                    item.st_mtime_ns, item.st_ctime_ns)
         if (len(raw) > _MAX_OBJECT_SIZE or identity(before) != identity(after)
                 or identity(after) != identity(linked)):
             raise ValueError("fault companion changed while being read")
@@ -444,15 +446,15 @@ def validate_evidence_tamper_companion(
         report_raw = payloads[_REPORT_NAME]
         report = _strict_object(report_raw, "fault report")
         schema = _strict_object((Path(__file__).parent / "schemas" /
-            "fault-evidence-tamper-result.schema.v1.json").read_bytes(), "result schema")
+                                 "fault-evidence-tamper-result.schema.v1.json").read_bytes(), "result schema")
         if (core._schema_errors(report, schema)
                 or report_raw != core._canonical_json_bytes(report, newline=True)):
             raise ValueError("fault report schema or canonical encoding is invalid")
         classification = report.get("campaign_classification")
         if (classification != {"classification": "candidate",
-                                "metric_availability": "unsupported",
-                                "valid_for_comparison": False,
-                                "failure_code": "P0A_ARTIFACT"}
+                               "metric_availability": "unsupported",
+                               "valid_for_comparison": False,
+                               "failure_code": "P0A_ARTIFACT"}
                 or report.get("schema") != _SCHEMA
                 or report.get("threat_model") != _THREAT_MODEL
                 or report.get("finalized") is not True
@@ -650,7 +652,7 @@ def evaluate_evidence_tamper(
             "archive_tree_after_sha256": archive_after,
         }
         schema = _strict_object((Path(__file__).parent / "schemas" /
-            "fault-evidence-tamper-result.schema.v1.json").read_bytes(), "result schema")
+                                 "fault-evidence-tamper-result.schema.v1.json").read_bytes(), "result schema")
         errors = core._schema_errors(report, schema)
         if errors:
             raise RuntimeError("fault evaluator produced an invalid report: " + ",".join(errors))
@@ -717,7 +719,7 @@ def build_evidence_tamper_companion(
     report_raw = files[_REPORT_NAME]
     stored = _strict_object(report_raw, "fault report")
     schema = _strict_object((Path(__file__).parent / "schemas" /
-        "fault-evidence-tamper-result.schema.v1.json").read_bytes(), "result schema")
+                             "fault-evidence-tamper-result.schema.v1.json").read_bytes(), "result schema")
     if (stored != report or core._schema_errors(stored, schema)
             or report_raw != core._canonical_json_bytes(stored, newline=True)
             or stored.get("schema") != _SCHEMA or stored.get("conclusion") != "pass"):
@@ -756,7 +758,7 @@ def build_evidence_tamper_companion(
             or len(target_raw) != mutation.get("size")
             or _digest(target_raw) != mutation.get("after_sha256")
             or compute_snapshot_archive_tree(snapshot, "anchor_snapshot")["sha256"]
-               != stored.get("archive_tree_after_sha256")):
+            != stored.get("archive_tree_after_sha256")):
         raise ValueError("mutated snapshot does not match the completed report")
     metadata = {
         "campaign_id": campaign_id,

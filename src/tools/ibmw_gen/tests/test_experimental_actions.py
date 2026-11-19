@@ -144,8 +144,10 @@ class TestExperimentalActions(unittest.TestCase):
                              f"stdout={result.stdout}\nstderr={result.stderr}")
 
             cmake_text = (out_dir / "CMakeLists.txt").read_text(encoding="utf-8")
-            server_text = (out_dir / "src/experimental_actions/fibonacci/server/fibonacci_action_server.cpp").read_text(encoding="utf-8")
-            client_text = (out_dir / "src/experimental_actions/fibonacci/client/fibonacci_action_client.cpp").read_text(encoding="utf-8")
+            server_text = (out_dir / "src/experimental_actions/fibonacci/server/fibonacci_action_server.cpp").read_text(
+                encoding="utf-8")
+            client_text = (out_dir / "src/experimental_actions/fibonacci/client/fibonacci_action_client.cpp").read_text(
+                encoding="utf-8")
             common_header = out_dir / "src/experimental_actions/fibonacci/common/fibonacci_action_common.h"
             traits_header = out_dir / "src/experimental_actions/fibonacci/common/fibonacci_action_traits.h"
             internal_header_dir = out_dir / "src/experimental_actions/fibonacci/common/internal/ros2_action_dds"
@@ -178,7 +180,8 @@ class TestExperimentalActions(unittest.TestCase):
             self.assertTrue(
                 server_text.startswith(
                     "/*\n"
-                    " * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot sig_RoboFrame.\n"
+                    " * Copyright (c) 2025-2026 IB-Robot Group & openEuler Embedded SIG & openharmony-robot "
+                    "sig_RoboFrame.\n"
                     " * Licensed under the Apache License, Version 2.0"
                 )
             )
@@ -250,7 +253,6 @@ class TestExperimentalActions(unittest.TestCase):
             )
         finally:
             shutil.rmtree(tmpdir, ignore_errors=True)
-
 
     def test_emitter_byte_equals_handwritten_typesupport(self) -> None:
         from generators.action_gen import (

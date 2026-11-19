@@ -418,8 +418,8 @@ def _gen_struct(msg: dict, enum_names: set, ns_cpp: str,
     not_plain_reason = ""
     if not is_plain:
         non_plain_fields = [f["name"] for f in fields
-                           if not is_plain_type(f["type"], enum_names,
-                                                msg_plain_map)]
+                            if not is_plain_type(f["type"], enum_names,
+                                                 msg_plain_map)]
         if non_plain_fields:
             not_plain_reason = f" // contains non-plain field(s): {', '.join(non_plain_fields)}"
     lines.append(f"    static constexpr bool kIsPlainType = {plain_str};{not_plain_reason}")
@@ -534,7 +534,7 @@ def _gen_constructor(name: str, fields: list, enum_names: set,
 # ── Code generation: eprosima specializations ────────────────────────────────
 
 def _gen_calculate_serialized_size(msg: dict, enum_names: set,
-                                    fq_name: str) -> str:
+                                   fq_name: str) -> str:
     """Generate calculate_serialized_size template specialization."""
     fields = msg["fields"]
     lines = ["template <>"]
@@ -573,7 +573,7 @@ def _gen_serialize_free(msg: dict, enum_names: set, fq_name: str) -> str:
 
 
 def _gen_deserialize_free(msg: dict, enum_names: set,
-                           fq_name: str, ns_cpp: str) -> str:
+                          fq_name: str, ns_cpp: str) -> str:
     """Generate deserialize<T> template specialization."""
     fields = msg["fields"]
     lines = ["template <>"]
@@ -605,10 +605,10 @@ def _gen_deserialize_free(msg: dict, enum_names: set,
 # ── Code generation: full header file ────────────────────────────────────────
 
 def _gen_header_file(msg: dict, enums: list, constants: list,
-                      ns_cpp: str, project: dict,
-                      all_enum_names: set,
-                      all_msg_names: set = None,
-                      msg_plain_map: dict = None) -> str:
+                     ns_cpp: str, project: dict,
+                     all_enum_names: set,
+                     all_msg_names: set = None,
+                     msg_plain_map: dict = None) -> str:
     """Assemble the complete header file for one message type."""
     fq_name = f"{ns_cpp}::{msg['name']}"
     dds_type_name = msg.get("dds_type_name", fq_name)
@@ -924,7 +924,7 @@ def generate_custom_dds_type_files(project: dict) -> list:
         return []
 
     ns_cpp = cdt.get("namespace", project["project"].get("_namespace_cpp",
-                                                          project["project"]["namespace"]))
+                                                         project["project"]["namespace"]))
     enums = cdt.get("enums", [])
     constants = cdt.get("constants", [])
     messages = cdt.get("messages", [])
@@ -948,8 +948,8 @@ def generate_custom_dds_type_files(project: dict) -> list:
                            _to_snake_case(msg["name"]) + ".h")
         rel_path = os.path.join("protocol", filename)
         content = _gen_header_file(msg, enums, constants, ns_cpp, project,
-                                    all_enum_names, all_msg_names,
-                                    msg_plain_map)
+                                   all_enum_names, all_msg_names,
+                                   msg_plain_map)
         results.append((rel_path, content))
 
     return results

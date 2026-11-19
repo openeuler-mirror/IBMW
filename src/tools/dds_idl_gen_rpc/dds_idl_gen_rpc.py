@@ -513,11 +513,11 @@ def gen_cc_file(module_str, services, idl_file_stem, idl_gencode_path):
         {_ts_call(req, req_dds_tn)},
         {_ts_call(rsp, rsp_dds_tn)},
         std::move(service_callback));
-  }}""")
+  }}""")  # noqa: E501
 
         sections.append(f"""{svc_name}SyncService::{svc_name}SyncService() : ibmw::rpc::ServiceBase(kRpcType, k{svc_name}Name) {{
 {chr(10).join(sync_ctor_body)}
-}}""")
+}}""")  # noqa: E501
 
     sections.append("")
 
@@ -552,11 +552,11 @@ def gen_cc_file(module_str, services, idl_file_stem, idl_gencode_path):
         {_ts_call(req, req_dds_tn)},
         {_ts_call(rsp, rsp_dds_tn)},
         std::move(service_callback));
-  }}""")
+  }}""")  # noqa: E501
 
         sections.append(f"""{svc_name}AsyncService::{svc_name}AsyncService() : ibmw::rpc::ServiceBase(kRpcType, k{svc_name}Name) {{
 {chr(10).join(async_ctor_body)}
-}}""")
+}}""")  # noqa: E501
 
     sections.append("")
 
@@ -606,11 +606,11 @@ def gen_cc_file(module_str, services, idl_file_stem, idl_gencode_path):
         {_ts_call(req, req_dds_tn)},
         {_ts_call(rsp, rsp_dds_tn)},
         std::move(service_callback));
-  }}""")
+  }}""")  # noqa: E501
 
         sections.append(f"""{svc_name}CoService::{svc_name}CoService() : ibmw::rpc::CoServiceBase(kRpcType, k{svc_name}Name) {{
 {chr(10).join(co_ctor_body)}
-}}""")
+}}""")  # noqa: E501
 
     sections.append("")
 
@@ -639,7 +639,7 @@ def gen_cc_file(module_str, services, idl_file_stem, idl_gencode_path):
 }}
 bool Register{svc_name}ClientFunc(ibmw::rpc::ServiceRef service_ref) {{
   return Register{svc_name}ClientFunc(service_ref, k{svc_name}Name);
-}}""")
+}}""")  # noqa: E501
 
     sections.append("")
 
@@ -801,7 +801,7 @@ std::vector<std::string> {svc_name}CoClient::GetMethodNames(std::string service_
   return {{
 {chr(10).join(method_names)}
   }};
-}}""")
+}}""")  # noqa: E501
 
     sections.append("")
 
@@ -864,7 +864,7 @@ std::vector<std::string> {svc_name}CoServer::GetMethodNames(std::string service_
     std::weak_ptr<::ibmw::context::Context> weak_ctx_ptr,
     std::shared_ptr<{svc_name}CoServer> res)
     : weak_ctx_ptr_(std::move(weak_ctx_ptr)), res_(std::move(res)) {{}}
-{"".join(impl_method_impls)}""")
+{"".join(impl_method_impls)}""")  # noqa: E501
 
     # Assemble the cc file
     cc = f"""/**

@@ -73,9 +73,11 @@ def test_source_identity_drift_is_rejected():
 
 
 def _dependency_fixture(tmp_path):
-    base = (tmp_path / "anchor" / "_deps").resolve(); base.mkdir(parents=True)
+    base = (tmp_path / "anchor" / "_deps").resolve()
+    base.mkdir(parents=True)
     for name in ("backward", "googletest"):
-        source = base / f"{name}-src"; source.mkdir()
+        source = base / f"{name}-src"
+        source.mkdir()
         (source / "CMakeLists.txt").write_text(f"project({name})\n")
         (source / f"{name}.cpp").write_text(f"// {name}\n")
     cache = {"FETCHCONTENT_BASE_DIR": {"value": str(base)}}
@@ -85,7 +87,8 @@ def _dependency_fixture(tmp_path):
 def _staged_dependency_control(tmp_path):
     base, cache = _dependency_fixture(tmp_path)
     _base, dependencies = rollback._anchor_dependency_sources(cache)
-    work = (tmp_path / "work").resolve(); work.mkdir()
+    work = (tmp_path / "work").resolve()
+    work.mkdir()
     source_cache, fresh_base = rollback._stage_dependency_sources(work, dependencies)
     aggregate = {}
     for checkpoint in rollback._DEPENDENCY_CHECKPOINTS:
@@ -100,7 +103,8 @@ def _staged_dependency_control(tmp_path):
 
 def test_configure_argv_uses_fresh_disconnected_cache_and_all_overrides(tmp_path):
     control = _staged_dependency_control(tmp_path)
-    source = (tmp_path / "product-source").resolve(); source.mkdir()
+    source = (tmp_path / "product-source").resolve()
+    source.mkdir()
     build = (tmp_path / "fresh" / "build").resolve()
     argv = rollback._configure_argv(
         "/usr/bin/cmake", source, build, {"CMAKE_GENERATOR": {"value": "Ninja"}},
@@ -130,7 +134,8 @@ def test_dependency_inventory_rejects_missing_or_symlinked_authority(tmp_path, c
     if condition == "missing_base":
         cache = {}
     elif condition == "source_symlink":
-        source = base / "backward-src"; shutil.rmtree(source)
+        source = base / "backward-src"
+        shutil.rmtree(source)
         source.symlink_to(base / "googletest-src", target_is_directory=True)
     else:
         (base / "backward-src" / "escape").symlink_to(base / "googletest-src")
@@ -142,7 +147,8 @@ def test_dependency_fd_traversal_rejects_entry_replaced_after_lstat(tmp_path, mo
     base, _cache = _dependency_fixture(tmp_path)
     source = base / "backward-src"
     victim = source / "backward.cpp"
-    outside = tmp_path / "outside.cpp"; outside.write_text("outside\n")
+    outside = tmp_path / "outside.cpp"
+    outside.write_text("outside\n")
     real_open = rollback.os.open
     replaced = False
 
@@ -160,7 +166,8 @@ def test_dependency_fd_traversal_rejects_entry_replaced_after_lstat(tmp_path, mo
 
 
 def test_dependency_copy_rejects_growth_before_writing_excess_bytes(tmp_path, monkeypatch):
-    source = (tmp_path / "source").resolve(); source.mkdir()
+    source = (tmp_path / "source").resolve()
+    source.mkdir()
     (source / "data.bin").write_bytes(b"declared")
     destination = (tmp_path / "destination").resolve()
     real_read = rollback.os.read
@@ -222,7 +229,8 @@ def test_dependency_cache_requires_exact_base_disconnected_and_every_override(tm
         cache[dependency["override_variable"]] = {"value": dependency["staged_source"]}
     key = {"base": "FETCHCONTENT_BASE_DIR", "disconnected": "FETCHCONTENT_FULLY_DISCONNECTED",
            "backward_override": "FETCHCONTENT_SOURCE_DIR_BACKWARD"}[omission]
-    broken = dict(cache); broken.pop(key)
+    broken = dict(cache)
+    broken.pop(key)
     with pytest.raises(RuntimeError, match="FETCHCONTENT"):
         rollback._require_dependency_cache(
             broken, Path(control["fresh_base_dir"]), Path(control["staged_source_cache"]),
@@ -299,7 +307,7 @@ def test_portable_dependency_control_is_deterministic_and_path_free(tmp_path):
 
 
 @pytest.mark.parametrize("location", ["anchor_build", "anchor_subbuild", "anchor_other",
-                                       "staged_sibling"])
+                                      "staged_sibling"])
 def test_dependency_cache_rejects_all_unauthorized_path_entries(tmp_path, location):
     control = _staged_dependency_control(tmp_path)
     anchor_base = Path(control["anchor_base_dir"])
@@ -600,7 +608,8 @@ def test_compile_argument_audit_allows_flags_and_forwarded_fresh_staged_paths(tm
     anchor_base.mkdir(parents=True)
     fresh = build / "frameworks"
     staged = tmp_path / "work" / "source-cache" / "backward-src" / "include"
-    fresh.mkdir(); staged.mkdir(parents=True)
+    fresh.mkdir()
+    staged.mkdir(parents=True)
     records[0]["arguments"][1:1] = [
         "-Winvalid-command-line-argument",
         "-Wl,-z,now", f"-Wl,-F,{fresh}",
@@ -683,8 +692,10 @@ def test_tool_identity_replacement_is_rejected(tmp_path):
 
 
 def test_tool_identity_canonical_path_mismatch_is_rejected(tmp_path):
-    first = tmp_path / "first"; second = tmp_path / "second"
-    first.write_text("same executable bytes\n"); second.write_bytes(first.read_bytes())
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    first.write_text("same executable bytes\n")
+    second.write_bytes(first.read_bytes())
     with pytest.raises(RuntimeError, match="identity differs"):
         rollback._require_same_tool_identity(rollback._file_identity(first),
                                              rollback._file_identity(second), "ambient cmake")
@@ -697,7 +708,8 @@ def _compile(records):
 def _strict_compile_fixture(tmp_path):
     source = (tmp_path / "source").resolve()
     build = (tmp_path / "build").resolve()
-    source.mkdir(); build.mkdir()
+    source.mkdir()
+    build.mkdir()
     records = []
     for source_name, target in rollback._REQUIRED_SOURCES.items():
         source_file = source / source_name
@@ -720,7 +732,8 @@ def test_compile_inventory_accepts_required_sources():
 
 
 @pytest.mark.parametrize("record,error", [
-    ({"file": "/repo/src/extensions/transport/dds_ext/dds_comm_trace.cpp", "command": "c++ -c"}, "forbidden trace source"),
+    ({"file": "/repo/src/extensions/transport/dds_ext/dds_comm_trace.cpp", "command": "c++ -c"},
+     "forbidden trace source"),
     ({"file": "/repo/src/core/observability/comm_trace.cpp", "command": "c++ -c"}, "forbidden trace source"),
     ({"file": "/src/dds_transport_driver.cpp", "command": "c++ -DIBMW_ENABLE_COMM_TRACE=1"}, "trace enable token"),
     ({"file": "/src/dds_transport_driver.cpp", "arguments": ["c++", "-DIBMW_ENABLE_COMM_TRACE"]}, "trace enable token"),
@@ -810,13 +823,16 @@ def test_compile_inventory_rejects_required_output_outside_build(tmp_path):
     build = tmp_path / "build"
     outside = tmp_path / "outside"
     extension = source / "src/extensions/transport/dds_ext"
-    extension.mkdir(parents=True); build.mkdir(); outside.mkdir()
+    extension.mkdir(parents=True)
+    build.mkdir()
+    outside.mkdir()
     records = []
     for source_name, target in rollback._REQUIRED_SOURCES.items():
         source_file = source / source_name
         source_file.write_text("// source\n")
         output = outside / "CMakeFiles" / target / (source_file.stem + ".o")
-        output.parent.mkdir(parents=True, exist_ok=True); output.write_bytes(b"object")
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_bytes(b"object")
         records.append({"directory": str(build), "file": str(source_file), "output": str(output),
                         "arguments": ["c++", "-c", str(source_file), "-o", str(output)]})
     with pytest.raises(RuntimeError, match="outside fresh build root"):
@@ -825,7 +841,8 @@ def test_compile_inventory_rejects_required_output_outside_build(tmp_path):
 
 def test_compile_inventory_rejects_arbitrary_output_outside_build(tmp_path):
     source, build, records = _strict_compile_fixture(tmp_path)
-    ordinary = source / "src/ordinary.cpp"; ordinary.write_text("// source\n")
+    ordinary = source / "src/ordinary.cpp"
+    ordinary.write_text("// source\n")
     outside = tmp_path / "outside.o"
     records.append({"directory": str(build), "file": str(ordinary),
                     "arguments": ["c++", "-c", str(ordinary), "-o", str(outside)]})
@@ -914,14 +931,20 @@ def test_compile_inventory_rejects_symlink_output_alias(tmp_path):
 
 
 def test_compile_inventory_prefers_relative_o_token_to_generated_output_field(tmp_path):
-    source = tmp_path / "source"; build = tmp_path / "build"
-    source_dir = source / "src/extensions/transport/dds_ext"; source_dir.mkdir(parents=True)
+    source = tmp_path / "source"
+    build = tmp_path / "build"
+    source_dir = source / "src/extensions/transport/dds_ext"
+    source_dir.mkdir(parents=True)
     records = []
     for source_name, target in rollback._REQUIRED_SOURCES.items():
-        source_file = source / source_name; source_file.write_text("// source\n")
-        directory = build / "src/extensions/transport/dds_ext"; directory.mkdir(parents=True, exist_ok=True)
+        source_file = source / source_name
+        source_file.write_text("// source\n")
+        directory = build / "src/extensions/transport/dds_ext"
+        directory.mkdir(parents=True, exist_ok=True)
         relative = Path("CMakeFiles") / target / (source_file.stem + ".o")
-        output = directory / relative; output.parent.mkdir(parents=True, exist_ok=True); output.write_bytes(b"object")
+        output = directory / relative
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_bytes(b"object")
         generated_output = Path("src/extensions/transport/dds_ext") / relative
         records.append({"directory": str(directory), "file": str(source_file),
                         "output": str(generated_output),
@@ -946,7 +969,9 @@ def test_compile_inventory_allows_unbuilt_generated_source_in_fresh_build(tmp_pa
 @pytest.mark.parametrize("provider_count", [0, 2])
 def test_provider_identity_rejects_missing_or_ambiguous_provider(tmp_path, monkeypatch,
                                                                  provider_count):
-    prefix = tmp_path / "provider"; library = prefix / "lib"; library.mkdir(parents=True)
+    prefix = tmp_path / "provider"
+    library = prefix / "lib"
+    library.mkdir(parents=True)
     for index in range(provider_count):
         (library / f"libfastdds.so.{index}").write_bytes(b"dds")
     (library / "libfastcdr.so.1").write_bytes(b"cdr")
@@ -957,29 +982,37 @@ def test_provider_identity_rejects_missing_or_ambiguous_provider(tmp_path, monke
 
 
 def _link_plan_fixture(tmp_path, *, response=False):
-    build = (tmp_path / "fresh" / "build").resolve(); build.mkdir(parents=True)
-    anchor = (tmp_path / "anchor").resolve(); anchor.mkdir()
-    provider_root = (tmp_path / "provider" / "lib").resolve(); provider_root.mkdir(parents=True)
+    build = (tmp_path / "fresh" / "build").resolve()
+    build.mkdir(parents=True)
+    anchor = (tmp_path / "anchor").resolve()
+    anchor.mkdir()
+    provider_root = (tmp_path / "provider" / "lib").resolve()
+    provider_root.mkdir(parents=True)
     providers = {}
     for family in ("dds", "cdr"):
-        path = provider_root / f"libfast{family}.so.1"; path.write_bytes(family.encode())
+        path = provider_root / f"libfast{family}.so.1"
+        path.write_bytes(family.encode())
         providers[family] = {"path": str(path)}
     providers["library_paths"] = [str(provider_root)]
-    core_archive = build / "libibmw_core_engine.a"; core_archive.write_bytes(b"archive")
-    extension = build / "libibmw_dds_transport.so"; extension.write_bytes(b"extension")
-    executable = build / "ibmw_dds_trace_off_business_roundtrip"; executable.write_bytes(b"executable")
+    core_archive = build / "libibmw_core_engine.a"
+    core_archive.write_bytes(b"archive")
+    extension = build / "libibmw_dds_transport.so"
+    extension.write_bytes(b"extension")
+    executable = build / "ibmw_dds_trace_off_business_roundtrip"
+    executable.write_bytes(b"executable")
     images = {name: {"path": str(path), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
               for name, path in (("extension", extension), ("executable", executable))}
     base = build / "src/extensions/transport/dds_ext"
     for target, image, output in (
             ("ibmw_dds_extension", "extension", extension),
             ("ibmw_dds_trace_off_business_roundtrip", "executable", executable)):
-        plan_dir = base / "CMakeFiles" / (target + ".dir"); plan_dir.mkdir(parents=True)
+        plan_dir = base / "CMakeFiles" / (target + ".dir")
+        plan_dir.mkdir(parents=True)
         command_dir = base
         obj = plan_dir / ("driver.o" if image == "extension" else "main.o")
         obj.write_bytes((target + " object").encode())
         args = f"{os.path.relpath(obj, command_dir)} {os.path.relpath(core_archive, command_dir)} " \
-               f"{providers['dds']['path']} {providers['cdr']['path']}"
+            f"{providers['dds']['path']} {providers['cdr']['path']}"
         if response:
             (plan_dir / "inputs.rsp").write_text(args)
             args = f"@{os.path.relpath(plan_dir / 'inputs.rsp', command_dir)}"
@@ -1066,7 +1099,8 @@ def test_ninja_final_link_command_rejects_zero_multiple_and_mismatched_outputs(
 
 
 def test_ninja_final_link_command_skips_external_dependency_working_directory(tmp_path):
-    build = (tmp_path / "fresh" / "build").resolve(); build.mkdir(parents=True)
+    build = (tmp_path / "fresh" / "build").resolve()
+    build.mkdir(parents=True)
     dependency = (tmp_path / "anchor" / "_deps" / "backward-build").resolve()
     dependency.mkdir(parents=True)
     expected = build / "audited"
@@ -1083,14 +1117,16 @@ def test_ninja_final_link_command_skips_external_dependency_working_directory(tm
 @pytest.mark.parametrize("cwd_kind", ["external", "alias"])
 def test_ninja_final_link_command_rejects_matching_output_from_unauthorized_cwd(
         tmp_path, cwd_kind):
-    build = (tmp_path / "fresh" / "build").resolve(); build.mkdir(parents=True)
+    build = (tmp_path / "fresh" / "build").resolve()
+    build.mkdir(parents=True)
     expected = build / "audited"
     if cwd_kind == "external":
         command_dir = (tmp_path / "anchor" / "_deps" / "backward-build").resolve()
         command_dir.mkdir(parents=True)
         error = "outside fresh build root"
     else:
-        real_dir = build / "link"; real_dir.mkdir()
+        real_dir = build / "link"
+        real_dir.mkdir()
         command_dir = tmp_path / "link-alias"
         command_dir.symlink_to(real_dir, target_is_directory=True)
         error = "aliased working directory"
@@ -1100,7 +1136,8 @@ def test_ninja_final_link_command_rejects_matching_output_from_unauthorized_cwd(
 
 
 def test_ninja_final_link_command_rejects_multiple_matches_with_dependency_commands(tmp_path):
-    build = (tmp_path / "fresh" / "build").resolve(); build.mkdir(parents=True)
+    build = (tmp_path / "fresh" / "build").resolve()
+    build.mkdir(parents=True)
     dependency = (tmp_path / "anchor" / "_deps" / "backward-build").resolve()
     dependency.mkdir(parents=True)
     expected = build / "audited"
@@ -1144,7 +1181,8 @@ def test_ninja_link_closure_rejects_authority_mutation_during_export(tmp_path, m
 @pytest.mark.skipif(not all(shutil.which(tool) for tool in ("cmake", "ninja", "c++")),
                     reason="CMake, Ninja, and a C++ compiler are required")
 def test_link_closure_accepts_real_cmake_ninja_fixture(tmp_path):
-    source = tmp_path / "source"; source.mkdir()
+    source = tmp_path / "source"
+    source.mkdir()
     build = tmp_path / "build"
     (source / "extension.cpp").write_text("extern \"C\" int extension() { return 1; }\n")
     (source / "main.cpp").write_text("int main() { return 0; }\n")
@@ -1162,22 +1200,27 @@ def test_link_closure_accepts_real_cmake_ninja_fixture(tmp_path):
     executable = build / "ibmw_dds_trace_off_business_roundtrip"
     images = {name: {"path": str(path), "sha256": rollback._sha256(path)}
               for name, path in (("extension", extension), ("executable", executable))}
-    provider_root = tmp_path / "provider"; provider_root.mkdir()
+    provider_root = tmp_path / "provider"
+    provider_root.mkdir()
     providers: dict[str, Any] = {
         name: {"path": str(provider_root / f"lib{name}.so")} for name in ("dds", "cdr")}
     for item in providers.values():
         Path(item["path"]).write_bytes(b"provider")
     providers["library_paths"] = [str(provider_root)]
-    anchor = tmp_path / "anchor"; anchor.mkdir()
+    anchor = tmp_path / "anchor"
+    anchor.mkdir()
     closure = rollback.capture_link_closure(build, anchor, images, providers)
     assert all(plan["plan"]["identity"] == "ninja:build.ninja" for plan in closure["plans"])
     assert str(tmp_path) not in json.dumps(closure)
 
 
 def test_link_response_cycle_and_depth_are_rejected(tmp_path):
-    plan = tmp_path / "link.txt"; one = tmp_path / "one.rsp"; two = tmp_path / "two.rsp"
+    plan = tmp_path / "link.txt"
+    one = tmp_path / "one.rsp"
+    two = tmp_path / "two.rsp"
     plan.write_text("/bin/true @one.rsp")
-    one.write_text("@two.rsp"); two.write_text("@one.rsp")
+    one.write_text("@two.rsp")
+    two.write_text("@one.rsp")
     with pytest.raises(RuntimeError, match="cycle"):
         rollback._expand_link_tokens(plan)
     two.write_text("input.o")
@@ -1195,13 +1238,16 @@ def test_link_closure_rejects_nonfresh_or_unregistered_inputs(tmp_path, kind, er
     plan = next(build.rglob("CMakeFiles/ibmw_dds_extension.dir/link.txt"))
     tokens = plan.read_text().split()
     if kind == "output_mismatch":
-        wrong = build / "wrong.so"; wrong.write_bytes(b"wrong")
+        wrong = build / "wrong.so"
+        wrong.write_bytes(b"wrong")
         tokens[tokens.index("-o") + 1] = os.path.relpath(wrong, plan.parent.parent.parent)
     else:
         suffix = {"anchor_object": "bad.o", "anchor_archive": "libbad.a",
                   "outside_object": "bad.o", "unregistered_shared": "libbad.so"}[kind]
         root = anchor if kind.startswith("anchor") else tmp_path / "outside"
-        root.mkdir(exist_ok=True); bad = (root / suffix).resolve(); bad.write_bytes(b"bad")
+        root.mkdir(exist_ok=True)
+        bad = (root / suffix).resolve()
+        bad.write_bytes(b"bad")
         tokens.insert(tokens.index("-o"), str(bad))
     plan.write_text(" ".join(tokens) + "\n")
     with pytest.raises(RuntimeError, match=error):
@@ -1215,7 +1261,8 @@ def test_link_closure_detects_plan_and_input_mutation(tmp_path):
     plan.write_text(plan.read_text().replace("/bin/true", "/bin/false"))
     assert rollback.capture_link_closure(build, anchor, images, providers) != before
     plan.write_text(plan.read_text().replace("/bin/false", "/bin/true"))
-    obj = next(build.rglob("CMakeFiles/ibmw_dds_extension.dir/*.o")); obj.write_bytes(b"mutated")
+    obj = next(build.rglob("CMakeFiles/ibmw_dds_extension.dir/*.o"))
+    obj.write_bytes(b"mutated")
     assert rollback.capture_link_closure(build, anchor, images, providers) != before
 
 
@@ -1237,7 +1284,8 @@ def test_link_closure_rejects_ibmw_archive_in_registered_external_root(tmp_path)
     external = Path(providers["library_paths"][0]) / "libibmw_stale.a"
     external.write_bytes(b"stale")
     plan = next(build.rglob("CMakeFiles/ibmw_dds_extension.dir/link.txt"))
-    tokens = plan.read_text().split(); tokens.insert(tokens.index("-o"), str(external))
+    tokens = plan.read_text().split()
+    tokens.insert(tokens.index("-o"), str(external))
     plan.write_text(" ".join(tokens) + "\n")
     with pytest.raises(RuntimeError, match="IBMW linked library is outside fresh"):
         rollback.capture_link_closure(build, anchor, images, providers)
@@ -1248,8 +1296,10 @@ def test_link_closure_rejects_ibmw_archive_in_registered_external_root(tmp_path)
     ("0000 T ibmw::comm_trace::hook()\n", "trace symbols found"),
 ])
 def test_symbol_audit_rejects_zero_or_forbidden_symbols(tmp_path, monkeypatch, nm_output, error):
-    image = tmp_path / "image"; image.write_bytes(b"elf")
-    logs = tmp_path / "logs"; logs.mkdir()
+    image = tmp_path / "image"
+    image.write_bytes(b"elf")
+    logs = tmp_path / "logs"
+    logs.mkdir()
 
     def fake_run(argv, log_base, timeout, **kwargs):
         stdout = nm_output if argv[0] == "nm" else "Build ID: 1234\n"
@@ -1275,14 +1325,19 @@ BEHAVIOR
         "nonzero": "os.write(ready, b'R'); os.read(release, 1); sys.exit(7)",
         "timeout": "time.sleep(10)",
     }
-    candidate.write_text(body.replace("BEHAVIOR", actions[behavior])); candidate.chmod(0o755)
-    extension = tmp_path / "libibmw_dds_transport.so"; extension.write_bytes(b"extension")
+    candidate.write_text(body.replace("BEHAVIOR", actions[behavior]))
+    candidate.chmod(0o755)
+    extension = tmp_path / "libibmw_dds_transport.so"
+    extension.write_bytes(b"extension")
     providers = {}
     for family in ("dds", "cdr"):
-        path = tmp_path / f"libfast{family}.so"; path.write_bytes(family.encode())
-        identity = rollback._file_identity(path); providers[family] = identity
+        path = tmp_path / f"libfast{family}.so"
+        path.write_bytes(family.encode())
+        identity = rollback._file_identity(path)
+        providers[family] = identity
     providers["library_paths"] = [str(tmp_path)]
-    logs = tmp_path / "logs"; logs.mkdir()
+    logs = tmp_path / "logs"
+    logs.mkdir()
     return candidate, extension, providers, logs
 
 
@@ -1328,7 +1383,8 @@ def test_candidate_handshake_timeout_cleans_process_group(tmp_path, monkeypatch)
     killed = []
 
     def tracking_killpg(pid, sig):
-        killed.append((pid, sig)); real_killpg(pid, sig)
+        killed.append((pid, sig))
+        real_killpg(pid, sig)
 
     monkeypatch.setattr(rollback.os, "killpg", tracking_killpg)
     with pytest.raises(RuntimeError, match="ready byte R"):
@@ -1339,15 +1395,20 @@ def test_candidate_handshake_timeout_cleans_process_group(tmp_path, monkeypatch)
 
 
 def test_existing_work_root_fails_without_deleting_it(tmp_path):
-    work = tmp_path / "existing"; work.mkdir(); marker = work / "marker"; marker.write_text("keep")
+    work = tmp_path / "existing"
+    work.mkdir()
+    marker = work / "marker"
+    marker.write_text("keep")
     with pytest.raises(RuntimeError, match="must not exist"):
         rollback.execute_trace_off_build(tmp_path, tmp_path, work)
     assert marker.read_text() == "keep"
 
 
 def test_anchor_validation_failure_cleans_work_root(tmp_path):
-    source = tmp_path / "source"; source.mkdir()
-    anchor = tmp_path / "anchor"; anchor.mkdir()
+    source = tmp_path / "source"
+    source.mkdir()
+    anchor = tmp_path / "anchor"
+    anchor.mkdir()
     (anchor / "CMakeCache.txt").write_text(
         f"CMAKE_HOME_DIRECTORY:INTERNAL={source}\nIBMW_ENABLE_COMM_TRACE:BOOL=OFF\n")
     work = tmp_path / "work"
@@ -1379,7 +1440,9 @@ def _packaging_result(tmp_path):
         path = tmp_path / name
         path.write_bytes(data)
         paths[name] = path
-    digest = lambda name: hashlib.sha256(paths[name].read_bytes()).hexdigest()
+
+    def digest(name):
+        return hashlib.sha256(paths[name].read_bytes()).hexdigest()
     source = {"root": "/source", "commit": "1" * 40, "branch": "main", "dirty": True,
               "diff_sha256": "2" * 64, "untracked_tree_sha256": "3" * 64,
               "untracked_count": 1, "working_tree_sha256": "4" * 64}
@@ -1389,13 +1452,15 @@ def _packaging_result(tmp_path):
                      "build_id": "ab" + ("1" if name == "extension" else "2"), "audits": audits,
                      "readelf_stdout_sha256": "7" * 64} for name in ("extension", "executable")}
     providers: dict[str, Any] = {name: {"path": str(paths[name]), "sha256": digest(name),
-                        "size": paths[name].stat().st_size, "build_id": "cd" + name,
-                        "version": "provider-1", "device": 1, "inode": 2}
-                 for name in ("dds", "cdr")}
+                                        "size": paths[name].stat().st_size, "build_id": "cd" + name,
+                                        "version": "provider-1", "device": 1, "inode": 2}
+                                 for name in ("dds", "cdr")}
     providers["library_paths"] = [str(tmp_path)]
-    tool = lambda name: {"path": str(paths[name]), "sha256": digest(name),
-                         "size": paths[name].stat().st_size, "version": name + "-1",
-                         "device": 1, "inode": 2}
+
+    def tool(name):
+        return {"path": str(paths[name]), "sha256": digest(name),
+                "size": paths[name].stat().st_size, "version": name + "-1",
+                "device": 1, "inode": 2}
     records = sorted(
         ({"source": source, "source_kind": "source",
           "output": f"src/CMakeFiles/{target[:-4]}.dir/main.o",
@@ -1404,8 +1469,10 @@ def _packaging_result(tmp_path):
         key=lambda item: (item["source"], item["output"], item["target"] or ""))
     registered = [item for item in records if item["target"] in rollback._REGISTERED_TARGETS]
     other = [item for item in records if item["target"] not in rollback._REGISTERED_TARGETS]
-    subset = lambda items: {"record_count": len(items), "content_sha256": hashlib.sha256(
-        core._canonical_json_bytes(items)).hexdigest()}
+
+    def subset(items):
+        return {"record_count": len(items), "content_sha256": hashlib.sha256(
+            core._canonical_json_bytes(items)).hexdigest()}
     inventory = {"record_count": len(records), "records": records,
                  "sources": sorted({item["source"] for item in records}),
                  "content_sha256": hashlib.sha256(
@@ -1413,6 +1480,7 @@ def _packaging_result(tmp_path):
                  "registered_records": subset(registered),
                  "other_records": subset(other),
                  "claim": "trace sources and definitions are absent from the compile inventory"}
+
     def observation(name, source_kind):
         identity = rollback._file_identity(paths[name])
         return {"source": source_kind, "resolved_path": str(paths[name]), **identity}
@@ -1516,7 +1584,8 @@ def test_path_free_rejects_nested_unknown_path_authority(value):
 def test_build_rollback_companion_success_closed_schema_path_free_and_valid_object(tmp_path, monkeypatch):
     _, packaged = _package(tmp_path, monkeypatch)
     report, descriptor = packaged["report"], packaged["descriptor"]
-    schema = json.loads((Path(rollback.__file__).parent / "schemas/rollback-trace-off-result.schema.v2.json").read_text())
+    schema = json.loads(
+        (Path(rollback.__file__).parent / "schemas/rollback-trace-off-result.schema.v2.json").read_text())
     assert not core._schema_errors(report, schema)
     assert report["schema"] == "mw_perf.rollback_trace_off.v2"
     expected_delta = {
@@ -1779,7 +1848,8 @@ def test_anchor_binding_rejects_root_evidence_contract_version_mismatch(tmp_path
 def test_regular_unique_rejects_symlinked_parent_escape(tmp_path):
     root = tmp_path / "build"
     outside = tmp_path / "outside"
-    root.mkdir(); outside.mkdir()
+    root.mkdir()
+    outside.mkdir()
     (outside / "ibmw_dds_trace_off_business_roundtrip").write_bytes(b"outside")
     (root / "escaped").symlink_to(outside, target_is_directory=True)
     with pytest.raises(RuntimeError, match="symlink|escapes"):
@@ -1845,7 +1915,7 @@ def _rebuild_mutated_package(tmp_path, descriptor, mutate):
     evidence_path.write_bytes(core._canonical_json_bytes(evidence, newline=True))
     report_raw = (payload / "rollback_trace_off.json").read_bytes()
     metadata = {name: descriptor[name] for name in ("campaign_id", "role", "companion_id", "run_id",
-                                                     "evidence_contract", "build_identity_sha256")}
+                                                    "evidence_contract", "build_identity_sha256")}
     metadata["root_manifest_sha256"] = hashlib.sha256(report_raw).hexdigest()
     metadata["evidence_manifest_sha256"] = hashlib.sha256(evidence_path.read_bytes()).hexdigest()
     snapshot = rollback.capture_payload_snapshot(payload)
@@ -1955,7 +2025,7 @@ def test_tar_rejects_coherent_build_plan_compile_rewrite(tmp_path, monkeypatch):
         forged_records[0]["source"] = "forged/driver.cpp"
         forged_records[0]["output"] = "forged/driver.o"
         plan["compile"] = {"records": forged_records,
-            "record_count": 2, "content_sha256": "0" * 64}
+                           "record_count": 2, "content_sha256": "0" * 64}
         path.write_bytes(core._canonical_json_bytes(plan, newline=True))
 
     object_path, descriptor = _rebuild_mutated_package(
@@ -2192,7 +2262,7 @@ def test_v2_tar_rejects_coherently_rehashed_dependency_limit_or_escape(
 
 
 @pytest.mark.parametrize("field", ["dependency_count", "file_count", "directory_count",
-                                    "byte_count", "aggregate_sha256", "checkpoint"])
+                                   "byte_count", "aggregate_sha256", "checkpoint"])
 def test_v2_tar_rejects_coherently_rehashed_dependency_summary_forgery(
         tmp_path, monkeypatch, field):
     _, packaged = _package(tmp_path, monkeypatch)

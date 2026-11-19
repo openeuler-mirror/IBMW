@@ -27,8 +27,8 @@ import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-import mw_perf_collect.ohos_capture as ohos_capture
-from mw_perf_collect.ohos_capture import CaptureSemanticError, validate_capture_semantics
+import mw_perf_collect.ohos_capture as ohos_capture  # noqa: E402
+from mw_perf_collect.ohos_capture import CaptureSemanticError, validate_capture_semantics  # noqa: E402
 
 AGENT = str(Path(sys.argv[1]).resolve()) if len(sys.argv) > 2 else ""
 FIXTURE = str(Path(sys.argv[2]).resolve()) if len(sys.argv) > 2 else ""
@@ -661,6 +661,7 @@ def archive_collision_case(run_roots):
 
 def mutation_case(root):
     holder = {}
+
     def invoke():
         holder["result"] = run(root, "mutable")
     thread = threading.Thread(target=invoke)
@@ -695,6 +696,7 @@ def memory_error_cases(root, result):
     request = expected_request(root)
     for target in ("_read_bound_archive", "_materialize_and_validate"):
         original = getattr(ohos_capture, target)
+
         def out_of_memory(*_args, _target=target, **_kwargs):
             raise MemoryError(f"injected at {_target}")
         setattr(ohos_capture, target, out_of_memory)
@@ -762,6 +764,7 @@ def host_import_attack_cases(root, result):
     replacement.write_bytes(archive.read_bytes())
     replacement.chmod(0o600)
     replaced = False
+
     def replacing_read(fd, size):
         nonlocal replaced
         value = original_read(fd, size)

@@ -313,7 +313,8 @@ def extract_field_reads(block, dcdr_var, cdr_var):
             type_match = re.search(r'(\w+)\s+' + re.escape(temp_var) + r'\s*;', case_body)
             if type_match:
                 var_type = type_match.group(1)
-                reads.append(f'{{ {var_type} _tmp; eprosima::fastcdr::deserialize({cdr_var}, _tmp); {field} = {cast_expr}(_tmp); }}')
+                reads.append(f'{{ {var_type} _tmp; eprosima::fastcdr::deserialize({cdr_var}, _tmp); {field} = '
+                             f'{cast_expr}(_tmp); }}')
             else:
                 reads.append(f'eprosima::fastcdr::deserialize({cdr_var}, {field});')
         elif read_match:

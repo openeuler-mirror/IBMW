@@ -36,7 +36,8 @@ class _RpcTypesupportSpec(Protocol):
 
 
 class _TransportsModule(Protocol):
-    def get(self, name: str) -> object | None: ...
+    def get(self, name: str) -> object | None:
+        ...
 
 
 def _transports_module() -> _TransportsModule:

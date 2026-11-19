@@ -138,7 +138,8 @@ else:
     check(values["callback_threw_std"] == 0 and values["callback_threw_nonstd"] == 0, "callback threw")
     if check_run:
         check(values["receive_delivered"] == 2, "check run: receive_delivered != 2")
-        check(values["callback_entered"] == values["receive_delivered"], "check run: callback_entered != receive_delivered")
+        check(values["callback_entered"] == values["receive_delivered"],
+              "check run: callback_entered != receive_delivered")
         check(values["limit_drop"] < LIMIT_DROP_MAX, f"check run: limit_drop not < {LIMIT_DROP_MAX} (late release)")
 
 print(json.dumps({"kind": kind, "driver": driver, "counters": values}, sort_keys=True))

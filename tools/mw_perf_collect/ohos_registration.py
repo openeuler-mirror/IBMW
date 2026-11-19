@@ -66,7 +66,7 @@ def build_identity_sha256(registration: dict[str, Any]) -> str:
 
 def preregistration_declaration_sha256(registration: dict[str, Any]) -> str:
     fields = ("schema", "registration_role", "registration_id", "capability_id", "campaign_id", "device",
-               "exact_boot_id", "toolchain", "source", "capture_agent", "runtime_images",
+              "exact_boot_id", "toolchain", "source", "capture_agent", "runtime_images",
               "threat_model", "production_anchor")
     fields = tuple(key for key in fields if key in registration)
     return hashlib.sha256(canonical_bytes({key: registration[key] for key in fields})[:-1]).hexdigest()
@@ -120,7 +120,7 @@ def validate_registration(value: Any, *, raw: bytes | None = None,
     if ((role == "fault_runtime_subject") != ("production_anchor" in value)):
         raise OhosRegistrationError("registration role/production anchor relationship is invalid")
     if value["build_identity"] != {"formula": BUILD_FORMULA,
-                                     "sha256": build_identity_sha256(value)}:
+                                   "sha256": build_identity_sha256(value)}:
         raise OhosRegistrationError("registration build identity mismatch")
     images = value["runtime_images"]
     if [(item["role"], item["source"]) for item in images] != list(RUNTIME_LAYOUT):
@@ -144,7 +144,7 @@ def validate_registration(value: Any, *, raw: bytes | None = None,
             or approval["exact_boot_id"] != value["exact_boot_id"]
             or approval["threat_model"] != value["threat_model"]
             or approval["preregistration_declaration_sha256"] !=
-               preregistration_declaration_sha256(value)):
+            preregistration_declaration_sha256(value)):
         raise OhosRegistrationError("operator approval does not bind registration")
     for item in [value["capture_agent"], *images]:
         path = PurePosixPath(item["path"])

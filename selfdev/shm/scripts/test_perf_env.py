@@ -35,7 +35,8 @@ def snapshot(uptime, busy, idle, procs=(), freq=None, self_pid=999, end=True):
     lines.append(f"stat cpu  {sum(busy)} 0 0 {sum(idle)} 0 0 0 0 0 0")
     for c in range(NCPU):
         # busy split into user and system, idle into idle and iowait
-        lines.append(f"stat cpu{c} {busy[c] - busy[c] // 4} 0 {busy[c] // 4} {idle[c] - idle[c] // 10} {idle[c] // 10} 0 0 0 0 0")
+        lines.append(f"stat cpu{c} {busy[c] - busy[c] // 4} 0 {busy[c] // 4} {idle[c] - idle[c] // 10} "
+                     f"{idle[c] // 10} 0 0 0 0 0")
     for c in range(NCPU):
         lines.append(f"freq {c} {(freq or {}).get(c, 2316000)}")
     lines.append("ps   PID  PPID PSR     TIME ARGS")

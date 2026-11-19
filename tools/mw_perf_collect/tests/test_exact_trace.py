@@ -18,7 +18,7 @@ import struct
 import pytest
 
 from mw_perf_collect.exact_trace import (HEADER_SIZE, RECORD_SIZE, parse_binary,
-    parse_records, validate_exact_artifact, validate_managed_exact)
+                                         parse_records, validate_exact_artifact, validate_managed_exact)
 import mw_perf_collect.core as core
 
 
@@ -114,7 +114,7 @@ def _validate_managed(files, **kwargs):
                 "topology_generation": "generation-1", "topology_sha256": "bb" * 32}
     controls.update(kwargs)
     return validate_managed_exact(files, contract["artifact_schemas"],
-        core._schema_errors, IDENTITY, **controls)
+                                  core._schema_errors, IDENTITY, **controls)
 
 
 @pytest.mark.parametrize("field", ["header_pid", "meta_pid", "seal_pid"])
