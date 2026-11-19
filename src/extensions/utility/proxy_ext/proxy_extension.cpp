@@ -125,20 +125,7 @@ bool ProxyExtension::OnInit(runtime::core::Engine* corePtr)
                 return op.name == proxyAction.name;
             });
         MW_REQUIRE(finditr == options_.proxy_actions.end(), "Duplicate proxy action name {}", proxyAction.name);
-
-        auto actionPtr = std::make_unique<ProxyAction>();
-
-        actionPtr->RegisterGetExecutorFunc([this](std::string_view name) -> ibmw::executor::ExecutorHandle {
-            return core_ptr_->GetExecutorBus().GetExecutor(name);
-        });
-        actionPtr->RegisterGetTypeSupportFunc([this](std::string_view name) -> ibmw::util::TypeSupportRef {
-            auto finditr = type_support_map_.find(name);
-            MW_REQUIRE(finditr != type_support_map_.end(), "Can not find type support for msg type '{}'.", name);
-            return finditr->second.type_support_ref;
-        });
-        actionPtr->Initialize(proxyAction.options);
-
-        proxy_action_map_.emplace(proxyAction.name, std::move(actionPtr));
+        AddProxyAction(proxyAction);
     }
 
     core_ptr_->RegisterHook(runtime::core::Before(runtime::core::Phase::kInitialize, runtime::core::Subsystem::kModule),
@@ -153,6 +140,23 @@ bool ProxyExtension::OnInit(runtime::core::Engine* corePtr)
     extensionOptionsNode = options_;
     core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extensionOptionsNode);
     return true;
+}
+
+void ProxyExtension::AddProxyAction(Options::ProxyAction& proxyAction)
+{
+    auto actionPtr = std::make_unique<ProxyAction>();
+
+    actionPtr->RegisterGetExecutorFunc([this](std::string_view name) -> ibmw::executor::ExecutorHandle {
+        return core_ptr_->GetExecutorBus().GetExecutor(name);
+    });
+    actionPtr->RegisterGetTypeSupportFunc([this](std::string_view name) -> ibmw::util::TypeSupportRef {
+        auto finditr = type_support_map_.find(name);
+        MW_REQUIRE(finditr != type_support_map_.end(), "Can not find type support for msg type '{}'.", name);
+        return finditr->second.type_support_ref;
+    });
+    actionPtr->Initialize(proxyAction.options);
+
+    proxy_action_map_.emplace(proxyAction.name, std::move(actionPtr));
 }
 
 void ProxyExtension::InitTypeSupport(Options::TypeSupportPkg& options)
@@ -225,30 +229,38 @@ void ProxyExtension::RegisterSubTransport()
                     MW_REQUIRE(finditr != topicMetaMap.end(), "Can not find topic meta, topic name: {}, msg type: {}.",
                                key.topic_name, key.msg_type);
 
-                    for (auto& pubTopicName : finditr->second.pub_topic_name) {
-                        runtime::core::util::TopicMetaKey pubKey{
-                            .topic_name = pubTopicName,
-                            .msg_type = key.msg_type,
-                        };
-                        const auto& topicPubWrapper = topic_pub_wrapper_map_.find(pubKey)->second;
-                        MW_REQUIRE(topicPubWrapper.send_type_wrapper_ptr, "Get publish type wrapper failed!");
-
-                        ibmw::transport::Context ctx;
-                        MessageFrame pubMsgWrapper{
-                            .info = topicPubWrapper.send_type_wrapper_ptr->info,
-                            .msg_ptr = msgWrapper.msg_ptr,
-                            .ctx_ref = ctx,
-                        };
-                        pubMsgWrapper.serialization_cache = msgWrapper.serialization_cache;
-
-                        core_ptr_->GetTransportBus().Send(std::move(pubMsgWrapper));
-                    }
+                    PublishToTopics(msgWrapper, key.msg_type, finditr->second.pub_topic_name);
                 });
                 releaseCallback();
             };
             bool ret = core_ptr_->GetTransportBus().OnMessage(std::move(messageHandler));
             MW_REQUIRE(ret, "Register subscribe transport failed!");
         }
+    }
+}
+
+void ProxyExtension::PublishToTopics(const runtime::core::transport::MessageFrame& msgWrapper,
+                                     const std::string& msgType, const std::vector<std::string>& pubTopicNames)
+{
+    using namespace ibmw::runtime::core::transport;
+
+    for (const auto& pubTopicName : pubTopicNames) {
+        runtime::core::util::TopicMetaKey pubKey{
+            .topic_name = pubTopicName,
+            .msg_type = msgType,
+        };
+        const auto& topicPubWrapper = topic_pub_wrapper_map_.find(pubKey)->second;
+        MW_REQUIRE(topicPubWrapper.send_type_wrapper_ptr, "Get publish type wrapper failed!");
+
+        ibmw::transport::Context ctx;
+        MessageFrame pubMsgWrapper{
+            .info = topicPubWrapper.send_type_wrapper_ptr->info,
+            .msg_ptr = msgWrapper.msg_ptr,
+            .ctx_ref = ctx,
+        };
+        pubMsgWrapper.serialization_cache = msgWrapper.serialization_cache;
+
+        core_ptr_->GetTransportBus().Send(std::move(pubMsgWrapper));
     }
 }
 

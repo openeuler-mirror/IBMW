@@ -58,8 +58,12 @@ public:
 
 private:
     void InitTypeSupport(Options::TypeSupportPkg& options);
+    void AddProxyAction(Options::ProxyAction& proxyAction);
 
     void RegisterSubTransport();
+    // Forwards a received message to each of `pubTopicNames`.
+    void PublishToTopics(const runtime::core::transport::MessageFrame& msgWrapper, const std::string& msgType,
+                         const std::vector<std::string>& pubTopicNames);
     void RegisterPubTransport();
 
 private:
