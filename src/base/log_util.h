@@ -69,7 +69,8 @@ public:
             "{} {}.{:0>6} {}  ({}:{})", kLvlNameArray[lvl], GetTimeStr(std::chrono::system_clock::to_time_t(t)),
             (GetTimestampUs(t) % 1000000), std::string_view(logData, logDataSize), shortName ? shortName : "?", line);
 
-        fprintf(stderr, "%s\n", logStr.c_str());
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(fprintf(stderr, "%s\n", logStr.c_str()));
     }
 
 private:
@@ -129,7 +130,8 @@ private:
         while (true) {
             try {
                 auto logStr = queue_.Dequeue();
-                fprintf(stderr, "%s\n", logStr.c_str());
+                // Best effort: a failed write to stderr is not reported further.
+                static_cast<void>(fprintf(stderr, "%s\n", logStr.c_str()));
             } catch (...) {
                 break;
             }

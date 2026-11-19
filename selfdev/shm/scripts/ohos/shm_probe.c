@@ -132,13 +132,13 @@ int main(int argc, char** argv)
 
     // Cross-process shared memory + SCM_RIGHTS + shared futex, over a named unix socket.
     char path[256];
-    snprintf(path, sizeof path, "%s/probe.%d.sock", dir, getpid());
+    R("socket path fits", snprintf(path, sizeof path, "%s/probe.%d.sock", dir, getpid()) < (int)sizeof path);
     unlink(path);
     int ls = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
     R("socket(AF_UNIX,SEQPACKET,NONBLOCK)", ls >= 0);
     struct sockaddr_un ad = {0};
     ad.sun_family = AF_UNIX;
-    snprintf(ad.sun_path, sizeof ad.sun_path, "%s", path);
+    R("socket path fits sun_path", snprintf(ad.sun_path, sizeof ad.sun_path, "%s", path) < (int)sizeof ad.sun_path);
     R("bind(path)", bind(ls, (struct sockaddr*)&ad, sizeof ad) == 0);
     R("listen", listen(ls, 128) == 0);
     atomic_uint* shared = (atomic_uint*)w;
@@ -245,7 +245,7 @@ int main(int argc, char** argv)
         int wd = inotify_add_watch(in, dir, IN_CREATE | IN_DELETE | IN_MOVED_TO | IN_DELETE_SELF);
         R("inotify_add_watch", wd >= 0);
         char f[300];
-        snprintf(f, sizeof f, "%s/probe.%d.new", dir, getpid());
+        R("probe file path fits", snprintf(f, sizeof f, "%s/probe.%d.new", dir, getpid()) < (int)sizeof f);
         int t = open(f, O_CREAT | O_WRONLY, 0600);
         close(t);
         unlink(f);
@@ -255,11 +255,12 @@ int main(int argc, char** argv)
         printf("%-34s bytes=%zd errno=%d\n", "inotify events delivered", il, il < 0 ? errno : 0);
         // A socket bound in the directory must fire the same events as a file.
         char s2[300];
-        snprintf(s2, sizeof s2, "%s/p%d.s", dir, getpid());
+        R("probe socket path fits", snprintf(s2, sizeof s2, "%s/p%d.s", dir, getpid()) < (int)sizeof s2);
         int ss = socket(AF_UNIX, SOCK_SEQPACKET, 0);
         struct sockaddr_un a2 = {0};
         a2.sun_family = AF_UNIX;
-        snprintf(a2.sun_path, sizeof a2.sun_path, "%s", s2);
+        R("probe socket path fits sun_path",
+          snprintf(a2.sun_path, sizeof a2.sun_path, "%s", s2) < (int)sizeof a2.sun_path);
         bind(ss, (struct sockaddr*)&a2, sizeof a2);
         usleep(100000);
         il = read(in, ib, sizeof ib);

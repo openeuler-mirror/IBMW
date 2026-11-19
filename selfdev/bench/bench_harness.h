@@ -60,7 +60,9 @@ inline Options ParseOptions(int argc, char** argv)
         } else if (std::strncmp(a, "--filter=", 9) == 0) {
             o.filter = a + 9;
         } else {
-            std::fprintf(stderr, "usage: %s [--reps=N] [--warmup=N] [--scale=F] [--filter=SUBSTR]\n", argv[0]);
+            // Best effort: a failed write to stderr is not reported further.
+            static_cast<void>(
+                std::fprintf(stderr, "usage: %s [--reps=N] [--warmup=N] [--scale=F] [--filter=SUBSTR]\n", argv[0]));
             std::exit(2);
         }
     }

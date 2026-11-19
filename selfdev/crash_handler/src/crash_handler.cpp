@@ -753,7 +753,8 @@ void PutReportEnd(Writer& w, size_t count, bool trailer) noexcept
         sigemptyset(&unblock);
         sigaddset(&unblock, signo);
         pthread_sigmask(SIG_UNBLOCK, &unblock, nullptr);
-        raise(signo);
+        // Only returns if the signal could not be delivered; _exit() below covers that.
+        static_cast<void>(raise(signo));
     }
     _exit(128 + signo);
 }

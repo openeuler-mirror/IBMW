@@ -657,10 +657,12 @@ int Main(int argc, char** argv)
 {
     Args a;
     if (argc < 2) {
-        std::fprintf(stderr,
-                     "usage: %s pub|sub --plugin <path> --sync <dir> [--topics N] [--early N] [--messages N] "
-                     "[--cycles N] [--timeout-s N]\n",
-                     argv[0]);
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(
+            std::fprintf(stderr,
+                         "usage: %s pub|sub --plugin <path> --sync <dir> [--topics N] [--early N] [--messages N] "
+                         "[--cycles N] [--timeout-s N]\n",
+                         argv[0]));
         return 64;
     }
     a.role = argv[1];
@@ -682,16 +684,19 @@ int Main(int argc, char** argv)
         } else if (k == "--timeout-s") {
             a.timeout_s = std::stoi(v);
         } else {
-            std::fprintf(stderr, "unknown argument %s\n", k.c_str());
+            // Best effort: a failed write to stderr is not reported further.
+            static_cast<void>(std::fprintf(stderr, "unknown argument %s\n", k.c_str()));
             return 64;
         }
     }
     if ((a.role != "pub" && a.role != "sub") || a.plugin.empty() || a.sync.empty() || argc % 2 != 0) {
-        std::fprintf(stderr, "need pub|sub, --plugin and --sync\n");
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(std::fprintf(stderr, "need pub|sub, --plugin and --sync\n"));
         return 64;
     }
     if (std::getenv("IBMW_SHM_ROOT") == nullptr) {
-        std::fprintf(stderr, "IBMW_SHM_ROOT must be set\n");
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(std::fprintf(stderr, "IBMW_SHM_ROOT must be set\n"));
         return 64;
     }
     // ThrowCheck runs last: the plugin is never unmapped (-z nodelete), so a
@@ -721,10 +726,13 @@ int main(int argc, char** argv)
     try {
         return shm_ext_dyn::Main(argc, argv);
     } catch (const std::exception& e) {
-        std::fprintf(stderr, "shm_ext_dyn_runner failed: %s\n", e.what());
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(std::fprintf(stderr, "shm_ext_dyn_runner failed: %s\n", e.what()));
         return 1;
     } catch (...) {
-        std::fprintf(stderr, "shm_ext_dyn_runner failed: exception not derived from std::exception\n");
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(
+            std::fprintf(stderr, "shm_ext_dyn_runner failed: exception not derived from std::exception\n"));
         return 1;
     }
 }

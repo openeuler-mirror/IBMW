@@ -158,23 +158,29 @@ inline time_t GetCurTimeT()
 
 inline struct tm TimeT2TmLocal(time_t t)
 {
-    struct tm st;
-    localtime_r(&t, &st);
+    struct tm st {};
+    if (localtime_r(&t, &st) == nullptr) {
+        return tm{}; // t out of range: all fields zero instead of indeterminate
+    }
     return st;
 }
 
 inline struct tm TimeT2TmGm(time_t t)
 {
-    struct tm st;
-    gmtime_r(&t, &st);
+    struct tm st {};
+    if (gmtime_r(&t, &st) == nullptr) {
+        return tm{}; // t out of range: all fields zero instead of indeterminate
+    }
     return st;
 }
 
 inline std::string_view GetTimeStr(tm t)
 {
     thread_local char buf[20]; // 4+2+2+1+2+2+2+1
-    snprintf(buf, sizeof(buf), "%04d-%02d-%02d %02d:%02d:%02d", (t.tm_year + TM_YEAR_BASE) % 10000u,
-             (t.tm_mon + 1) % 100u, (t.tm_mday) % 100u, (t.tm_hour) % 100u, (t.tm_min) % 100u, (t.tm_sec) % 100u);
+    // Fits: every field is limited to its printed width.
+    static_cast<void>(snprintf(buf, sizeof(buf), "%04d-%02d-%02d %02d:%02d:%02d", (t.tm_year + TM_YEAR_BASE) % 10000u,
+                               (t.tm_mon + 1) % 100u, (t.tm_mday) % 100u, (t.tm_hour) % 100u, (t.tm_min) % 100u,
+                               (t.tm_sec) % 100u));
     return std::string_view(buf);
 }
 
@@ -223,8 +229,9 @@ inline int32_t GetLocalTimeZone()
     struct tm gt;
     struct tm lt;
 
-    gmtime_r(&now, &gt);
-    localtime_r(&now, &lt);
+    if (gmtime_r(&now, &gt) == nullptr || localtime_r(&now, &lt) == nullptr) {
+        return 0; // cannot convert the current time: report UTC
+    }
 
     time_t gmt = mktime(&gt);
     time_t lmt = mktime(&lt);
@@ -285,7 +292,8 @@ inline std::string_view GetYearStr(time_t t)
 {
     thread_local char buf[5];
     auto tm = TimeT2TmLocal(t);
-    snprintf(buf, sizeof(buf), "%04d", (tm.tm_year + TM_YEAR_BASE) % 10000u);
+    // Fits: every field is limited to its printed width.
+    static_cast<void>(snprintf(buf, sizeof(buf), "%04d", (tm.tm_year + TM_YEAR_BASE) % 10000u));
     return std::string_view(buf);
 }
 
@@ -293,7 +301,8 @@ inline std::string_view GetMonthStr(time_t t)
 {
     thread_local char buf[3];
     auto tm = TimeT2TmLocal(t);
-    snprintf(buf, sizeof(buf), "%02d", (tm.tm_mon + 1) % 100u);
+    // Fits: every field is limited to its printed width.
+    static_cast<void>(snprintf(buf, sizeof(buf), "%02d", (tm.tm_mon + 1) % 100u));
     return std::string_view(buf);
 }
 
@@ -301,7 +310,8 @@ inline std::string_view GetDayStr(time_t t)
 {
     thread_local char buf[3];
     auto tm = TimeT2TmLocal(t);
-    snprintf(buf, sizeof(buf), "%02d", tm.tm_mday % 100u);
+    // Fits: every field is limited to its printed width.
+    static_cast<void>(snprintf(buf, sizeof(buf), "%02d", tm.tm_mday % 100u));
     return std::string_view(buf);
 }
 
@@ -309,7 +319,8 @@ inline std::string_view GetHourStr(time_t t)
 {
     thread_local char buf[3];
     auto tm = TimeT2TmLocal(t);
-    snprintf(buf, sizeof(buf), "%02d", tm.tm_hour % 100u);
+    // Fits: every field is limited to its printed width.
+    static_cast<void>(snprintf(buf, sizeof(buf), "%02d", tm.tm_hour % 100u));
     return std::string_view(buf);
 }
 
@@ -317,7 +328,8 @@ inline std::string_view GetMinuteStr(time_t t)
 {
     thread_local char buf[3];
     auto tm = TimeT2TmLocal(t);
-    snprintf(buf, sizeof(buf), "%02d", tm.tm_min % 100u);
+    // Fits: every field is limited to its printed width.
+    static_cast<void>(snprintf(buf, sizeof(buf), "%02d", tm.tm_min % 100u));
     return std::string_view(buf);
 }
 
@@ -325,7 +337,8 @@ inline std::string_view GetSecondStr(time_t t)
 {
     thread_local char buf[3];
     auto tm = TimeT2TmLocal(t);
-    snprintf(buf, sizeof(buf), "%02d", tm.tm_sec % 100u);
+    // Fits: every field is limited to its printed width.
+    static_cast<void>(snprintf(buf, sizeof(buf), "%02d", tm.tm_sec % 100u));
     return std::string_view(buf);
 }
 
@@ -333,8 +346,9 @@ inline std::string_view GetDateStr(time_t t)
 {
     thread_local char buf[11];
     auto tm = TimeT2TmLocal(t);
-    snprintf(buf, sizeof(buf), "%04d-%02d-%02d", (tm.tm_year + TM_YEAR_BASE) % 10000u, (tm.tm_mon + 1) % 100u,
-             tm.tm_mday % 100u);
+    // Fits: every field is limited to its printed width.
+    static_cast<void>(snprintf(buf, sizeof(buf), "%04d-%02d-%02d", (tm.tm_year + TM_YEAR_BASE) % 10000u,
+                               (tm.tm_mon + 1) % 100u, tm.tm_mday % 100u));
     return std::string_view(buf);
 }
 
@@ -342,7 +356,9 @@ inline std::string_view GetClockStr(time_t t)
 {
     thread_local char buf[9];
     auto tm = TimeT2TmLocal(t);
-    snprintf(buf, sizeof(buf), "%02d:%02d:%02d", tm.tm_hour % 100u, tm.tm_min % 100u, tm.tm_sec % 100u);
+    // Fits: every field is limited to its printed width.
+    static_cast<void>(
+        snprintf(buf, sizeof(buf), "%02d:%02d:%02d", tm.tm_hour % 100u, tm.tm_min % 100u, tm.tm_sec % 100u));
     return std::string_view(buf);
 }
 

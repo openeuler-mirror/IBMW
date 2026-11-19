@@ -83,7 +83,8 @@ private:
                                                                   .rsp_ptr = rspPtr,
                                                                   .callback = callback});
         } catch (...) {
-            std::fprintf(stderr, "IBMW: service call setup failed before dispatch.\n");
+            // Best effort: a failed write to stderr is not reported further.
+            static_cast<void>(std::fprintf(stderr, "IBMW: service call setup failed before dispatch.\n"));
         }
     }
 

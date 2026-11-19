@@ -14,6 +14,7 @@
  */
 
 #include <csignal>
+#include <cstdlib>
 #include <iostream>
 
 #include "engine/engine.h"
@@ -39,13 +40,19 @@ void SignalHandler(int sig)
         return;
     }
 
-    raise(sig);
+    // Any other signal: die from it with the default action (raising it with
+    // this handler still installed would only re-enter the handler).
+    if (std::signal(sig, SIG_DFL) == SIG_ERR || raise(sig) != 0) {
+        std::_Exit(EXIT_FAILURE);
+    }
 };
 
 int32_t main(int32_t argc, char** argv)
 {
-    signal(SIGINT, SignalHandler);
-    signal(SIGTERM, SignalHandler);
+    if (signal(SIGINT, SignalHandler) == SIG_ERR || signal(SIGTERM, SignalHandler) == SIG_ERR) {
+        std::cerr << "Failed to set up SIGINT/SIGTERM handling." << std::endl;
+        return -1;
+    }
 
     std::cout << "Ibmw start." << std::endl;
 

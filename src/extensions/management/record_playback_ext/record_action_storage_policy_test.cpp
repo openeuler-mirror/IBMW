@@ -159,7 +159,7 @@ TEST_F(RecordActionStoragePolicyTest, FolderOfTheSameSecondGetsASuffix)
     const time_t now = ::time(nullptr);
     for (time_t t = now; t < now + 3; ++t) { // the recorder starts within these seconds
         struct tm tm {};
-        localtime_r(&t, &tm);
+        ASSERT_NE(localtime_r(&t, &tm), nullptr);
         char buf[32];
         strftime(buf, sizeof(buf), "ibmwbag_%Y%m%d_%H%M%S", &tm);
         taken.emplace_back(buf);
@@ -436,8 +436,9 @@ TEST_F(RecordActionFreeSpaceTest, FailedOpenPausesAndRetries)
     const uint64_t splitNs = now + 1'000'000'000;
     const auto tm = ibmw::common::util::TimeT2TmLocal(static_cast<time_t>(splitNs / 1'000'000'000));
     char name[64];
-    snprintf(name, sizeof(name), "ibmwbag_%04d%02d%02d_%02d%02d%02d.mcap", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
-             tm.tm_hour, tm.tm_min, tm.tm_sec);
+    // Fits: a real date and time give 27 characters.
+    static_cast<void>(snprintf(name, sizeof(name), "ibmwbag_%04d%02d%02d_%02d%02d%02d.mcap", tm.tm_year + 1900,
+                               tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec));
     const fs::path blocker = McapFiles()[0].parent_path() / name;
     ASSERT_TRUE(fs::create_directory(blocker));
     Add(action, splitNs);

@@ -112,9 +112,13 @@ public:
         std::cerr.flush();
         fflush(stdout);
         fflush(stderr);
-        fseek(tmp_file_, 0, SEEK_END);
+        if (fseek(tmp_file_, 0, SEEK_END) != 0) {
+            return {};
+        }
         long sz = ftell(tmp_file_);
-        fseek(tmp_file_, 0, SEEK_SET);
+        if (sz < 0 || fseek(tmp_file_, 0, SEEK_SET) != 0) {
+            return {};
+        }
         std::string result(static_cast<size_t>(sz), '\0');
         (void)fread(result.data(), 1, static_cast<size_t>(sz), tmp_file_);
         return result;
@@ -140,11 +144,11 @@ public:
         const bool written = ::write(fd, content.data(), content.size()) == static_cast<ssize_t>(content.size());
         ::close(fd);
         if (!written) {
-            std::remove(path_.c_str());
+            static_cast<void>(std::remove(path_.c_str())); // best effort; the error below is what matters
             throw std::runtime_error("cannot write the temporary config file");
         }
     }
-    ~TempConfig() { std::remove(path_.c_str()); }
+    ~TempConfig() { static_cast<void>(std::remove(path_.c_str())); } // best effort cleanup
     TempConfig(const TempConfig&) = delete;
     TempConfig& operator=(const TempConfig&) = delete;
 

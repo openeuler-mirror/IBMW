@@ -1140,9 +1140,11 @@ bool RecordAction::OpenNewFolderToRecord()
 
     auto tm = ibmw::common::util::GetCurTm();
     char buf[17]; // _YYYYMMDD_hhmmss
-    snprintf(buf, sizeof(buf), "_%04d%02d%02d_%02d%02d%02d", (tm.tm_year + TM_YEAR_BASE) % FOUR_DIGIT_LIMIT,
-             (tm.tm_mon + 1) % TWO_DIGIT_LIMIT, (tm.tm_mday) % TWO_DIGIT_LIMIT, (tm.tm_hour) % TWO_DIGIT_LIMIT,
-             (tm.tm_min) % TWO_DIGIT_LIMIT, (tm.tm_sec) % TWO_DIGIT_LIMIT);
+    // Fits: every field is limited to its printed width.
+    static_cast<void>(snprintf(buf, sizeof(buf), "_%04d%02d%02d_%02d%02d%02d",
+                               (tm.tm_year + TM_YEAR_BASE) % FOUR_DIGIT_LIMIT, (tm.tm_mon + 1) % TWO_DIGIT_LIMIT,
+                               (tm.tm_mday) % TWO_DIGIT_LIMIT, (tm.tm_hour) % TWO_DIGIT_LIMIT,
+                               (tm.tm_min) % TWO_DIGIT_LIMIT, (tm.tm_sec) % TWO_DIGIT_LIMIT));
     auto newBagBaseName = "ibmwbag" + std::string(buf);
     std::filesystem::path newRealBagPath;
 
@@ -1157,7 +1159,8 @@ bool RecordAction::OpenNewFolderToRecord()
             auto candidate = parent_bag_path_ / newBagBaseName;
             if (seq != 0) {
                 char seqBuf[4];
-                snprintf(seqBuf, sizeof(seqBuf), "_%02u", seq);
+                // Fits: every field is limited to its printed width.
+                static_cast<void>(snprintf(seqBuf, sizeof(seqBuf), "_%02u", seq));
                 candidate += seqBuf;
             }
             if (std::filesystem::create_directory(candidate)) {
@@ -1237,9 +1240,11 @@ void RecordAction::OpenNewMcapToRecord(uint64_t timestamp)
     char timeBuf[16];
     time_t sec = static_cast<time_t>(timestamp / 1000000000ULL);
     auto tm = ibmw::common::util::TimeT2TmLocal(sec);
-    snprintf(timeBuf, sizeof(timeBuf), "%04d%02d%02d_%02d%02d%02d", (tm.tm_year + TM_YEAR_BASE) % FOUR_DIGIT_LIMIT,
-             (tm.tm_mon + 1) % TWO_DIGIT_LIMIT, (tm.tm_mday) % TWO_DIGIT_LIMIT, (tm.tm_hour) % TWO_DIGIT_LIMIT,
-             (tm.tm_min) % TWO_DIGIT_LIMIT, (tm.tm_sec) % TWO_DIGIT_LIMIT);
+    // Fits: every field is limited to its printed width.
+    static_cast<void>(snprintf(timeBuf, sizeof(timeBuf), "%04d%02d%02d_%02d%02d%02d",
+                               (tm.tm_year + TM_YEAR_BASE) % FOUR_DIGIT_LIMIT, (tm.tm_mon + 1) % TWO_DIGIT_LIMIT,
+                               (tm.tm_mday) % TWO_DIGIT_LIMIT, (tm.tm_hour) % TWO_DIGIT_LIMIT,
+                               (tm.tm_min) % TWO_DIGIT_LIMIT, (tm.tm_sec) % TWO_DIGIT_LIMIT));
 
     std::string curMcapFileName = "ibmwbag_" + std::string(timeBuf) + ".mcap";
 

@@ -415,8 +415,8 @@ TEST(CoroStartDetachedDeathTest, ClosedScopeReportsDroppedWork)
                     auto holder = [](Counter) -> Task<void> { co_return; };
                     const bool started = StartDetached(holder(Counter(&c)));
                     const bool started2 = StartDetached(late());
-                    std::fprintf(stderr, "started=%d started2=%d live=%d bad=%d\n", started, started2, c.Live() - 1,
-                                 c.bad_destroy.load());
+                    static_cast<void>(std::fprintf(stderr, "started=%d started2=%d live=%d bad=%d\n", started, started2,
+                                                   c.Live() - 1, c.bad_destroy.load()));
                 }
             };
             if (!StartDetached(first())) {

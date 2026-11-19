@@ -315,7 +315,9 @@ std::filesystem::path DefaultOutputPath()
     const auto now = std::chrono::system_clock::now();
     const std::time_t time = std::chrono::system_clock::to_time_t(now);
     std::tm localTime{};
-    localtime_r(&time, &localTime);
+    if (localtime_r(&time, &localTime) == nullptr) {
+        return "ibmwbag"; // the clock cannot be converted: name without a timestamp
+    }
     std::ostringstream name;
     name << "ibmwbag_" << std::put_time(&localTime, "%Y%m%d_%H%M%S");
     return name.str();

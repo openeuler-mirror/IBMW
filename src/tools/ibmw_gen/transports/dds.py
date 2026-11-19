@@ -501,7 +501,8 @@ void {name}::Stop()
 
     // Synchronous harness evidence: callback-thread MW_INFO can be buffered by
     // the logger while the live interop test is already checking process logs.
-    std::fprintf(stderr, "Received ROS2 interop message [%u]\\n", receive_count_);
+    // Best effort: a failed write to stderr is not reported further.
+    static_cast<void>(std::fprintf(stderr, "Received ROS2 interop message [%u]\\n", receive_count_));
     MW_INFO("Received ROS2 interop message [{{}}]", receive_count_);
     // TODO: process msg fields here
 

@@ -134,12 +134,13 @@ public:
     {
         auto s = Compute();
         char buf[512];
-        snprintf(buf, sizeof(buf),
-                 "[%s] n=%zu min=%.2fus avg=%.2fus p50=%.2fus p90=%.2fus "
-                 "p99=%.2fus p99.9=%.2fus max=%.2fus stddev=%.2fus",
-                 label_.c_str(), s.count, s.min_ns / NS_PER_US, s.avg_ns / NS_PER_US, s.p50_ns / NS_PER_US,
-                 s.p90_ns / NS_PER_US, s.p99_ns / NS_PER_US, s.p999_ns / NS_PER_US, s.max_ns / NS_PER_US,
-                 s.stddev_ns / NS_PER_US);
+        // A truncated summary (very long label) is still readable.
+        static_cast<void>(snprintf(buf, sizeof(buf),
+                                   "[%s] n=%zu min=%.2fus avg=%.2fus p50=%.2fus p90=%.2fus "
+                                   "p99=%.2fus p99.9=%.2fus max=%.2fus stddev=%.2fus",
+                                   label_.c_str(), s.count, s.min_ns / NS_PER_US, s.avg_ns / NS_PER_US,
+                                   s.p50_ns / NS_PER_US, s.p90_ns / NS_PER_US, s.p99_ns / NS_PER_US,
+                                   s.p999_ns / NS_PER_US, s.max_ns / NS_PER_US, s.stddev_ns / NS_PER_US));
         return std::string(buf);
     }
 

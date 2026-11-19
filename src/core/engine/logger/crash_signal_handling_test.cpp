@@ -145,11 +145,14 @@ TEST(CrashSignalHandlingTest, CrashAfterDestructionUsesPreviousHandler)
         (void)setrlimit(RLIMIT_CORE, &noCore);
         dup2(fds[1], STDERR_FILENO);
         close(fds[0]);
-        signal(SIGSEGV, SIG_DFL);
+        if (signal(SIGSEGV, SIG_DFL) == SIG_ERR) {
+            _exit(EXIT_FAILURE);
+        }
         {
             CrashSignalHandling handling;
         }
-        raise(SIGSEGV);
+        // A failed raise() falls through to _exit(0), which the parent reports as a missing crash.
+        static_cast<void>(raise(SIGSEGV));
         _exit(0);
     }
     close(fds[1]);
@@ -180,7 +183,9 @@ TEST(CrashSignalHandlingTest, CrashAfterEarlierOwnerIsGoneIsStillReported)
         (void)setrlimit(RLIMIT_CORE, &noCore);
         dup2(fds[1], STDERR_FILENO);
         close(fds[0]);
-        signal(SIGSEGV, SIG_DFL);
+        if (signal(SIGSEGV, SIG_DFL) == SIG_ERR) {
+            _exit(EXIT_FAILURE);
+        }
         auto first = std::make_unique<CrashSignalHandling>();
         CrashSignalHandling second;
         first.reset();
@@ -263,7 +268,8 @@ TEST(CrashSignalHandlingTest, BlockedStderrStillEndsTheProcess)
         (void)fcntl(fds[1], F_SETFL, 0);
         dup2(fds[1], STDERR_FILENO); // fds[0] stays open and unread
         CrashSignalHandling handling;
-        raise(SIGSEGV);
+        // A failed raise() falls through to _exit(0), which the parent reports as a missing crash.
+        static_cast<void>(raise(SIGSEGV));
         _exit(0);
     }
     int status = 0;

@@ -70,6 +70,7 @@ constexpr int EXIT_RETAINED_READY_FAILED = 22;
 constexpr int EXIT_RETAINED_COMPLETION_FAILED = 23;
 constexpr int EXIT_ZERO_PACKET_READY_FAILED = 24;
 constexpr int EXIT_ZERO_PACKET_COMPLETION_FAILED = 25;
+constexpr int EXIT_SIGNAL_SETUP_FAILED = 26;
 
 int TraceDirectoryFd()
 {
@@ -317,7 +318,9 @@ int main(int argc, char** argv)
         return 0;
     }
     if (mode == "ignore") {
-        signal(SIGTERM, SIG_IGN);
+        if (signal(SIGTERM, SIG_IGN) == SIG_ERR) {
+            return EXIT_SIGNAL_SETUP_FAILED;
+        }
         sleep(SHORT_SLEEP_SECONDS);
         return 0;
     }
@@ -409,7 +412,9 @@ int main(int argc, char** argv)
             if (setsid() < 0) {
                 _exit(EXIT_SETSID_FAILED);
             }
-            signal(SIGTERM, SIG_IGN);
+            if (signal(SIGTERM, SIG_IGN) == SIG_ERR) {
+                _exit(EXIT_SIGNAL_SETUP_FAILED);
+            }
             sleep(LONG_LIVED_CHILD_SECONDS);
             _exit(0);
         }

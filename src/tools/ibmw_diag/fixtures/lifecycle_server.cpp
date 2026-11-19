@@ -87,8 +87,9 @@ int main(int argc, char** argv)
         }
         agent.Initialize();
         agent.Start();
-        std::signal(SIGINT, Stop);
-        std::signal(SIGTERM, Stop);
+        if (std::signal(SIGINT, Stop) == SIG_ERR || std::signal(SIGTERM, Stop) == SIG_ERR) {
+            throw std::runtime_error("Cannot install the SIGINT/SIGTERM handlers");
+        }
         std::cout << "READY" << std::endl;
         while (!stopped) {
             std::this_thread::sleep_for(std::chrono::milliseconds(20));

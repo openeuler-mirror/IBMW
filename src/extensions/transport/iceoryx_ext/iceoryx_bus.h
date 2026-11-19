@@ -298,14 +298,14 @@ void RunIoxAcquiredPayload(Release&& release, Complete&& complete, Dispatch&& di
 // Keep the sequencing in a helper whose contract deliberately has no access
 // to IceoryxBus::mutex_.
 template <typename CloseGate, typename Detach, typename Wait, typename Remove>
-bool RunIoxRegistrationRollback(CloseGate&& closeGate, Detach&& detach, Wait&& wait, Remove&& remove) noexcept
+bool RunIoxRegistrationRollback(CloseGate&& closeGate, Detach&& detach, Wait&& wait, Remove&& removeEntry) noexcept
 {
     closeGate();
     detach();
     if (!wait()) {
         return false;
     }
-    remove();
+    removeEntry();
     return true;
 }
 

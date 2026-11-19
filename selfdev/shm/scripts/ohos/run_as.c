@@ -53,14 +53,14 @@ static int parse_id(const char* text, unsigned long* out)
 
 static int die(const char* what)
 {
-    fprintf(stderr, "RUN_AS result=FAIL step=%s errno=%d(%s)\n", what, errno, strerror(errno));
+    (void)fprintf(stderr, "RUN_AS result=FAIL step=%s errno=%d(%s)\n", what, errno, strerror(errno));
     return 125;
 }
 
 // Copies the value of "<key>:\t..." from /proc/self/status into out.
 static void status_field(const char* key, char* out, size_t n)
 {
-    snprintf(out, n, "?");
+    (void)snprintf(out, n, "?"); // display only: truncation to n is acceptable
     FILE* f = fopen("/proc/self/status", "r");
     if (f == NULL) {
         return;
@@ -72,7 +72,7 @@ static void status_field(const char* key, char* out, size_t n)
             char* v = line + k + 1;
             v += strspn(v, " \t");
             v[strcspn(v, "\n")] = '\0';
-            snprintf(out, n, "%s", v);
+            (void)snprintf(out, n, "%s", v); // display only: truncation to n is acceptable
             break;
         }
     }
@@ -96,7 +96,7 @@ static void print_state(const char* tag, const char* extra)
     FILE* f = fopen("/proc/self/attr/current", "r");
     if (f != NULL) {
         if (fgets(context, sizeof context, f) == NULL) {
-            snprintf(context, sizeof context, "?");
+            (void)snprintf(context, sizeof context, "?"); // fits: one character
         }
         context[strcspn(context, "\n")] = '\0';
         fclose(f);
@@ -115,7 +115,7 @@ int main(int argc, char** argv)
         return 0;
     }
     if (argc < 5) {
-        fprintf(stderr, "usage: run_as <uid> <gid> <deny_dir> <cmd> [args...]\n");
+        (void)fprintf(stderr, "usage: run_as <uid> <gid> <deny_dir> <cmd> [args...]\n");
         return 125;
     }
     unsigned long uidValue;

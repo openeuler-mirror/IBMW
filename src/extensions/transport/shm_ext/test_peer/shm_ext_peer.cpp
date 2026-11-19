@@ -227,6 +227,8 @@ int main(int argc, char** argv)
     if (argc >= 3 && std::strcmp(argv[1], "stall") == 0) {
         return RunStall(argv[2]);
     }
-    std::fprintf(stderr, "usage: %s pub <url> <count> <first> | sub <url> <count> | stall <url>\n", argv[0]);
+    // Best effort: a failed write to stderr is not reported further.
+    static_cast<void>(
+        std::fprintf(stderr, "usage: %s pub <url> <count> <first> | sub <url> <count> | stall <url>\n", argv[0]));
     return 64;
 }

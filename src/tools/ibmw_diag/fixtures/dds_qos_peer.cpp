@@ -109,8 +109,9 @@ int main(int argc, char** argv)
         if (!writer || !goodReader || !requestedReader) {
             throw std::runtime_error("Cannot create DDS endpoints");
         }
-        std::signal(SIGTERM, Stop);
-        std::signal(SIGINT, Stop);
+        if (std::signal(SIGTERM, Stop) == SIG_ERR || std::signal(SIGINT, Stop) == SIG_ERR) {
+            throw std::runtime_error("Cannot install the SIGINT/SIGTERM handlers");
+        }
         std::ofstream goodLog(directory / "good.jsonl");
         std::ofstream requestedLog(directory / "requested.jsonl");
         std::ofstream sent(directory / "sent.jsonl");

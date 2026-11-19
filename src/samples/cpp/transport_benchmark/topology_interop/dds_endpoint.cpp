@@ -337,9 +337,10 @@ bool InstallSignalHandlers()
             }
             std::lock_guard<std::mutex> lck(g_core_mutex);
             if (engine == nullptr) {
-                // No engine (anymore): die from the signal.
-                std::signal(sig, SIG_DFL);
-                raise(sig);
+                // No engine (anymore): die from the signal, or exit if it cannot be re-raised.
+                if (std::signal(sig, SIG_DFL) == SIG_ERR || raise(sig) != 0) {
+                    std::_Exit(EXIT_FAILURE);
+                }
                 continue;
             }
             engine->Shutdown();

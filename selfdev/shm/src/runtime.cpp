@@ -108,7 +108,8 @@ constexpr uint32_t kWatchMask = IN_MOVED_TO | IN_DELETE_SELF | IN_MOVE_SELF;
 
 void LogError(const std::string& what)
 {
-    std::fprintf(stderr, "[ibmw_shm] %s\n", what.c_str());
+    // Best effort: a failed write to stderr is not reported further.
+    static_cast<void>(std::fprintf(stderr, "[ibmw_shm] %s\n", what.c_str()));
 }
 
 // 10 ms doubling to 1 s.
@@ -124,9 +125,11 @@ void RunGuarded(const std::function<void()>& fn, const char* what) noexcept
     try {
         fn();
     } catch (const std::exception& e) {
-        std::fprintf(stderr, "[ibmw_shm] %s failed: %s\n", what, e.what());
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(std::fprintf(stderr, "[ibmw_shm] %s failed: %s\n", what, e.what()));
     } catch (...) {
-        std::fprintf(stderr, "[ibmw_shm] %s failed\n", what);
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(std::fprintf(stderr, "[ibmw_shm] %s failed\n", what));
     }
 }
 
@@ -163,10 +166,12 @@ void WriteLog(const char* side, const char* what, const std::string& url, const 
         reason = "";
     }
     if (n != 0) {
-        std::fprintf(stderr, "[ibmw_shm] %s %s: %s%s%s (%" PRIu64 " earlier lines dropped)\n", side, url.c_str(), what,
-                     sep, reason, n);
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(std::fprintf(stderr, "[ibmw_shm] %s %s: %s%s%s (%" PRIu64 " earlier lines dropped)\n", side,
+                                       url.c_str(), what, sep, reason, n));
     } else {
-        std::fprintf(stderr, "[ibmw_shm] %s %s: %s%s%s\n", side, url.c_str(), what, sep, reason);
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(std::fprintf(stderr, "[ibmw_shm] %s %s: %s%s%s\n", side, url.c_str(), what, sep, reason));
     }
 }
 
@@ -299,7 +304,8 @@ void RuntimeImpl::Shutdown() noexcept
 std::string RuntimeImpl::HashPrefix(uint64_t hash)
 {
     char buf[17];
-    std::snprintf(buf, sizeof(buf), "%016" PRIx64, hash);
+    // Fits: exactly 16 hex digits and the terminating NUL.
+    static_cast<void>(std::snprintf(buf, sizeof(buf), "%016" PRIx64, hash));
     return buf;
 }
 
@@ -772,11 +778,14 @@ void RuntimeImpl::HandleInotify() noexcept
         }
     }
     if (rewatch) {
-        std::fprintf(stderr, "[ibmw_shm] service directory '%s' was removed or moved; re-creating it\n",
-                     service_dir_.c_str());
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(std::fprintf(
+            stderr, "[ibmw_shm] service directory '%s' was removed or moved; re-creating it\n", service_dir_.c_str()));
         Rewatch();
     } else if (rescan) {
-        std::fprintf(stderr, "[ibmw_shm] inotify queue overflow; rescanning '%s'\n", service_dir_.c_str());
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(
+            std::fprintf(stderr, "[ibmw_shm] inotify queue overflow; rescanning '%s'\n", service_dir_.c_str()));
         ScanAll();
     }
 }
@@ -793,8 +802,9 @@ void RuntimeImpl::Rewatch() noexcept
     if (watch_ < 0) {
         // Retried with backoff (10 ms .. 1 s) for as long as the runtime lives.
         if (rewatch_attempt_ == 0) {
-            std::fprintf(stderr, "[ibmw_shm] cannot re-create '%s': %s; retrying\n", service_dir_.c_str(),
-                         std::strerror(errno));
+            // Best effort: a failed write to stderr is not reported further.
+            static_cast<void>(std::fprintf(stderr, "[ibmw_shm] cannot re-create '%s': %s; retrying\n",
+                                           service_dir_.c_str(), std::strerror(errno)));
         }
         rewatch_at_ = NowNs() + BackoffNs(rewatch_attempt_);
         if (rewatch_attempt_ < 7) {
@@ -854,7 +864,8 @@ void RuntimeImpl::Loop() noexcept
             if (errno == EINTR) {
                 continue;
             }
-            std::fprintf(stderr, "[ibmw_shm] epoll_wait failed: %s\n", std::strerror(errno));
+            // Best effort: a failed write to stderr is not reported further.
+            static_cast<void>(std::fprintf(stderr, "[ibmw_shm] epoll_wait failed: %s\n", std::strerror(errno)));
             return;
         }
         for (int i = 0; i < n && running_; ++i) {

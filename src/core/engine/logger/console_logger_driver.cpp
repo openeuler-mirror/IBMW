@@ -107,7 +107,9 @@ void ConsoleLoggerDriver::Initialize(YAML::Node optionsNode)
     try {
         compiled_module_filter_ = std::regex(options_.module_filter, std::regex::ECMAScript | std::regex::optimize);
     } catch (const std::exception& e) {
-        fprintf(stderr, "Invalid module_filter regex '%s': %s\n", options_.module_filter.c_str(), e.what());
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(
+            fprintf(stderr, "Invalid module_filter regex '%s': %s\n", options_.module_filter.c_str(), e.what()));
         compiled_module_filter_ = std::regex("(.*)", std::regex::ECMAScript | std::regex::optimize);
     }
 
@@ -155,7 +157,8 @@ void ConsoleLoggerDriver::Log(const LogDataWrapper& logDataWrapper) noexcept
 
         log_executor_.Dispatch(std::move(logWork));
     } catch (const std::exception& e) {
-        fprintf(stderr, "Log get exception: %s\n", e.what());
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(fprintf(stderr, "Log get exception: %s\n", e.what()));
     }
 }
 
@@ -195,8 +198,9 @@ bool ConsoleLoggerDriver::CheckLog(const LogDataWrapper& logDataWrapper)
             ifLog = true;
         }
     } catch (const std::exception& e) {
-        fprintf(stderr, "Regex get exception, expr: %s, string: %s, exception info: %s\n",
-                options_.module_filter.c_str(), logDataWrapper.module_name.data(), e.what());
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(fprintf(stderr, "Regex get exception, expr: %s, string: %s, exception info: %s\n",
+                                  options_.module_filter.c_str(), logDataWrapper.module_name.data(), e.what()));
     }
 
     std::unique_lock lock(module_filter_map_mutex_);

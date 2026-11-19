@@ -134,7 +134,9 @@ void RotateFileLoggerDriver::Initialize(YAML::Node optionsNode)
     try {
         compiled_module_filter_ = std::regex(options_.module_filter, std::regex::ECMAScript | std::regex::optimize);
     } catch (const std::exception& e) {
-        fprintf(stderr, "Invalid module_filter regex '%s': %s\n", options_.module_filter.c_str(), e.what());
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(
+            fprintf(stderr, "Invalid module_filter regex '%s': %s\n", options_.module_filter.c_str(), e.what()));
         compiled_module_filter_ = std::regex("(.*)", std::regex::ECMAScript | std::regex::optimize);
     }
 
@@ -307,9 +309,10 @@ void RotateFileLoggerDriver::Rename()
     if (options_.suffix_with_timestamp) {
         auto tm = ibmw::common::util::GetCurTm();
         char buf[TIMESTAMP_SUFFIX_LENGTH + 1];
-        snprintf(buf, sizeof(buf), "_%04d%02d%02d_%02d%02d%02d",
-                 (tm.tm_year + ibmw::common::util::TM_YEAR_BASE) % 10000u, (tm.tm_mon + 1) % 100u, (tm.tm_mday) % 100u,
-                 (tm.tm_hour) % 100u, (tm.tm_min) % 100u, (tm.tm_sec) % 100u);
+        // Fits: every field is limited to its printed width.
+        static_cast<void>(snprintf(buf, sizeof(buf), "_%04d%02d%02d_%02d%02d%02d",
+                                   (tm.tm_year + ibmw::common::util::TM_YEAR_BASE) % 10000u, (tm.tm_mon + 1) % 100u,
+                                   (tm.tm_mday) % 100u, (tm.tm_hour) % 100u, (tm.tm_min) % 100u, (tm.tm_sec) % 100u));
         suffix.append(buf, TIMESTAMP_SUFFIX_LENGTH);
     }
 

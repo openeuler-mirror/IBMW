@@ -66,8 +66,10 @@ void WaitForCollectorStop()
     if (std::getenv("MW_PERF_MANAGED") == nullptr) {
         return;
     }
-    std::signal(SIGTERM, ManagedSignal);
-    std::signal(SIGINT, ManagedSignal);
+    if (std::signal(SIGTERM, ManagedSignal) == SIG_ERR || std::signal(SIGINT, ManagedSignal) == SIG_ERR) {
+        // Without the handlers SIGTERM still ends the process, only less gracefully.
+        std::cerr << "warning: cannot install the stop handlers" << std::endl;
+    }
     while (!managed_stop.load()) {
         std::this_thread::sleep_for(COLLECTOR_STOP_POLL_INTERVAL);
     }

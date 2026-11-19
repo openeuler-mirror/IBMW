@@ -40,7 +40,8 @@ CrashTestLateNullWrite()
 {
     volatile long junk[8] = {0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777, 0x8888};
     char buf[64];
-    std::snprintf(buf, sizeof buf, "%ld", junk[3]);
+    // Only puts something on the stack frame; the text itself is not used.
+    static_cast<void>(std::snprintf(buf, sizeof buf, "%ld", junk[3]));
     volatile int* p = reinterpret_cast<volatile int*>(junk[0] - 0x1111);
     *p = buf[0];
 }

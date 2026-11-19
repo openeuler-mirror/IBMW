@@ -68,7 +68,9 @@ class Provider final : public ServiceDiscoveryProvider {
     {
         auto& state = *static_cast<State*>(context);
         char error[64];
-        std::snprintf(error, sizeof(error), "MQTT discovery operation failed (%d).", data ? data->code : -1);
+        // Fits: fixed text plus one int.
+        static_cast<void>(
+            std::snprintf(error, sizeof(error), "MQTT discovery operation failed (%d).", data ? data->code : -1));
         SetError(state, error);
     }
     static void Lost(void* context, char*)

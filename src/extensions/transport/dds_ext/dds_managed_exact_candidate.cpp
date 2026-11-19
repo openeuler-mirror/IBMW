@@ -393,8 +393,10 @@ int main(int argc, char** argv)
         return 1;
     }
 #endif
-    std::signal(SIGTERM, RequestStop);
-    std::signal(SIGINT, RequestStop);
+    if (std::signal(SIGTERM, RequestStop) == SIG_ERR || std::signal(SIGINT, RequestStop) == SIG_ERR) {
+        std::cerr << "managed exact candidate startup failure: cannot install the stop handlers" << std::endl;
+        return 1;
+    }
 
 #ifndef IBMW_TRACE_OFF_BUSINESS_CANDIDATE
     bool traceInitialized = false;

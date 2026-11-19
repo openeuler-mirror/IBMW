@@ -395,7 +395,9 @@ TEST(CrashHandlerTest, StackOverflowUsesAltStack)
     ASSERT_TRUE(WIFSIGNALED(r.status));
     if (kTsanMayHangOnOverflow && WTERMSIG(r.status) == SIGKILL) {
         EXPECT_TRUE(r.out.empty()) << r.out;
-        std::fprintf(stderr, "note: clang TSAN runtime hung on stack overflow; child killed by the test deadline\n");
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(std::fprintf(
+            stderr, "note: clang TSAN runtime hung on stack overflow; child killed by the test deadline\n"));
         return;
     }
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
@@ -643,8 +645,9 @@ __attribute__((noinline, no_sanitize("undefined"))) int DivideByZero()
     volatile int one = 1;
     return one / g_zero; // idiv traps with SIGFPE
 #else
-    // Integer division does not trap on this architecture.
-    raise(SIGFPE);
+    // Integer division does not trap on this architecture. A failed raise()
+    // shows up as a missing crash report in the test.
+    static_cast<void>(raise(SIGFPE));
     return 0;
 #endif
 }
@@ -906,7 +909,9 @@ void ExpectLateOverflowReport(const ChildResult& r, bool refreshed)
 {
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     if (kTsanMayHangOnOverflow && WTERMSIG(r.status) == SIGKILL) {
-        std::fprintf(stderr, "note: clang TSAN runtime hung on stack overflow; child killed by the test deadline\n");
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(std::fprintf(
+            stderr, "note: clang TSAN runtime hung on stack overflow; child killed by the test deadline\n"));
         return;
     }
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
@@ -1113,7 +1118,8 @@ void LoadLateCopy()
         _exit(111);
     }
     char path[64];
-    std::snprintf(path, sizeof path, "/proc/self/fd/%d", fd);
+    // Fits: the prefix and any int are far below 64 characters.
+    static_cast<void>(std::snprintf(path, sizeof path, "/proc/self/fd/%d", fd));
     if (dlopen(path, RTLD_NOW | RTLD_LOCAL) == nullptr) {
         _exit(112);
     }
@@ -1219,7 +1225,9 @@ TEST(CrashHandlerTest, ConcurrentRefreshNeverNamesWrongModule)
         EXPECT_NE(r.out.find("*** end of stacktrace"), std::string::npos) << r.out;
         EXPECT_EQ(FrameIndexOf(r.out, "CrashTestLateNullWrite"), 0) << r.out;
     }
-    std::fprintf(stderr, "note: pc line named the library %d times, bare pc %d times\n", named, bare);
+    // Best effort: a failed write to stderr is not reported further.
+    static_cast<void>(
+        std::fprintf(stderr, "note: pc line named the library %d times, bare pc %d times\n", named, bare));
 }
 #endif
 

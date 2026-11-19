@@ -52,7 +52,7 @@ struct TempConfigCleanup {
     ~TempConfigCleanup()
     {
         for (const auto& path : TempConfigFiles()) {
-            std::remove(path.c_str());
+            static_cast<void>(std::remove(path.c_str())); // best effort cleanup at exit
         }
     }
 };

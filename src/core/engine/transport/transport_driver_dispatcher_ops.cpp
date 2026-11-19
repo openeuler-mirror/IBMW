@@ -111,9 +111,11 @@ void RunReleaseAndDelete(std::function<void()>* f) noexcept
             (*f)();
         }
     } catch (const std::exception& e) {
-        std::fprintf(stderr, "IBMW: transport release callback threw: %s\n", e.what());
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(std::fprintf(stderr, "IBMW: transport release callback threw: %s\n", e.what()));
     } catch (...) {
-        std::fprintf(stderr, "IBMW: transport release callback threw a non-std exception\n");
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(std::fprintf(stderr, "IBMW: transport release callback threw a non-std exception\n"));
     }
     delete f;
 }

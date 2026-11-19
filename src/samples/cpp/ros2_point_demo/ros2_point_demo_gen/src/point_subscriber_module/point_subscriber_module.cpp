@@ -54,7 +54,8 @@ void PointSubscriberModule::OnMessage(ibmw::transport::ContextRef ctx,
 
     // Synchronous harness evidence: callback-thread MW_INFO can be buffered by
     // the logger while the live interop test is already checking process logs.
-    std::fprintf(stderr, "Received ROS2 interop message [%u]\n", receive_count_);
+    // Best effort: a failed write to stderr is not reported further.
+    static_cast<void>(std::fprintf(stderr, "Received ROS2 interop message [%u]\n", receive_count_));
     MW_INFO("Received ROS2 interop message [{}]", receive_count_);
     // IBMW: user code begin (on_message_body)
     MW_INFO("Received point: x={}, y={}, z={}", msg->x, msg->y, msg->z);

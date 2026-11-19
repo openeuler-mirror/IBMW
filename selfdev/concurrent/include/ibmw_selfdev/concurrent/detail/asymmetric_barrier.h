@@ -130,11 +130,13 @@ inline std::atomic<bool> membarrier_blocked{false};
     }
     static std::atomic<bool> reported{false};
     if (!reported.exchange(true, std::memory_order_relaxed)) {
-        std::fprintf(stderr,
-                     "ibmw_selfdev: membarrier(MEMBARRIER_CMD_PRIVATE_EXPEDITED) failed after registration: %s; "
-                     "threads waiting at a queue lane now re-check every millisecond; "
-                     "set IBMW_SELFDEV_NO_MEMBARRIER=1 in the environment to use fences instead\n",
-                     std::strerror(err));
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(
+            std::fprintf(stderr,
+                         "ibmw_selfdev: membarrier(MEMBARRIER_CMD_PRIVATE_EXPEDITED) failed after registration: %s; "
+                         "threads waiting at a queue lane now re-check every millisecond; "
+                         "set IBMW_SELFDEV_NO_MEMBARRIER=1 in the environment to use fences instead\n",
+                         std::strerror(err)));
     }
     return false;
 }

@@ -214,8 +214,9 @@ Result<std::shared_ptr<PublisherImpl>> PublisherImpl::Create(std::string_view ur
     }
 
     char name[64];
-    std::snprintf(name, sizeof(name), "%s.%d.%08x.sock", RuntimeImpl::HashPrefix(self->hash_).c_str(),
-                  static_cast<int>(::getpid()), static_cast<uint32_t>(RandomU64()));
+    // Fits: 16 hash digits, a pid, 8 hex digits and the separators stay below 64 characters.
+    static_cast<void>(std::snprintf(name, sizeof(name), "%s.%d.%08x.sock", RuntimeImpl::HashPrefix(self->hash_).c_str(),
+                                    static_cast<int>(::getpid()), static_cast<uint32_t>(RandomU64())));
     self->socket_path_ = rt->ServiceDir() + "/" + name;
     std::string tmpPath = rt->ServiceDir() + "/." + name + ".tmp";
     struct sockaddr_un addr {};
@@ -599,8 +600,10 @@ void PublisherImpl::QuarantineLocked(PubConn& conn) noexcept
         NoteUnverifiableLocked(); // else PeerGoneLocked() did if needed
     }
     char msg[160];
-    std::snprintf(msg, sizeof(msg), "subscriber (pid %d) hung up without closing, %u chunks quarantined",
-                  static_cast<int>(q->pid), chunks);
+    // Fits: fixed text plus two numbers.
+    static_cast<void>(std::snprintf(msg, sizeof(msg),
+                                    "subscriber (pid %d) hung up without closing, %u chunks quarantined",
+                                    static_cast<int>(q->pid), chunks));
     Log(msg, url_);
     quarantine_.push_back(std::move(q));
 }
@@ -797,9 +800,10 @@ Result<void*> PublisherImpl::Loan(uint32_t payloadSize, uint32_t alignment) noex
             if (quarantined_now_ != 0 && !exhausted_logged_) {
                 exhausted_logged_ = true;
                 char msg[160];
-                std::snprintf(msg, sizeof(msg),
-                              "pool exhausted while %u chunks are quarantined (Stats().quarantined_chunks)",
-                              quarantined_now_);
+                // Fits: fixed text plus one number.
+                static_cast<void>(std::snprintf(
+                    msg, sizeof(msg), "pool exhausted while %u chunks are quarantined (Stats().quarantined_chunks)",
+                    quarantined_now_));
                 Log(msg, url_);
             }
             return g.error();

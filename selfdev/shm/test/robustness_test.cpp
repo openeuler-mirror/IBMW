@@ -55,7 +55,8 @@ using test::WaitFor;
 std::string HashPrefix(const std::string& url)
 {
     char buf[17];
-    std::snprintf(buf, sizeof(buf), "%016" PRIx64, Hash64(url));
+    // Fits: exactly 16 hex digits and the terminating NUL.
+    static_cast<void>(std::snprintf(buf, sizeof(buf), "%016" PRIx64, Hash64(url)));
     return buf;
 }
 

@@ -43,8 +43,10 @@ void SignalHandler(int sig)
 
 int main(int argc, char** argv)
 {
-    signal(SIGINT, SignalHandler);
-    signal(SIGTERM, SignalHandler);
+    if (signal(SIGINT, SignalHandler) == SIG_ERR || signal(SIGTERM, SignalHandler) == SIG_ERR) {
+        std::cerr << "Failed to set up SIGINT/SIGTERM handling." << std::endl;
+        return -1;
+    }
 
     if (argc <= 1) {
         std::cerr << "Usage: " << argv[0] << " <publisher.yaml>\n";

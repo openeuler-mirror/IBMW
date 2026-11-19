@@ -191,8 +191,9 @@ StartFn StartFunction()
 bool Start(Child& c, const std::string& cache)
 {
     const std::string log = cache + "/" + c.step;
-    std::remove((log + ".log").c_str());
-    std::remove((log + ".rc").c_str());
+    // Leftovers of an earlier run; usually there is nothing to remove.
+    static_cast<void>(std::remove((log + ".log").c_str()));
+    static_cast<void>(std::remove((log + ".rc").c_str()));
     std::string params = Join(c, log);
     NativeChildProcess_Args args{};
     args.entryParams = params.data();
@@ -425,8 +426,9 @@ void RunPlan(std::string cache, int repeat, int stepTimeout)
     bool all = true;
     auto report = [&](const Child& c, int rc) {
         char line[256];
-        std::snprintf(line, sizeof line, "HAP_STEP step=%s start_rc=%d pid=%d pidfd_errno=%d rc=%d\n", c.step.c_str(),
-                      c.start_rc, static_cast<int>(c.pid), c.pidfd_errno, rc);
+        // A truncated summary line (very long step name) is still readable.
+        static_cast<void>(std::snprintf(line, sizeof line, "HAP_STEP step=%s start_rc=%d pid=%d pidfd_errno=%d rc=%d\n",
+                                        c.step.c_str(), c.start_rc, static_cast<int>(c.pid), c.pidfd_errno, rc));
         summary += line;
         all = all && c.start_rc == NCP_NO_ERROR && rc == 0;
     };
@@ -578,7 +580,8 @@ extern "C" __attribute__((visibility("default"))) void HapChildMain(NativeChildP
     // Relative paths (the engine writes ./cfg) go to the step's directory; the
     // child starts in "/", which the HAP cannot write.
     if (::chdir(Dir(log).c_str()) != 0) {
-        std::fprintf(stderr, "HAP_CHILD chdir: %s\n", std::strerror(errno));
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(std::fprintf(stderr, "HAP_CHILD chdir: %s\n", std::strerror(errno)));
     }
     std::string context = ReadFile("/proc/self/attr/current");
     context.erase(context.find_last_not_of(std::string("\n\0", 2)) + 1);
@@ -597,10 +600,12 @@ extern "C" __attribute__((visibility("default"))) void HapChildMain(NativeChildP
             argv.push_back(nullptr);
             rc = entry(static_cast<int>(argv.size() - 1), argv.data());
         } else {
-            std::fprintf(stderr, "HAP_CHILD dlsym %s: %s\n", parts[1].c_str(), ::dlerror());
+            // Best effort: a failed write to stderr is not reported further.
+            static_cast<void>(std::fprintf(stderr, "HAP_CHILD dlsym %s: %s\n", parts[1].c_str(), ::dlerror()));
         }
     } else {
-        std::fprintf(stderr, "HAP_CHILD dlopen %s: %s\n", parts[0].c_str(), ::dlerror());
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(std::fprintf(stderr, "HAP_CHILD dlopen %s: %s\n", parts[0].c_str(), ::dlerror()));
     }
     std::fflush(stdout);
     std::fflush(stderr);

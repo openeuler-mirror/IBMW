@@ -199,8 +199,9 @@ void BenchRpcTool(uint32_t threads, uint32_t perThread, uint32_t window)
     const double sec = SecondsSince(start);
     const uint64_t total = static_cast<uint64_t>(threads) * perThread;
     if (found.load() != total) {
-        std::fprintf(stderr, "rpc tool lost records: %lu of %lu\n", static_cast<unsigned long>(found.load()),
-                     static_cast<unsigned long>(total));
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(std::fprintf(stderr, "rpc tool lost records: %lu of %lu\n",
+                                       static_cast<unsigned long>(found.load()), static_cast<unsigned long>(total)));
         std::exit(1);
     }
     Report("rpc_tool_t" + std::to_string(threads) + "_w" + std::to_string(window), total / sec / 1e6, "Mpair/s");

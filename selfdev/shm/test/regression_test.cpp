@@ -70,7 +70,8 @@ constexpr uint32_t kRawPayload = 64;
 std::string HashPrefix(const std::string& url)
 {
     char buf[17];
-    std::snprintf(buf, sizeof(buf), "%016" PRIx64, Hash64(url));
+    // Fits: exactly 16 hex digits and the terminating NUL.
+    static_cast<void>(std::snprintf(buf, sizeof(buf), "%016" PRIx64, Hash64(url)));
     return buf;
 }
 
@@ -124,8 +125,9 @@ public:
     {
         std::string dir = Runtime::ServiceDirectory();
         char name[96];
-        std::snprintf(name, sizeof(name), "%s.%d.%08x.sock", HashPrefix(url).c_str(), static_cast<int>(::getpid()),
-                      static_cast<uint32_t>(RandomU64()));
+        // Fits: 16 hash digits, a pid, 8 hex digits and the separators.
+        static_cast<void>(std::snprintf(name, sizeof(name), "%s.%d.%08x.sock", HashPrefix(url).c_str(),
+                                        static_cast<int>(::getpid()), static_cast<uint32_t>(RandomU64())));
         path_ = dir + "/" + name;
         tmp_ = dir + "/." + name + ".tmp";
         const std::string& tmp = tmp_;

@@ -133,7 +133,9 @@ private:
                 try {
                     runtime.emplace(corePtr);
                 } catch (const std::exception& e) {
-                    std::fprintf(stderr, "[IBMW ERROR] Module setup rejected the core: %s\n", e.what());
+                    // Best effort: a failed write to stderr is not reported further.
+                    static_cast<void>(
+                        std::fprintf(stderr, "[IBMW ERROR] Module setup rejected the core: %s\n", e.what()));
                     return false;
                 }
                 modulePtr->core_ptr_ = corePtr;

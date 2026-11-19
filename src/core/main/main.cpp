@@ -77,15 +77,17 @@ void OnShutdownSignal(int sig)
 }
 
 // No engine (yet / anymore): die from the signal like the default disposition
-// would, so the parent sees WIFSIGNALED.
+// would, so the parent sees WIFSIGNALED. The results of the calls below are
+// not checked: if any of them fails, the _exit() at the end still terminates
+// with the shell's 128 + signal convention.
 [[noreturn]] void DieFromSignal(int sig)
 {
-    std::signal(sig, SIG_DFL);
+    static_cast<void>(std::signal(sig, SIG_DFL));
     sigset_t set;
     sigemptyset(&set);
     sigaddset(&set, sig);
     pthread_sigmask(SIG_UNBLOCK, &set, nullptr);
-    raise(sig);
+    static_cast<void>(raise(sig));
     _exit(128 + sig);
 }
 

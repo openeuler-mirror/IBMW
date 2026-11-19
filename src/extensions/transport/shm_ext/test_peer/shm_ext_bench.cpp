@@ -509,7 +509,8 @@ int Main(int argc, char** argv)
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (i + 1 >= argc) {
-            std::fprintf(stderr, "usage: %s [--reps N] [--ms N] [--cpus a,b,c,...]\n", argv[0]);
+            // Best effort: a failed write to stderr is not reported further.
+            static_cast<void>(std::fprintf(stderr, "usage: %s [--reps N] [--ms N] [--cpus a,b,c,...]\n", argv[0]));
             return 64;
         }
         if (a == "--reps") {
@@ -519,16 +520,22 @@ int Main(int argc, char** argv)
         } else if (a == "--cpus") {
             g_args.cpus = ParseCpus(argv[++i]);
         } else {
-            std::fprintf(stderr, "unknown argument %s\n", a.c_str());
+            // Best effort: a failed write to stderr is not reported further.
+            static_cast<void>(std::fprintf(stderr, "unknown argument %s\n", a.c_str()));
             return 64;
         }
     }
     if (std::getenv("IBMW_SHM_ROOT") == nullptr) {
-        std::fprintf(stderr, "IBMW_SHM_ROOT must be set\n");
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(std::fprintf(stderr, "IBMW_SHM_ROOT must be set\n"));
         return 64;
     }
     ::unsetenv("IBMW_SHM_DOMAIN");
-    ::signal(SIGPIPE, SIG_IGN);
+    if (::signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(std::fprintf(stderr, "cannot ignore SIGPIPE\n"));
+        return 1;
+    }
 #ifdef IBMW_SHM_EXT_BENCH_SO
     SetShmExtensionLogger(ibmw::logger::LoggerRef(&g_warn_logger)); // g_logger is not exported
 #else
@@ -593,7 +600,8 @@ int main(int argc, char** argv)
     try {
         return ibmw::extensions::shm_extension::Main(argc, argv);
     } catch (const std::exception& e) {
-        std::fprintf(stderr, "bench failed: %s\n", e.what());
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(std::fprintf(stderr, "bench failed: %s\n", e.what()));
         return 1;
     }
 }

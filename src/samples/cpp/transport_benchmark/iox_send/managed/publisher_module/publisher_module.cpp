@@ -168,7 +168,7 @@ void PublisherModule::PublishLoop()
             }
         }
         if (!written || std::rename(temporaryPath.c_str(), opts_.publisher_status_path.c_str()) != 0) {
-            std::remove(temporaryPath.c_str());
+            static_cast<void>(std::remove(temporaryPath.c_str())); // best effort; the failure is logged below
             MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
                    "PublisherModule: cannot atomically write publisher_status_path={}", opts_.publisher_status_path);
         }

@@ -55,8 +55,9 @@ int main(int argc, char** argv)
         });
         engine.RegisterHook(core::AfterPhase(core::Phase::kStart), [&] { ready = true; });
         engine.Initialize({.cfg_file_path = argv[1]});
-        std::signal(SIGINT, Stop);
-        std::signal(SIGTERM, Stop);
+        if (std::signal(SIGINT, Stop) == SIG_ERR || std::signal(SIGTERM, Stop) == SIG_ERR) {
+            throw std::runtime_error("Cannot install the SIGINT/SIGTERM handlers");
+        }
         auto running = engine.AsyncStart();
         while (!ready && running.wait_for(std::chrono::milliseconds(10)) != std::future_status::ready) {
         }

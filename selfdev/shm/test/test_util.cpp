@@ -80,7 +80,7 @@ public:
         ::setenv("IBMW_SHM_ROOT", TestRoot().c_str(), 1);
         ::unsetenv("IBMW_SHM_DOMAIN");
         // Children killed by tests must not take the test binary down with SIGPIPE.
-        ::signal(SIGPIPE, SIG_IGN);
+        ASSERT_NE(::signal(SIGPIPE, SIG_IGN), SIG_ERR);
         auto r = Runtime::Init(RuntimeOptions{});
         ASSERT_TRUE(r.ok()) << ErrorName(r.error());
     }

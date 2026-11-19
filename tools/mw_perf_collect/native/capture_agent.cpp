@@ -237,7 +237,8 @@ struct Sha256 {
         Add(len, SHA256_LENGTH_BYTES);
         char out[SHA256_DIGEST_HEX_CHARS + 1];
         for (int i = 0; i < SHA256_STATE_WORDS; ++i) {
-            snprintf(out + i * HEX_CHARS_PER_WORD, HEX_CHARS_PER_WORD + 1, "%08x", h[i]);
+            // Fits: exactly 8 hex digits per 32-bit word.
+            static_cast<void>(snprintf(out + i * HEX_CHARS_PER_WORD, HEX_CHARS_PER_WORD + 1, "%08x", h[i]));
         }
         return std::string(out, SHA256_DIGEST_HEX_CHARS);
     }
@@ -317,7 +318,7 @@ std::string J(std::string_view s)
             o += "\\t";
         } else if (c < 0x20) {
             char b[7];
-            snprintf(b, sizeof b, "\\u%04x", c);
+            static_cast<void>(snprintf(b, sizeof b, "\\u%04x", c)); // fits: c < 0x20 gives 6 characters
             o += b;
         } else {
             o += char(c);
@@ -1151,7 +1152,8 @@ std::string Nonce()
     }
     char x[NONCE_BYTES * HEX_CHARS_PER_BYTE + 1];
     for (int i = 0; i < NONCE_BYTES; ++i) {
-        snprintf(x + i * HEX_CHARS_PER_BYTE, HEX_CHARS_PER_BYTE + 1, "%02x", b[i]);
+        // Fits: exactly 2 hex digits per byte.
+        static_cast<void>(snprintf(x + i * HEX_CHARS_PER_BYTE, HEX_CHARS_PER_BYTE + 1, "%02x", b[i]));
     }
     return std::string(x, NONCE_BYTES * HEX_CHARS_PER_BYTE);
 }
@@ -1381,9 +1383,11 @@ std::string TreeHash(const std::vector<File>& fs)
     }
     return h.Final();
 }
-void Octal(char* p, size_t n, uint64_t v)
+// Writes v as a zero-padded octal field of n - 1 digits; false if it does not fit.
+bool Octal(char* p, size_t n, uint64_t v)
 {
-    snprintf(p, n, "%0*llo", static_cast<int>(n - 1), static_cast<unsigned long long>(v));
+    const int written = snprintf(p, n, "%0*llo", static_cast<int>(n - 1), static_cast<unsigned long long>(v));
+    return written >= 0 && static_cast<size_t>(written) < n;
 }
 bool TarHeader(int fd, const std::string& name, uint64_t size, Deadline deadline)
 {
@@ -1393,11 +1397,14 @@ bool TarHeader(int fd, const std::string& name, uint64_t size, Deadline deadline
         return false;
     }
     memcpy(h.data(), name.data(), name.size());
-    Octal(h.data() + TAR_MODE_OFFSET, TAR_SHORT_FIELD_SIZE, TAR_MEMBER_MODE);
-    Octal(h.data() + TAR_UID_OFFSET, TAR_SHORT_FIELD_SIZE, 0);
-    Octal(h.data() + TAR_GID_OFFSET, TAR_SHORT_FIELD_SIZE, 0);
-    Octal(h.data() + TAR_SIZE_OFFSET, TAR_LONG_FIELD_SIZE, size);
-    Octal(h.data() + TAR_MTIME_OFFSET, TAR_LONG_FIELD_SIZE, 0);
+    const bool fieldsFit = Octal(h.data() + TAR_MODE_OFFSET, TAR_SHORT_FIELD_SIZE, TAR_MEMBER_MODE) &&
+                           Octal(h.data() + TAR_UID_OFFSET, TAR_SHORT_FIELD_SIZE, 0) &&
+                           Octal(h.data() + TAR_GID_OFFSET, TAR_SHORT_FIELD_SIZE, 0) &&
+                           Octal(h.data() + TAR_SIZE_OFFSET, TAR_LONG_FIELD_SIZE, size) &&
+                           Octal(h.data() + TAR_MTIME_OFFSET, TAR_LONG_FIELD_SIZE, 0);
+    if (!fieldsFit) {
+        return false;
+    }
     memset(h.data() + TAR_CHECKSUM_OFFSET, ' ', TAR_SHORT_FIELD_SIZE);
     h[TAR_TYPEFLAG_OFFSET] = '0';
     memcpy(h.data() + TAR_MAGIC_OFFSET, "ustar", TAR_MAGIC_LENGTH);
@@ -1407,7 +1414,8 @@ bool TarHeader(int fd, const std::string& name, uint64_t size, Deadline deadline
     for (unsigned char c : h) {
         sum += c;
     }
-    snprintf(h.data() + TAR_CHECKSUM_OFFSET, TAR_SHORT_FIELD_SIZE, "%06o", sum);
+    // Fits: 512 bytes of at most 255 each stay below 8^6, so six octal digits suffice.
+    static_cast<void>(snprintf(h.data() + TAR_CHECKSUM_OFFSET, TAR_SHORT_FIELD_SIZE, "%06o", sum));
     h[TAR_CHECKSUM_NUL_OFFSET] = 0;
     h[TAR_CHECKSUM_SPACE_OFFSET] = ' ';
     return WriteAll(fd, h.data(), h.size(), deadline);

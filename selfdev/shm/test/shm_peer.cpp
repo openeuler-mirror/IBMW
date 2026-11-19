@@ -121,7 +121,8 @@ int RunPub(const std::string& url, uint64_t count, bool lossless, uint32_t size)
     for (uint64_t seq = 1; seq <= count; ++seq) {
         auto loan = pub.Loan(size);
         if (!loan) {
-            std::fprintf(stderr, "loan failed: %s\n", ErrorName(loan.error()));
+            // Best effort: a failed write to stderr is not reported further.
+            static_cast<void>(std::fprintf(stderr, "loan failed: %s\n", ErrorName(loan.error())));
             return 4;
         }
         Fill(*loan, size, seq);
@@ -148,8 +149,10 @@ int RunSub(const std::string& url, uint64_t count, bool lossless, uint32_t size)
     auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     while (lossless ? got < count : last < count) {
         if (std::chrono::steady_clock::now() > deadline) {
-            std::fprintf(stderr, "timeout: got %llu last %llu\n", static_cast<unsigned long long>(got),
-                         static_cast<unsigned long long>(last));
+            // Best effort: a failed write to stderr is not reported further.
+            static_cast<void>(std::fprintf(stderr, "timeout: got %llu last %llu\n",
+                                           static_cast<unsigned long long>(got),
+                                           static_cast<unsigned long long>(last)));
             return 3;
         }
         auto t = sub.Take();
@@ -161,8 +164,10 @@ int RunSub(const std::string& url, uint64_t count, bool lossless, uint32_t size)
         bool ok = ChunkView::FromUserPayload(*t).PayloadSize() == size && Check(*t, size, &seq);
         sub.Release(*t);
         if (!ok || seq <= last || (lossless && seq != last + 1)) {
-            std::fprintf(stderr, "mismatch: seq %llu last %llu\n", static_cast<unsigned long long>(seq),
-                         static_cast<unsigned long long>(last));
+            // Best effort: a failed write to stderr is not reported further.
+            static_cast<void>(std::fprintf(stderr, "mismatch: seq %llu last %llu\n",
+                                           static_cast<unsigned long long>(seq),
+                                           static_cast<unsigned long long>(last)));
             return 2;
         }
         last = seq;
@@ -303,8 +308,10 @@ int RunProbe(const std::string& url, const std::string& domain, const std::strin
                 if (name.size() > 5 && name.compare(name.size() - 5, 5, ".sock") == 0 &&
                     ::stat((dir + "/" + name).c_str(), &st) == 0) {
                     char line[48];
-                    std::snprintf(line, sizeof(line), "%o %u", static_cast<unsigned>(st.st_mode & 07777),
-                                  static_cast<unsigned>(st.st_gid));
+                    // Fits: two unsigned numbers.
+                    static_cast<void>(std::snprintf(line, sizeof(line), "%o %u",
+                                                    static_cast<unsigned>(st.st_mode & 07777),
+                                                    static_cast<unsigned>(st.st_gid)));
                     sock = line;
                 }
             }

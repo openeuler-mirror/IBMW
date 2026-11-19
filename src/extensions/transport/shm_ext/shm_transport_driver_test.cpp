@@ -145,7 +145,7 @@ public:
         root_ = MakeRoot();
         ::setenv("IBMW_SHM_ROOT", root_.c_str(), 1);
         ::unsetenv("IBMW_SHM_DOMAIN");
-        ::signal(SIGPIPE, SIG_IGN);
+        ASSERT_NE(::signal(SIGPIPE, SIG_IGN), SIG_ERR);
     }
     // A runtime still alive at exit (e.g. a leaked or global driver) has a
     // control thread that re-creates a removed service directory while the root

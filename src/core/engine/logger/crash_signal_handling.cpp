@@ -307,7 +307,8 @@ void CrashReportTimeout(int)
     sigemptyset(&set);
     sigaddset(&set, signo);
     (void)sigprocmask(SIG_UNBLOCK, &set, nullptr);
-    raise(signo);
+    // Only returns if the signal could not be delivered; _exit() below covers that.
+    static_cast<void>(raise(signo));
     _exit(EXIT_FAILURE);
 }
 } // namespace
@@ -342,8 +343,9 @@ void CrashSignalHandling::SigHandler(int signo, siginfo_t* info, void* _ctx)
     alarm(10);
     HandleSignal(signo, info, _ctx);
 
-    // Forward the signal (SA_RESETHAND makes it use default on re-raise).
-    raise(info->si_signo);
+    // Forward the signal (SA_RESETHAND makes it use default on re-raise). raise()
+    // only returns if the signal could not be delivered; _exit() below covers that.
+    static_cast<void>(raise(info->si_signo));
     _exit(EXIT_FAILURE);
 }
 

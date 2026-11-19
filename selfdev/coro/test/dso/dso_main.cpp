@@ -89,7 +89,9 @@ int main(int argc, char** argv)
 {
     const bool preThread = argc == 5 && std::strcmp(argv[4], "pre-thread") == 0;
     if (argc != 4 && !preThread) {
-        std::fprintf(stderr, "usage: %s <module.so> <deepbind|local> <iterations> [pre-thread]\n", argv[0]);
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(
+            std::fprintf(stderr, "usage: %s <module.so> <deepbind|local> <iterations> [pre-thread]\n", argv[0]));
         return 2;
     }
     int flags = RTLD_NOW | RTLD_LOCAL;
@@ -137,11 +139,13 @@ int main(int argc, char** argv)
         pre.join();
     }
     if (module == nullptr) {
-        std::fprintf(stderr, "dlopen: %s\n", dlerror());
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(std::fprintf(stderr, "dlopen: %s\n", dlerror()));
         return 2;
     }
     if (!ok) {
-        std::fprintf(stderr, "dlsym failed\n");
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(std::fprintf(stderr, "dlsym failed\n"));
         return 2;
     }
 

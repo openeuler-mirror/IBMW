@@ -103,8 +103,10 @@ std::optional<uint32_t> ParseDomainId(int argc, char** argv)
 
 int main(int argc, char** argv)
 {
-    std::signal(SIGINT, HandleSignal);
-    std::signal(SIGTERM, HandleSignal);
+    if (std::signal(SIGINT, HandleSignal) == SIG_ERR || std::signal(SIGTERM, HandleSignal) == SIG_ERR) {
+        std::cerr << "[FAIL] Cannot install the SIGINT/SIGTERM handlers" << std::endl;
+        return 1;
+    }
 
     const auto domainId = ParseDomainId(argc, argv);
     if (!domainId.has_value()) {
