@@ -47,7 +47,6 @@
 #include <unistd.h>
 #include <cstdint>
 #include <cstdlib>
-#include <cstring>
 
 namespace ibmw::runtime::core::logger {
 
@@ -322,8 +321,7 @@ void CrashSignalHandling::SigHandler(int signo, siginfo_t* info, void* _ctx)
     // reads blocks. Bound it all with a watchdog (SIGALRM is left unblocked by
     // InstallHandlers).
     g_crash_signo = signo;
-    struct sigaction onTimeout;
-    std::memset(&onTimeout, 0, sizeof onTimeout);
+    struct sigaction onTimeout {};
     onTimeout.sa_handler = &CrashReportTimeout;
     sigemptyset(&onTimeout.sa_mask);
     (void)sigaction(SIGALRM, &onTimeout, nullptr);
@@ -380,8 +378,7 @@ void CrashSignalHandling::InstallHandlers(const std::vector<int>& signals)
     (void)backtrace(&frame, 1);
 
     for (int sig : signals) {
-        struct sigaction action;
-        std::memset(&action, 0, sizeof action);
+        struct sigaction action {};
         action.sa_flags = static_cast<int>(SA_SIGINFO | SA_ONSTACK | SA_NODEFER | SA_RESETHAND);
         sigfillset(&action.sa_mask);
         sigdelset(&action.sa_mask, sig);

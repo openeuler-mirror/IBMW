@@ -418,16 +418,17 @@ inline std::string& ReplaceString(std::string& str, std::string_view ov, std::st
     if (vecLen) {
         if (oldLen == newLen) {
             for (size_t ii = 0; ii < vecLen; ++ii) {
-                memcpy(str.data() + vecPos[ii], nv.data(), newLen);
+                std::copy_n(nv.data(), newLen, str.data() + vecPos[ii]);
             }
         } else if (oldLen > newLen) {
             char* p = str.data() + vecPos[0];
             vecPos.emplace_back(str.size());
             for (size_t ii = 0; ii < vecLen; ++ii) {
-                memcpy(p, nv.data(), newLen);
+                std::copy_n(nv.data(), newLen, p);
                 p += newLen;
                 size_t cplen = vecPos[ii + 1] - vecPos[ii] - oldLen;
-                memmove(p, str.data() + vecPos[ii] + oldLen, cplen);
+                // Shift left: the destination starts before the source, so a forward copy is safe.
+                std::copy_n(str.data() + vecPos[ii] + oldLen, cplen, p);
                 p += cplen;
             }
             str.resize(static_cast<size_t>(p - str.data()));
@@ -439,9 +440,11 @@ inline std::string& ReplaceString(std::string& str, std::string_view ov, std::st
             for (size_t ii = vecLen - 1; ii < vecLen; --ii) {
                 size_t cplen = vecPos[ii + 1] - vecPos[ii] - oldLen;
                 p -= cplen;
-                memmove(p, str.data() + vecPos[ii] + oldLen, cplen);
+                const char* src = str.data() + vecPos[ii] + oldLen;
+                // Shift right: the destination ends after the source, so copy backwards.
+                std::copy_backward(src, src + cplen, p + cplen);
                 p -= newLen;
-                memcpy(p, nv.data(), newLen);
+                std::copy_n(nv.data(), newLen, p);
             }
         }
     }

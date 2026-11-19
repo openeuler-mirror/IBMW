@@ -50,6 +50,23 @@ inline constexpr uint32_t LEAP_YEAR_INTERVAL = 4;
 inline constexpr uint32_t YEARS_PER_CENTURY = 100;
 inline constexpr uint32_t LEAP_CENTURY_INTERVAL = 400;
 inline constexpr uint32_t LEAP_FEBRUARY_DAY_COUNT = 29;
+// Widths of the printed date and clock fields.
+inline constexpr size_t TIME_YEAR_DIGITS = 4;
+inline constexpr size_t TIME_FIELD_DIGITS = 2;
+inline constexpr uint32_t TIME_DECIMAL_BASE = 10;
+inline constexpr size_t TIME_COMPACT_LENGTH = 15; // YYYYMMDD_hhmmss
+
+/**
+ * @brief Writes the last `width` decimal digits of value, zero padded, and returns the end of the written text
+ */
+inline char* WriteZeroPadded(char* out, uint32_t value, size_t width)
+{
+    for (size_t i = width; i > 0; --i) {
+        out[i - 1] = static_cast<char>('0' + value % TIME_DECIMAL_BASE);
+        value /= TIME_DECIMAL_BASE;
+    }
+    return out + width;
+}
 
 /**
  * @brief Converts a time point to nanoseconds since epoch
@@ -177,11 +194,35 @@ inline struct tm TimeT2TmGm(time_t t)
 inline std::string_view GetTimeStr(tm t)
 {
     thread_local char buf[20]; // 4+2+2+1+2+2+2+1
-    // Fits: every field is limited to its printed width.
-    static_cast<void>(snprintf(buf, sizeof(buf), "%04d-%02d-%02d %02d:%02d:%02d", (t.tm_year + TM_YEAR_BASE) % 10000u,
-                               (t.tm_mon + 1) % 100u, (t.tm_mday) % 100u, (t.tm_hour) % 100u, (t.tm_min) % 100u,
-                               (t.tm_sec) % 100u));
-    return std::string_view(buf);
+    char* p = WriteZeroPadded(buf, static_cast<uint32_t>(t.tm_year + TM_YEAR_BASE), TIME_YEAR_DIGITS);
+    *p++ = '-';
+    p = WriteZeroPadded(p, static_cast<uint32_t>(t.tm_mon + 1), TIME_FIELD_DIGITS);
+    *p++ = '-';
+    p = WriteZeroPadded(p, static_cast<uint32_t>(t.tm_mday), TIME_FIELD_DIGITS);
+    *p++ = ' ';
+    p = WriteZeroPadded(p, static_cast<uint32_t>(t.tm_hour), TIME_FIELD_DIGITS);
+    *p++ = ':';
+    p = WriteZeroPadded(p, static_cast<uint32_t>(t.tm_min), TIME_FIELD_DIGITS);
+    *p++ = ':';
+    p = WriteZeroPadded(p, static_cast<uint32_t>(t.tm_sec), TIME_FIELD_DIGITS);
+    *p = '\0';
+    return std::string_view(buf, static_cast<size_t>(p - buf));
+}
+
+/**
+ * @brief Formats t as "YYYYMMDD_hhmmss", the form used in file names
+ */
+inline std::string GetCompactTimeStr(const tm& t)
+{
+    std::string out(TIME_COMPACT_LENGTH, '_');
+    char* p = WriteZeroPadded(out.data(), static_cast<uint32_t>(t.tm_year + TM_YEAR_BASE), TIME_YEAR_DIGITS);
+    p = WriteZeroPadded(p, static_cast<uint32_t>(t.tm_mon + 1), TIME_FIELD_DIGITS);
+    p = WriteZeroPadded(p, static_cast<uint32_t>(t.tm_mday), TIME_FIELD_DIGITS);
+    ++p; // '_'
+    p = WriteZeroPadded(p, static_cast<uint32_t>(t.tm_hour), TIME_FIELD_DIGITS);
+    p = WriteZeroPadded(p, static_cast<uint32_t>(t.tm_min), TIME_FIELD_DIGITS);
+    static_cast<void>(WriteZeroPadded(p, static_cast<uint32_t>(t.tm_sec), TIME_FIELD_DIGITS));
+    return out;
 }
 
 inline std::string_view GetTimeStr(time_t t)
@@ -292,74 +333,80 @@ inline std::string_view GetYearStr(time_t t)
 {
     thread_local char buf[5];
     auto tm = TimeT2TmLocal(t);
-    // Fits: every field is limited to its printed width.
-    static_cast<void>(snprintf(buf, sizeof(buf), "%04d", (tm.tm_year + TM_YEAR_BASE) % 10000u));
-    return std::string_view(buf);
+    char* end = WriteZeroPadded(buf, static_cast<uint32_t>(tm.tm_year + TM_YEAR_BASE), TIME_YEAR_DIGITS);
+    *end = '\0';
+    return std::string_view(buf, static_cast<size_t>(end - buf));
 }
 
 inline std::string_view GetMonthStr(time_t t)
 {
     thread_local char buf[3];
     auto tm = TimeT2TmLocal(t);
-    // Fits: every field is limited to its printed width.
-    static_cast<void>(snprintf(buf, sizeof(buf), "%02d", (tm.tm_mon + 1) % 100u));
-    return std::string_view(buf);
+    char* end = WriteZeroPadded(buf, static_cast<uint32_t>(tm.tm_mon + 1), TIME_FIELD_DIGITS);
+    *end = '\0';
+    return std::string_view(buf, static_cast<size_t>(end - buf));
 }
 
 inline std::string_view GetDayStr(time_t t)
 {
     thread_local char buf[3];
     auto tm = TimeT2TmLocal(t);
-    // Fits: every field is limited to its printed width.
-    static_cast<void>(snprintf(buf, sizeof(buf), "%02d", tm.tm_mday % 100u));
-    return std::string_view(buf);
+    char* end = WriteZeroPadded(buf, static_cast<uint32_t>(tm.tm_mday), TIME_FIELD_DIGITS);
+    *end = '\0';
+    return std::string_view(buf, static_cast<size_t>(end - buf));
 }
 
 inline std::string_view GetHourStr(time_t t)
 {
     thread_local char buf[3];
     auto tm = TimeT2TmLocal(t);
-    // Fits: every field is limited to its printed width.
-    static_cast<void>(snprintf(buf, sizeof(buf), "%02d", tm.tm_hour % 100u));
-    return std::string_view(buf);
+    char* end = WriteZeroPadded(buf, static_cast<uint32_t>(tm.tm_hour), TIME_FIELD_DIGITS);
+    *end = '\0';
+    return std::string_view(buf, static_cast<size_t>(end - buf));
 }
 
 inline std::string_view GetMinuteStr(time_t t)
 {
     thread_local char buf[3];
     auto tm = TimeT2TmLocal(t);
-    // Fits: every field is limited to its printed width.
-    static_cast<void>(snprintf(buf, sizeof(buf), "%02d", tm.tm_min % 100u));
-    return std::string_view(buf);
+    char* end = WriteZeroPadded(buf, static_cast<uint32_t>(tm.tm_min), TIME_FIELD_DIGITS);
+    *end = '\0';
+    return std::string_view(buf, static_cast<size_t>(end - buf));
 }
 
 inline std::string_view GetSecondStr(time_t t)
 {
     thread_local char buf[3];
     auto tm = TimeT2TmLocal(t);
-    // Fits: every field is limited to its printed width.
-    static_cast<void>(snprintf(buf, sizeof(buf), "%02d", tm.tm_sec % 100u));
-    return std::string_view(buf);
+    char* end = WriteZeroPadded(buf, static_cast<uint32_t>(tm.tm_sec), TIME_FIELD_DIGITS);
+    *end = '\0';
+    return std::string_view(buf, static_cast<size_t>(end - buf));
 }
 
 inline std::string_view GetDateStr(time_t t)
 {
     thread_local char buf[11];
     auto tm = TimeT2TmLocal(t);
-    // Fits: every field is limited to its printed width.
-    static_cast<void>(snprintf(buf, sizeof(buf), "%04d-%02d-%02d", (tm.tm_year + TM_YEAR_BASE) % 10000u,
-                               (tm.tm_mon + 1) % 100u, tm.tm_mday % 100u));
-    return std::string_view(buf);
+    char* p = WriteZeroPadded(buf, static_cast<uint32_t>(tm.tm_year + TM_YEAR_BASE), TIME_YEAR_DIGITS);
+    *p++ = '-';
+    p = WriteZeroPadded(p, static_cast<uint32_t>(tm.tm_mon + 1), TIME_FIELD_DIGITS);
+    *p++ = '-';
+    p = WriteZeroPadded(p, static_cast<uint32_t>(tm.tm_mday), TIME_FIELD_DIGITS);
+    *p = '\0';
+    return std::string_view(buf, static_cast<size_t>(p - buf));
 }
 
 inline std::string_view GetClockStr(time_t t)
 {
     thread_local char buf[9];
     auto tm = TimeT2TmLocal(t);
-    // Fits: every field is limited to its printed width.
-    static_cast<void>(
-        snprintf(buf, sizeof(buf), "%02d:%02d:%02d", tm.tm_hour % 100u, tm.tm_min % 100u, tm.tm_sec % 100u));
-    return std::string_view(buf);
+    char* p = WriteZeroPadded(buf, static_cast<uint32_t>(tm.tm_hour), TIME_FIELD_DIGITS);
+    *p++ = ':';
+    p = WriteZeroPadded(p, static_cast<uint32_t>(tm.tm_min), TIME_FIELD_DIGITS);
+    *p++ = ':';
+    p = WriteZeroPadded(p, static_cast<uint32_t>(tm.tm_sec), TIME_FIELD_DIGITS);
+    *p = '\0';
+    return std::string_view(buf, static_cast<size_t>(p - buf));
 }
 
 } // namespace ibmw::common::util

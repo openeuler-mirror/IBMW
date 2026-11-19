@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <bit>
 #include <cinttypes>
 #include <cstring>
@@ -49,7 +50,7 @@ inline uint64_t GetUint64FromBuf(const char* p)
 inline void SetBufFromUint32(char* p, uint32_t n)
 {
     if constexpr (std::endian::native == std::endian::little) {
-        memcpy(p, &n, sizeof(n));
+        std::copy_n(reinterpret_cast<const char*>(&n), sizeof(n), p);
     } else {
         for (size_t i = 0; i < sizeof(n); ++i) {
             p[i] = (char)((n >> (i * BUFFER_BITS_PER_BYTE)) & 0xFF);
@@ -62,7 +63,7 @@ inline uint32_t GetUint32FromBuf(const char* p)
 {
     if constexpr (std::endian::native == std::endian::little) {
         uint32_t n;
-        memcpy(&n, p, sizeof(n));
+        std::copy_n(p, sizeof(n), reinterpret_cast<char*>(&n));
         return n;
     } else {
         uint32_t n = 0;
@@ -77,7 +78,7 @@ inline uint32_t GetUint32FromBuf(const char* p)
 inline void SetBufFromUint16(char* p, uint16_t n)
 {
     if constexpr (std::endian::native == std::endian::little) {
-        memcpy(p, &n, sizeof(n));
+        std::copy_n(reinterpret_cast<const char*>(&n), sizeof(n), p);
     } else {
         p[0] = (char)(n & 0xFF);
         p[1] = (char)((n >> BUFFER_BITS_PER_BYTE) & 0xFF);
@@ -89,7 +90,7 @@ inline uint16_t GetUint16FromBuf(const char* p)
 {
     if constexpr (std::endian::native == std::endian::little) {
         uint16_t n;
-        memcpy(&n, p, sizeof(n));
+        std::copy_n(p, sizeof(n), reinterpret_cast<char*>(&n));
         return n;
     } else {
         return (uint16_t)((uint8_t)(p[0])) + ((uint16_t)((uint8_t)(p[1])) << BUFFER_BITS_PER_BYTE);
@@ -170,7 +171,7 @@ public:
             throw BufferOutOfBoundsException();
         }
 
-        memcpy(cur_, data, len);
+        std::copy_n(data, len, cur_);
         cur_ += len;
     }
 
@@ -214,7 +215,7 @@ public:
                 throw std::runtime_error("Invalid buffer len type.");
         }
 
-        memcpy(cur_, s.data(), strLen);
+        std::copy_n(s.data(), strLen, cur_);
         cur_ += strLen;
     }
 
@@ -307,7 +308,7 @@ public:
         if (reinterpret_cast<uintptr_t>(cur_) + (len) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]] {
             throw BufferOutOfBoundsException();
         }
-        memcpy(dst, cur_, len);
+        std::copy_n(cur_, len, dst);
         cur_ += len;
     }
 

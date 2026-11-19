@@ -37,7 +37,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <ctime>
+#include <iomanip>
 #include <ostream>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -131,19 +133,18 @@ public:
     std::string ToHumanString()
     {
         auto s = Compute();
-        char buf[512];
-        // A truncated summary (very long label) is still readable.
-        static_cast<void>(snprintf(buf, sizeof(buf),
-                                   "[%s] n=%zu min=%.2fus avg=%.2fus p50=%.2fus p90=%.2fus "
-                                   "p99=%.2fus p99.9=%.2fus max=%.2fus stddev=%.2fus",
-                                   label_.c_str(), s.count, s.min_ns / NS_PER_US, s.avg_ns / NS_PER_US,
-                                   s.p50_ns / NS_PER_US, s.p90_ns / NS_PER_US, s.p99_ns / NS_PER_US,
-                                   s.p999_ns / NS_PER_US, s.max_ns / NS_PER_US, s.stddev_ns / NS_PER_US));
-        return std::string(buf);
+        std::ostringstream out;
+        out << std::fixed << std::setprecision(SUMMARY_DECIMALS) << '[' << label_ << "] n=" << s.count
+            << " min=" << s.min_ns / NS_PER_US << "us avg=" << s.avg_ns / NS_PER_US << "us p50=" << s.p50_ns / NS_PER_US
+            << "us p90=" << s.p90_ns / NS_PER_US << "us p99=" << s.p99_ns / NS_PER_US
+            << "us p99.9=" << s.p999_ns / NS_PER_US << "us max=" << s.max_ns / NS_PER_US
+            << "us stddev=" << s.stddev_ns / NS_PER_US << "us";
+        return out.str();
     }
 
 private:
     static constexpr double NS_PER_US = 1000.0;
+    static constexpr int SUMMARY_DECIMALS = 2;
     static constexpr double QUANTILE_P50 = 0.50;
     static constexpr double QUANTILE_P90 = 0.90;
     static constexpr double QUANTILE_P99 = 0.99;

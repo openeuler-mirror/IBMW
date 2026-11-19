@@ -180,10 +180,9 @@ private:
     {
         constexpr int width = 6;
 
-        char microStr[width + 1];
-
-        sprintf(microStr, "%06" PRIu64, ibmw::common::util::GetTimestampUs(data.t) % 1000000);
-
+        char microStr[width];
+        const uint64_t micros = ibmw::common::util::GetTimestampUs(data.t) % ibmw::common::util::kUsPerSecond;
+        static_cast<void>(ibmw::common::util::WriteZeroPadded(microStr, static_cast<uint32_t>(micros), width));
         buffer.append(microStr, width);
     }
 

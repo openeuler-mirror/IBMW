@@ -91,8 +91,6 @@ namespace ibmw::runtime::core::logger {
 
 namespace {
 constexpr int64_t BYTES_PER_MEGABYTE = 1024 * 1024;
-// Length of the "_YYYYMMDD_hhmmss" rename suffix.
-constexpr size_t TIMESTAMP_SUFFIX_LENGTH = 16;
 } // namespace
 
 RotateFileLoggerDriver::~RotateFileLoggerDriver()
@@ -309,12 +307,8 @@ void RotateFileLoggerDriver::Rename()
 
     if (options_.suffix_with_timestamp) {
         auto tm = ibmw::common::util::GetCurTm();
-        char buf[TIMESTAMP_SUFFIX_LENGTH + 1];
-        // Fits: every field is limited to its printed width.
-        static_cast<void>(snprintf(buf, sizeof(buf), "_%04d%02d%02d_%02d%02d%02d",
-                                   (tm.tm_year + ibmw::common::util::TM_YEAR_BASE) % 10000u, (tm.tm_mon + 1) % 100u,
-                                   (tm.tm_mday) % 100u, (tm.tm_hour) % 100u, (tm.tm_min) % 100u, (tm.tm_sec) % 100u));
-        suffix.append(buf, TIMESTAMP_SUFFIX_LENGTH);
+        suffix += '_';
+        suffix += ibmw::common::util::GetCompactTimeStr(tm);
     }
 
     std::filesystem::rename(base_file_name_, base_file_name_ + "_" + suffix);
