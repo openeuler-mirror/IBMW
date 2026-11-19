@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -80,8 +81,11 @@ INLINE_CODE = re.compile(r"(`+)(.*?)\1")
 
 
 def git(repo: Path, args: list[str]) -> subprocess.CompletedProcess[str]:
+    executable = shutil.which("git")
+    if executable is None:
+        raise FileNotFoundError("git is not on PATH")
     return subprocess.run(
-        ["git", "-C", str(repo), *args],
+        [executable, "-C", str(repo), *args],
         capture_output=True,
         text=True,
         check=False,

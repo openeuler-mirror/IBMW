@@ -169,8 +169,8 @@ def protocol_contract(path=None):
 def verdict_exit_code(verdict):
     try:
         return VERDICT_EXIT_CODES[verdict]
-    except KeyError:
-        raise ValueError(f"unknown verdict: {verdict}")
+    except KeyError as exc:
+        raise ValueError(f"unknown verdict: {verdict}") from exc
 
 
 SOURCE_ROOTS = ("CMakeLists.txt", "VERSION", "cmake", "src", "scripts", "tools")
@@ -752,11 +752,11 @@ def terminate(ps, fail_closed=False):
         p.send_signal(signal.SIGINT)
         try:
             p.wait(5)
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as exc:
             p.kill()
             p.wait()
             if fail_closed:
-                raise InvalidTrial("bounded process shutdown timed out")
+                raise InvalidTrial("bounded process shutdown timed out") from exc
 
 
 def wait_ready(path, marker, proc, timeout=20):
@@ -934,7 +934,7 @@ def verify_network_sandbox(build_dir):
         result = subprocess.run(sandbox_command(build_dir, probe), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 timeout=10)
     except (OSError, subprocess.TimeoutExpired) as error:
-        raise RuntimeError(f"network sandbox unavailable: {error}")
+        raise RuntimeError(f"network sandbox unavailable: {error}") from error
     if result.returncode != 0:
         raise RuntimeError(
             f"network sandbox probe failed closed ({result.returncode}): {result.stderr.decode(errors='replace')}")
@@ -1289,8 +1289,8 @@ def run_trial(mode, build_dir, trial, hz, measured, quality=True, warmup=10, coo
             p.send_signal(signal.SIGINT)
         try:
             p.wait(max(0, natural_deadline - time.monotonic()))
-        except subprocess.TimeoutExpired:
-            raise InvalidTrial("publisher did not complete controlled shutdown")
+        except subprocess.TimeoutExpired as exc:
+            raise InvalidTrial("publisher did not complete controlled shutdown") from exc
         if p.returncode != 0:
             raise InvalidTrial(f"publisher exited {p.returncode}")
         terminate(ps, True)
@@ -1542,8 +1542,8 @@ def run_micro_lane(out, builds, micro_orders):
 def _trial_key(record):
     try:
         return (int(record["block"]), int(record["position"]), record["mode"])
-    except (KeyError, TypeError, ValueError):
-        raise ValueError("invalid trial record key")
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("invalid trial record key") from exc
 
 
 def read_jsonl(path):
@@ -2015,7 +2015,7 @@ def _main():
         try:
             builds = verify_resume_evidence(out, topo, scope) if a.resume else verify_provenance(out, topo, scope)
         except (OSError, ValueError, tarfile.TarError, KeyError, TypeError) as e:
-            raise SystemExit(f"--skip-build evidence verification failed: {e}")
+            raise SystemExit(f"--skip-build evidence verification failed: {e}") from e
         plan = json.loads((out / "plan.json").read_text())
         orders = [tuple(x) for x in plan["orders"]]
         micro_orders = [tuple(x) for x in plan["micro"]["orders"]]
@@ -2094,7 +2094,7 @@ def _main():
             print(json.dumps(summary, indent=2))
             return verdict_exit_code(summary["verdict"])
         except (OSError, ValueError, KeyError, TypeError) as e:
-            raise SystemExit(f"--resume evidence verification failed: {e}")
+            raise SystemExit(f"--resume evidence verification failed: {e}") from e
     probes = []
     for i in range(3):
         try:

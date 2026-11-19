@@ -19,6 +19,7 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, NamedTuple
 
 import pytest
 
@@ -99,6 +100,16 @@ def _install_source(monkeypatch, source=None):
     return current
 
 
+class _Built(NamedTuple):
+    destination: Any
+    campaign: Any
+    store: Any
+    registry: Any
+    registry_hash: str
+    result: Any
+    source: Any
+
+
 def _build(tmp_path, monkeypatch):
     source = _install_source(monkeypatch)
     tmp_path.mkdir(parents=True, exist_ok=True)
@@ -113,7 +124,7 @@ def _build(tmp_path, monkeypatch):
         campaign, object_store=store, **_qualification_args(registry, registry_hash),
         destination=destination)
     assert before == {path: path.read_bytes() for path in (campaign, store) if path.is_file()}
-    return destination, campaign, store, registry, registry_hash, result, source
+    return _Built(destination, campaign, store, registry, registry_hash, result, source)
 
 
 def _rewrite_json(path, mutate):

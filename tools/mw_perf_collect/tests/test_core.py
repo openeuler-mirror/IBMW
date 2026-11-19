@@ -386,7 +386,8 @@ def test_ros2_adapter_only_uses_whitelisted_sut_environment(tmp_path, monkeypatc
             captured["ros2_executable"] = ros2_executable
             captured["ros2_prefix"] = ros2_prefix
 
-        def run(self, options):
+        @staticmethod
+        def run(options):
             return {"status": "ok", "readiness": {"ok": True}, "observations": []}
 
     monkeypatch.setattr(adapters, "Ros2Adapter", FakeRos2Adapter)
@@ -424,10 +425,12 @@ def test_core_forwards_ros2_prefix_for_doctor_and_run(tmp_path, monkeypatch):
         def __init__(self, **kwargs):
             captured.append(kwargs)
 
-        def doctor(self):
+        @staticmethod
+        def doctor():
             return {"adapter": "ros2", "status": "ready"}
 
-        def run(self, options):
+        @staticmethod
+        def run(options):
             return {"status": "ok", "readiness": {"ok": True}, "observations": []}
 
     monkeypatch.setattr(adapters, "Ros2Adapter", FakeRos2Adapter)

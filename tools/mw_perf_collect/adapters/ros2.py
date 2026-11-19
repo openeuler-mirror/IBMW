@@ -152,7 +152,8 @@ def validate_latency_artifact(path: Path, *, expected_run_id: str | None = None,
         if not times_valid:
             errors.append(f"line {number}: send_ns and receive_ns must be positive integers")
         else:
-            assert isinstance(send, int) and isinstance(receive, int)
+            if not isinstance(send, int) or not isinstance(receive, int):
+                raise RuntimeError(f"line {number}: validated timestamps are not integers")
             send_value, receive_value = send, receive
             invalid_latency = (
                 not isinstance(latency, int) or isinstance(latency, bool) or latency < 0

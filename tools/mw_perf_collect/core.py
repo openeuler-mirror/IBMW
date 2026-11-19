@@ -339,7 +339,8 @@ def _ros2_preflight_gate(result: Any, options: dict[str, Any], required: bool) -
     schema_errors = validate_ros2_preflight_schema(value)
     reasons = [f"schema:{error}" for error in schema_errors]
     if not schema_errors:
-        assert isinstance(value, dict)
+        if not isinstance(value, dict):
+            raise RuntimeError("schema-valid ROS 2 preflight value is not an object")
         if value["ros2_command"].get("trusted") is not True:
             reasons.append("trusted_ros2_command_unavailable")
         if value["process_identity"].get("valid") is not True:
@@ -467,7 +468,7 @@ def _fd_identity(fd: int, resolved_path: str) -> dict[str, Any]:
     before = os.fstat(fd)
     digest = hashlib.sha256()
     os.lseek(fd, 0, os.SEEK_SET)
-    while chunk := os.read(fd, 1024 * 1024):
+    for chunk in iter(lambda: os.read(fd, 1024 * 1024), b""):
         digest.update(chunk)
     after = os.fstat(fd)
     if ((before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
@@ -745,7 +746,8 @@ def _runtime_image_result(required: Any, observations: list[dict[str, Any]], run
             executable_mapping = (source != "maps" or isinstance(x.get("mapping"), dict)
                                   and isinstance(x["mapping"].get("permissions"), str)
                                   and "x" in x["mapping"]["permissions"])
-            if same_path and executable_mapping and (expected_sha is None or x.get("sha256") == expected_sha):
+            sha_matches = expected_sha is None or x.get("sha256") == expected_sha
+            if same_path and executable_mapping and sha_matches:
                 found.append(x["observation_id"])
         matches.append({"role": declaration.get("role"), "name": declaration.get("name"),
                         "expected_path": expected_path, "expected_sha256": expected_sha,
@@ -1772,7 +1774,7 @@ def _secure_read(run_dir: Path, relative: str) -> tuple[bytes, tuple[int, int, i
             if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
                 raise OSError("P0a artifact is not a private regular file")
             chunks: list[bytes] = []
-            while chunk := os.read(fd, 1024 * 1024):
+            for chunk in iter(lambda: os.read(fd, 1024 * 1024), b""):
                 chunks.append(chunk)
             after = os.fstat(fd)
             identity = (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)
@@ -3373,7 +3375,7 @@ def run(args: argparse.Namespace) -> int:
                     pids = [int(pid)] + (descendants(int(pid))
                                          if config.get("collectors", {}).get("process", {}).get("include_descendants",
                                                                                                 True) else [])
-                    processes = [x for p in pids if (x := proc_stat(p))]
+                    processes = [x for x in map(proc_stat, pids) if x]
                     valid_samples = valid_samples and bool(processes)
                     pf.write(json.dumps({"timestamp": time.time(), "processes": processes}) + "\n")
                     nf.write(

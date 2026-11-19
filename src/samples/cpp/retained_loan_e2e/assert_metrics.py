@@ -16,6 +16,13 @@ import json
 import sys
 from pathlib import Path
 
+
+def check(ok, message):
+    """Fail with message; unlike assert this still runs under python -O."""
+    if not ok:
+        raise SystemExit(f"assert_metrics: {message}")
+
+
 if len(sys.argv) != 3 or sys.argv[1] not in {"direct", "retained"}:
     raise SystemExit("usage: assert_metrics.py direct|retained metrics.jsonl")
 
@@ -26,19 +33,23 @@ values = {r["metric"]: r["value"] for r in records if r.get("kind") == kind}
 
 if mode == "direct":
     required = {"logical_attempt", "logical_success", "logical_fail", "internal_retry", "publish", "release"}
-    assert required <= values.keys(), values
-    assert values["logical_attempt"] == values["logical_success"] + values["logical_fail"]
-    assert values["logical_success"] == values["publish"] + values["release"]
-    assert values["logical_fail"] > 0 and values["internal_retry"] > 0
+    check(required <= values.keys(), f"missing counters: {sorted(required - values.keys())} in {values}")
+    check(values["logical_attempt"] == values["logical_success"] + values["logical_fail"],
+          f"logical_attempt != logical_success + logical_fail: {values}")
+    check(values["logical_success"] == values["publish"] + values["release"],
+          f"logical_success != publish + release: {values}")
+    check(values["logical_fail"] > 0 and values["internal_retry"] > 0,
+          f"logical_fail and internal_retry must be positive: {values}")
 else:
     required = {"receive_delivered", "receive_released", "outstanding_current", "outstanding_peak", "limit_drop",
                 "callback_entered", "callback_completed", "callback_threw_std", "callback_threw_nonstd"}
-    assert required <= values.keys(), values
-    assert values["receive_delivered"] == values["receive_released"]
-    assert values["outstanding_current"] == 0
-    assert values["outstanding_peak"] == 1
-    assert values["limit_drop"] > 0
-    assert values["callback_entered"] == values["callback_completed"]
-    assert values["callback_threw_std"] == values["callback_threw_nonstd"] == 0
+    check(required <= values.keys(), f"missing counters: {sorted(required - values.keys())} in {values}")
+    check(values["receive_delivered"] == values["receive_released"], f"receive_delivered != receive_released: {values}")
+    check(values["outstanding_current"] == 0, f"outstanding_current must be 0: {values}")
+    check(values["outstanding_peak"] == 1, f"outstanding_peak must be 1: {values}")
+    check(values["limit_drop"] > 0, f"limit_drop must be positive: {values}")
+    check(values["callback_entered"] == values["callback_completed"],
+          f"callback_entered != callback_completed: {values}")
+    check(values["callback_threw_std"] == values["callback_threw_nonstd"] == 0, f"callbacks threw: {values}")
 
 print(json.dumps({"kind": kind, "counters": values}, sort_keys=True))

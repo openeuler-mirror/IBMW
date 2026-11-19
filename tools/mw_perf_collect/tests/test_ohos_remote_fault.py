@@ -23,9 +23,9 @@ import tarfile
 import pytest
 
 from mw_perf_collect import validate_ohos_remote_fault_companion
-from mw_perf_collect import campaign, core, ohos_registration, ohos_remote_fault
+from mw_perf_collect import campaign, core, ohos_capture, ohos_registration, ohos_remote_fault
 from mw_perf_collect.cli import main
-from test_ohos_remote_p0a import _fixture, _json
+from test_ohos_remote_p0a import _RemoteFixture, _fixture, _json
 
 
 def _tar(path, manifest, files):
@@ -90,7 +90,7 @@ def _mutate_trace(files, case_id, run_id):
 def _fault_fixture(root, case_id, anchor_registration, anchor_raw):
     fixture = list(_fixture(root))
     archive, result, request = fixture[:3]
-    entries = __import__("mw_perf_collect.ohos_capture", fromlist=["parse_ustar"]).parse_ustar(archive.read_bytes())
+    entries = ohos_capture.parse_ustar(archive.read_bytes())
     manifest, files = json.loads(entries[0][1]), dict(entries[1:])
     index = ohos_remote_fault.CASE_IDS.index(case_id) + 1
     run_id, challenge, nonce = f"fault-run-{index}", f"{index}" * 64, f"{index}" * 32
@@ -155,9 +155,9 @@ def _fault_fixture(root, case_id, anchor_registration, anchor_raw):
     result.update({"archive_path": f"/data/capture/{archive.name}", "request_challenge": challenge,
                    "archive_sha256": hashlib.sha256(archive_raw).hexdigest(),
                    "archive_size": len(archive_raw), "trust_registration": binding})
-    return (archive, result, request, _json(result) + b"\n", _json(request) + b"\n",
-            registration_path, hashlib.sha256(registration_raw).hexdigest(), approval_path,
-            hashlib.sha256(approval_raw).hexdigest())
+    return _RemoteFixture(archive, result, request, _json(result) + b"\n", _json(request) + b"\n",
+                          registration_path, hashlib.sha256(registration_raw).hexdigest(), approval_path,
+                          hashlib.sha256(approval_raw).hexdigest())
 
 
 def _materialize(fixture, destination):

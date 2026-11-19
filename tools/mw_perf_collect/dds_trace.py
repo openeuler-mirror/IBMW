@@ -1160,7 +1160,6 @@ def derive_trace_quality(identity_derivation: dict[str, Any],
     )
     if delivery_artifact_binding_stale:
         raise ValueError("trace quality delivery artifact binding is stale")
-    assert isinstance(delivery_value, dict)
 
     trace_result = identity_derivation.get("trace_result")
     facts = trace_result.get("trace_quality_facts") if isinstance(trace_result, dict) else None
@@ -1168,7 +1167,8 @@ def derive_trace_quality(identity_derivation: dict[str, Any],
             "trace_mode", "sampling_algorithm", "sampling_permyriad",
             "topology_generation", "topology_sha256", "stage", "exact"}:
         raise ValueError("trace quality validated raw facts are unavailable")
-    assert isinstance(trace_result, dict)
+    if not isinstance(trace_result, dict):
+        raise RuntimeError("trace quality facts were read from a non-object trace result")
     stage, exact = facts.get("stage"), facts.get("exact")
     stage_fields = ("dropped_before", "dropped_after", "invalid_identity",
                     "unsupported_async", "export_discarded", "pending",
@@ -1187,7 +1187,8 @@ def derive_trace_quality(identity_derivation: dict[str, Any],
     )
     if mode_sampling_or_topology_invalid:
         raise ValueError("trace quality mode, sampling, or topology is invalid")
-    assert isinstance(stage, dict) and isinstance(exact, dict)
+    if not isinstance(stage, dict) or not isinstance(exact, dict):
+        raise RuntimeError("validated trace quality stage or exact facts are not objects")
     numeric_stage = stage_fields[:-2] + ("exported",)
     numeric_exact = exact_fields[:-1]
     trace_quality_counters_malformed = (
@@ -1329,7 +1330,7 @@ def scan_directory_fd(dirfd: int) -> dict[str, bytes]:
                     or any(getattr(before, field) != getattr(info, field) for field in compared)):
                 raise OSError("DDS trace entry changed before open")
             chunks: list[bytes] = []
-            while chunk := os.read(fd, 1024 * 1024):
+            for chunk in iter(lambda: os.read(fd, 1024 * 1024), b""):
                 chunks.append(chunk)
             after = os.fstat(fd)
             if ((before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)

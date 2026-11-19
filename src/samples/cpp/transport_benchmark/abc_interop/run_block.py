@@ -409,6 +409,7 @@ def main():
             if time.monotonic() >= deadline:
                 raise subprocess.TimeoutExpired(proc.args, timeout)
             pause(.05)
+        return proc.returncode
     try:
         stop_point()
         if a.lane in "AB":

@@ -194,7 +194,7 @@ def _read_relative(root_fd: int, relative: str) -> bytes:
             if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
                 raise ValueError("required anchor member is not a private regular file")
             chunks: list[bytes] = []
-            while chunk := os.read(fd, 1024 * 1024):
+            for chunk in iter(lambda: os.read(fd, 1024 * 1024), b""):
                 chunks.append(chunk)
             after = os.fstat(fd)
             if _identity(before) != _identity(after):
@@ -329,7 +329,7 @@ def _mutate(snapshot_fd: int, relative: str, offset: int) -> tuple[int, str, str
                 raise ValueError("mutation_offset is outside the target")
             os.lseek(fd, 0, os.SEEK_SET)
             before_data = b""
-            while chunk := os.read(fd, 1024 * 1024):
+            for chunk in iter(lambda: os.read(fd, 1024 * 1024), b""):
                 before_data += chunk
             changed = bytes([before_data[offset] ^ 0x01])
             if os.pwrite(fd, changed, offset) != 1:
@@ -338,7 +338,7 @@ def _mutate(snapshot_fd: int, relative: str, offset: int) -> tuple[int, str, str
             after_info = os.fstat(fd)
             os.lseek(fd, 0, os.SEEK_SET)
             after_data = b""
-            while chunk := os.read(fd, 1024 * 1024):
+            for chunk in iter(lambda: os.read(fd, 1024 * 1024), b""):
                 after_data += chunk
             mutation_not_single_byte = (
                 after_info.st_size != size or len(after_data) != size

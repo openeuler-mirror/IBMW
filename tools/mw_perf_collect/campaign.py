@@ -346,8 +346,6 @@ def _revalidate_publication(root: Path, root_fd: int, sha_fd: int, shard_fd: int
         root_after = os.stat(root, follow_symlinks=False)
         if not stat.S_ISDIR(root_after.st_mode) or not _same_identity(root_after, root_info):
             raise ValueError("object store changed during publication")
-    except ValueError:
-        raise
     except OSError as exc:
         raise ValueError("published object changed during publication") from exc
     finally:

@@ -51,11 +51,12 @@ def _version(root: Path) -> dict[str, Any]:
         match = re.search(r"#define\s+IBMW_RUNTIME_VERSION\s+\"([^\"]+)\"", header)
         if match:
             return {"value": match.group(1), "source": "src/api/cpp/util/version.h"}
+    git = shutil.which("git")
     try:
         commit = subprocess.run(
-            ["git", "-C", str(root), "rev-parse", "HEAD"],
+            [git, "-C", str(root), "rev-parse", "HEAD"],
             capture_output=True, text=True, check=True, timeout=2,
-        ).stdout.strip()
+        ).stdout.strip() if git else None
     except (OSError, subprocess.SubprocessError):
         commit = None
     return {"value": None, "source": None, "git_commit": commit}
@@ -125,7 +126,7 @@ def binary_identity(path: str | Path) -> dict[str, Any]:
             raise ValueError(f"artifact is not a readable file: {source}")
         _assert_path_identity(source, resolved, before)
         digest = hashlib.sha256()
-        while chunk := os.read(fd, 1024 * 1024):
+        for chunk in iter(lambda: os.read(fd, 1024 * 1024), b""):
             digest.update(chunk)
         after = os.fstat(fd)
         if _stable_stat_key(before) != _stable_stat_key(after):
@@ -141,9 +142,12 @@ def binary_identity(path: str | Path) -> dict[str, Any]:
 
 def source_identity(root: str | Path) -> dict[str, Any]:
     source = Path(root).expanduser().resolve()
+    executable = shutil.which("git")
+    if executable is None:
+        raise FileNotFoundError("git is required for source identity but is not on PATH")
 
     def git(*args: str) -> bytes:
-        return subprocess.run(["git", "-C", str(source), *args], check=True,
+        return subprocess.run([executable, "-C", str(source), *args], check=True,
                               capture_output=True, timeout=15).stdout
     commit = git("rev-parse", "HEAD").decode().strip()
     branch = git("branch", "--show-current").decode().strip()

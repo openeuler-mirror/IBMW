@@ -29,7 +29,7 @@ import tarfile
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Mapping, NamedTuple, Sequence
 
 from .adapters.ibmw import source_identity
 from . import core
@@ -372,7 +372,8 @@ def parse_compile_inventory(value: str | Path, source_root: str | Path | None = 
             if lexical_source_path != source_path:
                 raise RuntimeError("compile source uses a symlink alias")
             if not source_path.exists():
-                assert build is not None
+                if build is None:
+                    raise RuntimeError("strict compile source check has no build root")
                 try:
                     source_path.relative_to(build)
                 except ValueError as exc:
@@ -385,12 +386,14 @@ def parse_compile_inventory(value: str | Path, source_root: str | Path | None = 
             try:
                 source_name = source_path.relative_to(source).as_posix()
                 source_kind = "source"
-            except ValueError:
+            except ValueError as outside_source:
+                if build is None:
+                    raise RuntimeError(
+                        "compile source outside the source root has no build root to check") from outside_source
                 try:
-                    assert build is not None
                     source_name = "build/" + source_path.relative_to(build).as_posix()
                     source_kind = "generated"
-                except ValueError:
+                except ValueError as exc:
                     matches = []
                     for name, root in dependency_roots.items():
                         try:
@@ -399,15 +402,16 @@ def parse_compile_inventory(value: str | Path, source_root: str | Path | None = 
                             continue
                         matches.append((name, relative))
                     if len(matches) > 1:
-                        raise RuntimeError("compile source matches multiple dependency roots")
+                        raise RuntimeError("compile source matches multiple dependency roots") from exc
                     if matches:
                         name, relative = matches[0]
                         if not relative.parts:
-                            raise RuntimeError("compile source is a dependency directory")
+                            raise RuntimeError("compile source is a dependency directory") from exc
                         source_name = f"dependency:{name}/{relative.as_posix()}"
                     elif dependency_roots:
                         raise RuntimeError(
-                            f"external compile source is outside registered dependency roots: {source_path}")
+                            f"external compile source is outside registered dependency roots: {source_path}"
+                        ) from exc
                     else:
                         source_name = str(source_path)
         elif source_path.name in {"dds_transport_driver.cpp", "dds_managed_exact_candidate.cpp"}:
@@ -475,8 +479,9 @@ def parse_compile_inventory(value: str | Path, source_root: str | Path | None = 
             if build is not None and output_path is not None:
                 try:
                     relative_output = output_path.relative_to(build)
-                except ValueError:
-                    raise RuntimeError(f"required compile output is outside fresh build root: {output_path}")
+                except ValueError as exc:
+                    raise RuntimeError(
+                        f"required compile output is outside fresh build root: {output_path}") from exc
                 expected_parts = ("CMakeFiles", target_dir)
                 if not any(relative_output.parts[index:index + 2] == expected_parts
                            for index in range(len(relative_output.parts) - 1)):
@@ -485,8 +490,9 @@ def parse_compile_inventory(value: str | Path, source_root: str | Path | None = 
                 if target == target_dir[:-4]:
                     required_registered_counts[required] += 1
         if strict_roots and output_path is not None:
+            if build is None:
+                raise RuntimeError("strict compile output check has no build root")
             try:
-                assert build is not None
                 stored_output = output_path.relative_to(build).as_posix()
             except ValueError as exc:
                 raise RuntimeError(f"compile output is outside fresh build root: {output_path}") from exc
@@ -499,7 +505,8 @@ def parse_compile_inventory(value: str | Path, source_root: str | Path | None = 
         if strict_roots:
             logical_roots = [(dependency_root, f"dependency:{name}")
                              for name, dependency_root in dependency_roots.items()]
-            assert source is not None and build is not None
+            if source is None or build is None:
+                raise RuntimeError("strict compile roots are incomplete")
             logical_roots.extend(((source, "source"), (build, "build")))
             for token_index, command_token in enumerate(normalized_tokens):
                 for root, logical in sorted(logical_roots,
@@ -1354,7 +1361,8 @@ def _run_bounded_command(argv: Sequence[str], *, timeout: float, max_output: int
     """Run a trusted argv while bounding its combined captured output."""
     process = subprocess.Popen(list(argv), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                start_new_session=True)
-    assert process.stdout is not None and process.stderr is not None
+    if process.stdout is None or process.stderr is None:
+        raise RuntimeError("bounded command pipes were not created")
     stdout_fd = process.stdout.fileno()
     streams = {stdout_fd, process.stderr.fileno()}
     stdout_chunks: list[bytes] = []
@@ -1480,9 +1488,18 @@ def _ninja_link_command(output: bytes, build: Path, expected_output: Path,
     return matching[0]
 
 
+class _NinjaPlanSource(NamedTuple):
+    """Ninja link plan of one target and the evidence that it was read unchanged."""
+    plan: Path
+    plan_raw: bytes
+    plan_open: dict[str, Any]
+    command_tokens: list[str]
+    plan_dir: Path
+    source_evidence: list[dict[str, Any]]
+
+
 def _ninja_plan_source(build: Path, cache: Mapping[str, Mapping[str, str]], target: str,
-                       expected_output: Path) -> tuple[Path, bytes, dict[str, Any],
-                                                       list[str], Path, list[dict[str, Any]]]:
+                       expected_output: Path) -> _NinjaPlanSource:
     raw_tool = cache.get("CMAKE_MAKE_PROGRAM", {}).get("value", "")
     declared = Path(raw_tool)
     try:
@@ -1518,7 +1535,7 @@ def _ninja_plan_source(build: Path, cache: Mapping[str, Mapping[str, str]], targ
         {"identity": f"ninja-commands:{target}", "size": len(command_output),
          "sha256": hashlib.sha256(command_output).hexdigest()},
     ]
-    return authority, authority_raw, authority_before, tokens, command_dir, source_evidence
+    return _NinjaPlanSource(authority, authority_raw, authority_before, tokens, command_dir, source_evidence)
 
 
 def _is_target_link_plan(path: Path, target: str) -> bool:
@@ -2269,7 +2286,8 @@ def _portable_dependency_source(value: Any) -> dict[str, Any]:
             baseline = content if baseline is None else baseline
             if content != baseline:
                 raise ValueError("rollback dependency source identity changed")
-        assert baseline is not None
+        if baseline is None:
+            raise ValueError("rollback dependency source checkpoints are incomplete")
         portable_dependencies.append({"name": name, "override_variable": override,
                                       "cache_bindings": bindings, **baseline})
     aggregate = value.get("aggregate_identity")

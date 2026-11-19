@@ -521,7 +521,8 @@ class InterferenceObserver:
         self.quiet = wait_for_quiet()
         self.window = None
 
-    def _check_affinity(self):
+    @staticmethod
+    def _check_affinity():
         if set(os.sched_getaffinity(0)) & set(gate.CPUS):
             raise gate.InvalidTrial("interference sampler may run on a bound CPU")
 
@@ -538,7 +539,8 @@ class InterferenceObserver:
     def evidence(self):
         return self.window.evidence(self.quiet)
 
-    def _micro_state(self):
+    @staticmethod
+    def _micro_state():
         return {"cpu_us": _children_cpu_us(), "times": read_cpu_times(), "ns": time.monotonic_ns()}
 
     def micro_begin(self):

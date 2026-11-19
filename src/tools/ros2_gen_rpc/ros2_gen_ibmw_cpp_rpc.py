@@ -282,7 +282,7 @@ class {{srv_filename}}IbmwImpl final : public {{srv_filename}}CoService {
 }  // namespace {{pkg_name}}
 '''
 
-    h_file = str = t_h_file \
+    h_file = t_h_file \
         .replace("{{srv_filename}}", srv_filename) \
         .replace("{{snake_case_srv_filename}}", get_snake_case_name(srv_filename)) \
         .replace("{{pkg_name}}", pkg_name)  \
@@ -565,7 +565,7 @@ ibmw::co::Task<ibmw::rpc::Status> {{srv_filename}}IbmwImpl::{{srv_filename}}(
 }  // namespace {{pkg_name}}
 '''  # noqa: E501
 
-    cc_file = str = t_cc_file \
+    cc_file = t_cc_file \
         .replace("{{srv_filename}}", srv_filename) \
         .replace("{{pkg_name}}", pkg_name)
     return cc_file

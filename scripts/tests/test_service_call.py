@@ -81,9 +81,9 @@ def main():
                 try:
                     with socket.create_connection(("127.0.0.1", endpoint), timeout=.1):
                         break
-                except OSError:
+                except OSError as exc:
                     if time.monotonic() > deadline:
-                        raise AssertionError("MQTT broker did not start")
+                        raise AssertionError("MQTT broker did not start") from exc
                     time.sleep(.02)
 
         dds_types = backend in ("dds", "grpc")

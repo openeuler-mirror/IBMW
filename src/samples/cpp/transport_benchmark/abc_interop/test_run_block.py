@@ -15,6 +15,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import signal
 import stat
 import subprocess
@@ -117,7 +118,7 @@ class RunBlockValidationTest(unittest.TestCase):
                     pass
             for shm_root in roots:
                 if shm_root.startswith("/tmp/ibS."):
-                    __import__("shutil").rmtree(shm_root, ignore_errors=True)
+                    shutil.rmtree(shm_root, ignore_errors=True)
         self.addCleanup(cleanup)
 
     def _assert_stopped(self, work):
@@ -481,7 +482,7 @@ class RunBlockValidationTest(unittest.TestCase):
             def wait(self, timeout=None):
                 raise KeyboardInterrupt
         root = Path(tempfile.mkdtemp(prefix="ibS.", dir="/tmp"))
-        self.addCleanup(lambda: __import__("shutil").rmtree(root, ignore_errors=True))
+        self.addCleanup(lambda: shutil.rmtree(root, ignore_errors=True))
         with self.assertRaises(KeyboardInterrupt):
             run_block.stop_shm_run({"publisher": Interrupted()}, root, [])
         self.assertFalse(root.exists())
@@ -579,7 +580,7 @@ class RunBlockValidationTest(unittest.TestCase):
 
             def mkdtemp_then_term(**kwargs):
                 created.append(real_mkdtemp(**kwargs))
-                self.addCleanup(__import__("shutil").rmtree, created[-1], True)
+                self.addCleanup(shutil.rmtree, created[-1], True)
                 os.kill(os.getpid(), signal.SIGTERM)
                 os.kill(os.getpid(), signal.SIGINT)
                 time.sleep(.05)
@@ -1154,7 +1155,7 @@ class RunBlockValidationTest(unittest.TestCase):
 
     def c_gate(self, publisher_status, include_publisher_artifact=True):
         root = Path(self._testMethodName + "-artifacts")
-        self.addCleanup(lambda: __import__("shutil").rmtree(root, ignore_errors=True))
+        self.addCleanup(lambda: shutil.rmtree(root, ignore_errors=True))
         root.mkdir(exist_ok=True)
         csv = root / "latency.csv"
         status = root / "subscriber.status.json"

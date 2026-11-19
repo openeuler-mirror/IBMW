@@ -21,6 +21,8 @@ import time
 from types import SimpleNamespace
 from pathlib import Path
 
+import pytest
+
 from mw_perf_collect.adapters.ros2 import Ros2Adapter
 from mw_perf_collect import core
 
@@ -564,7 +566,7 @@ def test_trusted_prefix_rejects_outside_or_symlinked_executable(tmp_path, monkey
         assert adapter.doctor()["status"] == "degraded"
 
 
-@__import__("pytest").mark.parametrize("shebang", [
+@pytest.mark.parametrize("shebang", [
     "", "not-a-shebang", "#!/relative/python3.10", "#!/usr/bin/env python3",
     "#!/usr/bin/python3 -I", "#! /usr/bin/python3", "#!/usr/bin/python",
 ])
@@ -657,7 +659,7 @@ def test_no_prefix_behavior_does_not_add_runtime_environment():
     assert "PYTHONPATH" not in captured and "LD_LIBRARY_PATH" not in captured
 
 
-@__import__("pytest").mark.skipif(
+@pytest.mark.skipif(
     os.environ.get("MW_PERF_TEST_ROS2_HUMBLE") != "1",
     reason="set MW_PERF_TEST_ROS2_HUMBLE=1 to test /opt/ros/humble")
 def test_opt_in_installed_ros_humble_trusted_prefix():
@@ -708,7 +710,7 @@ def test_capability_verification_requires_registered_expected_sha(tmp_path):
     _write_proc_stat(proc, 100)
     device, inode = _mapping_identity(lib)
     (proc / "maps").write_text(f"7f-8f r-xp 00000000 {device} {inode} {lib}\n")
-    digest = __import__("hashlib").sha256(lib.read_bytes()).hexdigest()
+    digest = hashlib.sha256(lib.read_bytes()).hexdigest()
 
     def runner(args, **kwargs):
         return subprocess.CompletedProcess(args, 1, "", "unavailable")
@@ -731,7 +733,7 @@ def test_deleted_required_mapping_cannot_be_capability_verified(tmp_path):
     _write_proc_stat(proc, 100)
     device, inode = _mapping_identity(lib)
     (proc / "maps").write_text(f"7f-8f r-xp 00000000 {device} {inode} {lib} (deleted)\n")
-    digest = __import__("hashlib").sha256(lib.read_bytes()).hexdigest()
+    digest = hashlib.sha256(lib.read_bytes()).hexdigest()
     value = Ros2Adapter(runner=lambda args, **kwargs: subprocess.CompletedProcess(args, 1, "", ""),
                         environ={}, proc_root=tmp_path).preflight({"pid": 4242,
                                                                    "required_runtime_libraries": [
@@ -751,7 +753,7 @@ def test_required_libraries_are_verified_independently_by_stable_id(tmp_path):
     _write_proc_stat(proc, 100)
     device, inode = _mapping_identity(lib)
     (proc / "maps").write_text(f"7f-8f r-xp 00000000 {device} {inode} {lib}\n")
-    digest = __import__("hashlib").sha256(lib.read_bytes()).hexdigest()
+    digest = hashlib.sha256(lib.read_bytes()).hexdigest()
     adapter = Ros2Adapter(runner=lambda args, **kwargs: subprocess.CompletedProcess(args, 1, "", ""),
                           environ={}, proc_root=tmp_path)
     value = adapter.preflight({"pid": 4242, "required_runtime_libraries": [
@@ -806,7 +808,7 @@ def test_different_inode_same_basename_rejected(tmp_path):
     (proc / "maps").write_text(
         f"7f-8f r-xp 00000000 {first_device} {first_inode} {first}\n"
         f"8f-9f r-xp 00000000 {second_device} {second_inode} {second}\n")
-    digest = __import__("hashlib").sha256(first.read_bytes()).hexdigest()
+    digest = hashlib.sha256(first.read_bytes()).hexdigest()
 
     value = Ros2Adapter(
         runner=lambda args, **kwargs: subprocess.CompletedProcess(args, 1, "", ""),
@@ -833,7 +835,7 @@ def test_same_inode_multiple_segments_accepted(tmp_path):
     (proc / "maps").write_text(
         f"7f-8f r--p 00000000 {device} {inode} {lib}\n"
         f"8f-9f r-xp 00001000 {device} {inode} {lib}\n")
-    digest = __import__("hashlib").sha256(lib.read_bytes()).hexdigest()
+    digest = hashlib.sha256(lib.read_bytes()).hexdigest()
 
     value = Ros2Adapter(
         runner=lambda args, **kwargs: subprocess.CompletedProcess(args, 1, "", ""),
@@ -858,7 +860,7 @@ def test_required_library_declarations_reject_duplicate_ids_and_ambiguous_select
         [{"id": "one", "name": "a.so", "soname": "shared.so"},
          {"id": "two", "name": "shared.so", "sha256": "1" * 64}],
     ):
-        with __import__("pytest").raises(ValueError):
+        with pytest.raises(ValueError):
             adapter.preflight({"required_runtime_libraries": declarations})
 
 

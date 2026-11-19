@@ -14,6 +14,7 @@
 import hashlib
 import json
 from pathlib import Path
+from typing import Any, NamedTuple
 
 import pytest
 
@@ -94,6 +95,16 @@ def _stage1_v8_payload(root):
     return contract_raw
 
 
+class _Materialized(NamedTuple):
+    destination: Any
+    store: Any
+    source: Any
+    companions: Any
+    result: Any
+    stage_object: Any
+    stage_object_raw: bytes
+
+
 def _materialized(tmp_path, monkeypatch):
     payload, store = tmp_path / "stage1", tmp_path / "objects"
     contract_raw = _stage1_v8_payload(payload)
@@ -136,7 +147,7 @@ def _materialized(tmp_path, monkeypatch):
         stage1_descriptor=source, stage1_object_path=stage_object,
         companion_descriptors=companions, object_store=store,
         destination=destination, campaign_id="campaign-1", companion_id="formal-1")
-    return destination, store, source, companions, result, stage_object, stage_object_raw
+    return _Materialized(destination, store, source, companions, result, stage_object, stage_object_raw)
 
 
 def test_v9_overrides_v8_paths_without_formal_duplicates():

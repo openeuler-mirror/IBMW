@@ -22,6 +22,7 @@ import stat
 import struct
 import sys
 import tarfile
+from typing import Any, NamedTuple
 from unittest.mock import patch
 
 import pytest
@@ -100,6 +101,19 @@ def _expand_native_trace(files):
             seal["exported"] = 3000
         files[name] = _json(seal)
     return files
+
+
+class _RemoteFixture(NamedTuple):
+    """Remote capture archive, its documents and the registration and approval bound to it."""
+    archive: Any
+    result: Any
+    request: Any
+    result_raw: bytes
+    request_raw: bytes
+    registration_path: Any
+    registration_sha256: str
+    approval_path: Any
+    approval_sha256: str
 
 
 def _fixture(tmp_path):
@@ -258,8 +272,8 @@ def _fixture(tmp_path):
               "child_start_time_ticks": ticks, "reasons": [],
               "trust_registration": request["trust_registration"]}
     result_raw, request_raw = _json(result) + b"\n", _json(request) + b"\n"
-    return (archive, result, request, result_raw, request_raw, registration_path,
-            hashlib.sha256(registration_raw).hexdigest(), approval_path, approval_sha256)
+    return _RemoteFixture(archive, result, request, result_raw, request_raw, registration_path,
+                          hashlib.sha256(registration_raw).hexdigest(), approval_path, approval_sha256)
 
 
 def _materialize(fixture, destination):

@@ -17,6 +17,7 @@ import os
 import struct
 import sys
 from pathlib import Path
+from typing import Any, NamedTuple
 
 import pytest
 
@@ -645,6 +646,15 @@ def test_communication_latency_v2_rejects_tamper_and_sample_mismatch():
                                      registration_contract_sha256="ee" * 32)
 
 
+class _DeliveryInputs(NamedTuple):
+    identity: Any
+    resolution: Any
+    resolution_bytes: bytes
+    hook: Any
+    normalized: Any
+    latency: Any
+
+
 def _delivery_inputs(count=1000):
     stages = []
     callbacks = []
@@ -664,7 +674,7 @@ def _delivery_inputs(count=1000):
     latency = derive_communication_latency(
         identity, resolution, resolution_bytes, hook, hook["bytes"], normalized,
         registration_contract_sha256="ee" * 32)
-    return identity, resolution, resolution_bytes, hook, normalized, latency
+    return _DeliveryInputs(identity, resolution, resolution_bytes, hook, normalized, latency)
 
 
 DELIVERY_EXPECTATIONS = {"publish_count": 1000, "readers_per_sample": 1,
