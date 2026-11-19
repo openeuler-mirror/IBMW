@@ -35,6 +35,40 @@ std::string ReadString(const Json::Value& value, const char* name, bool required
     }
     return value[name].asString();
 }
+// Reads one endpoint of a snapshot; `ids` holds the endpoint IDs read before.
+DiscoveredEndpoint DecodeEndpoint(const Json::Value& item, const DiscoverySource& source, const std::string& instance,
+                                  std::set<std::string>& ids)
+{
+    if (!item.isObject()) {
+        throw std::runtime_error("Invalid Zenoh discovery endpoint.");
+    }
+    DiscoveredEndpoint endpoint{
+        .source = source, .participant_id = instance, .endpoint_id = ReadString(item, "id", true)};
+    if (!ids.insert(endpoint.endpoint_id).second) {
+        throw std::runtime_error("Duplicate Zenoh endpoint ID.");
+    }
+    const auto role = ReadString(item, "role");
+    if (role != "publisher" && role != "subscriber") {
+        throw std::runtime_error("Invalid Zenoh endpoint role.");
+    }
+    endpoint.role = role == "publisher" ? EndpointRole::kPublisher : EndpointRole::kSubscriber;
+    endpoint.topic_name = ReadString(item, "topic", true);
+    endpoint.type_name = ReadString(item, "type", true);
+    endpoint.wire_topic_name = ReadString(item, "key", true);
+    if (!IsConcreteKey(endpoint.wire_topic_name)) {
+        throw std::runtime_error("Zenoh discovery requires a concrete canonical key without NUL or wildcards.");
+    }
+    endpoint.serialization_type = ReadString(item, "serialization");
+    if (!item["qos"].isObject()) {
+        throw std::runtime_error("Invalid Zenoh endpoint QoS.");
+    }
+    for (const auto& name : item["qos"].getMemberNames()) {
+        endpoint.qos.policies[name] = ReadString(item["qos"], name.c_str());
+    }
+    endpoint.available_drivers = {"zenoh"};
+    endpoint.hidden = endpoint.topic_name.starts_with('_') || endpoint.topic_name.find("/_") != std::string::npos;
+    return endpoint;
+}
 } // namespace
 
 std::string DomainPrefix(std::string_view domain)
@@ -121,35 +155,7 @@ Snapshot Decode(std::string_view payload, std::string_view replyKey, const Disco
     }
     std::set<std::string> ids;
     for (const auto& item : root["endpoints"]) {
-        if (!item.isObject()) {
-            throw std::runtime_error("Invalid Zenoh discovery endpoint.");
-        }
-        DiscoveredEndpoint endpoint{
-            .source = source, .participant_id = result.instance, .endpoint_id = ReadString(item, "id", true)};
-        if (!ids.insert(endpoint.endpoint_id).second) {
-            throw std::runtime_error("Duplicate Zenoh endpoint ID.");
-        }
-        const auto role = ReadString(item, "role");
-        if (role != "publisher" && role != "subscriber") {
-            throw std::runtime_error("Invalid Zenoh endpoint role.");
-        }
-        endpoint.role = role == "publisher" ? EndpointRole::kPublisher : EndpointRole::kSubscriber;
-        endpoint.topic_name = ReadString(item, "topic", true);
-        endpoint.type_name = ReadString(item, "type", true);
-        endpoint.wire_topic_name = ReadString(item, "key", true);
-        if (!IsConcreteKey(endpoint.wire_topic_name)) {
-            throw std::runtime_error("Zenoh discovery requires a concrete canonical key without NUL or wildcards.");
-        }
-        endpoint.serialization_type = ReadString(item, "serialization");
-        if (!item["qos"].isObject()) {
-            throw std::runtime_error("Invalid Zenoh endpoint QoS.");
-        }
-        for (const auto& name : item["qos"].getMemberNames()) {
-            endpoint.qos.policies[name] = ReadString(item["qos"], name.c_str());
-        }
-        endpoint.available_drivers = {"zenoh"};
-        endpoint.hidden = endpoint.topic_name.starts_with('_') || endpoint.topic_name.find("/_") != std::string::npos;
-        result.endpoints.push_back(std::move(endpoint));
+        result.endpoints.push_back(DecodeEndpoint(item, source, result.instance, ids));
     }
     return result;
 }

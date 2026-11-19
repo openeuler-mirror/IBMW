@@ -16,6 +16,7 @@
 #include "zenoh_ext/zenoh_rpc_driver.h"
 
 #include <chrono>
+#include <span>
 #include <thread>
 
 #include "cpp/service/rpc_handle.h"
@@ -191,6 +192,124 @@ ZenohRpcDriver::~ZenohRpcDriver()
     });
 }
 
+namespace {
+// Whether the first option whose func_name matches the function, with or
+// without its prefix, enables shm.
+template <typename FuncOptions, typename FuncName>
+bool FindShmEnabled(const std::vector<FuncOptions>& funcOptions, const FuncName& funcName)
+{
+    auto findOptionItr =
+        std::find_if(funcOptions.begin(), funcOptions.end(), [&funcName](const FuncOptions& funcOption) {
+            try {
+                auto realFuncName = std::string(rpc::GetFuncNameWithoutPrefix(funcName));
+                return std::regex_match(funcName.begin(), funcName.end(),
+                                        std::regex(funcOption.func_name, std::regex::ECMAScript)) ||
+                       std::regex_match(realFuncName.begin(), realFuncName.end(),
+                                        std::regex(funcOption.func_name, std::regex::ECMAScript));
+            } catch (const std::exception& e) {
+                MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}", funcOption.func_name, funcName,
+                        e.what());
+                return false;
+            }
+        });
+    return findOptionItr != funcOptions.end() && findOptionItr->shm_enabled;
+}
+
+std::vector<char> ReadSampleBytes(const z_loaned_sample_t* message)
+{
+    const z_loaned_bytes_t* payload = z_sample_payload(message);
+    size_t serializedSize = z_bytes_len(payload);
+    z_bytes_reader_t reader = z_bytes_get_reader(payload);
+    std::vector<char> serializedData(serializedSize);
+
+    // read data from payload
+    serializedData.resize(
+        z_bytes_reader_read(&reader, reinterpret_cast<uint8_t*>(serializedData.data()), serializedSize));
+    return serializedData;
+}
+
+void ReadContextMeta(ibmw::common::util::ConstBufferOperator& bufOper, ibmw::rpc::Context& ctx)
+{
+    namespace util = ibmw::common::util;
+    size_t ctxNum = bufOper.GetUint8();
+    for (size_t ii = 0; ii < ctxNum; ++ii) {
+        auto key = bufOper.GetString(util::BufferLenType::kUInt16);
+        auto val = bufOper.GetString(util::BufferLenType::kUInt16);
+        ctx.SetMetaValue(key, val);
+    }
+}
+
+// Deserializes the request into a new request object and creates the response object.
+void CreateRequestAndResponse(ibmw::common::util::ConstBufferOperator& bufOper, const std::string& serializationType,
+                              runtime::core::service::ServiceMessageFrame& serviceFrame,
+                              std::shared_ptr<void>& serviceReqPtr, std::shared_ptr<void>& serviceRspPtr)
+{
+    const auto& info = serviceFrame.info;
+    // deserialize msg
+    auto remainingBuf = bufOper.GetRemainingBuffer();
+    ibmw_buffer_view_t bufferView{.data = remainingBuf.data(), .len = remainingBuf.size()};
+
+    ibmw_buffer_array_view_t bufferArrayView{.data = &bufferView, .len = 1};
+
+    serviceReqPtr = info.req_type_support_ref.CreateSharedPtr();
+    serviceFrame.req_ptr = serviceReqPtr.get();
+
+    bool deserializeRet =
+        info.req_type_support_ref.Deserialize(serializationType, bufferArrayView, serviceReqPtr.get());
+
+    MW_REQUIRE(deserializeRet, "Zenoh req deserialize failed.");
+
+    // create service rsp
+    serviceRspPtr = info.rsp_type_support_ref.CreateSharedPtr();
+    serviceFrame.rsp_ptr = serviceRspPtr.get();
+}
+
+// Deserializes the answer into the call's response and reports the result.
+void CompleteCall(runtime::core::service::ServiceMessageFrame& clientCall, const std::string& serializationType,
+                  std::span<const char> remainingBuf)
+{
+    const auto& info = clientCall.info;
+
+    // client rsp deserialize
+    ibmw_buffer_view_t bufferView{.data = remainingBuf.data(), .len = remainingBuf.size()};
+
+    ibmw_buffer_array_view_t bufferArrayView{.data = &bufferView, .len = 1};
+
+    bool deserializeRet = info.rsp_type_support_ref.Deserialize(serializationType, bufferArrayView, clientCall.rsp_ptr);
+
+    if (!deserializeRet) {
+        // deserialize failed
+        CallResultCallback(clientCall, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DESERIALIZATION_FAILED));
+        return;
+    }
+
+    CallResultCallback(clientCall, ibmw::rpc::Status(IBMW_RPC_STATUS_OK));
+}
+
+size_t ContextMetaSize(const ibmw_string_view_t* metaKeyValsArray, size_t metaKeyValsArrayLen)
+{
+    size_t contextMetaKvSize = 1;
+    for (size_t ii = 0; ii < metaKeyValsArrayLen; ++ii) {
+        contextMetaKvSize += (UINT16_LEN_PREFIX_SIZE + metaKeyValsArray[ii].len);
+    }
+    return contextMetaKvSize;
+}
+} // namespace
+
+// Writes serialization_type, pattern, req_id and context meta; returns their length.
+size_t ZenohRpcDriver::WriteRequestHeader(ibmw::common::util::BufferOperator& bufOper, const RequestHeader& header)
+{
+    namespace util = ibmw::common::util;
+    bufOper.SetString(header.serialization_type, util::BufferLenType::kUInt8);
+    bufOper.SetString(header.pattern, util::BufferLenType::kUInt8);
+    bufOper.SetUint32(header.req_id);
+    bufOper.SetUint8(static_cast<uint8_t>(header.meta_len / META_STRINGS_PER_ENTRY));
+    for (size_t ii = 0; ii < header.meta_len; ++ii) {
+        bufOper.SetString(ibmw::util::ToStdStringView(header.meta[ii]), util::BufferLenType::kUInt16);
+    }
+    return 1 + header.serialization_type.size() + 1 + header.pattern.size() + REQ_ID_SIZE + header.meta_size;
+}
+
 bool ZenohRpcDriver::RegisterServiceFunc(const runtime::core::service::ServiceFuncWrapper& serviceFuncWrapper) noexcept
 {
     try {
@@ -202,312 +321,13 @@ bool ZenohRpcDriver::RegisterServiceFunc(const runtime::core::service::ServiceFu
         namespace util = ibmw::common::util;
         const auto& info = serviceFuncWrapper.info;
 
-        bool shmEnabled = false;
-
-        auto findOptionItr =
-            std::find_if(options_.servers_options.begin(), options_.servers_options.end(),
-                         [funcName = info.func_name](const Options::ServerOptions& serverOption) {
-                             try {
-                                 auto realFuncName = std::string(rpc::GetFuncNameWithoutPrefix(funcName));
-                                 return std::regex_match(funcName.begin(), funcName.end(),
-                                                         std::regex(serverOption.func_name, std::regex::ECMAScript)) ||
-                                        std::regex_match(realFuncName.begin(), realFuncName.end(),
-                                                         std::regex(serverOption.func_name, std::regex::ECMAScript));
-                             } catch (const std::exception& e) {
-                                 MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}",
-                                         serverOption.func_name, funcName, e.what());
-                                 return false;
-                             }
-                         });
-
-        if (findOptionItr != options_.servers_options.end()) {
-            shmEnabled = findOptionItr->shm_enabled;
-        }
+        const bool shmEnabled = FindShmEnabled(options_.servers_options, info.func_name);
 
         std::string pattern =
             std::string("ibmw_rpc/") + util::UrlEncode(rpc::GetFuncNameWithoutPrefix(info.func_name)) + key_suffix_;
 
         auto handle = [this, &serviceFuncWrapper, pattern](const z_loaned_sample_t* message) {
-            // The subscriber is live from registration on. Before Start other
-            // publishers are still being registered and the answer could not be
-            // looked up safely: the request is dropped, the client times out.
-            if (state_.load() != State::Start) [[unlikely]] {
-                return;
-            }
-            try {
-                // create service invoke wrapper
-                auto serviceInvokeWrapperPtr = std::make_shared<runtime::core::service::ServiceMessageFrame>(
-                    runtime::core::service::ServiceMessageFrame{.info = serviceFuncWrapper.info});
-                const auto& info = serviceInvokeWrapperPtr->info;
-
-                // create ctx
-                auto ctxPtr = std::make_shared<ibmw::rpc::Context>(ibmw_rpc_context_type_t::IBMW_RPC_SERVER_CONTEXT);
-                serviceInvokeWrapperPtr->ctx_ref = ctxPtr;
-
-                const z_loaned_bytes_t* payload = z_sample_payload(message);
-                size_t serializedSize = z_bytes_len(payload);
-                z_bytes_reader_t reader = z_bytes_get_reader(payload);
-                std::vector<char> serializedData(serializedSize);
-
-                // read data from payload
-                serializedData.resize(
-                    z_bytes_reader_read(&reader, reinterpret_cast<uint8_t*>(serializedData.data()), serializedSize));
-
-                // The length prefix comes from the peer: validate it against the bytes actually received.
-                auto frame = util::GetLengthPrefixedPayload(serializedData.data(), serializedData.size());
-                util::ConstBufferOperator bufOper(frame.data(), frame.size());
-
-                // deserialize type
-                std::string serializationType(bufOper.GetString(util::BufferLenType::kUInt8));
-                ctxPtr->SetMetaValue(IBMW_RPC_CONTEXT_KEY_SERIALIZATION_TYPE, serializationType);
-
-                // The answer key is the registered one: a request naming another
-                // function would get its answer onto that function's answer key.
-                if (bufOper.GetString(util::BufferLenType::kUInt8) != pattern) [[unlikely]] {
-                    MW_WARN_INTERVAL(5000, "Drop zenoh rpc request for '{}': it names another answer key.",
-                                     info.func_name);
-                    return;
-                }
-                char reqIdBuf[REQ_ID_SIZE];
-                bufOper.GetBuffer(reqIdBuf, REQ_ID_SIZE);
-
-                size_t ctxNum = bufOper.GetUint8();
-                for (size_t ii = 0; ii < ctxNum; ++ii) {
-                    auto key = bufOper.GetString(util::BufferLenType::kUInt16);
-                    auto val = bufOper.GetString(util::BufferLenType::kUInt16);
-                    ctxPtr->SetMetaValue(key, val);
-                }
-                ctxPtr->SetFunctionName(info.func_name);
-                ctxPtr->SetMetaValue(IBMW_RPC_CONTEXT_KEY_DRIVER, Name());
-
-                // deserialize msg
-                auto remainingBuf = bufOper.GetRemainingBuffer();
-                ibmw_buffer_view_t bufferView{.data = remainingBuf.data(), .len = remainingBuf.size()};
-
-                ibmw_buffer_array_view_t bufferArrayView{.data = &bufferView, .len = 1};
-
-                std::shared_ptr<void> serviceReqPtr = info.req_type_support_ref.CreateSharedPtr();
-                serviceInvokeWrapperPtr->req_ptr = serviceReqPtr.get();
-
-                bool deserializeRet =
-                    info.req_type_support_ref.Deserialize(serializationType, bufferArrayView, serviceReqPtr.get());
-
-                MW_REQUIRE(deserializeRet, "Zenoh req deserialize failed.");
-
-                // create service rsp
-                std::shared_ptr<void> serviceRspPtr = info.rsp_type_support_ref.CreateSharedPtr();
-                serviceInvokeWrapperPtr->rsp_ptr = serviceRspPtr.get();
-
-                // set callback
-                serviceInvokeWrapperPtr->callback = [this, replyGate = reply_gate_, serviceInvokeWrapperPtr, ctxPtr,
-                                                     serviceReqPtr, serviceRspPtr,
-                                                     serializationType{std::move(serializationType)}, pattern,
-                                                     reqIdBuf](ibmw::rpc::Status status) {
-                    const ReplyPass pass(*replyGate);
-                    if (!pass.Open()) [[unlikely]] {
-                        return;
-                    }
-
-                    if (!status.OK()) [[unlikely]] {
-                        ReturnRspWithStatusCode(pattern, serializationType, reqIdBuf, status.Code());
-                        return;
-                    }
-
-                    std::string nodePubTopic = "rsp/" + pattern;
-
-                    // find node's publisher with pattern
-                    const auto& zenohPubCatalogPtr = zenoh_bus_ptr_->GetPublisherRegisterMap();
-                    auto zNodePubIter = zenohPubCatalogPtr.find(nodePubTopic);
-                    if (zNodePubIter == zenohPubCatalogPtr.end()) [[unlikely]] {
-                        MW_ERROR("Can not find publisher with pattern: {}", pattern);
-                        return;
-                    }
-
-                    auto zPubCtxPtr = zNodePubIter->second;
-
-                    // shm enabled
-                    if (zPubCtxPtr->shm_enabled) {
-                        unsigned char* zPubLoanedShmPtr = nullptr;
-                        std::shared_ptr<ibmw::util::BufferArrayView> bufferArrayCachePtr = nullptr;
-
-                        bool isShmLoanSizeEnough = true;
-                        bool isShmPoolSizeEnough = true;
-
-                        uint64_t msgSize = 0;
-                        uint64_t headerLen = 0;
-                        ShmLoan loan;
-                        const uint64_t poolSize = zenoh_bus_ptr_->ShmPoolSize();
-
-                        do {
-                            // loan a new size shm (a loan that was too small is dropped)
-                            const uint64_t loanSize = shm_loan_sizes_.Get(nodePubTopic, shm_init_loan_size_);
-                            zPubLoanedShmPtr =
-                                loan.Alloc(z_loan(zenoh_bus_ptr_->shm_provider_), loanSize, zenoh_bus_ptr_->alignment_);
-
-                            // if shm pool is not enough, use net buffer instead
-                            if (zPubLoanedShmPtr == nullptr) {
-                                isShmPoolSizeEnough = false;
-                                break;
-                            }
-
-                            // write info pkg on loaned shm : the first FIXED_LEN bytes needs to write the length of pkg
-                            util::BufferOperator bufOper(
-                                reinterpret_cast<char*>(zPubLoanedShmPtr) + PKG_LEN_PREFIX_SIZE,
-                                loanSize - PKG_LEN_PREFIX_SIZE);
-
-                            // write serialization type on loaned shm
-                            bufOper.SetString(serializationType, util::BufferLenType::kUInt8);
-
-                            // write req id on loaned shm
-                            bufOper.SetBuffer(reqIdBuf, sizeof(reqIdBuf));
-
-                            // write an zero on loaned shm
-                            bufOper.SetUint32(0);
-
-                            headerLen = 1 + serializationType.size() + REQ_ID_SIZE + STATUS_CODE_SIZE;
-
-                            // write msg on loaned shm: should start at the (FIXED_LEN + header_len)-th byte
-                            ibmw::util::ZenohBufferArrayAllocator zAllocator(
-                                bufOper.GetRemainingSize(), zPubLoanedShmPtr + headerLen + PKG_LEN_PREFIX_SIZE);
-
-                            if (bufferArrayCachePtr == nullptr) {
-                                try {
-                                    auto result = SerializeRspSupportedZenoh(
-                                        *serviceInvokeWrapperPtr, serializationType,
-                                        ibmw::util::BufferArrayAllocatorRef(zAllocator.NativeHandle()));
-                                    msgSize = result.second;
-                                    bufferArrayCachePtr = result.first;
-                                    if (bufferArrayCachePtr == nullptr) {
-                                        // in this case means no cache is set, then do nomal serialization(if size is
-                                        // small will throw exception)
-                                        isShmLoanSizeEnough = true;
-                                    } else {
-                                        if (msgSize > bufOper.GetRemainingSize()) {
-                                            // in this case means the msg has serialization cache but the size is too
-                                            // large, then expand suitable size
-                                            isShmLoanSizeEnough = false;
-                                            if (!shm_loan_sizes_.Need(
-                                                    nodePubTopic, uint64_t{PKG_LEN_PREFIX_SIZE} + headerLen + msgSize,
-                                                    poolSize)) {
-                                                isShmPoolSizeEnough = false;
-                                                break;
-                                            }
-                                        } else {
-                                            // in this case means the msg has serialization cache and the size is
-                                            // suitable, then use cachema
-                                            isShmLoanSizeEnough = true;
-                                        }
-                                    }
-                                } catch (const std::exception& e) {
-                                    if (!zAllocator.IsShmEnough()) {
-                                        // the shm is not enough, need to expand a double size (within the pool)
-                                        isShmLoanSizeEnough = false;
-                                        if (!shm_loan_sizes_.Grow(nodePubTopic, loanSize, poolSize)) {
-                                            isShmPoolSizeEnough = false;
-                                            break;
-                                        }
-                                    } else {
-                                        MW_ERROR(
-                                            "Msg serialization failed, serialization_type {}, pattern: {}, exception: "
-                                            "{}",
-                                            serializationType, pattern, e.what());
-                                        return;
-                                    }
-                                }
-                            } else {
-                                // the cache was loaned its size (Need above): it fits now
-                                isShmLoanSizeEnough = true;
-                            }
-                        } while (!isShmLoanSizeEnough);
-
-                        // too long for its length prefix: refused by the network path below
-                        if (isShmPoolSizeEnough && !FitsFrame(headerLen + msgSize)) [[unlikely]] {
-                            isShmPoolSizeEnough = false;
-                        }
-
-                        if (isShmPoolSizeEnough) {
-                            // if has cache, the copy it to shm to replace the serialization
-                            if (bufferArrayCachePtr != nullptr) {
-                                CopyBuffers(*bufferArrayCachePtr, zPubLoanedShmPtr + PKG_LEN_PREFIX_SIZE + headerLen);
-
-                                bufferArrayCachePtr = nullptr;
-                            }
-
-                            // write the frame length (header + msg) on loaned shm, like the non-shm path
-                            util::SetBufFromUint32(reinterpret_cast<char*>(zPubLoanedShmPtr), headerLen + msgSize);
-
-                            z_owned_bytes_t zPayload;
-                            loan.MoveTo(&zPayload);
-                            z_publisher_put(z_loan(zPubCtxPtr->z_pub), z_move(zPayload),
-                                            &zenoh_bus_ptr_->z_pub_options_);
-
-                            // collect shared memory whose reference counting is zero (defragment only when short)
-                            z_shm_provider_garbage_collect(z_loan(zenoh_bus_ptr_->shm_provider_));
-
-                            MW_TRACE("Zenoh Invoke req  with '{}'", pattern);
-                            return;
-                        }
-                        // the loan that did not fit (up to the whole pool) is collected now, not at the next shortage
-                        loan.Reset();
-                        z_shm_provider_garbage_collect(z_loan(zenoh_bus_ptr_->shm_provider_));
-                        MW_WARN_INTERVAL(5000, "Zenoh Extension shm pool is not enough, use net buffer instead.");
-                    }
-
-                    // shm disabled
-                    // serivice rsp serialize
-                    auto bufferArrayViewPtr = ibmw::runtime::core::service::TrySerializeRspWithCache(
-                        *serviceInvokeWrapperPtr, serializationType);
-                    if (!bufferArrayViewPtr) [[unlikely]] {
-                        ReturnRspWithStatusCode(pattern, serializationType, reqIdBuf,
-                                                IBMW_RPC_STATUS_SVR_SERIALIZATION_FAILED);
-
-                        return;
-                    }
-                    const auto* bufferArrayData = bufferArrayViewPtr->Data();
-                    const size_t bufferArrayLen = bufferArrayViewPtr->Size();
-                    size_t rspSize = bufferArrayViewPtr->BufferSize();
-
-                    size_t zDataSize = 1 + serializationType.size() + REQ_ID_SIZE + STATUS_CODE_SIZE + rspSize;
-                    if (!FitsFrame(zDataSize)) [[unlikely]] {
-                        MW_ERROR("Zenoh rpc answer of {} bytes is too long, pattern: {}", rspSize, pattern);
-                        ReturnRspWithStatusCode(pattern, serializationType, reqIdBuf,
-                                                IBMW_RPC_STATUS_SVR_SERIALIZATION_FAILED);
-                        return;
-                    }
-                    size_t pkgSize = zDataSize + PKG_LEN_PREFIX_SIZE;
-
-                    // get buf to store data
-                    std::vector<char> msgBufVec(pkgSize);
-                    util::BufferOperator bufOper(msgBufVec.data(), pkgSize);
-
-                    // full data_size
-                    bufOper.SetUint32(zDataSize);
-
-                    // full serialize type
-                    bufOper.SetString(serializationType, util::BufferLenType::kUInt8);
-
-                    // full req_id
-                    bufOper.SetBuffer(reqIdBuf, sizeof(reqIdBuf));
-
-                    // full an 0
-                    bufOper.SetUint32(0);
-
-                    // full rsp_size
-                    for (size_t ii = 0; ii < bufferArrayLen; ++ii) {
-                        bufOper.SetBuffer(static_cast<const char*>(bufferArrayData[ii].data), bufferArrayData[ii].len);
-                    }
-
-                    // server send rsp
-                    z_owned_bytes_t zPayload;
-                    z_bytes_from_buf(&zPayload, reinterpret_cast<uint8_t*>(msgBufVec.data()), pkgSize, nullptr,
-                                     nullptr);
-                    z_publisher_put(z_loan(zPubCtxPtr->z_pub), z_move(zPayload), &zenoh_bus_ptr_->z_pub_options_);
-                };
-                // call service
-                serviceFuncWrapper.service_func(serviceInvokeWrapperPtr);
-            } catch (const std::exception& e) {
-                MW_WARN("Handle zenoh rpc msg failed, exception info: {}", e.what());
-            }
+            HandleServiceRequest(serviceFuncWrapper, pattern, message);
         };
         shm_loan_sizes_.Set("rsp/" + pattern, shm_init_loan_size_);
         const std::string requestKey = "req/" + pattern;
@@ -538,6 +358,170 @@ bool ZenohRpcDriver::RegisterServiceFunc(const runtime::core::service::ServiceFu
     }
 }
 
+void ZenohRpcDriver::HandleServiceRequest(const runtime::core::service::ServiceFuncWrapper& serviceFuncWrapper,
+                                          const std::string& pattern, const z_loaned_sample_t* message)
+{
+    // The subscriber is live from registration on. Before Start other
+    // publishers are still being registered and the answer could not be
+    // looked up safely: the request is dropped, the client times out.
+    if (state_.load() != State::Start) [[unlikely]] {
+        return;
+    }
+    namespace util = ibmw::common::util;
+    try {
+        // create service invoke wrapper
+        auto serviceInvokeWrapperPtr = std::make_shared<runtime::core::service::ServiceMessageFrame>(
+            runtime::core::service::ServiceMessageFrame{.info = serviceFuncWrapper.info});
+        const auto& info = serviceInvokeWrapperPtr->info;
+
+        // create ctx
+        auto ctxPtr = std::make_shared<ibmw::rpc::Context>(ibmw_rpc_context_type_t::IBMW_RPC_SERVER_CONTEXT);
+        serviceInvokeWrapperPtr->ctx_ref = ctxPtr;
+
+        std::vector<char> serializedData = ReadSampleBytes(message);
+
+        // The length prefix comes from the peer: validate it against the bytes actually received.
+        auto frame = util::GetLengthPrefixedPayload(serializedData.data(), serializedData.size());
+        util::ConstBufferOperator bufOper(frame.data(), frame.size());
+
+        // deserialize type
+        std::string serializationType(bufOper.GetString(util::BufferLenType::kUInt8));
+        ctxPtr->SetMetaValue(IBMW_RPC_CONTEXT_KEY_SERIALIZATION_TYPE, serializationType);
+
+        // The answer key is the registered one: a request naming another
+        // function would get its answer onto that function's answer key.
+        if (bufOper.GetString(util::BufferLenType::kUInt8) != pattern) [[unlikely]] {
+            MW_WARN_INTERVAL(5000, "Drop zenoh rpc request for '{}': it names another answer key.", info.func_name);
+            return;
+        }
+        char reqIdBuf[REQ_ID_SIZE];
+        bufOper.GetBuffer(reqIdBuf, REQ_ID_SIZE);
+
+        ReadContextMeta(bufOper, *ctxPtr);
+        ctxPtr->SetFunctionName(info.func_name);
+        ctxPtr->SetMetaValue(IBMW_RPC_CONTEXT_KEY_DRIVER, Name());
+
+        std::shared_ptr<void> serviceReqPtr;
+        std::shared_ptr<void> serviceRspPtr;
+        CreateRequestAndResponse(bufOper, serializationType, *serviceInvokeWrapperPtr, serviceReqPtr, serviceRspPtr);
+
+        // set callback
+        serviceInvokeWrapperPtr->callback =
+            [this, replyGate = reply_gate_, serviceInvokeWrapperPtr, ctxPtr, serviceReqPtr, serviceRspPtr,
+             serializationType{std::move(serializationType)}, pattern, reqIdBuf](ibmw::rpc::Status status) {
+                const ReplyPass pass(*replyGate);
+                if (!pass.Open()) [[unlikely]] {
+                    return;
+                }
+                ReplyServiceResult(status, *serviceInvokeWrapperPtr, serializationType, pattern, reqIdBuf);
+            };
+        // call service
+        serviceFuncWrapper.service_func(serviceInvokeWrapperPtr);
+    } catch (const std::exception& e) {
+        MW_WARN("Handle zenoh rpc msg failed, exception info: {}", e.what());
+    }
+}
+
+void ZenohRpcDriver::ReplyServiceResult(ibmw::rpc::Status status,
+                                        runtime::core::service::ServiceMessageFrame& serviceFrame,
+                                        const std::string& serializationType, const std::string& pattern,
+                                        const char* reqIdBuf)
+{
+    namespace util = ibmw::common::util;
+    if (!status.OK()) [[unlikely]] {
+        ReturnRspWithStatusCode(pattern, serializationType, reqIdBuf, status.Code());
+        return;
+    }
+
+    std::string nodePubTopic = "rsp/" + pattern;
+
+    // find node's publisher with pattern
+    const auto& zenohPubCatalogPtr = zenoh_bus_ptr_->GetPublisherRegisterMap();
+    auto zNodePubIter = zenohPubCatalogPtr.find(nodePubTopic);
+    if (zNodePubIter == zenohPubCatalogPtr.end()) [[unlikely]] {
+        MW_ERROR("Can not find publisher with pattern: {}", pattern);
+        return;
+    }
+
+    auto zPubCtxPtr = zNodePubIter->second;
+
+    // shm enabled
+    if (zPubCtxPtr->shm_enabled) {
+        const auto shmResult = SendThroughShm(
+            *zenoh_bus_ptr_, shm_loan_sizes_, nodePubTopic, shm_init_loan_size_, zPubCtxPtr->z_pub,
+            [&serializationType, reqIdBuf](util::BufferOperator& bufOper) {
+                // serialization type, req id and a zero status code
+                bufOper.SetString(serializationType, util::BufferLenType::kUInt8);
+                bufOper.SetBuffer(reqIdBuf, REQ_ID_SIZE);
+                bufOper.SetUint32(0);
+                return 1 + serializationType.size() + REQ_ID_SIZE + STATUS_CODE_SIZE;
+            },
+            [&serviceFrame, &serializationType](ibmw::util::BufferArrayAllocatorRef allocator) {
+                return SerializeRspSupportedZenoh(serviceFrame, serializationType, allocator);
+            },
+            [&serializationType, &pattern](const std::exception& e) {
+                MW_ERROR("Msg serialization failed, serialization_type {}, pattern: {}, exception: {}",
+                         serializationType, pattern, e.what());
+            });
+        if (shmResult == ShmSendResult::kSent) {
+            MW_TRACE("Zenoh Invoke req  with '{}'", pattern);
+            return;
+        }
+        if (shmResult == ShmSendResult::kAbandoned) {
+            return;
+        }
+    }
+
+    // shm disabled
+    ReplyOverNetwork(zPubCtxPtr->z_pub, serviceFrame, serializationType, pattern, reqIdBuf);
+}
+
+void ZenohRpcDriver::ReplyOverNetwork(const z_owned_publisher_t& publisher,
+                                      runtime::core::service::ServiceMessageFrame& serviceFrame,
+                                      const std::string& serializationType, const std::string& pattern,
+                                      const char* reqIdBuf)
+{
+    namespace util = ibmw::common::util;
+    // serivice rsp serialize
+    auto bufferArrayViewPtr = ibmw::runtime::core::service::TrySerializeRspWithCache(serviceFrame, serializationType);
+    if (!bufferArrayViewPtr) [[unlikely]] {
+        ReturnRspWithStatusCode(pattern, serializationType, reqIdBuf, IBMW_RPC_STATUS_SVR_SERIALIZATION_FAILED);
+
+        return;
+    }
+    const auto* bufferArrayData = bufferArrayViewPtr->Data();
+    const size_t bufferArrayLen = bufferArrayViewPtr->Size();
+    size_t rspSize = bufferArrayViewPtr->BufferSize();
+
+    size_t zDataSize = 1 + serializationType.size() + REQ_ID_SIZE + STATUS_CODE_SIZE + rspSize;
+    if (!FitsFrame(zDataSize)) [[unlikely]] {
+        MW_ERROR("Zenoh rpc answer of {} bytes is too long, pattern: {}", rspSize, pattern);
+        ReturnRspWithStatusCode(pattern, serializationType, reqIdBuf, IBMW_RPC_STATUS_SVR_SERIALIZATION_FAILED);
+        return;
+    }
+    size_t pkgSize = zDataSize + PKG_LEN_PREFIX_SIZE;
+
+    // get buf to store data
+    std::vector<char> msgBufVec(pkgSize);
+    util::BufferOperator bufOper(msgBufVec.data(), pkgSize);
+
+    // full data_size, serialize type, req_id and an 0
+    bufOper.SetUint32(zDataSize);
+    bufOper.SetString(serializationType, util::BufferLenType::kUInt8);
+    bufOper.SetBuffer(reqIdBuf, REQ_ID_SIZE);
+    bufOper.SetUint32(0);
+
+    // full rsp_size
+    for (size_t ii = 0; ii < bufferArrayLen; ++ii) {
+        bufOper.SetBuffer(static_cast<const char*>(bufferArrayData[ii].data), bufferArrayData[ii].len);
+    }
+
+    // server send rsp
+    z_owned_bytes_t zPayload;
+    z_bytes_from_buf(&zPayload, reinterpret_cast<uint8_t*>(msgBufVec.data()), pkgSize, nullptr, nullptr);
+    z_publisher_put(z_loan(publisher), z_move(zPayload), &zenoh_bus_ptr_->z_pub_options_);
+}
+
 bool ZenohRpcDriver::RegisterClientFunc(const runtime::core::service::ClientFuncWrapper& clientFuncWrapper) noexcept
 {
     try {
@@ -550,96 +534,12 @@ bool ZenohRpcDriver::RegisterClientFunc(const runtime::core::service::ClientFunc
 
         const auto& info = clientFuncWrapper.info;
 
-        bool shmEnabled = false;
-        auto findOptionItr =
-            std::find_if(options_.clients_options.begin(), options_.clients_options.end(),
-                         [funcName = info.func_name](const Options::ClientOptions& clientOption) {
-                             try {
-                                 auto realFuncName = std::string(rpc::GetFuncNameWithoutPrefix(funcName));
-                                 return std::regex_match(funcName.begin(), funcName.end(),
-                                                         std::regex(clientOption.func_name, std::regex::ECMAScript)) ||
-                                        std::regex_match(realFuncName.begin(), realFuncName.end(),
-                                                         std::regex(clientOption.func_name, std::regex::ECMAScript));
-                             } catch (const std::exception& e) {
-                                 MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}",
-                                         clientOption.func_name, funcName, e.what());
-                                 return false;
-                             }
-                         });
-
-        if (findOptionItr != options_.clients_options.end()) {
-            shmEnabled = findOptionItr->shm_enabled;
-        }
+        const bool shmEnabled = FindShmEnabled(options_.clients_options, info.func_name);
 
         std::string pattern =
             std::string("ibmw_rpc/") + util::UrlEncode(rpc::GetFuncNameWithoutPrefix(info.func_name)) + key_suffix_;
         auto handle = [this, func = std::string(rpc::GetFuncNameWithoutPrefix(info.func_name))](
-                          const z_loaned_sample_t* message) {
-            std::shared_ptr<runtime::core::service::ServiceMessageFrame> clientCallWrapperPtr;
-            try {
-                // read data
-                const z_loaned_bytes_t* payload = z_sample_payload(message);
-                size_t serializedSize = z_bytes_len(payload);
-                z_bytes_reader_t reader = z_bytes_get_reader(payload);
-                std::vector<char> serializedData(serializedSize);
-
-                serializedData.resize(
-                    z_bytes_reader_read(&reader, reinterpret_cast<uint8_t*>(serializedData.data()), serializedSize));
-
-                // The length prefix comes from the peer: validate it against the bytes actually received.
-                auto frame = util::GetLengthPrefixedPayload(serializedData.data(), serializedData.size());
-                util::ConstBufferOperator bufOper(frame.data(), frame.size());
-
-                std::string serializationType(bufOper.GetString(util::BufferLenType::kUInt8));
-                uint32_t reqId = bufOper.GetUint32();
-                uint32_t code = bufOper.GetUint32();
-
-                // Only an answer on the key of the called function completes the call.
-                auto msgRecorder = client_tool_ptr_->GetRecordIf(reqId, [&func](const auto& record) {
-                    return rpc::GetFuncNameWithoutPrefix(record->info.func_name) == func;
-                });
-                if (!msgRecorder) [[unlikely]] {
-                    // can't find recorder, which means timeout
-                    MW_TRACE("Can not get req id {} from recorder.", reqId);
-                    return;
-                }
-
-                // find record
-                clientCallWrapperPtr = std::move(*msgRecorder);
-
-                if (code) [[unlikely]] {
-                    CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(code));
-                    return;
-                }
-
-                const auto& info = clientCallWrapperPtr->info;
-
-                // client rsp deserialize
-                auto remainingBuf = bufOper.GetRemainingBuffer();
-                ibmw_buffer_view_t bufferView{.data = remainingBuf.data(), .len = remainingBuf.size()};
-
-                ibmw_buffer_array_view_t bufferArrayView{.data = &bufferView, .len = 1};
-
-                bool deserializeRet = info.rsp_type_support_ref.Deserialize(serializationType, bufferArrayView,
-                                                                            clientCallWrapperPtr->rsp_ptr);
-
-                if (!deserializeRet) {
-                    // deserialize failed
-                    CallResultCallback(*clientCallWrapperPtr,
-                                       ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DESERIALIZATION_FAILED));
-                    return;
-                }
-
-                CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_OK));
-                return;
-            } catch (const std::exception& e) {
-                MW_WARN("Handle zenoh rpc msg failed, exception info: {}", e.what());
-            }
-
-            if (clientCallWrapperPtr) {
-                CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
-            }
-        };
+                          const z_loaned_sample_t* message) { HandleClientReply(func, message); };
 
         shm_loan_sizes_.Set("req/" + pattern, shm_init_loan_size_);
         if (!zenoh_bus_ptr_->RegisterRpcNode(pattern, std::move(handle), "client", shmEnabled)) {
@@ -651,6 +551,51 @@ bool ZenohRpcDriver::RegisterClientFunc(const runtime::core::service::ClientFunc
         return false;
     }
     return true;
+}
+
+void ZenohRpcDriver::HandleClientReply(const std::string& func, const z_loaned_sample_t* message)
+{
+    namespace util = ibmw::common::util;
+    std::shared_ptr<runtime::core::service::ServiceMessageFrame> clientCallWrapperPtr;
+    try {
+        // read data
+        std::vector<char> serializedData = ReadSampleBytes(message);
+
+        // The length prefix comes from the peer: validate it against the bytes actually received.
+        auto frame = util::GetLengthPrefixedPayload(serializedData.data(), serializedData.size());
+        util::ConstBufferOperator bufOper(frame.data(), frame.size());
+
+        std::string serializationType(bufOper.GetString(util::BufferLenType::kUInt8));
+        uint32_t reqId = bufOper.GetUint32();
+        uint32_t code = bufOper.GetUint32();
+
+        // Only an answer on the key of the called function completes the call.
+        auto msgRecorder = client_tool_ptr_->GetRecordIf(reqId, [&func](const auto& record) {
+            return rpc::GetFuncNameWithoutPrefix(record->info.func_name) == func;
+        });
+        if (!msgRecorder) [[unlikely]] {
+            // can't find recorder, which means timeout
+            MW_TRACE("Can not get req id {} from recorder.", reqId);
+            return;
+        }
+
+        // find record
+        clientCallWrapperPtr = std::move(*msgRecorder);
+
+        if (code) [[unlikely]] {
+            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(code));
+            return;
+        }
+
+        CompleteCall(*clientCallWrapperPtr, serializationType, bufOper.GetRemainingBuffer());
+        return;
+    } catch (const std::exception& e) {
+        MW_WARN("Handle zenoh rpc msg failed, exception info: {}", e.what());
+    }
+
+    if (clientCallWrapperPtr) {
+        CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
+    }
 }
 
 bool ZenohRpcDriver::IsClientReady(std::string_view, std::string_view function) const noexcept
@@ -671,6 +616,65 @@ bool ZenohRpcDriver::IsClientReady(std::string_view, std::string_view function) 
     } catch (...) {
         return false;
     }
+}
+
+bool ZenohRpcDriver::RecordCall(
+    const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& clientCallWrapperPtr, uint32_t& curReqId)
+{
+    auto timeout = clientCallWrapperPtr->ctx_ref.Timeout();
+    auto recordPtr = clientCallWrapperPtr;
+
+    // record this req with timeout
+    bool ret = client_tool_ptr_->Record(curReqId, timeout, std::move(recordPtr));
+    if (!ret) [[unlikely]] {
+        ret = client_tool_ptr_->RetryRecord(curReqId, timeout, clientCallWrapperPtr, [this] { return req_id_++; });
+    }
+
+    if (!ret) [[unlikely]] {
+        MW_ERROR("Failed to record msg.");
+        CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
+        return false;
+    }
+    return true;
+}
+
+// Rejects a call whose serialization type or context meta does not fit its uint8 field.
+bool ZenohRpcDriver::CallFieldsFit(runtime::core::service::ServiceMessageFrame& clientCall,
+                                   size_t serializationTypeSize, size_t metaKeyValsArrayLen)
+{
+    if (serializationTypeSize > MAX_UINT8_FIELD_VALUE) [[unlikely]] {
+        CallResultCallback(clientCall, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_UNKNOWN));
+        return false;
+    }
+    if (metaKeyValsArrayLen / META_STRINGS_PER_ENTRY > MAX_UINT8_FIELD_VALUE) [[unlikely]] {
+        MW_WARN("Too much context meta, require less than {}, but actually {}.", MAX_UINT8_FIELD_VALUE,
+                metaKeyValsArrayLen / META_STRINGS_PER_ENTRY);
+        CallResultCallback(clientCall, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
+        return false;
+    }
+    return true;
+}
+
+// Publishes the request from loaned shm, see SendThroughShm.
+ShmSendResult ZenohRpcDriver::CallFromShm(const z_owned_publisher_t& publisher, const std::string& nodePubTopic,
+                                          runtime::core::service::ServiceMessageFrame& clientCall,
+                                          const RequestHeader& header)
+{
+    namespace util = ibmw::common::util;
+    const auto& info = clientCall.info;
+    const std::string_view serializationType = header.serialization_type;
+    return SendThroughShm(
+        *zenoh_bus_ptr_, shm_loan_sizes_, nodePubTopic, shm_init_loan_size_, publisher,
+        [&header](util::BufferOperator& bufOper) { return WriteRequestHeader(bufOper, header); },
+        [&clientCall, serializationType](ibmw::util::BufferArrayAllocatorRef allocator) {
+            return SerializeReqSupportedZenoh(clientCall, serializationType, allocator);
+        },
+        [serializationType, &info](const std::exception& e) {
+            MW_ERROR(
+                "Msg serialization failed, serialization_type {}, pkg_path: {}, module_name: {}, "
+                "func_name: {}, exception: {}",
+                serializationType, info.pkg_path, info.module_name, info.func_name, e.what());
+        });
 }
 
 void ZenohRpcDriver::Call(
@@ -707,232 +711,89 @@ void ZenohRpcDriver::Call(
         // get serialization type
         auto serializationType = clientCallWrapperPtr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_SERIALIZATION_TYPE);
 
-        if (serializationType.size() > MAX_UINT8_FIELD_VALUE) [[unlikely]] {
-            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_UNKNOWN));
-            return;
-        }
-
         // get meta data
         auto [metaKeyValsArray, metaKeyValsArrayLen] = clientCallWrapperPtr->ctx_ref.GetMetaKeyValsArray();
-        if (metaKeyValsArrayLen / META_STRINGS_PER_ENTRY > MAX_UINT8_FIELD_VALUE) [[unlikely]] {
-            MW_WARN("Too much context meta, require less than {}, but actually {}.", MAX_UINT8_FIELD_VALUE,
-                    metaKeyValsArrayLen / META_STRINGS_PER_ENTRY);
-            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
+        if (!CallFieldsFit(*clientCallWrapperPtr, serializationType.size(), metaKeyValsArrayLen)) [[unlikely]] {
             return;
         }
 
-        size_t contextMetaKvSize = 1;
-        for (size_t ii = 0; ii < metaKeyValsArrayLen; ++ii) {
-            contextMetaKvSize += (UINT16_LEN_PREFIX_SIZE + metaKeyValsArray[ii].len);
-        }
+        const size_t contextMetaKvSize = ContextMetaSize(metaKeyValsArray, metaKeyValsArrayLen);
 
-        auto timeout = clientCallWrapperPtr->ctx_ref.Timeout();
-        auto recordPtr = clientCallWrapperPtr;
-
-        // record this req with timeout
-        bool ret = client_tool_ptr_->Record(curReqId, timeout, std::move(recordPtr));
-        if (!ret) [[unlikely]] {
-            ret = client_tool_ptr_->RetryRecord(curReqId, timeout, clientCallWrapperPtr, [this] { return req_id_++; });
-        }
-
-        if (!ret) [[unlikely]] {
-            MW_ERROR("Failed to record msg.");
-            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
+        if (!RecordCall(clientCallWrapperPtr, curReqId)) [[unlikely]] {
             return;
         }
 
+        const RequestHeader header{serializationType,   pattern,          curReqId, metaKeyValsArray,
+                                   metaKeyValsArrayLen, contextMetaKvSize};
         // shm enabled
         if (zPubCtxPtr->shm_enabled) {
-            unsigned char* zPubLoanedShmPtr = nullptr;
-            std::shared_ptr<ibmw::util::BufferArrayView> bufferArrayCachePtr = nullptr;
-
-            bool isShmLoanSizeEnough = true;
-            bool isShmPoolSizeEnough = true;
-
-            uint64_t msgSize = 0;
-            uint64_t headerLen = 0;
-            ShmLoan loan;
-            const uint64_t poolSize = zenoh_bus_ptr_->ShmPoolSize();
-
-            do {
-                // loan a new size shm (a loan that was too small is dropped)
-                const uint64_t loanSize = shm_loan_sizes_.Get(nodePubTopic, shm_init_loan_size_);
-                zPubLoanedShmPtr =
-                    loan.Alloc(z_loan(zenoh_bus_ptr_->shm_provider_), loanSize, zenoh_bus_ptr_->alignment_);
-
-                // if shm pool is not enough, use net buffer instead
-                if (zPubLoanedShmPtr == nullptr) {
-                    isShmPoolSizeEnough = false;
-                    break;
-                }
-
-                // write info pkg on loaned shm : the first FIXED_LEN bytes needs to write the length of pkg
-                util::BufferOperator bufOper(reinterpret_cast<char*>(zPubLoanedShmPtr) + PKG_LEN_PREFIX_SIZE,
-                                             loanSize - PKG_LEN_PREFIX_SIZE);
-
-                // write serialization type on loaned shm
-                bufOper.SetString(serializationType, util::BufferLenType::kUInt8);
-
-                // write pattern on loaned shm
-                bufOper.SetString(pattern, util::BufferLenType::kUInt8);
-
-                // write req id on loaned shm
-                bufOper.SetUint32(curReqId);
-
-                // write context meta on loaned shm
-                bufOper.SetUint8(static_cast<uint8_t>(metaKeyValsArrayLen / META_STRINGS_PER_ENTRY));
-                for (size_t ii = 0; ii < metaKeyValsArrayLen; ++ii) {
-                    bufOper.SetString(ibmw::util::ToStdStringView(metaKeyValsArray[ii]), util::BufferLenType::kUInt16);
-                }
-
-                headerLen = 1 + serializationType.size() + 1 + pattern.size() + REQ_ID_SIZE + contextMetaKvSize;
-
-                // write msg on loaned shm: should start at the (FIXED_LEN + header_len)-th byte
-                ibmw::util::ZenohBufferArrayAllocator zAllocator(bufOper.GetRemainingSize(),
-                                                                 zPubLoanedShmPtr + headerLen + PKG_LEN_PREFIX_SIZE);
-
-                if (bufferArrayCachePtr == nullptr) {
-                    try {
-                        auto result =
-                            SerializeReqSupportedZenoh(*clientCallWrapperPtr, serializationType,
-                                                       ibmw::util::BufferArrayAllocatorRef(zAllocator.NativeHandle()));
-                        msgSize = result.second;
-                        bufferArrayCachePtr = result.first;
-                        if (bufferArrayCachePtr == nullptr) {
-                            // in this case means no cache is set, then do nomal serialization(if size is small will
-                            // throw exception)
-                            isShmLoanSizeEnough = true;
-                        } else {
-                            if (msgSize > bufOper.GetRemainingSize()) {
-                                // in this case means the msg has serialization cache but the size is too large, then
-                                // expand suitable size
-                                isShmLoanSizeEnough = false;
-                                if (!shm_loan_sizes_.Need(
-                                        nodePubTopic, uint64_t{PKG_LEN_PREFIX_SIZE} + headerLen + msgSize, poolSize)) {
-                                    isShmPoolSizeEnough = false;
-                                    break;
-                                }
-                            } else {
-                                // in this case means the msg has serialization cache and the size is suitable, then use
-                                // cachema
-                                isShmLoanSizeEnough = true;
-                            }
-                        }
-                    } catch (const std::exception& e) {
-                        if (!zAllocator.IsShmEnough()) {
-                            // the shm is not enough, need to expand a double size (within the pool)
-                            isShmLoanSizeEnough = false;
-                            if (!shm_loan_sizes_.Grow(nodePubTopic, loanSize, poolSize)) {
-                                isShmPoolSizeEnough = false;
-                                break;
-                            }
-                        } else {
-                            MW_ERROR(
-                                "Msg serialization failed, serialization_type {}, pkg_path: {}, module_name: {}, "
-                                "func_name: {}, exception: {}",
-                                serializationType, info.pkg_path, info.module_name, info.func_name, e.what());
-                            return;
-                        }
-                    }
-                } else {
-                    // the cache was loaned its size (Need above): it fits now
-                    isShmLoanSizeEnough = true;
-                }
-            } while (!isShmLoanSizeEnough);
-
-            // too long for its length prefix: refused by the network path below
-            if (isShmPoolSizeEnough && !FitsFrame(headerLen + msgSize)) [[unlikely]] {
-                isShmPoolSizeEnough = false;
-            }
-
-            if (isShmPoolSizeEnough) {
-                // if has cache, the copy it to shm to replace the serialization
-                if (bufferArrayCachePtr != nullptr) {
-                    CopyBuffers(*bufferArrayCachePtr, zPubLoanedShmPtr + PKG_LEN_PREFIX_SIZE + headerLen);
-
-                    bufferArrayCachePtr = nullptr;
-                }
-
-                // write the frame length (header + msg) on loaned shm, like the non-shm path
-                util::SetBufFromUint32(reinterpret_cast<char*>(zPubLoanedShmPtr), headerLen + msgSize);
-
-                z_owned_bytes_t zPayload;
-                loan.MoveTo(&zPayload);
-                z_publisher_put(z_loan(zPubCtxPtr->z_pub), z_move(zPayload), &zenoh_bus_ptr_->z_pub_options_);
-
-                // collect shared memory whose reference counting is zero (defragment only when short)
-                z_shm_provider_garbage_collect(z_loan(zenoh_bus_ptr_->shm_provider_));
-
+            const auto shmResult = CallFromShm(zPubCtxPtr->z_pub, nodePubTopic, *clientCallWrapperPtr, header);
+            if (shmResult == ShmSendResult::kSent) {
                 MW_TRACE("Zenoh Invoke req  with '{}'", pattern);
                 return;
             }
-            // the loan that did not fit (up to the whole pool) is collected now, not at the next shortage
-            loan.Reset();
-            z_shm_provider_garbage_collect(z_loan(zenoh_bus_ptr_->shm_provider_));
-            MW_WARN_INTERVAL(5000, "Zenoh Extension shm pool is not enough, use net buffer instead.");
+            if (shmResult == ShmSendResult::kAbandoned) {
+                return;
+            }
         }
 
         // shm disabled
-        // client req serialize
-        auto bufferArrayViewPtr =
-            ibmw::runtime::core::service::TrySerializeReqWithCache(*clientCallWrapperPtr, serializationType);
-        if (!bufferArrayViewPtr) [[unlikely]] {
-            // serialize failed
-            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_SERIALIZATION_FAILED));
-            return;
-        }
-
-        const auto* bufferArrayData = bufferArrayViewPtr->Data();
-        const size_t bufferArrayLen = bufferArrayViewPtr->Size();
-        size_t reqSize = bufferArrayViewPtr->BufferSize();
-
-        // padding zenoh pkg (serialization_type + pattern +  req_id + context_meta + req)
-        size_t zDataSize =
-            1 + serializationType.size() + 1 + pattern.size() + REQ_ID_SIZE + contextMetaKvSize + reqSize;
-        if (!FitsFrame(zDataSize)) [[unlikely]] {
-            MW_ERROR("Zenoh rpc request of {} bytes is too long, func_name: {}", reqSize, info.func_name);
-            // Taking the record releases the cached request and races no timeout.
-            if (client_tool_ptr_->GetRecord(curReqId)) {
-                CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_SERIALIZATION_FAILED));
-            }
-            return;
-        }
-
-        size_t pkgSize = zDataSize + PKG_LEN_PREFIX_SIZE;
-        // create buffer for serialization
-        std::vector<char> msgBufVec(pkgSize);
-        util::BufferOperator bufOper(msgBufVec.data(), pkgSize);
-
-        // full data_size
-        bufOper.SetUint32(zDataSize);
-
-        // full serialization_type
-        bufOper.SetString(serializationType, util::BufferLenType::kUInt8);
-
-        // full pattern
-        bufOper.SetString(pattern, util::BufferLenType::kUInt8);
-
-        // full req id
-        bufOper.SetUint32(curReqId);
-
-        // full context meta
-        bufOper.SetUint8(static_cast<uint8_t>(metaKeyValsArrayLen / META_STRINGS_PER_ENTRY));
-        for (size_t ii = 0; ii < metaKeyValsArrayLen; ++ii) {
-            bufOper.SetString(ibmw::util::ToStdStringView(metaKeyValsArray[ii]), util::BufferLenType::kUInt16);
-        }
-
-        // full client req
-        for (size_t ii = 0; ii < bufferArrayLen; ++ii) {
-            bufOper.SetBuffer(static_cast<const char*>(bufferArrayData[ii].data), bufferArrayData[ii].len);
-        }
-
-        // send req
-        z_owned_bytes_t zPayload;
-        z_bytes_from_buf(&zPayload, reinterpret_cast<uint8_t*>(msgBufVec.data()), pkgSize, nullptr, nullptr);
-        z_publisher_put(z_loan(zPubCtxPtr->z_pub), z_move(zPayload), &zenoh_bus_ptr_->z_pub_options_);
+        CallOverNetwork(zPubCtxPtr->z_pub, clientCallWrapperPtr, header);
     } catch (const std::exception& e) {
         MW_ERROR("{}", e.what());
     }
+}
+
+void ZenohRpcDriver::CallOverNetwork(
+    const z_owned_publisher_t& publisher,
+    const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& clientCallWrapperPtr,
+    const RequestHeader& header)
+{
+    namespace util = ibmw::common::util;
+    const auto& info = clientCallWrapperPtr->info;
+    // client req serialize
+    auto bufferArrayViewPtr =
+        ibmw::runtime::core::service::TrySerializeReqWithCache(*clientCallWrapperPtr, header.serialization_type);
+    if (!bufferArrayViewPtr) [[unlikely]] {
+        // serialize failed
+        CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_SERIALIZATION_FAILED));
+        return;
+    }
+
+    const auto* bufferArrayData = bufferArrayViewPtr->Data();
+    const size_t bufferArrayLen = bufferArrayViewPtr->Size();
+    size_t reqSize = bufferArrayViewPtr->BufferSize();
+
+    // padding zenoh pkg (serialization_type + pattern +  req_id + context_meta + req)
+    size_t zDataSize =
+        1 + header.serialization_type.size() + 1 + header.pattern.size() + REQ_ID_SIZE + header.meta_size + reqSize;
+    if (!FitsFrame(zDataSize)) [[unlikely]] {
+        MW_ERROR("Zenoh rpc request of {} bytes is too long, func_name: {}", reqSize, info.func_name);
+        // Taking the record releases the cached request and races no timeout.
+        if (client_tool_ptr_->GetRecord(header.req_id)) {
+            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_SERIALIZATION_FAILED));
+        }
+        return;
+    }
+
+    size_t pkgSize = zDataSize + PKG_LEN_PREFIX_SIZE;
+    // create buffer for serialization
+    std::vector<char> msgBufVec(pkgSize);
+    util::BufferOperator bufOper(msgBufVec.data(), pkgSize);
+
+    // full data_size, then serialization_type, pattern, req id and context meta
+    bufOper.SetUint32(zDataSize);
+    WriteRequestHeader(bufOper, header);
+
+    // full client req
+    for (size_t ii = 0; ii < bufferArrayLen; ++ii) {
+        bufOper.SetBuffer(static_cast<const char*>(bufferArrayData[ii].data), bufferArrayData[ii].len);
+    }
+
+    // send req
+    z_owned_bytes_t zPayload;
+    z_bytes_from_buf(&zPayload, reinterpret_cast<uint8_t*>(msgBufVec.data()), pkgSize, nullptr, nullptr);
+    z_publisher_put(z_loan(publisher), z_move(zPayload), &zenoh_bus_ptr_->z_pub_options_);
 }
 
 void ZenohRpcDriver::RegisterGetExecutorFunc(

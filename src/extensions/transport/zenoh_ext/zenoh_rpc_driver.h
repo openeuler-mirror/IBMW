@@ -30,6 +30,7 @@
 #include "base/url_encode.h"
 #include "zenoh.h"
 #include "zenoh_ext/key_expr.h"
+#include "zenoh_ext/shm_publish.h"
 #include "zenoh_ext/util.h"
 #include "zenoh_ext/zenoh_buffer_array_allocator.h"
 #include "zenoh_ext/zenoh_bus.h"
@@ -75,6 +76,34 @@ public:
     void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& getExecutorFunc);
 
 private:
+    // What a request frame carries before the request itself.
+    struct RequestHeader {
+        std::string_view serialization_type;
+        std::string_view pattern;
+        uint32_t req_id;
+        const ibmw_string_view_t* meta;
+        size_t meta_len;
+        size_t meta_size; // bytes of the context meta, with its count
+    };
+
+    static size_t WriteRequestHeader(ibmw::common::util::BufferOperator& bufOper, const RequestHeader& header);
+    void HandleServiceRequest(const runtime::core::service::ServiceFuncWrapper& serviceFuncWrapper,
+                              const std::string& pattern, const z_loaned_sample_t* message);
+    void ReplyServiceResult(ibmw::rpc::Status status, runtime::core::service::ServiceMessageFrame& serviceFrame,
+                            const std::string& serializationType, const std::string& pattern, const char* reqIdBuf);
+    void ReplyOverNetwork(const z_owned_publisher_t& publisher,
+                          runtime::core::service::ServiceMessageFrame& serviceFrame,
+                          const std::string& serializationType, const std::string& pattern, const char* reqIdBuf);
+    void HandleClientReply(const std::string& func, const z_loaned_sample_t* message);
+    bool RecordCall(const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& clientCallWrapperPtr,
+                    uint32_t& curReqId);
+    static bool CallFieldsFit(runtime::core::service::ServiceMessageFrame& clientCall, size_t serializationTypeSize,
+                              size_t metaKeyValsArrayLen);
+    ShmSendResult CallFromShm(const z_owned_publisher_t& publisher, const std::string& nodePubTopic,
+                              runtime::core::service::ServiceMessageFrame& clientCall, const RequestHeader& header);
+    void CallOverNetwork(const z_owned_publisher_t& publisher,
+                         const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& clientCallWrapperPtr,
+                         const RequestHeader& header);
     void ReturnRspWithStatusCode(const std::string& pattern, std::string_view serializationType, const char* reqIdBuf,
                                  uint32_t code);
 

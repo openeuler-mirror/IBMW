@@ -401,6 +401,20 @@ TEST(ZenohSerializedCaptureTest, RejectsTruncationAndExcludesSharedMemoryPadding
     EXPECT_ANY_THROW(DecodeZenohPayload(Envelope("", "{}")));
 }
 
+// How long a native subscriber is given to receive a first sample, and how often one is sent meanwhile.
+constexpr auto FIRST_SAMPLE_TIMEOUT = 4s;
+constexpr auto RESEND_INTERVAL = 30ms;
+
+// Sends `bytes` on `key` until `ready` is set or the timeout passes; tells whether it was set.
+bool SendUntilReady(Business& sender, const std::string& key, std::string& bytes, const std::future<void>& ready)
+{
+    const auto deadline = Clock::now() + FIRST_SAMPLE_TIMEOUT;
+    while (ready.wait_for(RESEND_INTERVAL) != std::future_status::ready && Clock::now() < deadline) {
+        sender.bus->Send(key, bytes.data(), bytes.size());
+    }
+    return ready.wait_for(0ms) == std::future_status::ready;
+}
+
 TEST_F(ZenohDiscoveryTest, NativeCaptureAttachesAfterStartAndDrainsCallbackBeforeDetach)
 {
     Business sender(server_, "robot");
@@ -435,11 +449,7 @@ TEST_F(ZenohDiscoveryTest, NativeCaptureAttachesAfterStartAndDrainsCallbackBefor
         });
     ASSERT_TRUE(handle);
     auto bytes = Envelope("json", R"({"sequence":1})");
-    const auto deadline = Clock::now() + 4s;
-    while (ready.wait_for(30ms) != std::future_status::ready && Clock::now() < deadline) {
-        sender.bus->Send(options.wire_topic_name, bytes.data(), bytes.size());
-    }
-    if (ready.wait_for(0ms) != std::future_status::ready) {
+    if (!SendUntilReady(sender, options.wire_topic_name, bytes, ready)) {
         release.set_value();
         FAIL() << "Native subscriber received no samples";
     }

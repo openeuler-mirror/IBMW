@@ -30,6 +30,8 @@ using zenoh_detail::Owned;
 constexpr size_t REPLY_CHANNEL_CAPACITY = 64;
 // Per-query timeout, equal to the 200ms collect period.
 constexpr uint64_t QUERY_TIMEOUT_MS = 200;
+// Wait before polling an empty reply channel again.
+constexpr auto REPLY_POLL_INTERVAL = 10ms;
 
 class Provider final : public DiscoveryProvider {
 public:
@@ -116,6 +118,27 @@ private:
         }
     }
 
+    // Accepts the replies of one query until `next` or a stop request.
+    void DrainReplies(const std::stop_token& stop, Owned<z_owned_fifo_handler_reply_t>& replies,
+                      std::chrono::steady_clock::time_point next)
+    {
+        while (!stop.stop_requested() && std::chrono::steady_clock::now() < next) {
+            Owned<z_owned_reply_t> reply;
+            const auto code = z_fifo_handler_reply_try_recv(z_loan(replies.value), &reply.value);
+            if (code == Z_OK) {
+                try {
+                    Accept(z_loan(reply.value));
+                } catch (const std::exception& error) {
+                    SetError(error.what());
+                }
+            } else if (code == Z_CHANNEL_NODATA || code == Z_CHANNEL_DISCONNECTED) {
+                std::this_thread::sleep_for(REPLY_POLL_INTERVAL);
+            } else {
+                Check(code, "Receive Zenoh discovery reply");
+            }
+        }
+    }
+
     void Collect(std::stop_token stop) noexcept
     {
         try {
@@ -133,21 +156,7 @@ private:
                 options.timeout_ms = QUERY_TIMEOUT_MS;
                 Check(z_get(z_loan(session_.value), z_loan(key), "", z_move(callback.value), &options),
                       "Query Zenoh discovery metadata");
-                while (!stop.stop_requested() && std::chrono::steady_clock::now() < next) {
-                    Owned<z_owned_reply_t> reply;
-                    const auto code = z_fifo_handler_reply_try_recv(z_loan(replies.value), &reply.value);
-                    if (code == Z_OK) {
-                        try {
-                            Accept(z_loan(reply.value));
-                        } catch (const std::exception& error) {
-                            SetError(error.what());
-                        }
-                    } else if (code == Z_CHANNEL_NODATA || code == Z_CHANNEL_DISCONNECTED) {
-                        std::this_thread::sleep_for(10ms);
-                    } else {
-                        Check(code, "Receive Zenoh discovery reply");
-                    }
-                }
+                DrainReplies(stop, replies, next);
                 // Repeat to allow a newly opened session's routes to converge. FIFO
                 // closures run inside zenoh-c; none retain a pointer to the plugin.
             }
