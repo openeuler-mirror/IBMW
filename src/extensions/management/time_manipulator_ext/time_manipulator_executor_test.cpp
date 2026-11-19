@@ -248,6 +248,32 @@ TEST_F(TimeManipulatorExecutorTest, TasksOnEveryLevelRunAtTheirTick)
     }
 }
 
+// Records whether tasks dispatched by DispatchTargets() run at their tick.
+struct TickCheck {
+    std::mutex mutex;
+    std::condition_variable cv;
+    int done = 0;
+    std::vector<std::chrono::nanoseconds> wrong; // lateness of tasks not run at their tick
+};
+
+// Runs on the timer thread, where time stands still: dispatches one task per
+// millisecond from now on.
+void DispatchTargets(TimeManipulatorExecutor& executor, TickCheck& check, int targets)
+{
+    const auto now = executor.Now();
+    for (int k = 0; k < targets; ++k) {
+        const auto target = now + std::chrono::milliseconds(k);
+        executor.DispatchAt(target, [&executor, &check, target] {
+            std::lock_guard lock(check.mutex);
+            if (executor.Now() - target != 1ms) {
+                check.wrong.push_back(executor.Now() - target);
+            }
+            ++check.done;
+            check.cv.notify_all();
+        });
+    }
+}
+
 // Tasks dispatched from tasks running at every tick, so that DispatchAt()
 // also runs right before the higher levels and the far map are pulled down
 // (the levels below about to wrap): every target must run at its own tick.
@@ -263,37 +289,23 @@ TEST(TimeManipulatorExecutorPlacement, TasksDispatchedAtAnyTickRunAtTheirTick)
 
         constexpr int kDispatchers = 30;
         constexpr int kTargets = 30;
-        std::mutex mutex;
-        std::condition_variable cv;
-        int done = 0;
-        std::vector<std::chrono::nanoseconds> wrong; // lateness of tasks not run at their tick
+        TickCheck check;
         const auto base = executor.Now();
         for (int d = 0; d < kDispatchers; ++d) {
-            executor.DispatchAt(base + std::chrono::milliseconds(d), [&executor, &mutex, &wrong, &done, &cv] {
-                const auto now = executor.Now(); // runs on the timer thread: time stands still
-                for (int k = 0; k < kTargets; ++k) {
-                    const auto target = now + std::chrono::milliseconds(k);
-                    executor.DispatchAt(target, [&mutex, &executor, &wrong, &done, &cv, target] {
-                        std::lock_guard lock(mutex);
-                        if (executor.Now() - target != 1ms) {
-                            wrong.push_back(executor.Now() - target);
-                        }
-                        ++done;
-                        cv.notify_all();
-                    });
-                }
-            });
+            executor.DispatchAt(base + std::chrono::milliseconds(d),
+                                [&executor, &check] { DispatchTargets(executor, check, kTargets); });
         }
         executor.SetTimeRatio(1.0);
 
-        std::unique_lock lock(mutex);
-        const bool allRan = cv.wait_for(lock, 10s, [&done] { return done == kDispatchers * kTargets; });
+        std::unique_lock lock(check.mutex);
+        const bool allRan = check.cv.wait_for(lock, 10s, [&check] { return check.done == kDispatchers * kTargets; });
         lock.unlock();
         executor.Shutdown(); // no task may touch the locals after this iteration
-        ASSERT_TRUE(allRan) << wheel << ": only " << done << " of " << kDispatchers * kTargets << " tasks ran";
-        EXPECT_TRUE(wrong.empty()) << wheel << ": " << wrong.size() << " tasks ran at the wrong tick, e.g. "
-                                   << std::chrono::duration_cast<std::chrono::microseconds>(wrong.front()).count()
-                                   << " us after the target";
+        ASSERT_TRUE(allRan) << wheel << ": only " << check.done << " of " << kDispatchers * kTargets << " tasks ran";
+        EXPECT_TRUE(check.wrong.empty())
+            << wheel << ": " << check.wrong.size() << " tasks ran at the wrong tick, e.g. "
+            << std::chrono::duration_cast<std::chrono::microseconds>(check.wrong.front()).count()
+            << " us after the target";
     }
 }
 

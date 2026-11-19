@@ -117,48 +117,7 @@ void TimeManipulatorExecutor::Initialize(std::string_view name, YAML::Node optio
         MW_REQUIRE(sz >= 2, "Time manipulator executor '{}': every wheel_size entry must be at least 2.", name_);
     }
 
-    uint64_t curScale = 1;
-    for (size_t ii = 0; ii < options_.wheel_size.size(); ++ii) {
-        uint64_t startPos = (ii == 0) ? 0 : 1;
-        const uint64_t unit = curScale;
-        timing_wheel_vec_.emplace_back(
-            TimingWheelTool{.current_pos = startPos,
-                            .scale = (curScale *= options_.wheel_size[ii]),
-                            .unit = unit,
-                            // Slot 0 counts as pulled: the next wheel_size slots are free.
-                            .limit = (options_.wheel_size[ii] + 1) * unit,
-                            .wheel = std::vector<TaskList>(options_.wheel_size[ii]),
-                            .borrow_func = [ii, this]() {
-                                TaskList taskList;
-                                if (ii < options_.wheel_size.size() - 1) {
-                                    // A slot of the level above is pulled down here, before it
-                                    // starts (when every level below wraps): one more slot of it is
-                                    // free from now on.
-                                    auto& upper = timing_wheel_vec_[ii + 1];
-                                    upper.limit += upper.unit;
-                                    taskList = upper.Tick();
-                                } else {
-                                    auto itr = timing_task_map_.find(timing_task_map_pos_);
-                                    ++timing_task_map_pos_;
-                                    if (itr != timing_task_map_.end()) {
-                                        taskList = std::move(itr->second);
-                                        timing_task_map_.erase(itr);
-                                    }
-                                }
-
-                                // Slot of a task within this level: its tick in units of the
-                                // level below, as in DispatchAt().
-                                auto& level = timing_wheel_vec_[ii];
-                                while (!taskList.empty()) {
-                                    auto itr = taskList.begin();
-                                    auto& curList = level.wheel[(itr->tick_count / level.unit) % level.wheel.size()];
-                                    curList.splice(curList.end(), taskList, itr);
-                                }
-                            }});
-    }
-
-    timing_task_map_pos_ = 1;
-    timing_task_map_unit_ = curScale;
+    BuildTimingWheels();
 
     optionsNode = options_;
 }
@@ -335,6 +294,129 @@ double TimeManipulatorExecutor::GetTimeRatio() const
     return 1.0 / real_ratio_;
 }
 
+void TimeManipulatorExecutor::BuildTimingWheels()
+{
+    uint64_t curScale = 1;
+    for (size_t ii = 0; ii < options_.wheel_size.size(); ++ii) {
+        uint64_t startPos = (ii == 0) ? 0 : 1;
+        const uint64_t unit = curScale;
+        timing_wheel_vec_.emplace_back(TimingWheelTool{.current_pos = startPos,
+                                                       .scale = (curScale *= options_.wheel_size[ii]),
+                                                       .unit = unit,
+                                                       // Slot 0 counts as pulled: the next wheel_size slots are free.
+                                                       .limit = (options_.wheel_size[ii] + 1) * unit,
+                                                       .wheel = std::vector<TaskList>(options_.wheel_size[ii]),
+                                                       .borrow_func = [ii, this]() { BorrowIntoLevel(ii); }});
+    }
+
+    timing_task_map_pos_ = 1;
+    timing_task_map_unit_ = curScale;
+}
+
+void TimeManipulatorExecutor::BorrowIntoLevel(size_t ii)
+{
+    TaskList taskList;
+    if (ii < options_.wheel_size.size() - 1) {
+        // A slot of the level above is pulled down here, before it
+        // starts (when every level below wraps): one more slot of it is
+        // free from now on.
+        auto& upper = timing_wheel_vec_[ii + 1];
+        upper.limit += upper.unit;
+        taskList = upper.Tick();
+    } else {
+        auto itr = timing_task_map_.find(timing_task_map_pos_);
+        ++timing_task_map_pos_;
+        if (itr != timing_task_map_.end()) {
+            taskList = std::move(itr->second);
+            timing_task_map_.erase(itr);
+        }
+    }
+
+    // Slot of a task within this level: its tick in units of the
+    // level below, as in DispatchAt().
+    auto& level = timing_wheel_vec_[ii];
+    while (!taskList.empty()) {
+        auto itr = taskList.begin();
+        auto& curList = level.wheel[(itr->tick_count / level.unit) % level.wheel.size()];
+        curList.splice(curList.end(), taskList, itr);
+    }
+}
+
+void TimeManipulatorExecutor::WaitForRatio()
+{
+    std::shared_lock<std::shared_mutex> lck(ratio_mutex_);
+    pause_cv_.wait(lck, [this] {
+        return state_.load() == State::kShutdown || real_ratio_ != std::numeric_limits<uint32_t>::max();
+    });
+}
+
+void TimeManipulatorExecutor::SleepTick(std::chrono::nanoseconds realDt,
+                                        std::chrono::system_clock::time_point& lastLoopSysTp,
+                                        std::chrono::steady_clock::time_point& lastLoopStdTp)
+{
+    do {
+        // Maximum sleep time
+        static constexpr auto kMaxSleepDt = std::chrono::seconds(1);
+
+        auto sleepTime = (realDt > kMaxSleepDt) ? kMaxSleepDt : realDt;
+        realDt -= sleepTime;
+
+        // A small optimization to prevent real_dt from being too small
+        if (realDt.count() && options_.dt < kMaxSleepDt && realDt <= options_.dt) {
+            sleepTime += realDt;
+            realDt = std::chrono::nanoseconds(0);
+        }
+
+        // A long sleep ends at once on shutdown; a tick at the default dt stays
+        // a plain sleep. Only shutdown ends it: a new ratio applies from the next tick.
+        const auto sleepUntil = [this, &sleepTime](const auto& timePoint) {
+            static constexpr auto kMinWakeableSleepDt = std::chrono::milliseconds(500);
+            if (sleepTime < kMinWakeableSleepDt) {
+                std::this_thread::sleep_until(timePoint);
+                return;
+            }
+            std::shared_lock<std::shared_mutex> lck(ratio_mutex_);
+            pause_cv_.wait_until(lck, timePoint, [this] { return state_.load() == State::kShutdown; });
+        };
+
+        if (!options_.use_system_clock) {
+            sleepUntil(lastLoopStdTp +=
+                       std::chrono::duration_cast<std::chrono::steady_clock::time_point::duration>(sleepTime));
+        } else {
+            sleepUntil(lastLoopSysTp +=
+                       std::chrono::duration_cast<std::chrono::system_clock::time_point::duration>(sleepTime));
+        }
+    } while (state_.load() != State::kShutdown && realDt.count());
+}
+
+void TimeManipulatorExecutor::RunTicks(uint64_t diffTickCount)
+{
+    tick_mutex_.lock();
+
+    do {
+        // Take out the task
+        TaskList taskList = timing_wheel_vec_[0].Tick();
+
+        // Update time point before the lock is released, as the core
+        // TimerExecutor does: a DispatchAt() from a running task must not see
+        // the tick whose slot was just taken out.
+        ++current_tick_count_;
+
+        // Perform tasks
+        if (!taskList.empty()) {
+            tick_mutex_.unlock();
+
+            for (auto& itr : taskList) {
+                bind_executor_ref_.Dispatch(std::move(itr.task));
+            }
+
+            tick_mutex_.lock();
+        }
+    } while (--diffTickCount);
+
+    tick_mutex_.unlock();
+}
+
 void TimeManipulatorExecutor::TimerLoop(std::chrono::system_clock::time_point startSysTp,
                                         std::chrono::steady_clock::time_point startStdTp)
 {
@@ -367,52 +449,14 @@ void TimeManipulatorExecutor::TimerLoop(std::chrono::system_clock::time_point st
             // sleep a tick
             if (realRatio == std::numeric_limits<uint32_t>::max()) {
                 // Paused until a new ratio or shutdown; the next tick counts from then.
-                {
-                    std::shared_lock<std::shared_mutex> lck(ratio_mutex_);
-                    pause_cv_.wait(lck, [this] {
-                        return state_.load() == State::kShutdown || real_ratio_ != std::numeric_limits<uint32_t>::max();
-                    });
-                }
+                WaitForRatio();
                 lastLoopSysTp = std::chrono::system_clock::now();
                 lastLoopStdTp = std::chrono::steady_clock::now();
 
                 continue;
             }
 
-            auto realDt = ratioDirection ? options_.dt : (options_.dt * realRatio);
-            do {
-                // Maximum sleep time
-                static constexpr auto kMaxSleepDt = std::chrono::seconds(1);
-
-                auto sleepTime = (realDt > kMaxSleepDt) ? kMaxSleepDt : realDt;
-                realDt -= sleepTime;
-
-                // A small optimization to prevent real_dt from being too small
-                if (realDt.count() && options_.dt < kMaxSleepDt && realDt <= options_.dt) {
-                    sleepTime += realDt;
-                    realDt = std::chrono::nanoseconds(0);
-                }
-
-                // A long sleep ends at once on shutdown; a tick at the default dt stays
-                // a plain sleep. Only shutdown ends it: a new ratio applies from the next tick.
-                const auto sleepUntil = [this, &sleepTime](const auto& timePoint) {
-                    static constexpr auto kMinWakeableSleepDt = std::chrono::milliseconds(500);
-                    if (sleepTime < kMinWakeableSleepDt) {
-                        std::this_thread::sleep_until(timePoint);
-                        return;
-                    }
-                    std::shared_lock<std::shared_mutex> lck(ratio_mutex_);
-                    pause_cv_.wait_until(lck, timePoint, [this] { return state_.load() == State::kShutdown; });
-                };
-
-                if (!options_.use_system_clock) {
-                    sleepUntil(lastLoopStdTp +=
-                               std::chrono::duration_cast<std::chrono::steady_clock::time_point::duration>(sleepTime));
-                } else {
-                    sleepUntil(lastLoopSysTp +=
-                               std::chrono::duration_cast<std::chrono::system_clock::time_point::duration>(sleepTime));
-                }
-            } while (state_.load() != State::kShutdown && realDt.count());
+            SleepTick(ratioDirection ? options_.dt : (options_.dt * realRatio), lastLoopSysTp, lastLoopStdTp);
 
             // The sleep may have ended early: this tick's tasks are not due.
             if (state_.load() == State::kShutdown) {
@@ -422,32 +466,7 @@ void TimeManipulatorExecutor::TimerLoop(std::chrono::system_clock::time_point st
             // Advance the time wheel
 
             // Number of ticks to go
-            uint64_t diffTickCount = ratioDirection ? realRatio : 1;
-
-            tick_mutex_.lock();
-
-            do {
-                // Take out the task
-                TaskList taskList = timing_wheel_vec_[0].Tick();
-
-                // Update time point before the lock is released, as the core
-                // TimerExecutor does: a DispatchAt() from a running task must not see
-                // the tick whose slot was just taken out.
-                ++current_tick_count_;
-
-                // Perform tasks
-                if (!taskList.empty()) {
-                    tick_mutex_.unlock();
-
-                    for (auto& itr : taskList) {
-                        bind_executor_ref_.Dispatch(std::move(itr.task));
-                    }
-
-                    tick_mutex_.lock();
-                }
-            } while (--diffTickCount);
-
-            tick_mutex_.unlock();
+            RunTicks(ratioDirection ? realRatio : 1);
         } catch (const std::exception& e) {
             MW_FATAL("Time manipulator executor '{}' run loop get exception, {}", Name(), e.what());
         }

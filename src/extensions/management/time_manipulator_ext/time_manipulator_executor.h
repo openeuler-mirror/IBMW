@@ -86,6 +86,12 @@ public:
 
 private:
     void TimerLoop(std::chrono::system_clock::time_point startSysTp, std::chrono::steady_clock::time_point startStdTp);
+    void BuildTimingWheels();
+    void BorrowIntoLevel(size_t ii);
+    void WaitForRatio();
+    void SleepTick(std::chrono::nanoseconds realDt, std::chrono::system_clock::time_point& lastLoopSysTp,
+                   std::chrono::steady_clock::time_point& lastLoopStdTp);
+    void RunTicks(uint64_t diffTickCount);
 
     struct TaskWithTimestamp {
         uint64_t tick_count; // Tick count since start_time
