@@ -158,6 +158,12 @@ public:
                                       const std::unordered_map<std::string_view, std::string_view>& kv) noexcept;
 
 private:
+    bool LoanCtxMetaSample(const runtime::core::transport::TransportInfo& info, size_t requestedSize,
+                           const ibmw::transport::Context& ctx,
+                           runtime::core::transport::LoanedSampleHandle& outHandle) noexcept;
+    bool LoanPodSample(const runtime::core::transport::TransportInfo& info, size_t requestedSize,
+                       runtime::core::transport::LoanedSampleHandle& outHandle) noexcept;
+
     using RawCtxLoanDispatch = bool (*)(IceoryxTransportDriver*, IoxPublisher*,
                                         const runtime::core::transport::TransportInfo&, size_t,
                                         const ibmw::transport::Context&, runtime::core::transport::LoanedSampleHandle&);

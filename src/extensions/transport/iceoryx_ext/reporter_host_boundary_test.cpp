@@ -176,6 +176,46 @@ TEST_F(ReporterHostBoundary, RetiredSlotsRemainSafeAndGenerationIsolated)
     std::filesystem::remove_all(dir);
 }
 
+// Number of times needle occurs in text.
+size_t CountOccurrences(const std::string& text, std::string_view needle)
+{
+    size_t count = 0;
+    for (size_t pos = 0; (pos = text.find(needle, pos)) != std::string::npos; ++count, ++pos) {
+    }
+    return count;
+}
+
+void ExpectRetainedMetric(const std::string& snapshot, std::string_view metric, uint64_t value)
+{
+    const auto record = std::string("\"metric\":\"") + std::string(metric) +
+                        "\",\"topic\":\"retained/topic\",\"type\":"
+                        "\"RetainedType\",\"driver\":\"iceoryx\",\"value\":" +
+                        std::to_string(value);
+    EXPECT_NE(snapshot.find(record), std::string::npos) << metric;
+}
+
+constexpr size_t kLargeBatchSize = 9;
+
+// Valid descriptors of kind, with metrics m0, m1, ...
+std::vector<ibmw_reporter_slot_descriptor_v1> MakeBatchDescriptors(size_t count, const char* kind)
+{
+    static constexpr std::array<const char*, kLargeBatchSize> metrics{"m0", "m1", "m2", "m3", "m4",
+                                                                      "m5", "m6", "m7", "m8"};
+    std::vector<ibmw_reporter_slot_descriptor_v1> descriptors(count);
+    for (size_t i = 0; i < count; ++i) {
+        descriptors[i].abi_version = IBMW_REPORTER_ABI_VERSION_V1;
+        descriptors[i].struct_size = sizeof(descriptors[i]);
+        descriptors[i].kind = {kind, std::strlen(kind)};
+        descriptors[i].metric = {metrics[i], 2};
+    }
+    return descriptors;
+}
+
+size_t CountKind(ibmw::runtime::core::observability::Controller& controller, std::string_view kind)
+{
+    return CountOccurrences(controller.registry().ReporterSnapshotJsonl(), "\"kind\":\"" + std::string(kind) + "\"");
+}
+
 TEST_F(ReporterHostBoundary, RetainedReceiveSnapshotsAllMetricsAndCallbackConservation)
 {
     ASSERT_EQ(setenv("IBMW_CORE_METRICS", "counters", 1), 0);
@@ -211,18 +251,10 @@ TEST_F(ReporterHostBoundary, RetainedReceiveSnapshotsAllMetricsAndCallbackConser
 
     const auto snapshot = controller.registry().ReporterSnapshotJsonl();
     const auto expectMetric = [&snapshot](std::string_view metric, uint64_t value) {
-        const auto record = std::string("\"metric\":\"") + std::string(metric) +
-                            "\",\"topic\":\"retained/topic\",\"type\":"
-                            "\"RetainedType\",\"driver\":\"iceoryx\",\"value\":" +
-                            std::to_string(value);
-        EXPECT_NE(snapshot.find(record), std::string::npos) << metric;
+        ExpectRetainedMetric(snapshot, metric, value);
     };
 
-    size_t retainedRecords = 0;
-    for (size_t pos = 0; (pos = snapshot.find("\"kind\":\"retained_iceoryx_receive\"", pos)) != std::string::npos;
-         ++retainedRecords, ++pos) {
-    }
-    EXPECT_EQ(retainedRecords, 9u);
+    EXPECT_EQ(CountOccurrences(snapshot, "\"kind\":\"retained_iceoryx_receive\""), 9u);
     expectMetric("receive_delivered", delivered);
     expectMetric("callback_entered", kEntered);
     expectMetric("callback_completed", kCompleted);
@@ -249,27 +281,9 @@ TEST_F(ReporterHostBoundary, BatchVisibilityRollbackAndIndependence)
     ASSERT_EQ(batch->owner, v1->owner);
 
     constexpr size_t smallBatchSize = 6;
-    constexpr size_t largeBatchSize = 9;
-    static constexpr std::array<const char*, largeBatchSize> metrics{"m0", "m1", "m2", "m3", "m4",
-                                                                     "m5", "m6", "m7", "m8"};
-    const auto makeDescriptors = [](size_t count, const char* kind) {
-        std::vector<ibmw_reporter_slot_descriptor_v1> descriptors(count);
-        for (size_t i = 0; i < count; ++i) {
-            descriptors[i].abi_version = IBMW_REPORTER_ABI_VERSION_V1;
-            descriptors[i].struct_size = sizeof(descriptors[i]);
-            descriptors[i].kind = {kind, std::strlen(kind)};
-            descriptors[i].metric = {metrics[i], 2};
-        }
-        return descriptors;
-    };
-    const auto countKind = [&controller](std::string_view kind) {
-        const auto snapshot = controller.registry().ReporterSnapshotJsonl();
-        const std::string needle = "\"kind\":\"" + std::string(kind) + "\"";
-        size_t count = 0;
-        for (size_t pos = 0; (pos = snapshot.find(needle, pos)) != std::string::npos; ++count, ++pos) {
-        }
-        return count;
-    };
+    constexpr size_t largeBatchSize = kLargeBatchSize;
+    const auto makeDescriptors = MakeBatchDescriptors;
+    const auto countKind = [&controller](std::string_view kind) { return CountKind(controller, kind); };
 
     auto six = makeDescriptors(smallBatchSize, "batch_six");
     std::array<ibmw_reporter_slot_v1*, smallBatchSize> sixSlots{};

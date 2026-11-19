@@ -525,6 +525,22 @@ public:
     void RollbackPublisher(std::string_view url, const IoxPublisher* expected) noexcept;
 
 private:
+    using ShutdownSubscriptions = std::vector<std::pair<std::string, std::shared_ptr<IoxSubscriptionState>>>;
+    using ShutdownPublishers = std::vector<std::pair<std::string, IoxPublisher*>>;
+
+    bool BeginShutdownPreparation(const std::shared_ptr<IoxBusControl>& control,
+                                  std::chrono::steady_clock::time_point shutdownDeadline);
+    // Requires mutex_.
+    void CollectShutdownTargetsLocked(IoxBusControl& control, ShutdownSubscriptions& states,
+                                      ShutdownPublishers& publishers);
+    static bool WaitForShutdownTargets(IoxBusControl& control, const ShutdownSubscriptions& states,
+                                       const ShutdownPublishers& publishers,
+                                       std::chrono::steady_clock::time_point shutdownDeadline);
+    std::shared_ptr<iox::popo::Listener> BeginSubscriberRegistration(std::string_view url,
+                                                                     IoxSubscriberRegistrationOptions& options,
+                                                                     std::shared_ptr<IoxBusControl>& control,
+                                                                     std::optional<IoxRegistrationGuard>& registration);
+
     uint64_t shm_init_size_;
 
     std::mutex mutex_;
@@ -556,6 +572,13 @@ public:
 private:
     template <bool Reported>
     void OnDataImpl() noexcept;
+    // Next payload to hand to the callback, or nullptr when there is none.
+    template <bool Reported>
+    const void* TakeForCallback() noexcept;
+    template <bool Reported>
+    void DeliverBorrowed(const void* payload, bool& releaseOnExit);
+    template <bool Reported>
+    void DeliverRetained(const void* payload, bool& releaseOnExit);
     template <bool Reported>
     void Release(const void* payload) noexcept;
     void DetachFromListener() noexcept;

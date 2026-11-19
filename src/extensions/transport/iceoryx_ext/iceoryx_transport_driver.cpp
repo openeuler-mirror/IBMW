@@ -300,6 +300,96 @@ bool IceoryxTransportDriver::RegisterLoanedPodTopic(const runtime::core::transpo
     return EnsurePodTopic(info.topic_name, info.msg_type, initialSizeHint, alignment);
 }
 
+namespace {
+// Applies the listener thread options once, on the first message.
+void ApplyListenerThreadOptions(const IceoryxTransportDriver::Options& listenerOptions)
+{
+    auto threadName = listenerOptions.listener_thread_name;
+    if (!threadName.empty()) {
+        runtime::core::util::SetNameForCurrentThread(threadName);
+    }
+
+    auto cpuSet = listenerOptions.listener_thread_bind_cpu;
+    if (!cpuSet.empty()) {
+        runtime::core::util::BindCpuForCurrentThread(cpuSet);
+    }
+
+    auto schedPolicy = listenerOptions.listener_thread_sched_policy;
+    if (!schedPolicy.empty()) {
+        runtime::core::util::SetCpuSchedForCurrentThread(schedPolicy);
+    }
+}
+
+// read data from shared memory : pkg_size | serialization_type | ctx_num | ctx_key1 | ctx_val1 | ... |
+// ctx_keyN | ctx_valN | msg_buffer
+void DeliverTransportSample(runtime::core::transport::MessageHandlerTool& msgHandlerTool, const void* payload,
+                            uint32_t pkgSize)
+{
+    namespace util = ibmw::common::util;
+
+    auto ctxPtr =
+        std::make_shared<ibmw::transport::Context>(ibmw_transport_context_type_t::IBMW_TRANSPORT_SUBSCRIBER_CONTEXT);
+
+    util::ConstBufferOperator bufOper(static_cast<const char*>(payload) + PKG_SIZE_FIELD_SIZE,
+                                      pkgSize - PKG_SIZE_FIELD_SIZE);
+
+    // get serialization type
+    std::string serializationType(bufOper.GetString(util::BufferLenType::kUInt8));
+    ctxPtr->SetSerializationType(serializationType);
+
+    //  get context meta
+    size_t ctxNum = bufOper.GetUint8();
+    for (size_t ii = 0; ii < ctxNum; ++ii) {
+        auto key = bufOper.GetString(util::BufferLenType::kUInt16);
+        auto val = bufOper.GetString(util::BufferLenType::kUInt16);
+        ctxPtr->SetMetaValue(key, val);
+    }
+
+    ctxPtr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_DRIVER, "iceoryx");
+
+    // get msg buffer
+    auto remainingBuf = bufOper.GetRemainingBuffer();
+
+    msgHandlerTool.DoMessageCallback(ctxPtr, serializationType, static_cast<const void*>(remainingBuf.data()),
+                                     remainingBuf.size());
+}
+
+// Message handle of one subscribed url; listener thread options apply on its first message.
+IceoryxBus::MsgHandleFunc MakeTransportHandle(
+    const IceoryxTransportDriver::Options& options,
+    std::shared_ptr<runtime::core::transport::MessageHandlerTool> msgHandlerTool)
+{
+    auto schedInfoSet = std::make_shared<std::atomic_bool>(false);
+    auto listenerOptions = options;
+
+    return [schedInfoSet, listenerOptions = std::move(listenerOptions), msgHandlerTool](
+               const void* payload, size_t payloadSize, std::function<void()>&& release) {
+        const auto validatedPkgSize = internal::ValidateEncodedPayloadSize(payload, payloadSize);
+        if (!validatedPkgSize) {
+            MW_WARN_INTERVAL(1000, "Discard malformed iceoryx transport chunk: size {}.", payloadSize);
+            if (release) {
+                release();
+            }
+            return;
+        }
+        try {
+            // if not set sched info, set it
+            if (!schedInfoSet->exchange(true)) [[unlikely]] {
+                ApplyListenerThreadOptions(listenerOptions);
+            }
+            DeliverTransportSample(*msgHandlerTool, payload, *validatedPkgSize);
+        } catch (const std::exception& e) {
+            MW_WARN_INTERVAL(1000, "Handle Iceoryx transport msg failed, exception info: {}", e.what());
+        } catch (...) {
+            MW_WARN_INTERVAL(1000, "Handle Iceoryx transport msg failed with an unknown exception.");
+        }
+        if (release) {
+            release();
+        }
+    };
+}
+} // namespace
+
 bool IceoryxTransportDriver::OnMessage(const runtime::core::transport::MessageHandlerWrapper& messageHandler) noexcept
 {
     std::lock_guard<std::mutex> lifecycleLock(lifecycle_mutex_);
@@ -329,75 +419,7 @@ bool IceoryxTransportDriver::OnMessage(const runtime::core::transport::MessageHa
         auto msgHandlerTool = std::make_shared<runtime::core::transport::MessageHandlerTool>();
         msgHandlerTool->AddMessageHandlerWrapper(&messageHandler);
 
-        auto schedInfoSet = std::make_shared<std::atomic_bool>(false);
-        auto listenerOptions = options_;
-
-        auto handle = [schedInfoSet, listenerOptions = std::move(listenerOptions), msgHandlerTool](
-                          const void* payload, size_t payloadSize, std::function<void()>&& release) {
-            const auto validatedPkgSize = internal::ValidateEncodedPayloadSize(payload, payloadSize);
-            if (!validatedPkgSize) {
-                MW_WARN_INTERVAL(1000, "Discard malformed iceoryx transport chunk: size {}.", payloadSize);
-                if (release) {
-                    release();
-                }
-                return;
-            }
-            try {
-                // if not set sched info, set it
-                if (!schedInfoSet->exchange(true)) [[unlikely]] {
-                    auto threadName = listenerOptions.listener_thread_name;
-                    if (!threadName.empty()) {
-                        runtime::core::util::SetNameForCurrentThread(threadName);
-                    }
-
-                    auto cpuSet = listenerOptions.listener_thread_bind_cpu;
-                    if (!cpuSet.empty()) {
-                        runtime::core::util::BindCpuForCurrentThread(cpuSet);
-                    }
-
-                    auto schedPolicy = listenerOptions.listener_thread_sched_policy;
-                    if (!schedPolicy.empty()) {
-                        runtime::core::util::SetCpuSchedForCurrentThread(schedPolicy);
-                    }
-                }
-                // read data from shared memory : pkg_size | serialization_type | ctx_num | ctx_key1 | ctx_val1 | ... |
-                // ctx_keyN | ctx_valN | msg_buffer
-                auto ctxPtr = std::make_shared<ibmw::transport::Context>(
-                    ibmw_transport_context_type_t::IBMW_TRANSPORT_SUBSCRIBER_CONTEXT);
-
-                const uint32_t pkgSize = *validatedPkgSize;
-
-                util::ConstBufferOperator bufOper(static_cast<const char*>(payload) + PKG_SIZE_FIELD_SIZE,
-                                                  pkgSize - PKG_SIZE_FIELD_SIZE);
-
-                // get serialization type
-                std::string serializationType(bufOper.GetString(util::BufferLenType::kUInt8));
-                ctxPtr->SetSerializationType(serializationType);
-
-                //  get context meta
-                size_t ctxNum = bufOper.GetUint8();
-                for (size_t ii = 0; ii < ctxNum; ++ii) {
-                    auto key = bufOper.GetString(util::BufferLenType::kUInt16);
-                    auto val = bufOper.GetString(util::BufferLenType::kUInt16);
-                    ctxPtr->SetMetaValue(key, val);
-                }
-
-                ctxPtr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_DRIVER, "iceoryx");
-
-                // get msg buffer
-                auto remainingBuf = bufOper.GetRemainingBuffer();
-
-                msgHandlerTool->DoMessageCallback(ctxPtr, serializationType,
-                                                  static_cast<const void*>(remainingBuf.data()), remainingBuf.size());
-            } catch (const std::exception& e) {
-                MW_WARN_INTERVAL(1000, "Handle Iceoryx transport msg failed, exception info: {}", e.what());
-            } catch (...) {
-                MW_WARN_INTERVAL(1000, "Handle Iceoryx transport msg failed with an unknown exception.");
-            }
-            if (release) {
-                release();
-            }
-        };
+        auto handle = MakeTransportHandle(options_, msgHandlerTool);
 
         auto registration = iceoryx_bus_.RegisterSubscriber(pattern, std::move(handle));
         try {
@@ -418,6 +440,106 @@ bool IceoryxTransportDriver::OnMessage(const runtime::core::transport::MessageHa
         return false;
     }
 }
+
+// dynamic allocation for loaned shm:
+//         .---------------if not enough -----------------.
+//         |                                              |
+//         v                                              |
+// release old shm   ——> loan double size   ——> try to write msg on shm  ——> if enough then publish
+namespace {
+template <typename MetaArray>
+void WriteSerializationAndMeta(ibmw::common::util::BufferOperator& bufOper, std::string_view serializationType,
+                               const MetaArray& metaKeyValsArray, size_t metaKeyValsArrayLen)
+{
+    namespace util = ibmw::common::util;
+
+    bufOper.SetString(serializationType, util::BufferLenType::kUInt8);
+
+    bufOper.SetUint8(static_cast<uint8_t>(metaKeyValsArrayLen / META_STRINGS_PER_ENTRY));
+    for (size_t ii = 0; ii < metaKeyValsArrayLen; ++ii) {
+        bufOper.SetString(ibmw::util::ToStdStringView(metaKeyValsArray[ii]), util::BufferLenType::kUInt16);
+    }
+}
+
+// publish with cache
+template <typename MetaArray>
+void PublishCached(IoxPublisher& pub, const ibmw::util::BufferArrayView& bufferArrayView,
+                   std::string_view serializationType, const MetaArray& metaKeyValsArray, size_t metaKeyValsArrayLen,
+                   size_t contextMetaKvSize)
+{
+    const auto* bufferArrayData = bufferArrayView.Data();
+    const size_t bufferArrayLen = bufferArrayView.Size();
+    size_t msgSize = bufferArrayView.BufferSize();
+
+    size_t shnSize = PKG_SIZE_FIELD_SIZE + 1 + serializationType.size() + contextMetaKvSize + msgSize;
+    auto loanedShm = pub.LoanShm(shnSize);
+    ibmw::common::util::BufferOperator bufOper(static_cast<char*>(loanedShm.Ptr()), loanedShm.Size());
+
+    bufOper.SetUint32(shnSize);
+
+    WriteSerializationAndMeta(bufOper, serializationType, metaKeyValsArray, metaKeyValsArrayLen);
+
+    for (size_t ii = 0; ii < bufferArrayLen; ++ii) {
+        bufOper.SetBuffer(static_cast<const char*>(bufferArrayData[ii].data), bufferArrayData[ii].len);
+    }
+
+    pub.SendShm(loanedShm);
+}
+
+// release old shm and loan a new size shm
+void GrowLoanedShm(IoxPublisher& pub, IoxLoanedShm& loanedShm)
+{
+    if (loanedShm.Size() == std::numeric_limits<size_t>::max()) {
+        throw std::length_error("Iceoryx shm growth overflow");
+    }
+    pub.UpdateLoanShm(loanedShm, loanedShm.Size() + 1U);
+}
+
+// publish without cache
+template <typename MetaArray>
+void PublishSerialized(IoxPublisher& pub, const runtime::core::transport::MessageFrame& msgWrapper,
+                       std::string_view serializationType, const MetaArray& metaKeyValsArray,
+                       size_t metaKeyValsArrayLen, size_t contextMetaKvSize)
+{
+    size_t minShmSize = PKG_SIZE_FIELD_SIZE + 1 + serializationType.size() + contextMetaKvSize;
+    auto loanedShm = pub.LoanShm(minShmSize);
+
+    while (true) {
+        ibmw::common::util::BufferOperator bufOper(static_cast<char*>(loanedShm.Ptr()), loanedShm.Size());
+
+        // skip pkg_size
+        bufOper.Skip(PKG_SIZE_FIELD_SIZE);
+
+        // write serialization type and context meta on loaned shm
+        WriteSerializationAndMeta(bufOper, serializationType, metaKeyValsArray, metaKeyValsArrayLen);
+
+        // write msg on loaned shm
+        ibmw::util::FlatBufferArrayAllocator allocator(static_cast<char*>(loanedShm.Ptr()) + minShmSize,
+                                                       loanedShm.Size() - minShmSize);
+        ibmw::util::BufferArray bufferArray(allocator.NativeHandle());
+
+        bool serializeRet = msgWrapper.info.msg_type_support_ref.Serialize(serializationType, msgWrapper.msg_ptr,
+                                                                           bufferArray.AllocatorNativeHandle(),
+                                                                           bufferArray.BufferArrayNativeHandle());
+
+        if (!serializeRet) [[unlikely]] {
+            if (!allocator.IsOutOfMemory()) {
+                MW_THROW("Serialize failed.");
+            }
+            GrowLoanedShm(pub, loanedShm);
+            continue;
+        }
+
+        // write info pkg length on loaned shm
+        bufOper.JumpTo(0);
+        bufOper.SetUint32(minShmSize + bufferArray.BufferSize());
+
+        break;
+    }
+
+    pub.SendShm(loanedShm);
+}
+} // namespace
 
 // dynamic allocation for loaned shm:
 //         .---------------if not enough -----------------.
@@ -467,31 +589,8 @@ void IceoryxTransportDriver::Send(runtime::core::transport::MessageFrame& msgWra
         auto& serializationCache = msgWrapper.serialization_cache;
         auto finditr = serializationCache.find(serializationType);
         if (finditr != serializationCache.end()) {
-            // publish with cache
-            auto bufferArrayViewPtr = finditr->second;
-
-            const auto* bufferArrayData = bufferArrayViewPtr->Data();
-            const size_t bufferArrayLen = bufferArrayViewPtr->Size();
-            size_t msgSize = bufferArrayViewPtr->BufferSize();
-
-            size_t shnSize = PKG_SIZE_FIELD_SIZE + 1 + serializationType.size() + contextMetaKvSize + msgSize;
-            auto loanedShm = ioxPubCtxPtr->LoanShm(shnSize);
-            util::BufferOperator bufOper(static_cast<char*>(loanedShm.Ptr()), loanedShm.Size());
-
-            bufOper.SetUint32(shnSize);
-
-            bufOper.SetString(serializationType, util::BufferLenType::kUInt8);
-
-            bufOper.SetUint8(static_cast<uint8_t>(metaKeyValsArrayLen / META_STRINGS_PER_ENTRY));
-            for (size_t ii = 0; ii < metaKeyValsArrayLen; ++ii) {
-                bufOper.SetString(ibmw::util::ToStdStringView(metaKeyValsArray[ii]), util::BufferLenType::kUInt16);
-            }
-
-            for (size_t ii = 0; ii < bufferArrayLen; ++ii) {
-                bufOper.SetBuffer(static_cast<const char*>(bufferArrayData[ii].data), bufferArrayData[ii].len);
-            }
-
-            ioxPubCtxPtr->SendShm(loanedShm);
+            PublishCached(*ioxPubCtxPtr, *finditr->second, serializationType, metaKeyValsArray, metaKeyValsArrayLen,
+                          contextMetaKvSize);
 
             MW_TRACE("Iceoryx publish to '{}'", iceoryxPubTopic);
 
@@ -501,54 +600,8 @@ void IceoryxTransportDriver::Send(runtime::core::transport::MessageFrame& msgWra
         // publish without cache
         CheckMsg(msgWrapper);
 
-        size_t minShmSize = PKG_SIZE_FIELD_SIZE + 1 + serializationType.size() + contextMetaKvSize;
-        auto loanedShm = ioxPubCtxPtr->LoanShm(minShmSize);
-
-        while (true) {
-            util::BufferOperator bufOper(static_cast<char*>(loanedShm.Ptr()), loanedShm.Size());
-
-            // skip pkg_size
-            bufOper.Skip(PKG_SIZE_FIELD_SIZE);
-
-            // write serialization type on loaned shm
-            bufOper.SetString(serializationType, util::BufferLenType::kUInt8);
-
-            // write context meta on loaned shm
-            bufOper.SetUint8(static_cast<uint8_t>(metaKeyValsArrayLen / META_STRINGS_PER_ENTRY));
-            for (size_t ii = 0; ii < metaKeyValsArrayLen; ++ii) {
-                bufOper.SetString(ibmw::util::ToStdStringView(metaKeyValsArray[ii]), util::BufferLenType::kUInt16);
-            }
-
-            // write msg on loaned shm
-            ibmw::util::FlatBufferArrayAllocator allocator(static_cast<char*>(loanedShm.Ptr()) + minShmSize,
-                                                           loanedShm.Size() - minShmSize);
-            ibmw::util::BufferArray bufferArray(allocator.NativeHandle());
-
-            bool serializeRet = info.msg_type_support_ref.Serialize(serializationType, msgWrapper.msg_ptr,
-                                                                    bufferArray.AllocatorNativeHandle(),
-                                                                    bufferArray.BufferArrayNativeHandle());
-
-            if (!serializeRet) [[unlikely]] {
-                if (allocator.IsOutOfMemory()) {
-                    // release old shm and loan a new size shm
-                    if (loanedShm.Size() == std::numeric_limits<size_t>::max()) {
-                        throw std::length_error("Iceoryx shm growth overflow");
-                    }
-                    ioxPubCtxPtr->UpdateLoanShm(loanedShm, loanedShm.Size() + 1U);
-                    continue;
-                }
-
-                MW_THROW("Serialize failed.");
-            }
-
-            // write info pkg length on loaned shm
-            bufOper.JumpTo(0);
-            bufOper.SetUint32(minShmSize + bufferArray.BufferSize());
-
-            break;
-        }
-
-        ioxPubCtxPtr->SendShm(loanedShm);
+        PublishSerialized(*ioxPubCtxPtr, msgWrapper, serializationType, metaKeyValsArray, metaKeyValsArrayLen,
+                          contextMetaKvSize);
 
         MW_TRACE("Iceoryx publish to '{}'", iceoryxPubTopic);
 
@@ -936,29 +989,42 @@ bool IceoryxTransportDriver::LoanSample(const runtime::core::transport::Transpor
             MW_WARN("LoanSample: kCtxMetaThenPayload requires non-null ctx.");
             return false;
         }
-        try {
-            auto operation = iceoryx_bus_.TryAcquireOperation();
-            if (!operation) {
-                return false;
-            }
-            auto url = MakeStdTransportUrl(info.topic_name, info.msg_type);
-            auto* pub = iceoryx_bus_.GetPublisher(operation, url);
-            if (pub == nullptr) {
-                MW_WARN(
-                    "LoanSample[ctx-meta]: standard topic not registered. "
-                    "Call RegisterSendType() for topic={} msg_type={} first.",
-                    info.topic_name, info.msg_type);
-                return false;
-            }
-
-            return raw_ctx_loan_dispatch_(this, pub, info, requestedSize, *ctx, outHandle);
-        } catch (const std::exception& e) {
-            MW_ERROR("LoanSample[ctx-meta] exception: {}", e.what());
-            return false;
-        }
+        return LoanCtxMetaSample(info, requestedSize, *ctx, outHandle);
     }
 
     // kPodOnly path (ctx ignored).
+    return LoanPodSample(info, requestedSize, outHandle);
+}
+
+bool IceoryxTransportDriver::LoanCtxMetaSample(const runtime::core::transport::TransportInfo& info,
+                                               size_t requestedSize, const ibmw::transport::Context& ctx,
+                                               runtime::core::transport::LoanedSampleHandle& outHandle) noexcept
+{
+    try {
+        auto operation = iceoryx_bus_.TryAcquireOperation();
+        if (!operation) {
+            return false;
+        }
+        auto url = MakeStdTransportUrl(info.topic_name, info.msg_type);
+        auto* pub = iceoryx_bus_.GetPublisher(operation, url);
+        if (pub == nullptr) {
+            MW_WARN(
+                "LoanSample[ctx-meta]: standard topic not registered. "
+                "Call RegisterSendType() for topic={} msg_type={} first.",
+                info.topic_name, info.msg_type);
+            return false;
+        }
+
+        return raw_ctx_loan_dispatch_(this, pub, info, requestedSize, ctx, outHandle);
+    } catch (const std::exception& e) {
+        MW_ERROR("LoanSample[ctx-meta] exception: {}", e.what());
+        return false;
+    }
+}
+
+bool IceoryxTransportDriver::LoanPodSample(const runtime::core::transport::TransportInfo& info, size_t requestedSize,
+                                           runtime::core::transport::LoanedSampleHandle& outHandle) noexcept
+{
     try {
         auto operation = iceoryx_bus_.TryAcquireOperation();
         if (!operation) {
@@ -1048,16 +1114,100 @@ struct UnreportedDirectSerializedLoanPolicy {
 };
 #endif
 
+// Result of serializing a message into one loaned chunk.
+enum class ChunkFill : uint8_t { kDone, kTooSmall, kFailed };
+
+// Serializes the message after the header room of chunk and then writes the
+// header. The chunk is released unless the result is kDone.
+ChunkFill FillSerializedChunk(IoxPublisher* pub, void* chunk, size_t chunkSize, size_t headerSize,
+                              const runtime::core::transport::TransportInfo& info, std::string_view serializationType,
+                              const std::unordered_map<std::string_view, std::string_view>& kvMap, const void* msgPtr,
+                              size_t& actualPayloadSize)
+{
+    // Serialize into the post-header region. We do NOT write the header
+    // yet because we don't know the final pkg_size (depends on what the
+    // serializer produces). Header is written after a successful serialize.
+    void* payloadRegion = static_cast<char*>(chunk) + headerSize;
+    size_t payloadCapacity = chunkSize - headerSize;
+
+    ibmw::util::FlatBufferArrayAllocator allocator(payloadRegion, payloadCapacity);
+    ibmw::util::BufferArray bufferArray(allocator.NativeHandle());
+
+    bool serializeRet = info.msg_type_support_ref.Serialize(
+        serializationType, msgPtr, bufferArray.AllocatorNativeHandle(), bufferArray.BufferArrayNativeHandle());
+
+    if (serializeRet) {
+        actualPayloadSize = bufferArray.BufferSize();
+        // Now write the header with the final pkg_size.
+        size_t totalSize = 0;
+        if (!internal::CheckedAddSize(headerSize, actualPayloadSize, totalSize) ||
+            totalSize > std::numeric_limits<uint32_t>::max()) {
+            pub->ReleaseRaw(chunk);
+            return ChunkFill::kFailed;
+        }
+        size_t written = IceoryxTransportDriver::EncodeCtxMetaHeader(chunk, chunkSize, static_cast<uint32_t>(totalSize),
+                                                                     serializationType, kvMap);
+        if (written != headerSize) {
+            // Should never happen (we sized chunk_size >= header_size), but
+            // be defensive.
+            pub->ReleaseRaw(chunk);
+            return ChunkFill::kFailed;
+        }
+        return ChunkFill::kDone;
+    }
+
+    // Serialize failed. If it was OOM, double and retry; otherwise the
+    // serializer is broken for this message -- give up.
+    pub->ReleaseRaw(chunk);
+    if (!allocator.IsOutOfMemory()) {
+        MW_ERROR(
+            "LoanSerializedSample: serialize failed for non-OOM "
+            "reason (topic={} msg_type={})",
+            info.topic_name, info.msg_type);
+        return ChunkFill::kFailed;
+    }
+    return ChunkFill::kTooSmall;
+}
+
+std::string_view CtxSerializationType(const ibmw::transport::Context& ctx,
+                                      const runtime::core::transport::TransportInfo& info)
+{
+    std::string_view serializationType = ctx.GetSerializationType();
+    if (serializationType.empty()) {
+        serializationType = info.msg_type_support_ref.DefaultSerializationType();
+    }
+    return serializationType;
+}
+
+bool InitialChunkSize(size_t headerSize, size_t& chunkSize) noexcept
+{
+    return internal::CheckedAddSize(headerSize, kInitialPayloadHint, chunkSize) &&
+           chunkSize <= std::numeric_limits<uint32_t>::max();
+}
+
+// Hands the filled chunk to outHandle.
+template <typename LoanPolicy>
+void CompleteSerializedLoan(IceoryxTransportDriver* driver, IoxPublisher* pub, void* chunk, size_t headerSize,
+                            size_t actualPayloadSize, runtime::core::transport::LoanedSampleHandle& outHandle,
+                            LoanPolicy& policy)
+{
+    RawLoanGuard chunkGuard(pub, chunk);
+    void* token = policy.MakeToken(pub, chunk, outHandle);
+    chunkGuard.Disarm();
+    outHandle.user_payload_ptr = static_cast<void*>(static_cast<char*>(chunk) + headerSize);
+    outHandle.user_payload_size = actualPayloadSize;
+    outHandle.driver_token = static_cast<void*>(token);
+    outHandle.source_driver = driver; // Phase 7 §7.3 §K-3.3
+    policy.MarkSuccess();
+}
+
 template <typename LoanPolicy>
 IBMW_NOINLINE bool LoanSerializedSampleImpl(IceoryxTransportDriver* driver, IoxPublisher* pub,
                                             const runtime::core::transport::TransportInfo& info,
                                             const ibmw::transport::Context& ctx, const void* msgPtr,
                                             runtime::core::transport::LoanedSampleHandle& outHandle, LoanPolicy& policy)
 {
-    std::string_view serializationType = ctx.GetSerializationType();
-    if (serializationType.empty()) {
-        serializationType = info.msg_type_support_ref.DefaultSerializationType();
-    }
+    std::string_view serializationType = CtxSerializationType(ctx, info);
 
     auto kvMap = ctx.GetMetaKeyVals();
     size_t headerSize = IceoryxTransportDriver::ComputeCtxMetaHeaderSize(serializationType, kvMap);
@@ -1068,16 +1218,13 @@ IBMW_NOINLINE bool LoanSerializedSampleImpl(IceoryxTransportDriver* driver, IoxP
     // Start with header_size + a generous payload hint. On serialize-OOM we
     // double the chunk size and retry. Capped to avoid runaway growth.
     size_t chunkSize = 0;
-    if (!internal::CheckedAddSize(headerSize, kInitialPayloadHint, chunkSize) ||
-        chunkSize > std::numeric_limits<uint32_t>::max()) {
+    if (!InitialChunkSize(headerSize, chunkSize)) {
         return false;
     }
-    void* chunk = nullptr;
     size_t actualPayloadSize = 0;
-    bool ok = false;
 
     for (size_t attempt = 0; attempt < kMaxLoanRetries; ++attempt) {
-        chunk = pub->LoanRaw(chunkSize);
+        void* chunk = pub->LoanRaw(chunkSize);
         if (chunk == nullptr) {
             // iceoryx pool exhausted -- bail; nothing else to try.
             MW_WARN(
@@ -1087,48 +1234,13 @@ IBMW_NOINLINE bool LoanSerializedSampleImpl(IceoryxTransportDriver* driver, IoxP
             return false;
         }
 
-        // Serialize into the post-header region. We do NOT write the header
-        // yet because we don't know the final pkg_size (depends on what the
-        // serializer produces). Header is written after a successful serialize.
-        void* payloadRegion = static_cast<char*>(chunk) + headerSize;
-        size_t payloadCapacity = chunkSize - headerSize;
-
-        ibmw::util::FlatBufferArrayAllocator allocator(payloadRegion, payloadCapacity);
-        ibmw::util::BufferArray bufferArray(allocator.NativeHandle());
-
-        bool serializeRet = info.msg_type_support_ref.Serialize(
-            serializationType, msgPtr, bufferArray.AllocatorNativeHandle(), bufferArray.BufferArrayNativeHandle());
-
-        if (serializeRet) {
-            actualPayloadSize = bufferArray.BufferSize();
-            // Now write the header with the final pkg_size.
-            size_t totalSize = 0;
-            if (!internal::CheckedAddSize(headerSize, actualPayloadSize, totalSize) ||
-                totalSize > std::numeric_limits<uint32_t>::max()) {
-                pub->ReleaseRaw(chunk);
-                return false;
-            }
-            size_t written = IceoryxTransportDriver::EncodeCtxMetaHeader(
-                chunk, chunkSize, static_cast<uint32_t>(totalSize), serializationType, kvMap);
-            if (written != headerSize) {
-                // Should never happen (we sized chunk_size >= header_size), but
-                // be defensive.
-                pub->ReleaseRaw(chunk);
-                return false;
-            }
-            ok = true;
-            break;
+        const auto fill = FillSerializedChunk(pub, chunk, chunkSize, headerSize, info, serializationType, kvMap, msgPtr,
+                                              actualPayloadSize);
+        if (fill == ChunkFill::kDone) {
+            CompleteSerializedLoan(driver, pub, chunk, headerSize, actualPayloadSize, outHandle, policy);
+            return true;
         }
-
-        // Serialize failed. If it was OOM, double and retry; otherwise the
-        // serializer is broken for this message -- give up.
-        pub->ReleaseRaw(chunk);
-        chunk = nullptr;
-        if (!allocator.IsOutOfMemory()) {
-            MW_ERROR(
-                "LoanSerializedSample: serialize failed for non-OOM "
-                "reason (topic={} msg_type={})",
-                info.topic_name, info.msg_type);
+        if (fill == ChunkFill::kFailed) {
             return false;
         }
         // A retry means another LoanRaw/Serialize attempt will actually occur;
@@ -1140,23 +1252,11 @@ IBMW_NOINLINE bool LoanSerializedSampleImpl(IceoryxTransportDriver* driver, IoxP
         policy.Retry();
     }
 
-    if (!ok || chunk == nullptr) {
-        MW_ERROR(
-            "LoanSerializedSample: gave up after {} growth retries "
-            "(final chunk_size={})",
-            kMaxLoanRetries, chunkSize);
-        return false;
-    }
-
-    RawLoanGuard chunkGuard(pub, chunk);
-    void* token = policy.MakeToken(pub, chunk, outHandle);
-    chunkGuard.Disarm();
-    outHandle.user_payload_ptr = static_cast<void*>(static_cast<char*>(chunk) + headerSize);
-    outHandle.user_payload_size = actualPayloadSize;
-    outHandle.driver_token = static_cast<void*>(token);
-    outHandle.source_driver = driver; // Phase 7 §7.3 §K-3.3
-    policy.MarkSuccess();
-    return true;
+    MW_ERROR(
+        "LoanSerializedSample: gave up after {} growth retries "
+        "(final chunk_size={})",
+        kMaxLoanRetries, chunkSize);
+    return false;
 }
 
 } // namespace
