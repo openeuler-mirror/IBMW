@@ -184,18 +184,7 @@ public:
         {
             std::lock_guard<std::mutex> lock(mutex_);
             const auto decision = runtime_.AcceptGoal(request.goal_id, response.stamp, Bind::GoalInputOf(request));
-            if (decision.accepted) {
-                workers_[decision.key] = std::thread([this, key = decision.key] { ExecuteGoal(key); });
-                response.accepted = true;
-                publishStatus = true;
-            } else if (decision.failure == GoalAcceptanceFailure::kInvalidGoal) {
-                ActionLog(ActionLogLevel::kWarn, "Rejecting goal: validation failed");
-                publishStatus = true;
-            } else if (decision.failure == GoalAcceptanceFailure::kDuplicateGoal) {
-                ActionLog(ActionLogLevel::kWarn, "Rejecting duplicate goal id");
-            } else if (decision.failure == GoalAcceptanceFailure::kCapacityFull) {
-                ActionLog(ActionLogLevel::kWarn, "Rejecting goal because server capacity is full");
-            }
+            publishStatus = ApplyGoalDecision(decision, response);
         }
 
         WriteResponse(send_goal_.writer, response, identity);
@@ -243,6 +232,28 @@ public:
     }
 
 private:
+    // Starts the worker of an accepted goal and logs a rejection; called with mutex_ held. Returns whether the goal
+    // status changed and must be published.
+    template <typename Decision>
+    bool ApplyGoalDecision(const Decision& decision, SendGoalResponse& response)
+    {
+        if (decision.accepted) {
+            workers_[decision.key] = std::thread([this, key = decision.key] { ExecuteGoal(key); });
+            response.accepted = true;
+            return true;
+        }
+        if (decision.failure == GoalAcceptanceFailure::kInvalidGoal) {
+            ActionLog(ActionLogLevel::kWarn, "Rejecting goal: validation failed");
+            return true;
+        }
+        if (decision.failure == GoalAcceptanceFailure::kDuplicateGoal) {
+            ActionLog(ActionLogLevel::kWarn, "Rejecting duplicate goal id");
+        } else if (decision.failure == GoalAcceptanceFailure::kCapacityFull) {
+            ActionLog(ActionLogLevel::kWarn, "Rejecting goal because server capacity is full");
+        }
+        return false;
+    }
+
     using Clock = std::chrono::steady_clock;
     static constexpr std::chrono::milliseconds EXECUTE_POLL_INTERVAL{100};
     static constexpr std::chrono::milliseconds STATUS_PUBLISH_PERIOD{500};

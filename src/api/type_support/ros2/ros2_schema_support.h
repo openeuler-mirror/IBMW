@@ -73,6 +73,53 @@ inline std::string CanonicalRos2TypeName(std::string_view package, std::string_v
     return std::string(fieldType);
 }
 
+// Pending and visited message types of the breadth-first walk over nested definitions.
+struct SchemaWalk {
+    std::stringstream schema;
+    std::queue<std::string> pending;
+    std::unordered_set<std::string> visited;
+};
+
+// Writes one declaration line of the definition of `current` and queues a not yet visited nested type.
+inline void AppendSchemaLine(SchemaWalk& walk, const std::string& current, const std::string& package, std::string line)
+{
+    const auto comment = line.find('#');
+    if (comment != std::string::npos) {
+        line.erase(comment);
+    }
+    line = Trim(line);
+    if (line.empty()) {
+        return;
+    }
+
+    std::istringstream tokens(line);
+    std::string fieldType;
+    tokens >> fieldType;
+    std::string declaration;
+    std::getline(tokens, declaration);
+    declaration = Trim(declaration);
+    if (fieldType.empty() || declaration.empty()) {
+        throw std::runtime_error("Invalid ROS2 message declaration in " + current + ": " + line);
+    }
+
+    std::string arraySuffix;
+    const auto array = fieldType.find('[');
+    if (array != std::string::npos) {
+        arraySuffix = fieldType.substr(array);
+        fieldType.erase(array);
+    }
+    if (IsPrimitiveTypeName(fieldType)) {
+        walk.schema << fieldType << arraySuffix << ' ' << declaration << '\n';
+        return;
+    }
+
+    const std::string nested = CanonicalRos2TypeName(package, fieldType);
+    walk.schema << nested << arraySuffix << ' ' << declaration << '\n';
+    if (walk.visited.insert(nested).second) {
+        walk.pending.push(nested);
+    }
+}
+
 inline std::string CanonicalRos2SchemaFromDefinitions(std::string_view rootType,
                                                       const Ros2DefinitionLoader& loadDefinition)
 {
@@ -82,23 +129,21 @@ inline std::string CanonicalRos2SchemaFromDefinitions(std::string_view rootType,
         throw std::invalid_argument("ROS2 type must include a package");
     }
 
-    std::stringstream schema;
-    std::queue<std::string> pending;
-    std::unordered_set<std::string> visited;
-    pending.push(root);
-    visited.insert(root);
+    SchemaWalk walk;
+    walk.pending.push(root);
+    walk.visited.insert(root);
     bool first = true;
 
-    while (!pending.empty()) {
-        const std::string current = std::move(pending.front());
-        pending.pop();
+    while (!walk.pending.empty()) {
+        const std::string current = std::move(walk.pending.front());
+        walk.pending.pop();
         const std::string definition = loadDefinition(current);
         if (definition.empty()) {
             throw std::runtime_error("ROS2 message definition is empty for " + current);
         }
         if (!first) {
-            schema << "================================================================================\n"
-                   << "MSG: " << current << '\n';
+            walk.schema << "================================================================================\n"
+                        << "MSG: " << current << '\n';
         }
         first = false;
 
@@ -107,44 +152,10 @@ inline std::string CanonicalRos2SchemaFromDefinitions(std::string_view rootType,
         std::istringstream lines(definition);
         std::string line;
         while (std::getline(lines, line)) {
-            const auto comment = line.find('#');
-            if (comment != std::string::npos) {
-                line.erase(comment);
-            }
-            line = Trim(line);
-            if (line.empty()) {
-                continue;
-            }
-
-            std::istringstream tokens(line);
-            std::string fieldType;
-            tokens >> fieldType;
-            std::string declaration;
-            std::getline(tokens, declaration);
-            declaration = Trim(declaration);
-            if (fieldType.empty() || declaration.empty()) {
-                throw std::runtime_error("Invalid ROS2 message declaration in " + current + ": " + line);
-            }
-
-            std::string arraySuffix;
-            const auto array = fieldType.find('[');
-            if (array != std::string::npos) {
-                arraySuffix = fieldType.substr(array);
-                fieldType.erase(array);
-            }
-            if (IsPrimitiveTypeName(fieldType)) {
-                schema << fieldType << arraySuffix << ' ' << declaration << '\n';
-                continue;
-            }
-
-            const std::string nested = CanonicalRos2TypeName(package, fieldType);
-            schema << nested << arraySuffix << ' ' << declaration << '\n';
-            if (visited.insert(nested).second) {
-                pending.push(nested);
-            }
+            AppendSchemaLine(walk, current, package, line);
         }
     }
-    return schema.str();
+    return walk.schema.str();
 }
 
 inline std::string ServiceMessageDefinition(const std::filesystem::path& path, bool response)

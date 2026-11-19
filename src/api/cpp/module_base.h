@@ -107,89 +107,100 @@ public:
     const ibmw_module_base_t* NativeHandle() const { return &base_; }
 
 private:
+    static ibmw_module_info_t InvokeInfo(void* ctx)
+    {
+        try {
+            auto moduleInfo = static_cast<Module*>(ctx)->Info();
+            return ibmw_module_info_t{.module_name = ibmw::util::ToIbmwStringView(moduleInfo.module_name),
+                                      .major_version = moduleInfo.major_version,
+                                      .minor_version = moduleInfo.minor_version,
+                                      .patch_version = moduleInfo.patch_version,
+                                      .build_version = moduleInfo.build_version,
+                                      .author = ibmw::util::ToIbmwStringView(moduleInfo.author),
+                                      .description = ibmw::util::ToIbmwStringView(moduleInfo.description)};
+        } catch (...) {
+            return ibmw_module_info_t{};
+        }
+    }
+
+    static bool InvokeSetup(void* ctx, const ibmw_core_base_t* corePtr)
+    {
+        auto* modulePtr = static_cast<Module*>(ctx);
+
+        // An incompatible core fails this module's setup; there is no
+        // logger to report through yet.
+        std::optional<Runtime> runtime;
+        try {
+            runtime.emplace(corePtr);
+        } catch (const std::exception& e) {
+            // Best effort: a failed write to stderr is not reported further.
+            static_cast<void>(std::fprintf(stderr, "[IBMW ERROR] Module setup rejected the core: %s\n", e.what()));
+            return false;
+        }
+        modulePtr->core_ptr_ = corePtr;
+
+        try {
+            return modulePtr->Setup(*runtime);
+        } catch (const std::exception& e) {
+            MW_LOG(Runtime(modulePtr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
+                   "Setup module get exception: {}", e.what());
+            return false;
+        } catch (...) {
+            MW_LOG(Runtime(modulePtr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
+                   "Setup module get unknown exception.");
+            return false;
+        }
+    }
+
+    static bool InvokeRun(void* ctx)
+    {
+        auto* modulePtr = static_cast<Module*>(ctx);
+
+        try {
+            return modulePtr->Run();
+        } catch (const std::exception& e) {
+            MW_LOG(Runtime(modulePtr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
+                   "Run module get exception: {}", e.what());
+            return false;
+        } catch (...) {
+            MW_LOG(Runtime(modulePtr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
+                   "Run module get unknown exception.");
+            return false;
+        }
+    }
+
+    static void InvokeStop(void* ctx)
+    {
+        auto* modulePtr = static_cast<Module*>(ctx);
+
+        try {
+            modulePtr->Stop();
+        } catch (const std::exception& e) {
+            MW_LOG(Runtime(modulePtr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
+                   "Stop module get exception: {}", e.what());
+        } catch (...) {
+            MW_LOG(Runtime(modulePtr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
+                   "Stop module get unknown exception.");
+        }
+    }
+
+    static void InvokeSetDriverSlot(void* ctx, ibmw_driver_slot_t slotId, void* driverPtr)
+    {
+        try {
+            static_cast<Module*>(ctx)->SetDriverSlot(slotId, driverPtr);
+        } catch (...) {
+            // Exceptions must not cross the C ABI; the slot simply stays unset.
+        }
+    }
+
     static ibmw_module_base_t GenBase(void* ctx)
     {
-        return ibmw_module_base_t{
-            .info = [](void* ctx) -> ibmw_module_info_t {
-                try {
-                    auto moduleInfo = static_cast<Module*>(ctx)->Info();
-                    return ibmw_module_info_t{.module_name = ibmw::util::ToIbmwStringView(moduleInfo.module_name),
-                                              .major_version = moduleInfo.major_version,
-                                              .minor_version = moduleInfo.minor_version,
-                                              .patch_version = moduleInfo.patch_version,
-                                              .build_version = moduleInfo.build_version,
-                                              .author = ibmw::util::ToIbmwStringView(moduleInfo.author),
-                                              .description = ibmw::util::ToIbmwStringView(moduleInfo.description)};
-                } catch (...) {
-                    return ibmw_module_info_t{};
-                }
-            },
-            .setup = [](void* ctx, const ibmw_core_base_t* corePtr) -> bool {
-                auto* modulePtr = static_cast<Module*>(ctx);
-
-                // An incompatible core fails this module's setup; there is no
-                // logger to report through yet.
-                std::optional<Runtime> runtime;
-                try {
-                    runtime.emplace(corePtr);
-                } catch (const std::exception& e) {
-                    // Best effort: a failed write to stderr is not reported further.
-                    static_cast<void>(
-                        std::fprintf(stderr, "[IBMW ERROR] Module setup rejected the core: %s\n", e.what()));
-                    return false;
-                }
-                modulePtr->core_ptr_ = corePtr;
-
-                try {
-                    return modulePtr->Setup(*runtime);
-                } catch (const std::exception& e) {
-                    MW_LOG(Runtime(modulePtr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
-                           "Setup module get exception: {}", e.what());
-                    return false;
-                } catch (...) {
-                    MW_LOG(Runtime(modulePtr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
-                           "Setup module get unknown exception.");
-                    return false;
-                }
-            },
-            .run = [](void* ctx) -> bool {
-                auto* modulePtr = static_cast<Module*>(ctx);
-
-                try {
-                    return modulePtr->Run();
-                } catch (const std::exception& e) {
-                    MW_LOG(Runtime(modulePtr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
-                           "Run module get exception: {}", e.what());
-                    return false;
-                } catch (...) {
-                    MW_LOG(Runtime(modulePtr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
-                           "Run module get unknown exception.");
-                    return false;
-                }
-            },
-            .stop =
-                [](void* ctx) {
-                    auto* modulePtr = static_cast<Module*>(ctx);
-
-                    try {
-                        modulePtr->Stop();
-                    } catch (const std::exception& e) {
-                        MW_LOG(Runtime(modulePtr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
-                               "Stop module get exception: {}", e.what());
-                    } catch (...) {
-                        MW_LOG(Runtime(modulePtr->core_ptr_).GetLogger(), ibmw::common::util::kLogLevelError,
-                               "Stop module get unknown exception.");
-                    }
-                },
-            .set_driver_slot =
-                [](void* ctx, ibmw_driver_slot_t slotId, void* driverPtr) {
-                    try {
-                        static_cast<Module*>(ctx)->SetDriverSlot(slotId, driverPtr);
-                    } catch (...) {
-                        // Exceptions must not cross the C ABI; the slot simply stays unset.
-                    }
-                },
-            .ctx = ctx};
+        return ibmw_module_base_t{.info = &Module::InvokeInfo,
+                                  .setup = &Module::InvokeSetup,
+                                  .run = &Module::InvokeRun,
+                                  .stop = &Module::InvokeStop,
+                                  .set_driver_slot = &Module::InvokeSetDriverSlot,
+                                  .ctx = ctx};
     }
 
 private:

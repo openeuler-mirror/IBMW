@@ -105,6 +105,25 @@ TEST(TransportContext, MetaArraysDoNotOverwriteEachOther)
     EXPECT_EQ(ref.GetMetaKeysArray().len, 0u);
 }
 
+// Reads the key/value array of 8 entries repeatedly and counts reads with a wrong length or order.
+int CountInconsistentMetaReads(ContextRef& ref)
+{
+    int bad = 0;
+    for (int i = 0; i < 20000; ++i) {
+        const auto arr = ref.GetMetaKeyValsArray();
+        if (arr.len != 16) {
+            ++bad;
+            continue;
+        }
+        for (size_t j = 0; j < arr.len; ++j) {
+            if (ibmw::util::ToStdStringView(arr.str_array[j]).front() != (j % 2 ? 'v' : 'k')) {
+                ++bad;
+            }
+        }
+    }
+    return bad;
+}
+
 TEST(TransportContext, ConcurrentMetaArrayReadsAreConsistent)
 {
     Context ctx;
@@ -115,20 +134,7 @@ TEST(TransportContext, ConcurrentMetaArrayReadsAreConsistent)
     std::atomic<int> bad{0};
     std::vector<std::thread> readers;
     for (int t = 0; t < 4; ++t) {
-        readers.emplace_back([&ref, &bad] {
-            for (int i = 0; i < 20000; ++i) {
-                const auto arr = ref.GetMetaKeyValsArray();
-                if (arr.len != 16) {
-                    ++bad;
-                    continue;
-                }
-                for (size_t j = 0; j < arr.len; ++j) {
-                    if (ibmw::util::ToStdStringView(arr.str_array[j]).front() != (j % 2 ? 'v' : 'k')) {
-                        ++bad;
-                    }
-                }
-            }
-        });
+        readers.emplace_back([&ref, &bad] { bad += CountInconsistentMetaReads(ref); });
     }
     for (auto& reader : readers) {
         reader.join();

@@ -95,6 +95,174 @@ const ibmw_schema_support_base_t* GetDdsMessageSchemaSupport(std::string_view sc
     };                                        \
     }
 
+namespace dds_type_support_detail {
+
+inline constexpr size_t CDR_ENCAPSULATION_SIZE = 4;
+inline constexpr std::string_view DDS_TYPE_PREFIX = "dds:";
+
+#if defined(FASTCDR_VERSION_MAJOR) && FASTCDR_VERSION_MAJOR >= 2
+inline constexpr auto DDS_CDR_TYPE = eprosima::fastcdr::DDS_CDR;
+#else
+inline constexpr auto DDS_CDR_TYPE = eprosima::fastcdr::Cdr::DDS_CDR;
+#endif
+
+template <typename DdsType>
+bool SerializeCdr(const DdsType& data, const ibmw_buffer_array_allocator_t* allocator, ibmw_buffer_array_t* bufferArray)
+{
+    // Estimate serialized size using compat CdrSizeCalculator
+    eprosima::fastcdr::CdrSizeCalculator calculator(eprosima::fastcdr::CdrVersion::XCDRv2);
+    size_t currentAlignment = 0;
+    size_t estimatedSize = calculator.calculate_serialized_size(data, currentAlignment);
+    // Add encapsulation header (4 bytes)
+    estimatedSize += CDR_ENCAPSULATION_SIZE;
+
+    // Allocate buffer via the framework allocator
+    ibmw_buffer_t buf = allocator->allocate(allocator->ctx, bufferArray, estimatedSize);
+    if (buf.data == nullptr || buf.len < estimatedSize) {
+        return false;
+    }
+
+    // Serialize using FastCDR v1
+    try {
+        eprosima::fastcdr::FastBuffer fastBuffer(static_cast<char*>(buf.data), buf.len);
+        eprosima::fastcdr::Cdr cdr(fastBuffer, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN, DDS_CDR_TYPE);
+        cdr.serialize_encapsulation();
+        // Use free-function serialize (not operator<< which requires
+        // member serialize() in v1)
+        eprosima::fastcdr::serialize(cdr, data);
+
+        // Update the buffer with actual serialized size
+        size_t actualSize = ibmw::fastcdr_compat::get_serialized_data_length(cdr);
+        if (bufferArray->len > 0) {
+            bufferArray->data[bufferArray->len - 1].len = actualSize;
+        }
+    } catch (...) {
+        return false;
+    }
+
+    return true;
+}
+
+template <typename DdsType>
+bool Serialize(ibmw_string_view_t serializationType, const void* msg, const ibmw_buffer_array_allocator_t* allocator,
+               ibmw_buffer_array_t* bufferArray)
+{
+    std::string_view serType(serializationType.str, serializationType.len);
+
+    if (serType == "json") {
+        try {
+            return util::text::Store(util::text::Write(*static_cast<const DdsType*>(msg)), allocator, bufferArray);
+        } catch (...) {
+            return false;
+        }
+    }
+
+    if (serType == "cdr") {
+        return SerializeCdr(*static_cast<const DdsType*>(msg), allocator, bufferArray);
+    }
+
+    // Unknown serialization type
+    return false;
+}
+
+// Deserializes one contiguous CDR buffer; throws on malformed input.
+template <typename DdsType>
+void DeserializeCdrBuffer(char* buffer, size_t length, DdsType& data)
+{
+    eprosima::fastcdr::FastBuffer fastBuffer(buffer, length);
+    eprosima::fastcdr::Cdr cdr(fastBuffer, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN, DDS_CDR_TYPE);
+    cdr.read_encapsulation();
+    // Use free-function deserialize (not operator>>)
+    eprosima::fastcdr::deserialize(cdr, data);
+}
+
+template <typename DdsType>
+bool DeserializeCdr(ibmw_buffer_array_view_t bufferArrayView, DdsType& data)
+{
+    // Collect total buffer size
+    size_t totalSize = 0;
+    for (size_t i = 0; i < bufferArrayView.len; ++i) {
+        totalSize += bufferArrayView.data[i].len;
+    }
+
+    if (totalSize == 0) {
+        return false;
+    }
+
+    try {
+        if (bufferArrayView.len == 1) {
+            // Single contiguous buffer — deserialize directly
+            DeserializeCdrBuffer(static_cast<char*>(const_cast<void*>(bufferArrayView.data[0].data)),
+                                 bufferArrayView.data[0].len, data);
+        } else {
+            // Multiple buffers: concatenate first
+            std::vector<char> combined(totalSize);
+            size_t offset = 0;
+            for (size_t i = 0; i < bufferArrayView.len; ++i) {
+                std::copy_n(static_cast<const char*>(bufferArrayView.data[i].data), bufferArrayView.data[i].len,
+                            combined.data() + offset);
+                offset += bufferArrayView.data[i].len;
+            }
+            DeserializeCdrBuffer(combined.data(), totalSize, data);
+        }
+    } catch (...) {
+        return false;
+    }
+
+    return true;
+}
+
+template <typename DdsType>
+bool Deserialize(ibmw_string_view_t serializationType, ibmw_buffer_array_view_t bufferArrayView, void* msg)
+{
+    std::string_view serType(serializationType.str, serializationType.len);
+
+    if (serType == "json") {
+        try {
+            util::text::Read(util::text::Parse(bufferArrayView), *static_cast<DdsType*>(msg));
+            return true;
+        } catch (...) {
+            return false;
+        }
+    }
+
+    if (serType == "cdr") {
+        return DeserializeCdr(bufferArrayView, *static_cast<DdsType*>(msg));
+    }
+
+    // Unknown serialization type
+    return false;
+}
+
+// Returns a FastDDS TypeSupport wrapping the appropriate PubSubType.
+// The bare type name (without "dds:" prefix) is used for DDS registration.
+// Dispatch: types opted-in via IBMW_DDS_PLAIN_TYPE(T) get the
+// PlainDdsPubSubType<T> path (is_plain()==true => engages
+// FastDDS LoanedMessage / DataSharing zero-copy SHM transport).
+// All other types stay on GenericDdsPubSubType<T> (FastCDR-based,
+// wire-compatible with every existing IBMW_DDS_REGISTER_CONTEXT_TYPE
+// consumer).
+template <typename DdsType>
+const void* CustomTypeSupport(const std::string& msgTypeName)
+{
+    static const std::string kBareTypeName = [&msgTypeName]() {
+        if (msgTypeName.size() > DDS_TYPE_PREFIX.size() &&
+            msgTypeName.substr(0, DDS_TYPE_PREFIX.size()) == DDS_TYPE_PREFIX) {
+            return msgTypeName.substr(DDS_TYPE_PREFIX.size());
+        }
+        return msgTypeName;
+    }();
+    if constexpr (IsPlainDdsType<DdsType>::value) {
+        static const eprosima::fastdds::dds::TypeSupport ts(new PlainDdsPubSubType<DdsType>(kBareTypeName));
+        return &ts;
+    } else {
+        static const eprosima::fastdds::dds::TypeSupport ts(new GenericDdsPubSubType<DdsType>(kBareTypeName));
+        return &ts;
+    }
+}
+
+} // namespace dds_type_support_detail
+
 /**
  * @brief Get TypeSupport for native DDS messages using FastCDR directly.
  *
@@ -139,160 +307,18 @@ const ibmw_type_support_base_t* GetDdsMessageTypeSupport(const std::string& type
                    void* to) { *static_cast<DdsType*>(to) = std::move(*static_cast<DdsType*>(from)); },
         .serialize = [](void* ctx, ibmw_string_view_t serializationType, const void* msg,
                         const ibmw_buffer_array_allocator_t* allocator, ibmw_buffer_array_t* bufferArray) -> bool {
-            std::string_view serType(serializationType.str, serializationType.len);
-
-            if (serType == "json") {
-                try {
-                    return util::text::Store(util::text::Write(*static_cast<const DdsType*>(msg)), allocator,
-                                             bufferArray);
-                } catch (...) {
-                    return false;
-                }
-            }
-
-            if (serType == "cdr") {
-                const auto& data = *static_cast<const DdsType*>(msg);
-
-                // Estimate serialized size using compat CdrSizeCalculator
-                eprosima::fastcdr::CdrSizeCalculator calculator(eprosima::fastcdr::CdrVersion::XCDRv2);
-                size_t currentAlignment = 0;
-                size_t estimatedSize = calculator.calculate_serialized_size(data, currentAlignment);
-                // Add encapsulation header (4 bytes)
-                estimatedSize += 4;
-
-                // Allocate buffer via the framework allocator
-                ibmw_buffer_t buf = allocator->allocate(allocator->ctx, bufferArray, estimatedSize);
-                if (buf.data == nullptr || buf.len < estimatedSize) {
-                    return false;
-                }
-
-                // Serialize using FastCDR v1
-                try {
-                    eprosima::fastcdr::FastBuffer fastBuffer(static_cast<char*>(buf.data), buf.len);
-                    eprosima::fastcdr::Cdr cdr(fastBuffer, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN,
-#if defined(FASTCDR_VERSION_MAJOR) && FASTCDR_VERSION_MAJOR >= 2
-                                               eprosima::fastcdr::DDS_CDR);
-#else
-                                               eprosima::fastcdr::Cdr::DDS_CDR);
-#endif
-                    cdr.serialize_encapsulation();
-                    // Use free-function serialize (not operator<< which requires
-                    // member serialize() in v1)
-                    eprosima::fastcdr::serialize(cdr, data);
-
-                    // Update the buffer with actual serialized size
-                    size_t actualSize = ibmw::fastcdr_compat::get_serialized_data_length(cdr);
-                    if (bufferArray->len > 0) {
-                        bufferArray->data[bufferArray->len - 1].len = actualSize;
-                    }
-                } catch (...) {
-                    return false;
-                }
-
-                return true;
-            }
-
-            // Unknown serialization type
-            return false;
+            return dds_type_support_detail::Serialize<DdsType>(serializationType, msg, allocator, bufferArray);
         },
         .deserialize = [](void* ctx, ibmw_string_view_t serializationType, ibmw_buffer_array_view_t bufferArrayView,
                           void* msg) -> bool {
-            std::string_view serType(serializationType.str, serializationType.len);
-
-            if (serType == "json") {
-                try {
-                    util::text::Read(util::text::Parse(bufferArrayView), *static_cast<DdsType*>(msg));
-                    return true;
-                } catch (...) {
-                    return false;
-                }
-            }
-
-            if (serType == "cdr") {
-                auto& data = *static_cast<DdsType*>(msg);
-
-                // Collect total buffer size
-                size_t totalSize = 0;
-                for (size_t i = 0; i < bufferArrayView.len; ++i) {
-                    totalSize += bufferArrayView.data[i].len;
-                }
-
-                if (totalSize == 0) {
-                    return false;
-                }
-
-                try {
-                    if (bufferArrayView.len == 1) {
-                        // Single contiguous buffer — deserialize directly
-                        eprosima::fastcdr::FastBuffer fastBuffer(
-                            static_cast<char*>(const_cast<void*>(bufferArrayView.data[0].data)),
-                            bufferArrayView.data[0].len);
-                        eprosima::fastcdr::Cdr cdr(fastBuffer, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN,
-#if defined(FASTCDR_VERSION_MAJOR) && FASTCDR_VERSION_MAJOR >= 2
-                                                   eprosima::fastcdr::DDS_CDR);
-#else
-                                                   eprosima::fastcdr::Cdr::DDS_CDR);
-#endif
-                        cdr.read_encapsulation();
-                        // Use free-function deserialize (not operator>>)
-                        eprosima::fastcdr::deserialize(cdr, data);
-                    } else {
-                        // Multiple buffers: concatenate first
-                        std::vector<char> combined(totalSize);
-                        size_t offset = 0;
-                        for (size_t i = 0; i < bufferArrayView.len; ++i) {
-                            std::copy_n(static_cast<const char*>(bufferArrayView.data[i].data),
-                                        bufferArrayView.data[i].len, combined.data() + offset);
-                            offset += bufferArrayView.data[i].len;
-                        }
-
-                        eprosima::fastcdr::FastBuffer fastBuffer(combined.data(), totalSize);
-                        eprosima::fastcdr::Cdr cdr(fastBuffer, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN,
-#if defined(FASTCDR_VERSION_MAJOR) && FASTCDR_VERSION_MAJOR >= 2
-                                                   eprosima::fastcdr::DDS_CDR);
-#else
-                                                   eprosima::fastcdr::Cdr::DDS_CDR);
-#endif
-                        cdr.read_encapsulation();
-                        // Use free-function deserialize (not operator>>)
-                        eprosima::fastcdr::deserialize(cdr, data);
-                    }
-                } catch (...) {
-                    return false;
-                }
-
-                return true;
-            }
-
-            // Unknown serialization type
-            return false;
+            return dds_type_support_detail::Deserialize<DdsType>(serializationType, bufferArrayView, msg);
         },
         .serialization_types_supported_num = [](void* ctx) -> size_t { return kNumSerializationTypes; },
         .serialization_types_supported_list = [](void* ctx) -> const ibmw_string_view_t* {
             return kSerializationTypes;
         },
         .custom_type_support_ptr = [](void* ctx) -> const void* {
-            // Return a FastDDS TypeSupport wrapping the appropriate PubSubType.
-            // The bare type name (without "dds:" prefix) is used for DDS registration.
-            // Dispatch: types opted-in via IBMW_DDS_PLAIN_TYPE(T) get the
-            // PlainDdsPubSubType<T> path (is_plain()==true => engages
-            // FastDDS LoanedMessage / DataSharing zero-copy SHM transport).
-            // All other types stay on GenericDdsPubSubType<T> (FastCDR-based,
-            // wire-compatible with every existing IBMW_DDS_REGISTER_CONTEXT_TYPE
-            // consumer).
-            static const std::string kBareTypeName = []() {
-                if (kMsgTypeName.size() > 4 && kMsgTypeName.substr(0, 4) == "dds:") {
-                    return kMsgTypeName.substr(4);
-                }
-                return kMsgTypeName;
-            }();
-            if constexpr (IsPlainDdsType<DdsType>::value) {
-                static const eprosima::fastdds::dds::TypeSupport ts(new PlainDdsPubSubType<DdsType>(kBareTypeName));
-                return &ts;
-            } else {
-                static const eprosima::fastdds::dds::TypeSupport ts(new GenericDdsPubSubType<DdsType>(kBareTypeName));
-                return &ts;
-            }
+            return dds_type_support_detail::CustomTypeSupport<DdsType>(kMsgTypeName);
         },
         .msg_min_size = sizeof(DdsType),
         .ctx = nullptr};

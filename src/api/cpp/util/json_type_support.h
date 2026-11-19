@@ -46,6 +46,71 @@ const ibmw_schema_support_base_t* GetJsonMessageSchemaSupport()
     return kSchema.NativeHandle();
 }
 
+namespace json_type_support_detail {
+
+template <typename JsonType>
+bool Serialize(ibmw_string_view_t serializationType, const void* msg, const ibmw_buffer_array_allocator_t* allocator,
+               ibmw_buffer_array_t* bufferArray)
+{
+    std::string_view serType(serializationType.str, serializationType.len);
+    if (serType != "json") {
+        // Unknown serialization type
+        return false;
+    }
+    try {
+        nlohmann::json j;
+        to_json(j, *static_cast<const JsonType*>(msg));
+        std::string jsonStr = j.dump();
+
+        // Allocate buffer via the framework allocator
+        ibmw_buffer_t buf = allocator->allocate(allocator->ctx, bufferArray, jsonStr.size());
+        if (buf.data == nullptr || buf.len < jsonStr.size()) {
+            return false;
+        }
+
+        std::copy_n(jsonStr.data(), jsonStr.size(), static_cast<char*>(buf.data));
+
+        // Update the last buffer with actual size
+        if (bufferArray->len > 0) {
+            bufferArray->data[bufferArray->len - 1].len = jsonStr.size();
+        }
+
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+template <typename JsonType>
+bool Deserialize(ibmw_string_view_t serializationType, ibmw_buffer_array_view_t bufferArrayView, void* msg)
+{
+    std::string_view serType(serializationType.str, serializationType.len);
+    if (serType != "json") {
+        // Unknown serialization type
+        return false;
+    }
+    try {
+        // Collect all buffers into a single string
+        std::string jsonStr;
+        for (size_t i = 0; i < bufferArrayView.len; ++i) {
+            jsonStr.append(static_cast<const char*>(bufferArrayView.data[i].data), bufferArrayView.data[i].len);
+        }
+
+        if (jsonStr.empty()) {
+            return false;
+        }
+
+        nlohmann::json j = nlohmann::json::parse(jsonStr);
+        from_json(j, *static_cast<JsonType*>(msg));
+
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+} // namespace json_type_support_detail
+
 /**
  * @brief Get TypeSupport for JSON-serializable structs (management extension types)
  *
@@ -91,64 +156,11 @@ const ibmw_type_support_base_t* GetJsonMessageTypeSupport()
                    void* to) { *static_cast<JsonType*>(to) = std::move(*static_cast<JsonType*>(from)); },
         .serialize = [](void* ctx, ibmw_string_view_t serializationType, const void* msg,
                         const ibmw_buffer_array_allocator_t* allocator, ibmw_buffer_array_t* bufferArray) -> bool {
-            std::string_view serType(serializationType.str, serializationType.len);
-
-            if (serType == "json") {
-                try {
-                    nlohmann::json j;
-                    to_json(j, *static_cast<const JsonType*>(msg));
-                    std::string jsonStr = j.dump();
-
-                    // Allocate buffer via the framework allocator
-                    ibmw_buffer_t buf = allocator->allocate(allocator->ctx, bufferArray, jsonStr.size());
-                    if (buf.data == nullptr || buf.len < jsonStr.size()) {
-                        return false;
-                    }
-
-                    std::copy_n(jsonStr.data(), jsonStr.size(), static_cast<char*>(buf.data));
-
-                    // Update the last buffer with actual size
-                    if (bufferArray->len > 0) {
-                        bufferArray->data[bufferArray->len - 1].len = jsonStr.size();
-                    }
-
-                    return true;
-                } catch (...) {
-                    return false;
-                }
-            }
-
-            // Unknown serialization type
-            return false;
+            return json_type_support_detail::Serialize<JsonType>(serializationType, msg, allocator, bufferArray);
         },
         .deserialize = [](void* ctx, ibmw_string_view_t serializationType, ibmw_buffer_array_view_t bufferArrayView,
                           void* msg) -> bool {
-            std::string_view serType(serializationType.str, serializationType.len);
-
-            if (serType == "json") {
-                try {
-                    // Collect all buffers into a single string
-                    std::string jsonStr;
-                    for (size_t i = 0; i < bufferArrayView.len; ++i) {
-                        jsonStr.append(static_cast<const char*>(bufferArrayView.data[i].data),
-                                       bufferArrayView.data[i].len);
-                    }
-
-                    if (jsonStr.empty()) {
-                        return false;
-                    }
-
-                    nlohmann::json j = nlohmann::json::parse(jsonStr);
-                    from_json(j, *static_cast<JsonType*>(msg));
-
-                    return true;
-                } catch (...) {
-                    return false;
-                }
-            }
-
-            // Unknown serialization type
-            return false;
+            return json_type_support_detail::Deserialize<JsonType>(serializationType, bufferArrayView, msg);
         },
         .serialization_types_supported_num = [](void* ctx) -> size_t { return kNumSerializationTypes; },
         .serialization_types_supported_list = [](void* ctx) -> const ibmw_string_view_t* {

@@ -397,6 +397,66 @@ inline void InvokeSubscriberCallback(Context& ctx, F&& f) noexcept
         ctx.log().Error("Subscriber callback threw an unknown exception.");
     }
 }
+
+// Driver-thread handler of a subscription without executor: the callback runs inline on the driver thread.
+template <class T, class CallbackPtr>
+auto MakeInlineSubscriberHandler(CallbackPtr cbPtr, std::shared_ptr<Context> ctxPtr)
+{
+    return [cbPtr = std::move(cbPtr), ctxPtr = std::move(ctxPtr)](const ibmw_transport_context_base_t* chnCtxPtr,
+                                                                  const void* msgPtr,
+                                                                  ibmw_function_base_t* releaseCallbackBase) mutable {
+        transport::SubscriberReleaseCallback releaseCallback(releaseCallbackBase);
+
+        // Save and restore the caller's thread-local context around
+        // inline dispatch so we don't clobber the publisher's context
+        // (on every exit path, including a throwing user callback).
+        details::ScopedThreadContextRestore restoreCtx;
+        ctxPtr->LetMe();
+
+        if (!ctxPtr->Running() || ctxPtr->GetSubState() != context::TransportState::kOn) [[unlikely]] {
+            ctxPtr->log().Trace("Subscriber is not ready.");
+            if (releaseCallback) {
+                releaseCallback();
+            }
+            return;
+        }
+        details::InvokeSubscriberCallback(*ctxPtr, [&cbPtr, &chnCtxPtr, &msgPtr, &releaseCallback] {
+            (*cbPtr)(ibmw::transport::ContextRef(chnCtxPtr),
+                     std::shared_ptr<const T>(
+                         static_cast<const T*>(msgPtr),
+                         [releaseCallback{std::move(releaseCallback)}](const T*) { releaseCallback(); }));
+        });
+    };
+}
+
+template <class T, class F>
+auto WrapSubscriberWithCtx(F&& cb)
+{
+    using Callback = std::function<void(ibmw::transport::ContextRef, std::shared_ptr<const T>)>;
+    if constexpr (concepts::SubscriberFunctionWithCtx<F, T>) {
+        return Callback(std::forward<F>(cb));
+    } else {
+        return Callback([callback = std::forward<F>(cb)](ibmw::transport::ContextRef ctx,
+                                                         std::shared_ptr<const T> msg) { callback(ctx, *msg); });
+    }
+}
+
+template <class T, class F>
+auto WrapSubscriberWithoutCtx(F&& cb)
+{
+    using Callback = std::function<void(ibmw::transport::ContextRef, std::shared_ptr<const T>)>;
+    if constexpr (concepts::SubscriberFunction<F, T>) {
+        return Callback([callback = std::forward<F>(cb)](ibmw::transport::ContextRef, std::shared_ptr<const T> msg) {
+            callback(std::move(msg));
+        });
+    } else if constexpr (concepts::SubscriberFunctionDeref<F, T>) {
+        return Callback([callback = std::forward<F>(cb)](ibmw::transport::ContextRef, std::shared_ptr<const T> msg) {
+            callback(*msg);
+        });
+    } else {
+        static_assert(sizeof(F) == 0, "Unsupported subscriber callback type.");
+    }
+}
 } // namespace details
 
 // subscriber subscribe
@@ -427,31 +487,8 @@ bool OpSub::RawOnMessage(ibmw::transport::ReceiverRef subscriber, ibmw::executor
     auto ctx = details::GetCurrentContext();
 
     if (!exe) {
-        return subscriber.OnMessage(typeSupport, [cbPtr, ctxPtr = ctx->shared_from_this()](
-                                                     const ibmw_transport_context_base_t* chnCtxPtr, const void* msgPtr,
-                                                     ibmw_function_base_t* releaseCallbackBase) mutable {
-            transport::SubscriberReleaseCallback releaseCallback(releaseCallbackBase);
-
-            // Save and restore the caller's thread-local context around
-            // inline dispatch so we don't clobber the publisher's context
-            // (on every exit path, including a throwing user callback).
-            details::ScopedThreadContextRestore restoreCtx;
-            ctxPtr->LetMe();
-
-            if (!ctxPtr->Running() || ctxPtr->GetSubState() != context::TransportState::kOn) [[unlikely]] {
-                ctxPtr->log().Trace("Subscriber is not ready.");
-                if (releaseCallback) {
-                    releaseCallback();
-                }
-                return;
-            }
-            details::InvokeSubscriberCallback(*ctxPtr, [&cbPtr, &chnCtxPtr, &msgPtr, &releaseCallback] {
-                (*cbPtr)(ibmw::transport::ContextRef(chnCtxPtr),
-                         std::shared_ptr<const T>(
-                             static_cast<const T*>(msgPtr),
-                             [releaseCallback{std::move(releaseCallback)}](const T*) { releaseCallback(); }));
-            });
-        });
+        return subscriber.OnMessage(typeSupport,
+                                    details::MakeInlineSubscriberHandler<T>(cbPtr, ctx->shared_from_this()));
     }
 
     return subscriber.OnMessage(
@@ -484,26 +521,14 @@ bool OpSub::RawOnMessage(ibmw::transport::ReceiverRef subscriber, ibmw::executor
         });
 }
 
+// Priority: callback with context and shared pointer, with context and reference, shared pointer only, reference only.
 template <class T, concepts::SupportedSubscriber<T> F>
 auto OpSub::StandardizeSubscriber(F&& cb)
 {
-    using Callback = typename Context::TransportCallback<T>;
-
-    if constexpr (concepts::SubscriberFunctionWithCtx<F, T>) {
-        return Callback(std::forward<F>(cb));
-    } else if constexpr (concepts::SubscriberFunctionDerefWithCtx<F, T>) {
-        return Callback([callback = std::forward<F>(cb)](ibmw::transport::ContextRef ctx,
-                                                         std::shared_ptr<const T> msg) { callback(ctx, *msg); });
-    } else if constexpr (concepts::SubscriberFunction<F, T>) {
-        return Callback([callback = std::forward<F>(cb)](ibmw::transport::ContextRef, std::shared_ptr<const T> msg) {
-            callback(std::move(msg));
-        });
-    } else if constexpr (concepts::SubscriberFunctionDeref<F, T>) {
-        return Callback([callback = std::forward<F>(cb)](ibmw::transport::ContextRef, std::shared_ptr<const T> msg) {
-            callback(*msg);
-        });
+    if constexpr (concepts::SubscriberFunctionWithCtx<F, T> || concepts::SubscriberFunctionDerefWithCtx<F, T>) {
+        return details::WrapSubscriberWithCtx<T>(std::forward<F>(cb));
     } else {
-        static_assert(sizeof(F) == 0, "Unsupported subscriber callback type.");
+        return details::WrapSubscriberWithoutCtx<T>(std::forward<F>(cb));
     }
 }
 
@@ -523,191 +548,9 @@ inline OpLog Log(ibmw::common::util::SourceLocation loc = ibmw::common::util::So
     return ibmw::context::details::GetCurrentContext(loc)->log(loc);
 }
 
-// Context CreateClient for service client class
-template <class TServiceClient>
-inline TServiceClient Context::CreateClient(std::string_view serviceName, ibmw::common::util::SourceLocation loc)
-{
-    TServiceClient client;
-    client.Init(shared_from_this(), std::string(serviceName));
-    return client;
-}
-
-template <class Q, class P, concepts::RawClient<Q, P> TClient>
-res::Client<Q, P> OpCli::Init(std::string_view serviceName, TClient&& client)
-{
-    RpcResource rpcCtx;
-
-    rpcCtx.call_f = Context::Client<Q, P>(
-        [client = std::move(client)](ibmw::rpc::ContextRef ctx, const Q& q, P& p) -> ibmw::co::Task<ibmw::rpc::Status> {
-            co_return co_await client(ctx, q, p);
-        });
-
-    rpcCtx.func_name = std::string(serviceName);
-
-    const size_t idx = ctx_.rpc_resources_.emplace_back(std::move(rpcCtx));
-
-    res::Client<Q, P> res;
-    res.name_ = std::string(serviceName);
-    res.idx_ = idx;
-    res.context_id_ = ctx_.id_;
-
-    return res;
-}
-
-template <class Q, class P>
-co::Task<ibmw::rpc::Status> OpCli::Call(const res::Service<Q, P>& srv, const Q& q, P& p)
-{
-    return Call(srv, ibmw::rpc::ContextRef(), q, p);
-}
-
-template <class Q, class P>
-co::Task<ibmw::rpc::Status> OpCli::Call(const res::Service<Q, P>& srv, ibmw::rpc::ContextRef ctx, const Q& q, P& p)
-{
-    details::GetCurrentContext(loc_)->LetMe();
-    auto& rpcCtx = ctx_.GetRpcResource(srv, loc_);
-    co_return co_await std::any_cast<
-        std::function<ibmw::co::Task<ibmw::rpc::Status>(ibmw::rpc::ContextRef, const Q&, P&)>&>(rpcCtx.call_f)(ctx, q,
-                                                                                                               p);
-}
-
-template <class TServiceServer>
-std::shared_ptr<TServiceServer> Context::CreateServer(std::string_view serviceName,
-                                                      ibmw::common::util::SourceLocation loc)
-{
-    auto server = std::make_shared<TServiceServer>();
-    server->Init(shared_from_this(), std::string(serviceName));
-    return server;
-}
-
-// OpSrv::Init implementation
-template <class Q, class P>
-res::Service<Q, P> OpSrv::Init(std::string_view serviceName)
-{
-    RpcResource rpcCtx;
-    rpcCtx.func_name = std::string(serviceName);
-
-    const size_t idx = ctx_.rpc_resources_.emplace_back(std::move(rpcCtx));
-
-    res::Service<Q, P> res;
-    res.name_ = std::string(serviceName);
-    res.idx_ = idx;
-    res.context_id_ = ctx_.id_;
-
-    return res;
-}
-
-// OpSrv::ServeInline implementation
-template <class Q, class P, concepts::SupportedServer<Q, P> TServer>
-void OpSrv::ServeInline(const res::Service<Q, P>& srv, TServer server)
-{
-    auto& rpcCtx = ctx_.GetRpcResource(srv, loc_);
-
-    auto standardizedServer = StandardizeServer<Q, P, TServer>(std::move(server));
-    rpcCtx.serve_f =
-        Context::Server<Q, P>([serverFunc = std::move(standardizedServer), ctxPtr = ctx_.weak_from_this()](
-                                  ibmw::rpc::ContextRef rpcCtx, const Q& q, P& p) -> ibmw::co::Task<ibmw::rpc::Status> {
-            if (auto ctx = ctxPtr.lock()) {
-                ctx->LetMe();
-                co_return co_await serverFunc(rpcCtx, q, p);
-            }
-            co_return ibmw::rpc::Status(IBMW_RPC_STATUS_SVR_NOT_READY);
-        });
-}
-
-// OpSrv::ServeOn implementation
-template <class Q, class P, concepts::SupportedServer<Q, P> TServer>
-void OpSrv::ServeOn(const res::Service<Q, P>& srv, ibmw::executor::ExecutorHandle exe, TServer server)
-{
-    auto& rpcCtx = ctx_.GetRpcResource(srv, loc_);
-
-    auto standardizedServer = StandardizeServer<Q, P, TServer>(std::move(server));
-    auto ctxPtr = ctx_.shared_from_this();
-
-    rpcCtx.serve_f =
-        Context::Server<Q, P>([serverFunc = std::move(standardizedServer), exe = std::move(exe), ctxPtr](
-                                  ibmw::rpc::ContextRef ctx, const Q& q, P& p) -> ibmw::co::Task<ibmw::rpc::Status> {
-            co_await ibmw::co::Schedule(ibmw::co::IbmwExecutor(exe));
-            ctxPtr->LetMe();
-            co_return co_await serverFunc(ctx, q, p);
-        });
-}
-
-// OpSrv::Serving implementation
-template <class Q, class P>
-ibmw::co::Task<ibmw::rpc::Status> OpSrv::Serving(const res::Service<Q, P>& srv, ibmw::rpc::ContextRef ctx, const Q& q,
-                                                 P& p)
-{
-    details::GetCurrentContext(loc_)->LetMe();
-    auto& rpcCtx = ctx_.GetRpcResource(srv, loc_);
-
-    if (!rpcCtx.serve_f.has_value()) {
-        co_return ibmw::rpc::Status(IBMW_RPC_STATUS_SVR_NOT_IMPLEMENTED);
-    }
-
-    if (!ctx_.Running() || ctx_.GetSrvState() != context::RpcState::kOn) [[unlikely]] {
-        ctx_.log().Trace("Server is not ready to serve.");
-        co_return ibmw::rpc::Status(IBMW_RPC_STATUS_SVR_NOT_READY);
-    }
-
-    co_return co_await std::any_cast<Context::Server<Q, P>&>(rpcCtx.serve_f)(ctx, q, p);
-}
-
-// OpSrv::StandardizeServer implementation
-template <class Q, class P, concepts::SupportedServer<Q, P> Func>
-constexpr auto OpSrv::StandardizeServer(Func&& cb)
-{
-    using namespace concepts;
-    using ServerFunc = std::function<ibmw::co::Task<ibmw::rpc::Status>(ibmw::rpc::ContextRef, const Q&, P&)>;
-
-    // Handle coroutine types (already return Task<Status>)
-    if constexpr (ServerCoroutineWithCtx<decltype(cb), Q, P>) {
-        return ServerFunc(std::forward<Func>(cb));
-    } else if constexpr (ServerCoroutine<decltype(cb), Q, P>) {
-        return ServerFunc(
-            [callback = std::forward<Func>(cb)](ibmw::rpc::ContextRef, const Q& q,
-                                                P& p) -> ibmw::co::Task<ibmw::rpc::Status> { return callback(q, p); });
-    } else if constexpr (ServerCoroutineReturnVoidWithCtx<decltype(cb), Q, P>) {
-        return ServerFunc([callback = std::forward<Func>(cb)](ibmw::rpc::ContextRef ctx, const Q& q,
-                                                              P& p) -> ibmw::co::Task<ibmw::rpc::Status> {
-            co_await callback(ctx, q, p);
-            co_return ibmw::rpc::Status();
-        });
-    } else if constexpr (ServerCoroutineReturnVoid<decltype(cb), Q, P>) {
-        return ServerFunc([callback = std::forward<Func>(cb)](ibmw::rpc::ContextRef, const Q& q,
-                                                              P& p) -> ibmw::co::Task<ibmw::rpc::Status> {
-            co_await callback(q, p);
-            co_return ibmw::rpc::Status();
-        });
-    }
-    // Handle synchronous function types (wrap in coroutine)
-    else if constexpr (ServerFunctionWithCtx<decltype(cb), Q, P>) {
-        return ServerFunc([callback = std::forward<Func>(cb)](ibmw::rpc::ContextRef ctx, const Q& q,
-                                                              P& p) -> ibmw::co::Task<ibmw::rpc::Status> {
-            co_return callback(ctx, q, p);
-        });
-    } else if constexpr (ServerFunctionReturnVoidWithCtx<decltype(cb), Q, P>) {
-        return ServerFunc([callback = std::forward<Func>(cb)](ibmw::rpc::ContextRef ctx, const Q& q,
-                                                              P& p) -> ibmw::co::Task<ibmw::rpc::Status> {
-            callback(ctx, q, p);
-            co_return ibmw::rpc::Status();
-        });
-    } else if constexpr (ServerFunction<decltype(cb), Q, P>) {
-        return ServerFunc([callback = std::forward<Func>(cb)](ibmw::rpc::ContextRef, const Q& q,
-                                                              P& p) -> ibmw::co::Task<ibmw::rpc::Status> {
-            co_return callback(q, p);
-        });
-    } else if constexpr (ServerFunctionReturnVoid<decltype(cb), Q, P>) {
-        return ServerFunc([callback = std::forward<Func>(cb)](ibmw::rpc::ContextRef, const Q& q,
-                                                              P& p) -> ibmw::co::Task<ibmw::rpc::Status> {
-            callback(q, p);
-            co_return ibmw::rpc::Status();
-        });
-    } else {
-        static_assert(sizeof(decltype(cb)) == 0, "Unsupported server callback type.");
-    }
-}
-
 } // namespace ibmw::context
+
+#include "cpp/context/context_rpc_impl.h"
 
 namespace ibmw::context::res {
 

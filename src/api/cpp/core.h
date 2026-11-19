@@ -52,51 +52,8 @@ public:
     explicit Runtime(const ibmw_core_base_t* basePtr) : base_ptr_(basePtr)
     {
         if (base_ptr_) {
-            // A rejected core throws instead of aborting the host process: the
-            // module setup bridge reports it as a failed setup (API-048).
-            if (base_ptr_->abi_version != IBMW_CORE_ABI_VERSION) {
-                throw std::invalid_argument("ABI version mismatch: runtime=" + std::to_string(base_ptr_->abi_version) +
-                                            ", expected=" + std::to_string(IBMW_CORE_ABI_VERSION) +
-                                            ". Recompile all plugins against the current SDK.");
-            }
-            if (base_ptr_->struct_size < sizeof(ibmw_core_base_t)) {
-                throw std::invalid_argument(
-                    "Malformed core ABI: struct_size=" + std::to_string(base_ptr_->struct_size) +
-                    ", expected at least " + std::to_string(sizeof(ibmw_core_base_t)) + ".");
-            }
-            // A matching version is not sufficient if the provider supplied a
-            // truncated or otherwise malformed current-version function table.
-            // Validate the complete top-level table before invoking any accessor so
-            // failure is closed and has no partial accessor side effects.
-            if (base_ptr_->info == nullptr || base_ptr_->configurator == nullptr ||
-                base_ptr_->executor_bus == nullptr || base_ptr_->logger == nullptr ||
-                base_ptr_->memory_handle == nullptr || base_ptr_->service_handle == nullptr ||
-                base_ptr_->transport_handle == nullptr || base_ptr_->parameter_handle == nullptr) {
-                throw std::invalid_argument("Malformed current-version core ABI: required accessor is null.");
-            }
-            // Eagerly cache sub-handle pointers. These are stable after engine
-            // initialization and never change for the lifetime of the module.
-            // Caching eliminates repeated function-pointer indirection on every
-            // GetXxx() call.
-            cached_configurator_ = base_ptr_->configurator(base_ptr_->ctx);
-            cached_executor_bus_ = base_ptr_->executor_bus(base_ptr_->ctx);
-            cached_logger_ = base_ptr_->logger(base_ptr_->ctx);
-            cached_memory_ = base_ptr_->memory_handle(base_ptr_->ctx);
-            cached_service_ = base_ptr_->service_handle(base_ptr_->ctx);
-            cached_transport_ = base_ptr_->transport_handle(base_ptr_->ctx);
-            cached_parameter_ = base_ptr_->parameter_handle(base_ptr_->ctx);
-            if (cached_configurator_ == nullptr || cached_executor_bus_ == nullptr || cached_logger_ == nullptr ||
-                cached_memory_ == nullptr || cached_service_ == nullptr || cached_transport_ == nullptr ||
-                cached_parameter_ == nullptr) {
-                throw std::invalid_argument("Malformed current-version core ABI: required accessor returned null.");
-            }
-            if (!util::IsCompleteAbiTable(cached_configurator_) || !util::IsCompleteAbiTable(cached_executor_bus_) ||
-                !util::IsCompleteAbiTable(cached_logger_) || !util::IsCompleteAbiTable(cached_memory_) ||
-                !util::IsCompleteAbiTable(cached_service_) || !util::IsCompleteAbiTable(cached_transport_) ||
-                !util::IsCompleteAbiTable(cached_parameter_)) {
-                throw std::invalid_argument(
-                    "Malformed current-version core ABI: a handle table is smaller than expected.");
-            }
+            ValidateCoreTable();
+            CacheHandles();
         }
     }
     ~Runtime() = default;
@@ -197,6 +154,57 @@ public:
     }
 
 private:
+    void ValidateCoreTable() const
+    {
+        // A rejected core throws instead of aborting the host process: the
+        // module setup bridge reports it as a failed setup (API-048).
+        if (base_ptr_->abi_version != IBMW_CORE_ABI_VERSION) {
+            throw std::invalid_argument("ABI version mismatch: runtime=" + std::to_string(base_ptr_->abi_version) +
+                                        ", expected=" + std::to_string(IBMW_CORE_ABI_VERSION) +
+                                        ". Recompile all plugins against the current SDK.");
+        }
+        if (base_ptr_->struct_size < sizeof(ibmw_core_base_t)) {
+            throw std::invalid_argument("Malformed core ABI: struct_size=" + std::to_string(base_ptr_->struct_size) +
+                                        ", expected at least " + std::to_string(sizeof(ibmw_core_base_t)) + ".");
+        }
+        // A matching version is not sufficient if the provider supplied a
+        // truncated or otherwise malformed current-version function table.
+        // Validate the complete top-level table before invoking any accessor so
+        // failure is closed and has no partial accessor side effects.
+        if (base_ptr_->info == nullptr || base_ptr_->configurator == nullptr || base_ptr_->executor_bus == nullptr ||
+            base_ptr_->logger == nullptr || base_ptr_->memory_handle == nullptr ||
+            base_ptr_->service_handle == nullptr || base_ptr_->transport_handle == nullptr ||
+            base_ptr_->parameter_handle == nullptr) {
+            throw std::invalid_argument("Malformed current-version core ABI: required accessor is null.");
+        }
+    }
+
+    void CacheHandles()
+    {
+        // Eagerly cache sub-handle pointers. These are stable after engine
+        // initialization and never change for the lifetime of the module.
+        // Caching eliminates repeated function-pointer indirection on every
+        // GetXxx() call.
+        cached_configurator_ = base_ptr_->configurator(base_ptr_->ctx);
+        cached_executor_bus_ = base_ptr_->executor_bus(base_ptr_->ctx);
+        cached_logger_ = base_ptr_->logger(base_ptr_->ctx);
+        cached_memory_ = base_ptr_->memory_handle(base_ptr_->ctx);
+        cached_service_ = base_ptr_->service_handle(base_ptr_->ctx);
+        cached_transport_ = base_ptr_->transport_handle(base_ptr_->ctx);
+        cached_parameter_ = base_ptr_->parameter_handle(base_ptr_->ctx);
+        if (cached_configurator_ == nullptr || cached_executor_bus_ == nullptr || cached_logger_ == nullptr ||
+            cached_memory_ == nullptr || cached_service_ == nullptr || cached_transport_ == nullptr ||
+            cached_parameter_ == nullptr) {
+            throw std::invalid_argument("Malformed current-version core ABI: required accessor returned null.");
+        }
+        if (!util::IsCompleteAbiTable(cached_configurator_) || !util::IsCompleteAbiTable(cached_executor_bus_) ||
+            !util::IsCompleteAbiTable(cached_logger_) || !util::IsCompleteAbiTable(cached_memory_) ||
+            !util::IsCompleteAbiTable(cached_service_) || !util::IsCompleteAbiTable(cached_transport_) ||
+            !util::IsCompleteAbiTable(cached_parameter_)) {
+            throw std::invalid_argument("Malformed current-version core ABI: a handle table is smaller than expected.");
+        }
+    }
+
     const ibmw_core_base_t* base_ptr_ = nullptr;
 
     // Cached sub-handle pointers (populated once in constructor).

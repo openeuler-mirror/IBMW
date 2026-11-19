@@ -72,7 +72,78 @@ template <typename T, size_t N>
 struct Array<std::array<T, N>> : std::true_type {};
 
 template <typename T>
-void Read(const Json& value, T& output, std::span<const size_t> bounds)
+void ReadInteger(const Json& value, T& output)
+{
+    if (!value.is_number_integer()) {
+        throw std::invalid_argument("Expected an integer.");
+    }
+    if (value.is_number_unsigned()) {
+        const auto number = value.get<uint64_t>();
+        if (number > static_cast<uint64_t>(std::numeric_limits<T>::max())) {
+            throw std::out_of_range("Integer exceeds field range.");
+        }
+        output = value.get<T>();
+        return;
+    }
+    const auto number = value.get<int64_t>();
+    if constexpr (std::is_unsigned_v<T>) {
+        if (number < 0 || static_cast<uint64_t>(number) > std::numeric_limits<T>::max()) {
+            throw std::out_of_range("Integer exceeds unsigned field range.");
+        }
+    } else if (number < std::numeric_limits<T>::min() || number > std::numeric_limits<T>::max()) {
+        throw std::out_of_range("Integer exceeds field range.");
+    }
+    output = value.get<T>();
+}
+
+template <typename T>
+void ReadFloatingPoint(const Json& value, T& output)
+{
+    if (!value.is_number()) {
+        throw std::invalid_argument("Expected a number.");
+    }
+    const auto number = value.get<long double>();
+    if (!std::isfinite(number) || std::abs(number) > std::numeric_limits<T>::max()) {
+        throw std::out_of_range("Number exceeds field range.");
+    }
+    output = static_cast<T>(number);
+}
+
+inline void ReadString(const Json& value, std::string& output, std::span<const size_t> bounds)
+{
+    if (!value.is_string()) {
+        throw std::invalid_argument("Expected a string.");
+    }
+    if (!bounds.empty() && bounds.front() && value.get_ref<const std::string&>().size() > bounds.front()) {
+        throw std::out_of_range("String exceeds its bound.");
+    }
+    output = value.get<std::string>();
+}
+
+template <typename T>
+void ReadArray(const Json& value, T& output, std::span<const size_t> bounds)
+{
+    if (!value.is_array()) {
+        throw std::invalid_argument("Expected an array.");
+    }
+    if (!bounds.empty() && bounds.front() && value.size() > bounds.front()) {
+        throw std::out_of_range("Field exceeds its bound.");
+    }
+    if constexpr (Sequence<T>::value) {
+        output.resize(value.size());
+    } else if (value.size() != output.size()) {
+        throw std::invalid_argument("Incorrect fixed array length.");
+    }
+    const auto elementBounds = bounds.empty() ? bounds : bounds.subspan(1);
+    for (size_t i = 0; i < value.size(); ++i) {
+        typename T::value_type element{};
+        Read(value[i], element, elementBounds);
+        output[i] = std::move(element);
+    }
+}
+
+template <typename T>
+void ReadArithmetic(const Json& value, T& output)
 {
     if constexpr (std::is_same_v<T, bool>) {
         if (!value.is_boolean()) {
@@ -80,64 +151,33 @@ void Read(const Json& value, T& output, std::span<const size_t> bounds)
         }
         output = value.get<bool>();
     } else if constexpr (std::is_integral_v<T>) {
-        if (!value.is_number_integer()) {
-            throw std::invalid_argument("Expected an integer.");
-        }
-        if (value.is_number_unsigned()) {
-            const auto number = value.get<uint64_t>();
-            if (number > static_cast<uint64_t>(std::numeric_limits<T>::max())) {
-                throw std::out_of_range("Integer exceeds field range.");
-            }
-        } else {
-            const auto number = value.get<int64_t>();
-            if constexpr (std::is_unsigned_v<T>) {
-                if (number < 0 || static_cast<uint64_t>(number) > std::numeric_limits<T>::max()) {
-                    throw std::out_of_range("Integer exceeds unsigned field range.");
-                }
-            } else if (number < std::numeric_limits<T>::min() || number > std::numeric_limits<T>::max()) {
-                throw std::out_of_range("Integer exceeds field range.");
-            }
-        }
-        output = value.get<T>();
-    } else if constexpr (std::is_floating_point_v<T>) {
-        if (!value.is_number()) {
-            throw std::invalid_argument("Expected a number.");
-        }
-        const auto number = value.get<long double>();
-        if (!std::isfinite(number) || std::abs(number) > std::numeric_limits<T>::max()) {
-            throw std::out_of_range("Number exceeds field range.");
-        }
-        output = static_cast<T>(number);
-    } else if constexpr (std::is_same_v<T, std::string>) {
-        if (!value.is_string()) {
-            throw std::invalid_argument("Expected a string.");
-        }
-        if (!bounds.empty() && bounds.front() && value.get_ref<const std::string&>().size() > bounds.front()) {
-            throw std::out_of_range("String exceeds its bound.");
-        }
-        output = value.get<std::string>();
-    } else if constexpr (Sequence<T>::value || Array<T>::value) {
-        if (!value.is_array()) {
-            throw std::invalid_argument("Expected an array.");
-        }
-        if (!bounds.empty() && bounds.front() && value.size() > bounds.front()) {
-            throw std::out_of_range("Field exceeds its bound.");
-        }
-        if constexpr (Sequence<T>::value) {
-            output.resize(value.size());
-        } else if (value.size() != output.size()) {
-            throw std::invalid_argument("Incorrect fixed array length.");
-        }
-        const auto elementBounds = bounds.empty() ? bounds : bounds.subspan(1);
-        for (size_t i = 0; i < value.size(); ++i) {
-            typename T::value_type element{};
-            Read(value[i], element, elementBounds);
-            output[i] = std::move(element);
-        }
+        ReadInteger(value, output);
+    } else {
+        ReadFloatingPoint(value, output);
+    }
+}
+
+template <typename T>
+void ReadCompound(const Json& value, T& output, std::span<const size_t> bounds)
+{
+    if constexpr (Sequence<T>::value || Array<T>::value) {
+        ReadArray(value, output, bounds);
     } else if constexpr (HasCodec<T>::value) {
         IbmwFromJson(value, output);
     } else {
         throw std::invalid_argument("This message field has no text conversion support.");
+    }
+}
+
+template <typename T>
+void Read(const Json& value, T& output, std::span<const size_t> bounds)
+{
+    if constexpr (std::is_arithmetic_v<T>) {
+        ReadArithmetic(value, output);
+    } else if constexpr (std::is_same_v<T, std::string>) {
+        ReadString(value, output, bounds);
+    } else {
+        ReadCompound(value, output, bounds);
     }
 }
 
