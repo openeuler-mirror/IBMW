@@ -167,6 +167,72 @@ TEST(ParameterProtocolTest, EmptyValueReleasesItsPublicApiHolder)
     EXPECT_TRUE(released);
 }
 
+constexpr uint32_t UNCHANGED_RESPONSE_CODE = 17;
+constexpr uint32_t REMOTE_ERROR_CODE = 2;
+constexpr int INVALID_VALUE = 42;
+constexpr unsigned UINT32_BITS = 32;
+
+template <typename T>
+void DecodeResponse(const ibmw::util::TypeSupportRef& type, const nlohmann::json& wire, bool expected)
+{
+    SCOPED_TRACE(wire.dump());
+    const auto encoded = wire.dump();
+    const ibmw_buffer_view_t buffer{encoded.data(), encoded.size()};
+    T response;
+    response.code = UNCHANGED_RESPONSE_CODE;
+    response.msg = "unchanged";
+    const nlohmann::json original = response;
+    EXPECT_EQ(type.Deserialize("json", {.data = &buffer, .len = 1}, &response), expected);
+    if (!expected) {
+        EXPECT_EQ(nlohmann::json(response), original);
+    }
+}
+
+template <typename T>
+void CheckEnvelopeValidation(const ibmw::util::TypeSupportRef& type, const nlohmann::json& valid)
+{
+    for (const auto& invalid : {nlohmann::json(), nlohmann::json::array(), nlohmann::json::object(),
+                                nlohmann::json("text"), nlohmann::json(0), nlohmann::json(false)}) {
+        DecodeResponse<T>(type, invalid, false);
+    }
+    for (const auto* field : {"code", "msg"}) {
+        auto invalid = valid;
+        invalid.erase(field);
+        DecodeResponse<T>(type, invalid, false);
+    }
+    for (const nlohmann::json& code : {nlohmann::json(-1), nlohmann::json(0.0), nlohmann::json(0.5),
+                                       nlohmann::json("0"), nlohmann::json(true), nlohmann::json()}) {
+        auto invalid = valid;
+        invalid["code"] = code;
+        DecodeResponse<T>(type, invalid, false);
+    }
+    auto boundary = valid;
+    boundary["code"] = std::numeric_limits<decltype(T{}.code)>::max();
+    DecodeResponse<T>(type, boundary, true);
+    if constexpr (sizeof(T{}.code) < sizeof(uint64_t)) {
+        boundary["code"] = uint64_t{1} << UINT32_BITS;
+        DecodeResponse<T>(type, boundary, false);
+    }
+}
+
+template <typename T>
+void CheckPayloadValidation(const ibmw::util::TypeSupportRef& type, const nlohmann::json& valid, const char* payload,
+                            nlohmann::json& failure)
+{
+    auto invalid = valid;
+    invalid.erase(payload);
+    DecodeResponse<T>(type, invalid, false);
+    for (const nlohmann::json& bad :
+         {nlohmann::json(), nlohmann::json(INVALID_VALUE), nlohmann::json::array({INVALID_VALUE}),
+          nlohmann::json::object({{"key", INVALID_VALUE}})}) {
+        invalid = valid;
+        invalid[payload] = bad;
+        DecodeResponse<T>(type, invalid, false);
+        failure[payload] = bad;
+        DecodeResponse<T>(type, failure, false);
+    }
+}
+
 // Exercise the actual registered TypeSupport, including DDS builds' JSON route.
 template <typename T>
 void CheckResponseValidation(const char* payload)
@@ -174,59 +240,15 @@ void CheckResponseValidation(const char* payload)
     const ibmw::util::TypeSupportRef type(GetParameterTypeSupport<T>());
     const nlohmann::json valid = T{};
     const bool hasPayload = *payload != '\0';
-    auto decode = [&type](const nlohmann::json& wire, bool expected) {
-        SCOPED_TRACE(wire.dump());
-        const auto encoded = wire.dump();
-        const ibmw_buffer_view_t buffer{encoded.data(), encoded.size()};
-        T response;
-        response.code = 17;
-        response.msg = "unchanged";
-        const nlohmann::json original = response;
-        EXPECT_EQ(type.Deserialize("json", {.data = &buffer, .len = 1}, &response), expected);
-        if (!expected) {
-            EXPECT_EQ(nlohmann::json(response), original);
-        }
-    };
-    decode(valid, true); // Empty success payloads are legal.
-    for (const auto& invalid : {nlohmann::json(), nlohmann::json::array(), nlohmann::json::object(),
-                                nlohmann::json("text"), nlohmann::json(0), nlohmann::json(false)}) {
-        decode(invalid, false);
-    }
-    for (const auto* field : {"code", "msg"}) {
-        auto invalid = valid;
-        invalid.erase(field);
-        decode(invalid, false);
-    }
-    for (const nlohmann::json& code : {nlohmann::json(-1), nlohmann::json(0.0), nlohmann::json(0.5),
-                                       nlohmann::json("0"), nlohmann::json(true), nlohmann::json()}) {
-        auto invalid = valid;
-        invalid["code"] = code;
-        decode(invalid, false);
-    }
-    auto boundary = valid;
-    boundary["code"] = std::numeric_limits<decltype(T{}.code)>::max();
-    decode(boundary, true);
-    if constexpr (sizeof(T{}.code) < sizeof(uint64_t)) {
-        boundary["code"] = uint64_t{1} << 32;
-        decode(boundary, false);
-    }
+    DecodeResponse<T>(type, valid, true); // Empty success payloads are legal.
+    CheckEnvelopeValidation<T>(type, valid);
     auto invalid = valid;
     invalid["msg"] = 0;
-    decode(invalid, false);
-    auto failure = nlohmann::json{{"code", 2}, {"msg", "REMOTE_ERROR"}};
-    decode(failure, true); // Error responses need not contain a success payload.
+    DecodeResponse<T>(type, invalid, false);
+    auto failure = nlohmann::json{{"code", REMOTE_ERROR_CODE}, {"msg", "REMOTE_ERROR"}};
+    DecodeResponse<T>(type, failure, true); // Error responses need not contain a success payload.
     if (hasPayload) {
-        invalid = valid;
-        invalid.erase(payload);
-        decode(invalid, false);
-        for (const nlohmann::json& bad : {nlohmann::json(), nlohmann::json(42), nlohmann::json::array({42}),
-                                          nlohmann::json::object({{"key", 42}})}) {
-            invalid = valid;
-            invalid[payload] = bad;
-            decode(invalid, false);
-            failure[payload] = bad;
-            decode(failure, false);
-        }
+        CheckPayloadValidation<T>(type, valid, payload, failure);
     }
 }
 
