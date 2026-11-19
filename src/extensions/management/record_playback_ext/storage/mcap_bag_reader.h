@@ -15,9 +15,21 @@
 
 #pragma once
 
+#include <memory>
+#include <set>
 #include <unordered_map>
 
 #include "record_playback_ext/storage/bag_reader.h"
+
+namespace mcap {
+struct Channel;
+class McapReader;
+struct ReadMessageOptions;
+} // namespace mcap
+
+namespace YAML {
+class Node;
+} // namespace YAML
 
 namespace ibmw::extensions::record_playback_extension {
 
@@ -43,6 +55,27 @@ private:
             return (key.file_index << FILE_INDEX_SHIFT) ^ key.channel_id;
         }
     };
+
+    struct OpenState;
+    struct FileCursor;
+
+    void ReadBagMetadata(const std::filesystem::path& absolutePath, OpenState& state);
+    void ReadDirectFileInfo(const std::filesystem::path& absolutePath);
+    static void IndexMetadataChannels(OpenState& state);
+    void ListBagFiles(const std::filesystem::path& absolutePath, bool directFile, OpenState& state) const;
+    void AddFileInfo(const BagFileInfo& file);
+    void ReadFileSummary(size_t fileIndex, OpenState& state);
+    // Finds the metadata.yaml entry of a channel by identity, else by channel ID.
+    static const YAML::Node* FindMetadataChannel(OpenState& state, uint16_t id, const std::string& identity);
+    void AddChannelSchema(OpenState& state, const BagSchemaInfo& fileSchema,
+                          const ibmw::util::SchemaDescriptor& descriptor);
+    void AddFileChannel(OpenState& state, size_t fileIndex, uint16_t id, const mcap::Channel& channel,
+                        const BagSchemaInfo& fileSchema, uint64_t messageCount);
+    bool LoadCurrent(FileCursor& cursor) const;
+    mcap::ReadMessageOptions CursorReadOptions(const mcap::McapReader& reader, const BagReadOptions& options,
+                                               const std::set<std::string>& selectedTopics) const;
+    std::unique_ptr<FileCursor> OpenCursor(size_t fileIndex, const BagReadOptions& options,
+                                           const std::set<std::string>& selectedTopics) const;
 
     BagInfo info_;
     std::string summary_method_ = "allow_fallback_scan";

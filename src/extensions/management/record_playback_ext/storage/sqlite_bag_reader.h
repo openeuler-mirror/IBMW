@@ -15,11 +15,16 @@
 
 #pragma once
 
+#include <memory>
+#include <set>
+#include <string>
 #include <utility>
 #include <unordered_map>
 #include <vector>
 
 #include "record_playback_ext/storage/bag_reader.h"
+
+struct sqlite3;
 
 namespace ibmw::extensions::record_playback_extension {
 
@@ -43,6 +48,19 @@ private:
             return (key.file_index << FILE_INDEX_SHIFT) ^ key.channel_id;
         }
     };
+
+    struct OpenState;
+    struct FileCursor;
+
+    void ReadBagMetadata(OpenState& state);
+    void AddFileInfo(const BagFileInfo& file);
+    void ReadFile(size_t fileIndex, bool directFile, OpenState& state);
+    std::unordered_map<uint16_t, BagSchemaInfo> ReadSchemas(sqlite3* database, OpenState& state);
+    void ReadChannels(sqlite3* database, size_t fileIndex, const std::unordered_map<uint16_t, BagSchemaInfo>& schemas,
+                      OpenState& state);
+    void AddChannel(BagChannelInfo&& channel, size_t fileIndex, OpenState& state);
+    bool Advance(FileCursor& cursor, const std::set<std::string>& topics) const;
+    std::unique_ptr<FileCursor> OpenCursor(size_t fileIndex, const BagReadOptions& options) const;
 
     BagInfo info_;
     int busy_timeout_ms_ = 0;

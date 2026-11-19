@@ -53,6 +53,7 @@ private:
     void RestoreDescriptors();
     void ApplyConfiguration();
     bool ShouldSplit(uint64_t logTime, size_t payloadSize) const;
+    void AccountMessage(StorageChannelId channelId, uint64_t logTime, size_t payloadSize);
     void Execute(std::string_view sql) const;
     void WriteMetadata();
     static std::string SchemaKey(const ibmw::util::SchemaDescriptor& schema);

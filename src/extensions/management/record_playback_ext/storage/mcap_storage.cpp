@@ -81,6 +81,74 @@ int CompressionLevel(std::string_view format, std::string_view level)
     MW_ASSERT(false, "Invalid MCAP compression level '{}'.", level);
     return 0;
 }
+
+YAML::Node FilesNode(const std::vector<StorageFileSummary>& summaryFiles)
+{
+    YAML::Node files(YAML::NodeType::Sequence);
+    for (const auto& summaryFile : summaryFiles) {
+        YAML::Node file;
+        file["path"] = summaryFile.relative_path.string();
+        file["start_timestamp"] = summaryFile.start_timestamp;
+        file["end_timestamp"] = summaryFile.end_timestamp;
+        file["message_count"] = summaryFile.message_count;
+        file["size"] = summaryFile.file_size;
+        file["compression"] = summaryFile.compression;
+        file["split_reason"] = summaryFile.split_reason;
+        files.push_back(file);
+    }
+    return files;
+}
+
+YAML::Node SchemasNode(const std::unordered_map<StorageSchemaId, ibmw::util::SchemaDescriptor>& schemasById)
+{
+    YAML::Node schemas(YAML::NodeType::Sequence);
+    for (const auto& [id, schema] : schemasById) {
+        YAML::Node item;
+        item["id"] = id;
+        item["type"] = schema.type_name;
+        item["serialization_type"] = schema.serialization_type;
+        item["name"] = schema.schema_name;
+        item["encoding"] = schema.schema_encoding;
+        item["hash"] = schema.schema_hash;
+        item["data_size"] = schema.schema_data.size();
+        schemas.push_back(item);
+    }
+    return schemas;
+}
+
+YAML::Node ChannelNode(StorageChannelId id, StorageSchemaId schemaId, const StorageChannelDescriptor& descriptor,
+                       const StorageSummary& summary)
+{
+    YAML::Node item;
+    item["id"] = id;
+    item["schema_id"] = schemaId;
+    item["topic"] = descriptor.topic.topic;
+    item["msg_type"] = descriptor.topic.msg_type;
+    item["serialization_type"] = descriptor.topic.serialization_type;
+    item["schema_hash"] = descriptor.topic.schema.schema_hash;
+    item["message_count"] = summary.channel_message_counts.at(id);
+    YAML::Node qos;
+    for (const auto& [policy, value] : descriptor.topic.qos.policies) {
+        qos[policy] = value;
+    }
+    item["qos"] = qos;
+    return item;
+}
+
+template <typename ChannelMap>
+void AddChannelNodes(const ChannelMap& channelsById, const StorageSummary& summary, YAML::Node& topics,
+                     YAML::Node& channels)
+{
+    for (const auto& [id, channel] : channelsById) {
+        YAML::Node topic;
+        topic["id"] = id;
+        topic["topic"] = channel.descriptor.topic.topic;
+        topic["msg_type"] = channel.descriptor.topic.msg_type;
+        topic["serialization_type"] = channel.descriptor.topic.serialization_type;
+        topics.push_back(topic);
+        channels.push_back(ChannelNode(id, channel.schema_id, channel.descriptor, summary));
+    }
+}
 } // namespace
 
 McapStorage::~McapStorage()
@@ -355,6 +423,22 @@ void McapStorage::OpenNewFile(std::string splitReason)
 {
     mcap_path_ = options_.output_path / ("data_" + std::to_string(file_index_++) + ".mcap");
     writer_ = std::make_unique<mcap::McapWriter>();
+    const auto writerOptions = WriterOptions();
+    const auto result = writer_->open(mcap_path_.string(), writerOptions);
+    MW_ASSERT(result.ok(), "Failed to open MCAP '{}': {}.", mcap_path_.string(), result.message);
+    current_file_start_timestamp_ = 0;
+    current_file_end_timestamp_ = 0;
+    current_file_message_count_ = 0;
+    current_file_estimated_size_ = 0;
+    current_split_reason_ = std::move(splitReason);
+    current_schema_ids_.clear();
+    current_channel_ids_.clear();
+
+    RestoreSchemasAndChannels();
+}
+
+mcap::McapWriterOptions McapStorage::WriterOptions()
+{
     auto writerOptions = mcap::McapWriterOptions("ibmw");
     writerOptions.compression = Compression();
     compression_level_ = 0;
@@ -373,42 +457,42 @@ void McapStorage::OpenNewFile(std::string splitReason)
         }
     }
     if (!options_.storage_config_file.empty()) {
-        const auto config = YAML::LoadFile(options_.storage_config_file.string());
-        if (config["chunk_size"]) {
-            writerOptions.chunkSize = config["chunk_size"].as<uint64_t>();
-        }
-        if (config["no_chunking"]) {
-            writerOptions.noChunking = config["no_chunking"].as<bool>();
-        }
-        if (config["force_compression"]) {
-            writerOptions.forceCompression = config["force_compression"].as<bool>();
-        }
-        if (config["compression_level"]) {
-            const std::string level = config["compression_level"].as<std::string>();
-            static const std::unordered_map<std::string, mcap::CompressionLevel> levels{
-                {"fastest", mcap::CompressionLevel::Fastest},
-                {"fast", mcap::CompressionLevel::Fast},
-                {"default", mcap::CompressionLevel::Default},
-                {"slow", mcap::CompressionLevel::Slow},
-                {"slowest", mcap::CompressionLevel::Slowest}};
-            const auto found = levels.find(level);
-            MW_ASSERT(found != levels.end(), "Invalid MCAP compression level.");
-            writerOptions.compressionLevel = found->second;
-            if (options_.compression_mode != "none") {
-                compression_level_ = CompressionLevel(options_.compression_format, level);
-            }
+        ApplyWriterConfig(writerOptions);
+    }
+    return writerOptions;
+}
+
+void McapStorage::ApplyWriterConfig(mcap::McapWriterOptions& writerOptions)
+{
+    const auto config = YAML::LoadFile(options_.storage_config_file.string());
+    if (config["chunk_size"]) {
+        writerOptions.chunkSize = config["chunk_size"].as<uint64_t>();
+    }
+    if (config["no_chunking"]) {
+        writerOptions.noChunking = config["no_chunking"].as<bool>();
+    }
+    if (config["force_compression"]) {
+        writerOptions.forceCompression = config["force_compression"].as<bool>();
+    }
+    if (config["compression_level"]) {
+        const std::string level = config["compression_level"].as<std::string>();
+        static const std::unordered_map<std::string, mcap::CompressionLevel> levels{
+            {"fastest", mcap::CompressionLevel::Fastest},
+            {"fast", mcap::CompressionLevel::Fast},
+            {"default", mcap::CompressionLevel::Default},
+            {"slow", mcap::CompressionLevel::Slow},
+            {"slowest", mcap::CompressionLevel::Slowest}};
+        const auto found = levels.find(level);
+        MW_ASSERT(found != levels.end(), "Invalid MCAP compression level.");
+        writerOptions.compressionLevel = found->second;
+        if (options_.compression_mode != "none") {
+            compression_level_ = CompressionLevel(options_.compression_format, level);
         }
     }
-    const auto result = writer_->open(mcap_path_.string(), writerOptions);
-    MW_ASSERT(result.ok(), "Failed to open MCAP '{}': {}.", mcap_path_.string(), result.message);
-    current_file_start_timestamp_ = 0;
-    current_file_end_timestamp_ = 0;
-    current_file_message_count_ = 0;
-    current_file_estimated_size_ = 0;
-    current_split_reason_ = std::move(splitReason);
-    current_schema_ids_.clear();
-    current_channel_ids_.clear();
+}
 
+void McapStorage::RestoreSchemasAndChannels()
+{
     for (const auto& [id, schema] : schemas_by_id_) {
         mcap::Schema mcapSchema(schema.schema_name, schema.schema_encoding, schema.schema_data);
         writer_->addSchema(mcapSchema);
@@ -528,59 +612,12 @@ void McapStorage::WriteMetadata()
     information["compression_queue_size"] = options_.compression_queue_size;
     information["compression_threads"] = options_.compression_threads;
 
-    YAML::Node files(YAML::NodeType::Sequence);
-    for (const auto& summaryFile : summary_.files) {
-        YAML::Node file;
-        file["path"] = summaryFile.relative_path.string();
-        file["start_timestamp"] = summaryFile.start_timestamp;
-        file["end_timestamp"] = summaryFile.end_timestamp;
-        file["message_count"] = summaryFile.message_count;
-        file["size"] = summaryFile.file_size;
-        file["compression"] = summaryFile.compression;
-        file["split_reason"] = summaryFile.split_reason;
-        files.push_back(file);
-    }
-    information["files"] = files;
-
-    YAML::Node schemas(YAML::NodeType::Sequence);
-    for (const auto& [id, schema] : schemas_by_id_) {
-        YAML::Node item;
-        item["id"] = id;
-        item["type"] = schema.type_name;
-        item["serialization_type"] = schema.serialization_type;
-        item["name"] = schema.schema_name;
-        item["encoding"] = schema.schema_encoding;
-        item["hash"] = schema.schema_hash;
-        item["data_size"] = schema.schema_data.size();
-        schemas.push_back(item);
-    }
-    information["schemas"] = schemas;
+    information["files"] = FilesNode(summary_.files);
+    information["schemas"] = SchemasNode(schemas_by_id_);
 
     YAML::Node topics(YAML::NodeType::Sequence);
     YAML::Node channels(YAML::NodeType::Sequence);
-    for (const auto& [id, channel] : channels_by_id_) {
-        YAML::Node topic;
-        topic["id"] = id;
-        topic["topic"] = channel.descriptor.topic.topic;
-        topic["msg_type"] = channel.descriptor.topic.msg_type;
-        topic["serialization_type"] = channel.descriptor.topic.serialization_type;
-        topics.push_back(topic);
-
-        YAML::Node item;
-        item["id"] = id;
-        item["schema_id"] = channel.schema_id;
-        item["topic"] = channel.descriptor.topic.topic;
-        item["msg_type"] = channel.descriptor.topic.msg_type;
-        item["serialization_type"] = channel.descriptor.topic.serialization_type;
-        item["schema_hash"] = channel.descriptor.topic.schema.schema_hash;
-        item["message_count"] = summary_.channel_message_counts.at(id);
-        YAML::Node qos;
-        for (const auto& [policy, value] : channel.descriptor.topic.qos.policies) {
-            qos[policy] = value;
-        }
-        item["qos"] = qos;
-        channels.push_back(item);
-    }
+    AddChannelNodes(channels_by_id_, summary_, topics, channels);
     information["topics"] = topics;
     information["channels"] = channels;
 

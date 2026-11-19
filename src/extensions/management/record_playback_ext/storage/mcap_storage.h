@@ -80,6 +80,9 @@ private:
     static std::string MessageEncoding(std::string_view serializationType);
 
     void OpenNewFile(std::string splitReason = {});
+    mcap::McapWriterOptions WriterOptions();
+    void ApplyWriterConfig(mcap::McapWriterOptions& writerOptions);
+    void RestoreSchemasAndChannels();
     void CloseCurrentFile();
     void WriteMcapMessage(mcap::ChannelId channelId, uint32_t sequence, uint64_t logTime, uint64_t publishTime,
                           const std::string& payload);
