@@ -17,6 +17,7 @@ set(topic_cli_sources
     discovery_options.cpp
     observation_command.cpp
     echo_formatter.cpp
+    message_text.cpp
     pub_options.cpp
     discovery_query.cpp
     list_command.cpp

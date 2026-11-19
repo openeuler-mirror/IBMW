@@ -37,22 +37,7 @@ inline constexpr int ROS2_HEX_LOW_NIBBLE_MASK = 0xF;
  * @param[in] up whether to encode to uppercase
  * @return std::string encoded string
  */
-inline std::string Ros2NameEncode(std::string_view str, bool up = true)
-{
-    std::string retStr;
-    retStr.reserve(str.length() * ROS2_ESCAPED_CHAR_LEN);
-
-    for (unsigned char c : str) {
-        if (std::isalnum(c) || c == '/') {
-            retStr += static_cast<char>(c);
-        } else {
-            retStr += '_';
-            retStr += static_cast<char>(ToHex(c >> ROS2_HEX_NIBBLE_BITS, up));
-            retStr += static_cast<char>(ToHex(c & ROS2_HEX_LOW_NIBBLE_MASK, up));
-        }
-    }
-    return retStr;
-}
+std::string Ros2NameEncode(std::string_view str, bool up = true);
 
 /**
  * @brief Ros2NameDecode
@@ -60,26 +45,6 @@ inline std::string Ros2NameEncode(std::string_view str, bool up = true)
  * @param[in] str string to be decoded
  * @return std::string decoded string
  */
-inline std::string Ros2NameDecode(std::string_view str)
-{
-    std::string retStr;
-    retStr.reserve(str.length());
-
-    for (const auto* it = str.begin(); it != str.end(); ++it) {
-        if (*it == '_') {
-            if (std::distance(it, str.end()) >= static_cast<std::ptrdiff_t>(ROS2_ESCAPED_CHAR_LEN)) {
-                unsigned char high = FromHex(static_cast<unsigned char>(*(++it)));
-                unsigned char low = FromHex(static_cast<unsigned char>(*(++it)));
-                retStr += static_cast<char>((high << ROS2_HEX_NIBBLE_BITS) | low);
-            } else {
-                break;
-            }
-        } else {
-            retStr += *it;
-        }
-    }
-
-    return retStr;
-}
+std::string Ros2NameDecode(std::string_view str);
 
 } // namespace ibmw::extensions::ros2_extension

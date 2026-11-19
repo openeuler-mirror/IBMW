@@ -35,7 +35,8 @@ add_ibmw_diag_test(topic
   "${diag_cli_dir}/topic/discovery_query.cpp"
   "${diag_cli_dir}/topic/discovery_options.cpp"
   "${diag_cli_dir}/topic/pub_options.cpp"
-  "${diag_cli_dir}/topic/echo_formatter.cpp")
+  "${diag_cli_dir}/topic/echo_formatter.cpp"
+  "${diag_cli_dir}/topic/message_text.cpp")
 target_link_libraries(ibmw_diag_topic_test PRIVATE ibmw::core::engine)
 
 add_ibmw_diag_test(service "${diag_cli_dir}/service/call_options.cpp"

@@ -25,42 +25,11 @@ namespace ibmw::extensions::grpc_extension::grpc {
 // Status mapping for failed calls, see https://grpc.io/docs/guides/status-codes/.
 
 // The "grpc-status" a server sends for a failed ibmw rpc status.
-inline const char* ToGrpcStatus(uint32_t code) noexcept
-{
-    switch (code) {
-        case IBMW_RPC_STATUS_TIMEOUT:
-            return "4"; // DEADLINE_EXCEEDED
-        case IBMW_RPC_STATUS_SVR_NOT_IMPLEMENTED:
-        case IBMW_RPC_STATUS_SVR_NOT_FOUND:
-            return "12"; // UNIMPLEMENTED
-        case IBMW_RPC_STATUS_SVR_DRIVER_INTERNAL_ERROR:
-        case IBMW_RPC_STATUS_SVR_SERIALIZATION_FAILED:
-            return "13"; // INTERNAL
-        case IBMW_RPC_STATUS_SVR_NOT_READY:
-            return "14"; // UNAVAILABLE
-        default:
-            return "2"; // UNKNOWN
-    }
-}
+const char* ToGrpcStatus(uint32_t code) noexcept;
 
 // The ibmw rpc status a client reports for a non-zero "grpc-status". Lossy:
 // several server statuses share one gRPC code (e.g. a serialization failure
 // comes back as SVR_DRIVER_INTERNAL_ERROR).
-inline uint32_t FromGrpcStatus(std::string_view grpcStatus) noexcept
-{
-    if (grpcStatus == "4") {
-        return IBMW_RPC_STATUS_TIMEOUT;
-    }
-    if (grpcStatus == "12") {
-        return IBMW_RPC_STATUS_SVR_NOT_IMPLEMENTED;
-    }
-    if (grpcStatus == "13") {
-        return IBMW_RPC_STATUS_SVR_DRIVER_INTERNAL_ERROR;
-    }
-    if (grpcStatus == "14") {
-        return IBMW_RPC_STATUS_SVR_NOT_READY;
-    }
-    return IBMW_RPC_STATUS_CLI_UNKNOWN;
-}
+uint32_t FromGrpcStatus(std::string_view grpcStatus) noexcept;
 
 } // namespace ibmw::extensions::grpc_extension::grpc

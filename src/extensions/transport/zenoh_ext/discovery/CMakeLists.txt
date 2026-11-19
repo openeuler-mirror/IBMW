@@ -31,7 +31,7 @@ if(IBMW_BUILD_TESTS)
   # Compile its registration path into this regression test.
   add_executable(ibmw_discovery_zenoh_test zenoh_discovery_test.cpp
     zenoh_discovery_responder.cpp zenoh_service_discovery_responder.cpp
-    ../zenoh_bus.cpp ../zenoh_transport_driver.cpp ../global.cpp)
+    ../zenoh_bus.cpp ../zenoh_transport_driver.cpp ../zenoh_serialized_message.cpp ../global.cpp)
   target_include_directories(ibmw_discovery_zenoh_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../..)
   target_link_libraries(ibmw_discovery_zenoh_test PRIVATE ibmw_discovery_zenoh
     ibmw_zenoh_discovery_protocol ibmw::core::engine
