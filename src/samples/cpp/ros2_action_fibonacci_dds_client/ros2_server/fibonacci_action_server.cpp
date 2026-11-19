@@ -85,37 +85,26 @@ std::optional<Options> ParseArgs(int argc, char* argv[])
     int i = 1;
     while (i < argc) {
         const std::string arg = argv[i++];
-        auto requireValue = [&i, &argc, &argv](const char* flag) -> const char* {
-            if (i >= argc) {
-                std::cerr << "Missing value for " << flag << std::endl;
-                return nullptr;
-            }
-            return argv[i++];
-        };
-
-        if (arg == "--action-name") {
-            const char* value = requireValue("--action-name");
-            if (value == nullptr) {
-                return std::nullopt;
-            }
-            options.action_name = value;
-        } else if (arg == "--feedback-delay-ms") {
-            const char* value = requireValue("--feedback-delay-ms");
-            if (value == nullptr) {
-                return std::nullopt;
-            }
-            if (!ParseIntArg("--feedback-delay-ms", value, options.feedback_delay_ms)) {
-                return std::nullopt;
-            }
-        } else if (arg == "--help" || arg == "-h") {
+        if (arg == "--help" || arg == "-h") {
             std::cout << "Usage: fibonacci_action_server [options]\n"
                       << "  --action-name <name>        Action name (default: /fibonacci)\n"
                       << "  --feedback-delay-ms <ms>    Delay between feedback frames (default: 50)\n"
                       << "  --help                      Show this message\n";
             options.show_help = true;
             return options;
-        } else {
+        }
+        if (arg != "--action-name" && arg != "--feedback-delay-ms") {
             std::cerr << "Unknown argument: " << arg << std::endl;
+            return std::nullopt;
+        }
+        if (i >= argc) {
+            std::cerr << "Missing value for " << arg << std::endl;
+            return std::nullopt;
+        }
+        const char* value = argv[i++];
+        if (arg == "--action-name") {
+            options.action_name = value;
+        } else if (!ParseIntArg("--feedback-delay-ms", value, options.feedback_delay_ms)) {
             return std::nullopt;
         }
     }
@@ -192,6 +181,15 @@ private:
         workers_.emplace_back([this, goalHandle] { Execute(goalHandle); });
     }
 
+    static void ReportCanceled(const std::shared_ptr<GoalHandleFibonacci>& goalHandle,
+                               const std::shared_ptr<Fibonacci::Result>& result, const std::vector<int32_t>& sequence)
+    {
+        result->sequence = sequence;
+        goalHandle->canceled(result);
+        std::cout << "GOAL_CANCELED sequence=" << JoinSequence(result->sequence) << std::endl;
+        std::cout.flush();
+    }
+
     void Execute(const std::shared_ptr<GoalHandleFibonacci>& goalHandle) const
     {
         struct ActiveGoalGuard {
@@ -221,10 +219,7 @@ private:
 
         for (int32_t index = static_cast<int32_t>(sequence.size()); index < goal->order; ++index) {
             if (goalHandle->is_canceling()) {
-                result->sequence = sequence;
-                goalHandle->canceled(result);
-                std::cout << "GOAL_CANCELED sequence=" << JoinSequence(result->sequence) << std::endl;
-                std::cout.flush();
+                ReportCanceled(goalHandle, result, sequence);
                 return;
             }
 
@@ -238,10 +233,7 @@ private:
         }
 
         if (goalHandle->is_canceling()) {
-            result->sequence = sequence;
-            goalHandle->canceled(result);
-            std::cout << "GOAL_CANCELED sequence=" << JoinSequence(result->sequence) << std::endl;
-            std::cout.flush();
+            ReportCanceled(goalHandle, result, sequence);
             return;
         }
 

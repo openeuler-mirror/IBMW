@@ -179,102 +179,100 @@ void PrintUsage()
               << "  --help                           Show this message\n";
 }
 
-std::optional<Options> ParseArgs(int argc, char* argv[])
+bool ParseIntOption(const char* flag, const char* value, int& out)
 {
-    Options options;
-    bool domainIdSet = false;
-    auto parseInt = [](const char* flag, const char* value, int& out) {
-        if (!action_common::ParseInteger(value, std::numeric_limits<int>::min(), std::numeric_limits<int>::max(),
-                                         out)) {
-            std::cerr << "[FAIL] Invalid value for " << flag << ": '" << value << "'" << std::endl;
+    if (!action_common::ParseInteger(value, std::numeric_limits<int>::min(), std::numeric_limits<int>::max(), out)) {
+        std::cerr << "[FAIL] Invalid value for " << flag << ": '" << value << "'" << std::endl;
+        return false;
+    }
+    return true;
+}
+
+bool IsValueOption(const std::string& arg)
+{
+    return arg == "--mode" || arg == "--order" || arg == "--action-name" || arg == "--domain-id" ||
+           arg == "--server-wait-seconds" || arg == "--result-wait-seconds";
+}
+
+// Applies one option that takes a value; false after the failure message.
+bool SetValueOption(const std::string& arg, const char* value, Options& options, bool& domainIdSet)
+{
+    if (arg == "--mode") {
+        options.mode = value;
+        return true;
+    }
+    if (arg == "--order") {
+        return ParseIntOption("--order", value, options.order);
+    }
+    if (arg == "--action-name") {
+        options.action_name = value;
+        return true;
+    }
+    if (arg == "--domain-id") {
+        if (!action_common::ParseInteger<uint32_t>(value, 0, action_common::kMaxDomainId, options.domain_id)) {
+            std::cerr << "[FAIL] Invalid value for --domain-id: '" << value << "'" << std::endl;
             return false;
         }
+        domainIdSet = true;
         return true;
-    };
-    int i = 1;
-    while (i < argc) {
-        const std::string arg = argv[i++];
-        auto requireValue = [&i, &argc, &argv](const char* flag) -> const char* {
-            if (i >= argc) {
-                std::cerr << "[FAIL] Missing value for " << flag << std::endl;
-                return nullptr;
-            }
-            return argv[i++];
-        };
-
-        if (arg == "--mode") {
-            const char* value = requireValue("--mode");
-            if (value == nullptr) {
-                return std::nullopt;
-            }
-            options.mode = value;
-        } else if (arg == "--order") {
-            const char* value = requireValue("--order");
-            if (value == nullptr) {
-                return std::nullopt;
-            }
-            if (!parseInt("--order", value, options.order)) {
-                return std::nullopt;
-            }
-        } else if (arg == "--action-name") {
-            const char* value = requireValue("--action-name");
-            if (value == nullptr) {
-                return std::nullopt;
-            }
-            options.action_name = value;
-        } else if (arg == "--domain-id") {
-            const char* value = requireValue("--domain-id");
-            if (value == nullptr) {
-                return std::nullopt;
-            }
-            if (!action_common::ParseInteger<uint32_t>(value, 0, action_common::kMaxDomainId, options.domain_id)) {
-                std::cerr << "[FAIL] Invalid value for --domain-id: '" << value << "'" << std::endl;
-                return std::nullopt;
-            }
-            domainIdSet = true;
-        } else if (arg == "--server-wait-seconds") {
-            const char* value = requireValue("--server-wait-seconds");
-            if (value == nullptr) {
-                return std::nullopt;
-            }
-            if (!parseInt("--server-wait-seconds", value, options.server_wait_seconds)) {
-                return std::nullopt;
-            }
-        } else if (arg == "--result-wait-seconds") {
-            const char* value = requireValue("--result-wait-seconds");
-            if (value == nullptr) {
-                return std::nullopt;
-            }
-            if (!parseInt("--result-wait-seconds", value, options.result_wait_seconds)) {
-                return std::nullopt;
-            }
-        } else if (arg == "--help" || arg == "-h") {
-            options.show_help = true;
-            PrintUsage();
-            return options;
-        } else {
-            std::cerr << "[FAIL] Unknown argument: " << arg << std::endl;
-            return std::nullopt;
-        }
     }
+    if (arg == "--server-wait-seconds") {
+        return ParseIntOption("--server-wait-seconds", value, options.server_wait_seconds);
+    }
+    return ParseIntOption("--result-wait-seconds", value, options.result_wait_seconds);
+}
 
+// Fills in the default domain id and checks the option values.
+bool FinishOptions(Options& options, bool domainIdSet)
+{
     if (!domainIdSet) {
         const auto domainId = ReadDefaultDomainId();
         if (!domainId.has_value()) {
-            return std::nullopt;
+            return false;
         }
         options.domain_id = *domainId;
     }
     if (options.mode != "success" && options.mode != "cancel") {
         std::cerr << "[FAIL] --mode must be success or cancel" << std::endl;
-        return std::nullopt;
+        return false;
     }
     if (!action_common::IsValidGoalOrder(options.order)) {
         std::cerr << "[FAIL] --order must be in range 1.." << action_common::kMaxFibonacciOrder << std::endl;
-        return std::nullopt;
+        return false;
     }
     if (options.server_wait_seconds < 0 || options.result_wait_seconds < 0) {
         std::cerr << "[FAIL] wait timeouts must be >= 0" << std::endl;
+        return false;
+    }
+    return true;
+}
+
+std::optional<Options> ParseArgs(int argc, char* argv[])
+{
+    Options options;
+    bool domainIdSet = false;
+    int i = 1;
+    while (i < argc) {
+        const std::string arg = argv[i++];
+        if (arg == "--help" || arg == "-h") {
+            options.show_help = true;
+            PrintUsage();
+            return options;
+        }
+        if (!IsValueOption(arg)) {
+            std::cerr << "[FAIL] Unknown argument: " << arg << std::endl;
+            return std::nullopt;
+        }
+        if (i >= argc) {
+            std::cerr << "[FAIL] Missing value for " << arg << std::endl;
+            return std::nullopt;
+        }
+        if (!SetValueOption(arg, argv[i++], options, domainIdSet)) {
+            return std::nullopt;
+        }
+    }
+
+    if (!FinishOptions(options, domainIdSet)) {
         return std::nullopt;
     }
     return options;
@@ -342,46 +340,14 @@ public:
             return 1;
         }
 
-        const uint32_t sendGoalSequence = 1;
         const auto goalId = MakeGoalId();
         ResetObservationForGoal(goalId);
-
-        Traits::SendGoalRequest sendGoalRequest;
-        sendGoalRequest.goal_id = goalId;
-        sendGoalRequest.goal.order = options_.order;
-        const auto sendGoalCall =
-            CallService(send_goal_, sendGoalRequest, sendGoalSequence,
-                        std::chrono::seconds(options_.server_wait_seconds), "send_goal write failed");
-        if (!sendGoalCall.write_ok) {
-            return 1;
-        }
-        const auto& sendGoalResponse = sendGoalCall.response;
-        if (!sendGoalResponse.has_value()) {
-            std::cerr << "[FAIL] timed out waiting for send_goal response" << std::endl;
-            return 1;
-        }
-        if (!sendGoalResponse->accepted) {
-            std::cerr << "[FAIL] send_goal response was rejected" << std::endl;
+        if (!SendGoal(goalId)) {
             return 1;
         }
 
-        const uint32_t getResultSequence = 1;
-        Traits::GetResultRequest resultRequest;
-        resultRequest.goal_id = goalId;
-        const auto resultCall =
-            CallService(get_result_, resultRequest, getResultSequence,
-                        std::chrono::seconds(options_.result_wait_seconds), "get_result write failed");
-        if (!resultCall.write_ok) {
-            return 1;
-        }
-        const auto& resultResponse = resultCall.response;
+        const auto resultResponse = GetResult(goalId, action_msgs::msg::GoalStatus::STATUS_SUCCEEDED, "succeeded");
         if (!resultResponse.has_value()) {
-            std::cerr << "[FAIL] timed out waiting for get_result response" << std::endl;
-            return 1;
-        }
-        if (resultResponse->status != action_msgs::msg::GoalStatus::STATUS_SUCCEEDED) {
-            std::cerr << "[FAIL] expected succeeded status, got " << static_cast<int>(resultResponse->status)
-                      << std::endl;
             return 1;
         }
 
@@ -409,75 +375,19 @@ public:
             return 1;
         }
 
-        const uint32_t sendGoalSequence = 1;
         const auto goalId = MakeGoalId();
         ResetObservationForGoal(goalId);
-
-        Traits::SendGoalRequest sendGoalRequest;
-        sendGoalRequest.goal_id = goalId;
-        sendGoalRequest.goal.order = options_.order;
-        const auto sendGoalCall =
-            CallService(send_goal_, sendGoalRequest, sendGoalSequence,
-                        std::chrono::seconds(options_.server_wait_seconds), "send_goal write failed");
-        if (!sendGoalCall.write_ok) {
-            return 1;
-        }
-        const auto& sendGoalResponse = sendGoalCall.response;
-        if (!sendGoalResponse.has_value()) {
-            std::cerr << "[FAIL] timed out waiting for send_goal response" << std::endl;
-            return 1;
-        }
-        if (!sendGoalResponse->accepted) {
-            std::cerr << "[FAIL] send_goal response was rejected" << std::endl;
+        if (!SendGoal(goalId)) {
             return 1;
         }
 
-        const uint32_t cancelSequence = 1;
-        action_msgs::srv::CancelGoal::Request cancelRequest;
-        cancelRequest.goal_info.goal_id = goalId;
-        cancelRequest.goal_info.stamp.sec = 0;
-        cancelRequest.goal_info.stamp.nanosec = 0;
-        const auto cancelCall =
-            CallService(cancel_goal_, cancelRequest, cancelSequence, std::chrono::seconds(options_.server_wait_seconds),
-                        "cancel_goal write failed");
-        if (!cancelCall.write_ok) {
-            return 1;
-        }
-        const auto& cancelResponse = cancelCall.response;
+        const auto cancelResponse = CancelGoal(goalId);
         if (!cancelResponse.has_value()) {
-            std::cerr << "[FAIL] timed out waiting for cancel_goal response" << std::endl;
-            return 1;
-        }
-        if (cancelResponse->return_code != action_msgs::srv::CancelGoal::Response::ERROR_NONE) {
-            std::cerr << "[FAIL] expected cancel ERROR_NONE, got " << static_cast<int>(cancelResponse->return_code)
-                      << std::endl;
-            return 1;
-        }
-        const auto matchingGoal = std::find_if(
-            cancelResponse->goals_canceling.begin(), cancelResponse->goals_canceling.end(),
-            [&goalId](const action_msgs::msg::GoalInfo& info) { return info.goal_id.uuid == goalId.uuid; });
-        if (matchingGoal == cancelResponse->goals_canceling.end()) {
-            std::cerr << "[FAIL] cancel response did not include the submitted goal id" << std::endl;
             return 1;
         }
 
-        const uint32_t getResultSequence = 1;
-        Traits::GetResultRequest resultRequest;
-        resultRequest.goal_id = goalId;
-        const auto resultCall =
-            CallService(get_result_, resultRequest, getResultSequence,
-                        std::chrono::seconds(options_.result_wait_seconds), "get_result write failed");
-        if (!resultCall.write_ok) {
-            return 1;
-        }
-        const auto& resultResponse = resultCall.response;
+        const auto resultResponse = GetResult(goalId, action_msgs::msg::GoalStatus::STATUS_CANCELED, "canceled");
         if (!resultResponse.has_value()) {
-            std::cerr << "[FAIL] timed out waiting for get_result response" << std::endl;
-            return 1;
-        }
-        if (resultResponse->status != action_msgs::msg::GoalStatus::STATUS_CANCELED) {
-            std::cerr << "[FAIL] expected canceled status, got " << static_cast<int>(resultResponse->status)
-                      << std::endl;
             return 1;
         }
 
@@ -497,6 +407,91 @@ public:
     }
 
 private:
+    // Sends the goal; false (after the failure message) unless it is accepted.
+    bool SendGoal(const unique_identifier_msgs::msg::UUID& goalId)
+    {
+        const uint32_t sendGoalSequence = 1;
+        Traits::SendGoalRequest sendGoalRequest;
+        sendGoalRequest.goal_id = goalId;
+        sendGoalRequest.goal.order = options_.order;
+        const auto sendGoalCall =
+            CallService(send_goal_, sendGoalRequest, sendGoalSequence,
+                        std::chrono::seconds(options_.server_wait_seconds), "send_goal write failed");
+        if (!sendGoalCall.write_ok) {
+            return false;
+        }
+        const auto& sendGoalResponse = sendGoalCall.response;
+        if (!sendGoalResponse.has_value()) {
+            std::cerr << "[FAIL] timed out waiting for send_goal response" << std::endl;
+            return false;
+        }
+        if (!sendGoalResponse->accepted) {
+            std::cerr << "[FAIL] send_goal response was rejected" << std::endl;
+            return false;
+        }
+        return true;
+    }
+
+    // Cancels the goal; empty (after the failure message) unless the response
+    // accepts the cancel of this goal.
+    std::optional<action_msgs::srv::CancelGoal::Response> CancelGoal(const unique_identifier_msgs::msg::UUID& goalId)
+    {
+        const uint32_t cancelSequence = 1;
+        action_msgs::srv::CancelGoal::Request cancelRequest;
+        cancelRequest.goal_info.goal_id = goalId;
+        cancelRequest.goal_info.stamp.sec = 0;
+        cancelRequest.goal_info.stamp.nanosec = 0;
+        auto cancelCall = CallService(cancel_goal_, cancelRequest, cancelSequence,
+                                      std::chrono::seconds(options_.server_wait_seconds), "cancel_goal write failed");
+        if (!cancelCall.write_ok) {
+            return std::nullopt;
+        }
+        auto& cancelResponse = cancelCall.response;
+        if (!cancelResponse.has_value()) {
+            std::cerr << "[FAIL] timed out waiting for cancel_goal response" << std::endl;
+            return std::nullopt;
+        }
+        if (cancelResponse->return_code != action_msgs::srv::CancelGoal::Response::ERROR_NONE) {
+            std::cerr << "[FAIL] expected cancel ERROR_NONE, got " << static_cast<int>(cancelResponse->return_code)
+                      << std::endl;
+            return std::nullopt;
+        }
+        const auto matchingGoal = std::find_if(
+            cancelResponse->goals_canceling.begin(), cancelResponse->goals_canceling.end(),
+            [&goalId](const action_msgs::msg::GoalInfo& info) { return info.goal_id.uuid == goalId.uuid; });
+        if (matchingGoal == cancelResponse->goals_canceling.end()) {
+            std::cerr << "[FAIL] cancel response did not include the submitted goal id" << std::endl;
+            return std::nullopt;
+        }
+        return std::move(cancelResponse);
+    }
+
+    // Gets the goal result; empty (after the failure message) unless it has
+    // the expected status.
+    std::optional<Traits::GetResultResponse> GetResult(const unique_identifier_msgs::msg::UUID& goalId,
+                                                       int8_t expectedStatus, const char* statusName)
+    {
+        const uint32_t getResultSequence = 1;
+        Traits::GetResultRequest resultRequest;
+        resultRequest.goal_id = goalId;
+        auto resultCall = CallService(get_result_, resultRequest, getResultSequence,
+                                      std::chrono::seconds(options_.result_wait_seconds), "get_result write failed");
+        if (!resultCall.write_ok) {
+            return std::nullopt;
+        }
+        auto& resultResponse = resultCall.response;
+        if (!resultResponse.has_value()) {
+            std::cerr << "[FAIL] timed out waiting for get_result response" << std::endl;
+            return std::nullopt;
+        }
+        if (resultResponse->status != expectedStatus) {
+            std::cerr << "[FAIL] expected " << statusName << " status, got " << static_cast<int>(resultResponse->status)
+                      << std::endl;
+            return std::nullopt;
+        }
+        return std::move(resultResponse);
+    }
+
     template <typename ReqT, typename RspT>
     ServiceCallResult<RspT> CallService(ServiceClientEndpoint<ReqT, RspT>& endpoint, ReqT& request, uint32_t sequence,
                                         std::chrono::seconds timeout, const char* writeFailureMessage)

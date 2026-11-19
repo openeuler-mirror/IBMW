@@ -187,6 +187,22 @@ public:
         }
     }
 
+    // Logs why a goal was rejected; true when the rejection is published as a status.
+    static bool ReportRejection(action_common::GoalAcceptanceFailure failure, int32_t order)
+    {
+        if (failure == action_common::GoalAcceptanceFailure::kInvalidOrder) {
+            std::cerr << "[WARN] Rejecting goal with unsupported order=" << order << " (allowed range: 1.."
+                      << action_common::kMaxFibonacciOrder << ")" << std::endl;
+            return true;
+        }
+        if (failure == action_common::GoalAcceptanceFailure::kDuplicateGoal) {
+            std::cerr << "[WARN] Rejecting duplicate goal id" << std::endl;
+        } else if (failure == action_common::GoalAcceptanceFailure::kCapacityFull) {
+            std::cerr << "[WARN] Rejecting goal because proof server capacity is full" << std::endl;
+        }
+        return false;
+    }
+
     void OnSendGoal(const Traits::SendGoalRequest& request, const rtps::SampleIdentity& identity)
     {
         Traits::SendGoalResponse response;
@@ -200,14 +216,8 @@ public:
                 workers_[decision.key] = std::thread([this, key = decision.key] { ExecuteGoal(key); });
                 response.accepted = true;
                 publishStatus = true;
-            } else if (decision.failure == action_common::GoalAcceptanceFailure::kInvalidOrder) {
-                std::cerr << "[WARN] Rejecting goal with unsupported order=" << request.goal.order
-                          << " (allowed range: 1.." << action_common::kMaxFibonacciOrder << ")" << std::endl;
-                publishStatus = true;
-            } else if (decision.failure == action_common::GoalAcceptanceFailure::kDuplicateGoal) {
-                std::cerr << "[WARN] Rejecting duplicate goal id" << std::endl;
-            } else if (decision.failure == action_common::GoalAcceptanceFailure::kCapacityFull) {
-                std::cerr << "[WARN] Rejecting goal because proof server capacity is full" << std::endl;
+            } else {
+                publishStatus = ReportRejection(decision.failure, request.goal.order);
             }
         }
 

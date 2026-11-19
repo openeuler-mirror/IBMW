@@ -103,93 +103,103 @@ bool ParseIntArg(const char* flag, const char* text, int& out)
     return true;
 }
 
+struct IntOption {
+    const char* flag;
+    int Options::*field;
+};
+
+constexpr IntOption INT_OPTIONS[] = {
+    {"--order", &Options::order},
+    {"--cancel-delay-ms", &Options::cancel_delay_ms},
+    {"--server-wait-seconds", &Options::server_wait_seconds},
+    {"--result-wait-seconds", &Options::result_wait_seconds},
+};
+
+const IntOption* FindIntOption(const std::string& arg)
+{
+    for (const auto& option : INT_OPTIONS) {
+        if (arg == option.flag) {
+            return &option;
+        }
+    }
+    return nullptr;
+}
+
+bool IsValueOption(const std::string& arg)
+{
+    return arg == "--action-name" || arg == "--mode" || FindIntOption(arg) != nullptr;
+}
+
+// Applies one option that takes a value; false after the failure message.
+bool SetValueOption(const std::string& arg, const char* value, Options& options)
+{
+    if (arg == "--action-name") {
+        options.action_name = value;
+        return true;
+    }
+    if (arg == "--mode") {
+        options.mode = value;
+        return true;
+    }
+    const IntOption* option = FindIntOption(arg);
+    return ParseIntArg(option->flag, value, options.*(option->field));
+}
+
+void PrintUsage()
+{
+    std::cout << "Usage: fibonacci_action_client [options]\n"
+              << "  --mode <success|cancel|reject> Validation case (default: success)\n"
+              << "  --order <n>                    Goal order (default: 8)\n"
+              << "  --action-name <name>           Action name (default: /fibonacci)\n"
+              << "  --cancel-delay-ms <ms>         Delay before cancel in cancel mode (default: 250)\n"
+              << "  --server-wait-seconds <sec>    Wait for action server (default: 10)\n"
+              << "  --result-wait-seconds <sec>    Wait for terminal result (default: 20)\n";
+}
+
+bool ValidateOptions(const Options& options)
+{
+    if (options.mode != "success" && options.mode != "cancel" && options.mode != "reject") {
+        std::cerr << "Unsupported mode: " << options.mode << std::endl;
+        return false;
+    }
+    if (options.order <= 0 || options.order > kMaxFibonacciOrder) {
+        std::cerr << "--order must be in range 1.." << kMaxFibonacciOrder << std::endl;
+        return false;
+    }
+    if (options.server_wait_seconds <= 0 || options.result_wait_seconds <= 0 || options.cancel_delay_ms < 0) {
+        std::cerr << "Invalid timeout values" << std::endl;
+        return false;
+    }
+    return true;
+}
+
 std::optional<Options> ParseArgs(int argc, char* argv[])
 {
     Options options;
     int i = 1;
     while (i < argc) {
         const std::string arg = argv[i++];
-        auto requireValue = [&i, &argc, &argv](const char* flag) -> const char* {
-            if (i >= argc) {
-                std::cerr << "Missing value for " << flag << std::endl;
-                return nullptr;
-            }
-            return argv[i++];
-        };
-
-        if (arg == "--action-name") {
-            const char* value = requireValue("--action-name");
-            if (value == nullptr) {
-                return std::nullopt;
-            }
-            options.action_name = value;
-        } else if (arg == "--mode") {
-            const char* value = requireValue("--mode");
-            if (value == nullptr) {
-                return std::nullopt;
-            }
-            options.mode = value;
-        } else if (arg == "--order") {
-            const char* value = requireValue("--order");
-            if (value == nullptr) {
-                return std::nullopt;
-            }
-            if (!ParseIntArg("--order", value, options.order)) {
-                return std::nullopt;
-            }
-        } else if (arg == "--cancel-delay-ms") {
-            const char* value = requireValue("--cancel-delay-ms");
-            if (value == nullptr) {
-                return std::nullopt;
-            }
-            if (!ParseIntArg("--cancel-delay-ms", value, options.cancel_delay_ms)) {
-                return std::nullopt;
-            }
-        } else if (arg == "--server-wait-seconds") {
-            const char* value = requireValue("--server-wait-seconds");
-            if (value == nullptr) {
-                return std::nullopt;
-            }
-            if (!ParseIntArg("--server-wait-seconds", value, options.server_wait_seconds)) {
-                return std::nullopt;
-            }
-        } else if (arg == "--result-wait-seconds") {
-            const char* value = requireValue("--result-wait-seconds");
-            if (value == nullptr) {
-                return std::nullopt;
-            }
-            if (!ParseIntArg("--result-wait-seconds", value, options.result_wait_seconds)) {
-                return std::nullopt;
-            }
-        } else if (arg == "--help" || arg == "-h") {
-            std::cout << "Usage: fibonacci_action_client [options]\n"
-                      << "  --mode <success|cancel|reject> Validation case (default: success)\n"
-                      << "  --order <n>                    Goal order (default: 8)\n"
-                      << "  --action-name <name>           Action name (default: /fibonacci)\n"
-                      << "  --cancel-delay-ms <ms>         Delay before cancel in cancel mode (default: 250)\n"
-                      << "  --server-wait-seconds <sec>    Wait for action server (default: 10)\n"
-                      << "  --result-wait-seconds <sec>    Wait for terminal result (default: 20)\n";
+        if (arg == "--help" || arg == "-h") {
+            PrintUsage();
             options.show_help = true;
             return options;
-        } else {
+        }
+        if (!IsValueOption(arg)) {
             std::cerr << "Unknown argument: " << arg << std::endl;
+            return std::nullopt;
+        }
+        if (i >= argc) {
+            std::cerr << "Missing value for " << arg << std::endl;
+            return std::nullopt;
+        }
+        if (!SetValueOption(arg, argv[i++], options)) {
             return std::nullopt;
         }
     }
 
-    if (options.mode != "success" && options.mode != "cancel" && options.mode != "reject") {
-        std::cerr << "Unsupported mode: " << options.mode << std::endl;
+    if (!ValidateOptions(options)) {
         return std::nullopt;
     }
-    if (options.order <= 0 || options.order > kMaxFibonacciOrder) {
-        std::cerr << "--order must be in range 1.." << kMaxFibonacciOrder << std::endl;
-        return std::nullopt;
-    }
-    if (options.server_wait_seconds <= 0 || options.result_wait_seconds <= 0 || options.cancel_delay_ms < 0) {
-        std::cerr << "Invalid timeout values" << std::endl;
-        return std::nullopt;
-    }
-
     return options;
 }
 
@@ -218,6 +228,144 @@ bool SpinUntilReady(rclcpp::Executor& executor, const FutureT& future,
     return true;
 }
 
+struct FeedbackRecord {
+    bool sawFeedback = false;
+    std::vector<int32_t> lastFeedbackSequence;
+};
+
+rclcpp_action::Client<Fibonacci>::SendGoalOptions MakeSendGoalOptions(
+    std::promise<void>& goalResponsePromise, std::promise<GoalHandleFibonacci::WrappedResult>& resultPromise,
+    FeedbackRecord& feedbackRecord)
+{
+    rclcpp_action::Client<Fibonacci>::SendGoalOptions sendGoalOptions;
+    sendGoalOptions.goal_response_callback =
+        [&goalResponsePromise](const GoalHandleFibonacci::SharedPtr& goalHandle) mutable {
+            std::cout << (goalHandle ? "[INFO] Goal accepted" : "[INFO] Goal rejected") << std::endl;
+            goalResponsePromise.set_value();
+        };
+    sendGoalOptions.feedback_callback = [&feedbackRecord](
+                                            GoalHandleFibonacci::SharedPtr,
+                                            const std::shared_ptr<const Fibonacci::Feedback>& feedback) mutable {
+        feedbackRecord.sawFeedback = true;
+        feedbackRecord.lastFeedbackSequence = feedback->sequence;
+        std::cout << "[INFO] Feedback sequence=" << JoinSequence(feedbackRecord.lastFeedbackSequence) << std::endl;
+    };
+    sendGoalOptions.result_callback = [&resultPromise](const GoalHandleFibonacci::WrappedResult& result) mutable {
+        resultPromise.set_value(result);
+    };
+    return sendGoalOptions;
+}
+
+// Cancels the accepted goal; false after the failure message.
+bool CancelGoal(rclcpp_action::Client<Fibonacci>& client, rclcpp::Executor& executor,
+                const GoalHandleFibonacci::SharedPtr& goalHandle, const Options& options)
+{
+    std::this_thread::sleep_for(std::chrono::milliseconds(options.cancel_delay_ms));
+    auto cancelFuture = client.async_cancel_goal(goalHandle);
+    const auto cancelDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(options.result_wait_seconds);
+    if (!SpinUntilReady(executor, cancelFuture, cancelDeadline)) {
+        static_cast<void>(Fail("timed out waiting for cancel response"));
+        return false;
+    }
+
+    const auto cancelResponse = cancelFuture.get();
+    std::cout << "[INFO] Cancel return_code=" << cancelResponse->return_code
+              << " goals_canceling=" << cancelResponse->goals_canceling.size() << std::endl;
+    if (cancelResponse->return_code != 0) {
+        static_cast<void>(Fail("cancel request was not accepted"));
+        return false;
+    }
+    return true;
+}
+
+bool IsPrefix(const std::vector<int32_t>& prefix, const std::vector<int32_t>& sequence)
+{
+    for (std::size_t i = 0; i < prefix.size(); ++i) {
+        if (prefix[i] != sequence[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+int CheckSuccessResult(const GoalHandleFibonacci::WrappedResult& wrappedResult, const Options& options,
+                       const FeedbackRecord& feedbackRecord)
+{
+    if (wrappedResult.code != rclcpp_action::ResultCode::SUCCEEDED) {
+        return Fail("expected SUCCEEDED result code");
+    }
+    const auto& resultSequence = wrappedResult.result->sequence;
+    std::cout << "[INFO] Result sequence=" << JoinSequence(resultSequence) << std::endl;
+    if (!IsExpectedSequence(resultSequence, options.order)) {
+        return Fail("result sequence does not equal the expected Fibonacci order");
+    }
+    if (!feedbackRecord.sawFeedback) {
+        return Fail("expected at least one feedback callback before success result");
+    }
+    const auto& lastFeedbackSequence = feedbackRecord.lastFeedbackSequence;
+    if (lastFeedbackSequence.size() > resultSequence.size()) {
+        return Fail("feedback sequence was longer than final result sequence");
+    }
+    if (!IsPrefix(lastFeedbackSequence, resultSequence)) {
+        return Fail("feedback sequence was not a prefix of the final result sequence");
+    }
+    std::cout << "[PASS] Success case matched deterministic Fibonacci result" << std::endl;
+    return 0;
+}
+
+// Sends the goal and checks the outcome of the selected mode; returns the exit code.
+int RunGoal(rclcpp_action::Client<Fibonacci>& client, rclcpp::Executor& executor, const Options& options)
+{
+    Fibonacci::Goal goal;
+    goal.order = options.order;
+
+    std::promise<void> goalResponsePromise;
+    std::promise<GoalHandleFibonacci::WrappedResult> resultPromise;
+    auto goalResponseFuture = goalResponsePromise.get_future();
+    auto resultFuture = resultPromise.get_future();
+
+    FeedbackRecord feedbackRecord;
+    const auto sendGoalOptions = MakeSendGoalOptions(goalResponsePromise, resultPromise, feedbackRecord);
+
+    auto sendGoalFuture = client.async_send_goal(goal, sendGoalOptions);
+    const auto goalDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(options.result_wait_seconds);
+    if (!SpinUntilReady(executor, goalResponseFuture, goalDeadline)) {
+        return Fail("timed out waiting for goal response callback");
+    }
+
+    auto goalHandle = sendGoalFuture.get();
+    if (options.mode == "reject") {
+        if (goalHandle) {
+            return Fail("expected goal rejection from server");
+        }
+        std::cout << "[PASS] Reject case observed goal rejection" << std::endl;
+        return 0;
+    }
+    if (!goalHandle) {
+        return Fail("goal was rejected by server");
+    }
+
+    if (options.mode == "cancel" && !CancelGoal(client, executor, goalHandle, options)) {
+        return 1;
+    }
+
+    const auto resultDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(options.result_wait_seconds);
+    if (!SpinUntilReady(executor, resultFuture, resultDeadline)) {
+        return Fail("timed out waiting for terminal result");
+    }
+
+    const auto wrappedResult = resultFuture.get();
+    if (options.mode == "success") {
+        return CheckSuccessResult(wrappedResult, options, feedbackRecord);
+    }
+
+    if (wrappedResult.code != rclcpp_action::ResultCode::CANCELED) {
+        return Fail("expected CANCELED result code in cancel mode");
+    }
+    std::cout << "[PASS] Cancel case reached terminal CANCELED status" << std::endl;
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -244,104 +392,5 @@ int main(int argc, char* argv[])
         return Fail("action server not available within timeout");
     }
 
-    Fibonacci::Goal goal;
-    goal.order = options->order;
-
-    std::promise<void> goalResponsePromise;
-    std::promise<GoalHandleFibonacci::WrappedResult> resultPromise;
-    auto goalResponseFuture = goalResponsePromise.get_future();
-    auto resultFuture = resultPromise.get_future();
-
-    bool sawFeedback = false;
-    std::vector<int32_t> lastFeedbackSequence;
-
-    rclcpp_action::Client<Fibonacci>::SendGoalOptions sendGoalOptions;
-    sendGoalOptions.goal_response_callback =
-        [&goalResponsePromise](const GoalHandleFibonacci::SharedPtr& goalHandle) mutable {
-            std::cout << (goalHandle ? "[INFO] Goal accepted" : "[INFO] Goal rejected") << std::endl;
-            goalResponsePromise.set_value();
-        };
-    sendGoalOptions.feedback_callback = [&sawFeedback, &lastFeedbackSequence](
-                                            GoalHandleFibonacci::SharedPtr,
-                                            const std::shared_ptr<const Fibonacci::Feedback>& feedback) mutable {
-        sawFeedback = true;
-        lastFeedbackSequence = feedback->sequence;
-        std::cout << "[INFO] Feedback sequence=" << JoinSequence(lastFeedbackSequence) << std::endl;
-    };
-    sendGoalOptions.result_callback = [&resultPromise](const GoalHandleFibonacci::WrappedResult& result) mutable {
-        resultPromise.set_value(result);
-    };
-
-    auto sendGoalFuture = client->async_send_goal(goal, sendGoalOptions);
-    const auto goalDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(options->result_wait_seconds);
-    if (!SpinUntilReady(executor, goalResponseFuture, goalDeadline)) {
-        return Fail("timed out waiting for goal response callback");
-    }
-
-    auto goalHandle = sendGoalFuture.get();
-    if (options->mode == "reject") {
-        if (goalHandle) {
-            return Fail("expected goal rejection from server");
-        }
-        std::cout << "[PASS] Reject case observed goal rejection" << std::endl;
-        return 0;
-    }
-    if (!goalHandle) {
-        return Fail("goal was rejected by server");
-    }
-
-    if (options->mode == "cancel") {
-        std::this_thread::sleep_for(std::chrono::milliseconds(options->cancel_delay_ms));
-        auto cancelFuture = client->async_cancel_goal(goalHandle);
-        const auto cancelDeadline =
-            std::chrono::steady_clock::now() + std::chrono::seconds(options->result_wait_seconds);
-        if (!SpinUntilReady(executor, cancelFuture, cancelDeadline)) {
-            return Fail("timed out waiting for cancel response");
-        }
-
-        const auto cancelResponse = cancelFuture.get();
-        std::cout << "[INFO] Cancel return_code=" << cancelResponse->return_code
-                  << " goals_canceling=" << cancelResponse->goals_canceling.size() << std::endl;
-        if (cancelResponse->return_code != 0) {
-            return Fail("cancel request was not accepted");
-        }
-    }
-
-    const auto resultDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(options->result_wait_seconds);
-    if (!SpinUntilReady(executor, resultFuture, resultDeadline)) {
-        return Fail("timed out waiting for terminal result");
-    }
-
-    const auto wrappedResult = resultFuture.get();
-    if (options->mode == "success") {
-        if (wrappedResult.code != rclcpp_action::ResultCode::SUCCEEDED) {
-            return Fail("expected SUCCEEDED result code");
-        }
-        const auto& resultSequence = wrappedResult.result->sequence;
-        std::cout << "[INFO] Result sequence=" << JoinSequence(resultSequence) << std::endl;
-        if (!IsExpectedSequence(resultSequence, options->order)) {
-            return Fail("result sequence does not equal the expected Fibonacci order");
-        }
-        if (!sawFeedback) {
-            return Fail("expected at least one feedback callback before success result");
-        }
-        if (!lastFeedbackSequence.empty()) {
-            if (lastFeedbackSequence.size() > resultSequence.size()) {
-                return Fail("feedback sequence was longer than final result sequence");
-            }
-            for (std::size_t i = 0; i < lastFeedbackSequence.size(); ++i) {
-                if (lastFeedbackSequence[i] != resultSequence[i]) {
-                    return Fail("feedback sequence was not a prefix of the final result sequence");
-                }
-            }
-        }
-        std::cout << "[PASS] Success case matched deterministic Fibonacci result" << std::endl;
-        return 0;
-    }
-
-    if (wrappedResult.code != rclcpp_action::ResultCode::CANCELED) {
-        return Fail("expected CANCELED result code in cancel mode");
-    }
-    std::cout << "[PASS] Cancel case reached terminal CANCELED status" << std::endl;
-    return 0;
+    return RunGoal(*client, executor, *options);
 }
