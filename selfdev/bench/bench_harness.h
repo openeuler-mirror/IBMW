@@ -43,23 +43,36 @@ struct Options {
     std::string filter; // substring of the case name; empty runs all
 };
 
+// Applies one --name=value argument to `o`; false if it is not an option.
+inline bool ParseOption(const char* a, Options& o)
+{
+    if (std::strncmp(a, "--reps=", 7) == 0) {
+        o.reps = std::max(1, std::atoi(a + 7));
+        return true;
+    }
+    if (std::strncmp(a, "--warmup=", 9) == 0) {
+        o.warmup = std::max(0, std::atoi(a + 9));
+        return true;
+    }
+    if (std::strncmp(a, "--scale=", 8) == 0) {
+        o.scale = std::atof(a + 8);
+        if (o.scale <= 0) {
+            o.scale = 1.0;
+        }
+        return true;
+    }
+    if (std::strncmp(a, "--filter=", 9) == 0) {
+        o.filter = a + 9;
+        return true;
+    }
+    return false;
+}
+
 inline Options ParseOptions(int argc, char** argv)
 {
     Options o;
     for (int i = 1; i < argc; ++i) {
-        const char* a = argv[i];
-        if (std::strncmp(a, "--reps=", 7) == 0) {
-            o.reps = std::max(1, std::atoi(a + 7));
-        } else if (std::strncmp(a, "--warmup=", 9) == 0) {
-            o.warmup = std::max(0, std::atoi(a + 9));
-        } else if (std::strncmp(a, "--scale=", 8) == 0) {
-            o.scale = std::atof(a + 8);
-            if (o.scale <= 0) {
-                o.scale = 1.0;
-            }
-        } else if (std::strncmp(a, "--filter=", 9) == 0) {
-            o.filter = a + 9;
-        } else {
+        if (!ParseOption(argv[i], o)) {
             // Best effort: a failed write to stderr is not reported further.
             static_cast<void>(
                 std::fprintf(stderr, "usage: %s [--reps=N] [--warmup=N] [--scale=F] [--filter=SUBSTR]\n", argv[0]));

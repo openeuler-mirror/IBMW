@@ -382,41 +382,48 @@ void ReportAllocs(const char* name, uint64_t n, Fn fn)
                 static_cast<double>(b1 - b0) / static_cast<double>(n));
 }
 
+// (e) Frame sizes: bytes requested by operator new for one trivial task.
+void ReportFrameBytes()
+{
+    const uint64_t b0 = g_alloc_bytes.load();
+    {
+        auto t = SdLeaf(1);
+    }
+    const uint64_t b1 = g_alloc_bytes.load();
+    {
+        auto t = UxLeaf(1);
+    }
+    const uint64_t b2 = g_alloc_bytes.load();
+    std::printf("# frame bytes Task<int> trivial: selfdev=%llu unifex=%llu\n", static_cast<unsigned long long>(b1 - b0),
+                static_cast<unsigned long long>(b2 - b1));
+    std::printf("# sizeof promise: selfdev TaskPromise<int>=%zu unifex _promise<int>=%zu\n",
+                sizeof(sd::Task<int>::promise_type), sizeof(unifex::task<int>::promise_type));
+}
+
+// Allocations per operation of each benchmarked shape.
+void ReportAllocCounts()
+{
+    Pool p1(1);
+    ReportAllocs("chain co_await [selfdev]", 10000, SdChainRun);
+    ReportAllocs("chain co_await [unifex]", 10000, UxChainRun);
+    ReportAllocs("SyncWait(trivial) [selfdev]", 10000, SdSyncWaitRun);
+    ReportAllocs("SyncWait(trivial) [unifex]", 10000, UxSyncWaitRun);
+    ReportAllocs("spawn+cleanup [selfdev]", 10000, SdSpawnRun);
+    ReportAllocs("spawn+cleanup [unifex]", 10000, UxSpawnRun);
+    ReportAllocs("On|Then SyncWait [selfdev]", 10000, [&p1](uint64_t n) { return SdOnThenSyncRun(p1, n); });
+    ReportAllocs("On|Then SyncWait [unifex]", 10000, [&p1](uint64_t n) { return UxOnThenSyncRun(p1, n); });
+    ReportAllocs("On|Then spawn [selfdev]", 10000, [&p1](uint64_t n) { return SdOnThenSpawnRun(p1, n); });
+    ReportAllocs("On|Then spawn [unifex]", 10000, [&p1](uint64_t n) { return UxOnThenSpawnRun(p1, n); });
+}
+
 } // namespace
 
 int main(int argc, char** argv)
 {
     bench::Runner r(bench::ParseOptions(argc, argv));
 
-    // (e) Frame sizes: bytes requested by operator new for one trivial task.
-    {
-        const uint64_t b0 = g_alloc_bytes.load();
-        {
-            auto t = SdLeaf(1);
-        }
-        const uint64_t b1 = g_alloc_bytes.load();
-        {
-            auto t = UxLeaf(1);
-        }
-        const uint64_t b2 = g_alloc_bytes.load();
-        std::printf("# frame bytes Task<int> trivial: selfdev=%llu unifex=%llu\n",
-                    static_cast<unsigned long long>(b1 - b0), static_cast<unsigned long long>(b2 - b1));
-        std::printf("# sizeof promise: selfdev TaskPromise<int>=%zu unifex _promise<int>=%zu\n",
-                    sizeof(sd::Task<int>::promise_type), sizeof(unifex::task<int>::promise_type));
-    }
-    {
-        Pool p1(1);
-        ReportAllocs("chain co_await [selfdev]", 10000, SdChainRun);
-        ReportAllocs("chain co_await [unifex]", 10000, UxChainRun);
-        ReportAllocs("SyncWait(trivial) [selfdev]", 10000, SdSyncWaitRun);
-        ReportAllocs("SyncWait(trivial) [unifex]", 10000, UxSyncWaitRun);
-        ReportAllocs("spawn+cleanup [selfdev]", 10000, SdSpawnRun);
-        ReportAllocs("spawn+cleanup [unifex]", 10000, UxSpawnRun);
-        ReportAllocs("On|Then SyncWait [selfdev]", 10000, [&p1](uint64_t n) { return SdOnThenSyncRun(p1, n); });
-        ReportAllocs("On|Then SyncWait [unifex]", 10000, [&p1](uint64_t n) { return UxOnThenSyncRun(p1, n); });
-        ReportAllocs("On|Then spawn [selfdev]", 10000, [&p1](uint64_t n) { return SdOnThenSpawnRun(p1, n); });
-        ReportAllocs("On|Then spawn [unifex]", 10000, [&p1](uint64_t n) { return UxOnThenSpawnRun(p1, n); });
-    }
+    ReportFrameBytes();
+    ReportAllocCounts();
 
     r.Compare(
         "coro/a chain co_await trivial Task x1M", [&r] { return SdChainRun(r.N(1'000'000)); },

@@ -81,16 +81,10 @@ const char* BackwardBackend()
 #endif
 }
 
-} // namespace
-
-int main(int argc, char** argv)
+// Capture: recursion depth d below here, capture d frames (the recursion
+// frames themselves), so both walk the same d frames.
+void CompareCapture(bench::Runner& r)
 {
-    bench::Runner r(bench::ParseOptions(argc, argv));
-    std::printf("# backward resolver backend: %s, unwinder: %s\n", BackwardBackend(),
-                BACKWARD_HAS_UNWIND == 1 ? "_Unwind_Backtrace" : "other");
-
-    // Capture: recursion depth d below main, capture d frames (the recursion
-    // frames themselves), so both walk the same d frames.
     for (size_t d : {size_t{16}, size_t{32}, size_t{64}}) {
         const uint64_t n = r.N(200'000);
         r.Compare(
@@ -116,16 +110,11 @@ int main(int argc, char** argv)
             },
             "backward");
     }
+}
 
-    // Symbolize + format 32 frames (the same captured pcs for both sides).
-    CaptureCtx sc{32, {}, nullptr};
-    const size_t nframes = IbmwBenchRecurse(40, &SelfdevCapture, &sc);
-    backward::StackTrace bst;
-    CaptureCtx bc{32, {}, &bst};
-    IbmwBenchRecurse(40, &BackwardCapture, &bc);
-    std::printf("# frames: selfdev=%zu backward=%zu\n", nframes, bst.size());
-
-    std::vector<char> buf(64 * 1024);
+// The size and first line of each side's formatted output.
+void PrintFormattedSizes(std::vector<char>& buf, const CaptureCtx& sc, size_t nframes, backward::StackTrace& bst)
+{
     {
         const size_t len = crash::FormatStack(buf.data(), buf.size(), sc.buf, nframes, true, true);
         std::printf("# selfdev FormatStack output: %zu bytes; first line: %.*s", len,
@@ -139,8 +128,12 @@ int main(int argc, char** argv)
         const std::string s = os.str();
         std::printf("# backward Printer output: %zu bytes\n", s.size());
     }
+}
 
-    const uint64_t nf = r.N(2'000);
+// Symbolize + format: the resolver kept across calls.
+void CompareSymbolize(bench::Runner& r, uint64_t nf, std::vector<char>& buf, CaptureCtx& sc, size_t nframes,
+                      backward::StackTrace& bst)
+{
     r.Compare(
         "stack/symbolize 32 frames (resolver reused)",
         [&nf, &buf, &sc, &nframes] {
@@ -164,8 +157,13 @@ int main(int argc, char** argv)
             return nf;
         },
         "backward");
-    // What a crash report costs once: fresh resolver/printer, as backward's
-    // SignalHandling does on every signal; output to a string stream.
+}
+
+// What a crash report costs once: fresh resolver/printer, as backward's
+// SignalHandling does on every signal; output to a string stream.
+void CompareCrashReport(bench::Runner& r, uint64_t nf, std::vector<char>& buf, CaptureCtx& sc, size_t nframes,
+                        backward::StackTrace& bst)
+{
     r.Compare(
         "stack/crash report 32 frames (fresh printer)",
         [&nf, &buf, &sc, &nframes] {
@@ -189,5 +187,31 @@ int main(int argc, char** argv)
             return nf;
         },
         "backward");
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    bench::Runner r(bench::ParseOptions(argc, argv));
+    std::printf("# backward resolver backend: %s, unwinder: %s\n", BackwardBackend(),
+                BACKWARD_HAS_UNWIND == 1 ? "_Unwind_Backtrace" : "other");
+
+    CompareCapture(r);
+
+    // Symbolize + format 32 frames (the same captured pcs for both sides).
+    CaptureCtx sc{32, {}, nullptr};
+    const size_t nframes = IbmwBenchRecurse(40, &SelfdevCapture, &sc);
+    backward::StackTrace bst;
+    CaptureCtx bc{32, {}, &bst};
+    IbmwBenchRecurse(40, &BackwardCapture, &bc);
+    std::printf("# frames: selfdev=%zu backward=%zu\n", nframes, bst.size());
+
+    std::vector<char> buf(64 * 1024);
+    PrintFormattedSizes(buf, sc, nframes, bst);
+
+    const uint64_t nf = r.N(2'000);
+    CompareSymbolize(r, nf, buf, sc, nframes, bst);
+    CompareCrashReport(r, nf, buf, sc, nframes, bst);
     return 0;
 }

@@ -167,6 +167,26 @@ struct TbbQ {
     };
 };
 
+// The executor loop of one consumer: runs tasks until it pops an empty one.
+template <class P, class Q>
+void RunExecutor(Q& q)
+{
+    P task;
+    while (true) {
+        while (q.TryPop(task)) {
+            if (!task) {
+                return;
+            }
+            task();
+        }
+        q.Pop(task);
+        if (!task) {
+            return;
+        }
+        task();
+    }
+}
+
 // `total` tasks spread over `producers`; each consumer runs the executor loop
 // until it pops an empty task (one per consumer, pushed after all producers).
 template <class Impl, class P>
@@ -182,20 +202,7 @@ bench::Sample RunMpmc(int producers, int consumers, size_t capacity, uint64_t to
             ready.fetch_add(1);
             while (!go.load(std::memory_order_acquire)) {
             }
-            P task;
-            while (true) {
-                while (q.TryPop(task)) {
-                    if (!task) {
-                        return;
-                    }
-                    task();
-                }
-                q.Pop(task);
-                if (!task) {
-                    return;
-                }
-                task();
-            }
+            RunExecutor<P>(q);
         });
     }
     std::vector<std::thread> prods;
@@ -292,6 +299,31 @@ bench::Sample RunSparse(int consumers, uint64_t total, std::chrono::microseconds
     return {total, cpuNs};
 }
 
+// One consumer of RunBurst: records when each task starts in `starts` (one
+// slot per consumer) and keeps busy for the task time, until it pops an
+// empty task.
+template <class P, class Q>
+void RunBurstConsumer(Q& q, std::vector<std::chrono::steady_clock::time_point>& starts, std::atomic<size_t>& started,
+                      std::atomic<size_t>& recorded)
+{
+    using Clock = std::chrono::steady_clock;
+    constexpr auto kTaskTime = std::chrono::microseconds(200);
+    const size_t n = starts.size();
+    P task;
+    while (true) {
+        q.Pop(task);
+        if (!task) {
+            break;
+        }
+        const Clock::time_point t = Clock::now();
+        starts[started.fetch_add(1, std::memory_order_relaxed) % n] = t;
+        recorded.fetch_add(1, std::memory_order_release);
+        task();
+        while (Clock::now() - t < kTaskTime) {
+        }
+    }
+}
+
 // Fan-out to idle consumers: one producer pushes `consumers` tasks at once,
 // every `gap`, and each task keeps its consumer busy for 200 us, so each
 // needs a consumer of its own. A short gap finds consumers still spinning
@@ -303,7 +335,6 @@ template <class Impl, class P>
 bench::Sample RunBurst(int consumers, uint64_t bursts, std::chrono::microseconds gap)
 {
     using Clock = std::chrono::steady_clock;
-    constexpr auto kTaskTime = std::chrono::microseconds(200);
     typename Impl::template Q<P> q(0);
     const size_t n = static_cast<size_t>(consumers);
     std::vector<Clock::time_point> starts(n); // of the current burst
@@ -311,21 +342,7 @@ bench::Sample RunBurst(int consumers, uint64_t bursts, std::chrono::microseconds
     std::atomic<size_t> recorded{0}; // starts written
     std::vector<std::thread> threads;
     for (int c = 0; c < consumers; ++c) {
-        threads.emplace_back([&q, &starts, &started, &n, &recorded, &kTaskTime] {
-            P task;
-            while (true) {
-                q.Pop(task);
-                if (!task) {
-                    break;
-                }
-                const Clock::time_point t = Clock::now();
-                starts[started.fetch_add(1, std::memory_order_relaxed) % n] = t;
-                recorded.fetch_add(1, std::memory_order_release);
-                task();
-                while (Clock::now() - t < kTaskTime) {
-                }
-            }
-        });
+        threads.emplace_back([&q, &starts, &started, &recorded] { RunBurstConsumer<P>(q, starts, started, recorded); });
     }
     double totalNs = 0;
     for (uint64_t b = 0; b < bursts; ++b) {
