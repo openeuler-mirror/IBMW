@@ -151,82 +151,8 @@ public:
                    "Method can only be called when state is 'Init'.");
 
         auto self = shared_from_this();
-        boost::asio::co_spawn(
-            mgr_strand_,
-            [this, self]() -> Awaitable<void> {
-                while (state_.load() == State::kStart) {
-                    try {
-                        auto msgBuf = std::make_shared<boost::asio::streambuf>();
-                        boost::asio::ip::udp::endpoint remoteEp;
-                        // One spare byte: a datagram that fills it was longer than the
-                        // limit and has been truncated by the kernel, so drop it.
-                        size_t readDataSize = co_await sock_.async_receive_from(
-                            msgBuf->prepare(options_.max_package_size + 1), remoteEp, boost::asio::use_awaitable);
-                        MW_TRACE("udp svr session async read {} bytes from {}", readDataSize,
-                                 ibmw::common::util::SSToString(remoteEp));
-                        if (readDataSize > options_.max_package_size) [[unlikely]] {
-                            OnTruncatedDatagram(remoteEp);
-                            continue;
-                        }
-                        msgBuf->commit(readDataSize);
-
-                        std::shared_ptr<Session> sessionPtr;
-
-                        auto finditr = session_ptr_map_.find(remoteEp);
-                        if (finditr != session_ptr_map_.end()) {
-                            sessionPtr = finditr->second;
-                        } else if (session_ptr_map_.size() >= options_.max_session_num) [[unlikely]] {
-                            // Not stopping the receive loop: that would also block the
-                            // known endpoints (TRANS-032).
-                            OnSessionTableFull(remoteEp);
-                            continue;
-                        } else {
-                            sessionPtr = std::make_shared<Session>(io_ptr_, logger_ptr_, msg_handle_ptr_, remoteEp);
-                            sessionPtr->Initialize(session_options_ptr_);
-                            sessionPtr->Start();
-                            session_ptr_map_.emplace(remoteEp, sessionPtr);
-                        }
-
-                        sessionPtr->HandleMsg(msgBuf);
-                    } catch (const std::exception& e) {
-                        MW_TRACE("udp svr accept connection get exception and exit, exception info: {}", e.what());
-                    }
-                }
-
-                Shutdown();
-
-                co_return;
-            },
-            boost::asio::detached);
-
-        boost::asio::co_spawn(
-            mgr_strand_,
-            [this, self]() -> Awaitable<void> {
-                while (state_.load() == State::kStart) {
-                    try {
-                        mgr_timer_.expires_after(options_.mgr_timer_dt);
-                        co_await mgr_timer_.async_wait(boost::asio::use_awaitable);
-
-                        for (auto itr = session_ptr_map_.begin(); itr != session_ptr_map_.end();) {
-                            if (itr->second->IsRunning()) {
-                                ++itr;
-                            } else {
-                                session_ptr_map_.erase(itr++);
-                            }
-                        }
-                        if (session_ptr_map_.size() < options_.max_session_num) {
-                            table_full_ = false;
-                        }
-                    } catch (const std::exception& e) {
-                        MW_TRACE("udp svr timer get exception and exit, exception info: {}", e.what());
-                    }
-                }
-
-                Shutdown();
-
-                co_return;
-            },
-            boost::asio::detached);
+        boost::asio::co_spawn(mgr_strand_, RecvLoop(self), boost::asio::detached);
+        boost::asio::co_spawn(mgr_strand_, ManageSessionsLoop(self), boost::asio::detached);
     }
 
     void Shutdown()
@@ -428,6 +354,81 @@ private:
         kStart,
         kShutdown,
     };
+
+    // Session of a known endpoint, or a new one. Null when the session table is full.
+    std::shared_ptr<Session> FindOrCreateSession(const Udp::endpoint& remoteEp)
+    {
+        auto finditr = session_ptr_map_.find(remoteEp);
+        if (finditr != session_ptr_map_.end()) {
+            return finditr->second;
+        }
+        if (session_ptr_map_.size() >= options_.max_session_num) [[unlikely]] {
+            // Not stopping the receive loop: that would also block the
+            // known endpoints (TRANS-032).
+            OnSessionTableFull(remoteEp);
+            return nullptr;
+        }
+        auto sessionPtr = std::make_shared<Session>(io_ptr_, logger_ptr_, msg_handle_ptr_, remoteEp);
+        sessionPtr->Initialize(session_options_ptr_);
+        sessionPtr->Start();
+        session_ptr_map_.emplace(remoteEp, sessionPtr);
+        return sessionPtr;
+    }
+
+    Awaitable<void> RecvLoop([[maybe_unused]] std::shared_ptr<AsioUdpServer> self)
+    {
+        while (state_.load() == State::kStart) {
+            try {
+                auto msgBuf = std::make_shared<boost::asio::streambuf>();
+                boost::asio::ip::udp::endpoint remoteEp;
+                // One spare byte: a datagram that fills it was longer than the
+                // limit and has been truncated by the kernel, so drop it.
+                size_t readDataSize = co_await sock_.async_receive_from(msgBuf->prepare(options_.max_package_size + 1),
+                                                                        remoteEp, boost::asio::use_awaitable);
+                MW_TRACE("udp svr session async read {} bytes from {}", readDataSize,
+                         ibmw::common::util::SSToString(remoteEp));
+                if (readDataSize > options_.max_package_size) [[unlikely]] {
+                    OnTruncatedDatagram(remoteEp);
+                    continue;
+                }
+                msgBuf->commit(readDataSize);
+
+                std::shared_ptr<Session> sessionPtr = FindOrCreateSession(remoteEp);
+                if (!sessionPtr) [[unlikely]] {
+                    continue;
+                }
+
+                sessionPtr->HandleMsg(msgBuf);
+            } catch (const std::exception& e) {
+                MW_TRACE("udp svr accept connection get exception and exit, exception info: {}", e.what());
+            }
+        }
+
+        Shutdown();
+
+        co_return;
+    }
+
+    Awaitable<void> ManageSessionsLoop([[maybe_unused]] std::shared_ptr<AsioUdpServer> self)
+    {
+        while (state_.load() == State::kStart) {
+            try {
+                mgr_timer_.expires_after(options_.mgr_timer_dt);
+                co_await mgr_timer_.async_wait(boost::asio::use_awaitable);
+
+                std::erase_if(session_ptr_map_, [](const auto& item) { return !item.second->IsRunning(); });
+                if (session_ptr_map_.size() < options_.max_session_num) {
+                    table_full_ = false;
+                }
+            } catch (const std::exception& e) {
+                MW_TRACE("udp svr timer get exception and exit, exception info: {}", e.what());
+            }
+        }
+
+        Shutdown();
+
+        co_return;
+    }
 
     [[gnu::cold, gnu::noinline]] void OnTruncatedDatagram(const Udp::endpoint& remoteEp)
     {

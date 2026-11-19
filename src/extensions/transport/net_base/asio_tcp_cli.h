@@ -209,156 +209,155 @@ private:
 
             auto self = shared_from_this();
 
-            boost::asio::co_spawn(
-                session_socket_strand_,
-                [this, self]() -> Awaitable<void> {
-                    try {
-                        remote_addr_ = ibmw::common::util::SSToString(session_options_ptr_->svr_ep);
+            boost::asio::co_spawn(session_socket_strand_, ConnectLoop(self), boost::asio::detached);
+        }
 
-                        MW_TRACE("Tcp cli session create a new connect to {}.", RemoteAddr());
-                        co_await sock_.async_connect(session_options_ptr_->svr_ep, boost::asio::use_awaitable);
+        Awaitable<void> ConnectLoop(std::shared_ptr<Session> self)
+        {
+            try {
+                remote_addr_ = ibmw::common::util::SSToString(session_options_ptr_->svr_ep);
 
-                        // Sender co
-                        boost::asio::co_spawn(
-                            session_socket_strand_,
-                            [this, self]() -> Awaitable<void> {
-                                try {
-                                    while (state_.load() == SessionState::kStart) {
-                                        while (!data_list_.empty()) {
-                                            std::list<std::shared_ptr<Streambuf>> tmpDataList;
-                                            tmpDataList.swap(data_list_);
-                                            // Stays counted until written (TRANS-028: bounds queued + in flight).
-                                            const size_t batchSize = queued_size_;
+                MW_TRACE("Tcp cli session create a new connect to {}.", RemoteAddr());
+                co_await sock_.async_connect(session_options_ptr_->svr_ep, boost::asio::use_awaitable);
 
-                                            std::vector<char> headBuf(tmpDataList.size() * kHeadSize);
+                // Sender co
+                boost::asio::co_spawn(session_socket_strand_, SendLoop(self), boost::asio::detached);
 
-                                            std::vector<boost::asio::const_buffer> dataBufVec;
-                                            dataBufVec.reserve(tmpDataList.size() * BUFFERS_PER_MSG);
-                                            size_t ct = 0;
-                                            for (auto& itr : tmpDataList) {
-                                                headBuf[ct * kHeadSize] = kHeadByte1;
-                                                headBuf[ct * kHeadSize + 1] = kHeadByte2;
-                                                ibmw::common::util::SetBufFromUint32(
-                                                    &headBuf[ct * kHeadSize + HEAD_MSG_LEN_OFFSET],
-                                                    static_cast<uint32_t>(itr->size()));
-                                                dataBufVec.emplace_back(
-                                                    boost::asio::const_buffer(&headBuf[ct * kHeadSize], kHeadSize));
-                                                ++ct;
+                // Receiver co
+                boost::asio::co_spawn(session_socket_strand_, RecvLoop(self), boost::asio::detached);
+            } catch (const std::exception& e) {
+                MW_TRACE("Tcp cli session start co get exception and exit, remote addr {}, exception info: {}",
+                         RemoteAddr(), e.what());
+                Shutdown();
+            }
 
-                                                dataBufVec.emplace_back(itr->data());
-                                            }
+            co_return;
+        }
 
-                                            size_t writeDataSize = co_await boost::asio::async_write(
-                                                sock_, dataBufVec, boost::asio::use_awaitable);
-                                            queued_size_ -= batchSize;
-                                            MW_TRACE("Tcp cli session async write {} bytes to {}.", writeDataSize,
-                                                     RemoteAddr());
-                                        }
+        // Fills one head per queued message and the buffer list (head, body, head, body, ...) to write.
+        static inline void FillSendBuffers(const std::list<std::shared_ptr<Streambuf>>& dataList,
+                                           std::vector<char>& headBuf,
+                                           std::vector<boost::asio::const_buffer>& dataBufVec)
+        {
+            size_t ct = 0;
+            for (const auto& itr : dataList) {
+                headBuf[ct * kHeadSize] = kHeadByte1;
+                headBuf[ct * kHeadSize + 1] = kHeadByte2;
+                ibmw::common::util::SetBufFromUint32(&headBuf[ct * kHeadSize + HEAD_MSG_LEN_OFFSET],
+                                                     static_cast<uint32_t>(itr->size()));
+                dataBufVec.emplace_back(boost::asio::const_buffer(&headBuf[ct * kHeadSize], kHeadSize));
+                ++ct;
 
-                                        queue_full_ = false; // drained: warn again on the next overflow
-                                        bool heartbeatFlag = false;
-                                        try {
-                                            send_sig_timer_.expires_after(session_options_ptr_->heart_beat_time);
-                                            co_await send_sig_timer_.async_wait(boost::asio::use_awaitable);
-                                            heartbeatFlag = true;
-                                        } catch (const std::exception& e) {
-                                            MW_TRACE(
-                                                "Tcp cli session timer canceled, remote addr {}, exception info: {}",
-                                                RemoteAddr(), e.what());
-                                        }
+                dataBufVec.emplace_back(itr->data());
+            }
+        }
 
-                                        if (heartbeatFlag) {
-                                            // Heartbeat packet is only used to keep alive and does not transmit
-                                            // business/management information
-                                            static constexpr char kHeartbeatPkg[kHeadSize] = {
-                                                kHeadByte1, kHeadByte2, 0, 0, 0, 0};
-                                            static const boost::asio::const_buffer kHeartbeatBuf(kHeartbeatPkg,
-                                                                                                 kHeadSize);
+        // Waits for new messages or the heartbeat time; true when the heartbeat time passed.
+        Awaitable<bool> WaitSendSignal()
+        {
+            bool heartbeatFlag = false;
+            try {
+                send_sig_timer_.expires_after(session_options_ptr_->heart_beat_time);
+                co_await send_sig_timer_.async_wait(boost::asio::use_awaitable);
+                heartbeatFlag = true;
+            } catch (const std::exception& e) {
+                MW_TRACE("Tcp cli session timer canceled, remote addr {}, exception info: {}", RemoteAddr(), e.what());
+            }
+            co_return heartbeatFlag;
+        }
 
-                                            size_t writeDataSize = co_await boost::asio::async_write(
-                                                sock_, kHeartbeatBuf, boost::asio::use_awaitable);
-                                            MW_TRACE("Tcp cli session async write {} bytes to {} for heartbeat.",
-                                                     writeDataSize, RemoteAddr());
-                                        }
-                                    }
-                                } catch (const std::exception& e) {
-                                    MW_TRACE(
-                                        "Tcp cli session send co get exception and exit, remote addr {}, exception "
-                                        "info: {}",
-                                        RemoteAddr(), e.what());
-                                }
+        Awaitable<void> SendLoop([[maybe_unused]] std::shared_ptr<Session> self)
+        {
+            try {
+                while (state_.load() == SessionState::kStart) {
+                    while (!data_list_.empty()) {
+                        std::list<std::shared_ptr<Streambuf>> tmpDataList;
+                        tmpDataList.swap(data_list_);
+                        // Stays counted until written (TRANS-028: bounds queued + in flight).
+                        const size_t batchSize = queued_size_;
 
-                                Shutdown();
+                        std::vector<char> headBuf(tmpDataList.size() * kHeadSize);
 
-                                co_return;
-                            },
-                            boost::asio::detached);
+                        std::vector<boost::asio::const_buffer> dataBufVec;
+                        dataBufVec.reserve(tmpDataList.size() * BUFFERS_PER_MSG);
+                        FillSendBuffers(tmpDataList, headBuf, dataBufVec);
 
-                        // Receiver co
-                        boost::asio::co_spawn(
-                            session_socket_strand_,
-                            [this, self]() -> Awaitable<void> {
-                                try {
-                                    std::vector<char> headBuf(kHeadSize);
-                                    boost::asio::mutable_buffer asioHeadBuf(headBuf.data(), kHeadSize);
-
-                                    while (state_.load() == SessionState::kStart) {
-                                        size_t readDataSize = co_await boost::asio::async_read(
-                                            sock_, asioHeadBuf, boost::asio::transfer_exactly(kHeadSize),
-                                            boost::asio::use_awaitable);
-                                        MW_TRACE("Tcp cli session async read {} bytes from {} for head.", readDataSize,
-                                                 RemoteAddr());
-
-                                        MW_CHECK_WARN_THROW(readDataSize == kHeadSize && headBuf[0] == kHeadByte1 &&
-                                                                headBuf[1] == kHeadByte2,
-                                                            "Get an invalid head, remote addr {}, read_data_size: {}, "
-                                                            "head_buf[0]: {}, head_buf[1]: {}.",
-                                                            RemoteAddr(), readDataSize,
-                                                            static_cast<uint8_t>(headBuf[0]),
-                                                            static_cast<uint8_t>(headBuf[1]));
-
-                                        uint32_t msgLen = ibmw::common::util::GetUint32FromBuf(&headBuf[2]);
-
-                                        MW_CHECK_WARN_THROW(msgLen <= session_options_ptr_->max_recv_size,
-                                                            "Msg too large, remote addr {}, size: {}.", RemoteAddr(),
-                                                            msgLen);
-
-                                        auto msgBuf = std::make_shared<Streambuf>();
-
-                                        readDataSize = co_await boost::asio::async_read(
-                                            sock_, msgBuf->prepare(msgLen), boost::asio::transfer_exactly(msgLen),
-                                            boost::asio::use_awaitable);
-                                        MW_TRACE("Tcp cli session async read {} bytes from {}.", readDataSize,
-                                                 RemoteAddr());
-
-                                        msgBuf->commit(msgLen);
-
-                                        if (msg_handle_ptr_) {
-                                            boost::asio::post(*io_ptr_,
-                                                              [this, msgBuf]() { (*msg_handle_ptr_)(msgBuf); });
-                                        }
-                                    }
-                                } catch (const std::exception& e) {
-                                    MW_TRACE(
-                                        "Tcp cli session recv co get exception and exit, remote addr {}, exception "
-                                        "info: {}",
-                                        RemoteAddr(), e.what());
-                                }
-
-                                Shutdown();
-
-                                co_return;
-                            },
-                            boost::asio::detached);
-                    } catch (const std::exception& e) {
-                        MW_TRACE("Tcp cli session start co get exception and exit, remote addr {}, exception info: {}",
-                                 RemoteAddr(), e.what());
-                        Shutdown();
+                        size_t writeDataSize =
+                            co_await boost::asio::async_write(sock_, dataBufVec, boost::asio::use_awaitable);
+                        queued_size_ -= batchSize;
+                        MW_TRACE("Tcp cli session async write {} bytes to {}.", writeDataSize, RemoteAddr());
                     }
 
-                    co_return;
-                },
-                boost::asio::detached);
+                    queue_full_ = false; // drained: warn again on the next overflow
+                    if (co_await WaitSendSignal()) {
+                        // Heartbeat packet is only used to keep alive and does not transmit
+                        // business/management information
+                        static constexpr char kHeartbeatPkg[kHeadSize] = {kHeadByte1, kHeadByte2, 0, 0, 0, 0};
+                        static const boost::asio::const_buffer kHeartbeatBuf(kHeartbeatPkg, kHeadSize);
+
+                        size_t writeDataSize =
+                            co_await boost::asio::async_write(sock_, kHeartbeatBuf, boost::asio::use_awaitable);
+                        MW_TRACE("Tcp cli session async write {} bytes to {} for heartbeat.", writeDataSize,
+                                 RemoteAddr());
+                    }
+                }
+            } catch (const std::exception& e) {
+                MW_TRACE(
+                    "Tcp cli session send co get exception and exit, remote addr {}, exception "
+                    "info: {}",
+                    RemoteAddr(), e.what());
+            }
+
+            Shutdown();
+
+            co_return;
+        }
+
+        Awaitable<void> RecvLoop([[maybe_unused]] std::shared_ptr<Session> self)
+        {
+            try {
+                std::vector<char> headBuf(kHeadSize);
+                boost::asio::mutable_buffer asioHeadBuf(headBuf.data(), kHeadSize);
+
+                while (state_.load() == SessionState::kStart) {
+                    size_t readDataSize = co_await boost::asio::async_read(
+                        sock_, asioHeadBuf, boost::asio::transfer_exactly(kHeadSize), boost::asio::use_awaitable);
+                    MW_TRACE("Tcp cli session async read {} bytes from {} for head.", readDataSize, RemoteAddr());
+
+                    MW_CHECK_WARN_THROW(
+                        readDataSize == kHeadSize && headBuf[0] == kHeadByte1 && headBuf[1] == kHeadByte2,
+                        "Get an invalid head, remote addr {}, read_data_size: {}, "
+                        "head_buf[0]: {}, head_buf[1]: {}.",
+                        RemoteAddr(), readDataSize, static_cast<uint8_t>(headBuf[0]), static_cast<uint8_t>(headBuf[1]));
+
+                    uint32_t msgLen = ibmw::common::util::GetUint32FromBuf(&headBuf[2]);
+
+                    MW_CHECK_WARN_THROW(msgLen <= session_options_ptr_->max_recv_size,
+                                        "Msg too large, remote addr {}, size: {}.", RemoteAddr(), msgLen);
+
+                    auto msgBuf = std::make_shared<Streambuf>();
+
+                    readDataSize = co_await boost::asio::async_read(sock_, msgBuf->prepare(msgLen),
+                                                                    boost::asio::transfer_exactly(msgLen),
+                                                                    boost::asio::use_awaitable);
+                    MW_TRACE("Tcp cli session async read {} bytes from {}.", readDataSize, RemoteAddr());
+
+                    msgBuf->commit(msgLen);
+
+                    if (msg_handle_ptr_) {
+                        boost::asio::post(*io_ptr_, [this, msgBuf]() { (*msg_handle_ptr_)(msgBuf); });
+                    }
+                }
+            } catch (const std::exception& e) {
+                MW_TRACE(
+                    "Tcp cli session recv co get exception and exit, remote addr {}, exception "
+                    "info: {}",
+                    RemoteAddr(), e.what());
+            }
+
+            Shutdown();
+
+            co_return;
         }
 
         void Shutdown()

@@ -247,67 +247,123 @@ private:
             }
 
             auto self = shared_from_this();
-            boost::asio::dispatch(session_socket_strand_, [this, self]() {
-                constexpr uint32_t stopStepShutdownSocket = 1;
-                constexpr uint32_t stopStepCancelSocket = 2;
-                constexpr uint32_t stopStepCloseSocket = 3;
-                constexpr uint32_t stopStepCancelStream = 4;
-                constexpr uint32_t stopStepCloseStream = 5;
-                constexpr uint32_t stopStepReleaseSocket = 6;
-                uint32_t stopStep = stopStepShutdownSocket;
-                while (stopStep) {
-                    try {
-                        switch (stopStep) {
-                            case stopStepShutdownSocket:
-                                stream_.socket().shutdown(Tcp::socket::shutdown_both);
-                                ++stopStep;
-                            case stopStepCancelSocket:
-                                stream_.socket().cancel();
-                                ++stopStep;
-                            case stopStepCloseSocket:
-                                stream_.socket().close();
-                                ++stopStep;
-                            case stopStepCancelStream:
-                                stream_.cancel();
-                                ++stopStep;
-                            case stopStepCloseStream:
-                                stream_.close();
-                                ++stopStep;
-                            case stopStepReleaseSocket:
-                                stream_.release_socket();
-                                ++stopStep;
-                            default:
-                                stopStep = 0;
-                                break;
-                        }
-                    } catch (const std::exception& e) {
-                        MW_TRACE("Http cli session stop get exception at step {}, remote addr {}, exception info: {}",
-                                 stopStep, RemoteAddr(), e.what());
-                        ++stopStep;
-                    }
-                }
-            });
+            boost::asio::dispatch(session_socket_strand_, [this, self]() { StopSocket(); });
 
-            boost::asio::dispatch(session_mgr_strand_, [this, self]() {
-                uint32_t stopStep = 1;
-                while (stopStep) {
-                    try {
-                        switch (stopStep) {
-                            case 1:
-                                timer_.cancel();
-                                ++stopStep;
-                            default:
-                                stopStep = 0;
-                                break;
-                        }
-                    } catch (const std::exception& e) {
-                        MW_TRACE(
-                            "Http cli session mgr stop get exception at step {}, remote addr {}, exception info: {}",
-                            stopStep, RemoteAddr(), e.what());
-                        ++stopStep;
+            boost::asio::dispatch(session_mgr_strand_, [this, self]() { StopTimer(); });
+        }
+
+        void StopSocket()
+        {
+            constexpr uint32_t stopStepShutdownSocket = 1;
+            constexpr uint32_t stopStepCancelSocket = 2;
+            constexpr uint32_t stopStepCloseSocket = 3;
+            constexpr uint32_t stopStepCancelStream = 4;
+            constexpr uint32_t stopStepCloseStream = 5;
+            constexpr uint32_t stopStepReleaseSocket = 6;
+            uint32_t stopStep = stopStepShutdownSocket;
+            while (stopStep) {
+                try {
+                    switch (stopStep) {
+                        case stopStepShutdownSocket:
+                            stream_.socket().shutdown(Tcp::socket::shutdown_both);
+                            ++stopStep;
+                        case stopStepCancelSocket:
+                            stream_.socket().cancel();
+                            ++stopStep;
+                        case stopStepCloseSocket:
+                            stream_.socket().close();
+                            ++stopStep;
+                        case stopStepCancelStream:
+                            stream_.cancel();
+                            ++stopStep;
+                        case stopStepCloseStream:
+                            stream_.close();
+                            ++stopStep;
+                        case stopStepReleaseSocket:
+                            stream_.release_socket();
+                            ++stopStep;
+                        default:
+                            stopStep = 0;
+                            break;
                     }
+                } catch (const std::exception& e) {
+                    MW_TRACE("Http cli session stop get exception at step {}, remote addr {}, exception info: {}",
+                             stopStep, RemoteAddr(), e.what());
+                    ++stopStep;
                 }
-            });
+            }
+        }
+
+        void StopTimer()
+        {
+            uint32_t stopStep = 1;
+            while (stopStep) {
+                try {
+                    switch (stopStep) {
+                        case 1:
+                            timer_.cancel();
+                            ++stopStep;
+                        default:
+                            stopStep = 0;
+                            break;
+                    }
+                } catch (const std::exception& e) {
+                    MW_TRACE("Http cli session mgr stop get exception at step {}, remote addr {}, exception info: {}",
+                             stopStep, RemoteAddr(), e.what());
+                    ++stopStep;
+                }
+            }
+        }
+
+        // Resolves the server and connects within the time left of the request.
+        Awaitable<void> ConnectCo(std::chrono::steady_clock::time_point startTimePoint,
+                                  std::chrono::nanoseconds timeout)
+        {
+            namespace chrono = std::chrono;
+            namespace asio = boost::asio;
+
+            MW_TRACE("Http cli session create a new connect to {}:{}", session_options_ptr_->host,
+                     session_options_ptr_->service);
+
+            // resolve
+            asio::ip::tcp::resolver resolver(session_socket_strand_);
+            auto const dst = co_await resolver.async_resolve(session_options_ptr_->host, session_options_ptr_->service,
+                                                             asio::use_awaitable);
+
+            // connect
+            chrono::nanoseconds curDuration = chrono::steady_clock::now() - startTimePoint;
+            MW_REQUIRE(curDuration < timeout, "Timeout.");
+
+            stream_.expires_after(timeout - curDuration);
+            co_await stream_.async_connect(dst, asio::use_awaitable);
+
+            remote_addr_ = ibmw::common::util::SSToString(stream_.socket().remote_endpoint());
+            MW_TRACE("Http cli session async connect, remote addr {}.", RemoteAddr());
+        }
+
+        // Reads the response within the time left of the request.
+        template <typename RspBodyType>
+        Awaitable<Response<RspBodyType>> ReadResponseCo(std::chrono::steady_clock::time_point startTimePoint,
+                                                        std::chrono::nanoseconds timeout)
+        {
+            namespace chrono = std::chrono;
+            namespace asio = boost::asio;
+            namespace http = boost::beast::http;
+
+            chrono::nanoseconds curDuration = chrono::steady_clock::now() - startTimePoint;
+            MW_REQUIRE(curDuration < timeout, "Timeout.");
+
+            MW_TRACE("Http cli session async read, remote addr {}, timeout {}ms.", RemoteAddr(),
+                     chrono::duration_cast<chrono::milliseconds>(timeout - curDuration).count());
+            stream_.expires_after(timeout - curDuration);
+            http::response_parser<RspBodyType> rspParser;
+            rspParser.eager(true);
+            constexpr uint64_t maxRspBodySize = 1024 * 1024 * 16;
+            rspParser.body_limit(maxRspBodySize);
+            size_t readSize = co_await http::async_read(stream_, buffer_, rspParser, asio::use_awaitable);
+            MW_TRACE("Http cli session read {} bytes from {}.", readSize, RemoteAddr());
+            tick_has_data_ = true;
+            co_return rspParser.release();
         }
 
         template <typename ReqBodyType = boost::beast::http::string_body,
@@ -331,24 +387,7 @@ private:
 
                         if (first_time_entry_) [[unlikely]] {
                             first_time_entry_ = false;
-
-                            MW_TRACE("Http cli session create a new connect to {}:{}", session_options_ptr_->host,
-                                     session_options_ptr_->service);
-
-                            // resolve
-                            asio::ip::tcp::resolver resolver(session_socket_strand_);
-                            auto const dst = co_await resolver.async_resolve(
-                                session_options_ptr_->host, session_options_ptr_->service, asio::use_awaitable);
-
-                            // connect
-                            curDuration = chrono::steady_clock::now() - startTimePoint;
-                            MW_REQUIRE(curDuration < timeout, "Timeout.");
-
-                            stream_.expires_after(timeout - curDuration);
-                            co_await stream_.async_connect(dst, asio::use_awaitable);
-
-                            remote_addr_ = ibmw::common::util::SSToString(stream_.socket().remote_endpoint());
-                            MW_TRACE("Http cli session async connect, remote addr {}.", RemoteAddr());
+                            co_await ConnectCo(startTimePoint, timeout);
                         }
 
                         // write
@@ -363,20 +402,7 @@ private:
                         tick_has_data_ = true;
 
                         // read
-                        curDuration = chrono::steady_clock::now() - startTimePoint;
-                        MW_REQUIRE(curDuration < timeout, "Timeout.");
-
-                        MW_TRACE("Http cli session async read, remote addr {}, timeout {}ms.", RemoteAddr(),
-                                 chrono::duration_cast<chrono::milliseconds>(timeout - curDuration).count());
-                        stream_.expires_after(timeout - curDuration);
-                        http::response_parser<RspBodyType> rspParser;
-                        rspParser.eager(true);
-                        constexpr uint64_t maxRspBodySize = 1024 * 1024 * 16;
-                        rspParser.body_limit(maxRspBodySize);
-                        size_t readSize = co_await http::async_read(stream_, buffer_, rspParser, asio::use_awaitable);
-                        MW_TRACE("Http cli session read {} bytes from {}.", readSize, RemoteAddr());
-                        tick_has_data_ = true;
-                        Response<RspBodyType> rsp = rspParser.release();
+                        Response<RspBodyType> rsp = co_await ReadResponseCo<RspBodyType>(startTimePoint, timeout);
 
                         if (req.need_eof() || rsp.need_eof()) {
                             MW_TRACE("Http cli session close due to eof, remote addr {}.", RemoteAddr());

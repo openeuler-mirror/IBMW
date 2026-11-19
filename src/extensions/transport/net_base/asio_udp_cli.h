@@ -225,54 +225,59 @@ private:
             }
 
             auto self = shared_from_this();
-            boost::asio::dispatch(session_socket_strand_, [this, self]() {
-                constexpr uint32_t stopStepShutdownSocket = 1;
-                constexpr uint32_t stopStepCancelSocket = 2;
-                constexpr uint32_t stopStepCloseSocket = 3;
-                uint32_t stopStep = stopStepShutdownSocket;
-                while (stopStep) {
-                    try {
-                        switch (stopStep) {
-                            case stopStepShutdownSocket:
-                                sock_.shutdown(boost::asio::ip::udp::socket::shutdown_both);
-                                ++stopStep;
-                            case stopStepCancelSocket:
-                                sock_.cancel();
-                                ++stopStep;
-                            case stopStepCloseSocket:
-                                sock_.close();
-                                ++stopStep;
-                            default:
-                                stopStep = 0;
-                                break;
-                        }
-                    } catch (const std::exception& e) {
-                        MW_TRACE("udp cli session stop get exception at step {}, exception info: {}", stopStep,
-                                 e.what());
-                        ++stopStep;
-                    }
-                }
-            });
+            boost::asio::dispatch(session_socket_strand_, [this, self]() { StopSocket(); });
 
-            boost::asio::dispatch(session_mgr_strand_, [this, self]() {
-                uint32_t stopStep = 1;
-                while (stopStep) {
-                    try {
-                        switch (stopStep) {
-                            case 1:
-                                timer_.cancel();
-                                ++stopStep;
-                            default:
-                                stopStep = 0;
-                                break;
-                        }
-                    } catch (const std::exception& e) {
-                        MW_TRACE("udp cli session mgr stop get exception at step {}, exception info: {}", stopStep,
-                                 e.what());
-                        ++stopStep;
+            boost::asio::dispatch(session_mgr_strand_, [this, self]() { StopTimer(); });
+        }
+
+        void StopSocket()
+        {
+            constexpr uint32_t stopStepShutdownSocket = 1;
+            constexpr uint32_t stopStepCancelSocket = 2;
+            constexpr uint32_t stopStepCloseSocket = 3;
+            uint32_t stopStep = stopStepShutdownSocket;
+            while (stopStep) {
+                try {
+                    switch (stopStep) {
+                        case stopStepShutdownSocket:
+                            sock_.shutdown(boost::asio::ip::udp::socket::shutdown_both);
+                            ++stopStep;
+                        case stopStepCancelSocket:
+                            sock_.cancel();
+                            ++stopStep;
+                        case stopStepCloseSocket:
+                            sock_.close();
+                            ++stopStep;
+                        default:
+                            stopStep = 0;
+                            break;
                     }
+                } catch (const std::exception& e) {
+                    MW_TRACE("udp cli session stop get exception at step {}, exception info: {}", stopStep, e.what());
+                    ++stopStep;
                 }
-            });
+            }
+        }
+
+        void StopTimer()
+        {
+            uint32_t stopStep = 1;
+            while (stopStep) {
+                try {
+                    switch (stopStep) {
+                        case 1:
+                            timer_.cancel();
+                            ++stopStep;
+                        default:
+                            stopStep = 0;
+                            break;
+                    }
+                } catch (const std::exception& e) {
+                    MW_TRACE("udp cli session mgr stop get exception at step {}, exception info: {}", stopStep,
+                             e.what());
+                    ++stopStep;
+                }
+            }
         }
 
         void SendMsg(const std::shared_ptr<Streambuf>& msgBufPtr)
