@@ -30,9 +30,8 @@
 namespace ibmw::cli::topic {
 namespace {
 
-int RunTopicEchoCommandImpl(const Invocation& invocation)
+size_t ParseQueueSize(const Invocation& invocation)
 {
-    auto options = ParseObservationOptions(invocation, "echo");
     const auto queueSizeText = OptionValue(invocation, "--queue-size", "100");
     size_t queueSize = 0;
     const auto [end, parseError] =
@@ -40,6 +39,76 @@ int RunTopicEchoCommandImpl(const Invocation& invocation)
     if (parseError != std::errc{} || end != queueSizeText.data() + queueSizeText.size() || queueSize == 0) {
         throw std::invalid_argument("--queue-size requires a positive integer.");
     }
+    return queueSize;
+}
+
+// Messages received on transport threads, waiting for output on the CLI thread.
+class EchoQueue {
+public:
+    EchoQueue(size_t queueSize, bool once) : queueSize_(queueSize), once_(once) {}
+
+    void Accept(ibmw::transport::SerializedMessage&& message)
+    {
+        std::lock_guard lock(mutex_);
+        if (error_ || (once_ && acceptedOnce_)) {
+            return;
+        }
+        try {
+            if (pending_.size() >= queueSize_) {
+                throw std::runtime_error("Echo output queue is full (" + std::to_string(queueSize_) +
+                                         " messages); output cannot keep up with reception.");
+            }
+            // Queued samples can outlive the observer Engine during final drain
+            // or error cleanup. Release transport-owned storage while its DSO is
+            // still loaded and keep a CLI-owned copy for decoding and output.
+            if (message.payload) {
+                message.payload = ibmw::transport::CopySerializedPayload(*message.payload);
+            }
+            pending_.push_back(std::move(message));
+            acceptedOnce_ = true;
+        } catch (...) {
+            error_ = std::current_exception();
+        }
+    }
+
+    // Prints queued messages; returns true once --once has printed its message.
+    bool Drain(EchoFormatter& formatter, const std::string& format, bool raw)
+    {
+        std::deque<ibmw::transport::SerializedMessage> batch;
+        {
+            std::lock_guard lock(mutex_);
+            if (error_) {
+                std::rethrow_exception(error_);
+            }
+            batch.swap(pending_);
+        }
+        for (const auto& message : batch) {
+            std::cout << formatter.Format(message) << (format == "json" && !raw ? "\n" : "\n---\n");
+            std::cout.flush();
+            if (!std::cout) {
+                throw std::runtime_error("Cannot write echo output.");
+            }
+            ++printed_;
+        }
+        return once_ && printed_ != 0;
+    }
+
+    size_t Printed() const { return printed_; }
+
+private:
+    std::mutex mutex_;
+    std::deque<ibmw::transport::SerializedMessage> pending_;
+    std::exception_ptr error_;
+    bool acceptedOnce_ = false;
+    size_t printed_ = 0;
+    size_t queueSize_;
+    bool once_;
+};
+
+int RunTopicEchoCommandImpl(const Invocation& invocation)
+{
+    auto options = ParseObservationOptions(invocation, "echo");
+    const size_t queueSize = ParseQueueSize(invocation);
     const bool raw = invocation.HasOption("--raw");
     const bool once = invocation.HasOption("--once");
     const auto format = OptionValue(invocation, "--format", "yaml");
@@ -56,56 +125,12 @@ int RunTopicEchoCommandImpl(const Invocation& invocation)
     formatter.LoadConfiguration(options.subscription.config_file);
     options.subscription.prepare_registry = [&formatter](const auto& publisher) { formatter.Remember(publisher); };
 
-    std::mutex mutex;
-    std::deque<ibmw::transport::SerializedMessage> pending;
-    std::exception_ptr error;
-    bool acceptedOnce = false;
-    size_t printed = 0;
+    EchoQueue queue(queueSize, once);
     const int result = RunObservation(
         std::move(options),
-        [&mutex, &error, &once, &acceptedOnce, &pending, &queueSize](ibmw::transport::SerializedMessage&& message) {
-            std::lock_guard lock(mutex);
-            if (error || (once && acceptedOnce)) {
-                return;
-            }
-            try {
-                if (pending.size() >= queueSize) {
-                    throw std::runtime_error("Echo output queue is full (" + std::to_string(queueSize) +
-                                             " messages); output cannot keep up with reception.");
-                }
-                // Queued samples can outlive the observer Engine during final drain
-                // or error cleanup. Release transport-owned storage while its DSO is
-                // still loaded and keep a CLI-owned copy for decoding and output.
-                if (message.payload) {
-                    message.payload = ibmw::transport::CopySerializedPayload(*message.payload);
-                }
-                pending.push_back(std::move(message));
-                acceptedOnce = true;
-            } catch (...) {
-                error = std::current_exception();
-            }
-        },
-        {},
-        [&mutex, &error, &pending, &formatter, &format, &raw, &printed, &once] {
-            std::deque<ibmw::transport::SerializedMessage> batch;
-            {
-                std::lock_guard lock(mutex);
-                if (error) {
-                    std::rethrow_exception(error);
-                }
-                batch.swap(pending);
-            }
-            for (const auto& message : batch) {
-                std::cout << formatter.Format(message) << (format == "json" && !raw ? "\n" : "\n---\n");
-                std::cout.flush();
-                if (!std::cout) {
-                    throw std::runtime_error("Cannot write echo output.");
-                }
-                ++printed;
-            }
-            return once && printed != 0;
-        });
-    if (printed == 0) {
+        [&queue](ibmw::transport::SerializedMessage&& message) { queue.Accept(std::move(message)); }, {},
+        [&queue, &formatter, &format, &raw] { return queue.Drain(formatter, format, raw); });
+    if (queue.Printed() == 0) {
         std::cerr << "ibmw topic echo: no messages received.\n";
     }
     return result;

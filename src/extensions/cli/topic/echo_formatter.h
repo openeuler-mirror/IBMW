@@ -36,6 +36,9 @@ public:
     std::string Format(const ibmw::transport::SerializedMessage& message);
 
 private:
+    ibmw::util::TypeSupportRef FindDecoder(const ibmw::transport::SerializedMessage& message, std::string& format);
+    std::string DecodeText(const ibmw::transport::SerializedMessage& message, std::string& format);
+
     std::string format_;
     bool raw_;
     std::vector<std::string> field_;

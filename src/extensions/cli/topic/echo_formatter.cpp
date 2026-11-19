@@ -22,6 +22,8 @@
 #include <regex>
 #include <sstream>
 #include <stdexcept>
+#include <string>
+#include <vector>
 
 #include "nlohmann/json.hpp"
 #include "yaml-cpp/yaml.h"
@@ -57,25 +59,89 @@ void EmitYaml(YAML::Emitter& output, const Json& value)
             EmitYaml(output, it.value());
         }
         output << YAML::EndMap;
-    } else if (value.is_array()) {
+        return;
+    }
+    if (value.is_array()) {
         output << YAML::BeginSeq;
         for (const auto& item : value) {
             EmitYaml(output, item);
         }
         output << YAML::EndSeq;
-    } else if (value.is_string()) {
-        output << YAML::DoubleQuoted << value.get<std::string>();
-    } else if (value.is_boolean()) {
-        output << value.get<bool>();
-    } else if (value.is_number_unsigned()) {
-        output << value.get<uint64_t>();
-    } else if (value.is_number_integer()) {
-        output << value.get<int64_t>();
-    } else if (value.is_number_float()) {
-        output << YAML::DoublePrecision(DOUBLE_ROUND_TRIP_DIGITS) << value.get<double>();
-    } else {
-        output << YAML::Null;
+        return;
     }
+    if (value.is_string()) {
+        output << YAML::DoubleQuoted << value.get<std::string>();
+        return;
+    }
+    if (value.is_boolean()) {
+        output << value.get<bool>();
+        return;
+    }
+    if (value.is_number_unsigned()) {
+        output << value.get<uint64_t>();
+        return;
+    }
+    if (value.is_number_integer()) {
+        output << value.get<int64_t>();
+        return;
+    }
+    if (value.is_number_float()) {
+        output << YAML::DoublePrecision(DOUBLE_ROUND_TRIP_DIGITS) << value.get<double>();
+        return;
+    }
+    output << YAML::Null;
+}
+
+std::string FormatRawPayload(const ibmw::util::BufferArrayView& payload)
+{
+    std::ostringstream output;
+    output << std::hex << std::setfill('0');
+    bool first = true;
+    for (size_t index = 0; index < payload.Size(); ++index) {
+        const auto& buffer = payload.Data()[index];
+        const auto* data = static_cast<const unsigned char*>(buffer.data);
+        for (size_t byte = 0; byte < buffer.len; ++byte) {
+            if (!first) {
+                output << ' ';
+            }
+            output << std::setw(HEX_DIGITS_PER_BYTE) << static_cast<unsigned>(data[byte]);
+            first = false;
+        }
+    }
+    return output.str();
+}
+
+Json ParseMessageText(const std::string& format, const std::string& text)
+{
+    if (format == "json") {
+        return Json::parse(text);
+    }
+    const auto documents = YAML::LoadAll(text);
+    if (documents.size() != 1) {
+        throw std::runtime_error("Echo expects one YAML document per message.");
+    }
+    return FromYaml(documents.front());
+}
+
+const Json& SelectField(const Json& value, const std::vector<std::string>& field)
+{
+    const Json* selected = &value;
+    for (const auto& part : field) {
+        if (selected->is_object() && selected->contains(part)) {
+            selected = &selected->at(part);
+            continue;
+        }
+        if (!selected->is_array()) {
+            throw std::runtime_error("Echo field does not exist: " + part);
+        }
+        size_t index = 0;
+        const auto [end, error] = std::from_chars(part.data(), part.data() + part.size(), index);
+        if (error != std::errc{} || end != part.data() + part.size() || index >= selected->size()) {
+            throw std::runtime_error("Echo field array index is invalid: " + part);
+        }
+        selected = &selected->at(index);
+    }
+    return *selected;
 }
 } // namespace
 
@@ -150,104 +216,77 @@ void EchoFormatter::Remember(const ibmw::runtime::core::runtime_graph::TopicAdve
     }
 }
 
+ibmw::util::TypeSupportRef EchoFormatter::FindDecoder(const ibmw::transport::SerializedMessage& message,
+                                                      std::string& format)
+{
+    auto type = types_.Find(message.topic.msg_type);
+    if (!type) {
+        const auto package = packages_.find(message.topic.msg_type);
+        if (package != packages_.end()) {
+            types_.Load(package->second);
+            type = types_.Find(message.topic.msg_type, package->second);
+        }
+    }
+    if (!type && message.source_driver == "dds" && format == "cdr") {
+        const auto rosType = RosTypeForDdsName(message.topic.msg_type);
+        if (!rosType.empty()) {
+            type = types_.Find(rosType);
+            // This adapts only the decoder invocation. Keep the received descriptor
+            // and wire identity intact, and never replace an exact native decoder.
+            if (type) {
+                format = "ros2";
+            }
+        }
+    }
+    if (!type) {
+        throw std::runtime_error("No TypeSupport for '" + message.topic.msg_type +
+                                 "'; provide --type-support <path> to decode it, or use --raw.");
+    }
+    return type;
+}
+
+std::string EchoFormatter::DecodeText(const ibmw::transport::SerializedMessage& message, std::string& format)
+{
+    if (format == "json" || format == "yaml") {
+        return message.payload->JoinToString();
+    }
+    auto type = FindDecoder(message, format);
+    const auto target = type.CheckSerializationTypeSupported("json") ? "json" : "yaml";
+    if (!type.CheckSerializationTypeSupported(format) || !type.CheckSerializationTypeSupported(target)) {
+        throw std::runtime_error("TypeSupport for '" + message.topic.msg_type + "' cannot convert '" + format +
+                                 "' to JSON/YAML; provide a package with text serialization, or use --raw.");
+    }
+    auto object = type.CreateSharedPtr();
+    if (!object || !type.Deserialize(format, *message.payload->NativeHandle(), object.get())) {
+        throw std::runtime_error("Echo deserialization failed for '" + message.topic.msg_type + "' format '" + format +
+                                 "'.");
+    }
+    auto text = type.SimpleSerialize(target, object.get());
+    if (text.empty()) {
+        throw std::runtime_error("Echo text serialization failed for '" + message.topic.msg_type + "'.");
+    }
+    format = target;
+    return text;
+}
+
 std::string EchoFormatter::Format(const ibmw::transport::SerializedMessage& message)
 {
     if (!message.payload) {
         throw std::runtime_error("Echo received a null payload.");
     }
     if (raw_) {
-        std::ostringstream output;
-        output << std::hex << std::setfill('0');
-        bool first = true;
-        for (size_t index = 0; index < message.payload->Size(); ++index) {
-            const auto& buffer = message.payload->Data()[index];
-            const auto* data = static_cast<const unsigned char*>(buffer.data);
-            for (size_t byte = 0; byte < buffer.len; ++byte) {
-                if (!first) {
-                    output << ' ';
-                }
-                output << std::setw(HEX_DIGITS_PER_BYTE) << static_cast<unsigned>(data[byte]);
-                first = false;
-            }
-        }
-        return output.str();
+        return FormatRawPayload(*message.payload);
     }
 
     auto format = message.topic.serialization_type;
-    std::string text;
-    if (format == "json" || format == "yaml") {
-        text = message.payload->JoinToString();
-    } else {
-        auto type = types_.Find(message.topic.msg_type);
-        if (!type) {
-            const auto package = packages_.find(message.topic.msg_type);
-            if (package != packages_.end()) {
-                types_.Load(package->second);
-                type = types_.Find(message.topic.msg_type, package->second);
-            }
-        }
-        if (!type && message.source_driver == "dds" && format == "cdr") {
-            const auto rosType = RosTypeForDdsName(message.topic.msg_type);
-            if (!rosType.empty()) {
-                type = types_.Find(rosType);
-                // This adapts only the decoder invocation. Keep the received descriptor
-                // and wire identity intact, and never replace an exact native decoder.
-                if (type) {
-                    format = "ros2";
-                }
-            }
-        }
-        if (!type) {
-            throw std::runtime_error("No TypeSupport for '" + message.topic.msg_type +
-                                     "'; provide --type-support <path> to decode it, or use --raw.");
-        }
-        const auto target = type.CheckSerializationTypeSupported("json") ? "json" : "yaml";
-        if (!type.CheckSerializationTypeSupported(format) || !type.CheckSerializationTypeSupported(target)) {
-            throw std::runtime_error("TypeSupport for '" + message.topic.msg_type + "' cannot convert '" + format +
-                                     "' to JSON/YAML; provide a package with text serialization, or use --raw.");
-        }
-        auto object = type.CreateSharedPtr();
-        if (!object || !type.Deserialize(format, *message.payload->NativeHandle(), object.get())) {
-            throw std::runtime_error("Echo deserialization failed for '" + message.topic.msg_type + "' format '" +
-                                     format + "'.");
-        }
-        text = type.SimpleSerialize(target, object.get());
-        if (text.empty()) {
-            throw std::runtime_error("Echo text serialization failed for '" + message.topic.msg_type + "'.");
-        }
-        format = target;
-    }
-
-    Json value;
-    if (format == "json") {
-        value = Json::parse(text);
-    } else {
-        const auto documents = YAML::LoadAll(text);
-        if (documents.size() != 1) {
-            throw std::runtime_error("Echo expects one YAML document per message.");
-        }
-        value = FromYaml(documents.front());
-    }
-    const Json* selected = &value;
-    for (const auto& part : field_) {
-        if (selected->is_object() && selected->contains(part)) {
-            selected = &selected->at(part);
-        } else if (selected->is_array()) {
-            size_t index = 0;
-            const auto [end, error] = std::from_chars(part.data(), part.data() + part.size(), index);
-            if (error != std::errc{} || end != part.data() + part.size() || index >= selected->size()) {
-                throw std::runtime_error("Echo field array index is invalid: " + part);
-            }
-            selected = &selected->at(index);
-        } else {
-            throw std::runtime_error("Echo field does not exist: " + part);
-        }
-    }
+    const auto text = DecodeText(message, format);
+    const Json value = ParseMessageText(format, text);
+    const Json& selected = SelectField(value, field_);
     if (format_ == "json") {
-        return selected->dump();
+        return selected.dump();
     }
     YAML::Emitter output;
-    EmitYaml(output, *selected);
+    EmitYaml(output, selected);
     if (!output.good()) {
         throw std::runtime_error("Echo YAML output failed: " + output.GetLastError());
     }

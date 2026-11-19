@@ -48,15 +48,8 @@ double Seconds(const Invocation& invocation, const std::string& name, const char
     return number;
 }
 
-} // namespace
-
-ObservationOptions ParseObservationOptions(const Invocation& invocation, std::string_view command,
-                                           std::optional<size_t> defaultWindow)
+size_t ParseWindow(const Invocation& invocation, std::optional<size_t> defaultWindow)
 {
-    auto sources = ParseDiscoveryOptions(invocation);
-    if (sources.size() != 1) {
-        throw std::invalid_argument("topic " + std::string(command) + " accepts exactly one discovery source.");
-    }
     size_t window = 0;
     if (defaultWindow) {
         const auto windowText = OptionValue(invocation, "--window", std::to_string(*defaultWindow));
@@ -65,17 +58,11 @@ ObservationOptions ParseObservationOptions(const Invocation& invocation, std::st
             throw std::invalid_argument("--window requires an integer of at least 2 messages.");
         }
     }
-    const auto timeout = std::chrono::duration<double>(Seconds(invocation, "--timeout", "10"));
-    const auto duration = invocation.HasOption("--duration")
-                              ? std::chrono::duration<double>(Seconds(invocation, "--duration", "1"))
-                              : std::chrono::duration<double>::max();
-    TopicSubscription::Options options{.source = sources.front(),
-                                       .topic = invocation.positional_args.front(),
-                                       .type = OptionValue(invocation, "--type"),
-                                       .config_file = OptionValue(invocation, "--config-file")};
-    if (options.topic.empty()) {
-        throw std::invalid_argument("Topic name must not be empty.");
-    }
+    return window;
+}
+
+void ParseQosOverrides(const Invocation& invocation, TopicSubscription::Options& options)
+{
     for (const auto& policy : {std::string("reliability"), std::string("durability")}) {
         const auto option = "--qos-" + policy;
         if (!invocation.HasOption(option)) {
@@ -89,6 +76,50 @@ ObservationOptions ParseObservationOptions(const Invocation& invocation, std::st
         }
         options.qos.policies[policy] = value;
     }
+}
+
+struct ObservationProgress {
+    std::optional<Clock::time_point> measurementStart;
+    Clock::time_point nextRefresh;
+    uint64_t reportedDropped = 0;
+};
+
+void RefreshSubscription(TopicSubscription& subscription, const ObservationOptions& options, const std::string& topic,
+                         ObservationProgress& progress)
+{
+    if (subscription.Refresh() && !progress.measurementStart) {
+        progress.measurementStart = Clock::now();
+        std::cerr << "Subscribed to " << topic << (options.window ? "; using a steady clock.\n" : ".\n");
+    }
+    progress.nextRefresh = Clock::now() + SUBSCRIPTION_REFRESH_INTERVAL;
+    const auto dropped = subscription.DroppedMessages();
+    if (dropped != progress.reportedDropped) {
+        std::cerr << "ibmw topic " << options.command << ": Runtime Tap dropped " << dropped << " message(s).\n";
+        progress.reportedDropped = dropped;
+    }
+}
+} // namespace
+
+ObservationOptions ParseObservationOptions(const Invocation& invocation, std::string_view command,
+                                           std::optional<size_t> defaultWindow)
+{
+    auto sources = ParseDiscoveryOptions(invocation);
+    if (sources.size() != 1) {
+        throw std::invalid_argument("topic " + std::string(command) + " accepts exactly one discovery source.");
+    }
+    const size_t window = ParseWindow(invocation, defaultWindow);
+    const auto timeout = std::chrono::duration<double>(Seconds(invocation, "--timeout", "10"));
+    const auto duration = invocation.HasOption("--duration")
+                              ? std::chrono::duration<double>(Seconds(invocation, "--duration", "1"))
+                              : std::chrono::duration<double>::max();
+    TopicSubscription::Options options{.source = sources.front(),
+                                       .topic = invocation.positional_args.front(),
+                                       .type = OptionValue(invocation, "--type"),
+                                       .config_file = OptionValue(invocation, "--config-file")};
+    if (options.topic.empty()) {
+        throw std::invalid_argument("Topic name must not be empty.");
+    }
+    ParseQosOverrides(invocation, options);
     if (options.source.backend == ibmw::discovery::DiscoveryBackend::kRegistry &&
         (!options.config_file.empty() || !options.qos.Empty())) {
         throw std::invalid_argument("--config-file and QoS overrides require network observation.");
@@ -113,24 +144,13 @@ int RunObservation(ObservationOptions options, ibmw::transport::SerializedMessag
     TopicSubscription subscription(std::move(options.subscription));
     subscription.Start(std::move(observe));
     const auto discoveryStart = Clock::now();
-    std::optional<Clock::time_point> measurementStart;
-    auto nextRefresh = discoveryStart;
+    ObservationProgress progress{.nextRefresh = discoveryStart};
+    auto& measurementStart = progress.measurementStart;
     auto nextPrint = discoveryStart + std::chrono::seconds(1);
-    uint64_t reportedDropped = 0;
     while (!stop_requested) {
         auto now = Clock::now();
-        if (now >= nextRefresh) {
-            if (subscription.Refresh() && !measurementStart) {
-                measurementStart = Clock::now();
-                std::cerr << "Subscribed to " << topic << (options.window ? "; using a steady clock.\n" : ".\n");
-            }
-            nextRefresh = Clock::now() + SUBSCRIPTION_REFRESH_INTERVAL;
-            const auto dropped = subscription.DroppedMessages();
-            if (dropped != reportedDropped) {
-                std::cerr << "ibmw topic " << options.command << ": Runtime Tap dropped " << dropped
-                          << " message(s).\n";
-                reportedDropped = dropped;
-            }
+        if (now >= progress.nextRefresh) {
+            RefreshSubscription(subscription, options, topic, progress);
             now = Clock::now();
         }
         if (poll && poll()) {

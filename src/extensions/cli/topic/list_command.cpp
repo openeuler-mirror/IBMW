@@ -33,6 +33,35 @@ using ibmw::discovery::DiscoverySnapshot;
 using ibmw::discovery::DiscoveryStatus;
 using ibmw::discovery::EndpointRole;
 
+void PrintTypes(const std::vector<DiscoveredEndpoint>& advertisements)
+{
+    std::cout << " [";
+    bool first = true;
+    for (const auto& type : TopicTypes(advertisements)) {
+        if (!first) {
+            std::cout << ", ";
+        }
+        first = false;
+        std::cout << type;
+    }
+    std::cout << ']';
+}
+
+void PrintEndpointCounts(const std::vector<DiscoveredEndpoint>& advertisements)
+{
+    size_t publisherCount = 0;
+    size_t subscriberCount = 0;
+    for (const auto& advertisement : advertisements) {
+        if (advertisement.role == EndpointRole::kPublisher) {
+            ++publisherCount;
+        } else {
+            ++subscriberCount;
+        }
+    }
+    std::cout << "  publishers: " << publisherCount << '\n';
+    std::cout << "  subscribers: " << subscriberCount << '\n';
+}
+
 int RunTopicListCommandImpl(const Invocation& invocation)
 {
     const bool includeHiddenTopics = invocation.HasOption("--include-hidden-topics");
@@ -50,31 +79,12 @@ int RunTopicListCommandImpl(const Invocation& invocation)
         const auto advertisements = VisibleEndpoints(graph, topicName, includeHiddenTopics);
         std::cout << topicName;
         if (showTypes || verbose) {
-            std::cout << " [";
-            bool first = true;
-            for (const auto& type : TopicTypes(advertisements)) {
-                if (!first) {
-                    std::cout << ", ";
-                }
-                first = false;
-                std::cout << type;
-            }
-            std::cout << ']';
+            PrintTypes(advertisements);
         }
         std::cout << '\n';
 
         if (verbose) {
-            size_t publisherCount = 0;
-            size_t subscriberCount = 0;
-            for (const auto& advertisement : advertisements) {
-                if (advertisement.role == EndpointRole::kPublisher) {
-                    ++publisherCount;
-                } else {
-                    ++subscriberCount;
-                }
-            }
-            std::cout << "  publishers: " << publisherCount << '\n';
-            std::cout << "  subscribers: " << subscriberCount << '\n';
+            PrintEndpointCounts(advertisements);
         }
     }
     return graph.Succeeded() ? 0 : 1;
