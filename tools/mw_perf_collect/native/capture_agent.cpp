@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cerrno>
 #include <chrono>
 #include <climits>
@@ -131,11 +132,25 @@ constexpr int CHILD_EXIT_EXEC_FAILED = 127;
 constexpr int START_TICKS_ATTEMPTS = 100;
 constexpr std::chrono::milliseconds REAP_POLL_INTERVAL(5);
 constexpr std::chrono::milliseconds SCAN_SETTLE_DELAY(20);
+constexpr unsigned HEX_BASE = 16;
+constexpr unsigned OCTAL_BASE = 8;
+constexpr size_t JSON_UNICODE_ESCAPE_DIGITS = 4;
 using Deadline = std::chrono::steady_clock::time_point;
 volatile sig_atomic_t g_forwarded_signal = 0;
 bool g_protocol_v2 = false;
 std::string g_trust_registration_id;
 std::string g_trust_registration_sha;
+
+// Writes the lowest `digits` digits of v in `base` (at most 16), zero padded; returns the end of the digits.
+char* WriteDigits(char* out, uint64_t v, size_t digits, unsigned base)
+{
+    static constexpr std::string_view DIGIT_CHARS = "0123456789abcdef";
+    for (size_t i = digits; i > 0; --i) {
+        out[i - 1] = DIGIT_CHARS[v % base];
+        v /= base;
+    }
+    return out + digits;
+}
 
 bool Expired(Deadline deadline)
 {
@@ -211,7 +226,7 @@ struct Sha256 {
         bits += uint64_t(n) * BITS_PER_BYTE;
         while (n) {
             size_t z = std::min(n, SHA256_BLOCK_BYTES - used);
-            memcpy(buf.data() + used, p, z);
+            std::copy_n(p, z, buf.data() + used);
             used += z;
             p += z;
             n -= z;
@@ -237,8 +252,7 @@ struct Sha256 {
         Add(len, SHA256_LENGTH_BYTES);
         char out[SHA256_DIGEST_HEX_CHARS + 1];
         for (int i = 0; i < SHA256_STATE_WORDS; ++i) {
-            // Fits: exactly 8 hex digits per 32-bit word.
-            static_cast<void>(snprintf(out + i * HEX_CHARS_PER_WORD, HEX_CHARS_PER_WORD + 1, "%08x", h[i]));
+            static_cast<void>(WriteDigits(out + i * HEX_CHARS_PER_WORD, h[i], HEX_CHARS_PER_WORD, HEX_BASE));
         }
         return std::string(out, SHA256_DIGEST_HEX_CHARS);
     }
@@ -317,9 +331,10 @@ std::string J(std::string_view s)
         } else if (c == '\t') {
             o += "\\t";
         } else if (c < 0x20) {
-            char b[7];
-            static_cast<void>(snprintf(b, sizeof b, "\\u%04x", c)); // fits: c < 0x20 gives 6 characters
-            o += b;
+            char b[JSON_UNICODE_ESCAPE_DIGITS];
+            static_cast<void>(WriteDigits(b, c, JSON_UNICODE_ESCAPE_DIGITS, HEX_BASE));
+            o += "\\u";
+            o.append(b, JSON_UNICODE_ESCAPE_DIGITS);
         } else {
             o += char(c);
         }
@@ -781,7 +796,8 @@ bool ReceiveAuthenticatedMarker(int fd, char expected, pid_t pid, uint64_t ticks
         return false;
     }
     ucred sender{};
-    memcpy(&sender, CMSG_DATA(credentials), sizeof sender);
+    std::copy_n(reinterpret_cast<const unsigned char*>(CMSG_DATA(credentials)), sizeof sender,
+                reinterpret_cast<unsigned char*>(&sender));
     uint64_t observedTicks = 0;
     if (sender.pid != pid || !ProcStart(pid, &observedTicks) || observedTicks != ticks) {
         *failure = "sender_identity_mismatch";
@@ -975,6 +991,16 @@ std::string ProcLink(pid_t pid, const std::string& name)
     const ssize_t n = readlink(("/proc/" + std::to_string(pid) + "/" + name).c_str(), buffer, PATH_MAX);
     return n > 0 ? std::string(buffer, static_cast<size_t>(n)) : std::string();
 }
+// Parses the "major:minor" hexadecimal device field of /proc/<pid>/maps.
+bool ParseDevice(const std::string& device, unsigned* majorOut, unsigned* minorOut)
+{
+    const char* end = device.data() + device.size();
+    const auto first = std::from_chars(device.data(), end, *majorOut, HEX_BASE);
+    if (first.ec != std::errc{} || first.ptr == end || *first.ptr != ':') {
+        return false;
+    }
+    return std::from_chars(first.ptr + 1, end, *minorOut, HEX_BASE).ec == std::errc{};
+}
 bool ProcMapsMatch(pid_t pid, const RuntimeImage& image)
 {
     std::ifstream file("/proc/" + std::to_string(pid) + "/maps");
@@ -1001,7 +1027,7 @@ bool ProcMapsMatch(pid_t pid, const RuntimeImage& image)
         const uint64_t observedInode = strtoull(inode.c_str(), &end, 10);
         unsigned observedMajor = 0;
         unsigned observedMinor = 0;
-        const bool parsedDevice = sscanf(device.c_str(), "%x:%x", &observedMajor, &observedMinor) == 2;
+        const bool parsedDevice = ParseDevice(device, &observedMajor, &observedMinor);
         if (!path.empty() && !errno && end != inode.c_str() && *end == '\0' && parsedDevice &&
             observedInode == static_cast<uint64_t>(image.identity.st_ino) &&
             observedMajor == major(image.identity.st_dev) && observedMinor == minor(image.identity.st_dev)) {
@@ -1147,8 +1173,7 @@ std::string Nonce()
     }
     char x[NONCE_BYTES * HEX_CHARS_PER_BYTE + 1];
     for (int i = 0; i < NONCE_BYTES; ++i) {
-        // Fits: exactly 2 hex digits per byte.
-        static_cast<void>(snprintf(x + i * HEX_CHARS_PER_BYTE, HEX_CHARS_PER_BYTE + 1, "%02x", b[i]));
+        static_cast<void>(WriteDigits(x + i * HEX_CHARS_PER_BYTE, b[i], HEX_CHARS_PER_BYTE, HEX_BASE));
     }
     return std::string(x, NONCE_BYTES * HEX_CHARS_PER_BYTE);
 }
@@ -1378,11 +1403,19 @@ std::string TreeHash(const std::vector<File>& fs)
     }
     return h.Final();
 }
-// Writes v as a zero-padded octal field of n - 1 digits; false if it does not fit.
+// Writes v as a zero-padded octal field of n - 1 digits and a NUL; false if it does not fit.
 bool Octal(char* p, size_t n, uint64_t v)
 {
-    const int written = snprintf(p, n, "%0*llo", static_cast<int>(n - 1), static_cast<unsigned long long>(v));
-    return written >= 0 && static_cast<size_t>(written) < n;
+    const size_t digits = n - 1;
+    uint64_t rest = v;
+    for (size_t i = 0; i < digits; ++i) {
+        rest /= OCTAL_BASE;
+    }
+    if (rest != 0) {
+        return false;
+    }
+    *WriteDigits(p, v, digits, OCTAL_BASE) = '\0';
+    return true;
 }
 bool TarHeader(int fd, const std::string& name, uint64_t size, Deadline deadline)
 {
@@ -1391,7 +1424,7 @@ bool TarHeader(int fd, const std::string& name, uint64_t size, Deadline deadline
     if (name.empty() || name.size() > TAR_NAME_MAX_CHARS) {
         return false;
     }
-    memcpy(h.data(), name.data(), name.size());
+    std::copy_n(name.data(), name.size(), h.data());
     const bool fieldsFit = Octal(h.data() + TAR_MODE_OFFSET, TAR_SHORT_FIELD_SIZE, TAR_MEMBER_MODE) &&
                            Octal(h.data() + TAR_UID_OFFSET, TAR_SHORT_FIELD_SIZE, 0) &&
                            Octal(h.data() + TAR_GID_OFFSET, TAR_SHORT_FIELD_SIZE, 0) &&
@@ -1400,17 +1433,18 @@ bool TarHeader(int fd, const std::string& name, uint64_t size, Deadline deadline
     if (!fieldsFit) {
         return false;
     }
-    memset(h.data() + TAR_CHECKSUM_OFFSET, ' ', TAR_SHORT_FIELD_SIZE);
+    std::fill_n(h.data() + TAR_CHECKSUM_OFFSET, TAR_SHORT_FIELD_SIZE, ' ');
     h[TAR_TYPEFLAG_OFFSET] = '0';
-    memcpy(h.data() + TAR_MAGIC_OFFSET, "ustar", TAR_MAGIC_LENGTH);
+    std::copy_n("ustar", TAR_MAGIC_LENGTH, h.data() + TAR_MAGIC_OFFSET);
     h[TAR_MAGIC_OFFSET + TAR_MAGIC_LENGTH] = 0;
-    memcpy(h.data() + TAR_VERSION_OFFSET, "00", TAR_VERSION_LENGTH);
+    std::copy_n("00", TAR_VERSION_LENGTH, h.data() + TAR_VERSION_OFFSET);
     unsigned sum = 0;
     for (unsigned char c : h) {
         sum += c;
     }
     // Fits: 512 bytes of at most 255 each stay below 8^6, so six octal digits suffice.
-    static_cast<void>(snprintf(h.data() + TAR_CHECKSUM_OFFSET, TAR_SHORT_FIELD_SIZE, "%06o", sum));
+    static_cast<void>(
+        WriteDigits(h.data() + TAR_CHECKSUM_OFFSET, sum, TAR_CHECKSUM_NUL_OFFSET - TAR_CHECKSUM_OFFSET, OCTAL_BASE));
     h[TAR_CHECKSUM_NUL_OFFSET] = 0;
     h[TAR_CHECKSUM_SPACE_OFFSET] = ' ';
     return WriteAll(fd, h.data(), h.size(), deadline);
