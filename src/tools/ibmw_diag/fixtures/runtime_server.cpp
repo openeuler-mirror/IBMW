@@ -133,6 +133,28 @@ private:
     ibmw::transport::SenderRef publisher_;
     std::unique_ptr<ibmw::rpc::ServiceBase> service_;
 };
+// Publishes every 40 ms and forwards each new probe line to the module loggers until stopped.
+void PublishUntilStopped(TestModule& producer, TestModule& peer, Journal& journal,
+                         const std::filesystem::path& directory)
+{
+    auto next = std::chrono::steady_clock::now();
+    std::string previousProbe;
+    while (!stopped) {
+        producer.Publish();
+        journal.Snapshot({{"producer_speed", producer.Speed()}, {"peer_speed", peer.Speed()}});
+        std::string probe;
+        std::getline(std::ifstream(directory / "probe.txt"), probe);
+        if (!probe.empty() && probe != previousProbe) {
+            for (unsigned level = 0; level < IBMW_LOG_LEVEL_OFF; ++level) {
+                producer.Log(level, probe + ":" + std::to_string(level));
+            }
+            peer.Log(IBMW_LOG_LEVEL_FATAL, probe + ":END");
+            previousProbe = probe;
+        }
+        next += 40ms;
+        std::this_thread::sleep_until(next);
+    }
+}
 } // namespace
 
 int main(int argc, char** argv)
@@ -163,23 +185,7 @@ int main(int argc, char** argv)
             throw std::runtime_error("Engine did not start.");
         }
         std::cout << "READY" << std::endl;
-        auto next = std::chrono::steady_clock::now();
-        std::string previousProbe;
-        while (!stopped) {
-            producer.Publish();
-            journal.Snapshot({{"producer_speed", producer.Speed()}, {"peer_speed", peer.Speed()}});
-            std::string probe;
-            std::getline(std::ifstream(directory / "probe.txt"), probe);
-            if (!probe.empty() && probe != previousProbe) {
-                for (unsigned level = 0; level < IBMW_LOG_LEVEL_OFF; ++level) {
-                    producer.Log(level, probe + ":" + std::to_string(level));
-                }
-                peer.Log(IBMW_LOG_LEVEL_FATAL, probe + ":END");
-                previousProbe = probe;
-            }
-            next += 40ms;
-            std::this_thread::sleep_until(next);
-        }
+        PublishUntilStopped(producer, peer, journal, directory);
         engine.Shutdown();
         running.get();
         return 0;

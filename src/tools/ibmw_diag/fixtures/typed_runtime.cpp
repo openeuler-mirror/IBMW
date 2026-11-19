@@ -67,18 +67,10 @@ public:
         }
         if (spec_.value("subscribe", true)) {
             auto subscriber = transport.GetSubscriber(spec_.value("subscribe_topic", "/diag/input"));
-            if (!subscriber.OnMessage(
-                    message_.NativeHandle(),
-                    ibmw::transport::MessageCallback([this](const ibmw_transport_context_base_t*, const void* message,
-                                                            ibmw_function_base_t* release) {
-                        ibmw::transport::SubscriberReleaseCallback releaseMessage(release);
-                        try {
-                            Record("received.jsonl", Json::parse(message_.SimpleSerialize("json", message)));
-                        } catch (const std::exception& error) {
-                            Record("errors.jsonl", {{"error", error.what()}});
-                        }
-                        releaseMessage();
-                    }))) {
+            if (!subscriber.OnMessage(message_.NativeHandle(),
+                                      ibmw::transport::MessageCallback(
+                                          [this](const ibmw_transport_context_base_t*, const void* message,
+                                                 ibmw_function_base_t* release) { OnReceived(message, release); }))) {
                 return false;
             }
         }
@@ -88,29 +80,9 @@ public:
             if (!request_ || !response_) {
                 return false;
             }
-            handler_ = ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t*, const void* request,
-                                                     void* response, ibmw_function_base_t* callback) {
-                uint32_t code = 0;
-                try {
-                    const auto input = Json::parse(request_.SimpleSerialize("json", request));
-                    Record("rpc.jsonl", input);
-                    const bool header = input.contains("frame_id");
-                    const auto marker = header ? input.at("frame_id").get<std::string>() : "";
-                    const auto delay = header ? (marker == "delay" ? 800 : 0) : input.value("delay_ms", 0);
-                    std::this_thread::sleep_for(std::chrono::milliseconds(delay));
-                    code = header ? (marker == "fail" ? 1008u : 0u) : input.value("status", 0u);
-                    const Json output =
-                        header ? Json{{"code", input.at("sequence_num")}, {"msg", marker}}
-                               : Json{{"sum", input.at("a").get<int64_t>() + input.at("b").get<int64_t>()}};
-                    Decode(response_, output, response);
-                    Record("rpc-done.jsonl", input);
-                } catch (const std::exception& error) {
-                    Record("errors.jsonl", {{"error", error.what()}});
-                    code = IBMW_RPC_STATUS_SVR_HANDLE_FAILED;
-                }
-                const auto* ops = static_cast<const ibmw_function_service_callback_ops_t*>(callback->ops);
-                ops->invoker(callback->object_buf, code);
-            });
+            handler_ = ibmw::rpc::ServiceFunc(
+                [this](const ibmw_service_context_base_t*, const void* request, void* response,
+                       ibmw_function_base_t* callback) { HandleRequest(request, response, callback); });
             const auto* service = runtime.GetService().NativeHandle();
             const auto name = spec_.at("service").get<std::string>();
             if (!service->register_service_func(service->ctx, ibmw::util::ToIbmwStringView(name), nullptr,
@@ -139,6 +111,40 @@ public:
     }
 
 private:
+    void OnReceived(const void* message, ibmw_function_base_t* release)
+    {
+        ibmw::transport::SubscriberReleaseCallback releaseMessage(release);
+        try {
+            Record("received.jsonl", Json::parse(message_.SimpleSerialize("json", message)));
+        } catch (const std::exception& error) {
+            Record("errors.jsonl", {{"error", error.what()}});
+        }
+        releaseMessage();
+    }
+    // Echoes a Header request (frame_id "delay" or "fail" selects the behaviour)
+    // or sums a SumRequest, then completes the service callback.
+    void HandleRequest(const void* request, void* response, ibmw_function_base_t* callback)
+    {
+        uint32_t code = 0;
+        try {
+            const auto input = Json::parse(request_.SimpleSerialize("json", request));
+            Record("rpc.jsonl", input);
+            const bool header = input.contains("frame_id");
+            const auto marker = header ? input.at("frame_id").get<std::string>() : "";
+            const auto delay = header ? (marker == "delay" ? 800 : 0) : input.value("delay_ms", 0);
+            std::this_thread::sleep_for(std::chrono::milliseconds(delay));
+            code = header ? (marker == "fail" ? 1008u : 0u) : input.value("status", 0u);
+            const Json output = header ? Json{{"code", input.at("sequence_num")}, {"msg", marker}}
+                                       : Json{{"sum", input.at("a").get<int64_t>() + input.at("b").get<int64_t>()}};
+            Decode(response_, output, response);
+            Record("rpc-done.jsonl", input);
+        } catch (const std::exception& error) {
+            Record("errors.jsonl", {{"error", error.what()}});
+            code = IBMW_RPC_STATUS_SVR_HANDLE_FAILED;
+        }
+        const auto* ops = static_cast<const ibmw_function_service_callback_ops_t*>(callback->ops);
+        ops->invoker(callback->object_buf, code);
+    }
     static void Decode(ibmw::util::TypeSupportRef type, const Json& value, void* output)
     {
         const auto text = value.dump();
