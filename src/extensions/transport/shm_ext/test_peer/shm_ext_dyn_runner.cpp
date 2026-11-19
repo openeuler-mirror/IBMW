@@ -652,6 +652,43 @@ bool ThrowCheck(const Args& a)
     return ok;
 }
 
+// Exit code of a usage error.
+constexpr int kExitUsage = 64;
+
+// Sets option k of a to v; false for an unknown option.
+bool SetOption(Args& a, const std::string& k, const std::string& v)
+{
+    if (k == "--plugin") {
+        a.plugin = v;
+        return true;
+    }
+    if (k == "--sync") {
+        a.sync = v;
+        return true;
+    }
+    if (k == "--topics") {
+        a.topics = std::stoul(v);
+        return true;
+    }
+    if (k == "--early") {
+        a.early = std::stoul(v);
+        return true;
+    }
+    if (k == "--messages") {
+        a.messages = std::stoull(v);
+        return true;
+    }
+    if (k == "--cycles") {
+        a.cycles = std::stoi(v);
+        return true;
+    }
+    if (k == "--timeout-s") {
+        a.timeout_s = std::stoi(v);
+        return true;
+    }
+    return false;
+}
+
 int Main(int argc, char** argv)
 {
     Args a;
@@ -662,41 +699,27 @@ int Main(int argc, char** argv)
                          "usage: %s pub|sub --plugin <path> --sync <dir> [--topics N] [--early N] [--messages N] "
                          "[--cycles N] [--timeout-s N]\n",
                          argv[0]));
-        return 64;
+        return kExitUsage;
     }
     a.role = argv[1];
     for (int i = 2; i + 1 < argc; i += 2) {
         const std::string k = argv[i];
         const std::string v = argv[i + 1];
-        if (k == "--plugin") {
-            a.plugin = v;
-        } else if (k == "--sync") {
-            a.sync = v;
-        } else if (k == "--topics") {
-            a.topics = std::stoul(v);
-        } else if (k == "--early") {
-            a.early = std::stoul(v);
-        } else if (k == "--messages") {
-            a.messages = std::stoull(v);
-        } else if (k == "--cycles") {
-            a.cycles = std::stoi(v);
-        } else if (k == "--timeout-s") {
-            a.timeout_s = std::stoi(v);
-        } else {
+        if (!SetOption(a, k, v)) {
             // Best effort: a failed write to stderr is not reported further.
             static_cast<void>(std::fprintf(stderr, "unknown argument %s\n", k.c_str()));
-            return 64;
+            return kExitUsage;
         }
     }
     if ((a.role != "pub" && a.role != "sub") || a.plugin.empty() || a.sync.empty() || argc % 2 != 0) {
         // Best effort: a failed write to stderr is not reported further.
         static_cast<void>(std::fprintf(stderr, "need pub|sub, --plugin and --sync\n"));
-        return 64;
+        return kExitUsage;
     }
     if (std::getenv("IBMW_SHM_ROOT") == nullptr) {
         // Best effort: a failed write to stderr is not reported further.
         static_cast<void>(std::fprintf(stderr, "IBMW_SHM_ROOT must be set\n"));
-        return 64;
+        return kExitUsage;
     }
     // ThrowCheck runs last: the plugin is never unmapped (-z nodelete), so a
     // load before cycle 1 would mean no sender thread predates the first dlopen.

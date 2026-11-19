@@ -541,15 +541,7 @@ void ShmSubscription::Drain() noexcept
             more = true;
             Deliver(taken.value());
         } else if (options_.retained && taken.error() == shm::Error::kTooManyHeld) {
-            // The listener fires once per new sample, so nothing would come back for
-            // this one: ReleaseSample picks it up. If a release just raced past, the
-            // slot it freed is usable right now.
-            std::lock_guard<std::mutex> lock(mu_);
-            if (outstanding_ < options_.max_outstanding) {
-                more = true;
-            } else {
-                starved_ = true;
-            }
+            more = SlotFreedWhileHeldFull();
         }
         {
             std::lock_guard<std::mutex> lock(mu_);
@@ -563,38 +555,60 @@ void ShmSubscription::Drain() noexcept
     DiscardQueued();
 }
 
+bool ShmSubscription::SlotFreedWhileHeldFull() noexcept
+{
+    // The listener fires once per new sample, so nothing would come back for
+    // this one: ReleaseSample picks it up. If a release just raced past, the
+    // slot it freed is usable right now.
+    std::lock_guard<std::mutex> lock(mu_);
+    if (outstanding_ < options_.max_outstanding) {
+        return true;
+    }
+    starved_ = true;
+    return false;
+}
+
 void ShmSubscription::Deliver(const void* payload) noexcept
 {
     // The size Take() validated; the chunk header itself is publisher-writable.
     const size_t size = subscriber_.PayloadSize(payload);
     if (!options_.retained) {
-        struct ScopedRelease {
-            ShmSubscription* owner;
-            const void* payload;
-            bool released = false;
-        } scoped{this, payload};
-        // Valid only during the callback, like the iceoryx bus.
-        std::function<void()> release([s = &scoped] {
-            if (!s->released) {
-                s->released = true;
-                s->owner->ReleaseSample(s->payload, false);
-            }
-        });
-        delivered_.fetch_add(1, std::memory_order_relaxed);
-        try {
-            CallbackScope scope(this);
-            handler_(payload, size, std::move(release));
-        } catch (const std::exception& e) {
-            MW_WARN("shm subscriber callback for '{}' threw: {}", url_, e.what());
-        } catch (...) {
-            MW_WARN("shm subscriber callback for '{}' threw an unknown exception.", url_);
-        }
-        if (!scoped.released) {
-            ReleaseSample(payload, false);
-        }
+        DeliverBorrowed(payload, size);
         return;
     }
+    DeliverRetained(payload, size);
+}
 
+void ShmSubscription::DeliverBorrowed(const void* payload, size_t size) noexcept
+{
+    struct ScopedRelease {
+        ShmSubscription* owner;
+        const void* payload;
+        bool released = false;
+    } scoped{this, payload};
+    // Valid only during the callback, like the iceoryx bus.
+    std::function<void()> release([s = &scoped] {
+        if (!s->released) {
+            s->released = true;
+            s->owner->ReleaseSample(s->payload, false);
+        }
+    });
+    delivered_.fetch_add(1, std::memory_order_relaxed);
+    try {
+        CallbackScope scope(this);
+        handler_(payload, size, std::move(release));
+    } catch (const std::exception& e) {
+        MW_WARN("shm subscriber callback for '{}' threw: {}", url_, e.what());
+    } catch (...) {
+        MW_WARN("shm subscriber callback for '{}' threw an unknown exception.", url_);
+    }
+    if (!scoped.released) {
+        ReleaseSample(payload, false);
+    }
+}
+
+void ShmSubscription::DeliverRetained(const void* payload, size_t size) noexcept
+{
     {
         std::lock_guard<std::mutex> lock(mu_);
         if (outstanding_ >= options_.max_outstanding) {
@@ -1044,6 +1058,33 @@ void ShmBus::RollbackSubscriberUrl(std::string_view url) noexcept
     }
 }
 
+ShmDeliveryOptions ShmBus::BeginSubscriberRegistration(std::string_view url, const ShmSubscriptionOptions& options)
+{
+    ShmDeliveryOptions delivery;
+    {
+        std::lock_guard<std::mutex> lock(lifecycle_mu_);
+        if (!initialized_) {
+            throw std::runtime_error("shm bus is not initialized");
+        }
+        delivery = delivery_;
+    }
+    std::lock_guard<std::mutex> lock(registry_->mu);
+    if (registry_->shutting_down) {
+        throw std::runtime_error("shm bus is shutting down");
+    }
+    if (options.url_reserved) {
+        if (registry_->reserved.count(url) == 0) {
+            throw std::runtime_error("shm subscriber URL was not reserved");
+        }
+        return delivery;
+    }
+    if (registry_->reserved.count(url) != 0 || !ReclaimStoppedLocked(url) || registry_->reserved.count(url) != 0) {
+        throw std::runtime_error("shm subscriber URL is already registered");
+    }
+    registry_->reserved.emplace(url);
+    return delivery;
+}
+
 std::shared_ptr<ShmSubscription> ShmBus::RegisterSubscriber(std::string_view url, ShmMessageHandler handler,
                                                             ShmSubscriptionOptions options)
 {
@@ -1056,31 +1097,7 @@ std::shared_ptr<ShmSubscription> ShmBus::RegisterSubscriber(std::string_view url
         (options.max_outstanding == 0 || options.max_outstanding > shm::kMaxChunksHeldPerSubscriber)) {
         throw std::runtime_error("shm retained max_outstanding must be 1..256");
     }
-    ShmDeliveryOptions delivery;
-    {
-        std::lock_guard<std::mutex> lock(lifecycle_mu_);
-        if (!initialized_) {
-            throw std::runtime_error("shm bus is not initialized");
-        }
-        delivery = delivery_;
-    }
-    {
-        std::lock_guard<std::mutex> lock(registry_->mu);
-        if (registry_->shutting_down) {
-            throw std::runtime_error("shm bus is shutting down");
-        }
-        if (options.url_reserved) {
-            if (registry_->reserved.count(url) == 0) {
-                throw std::runtime_error("shm subscriber URL was not reserved");
-            }
-        } else {
-            if (registry_->reserved.count(url) != 0 || !ReclaimStoppedLocked(url) ||
-                registry_->reserved.count(url) != 0) {
-                throw std::runtime_error("shm subscriber URL is already registered");
-            }
-            registry_->reserved.emplace(url);
-        }
-    }
+    ShmDeliveryOptions delivery = BeginSubscriberRegistration(url, options);
     bool attachNow = false;
     std::shared_ptr<ShmSubscription> subscription;
     try {
@@ -1170,6 +1187,18 @@ bool ShmBus::TryPrepareShutdown(std::chrono::milliseconds timeout) noexcept
     for (auto& s : subscriptions) {
         s->Stop();
     }
+    if (!WaitForShutdownTargets(subscriptions, publishers, deadline)) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(lifecycle_mu_);
+    prepared_ = true;
+    return true;
+}
+
+bool ShmBus::WaitForShutdownTargets(const std::vector<std::shared_ptr<ShmSubscription>>& subscriptions,
+                                    const std::vector<ShmPublisher*>& publishers,
+                                    std::chrono::steady_clock::time_point deadline) noexcept
+{
     for (auto& s : subscriptions) {
         if (!s->Close(Remaining(deadline))) {
             MW_WARN("Timed out preparing shm subscription '{}' for shutdown ({} samples still held).", s->Url(),
@@ -1187,8 +1216,6 @@ bool ShmBus::TryPrepareShutdown(std::chrono::milliseconds timeout) noexcept
             return false;
         }
     }
-    std::lock_guard<std::mutex> lock(lifecycle_mu_);
-    prepared_ = true;
     return true;
 }
 

@@ -315,6 +315,10 @@ private:
     static void OnEvent(shm::Subscriber* subscriber, void* context);
     void Drain() noexcept;
     void Deliver(const void* payload) noexcept;
+    void DeliverBorrowed(const void* payload, size_t size) noexcept;
+    void DeliverRetained(const void* payload, size_t size) noexcept;
+    // After Take() failed with too many held samples: true if a slot is free again.
+    bool SlotFreedWhileHeldFull() noexcept;
     void ReleaseSample(const void* payload, bool leased) noexcept;
     void DiscardQueued() noexcept;
     bool QuiescentLocked() const noexcept { return active_callbacks_ == 0 && outstanding_ == 0; }
@@ -457,6 +461,11 @@ public:
     ShmBusStats Stats() const;
 
 private:
+    // Checks the bus state and reserves the URL unless the caller already did; returns the delivery options.
+    ShmDeliveryOptions BeginSubscriberRegistration(std::string_view url, const ShmSubscriptionOptions& options);
+    bool WaitForShutdownTargets(const std::vector<std::shared_ptr<ShmSubscription>>& subscriptions,
+                                const std::vector<ShmPublisher*>& publishers,
+                                std::chrono::steady_clock::time_point deadline) noexcept;
     // Frees the URL if its previous subscription was stopped and is quiescent.
     bool ReclaimStoppedLocked(std::string_view url) noexcept;
     // Clears the state a finished shutdown left, for a new generation.

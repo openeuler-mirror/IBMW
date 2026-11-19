@@ -405,7 +405,94 @@ protected:
         ibmw::runtime::core::observability::Controller::Instance().Initialize();
         ASSERT_NE(ibmw_reporter_query_v1(), nullptr);
     }
+
+    // Waits until the publisher of url has a subscriber.
+    bool WaitForSubscriberOf(const std::string& url)
+    {
+        return WaitFor([this, &url] {
+            auto* pub = Publisher(url);
+            return pub != nullptr && pub->HasSubscribers();
+        });
+    }
+
+    // Registers the standard and POD publishers of info and a standard
+    // subscriber, starts the driver and waits until the subscriber is connected.
+    void StartWithStdSubscriber(ShmTransportDriver& d, const transport::TransportInfo& info)
+    {
+        ASSERT_TRUE(d.RegisterSendType(SendType(info)));
+        ASSERT_TRUE(d.RegisterSendType(SendType(info))); // existing publisher: one family
+        ASSERT_TRUE(d.EnsurePodTopic(info.topic_name, kBlobType, 8, 8));
+        transport::MessageHandlerWrapper handler;
+        handler.info = info;
+        handler.callback = [this](transport::MessageFrame&, std::function<void()>&& release, const auto*) {
+            received_.fetch_add(1);
+            release();
+        };
+        handlers_.reserve(1);
+        handlers_.push_back(std::move(handler));
+        ASSERT_TRUE(d.OnMessage(handlers_.back()));
+        d.Start();
+        ASSERT_TRUE(WaitForSubscriberOf("/transport/" + common::util::UrlEncode(info.topic_name) + "/" +
+                                        common::util::UrlEncode(kBlobType)));
+    }
+
+    std::atomic<int> received_{0};
 };
+
+using MetricValue = std::function<std::optional<uint64_t>(std::string_view)>;
+
+// Totals of DirectLoanSlotsFollowTheCtxMetaLoanPath.
+void ExpectDirectLoanTotals(const MetricValue& value, const std::string& topic)
+{
+    EXPECT_EQ(value("logical_attempt"), 5u);
+    EXPECT_EQ(value("logical_success"), 4u);
+    EXPECT_EQ(value("logical_fail"), 1u);
+    EXPECT_EQ(value("internal_retry"), 3u);
+    EXPECT_EQ(value("publish"), 2u);
+    EXPECT_EQ(value("release"), 2u);
+    EXPECT_EQ(*value("logical_attempt"), *value("logical_success") + *value("logical_fail"));
+    EXPECT_EQ(*value("logical_success"), *value("publish") + *value("release"));
+    EXPECT_EQ(Records(Snapshot(), "direct_shm_loan", topic), 6u);
+    EXPECT_EQ(Records(Snapshot(), "direct_iceoryx_loan", topic), 0u);
+}
+
+// Retained callback of RetainedReceiveSlotsFollowTheLeasePath: sample 2 throws
+// a std exception, 3 a non-std one, any other is kept on loan.
+transport::LoanedMessageHandlerCallback MakeKeepingCallback(std::atomic<int>& calls, std::mutex& mu,
+                                                            std::vector<std::function<void()>>& kept)
+{
+    return [&calls, &mu, &kept](const ibmw_transport_context_base_t*, const void* p, size_t,
+                                std::function<void()>&& release) {
+        uint64_t v;
+        std::copy_n(static_cast<const char*>(p), sizeof(v), reinterpret_cast<char*>(&v));
+        calls.fetch_add(1);
+        if (v == 2) {
+            throw std::runtime_error("std failure");
+        }
+        if (v == 3) {
+            throw 42;
+        }
+        std::lock_guard<std::mutex> lock(mu);
+        kept.push_back(std::move(release));
+    };
+}
+
+// Totals of RetainedReceiveSlotsFollowTheLeasePath.
+void ExpectRetainedTotals(const MetricValue& value, const std::string& topic)
+{
+    EXPECT_EQ(value("receive_delivered"), 4u);
+    EXPECT_EQ(value("callback_entered"), 4u);
+    EXPECT_EQ(value("callback_completed"), 2u);
+    EXPECT_EQ(value("callback_threw_std"), 1u);
+    EXPECT_EQ(value("callback_threw_nonstd"), 1u);
+    EXPECT_EQ(value("receive_released"), 4u);
+    EXPECT_EQ(value("outstanding_current"), 0u);
+    EXPECT_EQ(value("outstanding_peak"), 2u);
+    EXPECT_EQ(value("limit_drop"), 1u);
+    EXPECT_EQ(*value("callback_entered"),
+              *value("callback_completed") + *value("callback_threw_std") + *value("callback_threw_nonstd"));
+    EXPECT_EQ(Records(Snapshot(), "retained_iceoryx_receive", topic), 0u);
+}
 
 // direct_shm_loan follows the ctx-meta loan path of a real driver: attempt /
 // success / fail per loan call, growth retries of LoanSerializedSample, and
@@ -416,26 +503,7 @@ TEST_P(ShmReporterDriverName, DirectLoanSlotsFollowTheCtxMetaLoanPath)
     const std::string driverName = GetParam();
     auto& d = Init(driverName);
     const auto info = BlobInfo(UniqueTopic());
-    ASSERT_TRUE(d.RegisterSendType(SendType(info)));
-    ASSERT_TRUE(d.RegisterSendType(SendType(info))); // existing publisher: one family
-    ASSERT_TRUE(d.EnsurePodTopic(info.topic_name, kBlobType, 8, 8));
-    std::atomic<int> received{0};
-    transport::MessageHandlerWrapper handler;
-    handler.info = info;
-    handler.callback = [&received](transport::MessageFrame&, std::function<void()>&& release, const auto*) {
-        received.fetch_add(1);
-        release();
-    };
-    handlers_.reserve(1);
-    handlers_.push_back(std::move(handler));
-    ASSERT_TRUE(d.OnMessage(handlers_.back()));
-    d.Start();
-    const std::string url =
-        "/transport/" + common::util::UrlEncode(info.topic_name) + "/" + common::util::UrlEncode(kBlobType);
-    ASSERT_TRUE(WaitFor([this, &url] {
-        auto* pub = Publisher(url);
-        return pub != nullptr && pub->HasSubscribers();
-    }));
+    ASSERT_NO_FATAL_FAILURE(StartWithStdSubscriber(d, info));
     const auto value = [&info, &driverName](std::string_view metric) {
         return Value(Snapshot(), "direct_shm_loan", metric, info.topic_name, kBlobType, driverName);
     };
@@ -477,16 +545,7 @@ TEST_P(ShmReporterDriverName, DirectLoanSlotsFollowTheCtxMetaLoanPath)
     ASSERT_TRUE(d.LoanSample(info, 8, transport::LoanMode::kPodOnly, nullptr, h));
     EXPECT_TRUE(d.TryPublishLoaned(h));
 
-    EXPECT_EQ(value("logical_attempt"), 5u);
-    EXPECT_EQ(value("logical_success"), 4u);
-    EXPECT_EQ(value("logical_fail"), 1u);
-    EXPECT_EQ(value("internal_retry"), 3u);
-    EXPECT_EQ(value("publish"), 2u);
-    EXPECT_EQ(value("release"), 2u);
-    EXPECT_EQ(*value("logical_attempt"), *value("logical_success") + *value("logical_fail"));
-    EXPECT_EQ(*value("logical_success"), *value("publish") + *value("release"));
-    EXPECT_EQ(Records(Snapshot(), "direct_shm_loan", info.topic_name), 6u);
-    EXPECT_EQ(Records(Snapshot(), "direct_iceoryx_loan", info.topic_name), 0u);
+    ExpectDirectLoanTotals(value, info.topic_name);
 }
 
 // retained_shm_receive follows the retained lease path: delivered / released
@@ -503,29 +562,12 @@ TEST_P(ShmReporterDriverName, RetainedReceiveSlotsFollowTheLeasePath)
     std::atomic<int> calls{0};
     transport::LoanedMessageHandlerWrapper wrapper;
     wrapper.info = info;
-    wrapper.callback = [&calls, &mu, &kept](const ibmw_transport_context_base_t*, const void* p, size_t,
-                                            std::function<void()>&& release) {
-        uint64_t v;
-        std::copy_n(static_cast<const char*>(p), sizeof(v), reinterpret_cast<char*>(&v));
-        calls.fetch_add(1);
-        if (v == 2) {
-            throw std::runtime_error("std failure");
-        }
-        if (v == 3) {
-            throw 42;
-        }
-        std::lock_guard<std::mutex> lock(mu);
-        kept.push_back(std::move(release));
-    };
+    wrapper.callback = MakeKeepingCallback(calls, mu, kept);
     retained_ = d.AttachLoanedRetained(wrapper, {.max_outstanding = 2});
     ASSERT_NE(retained_, nullptr);
     d.Start();
-    const std::string url =
-        "/transport_zc_pod/" + common::util::UrlEncode(info.topic_name) + "/" + common::util::UrlEncode(kBlobType);
-    ASSERT_TRUE(WaitFor([this, &url] {
-        auto* pub = Publisher(url);
-        return pub != nullptr && pub->HasSubscribers();
-    }));
+    ASSERT_TRUE(WaitForSubscriberOf("/transport_zc_pod/" + common::util::UrlEncode(info.topic_name) + "/" +
+                                    common::util::UrlEncode(kBlobType)));
     const auto value = [&info, &driverName](std::string_view metric) {
         return Value(Snapshot(), "retained_shm_receive", metric, info.topic_name, kBlobType, driverName);
     };
@@ -557,18 +599,7 @@ TEST_P(ShmReporterDriverName, RetainedReceiveSlotsFollowTheLeasePath)
         kept.clear();
     }
 
-    EXPECT_EQ(value("receive_delivered"), 4u);
-    EXPECT_EQ(value("callback_entered"), 4u);
-    EXPECT_EQ(value("callback_completed"), 2u);
-    EXPECT_EQ(value("callback_threw_std"), 1u);
-    EXPECT_EQ(value("callback_threw_nonstd"), 1u);
-    EXPECT_EQ(value("receive_released"), 4u);
-    EXPECT_EQ(value("outstanding_current"), 0u);
-    EXPECT_EQ(value("outstanding_peak"), 2u);
-    EXPECT_EQ(value("limit_drop"), 1u);
-    EXPECT_EQ(*value("callback_entered"),
-              *value("callback_completed") + *value("callback_threw_std") + *value("callback_threw_nonstd"));
-    EXPECT_EQ(Records(Snapshot(), "retained_iceoryx_receive", info.topic_name), 0u);
+    ExpectRetainedTotals(value, info.topic_name);
     EXPECT_TRUE(retained_->Close(1s));
 }
 

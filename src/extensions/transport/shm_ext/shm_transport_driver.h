@@ -163,6 +163,17 @@ private:
                                    std::string_view msgType) const;
     void RecordSendFailure(const char* what) noexcept;
 
+    // Reserves url and prepares the retained subscription with its reporter
+    // slots; on failure nothing stays reserved.
+    bool ReserveRetainedSubscription(const std::string& url, const runtime::core::transport::TransportInfo& info,
+                                     const runtime::core::transport::RetainedLoanOptions& options,
+                                     ShmSubscriptionOptions& subscriptionOptions);
+    // LoanSample() of a standard topic (ctx-meta frame) and of a POD topic.
+    bool LoanCtxMetaSample(const runtime::core::transport::TransportInfo& info, size_t requestedSize,
+                           const ibmw::transport::Context& ctx,
+                           runtime::core::transport::LoanedSampleHandle& outHandle) noexcept;
+    bool LoanPodSample(const runtime::core::transport::TransportInfo& info, size_t requestedSize,
+                       runtime::core::transport::LoanedSampleHandle& outHandle) noexcept;
     bool LoanCtxMeta(ShmPublisher* pub, const runtime::core::transport::TransportInfo& info, size_t requestedSize,
                      const ibmw::transport::Context& ctx, runtime::core::transport::LoanedSampleHandle& outHandle);
     // `retries`: growth retries taken (each a further loan and serialize).

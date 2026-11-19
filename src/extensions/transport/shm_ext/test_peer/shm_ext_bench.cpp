@@ -198,6 +198,47 @@ struct Rep {
     uint64_t fails = 0;
 };
 
+// Operations between two clock reads of a worker.
+constexpr int kOpsPerClockRead = 256;
+
+// Worker t of RunRep: pinned, it waits for go and then runs op(t) for about
+// g_args.ms ms.
+template <class Op>
+void RunWorker(int t, Op& op, std::atomic<int>& ready, const std::atomic<bool>& go, double& mops, uint64_t& ops,
+               uint64_t& fails)
+{
+    int cpu = -1;
+    if (!g_args.cpus.empty()) {
+        cpu = g_args.cpus[static_cast<size_t>(t) % g_args.cpus.size()];
+        PinToCpu(cpu);
+    }
+    ready.fetch_add(1);
+    while (!go.load(std::memory_order_acquire)) {
+        std::this_thread::yield();
+    }
+    const auto start = std::chrono::steady_clock::now();
+    const auto end = start + std::chrono::milliseconds(g_args.ms);
+    uint64_t n = 0;
+    uint64_t f = 0;
+    auto now = start;
+    do {
+        for (int i = 0; i < kOpsPerClockRead; ++i) {
+            if (op(t)) {
+                ++n;
+            } else {
+                ++f;
+            }
+        }
+        now = std::chrono::steady_clock::now();
+    } while (now < end);
+    mops = static_cast<double>(n) / std::chrono::duration<double, std::micro>(now - start).count();
+    ops = n;
+    fails = f;
+    if (cpu >= 0 && ::sched_getcpu() != cpu) {
+        g_pin_failures.fetch_add(1);
+    }
+}
+
 // Runs `op(thread_index)` on `threads` pinned threads for about `ms` ms. A false
 // return is counted as a failure and not as an operation.
 template <class Op>
@@ -210,38 +251,8 @@ Rep RunRep(int threads, Op& op)
     std::vector<uint64_t> fails(threads);
     std::vector<std::thread> workers;
     for (int t = 0; t < threads; ++t) {
-        workers.emplace_back([&ready, &go, &op, &mops, &ops, &fails, t] {
-            int cpu = -1;
-            if (!g_args.cpus.empty()) {
-                cpu = g_args.cpus[static_cast<size_t>(t) % g_args.cpus.size()];
-                PinToCpu(cpu);
-            }
-            ready.fetch_add(1);
-            while (!go.load(std::memory_order_acquire)) {
-                std::this_thread::yield();
-            }
-            const auto start = std::chrono::steady_clock::now();
-            const auto end = start + std::chrono::milliseconds(g_args.ms);
-            uint64_t n = 0;
-            uint64_t f = 0;
-            auto now = start;
-            do {
-                for (int i = 0; i < 256; ++i) {
-                    if (op(t)) {
-                        ++n;
-                    } else {
-                        ++f;
-                    }
-                }
-                now = std::chrono::steady_clock::now();
-            } while (now < end);
-            mops[t] = static_cast<double>(n) / std::chrono::duration<double, std::micro>(now - start).count();
-            ops[t] = n;
-            fails[t] = f;
-            if (cpu >= 0 && ::sched_getcpu() != cpu) {
-                g_pin_failures.fetch_add(1);
-            }
-        });
+        workers.emplace_back(
+            [&ready, &go, &op, &mops, &ops, &fails, t] { RunWorker(t, op, ready, go, mops[t], ops[t], fails[t]); });
     }
     while (ready.load() != threads) {
         std::this_thread::yield();
@@ -502,7 +513,11 @@ std::vector<int> ParseCpus(const std::string& list)
     return cpus;
 }
 
-int Main(int argc, char** argv)
+// Exit code of a usage error.
+constexpr int kExitUsage = 64;
+
+// Reads the options into g_args; false (after printing why) on a usage error.
+bool ParseArgs(int argc, char** argv)
 {
     int i = 1;
     while (i < argc) {
@@ -510,24 +525,67 @@ int Main(int argc, char** argv)
         if (i >= argc) {
             // Best effort: a failed write to stderr is not reported further.
             static_cast<void>(std::fprintf(stderr, "usage: %s [--reps N] [--ms N] [--cpus a,b,c,...]\n", argv[0]));
-            return 64;
+            return false;
         }
         if (a == "--reps") {
             g_args.reps = std::stoi(argv[i++]);
-        } else if (a == "--ms") {
-            g_args.ms = std::stoi(argv[i++]);
-        } else if (a == "--cpus") {
-            g_args.cpus = ParseCpus(argv[i++]);
-        } else {
-            // Best effort: a failed write to stderr is not reported further.
-            static_cast<void>(std::fprintf(stderr, "unknown argument %s\n", a.c_str()));
-            return 64;
+            continue;
         }
+        if (a == "--ms") {
+            g_args.ms = std::stoi(argv[i++]);
+            continue;
+        }
+        if (a == "--cpus") {
+            g_args.cpus = ParseCpus(argv[i++]);
+            continue;
+        }
+        // Best effort: a failed write to stderr is not reported further.
+        static_cast<void>(std::fprintf(stderr, "unknown argument %s\n", a.c_str()));
+        return false;
+    }
+    return true;
+}
+
+// Downcast a base pointer as shm_loaned_pod does. In ibmw_shm_ext_bench_so
+// the object and its vtable come from the .so, so this needs the exported
+// ShmTransportDriver typeinfo to be the one the exe compares against.
+void CheckDriverDowncast()
+{
+    Bench bench;
+    runtime::core::transport::TransportDriver* base = &bench.Driver();
+    asm volatile("" : "+r"(base)); // keep the compiler from folding the cast
+    if (dynamic_cast<ShmTransportDriver*>(base) != &bench.Driver()) {
+        throw std::runtime_error("dynamic_cast<ShmTransportDriver*> from TransportDriver* failed");
+    }
+    std::printf("DYNCAST_SHM_DRIVER=PASS\n");
+}
+
+void RunCases()
+{
+    for (int threads : kThreadCounts) {
+        GatePair(threads);
+    }
+    for (size_t payload : kPayloads) {
+        PodLoanRelease(payload);
+        PodLoanPublish(payload, 1, "pod_loan_publish");
+        PodLoanPublishSubscriber(payload);
+        CtxLoanPublish(payload);
+        SendSmall(payload);
+        for (int threads : kThreadCounts) {
+            PodLoanPublish(payload, threads, "scale_pod_loan_publish");
+        }
+    }
+}
+
+int Main(int argc, char** argv)
+{
+    if (!ParseArgs(argc, argv)) {
+        return kExitUsage;
     }
     if (std::getenv("IBMW_SHM_ROOT") == nullptr) {
         // Best effort: a failed write to stderr is not reported further.
         static_cast<void>(std::fprintf(stderr, "IBMW_SHM_ROOT must be set\n"));
-        return 64;
+        return kExitUsage;
     }
     ::unsetenv("IBMW_SHM_DOMAIN");
     if (::signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
@@ -551,32 +609,8 @@ int Main(int argc, char** argv)
     std::printf("METRICS_MODE=%s\n", metrics.Enabled() ? "counters" : "off");
 #endif
 
-    {
-        // Downcast a base pointer as shm_loaned_pod does. In ibmw_shm_ext_bench_so
-        // the object and its vtable come from the .so, so this needs the exported
-        // ShmTransportDriver typeinfo to be the one the exe compares against.
-        Bench bench;
-        runtime::core::transport::TransportDriver* base = &bench.Driver();
-        asm volatile("" : "+r"(base)); // keep the compiler from folding the cast
-        if (dynamic_cast<ShmTransportDriver*>(base) != &bench.Driver()) {
-            throw std::runtime_error("dynamic_cast<ShmTransportDriver*> from TransportDriver* failed");
-        }
-        std::printf("DYNCAST_SHM_DRIVER=PASS\n");
-    }
-
-    for (int threads : kThreadCounts) {
-        GatePair(threads);
-    }
-    for (size_t payload : kPayloads) {
-        PodLoanRelease(payload);
-        PodLoanPublish(payload, 1, "pod_loan_publish");
-        PodLoanPublishSubscriber(payload);
-        CtxLoanPublish(payload);
-        SendSmall(payload);
-        for (int threads : kThreadCounts) {
-            PodLoanPublish(payload, threads, "scale_pod_loan_publish");
-        }
-    }
+    CheckDriverDowncast();
+    RunCases();
 #ifdef IBMW_SHM_EXT_BENCH_REPORTER_HOST
     metrics.Start(&kMetricsOwner);
     const bool snapshotOk = metrics.FinalizeSnapshot(&kMetricsOwner);

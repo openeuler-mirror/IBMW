@@ -265,18 +265,10 @@ std::string Owner(const void* addr)
     return info.dli_fname;
 }
 
-// A memfd made as selfdev CreateSegment makes one (map with MAP_POPULATE,
-// then seal against resizing), passed over a unix socketpair with
-// SCM_RIGHTS, and what selfdev MapSegment checks on the received fd:
-// filesystem type (TMPFS_MAGIC 0x1021994), size, seals, a shared mapping.
-void ProbeMemfd(size_t size)
+// Passes fd over a new unix socketpair sv with SCM_RIGHTS; the received fd, or
+// -1.
+int PassFdOverSocketpair(int fd, int (&sv)[2])
 {
-    errno = 0;
-    const int fd = static_cast<int>(::syscall(SYS_memfd_create, "ibmw_hap_probe", MFD_CLOEXEC | MFD_ALLOW_SEALING));
-    const int tr = fd >= 0 ? ::ftruncate(fd, static_cast<off_t>(size)) : -1;
-    void* m = fd >= 0 ? ::mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_POPULATE, fd, 0) : MAP_FAILED;
-    const int seal = fd >= 0 ? ::fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW) : -1;
-    int sv[2] = {-1, -1};
     int rfd = -1;
     if (fd >= 0 && ::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) == 0) {
         char byte = 0;
@@ -304,6 +296,22 @@ void ProbeMemfd(size_t size)
             }
         }
     }
+    return rfd;
+}
+
+// A memfd made as selfdev CreateSegment makes one (map with MAP_POPULATE,
+// then seal against resizing), passed over a unix socketpair with
+// SCM_RIGHTS, and what selfdev MapSegment checks on the received fd:
+// filesystem type (TMPFS_MAGIC 0x1021994), size, seals, a shared mapping.
+void ProbeMemfd(size_t size)
+{
+    errno = 0;
+    const int fd = static_cast<int>(::syscall(SYS_memfd_create, "ibmw_hap_probe", MFD_CLOEXEC | MFD_ALLOW_SEALING));
+    const int tr = fd >= 0 ? ::ftruncate(fd, static_cast<off_t>(size)) : -1;
+    void* m = fd >= 0 ? ::mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_POPULATE, fd, 0) : MAP_FAILED;
+    const int seal = fd >= 0 ? ::fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW) : -1;
+    int sv[2] = {-1, -1};
+    const int rfd = PassFdOverSocketpair(fd, sv);
     struct statfs sfs {};
     struct stat st {};
     const int fs = rfd >= 0 ? ::fstatfs(rfd, &sfs) : -1;
@@ -328,6 +336,66 @@ void ProbeMemfd(size_t size)
     }
 }
 
+// The C++ runtimes and libchild_process.so mapped in this process.
+void ReportRuntimeMaps()
+{
+    std::string seen;
+    std::string maps = ReadFile("/proc/self/maps");
+    for (size_t p = 0; p < maps.size();) {
+        size_t e = maps.find('\n', p);
+        if (e == std::string::npos) {
+            e = maps.size();
+        }
+        const std::string line = maps.substr(p, e - p);
+        const size_t slash = line.find('/');
+        if (slash != std::string::npos) {
+            const std::string path = line.substr(slash);
+            const bool runtime =
+                path.find("libc++") != std::string::npos || path.find("child_process") != std::string::npos;
+            if (runtime && seen.find(path + " ") == std::string::npos) {
+                seen += path + " ";
+            }
+        }
+        p = e + 1;
+    }
+    std::printf("HAP_MAPS %s\n", seen.c_str());
+}
+
+// selfdev MapSegment, when fstat is denied, takes "has seals" for "is a
+// shmem regular file": F_GET_SEALS must fail on other files.
+void ReportSealsOfOtherFiles()
+{
+    // Reported for a file that could not be opened.
+    constexpr int kNotOpened = -2;
+    int pipeFds[2] = {-1, -1};
+    const int pipeSeals = ::pipe2(pipeFds, O_CLOEXEC) == 0 ? ::fcntl(pipeFds[0], F_GET_SEALS) : kNotOpened;
+    for (int f : pipeFds) {
+        if (f >= 0) {
+            ::close(f);
+        }
+    }
+    const int dir = ::open("/data/storage/el2/base", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    const int dirSeals = dir >= 0 ? ::fcntl(dir, F_GET_SEALS) : kNotOpened;
+    if (dir >= 0) {
+        ::close(dir);
+    }
+    // A character device (devtmpfs reports TMPFS_MAGIC too) and a regular
+    // file outside shmem.
+    const int nullFd = ::open("/dev/null", O_RDWR | O_CLOEXEC);
+    const int nullSeals = nullFd >= 0 ? ::fcntl(nullFd, F_GET_SEALS) : kNotOpened;
+    if (nullFd >= 0) {
+        ::close(nullFd);
+    }
+    char filePath[] = "/data/storage/el2/base/ibseals.XXXXXX";
+    const int fileFd = ::mkstemp(filePath);
+    const int fileSeals = fileFd >= 0 ? ::fcntl(fileFd, F_GET_SEALS) : kNotOpened;
+    if (fileFd >= 0) {
+        ::close(fileFd);
+        ::unlink(filePath);
+    }
+    std::printf("HAP_SEALS pipe=%d dir=%d devnull=%d file=%d\n", pipeSeals, dirSeals, nullSeals, fileSeals);
+}
+
 // The C++ runtime the child process sees, as the runner's DYN_ABI does for an
 // exe and its plugin: which DSO defines each libc++abi symbol for a global
 // lookup (default=), for the test library and its dependencies (lib=) and, for
@@ -335,29 +403,7 @@ void ProbeMemfd(size_t size)
 // throw and a typed catch within this library (HAP_EH).
 void ReportAbi(void* lib)
 {
-    {
-        // The C++ runtimes and libchild_process.so mapped in this process.
-        std::string seen;
-        std::string maps = ReadFile("/proc/self/maps");
-        for (size_t p = 0; p < maps.size();) {
-            size_t e = maps.find('\n', p);
-            if (e == std::string::npos) {
-                e = maps.size();
-            }
-            const std::string line = maps.substr(p, e - p);
-            const size_t slash = line.find('/');
-            if (slash != std::string::npos) {
-                const std::string path = line.substr(slash);
-                const bool runtime =
-                    path.find("libc++") != std::string::npos || path.find("child_process") != std::string::npos;
-                if (runtime && seen.find(path + " ") == std::string::npos) {
-                    seen += path + " ";
-                }
-            }
-            p = e + 1;
-        }
-        std::printf("HAP_MAPS %s\n", seen.c_str());
-    }
+    ReportRuntimeMaps();
     static const char* const kSymbols[] = {"__cxa_throw", "__gxx_personality_v0", "__cxa_begin_catch",
                                            "_Znwm",       "_ZTISt9exception",     "_ZTISt13runtime_error"};
     for (const char* sym : kSymbols) {
@@ -377,43 +423,81 @@ void ReportAbi(void* lib)
     std::printf("HAP_EH typed_catch=%d\n", typed ? 1 : 0);
     ProbeMemfd(64);
     ProbeMemfd(4096);
-    {
-        // selfdev MapSegment, when fstat is denied, takes "has seals" for "is a
-        // shmem regular file": F_GET_SEALS must fail on other files.
-        int pipeFds[2] = {-1, -1};
-        const int pipeSeals = ::pipe2(pipeFds, O_CLOEXEC) == 0 ? ::fcntl(pipeFds[0], F_GET_SEALS) : -2;
-        for (int f : pipeFds) {
-            if (f >= 0) {
-                ::close(f);
-            }
-        }
-        const int dir = ::open("/data/storage/el2/base", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-        const int dirSeals = dir >= 0 ? ::fcntl(dir, F_GET_SEALS) : -2;
-        if (dir >= 0) {
-            ::close(dir);
-        }
-        // A character device (devtmpfs reports TMPFS_MAGIC too) and a regular
-        // file outside shmem.
-        const int nullFd = ::open("/dev/null", O_RDWR | O_CLOEXEC);
-        const int nullSeals = nullFd >= 0 ? ::fcntl(nullFd, F_GET_SEALS) : -2;
-        if (nullFd >= 0) {
-            ::close(nullFd);
-        }
-        char filePath[] = "/data/storage/el2/base/ibseals.XXXXXX";
-        const int fileFd = ::mkstemp(filePath);
-        const int fileSeals = fileFd >= 0 ? ::fcntl(fileFd, F_GET_SEALS) : -2;
-        if (fileFd >= 0) {
-            ::close(fileFd);
-            ::unlink(filePath);
-        }
-        std::printf("HAP_SEALS pipe=%d dir=%d devnull=%d file=%d\n", pipeSeals, dirSeals, nullSeals, fileSeals);
-    }
+    ReportSealsOfOtherFiles();
     std::fflush(stdout);
+}
+
+// Parameters of a native child process, separated by kSep.
+std::vector<std::string> SplitParams(const std::string& params)
+{
+    std::vector<std::string> parts;
+    for (size_t p = 0;;) {
+        const size_t e = params.find(kSep, p);
+        parts.push_back(params.substr(p, e == std::string::npos ? std::string::npos : e - p));
+        if (e == std::string::npos) {
+            break;
+        }
+        p = e + 1;
+    }
+    return parts;
+}
+
+// Sends stdout and stderr to <log>.log.
+void RedirectOutput(const std::string& log)
+{
+    constexpr mode_t kLogMode = 0600;
+    const int fd = ::open((log + ".log").c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, kLogMode);
+    if (fd >= 0) {
+        std::fflush(stdout);
+        std::fflush(stderr);
+        ::dup2(fd, STDOUT_FILENO);
+        ::dup2(fd, STDERR_FILENO);
+        ::close(fd);
+    }
+}
+
+// Sets the environment variables of list, "name=value" separated by ';'.
+void SetEnvList(const std::string& list)
+{
+    for (size_t p = 0; p < list.size();) {
+        const size_t e = list.find(';', p);
+        const std::string kv = list.substr(p, e == std::string::npos ? std::string::npos : e - p);
+        const size_t eq = kv.find('=');
+        if (eq != std::string::npos) {
+            ::setenv(kv.substr(0, eq).c_str(), kv.substr(eq + 1).c_str(), 1);
+        }
+        if (e == std::string::npos) {
+            break;
+        }
+        p = e + 1;
+    }
 }
 
 std::mutex g_mu;
 std::string g_summary;
 std::atomic_bool g_started{false};
+
+// The EXT test steps: the peer tests once, then repeated and shuffled.
+template <class Report>
+void RunExtSteps(const std::string& libs, const std::string& cache, const std::string& tmp, int repeat, int stepTimeout,
+                 Report& report)
+{
+    const std::string testLib = libs + "/libibmw_extensions_shm_ext_hap_test.so";
+    Child once{"ext-once",
+               testLib,
+               "ShmExtHapRunTests",
+               {"TMPDIR=" + tmp},
+               {"ext_test", std::string("--gtest_filter=") + kPeerTests}};
+    const std::chrono::seconds extTimeout(stepTimeout);
+    report(once, Start(once, cache) ? Wait(once, cache, extTimeout) : -1);
+    Child rep{"ext-repeat",
+              testLib,
+              "ShmExtHapRunTests",
+              {"TMPDIR=" + tmp},
+              {"ext_test", std::string("--gtest_filter=") + kPeerTests, "--gtest_repeat=" + std::to_string(repeat),
+               "--gtest_shuffle"}};
+    report(rep, Start(rep, cache) ? Wait(rep, cache, extTimeout) : -1);
+}
 
 void RunPlan(std::string cache, int repeat, int stepTimeout)
 {
@@ -430,21 +514,7 @@ void RunPlan(std::string cache, int repeat, int stepTimeout)
         all = all && c.start_rc == NCP_NO_ERROR && rc == 0;
     };
 
-    const std::string testLib = libs + "/libibmw_extensions_shm_ext_hap_test.so";
-    Child once{"ext-once",
-               testLib,
-               "ShmExtHapRunTests",
-               {"TMPDIR=" + tmp},
-               {"ext_test", std::string("--gtest_filter=") + kPeerTests}};
-    const std::chrono::seconds extTimeout(stepTimeout);
-    report(once, Start(once, cache) ? Wait(once, cache, extTimeout) : -1);
-    Child rep{"ext-repeat",
-              testLib,
-              "ShmExtHapRunTests",
-              {"TMPDIR=" + tmp},
-              {"ext_test", std::string("--gtest_filter=") + kPeerTests, "--gtest_repeat=" + std::to_string(repeat),
-               "--gtest_shuffle"}};
-    report(rep, Start(rep, cache) ? Wait(rep, cache, extTimeout) : -1);
+    RunExtSteps(libs, cache, tmp, repeat, stepTimeout, report);
 
     // Same arguments as run_shm_ohos.sh dyn_runner_check.
     const std::string root = cache + "/r";
@@ -540,40 +610,13 @@ extern "C" __attribute__((constructor)) void RegisterShmHapModule()
 // Native child process entry: see Join() for the parameters.
 extern "C" __attribute__((visibility("default"))) void HapChildMain(NativeChildProcess_Args args)
 {
-    std::vector<std::string> parts;
-    const std::string params = args.entryParams != nullptr ? args.entryParams : "";
-    for (size_t p = 0;;) {
-        const size_t e = params.find(kSep, p);
-        parts.push_back(params.substr(p, e == std::string::npos ? std::string::npos : e - p));
-        if (e == std::string::npos) {
-            break;
-        }
-        p = e + 1;
-    }
+    std::vector<std::string> parts = SplitParams(args.entryParams != nullptr ? args.entryParams : "");
     if (parts.size() < 5) {
         return;
     }
     const std::string& log = parts[2];
-    const int fd = ::open((log + ".log").c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
-    if (fd >= 0) {
-        std::fflush(stdout);
-        std::fflush(stderr);
-        ::dup2(fd, STDOUT_FILENO);
-        ::dup2(fd, STDERR_FILENO);
-        ::close(fd);
-    }
-    for (size_t p = 0; p < parts[3].size();) {
-        const size_t e = parts[3].find(';', p);
-        const std::string kv = parts[3].substr(p, e == std::string::npos ? std::string::npos : e - p);
-        const size_t eq = kv.find('=');
-        if (eq != std::string::npos) {
-            ::setenv(kv.substr(0, eq).c_str(), kv.substr(eq + 1).c_str(), 1);
-        }
-        if (e == std::string::npos) {
-            break;
-        }
-        p = e + 1;
-    }
+    RedirectOutput(log);
+    SetEnvList(parts[3]);
     // Relative paths (the engine writes ./cfg) go to the step's directory; the
     // child starts in "/", which the HAP cannot write.
     if (::chdir(Dir(log).c_str()) != 0) {
