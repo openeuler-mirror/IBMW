@@ -159,16 +159,22 @@ def parse_cmake_cache(value: str | Path) -> dict[str, dict[str, str]]:
     return parsed
 
 
+def _is_product_option(name: str, item: Mapping[str, str]) -> bool:
+    return (name.startswith("IBMW_") and item.get("type") in _PRODUCT_CACHE_TYPES
+            and name not in _DERIVED_READ_ONLY_IBMW_VALUES)
+
+
+def _is_found_toolchain_option(name: str, item: Mapping[str, str]) -> bool:
+    return ((name in _TOOLCHAIN_EXACT or _TOOLCHAIN_PATTERN.fullmatch(name))
+            and not item.get("value", "").endswith("-NOTFOUND"))
+
+
 def selected_options(cache: Mapping[str, Mapping[str, str]]) -> dict[str, str]:
-    return {name: item["value"] for name, item in sorted(cache.items())
-            if name.startswith("IBMW_") and item.get("type") in _PRODUCT_CACHE_TYPES
-            and name not in _DERIVED_READ_ONLY_IBMW_VALUES}
+    return {name: item["value"] for name, item in sorted(cache.items()) if _is_product_option(name, item)}
 
 
 def toolchain_options(cache: Mapping[str, Mapping[str, str]]) -> dict[str, str]:
-    return {name: item["value"] for name, item in sorted(cache.items())
-            if (name in _TOOLCHAIN_EXACT or _TOOLCHAIN_PATTERN.fullmatch(name))
-            and not item.get("value", "").endswith("-NOTFOUND")}
+    return {name: item["value"] for name, item in sorted(cache.items()) if _is_found_toolchain_option(name, item)}
 
 
 def option_delta(anchor: Mapping[str, str], fresh: Mapping[str, str]) -> dict[str, dict[str, str | None]]:
@@ -279,12 +285,21 @@ def _audit_replayed_controls(controls: Mapping[str, str], *, directory: Path,
                              anchor_base: Path) -> None:
     for name, value in sorted(controls.items()):
         try:
-            tokens = [component for token in shlex.split(value, posix=True)
-                      for component in token.split(";") if component]
+            tokens = []
+            for token in shlex.split(value, posix=True):
+                tokens += [component for component in token.split(";") if component]
         except ValueError as exc:
             raise RuntimeError(f"replayed control {name} has invalid command quoting") from exc
         _audit_command_tokens(tokens, directory=directory, anchor_base=anchor_base,
                               label=f"replayed control {name}")
+
+
+def _names_required_source(source_name: str, source: Any, required: str) -> bool:
+    return source_name == required or (source is None and source_name == Path(required).name)
+
+
+def _inside_target_directory(parts: tuple[str, ...], target_dir: str) -> bool:
+    return any(parts[index:index + 2] == ("CMakeFiles", target_dir) for index in range(len(parts) - 1))
 
 
 def parse_compile_inventory(value: str | Path, source_root: str | Path | None = None,
@@ -403,8 +418,7 @@ def parse_compile_inventory(value: str | Path, source_root: str | Path | None = 
                 str(source_path).endswith("/" + suffix) for suffix in _FORBIDDEN_SOURCES):
             raise RuntimeError(f"forbidden trace source remains in compile commands: {source_name}")
         source_requirements = [(required, target_dir) for required, target_dir in _REQUIRED_SOURCES.items()
-                               if source_name == required or
-                               (source is None and source_name == Path(required).name)]
+                               if _names_required_source(source_name, source, required)]
         output_tokens = []
         for index, token in enumerate(tokens):
             if token == "-o":
@@ -435,8 +449,7 @@ def parse_compile_inventory(value: str | Path, source_root: str | Path | None = 
                 raise RuntimeError(f"compile output uses a symlink alias: {output}")
             matched_requirements = [
                 (required, target_dir) for required, target_dir in source_requirements
-                if any(lexical_output.parts[index:index + 2] == ("CMakeFiles", target_dir)
-                       for index in range(len(lexical_output.parts) - 1))]
+                if _inside_target_directory(lexical_output.parts, target_dir)]
             output_path = canonical_output
         else:
             matched_requirements = []
@@ -1015,8 +1028,8 @@ def _require_aggregate_dependency_limits(identity: Mapping[str, Any]) -> None:
 
 
 def _dependency_content_identity(identity: Mapping[str, Any]) -> dict[str, Any]:
-    return {name: identity[name] for name in (
-        "file_count", "directory_count", "byte_count", "tree_sha256")}
+    tree_fields = ("file_count", "directory_count", "byte_count", "tree_sha256")
+    return {name: identity[name] for name in tree_fields}
 
 
 def _require_dependency_checkpoint(dependencies: Sequence[Mapping[str, Any]], checkpoint: str,
@@ -1508,6 +1521,10 @@ def _ninja_plan_source(build: Path, cache: Mapping[str, Mapping[str, str]], targ
     return authority, authority_raw, authority_before, tokens, command_dir, source_evidence
 
 
+def _is_target_link_plan(path: Path, target: str) -> bool:
+    return path.parent.name == target + ".dir" and path.is_file() and not path.is_symlink()
+
+
 def capture_link_closure(build_root: str | Path, anchor_root: str | Path,
                          images: Mapping[str, Mapping[str, Any]],
                          provider: Mapping[str, Any]) -> dict[str, Any]:
@@ -1542,9 +1559,7 @@ def capture_link_closure(build_root: str | Path, anchor_root: str | Path,
             responses = source_evidence + responses
             plan_identity = "ninja:build.ninja"
         else:
-            matches = [path for path in build.rglob("link.txt")
-                       if path.parent.name == target + ".dir" and path.is_file()
-                       and not path.is_symlink()]
+            matches = [path for path in build.rglob("link.txt") if _is_target_link_plan(path, target)]
             if len(matches) != 1:
                 raise RuntimeError(
                     f"expected one generated link plan for {target}, found {len(matches)}")
@@ -1623,8 +1638,8 @@ def capture_link_closure(build_root: str | Path, anchor_root: str | Path,
         output_identity = _link_file_identity(expected_output, "fresh_output", f"image:{image_name}")
         if output_identity["sha256"] != images[image_name].get("sha256"):
             raise RuntimeError(f"generated link output identity mismatch for {target}")
-        own_objects = [item for item in inputs if item["class"] == "fresh_object"
-                       and f"CMakeFiles/{target}.dir/" in item["identity"]]
+        target_marker = f"CMakeFiles/{target}.dir/"
+        own_objects = [item for item in inputs if item["class"] == "fresh_object" and target_marker in item["identity"]]
         if not own_objects:
             raise RuntimeError(f"generated link plan has no fresh target object for {target}")
         plan_value = {"target": target, "image": image_name,
@@ -1841,6 +1856,22 @@ def _audit_image(path: Path, logs: Path, nm: str, readelf: str, expected: re.Pat
             "readelf_stdout_sha256": _sha256(logs / f"{path.name}.readelf_notes.stdout.log")}
 
 
+def _observed_image(item: Mapping[str, Any], source: str, path: Path, sha256: str) -> bool:
+    return item["source"] == source and item["resolved_path"] == str(path) and item["sha256"] == sha256
+
+
+def _mapped_provider_matches(item: Mapping[str, Any], identity: Mapping[str, Any]) -> bool:
+    return (item["source"] == "maps" and item["device"] == identity["device"]
+            and item["inode"] == identity["inode"] and item["sha256"] == identity["sha256"])
+
+
+def _is_alternate_provider(item: Mapping[str, Any], expected_paths: Any) -> bool:
+    """A mapped Fast DDS/CDR library other than the registered providers."""
+    return (item["source"] == "maps"
+            and re.search(r"/lib(?:fastdds|fastrtps|fastcdr)\.so", item["resolved_path"])
+            and item["resolved_path"] not in expected_paths)
+
+
 def _execute_candidate(candidate: Path, extension: Path, build_dir: Path,
                        provider: Mapping[str, Any], logs: Path) -> dict[str, Any]:
     ready_r, ready_w = os.pipe()
@@ -1863,12 +1894,8 @@ def _execute_candidate(candidate: Path, extension: Path, build_dir: Path,
                 raise RuntimeError("candidate did not provide rollback ready byte R")
             observations = _runtime_observations(process.pid, "rollback-evaluation-" + uuid.uuid4().hex)
             candidate_sha, extension_sha = _sha256(candidate), _sha256(extension)
-            executable = [item for item in observations
-                          if item["source"] == "exe" and item["resolved_path"] == str(candidate)
-                          and item["sha256"] == candidate_sha]
-            mapped = [item for item in observations
-                      if item["source"] == "maps" and item["resolved_path"] == str(extension)
-                      and item["sha256"] == extension_sha]
+            executable = [item for item in observations if _observed_image(item, "exe", candidate, candidate_sha)]
+            mapped = [item for item in observations if _observed_image(item, "maps", extension, extension_sha)]
             if not executable or not mapped:
                 raise RuntimeError("runtime executable/extension image registration was not proven")
             provider_matches: dict[str, list[dict[str, Any]]] = {}
@@ -1876,16 +1903,12 @@ def _execute_candidate(candidate: Path, extension: Path, build_dir: Path,
                                        if key in {"dds", "cdr"}}
             for family in ("dds", "cdr"):
                 identity = provider[family]
-                matches = [item for item in observations if item["source"] == "maps"
-                           and item["device"] == identity["device"]
-                           and item["inode"] == identity["inode"]
-                           and item["sha256"] == identity["sha256"]]
+                matches = [item for item in observations if _mapped_provider_matches(item, identity)]
                 if not matches:
                     raise RuntimeError(f"runtime {family} provider mapping does not match registered identity")
                 provider_matches[family] = matches
-            alternate = [item for item in observations if item["source"] == "maps"
-                         and re.search(r"/lib(?:fastdds|fastrtps|fastcdr)\.so", item["resolved_path"])
-                         and item["resolved_path"] not in expected_provider_paths]
+            alternate = [item for item in observations
+                         if _is_alternate_provider(item, expected_provider_paths)]
             if alternate:
                 raise RuntimeError(
                     f"unexpected alternate DDS provider mappings: {[x['resolved_path'] for x in alternate]}")
@@ -2321,9 +2344,9 @@ def _validate_v2_dependency_summary(value: Any) -> None:
         )
         if v2_resource_identity_invalid:
             raise ValueError("rollback v2 dependency resource identity is invalid")
-        records.append({key: dependency[key] for key in (
-            "name", "override_variable", "cache_bindings", "file_count",
-            "directory_count", "byte_count", "tree_sha256")})
+        dependency_fields = ("name", "override_variable", "cache_bindings", "file_count", "directory_count",
+                             "byte_count", "tree_sha256")
+        records.append({key: dependency[key] for key in dependency_fields})
     expected = {
         "dependency_count": len(records),
         "file_count": sum(item["file_count"] for item in records),
@@ -2546,6 +2569,12 @@ def _read_immutable_file(path: Path, label: str, *, max_size: int | None = None)
         os.close(current_fd)
 
 
+def _is_rollback_image_declaration(item: Any) -> bool:
+    """The SUT executable or extension mapping declared by the anchor resolution."""
+    return (isinstance(item, dict)
+            and (item.get("role"), item.get("source")) in {("sut", "exe"), ("extension", "maps")})
+
+
 def _anchor_binding(anchor_run: Path) -> dict[str, Any]:
     anchor = Path(anchor_run)
     try:
@@ -2656,8 +2685,7 @@ def _anchor_binding(anchor_run: Path) -> dict[str, Any]:
     if resolution_declarations_not_trusted:
         raise ValueError("anchor resolution declarations are not exact and trusted")
     selected = [{name: item.get(name) for name in ("role", "name", "source", "sha256")}
-                for item in declarations if isinstance(item, dict)
-                and (item.get("role"), item.get("source")) in {("sut", "exe"), ("extension", "maps")}]
+                for item in declarations if _is_rollback_image_declaration(item)]
     selected.sort(key=lambda item: tuple(str(item[name]) for name in ("role", "name", "source", "sha256")))
     if ({(item["role"], item["source"]) for item in selected} !=
             {("sut", "exe"), ("extension", "maps")}
@@ -2851,6 +2879,9 @@ def _revalidate_packaging(result: Mapping[str, Any], anchor_run: Path, logs: Pat
     return authority, image_bytes
 
 
+_INVENTORY_SUMMARY_FIELDS = ("record_count", "content_sha256", "registered_records", "other_records", "claim")
+
+
 def build_trace_off_rollback_companion(result: dict, anchor_run: Path, payload_root: Path,
                                        object_store: Path, campaign_id: str,
                                        companion_id: str) -> dict[str, Any]:
@@ -2979,8 +3010,7 @@ def build_trace_off_rollback_companion(result: dict, anchor_run: Path, payload_r
         "anchor": anchor, "source": normalized_source, "product_delta": _path_free(delta),
         "evidence_control": _path_free(result.get("evidence_control", {})),
         "dependency_source_control": normalized_dependency,
-        "compile_out": {name: compile_inventory.get(name) for name in (
-            "record_count", "content_sha256", "registered_records", "other_records", "claim")},
+        "compile_out": {name: compile_inventory.get(name) for name in _INVENTORY_SUMMARY_FIELDS},
         "link_closure": link_summary,
         "image_summaries": {name: {"sha256": image_hashes[name], "build_id": images[name].get("build_id")}
                             for name in _IMAGE_NAMES},
@@ -3229,8 +3259,7 @@ def validate_trace_off_rollback_companion(
                     or {audit: value.get("symbol_count")
                         for audit, value in identity_image.get("audits", {}).items()} != symbols.get(name)):
                 raise ValueError("rollback build image semantics are inconsistent")
-        expected_compile = {name: inventory.get(name) for name in (
-            "record_count", "content_sha256", "registered_records", "other_records", "claim")}
+        expected_compile = {name: inventory.get(name) for name in _INVENTORY_SUMMARY_FIELDS}
         if report.get("compile_out") != expected_compile:
             raise ValueError("rollback report compile summary is inconsistent")
         if symbols != report.get("symbol_summary") or providers != report.get("provider_summary"):

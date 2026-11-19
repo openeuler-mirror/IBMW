@@ -70,16 +70,17 @@ _EXPECTED_ERRORS = {
 }
 
 
+_ZERO_IDENTITY_COUNTERS = ("stage_invalid_identity", "stage_unsupported_async", "exact_invalid_identity",
+                           "exact_missing_registration", "exact_unsupported_async", "exact_unsupported_multi_handler")
+
+
 def runtime_fault_observation_matches(case_id: str, observation: Mapping[str, Any],
                                       *, exact_finalized: bool,
                                       producer_run_id_matches: bool) -> bool:
     """Pure shared predicate for native and remote fault receipt validation."""
     if case_id not in CASE_IDS:
         return False
-    exclusions_zero = all(observation.get(key) == 0 for key in (
-        "stage_invalid_identity", "stage_unsupported_async", "exact_invalid_identity",
-        "exact_missing_registration", "exact_unsupported_async",
-        "exact_unsupported_multi_handler"))
+    exclusions_zero = all(observation.get(key) == 0 for key in _ZERO_IDENTITY_COUNTERS)
     common = observation.get("stage_dropped_before") == 0 and exclusions_zero
     clean = (observation.get("stage_dropped_after") == 0 and
              observation.get("exact_dropped") == 0)
@@ -243,8 +244,8 @@ def _archived_payload(object_path: Path) -> tuple[PayloadSnapshot, dict[str, Any
     if manifest_raw is None or members[0].name != "bundle_manifest.json":
         raise ValueError("runtime companion tar manifest is missing or unordered")
     manifest = _strict_object(manifest_raw, "bundle manifest")
-    expected = ["bundle_manifest.json"] + ["payload/" + name for name in sorted(
-        payload, key=lambda item: item.encode("utf-8"))]
+    ordered = sorted(payload, key=lambda item: item.encode("utf-8"))
+    expected = ["bundle_manifest.json"] + ["payload/" + name for name in ordered]
     if [item.name for item in members] != expected:
         raise ValueError("runtime companion tar member order is not canonical")
     return PayloadSnapshot(payload), manifest, raw
@@ -363,13 +364,14 @@ def _single(files: Mapping[str, bytes], suffix: str, label: str) -> tuple[str, b
 _PRODUCER_IDENTITY_FIELDS = ("run_id", "capability_id", "path_id", "deployment_mode")
 
 
+def _is_stage_trace_file(name: str, kind: str) -> bool:
+    """A stage (not exact) producer ``kind`` file under raw/comm_trace/."""
+    return name.startswith("raw/comm_trace/") and name.endswith("." + kind) and not name.endswith(".exact." + kind)
+
+
 def _producer_artifacts(files: Mapping[str, bytes], manifest: dict[str, Any]) -> dict[str, Any]:
-    stage_meta_names = sorted(name for name in files if name.startswith("raw/comm_trace/")
-                              and name.endswith(".meta.json")
-                              and not name.endswith(".exact.meta.json"))
-    stage_seal_names = sorted(name for name in files if name.startswith("raw/comm_trace/")
-                              and name.endswith(".seal.json")
-                              and not name.endswith(".exact.seal.json"))
+    stage_meta_names = sorted(name for name in files if _is_stage_trace_file(name, "meta.json"))
+    stage_seal_names = sorted(name for name in files if _is_stage_trace_file(name, "seal.json"))
     if len(stage_meta_names) != 1 or len(stage_seal_names) != 1:
         raise ValueError("subject stage producer metadata is incomplete")
     stage_meta_raw = files[stage_meta_names[0]]
@@ -390,8 +392,7 @@ def _producer_artifacts(files: Mapping[str, bytes], manifest: dict[str, Any]) ->
     if (not isinstance(stream_id, str) or not stream_id
             or any(record.get("stream_id") != stream_id for record in records)):
         raise ValueError("producer stream identity mismatch")
-    stage_names = sorted(name for name in files if name.startswith("raw/comm_trace/")
-                         and name.endswith(".ibct"))
+    stage_names = sorted(name for name in files if name.startswith("raw/comm_trace/") and name.endswith(".ibct"))
     if not stage_names:
         raise ValueError("subject requires at least one stage binary")
     stage_items = [(name, parse_stage_binary(files[name])) for name in stage_names]
@@ -514,10 +515,7 @@ def _producer_observation(case_id: str, files: Mapping[str, bytes], manifest: di
            or observation[key] < 0 for key in counter_fields):
         raise ValueError("producer loss counters are malformed")
     exact_finalized = exact_seal.get("finalized")
-    exclusions_zero = all(observation[key] == 0 for key in (
-        "stage_invalid_identity", "stage_unsupported_async", "exact_invalid_identity",
-        "exact_missing_registration", "exact_unsupported_async",
-        "exact_unsupported_multi_handler"))
+    exclusions_zero = all(observation[key] == 0 for key in _ZERO_IDENTITY_COUNTERS)
     common = observation["stage_dropped_before"] == 0 and exclusions_zero
     if not runtime_fault_observation_matches(
             case_id, observation, exact_finalized=exact_finalized is True,
@@ -638,6 +636,10 @@ def _inventory(matrix_id: str, cases: list[dict[str, Any]], trees: Mapping[str, 
     }
 
 
+_ANCHOR_BINDING_FIELDS = ("run_id", "root_manifest_sha256", "evidence_manifest_sha256", "contract",
+                          "archive_tree_sha256")
+
+
 def _report(matrix_id: str, cases: list[dict[str, Any]], subjects_tree: str,
             anchor: dict[str, Any]) -> dict[str, Any]:
     identities = {item["fault_build_identity_sha256"] for item in cases}
@@ -667,9 +669,7 @@ def _report(matrix_id: str, cases: list[dict[str, Any]], subjects_tree: str,
         "matrix_id": matrix_id,
         "cases": cases,
         "subjects_archive_tree_sha256": subjects_tree,
-        "anchor": {key: anchor[key] for key in (
-            "run_id", "root_manifest_sha256", "evidence_manifest_sha256", "contract",
-            "archive_tree_sha256")},
+        "anchor": {key: anchor[key] for key in _ANCHOR_BINDING_FIELDS},
     }
 
 
@@ -760,9 +760,7 @@ def evaluate_runtime_fault_matrix(
             if _source_state(source_fd, source) != initial:
                 raise ValueError("subject changed during semantic evaluation")
         provisional = {"schema": "mw_perf.p0a.runtime_matrix_seed.v1",
-                       "anchor": {key: anchor[key] for key in (
-                           "run_id", "root_manifest_sha256", "evidence_manifest_sha256",
-                           "contract", "archive_tree_sha256")},
+                       "anchor": {key: anchor[key] for key in _ANCHOR_BINDING_FIELDS},
                        "subjects": [{"case_id": case["case_id"],
                                      "subject_run_id": case["subject_run_id"],
                                      "root_manifest_sha256": case["root_manifest_sha256"],

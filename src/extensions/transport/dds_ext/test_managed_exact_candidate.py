@@ -21,6 +21,9 @@ import sys
 from pathlib import Path
 
 
+LATER_OUTPUTS = ("validation/fault_injection.json", "validation/rollback.json")
+
+
 def make_config(candidate: Path, extension: Path, command: list[str],
                 sample_seconds: float) -> dict:
     candidate_sha256 = hashlib.sha256(candidate.read_bytes()).hexdigest()
@@ -87,6 +90,15 @@ def loaded_module_path(module) -> Path:
     value = getattr(module, "__file__", None)
     assert isinstance(value, str)
     return Path(value).resolve(strict=True)
+
+
+def is_loaded_collector_module(name: str, module) -> bool:
+    in_package = name == "mw_perf_collect" or name.startswith("mw_perf_collect.")
+    return in_package and bool(getattr(module, "__file__", None))
+
+
+def entry_for(entries: list, relative_path: str) -> dict:
+    return next(item for item in entries if item["relative_path"] == relative_path)
 
 
 def run_config(core, output: Path, name: str, config_value: dict,
@@ -166,8 +178,7 @@ def main() -> int:
         loaded_collector_files = {
             name: loaded_module_path(module)
             for name, module in sys.modules.items()
-            if name == "mw_perf_collect" or name.startswith("mw_perf_collect.")
-            if getattr(module, "__file__", None)
+            if is_loaded_collector_module(name, module)
         }
         assert loaded_collector_files
         assert all(path.is_relative_to(collector_prefix)
@@ -219,9 +230,9 @@ def main() -> int:
     assert trace["status"] == "exact_correlated"
     assert trace["record_count"] == trace["stage_record_count"] == 3000
     assert trace["exact_record_count"] == 1000
-    assert {trace[key] for key in (
-        "dropped", "invalid_identity", "unsupported_async",
-        "missing_registration", "unsupported_multi_handler")} == {0}
+    loss_keys = ("dropped", "invalid_identity", "unsupported_async",
+                 "missing_registration", "unsupported_multi_handler")
+    assert {trace[key] for key in loss_keys} == {0}
     assert (run_dir / "raw/comm_trace/directory_finalization.json").is_file()
     assert validation["valid_for_collection"] is True
     assert validation["valid_for_comparison"] is False
@@ -343,9 +354,7 @@ def main() -> int:
         "latency_samples_record_count": 1000,
         "sample_set_sha256": hook["delivery_set"]["sha256"],
         "sample_set_count": 1000}
-    capability_entry = next(item for item in evidence["entries"]
-                            if item["relative_path"] ==
-                            "capability/communication_latency.json")
+    capability_entry = entry_for(evidence["entries"], "capability/communication_latency.json")
     assert capability_entry["sha256"] == hashlib.sha256(capability_bytes).hexdigest()
     assert capability_entry["record_count"] == 1
     assert capability_entry["schema_version"] == "mw_perf.communication_latency.v2"
@@ -363,9 +372,7 @@ def main() -> int:
     assert delivery["observed"]["delivery_set"]["sha256"] == hook["delivery_set"]["sha256"]
     assert manifest["p0a_communication_delivery"]["content_sha256"] == \
         hashlib.sha256(delivery_bytes).hexdigest()
-    delivery_entry = next(item for item in evidence["entries"]
-                          if item["relative_path"] ==
-                          "validation/communication_delivery.json")
+    delivery_entry = entry_for(evidence["entries"], "validation/communication_delivery.json")
     assert delivery_entry["sha256"] == hashlib.sha256(delivery_bytes).hexdigest()
     assert delivery_entry["schema_version"] == "mw_perf.communication_delivery.v2"
     revalidated_trace = validation["p0a_evidence"]["dds_comm_trace"]
@@ -424,8 +431,7 @@ def main() -> int:
     tampered_digest = hashlib.sha256(tampered_bytes).hexdigest()
     tampered_evidence = json.loads(json.dumps(evidence))
     for group in (tampered_evidence["entries"], tampered_evidence["required"]):
-        next(item for item in group if item["relative_path"] ==
-             "capability/communication_latency.json")["sha256"] = tampered_digest
+        entry_for(group, "capability/communication_latency.json")["sha256"] = tampered_digest
     tampered_root = json.loads(json.dumps(manifest))
     tampered_root["p0a_communication_latency"]["content_sha256"] = tampered_digest
     tampered_root["p0a_communication_latency"]["sample_set_sha256"] = "0" * 64
@@ -452,8 +458,7 @@ def main() -> int:
 
     tampered_evidence = json.loads(json.dumps(evidence))
     for group in (tampered_evidence["entries"], tampered_evidence["required"]):
-        next(item for item in group if item["relative_path"] ==
-             "capability/communication_latency.json")["sha256"] = "0" * 64
+        entry_for(group, "capability/communication_latency.json")["sha256"] = "0" * 64
     rejected = core.validate_p0a_evidence_manifest(
         run_dir, tampered_evidence, producer_pid=manifest["pid"],
         producer_start_time_ticks=manifest["pid_start_time_ticks"],
@@ -470,8 +475,7 @@ def main() -> int:
     stderr = (run_dir / "logs/sut.stderr.log").read_text()
     assert "managed exact candidate ready" in stdout
     assert "startup failure" not in stdout.lower() + stderr.lower()
-    assert not any((run_dir / relative).exists() for relative in (
-        "validation/fault_injection.json", "validation/rollback.json"))
+    assert not any((run_dir / relative).exists() for relative in LATER_OUTPUTS)
     missing = {item["relative_path"] for item in evidence["required"]
                if item["sha256"] is None}
     assert missing == {"validation/fault_injection.json", "validation/rollback.json"}
@@ -518,8 +522,7 @@ def main() -> int:
     assert (run_dir / "manifest.json").read_bytes() == anchor_manifest_bytes
     final_validation = json.loads((run_dir / "validation.json").read_text())
     assert final_validation["p0a_evidence"]["failure_codes"] == ["P0A_ARTIFACT"]
-    assert not any((run_dir / relative).exists() for relative in (
-        "validation/fault_injection.json", "validation/rollback.json"))
+    assert not any((run_dir / relative).exists() for relative in LATER_OUTPUTS)
 
     fault_subjects = {}
     expected_error = {

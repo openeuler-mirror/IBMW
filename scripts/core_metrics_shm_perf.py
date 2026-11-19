@@ -286,8 +286,13 @@ class TaskScan:
 
     def top(self, elapsed_sec):
         ranked = sorted(self.ticks.items(), key=lambda x: (-x[1], x[0]))[:TOP_FOREIGN_COUNT]
-        return [{"pid": pid, "comm": comm, "cores": ticks / self.clk_tck / elapsed_sec} for (pid, comm),
-                ticks in ranked]
+        return [{"pid": pid, "comm": comm, "cores": ticks / self.clk_tck / elapsed_sec}
+                for (pid, comm), ticks in ranked]
+
+
+def _counter_regressed(sample, cpus):
+    """True if any per-CPU counter of one sample went backwards."""
+    return any(sample[key][c] < 0 for key in ("run_ns", "own_ticks", "scan_ticks") for c in cpus)
 
 
 def _own_ticks(pids):
@@ -397,7 +402,7 @@ def derive_interference(value):
     if (any(x["ns"] > limit["max_sample_gap_ns"] for x in samples)
             or len(samples) < elapsed / limit["max_sample_gap_ns"]):
         reasons.append("sampler_gap")
-    if any(x[key][c] < 0 for x in samples for key in ("run_ns", "own_ticks", "scan_ticks") for c in cpus):
+    if any(_counter_regressed(x, cpus) for x in samples):
         reasons.append("counter_regression")
     return {"busy_cores": sum(busy.values()), "own_cores": sum(own.values()), "foreign_cores": sum(by_cpu.values()),
             "foreign_by_cpu": by_cpu, "foreign_peak_cores": peak, "clean": not reasons, "reasons": reasons}
@@ -545,14 +550,13 @@ class InterferenceObserver:
         end = self._micro_state()
         begin = self.micro_begin_state
         cpu = micro_cpu()
+        context = sorted(set(gate.CPUS) - {cpu}) + [c for c in context_cpus() if c not in gate.CPUS]
         value = {"schema": MICRO_INTERFERENCE_SCHEMA, "cpu": cpu, "begin_ns": begin["ns"], "end_ns": end["ns"],
                  "run_ns": end["times"][cpu][0] - begin["times"][cpu][0],
                  "wait_ns": end["times"][cpu][1] - begin["times"][cpu][1],
                  "bench_cpu_us": end["cpu_us"] - begin["cpu_us"],
                  "context_run_ns": {str(c): end["times"][c][0] - begin["times"][c][0]
-                                    for c in sorted(set(gate.CPUS) - {cpu}) + [c for c in context_cpus()
-                                                                               if c not in gate.CPUS]
-                                    if c in end["times"]},
+                                    for c in context if c in end["times"]},
                  "quiet": self.micro_quiet, "sampler": {"affinity": sorted(os.sched_getaffinity(0))},
                  "threshold": micro_thresholds()}
         value.update(derive_micro_interference(value))
@@ -659,9 +663,7 @@ def interference_summary(rows, micro):
         picked = [row for row in rows if row.get("mode") == mode and trial_is_clean(row)]
         if picked:
             clean[mode] = {"trials": len(picked),
-                           **{key: statistics.mean(row[key] for row in picked)
-                              for key in ("throughput", "p50_us", "p99_us", "cpu_cores", "pss_median_kib",
-                                          "bottleneck_utilization")}}
+                           **{key: statistics.mean(row[key] for row in picked) for key in gate.MEAN_KEYS}}
     reasons = {}
     for entry in disturbed + disturbed_micro:
         for reason in entry["reasons"]:
@@ -837,8 +839,8 @@ def registered_plan(contract_sha=None):
 def summary_label(summary):
     if summary.get("scope") == "e2e-only":
         return "# Core Metrics shm lossless v1 E2E: " + summary["verdict"]
-    lanes = [f"{name} {summary[key]}" for name,
-             key in (("E2E", "e2e_verdict"), ("micro", "micro_verdict")) if key in summary]
+    verdicts = (("E2E", "e2e_verdict"), ("micro", "micro_verdict"))
+    lanes = [f"{name} {summary[key]}" for name, key in verdicts if key in summary]
     return "# Core Metrics shm lossless v1: " + summary["verdict"] + (f" ({', '.join(lanes)})" if lanes else "")
 
 

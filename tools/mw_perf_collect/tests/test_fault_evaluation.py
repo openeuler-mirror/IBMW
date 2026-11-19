@@ -118,9 +118,9 @@ def _archived_payloads(path: Path) -> dict[str, bytes]:
 
 def _rebuild_payload(store: Path, descriptor: dict, payloads: dict[str, bytes],
                      **metadata_changes) -> tuple[Path, dict]:
-    metadata = {key: descriptor[key] for key in (
-        "campaign_id", "role", "companion_id", "run_id", "evidence_contract",
-        "root_manifest_sha256", "evidence_manifest_sha256", "build_identity_sha256")}
+    binding_fields = ("campaign_id", "role", "companion_id", "run_id", "evidence_contract", "root_manifest_sha256",
+                      "evidence_manifest_sha256", "build_identity_sha256")
+    metadata = {key: descriptor[key] for key in binding_fields}
     metadata.update(metadata_changes)
     rebuilt = build_companion_object_from_snapshot(PayloadSnapshot(payloads), store, metadata)
     return _object_path(store, rebuilt), rebuilt
@@ -384,14 +384,14 @@ def test_companion_packages_complete_experiment_and_validates(tmp_path):
     specialized = validate_evidence_tamper_companion(
         _object_path(store, descriptor), descriptor)
     assert specialized["valid"]
-    assert {key: specialized[key] for key in (
-        "run_id", "root_manifest_sha256", "evidence_manifest_sha256",
-        "build_identity_sha256", "evidence_contract")} == {
-            "run_id": descriptor["run_id"],
-            "root_manifest_sha256": descriptor["root_manifest_sha256"],
-            "evidence_manifest_sha256": descriptor["evidence_manifest_sha256"],
-            "build_identity_sha256": descriptor["build_identity_sha256"],
-            "evidence_contract": descriptor["evidence_contract"],
+    anchor_fields = ("run_id", "root_manifest_sha256", "evidence_manifest_sha256", "build_identity_sha256",
+                     "evidence_contract")
+    assert {key: specialized[key] for key in anchor_fields} == {
+        "run_id": descriptor["run_id"],
+        "root_manifest_sha256": descriptor["root_manifest_sha256"],
+        "evidence_manifest_sha256": descriptor["evidence_manifest_sha256"],
+        "build_identity_sha256": descriptor["build_identity_sha256"],
+        "evidence_contract": descriptor["evidence_contract"],
     }
 
 

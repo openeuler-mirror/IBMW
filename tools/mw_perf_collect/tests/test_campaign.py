@@ -503,9 +503,9 @@ def _pass_rollback(monkeypatch, calls=None, descriptors=None):
         result = {"valid": True, "failure_codes": [], "descriptor": expected_descriptor}
         if descriptors is not None:
             anchor = descriptors["exact_anchor"]
-            result.update({key: anchor[key] for key in (
-                "run_id", "root_manifest_sha256", "evidence_manifest_sha256",
-                "evidence_contract", "build_identity_sha256")})
+            anchor_fields = ("run_id", "root_manifest_sha256", "evidence_manifest_sha256", "evidence_contract",
+                             "build_identity_sha256")
+            result.update({key: anchor[key] for key in anchor_fields})
         return result
 
     monkeypatch.setattr(rollback, "validate_trace_off_rollback_companion", passed)

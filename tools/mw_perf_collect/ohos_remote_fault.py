@@ -403,11 +403,10 @@ def _matrix_from_snapshots(subjects: Mapping[str, Mapping[str, bytes]],
         values = [item[field] for item in cases]
         if len(set(values)) != len(values):
             raise OhosRemoteFaultError(f"fault subject {field} values must be unique")
-    case_rows = [{key: item[key] for key in (
-        "case_id", "subject_run_id", "request_challenge", "capture_nonce", "archive_sha256",
-        "archive_tree_sha256", "observed_failure_kind", "observed_error",
-        "observed_failure_codes", "injected_observation", "runtime_image_hashes")}
-        for item in cases]
+    case_fields = ("case_id", "subject_run_id", "request_challenge", "capture_nonce", "archive_sha256",
+                   "archive_tree_sha256", "observed_failure_kind", "observed_error", "observed_failure_codes",
+                   "injected_observation", "runtime_image_hashes")
+    case_rows = [{key: item[key] for key in case_fields} for item in cases]
     matrix = {
         "schema": MATRIX_SCHEMA, "matrix_id": "ohos-runtime-fault-matrix-" +
         _digest(_canonical(case_rows))[:24], "campaign_id": anchor_registration["campaign_id"],

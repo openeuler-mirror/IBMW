@@ -297,7 +297,9 @@ def round_analysis(pre, post, cpus, args, own_cpu=None, wall=None, quiet=None, p
                        + "; ".join(p["args"][:60] for p in fp_end[:3]))
     if quiet is not None and not quiet["quiet"]:
         reasons.extend(quiet["reasons"])
-    freqs = [s["freq"][c] for s in (pre, post) for c in cpus if c in s["freq"]]
+    freqs = []
+    for s in (pre, post):
+        freqs += [s["freq"][c] for c in cpus if c in s["freq"]]
     if freqs and min(freqs) != max(freqs):
         # Sampled outside the load only: a hint, not a verdict.
         notes.append(f"cpufreq of the watched CPUs not constant around the round: {min(freqs)}..{max(freqs)} kHz")

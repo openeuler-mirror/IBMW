@@ -277,8 +277,9 @@ def _baseline_metadata_bytes(root_raw: bytes, evidence_raw: bytes, contract_raw:
     if isinstance(trace, dict) and trace.get("registration_contract_version") != version:
         raise ValueError("root manifest contract version is not bound")
     entries = evidence.get("entries")
-    matches = [item for item in entries if isinstance(item, dict)
-               and item.get("relative_path") == target_relative] if isinstance(entries, list) else []
+    matches = []
+    if isinstance(entries, list):
+        matches = [item for item in entries if isinstance(item, dict) and item.get("relative_path") == target_relative]
     target_entry_stale_or_missing = (
         len(matches) != 1 or matches[0].get("status") != "required"
         or not isinstance(matches[0].get("sha256"), str)

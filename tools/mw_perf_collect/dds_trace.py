@@ -234,11 +234,9 @@ def validate_directory_files(files: dict[str, bytes], schemas: dict[str, dict[st
                              topology_sha256: str | None = None,
                              registration_contract_version: str | None = None) -> dict[str, Any]:
     """Validate producer files after a graceful managed shutdown."""
-    meta_files = sorted(name for name in files if name.endswith(".meta.json")
-                        and not name.endswith(".exact.meta.json"))
+    meta_files = sorted(name for name in files if name.endswith(".meta.json") and not name.endswith(".exact.meta.json"))
     binary_files = sorted(name for name in files if name.endswith(".ibct"))
-    seal_files = sorted(name for name in files if name.endswith(".seal.json")
-                        and not name.endswith(".exact.seal.json"))
+    seal_files = sorted(name for name in files if name.endswith(".seal.json") and not name.endswith(".exact.seal.json"))
     if not meta_files or not binary_files or not seal_files:
         raise ValueError("DDS trace requires meta, binary segments, and seal")
     metas: dict[str, tuple[dict[str, Any], str]] = {}
@@ -341,9 +339,9 @@ def validate_directory_files(files: dict[str, bytes], schemas: dict[str, dict[st
         }
         if any(seal.get(key) != value for key, value in checks.items()):
             raise ValueError("DDS trace seal/header count or identity mismatch")
-        if any(seal.get(key) != meta.get(key) for key in (
-                "producer_pid", "producer_start_time_ticks", "trace_mode",
-                "sampling_algorithm", "sampling_permyriad")):
+        seal_bound_fields = ("producer_pid", "producer_start_time_ticks", "trace_mode", "sampling_algorithm",
+                             "sampling_permyriad")
+        if any(seal.get(key) != meta.get(key) for key in seal_bound_fields):
             raise ValueError("DDS trace seal/meta mismatch")
         zero_loss_finalization_failed = (
             seal.get("finalized") is not True or seal.get("sealed") is not True
@@ -386,6 +384,8 @@ def validate_directory_files(files: dict[str, bytes], schemas: dict[str, dict[st
         joined = derive_exact_deliveries(stage_events, callback_events)
         exact_seal = next(_json_object(files[name]) for name in files
                           if name.endswith(".exact.seal.json"))
+        counter_fields = ("record_count", "dropped", "invalid_identity", "missing_registration", "unsupported_async",
+                          "unsupported_multi_handler", "pending", "io_error")
         result["trace_quality_facts"] = {
             "trace_mode": next(iter(metas.values()))[0]["trace_mode"],
             "sampling_algorithm": next(iter(metas.values()))[0]["sampling_algorithm"],
@@ -398,9 +398,7 @@ def validate_directory_files(files: dict[str, bytes], schemas: dict[str, dict[st
                       "export_discarded": total_export_discarded, "pending": total_pending,
                       "active_producers": total_active_producers, "io_error": any_io_error,
                       "exported": total_exported},
-            "exact": {field: exact_seal[field] for field in (
-                "record_count", "dropped", "invalid_identity", "missing_registration",
-                "unsupported_async", "unsupported_multi_handler", "pending", "io_error")},
+            "exact": {field: exact_seal[field] for field in counter_fields},
         }
         return {**result, "stage_record_count": result["record_count"], **exact_result,
                 "joined_records": joined, "stream_id": exact_stream_id,
@@ -478,8 +476,8 @@ def derive_hook_callgraph(identity_derivation: dict[str, Any],
             or resolution.get("schema") not in (
                 "mw_perf.p0a.resolution.v2", "mw_perf.p0a.remote_resolution.v1")):
         raise ValueError("hook callgraph requires identity and resolution proofs")
-    identity = {field: records[0][field] for field in (
-        "run_id", "capability_id", "path_id", "deployment_mode")}
+    identity_fields = ("run_id", "capability_id", "path_id", "deployment_mode")
+    identity = {field: records[0][field] for field in identity_fields}
     if any(record.get(field) != value for record in records
            for field, value in identity.items()):
         raise ValueError("identity trace records disagree")
@@ -843,9 +841,8 @@ def derive_communication_latency(identity_derivation: dict[str, Any],
     uint64_max = (1 << 64) - 1
     keys: list[dict[str, Any]] = []
     for identity_record, sample in zip(records, latency_records):
-        key = {field: sample.get(field) for field in (
-            "writer_guid", "sequence_high", "sequence_low", "reader_guid",
-            "callback_registration_id")}
+        sample_key_fields = ("writer_guid", "sequence_high", "sequence_low", "reader_guid", "callback_registration_id")
+        key = {field: sample.get(field) for field in sample_key_fields}
         if any(identity_record.get(field) != value for field, value in key.items()):
             raise ValueError("communication latency sample set differs from identity")
         boundary_arithmetic_mismatch = (
@@ -927,6 +924,10 @@ def derive_communication_latency(identity_derivation: dict[str, Any],
             "latency_samples_record_count": len(latency_records),
             "sample_set_sha256": delivery_hash, "sample_set_count": len(ordered_keys),
             "record_count": 1}
+
+
+_STREAM_IDENTITY_FIELDS = ("run_id", "capability_id", "path_id", "deployment_mode", "stream_id", "producer_pid",
+                           "producer_start_time_ticks")
 
 
 def derive_communication_delivery(identity_derivation: dict[str, Any],
@@ -1012,8 +1013,8 @@ def derive_communication_delivery(identity_derivation: dict[str, Any],
         raise ValueError("communication delivery requires zero status")
 
     expected_count = frozen_expectations["publish_count"]
-    if not all(len(items) == expected_count for items in (
-            publish_keys, receive_keys, dispatch_keys, callback_keys, records)):
+    key_sets = (publish_keys, receive_keys, dispatch_keys, callback_keys, records)
+    if not all(len(items) == expected_count for items in key_sets):
         raise ValueError("communication delivery event count mismatch")
     sample_set, receive_set = set(publish_keys), set(receive_keys)
     dispatch_set = set(dispatch_keys)
@@ -1062,9 +1063,7 @@ def derive_communication_delivery(identity_derivation: dict[str, Any],
             or delivery_hash != hook_value.get("delivery_set", {}).get("sha256")
             or delivery_hash != communication_latency.get("sample_set_sha256")):
         raise ValueError("communication delivery upstream delivery-set hash mismatch")
-    identity = {field: records[0][field] for field in (
-        "run_id", "capability_id", "path_id", "deployment_mode", "stream_id",
-        "producer_pid", "producer_start_time_ticks")}
+    identity = {field: records[0][field] for field in _STREAM_IDENTITY_FIELDS}
     loss_fields = ("dropped", "invalid_identity", "unsupported_async",
                    "missing_registration", "unsupported_multi_handler")
     if any(trace_result.get(field) != 0 for field in loss_fields):
@@ -1244,9 +1243,7 @@ def derive_trace_quality(identity_derivation: dict[str, Any],
     if loss_counter_or_correlation_failed:
         raise ValueError("trace quality loss, counter, or correlation fact failed")
 
-    identity = {field: records[0][field] for field in (
-        "run_id", "capability_id", "path_id", "deployment_mode", "stream_id",
-        "producer_pid", "producer_start_time_ticks")}
+    identity = {field: records[0][field] for field in _STREAM_IDENTITY_FIELDS}
     if any(record.get(field) != value for record in records
            for field, value in identity.items()):
         raise ValueError("trace quality run identity mismatch")

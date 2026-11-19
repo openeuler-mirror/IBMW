@@ -184,6 +184,28 @@ def _schema_audit(documents: dict[str, tuple[str, str]] | None = None,
     }
 
 
+def _is_integrity_rule(item: Any) -> bool:
+    return isinstance(item, dict) and item.get("name") == "resource_integrity"
+
+
+def _is_named_observation(item: Any, name: str) -> bool:
+    return isinstance(item, dict) and item.get("name") == name
+
+
+def _finite_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _pattern_matches(item: Any, name: str) -> bool:
+    return (isinstance(item, dict) and isinstance(item.get("pattern"), str)
+            and fnmatch.fnmatchcase(name, item["pattern"]))
+
+
+def _entry_for_path(entries: list[Any], relative: str) -> dict[str, Any] | None:
+    """First evidence entry declaring ``relative``, or None."""
+    return next((item for item in entries if isinstance(item, dict) and item.get("relative_path") == relative), None)
+
+
 def validation_matches_current(recorded: Any, current: Any) -> bool:
     """Compare archived validation with current semantics across audit rollout.
 
@@ -202,9 +224,7 @@ def validation_matches_current(recorded: Any, current: Any) -> bool:
                     and not any(isinstance(item, dict)
                                 and item.get("name") == "resource_integrity"
                                 for item in recorded_rules)):
-                expected["rules"] = [item for item in expected.get("rules", [])
-                                     if not (isinstance(item, dict)
-                                             and item.get("name") == "resource_integrity")]
+                expected["rules"] = [item for item in expected.get("rules", []) if not _is_integrity_rule(item)]
         return recorded == expected
     return recorded == current
 
@@ -314,8 +334,7 @@ def _ros2_preflight_gate(result: Any, options: dict[str, Any], required: bool) -
     if not required:
         return {"required": False, "ok": True, "failure_reasons": []}
     observations = result.get("observations", []) if isinstance(result, dict) else []
-    record = next((item for item in observations if isinstance(item, dict)
-                   and item.get("name") == "ros2_preflight"), None)
+    record = next((item for item in observations if _is_named_observation(item, "ros2_preflight")), None)
     value = record.get("value") if isinstance(record, dict) else None
     schema_errors = validate_ros2_preflight_schema(value)
     reasons = [f"schema:{error}" for error in schema_errors]
@@ -611,20 +630,26 @@ def _validate_v5_resolution_roles(declarations: list[dict[str, Any]]) -> None:
         raise ValueError("P0a contract v5 requires sut/exe and extension/maps resolution images")
 
 
+def _observation_matches_declaration(item: dict[str, Any], declaration: dict[str, Any]) -> bool:
+    """True if one runtime observation is the image the resolution declaration expects."""
+    same_identity = (item.get("source") == declaration.get("source")
+                     and item.get("resolved_path") == declaration.get("expected_path")
+                     and item.get("sha256") == declaration.get("sha256"))
+    same_file = (item.get("device") == declaration.get("expected_device")
+                 and item.get("inode") == declaration.get("expected_inode")
+                 and item.get("size") == declaration.get("expected_size"))
+    executable_mapping = (declaration.get("source") != "maps"
+                          or isinstance(item.get("mapping"), dict)
+                          and "x" in item["mapping"].get("permissions", ""))
+    return same_identity and same_file and executable_mapping
+
+
 def resolution_matches(declarations: list[dict[str, Any]],
                        observations: list[dict[str, Any]]) -> list[dict[str, Any]]:
     matches: list[dict[str, Any]] = []
     for declaration in declarations:
         observed = sorted(item["observation_id"] for item in observations
-                          if item.get("source") == declaration.get("source")
-                          and item.get("resolved_path") == declaration.get("expected_path")
-                          and item.get("sha256") == declaration.get("sha256")
-                          and item.get("device") == declaration.get("expected_device")
-                          and item.get("inode") == declaration.get("expected_inode")
-                          and item.get("size") == declaration.get("expected_size")
-                          and (declaration.get("source") != "maps"
-                               or isinstance(item.get("mapping"), dict)
-                               and "x" in item["mapping"].get("permissions", "")))
+                          if _observation_matches_declaration(item, declaration))
         matches.append({"role": declaration.get("role"), "name": declaration.get("name"),
                         "source": declaration.get("source"), "expected_path": declaration.get("expected_path"),
                         "expected_sha256": declaration.get("sha256"),
@@ -713,13 +738,15 @@ def _runtime_image_result(required: Any, observations: list[dict[str, Any]], run
             artifacts_valid = False
         expected_sha = binary.get("sha256") if binary is not None else declared_sha
         source = declaration.get("source")
-        found = [x["observation_id"] for x in normalized_observations
-                 if x.get("source") == source
-                 and expected_resolved is not None and x.get("resolved_path") == expected_resolved
-                 and (source != "maps" or isinstance(x.get("mapping"), dict)
-                      and isinstance(x["mapping"].get("permissions"), str)
-                      and "x" in x["mapping"]["permissions"])
-                 and (expected_sha is None or x.get("sha256") == expected_sha)]
+        found = []
+        for x in normalized_observations:
+            same_path = (x.get("source") == source and expected_resolved is not None
+                         and x.get("resolved_path") == expected_resolved)
+            executable_mapping = (source != "maps" or isinstance(x.get("mapping"), dict)
+                                  and isinstance(x["mapping"].get("permissions"), str)
+                                  and "x" in x["mapping"]["permissions"])
+            if same_path and executable_mapping and (expected_sha is None or x.get("sha256") == expected_sha):
+                found.append(x["observation_id"])
         matches.append({"role": declaration.get("role"), "name": declaration.get("name"),
                         "expected_path": expected_path, "expected_sha256": expected_sha,
                         "source": source, "observed": found})
@@ -936,6 +963,10 @@ _REQUIRED_MANIFEST_FIELDS = ("schema_version", "tool_version", "run_id", "adapte
                              "scenario_contract_hash", "metric_availability", "measurement_kind", "pid",
                              "pid_start_time_ticks", "states", "sample_count", "sample_artifacts", "metrics_valid",
                              "adapter_readiness")
+_EXACT_METADATA_FIELDS = ("registration_contract_version", "run_type", "observer", "capability_id", "path_id",
+                          "deployment_mode")
+_TRACE_LOSS_FIELDS = ("dropped", "invalid_identity", "missing_registration", "unsupported_async",
+                      "unsupported_multi_handler")
 _SAMPLE_ARTIFACT_PATHS = {
     "process": "raw/process.jsonl",
     "network": "raw/network.jsonl",
@@ -1111,9 +1142,8 @@ def _valid_jsonl(path: Path, kind: str) -> bool:
             for item in processes:
                 if not isinstance(item["pid"], int) or isinstance(item["pid"], bool) or item["pid"] <= 0:
                     return False
-                if any(not isinstance(item[name], (int, float)) or isinstance(item[name], bool)
-                       or not math.isfinite(item[name]) for name in ("cpu_seconds", "rss_bytes", "threads",
-                                                                     "start_time_ticks")):
+                if any(not _finite_number(item[name])
+                       for name in ("cpu_seconds", "rss_bytes", "threads", "start_time_ticks")):
                     return False
                 invalid_pss_bytes = (
                     item["pss_bytes"] is not None
@@ -1292,8 +1322,7 @@ def validate_dir(path: Path, profile: str | None = None, config: dict[str, Any] 
         expected_exact_metadata = {
             "run_id": m.get("run_id"),
             **{field: trace_controls.get(field) if isinstance(trace_controls, dict) else None
-               for field in ("registration_contract_version", "run_type", "observer",
-                             "capability_id", "path_id", "deployment_mode")},
+               for field in _EXACT_METADATA_FIELDS},
             "measurement_kind": m.get("measurement_kind"),
         }
     p0a_validation_kwargs = {
@@ -1344,9 +1373,7 @@ def validate_dir(path: Path, profile: str | None = None, config: dict[str, Any] 
             and all(trace_controls.get(field) == fresh_trace.get(field) for field in exact_summary_fields)
             and all(nonnegative_trace_int(field)
                     for field in ("record_count", "exact_record_count", "stream_count", "segment_count"))
-            and all(trace_controls.get(field) == 0 for field in (
-                "dropped", "invalid_identity", "missing_registration", "unsupported_async",
-                "unsupported_multi_handler")))
+            and all(trace_controls.get(field) == 0 for field in _TRACE_LOSS_FIELDS))
     rules = [{"name": "resource_integrity", "passed": not resource_errors},
              {"name": "required_fields", "passed": not missing},
              {"name": "manifest_schema", "passed": not schema_errors},
@@ -1988,9 +2015,8 @@ def _trace_files(run_dir: Path) -> list[str]:
 
 
 def collector_trace_summary(trace_result: dict[str, Any]) -> dict[str, Any]:
-    summary = {key: value for key, value in trace_result.items()
-               if key not in ("events", "joined_records", "stream_id",
-                              "raw_stage_events", "raw_callback_events")}
+    bulky = ("events", "joined_records", "stream_id", "raw_stage_events", "raw_callback_events")
+    summary = {key: value for key, value in trace_result.items() if key not in bulky}
     if trace_result.get("status") == "exact_correlated":
         summary["exact_record_count"] = trace_result.get("record_count")
         summary["record_count"] = trace_result.get("stage_record_count")
@@ -2005,8 +2031,7 @@ def directory_file_declaration(directory: dict[str, Any], relative: str) -> dict
             raise ValueError("directory file schema is missing")
         return {**directory, "relative_path": relative, "schema_version": schema}
     name = relative.removeprefix(directory["relative_path"])
-    matches = [item for item in patterns if isinstance(item, dict)
-               and isinstance(item.get("pattern"), str) and fnmatch.fnmatchcase(name, item["pattern"])]
+    matches = [item for item in patterns if _pattern_matches(item, name)]
     if name.endswith(".exact.meta.json"):
         matches = [item for item in matches if item.get("pattern") == "*.exact.meta.json"]
     elif name.endswith(".exact.seal.json"):
@@ -2086,8 +2111,7 @@ def _valid_resolution_v2(run_dir: Path, p0a_manifest: dict[str, Any],
         return False
     publication = root.get("p0a_resolution")
     digest = hashlib.sha256(data).hexdigest()
-    entry = next((item for item in entries if isinstance(item, dict)
-                  and item.get("relative_path") == relative), None)
+    entry = _entry_for_path(entries, relative)
     invalid_root_publication = (
         root.get("mode") != "managed" or root.get("run_type") != "exact_run"
         or root.get("run_status") != "completed" or "cleanup_error" in root
@@ -2214,8 +2238,7 @@ def _valid_resolution_v2(run_dir: Path, p0a_manifest: dict[str, Any],
 
 
 def _remote_entry_digest(entries: list[Any], relative: str, data: bytes) -> bool:
-    entry = next((item for item in entries if isinstance(item, dict)
-                  and item.get("relative_path") == relative), None)
+    entry = _entry_for_path(entries, relative)
     return isinstance(entry, dict) and entry.get("sha256") == hashlib.sha256(data).hexdigest()
 
 
@@ -2246,8 +2269,8 @@ def _valid_remote_capture(run_dir: Path, p0a_manifest: dict[str, Any],
             registration, raw=registration_raw, expected_sha256=registration_digest,
             approval=approval, approval_raw=approval_raw,
             expected_approval_sha256=approval_digest)
-        if not all(isinstance(item, dict) for item in (
-                root, request, result, envelope, declarations_doc, resolution)):
+        documents = (root, request, result, envelope, declarations_doc, resolution)
+        if not all(isinstance(item, dict) for item in documents):
             return False
         for relative, data in (
             ("raw/remote_capture/request.json", request_raw),
@@ -2581,8 +2604,9 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
                    "validation/communication_delivery.json", "validation/trace_quality.json",
                    "normalized/identity_trace.jsonl",
                    "validation/fault_injection.json", "validation/rollback.json"]
-    conclusions = {record.get("conclusion") for path in proof_paths for record in decoded.get(path, [])
-                   if isinstance(record, dict)}
+    conclusions = set()
+    for path in proof_paths:
+        conclusions.update(record.get("conclusion") for record in decoded.get(path, []) if isinstance(record, dict))
     if any(path in expected_map for path in proof_paths) and conclusions != {"pass"}:
         errors.append("P0A_CROSS_ARTIFACT")
     if (trusted.get("registration_contract_version") in (
@@ -2623,8 +2647,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
             relative = "normalized/identity_trace.jsonl"
             artifact = _secure_read(run_dir, relative)[0]
             publication = root.get("p0a_identity_trace")
-            entry = next((item for item in entry_list if isinstance(item, dict)
-                          and item.get("relative_path") == relative), None)
+            entry = _entry_for_path(entry_list, relative)
             expected_publication = {
                 "collector_written": True, "relative_path": relative,
                 "content_sha256": derived["content_sha256"],
@@ -2666,8 +2689,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
             relative = "capability/hook_callgraph.json"
             artifact = _secure_read(run_dir, relative)[0]
             publication = root.get("p0a_hook_callgraph")
-            entry = next((item for item in entry_list if isinstance(item, dict)
-                          and item.get("relative_path") == relative), None)
+            entry = _entry_for_path(entry_list, relative)
             expected_publication = {
                 "collector_written": True, "relative_path": relative,
                 "content_sha256": derived_hook["content_sha256"],
@@ -2712,8 +2734,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
                 derived = normalized[key]
                 artifact = _secure_read(run_dir, relative)[0]
                 publication = root.get(metadata_name)
-                entry = next((item for item in entry_list if isinstance(item, dict)
-                              and item.get("relative_path") == relative), None)
+                entry = _entry_for_path(entry_list, relative)
                 expected_publication = {
                     "collector_written": True, "relative_path": relative,
                     "content_sha256": derived["content_sha256"],
@@ -2755,8 +2776,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
             relative = "capability/communication_latency.json"
             artifact = _secure_read(run_dir, relative)[0]
             publication = root.get("p0a_communication_latency")
-            entry = next((item for item in entry_list if isinstance(item, dict)
-                          and item.get("relative_path") == relative), None)
+            entry = _entry_for_path(entry_list, relative)
             expected_publication = {
                 "collector_written": True, "relative_path": relative,
                 "content_sha256": derived["content_sha256"],
@@ -2804,8 +2824,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
             relative = "validation/communication_delivery.json"
             artifact = _secure_read(run_dir, relative)[0]
             publication = root.get("p0a_communication_delivery")
-            entry = next((item for item in entry_list if isinstance(item, dict)
-                          and item.get("relative_path") == relative), None)
+            entry = _entry_for_path(entry_list, relative)
             expected_publication = {
                 "collector_written": True, "relative_path": relative,
                 "content_sha256": derived["content_sha256"],
@@ -2847,8 +2866,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
             relative = "validation/trace_quality.json"
             artifact = _secure_read(run_dir, relative)[0]
             publication = root.get("p0a_trace_quality")
-            entry = next((item for item in entry_list if isinstance(item, dict)
-                          and item.get("relative_path") == relative), None)
+            entry = _entry_for_path(entry_list, relative)
             expected_publication = {
                 "collector_written": True, "relative_path": relative,
                 "content_sha256": derived["content_sha256"],
@@ -2968,8 +2986,8 @@ def _stop_managed(proc: subprocess.Popen[Any], timeout: float, known: dict[int, 
 
     def alive() -> list[tuple[int, int]]:
         proc.poll()  # reap the leader promptly so a zombie is not treated as live
-        return [(p, s) for p,
-                s in known.items() if not (p == proc.pid and proc.returncode is not None) and _same_process(p, s)]
+        leader_reaped = proc.returncode is not None
+        return [(p, s) for p, s in known.items() if not (p == proc.pid and leader_reaped) and _same_process(p, s)]
     for sig in (signal.SIGTERM, signal.SIGKILL):
         targets = alive()
         if sig == signal.SIGKILL and targets:

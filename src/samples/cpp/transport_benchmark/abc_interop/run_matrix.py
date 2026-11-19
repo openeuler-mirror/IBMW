@@ -231,14 +231,13 @@ def main(argv=None):
                             "or A, B, S: mw_perf_collect comparison plans do not accept lane order "
                             + ",".join(order))
     a.output.mkdir(parents=True, exist_ok=True)
-    metadata = {name: _declared(value) for name, value in (
-        ("contract", a.contract), ("profile", a.profile),
-        ("workload", a.workload), ("resource_scope", a.resource_scope))}
+    declared = (("contract", a.contract), ("profile", a.profile),
+                ("workload", a.workload), ("resource_scope", a.resource_scope))
+    metadata = {name: _declared(value) for name, value in declared}
     results = []
     runner = pathlib.Path(__file__).with_name("run_block.py")
     if a.collector_managed:
-        missing = [name for name, value in (("contract", a.contract), ("profile", a.profile),
-                   ("workload", a.workload), ("resource_scope", a.resource_scope)) if value is None]
+        missing = [name for name, value in declared if value is None]
         if missing:
             _parser().error("--collector-managed requires " + ", ".join("--" + x.replace("_", "-") for x in missing))
     canonical_runs = {}

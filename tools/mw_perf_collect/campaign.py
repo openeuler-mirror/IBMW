@@ -1122,8 +1122,8 @@ def specialized_companion(role: str, path: Path, descriptor: dict[str, Any],
 
 def validate_role_bindings(results: Mapping[str, Mapping[str, Any]]) -> None:
     anchor = results["exact_anchor"]
-    identity = {key: anchor.get(key) for key in
-                ("run_id", "root_manifest_sha256", "evidence_manifest_sha256", "evidence_contract")}
+    anchor_fields = ("run_id", "root_manifest_sha256", "evidence_manifest_sha256", "evidence_contract")
+    identity = {key: anchor.get(key) for key in anchor_fields}
     for role in _FINAL_ROLE_ORDER[1:]:
         result = results[role]
         descriptor = result.get("descriptor")

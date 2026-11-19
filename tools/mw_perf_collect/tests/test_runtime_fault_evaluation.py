@@ -12,6 +12,7 @@
 # limitations under the License.
 
 import hashlib
+import itertools
 import json
 import struct
 from pathlib import Path
@@ -415,12 +416,7 @@ def test_every_case_rejects_nonzero_baseline_and_exclusions(tmp_path, subjects,
         evaluate_runtime_fault_matrix(subjects, tmp_path / "experiment", production_anchor)
 
 
-@pytest.mark.parametrize("case_id,contaminant", [
-    (case_id, contaminant)
-    for case_id in CASE_IDS
-    for contaminant in CASE_IDS
-    if contaminant != case_id
-])
+@pytest.mark.parametrize("case_id,contaminant", list(itertools.permutations(CASE_IDS, 2)))
 def test_each_case_rejects_an_unrelated_primary_observation(tmp_path, subjects,
                                                             production_anchor, case_id, contaminant):
     subject = subjects[case_id]

@@ -23,6 +23,17 @@ import sys
 import tempfile
 
 
+def _is_scenario_test(name):
+    return name.startswith("ibmw_diag_") and (name.endswith("_functional_test") or name.endswith("_network_test"))
+
+
+def _is_dependency_path(path, build):
+    """A system/ROS library directory, not the build tree nor one holding IBMW libraries."""
+    if not path or Path(path) == build or build in Path(path).parents:
+        return False
+    return not any(Path(path).glob("libibmw_*.so"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, required=True)
@@ -41,9 +52,7 @@ def main():
     original.rename(installed)
     metadata = subprocess.run(["ctest", "--test-dir", str(args.build), "-C", args.config,
                                "--show-only=json-v1"], capture_output=True, text=True, check=True)
-    cases = [test for test in json.loads(metadata.stdout)["tests"]
-             if test["name"].startswith("ibmw_diag_")
-             and (test["name"].endswith("_functional_test") or test["name"].endswith("_network_test"))]
+    cases = [test for test in json.loads(metadata.stdout)["tests"] if _is_scenario_test(test["name"])]
     if not cases:
         raise AssertionError("No functional scenarios found; installation cannot pass vacuously")
     peers = installed / "test-peers"
@@ -57,8 +66,7 @@ def main():
     env.pop("IBMW_CLI_CONFIG", None)
     # System/ROS dependency paths are valid; a production build-tree fallback is not.
     dependency_paths = [p for p in env.get("LD_LIBRARY_PATH", "").split(os.pathsep)
-                        if p and Path(p) != args.build and args.build not in Path(p).parents
-                        and not any(Path(p).glob("libibmw_*.so"))]
+                        if _is_dependency_path(p, args.build)]
     # Follow the documented installed runtime environment, pointing exclusively
     # at the relocated prefix for IBMW libraries and ROS-generated interfaces.
     env["LD_LIBRARY_PATH"] = os.pathsep.join([str(installed / "lib"), str(installed / "bin"), *dependency_paths])

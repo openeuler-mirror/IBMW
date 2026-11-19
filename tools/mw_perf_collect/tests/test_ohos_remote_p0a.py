@@ -342,9 +342,8 @@ def test_materializes_complete_candidate_from_native_trace(tmp_path):
     assert envelope["trust_classification"] == ohos_registration.TRUST_CLASSIFICATION
     forbidden = {"size", "start_address", "end_address", "permissions", "timestamp",
                  "cpu_seconds", "rss_bytes", "pss_bytes", "threads"}
-    assert not forbidden.intersection({key for observation in
-                                       resolution["ready_observations"] + resolution["completion_observations"]
-                                       for key in observation})
+    observations = resolution["ready_observations"] + resolution["completion_observations"]
+    assert not forbidden.intersection({key for observation in observations for key in observation})
 
 
 def stat_mode(path):

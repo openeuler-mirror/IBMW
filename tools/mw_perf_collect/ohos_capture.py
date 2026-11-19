@@ -82,6 +82,10 @@ def _fail(message: str) -> None:
     raise CaptureSemanticError(message)
 
 
+def _all_equal(expected: Any, *values: Any) -> bool:
+    return all(value == expected for value in values)
+
+
 def strict_json(data: bytes, member_name: str) -> dict[str, Any]:
     def reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         result: dict[str, Any] = {}
@@ -137,6 +141,7 @@ def _canonical_request(expected: dict[str, Any]) -> bytes:
     keys = _V2_REQUEST_KEYS if expected.get("protocol") == _V2_REQUEST_PROTOCOL else _REQUEST_KEYS
     if set(expected) != keys:
         _fail("expected request protocol fields mismatch")
+    required_text_fields = ("capability_id", "path_id", "run_id", "run_root", "topology_generation")
     expected_request_malformed = (
         not isinstance(expected["argv"], list) or not expected["argv"]
         or not all(isinstance(item, str) for item in expected["argv"])
@@ -146,8 +151,7 @@ def _canonical_request(expected: dict[str, Any]) -> bytes:
         or not _integer(expected["timeout_ms"], minimum=1)
         or expected["trace_mode"] not in {"off", "sampled", "full"}
         or not all(isinstance(expected[key], str) and expected[key]
-                   for key in ("capability_id", "path_id", "run_id", "run_root",
-                               "topology_generation"))
+                   for key in required_text_fields)
         or not isinstance(expected["topology_sha256"], str)
         or _HEX64.fullmatch(expected["topology_sha256"]) is None
         or not isinstance(expected["request_challenge"], str)
@@ -510,12 +514,10 @@ def _validate_v2_bindings(files: dict[str, bytes], manifest: dict[str, Any],
         or attestation["completion_eof_observed"] is not True
         or len(ready_images) != 5 or completion_images != ready_images
         or manifest["completion_images"] != completion_images
-        or any(value != ready_hash for value in (
-            completion["ready_images_sha256"], attestation["ready_images_sha256"],
-            manifest["ready_images_sha256"]))
-        or any(value != completion_hash for value in (
-            completion["completion_images_sha256"], attestation["completion_images_sha256"],
-            manifest["completion_images_sha256"]))
+        or not _all_equal(ready_hash, completion["ready_images_sha256"], attestation["ready_images_sha256"],
+                          manifest["ready_images_sha256"])
+        or not _all_equal(completion_hash, completion["completion_images_sha256"],
+                          attestation["completion_images_sha256"], manifest["completion_images_sha256"])
     )
     if v2_replay_mismatch:
         _fail("v2 completion or runtime identity replay mismatch")

@@ -86,19 +86,17 @@ def _payload_json(payloads: Mapping[str, bytes], name: str) -> dict[str, Any]:
     return value
 
 
+def _is_complete_required(item: Any) -> bool:
+    return isinstance(item, dict) and item.get("status") == "required" and item.get("finalization") == "complete"
+
+
 def _expected_formal_payloads(evidence: Mapping[str, Any]) -> set[str]:
     entries = evidence.get("entries")
     if not isinstance(entries, list):
         raise ValueError("formal evidence entries are invalid")
-    expected = {
-        item["relative_path"] for item in entries
-        if isinstance(item, dict) and item.get("status") == "required"
-        and item.get("finalization") == "complete"
-    }
-    if len(expected) != sum(
-            1 for item in entries
-            if isinstance(item, dict) and item.get("status") == "required"
-            and item.get("finalization") == "complete"):
+    complete_required = [item for item in entries if _is_complete_required(item)]
+    expected = {item["relative_path"] for item in complete_required}
+    if len(expected) != len(complete_required):
         raise ValueError("formal evidence paths are invalid")
     return expected | _FORMAL_SUPPORT_FILES
 

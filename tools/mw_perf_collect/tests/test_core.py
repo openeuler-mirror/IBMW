@@ -27,6 +27,13 @@ from mw_perf_collect.core import proc_stat, validate_dir, build_p0a_evidence_man
 _P0A_VERSION = "mw_perf.p0a_contract.v1"
 
 
+ARCHIVED_CORE_METRICS_FIELDS = ("status", "record_count", "kinds", "content_sha256", "provenance")
+
+
+def _is_trace_or_later(relative_path, later):
+    return relative_path.startswith("raw/comm_trace/") or relative_path in later
+
+
 def _p0a_record(schema, **fields):
     return {"schema": schema, "run_id": "r", "capability_id": "c", "path_id": "p",
             "deployment_mode": "managed", "finalized": True, **fields}
@@ -245,10 +252,10 @@ def test_p0a_final_trace_revalidation_receives_collector_controls(tmp_path, monk
                                             topology_generation="generation-1", topology_sha256="ab" * 32)
     assert result["valid"]
     assert result["dds_comm_trace"] == {"required": True, "status": "supported"}
-    assert {name: captured[name] for name in (
-        "producer_pid", "producer_start_time_ticks", "topology_generation", "topology_sha256")} == {
-            "producer_pid": 123, "producer_start_time_ticks": 456,
-            "topology_generation": "generation-1", "topology_sha256": "ab" * 32}
+    identity_fields = ("producer_pid", "producer_start_time_ticks", "topology_generation", "topology_sha256")
+    assert {name: captured[name] for name in identity_fields} == {
+        "producer_pid": 123, "producer_start_time_ticks": 456,
+        "topology_generation": "generation-1", "topology_sha256": "ab" * 32}
     for controls in (
         {"producer_pid": 123, "producer_start_time_ticks": 456,
          "topology_generation": None, "topology_sha256": "ab" * 32},
@@ -497,11 +504,10 @@ def test_proc_stat_parses_comm_with_spaces_and_parentheses(monkeypatch):
 
 
 def test_validate_dir_fails_closed_for_missing_required_field(tmp_path):
-    manifest: dict[str, object] = {name: True for name in (
-        "schema_version", "tool_version", "run_id", "adapter", "mode", "run_status",
-        "scenario_contract_hash", "metric_availability", "measurement_kind", "start_time",
-        "end_time", "pid", "states", "sample_count", "metrics_valid", "adapter_readiness",
-    )}
+    required_fields = ("schema_version", "tool_version", "run_id", "adapter", "mode", "run_status",
+                       "scenario_contract_hash", "metric_availability", "measurement_kind", "start_time", "end_time",
+                       "pid", "states", "sample_count", "metrics_valid", "adapter_readiness")
+    manifest: dict[str, object] = {name: True for name in required_fields}
     manifest.update(run_status="completed", sample_count=1, metric_availability="supported")
     (tmp_path / "manifest.json").write_text(json.dumps(manifest))
     (tmp_path / "raw").mkdir()
@@ -727,8 +733,7 @@ def test_archive_core_metrics_output_round_trips_through_validate_dir(tmp_path):
     manifest.update(adapter="ibmw", mode="managed", pid=123, pid_start_time_ticks=456,
                     root="/source", build={},
                     core_metrics={"required": True, **{
-                        key: archived[key] for key in
-                        ("status", "record_count", "kinds", "content_sha256", "provenance")
+                        key: archived[key] for key in ARCHIVED_CORE_METRICS_FIELDS
                     }, "source_path": archived["source_path"]})
     (tmp_path / "manifest.json").write_text(json.dumps(manifest))
     validation = validate_dir(tmp_path)
@@ -1771,12 +1776,9 @@ def _build_v3_resolution_fixture(path, monkeypatch):
         declarations = original_declarations(
             contract, run_type, observer, measurement_kind, deployment_mode)
         if contract["registration_contract_version"] == "mw_perf.p0a_contract.v3":
-            declarations = [item for item in declarations
-                            if not item["relative_path"].startswith("raw/comm_trace/")
-                            and item["relative_path"] not in (
-                                "normalized/comm_events.jsonl", "normalized/latency_samples.jsonl",
-                                "capability/communication_latency.json",
-                                "validation/communication_delivery.json")]
+            later = ("normalized/comm_events.jsonl", "normalized/latency_samples.jsonl",
+                     "capability/communication_latency.json", "validation/communication_delivery.json")
+            declarations = [item for item in declarations if not _is_trace_or_later(item["relative_path"], later)]
         return declarations
 
     monkeypatch.setattr(core, "p0a_declarations", proof_only)
@@ -1837,8 +1839,7 @@ def _sync_v3_resolution_digest(path, manifest):
     data = (path / "capability/resolution.json").read_bytes()
     digest = core.hashlib.sha256(data).hexdigest()
     for group in (manifest["entries"], manifest["required"]):
-        next(item for item in group if item["relative_path"] ==
-             "capability/resolution.json")["sha256"] = digest
+        next(item for item in group if item["relative_path"] == "capability/resolution.json")["sha256"] = digest
     root = json.loads((path / "manifest.json").read_text())
     root["p0a_resolution"]["content_sha256"] = digest
     (path / "manifest.json").write_text(json.dumps(root))

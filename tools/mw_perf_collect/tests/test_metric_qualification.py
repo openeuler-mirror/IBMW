@@ -175,9 +175,9 @@ def test_build_validate_is_atomic_content_derived_and_non_comparable(tmp_path, m
     text = (destination / "metric_qualification.json").read_text()
     assert result["qualification_id"] not in json.dumps(
         checked["qualification"]["source_campaign"])
-    assert all(word not in text.lower() for word in ("percentile_value", "threshold_value",
-                                                     "overhead_value", "ranking_value", "regression_value",
-                                                     "acceptance_passed"))
+    forbidden_words = ("percentile_value", "threshold_value", "overhead_value", "ranking_value", "regression_value",
+                       "acceptance_passed")
+    assert all(word not in text.lower() for word in forbidden_words)
 
 
 @pytest.mark.parametrize(("field", "mutate"), [

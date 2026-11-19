@@ -270,6 +270,20 @@ def archive_latency_artifact(value: Any, baseline: dict[str, Any], destination: 
             **({"reason": reason} if reason else {})}
 
 
+def _matches_spec(spec: Mapping[str, Any], path: str) -> bool:
+    """True if a mapped library path is the one an expected-library spec names."""
+    return spec.get("name") == Path(path).name or spec.get("path") == path
+
+
+def _is_required_library(path: str, specs: Sequence[Mapping[str, Any]]) -> bool:
+    return any(_matches_spec(spec, path) for spec in specs)
+
+
+def _is_middleware_library(path: str, specs: Sequence[Mapping[str, Any]]) -> bool:
+    name = Path(path).name.lower()
+    return any(token in name for token in ("fastdds", "fastrtps", "rmw_")) or _is_required_library(path, specs)
+
+
 class Ros2Adapter:
     """Collect ROS environment and passive CLI graph evidence.
 
@@ -382,6 +396,15 @@ class Ros2Adapter:
             return None
         return canonical
 
+    def _canonical_dirs_beneath(self, candidates: Sequence[Path], prefix: Path) -> list[Path]:
+        """Existing canonical directories among ``candidates`` that stay beneath ``prefix``."""
+        paths = []
+        for path in candidates:
+            candidate = self._canonical_existing(path, directory=True)
+            if candidate is not None and self._beneath(candidate, prefix):
+                paths.append(candidate)
+        return paths
+
     @staticmethod
     def _beneath(path: Path, root: Path) -> bool:
         try:
@@ -490,9 +513,7 @@ class Ros2Adapter:
         version = f"python{python_version}"
         python_candidates = (prefix / "lib" / version / "site-packages",
                              prefix / "local" / "lib" / version / "dist-packages")
-        python_paths = [candidate for candidate in (
-            self._canonical_existing(path, directory=True) for path in python_candidates)
-            if candidate is not None and self._beneath(candidate, prefix)]
+        python_paths = self._canonical_dirs_beneath(python_candidates, prefix)
         package_available = False
         for path in python_paths:
             for package, directory in ((path / "ros2cli", True), (path / "ros2cli.py", False)):
@@ -507,9 +528,7 @@ class Ros2Adapter:
         multiarch = self._interpreter_multiarch(interpreter)
         if multiarch is not None:
             library_candidates.append(prefix / "lib" / multiarch)
-        library_paths = [candidate for candidate in (
-            self._canonical_existing(path, directory=True) for path in library_candidates)
-            if candidate is not None and self._beneath(candidate, prefix)]
+        library_paths = self._canonical_dirs_beneath(library_candidates, prefix)
         identity_value = {"prefix": str(prefix), "executable": str(executable),
                           "interpreter": str(interpreter),
                           "shebang_interpreter": shebang_interpreter,
@@ -931,10 +950,10 @@ class Ros2Adapter:
         if not matches or library.get("verification") != "identity_verified":
             return
         for spec in matches:
-            checks = [expected == observed for expected, observed in (
-                (spec.get("sha256"), library.get("sha256")),
-                (spec.get("build_id"), library.get("build_id")),
-                (spec.get("soname"), library.get("soname"))) if expected is not None]
+            pairs = ((spec.get("sha256"), library.get("sha256")),
+                     (spec.get("build_id"), library.get("build_id")),
+                     (spec.get("soname"), library.get("soname")))
+            checks = [expected == observed for expected, observed in pairs if expected is not None]
             if checks and all(checks):
                 library.update(capability_verified=True, expected_identity_match=True)
                 return
@@ -962,10 +981,7 @@ class Ros2Adapter:
         if min(max_selected, max_file_bytes, max_aggregate_bytes) < 0:
             raise ValueError("library hashing limits must be non-negative")
         maps = self._proc_maps(pid)
-        library_maps = [x for x in maps if any(token in Path(x["path"]).name.lower()
-                                               for token in ("fastdds", "fastrtps", "rmw_")) or any(
-            spec.get("name") == Path(x["path"]).name or spec.get("path") == x["path"]
-            for spec in specs)]
+        library_maps = [x for x in maps if _is_middleware_library(x["path"], specs)]
         selected_maps: dict[tuple[str, int], dict[str, Any]] = {}
         for mapping in library_maps:
             key = (mapping["device"], mapping["inode"])
@@ -975,16 +991,14 @@ class Ros2Adapter:
         required_candidates = {
             (mapping["device"], mapping["inode"])
             for mapping in selected_items
-            if any(spec.get("name") == Path(mapping["path"]).name
-                   or spec.get("path") == mapping["path"] for spec in specs)
+            if _is_required_library(mapping["path"], specs)
         }
         if len(required_candidates) > max_selected:
             raise ValueError("selected library limit would omit a required runtime library")
         required_keys = {
             (mapping["device"], mapping["inode"])
             for mapping in selected_items
-            if any(spec.get("name") == Path(mapping["path"]).name
-                   or spec.get("path") == mapping["path"] for spec in specs)
+            if _is_required_library(mapping["path"], specs)
         }
         prioritized = [mapping for mapping in selected_items
                        if (mapping["device"], mapping["inode"]) in required_keys]
@@ -1049,9 +1063,7 @@ class Ros2Adapter:
             self._apply_expected_identity(library, specs)
         required_matches: list[dict[str, Any]] = []
         for spec in specs:
-            candidates = [library for library in libraries
-                          if spec.get("name") == Path(library["path"]).name
-                          or spec.get("path") == library["path"]]
+            candidates = [library for library in libraries if _matches_spec(spec, library["path"])]
             match: dict[str, Any] = {"id": spec["id"], "matched": False}
             if len(candidates) > 1:
                 match["reason"] = "ambiguous_runtime_match"

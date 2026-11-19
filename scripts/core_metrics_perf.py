@@ -36,6 +36,8 @@ from pathlib import Path
 SEED = 1229081943
 CPUS = (25, 26, 27)
 MODES = ("out", "off", "counters")
+MEAN_KEYS = ("throughput", "p50_us", "p99_us", "cpu_cores", "pss_median_kib", "bottleneck_utilization")
+YAML_DIGEST_KEYS = ("publisher_yaml_sha256", "subscriber_yaml_sha256")
 BOOTSTRAPS = 100000
 STARTUP_GUARD_SEC = 15
 THRESHOLDS = {
@@ -1005,9 +1007,12 @@ def topology():
 
         def val(name, base=base):
             return (base / name).read_text().strip()
-        sib = set(int(x) for part in val("thread_siblings_list").split(",")
-                  for x in (range(*([int(y) for y in part.split("-")] + [int(part.split("-")[0]) + 1]))
-                            if "-" in part else [int(part)]))
+        sib = set()
+        for part in val("thread_siblings_list").split(","):
+            if "-" in part:
+                sib.update(range(*([int(y) for y in part.split("-")] + [int(part.split("-")[0]) + 1])))
+            else:
+                sib.add(int(part))
         sibling_sets.append(sib)
         entries.append({"cpu": c, "package": val("physical_package_id"),
                         "die": val("die_id") if (base / "die_id").exists() else "0", "core": val("core_id"),
@@ -1238,8 +1243,8 @@ def run_trial(mode, build_dir, trial, hz, measured, quality=True, warmup=10, coo
         if max(subscriber_ready_ns, publisher_ready_ns) >= send_begin_ns:
             raise InvalidTrial("readiness missed fixed publish start")
         procs = {"publisher": p, "subscriber": s, "roudi": r} if r else {"publisher": p, "subscriber": s}
-        affin = {k: thread_affinity(v.pid, CPUS[i]) for i,
-                 (k, v) in enumerate((("roudi", r), ("subscriber", s), ("publisher", p))) if v}
+        roles = (("roudi", r), ("subscriber", s), ("publisher", p))
+        affin = {k: thread_affinity(v.pid, CPUS[i]) for i, (k, v) in enumerate(roles) if v}
         if not all(x[0] for x in affin.values()):
             raise InvalidTrial(f"critical thread affinity escaped: {affin}")
         time.sleep(max(0, (begin_ns - time.monotonic_ns()) / 1_000_000_000))
@@ -1340,11 +1345,10 @@ def run_trial(mode, build_dir, trial, hz, measured, quality=True, warmup=10, coo
         result["valid"] = reconciliation["valid"]
         result["quality_valid"] = (reconciliation["valid"]
                                    and (not quality or .65 <= result["bottleneck_utilization"] <= .90))
-        base = {key: value for key,
-                value in result.items() if key not in ("unique", "throughput", "p50_us", "p99_us", "correctness",
-                                                       "publisher_correctness", "reconciliation",
-                                                       "counter_conservation", "publisher_yaml_sha256",
-                                                       "subscriber_yaml_sha256", "valid", "quality_valid")}
+        derived = ("unique", "throughput", "p50_us", "p99_us", "correctness", "publisher_correctness",
+                   "reconciliation", "counter_conservation", "publisher_yaml_sha256", "subscriber_yaml_sha256",
+                   "valid", "quality_valid")
+        base = {key: value for key, value in result.items() if key not in derived}
         write_json(trial / "observations.json", {"base": base, "quality_required": quality})
         result = recompute_e2e_result(trial)
         write_json(trial / "result.json", result)
@@ -1674,8 +1678,9 @@ def _resume_trials(out, builds, orders, micro_orders, e2e_only=False):
         global _RESUME_DUPLICATE_COUNT
         _RESUME_DUPLICATE_COUNT = 0
         return e2e, []
-    expected_micro = {(block, position, mode) for block, order in enumerate(micro_orders) for position,
-                      mode in enumerate(order)}
+    expected_micro = set()
+    for block, order in enumerate(micro_orders):
+        expected_micro.update((block, position, mode) for position, mode in enumerate(order))
     micro = []
     micro_path = out / "raw-micro.jsonl"
     micro_file = micro_path.open("w")
@@ -1699,6 +1704,20 @@ def _resume_trials(out, builds, orders, micro_orders, e2e_only=False):
     return e2e, micro
 
 
+def mode_means(e2e):
+    """Mean of each summary metric per mode over the E2E rows."""
+    return {mode: {key: statistics.mean(r[key] for r in e2e if r["mode"] == mode) for key in MEAN_KEYS}
+            for mode in MODES}
+
+
+def yaml_digests(e2e):
+    """Sorted distinct publisher/subscriber YAML digests recorded in the E2E rows."""
+    digests = set()
+    for r in e2e:
+        digests.update(r[k] for k in YAML_DIGEST_KEYS if k in r)
+    return sorted(digests)
+
+
 def e2e_only_summary(e2e, load):
     pairs, cmp, verdict = (
         comparisons(e2e, (('cpu_cores', 'cpu'), ('throughput', 'throughput'), ('p50_us', 'p50'), ('p99_us', 'p99')),
@@ -1709,16 +1728,13 @@ def e2e_only_summary(e2e, load):
         verdict = "INCONCLUSIVE"
     means = {}
     if complete:
-        means = {mode: {key: statistics.mean(r[key] for r in e2e if r["mode"] == mode)
-                        for key in ("throughput", "p50_us", "p99_us", "cpu_cores", "pss_median_kib",
-                                    "bottleneck_utilization")} for mode in MODES}
+        means = mode_means(e2e)
     return {"schema": E2E_SUMMARY_SCHEMA, "scope": "e2e-only", "protocol": PROTOCOL,
             "purpose": f"formal {PROTOCOL_LABEL} E2E gate rerun", "verdict": verdict, "e2e_verdict": verdict,
             "micro_verdict": "NOT_APPLICABLE", "quality_valid": quality, "complete_e2e": complete,
             "complete_micro": False, "e2e_count": len(e2e), "micro_count": 0, "micro_trial_count": 0,
             "duplicate_count": globals().get("_RESUME_DUPLICATE_COUNT", 0), "frozen_load": load,
-            "yaml_sha256": sorted({r[k] for r in e2e for k in ("publisher_yaml_sha256", "subscriber_yaml_sha256")
-                                   if k in r}), "e2e_comparisons": cmp, "micro_comparisons": {}, "mode_means": means}
+            "yaml_sha256": yaml_digests(e2e), "e2e_comparisons": cmp, "micro_comparisons": {}, "mode_means": means}
 
 
 def lossless_v2_summary(e2e, micro, load):
@@ -1737,15 +1753,12 @@ def lossless_v2_summary(e2e, micro, load):
     final = aggregate_overall(everdict, mverdict)
     means = {}
     if complete_e2e:
-        means = {mode: {key: statistics.mean(r[key] for r in e2e if r["mode"] == mode)
-                        for key in ("throughput", "p50_us", "p99_us", "cpu_cores", "pss_median_kib",
-                                    "bottleneck_utilization")} for mode in MODES}
+        means = mode_means(e2e)
     summary = {"verdict": final, "e2e_verdict": everdict, "micro_verdict": mverdict, "quality_valid": quality,
                "complete_e2e": complete_e2e, "complete_micro": complete_micro, "e2e_count": len(e2e),
                "micro_count": len(mpairs), "micro_trial_count": len(micro),
                "duplicate_count": globals().get("_RESUME_DUPLICATE_COUNT", 0), "frozen_load": load,
-               "yaml_sha256": sorted({r[k] for r in e2e for k in ("publisher_yaml_sha256", "subscriber_yaml_sha256")
-                                      if k in r}), "e2e_comparisons": ecmp, "micro_comparisons": mcmp,
+               "yaml_sha256": yaml_digests(e2e), "e2e_comparisons": ecmp, "micro_comparisons": mcmp,
                "mode_means": means}
     return summary
 
@@ -2156,9 +2169,7 @@ def _main():
                "complete_micro": complete_micro, "frozen_load": load,
                "yaml_sha256": sorted({r[k] for r in e2e for k in ("publisher_yaml_sha256", "subscriber_yaml_sha256")}),
                "e2e_comparisons": ecmp, "micro_comparisons": mcmp,
-               "mode_means": {m: {k: statistics.mean(r[k] for r in e2e if r["mode"] == m)
-                                  for k in ("throughput", "p50_us", "p99_us", "cpu_cores", "pss_median_kib",
-                                            "bottleneck_utilization")} for m in MODES}}
+               "mode_means": mode_means(e2e)}
     write_summary(out, summary)
     print(json.dumps(summary, indent=2))
     return verdict_exit_code(final)

@@ -1914,8 +1914,8 @@ def _rebuild_mutated_package(tmp_path, descriptor, mutate):
         evidence["expected_files"][relative]["size"] = len(data)
     evidence_path.write_bytes(core.canonical_json_bytes(evidence, newline=True))
     report_raw = (payload / "rollback_trace_off.json").read_bytes()
-    metadata = {name: descriptor[name] for name in ("campaign_id", "role", "companion_id", "run_id",
-                                                    "evidence_contract", "build_identity_sha256")}
+    descriptor_fields = ("campaign_id", "role", "companion_id", "run_id", "evidence_contract", "build_identity_sha256")
+    metadata = {name: descriptor[name] for name in descriptor_fields}
     metadata["root_manifest_sha256"] = hashlib.sha256(report_raw).hexdigest()
     metadata["evidence_manifest_sha256"] = hashlib.sha256(evidence_path.read_bytes()).hexdigest()
     snapshot = rollback.capture_payload_snapshot(payload)
@@ -2071,15 +2071,15 @@ def test_tar_rejects_inventory_rewrite_with_incorrect_archive_derivable_digest(
 
         plan_path = payload / "build_plan.json"
         plan = json.loads(plan_path.read_bytes())
-        plan["compile"] = {name: inventory[name] for name in (
-            "records", "record_count", "content_sha256")}
+        compile_fields = ("records", "record_count", "content_sha256")
+        plan["compile"] = {name: inventory[name] for name in compile_fields}
         plan["build_identity_sha256"] = build_hash
         plan_path.write_bytes(core.canonical_json_bytes(plan, newline=True))
 
         report_path = payload / "rollback_trace_off.json"
         report = json.loads(report_path.read_bytes())
-        report["compile_out"] = {name: inventory[name] for name in (
-            "record_count", "content_sha256", "registered_records", "other_records", "claim")}
+        summary_fields = ("record_count", "content_sha256", "registered_records", "other_records", "claim")
+        report["compile_out"] = {name: inventory[name] for name in summary_fields}
         report["rollback_build_identity_sha256"] = build_hash
         report_path.write_bytes(core.canonical_json_bytes(report, newline=True))
 
@@ -2185,10 +2185,9 @@ def test_tar_rejects_coherently_rehashed_invented_link_object(tmp_path, monkeypa
 
 
 def _rehash_dependency_summary(summary):
-    records = [{key: dependency[key] for key in (
-        "name", "override_variable", "cache_bindings", "file_count",
-        "directory_count", "byte_count", "tree_sha256")}
-        for dependency in summary["dependencies"]]
+    dependency_fields = ("name", "override_variable", "cache_bindings", "file_count", "directory_count", "byte_count",
+                         "tree_sha256")
+    records = [{key: dependency[key] for key in dependency_fields} for dependency in summary["dependencies"]]
     aggregate = hashlib.sha256(core.canonical_json_bytes(records)).hexdigest()
     summary.update({
         "dependency_count": len(records),
@@ -2313,14 +2312,14 @@ def test_validator_preserves_v1_archive_semantics(tmp_path, monkeypatch):
         report_path = payload / "rollback_trace_off.json"
         report = json.loads(report_path.read_bytes())
         current = report["dependency_source_control"]
+        tree_fields = ("file_count", "directory_count", "aggregate_sha256")
         legacy = {
             "cache_variable": "googletest_LOCAL_SOURCE",
             "provider": "anchor_external_dependency_source",
             "reuse_scope": "source_only",
             "cache_verified": True,
             "mutation_checkpoints": ["before_configure", "after_configure", "after_build"],
-            "source_inventory": {name: current[name] for name in (
-                "file_count", "directory_count", "aggregate_sha256")},
+            "source_inventory": {name: current[name] for name in tree_fields},
         }
         legacy["source_inventory"]["tree_sha256"] = legacy["source_inventory"].pop(
             "aggregate_sha256")

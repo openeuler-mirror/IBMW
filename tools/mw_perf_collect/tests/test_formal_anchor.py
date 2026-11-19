@@ -120,10 +120,10 @@ def _materialized(tmp_path, monkeypatch):
                         lambda path, descriptor: anchor_result)
 
     def specialized(role, path, descriptor):
+        anchor_fields = ("run_id", "root_manifest_sha256", "evidence_manifest_sha256", "evidence_contract",
+                         "build_identity_sha256")
         result = {"valid": True, "failure_codes": [], "descriptor": descriptor,
-                  "anchor": {key: anchor_result[key] for key in (
-                      "run_id", "root_manifest_sha256", "evidence_manifest_sha256",
-                      "evidence_contract", "build_identity_sha256")}}
+                  "anchor": {key: anchor_result[key] for key in anchor_fields}}
         if role == "fault_runtime_matrix":
             result["production_build_identity_sha256"] = source["build_identity_sha256"]
         return result

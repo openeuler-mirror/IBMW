@@ -992,10 +992,10 @@ while True: time.sleep(.01)
     meta = json.loads((run_dir / "raw/comm_trace/stream.meta.json").read_text())
     assert manifest["dds_comm_trace"]["topology_sha256"] == meta["topology_sha256"]
     assert meta["run_id"] == run_dir.name and meta["trace_mode"] == "full"
-    assert {key: meta[key] for key in ("capability_id", "path_id", "deployment_mode",
-                                       "topology_generation")} == {"capability_id": "cap", "path_id": "path",
-                                                                   "deployment_mode": "managed",
-                                                                   "topology_generation": "generation-1"}
+    identity_fields = ("capability_id", "path_id", "deployment_mode", "topology_generation")
+    assert {key: meta[key] for key in identity_fields} == {"capability_id": "cap", "path_id": "path",
+                                                           "deployment_mode": "managed",
+                                                           "topology_generation": "generation-1"}
     assert meta["topology_sha256"] != "0" * 64
     open_targets = []
     for name in os.listdir("/proc/self/fd"):
@@ -1087,8 +1087,9 @@ while True: time.sleep(.01)
     assert trace["status"] == "exact_correlated"
     assert trace["record_count"] == 3
     assert trace["exact_record_count"] == 1
-    assert {trace[key] for key in ("dropped", "invalid_identity", "missing_registration",
-                                   "unsupported_async", "unsupported_multi_handler")} == {0}
+    loss_fields = ("dropped", "invalid_identity", "missing_registration", "unsupported_async",
+                   "unsupported_multi_handler")
+    assert {trace[key] for key in loss_fields} == {0}
     assert (run_dir / "raw/comm_trace/directory_finalization.json").is_file()
     evidence = json.loads((run_dir / "capability/p0a_evidence_manifest.json").read_text())
     assert evidence["registration_contract_version"] == "mw_perf.p0a_contract.v4"

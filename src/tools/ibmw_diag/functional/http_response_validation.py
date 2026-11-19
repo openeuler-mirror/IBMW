@@ -58,9 +58,9 @@ def main():
                 if field:
                     valid[field] = empty
                 variants = [(valid, True), ({'code': 2, 'msg': 'REMOTE_ERROR'}, False)]
-                variants += [(x, False) for x in [{}, None, [], 0, 'text',
-                                                  {k: v for k, v in valid.items() if k != 'code'},
-                                                  {k: v for k, v in valid.items() if k != 'msg'}]]
+                without_code = {k: v for k, v in valid.items() if k != 'code'}
+                without_msg = {k: v for k, v in valid.items() if k != 'msg'}
+                variants += [(x, False) for x in [{}, None, [], 0, 'text', without_code, without_msg]]
                 variants += [({**valid, 'code': code}, False) for code in [-1, 0.0, 0.5, True, '0', None]]
                 variants.append(({**valid, 'msg': 0}, False))
                 if method != 'Set':

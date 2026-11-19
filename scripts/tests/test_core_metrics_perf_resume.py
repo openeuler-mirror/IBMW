@@ -247,8 +247,8 @@ class ResumeTest(unittest.TestCase):
     def test_lossless_v2_summary_counts_complete_and_incomplete_runs(self):
         modes = [x for _ in range(24) for x in m.MODES]
         e2e = [self.e2e(mode, block=i // 3, position=i % 3) for i, mode in enumerate(modes)]
-        micro = [self.micro(mode, block=i // 3, position=i % 3) for i,
-                 mode in enumerate([x for _ in range(30) for x in m.MODES])]
+        micro_modes = [x for _ in range(30) for x in m.MODES]
+        micro = [self.micro(mode, block=i // 3, position=i % 3) for i, mode in enumerate(micro_modes)]
 
         def fake(rows, *args):
             return (list(range(24 if len(rows) == 72 else 30)), {}, "PASS")

@@ -227,14 +227,19 @@ def micro_row(mode="out", clean=True, block=0, position=0):
             "interference": micro_evidence() if clean else micro_evidence(wait_ns=2_000_000)}
 
 
+def _is_observer_call(node):
+    return (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name) and node.func.value.id == "TRIAL_OBSERVER")
+
+
 def full_e2e(disturbed_index=None):
-    return [row(mode, i != disturbed_index, i // 3, i % 3) for i,
-            mode in enumerate(m for _ in range(24) for m in g.MODES)]
+    modes = [mode for _ in range(24) for mode in g.MODES]
+    return [row(mode, i != disturbed_index, i // 3, i % 3) for i, mode in enumerate(modes)]
 
 
 def full_micro(disturbed_index=None):
-    return [micro_row(mode, i != disturbed_index, i // 3, i % 3) for i,
-            mode in enumerate(m for _ in range(30) for m in g.MODES)]
+    modes = [mode for _ in range(30) for mode in g.MODES]
+    return [micro_row(mode, i != disturbed_index, i // 3, i % 3) for i, mode in enumerate(modes)]
 
 
 class Parsing(unittest.TestCase):
@@ -1025,9 +1030,7 @@ class IceoryxLane(unittest.TestCase):
                 self.assertEqual(node.orelse, [])
                 self.assertEqual(len(node.body), 1)
                 guarded.update(id(x) for x in ast.walk(node))
-                hooks += [x.func.attr for x in ast.walk(node)
-                          if isinstance(x, ast.Call) and isinstance(x.func, ast.Attribute)
-                          and isinstance(x.func.value, ast.Name) and x.func.value.id == "TRIAL_OBSERVER"]
+                hooks += [x.func.attr for x in ast.walk(node) if _is_observer_call(x)]
         uses = [x for x in ast.walk(tree)
                 if isinstance(x, ast.Name) and x.id == "TRIAL_OBSERVER" and isinstance(x.ctx, ast.Load)]
         self.assertEqual(sorted(hooks),

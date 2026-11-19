@@ -139,8 +139,10 @@ def main(root, pair=None, clean_only=False, min_clean=None, planned=None):
         print(f"\npin failures in the CLEAN rounds of {', '.join(order)}: {sum(pin_by_label[lb] for lb in order)}")
     else:
         print(f"\npin failures in all runs (every label in the directory): {pin_failures}")
-    bad = [(k, lb, r) for k in data for lb in order for r, v in data[k][lb].items()
-           if v[3] > v[2] // 100 and not k[0].endswith("_sub")]
+    bad = []
+    for k in data:
+        for lb in order:
+            bad += [(k, lb, r) for r, v in data[k][lb].items() if v[3] > v[2] // 100 and not k[0].endswith("_sub")]
     print(f"rounds with more than 1% failed ops: {bad if bad else 'none'}")
 
     print("\n## summary (ns/op, median [min..max] over rounds)")

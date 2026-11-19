@@ -59,8 +59,8 @@ def canonical_bytes(value: Any) -> bytes:
 
 
 def build_identity_sha256(registration: dict[str, Any]) -> str:
-    material = {key: registration[key] for key in
-                ("source", "toolchain", "capture_agent", "runtime_images")}
+    bound_fields = ("source", "toolchain", "capture_agent", "runtime_images")
+    material = {key: registration[key] for key in bound_fields}
     return hashlib.sha256(canonical_bytes(material)[:-1]).hexdigest()
 
 

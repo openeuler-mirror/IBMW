@@ -71,8 +71,8 @@ def check(mode, log_path, metrics_path):
         if len(topics) != 1:
             return False, f"ctx {payload}B: direct_shm_loan topics {topics}"
         c = counters[topics[0]]
-        attempt, success, failed, publish = (c.get(k) for k in ("logical_attempt", "logical_success",
-                                                                "logical_fail", "publish"))
+        keys = ("logical_attempt", "logical_success", "logical_fail", "publish")
+        attempt, success, failed, publish = (c.get(k) for k in keys)
         if not all(type(v) is int for v in (attempt, success, failed, publish)):
             return False, f"ctx {payload}B: incomplete counters {c}"
         if publish < ops or attempt < ops or attempt != success + failed:

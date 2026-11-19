@@ -133,8 +133,8 @@ def _record(seq=1, kind="latency"):
 
 def test_core_metrics_validator_accepts_multiple_and_unknown_kinds(tmp_path: Path):
     path = tmp_path / "metrics.jsonl"
-    path.write_text("\n".join(json.dumps(_record(seq, kind)) for seq,
-                              kind in ((1, "latency"), (2, "future_kind"))) + "\n")
+    records = ((1, "latency"), (2, "future_kind"))
+    path.write_text("\n".join(json.dumps(_record(seq, kind)) for seq, kind in records) + "\n")
     result = validate_core_metrics(path)
     assert result == {"valid": True, "record_count": 2, "kinds": ["future_kind", "latency"], "validation_errors": []}
 

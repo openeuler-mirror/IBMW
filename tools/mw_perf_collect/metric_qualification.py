@@ -154,15 +154,14 @@ def _source_derivation(campaign_root: Path, object_store: Path,
     prefix = "raw/comm_trace/"
     raw_files = {name.removeprefix(prefix): data for name, data in payloads.items()
                  if name.startswith(prefix) and name != prefix + "directory_finalization.json"}
-    meta_names = [name for name in raw_files if name.endswith(".meta.json")
-                  and not name.endswith(".exact.meta.json")]
+    meta_names = [name for name in raw_files if name.endswith(".meta.json") and not name.endswith(".exact.meta.json")]
     if len(meta_names) != 1:
         raise ValueError("source trace has no unique stage metadata")
     meta = strict_json_loads(raw_files[meta_names[0]])
     if not isinstance(meta, dict):
         raise ValueError("source trace metadata is invalid")
-    expected = {field: evidence[field] for field in
-                ("run_id", "capability_id", "path_id", "deployment_mode")}
+    identity_fields = ("run_id", "capability_id", "path_id", "deployment_mode")
+    expected = {field: evidence[field] for field in identity_fields}
     identity = dds_trace.derive_identity_trace(
         raw_files, contract["artifact_schemas"], core.json_schema_errors, expected,
         producer_pid=meta["producer_pid"],

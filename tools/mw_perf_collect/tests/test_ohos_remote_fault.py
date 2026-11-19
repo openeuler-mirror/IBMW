@@ -533,9 +533,9 @@ def test_every_descriptor_authority_rebind_is_rejected(matrix_fixture, tmp_path)
         "root_manifest_sha256", "evidence_manifest_sha256", "build_identity_sha256",
     )
     for field in metadata_fields:
-        metadata = {key: copy.deepcopy(descriptor[key]) for key in (
-            "campaign_id", "role", "companion_id", "run_id", "evidence_contract",
-            "root_manifest_sha256", "evidence_manifest_sha256", "build_identity_sha256")}
+        binding_fields = ("campaign_id", "role", "companion_id", "run_id", "evidence_contract", "root_manifest_sha256",
+                          "evidence_manifest_sha256", "build_identity_sha256")
+        metadata = {key: copy.deepcopy(descriptor[key]) for key in binding_fields}
         metadata[field] = ({"id": "attacker-contract", "sha256": "a" * 64}
                            if field == "evidence_contract" else
                            "exact_anchor" if field == "role" else
