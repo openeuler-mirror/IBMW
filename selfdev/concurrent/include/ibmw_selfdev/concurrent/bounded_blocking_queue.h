@@ -658,6 +658,8 @@ private:
     [[gnu::always_inline]] bool SpinWait(uint64_t kind, Blocked& blocked, IsAborted& aborted,
                                          Clock::time_point deadline, detail::SlowFlag<kSlowFlagBits>& slow,
                                          Woken& woken);
+    [[gnu::always_inline]] int YieldsAfterSpins(uint64_t kind, detail::SlowFlag<kSlowFlagBits>& slow,
+                                                YieldBudget*& budget, int& budgeted);
     template <class Blocked, class IsAborted>
     [[gnu::always_inline]] Woken SleepWait(uint64_t kind, std::condition_variable& cv, Blocked& blocked,
                                            IsAborted& aborted, Clock::time_point deadline,

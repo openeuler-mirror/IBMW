@@ -89,10 +89,10 @@ inline bool BoundedBlockingQueue<T>::PopUntil(T& out, Clock::time_point deadline
                     waited = true;
                     break;
                 case Front::kNotReady:
-                    if (hold.woken != Woken::kRetry) {
-                        return GiveUp();
-                    }
-                    woken = WaitFront(head_.popped.load(std::memory_order_seq_cst), epoch, deadline);
+                    // A hold that ended gives up below, as a wait that did.
+                    woken = hold.woken != Woken::kRetry
+                                ? hold.woken
+                                : WaitFront(head_.popped.load(std::memory_order_seq_cst), epoch, deadline);
                     break;
             }
         } catch (...) {

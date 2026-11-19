@@ -117,9 +117,6 @@ inline auto BoundedBlockingQueue<T>::Wait(uint64_t kind, Blocked blocked, uint64
         uint64_t kind;
         ~Uncount() { sleepers.fetch_sub(kind, std::memory_order_relaxed); }
     } uncount{sleepers_, kind};
-    if (kind == kFrontSleeper && !detail::HeavyBarrier()) { // see Wake()
-        return PollFront(cv, blocked, aborted, deadline);
-    }
     return SleepWait(kind, cv, blocked, aborted, deadline, slow, signalled);
 }
 
@@ -157,16 +154,7 @@ template <class Blocked, class IsAborted>
             return true;
         }
         if (n == kWaitSpins - 1) {
-            if (kind == kPopSleeper) {
-                slow.Bind(slow_);
-            }
-            // While skips are off every push wakes a sleeper, as with tbb: then
-            // yielding first only costs CPU (twice tbb's in the sparse cases).
-            if (kind == kPopSleeper && skip_gate_.Off()) {
-                budget = nullptr;
-            }
-            budgeted = budget != nullptr ? budget->Get() : kind == kFrontSleeper ? kFrontYields : 0;
-            yields = slow.Get() ? std::max(budgeted, kMinYields) : budgeted;
+            yields = YieldsAfterSpins(kind, slow, budget, budgeted);
         }
         // A yield can take a whole time slice.
         if (n >= kWaitSpins && deadline != kNoDeadline && Clock::now() >= deadline) {
@@ -180,7 +168,28 @@ template <class Blocked, class IsAborted>
     return false;
 }
 
-// The sleep of Wait(), counted in sleepers_ under `kind`.
+// After the spins of SpinWait(): binds a pop waiter's `slow` flag, drops
+// the budget while skips are off and sets `budgeted`; returns the yields to
+// make in all.
+template <class T>
+[[gnu::always_inline]] inline int BoundedBlockingQueue<T>::YieldsAfterSpins(uint64_t kind,
+                                                                            detail::SlowFlag<kSlowFlagBits>& slow,
+                                                                            YieldBudget*& budget, int& budgeted)
+{
+    if (kind == kPopSleeper) {
+        slow.Bind(slow_);
+    }
+    // While skips are off every push wakes a sleeper, as with tbb: then
+    // yielding first only costs CPU (twice tbb's in the sparse cases).
+    if (kind == kPopSleeper && skip_gate_.Off()) {
+        budget = nullptr;
+    }
+    budgeted = budget != nullptr ? budget->Get() : kind == kFrontSleeper ? kFrontYields : 0;
+    return slow.Get() ? std::max(budgeted, kMinYields) : budgeted;
+}
+
+// The sleep of Wait(), counted in sleepers_ under `kind`; a front sleeper
+// whose HeavyBarrier() failed polls instead (PollFront()).
 template <class T>
 template <class Blocked, class IsAborted>
 [[gnu::always_inline]] inline auto BoundedBlockingQueue<T>::SleepWait(uint64_t kind, std::condition_variable& cv,
@@ -189,6 +198,9 @@ template <class Blocked, class IsAborted>
                                                                       detail::SlowFlag<kSlowFlagBits>& slow,
                                                                       bool* signalled) -> Woken
 {
+    if (kind == kFrontSleeper && !detail::HeavyBarrier()) { // see Wake()
+        return PollFront(cv, blocked, aborted, deadline);
+    }
     std::unique_lock<std::mutex> lock(wait_mu_);
     Woken woken = Woken::kRetry;
     bool timed = true;
