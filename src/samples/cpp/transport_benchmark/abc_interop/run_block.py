@@ -477,8 +477,11 @@ def main():
                     ps = json.loads(pp.read_text())
                     ok, _ = validate_publisher_status_schema(ps)
                     fresh, _ = freshness_ok((pp,), started)
-                    if (ok and fresh and ps.get("valid") is True and ps.get("completion") is True
-                            and ps.get("attempted_measured") == 3000):
+                    trial_complete = (
+                        ok and fresh and ps.get("valid") is True and ps.get("completion") is True
+                        and ps.get("attempted_measured") == 3000
+                    )
+                    if trial_complete:
                         break
                 except (OSError, json.JSONDecodeError):
                     pass

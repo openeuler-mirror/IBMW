@@ -99,9 +99,12 @@ def _read_file_once(path: Path, label: str, limit: int) -> bytes:
         def identity(item):
             return (item.st_dev, item.st_ino, item.st_size,
                     item.st_mtime_ns, item.st_ctime_ns)
-        if (not stat.S_ISREG(before.st_mode) or before.st_nlink != 1
-                or before.st_size < 1 or before.st_size > limit
-                or identity(before) != identity(named)):
+        not_bounded_stable_file = (
+            not stat.S_ISREG(before.st_mode) or before.st_nlink != 1
+            or before.st_size < 1 or before.st_size > limit
+            or identity(before) != identity(named)
+        )
+        if not_bounded_stable_file:
             raise OhosRemoteFaultError(f"{label} must be a bounded stable regular file")
         chunks: list[bytes] = []
         remaining = before.st_size + 1
@@ -148,8 +151,11 @@ def _authority(registration_raw: bytes, approval_raw: bytes, *, fault: bool,
 
 
 def _trusted_roots(registry_raw: bytes, expected_sha256: str) -> dict[str, Any]:
-    if (not isinstance(expected_sha256, str) or len(expected_sha256) != 64
-            or expected_sha256 == _HEX_ZERO or _digest(registry_raw) != expected_sha256):
+    trusted_roots_sha256_mismatch = (
+        not isinstance(expected_sha256, str) or len(expected_sha256) != 64
+        or expected_sha256 == _HEX_ZERO or _digest(registry_raw) != expected_sha256
+    )
+    if trusted_roots_sha256_mismatch:
         raise OhosRemoteFaultError("explicit external trusted-roots SHA256 mismatch")
     registry = _object(registry_raw, "OHOS remote fault trusted roots")
     _schema(registry, "ohos-remote-fault-trusted-roots.schema.v1.json")
@@ -208,10 +214,13 @@ def _derive_receipt(request_raw: bytes, result_raw: bytes, archive_raw: bytes,
     if imported["semantic_validation"] is False and imported["fault_error"]:
         failure_codes.append("P0A_DDS_COMM_TRACE")
     manifest, members = _archive_parts(archive_raw)
-    if (manifest.get("wait_status") != 0 or manifest.get("graceful") is not True
-            or manifest.get("no_escalation") is not True
-            or manifest.get("descendant_detected") is not False
-            or any(name == "directory_finalization.json" for name in members)):
+    invalid_lifecycle_proof = (
+        manifest.get("wait_status") != 0 or manifest.get("graceful") is not True
+        or manifest.get("no_escalation") is not True
+        or manifest.get("descendant_detected") is not False
+        or any(name == "directory_finalization.json" for name in members)
+    )
+    if invalid_lifecycle_proof:
         raise OhosRemoteFaultError("remote lifecycle or no-finalization proof is invalid")
     trace = {"raw/comm_trace/" + name: raw for name, raw in members.items()
              if name not in {"device_completion.json", "device_runtime_attestation.json"}}

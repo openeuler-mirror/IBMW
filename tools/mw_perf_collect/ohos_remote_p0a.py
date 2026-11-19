@@ -51,8 +51,11 @@ def _canonical(value: Any, *, newline: bool = True) -> bytes:
 
 def _canonical_absolute(value: str | Path, label: str, *, must_exist: bool) -> Path:
     raw = os.fspath(value)
-    if (not isinstance(raw, str) or not os.path.isabs(raw) or raw.startswith("//")
-            or "\0" in raw or os.path.normpath(raw) != raw):
+    not_canonical_absolute = (
+        not isinstance(raw, str) or not os.path.isabs(raw) or raw.startswith("//")
+        or "\0" in raw or os.path.normpath(raw) != raw
+    )
+    if not_canonical_absolute:
         raise OhosP0aMaterializationError(f"{label} must be canonical and absolute")
     path = Path(raw)
     target = path if must_exist else path.parent
@@ -154,14 +157,17 @@ def _build_tree(staging: Path, archive_raw: bytes, result: dict[str, Any],
     registration_digest = hashlib.sha256(registration_raw).hexdigest()
     approval_digest = hashlib.sha256(approval_raw).hexdigest()
     binding = {"id": registration["registration_id"], "sha256": registration_digest}
-    if (request.get("trust_registration") != binding
-            or result.get("trust_registration") != binding
-            or manifest_remote.get("trust_registration") != binding
-            or request["campaign_id"] != registration["campaign_id"]
-            or request["capability_id"] != registration["capability_id"]
-            or request["runtime_images"] != registration["runtime_images"]
-            or manifest_remote["agent_executable_sha256"] != registration["capture_agent"]["sha256"]
-            or manifest_remote["boot_id"] != registration["exact_boot_id"]):
+    capture_registration_mismatch = (
+        request.get("trust_registration") != binding
+        or result.get("trust_registration") != binding
+        or manifest_remote.get("trust_registration") != binding
+        or request["campaign_id"] != registration["campaign_id"]
+        or request["capability_id"] != registration["capability_id"]
+        or request["runtime_images"] != registration["runtime_images"]
+        or manifest_remote["agent_executable_sha256"] != registration["capture_agent"]["sha256"]
+        or manifest_remote["boot_id"] != registration["exact_boot_id"]
+    )
+    if capture_registration_mismatch:
         raise OhosP0aMaterializationError("capture does not match host trust registration")
 
     for directory in ("environment", "topology", "capability", "raw", "normalized",
@@ -361,13 +367,16 @@ def _build_tree(staging: Path, archive_raw: bytes, result: dict[str, Any],
     _write(staging, "manifest.json", _canonical(root))
     validation = core.validate_dir(staging, profile="p0a")
     expected_failures = {"CANDIDATE_ONLY", "METRIC_AVAILABLE"}
-    if (validation.get("valid_for_collection") is not True
-            or validation.get("valid_for_metric") is not False
-            or validation.get("valid_for_comparison") is not False
-            or set(validation.get("failure_codes", [])) != expected_failures
-            or validation.get("p0a_evidence", {}).get("valid") is not True
-            or validation.get("p0a_evidence", {}).get("failure_codes") != []
-            or root["dds_comm_trace"].get("status") != "exact_correlated"):
+    final_p0a_validation_failed = (
+        validation.get("valid_for_collection") is not True
+        or validation.get("valid_for_metric") is not False
+        or validation.get("valid_for_comparison") is not False
+        or set(validation.get("failure_codes", [])) != expected_failures
+        or validation.get("p0a_evidence", {}).get("valid") is not True
+        or validation.get("p0a_evidence", {}).get("failure_codes") != []
+        or root["dds_comm_trace"].get("status") != "exact_correlated"
+    )
+    if final_p0a_validation_failed:
         raise OhosP0aMaterializationError("materialized candidate failed final p0a validation")
     _write(staging, "validation.json", _canonical(validation))
     return validation
@@ -382,9 +391,12 @@ def materialize_ohos_p0a_candidate(
     """Validate, regenerate, and atomically publish one remote v2 candidate tree."""
     if core.resource_integrity_errors():
         raise OhosP0aMaterializationError("trusted collector resources failed integrity verification")
-    if (not isinstance(result_raw, bytes) or not isinstance(request_raw, bytes)
-            or ohos_capture.strict_json(result_raw, "result") != result
-            or ohos_capture.strict_json(request_raw, "request") != request):
+    retained_bytes_mismatch = (
+        not isinstance(result_raw, bytes) or not isinstance(request_raw, bytes)
+        or ohos_capture.strict_json(result_raw, "result") != result
+        or ohos_capture.strict_json(request_raw, "request") != request
+    )
+    if retained_bytes_mismatch:
         raise OhosP0aMaterializationError("retained request/result bytes do not match JSON")
     try:
         registration_path = _canonical_absolute(

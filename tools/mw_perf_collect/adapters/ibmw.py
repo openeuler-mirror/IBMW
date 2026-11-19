@@ -351,9 +351,12 @@ def archive_core_metrics(value: Any, baseline: dict[str, Any], destination: Path
         return {**result, "status": "unsupported", "source_path": str(source), "reason": reason}
     diagnostics = {"baseline": {key: baseline.get(key) for key in metadata},
                    "final": {key: current.get(key) for key in metadata}}
-    if (baseline.get("exists") and baseline.get("content_sha256") is not None
-            and current.get("content_sha256") == baseline.get("content_sha256")
-            and current.get("inode") == baseline.get("inode")):
+    source_unchanged = (
+        baseline.get("exists") and baseline.get("content_sha256") is not None
+        and current.get("content_sha256") == baseline.get("content_sha256")
+        and current.get("inode") == baseline.get("inode")
+    )
+    if source_unchanged:
         return {**result, "status": "stale", "source_path": str(source),
                 "content_sha256": current.get("content_sha256"), "metadata_diagnostics": diagnostics,
                 "reason": "artifact content unchanged since run baseline"}

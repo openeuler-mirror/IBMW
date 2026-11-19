@@ -78,8 +78,11 @@ def load_trusted_external_root(registry_path: Path, *,
                                     "trusted-external-roots.schema.v1.json").read_bytes())
     except (OSError, ValueError) as exc:
         raise ValueError("trusted external-root registry is unavailable") from exc
-    if (not isinstance(value, dict) or not isinstance(schema, dict)
-            or raw != _canonical(value) or core.json_schema_errors(value, schema)):
+    registry_not_canonical_closed = (
+        not isinstance(value, dict) or not isinstance(schema, dict)
+        or raw != _canonical(value) or core.json_schema_errors(value, schema)
+    )
+    if registry_not_canonical_closed:
         raise ValueError("trusted external-root registry is not a canonical closed document")
     entries = value["entries"]
     identities = [(entry["provider"], entry["campaign_id"]) for entry in entries]

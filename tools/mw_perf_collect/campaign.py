@@ -95,8 +95,11 @@ def _validate_metadata(metadata: Any) -> dict[str, Any]:
     if metadata["role"] not in _ROLES:
         raise ValueError("invalid companion role")
     contract = metadata["evidence_contract"]
-    if (not isinstance(contract, dict) or set(contract) != {"id", "sha256"}
-            or not _valid_id(contract["id"]) or not _valid_hash(contract["sha256"])):
+    invalid_evidence_contract_binding = (
+        not isinstance(contract, dict) or set(contract) != {"id", "sha256"}
+        or not _valid_id(contract["id"]) or not _valid_hash(contract["sha256"])
+    )
+    if invalid_evidence_contract_binding:
         raise ValueError("invalid evidence contract binding")
     for key in ("root_manifest_sha256", "evidence_manifest_sha256", "build_identity_sha256"):
         if not _valid_hash(metadata[key]):
@@ -329,8 +332,11 @@ def _revalidate_publication(root: Path, root_fd: int, sha_fd: int, shard_fd: int
         actual = b"".join(chunks)
         after = os.fstat(object_fd)
         target_info = os.stat(target_name, dir_fd=shard_fd, follow_symlinks=False)
-        if (not _same_identity(before, after) or not _same_identity(after, target_info)
-                or actual != data or _hash(actual) != digest):
+        published_object_changed_during_publication = (
+            not _same_identity(before, after) or not _same_identity(after, target_info)
+            or actual != data or _hash(actual) != digest
+        )
+        if published_object_changed_during_publication:
             raise ValueError("published object changed during publication")
         if sync_object:
             os.fsync(object_fd)
@@ -818,10 +824,13 @@ def validate_companion_object(object_path: Path,
         metadata = {key: manifest[key] for key in _METADATA_KEYS}
         try:
             _validate_metadata(metadata)
-            if (_valid_hash(manifest.get("archive_tree_sha256"))
-                    and isinstance(manifest.get("payload_member_count"), int)
-                    and not isinstance(manifest.get("payload_member_count"), bool)
-                    and manifest["payload_member_count"] >= 1):
+            has_archive_tree_identity = (
+                _valid_hash(manifest.get("archive_tree_sha256"))
+                and isinstance(manifest.get("payload_member_count"), int)
+                and not isinstance(manifest.get("payload_member_count"), bool)
+                and manifest["payload_member_count"] >= 1
+            )
+            if has_archive_tree_identity:
                 descriptor = _descriptor(manifest, object_sha256, manifest_sha256)
         except (TypeError, ValueError):
             pass
@@ -934,15 +943,18 @@ def validate_trusted_evidence_payload(
     contract_raw = payloads.get("registration/contract.json")
     if contract_raw != trusted_raw:
         raise ValueError("archived P0a contract is not trusted")
-    if (not isinstance(evidence, dict) or not core.p0a_schema_valid(evidence)
-            or evidence.get("registration_contract_version") != expected_version
-            or evidence.get("registration_contract_sha256") != _hash(trusted_raw)
-            or evidence.get("registration_contract_ref") != "registration/contract.json"
-            or evidence.get("run_id") != expected_run_id
-            or evidence.get("run_type") != expected_run_type
-            or evidence.get("observer") is not False
-            or evidence.get("deployment_mode") != "managed"
-            or evidence.get("measurement_kind") != "exact_correlated"):
+    p0a_evidence_identity_invalid = (
+        not isinstance(evidence, dict) or not core.p0a_schema_valid(evidence)
+        or evidence.get("registration_contract_version") != expected_version
+        or evidence.get("registration_contract_sha256") != _hash(trusted_raw)
+        or evidence.get("registration_contract_ref") != "registration/contract.json"
+        or evidence.get("run_id") != expected_run_id
+        or evidence.get("run_type") != expected_run_type
+        or evidence.get("observer") is not False
+        or evidence.get("deployment_mode") != "managed"
+        or evidence.get("measurement_kind") != "exact_correlated"
+    )
+    if p0a_evidence_identity_invalid:
         raise ValueError("P0a evidence identity is invalid")
     declarations = core.p0a_declarations(
         trusted, expected_run_type, False, "exact_correlated", "managed")
@@ -975,13 +987,16 @@ def validate_trusted_evidence_payload(
         expected_finalization = ("not_applicable"
                                  if declaration["status"] == "not_applicable"
                                  else declaration.get("finalization"))
-        if (entry.get("status") != declaration["status"]
-                or entry.get("schema_version") != declaration.get("schema_version")
-                or (entry["relative_path"] in allowed_incomplete
-                    and declaration["status"] != "required")
-                or (entry.get("finalization") != "incomplete"
-                    if entry["relative_path"] in allowed_incomplete
-                    else entry.get("finalization") != expected_finalization)):
+        p0a_evidence_declaration_binding_invalid = (
+            entry.get("status") != declaration["status"]
+            or entry.get("schema_version") != declaration.get("schema_version")
+            or (entry["relative_path"] in allowed_incomplete
+                and declaration["status"] != "required")
+            or (entry.get("finalization") != "incomplete"
+                if entry["relative_path"] in allowed_incomplete
+                else entry.get("finalization") != expected_finalization)
+        )
+        if p0a_evidence_declaration_binding_invalid:
             raise ValueError("P0a evidence declaration binding is invalid")
         if declaration["status"] == "not_applicable":
             if (entry.get("sha256") is not None or entry.get("record_count") != 0
@@ -990,8 +1005,11 @@ def validate_trusted_evidence_payload(
         else:
             data = payloads.get(entry["relative_path"])
             if entry["relative_path"] in allowed_incomplete:
-                if (declaration["status"] != "required" or entry.get("record_count") != 0
-                        or entry.get("sha256") is not None or data is not None):
+                p0a_incomplete_evidence_binding_invalid = (
+                    declaration["status"] != "required" or entry.get("record_count") != 0
+                    or entry.get("sha256") is not None or data is not None
+                )
+                if p0a_incomplete_evidence_binding_invalid:
                     raise ValueError("P0a incomplete evidence binding is invalid")
             elif (entry.get("finalization") != "complete" or data is None
                   or entry.get("sha256") != _hash(data)):
@@ -1041,16 +1059,22 @@ def validate_exact_anchor_companion(
             expected_run_type="exact_run", expected_run_id=run_id,
             allowed_incomplete_paths=frozenset({
                 "validation/fault_injection.json", "validation/rollback.json"}))
-        if (manifest.get("run_id") != run_id or evidence.get("run_id") != run_id
-                or declarations.get("run_id") != run_id or resolution.get("run_id") != run_id):
+        exact_anchor_run_binding_invalid = (
+            manifest.get("run_id") != run_id or evidence.get("run_id") != run_id
+            or declarations.get("run_id") != run_id or resolution.get("run_id") != run_id
+        )
+        if exact_anchor_run_binding_invalid:
             raise ValueError("exact anchor run binding is invalid")
-        if (manifest.get("candidate_only") is not True
-                or evidence.get("registration_contract_version") != "mw_perf.p0a_contract.v8"
-                or manifest.get("metric_availability") != "unsupported"
-                or evidence.get("measurement_kind") != "exact_correlated"
-                or validation.get("valid_for_comparison") is not False
-                or validation.get("p0a_evidence", {}).get("valid") is not False
-                or validation.get("p0a_evidence", {}).get("failure_codes") != ["P0A_ARTIFACT"]):
+        exact_anchor_classification_invalid = (
+            manifest.get("candidate_only") is not True
+            or evidence.get("registration_contract_version") != "mw_perf.p0a_contract.v8"
+            or manifest.get("metric_availability") != "unsupported"
+            or evidence.get("measurement_kind") != "exact_correlated"
+            or validation.get("valid_for_comparison") is not False
+            or validation.get("p0a_evidence", {}).get("valid") is not False
+            or validation.get("p0a_evidence", {}).get("failure_codes") != ["P0A_ARTIFACT"]
+        )
+        if exact_anchor_classification_invalid:
             raise ValueError("exact anchor classification is invalid")
         if (expected_descriptor.get("role") != "exact_anchor"
                 or expected_descriptor.get("evidence_contract") != {
@@ -1520,10 +1544,13 @@ def _validate_formal_campaign_documents(*, manifest: dict[str, Any], manifest_ra
     root_sha = _hash(_CAMPAIGN_ROOT_DOMAIN_V2 + canonical_json_bytes({
         "campaign_id": manifest["campaign_id"], "manifest_sha256": manifest_sha,
         "registration_set_sha256": registration_set, "validation_sha256": validation_sha}))
-    if (seal["manifest_sha256"] != manifest_sha or seal["validation_sha256"] != validation_sha
-            or seal["registration_set_sha256"] != registration_set
-            or seal["campaign_root_sha256"] != root_sha or seal["finalized"] is not True
-            or root_sha != expected_campaign_root_sha256):
+    campaign_seal_external_root_invalid = (
+        seal["manifest_sha256"] != manifest_sha or seal["validation_sha256"] != validation_sha
+        or seal["registration_set_sha256"] != registration_set
+        or seal["campaign_root_sha256"] != root_sha or seal["finalized"] is not True
+        or root_sha != expected_campaign_root_sha256
+    )
+    if campaign_seal_external_root_invalid:
         raise ValueError("campaign seal or external root is invalid")
     descriptors = {item["role"]: item["descriptor"] for item in registrations}
     _results, checks = _validate_formal_campaign_graph(
@@ -1584,10 +1611,13 @@ def validate_campaign(campaign_root: Path, *, object_store: Path,
             "campaign_id": manifest["campaign_id"], "manifest_sha256": manifest_sha,
             "registration_set_sha256": registration_set, "validation_sha256": validation_sha,
         }))
-        if (seal["manifest_sha256"] != manifest_sha or seal["validation_sha256"] != validation_sha
-                or seal["registration_set_sha256"] != registration_set
-                or seal["campaign_root_sha256"] != root_sha or seal["finalized"] is not True
-                or root_sha != expected_campaign_root_sha256):
+        campaign_seal_external_root_invalid = (
+            seal["manifest_sha256"] != manifest_sha or seal["validation_sha256"] != validation_sha
+            or seal["registration_set_sha256"] != registration_set
+            or seal["campaign_root_sha256"] != root_sha or seal["finalized"] is not True
+            or root_sha != expected_campaign_root_sha256
+        )
+        if campaign_seal_external_root_invalid:
             raise ValueError("campaign seal or external root is invalid")
         descriptors = {item["role"]: item["descriptor"] for item in registrations}
         results: dict[str, dict[str, Any]] = {}

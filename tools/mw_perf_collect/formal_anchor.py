@@ -155,12 +155,15 @@ def _formalize_validation(source: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(rules, list) or any(not isinstance(item, dict) for item in rules):
         raise ValueError("stage1 validation rules are unavailable")
     by_name = {item.get("name"): item for item in rules}
-    if (len(by_name) != len(rules)
-            or tuple(item.get("name") for item in rules) != _KNOWN_VALIDATION_RULES
-            or any(item.get("passed") is not False for name, item in by_name.items()
-                   if name in _FORMAL_AXIS_RULES)
-            or any(item.get("passed") is not True for name, item in by_name.items()
-                   if name not in _FORMAL_AXIS_RULES)):
+    unexplained_stage1_failure = (
+        len(by_name) != len(rules)
+        or tuple(item.get("name") for item in rules) != _KNOWN_VALIDATION_RULES
+        or any(item.get("passed") is not False for name, item in by_name.items()
+               if name in _FORMAL_AXIS_RULES)
+        or any(item.get("passed") is not True for name, item in by_name.items()
+               if name not in _FORMAL_AXIS_RULES)
+    )
+    if unexplained_stage1_failure:
         raise ValueError("stage1 validation has an unexplained failed rule")
     formal_rules = [dict(item) for item in rules]
     for item in formal_rules:
@@ -181,26 +184,32 @@ def _validate_formal_validation(value: Any) -> None:
         raise ValueError("formal validation is unavailable")
     nested = value.get("p0a_evidence")
     rules = value.get("rules")
-    if (value.get("validation_profile") != "p0a"
-            or value.get("valid_for_p0a_completion") is not True
-            or value.get("valid_for_collection") is not True
-            or value.get("valid_for_metric") is not False
-            or value.get("valid_for_comparison") is not False
-            or value.get("failure_codes") != ["METRIC_AVAILABLE"]
-            or not isinstance(nested, dict) or nested.get("valid") is not True
-            or nested.get("failure_codes") != []
-            or not isinstance(rules, list) or any(not isinstance(item, dict) for item in rules)):
+    formal_validation_status_invalid = (
+        value.get("validation_profile") != "p0a"
+        or value.get("valid_for_p0a_completion") is not True
+        or value.get("valid_for_collection") is not True
+        or value.get("valid_for_metric") is not False
+        or value.get("valid_for_comparison") is not False
+        or value.get("failure_codes") != ["METRIC_AVAILABLE"]
+        or not isinstance(nested, dict) or nested.get("valid") is not True
+        or nested.get("failure_codes") != []
+        or not isinstance(rules, list) or any(not isinstance(item, dict) for item in rules)
+    )
+    if formal_validation_status_invalid:
         raise ValueError("formal validation status is invalid")
     by_name = {item.get("name"): item for item in rules}
-    if (len(by_name) != len(rules)
-            or by_name.get("candidate_only", {}).get("passed") is not True
-            or by_name.get("p0a_evidence", {}).get("passed") is not True
-            or tuple(item.get("name") for item in rules) != _KNOWN_VALIDATION_RULES
-            or any(by_name.get(name, {}).get("passed") is not True
-                   for name in ("candidate_only", "p0a_evidence"))
-            or by_name.get("metric_available", {}).get("passed") is not False
-            or any(item.get("passed") is not True for name, item in by_name.items()
-                   if name not in _FORMAL_AXIS_RULES)):
+    formal_validation_rules_invalid = (
+        len(by_name) != len(rules)
+        or by_name.get("candidate_only", {}).get("passed") is not True
+        or by_name.get("p0a_evidence", {}).get("passed") is not True
+        or tuple(item.get("name") for item in rules) != _KNOWN_VALIDATION_RULES
+        or any(by_name.get(name, {}).get("passed") is not True
+               for name in ("candidate_only", "p0a_evidence"))
+        or by_name.get("metric_available", {}).get("passed") is not False
+        or any(item.get("passed") is not True for name, item in by_name.items()
+               if name not in _FORMAL_AXIS_RULES)
+    )
+    if formal_validation_rules_invalid:
         raise ValueError("formal validation rules are invalid")
     if "P0A_ARTIFACT" in json.dumps(value, sort_keys=True):
         raise ValueError("formal validation retains P0A_ARTIFACT")
@@ -257,15 +266,18 @@ def validate_formal_anchor_snapshot(path: Path) -> dict[str, Any]:
             else:
                 expected_bindings["source_trace_quality_content_sha256"] = (
                     formal["source_trace_quality_content_sha256"])
-            if (doc.get("formal_anchor_sha256") != formal_hash
-                    or doc.get("run_id") != formal.get("run_id")
-                    or doc.get("source_anchor") != formal.get("source_anchor")
-                    or any(doc.get(key) != value for key, value in expected_bindings.items())
-                    or doc.get("source_evidence_manifest_sha256") !=
+            formal_artifact_binding_invalid = (
+                doc.get("formal_anchor_sha256") != formal_hash
+                or doc.get("run_id") != formal.get("run_id")
+                or doc.get("source_anchor") != formal.get("source_anchor")
+                or any(doc.get(key) != value for key, value in expected_bindings.items())
+                or doc.get("source_evidence_manifest_sha256") !=
                 formal["source_anchor"]["evidence_manifest_sha256"]
-                    or doc.get("finalized") is not True
-                    or doc.get("status") != formal.get("status")
-                    or doc.get("conclusion") != "pass"):
+                or doc.get("finalized") is not True
+                or doc.get("status") != formal.get("status")
+                or doc.get("conclusion") != "pass"
+            )
+            if formal_artifact_binding_invalid:
                 raise ValueError("formal artifact binding is invalid")
         return {"valid": True, "formal_anchor_sha256": formal_hash,
                 "formal_anchor_id": formal["formal_anchor_id"]}
@@ -317,13 +329,16 @@ def validate_formal_archive_payload(payloads: Mapping[str, bytes], *,
             role: _descriptor(companion_descriptors[role], role) for role in _ROLES}
         if formal.get("companions") != expected_companions:
             raise ValueError("formal archive companion descriptors mismatch")
-        if (formal.get("run_id") != formal_descriptor.get("run_id")
-                or formal.get("run_id") != source_descriptor.get("run_id")
-                or formal_descriptor.get("campaign_id") != source_descriptor.get("campaign_id")
-                or any(item.get("campaign_id") != formal_descriptor.get("campaign_id")
-                       for item in expected_companions.values())
-                or formal_descriptor.get("build_identity_sha256") !=
-                source_descriptor.get("build_identity_sha256")):
+        formal_archive_run_binding_invalid = (
+            formal.get("run_id") != formal_descriptor.get("run_id")
+            or formal.get("run_id") != source_descriptor.get("run_id")
+            or formal_descriptor.get("campaign_id") != source_descriptor.get("campaign_id")
+            or any(item.get("campaign_id") != formal_descriptor.get("campaign_id")
+                   for item in expected_companions.values())
+            or formal_descriptor.get("build_identity_sha256") !=
+            source_descriptor.get("build_identity_sha256")
+        )
+        if formal_archive_run_binding_invalid:
             raise ValueError("formal archive run binding is invalid")
         trusted_raw = campaign.validate_trusted_evidence_payload(
             payloads, evidence, expected_version="mw_perf.p0a_contract.v9",
@@ -331,11 +346,14 @@ def validate_formal_archive_payload(payloads: Mapping[str, bytes], *,
             allowed_incomplete_paths=frozenset())
         if set(payloads) != _expected_formal_payloads(evidence):
             raise ValueError("formal archive file set is invalid")
-        if (contract_raw != trusted_raw
-                or formal_descriptor.get("evidence_contract") != {
-                    "id": "mw_perf.p0a_contract.v9", "sha256": _sha(trusted_raw)}
-                or formal_descriptor.get("root_manifest_sha256") != _sha(payloads["manifest.json"])
-                or formal_descriptor.get("evidence_manifest_sha256") != _sha(payloads[EVIDENCE])):
+        formal_outer_descriptor_binding_invalid = (
+            contract_raw != trusted_raw
+            or formal_descriptor.get("evidence_contract") != {
+                "id": "mw_perf.p0a_contract.v9", "sha256": _sha(trusted_raw)}
+            or formal_descriptor.get("root_manifest_sha256") != _sha(payloads["manifest.json"])
+            or formal_descriptor.get("evidence_manifest_sha256") != _sha(payloads[EVIDENCE])
+        )
+        if formal_outer_descriptor_binding_invalid:
             raise ValueError("formal outer descriptor binding is invalid")
         if formal.get("registration_contract") != {
                 "version": "mw_perf.p0a_contract.v9", "sha256": _sha(contract_raw)}:
@@ -345,14 +363,17 @@ def validate_formal_archive_payload(payloads: Mapping[str, bytes], *,
                       "metric_availability": "unsupported",
                       "valid_for_comparison": False}:
             raise ValueError("formal archive classification is invalid")
-        if (manifest.get("candidate_only") is not False
-                or manifest.get("metric_availability") != "unsupported"
-                or manifest.get("valid_for_comparison") is not False
-                or manifest.get("run_id") != formal.get("run_id")
-                or manifest.get("formalization") != {
-                    "source_anchor": dict(source_descriptor),
-                    "formal_anchor_id": formal["formal_anchor_id"],
-                    "contract_version": "mw_perf.p0a_contract.v9"}):
+        formal_archive_status_invalid = (
+            manifest.get("candidate_only") is not False
+            or manifest.get("metric_availability") != "unsupported"
+            or manifest.get("valid_for_comparison") is not False
+            or manifest.get("run_id") != formal.get("run_id")
+            or manifest.get("formalization") != {
+                "source_anchor": dict(source_descriptor),
+                "formal_anchor_id": formal["formal_anchor_id"],
+                "contract_version": "mw_perf.p0a_contract.v9"}
+        )
+        if formal_archive_status_invalid:
             raise ValueError("formal archive status is invalid")
         _validate_formal_validation(validation)
         formal_hash = _sha(_canonical(formal))
@@ -365,23 +386,29 @@ def validate_formal_archive_payload(payloads: Mapping[str, bytes], *,
             document_schema = strict_json_loads((schema_dir / schema_name).read_bytes())
             if core.json_schema_errors(document, document_schema) or document_raw != _canonical(document):
                 raise ValueError("formal artifact schema or canonical encoding is invalid")
-            if (document.get("formal_anchor_sha256") != formal_hash
-                    or document.get("run_id") != formal.get("run_id")
-                    or document.get("source_anchor") != dict(source_descriptor)
-                    or document.get("source_evidence_manifest_sha256") !=
+            formal_artifact_binding_invalid = (
+                document.get("formal_anchor_sha256") != formal_hash
+                or document.get("run_id") != formal.get("run_id")
+                or document.get("source_anchor") != dict(source_descriptor)
+                or document.get("source_evidence_manifest_sha256") !=
                 source_descriptor["evidence_manifest_sha256"]
-                    or document.get("finalized") is not True
-                    or document.get("status") != status
-                    or document.get("conclusion") != "pass"):
+                or document.get("finalized") is not True
+                or document.get("status") != status
+                or document.get("conclusion") != "pass"
+            )
+            if formal_artifact_binding_invalid:
                 raise ValueError("formal artifact binding is invalid")
-            if (name == "validation/fault_injection.json" and document.get("companions") != {
+            formal_artifact_companion_binding_invalid = (
+                name == "validation/fault_injection.json" and document.get("companions") != {
                     role: expected_companions[role]
                     for role in ("fault_evidence_tamper", "fault_runtime_matrix")}
-                    or name == "validation/rollback.json" and
-                    document.get("companion") != expected_companions["rollback_trace_off"]
-                    or name == _TRACE and document.get(
-                        "source_trace_quality_content_sha256") !=
-                    formal["source_trace_quality_content_sha256"]):
+                or name == "validation/rollback.json" and
+                document.get("companion") != expected_companions["rollback_trace_off"]
+                or name == _TRACE and document.get(
+                    "source_trace_quality_content_sha256") !=
+                formal["source_trace_quality_content_sha256"]
+            )
+            if formal_artifact_companion_binding_invalid:
                 raise ValueError("formal artifact companion binding is invalid")
         return {"valid": True, "failure_codes": [], "descriptor": dict(formal_descriptor)}
     except (KeyError, TypeError, ValueError) as exc:

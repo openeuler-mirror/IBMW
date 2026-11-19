@@ -316,8 +316,11 @@ def _validate_manifest(manifest):
             raise ValueError("unsafe source manifest path")
         if entry.get("kind") not in ("file", "symlink") or entry.get("mode") not in ("100644", "100755", "120000"):
             raise ValueError(f"invalid source manifest entry: {entry.get('path')}")
-        if (not isinstance(entry.get("size"), int) or entry["size"] < 0 or not isinstance(entry.get("sha256"), str)
-                or len(entry["sha256"]) != 64):
+        invalid_source_manifest_metadata = (
+            not isinstance(entry.get("size"), int) or entry["size"] < 0 or not isinstance(entry.get("sha256"), str)
+            or len(entry["sha256"]) != 64
+        )
+        if invalid_source_manifest_metadata:
             raise ValueError(f"invalid source manifest metadata: {entry.get('path')}")
         if entry["kind"] == "symlink" and entry["mode"] != "120000":
             raise ValueError("invalid symlink mode")
@@ -338,7 +341,10 @@ def _archive_payloads(path, entries):
             raise ValueError("archive member list mismatch")
         for member in members:
             entry = expected[member.name]
-            if member.uid or member.gid or member.mtime or member.uname or member.gname:
+            non_deterministic_archive_metadata = (
+                member.uid or member.gid or member.mtime or member.uname or member.gname
+            )
+            if non_deterministic_archive_metadata:
                 raise ValueError(f"non-deterministic archive metadata: {member.name}")
             if entry["kind"] == "symlink":
                 if not member.issym():
@@ -571,7 +577,10 @@ def verify_dependency_snapshot(out, expected_manifest_sha=None, expected_aggrega
     out = Path(out)
     manifest_path = out / DEPENDENCY_MANIFEST
     directory = out / DEPENDENCY_DIRECTORY
-    if not manifest_path.is_file() or manifest_path.is_symlink() or not directory.is_dir() or directory.is_symlink():
+    incomplete_dependency_snapshot_evidence = (
+        not manifest_path.is_file() or manifest_path.is_symlink() or not directory.is_dir() or directory.is_symlink()
+    )
+    if incomplete_dependency_snapshot_evidence:
         raise FileNotFoundError("incomplete dependency snapshot evidence")
     manifest_sha = sha(manifest_path)
     if expected_manifest_sha and manifest_sha != expected_manifest_sha:
@@ -664,8 +673,11 @@ def counter_conservation(path):
                 raise ValueError("unknown cumulative direct counter field")
             metric = item["metric"]
             dimension = (metric, item["topic"], item["type"], item["driver"])
-            if (metric not in COUNTER_METRICS or item["topic"] != COUNTER_TOPIC or item["type"] not in COUNTER_TYPES
-                    or item["driver"] != COUNTER_DRIVER):
+            unknown_direct_counter_dimension = (
+                metric not in COUNTER_METRICS or item["topic"] != COUNTER_TOPIC or item["type"] not in COUNTER_TYPES
+                or item["driver"] != COUNTER_DRIVER
+            )
+            if unknown_direct_counter_dimension:
                 raise ValueError("unknown direct counter dimension")
             if dimension in seen:
                 raise ValueError("duplicate direct counter dimension")
@@ -694,8 +706,11 @@ def counter_conservation(path):
             if kind == "source_driver_loan":
                 dimension = (kind, cumulative["driver"])
             else:
-                if (cumulative["pkg"] != "core" or cumulative["module"] != COUNTER_MODULE
-                        or cumulative["topic"] != COUNTER_TOPIC or cumulative["type"] not in COUNTER_TYPES):
+                unknown_cumulative_dimension = (
+                    cumulative["pkg"] != "core" or cumulative["module"] != COUNTER_MODULE
+                    or cumulative["topic"] != COUNTER_TOPIC or cumulative["type"] not in COUNTER_TYPES
+                )
+                if unknown_cumulative_dimension:
                     raise ValueError(f"unknown {kind} dimension")
                 if kind == "driver_send" and cumulative["driver"] != COUNTER_DRIVER:
                     raise ValueError("unknown driver_send driver")
@@ -852,7 +867,10 @@ def registered_build_configuration(out, runner_python=None):
 def _parse_cmake_cache(path):
     values = {}
     for line in Path(path).read_text().splitlines():
-        if not line or line.startswith(("#", "//")) or "=" not in line or ":" not in line.split("=", 1)[0]:
+        not_typed_assignment = (
+            not line or line.startswith(("#", "//")) or "=" not in line or ":" not in line.split("=", 1)[0]
+        )
+        if not_typed_assignment:
             continue
         typed, value = line.split("=", 1)
         key, _ = typed.split(":", 1)
@@ -1132,9 +1150,12 @@ def _load_sealed_result(trial, mode, micro=False):
     if not seal_path.is_file() or seal_path.is_symlink():
         return None
     seal = strict_json_bytes(seal_path.read_bytes(), "seal")
-    if (set(seal) != {"schema", "protocol", "mode", "kind", "context_sha256", "artifacts", "result_sha256"}
-            or seal["schema"] != "ibmw-core-metrics-trial-seal-v1" or seal["protocol"] != PROTOCOL
-            or seal["mode"] != mode or seal["kind"] != ("micro" if micro else "e2e")):
+    trial_seal_binding_mismatch = (
+        set(seal) != {"schema", "protocol", "mode", "kind", "context_sha256", "artifacts", "result_sha256"}
+        or seal["schema"] != "ibmw-core-metrics-trial-seal-v1" or seal["protocol"] != PROTOCOL
+        or seal["mode"] != mode or seal["kind"] != ("micro" if micro else "e2e")
+    )
+    if trial_seal_binding_mismatch:
         raise ValueError("trial seal binding mismatch")
     if (not isinstance(seal["context_sha256"], dict)
             or set(seal["context_sha256"]) != {"plan.json", "execution-binding.json", "provenance.json"}):
@@ -1152,8 +1173,11 @@ def _load_sealed_result(trial, mode, micro=False):
         if set(item) != {"path", "bytes", "sha256"} or not _safe_relative(item["path"]):
             raise ValueError("invalid trial seal artifact")
         path = trial / item["path"]
-        if (not path.is_file() or path.is_symlink() or path.stat().st_size != item["bytes"]
-                or sha(path) != item["sha256"]):
+        sealed_artifact_mismatch = (
+            not path.is_file() or path.is_symlink() or path.stat().st_size != item["bytes"]
+            or sha(path) != item["sha256"]
+        )
+        if sealed_artifact_mismatch:
             raise ValueError(f"sealed artifact mismatch: {item['path']}")
     recomputed = recompute_micro_result(trial, mode) if micro else recompute_e2e_result(trial)
     stored = strict_json_bytes((trial / "result.json").read_bytes(), "result")
@@ -1281,7 +1305,10 @@ def run_trial(mode, build_dir, trial, hz, measured, quality=True, warmup=10, coo
         if mode != "counters" and artifact.exists():
             raise InvalidTrial(f"{mode} emitted metrics")
         conservation = counter_conservation(artifact) if artifact_ok else None
-        if mode == "counters" and (not artifact_ok or conservation is None or not conservation["valid"]):
+        counter_conservation_failed = (
+            mode == "counters" and (not artifact_ok or conservation is None or not conservation["valid"])
+        )
+        if counter_conservation_failed:
             raise InvalidTrial("counter conservation failed")
         elapsed = measured
         # Compact spelling kept: scripts/tests/test_core_metrics_perf.py checks this source text.
@@ -1427,10 +1454,13 @@ def reporter_hot_value(path):
         raise ValueError("Reporter metrics cardinality mismatch")
     item = strict_json_bytes(lines[0], "Reporter metrics")
     keys = {"schema", "snapshot_seq", "kind", "metric", "topic", "type", "driver", "value", "cumulative", "complete"}
-    if (not isinstance(item, dict) or set(item) != keys or item.get("schema") != "ibmw.core_metrics.v1"
-            or item.get("snapshot_seq") != 1 or item.get("kind") != DIRECT_COUNTER_KIND
-            or item.get("metric") != "hot_hook" or item.get("topic") != "" or item.get("type") != ""
-            or item.get("driver") != "" or item.get("complete") is not True):
+    invalid_reporter_metrics_record = (
+        not isinstance(item, dict) or set(item) != keys or item.get("schema") != "ibmw.core_metrics.v1"
+        or item.get("snapshot_seq") != 1 or item.get("kind") != DIRECT_COUNTER_KIND
+        or item.get("metric") != "hot_hook" or item.get("topic") != "" or item.get("type") != ""
+        or item.get("driver") != "" or item.get("complete") is not True
+    )
+    if invalid_reporter_metrics_record:
         raise ValueError("invalid Reporter metrics record")
     value = _nonnegative_integer(item["value"], "hot_hook")
     expected = {"metric": "hot_hook", "topic": "", "type": "", "driver": "", "value": value}
@@ -1442,9 +1472,12 @@ def reporter_hot_value(path):
 def recompute_micro_result(trial, mode):
     trial = Path(trial)
     result = strict_json_bytes((trial / "bench-output.json").read_bytes(), "micro output")
-    if (not isinstance(result, dict) or set(result) != {"iterations", "elapsed_ns", "ns_per_op", "reporter_bound"}
-            or result["iterations"] != 20000000 or not _number(result["ns_per_op"])
-            or not isinstance(result["reporter_bound"], bool)):
+    invalid_micro_benchmark_output = (
+        not isinstance(result, dict) or set(result) != {"iterations", "elapsed_ns", "ns_per_op", "reporter_bound"}
+        or result["iterations"] != 20000000 or not _number(result["ns_per_op"])
+        or not isinstance(result["reporter_bound"], bool)
+    )
+    if invalid_micro_benchmark_output:
         raise ValueError("invalid micro benchmark output")
     artifact = trial / "metrics" / "metrics.jsonl"
     expected = 22000000

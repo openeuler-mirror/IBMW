@@ -57,9 +57,12 @@ def main():
     p.add_argument('--cpu-start-seconds', type=float, default=5)
     p.add_argument('--cpu-end-seconds', type=float, default=20)
     a = p.parse_args()
-    if (a.timeout <= 0 or a.hz <= 0 or a.warmup_messages < 0 or
-            a.message_count <= 0 or a.cpu_start_seconds < 0 or
-            a.cpu_end_seconds <= a.cpu_start_seconds):
+    invalid_arguments = (
+        a.timeout <= 0 or a.hz <= 0 or a.warmup_messages < 0 or
+        a.message_count <= 0 or a.cpu_start_seconds < 0 or
+        a.cpu_end_seconds <= a.cpu_start_seconds
+    )
+    if invalid_arguments:
         p.error('timeout and hz must be positive; message counts must be valid')
 
     root = pathlib.Path(a.work).resolve()

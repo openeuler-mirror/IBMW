@@ -136,15 +136,18 @@ def validate_registration(value: Any, *, raw: bytes | None = None,
     validate_operator_approval(approval, raw=approval_raw,
                                expected_sha256=expected_approval_sha256)
     approval_digest = hashlib.sha256(approval_raw).hexdigest()
-    if (value["approval_artifact"] != {"schema": APPROVAL_SCHEMA,
+    approval_not_bound = (
+        value["approval_artifact"] != {"schema": APPROVAL_SCHEMA,
                                        "sha256": approval_digest}
-            or approval["campaign_id"] != value["campaign_id"]
-            or approval["capability_id"] != value["capability_id"]
-            or approval["device_serial"] != value["device"]["serial"]
-            or approval["exact_boot_id"] != value["exact_boot_id"]
-            or approval["threat_model"] != value["threat_model"]
-            or approval["preregistration_declaration_sha256"] !=
-            preregistration_declaration_sha256(value)):
+        or approval["campaign_id"] != value["campaign_id"]
+        or approval["capability_id"] != value["capability_id"]
+        or approval["device_serial"] != value["device"]["serial"]
+        or approval["exact_boot_id"] != value["exact_boot_id"]
+        or approval["threat_model"] != value["threat_model"]
+        or approval["preregistration_declaration_sha256"] !=
+        preregistration_declaration_sha256(value)
+    )
+    if approval_not_bound:
         raise OhosRegistrationError("operator approval does not bind registration")
     for item in [value["capture_agent"], *images]:
         path = PurePosixPath(item["path"])
@@ -170,10 +173,13 @@ def _read_bound_json(path_value: str | Path, label: str) -> tuple[dict[str, Any]
     try:
         before = os.fstat(fd)
         named = os.stat(path, follow_symlinks=False)
-        if (not stat.S_ISREG(before.st_mode) or before.st_nlink != 1
-                or before.st_uid != os.getuid() or stat.S_IMODE(before.st_mode) & 0o022
-                or before.st_size < 1 or before.st_size > MAX_BYTES
-                or (before.st_dev, before.st_ino) != (named.st_dev, named.st_ino)):
+        not_bounded_regular_file = (
+            not stat.S_ISREG(before.st_mode) or before.st_nlink != 1
+            or before.st_uid != os.getuid() or stat.S_IMODE(before.st_mode) & 0o022
+            or before.st_size < 1 or before.st_size > MAX_BYTES
+            or (before.st_dev, before.st_ino) != (named.st_dev, named.st_ino)
+        )
+        if not_bounded_regular_file:
             raise OhosRegistrationError(f"{label} must be a bounded regular file")
         raw = b""
         while len(raw) < before.st_size:

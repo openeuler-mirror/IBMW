@@ -100,12 +100,15 @@ def parse_benchmark_output(stdout, expected_order):
         raise InvalidRun("benchmark lane set is invalid")
     for name in LANES:
         lane = lanes[name]
-        if (not isinstance(lane, dict) or
-                not isinstance(lane.get("elapsed_ns"), int) or
-                lane["elapsed_ns"] < 0 or
-                not isinstance(lane.get("ns_per_message"), (int, float)) or
-                isinstance(lane["ns_per_message"], bool) or
-                not math.isfinite(lane["ns_per_message"])):
+        invalid_lane_result = (
+            not isinstance(lane, dict) or
+            not isinstance(lane.get("elapsed_ns"), int) or
+            lane["elapsed_ns"] < 0 or
+            not isinstance(lane.get("ns_per_message"), (int, float)) or
+            isinstance(lane["ns_per_message"], bool) or
+            not math.isfinite(lane["ns_per_message"])
+        )
+        if invalid_lane_result:
             raise InvalidRun(f"invalid lane result: {name}")
     atomic = value.get("atomic")
     if (not isinstance(atomic, dict) or

@@ -175,9 +175,12 @@ def revalidate(value: Any, run_dir: Path, manifest: Mapping[str, Any]) -> bool:
     csv_path, result_path = run_dir / "raw/latency.csv", run_dir / "raw/lane_result.json"
     expected_count = value.get("record_count")
     pid, start_ticks = manifest.get("pid"), manifest.get("pid_start_time_ticks")
-    if (not isinstance(expected_count, int) or isinstance(expected_count, bool)
-            or not isinstance(pid, int) or isinstance(pid, bool)
-            or not isinstance(start_ticks, int) or isinstance(start_ticks, bool)):
+    invalid_identity_types = (
+        not isinstance(expected_count, int) or isinstance(expected_count, bool)
+        or not isinstance(pid, int) or isinstance(pid, bool)
+        or not isinstance(start_ticks, int) or isinstance(start_ticks, bool)
+    )
+    if invalid_identity_types:
         return False
     validation = validate_csv(csv_path, str(value.get("label")), expected_count)
     try:

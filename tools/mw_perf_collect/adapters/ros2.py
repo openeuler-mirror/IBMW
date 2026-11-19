@@ -154,8 +154,11 @@ def validate_latency_artifact(path: Path, *, expected_run_id: str | None = None,
         else:
             assert isinstance(send, int) and isinstance(receive, int)
             send_value, receive_value = send, receive
-            if (not isinstance(latency, int) or isinstance(latency, bool) or latency < 0
-                    or latency != receive_value - send_value):
+            invalid_latency = (
+                not isinstance(latency, int) or isinstance(latency, bool) or latency < 0
+                or latency != receive_value - send_value
+            )
+            if invalid_latency:
                 errors.append(f"line {number}: latency_ns must be non-negative and equal receive_ns-send_ns")
         current_topic, current_type = record.get("topic"), record.get("type")
         if not isinstance(current_topic, str) or not current_topic:
@@ -373,8 +376,9 @@ class Ros2Adapter:
             canonical = path.resolve(strict=True)
         except OSError:
             return None
-        if canonical != path or (directory and not canonical.is_dir()) or (
-                not directory and not canonical.is_file()):
+        not_canonical_kind = canonical != path or (directory and not canonical.is_dir()) or (
+            not directory and not canonical.is_file())
+        if not_canonical_kind:
             return None
         return canonical
 
@@ -444,7 +448,8 @@ class Ros2Adapter:
     @classmethod
     def _interpreter_multiarch(cls, interpreter: Path) -> str | None:
         data = cls._read_regular_file_bounded(interpreter, 64 * 1024 * 1024)
-        if data is None or len(data) < 20 or data[:4] != b"\x7fELF" or data[5] not in (1, 2):
+        not_elf_header = data is None or len(data) < 20 or data[:4] != b"\x7fELF" or data[5] not in (1, 2)
+        if not_elf_header:
             return None
         byteorder = "little" if data[5] == 1 else "big"
         machine = int.from_bytes(data[18:20], byteorder)
@@ -896,9 +901,12 @@ class Ros2Adapter:
                 raise ValueError("required runtime library needs exactly one selector and an identity constraint")
             selector_kind, selector_value = selected[0]
             selector_basename = Path(selector_value).name
-            if ((selector_kind == "path" and ("basename", selector_basename) in selectors)
-                    or (selector_kind == "name"
-                        and ("path_basename", selector_basename) in selectors)):
+            ambiguous_required_runtime_library_selector = (
+                (selector_kind == "path" and ("basename", selector_basename) in selectors)
+                or (selector_kind == "name"
+                    and ("path_basename", selector_basename) in selectors)
+            )
+            if ambiguous_required_runtime_library_selector:
                 raise ValueError("ambiguous required runtime library selector")
             tokens = ({("path", selector_value), ("path_basename", selector_basename)}
                       if selector_kind == "path" else {("basename", selector_basename)})
@@ -1025,8 +1033,11 @@ class Ros2Adapter:
             identity_reason = None
         for library in libraries:
             mapping = library["mapping"]
-            if (identity_valid and "x" in mapping["perms"] and library["mapped_identity_matches"]
-                    and library["sha256"]):
+            verified_mapping = (
+                identity_valid and "x" in mapping["perms"] and library["mapped_identity_matches"]
+                and library["sha256"]
+            )
+            if verified_mapping:
                 library.update({"status": "identity_verified", "verification": "identity_verified"})
             elif library["status"] != "unverifiable_deleted":
                 library.update({"status": "candidate", "verification": "unverified"})
@@ -1232,8 +1243,11 @@ class Ros2Adapter:
             if failure_reason is None and current_snapshot is None:
                 current_snapshot = self.graph_snapshot(deadline=deadline, include_topic_info=False)
 
-            if (failure_reason is None and requirements and current_snapshot is not None
-                    and current_snapshot.get("metric_availability") == "unsupported"):
+            graph_query_unsupported = (
+                failure_reason is None and requirements and current_snapshot is not None
+                and current_snapshot.get("metric_availability") == "unsupported"
+            )
+            if graph_query_unsupported:
                 failure_reason = "graph_query_failed"
                 checks.append({"name": "graph_query", "ok": False,
                                "metric_availability": "unsupported",

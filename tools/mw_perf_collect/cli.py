@@ -54,9 +54,12 @@ def _read_strict_regular_json(path_value: str, label: str):
         raise CaptureSemanticError(f"{label} JSON open failed") from error
     try:
         before = os.fstat(fd)
-        if (not stat.S_ISREG(before.st_mode) or before.st_nlink != 1
-                or (before.st_dev, before.st_ino) != (named.st_dev, named.st_ino)
-                or before.st_size > _OHOS_JSON_LIMIT):
+        not_bounded_regular_json = (
+            not stat.S_ISREG(before.st_mode) or before.st_nlink != 1
+            or (before.st_dev, before.st_ino) != (named.st_dev, named.st_ino)
+            or before.st_size > _OHOS_JSON_LIMIT
+        )
+        if not_bounded_regular_json:
             raise CaptureSemanticError(f"{label} JSON must be a bounded regular file")
         data = bytearray()
         while len(data) <= _OHOS_JSON_LIMIT:

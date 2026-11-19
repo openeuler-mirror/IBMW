@@ -417,7 +417,10 @@ def _valid_ibmw_provenance(value: Any) -> bool:
     if not isinstance(value, dict) or value.get("required") is not True:
         return False
     binaries, source, build = value.get("binaries"), value.get("source"), value.get("build")
-    if not isinstance(binaries, list) or not binaries or not isinstance(source, dict) or not isinstance(build, dict):
+    malformed_provenance = (
+        not isinstance(binaries, list) or not binaries or not isinstance(source, dict) or not isinstance(build, dict)
+    )
+    if malformed_provenance:
         return False
     try:
         from .adapters.ibmw import binary_identity, source_identity
@@ -565,9 +568,12 @@ def _normalize_resolution_declarations(value: Any) -> list[dict[str, Any]]:
             raise ValueError("resolution runtime image declarations have unknown or missing fields")
         role, name, source = item["role"], item["name"], item["source"]
         expected_path, digest = item["expected_path"], item["sha256"]
-        if (not isinstance(role, str) or not role or not isinstance(name, str) or not name
-                or source not in ("exe", "maps") or not isinstance(expected_path, str)
-                or not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None):
+        invalid_resolution_runtime_image_declaration = (
+            not isinstance(role, str) or not role or not isinstance(name, str) or not name
+            or source not in ("exe", "maps") or not isinstance(expected_path, str)
+            or not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None
+        )
+        if invalid_resolution_runtime_image_declaration:
             raise ValueError("invalid resolution runtime image declaration")
         try:
             if (not os.path.isabs(expected_path)
@@ -658,12 +664,15 @@ def _runtime_binary_identity(binaries: Any, resolved_path: str) -> dict[str, Any
     if not candidates:
         return None
     identity = candidates[0]
-    if (not isinstance(identity.get("sha256"), str) or len(identity["sha256"]) != 64
-            or any(char not in "0123456789abcdef" for char in identity["sha256"])
-            or not isinstance(identity.get("size"), int) or isinstance(identity.get("size"), bool)
-            or identity["size"] < 0
-            or any(not isinstance(identity.get(field), int) or isinstance(identity.get(field), bool)
-                   for field in ("device", "inode"))):
+    malformed_identity = (
+        not isinstance(identity.get("sha256"), str) or len(identity["sha256"]) != 64
+        or any(char not in "0123456789abcdef" for char in identity["sha256"])
+        or not isinstance(identity.get("size"), int) or isinstance(identity.get("size"), bool)
+        or identity["size"] < 0
+        or any(not isinstance(identity.get(field), int) or isinstance(identity.get(field), bool)
+               for field in ("device", "inode"))
+    )
+    if malformed_identity:
         return None
     for candidate in candidates[1:]:
         if candidate.get("sha256") != identity["sha256"] or candidate.get("size") != identity["size"]:
@@ -698,8 +707,9 @@ def _runtime_image_result(required: Any, observations: list[dict[str, Any]], run
         declared_sha = declaration.get("sha256")
         binary = (_runtime_binary_identity(binaries, expected_resolved)
                   if expected_resolved is not None and binaries is not None else None)
-        if binaries is not None and (binary is None
-                                     or declared_sha is not None and declared_sha != binary.get("sha256")):
+        binary_mismatch = binaries is not None and (
+            binary is None or declared_sha is not None and declared_sha != binary.get("sha256"))
+        if binary_mismatch:
             artifacts_valid = False
         expected_sha = binary.get("sha256") if binary is not None else declared_sha
         source = declaration.get("source")
@@ -728,10 +738,13 @@ def _sampled_process_identities(run_dir: Path) -> set[tuple[int, int]] | None:
                 if not isinstance(record, dict) or not isinstance(record.get("processes"), list):
                     return None
                 for process in record["processes"]:
-                    if (not isinstance(process, dict)
-                            or not isinstance(process.get("pid"), int) or isinstance(process.get("pid"), bool)
-                            or not isinstance(process.get("start_time_ticks"), int)
-                            or isinstance(process.get("start_time_ticks"), bool)):
+                    malformed_process = (
+                        not isinstance(process, dict)
+                        or not isinstance(process.get("pid"), int) or isinstance(process.get("pid"), bool)
+                        or not isinstance(process.get("start_time_ticks"), int)
+                        or isinstance(process.get("start_time_ticks"), bool)
+                    )
+                    if malformed_process:
                         return None
                     identities.add((process["pid"], process["start_time_ticks"]))
     except (OSError, ValueError):
@@ -763,48 +776,60 @@ def _valid_runtime_images(value: Any, manifest: dict[str, Any], run_dir: Path) -
     matches = evidence.get("matches")
     sampled = _sampled_process_identities(run_dir)
     manifest_process = (manifest.get("pid"), manifest.get("pid_start_time_ticks"))
-    if (not isinstance(declarations, list) or not declarations
-            or not isinstance(observations, list) or not observations or sampled is None
-            or not isinstance(manifest_process[0], int) or isinstance(manifest_process[0], bool)
-            or not isinstance(manifest_process[1], int) or isinstance(manifest_process[1], bool)
-            or manifest_process not in sampled
-            or not isinstance(matches, list) or len(matches) != len(declarations)):
+    malformed_runtime_inputs = (
+        not isinstance(declarations, list) or not declarations
+        or not isinstance(observations, list) or not observations or sampled is None
+        or not isinstance(manifest_process[0], int) or isinstance(manifest_process[0], bool)
+        or not isinstance(manifest_process[1], int) or isinstance(manifest_process[1], bool)
+        or manifest_process not in sampled
+        or not isinstance(matches, list) or len(matches) != len(declarations)
+    )
+    if malformed_runtime_inputs:
         return False
     by_id: dict[str, dict[str, Any]] = {}
     for item in observations:
-        if (not isinstance(item, dict) or item.get("run_id") != manifest.get("run_id")
-                or not isinstance(item.get("pid"), int) or isinstance(item.get("pid"), bool)
-                or not isinstance(item.get("start_time_ticks"), int) or isinstance(item.get("start_time_ticks"), bool)
-                or not isinstance(item.get("observation_id"), str)
-                or item["observation_id"] != compute_observation_id(item)
-                or item["observation_id"] in by_id
-                or item.get("source") not in ("exe", "maps")
-                or not isinstance(item.get("resolved_path"), str) or not item["resolved_path"]
-                or not isinstance(item.get("device"), int) or isinstance(item.get("device"), bool)
-                or not isinstance(item.get("inode"), int) or isinstance(item.get("inode"), bool)
-                or not isinstance(item.get("size"), int) or isinstance(item.get("size"), bool)
-                or not isinstance(item.get("sha256"), str) or len(item["sha256"]) != 64
-                or any(char not in "0123456789abcdef" for char in item["sha256"])):
+        malformed_observation = (
+            not isinstance(item, dict) or item.get("run_id") != manifest.get("run_id")
+            or not isinstance(item.get("pid"), int) or isinstance(item.get("pid"), bool)
+            or not isinstance(item.get("start_time_ticks"), int) or isinstance(item.get("start_time_ticks"), bool)
+            or not isinstance(item.get("observation_id"), str)
+            or item["observation_id"] != compute_observation_id(item)
+            or item["observation_id"] in by_id
+            or item.get("source") not in ("exe", "maps")
+            or not isinstance(item.get("resolved_path"), str) or not item["resolved_path"]
+            or not isinstance(item.get("device"), int) or isinstance(item.get("device"), bool)
+            or not isinstance(item.get("inode"), int) or isinstance(item.get("inode"), bool)
+            or not isinstance(item.get("size"), int) or isinstance(item.get("size"), bool)
+            or not isinstance(item.get("sha256"), str) or len(item["sha256"]) != 64
+            or any(char not in "0123456789abcdef" for char in item["sha256"])
+        )
+        if malformed_observation:
             return False
         identity_source = item.get("identity_source")
-        if ((item["source"] == "exe" and identity_source != "proc_exe")
-                or (item["source"] == "maps"
-                    and identity_source not in ("proc_map_file", "proc_root_path"))):
+        wrong_identity_source = (
+            (item["source"] == "exe" and identity_source != "proc_exe")
+            or (item["source"] == "maps"
+                and identity_source not in ("proc_map_file", "proc_root_path"))
+        )
+        if wrong_identity_source:
             return False
         if item["source"] == "maps":
             mapping = item.get("mapping")
-            if (not isinstance(mapping, dict) or not isinstance(mapping.get("device"), str)
-                    or not isinstance(mapping.get("permissions"), str)
-                    or len(mapping["permissions"]) != 4
-                    or mapping["permissions"][0] not in "r-"
-                    or mapping["permissions"][1] not in "w-"
-                    or mapping["permissions"][2] not in "x-"
-                    or mapping["permissions"][3] not in "ps"
-                    or "x" not in mapping["permissions"]
-                    or not isinstance(mapping.get("inode"), int) or isinstance(mapping.get("inode"), bool)
-                    or mapping.get("inode") != item.get("inode")
-                    or not isinstance(mapping.get("deleted"), bool)
-                    or (mapping.get("deleted") and identity_source == "proc_root_path")):
+            malformed_mapping = (
+                not isinstance(mapping, dict) or not isinstance(mapping.get("device"), str)
+                or not isinstance(mapping.get("permissions"), str)
+                or len(mapping["permissions"]) != 4
+                or mapping["permissions"][0] not in "r-"
+                or mapping["permissions"][1] not in "w-"
+                or mapping["permissions"][2] not in "x-"
+                or mapping["permissions"][3] not in "ps"
+                or "x" not in mapping["permissions"]
+                or not isinstance(mapping.get("inode"), int) or isinstance(mapping.get("inode"), bool)
+                or mapping.get("inode") != item.get("inode")
+                or not isinstance(mapping.get("deleted"), bool)
+                or (mapping.get("deleted") and identity_source == "proc_root_path")
+            )
+            if malformed_mapping:
                 return False
             try:
                 major, minor = (int(part, 16) for part in mapping["device"].split(":", 1))
@@ -827,9 +852,11 @@ def _valid_runtime_images(value: Any, manifest: dict[str, Any], run_dir: Path) -
             expected_resolved = str(Path(expected_path).expanduser().resolve(strict=True))
         except (OSError, ValueError):
             return False
-        if expected_sha is not None and (not isinstance(expected_sha, str)
-                                         or len(expected_sha) != 64
-                                         or any(char not in "0123456789abcdef" for char in expected_sha)):
+        malformed_expected_sha = expected_sha is not None and (
+            not isinstance(expected_sha, str)
+            or len(expected_sha) != 64
+            or any(char not in "0123456789abcdef" for char in expected_sha))
+        if malformed_expected_sha:
             return False
         binary = _runtime_binary_identity(binaries, expected_resolved)
         if binary is None or (expected_sha is not None and expected_sha != binary["sha256"]):
@@ -854,36 +881,45 @@ def _valid_runtime_images(value: Any, manifest: dict[str, Any], run_dir: Path) -
             if not isinstance(observation_id, str) or observation_id not in by_id:
                 return False
             item = by_id[observation_id]
-            if (not isinstance(item, dict) or item.get("run_id") != manifest.get("run_id")
-                    or not isinstance(item.get("pid"), int) or isinstance(item.get("pid"), bool)
-                    or not isinstance(item.get("start_time_ticks"), int) or isinstance(item.get("start_time_ticks"),
-                                                                                       bool)
-                    or (item["pid"], item["start_time_ticks"]) not in sampled
-                    or item.get("source") != source
-                    or item.get("resolved_path") != expected_resolved
-                    or item.get("sha256") != effective_sha
-                    or item.get("size") != binary["size"]):
+            malformed_match_observation = (
+                not isinstance(item, dict) or item.get("run_id") != manifest.get("run_id")
+                or not isinstance(item.get("pid"), int) or isinstance(item.get("pid"), bool)
+                or not isinstance(item.get("start_time_ticks"), int) or isinstance(item.get("start_time_ticks"),
+                                                                                   bool)
+                or (item["pid"], item["start_time_ticks"]) not in sampled
+                or item.get("source") != source
+                or item.get("resolved_path") != expected_resolved
+                or item.get("sha256") != effective_sha
+                or item.get("size") != binary["size"]
+            )
+            if malformed_match_observation:
                 return False
             for field in ("device", "inode"):
                 if item.get(field) != binary[field]:
                     return False
             identity_source = item.get("identity_source")
-            if ((source == "exe" and identity_source != "proc_exe")
-                    or (source == "maps" and identity_source not in ("proc_map_file", "proc_root_path"))):
+            wrong_match_identity_source = (
+                (source == "exe" and identity_source != "proc_exe")
+                or (source == "maps" and identity_source not in ("proc_map_file", "proc_root_path"))
+            )
+            if wrong_match_identity_source:
                 return False
             if source == "maps":
                 mapping = item.get("mapping")
-                if (not isinstance(mapping, dict) or not isinstance(mapping.get("device"), str)
-                        or not isinstance(mapping.get("permissions"), str)
-                        or len(mapping["permissions"]) != 4
-                        or mapping["permissions"][0] not in "r-"
-                        or mapping["permissions"][1] not in "w-"
-                        or mapping["permissions"][2] not in "x-"
-                        or mapping["permissions"][3] not in "ps"
-                        or "x" not in mapping["permissions"]
-                        or not isinstance(mapping.get("inode"), int) or isinstance(mapping.get("inode"), bool)
-                        or mapping.get("inode") != item.get("inode") or not isinstance(mapping.get("deleted"), bool)
-                        or (mapping.get("deleted") and identity_source == "proc_root_path")):
+                malformed_match_mapping = (
+                    not isinstance(mapping, dict) or not isinstance(mapping.get("device"), str)
+                    or not isinstance(mapping.get("permissions"), str)
+                    or len(mapping["permissions"]) != 4
+                    or mapping["permissions"][0] not in "r-"
+                    or mapping["permissions"][1] not in "w-"
+                    or mapping["permissions"][2] not in "x-"
+                    or mapping["permissions"][3] not in "ps"
+                    or "x" not in mapping["permissions"]
+                    or not isinstance(mapping.get("inode"), int) or isinstance(mapping.get("inode"), bool)
+                    or mapping.get("inode") != item.get("inode") or not isinstance(mapping.get("deleted"), bool)
+                    or (mapping.get("deleted") and identity_source == "proc_root_path")
+                )
+                if malformed_match_mapping:
                     return False
                 try:
                     major, minor = (int(part, 16) for part in mapping["device"].split(":", 1))
@@ -939,20 +975,26 @@ def _sample_artifact_evidence(run_dir: Path) -> dict[str, Any]:
 
 def _valid_sample_artifact_evidence(value: Any, run_dir: Path,
                                     sample_count: Any) -> bool:
-    if (not isinstance(value, dict) or set(value) != set(_SAMPLE_ARTIFACT_PATHS)
-            or not isinstance(sample_count, int) or isinstance(sample_count, bool)
-            or sample_count < 0):
+    malformed_sample_evidence = (
+        not isinstance(value, dict) or set(value) != set(_SAMPLE_ARTIFACT_PATHS)
+        or not isinstance(sample_count, int) or isinstance(sample_count, bool)
+        or sample_count < 0
+    )
+    if malformed_sample_evidence:
         return False
     for name, relative_path in _SAMPLE_ARTIFACT_PATHS.items():
         recorded = value.get(name)
         if not isinstance(recorded, dict) or set(recorded) != {"relative_path", "sha256", "record_count"}:
             return False
         digest, count = recorded.get("sha256"), recorded.get("record_count")
-        if (recorded.get("relative_path") != relative_path
-                or not isinstance(digest, str) or len(digest) != 64
-                or any(char not in "0123456789abcdef" for char in digest)
-                or not isinstance(count, int) or isinstance(count, bool)
-                or count != sample_count):
+        recorded_artifact_mismatch = (
+            recorded.get("relative_path") != relative_path
+            or not isinstance(digest, str) or len(digest) != 64
+            or any(char not in "0123456789abcdef" for char in digest)
+            or not isinstance(count, int) or isinstance(count, bool)
+            or count != sample_count
+        )
+        if recorded_artifact_mismatch:
             return False
         artifact = run_dir / relative_path
         actual_count = _strict_jsonl_record_count(artifact)
@@ -1054,8 +1096,11 @@ def _valid_jsonl(path: Path, kind: str) -> bool:
             record = strict_json_loads(line)
         except ValueError:
             return False
-        if (not isinstance(record, dict) or not isinstance(record.get("timestamp"), (int, float))
-                or isinstance(record.get("timestamp"), bool) or not math.isfinite(record["timestamp"])):
+        malformed_record = (
+            not isinstance(record, dict) or not isinstance(record.get("timestamp"), (int, float))
+            or isinstance(record.get("timestamp"), bool) or not math.isfinite(record["timestamp"])
+        )
+        if malformed_record:
             return False
         if kind == "process":
             processes = record.get("processes")
@@ -1070,17 +1115,23 @@ def _valid_jsonl(path: Path, kind: str) -> bool:
                        or not math.isfinite(item[name]) for name in ("cpu_seconds", "rss_bytes", "threads",
                                                                      "start_time_ticks")):
                     return False
-                if (item["pss_bytes"] is not None
-                        and (not isinstance(item["pss_bytes"], (int, float)) or isinstance(item["pss_bytes"], bool)
-                             or not math.isfinite(item["pss_bytes"]))):
+                invalid_pss_bytes = (
+                    item["pss_bytes"] is not None
+                    and (not isinstance(item["pss_bytes"], (int, float)) or isinstance(item["pss_bytes"], bool)
+                         or not math.isfinite(item["pss_bytes"]))
+                )
+                if invalid_pss_bytes:
                     return False
         else:
             interfaces = record.get("interfaces")
             if not isinstance(interfaces, dict):
                 return False
             for name, counters in interfaces.items():
-                if (not isinstance(name, str) or not name or not isinstance(counters, dict)
-                        or not required_network_fields.issubset(counters)):
+                malformed_network_counters = (
+                    not isinstance(name, str) or not name or not isinstance(counters, dict)
+                    or not required_network_fields.issubset(counters)
+                )
+                if malformed_network_counters:
                     return False
                 if any(not isinstance(counters[field], int) or isinstance(counters[field], bool) or counters[field] < 0
                        for field in required_network_fields):
@@ -1358,7 +1409,10 @@ def _valid_latency_provenance(value: Any, manifest: dict[str, Any], archived_has
         if not isinstance(item, dict) or set(item) != {"exists", "path", "mtime_ns", "size", "inode"}:
             return False
         exists = item.get("exists")
-        if not isinstance(exists, bool) or final and not exists or item.get("path") != value.get("source_path"):
+        existence_mismatch = (
+            not isinstance(exists, bool) or final and not exists or item.get("path") != value.get("source_path")
+        )
+        if existence_mismatch:
             return False
         values = [item.get(k) for k in ("mtime_ns", "size", "inode")]
         return (all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in values)
@@ -1482,11 +1536,17 @@ def json_schema_errors(value: Any, schema: dict[str, Any], root: dict[str, Any] 
             errors.append(f"{location}:minLength")
         if "pattern" in schema and re.search(schema["pattern"], value) is None:
             errors.append(f"{location}:pattern")
-    if (isinstance(value, (int, float)) and not isinstance(value, bool) and "minimum" in schema
-            and value < schema["minimum"]):
+    below_minimum = (
+        isinstance(value, (int, float)) and not isinstance(value, bool) and "minimum" in schema
+        and value < schema["minimum"]
+    )
+    if below_minimum:
         errors.append(f"{location}:minimum")
-    if (isinstance(value, (int, float)) and not isinstance(value, bool) and "maximum" in schema
-            and value > schema["maximum"]):
+    above_maximum = (
+        isinstance(value, (int, float)) and not isinstance(value, bool) and "maximum" in schema
+        and value > schema["maximum"]
+    )
+    if above_maximum:
         errors.append(f"{location}:maximum")
     if isinstance(value, dict):
         if len(value) < schema.get("minProperties", 0):
@@ -1598,7 +1658,10 @@ def trusted_p0a_contract(version: Any) -> tuple[dict[str, Any], bytes]:
                 raise ValueError("invalid trusted remote P0a schema")
             contract["artifact_schemas"][schema_id] = schema
     schemas, artifacts = contract.get("artifact_schemas"), contract.get("artifacts")
-    if not isinstance(schemas, dict) or not schemas or not isinstance(artifacts, list) or not artifacts:
+    incomplete_trusted_p0a_contract = (
+        not isinstance(schemas, dict) or not schemas or not isinstance(artifacts, list) or not artifacts
+    )
+    if incomplete_trusted_p0a_contract:
         raise ValueError("incomplete trusted P0a contract")
     return contract, raw
 
@@ -1650,7 +1713,8 @@ def p0a_declarations(contract: dict[str, Any], run_type: str, observer: bool,
 
 
 def _canonical_relative(relative: Any, *, directory: bool = False) -> str:
-    if not isinstance(relative, str) or not relative or "\\" in relative or relative.startswith("/"):
+    invalid_p0a_path = not isinstance(relative, str) or not relative or "\\" in relative or relative.startswith("/")
+    if invalid_p0a_path:
         raise ValueError("invalid P0a path")
     trailing = relative.endswith("/")
     parts = relative.rstrip("/").split("/")
@@ -1884,7 +1948,8 @@ def _p0a_decode(data: bytes, declared: dict[str, Any]) -> tuple[int, list[Any]]:
         return 1, []
     if artifact_format == "binary" and isinstance(rule, dict) and rule.get("type") == "fixed_size":
         size = rule.get("record_size")
-        if not isinstance(size, int) or isinstance(size, bool) or size <= 0 or len(data) % size:
+        invalid_binary_records = not isinstance(size, int) or isinstance(size, bool) or size <= 0 or len(data) % size
+        if invalid_binary_records:
             raise ValueError("invalid binary records")
         return len(data) // size, []
     if artifact_format == "binary" and rule == "header_plus_fixed_size":
@@ -2023,37 +2088,46 @@ def _valid_resolution_v2(run_dir: Path, p0a_manifest: dict[str, Any],
     digest = hashlib.sha256(data).hexdigest()
     entry = next((item for item in entries if isinstance(item, dict)
                   and item.get("relative_path") == relative), None)
-    if (root.get("mode") != "managed" or root.get("run_type") != "exact_run"
-            or root.get("run_status") != "completed" or "cleanup_error" in root
-            or root.get("stop_escalated_sigkill") is True
-            or not isinstance(publication, dict)
-            or set(publication) != {"collector_written", "relative_path", "content_sha256",
-                                    "declaration_sha256"}
-            or publication.get("collector_written") is not True
-            or publication.get("relative_path") != relative
-            or publication.get("content_sha256") != digest
-            or publication.get("declaration_sha256") != resolution.get("declaration_sha256")
-            or not isinstance(entry, dict) or entry.get("sha256") != digest):
+    invalid_root_publication = (
+        root.get("mode") != "managed" or root.get("run_type") != "exact_run"
+        or root.get("run_status") != "completed" or "cleanup_error" in root
+        or root.get("stop_escalated_sigkill") is True
+        or not isinstance(publication, dict)
+        or set(publication) != {"collector_written", "relative_path", "content_sha256",
+                                "declaration_sha256"}
+        or publication.get("collector_written") is not True
+        or publication.get("relative_path") != relative
+        or publication.get("content_sha256") != digest
+        or publication.get("declaration_sha256") != resolution.get("declaration_sha256")
+        or not isinstance(entry, dict) or entry.get("sha256") != digest
+    )
+    if invalid_root_publication:
         return False
     identity_fields = ("run_id", "capability_id", "path_id", "deployment_mode")
-    if (any(resolution.get(field) != p0a_manifest.get(field) for field in identity_fields)
-            or p0a_manifest.get("registration_contract_version") not in (
-                "mw_perf.p0a_contract.v3", "mw_perf.p0a_contract.v4",
-                "mw_perf.p0a_contract.v5", "mw_perf.p0a_contract.v6",
-                "mw_perf.p0a_contract.v7", "mw_perf.p0a_contract.v8")
-            or p0a_manifest.get("run_type") != "exact_run"
-            or resolution.get("schema") != "mw_perf.p0a.resolution.v2"
-            or resolution.get("producer") != "mw_perf_collect"
-            or resolution.get("finalized") is not True or resolution.get("resolved") is not True
-            or resolution.get("conclusion") != "pass"):
+    manifest_identity_mismatch = (
+        any(resolution.get(field) != p0a_manifest.get(field) for field in identity_fields)
+        or p0a_manifest.get("registration_contract_version") not in (
+            "mw_perf.p0a_contract.v3", "mw_perf.p0a_contract.v4",
+            "mw_perf.p0a_contract.v5", "mw_perf.p0a_contract.v6",
+            "mw_perf.p0a_contract.v7", "mw_perf.p0a_contract.v8")
+        or p0a_manifest.get("run_type") != "exact_run"
+        or resolution.get("schema") != "mw_perf.p0a.resolution.v2"
+        or resolution.get("producer") != "mw_perf_collect"
+        or resolution.get("finalized") is not True or resolution.get("resolved") is not True
+        or resolution.get("conclusion") != "pass"
+    )
+    if manifest_identity_mismatch:
         return False
     declarations, observations, matches = (resolution.get("declarations"),
                                            resolution.get("observations"), resolution.get("matches"))
-    if (not isinstance(declarations, list) or not declarations
-            or not isinstance(observations, list) or not observations
-            or not isinstance(matches, list)
-            or resolution.get("declaration_sha256") != hashlib.sha256(
-                canonical_json_bytes(declarations)).hexdigest()):
+    malformed_resolution_lists = (
+        not isinstance(declarations, list) or not declarations
+        or not isinstance(observations, list) or not observations
+        or not isinstance(matches, list)
+        or resolution.get("declaration_sha256") != hashlib.sha256(
+            canonical_json_bytes(declarations)).hexdigest()
+    )
+    if malformed_resolution_lists:
         return False
     if any(not isinstance(item, dict) for item in declarations):
         return False
@@ -2063,18 +2137,21 @@ def _valid_resolution_v2(run_dir: Path, p0a_manifest: dict[str, Any],
         identity = (item.get("role"), item.get("name"))
         target = (item.get("source"), item.get("expected_path"))
         expected_path = item.get("expected_path")
-        if (set(item) != {"role", "name", "source", "expected_path", "sha256",
+        invalid_declaration = (
+            set(item) != {"role", "name", "source", "expected_path", "sha256",
                           "expected_device", "expected_inode", "expected_size"}
-                or not all(isinstance(item.get(field), str) and item[field]
-                           for field in ("role", "name"))
-                or item.get("source") not in ("exe", "maps")
-                or identity in declaration_identities or target in declaration_targets
-                or not isinstance(expected_path, str) or not expected_path.startswith("/")
-                or os.path.normpath(expected_path) != expected_path
-                or re.fullmatch(r"[0-9a-f]{64}", str(item.get("sha256", ""))) is None
-                or any(not isinstance(item.get(field), int) or isinstance(item.get(field), bool)
-                       or item[field] < 0
-                       for field in ("expected_device", "expected_inode", "expected_size"))):
+            or not all(isinstance(item.get(field), str) and item[field]
+                       for field in ("role", "name"))
+            or item.get("source") not in ("exe", "maps")
+            or identity in declaration_identities or target in declaration_targets
+            or not isinstance(expected_path, str) or not expected_path.startswith("/")
+            or os.path.normpath(expected_path) != expected_path
+            or re.fullmatch(r"[0-9a-f]{64}", str(item.get("sha256", ""))) is None
+            or any(not isinstance(item.get(field), int) or isinstance(item.get(field), bool)
+                   or item[field] < 0
+                   for field in ("expected_device", "expected_inode", "expected_size"))
+        )
+        if invalid_declaration:
             return False
         declaration_identities.add(identity)
         declaration_targets.add(target)
@@ -2089,31 +2166,37 @@ def _valid_resolution_v2(run_dir: Path, p0a_manifest: dict[str, Any],
         return False
     by_id: dict[str, dict[str, Any]] = {}
     for item in observations:
-        if (not isinstance(item, dict) or item.get("run_id") != p0a_manifest.get("run_id")
-                or (item.get("pid"), item.get("start_time_ticks")) != root_identity
-                or not isinstance(item.get("observation_id"), str)
-                or item["observation_id"] != compute_observation_id(item)
-                or item["observation_id"] in by_id
-                or item.get("source") not in ("exe", "maps")
-                or not isinstance(item.get("resolved_path"), str)
-                or not item["resolved_path"].startswith("/")
-                or any(not isinstance(item.get(field), int) or isinstance(item.get(field), bool)
-                       or item[field] < 0 for field in ("device", "inode", "size"))
-                or not isinstance(item.get("sha256"), str)
-                or re.fullmatch(r"[0-9a-f]{64}", item["sha256"]) is None):
+        invalid_observation = (
+            not isinstance(item, dict) or item.get("run_id") != p0a_manifest.get("run_id")
+            or (item.get("pid"), item.get("start_time_ticks")) != root_identity
+            or not isinstance(item.get("observation_id"), str)
+            or item["observation_id"] != compute_observation_id(item)
+            or item["observation_id"] in by_id
+            or item.get("source") not in ("exe", "maps")
+            or not isinstance(item.get("resolved_path"), str)
+            or not item["resolved_path"].startswith("/")
+            or any(not isinstance(item.get(field), int) or isinstance(item.get(field), bool)
+                   or item[field] < 0 for field in ("device", "inode", "size"))
+            or not isinstance(item.get("sha256"), str)
+            or re.fullmatch(r"[0-9a-f]{64}", item["sha256"]) is None
+        )
+        if invalid_observation:
             return False
         if item["source"] == "exe":
             if item.get("identity_source") != "proc_exe" or "mapping" in item:
                 return False
         else:
             mapping = item.get("mapping")
-            if (item.get("identity_source") not in ("proc_map_file", "proc_root_path")
-                    or not isinstance(mapping, dict) or set(mapping) != {
-                        "start_address", "end_address", "permissions", "device", "inode", "deleted"}
-                    or re.fullmatch(r"[r-][w-]x[ps]", str(mapping.get("permissions", ""))) is None
-                    or mapping.get("inode") != item.get("inode")
-                    or not isinstance(mapping.get("deleted"), bool)
-                    or mapping.get("deleted") and item.get("identity_source") == "proc_root_path"):
+            invalid_map_observation = (
+                item.get("identity_source") not in ("proc_map_file", "proc_root_path")
+                or not isinstance(mapping, dict) or set(mapping) != {
+                    "start_address", "end_address", "permissions", "device", "inode", "deleted"}
+                or re.fullmatch(r"[r-][w-]x[ps]", str(mapping.get("permissions", ""))) is None
+                or mapping.get("inode") != item.get("inode")
+                or not isinstance(mapping.get("deleted"), bool)
+                or mapping.get("deleted") and item.get("identity_source") == "proc_root_path"
+            )
+            if invalid_map_observation:
                 return False
             try:
                 major, minor = (int(part, 16) for part in mapping["device"].split(":", 1))
@@ -2193,38 +2276,44 @@ def _valid_remote_capture(run_dir: Path, p0a_manifest: dict[str, Any],
         completion = ohos_capture.strict_json(completion_raw, ohos_capture.V2_COMPLETION)
         contract_hash = hashlib.sha256(trusted_raw).hexdigest()
         binding = {"id": registration["registration_id"], "sha256": registration_digest}
-        if (request.get("trust_registration") != binding
-                or result.get("trust_registration") != binding
-                or archive_manifest.get("trust_registration") != binding
-                or request.get("campaign_id") != registration["campaign_id"]
-                or request.get("capability_id") != registration["capability_id"]
-                or request.get("runtime_images") != registration["runtime_images"]
-                or archive_manifest.get("agent_executable_sha256")
+        registration_binding_mismatch = (
+            request.get("trust_registration") != binding
+            or result.get("trust_registration") != binding
+            or archive_manifest.get("trust_registration") != binding
+            or request.get("campaign_id") != registration["campaign_id"]
+            or request.get("capability_id") != registration["capability_id"]
+            or request.get("runtime_images") != registration["runtime_images"]
+            or archive_manifest.get("agent_executable_sha256")
             != registration["capture_agent"]["sha256"]
-                or archive_manifest.get("boot_id") != registration["exact_boot_id"]
-                or root.get("formal_p0a") is not False):
+            or archive_manifest.get("boot_id") != registration["exact_boot_id"]
+            or root.get("formal_p0a") is not False
+        )
+        if registration_binding_mismatch:
             return False
         expected_raw = {
             "request": ("raw/remote_capture/request.json", request_raw),
             "result": ("raw/remote_capture/result.json", result_raw),
             "archive": ("raw/remote_capture/archive.tar", archive_raw),
         }
-        if (envelope.get("schema") != "mw_perf.p0a.ohos_remote_capture_envelope.v1"
-                or envelope.get("finalized") is not True
-                or envelope.get("trust_classification")
+        invalid_envelope = (
+            envelope.get("schema") != "mw_perf.p0a.ohos_remote_capture_envelope.v1"
+            or envelope.get("finalized") is not True
+            or envelope.get("trust_classification")
             != ohos_registration.TRUST_CLASSIFICATION
-                or envelope.get("registration_contract") != {
-                    "version": _P0A_REMOTE_CONTRACT, "sha256": contract_hash}
-                or envelope.get("trust_registration") != {
-                    "relative_path": "registration/ohos_capture_registration.json",
-                    "id": registration["registration_id"], "size": len(registration_raw),
-                    "sha256": registration_digest}
-                or envelope.get("operator_approval") != {
-                    "relative_path": "registration/operator_approval.json",
-                    "schema": ohos_registration.APPROVAL_SCHEMA,
-                    "size": len(approval_raw), "sha256": approval_digest}
-                or any(envelope.get(field) != p0a_manifest.get(field)
-                       for field in ("run_id", "capability_id", "path_id", "deployment_mode"))):
+            or envelope.get("registration_contract") != {
+                "version": _P0A_REMOTE_CONTRACT, "sha256": contract_hash}
+            or envelope.get("trust_registration") != {
+                "relative_path": "registration/ohos_capture_registration.json",
+                "id": registration["registration_id"], "size": len(registration_raw),
+                "sha256": registration_digest}
+            or envelope.get("operator_approval") != {
+                "relative_path": "registration/operator_approval.json",
+                "schema": ohos_registration.APPROVAL_SCHEMA,
+                "size": len(approval_raw), "sha256": approval_digest}
+            or any(envelope.get(field) != p0a_manifest.get(field)
+                   for field in ("run_id", "capability_id", "path_id", "deployment_mode"))
+        )
+        if invalid_envelope:
             return False
         for key, (relative, raw) in expected_raw.items():
             if envelope.get(key) != {"relative_path": relative, "size": len(raw),
@@ -2337,8 +2426,11 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
     try:
         run_type, observer = m.get("run_type"), m.get("observer")
         measurement_kind, deployment_mode = m.get("measurement_kind"), m.get("deployment_mode")
-        if (not isinstance(run_type, str) or not isinstance(observer, bool) or not isinstance(measurement_kind, str)
-                or not isinstance(deployment_mode, str)):
+        invalid_p0a_metadata_types = (
+            not isinstance(run_type, str) or not isinstance(observer, bool) or not isinstance(measurement_kind, str)
+            or not isinstance(deployment_mode, str)
+        )
+        if invalid_p0a_metadata_types:
             raise ValueError("invalid P0a metadata types")
         declarations = p0a_declarations(trusted, run_type, observer, measurement_kind, deployment_mode)
     except ValueError:
@@ -2397,8 +2489,11 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
         if entry.get("schema_version") != declared.get("schema_version"):
             errors.append("P0A_SCHEMA_VERSION")
         if status == "not_applicable":
-            if (entry.get("sha256") is not None or entry.get("record_count") != 0
-                    or entry.get("finalization") != "not_applicable" or entry.get("reason") != declared.get("reason")):
+            not_applicable_entry_invalid = (
+                entry.get("sha256") is not None or entry.get("record_count") != 0
+                or entry.get("finalization") != "not_applicable" or entry.get("reason") != declared.get("reason")
+            )
+            if not_applicable_entry_invalid:
                 errors.append("P0A_NOT_APPLICABLE")
             continue
         try:
@@ -2420,8 +2515,10 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
             if entry.get("finalization") != declared.get("finalization"):
                 raise ValueError("finalization")
             schema = schemas.get(declared.get("schema_version"))
-            if records and (not isinstance(schema, dict) or not schema
-                            or any(json_schema_errors(record, schema) for record in records)):
+            invalid_artifact_records = records and (
+                not isinstance(schema, dict) or not schema
+                or any(json_schema_errors(record, schema) for record in records))
+            if invalid_artifact_records:
                 raise ValueError("artifact schema")
             for record in records:
                 if (not isinstance(record, dict)
@@ -2504,11 +2601,14 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
             "mw_perf.p0a_contract.v8", _P0A_REMOTE_CONTRACT):
         try:
             from .dds_trace import derive_identity_trace
-            if (not isinstance(producer_pid, int) or isinstance(producer_pid, bool)
-                    or not isinstance(producer_start_time_ticks, int)
-                    or isinstance(producer_start_time_ticks, bool)
-                    or not isinstance(topology_generation, str)
-                    or not isinstance(topology_sha256, str)):
+            identity_trace_collector_controls_malformed = (
+                not isinstance(producer_pid, int) or isinstance(producer_pid, bool)
+                or not isinstance(producer_start_time_ticks, int)
+                or isinstance(producer_start_time_ticks, bool)
+                or not isinstance(topology_generation, str)
+                or not isinstance(topology_sha256, str)
+            )
+            if identity_trace_collector_controls_malformed:
                 raise ValueError("identity trace collector controls are malformed")
             root = strict_json(_secure_read(run_dir, "manifest.json")[0])
             if not isinstance(root, dict):
@@ -2531,11 +2631,14 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
                 "source_set_sha256": derived["source_set_sha256"],
                 "record_count": derived["record_count"],
             }
-            if (artifact != derived["bytes"] or publication != expected_publication
-                    or not isinstance(entry, dict)
-                    or entry.get("sha256") != derived["content_sha256"]
-                    or entry.get("record_count") != derived["record_count"]
-                    or entry.get("schema_version") != "mw_perf.p0a.identity_trace.v2"):
+            identity_trace_derivation_mismatch = (
+                artifact != derived["bytes"] or publication != expected_publication
+                or not isinstance(entry, dict)
+                or entry.get("sha256") != derived["content_sha256"]
+                or entry.get("record_count") != derived["record_count"]
+                or entry.get("schema_version") != "mw_perf.p0a.identity_trace.v2"
+            )
+            if identity_trace_derivation_mismatch:
                 raise ValueError("identity trace derivation mismatch")
         except (OSError, ValueError, TypeError, KeyError):
             errors.append("P0A_IDENTITY_TRACE")
@@ -2572,11 +2675,14 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
                 "delivery_set_sha256": derived_hook["delivery_set_sha256"],
                 "record_count": 1,
             }
-            if (artifact != derived_hook["bytes"] or publication != expected_publication
-                    or not isinstance(entry, dict)
-                    or entry.get("sha256") != derived_hook["content_sha256"]
-                    or entry.get("record_count") != 1
-                    or entry.get("schema_version") != "mw_perf.p0a.hook_callgraph.v2"):
+            hook_callgraph_derivation_mismatch = (
+                artifact != derived_hook["bytes"] or publication != expected_publication
+                or not isinstance(entry, dict)
+                or entry.get("sha256") != derived_hook["content_sha256"]
+                or entry.get("record_count") != 1
+                or entry.get("schema_version") != "mw_perf.p0a.hook_callgraph.v2"
+            )
+            if hook_callgraph_derivation_mismatch:
                 raise ValueError("hook callgraph derivation mismatch")
         except (OSError, ValueError, TypeError, KeyError):
             errors.append("P0A_HOOK_CALLGRAPH")
@@ -2615,11 +2721,14 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
                     "source_identity_record_count": derived["source_identity_record_count"],
                     "record_count": derived["record_count"],
                 }
-                if (artifact != derived["bytes"] or publication != expected_publication
-                        or not isinstance(entry, dict)
-                        or entry.get("sha256") != derived["content_sha256"]
-                        or entry.get("record_count") != derived["record_count"]
-                        or entry.get("schema_version") != schema_version):
+                normalized_result_derivation_mismatch = (
+                    artifact != derived["bytes"] or publication != expected_publication
+                    or not isinstance(entry, dict)
+                    or entry.get("sha256") != derived["content_sha256"]
+                    or entry.get("record_count") != derived["record_count"]
+                    or entry.get("schema_version") != schema_version
+                )
+                if normalized_result_derivation_mismatch:
                     raise ValueError("normalized result derivation mismatch")
         except (OSError, ValueError, TypeError, KeyError):
             errors.append("P0A_NORMALIZED_RESULTS")
@@ -2656,11 +2765,14 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
                 "sample_set_sha256": derived["sample_set_sha256"],
                 "sample_set_count": derived["sample_set_count"],
             }
-            if (artifact != derived["bytes"] or publication != expected_publication
-                    or not isinstance(entry, dict)
-                    or entry.get("sha256") != derived["content_sha256"]
-                    or entry.get("record_count") != 1
-                    or entry.get("schema_version") != "mw_perf.communication_latency.v2"):
+            communication_latency_derivation_mismatch = (
+                artifact != derived["bytes"] or publication != expected_publication
+                or not isinstance(entry, dict)
+                or entry.get("sha256") != derived["content_sha256"]
+                or entry.get("record_count") != 1
+                or entry.get("schema_version") != "mw_perf.communication_latency.v2"
+            )
+            if communication_latency_derivation_mismatch:
                 raise ValueError("communication latency derivation mismatch")
         except (OSError, ValueError, TypeError, KeyError):
             errors.append("P0A_COMMUNICATION_LATENCY")
@@ -2669,8 +2781,11 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
             "mw_perf.p0a_contract.v8", _P0A_REMOTE_CONTRACT):
         try:
             from .dds_trace import derive_communication_delivery
-            if (offline_identity_derivation is None or offline_hook_derivation is None
-                    or offline_normalized is None or offline_communication_latency is None):
+            delivery_inputs_not_regenerated = (
+                offline_identity_derivation is None or offline_hook_derivation is None
+                or offline_normalized is None or offline_communication_latency is None
+            )
+            if delivery_inputs_not_regenerated:
                 raise ValueError("communication delivery inputs could not be regenerated")
             root = strict_json(_secure_read(run_dir, "manifest.json")[0])
             resolution_bytes = _secure_read(run_dir, "capability/resolution.json")[0]
@@ -2704,11 +2819,14 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
                 "delivery_set_sha256": derived["delivery_set_sha256"],
                 "record_count": 1,
             }
-            if (artifact != derived["bytes"] or publication != expected_publication
-                    or not isinstance(entry, dict)
-                    or entry.get("sha256") != derived["content_sha256"]
-                    or entry.get("record_count") != 1
-                    or entry.get("schema_version") != "mw_perf.communication_delivery.v2"):
+            communication_delivery_derivation_mismatch = (
+                artifact != derived["bytes"] or publication != expected_publication
+                or not isinstance(entry, dict)
+                or entry.get("sha256") != derived["content_sha256"]
+                or entry.get("record_count") != 1
+                or entry.get("schema_version") != "mw_perf.communication_delivery.v2"
+            )
+            if communication_delivery_derivation_mismatch:
                 raise ValueError("communication delivery derivation mismatch")
         except (OSError, ValueError, TypeError, KeyError):
             errors.append("P0A_COMMUNICATION_DELIVERY")
@@ -2741,14 +2859,17 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
                 "delivery_set_sha256": derived["delivery_set_sha256"],
                 "record_count": 1,
             }
-            if (artifact != derived["bytes"] or publication != expected_publication
-                    or not isinstance(entry, dict)
-                    or entry.get("sha256") != derived["content_sha256"]
-                    or entry.get("record_count") != 1
-                    or entry.get("schema_version") != (
-                        "mw_perf.trace_quality_ohos_remote.v1"
-                        if trusted.get("registration_contract_version") == _P0A_REMOTE_CONTRACT
-                        else "mw_perf.trace_quality.v1")):
+            trace_quality_derivation_mismatch = (
+                artifact != derived["bytes"] or publication != expected_publication
+                or not isinstance(entry, dict)
+                or entry.get("sha256") != derived["content_sha256"]
+                or entry.get("record_count") != 1
+                or entry.get("schema_version") != (
+                    "mw_perf.trace_quality_ohos_remote.v1"
+                    if trusted.get("registration_contract_version") == _P0A_REMOTE_CONTRACT
+                    else "mw_perf.trace_quality.v1")
+            )
+            if trace_quality_derivation_mismatch:
                 raise ValueError("trace quality derivation mismatch")
         except (OSError, ValueError, TypeError, KeyError):
             errors.append("P0A_TRACE_QUALITY")
@@ -2952,23 +3073,32 @@ def run(args: argparse.Namespace) -> int:
             print(json.dumps(refusal, sort_keys=True))
             return EXIT_INVALID
         resolution_config = p0a_config.get("resolution")
-        if (p0a_config.get("registration_contract_version") == "mw_perf.p0a_contract.v4"
-                and (mode != "managed" or p0a_config.get("run_type") != "exact_run"
-                     or resolution_config is None)):
+        v4_needs_managed_exact_resolution = (
+            p0a_config.get("registration_contract_version") == "mw_perf.p0a_contract.v4"
+            and (mode != "managed" or p0a_config.get("run_type") != "exact_run"
+                 or resolution_config is None)
+        )
+        if v4_needs_managed_exact_resolution:
             raise ValueError("P0a contract v4 requires managed exact_run with resolution")
-        if (p0a_config.get("registration_contract_version") in (
+        v5_to_v7_needs_managed_exact_resolution = (
+            p0a_config.get("registration_contract_version") in (
                 "mw_perf.p0a_contract.v5", "mw_perf.p0a_contract.v6",
                 "mw_perf.p0a_contract.v7", "mw_perf.p0a_contract.v8")
-                and (mode != "managed" or p0a_config.get("run_type") != "exact_run"
-                     or resolution_config is None)):
+            and (mode != "managed" or p0a_config.get("run_type") != "exact_run"
+                 or resolution_config is None)
+        )
+        if v5_to_v7_needs_managed_exact_resolution:
             raise ValueError("P0a contract v5/v6/v7 requires managed exact_run with resolution")
-        if (p0a_config.get("registration_contract_version") in (
+        v5_to_v7_needs_full_exact_dds = (
+            p0a_config.get("registration_contract_version") in (
                 "mw_perf.p0a_contract.v5", "mw_perf.p0a_contract.v6",
                 "mw_perf.p0a_contract.v7", "mw_perf.p0a_contract.v8")
-                and (p0a_config.get("trace_mode") != "full"
-                     or p0a_config.get("capability_id") !=
-                     "dds.ordinary.nonplain.single_driver.sync_callback"
-                     or p0a_config.get("measurement_kind") != "exact_correlated")):
+            and (p0a_config.get("trace_mode") != "full"
+                 or p0a_config.get("capability_id") !=
+                 "dds.ordinary.nonplain.single_driver.sync_callback"
+                 or p0a_config.get("measurement_kind") != "exact_correlated")
+        )
+        if v5_to_v7_needs_full_exact_dds:
             raise ValueError("P0a contract v5/v6/v7 requires the eligible full exact DDS capability")
         if (p0a_config.get("registration_contract_version") in (
                 "mw_perf.p0a_contract.v7", "mw_perf.p0a_contract.v8")
@@ -3106,9 +3236,11 @@ def run(args: argparse.Namespace) -> int:
             capability_id = str(p0a_config.get("capability_id", args.adapter))
             exact_run = manifest.get("run_type") == "exact_run"
             measurement_kind = str(p0a_config.get("measurement_kind", "stage_only"))
-            if exact_run and (trace_mode != "full"
-                              or capability_id != "dds.ordinary.nonplain.single_driver.sync_callback"
-                              or measurement_kind != "exact_correlated"):
+            unsupported_exact_run = exact_run and (
+                trace_mode != "full"
+                or capability_id != "dds.ordinary.nonplain.single_driver.sync_callback"
+                or measurement_kind != "exact_correlated")
+            if unsupported_exact_run:
                 manifest.update({"run_status": "invalid", "required_stop": True,
                                  "metric_availability": "unsupported", "adapter_readiness": False,
                                  "dds_comm_trace": {"required": True, "status": "unsupported",
@@ -3352,8 +3484,11 @@ def run(args: argparse.Namespace) -> int:
                             os.close(trace_fd)
             if resolution_declarations:
                 try:
-                    if (proc is None or proc.returncode != 0 or cleanup_error is not None
-                            or stop_result.sigkill_escalated):
+                    finalization_without_graceful_success = (
+                        proc is None or proc.returncode != 0 or cleanup_error is not None
+                        or stop_result.sigkill_escalated
+                    )
+                    if finalization_without_graceful_success:
                         raise ValueError("resolution finalization requires graceful managed process success")
                     proof, proof_bytes = _build_resolution_proof(
                         manifest, p0a_config, resolution_declarations,
@@ -3384,8 +3519,11 @@ def run(args: argparse.Namespace) -> int:
                     and manifest.get("p0a_identity_trace", {}).get("collector_written") is True):
                 try:
                     from .dds_trace import derive_hook_callgraph
-                    if (identity_derivation is None or resolution_proof is None
-                            or resolution_proof_bytes is None or trusted_contract_raw is None):
+                    hook_callgraph_derivation_inputs_unavailable = (
+                        identity_derivation is None or resolution_proof is None
+                        or resolution_proof_bytes is None or trusted_contract_raw is None
+                    )
+                    if hook_callgraph_derivation_inputs_unavailable:
                         raise ValueError("hook callgraph derivation inputs are unavailable")
                     hook_derivation = derive_hook_callgraph(
                         identity_derivation, resolution_proof, resolution_proof_bytes,
@@ -3403,8 +3541,11 @@ def run(args: argparse.Namespace) -> int:
                     and manifest.get("p0a_hook_callgraph", {}).get("collector_written") is True):
                 try:
                     from .dds_trace import derive_normalized_results
-                    if (identity_derivation is None or resolution_proof is None
-                            or resolution_proof_bytes is None or hook_derivation is None):
+                    normalized_result_derivation_inputs_unavailable = (
+                        identity_derivation is None or resolution_proof is None
+                        or resolution_proof_bytes is None or hook_derivation is None
+                    )
+                    if normalized_result_derivation_inputs_unavailable:
                         raise ValueError("normalized result derivation inputs are unavailable")
                     normalized = derive_normalized_results(
                         identity_derivation, resolution_proof, resolution_proof_bytes,
@@ -3419,16 +3560,22 @@ def run(args: argparse.Namespace) -> int:
                     manifest["run_status"] = "invalid"
                     manifest["p0a_normalized_results_error"] = f"{type(exc).__name__}: {exc}"
             communication_latency: dict[str, Any] | None = None
-            if (p0a_config.get("registration_contract_version") in (
+            derive_communication = (
+                p0a_config.get("registration_contract_version") in (
                     "mw_perf.p0a_contract.v7", "mw_perf.p0a_contract.v8")
-                    and manifest.get("run_status") == "completed"
-                    and manifest.get("p0a_comm_events", {}).get("collector_written") is True
-                    and manifest.get("p0a_latency_samples", {}).get("collector_written") is True):
+                and manifest.get("run_status") == "completed"
+                and manifest.get("p0a_comm_events", {}).get("collector_written") is True
+                and manifest.get("p0a_latency_samples", {}).get("collector_written") is True
+            )
+            if derive_communication:
                 try:
                     from .dds_trace import derive_communication_latency
-                    if (identity_derivation is None or resolution_proof is None
-                            or resolution_proof_bytes is None or hook_derivation is None
-                            or normalized is None or trusted_contract_raw is None):
+                    communication_latency_derivation_inputs_unavailable = (
+                        identity_derivation is None or resolution_proof is None
+                        or resolution_proof_bytes is None or hook_derivation is None
+                        or normalized is None or trusted_contract_raw is None
+                    )
+                    if communication_latency_derivation_inputs_unavailable:
                         raise ValueError("communication latency derivation inputs are unavailable")
                     communication_latency = derive_communication_latency(
                         identity_derivation, resolution_proof, resolution_proof_bytes,
@@ -3447,10 +3594,13 @@ def run(args: argparse.Namespace) -> int:
                         "collector_written") is True):
                 try:
                     from .dds_trace import derive_communication_delivery
-                    if (identity_derivation is None or resolution_proof is None
-                            or resolution_proof_bytes is None or hook_derivation is None
-                            or normalized is None or communication_latency is None
-                            or trusted_contract_raw is None):
+                    communication_delivery_derivation_inputs_unavailable = (
+                        identity_derivation is None or resolution_proof is None
+                        or resolution_proof_bytes is None or hook_derivation is None
+                        or normalized is None or communication_latency is None
+                        or trusted_contract_raw is None
+                    )
+                    if communication_delivery_derivation_inputs_unavailable:
                         raise ValueError("communication delivery derivation inputs are unavailable")
                     communication_delivery = derive_communication_delivery(
                         identity_derivation, resolution_proof, resolution_proof_bytes,

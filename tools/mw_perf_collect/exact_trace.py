@@ -41,10 +41,13 @@ def parse_records(data: bytes) -> list[dict[str, Any]]:
         low = struct.unpack_from("<I", record, 36)[0]
         registration = struct.unpack_from("<Q", record, 56)[0]
         kind, status, schema = record[64], record[65], record[66]
-        if (end < start or writer == ZERO_GUID or reader == ZERO_GUID or
-                (high == -1 and low == 0) or registration == 0 or
-                kind != KIND_CALLBACK_SPAN or status not in (0, 1) or
-                schema != SCHEMA_VERSION or any(record[67:])):
+        invalid_exact_record = (
+            end < start or writer == ZERO_GUID or reader == ZERO_GUID or
+            (high == -1 and low == 0) or registration == 0 or
+            kind != KIND_CALLBACK_SPAN or status not in (0, 1) or
+            schema != SCHEMA_VERSION or any(record[67:])
+        )
+        if invalid_exact_record:
             raise ValueError(f"invalid exact record at {offset // RECORD_SIZE}")
         identity = (writer, high, low, reader, registration)
         if identity in seen:
@@ -78,7 +81,10 @@ def parse_binary(data: bytes) -> dict[str, Any]:
     version, header_size, record_size, endian = struct.unpack_from("<HHHB", data, 8)
     if (version, header_size, record_size, endian) != (1, HEADER_SIZE, RECORD_SIZE, 1):
         raise ValueError("unsupported exact stream format")
-    if data[15] != 0 or any(data[68:72]) or not any(data[16:32]) or not any(data[32:64]):
+    invalid_exact_stream_reserved_identity = (
+        data[15] != 0 or any(data[68:72]) or not any(data[16:32]) or not any(data[32:64])
+    )
+    if invalid_exact_stream_reserved_identity:
         raise ValueError("invalid exact stream reserved or identity fields")
     payload = data[HEADER_SIZE:]
     if len(payload) % RECORD_SIZE or hashlib.sha256(payload).digest() != data[128:160]:
@@ -134,8 +140,11 @@ def validate_managed_exact(files: dict[str, bytes], schemas: dict[str, dict[str,
               "invalid_identity", "missing_registration", "unsupported_async", "unsupported_multi_handler")
     if any(seal[k] != parsed[k] for k in fields):
         raise ValueError("exact seal/header mismatch")
-    if (seal.get("finalized") is not True or seal.get("sealed") is not True
-            or seal.get("io_error") is not False or seal.get("pending") != 0):
+    exact_seal_not_finalized = (
+        seal.get("finalized") is not True or seal.get("sealed") is not True
+        or seal.get("io_error") is not False or seal.get("pending") != 0
+    )
+    if exact_seal_not_finalized:
         raise ValueError("exact seal is not finalized")
     if any(parsed[k] != 0 for k in fields[3:]):
         raise ValueError("exact loss or unsupported counter is nonzero")

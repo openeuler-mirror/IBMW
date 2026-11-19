@@ -248,10 +248,13 @@ def _baseline_metadata_bytes(root_raw: bytes, evidence_raw: bytes, contract_raw:
     root = _strict_object(root_raw, "root manifest")
     evidence = _strict_object(evidence_raw, "evidence manifest")
     contract = _strict_object(contract_raw, "registration contract")
-    if (root.get("run_status") != "completed" or root.get("candidate_only") is not True
-            or root.get("metric_availability") != "unsupported"
-            or ("valid_for_comparison" in root
-                and root["valid_for_comparison"] is not False)):
+    anchor_not_completed_unsupported = (
+        root.get("run_status") != "completed" or root.get("candidate_only") is not True
+        or root.get("metric_availability") != "unsupported"
+        or ("valid_for_comparison" in root
+            and root["valid_for_comparison"] is not False)
+    )
+    if anchor_not_completed_unsupported:
         raise ValueError("anchor manifest is not a completed unsupported candidate")
     run_id = root.get("run_id")
     version = evidence.get("registration_contract_version")
@@ -260,12 +263,15 @@ def _baseline_metadata_bytes(root_raw: bytes, evidence_raw: bytes, contract_raw:
         _trusted_contract, trusted_raw = core.trusted_p0a_contract(version)
     except (OSError, ValueError) as exc:
         raise ValueError("anchor registration contract is not trusted") from exc
-    if (not isinstance(run_id, str) or not run_id or evidence.get("run_id") != run_id
-            or evidence.get("registration_contract_ref") != _CONTRACT_REF
-            or not isinstance(version, str) or not version
-            or contract.get("registration_contract_version") != version
-            or contract_raw != trusted_raw
-            or evidence.get("registration_contract_sha256") != contract_hash):
+    anchor_evidence_contract_binding_invalid = (
+        not isinstance(run_id, str) or not run_id or evidence.get("run_id") != run_id
+        or evidence.get("registration_contract_ref") != _CONTRACT_REF
+        or not isinstance(version, str) or not version
+        or contract.get("registration_contract_version") != version
+        or contract_raw != trusted_raw
+        or evidence.get("registration_contract_sha256") != contract_hash
+    )
+    if anchor_evidence_contract_binding_invalid:
         raise ValueError("anchor evidence contract binding is invalid")
     trace = root.get("dds_comm_trace")
     if isinstance(trace, dict) and trace.get("registration_contract_version") != version:
@@ -273,9 +279,12 @@ def _baseline_metadata_bytes(root_raw: bytes, evidence_raw: bytes, contract_raw:
     entries = evidence.get("entries")
     matches = [item for item in entries if isinstance(item, dict)
                and item.get("relative_path") == target_relative] if isinstance(entries, list) else []
-    if (len(matches) != 1 or matches[0].get("status") != "required"
-            or not isinstance(matches[0].get("sha256"), str)
-            or not mutated and matches[0]["sha256"] != _digest(target_raw)):
+    target_entry_stale_or_missing = (
+        len(matches) != 1 or matches[0].get("status") != "required"
+        or not isinstance(matches[0].get("sha256"), str)
+        or not mutated and matches[0]["sha256"] != _digest(target_raw)
+    )
+    if target_entry_stale_or_missing:
         raise ValueError("target evidence entry is stale, missing, or not required")
     return {
         "run_id": run_id,
@@ -330,10 +339,13 @@ def _mutate(snapshot_fd: int, relative: str, offset: int) -> tuple[int, str, str
             after_data = b""
             while chunk := os.read(fd, 1024 * 1024):
                 after_data += chunk
-            if (after_info.st_size != size or len(after_data) != size
-                    or after_data[:offset] != before_data[:offset]
-                    or after_data[offset + 1:] != before_data[offset + 1:]
-                    or after_data[offset] != before_data[offset] ^ 0x01):
+            mutation_not_single_byte = (
+                after_info.st_size != size or len(after_data) != size
+                or after_data[:offset] != before_data[:offset]
+                or after_data[offset + 1:] != before_data[offset + 1:]
+                or after_data[offset] != before_data[offset] ^ 0x01
+            )
+            if mutation_not_single_byte:
                 raise ValueError("snapshot mutation was not exactly one byte")
             before_hash, after_hash = _digest(before_data), _digest(after_data)
             if before_hash == after_hash:
@@ -437,11 +449,14 @@ def validate_evidence_tamper_companion(
                         raise ValueError("fault companion payload is unreadable")
                     payloads[member.name.removeprefix("payload/")] = stream.read()
 
-        if (_REPORT_NAME not in payloads
-                or not any(name.startswith("anchor_snapshot/") for name in payloads)
-                or any(name != _REPORT_NAME and not name.startswith("anchor_snapshot/")
-                       for name in payloads)
-                or any(_is_seal_name(name) for name in payloads)):
+        fault_companion_payload_set_invalid = (
+            _REPORT_NAME not in payloads
+            or not any(name.startswith("anchor_snapshot/") for name in payloads)
+            or any(name != _REPORT_NAME and not name.startswith("anchor_snapshot/")
+                   for name in payloads)
+            or any(_is_seal_name(name) for name in payloads)
+        )
+        if fault_companion_payload_set_invalid:
             raise ValueError("fault companion payload set is invalid")
         report_raw = payloads[_REPORT_NAME]
         report = _strict_object(report_raw, "fault report")
@@ -451,15 +466,18 @@ def validate_evidence_tamper_companion(
                 or report_raw != core.canonical_json_bytes(report, newline=True)):
             raise ValueError("fault report schema or canonical encoding is invalid")
         classification = report.get("campaign_classification")
-        if (classification != {"classification": "candidate",
+        fault_report_classification_invalid = (
+            classification != {"classification": "candidate",
                                "metric_availability": "unsupported",
                                "valid_for_comparison": False,
                                "failure_code": "P0A_ARTIFACT"}
-                or report.get("schema") != _SCHEMA
-                or report.get("threat_model") != _THREAT_MODEL
-                or report.get("finalized") is not True
-                or report.get("conclusion") != "pass"
-                or report.get("subject_status") != "invalid"):
+            or report.get("schema") != _SCHEMA
+            or report.get("threat_model") != _THREAT_MODEL
+            or report.get("finalized") is not True
+            or report.get("conclusion") != "pass"
+            or report.get("subject_status") != "invalid"
+        )
+        if fault_report_classification_invalid:
             raise ValueError("fault report classification is invalid")
 
         mutation = report["mutation"]
@@ -481,16 +499,22 @@ def validate_evidence_tamper_companion(
             payloads[required["root"]], payloads[required["evidence"]],
             payloads[required["contract"]], target_raw, target_relative, mutated=True)
         offset = mutation.get("offset")
-        if (expected_code is None or not isinstance(offset, int) or isinstance(offset, bool)
-                or offset < 0 or offset >= len(target_raw) or mutation.get("xor_mask") != 1):
+        mutation_not_one_byte_xor = (
+            expected_code is None or not isinstance(offset, int) or isinstance(offset, bool)
+            or offset < 0 or offset >= len(target_raw) or mutation.get("xor_mask") != 1
+        )
+        if mutation_not_one_byte_xor:
             raise ValueError("fault mutation is not a supported one-byte XOR")
         original = bytearray(target_raw)
         original[offset] ^= 1
         original_raw = bytes(original)
-        if (mutation.get("size") != len(target_raw)
-                or mutation.get("after_sha256") != _digest(target_raw)
-                or mutation.get("before_sha256") != _digest(original_raw)
-                or bound["target_manifest_sha256"] != _digest(original_raw)):
+        fault_mutation_byte_binding_invalid = (
+            mutation.get("size") != len(target_raw)
+            or mutation.get("after_sha256") != _digest(target_raw)
+            or mutation.get("before_sha256") != _digest(original_raw)
+            or bound["target_manifest_sha256"] != _digest(original_raw)
+        )
+        if fault_mutation_byte_binding_invalid:
             raise ValueError("fault mutation byte binding is invalid")
 
         snapshot_files = {name.removeprefix(prefix): data for name, data in payloads.items()
@@ -500,12 +524,15 @@ def validate_evidence_tamper_companion(
         original_files[target_relative] = original_raw
         original_tree = compute_snapshot_archive_tree(PayloadSnapshot(original_files))["sha256"]
         anchor = report["anchor"]
-        if (current_tree != report.get("archive_tree_after_sha256")
-                or original_tree != anchor.get("archive_tree_before_sha256")
-                or bound["run_id"] != anchor.get("run_id")
-                or bound["root_manifest_sha256"] != anchor.get("root_manifest_sha256")
-                or bound["evidence_manifest_sha256"] != anchor.get("evidence_manifest_sha256")
-                or bound["registration_contract"] != anchor.get("registration_contract")):
+        fault_archive_anchor_binding_invalid = (
+            current_tree != report.get("archive_tree_after_sha256")
+            or original_tree != anchor.get("archive_tree_before_sha256")
+            or bound["run_id"] != anchor.get("run_id")
+            or bound["root_manifest_sha256"] != anchor.get("root_manifest_sha256")
+            or bound["evidence_manifest_sha256"] != anchor.get("evidence_manifest_sha256")
+            or bound["registration_contract"] != anchor.get("registration_contract")
+        )
+        if fault_archive_anchor_binding_invalid:
             raise ValueError("fault archive anchor binding is invalid")
 
         validation = report["validation"]
@@ -516,21 +543,27 @@ def validate_evidence_tamper_companion(
         for values in (baseline_top, baseline_p0a, observed_top, observed_p0a):
             if values != sorted(set(values)):
                 raise ValueError("fault validation codes are not canonical sets")
-        if ("P0A_ARTIFACT" not in baseline_p0a
-                or _BASELINE_FORBIDDEN_P0A_CODES.intersection(baseline_p0a)
-                or not set(baseline_top).issubset(observed_top)
-                or not set(baseline_p0a).issubset(observed_p0a)
-                or expected_code in baseline_p0a or expected_code not in observed_p0a
-                or validation.get("expected_new_p0a_code") != expected_code):
+        fault_validation_transition_invalid = (
+            "P0A_ARTIFACT" not in baseline_p0a
+            or _BASELINE_FORBIDDEN_P0A_CODES.intersection(baseline_p0a)
+            or not set(baseline_top).issubset(observed_top)
+            or not set(baseline_p0a).issubset(observed_p0a)
+            or expected_code in baseline_p0a or expected_code not in observed_p0a
+            or validation.get("expected_new_p0a_code") != expected_code
+        )
+        if fault_validation_transition_invalid:
             raise ValueError("fault validation transition is invalid")
 
         descriptor = generic.get("descriptor")
-        if (not isinstance(descriptor, dict)
-                or descriptor.get("role") != "fault_evidence_tamper"
-                or descriptor.get("run_id") != bound["run_id"]
-                or descriptor.get("root_manifest_sha256") != bound["root_manifest_sha256"]
-                or descriptor.get("evidence_manifest_sha256") != bound["evidence_manifest_sha256"]
-                or descriptor.get("evidence_contract") != bound["registration_contract"]):
+        fault_descriptor_anchor_binding_invalid = (
+            not isinstance(descriptor, dict)
+            or descriptor.get("role") != "fault_evidence_tamper"
+            or descriptor.get("run_id") != bound["run_id"]
+            or descriptor.get("root_manifest_sha256") != bound["root_manifest_sha256"]
+            or descriptor.get("evidence_manifest_sha256") != bound["evidence_manifest_sha256"]
+            or descriptor.get("evidence_contract") != bound["registration_contract"]
+        )
+        if fault_descriptor_anchor_binding_invalid:
             raise ValueError("fault descriptor anchor binding is invalid")
         anchors = {
             "run_id": bound["run_id"],
@@ -601,9 +634,12 @@ def evaluate_evidence_tamper(
             raise ValueError("snapshot target does not match the bound anchor target")
         observed = validator(snapshot, profile="p0a")
         observed_top, observed_p0a = _validate_result(observed, baseline=False)
-        if (not set(baseline_top).issubset(observed_top)
-                or not set(baseline_p0a).issubset(observed_p0a)
-                or expected_code in baseline_p0a or expected_code not in observed_p0a):
+        nested_p0a_code_missing = (
+            not set(baseline_top).issubset(observed_top)
+            or not set(baseline_p0a).issubset(observed_p0a)
+            or expected_code in baseline_p0a or expected_code not in observed_p0a
+        )
+        if nested_p0a_code_missing:
             raise ValueError("tamper validator did not add the target-specific nested P0a code")
         after_scan = {"": ("directory", _identity(os.fstat(snapshot_fd))), **_scan(snapshot_fd)}
         if not _no_seal(after_scan):
@@ -669,12 +705,15 @@ def evaluate_evidence_tamper(
             os.close(fd)
         payload_fd = os.open(payload, _DIRECTORY_FLAGS)
         published_members = _scan(payload_fd)
-        if (published_members.get(_REPORT_NAME, (None,))[0] != "file"
-                or published_members.get("anchor_snapshot", (None,))[0] != "directory"
-                or any(relative not in {_REPORT_NAME, "anchor_snapshot"}
-                       and not relative.startswith("anchor_snapshot/")
-                       for relative in published_members)
-                or not _no_seal(published_members)):
+        unexpected_published_member = (
+            published_members.get(_REPORT_NAME, (None,))[0] != "file"
+            or published_members.get("anchor_snapshot", (None,))[0] != "directory"
+            or any(relative not in {_REPORT_NAME, "anchor_snapshot"}
+                   and not relative.startswith("anchor_snapshot/")
+                   for relative in published_members)
+            or not _no_seal(published_members)
+        )
+        if unexpected_published_member:
             raise ValueError("published experiment has an unexpected member or final seal")
         os.fsync(payload_fd)
         os.fsync(snapshot_fd)
@@ -710,19 +749,25 @@ def build_evidence_tamper_companion(
     payload = Path(experiment_root) / "payload"
     snapshot = capture_payload_snapshot(payload)
     files = snapshot.files
-    if (_REPORT_NAME not in files
-            or not any(relative.startswith("anchor_snapshot/") for relative in files)
-            or any(relative != _REPORT_NAME and not relative.startswith("anchor_snapshot/")
-                   for relative in files)
-            or any(_is_seal_name(relative) for relative in files)):
+    unexpected_payload_member = (
+        _REPORT_NAME not in files
+        or not any(relative.startswith("anchor_snapshot/") for relative in files)
+        or any(relative != _REPORT_NAME and not relative.startswith("anchor_snapshot/")
+               for relative in files)
+        or any(_is_seal_name(relative) for relative in files)
+    )
+    if unexpected_payload_member:
         raise ValueError("experiment payload has an unexpected member or final seal")
     report_raw = files[_REPORT_NAME]
     stored = _strict_object(report_raw, "fault report")
     schema = _strict_object((Path(__file__).parent / "schemas" /
                              "fault-evidence-tamper-result.schema.v1.json").read_bytes(), "result schema")
-    if (stored != report or core.json_schema_errors(stored, schema)
-            or report_raw != core.canonical_json_bytes(stored, newline=True)
-            or stored.get("schema") != _SCHEMA or stored.get("conclusion") != "pass"):
+    not_completed_experiment_report = (
+        stored != report or core.json_schema_errors(stored, schema)
+        or report_raw != core.canonical_json_bytes(stored, newline=True)
+        or stored.get("schema") != _SCHEMA or stored.get("conclusion") != "pass"
+    )
+    if not_completed_experiment_report:
         raise ValueError("report is not the completed experiment report")
     anchor = stored.get("anchor")
     if not isinstance(anchor, dict):
@@ -743,22 +788,28 @@ def build_evidence_tamper_companion(
         files[required["contract"]], target_raw, target_relative, mutated=True)
     mutation = stored["mutation"]
     offset = mutation.get("offset")
-    if (not isinstance(offset, int) or isinstance(offset, bool) or offset < 0
-            or offset >= len(target_raw) or mutation.get("xor_mask") != 1):
+    snapshot_not_one_byte_xor = (
+        not isinstance(offset, int) or isinstance(offset, bool) or offset < 0
+        or offset >= len(target_raw) or mutation.get("xor_mask") != 1
+    )
+    if snapshot_not_one_byte_xor:
         raise ValueError("mutated snapshot does not describe a one-byte XOR")
     original = bytearray(target_raw)
     original[offset] ^= 1
     original_sha256 = _digest(bytes(original))
-    if (bound["run_id"] != anchor.get("run_id")
-            or bound["root_manifest_sha256"] != anchor.get("root_manifest_sha256")
-            or bound["evidence_manifest_sha256"] != anchor.get("evidence_manifest_sha256")
-            or bound["registration_contract"] != anchor.get("registration_contract")
-            or original_sha256 != mutation.get("before_sha256")
-            or original_sha256 != bound["target_manifest_sha256"]
-            or len(target_raw) != mutation.get("size")
-            or _digest(target_raw) != mutation.get("after_sha256")
-            or compute_snapshot_archive_tree(snapshot, "anchor_snapshot")["sha256"]
-            != stored.get("archive_tree_after_sha256")):
+    snapshot_report_mismatch = (
+        bound["run_id"] != anchor.get("run_id")
+        or bound["root_manifest_sha256"] != anchor.get("root_manifest_sha256")
+        or bound["evidence_manifest_sha256"] != anchor.get("evidence_manifest_sha256")
+        or bound["registration_contract"] != anchor.get("registration_contract")
+        or original_sha256 != mutation.get("before_sha256")
+        or original_sha256 != bound["target_manifest_sha256"]
+        or len(target_raw) != mutation.get("size")
+        or _digest(target_raw) != mutation.get("after_sha256")
+        or compute_snapshot_archive_tree(snapshot, "anchor_snapshot")["sha256"]
+        != stored.get("archive_tree_after_sha256")
+    )
+    if snapshot_report_mismatch:
         raise ValueError("mutated snapshot does not match the completed report")
     metadata = {
         "campaign_id": campaign_id,

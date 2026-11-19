@@ -205,11 +205,12 @@ def main(root, pair=None, clean_only=False, min_clean=None, planned=None):
 if __name__ == "__main__":
     argv, clean_only, min_clean, planned = sys.argv[1:], False, None, None
     while argv and argv[0].startswith("--"):
+        has_count = len(argv) > 1 and argv[1].isdigit()
         if argv[0] == "--clean-only":
             clean_only, argv = True, argv[1:]
-        elif argv[0] == "--min-clean" and len(argv) > 1 and argv[1].isdigit():
+        elif argv[0] == "--min-clean" and has_count:
             min_clean, argv = int(argv[1]), argv[2:]
-        elif argv[0] == "--planned" and len(argv) > 1 and argv[1].isdigit() and int(argv[1]) > 0:
+        elif argv[0] == "--planned" and has_count and int(argv[1]) > 0:
             planned, argv = int(argv[1]), argv[2:]
         else:
             argv = []
