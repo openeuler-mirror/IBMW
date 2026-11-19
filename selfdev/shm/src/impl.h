@@ -15,6 +15,8 @@
 
 #pragma once
 
+#include <sys/stat.h>
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -185,12 +187,34 @@ private:
     PublisherImpl() = default;
 
     Result<uint32_t> GrowLocked(uint32_t classShift, uint32_t exactCount = 0);
+    // Creation: binds, publishes and listens on the service socket.
+    Error OpenListenSocket();
+    uint32_t GrowCountLocked(uint32_t classShift, uint32_t exactCount, uint64_t stride) const noexcept;
+    // Unsealed segment: false when require_read_only refuses it.
+    bool AcceptUnsealedLocked() noexcept;
+    // Tells every connection about a new pool segment.
+    void AnnounceSegmentLocked(const PoolSegment& ref) noexcept;
+    Error GrowForLoanLocked(uint32_t shift) noexcept;
+    void PostWatchRemovalLocked(Quarantine& q) noexcept;
     bool LocateLocked(void* userPayload, uint32_t* seg, uint32_t* idx) noexcept;
     void DropRefLocked(uint32_t seg, uint32_t idx) noexcept;
     bool ReclaimLocked(PubConn& conn, uint64_t handle) noexcept;
     void DrainReturnsLocked(PubConn& conn) noexcept;
     void DrainAllLocked() noexcept;
     Delivery DeliverLocked(PubConn& conn, uint64_t handle) noexcept;
+    Delivery ParkPendingLocked(PubConn& conn, uint64_t handle, bool flushed) noexcept;
+    bool StampPublishLocked(void* userPayload, uint32_t* seg, uint32_t* idx, uint64_t* handle,
+                            std::vector<std::shared_ptr<PubConn>>& wake) noexcept;
+    void DeliverToAllLocked(uint64_t handle, std::vector<std::shared_ptr<PubConn>>& wake,
+                            std::vector<std::shared_ptr<PubConn>>& waiting) noexcept;
+    bool RetryBlocked(PubConn& c, uint64_t handle, bool forever, uint64_t deadline) noexcept;
+    std::shared_ptr<PubConn> NewConn(int fd) noexcept;
+    void DropViolator(const std::shared_ptr<PubConn>& conn) noexcept;
+    Error CheckHello(const HelloMsg& hello, size_t len, std::vector<UniqueFd>& fds, Mapping& notify) const noexcept;
+    void HandleHello(const std::shared_ptr<PubConn>& conn, const uint8_t* data, size_t len,
+                     std::vector<UniqueFd>& fds) noexcept;
+    bool SetUpConnLocked(PubConn& conn, const HelloMsg& hello, uint32_t cap, uint32_t dslots, uint32_t rslots) noexcept;
+    void HandleAck(const std::shared_ptr<PubConn>& conn, const MsgHeader& mh, const uint8_t* data, size_t len) noexcept;
     bool PushRingLocked(PubConn& conn, uint64_t handle, bool* full) noexcept;
     void FlushPendingLocked(PubConn& conn, bool* delivered) noexcept;
     void MarkCorruptLocked(PubConn& conn) noexcept;
@@ -328,6 +352,18 @@ private:
     // Control thread: sends or queues an ack; false when the connection broke.
     bool Send(const std::shared_ptr<SubConn>& conn, const void* msg, size_t len) noexcept;
     void RetryConnect(const std::string& path, uint32_t attempt) noexcept;
+    bool ClaimPath(const std::string& path, uint32_t attempt) noexcept;
+    void GiveUpPath(const std::string& path) noexcept;
+    void RescanLater(const std::string& path) noexcept;
+    UniqueFd OpenPublisherSocket(const std::string& path, uint32_t attempt) noexcept;
+    void HandleConnectError(const std::string& path, uint32_t attempt, const struct stat& before) noexcept;
+    bool SendHello(const UniqueFd& sock, const std::string& path, uint32_t attempt) noexcept;
+    void HandleWelcome(const std::shared_ptr<SubConn>& conn, const uint8_t* data, size_t len,
+                       std::vector<UniqueFd>& fds) noexcept;
+    void HandleSegmentAdd(const std::shared_ptr<SubConn>& conn, const uint8_t* data, size_t len,
+                          std::vector<UniqueFd>& fds) noexcept;
+    Result<const void*> TakeFromLocked(size_t ci, size_t n) noexcept;
+    const void* CheckedPayloadLocked(SubConn& c, uint64_t v, uint32_t* size) noexcept;
 
     RuntimeImpl* rt_ = nullptr;
     std::string url_;
@@ -367,7 +403,14 @@ public:
 
 private:
     ListenerImpl() = default;
+    struct Ready {
+        const SubscriberImpl* impl;
+        uint64_t version;
+    };
+
     void Loop() noexcept;
+    bool CollectReady(std::vector<Ready>& ready) noexcept;
+    bool Dispatch(const Ready& r) noexcept;
     void Cleanup() noexcept;
     void Wake() noexcept;
 

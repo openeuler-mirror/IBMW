@@ -577,6 +577,23 @@ TEST(ShmRobustnessTest, UnknownSubscriberMessageIsIgnored)
     EXPECT_EQ(st.corrupted_connections, 0u);
 }
 
+// Loans every chunk of the pool but one, 300 times over, and publishes them.
+void PublishAllButOneChunk(Publisher& pub)
+{
+    for (uint64_t seq = 100; seq < 400; ++seq) {
+        std::vector<void*> loans;
+        for (uint32_t i = 0; i + 1 < kMaxChunksAllocatedPerPublisher; ++i) {
+            auto l = pub.Loan(64);
+            ASSERT_TRUE(l.ok()) << ErrorName(l.error());
+            FillPattern(*l, 64, seq);
+            loans.push_back(*l);
+        }
+        for (auto* l : loans) {
+            pub.Publish(l);
+        }
+    }
+}
+
 // RB-14 (third review, H1) A subscriber whose control socket breaks without
 // an orderly close may still read what it holds: the publisher quarantines
 // those chunks instead of reusing them. The subscriber is in this process,
@@ -606,18 +623,7 @@ TEST(ShmRobustnessTest, BrokenConnectionQuarantinesHeldChunks)
     EXPECT_EQ(st.reclaimed, 0u);
     // Every other chunk of the pool is loaned and written many times over;
     // the quarantined one is never among them.
-    for (uint64_t seq = 100; seq < 400; ++seq) {
-        std::vector<void*> loans;
-        for (uint32_t i = 0; i + 1 < kMaxChunksAllocatedPerPublisher; ++i) {
-            auto l = pub.Loan(64);
-            ASSERT_TRUE(l.ok()) << ErrorName(l.error());
-            FillPattern(*l, 64, seq);
-            loans.push_back(*l);
-        }
-        for (auto* l : loans) {
-            pub.Publish(l);
-        }
-    }
+    ASSERT_NO_FATAL_FAILURE(PublishAllButOneChunk(pub));
     EXPECT_EQ(CheckPattern(held, 64), 1u);
     EXPECT_EQ(pub.Stats().segments, 1u);
     // The last chunk is the quarantined one: the pool has to grow for it.
@@ -675,6 +681,37 @@ TEST(ShmRobustnessTest, OrderlyCloseReclaimsAtOnce)
     EXPECT_EQ(st.quarantined_chunks, 0u);
 }
 
+// Loans and releases the rest of the pool 50 times; no loan is a held chunk.
+void LoanAroundHeldChunks(Publisher& pub, const std::vector<void*>& held)
+{
+    for (int round = 0; round < 50; ++round) {
+        std::vector<void*> loans;
+        for (uint32_t i = 0; i + held.size() < kMaxChunksAllocatedPerPublisher; ++i) {
+            auto l = pub.Loan(64);
+            ASSERT_TRUE(l.ok());
+            EXPECT_EQ(std::count(held.begin(), held.end(), *l), 0);
+            loans.push_back(*l);
+        }
+        for (auto* l : loans) {
+            pub.Release(l);
+        }
+    }
+}
+
+// Loans every chunk of the pool, then releases them all.
+void LoanAndReleaseAll(Publisher& pub)
+{
+    std::vector<void*> loans;
+    for (uint32_t i = 0; i < kMaxChunksAllocatedPerPublisher; ++i) {
+        auto l = pub.Loan(64);
+        ASSERT_TRUE(l.ok());
+        loans.push_back(*l);
+    }
+    for (auto* l : loans) {
+        pub.Release(l);
+    }
+}
+
 // Shared by RB-16/RB-17: a live subscriber process holding 5 chunks loses
 // its control sockets. Its chunks are quarantined while it lives and given
 // back once it is dead (and reaped).
@@ -709,18 +746,7 @@ void QuarantineUntilPeerDies(const std::string& url)
     EXPECT_EQ(st.quarantined_chunks, 5u);
     EXPECT_EQ(st.unverifiable_peers, 0u);
     // While it lives none of its chunks comes back, however often we loan.
-    for (int round = 0; round < 50; ++round) {
-        std::vector<void*> loans;
-        for (uint32_t i = 0; i + 5 < kMaxChunksAllocatedPerPublisher; ++i) {
-            auto l = pub.Loan(64);
-            ASSERT_TRUE(l.ok());
-            EXPECT_EQ(std::count(held.begin(), held.end(), *l), 0);
-            loans.push_back(*l);
-        }
-        for (auto* l : loans) {
-            pub.Release(l);
-        }
-    }
+    ASSERT_NO_FATAL_FAILURE(LoanAroundHeldChunks(pub, held));
     std::this_thread::sleep_for(100ms); // pidfd watch / polling timer had time to misfire
     EXPECT_EQ(pub.Stats().quarantined_chunks, 5u);
     test::KillPeer(peer, SIGKILL);
@@ -728,15 +754,7 @@ void QuarantineUntilPeerDies(const std::string& url)
     ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().quarantined_chunks == 0; }));
     EXPECT_EQ(pub.Stats().reclaimed, 5u);
     // All chunks are back: no growth.
-    std::vector<void*> loans;
-    for (uint32_t i = 0; i < kMaxChunksAllocatedPerPublisher; ++i) {
-        auto l = pub.Loan(64);
-        ASSERT_TRUE(l.ok());
-        loans.push_back(*l);
-    }
-    for (auto* l : loans) {
-        pub.Release(l);
-    }
+    ASSERT_NO_FATAL_FAILURE(LoanAndReleaseAll(pub));
     EXPECT_EQ(pub.Stats().segments, 1u);
 }
 

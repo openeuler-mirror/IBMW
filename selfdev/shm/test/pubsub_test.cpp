@@ -443,6 +443,45 @@ TEST(ShmPubSubTest, LateSegmentsAreAnnounced)
     }));
 }
 
+// Takes and checks 96-byte samples until `done` is set and nothing is left.
+void ConsumeChecked(Subscriber& s, const std::atomic<bool>& done, std::atomic<uint64_t>& corrupt,
+                    std::atomic<uint64_t>& taken)
+{
+    // Samples may still sit in the publisher's pending list (segment not yet
+    // acked) after the producers finish, so run until the main thread has
+    // seen the accounting settle instead of stopping on !HasData().
+    while (!done.load() || s.HasData()) {
+        auto t = s.Take();
+        if (!t) {
+            std::this_thread::yield();
+            continue;
+        }
+        if (CheckPattern(*t, 96) == ~0ull) {
+            corrupt.fetch_add(1);
+        }
+        s.Release(*t);
+        taken.fetch_add(1);
+    }
+}
+
+// Publishes `perThread` 96-byte patterns numbered from thread * perThread.
+void ProducePatterns(Publisher& pub, std::atomic<uint64_t>& published, int thread, int perThread)
+{
+    int i = 0;
+    while (i < perThread) {
+        auto l = pub.Loan(96);
+        if (!l) {
+            // No free slot yet: retry the same message.
+            std::this_thread::yield();
+            continue;
+        }
+        FillPattern(*l, 96, static_cast<uint64_t>(thread) * perThread + i);
+        pub.Publish(*l);
+        published.fetch_add(1);
+        ++i;
+    }
+}
+
 // PS-16 Concurrent publishers/subscribers in threads (TSAN target):
 // 4 producer threads x 25k loans on one publisher, 2 subscriber threads.
 TEST(ShmPubSubTest, ConcurrentThreads)
@@ -458,43 +497,13 @@ TEST(ShmPubSubTest, ConcurrentThreads)
     std::atomic<bool> done{false};
     std::atomic<uint64_t> taken{0};
     std::atomic<uint64_t> corrupt{0};
-    auto consume = [&done, &corrupt, &taken](Subscriber& s) {
-        // Samples may still sit in the publisher's pending list (segment not yet
-        // acked) after the producers finish, so run until the main thread has
-        // seen the accounting settle instead of stopping on !HasData().
-        while (!done.load() || s.HasData()) {
-            auto t = s.Take();
-            if (!t) {
-                std::this_thread::yield();
-                continue;
-            }
-            if (CheckPattern(*t, 96) == ~0ull) {
-                corrupt.fetch_add(1);
-            }
-            s.Release(*t);
-            taken.fetch_add(1);
-        }
-    };
+    auto consume = [&done, &corrupt, &taken](Subscriber& s) { ConsumeChecked(s, done, corrupt, taken); };
     std::thread c1(consume, std::ref(s1));
     std::thread c2(consume, std::ref(s2));
     std::vector<std::thread> producers;
     std::atomic<uint64_t> published{0};
     for (int t = 0; t < kThreads; ++t) {
-        producers.emplace_back([&pub, &published, t] {
-            int i = 0;
-            while (i < kPerThread) {
-                auto l = pub.Loan(96);
-                if (!l) {
-                    // No free slot yet: retry the same message.
-                    std::this_thread::yield();
-                    continue;
-                }
-                FillPattern(*l, 96, static_cast<uint64_t>(t) * kPerThread + i);
-                pub.Publish(*l);
-                published.fetch_add(1);
-                ++i;
-            }
-        });
+        producers.emplace_back([&pub, &published, t] { ProducePatterns(pub, published, t, kPerThread); });
     }
     for (auto& p : producers) {
         p.join();

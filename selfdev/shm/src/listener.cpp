@@ -205,12 +205,54 @@ uint32_t ListenerImpl::Size() const noexcept
     return static_cast<uint32_t>(entries_.size());
 }
 
+// Collects the subscribers with new data; true when out of memory left some out.
+bool ListenerImpl::CollectReady(std::vector<Ready>& ready) noexcept
+{
+    std::lock_guard<std::mutex> lock(mu_);
+    for (auto& en : entries_) {
+        uint64_t v;
+        if (!en.impl->Poll(&v) || v == en.last_version) {
+            continue;
+        }
+        try {
+            ready.push_back({en.impl.get(), v});
+        } catch (...) { // std::bad_alloc: the rest wait for the next round
+            return true;
+        }
+    }
+    return false;
+}
+
+// Runs the callback of one ready subscriber; false if it was detached meanwhile.
+bool ListenerImpl::Dispatch(const Ready& r) noexcept
+{
+    Subscriber* sub = nullptr;
+    Listener::Callback cb = nullptr;
+    void* ctx = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        auto it =
+            std::find_if(entries_.begin(), entries_.end(), [&r](const Entry& en) { return en.impl.get() == r.impl; });
+        if (it == entries_.end()) {
+            return false;
+        }
+        it->last_version = r.version;
+        sub = it->subscriber;
+        cb = it->callback;
+        ctx = it->context;
+        dispatching_ = r.impl;
+    }
+    cb(sub, ctx);
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        dispatching_ = nullptr;
+    }
+    cv_.notify_all();
+    return true;
+}
+
 void ListenerImpl::Loop() noexcept
 {
-    struct Ready {
-        const SubscriberImpl* impl;
-        uint64_t version;
-    };
     std::vector<Ready> ready;
     // At most `capacity` entries: with this reserved push_back never allocates.
     try {
@@ -227,22 +269,7 @@ void ListenerImpl::Loop() noexcept
             break;
         }
         ready.clear();
-        bool nomem = false;
-        {
-            std::lock_guard<std::mutex> lock(mu_);
-            for (auto& en : entries_) {
-                uint64_t v;
-                if (!en.impl->Poll(&v) || v == en.last_version) {
-                    continue;
-                }
-                try {
-                    ready.push_back({en.impl.get(), v});
-                } catch (...) { // std::bad_alloc: the rest wait for the next round
-                    nomem = true;
-                    break;
-                }
-            }
-        }
+        const bool nomem = CollectReady(ready);
         if (ready.empty() && nomem) {
             // Data is waiting, so sleeping on the epoch could miss it: retry.
             notify_->sleeping.store(0, std::memory_order_relaxed);
@@ -256,28 +283,9 @@ void ListenerImpl::Loop() noexcept
         }
         notify_->sleeping.store(0, std::memory_order_relaxed);
         for (auto& r : ready) {
-            Subscriber* sub = nullptr;
-            Listener::Callback cb = nullptr;
-            void* ctx = nullptr;
-            {
-                std::lock_guard<std::mutex> lock(mu_);
-                auto it = std::find_if(entries_.begin(), entries_.end(),
-                                       [&r](const Entry& en) { return en.impl.get() == r.impl; });
-                if (it == entries_.end()) {
-                    continue;
-                }
-                it->last_version = r.version;
-                sub = it->subscriber;
-                cb = it->callback;
-                ctx = it->context;
-                dispatching_ = r.impl;
+            if (!Dispatch(r)) {
+                continue;
             }
-            cb(sub, ctx);
-            {
-                std::lock_guard<std::mutex> lock(mu_);
-                dispatching_ = nullptr;
-            }
-            cv_.notify_all();
             if (stop_.load(std::memory_order_relaxed)) {
                 break;
             }

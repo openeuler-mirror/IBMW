@@ -107,25 +107,10 @@ static void print_state(const char* tag, const char* extra)
     fflush(stdout);
 }
 
-int main(int argc, char** argv)
+// Checks that deny is a root-owned 0700 directory in which root can still
+// create a file; the probe path is left in probe. 0, or the exit code.
+static int check_deny_dir(const char* deny, char* probe, size_t n)
 {
-    if (argc == 2 && strcmp(argv[1], "--caps") == 0) {
-        print_state("RUN_AS_CAPS", "");
-        return 0;
-    }
-    if (argc < 5) {
-        (void)fprintf(stderr, "usage: run_as <uid> <gid> <deny_dir> <cmd> [args...]\n");
-        return 125;
-    }
-    unsigned long uidValue;
-    unsigned long gidValue;
-    if (parse_id(argv[1], &uidValue) != 0 || parse_id(argv[2], &gidValue) != 0) {
-        errno = EINVAL;
-        return die("ids-not-nonzero-decimal");
-    }
-    const uid_t uid = (uid_t)uidValue;
-    const gid_t gid = (gid_t)gidValue;
-    const char* deny = argv[3];
     struct stat st;
     if (stat(deny, &st) != 0) {
         return die("stat-deny-dir");
@@ -137,9 +122,8 @@ int main(int argc, char** argv)
     // Positive control: still root, the probe can be created, so EACCES later
     // comes from the dropped privileges and not from the directory or the path.
     // One name per process: the runner starts two run_as at the same time.
-    char probe[4096];
-    const int probeLen = snprintf(probe, sizeof probe, "%s/run_as_probe.%d", deny, (int)getpid());
-    if (probeLen < 0 || (size_t)probeLen >= sizeof probe) {
+    const int probeLen = snprintf(probe, n, "%s/run_as_probe.%d", deny, (int)getpid());
+    if (probeLen < 0 || (size_t)probeLen >= n) {
         errno = ENAMETOOLONG;
         return die("deny-path-too-long");
     }
@@ -151,7 +135,13 @@ int main(int argc, char** argv)
     if (unlink(probe) != 0) {
         return die("deny-dir-root-unlink");
     }
+    return 0;
+}
 
+// Takes uid/gid with no supplementary groups and clears the capability sets.
+// 0, or the exit code.
+static int drop_privileges(uid_t uid, gid_t gid, struct __user_cap_data_struct now[2])
+{
     // The bounding set and PR_SET_NO_NEW_PRIVS are left as for any process: on the
     // OHOS device an empty bounding set makes exec of toybox fail with EPERM (cause
     // not confirmed; toybox gains capabilities on exec, see the test document).
@@ -174,11 +164,16 @@ int main(int argc, char** argv)
     if (syscall(SYS_capset, &header, data) != 0) {
         return die("capset");
     }
-    struct __user_cap_data_struct now[2] = {{0}};
     if (syscall(SYS_capget, &header, now) != 0) {
         return die("capget");
     }
+    return 0;
+}
 
+// Checks that all ids are uid/gid, no groups and no capabilities are left.
+// 0, or the exit code.
+static int verify_dropped(uid_t uid, gid_t gid, const struct __user_cap_data_struct now[2])
+{
     uid_t r;
     uid_t e;
     uid_t s;
@@ -198,8 +193,12 @@ int main(int argc, char** argv)
         errno = EPERM;
         return die("verify-ids-caps");
     }
+    return 0;
+}
 
-    // The DAC check the dropped capabilities would bypass.
+// The DAC check the dropped capabilities would bypass. 0, or the exit code.
+static int check_denied(const char* probe)
+{
     const int fd = open(probe, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
     const int denyErrno = errno;
     if (fd >= 0) {
@@ -211,6 +210,43 @@ int main(int argc, char** argv)
     if (denyErrno != EACCES) {
         errno = denyErrno;
         return die("deny-dir-unexpected-errno");
+    }
+    return 0;
+}
+
+int main(int argc, char** argv)
+{
+    if (argc == 2 && strcmp(argv[1], "--caps") == 0) {
+        print_state("RUN_AS_CAPS", "");
+        return 0;
+    }
+    if (argc < 5) {
+        (void)fprintf(stderr, "usage: run_as <uid> <gid> <deny_dir> <cmd> [args...]\n");
+        return 125;
+    }
+    unsigned long uidValue;
+    unsigned long gidValue;
+    if (parse_id(argv[1], &uidValue) != 0 || parse_id(argv[2], &gidValue) != 0) {
+        errno = EINVAL;
+        return die("ids-not-nonzero-decimal");
+    }
+    const uid_t uid = (uid_t)uidValue;
+    const gid_t gid = (gid_t)gidValue;
+    char probe[4096];
+    int rc = check_deny_dir(argv[3], probe, sizeof probe);
+    if (rc != 0) {
+        return rc;
+    }
+    struct __user_cap_data_struct now[2] = {{0}};
+    rc = drop_privileges(uid, gid, now);
+    if (rc == 0) {
+        rc = verify_dropped(uid, gid, now);
+    }
+    if (rc == 0) {
+        rc = check_denied(probe);
+    }
+    if (rc != 0) {
+        return rc;
     }
 
     print_state("RUN_AS", "deny=EACCES result=PASS ");

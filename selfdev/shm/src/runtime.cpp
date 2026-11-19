@@ -152,6 +152,44 @@ std::string DefaultRoot()
 #endif
 }
 
+std::string EnvOrEmpty(const char* name)
+{
+    const char* v = std::getenv(name);
+    return v != nullptr ? v : "";
+}
+
+// Reads IBMW_SHM_GROUP into `group` when it is set; false (logged) when it is
+// not a numeric gid.
+bool GroupFromEnvironment(std::optional<gid_t>* group)
+{
+    std::string g = EnvOrEmpty("IBMW_SHM_GROUP");
+    if (g.empty()) {
+        return true;
+    }
+    // strtoul() alone accepts leading blanks, '+' and '-'; only digits are a gid.
+    const bool digits = g.size() <= 10 && g.find_first_not_of("0123456789") == std::string::npos;
+    char* end = nullptr;
+    unsigned long v = digits ? std::strtoul(g.c_str(), &end, 10) : 0;
+    if (!digits || end == g.c_str() || *end != '\0' || v > 0xfffffffful) {
+        LogError("invalid IBMW_SHM_GROUP '" + g + "': expected a numeric gid");
+        return false;
+    }
+    *group = static_cast<gid_t>(v);
+    return true;
+}
+
+// The publisher hash of a "<16 hex digits>.<...>.sock" socket name.
+bool ParsePublisherName(std::string_view name, uint64_t* hash)
+{
+    if (name.size() < 22 || name.substr(name.size() - 5) != ".sock" || name[16] != '.') {
+        return false;
+    }
+    char* end = nullptr;
+    std::string hex(name.substr(0, 16));
+    *hash = std::strtoull(hex.c_str(), &end, 16);
+    return end == hex.c_str() + 16;
+}
+
 } // namespace
 
 namespace {
@@ -309,11 +347,7 @@ std::string RuntimeImpl::HashPrefix(uint64_t hash)
 Result<std::string> RuntimeImpl::ResolveServiceDir(const RuntimeOptions& options, std::optional<gid_t>* group,
                                                    std::string* rootOut, std::string* domainOut)
 {
-    auto env = [](const char* name) -> std::string {
-        const char* v = std::getenv(name);
-        return v != nullptr ? v : "";
-    };
-    std::string root = !options.root_dir.empty() ? options.root_dir : env("IBMW_SHM_ROOT");
+    std::string root = !options.root_dir.empty() ? options.root_dir : EnvOrEmpty("IBMW_SHM_ROOT");
     if (root.empty()) {
         root = DefaultRoot();
     }
@@ -321,7 +355,7 @@ Result<std::string> RuntimeImpl::ResolveServiceDir(const RuntimeOptions& options
         LogError("no shm root directory: set RuntimeOptions::root_dir or IBMW_SHM_ROOT (required on OHOS)");
         return Error::kInvalidArg;
     }
-    std::string domain = !options.domain.empty() ? options.domain : env("IBMW_SHM_DOMAIN");
+    std::string domain = !options.domain.empty() ? options.domain : EnvOrEmpty("IBMW_SHM_DOMAIN");
     if (domain.empty()) {
         domain = "default";
     }
@@ -330,19 +364,8 @@ Result<std::string> RuntimeImpl::ResolveServiceDir(const RuntimeOptions& options
         return Error::kInvalidArg;
     }
     *group = options.group;
-    if (!group->has_value()) {
-        std::string g = env("IBMW_SHM_GROUP");
-        if (!g.empty()) {
-            // strtoul() alone accepts leading blanks, '+' and '-'; only digits are a gid.
-            const bool digits = g.size() <= 10 && g.find_first_not_of("0123456789") == std::string::npos;
-            char* end = nullptr;
-            unsigned long v = digits ? std::strtoul(g.c_str(), &end, 10) : 0;
-            if (!digits || end == g.c_str() || *end != '\0' || v > 0xfffffffful) {
-                LogError("invalid IBMW_SHM_GROUP '" + g + "': expected a numeric gid");
-                return Error::kInvalidArg;
-            }
-            *group = static_cast<gid_t>(v);
-        }
+    if (!group->has_value() && !GroupFromEnvironment(group)) {
+        return Error::kInvalidArg;
     }
     // (gid_t)-1 means "leave the group unchanged" to chown(): the directory and
     // sockets would silently stay in the creator's primary group.
@@ -391,38 +414,11 @@ Result<void> RuntimeImpl::Start(const RuntimeOptions& options)
                  "same RuntimeOptions::group (or IBMW_SHM_GROUP)");
     }
 
-    auto notify = CreateSegment("ibmw_shm_notify", kNotifySegmentSize, false, true);
-    if (!notify) {
-        return notify.error();
+    const Error notifyError = CreateNotifySegment();
+    if (notifyError != Error::kOk) {
+        return notifyError;
     }
-    notify_ = std::move(notify.value());
-    auto* ns = Notify();
-    ns->magic = kNotifyMagic;
-    ns->slots = kMaxListenersPerProcess;
-    for (auto& s : ns->slot) {
-        s.epoch.store(0, std::memory_order_relaxed);
-        s.sleeping.store(0, std::memory_order_relaxed);
-    }
-
-    epoll_ = UniqueFd(::epoll_create1(EPOLL_CLOEXEC));
-    wake_ = UniqueFd(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK));
-    inotify_ = UniqueFd(::inotify_init1(IN_CLOEXEC | IN_NONBLOCK));
-    if (!epoll_.Valid() || !wake_.Valid() || !inotify_.Valid()) {
-        return Error::kSystem;
-    }
-    watch_ = ::inotify_add_watch(inotify_.Get(), service_dir_.c_str(), kWatchMask);
-    if (watch_ < 0) {
-        return Error::kSystem;
-    }
-
-    struct epoll_event ev {};
-    ev.events = EPOLLIN;
-    ev.data.u64 = kWakeTag;
-    if (::epoll_ctl(epoll_.Get(), EPOLL_CTL_ADD, wake_.Get(), &ev) != 0) {
-        return Error::kSystem;
-    }
-    ev.data.u64 = kInotifyTag;
-    if (::epoll_ctl(epoll_.Get(), EPOLL_CTL_ADD, inotify_.Get(), &ev) != 0) {
+    if (!OpenEventFds()) {
         return Error::kSystem;
     }
 
@@ -435,6 +431,47 @@ Result<void> RuntimeImpl::Start(const RuntimeOptions& options)
     });
     thread_id_ = startedFuture.get();
     return {};
+}
+
+Error RuntimeImpl::CreateNotifySegment()
+{
+    auto notify = CreateSegment("ibmw_shm_notify", kNotifySegmentSize, false, true);
+    if (!notify) {
+        return notify.error();
+    }
+    notify_ = std::move(notify.value());
+    auto* ns = Notify();
+    ns->magic = kNotifyMagic;
+    ns->slots = kMaxListenersPerProcess;
+    for (auto& s : ns->slot) {
+        s.epoch.store(0, std::memory_order_relaxed);
+        s.sleeping.store(0, std::memory_order_relaxed);
+    }
+    return Error::kOk;
+}
+
+// The control thread's epoll, wake eventfd and service directory watch.
+bool RuntimeImpl::OpenEventFds()
+{
+    epoll_ = UniqueFd(::epoll_create1(EPOLL_CLOEXEC));
+    wake_ = UniqueFd(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK));
+    inotify_ = UniqueFd(::inotify_init1(IN_CLOEXEC | IN_NONBLOCK));
+    if (!epoll_.Valid() || !wake_.Valid() || !inotify_.Valid()) {
+        return false;
+    }
+    watch_ = ::inotify_add_watch(inotify_.Get(), service_dir_.c_str(), kWatchMask);
+    if (watch_ < 0) {
+        return false;
+    }
+
+    struct epoll_event ev {};
+    ev.events = EPOLLIN;
+    ev.data.u64 = kWakeTag;
+    if (::epoll_ctl(epoll_.Get(), EPOLL_CTL_ADD, wake_.Get(), &ev) != 0) {
+        return false;
+    }
+    ev.data.u64 = kInotifyTag;
+    return ::epoll_ctl(epoll_.Get(), EPOLL_CTL_ADD, inotify_.Get(), &ev) == 0;
 }
 
 RuntimeImpl::~RuntimeImpl()
@@ -745,33 +782,7 @@ void RuntimeImpl::HandleInotify() noexcept
         for (ssize_t off = 0; off < n;) {
             auto* ev = reinterpret_cast<struct inotify_event*>(buf + off);
             off += static_cast<ssize_t>(sizeof(struct inotify_event) + ev->len);
-            // Events were dropped: some publishers may never have been offered.
-            if ((ev->mask & IN_Q_OVERFLOW) != 0) {
-                rescan = true;
-            }
-            // The directory itself went away (rm -r, systemd RemoveIPC, tmp
-            // cleaners) or was moved: nothing would ever be reported again.
-            if (ev->wd == watch_ && (ev->mask & (IN_DELETE_SELF | IN_MOVE_SELF | IN_IGNORED)) != 0) {
-                rewatch = true;
-            }
-            if (ev->len == 0) {
-                continue;
-            }
-            try {
-                std::string_view name(ev->name);
-                if (name.size() < 22 || name.substr(name.size() - 5) != ".sock" || name[16] != '.') {
-                    continue;
-                }
-                char* end = nullptr;
-                std::string hex(name.substr(0, 16));
-                uint64_t hash = std::strtoull(hex.c_str(), &end, 16);
-                if (end != hex.c_str() + 16) {
-                    continue;
-                }
-                OfferPublisher(hash, service_dir_ + "/" + std::string(name));
-            } catch (...) { // std::bad_alloc: this event is consumed, find it later
-                ScheduleRescan();
-            }
+            HandleInotifyEvent(*ev, &rescan, &rewatch);
         }
     }
     if (rewatch) {
@@ -784,6 +795,31 @@ void RuntimeImpl::HandleInotify() noexcept
         static_cast<void>(
             std::fprintf(stderr, "[ibmw_shm] inotify queue overflow; rescanning '%s'\n", service_dir_.c_str()));
         ScanAll();
+    }
+}
+
+void RuntimeImpl::HandleInotifyEvent(const struct inotify_event& ev, bool* rescan, bool* rewatch) noexcept
+{
+    // Events were dropped: some publishers may never have been offered.
+    if ((ev.mask & IN_Q_OVERFLOW) != 0) {
+        *rescan = true;
+    }
+    // The directory itself went away (rm -r, systemd RemoveIPC, tmp
+    // cleaners) or was moved: nothing would ever be reported again.
+    if (ev.wd == watch_ && (ev.mask & (IN_DELETE_SELF | IN_MOVE_SELF | IN_IGNORED)) != 0) {
+        *rewatch = true;
+    }
+    if (ev.len == 0) {
+        return;
+    }
+    try {
+        std::string_view name(ev.name);
+        uint64_t hash = 0;
+        if (ParsePublisherName(name, &hash)) {
+            OfferPublisher(hash, service_dir_ + "/" + std::string(name));
+        }
+    } catch (...) { // std::bad_alloc: this event is consumed, find it later
+        ScheduleRescan();
     }
 }
 
@@ -838,25 +874,51 @@ void RuntimeImpl::RunCommands() noexcept
     }
 }
 
+// epoll_wait timeout in ms: -1 unless something is pending (retries,
+// quarantine polling), so an idle process costs zero wake-ups.
+int RuntimeImpl::NextTimeoutMs() const noexcept
+{
+    uint64_t at = timers_.empty() ? 0 : timers_.begin()->first;
+    for (uint64_t deferred : {rescan_at_, rewatch_at_}) {
+        if (deferred != 0 && (at == 0 || deferred < at)) {
+            at = deferred;
+        }
+    }
+    if (at == 0) {
+        return -1;
+    }
+    uint64_t now = NowNs();
+    return at <= now ? 0 : static_cast<int>(std::min<uint64_t>((at - now + 999999) / 1000000, 60000));
+}
+
+void RuntimeImpl::DispatchEvent(const struct epoll_event& event) noexcept
+{
+    uint64_t tag = event.data.u64;
+    if (tag == kWakeTag) {
+        RunCommands();
+        return;
+    }
+    if (tag == kInotifyTag) {
+        HandleInotify();
+        return;
+    }
+    int fd = static_cast<int>(static_cast<uint32_t>(tag));
+    uint32_t gen = static_cast<uint32_t>(tag >> 32);
+    auto it = handlers_.find(fd);
+    if (it == handlers_.end() || it->second.generation != gen) {
+        return;
+    }
+    auto handler = it->second.handler;
+    handler->OnEvent(event.events);
+}
+
 void RuntimeImpl::Loop() noexcept
 {
     struct epoll_event events[kEpollMaxEvents];
     while (running_) {
-        // No timeout unless something is pending (retries, quarantine polling):
-        // the control thread only wakes for socket, inotify or command events,
-        // so an idle process costs zero wake-ups.
-        int timeout = -1;
-        uint64_t at = timers_.empty() ? 0 : timers_.begin()->first;
-        for (uint64_t deferred : {rescan_at_, rewatch_at_}) {
-            if (deferred != 0 && (at == 0 || deferred < at)) {
-                at = deferred;
-            }
-        }
-        if (at != 0) {
-            uint64_t now = NowNs();
-            timeout = at <= now ? 0 : static_cast<int>(std::min<uint64_t>((at - now + 999999) / 1000000, 60000));
-        }
-        int n = ::epoll_wait(epoll_.Get(), events, kEpollMaxEvents, timeout);
+        // The control thread only wakes for socket, inotify or command events
+        // and for pending timers.
+        int n = ::epoll_wait(epoll_.Get(), events, kEpollMaxEvents, NextTimeoutMs());
         if (n < 0) {
             if (errno == EINTR) {
                 continue;
@@ -866,21 +928,7 @@ void RuntimeImpl::Loop() noexcept
             return;
         }
         for (int i = 0; i < n && running_; ++i) {
-            uint64_t tag = events[i].data.u64;
-            if (tag == kWakeTag) {
-                RunCommands();
-            } else if (tag == kInotifyTag) {
-                HandleInotify();
-            } else {
-                int fd = static_cast<int>(static_cast<uint32_t>(tag));
-                uint32_t gen = static_cast<uint32_t>(tag >> 32);
-                auto it = handlers_.find(fd);
-                if (it == handlers_.end() || it->second.generation != gen) {
-                    continue;
-                }
-                auto handler = it->second.handler;
-                handler->OnEvent(events[i].events);
-            }
+            DispatchEvent(events[i]);
         }
         if (running_ && !timers_.empty()) {
             RunTimers();

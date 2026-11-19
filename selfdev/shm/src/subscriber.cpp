@@ -165,80 +165,127 @@ void SubscriberImpl::Shutdown() noexcept
     conns_.clear();
 }
 
+namespace {
+
+bool ValidWelcome(const WelcomeMsg& wm) noexcept
+{
+    return wm.queue_capacity != 0 && wm.queue_capacity <= kMaxSubscriberQueueCapacity &&
+           wm.delivery_slots == wm.queue_capacity + 1 && wm.return_slots >= 2 &&
+           wm.return_slots <= kMaxSubscriberQueueCapacity + kMaxChunksHeldPerSubscriber + 1 &&
+           wm.segment_size == ConnSegmentSize(wm.delivery_slots, wm.return_slots);
+}
+
+bool ValidSegmentAdd(const SegmentAddMsg& sm) noexcept
+{
+    return sm.segment_id < kMaxSegmentsPerPublisher && sm.chunk_count != 0 && sm.chunk_count <= kMaxChunksPerSegment &&
+           sm.chunk_stride >= kChunkHeaderSize && sm.chunk_stride % 64 == 0 &&
+           sm.chunk_stride <= (1ull << kMaxClassShift) + kChunkHeaderSize &&
+           sm.segment_size == sm.chunk_stride * sm.chunk_count;
+}
+
+} // namespace
+
 // ------------------------------------------------------- control thread
 
-void SubscriberImpl::ConnectTo(const std::string& path, uint32_t attempt) noexcept
+// Claims `path` for this connect; false when there is nothing to do.
+bool SubscriberImpl::ClaimPath(const std::string& path, uint32_t attempt) noexcept
 {
-    {
-        std::lock_guard<std::mutex> lock(mu_);
-        if (shutting_down_) {
-            if (attempt != 0) {
-                known_paths_.erase(path);
-            }
-            return;
+    std::lock_guard<std::mutex> lock(mu_);
+    if (shutting_down_) {
+        if (attempt != 0) {
+            known_paths_.erase(path);
         }
-        // A retry already owns its entry; a first attempt claims one so that
-        // rescans do not connect twice while a retry is pending.
-        if (attempt == 0) {
-            if (known_paths_.count(path) != 0) {
-                return;
-            }
-            try {
-                known_paths_.insert(path);
-            } catch (...) { // std::bad_alloc
-                rt_->ScheduleRescan();
-                return;
-            }
-        }
+        return false;
     }
-    auto giveUp = [this, &path] {
-        std::lock_guard<std::mutex> lock(mu_);
-        known_paths_.erase(path);
-    };
-    // Out of memory or descriptors here, not a problem of the publisher.
-    auto rescanLater = [this, &giveUp] {
-        giveUp();
+    // A retry already owns its entry; a first attempt claims one so that
+    // rescans do not connect twice while a retry is pending.
+    if (attempt != 0) {
+        return true;
+    }
+    if (known_paths_.count(path) != 0) {
+        return false;
+    }
+    try {
+        known_paths_.insert(path);
+    } catch (...) { // std::bad_alloc
         rt_->ScheduleRescan();
-    };
+        return false;
+    }
+    return true;
+}
+
+void SubscriberImpl::GiveUpPath(const std::string& path) noexcept
+{
+    std::lock_guard<std::mutex> lock(mu_);
+    known_paths_.erase(path);
+}
+
+// Out of memory or descriptors here, not a problem of the publisher.
+void SubscriberImpl::RescanLater(const std::string& path) noexcept
+{
+    GiveUpPath(path);
+    rt_->ScheduleRescan();
+}
+
+// Connects to the publisher socket and checks its credentials; an invalid
+// descriptor means the failure was already handled.
+UniqueFd SubscriberImpl::OpenPublisherSocket(const std::string& path, uint32_t attempt) noexcept
+{
     struct sockaddr_un addr {};
     if (path.size() >= sizeof(addr.sun_path)) { // the runtime keeps names shorter
         Log("publisher socket path too long", url_);
-        return giveUp();
+        GiveUpPath(path);
+        return UniqueFd();
     }
     addr.sun_family = AF_UNIX;
     std::copy_n(path.c_str(), path.size() + 1, addr.sun_path);
     struct stat before {};
     if (::lstat(path.c_str(), &before) != 0) {
-        return giveUp();
+        GiveUpPath(path);
+        return UniqueFd();
     }
 
     UniqueFd sock(::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
     if (!sock.Valid()) {
-        return rescanLater();
+        RescanLater(path);
+        return UniqueFd();
     }
     if (::connect(sock.Get(), reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) != 0) {
-        if (errno == EAGAIN) {
-            // The publisher's listen backlog is full (it accepts on its control
-            // thread): try again later without blocking ours.
-            return RetryConnect(path, attempt);
-        }
-        if (errno == ECONNREFUSED) {
-            // Publisher died without unlinking. The file name carries a random
-            // nonce, so only remove it if it is still the same inode.
-            struct stat now {};
-            if (::lstat(path.c_str(), &now) == 0 && now.st_ino == before.st_ino && now.st_dev == before.st_dev) {
-                ::unlink(path.c_str());
-            }
-        } else {
-            Log("connect failed", url_);
-        }
-        return giveUp();
+        HandleConnectError(path, attempt, before);
+        return UniqueFd();
     }
     PeerCredentials peer;
     if (!GetPeerCredentials(sock.Get(), &peer) || !rt_->PeerAllowed(peer, sock.Get())) {
         Log("publisher credentials not allowed", url_);
-        return giveUp();
+        GiveUpPath(path);
+        return UniqueFd();
     }
+    return sock;
+}
+
+void SubscriberImpl::HandleConnectError(const std::string& path, uint32_t attempt, const struct stat& before) noexcept
+{
+    if (errno == EAGAIN) {
+        // The publisher's listen backlog is full (it accepts on its control
+        // thread): try again later without blocking ours.
+        return RetryConnect(path, attempt);
+    }
+    if (errno == ECONNREFUSED) {
+        // Publisher died without unlinking. The file name carries a random
+        // nonce, so only remove it if it is still the same inode.
+        struct stat now {};
+        if (::lstat(path.c_str(), &now) == 0 && now.st_ino == before.st_ino && now.st_dev == before.st_dev) {
+            ::unlink(path.c_str());
+        }
+    } else {
+        Log("connect failed", url_);
+    }
+    GiveUpPath(path);
+}
+
+// Sends the Hello with the notify descriptor; false when the failure was handled.
+bool SubscriberImpl::SendHello(const UniqueFd& sock, const std::string& path, uint32_t attempt) noexcept
+{
     HelloMsg hello{};
     hello.h = {kMsgMagic, MsgType::kHello};
     hello.abi = kAbiVersion;
@@ -248,12 +295,26 @@ void SubscriberImpl::ConnectTo(const std::string& path, uint32_t attempt) noexce
     hello.url_length = static_cast<uint32_t>(url_.size());
     std::copy_n(url_.data(), url_.size(), hello.url);
     int nfd = rt_->NotifyFd();
-    if (!SendMessage(sock.Get(), &hello, offsetof(HelloMsg, url) + url_.size(), &nfd, 1)) {
-        // Nothing is shared yet: start over rather than queue the Hello.
-        if (SendWouldBlock(errno)) {
-            return RetryConnect(path, attempt);
-        }
-        return giveUp();
+    if (SendMessage(sock.Get(), &hello, offsetof(HelloMsg, url) + url_.size(), &nfd, 1)) {
+        return true;
+    }
+    // Nothing is shared yet: start over rather than queue the Hello.
+    if (SendWouldBlock(errno)) {
+        RetryConnect(path, attempt);
+    } else {
+        GiveUpPath(path);
+    }
+    return false;
+}
+
+void SubscriberImpl::ConnectTo(const std::string& path, uint32_t attempt) noexcept
+{
+    if (!ClaimPath(path, attempt)) {
+        return;
+    }
+    UniqueFd sock = OpenPublisherSocket(path, attempt);
+    if (!sock.Valid() || !SendHello(sock, path, attempt)) {
+        return;
     }
 
     std::shared_ptr<SubConn> conn;
@@ -261,7 +322,7 @@ void SubscriberImpl::ConnectTo(const std::string& path, uint32_t attempt) noexce
         conn = std::make_shared<SubConn>();
         conn->path = path;
     } catch (...) { // std::bad_alloc
-        return rescanLater();
+        return RescanLater(path);
     }
     conn->sub = weak_from_this();
     conn->sock = std::move(sock);
@@ -360,105 +421,12 @@ void SubscriberImpl::HandleMessage(const std::shared_ptr<SubConn>& conn, const u
         ++stats_.unknown_messages;
         return;
     }
-
     if (mh.type == MsgType::kWelcome) {
-        WelcomeMsg wm{};
-        if (len < sizeof(wm) || fds.size() != 1) {
-            return HandleHangup(conn);
-        }
-        std::copy_n(data, sizeof(wm), reinterpret_cast<uint8_t*>(&wm));
-        if (wm.abi != kAbiVersion) {
-            Log("publisher ABI mismatch", url_);
-            return HandleHangup(conn);
-        }
-        if (wm.queue_capacity == 0 || wm.queue_capacity > kMaxSubscriberQueueCapacity ||
-            wm.delivery_slots != wm.queue_capacity + 1 || wm.return_slots < 2 ||
-            wm.return_slots > kMaxSubscriberQueueCapacity + kMaxChunksHeldPerSubscriber + 1 ||
-            wm.segment_size != ConnSegmentSize(wm.delivery_slots, wm.return_slots)) {
-            return HandleHangup(conn);
-        }
-        auto m = MapSegment(fds[0].Get(), wm.segment_size, true);
-        if (!m) {
-            return HandleHangup(conn);
-        }
-        auto* h = reinterpret_cast<ConnHeader*>(m->Data());
-        if (h->magic != kConnMagic) {
-            return HandleHangup(conn);
-        }
-        {
-            std::lock_guard<std::mutex> lock(mu_);
-            if (conn->state != SubConn::State::kAwaitWelcome) {
-                return;
-            }
-            if (shutting_down_) {
-                // Too late to join, and nothing is held: tell the publisher this
-                // hang-up is an orderly one. No ConnAck, so it delivers nothing.
-                h->closed.store(1, std::memory_order_release);
-                return;
-            }
-            conn->conn_map = std::move(m.value());
-            conn->hdr = h;
-            conn->capacity = wm.queue_capacity;
-            conn->delivery_slots = wm.delivery_slots;
-            conn->return_slots = wm.return_slots;
-            conn->return_write = h->return_write.load(std::memory_order_relaxed);
-            h->notify_slot.store(notify_slot_.load(std::memory_order_relaxed), std::memory_order_seq_cst);
-            conn->state = SubConn::State::kActive;
-        }
-        MsgHeader ack{kMsgMagic, MsgType::kConnAck};
-        Send(conn, &ack, sizeof(ack));
-        return;
+        return HandleWelcome(conn, data, len, fds);
     }
-
     if (mh.type == MsgType::kSegmentAdd) {
-        SegmentAddMsg sm{};
-        if (len < sizeof(sm) || fds.size() != 1) {
-            return HandleHangup(conn);
-        }
-        std::copy_n(data, sizeof(sm), reinterpret_cast<uint8_t*>(&sm));
-        if (sm.segment_id >= kMaxSegmentsPerPublisher || sm.chunk_count == 0 || sm.chunk_count > kMaxChunksPerSegment ||
-            sm.chunk_stride < kChunkHeaderSize || sm.chunk_stride % 64 != 0 ||
-            sm.chunk_stride > (1ull << kMaxClassShift) + kChunkHeaderSize ||
-            sm.segment_size != sm.chunk_stride * sm.chunk_count) {
-            return HandleHangup(conn);
-        }
-        // Data segments are mapped read-only; with F_SEAL_FUTURE_WRITE the
-        // kernel would refuse a writable mapping anyway.
-        auto m = MapSegment(fds[0].Get(), sm.segment_size, false);
-        if (!m) {
-            return HandleHangup(conn);
-        }
-        bool duplicate = false;
-        bool nomem = false;
-        {
-            std::lock_guard<std::mutex> lock(mu_);
-            // Re-sending a segment id would unmap chunks the user may hold.
-            duplicate = conn->segments.count(sm.segment_id) != 0;
-            if (duplicate) {
-                MarkCorruptLocked(*conn);
-            } else {
-                SubSegment seg;
-                seg.map = std::move(m.value());
-                seg.stride = sm.chunk_stride;
-                seg.count = sm.chunk_count;
-                try {
-                    conn->segments.emplace(sm.segment_id, std::move(seg));
-                } catch (...) { // std::bad_alloc: cannot follow this publisher
-                    nomem = true;
-                }
-            }
-        }
-        if (nomem) {
-            Log("out of memory: dropping publisher", url_);
-        }
-        if (duplicate || nomem) {
-            return HandleHangup(conn);
-        }
-        SegmentAckMsg ack{{kMsgMagic, MsgType::kSegmentAck}, sm.segment_id};
-        Send(conn, &ack, sizeof(ack));
-        return;
+        return HandleSegmentAdd(conn, data, len, fds);
     }
-
     if (mh.type == MsgType::kReject) {
         RejectMsg rm{};
         std::copy_n(data, std::min(len, sizeof(rm)), reinterpret_cast<uint8_t*>(&rm));
@@ -467,6 +435,100 @@ void SubscriberImpl::HandleMessage(const std::shared_ptr<SubConn>& conn, const u
         detail::Log("subscriber", "rejected by publisher", url_, reason);
     }
     HandleHangup(conn);
+}
+
+void SubscriberImpl::HandleWelcome(const std::shared_ptr<SubConn>& conn, const uint8_t* data, size_t len,
+                                   std::vector<UniqueFd>& fds) noexcept
+{
+    WelcomeMsg wm{};
+    if (len < sizeof(wm) || fds.size() != 1) {
+        return HandleHangup(conn);
+    }
+    std::copy_n(data, sizeof(wm), reinterpret_cast<uint8_t*>(&wm));
+    if (wm.abi != kAbiVersion) {
+        Log("publisher ABI mismatch", url_);
+        return HandleHangup(conn);
+    }
+    if (!ValidWelcome(wm)) {
+        return HandleHangup(conn);
+    }
+    auto m = MapSegment(fds[0].Get(), wm.segment_size, true);
+    if (!m) {
+        return HandleHangup(conn);
+    }
+    auto* h = reinterpret_cast<ConnHeader*>(m->Data());
+    if (h->magic != kConnMagic) {
+        return HandleHangup(conn);
+    }
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (conn->state != SubConn::State::kAwaitWelcome) {
+            return;
+        }
+        if (shutting_down_) {
+            // Too late to join, and nothing is held: tell the publisher this
+            // hang-up is an orderly one. No ConnAck, so it delivers nothing.
+            h->closed.store(1, std::memory_order_release);
+            return;
+        }
+        conn->conn_map = std::move(m.value());
+        conn->hdr = h;
+        conn->capacity = wm.queue_capacity;
+        conn->delivery_slots = wm.delivery_slots;
+        conn->return_slots = wm.return_slots;
+        conn->return_write = h->return_write.load(std::memory_order_relaxed);
+        h->notify_slot.store(notify_slot_.load(std::memory_order_relaxed), std::memory_order_seq_cst);
+        conn->state = SubConn::State::kActive;
+    }
+    MsgHeader ack{kMsgMagic, MsgType::kConnAck};
+    Send(conn, &ack, sizeof(ack));
+}
+
+void SubscriberImpl::HandleSegmentAdd(const std::shared_ptr<SubConn>& conn, const uint8_t* data, size_t len,
+                                      std::vector<UniqueFd>& fds) noexcept
+{
+    SegmentAddMsg sm{};
+    if (len < sizeof(sm) || fds.size() != 1) {
+        return HandleHangup(conn);
+    }
+    std::copy_n(data, sizeof(sm), reinterpret_cast<uint8_t*>(&sm));
+    if (!ValidSegmentAdd(sm)) {
+        return HandleHangup(conn);
+    }
+    // Data segments are mapped read-only; with F_SEAL_FUTURE_WRITE the
+    // kernel would refuse a writable mapping anyway.
+    auto m = MapSegment(fds[0].Get(), sm.segment_size, false);
+    if (!m) {
+        return HandleHangup(conn);
+    }
+    bool duplicate = false;
+    bool nomem = false;
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        // Re-sending a segment id would unmap chunks the user may hold.
+        duplicate = conn->segments.count(sm.segment_id) != 0;
+        if (duplicate) {
+            MarkCorruptLocked(*conn);
+        } else {
+            SubSegment seg;
+            seg.map = std::move(m.value());
+            seg.stride = sm.chunk_stride;
+            seg.count = sm.chunk_count;
+            try {
+                conn->segments.emplace(sm.segment_id, std::move(seg));
+            } catch (...) { // std::bad_alloc: cannot follow this publisher
+                nomem = true;
+            }
+        }
+    }
+    if (nomem) {
+        Log("out of memory: dropping publisher", url_);
+    }
+    if (duplicate || nomem) {
+        return HandleHangup(conn);
+    }
+    SegmentAckMsg ack{{kMsgMagic, MsgType::kSegmentAck}, sm.segment_id};
+    Send(conn, &ack, sizeof(ack));
 }
 
 void SubscriberImpl::HandleHangup(const std::shared_ptr<SubConn>& conn) noexcept
@@ -654,71 +716,94 @@ Result<const void*> SubscriberImpl::Take() noexcept
     for (size_t k = 0; k < n; ++k) {
         size_t ci = (round_robin_ + k) % n;
         SubConn& c = *conns_[ci];
-        const bool active = c.state == SubConn::State::kActive;
-        if (!active && !c.draining) {
+        if (c.state != SubConn::State::kActive && !c.draining) {
             continue;
         }
-        ConnHeader* h = c.hdr;
-        auto* slots = DeliverySlots(h);
-        // Bounded: the ring indices are publisher-writable.
-        for (uint32_t spin = 0; spin < 4 * c.capacity + 4; ++spin) {
-            uint64_t r = h->delivery_read.load(std::memory_order_acquire);
-            uint64_t w = h->delivery_write.load(std::memory_order_acquire);
-            if (r >= w) {
-                c.draining = false; // an orphan's ring never refills
-                break;
-            }
-            if (w - r > c.capacity) {
-                // r was loaded before w, and an evicting publisher may have advanced
-                // both in between. Only a read index loaded after w is bounded by it.
-                uint64_t r2 = h->delivery_read.load(std::memory_order_acquire);
-                if (r2 >= w || w - r2 <= c.capacity) {
-                    continue;
-                }
-                MarkCorruptLocked(c);
-                break;
-            }
-            uint64_t v = slots[r % c.delivery_slots].load(std::memory_order_acquire);
-            // The CAS decides ownership against a concurrent eviction.
-            if (!h->delivery_read.compare_exchange_strong(r, r + 1, std::memory_order_acq_rel)) {
-                continue;
-            }
-            if (active && options_.queue_full == QueueFullPolicy::kBlockProducer) {
-                SignalSpace(c);
-            }
-            auto seg = c.segments.find(HandleSegment(v));
-            uint32_t idx = HandleIndex(v);
-            if (seg == c.segments.end() || idx >= seg->second.count) {
-                PushReturnLocked(c, v); // the publisher counts it as a bad return
-                continue;
-            }
-            const uint8_t* base = seg->second.map.Data() + idx * seg->second.stride;
-            auto* ch = reinterpret_cast<const ChunkHeader*>(base);
-            // Read once: the header is in publisher-writable memory.
-            uint32_t offset = __atomic_load_n(&ch->payload_offset, __ATOMIC_RELAXED);
-            uint32_t size = __atomic_load_n(&ch->payload_size, __ATOMIC_RELAXED);
-            if (offset < kChunkHeaderSize || static_cast<uint64_t>(offset) + size > seg->second.stride) {
-                PushReturnLocked(c, v);
-                continue;
-            }
-            const void* payload = base + offset;
-            if (held_.count(payload) != 0) { // delivered twice while held
-                PushReturnLocked(c, v);
-                continue;
-            }
-            try {
-                held_.emplace(payload, Held{conns_[ci], v, size});
-            } catch (...) { // std::bad_alloc: hand the chunk back
-                PushReturnLocked(c, v);
-                return Error::kNoMemory;
-            }
-            ++c.held;
-            ++stats_.takes;
-            round_robin_ = (ci + 1) % n;
-            return payload;
+        auto taken = TakeFromLocked(ci, n);
+        if (taken || taken.error() != Error::kNoData) {
+            return taken;
         }
     }
     return Error::kNoData;
+}
+
+// Takes the next sample of connection `ci`; kNoData moves on to the next one.
+Result<const void*> SubscriberImpl::TakeFromLocked(size_t ci, size_t n) noexcept
+{
+    SubConn& c = *conns_[ci];
+    const bool active = c.state == SubConn::State::kActive;
+    ConnHeader* h = c.hdr;
+    auto* slots = DeliverySlots(h);
+    // Bounded: the ring indices are publisher-writable.
+    for (uint32_t spin = 0; spin < 4 * c.capacity + 4; ++spin) {
+        uint64_t r = h->delivery_read.load(std::memory_order_acquire);
+        uint64_t w = h->delivery_write.load(std::memory_order_acquire);
+        if (r >= w) {
+            c.draining = false; // an orphan's ring never refills
+            break;
+        }
+        if (w - r > c.capacity) {
+            // r was loaded before w, and an evicting publisher may have advanced
+            // both in between. Only a read index loaded after w is bounded by it.
+            uint64_t r2 = h->delivery_read.load(std::memory_order_acquire);
+            if (r2 >= w || w - r2 <= c.capacity) {
+                continue;
+            }
+            MarkCorruptLocked(c);
+            break;
+        }
+        uint64_t v = slots[r % c.delivery_slots].load(std::memory_order_acquire);
+        // The CAS decides ownership against a concurrent eviction.
+        if (!h->delivery_read.compare_exchange_strong(r, r + 1, std::memory_order_acq_rel)) {
+            continue;
+        }
+        if (active && options_.queue_full == QueueFullPolicy::kBlockProducer) {
+            SignalSpace(c);
+        }
+        uint32_t size = 0;
+        const void* payload = CheckedPayloadLocked(c, v, &size);
+        if (payload == nullptr) {
+            continue;
+        }
+        try {
+            held_.emplace(payload, Held{conns_[ci], v, size});
+        } catch (...) { // std::bad_alloc: hand the chunk back
+            PushReturnLocked(c, v);
+            return Error::kNoMemory;
+        }
+        ++c.held;
+        ++stats_.takes;
+        round_robin_ = (ci + 1) % n;
+        return payload;
+    }
+    return Error::kNoData;
+}
+
+// The payload of a delivered handle, or nullptr (handle returned) when the
+// handle or the publisher-writable header is out of range or already held.
+const void* SubscriberImpl::CheckedPayloadLocked(SubConn& c, uint64_t v, uint32_t* size) noexcept
+{
+    auto seg = c.segments.find(HandleSegment(v));
+    uint32_t idx = HandleIndex(v);
+    if (seg == c.segments.end() || idx >= seg->second.count) {
+        PushReturnLocked(c, v); // the publisher counts it as a bad return
+        return nullptr;
+    }
+    const uint8_t* base = seg->second.map.Data() + idx * seg->second.stride;
+    auto* ch = reinterpret_cast<const ChunkHeader*>(base);
+    // Read once: the header is in publisher-writable memory.
+    uint32_t offset = __atomic_load_n(&ch->payload_offset, __ATOMIC_RELAXED);
+    *size = __atomic_load_n(&ch->payload_size, __ATOMIC_RELAXED);
+    if (offset < kChunkHeaderSize || static_cast<uint64_t>(offset) + *size > seg->second.stride) {
+        PushReturnLocked(c, v);
+        return nullptr;
+    }
+    const void* payload = base + offset;
+    if (held_.count(payload) != 0) { // delivered twice while held
+        PushReturnLocked(c, v);
+        return nullptr;
+    }
+    return payload;
 }
 
 void SubscriberImpl::PushReturnLocked(SubConn& conn, uint64_t handle) noexcept

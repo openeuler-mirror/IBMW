@@ -316,6 +316,27 @@ size_t FillSocket(int sock)
     }
 }
 
+// The queue is bounded for a peer that never reads, and a broken connection
+// is reported as such.
+void ExpectQueueBoundAndBrokenPeer(UniqueFd& s0, UniqueFd& s1)
+{
+    // Bound: a peer that never reads cannot grow the queue without limit.
+    ASSERT_GT(FillSocket(s0.Get()), 0u);
+    SendQueue bounded;
+    size_t queued = 0;
+    for (uint64_t v = 0; v < SendQueue::kMaxMessages; ++v) {
+        queued += bounded.Send(s0.Get(), &v, sizeof(v), -1) == SendQueue::Status::kQueued ? 1 : 0;
+    }
+    EXPECT_EQ(queued, SendQueue::kMaxMessages);
+    uint64_t oneMore = 1;
+    EXPECT_EQ(bounded.Send(s0.Get(), &oneMore, sizeof(oneMore), -1), SendQueue::Status::kOverflow);
+
+    // A broken connection is reported as such.
+    s1.Reset();
+    SendQueue broken;
+    EXPECT_EQ(broken.Send(s0.Get(), &oneMore, sizeof(oneMore), -1), SendQueue::Status::kFailed);
+}
+
 // PL-12 (third review H1/M6) Messages a full socket cannot take are queued
 // and sent in order on Flush(); an owned fd is closed once its message has
 // gone; the queue is bounded.
@@ -365,21 +386,25 @@ TEST(ShmPlatformTest, SendQueueOrderOwnershipAndBound)
     char c;
     EXPECT_EQ(::read(pipeR.Get(), &c, 1), 0);
 
-    // Bound: a peer that never reads cannot grow the queue without limit.
-    ASSERT_GT(FillSocket(s0.Get()), 0u);
-    SendQueue bounded;
-    size_t queued = 0;
-    for (uint64_t v = 0; v < SendQueue::kMaxMessages; ++v) {
-        queued += bounded.Send(s0.Get(), &v, sizeof(v), -1) == SendQueue::Status::kQueued ? 1 : 0;
-    }
-    EXPECT_EQ(queued, SendQueue::kMaxMessages);
-    uint64_t oneMore = 1;
-    EXPECT_EQ(bounded.Send(s0.Get(), &oneMore, sizeof(oneMore), -1), SendQueue::Status::kOverflow);
+    ExpectQueueBoundAndBrokenPeer(s0, s1);
+}
 
-    // A broken connection is reported as such.
-    s1.Reset();
-    SendQueue broken;
-    EXPECT_EQ(broken.Send(s0.Get(), &oneMore, sizeof(oneMore), -1), SendQueue::Status::kFailed);
+// EPERM never means gone, and a missing pidfd reports ENOSYS.
+void ExpectEpermAndMissingPidfd()
+{
+    EXPECT_NE(PidGone(1), 1); // init: alive, whatever we may send it
+    errno = 0;
+    if (::kill(1, 0) != 0 && errno == EPERM) {
+        EXPECT_EQ(PidGone(1), -1);
+    }
+    fault::kill_eperm.store(true);
+    EXPECT_EQ(PidGone(::getpid()), -1);
+    fault::kill_eperm.store(false);
+
+    fault::no_pidfd.store(true);
+    EXPECT_EQ(PidfdOpen(::getpid()), -1);
+    EXPECT_EQ(errno, ENOSYS);
+    fault::no_pidfd.store(false);
 }
 
 // PL-13 (third review H1, fourth review L-8) Peer death detection. A zombie
@@ -429,20 +454,7 @@ TEST(ShmPlatformTest, PeerDeathDetection)
     ASSERT_EQ(::waitpid(child, nullptr, 0), child);
     reap.pid = -1;
     EXPECT_EQ(PidGone(child), 1);
-
-    EXPECT_NE(PidGone(1), 1); // init: alive, whatever we may send it
-    errno = 0;
-    if (::kill(1, 0) != 0 && errno == EPERM) {
-        EXPECT_EQ(PidGone(1), -1);
-    }
-    fault::kill_eperm.store(true);
-    EXPECT_EQ(PidGone(::getpid()), -1);
-    fault::kill_eperm.store(false);
-
-    fault::no_pidfd.store(true);
-    EXPECT_EQ(PidfdOpen(::getpid()), -1);
-    EXPECT_EQ(errno, ENOSYS);
-    fault::no_pidfd.store(false);
+    ExpectEpermAndMissingPidfd();
 }
 
 } // namespace

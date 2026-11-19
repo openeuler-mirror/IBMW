@@ -220,6 +220,23 @@ int RunPubHold(const std::string& url)
     Park();
 }
 
+// Shuts down every SOCK_SEQPACKET socket of this process.
+void ShutdownSeqpacketSockets()
+{
+    if (DIR* d = ::opendir("/proc/self/fd")) {
+        while (auto* de = ::readdir(d)) {
+            int fd = std::atoi(de->d_name);
+            int type = 0;
+            socklen_t len = sizeof(type);
+            if (de->d_name[0] != '.' && ::getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &len) == 0 &&
+                type == SOCK_SEQPACKET) {
+                ::shutdown(fd, SHUT_RDWR);
+            }
+        }
+        ::closedir(d);
+    }
+}
+
 // Simulates control-socket trouble under a live subscriber: every
 // SOCK_SEQPACKET socket of this process (only the shm connections) is shut
 // down, the held chunks stay mapped.
@@ -252,18 +269,7 @@ int RunSubHoldDrop(const std::string& url, uint32_t n, bool release)
             10000)) {
         return 3;
     }
-    if (DIR* d = ::opendir("/proc/self/fd")) {
-        while (auto* de = ::readdir(d)) {
-            int fd = std::atoi(de->d_name);
-            int type = 0;
-            socklen_t len = sizeof(type);
-            if (de->d_name[0] != '.' && ::getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &len) == 0 &&
-                type == SOCK_SEQPACKET) {
-                ::shutdown(fd, SHUT_RDWR);
-            }
-        }
-        ::closedir(d);
-    }
+    ShutdownSeqpacketSockets();
     if (!Wait([&sub] { return sub.Stats().connections == 0; }, 10000)) {
         return 3;
     }
@@ -277,6 +283,30 @@ int RunSubHoldDrop(const std::string& url, uint32_t n, bool release)
         Say("released");
     }
     Park();
+}
+
+// "<octal mode> <gid>" of the last socket in the service directory, or "none".
+std::string SocketModeAndGroup()
+{
+    std::string sock = "none";
+    const std::string dir = Runtime::ServiceDirectory();
+    DIR* d = ::opendir(dir.c_str());
+    if (d == nullptr) {
+        return sock;
+    }
+    while (auto* de = ::readdir(d)) {
+        const std::string name = de->d_name;
+        struct stat st {};
+        if (name.size() > 5 && name.compare(name.size() - 5, 5, ".sock") == 0 &&
+            ::stat((dir + "/" + name).c_str(), &st) == 0) {
+            std::ostringstream line;
+            line << std::oct << static_cast<unsigned>(st.st_mode & 07777) << ' ' << std::dec
+                 << static_cast<unsigned>(st.st_gid);
+            sock = line.str();
+        }
+    }
+    ::closedir(d);
+    return sock;
 }
 
 int RunProbe(const std::string& url, const std::string& domain, const std::string& root)
@@ -299,25 +329,7 @@ int RunProbe(const std::string& url, const std::string& domain, const std::strin
     Say(std::string("pub ") + ErrorName(pub.InitError()));
     Subscriber sub(url);
     Say(std::string("sub ") + ErrorName(sub.InitError()));
-    std::string sock = "none";
-    if (pub.Valid()) {
-        const std::string dir = Runtime::ServiceDirectory();
-        if (DIR* d = ::opendir(dir.c_str())) {
-            while (auto* de = ::readdir(d)) {
-                const std::string name = de->d_name;
-                struct stat st {};
-                if (name.size() > 5 && name.compare(name.size() - 5, 5, ".sock") == 0 &&
-                    ::stat((dir + "/" + name).c_str(), &st) == 0) {
-                    std::ostringstream line;
-                    line << std::oct << static_cast<unsigned>(st.st_mode & 07777) << ' ' << std::dec
-                         << static_cast<unsigned>(st.st_gid);
-                    sock = line.str();
-                }
-            }
-            ::closedir(d);
-        }
-    }
-    Say("sock " + sock);
+    Say("sock " + (pub.Valid() ? SocketModeAndGroup() : std::string("none")));
     return 0;
 }
 

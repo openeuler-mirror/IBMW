@@ -36,6 +36,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <future>
 #include <memory>
 #include <new>
@@ -463,6 +464,22 @@ TEST(ShmRegressionTest, MapSegmentRequiresShrinkSeal)
     EXPECT_TRUE(MapSegment(sealed->fd.Get(), 4096, true).ok());
 }
 
+// Socket path the publisher of `url` listens on, empty if none is found.
+std::string ServiceSocketPath(const std::string& url)
+{
+    std::string path;
+    std::string prefix = HashPrefix(url) + ".";
+    DIR* d = ::opendir(Runtime::ServiceDirectory().c_str());
+    while (auto* de = ::readdir(d)) {
+        std::string n = de->d_name;
+        if (n.rfind(prefix, 0) == 0) {
+            path = Runtime::ServiceDirectory() + "/" + n;
+        }
+    }
+    ::closedir(d);
+    return path;
+}
+
 // RG-03b (#3) A subscriber passing an unsealed notify segment is rejected,
 // so it can no longer SIGBUS the publisher by truncating it.
 TEST(ShmRegressionTest, PublisherRejectsUnsealedNotifySegment)
@@ -471,18 +488,7 @@ TEST(ShmRegressionTest, PublisherRejectsUnsealedNotifySegment)
     PublisherOptions po;
     po.pools = {{64, 8}};
     Publisher pub(url, po);
-    std::string path;
-    {
-        std::string prefix = HashPrefix(url) + ".";
-        DIR* d = ::opendir(Runtime::ServiceDirectory().c_str());
-        while (auto* de = ::readdir(d)) {
-            std::string n = de->d_name;
-            if (n.rfind(prefix, 0) == 0) {
-                path = Runtime::ServiceDirectory() + "/" + n;
-            }
-        }
-        ::closedir(d);
-    }
+    std::string path = ServiceSocketPath(url);
     ASSERT_FALSE(path.empty());
     UniqueFd s(::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0));
     struct sockaddr_un addr {};
@@ -1680,6 +1686,52 @@ TEST(ShmRegressionTest, GroupModeSetsDirectoryAndSocketAccess)
     EXPECT_EQ(st.st_gid, gid);
 }
 
+// The group-mode directory made by uid 4201 and the publisher socket in it.
+void ExpectGroupDirectory(const std::string& dir, gid_t group)
+{
+    struct stat st {};
+    ASSERT_EQ(::stat(dir.c_str(), &st), 0);
+    EXPECT_EQ(st.st_mode & 07777, 02770u);
+    EXPECT_EQ(st.st_uid, 4201u);
+    EXPECT_EQ(st.st_gid, group);
+    std::string sock;
+    if (DIR* d = ::opendir(dir.c_str())) {
+        while (auto* de = ::readdir(d)) {
+            if (de->d_name[0] != '.') {
+                sock = dir + "/" + de->d_name;
+            }
+        }
+        ::closedir(d);
+    }
+    ASSERT_FALSE(sock.empty());
+    ASSERT_EQ(::stat(sock.c_str(), &st), 0);
+    EXPECT_EQ(st.st_mode & 0777, 0660u);
+    EXPECT_EQ(st.st_gid, group);
+}
+
+// Directories prepared by someone else: open to others, or the group
+// cannot write, or another group.
+void ExpectForeignDirectoriesRefused(const std::string& root, gid_t group,
+                                     const std::function<std::vector<std::string>(const std::string&)>& env,
+                                     const std::vector<std::string>& asSub)
+{
+    struct Foreign {
+        const char* domain;
+        gid_t gid;
+        mode_t mode;
+    };
+    const std::string groupName = std::to_string(group);
+    for (const Foreign& f : {Foreign{"open", group, 0777}, Foreign{"ro", group, 0750}, Foreign{"other", 4303, 0770}}) {
+        const std::string d = root + "/ibmw_shm.g" + groupName + "." + f.domain;
+        ASSERT_EQ(::mkdir(d.c_str(), 0700), 0);
+        ASSERT_EQ(::chown(d.c_str(), 4201, f.gid), 0);
+        ASSERT_EQ(::chmod(d.c_str(), f.mode), 0);
+        auto r = Probe({UniqueUrl("rg39")}, env(f.domain), asSub);
+        EXPECT_EQ(r.pub, "permission") << f.domain;
+        EXPECT_EQ(r.sub, "permission") << f.domain;
+    }
+}
+
 // RG-39 (fourth review, M-d) Group mode between real users: publisher and
 // subscriber of different uids meet, the subscriber being in the group only
 // as a supplementary group where SO_PEERGROUPS can tell. Everyone else is
@@ -1726,25 +1778,7 @@ TEST(ShmRegressionTest, CrossUidGroupMode)
     } reap{pub};
     ASSERT_EQ(test::ReadLine(pub), "ready");
 
-    const std::string dir = root + "/ibmw_shm.g" + group + ".dom";
-    struct stat st {};
-    ASSERT_EQ(::stat(dir.c_str(), &st), 0);
-    EXPECT_EQ(st.st_mode & 07777, 02770u);
-    EXPECT_EQ(st.st_uid, 4201u);
-    EXPECT_EQ(st.st_gid, kGroup);
-    std::string sock;
-    if (DIR* d = ::opendir(dir.c_str())) {
-        while (auto* de = ::readdir(d)) {
-            if (de->d_name[0] != '.') {
-                sock = dir + "/" + de->d_name;
-            }
-        }
-        ::closedir(d);
-    }
-    ASSERT_FALSE(sock.empty());
-    ASSERT_EQ(::stat(sock.c_str(), &st), 0);
-    EXPECT_EQ(st.st_mode & 0777, 0660u);
-    EXPECT_EQ(st.st_gid, kGroup);
+    ASSERT_NO_FATAL_FAILURE(ExpectGroupDirectory(root + "/ibmw_shm.g" + group + ".dom", kGroup));
 
     // Not in the group: the runtime refuses the directory.
     auto r = Probe({UniqueUrl("rg39")}, env("dom"), asOther);
@@ -1757,23 +1791,7 @@ TEST(ShmRegressionTest, CrossUidGroupMode)
     EXPECT_EQ(test::ReadLine(sub), "done 10");
     EXPECT_EQ(test::WaitPeer(sub), 0);
 
-    // Directories prepared by someone else: open to others, or the group
-    // cannot write, or another group.
-    struct Foreign {
-        const char* domain;
-        gid_t gid;
-        mode_t mode;
-    };
-    for (const Foreign& f :
-         {Foreign{"open", kGroup, 0777}, Foreign{"ro", kGroup, 0750}, Foreign{"other", 4303, 0770}}) {
-        const std::string d = root + "/ibmw_shm.g" + group + "." + f.domain;
-        ASSERT_EQ(::mkdir(d.c_str(), 0700), 0);
-        ASSERT_EQ(::chown(d.c_str(), 4201, f.gid), 0);
-        ASSERT_EQ(::chmod(d.c_str(), f.mode), 0);
-        r = Probe({UniqueUrl("rg39")}, env(f.domain), asSub);
-        EXPECT_EQ(r.pub, "permission") << f.domain;
-        EXPECT_EQ(r.sub, "permission") << f.domain;
-    }
+    ExpectForeignDirectoriesRefused(root, kGroup, env, asSub);
 }
 
 // RG-40 (fourth review, M-a, L-1) Shutdown is noexcept: nothing on the way may

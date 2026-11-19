@@ -161,6 +161,76 @@ struct Waiter {
     std::atomic<uint32_t> ready{0};
 };
 
+struct PingPong {
+    Publisher& ping;
+    Subscriber& pong;
+    Waiter& w;
+    bool listener;
+};
+
+// Waits up to a second for the echo of `m`; true if it came back.
+bool AwaitEcho(const PingPong& e, const Msg* m)
+{
+    bool got = false;
+    auto until = Clock::now() + std::chrono::seconds(1);
+    while (!got && Clock::now() < until) {
+        if (e.listener && !e.pong.HasData()) {
+            e.w.ready.wait(0);
+        }
+        if (e.listener) {
+            e.w.ready.store(0);
+        }
+        while (auto t = e.pong.Take()) {
+            got = got || static_cast<const Msg*>(*t)->seq == m->seq;
+            e.pong.Release(*t);
+        }
+    }
+    return got;
+}
+
+// Runs 100 warm-up and `n` measured round trips of `size` bytes, appending the
+// one-way latencies (us) to `lat`; returns how many were lost.
+int MeasureRoundTrips(const PingPong& e, uint32_t size, int n, std::vector<double>& lat)
+{
+    int lost = 0;
+    for (int i = -100; i < n; ++i) { // 100 warm-up rounds
+        auto loan = e.ping.Loan(size);
+        if (!loan) {
+            ++lost;
+            continue;
+        }
+        auto* m = static_cast<Msg*>(*loan);
+        m->seq = static_cast<uint64_t>(i + 1000);
+        m->size = size;
+        m->stop = 0;
+        e.w.ready.store(0);
+        uint64_t t0 = NowNs();
+        e.ping.Publish(*loan);
+        bool got = AwaitEcho(e, m);
+        uint64_t t1 = NowNs();
+        if (!got) {
+            ++lost;
+            continue;
+        }
+        if (i >= 0) {
+            lat.push_back(static_cast<double>(t1 - t0) / 2000.0);
+        }
+    }
+    return lost;
+}
+
+// What one copy of the payload costs (a copying transport pays >= 2).
+double CopyCostUs(uint32_t size)
+{
+    std::vector<uint8_t> a(size, 1);
+    std::vector<uint8_t> b(size);
+    uint64_t c0 = NowNs();
+    for (int k = 0; k < 50; ++k) {
+        std::copy_n(a.data(), size, b.data());
+    }
+    return static_cast<double>(NowNs() - c0) / 50.0 / 1000.0;
+}
+
 void RunLatency(const char* self, bool listener, const std::vector<uint32_t>& sizes, int iterations)
 {
     std::string base = std::to_string(::getpid());
@@ -192,51 +262,8 @@ void RunLatency(const char* self, bool listener, const std::vector<uint32_t>& si
         int n = size >= (1u << 20) ? std::max(200, iterations / 20) : iterations;
         std::vector<double> lat;
         lat.reserve(static_cast<size_t>(n));
-        int lost = 0;
-        for (int i = -100; i < n; ++i) { // 100 warm-up rounds
-            auto loan = ping.Loan(size);
-            if (!loan) {
-                ++lost;
-                continue;
-            }
-            auto* m = static_cast<Msg*>(*loan);
-            m->seq = static_cast<uint64_t>(i + 1000);
-            m->size = size;
-            m->stop = 0;
-            w.ready.store(0);
-            uint64_t t0 = NowNs();
-            ping.Publish(*loan);
-            bool got = false;
-            auto until = Clock::now() + std::chrono::seconds(1);
-            while (!got && Clock::now() < until) {
-                if (listener && !pong.HasData()) {
-                    w.ready.wait(0);
-                }
-                if (listener) {
-                    w.ready.store(0);
-                }
-                while (auto t = pong.Take()) {
-                    got = got || static_cast<const Msg*>(*t)->seq == m->seq;
-                    pong.Release(*t);
-                }
-            }
-            uint64_t t1 = NowNs();
-            if (!got) {
-                ++lost;
-                continue;
-            }
-            if (i >= 0) {
-                lat.push_back(static_cast<double>(t1 - t0) / 2000.0);
-            }
-        }
-        // What one copy of the payload costs (a copying transport pays >= 2).
-        std::vector<uint8_t> a(size, 1);
-        std::vector<uint8_t> b(size);
-        uint64_t c0 = NowNs();
-        for (int k = 0; k < 50; ++k) {
-            std::copy_n(a.data(), size, b.data());
-        }
-        double copyUs = static_cast<double>(NowNs() - c0) / 50.0 / 1000.0;
+        int lost = MeasureRoundTrips(PingPong{ping, pong, w, listener}, size, n, lat);
+        double copyUs = CopyCostUs(size);
         auto s = Summarize(lat);
         std::printf("  %10u %8.2f %8.2f %8.2f %8.2f %8.2f %8.2f %6d\n", size, s.mean, s.p50, s.p99, s.p999, s.max,
                     copyUs, lost);

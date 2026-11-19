@@ -15,6 +15,8 @@
 
 #pragma once
 
+#include <sys/epoll.h>
+#include <sys/inotify.h>
 #include <sys/types.h>
 
 #include <atomic>
@@ -133,8 +135,13 @@ private:
     // returns kInvalidArg when the result is unusable.
     static Result<std::string> ResolveServiceDir(const RuntimeOptions& options, std::optional<gid_t>* group,
                                                  std::string* root = nullptr, std::string* domain = nullptr);
+    Error CreateNotifySegment();
+    bool OpenEventFds();
     void Loop() noexcept;
+    int NextTimeoutMs() const noexcept;
+    void DispatchEvent(const struct epoll_event& event) noexcept;
     void HandleInotify() noexcept;
+    void HandleInotifyEvent(const struct inotify_event& ev, bool* rescan, bool* rewatch) noexcept;
     // Re-creates the service directory and its watch after it was removed or
     // moved away, then rescans. Retries with backoff while that fails.
     void Rewatch() noexcept;

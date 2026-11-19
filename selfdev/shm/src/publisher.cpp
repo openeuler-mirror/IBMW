@@ -160,6 +160,32 @@ uint32_t PollDelayMs(uint32_t attempt) noexcept
     return std::min<uint32_t>(10u << std::min<uint32_t>(attempt, 7), 1000);
 }
 
+// Writes the header of a freshly loaned chunk; returns the payload offset.
+uint32_t InitChunkHeader(uint8_t* base, uint32_t seg, uint32_t idx, uint32_t generation, uint32_t payloadSize,
+                         uint32_t alignment) noexcept
+{
+    uint32_t offset = kChunkHeaderSize;
+    if (alignment > kChunkHeaderSize) {
+        auto addr = reinterpret_cast<uintptr_t>(base) + kChunkHeaderSize;
+        offset = static_cast<uint32_t>(((addr + alignment - 1) & ~(uintptr_t{alignment} - 1)) -
+                                       reinterpret_cast<uintptr_t>(base));
+    }
+    auto* h = reinterpret_cast<ChunkHeader*>(base);
+    h->magic = kChunkMagic;
+    h->abi = kAbiVersion;
+    h->reserved0 = 0;
+    h->segment_id = seg;
+    h->chunk_index = idx;
+    h->generation = generation;
+    h->payload_size = payloadSize;
+    h->payload_offset = offset;
+    h->payload_alignment = alignment;
+    h->sequence = 0;
+    h->publish_timestamp_ns = 0;
+    std::copy_n(reinterpret_cast<const uint8_t*>(&offset), sizeof(uint32_t), base + offset - sizeof(uint32_t));
+    return offset;
+}
+
 } // namespace
 
 // Control thread: the pidfd of a quarantined subscriber became readable.
@@ -213,35 +239,9 @@ Result<std::shared_ptr<PublisherImpl>> PublisherImpl::Create(std::string_view ur
         }
     }
 
-    const std::string name = RuntimeImpl::HashPrefix(self->hash_) + "." + std::to_string(::getpid()) + "." +
-                             HexDigits(static_cast<uint32_t>(RandomU64()), kHexDigitsU32) + ".sock";
-    self->socket_path_ = rt->ServiceDir() + "/" + name;
-    std::string tmpPath = rt->ServiceDir() + "/." + name + ".tmp";
-    struct sockaddr_un addr {};
-    if (tmpPath.size() >= sizeof(addr.sun_path)) {
-        return Error::kInvalidArg;
-    }
-    addr.sun_family = AF_UNIX;
-    std::copy_n(tmpPath.c_str(), tmpPath.size() + 1, addr.sun_path);
-
-    self->listen_ = UniqueFd(::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
-    if (!self->listen_.Valid()) {
-        return Error::kSystem;
-    }
-    ::unlink(tmpPath.c_str());
-    if (::bind(self->listen_.Get(), reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) != 0) {
-        return errno == EACCES ? Error::kPermission : Error::kSystem;
-    }
-    // Before the rename: a subscriber must never meet a socket it cannot
-    // connect to, and a socket left with the wrong group is not a warning.
-    if (!rt->SetSocketAccess(tmpPath.c_str())) {
-        Error e = errno == EPERM || errno == EACCES ? Error::kPermission : Error::kSystem;
-        ::unlink(tmpPath.c_str());
-        return e;
-    }
-    if (::listen(self->listen_.Get(), 128) != 0 || ::rename(tmpPath.c_str(), self->socket_path_.c_str()) != 0) {
-        ::unlink(tmpPath.c_str());
-        return Error::kSystem;
+    const Error listenError = self->OpenListenSocket();
+    if (listenError != Error::kOk) {
+        return listenError;
     }
     bool added = false;
     rt->Call([&added, &rt, &self] { added = rt->AddFd(self->listen_.Get(), EPOLLIN, self); });
@@ -250,6 +250,41 @@ Result<std::shared_ptr<PublisherImpl>> PublisherImpl::Create(std::string_view ur
         return Error::kSystem;
     }
     return self;
+}
+
+Error PublisherImpl::OpenListenSocket()
+{
+    const std::string name = RuntimeImpl::HashPrefix(hash_) + "." + std::to_string(::getpid()) + "." +
+                             HexDigits(static_cast<uint32_t>(RandomU64()), kHexDigitsU32) + ".sock";
+    socket_path_ = rt_->ServiceDir() + "/" + name;
+    std::string tmpPath = rt_->ServiceDir() + "/." + name + ".tmp";
+    struct sockaddr_un addr {};
+    if (tmpPath.size() >= sizeof(addr.sun_path)) {
+        return Error::kInvalidArg;
+    }
+    addr.sun_family = AF_UNIX;
+    std::copy_n(tmpPath.c_str(), tmpPath.size() + 1, addr.sun_path);
+
+    listen_ = UniqueFd(::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
+    if (!listen_.Valid()) {
+        return Error::kSystem;
+    }
+    ::unlink(tmpPath.c_str());
+    if (::bind(listen_.Get(), reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) != 0) {
+        return errno == EACCES ? Error::kPermission : Error::kSystem;
+    }
+    // Before the rename: a subscriber must never meet a socket it cannot
+    // connect to, and a socket left with the wrong group is not a warning.
+    if (!rt_->SetSocketAccess(tmpPath.c_str())) {
+        Error e = errno == EPERM || errno == EACCES ? Error::kPermission : Error::kSystem;
+        ::unlink(tmpPath.c_str());
+        return e;
+    }
+    if (::listen(listen_.Get(), 128) != 0 || ::rename(tmpPath.c_str(), socket_path_.c_str()) != 0) {
+        ::unlink(tmpPath.c_str());
+        return Error::kSystem;
+    }
+    return Error::kOk;
 }
 
 PublisherImpl::~PublisherImpl() = default;
@@ -301,14 +336,7 @@ Result<uint32_t> PublisherImpl::GrowLocked(uint32_t classShift, uint32_t exactCo
         return Error::kNoMemory;
     }
     uint64_t stride = (1ull << classShift) + kChunkHeaderSize;
-    // On demand the class roughly doubles; eager pools ask for an exact size.
-    uint32_t want = exactCount != 0 ? exactCount : std::max(InitialChunks(classShift), class_chunks_[classShift]);
-    uint64_t budget = options_.max_bytes > segment_bytes_ ? options_.max_bytes - segment_bytes_ : 0;
-    uint64_t fit = budget / stride;
-    if (exactCount != 0 && fit < exactCount) {
-        return Error::kNoMemory;
-    }
-    uint32_t count = static_cast<uint32_t>(std::min<uint64_t>({want, fit, kMaxChunksPerSegment}));
+    uint32_t count = GrowCountLocked(classShift, exactCount, stride);
     if (count == 0) {
         return Error::kNoMemory;
     }
@@ -317,23 +345,8 @@ Result<uint32_t> PublisherImpl::GrowLocked(uint32_t classShift, uint32_t exactCo
     if (!seg) {
         return seg.error();
     }
-    if (!seg->read_only_enforced) {
-        // Kernel without F_SEAL_FUTURE_WRITE: subscribers could map the data
-        // writable. Either refuse or carry on and say so, once per publisher:
-        // a refused loan is retried on every grow.
-        if (!unsealed_logged_) {
-            unsealed_logged_ = true;
-            detail::LogAlways(
-                "publisher",
-                options_.require_read_only
-                    ? "F_SEAL_FUTURE_WRITE unavailable and require_read_only is set: not creating the pool"
-                    : "warning: F_SEAL_FUTURE_WRITE unavailable, subscribers can write to published chunks",
-                url_);
-        }
-        if (options_.require_read_only) {
-            return Error::kSystem;
-        }
-        ++stats_.unsealed_segments;
+    if (!seg->read_only_enforced && !AcceptUnsealedLocked()) {
+        return Error::kSystem;
     }
 
     std::unique_ptr<PoolSegment> ps;
@@ -363,12 +376,51 @@ Result<uint32_t> PublisherImpl::GrowLocked(uint32_t classShift, uint32_t exactCo
 
     const PoolSegment& ref = *ps;
     segments_.push_back(std::move(ps));
+    AnnounceSegmentLocked(ref);
+    return ref.id;
+}
+
+// Chunks the next segment of the class gets; 0 when the byte budget is out.
+uint32_t PublisherImpl::GrowCountLocked(uint32_t classShift, uint32_t exactCount, uint64_t stride) const noexcept
+{
+    // On demand the class roughly doubles; eager pools ask for an exact size.
+    uint32_t want = exactCount != 0 ? exactCount : std::max(InitialChunks(classShift), class_chunks_[classShift]);
+    uint64_t budget = options_.max_bytes > segment_bytes_ ? options_.max_bytes - segment_bytes_ : 0;
+    uint64_t fit = budget / stride;
+    if (exactCount != 0 && fit < exactCount) {
+        return 0;
+    }
+    return static_cast<uint32_t>(std::min<uint64_t>({want, fit, kMaxChunksPerSegment}));
+}
+
+bool PublisherImpl::AcceptUnsealedLocked() noexcept
+{
+    // Kernel without F_SEAL_FUTURE_WRITE: subscribers could map the data
+    // writable. Either refuse or carry on and say so, once per publisher:
+    // a refused loan is retried on every grow.
+    if (!unsealed_logged_) {
+        unsealed_logged_ = true;
+        detail::LogAlways("publisher",
+                          options_.require_read_only
+                              ? "F_SEAL_FUTURE_WRITE unavailable and require_read_only is set: not creating the pool"
+                              : "warning: F_SEAL_FUTURE_WRITE unavailable, subscribers can write to published chunks",
+                          url_);
+    }
+    if (options_.require_read_only) {
+        return false;
+    }
+    ++stats_.unsealed_segments;
+    return true;
+}
+
+void PublisherImpl::AnnounceSegmentLocked(const PoolSegment& ref) noexcept
+{
     for (auto& c : conns_) {
         try {
             if (fault::Hit(fault::grow_bad_alloc)) {
                 throw std::bad_alloc();
             }
-            c->outstanding.emplace_back((count + 63) / 64, 0);
+            c->outstanding.emplace_back((ref.count + 63) / 64, 0);
             c->segment_acked.push_back(0);
         } catch (...) { // std::bad_alloc: cannot track this connection any more
             c->outstanding.resize(std::min(c->outstanding.size(), segments_.size() - 1));
@@ -381,7 +433,6 @@ Result<uint32_t> PublisherImpl::GrowLocked(uint32_t classShift, uint32_t exactCo
             SendSegmentLocked(*c, ref); // closes the connection on failure
         }
     }
-    return ref.id;
 }
 
 bool PublisherImpl::SendSegmentLocked(PubConn& conn, const PoolSegment& seg) noexcept
@@ -665,19 +716,24 @@ void PublisherImpl::ReapQuarantineLocked() noexcept
             continue;
         }
         if (q.released && !q.removing && !shutting_down_) {
-            // The pidfd watch belongs to the control thread; for a late orderly
-            // close it would only fire when the process exits.
-            q.removing = true;
-            try {
-                rt_->Post([w = weak_from_this(), id = q.id] {
-                    if (auto p = w.lock()) {
-                        p->PeerExited(id);
-                    }
-                });
-            } catch (...) { // std::bad_alloc: the watch goes when the process exits
-            }
+            PostWatchRemovalLocked(q);
         }
         ++it;
+    }
+}
+
+void PublisherImpl::PostWatchRemovalLocked(Quarantine& q) noexcept
+{
+    // The pidfd watch belongs to the control thread; for a late orderly
+    // close it would only fire when the process exits.
+    q.removing = true;
+    try {
+        rt_->Post([w = weak_from_this(), id = q.id] {
+            if (auto p = w.lock()) {
+                p->PeerExited(id);
+            }
+        });
+    } catch (...) { // std::bad_alloc: the watch goes when the process exits
     }
 }
 
@@ -790,17 +846,9 @@ Result<void*> PublisherImpl::Loan(uint32_t payloadSize, uint32_t alignment) noex
         ReapQuarantineLocked();
     }
     if (free_[shift].empty()) {
-        auto g = GrowLocked(shift);
-        if (!g) {
-            ++stats_.pool_exhausted;
-            if (quarantined_now_ != 0 && !exhausted_logged_) {
-                exhausted_logged_ = true;
-                FixedText<160> msg;
-                msg << "pool exhausted while " << quarantined_now_
-                    << " chunks are quarantined (Stats().quarantined_chunks)";
-                Log(msg.CStr(), url_);
-            }
-            return g.error();
+        const Error grown = GrowForLoanLocked(shift);
+        if (grown != Error::kOk) {
+            return grown;
         }
     }
     uint64_t slot = free_[shift].back();
@@ -815,26 +863,24 @@ Result<void*> PublisherImpl::Loan(uint32_t payloadSize, uint32_t alignment) noex
     ++stats_.loans;
 
     uint8_t* base = s.seg.map.Data() + idx * s.stride;
-    uint32_t offset = kChunkHeaderSize;
-    if (alignment > kChunkHeaderSize) {
-        auto addr = reinterpret_cast<uintptr_t>(base) + kChunkHeaderSize;
-        offset = static_cast<uint32_t>(((addr + alignment - 1) & ~(uintptr_t{alignment} - 1)) -
-                                       reinterpret_cast<uintptr_t>(base));
-    }
-    auto* h = reinterpret_cast<ChunkHeader*>(base);
-    h->magic = kChunkMagic;
-    h->abi = kAbiVersion;
-    h->reserved0 = 0;
-    h->segment_id = seg;
-    h->chunk_index = idx;
-    h->generation = s.generation[idx];
-    h->payload_size = payloadSize;
-    h->payload_offset = offset;
-    h->payload_alignment = alignment;
-    h->sequence = 0;
-    h->publish_timestamp_ns = 0;
-    std::copy_n(reinterpret_cast<const uint8_t*>(&offset), sizeof(uint32_t), base + offset - sizeof(uint32_t));
+    const uint32_t offset = InitChunkHeader(base, seg, idx, s.generation[idx], payloadSize, alignment);
     return static_cast<void*>(base + offset);
+}
+
+Error PublisherImpl::GrowForLoanLocked(uint32_t shift) noexcept
+{
+    auto g = GrowLocked(shift);
+    if (g) {
+        return Error::kOk;
+    }
+    ++stats_.pool_exhausted;
+    if (quarantined_now_ != 0 && !exhausted_logged_) {
+        exhausted_logged_ = true;
+        FixedText<160> msg;
+        msg << "pool exhausted while " << quarantined_now_ << " chunks are quarantined (Stats().quarantined_chunks)";
+        Log(msg.CStr(), url_);
+    }
+    return g.error();
 }
 
 bool PublisherImpl::Release(void* userPayload) noexcept
@@ -965,38 +1011,48 @@ PublisherImpl::Delivery PublisherImpl::DeliverLocked(PubConn& conn, uint64_t han
             return Delivery::kSkipped;
         }
     } else {
-        // Subscriber has not mapped this segment yet: hold the chunk privately.
-        // For a lossless subscriber the ring and the private list share one
-        // capacity, otherwise a growing pool would buffer up to twice the queue
-        // without blocking. A segment ack flushes and wakes blocked producers.
-        size_t queued = conn.pending.size();
-        if (conn.blocking && conn.state == PubConn::State::kActive) {
-            uint64_t r = conn.hdr->delivery_read.load(std::memory_order_acquire);
-            uint64_t w = conn.delivery_write;
-            if (r > w || w - r > conn.capacity) { // same clamp as PushRingLocked
-                MarkCorruptLocked(conn);
-                return Delivery::kSkipped;
-            }
-            queued += static_cast<size_t>(w - r);
-        }
-        if (queued >= conn.capacity) {
-            if (conn.blocking) {
-                return flushed ? Delivery::kFullFlushed : Delivery::kFull;
-            }
-            ReclaimLocked(conn, conn.pending.front());
-            conn.pending.pop_front();
-            ++stats_.evictions;
-        }
-        try {
-            conn.pending.push_back(handle);
-        } catch (...) { // std::bad_alloc: this subscriber misses the sample
-            return Delivery::kSkipped;
+        const Delivery parked = ParkPendingLocked(conn, handle, flushed);
+        if (parked != Delivery::kQueued) {
+            return parked;
         }
     }
     conn.outstanding[seg][idx / 64] |= 1ull << (idx % 64);
     ++segments_[seg]->refcount[idx];
     ++stats_.deliveries;
     return ready || flushed ? Delivery::kDelivered : Delivery::kQueued;
+}
+
+// Returns kQueued once the chunk is parked; anything else ends the delivery.
+PublisherImpl::Delivery PublisherImpl::ParkPendingLocked(PubConn& conn, uint64_t handle, bool flushed) noexcept
+{
+    // Subscriber has not mapped this segment yet: hold the chunk privately.
+    // For a lossless subscriber the ring and the private list share one
+    // capacity, otherwise a growing pool would buffer up to twice the queue
+    // without blocking. A segment ack flushes and wakes blocked producers.
+    size_t queued = conn.pending.size();
+    if (conn.blocking && conn.state == PubConn::State::kActive) {
+        uint64_t r = conn.hdr->delivery_read.load(std::memory_order_acquire);
+        uint64_t w = conn.delivery_write;
+        if (r > w || w - r > conn.capacity) { // same clamp as PushRingLocked
+            MarkCorruptLocked(conn);
+            return Delivery::kSkipped;
+        }
+        queued += static_cast<size_t>(w - r);
+    }
+    if (queued >= conn.capacity) {
+        if (conn.blocking) {
+            return flushed ? Delivery::kFullFlushed : Delivery::kFull;
+        }
+        ReclaimLocked(conn, conn.pending.front());
+        conn.pending.pop_front();
+        ++stats_.evictions;
+    }
+    try {
+        conn.pending.push_back(handle);
+    } catch (...) { // std::bad_alloc: this subscriber misses the sample
+        return Delivery::kSkipped;
+    }
+    return Delivery::kQueued;
 }
 
 bool PublisherImpl::Publish(void* userPayload) noexcept
@@ -1008,53 +1064,11 @@ bool PublisherImpl::Publish(void* userPayload) noexcept
     uint64_t handle = 0;
     {
         std::lock_guard<std::mutex> lock(mu_);
-        if (!LocateLocked(userPayload, &seg, &idx)) {
+        if (!StampPublishLocked(userPayload, &seg, &idx, &handle, wake)) {
             return false;
         }
-        auto& s = *segments_[seg];
-        if (s.state[idx] != static_cast<uint8_t>(ChunkState::kLoaned)) {
-            return false;
-        }
-        // One allocation, as the first push_back did before. `waiting` is only
-        // filled when a lossless subscriber is full (rare), so it stays lazy.
-        try {
-            wake.reserve(conns_.size());
-        } catch (...) { // std::bad_alloc: nothing happened, the chunk stays loaned
-            return false;
-        }
-        s.state[idx] = static_cast<uint8_t>(ChunkState::kPublished);
-        --loans_;
-        ++stats_.publishes;
-        auto* h = reinterpret_cast<ChunkHeader*>(s.seg.map.Data() + idx * s.stride);
-        h->sequence = ++sequence_;
-        h->publish_timestamp_ns = NowNs();
-        handle = MakeHandle(seg, idx, s.generation[idx]);
-        // Keeps every return ring below its capacity (see design doc 3.4).
-        DrainAllLocked();
         if (!shutting_down_) {
-            for (auto& c : conns_) {
-                switch (DeliverLocked(*c, handle)) {
-                    case Delivery::kDelivered:
-                        wake.push_back(c);
-                        break;
-                    case Delivery::kFullFlushed:
-                        wake.push_back(c);
-                        [[fallthrough]];
-                    case Delivery::kFull:
-                        if (stop_blocking_) {
-                            ++stats_.block_timeouts;
-                        } else {
-                            try {
-                                waiting.push_back(c);
-                            } catch (...) { // std::bad_alloc: cannot wait, as if timed out
-                                ++stats_.block_timeouts;
-                            }
-                        }
-                        break;
-                    default:
-                        break;
-                }
-            }
+            DeliverToAllLocked(handle, wake, waiting);
         }
         if (waiting.empty()) {
             DropRefLocked(seg, idx);
@@ -1075,43 +1089,10 @@ bool PublisherImpl::Publish(void* userPayload) noexcept
     const uint64_t deadline = NowNs() + static_cast<uint64_t>(options_.block_timeout.count()) * 1000000ull;
     while (!waiting.empty()) {
         for (auto it = waiting.begin(); it != waiting.end();) {
-            PubConn& c = **it;
-            uint32_t e = c.hdr->space_epoch.load(std::memory_order_acquire);
-            c.hdr->space_sleeping.store(1, std::memory_order_relaxed);
-            std::atomic_thread_fence(std::memory_order_seq_cst);
-            Delivery d;
-            {
-                std::lock_guard<std::mutex> lock(mu_);
-                if (stop_blocking_ && !shutting_down_) {
-                    ++stats_.block_timeouts;
-                }
-                d = shutting_down_ || stop_blocking_ ? Delivery::kSkipped : DeliverLocked(c, handle);
-            }
-            if (d == Delivery::kFullFlushed) {
-                WakeListener(c);
-            }
-            if (d != Delivery::kFull && d != Delivery::kFullFlushed) {
-                // space_sleeping is shared by every producer blocked on this
-                // subscriber; only the consumer clears it, otherwise we could cancel
-                // another producer's announcement and it would never be woken.
-                if (d == Delivery::kDelivered) {
-                    WakeListener(c);
-                }
+            if (RetryBlocked(**it, handle, forever, deadline)) {
                 it = waiting.erase(it);
                 continue;
             }
-            int64_t timeout = -1;
-            if (!forever) {
-                uint64_t now = NowNs();
-                if (now >= deadline) {
-                    std::lock_guard<std::mutex> lock(mu_);
-                    ++stats_.block_timeouts;
-                    it = waiting.erase(it);
-                    continue;
-                }
-                timeout = static_cast<int64_t>(deadline - now);
-            }
-            FutexWait(&c.hdr->space_epoch, e, timeout);
             ++it;
         }
     }
@@ -1122,6 +1103,100 @@ bool PublisherImpl::Publish(void* userPayload) noexcept
         idle_cv_.notify_all();
     }
     return true;
+}
+
+// Moves a loaned chunk to published and stamps its header; false leaves it loaned.
+bool PublisherImpl::StampPublishLocked(void* userPayload, uint32_t* seg, uint32_t* idx, uint64_t* handle,
+                                       std::vector<std::shared_ptr<PubConn>>& wake) noexcept
+{
+    if (!LocateLocked(userPayload, seg, idx)) {
+        return false;
+    }
+    auto& s = *segments_[*seg];
+    if (s.state[*idx] != static_cast<uint8_t>(ChunkState::kLoaned)) {
+        return false;
+    }
+    // One allocation, as the first push_back did before. `waiting` is only
+    // filled when a lossless subscriber is full (rare), so it stays lazy.
+    try {
+        wake.reserve(conns_.size());
+    } catch (...) { // std::bad_alloc: nothing happened, the chunk stays loaned
+        return false;
+    }
+    s.state[*idx] = static_cast<uint8_t>(ChunkState::kPublished);
+    --loans_;
+    ++stats_.publishes;
+    auto* h = reinterpret_cast<ChunkHeader*>(s.seg.map.Data() + *idx * s.stride);
+    h->sequence = ++sequence_;
+    h->publish_timestamp_ns = NowNs();
+    *handle = MakeHandle(*seg, *idx, s.generation[*idx]);
+    // Keeps every return ring below its capacity (see design doc 3.4).
+    DrainAllLocked();
+    return true;
+}
+
+void PublisherImpl::DeliverToAllLocked(uint64_t handle, std::vector<std::shared_ptr<PubConn>>& wake,
+                                       std::vector<std::shared_ptr<PubConn>>& waiting) noexcept
+{
+    for (auto& c : conns_) {
+        const Delivery d = DeliverLocked(*c, handle);
+        if (d == Delivery::kDelivered || d == Delivery::kFullFlushed) {
+            wake.push_back(c);
+        }
+        if (d != Delivery::kFull && d != Delivery::kFullFlushed) {
+            continue;
+        }
+        if (stop_blocking_) {
+            ++stats_.block_timeouts;
+            continue;
+        }
+        try {
+            waiting.push_back(c);
+        } catch (...) { // std::bad_alloc: cannot wait, as if timed out
+            ++stats_.block_timeouts;
+        }
+    }
+}
+
+// One wait round for a full lossless subscriber; true once it is done with
+// (delivered, skipped or timed out).
+bool PublisherImpl::RetryBlocked(PubConn& c, uint64_t handle, bool forever, uint64_t deadline) noexcept
+{
+    uint32_t e = c.hdr->space_epoch.load(std::memory_order_acquire);
+    c.hdr->space_sleeping.store(1, std::memory_order_relaxed);
+    std::atomic_thread_fence(std::memory_order_seq_cst);
+    Delivery d;
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (stop_blocking_ && !shutting_down_) {
+            ++stats_.block_timeouts;
+        }
+        d = shutting_down_ || stop_blocking_ ? Delivery::kSkipped : DeliverLocked(c, handle);
+    }
+    if (d == Delivery::kFullFlushed) {
+        WakeListener(c);
+    }
+    if (d != Delivery::kFull && d != Delivery::kFullFlushed) {
+        // space_sleeping is shared by every producer blocked on this
+        // subscriber; only the consumer clears it, otherwise we could cancel
+        // another producer's announcement and it would never be woken.
+        if (d == Delivery::kDelivered) {
+            WakeListener(c);
+        }
+        return true;
+    }
+    int64_t timeout = -1;
+    if (!forever) {
+        uint64_t now = NowNs();
+        if (now >= deadline) {
+            std::lock_guard<std::mutex> lock(mu_);
+            ++stats_.block_timeouts;
+            return true;
+        }
+        timeout = static_cast<int64_t>(deadline - now);
+    }
+    FutexWait(&c.hdr->space_epoch, e, timeout);
+    return false;
 }
 
 void PublisherImpl::StopBlocking() noexcept
@@ -1174,19 +1249,8 @@ void PublisherImpl::OnEvent(uint32_t) noexcept
             }
             return;
         }
-        std::shared_ptr<PubConn> conn;
-        try {
-            conn = std::make_shared<PubConn>();
-            conn->spare = std::make_unique<Quarantine>();
-        } catch (...) { // std::bad_alloc
-            ::close(fd);
-            Log("out of memory: connection refused", url_);
-            continue;
-        }
-        conn->sock = UniqueFd(fd);
-        conn->pub = weak_from_this();
-        if (!GetPeerCredentials(fd, &conn->peer) || !rt_->PeerAllowed(conn->peer, fd)) {
-            Log("rejected peer: credentials not allowed", url_);
+        auto conn = NewConn(fd);
+        if (!conn) {
             continue;
         }
         {
@@ -1216,6 +1280,28 @@ void PublisherImpl::OnEvent(uint32_t) noexcept
             conns_.erase(std::find(conns_.begin(), conns_.end(), conn));
         }
     }
+}
+
+// Wraps an accepted socket; nullptr (socket closed) if out of memory or the
+// peer is not allowed.
+std::shared_ptr<PubConn> PublisherImpl::NewConn(int fd) noexcept
+{
+    std::shared_ptr<PubConn> conn;
+    try {
+        conn = std::make_shared<PubConn>();
+        conn->spare = std::make_unique<Quarantine>();
+    } catch (...) { // std::bad_alloc
+        ::close(fd);
+        Log("out of memory: connection refused", url_);
+        return nullptr;
+    }
+    conn->sock = UniqueFd(fd);
+    conn->pub = weak_from_this();
+    if (!GetPeerCredentials(fd, &conn->peer) || !rt_->PeerAllowed(conn->peer, fd)) {
+        Log("rejected peer: credentials not allowed", url_);
+        return nullptr;
+    }
+    return conn;
 }
 
 void PubConn::OnEvent(uint32_t events) noexcept
@@ -1251,24 +1337,26 @@ void PubConn::OnEvent(uint32_t events) noexcept
     }
 }
 
+void PublisherImpl::DropViolator(const std::shared_ptr<PubConn>& conn) noexcept
+{
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        CloseConnLocked(*conn, true);
+    }
+    HandleHangup(conn);
+}
+
 void PublisherImpl::HandleMessage(const std::shared_ptr<PubConn>& conn, const uint8_t* data, size_t len,
                                   std::vector<UniqueFd>& fds) noexcept
 {
     // Not our protocol at all: drop the connection and its chunks.
-    auto violation = [this, &conn] {
-        {
-            std::lock_guard<std::mutex> lock(mu_);
-            CloseConnLocked(*conn, true);
-        }
-        HandleHangup(conn);
-    };
     MsgHeader mh{};
     if (len < sizeof(mh)) {
-        return violation();
+        return DropViolator(conn);
     }
     std::copy_n(data, sizeof(mh), reinterpret_cast<uint8_t*>(&mh));
     if (mh.magic != kMsgMagic) {
-        return violation();
+        return DropViolator(conn);
     }
     if (mh.type < MsgType::kHello || mh.type > MsgType::kReject) {
         // Forward compatibility: a newer subscriber's message we do not know.
@@ -1277,98 +1365,124 @@ void PublisherImpl::HandleMessage(const std::shared_ptr<PubConn>& conn, const ui
         ++stats_.unknown_messages;
         return;
     }
-
     if (mh.type == MsgType::kHello) {
-        HelloMsg hello{};
-        constexpr size_t kFixed = offsetof(HelloMsg, url);
-        if (len < kFixed) {
-            return violation();
-        }
-        std::copy_n(data, std::min(len, sizeof(hello)), reinterpret_cast<uint8_t*>(&hello));
-        Error reject = Error::kOk;
-        if (hello.abi != kAbiVersion) {
-            reject = Error::kAbiMismatch;
-        } else if (hello.url_length > kMaxUrlLength || len < kFixed + hello.url_length ||
-                   std::string_view(hello.url, hello.url_length) != url_ || fds.size() != 1) {
-            reject = Error::kInvalidArg;
-        }
-        Mapping notify;
-        if (reject == Error::kOk) {
-            auto m = MapSegment(fds[0].Get(), kNotifySegmentSize, true);
-            if (!m || reinterpret_cast<NotifySegment*>(m->Data())->magic != kNotifyMagic) {
-                reject = Error::kCorrupted;
-            } else {
-                notify = std::move(m.value());
-            }
-        }
-        if (reject != Error::kOk) {
-            RejectMsg rm{{kMsgMagic, MsgType::kReject}, static_cast<uint32_t>(reject)};
-            SendMessage(conn->sock.Get(), &rm, sizeof(rm), nullptr, 0);
-            return HandleHangup(conn);
-        }
-        uint32_t cap = std::clamp<uint32_t>(hello.queue_capacity, 1, kMaxSubscriberQueueCapacity);
-        uint32_t held = std::clamp<uint32_t>(hello.max_held, 1, kMaxChunksHeldPerSubscriber);
-        uint32_t dslots = cap + 1;
-        uint32_t rslots = cap + held + 1;
-        size_t size = ConnSegmentSize(dslots, rslots);
-        auto cs = CreateSegment("ibmw_shm_conn", size, false, true);
-        if (!cs) {
-            return HandleHangup(conn);
-        }
+        return HandleHello(conn, data, len, fds);
+    }
+    HandleAck(conn, mh, data, len);
+}
 
-        std::lock_guard<std::mutex> lock(mu_);
-        if (conn->state != PubConn::State::kAwaitHello || shutting_down_) {
-            return;
-        }
-        conn->conn_seg = std::move(cs.value());
-        conn->hdr = new (conn->conn_seg.map.Data()) ConnHeader{};
-        ConnHeader* h = conn->hdr;
-        h->magic = kConnMagic;
-        h->abi = kAbiVersion;
-        h->queue_capacity = cap;
-        h->delivery_slots = dslots;
-        h->return_slots = rslots;
-        h->notify_slot.store(kNoListener, std::memory_order_relaxed);
-        conn->notify_map = std::move(notify);
-        conn->notify = reinterpret_cast<NotifySegment*>(conn->notify_map.Data());
-        conn->capacity = cap;
-        conn->delivery_slots = dslots;
-        conn->return_slots = rslots;
-        conn->sub_blocking = hello.queue_full == static_cast<uint32_t>(QueueFullPolicy::kBlockProducer);
-        conn->blocking = conn->sub_blocking && options_.too_slow == TooSlowPolicy::kWaitForConsumer;
-        try {
-            conn->shadow.assign(dslots, 0);
-            conn->outstanding.clear();
-            conn->segment_acked.clear();
-            for (auto& s : segments_) {
-                conn->outstanding.emplace_back((s->count + 63) / 64, 0);
-                conn->segment_acked.push_back(0);
-            }
-        } catch (...) { // std::bad_alloc: nothing delivered yet
-            Log("out of memory: connection dropped", url_);
-            CloseConnLocked(*conn, true);
-            return;
-        }
-        WelcomeMsg wm{};
-        wm.h = {kMsgMagic, MsgType::kWelcome};
-        wm.abi = kAbiVersion;
-        wm.queue_capacity = cap;
-        wm.delivery_slots = dslots;
-        wm.return_slots = rslots;
-        wm.segment_size = size;
-        // The queue owns the descriptor and closes it once the subscriber got
-        // it; we keep only the mapping.
-        bool ok = SendLocked(*conn, &wm, sizeof(wm), -1, std::move(conn->conn_seg.fd));
-        for (auto& s : segments_) {
-            ok = ok && SendSegmentLocked(*conn, *s);
-        }
-        if (!ok) {
-            return; // SendLocked closed the connection
-        }
-        conn->state = PubConn::State::kAwaitConnAck;
-        return;
+// Checks a hello; on success maps the subscriber's notify segment into `notify`.
+Error PublisherImpl::CheckHello(const HelloMsg& hello, size_t len, std::vector<UniqueFd>& fds,
+                                Mapping& notify) const noexcept
+{
+    constexpr size_t kFixed = offsetof(HelloMsg, url);
+    if (hello.abi != kAbiVersion) {
+        return Error::kAbiMismatch;
+    }
+    if (hello.url_length > kMaxUrlLength || len < kFixed + hello.url_length ||
+        std::string_view(hello.url, hello.url_length) != url_ || fds.size() != 1) {
+        return Error::kInvalidArg;
+    }
+    auto m = MapSegment(fds[0].Get(), kNotifySegmentSize, true);
+    if (!m || reinterpret_cast<NotifySegment*>(m->Data())->magic != kNotifyMagic) {
+        return Error::kCorrupted;
+    }
+    notify = std::move(m.value());
+    return Error::kOk;
+}
+
+void PublisherImpl::HandleHello(const std::shared_ptr<PubConn>& conn, const uint8_t* data, size_t len,
+                                std::vector<UniqueFd>& fds) noexcept
+{
+    HelloMsg hello{};
+    constexpr size_t kFixed = offsetof(HelloMsg, url);
+    if (len < kFixed) {
+        return DropViolator(conn);
+    }
+    std::copy_n(data, std::min(len, sizeof(hello)), reinterpret_cast<uint8_t*>(&hello));
+    Mapping notify;
+    const Error reject = CheckHello(hello, len, fds, notify);
+    if (reject != Error::kOk) {
+        RejectMsg rm{{kMsgMagic, MsgType::kReject}, static_cast<uint32_t>(reject)};
+        SendMessage(conn->sock.Get(), &rm, sizeof(rm), nullptr, 0);
+        return HandleHangup(conn);
+    }
+    uint32_t cap = std::clamp<uint32_t>(hello.queue_capacity, 1, kMaxSubscriberQueueCapacity);
+    uint32_t held = std::clamp<uint32_t>(hello.max_held, 1, kMaxChunksHeldPerSubscriber);
+    uint32_t dslots = cap + 1;
+    uint32_t rslots = cap + held + 1;
+    size_t size = ConnSegmentSize(dslots, rslots);
+    auto cs = CreateSegment("ibmw_shm_conn", size, false, true);
+    if (!cs) {
+        return HandleHangup(conn);
     }
 
+    std::lock_guard<std::mutex> lock(mu_);
+    if (conn->state != PubConn::State::kAwaitHello || shutting_down_) {
+        return;
+    }
+    conn->conn_seg = std::move(cs.value());
+    conn->notify_map = std::move(notify);
+    if (!SetUpConnLocked(*conn, hello, cap, dslots, rslots)) {
+        return;
+    }
+    WelcomeMsg wm{};
+    wm.h = {kMsgMagic, MsgType::kWelcome};
+    wm.abi = kAbiVersion;
+    wm.queue_capacity = cap;
+    wm.delivery_slots = dslots;
+    wm.return_slots = rslots;
+    wm.segment_size = size;
+    // The queue owns the descriptor and closes it once the subscriber got
+    // it; we keep only the mapping.
+    bool ok = SendLocked(*conn, &wm, sizeof(wm), -1, std::move(conn->conn_seg.fd));
+    for (auto& s : segments_) {
+        ok = ok && SendSegmentLocked(*conn, *s);
+    }
+    if (!ok) {
+        return; // SendLocked closed the connection
+    }
+    conn->state = PubConn::State::kAwaitConnAck;
+}
+
+// Lays out the connection segment and the per-segment bookkeeping; false
+// (connection closed) when out of memory.
+bool PublisherImpl::SetUpConnLocked(PubConn& conn, const HelloMsg& hello, uint32_t cap, uint32_t dslots,
+                                    uint32_t rslots) noexcept
+{
+    conn.hdr = new (conn.conn_seg.map.Data()) ConnHeader{};
+    ConnHeader* h = conn.hdr;
+    h->magic = kConnMagic;
+    h->abi = kAbiVersion;
+    h->queue_capacity = cap;
+    h->delivery_slots = dslots;
+    h->return_slots = rslots;
+    h->notify_slot.store(kNoListener, std::memory_order_relaxed);
+    conn.notify = reinterpret_cast<NotifySegment*>(conn.notify_map.Data());
+    conn.capacity = cap;
+    conn.delivery_slots = dslots;
+    conn.return_slots = rslots;
+    conn.sub_blocking = hello.queue_full == static_cast<uint32_t>(QueueFullPolicy::kBlockProducer);
+    conn.blocking = conn.sub_blocking && options_.too_slow == TooSlowPolicy::kWaitForConsumer;
+    try {
+        conn.shadow.assign(dslots, 0);
+        conn.outstanding.clear();
+        conn.segment_acked.clear();
+        for (auto& s : segments_) {
+            conn.outstanding.emplace_back((s->count + 63) / 64, 0);
+            conn.segment_acked.push_back(0);
+        }
+    } catch (...) { // std::bad_alloc: nothing delivered yet
+        Log("out of memory: connection dropped", url_);
+        CloseConnLocked(conn, true);
+        return false;
+    }
+    return true;
+}
+
+void PublisherImpl::HandleAck(const std::shared_ptr<PubConn>& conn, const MsgHeader& mh, const uint8_t* data,
+                              size_t len) noexcept
+{
     bool delivered = false;
     {
         std::lock_guard<std::mutex> lock(mu_);
