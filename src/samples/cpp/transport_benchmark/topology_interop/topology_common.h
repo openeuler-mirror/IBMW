@@ -82,6 +82,42 @@ inline bool Uint(const char* s, uint32_t* v, bool allowZero = false)
         return false;
     }
 }
+namespace parse_detail {
+struct TextOption {
+    const char* name;
+    std::string Options::*field;
+};
+struct CountOption {
+    const char* name;
+    uint32_t Options::*field;
+    bool allow_zero;
+};
+inline constexpr TextOption TEXT_OPTIONS[] = {
+    {"--role", &Options::role}, {"--sink-id", &Options::sink_id}, {"--config", &Options::config},
+    {"--csv", &Options::csv},   {"--status", &Options::status},   {"--jsonl", &Options::jsonl},
+};
+inline constexpr CountOption COUNT_OPTIONS[] = {
+    {"--hz", &Options::hz, false},
+    {"--warmup-messages", &Options::warmup, true},
+    {"--message-count", &Options::count, false},
+};
+// Stores the value of one known option; false for an unknown option or a bad count.
+inline bool ApplyOption(const std::string& a, const char* v, Options& o)
+{
+    for (const auto& option : TEXT_OPTIONS) {
+        if (a == option.name) {
+            o.*option.field = v;
+            return true;
+        }
+    }
+    for (const auto& option : COUNT_OPTIONS) {
+        if (a == option.name) {
+            return Uint(v, &(o.*option.field), option.allow_zero);
+        }
+    }
+    return false;
+}
+} // namespace parse_detail
 inline bool Parse(int ac, char** av, Options& o, bool dds)
 {
     int i = 1;
@@ -91,31 +127,7 @@ inline bool Parse(int ac, char** av, Options& o, bool dds)
             return false;
         }
         auto v = av[i++];
-        if (a == "--role") {
-            o.role = v;
-        } else if (a == "--sink-id") {
-            o.sink_id = v;
-        } else if (a == "--config") {
-            o.config = v;
-        } else if (a == "--csv") {
-            o.csv = v;
-        } else if (a == "--status") {
-            o.status = v;
-        } else if (a == "--jsonl") {
-            o.jsonl = v;
-        } else if (a == "--hz") {
-            if (!Uint(v, &o.hz)) {
-                return false;
-            }
-        } else if (a == "--warmup-messages") {
-            if (!Uint(v, &o.warmup, true)) {
-                return false;
-            }
-        } else if (a == "--message-count") {
-            if (!Uint(v, &o.count)) {
-                return false;
-            }
-        } else {
+        if (!parse_detail::ApplyOption(a, v, o)) {
             return false;
         }
     }

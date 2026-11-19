@@ -107,6 +107,44 @@ bool PositiveUint64(const char* text, uint64_t* value)
     return true;
 }
 
+struct TextOption {
+    const char* name;
+    std::string Options::*field;
+};
+
+struct CountOption {
+    const char* name;
+    uint32_t Options::*field;
+};
+
+const TextOption TEXT_OPTIONS[] = {
+    {"--role", &Options::role}, {"--config", &Options::config}, {"--topic", &Options::topic},
+    {"--csv", &Options::csv},   {"--status", &Options::status}, {"--jsonl", &Options::jsonl},
+};
+
+const CountOption COUNT_OPTIONS[] = {
+    {"--hz", &Options::hz},
+    {"--warmup-messages", &Options::warmup},
+    {"--message-count", &Options::count},
+};
+
+// Stores the value of one known option; false for an unknown option or a bad count.
+bool ApplyOption(const std::string& arg, const char* value)
+{
+    for (const auto& option : TEXT_OPTIONS) {
+        if (arg == option.name) {
+            g_options.*option.field = value;
+            return true;
+        }
+    }
+    for (const auto& option : COUNT_OPTIONS) {
+        if (arg == option.name) {
+            return Uint(value, &(g_options.*option.field));
+        }
+    }
+    return false;
+}
+
 bool Parse(int argc, char** argv)
 {
     int i = 1;
@@ -115,31 +153,7 @@ bool Parse(int argc, char** argv)
         if (arg == "--help" || arg == "-h" || i >= argc) {
             return false;
         }
-        if (arg == "--role") {
-            g_options.role = argv[i++];
-        } else if (arg == "--config") {
-            g_options.config = argv[i++];
-        } else if (arg == "--topic") {
-            g_options.topic = argv[i++];
-        } else if (arg == "--csv") {
-            g_options.csv = argv[i++];
-        } else if (arg == "--status") {
-            g_options.status = argv[i++];
-        } else if (arg == "--jsonl") {
-            g_options.jsonl = argv[i++];
-        } else if (arg == "--hz") {
-            if (!Uint(argv[i++], &g_options.hz)) {
-                return false;
-            }
-        } else if (arg == "--warmup-messages") {
-            if (!Uint(argv[i++], &g_options.warmup)) {
-                return false;
-            }
-        } else if (arg == "--message-count") {
-            if (!Uint(argv[i++], &g_options.count)) {
-                return false;
-            }
-        } else {
+        if (!ApplyOption(arg, argv[i++])) {
             return false;
         }
     }
@@ -252,6 +266,21 @@ private:
     IBMW_USE_DRIVER(ibmw::extensions::dds_extension::DdsTransportDriver, driver_)
 };
 
+// True for a 4 KB payload whose filler after the 16-byte header is all zero or all filler magic.
+bool HasValidPayload(const std_msgs::msg::UInt8MultiArray& msg)
+{
+    if (msg.data.size() != kPayloadBytes) {
+        return false;
+    }
+    bool zeroFiller = true;
+    bool magicFiller = true;
+    for (size_t i = 16; i < msg.data.size(); ++i) {
+        zeroFiller = zeroFiller && msg.data[i] == 0;
+        magicFiller = magicFiller && msg.data[i] == kFillerMagic;
+    }
+    return zeroFiller || magicFiller;
+}
+
 class SubscriberModule final : public ibmw::Module {
 public:
     SubscriberModule() : stats_("abc_dds_4KB"), seen_(g_options.count, false), latency_records_(g_options.count)
@@ -282,53 +311,7 @@ public:
         return ibmw::ros2::transport::OnMessage<std_msgs::msg::UInt8MultiArray>(
             receiver, kType,
             [this](ibmw::transport::ContextRef, const std::shared_ptr<const std_msgs::msg::UInt8MultiArray>& msg) {
-                if (!msg || msg->data.size() != kPayloadBytes) {
-                    std::lock_guard<std::mutex> lock(mu_);
-                    ++invalid_payload_;
-                    return;
-                }
-                bool zeroFiller = true;
-                bool magicFiller = true;
-                for (size_t i = 16; i < msg->data.size(); ++i) {
-                    zeroFiller = zeroFiller && msg->data[i] == 0;
-                    magicFiller = magicFiller && msg->data[i] == kFillerMagic;
-                }
-                if (!zeroFiller && !magicFiller) {
-                    std::lock_guard<std::mutex> lock(mu_);
-                    ++invalid_payload_;
-                    return;
-                }
-                uint64_t sendNs = 0;
-                uint64_t seq = 0;
-                std::copy_n(msg->data.data(), sizeof(sendNs), reinterpret_cast<uint8_t*>(&sendNs));
-                std::copy_n(msg->data.data() + sizeof(sendNs), sizeof(seq), reinterpret_cast<uint8_t*>(&seq));
-                if (seq < g_options.warmup || seq >= static_cast<uint64_t>(g_options.warmup) + g_options.count) {
-                    return;
-                }
-                const auto now = ibmw::common::util::MonotonicNs();
-                std::lock_guard<std::mutex> lock(mu_);
-                ++received_;
-                if (sendNs == 0 || sendNs > now) {
-                    ++invalid_timestamp_;
-                    return;
-                }
-                const size_t index = static_cast<size_t>(seq - g_options.warmup);
-                if (have_last_ && seq <= last_seq_) {
-                    ++out_of_order_;
-                }
-                last_seq_ = seq;
-                have_last_ = true;
-                if (seen_[index]) {
-                    ++duplicate_;
-                    return;
-                }
-                seen_[index] = true;
-                ++unique_;
-                stats_.Add(now - sendNs);
-                latency_records_[index] = {seq, sendNs, now, msg->data.size()};
-                if (unique_ == g_options.count && g_engine) {
-                    g_engine->Shutdown();
-                }
+                OnSample(msg);
             });
     }
     bool Run() override { return true; }
@@ -339,49 +322,98 @@ public:
         const bool valid = unique_ == g_options.count && received_ == g_options.count && duplicate_ == 0 &&
                            out_of_order_ == 0 && invalid_payload_ == 0 && invalid_timestamp_ == 0;
         if (!g_options.jsonl.empty() && artifact_ready_) {
-            std::vector<ibmw::abc::LatencyRecord> records;
-            records.reserve(unique_);
-            for (size_t i = 0; i < seen_.size(); ++i) {
-                if (seen_[i]) {
-                    records.push_back(latency_records_[i]);
-                }
-            }
-            artifact_ok_ =
-                ibmw::abc::WriteLatencyArtifact(jsonl_, records, run_id_, producer_pid_, producer_start_ticks_,
-                                                g_options.topic, valid && records.size() == g_options.count);
-            if (!artifact_ok_) {
-                std::cerr << "Failed to finalize strict latency artifact\n";
-            }
+            WriteArtifact(valid);
         }
         if (!g_options.status.empty()) {
-            std::ofstream out(g_options.status, std::ios::trunc);
-            out << "{\n  \"attempted_total\": " << (g_options.warmup + g_options.count)
-                << ",\n  \"attempted_measured\": " << g_options.count << ",\n  \"received_measured\": " << received_
-                << ",\n  \"unique_measured\": " << unique_
-                << ",\n  \"missing\": " << (g_options.count > unique_ ? g_options.count - unique_ : 0)
-                << ",\n  \"duplicate\": " << duplicate_ << ",\n  \"out_of_order\": " << out_of_order_ << ",\n"
-                << "  \"invalid_payload\": " << invalid_payload_ << ",\n  \"invalid_timestamp\": " << invalid_timestamp_
-                << ",\n"
-                << "  \"valid\": "
-                << (unique_ == g_options.count && received_ == g_options.count && duplicate_ == 0 &&
-                            out_of_order_ == 0 && invalid_payload_ == 0 && invalid_timestamp_ == 0
-                        ? "true"
-                        : "false")
-                << "\n}\n";
+            WriteStatus(valid);
         }
-        if (unique_ == g_options.count && received_ == g_options.count && duplicate_ == 0 && out_of_order_ == 0 &&
-            invalid_payload_ == 0 && invalid_timestamp_ == 0 && !g_options.csv.empty()) {
-            std::ifstream check(g_options.csv, std::ios::ate);
-            const bool empty = !check || check.tellg() == 0;
-            std::ofstream out(g_options.csv, std::ios::app);
-            if (empty) {
-                out << ibmw::common::util::LatencyStats::kCsvHeader;
-            }
-            stats_.AppendCsvRow(out);
+        if (valid && !g_options.csv.empty()) {
+            AppendCsv();
         }
     }
 
 private:
+    // Receive callback: validates and records one measured sample.
+    void OnSample(const std::shared_ptr<const std_msgs::msg::UInt8MultiArray>& msg)
+    {
+        if (!msg || !HasValidPayload(*msg)) {
+            std::lock_guard<std::mutex> lock(mu_);
+            ++invalid_payload_;
+            return;
+        }
+        uint64_t sendNs = 0;
+        uint64_t seq = 0;
+        std::copy_n(msg->data.data(), sizeof(sendNs), reinterpret_cast<uint8_t*>(&sendNs));
+        std::copy_n(msg->data.data() + sizeof(sendNs), sizeof(seq), reinterpret_cast<uint8_t*>(&seq));
+        if (seq < g_options.warmup || seq >= static_cast<uint64_t>(g_options.warmup) + g_options.count) {
+            return;
+        }
+        const auto now = ibmw::common::util::MonotonicNs();
+        std::lock_guard<std::mutex> lock(mu_);
+        ++received_;
+        if (sendNs == 0 || sendNs > now) {
+            ++invalid_timestamp_;
+            return;
+        }
+        const size_t index = static_cast<size_t>(seq - g_options.warmup);
+        if (have_last_ && seq <= last_seq_) {
+            ++out_of_order_;
+        }
+        last_seq_ = seq;
+        have_last_ = true;
+        if (seen_[index]) {
+            ++duplicate_;
+            return;
+        }
+        seen_[index] = true;
+        ++unique_;
+        stats_.Add(now - sendNs);
+        latency_records_[index] = {seq, sendNs, now, msg->data.size()};
+        if (unique_ == g_options.count && g_engine) {
+            g_engine->Shutdown();
+        }
+    }
+
+    void WriteArtifact(bool valid)
+    {
+        std::vector<ibmw::abc::LatencyRecord> records;
+        records.reserve(unique_);
+        for (size_t i = 0; i < seen_.size(); ++i) {
+            if (seen_[i]) {
+                records.push_back(latency_records_[i]);
+            }
+        }
+        artifact_ok_ = ibmw::abc::WriteLatencyArtifact(jsonl_, records, run_id_, producer_pid_, producer_start_ticks_,
+                                                       g_options.topic, valid && records.size() == g_options.count);
+        if (!artifact_ok_) {
+            std::cerr << "Failed to finalize strict latency artifact\n";
+        }
+    }
+
+    void WriteStatus(bool valid) const
+    {
+        std::ofstream out(g_options.status, std::ios::trunc);
+        out << "{\n  \"attempted_total\": " << (g_options.warmup + g_options.count)
+            << ",\n  \"attempted_measured\": " << g_options.count << ",\n  \"received_measured\": " << received_
+            << ",\n  \"unique_measured\": " << unique_
+            << ",\n  \"missing\": " << (g_options.count > unique_ ? g_options.count - unique_ : 0)
+            << ",\n  \"duplicate\": " << duplicate_ << ",\n  \"out_of_order\": " << out_of_order_ << ",\n"
+            << "  \"invalid_payload\": " << invalid_payload_ << ",\n  \"invalid_timestamp\": " << invalid_timestamp_
+            << ",\n"
+            << "  \"valid\": " << (valid ? "true" : "false") << "\n}\n";
+    }
+
+    void AppendCsv()
+    {
+        std::ifstream check(g_options.csv, std::ios::ate);
+        const bool empty = !check || check.tellg() == 0;
+        std::ofstream out(g_options.csv, std::ios::app);
+        if (empty) {
+            out << ibmw::common::util::LatencyStats::kCsvHeader;
+        }
+        stats_.AppendCsvRow(out);
+    }
+
     std::mutex mu_;
     uint32_t received_{0};
     uint32_t unique_{0};

@@ -43,6 +43,22 @@ bool ReadSelfStartTicks(uint64_t* ticks)
     std::string s;
     return std::getline(f, s) && Parse(s, ticks);
 }
+namespace {
+// JSON escape of a newline, carriage return or tab; nullptr for any other byte.
+const char* ControlEscape(unsigned char c)
+{
+    switch (c) {
+        case '\n':
+            return "\\n";
+        case '\r':
+            return "\\r";
+        case '\t':
+            return "\\t";
+        default:
+            return nullptr;
+    }
+}
+} // namespace
 std::string Json(const std::string& value)
 {
     std::string r = "\"";
@@ -50,15 +66,13 @@ std::string Json(const std::string& value)
         if (c == '"' || c == '\\') {
             r += '\\';
             r += c;
-        } else if (c == '\n') {
-            r += "\\n";
-        } else if (c == '\r') {
-            r += "\\r";
-        } else if (c == '\t') {
-            r += "\\t";
-        } else {
-            r += char(c);
+            continue;
         }
+        if (const char* escaped = ControlEscape(c)) {
+            r += escaped;
+            continue;
+        }
+        r += char(c);
     }
     return r + '"';
 }

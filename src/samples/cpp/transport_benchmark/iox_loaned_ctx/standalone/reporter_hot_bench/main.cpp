@@ -176,126 +176,116 @@ bool ParseControls(std::string_view text, std::array<Control, CONTROL_LANE_COUNT
     }
     return true;
 }
-} // namespace
-
-int main(int argc, char** argv)
+#ifdef IBMW_ENABLE_CORE_METRICS
+// Registers one reporter slot per atomic metric; false on the first failure.
+bool RegisterControlSlots(const ibmw_reporter_v1* api, std::array<ibmw_reporter_slot_v1*, ATOMIC_SLOT_COUNT>* slots)
 {
-    const bool controlsMode = argc == CONTROLS_MODE_ARGC && std::strcmp(argv[1], "--controls") == 0;
-    if (argc != 1 && !controlsMode) {
-        std::cerr << "usage: " << argv[0] << " [--controls empty,null,noop_abi,atomic]\n";
-        return 1;
-    }
-    std::array<Control, CONTROL_LANE_COUNT> controls{};
-    std::array<std::string_view, CONTROL_LANE_COUNT> controlNames{};
-    if (controlsMode && !ParseControls(argv[CONTROLS_VALUE_ARG], &controls, &controlNames)) {
-        std::cerr << "--controls requires exactly one permutation of "
-                     "empty,null,noop_abi,atomic\n";
-        return 1;
-    }
-    // The slot kind names the gate this run belongs to; the hook itself is the
-    // same ABI call for every transport.
-    std::string_view hotKind = "direct_iceoryx_loan";
-    if (const char* requestedKind = std::getenv("IBMW_REPORTER_HOT_KIND")) {
-        hotKind = requestedKind;
-        if (hotKind != "direct_iceoryx_loan" && hotKind != "direct_shm_loan") {
-            std::cerr << "IBMW_REPORTER_HOT_KIND must be direct_iceoryx_loan or "
-                         "direct_shm_loan\n";
-            return 1;
+    constexpr std::array<const char*, ATOMIC_SLOT_COUNT> metricNames{"micro_atomic_0", "micro_atomic_1",
+                                                                     "micro_atomic_2"};
+    static constexpr char kind[] = "reporter_micro_control";
+    for (size_t i = 0; i < slots->size(); ++i) {
+        ibmw_reporter_slot_descriptor_v1 descriptor{};
+        descriptor.abi_version = IBMW_REPORTER_ABI_VERSION_V1;
+        descriptor.struct_size = sizeof(descriptor);
+        descriptor.kind = {kind, sizeof(kind) - 1};
+        descriptor.metric = {metricNames[i], std::strlen(metricNames[i])};
+        (*slots)[i] = api->register_slot(api->owner, &descriptor);
+        if ((*slots)[i] == nullptr) {
+            return false;
         }
     }
-#ifdef IBMW_ENABLE_CORE_METRICS
-    auto& metrics = ibmw::runtime::core::observability::CoreMetricsController();
-    metrics.Initialize(&kMetricsOwner);
-    const char* mode = std::getenv("IBMW_CORE_METRICS");
-    const bool countersRequested = mode != nullptr && std::string_view(mode) == "counters";
-    if (metrics.Enabled() != countersRequested) {
-        std::cerr << "Core Metrics initialization did not select the requested mode\n";
-        return EXIT_CODE_METRICS_MODE_MISMATCH;
+    return true;
+}
+
+void PrintControlsReport(const std::array<std::string_view, CONTROL_LANE_COUNT>& controlNames,
+                         const std::array<LaneResult, CONTROL_LANE_COUNT>& results, uint64_t expectedAtomic,
+                         uint64_t observedAtomic, bool conservationValid)
+{
+    std::cout << std::setprecision(std::numeric_limits<double>::max_digits10) << "{\"order\":[";
+    for (size_t i = 0; i < controlNames.size(); ++i) {
+        if (i != 0) {
+            std::cout << ',';
+        }
+        std::cout << '\"' << controlNames[i] << '\"';
     }
-#endif
-    // A counters run is meaningful only when the reporter ABI is actually
-    // bound; an off/null run is the compile-out baseline, not instrumentation.
-    const ibmw_reporter_v1* api = ibmw_reporter_query_v1();
-#ifdef IBMW_ENABLE_CORE_METRICS
-    if ((api != nullptr) != countersRequested) {
-        std::cerr << "Reporter binding does not match the Core Metrics mode\n";
+    std::cout << "],\"iterations\":" << kMeasured << ",\"warmup\":" << kWarmup << ",\"lanes\":{";
+    constexpr std::array<std::string_view, CONTROL_LANE_COUNT> laneNames{"empty", "null", "noop_abi", "atomic"};
+    for (size_t i = 0; i < laneNames.size(); ++i) {
+        if (i != 0) {
+            std::cout << ',';
+        }
+        std::cout << '\"' << laneNames[i] << "\":{\"elapsed_ns\":" << results[i].elapsed_ns
+                  << ",\"ns_per_message\":" << results[i].ns_per_message << '}';
+    }
+    std::cout << "},\"atomic\":{\"expected_count\":" << expectedAtomic << ",\"observed_count\":" << observedAtomic
+              << "},\"conservation_valid\":" << (conservationValid ? "true" : "false") << "}\n";
+}
+
+int RunControlsMode(ibmw::runtime::core::observability::Controller& metrics, bool countersRequested,
+                    const ibmw_reporter_v1* api, const std::array<Control, CONTROL_LANE_COUNT>& controls,
+                    const std::array<std::string_view, CONTROL_LANE_COUNT>& controlNames)
+{
+    if (!countersRequested || api == nullptr) {
+        std::cerr << "controls mode requires IBMW_CORE_METRICS=counters and a "
+                     "real Reporter binding\n";
         metrics.FinalizeSnapshot(&kMetricsOwner);
         return EXIT_CODE_PRECONDITION_FAILED;
     }
-#endif
-    if (controlsMode) {
-#ifndef IBMW_ENABLE_CORE_METRICS
-        std::cerr << "controls mode requires instrumented Core Metrics\n";
-        return EXIT_CODE_PRECONDITION_FAILED;
-#else
-        if (!countersRequested || api == nullptr) {
-            std::cerr << "controls mode requires IBMW_CORE_METRICS=counters and a "
-                         "real Reporter binding\n";
-            metrics.FinalizeSnapshot(&kMetricsOwner);
-            return EXIT_CODE_PRECONDITION_FAILED;
-        }
-        std::array<ibmw_reporter_slot_v1*, ATOMIC_SLOT_COUNT> slots{};
-        constexpr std::array<const char*, ATOMIC_SLOT_COUNT> metricNames{"micro_atomic_0", "micro_atomic_1",
-                                                                         "micro_atomic_2"};
-        static constexpr char kind[] = "reporter_micro_control";
-        for (size_t i = 0; i < slots.size(); ++i) {
-            ibmw_reporter_slot_descriptor_v1 descriptor{};
-            descriptor.abi_version = IBMW_REPORTER_ABI_VERSION_V1;
-            descriptor.struct_size = sizeof(descriptor);
-            descriptor.kind = {kind, sizeof(kind) - 1};
-            descriptor.metric = {metricNames[i], std::strlen(metricNames[i])};
-            slots[i] = api->register_slot(api->owner, &descriptor);
-            if (slots[i] == nullptr) {
-                std::cerr << "Reporter control slot registration failed\n";
-                metrics.FinalizeSnapshot(&kMetricsOwner);
-                return EXIT_CODE_SLOT_REGISTRATION_FAILED;
-            }
-        }
-        metrics.Start(&kMetricsOwner);
-        std::array<LaneResult, CONTROL_LANE_COUNT> results{};
-        for (size_t position = 0; position < controls.size(); ++position) {
-            const Control lane = controls[position];
-            RunControl(lane, api, slots, kWarmup);
-            const uint64_t startNs = MonotonicNowNs();
-            RunControl(lane, api, slots, kMeasured);
-            const uint64_t elapsedNs = MonotonicNowNs() - startNs;
-            const size_t index = static_cast<size_t>(lane);
-            results[index] = {elapsedNs, static_cast<double>(elapsedNs) / kMeasured};
-        }
-        const uint64_t expectedAtomic = ATOMIC_SLOT_COUNT * (kWarmup + kMeasured);
-        uint64_t observedAtomic = 0;
-        for (ibmw_reporter_slot_v1* slot : slots) {
-            const auto* reporterSlot =
-                reinterpret_cast<const ibmw::runtime::core::observability::Registry::ReporterSlot*>(slot);
-            observedAtomic += metrics.registry().ReporterValueForTesting(reporterSlot);
-        }
-        const bool conservationValid = observedAtomic == expectedAtomic;
-        const bool controlsSnapshotValid = metrics.FinalizeSnapshot(&kMetricsOwner);
-        if (!controlsSnapshotValid) {
-            std::cerr << "Core Metrics final snapshot failed\n";
-            return EXIT_CODE_SNAPSHOT_FAILED;
-        }
-        std::cout << std::setprecision(std::numeric_limits<double>::max_digits10) << "{\"order\":[";
-        for (size_t i = 0; i < controlNames.size(); ++i) {
-            if (i != 0) {
-                std::cout << ',';
-            }
-            std::cout << '\"' << controlNames[i] << '\"';
-        }
-        std::cout << "],\"iterations\":" << kMeasured << ",\"warmup\":" << kWarmup << ",\"lanes\":{";
-        constexpr std::array<std::string_view, CONTROL_LANE_COUNT> laneNames{"empty", "null", "noop_abi", "atomic"};
-        for (size_t i = 0; i < laneNames.size(); ++i) {
-            if (i != 0) {
-                std::cout << ',';
-            }
-            std::cout << '\"' << laneNames[i] << "\":{\"elapsed_ns\":" << results[i].elapsed_ns
-                      << ",\"ns_per_message\":" << results[i].ns_per_message << '}';
-        }
-        std::cout << "},\"atomic\":{\"expected_count\":" << expectedAtomic << ",\"observed_count\":" << observedAtomic
-                  << "},\"conservation_valid\":" << (conservationValid ? "true" : "false") << "}\n";
-        return conservationValid ? 0 : EXIT_CODE_CONSERVATION_FAILED;
-#endif
+    std::array<ibmw_reporter_slot_v1*, ATOMIC_SLOT_COUNT> slots{};
+    if (!RegisterControlSlots(api, &slots)) {
+        std::cerr << "Reporter control slot registration failed\n";
+        metrics.FinalizeSnapshot(&kMetricsOwner);
+        return EXIT_CODE_SLOT_REGISTRATION_FAILED;
     }
+    metrics.Start(&kMetricsOwner);
+    std::array<LaneResult, CONTROL_LANE_COUNT> results{};
+    for (size_t position = 0; position < controls.size(); ++position) {
+        const Control lane = controls[position];
+        RunControl(lane, api, slots, kWarmup);
+        const uint64_t startNs = MonotonicNowNs();
+        RunControl(lane, api, slots, kMeasured);
+        const uint64_t elapsedNs = MonotonicNowNs() - startNs;
+        const size_t index = static_cast<size_t>(lane);
+        results[index] = {elapsedNs, static_cast<double>(elapsedNs) / kMeasured};
+    }
+    const uint64_t expectedAtomic = ATOMIC_SLOT_COUNT * (kWarmup + kMeasured);
+    uint64_t observedAtomic = 0;
+    for (ibmw_reporter_slot_v1* slot : slots) {
+        const auto* reporterSlot =
+            reinterpret_cast<const ibmw::runtime::core::observability::Registry::ReporterSlot*>(slot);
+        observedAtomic += metrics.registry().ReporterValueForTesting(reporterSlot);
+    }
+    const bool conservationValid = observedAtomic == expectedAtomic;
+    const bool controlsSnapshotValid = metrics.FinalizeSnapshot(&kMetricsOwner);
+    if (!controlsSnapshotValid) {
+        std::cerr << "Core Metrics final snapshot failed\n";
+        return EXIT_CODE_SNAPSHOT_FAILED;
+    }
+    PrintControlsReport(controlNames, results, expectedAtomic, observedAtomic, conservationValid);
+    return conservationValid ? 0 : EXIT_CODE_CONSERVATION_FAILED;
+}
+#endif
+
+// Reads the slot kind override from IBMW_REPORTER_HOT_KIND; false when it is invalid.
+bool ReadHotKind(std::string_view* hotKind)
+{
+    if (const char* requestedKind = std::getenv("IBMW_REPORTER_HOT_KIND")) {
+        *hotKind = requestedKind;
+        if (*hotKind != "direct_iceoryx_loan" && *hotKind != "direct_shm_loan") {
+            std::cerr << "IBMW_REPORTER_HOT_KIND must be direct_iceoryx_loan or "
+                         "direct_shm_loan\n";
+            return false;
+        }
+    }
+    return true;
+}
+// Times the hot hook against one slot of the requested kind (or the unbound
+// null path) and prints the result as JSON.
+int RunHotMode(const ibmw_reporter_v1* api, std::string_view hotKind)
+{
+#ifdef IBMW_ENABLE_CORE_METRICS
+    auto& metrics = ibmw::runtime::core::observability::CoreMetricsController();
+#endif
     ibmw_reporter_slot_v1* slot = nullptr;
     if (api != nullptr) {
         static constexpr char metric[] = "hot_hook";
@@ -331,4 +321,56 @@ int main(int argc, char** argv)
               << ",\"ns_per_op\":" << (static_cast<double>(ns) / kMeasured)
               << ",\"reporter_bound\":" << (api ? "true" : "false") << "}\n";
     return 0;
+}
+} // namespace
+
+int main(int argc, char** argv)
+{
+    const bool controlsMode = argc == CONTROLS_MODE_ARGC && std::strcmp(argv[1], "--controls") == 0;
+    if (argc != 1 && !controlsMode) {
+        std::cerr << "usage: " << argv[0] << " [--controls empty,null,noop_abi,atomic]\n";
+        return 1;
+    }
+    std::array<Control, CONTROL_LANE_COUNT> controls{};
+    std::array<std::string_view, CONTROL_LANE_COUNT> controlNames{};
+    if (controlsMode && !ParseControls(argv[CONTROLS_VALUE_ARG], &controls, &controlNames)) {
+        std::cerr << "--controls requires exactly one permutation of "
+                     "empty,null,noop_abi,atomic\n";
+        return 1;
+    }
+    // The slot kind names the gate this run belongs to; the hook itself is the
+    // same ABI call for every transport.
+    std::string_view hotKind = "direct_iceoryx_loan";
+    if (!ReadHotKind(&hotKind)) {
+        return 1;
+    }
+#ifdef IBMW_ENABLE_CORE_METRICS
+    auto& metrics = ibmw::runtime::core::observability::CoreMetricsController();
+    metrics.Initialize(&kMetricsOwner);
+    const char* mode = std::getenv("IBMW_CORE_METRICS");
+    const bool countersRequested = mode != nullptr && std::string_view(mode) == "counters";
+    if (metrics.Enabled() != countersRequested) {
+        std::cerr << "Core Metrics initialization did not select the requested mode\n";
+        return EXIT_CODE_METRICS_MODE_MISMATCH;
+    }
+#endif
+    // A counters run is meaningful only when the reporter ABI is actually
+    // bound; an off/null run is the compile-out baseline, not instrumentation.
+    const ibmw_reporter_v1* api = ibmw_reporter_query_v1();
+#ifdef IBMW_ENABLE_CORE_METRICS
+    if ((api != nullptr) != countersRequested) {
+        std::cerr << "Reporter binding does not match the Core Metrics mode\n";
+        metrics.FinalizeSnapshot(&kMetricsOwner);
+        return EXIT_CODE_PRECONDITION_FAILED;
+    }
+#endif
+    if (controlsMode) {
+#ifndef IBMW_ENABLE_CORE_METRICS
+        std::cerr << "controls mode requires instrumented Core Metrics\n";
+        return EXIT_CODE_PRECONDITION_FAILED;
+#else
+        return RunControlsMode(metrics, countersRequested, api, controls, controlNames);
+#endif
+    }
+    return RunHotMode(api, hotKind);
 }

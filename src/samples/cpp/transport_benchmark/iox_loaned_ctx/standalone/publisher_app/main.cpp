@@ -83,6 +83,22 @@ void WaitForShutdownSignal()
     }
 }
 
+// Returns the engine's iceoryx transport driver, or nullptr when it is not in use.
+iox_ext::IceoryxTransportDriver* FindIceoryxDriver(Engine& engine)
+{
+    for (auto* td : engine.GetTransportBus().GetUsedTransportDriver()) {
+        if (td->Name() == "iceoryx") {
+#if defined(__OHOS__) || defined(__OHOS)
+            // OHOS hides RTTI identity across this plugin boundary.
+            return static_cast<iox_ext::IceoryxTransportDriver*>(td);
+#else
+            return dynamic_cast<iox_ext::IceoryxTransportDriver*>(td);
+#endif
+        }
+    }
+    return nullptr;
+}
+
 int main(int argc, char** argv)
 {
     if (!InstallSignalHandlers()) {
@@ -117,18 +133,7 @@ int main(int argc, char** argv)
         options.cfg_file_path = argv[1];
         engine.Initialize(options);
 
-        iox_ext::IceoryxTransportDriver* driver = nullptr;
-        for (auto* td : engine.GetTransportBus().GetUsedTransportDriver()) {
-            if (td->Name() == "iceoryx") {
-#if defined(__OHOS__) || defined(__OHOS)
-                // OHOS hides RTTI identity across this plugin boundary.
-                driver = static_cast<iox_ext::IceoryxTransportDriver*>(td);
-#else
-                driver = dynamic_cast<iox_ext::IceoryxTransportDriver*>(td);
-#endif
-                break;
-            }
-        }
+        iox_ext::IceoryxTransportDriver* driver = FindIceoryxDriver(engine);
         if (driver == nullptr) {
             std::cerr << "iceoryx driver not found in TransportBus\n";
             return -1;

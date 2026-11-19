@@ -80,13 +80,21 @@ struct BenchOptions {
     uint64_t measure_end_monotonic_ns{0};
 };
 
-// Parse the `bench_options` block from a yaml file path (typically
-// returned by core.GetConfigurator().GetConfigFilePath()). Throws on
-// malformed yaml; returns defaults for missing optional fields.
-inline BenchOptions LoadBenchOptions(std::string_view yamlFilePath)
+namespace bench_options_detail {
+
+// Assigns node[key] to field when the key is present; keeps the default otherwise.
+template <typename T>
+void ReadOptional(const YAML::Node& node, const char* key, T& field)
 {
-    BenchOptions opt;
-    YAML::Node root = YAML::LoadFile(std::string(yamlFilePath));
+    if (node[key]) {
+        field = node[key].as<T>();
+    }
+}
+
+// Returns the top-level `bench_options` node, or the first one nested one
+// level below the root. Throws when neither exists.
+inline YAML::Node FindBenchOptionsNode(const YAML::Node& root, std::string_view yamlFilePath)
+{
     YAML::Node bo = root["bench_options"];
     if (!bo && root.IsMap()) {
         for (const auto& entry : root) {
@@ -100,54 +108,12 @@ inline BenchOptions LoadBenchOptions(std::string_view yamlFilePath)
         throw std::runtime_error(std::string("LoadBenchOptions: missing top-level 'bench_options' in ") +
                                  std::string(yamlFilePath));
     }
-    if (bo["payload_bytes"]) {
-        opt.payload_bytes = bo["payload_bytes"].as<size_t>();
-    }
-    if (bo["topic"]) {
-        opt.topic = bo["topic"].as<std::string>();
-    }
-    if (bo["hz"]) {
-        opt.hz = bo["hz"].as<uint32_t>();
-    }
-    if (bo["duration_sec"]) {
-        opt.duration_sec = bo["duration_sec"].as<uint32_t>();
-    }
-    if (bo["message_count"]) {
-        opt.message_count = bo["message_count"].as<uint32_t>();
-    }
-    if (bo["start_delay_ms"]) {
-        opt.start_delay_ms = bo["start_delay_ms"].as<uint32_t>();
-    }
-    if (bo["label"]) {
-        opt.label = bo["label"].as<std::string>();
-    }
-    if (bo["csv_path"]) {
-        opt.csv_path = bo["csv_path"].as<std::string>();
-    }
-    if (bo["status_path"]) {
-        opt.status_path = bo["status_path"].as<std::string>();
-    }
-    if (bo["publisher_status_path"]) {
-        opt.publisher_status_path = bo["publisher_status_path"].as<std::string>();
-    }
-    if (bo["warmup_messages"]) {
-        opt.warmup_messages = bo["warmup_messages"].as<uint32_t>();
-    }
-    if (bo["batch_size"]) {
-        opt.batch_size = std::max<uint32_t>(1, bo["batch_size"].as<uint32_t>());
-    }
-    if (bo["warmup_sec"]) {
-        opt.warmup_sec = bo["warmup_sec"].as<uint32_t>();
-    }
-    if (bo["measured_sec"]) {
-        opt.measured_sec = bo["measured_sec"].as<uint32_t>();
-    }
-    if (bo["measure_begin_monotonic_ns"]) {
-        opt.measure_begin_monotonic_ns = bo["measure_begin_monotonic_ns"].as<uint64_t>();
-    }
-    if (bo["measure_end_monotonic_ns"]) {
-        opt.measure_end_monotonic_ns = bo["measure_end_monotonic_ns"].as<uint64_t>();
-    }
+    return bo;
+}
+
+// Checks that the optional monotonic measurement window is consistent.
+inline void ValidateMeasureWindow(const BenchOptions& opt)
+{
     const uint64_t begin = opt.measure_begin_monotonic_ns;
     const uint64_t end = opt.measure_end_monotonic_ns;
     if ((begin == 0) != (end == 0)) {
@@ -159,6 +125,37 @@ inline BenchOptions LoadBenchOptions(std::string_view yamlFilePath)
     if (begin != 0 && opt.duration_sec < opt.warmup_sec + opt.measured_sec) {
         throw std::runtime_error("LoadBenchOptions: duration_sec must cover warmup_sec + measured_sec");
     }
+}
+
+} // namespace bench_options_detail
+
+// Parse the `bench_options` block from a yaml file path (typically
+// returned by core.GetConfigurator().GetConfigFilePath()). Throws on
+// malformed yaml; returns defaults for missing optional fields.
+inline BenchOptions LoadBenchOptions(std::string_view yamlFilePath)
+{
+    BenchOptions opt;
+    YAML::Node root = YAML::LoadFile(std::string(yamlFilePath));
+    YAML::Node bo = bench_options_detail::FindBenchOptionsNode(root, yamlFilePath);
+    bench_options_detail::ReadOptional(bo, "payload_bytes", opt.payload_bytes);
+    bench_options_detail::ReadOptional(bo, "topic", opt.topic);
+    bench_options_detail::ReadOptional(bo, "hz", opt.hz);
+    bench_options_detail::ReadOptional(bo, "duration_sec", opt.duration_sec);
+    bench_options_detail::ReadOptional(bo, "message_count", opt.message_count);
+    bench_options_detail::ReadOptional(bo, "start_delay_ms", opt.start_delay_ms);
+    bench_options_detail::ReadOptional(bo, "label", opt.label);
+    bench_options_detail::ReadOptional(bo, "csv_path", opt.csv_path);
+    bench_options_detail::ReadOptional(bo, "status_path", opt.status_path);
+    bench_options_detail::ReadOptional(bo, "publisher_status_path", opt.publisher_status_path);
+    bench_options_detail::ReadOptional(bo, "warmup_messages", opt.warmup_messages);
+    if (bo["batch_size"]) {
+        opt.batch_size = std::max<uint32_t>(1, bo["batch_size"].as<uint32_t>());
+    }
+    bench_options_detail::ReadOptional(bo, "warmup_sec", opt.warmup_sec);
+    bench_options_detail::ReadOptional(bo, "measured_sec", opt.measured_sec);
+    bench_options_detail::ReadOptional(bo, "measure_begin_monotonic_ns", opt.measure_begin_monotonic_ns);
+    bench_options_detail::ReadOptional(bo, "measure_end_monotonic_ns", opt.measure_end_monotonic_ns);
+    bench_options_detail::ValidateMeasureWindow(opt);
     return opt;
 }
 
