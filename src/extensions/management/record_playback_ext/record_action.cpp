@@ -89,6 +89,84 @@ struct convert<ibmw::extensions::record_playback_extension::RecordAction::Option
         return node;
     }
 
+    static void DecodeStoragePolicy(const Node& storagePolicy, Options::StoragePolicy& policy)
+    {
+        if (storagePolicy["max_bag_size_m"]) {
+            policy.max_bag_size_m = storagePolicy["max_bag_size_m"].as<uint32_t>();
+        }
+
+        if (storagePolicy["max_bag_num"]) {
+            policy.max_bag_num = storagePolicy["max_bag_num"].as<uint32_t>();
+        }
+
+        if (storagePolicy["msg_write_interval"]) {
+            policy.msg_write_interval = storagePolicy["msg_write_interval"].as<uint32_t>();
+        }
+
+        if (storagePolicy["msg_write_interval_time"]) {
+            policy.msg_write_interval_time = storagePolicy["msg_write_interval_time"].as<uint32_t>();
+        }
+
+        if (storagePolicy["compression_mode"]) {
+            auto compressionMode = ibmw::common::util::StrToLower(storagePolicy["compression_mode"].as<std::string>());
+            static const std::unordered_set<std::string> validCompressionModeSet = {"none", "lz4", "zstd"};
+            if (!validCompressionModeSet.contains(compressionMode)) {
+                throw ibmw::common::util::IbmwException("Invalid compression mode: " + compressionMode);
+            }
+            policy.compression_mode = compressionMode;
+        }
+
+        if (storagePolicy["compression_level"]) {
+            auto compressionLevel = storagePolicy["compression_level"].as<std::string>();
+            static const std::unordered_set<std::string> validCompressionLevelSet = {"fastest", "fast", "default",
+                                                                                     "slow", "slowest"};
+            if (!validCompressionLevelSet.contains(compressionLevel)) {
+                throw ibmw::common::util::IbmwException("Invalid compression level: " + compressionLevel);
+            }
+            policy.compression_level = compressionLevel;
+        }
+
+        if (storagePolicy["new_folder_daily"]) {
+            policy.new_folder_daily = storagePolicy["new_folder_daily"].as<bool>();
+        }
+
+        if (storagePolicy["min_free_space_m"]) {
+            policy.min_free_space_m = storagePolicy["min_free_space_m"].as<uint32_t>();
+        }
+
+        if (storagePolicy["max_folder_num"]) {
+            policy.max_folder_num = storagePolicy["max_folder_num"].as<uint32_t>();
+        }
+
+        if (storagePolicy["max_total_size_m"]) {
+            policy.max_total_size_m = storagePolicy["max_total_size_m"].as<uint32_t>();
+        }
+    }
+
+    static ibmw::extensions::record_playback_extension::TopicMeta DecodeTopicMeta(const Node& topicMetaNode)
+    {
+        auto topicMeta = ibmw::extensions::record_playback_extension::TopicMeta{
+            .topic_name = topicMetaNode["topic"].as<std::string>(),
+            .msg_type = topicMetaNode["msg_type"].as<std::string>()};
+
+        if (topicMetaNode["serialization_type"]) {
+            topicMeta.serialization_type = topicMetaNode["serialization_type"].as<std::string>();
+        }
+
+        if (topicMetaNode["sample_freq"]) {
+            topicMeta.sample_freq = topicMetaNode["sample_freq"].as<double>();
+        }
+
+        if (topicMetaNode["record_enabled"]) {
+            topicMeta.record_enabled = topicMetaNode["record_enabled"].as<bool>();
+        }
+
+        if (topicMetaNode["cache_last_msg"]) {
+            topicMeta.cache_last_msg = topicMetaNode["cache_last_msg"].as<bool>();
+        }
+        return topicMeta;
+    }
+
     static bool decode(const Node& node, Options& rhs)
     {
         if (!node.IsMap()) {
@@ -111,59 +189,7 @@ struct convert<ibmw::extensions::record_playback_extension::RecordAction::Option
         }
 
         if (node["storage_policy"]) {
-            Node storagePolicy = node["storage_policy"];
-
-            if (storagePolicy["max_bag_size_m"]) {
-                rhs.storage_policy.max_bag_size_m = storagePolicy["max_bag_size_m"].as<uint32_t>();
-            }
-
-            if (storagePolicy["max_bag_num"]) {
-                rhs.storage_policy.max_bag_num = storagePolicy["max_bag_num"].as<uint32_t>();
-            }
-
-            if (storagePolicy["msg_write_interval"]) {
-                rhs.storage_policy.msg_write_interval = storagePolicy["msg_write_interval"].as<uint32_t>();
-            }
-
-            if (storagePolicy["msg_write_interval_time"]) {
-                rhs.storage_policy.msg_write_interval_time = storagePolicy["msg_write_interval_time"].as<uint32_t>();
-            }
-
-            if (storagePolicy["compression_mode"]) {
-                auto compressionMode =
-                    ibmw::common::util::StrToLower(storagePolicy["compression_mode"].as<std::string>());
-                static const std::unordered_set<std::string> validCompressionModeSet = {"none", "lz4", "zstd"};
-                if (!validCompressionModeSet.contains(compressionMode)) {
-                    throw ibmw::common::util::IbmwException("Invalid compression mode: " + compressionMode);
-                }
-                rhs.storage_policy.compression_mode = compressionMode;
-            }
-
-            if (storagePolicy["compression_level"]) {
-                auto compressionLevel = storagePolicy["compression_level"].as<std::string>();
-                static const std::unordered_set<std::string> validCompressionLevelSet = {"fastest", "fast", "default",
-                                                                                         "slow", "slowest"};
-                if (!validCompressionLevelSet.contains(compressionLevel)) {
-                    throw ibmw::common::util::IbmwException("Invalid compression level: " + compressionLevel);
-                }
-                rhs.storage_policy.compression_level = compressionLevel;
-            }
-
-            if (storagePolicy["new_folder_daily"]) {
-                rhs.storage_policy.new_folder_daily = storagePolicy["new_folder_daily"].as<bool>();
-            }
-
-            if (storagePolicy["min_free_space_m"]) {
-                rhs.storage_policy.min_free_space_m = storagePolicy["min_free_space_m"].as<uint32_t>();
-            }
-
-            if (storagePolicy["max_folder_num"]) {
-                rhs.storage_policy.max_folder_num = storagePolicy["max_folder_num"].as<uint32_t>();
-            }
-
-            if (storagePolicy["max_total_size_m"]) {
-                rhs.storage_policy.max_total_size_m = storagePolicy["max_total_size_m"].as<uint32_t>();
-            }
+            DecodeStoragePolicy(node["storage_policy"], rhs.storage_policy);
         }
 
         if (node["extra_attributes"] && node["extra_attributes"].IsMap()) {
@@ -185,27 +211,7 @@ struct convert<ibmw::extensions::record_playback_extension::RecordAction::Option
 
         if (node["topic_meta_list"] && node["topic_meta_list"].IsSequence()) {
             for (const auto& topicMetaNode : node["topic_meta_list"]) {
-                auto topicMeta = ibmw::extensions::record_playback_extension::TopicMeta{
-                    .topic_name = topicMetaNode["topic"].as<std::string>(),
-                    .msg_type = topicMetaNode["msg_type"].as<std::string>()};
-
-                if (topicMetaNode["serialization_type"]) {
-                    topicMeta.serialization_type = topicMetaNode["serialization_type"].as<std::string>();
-                }
-
-                if (topicMetaNode["sample_freq"]) {
-                    topicMeta.sample_freq = topicMetaNode["sample_freq"].as<double>();
-                }
-
-                if (topicMetaNode["record_enabled"]) {
-                    topicMeta.record_enabled = topicMetaNode["record_enabled"].as<bool>();
-                }
-
-                if (topicMetaNode["cache_last_msg"]) {
-                    topicMeta.cache_last_msg = topicMetaNode["cache_last_msg"].as<bool>();
-                }
-
-                rhs.topic_meta_list.emplace_back(std::move(topicMeta));
+                rhs.topic_meta_list.emplace_back(DecodeTopicMeta(topicMetaNode));
             }
         }
 
@@ -275,7 +281,42 @@ void RecordAction::Initialize(YAML::Node options)
     task_state_ = std::make_shared<TaskState>();
     task_state_->owner = this;
 
-    // check topic meta
+    CheckTopicSerialization();
+    AddTopicMetas();
+    // misc
+    // 0 disables splitting like the other storage_policy limits.
+    max_bag_size_ = options_.storage_policy.max_bag_size_m == 0
+                        ? std::numeric_limits<size_t>::max()
+                        : static_cast<size_t>(options_.storage_policy.max_bag_size_m) * BYTES_PER_MEBIBYTE;
+    max_preparation_duration_ns_ = SecondsToNsSaturated(options_.max_preparation_duration_s);
+    max_preparation_cache_bytes_ = static_cast<size_t>(options_.max_preparation_cache_m) * BYTES_PER_MEBIBYTE;
+
+    metadata_.version = kVersion;
+    if (options_.extra_attributes && !options_.extra_attributes.IsNull()) {
+        metadata_.extra_attributes = options_.extra_attributes;
+    } else {
+        metadata_.extra_attributes = YAML::Node(YAML::NodeType::Null);
+    }
+
+    SetMcapOptions();
+    RegisterTopicSchemas();
+
+    parent_bag_path_ = std::filesystem::absolute(options_.bag_path);
+    if (!(std::filesystem::exists(parent_bag_path_) && std::filesystem::is_directory(parent_bag_path_))) {
+        if (!parent_bag_path_.empty()) {
+            std::filesystem::create_directories(parent_bag_path_);
+        }
+    }
+
+    if (options_.mode == Options::Mode::kImd) {
+        bool ret = OpenNewFolderToRecord();
+        MW_REQUIRE(ret, "Open new folder to record failed.");
+    }
+    options = options_;
+}
+
+void RecordAction::CheckTopicSerialization()
+{
     for (auto& topicMeta : options_.topic_meta_list) {
         // check msg type
         auto typeSupportRef = get_type_support_func_(topicMeta.msg_type);
@@ -301,7 +342,10 @@ void RecordAction::Initialize(YAML::Node options)
         MW_REQUIRE(IsValidSampleFreq(topicMeta.sample_freq), "Sample freq must be 0 or a finite value >= {}",
                    kMinSampleFreq);
     }
+}
 
+void RecordAction::AddTopicMetas()
+{
     for (auto& topicMetaOption : options_.topic_meta_list) {
         ibmw::transport::TopicMetaKey key{.topic_name = topicMetaOption.topic_name,
                                           .msg_type = topicMetaOption.msg_type};
@@ -324,22 +368,10 @@ void RecordAction::Initialize(YAML::Node options)
         metadata_.topics.emplace_back(topicMeta);
         topic_meta_map_.emplace(key, topicMeta);
     }
-    // misc
-    // 0 disables splitting like the other storage_policy limits.
-    max_bag_size_ = options_.storage_policy.max_bag_size_m == 0
-                        ? std::numeric_limits<size_t>::max()
-                        : static_cast<size_t>(options_.storage_policy.max_bag_size_m) * BYTES_PER_MEBIBYTE;
-    max_preparation_duration_ns_ = SecondsToNsSaturated(options_.max_preparation_duration_s);
-    max_preparation_cache_bytes_ = static_cast<size_t>(options_.max_preparation_cache_m) * BYTES_PER_MEBIBYTE;
+}
 
-    metadata_.version = kVersion;
-    if (options_.extra_attributes && !options_.extra_attributes.IsNull()) {
-        metadata_.extra_attributes = options_.extra_attributes;
-    } else {
-        metadata_.extra_attributes = YAML::Node(YAML::NodeType::Null);
-    }
-
-    SetMcapOptions();
+void RecordAction::RegisterTopicSchemas()
+{
     for (auto& topicMeta : metadata_.topics) {
         auto schema = get_schema_support_func_(topicMeta.msg_type, topicMeta.serialization_type);
         MW_REQUIRE(schema.has_value(),
@@ -369,19 +401,6 @@ void RecordAction::Initialize(YAML::Node options)
         topic_runtime_map_[topicMeta.id].record_enabled = topicMeta.record_enabled;
         topic_runtime_map_[topicMeta.id].cache_last_msg = topicMeta.cache_last_msg;
     }
-
-    parent_bag_path_ = std::filesystem::absolute(options_.bag_path);
-    if (!(std::filesystem::exists(parent_bag_path_) && std::filesystem::is_directory(parent_bag_path_))) {
-        if (!parent_bag_path_.empty()) {
-            std::filesystem::create_directories(parent_bag_path_);
-        }
-    }
-
-    if (options_.mode == Options::Mode::kImd) {
-        bool ret = OpenNewFolderToRecord();
-        MW_REQUIRE(ret, "Open new folder to record failed.");
-    }
-    options = options_;
 }
 
 void RecordAction::Start()
@@ -495,90 +514,77 @@ void RecordAction::AddRecord(OneRecord&& record)
         return;
     }
 
-    if (options_.mode == Options::Mode::kImd) {
-        auto taskState = task_state_;
-        executor_.Dispatch([taskState, record{std::move(record)}]() mutable {
-            RecordAction* action = nullptr;
-            if (!taskState || !taskState->Enter(action)) {
-                return;
-            }
-            struct Guard {
-                std::shared_ptr<TaskState> state;
-                ~Guard() { state->Leave(); }
-            } guard{taskState};
-            if (action->state_.load() != State::kStart) {
-                return;
-            }
-            auto& runtimeInfo = action->topic_runtime_map_[record.topic_index];
-            if (!action->options_.record_enabled || !runtimeInfo.record_enabled) {
-                return;
-            }
-            if (runtimeInfo.sample_interval > 0 && record.log_timestamp >= runtimeInfo.last_timestamp &&
-                record.log_timestamp - runtimeInfo.last_timestamp < runtimeInfo.sample_interval) {
-                return;
-            }
-            runtimeInfo.last_timestamp = record.log_timestamp;
-            if (runtimeInfo.cache_last_msg) {
-                runtimeInfo.last_msg = record;
-            }
+    auto taskState = task_state_;
+    executor_.Dispatch([taskState, record{std::move(record)}]() mutable { RunRecordTask(taskState, record); });
+}
 
-            action->AddRecordImpl(std::move(record));
-        });
-    } else if (options_.mode == Options::Mode::kSignal) {
-        auto taskState = task_state_;
-        executor_.Dispatch([taskState, record{std::move(record)}]() mutable {
-            RecordAction* action = nullptr;
-            if (!taskState || !taskState->Enter(action)) {
-                return;
-            }
-            struct Guard {
-                std::shared_ptr<TaskState> state;
-                ~Guard() { state->Leave(); }
-            } guard{taskState};
-            if (action->state_.load() != State::kStart) {
-                return;
-            }
+void RecordAction::RunRecordTask(const std::shared_ptr<TaskState>& taskState, OneRecord& record)
+{
+    RecordAction* action = nullptr;
+    if (!taskState || !taskState->Enter(action)) {
+        return;
+    }
+    struct Guard {
+        std::shared_ptr<TaskState> state;
+        ~Guard() { state->Leave(); }
+    } guard{taskState};
+    if (action->state_.load() != State::kStart) {
+        return;
+    }
+    if (!action->AcceptRecord(record)) {
+        return;
+    }
+    if (action->options_.mode == Options::Mode::kImd) {
+        action->AddRecordImpl(std::move(record));
+        return;
+    }
+    action->HandleSignalRecord(std::move(record));
+}
 
-            auto& runtimeInfo = action->topic_runtime_map_[record.topic_index];
-            if (!action->options_.record_enabled || !runtimeInfo.record_enabled) {
-                return;
-            }
-            if (runtimeInfo.sample_interval > 0 && record.log_timestamp >= runtimeInfo.last_timestamp &&
-                record.log_timestamp - runtimeInfo.last_timestamp < runtimeInfo.sample_interval) {
-                return;
-            }
-            runtimeInfo.last_timestamp = record.log_timestamp;
-            if (runtimeInfo.cache_last_msg) {
-                runtimeInfo.last_msg = record;
-            }
+bool RecordAction::AcceptRecord(const OneRecord& record)
+{
+    auto& runtimeInfo = topic_runtime_map_[record.topic_index];
+    if (!options_.record_enabled || !runtimeInfo.record_enabled) {
+        return false;
+    }
+    if (runtimeInfo.sample_interval > 0 && record.log_timestamp >= runtimeInfo.last_timestamp &&
+        record.log_timestamp - runtimeInfo.last_timestamp < runtimeInfo.sample_interval) {
+        return false;
+    }
+    runtimeInfo.last_timestamp = record.log_timestamp;
+    if (runtimeInfo.cache_last_msg) {
+        runtimeInfo.last_msg = record;
+    }
+    return true;
+}
 
-            uint64_t curTimestamp = record.log_timestamp;
+void RecordAction::HandleSignalRecord(OneRecord&& record)
+{
+    uint64_t curTimestamp = record.log_timestamp;
 
-            if (action->recording_flag_) {
-                if (action->stop_record_timestamp_ != 0 && curTimestamp > action->stop_record_timestamp_) {
-                    action->recording_flag_ = false;
-                    action->CloseRecord();
-                }
-            }
+    if (recording_flag_) {
+        if (stop_record_timestamp_ != 0 && curTimestamp > stop_record_timestamp_) {
+            recording_flag_ = false;
+            CloseRecord();
+        }
+    }
 
-            if (action->recording_flag_) {
-                action->AddRecordImpl(std::move(record));
-            } else {
-                action->cur_cache_.emplace_back(std::move(record));
-                if (action->max_preparation_cache_bytes_ != 0) [[unlikely]] {
-                    action->BoundPreparationCache();
-                }
+    if (recording_flag_) {
+        AddRecordImpl(std::move(record));
+        return;
+    }
+    cur_cache_.emplace_back(std::move(record));
+    if (max_preparation_cache_bytes_ != 0) [[unlikely]] {
+        BoundPreparationCache();
+    }
 
-                auto curCacheBeginTimestamp = action->cur_cache_.begin()->log_timestamp;
+    auto curCacheBeginTimestamp = cur_cache_.begin()->log_timestamp;
 
-                if (curTimestamp >= curCacheBeginTimestamp &&
-                    (curTimestamp - curCacheBeginTimestamp) > action->max_preparation_duration_ns_) {
-                    action->cur_cache_.swap(action->last_cache_);
-                    action->cur_cache_.clear();
-                    action->last_cache_bytes_ = std::exchange(action->cur_cache_bytes_, 0);
-                }
-            }
-        });
+    if (curTimestamp >= curCacheBeginTimestamp &&
+        (curTimestamp - curCacheBeginTimestamp) > max_preparation_duration_ns_) {
+        cur_cache_.swap(last_cache_);
+        cur_cache_.clear();
+        last_cache_bytes_ = std::exchange(cur_cache_bytes_, 0);
     }
 }
 
@@ -605,80 +611,7 @@ bool RecordAction::StartSignalRecord(uint64_t preparationDurationS, uint64_t rec
             ~Guard() { state->Leave(); }
         } guard{taskState};
         try {
-            if (action->state_.load() != State::kStart) [[unlikely]] {
-                latch.CountDown();
-                return;
-            }
-
-            if (action->recording_flag_) {
-                MW_WARN("Recording is already in progress");
-                latch.CountDown();
-                return;
-            }
-
-            // Set only once the folder is open: a failed start must not block
-            // the next one.
-            bool ret = action->OpenNewFolderToRecord();
-            MW_REQUIRE(ret, "Open new folder to record failed.");
-            action->recording_flag_ = true;
-            filefolder = action->real_bag_path_.string();
-
-            uint64_t now = ibmw::common::util::GetCurTimestampNs();
-
-            action->stop_record_timestamp_ = AddSaturated(now, SecondsToNsSaturated(recordDurationS));
-
-            uint64_t startRecordTimestamp = SubSaturated(now, SecondsToNsSaturated(preparationDurationS));
-
-            // Use binary search to locate the starting point for recording in the cache
-            size_t lastCacheSize = action->last_cache_.size();
-            size_t curCacheSize = action->cur_cache_.size();
-            size_t allCacheSize = lastCacheSize + curCacheSize;
-
-            if (allCacheSize == 0) {
-                latch.CountDown();
-                return;
-            }
-
-            auto getCahceTimestamp = [&lastCacheSize, &action](size_t idx) {
-                return (idx < lastCacheSize) ? action->last_cache_[idx].log_timestamp
-                                             : action->cur_cache_[idx - lastCacheSize].log_timestamp;
-            };
-
-            size_t low = 0;
-            size_t high = allCacheSize - 1;
-
-            while (low < high) {
-                size_t mid = low + (high - low) / 2;
-                if (getCahceTimestamp(mid) < startRecordTimestamp) {
-                    low = mid + 1;
-                } else {
-                    high = mid;
-                }
-            }
-
-            // Write cache to db
-            if (low < lastCacheSize) {
-                for (size_t ii = low; ii < lastCacheSize; ++ii) {
-                    action->AddRecordImpl(std::move(action->last_cache_[ii]));
-                }
-
-                for (size_t ii = 0; ii < curCacheSize; ++ii) {
-                    action->AddRecordImpl(std::move(action->cur_cache_[ii]));
-                }
-            } else {
-                for (size_t ii = low - lastCacheSize; ii < curCacheSize; ++ii) {
-                    action->AddRecordImpl(std::move(action->cur_cache_[ii]));
-                }
-            }
-
-            // Clear the cache
-            action->last_cache_.clear();
-            action->cur_cache_.clear();
-            action->last_cache_bytes_ = action->cur_cache_bytes_ = 0;
-            if (action->dropped_cache_records_ != 0) {
-                MW_WARN("{} records before the start were dropped by max_preparation_cache_m.",
-                        std::exchange(action->dropped_cache_records_, 0));
-            }
+            action->BeginSignalRecord(preparationDurationS, recordDurationS, filefolder);
         } catch (...) {
             *error = std::current_exception();
         }
@@ -693,6 +626,84 @@ bool RecordAction::StartSignalRecord(uint64_t preparationDurationS, uint64_t rec
         std::rethrow_exception(*error);
     }
     return true;
+}
+
+void RecordAction::BeginSignalRecord(uint64_t preparationDurationS, uint64_t recordDurationS, std::string& filefolder)
+{
+    if (state_.load() != State::kStart) [[unlikely]] {
+        return;
+    }
+
+    if (recording_flag_) {
+        MW_WARN("Recording is already in progress");
+        return;
+    }
+
+    // Set only once the folder is open: a failed start must not block
+    // the next one.
+    bool ret = OpenNewFolderToRecord();
+    MW_REQUIRE(ret, "Open new folder to record failed.");
+    recording_flag_ = true;
+    filefolder = real_bag_path_.string();
+
+    uint64_t now = ibmw::common::util::GetCurTimestampNs();
+
+    stop_record_timestamp_ = AddSaturated(now, SecondsToNsSaturated(recordDurationS));
+
+    uint64_t startRecordTimestamp = SubSaturated(now, SecondsToNsSaturated(preparationDurationS));
+    WritePreparationCache(startRecordTimestamp);
+}
+
+void RecordAction::WritePreparationCache(uint64_t startRecordTimestamp)
+{
+    // Use binary search to locate the starting point for recording in the cache
+    size_t lastCacheSize = last_cache_.size();
+    size_t curCacheSize = cur_cache_.size();
+    size_t allCacheSize = lastCacheSize + curCacheSize;
+
+    if (allCacheSize == 0) {
+        return;
+    }
+
+    auto getCahceTimestamp = [this, lastCacheSize](size_t idx) {
+        return (idx < lastCacheSize) ? last_cache_[idx].log_timestamp : cur_cache_[idx - lastCacheSize].log_timestamp;
+    };
+
+    size_t low = 0;
+    size_t high = allCacheSize - 1;
+
+    while (low < high) {
+        size_t mid = low + (high - low) / 2;
+        if (getCahceTimestamp(mid) < startRecordTimestamp) {
+            low = mid + 1;
+        } else {
+            high = mid;
+        }
+    }
+
+    // Write cache to db
+    if (low < lastCacheSize) {
+        for (size_t ii = low; ii < lastCacheSize; ++ii) {
+            AddRecordImpl(std::move(last_cache_[ii]));
+        }
+
+        for (size_t ii = 0; ii < curCacheSize; ++ii) {
+            AddRecordImpl(std::move(cur_cache_[ii]));
+        }
+    } else {
+        for (size_t ii = low - lastCacheSize; ii < curCacheSize; ++ii) {
+            AddRecordImpl(std::move(cur_cache_[ii]));
+        }
+    }
+
+    // Clear the cache
+    last_cache_.clear();
+    cur_cache_.clear();
+    last_cache_bytes_ = cur_cache_bytes_ = 0;
+    if (dropped_cache_records_ != 0) {
+        MW_WARN("{} records before the start were dropped by max_preparation_cache_m.",
+                std::exchange(dropped_cache_records_, 0));
+    }
 }
 
 bool RecordAction::StopSignalRecord()
@@ -783,36 +794,38 @@ RecordAction::UpdateResult RecordAction::UpdateTopicMetaRecord(std::vector<Topic
                     ~Guard() { state->Leave(); }
                 } guard{taskState};
                 if (action->state_.load() == State::kStart) {
-                    std::vector<uint32_t> ids;
-                    ids.reserve(moveTopicMetaList.size());
-                    for (const auto& topicMeta : moveTopicMetaList) {
-                        ibmw::transport::TopicMetaKey key{.topic_name = topicMeta.topic_name,
-                                                          .msg_type = topicMeta.msg_type};
-                        auto itr = action->topic_meta_map_.find(key);
-                        if (itr == action->topic_meta_map_.end()) [[unlikely]] {
-                            MW_WARN("Topic meta not found: {} {}", topicMeta.topic_name, topicMeta.msg_type);
-                            result = UpdateResult::kTopicNotFound;
-                            break;
-                        }
-                        ids.push_back(itr->second.id);
-                    }
-                    if (result != UpdateResult::kTopicNotFound) {
-                        if (actionRecordEnabled.has_value()) {
-                            action->options_.record_enabled = actionRecordEnabled.value();
-                        }
-                        for (size_t i = 0; i < ids.size(); ++i) {
-                            auto& runtime = action->topic_runtime_map_[ids[i]];
-                            runtime.record_enabled = moveTopicMetaList[i].record_enabled;
-                            runtime.sample_interval = SampleIntervalNs(moveTopicMetaList[i].sample_freq);
-                        }
-                        result = UpdateResult::kOk;
-                    }
+                    result = action->ApplyTopicMetaUpdate(moveTopicMetaList, actionRecordEnabled);
                 }
             }
             latch.CountDown();
         });
     latch.CloseAndWait();
     return result;
+}
+
+RecordAction::UpdateResult RecordAction::ApplyTopicMetaUpdate(const std::vector<TopicMeta>& topicMetaList,
+                                                              std::optional<bool> actionRecordEnabled)
+{
+    std::vector<uint32_t> ids;
+    ids.reserve(topicMetaList.size());
+    for (const auto& topicMeta : topicMetaList) {
+        ibmw::transport::TopicMetaKey key{.topic_name = topicMeta.topic_name, .msg_type = topicMeta.msg_type};
+        auto itr = topic_meta_map_.find(key);
+        if (itr == topic_meta_map_.end()) [[unlikely]] {
+            MW_WARN("Topic meta not found: {} {}", topicMeta.topic_name, topicMeta.msg_type);
+            return UpdateResult::kTopicNotFound;
+        }
+        ids.push_back(itr->second.id);
+    }
+    if (actionRecordEnabled.has_value()) {
+        options_.record_enabled = actionRecordEnabled.value();
+    }
+    for (size_t i = 0; i < ids.size(); ++i) {
+        auto& runtime = topic_runtime_map_[ids[i]];
+        runtime.record_enabled = topicMetaList[i].record_enabled;
+        runtime.sample_interval = SampleIntervalNs(topicMetaList[i].sample_freq);
+    }
+    return UpdateResult::kOk;
 }
 
 void RecordAction::GetStatusSnapshot(StatusSnapshot& snapshot, ibmw::util::DynamicLatch& latch)
@@ -829,18 +842,23 @@ void RecordAction::GetStatusSnapshot(StatusSnapshot& snapshot, ibmw::util::Dynam
                 ~Guard() { state->Leave(); }
             } guard{taskState};
             if (action->state_.load() == State::kStart) {
-                snapshot.record_enabled = action->options_.record_enabled;
-                snapshot.topic_meta_list = action->metadata_.topics;
-                for (auto& topicMeta : snapshot.topic_meta_list) {
-                    auto itr = action->topic_runtime_map_.find(topicMeta.id);
-                    if (itr != action->topic_runtime_map_.end()) {
-                        topicMeta.record_enabled = itr->second.record_enabled;
-                    }
-                }
+                action->FillStatusSnapshot(snapshot);
             }
         }
         latch.CountDown();
     });
+}
+
+void RecordAction::FillStatusSnapshot(StatusSnapshot& snapshot) const
+{
+    snapshot.record_enabled = options_.record_enabled;
+    snapshot.topic_meta_list = metadata_.topics;
+    for (auto& topicMeta : snapshot.topic_meta_list) {
+        auto itr = topic_runtime_map_.find(topicMeta.id);
+        if (itr != topic_runtime_map_.end()) {
+            topicMeta.record_enabled = itr->second.record_enabled;
+        }
+    }
 }
 
 size_t RecordAction::GetFileSize() const
@@ -865,21 +883,24 @@ bool RecordAction::IsNewFolderNeeded(uint64_t timestamp) const
     return false;
 }
 
+bool RecordAction::ResumePausedWrite(uint64_t timestamp)
+{
+    if (std::chrono::steady_clock::now() < next_space_check_) {
+        return false;
+    }
+    // The pause may have spanned midnight.
+    if (IsNewFolderNeeded(timestamp)) {
+        OpenNewFolderToRecord();
+    } else {
+        OpenNewMcapToRecord(timestamp);
+    }
+    return !write_paused_;
+}
+
 void RecordAction::AddRecordImpl(OneRecord&& record)
 {
-    if (write_paused_) [[unlikely]] {
-        if (std::chrono::steady_clock::now() < next_space_check_) {
-            return;
-        }
-        // The pause may have spanned midnight.
-        if (IsNewFolderNeeded(record.log_timestamp)) {
-            OpenNewFolderToRecord();
-        } else {
-            OpenNewMcapToRecord(record.log_timestamp);
-        }
-        if (write_paused_) {
-            return;
-        }
+    if (write_paused_ && !ResumePausedWrite(record.log_timestamp)) [[unlikely]] {
+        return;
     }
 
     // try to open a new
@@ -946,6 +967,18 @@ struct ExtraFileEntry {
     bool is_dir;
 };
 
+bool AddExtraRegularFile(const std::filesystem::directory_entry& file, const std::filesystem::path& root,
+                         uintmax_t budget, std::vector<ExtraFileEntry>& entries, uintmax_t& total)
+{
+    total += file.file_size();
+    if (total > budget) {
+        MW_WARN("Extra file path '{}' exceeds the {} bytes limit, skip copying.", root.string(), budget);
+        return false;
+    }
+    entries.push_back({file.path().lexically_relative(root), false});
+    return true;
+}
+
 // Lists the tree under `root` without following symbolic links; returns
 // false (with a warning) if it holds more than `budget` bytes or more than
 // kMaxExtraFileEntries entries.
@@ -966,18 +999,88 @@ bool CollectExtraFileTree(const std::filesystem::path& root, uintmax_t budget, s
         }
         if (std::filesystem::is_directory(status)) {
             entries.push_back({it->path().lexically_relative(root), true});
-        } else if (std::filesystem::is_regular_file(status)) {
-            total += it->file_size();
-            if (total > budget) {
-                MW_WARN("Extra file path '{}' exceeds the {} bytes limit, skip copying.", root.string(), budget);
-                return false;
-            }
-            entries.push_back({it->path().lexically_relative(root), false});
-        } else {
+            continue;
+        }
+        if (!std::filesystem::is_regular_file(status)) {
             MW_WARN("Extra file '{}' is neither regular file nor directory, skip copying.", it->path().string());
+            continue;
+        }
+        if (!AddExtraRegularFile(*it, root, budget, entries, total)) {
+            return false;
         }
     }
     return true;
+}
+
+// Copies the listed entries of the directory `srcPath` to `dest`.
+void CopyExtraFileTree(const std::filesystem::path& srcPath, const std::filesystem::path& dest,
+                       const std::vector<ExtraFileEntry>& entries)
+{
+    std::filesystem::create_directories(dest);
+    for (const auto& entry : entries) {
+        if (entry.is_dir) {
+            std::filesystem::create_directories(dest / entry.rel);
+        } else if (std::filesystem::is_regular_file(std::filesystem::symlink_status(srcPath / entry.rel))) {
+            // Re-checked: the entry may have been replaced since it was listed.
+            std::filesystem::copy_file(srcPath / entry.rel, dest / entry.rel);
+        } else {
+            MW_WARN("Extra file '{}' changed while copying, skip it.", (srcPath / entry.rel).string());
+        }
+    }
+}
+
+// Copies one configured extra file path below `extraFileDir`; `copied` is the
+// byte budget already used.
+void CopyExtraFilePath(const std::string& filePathStr, const std::filesystem::path& extraFileDir, uintmax_t& copied)
+{
+    // The copy keeps the configured name; if the configured path itself is
+    // a link, its target is copied.
+    std::filesystem::path configured = std::filesystem::absolute(filePathStr).lexically_normal();
+    if (configured.filename().empty()) {
+        configured = configured.parent_path(); // trailing separator
+    }
+    const auto name = configured.filename();
+    if (name.empty() || name == "." || name == "..") {
+        MW_WARN("Extra file path '{}' has no file name, skip copying.", filePathStr);
+        return;
+    }
+    const std::filesystem::path srcPath = std::filesystem::weakly_canonical(configured);
+    if (!std::filesystem::exists(srcPath)) {
+        MW_WARN("Extra file path '{}' does not exist, skip copying.", srcPath.string());
+        return;
+    }
+    // Each entry gets its own name below extra_file: an entry with the
+    // same name as an earlier one is not copied over it.
+    const std::filesystem::path dest = extraFileDir / name;
+    if (std::filesystem::exists(std::filesystem::symlink_status(dest))) {
+        MW_WARN("Extra file '{}' has already existed, skip copying '{}'.", dest.string(), srcPath.string());
+        return;
+    }
+
+    if (std::filesystem::is_directory(srcPath)) {
+        std::vector<ExtraFileEntry> entries;
+        uintmax_t total = copied;
+        if (!CollectExtraFileTree(srcPath, kMaxExtraFileBytes, entries, total)) {
+            return;
+        }
+        // A failure part way leaves a partial tree (reported by the caller); the
+        // budget is charged up front.
+        copied = total;
+        CopyExtraFileTree(srcPath, dest, entries);
+        return;
+    }
+    if (!std::filesystem::is_regular_file(srcPath)) {
+        MW_WARN("Extra file path '{}' is neither regular file nor directory, skip copying.", srcPath.string());
+        return;
+    }
+    const uintmax_t size = std::filesystem::file_size(srcPath);
+    if (size > kMaxExtraFileBytes - copied) {
+        MW_WARN("Extra file path '{}' exceeds the {} bytes limit, skip copying.", srcPath.string(), kMaxExtraFileBytes);
+        return;
+    }
+    std::filesystem::create_directories(extraFileDir);
+    std::filesystem::copy_file(srcPath, dest);
+    copied += size;
 }
 
 } // namespace
@@ -995,63 +1098,7 @@ void RecordAction::CopyExtraFilePathToNewFolder(const std::filesystem::path& ext
         }
 
         try {
-            // The copy keeps the configured name; if the configured path itself is
-            // a link, its target is copied.
-            std::filesystem::path configured = std::filesystem::absolute(filePathStr).lexically_normal();
-            if (configured.filename().empty()) {
-                configured = configured.parent_path(); // trailing separator
-            }
-            const auto name = configured.filename();
-            if (name.empty() || name == "." || name == "..") {
-                MW_WARN("Extra file path '{}' has no file name, skip copying.", filePathStr);
-                continue;
-            }
-            const std::filesystem::path srcPath = std::filesystem::weakly_canonical(configured);
-            if (!std::filesystem::exists(srcPath)) {
-                MW_WARN("Extra file path '{}' does not exist, skip copying.", srcPath.string());
-                continue;
-            }
-            // Each entry gets its own name below extra_file: an entry with the
-            // same name as an earlier one is not copied over it.
-            const std::filesystem::path dest = extraFileDir / name;
-            if (std::filesystem::exists(std::filesystem::symlink_status(dest))) {
-                MW_WARN("Extra file '{}' has already existed, skip copying '{}'.", dest.string(), srcPath.string());
-                continue;
-            }
-
-            if (std::filesystem::is_directory(srcPath)) {
-                std::vector<ExtraFileEntry> entries;
-                uintmax_t total = copied;
-                if (!CollectExtraFileTree(srcPath, kMaxExtraFileBytes, entries, total)) {
-                    continue;
-                }
-                // A failure part way leaves a partial tree (reported below); the
-                // budget is charged up front.
-                copied = total;
-                std::filesystem::create_directories(dest);
-                for (const auto& entry : entries) {
-                    if (entry.is_dir) {
-                        std::filesystem::create_directories(dest / entry.rel);
-                    } else if (std::filesystem::is_regular_file(std::filesystem::symlink_status(srcPath / entry.rel))) {
-                        // Re-checked: the entry may have been replaced since it was listed.
-                        std::filesystem::copy_file(srcPath / entry.rel, dest / entry.rel);
-                    } else {
-                        MW_WARN("Extra file '{}' changed while copying, skip it.", (srcPath / entry.rel).string());
-                    }
-                }
-            } else if (std::filesystem::is_regular_file(srcPath)) {
-                const uintmax_t size = std::filesystem::file_size(srcPath);
-                if (size > kMaxExtraFileBytes - copied) {
-                    MW_WARN("Extra file path '{}' exceeds the {} bytes limit, skip copying.", srcPath.string(),
-                            kMaxExtraFileBytes);
-                    continue;
-                }
-                std::filesystem::create_directories(extraFileDir);
-                std::filesystem::copy_file(srcPath, dest);
-                copied += size;
-            } else {
-                MW_WARN("Extra file path '{}' is neither regular file nor directory, skip copying.", srcPath.string());
-            }
+            CopyExtraFilePath(filePathStr, extraFileDir, copied);
         } catch (const std::filesystem::filesystem_error& e) {
             MW_WARN("Copy extra file path '{}' failed: {}", filePathStr, e.what());
         }
@@ -1126,20 +1173,8 @@ bool RecordAction::HasEnoughFreeSpace()
     return false;
 }
 
-bool RecordAction::OpenNewFolderToRecord()
+bool RecordAction::CreateBagFolder(const std::string& baseName, std::filesystem::path& newRealBagPath) const
 {
-    // Short of space, only the first folder is created (writing starts
-    // paused): a new folder would stay empty and could push out folders with
-    // data under max_folder_num.
-    const bool hasSpace = HasEnoughFreeSpace();
-    if (!hasSpace && !real_bag_path_.empty()) {
-        return false;
-    }
-
-    auto tm = ibmw::common::util::GetCurTm();
-    auto newBagBaseName = "ibmwbag_" + ibmw::common::util::GetCompactTimeStr(tm);
-    std::filesystem::path newRealBagPath;
-
     // Names have second precision: a folder started in the same second gets a
     // "_01".."_99" suffix. create_directory() fails on an existing path, so a
     // folder is never shared.
@@ -1148,7 +1183,7 @@ bool RecordAction::OpenNewFolderToRecord()
             std::filesystem::create_directories(parent_bag_path_);
         }
         for (uint32_t seq = 0; seq < kMaxBagFolderSeq && newRealBagPath.empty(); ++seq) {
-            auto candidate = parent_bag_path_ / newBagBaseName;
+            auto candidate = parent_bag_path_ / baseName;
             if (seq != 0) {
                 // seq < kMaxBagFolderSeq, so two digits always fit.
                 char seqBuf[] = "_00";
@@ -1164,40 +1199,33 @@ bool RecordAction::OpenNewFolderToRecord()
         MW_WARN("Create bag directory under '{}' failed: {}", parent_bag_path_.string(), e.what());
         return false;
     }
-    if (newRealBagPath.empty()) {
-        MW_WARN("Bag path '{}' and its numbered variants already exist!", (parent_bag_path_ / newBagBaseName).string());
-        return false;
+    return true;
+}
+
+void RecordAction::PruneBagFoldersFor(const std::filesystem::path& newRealBagPath)
+{
+    // Removing whole folders can take long: asynchronous once recording.
+    if (state_.load() != State::kStart) {
+        bag_retention::PruneBagFolders(parent_bag_path_, newRealBagPath, options_.storage_policy.max_folder_num);
+    } else {
+        auto taskState = task_state_;
+        executor_for_async_.Dispatch([taskState, parent = parent_bag_path_, keep = newRealBagPath,
+                                      maxNum = options_.storage_policy.max_folder_num]() {
+            RecordAction* action = nullptr;
+            if (!taskState || !taskState->Enter(action)) {
+                return;
+            }
+            struct Guard {
+                std::shared_ptr<TaskState> state;
+                ~Guard() { state->Leave(); }
+            } guard{taskState};
+            bag_retention::PruneBagFolders(parent, keep, maxNum);
+        });
     }
+}
 
-    if (hasSpace && options_.storage_policy.max_folder_num > 0) {
-        // Removing whole folders can take long: asynchronous once recording.
-        if (state_.load() != State::kStart) {
-            bag_retention::PruneBagFolders(parent_bag_path_, newRealBagPath, options_.storage_policy.max_folder_num);
-        } else {
-            auto taskState = task_state_;
-            executor_for_async_.Dispatch([taskState, parent = parent_bag_path_, keep = newRealBagPath,
-                                          maxNum = options_.storage_policy.max_folder_num]() {
-                RecordAction* action = nullptr;
-                if (!taskState || !taskState->Enter(action)) {
-                    return;
-                }
-                struct Guard {
-                    std::shared_ptr<TaskState> state;
-                    ~Guard() { state->Leave(); }
-                } guard{taskState};
-                bag_retention::PruneBagFolders(parent, keep, maxNum);
-            });
-        }
-    }
-
-    real_bag_path_ = newRealBagPath;
-    metadata_yaml_file_path_ = real_bag_path_ / "metadata.yaml";
-    metadata_.files.clear();
-    cur_exec_count_ = 0;
-    cur_data_size_ = 0;
-
-    // use async operation to copy extra file path to new folder
-    auto extraFileDir = real_bag_path_ / "extra_file";
+void RecordAction::CopyExtraFiles(std::filesystem::path extraFileDir)
+{
     if (state_.load() != State::kStart) {
         CopyExtraFilePathToNewFolder(extraFileDir);
     } else {
@@ -1214,10 +1242,94 @@ bool RecordAction::OpenNewFolderToRecord()
             action->CopyExtraFilePathToNewFolder(extraFileDir);
         });
     }
+}
+
+bool RecordAction::OpenNewFolderToRecord()
+{
+    // Short of space, only the first folder is created (writing starts
+    // paused): a new folder would stay empty and could push out folders with
+    // data under max_folder_num.
+    const bool hasSpace = HasEnoughFreeSpace();
+    if (!hasSpace && !real_bag_path_.empty()) {
+        return false;
+    }
+
+    auto tm = ibmw::common::util::GetCurTm();
+    auto newBagBaseName = "ibmwbag_" + ibmw::common::util::GetCompactTimeStr(tm);
+    std::filesystem::path newRealBagPath;
+
+    if (!CreateBagFolder(newBagBaseName, newRealBagPath)) {
+        return false;
+    }
+    if (newRealBagPath.empty()) {
+        MW_WARN("Bag path '{}' and its numbered variants already exist!", (parent_bag_path_ / newBagBaseName).string());
+        return false;
+    }
+
+    if (hasSpace && options_.storage_policy.max_folder_num > 0) {
+        PruneBagFoldersFor(newRealBagPath);
+    }
+
+    real_bag_path_ = newRealBagPath;
+    metadata_yaml_file_path_ = real_bag_path_ / "metadata.yaml";
+    metadata_.files.clear();
+    cur_exec_count_ = 0;
+    cur_data_size_ = 0;
+
+    // use async operation to copy extra file path to new folder
+    CopyExtraFiles(real_bag_path_ / "extra_file");
 
     OpenNewMcapToRecord(ibmw::common::util::GetCurTimestampNs());
 
     return true;
+}
+
+void RecordAction::AddSchemasAndChannels()
+{
+    std::unordered_map<std::string, mcap::SchemaId> schemaIdByIdentity;
+    for (auto& [idx, mcapInfo] : mcap_info_map_) {
+        const std::string schemaIdentity =
+            mcapInfo.schema_name + '\0' + mcapInfo.schema_format + '\0' + mcapInfo.schema_hash;
+        auto schemaIdItr = schemaIdByIdentity.find(schemaIdentity);
+        if (schemaIdItr == schemaIdByIdentity.end()) {
+            mcap::Schema schema(mcapInfo.schema_name, mcapInfo.schema_format, mcapInfo.schema_data);
+            writer_->addSchema(schema);
+            schemaIdItr = schemaIdByIdentity.emplace(schemaIdentity, schema.id).first;
+        }
+
+        mcap::Channel channel(mcapInfo.transport_name, mcapInfo.transport_format, schemaIdItr->second);
+        writer_->addChannel(channel);
+        topic_runtime_map_[idx].transport_id = channel.id;
+    }
+}
+
+void RecordAction::ApplyBagRetention()
+{
+    // check and del record file
+    if (options_.storage_policy.max_bag_num > 0 && metadata_.files.size() > options_.storage_policy.max_bag_num) {
+        auto itr = metadata_.files.begin();
+        std::filesystem::remove(real_bag_path_ / itr->path);
+        metadata_.files.erase(itr);
+    }
+    if (options_.storage_policy.max_total_size_m > 0) {
+        bag_retention::PruneBagFiles(real_bag_path_, metadata_.files,
+                                     static_cast<uint64_t>(options_.storage_policy.max_total_size_m) * 1024 * 1024);
+    }
+}
+
+void RecordAction::WriteCachedLastMessages(uint64_t timestamp)
+{
+    // write last msg in cache to mcap file
+    writing_cached_messages_ = true;
+    for (auto& [topicId, topicRuntimeInfo] : topic_runtime_map_) {
+        if (topicRuntimeInfo.cache_last_msg && topicRuntimeInfo.last_msg.buffer_view_ptr != nullptr) {
+            MW_DEBUG("Write last msg in cache to mcap file: topic id {}, {} bytes.", topicId,
+                     topicRuntimeInfo.last_msg.buffer_view_ptr->BufferSize());
+            topicRuntimeInfo.last_msg.log_timestamp = timestamp;
+            AddRecordImpl(std::move(topicRuntimeInfo.last_msg));
+        }
+    }
+    writing_cached_messages_ = false;
 }
 
 void RecordAction::OpenNewMcapToRecord(uint64_t timestamp)
@@ -1255,50 +1367,17 @@ void RecordAction::OpenNewMcapToRecord(uint64_t timestamp)
     }
     write_paused_ = false; // HasEnoughFreeSpace() leaves it set without min_free_space_m
 
-    std::unordered_map<std::string, mcap::SchemaId> schemaIdByIdentity;
-    for (auto& [idx, mcapInfo] : mcap_info_map_) {
-        const std::string schemaIdentity =
-            mcapInfo.schema_name + '\0' + mcapInfo.schema_format + '\0' + mcapInfo.schema_hash;
-        auto schemaIdItr = schemaIdByIdentity.find(schemaIdentity);
-        if (schemaIdItr == schemaIdByIdentity.end()) {
-            mcap::Schema schema(mcapInfo.schema_name, mcapInfo.schema_format, mcapInfo.schema_data);
-            writer_->addSchema(schema);
-            schemaIdItr = schemaIdByIdentity.emplace(schemaIdentity, schema.id).first;
-        }
-
-        mcap::Channel channel(mcapInfo.transport_name, mcapInfo.transport_format, schemaIdItr->second);
-        writer_->addChannel(channel);
-        topic_runtime_map_[idx].transport_id = channel.id;
-    }
+    AddSchemasAndChannels();
 
     metadata_.files.emplace_back(MetaData::FileMeta{.path = curMcapFileName, .start_timestamp = timestamp});
-    // check and del record file
-    if (options_.storage_policy.max_bag_num > 0 && metadata_.files.size() > options_.storage_policy.max_bag_num) {
-        auto itr = metadata_.files.begin();
-        std::filesystem::remove(real_bag_path_ / itr->path);
-        metadata_.files.erase(itr);
-    }
-    if (options_.storage_policy.max_total_size_m > 0) {
-        bag_retention::PruneBagFiles(real_bag_path_, metadata_.files,
-                                     static_cast<uint64_t>(options_.storage_policy.max_total_size_m) * 1024 * 1024);
-    }
+    ApplyBagRetention();
 
     YAML::Node node;
     node["ibmw_bagfile_information"] = metadata_;
 
     WriteMetadataFile(metadata_yaml_file_path_, node);
 
-    // write last msg in cache to mcap file
-    writing_cached_messages_ = true;
-    for (auto& [topicId, topicRuntimeInfo] : topic_runtime_map_) {
-        if (topicRuntimeInfo.cache_last_msg && topicRuntimeInfo.last_msg.buffer_view_ptr != nullptr) {
-            MW_DEBUG("Write last msg in cache to mcap file: topic id {}, {} bytes.", topicId,
-                     topicRuntimeInfo.last_msg.buffer_view_ptr->BufferSize());
-            topicRuntimeInfo.last_msg.log_timestamp = timestamp;
-            AddRecordImpl(std::move(topicRuntimeInfo.last_msg));
-        }
-    }
-    writing_cached_messages_ = false;
+    WriteCachedLastMessages(timestamp);
 }
 
 namespace bag_retention {

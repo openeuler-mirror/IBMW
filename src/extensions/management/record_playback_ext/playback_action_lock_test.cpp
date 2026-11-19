@@ -101,6 +101,29 @@ std::filesystem::path WriteTemporaryBag()
     return root;
 }
 
+// Rewrites the id of the summary copy of the channel record, so the summary
+// lists the channel under another id.
+bool HideChannelFromSummary(const std::filesystem::path& mcapPath, const mcap::Channel& hidden, mcap::SchemaId schemaId)
+{
+    // A channel record starts with its u16 id, the u16 schema id and the
+    // u32-prefixed topic; the last one is in the summary.
+    std::string record{static_cast<char>(hidden.id), '\0', static_cast<char>(schemaId), '\0'};
+    const uint32_t topicSize = hidden.topic.size();
+    record.append(reinterpret_cast<const char*>(&topicSize), sizeof(topicSize));
+    record += hidden.topic;
+    std::fstream file(mcapPath, std::ios::in | std::ios::out | std::ios::binary);
+    const std::string bytes{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    const auto position = bytes.rfind(record);
+    if (position == std::string::npos || position == bytes.find(record)) {
+        return false;
+    }
+    file.clear();
+    file.seekp(static_cast<std::streamoff>(position));
+    file.put(99);
+    file.close();
+    return true;
+}
+
 // Even payloads on /playback_known, odd ones on a channel the summary lists
 // under another id, so the read finds a channel the map does not hold.
 std::filesystem::path WriteBagWithChannelMissingFromSummary()
@@ -136,22 +159,9 @@ std::filesystem::path WriteBagWithChannelMissingFromSummary()
     }
     writer.close();
 
-    // A channel record starts with its u16 id, the u16 schema id and the
-    // u32-prefixed topic; the last one is in the summary.
-    std::string record{static_cast<char>(hidden.id), '\0', static_cast<char>(schema.id), '\0'};
-    const uint32_t topicSize = hidden.topic.size();
-    record.append(reinterpret_cast<const char*>(&topicSize), sizeof(topicSize));
-    record += hidden.topic;
-    std::fstream file(mcapPath, std::ios::in | std::ios::out | std::ios::binary);
-    const std::string bytes{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-    const auto position = bytes.rfind(record);
-    if (position == std::string::npos || position == bytes.find(record)) {
+    if (!HideChannelFromSummary(mcapPath, hidden, schema.id)) {
         return {};
     }
-    file.clear();
-    file.seekp(static_cast<std::streamoff>(position));
-    file.put(99);
-    file.close();
 
     std::ofstream metadata(root / "metadata.yaml");
     metadata << "ibmw_bagfile_information:\n"
@@ -168,45 +178,27 @@ std::filesystem::path WriteBagWithChannelMissingFromSummary()
     return root;
 }
 
-TEST(PlaybackActionLockRegression, ConcurrentStopReadCloseCompletes)
+void InitializeSignalPlayback(PlaybackAction& action, runtime::core::executor::ExecutorAccess& access,
+                              const std::string& executorName, const std::filesystem::path& bag)
 {
-    const auto bag = WriteTemporaryBag();
-    ASSERT_FALSE(bag.empty());
-    runtime::core::executor::ThreadPoolExecutor executor;
-    executor.Initialize("playback-lock-test", YAML::Load("{thread_num: 2}"));
-    executor.Start();
-    runtime::core::executor::ExecutorAccess access(&executor);
-    PlaybackAction action;
     action.RegisterGetTypeSupportFunc([](std::string_view type) {
         return type == "dummy:PlaybackMessage" ? ibmw::util::TypeSupportRef(DummyTypeSupport())
                                                : ibmw::util::TypeSupportRef();
     });
-    action.RegisterGetExecutorFunc([&access](std::string_view name) {
-        return name == "playback-lock-test" ? ibmw::executor::ExecutorHandle(access.NativeHandle())
-                                            : ibmw::executor::ExecutorHandle();
+    action.RegisterGetExecutorFunc([&access, executorName](std::string_view name) {
+        return name == executorName ? ibmw::executor::ExecutorHandle(access.NativeHandle())
+                                    : ibmw::executor::ExecutorHandle();
     });
-    action.Initialize(YAML::Load("{bag_path: '" + bag.string() +
-                                 "', mode: signal, executor: playback-lock-test, topic_meta_list: "
+    action.Initialize(YAML::Load("{bag_path: '" + bag.string() + "', mode: signal, executor: " + executorName +
+                                 ", topic_meta_list: "
                                  "[{topic: /playback_lock, msg_type: dummy:PlaybackMessage}]}"));
     action.InitExecutor();
-    std::atomic<uint64_t> published{0};
-    std::atomic<bool> firstPublish{true};
-    std::promise<void> publishEntered;
-    auto publishEnteredFuture = publishEntered.get_future();
-    std::promise<void> releasePublish;
-    auto releasePublishFuture = releasePublish.get_future().share();
-    action.RegisterPubRecordFunc(
-        [&published, &firstPublish, &publishEntered, &releasePublishFuture](const PlaybackAction::OneRecord&) {
-            published.fetch_add(1, std::memory_order_relaxed);
-            if (firstPublish.exchange(false, std::memory_order_relaxed)) {
-                publishEntered.set_value();
-                releasePublishFuture.wait();
-            }
-        });
-    action.Start();
-    ASSERT_TRUE(action.StartSignalPlayback(0, 0));
-    ASSERT_EQ(publishEnteredFuture.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+}
 
+// Stops and shuts down the playback from two threads while a publish is held,
+// then checks both finish.
+void StopAndCloseConcurrently(PlaybackAction& action, std::promise<void>& releasePublish)
+{
     std::promise<void> stopStarted;
     auto stopStartedFuture = stopStarted.get_future();
     std::promise<void> closeStarted;
@@ -239,6 +231,51 @@ TEST(PlaybackActionLockRegression, ConcurrentStopReadCloseCompletes)
     if (closeStatus == std::future_status::ready) {
         EXPECT_NO_THROW(close.get());
     }
+}
+
+void WaitForPayloads(std::mutex& mutex, const std::vector<int>& payloads, size_t count)
+{
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (std::chrono::steady_clock::now() < deadline) {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (payloads.size() >= count) {
+                return;
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+}
+
+TEST(PlaybackActionLockRegression, ConcurrentStopReadCloseCompletes)
+{
+    const auto bag = WriteTemporaryBag();
+    ASSERT_FALSE(bag.empty());
+    runtime::core::executor::ThreadPoolExecutor executor;
+    executor.Initialize("playback-lock-test", YAML::Load("{thread_num: 2}"));
+    executor.Start();
+    runtime::core::executor::ExecutorAccess access(&executor);
+    PlaybackAction action;
+    InitializeSignalPlayback(action, access, "playback-lock-test", bag);
+    std::atomic<uint64_t> published{0};
+    std::atomic<bool> firstPublish{true};
+    std::promise<void> publishEntered;
+    auto publishEnteredFuture = publishEntered.get_future();
+    std::promise<void> releasePublish;
+    auto releasePublishFuture = releasePublish.get_future().share();
+    action.RegisterPubRecordFunc(
+        [&published, &firstPublish, &publishEntered, &releasePublishFuture](const PlaybackAction::OneRecord&) {
+            published.fetch_add(1, std::memory_order_relaxed);
+            if (firstPublish.exchange(false, std::memory_order_relaxed)) {
+                publishEntered.set_value();
+                releasePublishFuture.wait();
+            }
+        });
+    action.Start();
+    ASSERT_TRUE(action.StartSignalPlayback(0, 0));
+    ASSERT_EQ(publishEnteredFuture.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+
+    StopAndCloseConcurrently(action, releasePublish);
     executor.Shutdown();
     EXPECT_GT(published.load(std::memory_order_relaxed), 0u);
     std::filesystem::remove_all(bag);
@@ -255,18 +292,7 @@ TEST(PlaybackActionLockRegression, HugePlayDurationDoesNotWrap)
     executor.Start();
     runtime::core::executor::ExecutorAccess access(&executor);
     PlaybackAction action;
-    action.RegisterGetTypeSupportFunc([](std::string_view type) {
-        return type == "dummy:PlaybackMessage" ? ibmw::util::TypeSupportRef(DummyTypeSupport())
-                                               : ibmw::util::TypeSupportRef();
-    });
-    action.RegisterGetExecutorFunc([&access](std::string_view name) {
-        return name == "playback-duration-test" ? ibmw::executor::ExecutorHandle(access.NativeHandle())
-                                                : ibmw::executor::ExecutorHandle();
-    });
-    action.Initialize(YAML::Load("{bag_path: '" + bag.string() +
-                                 "', mode: signal, executor: playback-duration-test, topic_meta_list: "
-                                 "[{topic: /playback_lock, msg_type: dummy:PlaybackMessage}]}"));
-    action.InitExecutor();
+    InitializeSignalPlayback(action, access, "playback-duration-test", bag);
     std::atomic<uint64_t> published{0};
     action.RegisterPubRecordFunc(
         [&published](const PlaybackAction::OneRecord&) { published.fetch_add(1, std::memory_order_relaxed); });
@@ -294,18 +320,7 @@ TEST(PlaybackActionLockRegression, SignalPlaybackRestarts)
     executor.Start();
     runtime::core::executor::ExecutorAccess access(&executor);
     PlaybackAction action;
-    action.RegisterGetTypeSupportFunc([](std::string_view type) {
-        return type == "dummy:PlaybackMessage" ? ibmw::util::TypeSupportRef(DummyTypeSupport())
-                                               : ibmw::util::TypeSupportRef();
-    });
-    action.RegisterGetExecutorFunc([&access](std::string_view name) {
-        return name == "playback-restart-test" ? ibmw::executor::ExecutorHandle(access.NativeHandle())
-                                               : ibmw::executor::ExecutorHandle();
-    });
-    action.Initialize(YAML::Load("{bag_path: '" + bag.string() +
-                                 "', mode: signal, executor: playback-restart-test, topic_meta_list: "
-                                 "[{topic: /playback_lock, msg_type: dummy:PlaybackMessage}]}"));
-    action.InitExecutor();
+    InitializeSignalPlayback(action, access, "playback-restart-test", bag);
     std::mutex mutex;
     std::vector<int> payloads;
     action.RegisterPubRecordFunc([&mutex, &payloads](const PlaybackAction::OneRecord& record) {
@@ -321,18 +336,7 @@ TEST(PlaybackActionLockRegression, SignalPlaybackRestarts)
         std::sort(result.begin(), result.end());
         return result;
     };
-    const auto waitFor = [&mutex, &payloads](size_t count) {
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-        while (std::chrono::steady_clock::now() < deadline) {
-            {
-                std::lock_guard<std::mutex> lock(mutex);
-                if (payloads.size() >= count) {
-                    return;
-                }
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        }
-    };
+    const auto waitFor = [&mutex, &payloads](size_t count) { WaitForPayloads(mutex, payloads, count); };
     std::vector<int> all(128);
     for (int i = 0; i < 128; ++i) {
         all[i] = i;

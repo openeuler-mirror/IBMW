@@ -234,7 +234,27 @@ private:
         }
     };
 
+    void CheckTopicSerialization();
+    void AddTopicMetas();
+    void RegisterTopicSchemas();
+    static void RunRecordTask(const std::shared_ptr<TaskState>& taskState, OneRecord& record);
+    // Applies the record and sample switches; false drops the record.
+    bool AcceptRecord(const OneRecord& record);
+    void HandleSignalRecord(OneRecord&& record);
+    void BeginSignalRecord(uint64_t preparationDurationS, uint64_t recordDurationS, std::string& filefolder);
+    void WritePreparationCache(uint64_t startRecordTimestamp);
+    UpdateResult ApplyTopicMetaUpdate(const std::vector<TopicMeta>& topicMetaList,
+                                      std::optional<bool> actionRecordEnabled);
+    void FillStatusSnapshot(StatusSnapshot& snapshot) const;
+    // Retries a paused write once the space check is due; false while still paused.
+    bool ResumePausedWrite(uint64_t timestamp);
     void AddRecordImpl(OneRecord&& record);
+    bool CreateBagFolder(const std::string& baseName, std::filesystem::path& newRealBagPath) const;
+    void PruneBagFoldersFor(const std::filesystem::path& newRealBagPath);
+    void CopyExtraFiles(std::filesystem::path extraFileDir);
+    void AddSchemasAndChannels();
+    void ApplyBagRetention();
+    void WriteCachedLastMessages(uint64_t timestamp);
     void OpenNewMcapToRecord(uint64_t startTimestamp);
     // Bag folders started in the same second: the base name, then _01.._99.
     static constexpr uint32_t kMaxBagFolderSeq = 100;

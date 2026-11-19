@@ -16,6 +16,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <filesystem>
 #include <functional>
@@ -82,6 +83,9 @@ public:
 
 private:
     uint64_t PlayOnce(uint64_t loopIndex);
+    // Paces playback, holding while paused; returns false once playback is stopped.
+    bool WaitForMessageTime(uint64_t relativeNs, std::chrono::steady_clock::time_point& wallOrigin,
+                            std::chrono::steady_clock::time_point& pauseStarted);
 
     const BagReader& reader_;
     PlayerOptions options_;

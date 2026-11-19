@@ -143,6 +143,16 @@ private:
     void StartPlaybackImpl(uint64_t skipDurationS, uint64_t playDurationS, uint64_t generation);
 
     void AddPlaybackTasks(const std::shared_ptr<TaskState>& taskState, uint64_t generation);
+    // Reads the next batch under db_mutex_; returns false if a newer playback took over the reader.
+    bool ReadPlaybackBatch(std::vector<OneRecord>& records, uint64_t generation, uint64_t& startTimestamp);
+    static void PublishRecord(const std::shared_ptr<TaskState>& taskState, uint64_t generation, const OneRecord& record,
+                              bool scheduleNext);
+    void SelectTopics();
+    void CheckTopicTypes();
+    void RemoveMissingBagFiles();
+    void MapChannelsToTopics();
+    void WarnUnknownChannel(uint64_t channelId);
+    mcap::ReadMessageOptions PlaybackReadOptions();
     // Ends the playback of this generation, unless a newer one started.
     void EndPlayback(uint64_t generation);
 

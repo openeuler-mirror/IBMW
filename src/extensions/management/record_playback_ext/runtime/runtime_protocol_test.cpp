@@ -80,6 +80,31 @@ private:
     std::filesystem::path path_;
 };
 
+std::unordered_set<std::string> SerializationFormats(const ibmw::runtime::core::transport::MessageFrame& frame)
+{
+    std::unordered_set<std::string> formats;
+    for (const auto& [format, payload] : frame.serialization_cache) {
+        static_cast<void>(payload);
+        formats.emplace(format);
+    }
+    return formats;
+}
+
+ibmw::extension::MessageView MakeTapView(ibmw::runtime::core::transport::MessageFrame& frame)
+{
+    return ibmw::extension::MessageView{.topic = frame.info.topic_name,
+                                        .msg_type = frame.info.msg_type,
+                                        .module_name = frame.info.module_name,
+                                        .endpoint_index = frame.info.index,
+                                        .context = frame.ctx_ref,
+                                        .has_typed_message = frame.msg_ptr != nullptr,
+                                        .available_serialization_types = SerializationFormats(frame),
+                                        .acquire_serialized = [&frame](std::string_view format) {
+                                            return ibmw::runtime::core::transport::TrySerializeMsgWithCache(frame,
+                                                                                                            format);
+                                        }};
+}
+
 class TestPublishTapCapability final : public PublishTapCapability {
 public:
     explicit TestPublishTapCapability(ibmw::runtime::core::transport::TransportBus& transportBus)
@@ -90,26 +115,7 @@ public:
     {
         return transport_bus_.RegisterPublishTap(
             [callback = std::move(callback)](ibmw::runtime::core::transport::MessageFrame& frame) {
-                ibmw::extension::MessageView view{
-                    .topic = frame.info.topic_name,
-                    .msg_type = frame.info.msg_type,
-                    .module_name = frame.info.module_name,
-                    .endpoint_index = frame.info.index,
-                    .context = frame.ctx_ref,
-                    .has_typed_message = frame.msg_ptr != nullptr,
-                    .available_serialization_types =
-                        [&frame] {
-                            std::unordered_set<std::string> formats;
-                            for (const auto& [format, payload] : frame.serialization_cache) {
-                                static_cast<void>(payload);
-                                formats.emplace(format);
-                            }
-                            return formats;
-                        }(),
-                    .acquire_serialized =
-                        [&frame](std::string_view format) {
-                            return ibmw::runtime::core::transport::TrySerializeMsgWithCache(frame, format);
-                        }};
+                ibmw::extension::MessageView view = MakeTapView(frame);
                 callback(view);
             });
     }
@@ -407,6 +413,26 @@ TEST(RuntimeProtocolTest, ControlRpcRejectsAnUnknownVersion)
     agent.Shutdown();
 }
 
+// Reads one tap frame from `fd` and checks its header and payload.
+void ExpectTapMessage(int fd, const std::string& payload)
+{
+    RuntimeStreamHeader header{};
+    ASSERT_TRUE(ReceiveExactly(fd, &header, sizeof(header)));
+    EXPECT_EQ(ntohl(header.magic), kRuntimeTapMagic);
+    EXPECT_EQ(ntohl(header.protocol_version), kRuntimeProtocolVersion);
+    EXPECT_EQ(header.reserved, 0U);
+    const uint32_t jsonSize = ntohl(header.json_size);
+    const uint64_t payloadSize = NetworkToHost64(header.payload_size);
+    ASSERT_LE(jsonSize, kRuntimeMaxStreamHeader);
+    ASSERT_EQ(payloadSize, payload.size());
+    std::string metadata(jsonSize, '\0');
+    std::string receivedPayload(payloadSize, '\0');
+    ASSERT_TRUE(ReceiveExactly(fd, metadata.data(), metadata.size()));
+    ASSERT_TRUE(ReceiveExactly(fd, receivedPayload.data(), receivedPayload.size()));
+    EXPECT_EQ(receivedPayload, payload);
+    EXPECT_EQ(nlohmann::json::parse(metadata).at("kind"), "message");
+}
+
 TEST(RuntimeProtocolTest, TapFramesCarryV1AndOwnerOnlySocket)
 {
     RuntimeTemporaryDirectory temporary;
@@ -439,21 +465,7 @@ publishers:
     frame.serialization_cache.emplace("cdr", payloadView);
     transportBus.Send(std::move(frame));
 
-    RuntimeStreamHeader header{};
-    ASSERT_TRUE(ReceiveExactly(fd, &header, sizeof(header)));
-    EXPECT_EQ(ntohl(header.magic), kRuntimeTapMagic);
-    EXPECT_EQ(ntohl(header.protocol_version), kRuntimeProtocolVersion);
-    EXPECT_EQ(header.reserved, 0U);
-    const uint32_t jsonSize = ntohl(header.json_size);
-    const uint64_t payloadSize = NetworkToHost64(header.payload_size);
-    ASSERT_LE(jsonSize, kRuntimeMaxStreamHeader);
-    ASSERT_EQ(payloadSize, payload.size());
-    std::string metadata(jsonSize, '\0');
-    std::string receivedPayload(payloadSize, '\0');
-    ASSERT_TRUE(ReceiveExactly(fd, metadata.data(), metadata.size()));
-    ASSERT_TRUE(ReceiveExactly(fd, receivedPayload.data(), receivedPayload.size()));
-    EXPECT_EQ(receivedPayload, payload);
-    EXPECT_EQ(nlohmann::json::parse(metadata).at("kind"), "message");
+    ExpectTapMessage(fd, payload);
 
     auto stop = std::async(std::launch::async, [&server, &session] { return server.StopSession(session.session_id); });
     ::shutdown(fd, SHUT_RDWR);
