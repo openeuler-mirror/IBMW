@@ -38,7 +38,7 @@ ERRORS = {
 
 
 def _canonical(value):
-    return core._canonical_json_bytes(value, newline=True)
+    return core.canonical_json_bytes(value, newline=True)
 
 
 def _sync_runtime_resolution(subject: Path):
@@ -48,7 +48,7 @@ def _sync_runtime_resolution(subject: Path):
     value = json.loads(path.read_text())
     value["declarations"] = registered
     value["declaration_sha256"] = hashlib.sha256(
-        core._canonical_json_bytes(registered)).hexdigest()
+        core.canonical_json_bytes(registered)).hexdigest()
     by_source = {item["source"]: item for item in registered}
     for observation in value["observations"]:
         declaration = by_source[observation["source"]]
@@ -59,9 +59,9 @@ def _sync_runtime_resolution(subject: Path):
             "size": declaration["expected_size"],
             "sha256": declaration["sha256"],
         })
-        observation["observation_id"] = core._observation_id(observation)
+        observation["observation_id"] = core.compute_observation_id(observation)
     value["observations"].sort(key=lambda item: item["observation_id"])
-    value["matches"] = core._resolution_matches(registered, value["observations"])
+    value["matches"] = core.resolution_matches(registered, value["observations"])
     path.write_bytes(_canonical(value))
 
 
@@ -176,7 +176,7 @@ def _subject(root: Path, case_id: str) -> Path:
     (subject / "raw/process.jsonl").write_bytes(b"{}\n")
     (subject / "raw/network.jsonl").write_bytes(b"{}\n")
 
-    _contract, contract_raw = core._trusted_p0a_contract("mw_perf.p0a_contract.v8")
+    _contract, contract_raw = core.trusted_p0a_contract("mw_perf.p0a_contract.v8")
     (subject / "registration/contract.json").write_bytes(contract_raw)
     evidence = {
         "schema": "mw_perf.p0a_evidence_manifest.v1", "validation_profile": "p0a",
@@ -201,7 +201,7 @@ def _subject(root: Path, case_id: str) -> Path:
                   "registration_contract_version": "mw_perf.p0a_contract.v8",
                   "declarations": declarations,
                   "declaration_sha256": hashlib.sha256(
-                      core._canonical_json_bytes(declarations)).hexdigest()}
+                      core.canonical_json_bytes(declarations)).hexdigest()}
     (subject / "registration/resolution_declarations.json").write_bytes(_canonical(resolution))
     runtime_declarations = [dict(item) for item in declarations]
     observations = []
@@ -218,7 +218,7 @@ def _subject(root: Path, case_id: str) -> Path:
                 "start_address": "1000", "end_address": "2000", "permissions": "r-xp",
                 "device": "00:01", "inode": item["expected_inode"], "deleted": False,
             }
-        observation["observation_id"] = core._observation_id(observation)
+        observation["observation_id"] = core.compute_observation_id(observation)
         observations.append(observation)
     observations.sort(key=lambda item: item["observation_id"])
     runtime_resolution = {
@@ -227,9 +227,9 @@ def _subject(root: Path, case_id: str) -> Path:
         "deployment_mode": "managed", "finalized": True, "resolved": True,
         "conclusion": "pass", "producer": "mw_perf_collect",
         "declaration_sha256": hashlib.sha256(
-            core._canonical_json_bytes(runtime_declarations)).hexdigest(),
+            core.canonical_json_bytes(runtime_declarations)).hexdigest(),
         "declarations": runtime_declarations, "observations": observations,
-        "matches": core._resolution_matches(runtime_declarations, observations),
+        "matches": core.resolution_matches(runtime_declarations, observations),
     }
     (subject / "capability/resolution.json").write_bytes(_canonical(runtime_resolution))
     manifest = {
@@ -284,7 +284,7 @@ def production_anchor(tmp_path):
     resolution["declarations"][0]["sha256"] = "a" * 64
     resolution["declarations"][1]["sha256"] = "b" * 64
     resolution["declaration_sha256"] = hashlib.sha256(
-        core._canonical_json_bytes(resolution["declarations"])).hexdigest()
+        core.canonical_json_bytes(resolution["declarations"])).hexdigest()
     resolution_path.write_bytes(_canonical(resolution))
     _sync_runtime_resolution(anchor)
     return anchor
@@ -458,10 +458,10 @@ def test_observation_schema_is_closed_and_requires_every_field(
     for field in tuple(observation):
         changed = json.loads(json.dumps(report))
         del changed["cases"][0]["injected_observation"][field]
-        assert core._schema_errors(changed, schema)
+        assert core.json_schema_errors(changed, schema)
     changed = json.loads(json.dumps(report))
     changed["cases"][0]["injected_observation"]["unexpected"] = 0
-    assert core._schema_errors(changed, schema)
+    assert core.json_schema_errors(changed, schema)
 
 
 @pytest.mark.parametrize("change", ["missing", "extra", "wrong"])
@@ -583,7 +583,7 @@ def test_mixed_fault_build_identities_are_rejected(tmp_path, subjects, productio
     value = json.loads(path.read_text())
     value["declarations"][0]["sha256"] = "9" * 64
     value["declaration_sha256"] = hashlib.sha256(
-        core._canonical_json_bytes(value["declarations"])).hexdigest()
+        core.canonical_json_bytes(value["declarations"])).hexdigest()
     path.write_bytes(_canonical(value))
     _sync_runtime_resolution(subjects["stage_loss"])
     with pytest.raises(ValueError, match="share one fault build identity"):
@@ -607,7 +607,7 @@ def test_registration_and_observation_declarations_must_match(
     value = json.loads(path.read_text())
     value["declarations"][0]["sha256"] = "9" * 64
     value["declaration_sha256"] = hashlib.sha256(
-        core._canonical_json_bytes(value["declarations"])).hexdigest()
+        core.canonical_json_bytes(value["declarations"])).hexdigest()
     path.write_bytes(_canonical(value))
     with pytest.raises(ValueError, match="do not match registration"):
         evaluate_runtime_fault_matrix(subjects, tmp_path / "experiment", production_anchor)

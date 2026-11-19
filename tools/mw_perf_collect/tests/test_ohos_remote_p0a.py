@@ -112,7 +112,7 @@ def _fixture(tmp_path):
         "capture_role": "exact_anchor", "campaign_id": "campaign-1", "fault": "none",
         "workload_id": capability,
         "registration_contract": {"id": "mw_perf.p0a_contract.v8",
-                                  "sha256": core._RESOURCE_SHA256["contracts/p0a-evidence-contract.v8.json"]},
+                                  "sha256": core.RESOURCE_SHA256["contracts/p0a-evidence-contract.v8.json"]},
         "runtime_images": [
             {"role": "sut", "name": "candidate", "source": "exe",
              "path": "/system/bin/candidate", "sha256": "a" * 64},
@@ -559,14 +559,14 @@ def test_remote_resolution_schemas_require_five_ordered_images(tmp_path):
              "p0a-ohos-remote-resolution-declarations.schema.v1.json", ("declarations",))):
         value = json.loads((destination / relative).read_bytes())
         schema = json.loads((schemas / schema_name).read_bytes())
-        assert core._schema_errors(value, schema) == []
+        assert core.json_schema_errors(value, schema) == []
         for field in fields:
             reordered = copy.deepcopy(value)
             reordered[field][0], reordered[field][1] = reordered[field][1], reordered[field][0]
-            assert core._schema_errors(reordered, schema), field
+            assert core.json_schema_errors(reordered, schema), field
             shortened = copy.deepcopy(value)
             shortened[field].pop()
-            assert core._schema_errors(shortened, schema), field
+            assert core.json_schema_errors(shortened, schema), field
 
 
 def test_partial_failure_cleans_staging(tmp_path):
@@ -596,7 +596,7 @@ def test_offline_regeneration_is_byte_identical(tmp_path):
 def test_resource_integrity_failure_precedes_output(tmp_path):
     fixture = _fixture(tmp_path / "source")
     destination = tmp_path / "candidate"
-    with patch.object(core, "_resource_integrity_errors",
+    with patch.object(core, "resource_integrity_errors",
                       return_value=["RESOURCE_TAMPERED:test"]):
         with pytest.raises(ohos_remote_p0a.OhosP0aMaterializationError,
                            match="resource"):
@@ -834,8 +834,8 @@ def test_authority_files_are_synced_and_sync_failure_cleans_staging(
 
 
 def test_remote_contract_keeps_host_v8_const_and_is_not_formalizable(tmp_path):
-    host, host_raw = core._trusted_p0a_contract("mw_perf.p0a_contract.v8")
-    remote, remote_raw = core._trusted_p0a_contract(
+    host, host_raw = core.trusted_p0a_contract("mw_perf.p0a_contract.v8")
+    remote, remote_raw = core.trusted_p0a_contract(
         "mw_perf.p0a_ohos_remote_contract.v1")
     version = host["artifact_schemas"]["mw_perf.trace_quality.v1"]["properties"][
         "registration_contract"]["properties"]["version"]["const"]

@@ -70,11 +70,11 @@ SHM_DOMAIN = "cmgate"
 SHM_SERVICE_DIR_MAX = 63
 _base_clean_env = gate.clean_env
 _base_run_trial = gate.run_trial
-_base_excluded_source = gate._excluded_source
+_base_excluded_source = gate.excluded_source
 _base_registered_plan = gate.registered_plan
 _base_recompute_e2e_result = gate.recompute_e2e_result
 _base_recompute_micro_result = gate.recompute_micro_result
-_base_load_trial_result = gate._load_trial_result
+_base_load_trial_result = gate.load_trial_result
 _base_comparisons = gate.comparisons
 _base_run_micro = gate.run_micro
 _base_write_summary = gate.write_summary
@@ -583,7 +583,7 @@ def trial_is_clean(row):
 
 def recompute_e2e_result(trial):
     # A sealed result must equal this recomputation, so a trial sealed without
-    # evidence stays as it was here; _load_trial_result refuses it as clean.
+    # evidence stays as it was here; load_trial_result refuses it as clean.
     result = _base_recompute_e2e_result(trial)
     if "interference" in result:
         evidence = verify_interference(result["interference"])
@@ -622,7 +622,7 @@ def run_micro(mode, build_dir, trial):
             observer.micro_begin_state = None
 
 
-def _load_trial_result(path, block, position, mode):
+def load_trial_result(path, block, position, mode):
     value = _base_load_trial_result(path, block, position, mode)
     if value is not None and "interference" not in value:
         value["interference"] = {"clean": False, "reasons": ["missing_evidence"]}
@@ -682,8 +682,8 @@ def write_summary(out, summary):
     out = Path(out)
     summary = dict(summary)
     diagnostic = summary.get("schema") == gate.DIAGNOSTIC_SCHEMA
-    rows = gate._read_jsonl(out / ("raw-diagnostic-conservation.jsonl" if diagnostic else "raw-e2e.jsonl"))
-    micro = [] if diagnostic else gate._read_jsonl(out / "raw-micro.jsonl")
+    rows = gate.read_jsonl(out / ("raw-diagnostic-conservation.jsonl" if diagnostic else "raw-e2e.jsonl"))
+    micro = [] if diagnostic else gate.read_jsonl(out / "raw-micro.jsonl")
     report = summary["interference"] = interference_summary(rows, micro)
     if report["disturbed"]:
         summary["e2e_reason"] = "interference"
@@ -816,7 +816,7 @@ def yaml(path, publisher, hz, warmup, measured, cooldown, csv_path="", status_pa
     return gate.sha(path)
 
 
-def _excluded_source(path):
+def excluded_source(path):
     # selfdev is a snapshot root here; agent state dirs must not enter it.
     return _base_excluded_source(path) or ".omc" in Path(path).parts
 
@@ -869,11 +869,11 @@ for _name, _value in {
     "COUNTER_MODULE": PUBLISHER_MODULE,
     "COUNTER_TOPIC": TOPIC,
     "COUNTER_DRIVER": DRIVER_NAME,
-    "clean_env": clean_env, "run_trial": run_trial, "yaml": yaml, "_excluded_source": _excluded_source,
+    "clean_env": clean_env, "run_trial": run_trial, "yaml": yaml, "excluded_source": excluded_source,
     "registered_plan": registered_plan, "summary_label": summary_label,
     "TRIAL_OBSERVER": InterferenceObserver(), "recompute_e2e_result": recompute_e2e_result,
     "recompute_micro_result": recompute_micro_result, "run_micro": run_micro,
-    "_load_trial_result": _load_trial_result, "comparisons": comparisons, "write_summary": write_summary,
+    "load_trial_result": load_trial_result, "comparisons": comparisons, "write_summary": write_summary,
 }.items():
     setattr(gate, _name, _value)
 

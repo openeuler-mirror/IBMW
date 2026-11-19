@@ -647,7 +647,7 @@ class TrialQuality(unittest.TestCase):
             self.assertIs(result["valid"], True)
             self.assertIs(result["quality_valid"], False)
             self.assertEqual(result["quality_reason"], "interference")
-            self.assertEqual(g._load_trial_result(path / "result.json", 0, 0, "out")["quality_valid"], False)
+            self.assertEqual(g.load_trial_result(path / "result.json", 0, 0, "out")["quality_valid"], False)
 
     def test_window_must_sit_on_the_cpu_sampling_window(self):
         with tempfile.TemporaryDirectory() as d:
@@ -820,7 +820,7 @@ class Resume(unittest.TestCase):
             self.assertIs(rows[0]["quality_valid"], False)
             self.assertEqual(rows[0]["quality_reason"], "interference")
             self.assertEqual(rows[0]["interference"]["reasons"], ["missing_evidence"])
-            self.assertEqual(g._read_jsonl(out / "raw-e2e.jsonl")[0]["interference"]["reasons"], ["missing_evidence"])
+            self.assertEqual(g.read_jsonl(out / "raw-e2e.jsonl")[0]["interference"]["reasons"], ["missing_evidence"])
             self.assertFalse(shm.trial_is_clean(rows[0]))
             self.assertEqual(shm.interference_summary(rows, [])["disturbed"][0]["reasons"], ["missing_evidence"])
 
@@ -1011,7 +1011,7 @@ class IceoryxLane(unittest.TestCase):
 
     def test_functions_are_not_rebound(self):
         for name in ("recompute_e2e_result", "recompute_micro_result", "comparisons", "write_summary", "run_micro",
-                     "_load_trial_result", "registered_plan", "summary_label"):
+                     "load_trial_result", "registered_plan", "summary_label"):
             self.assertEqual(getattr(iox, name).__module__, iox.__name__, name)
         self.assertNotIn("interference", iox.registered_plan())
 
@@ -1120,7 +1120,7 @@ class RealTrials(unittest.TestCase):
         self.assertEqual(sum(x["ns"] for x in evidence["samples"]), evidence["end_ns"] - evidence["begin_ns"])
         self.assertEqual(set(json.loads((self.dir / "trial" / "observations.json").read_text())),
                          {"base", "quality_required"})
-        loaded = g._load_trial_result(self.dir / "trial" / "result.json", 0, 0, "out")
+        loaded = g.load_trial_result(self.dir / "trial" / "result.json", 0, 0, "out")
         self.assertEqual(loaded["interference"], evidence)
         self.assertFalse(shm.trial_is_clean({"interference": {}}))
 
@@ -1145,7 +1145,7 @@ class RealTrials(unittest.TestCase):
         self.assertGreater(value["run_ns"], 0)
         self.assertLess(value["end_ns"] - value["begin_ns"], 5_000_000_000)
         self.assertIn("checks", value["quiet"])
-        self.assertEqual(g._load_trial_result(trial / "result.json", 0, 0, "out")["interference"], value)
+        self.assertEqual(g.load_trial_result(trial / "result.json", 0, 0, "out")["interference"], value)
         self.assertIsNone(g.TRIAL_OBSERVER.micro_pending)
         self.assertIsNone(g.TRIAL_OBSERVER.micro_quiet)
 
@@ -1158,10 +1158,10 @@ class RealTrials(unittest.TestCase):
         value["context_run_ns"] = {}
         g.write_json(path, value)
         with self.assertRaisesRegex(ValueError, "recomputation mismatch"):
-            g._load_trial_result(trial / "result.json", 0, 0, "out")
+            g.load_trial_result(trial / "result.json", 0, 0, "out")
         path.unlink()
         with self.assertRaisesRegex(ValueError, "recomputation mismatch"):
-            g._load_trial_result(trial / "result.json", 0, 0, "out")
+            g.load_trial_result(trial / "result.json", 0, 0, "out")
 
     def test_micro_disturbed_by_a_burner_is_not_clean(self):
         self.burner(27)
@@ -1183,7 +1183,7 @@ class RealTrials(unittest.TestCase):
                      {"iterations": 20000000, "elapsed_ns": 20000000, "ns_per_op": 1.0, "reporter_bound": False})
         g.write_json(trial / "result.json", g.recompute_micro_result(trial, "out"))
         g._seal_artifacts(trial, "out", True)
-        loaded = g._load_trial_result(trial / "result.json", 0, 0, "out")
+        loaded = g.load_trial_result(trial / "result.json", 0, 0, "out")
         self.assertEqual(loaded["interference"]["reasons"], ["missing_evidence"])
         self.assertFalse(shm.trial_is_clean(loaded))
 

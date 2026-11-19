@@ -65,7 +65,7 @@ def _canonical_absolute(value: str | Path, label: str, *, must_exist: bool) -> P
 
 
 def _write(root: Path, relative: str, data: bytes) -> None:
-    core._secure_write_new(root, relative, data)
+    core.secure_write_new(root, relative, data)
 
 
 def _remote_resolution(request: dict[str, Any], attestation: dict[str, Any],
@@ -83,7 +83,7 @@ def _remote_resolution(request: dict[str, Any], attestation: dict[str, Any],
                      "device_major": image["observed_device_major"],
                      "device_minor": image["observed_device_minor"],
                      "inode": image["observed_inode"]}
-            value["observation_id"] = core._observation_id(value)
+            value["observation_id"] = core.compute_observation_id(value)
             values.append(value)
         return values
     ready = observed(attestation["live_images"], "ready")
@@ -94,7 +94,7 @@ def _remote_resolution(request: dict[str, Any], attestation: dict[str, Any],
                 "ready_observation": ready_by_key[(item["role"], item["name"])]["observation_id"],
                 "completion_observation": completed_by_key[(item["role"], item["name"])]["observation_id"]}
                for item in declarations]
-    declaration_sha256 = hashlib.sha256(core._canonical_json_bytes(declarations)).hexdigest()
+    declaration_sha256 = hashlib.sha256(core.canonical_json_bytes(declarations)).hexdigest()
     proof = {"schema": "mw_perf.p0a.remote_resolution.v1",
              "run_id": request["run_id"], "capability_id": request["capability_id"],
              "path_id": request["path_id"], "deployment_mode": "managed",
@@ -116,8 +116,8 @@ def _remote_resolution(request: dict[str, Any], attestation: dict[str, Any],
 
 
 def _capture_members(archive_raw: bytes) -> tuple[dict[str, Any], dict[str, bytes], bytes]:
-    entries = ohos_capture._parse_ustar(archive_raw)
-    manifest = ohos_capture._strict_json(entries[0][1], "device_capture_manifest.json")
+    entries = ohos_capture.parse_ustar(archive_raw)
+    manifest = ohos_capture.strict_json(entries[0][1], "device_capture_manifest.json")
     return manifest, dict(entries[1:]), entries[0][1]
 
 
@@ -149,8 +149,8 @@ def _build_tree(staging: Path, archive_raw: bytes, result: dict[str, Any],
     manifest_remote, members, manifest_raw = _capture_members(archive_raw)
     attestation_raw = members.pop(_ATTESTATION)
     completion_raw = members.pop(_COMPLETION)
-    attestation = ohos_capture._strict_json(attestation_raw, _ATTESTATION)
-    completion = ohos_capture._strict_json(completion_raw, _COMPLETION)
+    attestation = ohos_capture.strict_json(attestation_raw, _ATTESTATION)
+    completion = ohos_capture.strict_json(completion_raw, _COMPLETION)
     registration_digest = hashlib.sha256(registration_raw).hexdigest()
     approval_digest = hashlib.sha256(approval_raw).hexdigest()
     binding = {"id": registration["registration_id"], "sha256": registration_digest}
@@ -190,11 +190,11 @@ def _build_tree(staging: Path, archive_raw: bytes, result: dict[str, Any],
         producer_files = dds_trace.scan_directory_fd(trace_fd)
         if producer_files != members:
             raise OhosP0aMaterializationError("extracted raw trace set changed")
-        trusted, contract_raw = core._trusted_p0a_contract(_CONTRACT_VERSION)
+        trusted, contract_raw = core.trusted_p0a_contract(_CONTRACT_VERSION)
         identity = {"run_id": request["run_id"], "capability_id": request["capability_id"],
                     "path_id": request["path_id"], "deployment_mode": "managed"}
         identity_derivation = dds_trace.derive_identity_trace(
-            producer_files, trusted["artifact_schemas"], core._schema_errors, identity,
+            producer_files, trusted["artifact_schemas"], core.json_schema_errors, identity,
             producer_pid=result["child_pid"],
             producer_start_time_ticks=result["child_start_time_ticks"],
             topology_generation=request["topology_generation"],
@@ -208,36 +208,36 @@ def _build_tree(staging: Path, archive_raw: bytes, result: dict[str, Any],
     resolution, resolution_bytes, declarations_bytes = _remote_resolution(
         request, attestation, completion)
     root: dict[str, Any] = {}
-    core._publish_resolution(staging, root, resolution, resolution_bytes)
+    core.publish_resolution(staging, root, resolution, resolution_bytes)
     _write(staging, "registration/resolution_declarations.json", declarations_bytes)
     _write(staging, "registration/ohos_capture_registration.json", registration_raw)
     _write(staging, "registration/operator_approval.json", approval_raw)
-    core._publish_identity_trace(staging, root, identity_derivation)
+    core.publish_identity_trace(staging, root, identity_derivation)
     contract_sha256 = hashlib.sha256(contract_raw).hexdigest()
     hook = dds_trace.derive_hook_callgraph(
         identity_derivation, resolution, resolution_bytes,
         registration_contract_sha256=contract_sha256)
-    core._publish_hook_callgraph(staging, root, hook)
+    core.publish_hook_callgraph(staging, root, hook)
     normalized = dds_trace.derive_normalized_results(
         identity_derivation, resolution, resolution_bytes, hook, hook["bytes"])
-    core._publish_normalized_result(staging, root, name="p0a_comm_events",
-                                    relative="normalized/comm_events.jsonl",
-                                    derivation=normalized["comm_events"])
-    core._publish_normalized_result(staging, root, name="p0a_latency_samples",
-                                    relative="normalized/latency_samples.jsonl",
-                                    derivation=normalized["latency_samples"])
+    core.publish_normalized_result(staging, root, name="p0a_comm_events",
+                                   relative="normalized/comm_events.jsonl",
+                                   derivation=normalized["comm_events"])
+    core.publish_normalized_result(staging, root, name="p0a_latency_samples",
+                                   relative="normalized/latency_samples.jsonl",
+                                   derivation=normalized["latency_samples"])
     latency = dds_trace.derive_communication_latency(
         identity_derivation, resolution, resolution_bytes, hook, hook["bytes"], normalized,
         registration_contract_sha256=contract_sha256)
-    core._publish_communication_latency(staging, root, latency)
+    core.publish_communication_latency(staging, root, latency)
     delivery = dds_trace.derive_communication_delivery(
         identity_derivation, resolution, resolution_bytes, hook, hook["bytes"], normalized,
         latency, registration_contract_sha256=contract_sha256, expectations=_EXPECTATIONS)
-    core._publish_communication_delivery(staging, root, delivery)
+    core.publish_communication_delivery(staging, root, delivery)
     quality = dds_trace.derive_trace_quality(
         identity_derivation, delivery, registration_contract_version=_CONTRACT_VERSION,
         registration_contract_sha256=contract_sha256)
-    core._publish_trace_quality(staging, root, quality)
+    core.publish_trace_quality(staging, root, quality)
 
     for relative, raw in (("raw/remote_capture/request.json", request_raw),
                           ("raw/remote_capture/result.json", result_raw),
@@ -304,7 +304,7 @@ def _build_tree(staging: Path, archive_raw: bytes, result: dict[str, Any],
             "implementation": "mw_perf_collect.ohos_remote_p0a",
             "tool_version": core.VERSION, "registration_contract_sha256": contract_sha256,
             "trusted_resource_set_sha256": hashlib.sha256(
-                _canonical(core._RESOURCE_SHA256, newline=False)).hexdigest(),
+                _canonical(core.RESOURCE_SHA256, newline=False)).hexdigest(),
             "raw_source_set_sha256": identity_derivation["source_set_sha256"],
         },
         "runtime_images": {"declarations": request["runtime_images"],
@@ -339,7 +339,7 @@ def _build_tree(staging: Path, archive_raw: bytes, result: dict[str, Any],
         "valid_for_metric": False, "valid_for_comparison": False,
         "runtime_changed": True, "business_unchanged": True,
         "sut_returncode": 0,
-        "dds_comm_trace": {"required": True, **core._collector_trace_summary(trace_result),
+        "dds_comm_trace": {"required": True, **core.collector_trace_summary(trace_result),
                            **trace_metadata,
                            "topology_generation": request["topology_generation"],
                            "topology_sha256": request["topology_sha256"]},
@@ -380,11 +380,11 @@ def materialize_ohos_p0a_candidate(
     approval_path: str | Path, approval_sha256: str,
 ) -> dict[str, Any]:
     """Validate, regenerate, and atomically publish one remote v2 candidate tree."""
-    if core._resource_integrity_errors():
+    if core.resource_integrity_errors():
         raise OhosP0aMaterializationError("trusted collector resources failed integrity verification")
     if (not isinstance(result_raw, bytes) or not isinstance(request_raw, bytes)
-            or ohos_capture._strict_json(result_raw, "result") != result
-            or ohos_capture._strict_json(request_raw, "request") != request):
+            or ohos_capture.strict_json(result_raw, "result") != result
+            or ohos_capture.strict_json(request_raw, "request") != request):
         raise OhosP0aMaterializationError("retained request/result bytes do not match JSON")
     try:
         registration_path = _canonical_absolute(
@@ -422,7 +422,7 @@ def materialize_ohos_p0a_candidate(
                              | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0), dir_fd=parent_fd)
         staging_identity = (os.fstat(staging_fd).st_dev, os.fstat(staging_fd).st_ino)
         staging_access = Path(f"/proc/self/fd/{staging_fd}")
-        archive_raw = ohos_capture._read_bound_archive(archive_path, result)
+        archive_raw = ohos_capture.read_bound_archive(archive_path, result)
         validation = _build_tree(staging_access, archive_raw, result, request,
                                  result_raw=result_raw, request_raw=request_raw,
                                  registration=registration,

@@ -42,7 +42,7 @@ def _registry(tmp_path, *, root=ROOT, provider=PROVIDER, campaign_id=CAMPAIGN_ID
         "operator_approval": {"approved": True, "approved_by": "test-operator",
                               "approved_at": "2026-08-27T00:00:00Z",
                               "approval_reference": "test-only"}}]}
-    raw = core._canonical_json_bytes(value, newline=True)
+    raw = core.canonical_json_bytes(value, newline=True)
     path.write_bytes(raw)
     return path, hashlib.sha256(raw).hexdigest()
 
@@ -68,7 +68,7 @@ def _descriptor(contract):
 
 
 def _source():
-    sample = core._canonical_json_bytes({
+    sample = core.canonical_json_bytes({
         "schema": "mw_perf.latency_sample.v2", "latency_ns": 10,
         "publish_start_ns": 10, "callback_start_ns": 20}, newline=True)
     sample_hash = hashlib.sha256(sample).hexdigest()
@@ -121,7 +121,7 @@ def _rewrite_json(path, mutate):
     path.chmod(0o600)
     value = json.loads(path.read_bytes())
     mutate(value)
-    path.write_bytes(core._canonical_json_bytes(value, newline=True))
+    path.write_bytes(core.canonical_json_bytes(value, newline=True))
 
 
 def test_historical_v8_json_accepts_format_only_after_campaign_validation(
@@ -151,8 +151,8 @@ def test_historical_v8_json_remains_strict(raw):
 ])
 def test_qualification_formal_json_is_strict(raw):
     with pytest.raises((ValueError, json.JSONDecodeError)):
-        qualification._json({qualification.formal_anchor._FORMAL: raw},
-                            qualification.formal_anchor._FORMAL)
+        qualification._json({qualification.formal_anchor.FORMAL: raw},
+                            qualification.formal_anchor.FORMAL)
 
 
 def test_build_validate_is_atomic_content_derived_and_non_comparable(tmp_path, monkeypatch):
@@ -171,7 +171,7 @@ def test_build_validate_is_atomic_content_derived_and_non_comparable(tmp_path, m
     for name in ("declaration.json", "metric_qualification.json",
                  "qualification_seal.json"):
         raw = (destination / name).read_bytes()
-        assert raw == core._canonical_json_bytes(json.loads(raw), newline=True)
+        assert raw == core.canonical_json_bytes(json.loads(raw), newline=True)
     text = (destination / "metric_qualification.json").read_text()
     assert result["qualification_id"] not in json.dumps(
         checked["qualification"]["source_campaign"])
@@ -229,7 +229,7 @@ def test_validator_rejects_root_samples_and_coherent_rewrite(tmp_path, monkeypat
     seal["metric_qualification_sha256"] = hashlib.sha256(document).hexdigest()
     seal["artifact_sha256"] = hashlib.sha256(
         qualification._ARTIFACT_DOMAIN + declaration + samples + document).hexdigest()
-    seal_path.write_bytes(core._canonical_json_bytes(seal, newline=True))
+    seal_path.write_bytes(core.canonical_json_bytes(seal, newline=True))
     assert not qualification.validate_metric_qualification(
         destination, campaign_root=campaign, object_store=store,
         **_qualification_args(registry, registry_hash))["valid"]

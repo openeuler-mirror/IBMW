@@ -27,9 +27,9 @@ from .campaign import PayloadSnapshot, build_companion_object_from_snapshot
 from .json_strict import loads as strict_json_loads
 
 _ROLES = ("fault_evidence_tamper", "fault_runtime_matrix", "rollback_trace_off")
-_FORMAL = "validation/formal_anchor.json"
+FORMAL = "validation/formal_anchor.json"
 _TRACE = "validation/trace_quality.json"
-_EVIDENCE = "capability/p0a_evidence_manifest.json"
+EVIDENCE = "capability/p0a_evidence_manifest.json"
 _CONTRACT = "registration/contract.json"
 _FORMAL_AXIS_RULES = {"candidate_only", "metric_available", "p0a_evidence"}
 _KNOWN_VALIDATION_RULES = (
@@ -42,7 +42,7 @@ _KNOWN_VALIDATION_RULES = (
     "dds_comm_trace_summary")
 _SOURCE_FAILURE_CODES = ["CANDIDATE_ONLY", "METRIC_AVAILABLE", "P0A_EVIDENCE"]
 _FORMAL_SUPPORT_FILES = frozenset({
-    "manifest.json", "validation.json", _EVIDENCE,
+    "manifest.json", "validation.json", EVIDENCE,
     "registration/contract.json", "registration/resolution_declarations.json",
     "environment/host.json", "logs/sut.stderr.log", "logs/sut.stdout.log",
     "raw/network.jsonl", "raw/process.jsonl", "report.md",
@@ -50,7 +50,7 @@ _FORMAL_SUPPORT_FILES = frozenset({
 
 
 def _canonical(value: Any, *, newline: bool = True) -> bytes:
-    return core._canonical_json_bytes(value, newline=newline)
+    return core.canonical_json_bytes(value, newline=newline)
 
 
 def _sha(data: bytes) -> str:
@@ -61,11 +61,11 @@ def _object_path(store: Path, descriptor: Mapping[str, Any]) -> Path:
     digest = descriptor.get("object_sha256")
     if not isinstance(digest, str):
         raise ValueError("descriptor object hash is invalid")
-    return campaign._checked_object_path(Path(store), digest)
+    return campaign.checked_object_path(Path(store), digest)
 
 
 def _descriptor(value: Any, role: str) -> dict[str, Any]:
-    if not isinstance(value, dict) or set(value) != campaign._DESCRIPTOR_KEYS:
+    if not isinstance(value, dict) or set(value) != campaign.DESCRIPTOR_KEYS:
         raise ValueError(f"{role} descriptor is not a full generic descriptor")
     if value.get("role") != role:
         raise ValueError(f"descriptor role mismatch for {role}")
@@ -76,7 +76,7 @@ def _read_payload(path: Path, descriptor: dict[str, Any]) -> dict[str, bytes]:
     generic = campaign.validate_companion_object(path, descriptor)
     if not generic.get("valid"):
         raise ValueError("companion object failed generic validation")
-    return campaign._read_canonical_payload_object(path)
+    return campaign.read_canonical_payload_object(path)
 
 
 def _payload_json(payloads: Mapping[str, bytes], name: str) -> dict[str, Any]:
@@ -211,23 +211,23 @@ def validate_formal_anchor_snapshot(path: Path) -> dict[str, Any]:
     root = Path(path)
     try:
         files = _snapshot_regular_files(root)
-        if any(campaign._is_final_campaign_seal(name) for name in files):
+        if any(campaign.is_final_campaign_seal(name) for name in files):
             raise ValueError("formal snapshot contains a campaign seal")
-        formal = strict_json_loads(files[_FORMAL])
-        evidence = strict_json_loads(files[_EVIDENCE])
+        formal = strict_json_loads(files[FORMAL])
+        evidence = strict_json_loads(files[EVIDENCE])
         if formal["schema"] != "mw_perf.formal_anchor.v1" or formal["finalized"] is not True:
             raise ValueError("formal anchor is not finalized")
-        formal_raw = files[_FORMAL]
+        formal_raw = files[FORMAL]
         formal_schema = strict_json_loads((Path(__file__).parent / "schemas" /
                                            "formal-anchor.schema.v1.json").read_bytes())
-        if core._schema_errors(formal, formal_schema) or formal_raw != _canonical(formal):
+        if core.json_schema_errors(formal, formal_schema) or formal_raw != _canonical(formal):
             raise ValueError("formal anchor schema or canonical encoding is invalid")
         expected_id = dict(formal)
         expected_id.pop("formal_anchor_id")
         if formal["formal_anchor_id"] != _sha(_canonical(expected_id, newline=False)):
             raise ValueError("formal anchor id is not content-derived")
         formal_hash = _sha(formal_raw)
-        trusted_raw = campaign._validate_trusted_evidence_payload(
+        trusted_raw = campaign.validate_trusted_evidence_payload(
             files, evidence, expected_version="mw_perf.p0a_contract.v9",
             expected_run_type="formal_p0a", expected_run_id=formal["run_id"])
         if set(files) != _expected_formal_payloads(evidence):
@@ -245,7 +245,7 @@ def validate_formal_anchor_snapshot(path: Path) -> dict[str, Any]:
         for name, schema_name in schema_names.items():
             doc = strict_json_loads(files[name])
             schema = strict_json_loads((Path(__file__).parent / "schemas" / schema_name).read_bytes())
-            if core._schema_errors(doc, schema) or files[name] != _canonical(doc):
+            if core.json_schema_errors(doc, schema) or files[name] != _canonical(doc):
                 raise ValueError("formal artifact schema or canonical encoding is invalid")
             expected_bindings: dict[str, Any] = {}
             if name == "validation/fault_injection.json":
@@ -283,17 +283,17 @@ def validate_formal_archive_payload(payloads: Mapping[str, bytes], *,
     validator.  It deliberately does not hash or rebuild the formal object.
     """
     try:
-        required = {_FORMAL, "manifest.json", "validation.json", _EVIDENCE,
+        required = {FORMAL, "manifest.json", "validation.json", EVIDENCE,
                     "registration/contract.json", _TRACE,
                     "validation/fault_injection.json", "validation/rollback.json"}
-        if any(campaign._is_final_campaign_seal(name) for name in payloads):
+        if any(campaign.is_final_campaign_seal(name) for name in payloads):
             raise ValueError("formal archive contains a campaign seal")
         if not required.issubset(payloads):
             raise ValueError("formal archive file set is invalid")
-        formal = _payload_json(payloads, _FORMAL)
+        formal = _payload_json(payloads, FORMAL)
         manifest = _payload_json(payloads, "manifest.json")
         validation = _payload_json(payloads, "validation.json")
-        evidence = _payload_json(payloads, _EVIDENCE)
+        evidence = _payload_json(payloads, EVIDENCE)
         contract_raw = payloads[_CONTRACT]
         _payload_json(payloads, "registration/contract.json")
         formal_descriptor = _descriptor(formal_descriptor, "exact_anchor")
@@ -304,8 +304,8 @@ def validate_formal_archive_payload(payloads: Mapping[str, bytes], *,
             raise ValueError("formal archive status is invalid")
         schema_dir = Path(__file__).parent / "schemas"
         formal_schema = strict_json_loads((schema_dir / "formal-anchor.schema.v1.json").read_bytes())
-        formal_raw = payloads[_FORMAL]
-        if core._schema_errors(formal, formal_schema) or formal_raw != _canonical(formal):
+        formal_raw = payloads[FORMAL]
+        if core.json_schema_errors(formal, formal_schema) or formal_raw != _canonical(formal):
             raise ValueError("formal archive schema or canonical encoding is invalid")
         formal_id_input = dict(formal)
         formal_id_input.pop("formal_anchor_id", None)
@@ -325,7 +325,7 @@ def validate_formal_archive_payload(payloads: Mapping[str, bytes], *,
                 or formal_descriptor.get("build_identity_sha256") !=
                 source_descriptor.get("build_identity_sha256")):
             raise ValueError("formal archive run binding is invalid")
-        trusted_raw = campaign._validate_trusted_evidence_payload(
+        trusted_raw = campaign.validate_trusted_evidence_payload(
             payloads, evidence, expected_version="mw_perf.p0a_contract.v9",
             expected_run_type="formal_p0a", expected_run_id=formal["run_id"],
             allowed_incomplete_paths=frozenset())
@@ -335,7 +335,7 @@ def validate_formal_archive_payload(payloads: Mapping[str, bytes], *,
                 or formal_descriptor.get("evidence_contract") != {
                     "id": "mw_perf.p0a_contract.v9", "sha256": _sha(trusted_raw)}
                 or formal_descriptor.get("root_manifest_sha256") != _sha(payloads["manifest.json"])
-                or formal_descriptor.get("evidence_manifest_sha256") != _sha(payloads[_EVIDENCE])):
+                or formal_descriptor.get("evidence_manifest_sha256") != _sha(payloads[EVIDENCE])):
             raise ValueError("formal outer descriptor binding is invalid")
         if formal.get("registration_contract") != {
                 "version": "mw_perf.p0a_contract.v9", "sha256": _sha(contract_raw)}:
@@ -363,7 +363,7 @@ def validate_formal_archive_payload(payloads: Mapping[str, bytes], *,
                            _TRACE: "trace-quality-formal.schema.v2.json"}[name]
             document_raw = payloads[name]
             document_schema = strict_json_loads((schema_dir / schema_name).read_bytes())
-            if core._schema_errors(document, document_schema) or document_raw != _canonical(document):
+            if core.json_schema_errors(document, document_schema) or document_raw != _canonical(document):
                 raise ValueError("formal artifact schema or canonical encoding is invalid")
             if (document.get("formal_anchor_sha256") != formal_hash
                     or document.get("run_id") != formal.get("run_id")
@@ -402,8 +402,8 @@ def validate_formal_exact_anchor_companion(
         return {"valid": False, "failure_codes": generic.get("failure_codes", []),
                 "descriptor": generic.get("descriptor")}
     try:
-        payloads = campaign._read_canonical_payload_object(Path(object_path))
-        formal = _payload_json(payloads, _FORMAL)
+        payloads = campaign.read_canonical_payload_object(Path(object_path))
+        formal = _payload_json(payloads, FORMAL)
         source = _descriptor(formal.get("source_anchor"), "exact_anchor")
         companions = {role: _descriptor(formal["companions"].get(role), role) for role in _ROLES}
         if (expected_source_descriptor is not None
@@ -418,12 +418,12 @@ def validate_formal_exact_anchor_companion(
             raise ValueError("formal source is not v8")
         if object_store is None:
             object_store = Path(object_path).parents[2]
-        source_path = campaign._checked_object_path(object_store, source["object_sha256"])
+        source_path = campaign.checked_object_path(object_store, source["object_sha256"])
         if not campaign.validate_exact_anchor_companion(source_path, source).get("valid"):
             raise ValueError("embedded v8 source is invalid")
         for role, descriptor in companions.items():
-            path = campaign._checked_object_path(object_store, descriptor["object_sha256"])
-            if not campaign._specialized_companion(role, path, descriptor).get("valid"):
+            path = campaign.checked_object_path(object_store, descriptor["object_sha256"])
+            if not campaign.specialized_companion(role, path, descriptor).get("valid"):
                 raise ValueError(f"embedded {role} is invalid")
         return validate_formal_archive_payload(payloads, formal_descriptor=expected_descriptor,
                                                source_descriptor=source,
@@ -449,7 +449,7 @@ def materialize_formal_anchor(*, stage1_descriptor, stage1_object_path,
         raise FileExistsError("destination already exists")
     stage1_path = Path(stage1_object_path)
     stage_files = _read_payload(stage1_path, source)
-    stage_evidence = strict_json_loads(stage_files[_EVIDENCE])
+    stage_evidence = strict_json_loads(stage_files[EVIDENCE])
     if strict_json_loads(stage_files[_TRACE]).get("schema") != "mw_perf.trace_quality.v1":
         raise ValueError("stage1 trace quality must be v1")
     if (stage_evidence.get("run_id") != source["run_id"]
@@ -460,14 +460,14 @@ def materialize_formal_anchor(*, stage1_descriptor, stage1_object_path,
     results["exact_anchor"] = campaign.validate_exact_anchor_companion(stage1_path, source)
     for role in _ROLES:
         path = _object_path(store, companions[role])
-        result = campaign._specialized_companion(role, path, companions[role])
+        result = campaign.specialized_companion(role, path, companions[role])
         if not result.get("valid"):
             raise ValueError(f"{role} companion failed specialized validation")
         results[role] = result
-    campaign._validate_role_bindings(results)
+    campaign.validate_role_bindings(results)
     if any(d["campaign_id"] != campaign_id for d in (source, *companions.values())):
         raise ValueError("campaign identity mismatch")
-    trusted_contract, contract_raw = core._trusted_p0a_contract("mw_perf.p0a_contract.v9")
+    trusted_contract, contract_raw = core.trusted_p0a_contract("mw_perf.p0a_contract.v9")
     run_id = source["run_id"]
     formal = {"schema": "mw_perf.formal_anchor.v1", "formal_anchor_id": "0" * 64,
               "run_id": run_id,
@@ -489,7 +489,7 @@ def materialize_formal_anchor(*, stage1_descriptor, stage1_object_path,
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
         (staging / _CONTRACT).write_bytes(contract_raw)
-        _write_json(staging, _FORMAL, formal)
+        _write_json(staging, FORMAL, formal)
         _write_json(staging, "validation/fault_injection.json", _formal_doc(
             "mw_perf.fault_injection_formal.v2", run_id, formal_hash, source,
             source["evidence_manifest_sha256"], companions={
@@ -514,7 +514,7 @@ def materialize_formal_anchor(*, stage1_descriptor, stage1_object_path,
             (staging / "validation.json").read_bytes()))
         _write_json(staging, "validation.json", validation)
         (staging / _CONTRACT).unlink()
-        (staging / _EVIDENCE).unlink()
+        (staging / EVIDENCE).unlink()
         config = {"registration_contract_version": "mw_perf.p0a_contract.v9"}
         rebuilt = core.build_p0a_evidence_manifest(staging, config, run_id=run_id,
                                                    capability_id=stage_evidence["capability_id"],
@@ -523,17 +523,17 @@ def materialize_formal_anchor(*, stage1_descriptor, stage1_object_path,
                                                    measurement_kind="exact_correlated")
         if rebuilt is None:
             raise ValueError("could not regenerate formal evidence manifest")
-        _write_json(staging, _EVIDENCE, rebuilt)
+        _write_json(staging, EVIDENCE, rebuilt)
         validate_formal_anchor_snapshot(staging)
         descriptor = build_companion_object_from_snapshot(campaign.capture_payload_snapshot(staging), store, {
             "campaign_id": campaign_id, "role": "exact_anchor", "companion_id": companion_id,
             "run_id": run_id, "evidence_contract": {"id": "mw_perf.p0a_contract.v9", "sha256": _sha(contract_raw)},
             "root_manifest_sha256": _sha((staging / "manifest.json").read_bytes()),
-            "evidence_manifest_sha256": _sha((staging / _EVIDENCE).read_bytes()),
+            "evidence_manifest_sha256": _sha((staging / EVIDENCE).read_bytes()),
             "build_identity_sha256": source["build_identity_sha256"]})
         result = {"report": strict_json_loads((staging / "manifest.json").read_bytes()),
                   "formal_descriptor": descriptor, "source_descriptor": source, "formal_anchor_sha256": formal_hash}
-        campaign._rename_noreplace(staging, destination)
+        campaign.rename_noreplace(staging, destination)
         published = True
         return result
     finally:

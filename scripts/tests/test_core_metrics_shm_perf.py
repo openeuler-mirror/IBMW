@@ -402,8 +402,8 @@ class BuildConfiguration(unittest.TestCase):
 
     def test_snapshot_covers_selfdev_and_skips_agent_state(self):
         self.assertIn("selfdev", g.SOURCE_ROOTS)
-        self.assertTrue(g._excluded_source("src/.omc/state.json"))
-        self.assertFalse(g._excluded_source("selfdev/shm/CMakeLists.txt"))
+        self.assertTrue(g.excluded_source("src/.omc/state.json"))
+        self.assertFalse(g.excluded_source("selfdev/shm/CMakeLists.txt"))
 
     def test_seal_names_have_no_broker_log(self):
         self.assertNotIn("roudi.log", g._seal_artifact_names("counters"))

@@ -1472,11 +1472,11 @@ def _packaging_result(tmp_path):
 
     def subset(items):
         return {"record_count": len(items), "content_sha256": hashlib.sha256(
-            core._canonical_json_bytes(items)).hexdigest()}
+            core.canonical_json_bytes(items)).hexdigest()}
     inventory = {"record_count": len(records), "records": records,
                  "sources": sorted({item["source"] for item in records}),
                  "content_sha256": hashlib.sha256(
-                     core._canonical_json_bytes(records)).hexdigest(),
+                     core.canonical_json_bytes(records)).hexdigest(),
                  "registered_records": subset(registered),
                  "other_records": subset(other),
                  "claim": "trace sources and definitions are absent from the compile inventory"}
@@ -1505,11 +1505,11 @@ def _packaging_result(tmp_path):
                 "output": {"class": "fresh_output", "identity": f"image:{image_name}",
                            "size": paths[image_name].stat().st_size,
                            "sha256": digest(image_name)}}
-        plan["closure_sha256"] = hashlib.sha256(core._canonical_json_bytes(plan)).hexdigest()
+        plan["closure_sha256"] = hashlib.sha256(core.canonical_json_bytes(plan)).hexdigest()
         link_plans.append(plan)
     link_closure = {"schema": "mw_perf.rollback_link_closure.v1", "plans": link_plans}
     link_closure["content_sha256"] = hashlib.sha256(
-        core._canonical_json_bytes(link_closure)).hexdigest()
+        core.canonical_json_bytes(link_closure)).hexdigest()
     return {"work_root": str(tmp_path), "build_dir": str(tmp_path),
             "source_identity": {"before": source, "after": dict(source)},
             "product_options": {
@@ -1539,7 +1539,7 @@ def _packaging_result(tmp_path):
 
 
 def _anchor_metadata():
-    _contract, trusted_raw = core._trusted_p0a_contract("mw_perf.p0a_contract.v8")
+    _contract, trusted_raw = core.trusted_p0a_contract("mw_perf.p0a_contract.v8")
     return {"run_id": "anchor-run", "root_manifest_sha256": "c" * 64,
             "evidence_manifest_sha256": "d" * 64,
             "registration_contract": {"id": "mw_perf.p0a_contract.v8",
@@ -1586,7 +1586,7 @@ def test_build_rollback_companion_success_closed_schema_path_free_and_valid_obje
     report, descriptor = packaged["report"], packaged["descriptor"]
     schema = json.loads(
         (Path(rollback.__file__).parent / "schemas/rollback-trace-off-result.schema.v2.json").read_text())
-    assert not core._schema_errors(report, schema)
+    assert not core.json_schema_errors(report, schema)
     assert report["schema"] == "mw_perf.rollback_trace_off.v2"
     expected_delta = {
         "IBMW_ENABLE_COMM_TRACE": {"anchor": "ON", "fresh": "OFF"},
@@ -1687,12 +1687,12 @@ def test_build_rollback_companion_accepts_captured_ninja_closure(tmp_path, monke
         item["source"], item["output"], item["target"] or ""))
     inventory["sources"] = sorted({item["source"] for item in inventory["records"]})
     inventory["content_sha256"] = hashlib.sha256(
-        core._canonical_json_bytes(inventory["records"])).hexdigest()
+        core.canonical_json_bytes(inventory["records"])).hexdigest()
     for key, selected in (("registered_records", True), ("other_records", False)):
         records = [item for item in inventory["records"]
                    if (item["target"] in rollback._REGISTERED_TARGETS) is selected]
         inventory[key] = {"record_count": len(records), "content_sha256": hashlib.sha256(
-            core._canonical_json_bytes(records)).hexdigest()}
+            core.canonical_json_bytes(records)).hexdigest()}
 
     monkeypatch.setattr(rollback, "_anchor_binding", lambda _path: _anchor_metadata())
     monkeypatch.setattr(rollback, "_revalidate_packaging", lambda claimed, _anchor, _logs: (
@@ -1780,7 +1780,7 @@ def _anchor_fixture(tmp_path, monkeypatch):
     (anchor / "capability").mkdir(parents=True)
     (anchor / "registration").mkdir()
     contract_version = rollback._ROLLBACK_CONTRACT
-    _contract, contract_raw = core._trusted_p0a_contract(contract_version)
+    _contract, contract_raw = core.trusted_p0a_contract(contract_version)
     run_id = "anchor-run"
     manifest = {"run_id": run_id, "run_status": "completed", "candidate_only": True,
                 "metric_availability": "unsupported", "measurement_kind": "exact_correlated",
@@ -1799,7 +1799,7 @@ def _anchor_fixture(tmp_path, monkeypatch):
          "expected_path": "/candidate", "sha256": "2" * 64,
          "expected_device": 4, "expected_inode": 5, "expected_size": 6},
     ]
-    declaration_hash = hashlib.sha256(core._canonical_json_bytes(declarations)).hexdigest()
+    declaration_hash = hashlib.sha256(core.canonical_json_bytes(declarations)).hexdigest()
     resolution = {"schema": "mw_perf.p0a.resolution_declarations.v1", "run_id": run_id,
                   "registration_contract_version": contract_version,
                   "declaration_sha256": declaration_hash, "declarations": declarations}
@@ -1811,7 +1811,7 @@ def _anchor_fixture(tmp_path, monkeypatch):
               "registration/resolution_declarations.json": resolution,
               "capability/resolution.json": trusted_resolution}
     for relative, value in values.items():
-        (anchor / relative).write_bytes(core._canonical_json_bytes(value, newline=True))
+        (anchor / relative).write_bytes(core.canonical_json_bytes(value, newline=True))
     (anchor / "registration/contract.json").write_bytes(contract_raw)
     monkeypatch.setattr(core, "validate_dir", lambda _anchor, profile: validation)
     return anchor
@@ -1830,7 +1830,7 @@ def test_anchor_binding_rejects_explicit_cross_file_mismatch(
     path = anchor / relative
     document = json.loads(path.read_bytes())
     document[field] = value
-    path.write_bytes(core._canonical_json_bytes(document, newline=True))
+    path.write_bytes(core.canonical_json_bytes(document, newline=True))
     with pytest.raises(ValueError):
         rollback._anchor_binding(anchor)
 
@@ -1840,7 +1840,7 @@ def test_anchor_binding_rejects_root_evidence_contract_version_mismatch(tmp_path
     path = anchor / "manifest.json"
     manifest = json.loads(path.read_bytes())
     manifest["dds_comm_trace"]["registration_contract_version"] = "wrong"
-    path.write_bytes(core._canonical_json_bytes(manifest, newline=True))
+    path.write_bytes(core.canonical_json_bytes(manifest, newline=True))
     with pytest.raises(ValueError):
         rollback._anchor_binding(anchor)
 
@@ -1912,7 +1912,7 @@ def _rebuild_mutated_package(tmp_path, descriptor, mutate):
         data = (payload / relative).read_bytes()
         evidence["expected_files"][relative]["sha256"] = hashlib.sha256(data).hexdigest()
         evidence["expected_files"][relative]["size"] = len(data)
-    evidence_path.write_bytes(core._canonical_json_bytes(evidence, newline=True))
+    evidence_path.write_bytes(core.canonical_json_bytes(evidence, newline=True))
     report_raw = (payload / "rollback_trace_off.json").read_bytes()
     metadata = {name: descriptor[name] for name in ("campaign_id", "role", "companion_id", "run_id",
                                                     "evidence_contract", "build_identity_sha256")}
@@ -1956,15 +1956,15 @@ def test_tar_rejects_coherently_repackaged_product_delta_mismatch(
             delta[candidate] = {"anchor": "ON", "fresh": "OFF"}
 
         if document == "identity":
-            identity_path.write_bytes(core._canonical_json_bytes(identity, newline=True))
-            build_hash = hashlib.sha256(core._canonical_json_bytes(identity)).hexdigest()
+            identity_path.write_bytes(core.canonical_json_bytes(identity, newline=True))
+            build_hash = hashlib.sha256(core.canonical_json_bytes(identity)).hexdigest()
             descriptor["build_identity_sha256"] = build_hash
             report["rollback_build_identity_sha256"] = build_hash
             plan_path = payload / "build_plan.json"
             plan = json.loads(plan_path.read_bytes())
             plan["build_identity_sha256"] = build_hash
-            plan_path.write_bytes(core._canonical_json_bytes(plan, newline=True))
-        report_path.write_bytes(core._canonical_json_bytes(report, newline=True))
+            plan_path.write_bytes(core.canonical_json_bytes(plan, newline=True))
+        report_path.write_bytes(core.canonical_json_bytes(report, newline=True))
 
     object_path, new_descriptor = _rebuild_mutated_package(
         tmp_path, descriptor, mutate)
@@ -1987,7 +1987,7 @@ def test_tar_rejects_canonical_build_plan_mutation_with_updated_manifests(
             plan["compile"]["records"][0]["source"] = "/host/source.cpp"
         else:
             plan["compile"]["records"][0]["output"] = "obj/../escape.o"
-        path.write_bytes(core._canonical_json_bytes(plan, newline=True))
+        path.write_bytes(core.canonical_json_bytes(plan, newline=True))
 
     object_path, descriptor = _rebuild_mutated_package(tmp_path, packaged["descriptor"], mutate)
     assert validate_companion_object(object_path, descriptor)["valid"]
@@ -2002,11 +2002,11 @@ def test_tar_rejects_forged_anchor_trusted_hash_with_updated_manifests(tmp_path,
         report_path = payload / "rollback_trace_off.json"
         report = json.loads(report_path.read_bytes())
         report["anchor"]["registration_contract"]["sha256"] = forged
-        report_path.write_bytes(core._canonical_json_bytes(report, newline=True))
+        report_path.write_bytes(core.canonical_json_bytes(report, newline=True))
         plan_path = payload / "build_plan.json"
         plan = json.loads(plan_path.read_bytes())
         plan["anchor"]["contract_sha256"] = forged
-        plan_path.write_bytes(core._canonical_json_bytes(plan, newline=True))
+        plan_path.write_bytes(core.canonical_json_bytes(plan, newline=True))
 
     descriptor = dict(packaged["descriptor"])
     descriptor["evidence_contract"] = {"id": rollback._ROLLBACK_CONTRACT, "sha256": forged}
@@ -2026,7 +2026,7 @@ def test_tar_rejects_coherent_build_plan_compile_rewrite(tmp_path, monkeypatch):
         forged_records[0]["output"] = "forged/driver.o"
         plan["compile"] = {"records": forged_records,
                            "record_count": 2, "content_sha256": "0" * 64}
-        path.write_bytes(core._canonical_json_bytes(plan, newline=True))
+        path.write_bytes(core.canonical_json_bytes(plan, newline=True))
 
     object_path, descriptor = _rebuild_mutated_package(
         tmp_path, packaged["descriptor"], mutate)
@@ -2051,22 +2051,22 @@ def test_tar_rejects_inventory_rewrite_with_incorrect_archive_derivable_digest(
         inventory["registered_records"] = {
             "record_count": len(registered),
             "content_sha256": hashlib.sha256(
-                core._canonical_json_bytes(registered)).hexdigest(),
+                core.canonical_json_bytes(registered)).hexdigest(),
         }
         inventory["other_records"] = {
             "record_count": len(other),
             "content_sha256": hashlib.sha256(
-                core._canonical_json_bytes(other)).hexdigest(),
+                core.canonical_json_bytes(other)).hexdigest(),
         }
         if digest_mutation == "forged":
             inventory["content_sha256"] = "0" * 64
-        inventory_path.write_bytes(core._canonical_json_bytes(inventory, newline=True))
+        inventory_path.write_bytes(core.canonical_json_bytes(inventory, newline=True))
 
         identity_path = payload / "build_identity.json"
         identity = json.loads(identity_path.read_bytes())
         identity["compile"] = inventory
-        identity_path.write_bytes(core._canonical_json_bytes(identity, newline=True))
-        build_hash = hashlib.sha256(core._canonical_json_bytes(identity)).hexdigest()
+        identity_path.write_bytes(core.canonical_json_bytes(identity, newline=True))
+        build_hash = hashlib.sha256(core.canonical_json_bytes(identity)).hexdigest()
         descriptor["build_identity_sha256"] = build_hash
 
         plan_path = payload / "build_plan.json"
@@ -2074,14 +2074,14 @@ def test_tar_rejects_inventory_rewrite_with_incorrect_archive_derivable_digest(
         plan["compile"] = {name: inventory[name] for name in (
             "records", "record_count", "content_sha256")}
         plan["build_identity_sha256"] = build_hash
-        plan_path.write_bytes(core._canonical_json_bytes(plan, newline=True))
+        plan_path.write_bytes(core.canonical_json_bytes(plan, newline=True))
 
         report_path = payload / "rollback_trace_off.json"
         report = json.loads(report_path.read_bytes())
         report["compile_out"] = {name: inventory[name] for name in (
             "record_count", "content_sha256", "registered_records", "other_records", "claim")}
         report["rollback_build_identity_sha256"] = build_hash
-        report_path.write_bytes(core._canonical_json_bytes(report, newline=True))
+        report_path.write_bytes(core.canonical_json_bytes(report, newline=True))
 
     object_path, new_descriptor = _rebuild_mutated_package(
         tmp_path, descriptor, mutate)
@@ -2097,19 +2097,19 @@ def test_tar_rejects_coherently_rehashed_build_identity_rewrite(tmp_path, monkey
         identity_path = payload / "build_identity.json"
         identity = json.loads(identity_path.read_bytes())
         identity["source"]["commit"] = "0" * 40
-        identity_path.write_bytes(core._canonical_json_bytes(identity, newline=True))
-        forged_hash = hashlib.sha256(core._canonical_json_bytes(identity)).hexdigest()
+        identity_path.write_bytes(core.canonical_json_bytes(identity, newline=True))
+        forged_hash = hashlib.sha256(core.canonical_json_bytes(identity)).hexdigest()
 
         report_path = payload / "rollback_trace_off.json"
         report = json.loads(report_path.read_bytes())
         report["source"] = identity["source"]
         report["rollback_build_identity_sha256"] = forged_hash
-        report_path.write_bytes(core._canonical_json_bytes(report, newline=True))
+        report_path.write_bytes(core.canonical_json_bytes(report, newline=True))
 
         plan_path = payload / "build_plan.json"
         plan = json.loads(plan_path.read_bytes())
         plan["build_identity_sha256"] = forged_hash
-        plan_path.write_bytes(core._canonical_json_bytes(plan, newline=True))
+        plan_path.write_bytes(core.canonical_json_bytes(plan, newline=True))
 
     object_path, descriptor = _rebuild_mutated_package(
         tmp_path, packaged["descriptor"], mutate)
@@ -2125,12 +2125,12 @@ def test_tar_rejects_independent_runtime_observation_rewrite(tmp_path, monkeypat
         runtime = json.loads(runtime_path.read_bytes())
         runtime["observations_count"] -= 1
         runtime["observations_sha256"] = "0" * 64
-        runtime_path.write_bytes(core._canonical_json_bytes(runtime, newline=True))
+        runtime_path.write_bytes(core.canonical_json_bytes(runtime, newline=True))
 
         report_path = payload / "rollback_trace_off.json"
         report = json.loads(report_path.read_bytes())
         report["runtime_summary"] = runtime
-        report_path.write_bytes(core._canonical_json_bytes(report, newline=True))
+        report_path.write_bytes(core.canonical_json_bytes(report, newline=True))
 
     object_path, descriptor = _rebuild_mutated_package(
         tmp_path, packaged["descriptor"], mutate)
@@ -2152,30 +2152,30 @@ def test_tar_rejects_coherently_rehashed_invented_link_object(tmp_path, monkeypa
         plan_without_hash = {name: item for name, item in plan.items()
                              if name != "closure_sha256"}
         plan["closure_sha256"] = hashlib.sha256(
-            core._canonical_json_bytes(plan_without_hash)).hexdigest()
-        closure["content_sha256"] = hashlib.sha256(core._canonical_json_bytes({
+            core.canonical_json_bytes(plan_without_hash)).hexdigest()
+        closure["content_sha256"] = hashlib.sha256(core.canonical_json_bytes({
             "schema": closure["schema"], "plans": closure["plans"]})).hexdigest()
-        closure_path.write_bytes(core._canonical_json_bytes(closure, newline=True))
+        closure_path.write_bytes(core.canonical_json_bytes(closure, newline=True))
         summary = rollback._link_closure_summary(closure)
 
         identity_path = payload / "build_identity.json"
         identity = json.loads(identity_path.read_bytes())
         identity["link_closure"] = closure
-        identity_path.write_bytes(core._canonical_json_bytes(identity, newline=True))
-        build_hash = hashlib.sha256(core._canonical_json_bytes(identity)).hexdigest()
+        identity_path.write_bytes(core.canonical_json_bytes(identity, newline=True))
+        build_hash = hashlib.sha256(core.canonical_json_bytes(identity)).hexdigest()
         descriptor["build_identity_sha256"] = build_hash
 
         plan_path = payload / "build_plan.json"
         build_plan = json.loads(plan_path.read_bytes())
         build_plan["link_closure"] = summary
         build_plan["build_identity_sha256"] = build_hash
-        plan_path.write_bytes(core._canonical_json_bytes(build_plan, newline=True))
+        plan_path.write_bytes(core.canonical_json_bytes(build_plan, newline=True))
 
         report_path = payload / "rollback_trace_off.json"
         report = json.loads(report_path.read_bytes())
         report["link_closure"] = summary
         report["rollback_build_identity_sha256"] = build_hash
-        report_path.write_bytes(core._canonical_json_bytes(report, newline=True))
+        report_path.write_bytes(core.canonical_json_bytes(report, newline=True))
 
     object_path, new_descriptor = _rebuild_mutated_package(
         tmp_path, descriptor, mutate)
@@ -2189,7 +2189,7 @@ def _rehash_dependency_summary(summary):
         "name", "override_variable", "cache_bindings", "file_count",
         "directory_count", "byte_count", "tree_sha256")}
         for dependency in summary["dependencies"]]
-    aggregate = hashlib.sha256(core._canonical_json_bytes(records)).hexdigest()
+    aggregate = hashlib.sha256(core.canonical_json_bytes(records)).hexdigest()
     summary.update({
         "dependency_count": len(records),
         "file_count": sum(item["file_count"] for item in records),
@@ -2244,15 +2244,15 @@ def test_v2_tar_rejects_coherently_rehashed_dependency_limit_or_escape(
         identity_path = payload / "build_identity.json"
         identity = json.loads(identity_path.read_bytes())
         identity["dependency_source_control"] = summary
-        identity_path.write_bytes(core._canonical_json_bytes(identity, newline=True))
-        build_hash = hashlib.sha256(core._canonical_json_bytes(identity)).hexdigest()
+        identity_path.write_bytes(core.canonical_json_bytes(identity, newline=True))
+        build_hash = hashlib.sha256(core.canonical_json_bytes(identity)).hexdigest()
         descriptor["build_identity_sha256"] = build_hash
         report["rollback_build_identity_sha256"] = build_hash
-        report_path.write_bytes(core._canonical_json_bytes(report, newline=True))
+        report_path.write_bytes(core.canonical_json_bytes(report, newline=True))
         plan_path = payload / "build_plan.json"
         plan = json.loads(plan_path.read_bytes())
         plan["build_identity_sha256"] = build_hash
-        plan_path.write_bytes(core._canonical_json_bytes(plan, newline=True))
+        plan_path.write_bytes(core.canonical_json_bytes(plan, newline=True))
 
     object_path, new_descriptor = _rebuild_mutated_package(
         tmp_path, descriptor, mutate)
@@ -2282,16 +2282,16 @@ def test_v2_tar_rejects_coherently_rehashed_dependency_summary_forgery(
         identity_path = payload / "build_identity.json"
         identity = json.loads(identity_path.read_bytes())
         identity["dependency_source_control"] = dependency
-        identity_path.write_bytes(core._canonical_json_bytes(identity, newline=True))
-        build_hash = hashlib.sha256(core._canonical_json_bytes(identity)).hexdigest()
+        identity_path.write_bytes(core.canonical_json_bytes(identity, newline=True))
+        build_hash = hashlib.sha256(core.canonical_json_bytes(identity)).hexdigest()
         descriptor["build_identity_sha256"] = build_hash
 
         report["rollback_build_identity_sha256"] = build_hash
-        report_path.write_bytes(core._canonical_json_bytes(report, newline=True))
+        report_path.write_bytes(core.canonical_json_bytes(report, newline=True))
         plan_path = payload / "build_plan.json"
         plan = json.loads(plan_path.read_bytes())
         plan["build_identity_sha256"] = build_hash
-        plan_path.write_bytes(core._canonical_json_bytes(plan, newline=True))
+        plan_path.write_bytes(core.canonical_json_bytes(plan, newline=True))
 
     object_path, new_descriptor = _rebuild_mutated_package(
         tmp_path, descriptor, mutate)
@@ -2330,16 +2330,16 @@ def test_validator_preserves_v1_archive_semantics(tmp_path, monkeypatch):
         identity_path = payload / "build_identity.json"
         identity = json.loads(identity_path.read_bytes())
         identity["dependency_source_control"] = legacy
-        identity_path.write_bytes(core._canonical_json_bytes(identity, newline=True))
-        build_hash = hashlib.sha256(core._canonical_json_bytes(identity)).hexdigest()
+        identity_path.write_bytes(core.canonical_json_bytes(identity, newline=True))
+        build_hash = hashlib.sha256(core.canonical_json_bytes(identity)).hexdigest()
         descriptor["build_identity_sha256"] = build_hash
         report["rollback_build_identity_sha256"] = build_hash
-        report_path.write_bytes(core._canonical_json_bytes(report, newline=True))
+        report_path.write_bytes(core.canonical_json_bytes(report, newline=True))
 
         plan_path = payload / "build_plan.json"
         plan = json.loads(plan_path.read_bytes())
         plan["build_identity_sha256"] = build_hash
-        plan_path.write_bytes(core._canonical_json_bytes(plan, newline=True))
+        plan_path.write_bytes(core.canonical_json_bytes(plan, newline=True))
 
     object_path, new_descriptor = _rebuild_mutated_package(
         tmp_path, descriptor, mutate)

@@ -31,7 +31,7 @@ from mw_perf_collect.campaign import (
     finalize_campaign,
     validate_companion_object,
 )
-from mw_perf_collect.core import _canonical_json_bytes, _schema_errors
+from mw_perf_collect.core import canonical_json_bytes, json_schema_errors
 
 
 H = "a" * 64
@@ -558,7 +558,7 @@ def test_finalize_campaign_is_deterministic_closed_and_passes_descriptors(tmp_pa
         for item in root.iterdir():
             assert stat.S_IMODE(item.stat().st_mode) == 0o600
             value = json.loads(item.read_bytes())
-            assert item.read_bytes() == _canonical_json_bytes(value, newline=True)
+            assert item.read_bytes() == canonical_json_bytes(value, newline=True)
 
 
 @pytest.mark.parametrize(("change", "match"), [
@@ -608,7 +608,7 @@ def test_finalize_campaign_publication_failure_cleans_staging(tmp_path, monkeypa
     def failed_replace(source, destination):
         raise OSError("injected campaign publication failure")
 
-    monkeypatch.setattr(campaign, "_rename_noreplace", failed_replace)
+    monkeypatch.setattr(campaign, "rename_noreplace", failed_replace)
     root = tmp_path / "final"
     with pytest.raises(OSError, match="injected campaign publication failure"):
         finalize_campaign(root, campaign_id="campaign-1",
@@ -622,14 +622,14 @@ def test_finalize_campaign_never_replaces_racing_destination(tmp_path, monkeypat
     _pass_rollback(monkeypatch, descriptors=descriptors)
     _pass_specialized(monkeypatch, descriptors)
     root = tmp_path / "final"
-    real_rename = campaign._rename_noreplace
+    real_rename = campaign.rename_noreplace
 
     def race(source, destination):
         destination.mkdir()
         (destination / "owner").write_text("external")
         real_rename(source, destination)
 
-    monkeypatch.setattr(campaign, "_rename_noreplace", race)
+    monkeypatch.setattr(campaign, "rename_noreplace", race)
     with pytest.raises(FileExistsError):
         finalize_campaign(root, campaign_id="campaign-1",
                           descriptors=descriptors, object_store=store)
@@ -646,4 +646,4 @@ def test_campaign_schemas_are_closed(tmp_path):
         assert schema["additionalProperties"] is False
         minimal: dict[str, Any] = {key: None for key in schema["required"]}
         minimal["unexpected"] = True
-        assert any(error.endswith(":additional") for error in _schema_errors(minimal, schema))
+        assert any(error.endswith(":additional") for error in json_schema_errors(minimal, schema))

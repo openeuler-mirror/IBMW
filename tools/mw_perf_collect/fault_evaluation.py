@@ -257,7 +257,7 @@ def _baseline_metadata_bytes(root_raw: bytes, evidence_raw: bytes, contract_raw:
     version = evidence.get("registration_contract_version")
     contract_hash = _digest(contract_raw)
     try:
-        _trusted_contract, trusted_raw = core._trusted_p0a_contract(version)
+        _trusted_contract, trusted_raw = core.trusted_p0a_contract(version)
     except (OSError, ValueError) as exc:
         raise ValueError("anchor registration contract is not trusted") from exc
     if (not isinstance(run_id, str) or not run_id or evidence.get("run_id") != run_id
@@ -447,8 +447,8 @@ def validate_evidence_tamper_companion(
         report = _strict_object(report_raw, "fault report")
         schema = _strict_object((Path(__file__).parent / "schemas" /
                                  "fault-evidence-tamper-result.schema.v1.json").read_bytes(), "result schema")
-        if (core._schema_errors(report, schema)
-                or report_raw != core._canonical_json_bytes(report, newline=True)):
+        if (core.json_schema_errors(report, schema)
+                or report_raw != core.canonical_json_bytes(report, newline=True)):
             raise ValueError("fault report schema or canonical encoding is invalid")
         classification = report.get("campaign_classification")
         if (classification != {"classification": "candidate",
@@ -653,14 +653,14 @@ def evaluate_evidence_tamper(
         }
         schema = _strict_object((Path(__file__).parent / "schemas" /
                                  "fault-evidence-tamper-result.schema.v1.json").read_bytes(), "result schema")
-        errors = core._schema_errors(report, schema)
+        errors = core.json_schema_errors(report, schema)
         if errors:
             raise RuntimeError("fault evaluator produced an invalid report: " + ",".join(errors))
         report_path = payload / _REPORT_NAME
         fd = os.open(report_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL
                      | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0), 0o600)
         try:
-            data = core._canonical_json_bytes(report, newline=True)
+            data = core.canonical_json_bytes(report, newline=True)
             view = memoryview(data)
             while view:
                 view = view[os.write(fd, view):]
@@ -720,8 +720,8 @@ def build_evidence_tamper_companion(
     stored = _strict_object(report_raw, "fault report")
     schema = _strict_object((Path(__file__).parent / "schemas" /
                              "fault-evidence-tamper-result.schema.v1.json").read_bytes(), "result schema")
-    if (stored != report or core._schema_errors(stored, schema)
-            or report_raw != core._canonical_json_bytes(stored, newline=True)
+    if (stored != report or core.json_schema_errors(stored, schema)
+            or report_raw != core.canonical_json_bytes(stored, newline=True)
             or stored.get("schema") != _SCHEMA or stored.get("conclusion") != "pass"):
         raise ValueError("report is not the completed experiment report")
     anchor = stored.get("anchor")

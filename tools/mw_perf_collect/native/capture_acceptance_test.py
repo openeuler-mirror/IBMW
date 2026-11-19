@@ -173,7 +173,7 @@ def v2_acceptance_cases(run_roots):
     completed, result = invoke_one_line(v2_command(root))
     assert completed.returncode == 0 and result["snapshot_valid"] is True, result
     assert result["protocol"] == "mw_perf.ohos_remote_capture.result.v2"
-    assert set(result) == ohos_capture._V2_RESULT_KEYS
+    assert set(result) == ohos_capture.V2_RESULT_KEYS
     _, entries = inspect_ustar(Path(result["archive_path"]))
     manifest = json.loads(entries[0][1])
     assert manifest["protocol"] == "mw_perf.ohos_remote_capture.v2"
@@ -694,7 +694,7 @@ def rejected(action):
 def memory_error_cases(root, result):
     archive = Path(result["archive_path"])
     request = expected_request(root)
-    for target in ("_read_bound_archive", "_materialize_and_validate"):
+    for target in ("read_bound_archive", "_materialize_and_validate"):
         original = getattr(ohos_capture, target)
 
         def out_of_memory(*_args, _target=target, **_kwargs):

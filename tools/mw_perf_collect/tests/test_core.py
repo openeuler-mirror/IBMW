@@ -215,7 +215,7 @@ def test_p0a_comm_trace_prefix_is_directory_exact(tmp_path):
 def test_p0a_final_trace_revalidation_receives_collector_controls(tmp_path, monkeypatch):
     manifest = _build_p0a(tmp_path, "exact_run")
     captured = {}
-    trusted_contract = core._trusted_p0a_contract
+    trusted_contract = core.trusted_p0a_contract
     decode = core._p0a_decode
 
     def exact_pattern_contract(version):
@@ -237,7 +237,7 @@ def test_p0a_final_trace_revalidation_receives_collector_controls(tmp_path, monk
         return {"status": "supported"}
 
     import mw_perf_collect.dds_trace as dds_trace
-    monkeypatch.setattr(core, "_trusted_p0a_contract", exact_pattern_contract)
+    monkeypatch.setattr(core, "trusted_p0a_contract", exact_pattern_contract)
     monkeypatch.setattr(core, "_p0a_decode", decode_pattern)
     monkeypatch.setattr(dds_trace, "validate_directory_files", validate_directory_files)
     result = validate_p0a_evidence_manifest(tmp_path, manifest,
@@ -1408,7 +1408,7 @@ def test_runtime_image_validator_rejects_non_executable_or_malformed_map_permiss
     for index, permissions in enumerate(("r--p", "rwx")):
         evidence = json.loads(json.dumps(original))
         evidence["observations"][0]["mapping"]["permissions"] = permissions
-        observation_id = core._observation_id(evidence["observations"][0])
+        observation_id = core.compute_observation_id(evidence["observations"][0])
         evidence["observations"][0]["observation_id"] = observation_id
         evidence["matches"][0]["observed"] = [observation_id]
         case = tmp_path / str(index)
@@ -1727,8 +1727,8 @@ def test_p0a_resolution_declarations_are_normalized_and_reject_ambiguity(tmp_pat
     info = first.stat()
     assert (first_identity["expected_device"], first_identity["expected_inode"],
             first_identity["expected_size"]) == (info.st_dev, info.st_ino, info.st_size)
-    assert core.hashlib.sha256(core._canonical_json_bytes(normalized)).hexdigest() == \
-        core.hashlib.sha256(core._canonical_json_bytes(
+    assert core.hashlib.sha256(core.canonical_json_bytes(normalized)).hexdigest() == \
+        core.hashlib.sha256(core.canonical_json_bytes(
             core._normalize_resolution_declarations(list(reversed(values))))).hexdigest()
     duplicate = [values[0], {**values[1], "role": values[0]["role"],
                              "name": values[0]["name"]}]
@@ -1765,7 +1765,7 @@ def test_fd_identity_rejects_same_size_timestamp_change(tmp_path, monkeypatch):
 
 
 def _build_v3_resolution_fixture(path, monkeypatch):
-    original_declarations = core._p0a_declarations
+    original_declarations = core.p0a_declarations
 
     def proof_only(contract, run_type, observer, measurement_kind, deployment_mode):
         declarations = original_declarations(
@@ -1779,7 +1779,7 @@ def _build_v3_resolution_fixture(path, monkeypatch):
                                 "validation/communication_delivery.json")]
         return declarations
 
-    monkeypatch.setattr(core, "_p0a_declarations", proof_only)
+    monkeypatch.setattr(core, "p0a_declarations", proof_only)
     path.mkdir()
     _write_p0a_artifacts(path, "p0a_proof")
     device = os.makedev(8, 1)
@@ -1803,17 +1803,17 @@ def _build_v3_resolution_fixture(path, monkeypatch):
                      "deleted": False}},
     ]
     for observation in observations:
-        observation["observation_id"] = core._observation_id(observation)
+        observation["observation_id"] = core.compute_observation_id(observation)
     observations.sort(key=lambda item: item["observation_id"])
     resolution = {"schema": "mw_perf.p0a.resolution.v2", "run_id": "r",
                   "capability_id": "c", "path_id": "p", "deployment_mode": "managed",
                   "finalized": True, "resolved": True, "conclusion": "pass",
                   "producer": "mw_perf_collect",
                   "declaration_sha256": core.hashlib.sha256(
-                      core._canonical_json_bytes(declarations)).hexdigest(),
+                      core.canonical_json_bytes(declarations)).hexdigest(),
                   "declarations": declarations, "observations": observations,
-                  "matches": core._resolution_matches(declarations, observations)}
-    resolution_bytes = core._canonical_json_bytes(resolution, newline=True)
+                  "matches": core.resolution_matches(declarations, observations)}
+    resolution_bytes = core.canonical_json_bytes(resolution, newline=True)
     (path / "capability/resolution.json").write_bytes(resolution_bytes)
     (path / "raw").mkdir(exist_ok=True)
     (path / "raw/process.jsonl").write_text(json.dumps({"timestamp": 1.0,
@@ -1873,10 +1873,10 @@ def test_p0a_v3_resolution_validates_offline_and_rejects_tampering(tmp_path, mon
                 value["observations"][map_index], value["observations"][0]
         mutate(value)
         if name.startswith("runtime_"):
-            value["observations"][0]["observation_id"] = core._observation_id(
+            value["observations"][0]["observation_id"] = core.compute_observation_id(
                 value["observations"][0])
             value["observations"].sort(key=lambda item: item["observation_id"])
-        artifact.write_bytes(core._canonical_json_bytes(value, newline=True))
+        artifact.write_bytes(core.canonical_json_bytes(value, newline=True))
         _sync_v3_resolution_digest(case, changed)
         assert "P0A_RESOLUTION" in validate_p0a_evidence_manifest(
             case, changed)["failure_codes"], name
@@ -1891,38 +1891,38 @@ def test_p0a_v3_resolution_validates_offline_and_rejects_tampering(tmp_path, mon
 
 
 def test_p0a_resolution_publication_is_exclusive(tmp_path):
-    core._secure_write_new(tmp_path, "capability/resolution.json", b"first\n")
+    core.secure_write_new(tmp_path, "capability/resolution.json", b"first\n")
     with pytest.raises(FileExistsError):
-        core._secure_write_new(tmp_path, "capability/resolution.json", b"second\n")
+        core.secure_write_new(tmp_path, "capability/resolution.json", b"second\n")
 
 
 def test_p0a_resolution_publication_conflict_does_not_add_manifest_metadata(tmp_path):
-    core._secure_write_new(tmp_path, "capability/resolution.json", b"preexisting\n")
+    core.secure_write_new(tmp_path, "capability/resolution.json", b"preexisting\n")
     manifest = {}
     proof = {"declaration_sha256": "a" * 64}
     with pytest.raises(FileExistsError):
-        core._publish_resolution(tmp_path, manifest, proof, b"new\n")
+        core.publish_resolution(tmp_path, manifest, proof, b"new\n")
     assert "p0a_resolution" not in manifest
 
 
 def test_p0a_identity_publication_conflict_does_not_add_manifest_metadata(tmp_path):
-    core._secure_write_new(tmp_path, "normalized/identity_trace.jsonl", b"preexisting\n")
+    core.secure_write_new(tmp_path, "normalized/identity_trace.jsonl", b"preexisting\n")
     manifest = {}
     derivation = {"bytes": b"new\n", "content_sha256": "a" * 64,
                   "source_set_sha256": "b" * 64, "record_count": 1}
     with pytest.raises(FileExistsError):
-        core._publish_identity_trace(tmp_path, manifest, derivation)
+        core.publish_identity_trace(tmp_path, manifest, derivation)
     assert "p0a_identity_trace" not in manifest
 
 
 def test_p0a_hook_publication_conflict_does_not_add_manifest_metadata(tmp_path):
-    core._secure_write_new(tmp_path, "capability/hook_callgraph.json", b"preexisting\n")
+    core.secure_write_new(tmp_path, "capability/hook_callgraph.json", b"preexisting\n")
     manifest = {}
     derivation = {"bytes": b"new\n", "content_sha256": "a" * 64,
                   "boundary_catalog_sha256": "b" * 64,
                   "delivery_set_sha256": "c" * 64, "record_count": 1}
     with pytest.raises(FileExistsError):
-        core._publish_hook_callgraph(tmp_path, manifest, derivation)
+        core.publish_hook_callgraph(tmp_path, manifest, derivation)
     assert "p0a_hook_callgraph" not in manifest
 
 
@@ -1932,14 +1932,14 @@ def test_p0a_hook_publication_conflict_does_not_add_manifest_metadata(tmp_path):
 ])
 def test_p0a_normalized_publication_conflict_does_not_add_metadata(
         tmp_path, name, relative):
-    core._secure_write_new(tmp_path, relative, b"preexisting\n")
+    core.secure_write_new(tmp_path, relative, b"preexisting\n")
     manifest = {}
     derivation = {"bytes": b"new\n", "content_sha256": "a" * 64,
                   "source_identity_sha256": "b" * 64,
                   "source_identity_record_count": 1, "record_count": 1}
     with pytest.raises(FileExistsError):
-        core._publish_normalized_result(tmp_path, manifest, name=name,
-                                        relative=relative, derivation=derivation)
+        core.publish_normalized_result(tmp_path, manifest, name=name,
+                                       relative=relative, derivation=derivation)
     assert name not in manifest
 
 
@@ -1949,30 +1949,30 @@ def test_p0a_normalized_second_publication_conflict_leaves_partial_run_detectabl
                   "source_identity_sha256": "b" * 64,
                   "source_identity_record_count": 1, "record_count": 1}
     manifest = {}
-    core._publish_normalized_result(tmp_path, manifest, name="p0a_comm_events",
-                                    relative="normalized/comm_events.jsonl", derivation=derivation)
-    core._secure_write_new(tmp_path, "normalized/latency_samples.jsonl", b"preexisting\n")
+    core.publish_normalized_result(tmp_path, manifest, name="p0a_comm_events",
+                                   relative="normalized/comm_events.jsonl", derivation=derivation)
+    core.secure_write_new(tmp_path, "normalized/latency_samples.jsonl", b"preexisting\n")
     with pytest.raises(FileExistsError):
-        core._publish_normalized_result(tmp_path, manifest, name="p0a_latency_samples",
-                                        relative="normalized/latency_samples.jsonl", derivation=derivation)
+        core.publish_normalized_result(tmp_path, manifest, name="p0a_latency_samples",
+                                       relative="normalized/latency_samples.jsonl", derivation=derivation)
     assert manifest["p0a_comm_events"]["collector_written"] is True
     assert "p0a_latency_samples" not in manifest
 
 
 def test_p0a_communication_latency_publication_conflict_adds_no_metadata(tmp_path):
-    core._secure_write_new(tmp_path, "capability/communication_latency.json", b"preexisting\n")
+    core.secure_write_new(tmp_path, "capability/communication_latency.json", b"preexisting\n")
     manifest = {}
     derivation = {"bytes": b"new\n", "content_sha256": "a" * 64,
                   "latency_samples_content_sha256": "b" * 64,
                   "latency_samples_record_count": 1, "sample_set_sha256": "c" * 64,
                   "sample_set_count": 1}
     with pytest.raises(FileExistsError):
-        core._publish_communication_latency(tmp_path, manifest, derivation)
+        core.publish_communication_latency(tmp_path, manifest, derivation)
     assert "p0a_communication_latency" not in manifest
 
 
 def test_p0a_communication_delivery_publication_conflict_adds_no_metadata(tmp_path):
-    core._secure_write_new(
+    core.secure_write_new(
         tmp_path, "validation/communication_delivery.json", b"preexisting\n")
     manifest = {}
     derivation = {"bytes": b"new\n", "content_sha256": "a" * 64,
@@ -1982,19 +1982,19 @@ def test_p0a_communication_delivery_publication_conflict_adds_no_metadata(tmp_pa
                   "sample_set_sha256": "b" * 64, "delivery_set_sha256": "c" * 64,
                   "record_count": 1}
     with pytest.raises(FileExistsError):
-        core._publish_communication_delivery(tmp_path, manifest, derivation)
+        core.publish_communication_delivery(tmp_path, manifest, derivation)
     assert "p0a_communication_delivery" not in manifest
 
 
 def test_p0a_trace_quality_publication_conflict_adds_no_metadata(tmp_path):
-    core._secure_write_new(tmp_path, "validation/trace_quality.json", b"preexisting\n")
+    core.secure_write_new(tmp_path, "validation/trace_quality.json", b"preexisting\n")
     manifest = {}
     derivation = {"bytes": b"new\n", "content_sha256": "a" * 64,
                   "raw_source_set_sha256": "b" * 64, "stage_record_count": 3000,
                   "exact_record_count": 1000, "sample_set_sha256": "c" * 64,
                   "delivery_set_sha256": "d" * 64, "record_count": 1}
     with pytest.raises(FileExistsError):
-        core._publish_trace_quality(tmp_path, manifest, derivation)
+        core.publish_trace_quality(tmp_path, manifest, derivation)
     assert "p0a_trace_quality" not in manifest
 
 
@@ -2056,8 +2056,8 @@ def test_p0a_contract_v5_rejects_ineligible_run_before_output(
 
 
 def test_p0a_contract_v5_is_trusted_and_overrides_only_hook():
-    v4, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v4")
-    v5, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v5")
+    v4, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v4")
+    v5, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v5")
     by_path_v4 = {item["relative_path"]: item for item in v4["artifacts"]}
     by_path_v5 = {item["relative_path"]: item for item in v5["artifacts"]}
     assert set(by_path_v5) == set(by_path_v4)
@@ -2068,8 +2068,8 @@ def test_p0a_contract_v5_is_trusted_and_overrides_only_hook():
 
 
 def test_p0a_contract_v6_overrides_only_normalized_results():
-    v5, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v5")
-    v6, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v6")
+    v5, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v5")
+    v6, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v6")
     by_path_v5 = {item["relative_path"]: item for item in v5["artifacts"]}
     by_path_v6 = {item["relative_path"]: item for item in v6["artifacts"]}
     overridden = {"normalized/comm_events.jsonl", "normalized/latency_samples.jsonl"}
@@ -2083,8 +2083,8 @@ def test_p0a_contract_v6_overrides_only_normalized_results():
 
 
 def test_p0a_contract_v7_overrides_only_communication_latency():
-    v6, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v6")
-    v7, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v7")
+    v6, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v6")
+    v7, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v7")
     by_path_v6 = {item["relative_path"]: item for item in v6["artifacts"]}
     by_path_v7 = {item["relative_path"]: item for item in v7["artifacts"]}
     assert set(by_path_v7) == set(by_path_v6)
@@ -2108,8 +2108,8 @@ def test_p0a_contract_v7_overrides_only_communication_latency():
 
 
 def test_p0a_contract_v8_inherits_v7_and_adds_only_trace_quality():
-    v7, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v7")
-    v8, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v8")
+    v7, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v7")
+    v8, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v8")
     by_path_v7 = {item["relative_path"]: item for item in v7["artifacts"]}
     by_path_v8 = {item["relative_path"]: item for item in v8["artifacts"]}
     assert set(by_path_v8) == set(by_path_v7) | {"validation/trace_quality.json"}
@@ -2137,8 +2137,8 @@ def test_p0a_contract_v8_inherits_v7_and_adds_only_trace_quality():
 
 
 def test_p0a_contract_v9_inherits_v8_and_adds_formal_anchor_artifacts():
-    v8, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v8")
-    v9, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v9")
+    v8, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v8")
+    v9, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v9")
     by_path_v8 = {item["relative_path"]: item for item in v8["artifacts"]}
     by_path_v9 = {item["relative_path"]: item for item in v9["artifacts"]}
     assert set(by_path_v9) == set(by_path_v8) | {"validation/formal_anchor.json"}
@@ -2174,7 +2174,7 @@ def test_p0a_contract_v9_inherits_v8_and_adds_formal_anchor_artifacts():
     "mw_perf.formal_anchor.v1", "mw_perf.trace_quality_formal.v2",
     "mw_perf.fault_injection_formal.v2", "mw_perf.rollback_formal.v2"])
 def test_p0a_contract_v9_formal_schemas_keep_statuses_separate(schema_id):
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v9")
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v9")
     schema = contract["artifact_schemas"][schema_id]
     descriptor = {"campaign_id": "campaign", "role": "exact_anchor", "companion_id": "anchor",
                   "object_sha256": "0" * 64, "bundle_manifest_sha256": "0" * 64,
@@ -2206,12 +2206,12 @@ def test_p0a_contract_v9_formal_schemas_keep_statuses_separate(schema_id):
             }
         else:
             value["companion"] = dict(descriptor, role="rollback_trace_off")
-    assert core._schema_errors(value, schema) == []
+    assert core.json_schema_errors(value, schema) == []
     value["status"]["valid_for_comparison"] = True
-    assert core._schema_errors(value, schema)
+    assert core.json_schema_errors(value, schema)
     value["status"]["valid_for_comparison"] = False
     value["unexpected"] = True
-    assert core._schema_errors(value, schema)
+    assert core.json_schema_errors(value, schema)
 
 
 @pytest.mark.parametrize("expectations", [
@@ -2290,7 +2290,7 @@ def test_p0a_contract_v1_through_v7_bytes_are_pinned():
         "mw_perf.p0a_contract.v7": "eb3bc93735bfe6adb6bfbffa67bfd4b6d3cf51658c7bc76a1d0b64fc41e9cc29",
     }
     for version, digest in expected.items():
-        _contract, raw = core._trusted_p0a_contract(version)
+        _contract, raw = core.trusted_p0a_contract(version)
         assert core.hashlib.sha256(raw).hexdigest() == digest
 
 
@@ -2370,7 +2370,7 @@ def test_result_schema_required_provenance_and_runtime_images_contract(tmp_path)
     identity["mtime_ns"] = binary.stat().st_mtime_ns
     observation = {"run_id": "test-run", "pid": 1, "start_time_ticks": 2,
                    "source": "exe", "identity_source": "proc_exe", **core._file_identity(binary)}
-    observation["observation_id"] = core._observation_id(observation)
+    observation["observation_id"] = core.compute_observation_id(observation)
     declaration = {"role": "sut", "name": "sut", "source": "exe",
                    "expected_path": str(binary)}
     evidence = core._runtime_image_result([declaration], [observation], "test-run", [identity])

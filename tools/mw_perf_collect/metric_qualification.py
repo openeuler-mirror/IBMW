@@ -49,7 +49,7 @@ def _sha(data: bytes) -> str:
 
 
 def _canonical(value: Any, *, newline: bool = True) -> bytes:
-    return core._canonical_json_bytes(value, newline=newline)
+    return core.canonical_json_bytes(value, newline=newline)
 
 
 def _trusted_declaration() -> tuple[dict[str, Any], bytes]:
@@ -79,7 +79,7 @@ def load_trusted_external_root(registry_path: Path, *,
     except (OSError, ValueError) as exc:
         raise ValueError("trusted external-root registry is unavailable") from exc
     if (not isinstance(value, dict) or not isinstance(schema, dict)
-            or raw != _canonical(value) or core._schema_errors(value, schema)):
+            or raw != _canonical(value) or core.json_schema_errors(value, schema)):
         raise ValueError("trusted external-root registry is not a canonical closed document")
     entries = value["entries"]
     identities = [(entry["provider"], entry["campaign_id"]) for entry in entries]
@@ -127,21 +127,21 @@ def _source_derivation(campaign_root: Path, object_store: Path,
     if not isinstance(formal_descriptor, dict) or not isinstance(source_descriptor, dict):
         raise ValueError("formal and source descriptors are unavailable")
 
-    formal_path = campaign._checked_object_path(Path(object_store),
-                                                formal_descriptor["object_sha256"])
-    formal_payloads = campaign._read_canonical_payload_object(formal_path)
-    formal = _json(formal_payloads, formal_anchor._FORMAL)
+    formal_path = campaign.checked_object_path(Path(object_store),
+                                               formal_descriptor["object_sha256"])
+    formal_payloads = campaign.read_canonical_payload_object(formal_path)
+    formal = _json(formal_payloads, formal_anchor.FORMAL)
     if formal.get("source_anchor") != source_descriptor:
         raise ValueError("formal archive source closure is inconsistent")
 
-    source_path = campaign._checked_object_path(Path(object_store),
-                                                source_descriptor["object_sha256"])
+    source_path = campaign.checked_object_path(Path(object_store),
+                                               source_descriptor["object_sha256"])
     if campaign.validate_exact_anchor_companion(source_path, source_descriptor).get("valid") is not True:
         raise ValueError("v8 exact source archive is invalid")
-    payloads = campaign._read_canonical_payload_object(source_path)
-    evidence = _historical_v8_json(payloads, formal_anchor._EVIDENCE)
-    contract, contract_raw = core._trusted_p0a_contract("mw_perf.p0a_contract.v8")
-    campaign._validate_trusted_evidence_payload(
+    payloads = campaign.read_canonical_payload_object(source_path)
+    evidence = _historical_v8_json(payloads, formal_anchor.EVIDENCE)
+    contract, contract_raw = core.trusted_p0a_contract("mw_perf.p0a_contract.v8")
+    campaign.validate_trusted_evidence_payload(
         payloads, evidence, expected_version="mw_perf.p0a_contract.v8",
         expected_run_type="exact_run", expected_run_id=source_descriptor["run_id"],
         allowed_incomplete_paths={"validation/fault_injection.json", "validation/rollback.json"})
@@ -161,7 +161,7 @@ def _source_derivation(campaign_root: Path, object_store: Path,
     expected = {field: evidence[field] for field in
                 ("run_id", "capability_id", "path_id", "deployment_mode")}
     identity = dds_trace.derive_identity_trace(
-        raw_files, contract["artifact_schemas"], core._schema_errors, expected,
+        raw_files, contract["artifact_schemas"], core.json_schema_errors, expected,
         producer_pid=meta["producer_pid"],
         producer_start_time_ticks=meta["producer_start_time_ticks"],
         topology_generation=meta["topology_generation"],
@@ -201,7 +201,7 @@ def _source_derivation(campaign_root: Path, object_store: Path,
         raise ValueError("source derived artifact closure is stale or rewritten")
     quality_schema = strict_json_loads(
         (Path(__file__).parent / "schemas/trace-quality.schema.v1.json").read_bytes())
-    if not isinstance(quality_schema, dict) or core._schema_errors(quality["value"], quality_schema):
+    if not isinstance(quality_schema, dict) or core.json_schema_errors(quality["value"], quality_schema):
         raise ValueError("source trace quality does not satisfy the trusted schema")
     return {"manifest": manifest, "formal_descriptor": formal_descriptor,
             "formal": formal, "source_descriptor": source_descriptor,
@@ -269,7 +269,7 @@ def _qualification(source: Mapping[str, Any], declaration_sha256: str,
 def _schema_validate(value: dict[str, Any]) -> None:
     schema = strict_json_loads(
         (Path(__file__).parent / "schemas/metric-qualification.schema.v1.json").read_bytes())
-    if not isinstance(schema, dict) or core._schema_errors(value, schema):
+    if not isinstance(schema, dict) or core.json_schema_errors(value, schema):
         raise ValueError("metric qualification failed its closed schema")
 
 
@@ -277,7 +277,7 @@ def _seal_schema_validate(value: dict[str, Any]) -> None:
     schema = strict_json_loads(
         (Path(__file__).parent / "schemas" /
          "metric-qualification-seal.schema.v1.json").read_bytes())
-    if not isinstance(schema, dict) or core._schema_errors(value, schema):
+    if not isinstance(schema, dict) or core.json_schema_errors(value, schema):
         raise ValueError("metric qualification seal failed its closed schema")
 
 
@@ -378,7 +378,7 @@ def build_metric_qualification(campaign_root: Path, *, object_store: Path,
                            ("latency_samples.jsonl", samples_raw),
                            ("metric_qualification.json", qualification_raw),
                            ("qualification_seal.json", _canonical(seal))):
-            campaign._write_campaign_file(staging, name, data)
+            campaign.write_campaign_file(staging, name, data)
         staged_validation = validate_metric_qualification(
             staging, campaign_root=campaign_root, object_store=object_store,
             registry_path=registry_path, expected_registry_sha256=expected_registry_sha256,
@@ -388,7 +388,7 @@ def build_metric_qualification(campaign_root: Path, *, object_store: Path,
         _seal_read_only(staging)
         expected_snapshot = campaign.capture_payload_snapshot(staging)
         _publication_checkpoint("before_rename", staging)
-        campaign._rename_noreplace(staging, destination)
+        campaign.rename_noreplace(staging, destination)
         owned_destination = True
         staging = None
         _publication_checkpoint("after_rename", destination)
@@ -431,7 +431,7 @@ def validate_metric_qualification(path: Path, *, campaign_root: Path,
     try:
         snapshot = campaign.capture_payload_snapshot(Path(path))
         files = dict(snapshot.files)
-        if set(files) != _FILES or any(campaign._is_final_campaign_seal(name) for name in files):
+        if set(files) != _FILES or any(campaign.is_final_campaign_seal(name) for name in files):
             raise ValueError("qualification file set is not exact")
         if require_read_only and not _read_only_modes(Path(path)):
             raise ValueError("qualification is not content-sealed/read-only")

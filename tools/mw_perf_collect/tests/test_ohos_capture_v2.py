@@ -38,7 +38,7 @@ def _request():
         "campaign_id": "campaign-1", "fault": "none",
         "workload_id": "dds.ordinary.nonplain.single_driver.sync_callback",
         "registration_contract": {"id": "mw_perf.p0a_contract.v8",
-                                  "sha256": core._RESOURCE_SHA256["contracts/p0a-evidence-contract.v8.json"]},
+                                  "sha256": core.RESOURCE_SHA256["contracts/p0a-evidence-contract.v8.json"]},
         "trust_registration": {"id": "registration-1", "sha256": "9" * 64},
         "runtime_images": [
             {"role": "sut", "name": "candidate", "source": "exe", "path": "/system/bin/candidate", "sha256": H},
@@ -205,7 +205,7 @@ def test_v2_closed_schemas_and_registry():
                  "ohos-p0a-registration.schema.v1.json"):
         schema = json.loads((root / "schemas" / name).read_bytes())
         assert schema["additionalProperties"] is False
-        assert f"schemas/{name}" in core._RESOURCE_SHA256
+        assert f"schemas/{name}" in core.RESOURCE_SHA256
 
 
 def test_v2_rejects_replay_and_hash_tamper(tmp_path):

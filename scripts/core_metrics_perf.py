@@ -217,10 +217,10 @@ def _safe_symlink(path, target):
     if os.path.isabs(target):
         return False
     normalized = Path(os.path.normpath((Path(path).parent / target).as_posix()))
-    return _safe_relative(normalized) and normalized.parts[0] in SOURCE_ROOTS and not _excluded_source(normalized)
+    return _safe_relative(normalized) and normalized.parts[0] in SOURCE_ROOTS and not excluded_source(normalized)
 
 
-def _excluded_source(path):
+def excluded_source(path):
     parts = Path(path).parts
     return any(x in ("__pycache__", ".opencode", "build", "evidence") for x in parts) or Path(path).suffix == ".pyc"
 
@@ -258,7 +258,7 @@ def collect_source_state(root):
     found = []
 
     def visit(relative):
-        if _excluded_source(relative):
+        if excluded_source(relative):
             return
         path = root / relative
         mode = path.lstat().st_mode
@@ -312,7 +312,7 @@ def _validate_manifest(manifest):
     if len({x.get("path") for x in entries}) != len(entries):
         raise ValueError("duplicate source manifest path")
     for entry in entries:
-        if not _safe_relative(entry.get("path", "")) or _excluded_source(entry["path"]):
+        if not _safe_relative(entry.get("path", "")) or excluded_source(entry["path"]):
             raise ValueError("unsafe source manifest path")
         if entry.get("kind") not in ("file", "symlink") or entry.get("mode") not in ("100644", "100755", "120000"):
             raise ValueError(f"invalid source manifest entry: {entry.get('path')}")
@@ -1509,7 +1509,7 @@ def _trial_key(record):
         raise ValueError("invalid trial record key")
 
 
-def _read_jsonl(path):
+def read_jsonl(path):
     if not path.is_file():
         return []
     records = []
@@ -1580,7 +1580,7 @@ def _validate_registered_e2e(value, load, measured=60):
     return value
 
 
-def _load_trial_result(path, block, position, mode):
+def load_trial_result(path, block, position, mode):
     path = Path(path)
     micro = "micro" in path.parts
     value = _load_sealed_result(path.parent, mode, micro)
@@ -1624,8 +1624,8 @@ def _resume_trials(out, builds, orders, micro_orders, e2e_only=False):
         for block, order in enumerate(orders):
             for position, mode in enumerate(order):
                 key = (block, position, mode)
-                result = _load_trial_result(out / "trials" / f"block-{block:02d}-{position}-{mode}" / "result.json",
-                                            block, position, mode)
+                result = load_trial_result(out / "trials" / f"block-{block:02d}-{position}-{mode}" / "result.json",
+                                           block, position, mode)
                 if result is None:
                     result = run_trial(mode, builds["out" if mode == "out" else "instrumented"],
                                        out / "trials" / f"block-{block:02d}-{position}-{mode}", load, 60)
@@ -1651,7 +1651,7 @@ def _resume_trials(out, builds, orders, micro_orders, e2e_only=False):
             for position, mode in enumerate(order):
                 key = (block, position, mode)
                 result_path = out / "micro" / f"block-{block:02d}-{position}-{mode}" / "result.json"
-                result = _load_trial_result(result_path, block, position, mode)
+                result = load_trial_result(result_path, block, position, mode)
                 if result is None:
                     result = run_micro(mode, builds["out" if mode == "out" else "instrumented"],
                                        out / "micro" / f"block-{block:02d}-{position}-{mode}")
@@ -2038,7 +2038,7 @@ def _main():
             if load is None:
                 raise ValueError("resume requires a valid frozen calibration")
             for mode in MODES:
-                priming = _load_trial_result(out / "priming" / mode / "result.json", 0, 0, mode)
+                priming = load_trial_result(out / "priming" / mode / "result.json", 0, 0, mode)
                 if priming is None:
                     raise ValueError(f"missing priming evidence: {mode}")
                 _validate_registered_e2e(priming, load, 5)

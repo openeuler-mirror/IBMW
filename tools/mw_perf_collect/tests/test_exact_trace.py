@@ -109,12 +109,12 @@ def test_managed_exact_binary_roundtrip_checks_header_and_payload_hash():
 
 
 def _validate_managed(files, **kwargs):
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v2")
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v2")
     controls = {"producer_pid": 123, "producer_start_time_ticks": 456,
                 "topology_generation": "generation-1", "topology_sha256": "bb" * 32}
     controls.update(kwargs)
     return validate_managed_exact(files, contract["artifact_schemas"],
-                                  core._schema_errors, IDENTITY, **controls)
+                                  core.json_schema_errors, IDENTITY, **controls)
 
 
 @pytest.mark.parametrize("field", ["header_pid", "meta_pid", "seal_pid"])
@@ -132,10 +132,10 @@ def test_managed_exact_rejects_producer_start_ticks_tampering(field):
 
 
 def test_managed_exact_requires_manifest_producer_identity_controls():
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v2")
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v2")
     with pytest.raises(ValueError, match="controls are required"):
         validate_managed_exact(_managed_exact_files(), contract["artifact_schemas"],
-                               core._schema_errors, IDENTITY)
+                               core.json_schema_errors, IDENTITY)
 
 
 @pytest.mark.parametrize("controls", [

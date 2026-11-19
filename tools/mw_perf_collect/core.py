@@ -39,7 +39,7 @@ EXIT_OK, EXIT_PARTIAL, EXIT_INVALID, EXIT_FAILED, EXIT_CLEANUP = 0, 10, 20, 30, 
 # These are package data, not user supplied evidence.  Keep the registry in the
 # importer so an installed validator cannot silently accept a changed or
 # incomplete schema/contract directory.
-_RESOURCE_SHA256 = {
+RESOURCE_SHA256 = {
     "contracts/dds-exact-callback-contract.v1.json": "7eda97eae22e24b1c3e392e7a4ae4f02120742da9dd9a82802e41bd13b8b2b71",
     "contracts/metric-qualification-contract.v1.json":
         "05e1442ffac03795ad19cdff59ac5f14d321aea1052df3a1d3e4f15783e1658d",
@@ -131,10 +131,10 @@ _COMPARISON_METADATA_LANES = {"mw_perf.comparison-metadata.v1": ("A", "B", "C"),
 _MANIFEST_SCHEMA_BY_METADATA = {"mw_perf.comparison-metadata.v2": "result.schema.v2.json"}
 
 
-def _resource_integrity_errors() -> list[str]:
+def resource_integrity_errors() -> list[str]:
     root = Path(__file__).parent
     errors = []
-    for relative, expected in _RESOURCE_SHA256.items():
+    for relative, expected in RESOURCE_SHA256.items():
         try:
             actual = hashlib.sha256((root / relative).read_bytes()).hexdigest()
         except OSError:
@@ -178,13 +178,13 @@ def _schema_audit(documents: dict[str, tuple[str, str]] | None = None,
     return {
         "audit_version": 1,
         "validator": {"implementation": "mw_perf_collect.core", "version": VERSION},
-        "resource_integrity_errors": _resource_integrity_errors(),
+        "resource_integrity_errors": resource_integrity_errors(),
         "schemas": {role: _schema_descriptor(filename, descriptor_role, validation_mode)
                     for role, (filename, descriptor_role) in documents.items()},
     }
 
 
-def _validation_matches_current(recorded: Any, current: Any) -> bool:
+def validation_matches_current(recorded: Any, current: Any) -> bool:
     """Compare archived validation with current semantics across audit rollout.
 
     Older, already-sealed campaigns predate ``schema_audit`` and the
@@ -268,7 +268,7 @@ def validate_ros2_preflight_schema(value: Any) -> list[str]:
         return ["root"]
     try:
         schema = strict_json_loads((Path(__file__).parent / "schemas/ros2-preflight.schema.v1.json").read_bytes())
-        errors.extend(f"json_schema:{item}" for item in _schema_errors(value, schema))
+        errors.extend(f"json_schema:{item}" for item in json_schema_errors(value, schema))
     except (OSError, ValueError, TypeError) as exc:
         return [f"schema_unavailable:{type(exc).__name__}"]
     required = ("pid", "ros2_command", "environment", "ros2_pkg_prefix", "process_identity", "process",
@@ -455,7 +455,7 @@ def _fd_identity(fd: int, resolved_path: str) -> dict[str, Any]:
             "size": before.st_size, "sha256": digest.hexdigest()}
 
 
-def _observation_id(observation: dict[str, Any]) -> str:
+def compute_observation_id(observation: dict[str, Any]) -> str:
     value = {key: item for key, item in observation.items() if key != "observation_id"}
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
@@ -542,12 +542,12 @@ def _runtime_observations(pid: int, run_id: str) -> list[dict[str, Any]]:
             seen.add(key)
             observation = {"run_id": run_id, "pid": current,
                            "start_time_ticks": before["start_time_ticks"], "source": source, **identity}
-            observation["observation_id"] = _observation_id(observation)
+            observation["observation_id"] = compute_observation_id(observation)
             observations.append(observation)
     return observations
 
 
-def _canonical_json_bytes(value: Any, *, newline: bool = False) -> bytes:
+def canonical_json_bytes(value: Any, *, newline: bool = False) -> bytes:
     data = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
                       allow_nan=False).encode("utf-8")
     return data + (b"\n" if newline else b"")
@@ -605,8 +605,8 @@ def _validate_v5_resolution_roles(declarations: list[dict[str, Any]]) -> None:
         raise ValueError("P0a contract v5 requires sut/exe and extension/maps resolution images")
 
 
-def _resolution_matches(declarations: list[dict[str, Any]],
-                        observations: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def resolution_matches(declarations: list[dict[str, Any]],
+                       observations: list[dict[str, Any]]) -> list[dict[str, Any]]:
     matches: list[dict[str, Any]] = []
     for declaration in declarations:
         observed = sorted(item["observation_id"] for item in observations
@@ -631,7 +631,7 @@ def _resolution_matches(declarations: list[dict[str, Any]],
 def _build_resolution_proof(manifest: dict[str, Any], p0a_config: dict[str, Any],
                             declarations: list[dict[str, Any]],
                             observations: list[dict[str, Any]]) -> tuple[dict[str, Any], bytes]:
-    matches = _resolution_matches(declarations, observations)
+    matches = resolution_matches(declarations, observations)
     if not matches or any(not item["observed"] for item in matches):
         raise ValueError("not all resolution declarations were observed exactly")
     matched_ids = {identifier for item in matches for identifier in item["observed"]}
@@ -643,11 +643,11 @@ def _build_resolution_proof(manifest: dict[str, Any], p0a_config: dict[str, Any]
         "path_id": str(p0a_config.get("path_id", "default")),
         "deployment_mode": "managed", "finalized": True, "resolved": True,
         "conclusion": "pass", "producer": "mw_perf_collect",
-        "declaration_sha256": hashlib.sha256(_canonical_json_bytes(declarations)).hexdigest(),
+        "declaration_sha256": hashlib.sha256(canonical_json_bytes(declarations)).hexdigest(),
         "declarations": declarations, "observations": matched,
-        "matches": _resolution_matches(declarations, matched),
+        "matches": resolution_matches(declarations, matched),
     }
-    return proof, _canonical_json_bytes(proof, newline=True)
+    return proof, canonical_json_bytes(proof, newline=True)
 
 
 def _runtime_binary_identity(binaries: Any, resolved_path: str) -> dict[str, Any] | None:
@@ -681,7 +681,7 @@ def _runtime_image_result(required: Any, observations: list[dict[str, Any]], run
     for item in observations:
         if isinstance(item, dict):
             observed = dict(item)
-            observed["observation_id"] = _observation_id(observed)
+            observed["observation_id"] = compute_observation_id(observed)
             normalized_observations.append(observed)
     matches: list[dict[str, Any]] = []
     artifacts_valid = True
@@ -751,8 +751,8 @@ def _valid_runtime_images(value: Any, manifest: dict[str, Any], run_dir: Path) -
         return False
     if not isinstance(evidence, dict):
         return False
-    if (_schema_errors(value, published["properties"]["runtime_images"], published)
-            or _schema_errors(evidence, published["$defs"]["runtimeImageEvidence"], published)):
+    if (json_schema_errors(value, published["properties"]["runtime_images"], published)
+            or json_schema_errors(evidence, published["$defs"]["runtimeImageEvidence"], published)):
         return False
     if hashlib.sha256(data).hexdigest() != value.get("content_sha256") or evidence != value.get("evidence"):
         return False
@@ -776,7 +776,7 @@ def _valid_runtime_images(value: Any, manifest: dict[str, Any], run_dir: Path) -
                 or not isinstance(item.get("pid"), int) or isinstance(item.get("pid"), bool)
                 or not isinstance(item.get("start_time_ticks"), int) or isinstance(item.get("start_time_ticks"), bool)
                 or not isinstance(item.get("observation_id"), str)
-                or item["observation_id"] != _observation_id(item)
+                or item["observation_id"] != compute_observation_id(item)
                 or item["observation_id"] in by_id
                 or item.get("source") not in ("exe", "maps")
                 or not isinstance(item.get("resolved_path"), str) or not item["resolved_path"]
@@ -984,7 +984,7 @@ def _remote_manifest_declaration(manifest: dict[str, Any], run_dir: Path) -> boo
                 or isinstance(trace, dict)
                 and trace.get("registration_contract_version") == _P0A_REMOTE_CONTRACT)
     try:
-        evidence = _strict_json(_secure_read(
+        evidence = strict_json(_secure_read(
             run_dir, "capability/p0a_evidence_manifest.json")[0])
     except (OSError, ValueError):
         return declared
@@ -1098,18 +1098,18 @@ def validate_dir(path: Path, profile: str | None = None, config: dict[str, Any] 
         if not isinstance(m, dict):
             raise ValueError
     except FileNotFoundError:
-        resources = _resource_integrity_errors()
+        resources = resource_integrity_errors()
         return {"validation_profile": profile, "valid_for_collection": False, "valid_for_metric": False,
                 "valid_for_comparison": False, "rules": [{"name": "resource_integrity", "passed": not resources}],
                 "failure_codes": resources + ["MANIFEST_MISSING"],
                 "schema_audit": _schema_audit(validation_mode=profile)}
     except (OSError, ValueError):
-        resources = _resource_integrity_errors()
+        resources = resource_integrity_errors()
         return {"validation_profile": profile, "valid_for_collection": False, "valid_for_metric": False,
                 "valid_for_comparison": False, "rules": [{"name": "resource_integrity", "passed": not resources}],
                 "failure_codes": resources + ["MANIFEST_INVALID"],
                 "schema_audit": _schema_audit(validation_mode=profile)}
-    resource_errors = _resource_integrity_errors()
+    resource_errors = resource_integrity_errors()
     remote_declared = _remote_manifest_declaration(m, path)
     required_fields = _REQUIRED_MANIFEST_FIELDS + (() if remote_declared else (
         "start_time", "end_time"))
@@ -1438,12 +1438,12 @@ _P0A_EXACT_PIPELINE_CONTRACTS = {
 }
 
 
-def _strict_json(data: bytes) -> Any:
+def strict_json(data: bytes) -> Any:
     return strict_json_loads(data)
 
 
-def _schema_errors(value: Any, schema: dict[str, Any], root: dict[str, Any] | None = None,
-                   location: str = "$") -> list[str]:
+def json_schema_errors(value: Any, schema: dict[str, Any], root: dict[str, Any] | None = None,
+                       location: str = "$") -> list[str]:
     if schema is True:
         return []
     if schema is False:
@@ -1454,14 +1454,14 @@ def _schema_errors(value: Any, schema: dict[str, Any], root: dict[str, Any] | No
         target: Any = root
         for part in schema["$ref"].removeprefix("#/").split("/"):
             target = target[part.replace("~1", "/").replace("~0", "~")]
-        return _schema_errors(value, target, root, location)
+        return json_schema_errors(value, target, root, location)
     for item in schema.get("allOf", []):
-        errors += _schema_errors(value, item, root, location)
-    if "if" in schema and not _schema_errors(value, schema["if"], root, location):
-        errors += _schema_errors(value, schema.get("then", {}), root, location)
-    if "oneOf" in schema and sum(not _schema_errors(value, item, root, location) for item in schema["oneOf"]) != 1:
+        errors += json_schema_errors(value, item, root, location)
+    if "if" in schema and not json_schema_errors(value, schema["if"], root, location):
+        errors += json_schema_errors(value, schema.get("then", {}), root, location)
+    if "oneOf" in schema and sum(not json_schema_errors(value, item, root, location) for item in schema["oneOf"]) != 1:
         errors.append(f"{location}:oneOf")
-    if "anyOf" in schema and not any(not _schema_errors(value, item, root, location)
+    if "anyOf" in schema and not any(not json_schema_errors(value, item, root, location)
                                      for item in schema["anyOf"]):
         errors.append(f"{location}:anyOf")
     expected = schema.get("type")
@@ -1497,9 +1497,9 @@ def _schema_errors(value: Any, schema: dict[str, Any], root: dict[str, Any] | No
                 errors.append(f"{location}.{name}:required")
         for name, item in value.items():
             if name in properties:
-                errors += _schema_errors(item, properties[name], root, f"{location}.{name}")
+                errors += json_schema_errors(item, properties[name], root, f"{location}.{name}")
             elif isinstance(schema.get("additionalProperties"), dict):
-                errors += _schema_errors(item, schema["additionalProperties"], root, f"{location}.{name}")
+                errors += json_schema_errors(item, schema["additionalProperties"], root, f"{location}.{name}")
             elif schema.get("additionalProperties") is False:
                 errors.append(f"{location}.{name}:additional")
     if isinstance(value, list):
@@ -1513,24 +1513,24 @@ def _schema_errors(value: Any, schema: dict[str, Any], root: dict[str, Any] | No
         prefix = schema.get("prefixItems", [])
         for index, item_schema in enumerate(prefix):
             if index < len(value):
-                errors += _schema_errors(value[index], item_schema, root, f"{location}[{index}]")
+                errors += json_schema_errors(value[index], item_schema, root, f"{location}[{index}]")
         if "items" in schema:
             start = len(prefix)
             for index, item in enumerate(value[start:], start=start):
-                errors += _schema_errors(item, schema["items"], root, f"{location}[{index}]")
+                errors += json_schema_errors(item, schema["items"], root, f"{location}[{index}]")
     return errors
 
 
-def _trusted_p0a_contract(version: Any) -> tuple[dict[str, Any], bytes]:
+def trusted_p0a_contract(version: Any) -> tuple[dict[str, Any], bytes]:
     if not isinstance(version, str) or version not in _P0A_CONTRACT_FILES:
         raise ValueError("unknown P0a contract version")
     raw = (Path(__file__).parent / "contracts" / _P0A_CONTRACT_FILES[version]).read_bytes()
-    stored = _strict_json(raw)
+    stored = strict_json(raw)
     if not isinstance(stored, dict) or stored.get("registration_contract_version") != version:
         raise ValueError("invalid trusted P0a contract")
     contract = stored
     if version == _P0A_REMOTE_CONTRACT:
-        pipeline, pipeline_raw = _trusted_p0a_contract("mw_perf.p0a_contract.v8")
+        pipeline, pipeline_raw = trusted_p0a_contract("mw_perf.p0a_contract.v8")
         if (stored.get("shared_trace_pipeline") != "mw_perf.p0a_contract.v8"
                 or stored.get("shared_trace_pipeline_sha256") !=
                 hashlib.sha256(pipeline_raw).hexdigest()):
@@ -1551,7 +1551,7 @@ def _trusted_p0a_contract(version: Any) -> tuple[dict[str, Any], bytes]:
         contract["artifacts"].extend(by_path.values())
     base_version = stored.get("base_contract_version")
     if base_version is not None:
-        base, _ = _trusted_p0a_contract(base_version)
+        base, _ = trusted_p0a_contract(base_version)
         contract = json.loads(json.dumps(base))
         contract["registration_contract_version"] = version
         contract["run_types"].update(stored.get("run_types", {}))
@@ -1565,7 +1565,7 @@ def _trusted_p0a_contract(version: Any) -> tuple[dict[str, Any], bytes]:
         contract["artifacts"].extend(by_path.values())
     if version == "mw_perf.p0a_contract.v8":
         schema_raw = (Path(__file__).parent / "schemas/trace-quality.schema.v1.json").read_bytes()
-        schema = _strict_json(schema_raw)
+        schema = strict_json(schema_raw)
         if not isinstance(schema, dict) or schema.get("$id") != "mw_perf.trace_quality.v1":
             raise ValueError("invalid trusted trace-quality schema")
         contract["artifact_schemas"]["mw_perf.trace_quality.v1"] = schema
@@ -1577,7 +1577,7 @@ def _trusted_p0a_contract(version: Any) -> tuple[dict[str, Any], bytes]:
             ("fault-injection-formal.schema.v2.json", "mw_perf.fault_injection_formal.v2"),
             ("rollback-formal.schema.v2.json", "mw_perf.rollback_formal.v2"),
         ):
-            schema = _strict_json((schema_dir / filename).read_bytes())
+            schema = strict_json((schema_dir / filename).read_bytes())
             if not isinstance(schema, dict) or schema.get("$id") != schema_id:
                 raise ValueError("invalid trusted formal P0a schema")
             contract["artifact_schemas"][schema_id] = schema
@@ -1593,7 +1593,7 @@ def _trusted_p0a_contract(version: Any) -> tuple[dict[str, Any], bytes]:
             ("trace-quality-ohos-remote.schema.v1.json",
              "mw_perf.trace_quality_ohos_remote.v1"),
         ):
-            schema = _strict_json((schema_dir / filename).read_bytes())
+            schema = strict_json((schema_dir / filename).read_bytes())
             if not isinstance(schema, dict) or schema.get("$id") != schema_id:
                 raise ValueError("invalid trusted remote P0a schema")
             contract["artifact_schemas"][schema_id] = schema
@@ -1608,7 +1608,7 @@ def _p0a_contract(config: Any) -> tuple[dict[str, Any] | None, bytes | None, str
         return None, None, None
     version = config.get("registration_contract_version", "mw_perf.p0a_contract.v1")
     try:
-        contract, raw = _trusted_p0a_contract(version)
+        contract, raw = trusted_p0a_contract(version)
     except (OSError, ValueError):
         return None, None, str(version)
     supplied = config.get("registration_contract")
@@ -1623,8 +1623,8 @@ def _p0a_contract(config: Any) -> tuple[dict[str, Any] | None, bytes | None, str
     return contract, raw, str(version)
 
 
-def _p0a_declarations(contract: dict[str, Any], run_type: str, observer: bool,
-                      measurement_kind: str, deployment_mode: str) -> list[dict[str, Any]]:
+def p0a_declarations(contract: dict[str, Any], run_type: str, observer: bool,
+                     measurement_kind: str, deployment_mode: str) -> list[dict[str, Any]]:
     run_rule = contract.get("run_types", {}).get(run_type)
     if not isinstance(run_rule, dict) or deployment_mode not in contract.get("deployment_modes", []):
         raise ValueError("invalid P0a metadata")
@@ -1696,7 +1696,7 @@ def _secure_read(run_dir: Path, relative: str) -> tuple[bytes, tuple[int, int, i
         os.close(root_fd)
 
 
-def _secure_write_new(run_dir: Path, relative: str, data: bytes) -> None:
+def secure_write_new(run_dir: Path, relative: str, data: bytes) -> None:
     _canonical_relative(relative)
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
     root_fd = os.open(run_dir, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0))
@@ -1728,10 +1728,10 @@ def _secure_write_new(run_dir: Path, relative: str, data: bytes) -> None:
         os.close(root_fd)
 
 
-def _publish_resolution(run_dir: Path, manifest: dict[str, Any],
-                        proof: dict[str, Any], proof_bytes: bytes) -> None:
+def publish_resolution(run_dir: Path, manifest: dict[str, Any],
+                       proof: dict[str, Any], proof_bytes: bytes) -> None:
     relative = "capability/resolution.json"
-    _secure_write_new(run_dir, relative, proof_bytes)
+    secure_write_new(run_dir, relative, proof_bytes)
     manifest["p0a_resolution"] = {
         "collector_written": True,
         "relative_path": relative,
@@ -1740,10 +1740,10 @@ def _publish_resolution(run_dir: Path, manifest: dict[str, Any],
     }
 
 
-def _publish_identity_trace(run_dir: Path, manifest: dict[str, Any],
-                            derivation: dict[str, Any]) -> None:
+def publish_identity_trace(run_dir: Path, manifest: dict[str, Any],
+                           derivation: dict[str, Any]) -> None:
     relative = "normalized/identity_trace.jsonl"
-    _secure_write_new(run_dir, relative, derivation["bytes"])
+    secure_write_new(run_dir, relative, derivation["bytes"])
     manifest["p0a_identity_trace"] = {
         "collector_written": True, "relative_path": relative,
         "content_sha256": derivation["content_sha256"],
@@ -1752,10 +1752,10 @@ def _publish_identity_trace(run_dir: Path, manifest: dict[str, Any],
     }
 
 
-def _publish_hook_callgraph(run_dir: Path, manifest: dict[str, Any],
-                            derivation: dict[str, Any]) -> None:
+def publish_hook_callgraph(run_dir: Path, manifest: dict[str, Any],
+                           derivation: dict[str, Any]) -> None:
     relative = "capability/hook_callgraph.json"
-    _secure_write_new(run_dir, relative, derivation["bytes"])
+    secure_write_new(run_dir, relative, derivation["bytes"])
     manifest["p0a_hook_callgraph"] = {
         "collector_written": True, "relative_path": relative,
         "content_sha256": derivation["content_sha256"],
@@ -1765,10 +1765,10 @@ def _publish_hook_callgraph(run_dir: Path, manifest: dict[str, Any],
     }
 
 
-def _publish_normalized_result(run_dir: Path, manifest: dict[str, Any], *,
-                               name: str, relative: str,
-                               derivation: dict[str, Any]) -> None:
-    _secure_write_new(run_dir, relative, derivation["bytes"])
+def publish_normalized_result(run_dir: Path, manifest: dict[str, Any], *,
+                              name: str, relative: str,
+                              derivation: dict[str, Any]) -> None:
+    secure_write_new(run_dir, relative, derivation["bytes"])
     manifest[name] = {
         "collector_written": True, "relative_path": relative,
         "content_sha256": derivation["content_sha256"],
@@ -1778,10 +1778,10 @@ def _publish_normalized_result(run_dir: Path, manifest: dict[str, Any], *,
     }
 
 
-def _publish_communication_latency(run_dir: Path, manifest: dict[str, Any],
-                                   derivation: dict[str, Any]) -> None:
+def publish_communication_latency(run_dir: Path, manifest: dict[str, Any],
+                                  derivation: dict[str, Any]) -> None:
     relative = "capability/communication_latency.json"
-    _secure_write_new(run_dir, relative, derivation["bytes"])
+    secure_write_new(run_dir, relative, derivation["bytes"])
     manifest["p0a_communication_latency"] = {
         "collector_written": True, "relative_path": relative,
         "content_sha256": derivation["content_sha256"],
@@ -1792,10 +1792,10 @@ def _publish_communication_latency(run_dir: Path, manifest: dict[str, Any],
     }
 
 
-def _publish_communication_delivery(run_dir: Path, manifest: dict[str, Any],
-                                    derivation: dict[str, Any]) -> None:
+def publish_communication_delivery(run_dir: Path, manifest: dict[str, Any],
+                                   derivation: dict[str, Any]) -> None:
     relative = "validation/communication_delivery.json"
-    _secure_write_new(run_dir, relative, derivation["bytes"])
+    secure_write_new(run_dir, relative, derivation["bytes"])
     manifest["p0a_communication_delivery"] = {
         "collector_written": True, "relative_path": relative,
         "content_sha256": derivation["content_sha256"],
@@ -1811,10 +1811,10 @@ def _publish_communication_delivery(run_dir: Path, manifest: dict[str, Any],
     }
 
 
-def _publish_trace_quality(run_dir: Path, manifest: dict[str, Any],
-                           derivation: dict[str, Any]) -> None:
+def publish_trace_quality(run_dir: Path, manifest: dict[str, Any],
+                          derivation: dict[str, Any]) -> None:
     relative = "validation/trace_quality.json"
-    _secure_write_new(run_dir, relative, derivation["bytes"])
+    secure_write_new(run_dir, relative, derivation["bytes"])
     manifest["p0a_trace_quality"] = {
         "collector_written": True, "relative_path": relative,
         "content_sha256": derivation["content_sha256"],
@@ -1858,9 +1858,9 @@ def _p0a_decode(data: bytes, declared: dict[str, Any]) -> tuple[int, list[Any]]:
         lines = text.splitlines()
         if any(not line.strip() for line in lines):
             raise ValueError("empty JSONL record")
-        return len(lines), [_strict_json(line.encode()) for line in lines]
+        return len(lines), [strict_json(line.encode()) for line in lines]
     if artifact_format == "json":
-        value = _strict_json(data)
+        value = strict_json(data)
         if rule in ("document", "single"):
             return 1, [value]
         if rule == "array":
@@ -1922,7 +1922,7 @@ def _trace_files(run_dir: Path) -> list[str]:
     return sorted(files, key=lambda item: item.encode("utf-8"))
 
 
-def _collector_trace_summary(trace_result: dict[str, Any]) -> dict[str, Any]:
+def collector_trace_summary(trace_result: dict[str, Any]) -> dict[str, Any]:
     summary = {key: value for key, value in trace_result.items()
                if key not in ("events", "joined_records", "stream_id",
                               "raw_stage_events", "raw_callback_events")}
@@ -1932,7 +1932,7 @@ def _collector_trace_summary(trace_result: dict[str, Any]) -> dict[str, Any]:
     return summary
 
 
-def _directory_file_declaration(directory: dict[str, Any], relative: str) -> dict[str, Any]:
+def directory_file_declaration(directory: dict[str, Any], relative: str) -> dict[str, Any]:
     patterns = directory.get("patterns")
     if not isinstance(patterns, list):
         schema = directory.get("file_schema_version")
@@ -1958,8 +1958,8 @@ def build_p0a_evidence_manifest(run_dir: Path, config: dict[str, Any], *, run_id
     contract, raw, _ = _p0a_contract(config)
     if contract is None or raw is None:
         return None
-    declarations = _p0a_declarations(contract, run_type, observer, measurement_kind, deployment_mode)
-    _secure_write_new(run_dir, _P0A_MANIFEST_REF, raw)
+    declarations = p0a_declarations(contract, run_type, observer, measurement_kind, deployment_mode)
+    secure_write_new(run_dir, _P0A_MANIFEST_REF, raw)
     entries: list[dict[str, Any]] = []
     directory_decl: dict[str, Any] | None = None
     for declared in declarations:
@@ -1979,7 +1979,7 @@ def build_p0a_evidence_manifest(run_dir: Path, config: dict[str, Any], *, run_id
         declared_paths = {entry["relative_path"] for entry in entries}
         for relative in _trace_files(run_dir):
             if relative not in declared_paths:
-                expanded = _directory_file_declaration(directory_decl, relative)
+                expanded = directory_file_declaration(directory_decl, relative)
                 entries.append(_p0a_file_entry(run_dir, relative, expanded, "required"))
     entries.sort(key=lambda item: item["relative_path"].encode("utf-8"))
     result = {"schema": "mw_perf.p0a_evidence_manifest.v1", "validation_profile": "p0a", "run_id": run_id,
@@ -2000,10 +2000,10 @@ def build_p0a_evidence_manifest(run_dir: Path, config: dict[str, Any], *, run_id
     return result
 
 
-def _p0a_schema_valid(value: Any) -> bool:
+def p0a_schema_valid(value: Any) -> bool:
     try:
-        schema = _strict_json((Path(__file__).parent / "schemas/p0a-evidence-manifest.schema.v1.json").read_bytes())
-        return isinstance(schema, dict) and not _schema_errors(value, schema)
+        schema = strict_json((Path(__file__).parent / "schemas/p0a-evidence-manifest.schema.v1.json").read_bytes())
+        return isinstance(schema, dict) and not json_schema_errors(value, schema)
     except (OSError, ValueError, KeyError):
         return False
 
@@ -2012,9 +2012,9 @@ def _valid_resolution_v2(run_dir: Path, p0a_manifest: dict[str, Any],
                          entries: list[Any]) -> bool:
     relative = "capability/resolution.json"
     try:
-        root = _strict_json(_secure_read(run_dir, "manifest.json")[0])
+        root = strict_json(_secure_read(run_dir, "manifest.json")[0])
         data = _secure_read(run_dir, relative)[0]
-        resolution = _strict_json(data)
+        resolution = strict_json(data)
     except (OSError, ValueError):
         return False
     if not isinstance(root, dict) or not isinstance(resolution, dict):
@@ -2053,7 +2053,7 @@ def _valid_resolution_v2(run_dir: Path, p0a_manifest: dict[str, Any],
             or not isinstance(observations, list) or not observations
             or not isinstance(matches, list)
             or resolution.get("declaration_sha256") != hashlib.sha256(
-                _canonical_json_bytes(declarations)).hexdigest()):
+                canonical_json_bytes(declarations)).hexdigest()):
         return False
     if any(not isinstance(item, dict) for item in declarations):
         return False
@@ -2092,7 +2092,7 @@ def _valid_resolution_v2(run_dir: Path, p0a_manifest: dict[str, Any],
         if (not isinstance(item, dict) or item.get("run_id") != p0a_manifest.get("run_id")
                 or (item.get("pid"), item.get("start_time_ticks")) != root_identity
                 or not isinstance(item.get("observation_id"), str)
-                or item["observation_id"] != _observation_id(item)
+                or item["observation_id"] != compute_observation_id(item)
                 or item["observation_id"] in by_id
                 or item.get("source") not in ("exe", "maps")
                 or not isinstance(item.get("resolved_path"), str)
@@ -2124,7 +2124,7 @@ def _valid_resolution_v2(run_dir: Path, p0a_manifest: dict[str, Any],
         by_id[item["observation_id"]] = item
     if observations != sorted(observations, key=lambda item: item["observation_id"]):
         return False
-    expected_matches = _resolution_matches(declarations, observations)
+    expected_matches = resolution_matches(declarations, observations)
     if matches != expected_matches or any(not item["observed"] for item in expected_matches):
         return False
     return {identifier for item in matches for identifier in item["observed"]} == set(by_id)
@@ -2141,7 +2141,7 @@ def _valid_remote_capture(run_dir: Path, p0a_manifest: dict[str, Any],
     """Revalidate retained v2 wire bytes and their remote-only resolution proof."""
     try:
         from . import ohos_capture, ohos_registration
-        root = _strict_json(_secure_read(run_dir, "manifest.json")[0])
+        root = strict_json(_secure_read(run_dir, "manifest.json")[0])
         request_raw = _secure_read(run_dir, "raw/remote_capture/request.json")[0]
         result_raw = _secure_read(run_dir, "raw/remote_capture/result.json")[0]
         archive_raw = _secure_read(run_dir, "raw/remote_capture/archive.tar")[0]
@@ -2150,12 +2150,12 @@ def _valid_remote_capture(run_dir: Path, p0a_manifest: dict[str, Any],
         registration_raw = _secure_read(run_dir, "registration/ohos_capture_registration.json")[0]
         approval_raw = _secure_read(run_dir, "registration/operator_approval.json")[0]
         resolution_raw = _secure_read(run_dir, "capability/resolution.json")[0]
-        request, result = _strict_json(request_raw), _strict_json(result_raw)
-        envelope, declarations_doc = _strict_json(envelope_raw), _strict_json(declarations_raw)
-        resolution = _strict_json(resolution_raw)
-        registration = ohos_capture._strict_json(
+        request, result = strict_json(request_raw), strict_json(result_raw)
+        envelope, declarations_doc = strict_json(envelope_raw), strict_json(declarations_raw)
+        resolution = strict_json(resolution_raw)
+        registration = ohos_capture.strict_json(
             registration_raw, "registration/ohos_capture_registration.json")
-        approval = ohos_capture._strict_json(
+        approval = ohos_capture.strict_json(
             approval_raw, "registration/operator_approval.json")
         registration_digest = hashlib.sha256(registration_raw).hexdigest()
         approval_digest = hashlib.sha256(approval_raw).hexdigest()
@@ -2182,15 +2182,15 @@ def _valid_remote_capture(run_dir: Path, p0a_manifest: dict[str, Any],
             archive_raw, f"capture-{request['request_challenge']}.tar", result, request)
         if imported.get("semantic_validation") is not True:
             return False
-        archive_entries = ohos_capture._parse_ustar(archive_raw)
+        archive_entries = ohos_capture.parse_ustar(archive_raw)
         archive_manifest_raw = archive_entries[0][1]
-        archive_manifest = ohos_capture._strict_json(
+        archive_manifest = ohos_capture.strict_json(
             archive_manifest_raw, "device_capture_manifest.json")
         members = dict(archive_entries[1:])
-        attestation_raw = members[ohos_capture._V2_ATTESTATION]
-        completion_raw = members[ohos_capture._V2_COMPLETION]
-        attestation = ohos_capture._strict_json(attestation_raw, ohos_capture._V2_ATTESTATION)
-        completion = ohos_capture._strict_json(completion_raw, ohos_capture._V2_COMPLETION)
+        attestation_raw = members[ohos_capture.V2_ATTESTATION]
+        completion_raw = members[ohos_capture.V2_COMPLETION]
+        attestation = ohos_capture.strict_json(attestation_raw, ohos_capture.V2_ATTESTATION)
+        completion = ohos_capture.strict_json(completion_raw, ohos_capture.V2_COMPLETION)
         contract_hash = hashlib.sha256(trusted_raw).hexdigest()
         binding = {"id": registration["registration_id"], "sha256": registration_digest}
         if (request.get("trust_registration") != binding
@@ -2232,8 +2232,8 @@ def _valid_remote_capture(run_dir: Path, p0a_manifest: dict[str, Any],
                 return False
         for key, name, raw in (
             ("device_capture_manifest", "device_capture_manifest.json", archive_manifest_raw),
-            ("runtime_attestation", ohos_capture._V2_ATTESTATION, attestation_raw),
-            ("device_completion", ohos_capture._V2_COMPLETION, completion_raw),
+            ("runtime_attestation", ohos_capture.V2_ATTESTATION, attestation_raw),
+            ("device_completion", ohos_capture.V2_COMPLETION, completion_raw),
         ):
             if envelope.get(key) != {"archive_member": name, "size": len(raw),
                                      "sha256": hashlib.sha256(raw).hexdigest()}:
@@ -2241,7 +2241,7 @@ def _valid_remote_capture(run_dir: Path, p0a_manifest: dict[str, Any],
         declarations = [{"role": item["role"], "name": item["name"],
                          "source": item["source"], "path": item["path"],
                          "sha256": item["sha256"]} for item in request["runtime_images"]]
-        declaration_hash = hashlib.sha256(_canonical_json_bytes(declarations)).hexdigest()
+        declaration_hash = hashlib.sha256(canonical_json_bytes(declarations)).hexdigest()
         if declarations_doc != {"schema": "mw_perf.p0a.remote_resolution_declarations.v1",
                                 "registration_contract_version": _P0A_REMOTE_CONTRACT,
                                 "run_id": request["run_id"], "capability_id": request["capability_id"],
@@ -2260,7 +2260,7 @@ def _valid_remote_capture(run_dir: Path, p0a_manifest: dict[str, Any],
                          "device_major": item["observed_device_major"],
                          "device_minor": item["observed_device_minor"],
                          "inode": item["observed_inode"]}
-                value["observation_id"] = _observation_id(value)
+                value["observation_id"] = compute_observation_id(value)
                 values.append(value)
             return values
         ready = observations(attestation["live_images"], "ready")
@@ -2299,10 +2299,10 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
     errors: list[str] = []
     try:
         m = (manifest if manifest is not None
-             else _strict_json(_secure_read(run_dir, "capability/p0a_evidence_manifest.json")[0]))
+             else strict_json(_secure_read(run_dir, "capability/p0a_evidence_manifest.json")[0]))
     except (OSError, ValueError):
         return {"valid": False, "failure_codes": ["P0A_MANIFEST_MISSING"]}
-    if not _p0a_schema_valid(m):
+    if not p0a_schema_valid(m):
         errors.append("P0A_SCHEMA")
     if not isinstance(m, dict):
         return {"valid": False, "failure_codes": errors}
@@ -2322,7 +2322,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
             if not enumerate_after_binding_failure:
                 return {"valid": False, "failure_codes": sorted(set(errors))}
     try:
-        trusted, trusted_raw = _trusted_p0a_contract(m.get("registration_contract_version"))
+        trusted, trusted_raw = trusted_p0a_contract(m.get("registration_contract_version"))
     except (OSError, ValueError):
         return {"valid": False, "failure_codes": sorted(set(errors + ["P0A_CONTRACT_VERSION"]))}
     try:
@@ -2340,7 +2340,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
         if (not isinstance(run_type, str) or not isinstance(observer, bool) or not isinstance(measurement_kind, str)
                 or not isinstance(deployment_mode, str)):
             raise ValueError("invalid P0a metadata types")
-        declarations = _p0a_declarations(trusted, run_type, observer, measurement_kind, deployment_mode)
+        declarations = p0a_declarations(trusted, run_type, observer, measurement_kind, deployment_mode)
     except ValueError:
         declarations = []
         errors.append("P0A_CONTRACT_METADATA")
@@ -2361,7 +2361,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
         for relative in trace_files:
             if relative not in expected_map:
                 try:
-                    expected_map[relative] = _directory_file_declaration(directory_decl, relative)
+                    expected_map[relative] = directory_file_declaration(directory_decl, relative)
                 except ValueError:
                     errors.append("P0A_PATH")
         if "raw/comm_trace/directory_finalization.json" not in expected_map:
@@ -2421,7 +2421,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
                 raise ValueError("finalization")
             schema = schemas.get(declared.get("schema_version"))
             if records and (not isinstance(schema, dict) or not schema
-                            or any(_schema_errors(record, schema) for record in records)):
+                            or any(json_schema_errors(record, schema) for record in records)):
                 raise ValueError("artifact schema")
             for record in records:
                 if (not isinstance(record, dict)
@@ -2464,7 +2464,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
                     raise ValueError("exact collector controls are missing or malformed")
             producer_files = {relative.removeprefix("raw/comm_trace/"): _secure_read(run_dir, relative)[0]
                               for relative in trace_files if relative != finalization_path}
-            trace_result = validate_directory_files(producer_files, schemas, _schema_errors, {
+            trace_result = validate_directory_files(producer_files, schemas, json_schema_errors, {
                 field: str(m.get(field)) for field in trusted["identity_fields"]},
                 run_type=str(m.get("run_type")), measurement_kind=str(m.get("measurement_kind")),
                 producer_pid=producer_pid,
@@ -2472,7 +2472,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
                 topology_generation=topology_generation,
                 topology_sha256=topology_sha256,
                 registration_contract_version=trusted.get("registration_contract_version"))
-            trace_summary = {"required": True, **_collector_trace_summary(trace_result)}
+            trace_summary = {"required": True, **collector_trace_summary(trace_result)}
             if expected_exact_metadata is not None:
                 trace_summary.update(expected_exact_metadata)
                 trace_summary.update({"topology_generation": topology_generation,
@@ -2510,12 +2510,12 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
                     or not isinstance(topology_generation, str)
                     or not isinstance(topology_sha256, str)):
                 raise ValueError("identity trace collector controls are malformed")
-            root = _strict_json(_secure_read(run_dir, "manifest.json")[0])
+            root = strict_json(_secure_read(run_dir, "manifest.json")[0])
             if not isinstance(root, dict):
                 raise ValueError("root manifest is not an object")
             producer_files = {relative.removeprefix("raw/comm_trace/"): _secure_read(run_dir, relative)[0]
                               for relative in trace_files if relative != finalization_path}
-            derived = derive_identity_trace(producer_files, schemas, _schema_errors, {
+            derived = derive_identity_trace(producer_files, schemas, json_schema_errors, {
                 field: str(m.get(field)) for field in trusted["identity_fields"]},
                 producer_pid=producer_pid, producer_start_time_ticks=producer_start_time_ticks,
                 topology_generation=topology_generation, topology_sha256=topology_sha256)
@@ -2548,9 +2548,9 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
             from .dds_trace import derive_hook_callgraph
             if offline_identity_derivation is None:
                 raise ValueError("identity trace could not be regenerated")
-            root = _strict_json(_secure_read(run_dir, "manifest.json")[0])
+            root = strict_json(_secure_read(run_dir, "manifest.json")[0])
             resolution_bytes = _secure_read(run_dir, "capability/resolution.json")[0]
-            resolution = _strict_json(resolution_bytes)
+            resolution = strict_json(resolution_bytes)
             identity_bytes = _secure_read(run_dir, "normalized/identity_trace.jsonl")[0]
             if not isinstance(root, dict) or not isinstance(resolution, dict):
                 raise ValueError("hook callgraph inputs are malformed")
@@ -2588,9 +2588,9 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
             from .dds_trace import derive_normalized_results
             if offline_identity_derivation is None or offline_hook_derivation is None:
                 raise ValueError("normalized result inputs could not be regenerated")
-            root = _strict_json(_secure_read(run_dir, "manifest.json")[0])
+            root = strict_json(_secure_read(run_dir, "manifest.json")[0])
             resolution_bytes = _secure_read(run_dir, "capability/resolution.json")[0]
-            resolution = _strict_json(resolution_bytes)
+            resolution = strict_json(resolution_bytes)
             hook_bytes = _secure_read(run_dir, "capability/hook_callgraph.json")[0]
             if not isinstance(root, dict) or not isinstance(resolution, dict):
                 raise ValueError("normalized result inputs are malformed")
@@ -2632,9 +2632,9 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
             if (offline_identity_derivation is None or offline_hook_derivation is None
                     or offline_normalized is None):
                 raise ValueError("communication latency inputs could not be regenerated")
-            root = _strict_json(_secure_read(run_dir, "manifest.json")[0])
+            root = strict_json(_secure_read(run_dir, "manifest.json")[0])
             resolution_bytes = _secure_read(run_dir, "capability/resolution.json")[0]
-            resolution = _strict_json(resolution_bytes)
+            resolution = strict_json(resolution_bytes)
             hook_bytes = _secure_read(run_dir, "capability/hook_callgraph.json")[0]
             if not isinstance(root, dict) or not isinstance(resolution, dict):
                 raise ValueError("communication latency inputs are malformed")
@@ -2672,9 +2672,9 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
             if (offline_identity_derivation is None or offline_hook_derivation is None
                     or offline_normalized is None or offline_communication_latency is None):
                 raise ValueError("communication delivery inputs could not be regenerated")
-            root = _strict_json(_secure_read(run_dir, "manifest.json")[0])
+            root = strict_json(_secure_read(run_dir, "manifest.json")[0])
             resolution_bytes = _secure_read(run_dir, "capability/resolution.json")[0]
-            resolution = _strict_json(resolution_bytes)
+            resolution = strict_json(resolution_bytes)
             hook_bytes = _secure_read(run_dir, "capability/hook_callgraph.json")[0]
             if not isinstance(root, dict) or not isinstance(resolution, dict):
                 raise ValueError("communication delivery inputs are malformed")
@@ -2719,7 +2719,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
             if (offline_identity_derivation is None
                     or offline_communication_delivery is None):
                 raise ValueError("trace quality inputs could not be regenerated")
-            root = _strict_json(_secure_read(run_dir, "manifest.json")[0])
+            root = strict_json(_secure_read(run_dir, "manifest.json")[0])
             if not isinstance(root, dict):
                 raise ValueError("trace quality root manifest is malformed")
             derived = derive_trace_quality(
@@ -2774,7 +2774,7 @@ def validate_p0a_evidence_manifest(run_dir: Path, manifest: dict[str, Any] | Non
 def report(path: Path, profile: str = "standard") -> None:
     m = strict_json_loads((path / "manifest.json").read_bytes())
     v = validate_dir(path, profile=profile)
-    if _resource_integrity_errors():
+    if resource_integrity_errors():
         raise RuntimeError("installed schemas/contracts failed integrity validation")
     write_json(path / "validation.json", v)
     core = m.get("core_metrics", {})
@@ -3048,11 +3048,11 @@ def run(args: argparse.Namespace) -> int:
                 "registration_contract_version": "mw_perf.p0a_contract.v8",
                 "run_id": manifest["run_id"],
                 "declaration_sha256": hashlib.sha256(
-                    _canonical_json_bytes(resolution_declarations)).hexdigest(),
+                    canonical_json_bytes(resolution_declarations)).hexdigest(),
                 "declarations": resolution_declarations,
             }
-            _secure_write_new(run_dir, "registration/resolution_declarations.json",
-                              _canonical_json_bytes(declaration_record, newline=True))
+            secure_write_new(run_dir, "registration/resolution_declarations.json",
+                             canonical_json_bytes(declaration_record, newline=True))
         if contract:
             manifest["scenario_contract"] = json.loads(json.dumps(contract))
         comparison = config.get("comparison")
@@ -3283,7 +3283,7 @@ def run(args: argparse.Namespace) -> int:
                                            | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
                                            | getattr(os, "O_CLOEXEC", 0))
                         producer_files = scan_directory_fd(trace_fd)
-                        trusted, trusted_contract_raw = _trusted_p0a_contract(
+                        trusted, trusted_contract_raw = trusted_p0a_contract(
                             p0a_config["registration_contract_version"])
                         identity = {"run_id": manifest["run_id"],
                                     "capability_id": comm_trace_controls["MW_PERF_CAPABILITY_ID"],
@@ -3294,7 +3294,7 @@ def run(args: argparse.Namespace) -> int:
                                 "mw_perf.p0a_contract.v6", "mw_perf.p0a_contract.v7",
                                 "mw_perf.p0a_contract.v8"):
                             identity_derivation = derive_identity_trace(producer_files,
-                                                                        trusted["artifact_schemas"], _schema_errors,
+                                                                        trusted["artifact_schemas"], json_schema_errors,
                                                                         identity,
                                                                         producer_pid=int(manifest["pid"]),
                                                                         producer_start_time_ticks=int(
@@ -3306,7 +3306,7 @@ def run(args: argparse.Namespace) -> int:
                             trace_result = identity_derivation["trace_result"]
                         else:
                             trace_result = validate_directory_files(producer_files,
-                                                                    trusted["artifact_schemas"], _schema_errors,
+                                                                    trusted["artifact_schemas"], json_schema_errors,
                                                                     identity,
                                                                     run_type=str(manifest.get("run_type")),
                                                                     measurement_kind=str(
@@ -3335,7 +3335,7 @@ def run(args: argparse.Namespace) -> int:
                                                                      p0a_config.get("measurement_kind"))),
                         }
                         manifest["dds_comm_trace"] = {"required": True,
-                                                      **_collector_trace_summary(trace_result),
+                                                      **collector_trace_summary(trace_result),
                                                       **trace_metadata,
                                                       "topology_generation": comm_trace_controls[
                                                           "MW_PERF_TOPOLOGY_GENERATION"],
@@ -3358,7 +3358,7 @@ def run(args: argparse.Namespace) -> int:
                     proof, proof_bytes = _build_resolution_proof(
                         manifest, p0a_config, resolution_declarations,
                         list(resolution_seen.values()))
-                    _publish_resolution(run_dir, manifest, proof, proof_bytes)
+                    publish_resolution(run_dir, manifest, proof, proof_bytes)
                     resolution_proof, resolution_proof_bytes = proof, proof_bytes
                 except (OSError, ValueError, TypeError, KeyError) as exc:
                     manifest["run_status"] = "invalid"
@@ -3372,7 +3372,7 @@ def run(args: argparse.Namespace) -> int:
                 try:
                     if identity_derivation is None:
                         raise ValueError("identity trace derivation is unavailable")
-                    _publish_identity_trace(run_dir, manifest, identity_derivation)
+                    publish_identity_trace(run_dir, manifest, identity_derivation)
                 except (OSError, ValueError, TypeError, KeyError) as exc:
                     manifest["run_status"] = "invalid"
                     manifest["p0a_identity_trace_error"] = f"{type(exc).__name__}: {exc}"
@@ -3391,7 +3391,7 @@ def run(args: argparse.Namespace) -> int:
                         identity_derivation, resolution_proof, resolution_proof_bytes,
                         registration_contract_sha256=hashlib.sha256(
                             trusted_contract_raw).hexdigest())
-                    _publish_hook_callgraph(run_dir, manifest, hook_derivation)
+                    publish_hook_callgraph(run_dir, manifest, hook_derivation)
                 except (OSError, ValueError, TypeError, KeyError) as exc:
                     manifest["run_status"] = "invalid"
                     manifest["p0a_hook_callgraph_error"] = f"{type(exc).__name__}: {exc}"
@@ -3409,12 +3409,12 @@ def run(args: argparse.Namespace) -> int:
                     normalized = derive_normalized_results(
                         identity_derivation, resolution_proof, resolution_proof_bytes,
                         hook_derivation, hook_derivation["bytes"])
-                    _publish_normalized_result(run_dir, manifest, name="p0a_comm_events",
-                                               relative="normalized/comm_events.jsonl",
-                                               derivation=normalized["comm_events"])
-                    _publish_normalized_result(run_dir, manifest, name="p0a_latency_samples",
-                                               relative="normalized/latency_samples.jsonl",
-                                               derivation=normalized["latency_samples"])
+                    publish_normalized_result(run_dir, manifest, name="p0a_comm_events",
+                                              relative="normalized/comm_events.jsonl",
+                                              derivation=normalized["comm_events"])
+                    publish_normalized_result(run_dir, manifest, name="p0a_latency_samples",
+                                              relative="normalized/latency_samples.jsonl",
+                                              derivation=normalized["latency_samples"])
                 except (OSError, ValueError, TypeError, KeyError) as exc:
                     manifest["run_status"] = "invalid"
                     manifest["p0a_normalized_results_error"] = f"{type(exc).__name__}: {exc}"
@@ -3435,7 +3435,7 @@ def run(args: argparse.Namespace) -> int:
                         hook_derivation, hook_derivation["bytes"], normalized,
                         registration_contract_sha256=hashlib.sha256(
                             trusted_contract_raw).hexdigest())
-                    _publish_communication_latency(run_dir, manifest, communication_latency)
+                    publish_communication_latency(run_dir, manifest, communication_latency)
                 except (OSError, ValueError, TypeError, KeyError) as exc:
                     manifest["run_status"] = "invalid"
                     manifest["p0a_communication_latency_error"] = \
@@ -3459,7 +3459,7 @@ def run(args: argparse.Namespace) -> int:
                         registration_contract_sha256=hashlib.sha256(
                             trusted_contract_raw).hexdigest(),
                         expectations=p0a_config["delivery_expectations"])
-                    _publish_communication_delivery(
+                    publish_communication_delivery(
                         run_dir, manifest, communication_delivery)
                 except (OSError, ValueError, TypeError, KeyError) as exc:
                     manifest["run_status"] = "invalid"
@@ -3479,7 +3479,7 @@ def run(args: argparse.Namespace) -> int:
                         registration_contract_version="mw_perf.p0a_contract.v8",
                         registration_contract_sha256=hashlib.sha256(
                             trusted_contract_raw).hexdigest())
-                    _publish_trace_quality(run_dir, manifest, trace_quality)
+                    publish_trace_quality(run_dir, manifest, trace_quality)
                 except (OSError, ValueError, TypeError, KeyError) as exc:
                     manifest["run_status"] = "invalid"
                     manifest["p0a_trace_quality_error"] = f"{type(exc).__name__}: {exc}"

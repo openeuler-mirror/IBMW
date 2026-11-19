@@ -173,7 +173,7 @@ def main() -> int:
         assert all(path.is_relative_to(collector_prefix)
                    for path in loaded_collector_files.values()), loaded_collector_files
         package_root = Path(core.__file__).resolve(strict=True).parent
-        resource_files = [package_root / relative for relative in core._RESOURCE_SHA256]
+        resource_files = [package_root / relative for relative in core.RESOURCE_SHA256]
         assert resource_files
         assert all(path.resolve(strict=True).is_relative_to(collector_prefix)
                    for path in resource_files), resource_files

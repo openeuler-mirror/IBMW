@@ -108,7 +108,7 @@ def _digest(data: bytes) -> str:
 
 
 def _canonical(value: Any) -> bytes:
-    return core._canonical_json_bytes(value, newline=True)
+    return core.canonical_json_bytes(value, newline=True)
 
 
 def _build_identity(resolution: dict[str, Any]) -> tuple[str, dict[str, str]]:
@@ -117,7 +117,7 @@ def _build_identity(resolution: dict[str, Any]) -> tuple[str, dict[str, str]]:
             or resolution.get("registration_contract_version") != _CONTRACT_VERSION
             or not isinstance(declarations, list)
             or resolution.get("declaration_sha256") != _digest(
-                core._canonical_json_bytes(declarations))):
+                core.canonical_json_bytes(declarations))):
         raise ValueError("subject resolution declaration binding is invalid")
     selected = []
     hashes: dict[str, str] = {}
@@ -142,7 +142,7 @@ def _build_identity(resolution: dict[str, Any]) -> tuple[str, dict[str, str]]:
     selected.sort(key=lambda item: (item["role"], item["name"], item["source"], item["sha256"]))
     formula = {"schema": "mw_perf.p0a.fault_build_identity.v1",
                "runtime_images": selected}
-    return _digest(core._canonical_json_bytes(formula)), hashes
+    return _digest(core.canonical_json_bytes(formula)), hashes
 
 
 def _validate_runtime_resolution(files: Mapping[str, bytes], run_id: str,
@@ -157,7 +157,7 @@ def _validate_runtime_resolution(files: Mapping[str, bytes], run_id: str,
             or resolution.get("resolved") is not True
             or resolution.get("conclusion") != "pass"
             or resolution.get("declaration_sha256") != _digest(
-                core._canonical_json_bytes(resolution.get("declarations")))):
+                core.canonical_json_bytes(resolution.get("declarations")))):
         raise ValueError("runtime resolution declaration binding is invalid")
     observations = resolution.get("observations")
     matches = resolution.get("matches")
@@ -169,7 +169,7 @@ def _validate_runtime_resolution(files: Mapping[str, bytes], run_id: str,
     for item in observations:
         if (not isinstance(item, dict) or item.get("run_id") != run_id
                 or item.get("source") not in ("exe", "maps")
-                or item.get("observation_id") != core._observation_id(item)
+                or item.get("observation_id") != core.compute_observation_id(item)
                 or item.get("observation_id") in by_id
                 or not isinstance(item.get("resolved_path"), str)
                 or not item["resolved_path"].startswith("/")
@@ -182,7 +182,7 @@ def _validate_runtime_resolution(files: Mapping[str, bytes], run_id: str,
         by_id[item["observation_id"]] = item
     if observations != sorted(observations, key=lambda item: item["observation_id"]):
         raise ValueError("runtime resolution observations are not canonical")
-    expected_matches = core._resolution_matches(declarations, observations)
+    expected_matches = core.resolution_matches(declarations, observations)
     if matches != expected_matches or any(not item.get("observed") for item in matches):
         raise ValueError("runtime resolution declaration/observation matches are invalid")
     if {identifier for item in matches for identifier in item["observed"]} != set(by_id):
@@ -244,13 +244,13 @@ def _analyze_anchor(files: Mapping[str, bytes], *, anchor_path: Path | None) -> 
         files, "registration/resolution_declarations.json", "anchor resolution declarations")
     contract, contract_raw = _strict_subject_json(
         files, "registration/contract.json", "anchor contract")
-    if core._schema_errors(manifest, _schema("result.schema.v1.json")):
+    if core.json_schema_errors(manifest, _schema("result.schema.v1.json")):
         raise ValueError("anchor root manifest schema is invalid")
-    if core._schema_errors(validation, _schema("validation.schema.v1.json")):
+    if core.json_schema_errors(validation, _schema("validation.schema.v1.json")):
         raise ValueError("anchor validation schema is invalid")
-    if core._schema_errors(evidence, _schema("p0a-evidence-manifest.schema.v1.json")):
+    if core.json_schema_errors(evidence, _schema("p0a-evidence-manifest.schema.v1.json")):
         raise ValueError("anchor evidence manifest schema is invalid")
-    _trusted, trusted_raw = core._trusted_p0a_contract(_CONTRACT_VERSION)
+    _trusted, trusted_raw = core.trusted_p0a_contract(_CONTRACT_VERSION)
     contract_hash = _digest(contract_raw)
     if (contract_raw != trusted_raw
             or contract.get("registration_contract_version") != _CONTRACT_VERSION
@@ -284,7 +284,7 @@ def _analyze_anchor(files: Mapping[str, bytes], *, anchor_path: Path | None) -> 
             revalidated = core.validate_dir(validation_path, profile="p0a")
     else:
         revalidated = core.validate_dir(anchor_path, profile="p0a")
-    if not core._validation_matches_current(validation, revalidated):
+    if not core.validation_matches_current(validation, revalidated):
         raise ValueError("archived anchor validation does not equal fresh semantic validation")
     fresh_nested = revalidated.get("p0a_evidence", {})
     fresh_codes = fresh_nested.get("failure_codes", [])
@@ -498,13 +498,13 @@ def _analyze_subject(case_id: str, files: Mapping[str, bytes], *, subject_path: 
     resolution, _resolution_raw = _strict_subject_json(
         files, "registration/resolution_declarations.json", "resolution declarations")
     contract, contract_raw = _strict_subject_json(files, "registration/contract.json", "contract")
-    if core._schema_errors(manifest, _schema("result.schema.v1.json")):
+    if core.json_schema_errors(manifest, _schema("result.schema.v1.json")):
         raise ValueError("subject root manifest schema is invalid")
-    if core._schema_errors(validation, _schema("validation.schema.v1.json")):
+    if core.json_schema_errors(validation, _schema("validation.schema.v1.json")):
         raise ValueError("subject validation schema is invalid")
-    if core._schema_errors(evidence, _schema("p0a-evidence-manifest.schema.v1.json")):
+    if core.json_schema_errors(evidence, _schema("p0a-evidence-manifest.schema.v1.json")):
         raise ValueError("subject evidence manifest schema is invalid")
-    _trusted, trusted_raw = core._trusted_p0a_contract(_CONTRACT_VERSION)
+    _trusted, trusted_raw = core.trusted_p0a_contract(_CONTRACT_VERSION)
     contract_hash = _digest(contract_raw)
     if (contract_raw != trusted_raw or contract.get("registration_contract_version") != _CONTRACT_VERSION
             or evidence.get("registration_contract_version") != _CONTRACT_VERSION
@@ -535,7 +535,7 @@ def _analyze_subject(case_id: str, files: Mapping[str, bytes], *, subject_path: 
             revalidated = core.validate_dir(subject_path, profile="p0a")
     else:
         revalidated = core.validate_dir(subject_path, profile="p0a")
-    if not core._validation_matches_current(validation, revalidated):
+    if not core.validation_matches_current(validation, revalidated):
         raise ValueError("archived validation does not equal fresh semantic validation")
     revalidated_nested = revalidated.get("p0a_evidence", {})
     if (revalidated.get("valid_for_metric") is not False
@@ -727,14 +727,14 @@ def evaluate_runtime_fault_matrix(
         matrix_id = "runtime-fault-matrix-" + _digest(_canonical(provisional))[:24]
         inventory = _inventory(matrix_id, cases, trees)
         inventory_raw = _canonical(inventory)
-        if core._schema_errors(inventory, _schema("runtime-matrix-evidence-manifest.schema.v1.json")):
+        if core.json_schema_errors(inventory, _schema("runtime-matrix-evidence-manifest.schema.v1.json")):
             raise RuntimeError("runtime fault evaluator produced an invalid subject inventory")
         subjects_tree = _digest(_canonical({
             "anchor_archive_tree_sha256": anchor["archive_tree_sha256"],
             "subjects_archive_tree_sha256": compute_archive_tree(subject_root)["sha256"],
         }))
         report = _report(matrix_id, cases, subjects_tree, anchor)
-        if core._schema_errors(report, _schema("fault-runtime-matrix-result.schema.v1.json")):
+        if core.json_schema_errors(report, _schema("fault-runtime-matrix-result.schema.v1.json")):
             raise RuntimeError("runtime fault evaluator produced an invalid report")
         report_raw = _canonical(report)
         matrix_manifest = {
@@ -742,7 +742,7 @@ def evaluate_runtime_fault_matrix(
             "report_sha256": _digest(report_raw),
             "evidence_manifest_sha256": _digest(inventory_raw),
         }
-        if core._schema_errors(matrix_manifest, _schema("runtime-matrix-manifest.schema.v1.json")):
+        if core.json_schema_errors(matrix_manifest, _schema("runtime-matrix-manifest.schema.v1.json")):
             raise RuntimeError("runtime fault evaluator produced an invalid matrix manifest")
         for name, data in ((_REPORT_NAME, report_raw), (_MATRIX_MANIFEST, _canonical(matrix_manifest)),
                            (_MATRIX_EVIDENCE, inventory_raw)):
@@ -789,7 +789,7 @@ def _validate_payload_snapshot(snapshot: PayloadSnapshot, report: dict[str, Any]
         raise ValueError("runtime matrix payload has an unexpected member")
     stored = _strict_object(files[_REPORT_NAME], "runtime matrix report")
     if (stored != report or files[_REPORT_NAME] != _canonical(stored)
-            or core._schema_errors(stored, _schema("fault-runtime-matrix-result.schema.v1.json"))):
+            or core.json_schema_errors(stored, _schema("fault-runtime-matrix-result.schema.v1.json"))):
         raise ValueError("runtime matrix report is not canonical and complete")
     cases = [_analyze_subject(case_id, _files_for_prefix(files, f"subjects/{case_id}"),
                               subject_path=None) for case_id in CASE_IDS]
@@ -802,7 +802,7 @@ def _validate_payload_snapshot(snapshot: PayloadSnapshot, report: dict[str, Any]
              for case_id in CASE_IDS}
     inventory = _inventory(stored["matrix_id"], cases, trees)
     inventory_raw = _canonical(inventory)
-    if (core._schema_errors(inventory, _schema("runtime-matrix-evidence-manifest.schema.v1.json"))
+    if (core.json_schema_errors(inventory, _schema("runtime-matrix-evidence-manifest.schema.v1.json"))
             or files[_MATRIX_EVIDENCE] != inventory_raw):
         raise ValueError("runtime matrix subject inventory does not bind the payload")
     subjects_tree = _digest(_canonical({
@@ -817,7 +817,7 @@ def _validate_payload_snapshot(snapshot: PayloadSnapshot, report: dict[str, Any]
         "report_sha256": _digest(files[_REPORT_NAME]),
         "evidence_manifest_sha256": _digest(inventory_raw),
     }
-    if (core._schema_errors(matrix_manifest, _schema("runtime-matrix-manifest.schema.v1.json"))
+    if (core.json_schema_errors(matrix_manifest, _schema("runtime-matrix-manifest.schema.v1.json"))
             or files[_MATRIX_MANIFEST] != _canonical(matrix_manifest)):
         raise ValueError("runtime matrix manifest does not bind report and inventory")
     return stored, files[_REPORT_NAME], inventory_raw
@@ -830,7 +830,7 @@ def build_runtime_fault_companion(
     """Semantically revalidate and package one immutable matrix payload snapshot."""
     snapshot = capture_payload_snapshot(Path(experiment_root) / "payload")
     stored, report_raw, inventory_raw = _validate_payload_snapshot(snapshot, report)
-    _trusted, contract_raw = core._trusted_p0a_contract(_CONTRACT_VERSION)
+    _trusted, contract_raw = core.trusted_p0a_contract(_CONTRACT_VERSION)
     metadata = {
         "campaign_id": campaign_id,
         "role": "fault_runtime_matrix",
@@ -871,7 +871,7 @@ def validate_runtime_fault_companion(
             raise ValueError("runtime companion object hash is invalid")
         report = _strict_object(snapshot.files[_REPORT_NAME], "runtime matrix report")
         stored, report_raw, inventory_raw = _validate_payload_snapshot(snapshot, report)
-        _trusted, contract_raw = core._trusted_p0a_contract(_CONTRACT_VERSION)
+        _trusted, contract_raw = core.trusted_p0a_contract(_CONTRACT_VERSION)
         bindings = {
             "role": "fault_runtime_matrix",
             "run_id": stored["matrix_id"],

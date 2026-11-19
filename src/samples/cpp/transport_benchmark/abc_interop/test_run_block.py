@@ -985,7 +985,7 @@ class RunBlockValidationTest(unittest.TestCase):
     def test_matrix_s_plan_validates_against_collector_schema(self):
         sys.path.insert(0, str(Path(__file__).resolve().parents[5] / "tools"))
         self.addCleanup(sys.path.pop, 0)
-        from mw_perf_collect.core import _schema_errors
+        from mw_perf_collect.core import json_schema_errors
         schema = json.loads((Path(__file__).resolve().parents[5] /
                              "tools/mw_perf_collect/schemas/comparison-plan.schema.v2.json").read_text())
         with tempfile.TemporaryDirectory() as directory:
@@ -993,7 +993,7 @@ class RunBlockValidationTest(unittest.TestCase):
             (root / "build").mkdir()
             _, plan = self._run_matrix(root, ("--lanes", "A,B,S", "--contract", "c", "--profile", "p",
                                               "--workload", "w", "--resource-scope", "r"))
-            self.assertEqual(_schema_errors(plan, schema), [])
+            self.assertEqual(json_schema_errors(plan, schema), [])
 
     def test_matrix_collector_managed_s_lane_declares_metadata_v2(self):
         with tempfile.TemporaryDirectory() as directory:

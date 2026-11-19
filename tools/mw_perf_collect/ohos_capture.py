@@ -56,9 +56,9 @@ _V2_WORKLOAD = "dds.ordinary.nonplain.single_driver.sync_callback"
 _FAULT_IDS = {"callback_loss", "callback_status", "producer_identity_mismatch", "stage_loss", "stage_status"}
 _V2_CONTRACT = "mw_perf.p0a_contract.v8"
 _V2_CONTRACT_SHA256 = "c8f76997156ecd6e608f0d5d4a0d756d3e5748e8b21c67895936ee004a614575"
-_V2_ATTESTATION = "device_runtime_attestation.json"
-_V2_COMPLETION = "device_completion.json"
-_V2_RESULT_KEYS = _RESULT_KEYS | {"trust_registration"}
+V2_ATTESTATION = "device_runtime_attestation.json"
+V2_COMPLETION = "device_completion.json"
+V2_RESULT_KEYS = _RESULT_KEYS | {"trust_registration"}
 _V2_REQUEST_KEYS = _REQUEST_KEYS | {
     "protocol", "capture_role", "campaign_id", "fault", "workload_id",
     "registration_contract", "runtime_images", "ready_timeout_ms",
@@ -82,7 +82,7 @@ def _fail(message: str) -> None:
     raise CaptureSemanticError(message)
 
 
-def _strict_json(data: bytes, member_name: str) -> dict[str, Any]:
+def strict_json(data: bytes, member_name: str) -> dict[str, Any]:
     def reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         result: dict[str, Any] = {}
         for key, value in pairs:
@@ -161,14 +161,14 @@ def _schema_validate(value: Any, filename: str, label: str) -> None:
         from . import core
     except ImportError:
         import core  # type: ignore[no-redef]
-    if core._resource_integrity_errors():
+    if core.resource_integrity_errors():
         _fail("trusted collector resources failed integrity verification")
     try:
         raw = (Path(__file__).parent / "schemas" / filename).read_bytes()
-        schema = _strict_json(raw, filename)
+        schema = strict_json(raw, filename)
     except OSError as error:
         raise CaptureSemanticError(f"trusted {label} schema unavailable") from error
-    errors = core._schema_errors(value, schema)
+    errors = core.json_schema_errors(value, schema)
     if errors:
         _fail(f"{label} schema mismatch: {errors[0]}")
 
@@ -227,7 +227,7 @@ def _octal(field: bytes, width: int, label: str) -> int:
     return int(field[:-1], 8)
 
 
-def _parse_ustar(data: bytes) -> list[tuple[str, bytes]]:
+def parse_ustar(data: bytes) -> list[tuple[str, bytes]]:
     if len(data) < 1024 or len(data) % _BLOCK or len(data) > MAX_ARCHIVE_BYTES:
         _fail("invalid archive size")
     entries: list[tuple[str, bytes]] = []
@@ -296,7 +296,7 @@ def _parse_ustar(data: bytes) -> list[tuple[str, bytes]]:
     return entries
 
 
-def _read_bound_archive(path: Path, result: dict[str, Any]) -> bytes:
+def read_bound_archive(path: Path, result: dict[str, Any]) -> bytes:
     flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
     try:
         fd = os.open(path, flags)
@@ -340,7 +340,7 @@ def _read_bound_archive(path: Path, result: dict[str, Any]) -> bytes:
 
 
 def _validate_result(result: dict[str, Any], *, v2: bool = False) -> None:
-    if set(result) != (_V2_RESULT_KEYS if v2 else _RESULT_KEYS):
+    if set(result) != (V2_RESULT_KEYS if v2 else _RESULT_KEYS):
         _fail("result protocol fields mismatch")
     if v2:
         _schema_validate(result, "ohos-capture-result.schema.v2.json", "v2 result")
@@ -393,9 +393,9 @@ def _materialize_and_validate(files: dict[str, bytes], manifest: dict[str, Any],
             stable_files = dds_trace.scan_directory_fd(dirfd)
             if stable_files != files:
                 _fail("materialized source set mismatch")
-            if core._resource_integrity_errors():
+            if core.resource_integrity_errors():
                 _fail("trusted collector resources failed integrity verification")
-            contract, contract_raw = core._trusted_p0a_contract(contract_version)
+            contract, contract_raw = core.trusted_p0a_contract(contract_version)
             if (contract_version == _V2_CONTRACT
                     and hashlib.sha256(contract_raw).hexdigest() != _V2_CONTRACT_SHA256):
                 _fail("trusted v8 contract digest mismatch")
@@ -406,7 +406,7 @@ def _materialize_and_validate(files: dict[str, bytes], manifest: dict[str, Any],
             run_type = "exact_run" if manifest["exact_required"] else "stage_run"
             measurement_kind = "exact_correlated" if manifest["exact_required"] else "stage_only"
             trace_result = dds_trace.validate_directory_files(
-                stable_files, contract["artifact_schemas"], core._schema_errors, expected_identity,
+                stable_files, contract["artifact_schemas"], core.json_schema_errors, expected_identity,
                 run_type=run_type, measurement_kind=measurement_kind,
                 producer_pid=manifest["child_pid"],
                 producer_start_time_ticks=manifest["child_start_time_ticks"],
@@ -442,14 +442,14 @@ def _validate_v2_bindings(files: dict[str, bytes], manifest: dict[str, Any],
             or manifest["completion_eof_observed"] is not True
             or result["trust_registration"] != request["trust_registration"]):
         _fail("v2 role, contract, image, or lifecycle binding mismatch")
-    if not {_V2_COMPLETION, _V2_ATTESTATION}.issubset(files):
+    if not {V2_COMPLETION, V2_ATTESTATION}.issubset(files):
         _fail("v2 attestation members missing")
-    completion_raw, attestation_raw = files[_V2_COMPLETION], files[_V2_ATTESTATION]
+    completion_raw, attestation_raw = files[V2_COMPLETION], files[V2_ATTESTATION]
     if (manifest["device_completion_sha256"] != hashlib.sha256(completion_raw).hexdigest()
             or manifest["device_runtime_attestation_sha256"] != hashlib.sha256(attestation_raw).hexdigest()):
         _fail("v2 attestation hash mismatch")
-    completion = _strict_json(completion_raw, _V2_COMPLETION)
-    attestation = _strict_json(attestation_raw, _V2_ATTESTATION)
+    completion = strict_json(completion_raw, V2_COMPLETION)
+    attestation = strict_json(attestation_raw, V2_ATTESTATION)
     _schema_validate(completion, "ohos-device-completion.schema.v2.json", "device completion")
     _schema_validate(attestation, "ohos-runtime-attestation.schema.v2.json", "runtime attestation")
     identity = {
@@ -507,7 +507,7 @@ def _validate_capture_semantics(
         _fail("result object required")
     v2 = expected_request.get("protocol") == _V2_REQUEST_PROTOCOL
     _validate_result(result, v2=v2)
-    archive_data = _read_bound_archive(path, result)
+    archive_data = read_bound_archive(path, result)
     return validate_capture_bytes(archive_data, path.name, result, expected_request)
 
 
@@ -532,8 +532,8 @@ def validate_capture_bytes(archive_data: bytes, archive_name: str, result: dict[
         _fail("request challenge archive binding mismatch")
     if device_archive != device_root / basename:
         _fail("archive path is outside the expected run root")
-    entries = _parse_ustar(archive_data)
-    manifest = _strict_json(entries[0][1], _MANIFEST)
+    entries = parse_ustar(archive_data)
+    manifest = strict_json(entries[0][1], _MANIFEST)
     if set(manifest) != (_V2_MANIFEST_KEYS if v2 else _MANIFEST_KEYS):
         _fail("manifest protocol fields mismatch")
     if v2:
@@ -594,7 +594,7 @@ def validate_capture_bytes(archive_data: bytes, archive_name: str, result: dict[
             or manifest["archive_tree_sha256"] != tree.hexdigest()):
         _fail("archive tree hash mismatch")
     trace_files = files if not v2 else {name: content for name, content in files.items()
-                                        if name not in {_V2_COMPLETION, _V2_ATTESTATION}}
+                                        if name not in {V2_COMPLETION, V2_ATTESTATION}}
     if v2 and expected_request.get("capture_role") == "fault_runtime_subject":
         try:
             _materialize_and_validate(trace_files, manifest, contract_version=_V2_CONTRACT)

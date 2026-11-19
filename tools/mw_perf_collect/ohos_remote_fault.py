@@ -73,7 +73,7 @@ def _digest(data: bytes) -> str:
 
 def _schema(value: Mapping[str, Any], name: str) -> None:
     schema = strict_json_loads(Path(__file__).with_name("schemas").joinpath(name).read_bytes())
-    errors = core._schema_errors(value, schema)
+    errors = core.json_schema_errors(value, schema)
     if errors:
         raise OhosRemoteFaultError(f"OHOS fault schema mismatch: {errors[0]}")
 
@@ -168,7 +168,7 @@ def _anchor_descriptor(registration: Mapping[str, Any], raw: bytes) -> dict[str,
 
 
 def _archive_parts(archive_raw: bytes) -> tuple[dict[str, Any], dict[str, bytes]]:
-    entries = ohos_capture._parse_ustar(archive_raw)
+    entries = ohos_capture.parse_ustar(archive_raw)
     manifest = _object(entries[0][1] + (b"\n" if not entries[0][1].endswith(b"\n") else b""),
                        "device capture manifest")
     return manifest, dict(entries[1:])
@@ -230,7 +230,7 @@ def _derive_receipt(request_raw: bytes, result_raw: bytes, archive_raw: bytes,
     if set(hashes) != {"sut", "extension", "fastdds", "fastcdr", "cpp_runtime"} \
             or _HEX_ZERO in hashes.values() or registration["build_identity"]["sha256"] == _HEX_ZERO:
         raise OhosRemoteFaultError("five nonzero runtime image hashes and build identity are required")
-    contract_raw = core._trusted_p0a_contract("mw_perf.p0a_contract.v8")[1]
+    contract_raw = core.trusted_p0a_contract("mw_perf.p0a_contract.v8")[1]
     receipt = {
         "schema": RECEIPT_SCHEMA, "case_id": case_id, "campaign_id": request["campaign_id"],
         "subject_run_id": request["run_id"], "request_challenge": request["request_challenge"],
@@ -556,7 +556,7 @@ def validate_ohos_remote_fault_companion(
     try:
         registry_raw = _read_file_once(Path(trusted_roots_path), "trusted roots",
                                        ohos_registration.MAX_BYTES)
-        payloads = campaign._read_canonical_payload_object(Path(object_path))
+        payloads = campaign.read_canonical_payload_object(Path(object_path))
         report = _matrix_snapshot(PayloadSnapshot(payloads), registry_raw,
                                   expected_trusted_roots_sha256)
         schema_raw = Path(__file__).with_name("schemas").joinpath(

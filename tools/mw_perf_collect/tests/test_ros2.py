@@ -640,7 +640,7 @@ def test_preflight_records_trusted_runtime_identity(tmp_path, monkeypatch):
     assert value["trusted_runtime"]["executable"] == str(executable)
     assert value["trusted_runtime"]["python_paths"] == [str(python_path)]
     schema = json.loads((Path(__file__).parents[1] / "schemas/ros2-preflight.schema.v1.json").read_bytes())
-    assert core._schema_errors(value, schema) == []
+    assert core.json_schema_errors(value, schema) == []
 
 
 def test_no_prefix_behavior_does_not_add_runtime_environment():
@@ -775,8 +775,8 @@ def test_nonempty_library_record_matches_closed_schema(tmp_path):
         runner=lambda args, **kwargs: subprocess.CompletedProcess(args, 1, "", ""),
         environ={}, proc_root=tmp_path).preflight({"pid": 4242})["value"]
     schema = json.loads((Path(__file__).parents[1] / "schemas/ros2-preflight.schema.v1.json").read_bytes())
-    assert core._schema_errors(value, schema) == []
-    assert core._schema_errors(value["middleware_libraries"][0], schema["$defs"]["library"], schema) == []
+    assert core.json_schema_errors(value, schema) == []
+    assert core.json_schema_errors(value["middleware_libraries"][0], schema["$defs"]["library"], schema) == []
 
 
 def test_legacy_library_record_remains_v1_schema_compatible():
@@ -788,7 +788,7 @@ def test_legacy_library_record_remains_v1_schema_compatible():
               "mapped_identity_matches": False, "sha256": None, "fd_device": None,
               "fd_inode": None, "required": False,
               "expected_identity_match": False, "capability_verified": False}
-    assert core._schema_errors(legacy, schema["$defs"]["library"], schema) == []
+    assert core.json_schema_errors(legacy, schema["$defs"]["library"], schema) == []
 
 
 def test_different_inode_same_basename_rejected(tmp_path):

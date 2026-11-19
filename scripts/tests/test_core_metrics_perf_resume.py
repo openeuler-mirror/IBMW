@@ -111,7 +111,7 @@ class ResumeTest(unittest.TestCase):
             self.assertEqual(len(e2e), 2)
             self.assertEqual(len(micro_rows), 1)
             self.assertEqual(m._RESUME_DUPLICATE_COUNT, 0)
-            self.assertEqual(len(m._read_jsonl(out / "raw-e2e.jsonl")), 2)
+            self.assertEqual(len(m.read_jsonl(out / "raw-e2e.jsonl")), 2)
 
     def test_e2e_only_resume_does_not_touch_micro(self):
         with tempfile.TemporaryDirectory() as d:
@@ -167,14 +167,14 @@ class ResumeTest(unittest.TestCase):
             del value["throughput"]
             m.write_json(path, value)
             with self.assertRaisesRegex(ValueError, "sealed artifact mismatch"):
-                m._load_trial_result(path, 0, 0, "out")
+                m.load_trial_result(path, 0, 0, "out")
 
     def test_invalid_trial_is_preserved_as_evidence(self):
         with tempfile.TemporaryDirectory() as d:
             trial = Path(d) / "trial"
             self.seal_e2e(trial, valid=False)
             path = trial / "result.json"
-            self.assertFalse(m._load_trial_result(path, 0, 0, "out")["valid"])
+            self.assertFalse(m.load_trial_result(path, 0, 0, "out")["valid"])
 
     def test_mode_mismatch_fails_closed(self):
         with tempfile.TemporaryDirectory() as d:
@@ -182,7 +182,7 @@ class ResumeTest(unittest.TestCase):
             self.seal_e2e(trial, "off")
             path = trial / "result.json"
             with self.assertRaises(ValueError):
-                m._load_trial_result(path, 0, 0, "out")
+                m.load_trial_result(path, 0, 0, "out")
 
     def test_coherently_rewritten_raw_and_result_cannot_override_seal(self):
         with tempfile.TemporaryDirectory() as d:
@@ -208,7 +208,7 @@ class ResumeTest(unittest.TestCase):
                                                            "throughput": 999999}) + "\n")
             rows, _ = m._resume_trials(out, {"out": Path("unused")}, [("out",)], [], True)
             self.assertEqual(rows[0]["throughput"], sealed["throughput"])
-            self.assertEqual(m._read_jsonl(out / "raw-e2e.jsonl")[0]["throughput"], sealed["throughput"])
+            self.assertEqual(m.read_jsonl(out / "raw-e2e.jsonl")[0]["throughput"], sealed["throughput"])
 
     def test_missing_seal_is_not_resume_evidence(self):
         with tempfile.TemporaryDirectory() as d:

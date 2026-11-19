@@ -20,7 +20,7 @@ import secrets
 import stat
 from pathlib import Path
 from .core import (VERSION, EXIT_FAILED, EXIT_INVALID, run, report, validate_dir, load_config, adapter_doctor,
-                   _schema_errors, _schema_audit, _validation_matches_current, _resource_integrity_errors)
+                   json_schema_errors, _schema_audit, validation_matches_current, resource_integrity_errors)
 from .json_strict import loads as strict_json_loads
 from .metric_qualification import build_metric_qualification, validate_metric_qualification
 from .ohos_capture import CaptureSemanticError, validate_capture_semantics
@@ -484,7 +484,7 @@ def main(argv=None):
     if plan.get("schema") == "mw_perf.comparison-plan.v2":
         return _compare_plan_v2(plan, a.output, a.valid_blocks)
     rows = []
-    failures = list(_resource_integrity_errors())
+    failures = list(resource_integrity_errors())
     expected_contract = None
     expected_profile = None
     blocks = {}
@@ -511,7 +511,7 @@ def main(argv=None):
             if v.get("validation_profile", "standard") != validation_profile:
                 raise ValueError("VALIDATION_PROFILE_MISMATCH")
             current = validate_dir(path, profile=validation_profile)
-            if not _validation_matches_current(v, current):
+            if not validation_matches_current(v, current):
                 raise ValueError("VALIDATION_STALE_OR_TAMPERED")
             v = current
             if v.get("valid_for_comparison") is not True:
@@ -587,13 +587,13 @@ def _compare_plan_v2(plan, output, valid_blocks=None):
 
 def _compare_lane_plan(plan, output, valid_blocks, lanes, version):
     """Validate that every block holds exactly ``lanes``; empty means undeclared."""
-    reasons = list(_resource_integrity_errors())
+    reasons = list(resource_integrity_errors())
     if not lanes:
         reasons.append("PLAN_LANES_INVALID")
     try:
         schema = strict_json_loads(
             (Path(__file__).parent / f"schemas/comparison-plan.schema.v{version}.json").read_bytes())
-        reasons.extend(f"PLAN_SCHEMA:{error}" for error in _schema_errors(plan, schema))
+        reasons.extend(f"PLAN_SCHEMA:{error}" for error in json_schema_errors(plan, schema))
     except (OSError, ValueError):
         reasons.append("PLAN_SCHEMA_UNAVAILABLE")
     if not isinstance(plan.get("blocks"), list) or not plan["blocks"]:
@@ -670,7 +670,7 @@ def _compare_lane_plan(plan, output, valid_blocks, lanes, version):
                     raise ValueError("manifest must be an object")
                 recorded = strict_json_loads((path / "validation.json").read_bytes())
                 validation = validate_dir(path, profile=validation_profile)
-                if not _validation_matches_current(recorded, validation):
+                if not validation_matches_current(recorded, validation):
                     block_reasons.append(f"VALIDATION_STALE_OR_TAMPERED:{lane}")
                 if validation.get("valid_for_comparison") is not True:
                     block_reasons.append(f"RUN_NOT_VALID_FOR_COMPARISON:{lane}")

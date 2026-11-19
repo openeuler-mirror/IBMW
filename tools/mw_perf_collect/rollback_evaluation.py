@@ -529,7 +529,7 @@ def parse_compile_inventory(value: str | Path, source_root: str | Path | None = 
     return {"record_count": len(inventory), "records": inventory,
             "sources": sorted({item["source"] for item in inventory}),
             "content_sha256": hashlib.sha256(
-                core._canonical_json_bytes(inventory)).hexdigest(),
+                core.canonical_json_bytes(inventory)).hexdigest(),
             "registered_records": subset(registered_inventory),
             "other_records": subset(other_inventory),
             "claim":
@@ -870,7 +870,7 @@ def _dependency_tree(root: Path, destination: Path | None = None, *,
             "file_count": file_count,
             "directory_count": directory_count,
             "byte_count": total_bytes,
-            "tree_sha256": hashlib.sha256(core._canonical_json_bytes(records)).hexdigest()}
+            "tree_sha256": hashlib.sha256(core.canonical_json_bytes(records)).hexdigest()}
 
 
 def _external_source_identity(root: Path) -> dict[str, Any]:
@@ -990,7 +990,7 @@ def _aggregate_dependency_identity(dependencies: Sequence[Mapping[str, Any]], ch
                  "file_count": sum(item["file_count"] for item in records),
                  "directory_count": sum(item["directory_count"] for item in records),
                  "byte_count": sum(item["byte_count"] for item in records),
-                 "aggregate_sha256": hashlib.sha256(core._canonical_json_bytes(records)).hexdigest()}
+                 "aggregate_sha256": hashlib.sha256(core.canonical_json_bytes(records)).hexdigest()}
     _require_aggregate_dependency_limits(aggregate)
     return aggregate
 
@@ -1622,7 +1622,7 @@ def capture_link_closure(build_root: str | Path, anchor_root: str | Path,
                       "responses": responses, "tokens": normalized, "inputs": inputs,
                       "output": output_identity}
         plan_value["closure_sha256"] = hashlib.sha256(
-            core._canonical_json_bytes(plan_value)).hexdigest()
+            core.canonical_json_bytes(plan_value)).hexdigest()
         plans.append(plan_value)
     if cache_raw is not None and cache_open is not None:
         cache_after_raw, cache_after = _read_immutable_file(
@@ -1632,7 +1632,7 @@ def capture_link_closure(build_root: str | Path, anchor_root: str | Path,
                 for key in ("device", "inode", "size", "sha256")):
             raise RuntimeError("fresh CMakeCache.txt changed during link closure capture")
     value = {"schema": "mw_perf.rollback_link_closure.v1", "plans": plans}
-    value["content_sha256"] = hashlib.sha256(core._canonical_json_bytes(value)).hexdigest()
+    value["content_sha256"] = hashlib.sha256(core.canonical_json_bytes(value)).hexdigest()
     _validate_link_closure(value)
     return value
 
@@ -1640,7 +1640,7 @@ def capture_link_closure(build_root: str | Path, anchor_root: str | Path,
 def _validate_link_closure(value: Any) -> dict[str, Any]:
     schema = json.loads((Path(__file__).parent /
                          "schemas/rollback-link-closure.schema.v1.json").read_bytes())
-    if core._schema_errors(value, schema):
+    if core.json_schema_errors(value, schema):
         raise ValueError("rollback link closure schema is invalid")
     if not isinstance(value, dict) or set(value) != {"schema", "plans", "content_sha256"}:
         raise ValueError("rollback link closure is malformed")
@@ -1723,7 +1723,7 @@ def _validate_link_closure(value: Any) -> dict[str, Any]:
         if (output_tokens != [{"kind": "output", "value": "image:" + plan["image"]}]
                 or len(output_flags) != 1):
             raise ValueError("rollback normalized link output binding is invalid")
-        expected_plan_hash = hashlib.sha256(core._canonical_json_bytes(
+        expected_plan_hash = hashlib.sha256(core.canonical_json_bytes(
             {name: plan[name] for name in required - {"closure_sha256"}})).hexdigest()
         if plan["closure_sha256"] != expected_plan_hash:
             raise ValueError("rollback link closure digest is inconsistent")
@@ -1737,7 +1737,7 @@ def _validate_link_closure(value: Any) -> dict[str, Any]:
         if (any(plan["plan"] != authority for plan in ninja_plans[1:])
                 or any(plan["responses"][0] != exporter for plan in ninja_plans[1:])):
             raise ValueError("rollback Ninja authority changed between target exports")
-    expected = hashlib.sha256(core._canonical_json_bytes(
+    expected = hashlib.sha256(core.canonical_json_bytes(
         {"schema": value["schema"], "plans": plans})).hexdigest()
     if value["content_sha256"] != expected:
         raise ValueError("rollback link closure content digest is inconsistent")
@@ -2089,7 +2089,7 @@ def _validate_build_plan(value: Any) -> dict[str, Any]:
         raise ValueError("rollback build plan is malformed")
     schema = json.loads(
         (Path(__file__).parent / "schemas/rollback-build-plan.schema.v1.json").read_bytes())
-    if core._schema_errors(value, schema):
+    if core.json_schema_errors(value, schema):
         raise ValueError("rollback build plan schema is invalid")
     # These two schema-defined fields contain logical archive/build references.
     _path_free({name: item for name, item in value.items() if name != "compile"})
@@ -2217,7 +2217,7 @@ def _portable_dependency_source(value: Any) -> dict[str, Any]:
         raise ValueError("rollback aggregate dependency checkpoints are incomplete")
     expected_aggregates = {checkpoint: _aggregate_dependency_identity(dependencies, checkpoint)
                            for checkpoint in _DEPENDENCY_CHECKPOINTS}
-    if aggregate != expected_aggregates or len({core._canonical_json_bytes(item)
+    if aggregate != expected_aggregates or len({core.canonical_json_bytes(item)
                                                 for item in aggregate.values()}) != 1:
         raise ValueError("rollback aggregate dependency identity changed")
     baseline_aggregate = aggregate["anchor_before_staging"]
@@ -2286,7 +2286,7 @@ def _validate_v2_dependency_summary(value: Any) -> None:
         "file_count": sum(item["file_count"] for item in records),
         "directory_count": sum(item["directory_count"] for item in records),
         "byte_count": sum(item["byte_count"] for item in records),
-        "aggregate_sha256": hashlib.sha256(core._canonical_json_bytes(records)).hexdigest(),
+        "aggregate_sha256": hashlib.sha256(core.canonical_json_bytes(records)).hexdigest(),
     }
     if records != sorted(records, key=lambda item: item["name"]):
         raise ValueError("rollback v2 dependency inventory is not canonically ordered")
@@ -2332,14 +2332,14 @@ def _portable_runtime(value: Any) -> dict[str, Any]:
     if not required <= set(value) or not set(value) <= required | {"pid"}:
         raise ValueError("rollback runtime evidence is incomplete")
     observations = sorted((_portable_observation(item) for item in value["observations"]),
-                          key=lambda item: core._canonical_json_bytes(item))
+                          key=lambda item: core.canonical_json_bytes(item))
     matches = {
         "executable": sorted((_portable_observation(item) for item in value["executable_matches"]),
-                             key=lambda item: core._canonical_json_bytes(item)),
+                             key=lambda item: core.canonical_json_bytes(item)),
         "extension": sorted((_portable_observation(item) for item in value["extension_matches"]),
-                            key=lambda item: core._canonical_json_bytes(item)),
+                            key=lambda item: core.canonical_json_bytes(item)),
         "providers": {family: sorted((_portable_observation(item) for item in value["provider_matches"][family]),
-                                     key=lambda item: core._canonical_json_bytes(item))
+                                     key=lambda item: core.canonical_json_bytes(item))
                       for family in ("dds", "cdr")},
     }
     return {"returncode": value["returncode"], "observations": observations, "matches": matches,
@@ -2361,7 +2361,7 @@ def _runtime_projection(value: Any) -> dict[str, Any]:
     observations = portable["observations"]
     return {"returncode": portable["returncode"],
             "observations_sha256": hashlib.sha256(
-                core._canonical_json_bytes(observations)).hexdigest(),
+                core.canonical_json_bytes(observations)).hexdigest(),
             "observations_count": len(observations),
             "executable_matches": sorted(item["sha256"] for item in matches["executable"]),
             "extension_matches": sorted(item["sha256"] for item in matches["extension"]),
@@ -2408,9 +2408,9 @@ def _validate_packaged_inventory(value: Any) -> dict[str, Any]:
 
     def subset(items: list[dict[str, Any]]) -> dict[str, Any]:
         return {"record_count": len(items), "content_sha256": hashlib.sha256(
-            core._canonical_json_bytes(items)).hexdigest()}
+            core.canonical_json_bytes(items)).hexdigest()}
     if (value.get("content_sha256") != hashlib.sha256(
-            core._canonical_json_bytes(records)).hexdigest()
+            core.canonical_json_bytes(records)).hexdigest()
             or value.get("registered_records") != subset(registered)
             or value.get("other_records") != subset(other)):
         raise ValueError("rollback compile inventory digest is inconsistent")
@@ -2539,7 +2539,7 @@ def _anchor_binding(anchor_run: Path) -> dict[str, Any]:
         contract_version = evidence.get("registration_contract_version")
         contract_raw, _contract_identity = read_anchor(
             "registration/contract.json", "anchor contract")
-        trusted, trusted_raw = core._trusted_p0a_contract(contract_version)
+        trusted, trusted_raw = core.trusted_p0a_contract(contract_version)
     except (OSError, ValueError, TypeError) as exc:
         raise ValueError("anchor v8 evidence is unavailable") from exc
     try:
@@ -2556,8 +2556,8 @@ def _anchor_binding(anchor_run: Path) -> dict[str, Any]:
     fresh_validation = core.validate_dir(anchor, profile="p0a")
     nested = validation.get("p0a_evidence", {})
     nested_codes = nested.get("failure_codes", []) if isinstance(nested, dict) else []
-    if (core._canonical_json_bytes(validation, newline=True) !=
-            core._canonical_json_bytes(fresh_validation, newline=True)
+    if (core.canonical_json_bytes(validation, newline=True) !=
+            core.canonical_json_bytes(fresh_validation, newline=True)
             or contract_version != _ROLLBACK_CONTRACT
             or contract_raw != trusted_raw or manifest.get("run_status") != "completed"
             or manifest.get("candidate_only") is not True
@@ -2582,7 +2582,7 @@ def _anchor_binding(anchor_run: Path) -> dict[str, Any]:
             or resolution.get("run_id") != manifest.get("run_id")
             or not isinstance(declarations, list)
             or resolution.get("declaration_sha256") != hashlib.sha256(
-                core._canonical_json_bytes(declarations)).hexdigest()):
+                core.canonical_json_bytes(declarations)).hexdigest()):
         raise ValueError("anchor production build identity is invalid")
     if not isinstance(trusted_resolution, dict):
         raise ValueError("anchor trusted resolution is malformed")
@@ -2612,7 +2612,7 @@ def _anchor_binding(anchor_run: Path) -> dict[str, Any]:
             or len(selected) != 2 or any(not re.fullmatch(r"[0-9a-f]{64}", str(item["sha256"]))
                                          for item in selected)):
         raise ValueError("anchor production images are invalid")
-    production_hash = hashlib.sha256(core._canonical_json_bytes({
+    production_hash = hashlib.sha256(core.canonical_json_bytes({
         "schema": "mw_perf.p0a.fault_build_identity.v1", "runtime_images": selected})).hexdigest()
     return {"run_id": manifest.get("run_id"),
             "root_manifest_sha256": hashlib.sha256(manifest_raw).hexdigest(),
@@ -2896,7 +2896,7 @@ def build_trace_off_rollback_companion(result: dict, anchor_run: Path, payload_r
                                      name: {"sha256": image_hashes[name], "build_id": images[name].get("build_id"),
                                             "audits": images[name].get("audits")} for name in _IMAGE_NAMES},
                                  "runtime": normalized_runtime})
-    build_hash = hashlib.sha256(core._canonical_json_bytes(build_identity)).hexdigest()
+    build_hash = hashlib.sha256(core.canonical_json_bytes(build_identity)).hexdigest()
     selected_delta_claim = "communication trace ON-to-OFF"
     if candidate_delta is not None:
         selected_delta_claim += " and managed-candidate build ON-to-OFF"
@@ -2927,7 +2927,7 @@ def build_trace_off_rollback_companion(result: dict, anchor_run: Path, payload_r
         "rollback_build_identity_sha256": build_hash}
     report_schema = json.loads(
         (Path(__file__).parent / "schemas/rollback-trace-off-result.schema.v2.json").read_bytes())
-    if core._schema_errors(report, report_schema):
+    if core.json_schema_errors(report, report_schema):
         raise ValueError("rollback report schema validation failed")
     if Path(payload_root).exists():
         raise ValueError("payload_root must not already exist")
@@ -2955,7 +2955,7 @@ def build_trace_off_rollback_companion(result: dict, anchor_run: Path, payload_r
                                 ("symbol_audit.json", _path_free(report["symbol_summary"])),
                                 ("runtime_resolution.json", report["runtime_summary"]),
                                 ("provider_identity.json", normalized_provider)):
-            files[relative] = core._canonical_json_bytes(value, newline=True)
+            files[relative] = core.canonical_json_bytes(value, newline=True)
         for name, relative in _IMAGE_NAMES.items():
             files[relative] = authoritative_image_bytes[name]
             if hashlib.sha256(files[relative]).hexdigest() != image_hashes[name]:
@@ -2966,9 +2966,9 @@ def build_trace_off_rollback_companion(result: dict, anchor_run: Path, payload_r
         manifest = {"schema": _ROLLBACK_MANIFEST_SCHEMA, "expected_files": expected_files}
         manifest_schema = json.loads(
             (Path(__file__).parent / "schemas/rollback-evidence-manifest.schema.v1.json").read_bytes())
-        if core._schema_errors(manifest, manifest_schema):
+        if core.json_schema_errors(manifest, manifest_schema):
             raise ValueError("rollback evidence manifest schema validation failed")
-        files["rollback_evidence_manifest.json"] = core._canonical_json_bytes(manifest, newline=True)
+        files["rollback_evidence_manifest.json"] = core.canonical_json_bytes(manifest, newline=True)
         for relative, data in files.items():
             _write_exclusive(root / relative, data)
         snapshot = capture_payload_snapshot(root)
@@ -3004,7 +3004,7 @@ def _strict_json_object(data: bytes, label: str) -> dict[str, Any]:
             value[key] = item
         return value
     value = json.loads(data.decode("utf-8"), object_pairs_hook=pairs)
-    if not isinstance(value, dict) or data != core._canonical_json_bytes(value, newline=True):
+    if not isinstance(value, dict) or data != core.canonical_json_bytes(value, newline=True):
         raise ValueError(f"{label} is not a canonical object")
     return value
 
@@ -3040,7 +3040,7 @@ def validate_trace_off_rollback_companion(
             raise ValueError("rollback payload member set is not exact")
         manifest = _strict_json_object(payloads["rollback_evidence_manifest.json"], "rollback manifest")
         schema = json.loads((Path(__file__).parent / "schemas/rollback-evidence-manifest.schema.v1.json").read_bytes())
-        if core._schema_errors(manifest, schema):
+        if core.json_schema_errors(manifest, schema):
             raise ValueError("rollback manifest schema is invalid")
         expected_files = manifest.get("expected_files")
         if not isinstance(expected_files, dict) or set(expected_files) != set(_ROLLBACK_PAYLOAD_ROLES):
@@ -3062,7 +3062,7 @@ def validate_trace_off_rollback_companion(
         if schema_name is None:
             raise ValueError("rollback report schema ID is unsupported")
         report_schema = json.loads((Path(__file__).parent / "schemas" / schema_name).read_bytes())
-        if core._schema_errors(report, report_schema):
+        if core.json_schema_errors(report, report_schema):
             raise ValueError("rollback report schema is invalid")
         if report.get("schema") == "mw_perf.rollback_trace_off.v2":
             _validate_v2_dependency_summary(report.get("dependency_source_control"))
@@ -3088,7 +3088,7 @@ def validate_trace_off_rollback_companion(
             "active_toolchain"))
         runtime_schema = json.loads(
             (Path(__file__).parent / "schemas/rollback-runtime-resolution.schema.v1.json").read_bytes())
-        if core._schema_errors(runtime, runtime_schema):
+        if core.json_schema_errors(runtime, runtime_schema):
             raise ValueError("rollback runtime resolution schema is invalid")
         archive_descriptor = generic.get("descriptor")
         if not isinstance(archive_descriptor, dict):
@@ -3097,7 +3097,7 @@ def validate_trace_off_rollback_companion(
         if (not isinstance(identity_product, dict)
                 or report.get("product_delta") != identity_product.get("delta")):
             raise ValueError("rollback product delta binding is inconsistent")
-        build_hash = hashlib.sha256(core._canonical_json_bytes(build_identity)).hexdigest()
+        build_hash = hashlib.sha256(core.canonical_json_bytes(build_identity)).hexdigest()
         plan_compile = build_plan.get("compile", {})
         expected_plan_records = inventory["records"]
         declared_build_hash = build_identity.get("build_identity_sha256")
@@ -3116,7 +3116,7 @@ def validate_trace_off_rollback_companion(
                 or build_identity.get("dependency_source_control") !=
                 report.get("dependency_source_control")):
             raise ValueError("rollback build identity hash is invalid")
-        _trusted_contract, trusted_raw = core._trusted_p0a_contract(_ROLLBACK_CONTRACT)
+        _trusted_contract, trusted_raw = core.trusted_p0a_contract(_ROLLBACK_CONTRACT)
         trusted_hash = hashlib.sha256(trusted_raw).hexdigest()
         trusted_binding = {"id": _ROLLBACK_CONTRACT, "sha256": trusted_hash}
         anchor = report.get("anchor", {})

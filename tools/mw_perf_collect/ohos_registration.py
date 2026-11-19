@@ -78,7 +78,7 @@ def validate_operator_approval(value: Any, *, raw: bytes | None = None,
         raise OhosRegistrationError("operator approval JSON object required")
     schema = strict_json_loads(
         (Path(__file__).parent / "schemas/ohos-p0a-operator-approval.schema.v1.json").read_bytes())
-    errors = core._schema_errors(value, schema)
+    errors = core.json_schema_errors(value, schema)
     if errors:
         raise OhosRegistrationError(f"operator approval schema mismatch: {errors[0]}")
     if raw is not None and raw != canonical_bytes(value):
@@ -107,7 +107,7 @@ def validate_registration(value: Any, *, raw: bytes | None = None,
         raise OhosRegistrationError("registration JSON object required")
     schema_raw = (Path(__file__).parent / "schemas/ohos-p0a-registration.schema.v1.json").read_bytes()
     schema = strict_json_loads(schema_raw)
-    errors = core._schema_errors(value, schema)
+    errors = core.json_schema_errors(value, schema)
     if errors:
         raise OhosRegistrationError(f"registration schema mismatch: {errors[0]}")
     if raw is not None and raw != canonical_bytes(value):

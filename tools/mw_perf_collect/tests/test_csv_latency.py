@@ -18,7 +18,7 @@ from pathlib import Path
 
 import mw_perf_collect.core as core
 from mw_perf_collect.adapters.csv_latency import archive, revalidate, snapshot, validate_csv
-from mw_perf_collect.core import _schema_errors
+from mw_perf_collect.core import json_schema_errors
 
 
 HEADER = "label,count,min_us,avg_us,stddev_us,p50_us,p90_us,p99_us,p999_us,max_us\n"
@@ -63,9 +63,9 @@ def test_config_schema_requires_versioned_csv_and_managed_resources():
                             "workload": "w", "resource_scope": "r", "order": ["A", "B", "C"],
                             "lane": "A", "block": "b", "sequence_index": 0},
              "artifacts": {"latency": _config(Path("/tmp"))}}
-    assert not _schema_errors(value, schema)
+    assert not json_schema_errors(value, schema)
     value["artifacts"]["latency"]["schema"] = "mw_perf.latency.v0"
-    assert _schema_errors(value, schema)
+    assert json_schema_errors(value, schema)
 
 
 def test_config_schema_binds_lane_set_to_metadata_version():
@@ -79,18 +79,18 @@ def test_config_schema_binds_lane_set_to_metadata_version():
                                "profile": "p", "workload": "w", "resource_scope": "r", "order": order,
                                "lane": lane, "block": "b", "sequence_index": 0},
                 "artifacts": {"latency": latency}}
-    assert not _schema_errors(config("v2", "S", ["S", "A", "B"]), schema)
-    assert not _schema_errors(config("v2", "A", ["A", "B", "S"]), schema)
-    assert not _schema_errors(config("v1", "C", ["C", "A", "B"]), schema)
-    assert _schema_errors(config("v1", "S", ["A", "B", "C"]), schema)
-    assert _schema_errors(config("v1", "A", ["A", "B", "S"]), schema)
-    assert _schema_errors(config("v2", "C", ["A", "B", "S"]), schema)
-    assert _schema_errors(config("v2", "S", ["A", "B", "C"]), schema)
-    assert _schema_errors(config("v1", "A", ["A", "B", "C"], artifact_lane="S"), schema)
-    assert _schema_errors(config("v2", "A", ["A", "B", "S"], artifact_lane="C"), schema)
+    assert not json_schema_errors(config("v2", "S", ["S", "A", "B"]), schema)
+    assert not json_schema_errors(config("v2", "A", ["A", "B", "S"]), schema)
+    assert not json_schema_errors(config("v1", "C", ["C", "A", "B"]), schema)
+    assert json_schema_errors(config("v1", "S", ["A", "B", "C"]), schema)
+    assert json_schema_errors(config("v1", "A", ["A", "B", "S"]), schema)
+    assert json_schema_errors(config("v2", "C", ["A", "B", "S"]), schema)
+    assert json_schema_errors(config("v2", "S", ["A", "B", "C"]), schema)
+    assert json_schema_errors(config("v1", "A", ["A", "B", "C"], artifact_lane="S"), schema)
+    assert json_schema_errors(config("v2", "A", ["A", "B", "S"], artifact_lane="C"), schema)
     without_comparison = config("v1", "A", ["A", "B", "C"], artifact_lane="S")
     del without_comparison["comparison"]
-    assert _schema_errors(without_comparison, schema)
+    assert json_schema_errors(without_comparison, schema)
 
 
 def test_archive_rejects_stale_hash_and_identity(tmp_path):

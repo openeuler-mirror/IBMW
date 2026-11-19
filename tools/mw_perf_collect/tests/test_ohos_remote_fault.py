@@ -90,7 +90,7 @@ def _mutate_trace(files, case_id, run_id):
 def _fault_fixture(root, case_id, anchor_registration, anchor_raw):
     fixture = list(_fixture(root))
     archive, result, request = fixture[:3]
-    entries = __import__("mw_perf_collect.ohos_capture", fromlist=["_parse_ustar"])._parse_ustar(archive.read_bytes())
+    entries = __import__("mw_perf_collect.ohos_capture", fromlist=["parse_ustar"]).parse_ustar(archive.read_bytes())
     manifest, files = json.loads(entries[0][1]), dict(entries[1:])
     index = ohos_remote_fault.CASE_IDS.index(case_id) + 1
     run_id, challenge, nonce = f"fault-run-{index}", f"{index}" * 64, f"{index}" * 32
@@ -479,7 +479,7 @@ def test_every_runtime_image_component_rejects_zero_hash(tmp_path, index):
     registration["runtime_images"][index]["sha256"] = "0" * 64
     schema = json.loads((Path(ohos_remote_fault.__file__).parent /
                          "schemas/ohos-p0a-registration.schema.v1.json").read_bytes())
-    assert core._schema_errors(registration, schema)
+    assert core.json_schema_errors(registration, schema)
 
 
 def test_registry_schema_is_closed_and_exactly_five_ordered_cases(matrix_fixture):
@@ -493,7 +493,7 @@ def test_registry_schema_is_closed_and_exactly_five_ordered_cases(matrix_fixture
             lambda item: item["cases"].reverse()):
         changed = copy.deepcopy(value)
         mutation(changed)
-        assert core._schema_errors(changed, schema)
+        assert core.json_schema_errors(changed, schema)
 
 
 def test_every_descriptor_authority_rebind_is_rejected(matrix_fixture, tmp_path):
@@ -527,7 +527,7 @@ def test_every_descriptor_authority_rebind_is_rejected(matrix_fixture, tmp_path)
             expected_trusted_roots_sha256=registry_sha)
         assert result["valid"] is False, field
 
-    snapshot = campaign.PayloadSnapshot(campaign._read_canonical_payload_object(object_path))
+    snapshot = campaign.PayloadSnapshot(campaign.read_canonical_payload_object(object_path))
     metadata_fields = (
         "campaign_id", "role", "companion_id", "run_id", "evidence_contract",
         "root_manifest_sha256", "evidence_manifest_sha256", "build_identity_sha256",
@@ -558,7 +558,7 @@ def test_host_campaign_rejects_remote_contract_family(matrix_fixture, tmp_path):
     descriptor = _package(matrix_fixture, matrix_root, tmp_path / "objects")
     object_path = tmp_path / "objects" / "sha256" / descriptor["object_sha256"][:2] / \
         f"{descriptor['object_sha256']}.tar"
-    result = campaign._specialized_companion(
+    result = campaign.specialized_companion(
         "fault_runtime_matrix", object_path, descriptor)
     assert result["valid"] is False
     assert result["failure_codes"] == ["RUNTIME_FAULT_CONTRACT_FAMILY"]

@@ -157,25 +157,26 @@ def _exact_files(*, stage_records=None, exact_records=None, stage_segments=None,
 
 
 def _validate(files, **kwargs):
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v2")
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v2")
     return validate_directory_files(files, contract["artifact_schemas"],
-                                    core._schema_errors, IDENTITY, run_type="stage_run", measurement_kind="stage_only",
+                                    core.json_schema_errors, IDENTITY, run_type="stage_run",
+                                    measurement_kind="stage_only",
                                     producer_pid=123, producer_start_time_ticks=456,
                                     topology_generation="generation-1", topology_sha256="22" * 32, **kwargs)
 
 
 def _validate_exact(files):
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v2")
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v2")
     return validate_directory_files(files, contract["artifact_schemas"],
-                                    core._schema_errors, IDENTITY, run_type="exact_run",
+                                    core.json_schema_errors, IDENTITY, run_type="exact_run",
                                     measurement_kind="exact_correlated", producer_pid=123,
                                     producer_start_time_ticks=456, topology_generation="generation-1",
                                     topology_sha256="22" * 32)
 
 
 def _derive_identity(files):
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v4")
-    return derive_identity_trace(files, contract["artifact_schemas"], core._schema_errors,
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v4")
+    return derive_identity_trace(files, contract["artifact_schemas"], core.json_schema_errors,
                                  IDENTITY, producer_pid=123, producer_start_time_ticks=456,
                                  topology_generation="generation-1", topology_sha256="22" * 32)
 
@@ -296,15 +297,15 @@ def test_directory_validation_rejects_meta_swap_seal_mismatch_and_exact_claims()
     mismatch["stream.seal.json"] = json.dumps(seal).encode()
     with pytest.raises(ValueError, match="seal/header"):
         _validate(mismatch)
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v2")
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v2")
     with pytest.raises(ValueError, match="required exact"):
-        validate_directory_files(_files(), contract["artifact_schemas"], core._schema_errors,
+        validate_directory_files(_files(), contract["artifact_schemas"], core.json_schema_errors,
                                  IDENTITY, run_type="exact_run", measurement_kind="exact_correlated")
     with pytest.raises(ValueError, match="stage_only"):
-        validate_directory_files(_files(), contract["artifact_schemas"], core._schema_errors,
+        validate_directory_files(_files(), contract["artifact_schemas"], core.json_schema_errors,
                                  IDENTITY, run_type="stage_run", measurement_kind="exact_correlated")
     with pytest.raises(ValueError, match="stage_only"):
-        validate_directory_files(_files(), contract["artifact_schemas"], core._schema_errors,
+        validate_directory_files(_files(), contract["artifact_schemas"], core.json_schema_errors,
                                  IDENTITY, run_type="stage_run", measurement_kind="arbitrary")
     ordinal = _files()
     changed = bytearray(ordinal["stream.000000.ibct"])
@@ -466,8 +467,8 @@ def test_hook_callgraph_v2_derivation_is_deterministic_and_semantic_only():
     assert first["bytes"] == second["bytes"]
     assert first["bytes"].endswith(b"\n")
     value = first["value"]
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v5")
-    assert not core._schema_errors(
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v5")
+    assert not core.json_schema_errors(
         value, contract["artifact_schemas"]["mw_perf.p0a.hook_callgraph.v2"])
     assert value["claim"] == {
         "kind": "semantic_boundary_chain", "threat_model": "cooperative_sut",
@@ -518,8 +519,8 @@ def test_normalized_v2_single_delivery_is_deterministic_closed_and_allows_overla
     assert comm["records"][0]["end_ns"] > comm["records"][1]["start_ns"]
     assert latency["records"][0]["latency_ns"] == 40
     assert latency["records"][0]["measurement"] == "publish_start_to_callback_start"
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v6")
-    assert all(not core._schema_errors(item, contract["artifact_schemas"][item["schema"]])
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v6")
+    assert all(not core.json_schema_errors(item, contract["artifact_schemas"][item["schema"]])
                for item in comm["records"] + latency["records"])
     assert set(latency["records"][0]) == set(
         contract["artifact_schemas"]["mw_perf.latency_sample.v2"]["properties"])
@@ -609,9 +610,9 @@ def test_communication_latency_v2_is_deterministic_closed_and_matches_hook(fanou
         registration_contract_sha256="ee" * 32)
     assert first == second and first["bytes"].endswith(b"\n")
     value = first["value"]
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v7")
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v7")
     schema = contract["artifact_schemas"]["mw_perf.communication_latency.v2"]
-    assert not core._schema_errors(value, schema)
+    assert not core.json_schema_errors(value, schema)
     assert set(value) == set(schema["properties"])
     assert "stats" not in json.dumps(value)
     assert value["sample_set"]["sha256"] == hook["delivery_set_sha256"]
@@ -677,9 +678,9 @@ def test_communication_delivery_v2_derives_1000_and_is_schema_closed():
         identity, resolution, resolution_bytes, hook, hook["bytes"], normalized,
         latency, registration_contract_sha256="ee" * 32,
         expectations=DELIVERY_EXPECTATIONS)
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v8")
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v8")
     schema = contract["artifact_schemas"]["mw_perf.communication_delivery.v2"]
-    assert not core._schema_errors(derived["value"], schema)
+    assert not core.json_schema_errors(derived["value"], schema)
     assert set(derived["value"]) == set(schema["properties"])
     assert derived["observed_publish_count"] == 1000
     assert derived["value"]["observed"]["delivery_set"]["sha256"] == \
@@ -725,9 +726,9 @@ def test_trace_quality_v1_is_canonical_closed_and_candidate_only():
     derived = derive_trace_quality(identity, delivery,
                                    registration_contract_version="mw_perf.p0a_contract.v8",
                                    registration_contract_sha256="ee" * 32)
-    contract, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v8")
+    contract, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v8")
     schema = contract["artifact_schemas"]["mw_perf.trace_quality.v1"]
-    assert not core._schema_errors(derived["value"], schema)
+    assert not core.json_schema_errors(derived["value"], schema)
     assert derived["bytes"] == dds_trace._canonical_bytes(derived["value"], newline=True)
     assert derived["value"]["loss_accounting"] == {
         "sampling_exclusion_count": 0, "trace_loss_count": 0,
@@ -922,8 +923,8 @@ def test_finalization_confirmation_rejects_changes_between_scans(tmp_path):
 
 
 def test_trusted_contract_loader_supports_v1_and_pattern_v2():
-    v1, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v1")
-    v2, _ = core._trusted_p0a_contract("mw_perf.p0a_contract.v2")
+    v1, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v1")
+    v2, _ = core.trusted_p0a_contract("mw_perf.p0a_contract.v2")
     assert v1["registration_contract_version"].endswith("v1")
     directory = next(item for item in v2["artifacts"]
                      if item["relative_path"] == "raw/comm_trace/")

@@ -241,10 +241,10 @@ class CliTest(unittest.TestCase):
         for field in ("contract", "profile", "workload", "resource_scope"):
             invalid = copy.deepcopy(plan)
             invalid[field] = {}
-            self.assertTrue(core._schema_errors(invalid, schema), field)
+            self.assertTrue(core.json_schema_errors(invalid, schema), field)
         invalid = copy.deepcopy(plan)
         invalid["order"].append("A")
-        self.assertIn("$.order:maxItems", core._schema_errors(invalid, schema))
+        self.assertIn("$.order:maxItems", core.json_schema_errors(invalid, schema))
 
     def test_compare_malformed_or_non_object_plan_returns_tool_error(self):
         with tempfile.TemporaryDirectory() as td:
@@ -696,7 +696,7 @@ class CliTest(unittest.TestCase):
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             installed = prefix / "libexec/ibmw/mw_perf_collect"
             self.assertTrue((installed / "ohos_capture.py").is_file())
-            for relative in core._RESOURCE_SHA256:
+            for relative in core.RESOURCE_SHA256:
                 self.assertTrue((installed / relative).is_file(), relative)
             run_path = self._real_formal_run(root, "A")
             executable = prefix / "bin/mw-perf-collect"
@@ -994,7 +994,7 @@ class CliTest(unittest.TestCase):
                   "schemas/comparison-plan.schema.v1.json":
                       "b3c3fe804c3c7ef9897837abc4f756d9c79301eaf293ef00598799ffa7ffeb69"}
         for relative, digest in frozen.items():
-            self.assertEqual(core._RESOURCE_SHA256[relative], digest)
+            self.assertEqual(core.RESOURCE_SHA256[relative], digest)
         with tempfile.TemporaryDirectory() as td:
             run = self._real_formal_run(Path(td), "A")
             audit = core.validate_dir(run)["schema_audit"]["schemas"]["result"]
@@ -1041,16 +1041,16 @@ class CliTest(unittest.TestCase):
                 "workload": "workload", "resource_scope": "scope", "order": ["S", "A", "B"],
                 "blocks": [{"block_id": "b1", "runs": [{"lane": lane, "path": "/run/" + lane}
                                                        for lane in "SAB"]}]}
-        self.assertEqual(core._schema_errors(plan, schema), [])
+        self.assertEqual(core.json_schema_errors(plan, schema), [])
         for field, value in (("lanes", ["A", "B", "C", "S"]), ("lanes", ["S", "A", "B"]),
                              ("order", ["A", "B", "C"]), ("order", ["A", "B", "B"]),
                              ("schema_version", 1), ("schema", "mw_perf.comparison-plan.v1")):
-            self.assertTrue(core._schema_errors({**plan, field: value}, schema), (field, value))
+            self.assertTrue(core.json_schema_errors({**plan, field: value}, schema), (field, value))
         invalid = {name: value for name, value in plan.items() if name != "lanes"}
-        self.assertIn("$.lanes:required", core._schema_errors(invalid, schema))
+        self.assertIn("$.lanes:required", core.json_schema_errors(invalid, schema))
         v1 = json.loads((root / "comparison-plan.schema.v1.json").read_text())
-        self.assertTrue(core._schema_errors({**plan, "schema": "mw_perf.comparison-plan.v1",
-                                             "schema_version": 1}, v1))
+        self.assertTrue(core.json_schema_errors({**plan, "schema": "mw_perf.comparison-plan.v1",
+                                                 "schema_version": 1}, v1))
 
     def test_result_schema_versions_split_lane_sets(self):
         root = Path(core.__file__).parent / "schemas"
@@ -1066,14 +1066,14 @@ class CliTest(unittest.TestCase):
         def comparison(value):
             return {name: value[name] for name in fields}
         probe = {"properties": {name: v2["properties"][name] for name in fields}}
-        self.assertEqual(core._schema_errors(comparison(s_manifest), probe), [])
-        self.assertTrue(core._schema_errors(comparison(c_manifest), probe))
+        self.assertEqual(core.json_schema_errors(comparison(s_manifest), probe), [])
+        self.assertTrue(core.json_schema_errors(comparison(c_manifest), probe))
         probe = {"properties": {name: v1["properties"][name] for name in fields}}
-        self.assertEqual(core._schema_errors(comparison(c_manifest), probe), [])
-        self.assertTrue(core._schema_errors(comparison(s_manifest), probe))
+        self.assertEqual(core.json_schema_errors(comparison(c_manifest), probe), [])
+        self.assertTrue(core.json_schema_errors(comparison(s_manifest), probe))
 
     def test_resource_registry_matches_installed_json_resources(self):
         root = Path(core.__file__).parent
         actual = {str(path.relative_to(root)) for directory in ("schemas", "contracts")
                   for path in (root / directory).glob("*.json")}
-        self.assertEqual(actual, set(core._RESOURCE_SHA256))
+        self.assertEqual(actual, set(core.RESOURCE_SHA256))
