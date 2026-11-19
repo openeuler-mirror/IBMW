@@ -14,6 +14,7 @@
  */
 
 #include "topology_common.h"
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
@@ -161,7 +162,8 @@ int main(int argc, char** argv)
                 if (ibmw::topology::Decode(*in, &s, &t, &r)) {
                     auto out = *in;
                     r = ibmw::common::util::MonotonicNs();
-                    std::memcpy(out.data.data() + ibmw::topology::RELAY_OFFSET, &r, ibmw::topology::FIELD_BYTES);
+                    std::copy_n(reinterpret_cast<const uint8_t*>(&r), ibmw::topology::FIELD_BYTES,
+                                out.data.data() + ibmw::topology::RELAY_OFFSET);
                     pub->publish(out);
                 }
             });

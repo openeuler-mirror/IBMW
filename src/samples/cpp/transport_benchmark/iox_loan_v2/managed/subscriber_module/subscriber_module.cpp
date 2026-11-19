@@ -15,6 +15,7 @@
 
 #include "subscriber_module/subscriber_module.h"
 
+#include <algorithm>
 #include <cstring>
 #include <string>
 
@@ -70,10 +71,10 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
         }
 
         BenchPlainHeader header;
-        // Copy out via memcpy to avoid strict-aliasing / unaligned-read UB
+        // Copy the bytes out to avoid strict-aliasing / unaligned-read UB
         // even though BenchPlainHeader is trivially copyable and the
         // iceoryx chunk is 8-byte aligned in practice.
-        std::memcpy(&header, payload, sizeof(BenchPlainHeader));
+        std::copy_n(static_cast<const char*>(payload), sizeof(BenchPlainHeader), reinterpret_cast<char*>(&header));
 
         uint64_t latencyNs = (recvNs >= header.send_ns) ? (recvNs - header.send_ns) : 0;
         uint32_t seq = static_cast<uint32_t>(header.sequence_num);

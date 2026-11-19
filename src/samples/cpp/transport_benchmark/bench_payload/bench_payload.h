@@ -38,6 +38,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -75,8 +76,8 @@ inline bool FillBenchPod(void* buf, size_t size, uint32_t seq) noexcept
     hdr->seq = seq;
     hdr->size = static_cast<uint32_t>(size);
     if (size > sizeof(BenchPodHeader)) {
-        std::memset(static_cast<std::byte*>(buf) + sizeof(BenchPodHeader), kBenchFillerMagic,
-                    size - sizeof(BenchPodHeader));
+        std::fill_n(static_cast<std::byte*>(buf) + sizeof(BenchPodHeader), size - sizeof(BenchPodHeader),
+                    static_cast<std::byte>(kBenchFillerMagic));
     }
     return true;
 }
@@ -142,7 +143,7 @@ inline void FillCompressedImageBench(CompressedImageT& msg, std::string_view lab
     auto& data = msg.data();
     data.resize(dataBytes);
     if (dataBytes > 0) {
-        std::memset(data.data(), kBenchFillerMagic, dataBytes);
+        std::fill(data.begin(), data.end(), kBenchFillerMagic);
     }
 }
 

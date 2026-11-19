@@ -15,6 +15,7 @@
 
 #include "type_support/type_support_pkg_main.h"
 
+#include <algorithm>
 #include <cstring>
 #include <string_view>
 
@@ -77,7 +78,7 @@ const ibmw_type_support_base_t* HeaderTranscodingTypeSupport()
                     if (buffer.data == nullptr || buffer.len < text.size() || buffers->len == 0) {
                         return false;
                     }
-                    std::memcpy(buffer.data, text.data(), text.size());
+                    std::copy_n(text.data(), text.size(), static_cast<char*>(buffer.data));
                     buffers->data[buffers->len - 1].len = text.size();
                     return true;
                 } catch (...) {

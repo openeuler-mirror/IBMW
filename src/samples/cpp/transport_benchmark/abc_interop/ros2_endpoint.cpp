@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <cstdint>
@@ -137,8 +138,8 @@ void Usage(const char* p)
 void Put(std::vector<uint8_t>* data, uint64_t sendNs, uint64_t seq)
 {
     data->assign(kPayloadBytes, kFillerMagic);
-    std::memcpy(data->data(), &sendNs, sizeof(sendNs));
-    std::memcpy(data->data() + sizeof(sendNs), &seq, sizeof(seq));
+    std::copy_n(reinterpret_cast<const uint8_t*>(&sendNs), sizeof(sendNs), data->data());
+    std::copy_n(reinterpret_cast<const uint8_t*>(&seq), sizeof(seq), data->data() + sizeof(sendNs));
 }
 
 int Run(const Options& o, int argc, char** argv)
@@ -202,8 +203,8 @@ int Run(const Options& o, int argc, char** argv)
                 }
                 uint64_t sendNs = 0;
                 uint64_t seq = 0;
-                std::memcpy(&sendNs, msg->data.data(), sizeof(sendNs));
-                std::memcpy(&seq, msg->data.data() + sizeof(sendNs), sizeof(seq));
+                std::copy_n(msg->data.data(), sizeof(sendNs), reinterpret_cast<uint8_t*>(&sendNs));
+                std::copy_n(msg->data.data() + sizeof(sendNs), sizeof(seq), reinterpret_cast<uint8_t*>(&seq));
                 const auto now = ibmw::common::util::MonotonicNs();
                 if (seq < o.warmup || seq >= static_cast<uint64_t>(o.warmup) + o.count) {
                     return;

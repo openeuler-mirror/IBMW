@@ -35,10 +35,10 @@ inline constexpr size_t HEADER_BYTES = MAGIC_OFFSET + FIELD_BYTES;
 inline void Make(std_msgs::msg::UInt8MultiArray& m, uint64_t seq, uint64_t send, uint64_t relay = 0)
 {
     m.data.assign(kBytes, kFill);
-    std::memcpy(m.data.data(), &seq, FIELD_BYTES);
-    std::memcpy(m.data.data() + SEND_OFFSET, &send, FIELD_BYTES);
-    std::memcpy(m.data.data() + RELAY_OFFSET, &relay, FIELD_BYTES);
-    std::memcpy(m.data.data() + MAGIC_OFFSET, &kMagic, FIELD_BYTES);
+    std::copy_n(reinterpret_cast<const uint8_t*>(&seq), FIELD_BYTES, m.data.data());
+    std::copy_n(reinterpret_cast<const uint8_t*>(&send), FIELD_BYTES, m.data.data() + SEND_OFFSET);
+    std::copy_n(reinterpret_cast<const uint8_t*>(&relay), FIELD_BYTES, m.data.data() + RELAY_OFFSET);
+    std::copy_n(reinterpret_cast<const uint8_t*>(&kMagic), FIELD_BYTES, m.data.data() + MAGIC_OFFSET);
 }
 inline bool Decode(const std_msgs::msg::UInt8MultiArray& m, uint64_t* seq, uint64_t* send, uint64_t* relay)
 {
@@ -51,10 +51,10 @@ inline bool Decode(const std_msgs::msg::UInt8MultiArray& m, uint64_t* seq, uint6
         }
     }
     uint64_t magic = 0;
-    std::memcpy(seq, m.data.data(), FIELD_BYTES);
-    std::memcpy(send, m.data.data() + SEND_OFFSET, FIELD_BYTES);
-    std::memcpy(relay, m.data.data() + RELAY_OFFSET, FIELD_BYTES);
-    std::memcpy(&magic, m.data.data() + MAGIC_OFFSET, FIELD_BYTES);
+    std::copy_n(m.data.data(), FIELD_BYTES, reinterpret_cast<uint8_t*>(seq));
+    std::copy_n(m.data.data() + SEND_OFFSET, FIELD_BYTES, reinterpret_cast<uint8_t*>(send));
+    std::copy_n(m.data.data() + RELAY_OFFSET, FIELD_BYTES, reinterpret_cast<uint8_t*>(relay));
+    std::copy_n(m.data.data() + MAGIC_OFFSET, FIELD_BYTES, reinterpret_cast<uint8_t*>(&magic));
     return magic == kMagic;
 }
 struct Options {

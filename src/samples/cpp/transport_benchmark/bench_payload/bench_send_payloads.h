@@ -124,7 +124,7 @@ inline void FillBenchSendPayload(SendT& msg, uint32_t seq) noexcept
     msg.header.sequence_num = seq;
     msg.header.payload_bytes = SendT::kPayloadBytes;
     if (seq != 0) {
-        std::memset(msg.filler.data(), kBenchSendFillerMagic, msg.filler.size());
+        msg.filler.fill(kBenchSendFillerMagic);
     }
 }
 

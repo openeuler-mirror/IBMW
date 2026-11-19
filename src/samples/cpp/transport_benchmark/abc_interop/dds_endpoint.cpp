@@ -180,8 +180,8 @@ public:
                 std_msgs::msg::UInt8MultiArray msg;
                 msg.data.assign(kPayloadBytes, kFillerMagic);
                 const uint64_t sendNs = ibmw::common::util::MonotonicNs();
-                std::memcpy(msg.data.data(), &sendNs, sizeof(sendNs));
-                std::memcpy(msg.data.data() + sizeof(sendNs), &seq, sizeof(seq));
+                std::copy_n(reinterpret_cast<const uint8_t*>(&sendNs), sizeof(sendNs), msg.data.data());
+                std::copy_n(reinterpret_cast<const uint8_t*>(&seq), sizeof(seq), msg.data.data() + sizeof(sendNs));
                 ibmw::ros2::transport::Send(sender_, kType, msg);
                 next += period;
                 std::this_thread::sleep_until(next);
@@ -300,8 +300,8 @@ public:
                 }
                 uint64_t sendNs = 0;
                 uint64_t seq = 0;
-                std::memcpy(&sendNs, msg->data.data(), sizeof(sendNs));
-                std::memcpy(&seq, msg->data.data() + sizeof(sendNs), sizeof(seq));
+                std::copy_n(msg->data.data(), sizeof(sendNs), reinterpret_cast<uint8_t*>(&sendNs));
+                std::copy_n(msg->data.data() + sizeof(sendNs), sizeof(seq), reinterpret_cast<uint8_t*>(&seq));
                 if (seq < g_options.warmup || seq >= static_cast<uint64_t>(g_options.warmup) + g_options.count) {
                     return;
                 }

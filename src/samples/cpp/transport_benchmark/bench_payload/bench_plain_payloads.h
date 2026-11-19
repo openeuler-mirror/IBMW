@@ -158,7 +158,7 @@ inline void FillBenchPlainPayload(PlainT& msg, uint32_t seq) noexcept
     // into the loaned chunk). Skip it only for the very first publish to
     // keep cold-cache effects out of warmup.
     if (seq != 0) {
-        std::memset(msg.filler.data(), kBenchPlainFillerMagic, msg.filler.size());
+        msg.filler.fill(kBenchPlainFillerMagic);
     }
 }
 

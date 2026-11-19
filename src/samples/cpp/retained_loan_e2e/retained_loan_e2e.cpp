@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <csignal>
@@ -122,7 +123,7 @@ const ibmw_type_support_base_t* DirectTypeSupport()
                 if (buffer.data == nullptr || buffer.len < payload.bytes.size()) {
                     return false;
                 }
-                std::memcpy(buffer.data, payload.bytes.data(), payload.bytes.size());
+                std::copy_n(payload.bytes.data(), payload.bytes.size(), static_cast<uint8_t*>(buffer.data));
                 buffers->data[buffers->len - 1].len = payload.bytes.size();
                 return true;
             },

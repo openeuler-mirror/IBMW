@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include <algorithm>
 #include <atomic>
 #include <charconv>
 #include <cstddef>
@@ -265,7 +266,7 @@ public:
         if (frame.msg_ptr == nullptr) {
             return;
         }
-        std::memcpy(slots_[next_slot_].data(), frame.msg_ptr, payload_bytes_);
+        std::copy_n(static_cast<const std::byte*>(frame.msg_ptr), payload_bytes_, slots_[next_slot_].data());
         checksum_ ^= static_cast<unsigned char>(slots_[next_slot_].front());
         next_slot_ = (next_slot_ + 1) % slots_.size();
         if (captured_ >= slots_.size()) {

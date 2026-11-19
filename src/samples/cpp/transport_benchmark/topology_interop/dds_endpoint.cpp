@@ -18,6 +18,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
@@ -168,7 +169,8 @@ public:
                 if (ibmw::topology::Decode(*m, &q, &t, &rn)) {
                     auto x = *m;
                     rn = ibmw::common::util::MonotonicNs();
-                    std::memcpy(x.data.data() + 16, &rn, 8);
+                    std::copy_n(reinterpret_cast<const uint8_t*>(&rn), ibmw::topology::FIELD_BYTES,
+                                x.data.data() + ibmw::topology::RELAY_OFFSET);
                     ibmw::ros2::transport::Send(s_, type, x);
                 }
             });
