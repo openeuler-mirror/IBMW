@@ -86,95 +86,18 @@ public:
 
         // Bind synchronously (no async operation exists yet) so a failure is
         // reported to the caller instead of being lost in a detached coroutine.
-        boost::system::error_code ec;
-        acceptor_.open(options_.ep.protocol(), ec);
-        if (!ec) {
-            acceptor_.set_option(boost::asio::ip::tcp::acceptor::reuse_address(true), ec);
-        }
-        if (!ec) {
-            acceptor_.bind(options_.ep, ec);
-        }
-        if (!ec) {
-            acceptor_.listen(boost::asio::ip::tcp::acceptor::max_listen_connections, ec);
-        }
-        if (ec) {
-            boost::system::error_code ignored;
-            acceptor_.close(ignored);
-            MW_THROW("Grpc svr failed to listen on {}: {}.", ibmw::common::util::SSToString(options_.ep), ec.message());
-        }
+        Listen();
 
         MW_REQUIRE(std::atomic_exchange(&state_, State::kStart) == State::kInit,
                    "Method can only be called when state is 'Init'.");
 
         auto self = this->shared_from_this();
         boost::asio::co_spawn(
-            mgr_strand_,
-            [this, self]() -> Awaitable<void> {
-                while (state_.load() == State::kStart) {
-                    bool acceptFailed = false;
-                    try {
-                        if (connection_ptr_list_.size() >= options_.max_connection_num) {
-                            acceptor_timer_.expires_after(options_.mgr_timer_dt);
-                            co_await acceptor_timer_.async_wait(boost::asio::use_awaitable);
-                            continue;
-                        }
-
-                        auto connectionPtr = std::make_shared<Connection>(io_ptr_, logger_ptr_, dispatcher_ptr_);
-                        connectionPtr->Initialize(connection_options_ptr_);
-
-                        co_await acceptor_.async_accept(connectionPtr->Socket(), boost::asio::use_awaitable);
-                        MW_TRACE("Http svr accept a new connection, remote addr is {}",
-                                 ibmw::common::util::SSToString(connectionPtr->Socket().remote_endpoint()));
-                        connectionPtr->Start();
-
-                        connection_ptr_list_.emplace_back(connectionPtr);
-                    } catch (const std::exception& e) {
-                        MW_WARN("Http svr accept connection get exception and exit, exception info: {}", e.what());
-                        acceptFailed = true;
-                    }
-
-                    // Back off after a failed accept (e.g. EMFILE) instead of spinning
-                    // on the same error.
-                    if (acceptFailed && state_.load() == State::kStart) {
-                        try {
-                            acceptor_timer_.expires_after(kAcceptRetryDelay);
-                            co_await acceptor_timer_.async_wait(boost::asio::use_awaitable);
-                        } catch (const std::exception&) {
-                            // The wait was cancelled on stop; the loop checks the state again.
-                        }
-                    }
-                }
-
-                Shutdown();
-
-                co_return;
-            },
+            mgr_strand_, [this, self]() mutable -> Awaitable<void> { return AcceptConnections(std::move(self)); },
             boost::asio::detached);
 
         boost::asio::co_spawn(
-            mgr_strand_,
-            [this, self]() -> Awaitable<void> {
-                while (state_.load() == State::kStart) {
-                    try {
-                        mgr_timer_.expires_after(options_.mgr_timer_dt);
-                        co_await mgr_timer_.async_wait(boost::asio::use_awaitable);
-
-                        for (auto itr = connection_ptr_list_.begin(); itr != connection_ptr_list_.end();) {
-                            if ((*itr)->IsRunning()) {
-                                ++itr;
-                            } else {
-                                connection_ptr_list_.erase(itr++);
-                            }
-                        }
-                    } catch (const std::exception& e) {
-                        MW_WARN("Http svr timer get exception and exit, exception info: {}", e.what());
-                    }
-                }
-
-                Shutdown();
-
-                co_return;
-            },
+            mgr_strand_, [this, self]() mutable -> Awaitable<void> { return ReapConnections(std::move(self)); },
             boost::asio::detached);
     }
 
@@ -215,6 +138,101 @@ public:
 
 private:
     static constexpr std::chrono::milliseconds kAcceptRetryDelay{100};
+
+    // Opens, binds and listens on the endpoint; throws on failure.
+    void Listen()
+    {
+        boost::system::error_code ec;
+        acceptor_.open(options_.ep.protocol(), ec);
+        if (!ec) {
+            acceptor_.set_option(boost::asio::ip::tcp::acceptor::reuse_address(true), ec);
+        }
+        if (!ec) {
+            acceptor_.bind(options_.ep, ec);
+        }
+        if (!ec) {
+            acceptor_.listen(boost::asio::ip::tcp::acceptor::max_listen_connections, ec);
+        }
+        if (ec) {
+            boost::system::error_code ignored;
+            acceptor_.close(ignored);
+            MW_THROW("Grpc svr failed to listen on {}: {}.", ibmw::common::util::SSToString(options_.ep), ec.message());
+        }
+    }
+
+    // Accepts and starts connections up to max_connection_num while running.
+    Awaitable<void> AcceptConnections(std::shared_ptr<AsioHttp2Server> self)
+    {
+        while (state_.load() == State::kStart) {
+            bool acceptFailed = false;
+            try {
+                if (connection_ptr_list_.size() >= options_.max_connection_num) {
+                    acceptor_timer_.expires_after(options_.mgr_timer_dt);
+                    co_await acceptor_timer_.async_wait(boost::asio::use_awaitable);
+                    continue;
+                }
+
+                auto connectionPtr = std::make_shared<Connection>(io_ptr_, logger_ptr_, dispatcher_ptr_);
+                connectionPtr->Initialize(connection_options_ptr_);
+
+                co_await acceptor_.async_accept(connectionPtr->Socket(), boost::asio::use_awaitable);
+                MW_TRACE("Http svr accept a new connection, remote addr is {}",
+                         ibmw::common::util::SSToString(connectionPtr->Socket().remote_endpoint()));
+                connectionPtr->Start();
+
+                connection_ptr_list_.emplace_back(connectionPtr);
+            } catch (const std::exception& e) {
+                MW_WARN("Http svr accept connection get exception and exit, exception info: {}", e.what());
+                acceptFailed = true;
+            }
+
+            // Back off after a failed accept (e.g. EMFILE) instead of spinning
+            // on the same error.
+            if (acceptFailed && state_.load() == State::kStart) {
+                try {
+                    acceptor_timer_.expires_after(kAcceptRetryDelay);
+                    acceptor_timer_.expires_after(kAcceptRetryDelay);
+                    co_await acceptor_timer_.async_wait(boost::asio::use_awaitable);
+                } catch (const std::exception&) {
+                    // The wait was cancelled on stop; the loop checks the state again.
+                }
+            }
+        }
+
+        Shutdown();
+
+        co_return;
+    }
+
+    void DropStoppedConnections()
+    {
+        for (auto itr = connection_ptr_list_.begin(); itr != connection_ptr_list_.end();) {
+            if ((*itr)->IsRunning()) {
+                ++itr;
+            } else {
+                connection_ptr_list_.erase(itr++);
+            }
+        }
+    }
+
+    // Drops connections that stopped running, every mgr_timer_dt.
+    Awaitable<void> ReapConnections(std::shared_ptr<AsioHttp2Server> self)
+    {
+        while (state_.load() == State::kStart) {
+            try {
+                mgr_timer_.expires_after(options_.mgr_timer_dt);
+                co_await mgr_timer_.async_wait(boost::asio::use_awaitable);
+
+                DropStoppedConnections();
+            } catch (const std::exception& e) {
+                MW_WARN("Http svr timer get exception and exit, exception info: {}", e.what());
+            }
+        }
+
+        Shutdown();
+
+        co_return;
+    }
 
 private:
     enum class State : uint32_t {

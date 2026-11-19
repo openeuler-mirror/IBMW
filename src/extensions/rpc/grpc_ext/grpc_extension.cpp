@@ -143,34 +143,7 @@ bool GrpcExtension::OnInit(runtime::core::Engine* corePtr)
                             [this] { http2_cli_pool_ptr_->Shutdown(); });
 
     if (!options_.listen_ip.empty() && options_.listen_port != 0) {
-        // Checked here so that a bad address fails initialization, not start.
-        bool loopback = false;
-        try {
-            loopback = IsLoopbackListenAddress(options_.listen_ip);
-        } catch (const std::invalid_argument& e) {
-            MW_THROW("{}", e.what());
-        }
-        MW_CHECK_WARN(loopback,
-                      "Grpc server listens on {}:{} in plaintext without authentication: every host that can reach it "
-                      "can call all services. Listen on 127.0.0.1 or put it behind a TLS proxy.",
-                      options_.listen_ip, options_.listen_port);
-
-        http2_svr_ptr_ = std::make_shared<server::AsioHttp2Server>(asio_executor_ptr_->IO());
-        core_ptr_->RegisterHook(runtime::core::BeforePhase(runtime::core::Phase::kStart), [this] {
-            http2_svr_ptr_->SetLogger(WrapIbmwLoggerRef(g_logger.Get()));
-            http2_svr_ptr_->Initialize(server::ServerOptions{
-                .ep = {boost::asio::ip::make_address_v4(options_.listen_ip), options_.listen_port},
-                .max_connection_num = options_.max_connection_num,
-                .http2_settings = {
-                    .max_concurrent_streams = options_.max_concurrent_streams,
-                    .initial_window_size = (1U << 31) - 1,
-                    .max_request_body_size = options_.max_request_body_size,
-                }});
-            http2_svr_ptr_->Start();
-        });
-
-        core_ptr_->RegisterHook(runtime::core::AfterPhase(runtime::core::Phase::kStopping),
-                                [this] { http2_svr_ptr_->Shutdown(); });
+        SetUpServer();
     }
 
     asio_executor_ptr_->Start();
@@ -184,6 +157,39 @@ bool GrpcExtension::OnInit(runtime::core::Engine* corePtr)
     core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extensionOptionsNode);
 
     return true;
+}
+
+// Creates the server and registers its start and stop hooks.
+void GrpcExtension::SetUpServer()
+{
+    // Checked here so that a bad address fails initialization, not start.
+    bool loopback = false;
+    try {
+        loopback = IsLoopbackListenAddress(options_.listen_ip);
+    } catch (const std::invalid_argument& e) {
+        MW_THROW("{}", e.what());
+    }
+    MW_CHECK_WARN(loopback,
+                  "Grpc server listens on {}:{} in plaintext without authentication: every host that can reach it "
+                  "can call all services. Listen on 127.0.0.1 or put it behind a TLS proxy.",
+                  options_.listen_ip, options_.listen_port);
+
+    http2_svr_ptr_ = std::make_shared<server::AsioHttp2Server>(asio_executor_ptr_->IO());
+    core_ptr_->RegisterHook(runtime::core::BeforePhase(runtime::core::Phase::kStart), [this] {
+        http2_svr_ptr_->SetLogger(WrapIbmwLoggerRef(g_logger.Get()));
+        http2_svr_ptr_->Initialize(
+            server::ServerOptions{.ep = {boost::asio::ip::make_address_v4(options_.listen_ip), options_.listen_port},
+                                  .max_connection_num = options_.max_connection_num,
+                                  .http2_settings = {
+                                      .max_concurrent_streams = options_.max_concurrent_streams,
+                                      .initial_window_size = (1U << 31) - 1,
+                                      .max_request_body_size = options_.max_request_body_size,
+                                  }});
+        http2_svr_ptr_->Start();
+    });
+
+    core_ptr_->RegisterHook(runtime::core::AfterPhase(runtime::core::Phase::kStopping),
+                            [this] { http2_svr_ptr_->Shutdown(); });
 }
 
 void GrpcExtension::OnShutdown()

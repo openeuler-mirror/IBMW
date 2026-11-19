@@ -93,116 +93,11 @@ public:
         auto self = this->shared_from_this();
 
         asio::co_spawn(
-            socket_strand_,
-            [this, self]() -> Awaitable<void> {
-                try {
-                    while (state_.load() == ConnectionState::kStart && !close_connect_flag_) {
-                        co_await ReceiveFromRemote();
-
-                        auto fullRequestList = nghttp2_session_.GetFullRequestList();
-                        if (fullRequestList.empty()) {
-                            co_await SendToRemote(); // Send some http2 data to client
-                            continue;
-                        }
-
-                        tick_has_data_ = true;
-
-                        for (auto&& reqPtrRef : fullRequestList) {
-                            auto reqPtr = std::move(reqPtrRef);
-                            auto url = reqPtr->GetUrl();
-                            const auto& handle = dispatcher_ptr_->GetHttpHandle(url.path);
-
-                            auto rspPtr = std::make_shared<Response>();
-                            rspPtr->SetStreamId(reqPtr->GetStreamId());
-                            rspPtr->AddHeader("content-type", "application/grpc");
-
-                            if (!handle) {
-                                MW_WARN("Unregistered URL: {}", url.path);
-                                rspPtr->SetHttpStatus(http2::HttpStatus::kNotFound);
-                                rspPtr->Write("Not Found");
-                                nghttp2_session_.SubmitResponse(rspPtr);
-                                co_await SendToRemote();
-                                continue;
-                            }
-
-                            reqPtr->SetHeader(http2::kRemoteEndpointKey, remote_addr_); // To trace the request
-
-                            asio::co_spawn(
-                                io_ptr_->get_executor(),
-                                [this, self, reqPtr = std::move(reqPtr), rspPtr = std::move(rspPtr),
-                                 handle]() mutable -> Awaitable<void> {
-                                    // Send request to thread pool
-                                    co_await asio::post(
-                                        asio::bind_executor(io_ptr_->get_executor(), asio::use_awaitable));
-                                    bool failed = false;
-                                    try {
-                                        co_await handle(reqPtr, rspPtr);
-                                    } catch (const std::exception& e) {
-                                        MW_WARN("Http handle failed, remote addr {}, exception info: {}", RemoteAddr(),
-                                                e.what());
-                                        failed = true;
-                                    } catch (...) {
-                                        MW_WARN("Http handle failed, remote addr {}, unknown exception.", RemoteAddr());
-                                        failed = true;
-                                    }
-                                    if (failed) {
-                                        // Answer (headers, no message, status trailer) instead of
-                                        // leaving the stream open until the connection closes; a
-                                        // partly written response is dropped.
-                                        rspPtr = std::make_shared<Response>(0);
-                                        rspPtr->SetStreamId(reqPtr->GetStreamId());
-                                        rspPtr->AddHeader("content-type", "application/grpc");
-                                        rspPtr->AddTrailer("grpc-status", "13"); // INTERNAL
-                                    }
-
-                                    // Submit response to http2 session in socket_strand_
-                                    co_await asio::post(asio::bind_executor(socket_strand_, asio::use_awaitable));
-                                    nghttp2_session_.SubmitResponse(rspPtr);
-                                    co_await SendToRemote();
-                                },
-                                asio::detached);
-                        }
-                        fullRequestList.clear();
-                    }
-                } catch (const std::exception& e) {
-                    MW_TRACE("Http svr session get exception and exit, remote addr {}, exception info: {}",
-                             RemoteAddr(), e.what());
-                }
-
-                Shutdown();
-
-                co_return;
-            },
+            socket_strand_, [this, self]() mutable -> Awaitable<void> { return ServeRequests(std::move(self)); },
             asio::detached);
 
         asio::co_spawn(
-            mgr_strand_,
-            [this, self]() -> Awaitable<void> {
-                try {
-                    while (state_.load() == ConnectionState::kStart) {
-                        timer_.expires_after(options_ptr_->max_no_data_duration);
-                        co_await timer_.async_wait(asio::use_awaitable);
-
-                        if (!tick_has_data_) {
-                            MW_TRACE("Http svr session exit due to timeout ({} ms), remote addr {}",
-                                     std::chrono::duration_cast<std::chrono::milliseconds>(
-                                         options_ptr_->max_no_data_duration)
-                                         .count(),
-                                     RemoteAddr());
-                            close_connect_flag_ = true;
-                            break;
-                        }
-                        tick_has_data_ = false;
-                    }
-                } catch (const std::exception& e) {
-                    MW_TRACE("Http svr session mgr get exception and exit, remote addr {}, exception info: {}",
-                             RemoteAddr(), e.what());
-                }
-
-                Shutdown();
-
-                co_return;
-            },
+            mgr_strand_, [this, self]() mutable -> Awaitable<void> { return WatchIdle(std::move(self)); },
             asio::detached);
     }
 
@@ -246,6 +141,132 @@ public:
 private:
     static constexpr size_t READ_BUFFER_SIZE = 65536;
     static constexpr size_t SEND_BUFFER_CAPACITY = 8192;
+
+    // Serves requests until the connection ends, then shuts it down.
+    Awaitable<void> ServeRequests(std::shared_ptr<Connection> self)
+    {
+        try {
+            co_await ReceiveAndDispatch(self);
+        } catch (const std::exception& e) {
+            MW_TRACE("Http svr session get exception and exit, remote addr {}, exception info: {}", RemoteAddr(),
+                     e.what());
+        }
+
+        Shutdown();
+
+        co_return;
+    }
+
+    // Reads requests and hands each one to HandleRequest while the connection runs.
+    Awaitable<void> ReceiveAndDispatch(const std::shared_ptr<Connection>& self)
+    {
+        while (state_.load() == ConnectionState::kStart && !close_connect_flag_) {
+            co_await ReceiveFromRemote();
+
+            auto fullRequestList = nghttp2_session_.GetFullRequestList();
+            if (fullRequestList.empty()) {
+                co_await SendToRemote(); // Send some http2 data to client
+                continue;
+            }
+
+            tick_has_data_ = true;
+
+            for (auto&& reqPtrRef : fullRequestList) {
+                auto reqPtr = std::move(reqPtrRef);
+                auto url = reqPtr->GetUrl();
+                const auto& handle = dispatcher_ptr_->GetHttpHandle(url.path);
+
+                auto rspPtr = std::make_shared<Response>();
+                rspPtr->SetStreamId(reqPtr->GetStreamId());
+                rspPtr->AddHeader("content-type", "application/grpc");
+
+                if (!handle) {
+                    MW_WARN("Unregistered URL: {}", url.path);
+                    rspPtr->SetHttpStatus(http2::HttpStatus::kNotFound);
+                    rspPtr->Write("Not Found");
+                    nghttp2_session_.SubmitResponse(rspPtr);
+                    co_await SendToRemote();
+                    continue;
+                }
+
+                reqPtr->SetHeader(http2::kRemoteEndpointKey, remote_addr_); // To trace the request
+
+                SpawnHandler(self, std::move(reqPtr), std::move(rspPtr), handle);
+            }
+            fullRequestList.clear();
+        }
+    }
+
+    void SpawnHandler(const std::shared_ptr<Connection>& self, RequestPtr reqPtr, ResponsePtr rspPtr,
+                      const HttpHandle& handle)
+    {
+        asio::co_spawn(
+            io_ptr_->get_executor(),
+            [this, self, reqPtr = std::move(reqPtr), rspPtr = std::move(rspPtr), handle]() mutable -> Awaitable<void> {
+                return HandleRequest(std::move(self), std::move(reqPtr), std::move(rspPtr), std::move(handle));
+            },
+            asio::detached);
+    }
+
+    // Runs one request's handler on the io context and submits its response.
+    Awaitable<void> HandleRequest(std::shared_ptr<Connection> self, RequestPtr reqPtr, ResponsePtr rspPtr,
+                                  HttpHandle handle)
+    {
+        // Send request to thread pool
+        co_await asio::post(asio::bind_executor(io_ptr_->get_executor(), asio::use_awaitable));
+        bool failed = false;
+        try {
+            co_await handle(reqPtr, rspPtr);
+        } catch (const std::exception& e) {
+            MW_WARN("Http handle failed, remote addr {}, exception info: {}", RemoteAddr(), e.what());
+            failed = true;
+        } catch (...) {
+            MW_WARN("Http handle failed, remote addr {}, unknown exception.", RemoteAddr());
+            failed = true;
+        }
+        if (failed) {
+            // Answer (headers, no message, status trailer) instead of
+            // leaving the stream open until the connection closes; a
+            // partly written response is dropped.
+            rspPtr = std::make_shared<Response>(0);
+            rspPtr->SetStreamId(reqPtr->GetStreamId());
+            rspPtr->AddHeader("content-type", "application/grpc");
+            rspPtr->AddTrailer("grpc-status", "13"); // INTERNAL
+        }
+
+        // Submit response to http2 session in socket_strand_
+        co_await asio::post(asio::bind_executor(socket_strand_, asio::use_awaitable));
+        nghttp2_session_.SubmitResponse(rspPtr);
+        co_await SendToRemote();
+    }
+
+    // Ends the connection when a period of max_no_data_duration passes without data.
+    Awaitable<void> WatchIdle(std::shared_ptr<Connection> self)
+    {
+        try {
+            while (state_.load() == ConnectionState::kStart) {
+                timer_.expires_after(options_ptr_->max_no_data_duration);
+                co_await timer_.async_wait(asio::use_awaitable);
+
+                if (!tick_has_data_) {
+                    MW_TRACE("Http svr session exit due to timeout ({} ms), remote addr {}",
+                             std::chrono::duration_cast<std::chrono::milliseconds>(options_ptr_->max_no_data_duration)
+                                 .count(),
+                             RemoteAddr());
+                    close_connect_flag_ = true;
+                    break;
+                }
+                tick_has_data_ = false;
+            }
+        } catch (const std::exception& e) {
+            MW_TRACE("Http svr session mgr get exception and exit, remote addr {}, exception info: {}", RemoteAddr(),
+                     e.what());
+        }
+
+        Shutdown();
+
+        co_return;
+    }
 
     Awaitable<void> ReceiveFromRemote()
     {

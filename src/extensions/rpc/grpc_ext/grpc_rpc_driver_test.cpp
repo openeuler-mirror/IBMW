@@ -624,6 +624,27 @@ TEST(GrpcServerAcceptTest, StartReportsBindFailureAndCanRetry)
     svr->Shutdown();
 }
 
+// The highest descriptor open in this process.
+int HighestOpenFd()
+{
+    int maxFd = 0;
+    if (DIR* dir = opendir("/proc/self/fd")) {
+        while (auto* ent = readdir(dir)) {
+            maxFd = std::max(maxFd, atoi(ent->d_name));
+        }
+        closedir(dir);
+    }
+    return maxFd;
+}
+
+// User plus system CPU time of this process, in seconds.
+double ProcessCpuSeconds()
+{
+    rusage ru{};
+    getrusage(RUSAGE_SELF, &ru);
+    return ru.ru_utime.tv_sec + ru.ru_stime.tv_sec + (ru.ru_utime.tv_usec + ru.ru_stime.tv_usec) / 1e6;
+}
+
 // EXT-008: when accept fails (here EMFILE) the server backs off instead of
 // spinning on the error, and accepts again once descriptors are available.
 TEST(GrpcServerAcceptTest, AcceptFailureBacksOffAndRecovers)
@@ -641,13 +662,7 @@ TEST(GrpcServerAcceptTest, AcceptFailureBacksOffAndRecovers)
 
     // Lower the soft fd limit to the highest open descriptor + 1 so the
     // server's accept() fails with EMFILE.
-    int maxFd = 0;
-    if (DIR* dir = opendir("/proc/self/fd")) {
-        while (auto* ent = readdir(dir)) {
-            maxFd = std::max(maxFd, atoi(ent->d_name));
-        }
-        closedir(dir);
-    }
+    const int maxFd = HighestOpenFd();
     rlimit oldLim{};
     ASSERT_EQ(getrlimit(RLIMIT_NOFILE, &oldLim), 0);
     rlimit lowLim = oldLim;
@@ -662,14 +677,9 @@ TEST(GrpcServerAcceptTest, AcceptFailureBacksOffAndRecovers)
     EXPECT_EQ(errno, EMFILE);
 
     sock.connect(asio::ip::tcp::endpoint(asio::ip::address_v4::loopback(), port)); // sits in the backlog
-    auto cpuSeconds = [] {
-        rusage ru{};
-        getrusage(RUSAGE_SELF, &ru);
-        return ru.ru_utime.tv_sec + ru.ru_stime.tv_sec + (ru.ru_utime.tv_usec + ru.ru_stime.tv_usec) / 1e6;
-    };
-    const double cpu0 = cpuSeconds();
+    const double cpu0 = ProcessCpuSeconds();
     std::this_thread::sleep_for(500ms);
-    const double cpuUsed = cpuSeconds() - cpu0;
+    const double cpuUsed = ProcessCpuSeconds() - cpu0;
     ASSERT_EQ(setrlimit(RLIMIT_NOFILE, &oldLim), 0);
     for (int fd : fillers) {
         close(fd);

@@ -47,6 +47,36 @@ int OnStreamCloseCallback(nghttp2_session* session, int32_t streamId, uint32_t e
 
 int OnFrameNotSendCallback(nghttp2_session* session, const nghttp2_frame* frame, int32_t errorCode, void* userData);
 
+// Data source of a response: the body, then the trailers if any.
+ssize_t ReadResponseBody(nghttp2_session* session, int32_t streamId, uint8_t* buf, size_t length, uint32_t* dataFlags,
+                         nghttp2_data_source* source, void* userData)
+{
+    const auto* stream = static_cast<Stream*>(source->ptr);
+    auto& body = stream->GetResponse()->GetMutableBody();
+    auto readableSize = body.GetReadableSize();
+    if (readableSize == 0) {
+        *dataFlags |= NGHTTP2_DATA_FLAG_EOF;
+
+        const auto& trailers = stream->GetResponse()->GetTrailers();
+        if (!trailers.empty()) {
+            *dataFlags |= NGHTTP2_DATA_FLAG_NO_END_STREAM;
+            auto* serverSession = static_cast<ServerSession*>(userData);
+            auto submitOk = serverSession->SubmitTrailer(streamId, trailers);
+            if (submitOk != 0) {
+                MW_ERROR("nghttp2_submit_trailer failed: {}, {}", submitOk, nghttp2_strerror(submitOk));
+                return NGHTTP2_ERR_CALLBACK_FAILURE;
+            }
+        }
+
+        return 0;
+    }
+
+    size_t bytesToRead = std::min(length, readableSize);
+    body.Read(buf, bytesToRead);
+    body.Consume(bytesToRead);
+    return static_cast<ssize_t>(bytesToRead);
+}
+
 } // namespace
 
 int ServerSession::InitSession(Http2Settings settings)
@@ -116,33 +146,7 @@ int ServerSession::SubmitResponse(const ResponsePtr& responsePtr)
 
     nghttp2_data_provider contentProvider{};
     contentProvider.source.ptr = stream.get();
-    contentProvider.read_callback = [](nghttp2_session* session, int32_t streamId, uint8_t* buf, size_t length,
-                                       uint32_t* dataFlags, nghttp2_data_source* source, void* userData) -> ssize_t {
-        const auto* stream = static_cast<Stream*>(source->ptr);
-        auto& body = stream->GetResponse()->GetMutableBody();
-        auto readableSize = body.GetReadableSize();
-        if (readableSize == 0) {
-            *dataFlags |= NGHTTP2_DATA_FLAG_EOF;
-
-            const auto& trailers = stream->GetResponse()->GetTrailers();
-            if (!trailers.empty()) {
-                *dataFlags |= NGHTTP2_DATA_FLAG_NO_END_STREAM;
-                auto* serverSession = static_cast<ServerSession*>(userData);
-                auto submitOk = serverSession->SubmitTrailer(streamId, trailers);
-                if (submitOk != 0) {
-                    MW_ERROR("nghttp2_submit_trailer failed: {}, {}", submitOk, nghttp2_strerror(submitOk));
-                    return NGHTTP2_ERR_CALLBACK_FAILURE;
-                }
-            }
-
-            return 0;
-        }
-
-        size_t bytesToRead = std::min(length, readableSize);
-        body.Read(buf, bytesToRead);
-        body.Consume(bytesToRead);
-        return static_cast<ssize_t>(bytesToRead);
-    };
+    contentProvider.read_callback = ReadResponseBody;
 
     auto submitOk = nghttp2_submit_response(session_, streamId, nva.data(), nva.size(), &contentProvider);
     if (submitOk != 0) {
@@ -240,6 +244,36 @@ int OnBeginHeadersCallback(nghttp2_session* session, const nghttp2_frame* frame,
     return 0;
 }
 
+// Sets a pseudo-header on the request's method or url, or adds a header.
+void ApplyRequestHeader(Request& request, std::string_view nameView, std::string_view valueView)
+{
+    auto& url = request.GetMutableUrl();
+    const size_t nameLen = nameView.size();
+    if (nameLen == kHeaderNameMethod.size() && nameView == kHeaderNameMethod) {
+        request.SetMethod(valueView);
+        return;
+    }
+    if (nameLen == kHeaderNamePath.size() && nameView == kHeaderNamePath) {
+        url.path = valueView;
+        return;
+    }
+    if (nameLen == kHeaderNameScheme.size() && nameView == kHeaderNameScheme) {
+        url.protocol = valueView;
+        return;
+    }
+    if (nameLen == kHeaderNameHost.size() && nameView == kHeaderNameHost) {
+        url.host = valueView;
+        return;
+    }
+    if (nameLen == kHeaderNameAuthority.size() && nameView == kHeaderNameAuthority) {
+        if (url.host.empty()) {
+            url.host = valueView;
+        }
+        return;
+    }
+    request.AddHeader(nameView, valueView);
+}
+
 int OnHeaderCallback(nghttp2_session* session, const nghttp2_frame* frame, const uint8_t* name, size_t nameLen,
                      const uint8_t* value, size_t valueLen, uint8_t flags, void* userData)
 {
@@ -257,26 +291,9 @@ int OnHeaderCallback(nghttp2_session* session, const nghttp2_frame* frame, const
         return 0;
     }
 
-    const auto& request = stream->GetRequest();
-    auto& url = request->GetMutableUrl();
-
     std::string_view nameView(reinterpret_cast<const char*>(name), nameLen);
     std::string_view valueView(reinterpret_cast<const char*>(value), valueLen);
-    if (nameLen == kHeaderNameMethod.size() && nameView == kHeaderNameMethod) {
-        request->SetMethod(valueView);
-    } else if (nameLen == kHeaderNamePath.size() && nameView == kHeaderNamePath) {
-        url.path = valueView;
-    } else if (nameLen == kHeaderNameScheme.size() && nameView == kHeaderNameScheme) {
-        url.protocol = valueView;
-    } else if (nameLen == kHeaderNameHost.size() && nameView == kHeaderNameHost) {
-        url.host = valueView;
-    } else if (nameLen == kHeaderNameAuthority.size() && nameView == kHeaderNameAuthority) {
-        if (url.host.empty()) {
-            url.host = valueView;
-        }
-    } else {
-        request->AddHeader(nameView, valueView);
-    }
+    ApplyRequestHeader(*stream->GetRequest(), nameView, valueView);
 
     return 0;
 }

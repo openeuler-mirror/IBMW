@@ -169,34 +169,10 @@ public:
 
                     if (first_time_entry_) [[unlikely]] {
                         first_time_entry_ = false;
-
-                        // resolve
-                        asio::ip::tcp::resolver resolver(socket_strand_);
-                        auto const dst = co_await resolver.async_resolve(options_ptr_->host, options_ptr_->service,
-                                                                         asio::use_awaitable);
-
-                        curDuration = chrono::steady_clock::now() - startTimePoint;
-                        auto connectTimeout = timeout - curDuration;
-                        MW_REQUIRE(connectTimeout > chrono::nanoseconds::zero(), "Timeout before connection attempt.");
-
-                        asio::steady_timer connectTimer(socket_strand_, connectTimeout);
-
-                        co_await (asio::async_connect(socket_, dst, asio::use_awaitable) ||
-                                  connectTimer.async_wait(asio::use_awaitable));
-
-                        MW_REQUIRE(connectTimer.expiry() >= chrono::steady_clock::now(),
-                                   "Timeout for connection attempt.");
-                        MW_REQUIRE(socket_.is_open(), "Failed to connect to server.");
-
-                        remote_addr_ = ibmw::common::util::SSToString(socket_.remote_endpoint());
-                        MW_TRACE("Http2 cli session async connect, remote addr {}.", RemoteAddr());
+                        curDuration = co_await ConnectCo(startTimePoint, timeout);
                     }
 
-                    // Submit request
-                    MW_TRACE("Http2 cli session async write, remote addr {}, timeout {}ms.", RemoteAddr(),
-                             chrono::duration_cast<chrono::milliseconds>(timeout - curDuration).count());
-                    int submitOk = nghttp2_session_.SubmitRequest(reqPtr);
-                    MW_REQUIRE(submitOk == 0, "Failed to submit request.");
+                    SubmitRequest(reqPtr, timeout - curDuration);
 
                     while (nghttp2_session_.ResponseListEmpty()) {
                         curDuration = chrono::steady_clock::now() - startTimePoint;
@@ -204,8 +180,7 @@ public:
 
                         // Write
                         http2::SimpleBuffer sendBuf(SEND_BUFFER_CAPACITY);
-                        auto ret = nghttp2_session_.GetSendMessage(sendBuf);
-                        MW_REQUIRE(ret == 0, "Failed to get send message.");
+                        GetSendMessage(sendBuf);
                         if (!sendBuf.Empty()) {
                             MW_TRACE("Http2 cli session async write, remote addr {}, send_buf size: {}", RemoteAddr(),
                                      sendBuf.GetStringView().size());
@@ -214,10 +189,7 @@ public:
                                 co_await (asio::async_write(socket_, asio::buffer(sendBuf.GetStringView()),
                                                             asio::use_awaitable) ||
                                           writeTimer.async_wait(asio::use_awaitable));
-                            MW_REQUIRE(writeTimer.expiry() >= chrono::steady_clock::now(), "Timeout for write.");
-                            size_t nwrite = std::get<0>(writeResult);
-                            MW_TRACE("Http2 cli session write {} bytes to {}.", nwrite, RemoteAddr());
-                            tick_has_data_ = true;
+                            OnWritten(writeTimer, writeResult);
                         }
 
                         curDuration = chrono::steady_clock::now() - startTimePoint;
@@ -228,22 +200,10 @@ public:
                         auto readTimer = asio::steady_timer(socket_strand_, timeout - curDuration);
                         auto readResult = co_await (socket_.async_read_some(asio::buffer(buf), asio::use_awaitable) ||
                                                     readTimer.async_wait(asio::use_awaitable));
-                        MW_REQUIRE(readTimer.expiry() >= chrono::steady_clock::now(), "Timeout for read.");
-                        size_t nread = std::get<0>(readResult);
-                        MW_TRACE("Http2 cli session read {} bytes from {}.", nread, RemoteAddr());
-                        tick_has_data_ = true;
-
-                        nghttp2_session_.ParseRecvMessage(
-                            std::string_view(reinterpret_cast<const char*>(buf.data()), nread));
+                        OnRead(readTimer, buf.data(), readResult);
                     }
 
-                    idle_flag_ = true;
-
-                    auto rspList = nghttp2_session_.GetFullResponseList();
-
-                    auto rspListSize = std::distance(rspList.begin(), rspList.end());
-                    MW_REQUIRE(rspListSize == 1, "Response list size is not 1.");
-                    co_return rspList.front();
+                    co_return TakeResponse();
                 } catch (const std::exception& e) {
                     Shutdown();
                     MW_WARN_THROW("Http2 cli session send & recv failed and exit, remote addr {}, exception info: {}",
@@ -268,6 +228,82 @@ public:
 private:
     static constexpr size_t SEND_BUFFER_CAPACITY = 8192;
     static constexpr size_t READ_BUFFER_SIZE = 65536;
+
+    // First request only: resolves and connects within `timeout` from
+    // `startTimePoint`. Returns the time taken since `startTimePoint`.
+    Awaitable<chrono::nanoseconds> ConnectCo(chrono::steady_clock::time_point startTimePoint,
+                                             chrono::nanoseconds timeout)
+    {
+        // resolve
+        asio::ip::tcp::resolver resolver(socket_strand_);
+        auto const dst =
+            co_await resolver.async_resolve(options_ptr_->host, options_ptr_->service, asio::use_awaitable);
+
+        chrono::nanoseconds curDuration = chrono::steady_clock::now() - startTimePoint;
+        auto connectTimeout = timeout - curDuration;
+        MW_REQUIRE(connectTimeout > chrono::nanoseconds::zero(), "Timeout before connection attempt.");
+
+        asio::steady_timer connectTimer(socket_strand_, connectTimeout);
+
+        co_await (asio::async_connect(socket_, dst, asio::use_awaitable) ||
+                  connectTimer.async_wait(asio::use_awaitable));
+
+        MW_REQUIRE(connectTimer.expiry() >= chrono::steady_clock::now(), "Timeout for connection attempt.");
+        MW_REQUIRE(socket_.is_open(), "Failed to connect to server.");
+
+        remote_addr_ = ibmw::common::util::SSToString(socket_.remote_endpoint());
+        MW_TRACE("Http2 cli session async connect, remote addr {}.", RemoteAddr());
+        co_return curDuration;
+    }
+
+    // Submits the request to the http2 session; `remaining` is only logged.
+    void SubmitRequest(const RequestPtr& reqPtr, chrono::nanoseconds remaining)
+    {
+        MW_TRACE("Http2 cli session async write, remote addr {}, timeout {}ms.", RemoteAddr(),
+                 chrono::duration_cast<chrono::milliseconds>(remaining).count());
+        int submitOk = nghttp2_session_.SubmitRequest(reqPtr);
+        MW_REQUIRE(submitOk == 0, "Failed to submit request.");
+    }
+
+    void GetSendMessage(http2::SimpleBuffer& sendBuf)
+    {
+        auto ret = nghttp2_session_.GetSendMessage(sendBuf);
+        MW_REQUIRE(ret == 0, "Failed to get send message.");
+    }
+
+    // Checks that the write finished in time, then counts it as data.
+    template <class WriteResult>
+    void OnWritten(const asio::steady_timer& writeTimer, const WriteResult& writeResult)
+    {
+        MW_REQUIRE(writeTimer.expiry() >= chrono::steady_clock::now(), "Timeout for write.");
+        size_t nwrite = std::get<0>(writeResult);
+        MW_TRACE("Http2 cli session write {} bytes to {}.", nwrite, RemoteAddr());
+        tick_has_data_ = true;
+    }
+
+    // Checks that the read finished in time, then passes the data to the http2 session.
+    template <class ReadResult>
+    void OnRead(const asio::steady_timer& readTimer, const uint8_t* data, const ReadResult& readResult)
+    {
+        MW_REQUIRE(readTimer.expiry() >= chrono::steady_clock::now(), "Timeout for read.");
+        size_t nread = std::get<0>(readResult);
+        MW_TRACE("Http2 cli session read {} bytes from {}.", nread, RemoteAddr());
+        tick_has_data_ = true;
+
+        nghttp2_session_.ParseRecvMessage(std::string_view(reinterpret_cast<const char*>(data), nread));
+    }
+
+    // Marks the connection idle and returns its only response.
+    ResponsePtr TakeResponse()
+    {
+        idle_flag_ = true;
+
+        auto rspList = nghttp2_session_.GetFullResponseList();
+
+        auto rspListSize = std::distance(rspList.begin(), rspList.end());
+        MW_REQUIRE(rspListSize == 1, "Response list size is not 1.");
+        return rspList.front();
+    }
 
     enum class ConnectionState : uint32_t {
         kPreInit,

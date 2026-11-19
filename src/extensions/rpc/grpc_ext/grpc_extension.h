@@ -66,6 +66,7 @@ public:
 
 private:
     void RegisterGrpcRpcDriver();
+    void SetUpServer();
 
 private:
     Options options_;
