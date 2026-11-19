@@ -132,6 +132,30 @@ bool IsTransportShutdownProfileEnabled()
 
 } // namespace
 
+std::vector<std::string> TransportBus::InitializeDrivers()
+{
+    std::vector<std::string> transportDriverNameVec;
+
+    // Initialize the specified driver according to the configuration
+    for (auto& driverOptions : options_.drivers_options) {
+        auto finditr = std::find_if(transport_driver_vec_.begin(), transport_driver_vec_.end(),
+                                    [&driverOptions](const auto& ptr) { return ptr->Name() == driverOptions.type; });
+
+        MW_REQUIRE(finditr != transport_driver_vec_.end(), "Invalid transport driver type '{}'", driverOptions.type);
+
+        (*finditr)->SetTransportCatalog(transport_catalog_ptr_.get());
+        (*finditr)->Initialize(driverOptions.options);
+
+        transport_driver_dispatcher_.RegisterTransportDriver(finditr->get(),
+                                                             transport_driver_capabilities_map_.at(finditr->get()));
+
+        used_transport_driver_vec_.emplace_back(finditr->get());
+        transportDriverNameVec.emplace_back((*finditr)->Name());
+    }
+
+    return transportDriverNameVec;
+}
+
 void TransportBus::Initialize(YAML::Node optionsNode)
 {
     RegisterInProcessTransport();
@@ -152,24 +176,7 @@ void TransportBus::Initialize(YAML::Node optionsNode)
     transport_driver_dispatcher_.SetPublishFrameworkAsyncTransportFilterBus(&publish_filter_bus_);
     transport_driver_dispatcher_.SetSubscribeFrameworkAsyncTransportFilterBus(&subscribe_filter_bus_);
 
-    std::vector<std::string> transportDriverNameVec;
-
-    // Initialize the specified driver according to the configuration
-    for (auto& driverOptions : options_.drivers_options) {
-        auto finditr = std::find_if(transport_driver_vec_.begin(), transport_driver_vec_.end(),
-                                    [&driverOptions](const auto& ptr) { return ptr->Name() == driverOptions.type; });
-
-        MW_REQUIRE(finditr != transport_driver_vec_.end(), "Invalid transport driver type '{}'", driverOptions.type);
-
-        (*finditr)->SetTransportCatalog(transport_catalog_ptr_.get());
-        (*finditr)->Initialize(driverOptions.options);
-
-        transport_driver_dispatcher_.RegisterTransportDriver(finditr->get(),
-                                                             transport_driver_capabilities_map_.at(finditr->get()));
-
-        used_transport_driver_vec_.emplace_back(finditr->get());
-        transportDriverNameVec.emplace_back((*finditr)->Name());
-    }
+    std::vector<std::string> transportDriverNameVec = InitializeDrivers();
 
     // Set rules
     std::vector<std::pair<std::string, std::vector<std::string>>> pubDriversRules;
@@ -337,6 +344,41 @@ bool TransportBus::TryShutdown()
     return true;
 }
 
+template <class TopicIndexMap, class TopicDriverInfo>
+void TransportBus::AppendTopicRows(std::vector<std::vector<std::string>>& topicInfoTable,
+                                   const TopicIndexMap& topicIndexMap, const TopicDriverInfo& topicDriverInfo,
+                                   const FrameworkAsyncTransportFilterBus& filterBus) const
+{
+    // Used to track entries with the same topic and msg_type
+    std::unordered_map<util::TopicMetaKey, size_t, util::TopicMetaKey::Hash> topicMsgIndices;
+
+    for (const auto& topicIndexItr : topicIndexMap) {
+        auto topicName = topicIndexItr.first;
+        auto topicDriverItr = topicDriverInfo.find(topicName);
+        MW_REQUIRE(topicDriverItr != topicDriverInfo.end(), "Invalid transport catalog info.");
+
+        auto filterNameVec = filterBus.GetFilterNameVec(topicName);
+
+        for (const auto& item : topicIndexItr.second) {
+            auto key = util::TopicMetaKey{
+                .topic_name = std::string(topicName),
+                .msg_type = std::string(item->info.msg_type),
+            };
+            auto it = topicMsgIndices.find(key);
+
+            if (it != topicMsgIndices.end()) {
+                topicInfoTable[it->second][TOPIC_TABLE_MODULE_COLUMN] += "\n" + item->info.module_name;
+            } else {
+                topicInfoTable.push_back({std::string(topicName), std::string(item->info.msg_type),
+                                          item->info.module_name,
+                                          ibmw::common::util::JoinVec(topicDriverItr->second, ","),
+                                          ibmw::common::util::JoinVec(filterNameVec, ",")});
+                topicMsgIndices.emplace(key, topicInfoTable.size() - 1);
+            }
+        }
+    }
+}
+
 std::list<std::pair<std::string, std::string>> TransportBus::GenInitializationReport() const
 {
     MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
@@ -346,67 +388,14 @@ std::list<std::pair<std::string, std::string>> TransportBus::GenInitializationRe
     const auto& pubTopicDriverInfo = transport_driver_dispatcher_.GetPubTopicDriverInfo();
     const auto& pubTopicIndexMap = transport_catalog_ptr_->GetPubTopicIndexMap();
 
-    // Used to track entries with the same topic and msg_type
-    std::unordered_map<util::TopicMetaKey, size_t, util::TopicMetaKey::Hash> pubTopicMsgIndices;
-
-    for (const auto& pubTopicIndexItr : pubTopicIndexMap) {
-        auto topicName = pubTopicIndexItr.first;
-        auto pubTopicDriverItr = pubTopicDriverInfo.find(topicName);
-        MW_REQUIRE(pubTopicDriverItr != pubTopicDriverInfo.end(), "Invalid transport catalog info.");
-
-        auto filterNameVec = publish_filter_bus_.GetFilterNameVec(topicName);
-
-        for (const auto& item : pubTopicIndexItr.second) {
-            auto key = util::TopicMetaKey{
-                .topic_name = std::string(topicName),
-                .msg_type = std::string(item->info.msg_type),
-            };
-            auto it = pubTopicMsgIndices.find(key);
-
-            if (it != pubTopicMsgIndices.end()) {
-                pubTopicInfoTable[it->second][TOPIC_TABLE_MODULE_COLUMN] += "\n" + item->info.module_name;
-            } else {
-                pubTopicInfoTable.push_back({std::string(topicName), std::string(item->info.msg_type),
-                                             item->info.module_name,
-                                             ibmw::common::util::JoinVec(pubTopicDriverItr->second, ","),
-                                             ibmw::common::util::JoinVec(filterNameVec, ",")});
-                pubTopicMsgIndices.emplace(key, pubTopicInfoTable.size() - 1);
-            }
-        }
-    }
+    AppendTopicRows(pubTopicInfoTable, pubTopicIndexMap, pubTopicDriverInfo, publish_filter_bus_);
 
     std::vector<std::vector<std::string>> subTopicInfoTable = {{"topic", "msg type", "module", "drivers", "filters"}};
 
     const auto& subTopicDriverInfo = transport_driver_dispatcher_.GetSubTopicDriverInfo();
     const auto& subTopicIndexMap = transport_catalog_ptr_->GetSubTopicIndexMap();
 
-    std::unordered_map<util::TopicMetaKey, size_t, util::TopicMetaKey::Hash> subTopicMsgIndices;
-
-    for (const auto& subTopicIndexItr : subTopicIndexMap) {
-        auto topicName = subTopicIndexItr.first;
-        auto subTopicDriverItr = subTopicDriverInfo.find(topicName);
-        MW_REQUIRE(subTopicDriverItr != subTopicDriverInfo.end(), "Invalid transport catalog info.");
-
-        auto filterNameVec = subscribe_filter_bus_.GetFilterNameVec(topicName);
-
-        for (const auto& item : subTopicIndexItr.second) {
-            auto key = util::TopicMetaKey{
-                .topic_name = std::string(topicName),
-                .msg_type = std::string(item->info.msg_type),
-            };
-            auto it = subTopicMsgIndices.find(key);
-
-            if (it != subTopicMsgIndices.end()) {
-                subTopicInfoTable[it->second][TOPIC_TABLE_MODULE_COLUMN] += "\n" + item->info.module_name;
-            } else {
-                subTopicInfoTable.push_back({std::string(topicName), std::string(item->info.msg_type),
-                                             item->info.module_name,
-                                             ibmw::common::util::JoinVec(subTopicDriverItr->second, ","),
-                                             ibmw::common::util::JoinVec(filterNameVec, ",")});
-                subTopicMsgIndices.emplace(key, subTopicInfoTable.size() - 1);
-            }
-        }
-    }
+    AppendTopicRows(subTopicInfoTable, subTopicIndexMap, subTopicDriverInfo, subscribe_filter_bus_);
 
     std::vector<std::string> transportDriverNameVec;
     transportDriverNameVec.reserve(transport_driver_vec_.size());

@@ -428,6 +428,184 @@ private:
     std::unique_ptr<LoanedSubscriptionHandle> inner_;
     std::shared_ptr<LoanedCallbackState> callback_state_;
 };
+
+bool IsValidPodLayout(size_t initialSizeHint, size_t alignment) noexcept
+{
+    if (initialSizeHint == 0 || initialSizeHint > std::numeric_limits<uint32_t>::max()) {
+        return false;
+    }
+    return alignment != 0 && alignment <= std::numeric_limits<uint32_t>::max() && (alignment & (alignment - 1)) == 0;
+}
+
+// Sets the publish sequence (when the topic has a counter) and the publish timestamp.
+void StampPublishContext(ibmw::transport::ContextRef& ctxRef, std::atomic<uint64_t>* seqCounter)
+{
+    if (seqCounter != nullptr) [[likely]] {
+        uint64_t seq = ++(*seqCounter);
+        SetMetaUint64(ctxRef, IBMW_TRANSPORT_CONTEXT_KEY_PUB_SEQ, seq);
+    }
+    SetMetaUint64(ctxRef, IBMW_TRANSPORT_CONTEXT_KEY_PUB_TIMESTAMP, ibmw::common::util::GetCurTimestampNs());
+}
+
+// A caller's context must be a publisher context that no other send has claimed;
+// claiming it marks it used. The stack default context (callerCtx == nullptr) always passes.
+bool IsUnusablePublishContext(const ibmw_transport_context_base_t* callerCtx, ibmw::transport::ContextRef& ctxRef)
+{
+    return callerCtx != nullptr &&
+           (ctxRef.GetType() != ibmw_transport_context_type_t::IBMW_TRANSPORT_PUBLISHER_CONTEXT ||
+            !ctxRef.TrySetUsed());
+}
+
+std::unique_ptr<MessageHandlerWrapper> MakePerDriverHandler(const MessageHandlerWrapper& msgHandler,
+                                                            const std::shared_ptr<MessageCallbackState>& callbackState)
+{
+    auto perDriverHandler = std::make_unique<MessageHandlerWrapper>();
+    perDriverHandler->info = msgHandler.info;
+    perDriverHandler->require_cache_serialization_types = msgHandler.require_cache_serialization_types;
+    perDriverHandler->callback_registration_id = msgHandler.callback_registration_id;
+    perDriverHandler->callback = [callbackState](MessageFrame& message, std::function<void()>&& release,
+                                                 const internal::CallbackInvocationEnvelopeV1* envelope) {
+        MW_ASSERT(callbackState->CallbackRegistrationId() != 0, "Callback registration id is not bound.");
+        callbackState->Invoke(message, std::move(release), envelope);
+    };
+    return perDriverHandler;
+}
+
+#ifdef IBMW_ENABLE_COMM_TRACE
+void SendThroughDriver(TransportDriver* driver, MessageFrame& msgWrapper,
+                       internal::CommTraceSendOverlayV1* observedOverlay,
+                       const internal::PublishEnvelopeV1& publishEnvelope)
+{
+    if (observedOverlay != nullptr && publishEnvelope.valid()) {
+        observedOverlay->SendObserved(msgWrapper, publishEnvelope);
+        return;
+    }
+    driver->Send(msgWrapper);
+}
+#endif
+
+struct DirectDriverSend {
+    void operator()(TransportDriver* driver, MessageFrame& msgWrapper) const { driver->Send(msgWrapper); }
+};
+
+#ifdef IBMW_ENABLE_COMM_TRACE
+// The exact-trace overlay of a publisher with a single driver, or nullptr.
+internal::CommTraceSendOverlayV1* ObservedSendOverlay(const SendTypeWrapper& sendType)
+{
+    const auto& cachedSendOverlays = sendType.cached_send_overlays;
+    return sendType.cached_drivers.size() == 1 && cachedSendOverlays.size() == 1 ? cachedSendOverlays.front() : nullptr;
+}
+
+struct ObservedDriverSend {
+    internal::CommTraceSendOverlayV1* observed_overlay;
+    const internal::PublishEnvelopeV1& publish_envelope;
+
+    void operator()(TransportDriver* driver, MessageFrame& msgWrapper) const
+    {
+        SendThroughDriver(driver, msgWrapper, observed_overlay, publish_envelope);
+    }
+};
+#endif
+
+#ifdef IBMW_ENABLE_CORE_METRICS
+bool AdmitCachedMetrics(std::optional<observability::CachedMetricsReadGuard>& metricsGuard,
+                        const std::shared_ptr<observability::CachedMetricsGate>& gate)
+{
+    if (gate) {
+        metricsGuard.emplace(gate);
+    }
+    return metricsGuard && *metricsGuard;
+}
+
+observability::MetricsEntry* FindSendTypeMetrics(const TransportCatalog& catalog, const TransportInfo& info)
+{
+    const auto* sendType =
+        catalog.GetSendTypeWrapperPtr(info.msg_type, info.topic_name, info.pkg_path, info.module_name);
+    return sendType ? sendType->cached_metrics : nullptr;
+}
+
+// Counts one logical publish and, for a context that was already used, its rejection.
+void CountLogicalPublish(observability::MetricsEntry* metricSlots, bool invalidContext)
+{
+    if (metricSlots == nullptr) {
+        return;
+    }
+    metricSlots->logical->attempted.fetch_add(1, std::memory_order_relaxed);
+    if (invalidContext) {
+        metricSlots->logical->rejected.fetch_add(1, std::memory_order_relaxed);
+    }
+}
+
+observability::MetricsEntry* AdmitSendTypeMetrics(std::optional<observability::CachedMetricsReadGuard>& metricsGuard,
+                                                  const SendTypeWrapper& sendType)
+{
+    return AdmitCachedMetrics(metricsGuard, sendType.cached_metrics_gate) ? sendType.cached_metrics : nullptr;
+}
+
+// Counts one logical publish of a registered publisher while its metrics gate admits readers.
+void CountSendTypePublish(const SendTypeWrapper& sendType, bool invalidContext)
+{
+    std::optional<observability::CachedMetricsReadGuard> metricsGuard;
+    CountLogicalPublish(AdmitSendTypeMetrics(metricsGuard, sendType), invalidContext);
+}
+
+observability::Registry::DriverSlot* DriverMetricSlot(const observability::MetricsEntry* metricSlots,
+                                                      size_t driverIndex)
+{
+    if (metricSlots == nullptr || driverIndex >= metricSlots->drivers.size()) {
+        return nullptr;
+    }
+    return metricSlots->drivers[driverIndex];
+}
+
+template <class Registration>
+const void* RegisterPodMetrics(const void* dispatcher, Registration& registration, std::string_view topicName,
+                               std::string_view msgType)
+{
+    // Sidecar registration uses the stable heap object identity and completes
+    // before Start/Freeze. Rollback below removes the identity if publishing
+    // the dispatcher registration fails; Registry slots remain sidecar-owned.
+    try {
+        (void)observability::CoreMetricsController().RegisterPod(dispatcher, &registration, topicName, msgType,
+                                                                 registration.driver, &registration.cached_metrics);
+        return &registration;
+    } catch (...) {
+        // Observability is fail-open and cannot alter POD registration.
+        return nullptr;
+    }
+}
+
+void UnregisterPendingPodMetrics(const void* dispatcher, const void* pendingMetricsRegistration)
+{
+    if (pendingMetricsRegistration) {
+        observability::CoreMetricsController().UnregisterPod(dispatcher, pendingMetricsRegistration);
+    }
+}
+
+std::shared_ptr<observability::Registry::LoanedReceiveSlot> RegisterLoanedReceiveMetrics(
+    const void* dispatcher, const std::shared_ptr<LoanedCallbackState>& callbackState, std::string_view topicName,
+    std::string_view msgType, std::string_view driverName)
+{
+    std::shared_ptr<observability::Registry::LoanedReceiveSlot> metricSlot;
+    auto& metrics = observability::CoreMetricsController();
+    if (!metrics.Enabled()) {
+        return metricSlot;
+    }
+    try {
+        metricSlot = metrics.RegisterLoanedReceive(dispatcher, callbackState.get(), topicName, msgType, driverName,
+                                                   callbackState);
+    } catch (...) {
+        metricSlot.reset();
+    }
+    if (metricSlot) {
+        callbackState->SetMetricSlot(metricSlot);
+    }
+    return metricSlot;
+}
+#endif
+
+constexpr const char* kLoanedCallbackUnknownError = "Loaned subscriber callback threw an unknown exception.";
+constexpr const char* kRetainedCallbackUnknownError = "Retained loan subscriber callback threw an unknown exception.";
 } // namespace
 
 uint64_t TransportDriverDispatcher::RegisterPublishTap(PublishTap tap)
@@ -563,9 +741,19 @@ bool TransportDriverDispatcher::OnMessage(MessageHandlerAccessInfoWrapper&& wrap
     auto subFuncSharedPtr = std::make_shared<ibmw::transport::MessageCallback>(wrapper.callback);
     auto callbackRegistrationId = std::make_shared<uint64_t>(0);
 
-    msgHandlerPtr->callback = [this, &filterCollector, subFuncSharedPtr, callbackRegistrationId](
-                                  MessageFrame& msgWrapper, std::function<void()>&& inputReleaseCallback,
-                                  const internal::CallbackInvocationEnvelopeV1* envelope) {
+    msgHandlerPtr->callback = MakeSubscriberCallback(filterCollector, subFuncSharedPtr, callbackRegistrationId);
+
+    return BindMessageHandler(std::move(msgHandlerPtr), *callbackRegistrationId);
+}
+
+template <class SubFunc>
+MessageCallback TransportDriverDispatcher::MakeSubscriberCallback(
+    const FrameworkAsyncTransportFilterCollector& filterCollector, const std::shared_ptr<SubFunc>& subFuncSharedPtr,
+    const std::shared_ptr<uint64_t>& callbackRegistrationId)
+{
+    return [this, &filterCollector, subFuncSharedPtr, callbackRegistrationId](
+               MessageFrame& msgWrapper, std::function<void()>&& inputReleaseCallback,
+               const internal::CallbackInvocationEnvelopeV1* envelope) {
         auto releaseCallbackSharedPtr = std::shared_ptr<std::function<void()>>(
             new std::function<void()>(std::move(inputReleaseCallback)), &RunReleaseAndDelete);
 
@@ -592,21 +780,22 @@ bool TransportDriverDispatcher::OnMessage(MessageHandlerAccessInfoWrapper&& wrap
             },
             msgWrapper);
     };
+}
 
-    if (transport_catalog_ptr_->ContainsMessageHandler(msgType, topicName, wrapper.pkg_path, wrapper.module_name)) {
-        MW_WARN("Msg type '{}' is subscribed repeatedly, topic '{}', module '{}', pkg path '{}'", msgType, topicName,
-                wrapper.module_name, wrapper.pkg_path);
+// Registers a subscriber, whose callback is already set, on every driver of its topic
+// and then in the catalog.
+bool TransportDriverDispatcher::BindMessageHandler(std::unique_ptr<MessageHandlerWrapper>&& msgHandlerPtr,
+                                                   uint64_t& callbackRegistrationId)
+{
+    std::string_view topicName = msgHandlerPtr->info.topic_name;
+    std::string_view msgType = msgHandlerPtr->info.msg_type;
+
+    if (IsSubscribedRepeatedly(msgHandlerPtr->info)) {
         return false;
     }
 
-    auto driverItr = sub_topics_driver_index_map_.find(topicName);
-    if (driverItr == sub_topics_driver_index_map_.end()) {
-        auto driverPtrVec = GetDriversByRules(topicName, sub_topics_drivers_rules_);
-        auto emplaceRet = sub_topics_driver_index_map_.emplace(topicName, std::move(driverPtrVec));
-        driverItr = emplaceRet.first;
-    }
-
-    if (driverItr->second.empty()) {
+    const auto& drivers = ResolveSubDrivers(topicName);
+    if (drivers.empty()) {
         return false;
     }
 
@@ -615,33 +804,25 @@ bool TransportDriverDispatcher::OnMessage(MessageHandlerAccessInfoWrapper&& wrap
         return false;
     }
     msgHandlerPtr->callback_registration_id = ++callback_registration_id_;
-    *callbackRegistrationId = msgHandlerPtr->callback_registration_id;
+    callbackRegistrationId = msgHandlerPtr->callback_registration_id;
 
     std::unique_ptr<MessageHandlerWrapper> canonicalHandler;
     std::vector<std::shared_ptr<MessageCallbackState>> callbackStates;
-    for (auto& itr : driverItr->second) {
-        auto perDriverHandler = std::make_unique<MessageHandlerWrapper>();
-        perDriverHandler->info = msgHandlerPtr->info;
-        perDriverHandler->require_cache_serialization_types = msgHandlerPtr->require_cache_serialization_types;
-        perDriverHandler->callback_registration_id = msgHandlerPtr->callback_registration_id;
+    for (auto* itr : drivers) {
         auto callbackState =
             std::make_shared<MessageCallbackState>(msgHandlerPtr->callback, msgHandlerPtr->callback_registration_id);
         callbackStates.emplace_back(callbackState);
-        perDriverHandler->callback = [callbackState](MessageFrame& message, std::function<void()>&& release,
-                                                     const internal::CallbackInvocationEnvelopeV1* envelope) {
-            MW_ASSERT(callbackState->CallbackRegistrationId() != 0, "Callback registration id is not bound.");
-            callbackState->Invoke(message, std::move(release), envelope);
-        };
+        auto perDriverHandler = MakePerDriverHandler(*msgHandlerPtr, callbackState);
 
         MW_TRACE("Subscribe type '{}' for topic '{}' to driver '{}'.", msgType, topicName, itr->Name());
-        if (itr->OnMessage(*perDriverHandler)) {
-            if (!canonicalHandler) {
-                canonicalHandler = std::move(perDriverHandler);
-            } else {
-                owned_legacy_message_handler_pool_.emplace_back(std::move(perDriverHandler));
-            }
-        } else {
+        if (!itr->OnMessage(*perDriverHandler)) {
             callbackState->Disable();
+            owned_legacy_message_handler_pool_.emplace_back(std::move(perDriverHandler));
+            continue;
+        }
+        if (!canonicalHandler) {
+            canonicalHandler = std::move(perDriverHandler);
+        } else {
             owned_legacy_message_handler_pool_.emplace_back(std::move(perDriverHandler));
         }
     }
@@ -657,6 +838,39 @@ bool TransportDriverDispatcher::OnMessage(MessageHandlerAccessInfoWrapper&& wrap
         return false;
     }
     return true;
+}
+
+bool TransportDriverDispatcher::IsSubscribedRepeatedly(const TransportInfo& info)
+{
+    std::string_view topicName = info.topic_name;
+    std::string_view msgType = info.msg_type;
+    if (!transport_catalog_ptr_->ContainsMessageHandler(msgType, topicName, info.pkg_path, info.module_name)) {
+        return false;
+    }
+    MW_WARN("Msg type '{}' is subscribed repeatedly, topic '{}', module '{}', pkg path '{}'", msgType, topicName,
+            info.module_name, info.pkg_path);
+    return true;
+}
+
+const std::vector<TransportDriver*>& TransportDriverDispatcher::ResolveSubDrivers(std::string_view topicName)
+{
+    auto driverItr = sub_topics_driver_index_map_.find(topicName);
+    if (driverItr == sub_topics_driver_index_map_.end()) {
+        auto driverPtrVec = GetDriversByRules(topicName, sub_topics_drivers_rules_);
+        auto emplaceRet = sub_topics_driver_index_map_.emplace(topicName, std::move(driverPtrVec));
+        driverItr = emplaceRet.first;
+    }
+    return driverItr->second;
+}
+
+const std::vector<TransportDriver*>& TransportDriverDispatcher::ResolvePubDrivers(std::string_view topicName)
+{
+    auto driverItr = pub_topics_driver_index_map_.find(topicName);
+    if (driverItr == pub_topics_driver_index_map_.end()) {
+        auto drivers = GetDriversByRules(topicName, pub_topics_drivers_rules_);
+        driverItr = pub_topics_driver_index_map_.emplace(topicName, std::move(drivers)).first;
+    }
+    return driverItr->second;
 }
 
 bool TransportDriverDispatcher::RegisterSendType(RegisterSendTypeAccessInfoWrapper&& wrapper)
@@ -734,9 +948,7 @@ bool TransportDriverDispatcher::RegisterLoanedPodTopic(RegisterLoanedPodAccessIn
         MW_ERROR("Loaned POD topics can only be registered when state is 'Init'.");
         return false;
     }
-    if (wrapper.initial_size_hint == 0 || wrapper.initial_size_hint > std::numeric_limits<uint32_t>::max() ||
-        wrapper.alignment == 0 || wrapper.alignment > std::numeric_limits<uint32_t>::max() ||
-        (wrapper.alignment & (wrapper.alignment - 1)) != 0) {
+    if (!IsValidPodLayout(wrapper.initial_size_hint, wrapper.alignment)) {
         MW_ERROR("Loaned POD registration requires uint32-compatible size and power-of-two alignment.");
         return false;
     }
@@ -752,45 +964,15 @@ bool TransportDriverDispatcher::RegisterLoanedPodTopic(RegisterLoanedPodAccessIn
         }
         const auto key = MakePodRegistrationKey(msgType, wrapper.topic_name, wrapper.pkg_path, wrapper.module_name);
         if (const auto existing = pod_registration_map_.find(key); existing != pod_registration_map_.end()) {
-            const auto& registration = *existing->second;
-            if (registration.initial_size_hint == wrapper.initial_size_hint &&
-                registration.alignment == wrapper.alignment) {
-                return true;
-            }
-            MW_ERROR("Conflicting loaned POD registration for topic '{}' and type '{}'.", wrapper.topic_name, msgType);
+            return MatchesPodRegistration(*existing->second, wrapper, msgType);
+        }
+
+        const auto& drivers = ResolvePubDrivers(wrapper.topic_name);
+
+        auto registration = MakePodRegistration(wrapper, msgType);
+
+        if (!SelectPodDriver(drivers, *registration, wrapper, msgType)) {
             return false;
-        }
-
-        auto driverItr = pub_topics_driver_index_map_.find(wrapper.topic_name);
-        if (driverItr == pub_topics_driver_index_map_.end()) {
-            auto drivers = GetDriversByRules(wrapper.topic_name, pub_topics_drivers_rules_);
-            driverItr = pub_topics_driver_index_map_.emplace(wrapper.topic_name, std::move(drivers)).first;
-        }
-
-        auto registration = std::make_unique<PodRegistration>();
-        registration->info = TransportInfo{.msg_type = std::string(msgType),
-                                           .topic_name = std::string(wrapper.topic_name),
-                                           .pkg_path = std::string(wrapper.pkg_path),
-                                           .module_name = std::string(wrapper.module_name),
-                                           .index = pub_topic_index_ + 1};
-        registration->initial_size_hint = wrapper.initial_size_hint;
-        registration->alignment = wrapper.alignment;
-        registration->driver = nullptr;
-
-        for (auto* driver : driverItr->second) {
-            const auto capabilities = transport_driver_capabilities_map_.find(driver);
-            if (capabilities == transport_driver_capabilities_map_.end() ||
-                capabilities->second.loaned_pod_registration_v1 == nullptr) {
-                continue;
-            }
-            if (!capabilities->second.loaned_pod_registration_v1->RegisterLoanedPodTopic(
-                    registration->info, wrapper.initial_size_hint, wrapper.alignment)) {
-                MW_WARN("Driver '{}' rejected loaned POD registration for topic '{}' and type '{}'.", driver->Name(),
-                        wrapper.topic_name, msgType);
-                return false;
-            }
-            registration->driver = driver;
-            break;
         }
         if (registration->driver == nullptr) {
             MW_WARN("No publisher driver has the loaned POD registration capability for topic '{}' and type '{}'.",
@@ -798,55 +980,102 @@ bool TransportDriverDispatcher::RegisterLoanedPodTopic(RegisterLoanedPodAccessIn
             return false;
         }
 #ifdef IBMW_ENABLE_CORE_METRICS
-        // Sidecar registration uses the stable heap object identity and completes
-        // before Start/Freeze. Rollback below removes the identity if publishing
-        // the dispatcher registration fails; Registry slots remain sidecar-owned.
-        try {
-            (void)observability::CoreMetricsController().RegisterPod(this, registration.get(), wrapper.topic_name,
-                                                                     msgType, registration->driver,
-                                                                     &registration->cached_metrics);
-            pendingMetricsRegistration = registration.get();
-        } catch (...) {
-            // Observability is fail-open and cannot alter POD registration.
-        }
+        pendingMetricsRegistration = RegisterPodMetrics(this, *registration, wrapper.topic_name, msgType);
 #endif
 
-        // The selected driver's endpoint is already created. If this allocation
-        // or insertion throws, it may remain as an unused idempotent endpoint, but
-        // no dispatcher registration is visible and Loan() cannot route to it.
-#ifdef IBMW_ENABLE_CORE_METRICS
-        auto* registrationIdentity = registration.get();
-#endif
-        const auto insertResult = pod_registration_map_.emplace(key, std::move(registration));
-        if (!insertResult.second) {
-#ifdef IBMW_ENABLE_CORE_METRICS
-            observability::CoreMetricsController().UnregisterPod(this, registrationIdentity);
-#endif
-            MW_ERROR("Loaned POD registration changed concurrently for topic '{}'.", wrapper.topic_name);
+        if (!InsertPodRegistration(key, std::move(registration), wrapper.topic_name)) {
             return false;
         }
-        ++pub_topic_index_;
 #ifdef IBMW_ENABLE_CORE_METRICS
         pendingMetricsRegistration = nullptr;
 #endif
         return true;
     } catch (const std::exception& e) {
 #ifdef IBMW_ENABLE_CORE_METRICS
-        if (pendingMetricsRegistration) {
-            observability::CoreMetricsController().UnregisterPod(this, pendingMetricsRegistration);
-        }
+        UnregisterPendingPodMetrics(this, pendingMetricsRegistration);
 #endif
         MW_ERROR("Loaned POD registration failed: {}", e.what());
         return false;
     } catch (...) {
 #ifdef IBMW_ENABLE_CORE_METRICS
-        if (pendingMetricsRegistration) {
-            observability::CoreMetricsController().UnregisterPod(this, pendingMetricsRegistration);
-        }
+        UnregisterPendingPodMetrics(this, pendingMetricsRegistration);
 #endif
         MW_ERROR("Loaned POD registration failed with an unknown exception.");
         return false;
     }
+}
+
+std::unique_ptr<TransportDriverDispatcher::PodRegistration> TransportDriverDispatcher::MakePodRegistration(
+    const RegisterLoanedPodAccessInfoWrapper& wrapper, std::string_view msgType) const
+{
+    auto registration = std::make_unique<PodRegistration>();
+    registration->info = TransportInfo{.msg_type = std::string(msgType),
+                                       .topic_name = std::string(wrapper.topic_name),
+                                       .pkg_path = std::string(wrapper.pkg_path),
+                                       .module_name = std::string(wrapper.module_name),
+                                       .index = pub_topic_index_ + 1};
+    registration->initial_size_hint = wrapper.initial_size_hint;
+    registration->alignment = wrapper.alignment;
+    registration->driver = nullptr;
+    return registration;
+}
+
+bool TransportDriverDispatcher::InsertPodRegistration(const std::string& key,
+                                                      std::unique_ptr<PodRegistration>&& registration,
+                                                      std::string_view topicName)
+{
+    // The selected driver's endpoint is already created. If this allocation
+    // or insertion throws, it may remain as an unused idempotent endpoint, but
+    // no dispatcher registration is visible and Loan() cannot route to it.
+#ifdef IBMW_ENABLE_CORE_METRICS
+    auto* registrationIdentity = registration.get();
+#endif
+    const auto insertResult = pod_registration_map_.emplace(key, std::move(registration));
+    if (!insertResult.second) {
+#ifdef IBMW_ENABLE_CORE_METRICS
+        observability::CoreMetricsController().UnregisterPod(this, registrationIdentity);
+#endif
+        MW_ERROR("Loaned POD registration changed concurrently for topic '{}'.", topicName);
+        return false;
+    }
+    ++pub_topic_index_;
+    return true;
+}
+
+bool TransportDriverDispatcher::MatchesPodRegistration(const PodRegistration& registration,
+                                                       const RegisterLoanedPodAccessInfoWrapper& wrapper,
+                                                       std::string_view msgType)
+{
+    if (registration.initial_size_hint == wrapper.initial_size_hint && registration.alignment == wrapper.alignment) {
+        return true;
+    }
+    MW_ERROR("Conflicting loaned POD registration for topic '{}' and type '{}'.", wrapper.topic_name, msgType);
+    return false;
+}
+
+// Picks the first driver with the loaned POD registration capability. Returns
+// false when that driver rejects the registration.
+bool TransportDriverDispatcher::SelectPodDriver(const std::vector<TransportDriver*>& drivers,
+                                                PodRegistration& registration,
+                                                const RegisterLoanedPodAccessInfoWrapper& wrapper,
+                                                std::string_view msgType)
+{
+    for (auto* driver : drivers) {
+        const auto capabilities = transport_driver_capabilities_map_.find(driver);
+        if (capabilities == transport_driver_capabilities_map_.end() ||
+            capabilities->second.loaned_pod_registration_v1 == nullptr) {
+            continue;
+        }
+        if (!capabilities->second.loaned_pod_registration_v1->RegisterLoanedPodTopic(
+                registration.info, wrapper.initial_size_hint, wrapper.alignment)) {
+            MW_WARN("Driver '{}' rejected loaned POD registration for topic '{}' and type '{}'.", driver->Name(),
+                    wrapper.topic_name, msgType);
+            return false;
+        }
+        registration.driver = driver;
+        return true;
+    }
+    return true;
 }
 
 void TransportDriverDispatcher::Send(SendAccessInfoWrapper&& wrapper)
@@ -866,35 +1095,16 @@ void TransportDriverDispatcher::Send(SendAccessInfoWrapper&& wrapper)
     ibmw::transport::ContextRef ctxRef(wrapper.ctx_ptr ? wrapper.ctx_ptr : defaultCtx.NativeHandle());
 
     // Find the registered publisher type
-    const auto* sendTypeWrapperPtr = transport_catalog_ptr_->GetSendTypeWrapperPtr(
-        msgType, wrapper.topic_name, wrapper.pkg_path, wrapper.module_name);
-
-    // If publish type is not registered
+    const auto* sendTypeWrapperPtr = FindRegisteredSendType(wrapper, msgType);
     if (sendTypeWrapperPtr == nullptr) {
-        MW_WARN("Publish type unregistered, msg_type: {}, topic_name: {}, pkg_path: {}, module_name: {}.", msgType,
-                wrapper.topic_name, wrapper.pkg_path, wrapper.module_name);
         return;
     }
 
     // Check ctx. The stack default_ctx is fresh and private to this call; a
     // caller's ctx is claimed atomically so concurrent sends cannot both pass.
-    const bool invalidContext =
-        wrapper.ctx_ptr != nullptr &&
-        (ctxRef.GetType() != ibmw_transport_context_type_t::IBMW_TRANSPORT_PUBLISHER_CONTEXT || !ctxRef.TrySetUsed());
+    const bool invalidContext = IsUnusablePublishContext(wrapper.ctx_ptr, ctxRef);
 #ifdef IBMW_ENABLE_CORE_METRICS
-    {
-        std::optional<observability::CachedMetricsReadGuard> metricsGuard;
-        if (sendTypeWrapperPtr->cached_metrics_gate) {
-            metricsGuard.emplace(sendTypeWrapperPtr->cached_metrics_gate);
-        }
-        auto* metricSlots = metricsGuard && *metricsGuard ? sendTypeWrapperPtr->cached_metrics : nullptr;
-        if (metricSlots) {
-            metricSlots->logical->attempted.fetch_add(1, std::memory_order_relaxed);
-            if (invalidContext) {
-                metricSlots->logical->rejected.fetch_add(1, std::memory_order_relaxed);
-            }
-        }
-    }
+    CountSendTypePublish(*sendTypeWrapperPtr, invalidContext);
 #endif
     if (invalidContext) {
         MW_WARN("Publish context has been used!");
@@ -908,11 +1118,7 @@ void TransportDriverDispatcher::Send(SendAccessInfoWrapper&& wrapper)
     // pointer skips per-message map lookup; pointer was populated at
     // RegisterSendType time and is non-null for any wrapper produced by
     // RegisterSendType).
-    if (auto* seqCounter = sendTypeWrapperPtr->cached_seq_counter) [[likely]] {
-        uint64_t seq = ++(*seqCounter);
-        SetMetaUint64(ctxRef, IBMW_TRANSPORT_CONTEXT_KEY_PUB_SEQ, seq);
-    }
-    SetMetaUint64(ctxRef, IBMW_TRANSPORT_CONTEXT_KEY_PUB_TIMESTAMP, ibmw::common::util::GetCurTimestampNs());
+    StampPublishContext(ctxRef, sendTypeWrapperPtr->cached_seq_counter);
 
     // Phase 7 §7.2 C2: cached filter collector + driver vector skip two
     // additional per-message hash lookups (filter_bus and
@@ -920,9 +1126,7 @@ void TransportDriverDispatcher::Send(SendAccessInfoWrapper&& wrapper)
     const auto& filterCollector = *sendTypeWrapperPtr->cached_filter_collector;
     const auto& cachedDrivers = sendTypeWrapperPtr->cached_drivers;
 #ifdef IBMW_ENABLE_COMM_TRACE
-    const auto& cachedSendOverlays = sendTypeWrapperPtr->cached_send_overlays;
-    auto* observedOverlay =
-        cachedDrivers.size() == 1 && cachedSendOverlays.size() == 1 ? cachedSendOverlays.front() : nullptr;
+    auto* observedOverlay = ObservedSendOverlay(*sendTypeWrapperPtr);
 #endif
 
     // Phase 7 §7.2 C4: stack-allocated MessageFrame. InvokeTransport is
@@ -951,55 +1155,59 @@ void TransportDriverDispatcher::Send(SendAccessInfoWrapper&& wrapper)
             }
 #ifdef IBMW_ENABLE_CORE_METRICS
             std::optional<observability::CachedMetricsReadGuard> metricsGuard;
-            if (sendTypeWrapperPtr->cached_metrics_gate) {
-                metricsGuard.emplace(sendTypeWrapperPtr->cached_metrics_gate);
-            }
-            auto* metricSlots = metricsGuard && *metricsGuard ? sendTypeWrapperPtr->cached_metrics : nullptr;
-            if (metricSlots == nullptr) {
-                for (auto* itr : cachedDrivers) {
-                    MW_TRACE("Publish msg '{}' for topic '{}' to transport driver '{}'", msgWrapper.info.msg_type,
-                             msgWrapper.info.topic_name, itr->Name());
-#ifdef IBMW_ENABLE_COMM_TRACE
-                    if (observedOverlay != nullptr && publishEnvelope.valid()) {
-                        observedOverlay->SendObserved(msgWrapper, publishEnvelope);
-                    } else {
-                        itr->Send(msgWrapper);
-                    }
+            auto* metricSlots = AdmitSendTypeMetrics(metricsGuard, *sendTypeWrapperPtr);
 #else
-                    itr->Send(msgWrapper);
-#endif
-                }
-                return;
-            }
-#endif
-            for (size_t driverIndex = 0; driverIndex < cachedDrivers.size(); ++driverIndex) {
-                auto* itr = cachedDrivers[driverIndex];
-                MW_TRACE("Publish msg '{}' for topic '{}' to transport driver '{}'", msgWrapper.info.msg_type,
-                         msgWrapper.info.topic_name, itr->Name());
-#ifdef IBMW_ENABLE_CORE_METRICS
-                auto* metricSlot =
-                    driverIndex < metricSlots->drivers.size() ? metricSlots->drivers[driverIndex] : nullptr;
-                if (metricSlot) {
-                    metricSlot->attempted.fetch_add(1, std::memory_order_relaxed);
-                }
+            constexpr std::nullptr_t metricSlots = nullptr;
 #endif
 #ifdef IBMW_ENABLE_COMM_TRACE
-                if (observedOverlay != nullptr && publishEnvelope.valid()) {
-                    observedOverlay->SendObserved(msgWrapper, publishEnvelope);
-                } else {
-                    itr->Send(msgWrapper);
-                }
+            PublishToDrivers(msgWrapper, msgWrapper.info.topic_name, cachedDrivers, metricSlots,
+                             ObservedDriverSend{observedOverlay, publishEnvelope});
 #else
-                itr->Send(msgWrapper);
+            PublishToDrivers(msgWrapper, msgWrapper.info.topic_name, cachedDrivers, metricSlots, DirectDriverSend{});
 #endif
-#ifdef IBMW_ENABLE_CORE_METRICS
-                if (metricSlot) {
-                    metricSlot->returned.fetch_add(1, std::memory_order_relaxed);
-                }
-#endif
-            }
         },
         frame);
+}
+
+const SendTypeWrapper* TransportDriverDispatcher::FindRegisteredSendType(const SendAccessInfoWrapper& wrapper,
+                                                                         std::string_view msgType)
+{
+    const auto* sendTypeWrapperPtr = transport_catalog_ptr_->GetSendTypeWrapperPtr(
+        msgType, wrapper.topic_name, wrapper.pkg_path, wrapper.module_name);
+
+    // If publish type is not registered
+    if (sendTypeWrapperPtr == nullptr) {
+        MW_WARN("Publish type unregistered, msg_type: {}, topic_name: {}, pkg_path: {}, module_name: {}.", msgType,
+                wrapper.topic_name, wrapper.pkg_path, wrapper.module_name);
+    }
+    return sendTypeWrapperPtr;
+}
+
+// Sends one filtered message to every driver in order. metricSlots, when set,
+// counts each driver call.
+template <class MetricSlots, class SendToDriver>
+void TransportDriverDispatcher::PublishToDrivers(MessageFrame& msgWrapper, std::string_view topicName,
+                                                 const std::vector<TransportDriver*>& drivers,
+                                                 [[maybe_unused]] MetricSlots metricSlots,
+                                                 const SendToDriver& sendToDriver)
+{
+    for (size_t driverIndex = 0; driverIndex < drivers.size(); ++driverIndex) {
+        auto* itr = drivers[driverIndex];
+        MW_TRACE("Publish msg '{}' for topic '{}' to transport driver '{}'", msgWrapper.info.msg_type, topicName,
+                 itr->Name());
+#ifdef IBMW_ENABLE_CORE_METRICS
+        auto* metricSlot = DriverMetricSlot(metricSlots, driverIndex);
+        if (metricSlot) {
+            metricSlot->attempted.fetch_add(1, std::memory_order_relaxed);
+        }
+#endif
+        sendToDriver(itr, msgWrapper);
+#ifdef IBMW_ENABLE_CORE_METRICS
+        if (metricSlot) {
+            metricSlot->returned.fetch_add(1, std::memory_order_relaxed);
+        }
+#endif
+    }
 }
 
 bool TransportDriverDispatcher::OnMessage(MessageHandlerWrapper&& wrapper)
@@ -1012,7 +1220,6 @@ bool TransportDriverDispatcher::OnMessage(MessageHandlerWrapper&& wrapper)
     auto msgHandlerPtr = std::make_unique<MessageHandlerWrapper>(std::move(wrapper));
 
     std::string_view topicName = msgHandlerPtr->info.topic_name;
-    std::string_view msgType = msgHandlerPtr->info.msg_type;
 
     // create filter
     auto filterNameVec = GetFilterRules(topicName, subscribe_filters_rules_);
@@ -1048,71 +1255,7 @@ bool TransportDriverDispatcher::OnMessage(MessageHandlerWrapper&& wrapper)
             msgWrapper);
     };
 
-    if (transport_catalog_ptr_->ContainsMessageHandler(msgType, topicName, msgHandlerPtr->info.pkg_path,
-                                                       msgHandlerPtr->info.module_name)) {
-        MW_WARN("Msg type '{}' is subscribed repeatedly, topic '{}', module '{}', pkg path '{}'", msgType, topicName,
-                msgHandlerPtr->info.module_name, msgHandlerPtr->info.pkg_path);
-        return false;
-    }
-
-    auto driverItr = sub_topics_driver_index_map_.find(topicName);
-    if (driverItr == sub_topics_driver_index_map_.end()) {
-        auto driverPtrVec = GetDriversByRules(topicName, sub_topics_drivers_rules_);
-        auto emplaceRet = sub_topics_driver_index_map_.emplace(topicName, std::move(driverPtrVec));
-        driverItr = emplaceRet.first;
-    }
-
-    if (driverItr->second.empty()) {
-        return false;
-    }
-
-    if (callback_registration_id_ == std::numeric_limits<uint64_t>::max()) {
-        MW_ERROR("Callback registration id space is exhausted.");
-        return false;
-    }
-    msgHandlerPtr->callback_registration_id = ++callback_registration_id_;
-    *callbackRegistrationId = msgHandlerPtr->callback_registration_id;
-
-    std::unique_ptr<MessageHandlerWrapper> canonicalHandler;
-    std::vector<std::shared_ptr<MessageCallbackState>> callbackStates;
-    for (auto& itr : driverItr->second) {
-        auto perDriverHandler = std::make_unique<MessageHandlerWrapper>();
-        perDriverHandler->info = msgHandlerPtr->info;
-        perDriverHandler->require_cache_serialization_types = msgHandlerPtr->require_cache_serialization_types;
-        perDriverHandler->callback_registration_id = msgHandlerPtr->callback_registration_id;
-        auto callbackState =
-            std::make_shared<MessageCallbackState>(msgHandlerPtr->callback, msgHandlerPtr->callback_registration_id);
-        callbackStates.emplace_back(callbackState);
-        perDriverHandler->callback = [callbackState](MessageFrame& message, std::function<void()>&& release,
-                                                     const internal::CallbackInvocationEnvelopeV1* envelope) {
-            MW_ASSERT(callbackState->CallbackRegistrationId() != 0, "Callback registration id is not bound.");
-            callbackState->Invoke(message, std::move(release), envelope);
-        };
-
-        MW_TRACE("Subscribe type '{}' for topic '{}' to driver '{}'.", msgType, topicName, itr->Name());
-        if (itr->OnMessage(*perDriverHandler)) {
-            if (!canonicalHandler) {
-                canonicalHandler = std::move(perDriverHandler);
-            } else {
-                owned_legacy_message_handler_pool_.emplace_back(std::move(perDriverHandler));
-            }
-        } else {
-            callbackState->Disable();
-            owned_legacy_message_handler_pool_.emplace_back(std::move(perDriverHandler));
-        }
-    }
-    if (!canonicalHandler) {
-        return false;
-    }
-
-    if (!transport_catalog_ptr_->OnMessage(std::move(canonicalHandler))) {
-        for (auto& callbackState : callbackStates) {
-            callbackState->Disable();
-        }
-        owned_legacy_message_handler_pool_.emplace_back(std::move(canonicalHandler));
-        return false;
-    }
-    return true;
+    return BindMessageHandler(std::move(msgHandlerPtr), *callbackRegistrationId);
 }
 
 bool TransportDriverDispatcher::RegisterSendType(SendTypeWrapper&& wrapper)
@@ -1258,24 +1401,10 @@ void TransportDriverDispatcher::Send(MessageFrame&& wrapper)
 #ifdef IBMW_ENABLE_CORE_METRICS
     {
         std::optional<observability::CachedMetricsReadGuard> metricsGuard;
-        if (cached_metrics_gate_) {
-            metricsGuard.emplace(cached_metrics_gate_);
-        }
-        observability::MetricsEntry* metricSlots = nullptr;
-        if (metricsGuard && *metricsGuard) {
-            const auto* sendType = transport_catalog_ptr_->GetSendTypeWrapperPtr(
-                publishMsgWrapperPtr->info.msg_type, publishMsgWrapperPtr->info.topic_name,
-                publishMsgWrapperPtr->info.pkg_path, publishMsgWrapperPtr->info.module_name);
-            if (sendType) {
-                metricSlots = sendType->cached_metrics;
-            }
-        }
-        if (metricSlots) {
-            metricSlots->logical->attempted.fetch_add(1, std::memory_order_relaxed);
-            if (invalidContext) {
-                metricSlots->logical->rejected.fetch_add(1, std::memory_order_relaxed);
-            }
-        }
+        CountLogicalPublish(AdmitCachedMetrics(metricsGuard, cached_metrics_gate_)
+                                ? FindSendTypeMetrics(*transport_catalog_ptr_, publishMsgWrapperPtr->info)
+                                : nullptr,
+                            invalidContext);
     }
 #endif
     if (invalidContext) {
@@ -1285,12 +1414,7 @@ void TransportDriverDispatcher::Send(MessageFrame&& wrapper)
 
     // set publish sequence into context if available
     auto it = pub_topic_seq_map_.find(publishMsgWrapperPtr->info.topic_name);
-    if (it != pub_topic_seq_map_.end()) {
-        uint64_t seq = ++(it->second);
-        SetMetaUint64(ctxRef, IBMW_TRANSPORT_CONTEXT_KEY_PUB_SEQ, seq);
-    }
-
-    SetMetaUint64(ctxRef, IBMW_TRANSPORT_CONTEXT_KEY_PUB_TIMESTAMP, ibmw::common::util::GetCurTimestampNs());
+    StampPublishContext(ctxRef, it != pub_topic_seq_map_.end() ? &it->second : nullptr);
 
     // Find filter
     const auto& filterCollector = publish_filter_bus_ptr_->GetFilterCollector(publishMsgWrapperPtr->info.topic_name);
@@ -1313,45 +1437,13 @@ void TransportDriverDispatcher::Send(MessageFrame&& wrapper)
 
 #ifdef IBMW_ENABLE_CORE_METRICS
             std::optional<observability::CachedMetricsReadGuard> metricsGuard;
-            if (cached_metrics_gate_) {
-                metricsGuard.emplace(cached_metrics_gate_);
-            }
-            observability::MetricsEntry* metricSlots = nullptr;
-            if (metricsGuard && *metricsGuard) {
-                const auto* sendType = transport_catalog_ptr_->GetSendTypeWrapperPtr(
-                    msgWrapper.info.msg_type, msgWrapper.info.topic_name, msgWrapper.info.pkg_path,
-                    msgWrapper.info.module_name);
-                if (sendType) {
-                    metricSlots = sendType->cached_metrics;
-                }
-            }
-            if (metricSlots == nullptr) {
-                for (auto* itr : findItr->second) {
-                    MW_TRACE("Publish msg '{}' for topic '{}' to transport driver '{}'", msgWrapper.info.msg_type,
-                             topicName, itr->Name());
-                    itr->Send(msgWrapper);
-                }
-                return;
-            }
+            auto* metricSlots = AdmitCachedMetrics(metricsGuard, cached_metrics_gate_)
+                                    ? FindSendTypeMetrics(*transport_catalog_ptr_, msgWrapper.info)
+                                    : nullptr;
+#else
+            constexpr std::nullptr_t metricSlots = nullptr;
 #endif
-            for (size_t driverIndex = 0; driverIndex < findItr->second.size(); ++driverIndex) {
-                auto* itr = findItr->second[driverIndex];
-                MW_TRACE("Publish msg '{}' for topic '{}' to transport driver '{}'", msgWrapper.info.msg_type,
-                         topicName, itr->Name());
-#ifdef IBMW_ENABLE_CORE_METRICS
-                auto* metricSlot =
-                    driverIndex < metricSlots->drivers.size() ? metricSlots->drivers[driverIndex] : nullptr;
-                if (metricSlot) {
-                    metricSlot->attempted.fetch_add(1, std::memory_order_relaxed);
-                }
-#endif
-                itr->Send(msgWrapper);
-#ifdef IBMW_ENABLE_CORE_METRICS
-                if (metricSlot) {
-                    metricSlot->returned.fetch_add(1, std::memory_order_relaxed);
-                }
-#endif
-            }
+            PublishToDrivers(msgWrapper, topicName, findItr->second, metricSlots, DirectDriverSend{});
         },
         *publishMsgWrapperPtr);
 }
@@ -1383,51 +1475,13 @@ LoanedSampleHandle TransportDriverDispatcher::Loan(LoanAccessInfoWrapper&& wrapp
     auto msgType = util::ToStdStringView(wrapper.msg_type);
 #ifdef IBMW_ENABLE_CORE_METRICS
     std::optional<observability::CachedMetricsReadGuard> metricsGuard;
-    if (cached_metrics_gate_) {
-        metricsGuard.emplace(cached_metrics_gate_);
-    }
+    const bool metricsAdmitted = AdmitCachedMetrics(metricsGuard, cached_metrics_gate_);
+#else
+    const bool metricsAdmitted = false;
 #endif
 
-    if (wrapper.mode == LoanMode::kPodOnly) {
-        try {
-            const auto key = MakePodRegistrationKey(msgType, wrapper.topic_name, wrapper.pkg_path, wrapper.module_name);
-            const auto pod = pod_registration_map_.find(key);
-            if (pod != pod_registration_map_.end()) {
-                const auto& registration = *pod->second;
-                LoanedSampleHandle candidate{};
-#ifdef IBMW_ENABLE_CORE_METRICS
-                auto* podMetrics = metricsGuard && *metricsGuard && observability::CoreMetricsController().Enabled()
-                                       ? registration.cached_metrics
-                                       : nullptr;
-                if (podMetrics) {
-                    observability::CoreMetricsController().registry().AddPodLoanAttempt(podMetrics->logical);
-                }
-#endif
-                const bool loaned = registration.driver->LoanSample(registration.info, wrapper.requested_size,
-                                                                    wrapper.mode, nullptr, candidate); // ctx = nullptr
-                // LoanSample's established contract is its boolean result. Metrics may
-                // observe malformed/incomplete side data, but must not turn a true
-                // driver result into a transport failure.
-                if (loaned) {
-                    handle = candidate;
-#ifdef IBMW_ENABLE_CORE_METRICS
-                    if (podMetrics) {
-                        observability::CoreMetricsController().registry().AddPodLoanSucceeded(podMetrics->logical);
-                    }
-#endif
-                    return handle;
-                }
-#ifdef IBMW_ENABLE_CORE_METRICS
-                if (podMetrics) {
-                    observability::CoreMetricsController().registry().AddPodLoanFailed(podMetrics->logical);
-                }
-#endif
-                return handle;
-            }
-        } catch (const std::exception& e) {
-            MW_ERROR("Loan POD lookup failed: {}", e.what());
-            return handle;
-        }
+    if (wrapper.mode == LoanMode::kPodOnly && TryLoanPod(wrapper, msgType, metricsAdmitted, handle)) {
+        return handle;
     }
 
     const auto* sendTypeWrapperPtr = transport_catalog_ptr_->GetSendTypeWrapperPtr(
@@ -1445,7 +1499,7 @@ LoanedSampleHandle TransportDriverDispatcher::Loan(LoanAccessInfoWrapper&& wrapp
     }
 
 #ifdef IBMW_ENABLE_CORE_METRICS
-    auto* metricSlots = metricsGuard && *metricsGuard ? sendTypeWrapperPtr->cached_metrics : nullptr;
+    auto* metricSlots = metricsAdmitted ? sendTypeWrapperPtr->cached_metrics : nullptr;
     if (metricSlots) {
         metricSlots->logical->loan_attempted.fetch_add(1, std::memory_order_relaxed);
     }
@@ -1476,6 +1530,52 @@ LoanedSampleHandle TransportDriverDispatcher::Loan(LoanAccessInfoWrapper&& wrapp
     }
 #endif
     return handle;
+}
+
+// Loans from the registered POD driver of this topic. Returns false when the
+// topic has no POD registration, so Loan() goes on with the catalog path.
+bool TransportDriverDispatcher::TryLoanPod(const LoanAccessInfoWrapper& wrapper, std::string_view msgType,
+                                           [[maybe_unused]] bool metricsAdmitted, LoanedSampleHandle& handle)
+{
+    try {
+        const auto key = MakePodRegistrationKey(msgType, wrapper.topic_name, wrapper.pkg_path, wrapper.module_name);
+        const auto pod = pod_registration_map_.find(key);
+        if (pod == pod_registration_map_.end()) {
+            return false;
+        }
+        const auto& registration = *pod->second;
+        LoanedSampleHandle candidate{};
+#ifdef IBMW_ENABLE_CORE_METRICS
+        auto* podMetrics =
+            metricsAdmitted && observability::CoreMetricsController().Enabled() ? registration.cached_metrics : nullptr;
+        if (podMetrics) {
+            observability::CoreMetricsController().registry().AddPodLoanAttempt(podMetrics->logical);
+        }
+#endif
+        const bool loaned = registration.driver->LoanSample(registration.info, wrapper.requested_size, wrapper.mode,
+                                                            nullptr, candidate); // ctx = nullptr
+        // LoanSample's established contract is its boolean result. Metrics may
+        // observe malformed/incomplete side data, but must not turn a true
+        // driver result into a transport failure.
+        if (loaned) {
+            handle = candidate;
+#ifdef IBMW_ENABLE_CORE_METRICS
+            if (podMetrics) {
+                observability::CoreMetricsController().registry().AddPodLoanSucceeded(podMetrics->logical);
+            }
+#endif
+            return true;
+        }
+#ifdef IBMW_ENABLE_CORE_METRICS
+        if (podMetrics) {
+            observability::CoreMetricsController().registry().AddPodLoanFailed(podMetrics->logical);
+        }
+#endif
+        return true;
+    } catch (const std::exception& e) {
+        MW_ERROR("Loan POD lookup failed: {}", e.what());
+        return true;
+    }
 }
 
 void TransportDriverDispatcher::PublishLoaned(LoanedSampleHandle& handle)
@@ -1608,89 +1708,13 @@ bool TransportDriverDispatcher::AttachLoaned(MessageHandlerAccessInfoWrapper&& w
 
     // Resolve sub-topic driver list (lazy populate, same pattern as
     // OnMessage above).
-    auto driverItr = sub_topics_driver_index_map_.find(topicName);
-    if (driverItr == sub_topics_driver_index_map_.end()) {
-        auto driverPtrVec = GetDriversByRules(topicName, sub_topics_drivers_rules_);
-        auto emplaceRet = sub_topics_driver_index_map_.emplace(topicName, std::move(driverPtrVec));
-        driverItr = emplaceRet.first;
-    }
+    const auto& drivers = ResolveSubDrivers(topicName);
 
     // First-success-wins: ask each driver in registration order.
-    for (auto* driver : driverItr->second) {
+    for (auto* driver : drivers) {
         auto callbackState = std::make_shared<LoanedCallbackState>(LoanedMessageHandlerCallback{});
-#ifdef IBMW_ENABLE_CORE_METRICS
-        std::shared_ptr<observability::Registry::LoanedReceiveSlot> metricSlot;
-        auto& metrics = observability::CoreMetricsController();
-        if (metrics.Enabled()) {
-            try {
-                metricSlot = metrics.RegisterLoanedReceive(this, callbackState.get(), topicName, msgType,
-                                                           driver->Name(), callbackState);
-            } catch (...) {
-                metricSlot.reset();
-            }
-            if (metricSlot) {
-                callbackState->SetMetricSlot(metricSlot);
-            }
-        }
-#endif
-        LoanedMessageHandlerCallback callback;
-        LoanedMessageHandlerCallback outerCallback;
-#ifdef IBMW_ENABLE_CORE_METRICS
-        if (metricSlot) {
-            callback = [this, subFuncSharedPtr, metricSlot](const ibmw_transport_context_base_t* ctxPtr,
-                                                            const void* payloadPtr, size_t payloadSize,
-                                                            std::function<void()>&& inputReleaseCallback) {
-                ibmw::transport::SubscriberReleaseCallback releaseCallback(std::move(inputReleaseCallback));
-                try {
-                    {
-                        IBMW_COMM_TRACE_CALLBACK_SCOPE();
-                        (*subFuncSharedPtr)(ctxPtr, payloadPtr, payloadSize, releaseCallback.NativeHandle());
-                    }
-                    metricSlot->callback_completed.fetch_add(1, std::memory_order_relaxed);
-                } catch (const std::exception& e) {
-                    metricSlot->callback_threw_std.fetch_add(1, std::memory_order_relaxed);
-                    MW_ERROR("{}", e.what());
-                } catch (...) {
-                    metricSlot->callback_threw_nonstd.fetch_add(1, std::memory_order_relaxed);
-                    MW_ERROR("Loaned subscriber callback threw an unknown exception.");
-                }
-                if (releaseCallback) {
-                    releaseCallback();
-                }
-            };
-            outerCallback = [callbackState, metricSlot](const ibmw_transport_context_base_t* ctxPtr,
-                                                        const void* payloadPtr, size_t payloadSize,
-                                                        std::function<void()>&& release) {
-                // Wrap outside the registration gate: a failed-driver or lifecycle
-                // residual is not entered, but an actual release is still auditable.
-                InvokeWithReleaseMetrics(callbackState, metricSlot, ctxPtr, payloadPtr, payloadSize,
-                                         std::move(release));
-            };
-        } else
-#endif
-        {
-            callback = [this, subFuncSharedPtr](const ibmw_transport_context_base_t* ctxPtr, const void* payloadPtr,
-                                                size_t payloadSize, std::function<void()>&& inputReleaseCallback) {
-                ibmw::transport::SubscriberReleaseCallback releaseCallback(std::move(inputReleaseCallback));
-                try {
-                    IBMW_COMM_TRACE_CALLBACK_SCOPE();
-                    (*subFuncSharedPtr)(ctxPtr, payloadPtr, payloadSize, releaseCallback.NativeHandle());
-                } catch (const std::exception& e) {
-                    MW_ERROR("{}", e.what());
-                } catch (...) {
-                    MW_ERROR("Loaned subscriber callback threw an unknown exception.");
-                }
-                if (releaseCallback) {
-                    releaseCallback();
-                }
-            };
-            outerCallback = [callbackState](const ibmw_transport_context_base_t* ctxPtr, const void* payloadPtr,
-                                            size_t payloadSize, std::function<void()>&& release) {
-                callbackState->Invoke(ctxPtr, payloadPtr, payloadSize, std::move(release));
-            };
-        }
-        callbackState->SetCallback(std::move(callback));
-        LoanedMessageHandlerWrapper loanedHandler{.info = handlerInfo, .callback = std::move(outerCallback)};
+        auto loanedHandler =
+            PrepareLoanedHandler(callbackState, handlerInfo, subFuncSharedPtr, driver, kLoanedCallbackUnknownError);
         MW_TRACE("AttachLoaned type '{}' for topic '{}' to driver '{}'.", msgType, topicName, driver->Name());
         if (driver->AttachLoaned(loanedHandler)) {
             return true;
@@ -1735,91 +1759,17 @@ std::unique_ptr<LoanedSubscriptionHandle> TransportDriverDispatcher::AttachLoane
                                     .msg_type_support_ref = msgTypeSupportRef};
 
     auto subFuncSharedPtr = std::make_shared<ibmw::transport::LoanedMessageCallback>(wrapper.callback);
-    auto driverItr = sub_topics_driver_index_map_.find(topicName);
-    if (driverItr == sub_topics_driver_index_map_.end()) {
-        auto driverPtrVec = GetDriversByRules(topicName, sub_topics_drivers_rules_);
-        auto emplaceRet = sub_topics_driver_index_map_.emplace(topicName, std::move(driverPtrVec));
-        driverItr = emplaceRet.first;
-    }
+    const auto& drivers = ResolveSubDrivers(topicName);
 
-    for (auto* driver : driverItr->second) {
+    for (auto* driver : drivers) {
         const auto capabilities = transport_driver_capabilities_map_.find(driver);
         if (capabilities == transport_driver_capabilities_map_.end() ||
             capabilities->second.retained_loan_v1 == nullptr) {
             continue;
         }
         auto callbackState = std::make_shared<LoanedCallbackState>(LoanedMessageHandlerCallback{});
-#ifdef IBMW_ENABLE_CORE_METRICS
-        std::shared_ptr<observability::Registry::LoanedReceiveSlot> metricSlot;
-        auto& metrics = observability::CoreMetricsController();
-        if (metrics.Enabled()) {
-            try {
-                metricSlot = metrics.RegisterLoanedReceive(this, callbackState.get(), topicName, msgType,
-                                                           driver->Name(), callbackState);
-            } catch (...) {
-                metricSlot.reset();
-            }
-            if (metricSlot) {
-                callbackState->SetMetricSlot(metricSlot);
-            }
-        }
-#endif
-        LoanedMessageHandlerCallback callback;
-        LoanedMessageHandlerCallback outerCallback;
-#ifdef IBMW_ENABLE_CORE_METRICS
-        if (metricSlot) {
-            callback = [this, subFuncSharedPtr, metricSlot](const ibmw_transport_context_base_t* ctxPtr,
-                                                            const void* payloadPtr, size_t payloadSize,
-                                                            std::function<void()>&& inputReleaseCallback) {
-                ibmw::transport::SubscriberReleaseCallback releaseCallback(std::move(inputReleaseCallback));
-                try {
-                    {
-                        IBMW_COMM_TRACE_CALLBACK_SCOPE();
-                        (*subFuncSharedPtr)(ctxPtr, payloadPtr, payloadSize, releaseCallback.NativeHandle());
-                    }
-                    metricSlot->callback_completed.fetch_add(1, std::memory_order_relaxed);
-                } catch (const std::exception& e) {
-                    metricSlot->callback_threw_std.fetch_add(1, std::memory_order_relaxed);
-                    MW_ERROR("{}", e.what());
-                } catch (...) {
-                    metricSlot->callback_threw_nonstd.fetch_add(1, std::memory_order_relaxed);
-                    MW_ERROR("Retained loan subscriber callback threw an unknown exception.");
-                }
-                if (releaseCallback) {
-                    releaseCallback();
-                }
-            };
-            outerCallback = [callbackState, metricSlot](const ibmw_transport_context_base_t* ctxPtr,
-                                                        const void* payloadPtr, size_t payloadSize,
-                                                        std::function<void()>&& release) {
-                InvokeWithReleaseMetrics(callbackState, metricSlot, ctxPtr, payloadPtr, payloadSize,
-                                         std::move(release));
-            };
-        } else
-#endif
-        {
-            callback = [this, subFuncSharedPtr](const ibmw_transport_context_base_t* ctxPtr, const void* payloadPtr,
-                                                size_t payloadSize, std::function<void()>&& inputReleaseCallback) {
-                ibmw::transport::SubscriberReleaseCallback releaseCallback(std::move(inputReleaseCallback));
-                try {
-                    IBMW_COMM_TRACE_CALLBACK_SCOPE();
-                    (*subFuncSharedPtr)(ctxPtr, payloadPtr, payloadSize, releaseCallback.NativeHandle());
-                } catch (const std::exception& e) {
-                    MW_ERROR("{}", e.what());
-                } catch (...) {
-                    MW_ERROR("Retained loan subscriber callback threw an unknown exception.");
-                }
-                if (releaseCallback) {
-                    releaseCallback();
-                }
-            };
-            outerCallback = [callbackState](const ibmw_transport_context_base_t* ctxPtr, const void* payloadPtr,
-                                            size_t payloadSize, std::function<void()>&& release) {
-                callbackState->Invoke(ctxPtr, payloadPtr, payloadSize, std::move(release));
-            };
-        }
-        callbackState->SetCallback(std::move(callback));
-        LoanedMessageHandlerWrapper loanedHandler{.info = handlerInfo, .callback = std::move(outerCallback)};
+        auto loanedHandler =
+            PrepareLoanedHandler(callbackState, handlerInfo, subFuncSharedPtr, driver, kRetainedCallbackUnknownError);
         MW_TRACE("AttachLoanedRetained type '{}' for topic '{}' to driver '{}'.", msgType, topicName, driver->Name());
         auto subscription = capabilities->second.retained_loan_v1->AttachLoanedRetained(loanedHandler, options);
         if (!subscription) {
@@ -1840,5 +1790,92 @@ std::unique_ptr<LoanedSubscriptionHandle> TransportDriverDispatcher::AttachLoane
         topicName, msgType);
     return nullptr;
 }
+
+// Builds the gated handler a driver receives for a loaned subscription: the
+// user callback (with release and exception handling) runs behind
+// callbackState, plus receive metrics when Core Metrics is on.
+template <class CallbackState, class SubFunc>
+LoanedMessageHandlerWrapper TransportDriverDispatcher::PrepareLoanedHandler(
+    const std::shared_ptr<CallbackState>& callbackState, const TransportInfo& handlerInfo,
+    const std::shared_ptr<SubFunc>& subFuncSharedPtr, [[maybe_unused]] TransportDriver* driver,
+    const char* unknownErrorMessage)
+{
+    LoanedMessageHandlerCallback callback;
+    LoanedMessageHandlerCallback outerCallback;
+#ifdef IBMW_ENABLE_CORE_METRICS
+    auto metricSlot =
+        RegisterLoanedReceiveMetrics(this, callbackState, handlerInfo.topic_name, handlerInfo.msg_type, driver->Name());
+    if (metricSlot) {
+        callback = MakeMeteredLoanedUserCallback(subFuncSharedPtr, metricSlot, unknownErrorMessage);
+        outerCallback = [callbackState, metricSlot](const ibmw_transport_context_base_t* ctxPtr, const void* payloadPtr,
+                                                    size_t payloadSize, std::function<void()>&& release) {
+            // Wrap outside the registration gate: a failed-driver or lifecycle
+            // residual is not entered, but an actual release is still auditable.
+            InvokeWithReleaseMetrics(callbackState, metricSlot, ctxPtr, payloadPtr, payloadSize, std::move(release));
+        };
+    } else
+#endif
+    {
+        callback = MakeLoanedUserCallback(subFuncSharedPtr, unknownErrorMessage);
+        outerCallback = [callbackState](const ibmw_transport_context_base_t* ctxPtr, const void* payloadPtr,
+                                        size_t payloadSize, std::function<void()>&& release) {
+            callbackState->Invoke(ctxPtr, payloadPtr, payloadSize, std::move(release));
+        };
+    }
+    callbackState->SetCallback(std::move(callback));
+    return LoanedMessageHandlerWrapper{.info = handlerInfo, .callback = std::move(outerCallback)};
+}
+
+template <class SubFunc>
+LoanedMessageHandlerCallback TransportDriverDispatcher::MakeLoanedUserCallback(
+    const std::shared_ptr<SubFunc>& subFuncSharedPtr, const char* unknownErrorMessage)
+{
+    return [this, subFuncSharedPtr, unknownErrorMessage](const ibmw_transport_context_base_t* ctxPtr,
+                                                         const void* payloadPtr, size_t payloadSize,
+                                                         std::function<void()>&& inputReleaseCallback) {
+        ibmw::transport::SubscriberReleaseCallback releaseCallback(std::move(inputReleaseCallback));
+        try {
+            IBMW_COMM_TRACE_CALLBACK_SCOPE();
+            (*subFuncSharedPtr)(ctxPtr, payloadPtr, payloadSize, releaseCallback.NativeHandle());
+        } catch (const std::exception& e) {
+            MW_ERROR("{}", e.what());
+        } catch (...) {
+            MW_ERROR("{}", unknownErrorMessage);
+        }
+        if (releaseCallback) {
+            releaseCallback();
+        }
+    };
+}
+
+#ifdef IBMW_ENABLE_CORE_METRICS
+template <class SubFunc, class MetricSlot>
+LoanedMessageHandlerCallback TransportDriverDispatcher::MakeMeteredLoanedUserCallback(
+    const std::shared_ptr<SubFunc>& subFuncSharedPtr, const std::shared_ptr<MetricSlot>& metricSlot,
+    const char* unknownErrorMessage)
+{
+    return [this, subFuncSharedPtr, metricSlot, unknownErrorMessage](const ibmw_transport_context_base_t* ctxPtr,
+                                                                     const void* payloadPtr, size_t payloadSize,
+                                                                     std::function<void()>&& inputReleaseCallback) {
+        ibmw::transport::SubscriberReleaseCallback releaseCallback(std::move(inputReleaseCallback));
+        try {
+            {
+                IBMW_COMM_TRACE_CALLBACK_SCOPE();
+                (*subFuncSharedPtr)(ctxPtr, payloadPtr, payloadSize, releaseCallback.NativeHandle());
+            }
+            metricSlot->callback_completed.fetch_add(1, std::memory_order_relaxed);
+        } catch (const std::exception& e) {
+            metricSlot->callback_threw_std.fetch_add(1, std::memory_order_relaxed);
+            MW_ERROR("{}", e.what());
+        } catch (...) {
+            metricSlot->callback_threw_nonstd.fetch_add(1, std::memory_order_relaxed);
+            MW_ERROR("{}", unknownErrorMessage);
+        }
+        if (releaseCallback) {
+            releaseCallback();
+        }
+    };
+}
+#endif
 
 } // namespace ibmw::runtime::core::transport

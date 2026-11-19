@@ -28,6 +28,7 @@
 #include "cpp/util/string.h"
 #include "engine/transport/loaned_sample_handle.h"
 #include "engine/transport/transport_driver_dispatcher.h"
+#include "engine/transport/transport_receiver_access.h"
 #include "base/log_util.h"
 #include "base/string_util.h"
 
@@ -193,110 +194,127 @@ private:
         transport_driver_dispatcher_.ReleaseLoaned(*reinterpret_cast<LoanedSampleHandle*>(handle));
     }
 
+    static bool AbiRegisterSendType(void* ctx, const ibmw_type_support_base_t* msgTypeSupport)
+    {
+        if (ctx == nullptr) {
+            return false;
+        }
+        try {
+            return static_cast<SenderAccess*>(ctx)->RegisterSendType(msgTypeSupport);
+        } catch (...) {
+            static_cast<SenderAccess*>(ctx)->ReportAbiException("register_send_type");
+            return false;
+        }
+    }
+
+    static void AbiSend(void* ctx, ibmw_string_view_t msgType, const ibmw_transport_context_base_t* ctxPtr,
+                        const void* msgPtr)
+    {
+        if (ctx == nullptr) {
+            return;
+        }
+        try {
+            static_cast<SenderAccess*>(ctx)->Send(msgType, ctxPtr, msgPtr);
+        } catch (...) {
+            static_cast<SenderAccess*>(ctx)->ReportAbiException("send");
+        }
+    }
+
+    static ibmw_string_view_t AbiGetTopic(void* ctx)
+    {
+        if (ctx == nullptr) {
+            return {};
+        }
+        try {
+            return ibmw::util::ToIbmwStringView(static_cast<SenderAccess*>(ctx)->topic_name_);
+        } catch (...) {
+            static_cast<SenderAccess*>(ctx)->ReportAbiException("get_topic");
+            return {};
+        }
+    }
+
+    static void AbiMergeSubscribeContextToPublishContext(void* ctx,
+                                                         const ibmw_transport_context_base_t* subscribeCtxPtr,
+                                                         const ibmw_transport_context_base_t* publishCtxPtr)
+    {
+        if (ctx == nullptr) {
+            return;
+        }
+        try {
+            static_cast<SenderAccess*>(ctx)->MergeSubscribeContextToPublishContext(subscribeCtxPtr, publishCtxPtr);
+        } catch (...) {
+            static_cast<SenderAccess*>(ctx)->ReportAbiException("merge_subscribe_context_to_publish_context");
+        }
+    }
+
+    static void AbiLoan(void* ctx, ibmw_string_view_t msgType, size_t requestedSize, ibmw_loan_mode_t mode,
+                        ibmw_loaned_sample_handle_t* outHandle)
+    {
+        if (outHandle == nullptr) {
+            return;
+        }
+        *outHandle = {};
+        if (ctx == nullptr) {
+            return;
+        }
+        try {
+            static_cast<SenderAccess*>(ctx)->Loan(msgType, requestedSize, mode, outHandle);
+        } catch (...) {
+            static_cast<SenderAccess*>(ctx)->ReportAbiException("loan");
+        }
+    }
+
+    static void AbiPublishLoaned(void* ctx, ibmw_loaned_sample_handle_t* handle)
+    {
+        if (ctx == nullptr) {
+            return;
+        }
+        try {
+            static_cast<SenderAccess*>(ctx)->PublishLoaned(handle);
+        } catch (...) {
+            static_cast<SenderAccess*>(ctx)->ReportAbiException("publish_loaned");
+        }
+    }
+
+    static void AbiReleaseLoaned(void* ctx, ibmw_loaned_sample_handle_t* handle)
+    {
+        if (ctx == nullptr) {
+            return;
+        }
+        try {
+            static_cast<SenderAccess*>(ctx)->ReleaseLoaned(handle);
+        } catch (...) {
+            static_cast<SenderAccess*>(ctx)->ReportAbiException("release_loaned");
+        }
+    }
+
+    static bool AbiRegisterLoanedPodTopic(void* ctx, ibmw_string_view_t msgType, size_t initialSizeHint,
+                                          size_t alignment)
+    {
+        if (ctx == nullptr) {
+            return false;
+        }
+        try {
+            return static_cast<SenderAccess*>(ctx)->RegisterLoanedPodTopic(msgType, initialSizeHint, alignment);
+        } catch (...) {
+            static_cast<SenderAccess*>(ctx)->ReportAbiException("register_loaned_pod_topic");
+            return false;
+        }
+    }
+
     static ibmw_transport_sender_base_t GenBase(void* ctx)
     {
         return ibmw_transport_sender_base_t{
             .struct_size = sizeof(ibmw_transport_sender_base_t),
-            .register_send_type = [](void* ctx, const ibmw_type_support_base_t* msgTypeSupport) -> bool {
-                if (ctx == nullptr) {
-                    return false;
-                }
-                try {
-                    return static_cast<SenderAccess*>(ctx)->RegisterSendType(msgTypeSupport);
-                } catch (...) {
-                    static_cast<SenderAccess*>(ctx)->ReportAbiException("register_send_type");
-                    return false;
-                }
-            },
-            .send =
-                [](void* ctx, ibmw_string_view_t msgType, const ibmw_transport_context_base_t* ctxPtr,
-                   const void* msgPtr) {
-                    if (ctx == nullptr) {
-                        return;
-                    }
-                    try {
-                        static_cast<SenderAccess*>(ctx)->Send(msgType, ctxPtr, msgPtr);
-                    } catch (...) {
-                        static_cast<SenderAccess*>(ctx)->ReportAbiException("send");
-                    }
-                },
-            .get_topic = [](void* ctx) -> ibmw_string_view_t {
-                if (ctx == nullptr) {
-                    return {};
-                }
-                try {
-                    return ibmw::util::ToIbmwStringView(static_cast<SenderAccess*>(ctx)->topic_name_);
-                } catch (...) {
-                    static_cast<SenderAccess*>(ctx)->ReportAbiException("get_topic");
-                    return {};
-                }
-            },
-            .merge_subscribe_context_to_publish_context =
-                [](void* ctx,                                            //
-                   const ibmw_transport_context_base_t* subscribeCtxPtr, //
-                   const ibmw_transport_context_base_t* publishCtxPtr) { //
-                    if (ctx == nullptr) {
-                        return;
-                    }
-                    try {
-                        static_cast<SenderAccess*>(ctx)->MergeSubscribeContextToPublishContext(subscribeCtxPtr,
-                                                                                               publishCtxPtr);
-                    } catch (...) {
-                        static_cast<SenderAccess*>(ctx)->ReportAbiException(
-                            "merge_subscribe_context_to_publish_context");
-                    }
-                },
-            .loan =
-                [](void* ctx, ibmw_string_view_t msgType, size_t requestedSize, ibmw_loan_mode_t mode,
-                   ibmw_loaned_sample_handle_t* outHandle) {
-                    if (outHandle == nullptr) {
-                        return;
-                    }
-                    *outHandle = {};
-                    if (ctx == nullptr) {
-                        return;
-                    }
-                    try {
-                        static_cast<SenderAccess*>(ctx)->Loan(msgType, requestedSize, mode, outHandle);
-                    } catch (...) {
-                        static_cast<SenderAccess*>(ctx)->ReportAbiException("loan");
-                    }
-                },
-            .publish_loaned =
-                [](void* ctx, ibmw_loaned_sample_handle_t* handle) {
-                    if (ctx == nullptr) {
-                        return;
-                    }
-                    try {
-                        static_cast<SenderAccess*>(ctx)->PublishLoaned(handle);
-                    } catch (...) {
-                        static_cast<SenderAccess*>(ctx)->ReportAbiException("publish_loaned");
-                    }
-                },
-            .release_loaned =
-                [](void* ctx, ibmw_loaned_sample_handle_t* handle) {
-                    if (ctx == nullptr) {
-                        return;
-                    }
-                    try {
-                        static_cast<SenderAccess*>(ctx)->ReleaseLoaned(handle);
-                    } catch (...) {
-                        static_cast<SenderAccess*>(ctx)->ReportAbiException("release_loaned");
-                    }
-                },
+            .register_send_type = &AbiRegisterSendType,
+            .send = &AbiSend,
+            .get_topic = &AbiGetTopic,
+            .merge_subscribe_context_to_publish_context = &AbiMergeSubscribeContextToPublishContext,
+            .loan = &AbiLoan,
+            .publish_loaned = &AbiPublishLoaned,
+            .release_loaned = &AbiReleaseLoaned,
             .ctx = ctx,
-            .register_loaned_pod_topic = [](void* ctx, ibmw_string_view_t msgType, size_t initialSizeHint,
-                                            size_t alignment) -> bool {
-                if (ctx == nullptr) {
-                    return false;
-                }
-                try {
-                    return static_cast<SenderAccess*>(ctx)->RegisterLoanedPodTopic(msgType, initialSizeHint, alignment);
-                } catch (...) {
-                    static_cast<SenderAccess*>(ctx)->ReportAbiException("register_loaned_pod_topic");
-                    return false;
-                }
-            }};
+            .register_loaned_pod_topic = &AbiRegisterLoanedPodTopic};
     }
 
 private:
@@ -314,171 +332,6 @@ private:
     std::atomic<int64_t> next_report_ms_{0};
 
     const ibmw_transport_sender_base_t base_;
-};
-
-class ReceiverAccess {
-public:
-    ReceiverAccess(std::string_view pkgPath, std::string_view moduleName, std::string_view topicName,
-                   TransportDriverDispatcher& transportDriverBus)
-        : pkg_path_(pkgPath),
-          module_name_(moduleName),
-          topic_name_(topicName),
-          transport_driver_dispatcher_(transportDriverBus),
-          base_(GenBase(this))
-    {}
-    ~ReceiverAccess() = default;
-
-    ReceiverAccess(const ReceiverAccess&) = delete;
-    ReceiverAccess& operator=(const ReceiverAccess&) = delete;
-
-    const ibmw_transport_receiver_base_t* NativeHandle() const { return &base_; }
-
-private:
-    bool OnMessage(const ibmw_type_support_base_t* msgTypeSupport, ibmw_function_base_t* callback)
-    {
-        return transport_driver_dispatcher_.OnMessage(
-            MessageHandlerAccessInfoWrapper{.pkg_path = pkg_path_,
-                                            .module_name = module_name_,
-                                            .topic_name = topic_name_,
-                                            .msg_type_support = msgTypeSupport,
-                                            .callback = callback});
-    }
-
-    // Phase 7 §7.3 §U: receiver-side zero-copy fast lane. Mirrors
-    // SenderAccess loan dispatch; iterates drivers first-success-wins via
-    // the dispatcher and returns false if no driver supports zero-copy
-    // receive for this topic+type.
-    bool AttachLoaned(const ibmw_type_support_base_t* msgTypeSupport, ibmw_function_base_t* callback)
-    {
-        return transport_driver_dispatcher_.AttachLoaned(
-            MessageHandlerAccessInfoWrapper{.pkg_path = pkg_path_,
-                                            .module_name = module_name_,
-                                            .topic_name = topic_name_,
-                                            .msg_type_support = msgTypeSupport,
-                                            .callback = callback});
-    }
-
-    class SubscriptionBase {
-    public:
-        explicit SubscriptionBase(std::unique_ptr<LoanedSubscriptionHandle> subscription)
-            : subscription_(std::move(subscription)), base_(GenBase(this))
-        {}
-
-        ibmw_loaned_subscription_base_t* NativeHandle() noexcept { return &base_; }
-
-    private:
-        static ibmw_loaned_subscription_base_t GenBase(void* ctx)
-        {
-            return ibmw_loaned_subscription_base_t{
-                .stop =
-                    [](void* ctx) {
-                        try {
-                            static_cast<SubscriptionBase*>(ctx)->subscription_->Stop();
-                        } catch (...) {
-                            // Exceptions must not cross the C ABI; stopping is best effort.
-                        }
-                    },
-                .close = [](void* ctx, uint64_t timeoutMs) -> bool {
-                    try {
-                        return static_cast<SubscriptionBase*>(ctx)->subscription_->Close(
-                            std::chrono::milliseconds(timeoutMs));
-                    } catch (...) {
-                        return false;
-                    }
-                },
-                .destroy =
-                    [](void* ctx) {
-                        auto* self = static_cast<SubscriptionBase*>(ctx);
-                        try {
-                            self->subscription_->Stop();
-                            self->subscription_->Close(std::chrono::milliseconds(0));
-                        } catch (...) {
-                            // Exceptions must not cross the C ABI; the handle is destroyed anyway.
-                        }
-                        delete self;
-                    },
-                .ctx = ctx};
-        }
-
-        std::unique_ptr<LoanedSubscriptionHandle> subscription_;
-        ibmw_loaned_subscription_base_t base_;
-    };
-
-    bool AttachLoanedRetained(const ibmw_type_support_base_t* msgTypeSupport, ibmw_function_base_t* callback,
-                              ibmw_retained_loan_options_t options, ibmw_loaned_subscription_base_t** outSubscription)
-    {
-        if (options.max_outstanding == 0 || outSubscription == nullptr) {
-            return false;
-        }
-        *outSubscription = nullptr;
-
-        auto subscription = transport_driver_dispatcher_.AttachLoanedRetained(
-            MessageHandlerAccessInfoWrapper{.pkg_path = pkg_path_,
-                                            .module_name = module_name_,
-                                            .topic_name = topic_name_,
-                                            .msg_type_support = msgTypeSupport,
-                                            .callback = callback},
-            RetainedLoanOptions{options.max_outstanding});
-        if (!subscription) {
-            return false;
-        }
-
-        auto* base = new SubscriptionBase(std::move(subscription));
-        *outSubscription = base->NativeHandle();
-        return true;
-    }
-
-    static ibmw_transport_receiver_base_t GenBase(void* ctx)
-    {
-        return ibmw_transport_receiver_base_t{
-            .struct_size = sizeof(ibmw_transport_receiver_base_t),
-            .on_message = [](void* ctx, const ibmw_type_support_base_t* msgTypeSupport,
-                             ibmw_function_base_t* callback) -> bool {
-                try {
-                    return static_cast<ReceiverAccess*>(ctx)->OnMessage(msgTypeSupport, callback);
-                } catch (...) {
-                    return false;
-                }
-            },
-            .attach_loaned = [](void* ctx, const ibmw_type_support_base_t* msgTypeSupport,
-                                ibmw_function_base_t* callback) -> bool {
-                try {
-                    return static_cast<ReceiverAccess*>(ctx)->AttachLoaned(msgTypeSupport, callback);
-                } catch (...) {
-                    return false;
-                }
-            },
-            .get_topic = [](void* ctx) -> ibmw_string_view_t {
-                try {
-                    return ibmw::util::ToIbmwStringView(static_cast<ReceiverAccess*>(ctx)->topic_name_);
-                } catch (...) {
-                    return {};
-                }
-            },
-            .ctx = ctx,
-            .attach_loaned_retained = [](void* ctx, const ibmw_type_support_base_t* msgTypeSupport,
-                                         ibmw_function_base_t* callback, ibmw_retained_loan_options_t options,
-                                         ibmw_loaned_subscription_base_t** outSubscription) -> bool {
-                if (outSubscription != nullptr) {
-                    *outSubscription = nullptr;
-                }
-                try {
-                    return static_cast<ReceiverAccess*>(ctx)->AttachLoanedRetained(msgTypeSupport, callback, options,
-                                                                                   outSubscription);
-                } catch (...) {
-                    return false;
-                }
-            }};
-    }
-
-private:
-    const std::string pkg_path_;
-    const std::string module_name_;
-    const std::string topic_name_;
-
-    TransportDriverDispatcher& transport_driver_dispatcher_;
-
-    const ibmw_transport_receiver_base_t base_;
 };
 
 class TransportAccess {

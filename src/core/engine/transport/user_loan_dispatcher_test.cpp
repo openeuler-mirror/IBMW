@@ -23,7 +23,9 @@
 #include <future>
 #include <mutex>
 #include <sstream>
+#include <string>
 #include <thread>
+#include <vector>
 
 #include "engine/transport/transport_driver_dispatcher.h"
 #ifdef IBMW_ENABLE_CORE_METRICS
@@ -97,6 +99,51 @@ LoanAccessInfoWrapper LoanRequest()
                                  .mode = LoanMode::kCtxMetaThenPayload};
 }
 
+SendTypeWrapper CameraSendType()
+{
+    SendTypeWrapper wrapper;
+    wrapper.info.msg_type = "Frame";
+    wrapper.info.topic_name = "camera";
+    wrapper.info.pkg_path = "pkg";
+    wrapper.info.module_name = "module";
+    return wrapper;
+}
+
+// Initializes the dispatcher with the given drivers, in order, for every publisher topic.
+void InitializeLoanDispatcher(TransportDriverDispatcher& dispatcher, TransportCatalog& catalog,
+                              FrameworkAsyncTransportFilterBus& publishFilters,
+                              const std::vector<FakeUserLoanDriver*>& drivers)
+{
+    std::vector<std::string> driverNames;
+    for (auto* driver : drivers) {
+        driverNames.emplace_back(driver->Name());
+    }
+    dispatcher.SetTransportCatalog(&catalog);
+    dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publishFilters);
+    dispatcher.SetPubTopicsDriversRules({{".*", driverNames}});
+    for (auto* driver : drivers) {
+        dispatcher.RegisterTransportDriver(driver);
+    }
+    dispatcher.Initialize();
+}
+
+// A handle from a driver this dispatcher does not know is dropped without
+// calling into that driver. Other side data stays driver-private.
+void ExpectForeignHandlesDropped(TransportDriverDispatcher& dispatcher)
+{
+    FakeUserLoanDriver outsider("outsider", FakeUserLoanDriver::Result::kSuccess);
+    LoanedSampleHandle forged;
+    forged.source_driver = &outsider;
+    dispatcher.PublishLoaned(forged);
+    EXPECT_EQ(forged.source_driver, nullptr);
+    EXPECT_EQ(outsider.publish_calls, 0);
+
+    forged.source_driver = &outsider;
+    dispatcher.ReleaseLoaned(forged);
+    EXPECT_EQ(forged.source_driver, nullptr);
+    EXPECT_EQ(outsider.release_calls, 0);
+}
+
 #ifdef IBMW_ENABLE_CORE_METRICS
 // Parks the caller inside Controller::Register, which holds the controller
 // mutex while it reads the driver name.
@@ -124,17 +171,8 @@ TEST(UserLoanDispatcher, LoanCompletionDoesNotTakeTheControllerMutex)
     FakeUserLoanDriver good("good", FakeUserLoanDriver::Result::kSuccess);
 
     metrics.Initialize(&dispatcher);
-    dispatcher.SetTransportCatalog(&catalog);
-    dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publishFilters);
-    dispatcher.SetPubTopicsDriversRules({{".*", {"good"}}});
-    dispatcher.RegisterTransportDriver(&good);
-    dispatcher.Initialize();
-    SendTypeWrapper wrapper;
-    wrapper.info.msg_type = "Frame";
-    wrapper.info.topic_name = "camera";
-    wrapper.info.pkg_path = "pkg";
-    wrapper.info.module_name = "module";
-    ASSERT_TRUE(dispatcher.RegisterSendType(std::move(wrapper)));
+    InitializeLoanDispatcher(dispatcher, catalog, publishFilters, {&good});
+    ASSERT_TRUE(dispatcher.RegisterSendType(CameraSendType()));
     dispatcher.Start();
     auto publish = dispatcher.Loan(LoanRequest());
     auto releaseHandle = dispatcher.Loan(LoanRequest());
@@ -186,19 +224,9 @@ TEST(UserLoanDispatcher, IsolatesFailedAttemptsAndConsumesOnce)
 #ifdef IBMW_ENABLE_CORE_METRICS
     metrics.Initialize(&dispatcher);
 #endif
-    dispatcher.SetTransportCatalog(&catalog);
-    dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publishFilters);
-    dispatcher.SetPubTopicsDriversRules({{".*", {"dirty", "good"}}});
-    dispatcher.RegisterTransportDriver(&dirty);
-    dispatcher.RegisterTransportDriver(&good);
-    dispatcher.Initialize();
+    InitializeLoanDispatcher(dispatcher, catalog, publishFilters, {&dirty, &good});
 
-    SendTypeWrapper wrapper;
-    wrapper.info.msg_type = "Frame";
-    wrapper.info.topic_name = "camera";
-    wrapper.info.pkg_path = "pkg";
-    wrapper.info.module_name = "module";
-    ASSERT_TRUE(dispatcher.RegisterSendType(std::move(wrapper)));
+    ASSERT_TRUE(dispatcher.RegisterSendType(CameraSendType()));
 #ifdef IBMW_ENABLE_CORE_METRICS
     metrics.Start(&dispatcher);
 #endif
@@ -228,19 +256,7 @@ TEST(UserLoanDispatcher, IsolatesFailedAttemptsAndConsumesOnce)
     EXPECT_EQ(good.release_calls, 1);
     EXPECT_TRUE(dispatcher.UnregisterPublishTap(tapHandle));
 
-    // A handle from a driver this dispatcher does not know is dropped without
-    // calling into that driver. Other side data stays driver-private.
-    FakeUserLoanDriver outsider("outsider", FakeUserLoanDriver::Result::kSuccess);
-    LoanedSampleHandle forged;
-    forged.source_driver = &outsider;
-    dispatcher.PublishLoaned(forged);
-    EXPECT_EQ(forged.source_driver, nullptr);
-    EXPECT_EQ(outsider.publish_calls, 0);
-
-    forged.source_driver = &outsider;
-    dispatcher.ReleaseLoaned(forged);
-    EXPECT_EQ(forged.source_driver, nullptr);
-    EXPECT_EQ(outsider.release_calls, 0);
+    ExpectForeignHandlesDropped(dispatcher);
 
 #ifdef IBMW_ENABLE_CORE_METRICS
     const auto json = metrics.registry().SnapshotJsonl();
@@ -356,18 +372,9 @@ TEST(UserLoanMetricsIntegration, RealDispatcherWorkloadWritesFinalSnapshot)
     auto& metrics = observability::CoreMetricsController();
 
     metrics.Initialize(&dispatcher);
-    dispatcher.SetTransportCatalog(&catalog);
-    dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publishFilters);
-    dispatcher.SetPubTopicsDriversRules({{".*", {"metrics-user-loan"}}});
-    dispatcher.RegisterTransportDriver(&driver);
-    dispatcher.Initialize();
+    InitializeLoanDispatcher(dispatcher, catalog, publishFilters, {&driver});
 
-    SendTypeWrapper wrapper;
-    wrapper.info.msg_type = "Frame";
-    wrapper.info.topic_name = "camera";
-    wrapper.info.pkg_path = "pkg";
-    wrapper.info.module_name = "module";
-    ASSERT_TRUE(dispatcher.RegisterSendType(std::move(wrapper)));
+    ASSERT_TRUE(dispatcher.RegisterSendType(CameraSendType()));
 
     metrics.Start(&dispatcher);
     dispatcher.Start();

@@ -16,6 +16,7 @@
 #pragma once
 
 #include <atomic>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <unordered_set>
@@ -118,6 +119,14 @@ private:
     };
     void DrainInflight();
     void ReportIncompatibleCopy(const TransportInfo& pubInfo, std::string_view subPkgPath) noexcept;
+    void DeliverToPkg(MessageFrame& msgWrapper, std::string_view curSubPkgPath, std::string_view serializationType,
+                      bool typeSupportsSerialization, size_t& serializationPkgRemaining);
+    void DeliverByCopy(MessageFrame& msgWrapper,
+                       const TransportCatalog::ModuleMessageHandlerWrapperMap& moduleMsgHandlerMap,
+                       const TransportInfo& tplSubInfo, const std::shared_ptr<ibmw::transport::Context>& ctxPtr);
+    void DeliverSerialized(MessageFrame& msgWrapper,
+                           const TransportCatalog::ModuleMessageHandlerWrapperMap& moduleMsgHandlerMap,
+                           const std::shared_ptr<ibmw::transport::Context>& ctxPtr, bool isLastSerializationPkg);
 
     std::mutex incompatible_copy_mutex_;
     std::unordered_set<std::string> incompatible_copy_reported_;

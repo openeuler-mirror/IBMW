@@ -153,6 +153,19 @@ struct SerializedTransportCapabilityV2 {
         if (!IsUsable()) {
             return false;
         }
+        const bool nativeCapture = capture_mode == SerializedCaptureMode::kNativeSerialized;
+        const bool directCapture = nativeCapture || capture_mode == SerializedCaptureMode::kCachedSerialized;
+        const bool nativePublish = publish_mode == SerializedPublishMode::kNativeSerialized;
+        return HasValidModes() && (!directCapture || !provider_name.empty()) && HasValidOperations() &&
+               (!nativeCapture || serialization == SerializedFormatSupport::kNative) &&
+               (!supports_ack || (nativePublish && operations.wait_for_acknowledgments != nullptr)) &&
+               ((operations.publisher_qos == nullptr) == (operations.subscriber_qos == nullptr));
+    }
+
+private:
+    // Every mode field holds one of its defined values.
+    bool HasValidModes() const noexcept
+    {
         const bool validCaptureMode = capture_mode == SerializedCaptureMode::kRuntimeTap ||
                                       capture_mode == SerializedCaptureMode::kNativeSerialized ||
                                       capture_mode == SerializedCaptureMode::kCachedSerialized;
@@ -169,8 +182,14 @@ struct SerializedTransportCapabilityV2 {
                                          callback_thread == SerializedCallbackThread::kConfiguredExecutor;
         const bool validDetach = detach == SerializedDetachSemantics::kQuiescentOnReturn;
         const bool validPublishCompletion = publish_completion == SerializedPublishCompletion::kPayloadConsumedOnReturn;
+        return validCaptureMode && validPublishMode && validSerialization && validSchema && validLoan &&
+               validBackpressure && validCallbackThread && validDetach && validPublishCompletion;
+    }
+
+    // Native capture and native publish come with the operations they need.
+    bool HasValidOperations() const noexcept
+    {
         const bool nativeCapture = capture_mode == SerializedCaptureMode::kNativeSerialized;
-        const bool directCapture = nativeCapture || capture_mode == SerializedCaptureMode::kCachedSerialized;
         const bool nativePublish = publish_mode == SerializedPublishMode::kNativeSerialized;
         const bool validCaptureOperations =
             !nativeCapture || (operations.context != nullptr && operations.supports_topic != nullptr &&
@@ -178,12 +197,7 @@ struct SerializedTransportCapabilityV2 {
         const bool validPublishOperations =
             !nativePublish || (operations.context != nullptr && operations.supports_topic != nullptr &&
                                operations.register_publisher != nullptr && operations.send != nullptr);
-        return validCaptureMode && validPublishMode && validSerialization && validSchema && validLoan &&
-               validBackpressure && validCallbackThread && validDetach && validPublishCompletion &&
-               (!directCapture || !provider_name.empty()) && validCaptureOperations && validPublishOperations &&
-               (!nativeCapture || serialization == SerializedFormatSupport::kNative) &&
-               (!supports_ack || (nativePublish && operations.wait_for_acknowledgments != nullptr)) &&
-               ((operations.publisher_qos == nullptr) == (operations.subscriber_qos == nullptr));
+        return validCaptureOperations && validPublishOperations;
     }
 };
 

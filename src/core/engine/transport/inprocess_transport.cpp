@@ -93,6 +93,19 @@ std::shared_ptr<ibmw::transport::Context> SubscriberContext(const std::shared_pt
 
 constexpr auto kShutdownDrainTimeout = std::chrono::seconds(5);
 
+// Number of subscribing packages other than the publishing one.
+template <class PkgMap>
+size_t CountOtherPkgs(const PkgMap& subscribePkgs, std::string_view pubPkgPath)
+{
+    size_t count = 0;
+    for (const auto& sp : subscribePkgs) {
+        if (sp.first != pubPkgPath) {
+            ++count;
+        }
+    }
+    return count;
+}
+
 } // namespace
 
 void InProcessTransport::Initialize(YAML::Node optionsNode)
@@ -272,14 +285,8 @@ void InProcessTransport::Send(MessageFrame& msgWrapper) noexcept
         // move the serialization_cache to the very last serialization subscriber
         // instead of copying it N times.
         const bool typeSupportsSerialization = pubInfo.msg_type_support_ref.SerializationTypesSupportedNum() > 0;
-        size_t serializationPkgRemaining = 0;
-        if (typeSupportsSerialization) {
-            for (const auto& sp : subscribeIndexMapFindTopicItr->second) {
-                if (sp.first != pubInfo.pkg_path) {
-                    ++serializationPkgRemaining;
-                }
-            }
-        }
+        size_t serializationPkgRemaining =
+            typeSupportsSerialization ? CountOtherPkgs(subscribeIndexMapFindTopicItr->second, pubInfo.pkg_path) : 0;
 
         // Iterate through each pkg
         for (const auto& subscribePkgPathItr : subscribeIndexMapFindTopicItr->second) {
@@ -287,138 +294,8 @@ void InProcessTransport::Send(MessageFrame& msgWrapper) noexcept
             // One package failing (e.g. its serialization throws) must not drop the
             // delivery to the packages after it.
             try {
-                const auto* moduleMsgHandlerMapPtr = transport_catalog_ptr_->GetModuleMessageHandlerWrapperMapPtr(
-                    pubInfo.msg_type, pubInfo.topic_name, curSubPkgPath);
-
-                if (moduleMsgHandlerMapPtr == nullptr || moduleMsgHandlerMapPtr->empty()) [[unlikely]] {
-                    MW_ERROR("Can not find catalog info, pkg_path: {}, topic_name: {}, msg_type: {}", curSubPkgPath,
-                             pubInfo.topic_name, pubInfo.msg_type);
-                    continue;
-                }
-
-                // The creation/destruction methods of the same type should be unified for each module under the same
-                // pkg. Select any module's creation/destruction method for this type as the global selection of pkg
-                const auto* tplMsgHandlerPtr = moduleMsgHandlerMapPtr->begin()->second;
-
-                auto tplSubInfo = tplMsgHandlerPtr->info;
-
-                // Create context under this pkg. Each module subscriber gets its own
-                // Context (COMM-037): a filter may call SetMetaValue, and with
-                // subscribe_executor_ref_ the callbacks run concurrently. The last
-                // subscriber takes this one, the others a copy made before it is handed
-                // out, so a single subscriber costs no extra allocation.
-                auto ctxPtr = std::make_shared<ibmw::transport::Context>(
-                    ibmw_transport_context_type_t::IBMW_TRANSPORT_SUBSCRIBER_CONTEXT);
-
-                const auto& metaKeys = msgWrapper.ctx_ref.GetMetaKeys();
-                for (const auto& item : metaKeys) {
-                    ctxPtr->SetMetaValue(item, msgWrapper.ctx_ref.GetMetaValue(item));
-                }
-
-                ctxPtr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_DRIVER, Name());
-
-                // Determine whether to use copy or serialization for message delivery.
-                // Use copy when: (a) pub and sub are in the same package, OR
-                // (b) the type support does not support serialization. Case (b) is
-                // only sound when both packages share the copy implementation;
-                // otherwise the message is dropped rather than copied with a possibly
-                // different layout.
-                const bool samePkg = (curSubPkgPath == pubInfo.pkg_path);
-                bool useCopy = samePkg || !typeSupportsSerialization;
-                if (!samePkg && useCopy &&
-                    !SameCopyImplementation(pubInfo.msg_type_support_ref, tplSubInfo.msg_type_support_ref))
-                    [[unlikely]] {
-                    ReportIncompatibleCopy(pubInfo, curSubPkgPath);
-                    continue;
-                }
-
-                if (useCopy) {
-                    // Copy-based delivery: create a new message and copy data directly.
-                    // Only ONE copy per subscribing package — all modules within the same
-                    // package share the same message via shared_ptr.
-
-                    // Create sub msg under this pkg (single allocation for all subscribers)
-                    std::shared_ptr<void> msgPtr = tplSubInfo.msg_type_support_ref.CreateSharedPtr();
-
-                    CheckMsg(msgWrapper);
-
-                    tplSubInfo.msg_type_support_ref.Copy(msgWrapper.msg_ptr, msgPtr.get());
-
-                    // Call the registered subscribe method.
-                    // Note: serialization_cache is intentionally omitted — on the copy
-                    // path the subscriber already has a direct msg_ptr and msg_cache_ptr,
-                    // so the cache is never consulted by CheckMsg() or downstream code.
-                    const size_t handlerCount = moduleMsgHandlerMapPtr->size();
-                    size_t handlerIdx = 0;
-                    for (const auto& msgHandlerItr : *moduleMsgHandlerMapPtr) {
-                        const auto* msgHandlerPtr = msgHandlerItr.second;
-                        auto subCtxPtr = SubscriberContext(ctxPtr, ++handlerIdx == handlerCount);
-
-                        // Create MessageFrame under this pkg-module
-                        MessageFrame subMsgWrapper{.info = msgHandlerPtr->info,
-                                                   .msg_ptr = msgPtr.get(),
-                                                   .ctx_ref = subCtxPtr,
-                                                   .msg_cache_ptr = msgPtr};
-
-                        if (subscribe_executor_ref_) {
-                            subscribe_executor_ref_.Dispatch(
-                                [msgHandlerPtr, subCtxPtr, subMsgWrapper{std::move(subMsgWrapper)},
-                                 token = InflightToken(*inflight_, std::memory_order_relaxed)]() mutable {
-                                    msgHandlerPtr->callback(subMsgWrapper, [subCtxPtr]() {}, nullptr);
-                                });
-                        } else {
-                            msgHandlerPtr->callback(subMsgWrapper, [subCtxPtr]() {}, nullptr);
-                        }
-                    }
-                } else {
-                    // Serialization-based delivery: when pub and sub are in different
-                    // packages and the type support provides serialization methods.
-
-                    ctxPtr->SetSerializationType(serializationType);
-
-                    // Serialize message on publisher side
-                    SerializeMsgWithCache(msgWrapper, serializationType);
-
-                    --serializationPkgRemaining;
-                    const bool isLastSerializationPkg = (serializationPkgRemaining == 0);
-
-                    // Call the registered subscribe method.
-                    // Optimization: move the serialization_cache to the last subscriber of
-                    // the last serialization-package instead of copying for all — saves
-                    // (total_subscribers - 1) unordered_map copy operations.
-                    const size_t handlerCount = moduleMsgHandlerMapPtr->size();
-                    size_t handlerIdx = 0;
-
-                    for (const auto& msgHandlerItr : *moduleMsgHandlerMapPtr) {
-                        const auto* msgHandlerPtr = msgHandlerItr.second;
-                        ++handlerIdx;
-                        const bool isLast = isLastSerializationPkg && (handlerIdx == handlerCount);
-                        auto subCtxPtr = SubscriberContext(ctxPtr, handlerIdx == handlerCount);
-
-                        // Create MessageFrame under this pkg-module
-                        MessageFrame subMsgWrapper{
-                            .info = msgHandlerPtr->info,
-                            .msg_ptr = nullptr,
-                            .ctx_ref = subCtxPtr,
-                            .serialization_cache =
-                                isLast ? std::move(msgWrapper.serialization_cache) : msgWrapper.serialization_cache};
-
-                        if (subscribe_executor_ref_) {
-                            subscribe_executor_ref_.Dispatch(
-                                [msgHandlerPtr, subCtxPtr, subMsgWrapper{std::move(subMsgWrapper)},
-                                 token = InflightToken(*inflight_, std::memory_order_relaxed)]() mutable {
-                                    msgHandlerPtr->callback(subMsgWrapper, [subCtxPtr]() {}, nullptr);
-                                });
-                        } else {
-                            msgHandlerPtr->callback(subMsgWrapper, [subCtxPtr]() {}, nullptr);
-                            // Inline delivery is over: hand the cache back so the drivers
-                            // after this one do not serialize again.
-                            if (isLast) {
-                                msgWrapper.serialization_cache = std::move(subMsgWrapper.serialization_cache);
-                            }
-                        }
-                    }
-                }
+                DeliverToPkg(msgWrapper, curSubPkgPath, serializationType, typeSupportsSerialization,
+                             serializationPkgRemaining);
             } catch (const std::exception& e) {
                 MW_ERROR("Deliver msg to pkg '{}' failed, topic_name: {}, msg_type: {}, error: {}", curSubPkgPath,
                          pubInfo.topic_name, pubInfo.msg_type, e.what());
@@ -426,6 +303,154 @@ void InProcessTransport::Send(MessageFrame& msgWrapper) noexcept
         }
     } catch (const std::exception& e) {
         MW_ERROR("{}", e.what());
+    }
+}
+
+void InProcessTransport::DeliverToPkg(MessageFrame& msgWrapper, std::string_view curSubPkgPath,
+                                      std::string_view serializationType, bool typeSupportsSerialization,
+                                      size_t& serializationPkgRemaining)
+{
+    const auto& pubInfo = msgWrapper.info;
+    const auto* moduleMsgHandlerMapPtr = transport_catalog_ptr_->GetModuleMessageHandlerWrapperMapPtr(
+        pubInfo.msg_type, pubInfo.topic_name, curSubPkgPath);
+
+    if (moduleMsgHandlerMapPtr == nullptr || moduleMsgHandlerMapPtr->empty()) [[unlikely]] {
+        MW_ERROR("Can not find catalog info, pkg_path: {}, topic_name: {}, msg_type: {}", curSubPkgPath,
+                 pubInfo.topic_name, pubInfo.msg_type);
+        return;
+    }
+
+    // The creation/destruction methods of the same type should be unified for each module under the same
+    // pkg. Select any module's creation/destruction method for this type as the global selection of pkg
+    const auto* tplMsgHandlerPtr = moduleMsgHandlerMapPtr->begin()->second;
+
+    auto tplSubInfo = tplMsgHandlerPtr->info;
+
+    // Create context under this pkg. Each module subscriber gets its own
+    // Context (COMM-037): a filter may call SetMetaValue, and with
+    // subscribe_executor_ref_ the callbacks run concurrently. The last
+    // subscriber takes this one, the others a copy made before it is handed
+    // out, so a single subscriber costs no extra allocation.
+    auto ctxPtr =
+        std::make_shared<ibmw::transport::Context>(ibmw_transport_context_type_t::IBMW_TRANSPORT_SUBSCRIBER_CONTEXT);
+
+    const auto& metaKeys = msgWrapper.ctx_ref.GetMetaKeys();
+    for (const auto& item : metaKeys) {
+        ctxPtr->SetMetaValue(item, msgWrapper.ctx_ref.GetMetaValue(item));
+    }
+
+    ctxPtr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_DRIVER, Name());
+
+    // Determine whether to use copy or serialization for message delivery.
+    // Use copy when: (a) pub and sub are in the same package, OR
+    // (b) the type support does not support serialization. Case (b) is
+    // only sound when both packages share the copy implementation;
+    // otherwise the message is dropped rather than copied with a possibly
+    // different layout.
+    const bool samePkg = (curSubPkgPath == pubInfo.pkg_path);
+    bool useCopy = samePkg || !typeSupportsSerialization;
+    if (!samePkg && useCopy && !SameCopyImplementation(pubInfo.msg_type_support_ref, tplSubInfo.msg_type_support_ref))
+        [[unlikely]] {
+        ReportIncompatibleCopy(pubInfo, curSubPkgPath);
+        return;
+    }
+
+    if (useCopy) {
+        DeliverByCopy(msgWrapper, *moduleMsgHandlerMapPtr, tplSubInfo, ctxPtr);
+        return;
+    }
+
+    // Serialization-based delivery: when pub and sub are in different
+    // packages and the type support provides serialization methods.
+
+    ctxPtr->SetSerializationType(serializationType);
+
+    // Serialize message on publisher side
+    SerializeMsgWithCache(msgWrapper, serializationType);
+
+    --serializationPkgRemaining;
+    DeliverSerialized(msgWrapper, *moduleMsgHandlerMapPtr, ctxPtr, serializationPkgRemaining == 0);
+}
+
+void InProcessTransport::DeliverByCopy(MessageFrame& msgWrapper,
+                                       const TransportCatalog::ModuleMessageHandlerWrapperMap& moduleMsgHandlerMap,
+                                       const TransportInfo& tplSubInfo,
+                                       const std::shared_ptr<ibmw::transport::Context>& ctxPtr)
+{
+    // Copy-based delivery: create a new message and copy data directly.
+    // Only ONE copy per subscribing package — all modules within the same
+    // package share the same message via shared_ptr.
+
+    // Create sub msg under this pkg (single allocation for all subscribers)
+    std::shared_ptr<void> msgPtr = tplSubInfo.msg_type_support_ref.CreateSharedPtr();
+
+    CheckMsg(msgWrapper);
+
+    tplSubInfo.msg_type_support_ref.Copy(msgWrapper.msg_ptr, msgPtr.get());
+
+    // Call the registered subscribe method.
+    // Note: serialization_cache is intentionally omitted — on the copy
+    // path the subscriber already has a direct msg_ptr and msg_cache_ptr,
+    // so the cache is never consulted by CheckMsg() or downstream code.
+    const size_t handlerCount = moduleMsgHandlerMap.size();
+    size_t handlerIdx = 0;
+    for (const auto& msgHandlerItr : moduleMsgHandlerMap) {
+        const auto* msgHandlerPtr = msgHandlerItr.second;
+        auto subCtxPtr = SubscriberContext(ctxPtr, ++handlerIdx == handlerCount);
+
+        // Create MessageFrame under this pkg-module
+        MessageFrame subMsgWrapper{
+            .info = msgHandlerPtr->info, .msg_ptr = msgPtr.get(), .ctx_ref = subCtxPtr, .msg_cache_ptr = msgPtr};
+
+        if (subscribe_executor_ref_) {
+            subscribe_executor_ref_.Dispatch([msgHandlerPtr, subCtxPtr, subMsgWrapper{std::move(subMsgWrapper)},
+                                              token = InflightToken(*inflight_, std::memory_order_relaxed)]() mutable {
+                msgHandlerPtr->callback(subMsgWrapper, [subCtxPtr]() {}, nullptr);
+            });
+        } else {
+            msgHandlerPtr->callback(subMsgWrapper, [subCtxPtr]() {}, nullptr);
+        }
+    }
+}
+
+void InProcessTransport::DeliverSerialized(MessageFrame& msgWrapper,
+                                           const TransportCatalog::ModuleMessageHandlerWrapperMap& moduleMsgHandlerMap,
+                                           const std::shared_ptr<ibmw::transport::Context>& ctxPtr,
+                                           bool isLastSerializationPkg)
+{
+    // Call the registered subscribe method.
+    // Optimization: move the serialization_cache to the last subscriber of
+    // the last serialization-package instead of copying for all — saves
+    // (total_subscribers - 1) unordered_map copy operations.
+    const size_t handlerCount = moduleMsgHandlerMap.size();
+    size_t handlerIdx = 0;
+
+    for (const auto& msgHandlerItr : moduleMsgHandlerMap) {
+        const auto* msgHandlerPtr = msgHandlerItr.second;
+        ++handlerIdx;
+        const bool isLast = isLastSerializationPkg && (handlerIdx == handlerCount);
+        auto subCtxPtr = SubscriberContext(ctxPtr, handlerIdx == handlerCount);
+
+        // Create MessageFrame under this pkg-module
+        MessageFrame subMsgWrapper{
+            .info = msgHandlerPtr->info,
+            .msg_ptr = nullptr,
+            .ctx_ref = subCtxPtr,
+            .serialization_cache = isLast ? std::move(msgWrapper.serialization_cache) : msgWrapper.serialization_cache};
+
+        if (subscribe_executor_ref_) {
+            subscribe_executor_ref_.Dispatch([msgHandlerPtr, subCtxPtr, subMsgWrapper{std::move(subMsgWrapper)},
+                                              token = InflightToken(*inflight_, std::memory_order_relaxed)]() mutable {
+                msgHandlerPtr->callback(subMsgWrapper, [subCtxPtr]() {}, nullptr);
+            });
+            continue;
+        }
+        msgHandlerPtr->callback(subMsgWrapper, [subCtxPtr]() {}, nullptr);
+        // Inline delivery is over: hand the cache back so the drivers
+        // after this one do not serialize again.
+        if (isLast) {
+            msgWrapper.serialization_cache = std::move(subMsgWrapper.serialization_cache);
+        }
     }
 }
 

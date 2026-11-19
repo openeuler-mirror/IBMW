@@ -385,13 +385,9 @@ TEST(InProcessTransportTest, InlineDeliveryKeepsSerializationCacheForNextDriver)
     f.transport.Shutdown();
 }
 
-// Each subscriber of a package sees the publisher's metadata in a Context of
-// its own: what one sets is not seen by the next (COMM-037). With an executor
-// the queued deliveries, which may run concurrently, hold distinct Contexts.
-void ExpectOwnContextPerSubscriber(const ibmw_type_support_base_t* ts, const std::string& subPkg,
-                                   GatedExecutor* executor = nullptr)
+// Initializes the transport, delivering through the gated executor when one is given.
+void InitializeWithExecutor(Fixture& f, GatedExecutor* executor)
 {
-    Fixture f;
     f.transport.SetTransportCatalog(&f.catalog);
     if (executor != nullptr) {
         f.transport.RegisterGetExecutorFunc([executor](std::string_view) { return executor->Handle(); });
@@ -399,6 +395,16 @@ void ExpectOwnContextPerSubscriber(const ibmw_type_support_base_t* ts, const std
     } else {
         f.transport.Initialize(YAML::Node());
     }
+}
+
+// Each subscriber of a package sees the publisher's metadata in a Context of
+// its own: what one sets is not seen by the next (COMM-037). With an executor
+// the queued deliveries, which may run concurrently, hold distinct Contexts.
+void ExpectOwnContextPerSubscriber(const ibmw_type_support_base_t* ts, const std::string& subPkg,
+                                   GatedExecutor* executor = nullptr)
+{
+    Fixture f;
+    InitializeWithExecutor(f, executor);
     std::mutex mutex;
     std::vector<std::string> seen;
     std::set<const void*> contexts;

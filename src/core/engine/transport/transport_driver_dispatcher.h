@@ -221,6 +221,37 @@ private:
     struct PublishTapState;
     void InvokePublishTaps(MessageFrame& frame) noexcept;
     void DeactivatePublishTap(const std::shared_ptr<PublishTapState>& tapState);
+    void DeactivateAllPublishTaps();
+    std::vector<TransportDriver*> FindDriversByName(const std::vector<std::string>& enableDrivers);
+    const std::vector<TransportDriver*>& ResolveSubDrivers(std::string_view topicName);
+    const std::vector<TransportDriver*>& ResolvePubDrivers(std::string_view topicName);
+    bool BindMessageHandler(std::unique_ptr<MessageHandlerWrapper>&& msgHandlerPtr, uint64_t& callbackRegistrationId);
+    bool IsSubscribedRepeatedly(const TransportInfo& info);
+    const SendTypeWrapper* FindRegisteredSendType(const SendAccessInfoWrapper& wrapper, std::string_view msgType);
+    template <class MetricSlots, class SendToDriver>
+    void PublishToDrivers(MessageFrame& msgWrapper, std::string_view topicName,
+                          const std::vector<TransportDriver*>& drivers, MetricSlots metricSlots,
+                          const SendToDriver& sendToDriver);
+    template <class SubFunc>
+    MessageCallback MakeSubscriberCallback(const FrameworkAsyncTransportFilterCollector& filterCollector,
+                                           const std::shared_ptr<SubFunc>& subFuncSharedPtr,
+                                           const std::shared_ptr<uint64_t>& callbackRegistrationId);
+    bool TryLoanPod(const LoanAccessInfoWrapper& wrapper, std::string_view msgType, bool metricsAdmitted,
+                    LoanedSampleHandle& handle);
+    template <class CallbackState, class SubFunc>
+    LoanedMessageHandlerWrapper PrepareLoanedHandler(const std::shared_ptr<CallbackState>& callbackState,
+                                                     const TransportInfo& handlerInfo,
+                                                     const std::shared_ptr<SubFunc>& subFuncSharedPtr,
+                                                     TransportDriver* driver, const char* unknownErrorMessage);
+    template <class SubFunc>
+    LoanedMessageHandlerCallback MakeLoanedUserCallback(const std::shared_ptr<SubFunc>& subFuncSharedPtr,
+                                                        const char* unknownErrorMessage);
+#ifdef IBMW_ENABLE_CORE_METRICS
+    template <class SubFunc, class MetricSlot>
+    LoanedMessageHandlerCallback MakeMeteredLoanedUserCallback(const std::shared_ptr<SubFunc>& subFuncSharedPtr,
+                                                               const std::shared_ptr<MetricSlot>& metricSlot,
+                                                               const char* unknownErrorMessage);
+#endif
 
 private:
     std::atomic<State> state_ = State::kPreInit;
@@ -269,6 +300,14 @@ private:
 #endif
     };
     std::unordered_map<std::string, std::unique_ptr<PodRegistration>> pod_registration_map_;
+    std::unique_ptr<PodRegistration> MakePodRegistration(const RegisterLoanedPodAccessInfoWrapper& wrapper,
+                                                         std::string_view msgType) const;
+    bool InsertPodRegistration(const std::string& key, std::unique_ptr<PodRegistration>&& registration,
+                               std::string_view topicName);
+    bool MatchesPodRegistration(const PodRegistration& registration, const RegisterLoanedPodAccessInfoWrapper& wrapper,
+                                std::string_view msgType);
+    bool SelectPodDriver(const std::vector<TransportDriver*>& drivers, PodRegistration& registration,
+                         const RegisterLoanedPodAccessInfoWrapper& wrapper, std::string_view msgType);
 
     // Legacy OnMessage has no unregister operation. Drivers may retain wrapper
     // addresses even when registration fails, so release these only after every

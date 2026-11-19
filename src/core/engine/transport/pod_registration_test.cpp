@@ -115,17 +115,20 @@ public:
     std::array<std::byte, DRIVER_STORAGE_SIZE> storage{};
 };
 
+// Initializes the dispatcher with the fake POD driver for every publisher topic.
+void InitializePodDispatcher(TransportDriverDispatcher& dispatcher, TransportCatalog& catalog, FakePodDriver& driver)
+{
+    dispatcher.SetTransportCatalog(&catalog);
+    dispatcher.SetPubTopicsDriversRules({{".*", {"fake-pod"}}});
+    dispatcher.RegisterTransportDriver(
+        &driver, TransportDriverCapabilitiesV1{.loaned_pod_registration_v1 =
+                                                   static_cast<LoanedPodRegistrationCapabilityV1*>(&driver)});
+    dispatcher.Initialize();
+}
+
 class PodRegistrationTest : public ::testing::Test {
 protected:
-    void SetUp() override
-    {
-        dispatcher.SetTransportCatalog(&catalog);
-        dispatcher.SetPubTopicsDriversRules({{".*", {"fake-pod"}}});
-        dispatcher.RegisterTransportDriver(
-            &driver, TransportDriverCapabilitiesV1{.loaned_pod_registration_v1 =
-                                                       static_cast<LoanedPodRegistrationCapabilityV1*>(&driver)});
-        dispatcher.Initialize();
-    }
+    void SetUp() override { InitializePodDispatcher(dispatcher, catalog, driver); }
 
     ibmw::transport::SenderRef Sender(std::string_view topic = "camera")
     {
@@ -187,12 +190,7 @@ TEST(PodMetricsIntegration, RealDispatcherWorkloadWritesFinalSnapshot)
     auto& metrics = observability::CoreMetricsController();
 
     metrics.Initialize(&dispatcher);
-    dispatcher.SetTransportCatalog(&catalog);
-    dispatcher.SetPubTopicsDriversRules({{".*", {"fake-pod"}}});
-    dispatcher.RegisterTransportDriver(
-        &driver, TransportDriverCapabilitiesV1{.loaned_pod_registration_v1 =
-                                                   static_cast<LoanedPodRegistrationCapabilityV1*>(&driver)});
-    dispatcher.Initialize();
+    InitializePodDispatcher(dispatcher, catalog, driver);
 
     SenderAccess access("metrics-pkg", "metrics-module", "metrics-camera", logger, dispatcher, passedKeys);
     ibmw::transport::SenderRef sender(access.NativeHandle());

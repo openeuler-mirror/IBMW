@@ -127,6 +127,11 @@ private:
     void RegisterDebugLogFilter();
     bool CanShutdownFromCurrentThreadUnlocked() const noexcept;
     bool TryPrepareShutdownUnlocked();
+    std::vector<std::string> InitializeDrivers();
+    template <class TopicIndexMap, class TopicDriverInfo>
+    void AppendTopicRows(std::vector<std::vector<std::string>>& topicInfoTable, const TopicIndexMap& topicIndexMap,
+                         const TopicDriverInfo& topicDriverInfo,
+                         const FrameworkAsyncTransportFilterBus& filterBus) const;
 
 private:
     Options options_;

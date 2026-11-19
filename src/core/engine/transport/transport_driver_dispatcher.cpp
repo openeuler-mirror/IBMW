@@ -66,18 +66,8 @@ void TransportDriverDispatcher::Start()
     }
 }
 
-void TransportDriverDispatcher::Shutdown()
+void TransportDriverDispatcher::DeactivateAllPublishTaps()
 {
-    if (std::atomic_exchange(&state_, State::kShutdown) == State::kShutdown) {
-        return;
-    }
-#ifdef IBMW_ENABLE_CORE_METRICS
-    // Disable non-retained AttachLoaned sidecars before a driver can deliver a
-    // teardown residual.  The residual still releases its transport loan, but
-    // it is not a callback entry.
-    observability::CoreMetricsController().DisableLoanedReceive(this);
-#endif
-
     std::vector<std::shared_ptr<PublishTapState>> publishTaps;
     {
         std::lock_guard lock(publish_taps_mutex_);
@@ -92,6 +82,21 @@ void TransportDriverDispatcher::Shutdown()
     for (const auto& tapState : publishTaps) {
         DeactivatePublishTap(tapState);
     }
+}
+
+void TransportDriverDispatcher::Shutdown()
+{
+    if (std::atomic_exchange(&state_, State::kShutdown) == State::kShutdown) {
+        return;
+    }
+#ifdef IBMW_ENABLE_CORE_METRICS
+    // Disable non-retained AttachLoaned sidecars before a driver can deliver a
+    // teardown residual.  The residual still releases its transport loan, but
+    // it is not a callback entry.
+    observability::CoreMetricsController().DisableLoanedReceive(this);
+#endif
+
+    DeactivateAllPublishTaps();
 
     const bool shutdownProfile = IsTransportShutdownProfileEnabled();
     size_t errorCount = 0;
@@ -233,6 +238,26 @@ std::vector<TransportDriverDispatcher::LoanedPodTopicInfo> TransportDriverDispat
     return result;
 }
 
+std::vector<TransportDriver*> TransportDriverDispatcher::FindDriversByName(
+    const std::vector<std::string>& enableDrivers)
+{
+    std::vector<TransportDriver*> driverPtrVec;
+
+    for (const auto& driverName : enableDrivers) {
+        auto itr = std::find_if(
+            transport_driver_index_vec_.begin(), transport_driver_index_vec_.end(),
+            [&driverName](const TransportDriver* driverPtr) -> bool { return driverPtr->Name() == driverName; });
+
+        if (itr == transport_driver_index_vec_.end()) [[unlikely]] {
+            MW_WARN("Can not find '{}' in driver list.", driverName);
+            continue;
+        }
+
+        driverPtrVec.emplace_back(*itr);
+    }
+    return driverPtrVec;
+}
+
 std::vector<TransportDriver*> TransportDriverDispatcher::GetDriversByRules(
     std::string_view topicName, const std::vector<std::pair<std::string, std::vector<std::string>>>& rules)
 {
@@ -242,23 +267,7 @@ std::vector<TransportDriver*> TransportDriverDispatcher::GetDriversByRules(
 
         try {
             if (std::regex_match(topicName.begin(), topicName.end(), std::regex(topicRegex, std::regex::ECMAScript))) {
-                std::vector<TransportDriver*> driverPtrVec;
-
-                for (const auto& driverName : enableDrivers) {
-                    auto itr = std::find_if(transport_driver_index_vec_.begin(), transport_driver_index_vec_.end(),
-                                            [&driverName](const TransportDriver* driverPtr) -> bool {
-                                                return driverPtr->Name() == driverName;
-                                            });
-
-                    if (itr == transport_driver_index_vec_.end()) [[unlikely]] {
-                        MW_WARN("Can not find '{}' in driver list.", driverName);
-                        continue;
-                    }
-
-                    driverPtrVec.emplace_back(*itr);
-                }
-
-                return driverPtrVec;
+                return FindDriversByName(enableDrivers);
             }
         } catch (const std::exception& e) {
             MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}", topicRegex, topicName, e.what());
