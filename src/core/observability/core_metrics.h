@@ -56,8 +56,15 @@ public:
         LogicalSlot(std::string pkg, std::string module, std::string topic, std::string type)
             : pkg(std::move(pkg)), module(std::move(module)), topic(std::move(topic)), type(std::move(type))
         {}
-        std::string pkg, module, topic, type;
-        std::atomic<uint64_t> attempted{0}, rejected{0}, loan_attempted{0}, loan_succeeded{0}, loan_failed{0};
+        std::string pkg;
+        std::string module;
+        std::string topic;
+        std::string type;
+        std::atomic<uint64_t> attempted{0};
+        std::atomic<uint64_t> rejected{0};
+        std::atomic<uint64_t> loan_attempted{0};
+        std::atomic<uint64_t> loan_succeeded{0};
+        std::atomic<uint64_t> loan_failed{0};
     };
     struct DriverSlot {
         DriverSlot(std::string pkg, std::string module, std::string topic, std::string type, std::string driver)
@@ -67,20 +74,33 @@ public:
               type(std::move(type)),
               driver(std::move(driver))
         {}
-        std::string pkg, module, topic, type, driver;
-        std::atomic<uint64_t> attempted{0}, returned{0}, loan_publish_called{0}, loan_release_called{0};
+        std::string pkg;
+        std::string module;
+        std::string topic;
+        std::string type;
+        std::string driver;
+        std::atomic<uint64_t> attempted{0};
+        std::atomic<uint64_t> returned{0};
+        std::atomic<uint64_t> loan_publish_called{0};
+        std::atomic<uint64_t> loan_release_called{0};
     };
     struct PodLogicalSlot {
         PodLogicalSlot(std::string topic, std::string type) : topic(std::move(topic)), type(std::move(type)) {}
-        std::string topic, type;
-        std::atomic<uint64_t> attempted{0}, succeeded{0}, failed{0};
+        std::string topic;
+        std::string type;
+        std::atomic<uint64_t> attempted{0};
+        std::atomic<uint64_t> succeeded{0};
+        std::atomic<uint64_t> failed{0};
     };
     struct PodDriverSlot {
         PodDriverSlot(std::string topic, std::string type, std::string driver)
             : topic(std::move(topic)), type(std::move(type)), driver(std::move(driver))
         {}
-        std::string topic, type, driver;
-        std::atomic<uint64_t> publish_called{0}, release_called{0};
+        std::string topic;
+        std::string type;
+        std::string driver;
+        std::atomic<uint64_t> publish_called{0};
+        std::atomic<uint64_t> release_called{0};
     };
     // Loaned callback outcomes. Retained outstanding/limit accounting remains
     // transport-specific; ordinary OnMessage is intentionally out of scope.
@@ -88,9 +108,14 @@ public:
         LoanedReceiveSlot(std::string topic, std::string type, std::string driver)
             : topic(std::move(topic)), type(std::move(type)), driver(std::move(driver))
         {}
-        std::string topic, type, driver;
-        std::atomic<uint64_t> callback_entered{0}, callback_completed{0}, callback_threw_std{0},
-            callback_threw_nonstd{0}, release_called{0};
+        std::string topic;
+        std::string type;
+        std::string driver;
+        std::atomic<uint64_t> callback_entered{0};
+        std::atomic<uint64_t> callback_completed{0};
+        std::atomic<uint64_t> callback_threw_std{0};
+        std::atomic<uint64_t> callback_threw_nonstd{0};
+        std::atomic<uint64_t> release_called{0};
     };
     struct ReporterSlot;
     ReporterSlot* RegisterReporterSlot(const ibmw_reporter_slot_descriptor_v1* descriptor);
@@ -104,7 +129,8 @@ public:
     bool RegisterDriver(std::string_view, std::string_view, std::string_view);
     DriverSlot* RegisterLoanDriverSlot(std::string_view driver);
     struct RegistrationMark {
-        size_t logical, driver;
+        size_t logical;
+        size_t driver;
     };
     RegistrationMark MarkRegistration() const;
     void RollbackRegistration(RegistrationMark mark) noexcept;
@@ -292,7 +318,10 @@ public:
 private:
     enum class State { kUninitialized, kInitialized, kStarted, kStopped };
     struct Key {
-        std::string pkg, module, topic, type;
+        std::string pkg;
+        std::string module;
+        std::string topic;
+        std::string type;
         bool operator==(const Key& other) const noexcept
         {
             return pkg == other.pkg && module == other.module && topic == other.topic && type == other.type;

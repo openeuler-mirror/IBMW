@@ -82,7 +82,9 @@ YAML::Node SubscriptionRuntimeConfig(ibmw::discovery::DiscoveryOptions& source,
             "Registry subscription connections come from registry metadata.");
     const std::string driver(ibmw::discovery::BackendName(source.backend));
     const std::string extension_name = driver + "_extension";
-    YAML::Node root, extension, transport;
+    YAML::Node root;
+    YAML::Node extension;
+    YAML::Node transport;
     extension["name"] = extension_name;
     extension["path"] = TransportLibrary(driver).string();
     transport["type"] = driver;

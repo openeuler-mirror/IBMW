@@ -217,8 +217,9 @@ const ibmw_type_support_base_t* GetDdsMessageTypeSupport(const std::string& type
                     total_size += buffer_array_view.data[i].len;
                 }
 
-                if (total_size == 0)
+                if (total_size == 0) {
                     return false;
+                }
 
                 try {
                     if (buffer_array_view.len == 1) {

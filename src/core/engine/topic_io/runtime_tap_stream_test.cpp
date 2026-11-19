@@ -77,7 +77,8 @@ TEST(RuntimeTapStreamTest, SharesOwnedFormatsAndRemovesPublisherIndexEntries)
     advertisement.publisher_id = "module-8";
     advertisement.topic.serialization_type = "unrelated";
     const auto unrelated = server.StartSession(advertisement);
-    std::string cdr = "cdr-owned", json = "json-owned";
+    std::string cdr = "cdr-owned";
+    std::string json = "json-owned";
     std::map<std::string, unsigned> acquired;
     ibmw::transport::Context context;
     ibmw::extension::MessageView view{.topic = "/bytes",

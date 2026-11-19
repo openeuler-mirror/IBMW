@@ -124,7 +124,6 @@ int32_t main(int32_t argc, char** argv)
 
         // Shutdown
         core.Shutdown();
-
     } catch (const std::exception& e) {
         std::cerr << "ibmw DDS Native Demo failed: " << e.what() << std::endl;
         return -1;

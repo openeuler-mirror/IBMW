@@ -67,7 +67,8 @@ inline std::map<StringType, StringType> SplitToMap(std::string_view source, std:
     if (source.empty() || vsep.empty() || msep.empty() || vsep == msep) {
         return result;
     }
-    size_t v_pos_end = 0, v_pos_start = 0;
+    size_t v_pos_end = 0;
+    size_t v_pos_start = 0;
     do {
         v_pos_end = source.find(vsep, v_pos_start);
         if (v_pos_end == std::string_view::npos) {
@@ -215,7 +216,8 @@ inline std::vector<StringType> SplitToVec(std::string_view source, std::string_v
         return result;
     }
 
-    size_t pos_end = 0, pos_start = 0;
+    size_t pos_end = 0;
+    size_t pos_start = 0;
     do {
         pos_end = source.find(sep, pos_start);
         if (pos_end == std::string_view::npos) {
@@ -268,7 +270,8 @@ inline std::set<StringType> SplitToSet(std::string_view source, std::string_view
         return result;
     }
 
-    size_t pos_end = 0, pos_start = 0;
+    size_t pos_end = 0;
+    size_t pos_start = 0;
     do {
         pos_end = source.find(sep, pos_start);
         if (pos_end == std::string_view::npos) {
@@ -362,7 +365,8 @@ inline int CmpVersion(std::string_view ver1, std::string_view ver2)
 
     size_t idx = 0;
     for (idx = 0; idx < version1_detail.size() && idx < version2_detail.size(); ++idx) {
-        int ver1_num = 0, ver2_num = 0;
+        int ver1_num = 0;
+        int ver2_num = 0;
         auto [ptr1, ec1] = std::from_chars(version1_detail[idx].data(),
                                            version1_detail[idx].data() + version1_detail[idx].size(), ver1_num);
         auto [ptr2, ec2] = std::from_chars(version2_detail[idx].data(),
@@ -403,7 +407,9 @@ inline std::string& ReplaceString(std::string& str, std::string_view ov, std::st
         return str;
     }
     std::vector<size_t> vec_pos;
-    size_t pos = 0, old_len = ov.size(), new_len = nv.size();
+    size_t pos = 0;
+    size_t old_len = ov.size();
+    size_t new_len = nv.size();
     while ((pos = str.find(ov, pos)) != std::string::npos) {
         vec_pos.emplace_back(pos);
         pos += old_len;

@@ -232,7 +232,6 @@ void RecordPlaybackServiceImpl::HandleGetRecordActionStatus(
 
         std::sort(action_vec.begin(), action_vec.end(),
                   [](const auto& lhs, const auto& rhs) { return lhs.first < rhs.first; });
-
     } else {
         action_vec.reserve(req.action_names.size());
         for (const auto& action_name : req.action_names) {

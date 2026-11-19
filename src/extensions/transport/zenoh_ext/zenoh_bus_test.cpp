@@ -123,7 +123,8 @@ TEST_F(ZenohBusTest, RpcNodeRegistrationReportsFailure)
 TEST_F(ZenohBusTest, UnregisterWaitsForTheRunningCallback)
 {
     std::atomic<int> calls = 0;
-    std::promise<void> entered, release;
+    std::promise<void> entered;
+    std::promise<void> release;
     auto released = release.get_future().share();
     ASSERT_TRUE(bus_.RegisterSubscriber("test/u", [&](const z_loaned_sample_t*) {
         if (++calls == 1) {
@@ -183,7 +184,8 @@ TEST_F(ZenohBusTest, UnregisterFromACallbackAfterANestedOneDoesNotWait)
 // Shutdown, too, waits for a running callback.
 TEST_F(ZenohBusTest, ShutdownWaitsForTheRunningCallback)
 {
-    std::promise<void> entered, release;
+    std::promise<void> entered;
+    std::promise<void> release;
     auto released = release.get_future().share();
     ASSERT_TRUE(bus_.RegisterSubscriber("test/u", [&](const z_loaned_sample_t*) {
         entered.set_value();

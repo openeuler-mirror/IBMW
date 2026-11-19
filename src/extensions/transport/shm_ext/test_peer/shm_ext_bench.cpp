@@ -209,7 +209,8 @@ Rep RunRep(int threads, Op& op)
     std::atomic<int> ready{0};
     std::atomic<bool> go{false};
     std::vector<double> mops(threads);
-    std::vector<uint64_t> ops(threads), fails(threads);
+    std::vector<uint64_t> ops(threads);
+    std::vector<uint64_t> fails(threads);
     std::vector<std::thread> workers;
     for (int t = 0; t < threads; ++t) {
         workers.emplace_back([&, t] {
@@ -224,7 +225,8 @@ Rep RunRep(int threads, Op& op)
             }
             const auto start = std::chrono::steady_clock::now();
             const auto end = start + std::chrono::milliseconds(g_args.ms);
-            uint64_t n = 0, f = 0;
+            uint64_t n = 0;
+            uint64_t f = 0;
             auto now = start;
             do {
                 for (int i = 0; i < 256; ++i) {
@@ -275,7 +277,8 @@ void Measure(const char* name, size_t payload, int threads, Op op, const std::fu
     (void)RunRep(threads, op);
     const uint64_t delivered_before = delivered != nullptr ? delivered->load() : 0;
     std::vector<double> mops;
-    uint64_t ops = 0, fails = 0;
+    uint64_t ops = 0;
+    uint64_t fails = 0;
     for (int r = 0; r < g_args.reps; ++r) {
         const Rep rep = RunRep(threads, op);
         mops.push_back(rep.mops);

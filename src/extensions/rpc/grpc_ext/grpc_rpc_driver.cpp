@@ -693,7 +693,6 @@ void GrpcRpcDriver::Call(
 
                     deliver_completion(ibmw::rpc::Status(IBMW_RPC_STATUS_OK));
                     co_return;
-
                 } catch (std::exception& e) {
                     MW_ERROR("Invoke failed, exception: {}", e.what());
                     deliver_completion(ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));

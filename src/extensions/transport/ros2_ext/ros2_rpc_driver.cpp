@@ -342,7 +342,6 @@ std::string Ros2RpcDriver::GetRemappedFuncName(const std::string& input_string, 
 
         MW_INFO("Ros2 func name '{}' is remapped to '{}'", input_string, replaced_func_name);
         return replaced_func_name;
-
     } catch (const std::exception& e) {
         MW_THROW("Regex get exception, expr: {}, string: {}, exception info: {}", matching_rule, input_string,
                  e.what());

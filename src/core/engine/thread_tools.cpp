@@ -102,7 +102,6 @@ void SetCpuSchedForCurrentThread(std::string_view sched)
             throw ibmw::common::util::IbmwException(
                 ::ibmw_fmt::format("Call 'pthread_setschedparam' get error, ret code '{}'", ret));
         }
-
     } else {
         auto pos = sched.find_first_of(':');
 

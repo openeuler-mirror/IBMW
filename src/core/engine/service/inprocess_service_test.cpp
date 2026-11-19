@@ -244,7 +244,8 @@ TEST(ServiceDriverDispatcherCall, NotStartedReportsNotReady)
     std::optional<uint32_t> code;
     ibmw::rpc::ClientCallback callback([&code](uint32_t c) { code = c; });
     ibmw::rpc::Context ctx;
-    int req = 0, rsp = 0;
+    int req = 0;
+    int rsp = 0;
     EXPECT_NO_THROW(dispatcher.Call(CallAccessInfoWrapper{.pkg_path = "pkg",
                                                           .module_name = "mod",
                                                           .func_name = ibmw::util::ToIbmwStringView("svc"),

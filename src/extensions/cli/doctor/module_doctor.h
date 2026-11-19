@@ -29,7 +29,10 @@ struct ModuleDoctorOptions {
 };
 
 struct ModuleCheckSummary {
-    size_t ok = 0, warnings = 0, skipped = 0, query_errors = 0;
+    size_t ok = 0;
+    size_t warnings = 0;
+    size_t skipped = 0;
+    size_t query_errors = 0;
 };
 
 void AddModuleDoctorOptions(Command& command, bool root);

@@ -115,8 +115,9 @@ void ParallelExecutor::Initialize(std::string_view name, YAML::Node options_node
                     MW_FATAL("Tbb pool executor '{}' run loop get exception, {}", Name(), e.what());
                 }
 
-                if (state_.load() == State::kShutdown)
+                if (state_.load() == State::kShutdown) {
                     break;
+                }
 
                 try {
                     // Pop() returns false once Shutdown() aborted the queue.
@@ -137,8 +138,9 @@ void ParallelExecutor::Initialize(std::string_view name, YAML::Node options_node
                     MW_FATAL("Tbb pool executor '{}' run loop get exception, {}", Name(), e.what());
                 }
 
-                if (state_.load() == State::kShutdown)
+                if (state_.load() == State::kShutdown) {
                     break;
+                }
 
                 try {
                     qu_.pop(task);

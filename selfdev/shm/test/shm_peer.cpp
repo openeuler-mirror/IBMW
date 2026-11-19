@@ -143,7 +143,8 @@ int RunSub(const std::string& url, uint64_t count, bool lossless, uint32_t size)
         return 4;
     }
     Say("ready");
-    uint64_t got = 0, last = 0;
+    uint64_t got = 0;
+    uint64_t last = 0;
     auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     while (lossless ? got < count : last < count) {
         if (std::chrono::steady_clock::now() > deadline) {

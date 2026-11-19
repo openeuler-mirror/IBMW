@@ -116,7 +116,6 @@ void ExtensionBus::Initialize(YAML::Node options_node)
             extension_options.path = ext_loader_ptr->GetDynamicLib().GetLibFullPath();
 
             extension_loader_vec_.emplace_back(std::move(ext_loader_ptr));
-
         } else {
             // Find in directly registered extensions
             auto finditr = std::find_if(

@@ -56,7 +56,6 @@ bool RpcServerOnExecutorModule::Setup(ibmw::Runtime core)
                 rsp.msg("echo " + req.msg());
                 return ibmw::rpc::Status();
             });
-
     } catch (const std::exception& e) {
         MW_ERROR("RpcServerOnExecutorModule init failed: {}", e.what());
         return false;

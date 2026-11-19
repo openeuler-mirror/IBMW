@@ -415,7 +415,6 @@ void TimeManipulatorExecutor::TimerLoop(std::chrono::system_clock::time_point st
                         last_loop_sys_tp +=
                         std::chrono::duration_cast<std::chrono::system_clock::time_point::duration>(sleep_time));
                 }
-
             } while (state_.load() != State::kShutdown && real_dt.count());
 
             // The sleep may have ended early: this tick's tasks are not due.
@@ -449,7 +448,6 @@ void TimeManipulatorExecutor::TimerLoop(std::chrono::system_clock::time_point st
 
                     tick_mutex_.lock();
                 }
-
             } while (--diff_tick_count);
 
             tick_mutex_.unlock();

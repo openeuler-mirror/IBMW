@@ -669,7 +669,6 @@ bool Ros2TransportDriver::OnMessage(const runtime::core::transport::MessageHandl
                     msg_handler_tool_ptr->DoMessageCallback(ctx_ptr, serialization_type,
                                                             static_cast<const void*>(wrapper_msg->data.data()),
                                                             wrapper_msg->data.size());
-
                 } catch (const std::exception& e) {
                     MW_ERROR("{}", e.what());
                 }

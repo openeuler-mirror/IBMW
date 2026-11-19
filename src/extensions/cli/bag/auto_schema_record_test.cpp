@@ -42,7 +42,8 @@ public:
     RecorderProcess(const std::filesystem::path& registry, const std::filesystem::path& output,
                     const std::filesystem::path& log)
     {
-        const std::string registry_path = registry.string(), output_path = output.string();
+        const std::string registry_path = registry.string();
+        const std::string output_path = output.string();
         const int fd = ::open(log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
         if (fd < 0) {
             throw std::runtime_error("Cannot open recorder log");

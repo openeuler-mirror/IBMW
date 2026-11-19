@@ -82,7 +82,12 @@ static void status_field(const char* key, char* out, size_t n)
 // One line with the ids, capability sets and SELinux context of this process.
 static void print_state(const char* tag, const char* extra)
 {
-    char cap_inh[64], cap_eff[64], cap_prm[64], cap_bnd[64], cap_amb[64], context[128] = "?";
+    char cap_inh[64];
+    char cap_eff[64];
+    char cap_prm[64];
+    char cap_bnd[64];
+    char cap_amb[64];
+    char context[128] = "?";
     status_field("CapInh", cap_inh, sizeof cap_inh);
     status_field("CapEff", cap_eff, sizeof cap_eff);
     status_field("CapPrm", cap_prm, sizeof cap_prm);
@@ -113,7 +118,8 @@ int main(int argc, char** argv)
         fprintf(stderr, "usage: run_as <uid> <gid> <deny_dir> <cmd> [args...]\n");
         return 125;
     }
-    unsigned long uid_value, gid_value;
+    unsigned long uid_value;
+    unsigned long gid_value;
     if (parse_id(argv[1], &uid_value) != 0 || parse_id(argv[2], &gid_value) != 0) {
         errno = EINVAL;
         return die("ids-not-nonzero-decimal");
@@ -176,8 +182,12 @@ int main(int argc, char** argv)
         return die("capget");
     }
 
-    uid_t r, e, s;
-    gid_t rg, eg, sg;
+    uid_t r;
+    uid_t e;
+    uid_t s;
+    gid_t rg;
+    gid_t eg;
+    gid_t sg;
     if (getresuid(&r, &e, &s) != 0 || getresgid(&rg, &eg, &sg) != 0) {
         return die("getres");
     }

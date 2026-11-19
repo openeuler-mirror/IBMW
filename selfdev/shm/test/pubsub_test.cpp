@@ -449,11 +449,14 @@ TEST(ShmPubSubTest, ConcurrentThreads)
     auto url = UniqueUrl("ps16");
     Publisher pub(url);
     SubscriberOptions so{64, QueueFullPolicy::kDiscardOldest, 16};
-    Subscriber s1(url, so), s2(url, so);
+    Subscriber s1(url, so);
+    Subscriber s2(url, so);
     ASSERT_TRUE(WaitFor([&] { return pub.Stats().connections == 2; }));
-    constexpr int kThreads = 4, kPerThread = 25000;
+    constexpr int kThreads = 4;
+    constexpr int kPerThread = 25000;
     std::atomic<bool> done{false};
-    std::atomic<uint64_t> taken{0}, corrupt{0};
+    std::atomic<uint64_t> taken{0};
+    std::atomic<uint64_t> corrupt{0};
     auto consume = [&](Subscriber& s) {
         // Samples may still sit in the publisher's pending list (segment not yet
         // acked) after the producers finish, so run until the main thread has
@@ -471,7 +474,8 @@ TEST(ShmPubSubTest, ConcurrentThreads)
             taken.fetch_add(1);
         }
     };
-    std::thread c1(consume, std::ref(s1)), c2(consume, std::ref(s2));
+    std::thread c1(consume, std::ref(s1));
+    std::thread c2(consume, std::ref(s2));
     std::vector<std::thread> producers;
     std::atomic<uint64_t> published{0};
     for (int t = 0; t < kThreads; ++t) {

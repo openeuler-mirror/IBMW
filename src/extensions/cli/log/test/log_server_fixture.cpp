@@ -37,7 +37,8 @@ int main(int argc, char** argv)
     try {
         namespace core = ibmw::runtime::core;
         core::Engine engine;
-        ibmw::logger::LoggerRef car, other;
+        ibmw::logger::LoggerRef car;
+        ibmw::logger::LoggerRef other;
         std::atomic_bool ready = false;
         engine.RegisterHook(core::After(core::Phase::kInitialize, core::Subsystem::kLogger), [&] {
             auto& logging = engine.GetLoggingSubsystem();

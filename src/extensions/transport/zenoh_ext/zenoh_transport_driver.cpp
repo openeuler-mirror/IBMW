@@ -312,7 +312,6 @@ bool ZenohTransportDriver::OnMessage(const runtime::core::transport::MessageHand
 
                 msg_handler_tool_ptr->DoMessageCallback(
                     ctx_ptr, serialization_type, static_cast<const void*>(remaining_buf.data()), remaining_buf.size());
-
             } catch (const std::exception& e) {
                 MW_WARN_INTERVAL(1000, "Handle Zenoh transport msg failed, exception info: {}", e.what());
             } catch (...) {
@@ -444,7 +443,6 @@ void ZenohTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wrap
                                 is_shm_loan_size_enough = true;
                             }
                         }
-
                     } catch (const std::exception& e) {
                         if (!z_allocator.IsShmEnough()) {
                             // the shm is not enough, need to expand a double size (within the pool)
@@ -466,7 +464,6 @@ void ZenohTransportDriver::Send(runtime::core::transport::MessageFrame& msg_wrap
                     // the cache was loaned its size (Need above): it fits now
                     is_shm_loan_size_enough = true;
                 }
-
             } while (!is_shm_loan_size_enough);
 
             // too long for its length prefix: refused by the network path below

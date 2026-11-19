@@ -79,10 +79,15 @@ private:
     BenchOptions opts_;
     std::atomic<bool> running_{false};
     std::thread thread_;
-    uint64_t measured_attempts_{0}, measured_success_{0}, measured_fail_{0};
-    uint32_t first_attempt_seq_{0}, last_attempt_seq_{0};
-    uint32_t first_success_seq_{0}, last_success_seq_{0};
-    bool have_attempt_{false}, have_success_{false};
+    uint64_t measured_attempts_{0};
+    uint64_t measured_success_{0};
+    uint64_t measured_fail_{0};
+    uint32_t first_attempt_seq_{0};
+    uint32_t last_attempt_seq_{0};
+    uint32_t first_success_seq_{0};
+    uint32_t last_success_seq_{0};
+    bool have_attempt_{false};
+    bool have_success_{false};
     bool completed_send_window_{false};
 };
 

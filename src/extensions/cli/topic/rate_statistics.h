@@ -74,7 +74,8 @@ public:
             return result;
         }
         // Welford avoids cancellation when the frequency is high and jitter small.
-        double mean = 0, m2 = 0;
+        double mean = 0;
+        double m2 = 0;
         size_t count = 0;
         result.minimum = *std::min_element(intervals.begin(), intervals.end());
         result.maximum = *std::max_element(intervals.begin(), intervals.end());

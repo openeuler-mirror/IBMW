@@ -188,7 +188,6 @@ public:
                         }
 
                         session_ptr->HandleMsg(msg_buf);
-
                     } catch (const std::exception& e) {
                         MW_TRACE("udp svr accept connection get exception and exit, exception info: {}", e.what());
                     }

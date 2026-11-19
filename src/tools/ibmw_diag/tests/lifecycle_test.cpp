@@ -29,7 +29,9 @@ using Result = extension::ModuleLifecycleResult;
 // A C ABI module keeps deliberate exceptions visible at the ModuleBus boundary.
 struct TestModule {
     std::string name = "camera";
-    unsigned setup_calls = 0, run_calls = 0, stop_calls = 0;
+    unsigned setup_calls = 0;
+    unsigned run_calls = 0;
+    unsigned stop_calls = 0;
     std::function<bool()> setup = [] { return true; };
     std::function<bool()> run = [] { return true; };
     ibmw_module_base_t base{.info = [](void* context) -> ibmw_module_info_t {

@@ -211,7 +211,10 @@ TEST(ShmListenerTest, AttachLimits)
     lo.capacity = 2;
     Listener listener(lo);
     Listener other;
-    Subscriber a(url), b(url), c(url), invalid("");
+    Subscriber a(url);
+    Subscriber b(url);
+    Subscriber c(url);
+    Subscriber invalid("");
     Counter cnt;
     ASSERT_TRUE(listener.Attach(a, CountAndDrain, &cnt).ok());
     EXPECT_EQ(listener.Attach(a, CountAndDrain, &cnt).error(), Error::kInvalidArg);
@@ -315,11 +318,13 @@ TEST(ShmListenerTest, CallbackArguments)
 {
     auto url = UniqueUrl("ls10");
     Publisher pub(url, EagerPool());
-    Subscriber s1(url), s2(url);
+    Subscriber s1(url);
+    Subscriber s2(url);
     Listener listener;
     struct Ctx {
         Subscriber* expected;
-        std::atomic<int> ok{0}, bad{0};
+        std::atomic<int> ok{0};
+        std::atomic<int> bad{0};
     } c1{&s1}, c2{&s2};
     auto cb = [](Subscriber* s, void* p) {
         auto* x = static_cast<Ctx*>(p);

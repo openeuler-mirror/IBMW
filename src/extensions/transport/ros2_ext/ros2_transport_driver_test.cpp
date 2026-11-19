@@ -43,7 +43,8 @@ TEST(Ros2SerializedCaptureTest, DynamicSubscriptionRetainsPayloadAndDrainsBefore
     driver.Start();
     const std::string topic = "/ibmw_capture_" + std::to_string(::getpid());
     auto publisher = node->create_generic_publisher(topic, "std_msgs/msg/String", rclcpp::QoS(10));
-    std::promise<void> entered, release;
+    std::promise<void> entered;
+    std::promise<void> release;
     auto ready = entered.get_future();
     auto released = release.get_future().share();
     std::atomic<unsigned> count = 0;

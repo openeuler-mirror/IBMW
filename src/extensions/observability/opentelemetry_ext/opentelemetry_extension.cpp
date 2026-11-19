@@ -644,7 +644,8 @@ void OpenTelemetryExtension::RpcMetricsFilter(
         // msg num
         rpc_msg_num_counter_ptr->Add(1, labels);
 
-        size_t req_msg_size = 0, rsp_msg_size = 0;
+        size_t req_msg_size = 0;
+        size_t rsp_msg_size = 0;
 
         // req msg size
         const auto& req_serialization_cache = wrapper_ptr->req_serialization_cache;

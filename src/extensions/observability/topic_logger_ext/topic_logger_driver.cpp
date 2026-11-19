@@ -168,7 +168,6 @@ void TopicLoggerDriver::Log(const runtime::core::logger::LogDataWrapper& log_dat
                 timer_ptr_->Reset();
             }
         }
-
     } catch (const std::exception& e) {
         (void)fprintf(stderr, "Log get exception: %s\n", e.what());
     }

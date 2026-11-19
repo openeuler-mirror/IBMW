@@ -145,7 +145,8 @@ public:
 private:
     ibmw::transport::SenderRef s_;
     ibmw::extensions::dds_extension::DdsTransportDriver* d_{nullptr};
-    std::atomic<bool> run_{false}, ok_{true};
+    std::atomic<bool> run_{false};
+    std::atomic<bool> ok_{true};
     std::thread th_;
     IBMW_USE_DRIVER(ibmw::extensions::dds_extension::DdsTransportDriver, d_);
 };
@@ -161,7 +162,9 @@ public:
         }
         return ibmw::ros2::transport::OnMessage<M>(
             r, type, [this](ibmw::transport::ContextRef, const std::shared_ptr<const M>& m) {
-                uint64_t q, t, rn;
+                uint64_t q;
+                uint64_t t;
+                uint64_t rn;
                 if (ibmw::topology::Decode(*m, &q, &t, &rn)) {
                     auto x = *m;
                     rn = ibmw::common::util::MonotonicNs();
@@ -194,7 +197,9 @@ public:
         auto r = c.GetTransport().GetSubscriber(derived);
         return ibmw::ros2::transport::OnMessage<M>(
             r, type, [this](ibmw::transport::ContextRef, const std::shared_ptr<const M>& m) {
-                uint64_t q, t, rn;
+                uint64_t q;
+                uint64_t t;
+                uint64_t rn;
                 auto now = ibmw::common::util::MonotonicNs();
                 std::lock_guard l(mu_);
                 if (!ibmw::topology::Decode(*m, &q, &t, &rn)) {
@@ -232,7 +237,8 @@ public:
     void Stop() override
     {
         std::lock_guard l(mu_);
-        uint64_t pid = 0, ticks = 0;
+        uint64_t pid = 0;
+        uint64_t ticks = 0;
         try {
             if (auto x = getenv("MW_PERF_PRODUCER_PID")) {
                 pid = std::stoull(x);
@@ -273,7 +279,13 @@ public:
 
 private:
     std::mutex mu_;
-    uint64_t received_ = 0, unique_ = 0, dup_ = 0, out_of_order_ = 0, bad_ = 0, invalid_timestamp_ = 0, last_ = 0;
+    uint64_t received_ = 0;
+    uint64_t unique_ = 0;
+    uint64_t dup_ = 0;
+    uint64_t out_of_order_ = 0;
+    uint64_t bad_ = 0;
+    uint64_t invalid_timestamp_ = 0;
+    uint64_t last_ = 0;
     bool have_ = false;
     std::vector<bool> seen_;
     std::vector<ibmw::topology::Record> records_;

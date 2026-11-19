@@ -172,14 +172,25 @@ struct Sha256 {
             }
         }
         for (int i = SHA256_MESSAGE_WORDS; i < SHA256_ROUNDS; ++i) {
-            uint32_t a = R(w[i - 15], 7) ^ R(w[i - 15], 18) ^ (w[i - 15] >> 3),
-                     b = R(w[i - 2], 17) ^ R(w[i - 2], 19) ^ (w[i - 2] >> 10);
+            uint32_t a = R(w[i - 15], 7) ^ R(w[i - 15], 18) ^ (w[i - 15] >> 3);
+            uint32_t b = R(w[i - 2], 17) ^ R(w[i - 2], 19) ^ (w[i - 2] >> 10);
             w[i] = w[i - SHA256_MESSAGE_WORDS] + a + w[i - SHA256_SCHEDULE_LAG] + b;
         }
-        uint32_t a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], q = h[7];
+        uint32_t a = h[0];
+        uint32_t b = h[1];
+        uint32_t c = h[2];
+        uint32_t d = h[3];
+        uint32_t e = h[4];
+        uint32_t f = h[5];
+        uint32_t g = h[6];
+        uint32_t q = h[7];
         for (int i = 0; i < SHA256_ROUNDS; ++i) {
-            uint32_t s1 = R(e, 6) ^ R(e, 11) ^ R(e, 25), ch = (e & f) ^ (~e & g), t1 = q + s1 + ch + k[i] + w[i],
-                     s0 = R(a, 2) ^ R(a, 13) ^ R(a, 22), maj = (a & b) ^ (a & c) ^ (b & c), t2 = s0 + maj;
+            uint32_t s1 = R(e, 6) ^ R(e, 11) ^ R(e, 25);
+            uint32_t ch = (e & f) ^ (~e & g);
+            uint32_t t1 = q + s1 + ch + k[i] + w[i];
+            uint32_t s0 = R(a, 2) ^ R(a, 13) ^ R(a, 22);
+            uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
+            uint32_t t2 = s0 + maj;
             q = g;
             g = f;
             f = e;
@@ -366,17 +377,38 @@ void Reason(std::vector<std::string>* r, const std::string& s)
 }
 
 struct RuntimeImage {
-    std::string role, name, source, path, sha;
+    std::string role;
+    std::string name;
+    std::string source;
+    std::string path;
+    std::string sha;
     int fd = -1;
     struct stat identity {};
 };
 struct Request {
-    std::string root, run, cap, path, gen, topo, mode, challenge;
-    std::string protocol, role, campaign, fault, contract, contract_sha, workload;
-    std::string trust_registration, trust_registration_sha;
+    std::string root;
+    std::string run;
+    std::string cap;
+    std::string path;
+    std::string gen;
+    std::string topo;
+    std::string mode;
+    std::string challenge;
+    std::string protocol;
+    std::string role;
+    std::string campaign;
+    std::string fault;
+    std::string contract;
+    std::string contract_sha;
+    std::string workload;
+    std::string trust_registration;
+    std::string trust_registration_sha;
     bool exact = false;
-    uint64_t timeout = 0, ready_timeout = 30000, completion_timeout = 30000;
-    std::vector<std::string> env, argv;
+    uint64_t timeout = 0;
+    uint64_t ready_timeout = 30000;
+    uint64_t completion_timeout = 30000;
+    std::vector<std::string> env;
+    std::vector<std::string> argv;
     std::vector<RuntimeImage> images;
 };
 std::string RuntimeImagesJson(const std::vector<RuntimeImage>& images)
@@ -954,7 +986,12 @@ bool ProcMapsMatch(pid_t pid, const RuntimeImage& image)
     bool matched = false;
     while (getline(file, line)) {
         std::istringstream fields(line);
-        std::string addresses, permissions, offset, device, inode, path;
+        std::string addresses;
+        std::string permissions;
+        std::string offset;
+        std::string device;
+        std::string inode;
+        std::string path;
         if (!(fields >> addresses >> permissions >> offset >> device >> inode) ||
             permissions.size() <= MAPS_PERMISSION_EXEC_INDEX || permissions[MAPS_PERMISSION_EXEC_INDEX] != 'x') {
             continue;
@@ -966,7 +1003,8 @@ bool ProcMapsMatch(pid_t pid, const RuntimeImage& image)
         char* end = nullptr;
         errno = 0;
         const uint64_t observed_inode = strtoull(inode.c_str(), &end, 10);
-        unsigned observed_major = 0, observed_minor = 0;
+        unsigned observed_major = 0;
+        unsigned observed_minor = 0;
         const bool parsed_device = sscanf(device.c_str(), "%x:%x", &observed_major, &observed_minor) == 2;
         if (!path.empty() && !errno && end != inode.c_str() && *end == '\0' && parsed_device &&
             observed_inode == static_cast<uint64_t>(image.identity.st_ino) &&
@@ -1167,7 +1205,8 @@ int OpenAbsolute(const std::string& p, int final_flags, Deadline deadline)
 }
 
 struct File {
-    std::string name, sha;
+    std::string name;
+    std::string sha;
     off_t size = 0;
     dev_t dev = 0;
     ino_t ino = 0;
@@ -1194,7 +1233,8 @@ bool AllowedName(const std::string& n)
     if (n.size() > TAR_NAME_MAX_CHARS || (!stage && n.rfind(exact_prefix, 0) != 0)) {
         return false;
     }
-    size_t a = n.find('.', prefix.size()), b = a == std::string::npos ? a : n.find('.', a + 1);
+    size_t a = n.find('.', prefix.size());
+    size_t b = a == std::string::npos ? a : n.find('.', a + 1);
     if (a == std::string::npos || b == std::string::npos ||
         !Digits(std::string_view(n).substr(prefix.size(), a - prefix.size())) ||
         !Token(std::string_view(n).substr(a + 1, b - a - 1))) {
@@ -1534,8 +1574,8 @@ int main(int argc, char** argv)
         return EXIT_SETUP_FAILURE;
     }
     const Deadline deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(r.timeout);
-    int rootfd = OpenAbsolute(r.root, O_RDONLY | O_DIRECTORY | O_CLOEXEC, deadline),
-        exefd = OpenAbsolute(r.argv[0], O_RDONLY | O_CLOEXEC, deadline);
+    int rootfd = OpenAbsolute(r.root, O_RDONLY | O_DIRECTORY | O_CLOEXEC, deadline);
+    int exefd = OpenAbsolute(r.argv[0], O_RDONLY | O_CLOEXEC, deadline);
     struct stat rootst {
     }, exest{};
     if (rootfd < 0 || fstat(rootfd, &rootst) != 0 || !S_ISDIR(rootst.st_mode) || rootst.st_uid != getuid() ||
@@ -1557,7 +1597,8 @@ int main(int argc, char** argv)
         Result(false, r.challenge, "", "", 0, 0, 0, {"invalid_sut_executable"});
         return EXIT_SETUP_FAILURE;
     }
-    std::string nonce = Nonce(), dirname = "capture-" + nonce;
+    std::string nonce = Nonce();
+    std::string dirname = "capture-" + nonce;
     if (nonce.empty() || mkdirat(rootfd, dirname.c_str(), PRIVATE_DIRECTORY_MODE) != 0) {
         close(exefd);
         close(rootfd);
@@ -1579,7 +1620,8 @@ int main(int argc, char** argv)
         return EXIT_SETUP_FAILURE;
     }
     if (g_protocol_v2) {
-        bool declarations_ok = true, executable_declared = false;
+        bool declarations_ok = true;
+        bool executable_declared = false;
         for (auto& image : r.images) {
             image.fd = OpenAbsolute(image.path, O_RDONLY | O_CLOEXEC, deadline);
             std::string actual;
@@ -1668,7 +1710,8 @@ int main(int argc, char** argv)
         }
         add("MW_PERF_CAPTURE_CONTROL_FD", std::to_string(controlfd[1]));
     }
-    std::vector<char*> av, ev;
+    std::vector<char*> av;
+    std::vector<char*> ev;
     for (auto& s : r.argv) {
         av.push_back(s.data());
     }
@@ -1786,9 +1829,13 @@ int main(int argc, char** argv)
     } else if (en != 0) {
         Reason(&reasons, en == sizeof execerr ? "exec_failed" : "exec_status_failed");
     }
-    std::string ready_attestation = "[]", completion_attestation = "[]";
-    bool ready_observed = false, completion_observed = false;
-    bool completion_attested = false, evidence_released = false, completion_eof = false;
+    std::string ready_attestation = "[]";
+    std::string completion_attestation = "[]";
+    bool ready_observed = false;
+    bool completion_observed = false;
+    bool completion_attested = false;
+    bool evidence_released = false;
+    bool completion_eof = false;
     bool gate_released = !g_protocol_v2;
     if (g_protocol_v2 && !timedout) {
         pollfd descriptor{controlfd[0], POLLIN | POLLHUP, 0};
@@ -1895,7 +1942,9 @@ int main(int argc, char** argv)
         }
     }
     int status = 0;
-    bool reaped = false, desc = false, adopted_reaped = false;
+    bool reaped = false;
+    bool desc = false;
+    bool adopted_reaped = false;
     std::map<pid_t, uint64_t> known;
     if (ticks) {
         known[pid] = ticks;
@@ -2012,9 +2061,11 @@ int main(int argc, char** argv)
     if (boot.empty()) {
         Reason(&reasons, "boot_id_unavailable");
     }
-    std::string completion_document, attestation_document;
+    std::string completion_document;
+    std::string attestation_document;
     if (g_protocol_v2) {
-        std::ostringstream completion_json, attestation_json;
+        std::ostringstream completion_json;
+        std::ostringstream attestation_json;
         completion_json << "{\"boot_id\":" << J(boot) << ",\"campaign_id\":" << J(r.campaign)
                         << ",\"capture_role\":" << J(r.role) << ",\"child_pid\":" << pid
                         << ",\"child_start_time_ticks\":" << ticks << ",\"complete\":true,\"completion_attested\":true"
@@ -2061,7 +2112,8 @@ int main(int argc, char** argv)
     if (!SameScans(first, second)) {
         Reason(&reasons, "entries_changed_between_scans");
     }
-    std::string tree = TreeHash(second), selfsha;
+    std::string tree = TreeHash(second);
+    std::string selfsha;
     int self = open("/proc/self/exe", O_RDONLY | O_CLOEXEC);
     bool hashok = false;
     if (self >= 0) {
@@ -2113,7 +2165,8 @@ int main(int argc, char** argv)
     m << "],\"archive_tree_sha256\":" << J(tree) << ",\"snapshot_valid\":" << (valid ? "true" : "false")
       << ",\"reasons\":" << ReasonsJson(reasons) << '}';
     std::string final = "capture-" + r.challenge + ".tar";
-    std::string tmp = "." + final + ".tmp-" + nonce, archive_sha;
+    std::string tmp = "." + final + ".tmp-" + nonce;
+    std::string archive_sha;
     uint64_t archive_size = 0;
     if (valid && !PublishTar(rootfd, dirfd, tmp, final, m.str(), second, &archive_sha, &archive_size, deadline)) {
         if (Expired(deadline)) {

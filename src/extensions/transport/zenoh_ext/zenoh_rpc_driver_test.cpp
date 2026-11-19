@@ -310,7 +310,8 @@ TEST_F(ZenohRpcDriverTest, ServerAnswersOnlyOnTheKeyOfTheCalledFunction)
     driver.Start();
     Watch("rsp/ibmw_rpc/**");
 
-    const std::string a = Pattern("/test/a"), b = Pattern("/test/b");
+    const std::string a = Pattern("/test/a");
+    const std::string b = Pattern("/test/b");
     auto request = [](const std::string& pattern, char id, const std::string& body) {
         return Frame(std::string(1, static_cast<char>(pattern.size())) + pattern + std::string(3, '\0') + id +
                          std::string(1, '\0'),
@@ -336,11 +337,13 @@ TEST_F(ZenohRpcDriverTest, ClientCompletesCallOnlyWithAnswerOnItsKey)
     }
     ASSERT_NO_FATAL_FAILURE(PeerPublishes({"rsp/" + Pattern("/test/a"), "rsp/" + Pattern("/test/b")}));
     driver.Start();
-    const std::string a = Pattern("/test/a"), b = Pattern("/test/b");
+    const std::string a = Pattern("/test/a");
+    const std::string b = Pattern("/test/b");
     Watch("req/" + a);
 
     std::vector<uint32_t> codes;
-    int req = 7, rsp = 0;
+    int req = 7;
+    int rsp = 0;
     auto frame =
         std::make_shared<runtime::core::service::ServiceMessageFrame>(runtime::core::service::ServiceMessageFrame{
             .info = infos_[0], .req_ptr = &req, .rsp_ptr = &rsp, .ctx_ref = ibmw::rpc::ContextRef(ctx_)});
@@ -506,7 +509,8 @@ TEST_F(ZenohRpcDriverTest, ClientsOfOneFunctionShareItsAnswers)
     Watch("req/" + a);
 
     std::vector<uint32_t> codes;
-    int req = 7, rsp[2] = {0, 0};
+    int req = 7;
+    int rsp[2] = {0, 0};
     for (int i = 0; i < 2; ++i) {
         auto frame = std::make_shared<runtime::core::service::ServiceMessageFrame>(
             runtime::core::service::ServiceMessageFrame{.info = i == 0 ? infos_[0] : other,
@@ -626,7 +630,8 @@ TEST_F(ZenohRpcDriverTest, ServerRefusesAnAnswerTooLongForItsFrame)
 TEST_F(ZenohRpcDriverTest, ShutdownWaitsForTheHandlersAndRemovesThem)
 {
     auto& driver = NewDriver();
-    std::promise<void> entered, release;
+    std::promise<void> entered;
+    std::promise<void> release;
     auto released = release.get_future().share();
     const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0], .service_func = [&](const auto&) {
                                                                  entered.set_value();
@@ -680,7 +685,8 @@ TEST_F(ZenohRpcDriverTest, LateAnswersAreDropped)
 TEST_F(ZenohRpcDriverTest, HandlerRunningAtShutdownStillAnswers)
 {
     auto& driver = NewDriver();
-    std::promise<void> entered, release;
+    std::promise<void> entered;
+    std::promise<void> release;
     auto released = release.get_future().share();
     const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0], .service_func = [&](const auto& frame) {
                                                                  entered.set_value();
@@ -711,7 +717,8 @@ TEST_F(ZenohRpcDriverTest, ShutdownWaitsForARunningAnswer)
                                                              .service_func = [&](const auto& frame) { held = frame; }};
     ASSERT_TRUE(driver.RegisterServiceFunc(service));
     const std::string a = Pattern("/test/a");
-    std::promise<void> entered, release;
+    std::promise<void> entered;
+    std::promise<void> release;
     auto released = release.get_future().share();
     ASSERT_TRUE(bus_->RegisterSubscriber("rsp/" + a, [&](const z_loaned_sample_t*) {
         entered.set_value();
@@ -781,7 +788,8 @@ TEST_F(ZenohRpcDriverTest, CallStillWaitingGetsItsResultFromTheDestructor)
     ASSERT_TRUE(driver.RegisterClientFunc({.info = infos_[0]}));
     driver.Start();
     std::vector<uint32_t> codes;
-    int req = 7, rsp = 0;
+    int req = 7;
+    int rsp = 0;
     auto frame =
         std::make_shared<runtime::core::service::ServiceMessageFrame>(runtime::core::service::ServiceMessageFrame{
             .info = infos_[0], .req_ptr = &req, .rsp_ptr = &rsp, .ctx_ref = ibmw::rpc::ContextRef(ctx_)});

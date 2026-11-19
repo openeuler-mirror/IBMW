@@ -399,7 +399,6 @@ bool ZenohRpcDriver::RegisterServiceFunc(
                                             is_shm_loan_size_enough = true;
                                         }
                                     }
-
                                 } catch (const std::exception& e) {
                                     if (!z_allocator.IsShmEnough()) {
                                         // the shm is not enough, need to expand a double size (within the pool)
@@ -420,7 +419,6 @@ bool ZenohRpcDriver::RegisterServiceFunc(
                                 // the cache was loaned its size (Need above): it fits now
                                 is_shm_loan_size_enough = true;
                             }
-
                         } while (!is_shm_loan_size_enough);
 
                         // too long for its length prefix: refused by the network path below
@@ -511,7 +509,6 @@ bool ZenohRpcDriver::RegisterServiceFunc(
                 };
                 // call service
                 service_func_wrapper.service_func(service_invoke_wrapper_ptr);
-
             } catch (const std::exception& e) {
                 MW_WARN("Handle zenoh rpc msg failed, exception info: {}", e.what());
             }
@@ -830,7 +827,6 @@ void ZenohRpcDriver::Call(
                                 is_shm_loan_size_enough = true;
                             }
                         }
-
                     } catch (const std::exception& e) {
                         if (!z_allocator.IsShmEnough()) {
                             // the shm is not enough, need to expand a double size (within the pool)

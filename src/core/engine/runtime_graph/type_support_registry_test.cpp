@@ -94,7 +94,8 @@ TEST_F(TypeSupportRegistryTest, ExistingLookupsProceedWhileAnotherPackageLoads)
     ASSERT_NE(set_second_hook, nullptr);
     ASSERT_NE(second_count, nullptr);
     struct Gate {
-        std::promise<void> entered, release;
+        std::promise<void> entered;
+        std::promise<void> release;
         std::shared_future<void> released = release.get_future().share();
     } gate;
     auto entered = gate.entered.get_future();

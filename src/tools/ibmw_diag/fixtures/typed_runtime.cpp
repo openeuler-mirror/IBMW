@@ -151,7 +151,9 @@ private:
     std::filesystem::path directory_;
     std::mutex mutex_;
     ibmw::runtime::core::runtime_graph::TypeSupportRegistry types_;
-    ibmw::util::TypeSupportRef message_, request_, response_;
+    ibmw::util::TypeSupportRef message_;
+    ibmw::util::TypeSupportRef request_;
+    ibmw::util::TypeSupportRef response_;
     std::shared_ptr<void> value_;
     ibmw::transport::SenderRef publisher_;
     ibmw::rpc::ServiceFunc handler_;

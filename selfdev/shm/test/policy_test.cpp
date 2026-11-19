@@ -206,7 +206,8 @@ TEST(ShmPolicyTest, ManyBlockedProducers)
     Publisher pub(url, Lossless());
     Subscriber sub(url, SubscriberOptions{1, QueueFullPolicy::kBlockProducer, 2});
     ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
-    constexpr int kThreads = 4, kPer = 500;
+    constexpr int kThreads = 4;
+    constexpr int kPer = 500;
     std::vector<std::thread> ts;
     for (int t = 0; t < kThreads; ++t) {
         ts.emplace_back([&, t] {

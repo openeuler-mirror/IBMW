@@ -43,7 +43,6 @@ bool RpcClientModule::Setup(ibmw::Runtime core)
         time_executor_ = ctx_ptr_->CreateExecutor("time_schedule_executor");
 
         client_.Init(ctx_ptr_);
-
     } catch (const std::exception& e) {
         MW_ERROR("RpcClientModule init failed: {}", e.what());
         return false;

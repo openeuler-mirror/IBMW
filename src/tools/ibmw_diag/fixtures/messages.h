@@ -28,8 +28,10 @@ struct Message {
 };
 struct SumRequest {
     static constexpr const char* kTypeName = "diag.SumRequest";
-    int64_t a = 0, b = 0;
-    unsigned delay_ms = 0, status = 0;
+    int64_t a = 0;
+    int64_t b = 0;
+    unsigned delay_ms = 0;
+    unsigned status = 0;
 };
 inline void to_json(nlohmann::json& json, const SumRequest& value)
 {

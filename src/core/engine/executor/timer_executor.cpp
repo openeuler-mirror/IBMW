@@ -335,7 +335,6 @@ void TimerExecutor::TimerLoop()
                         last_loop_sys_tp +=
                         std::chrono::duration_cast<std::chrono::system_clock::time_point::duration>(sleep_time));
                 }
-
             } while (state_.load() != State::kShutdown && real_dt.count());
 
             // Perform an immediate task

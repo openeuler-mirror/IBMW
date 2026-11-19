@@ -23,9 +23,14 @@
 
 namespace ibmw::cli::service {
 struct CallOptions {
-    std::string backend, service, type, request, serialization;
+    std::string backend;
+    std::string service;
+    std::string type;
+    std::string request;
+    std::string serialization;
     std::vector<std::string> packages;
-    std::chrono::milliseconds timeout{5000}, discovery_timeout{2000};
+    std::chrono::milliseconds timeout{5000};
+    std::chrono::milliseconds discovery_timeout{2000};
     YAML::Node root;
 };
 void AddCallOptions(Command& command);

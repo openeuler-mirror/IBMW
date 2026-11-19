@@ -135,7 +135,10 @@ int Run(const Invocation& invocation)
     const auto snapshot = CollectTopics(options, timeout);
     const auto results = CheckTopics(snapshot, invocation.HasOption("--include-hidden-topics"));
     const auto qos_results = CheckQos(snapshot, invocation.HasOption("--include-hidden-topics"));
-    size_t ok = 0, warnings = 0, unknown = 0, skipped = 0;
+    size_t ok = 0;
+    size_t warnings = 0;
+    size_t unknown = 0;
+    size_t skipped = 0;
     const bool report = invocation.HasOption("--report");
     const bool details = report || invocation.HasOption("--report-failed");
     for (const auto& result : results) {
@@ -177,7 +180,10 @@ int Run(const Invocation& invocation)
     }
     std::cout << "Topic checks: " << ok << " OK, " << warnings << " WARN, " << unknown << " UNKNOWN, " << skipped
               << " SKIP\n";
-    size_t qos_ok = 0, qos_warnings = 0, qos_unknown = 0, qos_skipped = 0;
+    size_t qos_ok = 0;
+    size_t qos_warnings = 0;
+    size_t qos_unknown = 0;
+    size_t qos_skipped = 0;
     for (const auto& result : qos_results) {
         switch (result.status) {
             case CheckStatus::kOk:

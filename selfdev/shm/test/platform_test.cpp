@@ -158,7 +158,8 @@ TEST(ShmPlatformTest, FdPassingAndCredentials)
 {
     int sv[2];
     ASSERT_EQ(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0, sv), 0);
-    UniqueFd s0(sv[0]), s1(sv[1]);
+    UniqueFd s0(sv[0]);
+    UniqueFd s1(sv[1]);
     auto seg = CreateSegment("pl06", 4096, true, false);
     ASSERT_TRUE(seg.ok());
     seg->map.Data()[0] = 7;
@@ -321,7 +322,8 @@ TEST(ShmPlatformTest, SendQueueOrderOwnershipAndBound)
 {
     int sv[2];
     ASSERT_EQ(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0, sv), 0);
-    UniqueFd s0(sv[0]), s1(sv[1]);
+    UniqueFd s0(sv[0]);
+    UniqueFd s1(sv[1]);
     const size_t filled = FillSocket(s0.Get());
     ASSERT_GT(filled, 0u);
 

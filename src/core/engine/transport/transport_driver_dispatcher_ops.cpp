@@ -581,7 +581,6 @@ bool TransportDriverDispatcher::OnMessage(MessageHandlerAccessInfoWrapper&& wrap
                         (*sub_func_ptr)(msg_wrapper.ctx_ref.NativeHandle(), msg_wrapper.msg_ptr,
                                         release_callback.NativeHandle());
                     });
-
                 } catch (const std::exception& e) {
                     MW_ERROR("{}", e.what());
                 } catch (...) {
@@ -949,8 +948,9 @@ void TransportDriverDispatcher::Send(SendAccessInfoWrapper&& wrapper)
             }
 #ifdef IBMW_ENABLE_CORE_METRICS
             std::optional<observability::CachedMetricsReadGuard> metrics_guard;
-            if (send_type_wrapper_ptr->cached_metrics_gate)
+            if (send_type_wrapper_ptr->cached_metrics_gate) {
                 metrics_guard.emplace(send_type_wrapper_ptr->cached_metrics_gate);
+            }
             auto* metric_slots = metrics_guard && *metrics_guard ? send_type_wrapper_ptr->cached_metrics : nullptr;
             if (metric_slots == nullptr) {
                 for (auto* itr : cached_drivers) {
@@ -976,8 +976,9 @@ void TransportDriverDispatcher::Send(SendAccessInfoWrapper&& wrapper)
 #ifdef IBMW_ENABLE_CORE_METRICS
                 auto* metric_slot =
                     driver_index < metric_slots->drivers.size() ? metric_slots->drivers[driver_index] : nullptr;
-                if (metric_slot)
+                if (metric_slot) {
                     metric_slot->attempted.fetch_add(1, std::memory_order_relaxed);
+                }
 #endif
 #ifdef IBMW_ENABLE_COMM_TRACE
                 if (observed_overlay != nullptr && publish_envelope.valid()) {
@@ -989,8 +990,9 @@ void TransportDriverDispatcher::Send(SendAccessInfoWrapper&& wrapper)
                 itr->Send(msg_wrapper);
 #endif
 #ifdef IBMW_ENABLE_CORE_METRICS
-                if (metric_slot)
+                if (metric_slot) {
                     metric_slot->returned.fetch_add(1, std::memory_order_relaxed);
+                }
 #endif
             }
         },
@@ -1309,15 +1311,17 @@ void TransportDriverDispatcher::Send(MessageFrame&& wrapper)
 
 #ifdef IBMW_ENABLE_CORE_METRICS
             std::optional<observability::CachedMetricsReadGuard> metrics_guard;
-            if (cached_metrics_gate_)
+            if (cached_metrics_gate_) {
                 metrics_guard.emplace(cached_metrics_gate_);
+            }
             observability::MetricsEntry* metric_slots = nullptr;
             if (metrics_guard && *metrics_guard) {
                 const auto* send_type = transport_catalog_ptr_->GetSendTypeWrapperPtr(
                     msg_wrapper.info.msg_type, msg_wrapper.info.topic_name, msg_wrapper.info.pkg_path,
                     msg_wrapper.info.module_name);
-                if (send_type)
+                if (send_type) {
                     metric_slots = send_type->cached_metrics;
+                }
             }
             if (metric_slots == nullptr) {
                 for (auto* itr : find_itr->second) {
@@ -1335,13 +1339,15 @@ void TransportDriverDispatcher::Send(MessageFrame&& wrapper)
 #ifdef IBMW_ENABLE_CORE_METRICS
                 auto* metric_slot =
                     driver_index < metric_slots->drivers.size() ? metric_slots->drivers[driver_index] : nullptr;
-                if (metric_slot)
+                if (metric_slot) {
                     metric_slot->attempted.fetch_add(1, std::memory_order_relaxed);
+                }
 #endif
                 itr->Send(msg_wrapper);
 #ifdef IBMW_ENABLE_CORE_METRICS
-                if (metric_slot)
+                if (metric_slot) {
                     metric_slot->returned.fetch_add(1, std::memory_order_relaxed);
+                }
 #endif
             }
         },

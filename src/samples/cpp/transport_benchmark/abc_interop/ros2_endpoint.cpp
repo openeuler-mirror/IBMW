@@ -147,8 +147,13 @@ int Run(const Options& o, int argc, char** argv)
     auto qos = rclcpp::QoS(rclcpp::KeepLast(8192)).reliable().durability_volatile();
     ibmw::common::util::LatencyStats stats("abc_ros2_4KB");
     stats.Reserve(o.count);
-    uint64_t received = 0, unique = 0, duplicate = 0, out_of_order = 0;
-    uint64_t invalid_payload = 0, invalid_timestamp = 0, last_seq = 0;
+    uint64_t received = 0;
+    uint64_t unique = 0;
+    uint64_t duplicate = 0;
+    uint64_t out_of_order = 0;
+    uint64_t invalid_payload = 0;
+    uint64_t invalid_timestamp = 0;
+    uint64_t last_seq = 0;
     bool have_last = false;
     std::vector<bool> seen(o.count, false);
     std::vector<ibmw::abc::LatencyRecord> latency_records(o.count);
@@ -182,7 +187,8 @@ int Run(const Options& o, int argc, char** argv)
                     ++invalid_payload;
                     return;
                 }
-                bool zero_filler = true, magic_filler = true;
+                bool zero_filler = true;
+                bool magic_filler = true;
                 for (size_t i = 16; i < msg->data.size(); ++i) {
                     zero_filler = zero_filler && msg->data[i] == 0;
                     magic_filler = magic_filler && msg->data[i] == kFillerMagic;
@@ -191,7 +197,8 @@ int Run(const Options& o, int argc, char** argv)
                     ++invalid_payload;
                     return;
                 }
-                uint64_t send_ns = 0, seq = 0;
+                uint64_t send_ns = 0;
+                uint64_t seq = 0;
                 std::memcpy(&send_ns, msg->data.data(), sizeof(send_ns));
                 std::memcpy(&seq, msg->data.data() + sizeof(send_ns), sizeof(seq));
                 const auto now = ibmw::common::util::MonotonicNs();

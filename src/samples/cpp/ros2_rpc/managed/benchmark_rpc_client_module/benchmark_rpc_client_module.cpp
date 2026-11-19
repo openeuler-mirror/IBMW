@@ -135,7 +135,6 @@ bool BenchmarkRpcClientModule::Setup(ibmw::Runtime core)
 
             executor_vec_.emplace_back(executor);
         }
-
     } catch (const std::exception& e) {
         MW_ERROR("Init failed, {}", e.what());
         return false;
@@ -193,7 +192,6 @@ co::Task<void> BenchmarkRpcClientModule::MainLoop()
         }
 
         MW_INFO("Bench completed.");
-
     } catch (const std::exception& e) {
         MW_ERROR("Exit MainLoop with exception, {}", e.what());
     }

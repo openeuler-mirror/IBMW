@@ -369,7 +369,6 @@ void InProcessTransport::Send(MessageFrame& msg_wrapper) noexcept
                             msg_handler_ptr->callback(sub_msg_wrapper, [sub_ctx_ptr]() {}, nullptr);
                         }
                     }
-
                 } else {
                     // Serialization-based delivery: when pub and sub are in different
                     // packages and the type support provides serialization methods.

@@ -403,7 +403,6 @@ bool MqttRpcDriver::RegisterServiceFunc(const runtime::core::service::ServiceFun
 
                 // Call service rpc
                 service_func_wrapper.service_func(service_invoke_wrapper_ptr);
-
             } catch (const std::exception& e) {
                 MW_WARN("Handle mqtt rpc msg failed, exception info: {}", e.what());
             }
@@ -540,7 +539,6 @@ bool MqttRpcDriver::RegisterClientFunc(const runtime::core::service::ClientFuncW
 
                     CallResultCallback(*client_call_wrapper_ptr, ibmw::rpc::Status(IBMW_RPC_STATUS_OK));
                     return;
-
                 } catch (const std::exception& e) {
                     MW_WARN("Handle mqtt rpc msg failed, exception info: {}", e.what());
                 }

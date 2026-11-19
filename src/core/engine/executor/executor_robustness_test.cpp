@@ -228,7 +228,9 @@ TEST(ExecutorRobustness, TimerExecutorDispatchOutsideRunningState)
     exe.SetLogger(MakeLogger());
     exe.RegisterGetExecutorFunc([](std::string_view) { return ibmw::executor::ExecutorHandle(); });
     exe.Initialize("timer_state", YAML::Load("{dt_us: 1000, wheel_size: [4, 4]}"));
-    std::atomic<int> before_start{0}, early{0}, after_shutdown{0};
+    std::atomic<int> before_start{0};
+    std::atomic<int> early{0};
+    std::atomic<int> after_shutdown{0};
     exe.DispatchAt(std::chrono::system_clock::now(), ibmw::executor::Task([&] { ++before_start; }));
     exe.Start();
     exe.DispatchAt(std::chrono::system_clock::time_point(std::chrono::seconds(1)),
@@ -352,7 +354,8 @@ executors:
     bus.Start();
     EXPECT_TRUE(bus.GetExecutor("pool"));
 
-    std::atomic_bool started{false}, stop{false};
+    std::atomic_bool started{false};
+    std::atomic_bool stop{false};
     std::thread reader([&] {
         while (!stop.load()) {
             (void)bus.GetExecutor("pool");

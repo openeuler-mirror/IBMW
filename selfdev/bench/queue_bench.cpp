@@ -129,7 +129,11 @@ inline void Work()
 template <class P>
 P MakeTask(uint64_t i)
 {
-    uint64_t a = i, b = i * 3, c = i ^ 0x5a5a, d = i + 7, e = i >> 1;
+    uint64_t a = i;
+    uint64_t b = i * 3;
+    uint64_t c = i ^ 0x5a5a;
+    uint64_t d = i + 7;
+    uint64_t e = i >> 1;
     return P([a, b, c, d, e] {
         tl_sink += a + b + c + d + e;
         Work();
@@ -371,7 +375,8 @@ void RunAll(bench::Runner& r, const char* payload)
         "queue/uncontended push+pop/" + pl, [&] { return RunUncontended<SelfdevQ, P>(r.N(2'000'000)); },
         [&] { return RunUncontended<TbbQ, P>(r.N(2'000'000)); }, "tbb");
     struct Shape {
-        int p, c;
+        int p;
+        int c;
     };
     for (Shape s : {Shape{1, 1}, Shape{4, 4}, Shape{1, 8}}) {
         for (size_t cap : {size_t{0}, size_t{1024}}) {

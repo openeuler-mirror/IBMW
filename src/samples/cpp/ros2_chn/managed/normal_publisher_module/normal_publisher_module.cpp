@@ -51,7 +51,6 @@ bool NormalPublisherModule::Setup(ibmw::Runtime core)
 
         bool ret = ibmw::transport::RegisterSendType<example_ros2::msg::RosTestMsg>(publisher_);
         MW_REQUIRE(ret, "Register publishType failed.");
-
     } catch (const std::exception& e) {
         MW_ERROR("Init failed, {}", e.what());
         return false;

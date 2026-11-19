@@ -38,7 +38,8 @@ int main(int argc, char** argv)
         namespace core = ibmw::runtime::core;
         core::runtime_graph::TypeSupportRegistry types;
         types.Load(argv[2]);
-        const auto request = types.Find(argv[3]), response = types.Find(argv[4]);
+        const auto request = types.Find(argv[3]);
+        const auto response = types.Find(argv[4]);
         if (!request || !response) {
             throw std::runtime_error("Missing fixture types.");
         }

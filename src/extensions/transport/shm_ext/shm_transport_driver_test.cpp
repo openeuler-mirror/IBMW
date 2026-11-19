@@ -753,7 +753,8 @@ TEST_F(ShmDriverTest, InitializationReport)
         YAML::Load("{benchmark_profile: core_metrics_e2e_lossless_v1, publisher_too_slow_policy: WAIT_FOR_CONSUMER, "
                    "subscriber_queue_full_policy: BLOCK_PRODUCER, subscriber_queue_capacity: 256}"));
     const auto report = d.GenInitializationReport();
-    bool has_driver = false, lossless = false;
+    bool has_driver = false;
+    bool lossless = false;
     for (const auto& [k, v] : report) {
         has_driver |= (k == "driver" && v == "shm");
         lossless |= (k == "delivery" && v == "lossless");
@@ -790,7 +791,8 @@ TEST_F(ShmDriverTest, HandlersOnSameTopicShareSubscription)
 {
     auto& d = Init();
     const auto info = IntInfo(UniqueTopic());
-    Received a, b;
+    Received a;
+    Received b;
     ASSERT_TRUE(d.RegisterSendType(SendType(info)));
     ASSERT_TRUE(d.OnMessage(Handler(info, &a)));
     ASSERT_TRUE(d.OnMessage(Handler(info, &b)));
@@ -1314,7 +1316,9 @@ TEST_F(ShmDriverTest, RetainedReleaseFromOtherThreadAndByDestruction)
         PublishPod(d, info, v);
         ASSERT_TRUE(WaitFor([&] { return probe.Count() == v; }));
     }
-    std::function<void()> r0, r1, r2;
+    std::function<void()> r0;
+    std::function<void()> r1;
+    std::function<void()> r2;
     {
         std::lock_guard<std::mutex> lock(probe.mu);
         r0 = std::move(probe.releases[0]);
@@ -1342,7 +1346,8 @@ TEST_F(ShmDriverTest, ShutdownRefusedOnCallbackThread)
     auto& d = Init();
     const auto info = IntInfo(UniqueTopic());
     Received rx;
-    std::atomic<int> can_shutdown{-1}, prepared{-1};
+    std::atomic<int> can_shutdown{-1};
+    std::atomic<int> prepared{-1};
     ASSERT_TRUE(d.RegisterSendType(SendType(info)));
     ASSERT_TRUE(d.OnMessage(Handler(info, &rx, [&] {
         can_shutdown = d.CanShutdownFromCurrentThread() ? 1 : 0;
@@ -1417,7 +1422,8 @@ TEST_F(ShmDriverTest, ShutdownUnblocksLosslessPublisher)
     })));
     // Declared before the guard: joined only after shutdown unblocked them.
     std::atomic<int> sent{0};
-    JoiningThread producer, closer;
+    JoiningThread producer;
+    JoiningThread closer;
     StopGuard stop{this, [&] { release_handler = true; }};
     d.Start();
     ASSERT_TRUE(WaitFor([&] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
@@ -1536,7 +1542,8 @@ TEST_F(ShmDriverTest, DuplicateAndForeignLoanHandlesAreIgnored)
     ASSERT_NE(pod, nullptr);
     auto ctx = PubContext();
 
-    transport::LoanedSampleHandle a, b;
+    transport::LoanedSampleHandle a;
+    transport::LoanedSampleHandle b;
     ASSERT_TRUE(d.LoanSample(info, sizeof(IntMsg), transport::LoanMode::kCtxMetaThenPayload, ctx.get(), a));
     ASSERT_TRUE(d.LoanSample(info, sizeof(IntMsg), transport::LoanMode::kCtxMetaThenPayload, ctx.get(), b));
     EXPECT_EQ(pub->Outstanding(), 2u);
@@ -1560,7 +1567,8 @@ TEST_F(ShmDriverTest, DuplicateAndForeignLoanHandlesAreIgnored)
     ASSERT_TRUE(d.LoanSample(info, sizeof(IntMsg), transport::LoanMode::kCtxMetaThenPayload, ctx.get(), c));
     EXPECT_EQ(ShmLoanSlot::FromToken(c.driver_token), ShmLoanSlot::FromToken(a_stale.driver_token));
     EXPECT_NE(c.driver_token, a_stale.driver_token);
-    auto s1 = a_stale, s2 = a_stale;
+    auto s1 = a_stale;
+    auto s2 = a_stale;
     d.PublishLoaned(s1);
     d.ReleaseLoaned(s2);
     EXPECT_EQ(pub->Outstanding(), 1u);
@@ -1581,7 +1589,8 @@ TEST_F(ShmDriverTest, DuplicateAndForeignLoanHandlesAreIgnored)
     transport::LoanedSampleHandle q;
     ASSERT_TRUE(d.LoanSample(info, sizeof(IntMsg), transport::LoanMode::kPodOnly, nullptr, q));
     EXPECT_EQ(q.user_payload_ptr, p_stale.user_payload_ptr); // same chunk recycled
-    auto s3 = p_stale, s4 = p_stale;
+    auto s3 = p_stale;
+    auto s4 = p_stale;
     d.PublishLoaned(s3);
     d.ReleaseLoaned(s4);
     EXPECT_EQ(pod->Outstanding(), 1u);
@@ -1982,7 +1991,8 @@ TEST_F(ShmDriverTest, HandlersRegisterSafelyWhileSamplesArrive)
         }
     });
 
-    Received first, second;
+    Received first;
+    Received second;
     std::vector<std::unique_ptr<Received>> more;
     ASSERT_TRUE(d.OnMessage(Handler(info, &first)));
     std::this_thread::sleep_for(20ms);
@@ -2766,7 +2776,8 @@ TEST_F(ShmDriverTest, LoansHeldAcrossPrepareCanStillBeReturned)
     ASSERT_NE(pod_pub, nullptr);
 
     auto ctx = PubContext();
-    transport::LoanedSampleHandle meta, pod;
+    transport::LoanedSampleHandle meta;
+    transport::LoanedSampleHandle pod;
     ASSERT_TRUE(d.LoanSample(info, sizeof(IntMsg), transport::LoanMode::kCtxMetaThenPayload, ctx.get(), meta));
     ASSERT_TRUE(d.LoanSample(info, 8, transport::LoanMode::kPodOnly, nullptr, pod));
     const IntMsg msg{5};
@@ -2804,7 +2815,8 @@ TEST_F(ShmDriverTest, LoansAfterShutdownFailCleanly)
     d.Start();
 
     auto ctx = PubContext();
-    transport::LoanedSampleHandle pod, meta;
+    transport::LoanedSampleHandle pod;
+    transport::LoanedSampleHandle meta;
     ASSERT_TRUE(d.LoanSample(info, 8, transport::LoanMode::kPodOnly, nullptr, pod));
     ASSERT_TRUE(d.LoanSample(info, sizeof(IntMsg), transport::LoanMode::kCtxMetaThenPayload, ctx.get(), meta));
     const auto pod_copy = pod;
@@ -2823,7 +2835,10 @@ TEST_F(ShmDriverTest, LoansAfterShutdownFailCleanly)
     EXPECT_FALSE(raw->borrow_loaned_sample(8).is_valid());
     EXPECT_FALSE(ctx_pub->borrow_loaned_buffer(*ctx, 8).is_valid());
 
-    auto s1 = pod_copy, s2 = pod_copy, s3 = meta_copy, s4 = meta_copy;
+    auto s1 = pod_copy;
+    auto s2 = pod_copy;
+    auto s3 = meta_copy;
+    auto s4 = meta_copy;
     EXPECT_FALSE(d.TryPublishLoaned(s1));
     d.ReleaseLoaned(s2);
     EXPECT_FALSE(d.TryPublishLoaned(s3));
@@ -3000,7 +3015,8 @@ TEST_F(ShmDriverTest, IoxCompatPodPublisher)
     const uint64_t publishes = raw->Stats().publishes;
     auto h = pub->borrow_loaned_sample().ExtractForPublish();
     ASSERT_NE(h.user_payload_ptr, nullptr);
-    IoxLoanedSample<CompatPod> first(&d, h), duplicate(&d, h);
+    IoxLoanedSample<CompatPod> first(&d, h);
+    IoxLoanedSample<CompatPod> duplicate(&d, h);
     EXPECT_TRUE(pub->publish(std::move(first)));
     EXPECT_FALSE(pub->publish(std::move(duplicate)));
     EXPECT_EQ(raw->Stats().publishes, publishes + 1);
@@ -3066,12 +3082,14 @@ TEST_F(ShmDriverTest, IoxCompatRawPodPublisher)
 
     const uint64_t publishes = raw->Stats().publishes;
     auto h = pub->borrow_loaned_sample(64).ExtractForPublish();
-    IoxLoanedSample<std::byte> first(&d, h), duplicate(&d, h);
+    IoxLoanedSample<std::byte> first(&d, h);
+    IoxLoanedSample<std::byte> duplicate(&d, h);
     EXPECT_TRUE(pub->publish(std::move(first)));
     EXPECT_FALSE(pub->publish(std::move(duplicate)));
 
     auto nh = native->Borrow(64).Extract();
-    ShmLoanedBytes native_first(&d, nh), native_duplicate(&d, nh);
+    ShmLoanedBytes native_first(&d, nh);
+    ShmLoanedBytes native_duplicate(&d, nh);
     EXPECT_TRUE(native->Publish(std::move(native_first)));
     EXPECT_FALSE(native->Publish(std::move(native_duplicate)));
     EXPECT_EQ(raw->Stats().publishes, publishes + 2);
@@ -3126,7 +3144,8 @@ TEST_F(ShmDriverTest, IoxCompatCtxMetaBuffer)
     const uint64_t publishes = raw->Stats().publishes;
     auto h = pub->borrow_loaned_buffer(*PubContext(), 4).ExtractForPublish();
     std::memcpy(h.user_payload_ptr, "dupl", 4);
-    IoxCtxMetaLoanedBuffer first(&d, h), duplicate(&d, h);
+    IoxCtxMetaLoanedBuffer first(&d, h);
+    IoxCtxMetaLoanedBuffer duplicate(&d, h);
     EXPECT_TRUE(pub->publish(std::move(first)));
     EXPECT_FALSE(pub->publish(std::move(duplicate)));
     EXPECT_EQ(raw->Stats().publishes, publishes + 1);

@@ -110,14 +110,19 @@ std::vector<ibmw::discovery::ServiceDiscoveryOptions> ParseDiscoveryOptions(cons
 {
     using Backend = ibmw::discovery::ServiceDiscoveryBackend;
     using Options = ibmw::discovery::ServiceDiscoveryOptions;
-    const bool dds = invocation.HasOption("--dds"), ros2 = invocation.HasOption("--ros2");
+    const bool dds = invocation.HasOption("--dds");
+    const bool ros2 = invocation.HasOption("--ros2");
     const bool zenoh = invocation.HasOption("--zenoh");
-    const auto http = Read(invocation, "--http"), grpc = Read(invocation, "--grpc"), mqtt = Read(invocation, "--mqtt");
+    const auto http = Read(invocation, "--http");
+    const auto grpc = Read(invocation, "--grpc");
+    const auto mqtt = Read(invocation, "--mqtt");
     const auto mqtt_tls = ParseDiscoveryTlsOptions(invocation);
     const bool registry = invocation.HasOption("--registry") || !(dds || ros2 || zenoh || http || grpc || mqtt);
-    const auto common = Read(invocation, "--domain"), dd = Read(invocation, "--dds-domain"),
-               rd = Read(invocation, "--ros-domain");
-    const auto zd = Read(invocation, "--zenoh-domain"), zc = Read(invocation, "--zenoh-config");
+    const auto common = Read(invocation, "--domain");
+    const auto dd = Read(invocation, "--dds-domain");
+    const auto rd = Read(invocation, "--ros-domain");
+    const auto zd = Read(invocation, "--zenoh-domain");
+    const auto zc = Read(invocation, "--zenoh-config");
     if ((common && !(dds || ros2)) || (dd && !dds) || (rd && !ros2) || ((zd || zc) && !zenoh) ||
         (invocation.HasOption("--registry-path") && !registry)) {
         throw std::invalid_argument("Discovery configuration requires its corresponding source to be selected.");

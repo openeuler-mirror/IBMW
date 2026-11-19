@@ -286,7 +286,8 @@ public:
                     ++invalid_payload_;
                     return;
                 }
-                bool zero_filler = true, magic_filler = true;
+                bool zero_filler = true;
+                bool magic_filler = true;
                 for (size_t i = 16; i < msg->data.size(); ++i) {
                     zero_filler = zero_filler && msg->data[i] == 0;
                     magic_filler = magic_filler && msg->data[i] == kFillerMagic;
@@ -296,7 +297,8 @@ public:
                     ++invalid_payload_;
                     return;
                 }
-                uint64_t send_ns = 0, seq = 0;
+                uint64_t send_ns = 0;
+                uint64_t seq = 0;
                 std::memcpy(&send_ns, msg->data.data(), sizeof(send_ns));
                 std::memcpy(&seq, msg->data.data() + sizeof(send_ns), sizeof(seq));
                 if (seq < g_options.warmup || seq >= static_cast<uint64_t>(g_options.warmup) + g_options.count) {
@@ -380,7 +382,12 @@ public:
 
 private:
     std::mutex mu_;
-    uint32_t received_{0}, unique_{0}, duplicate_{0}, out_of_order_{0}, invalid_payload_{0}, invalid_timestamp_{0};
+    uint32_t received_{0};
+    uint32_t unique_{0};
+    uint32_t duplicate_{0};
+    uint32_t out_of_order_{0};
+    uint32_t invalid_payload_{0};
+    uint32_t invalid_timestamp_{0};
     uint64_t last_seq_{0};
     bool have_last_{false};
     ibmw::common::util::LatencyStats stats_;

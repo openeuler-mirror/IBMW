@@ -97,8 +97,10 @@ struct MessageType {
     }
 };
 struct Ros2CallTypes final : NativeCallTypes {
-    std::shared_ptr<rcpputils::SharedLibrary> service_library, introspection_library;
-    std::unique_ptr<MessageType> request_type, response_type;
+    std::shared_ptr<rcpputils::SharedLibrary> service_library;
+    std::shared_ptr<rcpputils::SharedLibrary> introspection_library;
+    std::unique_ptr<MessageType> request_type;
+    std::unique_ptr<MessageType> response_type;
     explicit Ros2CallTypes(const std::string& type)
     {
         static const std::regex pattern("([a-zA-Z][a-zA-Z0-9_]*)/srv/([a-zA-Z][a-zA-Z0-9_]*)");

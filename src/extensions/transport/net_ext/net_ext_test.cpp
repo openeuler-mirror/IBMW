@@ -789,7 +789,11 @@ void Answer(const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& 
 
 TEST_F(HttpRpcDriverTest, AnswersAndFiltersReservedHeaders)
 {
-    std::string driver_meta, custom_meta, function_meta, serialization_meta, request_id_meta;
+    std::string driver_meta;
+    std::string custom_meta;
+    std::string function_meta;
+    std::string serialization_meta;
+    std::string request_id_meta;
     SetUpDriver([&](const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& frame) {
         driver_meta = frame->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_DRIVER);
         function_meta = frame->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_FUNCTION_NAME);

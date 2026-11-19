@@ -111,7 +111,6 @@ void BenchmarkSubscriberModule::BenchmarkSignalHandle(
                 topic_record_vec_[ii].msg_record_vec.clear();
                 topic_record_vec_[ii].msg_record_vec.resize(cur_bench_expect_send_num_);
             }
-
         } else if (data->status == example_ros2::msg::BenchmarkStatus::END) {
             MW_REQUIRE(std::atomic_exchange(&run_state_, State::kEvaluating) == State::kRunning, "Invalid state!");
 
@@ -180,7 +179,6 @@ void BenchmarkSubscriberModule::Evaluate() const
             if (msg_record.recv_timestamp < msg_record.send_timestamp) [[unlikely]] {
                 MW_WARN("Invalid timestamp, recv timestamp: {}, send timestamp: {}", msg_record.recv_timestamp,
                         msg_record.send_timestamp);
-
             } else {
                 latency = static_cast<uint32_t>(msg_record.recv_timestamp - msg_record.send_timestamp);
             }

@@ -842,7 +842,8 @@ Result<void*> PublisherImpl::Loan(uint32_t payload_size, uint32_t alignment) noe
 bool PublisherImpl::Release(void* user_payload) noexcept
 {
     std::lock_guard<std::mutex> lock(mu_);
-    uint32_t seg, idx;
+    uint32_t seg;
+    uint32_t idx;
     if (!LocateLocked(user_payload, &seg, &idx)) {
         return false;
     }
@@ -1004,7 +1005,8 @@ bool PublisherImpl::Publish(void* user_payload) noexcept
 {
     std::vector<std::shared_ptr<PubConn>> wake;
     std::vector<std::shared_ptr<PubConn>> waiting;
-    uint32_t seg = 0, idx = 0;
+    uint32_t seg = 0;
+    uint32_t idx = 0;
     uint64_t handle = 0;
     {
         std::lock_guard<std::mutex> lock(mu_);

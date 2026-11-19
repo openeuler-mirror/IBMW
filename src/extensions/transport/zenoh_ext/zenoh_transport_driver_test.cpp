@@ -155,7 +155,8 @@ protected:
         if (cached) {
             std::vector<ibmw_buffer_view_t> views;
             for (size_t i = 0; i < cached; ++i) {
-                const size_t begin = size * i / cached, end = size * (i + 1) / cached;
+                const size_t begin = size * i / cached;
+                const size_t end = size * (i + 1) / cached;
                 if (cached > 1) {
                     std::fill(blob.begin() + begin, blob.begin() + end, static_cast<char>('a' + i));
                 }

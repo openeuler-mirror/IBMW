@@ -25,7 +25,9 @@
 namespace ibmw::cli::doctor {
 
 struct ModuleCheckResult {
-    std::string module, kind, phase;
+    std::string module;
+    std::string kind;
+    std::string phase;
     CheckStatus status = CheckStatus::kSkipped;
     std::string message;
     uint64_t updated_at_unix_ms = 0;

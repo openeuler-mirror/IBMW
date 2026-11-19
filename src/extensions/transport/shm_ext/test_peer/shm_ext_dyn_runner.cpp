@@ -507,7 +507,8 @@ bool SubCycle(const Args& a, int cycle)
     ExtensionLoader loader;
     auto* ext = Load(loader, a);
     const bool mapped = Mapped(a.plugin);
-    uint64_t received = 0, errors = 0;
+    uint64_t received = 0;
+    uint64_t errors = 0;
     bool complete = false;
     {
         SubModule module(topics, a.messages);
@@ -664,7 +665,8 @@ int Main(int argc, char** argv)
     }
     a.role = argv[1];
     for (int i = 2; i + 1 < argc; i += 2) {
-        const std::string k = argv[i], v = argv[i + 1];
+        const std::string k = argv[i];
+        const std::string v = argv[i + 1];
         if (k == "--plugin") {
             a.plugin = v;
         } else if (k == "--sync") {

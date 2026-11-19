@@ -273,7 +273,9 @@ ShmPublisher::ShmPublisher(std::string url, const ShmBusOptions& bus_options, co
 }
 
 namespace {
-constexpr uint32_t kSlotFree = 0, kSlotBusy = 1, kSlotLoaned = 2;
+constexpr uint32_t kSlotFree = 0;
+constexpr uint32_t kSlotBusy = 1;
+constexpr uint32_t kSlotLoaned = 2;
 } // namespace
 
 bool ShmPublisher::BeginLoan() noexcept

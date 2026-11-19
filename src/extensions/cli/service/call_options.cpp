@@ -147,7 +147,9 @@ CallOptions ParseCallOptions(const Invocation& in)
         }
     }
     auto runtime = out.root["ibmw"];
-    YAML::Node extension, driver, client;
+    YAML::Node extension;
+    YAML::Node driver;
+    YAML::Node client;
     extension["name"] = (b == "http" ? "net" : b) + "_extension";
     // Resolve paths after payload/type validation, before Engine initialization.
     extension["path"] = Value(in, "--transport-library");

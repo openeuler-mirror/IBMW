@@ -22,7 +22,8 @@
 namespace {
 struct Result {
     int code;
-    std::string output, error;
+    std::string output;
+    std::string error;
 };
 Result Invoke(std::vector<std::string> args)
 {

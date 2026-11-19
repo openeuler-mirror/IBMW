@@ -71,7 +71,6 @@ typedef struct {
 
     /// Capacity of buffer array
     size_t capacity;
-
 } ibmw_buffer_array_t;
 
 /**

@@ -23,10 +23,16 @@ struct LogCheckOptions {
     Invocation connection;
     std::map<std::string, std::string> expected;
     std::vector<std::string> modules;
-    std::string backend, service, target, skip_reason;
+    std::string backend;
+    std::string service;
+    std::string target;
+    std::string skip_reason;
 };
 struct LogCheckSummary {
-    size_t ok = 0, warnings = 0, unknown = 0, skipped = 0;
+    size_t ok = 0;
+    size_t warnings = 0;
+    size_t unknown = 0;
+    size_t skipped = 0;
     int interrupted = 0;
 };
 

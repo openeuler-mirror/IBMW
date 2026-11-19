@@ -23,7 +23,9 @@
 
 namespace ibmw::cli::doctor {
 struct LogCheckResult {
-    std::string module, actual, expected;
+    std::string module;
+    std::string actual;
+    std::string expected;
     CheckStatus status = CheckStatus::kSkipped;
     std::string message;
 };

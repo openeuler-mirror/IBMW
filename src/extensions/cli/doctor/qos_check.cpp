@@ -88,11 +88,16 @@ std::optional<Duration> Time(const std::string& value, bool ros)
         return Duration{std::numeric_limits<uint64_t>::max(), 0};
     }
     std::istringstream input(value);
-    std::string seconds, s, nanos, ns, extra;
+    std::string seconds;
+    std::string s;
+    std::string nanos;
+    std::string ns;
+    std::string extra;
     if (!(input >> seconds >> s >> nanos >> ns) || input >> extra || s != "s" || ns != "ns") {
         return {};
     }
-    const auto sec = Integer(seconds), nsec = Integer(nanos);
+    const auto sec = Integer(seconds);
+    const auto nsec = Integer(nanos);
     if (!sec || !nsec || *sec < 0 || *nsec < 0 || *nsec >= 1000000000) {
         return {};
     }
@@ -215,7 +220,8 @@ public:
 
     void Ordered(const std::string& key, std::initializer_list<const char*> order, bool equal = false)
     {
-        const auto a = Rank(Value(a_, key), order), b = Rank(Value(b_, key), order);
+        const auto a = Rank(Value(a_, key), order);
+        const auto b = Rank(Value(b_, key), order);
         if (!a || !b) {
             return Add(key, Status::kUnknown, "Missing, default, unknown or invalid policy value.");
         }
@@ -226,7 +232,8 @@ public:
 
     void DurationPair(const std::string& key)
     {
-        const auto a = Time(Value(a_, key), ros_), b = Time(Value(b_, key), ros_);
+        const auto a = Time(Value(a_, key), ros_);
+        const auto b = Time(Value(b_, key), ros_);
         if (!a || !b) {
             return Add(key, Status::kUnknown, "Duration was not observed or cannot be interpreted.");
         }
@@ -266,7 +273,8 @@ public:
         Partitions();
         Representation();
         Types(writer, reader);
-        const auto wk = Value(a_, "topic_kind"), rk = Value(b_, "topic_kind");
+        const auto wk = Value(a_, "topic_kind");
+        const auto rk = Value(b_, "topic_kind");
         if (!Rank(wk, {"keyed", "unkeyed"}) || !Rank(rk, {"keyed", "unkeyed"})) {
             Add("topic_kind", Status::kUnknown, "Keyed/unkeyed endpoint metadata is unavailable.");
         } else {
@@ -374,7 +382,8 @@ private:
 
     void Partitions()
     {
-        const auto a = Names(Value(a_, "partition")), b = Names(Value(b_, "partition"));
+        const auto a = Names(Value(a_, "partition"));
+        const auto b = Names(Value(b_, "partition"));
         if (!a || !b) {
             return Add("partition", Status::kUnknown, "Missing or invalid partition list.");
         }
@@ -406,7 +415,8 @@ private:
         if (profile != "fastdds3" || Value(b_, "dds_profile") != profile) {
             return Add("data_representation", Status::kUnknown, "DDS representation matching profile is unavailable.");
         }
-        const auto a = Names(Value(a_, "data_representation")), b = Names(Value(b_, "data_representation"));
+        const auto a = Names(Value(a_, "data_representation"));
+        const auto b = Names(Value(b_, "data_representation"));
         if (!a || !b) {
             return Add("data_representation", Status::kUnknown, "Missing or invalid representation list.");
         }
@@ -428,7 +438,8 @@ private:
         if (Type(*writer.endpoint).empty() || Type(*reader.endpoint).empty()) {
             return Add("type_consistency", Status::kUnknown, "Endpoint type name is unavailable.");
         }
-        const auto a = Value(a_, "type_information"), b = Value(b_, "type_information");
+        const auto a = Value(a_, "type_information");
+        const auto b = Value(b_, "type_information");
         if (a == "present" && b == "present") {
             const auto profile = Value(a_, "dds_profile");
             if ((profile != "fastdds2" && profile != "fastdds3") || Value(b_, "dds_profile") != profile) {
@@ -436,7 +447,8 @@ private:
                     "Native type matching profile is missing or differs between endpoints.");
                 return;
             }
-            bool comparable = false, equal = false;
+            bool comparable = false;
+            bool equal = false;
             for (const auto* kind : {"type_complete", "type_minimal", "type_identifier"}) {
                 if (a_.contains(kind) && b_.contains(kind)) {
                     if (!Fingerprint(a_.at(kind), profile == "fastdds3") ||
@@ -570,7 +582,8 @@ std::vector<QosCheckResult> CheckQos(const discovery::DiscoverySnapshot& snapsho
                 }
                 Checks checks(results, writer, &reader);
                 if (source.source.backend == Backend::kRegistry) {
-                    const auto wd = Value(*writer.policies, "domain_id"), rd = Value(*reader.policies, "domain_id");
+                    const auto wd = Value(*writer.policies, "domain_id");
+                    const auto rd = Value(*reader.policies, "domain_id");
                     if (Integer(wd) && Integer(rd) && wd != rd) {
                         checks.Add("domain_id", Status::kSkipped,
                                    "Different domains; these endpoints are not a candidate pair.");
@@ -581,8 +594,8 @@ std::vector<QosCheckResult> CheckQos(const discovery::DiscoverySnapshot& snapsho
                             "domain_id", Status::kUnknown,
                             "Registry lacks native domain metadata; subsequent results compare configuration only.");
                     }
-                    const auto wt = Value(*writer.policies, "wire_topic_name"),
-                               rt = Value(*reader.policies, "wire_topic_name");
+                    const auto wt = Value(*writer.policies, "wire_topic_name");
+                    const auto rt = Value(*reader.policies, "wire_topic_name");
                     if (writer.policies->contains("wire_topic_name") && reader.policies->contains("wire_topic_name") &&
                         wt != rt) {
                         checks.Add("wire_topic_name", Status::kSkipped,

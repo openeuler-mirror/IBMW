@@ -61,7 +61,8 @@ private:
 };
 // Own every object referenced by asynchronous drivers until Engine shutdown completes.
 struct PendingCall {
-    std::shared_ptr<void> request, response;
+    std::shared_ptr<void> request;
+    std::shared_ptr<void> response;
     ibmw::rpc::Context context;
     std::promise<ibmw::rpc::Status> result;
     std::atomic_bool completed = false;

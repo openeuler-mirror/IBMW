@@ -358,7 +358,9 @@ public:
     }
 
     ConnHeader* hdr = nullptr;
-    uint32_t cap = 0, dslots = 0, rslots = 0;
+    uint32_t cap = 0;
+    uint32_t dslots = 0;
+    uint32_t rslots = 0;
 
 private:
     ssize_t Receive(std::vector<uint8_t>* buf, std::vector<UniqueFd>* fds)
@@ -455,7 +457,8 @@ TEST(ShmRegressionTest, MapSegmentRequiresShrinkSeal)
 
     int p[2];
     ASSERT_EQ(::pipe2(p, O_CLOEXEC), 0);
-    UniqueFd r(p[0]), w(p[1]);
+    UniqueFd r(p[0]);
+    UniqueFd w(p[1]);
     EXPECT_FALSE(MapSegment(r.Get(), 4096, false).ok());
 
     auto sealed = CreateSegment("sealed", 4096, false, false);
@@ -777,7 +780,8 @@ TEST(ShmRegressionTest, EvictionRaceIsNotCorruption)
     Publisher pub(url);
     Subscriber sub(url, SubscriberOptions{2, QueueFullPolicy::kDiscardOldest, 4});
     ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
-    constexpr int kThreads = 2, kPerThread = 100000;
+    constexpr int kThreads = 2;
+    constexpr int kPerThread = 100000;
     std::atomic<bool> done{false};
     std::atomic<uint64_t> taken{0};
     std::thread consumer([&] {
@@ -1109,7 +1113,8 @@ TEST(ShmRegressionTest, InotifyOverflowTriggersRescan)
     {
         ControlThreadStall stall;
         const std::string dir = Runtime::ServiceDirectory();
-        const std::string a = dir + "/rg24_a", b = dir + "/rg24_b";
+        const std::string a = dir + "/rg24_a";
+        const std::string b = dir + "/rg24_b";
         int fd = ::open(a.c_str(), O_CREAT | O_WRONLY | O_CLOEXEC, 0600);
         ASSERT_GE(fd, 0);
         ::close(fd);
@@ -1160,7 +1165,11 @@ TEST(ShmRegressionTest, RemovedServiceDirectoryIsRecreated)
 
 // Runs "ibmw_selfdev_shm_peer probe" and returns its four answers.
 struct ProbeResult {
-    std::string init, dir, pub, sub, sock;
+    std::string init;
+    std::string dir;
+    std::string pub;
+    std::string sub;
+    std::string sock;
 };
 // `as`: the "as <uid> <gid> <groups>" prefix of a peer running as another user.
 ProbeResult Probe(const std::vector<std::string>& args, const std::vector<std::string>& env,
@@ -1230,7 +1239,8 @@ TEST(ShmRegressionTest, ServiceDirectoryLengthIsChecked)
         ::mkdir(root.c_str(), 0700);
         return root;
     };
-    const std::string ok_root = root_for(63), long_root = root_for(64);
+    const std::string ok_root = root_for(63);
+    const std::string long_root = root_for(64);
     auto r = Probe({UniqueUrl("rg27")}, {"IBMW_SHM_ROOT=" + ok_root, "IBMW_SHM_DOMAIN=d"});
     EXPECT_EQ(r.dir.size(), 63u);
     EXPECT_EQ(r.pub, "ok");

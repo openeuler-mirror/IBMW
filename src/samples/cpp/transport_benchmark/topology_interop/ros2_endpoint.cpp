@@ -57,11 +57,18 @@ int Sink(const ibmw::topology::Options& o, std::shared_ptr<rclcpp::Node> n,
     std::vector<bool> seen(o.count);
     std::vector<ibmw::topology::Record> records;
     records.reserve(o.count);
-    uint64_t received = 0, unique = 0, dup = 0, order = 0, bad = 0, last = 0;
+    uint64_t received = 0;
+    uint64_t unique = 0;
+    uint64_t dup = 0;
+    uint64_t order = 0;
+    uint64_t bad = 0;
+    uint64_t last = 0;
     bool have = false;
     auto sub = n->create_subscription<std_msgs::msg::UInt8MultiArray>(
         kDerived, qos, [&](std_msgs::msg::UInt8MultiArray::ConstSharedPtr m) {
-            uint64_t seq = 0, send = 0, relay = 0;
+            uint64_t seq = 0;
+            uint64_t send = 0;
+            uint64_t relay = 0;
             auto now = ibmw::common::util::MonotonicNs();
             if (!ibmw::topology::Valid(*m, now, &seq, &send, &relay)) {
                 bad++;
@@ -91,7 +98,8 @@ int Sink(const ibmw::topology::Options& o, std::shared_ptr<rclcpp::Node> n,
         });
     *keep = sub;
     rclcpp::spin(n);
-    uint64_t pid = 0, ticks = 0;
+    uint64_t pid = 0;
+    uint64_t ticks = 0;
     const char *ep = getenv("MW_PERF_PRODUCER_PID"), *et = getenv("MW_PERF_PRODUCER_START_TIME_TICKS"),
                *run = getenv("MW_PERF_RUN_ID");
     try {
@@ -145,7 +153,9 @@ int main(int argc, char** argv)
         auto pub = n->create_publisher<std_msgs::msg::UInt8MultiArray>(kDerived, qos);
         auto sub = n->create_subscription<std_msgs::msg::UInt8MultiArray>(
             kRaw, qos, [pub](std_msgs::msg::UInt8MultiArray::ConstSharedPtr in) {
-                uint64_t s, t, r;
+                uint64_t s;
+                uint64_t t;
+                uint64_t r;
                 if (ibmw::topology::Decode(*in, &s, &t, &r)) {
                     auto out = *in;
                     r = ibmw::common::util::MonotonicNs();

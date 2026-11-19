@@ -45,7 +45,6 @@ bool RpcClientModule::Setup(ibmw::Runtime core)
         client_.Init(ctx_ptr_);
 
         MW_INFO("RpcClientModule::Setup succeeded.");
-
     } catch (const std::exception& e) {
         MW_ERROR("RpcClientModule::Setup failed: {}", e.what());
         return false;
@@ -131,7 +130,6 @@ ibmw::co::Task<void> RpcClientModule::RpcLoop()
         }
 
         MW_INFO("Exit RPC loop.");
-
     } catch (const std::exception& e) {
         MW_ERROR("RpcLoop failed: {}", e.what());
     }

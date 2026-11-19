@@ -34,7 +34,6 @@ bool ParameterModule::Setup(ibmw::Runtime core)
 
         parameter_handle_ = core_.GetParams();
         MW_REQUIRE(parameter_handle_, "Get parameter failed.");
-
     } catch (const std::exception& e) {
         MW_ERROR("Init failed, {}", e.what());
         return false;

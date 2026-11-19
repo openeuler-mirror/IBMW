@@ -125,7 +125,6 @@ int32_t main(int32_t argc, char** argv)
 
         // Shutdown
         core.Shutdown();
-
     } catch (const std::exception& e) {
         std::cerr << "ibmw DDS Image Demo failed: " << e.what() << std::endl;
         return -1;

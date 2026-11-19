@@ -200,7 +200,8 @@ TEST(BagCaptureGraphTest, DynamicReconcileChangesRouteWithoutDuplicatingReaders)
     auto second = first;
     second.publisher_id = "other";
     auto graph = RegistryGraph({first});
-    int starts = 0, stops = 0;
+    int starts = 0;
+    int stops = 0;
     BagCapturePlanner planner(graph,
                               [&](const auto&) { return std::make_unique<TrackingRegistrySource>(starts, stops); });
     DynamicCaptureController controller([](auto&&) {});

@@ -195,7 +195,6 @@ public:
                         session_ptr->Start();
 
                         session_ptr_list_.emplace_back(session_ptr);
-
                     } catch (const std::exception& e) {
                         MW_TRACE("Http svr accept connection get exception and exit, exception info: {}", e.what());
                     }

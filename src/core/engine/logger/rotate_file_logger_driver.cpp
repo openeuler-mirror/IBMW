@@ -196,7 +196,6 @@ void RotateFileLoggerDriver::Log(const LogDataWrapper& log_data_wrapper) noexcep
             };
 
             log_executor_.Dispatch(std::move(log_work));
-
         } else { // enable sync and use C API
             auto log_work = [this, log_data_str{std::move(log_data_str)}]() {
                 if (!file_ || ftell(file_) > max_file_size_bytes_) {
@@ -272,7 +271,6 @@ bool RotateFileLoggerDriver::OpenNewFile()
             (void)fprintf(stderr, "open log file %s failed.\n", base_file_name_.c_str());
             return false;
         }
-
     } else { // ensable sync
         // if log file exceed max size, close it
         if (file_ != NULL) {

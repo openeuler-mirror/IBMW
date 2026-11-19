@@ -231,7 +231,10 @@ std::string RegistrySubscriptionConnectionKey(const RegistrySubscription& subscr
 YAML::Node RegistrySubscriptionConfig(const RegistrySubscription& subscription)
 {
     const auto& capability = subscription.publisher.capture_capabilities.at(subscription.driver);
-    YAML::Node root, extension, driver, console;
+    YAML::Node root;
+    YAML::Node extension;
+    YAML::Node driver;
+    YAML::Node console;
     extension["name"] = capability.extension_name;
     extension["path"] = capability.extension_path;
     extension["options"] = ObserverOptions(capability);

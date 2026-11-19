@@ -33,7 +33,6 @@ bool NormalRpcAsyncServerModule::Setup(ibmw::Runtime core)
         MW_REQUIRE(ret, "Register service failed.");
 
         MW_INFO("Register service succeeded.");
-
     } catch (const std::exception& e) {
         MW_ERROR("Init failed, {}", e.what());
         return false;

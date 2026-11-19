@@ -133,7 +133,6 @@ int main(int argc, char** argv)
 
         // Shutdown
         core.Shutdown();
-
     } catch (const std::exception& e) {
         std::cerr << "Exception: " << e.what() << "\n";
         return -1;

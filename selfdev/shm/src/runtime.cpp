@@ -368,7 +368,8 @@ Result<void> RuntimeImpl::Start(const RuntimeOptions& options)
 {
     options_ = options;
     euid_ = ::geteuid();
-    std::string root, domain;
+    std::string root;
+    std::string domain;
     auto dir = ResolveServiceDir(options, &group_, &root, &domain);
     if (!dir) {
         return dir.error();

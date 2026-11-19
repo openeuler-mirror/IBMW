@@ -315,8 +315,7 @@ void CrashReportTimeout(int)
 #ifdef __GNUC__
 __attribute__((noreturn))
 #endif
-void
-CrashSignalHandling::SigHandler(int signo, siginfo_t* info, void* _ctx)
+void CrashSignalHandling::SigHandler(int signo, siginfo_t* info, void* _ctx)
 {
     // Nothing below may hang the process: even a write to a stderr pipe nobody
     // reads blocks. Bound it all with a watchdog (SIGALRM is left unblocked by

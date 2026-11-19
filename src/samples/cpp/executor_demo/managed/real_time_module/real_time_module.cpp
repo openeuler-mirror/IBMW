@@ -94,7 +94,8 @@ co::Task<void> RealTimeModule::WorkLoop(ibmw::executor::ExecutorHandle executor)
                 }
             }
             cur_cpuset_str = cur_cpuset_str.substr(0, cur_cpuset_str.size() - CPU_LIST_SEPARATOR.size());
-            unsigned int current_cpu = 0, current_node = 0;
+            unsigned int current_cpu = 0;
+            unsigned int current_node = 0;
             int getcpu_ret = getcpu(&current_cpu, &current_node);
             MW_REQUIRE(getcpu_ret == 0, "Call 'getcpu' get error: {}", getcpu_ret);
             MW_INFO("Loop count: {}, executor name: {}, sleep for {}, cpu: {}, node: {}, use cpu: '{}'", count,

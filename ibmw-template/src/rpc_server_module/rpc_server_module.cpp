@@ -64,7 +64,6 @@ bool RpcServerModule::Setup(ibmw::Runtime core)
             });
 
         MW_INFO("RpcServerModule::Setup succeeded.");
-
     } catch (const std::exception& e) {
         MW_ERROR("RpcServerModule::Setup failed: {}", e.what());
         return false;

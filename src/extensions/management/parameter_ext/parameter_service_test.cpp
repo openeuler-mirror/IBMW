@@ -60,7 +60,8 @@ protected:
     }
     void TearDown() override { store.Shutdown(); }
     runtime::core::parameter::ParameterStore store;
-    ibmw::parameter::ParamsRef car, other;
+    ibmw::parameter::ParamsRef car;
+    ibmw::parameter::ParamsRef other;
     TestService service;
 };
 

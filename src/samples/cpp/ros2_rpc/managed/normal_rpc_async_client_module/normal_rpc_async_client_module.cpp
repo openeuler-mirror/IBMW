@@ -48,7 +48,6 @@ bool NormalRpcAsyncClientModule::Setup(ibmw::Runtime core)
         // Register rpc client
         bool ret = example_ros2::srv::RegisterRosTestRpcClientFunc(rpc_handle);
         MW_REQUIRE(ret, "Register client failed.");
-
     } catch (const std::exception& e) {
         MW_ERROR("Init failed, {}", e.what());
         return false;

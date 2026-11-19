@@ -248,7 +248,8 @@ TEST(RpcClientToolTest, AbandonAllWaitsForRunningTimeoutTask)
     ManualTimedExecutor executor;
     RpcClientTool<int> tool;
     tool.RegisterTimeoutExecutor(executor.Handle());
-    std::promise<void> entered, release;
+    std::promise<void> entered;
+    std::promise<void> release;
     std::shared_future<void> released = release.get_future().share();
     std::vector<int> timed_out;
     tool.RegisterTimeoutHandle([&](int&& v) {

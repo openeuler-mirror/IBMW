@@ -350,7 +350,6 @@ private:
                                 co_return;
                             },
                             boost::asio::detached);
-
                     } catch (const std::exception& e) {
                         MW_TRACE("Tcp cli session start co get exception and exit, remote addr {}, exception info: {}",
                                  RemoteAddr(), e.what());

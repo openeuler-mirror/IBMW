@@ -61,7 +61,6 @@ Ros2AdapterServer::Ros2AdapterServer(const std::shared_ptr<rcl_node_t>& node_han
         MW_WARN("Create ros2 service failed, func name '{}', err info: {}", service_func_wrapper_.info.func_name,
                 rcl_get_error_string().str);
         rcl_reset_error();
-
     } else {
         MW_TRACE("Create ros2 service successfully, func name '{}'", service_func_wrapper_.info.func_name);
     }
@@ -163,7 +162,6 @@ Ros2AdapterWrapperServer::Ros2AdapterWrapperServer(
         MW_WARN("Create ros2 service failed, func name '{}', err info: {}", service_func_wrapper_.info.func_name,
                 rcl_get_error_string().str);
         rcl_reset_error();
-
     } else {
         MW_TRACE("Create ros2 service successfully, func name '{}'", service_func_wrapper_.info.func_name);
     }

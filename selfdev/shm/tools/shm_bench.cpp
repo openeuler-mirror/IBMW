@@ -115,7 +115,11 @@ int RunEcho(bool use_listener)
 // ---------------------------------------------------------------- ping side
 
 struct Stats {
-    double p50, p99, p999, max, mean;
+    double p50;
+    double p99;
+    double p999;
+    double max;
+    double mean;
 };
 
 Stats Summarize(std::vector<double>& v)
@@ -226,7 +230,8 @@ void RunLatency(const char* self, bool listener, const std::vector<uint32_t>& si
             }
         }
         // What one copy of the payload costs (a copying transport pays >= 2).
-        std::vector<uint8_t> a(size, 1), b(size);
+        std::vector<uint8_t> a(size, 1);
+        std::vector<uint8_t> b(size);
         uint64_t c0 = NowNs();
         for (int k = 0; k < 50; ++k) {
             std::memcpy(b.data(), a.data(), size);

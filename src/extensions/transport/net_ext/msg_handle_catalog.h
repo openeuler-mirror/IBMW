@@ -95,7 +95,6 @@ private:
             }
 
             finditr->second(buf);
-
         } catch (const std::exception& e) {
             MW_ERROR_INTERVAL(kPeerLogIntervalMs, "Handle msg failed, {}", e.what());
             return;

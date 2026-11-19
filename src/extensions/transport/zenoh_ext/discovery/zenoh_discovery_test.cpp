@@ -227,7 +227,8 @@ protected:
         return snapshot;
     }
     std::filesystem::path directory_;
-    std::string server_, client_;
+    std::string server_;
+    std::string client_;
 };
 
 TEST_F(ZenohDiscoveryTest, DiscoversSilentEndpointsFromAllInstancesAndKeepsDomainsSeparate)
@@ -256,7 +257,8 @@ TEST_F(ZenohDiscoveryTest, DiscoversSilentEndpointsFromAllInstancesAndKeepsDomai
     const auto snapshot = WaitFor(*provider, 5);
     ASSERT_TRUE(snapshot.Succeeded());
     ASSERT_EQ(snapshot.endpoints.size(), 5u);
-    std::set<std::string> instances, identities;
+    std::set<std::string> instances;
+    std::set<std::string> identities;
     for (const auto& endpoint : snapshot.endpoints) {
         instances.insert(endpoint.participant_id);
         identities.insert(endpoint.participant_id + '/' + endpoint.endpoint_id);
@@ -415,7 +417,8 @@ TEST_F(ZenohDiscoveryTest, NativeCaptureAttachesAfterStartAndDrainsCallbackBefor
     // The discovered address is authoritative; capture must not reconstruct it
     // from the logical topic/type or append a second domain suffix.
     options.wire_topic_name = "custom/capture/address";
-    std::promise<void> entered, release;
+    std::promise<void> entered;
+    std::promise<void> release;
     auto ready = entered.get_future();
     auto released = release.get_future().share();
     std::atomic<unsigned> count = 0;
@@ -475,7 +478,8 @@ TEST_F(ZenohDiscoveryTest, NativeCaptureRejectsBroadKeysAndDoesNotMixTopics)
         }
     }
     options.wire_topic_name = "transport/exact";
-    std::atomic<unsigned> received = 0, polluted = 0;
+    std::atomic<unsigned> received = 0;
+    std::atomic<unsigned> polluted = 0;
     const auto handle = receiver.driver.AttachSerializedSubscriber(options, [&](auto&& message) {
         if (message.payload->JoinToString() != "selected") {
             ++polluted;

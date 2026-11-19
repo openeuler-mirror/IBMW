@@ -116,12 +116,14 @@ public:
 #if IBMW_DDS_HAS_MODERN_FASTDDS
     bool serialize(const void* const data, rtps_compat::SerializedPayload_t& payload,
                    eprosima::fastdds::dds::DataRepresentationId_t data_representation) override
+#else
+    bool serialize(void* data, rtps_compat::SerializedPayload_t* payload_ptr) override
+#endif
     {
+#if IBMW_DDS_HAS_MODERN_FASTDDS
         static_cast<void>(data_representation);
         const auto* typed_data = static_cast<const DdsType*>(data);
 #else
-    bool serialize(void* data, rtps_compat::SerializedPayload_t* payload_ptr) override
-    {
         auto* typed_data = static_cast<DdsType*>(data);
         auto& payload = *payload_ptr;
 #endif
@@ -164,76 +166,71 @@ public:
     }
 
 #if IBMW_DDS_HAS_MODERN_FASTDDS
-    bool deserialize(rtps_compat::SerializedPayload_t& payload, void* data) override{
+    bool deserialize(rtps_compat::SerializedPayload_t& payload, void* data) override
 #else
     bool deserialize(rtps_compat::SerializedPayload_t* payload_ptr, void* data) override
+#endif
     {
+#if !IBMW_DDS_HAS_MODERN_FASTDDS
         auto& payload = *payload_ptr;
 #endif
         auto* typed_data = static_cast<DdsType*>(data);
 
-    try {
-        eprosima::fastcdr::FastBuffer fast_buffer(reinterpret_cast<char*>(payload.data), payload.length);
-        eprosima::fastcdr::Cdr cdr(fast_buffer, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN,
+        try {
+            eprosima::fastcdr::FastBuffer fast_buffer(reinterpret_cast<char*>(payload.data), payload.length);
+            eprosima::fastcdr::Cdr cdr(fast_buffer, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN,
 #if defined(FASTCDR_VERSION_MAJOR) && FASTCDR_VERSION_MAJOR >= 2
-                                   eprosima::fastcdr::DDS_CDR);
+                                       eprosima::fastcdr::DDS_CDR);
 #else
                                        eprosima::fastcdr::Cdr::DDS_CDR);
 #endif
 
-        // Read encapsulation header
-        cdr.read_encapsulation();
+            // Read encapsulation header
+            cdr.read_encapsulation();
 
-        // Deserialize using the explicit free-function specialization
-        // (not operator>> which in v1 calls data.deserialize(cdr) member function)
-        eprosima::fastcdr::deserialize(cdr, *typed_data);
-    } catch (...) {
+            // Deserialize using the explicit free-function specialization
+            // (not operator>> which in v1 calls data.deserialize(cdr) member function)
+            eprosima::fastcdr::deserialize(cdr, *typed_data);
+        } catch (...) {
+            return false;
+        }
+
+        return true;
+    }
+
+    // ========== Size provider ==========
+
+    static uint32_t EstimateSerializedSize(const DdsType& data)
+    {
+        eprosima::fastcdr::CdrSizeCalculator calculator(eprosima::fastcdr::CdrVersion::XCDRv2);
+        size_t current_alignment = 0;
+        size_t data_size = calculator.calculate_serialized_size(data, current_alignment);
+        return static_cast<uint32_t>(data_size) + 4u; // + encapsulation header
+    }
+
+#if IBMW_DDS_HAS_MODERN_FASTDDS
+    uint32_t calculate_serialized_size(const void* const data,
+                                       eprosima::fastdds::dds::DataRepresentationId_t data_representation) override
+    {
+        static_cast<void>(data_representation);
+        return EstimateSerializedSize(*static_cast<const DdsType*>(data));
+    }
+
+    void* create_data() override { return new DdsType(); }
+
+    void delete_data(void* data) override { delete static_cast<DdsType*>(data); }
+
+    bool compute_key(rtps_compat::SerializedPayload_t& /*payload*/, rtps_compat::InstanceHandle_t& /*ihandle*/,
+                     bool /*force_md5*/ = false) override
+    {
         return false;
     }
 
-    return true;
-}
-
-// ========== Size provider ==========
-
-static uint32_t
-EstimateSerializedSize(const DdsType& data)
-{
-    eprosima::fastcdr::CdrSizeCalculator calculator(eprosima::fastcdr::CdrVersion::XCDRv2);
-    size_t current_alignment = 0;
-    size_t data_size = calculator.calculate_serialized_size(data, current_alignment);
-    return static_cast<uint32_t>(data_size) + 4u; // + encapsulation header
-}
-
-#if IBMW_DDS_HAS_MODERN_FASTDDS
-uint32_t calculate_serialized_size(const void* const data,
-                                   eprosima::fastdds::dds::DataRepresentationId_t data_representation) override
-{
-    static_cast<void>(data_representation);
-    return EstimateSerializedSize(*static_cast<const DdsType*>(data));
-}
-
-void* create_data() override
-{
-    return new DdsType();
-}
-
-void delete_data(void* data) override
-{
-    delete static_cast<DdsType*>(data);
-}
-
-bool compute_key(rtps_compat::SerializedPayload_t& /*payload*/, rtps_compat::InstanceHandle_t& /*ihandle*/,
-                 bool /*force_md5*/ = false) override
-{
-    return false;
-}
-
-bool compute_key(const void* const /*data*/, rtps_compat::InstanceHandle_t& /*ihandle*/,
-                 bool /*force_md5*/ = false) override
-{
-    return false;
-}
+    bool compute_key(const void* const /*data*/, rtps_compat::InstanceHandle_t& /*ihandle*/,
+                     bool /*force_md5*/ = false) override
+    {
+        return false;
+    }
 #else
     std::function<uint32_t()> getSerializedSizeProvider(void* data) override
     {
@@ -254,6 +251,6 @@ bool compute_key(const void* const /*data*/, rtps_compat::InstanceHandle_t& /*ih
         return false;
     }
 #endif
-}; // namespace ibmw::dds
+};
 
 } // namespace ibmw::dds

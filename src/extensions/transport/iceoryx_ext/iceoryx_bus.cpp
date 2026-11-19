@@ -1183,29 +1183,33 @@ void IoxSubscriptionState::OnDataImpl() noexcept
                     current_callback_subscription = this;
                     try {
 #ifdef IBMW_ENABLE_REPORTER_V1
-                        if constexpr (Reported)
+                        if constexpr (Reported) {
                             AddReporter(ReporterSidecarAccess::Subscription(this)->reporter.get(),
                                         ReporterSidecarAccess::Subscription(this)->reporter->callback_entered, 1);
+                        }
 #endif
                         callback_(payload, payload_size, std::move(release));
 #ifdef IBMW_ENABLE_REPORTER_V1
-                        if constexpr (Reported)
+                        if constexpr (Reported) {
                             AddReporter(ReporterSidecarAccess::Subscription(this)->reporter.get(),
                                         ReporterSidecarAccess::Subscription(this)->reporter->callback_completed, 1);
+                        }
 #endif
                     } catch (const std::exception&) {
 #ifdef IBMW_ENABLE_REPORTER_V1
-                        if constexpr (Reported)
+                        if constexpr (Reported) {
                             AddReporter(ReporterSidecarAccess::Subscription(this)->reporter.get(),
                                         ReporterSidecarAccess::Subscription(this)->reporter->callback_threw_std, 1);
+                        }
 #endif
                         current_callback_subscription = previous_callback_subscription;
                         throw;
                     } catch (...) {
 #ifdef IBMW_ENABLE_REPORTER_V1
-                        if constexpr (Reported)
+                        if constexpr (Reported) {
                             AddReporter(ReporterSidecarAccess::Subscription(this)->reporter.get(),
                                         ReporterSidecarAccess::Subscription(this)->reporter->callback_threw_nonstd, 1);
+                        }
 #endif
                         current_callback_subscription = previous_callback_subscription;
                         throw;
@@ -1213,12 +1217,14 @@ void IoxSubscriptionState::OnDataImpl() noexcept
                     current_callback_subscription = previous_callback_subscription;
                 } catch (const std::exception& e) {
                     MW_WARN("Iceoryx subscriber callback setup or callback threw: {}", e.what());
-                    if (token)
+                    if (token) {
                         token->Release();
+                    }
                 } catch (...) {
                     MW_WARN("Iceoryx subscriber callback setup or callback threw an unknown exception.");
-                    if (token)
+                    if (token) {
                         token->Release();
+                    }
                 }
             });
     }

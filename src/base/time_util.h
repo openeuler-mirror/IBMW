@@ -220,7 +220,8 @@ inline uint32_t GetMonthDayCount(uint32_t year, uint32_t month)
 inline int32_t GetLocalTimeZone()
 {
     time_t now = GetCurTimeT();
-    struct tm gt, lt;
+    struct tm gt;
+    struct tm lt;
 
     gmtime_r(&now, &gt);
     localtime_r(&now, &lt);

@@ -149,7 +149,6 @@ bool BenchmarkPublisherModule::Setup(ibmw::Runtime core)
 
             publisher_vec_.emplace_back(publisher);
         }
-
     } catch (const std::exception& e) {
         MW_ERROR("Init failed, {}", e.what());
         return false;
@@ -181,7 +180,6 @@ void BenchmarkPublisherModule::Stop()
             run_flag_ = false;
             stop_sig_.get_future().wait();
         }
-
     } catch (const std::exception& e) {
         MW_ERROR("Shutdown failed, {}", e.what());
         return;
@@ -215,7 +213,6 @@ void BenchmarkPublisherModule::MainLoop()
         }
 
         MW_INFO("Bench completed.");
-
     } catch (const std::exception& e) {
         MW_ERROR("Exit MainLoop with exception, {}", e.what());
     }

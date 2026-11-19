@@ -37,7 +37,8 @@ public:
             throw std::runtime_error("DDS endpoint discovery failed.");
         }
         struct Pair {
-            std::set<std::string> requests, responses;
+            std::set<std::string> requests;
+            std::set<std::string> responses;
             std::string name;
         };
         std::map<std::pair<std::string, std::string>, Pair> pairs;
@@ -46,7 +47,8 @@ public:
             const bool request = endpoint.role == EndpointRole::kSubscriber;
             const auto prefix = request ? "rq/" : "rr/";
             const auto suffix = request ? "Request" : "Reply";
-            std::string name, convention;
+            std::string name;
+            std::string convention;
             if (topic.starts_with(prefix) && topic.ends_with(suffix)) {
                 name = topic.substr(3, topic.size() - 3 - std::char_traits<char>::length(suffix));
                 convention = "ros2/";

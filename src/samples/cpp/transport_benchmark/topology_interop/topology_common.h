@@ -58,8 +58,15 @@ inline bool Decode(const std_msgs::msg::UInt8MultiArray& m, uint64_t* seq, uint6
     return magic == kMagic;
 }
 struct Options {
-    std::string role, sink_id, config, csv, status, jsonl;
-    uint32_t hz = 100, warmup = 50, count = 3000;
+    std::string role;
+    std::string sink_id;
+    std::string config;
+    std::string csv;
+    std::string status;
+    std::string jsonl;
+    uint32_t hz = 100;
+    uint32_t warmup = 50;
+    uint32_t count = 3000;
 };
 inline bool Uint(const char* s, uint32_t* v, bool allow_zero = false)
 {

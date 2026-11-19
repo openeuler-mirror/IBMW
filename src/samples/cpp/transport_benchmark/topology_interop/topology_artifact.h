@@ -22,7 +22,10 @@ namespace ibmw::topology {
 constexpr char kSchema[] = "mw_perf.topology.v1";
 constexpr char kType[] = "std_msgs/msg/UInt8MultiArray";
 struct Record {
-    uint64_t seq, origin_send_ns, relay_receive_ns, receive_ns;
+    uint64_t seq;
+    uint64_t origin_send_ns;
+    uint64_t relay_receive_ns;
+    uint64_t receive_ns;
 };
 bool ReadSelfStartTicks(uint64_t* ticks);
 std::string Json(const std::string& value);

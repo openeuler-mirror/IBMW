@@ -160,7 +160,8 @@ std::shared_ptr<ibmw::transport::Context> MakeContext()
 
 TEST(MessageHandlerToolTest, DeserializeFailureSkipsOnlyThatHandler)
 {
-    Observed bad_seen, good_seen;
+    Observed bad_seen;
+    Observed good_seen;
     auto bad = MakeHandler(&bad_seen, FailingTypeSupport());
     auto good = MakeHandler(&good_seen, TestTypeSupport());
     MessageHandlerTool tool;
@@ -187,7 +188,8 @@ TEST(MessageHandlerToolTest, DeserializeFailureSkipsOnlyThatHandler)
 
 TEST(MessageHandlerToolTest, FanoutSerializeFailureSkipsFollowers)
 {
-    Observed first_seen, second_seen;
+    Observed first_seen;
+    Observed second_seen;
     auto first = MakeHandler(&first_seen, FailingTypeSupport());
     auto second = MakeHandler(&second_seen, TestTypeSupport());
     MessageHandlerTool tool;
@@ -205,7 +207,8 @@ TEST(MessageHandlerToolTest, FanoutSerializeFailureSkipsFollowers)
 
 TEST(MessageHandlerToolTest, FanoutDeliversToAllHandlers)
 {
-    Observed first_seen, second_seen;
+    Observed first_seen;
+    Observed second_seen;
     auto first = MakeHandler(&first_seen, TestTypeSupport());
     auto second = MakeHandler(&second_seen, TestTypeSupport());
     MessageHandlerTool tool;

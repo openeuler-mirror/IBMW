@@ -19,8 +19,10 @@
 namespace ibmw::cli::service::test {
 struct Request {
     static constexpr const char* kTypeName = "service_call.Request";
-    int64_t a = 0, b = 0;
-    uint32_t delay_ms = 0, status = 0;
+    int64_t a = 0;
+    int64_t b = 0;
+    uint32_t delay_ms = 0;
+    uint32_t status = 0;
 };
 struct Response {
     static constexpr const char* kTypeName = "service_call.Response";

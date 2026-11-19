@@ -75,7 +75,8 @@ std::vector<uint8_t> Encode(int32_t value)
     f.push_back(sizeof(kSerType) - 1);
     f.insert(f.end(), kSerType, kSerType + sizeof(kSerType) - 1);
     f.push_back(1); // one ctx pair
-    const std::string key = "origin", val = "peer";
+    const std::string key = "origin";
+    const std::string val = "peer";
     PutU16(f, static_cast<uint16_t>(key.size()));
     f.insert(f.end(), key.begin(), key.end());
     PutU16(f, static_cast<uint16_t>(val.size()));

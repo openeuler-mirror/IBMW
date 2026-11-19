@@ -197,7 +197,6 @@ public:
                             itr->second = session_ptr;
                         }
                         session_ptr->Start(remote_ep);
-
                     } catch (const std::exception& e) {
                         MW_TRACE("Tcp svr accept connection get exception and exit, exception info: {}", e.what());
                     }

@@ -70,7 +70,8 @@ int main(int argc, char** argv)
         auto* subscriber_topic =
             subscriber_participant->create_topic("/diag/qos", type.get_type_name(), fd::TOPIC_QOS_DEFAULT);
         fd::DataWriterQos writer_qos;
-        fd::DataReaderQos good_qos, requested_qos;
+        fd::DataReaderQos good_qos;
+        fd::DataReaderQos requested_qos;
         writer_qos.reliability().kind = fd::RELIABLE_RELIABILITY_QOS;
         good_qos.reliability().kind = fd::RELIABLE_RELIABILITY_QOS;
         requested_qos.reliability().kind = fd::RELIABLE_RELIABILITY_QOS;
@@ -92,7 +93,8 @@ int main(int argc, char** argv)
             requested_qos.history().depth = 3;
         }
         fd::PublisherQos publisher_qos;
-        fd::SubscriberQos good_subscriber_qos, requested_subscriber_qos;
+        fd::SubscriberQos good_subscriber_qos;
+        fd::SubscriberQos requested_subscriber_qos;
         if (policy == "partition" || policy == "partition_wildcard") {
             publisher_qos.partition().push_back("robot/front");
             good_subscriber_qos.partition().push_back("robot/front");
@@ -109,8 +111,9 @@ int main(int argc, char** argv)
         }
         std::signal(SIGTERM, Stop);
         std::signal(SIGINT, Stop);
-        std::ofstream good_log(directory / "good.jsonl"), requested_log(directory / "requested.jsonl"),
-            sent(directory / "sent.jsonl");
+        std::ofstream good_log(directory / "good.jsonl");
+        std::ofstream requested_log(directory / "requested.jsonl");
+        std::ofstream sent(directory / "sent.jsonl");
         auto drain = [](fd::DataReader* reader, std::ofstream& output) {
             Message value;
             fd::SampleInfo info;

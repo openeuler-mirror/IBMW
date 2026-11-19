@@ -542,7 +542,8 @@ TEST(CtxMetaHeader, RejectsOversizedSerializationType)
 TEST(CtxMetaHeader, RejectsTooManyKvEntries)
 {
     // Build 256 entries to overflow the uint8 ctx_num field.
-    std::vector<std::string> keys, vals;
+    std::vector<std::string> keys;
+    std::vector<std::string> vals;
     keys.reserve(256);
     vals.reserve(256);
     std::unordered_map<std::string_view, std::string_view> kv;

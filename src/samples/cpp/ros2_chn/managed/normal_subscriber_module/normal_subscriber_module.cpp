@@ -39,7 +39,6 @@ bool NormalSubscriberModule::Setup(ibmw::Runtime core)
         bool ret = ibmw::transport::OnMessage<example_ros2::msg::RosTestMsg>(
             subscriber_, std::bind(&NormalSubscriberModule::EventHandle, this, std::placeholders::_1));
         MW_REQUIRE(ret, "Subscribe failed.");
-
     } catch (const std::exception& e) {
         MW_ERROR("Init failed, {}", e.what());
         return false;

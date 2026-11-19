@@ -123,7 +123,8 @@ bool TfWriterReceipt(unsigned char event, eprosima::fastdds::dds::DataWriter* wr
     if (!std::getenv("IBMW_TF_FD") || (logical != "/tf" && logical != "/tf_static")) {
         return true;
     }
-    unsigned char gid[24]{}, pg[16]{};
+    unsigned char gid[24]{};
+    unsigned char pg[16]{};
     const auto wg = writer->guid();
     const auto p = participant->guid();
     std::memcpy(gid, wg.guidPrefix.value, 12);
@@ -1647,7 +1648,6 @@ void DdsTransportDriver::SendImpl(runtime::core::transport::MessageFrame& msg_wr
 #endif
             );
         }
-
     } catch (const std::exception& e) {
         MW_ERROR("Publish failed: {}.", e.what());
     }
@@ -1698,7 +1698,6 @@ void DdsTransportDriver::SendPlainType(runtime::core::transport::MessageFrame& m
             pub_info.writer->discard_loan(loaned_sample);
             pub_info.stats.fallback_publish++;
         }
-
     } else {
         // Fallback: loan failed, use regular write (2-copy)
         pub_info.stats.loan_failure++;

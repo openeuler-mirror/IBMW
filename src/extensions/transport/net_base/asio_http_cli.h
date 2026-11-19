@@ -386,7 +386,6 @@ private:
                         idle_flag_ = true;
 
                         co_return rsp;
-
                     } catch (const std::exception& e) {
                         MW_WARN(
                             "Http cli session send recv co get exception and exit, remote addr {}, exception info: {}",

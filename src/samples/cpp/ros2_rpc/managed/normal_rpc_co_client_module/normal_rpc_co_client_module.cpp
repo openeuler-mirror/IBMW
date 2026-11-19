@@ -70,7 +70,6 @@ bool NormalRpcCoClientModule::Setup(ibmw::Runtime core)
 
             co_return status;
         });
-
     } catch (const std::exception& e) {
         MW_ERROR("Init failed, {}", e.what());
         return false;

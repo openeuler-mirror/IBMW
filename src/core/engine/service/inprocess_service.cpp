@@ -173,7 +173,8 @@ void InProcessServiceDriver::Call(const std::shared_ptr<ServiceMessageFrame>& cl
         cb_ctx = cb_ctx_ptr_.get();
 
         // Check ctx
-        std::string_view service_pkg_path, service_module_name;
+        std::string_view service_pkg_path;
+        std::string_view service_module_name;
 
         auto to_addr = client_call_wrapper_ptr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_TO_ADDR);
 
@@ -228,7 +229,6 @@ void InProcessServiceDriver::Call(const std::shared_ptr<ServiceMessageFrame>& cl
                     return;
                 }
             }
-
         } else {
             auto service_func_register_index_find_pkg_itr =
                 service_func_register_index_find_func_itr->second.find(service_pkg_path);

@@ -65,7 +65,8 @@ struct SyncProbe : SyncAccessBase {
     using SyncAccessBase::SyncAccessBase;
     Status Run()
     {
-        int req = 0, rsp = 0;
+        int req = 0;
+        int rsp = 0;
         return Call("json:/svc/fn", ContextRef(), req, rsp);
     }
 };
@@ -86,7 +87,8 @@ TEST(RpcHandle, FutureCallIgnoresDuplicateCompletion)
 {
     DoubleCompleteService svc;
     FutureProbe probe(ServiceRef(&svc.base), "json", "svc");
-    int req = 0, rsp = 0;
+    int req = 0;
+    int rsp = 0;
     EXPECT_EQ(probe.Run(req, rsp).get().Code(), 7u);
 }
 
@@ -182,7 +184,8 @@ struct CoProbe : CoAccessBase {
     using CoAccessBase::CoAccessBase;
     ibmw::co::Task<Status> Run()
     {
-        int req = 0, rsp = 0;
+        int req = 0;
+        int rsp = 0;
         co_return co_await Call("json:/svc/fn", ContextRef(), req, rsp);
     }
 };
@@ -230,7 +233,8 @@ struct CoTwiceProbe : CoAccessBase {
     using CoAccessBase::CoAccessBase;
     ibmw::co::Task<Status> Run()
     {
-        int req = 0, rsp = 0;
+        int req = 0;
+        int rsp = 0;
         auto first = co_await Call("json:/svc/fn", ContextRef(), req, rsp);
         if (first.Code() != 5u) {
             co_return first; // the provider answers 5

@@ -157,7 +157,9 @@ PublicationConfig ParsePublicationOptions(const Invocation& invocation)
     }
 
     auto runtime = result.root["ibmw"];
-    YAML::Node extension, transport, publisher;
+    YAML::Node extension;
+    YAML::Node transport;
+    YAML::Node publisher;
     extension["name"] = (network ? "net" : driver) + "_extension";
     auto settings = extension["options"];
     transport["type"] = driver;

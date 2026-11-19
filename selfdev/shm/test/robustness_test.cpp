@@ -237,7 +237,8 @@ public:
     void DropSocket() { sock_.Reset(); }
 
     ConnHeader* hdr = nullptr;
-    uint32_t dslots = 0, rslots = 0;
+    uint32_t dslots = 0;
+    uint32_t rslots = 0;
     bool writable_data_map_refused = true;
 
 private:
@@ -456,7 +457,9 @@ TEST(ShmRobustnessTest, CrossProcessFromChildWithListener)
     auto url = UniqueUrl("rb09");
     Subscriber sub(url, SubscriberOptions{8, QueueFullPolicy::kBlockProducer, 8});
     struct Ctx {
-        std::atomic<uint64_t> got{0}, last{0}, errors{0};
+        std::atomic<uint64_t> got{0};
+        std::atomic<uint64_t> last{0};
+        std::atomic<uint64_t> errors{0};
     } ctx;
     Listener listener;
     ASSERT_TRUE(listener

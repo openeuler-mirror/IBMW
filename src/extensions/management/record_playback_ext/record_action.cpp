@@ -647,7 +647,8 @@ bool RecordAction::StartSignalRecord(uint64_t preparation_duration_s, uint64_t r
                                                : action->cur_cache_[idx - last_cache_size].log_timestamp;
             };
 
-            size_t low = 0, high = all_cache_size - 1;
+            size_t low = 0;
+            size_t high = all_cache_size - 1;
 
             while (low < high) {
                 size_t mid = low + (high - low) / 2;

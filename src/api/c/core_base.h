@@ -47,7 +47,6 @@ typedef struct {
     ibmw_string_view_t author;
 
     ibmw_string_view_t description;
-
 } ibmw_module_info_t;
 
 /**

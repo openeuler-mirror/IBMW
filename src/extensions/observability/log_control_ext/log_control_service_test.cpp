@@ -86,7 +86,8 @@ protected:
         return service.Call<protocol::GetModuleLogLevelRsp>("GetModuleLogLevel", protocol::GetModuleLogLevelReq{names});
     }
     logger::LoggingSubsystem logging;
-    ibmw::logger::LoggerRef car, other;
+    ibmw::logger::LoggerRef car;
+    ibmw::logger::LoggerRef other;
     CaptureDriver* capture = nullptr;
     TestService service;
 };

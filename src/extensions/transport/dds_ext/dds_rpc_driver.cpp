@@ -409,7 +409,6 @@ bool DdsRpcDriver::RegisterServiceFunc(const runtime::core::service::ServiceFunc
         server_listeners_[server_key] = std::move(listener);
         server_endpoints_[server_key] = std::move(ep);
         return true;
-
     } catch (const std::exception& e) {
         MW_ERROR("RegisterServiceFunc failed: {}", e.what());
         return false;
@@ -517,7 +516,6 @@ bool DdsRpcDriver::RegisterClientFunc(const runtime::core::service::ClientFuncWr
         client_listeners_[client_key] = std::move(listener);
         client_endpoints_[client_key] = std::move(ep);
         return true;
-
     } catch (const std::exception& e) {
         MW_ERROR("RegisterClientFunc failed: {}", e.what());
         return false;
@@ -605,7 +603,6 @@ void DdsRpcDriver::Call(
         }
 
         MW_TRACE("DDS RPC client sent request: func='{}', seq={}.", info.func_name, seq);
-
     } catch (const std::exception& e) {
         MW_ERROR("DDS RPC Call exception: {}", e.what());
         CallResultCallback(*client_call_wrapper_ptr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
