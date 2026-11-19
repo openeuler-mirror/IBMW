@@ -34,4 +34,4 @@ namespace ibmw::examples::loaned_message_demo_gen {
 // (no out-of-line definitions today — all hooks expand inline via
 // macros in point_loaned_publisher_typesupport.inc.h)
 
-}  // namespace ibmw::examples::loaned_message_demo_gen
+} // namespace ibmw::examples::loaned_message_demo_gen

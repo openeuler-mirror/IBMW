@@ -24,22 +24,23 @@
 namespace ros2_chn_demo {
 
 class NormalSubscriberModule : public ibmw::Module {
- public:
-  NormalSubscriberModule() = default;
-  ~NormalSubscriberModule() override = default;
+public:
+    NormalSubscriberModule() = default;
+    ~NormalSubscriberModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "NormalSubscriberModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "NormalSubscriberModule"};
+    }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  auto GetLogger() { return core_.GetLogger(); }
+private:
+    auto GetLogger() { return core_.GetLogger(); }
 
-  ibmw::Runtime core_;
+    ibmw::Runtime core_;
 };
 
-}  // namespace ros2_chn_demo
+} // namespace ros2_chn_demo

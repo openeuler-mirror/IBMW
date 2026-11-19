@@ -21,20 +21,18 @@
 namespace ros2_rpc_demo {
 
 class RpcClientModule : public ibmw::Module {
- public:
-  RpcClientModule() = default;
-  ~RpcClientModule() override = default;
+public:
+    RpcClientModule() = default;
+    ~RpcClientModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "RpcClientModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override { return ibmw::ModuleDescriptor{.module_name = "RpcClientModule"}; }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
-  IBMW_TS_RPC_CLIENT_LOOP_DECL
-  ibmw::Runtime core_;
+    IBMW_TS_RPC_CLIENT_LOOP_DECL
+    ibmw::Runtime core_;
 };
 
-}  // namespace ros2_rpc_demo
+} // namespace ros2_rpc_demo

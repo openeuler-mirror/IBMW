@@ -24,29 +24,26 @@ namespace dds_rpc_demo {
 
 template <typename ServerT>
 inline ibmw::rpc::Status _ibmw_dds_rpc_server_marshalling_helper_rpc_server_module_add_two_ints(
-    ServerT* self,
-    ibmw::rpc::ContextRef ctx,
-    const dds_rpc_demo::AddTwoInts_Request& req,
-    dds_rpc_demo::AddTwoInts_Response& rsp) {
-  // Transport-owned dispatch/marshalling scaffold stays outside
-  // the user marker region; only On<Method>() is user-editable.
-  return self->OnAddTwoInts(ctx, req, rsp);
+    ServerT* self, ibmw::rpc::ContextRef ctx, const dds_rpc_demo::AddTwoInts_Request& req,
+    dds_rpc_demo::AddTwoInts_Response& rsp)
+{
+    // Transport-owned dispatch/marshalling scaffold stays outside
+    // the user marker region; only On<Method>() is user-editable.
+    return self->OnAddTwoInts(ctx, req, rsp);
 }
 
-ibmw::rpc::Status RpcServerModule::OnAddTwoInts(
-    ibmw::rpc::ContextRef ctx,
-    const dds_rpc_demo::AddTwoInts_Request& req,
-    dds_rpc_demo::AddTwoInts_Response& rsp) {
-  (void)ctx;
-  (void)req;
-  (void)rsp;
-  // IBMW_RPC_SERVER_HANDLER_BODY_ADD_TWO_INTS_BEGIN
-  rsp.sum(req.a() + req.b());
-  MW_INFO("AddTwoInts: {} + {} = {}", req.a(), req.b(), rsp.sum());
-  return ibmw::rpc::Status();
-  // IBMW_RPC_SERVER_HANDLER_BODY_ADD_TWO_INTS_END
-  return ibmw::rpc::Status();
+ibmw::rpc::Status RpcServerModule::OnAddTwoInts(ibmw::rpc::ContextRef ctx, const dds_rpc_demo::AddTwoInts_Request& req,
+                                                dds_rpc_demo::AddTwoInts_Response& rsp)
+{
+    (void)ctx;
+    (void)req;
+    (void)rsp;
+    // IBMW_RPC_SERVER_HANDLER_BODY_ADD_TWO_INTS_BEGIN
+    rsp.sum(req.a() + req.b());
+    MW_INFO("AddTwoInts: {} + {} = {}", req.a(), req.b(), rsp.sum());
+    return ibmw::rpc::Status();
+    // IBMW_RPC_SERVER_HANDLER_BODY_ADD_TWO_INTS_END
+    return ibmw::rpc::Status();
 }
 
-
-}  // namespace dds_rpc_demo
+} // namespace dds_rpc_demo

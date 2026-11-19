@@ -31,6 +31,9 @@
 
 from generators._common import _snake, _COPYRIGHT
 from . import TransportSpec, register
+from ._cpp_style import (
+    align_macro_continuations, assign_call, info_method, layout_call, macro_call, one_line_macro,
+    sole_lambda_call)
 
 
 _SHM_TYPE_KEYS = frozenset({
@@ -70,30 +73,28 @@ def _gen_direct_shm_publisher_header(mod: dict, ns: str) -> str:
 namespace {ns} {{
 
 class {name} : public ibmw::Module {{
- public:
-  {name}() = default;
-  ~{name}() override = default;
+public:
+    {name}() = default;
+    ~{name}() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {{
-    return ibmw::ModuleDescriptor{{.module_name = "{name}"}};
-  }}
+{info_method(name)}
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  void PublishLoop();
-  auto GetLogger() {{ return core_.GetLogger(); }}
+private:
+    void PublishLoop();
+    auto GetLogger() {{ return core_.GetLogger(); }}
 
-  ibmw::Runtime core_;
+    ibmw::Runtime core_;
 
-  std::thread publish_thread_;
-  std::atomic<bool> running_{{false}};
-  uint32_t publish_count_{{0}};
+    std::thread publish_thread_;
+    std::atomic<bool> running_{{false}};
+    uint32_t publish_count_{{0}};
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -101,62 +102,69 @@ def _gen_direct_shm_publisher_cc(mod: dict, ns: str, snake_dir: str) -> str:
     name = mod["name"]
     msg_type = mod["message_type"]
     topic = mod["topic"]
+    publisher_for = f"ibmw::transport::publisher_for<{msg_type}>"
+    publisher_setup = assign_call("    ", "auto publisher", publisher_for, ["core_", f'"{topic}"'])
+    publisher_loop = assign_call("        ", "auto publisher", publisher_for, ["core_", f'"{topic}"'])
 
     return f"""{_COPYRIGHT}
 #include "{snake_dir}/{_snake(name)}.h"
 
 namespace {ns} {{
 
-bool {name}::Setup(ibmw::Runtime core) {{
-  core_ = core;
+bool {name}::Setup(ibmw::Runtime core)
+{{
+    core_ = core;
 
-  auto publisher = ibmw::transport::publisher_for<{msg_type}>(core_, "{topic}");
-  bool success = publisher.RegisterSendType();
+{publisher_setup}
+    bool success = publisher.RegisterSendType();
 
-  if (!success) {{
-    MW_ERROR("Failed to register direct shm publisher type on topic: {topic}");
-    return false;
-  }}
+    if (!success) {{
+        MW_ERROR("Failed to register direct shm publisher type on topic: {topic}");
+        return false;
+    }}
 
-  MW_INFO("{name}::Setup succeeded.");
-  return true;
+    MW_INFO("{name}::Setup succeeded.");
+    return true;
 }}
 
-bool {name}::Run() {{
-  running_ = true;
+bool {name}::Run()
+{{
+    running_ = true;
 
-  publish_thread_ = std::thread([this]() {{ PublishLoop(); }});
+    publish_thread_ = std::thread([this]() {{ PublishLoop(); }});
 
-  MW_INFO("{name}::Run succeeded.");
-  return true;
+    MW_INFO("{name}::Run succeeded.");
+    return true;
 }}
 
-void {name}::Stop() {{
-  running_ = false;
+void {name}::Stop()
+{{
+    running_ = false;
 
-  if (publish_thread_.joinable()) {{
-    publish_thread_.join();
-  }}
+    if (publish_thread_.joinable()) {{
+        publish_thread_.join();
+    }}
 
-  MW_INFO("{name}::Stop succeeded.");
+    MW_INFO("{name}::Stop succeeded.");
 }}
 
-void {name}::PublishLoop() {{
-  while (running_) {{
-    {msg_type} msg;
-    // TODO: populate msg fields here
-    publish_count_++;
+void {name}::PublishLoop()
+{{
+    while (running_) {{
+        {msg_type} msg;
+        // TODO: populate msg fields here
+        publish_count_++;
 
-    auto publisher = ibmw::transport::publisher_for<{msg_type}>(core_, "{topic}");
-    publisher.Send(msg);
+{publisher_loop}
+        publisher.Send(msg);
 
-    MW_INFO("Published direct shm message #{{}}", publish_count_);
+        MW_INFO("Published direct shm message #{{}}", publish_count_);
 
-    std::this_thread::sleep_for(std::chrono::seconds(1));
-  }}
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+    }}
 }}
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -187,30 +195,26 @@ def _gen_direct_shm_subscriber_header(mod: dict, ns: str) -> str:
 namespace {ns} {{
 
 class {name} : public ibmw::Module {{
- public:
-  {name}() = default;
-  ~{name}() override = default;
+public:
+    {name}() = default;
+    ~{name}() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {{
-    return ibmw::ModuleDescriptor{{.module_name = "{name}"}};
-  }}
+{info_method(name)}
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override {{ return true; }}
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override {{ return true; }}
+    void Stop() override;
 
- private:
-  void OnMessage(
-      ibmw::transport::ContextRef ctx,
-      const std::shared_ptr<const {msg_type}>& msg);
+private:
+    void OnMessage(ibmw::transport::ContextRef ctx, const std::shared_ptr<const {msg_type}>& msg);
 
-  auto GetLogger() {{ return core_.GetLogger(); }}
+    auto GetLogger() {{ return core_.GetLogger(); }}
 
-  ibmw::Runtime core_;
-  uint32_t receive_count_{{0}};
+    ibmw::Runtime core_;
+    uint32_t receive_count_{{0}};
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -218,49 +222,51 @@ def _gen_direct_shm_subscriber_cc(mod: dict, ns: str, snake_dir: str) -> str:
     name = mod["name"]
     msg_type = mod["message_type"]
     topic = mod["topic"]
+    subscriber_setup = assign_call("    ", "auto subscriber", f"ibmw::transport::subscriber_for<{msg_type}>",
+                                   ["core_", f'"{topic}"'])
+    params = ["ibmw::transport::ContextRef ctx", f"const std::shared_ptr<const {msg_type}>& msg"]
+    on_message_call = "\n".join(sole_lambda_call(
+        "    ", "subscriber.OnMessage", params, ("OnMessage", ["ctx", "msg"]), lhs="bool success = "))
+    on_message_head = "\n".join(layout_call("", f"void {name}::OnMessage", params, decl=True))
 
     return f"""{_COPYRIGHT}
 #include "{snake_dir}/{_snake(name)}.h"
 
 namespace {ns} {{
 
-bool {name}::Setup(ibmw::Runtime core) {{
-  core_ = core;
+bool {name}::Setup(ibmw::Runtime core)
+{{
+    core_ = core;
 
-  auto subscriber = ibmw::transport::subscriber_for<{msg_type}>(core_, "{topic}");
-  bool success = subscriber.OnMessage(
-      [this](ibmw::transport::ContextRef ctx,
-             const std::shared_ptr<const {msg_type}>& msg) {{
-        OnMessage(ctx, msg);
-      }});
+{subscriber_setup}
+{on_message_call}
 
-  if (!success) {{
-    MW_ERROR("Failed to subscribe direct shm topic: {topic}");
-    return false;
-  }}
+    if (!success) {{
+        MW_ERROR("Failed to subscribe direct shm topic: {topic}");
+        return false;
+    }}
 
-  MW_INFO("{name}::Setup succeeded.");
-  return true;
+    MW_INFO("{name}::Setup succeeded.");
+    return true;
 }}
 
-void {name}::Stop() {{
-  MW_INFO("{name}::Stop, total received: {{}}", receive_count_);
+void {name}::Stop()
+{{
+    MW_INFO("{name}::Stop, total received: {{}}", receive_count_);
 }}
 
-void {name}::OnMessage(
-    ibmw::transport::ContextRef ctx,
-    const std::shared_ptr<const {msg_type}>& msg) {{
+{on_message_head}
+{{
+    receive_count_++;
 
-  receive_count_++;
+    MW_INFO("Received direct shm message [{{}}]", receive_count_);
+    // TODO: process msg fields here
 
-  MW_INFO("Received direct shm message [{{}}]", receive_count_);
-  // TODO: process msg fields here
-
-  auto serialization_type = ctx.GetSerializationType();
-  MW_DEBUG("Serialization type: {{}}", serialization_type);
+    auto serialization_type = ctx.GetSerializationType();
+    MW_DEBUG("Serialization type: {{}}", serialization_type);
 }}
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -343,44 +349,45 @@ def _emit_loaned_subscriber_typesupport(mod: dict, ns: str):
 // shm: compile-time POD enforcement. The chunk is reinterpret_cast to
 // const T&; non-trivially-copyable T would invoke ctors/dtors across
 // process boundaries and is rejected early by the compiler.
-#define IBMW_TS_LOANED_SUB_STATIC_ASSERT                                      \\
-  static_assert(std::is_trivially_copyable_v<IBMW_TS_LOANED_SUB_MSG_TYPE>,    \\
-                "shm loaned_subscriber requires a trivially_copyable "        \\
-                "message type ({msg_type})")
+#define IBMW_TS_LOANED_SUB_STATIC_ASSERT \\
+    static_assert(std::is_trivially_copyable_v<IBMW_TS_LOANED_SUB_MSG_TYPE>, \\
+                  "shm loaned_subscriber requires a trivially_copyable " \\
+                  "message type ({msg_type})")
 
 // Virtual user callback decl: (const T&, std::size_t size). The reference
 // points into the shm chunk and dies when the callback returns.
-#define IBMW_TS_LOANED_SUB_ON_MESSAGE_DECL                                    \\
-  virtual void OnMessage(const IBMW_TS_LOANED_SUB_MSG_TYPE& msg,              \\
-                         std::size_t size)
+#define IBMW_TS_LOANED_SUB_ON_MESSAGE_DECL \\
+    virtual void OnMessage(const IBMW_TS_LOANED_SUB_MSG_TYPE& msg, std::size_t size)
 
 // Setup body: GetSubscriber + LoanedSubscriber<T>::AttachBytes. The
 // attach-key MUST exactly match what the publisher side registers through
 // the public POD loan capability, since the shm driver keys its POD topics
 // on (topic, msg_type). The yaml field `shm_msg_type` is log-only.
-#define IBMW_TS_LOANED_SUB_ATTACH(core_expr)                                  \\
-  do {{                                                                        \\
-    static const std::string _ibmw_attach_msg_type =                          \\
-        std::string("ros2:") +                                                \\
-        ibmw::ros2::transport::GetRos2TypeName<                               \\
-            IBMW_TS_LOANED_SUB_MSG_TYPE>();                                   \\
-    auto _ibmw_sub = (core_expr).GetTransport().GetSubscriber("{topic}");     \\
-    bool _ibmw_ok = ibmw::transport::LoanedSubscriber<                        \\
-        IBMW_TS_LOANED_SUB_MSG_TYPE>::AttachBytes(                            \\
-        _ibmw_sub, _ibmw_attach_msg_type,                                     \\
-        [this](const IBMW_TS_LOANED_SUB_MSG_TYPE& msg,                        \\
-               std::size_t size) {{                                            \\
-          received_.fetch_add(1, std::memory_order_relaxed);                  \\
-          OnMessage(msg, size);                                               \\
-        }});                                                                   \\
-    if (!_ibmw_ok) {{                                                          \\
-      MW_ERROR("{name}: LoanedSubscriber::AttachBytes failed for "            \\
-               "topic='{topic}', shm_msg_type='{shm_msg_type}'");             \\
-      return false;                                                           \\
-    }}                                                                         \\
-  }} while (0)
+#define IBMW_TS_LOANED_SUB_ATTACH(core_expr) \\
+    do {{ \\
+        static const std::string _ibmw_attach_msg_type = \\
+            std::string("ros2:") + ibmw::ros2::transport::GetRos2TypeName<IBMW_TS_LOANED_SUB_MSG_TYPE>(); \\
+        auto _ibmw_sub = (core_expr).GetTransport().GetSubscriber("{topic}"); \\
+        bool _ibmw_ok = ibmw::transport::LoanedSubscriber<IBMW_TS_LOANED_SUB_MSG_TYPE>::AttachBytes( \\
+            _ibmw_sub, _ibmw_attach_msg_type, [this](const IBMW_TS_LOANED_SUB_MSG_TYPE& msg, std::size_t size) {{ \\
+                received_.fetch_add(1, std::memory_order_relaxed); \\
+                OnMessage(msg, size); \\
+            }}); \\
+        if (!_ibmw_ok) {{ \\
+            MW_ERROR( \\
+                "{name}: LoanedSubscriber::AttachBytes failed for " \\
+                "topic='{topic}', shm_msg_type='{shm_msg_type}'"); \\
+            return false; \\
+        }} \\
+    }} while (0)
 """
+    inc_h = align_macro_continuations(inc_h)
 
+    on_message_head = "\n".join(layout_call(
+        "", f"void {name}::OnMessage", [f"const {msg_type}& msg", "std::size_t size"], decl=True))
+    recv_log = "\n".join(layout_call(
+        "        ", "MW_INFO", ['"[RECV] {} #{} size={} ptr={}"', f'"{topic}"', "count", "size",
+                                "static_cast<const void*>(&msg)"], ";"))
     inc_cc = f"""{_COPYRIGHT}
 // Transport-specific typesupport TU fragment for a shm loaned_subscriber.
 // Auto-generated by ibmw_gen for the shm transport.
@@ -393,27 +400,26 @@ def _emit_loaned_subscriber_typesupport(mod: dict, ns: str):
 
 namespace {ns} {{
 
-void {name}::OnMessage(const {msg_type}& msg, std::size_t size) {{
-  // IBMW_PUBSUB_LOANED_SUBSCRIBER_BODY_BEGIN
-  // IBMW: user code begin (on_message_body)
-  // Default impl: log every 5th message. Override in a subclass or
-  // edit in place to do real work. The reference points into the
-  // shm chunk -- true zero-copy. Do NOT retain `msg` past
-  // return; the chunk is released when this callback exits.
-  // Log the first few messages, then every LOG_EVERY_NTH one.
-  constexpr uint64_t ALWAYS_LOGGED_COUNT = 3;
-  constexpr uint64_t LOG_EVERY_NTH = 5;
-  uint64_t count = received_.load();
-  if (count <= ALWAYS_LOGGED_COUNT || (count % LOG_EVERY_NTH == 0)) {{
-    MW_INFO("[RECV] {{}} #{{}} size={{}} ptr={{}}",
-            "{topic}", count, size,
-            static_cast<const void*>(&msg));
-  }}
-  // IBMW: user code end (on_message_body)
-  // IBMW_PUBSUB_LOANED_SUBSCRIBER_BODY_END
+{on_message_head}
+{{
+    // IBMW_PUBSUB_LOANED_SUBSCRIBER_BODY_BEGIN
+    // IBMW: user code begin (on_message_body)
+    // Default impl: log every 5th message. Override in a subclass or
+    // edit in place to do real work. The reference points into the
+    // shm chunk -- true zero-copy. Do NOT retain `msg` past
+    // return; the chunk is released when this callback exits.
+    // Log the first few messages, then every LOG_EVERY_NTH one.
+    constexpr uint64_t ALWAYS_LOGGED_COUNT = 3;
+    constexpr uint64_t LOG_EVERY_NTH = 5;
+    uint64_t count = received_.load();
+    if (count <= ALWAYS_LOGGED_COUNT || (count % LOG_EVERY_NTH == 0)) {{
+{recv_log}
+    }}
+    // IBMW: user code end (on_message_body)
+    // IBMW_PUBSUB_LOANED_SUBSCRIBER_BODY_END
 }}
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
     return {
@@ -435,6 +441,18 @@ def _emit_loaned_publisher_typesupport(mod: dict, ns: str):
     topic = mod["topic"]
     ros2_msg_include = mod["ros2_msg_include"]
 
+    member_macro = one_line_macro(
+        "IBMW_TS_LOANED_PUB_MEMBER",
+        "std::optional<ibmw::transport::SenderAccess<IBMW_TS_LOANED_PUB_MSG_TYPE>> publisher_")
+    err_register = macro_call("            ", "MW_ERROR", [f"\"{name}: RegisterSendType failed for topic '{topic}'\""])
+    ready_log = macro_call("        ", "MW_INFO", [
+        f"\"{name}: public loaned publisher ready on '{topic}' ({{}} bytes)\"", "sizeof(IBMW_TS_LOANED_PUB_MSG_TYPE)"])
+    err_uninit = macro_call("            ", "MW_ERROR", [f'"{name}: loaned publisher was not initialized"'])
+    err_borrow = macro_call("            ", "MW_ERROR", [f"\"{name}: LoanedSample::Borrow failed (topic='{topic}')\""])
+    send_log = macro_call("            ", "MW_INFO", [
+        '"[SEND] {} #{} zero_copy=true (shm)"', f'"{topic}"', "publish_count_"])
+    err_publish = macro_call("            ", "MW_ERROR", [f'"{name}: LoanedSample::Publish failed"'])
+
     inc_h = f"""{_COPYRIGHT}
 #pragma once
 
@@ -453,91 +471,85 @@ def _emit_loaned_publisher_typesupport(mod: dict, ns: str):
 
 #define IBMW_TS_LOANED_PUB_MSG_TYPE {msg_type}
 
-#define IBMW_TS_LOANED_PUB_STATIC_ASSERT                                      \\
-  static_assert(std::is_trivially_copyable_v<IBMW_TS_LOANED_PUB_MSG_TYPE>,    \\
-                "loaned_publisher requires a trivially_copyable "             \\
-                "message type ({msg_type})")
+#define IBMW_TS_LOANED_PUB_STATIC_ASSERT \\
+    static_assert(std::is_trivially_copyable_v<IBMW_TS_LOANED_PUB_MSG_TYPE>, \\
+                  "loaned_publisher requires a trivially_copyable " \\
+                  "message type ({msg_type})")
 
-#define IBMW_TS_LOANED_PUB_MEMBER                                             \\
-  std::optional<ibmw::transport::SenderAccess<                                \\
-      IBMW_TS_LOANED_PUB_MSG_TYPE>> publisher_
+{member_macro}
 
-#define IBMW_TS_LOANED_PUB_SETUP(core_expr)                                   \\
-  do {{                                                                        \\
-    publisher_.emplace(                                                       \\
-        (core_expr).GetTransport().GetPublisher("{topic}"));                  \\
-    if (!publisher_->RegisterSendType()) {{                                    \\
-      MW_ERROR("{name}: RegisterSendType failed for topic '{topic}'");        \\
-      return false;                                                           \\
-    }}                                                                         \\
-    if (!publisher_->RegisterLoanedPodTopic(                                  \\
-            sizeof(IBMW_TS_LOANED_PUB_MSG_TYPE),                              \\
-            alignof(IBMW_TS_LOANED_PUB_MSG_TYPE))) {{                         \\
-      MW_ERROR("{name}: configured transport rejected POD loan setup for "    \\
-               "topic '{topic}'");                                            \\
-      return false;                                                           \\
-    }}                                                                         \\
-    MW_INFO("{name}: public loaned publisher ready on '{topic}' ({{}} bytes)", \\
-            sizeof(IBMW_TS_LOANED_PUB_MSG_TYPE));                             \\
-  }} while (0)
+#define IBMW_TS_LOANED_PUB_SETUP(core_expr) \\
+    do {{ \\
+        publisher_.emplace((core_expr).GetTransport().GetPublisher("{topic}")); \\
+        if (!publisher_->RegisterSendType()) {{ \\
+{err_register} \\
+            return false; \\
+        }} \\
+        if (!publisher_->RegisterLoanedPodTopic(sizeof(IBMW_TS_LOANED_PUB_MSG_TYPE), \\
+                                                alignof(IBMW_TS_LOANED_PUB_MSG_TYPE))) {{ \\
+            MW_ERROR( \\
+                "{name}: configured transport rejected POD loan setup for " \\
+                "topic '{topic}'"); \\
+            return false; \\
+        }} \\
+{ready_log} \\
+    }} while (0)
 
-#define IBMW_TS_LOANED_PUB_RUN_INIT(core_expr)                                \\
-  do {{                                                                        \\
-    (void)(core_expr);                                                        \\
-    if (!publisher_) {{                                                        \\
-      MW_ERROR("{name}: loaned publisher was not initialized");              \\
-      return false;                                                           \\
-    }}                                                                         \\
-  }} while (0)
+#define IBMW_TS_LOANED_PUB_RUN_INIT(core_expr) \\
+    do {{ \\
+        (void)(core_expr); \\
+        if (!publisher_) {{ \\
+{err_uninit} \\
+            return false; \\
+        }} \\
+    }} while (0)
 
 // Whole PublishLoop while-body: Borrow + strict mode counter +
 // populate user-code marker pair + Publish + sleep.
-#define IBMW_TS_LOANED_PUB_HOT_LOOP_BODY(loop_var)                            \\
-  do {{                                                                        \\
-    auto loop_var = publisher_->Loan();                                       \\
-    if (!loop_var.is_valid()) {{                                               \\
-      /* Strict mode: failed Borrow IS the failure mode (no copy */           \\
-      /* fallback). Log and back off briefly. */                              \\
-      ++fallback_count_;                                                      \\
-      MW_ERROR("{name}: LoanedSample::Borrow failed (topic='{topic}')");      \\
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));            \\
-      break;                                                                  \\
-    }}                                                                         \\
-    ++zero_copy_count_;                                                       \\
-    /* IBMW_PUBSUB_LOANED_PUBLISHER_BODY_BEGIN */                             \\
-    /* IBMW: user code begin (populate_loaned_message) */                     \\
-    /* TODO: populate `*loop_var` (or `loop_var->field`) here. This */        \\
-    /* writes directly into the shm chunk -- true zero-copy. */              \\
-    /* The subscriber sees these bytes verbatim. */                           \\
-    /* IBMW: user code end (populate_loaned_message) */                       \\
-    /* IBMW_PUBSUB_LOANED_PUBLISHER_BODY_END */                               \\
-    if ((publish_count_ % 50) == 0) {{                                         \\
-      MW_INFO("[SEND] {{}} #{{}} zero_copy=true (shm)",                          \\
-              "{topic}", publish_count_);                                     \\
-    }}                                                                         \\
-    bool _ibmw_pub_ok = publisher_->Publish(std::move(loop_var));             \\
-    if (_ibmw_pub_ok) {{                                                       \\
-      ++publish_count_;                                                       \\
-    }} else {{                                                                  \\
-      MW_ERROR("{name}: LoanedSample::Publish failed");                       \\
-    }}                                                                         \\
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));              \\
-  }} while (0)
+#define IBMW_TS_LOANED_PUB_HOT_LOOP_BODY(loop_var) \\
+    do {{ \\
+        auto loop_var = publisher_->Loan(); \\
+        if (!loop_var.is_valid()) {{ \\
+            /* Strict mode: failed Borrow IS the failure mode (no copy */ \\
+            /* fallback). Log and back off briefly. */ \\
+            ++fallback_count_; \\
+{err_borrow} \\
+            std::this_thread::sleep_for(std::chrono::milliseconds(100)); \\
+            break; \\
+        }} \\
+        ++zero_copy_count_; \\
+        /* IBMW_PUBSUB_LOANED_PUBLISHER_BODY_BEGIN */ \\
+        /* IBMW: user code begin (populate_loaned_message) */ \\
+        /* TODO: populate `*loop_var` (or `loop_var->field`) here. This */ \\
+        /* writes directly into the shm chunk -- true zero-copy. */ \\
+        /* The subscriber sees these bytes verbatim. */ \\
+        /* IBMW: user code end (populate_loaned_message) */ \\
+        /* IBMW_PUBSUB_LOANED_PUBLISHER_BODY_END */ \\
+        if ((publish_count_ % 50) == 0) {{ \\
+{send_log} \\
+        }} \\
+        bool _ibmw_pub_ok = publisher_->Publish(std::move(loop_var)); \\
+        if (_ibmw_pub_ok) {{ \\
+            ++publish_count_; \\
+        }} else {{ \\
+{err_publish} \\
+        }} \\
+        std::this_thread::sleep_for(std::chrono::milliseconds(100)); \\
+    }} while (0)
 
 // PrintStatistics body: 4 lines + strict-mode comment line + separator.
-#define IBMW_TS_LOANED_PUB_PRINT_STATS                                        \\
-  do {{                                                                        \\
-    uint64_t _ibmw_total = zero_copy_count_ + fallback_count_;                \\
-    double _ibmw_ratio = _ibmw_total > 0                                      \\
-        ? static_cast<double>(zero_copy_count_) / _ibmw_total * 100.0 : 0.0;  \\
-    MW_INFO("============ Loaned Publisher (shm) Statistics ============"); \\
-    MW_INFO("Total published : {{}}", publish_count_);                          \\
-    MW_INFO("Zero-copy       : {{}} ({{:.1f}}%)", zero_copy_count_, _ibmw_ratio); \\
-    MW_INFO("Borrow failures : {{}} (strict mode -- no copy fallback)",         \\
-            fallback_count_);                                                 \\
-    MW_INFO("==========================================================="); \\
-  }} while (0)
+#define IBMW_TS_LOANED_PUB_PRINT_STATS \\
+    do {{ \\
+        uint64_t _ibmw_total = zero_copy_count_ + fallback_count_; \\
+        double _ibmw_ratio = _ibmw_total > 0 ? static_cast<double>(zero_copy_count_) / _ibmw_total * 100.0 : 0.0; \\
+        MW_INFO("============ Loaned Publisher (shm) Statistics ============"); \\
+        MW_INFO("Total published : {{}}", publish_count_); \\
+        MW_INFO("Zero-copy       : {{}} ({{:.1f}}%)", zero_copy_count_, _ibmw_ratio); \\
+        MW_INFO("Borrow failures : {{}} (strict mode -- no copy fallback)", fallback_count_); \\
+        MW_INFO("==========================================================="); \\
+    }} while (0)
 """
+    inc_h = align_macro_continuations(inc_h)
 
     inc_cc = f"""{_COPYRIGHT}
 // Transport-specific typesupport TU fragment for a shm loaned_publisher.
@@ -556,7 +568,7 @@ namespace {ns} {{
 // (no out-of-line definitions today -- all hooks expand inline via
 // macros in {_snake(name)}_typesupport.inc.h)
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
     return {

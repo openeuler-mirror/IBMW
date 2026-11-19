@@ -201,15 +201,15 @@ class UserCodeRegionTest(unittest.TestCase):
             }
             // IBMW: user code end (publish_body)
         """)
-        self.assertIn(textwrap.indent(expected, "    "), text)
+        self.assertIn(textwrap.indent(expected, "        "), text)
 
     def test_absent_user_code_keeps_default_regions(self):
         base = self._baseline_files(SAMPLES / "dds_native_demo" / "dds_native_demo.ibmw.yaml")
         text = base["src/publisher_module/publisher_module.cc"]
-        self.assertIn("    // IBMW: user code begin (publish_body)\n"
-                      "    // TODO: populate msg fields here\n"
-                      "    msg_count_++;\n"
-                      "    // IBMW: user code end (publish_body)\n", text)
+        self.assertIn("        // IBMW: user code begin (publish_body)\n"
+                      "        // TODO: populate msg fields here\n"
+                      "        msg_count_++;\n"
+                      "        // IBMW: user code end (publish_body)\n", text)
 
 
 class UserCodeValidationTest(unittest.TestCase):

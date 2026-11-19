@@ -19,10 +19,7 @@
 
 #include "executor_co_module/executor_co_module.h"
 
-static std::tuple<std::string_view, std::function<ibmw::Module*()>>
-    ibmw_module_register_array[]{
-        {"ExecutorCoModule", []() -> ibmw::Module* {
-           return new executor_demo::ExecutorCoModule();
-         }}};
+static std::tuple<std::string_view, std::function<ibmw::Module*()>> ibmw_module_register_array[]{
+    {"ExecutorCoModule", []() -> ibmw::Module* { return new executor_demo::ExecutorCoModule(); }}};
 
 IBMW_PKG_MAIN(ibmw_module_register_array)

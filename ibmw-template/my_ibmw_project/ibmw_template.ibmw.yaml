@@ -166,8 +166,7 @@ modules:
         rsp.data(foo);
         return ibmw::rpc::Status();
       rpc_server_handler_body.GetBarData: |
-        MW_INFO("GetBarData called, req.msg='{}', req.data.num={}",
-                req.msg(), req.data().num());
+        MW_INFO("GetBarData called, req.msg='{}', req.data.num={}", req.msg(), req.data().num());
         rsp.code(0);
         rsp.msg("echo " + req.msg());
         return ibmw::rpc::Status();
@@ -180,8 +179,8 @@ modules:
       rpc_client_request_parameter_build.GetFooData: |
         req.msg("hello from template #" + std::to_string(counter));
       rpc_client_response_parameter_consume.GetFooData: |
-        MW_INFO("GetFooData OK: rsp.msg='{}', rsp.data.code={}, rsp.data.data='{}'",
-                rsp.msg(), rsp.data().code(), rsp.data().data());
+        MW_INFO("GetFooData OK: rsp.msg='{}', rsp.data.code={}, rsp.data.data='{}'", rsp.msg(),
+                rsp.data().code(), rsp.data().data());
       rpc_client_request_parameter_build.GetBarData: |
         req.msg("bar request #" + std::to_string(counter));
         ibmw::protocols::example::ExampleBar bar;
@@ -201,7 +200,7 @@ modules:
     user_code:
       publish_body: |
         msg.num = static_cast<int64_t>(msg_count_);
-        msg.data = {0x48, 0x65, 0x6C, 0x6C, 0x6F};  // "Hello" in bytes
+        msg.data = {0x48, 0x65, 0x6C, 0x6C, 0x6F}; // "Hello" in bytes
         msg.test_msg2.num = static_cast<int32_t>(msg_count_);
         msg.test_msg2.num2 = 3.14f;
         msg.test_msg2.data = 'A';
@@ -216,8 +215,8 @@ modules:
     ros2_msg_include: "example_ros2/msg/ros_test_msg.hpp"
     user_code:
       on_message_body: |
-        MW_INFO("Received ROS2: num={}, data_size={}, nested.num={}, nested.data='{}'",
-                msg->num, msg->data.size(), msg->test_msg2.num, msg->test_msg2.data);
+        MW_INFO("Received ROS2: num={}, data_size={}, nested.num={}, nested.data='{}'", msg->num, msg->data.size(),
+                msg->test_msg2.num, msg->test_msg2.data);
 
   # 5. ROS2 RPC (example_ros2/srv/RosTestRpc)
   - name: Ros2RpcServerModule
@@ -230,8 +229,7 @@ modules:
       rpc_server_handler_body.RosTestRpc: |
         // Echo the request data size as the response code
         rsp.code = static_cast<int64_t>(req.data.size());
-        MW_INFO("ROS2 RPC Server: received {} bytes, responding with code={}",
-                req.data.size(), rsp.code);
+        MW_INFO("ROS2 RPC Server: received {} bytes, responding with code={}", req.data.size(), rsp.code);
         return ibmw::rpc::Status();
 
   - name: Ros2RpcClientModule
@@ -258,8 +256,7 @@ modules:
         msg.temperature = 20.0 + static_cast<double>(msg_count_ % 10);
         msg.humidity = 50.0 + static_cast<double>(msg_count_ % 20);
         msg.timestamp_ms = static_cast<uint64_t>(
-            std::chrono::duration_cast<std::chrono::milliseconds>(
-                std::chrono::steady_clock::now().time_since_epoch())
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
                 .count());
         msg.extra_values = {1.1, 2.2, 3.3};
         msg_count_++;
@@ -271,8 +268,8 @@ modules:
     message_type: SensorReading
     user_code:
       on_message_body: |
-        MW_INFO("Received JSON: sensor={}, temp={:.1f}, humidity={:.1f}, ts={}",
-                msg->sensor_id, msg->temperature, msg->humidity, msg->timestamp_ms);
+        MW_INFO("Received JSON: sensor={}, temp={:.1f}, humidity={:.1f}, ts={}", msg->sensor_id, msg->temperature,
+                msg->humidity, msg->timestamp_ms);
 
   # 7. JSON RPC
   - name: JsonRpcServerModule
@@ -288,15 +285,15 @@ modules:
         rsp.code = 0;
         rsp.msg = "OK";
         if (req.operation == "add") {
-          rsp.result = req.operand_a + req.operand_b;
+            rsp.result = req.operand_a + req.operand_b;
         } else if (req.operation == "multiply") {
-          rsp.result = req.operand_a * req.operand_b;
+            rsp.result = req.operand_a * req.operand_b;
         } else if (req.operation == "subtract") {
-          rsp.result = req.operand_a - req.operand_b;
+            rsp.result = req.operand_a - req.operand_b;
         } else {
-          rsp.result = 0.0;
-          rsp.code = 1;
-          rsp.msg = "UNKNOWN_OPERATION";
+            rsp.result = 0.0;
+            rsp.code = 1;
+            rsp.msg = "UNKNOWN_OPERATION";
         }
         return 0;
 
@@ -316,8 +313,8 @@ modules:
         req.operand_b = 3.0;
       rpc_client_response_parameter_consume.Compute: |
         MW_LOG(self->GetLogger(), ibmw::common::util::kLogLevelInfo,
-               "[Round {}] Compute({}, {:.1f}, {:.1f}) => code={}, msg='{}', result={:.1f}",
-               round, req.operation, req.operand_a, req.operand_b, rsp.code, rsp.msg, rsp.result);
+               "[Round {}] Compute({}, {:.1f}, {:.1f}) => code={}, msg='{}', result={:.1f}", round,
+               req.operation, req.operand_a, req.operand_b, rsp.code, rsp.msg, rsp.result);
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Apps — each app defines both App and Pkg modes

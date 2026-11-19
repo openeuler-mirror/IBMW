@@ -19,10 +19,7 @@
 
 #include "timer_module/timer_module.h"
 
-static std::tuple<std::string_view, std::function<ibmw::Module*()>>
-    ibmw_module_register_array[]{
-        {"TimerModule", []() -> ibmw::Module* {
-           return new executor_demo::TimerModule();
-         }}};
+static std::tuple<std::string_view, std::function<ibmw::Module*()>> ibmw_module_register_array[]{
+    {"TimerModule", []() -> ibmw::Module* { return new executor_demo::TimerModule(); }}};
 
 IBMW_PKG_MAIN(ibmw_module_register_array)

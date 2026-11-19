@@ -25,47 +25,52 @@
 
 namespace ibmw::examples::loaned_message_demo_shm_gen {
 
-bool PointShmLoanedPublisher::Setup(ibmw::Runtime core) {
-  core_ = core;
+bool PointShmLoanedPublisher::Setup(ibmw::Runtime core)
+{
+    core_ = core;
 
-  // Plugin-injected: GetPublisher + RegisterSendType<T> (+ compile-time
-  // plain-type log on dds, sizeof log on iceoryx). Returns false on
-  // registration failure.
-  IBMW_TS_LOANED_PUB_SETUP(core_);
+    // Plugin-injected: GetPublisher + RegisterSendType<T> (+ compile-time
+    // plain-type log on dds, sizeof log on iceoryx). Returns false on
+    // registration failure.
+    IBMW_TS_LOANED_PUB_SETUP(core_);
 
-  MW_INFO("PointShmLoanedPublisher::Setup succeeded.");
-  return true;
+    MW_INFO("PointShmLoanedPublisher::Setup succeeded.");
+    return true;
 }
 
-bool PointShmLoanedPublisher::Run() {
-  // Plugin-injected validation of the stable publisher access.
-  IBMW_TS_LOANED_PUB_RUN_INIT(core_);
+bool PointShmLoanedPublisher::Run()
+{
+    // Plugin-injected validation of the stable publisher access.
+    IBMW_TS_LOANED_PUB_RUN_INIT(core_);
 
-  running_ = true;
-  publish_thread_ = std::thread([this]() { PublishLoop(); });
-  MW_INFO("PointShmLoanedPublisher::Run succeeded.");
-  return true;
+    running_ = true;
+    publish_thread_ = std::thread([this]() { PublishLoop(); });
+    MW_INFO("PointShmLoanedPublisher::Run succeeded.");
+    return true;
 }
 
-void PointShmLoanedPublisher::Stop() {
-  running_ = false;
-  if (publish_thread_.joinable()) {
-    publish_thread_.join();
-  }
-  PrintStatistics();
-  MW_INFO("PointShmLoanedPublisher::Stop succeeded (total published: {}).", publish_count_);
+void PointShmLoanedPublisher::Stop()
+{
+    running_ = false;
+    if (publish_thread_.joinable()) {
+        publish_thread_.join();
+    }
+    PrintStatistics();
+    MW_INFO("PointShmLoanedPublisher::Stop succeeded (total published: {}).", publish_count_);
 }
 
-void PointShmLoanedPublisher::PublishLoop() {
-  // Plugin-injected strict loan / populate / publish loop.
-  while (running_) {
-    IBMW_TS_LOANED_PUB_HOT_LOOP_BODY(loop_iter);
-  }
+void PointShmLoanedPublisher::PublishLoop()
+{
+    // Plugin-injected strict loan / populate / publish loop.
+    while (running_) {
+        IBMW_TS_LOANED_PUB_HOT_LOOP_BODY(loop_iter);
+    }
 }
 
-void PointShmLoanedPublisher::PrintStatistics() {
-  // Plugin-injected transport-neutral counters.
-  IBMW_TS_LOANED_PUB_PRINT_STATS;
+void PointShmLoanedPublisher::PrintStatistics()
+{
+    // Plugin-injected transport-neutral counters.
+    IBMW_TS_LOANED_PUB_PRINT_STATS;
 }
 
-}  // namespace ibmw::examples::loaned_message_demo_shm_gen
+} // namespace ibmw::examples::loaned_message_demo_shm_gen

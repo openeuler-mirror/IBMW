@@ -36,36 +36,37 @@
 namespace ibmw::examples::loaned_message_demo_shm_gen {
 
 class PointShmLoanedPublisher : public ibmw::Module {
- public:
-  PointShmLoanedPublisher() = default;
-  ~PointShmLoanedPublisher() override = default;
+public:
+    PointShmLoanedPublisher() = default;
+    ~PointShmLoanedPublisher() override = default;
 
-  // The public loaned API requires an in-place-safe message type.
-  IBMW_TS_LOANED_PUB_STATIC_ASSERT;
+    // The public loaned API requires an in-place-safe message type.
+    IBMW_TS_LOANED_PUB_STATIC_ASSERT;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "PointShmLoanedPublisher"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "PointShmLoanedPublisher"};
+    }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  void PublishLoop();
-  void PrintStatistics();
-  auto GetLogger() { return core_.GetLogger(); }
+private:
+    void PublishLoop();
+    void PrintStatistics();
+    auto GetLogger() { return core_.GetLogger(); }
 
-  ibmw::Runtime core_;
+    ibmw::Runtime core_;
 
-  // Plugin-injected stable publisher access for the selected message type.
-  IBMW_TS_LOANED_PUB_MEMBER;
+    // Plugin-injected stable publisher access for the selected message type.
+    IBMW_TS_LOANED_PUB_MEMBER;
 
-  std::thread publish_thread_;
-  std::atomic<bool> running_{false};
-  uint64_t publish_count_{0};
-  uint64_t zero_copy_count_{0};
-  uint64_t fallback_count_{0};
+    std::thread publish_thread_;
+    std::atomic<bool> running_{false};
+    uint64_t publish_count_{0};
+    uint64_t zero_copy_count_{0};
+    uint64_t fallback_count_{0};
 };
 
-}  // namespace ibmw::examples::loaned_message_demo_shm_gen
+} // namespace ibmw::examples::loaned_message_demo_shm_gen

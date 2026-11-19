@@ -39,7 +39,7 @@ def _project(messages):
 
 def _schema_of(header: str, name: str) -> dict:
     match = re.search(
-        rf'struct {name} {{\n.*?kJsonSchema = R"IBMW_JSON\((.*?)\)IBMW_JSON";', header, re.S)
+        rf'struct {name} {{\n.*?kJsonSchema =\s+R"IBMW_JSON\((.*?)\)IBMW_JSON";', header, re.S)
     assert match, f"no schema for {name}"
     return json.loads(match.group(1))
 

@@ -40,6 +40,94 @@ _LICENSE_HEADER = """\
  */
 """
 
+# Emitted C++ follows the repository .clang-format (OpenHarmony style: 4-space
+# indent, 120 columns, function braces on their own line). These helpers make
+# the length-dependent wrapping decisions the same way clang-format does.
+_CXX_COLUMN_LIMIT = 120
+
+
+def _cxx_pack_args(first: str, args: list[str], tail: str, cont: str) -> list[str] | None:
+    lines = [first]
+    for index, arg in enumerate(args):
+        piece = arg + ("," if index < len(args) - 1 else tail)
+        if index == 0:
+            lines[-1] += piece
+        elif len(lines[-1]) + 1 + len(piece) <= _CXX_COLUMN_LIMIT:
+            lines[-1] += " " + piece
+        else:
+            lines.append(cont + piece)
+    return lines if all(len(line) <= _CXX_COLUMN_LIMIT for line in lines) else None
+
+
+def _cxx_wrap(head: str, args: list[str], tail: str, call: bool = False) -> str:
+    """Lay out ``head`` + args + ``tail`` (head ends with '(') like clang-format.
+
+    Arguments are bin-packed and aligned after the parenthesis; when that does not fit they move to the
+    next line, indented four columns. A call prefers that layout once it saves two or more lines.
+    """
+    one = head + ", ".join(args) + tail
+    if len(one) <= _CXX_COLUMN_LIMIT:
+        return one
+    indent = " " * (len(head) - len(head.lstrip()) + 4)
+    aligned = _cxx_pack_args(head, args, tail, " " * len(head))
+    broken = _cxx_pack_args(indent, args, tail, indent)
+    if aligned is not None and not (call and broken is not None and len(broken) + 2 <= len(aligned)):
+        return "\n".join(aligned)
+    return "\n".join([head, *broken]) if broken is not None else one
+
+
+def _cxx_assign(indent: str, lhs: str, head: str, args: list[str], tail: str) -> str:
+    """``lhs = head(args)tail``: one line, else the shortest of the clang-format layouts."""
+    wrapped = _cxx_wrap(f"{indent}{lhs} = {head}", args, tail, call=True)
+    after_eq = f"{indent}{lhs} =\n" + _cxx_wrap(f"{indent}    {head}", args, tail, call=True)
+    first = wrapped.split("\n", 1)[0]
+    if len(first) > _CXX_COLUMN_LIMIT or ("\n" in wrapped and after_eq.count("\n") <= wrapped.count("\n")):
+        return after_eq
+    return wrapped
+
+
+def _cxx_break_long_assignments(render):
+    """Decorate a header renderer: ``lhs = rhs;`` lines over the limit break after '=' like clang-format."""
+
+    def wrapper(*args, **kwargs):
+        text = render(*args, **kwargs)
+        if text is None:
+            return None
+        lines = []
+        for line in text.split("\n"):
+            match = re.fullmatch(r"(\s*)((?:static constexpr const char\* |using )\w+) = (\S.*;)", line)
+            if len(line) > _CXX_COLUMN_LIMIT and match and len(match[1]) + 4 + len(match[3]) <= _CXX_COLUMN_LIMIT:
+                line = f"{match[1]}{match[2]} =\n{match[1]}    {match[3]}"
+            lines.append(line)
+        return "\n".join(lines)
+
+    return wrapper
+
+
+def _cxx_member_fn(indent: str, signature: str, body: str) -> str:
+    """Member function defined in its class: one line when it fits, else the brace on its own line."""
+    one = f"{indent}{signature} {{ {body} }}"
+    if len(one) <= _CXX_COLUMN_LIMIT:
+        return one
+    return f"{indent}{signature}\n{indent}{{\n{indent}    {body}\n{indent}}}"
+
+
+def _cxx_ctor_head(indent: str, signature: str, init: str, empty_body: bool) -> str:
+    """Constructor signature plus member initializer, followed by ``{}`` or an opening brace."""
+    if empty_body and len(f"{indent}{signature} : {init} {{}}") <= _CXX_COLUMN_LIMIT:
+        return f"{indent}{signature} : {init} {{}}"
+    brace = f"{indent}{{}}" if empty_body else f"{indent}{{"
+    if len(f"{indent}{signature} : {init}") <= _CXX_COLUMN_LIMIT:
+        return f"{indent}{signature} : {init}\n{brace}"
+    init_head, init_args = init.split("(", 1)
+    init_text = _cxx_wrap(f"{indent}    : {init_head}(", init_args[:-1].split(", "), ")", call=True)
+    return f"{indent}{signature}\n{init_text}\n{brace}"
+
+
+def _cxx_free_fn(head: str, args: list[str], tail: str, body: str) -> str:
+    """Namespace-scope function definition: wrapped signature, brace on its own line."""
+    return f"{_cxx_wrap(head, args, tail)}\n{{\n    {body}\n}}"
+
 
 class InterfaceParseError(ValueError):
     """Raised when a ROS 2 interface file cannot be parsed."""
@@ -2158,7 +2246,7 @@ def _render_ibmw_interface_types_header(package: str, files: list[str]) -> str:
         elif kind == "action":
             aliases.append(f"using {type_name} = ::{package}::action::{type_name};")
         metadata.append(
-            "  {"
+            "    {"
             + f'"{kind}", "{type_name}", "{package}/{kind}/{type_name}"'
             + "},"
         )
@@ -2179,9 +2267,9 @@ def _render_ibmw_interface_types_header(package: str, files: list[str]) -> str:
 namespace ibmw::ros2_interfaces::{package} {{
 
 struct InterfaceTypeMetadata {{
-  const char* kind;
-  const char* name;
-  const char* canonical;
+    const char* kind;
+    const char* name;
+    const char* canonical;
 }};
 
 inline constexpr const char* kPackageName = "{package}";
@@ -2191,7 +2279,7 @@ inline constexpr std::array<InterfaceTypeMetadata, {len(files)}> kInterfaceTypes
 
 {alias_block}
 
-}}  // namespace ibmw::ros2_interfaces::{package}
+}} // namespace ibmw::ros2_interfaces::{package}
 """
 
 
@@ -2199,45 +2287,39 @@ def _render_ibmw_ros2_conversion_header(package: str, files: list[str]) -> str |
     if not files:
         return None
 
+    def identity_helpers(name: str, cpp_type: str) -> list[str]:
+        return [
+            _cxx_free_fn(f"inline {cpp_type}& {name}(", [f"{cpp_type}& value"], ") noexcept", "return value;"),
+            _cxx_free_fn(f"inline const {cpp_type}& {name}(", [f"const {cpp_type}& value"], ") noexcept",
+                         "return value;"),
+        ]
+
+    def copy_helper(name: str, cpp_type: str) -> str:
+        return _cxx_free_fn(f"inline void {name}(", [f"{cpp_type}& dst", f"const {cpp_type}& src"], ")", "dst = src;")
+
     typed_helpers = []
     for path in files:
         kind = _interface_kind_from_path(path)
         type_name = os.path.splitext(os.path.basename(path))[0]
         if kind == "msg":
-            typed_helpers.append(
-                f"""
-inline {type_name}& ToIbmw{type_name}({type_name}& value) noexcept {{ return value; }}
-inline const {type_name}& ToIbmw{type_name}(const {type_name}& value) noexcept {{ return value; }}
-inline {type_name}& ToRos2{type_name}({type_name}& value) noexcept {{ return value; }}
-inline const {type_name}& ToRos2{type_name}(const {type_name}& value) noexcept {{ return value; }}
-inline void Copy{type_name}Ros2Compatible({type_name}& dst, const {type_name}& src) {{ dst = src; }}
-""".strip()
-            )
+            typed_helpers.append("\n".join([
+                *identity_helpers(f"ToIbmw{type_name}", type_name),
+                *identity_helpers(f"ToRos2{type_name}", type_name),
+                copy_helper(f"Copy{type_name}Ros2Compatible", type_name),
+            ]))
         elif kind == "srv":
-            typed_helpers.append(
-                f"""
-inline {type_name}_Request& ToIbmw{type_name}Request({type_name}_Request& value) noexcept {{ return value; }}
-inline const {type_name}_Request& ToIbmw{type_name}Request(const {type_name}_Request& value) noexcept {{ return value; }}
-inline {type_name}_Response& ToIbmw{type_name}Response({type_name}_Response& value) noexcept {{ return value; }}
-inline const {type_name}_Response& ToIbmw{type_name}Response(const {type_name}_Response& value) noexcept {{ return value; }}
-inline void Copy{type_name}RequestRos2Compatible({type_name}_Request& dst, const {type_name}_Request& src) {{ dst = src; }}
-inline void Copy{type_name}ResponseRos2Compatible({type_name}_Response& dst, const {type_name}_Response& src) {{ dst = src; }}
-""".strip()
-            )
+            typed_helpers.append("\n".join([
+                *identity_helpers(f"ToIbmw{type_name}Request", f"{type_name}_Request"),
+                *identity_helpers(f"ToIbmw{type_name}Response", f"{type_name}_Response"),
+                copy_helper(f"Copy{type_name}RequestRos2Compatible", f"{type_name}_Request"),
+                copy_helper(f"Copy{type_name}ResponseRos2Compatible", f"{type_name}_Response"),
+            ]))
         elif kind == "action":
-            typed_helpers.append(
-                f"""
-inline {type_name}::Goal& ToIbmw{type_name}Goal({type_name}::Goal& value) noexcept {{ return value; }}
-inline const {type_name}::Goal& ToIbmw{type_name}Goal(const {type_name}::Goal& value) noexcept {{ return value; }}
-inline {type_name}::Result& ToIbmw{type_name}Result({type_name}::Result& value) noexcept {{ return value; }}
-inline const {type_name}::Result& ToIbmw{type_name}Result(const {type_name}::Result& value) noexcept {{ return value; }}
-inline {type_name}::Feedback& ToIbmw{type_name}Feedback({type_name}::Feedback& value) noexcept {{ return value; }}
-inline const {type_name}::Feedback& ToIbmw{type_name}Feedback(const {type_name}::Feedback& value) noexcept {{ return value; }}
-inline void Copy{type_name}GoalRos2Compatible({type_name}::Goal& dst, const {type_name}::Goal& src) {{ dst = src; }}
-inline void Copy{type_name}ResultRos2Compatible({type_name}::Result& dst, const {type_name}::Result& src) {{ dst = src; }}
-inline void Copy{type_name}FeedbackRos2Compatible({type_name}::Feedback& dst, const {type_name}::Feedback& src) {{ dst = src; }}
-""".strip()
-            )
+            parts = ("Goal", "Result", "Feedback")
+            typed_helpers.append("\n".join([
+                *[fn for part in parts for fn in identity_helpers(f"ToIbmw{type_name}{part}", f"{type_name}::{part}")],
+                *[copy_helper(f"Copy{type_name}{part}Ros2Compatible", f"{type_name}::{part}") for part in parts],
+            ]))
 
     helpers_block = "\n\n".join(typed_helpers)
     return f"""{_LICENSE_HEADER}
@@ -2260,39 +2342,45 @@ inline void Copy{type_name}FeedbackRos2Compatible({type_name}::Feedback& dst, co
 namespace ibmw::ros2_interfaces::{package} {{
 
 template <typename T>
-constexpr T& ToIbmwRos2Compatible(T& value) noexcept {{
-  return value;
+constexpr T& ToIbmwRos2Compatible(T& value) noexcept
+{{
+    return value;
 }}
 
 template <typename T>
-constexpr const T& ToIbmwRos2Compatible(const T& value) noexcept {{
-  return value;
+constexpr const T& ToIbmwRos2Compatible(const T& value) noexcept
+{{
+    return value;
 }}
 
 template <typename T>
-constexpr T& ToRos2Compatible(T& value) noexcept {{
-  return value;
+constexpr T& ToRos2Compatible(T& value) noexcept
+{{
+    return value;
 }}
 
 template <typename T>
-constexpr const T& ToRos2Compatible(const T& value) noexcept {{
-  return value;
+constexpr const T& ToRos2Compatible(const T& value) noexcept
+{{
+    return value;
 }}
 
 template <typename T>
-void CopyRos2Compatible(T& dst, const T& src) {{
-  static_assert(std::is_assignable_v<T&, const T&>, "ROS2-compatible conversion requires assignable rosidl C++ type");
-  dst = src;
+void CopyRos2Compatible(T& dst, const T& src)
+{{
+    static_assert(std::is_assignable_v<T&, const T&>, "ROS2-compatible conversion requires assignable rosidl C++ type");
+    dst = src;
 }}
 
 template <typename T>
-std::shared_ptr<T> MakeRos2CompatibleShared(const T& value) {{
-  return std::make_shared<T>(value);
+std::shared_ptr<T> MakeRos2CompatibleShared(const T& value)
+{{
+    return std::make_shared<T>(value);
 }}
 
 {helpers_block}
 
-}}  // namespace ibmw::ros2_interfaces::{package}
+}} // namespace ibmw::ros2_interfaces::{package}
 """
 
 
@@ -2308,110 +2396,132 @@ def _render_ibmw_rpc_bridge_runtime_header(package: str, files: list[str]) -> st
 
     adapters = []
     for type_name, canonical in services:
+        runtime = f"{type_name}RpcBridgeRuntime"
+        type_support_fns = "\n\n".join([
+            _cxx_member_fn("    ", "static const void* ServiceTypeSupport()",
+                           "return rosidl_typesupport_cpp::get_service_type_support_handle<Service>();"),
+            _cxx_member_fn("    ", "static const ibmw_type_support_base_t* RequestTypeSupport()",
+                           "return ibmw::GetRos2MessageTypeSupport<Request>();"),
+            _cxx_member_fn("    ", "static const ibmw_type_support_base_t* ResponseTypeSupport()",
+                           "return ibmw::GetRos2MessageTypeSupport<Response>();"),
+        ])
+        handler_args = ["ibmw::rpc::ContextRef ctx_ref", "const Request& request", "Response& response"]
+        service_ctor = _cxx_ctor_head(
+            "    ", f"{type_name}SyncServiceAdapter()",
+            f"ibmw::rpc::ServiceBase({runtime}::kRpcType, {runtime}::kServiceGroup)", empty_body=False)
+        handle_call = _cxx_assign(
+            "            ", "auto status", f"Handle{type_name}(",
+            ["ctx_ref", "*static_cast<const Request*>(req)", "*static_cast<Response*>(rsp)"], ");")
+        register_service = _cxx_wrap(
+            "        RegisterServiceFunc(",
+            [f"{runtime}::kFuncName", f"{runtime}::ServiceTypeSupport()", f"{runtime}::RequestTypeSupport()",
+             f"{runtime}::ResponseTypeSupport()", "std::move(service_callback)"], ");", call=True)
+        handle_decl = _cxx_wrap(f"    virtual ibmw::rpc::Status Handle{type_name}(", handler_args, ")")
+        register_client_decl = _cxx_wrap(
+            f"inline bool Register{type_name}ClientFunc(",
+            ["ibmw::rpc::ServiceRef service_ref", "std::string_view service_name"], ")")
+        register_client_call = _cxx_wrap(
+            "    return service_ref.RegisterClientFunc(",
+            [f"{runtime}::kRpcType", "service_name", f"{runtime}::kFuncName", f"{runtime}::ServiceTypeSupport()",
+             f"{runtime}::RequestTypeSupport()", f"{runtime}::ResponseTypeSupport()"], ");", call=True)
+        register_default = _cxx_wrap(
+            f"    return Register{type_name}ClientFunc(", ["service_ref", f"{runtime}::kServiceGroup"], ");",
+            call=True)
+        client_ctor = _cxx_ctor_head(
+            "    ", f"explicit {type_name}SyncClientAdapter(ibmw::rpc::ServiceRef service_ref)",
+            f"ibmw::rpc::SyncAccessBase(service_ref, {runtime}::kRpcType, {runtime}::kServiceGroup)",
+            empty_body=True)
+        client_named_ctor = _cxx_ctor_head(
+            "    ", f"{type_name}SyncClientAdapter(ibmw::rpc::ServiceRef service_ref, std::string_view service_name)",
+            f"ibmw::rpc::SyncAccessBase(service_ref, {runtime}::kRpcType, service_name)", empty_body=True)
+        call_decl = _cxx_wrap(f"    ibmw::rpc::Status {type_name}(", handler_args, ")")
+        full_func_name = _cxx_assign(
+            "        ", "const std::string full_func_name", "ibmw::rpc::GetFullFuncName(",
+            ["rpc_type_", "service_name_", f"{runtime}::kFuncName"], ");")
         adapters.append(
             f"""
 struct {type_name}RpcBridgeRuntime : {type_name}RpcBridgeSkeleton {{
-  static constexpr bool kTypedRegistrationGenerated = true;
-  static constexpr bool kRuntimeGlueGenerated = false;
-  static constexpr const char* kRpcType = "ros2";
-  static constexpr const char* kServiceGroup = "{package}/srv";
-  static constexpr const char* kFuncName = "{type_name}";
+    static constexpr bool kTypedRegistrationGenerated = true;
+    static constexpr bool kRuntimeGlueGenerated = false;
+    static constexpr const char* kRpcType = "ros2";
+    static constexpr const char* kServiceGroup = "{package}/srv";
+    static constexpr const char* kFuncName = "{type_name}";
 
-  static const void* ServiceTypeSupport() {{
-    return rosidl_typesupport_cpp::get_service_type_support_handle<Service>();
-  }}
-
-  static const ibmw_type_support_base_t* RequestTypeSupport() {{
-    return ibmw::GetRos2MessageTypeSupport<Request>();
-  }}
-
-  static const ibmw_type_support_base_t* ResponseTypeSupport() {{
-    return ibmw::GetRos2MessageTypeSupport<Response>();
-  }}
+{type_support_fns}
 }};
 
 class {type_name}SyncServiceAdapter : public ibmw::rpc::ServiceBase {{
- public:
-  using Request = {type_name}RpcBridgeRuntime::Request;
-  using Response = {type_name}RpcBridgeRuntime::Response;
+public:
+    using Request = {type_name}RpcBridgeRuntime::Request;
+    using Response = {type_name}RpcBridgeRuntime::Response;
 
-  {type_name}SyncServiceAdapter() : ibmw::rpc::ServiceBase({type_name}RpcBridgeRuntime::kRpcType,
-                                                            {type_name}RpcBridgeRuntime::kServiceGroup) {{
-    ibmw::rpc::ServiceFunc service_callback(
-        [this](const ibmw_service_context_base_t* ctx, const void* req, void* rsp,
-               ibmw_function_base_t* result_callback_ptr) {{
-          ibmw::rpc::ServiceCallback result_callback(result_callback_ptr);
-          ibmw::rpc::ContextRef ctx_ref(ctx);
-          auto status = Handle{type_name}(
-              ctx_ref,
-              *static_cast<const Request*>(req),
-              *static_cast<Response*>(rsp));
-          result_callback(status.Code());
+{service_ctor}
+        ibmw::rpc::ServiceFunc service_callback([this](const ibmw_service_context_base_t* ctx, const void* req,
+                                                       void* rsp, ibmw_function_base_t* result_callback_ptr) {{
+            ibmw::rpc::ServiceCallback result_callback(result_callback_ptr);
+            ibmw::rpc::ContextRef ctx_ref(ctx);
+{handle_call}
+            result_callback(status.Code());
         }});
-    RegisterServiceFunc(
-        {type_name}RpcBridgeRuntime::kFuncName,
-        {type_name}RpcBridgeRuntime::ServiceTypeSupport(),
-        {type_name}RpcBridgeRuntime::RequestTypeSupport(),
-        {type_name}RpcBridgeRuntime::ResponseTypeSupport(),
-        std::move(service_callback));
-  }}
+{register_service}
+    }}
 
-  ~{type_name}SyncServiceAdapter() override = default;
+    ~{type_name}SyncServiceAdapter() override = default;
 
-  virtual ibmw::rpc::Status Handle{type_name}(
-      ibmw::rpc::ContextRef ctx_ref,
-      const Request& request,
-      Response& response) {{
-    (void)ctx_ref;
-    (void)request;
-    (void)response;
-    return ibmw::rpc::Status(IBMW_RPC_STATUS_SVR_NOT_IMPLEMENTED);
-  }}
+{handle_decl}
+    {{
+        (void)ctx_ref;
+        (void)request;
+        (void)response;
+        return ibmw::rpc::Status(IBMW_RPC_STATUS_SVR_NOT_IMPLEMENTED);
+    }}
 }};
 
-inline bool Register{type_name}ClientFunc(ibmw::rpc::ServiceRef service_ref,
-                                          std::string_view service_name) {{
-  return service_ref.RegisterClientFunc(
-      {type_name}RpcBridgeRuntime::kRpcType,
-      service_name,
-      {type_name}RpcBridgeRuntime::kFuncName,
-      {type_name}RpcBridgeRuntime::ServiceTypeSupport(),
-      {type_name}RpcBridgeRuntime::RequestTypeSupport(),
-      {type_name}RpcBridgeRuntime::ResponseTypeSupport());
+{register_client_decl}
+{{
+{register_client_call}
 }}
 
-inline bool Register{type_name}ClientFunc(ibmw::rpc::ServiceRef service_ref) {{
-  return Register{type_name}ClientFunc(service_ref, {type_name}RpcBridgeRuntime::kServiceGroup);
+inline bool Register{type_name}ClientFunc(ibmw::rpc::ServiceRef service_ref)
+{{
+{register_default}
 }}
 
 class {type_name}SyncClientAdapter : public ibmw::rpc::SyncAccessBase {{
- public:
-  using Request = {type_name}RpcBridgeRuntime::Request;
-  using Response = {type_name}RpcBridgeRuntime::Response;
+public:
+    using Request = {type_name}RpcBridgeRuntime::Request;
+    using Response = {type_name}RpcBridgeRuntime::Response;
 
-  explicit {type_name}SyncClientAdapter(ibmw::rpc::ServiceRef service_ref)
-      : ibmw::rpc::SyncAccessBase(service_ref,
-                                  {type_name}RpcBridgeRuntime::kRpcType,
-                                  {type_name}RpcBridgeRuntime::kServiceGroup) {{}}
+{client_ctor}
 
-  {type_name}SyncClientAdapter(ibmw::rpc::ServiceRef service_ref, std::string_view service_name)
-      : ibmw::rpc::SyncAccessBase(service_ref,
-                                  {type_name}RpcBridgeRuntime::kRpcType,
-                                  service_name) {{}}
+{client_named_ctor}
 
-  ibmw::rpc::Status {type_name}(
-      ibmw::rpc::ContextRef ctx_ref,
-      const Request& request,
-      Response& response) {{
-    const std::string full_func_name = ibmw::rpc::GetFullFuncName(
-        rpc_type_, service_name_, {type_name}RpcBridgeRuntime::kFuncName);
-    return Call(full_func_name, ctx_ref, request, response);
-  }}
+{call_decl}
+    {{
+{full_func_name}
+        return Call(full_func_name, ctx_ref, request, response);
+    }}
 }};
 """.strip()
         )
 
     adapters_block = "\n\n".join(adapters)
+    contract_words = (
+        f"IBMW package/module targets and {package}::{package}__rosidl_typesupport_cpp. C++20 is required through the "
+        "IBMW C++ API. Artifact-only rosidl package builds do not compile this header by themselves."
+    ).split(" ")
+    if len(f"// IBMW package/module targets and {package}::{package}__rosidl_typesupport_cpp.") <= _CXX_COLUMN_LIMIT:
+        # Fixed comment layout; clang-format only reflows it when the package name overflows the line.
+        contract_lines = [f"// IBMW package/module targets and {package}::{package}__rosidl_typesupport_cpp.",
+                          "// C++20 is required through the IBMW C++ API. Artifact-only rosidl package",
+                          "// builds do not compile this header by themselves."]
+    else:
+        contract_lines = ["// IBMW package/module targets and", "//"]
+        for word in contract_words[4:]:
+            if contract_lines[-1] != "//" and len(contract_lines[-1]) + 1 + len(word) > _CXX_COLUMN_LIMIT:
+                contract_lines.append("//")
+            contract_lines[-1] += " " + word
+    contract_comment = "\n".join(contract_lines)
     return f"""{_LICENSE_HEADER}
 // Generated by ibmw-gen import --artifact-only.
 // Typed ROS2 service registration helpers for rosidl-generated services.
@@ -2420,9 +2530,7 @@ class {type_name}SyncClientAdapter : public ibmw::rpc::SyncAccessBase {{
 // Consumer contract: include this header only from an IBMW-aware target that
 // exposes IBMW public API headers and rosidl_typesupport_cpp, for example a
 // target linked through ibmw_add_rosidl_interface_target(...) plus the normal
-// IBMW package/module targets and {package}::{package}__rosidl_typesupport_cpp.
-// C++20 is required through the IBMW C++ API. Artifact-only rosidl package
-// builds do not compile this header by themselves.
+{contract_comment}
 
 #pragma once
 
@@ -2442,7 +2550,7 @@ namespace ibmw::ros2_interfaces::{package} {{
 
 {adapters_block}
 
-}}  // namespace ibmw::ros2_interfaces::{package}
+}} // namespace ibmw::ros2_interfaces::{package}
 """
 
 
@@ -2466,30 +2574,30 @@ def _render_ibmw_imported_srv_runtime_project_yaml(
         server_module = f"{service}RpcServerModule"
         client_module = f"{service}RpcClientModule"
         module_lines.append(f"""  - name: {server_module}
-    type: rpc_server
-    transport: ros2
-    ros2_package: {package}
-    ros2_service: {service}
-    ros2_service_name: /{_to_ros2_snake_case(service)}
-    ros2_imported_srv_adapter: true{include_dir_line}
-  - name: {client_module}
-    type: rpc_client
-    transport: ros2
-    ros2_package: {package}
-    ros2_service: {service}
-    ros2_service_name: /{_to_ros2_snake_case(service)}
-    ros2_imported_srv_adapter: true{include_dir_line}
-    custom_config:
-      rpc_frq: 1.0""")
+        type: rpc_server
+        transport: ros2
+        ros2_package: {package}
+        ros2_service: {service}
+        ros2_service_name: /{_to_ros2_snake_case(service)}
+        ros2_imported_srv_adapter: true{include_dir_line}
+    - name: {client_module}
+        type: rpc_client
+        transport: ros2
+        ros2_package: {package}
+        ros2_service: {service}
+        ros2_service_name: /{_to_ros2_snake_case(service)}
+        ros2_imported_srv_adapter: true{include_dir_line}
+        custom_config:
+            rpc_frq: 1.0""")
         app_snake = _to_ros2_snake_case(service)
         app_lines.append(f"""  - name: {app_snake}_imported_srv_server_app
-    type: rpc
-    modules:
-      - {server_module}
-  - name: {app_snake}_imported_srv_client_app
-    type: rpc
-    modules:
-      - {client_module}""")
+        type: rpc
+        modules:
+            - {server_module}
+    - name: {app_snake}_imported_srv_client_app
+        type: rpc
+        modules:
+            - {client_module}""")
 
     return f"""# Generated by ibmw-gen import --artifact-only.
 # Optional IBMW runtime project skeleton for imported ROS2 .srv adapters.
@@ -2502,8 +2610,8 @@ def _render_ibmw_imported_srv_runtime_project_yaml(
 
 schema_version: 2
 project:
-  name: {package}_imported_srv_runtime
-  namespace: {package}_imported_srv_runtime
+    name: {package}_imported_srv_runtime
+    namespace: {package}_imported_srv_runtime
 
 modules:
 {chr(10).join(module_lines)}
@@ -2526,30 +2634,30 @@ def _render_ibmw_action_runtime_contract_yaml(package: str, files: list[str]) ->
     for action in actions:
         action_name = f"/{_to_ros2_snake_case(action)}"
         action_blocks.append(f"""  - name: {action}
-    canonical: {package}/action/{action}
-    default_ros2_action_name: {action_name}
-    runtime_status: rcl_free_server_runtime_template
-    generic_runtime_claimed: true
-    runtime_module_generated: false
-    endpoints:
-      send_goal_service: {action_name}/_action/send_goal
-      get_result_service: {action_name}/_action/get_result
-      cancel_goal_service: {action_name}/_action/cancel_goal
-      feedback_topic: {action_name}/_action/feedback
-      status_topic: {action_name}/_action/status
-    hidden_rosidl_types:
-      goal: {package}/action/{action}_Goal
-      result: {package}/action/{action}_Result
-      feedback: {package}/action/{action}_Feedback
-      send_goal_service: {package}/action/{action}_SendGoal
-      get_result_service: {package}/action/{action}_GetResult
-      cancel_goal_service: action_msgs/srv/CancelGoal
-      feedback_message: {package}/action/{action}_FeedbackMessage
-      status_message: action_msgs/msg/GoalStatusArray
-    generated_traits_alias: {action}ActionTraits
-    generated_binding_alias: {action}ActionBindingSkeleton
-    generated_server_runtime_alias: {action}ActionServerRuntime
-    generated_rejecting_runtime_alias: {action}RejectingActionServerRuntime""")
+        canonical: {package}/action/{action}
+        default_ros2_action_name: {action_name}
+        runtime_status: rcl_free_server_runtime_template
+        generic_runtime_claimed: true
+        runtime_module_generated: false
+        endpoints:
+            send_goal_service: {action_name}/_action/send_goal
+            get_result_service: {action_name}/_action/get_result
+            cancel_goal_service: {action_name}/_action/cancel_goal
+            feedback_topic: {action_name}/_action/feedback
+            status_topic: {action_name}/_action/status
+        hidden_rosidl_types:
+            goal: {package}/action/{action}_Goal
+            result: {package}/action/{action}_Result
+            feedback: {package}/action/{action}_Feedback
+            send_goal_service: {package}/action/{action}_SendGoal
+            get_result_service: {package}/action/{action}_GetResult
+            cancel_goal_service: action_msgs/srv/CancelGoal
+            feedback_message: {package}/action/{action}_FeedbackMessage
+            status_message: action_msgs/msg/GoalStatusArray
+        generated_traits_alias: {action}ActionTraits
+        generated_binding_alias: {action}ActionBindingSkeleton
+        generated_server_runtime_alias: {action}ActionServerRuntime
+        generated_rejecting_runtime_alias: {action}RejectingActionServerRuntime""")
 
     return f"""# Generated by ibmw-gen import --artifact-only.
 # RCL-free runtime-template contract manifest for imported ROS2 .action interfaces.
@@ -2567,7 +2675,7 @@ lifecycle_runtime_skeleton_header: include/{package}/ibmw_action_lifecycle_runti
 handler_skeleton_header: include/{package}/ibmw_action_handler_skeleton.hpp
 server_runtime_header: include/{package}/ibmw_action_server_runtime.hpp
 required_rosidl_targets:
-  - {package}::{package}__rosidl_typesupport_cpp
+    - {package}::{package}__rosidl_typesupport_cpp
 runtime_status: rcl_free_server_runtime_template
 generic_runtime_claimed: true
 runtime_module_generated: false
@@ -2576,14 +2684,15 @@ consumer_contract: requires_ibmw_action_runtime_and_rosidl_typesupport_cpp
 actions:
 {chr(10).join(action_blocks)}
 notes:
-  - diagnosis and import cover parse/dependency/metadata readiness only
-  - generated server runtime uses IBMW ActionServerNode with DDS-only 3 services + 2 topics
-  - generated rejecting runtime can start DDS endpoints and reject goals until business Hook is supplied
-  - action-specific Hook and ActionServerBinding field mapping remain user-owned
-  - live_runtime_claimed remains false until peer live gates pass
+    - diagnosis and import cover parse/dependency/metadata readiness only
+    - generated server runtime uses IBMW ActionServerNode with DDS-only 3 services + 2 topics
+    - generated rejecting runtime can start DDS endpoints and reject goals until business Hook is supplied
+    - action-specific Hook and ActionServerBinding field mapping remain user-owned
+    - live_runtime_claimed remains false until peer live gates pass
 """
 
 
+@_cxx_break_long_assignments
 def _render_ibmw_action_traits_header(package: str, files: list[str]) -> str | None:
     actions = []
     for path in files:
@@ -2613,60 +2722,71 @@ def _render_ibmw_action_traits_header(package: str, files: list[str]) -> str | N
         ):
             cpp_type = f"{action_cpp}::{impl_path}"
             dds_name = f"{package}::action::dds_::{type_name}_{suffix}_"
+            traits_head = _cxx_wrap("struct Ros2FastTypeTraits<", [cpp_type], "> {")
+            serialize_head = _cxx_wrap(
+                "    static bool Serialize(", [f"const {cpp_type}& msg", "eprosima::fastcdr::Cdr& cdr"], ")"
+            )
+            deserialize_head = _cxx_wrap(
+                "    static bool Deserialize(", ["eprosima::fastcdr::Cdr& cdr", f"{cpp_type}& msg"], ")"
+            )
+            size_head = _cxx_wrap("    static size_t Size(", [f"const {cpp_type}& msg"], ")")
             fastdds_specializations.append(
                 f"""
 template <>
-struct Ros2FastTypeTraits<{cpp_type}> {{
-  static constexpr const char* kName = "{dds_name}";
-  static bool Serialize(const {cpp_type}& msg, eprosima::fastcdr::Cdr& cdr) {{
-    return {ts_ns}::cdr_serialize(msg, cdr);
-  }}
-  static bool Deserialize(eprosima::fastcdr::Cdr& cdr, {cpp_type}& msg) {{
-    return {ts_ns}::cdr_deserialize(cdr, msg);
-  }}
-  static size_t Size(const {cpp_type}& msg) {{
-    return {ts_ns}::get_serialized_size(msg, 0);
-  }}
+{traits_head}
+    static constexpr const char* kName = "{dds_name}";
+{serialize_head}
+    {{
+        return {ts_ns}::cdr_serialize(msg, cdr);
+    }}
+{deserialize_head}
+    {{
+        return {ts_ns}::cdr_deserialize(cdr, msg);
+    }}
+{size_head}
+    {{
+        return {ts_ns}::get_serialized_size(msg, 0);
+    }}
 }};
 """.strip()
             )
         structs.append(
             f"""
 struct {type_name}ActionTraits {{
-  using Action = {type_name};
-  using Goal = Action::Goal;
-  using Result = Action::Result;
-  using Feedback = Action::Feedback;
-  using SendGoalService = Action::Impl::SendGoalService;
-  using SendGoalRequest = Action::Impl::SendGoalService::Request;
-  using SendGoalResponse = Action::Impl::SendGoalService::Response;
-  using GetResultService = Action::Impl::GetResultService;
-  using GetResultRequest = Action::Impl::GetResultService::Request;
-  using GetResultResponse = Action::Impl::GetResultService::Response;
-  using CancelGoalService = Action::Impl::CancelGoalService;
-  using CancelGoalRequest = Action::Impl::CancelGoalService::Request;
-  using CancelGoalResponse = Action::Impl::CancelGoalService::Response;
-  using FeedbackMessage = Action::Impl::FeedbackMessage;
-  using StatusMessage = Action::Impl::GoalStatusMessage;
-  using GoalId = ::unique_identifier_msgs::msg::UUID;
+    using Action = {type_name};
+    using Goal = Action::Goal;
+    using Result = Action::Result;
+    using Feedback = Action::Feedback;
+    using SendGoalService = Action::Impl::SendGoalService;
+    using SendGoalRequest = Action::Impl::SendGoalService::Request;
+    using SendGoalResponse = Action::Impl::SendGoalService::Response;
+    using GetResultService = Action::Impl::GetResultService;
+    using GetResultRequest = Action::Impl::GetResultService::Request;
+    using GetResultResponse = Action::Impl::GetResultService::Response;
+    using CancelGoalService = Action::Impl::CancelGoalService;
+    using CancelGoalRequest = Action::Impl::CancelGoalService::Request;
+    using CancelGoalResponse = Action::Impl::CancelGoalService::Response;
+    using FeedbackMessage = Action::Impl::FeedbackMessage;
+    using StatusMessage = Action::Impl::GoalStatusMessage;
+    using GoalId = ::unique_identifier_msgs::msg::UUID;
 
-  static constexpr const char* kCanonicalAction = "{canonical}";
-  static constexpr const char* kGoalType = "{package}/action/{type_name}_Goal";
-  static constexpr const char* kResultType = "{package}/action/{type_name}_Result";
-  static constexpr const char* kFeedbackType = "{package}/action/{type_name}_Feedback";
-  static constexpr const char* kSendGoalServiceType = "{package}/action/{type_name}_SendGoal";
-  static constexpr const char* kGetResultServiceType = "{package}/action/{type_name}_GetResult";
-  static constexpr const char* kCancelGoalServiceType = "action_msgs/srv/CancelGoal";
-  static constexpr const char* kFeedbackMessageType = "{package}/action/{type_name}_FeedbackMessage";
-  static constexpr const char* kStatusMessageType = "action_msgs/msg/GoalStatusArray";
-  static constexpr const char* kRos2ActionName = "{ros2_action_name}";
-  static constexpr const char* kSendGoalService = "{ros2_action_name}/_action/send_goal";
-  static constexpr const char* kGetResultService = "{ros2_action_name}/_action/get_result";
-  static constexpr const char* kCancelGoalService = "{ros2_action_name}/_action/cancel_goal";
-  static constexpr const char* kFeedbackTopic = "{ros2_action_name}/_action/feedback";
-  static constexpr const char* kStatusTopic = "{ros2_action_name}/_action/status";
-  static constexpr bool kRuntimeGenerated = false;
-  static constexpr const char* kRuntimeStatus = "compile_skeleton";
+    static constexpr const char* kCanonicalAction = "{canonical}";
+    static constexpr const char* kGoalType = "{package}/action/{type_name}_Goal";
+    static constexpr const char* kResultType = "{package}/action/{type_name}_Result";
+    static constexpr const char* kFeedbackType = "{package}/action/{type_name}_Feedback";
+    static constexpr const char* kSendGoalServiceType = "{package}/action/{type_name}_SendGoal";
+    static constexpr const char* kGetResultServiceType = "{package}/action/{type_name}_GetResult";
+    static constexpr const char* kCancelGoalServiceType = "action_msgs/srv/CancelGoal";
+    static constexpr const char* kFeedbackMessageType = "{package}/action/{type_name}_FeedbackMessage";
+    static constexpr const char* kStatusMessageType = "action_msgs/msg/GoalStatusArray";
+    static constexpr const char* kRos2ActionName = "{ros2_action_name}";
+    static constexpr const char* kSendGoalService = "{ros2_action_name}/_action/send_goal";
+    static constexpr const char* kGetResultService = "{ros2_action_name}/_action/get_result";
+    static constexpr const char* kCancelGoalService = "{ros2_action_name}/_action/cancel_goal";
+    static constexpr const char* kFeedbackTopic = "{ros2_action_name}/_action/feedback";
+    static constexpr const char* kStatusTopic = "{ros2_action_name}/_action/status";
+    static constexpr bool kRuntimeGenerated = false;
+    static constexpr const char* kRuntimeStatus = "compile_skeleton";
 }};
 """.strip()
         )
@@ -2693,13 +2813,13 @@ namespace ibmw::internal::ros2_action_dds {{
 
 {fastdds_block}
 
-}}  // namespace ibmw::internal::ros2_action_dds
+}} // namespace ibmw::internal::ros2_action_dds
 
 namespace ibmw::ros2_interfaces::{package} {{
 
 {structs_block}
 
-}}  // namespace ibmw::ros2_interfaces::{package}
+}} // namespace ibmw::ros2_interfaces::{package}
 """
 
 
@@ -2717,21 +2837,21 @@ def _render_ibmw_action_binding_skeleton_header(package: str, files: list[str]) 
         structs.append(
             f"""
 struct {type_name}ActionBindingSkeleton {{
-  using Traits = {type_name}ActionTraits;
-  using Action = typename Traits::Action;
-  using Goal = typename Traits::Goal;
-  using Result = typename Traits::Result;
-  using Feedback = typename Traits::Feedback;
+    using Traits = {type_name}ActionTraits;
+    using Action = typename Traits::Action;
+    using Goal = typename Traits::Goal;
+    using Result = typename Traits::Result;
+    using Feedback = typename Traits::Feedback;
 
-  static constexpr bool kBindingSkeletonGenerated = true;
-  static constexpr bool kRuntimeGlueGenerated = false;
-  static constexpr const char* kRuntimeStatus = "compile_skeleton";
+    static constexpr bool kBindingSkeletonGenerated = true;
+    static constexpr bool kRuntimeGlueGenerated = false;
+    static constexpr const char* kRuntimeStatus = "compile_skeleton";
 
-  // User-owned future mapping points. They are intentionally declaration-only
-  // until generic Action runtime acceptance gates exist and pass.
-  struct GoalInput;
-  struct FeedbackPayload;
-  struct ResultPayload;
+    // User-owned future mapping points. They are intentionally declaration-only
+    // until generic Action runtime acceptance gates exist and pass.
+    struct GoalInput;
+    struct FeedbackPayload;
+    struct ResultPayload;
 }};
 """.strip()
         )
@@ -2750,7 +2870,7 @@ namespace ibmw::ros2_interfaces::{package} {{
 
 {structs_block}
 
-}}  // namespace ibmw::ros2_interfaces::{package}
+}} // namespace ibmw::ros2_interfaces::{package}
 """
 
 
@@ -2768,49 +2888,47 @@ def _render_ibmw_action_lifecycle_runtime_skeleton_header(package: str, files: l
         structs.append(
             f"""
 struct {type_name}ActionLifecycleRuntimeSkeleton {{
-  using Binding = {type_name}ActionBindingSkeleton;
-  using Traits = typename Binding::Traits;
-  using Goal = typename Traits::Goal;
-  using Result = typename Traits::Result;
-  using Feedback = typename Traits::Feedback;
-  using SendGoalRequest = typename Traits::SendGoalRequest;
-  using SendGoalResponse = typename Traits::SendGoalResponse;
-  using GetResultRequest = typename Traits::GetResultRequest;
-  using GetResultResponse = typename Traits::GetResultResponse;
-  using CancelGoalRequest = typename Traits::CancelGoalRequest;
-  using CancelGoalResponse = typename Traits::CancelGoalResponse;
-  using FeedbackMessage = typename Traits::FeedbackMessage;
-  using StatusMessage = typename Traits::StatusMessage;
+    using Binding = {type_name}ActionBindingSkeleton;
+    using Traits = typename Binding::Traits;
+    using Goal = typename Traits::Goal;
+    using Result = typename Traits::Result;
+    using Feedback = typename Traits::Feedback;
+    using SendGoalRequest = typename Traits::SendGoalRequest;
+    using SendGoalResponse = typename Traits::SendGoalResponse;
+    using GetResultRequest = typename Traits::GetResultRequest;
+    using GetResultResponse = typename Traits::GetResultResponse;
+    using CancelGoalRequest = typename Traits::CancelGoalRequest;
+    using CancelGoalResponse = typename Traits::CancelGoalResponse;
+    using FeedbackMessage = typename Traits::FeedbackMessage;
+    using StatusMessage = typename Traits::StatusMessage;
 
-  static constexpr bool kLifecycleSkeletonGenerated = true;
-  static constexpr bool kRuntimeGlueGenerated = false;
-  static constexpr bool kLiveRuntimeClaimed = false;
-  static constexpr const char* kRuntimeStatus = "compile_skeleton";
+    static constexpr bool kLifecycleSkeletonGenerated = true;
+    static constexpr bool kRuntimeGlueGenerated = false;
+    static constexpr bool kLiveRuntimeClaimed = false;
+    static constexpr const char* kRuntimeStatus = "compile_skeleton";
 
-  static constexpr std::array<std::string_view, 5> kLifecycleStages{{{{
-      "send_goal", "get_result", "cancel_goal", "feedback", "status"}}}};
-  static constexpr std::array<std::string_view, 5> kEndpointNames{{{{
-      Traits::kSendGoalService,
-      Traits::kGetResultService,
-      Traits::kCancelGoalService,
-      Traits::kFeedbackTopic,
-      Traits::kStatusTopic}}}};
+    static constexpr std::array<std::string_view, 5> kLifecycleStages{{
+        {{"send_goal", "get_result", "cancel_goal", "feedback", "status"}}}};
+    static constexpr std::array<std::string_view, 5> kEndpointNames{{
+        {{Traits::kSendGoalService, Traits::kGetResultService, Traits::kCancelGoalService, Traits::kFeedbackTopic,
+         Traits::kStatusTopic}}}};
 
-  static constexpr std::string_view EndpointForStage(ActionLifecycleStage stage) {{
-    switch (stage) {{
-      case ActionLifecycleStage::kSendGoal:
-        return Traits::kSendGoalService;
-      case ActionLifecycleStage::kGetResult:
-        return Traits::kGetResultService;
-      case ActionLifecycleStage::kCancelGoal:
-        return Traits::kCancelGoalService;
-      case ActionLifecycleStage::kFeedback:
-        return Traits::kFeedbackTopic;
-      case ActionLifecycleStage::kStatus:
-        return Traits::kStatusTopic;
+    static constexpr std::string_view EndpointForStage(ActionLifecycleStage stage)
+    {{
+        switch (stage) {{
+            case ActionLifecycleStage::kSendGoal:
+                return Traits::kSendGoalService;
+            case ActionLifecycleStage::kGetResult:
+                return Traits::kGetResultService;
+            case ActionLifecycleStage::kCancelGoal:
+                return Traits::kCancelGoalService;
+            case ActionLifecycleStage::kFeedback:
+                return Traits::kFeedbackTopic;
+            case ActionLifecycleStage::kStatus:
+                return Traits::kStatusTopic;
+        }}
+        return {{}};
     }}
-    return {{}};
-  }}
 }};
 """.strip()
         )
@@ -2832,16 +2950,16 @@ struct {type_name}ActionLifecycleRuntimeSkeleton {{
 namespace ibmw::ros2_interfaces::{package} {{
 
 enum class ActionLifecycleStage {{
-  kSendGoal,
-  kGetResult,
-  kCancelGoal,
-  kFeedback,
-  kStatus,
+    kSendGoal,
+    kGetResult,
+    kCancelGoal,
+    kFeedback,
+    kStatus,
 }};
 
 {structs_block}
 
-}}  // namespace ibmw::ros2_interfaces::{package}
+}} // namespace ibmw::ros2_interfaces::{package}
 """
 
 
@@ -2859,79 +2977,78 @@ def _render_ibmw_action_handler_skeleton_header(package: str, files: list[str]) 
         structs.append(
             f"""
 struct {type_name}ActionHandlerSkeleton {{
-  using Runtime = {type_name}ActionLifecycleRuntimeSkeleton;
-  using Traits = typename Runtime::Traits;
-  using Goal = typename Traits::Goal;
-  using Result = typename Traits::Result;
-  using Feedback = typename Traits::Feedback;
-  using SendGoalRequest = typename Traits::SendGoalRequest;
-  using SendGoalResponse = typename Traits::SendGoalResponse;
-  using GetResultRequest = typename Traits::GetResultRequest;
-  using GetResultResponse = typename Traits::GetResultResponse;
-  using CancelGoalRequest = typename Traits::CancelGoalRequest;
-  using CancelGoalResponse = typename Traits::CancelGoalResponse;
-  using FeedbackMessage = typename Traits::FeedbackMessage;
-  using StatusMessage = typename Traits::StatusMessage;
+    using Runtime = {type_name}ActionLifecycleRuntimeSkeleton;
+    using Traits = typename Runtime::Traits;
+    using Goal = typename Traits::Goal;
+    using Result = typename Traits::Result;
+    using Feedback = typename Traits::Feedback;
+    using SendGoalRequest = typename Traits::SendGoalRequest;
+    using SendGoalResponse = typename Traits::SendGoalResponse;
+    using GetResultRequest = typename Traits::GetResultRequest;
+    using GetResultResponse = typename Traits::GetResultResponse;
+    using CancelGoalRequest = typename Traits::CancelGoalRequest;
+    using CancelGoalResponse = typename Traits::CancelGoalResponse;
+    using FeedbackMessage = typename Traits::FeedbackMessage;
+    using StatusMessage = typename Traits::StatusMessage;
 
-  static constexpr bool kHandlerSkeletonGenerated = true;
-  static constexpr bool kBusinessLogicGenerated = false;
-  static constexpr bool kRuntimeGlueGenerated = false;
-  static constexpr bool kLiveRuntimeClaimed = false;
-  static constexpr const char* kRuntimeStatus = "compile_skeleton";
+    static constexpr bool kHandlerSkeletonGenerated = true;
+    static constexpr bool kBusinessLogicGenerated = false;
+    static constexpr bool kRuntimeGlueGenerated = false;
+    static constexpr bool kLiveRuntimeClaimed = false;
+    static constexpr const char* kRuntimeStatus = "compile_skeleton";
 
-  enum class Decision {{
-    kAccepted,
-    kRejected,
-    kNotImplemented,
-  }};
+    enum class Decision {{
+        kAccepted,
+        kRejected,
+        kNotImplemented,
+    }};
 
-  struct SendGoalOutcome {{
-    Decision decision{{Decision::kNotImplemented}};
-    SendGoalResponse response{{}};
-  }};
+    struct SendGoalOutcome {{
+        Decision decision{{Decision::kNotImplemented}};
+        SendGoalResponse response{{}};
+    }};
 
-  struct GetResultOutcome {{
-    Decision decision{{Decision::kNotImplemented}};
-    GetResultResponse response{{}};
-  }};
+    struct GetResultOutcome {{
+        Decision decision{{Decision::kNotImplemented}};
+        GetResultResponse response{{}};
+    }};
 
-  struct CancelGoalOutcome {{
-    Decision decision{{Decision::kNotImplemented}};
-    CancelGoalResponse response{{}};
-  }};
+    struct CancelGoalOutcome {{
+        Decision decision{{Decision::kNotImplemented}};
+        CancelGoalResponse response{{}};
+    }};
 
-  struct FeedbackOutcome {{
-    Decision decision{{Decision::kNotImplemented}};
-    FeedbackMessage message{{}};
-  }};
+    struct FeedbackOutcome {{
+        Decision decision{{Decision::kNotImplemented}};
+        FeedbackMessage message{{}};
+    }};
 
-  struct StatusOutcome {{
-    Decision decision{{Decision::kNotImplemented}};
-    StatusMessage message{{}};
-  }};
+    struct StatusOutcome {{
+        Decision decision{{Decision::kNotImplemented}};
+        StatusMessage message{{}};
+    }};
 
-  SendGoalOutcome OnSendGoal(const SendGoalRequest& request) {{
-    (void)request;
-    return {{}};
-  }}
+    SendGoalOutcome OnSendGoal(const SendGoalRequest& request)
+    {{
+        (void)request;
+        return {{}};
+    }}
 
-  GetResultOutcome OnGetResult(const GetResultRequest& request) {{
-    (void)request;
-    return {{}};
-  }}
+    GetResultOutcome OnGetResult(const GetResultRequest& request)
+    {{
+        (void)request;
+        return {{}};
+    }}
 
-  CancelGoalOutcome OnCancelGoal(const CancelGoalRequest& request) {{
-    (void)request;
-    return {{}};
-  }}
+    CancelGoalOutcome OnCancelGoal(const CancelGoalRequest& request)
+    {{
+        (void)request;
+        return {{}};
+    }}
 
-  FeedbackOutcome OnFeedback() {{
-    return {{}};
-  }}
+    FeedbackOutcome OnFeedback() {{ return {{}}; }}
 
-  StatusOutcome OnStatus() {{
-    return {{}};
-  }}
+    StatusOutcome OnStatus() {{ return {{}}; }}
 }};
 """.strip()
         )
@@ -2951,10 +3068,11 @@ namespace ibmw::ros2_interfaces::{package} {{
 
 {structs_block}
 
-}}  // namespace ibmw::ros2_interfaces::{package}
+}} // namespace ibmw::ros2_interfaces::{package}
 """
 
 
+@_cxx_break_long_assignments
 def _render_ibmw_action_server_runtime_header(package: str, files: list[str]) -> str | None:
     actions = []
     for path in files:
@@ -2968,88 +3086,118 @@ def _render_ibmw_action_server_runtime_header(package: str, files: list[str]) ->
     binding_blocks = []
     alias_blocks = []
     for type_name in actions:
+        template_head = _cxx_wrap(
+            "template <",
+            ["typename Hook", f"typename Binding = ::ibmw::action::ActionServerBinding<{type_name}ActionTraits, Hook>"],
+            ">",
+        )
+        runtime_ctor = _cxx_ctor_head(
+            "    ",
+            f"explicit {type_name}ActionServerRuntime(std::string action_name = Traits::kRos2ActionName)",
+            "server_(std::move(action_name))",
+            True,
+        )
+        binding_args = [
+            f"::ibmw::ros2_interfaces::{package}::{type_name}ActionTraits",
+            f"::ibmw::ros2_interfaces::{package}::{type_name}RejectingHook",
+        ]
+        binding_head = _cxx_wrap("struct ActionServerBinding<", binding_args, "> {")
+        to_result_head = _cxx_wrap(
+            "    static Traits::GetResultResponse ToGetResultResponse(",
+            ["int8_t status", "const Hook::ResultPayload&"],
+            ")",
+        )
+        to_feedback_head = _cxx_wrap(
+            "    static Traits::FeedbackMessage ToFeedbackMessage(",
+            ["const Traits::GoalId& goal_id", "const Hook::FeedbackPayload&"],
+            ")",
+        )
+        # clang-format keeps the name after the type when the arguments align there, then tries the name on its
+        # own line, breaking before ``true`` when only that overflows; else the arguments go on their own lines.
+        specialized_head = "inline constexpr bool kActionServerBindingSpecialized<"
+        specialized_lines = None
+        for prefix, head, true_indent in (
+            ("", specialized_head, "    "),
+            ("inline constexpr bool\n", "    kActionServerBindingSpecialized<", "        "),
+        ):
+            for tail, suffix in (("> = true;", ""), ("> =", f"\n{true_indent}true;")):
+                packed = _cxx_pack_args(head, binding_args, tail, " " * len(head))
+                if specialized_lines is None and packed is not None:
+                    specialized_lines = prefix + "\n".join(packed) + suffix
+        specialized_decl = specialized_lines or _cxx_wrap(specialized_head, binding_args, "> = true;")
         runtime_blocks.append(
             f"""
 struct {type_name}RejectingHook {{
-  using GoalInput = std::monostate;
-  using FeedbackPayload = std::monostate;
-  using ResultPayload = std::monostate;
+    using GoalInput = std::monostate;
+    using FeedbackPayload = std::monostate;
+    using ResultPayload = std::monostate;
 
-  struct ExecState {{}};
+    struct ExecState {{}};
 
-  static bool ValidateGoal(const GoalInput&) {{ return false; }}
-  static ExecState InitState(const GoalInput&) {{ return {{}}; }}
-  static ::ibmw::action::TickOutcome Tick(ExecState&) {{
-    return ::ibmw::action::TickOutcome::kAborted;
-  }}
-  static FeedbackPayload BuildFeedback(const ExecState&) {{ return {{}}; }}
-  static ResultPayload BuildResult(const ExecState&) {{ return {{}}; }}
+    static bool ValidateGoal(const GoalInput&) {{ return false; }}
+    static ExecState InitState(const GoalInput&) {{ return {{}}; }}
+    static ::ibmw::action::TickOutcome Tick(ExecState&) {{ return ::ibmw::action::TickOutcome::kAborted; }}
+    static FeedbackPayload BuildFeedback(const ExecState&) {{ return {{}}; }}
+    static ResultPayload BuildResult(const ExecState&) {{ return {{}}; }}
 }};
 
-template <typename Hook,
-          typename Binding = ::ibmw::action::ActionServerBinding<{type_name}ActionTraits, Hook>>
+{template_head}
 using {type_name}ActionServerNode = ::ibmw::action::ActionServerNode<{type_name}ActionTraits, Hook, Binding>;
 
-template <typename Hook,
-          typename Binding = ::ibmw::action::ActionServerBinding<{type_name}ActionTraits, Hook>>
+{template_head}
 class {type_name}ActionServerRuntime {{
- public:
-  using Traits = {type_name}ActionTraits;
-  using ServerNode = {type_name}ActionServerNode<Hook, Binding>;
+public:
+    using Traits = {type_name}ActionTraits;
+    using ServerNode = {type_name}ActionServerNode<Hook, Binding>;
 
-  static constexpr bool kRuntimeTemplateGenerated = true;
-  static constexpr bool kRclFreeRuntime = true;
-  static constexpr bool kUsesRos2Cli = false;
-  static constexpr bool kUsesRcl = false;
-  static constexpr bool kLiveRuntimeClaimed = false;
-  static constexpr const char* kRuntimeStatus = "rcl_free_server_runtime_template";
-  static constexpr const char* kConsumerContract =
-      "provide Hook and ActionServerBinding specialization, then instantiate Start/Stop";
+    static constexpr bool kRuntimeTemplateGenerated = true;
+    static constexpr bool kRclFreeRuntime = true;
+    static constexpr bool kUsesRos2Cli = false;
+    static constexpr bool kUsesRcl = false;
+    static constexpr bool kLiveRuntimeClaimed = false;
+    static constexpr const char* kRuntimeStatus = "rcl_free_server_runtime_template";
+    static constexpr const char* kConsumerContract =
+        "provide Hook and ActionServerBinding specialization, then instantiate Start/Stop";
 
-  explicit {type_name}ActionServerRuntime(std::string action_name = Traits::kRos2ActionName)
-      : server_(std::move(action_name)) {{}}
+{runtime_ctor}
 
-  bool Start(uint32_t domain_id = 0U) {{ return server_.Start(domain_id); }}
-  void Stop() {{ server_.Stop(); }}
+    bool Start(uint32_t domain_id = 0U) {{ return server_.Start(domain_id); }}
+    void Stop() {{ server_.Stop(); }}
 
-  ServerNode& server() {{ return server_; }}
-  const ServerNode& server() const {{ return server_; }}
+    ServerNode& server() {{ return server_; }}
+    const ServerNode& server() const {{ return server_; }}
 
- private:
-  ServerNode server_;
+private:
+    ServerNode server_;
 }};
 """.strip()
         )
         binding_blocks.append(
             f"""
 template <>
-struct ActionServerBinding<
-    ::ibmw::ros2_interfaces::{package}::{type_name}ActionTraits,
-    ::ibmw::ros2_interfaces::{package}::{type_name}RejectingHook> {{
-  using Traits = ::ibmw::ros2_interfaces::{package}::{type_name}ActionTraits;
-  using Hook = ::ibmw::ros2_interfaces::{package}::{type_name}RejectingHook;
+{binding_head}
+    using Traits = ::ibmw::ros2_interfaces::{package}::{type_name}ActionTraits;
+    using Hook = ::ibmw::ros2_interfaces::{package}::{type_name}RejectingHook;
 
-  static Hook::GoalInput GoalInputOf(const Traits::SendGoalRequest&) {{ return {{}}; }}
+    static Hook::GoalInput GoalInputOf(const Traits::SendGoalRequest&) {{ return {{}}; }}
 
-  static Traits::GetResultResponse ToGetResultResponse(int8_t status,
-                                                       const Hook::ResultPayload&) {{
-    Traits::GetResultResponse response;
-    response.status = status;
-    return response;
-  }}
+{to_result_head}
+    {{
+        Traits::GetResultResponse response;
+        response.status = status;
+        return response;
+    }}
 
-  static Traits::FeedbackMessage ToFeedbackMessage(const Traits::GoalId& goal_id,
-                                                   const Hook::FeedbackPayload&) {{
-    Traits::FeedbackMessage message;
-    message.goal_id = goal_id;
-    return message;
-  }}
+{to_feedback_head}
+    {{
+        Traits::FeedbackMessage message;
+        message.goal_id = goal_id;
+        return message;
+    }}
 }};
 
 template <>
-inline constexpr bool kActionServerBindingSpecialized<
-    ::ibmw::ros2_interfaces::{package}::{type_name}ActionTraits,
-    ::ibmw::ros2_interfaces::{package}::{type_name}RejectingHook> = true;
+{specialized_decl}
 """.strip()
         )
         alias_blocks.append(
@@ -3083,22 +3231,23 @@ namespace ibmw::ros2_interfaces::{package} {{
 
 {runtime_block}
 
-}}  // namespace ibmw::ros2_interfaces::{package}
+}} // namespace ibmw::ros2_interfaces::{package}
 
 namespace ibmw::action {{
 
 {binding_block}
 
-}}  // namespace ibmw::action
+}} // namespace ibmw::action
 
 namespace ibmw::ros2_interfaces::{package} {{
 
 {alias_block}
 
-}}  // namespace ibmw::ros2_interfaces::{package}
+}} // namespace ibmw::ros2_interfaces::{package}
 """
 
 
+@_cxx_break_long_assignments
 def _render_ibmw_rpc_bridge_skeleton_header(package: str, files: list[str]) -> str | None:
     services = []
     for path in files:
@@ -3117,15 +3266,15 @@ def _render_ibmw_rpc_bridge_skeleton_header(package: str, files: list[str]) -> s
         structs.append(
             f"""
 struct {type_name}RpcBridgeSkeleton {{
-  using Service = {type_name};
-  using Request = {type_name}_Request;
-  using Response = {type_name}_Response;
+    using Service = {type_name};
+    using Request = {type_name}_Request;
+    using Response = {type_name}_Response;
 
-  static constexpr const char* kCanonicalService = "{canonical}";
-  static constexpr const char* kRos2ServiceName = "{ros2_service_name}";
-  static constexpr const char* kRequestDdsTypeName = "{request_dds_type_name}";
-  static constexpr const char* kResponseDdsTypeName = "{response_dds_type_name}";
-  static constexpr bool kRuntimeGlueGenerated = false;
+    static constexpr const char* kCanonicalService = "{canonical}";
+    static constexpr const char* kRos2ServiceName = "{ros2_service_name}";
+    static constexpr const char* kRequestDdsTypeName = "{request_dds_type_name}";
+    static constexpr const char* kResponseDdsTypeName = "{response_dds_type_name}";
+    static constexpr bool kRuntimeGlueGenerated = false;
 }};
 """.strip()
         )
@@ -3144,7 +3293,7 @@ namespace ibmw::ros2_interfaces::{package} {{
 
 {structs_block}
 
-}}  // namespace ibmw::ros2_interfaces::{package}
+}} // namespace ibmw::ros2_interfaces::{package}
 """
 
 
@@ -3755,12 +3904,12 @@ def _render_ibmw_json_types_header(package: str, files: list[str], *, source_roo
         needs_vector = needs_vector or any(cpp_type.startswith("std::vector<") for cpp_type, _ in fields)
         lines = [
             f"struct {message.name} {{",
-            f"  static constexpr const char* kTypeName = \"{struct_package}/msg/{message.name}\";",
+            f"    static constexpr const char* kTypeName = \"{struct_package}/msg/{message.name}\";",
         ]
         for cpp_type, name in fields:
-            lines.append(f"  {cpp_type} {name}{{}};")
-        field_names = ", ".join(name for _, name in fields)
-        lines.append(f"  NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT({message.name}{', ' if field_names else ''}{field_names})")
+            lines.append(f"    {cpp_type} {name}{{}};")
+        lines.append(_cxx_wrap(
+            "    NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT(", [message.name, *(name for _, name in fields)], ")"))
         lines.append("};")
         structs.append((struct_package, "\n".join(lines)))
     if not structs:
@@ -3782,7 +3931,7 @@ def _render_ibmw_json_types_header(package: str, files: list[str], *, source_roo
         "",
         _render_json_namespaced_structs(structs),
         "",
-        "}  // namespace ibmw::ros2_interfaces::json",
+        "} // namespace ibmw::ros2_interfaces::json",
         "",
     ]
     return "\n".join(lines)
@@ -3806,29 +3955,29 @@ def _render_ibmw_json_runtime_project_scaffold_yaml(
         pub_module = f"{message.name}JsonPublisherModule"
         sub_module = f"{message.name}JsonSubscriberModule"
         module_lines.append(f"""  - name: {pub_module}
-    type: publisher
-    transport: json
-    message_type: {message_type}
-    topic: /{snake}
-    ros2_import_json_types_header: {types_header}
-    ros2_import_json_types_include_dir: {types_include_dir}
-    runtime_lowering_generated: false
-  - name: {sub_module}
-    type: subscriber
-    transport: json
-    message_type: {message_type}
-    topic: /{snake}
-    ros2_import_json_types_header: {types_header}
-    ros2_import_json_types_include_dir: {types_include_dir}
-    runtime_lowering_generated: false""")
+        type: publisher
+        transport: json
+        message_type: {message_type}
+        topic: /{snake}
+        ros2_import_json_types_header: {types_header}
+        ros2_import_json_types_include_dir: {types_include_dir}
+        runtime_lowering_generated: false
+    - name: {sub_module}
+        type: subscriber
+        transport: json
+        message_type: {message_type}
+        topic: /{snake}
+        ros2_import_json_types_header: {types_header}
+        ros2_import_json_types_include_dir: {types_include_dir}
+        runtime_lowering_generated: false""")
         app_lines.append(f"""  - name: {snake}_json_pub_app
-    type: pubsub
-    modules:
-      - {pub_module}
-  - name: {snake}_json_sub_app
-    type: pubsub
-    modules:
-      - {sub_module}""")
+        type: pubsub
+        modules:
+            - {pub_module}
+    - name: {snake}_json_sub_app
+        type: pubsub
+        modules:
+            - {sub_module}""")
 
     return f"""# Generated by ibmw-gen import --artifact-only.
 # Optional JSON runtime scaffold for imported ROS2 plain .msg types.
@@ -3840,17 +3989,17 @@ def _render_ibmw_json_runtime_project_scaffold_yaml(
 
 schema_version: 2
 project:
-  name: {package}_json_runtime_scaffold
-  namespace: {package}_json_runtime_scaffold
+    name: {package}_json_runtime_scaffold
+    namespace: {package}_json_runtime_scaffold
 
 backend_contract:
-  target: json
-  status: degraded
-  types_header: {types_header}
-  runtime_lowering_generated: false
-  include_contract: ros2_import_json_types_header
-  types_include_dir: {types_include_dir}
-  next_step: compile this scaffold through ibmw-gen and add a JSON pub/sub runtime smoke
+    target: json
+    status: degraded
+    types_header: {types_header}
+    runtime_lowering_generated: false
+    include_contract: ros2_import_json_types_header
+    types_include_dir: {types_include_dir}
+    next_step: compile this scaffold through ibmw-gen and add a JSON pub/sub runtime smoke
 
 modules:
 {chr(10).join(module_lines)}
@@ -3866,7 +4015,7 @@ def _render_json_namespaced_structs(structs: list[tuple[str, str]]) -> str:
     for package, struct_text in structs:
         if package != current_package:
             if current_package is not None:
-                lines.append(f"}}  // namespace {current_package}")
+                lines.append(f"}} // namespace {current_package}")
                 lines.append("")
             lines.append(f"namespace {package} {{")
             lines.append("")
@@ -3874,7 +4023,7 @@ def _render_json_namespaced_structs(structs: list[tuple[str, str]]) -> str:
         lines.append(struct_text)
         lines.append("")
     if current_package is not None:
-        lines.append(f"}}  // namespace {current_package}")
+        lines.append(f"}} // namespace {current_package}")
     return "\n".join(lines).rstrip()
 
 

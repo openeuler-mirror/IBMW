@@ -354,7 +354,7 @@ class TestActionMetadataEngineGeneric(unittest.TestCase):
         )
         self.assertIn(f"#ifndef {guard}", header)
         self.assertIn(f"#define {guard}", header)
-        self.assertIn(f"#endif  // {guard}", header)
+        self.assertIn(f"#endif // {guard}", header)
 
         self.assertIn(
             "#include <nav2_msgs/action/detail/"

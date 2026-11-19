@@ -22,22 +22,21 @@
 
 namespace ibmw::examples::loaned_message_demo_gen {
 
-void PointLoanedSubscriber::OnMessage(
-    const std::shared_ptr<const geometry_msgs::msg::Point>& msg) {
-  // IBMW_PUBSUB_LOANED_SUBSCRIBER_BODY_BEGIN
-  // IBMW: user code begin (on_message_body)
-  // Default impl: log every 5th message. Override in a subclass or
-  // edit in place to do real work. msg is non-null on entry.
-  // Log the first few messages, then every LOG_EVERY_NTH one.
-  constexpr uint64_t ALWAYS_LOGGED_COUNT = 3;
-  constexpr uint64_t LOG_EVERY_NTH = 5;
-  uint64_t count = received_.load();
-  if (count <= ALWAYS_LOGGED_COUNT || (count % LOG_EVERY_NTH == 0)) {
-    MW_INFO("[RECV] {} #{} ptr={}",
-            "point_topic", count, static_cast<const void*>(msg.get()));
-  }
-  // IBMW: user code end (on_message_body)
-  // IBMW_PUBSUB_LOANED_SUBSCRIBER_BODY_END
+void PointLoanedSubscriber::OnMessage(const std::shared_ptr<const geometry_msgs::msg::Point>& msg)
+{
+    // IBMW_PUBSUB_LOANED_SUBSCRIBER_BODY_BEGIN
+    // IBMW: user code begin (on_message_body)
+    // Default impl: log every 5th message. Override in a subclass or
+    // edit in place to do real work. msg is non-null on entry.
+    // Log the first few messages, then every LOG_EVERY_NTH one.
+    constexpr uint64_t ALWAYS_LOGGED_COUNT = 3;
+    constexpr uint64_t LOG_EVERY_NTH = 5;
+    uint64_t count = received_.load();
+    if (count <= ALWAYS_LOGGED_COUNT || (count % LOG_EVERY_NTH == 0)) {
+        MW_INFO("[RECV] {} #{} ptr={}", "point_topic", count, static_cast<const void*>(msg.get()));
+    }
+    // IBMW: user code end (on_message_body)
+    // IBMW_PUBSUB_LOANED_SUBSCRIBER_BODY_END
 }
 
-}  // namespace ibmw::examples::loaned_message_demo_gen
+} // namespace ibmw::examples::loaned_message_demo_gen

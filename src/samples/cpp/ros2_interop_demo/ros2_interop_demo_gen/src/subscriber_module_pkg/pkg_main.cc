@@ -19,10 +19,7 @@
 
 #include "subscriber_module/subscriber_module.h"
 
-static std::tuple<std::string_view, std::function<ibmw::Module*()>>
-    ibmw_module_register_array[]{
-        {"SubscriberModule", []() -> ibmw::Module* {
-           return new ros2_interop_demo::SubscriberModule();
-         }}};
+static std::tuple<std::string_view, std::function<ibmw::Module*()>> ibmw_module_register_array[]{
+    {"SubscriberModule", []() -> ibmw::Module* { return new ros2_interop_demo::SubscriberModule(); }}};
 
 IBMW_PKG_MAIN(ibmw_module_register_array)

@@ -24,44 +24,47 @@
 
 namespace my_project {
 
-bool RpcClientModule::Setup(ibmw::Runtime core) {
-  ctx_ptr_ = std::make_shared<ibmw::context::Context>(core);
-  ctx_ptr_->LetMe();
+bool RpcClientModule::Setup(ibmw::Runtime core)
+{
+    ctx_ptr_ = std::make_shared<ibmw::context::Context>(core);
+    ctx_ptr_->LetMe();
 
-  try {
-    time_executor_ = ctx_ptr_->CreateExecutor("time_schedule_executor");
-    client_.Init(ctx_ptr_);
-    MW_INFO("RpcClientModule::Setup succeeded.");
-  } catch (const std::exception& e) {
-    MW_ERROR("RpcClientModule::Setup failed: {}", e.what());
-    return false;
-  }
+    try {
+        time_executor_ = ctx_ptr_->CreateExecutor("time_schedule_executor");
+        client_.Init(ctx_ptr_);
+        MW_INFO("RpcClientModule::Setup succeeded.");
+    } catch (const std::exception& e) {
+        MW_ERROR("RpcClientModule::Setup failed: {}", e.what());
+        return false;
+    }
 
-  return true;
+    return true;
 }
 
-bool RpcClientModule::Run() {
-  try {
-    auto executor = ibmw::co::IbmwExecutor(time_executor_);
-    scope_.spawn(ibmw::co::On(executor, RpcLoop()));
-    MW_INFO("RpcClientModule::Run succeeded.");
-  } catch (const std::exception& e) {
-    MW_ERROR("RpcClientModule::Run failed: {}", e.what());
-    return false;
-  }
-  return true;
+bool RpcClientModule::Run()
+{
+    try {
+        auto executor = ibmw::co::IbmwExecutor(time_executor_);
+        scope_.spawn(ibmw::co::On(executor, RpcLoop()));
+        MW_INFO("RpcClientModule::Run succeeded.");
+    } catch (const std::exception& e) {
+        MW_ERROR("RpcClientModule::Run failed: {}", e.what());
+        return false;
+    }
+    return true;
 }
 
-void RpcClientModule::Stop() {
-  try {
-    ctx_ptr_->StopRunning();
-    ibmw::co::SyncWait(scope_.complete());
-    MW_INFO("RpcClientModule::Stop succeeded.");
-  } catch (const std::exception& e) {
-    MW_ERROR("RpcClientModule::Stop failed: {}", e.what());
-  }
+void RpcClientModule::Stop()
+{
+    try {
+        ctx_ptr_->StopRunning();
+        ibmw::co::SyncWait(scope_.complete());
+        MW_INFO("RpcClientModule::Stop succeeded.");
+    } catch (const std::exception& e) {
+        MW_ERROR("RpcClientModule::Stop failed: {}", e.what());
+    }
 }
 
 IBMW_TS_RPC_CLIENT_LOOP_IMPL(RpcClientModule)
 
-}  // namespace my_project
+} // namespace my_project

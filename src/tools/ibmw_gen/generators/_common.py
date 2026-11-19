@@ -96,3 +96,56 @@ def with_license_header(rel_path: str, content: str) -> str:
     out = keep + header
     out += [""] + rest if rest != [""] else [""]
     return "\n".join(out)
+
+
+def _pack(first: str, cont: str, args: list, tail: str, limit: int) -> list:
+    """Pack ``args`` into lines: the first line starts with ``first``, the others with ``cont``."""
+    lines = []
+    cur = first
+    fresh = True
+    for i, arg in enumerate(args):
+        piece = arg + ("," if i < len(args) - 1 else f"){tail}")
+        if fresh or len(cur) + 1 + len(piece) <= limit:
+            cur += ("" if fresh else " ") + piece
+        else:
+            lines.append(cur)
+            cur = cont + piece
+        fresh = False
+    lines.append(cur)
+    return lines
+
+
+def wrap_call(indent: str, head: str, args: list, tail: str = "", limit: int = 120, align: bool = False) -> str:
+    """Lay out ``head(args...)tail`` the way clang-format (repo style) does.
+
+    The call stays on one line when it fits. Otherwise the arguments are
+    packed up to the column limit, either on lines after a break behind "("
+    (indented 4 more), or - with ``align`` - starting behind "(" and aligned
+    to it when no line then overflows. A template head that does not fit
+    itself is broken behind its first "<".
+    """
+    one = f"{indent}{head}({', '.join(args)}){tail}"
+    if len(one) <= limit:
+        return one
+    opening = f"{indent}{head}("
+    if "<" in head and len(opening if args else one) > limit:
+        prefix, rest = head.split("<", 1)
+        head = f"{prefix}<\n{indent}    {rest}"
+        if not args:
+            return f"{indent}{head}(){tail}"
+        return "\n".join([f"{indent}{head}("] + _pack(indent + "    ", indent + "    ", args, tail, limit))
+    if not args:
+        return one
+    if align:
+        aligned = _pack(opening, " " * len(opening), args, tail, limit)
+        if all(len(line) <= limit for line in aligned):
+            return "\n".join(aligned)
+    return "\n".join([opening] + _pack(indent + "    ", indent + "    ", args, tail, limit))
+
+
+def wrap_assign(indent: str, lhs: str, rhs: str, limit: int = 120) -> str:
+    """Lay out ``lhs = rhs;``; clang-format breaks after "=" when it is too long."""
+    one = f"{indent}{lhs} = {rhs};"
+    if len(one) <= limit:
+        return one
+    return f"{indent}{lhs} =\n{indent}    {rhs};"

@@ -25,25 +25,23 @@ class Context;
 namespace dds_rpc_demo {
 
 class RpcServerModule : public ibmw::Module {
- public:
-  RpcServerModule() = default;
-  ~RpcServerModule() override = default;
+public:
+    RpcServerModule() = default;
+    ~RpcServerModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "RpcServerModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override { return ibmw::ModuleDescriptor{.module_name = "RpcServerModule"}; }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
-  IBMW_TS_RPC_SERVER_HANDLER_DECL
+    IBMW_TS_RPC_SERVER_HANDLER_DECL
 
- private:
-  auto GetLogger() { return core_.GetLogger(); }
+private:
+    auto GetLogger() { return core_.GetLogger(); }
 
-  ibmw::Runtime core_;
-  std::shared_ptr<ibmw::context::Context> ctx_ptr_;
+    ibmw::Runtime core_;
+    std::shared_ptr<ibmw::context::Context> ctx_ptr_;
 };
 
-}  // namespace dds_rpc_demo
+} // namespace dds_rpc_demo

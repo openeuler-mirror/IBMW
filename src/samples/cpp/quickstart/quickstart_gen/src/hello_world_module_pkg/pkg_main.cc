@@ -19,10 +19,7 @@
 
 #include "hello_world_module/hello_world_module.h"
 
-static std::tuple<std::string_view, std::function<ibmw::Module*()>>
-    ibmw_module_register_array[]{
-        {"HelloWorldModule", []() -> ibmw::Module* {
-           return new ibmw::examples::cpp::helloworld::HelloWorldModule();
-         }}};
+static std::tuple<std::string_view, std::function<ibmw::Module*()>> ibmw_module_register_array[]{
+    {"HelloWorldModule", []() -> ibmw::Module* { return new ibmw::examples::cpp::helloworld::HelloWorldModule(); }}};
 
 IBMW_PKG_MAIN(ibmw_module_register_array)

@@ -17,7 +17,7 @@
 from dataclasses import dataclass
 import json
 
-from ._common import _snake
+from ._common import _snake, wrap_call
 from .custom_dds_types_gen import generate_custom_dds_schema
 
 
@@ -244,40 +244,40 @@ def generate_type_support_package_source(spec: PackageTypeSupport) -> str:
     lines.extend(("", "namespace {", ""))
 
     if spec.custom_dds_schema:
-        lines.append(
-            f"constexpr char kIbmwCustomDdsSchema[] = "
-            f"{_cpp_string(spec.custom_dds_schema)};")
+        # One string literal per schema line, as clang-format keeps them.
+        pieces = [_cpp_string(line) for line in spec.custom_dds_schema.splitlines(keepends=True)]
+        one_line = f"constexpr char kIbmwCustomDdsSchema[] = {''.join(pieces)};"
+        if len(pieces) == 1 and len(one_line) <= 120:
+            lines.append(one_line)
+        else:
+            lines.append("constexpr char kIbmwCustomDdsSchema[] =")
+            lines.extend(f"    {piece}" for piece in pieces[:-1])
+            lines.append(f"    {pieces[-1]};")
         lines.append("")
 
     lines.append("const ibmw_type_support_base_t* type_support_array[]{")
     for entry in spec.entries:
         if entry.family == "json":
-            expression = (
-                f"ibmw::json::GetJsonMessageTypeSupport<{entry.cpp_type}>()")
+            head, args = f"ibmw::json::GetJsonMessageTypeSupport<{entry.cpp_type}>", []
         elif entry.family == "dds":
-            expression = (
-                "ibmw::dds::GetDdsMessageTypeSupportByName<"
-                f"{entry.cpp_type}>({_cpp_string(entry.type_name[4:])})")
+            head = f"ibmw::dds::GetDdsMessageTypeSupportByName<{entry.cpp_type}>"
+            args = [_cpp_string(entry.type_name[4:])]
         else:
-            expression = f"ibmw::GetRos2MessageTypeSupport<{entry.cpp_type}>()"
-        lines.append(f"    {expression},")
+            head, args = f"ibmw::GetRos2MessageTypeSupport<{entry.cpp_type}>", []
+        lines.append(wrap_call("    ", head, args, ","))
     lines.extend(("};", "", "const ibmw_schema_support_base_t* schema_support_array[]{"))
 
     for entry in spec.entries:
         if entry.family == "json":
-            expression = (
-                f"ibmw::json::GetJsonMessageSchemaSupport<{entry.cpp_type}>()")
+            head, args = f"ibmw::json::GetJsonMessageSchemaSupport<{entry.cpp_type}>", []
         elif entry.family == "dds":
             dds_name = entry.type_name[4:]
             schema_name = entry.schema_name or dds_name
-            expression = (
-                "ibmw::dds::GetDdsMessageSchemaSupport<"
-                f"{entry.cpp_type}>({_cpp_string(schema_name)}, "
-                f"{entry.schema_expression}, {_cpp_string(dds_name)})")
+            head = f"ibmw::dds::GetDdsMessageSchemaSupport<{entry.cpp_type}>"
+            args = [_cpp_string(schema_name), entry.schema_expression, _cpp_string(dds_name)]
         else:
-            expression = (
-                f"ibmw::ros2::GetRos2MessageSchemaSupport<{entry.cpp_type}>()")
-        lines.append(f"    {expression},")
+            head, args = f"ibmw::ros2::GetRos2MessageSchemaSupport<{entry.cpp_type}>", []
+        lines.append(wrap_call("    ", head, args, ","))
 
     lines.extend((
         "};",
@@ -299,15 +299,16 @@ def generate_type_support_package_source(spec: PackageTypeSupport) -> str:
         "    .reserved = {},",
         "};",
         "",
-        "}  // namespace",
+        "} // namespace",
         "",
         'extern "C" {',
         "",
-        "const ibmw_type_support_package_v1_t* IbmwDynlibGetTypeSupportPackageV1() {",
-        "  return &type_support_package;",
+        "const ibmw_type_support_package_v1_t* IbmwDynlibGetTypeSupportPackageV1()",
+        "{",
+        "    return &type_support_package;",
         "}",
         "",
-        '}  // extern "C"',
+        '} // extern "C"',
         "",
     ))
     return "\n".join(lines)

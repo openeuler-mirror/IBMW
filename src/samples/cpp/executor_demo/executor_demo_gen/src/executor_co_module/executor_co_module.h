@@ -20,23 +20,21 @@
 namespace executor_demo {
 
 class ExecutorCoModule : public ibmw::Module {
- public:
-  ExecutorCoModule() = default;
-  ~ExecutorCoModule() override = default;
+public:
+    ExecutorCoModule() = default;
+    ~ExecutorCoModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "ExecutorCoModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override { return ibmw::ModuleDescriptor{.module_name = "ExecutorCoModule"}; }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  // Required by MW_INFO/MW_WARN/... macros (they expand to GetLogger())
-  auto GetLogger() { return core_.GetLogger(); }
+private:
+    // Required by MW_INFO/MW_WARN/... macros (they expand to GetLogger())
+    auto GetLogger() { return core_.GetLogger(); }
 
-  ibmw::Runtime core_;
+    ibmw::Runtime core_;
 };
 
-}  // namespace executor_demo
+} // namespace executor_demo

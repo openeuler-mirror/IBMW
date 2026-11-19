@@ -33,28 +33,29 @@
 namespace ros2_point_demo {
 
 class PointPublisherModule : public ibmw::Module {
- public:
-  PointPublisherModule() = default;
-  ~PointPublisherModule() override = default;
+public:
+    PointPublisherModule() = default;
+    ~PointPublisherModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "PointPublisherModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "PointPublisherModule"};
+    }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  void PublishLoop();
-  auto GetLogger() { return core_.GetLogger(); }
+private:
+    void PublishLoop();
+    auto GetLogger() { return core_.GetLogger(); }
 
-  ibmw::Runtime core_;
-  ibmw::transport::SenderRef publisher_;
+    ibmw::Runtime core_;
+    ibmw::transport::SenderRef publisher_;
 
-  std::thread publish_thread_;
-  std::atomic<bool> running_{false};
-  uint32_t publish_count_{0};
+    std::thread publish_thread_;
+    std::atomic<bool> running_{false};
+    uint32_t publish_count_{0};
 };
 
-}  // namespace ros2_point_demo
+} // namespace ros2_point_demo

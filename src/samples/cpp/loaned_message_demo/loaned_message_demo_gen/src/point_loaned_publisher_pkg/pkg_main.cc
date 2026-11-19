@@ -19,10 +19,8 @@
 
 #include "point_loaned_publisher_module/point_loaned_publisher.h"
 
-static std::tuple<std::string_view, std::function<ibmw::Module*()>>
-    ibmw_module_register_array[]{
-        {"PointLoanedPublisher", []() -> ibmw::Module* {
-           return new ibmw::examples::loaned_message_demo_gen::PointLoanedPublisher();
-         }}};
+static std::tuple<std::string_view, std::function<ibmw::Module*()>> ibmw_module_register_array[]{
+    {"PointLoanedPublisher",
+     []() -> ibmw::Module* { return new ibmw::examples::loaned_message_demo_gen::PointLoanedPublisher(); }}};
 
 IBMW_PKG_MAIN(ibmw_module_register_array)

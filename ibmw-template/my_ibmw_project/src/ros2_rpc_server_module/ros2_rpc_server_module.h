@@ -25,25 +25,26 @@ class Context;
 namespace my_project {
 
 class Ros2RpcServerModule : public ibmw::Module {
- public:
-  Ros2RpcServerModule() = default;
-  ~Ros2RpcServerModule() override = default;
+public:
+    Ros2RpcServerModule() = default;
+    ~Ros2RpcServerModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "Ros2RpcServerModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "Ros2RpcServerModule"};
+    }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
-  IBMW_TS_RPC_SERVER_HANDLER_DECL
+    IBMW_TS_RPC_SERVER_HANDLER_DECL
 
- private:
-  auto GetLogger() { return core_.GetLogger(); }
+private:
+    auto GetLogger() { return core_.GetLogger(); }
 
-  ibmw::Runtime core_;
-  std::shared_ptr<ibmw::context::Context> ctx_ptr_;
+    ibmw::Runtime core_;
+    std::shared_ptr<ibmw::context::Context> ctx_ptr_;
 };
 
-}  // namespace my_project
+} // namespace my_project

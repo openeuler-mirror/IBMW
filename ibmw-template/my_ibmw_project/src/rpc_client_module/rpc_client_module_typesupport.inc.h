@@ -26,6 +26,24 @@
 #include "cpp/co/sync_wait.h"
 #include "ExampleRpc.ibmw_rpc.dds.h"
 
-#define IBMW_TS_RPC_CLIENT_LOOP_DECL                                             ibmw::co::Task<void> RpcLoop();                                                                                                                               private:                                                                        template <typename SelfT>                                                      friend ibmw::co::Task<void> _ibmw_dds_rpc_client_loop_body_impl_rpc_client_module(SelfT*);                            auto GetLogger() const { return ctx_ptr_->GetLogger(); }                     std::shared_ptr<ibmw::context::Context> ctx_ptr_;                              ibmw::protocols::example::ExampleServiceCoClient client_;                                          ibmw::executor::ExecutorHandle time_executor_;                                 ibmw::co::AsyncScope scope_;
+#define IBMW_TS_RPC_CLIENT_LOOP_DECL                                                           \
+    ibmw::co::Task<void> RpcLoop();                                                            \
+                                                                                               \
+private:                                                                                       \
+    template <typename SelfT>                                                                  \
+    friend ibmw::co::Task<void> _ibmw_dds_rpc_client_loop_body_impl_rpc_client_module(SelfT*); \
+    auto GetLogger() const                                                                     \
+    {                                                                                          \
+        return ctx_ptr_->GetLogger();                                                          \
+    }                                                                                          \
+    std::shared_ptr<ibmw::context::Context> ctx_ptr_;                                          \
+    ibmw::protocols::example::ExampleServiceCoClient client_;                                  \
+    ibmw::executor::ExecutorHandle time_executor_;                                             \
+    ibmw::co::AsyncScope scope_;
 
-#define IBMW_TS_RPC_CLIENT_LOOP_IMPL(name)                                       ibmw::co::Task<void> name::RpcLoop() {                                          co_await _ibmw_dds_rpc_client_loop_body_impl_rpc_client_module(this);                                                  co_return;                                                                   }
+#define IBMW_TS_RPC_CLIENT_LOOP_IMPL(name)                                    \
+    ibmw::co::Task<void> name::RpcLoop()                                      \
+    {                                                                         \
+        co_await _ibmw_dds_rpc_client_loop_body_impl_rpc_client_module(this); \
+        co_return;                                                            \
+    }

@@ -29,4 +29,4 @@ namespace ibmw::examples::loaned_message_demo_shm_gen {
 // (no out-of-line definitions today -- all hooks expand inline via
 // macros in point_shm_loaned_publisher_typesupport.inc.h)
 
-}  // namespace ibmw::examples::loaned_message_demo_shm_gen
+} // namespace ibmw::examples::loaned_message_demo_shm_gen

@@ -23,12 +23,10 @@
 #include "type_support/ros2/ros2_transport.h"
 #include "example_ros2/msg/ros_test_msg.hpp"
 
-#define IBMW_TS_SENDER_ACCESS_MEMBER \
-  std::optional<ibmw::transport::SenderAccess<example_ros2::msg::RosTestMsg>>
+#define IBMW_TS_SENDER_ACCESS_MEMBER std::optional<ibmw::transport::SenderAccess<example_ros2::msg::RosTestMsg>>
 
-#define IBMW_TS_SENDER_ACCESS_INIT(access_expr, core_expr)        \
-  do {                                                            \
-    auto _ibmw_pub = (core_expr).GetTransport().GetPublisher(     \
-        "ros2_topic");                                                \
-    (access_expr).emplace(_ibmw_pub);                             \
-  } while (0)
+#define IBMW_TS_SENDER_ACCESS_INIT(access_expr, core_expr)                      \
+    do {                                                                        \
+        auto _ibmw_pub = (core_expr).GetTransport().GetPublisher("ros2_topic"); \
+        (access_expr).emplace(_ibmw_pub);                                       \
+    } while (0)

@@ -57,6 +57,9 @@ def test_generation_succeeds_without_formatters(tmp_path):
     for tool in ("clang-format", "cmake-format", "autopep8"):
         assert f"{tool} not found, skipped" in result.stdout
     assert (out / "CMakeLists.txt").is_file() and (out / "format.sh").is_file()
+    clang_format = (out / ".clang-format").read_text()
+    assert "ColumnLimit: 120" in clang_format and "IndentWidth: 4" in clang_format
+    assert "AfterFunction: true" in clang_format
 
 
 def test_installed_formatters_are_run(tmp_path):

@@ -65,10 +65,114 @@ def _json_rpc_client_method_marker(marker: str, method_name: str) -> str:
     return f"{marker}_{_snake(method_name).upper()}"
 
 
+# Emitted C++ follows the repository .clang-format (OpenHarmony style). The
+# helpers below reproduce its length-dependent choices: macro backslash
+# alignment, bin-packed argument wrapping and short inline member functions.
+_COLUMN_LIMIT = 120
+# A continued macro line also holds " \", so its text is two columns shorter.
+_MACRO_LIMIT = _COLUMN_LIMIT - 2
+
+
+def _cxx_macro(lines: list[str]) -> str:
+    """Join macro lines, aligning the backslashes one column after the longest line."""
+    width = max((len(line) for line in lines[:-1]), default=0)
+    return "\n".join([f"{line.ljust(width)} \\" for line in lines[:-1]] + lines[-1:])
+
+
+def _pack_args(first: str, args: list[str], tail: str, cont: str, limit: int) -> list[str] | None:
+    lines = [first]
+    for index, arg in enumerate(args):
+        piece = arg + ("," if index < len(args) - 1 else tail)
+        if index == 0:
+            lines[-1] += piece
+        elif len(lines[-1]) + 1 + len(piece) <= limit:
+            lines[-1] += " " + piece
+        else:
+            lines.append(cont + piece)
+    return lines if all(len(line) <= limit for line in lines) else None
+
+
+def _cxx_wrap(head: str, args: list[str], tail: str, call: bool = False, limit: int = _COLUMN_LIMIT) -> list[str]:
+    """Lay out ``head`` + args + ``tail`` (head ends with '(') like clang-format."""
+    one = head + ", ".join(args) + tail
+    if len(one) <= limit:
+        return [one]
+    indent = " " * (len(head) - len(head.lstrip()) + 4)
+    aligned = _pack_args(head, args, tail, " " * len(head), limit)
+    broken = _pack_args(indent, args, tail, indent, limit)
+    broken = None if broken is None else [head, *broken]
+    # Calls prefer breaking after '(' once that saves at least one more line than the head line costs.
+    if aligned is not None and not (call and broken is not None and len(broken) + 1 <= len(aligned)):
+        return aligned
+    return broken or [one]
+
+
+def _cxx_assign(
+    indent: str, lhs: str, head: str, args: list[str], tail: str, limit: int = _COLUMN_LIMIT
+) -> list[str]:
+    """``lhs = head(args)tail``: one line, else the shortest of the clang-format layouts."""
+    rhs = head + ", ".join(args) + tail
+    if len(f"{indent}{lhs} = {rhs}") <= limit:
+        return [f"{indent}{lhs} = {rhs}"]
+    wrapped = _cxx_wrap(f"{indent}{lhs} = {head}", args, tail, call=True, limit=limit)
+    after_eq = [f"{indent}{lhs} =", *_cxx_wrap(f"{indent}    {head}", args, tail, call=True, limit=limit)]
+    if len(wrapped[0]) > limit or len(after_eq) <= len(wrapped):
+        return after_eq
+    return wrapped
+
+
+def _sender_access_macros(msg_type: str, topic: str) -> str:
+    """IBMW_TS_SENDER_ACCESS_{MEMBER,INIT} shared by the json and ros2 publisher typesupport."""
+    member_type = f"std::optional<ibmw::transport::SenderAccess<{msg_type}>>"
+    member = f"#define IBMW_TS_SENDER_ACCESS_MEMBER {member_type}"
+    if len(member) > _COLUMN_LIMIT:
+        member = _cxx_macro(["#define IBMW_TS_SENDER_ACCESS_MEMBER", f"    {member_type}"])
+    return member + "\n\n" + _cxx_macro([
+        "#define IBMW_TS_SENDER_ACCESS_INIT(access_expr, core_expr)",
+        "    do {",
+        *_cxx_assign("        ", "auto _ibmw_pub", "(core_expr).GetTransport().GetPublisher(", [f'"{topic}"'], ");",
+                     limit=_MACRO_LIMIT),
+        "        (access_expr).emplace(_ibmw_pub);",
+        "    } while (0)",
+    ])
+
+
+def _receiver_access_setup(msg_type: str, topic: str) -> str:
+    """IBMW_TS_RECEIVER_ACCESS_SETUP shared by the json and ros2 subscriber typesupport."""
+    return _cxx_macro([
+        "#define IBMW_TS_RECEIVER_ACCESS_SETUP(core_expr, access_var)",
+        *_cxx_assign("    ", "auto _ibmw_sub", "(core_expr).GetTransport().GetSubscriber(", [f'"{topic}"'], ");",
+                     limit=_MACRO_LIMIT),
+        *_cxx_wrap(f"    ibmw::transport::ReceiverAccess<{msg_type}> access_var(", ["_ibmw_sub"], ")", call=True),
+    ])
+
+
+def _cxx_def_head(ret: str, qual: str, method: str, args: list[str], tail: str = ")") -> list[str]:
+    """Out-of-class definition head ``ret qual::method(args)``; splits after ``qual::`` when too long."""
+    head = f"{ret} {qual}{method}("
+    if len(head) <= _COLUMN_LIMIT:
+        return _cxx_wrap(head, args, tail)
+    return [f"{ret} {qual}", *_cxx_wrap(f"    {method}(", args, tail)]
+
+
+def _cxx_inline_fn(indent: str, signature: str, body: str) -> list[str]:
+    """Member function defined in a class: one line when it fits, else brace on its own line."""
+    one = f"{indent}{signature} {{ {body} }}"
+    if len(one) <= _COLUMN_LIMIT:
+        return [one]
+    return [f"{indent}{signature}", f"{indent}{{", f"{indent}    {body}", f"{indent}}}"]
+
+
 # ── JSON Publisher ───────────────────────────────────────────────────────────
 def _gen_json_publisher_header(mod: dict[str, Any], ns: str) -> str:
     name = mod["name"]
     msg_type = mod["message_type"]
+    info = "\n".join(_cxx_inline_fn(
+        "    ", "ibmw::ModuleDescriptor Info() const override",
+        f'return ibmw::ModuleDescriptor{{.module_name = "{name}"}};'))
+    access_member = f"    std::optional<ibmw::transport::SenderAccess<{msg_type}>> access_;"
+    if len(access_member) > _COLUMN_LIMIT:
+        access_member = access_member.replace(">> access_;", ">>\n        access_;")
 
     return f"""{_COPYRIGHT}
 //
@@ -86,30 +190,28 @@ def _gen_json_publisher_header(mod: dict[str, Any], ns: str) -> str:
 namespace {ns} {{
 
 class {name} : public ibmw::Module {{
- public:
-  {name}() = default;
-  ~{name}() override = default;
+public:
+    {name}() = default;
+    ~{name}() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {{
-    return ibmw::ModuleDescriptor{{.module_name = "{name}"}};
-  }}
+{info}
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  void PublishLoop();
-  auto GetLogger() {{ return core_.GetLogger(); }}
+private:
+    void PublishLoop();
+    auto GetLogger() {{ return core_.GetLogger(); }}
 
-  ibmw::Runtime core_;
-  // SenderAccess<T> bundles publisher + type info into one object.
-  std::optional<ibmw::transport::SenderAccess<{msg_type}>> access_;
-  uint32_t msg_count_ = 0;
-  std::atomic<bool> running_{{false}};
+    ibmw::Runtime core_;
+    // SenderAccess<T> bundles publisher + type info into one object.
+{access_member}
+    uint32_t msg_count_ = 0;
+    std::atomic<bool> running_{{false}};
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -117,6 +219,8 @@ def _gen_json_publisher_cc(mod: dict[str, Any], ns: str, snake_dir: str) -> str:
     name = mod["name"]
     msg_type = mod["message_type"]
     topic = mod["topic"]
+    get_publisher = "\n".join(_cxx_assign(
+        "    ", "auto publisher", "core_.GetTransport().GetPublisher(", [f'"{topic}"'], ");"))
 
     return f"""{_COPYRIGHT}
 #include "{snake_dir}/{_snake(name)}.h"
@@ -126,52 +230,56 @@ def _gen_json_publisher_cc(mod: dict[str, Any], ns: str, snake_dir: str) -> str:
 
 namespace {ns} {{
 
-bool {name}::Setup(ibmw::Runtime core) {{
-  core_ = core;
+bool {name}::Setup(ibmw::Runtime core)
+{{
+    core_ = core;
 
-  auto publisher = core_.GetTransport().GetPublisher("{topic}");
+{get_publisher}
 
-  // Construct SenderAccess — bundles publisher + type name.
-  access_.emplace(publisher);
+    // Construct SenderAccess — bundles publisher + type name.
+    access_.emplace(publisher);
 
-  if (!access_->RegisterSendType()) {{
-    MW_ERROR("Register JSON publish type failed!");
-    return false;
-  }}
+    if (!access_->RegisterSendType()) {{
+        MW_ERROR("Register JSON publish type failed!");
+        return false;
+    }}
 
-  MW_INFO("{name}::Setup succeeded.");
-  return true;
+    MW_INFO("{name}::Setup succeeded.");
+    return true;
 }}
 
-bool {name}::Run() {{
-  running_ = true;
-  std::thread([this]() {{ PublishLoop(); }}).detach();
-  MW_INFO("{name}::Run succeeded.");
-  return true;
+bool {name}::Run()
+{{
+    running_ = true;
+    std::thread([this]() {{ PublishLoop(); }}).detach();
+    MW_INFO("{name}::Run succeeded.");
+    return true;
 }}
 
-void {name}::Stop() {{
-  running_ = false;
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  MW_INFO("{name}::Stop succeeded.");
+void {name}::Stop()
+{{
+    running_ = false;
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    MW_INFO("{name}::Stop succeeded.");
 }}
 
-void {name}::PublishLoop() {{
-  while (running_) {{
-    {msg_type} msg;
-    // TODO: populate msg fields here
+void {name}::PublishLoop()
+{{
+    while (running_) {{
+        {msg_type} msg;
+        // TODO: populate msg fields here
 
-    // One-line typed send via SenderAccess
-    access_->Send(msg);
+        // One-line typed send via SenderAccess
+        access_->Send(msg);
 
-    MW_INFO("Published JSON message #{{}}", msg_count_);
+        MW_INFO("Published JSON message #{{}}", msg_count_);
 
-    ++msg_count_;
-    std::this_thread::sleep_for(std::chrono::seconds(1));
-  }}
+        ++msg_count_;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+    }}
 }}
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -180,6 +288,9 @@ void {name}::PublishLoop() {{
 
 def _gen_json_subscriber_header(mod: dict[str, Any], ns: str) -> str:
     name = mod["name"]
+    info = "\n".join(_cxx_inline_fn(
+        "    ", "ibmw::ModuleDescriptor Info() const override",
+        f'return ibmw::ModuleDescriptor{{.module_name = "{name}"}};'))
 
     return f"""{_COPYRIGHT}
 //
@@ -192,25 +303,23 @@ def _gen_json_subscriber_header(mod: dict[str, Any], ns: str) -> str:
 namespace {ns} {{
 
 class {name} : public ibmw::Module {{
- public:
-  {name}() = default;
-  ~{name}() override = default;
+public:
+    {name}() = default;
+    ~{name}() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {{
-    return ibmw::ModuleDescriptor{{.module_name = "{name}"}};
-  }}
+{info}
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  auto GetLogger() {{ return core_.GetLogger(); }}
+private:
+    auto GetLogger() {{ return core_.GetLogger(); }}
 
-  ibmw::Runtime core_;
+    ibmw::Runtime core_;
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -218,6 +327,26 @@ def _gen_json_subscriber_cc(mod: dict[str, Any], ns: str, snake_dir: str) -> str
     name = mod["name"]
     msg_type = mod["message_type"]
     topic = mod["topic"]
+    get_subscriber = "\n".join(_cxx_assign(
+        "    ", "auto subscriber", "core_.GetTransport().GetSubscriber(", [f'"{topic}"'], ");"))
+
+    on_message = f"""    bool ret = access.OnMessage([this](const std::shared_ptr<const {msg_type}>& msg) {{
+        MW_INFO("Received JSON message.");
+        // TODO: process msg fields here
+    }});"""
+    on_message_lambda = f"[this](const std::shared_ptr<const {msg_type}>& msg) {{"
+    if len(f"        access.OnMessage({on_message_lambda}") > _COLUMN_LIMIT:
+        on_message = f"""    bool ret = access.OnMessage(
+        {on_message_lambda}
+            MW_INFO("Received JSON message.");
+            // TODO: process msg fields here
+        }});"""
+    elif len(on_message.split("\n", 1)[0]) > _COLUMN_LIMIT:
+        on_message = f"""    bool ret =
+        access.OnMessage([this](const std::shared_ptr<const {msg_type}>& msg) {{
+            MW_INFO("Received JSON message.");
+            // TODO: process msg fields here
+        }});"""
 
     return f"""{_COPYRIGHT}
 #include "{snake_dir}/{_snake(name)}.h"
@@ -227,39 +356,38 @@ def _gen_json_subscriber_cc(mod: dict[str, Any], ns: str, snake_dir: str) -> str
 
 namespace {ns} {{
 
-bool {name}::Setup(ibmw::Runtime core) {{
-  core_ = core;
+bool {name}::Setup(ibmw::Runtime core)
+{{
+    core_ = core;
 
-  auto subscriber = core_.GetTransport().GetSubscriber("{topic}");
+{get_subscriber}
 
-  // ReceiverAccess<T> wraps subscribe + type dispatch in one object.
-  ibmw::transport::ReceiverAccess<{msg_type}> access(subscriber);
+    // ReceiverAccess<T> wraps subscribe + type dispatch in one object.
+    ibmw::transport::ReceiverAccess<{msg_type}> access(subscriber);
 
-  bool ret = access.OnMessage(
-      [this](const std::shared_ptr<const {msg_type}>& msg) {{
-        MW_INFO("Received JSON message.");
-        // TODO: process msg fields here
-      }});
+{on_message}
 
-  if (!ret) {{
-    MW_ERROR("Subscribe to JSON type failed!");
-    return false;
-  }}
+    if (!ret) {{
+        MW_ERROR("Subscribe to JSON type failed!");
+        return false;
+    }}
 
-  MW_INFO("{name}::Setup succeeded.");
-  return true;
+    MW_INFO("{name}::Setup succeeded.");
+    return true;
 }}
 
-bool {name}::Run() {{
-  MW_INFO("{name}::Run succeeded.");
-  return true;
+bool {name}::Run()
+{{
+    MW_INFO("{name}::Run succeeded.");
+    return true;
 }}
 
-void {name}::Stop() {{
-  MW_INFO("{name}::Stop succeeded.");
+void {name}::Stop()
+{{
+    MW_INFO("{name}::Stop succeeded.");
 }}
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -291,53 +419,81 @@ def _gen_json_rpc_server_markerized_typesupport(
         method_markers.append(method_marker)
 
         msg_types.extend([req_type, rsp_type])
-        registration_lines.extend([
-            f"    ibmw::json::rpc::RegisterServiceFunc<{req_type}, {rsp_type}>(",
-            f"        *this, \"{method_name}\",",
-            f"        [this](const {req_type}& req, {rsp_type}& rsp) -> uint32_t {{",
-            f"          return owner_->Handle{method_name}(req, rsp);",
-            "        });",
-            "",
-        ])
-        decl_lines.append(
-            f"  uint32_t Handle{method_name}(const {req_type}& req, {rsp_type}& rsp);")
+        register_head = f"    ibmw::json::rpc::RegisterServiceFunc<{req_type}, {rsp_type}>("
+        register_lambda = f"[this](const {req_type}& req, {rsp_type}& rsp) -> uint32_t {{"
+        register_args = f"*this, \"{method_name}\", {register_lambda}"
+        register_body = f"return owner_->Handle{method_name}(req, rsp);"
+        if len(f"{register_head}{register_args} {register_body} }});") <= _COLUMN_LIMIT:
+            registration_lines.append(f"{register_head}{register_args} {register_body} }});")
+        elif len(register_head + register_args) <= _COLUMN_LIMIT:
+            registration_lines.extend([register_head + register_args, f"        {register_body}", "    });"])
+        elif len(f"        {register_args} {register_body} }});") <= _COLUMN_LIMIT:
+            registration_lines.extend([register_head, f"        {register_args} {register_body} }});"])
+        elif len(f"        {register_lambda} {register_body} }});") <= _COLUMN_LIMIT:
+            registration_lines.extend([
+                register_head, f"        *this, \"{method_name}\",", f"        {register_lambda} {register_body} }});"])
+        elif len(f"        {register_args}") <= _COLUMN_LIMIT:
+            registration_lines.extend([
+                register_head, f"        {register_args}", f"            {register_body}", "        });"])
+        else:
+            registration_lines.extend([
+                register_head,
+                f"        *this, \"{method_name}\",",
+                f"        {register_lambda}",
+                f"            {register_body}",
+                "        });",
+            ])
+        registration_lines.append("")
+        handler_args = [f"const {req_type}& req", f"{rsp_type}& rsp"]
+        decl_lines.extend(_cxx_wrap(
+            f"    uint32_t Handle{method_name}(", handler_args, ");", limit=_MACRO_LIMIT))
         impl_lines.extend([
-            f"uint32_t {name}::Handle{method_name}(const {req_type}& req, {rsp_type}& rsp) {{",
-            "  (void)req;",
-            "  (void)rsp;",
-            f"  {_format_marker_anchor(method_marker, 'BEGIN')}",
-            "  // TODO: implement handler logic, then remove this default return.",
-            "  return IBMW_RPC_STATUS_SVR_NOT_IMPLEMENTED;",
-            f"  {_format_marker_anchor(method_marker, 'END')}",
-            "  return 0;",
+            *_cxx_wrap(f"uint32_t {name}::Handle{method_name}(", handler_args, ")"),
+            "{",
+            "    (void)req;",
+            "    (void)rsp;",
+            f"    {_format_marker_anchor(method_marker, 'BEGIN')}",
+            "    // TODO: implement handler logic, then remove this default return.",
+            "    return IBMW_RPC_STATUS_SVR_NOT_IMPLEMENTED;",
+            f"    {_format_marker_anchor(method_marker, 'END')}",
+            "    return 0;",
             "}",
             "",
         ])
 
-    def _macro_body(lines: list[str]) -> str:
-        while lines and not lines[-1]:
-            lines = lines[:-1]
-        if not lines:
-            return "  /* no handlers */"
-        macro_lines: list[str] = []
-        last_index = len(lines) - 1
-        for index, line in enumerate(lines):
-            if index == last_index:
-                macro_lines.append(line)
-            elif line:
-                macro_lines.append(f"{line} \\")
-            else:
-                macro_lines.append("\\")
-        return "\n".join(macro_lines)
-
     registration_body = "\n".join(registration_lines).rstrip()
-    handler_decl = _macro_body([
+    handler_decl = _cxx_macro([
+        "#define IBMW_TS_RPC_SERVER_HANDLER_DECL",
         *decl_lines,
-        "  std::unique_ptr<ibmw::rpc::ServiceBase> service_;",
-    ])
+        "    std::unique_ptr<ibmw::rpc::ServiceBase> service_;",
+    ]) if decl_lines else "#define IBMW_TS_RPC_SERVER_HANDLER_DECL std::unique_ptr<ibmw::rpc::ServiceBase> service_;"
     # Plain functions, not a macro body: the // marker anchors would otherwise
     # comment out the rest of a backslash-continued macro (GEN-001).
-    handler_impl = "\n".join(impl_lines).rstrip()
+    handler_impl = "\n" + "\n".join(impl_lines) if impl_lines else ""
+    server_setup = _cxx_macro([
+        "#define IBMW_TS_RPC_SERVER_SETUP(core_expr)",
+        "    do {",
+        "        core_ = (core_expr);",
+        f"        service_ = std::make_unique<{helper_name}>(this);",
+        "        auto rpc_handle = core_.GetService();",
+        "        bool ret = rpc_handle.RegisterService(service_.get());",
+        "        if (!ret) {",
+        f"            MW_ERROR(\"Failed to register {service_name}!\");",
+        "            return false;",
+        "        }",
+        f"        MW_INFO(\"{name}::Setup succeeded — {service_name} registered.\");",
+        "    } while (0)",
+    ])
+    ctor_decl = "\n".join(_cxx_wrap(f"    explicit {helper_name}(", [f"{name}* owner"], ");"))
+    ctor_init = f"ibmw::rpc::ServiceBase(\"json\", \"{ns}.{service_name}\"), owner_(owner)"
+    ctor_sig = _cxx_wrap(f"{helper_name}::{helper_name}(", [f"{name}* owner"], ")")
+    if len(f"{helper_name}::{helper_name}(") > _COLUMN_LIMIT:
+        ctor_sig = [f"{helper_name}::", *_cxx_wrap(f"    {helper_name}(", [f"{name}* owner"], ")")]
+    if len(ctor_sig) == 1 and len(f"{ctor_sig[0]} : {ctor_init}") <= _COLUMN_LIMIT:
+        ctor_def = f"{ctor_sig[0]} : {ctor_init}"
+    else:
+        ctor_def = "\n".join([*ctor_sig, f"    : {ctor_init}"])
+    ctor_body = f"{{\n{registration_body}\n}}" if registration_body else "{}"
 
     inc_h = f"""{_COPYRIGHT}
 #pragma once
@@ -353,31 +509,19 @@ namespace {ns} {{
 class {name};
 
 class {helper_name} : public ibmw::rpc::ServiceBase {{
- public:
-  explicit {helper_name}({name}* owner);
+public:
+{ctor_decl}
 
-  ~{helper_name}() override = default;
+    ~{helper_name}() override = default;
 
- private:
-  {name}* owner_;
+private:
+    {name}* owner_;
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 
-#define IBMW_TS_RPC_SERVER_SETUP(core_expr)                                   \
-  do {{                                                                       \
-    core_ = (core_expr);                                                      \
-    service_ = std::make_unique<{helper_name}>(this);                         \
-    auto rpc_handle = core_.GetService();                                     \
-    bool ret = rpc_handle.RegisterService(service_.get());                    \
-    if (!ret) {{                                                              \
-      MW_ERROR("Failed to register {service_name}!");                        \
-      return false;                                                           \
-    }}                                                                        \
-    MW_INFO("{name}::Setup succeeded — {service_name} registered.");         \
-  }} while (0)
+{server_setup}
 
-#define IBMW_TS_RPC_SERVER_HANDLER_DECL                                        \
 {handler_decl}
 
 #define IBMW_TS_RPC_SERVER_HANDLER_IMPL(name) /* defined in inc.cc */
@@ -390,14 +534,10 @@ class {helper_name} : public ibmw::rpc::ServiceBase {{
 
 namespace {ns} {{
 
-{helper_name}::{helper_name}({name}* owner)
-    : ibmw::rpc::ServiceBase("json", "{ns}.{service_name}"), owner_(owner) {{
-{registration_body}
-}}
-
+{ctor_def}
+{ctor_body}
 {handler_impl}
-
-}}  // namespace {ns}
+}} // namespace {ns}
 """
     if previous_inc_cc and method_markers:
         preserved = extract_marker_regions(previous_inc_cc, method_markers)
@@ -430,12 +570,13 @@ def _gen_json_rpc_client_markerized_typesupport(
 
     helper_lines = [
         "template <typename SelfT>",
-        "inline void _ibmw_json_rpc_client_loop_body_impl(SelfT* self) {",
-        "  // Pause between two RPC calls of the demo loop.",
-        "  constexpr std::chrono::milliseconds CALL_INTERVAL{500};",
-        "  uint32_t round = 0;",
+        "inline void _ibmw_json_rpc_client_loop_body_impl(SelfT* self)",
+        "{",
+        "    // Pause between two RPC calls of the demo loop.",
+        "    constexpr std::chrono::milliseconds CALL_INTERVAL{500};",
+        "    uint32_t round = 0;",
         "",
-        "  while (self->running_) {",
+        "    while (self->running_) {",
     ]
     method_markers: list[str] = []
     for m in methods:
@@ -450,42 +591,72 @@ def _gen_json_rpc_client_markerized_typesupport(
             _JSON_RPC_CLIENT_MARKERS[2], method_name)
         method_markers.extend([request_marker, response_marker, status_marker])
         helper_lines.extend([
-            "      {",
-            f"        {req_type} req;",
-            f"        {rsp_type} rsp;",
-            f"        {_format_marker_anchor(request_marker, 'BEGIN')}",
-            "        // TODO: populate req fields",
-            f"        {_format_marker_anchor(request_marker, 'END')}",
+            "        {",
+            f"            {req_type} req;",
+            f"            {rsp_type} rsp;",
+            f"            {_format_marker_anchor(request_marker, 'BEGIN')}",
+            "            // TODO: populate req fields",
+            f"            {_format_marker_anchor(request_marker, 'END')}",
             "",
-            f"        auto status = ibmw::json::rpc::Call<{req_type}, {rsp_type}>(",
-            "            self->service_ref_, kServiceName,",
-            f"            \"{method_name}\", req, rsp);",
+            *_cxx_assign(
+                "            ", "auto status", f"ibmw::json::rpc::Call<{req_type}, {rsp_type}>(",
+                ["self->service_ref_", "kServiceName", f"\"{method_name}\"", "req", "rsp"], ");"),
             "",
-            "        if (status.OK()) {",
-            "          (void)rsp;",
-            f"          {_format_marker_anchor(response_marker, 'BEGIN')}",
-            f'          MW_LOG(self->GetLogger(), ibmw::common::util::kLogLevelInfo, "[Round {{}}] {method_name} => status={{}}", round, status.Code());',
-            "          // TODO: consume rsp fields",
-            f"          {_format_marker_anchor(response_marker, 'END')}",
+            "            if (status.OK()) {",
+            "                (void)rsp;",
+            f"                {_format_marker_anchor(response_marker, 'BEGIN')}",
+            *_cxx_wrap(
+                "                MW_LOG(",
+                ["self->GetLogger()", "ibmw::common::util::kLogLevelInfo",
+                 f"\"[Round {{}}] {method_name} => status={{}}\"", "round", "status.Code()"], ");", call=True),
+            "                // TODO: consume rsp fields",
+            f"                {_format_marker_anchor(response_marker, 'END')}",
+            "            }",
+            "",
+            f"            {_format_marker_anchor(status_marker, 'BEGIN')}",
+            "            if (!status.OK()) {",
+            *_cxx_wrap(
+                "                MW_LOG(",
+                ["self->GetLogger()", "ibmw::common::util::kLogLevelWarn",
+                 f"\"[Round {{}}] {method_name} FAILED => status={{}}\"", "round", "status.Code()"], ");",
+                call=True),
+            "            }",
+            f"            {_format_marker_anchor(status_marker, 'END')}",
+            "",
+            "            std::this_thread::sleep_for(CALL_INTERVAL);",
             "        }",
-            "",
-            f"        {_format_marker_anchor(status_marker, 'BEGIN')}",
-            "        if (!status.OK()) {",
-            f'          MW_LOG(self->GetLogger(), ibmw::common::util::kLogLevelWarn, "[Round {{}}] {method_name} FAILED => status={{}}", round, status.Code());',
-            "        }",
-            f"        {_format_marker_anchor(status_marker, 'END')}",
-            "",
-            "        std::this_thread::sleep_for(CALL_INTERVAL);",
-            "      }",
             "",
         ])
     helper_lines.extend([
-        "    ++round;",
-        "    std::this_thread::sleep_for(std::chrono::seconds(1));",
-        "  }",
+        "        ++round;",
+        "        std::this_thread::sleep_for(std::chrono::seconds(1));",
+        "    }",
         "}",
     ])
     helper_block = "\n".join(helper_lines)
+    loop_macros = "\n\n".join([
+        _cxx_macro([
+            "#define IBMW_TS_RPC_CLIENT_LOOP_DECL",
+            "    void RpcLoop();",
+            "",
+            "private:",
+            "    template <typename SelfT>",
+            "    friend void _ibmw_json_rpc_client_loop_body_impl(SelfT*);",
+            "    auto GetLogger()",
+            "    {",
+            "        return core_.GetLogger();",
+            "    }",
+            "    ibmw::rpc::ServiceRef service_ref_;",
+            "    std::atomic<bool> running_{false};",
+        ]),
+        _cxx_macro([
+            "#define IBMW_TS_RPC_CLIENT_LOOP_IMPL(name)",
+            "    void name::RpcLoop()",
+            "    {",
+            "        _ibmw_json_rpc_client_loop_body_impl(this);",
+            "    }",
+        ]),
+    ])
 
     inc_h = f"""{_COPYRIGHT}
 #pragma once
@@ -502,25 +673,12 @@ namespace {ns} {{
 
 static constexpr const char* kServiceName = "{ns}.{service_name}";
 
-}}  // namespace {ns}
+}} // namespace {ns}
 
 // Thread-form client loop uses std::this_thread::sleep_for in the
 // transport-owned helper emitted in the companion inc.cc.
 
-#define IBMW_TS_RPC_CLIENT_LOOP_DECL                                           \
-  void RpcLoop();                                                              \
-                                                                                 \
- private:                                                                      \
-  template <typename SelfT>                                                    \
-  friend void _ibmw_json_rpc_client_loop_body_impl(SelfT*);                    \
-  auto GetLogger() {{ return core_.GetLogger(); }}                             \
-  ibmw::rpc::ServiceRef service_ref_;                                          \
-  std::atomic<bool> running_{{false}};
-
-#define IBMW_TS_RPC_CLIENT_LOOP_IMPL(name)                                     \
-  void name::RpcLoop() {{                                                      \
-    _ibmw_json_rpc_client_loop_body_impl(this);                                \
-  }}
+{loop_macros}
 """
 
     template_inc_cc = f"""{_COPYRIGHT}
@@ -533,7 +691,7 @@ namespace {ns} {{
 
 {helper_block}
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
     if previous_inc_cc and method_markers:
         preserved = extract_marker_regions(previous_inc_cc, method_markers)
@@ -610,6 +768,7 @@ def _emit_publisher_typesupport(mod: dict[str, Any], ns: str) -> dict[str, str]:
     msg_type = mod["message_type"]
     topic = mod["topic"]
     types_include = _json_types_include(mod)
+    sender_macros = _sender_access_macros(msg_type, topic)
 
     inc_h = f"""{_COPYRIGHT}
 #pragma once
@@ -622,15 +781,7 @@ def _emit_publisher_typesupport(mod: dict[str, Any], ns: str) -> dict[str, str]:
 #include "{types_include}"
 #include "cpp/util/json_transport.h"
 
-#define IBMW_TS_SENDER_ACCESS_MEMBER \\
-  std::optional<ibmw::transport::SenderAccess<{msg_type}>>
-
-#define IBMW_TS_SENDER_ACCESS_INIT(access_expr, core_expr)        \\
-  do {{                                                            \\
-    auto _ibmw_pub = (core_expr).GetTransport().GetPublisher(     \\
-        "{topic}");                                                \\
-    (access_expr).emplace(_ibmw_pub);                             \\
-  }} while (0)
+{sender_macros}
 """
 
     inc_cc = f"""{_COPYRIGHT}
@@ -658,6 +809,7 @@ def _emit_subscriber_typesupport(mod: dict[str, Any], ns: str) -> dict[str, str]
     msg_type = mod["message_type"]
     topic = mod["topic"]
     types_include = _json_types_include(mod)
+    receiver_setup = _receiver_access_setup(msg_type, topic)
 
     inc_h = f"""{_COPYRIGHT}
 #pragma once
@@ -674,10 +826,7 @@ def _emit_subscriber_typesupport(mod: dict[str, Any], ns: str) -> dict[str, str]
 // Setup-time initializer: expands inside Setup(ibmw::Runtime core) to
 // bind the subscriber handle for the configured topic and construct a
 // stack-local ReceiverAccess<T>.
-#define IBMW_TS_RECEIVER_ACCESS_SETUP(core_expr, access_var)        \\
-  auto _ibmw_sub = (core_expr).GetTransport().GetSubscriber(        \\
-      "{topic}");                                                   \\
-  ibmw::transport::ReceiverAccess<{msg_type}> access_var(_ibmw_sub)
+{receiver_setup}
 """
 
     inc_cc = f"""{_COPYRIGHT}

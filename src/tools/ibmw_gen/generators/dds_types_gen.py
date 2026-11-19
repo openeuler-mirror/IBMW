@@ -97,10 +97,14 @@ def generate_dds_type_bridges(project: dict) -> list[tuple[str, str]]:
             hdr_lines.append("")
 
             for msg in messages:
-                hdr_lines.append(
-                    f'IBMW_DDS_TYPE_NAME({ns_cpp}::{msg["name"]},')
-                hdr_lines.append(
-                    f'                    "{project["project"]["_namespace_cpp"]}::{msg["name"]}")')
+                cpp_type = f'{ns_cpp}::{msg["name"]}'
+                type_name = f'"{project["project"]["_namespace_cpp"]}::{msg["name"]}"'
+                one = f"IBMW_DDS_TYPE_NAME({cpp_type}, {type_name})"
+                if len(one) <= 120:
+                    hdr_lines.append(one)
+                else:
+                    hdr_lines.append(f"IBMW_DDS_TYPE_NAME({cpp_type},")
+                    hdr_lines.append(f"                   {type_name})")
                 hdr_lines.append("")
 
             results.append((f"src/{snake}_dds_types.h", "\n".join(hdr_lines)))

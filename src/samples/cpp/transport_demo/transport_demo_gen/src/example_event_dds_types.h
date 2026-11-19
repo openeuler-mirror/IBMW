@@ -22,5 +22,4 @@
 #include "ExampleEvent.hpp"
 #include "ExampleEventCdrAux.ipp"
 
-IBMW_DDS_TYPE_NAME(ibmw::protocols::example::ExampleEventMsg,
-                    "pubsub_demo::ExampleEventMsg")
+IBMW_DDS_TYPE_NAME(ibmw::protocols::example::ExampleEventMsg, "pubsub_demo::ExampleEventMsg")

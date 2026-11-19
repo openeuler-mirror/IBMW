@@ -24,22 +24,23 @@
 namespace my_project {
 
 class Ros2SubscriberModule : public ibmw::Module {
- public:
-  Ros2SubscriberModule() = default;
-  ~Ros2SubscriberModule() override = default;
+public:
+    Ros2SubscriberModule() = default;
+    ~Ros2SubscriberModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "Ros2SubscriberModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "Ros2SubscriberModule"};
+    }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  auto GetLogger() { return core_.GetLogger(); }
+private:
+    auto GetLogger() { return core_.GetLogger(); }
 
-  ibmw::Runtime core_;
+    ibmw::Runtime core_;
 };
 
-}  // namespace my_project
+} // namespace my_project

@@ -20,13 +20,8 @@
 #include "point_publisher_module/point_publisher_module.h"
 #include "point_subscriber_module/point_subscriber_module.h"
 
-static std::tuple<std::string_view, std::function<ibmw::Module*()>>
-    ibmw_module_register_array[]{
-        {"PointPublisherModule", []() -> ibmw::Module* {
-           return new ros2_point_demo::PointPublisherModule();
-         }},
-        {"PointSubscriberModule", []() -> ibmw::Module* {
-           return new ros2_point_demo::PointSubscriberModule();
-         }}};
+static std::tuple<std::string_view, std::function<ibmw::Module*()>> ibmw_module_register_array[]{
+    {"PointPublisherModule", []() -> ibmw::Module* { return new ros2_point_demo::PointPublisherModule(); }},
+    {"PointSubscriberModule", []() -> ibmw::Module* { return new ros2_point_demo::PointSubscriberModule(); }}};
 
 IBMW_PKG_MAIN(ibmw_module_register_array)

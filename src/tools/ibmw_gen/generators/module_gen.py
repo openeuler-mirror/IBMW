@@ -23,8 +23,17 @@ import importlib
 
 # Shared snake_case and copyright helpers live in generators/_common.py
 # so transport plugins (transports/*.py) can use them too.
-from generators._common import _snake, _COPYRIGHT  # noqa: F401
+from generators._common import _snake, _COPYRIGHT, wrap_assign, wrap_call  # noqa: F401
 from generators.user_code import apply_user_code
+
+
+def _info_method(name: str) -> str:
+    """The Info() member of a module class, one line when it fits in 120 columns."""
+    body = f'return ibmw::ModuleDescriptor{{.module_name = "{name}"}};'
+    line = f"    ibmw::ModuleDescriptor Info() const override {{ {body} }}"
+    if len(line) <= 120:
+        return line
+    return f"    ibmw::ModuleDescriptor Info() const override\n    {{\n        {body}\n    }}"
 
 
 # ── Unified publisher skeleton ──────────────────────────────────────────────
@@ -62,34 +71,32 @@ def _gen_publisher_unified_header(mod: dict, ns: str) -> str:
 namespace {ns} {{
 
 class {name} : public ibmw::Module {{
- public:
-  {name}() = default;
-  ~{name}() override = default;
+public:
+    {name}() = default;
+    ~{name}() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {{
-    return ibmw::ModuleDescriptor{{.module_name = "{name}"}};
-  }}
+{_info_method(name)}
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  void PublishLoop();
-  auto GetLogger() {{ return core_.GetLogger(); }}
+private:
+    void PublishLoop();
+    auto GetLogger() {{ return core_.GetLogger(); }}
 
-  ibmw::Runtime core_;
-  // IBMW_TS_SENDER_ACCESS_MEMBER is defined by the generated inc.h to
-  // the transport-specific SenderAccess<T> specialization. User code
-  // only ever refers to `access_` through the plugin-provided publish
-  // statement.
-  IBMW_TS_SENDER_ACCESS_MEMBER access_;
-  uint32_t msg_count_ = 0;
-  std::atomic<bool> running_{{false}};
-  std::thread publish_thread_;
+    ibmw::Runtime core_;
+    // IBMW_TS_SENDER_ACCESS_MEMBER is defined by the generated inc.h to
+    // the transport-specific SenderAccess<T> specialization. User code
+    // only ever refers to `access_` through the plugin-provided publish
+    // statement.
+    IBMW_TS_SENDER_ACCESS_MEMBER access_;
+    uint32_t msg_count_ = 0;
+    std::atomic<bool> running_{{false}};
+    std::thread publish_thread_;
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -123,61 +130,64 @@ def _gen_publisher_unified_cc(mod: dict, ns: str, snake_dir: str,
 
 namespace {ns} {{
 
-bool {name}::Setup(ibmw::Runtime core) {{
-  core_ = core;
+bool {name}::Setup(ibmw::Runtime core)
+{{
+    core_ = core;
 
-  // Plugin-injected: acquire the publisher handle and bind the
-  // transport-specific SenderAccess<T>. The macro is defined in
-  // <name>_typesupport.inc.h so user code never needs to name a
-  // transport-coupled type.
-  IBMW_TS_SENDER_ACCESS_INIT(access_, core_);
+    // Plugin-injected: acquire the publisher handle and bind the
+    // transport-specific SenderAccess<T>. The macro is defined in
+    // <name>_typesupport.inc.h so user code never needs to name a
+    // transport-coupled type.
+    IBMW_TS_SENDER_ACCESS_INIT(access_, core_);
 
-  if (!({register_call})) {{
-    MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
-           "Register publish type failed!");
-    return false;
-  }}
+    if (!({register_call})) {{
+        MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "Register publish type failed!");
+        return false;
+    }}
 
-  MW_INFO("{name}::Setup succeeded.");
-  return true;
+    MW_INFO("{name}::Setup succeeded.");
+    return true;
 }}
 
-bool {name}::Run() {{
-  running_ = true;
-  publish_thread_ = std::thread([this]() {{ PublishLoop(); }});
-  MW_INFO("{name}::Run succeeded.");
-  return true;
+bool {name}::Run()
+{{
+    running_ = true;
+    publish_thread_ = std::thread([this]() {{ PublishLoop(); }});
+    MW_INFO("{name}::Run succeeded.");
+    return true;
 }}
 
-void {name}::Stop() {{
-  running_ = false;
-  if (publish_thread_.joinable()) {{
-    publish_thread_.join();
-  }}
-  MW_INFO("{name}::Stop succeeded.");
+void {name}::Stop()
+{{
+    running_ = false;
+    if (publish_thread_.joinable()) {{
+        publish_thread_.join();
+    }}
+    MW_INFO("{name}::Stop succeeded.");
 }}
 
-void {name}::PublishLoop() {{
-  while (running_) {{
-    {msg_type_cpp} msg;
-    // IBMW_PUBSUB_PUBLISHER_BODY_BEGIN
-    // IBMW: user code begin (publish_body)
-    // TODO: populate msg fields here
-    msg_count_++;
-    // IBMW: user code end (publish_body)
-    // IBMW_PUBSUB_PUBLISHER_BODY_END
+void {name}::PublishLoop()
+{{
+    while (running_) {{
+        {msg_type_cpp} msg;
+        // IBMW_PUBSUB_PUBLISHER_BODY_BEGIN
+        // IBMW: user code begin (publish_body)
+        // TODO: populate msg fields here
+        msg_count_++;
+        // IBMW: user code end (publish_body)
+        // IBMW_PUBSUB_PUBLISHER_BODY_END
 
-    // Plugin-injected publish statement (transport-neutral call
-    // surface from the user's perspective).
-    {publish_stmt}
+        // Plugin-injected publish statement (transport-neutral call
+        // surface from the user's perspective).
+        {publish_stmt}
 
-    MW_INFO("Published message #{{}}", msg_count_);
+        MW_INFO("Published message #{{}}", msg_count_);
 
-    std::this_thread::sleep_for(std::chrono::seconds(1));
-  }}
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+    }}
 }}
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -235,25 +245,23 @@ def _gen_subscriber_unified_header(mod: dict, ns: str) -> str:
 namespace {ns} {{
 
 class {name} : public ibmw::Module {{
- public:
-  {name}() = default;
-  ~{name}() override = default;
+public:
+    {name}() = default;
+    ~{name}() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {{
-    return ibmw::ModuleDescriptor{{.module_name = "{name}"}};
-  }}
+{_info_method(name)}
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  auto GetLogger() {{ return core_.GetLogger(); }}
+private:
+    auto GetLogger() {{ return core_.GetLogger(); }}
 
-  ibmw::Runtime core_;
+    ibmw::Runtime core_;
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -282,17 +290,17 @@ def _gen_subscriber_unified_cc(mod: dict, ns: str, snake_dir: str,
 
 namespace {ns} {{
 
-bool {name}::Setup(ibmw::Runtime core) {{
-  core_ = core;
+bool {name}::Setup(ibmw::Runtime core)
+{{
+    core_ = core;
 
-  // Plugin-injected: produce a stack-local `access` bound to the
-  // transport-specific ReceiverAccess<T> specialization. The macro is
-  // defined in <name>_typesupport.inc.h so user code never needs to
-  // name a transport-coupled type.
-  IBMW_TS_RECEIVER_ACCESS_SETUP(core_, access);
+    // Plugin-injected: produce a stack-local `access` bound to the
+    // transport-specific ReceiverAccess<T> specialization. The macro is
+    // defined in <name>_typesupport.inc.h so user code never needs to
+    // name a transport-coupled type.
+    IBMW_TS_RECEIVER_ACCESS_SETUP(core_, access);
 
-  bool ret = access.OnMessage(
-      [this](const std::shared_ptr<const IBMW_TS_RECEIVER_MSG_TYPE>& msg) {{
+    bool ret = access.OnMessage([this](const std::shared_ptr<const IBMW_TS_RECEIVER_MSG_TYPE>& msg) {{
         // IBMW_PUBSUB_SUBSCRIBER_BODY_BEGIN
         // IBMW: user code begin (on_message_body)
         MW_INFO("Received message.");
@@ -300,28 +308,29 @@ bool {name}::Setup(ibmw::Runtime core) {{
         (void)msg;
         // IBMW: user code end (on_message_body)
         // IBMW_PUBSUB_SUBSCRIBER_BODY_END
-      }});
+    }});
 
-  if (!ret) {{
-    MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
-           "Subscribe failed!");
-    return false;
-  }}
+    if (!ret) {{
+        MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "Subscribe failed!");
+        return false;
+    }}
 
-  MW_INFO("{name}::Setup succeeded.");
-  return true;
+    MW_INFO("{name}::Setup succeeded.");
+    return true;
 }}
 
-bool {name}::Run() {{
-  MW_INFO("{name}::Run succeeded.");
-  return true;
+bool {name}::Run()
+{{
+    MW_INFO("{name}::Run succeeded.");
+    return true;
 }}
 
-void {name}::Stop() {{
-  MW_INFO("{name}::Stop succeeded.");
+void {name}::Stop()
+{{
+    MW_INFO("{name}::Stop succeeded.");
 }}
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -378,38 +387,36 @@ def _gen_loaned_subscriber_unified_header(mod: dict, ns: str) -> str:
 namespace {ns} {{
 
 class {name} : public ibmw::Module {{
- public:
-  {name}() = default;
-  ~{name}() override = default;
+public:
+    {name}() = default;
+    ~{name}() override = default;
 
-  // Plugin-injected: iceoryx expands to static_assert trivially-
-  // copyable; dds expands to a no-op.
-  IBMW_TS_LOANED_SUB_STATIC_ASSERT;
+    // Plugin-injected: iceoryx expands to static_assert trivially-
+    // copyable; dds expands to a no-op.
+    IBMW_TS_LOANED_SUB_STATIC_ASSERT;
 
-  ibmw::ModuleDescriptor Info() const override {{
-    return ibmw::ModuleDescriptor{{.module_name = "{name}"}};
-  }}
+{_info_method(name)}
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- protected:
-  // Plugin-injected: virtual user-callback declaration. Signatures
-  // intentionally diverge — dds uses shared_ptr<const T>, iceoryx uses
-  // (const T&, std::size_t size). This keeps byte-semantic equivalence
-  // with the legacy generated code.
-  IBMW_TS_LOANED_SUB_ON_MESSAGE_DECL;
+protected:
+    // Plugin-injected: virtual user-callback declaration. Signatures
+    // intentionally diverge — dds uses shared_ptr<const T>, iceoryx uses
+    // (const T&, std::size_t size). This keeps byte-semantic equivalence
+    // with the legacy generated code.
+    IBMW_TS_LOANED_SUB_ON_MESSAGE_DECL;
 
-  auto GetLogger() {{ return core_.GetLogger(); }}
+    auto GetLogger() {{ return core_.GetLogger(); }}
 
- private:
-  ibmw::Runtime core_;
-  std::atomic<uint64_t> received_{{0}};
-  std::atomic<uint64_t> dropped_{{0}};
+private:
+    ibmw::Runtime core_;
+    std::atomic<uint64_t> received_{{0}};
+    std::atomic<uint64_t> dropped_{{0}};
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -423,6 +430,8 @@ def _gen_loaned_subscriber_unified_cc(mod: dict, ns: str, snake_dir: str,
     """
     name = mod["name"]
     snake = _snake(name)
+    stop_args = [f'"{name}::Stop succeeded (received={{}}, dropped={{}})."', "received_.load()", "dropped_.load()"]
+    stop_log = wrap_call("    ", "MW_INFO", stop_args, ";", align=True)
     return f"""{_COPYRIGHT}
 #include "{snake_dir}/{snake}.h"
 
@@ -433,35 +442,37 @@ def _gen_loaned_subscriber_unified_cc(mod: dict, ns: str, snake_dir: str,
 
 namespace {ns} {{
 
-bool {name}::Setup(ibmw::Runtime core) {{
-  core_ = core;
+bool {name}::Setup(ibmw::Runtime core)
+{{
+    core_ = core;
 
-  // Plugin-injected: expands to GetSubscriber + OnMessage<T> /
-  // LoanedSubscriber<T>::AttachBytes registration that forwards to
-  // the user OnMessage virtual after incrementing received_.
-  IBMW_TS_LOANED_SUB_ATTACH(core_);
+    // Plugin-injected: expands to GetSubscriber + OnMessage<T> /
+    // LoanedSubscriber<T>::AttachBytes registration that forwards to
+    // the user OnMessage virtual after incrementing received_.
+    IBMW_TS_LOANED_SUB_ATTACH(core_);
 
-  MW_INFO("{name}::Setup succeeded.");
-  return true;
+    MW_INFO("{name}::Setup succeeded.");
+    return true;
 }}
 
-bool {name}::Run() {{
-  // Nothing to do — deliveries already flow through the callback
-  // installed in Setup(). No driver pointer needed.
-  MW_INFO("{name}::Run started.");
-  return true;
+bool {name}::Run()
+{{
+    // Nothing to do — deliveries already flow through the callback
+    // installed in Setup(). No driver pointer needed.
+    MW_INFO("{name}::Run started.");
+    return true;
 }}
 
-void {name}::Stop() {{
-  MW_INFO("{name}::Stop succeeded (received={{}}, dropped={{}}).",
-          received_.load(), dropped_.load());
+void {name}::Stop()
+{{
+{stop_log}
 }}
 
 // The default OnMessage implementation body is injected by the plugin
 // via the transport-specific inc.cc included above (it carries the
 // `on_message_body` user-code marker).
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -530,39 +541,37 @@ def _gen_loaned_publisher_unified_header(mod: dict, ns: str) -> str:
 namespace {ns} {{
 
 class {name} : public ibmw::Module {{
- public:
-  {name}() = default;
-  ~{name}() override = default;
+public:
+    {name}() = default;
+    ~{name}() override = default;
 
-  // The public loaned API requires an in-place-safe message type.
-  IBMW_TS_LOANED_PUB_STATIC_ASSERT;
+    // The public loaned API requires an in-place-safe message type.
+    IBMW_TS_LOANED_PUB_STATIC_ASSERT;
 
-  ibmw::ModuleDescriptor Info() const override {{
-    return ibmw::ModuleDescriptor{{.module_name = "{name}"}};
-  }}
+{_info_method(name)}
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  void PublishLoop();
-  void PrintStatistics();
-  auto GetLogger() {{ return core_.GetLogger(); }}
+private:
+    void PublishLoop();
+    void PrintStatistics();
+    auto GetLogger() {{ return core_.GetLogger(); }}
 
-  ibmw::Runtime core_;
+    ibmw::Runtime core_;
 
-  // Plugin-injected stable publisher access for the selected message type.
-  IBMW_TS_LOANED_PUB_MEMBER;
+    // Plugin-injected stable publisher access for the selected message type.
+    IBMW_TS_LOANED_PUB_MEMBER;
 
-  std::thread publish_thread_;
-  std::atomic<bool> running_{{false}};
-  uint64_t publish_count_{{0}};
-  uint64_t zero_copy_count_{{0}};
-  uint64_t fallback_count_{{0}};
+    std::thread publish_thread_;
+    std::atomic<bool> running_{{false}};
+    uint64_t publish_count_{{0}};
+    uint64_t zero_copy_count_{{0}};
+    uint64_t fallback_count_{{0}};
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -576,6 +585,8 @@ def _gen_loaned_publisher_unified_cc(mod: dict, ns: str, snake_dir: str,
     """
     name = mod["name"]
     snake = _snake(name)
+    stop_log = wrap_call("    ", "MW_INFO", [f'"{name}::Stop succeeded (total published: {{}})."', "publish_count_"],
+                         ";", align=True)
     return f"""{_COPYRIGHT}
 #include "{snake_dir}/{snake}.h"
 
@@ -589,50 +600,55 @@ def _gen_loaned_publisher_unified_cc(mod: dict, ns: str, snake_dir: str,
 
 namespace {ns} {{
 
-bool {name}::Setup(ibmw::Runtime core) {{
-  core_ = core;
+bool {name}::Setup(ibmw::Runtime core)
+{{
+    core_ = core;
 
-  // Plugin-injected: GetPublisher + RegisterSendType<T> (+ compile-time
-  // plain-type log on dds, sizeof log on iceoryx). Returns false on
-  // registration failure.
-  IBMW_TS_LOANED_PUB_SETUP(core_);
+    // Plugin-injected: GetPublisher + RegisterSendType<T> (+ compile-time
+    // plain-type log on dds, sizeof log on iceoryx). Returns false on
+    // registration failure.
+    IBMW_TS_LOANED_PUB_SETUP(core_);
 
-  MW_INFO("{name}::Setup succeeded.");
-  return true;
+    MW_INFO("{name}::Setup succeeded.");
+    return true;
 }}
 
-bool {name}::Run() {{
-  // Plugin-injected validation of the stable publisher access.
-  IBMW_TS_LOANED_PUB_RUN_INIT(core_);
+bool {name}::Run()
+{{
+    // Plugin-injected validation of the stable publisher access.
+    IBMW_TS_LOANED_PUB_RUN_INIT(core_);
 
-  running_ = true;
-  publish_thread_ = std::thread([this]() {{ PublishLoop(); }});
-  MW_INFO("{name}::Run succeeded.");
-  return true;
+    running_ = true;
+    publish_thread_ = std::thread([this]() {{ PublishLoop(); }});
+    MW_INFO("{name}::Run succeeded.");
+    return true;
 }}
 
-void {name}::Stop() {{
-  running_ = false;
-  if (publish_thread_.joinable()) {{
-    publish_thread_.join();
-  }}
-  PrintStatistics();
-  MW_INFO("{name}::Stop succeeded (total published: {{}}).", publish_count_);
+void {name}::Stop()
+{{
+    running_ = false;
+    if (publish_thread_.joinable()) {{
+        publish_thread_.join();
+    }}
+    PrintStatistics();
+{stop_log}
 }}
 
-void {name}::PublishLoop() {{
-  // Plugin-injected strict loan / populate / publish loop.
-  while (running_) {{
-    IBMW_TS_LOANED_PUB_HOT_LOOP_BODY(loop_iter);
-  }}
+void {name}::PublishLoop()
+{{
+    // Plugin-injected strict loan / populate / publish loop.
+    while (running_) {{
+        IBMW_TS_LOANED_PUB_HOT_LOOP_BODY(loop_iter);
+    }}
 }}
 
-void {name}::PrintStatistics() {{
-  // Plugin-injected transport-neutral counters.
-  IBMW_TS_LOANED_PUB_PRINT_STATS;
+void {name}::PrintStatistics()
+{{
+    // Plugin-injected transport-neutral counters.
+    IBMW_TS_LOANED_PUB_PRINT_STATS;
 }}
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -699,28 +715,26 @@ class Context;
 namespace {ns} {{
 
 class {name} : public ibmw::Module {{
- public:
-  {name}() = default;
-  ~{name}() override = default;
+public:
+    {name}() = default;
+    ~{name}() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {{
-    return ibmw::ModuleDescriptor{{.module_name = "{name}"}};
-  }}
+{_info_method(name)}
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
-  IBMW_TS_RPC_SERVER_HANDLER_DECL
+    IBMW_TS_RPC_SERVER_HANDLER_DECL
 
- private:
-  auto GetLogger() {{ return core_.GetLogger(); }}
+private:
+    auto GetLogger() {{ return core_.GetLogger(); }}
 
-  ibmw::Runtime core_;
-  std::shared_ptr<ibmw::context::Context> ctx_ptr_;
+    ibmw::Runtime core_;
+    std::shared_ptr<ibmw::context::Context> ctx_ptr_;
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -733,28 +747,28 @@ def _gen_rpc_server_unified_cc(mod: dict[str, object], ns: str,
     snake = _snake(name)
     transport = str(mod.get("transport"))
     if transport == "dds":
-        run_body = f"""  try {{
-    if (ctx_ptr_) {{
-      ctx_ptr_->LetMe();
+        run_body = f"""    try {{
+        if (ctx_ptr_) {{
+            ctx_ptr_->LetMe();
+        }}
+        MW_INFO(\"{name}::Run succeeded.\");
+    }} catch (const std::exception& e) {{
+        MW_ERROR(\"{name}::Run failed: {{}}\", e.what());
+        return false;
     }}
-    MW_INFO(\"{name}::Run succeeded.\");
-  }} catch (const std::exception& e) {{
-    MW_ERROR(\"{name}::Run failed: {{}}\", e.what());
-    return false;
-  }}
-  return true;"""
-        stop_body = f"""  try {{
-    if (ctx_ptr_) {{
-      ctx_ptr_->StopRunning();
-    }}
-    MW_INFO(\"{name}::Stop succeeded.\");
-  }} catch (const std::exception& e) {{
-    MW_ERROR(\"{name}::Stop failed: {{}}\", e.what());
-  }}"""
+    return true;"""
+        stop_body = f"""    try {{
+        if (ctx_ptr_) {{
+            ctx_ptr_->StopRunning();
+        }}
+        MW_INFO(\"{name}::Stop succeeded.\");
+    }} catch (const std::exception& e) {{
+        MW_ERROR(\"{name}::Stop failed: {{}}\", e.what());
+    }}"""
     else:
-        run_body = f"""  MW_INFO(\"{name}::Run succeeded.\");
-  return true;"""
-        stop_body = f"""  MW_INFO(\"{name}::Stop succeeded.\");"""
+        run_body = f"""    MW_INFO(\"{name}::Run succeeded.\");
+    return true;"""
+        stop_body = f"""    MW_INFO(\"{name}::Stop succeeded.\");"""
     return f"""{_COPYRIGHT}
 #include "{snake_dir}/{snake}.h"
 
@@ -762,23 +776,26 @@ def _gen_rpc_server_unified_cc(mod: dict[str, object], ns: str,
 
 namespace {ns} {{
 
-bool {name}::Setup(ibmw::Runtime core) {{
-  core_ = core;
-  IBMW_TS_RPC_SERVER_SETUP(core);
-  return true;
+bool {name}::Setup(ibmw::Runtime core)
+{{
+    core_ = core;
+    IBMW_TS_RPC_SERVER_SETUP(core);
+    return true;
 }}
 
-bool {name}::Run() {{
+bool {name}::Run()
+{{
 {run_body}
 }}
 
-void {name}::Stop() {{
+void {name}::Stop()
+{{
 {stop_body}
 }}
 
 IBMW_TS_RPC_SERVER_HANDLER_IMPL({name})
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -786,19 +803,19 @@ def _gen_rpc_client_setup_body(mod: dict[str, object]) -> str:
     transport = str(mod.get("transport"))
     name = str(mod["name"])
     if transport == "dds":
-        return f"""  ctx_ptr_ = std::make_shared<ibmw::context::Context>(core);
-  ctx_ptr_->LetMe();
+        return f"""    ctx_ptr_ = std::make_shared<ibmw::context::Context>(core);
+    ctx_ptr_->LetMe();
 
-  try {{
-    time_executor_ = ctx_ptr_->CreateExecutor(\"time_schedule_executor\");
-    client_.Init(ctx_ptr_);
-    MW_INFO(\"{name}::Setup succeeded.\");
-  }} catch (const std::exception& e) {{
-    MW_ERROR(\"{name}::Setup failed: {{}}\", e.what());
-    return false;
-  }}
+    try {{
+        time_executor_ = ctx_ptr_->CreateExecutor(\"time_schedule_executor\");
+        client_.Init(ctx_ptr_);
+        MW_INFO(\"{name}::Setup succeeded.\");
+    }} catch (const std::exception& e) {{
+        MW_ERROR(\"{name}::Setup failed: {{}}\", e.what());
+        return false;
+    }}
 
-  return true;"""
+    return true;"""
     if transport == "ros2":
         pkg = str(mod["ros2_package"])
         svc = str(mod["ros2_service"])
@@ -808,33 +825,37 @@ def _gen_rpc_client_setup_body(mod: dict[str, object]) -> str:
         else:
             register_client = f"{pkg}::srv::Register{svc}ClientFunc"
             access_type = f"{pkg}::srv::{svc}SyncAccess"
-        return f"""  core_ = core;
+        rpc_frq_if = f'            if (cfg_node["{name}"] && cfg_node["{name}"]["rpc_frq"]) {{'
+        if len(rpc_frq_if) > 120:
+            rpc_frq_if = (f'            if (cfg_node["{name}"] &&\n'
+                          f'                cfg_node["{name}"]["rpc_frq"]) {{')
+        return f"""    core_ = core;
 
-  try {{
-    std::string file_path = std::string(core_.GetConfigurator().GetConfigFilePath());
-    if (!file_path.empty()) {{
-      YAML::Node cfg_node = YAML::LoadFile(file_path);
-      if (cfg_node[\"{name}\"] && cfg_node[\"{name}\"][\"rpc_frq\"]) {{
-        rpc_frq_ = cfg_node[\"{name}\"][\"rpc_frq\"].as<double>();
-      }}
+    try {{
+        std::string file_path = std::string(core_.GetConfigurator().GetConfigFilePath());
+        if (!file_path.empty()) {{
+            YAML::Node cfg_node = YAML::LoadFile(file_path);
+{rpc_frq_if}
+                rpc_frq_ = cfg_node[\"{name}\"][\"rpc_frq\"].as<double>();
+            }}
+        }}
+
+        auto rpc_handle = core_.GetService();
+        MW_CHECK_LOG_THROW(core_.GetLogger(), rpc_handle, ibmw::common::util::kLogLevelError,
+                           \"Get service handle failed.\");
+
+        bool ret = {register_client}(rpc_handle);
+        MW_REQUIRE(ret, \"Register ROS2 RPC client failed.\");
+
+        access_ = std::make_shared<{access_type}>(rpc_handle);
+
+        MW_INFO(\"{name}::Setup succeeded.\");
+    }} catch (const std::exception& e) {{
+        MW_ERROR(\"Setup failed: {{}}\", e.what());
+        return false;
     }}
 
-    auto rpc_handle = core_.GetService();
-    MW_CHECK_LOG_THROW(core_.GetLogger(), rpc_handle,
-        ibmw::common::util::kLogLevelError, \"Get service handle failed.\");
-
-    bool ret = {register_client}(rpc_handle);
-    MW_REQUIRE(ret, \"Register ROS2 RPC client failed.\");
-
-    access_ = std::make_shared<{access_type}>(rpc_handle);
-
-    MW_INFO(\"{name}::Setup succeeded.\");
-  }} catch (const std::exception& e) {{
-    MW_ERROR(\"Setup failed: {{}}\", e.what());
-    return false;
-  }}
-
-  return true;"""
+    return true;"""
     if transport == "json":
         service_name = str(mod["service_name"])
         methods = mod.get("methods", [])
@@ -848,21 +869,28 @@ def _gen_rpc_client_setup_body(mod: dict[str, object]) -> str:
             req_type = str(method["request"])
             rsp_type = str(method["response"])
             method_var = _snake(method_name)
+            lhs = f"bool ret_{method_var}"
+            call = (f"ibmw::json::rpc::RegisterClientFunc<{req_type}, {rsp_type}>"
+                    f'(service_ref_, kServiceName, "{method_name}")')
+            register_stmt = wrap_assign("    ", lhs, call)
+            if register_stmt.count("\n") and len(f"        {call};") > 120:
+                register_stmt = f"    {lhs} =\n" + wrap_call(
+                    "        ", f"ibmw::json::rpc::RegisterClientFunc<{req_type}, {rsp_type}>",
+                    ["service_ref_", "kServiceName", f'"{method_name}"'], ";")
             registrations.append(
-                f"""  bool ret_{method_var} = ibmw::json::rpc::RegisterClientFunc<{req_type}, {rsp_type}>(
-      service_ref_, kServiceName, \"{method_name}\");
-  if (!ret_{method_var}) {{
-    MW_ERROR(\"Failed to register client func for {{}}/{method_name}\", kServiceName);
-    return false;
-  }}"""
+                f"""{register_stmt}
+    if (!ret_{method_var}) {{
+        MW_ERROR(\"Failed to register client func for {{}}/{method_name}\", kServiceName);
+        return false;
+    }}"""
             )
         registration_block = "\n\n".join(registrations)
         if registration_block:
             registration_block = f"\n{registration_block}\n"
-        return f"""  core_ = core;
-  service_ref_ = core_.GetService();{registration_block}
-  MW_INFO(\"{name}::Setup succeeded.\");
-  return true;"""
+        return f"""    core_ = core;
+    service_ref_ = core_.GetService();{registration_block}
+    MW_INFO(\"{name}::Setup succeeded.\");
+    return true;"""
     raise ValueError(f"unsupported unified rpc_client transport: {transport}")
 
 
@@ -870,25 +898,25 @@ def _gen_rpc_client_run_body(mod: dict[str, object]) -> str:
     transport = str(mod.get("transport"))
     name = str(mod["name"])
     if transport == "dds":
-        return f"""  try {{
-    auto executor = ibmw::co::IbmwExecutor(time_executor_);
-    scope_.spawn(ibmw::co::On(executor, RpcLoop()));
-    MW_INFO(\"{name}::Run succeeded.\");
-  }} catch (const std::exception& e) {{
-    MW_ERROR(\"{name}::Run failed: {{}}\", e.what());
-    return false;
-  }}
-  return true;"""
+        return f"""    try {{
+        auto executor = ibmw::co::IbmwExecutor(time_executor_);
+        scope_.spawn(ibmw::co::On(executor, RpcLoop()));
+        MW_INFO(\"{name}::Run succeeded.\");
+    }} catch (const std::exception& e) {{
+        MW_ERROR(\"{name}::Run failed: {{}}\", e.what());
+        return false;
+    }}
+    return true;"""
     if transport == "ros2":
-        return f"""  loop_thread_ = std::thread([this]() {{ RpcLoop(); }});
+        return f"""    loop_thread_ = std::thread([this]() {{ RpcLoop(); }});
 
-  MW_INFO(\"{name}::Run succeeded.\");
-  return true;"""
+    MW_INFO(\"{name}::Run succeeded.\");
+    return true;"""
     if transport == "json":
-        return f"""  running_ = true;
-  std::thread([this]() {{ RpcLoop(); }}).detach();
-  MW_INFO(\"{name}::Run — client loop started.\");
-  return true;"""
+        return f"""    running_ = true;
+    std::thread([this]() {{ RpcLoop(); }}).detach();
+    MW_INFO(\"{name}::Run — client loop started.\");
+    return true;"""
     raise ValueError(f"unsupported unified rpc_client transport: {transport}")
 
 
@@ -896,25 +924,25 @@ def _gen_rpc_client_stop_body(mod: dict[str, object]) -> str:
     transport = str(mod.get("transport"))
     name = str(mod["name"])
     if transport == "dds":
-        return f"""  try {{
-    ctx_ptr_->StopRunning();
-    ibmw::co::SyncWait(scope_.complete());
-    MW_INFO(\"{name}::Stop succeeded.\");
-  }} catch (const std::exception& e) {{
-    MW_ERROR(\"{name}::Stop failed: {{}}\", e.what());
-  }}"""
+        return f"""    try {{
+        ctx_ptr_->StopRunning();
+        ibmw::co::SyncWait(scope_.complete());
+        MW_INFO(\"{name}::Stop succeeded.\");
+    }} catch (const std::exception& e) {{
+        MW_ERROR(\"{name}::Stop failed: {{}}\", e.what());
+    }}"""
     if transport == "ros2":
-        return f"""  run_flag_ = false;
-  if (loop_thread_.joinable()) {{
-    loop_thread_.join();
-  }}
-  MW_INFO(\"{name}::Stop succeeded.\");"""
+        return f"""    run_flag_ = false;
+    if (loop_thread_.joinable()) {{
+        loop_thread_.join();
+    }}
+    MW_INFO(\"{name}::Stop succeeded.\");"""
     if transport == "json":
-        return f"""  running_ = false;
-  // Grace period that lets the detached RPC loop observe running_ == false.
-  constexpr std::chrono::milliseconds STOP_GRACE_PERIOD{{100}};
-  std::this_thread::sleep_for(STOP_GRACE_PERIOD);
-  MW_INFO(\"{name}::Stop.\");"""
+        return f"""    running_ = false;
+    // Grace period that lets the detached RPC loop observe running_ == false.
+    constexpr std::chrono::milliseconds STOP_GRACE_PERIOD{{100}};
+    std::this_thread::sleep_for(STOP_GRACE_PERIOD);
+    MW_INFO(\"{name}::Stop.\");"""
     raise ValueError(f"unsupported unified rpc_client transport: {transport}")
 
 
@@ -933,23 +961,21 @@ def _gen_rpc_client_unified_header(mod: dict[str, object], ns: str,
 namespace {ns} {{
 
 class {name} : public ibmw::Module {{
- public:
-  {name}() = default;
-  ~{name}() override = default;
+public:
+    {name}() = default;
+    ~{name}() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {{
-    return ibmw::ModuleDescriptor{{.module_name = "{name}"}};
-  }}
+{_info_method(name)}
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
-  IBMW_TS_RPC_CLIENT_LOOP_DECL
-  ibmw::Runtime core_;
+    IBMW_TS_RPC_CLIENT_LOOP_DECL
+    ibmw::Runtime core_;
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -974,21 +1000,24 @@ def _gen_rpc_client_unified_cc(mod: dict[str, object], ns: str,
 
 namespace {ns} {{
 
-bool {name}::Setup(ibmw::Runtime core) {{
+bool {name}::Setup(ibmw::Runtime core)
+{{
 {_gen_rpc_client_setup_body(mod)}
 }}
 
-bool {name}::Run() {{
+bool {name}::Run()
+{{
 {_gen_rpc_client_run_body(mod)}
 }}
 
-void {name}::Stop() {{
+void {name}::Stop()
+{{
 {_gen_rpc_client_stop_body(mod)}
 }}
 
 IBMW_TS_RPC_CLIENT_LOOP_IMPL({name})
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -1042,26 +1071,24 @@ def _gen_bare_header(mod: dict, ns: str) -> str:
 namespace {ns} {{
 
 class {name} : public ibmw::Module {{
- public:
-  {name}() = default;
-  ~{name}() override = default;
+public:
+    {name}() = default;
+    ~{name}() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {{
-    return ibmw::ModuleDescriptor{{.module_name = "{name}"}};
-  }}
+{_info_method(name)}
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  // Required by MW_INFO/MW_WARN/... macros (they expand to GetLogger())
-  auto GetLogger() {{ return core_.GetLogger(); }}
+private:
+    // Required by MW_INFO/MW_WARN/... macros (they expand to GetLogger())
+    auto GetLogger() {{ return core_.GetLogger(); }}
 
-  ibmw::Runtime core_;
+    ibmw::Runtime core_;
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -1072,28 +1099,31 @@ def _gen_bare_cc(mod: dict, ns: str, snake_dir: str) -> str:
 
 namespace {ns} {{
 
-bool {name}::Setup(ibmw::Runtime core) {{
-  core_ = core;
-  // IBMW_PUBSUB_BARE_BODY_BEGIN
-  MW_INFO("{name}::Setup succeeded.");
-  return true;
-  // IBMW_PUBSUB_BARE_BODY_END
+bool {name}::Setup(ibmw::Runtime core)
+{{
+    core_ = core;
+    // IBMW_PUBSUB_BARE_BODY_BEGIN
+    MW_INFO("{name}::Setup succeeded.");
+    return true;
+    // IBMW_PUBSUB_BARE_BODY_END
 }}
 
-bool {name}::Run() {{
-  // IBMW_PUBSUB_BARE_BODY_BEGIN
-  MW_INFO("{name}::Run succeeded.");
-  return true;
-  // IBMW_PUBSUB_BARE_BODY_END
+bool {name}::Run()
+{{
+    // IBMW_PUBSUB_BARE_BODY_BEGIN
+    MW_INFO("{name}::Run succeeded.");
+    return true;
+    // IBMW_PUBSUB_BARE_BODY_END
 }}
 
-void {name}::Stop() {{
-  // IBMW_PUBSUB_BARE_BODY_BEGIN
-  MW_INFO("{name}::Stop succeeded.");
-  // IBMW_PUBSUB_BARE_BODY_END
+void {name}::Stop()
+{{
+    // IBMW_PUBSUB_BARE_BODY_BEGIN
+    MW_INFO("{name}::Stop succeeded.");
+    // IBMW_PUBSUB_BARE_BODY_END
 }}
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
@@ -1113,34 +1143,35 @@ def _gen_logger_header(mod: dict, ns: str) -> str:
 namespace {ns} {{
 
 class {name} : public ibmw::Module {{
- public:
-  {name}() = default;
-  ~{name}() override = default;
+public:
+    {name}() = default;
+    ~{name}() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {{
-    return ibmw::ModuleDescriptor{{.module_name = "{name}"}};
-  }}
+{_info_method(name)}
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  auto GetLogger() {{ return core_.GetLogger(); }}
+private:
+    auto GetLogger() {{ return core_.GetLogger(); }}
 
-  ibmw::Runtime core_;
-  ibmw::executor::ExecutorHandle executor_;
-  std::atomic_bool run_flag_{{false}};
-  std::promise<void> stop_promise_;
+    ibmw::Runtime core_;
+    ibmw::executor::ExecutorHandle executor_;
+    std::atomic_bool run_flag_{{false}};
+    std::promise<void> stop_promise_;
 }};
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 
 def _gen_logger_cc(mod: dict, ns: str, snake_dir: str) -> str:
     name = mod["name"]
     executor = mod.get("executor_name", "work_executor")
+    check_executor = wrap_call("    ", "MW_CHECK_LOG_THROW", ["core_.GetLogger()", "executor_",
+                               "ibmw::common::util::kLogLevelError", f'"Get executor \'{executor}\' failed."'],
+                               ";", align=True)
     return f"""{_COPYRIGHT}
 #include "{snake_dir}/{_snake(name)}.h"
 
@@ -1149,55 +1180,55 @@ def _gen_logger_cc(mod: dict, ns: str, snake_dir: str) -> str:
 
 namespace {ns} {{
 
-bool {name}::Setup(ibmw::Runtime core) {{
-  core_ = core;
+bool {name}::Setup(ibmw::Runtime core)
+{{
+    core_ = core;
 
-  executor_ = core_.GetExecutor().GetExecutor("{executor}");
-  MW_CHECK_LOG_THROW(
-      core_.GetLogger(), executor_,
-      ibmw::common::util::kLogLevelError,
-      "Get executor '{executor}' failed.");
+    executor_ = core_.GetExecutor().GetExecutor("{executor}");
+{check_executor}
 
-  MW_INFO("{name}::Setup succeeded.");
-  return true;
+    MW_INFO("{name}::Setup succeeded.");
+    return true;
 }}
 
-bool {name}::Run() {{
-  run_flag_ = true;
+bool {name}::Run()
+{{
+    run_flag_ = true;
 
-  executor_.Dispatch([this]() {{
-    auto GetLogger = [this]() {{ return core_.GetLogger(); }};
+    executor_.Dispatch([this]() {{
+        auto GetLogger = [this]() {{ return core_.GetLogger(); }};
 
-    uint64_t n = 0;
-    while (run_flag_) {{
-      std::string s = "log_msg_" + std::to_string(n);
+        uint64_t n = 0;
+        while (run_flag_) {{
+            std::string s = "log_msg_" + std::to_string(n);
 
-      MW_TRACE("Test trace log, s = {{}}, n = {{}}.", s, n);
-      MW_DEBUG("Test debug log, s = {{}}, n = {{}}.", s, n);
-      MW_INFO("Test info log, s = {{}}, n = {{}}.", s, n);
-      MW_WARN("Test warn log, s = {{}}, n = {{}}.", s, n);
-      MW_ERROR("Test error log, s = {{}}, n = {{}}.", s, n);
-      MW_FATAL("Test fatal log, s = {{}}, n = {{}}.", s, n);
+            MW_TRACE("Test trace log, s = {{}}, n = {{}}.", s, n);
+            MW_DEBUG("Test debug log, s = {{}}, n = {{}}.", s, n);
+            MW_INFO("Test info log, s = {{}}, n = {{}}.", s, n);
+            MW_WARN("Test warn log, s = {{}}, n = {{}}.", s, n);
+            MW_ERROR("Test error log, s = {{}}, n = {{}}.", s, n);
+            MW_FATAL("Test fatal log, s = {{}}, n = {{}}.", s, n);
 
-      ++n;
-      std::this_thread::sleep_for(std::chrono::seconds(1));
-    }}
+            ++n;
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+        }}
 
-    stop_promise_.set_value();
-  }});
+        stop_promise_.set_value();
+    }});
 
-  MW_INFO("{name}::Run succeeded.");
-  return true;
+    MW_INFO("{name}::Run succeeded.");
+    return true;
 }}
 
-void {name}::Stop() {{
-  run_flag_ = false;
-  auto f = stop_promise_.get_future();
-  f.wait();
-  MW_INFO("{name}::Stop succeeded.");
+void {name}::Stop()
+{{
+    run_flag_ = false;
+    auto f = stop_promise_.get_future();
+    f.wait();
+    MW_INFO("{name}::Stop succeeded.");
 }}
 
-}}  // namespace {ns}
+}} // namespace {ns}
 """
 
 

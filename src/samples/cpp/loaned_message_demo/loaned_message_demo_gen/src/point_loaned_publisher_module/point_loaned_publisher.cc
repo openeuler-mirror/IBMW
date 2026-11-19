@@ -25,47 +25,52 @@
 
 namespace ibmw::examples::loaned_message_demo_gen {
 
-bool PointLoanedPublisher::Setup(ibmw::Runtime core) {
-  core_ = core;
+bool PointLoanedPublisher::Setup(ibmw::Runtime core)
+{
+    core_ = core;
 
-  // Plugin-injected: GetPublisher + RegisterSendType<T> (+ compile-time
-  // plain-type log on dds, sizeof log on iceoryx). Returns false on
-  // registration failure.
-  IBMW_TS_LOANED_PUB_SETUP(core_);
+    // Plugin-injected: GetPublisher + RegisterSendType<T> (+ compile-time
+    // plain-type log on dds, sizeof log on iceoryx). Returns false on
+    // registration failure.
+    IBMW_TS_LOANED_PUB_SETUP(core_);
 
-  MW_INFO("PointLoanedPublisher::Setup succeeded.");
-  return true;
+    MW_INFO("PointLoanedPublisher::Setup succeeded.");
+    return true;
 }
 
-bool PointLoanedPublisher::Run() {
-  // Plugin-injected validation of the stable publisher access.
-  IBMW_TS_LOANED_PUB_RUN_INIT(core_);
+bool PointLoanedPublisher::Run()
+{
+    // Plugin-injected validation of the stable publisher access.
+    IBMW_TS_LOANED_PUB_RUN_INIT(core_);
 
-  running_ = true;
-  publish_thread_ = std::thread([this]() { PublishLoop(); });
-  MW_INFO("PointLoanedPublisher::Run succeeded.");
-  return true;
+    running_ = true;
+    publish_thread_ = std::thread([this]() { PublishLoop(); });
+    MW_INFO("PointLoanedPublisher::Run succeeded.");
+    return true;
 }
 
-void PointLoanedPublisher::Stop() {
-  running_ = false;
-  if (publish_thread_.joinable()) {
-    publish_thread_.join();
-  }
-  PrintStatistics();
-  MW_INFO("PointLoanedPublisher::Stop succeeded (total published: {}).", publish_count_);
+void PointLoanedPublisher::Stop()
+{
+    running_ = false;
+    if (publish_thread_.joinable()) {
+        publish_thread_.join();
+    }
+    PrintStatistics();
+    MW_INFO("PointLoanedPublisher::Stop succeeded (total published: {}).", publish_count_);
 }
 
-void PointLoanedPublisher::PublishLoop() {
-  // Plugin-injected strict loan / populate / publish loop.
-  while (running_) {
-    IBMW_TS_LOANED_PUB_HOT_LOOP_BODY(loop_iter);
-  }
+void PointLoanedPublisher::PublishLoop()
+{
+    // Plugin-injected strict loan / populate / publish loop.
+    while (running_) {
+        IBMW_TS_LOANED_PUB_HOT_LOOP_BODY(loop_iter);
+    }
 }
 
-void PointLoanedPublisher::PrintStatistics() {
-  // Plugin-injected transport-neutral counters.
-  IBMW_TS_LOANED_PUB_PRINT_STATS;
+void PointLoanedPublisher::PrintStatistics()
+{
+    // Plugin-injected transport-neutral counters.
+    IBMW_TS_LOANED_PUB_PRINT_STATS;
 }
 
-}  // namespace ibmw::examples::loaned_message_demo_gen
+} // namespace ibmw::examples::loaned_message_demo_gen

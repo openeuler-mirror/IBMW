@@ -16,13 +16,56 @@
 {# This is the template file, do not Edit it! -#}
 ---
 Language: Cpp
+# clang-format 18. OpenHarmony C++ style as required by the daily code check:
+# 4-space indent, 120 columns, function left brace on its own line, braces on
+# every if/for/while body, case labels indented one level.
 BasedOnStyle: Google
-ColumnLimit: 0
-
-SortIncludes: true
-IncludeBlocks: Preserve
-
-IndentPPDirectives: BeforeHash
-BreakStringLiterals: false
+IndentWidth: 4
+ContinuationIndentWidth: 4
+ConstructorInitializerIndentWidth: 4
+AccessModifierOffset: -4
+ColumnLimit: 120
+IndentCaseLabels: true
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterCaseLabel: false
+  AfterClass: false
+  AfterControlStatement: Never
+  AfterEnum: false
+  AfterFunction: true
+  AfterNamespace: false
+  AfterStruct: false
+  AfterUnion: false
+  AfterExternBlock: false
+  BeforeCatch: false
+  BeforeElse: false
+  BeforeLambdaBody: false
+  BeforeWhile: false
+  IndentBraces: false
+  SplitEmptyFunction: false
+  SplitEmptyRecord: false
+  SplitEmptyNamespace: false
+# One-line member functions defined inside a class stay on one line.
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: false
+InsertBraces: true
+# Return type and qualifiers stay on the line of the function name.
+AlwaysBreakAfterReturnType: None
+PenaltyReturnTypeOnItsOwnLine: 1000
+# Operators stay at the end of the line when an expression is wrapped.
+BreakBeforeBinaryOperators: None
+KeepEmptyLinesAtTheStartOfBlocks: false
+MaxEmptyLinesToKeep: 1
+PointerAlignment: Left
+DerivePointerAlignment: false
+SpacesBeforeTrailingComments: 1
+# Include order is grouped by hand (own header, std, third party, project).
+SortIncludes: Never
+# The copyright line of the license header is wider than the limit; keep it on one line
+# (not anchored, so it also matches inside the " * " prefix of the block comment).
+CommentPragmas: 'Copyright \(c\)'
 ...
 {# blank line #}

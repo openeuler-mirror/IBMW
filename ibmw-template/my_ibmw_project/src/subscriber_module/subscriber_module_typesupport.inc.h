@@ -31,7 +31,6 @@
 // bind the subscriber handle for the configured topic and construct a
 // stack-local ReceiverAccess<T>. Kept as a macro so the user-facing
 // <module>.cc stays transport-agnostic.
-#define IBMW_TS_RECEIVER_ACCESS_SETUP(core_expr, access_var)        \
-  auto _ibmw_sub = (core_expr).GetTransport().GetSubscriber(        \
-      "example_topic");                                                   \
-  ibmw::transport::ReceiverAccess<ibmw::protocols::example::ExampleEventMsg> access_var(_ibmw_sub)
+#define IBMW_TS_RECEIVER_ACCESS_SETUP(core_expr, access_var)                    \
+    auto _ibmw_sub = (core_expr).GetTransport().GetSubscriber("example_topic"); \
+    ibmw::transport::ReceiverAccess<ibmw::protocols::example::ExampleEventMsg> access_var(_ibmw_sub)

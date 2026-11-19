@@ -16,6 +16,8 @@
 
 """Generate src/<app_name>/main.cc files."""
 
+from ._common import wrap_call
+
 
 def _snake(name: str) -> str:
     """Convert PascalCase to snake_case."""
@@ -61,51 +63,54 @@ int g_signal_pipe[2] = {-1, -1};
 
 // Makes `core` the target of SIGINT/SIGTERM while in scope.
 class ScopedSignalCore {
- public:
-  explicit ScopedSignalCore(Engine* core) { Set(core); }
-  ~ScopedSignalCore() { Set(nullptr); }
-  ScopedSignalCore(const ScopedSignalCore&) = delete;
-  ScopedSignalCore& operator=(const ScopedSignalCore&) = delete;
+public:
+    explicit ScopedSignalCore(Engine* core) { Set(core); }
+    ~ScopedSignalCore() { Set(nullptr); }
+    ScopedSignalCore(const ScopedSignalCore&) = delete;
+    ScopedSignalCore& operator=(const ScopedSignalCore&) = delete;
 
- private:
-  static void Set(Engine* core) {
-    std::lock_guard<std::mutex> lck(g_core_mutex);
-    global_core_ptr = core;
-  }
+private:
+    static void Set(Engine* core)
+    {
+        std::lock_guard<std::mutex> lck(g_core_mutex);
+        global_core_ptr = core;
+    }
 };
 
-void SignalHandler(int sig) {
-  const int saved_errno = errno;
-  const unsigned char byte = static_cast<unsigned char>(sig);
-  [[maybe_unused]] auto ret = write(g_signal_pipe[1], &byte, 1);
-  errno = saved_errno;
+void SignalHandler(int sig)
+{
+    const int saved_errno = errno;
+    const unsigned char byte = static_cast<unsigned char>(sig);
+    [[maybe_unused]] auto ret = write(g_signal_pipe[1], &byte, 1);
+    errno = saved_errno;
 }
 
-bool InstallSignalHandlers() {
-  if (pipe2(g_signal_pipe, O_CLOEXEC) != 0 ||
-      fcntl(g_signal_pipe[1], F_SETFL, O_NONBLOCK) != 0) {
-    return false;
-  }
-  std::thread([] {
-    unsigned char sig = 0;
-    while (true) {
-      const ssize_t n = read(g_signal_pipe[0], &sig, 1);
-      if (n != 1) {
-        if (n < 0 && errno == EINTR) continue;
-        return;
-      }
-      std::lock_guard<std::mutex> lck(g_core_mutex);
-      if (global_core_ptr == nullptr) {
-        // No engine (anymore): die from the signal.
-        std::signal(sig, SIG_DFL);
-        raise(sig);
-        continue;
-      }
-      global_core_ptr->Shutdown();
+bool InstallSignalHandlers()
+{
+    if (pipe2(g_signal_pipe, O_CLOEXEC) != 0 || fcntl(g_signal_pipe[1], F_SETFL, O_NONBLOCK) != 0) {
+        return false;
     }
-  }).detach();
-  return std::signal(SIGINT, SignalHandler) != SIG_ERR &&
-         std::signal(SIGTERM, SignalHandler) != SIG_ERR;
+    std::thread([] {
+        unsigned char sig = 0;
+        while (true) {
+            const ssize_t n = read(g_signal_pipe[0], &sig, 1);
+            if (n != 1) {
+                if (n < 0 && errno == EINTR) {
+                    continue;
+                }
+                return;
+            }
+            std::lock_guard<std::mutex> lck(g_core_mutex);
+            if (global_core_ptr == nullptr) {
+                // No engine (anymore): die from the signal.
+                std::signal(sig, SIG_DFL);
+                raise(sig);
+                continue;
+            }
+            global_core_ptr->Shutdown();
+        }
+    }).detach();
+    return std::signal(SIGINT, SignalHandler) != SIG_ERR && std::signal(SIGTERM, SignalHandler) != SIG_ERR;
 }
 """
 
@@ -119,7 +124,8 @@ def _module_dir(mod_name: str) -> str:
 def _gen_bare_app(app: dict, project: dict) -> str:
     """Generate main.cc for bare app (uses CreateModule + AsyncStart)."""
     app_name = app["_snake_name"]
-    ns = project["project"]["_namespace_cpp"]
+    handle_line = wrap_call("        ", "ibmw::Runtime module_handle",
+                            [f'core.GetModuleBus().CreateModule("{app['modules'][0]}")'], ";")
 
     return f"""{_COPYRIGHT}
 // App-mode entry point for {app_name}.
@@ -139,50 +145,49 @@ def _gen_bare_app(app: dict, project: dict) -> str:
 using namespace ibmw::runtime::core;
 
 {_SIGNAL_SUPPORT}
-int32_t main(int32_t argc, char** argv) {{
-  if (!InstallSignalHandlers()) {{
-    std::cerr << "Failed to set up SIGINT/SIGTERM handling." << std::endl;
-    return -1;
-  }}
+int32_t main(int32_t argc, char** argv)
+{{
+    if (!InstallSignalHandlers()) {{
+        std::cerr << "Failed to set up SIGINT/SIGTERM handling." << std::endl;
+        return -1;
+    }}
 
-  std::cout << "{app_name} start." << std::endl;
+    std::cout << "{app_name} start." << std::endl;
 
-  try {{
-    Engine core;
-    ScopedSignalCore signal_core(&core);
+    try {{
+        Engine core;
+        ScopedSignalCore signal_core(&core);
 
-    // Initialize
-    Engine::Options options;
-    if (argc > 1) options.cfg_file_path = argv[1];
-    core.Initialize(options);
+        // Initialize
+        Engine::Options options;
+        if (argc > 1) {{
+            options.cfg_file_path = argv[1];
+        }}
+        core.Initialize(options);
 
-    // Create module handle (module name must match YAML config)
-    ibmw::Runtime module_handle(
-        core.GetModuleBus().CreateModule("{app['modules'][0]}"));
+        // Create module handle (module name must match YAML config)
+{handle_line}
 
-    MW_LOG(module_handle.GetLogger(),
-           ibmw::common::util::kLogLevelInfo,
-           "App mode started successfully.");
+        MW_LOG(module_handle.GetLogger(), ibmw::common::util::kLogLevelInfo, "App mode started successfully.");
 
-    // Start the engine asynchronously
-    auto fu = core.AsyncStart();
+        // Start the engine asynchronously
+        auto fu = core.AsyncStart();
 
-    MW_LOG(module_handle.GetLogger(),
-           ibmw::common::util::kLogLevelInfo,
-           "Engine is running. Press Ctrl+C to stop.");
+        MW_LOG(module_handle.GetLogger(), ibmw::common::util::kLogLevelInfo,
+               "Engine is running. Press Ctrl+C to stop.");
 
-    // Wait for shutdown signal
-    fu.wait();
+        // Wait for shutdown signal
+        fu.wait();
 
-    // Clean shutdown
-    core.Shutdown();
-  }} catch (const std::exception& e) {{
-    std::cerr << "Fatal error: " << e.what() << std::endl;
-    return -1;
-  }}
+        // Clean shutdown
+        core.Shutdown();
+    }} catch (const std::exception& e) {{
+        std::cerr << "Fatal error: " << e.what() << std::endl;
+        return -1;
+    }}
 
-  std::cout << "{app_name} exit." << std::endl;
-  return 0;
+    std::cout << "{app_name} exit." << std::endl;
+    return 0;
 }}
 """
 
@@ -212,8 +217,8 @@ def _gen_standard_app(app: dict, project: dict) -> str:
     reg_lines = []
     for i, mod_name in enumerate(mod_names):
         var = f"module_{i}"
-        decl_lines.append(f"    {ns}::{mod_name} {var};")
-        reg_lines.append(f"    core.GetModuleBus().RegisterModule({var}.NativeHandle());")
+        decl_lines.append(f"        {ns}::{mod_name} {var};")
+        reg_lines.append(f"        core.GetModuleBus().RegisterModule({var}.NativeHandle());")
     decl_block = "\n".join(decl_lines)
     reg_block = "\n".join(reg_lines)
 
@@ -239,47 +244,48 @@ def _gen_standard_app(app: dict, project: dict) -> str:
 using namespace ibmw::runtime::core;
 
 {_SIGNAL_SUPPORT}
-int32_t main(int32_t argc, char** argv) {{
-  if (!InstallSignalHandlers()) {{
-    std::cerr << "Failed to set up SIGINT/SIGTERM handling." << std::endl;
-    return -1;
-  }}
+int32_t main(int32_t argc, char** argv)
+{{
+    if (!InstallSignalHandlers()) {{
+        std::cerr << "Failed to set up SIGINT/SIGTERM handling." << std::endl;
+        return -1;
+    }}
 
-  std::cout << "{app_name} start." << std::endl;
+    std::cout << "{app_name} start." << std::endl;
 
-  try {{
-    Engine core;
-    ScopedSignalCore signal_core(&core);
+    try {{
+        Engine core;
+        ScopedSignalCore signal_core(&core);
 
-    // Register modules
+        // Register modules
 {decl_block}
 
 {reg_block}
 
-    // Initialize
-    Engine::Options options;
-    if (argc > 1) {{
-      options.cfg_file_path = argv[1];
-    }} else {{
-      std::cerr << "Usage: " << argv[0] << " <config.yaml>" << std::endl;
-      return -1;
+        // Initialize
+        Engine::Options options;
+        if (argc > 1) {{
+            options.cfg_file_path = argv[1];
+        }} else {{
+            std::cerr << "Usage: " << argv[0] << " <config.yaml>" << std::endl;
+            return -1;
+        }}
+
+        core.Initialize(options);
+
+        // Start (blocking). Runtime configuration selects concrete transports.
+        std::cout << "Starting engine..." << std::endl;
+        core.Start();
+
+        // Shutdown
+        core.Shutdown();
+    }} catch (const std::exception& e) {{
+        std::cerr << "Fatal error: " << e.what() << std::endl;
+        return -1;
     }}
 
-    core.Initialize(options);
-
-    // Start (blocking). Runtime configuration selects concrete transports.
-    std::cout << "Starting engine..." << std::endl;
-    core.Start();
-
-    // Shutdown
-    core.Shutdown();
-  }} catch (const std::exception& e) {{
-    std::cerr << "Fatal error: " << e.what() << std::endl;
-    return -1;
-  }}
-
-  std::cout << "{app_name} exit." << std::endl;
-  return 0;
+    std::cout << "{app_name} exit." << std::endl;
+    return 0;
 }}
 """
 

@@ -17,25 +17,28 @@
 
 namespace executor_demo {
 
-bool RealTimeModule::Setup(ibmw::Runtime core) {
-  core_ = core;
-  // IBMW_PUBSUB_BARE_BODY_BEGIN
-  MW_INFO("RealTimeModule::Setup succeeded.");
-  return true;
-  // IBMW_PUBSUB_BARE_BODY_END
+bool RealTimeModule::Setup(ibmw::Runtime core)
+{
+    core_ = core;
+    // IBMW_PUBSUB_BARE_BODY_BEGIN
+    MW_INFO("RealTimeModule::Setup succeeded.");
+    return true;
+    // IBMW_PUBSUB_BARE_BODY_END
 }
 
-bool RealTimeModule::Run() {
-  // IBMW_PUBSUB_BARE_BODY_BEGIN
-  MW_INFO("RealTimeModule::Run succeeded.");
-  return true;
-  // IBMW_PUBSUB_BARE_BODY_END
+bool RealTimeModule::Run()
+{
+    // IBMW_PUBSUB_BARE_BODY_BEGIN
+    MW_INFO("RealTimeModule::Run succeeded.");
+    return true;
+    // IBMW_PUBSUB_BARE_BODY_END
 }
 
-void RealTimeModule::Stop() {
-  // IBMW_PUBSUB_BARE_BODY_BEGIN
-  MW_INFO("RealTimeModule::Stop succeeded.");
-  // IBMW_PUBSUB_BARE_BODY_END
+void RealTimeModule::Stop()
+{
+    // IBMW_PUBSUB_BARE_BODY_BEGIN
+    MW_INFO("RealTimeModule::Stop succeeded.");
+    // IBMW_PUBSUB_BARE_BODY_END
 }
 
-}  // namespace executor_demo
+} // namespace executor_demo

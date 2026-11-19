@@ -123,3 +123,13 @@ def test_format_script_stops_when_a_tool_fails(tmp_path):
                             text=True, timeout=60)
     assert result.returncode != 0
     assert "clang-format done" not in result.stdout
+
+
+# The workspace .clang-format carries the repository's OpenHarmony C++ style.
+def test_workspace_clang_format_matches_repository_style():
+    repo_style = yaml.safe_load((Path(__file__).resolve().parents[4] / ".clang-format").read_text())
+    workspace_style = yaml.safe_load(_render("ws_clang_format.jinja2"))
+    assert workspace_style.pop("Language") == "Cpp"
+    assert workspace_style == repo_style
+    assert workspace_style["IndentWidth"] == 4 and workspace_style["ColumnLimit"] == 120
+    assert workspace_style["BraceWrapping"]["AfterFunction"] is True

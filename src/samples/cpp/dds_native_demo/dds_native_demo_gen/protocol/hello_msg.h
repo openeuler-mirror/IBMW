@@ -30,29 +30,25 @@
 namespace ibmw::examples::dds_native_demo {
 
 struct HelloMsg {
-  static constexpr bool kIsPlainType = false;  // contains non-plain field(s): message
+    static constexpr bool kIsPlainType = false; // contains non-plain field(s): message
 
-  uint64_t id = 0;
-  std::string message{};
-  int64_t timestamp = 0;
+    uint64_t id = 0;
+    std::string message{};
+    int64_t timestamp = 0;
 
-  HelloMsg() = default;
-  HelloMsg(uint64_t id_, std::string message_, int64_t timestamp_)
-      : id(id_), message(std::move(message_)), timestamp(timestamp_) {}
+    HelloMsg() = default;
+    HelloMsg(uint64_t id_, std::string message_, int64_t timestamp_)
+        : id(id_), message(std::move(message_)), timestamp(timestamp_)
+    {}
 
-  void serialize(eprosima::fastcdr::Cdr& cdr) const {
-    cdr << id << message << timestamp;
-  }
+    void serialize(eprosima::fastcdr::Cdr& cdr) const { cdr << id << message << timestamp; }
 
-  void deserialize(eprosima::fastcdr::Cdr& cdr) {
-    cdr >> id >> message >> timestamp;
-  }
+    void deserialize(eprosima::fastcdr::Cdr& cdr) { cdr >> id >> message >> timestamp; }
 };
 
-}  // namespace ibmw::examples::dds_native_demo
+} // namespace ibmw::examples::dds_native_demo
 
-IBMW_DDS_TYPE_NAME(ibmw::examples::dds_native_demo::HelloMsg,
-                   "ibmw::examples::dds_native_demo::HelloMsg")
+IBMW_DDS_TYPE_NAME(ibmw::examples::dds_native_demo::HelloMsg, "ibmw::examples::dds_native_demo::HelloMsg")
 
 // FastCDR v1 serialize/deserialize specializations
 namespace eprosima {
@@ -60,35 +56,30 @@ namespace fastcdr {
 
 // Size calculation
 template <>
-inline size_t calculate_serialized_size(
-    CdrSizeCalculator& calculator,
-    const ibmw::examples::dds_native_demo::HelloMsg& data,
-    size_t& current_alignment) {
-  size_t total = 0;
-  total += calculator.calculate_member_serialized_size(
-      MemberId(0), data.id, current_alignment);
-  total += calculator.calculate_member_serialized_size(
-      MemberId(1), data.message, current_alignment);
-  total += calculator.calculate_member_serialized_size(
-      MemberId(2), data.timestamp, current_alignment);
-  return total;
+inline size_t calculate_serialized_size(CdrSizeCalculator& calculator,
+                                        const ibmw::examples::dds_native_demo::HelloMsg& data,
+                                        size_t& current_alignment)
+{
+    size_t total = 0;
+    total += calculator.calculate_member_serialized_size(MemberId(0), data.id, current_alignment);
+    total += calculator.calculate_member_serialized_size(MemberId(1), data.message, current_alignment);
+    total += calculator.calculate_member_serialized_size(MemberId(2), data.timestamp, current_alignment);
+    return total;
 }
 
 // Serialize
 template <>
-inline void serialize(
-    Cdr& scdr,
-    const ibmw::examples::dds_native_demo::HelloMsg& data) {
-  scdr << data.id << data.message << data.timestamp;
+inline void serialize(Cdr& scdr, const ibmw::examples::dds_native_demo::HelloMsg& data)
+{
+    scdr << data.id << data.message << data.timestamp;
 }
 
 // Deserialize
 template <>
-inline void deserialize(
-    Cdr& cdr,
-    ibmw::examples::dds_native_demo::HelloMsg& data) {
-  cdr >> data.id >> data.message >> data.timestamp;
+inline void deserialize(Cdr& cdr, ibmw::examples::dds_native_demo::HelloMsg& data)
+{
+    cdr >> data.id >> data.message >> data.timestamp;
 }
 
-}  // namespace fastcdr
-}  // namespace eprosima
+} // namespace fastcdr
+} // namespace eprosima

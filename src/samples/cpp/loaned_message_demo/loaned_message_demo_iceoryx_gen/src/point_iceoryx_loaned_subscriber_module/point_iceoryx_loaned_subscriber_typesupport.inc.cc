@@ -24,24 +24,23 @@
 
 namespace ibmw::examples::loaned_message_demo_iceoryx_gen {
 
-void PointIceoryxLoanedSubscriber::OnMessage(const geometry_msgs::msg::Point& msg, std::size_t size) {
-  // IBMW_PUBSUB_LOANED_SUBSCRIBER_BODY_BEGIN
-  // IBMW: user code begin (on_message_body)
-  // Default impl: log every 5th message. Override in a subclass or
-  // edit in place to do real work. The reference points into the
-  // iceoryx SHM chunk -- true zero-copy. Do NOT retain `msg` past
-  // return; the chunk is released when this callback exits.
-  // Log the first few messages, then every LOG_EVERY_NTH one.
-  constexpr uint64_t ALWAYS_LOGGED_COUNT = 3;
-  constexpr uint64_t LOG_EVERY_NTH = 5;
-  uint64_t count = received_.load();
-  if (count <= ALWAYS_LOGGED_COUNT || (count % LOG_EVERY_NTH == 0)) {
-    MW_INFO("[RECV] {} #{} size={} ptr={}",
-            "point_topic", count, size,
-            static_cast<const void*>(&msg));
-  }
-  // IBMW: user code end (on_message_body)
-  // IBMW_PUBSUB_LOANED_SUBSCRIBER_BODY_END
+void PointIceoryxLoanedSubscriber::OnMessage(const geometry_msgs::msg::Point& msg, std::size_t size)
+{
+    // IBMW_PUBSUB_LOANED_SUBSCRIBER_BODY_BEGIN
+    // IBMW: user code begin (on_message_body)
+    // Default impl: log every 5th message. Override in a subclass or
+    // edit in place to do real work. The reference points into the
+    // iceoryx SHM chunk -- true zero-copy. Do NOT retain `msg` past
+    // return; the chunk is released when this callback exits.
+    // Log the first few messages, then every LOG_EVERY_NTH one.
+    constexpr uint64_t ALWAYS_LOGGED_COUNT = 3;
+    constexpr uint64_t LOG_EVERY_NTH = 5;
+    uint64_t count = received_.load();
+    if (count <= ALWAYS_LOGGED_COUNT || (count % LOG_EVERY_NTH == 0)) {
+        MW_INFO("[RECV] {} #{} size={} ptr={}", "point_topic", count, size, static_cast<const void*>(&msg));
+    }
+    // IBMW: user code end (on_message_body)
+    // IBMW_PUBSUB_LOANED_SUBSCRIBER_BODY_END
 }
 
-}  // namespace ibmw::examples::loaned_message_demo_iceoryx_gen
+} // namespace ibmw::examples::loaned_message_demo_iceoryx_gen

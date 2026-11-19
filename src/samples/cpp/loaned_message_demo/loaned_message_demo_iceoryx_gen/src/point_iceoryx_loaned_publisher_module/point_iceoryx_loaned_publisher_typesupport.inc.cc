@@ -31,4 +31,4 @@ namespace ibmw::examples::loaned_message_demo_iceoryx_gen {
 // (no out-of-line definitions today -- all hooks expand inline via
 // macros in point_iceoryx_loaned_publisher_typesupport.inc.h)
 
-}  // namespace ibmw::examples::loaned_message_demo_iceoryx_gen
+} // namespace ibmw::examples::loaned_message_demo_iceoryx_gen

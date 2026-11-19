@@ -285,6 +285,92 @@ def _nested_msg_includes(msg: dict, msg_names: set) -> list:
     return sorted(f'"protocol/{_to_snake_case(r)}.h"' for r in refs)
 
 
+# ── Line layout (clang-format, repo .clang-format) ─────────────────────────
+
+_COLUMN_LIMIT = 120
+
+
+def _pack_args(head: str, args: list, tail: str) -> list:
+    """Lay out ``head(args)tail``: one line, else bin-packed after "(" aligned."""
+    one = f"{head}({', '.join(args)}){tail}"
+    if len(one) <= _COLUMN_LIMIT:
+        return [one]
+    pad = " " * (len(head) + 1)
+    lines = []
+    cur = f"{head}("
+    for i, arg in enumerate(args):
+        piece = arg + ("," if i < len(args) - 1 else f"){tail}")
+        if cur.endswith("("):
+            cur += piece
+        elif len(cur) + 1 + len(piece) <= _COLUMN_LIMIT:
+            cur += " " + piece
+        else:
+            lines.append(cur)
+            cur = pad + piece
+    lines.append(cur)
+    return lines
+
+
+def _pack_chain(indent: str, lhs: str, op: str, operands: list) -> list:
+    """Lay out ``lhs op a op b ...;`` the way clang-format wraps it.
+
+    ``<<`` chains break before the operator, aligned under the first one;
+    other operators stay at the line end and continue 4 columns deeper.
+    """
+    one = f"{indent}{lhs} {op} {f' {op} '.join(operands)};"
+    if len(one) <= _COLUMN_LIMIT:
+        return [one]
+    lines = []
+    cur = f"{indent}{lhs} {op} {operands[0]}"
+    if op == "<<":
+        pad = " " * (len(indent) + len(lhs) + 1)
+        for i, opnd in enumerate(operands[1:], 1):
+            piece = f"{op} {opnd}" + (";" if i == len(operands) - 1 else "")
+            if len(cur) + 1 + len(piece) <= _COLUMN_LIMIT:
+                cur += " " + piece
+            else:
+                lines.append(cur)
+                cur = pad + piece
+    else:
+        pad = indent + "    "
+        for i, opnd in enumerate(operands[1:], 1):
+            piece = opnd + (";" if i == len(operands) - 1 else "")
+            if len(cur) + len(f" {op} ") + len(piece) <= _COLUMN_LIMIT:
+                cur += f" {op} {piece}"
+            else:
+                lines.append(f"{cur} {op}")
+                cur = pad + piece
+    lines.append(cur)
+    return lines
+
+
+def _function(indent: str, signature: list, body: list, inline_ok: bool) -> list:
+    """Function definition: one line when short and allowed, else Allman brace."""
+    if inline_ok and len(signature) == 1 and len(body) == 1:
+        one = f"{signature[0]} {{ {body[0].strip()} }}"
+        if len(one) <= _COLUMN_LIMIT:
+            return [one]
+    return [*signature, f"{indent}{{", *body, f"{indent}}}"]
+
+
+def _with_trailing_comments(rows: list) -> list:
+    """Join (code, comment) rows, aligning trailing comments like clang-format."""
+    out = []
+    i = 0
+    while i < len(rows):
+        if not rows[i][1]:
+            out.append(rows[i][0])
+            i += 1
+            continue
+        j = i
+        while j < len(rows) and rows[j][1]:
+            j += 1
+        width = max(len(code) for code, _ in rows[i:j]) + 1
+        out.extend(f"{code.ljust(width)}// {comment}" for code, comment in rows[i:j])
+        i = j
+    return out
+
+
 # ── Code generation: enums ───────────────────────────────────────────────────
 
 def _gen_enum_block(enum_def: dict) -> str:
@@ -293,13 +379,16 @@ def _gen_enum_block(enum_def: dict) -> str:
     underlying = _enum_underlying_cpp(enum_def)
     values = enum_def["values"]
 
-    lines = [f"enum class {name} : {underlying} {{"]
+    head = f"enum class {name} : {underlying} {{"
+    items = [f"{v['name']} = {v['value']}" for v in values]
+    one = f"{head} {', '.join(items)} }};"
+    if not any(v.get("comment") for v in values) and len(one) <= _COLUMN_LIMIT:
+        return one
+    rows = []
     for i, v in enumerate(values):
         comma = "," if i < len(values) - 1 else ""
-        comment = f"  // {v['comment']}" if v.get("comment") else ""
-        lines.append(f"  {v['name']} = {v['value']}{comma}{comment}")
-    lines.append("};")
-    return "\n".join(lines)
+        rows.append((f"    {items[i]}{comma}", v.get("comment")))
+    return "\n".join([head, *_with_trailing_comments(rows), "};"])
 
 
 # ── Code generation: constants ───────────────────────────────────────────────
@@ -332,8 +421,8 @@ def _gen_struct(msg: dict, enum_names: set, ns_cpp: str,
                            if not is_plain_type(f["type"], enum_names,
                                                 msg_plain_map)]
         if non_plain_fields:
-            not_plain_reason = f"  // contains non-plain field(s): {', '.join(non_plain_fields)}"
-    lines.append(f"  static constexpr bool kIsPlainType = {plain_str};{not_plain_reason}")
+            not_plain_reason = f" // contains non-plain field(s): {', '.join(non_plain_fields)}"
+    lines.append(f"    static constexpr bool kIsPlainType = {plain_str};{not_plain_reason}")
     lines.append("")
 
     # Fields
@@ -344,25 +433,25 @@ def _gen_struct(msg: dict, enum_names: set, ns_cpp: str,
             # For array/vector/nested-msg types, don't use default (they have value-init)
             if (f["type"].startswith("array<") or f["type"].startswith("vector<")
                     or (msg_names and f["type"] in msg_names)):
-                lines.append(f"  {cpp_type} {f['name']}{{}};")
+                lines.append(f"    {cpp_type} {f['name']}{{}};")
             else:
-                lines.append(f"  {cpp_type} {f['name']} = {default};")
+                lines.append(f"    {cpp_type} {f['name']} = {default};")
         else:
             # No default specified
             if f["type"] in PLAIN_PRIMITIVE_TYPES:
                 # Zero-initialize primitives
-                lines.append(f"  {cpp_type} {f['name']} = {PRIMITIVE_DEFAULTS.get(f['type'], '0')};")
+                lines.append(f"    {cpp_type} {f['name']} = {PRIMITIVE_DEFAULTS.get(f['type'], '0')};")
             elif f["type"] in enum_names:
                 # Enum: no default specified, use first value or zero
-                lines.append(f"  {cpp_type} {f['name']}{{}};")
+                lines.append(f"    {cpp_type} {f['name']}{{}};")
             else:
                 # string, array, vector, nested msg: default construction
-                lines.append(f"  {cpp_type} {f['name']}{{}};")
+                lines.append(f"    {cpp_type} {f['name']}{{}};")
 
     lines.append("")
 
     # Default constructor
-    lines.append(f"  {name}() = default;")
+    lines.append(f"    {name}() = default;")
 
     # Non-default constructor
     if has_ctor:
@@ -371,7 +460,6 @@ def _gen_struct(msg: dict, enum_names: set, ns_cpp: str,
     lines.append("")
 
     # serialize member
-    lines.append("  void serialize(eprosima::fastcdr::Cdr& cdr) const {")
     ser_parts = []
     for f in fields:
         if _is_enum_field(f["type"], enum_names):
@@ -380,31 +468,31 @@ def _gen_struct(msg: dict, enum_names: set, ns_cpp: str,
             ser_parts.append(f"static_cast<{underlying}>({f['name']})")
         else:
             ser_parts.append(f"{f['name']}")
-    lines.append(f"    cdr << {' << '.join(ser_parts)};")
-    lines.append("  }")
+    lines.extend(_function("    ", ["    void serialize(eprosima::fastcdr::Cdr& cdr) const"],
+                           _pack_chain("        ", "cdr", "<<", ser_parts), True))
 
     lines.append("")
 
     # deserialize member
-    lines.append("  void deserialize(eprosima::fastcdr::Cdr& cdr) {")
+    body = []
     # Group consecutive non-enum fields for compact >> chains
     buf = []
     for f in fields:
         if _is_enum_field(f["type"], enum_names):
             # Flush non-enum buffer first
             if buf:
-                lines.append(f"    cdr >> {' >> '.join(buf)};")
+                body.extend(_pack_chain("        ", "cdr", ">>", buf))
                 buf = []
             # Enum: read via temp
             underlying = "uint32_t"
-            lines.append(f"    {underlying} {f['name']}_val;")
-            lines.append(f"    cdr >> {f['name']}_val;")
-            lines.append(f"    {f['name']} = static_cast<{f['type']}>({f['name']}_val);")
+            body.append(f"        {underlying} {f['name']}_val;")
+            body.append(f"        cdr >> {f['name']}_val;")
+            body.append(f"        {f['name']} = static_cast<{f['type']}>({f['name']}_val);")
         else:
             buf.append(f"{f['name']}")
     if buf:
-        lines.append(f"    cdr >> {' >> '.join(buf)};")
-    lines.append("  }")
+        body.extend(_pack_chain("        ", "cdr", ">>", buf))
+    lines.extend(_function("    ", ["    void deserialize(eprosima::fastcdr::Cdr& cdr)"], body, True))
 
     lines.append("};")
     return "\n".join(lines)
@@ -428,11 +516,18 @@ def _gen_constructor(name: str, fields: list, enum_names: set,
             params.append(f"{cpp_type} {param_name}")
             inits.append(f"{f['name']}({param_name})")
 
-    param_str = ", ".join(params)
     init_str = ", ".join(inits)
-
-    lines = [f"  {name}({param_str})"]
-    lines.append(f"      : {init_str} {{}}")
+    one = f"    {name}({', '.join(params)}) : {init_str} {{}}"
+    if len(one) <= _COLUMN_LIMIT:
+        return one
+    lines = _pack_args(f"    {name}", params, "")
+    if len(f"        : {init_str}") <= _COLUMN_LIMIT:
+        lines.append(f"        : {init_str}")
+    else:
+        lines.append(f"        : {inits[0]},")
+        lines.extend(f"          {init}," for init in inits[1:-1])
+        lines.append(f"          {inits[-1]}")
+    lines.append("    {}")
     return "\n".join(lines)
 
 
@@ -442,22 +537,20 @@ def _gen_calculate_serialized_size(msg: dict, enum_names: set,
                                     fq_name: str) -> str:
     """Generate calculate_serialized_size template specialization."""
     fields = msg["fields"]
-    lines = [
-        "template <>",
-        "inline size_t calculate_serialized_size(",
-        "    CdrSizeCalculator& calculator,",
-        f"    const {fq_name}& data,",
-        "    size_t& current_alignment) {",
-        "  size_t total = 0;",
-    ]
+    lines = ["template <>"]
+    lines.extend(_pack_args(
+        "inline size_t calculate_serialized_size",
+        ["CdrSizeCalculator& calculator", f"const {fq_name}& data", "size_t& current_alignment"], ""))
+    lines.append("{")
+    lines.append("    size_t total = 0;")
     for i, f in enumerate(fields):
         if _is_enum_field(f["type"], enum_names):
-            lines.append(f"  total += calculator.calculate_member_serialized_size(")
-            lines.append(f"      MemberId({i}), static_cast<uint32_t>(data.{f['name']}), current_alignment);")
+            member = f"static_cast<uint32_t>(data.{f['name']})"
         else:
-            lines.append(f"  total += calculator.calculate_member_serialized_size(")
-            lines.append(f"      MemberId({i}), data.{f['name']}, current_alignment);")
-    lines.append("  return total;")
+            member = f"data.{f['name']}"
+        lines.extend(_pack_args("    total += calculator.calculate_member_serialized_size",
+                                [f"MemberId({i})", member, "current_alignment"], ";"))
+    lines.append("    return total;")
     lines.append("}")
     return "\n".join(lines)
 
@@ -465,27 +558,16 @@ def _gen_calculate_serialized_size(msg: dict, enum_names: set,
 def _gen_serialize_free(msg: dict, enum_names: set, fq_name: str) -> str:
     """Generate serialize<T> template specialization."""
     fields = msg["fields"]
-    lines = [
-        "template <>",
-        "inline void serialize(",
-        "    Cdr& scdr,",
-        f"    const {fq_name}& data) {{",
-    ]
+    lines = ["template <>"]
+    lines.extend(_pack_args("inline void serialize", ["Cdr& scdr", f"const {fq_name}& data"], ""))
+    lines.append("{")
     parts = []
     for f in fields:
         if _is_enum_field(f["type"], enum_names):
             parts.append(f"static_cast<uint32_t>(data.{f['name']})")
         else:
             parts.append(f"data.{f['name']}")
-
-    # Format as multi-line << chain
-    if len(parts) <= 3:
-        lines.append(f"  scdr << {' << '.join(parts)};")
-    else:
-        lines.append(f"  scdr << {parts[0]}")
-        for p in parts[1:-1]:
-            lines.append(f"       << {p}")
-        lines.append(f"       << {parts[-1]};")
+    lines.extend(_pack_chain("    ", "scdr", "<<", parts))
     lines.append("}")
     return "\n".join(lines)
 
@@ -494,12 +576,9 @@ def _gen_deserialize_free(msg: dict, enum_names: set,
                            fq_name: str, ns_cpp: str) -> str:
     """Generate deserialize<T> template specialization."""
     fields = msg["fields"]
-    lines = [
-        "template <>",
-        "inline void deserialize(",
-        "    Cdr& cdr,",
-        f"    {fq_name}& data) {{",
-    ]
+    lines = ["template <>"]
+    lines.extend(_pack_args("inline void deserialize", ["Cdr& cdr", f"{fq_name}& data"], ""))
+    lines.append("{")
 
     # Group consecutive non-enum fields
     buf = []
@@ -507,23 +586,17 @@ def _gen_deserialize_free(msg: dict, enum_names: set,
         if _is_enum_field(f["type"], enum_names):
             # Flush buffer
             if buf:
-                lines.append(f"  cdr >> {' >> '.join(buf)};")
+                lines.extend(_pack_chain("    ", "cdr", ">>", buf))
                 buf = []
             # Enum deserialization
-            lines.append(f"  uint32_t {f['name']}_val;")
-            lines.append(f"  cdr >> {f['name']}_val;")
+            lines.append(f"    uint32_t {f['name']}_val;")
+            lines.append(f"    cdr >> {f['name']}_val;")
             # Use fully-qualified enum type in the free function
-            lines.append(f"  data.{f['name']} = static_cast<{ns_cpp}::{f['type']}>({f['name']}_val);")
+            lines.append(f"    data.{f['name']} = static_cast<{ns_cpp}::{f['type']}>({f['name']}_val);")
         else:
             buf.append(f"data.{f['name']}")
     if buf:
-        if len(buf) <= 4:
-            lines.append(f"  cdr >> {' >> '.join(buf)};")
-        else:
-            lines.append(f"  cdr >> {buf[0]}")
-            for b in buf[1:-1]:
-                lines.append(f"      >> {b}")
-            lines.append(f"      >> {buf[-1]};")
+        lines.extend(_pack_chain("    ", "cdr", ">>", buf))
 
     lines.append("}")
     return "\n".join(lines)
@@ -592,12 +665,11 @@ def _gen_header_file(msg: dict, enums: list, constants: list,
     parts.append("")
 
     # Close namespace
-    parts.append(f"}}  // namespace {ns_cpp}")
+    parts.append(f"}} // namespace {ns_cpp}")
     parts.append("")
 
     # IBMW_DDS_TYPE_NAME macro (must be outside namespace)
-    parts.append(f'IBMW_DDS_TYPE_NAME({fq_name},')
-    parts.append(f'                   "{dds_type_name}")')
+    parts.extend(_pack_args("IBMW_DDS_TYPE_NAME", [fq_name, f'"{dds_type_name}"'], ""))
     parts.append("")
 
     # FastCDR specializations
@@ -618,8 +690,8 @@ def _gen_header_file(msg: dict, enums: list, constants: list,
     parts.append(_gen_deserialize_free(msg, all_enum_names, fq_name, ns_cpp))
     parts.append("")
 
-    parts.append("}  // namespace fastcdr")
-    parts.append("}  // namespace eprosima")
+    parts.append("} // namespace fastcdr")
+    parts.append("} // namespace eprosima")
 
     return "\n".join(parts) + "\n"
 

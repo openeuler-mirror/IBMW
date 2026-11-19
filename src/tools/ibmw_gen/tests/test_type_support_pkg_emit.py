@@ -53,9 +53,9 @@ class TestTypeSupportPkgEmit(unittest.TestCase):
             "GetDdsMessageTypeSupportByName<"
             "ibmw::protocols::example::ExampleEventMsg>", source)
         self.assertIn(
-            '>("ibmw::protocols::example::ExampleEventMsg", '
-            'ibmw::dds::schema::kExampleEventIdl, '
-            '"pubsub_demo::ExampleEventMsg")', source)
+            '>(\n        "ibmw::protocols::example::ExampleEventMsg", '
+            'ibmw::dds::schema::kExampleEventIdl,\n'
+            '        "pubsub_demo::ExampleEventMsg"),', source)
         self.assertIn('"pubsub_demo::ExampleEventMsg"', source)
         self._assert_framework_owned_typesupport(source)
         self._assert_schema_v1_exports(source)

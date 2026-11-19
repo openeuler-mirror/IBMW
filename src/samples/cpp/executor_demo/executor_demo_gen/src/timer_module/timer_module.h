@@ -20,23 +20,21 @@
 namespace executor_demo {
 
 class TimerModule : public ibmw::Module {
- public:
-  TimerModule() = default;
-  ~TimerModule() override = default;
+public:
+    TimerModule() = default;
+    ~TimerModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "TimerModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override { return ibmw::ModuleDescriptor{.module_name = "TimerModule"}; }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  // Required by MW_INFO/MW_WARN/... macros (they expand to GetLogger())
-  auto GetLogger() { return core_.GetLogger(); }
+private:
+    // Required by MW_INFO/MW_WARN/... macros (they expand to GetLogger())
+    auto GetLogger() { return core_.GetLogger(); }
 
-  ibmw::Runtime core_;
+    ibmw::Runtime core_;
 };
 
-}  // namespace executor_demo
+} // namespace executor_demo

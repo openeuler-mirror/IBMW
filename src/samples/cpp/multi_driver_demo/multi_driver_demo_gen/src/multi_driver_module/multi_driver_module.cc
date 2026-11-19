@@ -17,25 +17,28 @@
 
 namespace ibmw::examples::cpp::multi_driver_demo {
 
-bool MultiDriverModule::Setup(ibmw::Runtime core) {
-  core_ = core;
-  // IBMW_PUBSUB_BARE_BODY_BEGIN
-  MW_INFO("MultiDriverModule::Setup succeeded.");
-  return true;
-  // IBMW_PUBSUB_BARE_BODY_END
+bool MultiDriverModule::Setup(ibmw::Runtime core)
+{
+    core_ = core;
+    // IBMW_PUBSUB_BARE_BODY_BEGIN
+    MW_INFO("MultiDriverModule::Setup succeeded.");
+    return true;
+    // IBMW_PUBSUB_BARE_BODY_END
 }
 
-bool MultiDriverModule::Run() {
-  // IBMW_PUBSUB_BARE_BODY_BEGIN
-  MW_INFO("MultiDriverModule::Run succeeded.");
-  return true;
-  // IBMW_PUBSUB_BARE_BODY_END
+bool MultiDriverModule::Run()
+{
+    // IBMW_PUBSUB_BARE_BODY_BEGIN
+    MW_INFO("MultiDriverModule::Run succeeded.");
+    return true;
+    // IBMW_PUBSUB_BARE_BODY_END
 }
 
-void MultiDriverModule::Stop() {
-  // IBMW_PUBSUB_BARE_BODY_BEGIN
-  MW_INFO("MultiDriverModule::Stop succeeded.");
-  // IBMW_PUBSUB_BARE_BODY_END
+void MultiDriverModule::Stop()
+{
+    // IBMW_PUBSUB_BARE_BODY_BEGIN
+    MW_INFO("MultiDriverModule::Stop succeeded.");
+    // IBMW_PUBSUB_BARE_BODY_END
 }
 
-}  // namespace ibmw::examples::cpp::multi_driver_demo
+} // namespace ibmw::examples::cpp::multi_driver_demo

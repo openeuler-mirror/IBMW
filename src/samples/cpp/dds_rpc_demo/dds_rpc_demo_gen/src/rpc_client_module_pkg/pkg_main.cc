@@ -19,10 +19,7 @@
 
 #include "rpc_client_module/rpc_client_module.h"
 
-static std::tuple<std::string_view, std::function<ibmw::Module*()>>
-    ibmw_module_register_array[]{
-        {"RpcClientModule", []() -> ibmw::Module* {
-           return new dds_rpc_demo::RpcClientModule();
-         }}};
+static std::tuple<std::string_view, std::function<ibmw::Module*()>> ibmw_module_register_array[]{
+    {"RpcClientModule", []() -> ibmw::Module* { return new dds_rpc_demo::RpcClientModule(); }}};
 
 IBMW_PKG_MAIN(ibmw_module_register_array)

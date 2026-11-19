@@ -20,13 +20,8 @@
 #include "publisher_module/publisher_module.h"
 #include "subscriber_module/subscriber_module.h"
 
-static std::tuple<std::string_view, std::function<ibmw::Module*()>>
-    ibmw_module_register_array[]{
-        {"PublisherModule", []() -> ibmw::Module* {
-           return new dds_native_demo::PublisherModule();
-         }},
-        {"SubscriberModule", []() -> ibmw::Module* {
-           return new dds_native_demo::SubscriberModule();
-         }}};
+static std::tuple<std::string_view, std::function<ibmw::Module*()>> ibmw_module_register_array[]{
+    {"PublisherModule", []() -> ibmw::Module* { return new dds_native_demo::PublisherModule(); }},
+    {"SubscriberModule", []() -> ibmw::Module* { return new dds_native_demo::SubscriberModule(); }}};
 
 IBMW_PKG_MAIN(ibmw_module_register_array)

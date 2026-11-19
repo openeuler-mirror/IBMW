@@ -26,58 +26,61 @@
 
 namespace my_project {
 
-bool PublisherModule::Setup(ibmw::Runtime core) {
-  core_ = core;
+bool PublisherModule::Setup(ibmw::Runtime core)
+{
+    core_ = core;
 
-  // Plugin-injected: acquire the publisher handle and bind the
-  // transport-specific SenderAccess<T>. The macro is defined in
-  // <name>_typesupport.inc.h so user code never needs to name a
-  // transport-coupled type.
-  IBMW_TS_SENDER_ACCESS_INIT(access_, core_);
+    // Plugin-injected: acquire the publisher handle and bind the
+    // transport-specific SenderAccess<T>. The macro is defined in
+    // <name>_typesupport.inc.h so user code never needs to name a
+    // transport-coupled type.
+    IBMW_TS_SENDER_ACCESS_INIT(access_, core_);
 
-  if (!(access_->RegisterSendType())) {
-    MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
-           "Register publish type failed!");
-    return false;
-  }
+    if (!(access_->RegisterSendType())) {
+        MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "Register publish type failed!");
+        return false;
+    }
 
-  MW_INFO("PublisherModule::Setup succeeded.");
-  return true;
+    MW_INFO("PublisherModule::Setup succeeded.");
+    return true;
 }
 
-bool PublisherModule::Run() {
-  running_ = true;
-  publish_thread_ = std::thread([this]() { PublishLoop(); });
-  MW_INFO("PublisherModule::Run succeeded.");
-  return true;
+bool PublisherModule::Run()
+{
+    running_ = true;
+    publish_thread_ = std::thread([this]() { PublishLoop(); });
+    MW_INFO("PublisherModule::Run succeeded.");
+    return true;
 }
 
-void PublisherModule::Stop() {
-  running_ = false;
-  if (publish_thread_.joinable()) {
-    publish_thread_.join();
-  }
-  MW_INFO("PublisherModule::Stop succeeded.");
+void PublisherModule::Stop()
+{
+    running_ = false;
+    if (publish_thread_.joinable()) {
+        publish_thread_.join();
+    }
+    MW_INFO("PublisherModule::Stop succeeded.");
 }
 
-void PublisherModule::PublishLoop() {
-  while (running_) {
-    ibmw::protocols::example::ExampleEventMsg msg;
-    // IBMW_PUBSUB_PUBLISHER_BODY_BEGIN
-    // IBMW: user code begin (publish_body)
-    msg.msg("Hello from IBMW template!");
-    msg.num(static_cast<int32_t>(msg_count_++));
-    // IBMW: user code end (publish_body)
-    // IBMW_PUBSUB_PUBLISHER_BODY_END
+void PublisherModule::PublishLoop()
+{
+    while (running_) {
+        ibmw::protocols::example::ExampleEventMsg msg;
+        // IBMW_PUBSUB_PUBLISHER_BODY_BEGIN
+        // IBMW: user code begin (publish_body)
+        msg.msg("Hello from IBMW template!");
+        msg.num(static_cast<int32_t>(msg_count_++));
+        // IBMW: user code end (publish_body)
+        // IBMW_PUBSUB_PUBLISHER_BODY_END
 
-    // Plugin-injected publish statement (transport-neutral call
-    // surface from the user's perspective).
-    access_->Send(msg);
+        // Plugin-injected publish statement (transport-neutral call
+        // surface from the user's perspective).
+        access_->Send(msg);
 
-    MW_INFO("Published message #{}", msg_count_);
+        MW_INFO("Published message #{}", msg_count_);
 
-    std::this_thread::sleep_for(std::chrono::seconds(1));
-  }
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+    }
 }
 
-}  // namespace my_project
+} // namespace my_project

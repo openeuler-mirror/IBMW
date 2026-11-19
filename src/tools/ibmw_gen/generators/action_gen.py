@@ -20,7 +20,7 @@ import pathlib
 from collections.abc import Mapping
 from typing import TypedDict, cast
 
-from generators._common import _snake
+from generators._common import _snake, wrap_assign, wrap_call
 
 
 class _ExperimentalAction(TypedDict):
@@ -164,21 +164,23 @@ def _render_typesupport_specialization(meta: _ActionMeta,
     cpp_type = f"{meta['name']}::{impl_path}"
     dds_name = f"{meta['pkg']}::action::dds_::{meta['name']}_{suffix}_"
     ts_ns = meta["ts_ns"]
-    return (
-        f"template <>\n"
-        f"struct Ros2FastTypeTraits<{cpp_type}> {{\n"
-        f'  static constexpr const char* kName = "{dds_name}";\n'
-        f"  static bool Serialize(const {cpp_type}& msg, eprosima::fastcdr::Cdr& cdr) {{\n"
-        f"    return {ts_ns}::cdr_serialize(msg, cdr);\n"
-        f"  }}\n"
-        f"  static bool Deserialize(eprosima::fastcdr::Cdr& cdr, {cpp_type}& msg) {{\n"
-        f"    return {ts_ns}::cdr_deserialize(cdr, msg);\n"
-        f"  }}\n"
-        f"  static size_t Size(const {cpp_type}& msg) {{\n"
-        f"    return {ts_ns}::get_serialized_size(msg, 0);\n"
-        f"  }}\n"
-        f"}};\n"
+    lines = [
+        "template <>",
+        f"struct Ros2FastTypeTraits<{cpp_type}> {{",
+        wrap_assign("    ", "static constexpr const char* kName", f'"{dds_name}"'),
+    ]
+    methods = (
+        ("bool Serialize", [f"const {cpp_type}& msg", "eprosima::fastcdr::Cdr& cdr"], "cdr_serialize", ["msg", "cdr"]),
+        ("bool Deserialize", ["eprosima::fastcdr::Cdr& cdr", f"{cpp_type}& msg"], "cdr_deserialize", ["cdr", "msg"]),
+        ("size_t Size", [f"const {cpp_type}& msg"], "get_serialized_size", ["msg", "0"]),
     )
+    for signature, params, function, args in methods:
+        lines.append(wrap_call("    ", f"static {signature}", params, align=True))
+        lines.append("    {")
+        lines.append(wrap_call("        ", f"return {ts_ns}::{function}", args, ";", align=True))
+        lines.append("    }")
+    lines.append("};")
+    return "\n".join(lines) + "\n"
 
 
 def _render_typesupport_header(meta: _ActionMeta) -> str:
@@ -231,7 +233,7 @@ def _render_typesupport_header(meta: _ActionMeta) -> str:
         "\n"
         f"{specializations}"
         "\n"
-        "}  // namespace ibmw::internal::ros2_action_dds\n"
+        "} // namespace ibmw::internal::ros2_action_dds\n"
         "\n"
         f"namespace {meta['sample_ns']} {{\n"
         "\n"
@@ -243,9 +245,9 @@ def _render_typesupport_header(meta: _ActionMeta) -> str:
         "using ibmw::internal::ros2_action_dds::Ros2FastTopicDataType;\n"
         "using ibmw::internal::ros2_action_dds::Ros2FastTypeTraits;\n"
         "\n"
-        f"}}  // namespace {meta['sample_ns']}\n"
+        f"}} // namespace {meta['sample_ns']}\n"
         "\n"
-        f"#endif  // {guard}\n"
+        f"#endif // {guard}\n"
     )
 
 

@@ -19,21 +19,24 @@
 
 namespace my_project {
 
-bool Ros2RpcServerModule::Setup(ibmw::Runtime core) {
-  core_ = core;
-  IBMW_TS_RPC_SERVER_SETUP(core);
-  return true;
+bool Ros2RpcServerModule::Setup(ibmw::Runtime core)
+{
+    core_ = core;
+    IBMW_TS_RPC_SERVER_SETUP(core);
+    return true;
 }
 
-bool Ros2RpcServerModule::Run() {
-  MW_INFO("Ros2RpcServerModule::Run succeeded.");
-  return true;
+bool Ros2RpcServerModule::Run()
+{
+    MW_INFO("Ros2RpcServerModule::Run succeeded.");
+    return true;
 }
 
-void Ros2RpcServerModule::Stop() {
-  MW_INFO("Ros2RpcServerModule::Stop succeeded.");
+void Ros2RpcServerModule::Stop()
+{
+    MW_INFO("Ros2RpcServerModule::Stop succeeded.");
 }
 
 IBMW_TS_RPC_SERVER_HANDLER_IMPL(Ros2RpcServerModule)
 
-}  // namespace my_project
+} // namespace my_project

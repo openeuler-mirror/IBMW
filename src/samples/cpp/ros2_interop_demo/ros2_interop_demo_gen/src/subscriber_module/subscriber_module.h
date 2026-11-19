@@ -30,27 +30,23 @@
 namespace ros2_interop_demo {
 
 class SubscriberModule : public ibmw::Module {
- public:
-  SubscriberModule() = default;
-  ~SubscriberModule() override = default;
+public:
+    SubscriberModule() = default;
+    ~SubscriberModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "SubscriberModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override { return ibmw::ModuleDescriptor{.module_name = "SubscriberModule"}; }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override { return true; }
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override { return true; }
+    void Stop() override;
 
- private:
-  void OnMessage(
-      ibmw::transport::ContextRef ctx,
-      const std::shared_ptr<const std_msgs::msg::String>& msg);
+private:
+    void OnMessage(ibmw::transport::ContextRef ctx, const std::shared_ptr<const std_msgs::msg::String>& msg);
 
-  auto GetLogger() { return core_.GetLogger(); }
+    auto GetLogger() { return core_.GetLogger(); }
 
-  ibmw::Runtime core_;
-  uint32_t receive_count_{0};
+    ibmw::Runtime core_;
+    uint32_t receive_count_{0};
 };
 
-}  // namespace ros2_interop_demo
+} // namespace ros2_interop_demo

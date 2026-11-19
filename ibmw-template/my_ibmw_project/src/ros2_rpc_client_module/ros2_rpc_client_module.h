@@ -21,20 +21,21 @@
 namespace my_project {
 
 class Ros2RpcClientModule : public ibmw::Module {
- public:
-  Ros2RpcClientModule() = default;
-  ~Ros2RpcClientModule() override = default;
+public:
+    Ros2RpcClientModule() = default;
+    ~Ros2RpcClientModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "Ros2RpcClientModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "Ros2RpcClientModule"};
+    }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
-  IBMW_TS_RPC_CLIENT_LOOP_DECL
-  ibmw::Runtime core_;
+    IBMW_TS_RPC_CLIENT_LOOP_DECL
+    ibmw::Runtime core_;
 };
 
-}  // namespace my_project
+} // namespace my_project
