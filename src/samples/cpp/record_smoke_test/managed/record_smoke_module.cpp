@@ -27,64 +27,72 @@ RecordSmokeModule::RecordSmokeModule(std::string moduleName, std::string message
     : module_name_(std::move(moduleName)), message_kind_(std::move(messageKind))
 {}
 
+void RecordSmokeModule::LoadConfig()
+{
+    const auto configPath = core_.GetConfigurator().GetConfigFilePath();
+    MW_CHECK_LOG_THROW(core_.GetLogger(), !configPath.empty(), ibmw::common::util::kLogLevelError,
+                       "Record smoke module requires a configuration file.");
+    const auto root = YAML::LoadFile(std::string(configPath));
+    const auto node = root[module_name_] ? root[module_name_] : root;
+    MW_CHECK_LOG_THROW(core_.GetLogger(), node && node.IsMap(), ibmw::common::util::kLogLevelError,
+                       "Invalid configuration for '{}'.", module_name_);
+
+    if (node["publish_topics"]) {
+        publish_topics_ = node["publish_topics"].as<std::vector<std::string>>();
+    }
+    if (node["subscribe_topics"]) {
+        subscribe_topics_ = node["subscribe_topics"].as<std::vector<std::string>>();
+    }
+    if (node["frequency_hz"]) {
+        frequency_hz_ = node["frequency_hz"].as<double>();
+    }
+    if (node["clock_topic"]) {
+        clock_topic_ = node["clock_topic"].as<std::string>();
+    }
+    if (node["clock_start_ns"]) {
+        clock_start_ns_ = node["clock_start_ns"].as<uint64_t>();
+    }
+    if (node["clock_step_ns"]) {
+        clock_step_ns_ = node["clock_step_ns"].as<uint64_t>();
+    }
+    if (node["clock_delay_ms"]) {
+        clock_delay_ms_ = node["clock_delay_ms"].as<uint32_t>();
+    }
+    MW_CHECK_LOG_THROW(core_.GetLogger(), frequency_hz_ > 0.0, ibmw::common::util::kLogLevelError,
+                       "frequency_hz must be greater than zero.");
+    MW_CHECK_LOG_THROW(core_.GetLogger(), !publish_topics_.empty() || !clock_topic_.empty(),
+                       ibmw::common::util::kLogLevelError, "Record smoke module must publish at least one topic.");
+}
+
+void RecordSmokeModule::RegisterEndpoints()
+{
+    for (const auto& topic : publish_topics_) {
+        auto publisher = core_.GetTransport().GetPublisher(topic);
+        MW_CHECK_LOG_THROW(core_.GetLogger(), publisher && RegisterPublisher(publisher),
+                           ibmw::common::util::kLogLevelError, "Register '{}' publisher for '{}' failed.",
+                           message_kind_, topic);
+        publishers_.emplace_back(publisher);
+    }
+    for (const auto& topic : subscribe_topics_) {
+        auto subscriber = core_.GetTransport().GetSubscriber(topic);
+        MW_CHECK_LOG_THROW(core_.GetLogger(), subscriber && RegisterSubscriber(subscriber, topic),
+                           ibmw::common::util::kLogLevelError, "Register '{}' subscriber for '{}' failed.",
+                           message_kind_, topic);
+        subscribers_.emplace_back(subscriber);
+    }
+    if (!clock_topic_.empty()) {
+        clock_publisher_ = core_.GetTransport().GetPublisher(clock_topic_);
+        MW_CHECK_LOG_THROW(core_.GetLogger(), clock_publisher_ && generated::RegisterClockPublisher(clock_publisher_),
+                           ibmw::common::util::kLogLevelError, "Register rosgraph_msgs/msg/Clock publisher failed.");
+    }
+}
+
 bool RecordSmokeModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
     try {
-        const auto configPath = core_.GetConfigurator().GetConfigFilePath();
-        MW_CHECK_LOG_THROW(core_.GetLogger(), !configPath.empty(), ibmw::common::util::kLogLevelError,
-                           "Record smoke module requires a configuration file.");
-        const auto root = YAML::LoadFile(std::string(configPath));
-        const auto node = root[module_name_] ? root[module_name_] : root;
-        MW_CHECK_LOG_THROW(core_.GetLogger(), node && node.IsMap(), ibmw::common::util::kLogLevelError,
-                           "Invalid configuration for '{}'.", module_name_);
-
-        if (node["publish_topics"]) {
-            publish_topics_ = node["publish_topics"].as<std::vector<std::string>>();
-        }
-        if (node["subscribe_topics"]) {
-            subscribe_topics_ = node["subscribe_topics"].as<std::vector<std::string>>();
-        }
-        if (node["frequency_hz"]) {
-            frequency_hz_ = node["frequency_hz"].as<double>();
-        }
-        if (node["clock_topic"]) {
-            clock_topic_ = node["clock_topic"].as<std::string>();
-        }
-        if (node["clock_start_ns"]) {
-            clock_start_ns_ = node["clock_start_ns"].as<uint64_t>();
-        }
-        if (node["clock_step_ns"]) {
-            clock_step_ns_ = node["clock_step_ns"].as<uint64_t>();
-        }
-        if (node["clock_delay_ms"]) {
-            clock_delay_ms_ = node["clock_delay_ms"].as<uint32_t>();
-        }
-        MW_CHECK_LOG_THROW(core_.GetLogger(), frequency_hz_ > 0.0, ibmw::common::util::kLogLevelError,
-                           "frequency_hz must be greater than zero.");
-        MW_CHECK_LOG_THROW(core_.GetLogger(), !publish_topics_.empty() || !clock_topic_.empty(),
-                           ibmw::common::util::kLogLevelError, "Record smoke module must publish at least one topic.");
-
-        for (const auto& topic : publish_topics_) {
-            auto publisher = core_.GetTransport().GetPublisher(topic);
-            MW_CHECK_LOG_THROW(core_.GetLogger(), publisher && RegisterPublisher(publisher),
-                               ibmw::common::util::kLogLevelError, "Register '{}' publisher for '{}' failed.",
-                               message_kind_, topic);
-            publishers_.emplace_back(publisher);
-        }
-        for (const auto& topic : subscribe_topics_) {
-            auto subscriber = core_.GetTransport().GetSubscriber(topic);
-            MW_CHECK_LOG_THROW(core_.GetLogger(), subscriber && RegisterSubscriber(subscriber, topic),
-                               ibmw::common::util::kLogLevelError, "Register '{}' subscriber for '{}' failed.",
-                               message_kind_, topic);
-            subscribers_.emplace_back(subscriber);
-        }
-        if (!clock_topic_.empty()) {
-            clock_publisher_ = core_.GetTransport().GetPublisher(clock_topic_);
-            MW_CHECK_LOG_THROW(
-                core_.GetLogger(), clock_publisher_ && generated::RegisterClockPublisher(clock_publisher_),
-                ibmw::common::util::kLogLevelError, "Register rosgraph_msgs/msg/Clock publisher failed.");
-        }
+        LoadConfig();
+        RegisterEndpoints();
     } catch (const std::exception& error) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "{} setup failed: {}", module_name_,
                error.what());

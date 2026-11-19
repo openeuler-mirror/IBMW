@@ -36,6 +36,8 @@ public:
     void Stop() override;
 
 private:
+    void LoadConfig();
+    void RegisterEndpoints();
     bool RegisterPublisher(ibmw::transport::SenderRef publisher);
     bool RegisterSubscriber(ibmw::transport::ReceiverRef subscriber, const std::string& topic);
     void PublishLoop();

@@ -58,6 +58,44 @@ bool IsSerialization(ibmw_string_view_t value, std::string_view expected)
     return value.str != nullptr && std::string_view(value.str, value.len) == expected;
 }
 
+bool JsonHeaderSerialize(void*, ibmw_string_view_t serialization, const void* message,
+                         const ibmw_buffer_array_allocator_t* allocator, ibmw_buffer_array_t* buffers)
+{
+    if (!IsSerialization(serialization, "json") || message == nullptr || allocator == nullptr ||
+        allocator->allocate == nullptr || buffers == nullptr) {
+        return false;
+    }
+    try {
+        const auto text = nlohmann::json(*static_cast<const JsonHeader*>(message)).dump();
+        auto output = allocator->allocate(allocator->ctx, buffers, text.size());
+        if (output.data == nullptr || output.len < text.size() || buffers->len == 0) {
+            return false;
+        }
+        std::copy_n(text.data(), text.size(), static_cast<char*>(output.data));
+        buffers->data[buffers->len - 1].len = text.size();
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool JsonHeaderDeserialize(void*, ibmw_string_view_t serialization, ibmw_buffer_array_view_t buffers, void* message)
+{
+    if (!IsSerialization(serialization, "json") || message == nullptr || buffers.data == nullptr || buffers.len == 0) {
+        return false;
+    }
+    try {
+        std::string text;
+        for (size_t index = 0; index < buffers.len; ++index) {
+            text.append(static_cast<const char*>(buffers.data[index].data), buffers.data[index].len);
+        }
+        *static_cast<JsonHeader*>(message) = nlohmann::json::parse(text).get<JsonHeader>();
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
 const ibmw_type_support_base_t* JsonFirstHeaderTypeSupport()
 {
     static const std::string kTypeName = "dds:ibmw::protocols::common::Header";
@@ -70,43 +108,8 @@ const ibmw_type_support_base_t* JsonFirstHeaderTypeSupport()
                    void* to) { *static_cast<JsonHeader*>(to) = *static_cast<const JsonHeader*>(from); },
         .move = [](void*, void* from,
                    void* to) { *static_cast<JsonHeader*>(to) = std::move(*static_cast<JsonHeader*>(from)); },
-        .serialize =
-            [](void*, ibmw_string_view_t serialization, const void* message,
-               const ibmw_buffer_array_allocator_t* allocator, ibmw_buffer_array_t* buffers) {
-                if (!IsSerialization(serialization, "json") || message == nullptr || allocator == nullptr ||
-                    allocator->allocate == nullptr || buffers == nullptr) {
-                    return false;
-                }
-                try {
-                    const auto text = nlohmann::json(*static_cast<const JsonHeader*>(message)).dump();
-                    auto output = allocator->allocate(allocator->ctx, buffers, text.size());
-                    if (output.data == nullptr || output.len < text.size() || buffers->len == 0) {
-                        return false;
-                    }
-                    std::copy_n(text.data(), text.size(), static_cast<char*>(output.data));
-                    buffers->data[buffers->len - 1].len = text.size();
-                    return true;
-                } catch (...) {
-                    return false;
-                }
-            },
-        .deserialize =
-            [](void*, ibmw_string_view_t serialization, ibmw_buffer_array_view_t buffers, void* message) {
-                if (!IsSerialization(serialization, "json") || message == nullptr || buffers.data == nullptr ||
-                    buffers.len == 0) {
-                    return false;
-                }
-                try {
-                    std::string text;
-                    for (size_t index = 0; index < buffers.len; ++index) {
-                        text.append(static_cast<const char*>(buffers.data[index].data), buffers.data[index].len);
-                    }
-                    *static_cast<JsonHeader*>(message) = nlohmann::json::parse(text).get<JsonHeader>();
-                    return true;
-                } catch (...) {
-                    return false;
-                }
-            },
+        .serialize = JsonHeaderSerialize,
+        .deserialize = JsonHeaderDeserialize,
         .serialization_types_supported_num = [](void*) { return size_t{2}; },
         .serialization_types_supported_list = [](void*) { return kJsonFirstSerializations; },
         .custom_type_support_ptr = [](void*) { return kCdr->custom_type_support_ptr(kCdr->ctx); },

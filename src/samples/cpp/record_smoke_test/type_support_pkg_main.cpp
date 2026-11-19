@@ -49,6 +49,58 @@ inline bool IsSerialization(ibmw_string_view_t value, std::string_view expected)
 const ibmw_string_view_t kHeaderSerializationTypes[] = {ibmw::util::ToIbmwStringView("cdr"),
                                                         ibmw::util::ToIbmwStringView("json")};
 
+bool HeaderSerialize(void* ctx, ibmw_string_view_t serializationType, const void* message,
+                     const ibmw_buffer_array_allocator_t* allocator, ibmw_buffer_array_t* buffers)
+{
+    if (IsSerialization(serializationType, "cdr")) {
+        return HeaderCdrTypeSupport()->serialize(ctx, serializationType, message, allocator, buffers);
+    }
+    if (!IsSerialization(serializationType, "json") || message == nullptr || allocator == nullptr ||
+        allocator->allocate == nullptr || buffers == nullptr) {
+        return false;
+    }
+    try {
+        const auto& value = *static_cast<const Header*>(message);
+        const nlohmann::json json{
+            {"time_stamp", value.time_stamp()}, {"frame_id", value.frame_id()}, {"sequence_num", value.sequence_num()}};
+        const auto text = json.dump();
+        auto buffer = allocator->allocate(allocator->ctx, buffers, text.size());
+        if (buffer.data == nullptr || buffer.len < text.size() || buffers->len == 0) {
+            return false;
+        }
+        std::copy_n(text.data(), text.size(), static_cast<char*>(buffer.data));
+        buffers->data[buffers->len - 1].len = text.size();
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool HeaderDeserialize(void* ctx, ibmw_string_view_t serializationType, ibmw_buffer_array_view_t buffers, void* message)
+{
+    if (IsSerialization(serializationType, "cdr")) {
+        return HeaderCdrTypeSupport()->deserialize(ctx, serializationType, buffers, message);
+    }
+    if (!IsSerialization(serializationType, "json") || message == nullptr || buffers.data == nullptr ||
+        buffers.len == 0) {
+        return false;
+    }
+    try {
+        std::string text;
+        for (size_t index = 0; index < buffers.len; ++index) {
+            text.append(static_cast<const char*>(buffers.data[index].data), buffers.data[index].len);
+        }
+        const auto json = nlohmann::json::parse(text);
+        auto& value = *static_cast<Header*>(message);
+        value.time_stamp(json.at("time_stamp").get<uint64_t>());
+        value.frame_id(json.at("frame_id").get<std::string>());
+        value.sequence_num(json.at("sequence_num").get<uint64_t>());
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
 const ibmw_type_support_base_t* HeaderTranscodingTypeSupport()
 {
     static const std::string kTypeName = "dds:ibmw::protocols::common::Header";
@@ -58,57 +110,8 @@ const ibmw_type_support_base_t* HeaderTranscodingTypeSupport()
         .destroy = [](void* ctx, void* message) { HeaderCdrTypeSupport()->destroy(ctx, message); },
         .copy = [](void* ctx, const void* from, void* to) { HeaderCdrTypeSupport()->copy(ctx, from, to); },
         .move = [](void* ctx, void* from, void* to) { HeaderCdrTypeSupport()->move(ctx, from, to); },
-        .serialize =
-            [](void* ctx, ibmw_string_view_t serializationType, const void* message,
-               const ibmw_buffer_array_allocator_t* allocator, ibmw_buffer_array_t* buffers) {
-                if (IsSerialization(serializationType, "cdr")) {
-                    return HeaderCdrTypeSupport()->serialize(ctx, serializationType, message, allocator, buffers);
-                }
-                if (!IsSerialization(serializationType, "json") || message == nullptr || allocator == nullptr ||
-                    allocator->allocate == nullptr || buffers == nullptr) {
-                    return false;
-                }
-                try {
-                    const auto& value = *static_cast<const Header*>(message);
-                    const nlohmann::json json{{"time_stamp", value.time_stamp()},
-                                              {"frame_id", value.frame_id()},
-                                              {"sequence_num", value.sequence_num()}};
-                    const auto text = json.dump();
-                    auto buffer = allocator->allocate(allocator->ctx, buffers, text.size());
-                    if (buffer.data == nullptr || buffer.len < text.size() || buffers->len == 0) {
-                        return false;
-                    }
-                    std::copy_n(text.data(), text.size(), static_cast<char*>(buffer.data));
-                    buffers->data[buffers->len - 1].len = text.size();
-                    return true;
-                } catch (...) {
-                    return false;
-                }
-            },
-        .deserialize =
-            [](void* ctx, ibmw_string_view_t serializationType, ibmw_buffer_array_view_t buffers, void* message) {
-                if (IsSerialization(serializationType, "cdr")) {
-                    return HeaderCdrTypeSupport()->deserialize(ctx, serializationType, buffers, message);
-                }
-                if (!IsSerialization(serializationType, "json") || message == nullptr || buffers.data == nullptr ||
-                    buffers.len == 0) {
-                    return false;
-                }
-                try {
-                    std::string text;
-                    for (size_t index = 0; index < buffers.len; ++index) {
-                        text.append(static_cast<const char*>(buffers.data[index].data), buffers.data[index].len);
-                    }
-                    const auto json = nlohmann::json::parse(text);
-                    auto& value = *static_cast<Header*>(message);
-                    value.time_stamp(json.at("time_stamp").get<uint64_t>());
-                    value.frame_id(json.at("frame_id").get<std::string>());
-                    value.sequence_num(json.at("sequence_num").get<uint64_t>());
-                    return true;
-                } catch (...) {
-                    return false;
-                }
-            },
+        .serialize = HeaderSerialize,
+        .deserialize = HeaderDeserialize,
         .serialization_types_supported_num = [](void*) { return size_t{2}; },
         .serialization_types_supported_list = [](void*) { return kHeaderSerializationTypes; },
         .custom_type_support_ptr = [](void* ctx) { return HeaderCdrTypeSupport()->custom_type_support_ptr(ctx); },

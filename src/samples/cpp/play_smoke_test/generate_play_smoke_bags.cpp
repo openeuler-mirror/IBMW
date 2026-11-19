@@ -85,6 +85,19 @@ std::string SerializeRos2(uint64_t sequence)
     return support.SimpleSerialize("ros2", &message);
 }
 
+// A fixture message published and received at timestamp.
+SerializedMessage FixtureMessage(const TopicDescriptor& topic, std::string publisherId, uint64_t sequence,
+                                 uint64_t timestamp, std::shared_ptr<ibmw::util::BufferArrayView> payload)
+{
+    return SerializedMessage{
+        .topic = topic,
+        .identity = {.source_id = "play-smoke-fixture", .publisher_id = std::move(publisherId), .sequence = sequence},
+        .publish_timestamp = timestamp,
+        .receive_timestamp = timestamp,
+        .source_driver = "fixture",
+        .payload = std::move(payload)};
+}
+
 template <typename StorageType>
 void WriteCdrBag(const std::filesystem::path& output, std::string storageId)
 {
@@ -113,23 +126,11 @@ void WriteCdrBag(const std::filesystem::path& output, std::string storageId)
 
     for (uint64_t index = 0; index < 10; ++index) {
         const auto timestamp = kStartNs + index * kStepNs;
-        storage.Write(dataChannel,
-                      SerializedMessage{
-                          .topic = dataTopic,
-                          .identity = {.source_id = "play-smoke-fixture", .publisher_id = "data", .sequence = index},
-                          .publish_timestamp = timestamp,
-                          .receive_timestamp = timestamp,
-                          .source_driver = "fixture",
-                          .payload = Own(SerializeHeader(index, "data-" + std::to_string(index)))});
-        storage.Write(
-            secondaryChannel,
-            SerializedMessage{
-                .topic = secondaryTopic,
-                .identity = {.source_id = "play-smoke-fixture", .publisher_id = "secondary", .sequence = index},
-                .publish_timestamp = timestamp + 1000000ull,
-                .receive_timestamp = timestamp + 1000000ull,
-                .source_driver = "fixture",
-                .payload = Own(SerializeHeader(100 + index, "secondary-" + std::to_string(100 + index)))});
+        storage.Write(dataChannel, FixtureMessage(dataTopic, "data", index, timestamp,
+                                                  Own(SerializeHeader(index, "data-" + std::to_string(index)))));
+        storage.Write(secondaryChannel,
+                      FixtureMessage(secondaryTopic, "secondary", index, timestamp + 1000000ull,
+                                     Own(SerializeHeader(100 + index, "secondary-" + std::to_string(100 + index)))));
     }
     storage.SetMessageStatistics(0, 0);
     storage.SetCloseStatus(true, {});
