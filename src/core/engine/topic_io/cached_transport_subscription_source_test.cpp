@@ -136,7 +136,7 @@ protected:
 TEST_F(CachedSubscriptionStopTest, StopFromCallbackDoesNotDeadlock)
 {
     int deliveries = 0;
-    source_->Start([&](ibmw::transport::SerializedMessage&&) {
+    source_->Start([this, &deliveries](ibmw::transport::SerializedMessage&&) {
         ++deliveries;
         source_->Stop();
     });
@@ -151,7 +151,7 @@ TEST_F(CachedSubscriptionStopTest, StopWaitsForCallbackOnOtherThread)
 {
     std::promise<void> entered;
     std::promise<void> leave;
-    source_->Start([&](ibmw::transport::SerializedMessage&&) {
+    source_->Start([&entered, &leave](ibmw::transport::SerializedMessage&&) {
         entered.set_value();
         leave.get_future().wait();
     });
@@ -169,7 +169,7 @@ TEST_F(CachedSubscriptionStopTest, StopWaitsForCallbackOnOtherThread)
 TEST_F(CachedSubscriptionStopTest, UndersizedLoanIsDroppedAndReportedOnce)
 {
     int deliveries = 0;
-    source_->Start([&](ibmw::transport::SerializedMessage&&) { ++deliveries; });
+    source_->Start([&deliveries](ibmw::transport::SerializedMessage&&) { ++deliveries; });
     ASSERT_NE(driver_.loaned, nullptr);
     const uint64_t value = 42;
 
@@ -187,7 +187,7 @@ TEST_F(CachedSubscriptionStopTest, LoanOfUnknownSizeTypeIsDropped)
 {
     type_support_.msg_min_size = 0;
     int deliveries = 0;
-    source_->Start([&](ibmw::transport::SerializedMessage&&) { ++deliveries; });
+    source_->Start([&deliveries](ibmw::transport::SerializedMessage&&) { ++deliveries; });
     const uint64_t value = 42;
     EXPECT_EQ(driver_.DeliverLoan(&value, sizeof(value)), 1);
     EXPECT_EQ(deliveries, 0);

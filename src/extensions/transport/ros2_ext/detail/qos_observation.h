@@ -36,7 +36,7 @@ inline std::string DescribeDuration(const rmw_time_t& duration)
 inline ibmw::transport::QosDescriptor DescribeQos(const rmw_qos_profile_t& qos)
 {
     ibmw::transport::QosDescriptor result;
-    const auto add = [&](const char* name, const char* value) {
+    const auto add = [&result](const char* name, const char* value) {
         if (value) {
             result.policies[name] = value;
         }

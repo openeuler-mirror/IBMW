@@ -178,7 +178,7 @@ bench::Sample RunMpmc(int producers, int consumers, size_t capacity, uint64_t to
     std::atomic<bool> go{false};
     std::vector<std::thread> threads;
     for (int c = 0; c < consumers; ++c) {
-        threads.emplace_back([&] {
+        threads.emplace_back([&ready, &go, &q] {
             ready.fetch_add(1);
             while (!go.load(std::memory_order_acquire)) {
             }
@@ -200,7 +200,7 @@ bench::Sample RunMpmc(int producers, int consumers, size_t capacity, uint64_t to
     }
     std::vector<std::thread> prods;
     for (int p = 0; p < producers; ++p) {
-        prods.emplace_back([&, p] {
+        prods.emplace_back([&ready, &go, &total, &producers, &q, p] {
             ready.fetch_add(1);
             while (!go.load(std::memory_order_acquire)) {
             }
@@ -311,7 +311,7 @@ bench::Sample RunBurst(int consumers, uint64_t bursts, std::chrono::microseconds
     std::atomic<size_t> recorded{0}; // starts written
     std::vector<std::thread> threads;
     for (int c = 0; c < consumers; ++c) {
-        threads.emplace_back([&] {
+        threads.emplace_back([&q, &starts, &started, &n, &recorded, &kTaskTime] {
             P task;
             while (true) {
                 q.Pop(task);
@@ -372,8 +372,8 @@ void RunAll(bench::Runner& r, const char* payload)
 {
     const std::string pl = payload;
     r.Compare(
-        "queue/uncontended push+pop/" + pl, [&] { return RunUncontended<SelfdevQ, P>(r.N(2'000'000)); },
-        [&] { return RunUncontended<TbbQ, P>(r.N(2'000'000)); }, "tbb");
+        "queue/uncontended push+pop/" + pl, [&r] { return RunUncontended<SelfdevQ, P>(r.N(2'000'000)); },
+        [&r] { return RunUncontended<TbbQ, P>(r.N(2'000'000)); }, "tbb");
     struct Shape {
         int p;
         int c;
@@ -383,31 +383,31 @@ void RunAll(bench::Runner& r, const char* payload)
             const std::string name = "queue/" + std::to_string(s.p) + "P" + std::to_string(s.c) + "C/" +
                                      (cap == 0 ? "unbounded" : "cap1024") + "/" + pl;
             r.Compare(
-                name, [&] { return RunMpmc<SelfdevQ, P>(s.p, s.c, cap, r.N(1'000'000)); },
-                [&] { return RunMpmc<TbbQ, P>(s.p, s.c, cap, r.N(1'000'000)); }, "tbb");
+                name, [&s, &cap, &r] { return RunMpmc<SelfdevQ, P>(s.p, s.c, cap, r.N(1'000'000)); },
+                [&s, &cap, &r] { return RunMpmc<TbbQ, P>(s.p, s.c, cap, r.N(1'000'000)); }, "tbb");
         }
     }
     for (int gap : {20, 200}) {
         // "ns/op" in the output is CPU ns per task here; see RunSparse.
         const std::string name = "queue/sparse/1P8C/gap" + std::to_string(gap) + "us/cpu-ns-per-task/" + pl;
         r.Compare(
-            name, [&] { return RunSparse<SelfdevQ, P>(8, r.N(5'000), std::chrono::microseconds(gap)); },
-            [&] { return RunSparse<TbbQ, P>(8, r.N(5'000), std::chrono::microseconds(gap)); }, "tbb");
+            name, [&r, &gap] { return RunSparse<SelfdevQ, P>(8, r.N(5'000), std::chrono::microseconds(gap)); },
+            [&r, &gap] { return RunSparse<TbbQ, P>(8, r.N(5'000), std::chrono::microseconds(gap)); }, "tbb");
     }
     for (int gap : {300, 2000}) {
         // "ns/op" in the output is ns until the burst's last task starts.
         const std::string name = "queue/burst/1P8C/gap" + std::to_string(gap) + "us/ns-to-last-start/" + pl;
         r.Compare(
-            name, [&] { return RunBurst<SelfdevQ, P>(8, r.N(500), std::chrono::microseconds(gap)); },
-            [&] { return RunBurst<TbbQ, P>(8, r.N(500), std::chrono::microseconds(gap)); }, "tbb");
+            name, [&r, &gap] { return RunBurst<SelfdevQ, P>(8, r.N(500), std::chrono::microseconds(gap)); },
+            [&r, &gap] { return RunBurst<TbbQ, P>(8, r.N(500), std::chrono::microseconds(gap)); }, "tbb");
     }
     // Executor tasks do real work; with some per-task (and per-submit) work
     // the threads meet on the queue far less often than in the loops above.
     for (int work : {200, 1000}) {
         const std::string name = "queue/4P4C/unbounded/work" + std::to_string(work) + "/" + pl;
         r.Compare(
-            name, [&] { return RunMpmc<SelfdevQ, P>(4, 4, 0, r.N(400'000), work); },
-            [&] { return RunMpmc<TbbQ, P>(4, 4, 0, r.N(400'000), work); }, "tbb");
+            name, [&r, &work] { return RunMpmc<SelfdevQ, P>(4, 4, 0, r.N(400'000), work); },
+            [&r, &work] { return RunMpmc<TbbQ, P>(4, 4, 0, r.N(400'000), work); }, "tbb");
     }
 }
 

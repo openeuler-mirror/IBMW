@@ -47,7 +47,8 @@ int main(int argc, char** argv)
         std::mutex counterMutex;
         std::string customName = argv[7];
         ibmw::rpc::ServiceFunc handler(
-            [&](const ibmw_service_context_base_t*, const void* req, void* rsp, ibmw_function_base_t* callback) {
+            [&request, &counterMutex, &counter, &response](const ibmw_service_context_base_t*, const void* req,
+                                                           void* rsp, ibmw_function_base_t* callback) {
                 uint32_t code = 0;
                 try {
                     const auto input = nlohmann::json::parse(request.SimpleSerialize("json", req));
@@ -75,15 +76,17 @@ int main(int argc, char** argv)
                 ops->invoker(callback->object_buf, code);
             });
         core::Engine engine;
-        engine.RegisterHook(core::After(core::Phase::kInitialize, core::Subsystem::kService), [&] {
-            const auto* service = engine.GetServiceDispatcher().GetRpcAccess("call-fixture").NativeHandle();
-            if (!service->register_service_func(service->ctx, ibmw::util::ToIbmwStringView(argv[5]),
-                                                customName.empty() ? nullptr : customName.c_str(),
-                                                request.NativeHandle(), response.NativeHandle(),
-                                                handler.NativeHandle())) {
-                throw std::runtime_error("Cannot register fixture service.");
-            }
-        });
+        engine.RegisterHook(core::After(core::Phase::kInitialize, core::Subsystem::kService),
+                            [&engine, &argv, &customName, &request, &response, &handler] {
+                                const auto* service =
+                                    engine.GetServiceDispatcher().GetRpcAccess("call-fixture").NativeHandle();
+                                if (!service->register_service_func(service->ctx, ibmw::util::ToIbmwStringView(argv[5]),
+                                                                    customName.empty() ? nullptr : customName.c_str(),
+                                                                    request.NativeHandle(), response.NativeHandle(),
+                                                                    handler.NativeHandle())) {
+                                    throw std::runtime_error("Cannot register fixture service.");
+                                }
+                            });
         engine.Initialize({.cfg_file_path = argv[1]});
         if (std::signal(SIGINT, Stop) == SIG_ERR || std::signal(SIGTERM, Stop) == SIG_ERR) {
             throw std::runtime_error("Cannot install the SIGINT/SIGTERM handlers");

@@ -458,7 +458,7 @@ bool PlaybackAction::OpenNewMcaptoPlayBack()
     } else {
         options.endTime = mcap::MaxTime;
     }
-    options.topicFilter = [&](std::string_view topicName) {
+    options.topicFilter = [this](std::string_view topicName) {
         if (topic_name_to_topic_id_map_.find(std::string(topicName)) != topic_name_to_topic_id_map_.end()) {
             return true;
         }

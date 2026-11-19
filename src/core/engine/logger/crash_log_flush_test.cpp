@@ -189,7 +189,7 @@ TEST_F(LogExecutorFixture, FlushForCrashOnLogExecutorThreadReturnsAtOnce)
 
     std::promise<std::pair<bool, Clock::duration>> rotateResult;
     std::promise<std::pair<bool, Clock::duration>> consoleResult;
-    exe_.Dispatch([&]() {
+    exe_.Dispatch([&rotate, &rotateResult, &console, &consoleResult]() {
         auto t0 = Clock::now();
         const bool r = rotate.FlushForCrash(Clock::now() + 2s);
         rotateResult.set_value({r, Clock::now() - t0});

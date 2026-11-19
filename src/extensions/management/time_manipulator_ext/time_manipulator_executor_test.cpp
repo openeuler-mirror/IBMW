@@ -77,7 +77,7 @@ TEST(TimeManipulatorExecutorInit, RejectsInvalidDtAndWheelSizes)
                                 "{bind_executor: x, wheel_size: [4, 1]}", "{bind_executor: x, wheel_size: [0]}"}) {
         InlineExecutor inlineExecutor;
         TimeManipulatorExecutor executor;
-        executor.RegisterGetExecutorFunc([&](std::string_view) { return inlineExecutor.Handle(); });
+        executor.RegisterGetExecutorFunc([&inlineExecutor](std::string_view) { return inlineExecutor.Handle(); });
         EXPECT_ANY_THROW(executor.Initialize("tm", YAML::Load(options))) << options;
     }
 }
@@ -91,7 +91,7 @@ TEST(TimeManipulatorExecutorInit, RejectsInvalidRatios)
                                 "{bind_executor: x, max_ratio: 0.5}", "{bind_executor: x, max_ratio: .inf}"}) {
         InlineExecutor inlineExecutor;
         TimeManipulatorExecutor executor;
-        executor.RegisterGetExecutorFunc([&](std::string_view) { return inlineExecutor.Handle(); });
+        executor.RegisterGetExecutorFunc([&inlineExecutor](std::string_view) { return inlineExecutor.Handle(); });
         EXPECT_ANY_THROW(executor.Initialize("tm", YAML::Load(options))) << options;
     }
 }
@@ -143,7 +143,7 @@ TEST(TimeManipulatorExecutorSlowTick, ShutdownEndsItWithoutRunningItsTasks)
     for (const char* useSystemClock : {"false", "true"}) {
         InlineExecutor inlineExecutor;
         TimeManipulatorExecutor executor;
-        executor.RegisterGetExecutorFunc([&](std::string_view) { return inlineExecutor.Handle(); });
+        executor.RegisterGetExecutorFunc([&inlineExecutor](std::string_view) { return inlineExecutor.Handle(); });
         executor.Initialize("tm", YAML::Load(std::string("{bind_executor: x, dt_us: 1000, "
                                                          "use_system_clock: ") +
                                              useSystemClock + "}"));
@@ -229,7 +229,7 @@ TEST_F(TimeManipulatorExecutorTest, TasksOnEveryLevelRunAtTheirTick)
     const auto base = executor_.Now();
     for (int offset : offsetsMs) {
         const auto target = base + std::chrono::milliseconds(offset);
-        executor_.DispatchAt(target, [&, offset, target] {
+        executor_.DispatchAt(target, [this, &mutex, &runs, &cv, offset, target] {
             std::lock_guard lock(mutex);
             runs.emplace_back(offset, executor_.Now() - target);
             cv.notify_all();
@@ -238,7 +238,7 @@ TEST_F(TimeManipulatorExecutorTest, TasksOnEveryLevelRunAtTheirTick)
     executor_.SetTimeRatio(4.0);
 
     std::unique_lock lock(mutex);
-    const bool allRan = cv.wait_for(lock, 10s, [&] { return runs.size() == offsetsMs.size(); });
+    const bool allRan = cv.wait_for(lock, 10s, [&runs, &offsetsMs] { return runs.size() == offsetsMs.size(); });
     lock.unlock();
     executor_.Shutdown(); // no task may touch the locals after the test body
     ASSERT_TRUE(allRan) << "only " << runs.size() << " of " << offsetsMs.size() << " tasks ran";
@@ -256,7 +256,7 @@ TEST(TimeManipulatorExecutorPlacement, TasksDispatchedAtAnyTickRunAtTheirTick)
     for (const char* wheel : {"[4, 4]", "[2, 3, 2]"}) {
         InlineExecutor inlineExecutor;
         TimeManipulatorExecutor executor;
-        executor.RegisterGetExecutorFunc([&](std::string_view) { return inlineExecutor.Handle(); });
+        executor.RegisterGetExecutorFunc([&inlineExecutor](std::string_view) { return inlineExecutor.Handle(); });
         executor.Initialize(
             "tm", YAML::Load(std::string("{bind_executor: x, dt_us: 1000, init_ratio: 0, wheel_size: ") + wheel + "}"));
         executor.Start();
@@ -269,11 +269,11 @@ TEST(TimeManipulatorExecutorPlacement, TasksDispatchedAtAnyTickRunAtTheirTick)
         std::vector<std::chrono::nanoseconds> wrong; // lateness of tasks not run at their tick
         const auto base = executor.Now();
         for (int d = 0; d < kDispatchers; ++d) {
-            executor.DispatchAt(base + std::chrono::milliseconds(d), [&] {
+            executor.DispatchAt(base + std::chrono::milliseconds(d), [&executor, &mutex, &wrong, &done, &cv] {
                 const auto now = executor.Now(); // runs on the timer thread: time stands still
                 for (int k = 0; k < kTargets; ++k) {
                     const auto target = now + std::chrono::milliseconds(k);
-                    executor.DispatchAt(target, [&, target] {
+                    executor.DispatchAt(target, [&mutex, &executor, &wrong, &done, &cv, target] {
                         std::lock_guard lock(mutex);
                         if (executor.Now() - target != 1ms) {
                             wrong.push_back(executor.Now() - target);
@@ -287,7 +287,7 @@ TEST(TimeManipulatorExecutorPlacement, TasksDispatchedAtAnyTickRunAtTheirTick)
         executor.SetTimeRatio(1.0);
 
         std::unique_lock lock(mutex);
-        const bool allRan = cv.wait_for(lock, 10s, [&] { return done == kDispatchers * kTargets; });
+        const bool allRan = cv.wait_for(lock, 10s, [&done] { return done == kDispatchers * kTargets; });
         lock.unlock();
         executor.Shutdown(); // no task may touch the locals after this iteration
         ASSERT_TRUE(allRan) << wheel << ": only " << done << " of " << kDispatchers * kTargets << " tasks ran";
@@ -301,7 +301,7 @@ TEST(TimeManipulatorExecutorPlacement, DispatchBeforeStartIsDropped)
 {
     InlineExecutor inlineExecutor;
     TimeManipulatorExecutor executor;
-    executor.RegisterGetExecutorFunc([&](std::string_view) { return inlineExecutor.Handle(); });
+    executor.RegisterGetExecutorFunc([&inlineExecutor](std::string_view) { return inlineExecutor.Handle(); });
     executor.Initialize("tm", YAML::Load("{bind_executor: x, dt_us: 1000}"));
     bool ran = false;
     executor.DispatchAt(std::chrono::system_clock::now(), [&ran] { ran = true; });

@@ -171,7 +171,7 @@ int main(int argc, char** argv)
         core::Engine engine;
         engine.GetModuleBus().RegisterModule("diag-network", application.NativeHandle());
         std::atomic_bool ready = false;
-        engine.RegisterHook(core::AfterPhase(core::Phase::kStart), [&] { ready = true; });
+        engine.RegisterHook(core::AfterPhase(core::Phase::kStart), [&ready] { ready = true; });
         engine.Initialize({.cfg_file_path = argv[1]});
         if (std::signal(SIGINT, Stop) == SIG_ERR || std::signal(SIGTERM, Stop) == SIG_ERR) {
             throw std::runtime_error("Cannot install the SIGINT/SIGTERM handlers");

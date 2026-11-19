@@ -324,7 +324,7 @@ TEST(ReporterBridge, PublisherPrepareFailureRemovesNewEndpointAndRetryPreparesRe
     std::unique_ptr<Endpoint> endpoint;
     size_t nextGeneration = 0;
     SlotRegistrationFixture fixture{.fail_at = 0};
-    const auto registerEndpoint = [&] {
+    const auto registerEndpoint = [&endpoint, &nextGeneration] {
         bool created = false;
         if (!endpoint) {
             endpoint = std::make_unique<Endpoint>(Endpoint{++nextGeneration});
@@ -332,17 +332,17 @@ TEST(ReporterBridge, PublisherPrepareFailureRemovesNewEndpointAndRetryPreparesRe
         }
         return std::pair{endpoint.get(), created};
     };
-    const auto attempt = [&] {
+    const auto attempt = [&registerEndpoint, &fixture, &endpoint] {
         const auto [publisher, created] = registerEndpoint();
         const size_t generation = publisher->generation;
         const bool prepared = internal::PreparePublisherRegistration(
             created,
-            [&] {
+            [&fixture] {
                 std::array<ibmw_reporter_slot_v1*, 6> slots{};
                 ibmw_reporter_batch_transaction_v1* transaction = nullptr;
                 return PrepareBatch(&fixture, nullptr, slots.size(), slots.data(), &transaction) != 0;
             },
-            [&] {
+            [&endpoint, &publisher] {
                 ASSERT_EQ(endpoint.get(), publisher);
                 endpoint.reset();
             });

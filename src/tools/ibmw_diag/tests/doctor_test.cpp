@@ -61,7 +61,7 @@ discovery::DiscoverySnapshot Pair()
 Status Policy(const discovery::DiscoverySnapshot& snapshot, const std::string& name)
 {
     const auto checks = doctor::CheckQos(snapshot);
-    const auto it = std::find_if(checks.begin(), checks.end(), [&](const auto& check) {
+    const auto it = std::find_if(checks.begin(), checks.end(), [&name](const auto& check) {
         return check.policy == name && !check.publisher.empty() && !check.subscriber.empty();
     });
     if (it == checks.end()) {

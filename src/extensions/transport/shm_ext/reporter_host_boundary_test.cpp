@@ -431,11 +431,11 @@ TEST_P(ShmReporterDriverName, DirectLoanSlotsFollowTheCtxMetaLoanPath)
     d.Start();
     const std::string url =
         "/transport/" + common::util::UrlEncode(info.topic_name) + "/" + common::util::UrlEncode(kBlobType);
-    ASSERT_TRUE(WaitFor([&] {
+    ASSERT_TRUE(WaitFor([this, &url] {
         auto* pub = Publisher(url);
         return pub != nullptr && pub->HasSubscribers();
     }));
-    const auto value = [&](std::string_view metric) {
+    const auto value = [&info, &driverName](std::string_view metric) {
         return Value(Snapshot(), "direct_shm_loan", metric, info.topic_name, kBlobType, driverName);
     };
     EXPECT_EQ(Records(Snapshot(), "direct_shm_loan", info.topic_name), 6u);
@@ -502,8 +502,8 @@ TEST_P(ShmReporterDriverName, RetainedReceiveSlotsFollowTheLeasePath)
     std::atomic<int> calls{0};
     transport::LoanedMessageHandlerWrapper wrapper;
     wrapper.info = info;
-    wrapper.callback = [&](const ibmw_transport_context_base_t*, const void* p, size_t,
-                           std::function<void()>&& release) {
+    wrapper.callback = [&calls, &mu, &kept](const ibmw_transport_context_base_t*, const void* p, size_t,
+                                            std::function<void()>&& release) {
         uint64_t v;
         std::memcpy(&v, p, sizeof(v));
         calls.fetch_add(1);
@@ -521,15 +521,15 @@ TEST_P(ShmReporterDriverName, RetainedReceiveSlotsFollowTheLeasePath)
     d.Start();
     const std::string url =
         "/transport_zc_pod/" + common::util::UrlEncode(info.topic_name) + "/" + common::util::UrlEncode(kBlobType);
-    ASSERT_TRUE(WaitFor([&] {
+    ASSERT_TRUE(WaitFor([this, &url] {
         auto* pub = Publisher(url);
         return pub != nullptr && pub->HasSubscribers();
     }));
-    const auto value = [&](std::string_view metric) {
+    const auto value = [&info, &driverName](std::string_view metric) {
         return Value(Snapshot(), "retained_shm_receive", metric, info.topic_name, kBlobType, driverName);
     };
     EXPECT_EQ(Records(Snapshot(), "retained_shm_receive", info.topic_name), 9u);
-    const auto publish = [&](uint64_t v) {
+    const auto publish = [&d, &info](uint64_t v) {
         transport::LoanedSampleHandle h;
         ASSERT_TRUE(d.LoanSample(info, sizeof(v), transport::LoanMode::kPodOnly, nullptr, h));
         std::memcpy(h.user_payload_ptr, &v, sizeof(v));
@@ -538,13 +538,15 @@ TEST_P(ShmReporterDriverName, RetainedReceiveSlotsFollowTheLeasePath)
     // 1 kept, 2 throws std, 3 throws non-std, 4 kept, 5 over the limit.
     for (uint64_t v = 1; v <= 4; ++v) {
         publish(v);
-        ASSERT_TRUE(WaitFor([&] { return calls.load() == static_cast<int>(v); })) << v;
+        ASSERT_TRUE(WaitFor([&calls, &v] { return calls.load() == static_cast<int>(v); })) << v;
         // Released in Deliver after the callback threw, before the next sample.
-        ASSERT_TRUE(WaitFor([&] { return value("receive_released") == (v >= 3 ? 2u : v == 2 ? 1u : 0u); })) << v;
+        ASSERT_TRUE(WaitFor([&value, &v] {
+            return value("receive_released") == (v >= 3 ? 2u : v == 2 ? 1u : 0u);
+        })) << v;
     }
     EXPECT_EQ(value("outstanding_current"), 2u);
     publish(5);
-    ASSERT_TRUE(WaitFor([&] { return value("limit_drop") == 1u; }));
+    ASSERT_TRUE(WaitFor([&value] { return value("limit_drop") == 1u; }));
     EXPECT_EQ(calls.load(), 4);
     {
         std::lock_guard<std::mutex> lock(mu);

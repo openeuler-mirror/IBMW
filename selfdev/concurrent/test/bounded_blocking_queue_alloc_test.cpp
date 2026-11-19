@@ -183,8 +183,8 @@ void FailedBlockWithSleepers(bool consumerFirst)
     std::atomic<bool> pushed{false};
     std::thread consumer;
     std::thread producer;
-    const auto startConsumer = [&] {
-        consumer = std::thread([&] {
+    const auto startConsumer = [&consumer, &q, &got] {
+        consumer = std::thread([&q, &got] {
             T o;
             if (q.Pop(o)) {
                 got = Value(o);
@@ -199,13 +199,13 @@ void FailedBlockWithSleepers(bool consumerFirst)
         FailScope fail(FailMode::kAll);
         EXPECT_THROW(q.Push(T(kFirstBlockTicket)), std::bad_alloc);
     }
-    producer = std::thread([&] { pushed = q.Push(T(7)); });
+    producer = std::thread([&pushed, &q] { pushed = q.Push(T(7)); });
     if (!consumerFirst) {
         std::this_thread::sleep_for(50ms);
         EXPECT_FALSE(pushed.load());
         startConsumer();
     }
-    const bool delivered = Eventually([&] { return got.load() == 7 && pushed.load(); });
+    const bool delivered = Eventually([&got, &pushed] { return got.load() == 7 && pushed.load(); });
     EXPECT_TRUE(delivered) << "consumer first: " << consumerFirst;
     if (!delivered) {
         q.Abort();
@@ -240,10 +240,10 @@ void RandomFailuresMpmc(size_t capacity)
     std::atomic<int> errors{0};
     std::vector<std::thread> consumers;
     for (int c = 0; c < kConsumers; ++c) {
-        consumers.emplace_back([&] {
+        consumers.emplace_back([&q, &errors, &seen, &got] {
             std::vector<int64_t> last(kProducers, -1);
             T out;
-            const auto record = [&] {
+            const auto record = [&out, &last, &errors, &seen, &got] {
                 const int64_t v = Value(out);
                 const auto p = static_cast<size_t>(v / kPerProducer);
                 if (last[p] >= v % kPerProducer) {
@@ -263,7 +263,7 @@ void RandomFailuresMpmc(size_t capacity)
     }
     std::vector<std::thread> producers;
     for (int p = 0; p < kProducers; ++p) {
-        producers.emplace_back([&, p] {
+        producers.emplace_back([&q, &ok, &pushed, p] {
             seed = static_cast<uint32_t>(p * 7 + 3);
             for (int i = 0; i < kPerProducer; ++i) {
                 bool done = false;
@@ -283,7 +283,7 @@ void RandomFailuresMpmc(size_t capacity)
     for (auto& t : producers) {
         t.join();
     }
-    EXPECT_TRUE(Eventually([&] { return got.load() >= pushed.load(); }, 60s));
+    EXPECT_TRUE(Eventually([&got, &pushed] { return got.load() >= pushed.load(); }, 60s));
     q.Abort();
     for (auto& t : consumers) {
         t.join();

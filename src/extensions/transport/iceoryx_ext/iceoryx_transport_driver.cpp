@@ -271,8 +271,10 @@ bool IceoryxTransportDriver::RegisterSendType(const runtime::core::transport::Se
         }
         if (!internal::PreparePublisherRegistration(
                 publisherCreated,
-                [&] { return PreparePublisherReporter(reporter_state_, publisher, info, publisherCreated); },
-                [&] { iceoryx_bus_.RollbackPublisher(pattern, publisher); })) {
+                [this, &publisher, &info, &publisherCreated] {
+                    return PreparePublisherReporter(reporter_state_, publisher, info, publisherCreated);
+                },
+                [this, &pattern, &publisher] { iceoryx_bus_.RollbackPublisher(pattern, publisher); })) {
             return false;
         }
 

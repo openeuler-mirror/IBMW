@@ -167,13 +167,13 @@ Ros2TypeSupportHandle LoadRos2TypeSupport(std::string_view ibmwTypeName)
 void ApplyQosDescriptor(const runtime::core::transport::QosDescriptor& descriptor,
                         Ros2TransportDriver::Options::QosOptions& qos)
 {
-    const auto applyString = [&](std::string_view name, std::string& value) {
+    const auto applyString = [&descriptor](std::string_view name, std::string& value) {
         const auto found = descriptor.policies.find(std::string(name));
         if (found != descriptor.policies.end()) {
             value = found->second;
         }
     };
-    const auto applyInt32 = [&](std::string_view name, int32_t& value) {
+    const auto applyInt32 = [&descriptor](std::string_view name, int32_t& value) {
         const auto found = descriptor.policies.find(std::string(name));
         if (found != descriptor.policies.end()) {
             value = std::stoi(found->second);

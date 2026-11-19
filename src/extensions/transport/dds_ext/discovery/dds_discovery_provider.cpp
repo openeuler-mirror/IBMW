@@ -107,7 +107,8 @@ private:
     void RemoveParticipant(const rtps::GUID_t& guid)
     {
         const auto participant = GuidString(guid);
-        std::erase_if(endpoints_, [&](const auto& item) { return item.second.participant_id == participant; });
+        std::erase_if(endpoints_,
+                      [&participant](const auto& item) { return item.second.participant_id == participant; });
     }
 
     void Update(const rtps::GUID_t& guid, const rtps::GUID_t& participant, const char* topic, const char* type,
@@ -130,7 +131,7 @@ private:
                                   const rtps::ParticipantBuiltinTopicData& info, bool& ignored) override
     {
         ignored = false;
-        OnDiscovery([&] {
+        OnDiscovery([this, &reason, &info] {
             if (reason == rtps::ParticipantDiscoveryStatus::REMOVED_PARTICIPANT ||
                 reason == rtps::ParticipantDiscoveryStatus::DROPPED_PARTICIPANT ||
                 reason == rtps::ParticipantDiscoveryStatus::IGNORED_PARTICIPANT) {
@@ -142,7 +143,7 @@ private:
                                   const rtps::PublicationBuiltinTopicData& info, bool& ignored) override
     {
         ignored = false;
-        OnDiscovery([&] {
+        OnDiscovery([this, &reason, &info] {
             if (reason == rtps::WriterDiscoveryStatus::REMOVED_WRITER ||
                 reason == rtps::WriterDiscoveryStatus::IGNORED_WRITER) {
                 endpoints_.erase(GuidString(info.guid));
@@ -157,7 +158,7 @@ private:
                                   const rtps::SubscriptionBuiltinTopicData& info, bool& ignored) override
     {
         ignored = false;
-        OnDiscovery([&] {
+        OnDiscovery([this, &reason, &info] {
             if (reason == rtps::ReaderDiscoveryStatus::REMOVED_READER ||
                 reason == rtps::ReaderDiscoveryStatus::IGNORED_READER) {
                 endpoints_.erase(GuidString(info.guid));
@@ -180,7 +181,7 @@ private:
     }
     void on_participant_discovery(dds::DomainParticipant*, rtps::ParticipantDiscoveryInfo&& info) override
     {
-        OnDiscovery([&] {
+        OnDiscovery([this, &info] {
             if (info.status == rtps::ParticipantDiscoveryInfo::REMOVED_PARTICIPANT ||
                 info.status == rtps::ParticipantDiscoveryInfo::DROPPED_PARTICIPANT) {
                 RemoveParticipant(info.info.m_guid);
@@ -189,7 +190,7 @@ private:
     }
     void on_publisher_discovery(dds::DomainParticipant*, rtps::WriterDiscoveryInfo&& info) override
     {
-        OnDiscovery([&] {
+        OnDiscovery([this, &info] {
             if (info.status == rtps::WriterDiscoveryInfo::REMOVED_WRITER) {
                 endpoints_.erase(GuidString(info.info.guid()));
             } else {
@@ -199,7 +200,7 @@ private:
     }
     void on_subscriber_discovery(dds::DomainParticipant*, rtps::ReaderDiscoveryInfo&& info) override
     {
-        OnDiscovery([&] {
+        OnDiscovery([this, &info] {
             if (info.status == rtps::ReaderDiscoveryInfo::REMOVED_READER) {
                 endpoints_.erase(GuidString(info.info.guid()));
             } else {

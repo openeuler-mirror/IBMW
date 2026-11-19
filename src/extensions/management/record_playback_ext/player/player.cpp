@@ -221,7 +221,8 @@ uint64_t BagPlayer::PlayOnce(uint64_t loopIndex)
         }
         bool complete = true;
         RouteMap candidateRoutes;
-        const auto addRoutes = [&](const std::string& key, std::vector<TopicAdvertisement> advertisements) {
+        const auto addRoutes = [&candidateRoutes](const std::string& key,
+                                                  std::vector<TopicAdvertisement> advertisements) {
             auto& entries = candidateRoutes[key];
             for (auto advertisement : advertisements) {
                 auto client = std::make_unique<UnixRuntimePlaybackClient>(advertisement.control_socket);
@@ -302,11 +303,11 @@ uint64_t BagPlayer::PlayOnce(uint64_t loopIndex)
     const uint64_t offsetNs = static_cast<uint64_t>(options_.start_offset_seconds * 1000000000.0);
     const uint64_t playbackStartTimestamp = info.start_timestamp + offsetNs;
     BagReadOptions readOptions{.start_timestamp = playbackStartTimestamp, .topics = options_.topics};
-    std::thread producer([&] {
+    std::thread producer([this, &readOptions, &queue] {
         try {
-            reader_.ReadMessages(readOptions, [&](BagMessage&& message) {
+            reader_.ReadMessages(readOptions, [this, &queue](BagMessage&& message) {
                 std::unique_lock lock(queue.mutex);
-                queue.can_push.wait(lock, [&] {
+                queue.can_push.wait(lock, [this, &queue] {
                     return queue.stopped || control_.IsStopped() ||
                            queue.messages.size() < options_.read_ahead_queue_size;
                 });
@@ -333,7 +334,8 @@ uint64_t BagPlayer::PlayOnce(uint64_t loopIndex)
     auto pauseStarted = SteadyClock::time_point{};
     uint64_t published = 0;
     std::exception_ptr playbackError;
-    const auto publishToRoute = [&](const std::vector<Route>& route, const ibmw::transport::SerializedMessage& output) {
+    const auto publishToRoute = [this](const std::vector<Route>& route,
+                                       const ibmw::transport::SerializedMessage& output) {
         for (size_t index = 0; index < route.size(); ++index) {
             auto copy = output;
             if (index + 1 != route.size()) {
@@ -361,8 +363,8 @@ uint64_t BagPlayer::PlayOnce(uint64_t loopIndex)
             BagMessage message;
             {
                 std::unique_lock lock(queue.mutex);
-                queue.can_pop.wait(lock,
-                                   [&] { return control_.IsStopped() || !queue.messages.empty() || queue.finished; });
+                queue.can_pop.wait(
+                    lock, [this, &queue] { return control_.IsStopped() || !queue.messages.empty() || queue.finished; });
                 if (control_.IsStopped() || (queue.messages.empty() && queue.finished)) {
                     break;
                 }

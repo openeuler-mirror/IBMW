@@ -111,7 +111,7 @@ double RunThreads(int threads, Fn fn)
     std::atomic<bool> go{false};
     std::vector<std::thread> ts;
     for (int t = 0; t < threads; ++t) {
-        ts.emplace_back([&, t] {
+        ts.emplace_back([&ready, &go, &fn, t] {
             ready.fetch_add(1);
             while (!go.load(std::memory_order_acquire)) {
             }
@@ -137,8 +137,8 @@ bench::Sample EmplaceTakeDisjoint(int threads, uint32_t live, uint64_t pairsPerT
     constexpr uint64_t kWindow = 8;
     M m;
     Prefill(m, live);
-    const double ns = RunThreads(threads, [&](int t) {
-        auto key = [&](uint64_t i) {
+    const double ns = RunThreads(threads, [&pairsPerThread, &m, &threads](int t) {
+        auto key = [&threads, &t](uint64_t i) {
             return static_cast<uint32_t>(i * static_cast<uint64_t>(threads) + static_cast<uint64_t>(t));
         };
         uint64_t sink = 0;
@@ -163,7 +163,7 @@ bench::Sample EmplaceTakeOverlap(int threads, uint32_t live, uint64_t pairsPerTh
 {
     M m;
     Prefill(m, live);
-    const double ns = RunThreads(threads, [&](int t) {
+    const double ns = RunThreads(threads, [&pairsPerThread, &m](int t) {
         XorShift rng{0x9e3779b97f4a7c15ULL * static_cast<uint64_t>(t + 1)};
         uint64_t sink = 0;
         for (uint64_t i = 0; i < pairsPerThread; ++i) {
@@ -184,7 +184,7 @@ bench::Sample ReadMostly(int threads, uint32_t live, uint64_t opsPerThread)
 {
     M m;
     Prefill(m, live);
-    const double ns = RunThreads(threads, [&](int t) {
+    const double ns = RunThreads(threads, [&opsPerThread, &live, &m](int t) {
         XorShift rng{0xd1b54a32d192ed03ULL * static_cast<uint64_t>(t + 1)};
         uint64_t sink = 0;
         uint32_t own = static_cast<uint32_t>(t) << 20;
@@ -221,15 +221,16 @@ int main(int argc, char** argv)
             const uint64_t per = r.N(2'000'000) / static_cast<uint64_t>(t);
             r.Compare(
                 "map/emplace+take/disjoint/" + sz + "/" + th,
-                [&] { return EmplaceTakeDisjoint<SelfdevMap>(t, live, per); },
-                [&] { return EmplaceTakeDisjoint<TbbMap>(t, live, per); }, "tbb");
+                [&t, &live, &per] { return EmplaceTakeDisjoint<SelfdevMap>(t, live, per); },
+                [&t, &live, &per] { return EmplaceTakeDisjoint<TbbMap>(t, live, per); }, "tbb");
             r.Compare(
                 "map/emplace+take/overlap1024/" + sz + "/" + th,
-                [&] { return EmplaceTakeOverlap<SelfdevMap>(t, live, per); },
-                [&] { return EmplaceTakeOverlap<TbbMap>(t, live, per); }, "tbb");
+                [&t, &live, &per] { return EmplaceTakeOverlap<SelfdevMap>(t, live, per); },
+                [&t, &live, &per] { return EmplaceTakeOverlap<TbbMap>(t, live, per); }, "tbb");
             r.Compare(
-                "map/read-mostly 90%/" + sz + "/" + th, [&] { return ReadMostly<SelfdevMap>(t, live, per * 2); },
-                [&] { return ReadMostly<TbbMap>(t, live, per * 2); }, "tbb");
+                "map/read-mostly 90%/" + sz + "/" + th,
+                [&t, &live, &per] { return ReadMostly<SelfdevMap>(t, live, per * 2); },
+                [&t, &live, &per] { return ReadMostly<TbbMap>(t, live, per * 2); }, "tbb");
         }
     }
     return 0;

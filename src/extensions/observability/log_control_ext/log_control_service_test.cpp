@@ -31,7 +31,7 @@ public:
     {
         Rsp response;
         unsigned completed = 0;
-        ibmw::rpc::ServiceCallback callback([&](uint32_t status) {
+        ibmw::rpc::ServiceCallback callback([&expectedStatus, &completed](uint32_t status) {
             EXPECT_EQ(status, expectedStatus);
             ++completed;
         });
@@ -63,7 +63,7 @@ class LogControlServiceTest : public ::testing::Test {
 protected:
     void SetUp() override
     {
-        logging.RegisterLoggerDriverGenFunc("capture", [&] {
+        logging.RegisterLoggerDriverGenFunc("capture", [this] {
             auto driver = std::make_unique<CaptureDriver>();
             capture = driver.get();
             return driver;
@@ -196,7 +196,7 @@ void CheckResponseValidation(const char* payload)
     const ibmw::util::TypeSupportRef type(GetLogControlTypeSupport<T>());
     const nlohmann::json valid = T{};
     const bool hasPayload = *payload != '\0';
-    auto decode = [&](const nlohmann::json& wire, bool expected) {
+    auto decode = [&type](const nlohmann::json& wire, bool expected) {
         SCOPED_TRACE(wire.dump());
         const auto encoded = wire.dump();
         const ibmw_buffer_view_t buffer{encoded.data(), encoded.size()};

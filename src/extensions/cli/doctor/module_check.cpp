@@ -27,7 +27,7 @@ using extension::ModuleLifecycleStatus;
 
 void Validate(const ModuleLifecycleStatus& item)
 {
-    const auto invalid = [&] {
+    const auto invalid = [&item] {
         throw std::invalid_argument("Invalid lifecycle record for module '" + item.module_name + "'.");
     };
     if (item.module_name.empty()) {

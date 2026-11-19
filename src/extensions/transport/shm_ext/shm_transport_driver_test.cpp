@@ -733,9 +733,9 @@ TEST_F(ShmDriverTest, DriverNameAliasIsDropIn)
     ASSERT_TRUE(d.OnMessage(Handler(info, &rx)));
     StopGuard stop{this};
     d.Start();
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
+    ASSERT_TRUE(WaitFor([this, &info] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
     SendInt(info, 5);
-    ASSERT_TRUE(WaitFor([&] { return rx.Ints() == 1; }));
+    ASSERT_TRUE(WaitFor([&rx] { return rx.Ints() == 1; }));
     std::lock_guard<std::mutex> lock(rx.mu);
     EXPECT_EQ(rx.driver, "iceoryx");
 
@@ -774,10 +774,10 @@ TEST_F(ShmDriverTest, SendRoundTrip)
     ASSERT_TRUE(d.OnMessage(Handler(info, &rx)));
     StopGuard stop{this};
     d.Start();
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
+    ASSERT_TRUE(WaitFor([this, &info] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
     for (int32_t v = 1; v <= 5; ++v) {
         SendInt(info, v);
-        ASSERT_TRUE(WaitFor([&] { return rx.Ints() == static_cast<size_t>(v); }));
+        ASSERT_TRUE(WaitFor([&rx, &v] { return rx.Ints() == static_cast<size_t>(v); }));
     }
     std::lock_guard<std::mutex> lock(rx.mu);
     EXPECT_EQ(rx.ints, (std::vector<int32_t>{1, 2, 3, 4, 5}));
@@ -798,9 +798,9 @@ TEST_F(ShmDriverTest, HandlersOnSameTopicShareSubscription)
     EXPECT_EQ(bus_->SubscriptionCount(), 1u);
     StopGuard stop{this};
     d.Start();
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
+    ASSERT_TRUE(WaitFor([this, &info] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
     SendInt(info, 42);
-    ASSERT_TRUE(WaitFor([&] { return a.Ints() == 1 && b.Ints() == 1; }));
+    ASSERT_TRUE(WaitFor([&a, &b] { return a.Ints() == 1 && b.Ints() == 1; }));
     EXPECT_EQ(a.Int(0), 42);
     EXPECT_EQ(b.Int(0), 42);
 }
@@ -819,16 +819,16 @@ TEST_F(ShmDriverTest, SendGrowsLoanForLargeMessages)
     StopGuard stop{this};
     d.Start();
     const auto url = StdUrl(info.topic_name, kBlobType);
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(url); }));
+    ASSERT_TRUE(WaitFor([this, &url] { return HasSubscribers(url); }));
     EXPECT_EQ(Publisher(url)->SizeHint(), 64u);
     const auto big = MakeBlob(100000, 'a');
     SendBlob(info, big);
-    ASSERT_TRUE(WaitFor([&] { return rx.Blobs() == 1; }));
+    ASSERT_TRUE(WaitFor([&rx] { return rx.Blobs() == 1; }));
     EXPECT_EQ(rx.Blob(0), big);
     EXPECT_EQ(Publisher(url)->SizeHint(), 131072u);
     const auto small = MakeBlob(10, 'z');
     SendBlob(info, small);
-    ASSERT_TRUE(WaitFor([&] { return rx.Blobs() == 2; }));
+    ASSERT_TRUE(WaitFor([&rx] { return rx.Blobs() == 2; }));
     EXPECT_EQ(rx.Blob(1), small);
     EXPECT_EQ(Publisher(url)->Outstanding(), 0u);
 }
@@ -843,7 +843,7 @@ TEST_F(ShmDriverTest, SendUsesSerializationCache)
     ASSERT_TRUE(d.OnMessage(Handler(info, &rx)));
     StopGuard stop{this};
     d.Start();
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(StdUrl(info.topic_name, kBlobType)); }));
+    ASSERT_TRUE(WaitFor([this, &info] { return HasSubscribers(StdUrl(info.topic_name, kBlobType)); }));
 
     BlobMsg msg{MakeBlob(5000, 'c')};
     auto array = std::make_shared<ibmw::util::BufferArray>();
@@ -855,7 +855,7 @@ TEST_F(ShmDriverTest, SendUsesSerializationCache)
                                                     new ibmw::util::BufferArrayView(*array),
                                                     [array](const ibmw::util::BufferArrayView* p) { delete p; }));
     d.Send(frame);
-    ASSERT_TRUE(WaitFor([&] { return rx.Blobs() == 1; }));
+    ASSERT_TRUE(WaitFor([&rx] { return rx.Blobs() == 1; }));
     EXPECT_EQ(rx.Blob(0), msg.data);
 }
 
@@ -871,7 +871,7 @@ TEST_F(ShmDriverTest, MalformedChunkIsDiscarded)
     StopGuard stop{this};
     d.Start();
     const auto url = StdUrl(info.topic_name, kIntType);
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(url); }));
+    ASSERT_TRUE(WaitFor([this, &url] { return HasSubscribers(url); }));
     auto* pub = Publisher(url);
     void* chunk = pub->Loan(16);
     ASSERT_NE(chunk, nullptr);
@@ -881,7 +881,7 @@ TEST_F(ShmDriverTest, MalformedChunkIsDiscarded)
     EXPECT_EQ(pub->Stats().publishes, 1u);
     std::this_thread::sleep_for(50ms);
     SendInt(info, 7);
-    ASSERT_TRUE(WaitFor([&] { return rx.Ints() == 1; }));
+    ASSERT_TRUE(WaitFor([&rx] { return rx.Ints() == 1; }));
     EXPECT_EQ(rx.Int(0), 7);
     EXPECT_EQ(rx.calls.load(), 1);
     // Both chunks were taken (none evicted): the malformed one really reached
@@ -901,23 +901,23 @@ TEST_F(ShmDriverTest, DefaultDeliveryNeverBlocksPublisher)
     Received rx;
     std::atomic<bool> gate{false};
     ASSERT_TRUE(d.RegisterSendType(SendType(info)));
-    ASSERT_TRUE(d.OnMessage(Handler(info, &rx, [&] {
+    ASSERT_TRUE(d.OnMessage(Handler(info, &rx, [&gate] {
         while (!gate.load()) {
             std::this_thread::sleep_for(1ms);
         }
     })));
-    StopGuard stop{this, [&] { gate = true; }};
+    StopGuard stop{this, [&gate] { gate = true; }};
     d.Start();
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
+    ASSERT_TRUE(WaitFor([this, &info] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
     SendInt(info, 0);
-    ASSERT_TRUE(WaitFor([&] { return rx.Ints() == 1; })); // handler now stalls
+    ASSERT_TRUE(WaitFor([&rx] { return rx.Ints() == 1; })); // handler now stalls
     const auto t0 = std::chrono::steady_clock::now();
     for (int32_t v = 1; v <= 200; ++v) {
         SendInt(info, v);
     }
     EXPECT_LT(std::chrono::steady_clock::now() - t0, 2s);
     gate = true;
-    ASSERT_TRUE(WaitFor([&] {
+    ASSERT_TRUE(WaitFor([&rx] {
         std::lock_guard<std::mutex> lock(rx.mu);
         return !rx.ints.empty() && rx.ints.back() == 200;
     }));
@@ -935,19 +935,19 @@ TEST_F(ShmDriverTest, LosslessProfileDeliversEverything)
     Received rx;
     std::atomic<int> n{0};
     ASSERT_TRUE(d.RegisterSendType(SendType(info)));
-    ASSERT_TRUE(d.OnMessage(Handler(info, &rx, [&] {
+    ASSERT_TRUE(d.OnMessage(Handler(info, &rx, [&n] {
         if (++n % 100 == 0) {
             std::this_thread::sleep_for(5ms);
         }
     })));
     StopGuard stop{this};
     d.Start();
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
+    ASSERT_TRUE(WaitFor([this, &info] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
     constexpr int32_t kCount = 3000;
     for (int32_t v = 0; v < kCount; ++v) {
         SendInt(info, v);
     }
-    ASSERT_TRUE(WaitFor([&] { return rx.Ints() == kCount; }, 20000ms));
+    ASSERT_TRUE(WaitFor([&rx] { return rx.Ints() == kCount; }, 20000ms));
     std::lock_guard<std::mutex> lock(rx.mu);
     for (int32_t v = 0; v < kCount; ++v) {
         ASSERT_EQ(rx.ints[v], v);
@@ -973,8 +973,8 @@ TEST_F(ShmDriverTest, PodLoanRoundTrip)
     std::vector<uint64_t> got;
     transport::LoanedMessageHandlerWrapper w;
     w.info = info;
-    w.callback = [&](const ibmw_transport_context_base_t* ctx, const void* p, size_t size,
-                     std::function<void()>&& release) {
+    w.callback = [&mu, &got](const ibmw_transport_context_base_t* ctx, const void* p, size_t size,
+                             std::function<void()>&& release) {
         EXPECT_EQ(ctx, nullptr);
         EXPECT_EQ(size, 64u);
         uint64_t v;
@@ -989,7 +989,7 @@ TEST_F(ShmDriverTest, PodLoanRoundTrip)
     StopGuard stop{this};
     d.Start();
     EXPECT_FALSE(d.EnsurePodTopic(info.topic_name + "x", kIntType, 64, 8)); // not in Init any more
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(PodUrl(info.topic_name, kIntType)); }));
+    ASSERT_TRUE(WaitFor([this, &info] { return HasSubscribers(PodUrl(info.topic_name, kIntType)); }));
 
     transport::LoanedSampleHandle h;
     ASSERT_TRUE(d.LoanSample(info, 64, transport::LoanMode::kPodOnly, nullptr, h));
@@ -1001,7 +1001,7 @@ TEST_F(ShmDriverTest, PodLoanRoundTrip)
     d.PublishLoaned(h);
     EXPECT_EQ(h.user_payload_ptr, nullptr);
     EXPECT_EQ(h.driver_token, nullptr);
-    ASSERT_TRUE(WaitFor([&] {
+    ASSERT_TRUE(WaitFor([&mu, &got] {
         std::lock_guard<std::mutex> lock(mu);
         return got.size() == 1;
     }));
@@ -1031,7 +1031,7 @@ TEST_F(ShmDriverTest, CtxMetaLoanRoundTrip)
     ASSERT_TRUE(d.OnMessage(Handler(info, &rx)));
     StopGuard stop{this};
     d.Start();
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
+    ASSERT_TRUE(WaitFor([this, &info] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
 
     auto ctx = PubContext();
     transport::LoanedSampleHandle h;
@@ -1043,7 +1043,7 @@ TEST_F(ShmDriverTest, CtxMetaLoanRoundTrip)
     std::memcpy(h.user_payload_ptr, &msg, sizeof(msg));
     d.PublishLoaned(h);
     EXPECT_EQ(h.driver_token, nullptr);
-    ASSERT_TRUE(WaitFor([&] { return rx.Ints() == 1; }));
+    ASSERT_TRUE(WaitFor([&rx] { return rx.Ints() == 1; }));
     EXPECT_EQ(rx.Int(0), 99);
     EXPECT_EQ(rx.Origin(), "test");
 
@@ -1071,7 +1071,7 @@ TEST_F(ShmDriverTest, SerializedLoanGrows)
     ASSERT_TRUE(d.OnMessage(Handler(info, &rx)));
     StopGuard stop{this};
     d.Start();
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(StdUrl(info.topic_name, kBlobType)); }));
+    ASSERT_TRUE(WaitFor([this, &info] { return HasSubscribers(StdUrl(info.topic_name, kBlobType)); }));
 
     BlobMsg msg{MakeBlob(20000, 's')};
     auto ctx = PubContext();
@@ -1084,7 +1084,7 @@ TEST_F(ShmDriverTest, SerializedLoanGrows)
     EXPECT_EQ(h.user_payload_size, msg.data.size());
     EXPECT_EQ(h.mode, transport::LoanMode::kCtxMetaThenPayloadUnreported);
     d.PublishLoaned(h);
-    ASSERT_TRUE(WaitFor([&] { return rx.Blobs() == 1; }));
+    ASSERT_TRUE(WaitFor([&rx] { return rx.Blobs() == 1; }));
     EXPECT_EQ(rx.Blob(0), msg.data);
 }
 
@@ -1101,7 +1101,7 @@ TEST_F(ShmDriverTest, CtxMetaPublisherHelper)
     ASSERT_TRUE(d.OnMessage(Handler(info, &rx)));
     StopGuard stop{this};
     d.Start();
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(StdUrl(info.topic_name, kBlobType)); }));
+    ASSERT_TRUE(WaitFor([this, &info] { return HasSubscribers(StdUrl(info.topic_name, kBlobType)); }));
 
     transport::TransportDriver* base = &d;
     ShmCtxMetaPublisher pub(base, std::string(info.topic_name), kBlobType, info.msg_type_support_ref);
@@ -1112,7 +1112,7 @@ TEST_F(ShmDriverTest, CtxMetaPublisherHelper)
     // Wait per sample: the default delivery is latest-only (queue depth 1).
     for (size_t i = 1; i <= 3; ++i) {
         ASSERT_TRUE(pub.Publish(*ctx, &msg));
-        ASSERT_TRUE(WaitFor([&] { return rx.Blobs() == i; }));
+        ASSERT_TRUE(WaitFor([&rx, &i] { return rx.Blobs() == i; }));
     }
     EXPECT_EQ(rx.Blob(2), msg.data);
     EXPECT_EQ(rx.Origin(), "test");
@@ -1139,7 +1139,7 @@ TEST_F(ShmDriverTest, RawPodPublisherHelper)
 
     std::mutex mu;
     std::vector<std::string> got;
-    ASSERT_TRUE(d.RegisterPodSubscriber(topic, kRawType, [&](const void* p, size_t size) {
+    ASSERT_TRUE(d.RegisterPodSubscriber(topic, kRawType, [&mu, &got](const void* p, size_t size) {
         std::lock_guard<std::mutex> lock(mu);
         got.emplace_back(static_cast<const char*>(p), size);
     }));
@@ -1147,7 +1147,7 @@ TEST_F(ShmDriverTest, RawPodPublisherHelper)
     d.Start();
     EXPECT_EQ(CreateShmRawPodPublisher(&d, topic + "/late", kRawType, 256), nullptr); // not in Init any more
     const auto url = PodUrl(topic, std::string(kRawType));
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(url); }));
+    ASSERT_TRUE(WaitFor([this, &url] { return HasSubscribers(url); }));
 
     EXPECT_FALSE(pub->Borrow(0).valid());
     EXPECT_FALSE(pub->Publish(ShmLoanedBytes()));
@@ -1158,7 +1158,7 @@ TEST_F(ShmDriverTest, RawPodPublisherHelper)
         std::memset(sample.data(), static_cast<int>('a' + i), 256);
         ASSERT_TRUE(pub->Publish(std::move(sample)));
         EXPECT_FALSE(sample.valid()); // NOLINT(bugprone-use-after-move): moved-from state is specified
-        ASSERT_TRUE(WaitFor([&] {
+        ASSERT_TRUE(WaitFor([&mu, &got, &i] {
             std::lock_guard<std::mutex> lock(mu);
             return got.size() == i;
         }));
@@ -1259,19 +1259,19 @@ TEST_F(ShmDriverTest, RetainedLoanLimitCloseAndReuse)
     StopGuard stop{this};
     d.Start();
     const auto url = PodUrl(info.topic_name, kIntType);
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(url); }));
+    ASSERT_TRUE(WaitFor([this, &url] { return HasSubscribers(url); }));
 
     PublishPod(d, info, 1);
-    ASSERT_TRUE(WaitFor([&] { return probe.Count() == 1; }));
+    ASSERT_TRUE(WaitFor([&probe] { return probe.Count() == 1; }));
     PublishPod(d, info, 2);
-    ASSERT_TRUE(WaitFor([&] { return probe.Count() == 2; }));
+    ASSERT_TRUE(WaitFor([&probe] { return probe.Count() == 2; }));
     PublishPod(d, info, 3); // over the limit: dropped
     std::this_thread::sleep_for(100ms);
     EXPECT_EQ(probe.Count(), 2u);
 
     probe.ReleaseOne();
     PublishPod(d, info, 4);
-    ASSERT_TRUE(WaitFor([&] { return probe.Count() == 3; }));
+    ASSERT_TRUE(WaitFor([&probe] { return probe.Count() == 3; }));
     {
         std::lock_guard<std::mutex> lock(probe.mu);
         EXPECT_EQ(probe.values, (std::vector<uint64_t>{1, 2, 4}));
@@ -1287,15 +1287,15 @@ TEST_F(ShmDriverTest, RetainedLoanLimitCloseAndReuse)
 
     // Closed: the URL can be subscribed again and receives new samples.
     std::atomic<int> again{0};
-    auto sub = bus_->RegisterSubscriber(url, [&](const void*, size_t, std::function<void()>&& release) {
+    auto sub = bus_->RegisterSubscriber(url, [&again](const void*, size_t, std::function<void()>&& release) {
         again.fetch_add(1);
         release();
     });
     ASSERT_NE(sub, nullptr);
     StopGuard stopAgain{this};
-    ASSERT_TRUE(WaitFor([&] { return sub->HasPublisher(); }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub->HasPublisher(); }));
     PublishPod(d, info, 5);
-    ASSERT_TRUE(WaitFor([&] { return again.load() == 1; }));
+    ASSERT_TRUE(WaitFor([&again] { return again.load() == 1; }));
 }
 
 // EXT-18 A retained release functor may run on any thread, more than once,
@@ -1310,10 +1310,10 @@ TEST_F(ShmDriverTest, RetainedReleaseFromOtherThreadAndByDestruction)
     ASSERT_NE(handle, nullptr);
     StopGuard stop{this};
     d.Start();
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(PodUrl(info.topic_name, kIntType)); }));
+    ASSERT_TRUE(WaitFor([this, &info] { return HasSubscribers(PodUrl(info.topic_name, kIntType)); }));
     for (uint64_t v = 1; v <= 3; ++v) {
         PublishPod(d, info, v);
-        ASSERT_TRUE(WaitFor([&] { return probe.Count() == v; }));
+        ASSERT_TRUE(WaitFor([&probe, &v] { return probe.Count() == v; }));
     }
     std::function<void()> r0;
     std::function<void()> r1;
@@ -1325,7 +1325,7 @@ TEST_F(ShmDriverTest, RetainedReleaseFromOtherThreadAndByDestruction)
         r2 = std::move(probe.releases[2]);
         probe.releases.clear();
     }
-    std::thread([&] {
+    std::thread([&r0] {
         r0();
         r0(); // idempotent
     }).join();
@@ -1348,7 +1348,7 @@ TEST_F(ShmDriverTest, ShutdownRefusedOnCallbackThread)
     std::atomic<int> canShutdown{-1};
     std::atomic<int> prepared{-1};
     ASSERT_TRUE(d.RegisterSendType(SendType(info)));
-    ASSERT_TRUE(d.OnMessage(Handler(info, &rx, [&] {
+    ASSERT_TRUE(d.OnMessage(Handler(info, &rx, [&canShutdown, &d, &prepared] {
         canShutdown = d.CanShutdownFromCurrentThread() ? 1 : 0;
         prepared = d.TryPrepareShutdown(10ms) ? 1 : 0;
         d.Shutdown(); // logged and ignored
@@ -1356,14 +1356,14 @@ TEST_F(ShmDriverTest, ShutdownRefusedOnCallbackThread)
     StopGuard stop{this};
     d.Start();
     EXPECT_TRUE(d.CanShutdownFromCurrentThread());
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
+    ASSERT_TRUE(WaitFor([this, &info] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
     SendInt(info, 1);
-    ASSERT_TRUE(WaitFor([&] { return rx.calls.load() == 1; }));
+    ASSERT_TRUE(WaitFor([&rx] { return rx.calls.load() == 1; }));
     EXPECT_EQ(canShutdown.load(), 0);
     EXPECT_EQ(prepared.load(), 0);
     EXPECT_FALSE(bus_->Prepared());
     SendInt(info, 2); // still running
-    ASSERT_TRUE(WaitFor([&] { return rx.calls.load() == 2; }));
+    ASSERT_TRUE(WaitFor([&rx] { return rx.calls.load() == 2; }));
     EXPECT_TRUE(d.TryPrepareShutdown(1s));
     d.Shutdown();
     EXPECT_EQ(bus_->PublisherCount(), 0u);
@@ -1382,9 +1382,9 @@ TEST_F(ShmDriverTest, PrepareWaitsForLoansAndRetainedSamples)
     ASSERT_NE(handle, nullptr);
     StopGuard stop{this};
     d.Start();
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(PodUrl(info.topic_name, kIntType)); }));
+    ASSERT_TRUE(WaitFor([this, &info] { return HasSubscribers(PodUrl(info.topic_name, kIntType)); }));
     PublishPod(d, info, 1);
-    ASSERT_TRUE(WaitFor([&] { return probe.Count() == 1; }));
+    ASSERT_TRUE(WaitFor([&probe] { return probe.Count() == 1; }));
     transport::LoanedSampleHandle loan;
     ASSERT_TRUE(d.LoanSample(info, 8, transport::LoanMode::kPodOnly, nullptr, loan));
 
@@ -1414,7 +1414,7 @@ TEST_F(ShmDriverTest, ShutdownUnblocksLosslessPublisher)
     Received rx;
     std::atomic<bool> releaseHandler{false};
     ASSERT_TRUE(d.RegisterSendType(SendType(info)));
-    ASSERT_TRUE(d.OnMessage(Handler(info, &rx, [&] {
+    ASSERT_TRUE(d.OnMessage(Handler(info, &rx, [&releaseHandler] {
         while (!releaseHandler.load()) {
             std::this_thread::sleep_for(1ms);
         }
@@ -1423,20 +1423,20 @@ TEST_F(ShmDriverTest, ShutdownUnblocksLosslessPublisher)
     std::atomic<int> sent{0};
     JoiningThread producer;
     JoiningThread closer;
-    StopGuard stop{this, [&] { releaseHandler = true; }};
+    StopGuard stop{this, [&releaseHandler] { releaseHandler = true; }};
     d.Start();
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
-    producer = JoiningThread([&] {
+    ASSERT_TRUE(WaitFor([this, &info] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
+    producer = JoiningThread([this, &info, &sent] {
         for (int32_t v = 0; v < 400; ++v) {
             SendInt(info, v);
             sent.fetch_add(1);
         }
     });
     // 1 in the handler + 256 queued; the producer then blocks.
-    ASSERT_TRUE(WaitFor([&] { return sent.load() >= 257; }));
+    ASSERT_TRUE(WaitFor([&sent] { return sent.load() >= 257; }));
     std::this_thread::sleep_for(50ms);
     EXPECT_LT(sent.load(), 400);
-    closer = JoiningThread([&] {
+    closer = JoiningThread([&releaseHandler] {
         std::this_thread::sleep_for(50ms);
         releaseHandler = true; // lets the in-flight callback finish
     });
@@ -1461,7 +1461,7 @@ TEST_F(ShmDriverTest, CrossProcessPeerPublishesToDriver)
     d.Start();
     Peer peer;
     ASSERT_TRUE(peer.Spawn({"pub", StdUrl(info.topic_name, kIntType), "3", "100"}));
-    ASSERT_TRUE(WaitFor([&] { return rx.Ints() == 3; }, 10000ms));
+    ASSERT_TRUE(WaitFor([&rx] { return rx.Ints() == 3; }, 10000ms));
     EXPECT_EQ(peer.ReadLine(), "done");
     std::lock_guard<std::mutex> lock(rx.mu);
     EXPECT_EQ(rx.ints, (std::vector<int32_t>{100, 101, 102}));
@@ -1481,7 +1481,7 @@ TEST_F(ShmDriverTest, CrossProcessDriverPublishesToPeer)
     Peer peer;
     ASSERT_TRUE(peer.Spawn({"sub", url, "3"}));
     ASSERT_EQ(peer.ReadLine(), "ready");
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(url); }, 10000ms));
+    ASSERT_TRUE(WaitFor([this, &url] { return HasSubscribers(url); }, 10000ms));
     for (int32_t v = 7; v <= 9; ++v) {
         SendInt(info, v);
     }
@@ -1630,15 +1630,15 @@ TEST_F(ShmDriverTest, ShutdownUnblocksSendToStalledRemoteConsumer)
     Peer peer;
     ASSERT_TRUE(peer.Spawn({"stall", url}));
     ASSERT_EQ(peer.ReadLine(), "ready");
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(url); }));
-    producer = JoiningThread([&] {
+    ASSERT_TRUE(WaitFor([this, &url] { return HasSubscribers(url); }));
+    producer = JoiningThread([this, &info, &sent] {
         for (int32_t v = 0; v < 64; ++v) {
             SendInt(info, v);
             sent.fetch_add(1);
         }
     });
     // The peer's queue holds 4: the producer is now blocked for good.
-    ASSERT_TRUE(WaitFor([&] { return Publisher(url)->Stats().blocked >= 1; }));
+    ASSERT_TRUE(WaitFor([this, &url] { return Publisher(url)->Stats().blocked >= 1; }));
     EXPECT_LT(sent.load(), 64);
     const auto t0 = std::chrono::steady_clock::now();
     EXPECT_TRUE(d.TryPrepareShutdown(5000ms));
@@ -1736,7 +1736,7 @@ TEST_F(ShmDriverTest, AliasServesDispatcherLoanApi)
                                                                                                 .alignment = 8}));
     std::atomic<uint64_t> received{0};
     ibmw::transport::LoanedMessageCallback callback(
-        [&](const ibmw_transport_context_base_t*, const void* payload, size_t size, ibmw_function_base_t*) {
+        [&received](const ibmw_transport_context_base_t*, const void* payload, size_t size, ibmw_function_base_t*) {
             uint64_t v = 0;
             if (size >= sizeof(v)) {
                 std::memcpy(&v, payload, sizeof(v));
@@ -1751,7 +1751,7 @@ TEST_F(ShmDriverTest, AliasServesDispatcherLoanApi)
                                                                            .callback = callback.NativeHandle()}));
     StopGuard stop{this};
     dispatcher.Start();
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(PodUrl(topic, kIntType)); }));
+    ASSERT_TRUE(WaitFor([this, &topic] { return HasSubscribers(PodUrl(topic, kIntType)); }));
 
     auto handle = dispatcher.Loan(transport::LoanAccessInfoWrapper{.pkg_path = "pkg",
                                                                    .module_name = "module",
@@ -1764,7 +1764,7 @@ TEST_F(ShmDriverTest, AliasServesDispatcherLoanApi)
     const uint64_t value = 0x51;
     std::memcpy(handle.user_payload_ptr, &value, sizeof(value));
     dispatcher.PublishLoaned(handle);
-    EXPECT_TRUE(WaitFor([&] { return received.load() == value; }));
+    EXPECT_TRUE(WaitFor([&received] { return received.load() == value; }));
 }
 
 // ============================================================ listener threads
@@ -1877,12 +1877,12 @@ TEST_F(ShmDriverTest, ListenerThreadOptionsCoverEveryKindAndThread)
     pods.push_back(loanedInfo);
     pods.push_back(retainedInfo);
     for (const auto& info : pods) {
-        ASSERT_TRUE(WaitFor([&] { return HasSubscribers(PodUrl(info.topic_name, kIntType)); }));
+        ASSERT_TRUE(WaitFor([this, &info] { return HasSubscribers(PodUrl(info.topic_name, kIntType)); }));
         PublishPod(d, info, 1);
     }
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(StdUrl(stdInfo.topic_name, kIntType)); }));
+    ASSERT_TRUE(WaitFor([this, &stdInfo] { return HasSubscribers(StdUrl(stdInfo.topic_name, kIntType)); }));
     SendInt(stdInfo, 1);
-    ASSERT_TRUE(WaitFor([&] { return probe.Count() == pods.size() + 1; }));
+    ASSERT_TRUE(WaitFor([&probe, &pods] { return probe.Count() == pods.size() + 1; }));
 
     std::lock_guard<std::mutex> lock(probe.mu);
     EXPECT_TRUE(probe.all_bound);
@@ -1924,7 +1924,7 @@ TEST_F(ShmDriverTest, NoDeliveryBeforeStartKeepsNewestSample)
     PodValues rx;
     ASSERT_TRUE(d.RegisterPodSubscriber(info.topic_name, kIntType, RecordPod(&rx)));
     StopGuard stop{this};
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(PodUrl(info.topic_name, kIntType)); }));
+    ASSERT_TRUE(WaitFor([this, &info] { return HasSubscribers(PodUrl(info.topic_name, kIntType)); }));
     for (uint64_t v = 1; v <= 3; ++v) {
         PublishPod(d, info, v);
     }
@@ -1933,10 +1933,10 @@ TEST_F(ShmDriverTest, NoDeliveryBeforeStartKeepsNewestSample)
     EXPECT_EQ(bus_->ListenerThreads(), 0u);
 
     d.Start();
-    ASSERT_TRUE(WaitFor([&] { return rx.count.load() == 1; }));
+    ASSERT_TRUE(WaitFor([&rx] { return rx.count.load() == 1; }));
     EXPECT_EQ(rx.Snapshot(), std::vector<uint64_t>{3});
     PublishPod(d, info, 4);
-    ASSERT_TRUE(WaitFor([&] { return rx.count.load() == 2; }));
+    ASSERT_TRUE(WaitFor([&rx] { return rx.count.load() == 2; }));
 }
 
 constexpr char kLosslessOptions[] =
@@ -1952,7 +1952,7 @@ TEST_F(ShmDriverTest, LosslessSamplesBeforeStartAreDeliveredInOrder)
     PodValues rx;
     ASSERT_TRUE(d.RegisterPodSubscriber(info.topic_name, kIntType, RecordPod(&rx)));
     StopGuard stop{this};
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(PodUrl(info.topic_name, kIntType)); }));
+    ASSERT_TRUE(WaitFor([this, &info] { return HasSubscribers(PodUrl(info.topic_name, kIntType)); }));
     std::vector<uint64_t> sent;
     for (uint64_t v = 1; v <= 20; ++v) {
         PublishPod(d, info, v);
@@ -1961,7 +1961,7 @@ TEST_F(ShmDriverTest, LosslessSamplesBeforeStartAreDeliveredInOrder)
     std::this_thread::sleep_for(50ms);
     EXPECT_EQ(rx.count.load(), 0u);
     d.Start();
-    ASSERT_TRUE(WaitFor([&] { return rx.count.load() == sent.size(); }));
+    ASSERT_TRUE(WaitFor([&rx, &sent] { return rx.count.load() == sent.size(); }));
     EXPECT_EQ(rx.Snapshot(), sent);
 }
 
@@ -1980,7 +1980,7 @@ TEST_F(ShmDriverTest, HandlersRegisterSafelyWhileSamplesArrive)
     other.Start();
 
     std::atomic_bool halt{false};
-    JoiningThread sender([&] {
+    JoiningThread sender([&halt, &info, &other] {
         IntMsg msg{7};
         auto ctx = PubContext();
         while (!halt.load()) {
@@ -2004,10 +2004,10 @@ TEST_F(ShmDriverTest, HandlersRegisterSafelyWhileSamplesArrive)
     EXPECT_EQ(first.calls.load(), 0);
     EXPECT_EQ(second.calls.load(), 0);
 
-    StopGuard stop{this, [&] { halt = true; }};
+    StopGuard stop{this, [&halt] { halt = true; }};
     d.Start();
-    EXPECT_TRUE(WaitFor([&] { return first.calls.load() > 0 && second.calls.load() > 0; }));
-    EXPECT_TRUE(WaitFor([&] { return more.back()->calls.load() > 0; }));
+    EXPECT_TRUE(WaitFor([&first, &second] { return first.calls.load() > 0 && second.calls.load() > 0; }));
+    EXPECT_TRUE(WaitFor([&more] { return more.back()->calls.load() > 0; }));
     halt = true;
 }
 
@@ -2022,12 +2022,12 @@ TEST_F(ShmDriverTest, ShutdownBeforeStartUnblocksProducer)
     PodValues rx;
     ASSERT_TRUE(d.RegisterPodSubscriber(info.topic_name, kIntType, RecordPod(&rx)));
     const auto url = PodUrl(info.topic_name, kIntType);
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(url); }));
+    ASSERT_TRUE(WaitFor([this, &url] { return HasSubscribers(url); }));
     auto* pub = Publisher(url);
     ASSERT_NE(pub, nullptr);
 
     std::atomic_uint64_t published{0};
-    JoiningThread producer([&] {
+    JoiningThread producer([&d, &info, &published] {
         for (uint64_t v = 1; v <= 300; ++v) {
             transport::LoanedSampleHandle h;
             if (!d.LoanSample(info, sizeof(v), transport::LoanMode::kPodOnly, nullptr, h)) {
@@ -2038,7 +2038,7 @@ TEST_F(ShmDriverTest, ShutdownBeforeStartUnblocksProducer)
             published.fetch_add(1);
         }
     });
-    ASSERT_TRUE(WaitFor([&] { return pub->Stats().blocked > 0; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub->Stats().blocked > 0; }));
     EXPECT_EQ(published.load(), 256u);
 
     ASSERT_TRUE(d.TryPrepareShutdown(5s));
@@ -2073,13 +2073,13 @@ TEST_F(ShmDriverTest, RetainedAtMaxLimitDoesNotStrandSamples)
             probe.releases.push_back(std::move(release));
         },
         options);
-    StopGuard stop{this, [&] { probe.ReleaseAll(); }};
+    StopGuard stop{this, [&probe] { probe.ReleaseAll(); }};
     d.Start();
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(PodUrl(info.topic_name, kIntType)); }));
+    ASSERT_TRUE(WaitFor([this, &info] { return HasSubscribers(PodUrl(info.topic_name, kIntType)); }));
 
     for (uint64_t v = 1; v <= shm::kMaxChunksHeldPerSubscriber; ++v) {
         PublishPod(d, info, v);
-        ASSERT_TRUE(WaitFor([&] { return probe.Count() == v; }));
+        ASSERT_TRUE(WaitFor([&probe, &v] { return probe.Count() == v; }));
     }
     EXPECT_EQ(sub->Outstanding(), size_t{shm::kMaxChunksHeldPerSubscriber});
 
@@ -2089,12 +2089,12 @@ TEST_F(ShmDriverTest, RetainedAtMaxLimitDoesNotStrandSamples)
     EXPECT_EQ(sub->Stats().takes, uint64_t{shm::kMaxChunksHeldPerSubscriber});
 
     probe.ReleaseOne();
-    EXPECT_TRUE(WaitFor([&] { return sub->Dropped() == 1; }));
+    EXPECT_TRUE(WaitFor([&sub] { return sub->Dropped() == 1; }));
     EXPECT_EQ(sub->Stats().takes, uint64_t{shm::kMaxChunksHeldPerSubscriber} + 1);
     EXPECT_EQ(probe.Count(), size_t{shm::kMaxChunksHeldPerSubscriber});
 
     PublishPod(d, info, 2000); // a released slot serves the next sample
-    ASSERT_TRUE(WaitFor([&] { return probe.Count() == size_t{shm::kMaxChunksHeldPerSubscriber} + 1; }));
+    ASSERT_TRUE(WaitFor([&probe] { return probe.Count() == size_t{shm::kMaxChunksHeldPerSubscriber} + 1; }));
     std::lock_guard<std::mutex> lock(probe.mu);
     EXPECT_EQ(probe.values.back(), 2000u);
 }
@@ -2173,7 +2173,7 @@ TEST(ShmGateTest, CloseRacingStripedAcquiresNeverReadsIdleEarly)
         std::atomic_bool stop{false};
         std::vector<JoiningThread> threads;
         for (size_t t = 0; t < kThreads; ++t) {
-            threads.emplace_back([&] {
+            threads.emplace_back([&stop, &gate, &held, &touched, &admitted] {
                 bool counted = false;
                 while (!stop.load()) {
                     auto lease = gate->TryAcquire();
@@ -2232,7 +2232,7 @@ TEST_F(ShmDriverTest, ShutdownRacesConcurrentSendAndLoans)
         std::atomic_uint64_t ops{0};
         std::vector<JoiningThread> threads;
         for (int t = 0; t < kTopics; ++t) {
-            threads.emplace_back([&, t] {
+            threads.emplace_back([&halt, &infos, &d, &ops, t] {
                 IntMsg msg{t};
                 auto ctx = PubContext();
                 while (!halt.load(std::memory_order_relaxed)) {
@@ -2246,17 +2246,17 @@ TEST_F(ShmDriverTest, ShutdownRacesConcurrentSendAndLoans)
                 }
             });
         }
-        auto haltThreads = [&] {
+        auto haltThreads = [&halt, &threads] {
             halt = true;
             threads.clear();
         };
         StopGuard stop{this, haltThreads};
-        ASSERT_TRUE(WaitFor([&] { return ops.load() > 50; }));
+        ASSERT_TRUE(WaitFor([&ops] { return ops.load() > 50; }));
         ASSERT_TRUE(d.TryPrepareShutdown(10s));
         d.Shutdown();
         EXPECT_EQ(bus_->PublisherCount(), 0u);
         const uint64_t atShutdown = ops.load();
-        ASSERT_TRUE(WaitFor([&] { return ops.load() > atShutdown + 50; })); // refused, not crashed
+        ASSERT_TRUE(WaitFor([&ops, &atShutdown] { return ops.load() > atShutdown + 50; })); // refused, not crashed
         haltThreads();
         EXPECT_EQ(d.SendFailures(), 0u);
     }
@@ -2498,9 +2498,9 @@ TEST_F(ShmDriverTest, ReportsSelfdevHealthCounters)
     ASSERT_TRUE(d.OnMessage(Handler(info, &rx)));
     StopGuard stop{this};
     d.Start();
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
+    ASSERT_TRUE(WaitFor([this, &info] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
     SendInt(info, 1);
-    ASSERT_TRUE(WaitFor([&] { return rx.Ints() == 1; }));
+    ASSERT_TRUE(WaitFor([&rx] { return rx.Ints() == 1; }));
 
     const auto stats = bus_->Stats();
     const auto report = d.GenInitializationReport();
@@ -2529,7 +2529,7 @@ TEST_F(ShmDriverTest, BusStatsSumEveryEndpoint)
     ASSERT_TRUE(d.RegisterPodSubscriber(a.topic_name, kIntType, RecordPod(&rx)));
     StopGuard stop{this};
     d.Start();
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(PodUrl(a.topic_name, kIntType)); }));
+    ASSERT_TRUE(WaitFor([this, &a] { return HasSubscribers(PodUrl(a.topic_name, kIntType)); }));
     const auto stats = bus_->Stats();
     uint64_t expectedDeferred = 0;
     for (const auto& url : {PodUrl(a.topic_name, kIntType), PodUrl(b.topic_name, kIntType)}) {
@@ -2555,9 +2555,9 @@ TEST_F(ShmDriverTest, BusReinitializesAfterShutdown)
     ASSERT_TRUE(first.EnsurePodTopic(info.topic_name, kIntType, 8, 8));
     ASSERT_TRUE(first.OnMessage(Handler(info, &rx1)));
     first.Start();
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
+    ASSERT_TRUE(WaitFor([this, &info] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
     SendInt(info, 1);
-    ASSERT_TRUE(WaitFor([&] { return rx1.Ints() == 1; }));
+    ASSERT_TRUE(WaitFor([&rx1] { return rx1.Ints() == 1; }));
 
     // The engine path: the extension shuts the bus down, the driver never hears.
     ASSERT_TRUE(bus_->TryPrepareShutdown(5s));
@@ -2587,9 +2587,9 @@ TEST_F(ShmDriverTest, BusReinitializesAfterShutdown)
     StopGuard stop{this};
     driver_->Start();
     EXPECT_EQ(bus_->ListenerThreads(), 1u);
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
+    ASSERT_TRUE(WaitFor([this, &info] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
     SendInt(info, 2);
-    ASSERT_TRUE(WaitFor([&] { return rx2.Ints() == 1; }));
+    ASSERT_TRUE(WaitFor([&rx2] { return rx2.Ints() == 1; }));
     EXPECT_EQ(rx2.Int(0), 2);
     EXPECT_EQ(rx1.Ints(), 1u);
     auto* fresh = Publisher(StdUrl(info.topic_name, kIntType));
@@ -2613,7 +2613,7 @@ TEST_F(ShmDriverTest, BusReinitializesAfterShutdown)
     stale->Shutdown();
     EXPECT_TRUE(bus_->TryAcquireOperation());
     SendInt(info, 4);
-    ASSERT_TRUE(WaitFor([&] { return rx2.Ints() == 2; }));
+    ASSERT_TRUE(WaitFor([&rx2] { return rx2.Ints() == 2; }));
     EXPECT_EQ(rx2.Int(1), 4);
     EXPECT_EQ(fresh->Stats().publishes, 2u);
 }
@@ -2637,7 +2637,7 @@ TEST_F(ShmDriverTest, RefusedPublishReleasesLoan)
     const auto stdUrl = StdUrl(info.topic_name, kBlobType);
     const auto podUrl = PodUrl(info.topic_name, kBlobType);
     // The library only allocates in a publish when it has a subscriber.
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(stdUrl) && HasSubscribers(podUrl); }));
+    ASSERT_TRUE(WaitFor([this, &stdUrl, &podUrl] { return HasSubscribers(stdUrl) && HasSubscribers(podUrl); }));
     auto* stdPub = Publisher(stdUrl);
     auto* podPub = Publisher(podUrl);
     ASSERT_NE(stdPub, nullptr);
@@ -2673,7 +2673,7 @@ TEST_F(ShmDriverTest, RefusedPublishReleasesLoan)
                                                     new ibmw::util::BufferArrayView(*array),
                                                     [array](const ibmw::util::BufferArrayView* p) { delete p; }));
     d.Send(frame);
-    ASSERT_TRUE(WaitFor([&] { return rx.Blobs() == 1; }));
+    ASSERT_TRUE(WaitFor([&rx] { return rx.Blobs() == 1; }));
     {
         ScopedLogCounter log;
         shm::test::FailAllocations(1);
@@ -2687,10 +2687,10 @@ TEST_F(ShmDriverTest, RefusedPublishReleasesLoan)
     EXPECT_EQ(stdPub->Stats().publishes, 1u);
 
     d.Send(frame);
-    ASSERT_TRUE(WaitFor([&] { return rx.Blobs() == 2; }));
+    ASSERT_TRUE(WaitFor([&rx] { return rx.Blobs() == 2; }));
     EXPECT_EQ(rx.Blob(1), msg.data);
     PublishPod(d, info, 7);
-    ASSERT_TRUE(WaitFor([&] { return pods.count.load() == 1; }));
+    ASSERT_TRUE(WaitFor([&pods] { return pods.count.load() == 1; }));
     EXPECT_EQ(pods.Snapshot().at(0), 7u);
     EXPECT_TRUE(d.TryPrepareShutdown(1s));
 }
@@ -2711,9 +2711,9 @@ TEST_F(ShmDriverTest, StartCanBeRetriedAfterFailure)
     EXPECT_EQ(bus_->ListenerThreads(), 0u);
     d.Start();
     EXPECT_EQ(bus_->ListenerThreads(), 1u);
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
+    ASSERT_TRUE(WaitFor([this, &info] { return HasSubscribers(StdUrl(info.topic_name, kIntType)); }));
     SendInt(info, 7);
-    ASSERT_TRUE(WaitFor([&] { return rx.Ints() == 1; }));
+    ASSERT_TRUE(WaitFor([&rx] { return rx.Ints() == 1; }));
     EXPECT_EQ(rx.Int(0), 7);
     try {
         d.Start();
@@ -2734,7 +2734,7 @@ TEST_F(ShmDriverTest, PreStartPodLoanRacesPodTopicRegistration)
     std::atomic_bool done{false};
     size_t loans = 0;
     {
-        JoiningThread registrar([&] {
+        JoiningThread registrar([&d, &info, &done] {
             for (int i = 0; i < 64; ++i) {
                 EXPECT_TRUE(d.EnsurePodTopic(info.topic_name + "/" + std::to_string(i), kIntType, 8, 8));
             }
@@ -2946,7 +2946,7 @@ TEST_F(ShmDriverTest, IoxCompatPodPublisher)
 
     std::mutex mu;
     std::vector<CompatPod> got;
-    ASSERT_TRUE(RegisterPodSubscriber<CompatPod>(&d, topic, kType, [&](const CompatPod& msg) {
+    ASSERT_TRUE(RegisterPodSubscriber<CompatPod>(&d, topic, kType, [&mu, &got](const CompatPod& msg) {
         std::lock_guard<std::mutex> lock(mu);
         got.push_back(msg);
     }));
@@ -2954,11 +2954,11 @@ TEST_F(ShmDriverTest, IoxCompatPodPublisher)
     d.Start();
     EXPECT_EQ(CreatePodPublisher<CompatPod>(&d, topic + "/late", kType), nullptr); // not in Init any more
     const auto url = PodUrl(topic, std::string(kType));
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(url); }));
+    ASSERT_TRUE(WaitFor([this, &url] { return HasSubscribers(url); }));
     auto* raw = Publisher(url);
     ASSERT_NE(raw, nullptr);
-    auto received = [&](size_t n) {
-        return WaitFor([&] {
+    auto received = [&mu, &got](size_t n) {
+        return WaitFor([&mu, &got, &n] {
             std::lock_guard<std::mutex> lock(mu);
             return got.size() == n;
         });
@@ -3052,14 +3052,14 @@ TEST_F(ShmDriverTest, IoxCompatRawPodPublisher)
 
     std::mutex mu;
     std::vector<std::string> got;
-    ASSERT_TRUE(RegisterRawPodSubscriber(&d, topic, kRawType, [&](const void* p, size_t size) {
+    ASSERT_TRUE(RegisterRawPodSubscriber(&d, topic, kRawType, [&mu, &got](const void* p, size_t size) {
         std::lock_guard<std::mutex> lock(mu);
         got.emplace_back(static_cast<const char*>(p), size);
     }));
     StopGuard stop{this};
     d.Start();
     const auto url = PodUrl(topic, std::string(kRawType));
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(url); }));
+    ASSERT_TRUE(WaitFor([this, &url] { return HasSubscribers(url); }));
     auto* raw = Publisher(url);
     ASSERT_NE(raw, nullptr);
 
@@ -3069,7 +3069,7 @@ TEST_F(ShmDriverTest, IoxCompatRawPodPublisher)
     ASSERT_TRUE(sample.is_valid());
     std::memset(sample.get(), 'r', 512);
     ASSERT_TRUE(pub->publish(std::move(sample)));
-    ASSERT_TRUE(WaitFor([&] {
+    ASSERT_TRUE(WaitFor([&mu, &got] {
         std::lock_guard<std::mutex> lock(mu);
         return got.size() == 1;
     }));
@@ -3114,7 +3114,7 @@ TEST_F(ShmDriverTest, IoxCompatCtxMetaBuffer)
     StopGuard stop{this};
     d.Start();
     const auto url = StdUrl(info.topic_name, kBlobType);
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(url); }));
+    ASSERT_TRUE(WaitFor([this, &url] { return HasSubscribers(url); }));
     auto* raw = Publisher(url);
     ASSERT_NE(raw, nullptr);
 
@@ -3128,7 +3128,7 @@ TEST_F(ShmDriverTest, IoxCompatCtxMetaBuffer)
     EXPECT_FALSE(pub->publish(IoxCtxMetaLoanedBuffer()));
     ASSERT_TRUE(pub->publish(std::move(buf)));
     EXPECT_FALSE(buf.is_valid()); // NOLINT(bugprone-use-after-move): moved-from state is specified
-    ASSERT_TRUE(WaitFor([&] { return rx.Blobs() == 1; }));
+    ASSERT_TRUE(WaitFor([&rx] { return rx.Blobs() == 1; }));
     EXPECT_EQ(rx.Blob(0), payload);
     EXPECT_EQ(rx.Origin(), "test");
 
@@ -3149,7 +3149,7 @@ TEST_F(ShmDriverTest, IoxCompatCtxMetaBuffer)
     EXPECT_FALSE(pub->publish(std::move(duplicate)));
     EXPECT_EQ(raw->Stats().publishes, publishes + 1);
     EXPECT_EQ(raw->Outstanding(), 0u);
-    ASSERT_TRUE(WaitFor([&] { return rx.Blobs() == 2; }));
+    ASSERT_TRUE(WaitFor([&rx] { return rx.Blobs() == 2; }));
     EXPECT_EQ(rx.Blob(1), "dupl");
 }
 
@@ -3166,7 +3166,7 @@ TEST_F(ShmDriverTest, IoxCompatCtxMetaTypedPublisher)
     StopGuard stop{this};
     d.Start();
     const auto url = StdUrl(info.topic_name, kBlobType);
-    ASSERT_TRUE(WaitFor([&] { return HasSubscribers(url); }));
+    ASSERT_TRUE(WaitFor([this, &url] { return HasSubscribers(url); }));
 
     auto pub = CreateCtxMetaTypedPublisher<BlobMsg>(&d, info.topic_name, kBlobType);
     ASSERT_NE(pub, nullptr);
@@ -3177,7 +3177,7 @@ TEST_F(ShmDriverTest, IoxCompatCtxMetaTypedPublisher)
     for (size_t i = 1; i <= 2; ++i) {
         BlobMsg msg{MakeBlob(5000 * i, static_cast<char>('a' + i))};
         ASSERT_TRUE(pub->publish(*ctx, msg));
-        ASSERT_TRUE(WaitFor([&] { return rx.Blobs() == i; }));
+        ASSERT_TRUE(WaitFor([&rx, &i] { return rx.Blobs() == i; }));
         EXPECT_EQ(rx.Blob(i - 1), msg.data);
     }
     EXPECT_EQ(rx.Origin(), "test");

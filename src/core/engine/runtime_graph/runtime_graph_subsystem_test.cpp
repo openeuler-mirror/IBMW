@@ -133,11 +133,11 @@ ibmw:
             .provider_clear_option = "clear",
             .provider_strip_leading_slash_option = "strip"};
         Engine engine;
-        engine.RegisterHook(Before(Phase::kInitialize, Subsystem::kTransport), [&] {
+        engine.RegisterHook(Before(Phase::kInitialize, Subsystem::kTransport), [&engine, &capability] {
             engine.GetTransportBus().RegisterTransportDriver(std::make_unique<GraphTestDriver>(),
                                                              transport::TransportDriverCapabilitiesV1{}, capability);
         });
-        engine.RegisterHook(Before(Phase::kInitialize, Subsystem::kModule), [&] {
+        engine.RegisterHook(Before(Phase::kInitialize, Subsystem::kModule), [&loader, &engine] {
             transport::SendTypeWrapper publisher;
             publisher.info = {.msg_type = "json:fixture.Message",
                               .topic_name = "/test",

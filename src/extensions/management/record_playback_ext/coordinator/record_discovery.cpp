@@ -106,7 +106,7 @@ RecordConnection LoadRecordConnection(RecordDiscoveryOptions& options,
     const YAML::Node root = YAML::LoadFile(path.string());
     MW_ASSERT(root.IsMap() && root["ibmw"] && root["ibmw"].IsMap(), "Recorder config must contain an 'ibmw' map.");
     const auto ibmw = root["ibmw"];
-    const auto localPath = [&](const std::string& value) {
+    const auto localPath = [&path](const std::string& value) {
         MW_ASSERT(!value.empty(), "Recorder configuration path cannot be empty.");
         std::filesystem::path file(value);
         return (file.is_relative() ? path.parent_path() / file : file).lexically_normal().string();
@@ -248,7 +248,7 @@ CaptureGraph ResolveNetworkCaptureGraph(const ibmw::discovery::DiscoverySnapshot
                 policies = {
                     {"reliability", "reliable"}, {"durability", "transient_local"}, {"liveliness", "automatic"}};
             }
-            const auto is = [&](const char* key, const char* value) {
+            const auto is = [&discovered](const char* key, const char* value) {
                 const auto found = discovered.qos.policies.find(key);
                 return found != discovered.qos.policies.end() && found->second == value;
             };

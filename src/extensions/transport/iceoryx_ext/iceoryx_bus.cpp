@@ -303,7 +303,7 @@ IoxLoanedShm IoxPublisher::LoanShm(size_t minSize)
 {
     void* chunk = nullptr;
     size_t loanSize = 0;
-    const bool loaned = loan_tracker_.TryTrackLoan([&] {
+    const bool loaned = loan_tracker_.TryTrackLoan([this, &minSize, &chunk, &loanSize] {
         const auto nextSize = NextIoxShmSize(shm_size_, minSize);
         if (!nextSize) {
             return false;
@@ -335,7 +335,7 @@ void IoxPublisher::ReleaseShm(IoxLoanedShm& loanedShm) noexcept
 
 void IoxPublisher::UpdateLoanShm(IoxLoanedShm& loanedShm, size_t minSize)
 {
-    const bool replaced = loan_tracker_.ReplaceTrackedLoan([&] {
+    const bool replaced = loan_tracker_.ReplaceTrackedLoan([this, &minSize, &loanedShm] {
         const auto nextSize = NextIoxShmSize(shm_size_, minSize);
         if (!nextSize) {
             return false;
@@ -410,7 +410,7 @@ void* IoxPublisher::LoanRaw(size_t requestedSize, size_t alignment)
         return nullptr;
     }
     void* chunk = nullptr;
-    if (!loan_tracker_.TryTrackLoan([&] {
+    if (!loan_tracker_.TryTrackLoan([this, &request, &chunk] {
             auto loanResult = publisher_.loan(request->payload_size, request->alignment);
             if (loanResult.has_error()) {
                 return false;
@@ -878,18 +878,20 @@ std::shared_ptr<IoxSubscriptionState> IceoryxBus::RegisterSubscriber(std::string
         }
     } catch (...) {
         const bool quiescent = internal::RunIoxRegistrationRollback(
-            [&] {
+            [&callbackContext] {
                 if (callbackContext) {
                     callbackContext->Close();
                 }
             },
-            [&] {
+            [&attached, &subscription, &listener] {
                 if (attached && subscription) {
                     listener->detachEvent(subscription->Subscriber(), iox::popo::SubscriberEvent::DATA_RECEIVED);
                 }
             },
-            [&] { return !callbackContext || callbackContext->WaitForQuiescence(std::chrono::seconds(1)); },
-            [&] {
+            [&callbackContext] {
+                return !callbackContext || callbackContext->WaitForQuiescence(std::chrono::seconds(1));
+            },
+            [&control, &url, &callbackContext] {
                 std::lock_guard<std::mutex> controlLock(control->mutex);
                 control->subscriptions.Rollback(url);
                 if (callbackContext) {

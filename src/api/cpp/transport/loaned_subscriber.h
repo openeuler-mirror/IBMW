@@ -175,7 +175,7 @@ public:
                     }
                     // Public callback boundary: user exceptions must not cross the
                     // noexcept Function invoker used by the C ABI bridge.
-                    guard->Invoke([&] { cbHolder(*static_cast<const T*>(payloadPtr)); });
+                    guard->Invoke([&cbHolder, &payloadPtr] { cbHolder(*static_cast<const T*>(payloadPtr)); });
                 });
 
             // msg_type_support is required by the dispatcher for symmetry with
@@ -207,7 +207,9 @@ public:
                         return;
                     }
                     // See Attach(): this bridge is a noexcept callback boundary.
-                    guard->Invoke([&] { cbHolder(*static_cast<const T*>(payloadPtr), payloadSize); });
+                    guard->Invoke([&cbHolder, &payloadPtr, &payloadSize] {
+                        cbHolder(*static_cast<const T*>(payloadPtr), payloadSize);
+                    });
                 });
 
             return receiver.AttachLoaned(GetPodTypeSupport(msgType), std::move(bridged));
@@ -233,7 +235,9 @@ public:
                         return;
                     }
                     // Local/moved ReceivedLoan destruction releases exactly once.
-                    guard->Invoke([&] { cbHolder(*static_cast<const T*>(payloadPtr), payloadSize, std::move(loan)); });
+                    guard->Invoke([&cbHolder, &payloadPtr, &payloadSize, &loan] {
+                        cbHolder(*static_cast<const T*>(payloadPtr), payloadSize, std::move(loan));
+                    });
                 });
 
             return receiver.AttachLoanedRetained(GetPodTypeSupport(msgType), std::move(bridged), outSubscription,

@@ -102,11 +102,11 @@ TEST(ConcurrentHashMapTest, Visit)
     EXPECT_TRUE(m.Visit(1, [](int& v) { v += 41; }));
     EXPECT_EQ(m.Get(1), std::optional<int>(42));
     bool called = false;
-    EXPECT_FALSE(m.Visit(2, [&](int&) { called = true; }));
+    EXPECT_FALSE(m.Visit(2, [&called](int&) { called = true; }));
     EXPECT_FALSE(called);
     const auto& cm = m;
     int seen = 0;
-    EXPECT_TRUE(cm.Visit(1, [&](const int& v) { seen = v; }));
+    EXPECT_TRUE(cm.Visit(1, [&seen](const int& v) { seen = v; }));
     EXPECT_EQ(seen, 42);
 }
 
@@ -121,7 +121,7 @@ TEST(ConcurrentHashMapTest, ForEachSizeClear)
     EXPECT_EQ(m.Size(), 100u);
     int count = 0;
     long sum = 0;
-    m.ForEach([&](const int& k, int& v) {
+    m.ForEach([&count, &sum](const int& k, int& v) {
         EXPECT_EQ(v, k * 2);
         ++count;
         sum += k;
@@ -161,7 +161,7 @@ TEST(ConcurrentHashMapTest, ConcurrentEmplaceSameKey)
         std::atomic<int> winners{0};
         std::vector<std::thread> threads;
         for (int t = 0; t < 8; ++t) {
-            threads.emplace_back([&, t] {
+            threads.emplace_back([&m, &winners, t] {
                 if (m.Emplace(1, t)) {
                     ++winners;
                 }
@@ -183,7 +183,7 @@ TEST(ConcurrentHashMapTest, ConcurrentTakeSameKey)
         std::atomic<int> winners{0};
         std::vector<std::thread> threads;
         for (int t = 0; t < 8; ++t) {
-            threads.emplace_back([&] {
+            threads.emplace_back([&m, &winners] {
                 if (auto v = m.Take(1); v && *v) {
                     ++winners;
                 }
@@ -206,7 +206,7 @@ TEST(ConcurrentHashMapTest, MixedStress)
     std::atomic<long> taken{0};
     std::vector<std::thread> threads;
     for (int t = 0; t < kThreads; ++t) {
-        threads.emplace_back([&, t] {
+        threads.emplace_back([&m, &inserted, &taken, t] {
             std::mt19937 rng(static_cast<uint32_t>(t) * 7919u + 1u);
             std::uniform_int_distribution<uint32_t> key(0, 1023);
             std::uniform_int_distribution<int> op(0, 2);
@@ -468,7 +468,7 @@ TEST(NodeCacheTest, ConcurrentPushPop)
     std::atomic<int> reused{0};
     std::vector<std::thread> ts;
     for (int t = 0; t < kThreads; ++t) {
-        ts.emplace_back([&] {
+        ts.emplace_back([&c, &reused] {
             for (int i = 0; i < kIters; ++i) {
                 void* p = c.Pop(24);
                 if (p != nullptr) {

@@ -217,7 +217,7 @@ void EnsureRuntimePlaybackPublisherRules(ibmw::extension::RuntimeV2& runtime)
             continue;
         }
         const std::string topic = subscriber["topic"].as<std::string>();
-        const auto existing = std::find_if(publishers.begin(), publishers.end(), [&](const auto& publisher) {
+        const auto existing = std::find_if(publishers.begin(), publishers.end(), [&topic](const auto& publisher) {
             return publisher["topic"] && publisher["topic"].template as<std::string>() == topic;
         });
         if (existing != publishers.end()) {

@@ -1502,7 +1502,7 @@ int RunInfo(int argc, const char* const* argv)
     std::string playbackError;
     if (playable) {
         try {
-            reader->ReadMessages({}, [&](BagMessage&& message) {
+            reader->ReadMessages({}, [&playable, &readableMessageCount](BagMessage&& message) {
                 if (message.payload == nullptr) {
                     playable = false;
                     return false;
@@ -1707,7 +1707,7 @@ int RunPlay(int argc, const char* const* argv)
     g_pause_toggle_requested = false;
     SignalGuard signalGuard;
     KeyboardControlGuard keyboard(control, options.disable_keyboard_controls);
-    std::jthread signalMonitor([&](std::stop_token stopToken) {
+    std::jthread signalMonitor([&control, &options](std::stop_token stopToken) {
         while (!stopToken.stop_requested() && !control.IsStopped()) {
             if (g_pause_toggle_requested.exchange(false)) {
                 control.TogglePause();
@@ -1818,7 +1818,7 @@ int RunRecord(int argc, const char* const* argv)
     if (options.use_sim_time && topicHasPublisher("/clock")) {
         captureTopics.emplace("/clock");
     }
-    const auto loadTopicTypeSupport = [&](const std::set<std::string>& topics) {
+    const auto loadTopicTypeSupport = [&graph, &typeSupportRegistry](const std::set<std::string>& topics) {
         // Native capture still needs schemas for the actual envelope format.
         // Only transcoding depends on serialization functions in the package.
         for (const auto& topic : topics) {
@@ -1860,12 +1860,13 @@ int RunRecord(int argc, const char* const* argv)
     std::mutex runtimeTapErrorMutex;
     std::optional<std::string> runtimeTapError;
     runtime::core::topic_io::RegistrySubscriptionRuntime registrySubscriptions;
-    const RegistrySubscriptionFilter registryAvailable = [&](const auto& subscription) {
+    const RegistrySubscriptionFilter registryAvailable = [&registrySubscriptions](const auto& subscription) {
         return registrySubscriptions.Available(subscription);
     };
     BagCapturePlanner planner(
         graph,
-        [&](const CaptureEndpoint& endpoint) -> std::unique_ptr<SerializedMessageSource> {
+        [&operations, &captureLogger, &registrySubscriptions, &runtimeTapCoordinator, &runtimeTapErrorMutex,
+         &runtimeTapError](const CaptureEndpoint& endpoint) -> std::unique_ptr<SerializedMessageSource> {
             if (!endpoint.registry_advertisement) {
                 MW_ASSERT(operations.supports_topic(operations.context, endpoint.topic),
                           "Driver '{}' does not support type '{}'.", endpoint.driver, endpoint.topic.msg_type);
@@ -1927,7 +1928,8 @@ int RunRecord(int argc, const char* const* argv)
     coordinator.Start();
     runtimeTapCoordinator = &coordinator;
 
-    const auto registerUnpublishedChannels = [&](const std::set<std::string>& topics) {
+    const auto registerUnpublishedChannels = [&topicHasPublisher, &graph,
+                                              &coordinator](const std::set<std::string>& topics) {
         for (const auto& topic : topics) {
             if (topicHasPublisher(topic)) {
                 continue;
@@ -1961,7 +1963,8 @@ int RunRecord(int argc, const char* const* argv)
     std::atomic<bool> recordClock{selectedTopics.contains("/clock")};
     std::mutex conversionErrorMutex;
     std::optional<std::string> conversionError;
-    const auto failConversion = [&](const ibmw::transport::SerializedMessage& message, std::string_view reason) {
+    const auto failConversion = [&conversionErrorMutex, &conversionError, &options](
+                                    const ibmw::transport::SerializedMessage& message, std::string_view reason) {
         std::lock_guard lock(conversionErrorMutex);
         if (!conversionError) {
             conversionError = "Cannot transcode topic '" + message.topic.topic + "' type '" + message.topic.msg_type +
@@ -1970,7 +1973,9 @@ int RunRecord(int argc, const char* const* argv)
         }
         g_stop_requested = true;
     };
-    const auto acceptMessage = [&](ibmw::transport::SerializedMessage&& message) {
+    const auto acceptMessage = [&recordingPaused, &typeSupportRegistry, &conversionErrorMutex, &conversionError,
+                                &options, &failConversion, &coordinator, &currentSimTime, &simTimeReceived,
+                                &recordClock](ibmw::transport::SerializedMessage&& message) {
         if (recordingPaused.load()) {
             return;
         }

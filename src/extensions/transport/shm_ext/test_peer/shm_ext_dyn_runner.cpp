@@ -466,7 +466,7 @@ bool PubCycle(const Args& a, int cycle)
     bool ready = false;
     {
         PubModule module(topics);
-        WithEngine(ext, module, Config(topics, true), [&] {
+        WithEngine(ext, module, Config(topics, true), [&senders, &module, &a, &ready, &cycle, &deadline, &verdict] {
             // No sender may outlive the module or the engine, also on an exception.
             struct StopSenders {
                 Senders& s;
@@ -512,7 +512,7 @@ bool SubCycle(const Args& a, int cycle)
     bool complete = false;
     {
         SubModule module(topics, a.messages);
-        WithEngine(ext, module, Config(topics, false), [&] {
+        WithEngine(ext, module, Config(topics, false), [&deadline, &module, &a, &cycle, &complete, &received, &errors] {
             bool ready = false;
             while (Clock::now() < deadline) {
                 if (!ready && module.AllProbed()) {

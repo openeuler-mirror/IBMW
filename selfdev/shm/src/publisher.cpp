@@ -246,7 +246,7 @@ Result<std::shared_ptr<PublisherImpl>> PublisherImpl::Create(std::string_view ur
         return Error::kSystem;
     }
     bool added = false;
-    rt->Call([&] { added = rt->AddFd(self->listen_.Get(), EPOLLIN, self); });
+    rt->Call([&added, &rt, &self] { added = rt->AddFd(self->listen_.Get(), EPOLLIN, self); });
     if (!added) {
         ::unlink(self->socket_path_.c_str());
         return Error::kSystem;
@@ -1261,7 +1261,7 @@ void PublisherImpl::HandleMessage(const std::shared_ptr<PubConn>& conn, const ui
                                   std::vector<UniqueFd>& fds) noexcept
 {
     // Not our protocol at all: drop the connection and its chunks.
-    auto violation = [&] {
+    auto violation = [this, &conn] {
         {
             std::lock_guard<std::mutex> lock(mu_);
             CloseConnLocked(*conn, true);

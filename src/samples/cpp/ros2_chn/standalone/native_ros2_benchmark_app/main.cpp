@@ -108,7 +108,7 @@ bool ParseArgs(int argc, char** argv, Options* options)
 {
     for (int ii = 1; ii < argc; ++ii) {
         std::string arg = argv[ii];
-        auto requireValue = [&](const char* name) -> const char* {
+        auto requireValue = [&ii, &argc, &argv](const char* name) -> const char* {
             if (ii + 1 >= argc) {
                 std::cerr << "Missing value for " << name << "\n";
                 return nullptr;
@@ -380,7 +380,7 @@ int RunPublisherOnly(const Options& options)
     auto publisher = node->create_publisher<BenchmarkMessage>(options.topic, CreateQos(options));
     auto executor = CreateExecutor(options);
     executor->add_node(node);
-    std::thread spinThread([&]() { executor->spin(); });
+    std::thread spinThread([&executor]() { executor->spin(); });
 
     if (!WaitForSubscriber(publisher, std::chrono::milliseconds(options.wait_for_match_ms))) {
         std::cerr << "Native ROS2 publisher failed: no matched subscriber before publish\n";
@@ -407,12 +407,13 @@ int RunSubscriberOnly(const Options& options)
     auto subscription = CreateSubscription(options, node, &samples);
     auto executor = CreateExecutor(options);
     executor->add_node(node);
-    std::thread spinThread([&]() { executor->spin(); });
+    std::thread spinThread([&executor]() { executor->spin(); });
 
     {
         std::unique_lock<std::mutex> lock(samples.mutex);
-        samples.cv.wait_for(lock, std::chrono::milliseconds(options.listen_ms),
-                            [&]() { return samples.recv_count.load(std::memory_order_relaxed) >= options.msg_count; });
+        samples.cv.wait_for(lock, std::chrono::milliseconds(options.listen_ms), [&samples, &options]() {
+            return samples.recv_count.load(std::memory_order_relaxed) >= options.msg_count;
+        });
     }
 
     executor->cancel();
@@ -432,14 +433,15 @@ int RunCombined(const Options& options)
     auto executor = CreateExecutor(options);
     executor->add_node(pubNode);
     executor->add_node(subNode);
-    std::thread spinThread([&]() { executor->spin(); });
+    std::thread spinThread([&executor]() { executor->spin(); });
 
     std::this_thread::sleep_for(std::chrono::seconds(1));
     PublishMessages(options, publisher);
     {
         std::unique_lock<std::mutex> lock(samples.mutex);
-        samples.cv.wait_for(lock, std::chrono::milliseconds(options.wait_after_send_ms),
-                            [&]() { return samples.recv_count.load(std::memory_order_relaxed) >= options.msg_count; });
+        samples.cv.wait_for(lock, std::chrono::milliseconds(options.wait_after_send_ms), [&samples, &options]() {
+            return samples.recv_count.load(std::memory_order_relaxed) >= options.msg_count;
+        });
     }
 
     executor->cancel();

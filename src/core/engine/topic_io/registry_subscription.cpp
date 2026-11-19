@@ -148,7 +148,7 @@ std::vector<RegistrySubscription> SelectRegistrySubscriptions(
             continue;
         }
         const auto connection = ConnectionKey(capability);
-        if (!std::all_of(publishers.begin(), publishers.end(), [&](const auto& publisher) {
+        if (!std::all_of(publishers.begin(), publishers.end(), [&driver, &connection](const auto& publisher) {
                 return std::find(publisher.topic.available_drivers.begin(), publisher.topic.available_drivers.end(),
                                  driver) != publisher.topic.available_drivers.end() &&
                        Direct(publisher, driver) &&
@@ -165,7 +165,7 @@ std::vector<RegistrySubscription> SelectRegistrySubscriptions(
             for (const auto& publisher : publishers) {
                 const auto perDriver = publisher.driver_qos.find(driver);
                 const auto& offered = perDriver == publisher.driver_qos.end() ? publisher.topic.qos : perDriver->second;
-                const auto value = [&](const char* name) {
+                const auto value = [&offered](const char* name) {
                     const auto found = offered.policies.find(name);
                     return found == offered.policies.end() ? std::string{} : found->second;
                 };

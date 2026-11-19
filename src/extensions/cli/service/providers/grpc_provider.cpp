@@ -32,7 +32,7 @@ public:
         client->Start();
         asio::steady_timer timer(*io, deadline);
         bool timedOut = false;
-        timer.async_wait([&](boost::system::error_code error) {
+        timer.async_wait([&timedOut, &client](boost::system::error_code error) {
             if (!error) {
                 timedOut = true;
                 client->Shutdown();
@@ -42,7 +42,7 @@ public:
         std::exception_ptr failure;
         asio::co_spawn(
             *io,
-            [&]() -> asio::awaitable<std::string> {
+            [&address, &deadline, &client]() -> asio::awaitable<std::string> {
                 auto request = std::make_shared<grpc::http2::Request>();
                 request->SetUrl({.protocol = "http",
                                  .host = address.host,
@@ -66,7 +66,7 @@ public:
                 }
                 co_return std::string(service_protocol::GrpcPayload(response->GetBody().GetStringView()));
             },
-            [&](std::exception_ptr error, std::string value) {
+            [&failure, &payload, &timer, &client](std::exception_ptr error, std::string value) {
                 failure = error;
                 payload = std::move(value);
                 timer.cancel();

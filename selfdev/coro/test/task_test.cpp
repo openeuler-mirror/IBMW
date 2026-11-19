@@ -64,7 +64,7 @@ Task<void> Throws()
 TEST(CoroTask, IsLazy)
 {
     int ran = 0;
-    auto body = [&]() -> Task<void> {
+    auto body = [&ran]() -> Task<void> {
         ++ran;
         co_return;
     };
@@ -239,11 +239,11 @@ TEST(CoroTask, AsyncCompletionDuringStartResumesOnCompletingThread)
     for (int i = 0; i < 50; ++i) {
         std::thread::id childThread;
         std::thread::id parentThread;
-        auto child = [&]() -> Task<int> {
+        auto child = [&childThread]() -> Task<int> {
             co_await LateStartAwaitable(&childThread);
             co_return 7;
         };
-        auto parent = [&]() -> Task<int> {
+        auto parent = [&child, &parentThread]() -> Task<int> {
             int v = co_await child();
             parentThread = detail::CurrentThreadId();
             co_return v;
@@ -262,7 +262,7 @@ TEST(CoroTask, OnThenAlwaysContinuesOnPool)
     for (int i = 0; i < 20000; ++i) {
         bool onWorker = false;
         auto syncChild = []() -> Task<int> { co_return 1; };
-        auto chained = On(pool.GetScheduler(), syncChild()) | Then([&](int x) {
+        auto chained = On(pool.GetScheduler(), syncChild()) | Then([&onWorker, &pool](int x) {
                            onWorker = pool.IsWorkerThread();
                            return x;
                        });
@@ -301,17 +301,17 @@ TEST(CoroTask, HandoffParentSuspendsFirst)
         std::coroutine_handle<> parked;
         std::thread::id parentThread;
         std::atomic<bool> done{false};
-        auto child = [&]() -> Task<int> {
+        auto child = [&parked]() -> Task<int> {
             co_await ParkAwaitable(&parked);
             co_return 7;
         };
-        auto parent = [&]() -> Task<int> {
+        auto parent = [&child, &parentThread]() -> Task<int> {
             int v = co_await child();
             parentThread = detail::CurrentThreadId();
             co_return v;
         };
         int result = 0;
-        auto drive = [&]() -> EagerDriver {
+        auto drive = [&result, &parent, &done]() -> EagerDriver {
             result = co_await parent();
             done.store(true);
         };
@@ -319,7 +319,7 @@ TEST(CoroTask, HandoffParentSuspendsFirst)
         ASSERT_TRUE(parked);
         EXPECT_FALSE(done.load());
         std::thread::id resumer;
-        std::thread t([&] {
+        std::thread t([&resumer, &parked] {
             resumer = detail::CurrentThreadId();
             parked.resume();
         });
@@ -349,7 +349,7 @@ TEST(CoroTask, ReentrantInlineResumeDoesNotOverflow)
         co_await ResumeInlineAwaitable();
         co_return 1;
     };
-    auto loop = [&]() -> Task<long> {
+    auto loop = [&child]() -> Task<long> {
         long sum = 0;
         for (int i = 0; i < 1000000; ++i) {
             sum += co_await child();
@@ -365,11 +365,11 @@ TEST(CoroTask, ReentrantInlineResumeDoesNotOverflow)
 TEST(CoroTask, LaterCompletionOnStartingThread)
 {
     test::ThreadPool pool(1);
-    auto child = [&]() -> Task<std::thread::id> {
+    auto child = [&pool]() -> Task<std::thread::id> {
         co_await pool.GetScheduler().schedule();
         co_return detail::CurrentThreadId();
     };
-    auto parent = [&]() -> Task<bool> {
+    auto parent = [&pool, &child]() -> Task<bool> {
         co_await pool.GetScheduler().schedule();
         const std::thread::id worker = detail::CurrentThreadId();
         bool ok = true;
@@ -454,7 +454,7 @@ TEST(CoroTask, ReusedFrameAddressIsNotInlineCompletion)
         HandleMailbox mb;
         void* first = nullptr;
         void* second = nullptr;
-        auto parent = [&]() -> Task<int> {
+        auto parent = [&mb, &first, &second]() -> Task<int> {
             int a = co_await HandoffChild(&mb, &first, true);
             int b = co_await HandoffChild(&mb, &second, false);
             co_return a * 10 + b;
@@ -475,7 +475,7 @@ TEST(CoroTaskDeathTest, AwaitInvalidTaskTerminates)
         {
             Task<int> a = Value(1);
             Task<int> b = std::move(a);
-            auto body = [&]() -> Task<int> { co_return co_await std::move(a); }; // NOLINT(bugprone-use-after-move)
+            auto body = [&a]() -> Task<int> { co_return co_await std::move(a); }; // NOLINT(bugprone-use-after-move)
             (void)SyncWait(body());
         },
         "");

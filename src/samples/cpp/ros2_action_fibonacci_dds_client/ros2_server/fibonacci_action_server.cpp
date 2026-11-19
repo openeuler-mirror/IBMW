@@ -84,7 +84,7 @@ std::optional<Options> ParseArgs(int argc, char* argv[])
     Options options;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
-        auto requireValue = [&](const char* flag) -> const char* {
+        auto requireValue = [&i, &argc, &argv](const char* flag) -> const char* {
             if (i + 1 >= argc) {
                 std::cerr << "Missing value for " << flag << std::endl;
                 return nullptr;

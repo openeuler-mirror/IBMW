@@ -232,7 +232,7 @@ TEST_F(MqttRpcDriverTest, RequestWithForeignAnswerTopicIsDropped)
     ASSERT_TRUE(driver.RegisterServiceFunc(service));
     driver.Start();
 
-    auto deliver = [&](const std::string& answerTopic, const std::string& body) {
+    auto deliver = [&catalog](const std::string& answerTopic, const std::string& body) {
         const std::string topic = "ibmw_rpc_req/%2Ftest%2Fsvc";
         char* raw = static_cast<char*>(MQTTAsync_malloc(topic.size() + 1));
         std::memcpy(raw, topic.c_str(), topic.size() + 1);

@@ -210,7 +210,7 @@ TEST_F(ReporterHostBoundary, RetainedReceiveSnapshotsAllMetricsAndCallbackConser
     api->add(api->owner, reporter.limit_drop, 1);
 
     const auto snapshot = controller.registry().ReporterSnapshotJsonl();
-    const auto expectMetric = [&](std::string_view metric, uint64_t value) {
+    const auto expectMetric = [&snapshot](std::string_view metric, uint64_t value) {
         const auto record = std::string("\"metric\":\"") + std::string(metric) +
                             "\",\"topic\":\"retained/topic\",\"type\":"
                             "\"RetainedType\",\"driver\":\"iceoryx\",\"value\":" +
@@ -252,7 +252,7 @@ TEST_F(ReporterHostBoundary, BatchVisibilityRollbackAndIndependence)
     constexpr size_t largeBatchSize = 9;
     static constexpr std::array<const char*, largeBatchSize> metrics{"m0", "m1", "m2", "m3", "m4",
                                                                      "m5", "m6", "m7", "m8"};
-    const auto makeDescriptors = [&](size_t count, const char* kind) {
+    const auto makeDescriptors = [](size_t count, const char* kind) {
         std::vector<ibmw_reporter_slot_descriptor_v1> descriptors(count);
         for (size_t i = 0; i < count; ++i) {
             descriptors[i].abi_version = IBMW_REPORTER_ABI_VERSION_V1;
@@ -262,7 +262,7 @@ TEST_F(ReporterHostBoundary, BatchVisibilityRollbackAndIndependence)
         }
         return descriptors;
     };
-    const auto countKind = [&](std::string_view kind) {
+    const auto countKind = [&controller](std::string_view kind) {
         const auto snapshot = controller.registry().ReporterSnapshotJsonl();
         const std::string needle = "\"kind\":\"" + std::string(kind) + "\"";
         size_t count = 0;
@@ -409,7 +409,7 @@ TEST_F(ReporterHostBoundary, ConcurrentSnapshotSeesZeroOrWholeBatch)
     ibmw_reporter_batch_transaction_v1* transaction = nullptr;
     ASSERT_TRUE(batch->prepare(batch->owner, descriptors.data(), kCount, slots.data(), &transaction));
     std::atomic_bool committed{false};
-    std::thread commit([&] {
+    std::thread commit([&batch, &transaction, &committed] {
         EXPECT_TRUE(batch->commit(batch->owner, transaction));
         committed.store(true, std::memory_order_release);
     });

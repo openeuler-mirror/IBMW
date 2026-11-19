@@ -55,7 +55,7 @@ inline bool RegisterSendType(SenderRef publisher, const std::string& typeName = 
 template <typename DdsType>
 inline void Send(SenderRef publisher, ContextRef ctxRef, const DdsType& msg, const std::string& typeName = "")
 {
-    static const std::string kMsgTypeName = [&]() {
+    static const std::string kMsgTypeName = [&typeName]() {
         std::string name = typeName.empty() ? ibmw::dds::DdsTypeName<DdsType>::get() : typeName;
         return "dds:" + name;
     }();

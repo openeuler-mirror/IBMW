@@ -167,7 +167,7 @@ CallTypes LoadCallTypes(const CallOptions& options)
             }
             out.packages.push_back(std::move(loader));
         }
-        const auto find = [&](const std::string& name) {
+        const auto find = [&types](const std::string& name) {
             auto it = types.find(name);
             if (it == types.end()) {
                 throw std::invalid_argument("No TypeSupport for '" + name +

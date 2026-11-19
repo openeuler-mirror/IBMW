@@ -278,7 +278,7 @@ TEST(ShmRobustnessTest, RejectsAbiMismatch)
     EXPECT_TRUE(raw.Closed());
 
     Subscriber sub(url);
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().connections == 1; }));
 }
 
 // RB-02 Wrong URL / missing notify fd / garbage messages close the connection.
@@ -325,10 +325,10 @@ TEST(ShmRobustnessTest, BadReturnsAreIgnored)
     ASSERT_TRUE(raw.Connect(url));
     ASSERT_TRUE(raw.Handshake(url, 1));
     EXPECT_TRUE(raw.writable_data_map_refused);
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers(); }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.HasSubscribers(); }));
     PublishSeq(pub, 1);
     uint64_t h = 0;
-    ASSERT_TRUE(WaitFor([&] { return raw.TakeHandle(&h); }));
+    ASSERT_TRUE(WaitFor([&raw, &h] { return raw.TakeHandle(&h); }));
     raw.Return(h);
     raw.Return(h);                                                                     // duplicate
     raw.Return(MakeHandle(4095, 0, 0));                                                // no such segment
@@ -359,19 +359,19 @@ TEST(ShmRobustnessTest, CorruptReadIndexDropsSubscriber)
     RawSubscriber raw;
     ASSERT_TRUE(raw.Connect(url));
     ASSERT_TRUE(raw.Handshake(url, 1));
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().connections == 2; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().connections == 2; }));
     PublishSeq(pub, 1);
     // Wait until the sample left the segment-ack queue and sits in the ring.
-    ASSERT_TRUE(WaitFor([&] { return raw.hdr->delivery_write.load() == 1; }));
+    ASSERT_TRUE(WaitFor([&raw] { return raw.hdr->delivery_write.load() == 1; }));
     raw.hdr->delivery_read.store(raw.hdr->delivery_write.load() + 100);
     PublishSeq(pub, 2);
     auto st = pub.Stats();
     EXPECT_EQ(st.corrupted_connections, 1u);
     EXPECT_TRUE(raw.Closed());
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().connections == 1; }));
     // The well-behaved subscriber is unaffected.
     PublishSeq(pub, 3);
-    ASSERT_TRUE(WaitFor([&] { return good.HasData(); }));
+    ASSERT_TRUE(WaitFor([&good] { return good.HasData(); }));
 }
 
 // RB-05 A return write index running ahead of the ring is corruption too.
@@ -382,9 +382,9 @@ TEST(ShmRobustnessTest, CorruptReturnIndexDropsSubscriber)
     RawSubscriber raw;
     ASSERT_TRUE(raw.Connect(url));
     ASSERT_TRUE(raw.Handshake(url, 1));
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers(); }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.HasSubscribers(); }));
     PublishSeq(pub, 1);
-    ASSERT_TRUE(WaitFor([&] { return raw.hdr->delivery_write.load() == 1; }));
+    ASSERT_TRUE(WaitFor([&raw] { return raw.hdr->delivery_write.load() == 1; }));
     raw.hdr->return_write.store(raw.hdr->return_read.load() + 1000);
     PublishSeq(pub, 2);
     EXPECT_EQ(pub.Stats().corrupted_connections, 1u);
@@ -404,7 +404,7 @@ TEST(ShmRobustnessDeathTest, SubscriberPayloadIsReadOnly)
     // The kernel's SIGSEGV must kill the peer, not a sanitizer's handler.
     auto peer = test::SpawnPeer({"sub_write", url}, {"ASAN_OPTIONS=handle_segv=0", "TSAN_OPTIONS=handle_segv=0",
                                                      "UBSAN_OPTIONS=handle_segv=0"});
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers(); }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.HasSubscribers(); }));
     auto l = pub.Loan(64);
     ASSERT_TRUE(l.ok());
     pub.Publish(*l);
@@ -427,9 +427,9 @@ TEST(ShmRobustnessTest, StaleSocketCleanup)
     Publisher live(url);
     ASSERT_EQ(SocketsFor(url).size(), 2u);
     Subscriber sub(url);
-    ASSERT_TRUE(WaitFor([&] { return SocketsFor(url).size() == 1; }));
+    ASSERT_TRUE(WaitFor([&url] { return SocketsFor(url).size() == 1; }));
     EXPECT_EQ(::access(stale.c_str(), F_OK), -1);
-    ASSERT_TRUE(WaitFor([&] { return live.HasSubscribers(); }));
+    ASSERT_TRUE(WaitFor([&live] { return live.HasSubscribers(); }));
 }
 
 // RB-08 Cross-process, test publishes: the child receives every sample of a
@@ -442,7 +442,7 @@ TEST(ShmRobustnessTest, CrossProcessToChild)
     Publisher pub(url, po);
     auto peer = test::SpawnPeer({"sub", url, "5000", "1", "4096"});
     ASSERT_EQ(test::ReadLine(peer), "ready");
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers(); }, 10s));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.HasSubscribers(); }, 10s));
     for (uint64_t s = 1; s <= 5000; ++s) {
         PublishSeq(pub, s, 4096);
     }
@@ -483,11 +483,11 @@ TEST(ShmRobustnessTest, CrossProcessFromChildWithListener)
     auto peer = test::SpawnPeer({"pub", url, "20000", "1", "1024"});
     ASSERT_EQ(test::ReadLine(peer), "ready");
     EXPECT_EQ(test::ReadLine(peer, 30s), "done 20000");
-    EXPECT_TRUE(WaitFor([&] { return ctx.got.load() == 20000; }, 10s)) << ctx.got.load();
+    EXPECT_TRUE(WaitFor([&ctx] { return ctx.got.load() == 20000; }, 10s)) << ctx.got.load();
     EXPECT_EQ(ctx.errors.load(), 0u);
     test::KillPeer(peer, SIGTERM);
     EXPECT_EQ(test::WaitPeer(peer), 128 + SIGTERM);
-    ASSERT_TRUE(WaitFor([&] { return sub.Stats().connections == 0; }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.Stats().connections == 0; }));
 }
 
 // RB-10 kill -9 of a subscriber holding chunks: the publisher notices the
@@ -497,14 +497,14 @@ TEST(ShmRobustnessTest, SubscriberCrashReclaimsChunks)
     auto url = UniqueUrl("rb10");
     Publisher pub(url, EagerPool());
     auto peer = test::SpawnPeer({"sub_hold", url, "5"});
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers(); }, 10s));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.HasSubscribers(); }, 10s));
     for (uint64_t s = 1; s <= 10; ++s) {
         PublishSeq(pub, s); // 5 held + 5 queued
     }
     ASSERT_EQ(test::ReadLine(peer), "ready");
     test::KillPeer(peer, SIGKILL);
     EXPECT_EQ(test::WaitPeer(peer), 128 + SIGKILL);
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().connections == 0; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().connections == 0; }));
     auto st = pub.Stats();
     EXPECT_EQ(st.reclaimed, 10u);
     // All 16 eager chunks are free again.
@@ -532,17 +532,17 @@ TEST(ShmRobustnessTest, PublisherCrash)
     Subscriber sub(url);
     auto peer = test::SpawnPeer({"pub_hold", url});
     ASSERT_EQ(test::ReadLine(peer), "ready");
-    ASSERT_TRUE(WaitFor([&] { return sub.HasData(); }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.HasData(); }));
     auto t = sub.Take();
     ASSERT_TRUE(t.ok());
     test::KillPeer(peer, SIGKILL);
     EXPECT_EQ(test::WaitPeer(peer), 128 + SIGKILL);
-    ASSERT_TRUE(WaitFor([&] { return sub.Stats().connections == 0; }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.Stats().connections == 0; }));
     EXPECT_EQ(CheckPattern(*t, 64), 1u);
     sub.Release(*t);
     EXPECT_EQ(SocketsFor(url).size(), 1u); // left behind by SIGKILL
     Subscriber next(url);
-    ASSERT_TRUE(WaitFor([&] { return SocketsFor(url).empty(); }));
+    ASSERT_TRUE(WaitFor([&url] { return SocketsFor(url).empty(); }));
 }
 
 // RB-12 Different IBMW_SHM_DOMAIN values never see each other.
@@ -567,13 +567,13 @@ TEST(ShmRobustnessTest, UnknownSubscriberMessageIsIgnored)
     RawSubscriber raw;
     ASSERT_TRUE(raw.Connect(url));
     ASSERT_TRUE(raw.Handshake(url, 1));
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers(); }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.HasSubscribers(); }));
     MsgHeader future{kMsgMagic, static_cast<MsgType>(77)};
     ASSERT_TRUE(raw.SendRaw(&future, sizeof(future)));
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().unknown_messages == 1; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().unknown_messages == 1; }));
     PublishSeq(pub, 1);
     uint64_t h = 0;
-    ASSERT_TRUE(WaitFor([&] { return raw.TakeHandle(&h); }));
+    ASSERT_TRUE(WaitFor([&raw, &h] { return raw.TakeHandle(&h); }));
     EXPECT_EQ(CheckPattern(raw.Payload(h), 64), 1u);
     auto st = pub.Stats();
     EXPECT_EQ(st.connections, 1u);
@@ -595,13 +595,13 @@ TEST(ShmRobustnessTest, BrokenConnectionQuarantinesHeldChunks)
     RawSubscriber raw;
     ASSERT_TRUE(raw.Connect(url));
     ASSERT_TRUE(raw.Handshake(url, 1));
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers(); }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.HasSubscribers(); }));
     PublishSeq(pub, 1);
     uint64_t h = 0;
-    ASSERT_TRUE(WaitFor([&] { return raw.TakeHandle(&h); }));
+    ASSERT_TRUE(WaitFor([&raw, &h] { return raw.TakeHandle(&h); }));
     const void* held = raw.Payload(h);
     raw.DropSocket();
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().connections == 0; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().connections == 0; }));
     auto st = pub.Stats();
     EXPECT_EQ(st.quarantined, 1u);
     EXPECT_EQ(st.quarantined_chunks, 1u);
@@ -653,25 +653,25 @@ TEST(ShmRobustnessTest, OrderlyCloseReclaimsAtOnce)
     Publisher pub(url, EagerPool());
     {
         Subscriber sub(url);
-        ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers(); }));
+        ASSERT_TRUE(WaitFor([&pub] { return pub.HasSubscribers(); }));
         PublishSeq(pub, 1);
-        ASSERT_TRUE(WaitFor([&] { return sub.HasData(); }));
+        ASSERT_TRUE(WaitFor([&sub] { return sub.HasData(); }));
         ASSERT_TRUE(sub.Take().ok()); // held at destruction
     }
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().connections == 0; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().connections == 0; }));
     auto st = pub.Stats();
     EXPECT_EQ(st.reclaimed, 1u);
     EXPECT_EQ(st.quarantined, 0u);
     RawSubscriber raw;
     ASSERT_TRUE(raw.Connect(url));
     ASSERT_TRUE(raw.Handshake(url, 1));
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers(); }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.HasSubscribers(); }));
     PublishSeq(pub, 2);
     uint64_t h = 0;
-    ASSERT_TRUE(WaitFor([&] { return raw.TakeHandle(&h); }));
+    ASSERT_TRUE(WaitFor([&raw, &h] { return raw.TakeHandle(&h); }));
     raw.hdr->closed.store(1, std::memory_order_release);
     raw.DropSocket();
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().connections == 0; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().connections == 0; }));
     st = pub.Stats();
     EXPECT_EQ(st.reclaimed, 2u);
     EXPECT_EQ(st.quarantined, 0u);
@@ -697,7 +697,7 @@ void QuarantineUntilPeerDies(const std::string& url)
             }
         }
     } reap{peer};
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers(); }, 10s));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.HasSubscribers(); }, 10s));
     std::vector<void*> held; // the child takes the first 5 samples
     for (uint64_t s = 1; s <= 5; ++s) {
         auto l = pub.Loan(64);
@@ -707,7 +707,7 @@ void QuarantineUntilPeerDies(const std::string& url)
         pub.Publish(*l);
     }
     ASSERT_EQ(test::ReadLine(peer), "ready");
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().connections == 0; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().connections == 0; }));
     auto st = pub.Stats();
     EXPECT_EQ(st.quarantined_chunks, 5u);
     EXPECT_EQ(st.unverifiable_peers, 0u);
@@ -728,7 +728,7 @@ void QuarantineUntilPeerDies(const std::string& url)
     EXPECT_EQ(pub.Stats().quarantined_chunks, 5u);
     test::KillPeer(peer, SIGKILL);
     EXPECT_EQ(test::WaitPeer(peer), 128 + SIGKILL);
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().quarantined_chunks == 0; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().quarantined_chunks == 0; }));
     EXPECT_EQ(pub.Stats().reclaimed, 5u);
     // All chunks are back: no growth.
     std::vector<void*> loans;
@@ -767,12 +767,12 @@ public:
     QuarantinedPeer(const std::string& url, const char* mode, const PublisherOptions& po) : pub(url, po)
     {
         peer = test::SpawnPeer({mode, url, "3"});
-        EXPECT_TRUE(WaitFor([&] { return pub.HasSubscribers(); }, 10s));
+        EXPECT_TRUE(WaitFor([this] { return pub.HasSubscribers(); }, 10s));
         for (uint64_t s = 1; s <= 3; ++s) {
             PublishSeq(pub, s);
         }
         EXPECT_EQ(test::ReadLine(peer), "ready");
-        EXPECT_TRUE(WaitFor([&] { return pub.Stats().connections == 0; }));
+        EXPECT_TRUE(WaitFor([this] { return pub.Stats().connections == 0; }));
         EXPECT_EQ(pub.Stats().quarantined_chunks, 3u);
     }
     ~QuarantinedPeer() { Kill(); }
@@ -823,10 +823,10 @@ TEST(ShmRobustnessTest, SendQueueOverflowQuarantines)
     RawSubscriber raw;
     ASSERT_TRUE(raw.Connect(url));
     ASSERT_TRUE(raw.Handshake(url, 1));
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers(); }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.HasSubscribers(); }));
     PublishSeq(pub, 1);
     uint64_t held = 0;
-    ASSERT_TRUE(WaitFor([&] { return raw.TakeHandle(&held); }));
+    ASSERT_TRUE(WaitFor([&raw, &held] { return raw.TakeHandle(&held); }));
 
     fault::send_queue_limit.store(1);
     fault::send_would_block.store(1000);
@@ -838,7 +838,7 @@ TEST(ShmRobustnessTest, SendQueueOverflowQuarantines)
     fault::send_would_block.store(0);
     fault::send_queue_limit.store(0);
 
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().connections == 0; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().connections == 0; }));
     auto st = pub.Stats();
     EXPECT_EQ(st.send_queue_overflows, 1u);
     EXPECT_EQ(st.quarantined_chunks, 1u);
@@ -868,9 +868,9 @@ TEST(ShmRobustnessTest, LateOrderlyCloseDropsPidfdWatch)
     RecordProperty("pidfd_watch", havePidfd ? "yes" : "no");
     test::KillPeer(q.peer, SIGUSR1);
     ASSERT_EQ(test::ReadLine(q.peer), "released");
-    ASSERT_TRUE(WaitFor([&] { return q.pub.Stats().quarantined_chunks == 0; }));
+    ASSERT_TRUE(WaitFor([&q] { return q.pub.Stats().quarantined_chunks == 0; }));
     EXPECT_EQ(q.pub.Stats().reclaimed, 3u);
-    EXPECT_TRUE(WaitFor([&] { return CountPidfds() == before; }));
+    EXPECT_TRUE(WaitFor([&before] { return CountPidfds() == before; }));
     EXPECT_EQ(::kill(q.peer.pid, 0), 0); // still running, no death involved
 }
 

@@ -174,7 +174,7 @@ BagConvertResult ConvertBag(const BagConvertOptions& options)
     storage->Open(options.output);
 
     std::unordered_map<std::string, RegisteredChannel> channelIds;
-    const auto registerChannel = [&](const BagChannelInfo& channel) -> StorageChannelId {
+    const auto registerChannel = [&channelIds, &storage](const BagChannelInfo& channel) -> StorageChannelId {
         const std::string key = ChannelKey(channel);
         const auto existing = channelIds.find(key);
         if (existing != channelIds.end()) {
@@ -198,7 +198,7 @@ BagConvertResult ConvertBag(const BagConvertOptions& options)
             static_cast<void>(registerChannel(channel));
         }
 
-        reader->ReadMessages({}, [&](BagMessage&& input) {
+        reader->ReadMessages({}, [&registerChannel, &storage](BagMessage&& input) {
             const auto channelId = registerChannel(input.channel);
             storage->Write(channelId, ibmw::transport::SerializedMessage{.topic = input.channel.topic,
                                                                          .identity = {.sequence = input.sequence},

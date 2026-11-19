@@ -40,7 +40,7 @@ int main(int argc, char** argv)
         ibmw::logger::LoggerRef car;
         ibmw::logger::LoggerRef other;
         std::atomic_bool ready = false;
-        engine.RegisterHook(core::After(core::Phase::kInitialize, core::Subsystem::kLogger), [&] {
+        engine.RegisterHook(core::After(core::Phase::kInitialize, core::Subsystem::kLogger), [&engine, &car, &other] {
             auto& logging = engine.GetLoggingSubsystem();
             car = ibmw::logger::LoggerRef(logging
                                               .GetLoggerAccess(core::util::ModuleDetailInfo{
@@ -53,7 +53,7 @@ int main(int argc, char** argv)
             logging.GetLoggerAccess("中文模块");
             logging.GetLoggerAccess(std::string(2048, 'x'));
         });
-        engine.RegisterHook(core::AfterPhase(core::Phase::kStart), [&] { ready = true; });
+        engine.RegisterHook(core::AfterPhase(core::Phase::kStart), [&ready] { ready = true; });
         engine.Initialize({.cfg_file_path = argv[1]});
         if (std::signal(SIGINT, Stop) == SIG_ERR || std::signal(SIGTERM, Stop) == SIG_ERR) {
             throw std::runtime_error("Cannot install the SIGINT/SIGTERM handlers");

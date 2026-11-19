@@ -103,7 +103,7 @@ TEST(IbmwCoExecutorTest, ScheduleResumesOnExecutorWithThreadContext)
     StartedExecutor<ParallelExecutor> work("co_work", "{thread_num: 2}");
     const auto callerExe = g_thread_ctx.exe.NativeHandle();
 
-    auto body = [&]() -> co::Task<std::pair<bool, bool>> {
+    auto body = [&work]() -> co::Task<std::pair<bool, bool>> {
         co_await co::Schedule(work.Co());
         co_return std::make_pair(work.Get().IsInCurrentExecutor(), CurrentExeIs(work.Handle()));
     };
@@ -123,12 +123,12 @@ TEST(IbmwCoExecutorTest, ResumerRestoresDispatchingWorkerContext)
     StartedExecutor<ParallelExecutor> sentinel("co_sentinel", "{thread_num: 1}");
 
     // The single worker of exe_a carries a context unrelated to exe_a.
-    RunOn(exeA.Handle(), [&]() {
+    RunOn(exeA.Handle(), [&sentinel]() {
         g_thread_ctx.exe = sentinel.Handle();
         return true;
     });
 
-    auto body = [&]() -> co::Task<std::pair<bool, bool>> {
+    auto body = [&exeA, &exeC]() -> co::Task<std::pair<bool, bool>> {
         co_await co::Schedule(exeA.Co());
         const bool onA = CurrentExeIs(exeA.Handle()) && exeA.Get().IsInCurrentExecutor();
         // Suspending here makes the exe_a resumer return before the coroutine ends.
@@ -144,7 +144,7 @@ TEST(IbmwCoExecutorTest, ResumerRestoresDispatchingWorkerContext)
 
     // Single-threaded executors run tasks in FIFO order, so these probes run
     // after the resumers have returned.
-    EXPECT_TRUE(RunOn(exeA.Handle(), [&]() { return CurrentExeIs(sentinel.Handle()); }));
+    EXPECT_TRUE(RunOn(exeA.Handle(), [&sentinel]() { return CurrentExeIs(sentinel.Handle()); }));
     EXPECT_TRUE(RunOn(exeC.Handle(), []() { return !g_thread_ctx.exe; }));
 }
 
@@ -177,7 +177,7 @@ TEST(IbmwCoExecutorTest, ResumerRestoresContextWhenResumeThrows)
     StartedExecutor<ParallelExecutor> exeA("co_throw_a", "{thread_num: 1}");
     StartedExecutor<ParallelExecutor> sentinel("co_throw_sentinel", "{thread_num: 1}");
 
-    const bool ok = RunOn(exeA.Handle(), [&]() {
+    const bool ok = RunOn(exeA.Handle(), [&sentinel, &exeA]() {
         g_thread_ctx.exe = sentinel.Handle();
         bool sawExe = false;
         RethrowingCoroutine c = ThrowWhenResumed(&sawExe);
@@ -201,7 +201,7 @@ TEST(IbmwCoExecutorTest, ScheduleAfterResumesNoEarlierOnTimedExecutor)
     ASSERT_TRUE(timed.Handle().SupportsTimedDispatch());
     constexpr auto kDelay = 30ms;
 
-    auto body = [&]() -> co::Task<std::chrono::steady_clock::duration> {
+    auto body = [&timed, &kDelay]() -> co::Task<std::chrono::steady_clock::duration> {
         const auto start = std::chrono::steady_clock::now();
         co_await co::ScheduleAfter(timed.Co(), kDelay);
         const auto elapsed = std::chrono::steady_clock::now() - start;
@@ -222,7 +222,7 @@ TEST(IbmwCoExecutorTest, ScheduleAtResumesNoEarlierOnTimedExecutor)
     StartedExecutor<ThreadPoolExecutor> timed("co_timed_at", "{thread_num: 1}");
     auto handle = timed.Handle();
 
-    auto body = [&]() -> co::Task<bool> {
+    auto body = [&handle, &timed]() -> co::Task<bool> {
         const auto deadline = handle.Now() + 25ms;
         co_await co::ScheduleAt(timed.Co(), deadline);
         EXPECT_TRUE(timed.Get().IsInCurrentExecutor());
@@ -235,7 +235,7 @@ TEST(IbmwCoExecutorTest, ScheduleAtResumesNoEarlierOnTimedExecutor)
     EXPECT_TRUE(*reached);
 
     // A deadline in the past resumes promptly, still on the executor.
-    auto past = [&]() -> co::Task<bool> {
+    auto past = [&timed, &handle]() -> co::Task<bool> {
         co_await co::ScheduleAt(timed.Co(), handle.Now() - 1s);
         co_return CurrentExeIs(handle);
     };
@@ -250,12 +250,12 @@ TEST(IbmwCoExecutorTest, OnThenRunsContinuationOnExecutor)
     std::atomic_bool bodyOnExe = false;
     std::atomic_bool thenOnExe = false;
 
-    auto body = [&]() -> co::Task<int> {
+    auto body = [&bodyOnExe, &work]() -> co::Task<int> {
         bodyOnExe = work.Get().IsInCurrentExecutor() && CurrentExeIs(work.Handle());
         co_return 41;
     };
 
-    auto result = co::SyncWait(co::On(work.Co(), body()) | co::Then([&](int v) {
+    auto result = co::SyncWait(co::On(work.Co(), body()) | co::Then([&thenOnExe, &work](int v) {
                                    thenOnExe = work.Get().IsInCurrentExecutor() && CurrentExeIs(work.Handle());
                                    return v + 1;
                                }));
@@ -269,19 +269,19 @@ TEST(IbmwCoExecutorTest, ExceptionPropagatesThroughCoAwait)
 {
     StartedExecutor<ParallelExecutor> work("co_throw", "{thread_num: 1}");
     StartedExecutor<ParallelExecutor> sentinel("co_throw_sentinel", "{thread_num: 1}");
-    RunOn(work.Handle(), [&]() {
+    RunOn(work.Handle(), [&sentinel]() {
         g_thread_ctx.exe = sentinel.Handle();
         return true;
     });
 
-    auto thrower = [&]() -> co::Task<int> {
+    auto thrower = [&work]() -> co::Task<int> {
         co_await co::Schedule(work.Co());
         throw std::runtime_error("boom on executor");
         co_return 0;
     };
 
     // Caught by an awaiting coroutine.
-    auto catcher = [&]() -> co::Task<std::string> {
+    auto catcher = [&thrower]() -> co::Task<std::string> {
         try {
             co_await thrower();
         } catch (const std::runtime_error& e) {
@@ -298,7 +298,7 @@ TEST(IbmwCoExecutorTest, ExceptionPropagatesThroughCoAwait)
     EXPECT_THROW(co::SyncWait(co::On(work.Co(), thrower()) | co::Then([](int v) { return v; })), std::runtime_error);
 
     // The worker survived and its context was restored after each resumption.
-    EXPECT_TRUE(RunOn(work.Handle(), [&]() { return CurrentExeIs(sentinel.Handle()); }));
+    EXPECT_TRUE(RunOn(work.Handle(), [&sentinel]() { return CurrentExeIs(sentinel.Handle()); }));
 }
 
 TEST(IbmwCoExecutorTest, ConcurrentHopsKeepThreadContextConsistent)
@@ -310,7 +310,7 @@ TEST(IbmwCoExecutorTest, ConcurrentHopsKeepThreadContextConsistent)
     std::atomic_int mismatches = 0;
     std::atomic_int completed = 0;
 
-    auto hopper = [&]() -> co::Task<int> {
+    auto hopper = [&exeA, &mismatches, &exeB]() -> co::Task<int> {
         int hops = 0;
         for (int ii = 0; ii < kHops; ++ii) {
             co_await co::Schedule(exeA.Co());
@@ -328,7 +328,7 @@ TEST(IbmwCoExecutorTest, ConcurrentHopsKeepThreadContextConsistent)
 
     std::vector<std::thread> waiters;
     for (int ii = 0; ii < kWaiters; ++ii) {
-        waiters.emplace_back([&]() {
+        waiters.emplace_back([&hopper, &completed]() {
             auto hops = co::SyncWait(hopper());
             if (hops && *hops == 2 * kHops) {
                 ++completed;
@@ -355,12 +355,12 @@ TEST(IbmwCoExecutorTest, ThreadCtxScopeSetsExeAndRestoresContext)
     StartedExecutor<ParallelExecutor> exeA("co_scope_a", "{thread_num: 1}");
     StartedExecutor<ParallelExecutor> sentinel("co_scope_sentinel", "{thread_num: 1}");
 
-    const bool ok = RunOn(exeA.Handle(), [&]() {
+    const bool ok = RunOn(exeA.Handle(), [&sentinel, &exeA]() {
         // A ctx_ptr identified by its owner (no Context is needed: the weak_ptr
         // is only compared, never locked and dereferenced).
         const auto owner = std::make_shared<int>(0);
         const std::shared_ptr<ibmw::context::Context> ctxMarker(owner, nullptr);
-        const auto isPrevious = [&]() {
+        const auto isPrevious = [&sentinel, &ctxMarker]() {
             const auto& ctx = g_thread_ctx.ctx_ptr;
             return CurrentExeIs(sentinel.Handle()) && !ctx.owner_before(ctxMarker) && !ctxMarker.owner_before(ctx) &&
                    !ctx.expired() && g_thread_ctx.active_rpc_context.has_value();
@@ -469,7 +469,7 @@ TEST(IbmwCoExecutorTest, CoroutineRpcCallResumesOnCallerExecutor)
         std::atomic_int badExe = 0;
         std::atomic_int ok = 0;
 
-        auto caller = [&](int base) -> co::Task<int> {
+        auto caller = [&work, &client, &badStatus, &badRsp, &badExe](int base) -> co::Task<int> {
             int good = 0;
             for (int ii = 0; ii < kCallsPerWaiter; ++ii) {
                 co_await co::Schedule(work.Co()); // resume_exe is the calling executor
@@ -499,7 +499,7 @@ TEST(IbmwCoExecutorTest, CoroutineRpcCallResumesOnCallerExecutor)
 
         std::vector<std::thread> waiters;
         for (int ww = 0; ww < kWaiters; ++ww) {
-            waiters.emplace_back([&, ww]() {
+            waiters.emplace_back([&caller, &ok, ww]() {
                 auto good = co::SyncWait(caller(ww * 100000));
                 if (good) {
                     ok.fetch_add(*good);
@@ -577,7 +577,7 @@ TEST(IbmwCoExecutorTest, BackToBackRpcCallsKeepResumeExecutor)
                 // co::On sets g_thread_ctx.exe for the first call.
                 result = co::SyncWait(co::On(work.Co(), BackToBackCalls(client, work.Get(), work.Handle(), kCalls)));
             } else {
-                auto body = [&]() -> co::Task<BackToBackResult> {
+                auto body = [&work, &client]() -> co::Task<BackToBackResult> {
                     co_await co::Schedule(work.Co());
                     co_return co_await BackToBackCalls(client, work.Get(), work.Handle(), kCalls);
                 };

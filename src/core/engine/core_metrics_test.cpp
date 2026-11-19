@@ -188,12 +188,12 @@ TEST_F(CoreMetrics, FreezeKeepsStableConcurrentSlots)
     registry.Freeze();
     EXPECT_EQ(registry.RegisterLogicalSlot("later", "type"), nullptr);
     constexpr int incrementsPerThread = 1000;
-    std::thread a([&] {
+    std::thread a([&registry, &logical] {
         for (int i = 0; i < incrementsPerThread; ++i) {
             registry.AddLogicalAttempt(logical);
         }
     });
-    std::thread b([&] {
+    std::thread b([&registry, &driver] {
         for (int i = 0; i < incrementsPerThread; ++i) {
             registry.AddSendAttempt(driver);
             registry.AddSendReturned(driver);
@@ -486,23 +486,23 @@ TEST_F(CoreMetrics, ConcurrentSelfShutdownDrainsDetachedGatesWithoutDeadlock)
     int callbacksB = 0;
     int releasesA = 0;
     int releasesB = 0;
-    std::thread a([&] {
+    std::thread a([&gateA, &callbacksA, &callbacksEntered, &controller, &dispatcher, &releasesA] {
         gateA->Invoke(
-            [&] {
+            [&callbacksA, &callbacksEntered, &controller, &dispatcher] {
                 ++callbacksA;
                 callbacksEntered.ArriveAndWait();
                 controller.DisableLoanedReceive(dispatcher);
             },
-            [&] { ++releasesA; });
+            [&releasesA] { ++releasesA; });
     });
-    std::thread b([&] {
+    std::thread b([&gateB, &callbacksB, &callbacksEntered, &controller, &dispatcher, &releasesB] {
         gateB->Invoke(
-            [&] {
+            [&callbacksB, &callbacksEntered, &controller, &dispatcher] {
                 ++callbacksB;
                 callbacksEntered.ArriveAndWait();
                 controller.DisableLoanedReceive(dispatcher);
             },
-            [&] { ++releasesB; });
+            [&releasesB] { ++releasesB; });
     });
     a.join();
     b.join();
@@ -511,8 +511,8 @@ TEST_F(CoreMetrics, ConcurrentSelfShutdownDrainsDetachedGatesWithoutDeadlock)
     EXPECT_EQ(callbacksB, 1);
     EXPECT_EQ(releasesA, 1);
     EXPECT_EQ(releasesB, 1);
-    gateA->Invoke([&] { ++callbacksA; }, [&] { ++releasesA; });
-    gateB->Invoke([&] { ++callbacksB; }, [&] { ++releasesB; });
+    gateA->Invoke([&callbacksA] { ++callbacksA; }, [&releasesA] { ++releasesA; });
+    gateB->Invoke([&callbacksB] { ++callbacksB; }, [&releasesB] { ++releasesB; });
     EXPECT_EQ(callbacksA, 1);
     EXPECT_EQ(callbacksB, 1);
     EXPECT_EQ(releasesA, 2);
@@ -535,25 +535,25 @@ TEST_F(CoreMetrics, SelfShutdownWaitsForOtherInvocationButNotItself)
     std::atomic_bool disableReturned{false};
     std::atomic_int callbacks{0};
     std::atomic_int releases{0};
-    std::thread stopper([&] {
+    std::thread stopper([&gate, &callbacks, &callbacksEntered, &controller, &dispatcher, &disableReturned, &releases] {
         gate->Invoke(
-            [&] {
+            [&callbacks, &callbacksEntered, &controller, &dispatcher, &disableReturned] {
                 ++callbacks;
                 callbacksEntered.ArriveAndWait();
                 controller.DisableLoanedReceive(dispatcher);
                 disableReturned.store(true, std::memory_order_release);
             },
-            [&] { ++releases; });
+            [&releases] { ++releases; });
     });
-    std::thread other([&] {
+    std::thread other([&gate, &callbacks, &callbacksEntered, &disableReturned, &releases] {
         gate->Invoke(
-            [&] {
+            [&callbacks, &callbacksEntered, &gate, &disableReturned] {
                 ++callbacks;
                 callbacksEntered.ArriveAndWait();
                 gate->WaitForWaiters(1);
                 EXPECT_FALSE(disableReturned.load(std::memory_order_acquire));
             },
-            [&] { ++releases; });
+            [&releases] { ++releases; });
     });
     stopper.join();
     other.join();
@@ -561,7 +561,7 @@ TEST_F(CoreMetrics, SelfShutdownWaitsForOtherInvocationButNotItself)
     EXPECT_TRUE(disableReturned.load(std::memory_order_acquire));
     EXPECT_EQ(callbacks.load(), 2);
     EXPECT_EQ(releases.load(), 2);
-    gate->Invoke([&] { ++callbacks; }, [&] { ++releases; });
+    gate->Invoke([&callbacks] { ++callbacks; }, [&releases] { ++releases; });
     EXPECT_EQ(callbacks.load(), 2);
     EXPECT_EQ(releases.load(), 3);
 }
@@ -585,26 +585,27 @@ TEST_F(CoreMetrics, ConcurrentExternalShutdownsBothWaitForCallbackExit)
     std::atomic_int releases{0};
     std::atomic_int disablesReturned{0};
     TwoPartyBarrier secondStarted;
-    std::thread callback([&] {
-        gate->Invoke(
-            [&] {
-                ++callbacks;
-                std::unique_lock lock(callbackMutex);
-                callbackEntered = true;
-                callbackState.notify_all();
-                callbackState.wait(lock, [&] { return permitCallbackExit; });
-            },
-            [&] { ++releases; });
-    });
+    std::thread callback(
+        [&gate, &callbacks, &callbackMutex, &callbackEntered, &callbackState, &releases, &permitCallbackExit] {
+            gate->Invoke(
+                [&callbacks, &callbackMutex, &callbackEntered, &callbackState, &permitCallbackExit] {
+                    ++callbacks;
+                    std::unique_lock lock(callbackMutex);
+                    callbackEntered = true;
+                    callbackState.notify_all();
+                    callbackState.wait(lock, [&permitCallbackExit] { return permitCallbackExit; });
+                },
+                [&releases] { ++releases; });
+        });
     {
         std::unique_lock lock(callbackMutex);
-        callbackState.wait(lock, [&] { return callbackEntered; });
+        callbackState.wait(lock, [&callbackEntered] { return callbackEntered; });
     }
-    std::thread first([&] {
+    std::thread first([&controller, &dispatcher, &disablesReturned] {
         controller.DisableLoanedReceive(dispatcher);
         ++disablesReturned;
     });
-    std::thread second([&] {
+    std::thread second([&secondStarted, &controller, &dispatcher, &disablesReturned] {
         secondStarted.ArriveAndWait();
         controller.DisableLoanedReceive(dispatcher);
         ++disablesReturned;
@@ -624,7 +625,7 @@ TEST_F(CoreMetrics, ConcurrentExternalShutdownsBothWaitForCallbackExit)
     EXPECT_EQ(disablesReturned.load(), 2);
     EXPECT_EQ(callbacks.load(), 1);
     EXPECT_EQ(releases.load(), 1);
-    gate->Invoke([&] { ++callbacks; }, [&] { ++releases; });
+    gate->Invoke([&callbacks] { ++callbacks; }, [&releases] { ++releases; });
     EXPECT_EQ(callbacks.load(), 1);
     EXPECT_EQ(releases.load(), 2);
 }
@@ -913,21 +914,21 @@ TEST_F(CoreMetrics, ResetForTestingDrainsGatesBeforeReclaimingStorage)
     std::condition_variable callbackState;
     bool entered = false;
     bool releaseCallback = false;
-    std::thread callback([&] {
+    std::thread callback([&gate, &callbackMutex, &entered, &callbackState, &releaseCallback] {
         gate->Invoke(
-            [&] {
+            [&callbackMutex, &entered, &callbackState, &releaseCallback] {
                 std::unique_lock lock(callbackMutex);
                 entered = true;
                 callbackState.notify_all();
-                callbackState.wait(lock, [&] { return releaseCallback; });
+                callbackState.wait(lock, [&releaseCallback] { return releaseCallback; });
             },
             [] {});
     });
     {
         std::unique_lock lock(callbackMutex);
-        callbackState.wait(lock, [&] { return entered; });
+        callbackState.wait(lock, [&entered] { return entered; });
     }
-    auto reset = std::async(std::launch::async, [&] { controller.ResetForTesting(); });
+    auto reset = std::async(std::launch::async, [&controller] { controller.ResetForTesting(); });
     gate->WaitForWaiters(1);
     EXPECT_EQ(reset.wait_for(0ms), std::future_status::timeout);
     EXPECT_GT(controller.StorageSizeForTesting(), 0U);

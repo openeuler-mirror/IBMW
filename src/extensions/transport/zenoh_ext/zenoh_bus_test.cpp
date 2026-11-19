@@ -126,7 +126,7 @@ TEST_F(ZenohBusTest, UnregisterWaitsForTheRunningCallback)
     std::promise<void> entered;
     std::promise<void> release;
     auto released = release.get_future().share();
-    ASSERT_TRUE(bus_.RegisterSubscriber("test/u", [&](const z_loaned_sample_t*) {
+    ASSERT_TRUE(bus_.RegisterSubscriber("test/u", [&calls, &entered, &released](const z_loaned_sample_t*) {
         if (++calls == 1) {
             entered.set_value();
             released.wait();
@@ -135,9 +135,9 @@ TEST_F(ZenohBusTest, UnregisterWaitsForTheRunningCallback)
     ASSERT_TRUE(bus_.RegisterPublisher("test/u", false));
     bus_.Freeze();
     // A local subscriber runs in the put: the first one blocks its thread.
-    auto first = std::async(std::launch::async, [&] { Put("test/u"); });
+    auto first = std::async(std::launch::async, [this] { Put("test/u"); });
     ASSERT_EQ(entered.get_future().wait_for(5s), std::future_status::ready);
-    auto unregister = std::async(std::launch::async, [&] { return bus_.UnregisterSubscriber("test/u"); });
+    auto unregister = std::async(std::launch::async, [this] { return bus_.UnregisterSubscriber("test/u"); });
     EXPECT_EQ(unregister.wait_for(200ms), std::future_status::timeout);
     release.set_value();
     ASSERT_EQ(unregister.wait_for(5s), std::future_status::ready);
@@ -153,8 +153,9 @@ TEST_F(ZenohBusTest, UnregisterWaitsForTheRunningCallback)
 TEST_F(ZenohBusTest, UnregisterFromACallbackDoesNotWaitForIt)
 {
     std::promise<bool> removed;
-    ASSERT_TRUE(bus_.RegisterSubscriber(
-        "test/u", [&](const z_loaned_sample_t*) { removed.set_value(bus_.UnregisterSubscriber("test/u")); }));
+    ASSERT_TRUE(bus_.RegisterSubscriber("test/u", [this, &removed](const z_loaned_sample_t*) {
+        removed.set_value(bus_.UnregisterSubscriber("test/u"));
+    }));
     ASSERT_TRUE(bus_.RegisterPublisher("test/u", false));
     bus_.Freeze();
     auto result = removed.get_future();
@@ -168,7 +169,7 @@ TEST_F(ZenohBusTest, UnregisterFromACallbackAfterANestedOneDoesNotWait)
 {
     std::promise<bool> removed;
     ASSERT_TRUE(bus_.RegisterSubscriber("test/inner", Ignore));
-    ASSERT_TRUE(bus_.RegisterSubscriber("test/outer", [&](const z_loaned_sample_t*) {
+    ASSERT_TRUE(bus_.RegisterSubscriber("test/outer", [this, &removed](const z_loaned_sample_t*) {
         Put("test/inner");
         removed.set_value(bus_.UnregisterSubscriber("test/outer"));
     }));
@@ -176,7 +177,7 @@ TEST_F(ZenohBusTest, UnregisterFromACallbackAfterANestedOneDoesNotWait)
     ASSERT_TRUE(bus_.RegisterPublisher("test/inner", false));
     bus_.Freeze();
     auto result = removed.get_future();
-    auto put = std::async(std::launch::async, [&] { Put("test/outer"); });
+    auto put = std::async(std::launch::async, [this] { Put("test/outer"); });
     ASSERT_EQ(result.wait_for(5s), std::future_status::ready);
     EXPECT_TRUE(result.get());
 }
@@ -187,15 +188,15 @@ TEST_F(ZenohBusTest, ShutdownWaitsForTheRunningCallback)
     std::promise<void> entered;
     std::promise<void> release;
     auto released = release.get_future().share();
-    ASSERT_TRUE(bus_.RegisterSubscriber("test/u", [&](const z_loaned_sample_t*) {
+    ASSERT_TRUE(bus_.RegisterSubscriber("test/u", [&entered, &released](const z_loaned_sample_t*) {
         entered.set_value();
         released.wait();
     }));
     ASSERT_TRUE(bus_.RegisterPublisher("test/u", false));
     bus_.Freeze();
-    auto put = std::async(std::launch::async, [&] { Put("test/u"); });
+    auto put = std::async(std::launch::async, [this] { Put("test/u"); });
     ASSERT_EQ(entered.get_future().wait_for(5s), std::future_status::ready);
-    auto shutdown = std::async(std::launch::async, [&] { bus_.Shutdown(); });
+    auto shutdown = std::async(std::launch::async, [this] { bus_.Shutdown(); });
     EXPECT_EQ(shutdown.wait_for(200ms), std::future_status::timeout);
     release.set_value();
     ASSERT_EQ(shutdown.wait_for(5s), std::future_status::ready);

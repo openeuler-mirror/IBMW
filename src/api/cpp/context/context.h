@@ -445,7 +445,7 @@ bool OpSub::RawOnMessage(ibmw::transport::ReceiverRef subscriber, ibmw::executor
                 }
                 return;
             }
-            details::InvokeSubscriberCallback(*ctxPtr, [&] {
+            details::InvokeSubscriberCallback(*ctxPtr, [&cbPtr, &chnCtxPtr, &msgPtr, &releaseCallback] {
                 (*cbPtr)(ibmw::transport::ContextRef(chnCtxPtr),
                          std::shared_ptr<const T>(
                              static_cast<const T*>(msgPtr),
@@ -477,8 +477,9 @@ bool OpSub::RawOnMessage(ibmw::transport::ReceiverRef subscriber, ibmw::executor
                     ctxPtr->log().Trace("Subscriber is not ready.");
                     return;
                 }
-                details::InvokeSubscriberCallback(
-                    *ctxPtr, [&] { (*cbPtr)(ibmw::transport::ContextRef(chnCtxPtr), std::move(msg)); });
+                details::InvokeSubscriberCallback(*ctxPtr, [&cbPtr, &chnCtxPtr, &msg] {
+                    (*cbPtr)(ibmw::transport::ContextRef(chnCtxPtr), std::move(msg));
+                });
             });
         });
 }

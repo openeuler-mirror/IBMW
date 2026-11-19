@@ -163,7 +163,7 @@ TEST_F(InProcessServiceTest, ThrowAfterKeepingCallbackCompletesOnceAndReleasesRe
     {
         auto frame = std::make_shared<ServiceMessageFrame>(
             ServiceMessageFrame{.info = client_info_, .req_ptr = &req_, .rsp_ptr = &rsp_, .ctx_ref = client_ctx_});
-        frame->callback = [&](ibmw::rpc::Status status) {
+        frame->callback = [&completions, &lastCode](ibmw::rpc::Status status) {
             ++completions;
             lastCode = status.Code();
         };

@@ -139,7 +139,7 @@ TEST(ShmPlatformTest, FutexWakeThroughSharedMapping)
     auto* b = reinterpret_cast<std::atomic<uint32_t>*>(other->Data());
     a->store(0);
     std::atomic<bool> woke{false};
-    std::thread waiter([&] {
+    std::thread waiter([&b, &woke] {
         while (b->load() == 0) {
             FutexWait(b, 0, -1);
         }

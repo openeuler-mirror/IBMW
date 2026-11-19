@@ -155,7 +155,7 @@ TEST(CoroThen, VoidInput)
 {
     bool called = false;
     auto body = []() -> Task<void> { co_return; };
-    SyncWait(Then(body(), [&] { called = true; }));
+    SyncWait(Then(body(), [&called] { called = true; }));
     EXPECT_TRUE(called);
 }
 
@@ -164,7 +164,7 @@ TEST(CoroThen, PipeForm)
 {
     ThreadPool pool(1);
     bool onWorker = false;
-    auto chained = On(pool.GetScheduler(), Twenty_one()) | Then([&](int x) {
+    auto chained = On(pool.GetScheduler(), Twenty_one()) | Then([&onWorker, &pool](int x) {
                        onWorker = pool.IsWorkerThread();
                        return x + 21;
                    });
@@ -172,7 +172,7 @@ TEST(CoroThen, PipeForm)
     EXPECT_TRUE(onWorker);
 
     int seen = 0;
-    SyncWait(On(InlineScheduler{}, Twenty_one()) | Then([&](int x) { seen = x; }));
+    SyncWait(On(InlineScheduler{}, Twenty_one()) | Then([&seen](int x) { seen = x; }));
     EXPECT_EQ(seen, 21);
 }
 

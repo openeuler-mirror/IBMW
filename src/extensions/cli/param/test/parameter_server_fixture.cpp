@@ -39,7 +39,7 @@ int main(int argc, char** argv)
         core::Engine engine;
         ibmw::parameter::ParamsRef car;
         std::atomic_bool ready = false;
-        engine.RegisterHook(core::After(core::Phase::kInitialize, core::Subsystem::kParameter), [&] {
+        engine.RegisterHook(core::After(core::Phase::kInitialize, core::Subsystem::kParameter), [&car, &engine] {
             car = ibmw::parameter::ParamsRef(engine.GetParameterStore().GetParamsAccess("CarModule").NativeHandle());
             car.SetParameter("speed", "0.2");
             car.SetParameter("controller.gain", "2");
@@ -47,7 +47,7 @@ int main(int argc, char** argv)
                 ibmw::parameter::ParamsRef(engine.GetParameterStore().GetParamsAccess("OtherModule").NativeHandle());
             other.SetParameter("speed", "7");
         });
-        engine.RegisterHook(core::AfterPhase(core::Phase::kStart), [&] { ready = true; });
+        engine.RegisterHook(core::AfterPhase(core::Phase::kStart), [&ready] { ready = true; });
         engine.Initialize({.cfg_file_path = argv[1]});
         if (std::signal(SIGINT, Stop) == SIG_ERR || std::signal(SIGTERM, Stop) == SIG_ERR) {
             throw std::runtime_error("Cannot install the SIGINT/SIGTERM handlers");

@@ -125,7 +125,7 @@ struct Stats {
 Stats Summarize(std::vector<double>& v)
 {
     std::sort(v.begin(), v.end());
-    auto at = [&](double q) {
+    auto at = [&v](double q) {
         return v[std::min(v.size() - 1, static_cast<size_t>(q * static_cast<double>(v.size())))];
     };
     double sum = 0;
@@ -262,7 +262,7 @@ void RunThroughput(uint32_t size, double seconds)
     }
     std::atomic<bool> done{false};
     uint64_t received = 0;
-    std::thread consumer([&] {
+    std::thread consumer([&done, &sub, &received] {
         while (!done.load() || sub.HasData()) {
             if (auto t = sub.Take()) {
                 ++received;

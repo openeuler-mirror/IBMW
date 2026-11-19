@@ -65,7 +65,7 @@ TEST(CoroStartDetached, PipeFormFromGeneratedCode)
 {
     std::latch done(1);
     auto call = []() -> Task<int> { co_return 0; };
-    StartDetached(On(InlineScheduler{}, call()) | Then([&](int status) {
+    StartDetached(On(InlineScheduler{}, call()) | Then([&done](int status) {
                       EXPECT_EQ(status, 0);
                       done.count_down();
                   }));

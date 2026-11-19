@@ -129,7 +129,7 @@ TEST(CoroAsyncScope, MultipleWaitersAllResume)
     std::atomic<int> woken{0};
     std::vector<std::thread> waiters;
     for (int i = 0; i < 3; ++i) {
-        waiters.emplace_back([&] {
+        waiters.emplace_back([&scope, &woken] {
             SyncWait(scope->complete());
             woken.fetch_add(1);
         });
@@ -212,7 +212,7 @@ TEST(CoroAsyncScope, ConcurrentSpawnAndComplete)
         std::atomic<int> ran{0};
         std::vector<std::thread> spawners;
         for (int t = 0; t < 4; ++t) {
-            spawners.emplace_back([&] {
+            spawners.emplace_back([&scope, &pool, &ran, &accepted] {
                 for (int i = 0; i < 50; ++i) {
                     if (scope.spawn(On(pool.GetScheduler(), Increment(&ran)))) {
                         accepted.fetch_add(1);
@@ -220,7 +220,7 @@ TEST(CoroAsyncScope, ConcurrentSpawnAndComplete)
                 }
             });
         }
-        std::thread completer([&] { SyncWait(scope.complete()); });
+        std::thread completer([&scope] { SyncWait(scope.complete()); });
         for (auto& t : spawners) {
             t.join();
         }
@@ -426,13 +426,13 @@ TEST(CoroAsyncScope, InlineSpawnInsideAwaitedTask)
 {
     AsyncScope scope;
     std::atomic<int> n{0};
-    auto outer = [&]() -> Task<int> {
+    auto outer = [&scope, &n]() -> Task<int> {
         for (int i = 0; i < 1000; ++i) {
             EXPECT_TRUE(scope.spawn(Increment(&n)));
         }
         co_return n.load();
     };
-    auto parent = [&]() -> Task<int> { co_return co_await outer() + co_await outer(); };
+    auto parent = [&outer]() -> Task<int> { co_return co_await outer() + co_await outer(); };
     EXPECT_EQ(SyncWait(parent()), 1000 + 2000);
     EXPECT_EQ(scope.ActiveCount(), 0u);
     SyncWait(scope.complete());

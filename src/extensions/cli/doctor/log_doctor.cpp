@@ -155,7 +155,7 @@ LogCheckOptions PrepareLogCheck(const Invocation& invocation, bool root)
         return result;
     }
     auto& connection = result.connection;
-    const auto copy = [&](const char* flag) {
+    const auto copy = [&invocation, &connection](const char* flag) {
         if (const auto it = invocation.options.find(flag); it != invocation.options.end()) {
             connection.options.emplace(*it);
         }

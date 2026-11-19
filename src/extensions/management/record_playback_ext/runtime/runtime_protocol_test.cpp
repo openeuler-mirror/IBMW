@@ -97,7 +97,7 @@ public:
                     .context = frame.ctx_ref,
                     .has_typed_message = frame.msg_ptr != nullptr,
                     .available_serialization_types =
-                        [&] {
+                        [&frame] {
                             std::unordered_set<std::string> formats;
                             for (const auto& [format, payload] : frame.serialization_cache) {
                                 static_cast<void>(payload);
@@ -452,7 +452,7 @@ publishers:
     EXPECT_EQ(receivedPayload, payload);
     EXPECT_EQ(nlohmann::json::parse(metadata).at("kind"), "message");
 
-    auto stop = std::async(std::launch::async, [&] { return server.StopSession(session.session_id); });
+    auto stop = std::async(std::launch::async, [&server, &session] { return server.StopSession(session.session_id); });
     ::shutdown(fd, SHUT_RDWR);
     ::close(fd);
     ASSERT_EQ(stop.wait_for(std::chrono::seconds(2)), std::future_status::ready);

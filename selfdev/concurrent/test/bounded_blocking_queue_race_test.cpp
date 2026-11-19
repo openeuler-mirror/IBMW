@@ -131,7 +131,7 @@ protected:
     static void Arm(Role r, Point p) { bbq_race::parks[r][p].armed = true; }
     static bool Arrived(Role r, Point p, std::chrono::milliseconds limit = 1s)
     {
-        return Eventually([&] { return bbq_race::parks[r][p].arrived.load(); }, limit);
+        return Eventually([&r, &p] { return bbq_race::parks[r][p].arrived.load(); }, limit);
     }
     static void Release(Role r, Point p) { bbq_race::parks[r][p].released = true; }
     static void ReleaseAll()
@@ -215,9 +215,9 @@ protected:
         EXPECT_TRUE(q.Push(2));
         scripted = Arrived(kTimed, bbq_race::kTaken, 100ms) && scripted;
         Release(kSpinner, bbq_race::kSpun);
-        scripted = Eventually([&] { return got.load() >= 1; }, 1s) && scripted;
+        scripted = Eventually([&got] { return got.load() >= 1; }, 1s) && scripted;
         Release(kTimed, bbq_race::kTaken);
-        const bool all = Eventually([&] { return got.load() == 3; }, 1s);
+        const bool all = Eventually([&got] { return got.load() == 3; }, 1s);
         EXPECT_TRUE(all) << 3 - got.load() << " items left queued" << (scripted ? "" : " (not as scripted)");
         ReleaseAll();
         q.Abort(); // releases the Pop calls that missed their wakeup
@@ -231,7 +231,7 @@ protected:
     // Until role `r` hit `p` more than `before` times.
     static bool Hit(int r, Point p, unsigned before, std::chrono::milliseconds limit = 100ms)
     {
-        return Eventually([&] { return Hits(r, p) > before; }, limit);
+        return Eventually([&r, &p, &before] { return Hits(r, p) > before; }, limit);
     }
     // Starts a consumer with role `r` and waits until it is asleep (inside
     // wait(): it hit `p` under wait_mu_), timed or not as `p` says.
@@ -285,7 +285,7 @@ protected:
         std::atomic<int> timedValue{-1};
         std::vector<std::thread> consumers;
         std::atomic<bool> go{false};
-        const auto finish = [&] {
+        const auto finish = [&go, &q, &consumers] {
             go = true;
             Finish(q, consumers);
             return false;
@@ -333,11 +333,11 @@ protected:
         const unsigned timedSignals = Hits(kTimed, bbq_race::kSignal);
         Release(kTimed, bbq_race::kTaken);
         // kTimed took item 1 and passed nothing on, so kOther still sleeps.
-        scripted = Eventually([&] { return got.load() >= 1; }, 1s) && timedValue == 1 &&
+        scripted = Eventually([&got] { return got.load() >= 1; }, 1s) && timedValue == 1 &&
                    Hits(kTimed, bbq_race::kCovered) == timedCovered &&
                    Hits(kTimed, bbq_race::kSignal) == timedSignals && got.load() == 1;
         Release(kFirst, bbq_race::kTaken);
-        const bool all = Eventually([&] { return got.load() == 3; }, 1s);
+        const bool all = Eventually([&got] { return got.load() == 3; }, 1s);
         EXPECT_TRUE(all) << 3 - got.load() << " items left queued" << (scripted ? "" : " (not as scripted)");
         Finish(q, consumers);
         return scripted;
@@ -364,7 +364,7 @@ protected:
         std::atomic<bool> go{false};
         std::atomic<bool> goPush{false};
         std::atomic<bool> pushed{false};
-        const auto finish = [&] {
+        const auto finish = [&go, &goPush, &q, &threads] {
             go = true;
             goPush = true;
             Finish(q, threads);
@@ -411,11 +411,11 @@ protected:
             return finish();
         }
         Release(kSpinner, bbq_race::kCounted);
-        if (!Eventually([&] { return got.load() >= 1; }, 100ms)) {
+        if (!Eventually([&got] { return got.load() >= 1; }, 100ms)) {
             return finish();
         }
         Release(kFirst, bbq_race::kTaken);
-        if (!Eventually([&] { return got.load() >= 2; }, 100ms)) {
+        if (!Eventually([&got] { return got.load() >= 2; }, 100ms)) {
             return finish();
         }
         if (firstValue != 0 || spinnerValue != 1 || got.load() != 2) {
@@ -424,12 +424,12 @@ protected:
         const unsigned pusherSkipped = Hits(kPusher, bbq_race::kSkipped);
         Release(kPusher, bbq_race::kCovered);
         // Signalled (parked at kSignal), or returned from Push without.
-        Eventually([&] { return Arrived(kPusher, bbq_race::kSignal, 0ms) || pushed.load(); }, 1s);
+        Eventually([&pushed] { return Arrived(kPusher, bbq_race::kSignal, 0ms) || pushed.load(); }, 1s);
         const bool skip = Hits(kPusher, bbq_race::kSkipped) > pusherSkipped;
         const bool returned = pushed; // not yet if kPusher stalled on its way
         const bool signalled = bbq_race::parks[kPusher][bbq_race::kSignal].arrived;
         ReleaseAll();
-        const bool all = Eventually([&] { return got.load() == 3; }, 1s);
+        const bool all = Eventually([&got] { return got.load() == 3; }, 1s);
         EXPECT_TRUE(all) << 3 - got.load() << " items left queued";
         if (skip && returned) {
             EXPECT_TRUE(signalled) << "the push left item 2 to kTimed's kBackstop";
@@ -458,7 +458,7 @@ protected:
                     std::this_thread::sleep_for(std::chrono::microseconds(rng() % 30));
                 }
             }
-            const bool all = Eventually([&] { return got.load() == kConsumers; }, 2s);
+            const bool all = Eventually([&got] { return got.load() == kConsumers; }, 2s);
             EXPECT_TRUE(all) << "trial " << trial << ": " << kConsumers - got.load() << " items left queued";
             q.Abort();
             for (auto& t : consumers) {

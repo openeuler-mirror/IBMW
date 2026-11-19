@@ -224,7 +224,7 @@ bool Exited(int pidfd, int timeoutMs)
 int Wait(Child& c, const std::string& cache, std::chrono::seconds timeout)
 {
     const std::string rcPath = cache + "/" + c.step + ".rc";
-    auto code = [&]() -> int {
+    auto code = [&rcPath]() -> int {
         const std::string rc = ReadFile(rcPath);
         return rc.empty() ? -2 : std::atoi(rc.c_str());
     };
@@ -424,7 +424,7 @@ void RunPlan(std::string cache, int repeat, int stepTimeout)
     const std::string tmp = Dir(cache);
     std::string summary;
     bool all = true;
-    auto report = [&](const Child& c, int rc) {
+    auto report = [&summary, &all](const Child& c, int rc) {
         char line[256];
         // A truncated summary line (very long step name) is still readable.
         static_cast<void>(std::snprintf(line, sizeof line, "HAP_STEP step=%s start_rc=%d pid=%d pidfd_errno=%d rc=%d\n",

@@ -65,7 +65,9 @@ int Sink(const ibmw::topology::Options& o, std::shared_ptr<rclcpp::Node> n,
     uint64_t last = 0;
     bool have = false;
     auto sub = n->create_subscription<std_msgs::msg::UInt8MultiArray>(
-        kDerived, qos, [&](std_msgs::msg::UInt8MultiArray::ConstSharedPtr m) {
+        kDerived, qos,
+        [&bad, &o, &received, &have, &last, &order, &seen, &dup, &unique, &stats,
+         &records](std_msgs::msg::UInt8MultiArray::ConstSharedPtr m) {
             uint64_t seq = 0;
             uint64_t send = 0;
             uint64_t relay = 0;

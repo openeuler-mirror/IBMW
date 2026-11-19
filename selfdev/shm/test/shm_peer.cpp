@@ -115,7 +115,7 @@ int RunPub(const std::string& url, uint64_t count, bool lossless, uint32_t size)
         return 4;
     }
     Say("ready");
-    if (!Wait([&] { return pub.HasSubscribers(); }, 10000)) {
+    if (!Wait([&pub] { return pub.HasSubscribers(); }, 10000)) {
         return 3;
     }
     for (uint64_t seq = 1; seq <= count; ++seq) {
@@ -187,7 +187,7 @@ int RunSubHold(const std::string& url, uint32_t n)
     }
     uint32_t held = 0;
     if (!Wait(
-            [&] {
+            [&held, &n, &sub] {
                 while (held < n && sub.Take()) {
                     ++held; // never released
                 }
@@ -206,7 +206,7 @@ int RunPubHold(const std::string& url)
     if (!pub.Valid()) {
         return 4;
     }
-    if (!Wait([&] { return pub.HasSubscribers(); }, 10000)) {
+    if (!Wait([&pub] { return pub.HasSubscribers(); }, 10000)) {
         return 3;
     }
     auto loan = pub.Loan(64);
@@ -238,7 +238,7 @@ int RunSubHoldDrop(const std::string& url, uint32_t n, bool release)
     }
     std::vector<const void*> held;
     if (!Wait(
-            [&] {
+            [&held, &n, &sub] {
                 while (held.size() < n) { // not released here
                     auto t = sub.Take();
                     if (!t) {
@@ -263,7 +263,7 @@ int RunSubHoldDrop(const std::string& url, uint32_t n, bool release)
         }
         ::closedir(d);
     }
-    if (!Wait([&] { return sub.Stats().connections == 0; }, 10000)) {
+    if (!Wait([&sub] { return sub.Stats().connections == 0; }, 10000)) {
         return 3;
     }
     Say("ready");
@@ -377,7 +377,7 @@ int RunSubWrite(const std::string& url)
     }
     const void* payload = nullptr;
     if (!Wait(
-            [&] {
+            [&sub, &payload] {
                 auto t = sub.Take();
                 if (t) {
                     payload = *t;
@@ -408,7 +408,7 @@ int main(int argc, char** argv)
     }
     std::string mode = argv[1];
     std::string url = argv[2];
-    auto arg = [&](int i, uint64_t def) { return argc > i ? std::strtoull(argv[i], nullptr, 10) : def; };
+    auto arg = [&argc, &argv](int i, uint64_t def) { return argc > i ? std::strtoull(argv[i], nullptr, 10) : def; };
     if (mode == "pub") {
         return RunPub(url, arg(3, 100), arg(4, 0) != 0, static_cast<uint32_t>(arg(5, 64)));
     }

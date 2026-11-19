@@ -100,7 +100,7 @@ void BenchDispatch(uint32_t producers, uint64_t total)
     std::atomic_bool go = false;
     std::vector<std::thread> threads;
     for (uint32_t ii = 0; ii < producers; ++ii) {
-        threads.emplace_back([&]() {
+        threads.emplace_back([&go, &perProducer, &exe, &executed]() {
             while (!go.load(std::memory_order_acquire)) {
                 std::this_thread::yield();
             }
@@ -137,7 +137,7 @@ void BenchCoHops(const char* exeTag, uint64_t roundTrips, uint32_t chains, uint3
     std::atomic_bool go = false;
     std::vector<std::thread> waiters;
     for (uint32_t ii = 0; ii < chains; ++ii) {
-        waiters.emplace_back([&]() {
+        waiters.emplace_back([&go, &exeA, &exeB, &perChain]() {
             while (!go.load(std::memory_order_acquire)) {
                 std::this_thread::yield();
             }
@@ -173,7 +173,7 @@ void BenchRpcTool(uint32_t threads, uint32_t perThread, uint32_t window)
     std::atomic_bool go = false;
     std::vector<std::thread> workers;
     for (uint32_t tt = 0; tt < threads; ++tt) {
-        workers.emplace_back([&, tt]() {
+        workers.emplace_back([&perThread, &go, &window, &tool, &found, tt]() {
             const uint32_t base = tt * perThread;
             uint64_t localFound = 0;
             while (!go.load(std::memory_order_acquire)) {

@@ -412,13 +412,13 @@ TEST(ShmRegressionTest, ListenerDestroyedFromOwnCallback)
             x->done = true;
         },
         &ctx));
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers(); }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.HasSubscribers(); }));
     PublishSeq(pub, 1);
-    ASSERT_TRUE(WaitFor([&] { return ctx.done.load(); }));
+    ASSERT_TRUE(WaitFor([&ctx] { return ctx.done.load(); }));
     // The slot comes back once the detached thread has exited, and the
     // subscriber can be attached to a new listener.
     Listener again;
-    ASSERT_TRUE(WaitFor([&] { return again.Attach(sub, [](Subscriber*, void*) {}, nullptr).ok(); }));
+    ASSERT_TRUE(WaitFor([&again, &sub] { return again.Attach(sub, [](Subscriber*, void*) {}, nullptr).ok(); }));
 }
 
 // RG-02 (#2) Destroying a Publisher while another thread is blocked in a
@@ -431,16 +431,16 @@ TEST(ShmRegressionTest, PublisherDestroyedWhileBlockedInPublish)
     po.pools = {{64, 8}};
     auto pub = std::make_unique<Publisher>(url, po);
     Subscriber sub(url, SubscriberOptions{1, QueueFullPolicy::kBlockProducer, 4});
-    ASSERT_TRUE(WaitFor([&] { return pub->HasSubscribers(); }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub->HasSubscribers(); }));
     PublishSeq(*pub, 1); // fills the queue
     std::atomic<int> state{0};
-    std::thread t([&] {
+    std::thread t([&pub, &state] {
         auto l = pub->Loan(64);
         state = 1;
         pub->Publish(*l); // blocks: queue full, nobody takes
         state = 2;
     });
-    ASSERT_TRUE(WaitFor([&] { return state.load() == 1 && pub->Stats().blocked == 1; }));
+    ASSERT_TRUE(WaitFor([&state, &pub] { return state.load() == 1 && pub->Stats().blocked == 1; }));
     std::this_thread::sleep_for(20ms);
     EXPECT_EQ(state.load(), 1);
     pub.reset(); // unblocks the publishing thread and waits for it (ASan: no UAF)
@@ -547,14 +547,14 @@ TEST(ShmRegressionTest, LosslessReturnRingNeverOverflows)
     po.too_slow = TooSlowPolicy::kWaitForConsumer;
     Publisher pub(url, po);
     Subscriber sub(url, SubscriberOptions{1, QueueFullPolicy::kBlockProducer, 1});
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers(); }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.HasSubscribers(); }));
     PublishSeq(pub, 1);
-    ASSERT_TRUE(WaitFor([&] { return sub.HasData(); }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.HasData(); }));
     std::atomic<bool> stop{false};
     std::atomic<uint64_t> published{1};
     std::vector<std::thread> producers;
     for (int i = 0; i < 8; ++i) {
-        producers.emplace_back([&] {
+        producers.emplace_back([&stop, &pub, &published] {
             while (!stop) {
                 auto l = pub.Loan(8);
                 if (!l) {
@@ -566,7 +566,7 @@ TEST(ShmRegressionTest, LosslessReturnRingNeverOverflows)
         });
     }
     uint64_t taken = 0;
-    auto takeFor = [&](std::chrono::milliseconds d) {
+    auto takeFor = [&sub, &taken](std::chrono::milliseconds d) {
         auto end = std::chrono::steady_clock::now() + d;
         while (std::chrono::steady_clock::now() < end) {
             if (auto t = sub.Take()) {
@@ -598,9 +598,9 @@ TEST(ShmRegressionTest, SubscriberParksReturnsWhenRingFull)
     ASSERT_TRUE(raw.Listen(url));
     Subscriber sub(url, SubscriberOptions{4, QueueFullPolicy::kDiscardOldest, 4});
     ASSERT_TRUE(raw.Handshake());
-    ASSERT_TRUE(WaitFor([&] { return sub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.Stats().connections == 1; }));
     std::vector<uint64_t> delivered;
-    auto round = [&](uint64_t seq) {
+    auto round = [&delivered, &raw, &sub](uint64_t seq) {
         delivered.push_back(raw.Deliver(static_cast<uint32_t>(seq % kRawChunks), seq));
         auto t = sub.Take();
         ASSERT_TRUE(t.ok());
@@ -636,14 +636,14 @@ TEST(ShmRegressionTest, QueuedSamplesSurvivePublisherShutdown)
     auto url = UniqueUrl("rg05");
     Subscriber sub(url, SubscriberOptions{8, QueueFullPolicy::kDiscardOldest, 8});
     auto pub = std::make_unique<Publisher>(url);
-    ASSERT_TRUE(WaitFor([&] { return pub->HasSubscribers(); }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub->HasSubscribers(); }));
     PublishSeq(*pub, 1);
-    ASSERT_TRUE(WaitFor([&] { return sub.HasData(); }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.HasData(); }));
     for (uint64_t s = 2; s <= 4; ++s) {
         PublishSeq(*pub, s);
     }
     pub.reset();
-    ASSERT_TRUE(WaitFor([&] { return sub.Stats().connections == 0; }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.Stats().connections == 0; }));
     EXPECT_TRUE(sub.HasData());
     std::vector<uint64_t> got;
     std::vector<const void*> held;
@@ -668,7 +668,7 @@ TEST(ShmRegressionTest, HostileDeliveryIndexDropsPublisher)
     ASSERT_TRUE(raw.Listen(url));
     Subscriber sub(url, SubscriberOptions{4, QueueFullPolicy::kDiscardOldest, 4});
     ASSERT_TRUE(raw.Handshake());
-    ASSERT_TRUE(WaitFor([&] { return sub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.Stats().connections == 1; }));
     raw.hdr->delivery_write.store(1ull << 40);
     auto t0 = std::chrono::steady_clock::now();
     auto r = sub.Take();
@@ -688,7 +688,7 @@ TEST(ShmRegressionTest, DuplicateSegmentAddDropsPublisher)
     ASSERT_TRUE(raw.Listen(url));
     Subscriber sub(url, SubscriberOptions{4, QueueFullPolicy::kDiscardOldest, 4});
     ASSERT_TRUE(raw.Handshake());
-    ASSERT_TRUE(WaitFor([&] { return sub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.Stats().connections == 1; }));
     raw.Deliver(0, 42);
     auto t = sub.Take();
     ASSERT_TRUE(t.ok());
@@ -709,8 +709,8 @@ TEST(ShmRegressionTest, ConcurrentSubscriberAndListenerTeardown)
         auto sub = std::make_unique<Subscriber>(url);
         auto listener = std::make_unique<Listener>();
         ASSERT_TRUE(listener->Attach(*sub, [](Subscriber*, void*) {}, nullptr));
-        std::thread a([&] { sub.reset(); });
-        std::thread b([&] { listener.reset(); });
+        std::thread a([&sub] { sub.reset(); });
+        std::thread b([&listener] { listener.reset(); });
         a.join();
         b.join();
     }
@@ -725,13 +725,13 @@ TEST(ShmRegressionTest, ConnectionDoesNotRetainSegmentFd)
     po.pools = {{64, 8}};
     Publisher pub(url, po);
     Subscriber first(url);
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().connections == 1; }));
     const int before = CountOpenFds();
     std::vector<std::unique_ptr<Subscriber>> subs;
     for (int i = 0; i < 10; ++i) {
         subs.push_back(std::make_unique<Subscriber>(url));
     }
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().connections == 11; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().connections == 11; }));
     EXPECT_EQ(CountOpenFds() - before, 2 * 10);
 }
 
@@ -747,8 +747,8 @@ TEST(ShmRegressionTest, LosslessCapacityIncludesPendingSegments)
     po.pools = {{64, 16}};
     Publisher pub(url, po);
     Subscriber sub(url, SubscriberOptions{4, QueueFullPolicy::kBlockProducer, 4});
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
-    auto publish = [&](uint32_t size, uint64_t seq) {
+    ASSERT_TRUE(WaitFor([&pub, &sub] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
+    auto publish = [&pub](uint32_t size, uint64_t seq) {
         auto l = pub.Loan(size);
         ASSERT_TRUE(l.ok()) << ErrorName(l.error());
         test::FillPattern(*l, size, seq);
@@ -781,12 +781,12 @@ TEST(ShmRegressionTest, EvictionRaceIsNotCorruption)
     auto url = UniqueUrl("rg15");
     Publisher pub(url);
     Subscriber sub(url, SubscriberOptions{2, QueueFullPolicy::kDiscardOldest, 4});
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&pub, &sub] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
     constexpr int kThreads = 2;
     constexpr int kPerThread = 100000;
     std::atomic<bool> done{false};
     std::atomic<uint64_t> taken{0};
-    std::thread consumer([&] {
+    std::thread consumer([&done, &sub, &taken] {
         while (!done.load()) {
             auto t = sub.Take();
             if (!t) {
@@ -798,7 +798,7 @@ TEST(ShmRegressionTest, EvictionRaceIsNotCorruption)
     });
     std::vector<std::thread> producers;
     for (int t = 0; t < kThreads; ++t) {
-        producers.emplace_back([&] {
+        producers.emplace_back([&pub] {
             for (int i = 0; i < kPerThread; ++i) {
                 auto l = pub.Loan(64);
                 if (!l) {
@@ -812,7 +812,7 @@ TEST(ShmRegressionTest, EvictionRaceIsNotCorruption)
     for (auto& p : producers) {
         p.join();
     }
-    EXPECT_TRUE(WaitFor([&] {
+    EXPECT_TRUE(WaitFor([&pub, &taken] {
         auto st = pub.Stats();
         return taken.load() + st.evictions == st.deliveries;
     }));
@@ -831,13 +831,13 @@ TEST(ShmRegressionTest, PayloadSizeIsTheValidatedSize)
     auto url = UniqueUrl("rg16");
     Publisher pub(url);
     Subscriber sub(url);
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&pub, &sub] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
     auto l = pub.Loan(100);
     ASSERT_TRUE(l.ok());
     void* chunk = *l;
     auto* h = const_cast<ChunkHeader*>(ChunkView::FromUserPayload(chunk).Header());
     pub.Publish(chunk);
-    ASSERT_TRUE(WaitFor([&] { return sub.HasData(); }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.HasData(); }));
     auto t = sub.Take();
     ASSERT_TRUE(t.ok());
     EXPECT_EQ(sub.PayloadSize(*t), 100u);
@@ -884,11 +884,11 @@ TEST(ShmRegressionTest, StopBlockingReleasesBlockedPublish)
     po.too_slow = TooSlowPolicy::kWaitForConsumer;
     Publisher pub(url, po);
     Subscriber sub(url, SubscriberOptions{1, QueueFullPolicy::kBlockProducer, 4});
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&pub, &sub] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
     auto first = pub.Loan(64);
     ASSERT_TRUE(first.ok());
     pub.Publish(*first);
-    ASSERT_TRUE(WaitFor([&] { return sub.HasData(); })); // queue (1) is full
+    ASSERT_TRUE(WaitFor([&sub] { return sub.HasData(); })); // queue (1) is full
     std::atomic<bool> returned{false};
     // Unblocks the publisher on any exit, so a failed ASSERT reports instead
     // of hanging in the join.
@@ -896,7 +896,7 @@ TEST(ShmRegressionTest, StopBlockingReleasesBlockedPublish)
         Publisher& pub;
         ~Unblock() { pub.StopBlocking(); }
     };
-    test::JoiningThread blocked([&] {
+    test::JoiningThread blocked([&pub, &returned] {
         auto l = pub.Loan(64);
         if (l) {
             pub.Publish(*l);
@@ -904,7 +904,7 @@ TEST(ShmRegressionTest, StopBlockingReleasesBlockedPublish)
         returned = true;
     });
     Unblock unblock{pub};
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().blocked >= 1; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().blocked >= 1; }));
     std::this_thread::sleep_for(50ms);
     EXPECT_FALSE(returned.load());
     pub.StopBlocking();
@@ -953,9 +953,9 @@ TEST(ShmRegressionTest, PublisherQueuesControlMessagesOnBackpressure)
     auto url = UniqueUrl("rg20");
     Publisher pub(url);
     Subscriber sub(url);
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&pub, &sub] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
     PublishSeq(pub, 1);
-    ASSERT_TRUE(WaitFor([&] { return sub.HasData(); }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.HasData(); }));
     auto held = sub.Take();
     ASSERT_TRUE(held.ok());
     fault::send_would_block.store(3);
@@ -964,7 +964,7 @@ TEST(ShmRegressionTest, PublisherQueuesControlMessagesOnBackpressure)
     ASSERT_TRUE(big.ok()) << ErrorName(big.error());
     FillPattern(*big, 4096, 2);
     ASSERT_TRUE(pub.Publish(*big));
-    ASSERT_TRUE(WaitFor([&] { return sub.HasData(); }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.HasData(); }));
     auto second = sub.Take();
     ASSERT_TRUE(second.ok()) << ErrorName(second.error());
     EXPECT_EQ(CheckPattern(*second, 4096), 2u);
@@ -994,14 +994,14 @@ TEST(ShmRegressionTest, SubscriberQueuesAcksOnBackpressure)
     for (uint32_t id = 1; id <= kSegments; ++id) {
         ASSERT_TRUE(raw.SendSegmentAddBlocking(id)) << id;
     }
-    ASSERT_TRUE(WaitFor([&] { return sub.Stats().deferred_sends > 0; }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.Stats().deferred_sends > 0; }));
     EXPECT_EQ(raw.Expect(MsgType::kSegmentAck, static_cast<int>(kSegments)), static_cast<int>(kSegments));
     auto st = sub.Stats();
     EXPECT_EQ(st.connections, 1u);
     EXPECT_EQ(st.send_queue_overflows, 0u);
     EXPECT_EQ(st.corrupted_connections, 0u);
     raw.Deliver(0, 7);
-    ASSERT_TRUE(WaitFor([&] { return sub.HasData(); }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.HasData(); }));
     auto t = sub.Take();
     ASSERT_TRUE(t.ok()) << ErrorName(t.error());
     EXPECT_EQ(CheckPattern(*t, kRawPayload), 7u);
@@ -1022,10 +1022,10 @@ TEST(ShmRegressionTest, UnknownPublisherMessageIsIgnored)
         uint32_t payload;
     } future{{kMsgMagic, static_cast<MsgType>(200)}, 42};
     ASSERT_TRUE(raw.SendBlocking(&future, sizeof(future)));
-    ASSERT_TRUE(WaitFor([&] { return sub.Stats().unknown_messages == 1; }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.Stats().unknown_messages == 1; }));
     EXPECT_EQ(sub.Stats().connections, 1u);
     raw.Deliver(1, 3);
-    ASSERT_TRUE(WaitFor([&] { return sub.HasData(); }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.HasData(); }));
     auto t = sub.Take();
     ASSERT_TRUE(t.ok()) << ErrorName(t.error());
     EXPECT_EQ(CheckPattern(*t, kRawPayload), 3u);
@@ -1055,14 +1055,14 @@ TEST(ShmRegressionTest, ConnectRetriesWhileBacklogIsFull)
     ASSERT_LT(fillers.size(), 64u); // the backlog did fill up
     Subscriber sub(url);
     ASSERT_TRUE(raw.Announce());
-    ASSERT_TRUE(WaitFor([&] { return sub.Stats().connect_retries > 0; }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.Stats().connect_retries > 0; }));
     // Accept (and drop) the fillers; the subscriber's retry gets through.
     ASSERT_EQ(raw.AcceptAndDrop(fillers.size()), fillers.size());
     fillers.clear();
     ASSERT_TRUE(raw.Handshake());
-    ASSERT_TRUE(WaitFor([&] { return sub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.Stats().connections == 1; }));
     raw.Deliver(0, 5);
-    ASSERT_TRUE(WaitFor([&] { return sub.HasData(); }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.HasData(); }));
     auto t = sub.Take();
     ASSERT_TRUE(t.ok()) << ErrorName(t.error());
     EXPECT_EQ(CheckPattern(*t, kRawPayload), 5u);
@@ -1129,7 +1129,7 @@ TEST(ShmRegressionTest, InotifyOverflowTriggersRescan)
         ASSERT_TRUE(raw.Listen(url)); // its IN_MOVED_TO is lost in the overflow
     }
     ASSERT_TRUE(raw.Handshake());
-    ASSERT_TRUE(WaitFor([&] { return sub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.Stats().connections == 1; }));
 }
 
 // Empties and removes the service directory (only stale entries of earlier
@@ -1157,12 +1157,12 @@ TEST(ShmRegressionTest, RemovedServiceDirectoryIsRecreated)
     const std::string dir = Runtime::ServiceDirectory();
     ASSERT_TRUE(RemoveServiceDirectory()) << std::strerror(errno);
     struct stat st {};
-    ASSERT_TRUE(WaitFor([&] { return ::stat(dir.c_str(), &st) == 0 && S_ISDIR(st.st_mode); }));
+    ASSERT_TRUE(WaitFor([&dir, &st] { return ::stat(dir.c_str(), &st) == 0 && S_ISDIR(st.st_mode); }));
     EXPECT_EQ(st.st_mode & 0777, 0700u);
     RawPublisher raw;
     ASSERT_TRUE(raw.Listen(url));
     ASSERT_TRUE(raw.Handshake());
-    ASSERT_TRUE(WaitFor([&] { return sub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.Stats().connections == 1; }));
 }
 
 // Runs "ibmw_selfdev_shm_peer probe" and returns its four answers.
@@ -1182,7 +1182,7 @@ ProbeResult Probe(const std::vector<std::string>& args, const std::vector<std::s
     full.insert(full.end(), args.begin(), args.end());
     auto peer = test::SpawnPeer(full, env);
     ProbeResult r;
-    auto value = [&](const char* key) {
+    auto value = [&peer](const char* key) {
         std::string line = test::ReadLine(peer);
         std::string k = std::string(key) + " ";
         return line.compare(0, k.size(), k) == 0 ? line.substr(k.size()) : "<" + line + ">";
@@ -1235,7 +1235,7 @@ TEST(ShmRegressionTest, ServiceDirectoryLengthIsChecked)
 {
     const size_t fixed = std::string("/ibmw_shm.").size() + Euid().size() + 2; // + ".d"
     ASSERT_LT(test::TestRoot().size() + fixed + 2, 63u);
-    auto rootFor = [&](size_t dirLen) {
+    auto rootFor = [&fixed](size_t dirLen) {
         std::string root = test::TestRoot() + "/";
         root.append(dirLen - fixed - root.size(), 'r');
         ::mkdir(root.c_str(), 0700);
@@ -1369,7 +1369,7 @@ TEST(ShmRegressionTest, MissingWriteSealIsVisibleOrFatal)
     strict.require_read_only = true;
     Publisher pub(UniqueUrl("rg30"), strict);
     // Every refused Loan() tries to grow again; the refusal is said once.
-    std::string out = CaptureStderr([&] {
+    std::string out = CaptureStderr([&pub] {
         for (int i = 0; i < 3; ++i) {
             auto l = pub.Loan(64);
             EXPECT_FALSE(l.ok());
@@ -1404,9 +1404,9 @@ TEST(ShmRegressionTest, GrowOutOfMemoryKeepsHeldChunks)
     auto url = UniqueUrl("rg31");
     Publisher pub(url);
     Subscriber sub(url);
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&pub, &sub] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
     PublishSeq(pub, 1);
-    ASSERT_TRUE(WaitFor([&] { return sub.HasData(); }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.HasData(); }));
     auto held = sub.Take();
     ASSERT_TRUE(held.ok()) << ErrorName(held.error());
 
@@ -1415,7 +1415,7 @@ TEST(ShmRegressionTest, GrowOutOfMemoryKeepsHeldChunks)
     ASSERT_TRUE(big.ok()) << ErrorName(big.error());
     EXPECT_EQ(fault::grow_bad_alloc.load(), 0u);
     pub.Release(*big);
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().connections == 0 && sub.Stats().connections == 0; }));
+    ASSERT_TRUE(WaitFor([&pub, &sub] { return pub.Stats().connections == 0 && sub.Stats().connections == 0; }));
     auto st = pub.Stats();
     EXPECT_EQ(st.quarantined_chunks, 1u);
     EXPECT_EQ(st.reclaimed, 0u);
@@ -1438,7 +1438,7 @@ TEST(ShmRegressionTest, GrowOutOfMemoryKeepsHeldChunks)
 
     // The last release is a late orderly close.
     sub.Release(*held);
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().quarantined_chunks == 0; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().quarantined_chunks == 0; }));
     EXPECT_EQ(pub.Stats().reclaimed, 1u);
 }
 
@@ -1454,15 +1454,15 @@ TEST(ShmRegressionTest, ControlThreadSurvivesExceptions)
     rt->Post([rt] { rt->Call([] { throw std::bad_alloc(); }); });
     rt->Post([] { throw 42; });
     std::atomic<bool> fired{false};
-    rt->Call([&] {
+    rt->Call([&rt, &fired] {
         rt->RunAfter(1, [] { throw std::runtime_error("from a timer"); });
         rt->RunAfter(2, [&fired] { fired.store(true); });
     });
-    ASSERT_TRUE(WaitFor([&] { return fired.load(); }));
+    ASSERT_TRUE(WaitFor([&fired] { return fired.load(); }));
     auto url = UniqueUrl("rg32");
     Publisher pub(url);
     Subscriber sub(url);
-    EXPECT_TRUE(WaitFor([&] { return pub.HasSubscribers(); }));
+    EXPECT_TRUE(WaitFor([&pub] { return pub.HasSubscribers(); }));
 }
 
 // RG-33 (fourth review, M-a) A publisher whose discovery fails for lack of
@@ -1481,7 +1481,7 @@ TEST(ShmRegressionTest, DiscoveryOutOfMemoryRescans)
         Subscriber sub(url);
         fault::offer_bad_alloc.store(1);
         Publisher pub(url);
-        ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
+        ASSERT_TRUE(WaitFor([&pub, &sub] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
         EXPECT_EQ(fault::offer_bad_alloc.load(), 0u);
     }
     { // scan: the publisher is first, the new subscriber's scan fails
@@ -1489,7 +1489,7 @@ TEST(ShmRegressionTest, DiscoveryOutOfMemoryRescans)
         Publisher pub(url);
         fault::offer_bad_alloc.store(1);
         Subscriber sub(url);
-        ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
+        ASSERT_TRUE(WaitFor([&pub, &sub] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
         EXPECT_EQ(fault::offer_bad_alloc.load(), 0u);
     }
     { // no allocation works on the control thread for a while: the rescan
@@ -1503,7 +1503,7 @@ TEST(ShmRegressionTest, DiscoveryOutOfMemoryRescans)
         std::this_thread::sleep_for(50ms);
         rt->Call([] { test::FailAllocations(0); });
         ASSERT_TRUE(raw.Handshake());
-        ASSERT_TRUE(WaitFor([&] { return sub.Stats().connections == 1; }));
+        ASSERT_TRUE(WaitFor([&sub] { return sub.Stats().connections == 1; }));
     }
 }
 
@@ -1549,9 +1549,9 @@ TEST(ShmRegressionTest, OrphanWithHeldSampleHangsUp)
     so.queue_full = QueueFullPolicy::kBlockProducer;
     Publisher pub(url, po);
     Subscriber sub(url, so);
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&pub, &sub] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
     PublishSeq(pub, 1);
-    ASSERT_TRUE(WaitFor([&] { return sub.HasData(); }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.HasData(); }));
     auto held = sub.Take();
     ASSERT_TRUE(held.ok()) << ErrorName(held.error());
 
@@ -1559,8 +1559,8 @@ TEST(ShmRegressionTest, OrphanWithHeldSampleHangsUp)
     auto big = pub.Loan(4096); // the SegmentAdd the subscriber cannot map
     ASSERT_TRUE(big.ok()) << ErrorName(big.error());
     pub.Release(*big);
-    ASSERT_TRUE(WaitFor([&] { return sub.Stats().connections == 0; }));
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().connections == 0; }, 2s));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.Stats().connections == 0; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().connections == 0; }, 2s));
     EXPECT_EQ(pub.Stats().quarantined_chunks, 1u);
 
     const auto t0 = std::chrono::steady_clock::now();
@@ -1574,9 +1574,9 @@ TEST(ShmRegressionTest, OrphanWithHeldSampleHangsUp)
     // Any scan of this URL offers the publisher again; known_paths_ forgot it
     // with the hang-up although the old connection is still there.
     Subscriber other(url, so);
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().connections == 2 && sub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&pub, &sub] { return pub.Stats().connections == 2 && sub.Stats().connections == 1; }));
     PublishSeq(pub, 7);
-    ASSERT_TRUE(WaitFor([&] { return sub.HasData(); }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.HasData(); }));
     auto fresh = sub.Take();
     ASSERT_TRUE(fresh.ok()) << ErrorName(fresh.error());
     EXPECT_EQ(CheckPattern(*fresh, 64), 7u);
@@ -1584,7 +1584,7 @@ TEST(ShmRegressionTest, OrphanWithHeldSampleHangsUp)
     sub.Release(*fresh);
 
     sub.Release(*held);
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().quarantined_chunks == 0; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().quarantined_chunks == 0; }));
     EXPECT_EQ(sub.Stats().connections, 1u);
     EXPECT_EQ(pub.Stats().connections, 2u);
 }
@@ -1600,7 +1600,7 @@ TEST(ShmRegressionTest, PublisherBacksOffWhileOutOfSocketBuffers)
     auto url = UniqueUrl("rg36");
     Publisher pub(url);
     Subscriber sub(url);
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&pub, &sub] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
     constexpr uint32_t kMany = 1u << 30;
     const auto t0 = std::chrono::steady_clock::now();
     fault::send_no_buffers.store(kMany);
@@ -1613,7 +1613,7 @@ TEST(ShmRegressionTest, PublisherBacksOffWhileOutOfSocketBuffers)
     EXPECT_LE(attempts, static_cast<uint64_t>(elapsed.count()) / kNoBuffersRetryMs + 3);
     FillPattern(*big, 4096, 5);
     ASSERT_TRUE(pub.Publish(*big));
-    ASSERT_TRUE(WaitFor([&] { return sub.HasData(); }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.HasData(); }));
     auto t = sub.Take();
     ASSERT_TRUE(t.ok()) << ErrorName(t.error());
     EXPECT_EQ(CheckPattern(*t, 4096), 5u);
@@ -1698,7 +1698,7 @@ TEST(ShmRegressionTest, CrossUidGroupMode)
     std::string root = test::TestRoot() + "/rg39_XXXXXX";
     ASSERT_NE(::mkdtemp(root.data()), nullptr) << std::strerror(errno);
     ASSERT_EQ(::chmod(root.c_str(), 01777), 0);
-    auto env = [&](const std::string& domain) {
+    auto env = [&root, &group](const std::string& domain) {
         return std::vector<std::string>{"IBMW_SHM_ROOT=" + root, "IBMW_SHM_DOMAIN=" + domain,
                                         "IBMW_SHM_GROUP=" + group};
     };
@@ -1787,21 +1787,21 @@ TEST(ShmRegressionTest, ShutdownSurvivesOutOfMemory)
     auto pub = std::make_unique<Publisher>(url);
     auto sub = std::make_unique<Subscriber>(url);
     auto gone = std::make_unique<Subscriber>(url);
-    ASSERT_TRUE(WaitFor([&] { return pub->Stats().connections == 2 && sub->Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&pub, &sub] { return pub->Stats().connections == 2 && sub->Stats().connections == 1; }));
     PublishSeq(*pub, 1);
-    ASSERT_TRUE(WaitFor([&] { return gone->HasData(); }));
+    ASSERT_TRUE(WaitFor([&gone] { return gone->HasData(); }));
     ASSERT_TRUE(gone->Take().ok());
 
     test::FailAllocations(8);
     gone.reset();
     test::FailAllocations(0);
-    ASSERT_TRUE(WaitFor([&] { return pub->Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub->Stats().connections == 1; }));
     EXPECT_EQ(pub->Stats().quarantined, 0u);
 
     test::FailAllocations(8);
     pub.reset();
     test::FailAllocations(0);
-    EXPECT_TRUE(WaitFor([&] { return sub->Stats().connections == 0; }));
+    EXPECT_TRUE(WaitFor([&sub] { return sub->Stats().connections == 0; }));
 }
 
 // RG-41 (fourth review, M-a) Runtime::Shutdown() is noexcept too. A queued stop
@@ -1846,12 +1846,12 @@ TEST(ShmRegressionTest, RewatchRetriesWithoutMemory)
     EXPECT_TRUE(S_ISREG(st.st_mode));
     rt->Call([] { test::FailAllocations(0); });
     ASSERT_EQ(::unlink(dir.c_str()), 0);
-    ASSERT_TRUE(WaitFor([&] { return ::stat(dir.c_str(), &st) == 0 && S_ISDIR(st.st_mode); }));
+    ASSERT_TRUE(WaitFor([&dir, &st] { return ::stat(dir.c_str(), &st) == 0 && S_ISDIR(st.st_mode); }));
     // Watching again: found through inotify or the rescan after the re-watch.
     RawPublisher raw;
-    ASSERT_TRUE(WaitFor([&] { return raw.Listen(url); }));
+    ASSERT_TRUE(WaitFor([&raw, &url] { return raw.Listen(url); }));
     ASSERT_TRUE(raw.Handshake());
-    ASSERT_TRUE(WaitFor([&] { return sub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.Stats().connections == 1; }));
 }
 
 // RG-43 OHOS application processes may not fstat() a memfd (SELinux, EACCES
@@ -1866,14 +1866,14 @@ TEST(ShmRegressionTest, SegmentsMapWithoutFstat)
     auto url = UniqueUrl("rg43");
     Publisher pub(url);
     Subscriber sub(url, SubscriberOptions{4, QueueFullPolicy::kDiscardOldest, 4});
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&pub, &sub] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
     PublishSeq(pub, 1);
     auto big = pub.Loan(1 << 20); // a further data segment
     ASSERT_TRUE(big.ok()) << ErrorName(big.error());
     pub.Release(*big);
     PublishSeq(pub, 2);
     for (uint64_t s = 1; s <= 2; ++s) {
-        ASSERT_TRUE(WaitFor([&] { return sub.HasData(); }));
+        ASSERT_TRUE(WaitFor([&sub] { return sub.HasData(); }));
         auto t = sub.Take();
         ASSERT_TRUE(t.ok()) << ErrorName(t.error());
         EXPECT_EQ(CheckPattern(*t, 64), s);

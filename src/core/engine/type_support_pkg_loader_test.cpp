@@ -162,8 +162,8 @@ TEST(TypeSupportPkgLoader, BothLoadersRefuseLibraryWritableByOthers)
         }
         return false;
     };
-    EXPECT_TRUE(refused([&] { TypeSupportPkgLoader().TryLoadTypeSupportPkg(lib.string()); }));
-    EXPECT_TRUE(refused([&] { ibmw::extension::TypeSupportPackageLoader().TryLoad(lib.string()); }));
+    EXPECT_TRUE(refused([&lib] { TypeSupportPkgLoader().TryLoadTypeSupportPkg(lib.string()); }));
+    EXPECT_TRUE(refused([&lib] { ibmw::extension::TypeSupportPackageLoader().TryLoad(lib.string()); }));
     ASSERT_EQ(::chmod(lib.c_str(), 0644), 0);
     {
         ibmw::extension::TypeSupportPackageLoader loader;

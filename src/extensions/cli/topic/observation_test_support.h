@@ -86,7 +86,7 @@ public:
                                           .endpoint_index = 0,
                                           .context = ibmw::transport::ContextRef(context),
                                           .available_serialization_types = {std::string(serialization)},
-                                          .acquire_serialized = [&](std::string_view) {
+                                          .acquire_serialized = [&bytes](std::string_view) {
                                               return std::make_shared<ibmw::util::BufferArrayView>(bytes.data(),
                                                                                                    bytes.size());
                                           }};
@@ -121,8 +121,8 @@ protected:
         agent.reset();
         agent = std::make_unique<graph::RuntimeGraphAgent>(
             graph::RuntimeGraphAgent::Options{.registration = registration, .registry_path = directory});
-        agent->SetStartTapHandler([&](const auto& advertisement) { return server->StartSession(advertisement); });
-        agent->SetStopTapHandler([&](auto id) { return server->StopSession(id); });
+        agent->SetStartTapHandler([this](const auto& advertisement) { return server->StartSession(advertisement); });
+        agent->SetStopTapHandler([this](auto id) { return server->StopSession(id); });
         agent->Initialize();
         agent->Start();
     }

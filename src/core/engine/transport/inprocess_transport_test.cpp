@@ -206,7 +206,7 @@ TEST(InProcessTransportTest, OptionKeysAreOptional)
     GatedExecutor executor;
     Fixture f;
     std::string requested = "unset";
-    f.transport.RegisterGetExecutorFunc([&](std::string_view name) {
+    f.transport.RegisterGetExecutorFunc([&requested, &executor](std::string_view name) {
         requested = name;
         return executor.Handle();
     });
@@ -229,7 +229,7 @@ TEST(InProcessTransportTest, ShutdownDrainsQueuedAsyncDeliveries)
 {
     GatedExecutor executor;
     Fixture f;
-    f.transport.RegisterGetExecutorFunc([&](std::string_view) { return executor.Handle(); });
+    f.transport.RegisterGetExecutorFunc([&executor](std::string_view) { return executor.Handle(); });
     f.transport.SetTransportCatalog(&f.catalog);
     f.transport.Initialize(YAML::Load("{subscriber_use_inline_executor: false, subscriber_executor: gated}"));
     f.Subscribe(Info("pkg", "sub", IntTypeSupport<0>()));
@@ -239,7 +239,7 @@ TEST(InProcessTransportTest, ShutdownDrainsQueuedAsyncDeliveries)
     f.Publish(pubInfo, 7);
     ASSERT_EQ(executor.Queued(), 1u);
 
-    auto shutdown = std::async(std::launch::async, [&] { f.transport.Shutdown(); });
+    auto shutdown = std::async(std::launch::async, [&f] { f.transport.Shutdown(); });
     // The queued delivery still references a catalog-owned handler, so
     // Shutdown must not return before it ran.
     EXPECT_EQ(shutdown.wait_for(200ms), std::future_status::timeout);
@@ -258,7 +258,7 @@ TEST(InProcessTransportTest, DiscardedDeliveryAfterTransportDestroyedIsSafe)
     GatedExecutor executor;
     {
         auto f = std::make_unique<Fixture>();
-        f->transport.RegisterGetExecutorFunc([&](std::string_view) { return executor.Handle(); });
+        f->transport.RegisterGetExecutorFunc([&executor](std::string_view) { return executor.Handle(); });
         f->transport.SetTransportCatalog(&f->catalog);
         f->transport.Initialize(YAML::Load("{subscriber_use_inline_executor: false, subscriber_executor: gated}"));
         f->Subscribe(Info("pkg", "sub", IntTypeSupport<0>()));
@@ -277,7 +277,7 @@ TEST(InProcessTransportTest, PublishWithoutSubscribersTakesNoToken)
 {
     GatedExecutor executor;
     Fixture f;
-    f.transport.RegisterGetExecutorFunc([&](std::string_view) { return executor.Handle(); });
+    f.transport.RegisterGetExecutorFunc([&executor](std::string_view) { return executor.Handle(); });
     f.transport.SetTransportCatalog(&f.catalog);
     f.transport.Initialize(YAML::Load("{subscriber_use_inline_executor: false, subscriber_executor: gated}"));
     f.Subscribe(Info("pkg", "sub", IntTypeSupport<0>()));
@@ -287,7 +287,7 @@ TEST(InProcessTransportTest, PublishWithoutSubscribersTakesNoToken)
     f.Publish(other, 1);
     EXPECT_EQ(executor.Queued(), 0u);
     // Nothing in flight: Shutdown returns without waiting.
-    auto shutdown = std::async(std::launch::async, [&] { f.transport.Shutdown(); });
+    auto shutdown = std::async(std::launch::async, [&f] { f.transport.Shutdown(); });
     EXPECT_EQ(shutdown.wait_for(1s), std::future_status::ready);
 }
 
@@ -405,8 +405,8 @@ void ExpectOwnContextPerSubscriber(const ibmw_type_support_base_t* ts, const std
     for (const char* module : {"a", "b", "c"}) {
         auto handler = std::make_unique<MessageHandlerWrapper>();
         handler->info = Info(subPkg, module, ts);
-        handler->callback = [&, module](MessageFrame& frame, std::function<void()>&&,
-                                        const internal::CallbackInvocationEnvelopeV1*) {
+        handler->callback = [&mutex, &seen, &contexts, &f, module](MessageFrame& frame, std::function<void()>&&,
+                                                                   const internal::CallbackInvocationEnvelopeV1*) {
             std::lock_guard lock(mutex);
             seen.emplace_back(std::string(frame.ctx_ref.GetMetaValue("pub_key")) + "|" +
                               std::string(frame.ctx_ref.GetMetaValue("filter")));

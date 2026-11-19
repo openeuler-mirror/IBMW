@@ -312,7 +312,7 @@ void SqliteBagReader::Open(const std::filesystem::path& bagPath, const ReaderOpe
         constexpr int64_t kPerChannelCountLimit = 3;
         sqlite3_stmt* countQuery = nullptr;
         StatementGuard countQueryGuard{&countQuery};
-        const auto prepareCount = [&](const char* sql) {
+        const auto prepareCount = [&database, &countQuery](const char* sql) {
             MW_ASSERT(sqlite3_prepare_v2(database, sql, -1, &countQuery, nullptr) == SQLITE_OK && countQuery != nullptr,
                       "Cannot prepare SQLite channel count query: {}.", sqlite3_errmsg(database));
         };
@@ -339,7 +339,8 @@ void SqliteBagReader::Open(const std::filesystem::path& bagPath, const ReaderOpe
             MW_ASSERT(countResult == SQLITE_DONE, "Cannot count SQLite channel messages: {}.",
                       sqlite3_errmsg(database));
         }
-        const auto messageCount = [&](int64_t channelId) -> uint64_t {
+        const auto messageCount = [&countPerChannel, &channelMessageCounts, &countQuery,
+                                   &database](int64_t channelId) -> uint64_t {
             if (!countPerChannel) {
                 const auto count = channelMessageCounts.find(channelId);
                 return count == channelMessageCounts.end() ? 0 : count->second;
@@ -436,7 +437,7 @@ void SqliteBagReader::ReadMessages(const BagReadOptions& options, const MessageC
     std::vector<std::unique_ptr<FileCursor>> cursors;
     cursors.reserve(info_.files.size());
 
-    const auto advance = [&](FileCursor& cursor) {
+    const auto advance = [this, &topics](FileCursor& cursor) {
         while (true) {
             const int result = sqlite3_step(cursor.query);
             if (result == SQLITE_DONE) {

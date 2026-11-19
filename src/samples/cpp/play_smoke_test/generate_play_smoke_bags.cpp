@@ -96,7 +96,7 @@ void WriteCdrBag(const std::filesystem::path& output, std::string storageId)
                                                    "ibmw::protocols::common::Header"))
                       .ToDescriptor();
     const auto schemaId = storage.RegisterSchema(schema);
-    const auto makeChannel = [&](std::string topic) {
+    const auto makeChannel = [&schema, &storage, &schemaId](std::string topic) {
         TopicDescriptor descriptor{.topic = std::move(topic),
                                    .msg_type = schema.type_name,
                                    .serialization_type = schema.serialization_type,

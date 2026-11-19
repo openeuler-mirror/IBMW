@@ -230,7 +230,7 @@ TEST_F(EngineShutdownFixture, StoppingHookCanCallPublicShutdown)
     ConfigureTransportOnly(engine, state);
 
     std::atomic_int hookCalls = 0;
-    engine.RegisterHook(BeforePhase(Phase::kStopping), [&] {
+    engine.RegisterHook(BeforePhase(Phase::kStopping), [&hookCalls, &engine] {
         ++hookCalls;
         engine.Shutdown();
     });
@@ -301,7 +301,7 @@ TEST_F(EngineShutdownFixture, NoSecondTeardownAfterInitRollback)
         Entry(engine, Subsystem::kExecutor).instance = &never;
         SetInitOrder(engine, {IndexOf(engine, Subsystem::kConfigurator), IndexOf(engine, Subsystem::kMainThread),
                               IndexOf(engine, Subsystem::kWatchdog), IndexOf(engine, Subsystem::kExecutor)});
-        engine.RegisterHook(BeforePhase(Phase::kStopping), [&] { ++stoppingHooks; });
+        engine.RegisterHook(BeforePhase(Phase::kStopping), [&stoppingHooks] { ++stoppingHooks; });
 
         EXPECT_ANY_THROW(engine.Initialize({.config_node = YAML::Load("ibmw: {}")}));
         engine.Shutdown();
@@ -319,7 +319,7 @@ TEST_F(EngineShutdownFixture, NeverInitializedEngineHasNothingToTearDown)
     {
         Engine engine;
         Entry(engine, Subsystem::kMainThread).instance = &never;
-        engine.RegisterHook(BeforePhase(Phase::kStopping), [&] { ++stoppingHooks; });
+        engine.RegisterHook(BeforePhase(Phase::kStopping), [&stoppingHooks] { ++stoppingHooks; });
     }
     EXPECT_TRUE(events.empty());
     EXPECT_EQ(stoppingHooks, 0);
@@ -332,14 +332,14 @@ TEST_F(EngineShutdownFixture, ConcurrentHookRegistrationIsSafe)
     Engine engine;
     const auto point = BeforePhase(Phase::kStart);
     std::atomic_bool stop = false;
-    std::thread reader([&] {
+    std::thread reader([&stop, &engine, &point] {
         while (!stop.load()) {
             (void)HookCount(engine, point);
         }
     });
     std::vector<std::thread> writers;
     for (int t = 0; t < 4; ++t) {
-        writers.emplace_back([&] {
+        writers.emplace_back([&engine, &point] {
             for (int i = 0; i < 1000; ++i) {
                 engine.RegisterHook(point, [] {});
             }

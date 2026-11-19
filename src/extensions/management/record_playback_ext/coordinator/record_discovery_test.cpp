@@ -265,14 +265,15 @@ TEST(RecordDiscoveryRegression, LateQosChangesRestartSubscriptionAndMultiplePubl
     auto first = Publisher();
     DiscoverySnapshot snapshot{.endpoints = {first}};
     CaptureGraph graph;
-    const auto update = [&] { graph = ResolveNetworkCaptureGraph(snapshot, types); };
+    const auto update = [&graph, &snapshot, &types] { graph = ResolveNetworkCaptureGraph(snapshot, types); };
     int starts = 0;
     int stops = 0;
-    BagCapturePlanner planner(graph, [&](const auto&) { return std::make_unique<CountingSource>(starts, stops); });
+    BagCapturePlanner planner(
+        graph, [&starts, &stops](const auto&) { return std::make_unique<CountingSource>(starts, stops); });
     DynamicCaptureController controller([](auto&&) {});
-    const auto reconcile = [&] {
+    const auto reconcile = [&update, &controller, &first, &graph, &planner] {
         update();
-        controller.Reconcile({first.wire_topic_name}, graph, [&](auto name) { return planner.BuildPlan(name); });
+        controller.Reconcile({first.wire_topic_name}, graph, [&planner](auto name) { return planner.BuildPlan(name); });
     };
     reconcile();
     auto second = Publisher("writer-2");

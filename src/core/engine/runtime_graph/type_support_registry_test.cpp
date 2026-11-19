@@ -106,9 +106,9 @@ TEST_F(TypeSupportRegistryTest, ExistingLookupsProceedWhileAnotherPackageLoads)
             gate.released.wait();
         },
         &gate);
-    auto loading = std::async(std::launch::async, [&] { registry.Load(second.string()); });
+    auto loading = std::async(std::launch::async, [&registry, &second] { registry.Load(second.string()); });
     const auto started = entered.wait_for(2s);
-    auto lookup = std::async(std::launch::async, [&] {
+    auto lookup = std::async(std::launch::async, [&registry] {
         return static_cast<bool>(registry.Find("json:fixture.Message")) &&
                registry.FindSchema("json:fixture.Message", "json").has_value();
     });

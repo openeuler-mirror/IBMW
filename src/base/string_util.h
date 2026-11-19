@@ -554,7 +554,7 @@ inline std::string DrawTable(const std::vector<std::vector<StringType>>& table, 
     size_t numColumns = columnWidth.size();
     std::stringstream result;
 
-    auto drawHorizontalLine = [&]() {
+    auto drawHorizontalLine = [&numColumns, &result, &columnWidth]() {
         for (size_t jj = 0; jj < numColumns; ++jj) {
             result << "+" << std::setfill('-') << std::setw(columnWidth[jj]) << "-";
         }

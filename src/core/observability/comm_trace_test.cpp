@@ -232,7 +232,7 @@ TEST_F(CommTraceTest, PendingSnapshotIsBoundedDuringConcurrentDrain)
     Event events[kTotalEvents]{};
     std::atomic_bool producersDone{false};
     size_t drained = 0;
-    std::thread consumer([&] {
+    std::thread consumer([&producersDone, &drained, &events] {
         while (!producersDone.load(std::memory_order_acquire) || drained < kTotalEvents) {
             EXPECT_LE(pending(), kThreads * kCapacity);
             drained += drain(events + drained, kTotalEvents - drained);
@@ -265,13 +265,13 @@ TEST_F(CommTraceTest, ThreadCapacityAndDropAccountingAreIsolated)
     SetModeForTest(RuntimeMode::full);
     std::atomic<uint64_t> firstThreadDrops{0};
     std::atomic<uint64_t> secondThreadDrops{0};
-    std::thread first([&] {
+    std::thread first([&firstThreadDrops] {
         for (size_t i = 0; i < kCapacity / EVENTS_PER_SPAN + FIRST_THREAD_OVERFLOW_SPANS; ++i) {
             Emit(EventKind::callback_enter, FIRST_THREAD_TOKEN_BASE + i);
         }
         firstThreadDrops.store(current_thread_dropped(), std::memory_order_release);
     });
-    std::thread second([&] {
+    std::thread second([&secondThreadDrops] {
         for (size_t i = 0; i < SECOND_THREAD_SPANS; ++i) {
             Emit(EventKind::callback_enter, SECOND_THREAD_TOKEN_BASE + i);
         }
@@ -388,13 +388,13 @@ TEST_F(CommTraceTest, ConcurrentDrainsNeverDuplicateSpans)
     std::atomic_bool start{false};
     size_t firstCount = 0;
     size_t secondCount = 0;
-    std::thread a([&] {
+    std::thread a([&start, &firstCount, &first] {
         while (!start.load(std::memory_order_acquire)) {
             std::this_thread::yield();
         }
         firstCount = drain(first, kCapacity);
     });
-    std::thread b([&] {
+    std::thread b([&start, &secondCount, &second] {
         while (!start.load(std::memory_order_acquire)) {
             std::this_thread::yield();
         }

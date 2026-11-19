@@ -104,7 +104,7 @@ struct SyncWaitFn {
         driver.handle.resume();
         {
             std::unique_lock<std::mutex> lock(st.mu);
-            st.cv.wait(lock, [&] { return st.done; });
+            st.cv.wait(lock, [&st] { return st.done; });
         }
         driver.handle.destroy();
         if (st.error) {

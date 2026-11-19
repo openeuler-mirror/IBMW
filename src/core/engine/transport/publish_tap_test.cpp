@@ -111,13 +111,13 @@ TEST_F(PublishTapTest, SelfUnregisterDoesNotDeadlockAndPreventsReentry)
     uint64_t handle = 0;
     int calls = 0;
     bool unregistered = false;
-    handle = dispatcher_.RegisterPublishTap([&](MessageFrame&) {
+    handle = dispatcher_.RegisterPublishTap([this, &calls, &unregistered, &handle](MessageFrame&) {
         ++calls;
         unregistered = dispatcher_.UnregisterPublishTap(handle);
     });
     ASSERT_NE(handle, 0U);
 
-    auto send = std::async(std::launch::async, [&] { SendOnce(); });
+    auto send = std::async(std::launch::async, [this] { SendOnce(); });
     ASSERT_EQ(send.wait_for(2s), std::future_status::ready);
     send.get();
     EXPECT_TRUE(unregistered);
@@ -131,9 +131,9 @@ TEST_F(PublishTapTest, SelfUnregisterDoesNotDeadlockAndPreventsReentry)
 
 TEST_F(PublishTapTest, ShutdownFromCallbackDoesNotDeadlockOrSendAfterShutdown)
 {
-    ASSERT_NE(dispatcher_.RegisterPublishTap([&](MessageFrame&) { dispatcher_.Shutdown(); }), 0U);
+    ASSERT_NE(dispatcher_.RegisterPublishTap([this](MessageFrame&) { dispatcher_.Shutdown(); }), 0U);
 
-    auto send = std::async(std::launch::async, [&] { SendOnce(); });
+    auto send = std::async(std::launch::async, [this] { SendOnce(); });
     ASSERT_EQ(send.wait_for(2s), std::future_status::ready);
     send.get();
     EXPECT_EQ(dispatcher_.GetState(), TransportDriverDispatcher::State::kShutdown);
@@ -189,7 +189,7 @@ protected:
 
     void RegisterShutdownTap()
     {
-        ASSERT_NE(dispatcher_.RegisterPublishTap([&](MessageFrame&) { dispatcher_.Shutdown(); }), 0U);
+        ASSERT_NE(dispatcher_.RegisterPublishTap([this](MessageFrame&) { dispatcher_.Shutdown(); }), 0U);
     }
 
     TransportCatalog catalog_;
@@ -210,7 +210,7 @@ TEST_F(MetricsPublishTapTest, MessageFrameShutdownFromTapDoesNotDeadlockOrCallDr
 {
     RegisterShutdownTap();
 
-    auto send = std::async(std::launch::async, [&] {
+    auto send = std::async(std::launch::async, [this] {
         ibmw::transport::Context context;
         dispatcher_.Send(
             MessageFrame{.info = info_, .msg_ptr = &payload_, .ctx_ref = ibmw::transport::ContextRef(context)});
@@ -227,7 +227,7 @@ TEST_F(MetricsPublishTapTest, SendAccessInfoShutdownFromTapDoesNotDeadlockOrCall
 {
     RegisterShutdownTap();
 
-    auto send = std::async(std::launch::async, [&] {
+    auto send = std::async(std::launch::async, [this] {
         dispatcher_.Send(
             SendAccessInfoWrapper{.pkg_path = info_.pkg_path,
                                   .module_name = info_.module_name,
@@ -250,8 +250,8 @@ TEST_F(PublishTapTest, TapsAreSeenAfterTheCountReturnsToZero)
     SendOnce();
     int firstCalls = 0;
     int secondCalls = 0;
-    const auto first = dispatcher_.RegisterPublishTap([&](MessageFrame&) { ++firstCalls; });
-    const auto second = dispatcher_.RegisterPublishTap([&](MessageFrame&) { ++secondCalls; });
+    const auto first = dispatcher_.RegisterPublishTap([&firstCalls](MessageFrame&) { ++firstCalls; });
+    const auto second = dispatcher_.RegisterPublishTap([&secondCalls](MessageFrame&) { ++secondCalls; });
     SendOnce();
     EXPECT_EQ(firstCalls, 1);
     EXPECT_EQ(secondCalls, 1);
@@ -265,7 +265,7 @@ TEST_F(PublishTapTest, TapsAreSeenAfterTheCountReturnsToZero)
     SendOnce();
     EXPECT_EQ(secondCalls, 2);
 
-    const auto again = dispatcher_.RegisterPublishTap([&](MessageFrame&) { ++firstCalls; });
+    const auto again = dispatcher_.RegisterPublishTap([&firstCalls](MessageFrame&) { ++firstCalls; });
     SendOnce();
     EXPECT_EQ(firstCalls, 2);
     EXPECT_TRUE(dispatcher_.UnregisterPublishTap(again));
@@ -278,16 +278,17 @@ TEST_F(PublishTapTest, ExternalUnregisterWaitsForInFlightCallback)
     std::condition_variable releaseCv;
     std::promise<void> entered;
     bool release = false;
-    const auto handle = dispatcher_.RegisterPublishTap([&](MessageFrame&) {
+    const auto handle = dispatcher_.RegisterPublishTap([&entered, &mutex, &releaseCv, &release](MessageFrame&) {
         entered.set_value();
         std::unique_lock lock(mutex);
-        releaseCv.wait(lock, [&] { return release; });
+        releaseCv.wait(lock, [&release] { return release; });
     });
     ASSERT_NE(handle, 0U);
 
-    auto send = std::async(std::launch::async, [&] { SendOnce(); });
+    auto send = std::async(std::launch::async, [this] { SendOnce(); });
     ASSERT_EQ(entered.get_future().wait_for(2s), std::future_status::ready);
-    auto unregister = std::async(std::launch::async, [&] { return dispatcher_.UnregisterPublishTap(handle); });
+    auto unregister =
+        std::async(std::launch::async, [this, &handle] { return dispatcher_.UnregisterPublishTap(handle); });
     EXPECT_EQ(unregister.wait_for(50ms), std::future_status::timeout);
     {
         std::lock_guard lock(mutex);
@@ -309,21 +310,22 @@ TEST_F(PublishTapTest, ConcurrentUnregisterWaitsForAllInFlightCallbacks)
     std::atomic<int> entered{0};
     constexpr int inFlightCallbacks = 2;
     int released = 0;
-    const auto handle = dispatcher_.RegisterPublishTap([&](MessageFrame&) {
+    const auto handle = dispatcher_.RegisterPublishTap([&entered, &bothEntered, &mutex, &cv, &released](MessageFrame&) {
         const int ordinal = entered.fetch_add(1) + 1;
         if (ordinal == inFlightCallbacks) {
             bothEntered.set_value();
         }
         std::unique_lock lock(mutex);
-        cv.wait(lock, [&] { return released >= ordinal; });
+        cv.wait(lock, [&released, &ordinal] { return released >= ordinal; });
     });
     ASSERT_NE(handle, 0U);
 
-    auto first = std::async(std::launch::async, [&] { SendOnce(); });
-    auto second = std::async(std::launch::async, [&] { SendOnce(); });
+    auto first = std::async(std::launch::async, [this] { SendOnce(); });
+    auto second = std::async(std::launch::async, [this] { SendOnce(); });
     ASSERT_EQ(bothEntered.get_future().wait_for(2s), std::future_status::ready);
 
-    auto unregister = std::async(std::launch::async, [&] { return dispatcher_.UnregisterPublishTap(handle); });
+    auto unregister =
+        std::async(std::launch::async, [this, &handle] { return dispatcher_.UnregisterPublishTap(handle); });
     EXPECT_EQ(unregister.wait_for(50ms), std::future_status::timeout);
     {
         std::lock_guard lock(mutex);
@@ -346,8 +348,8 @@ TEST_F(PublishTapTest, ConcurrentUnregisterWaitsForAllInFlightCallbacks)
 
 TEST_F(PublishTapTest, RunsInRegistrationOrderAndExceptionsAreFailOpen)
 {
-    const auto first = dispatcher_.RegisterPublishTap([&](MessageFrame&) { events_.emplace_back("first"); });
-    const auto second = dispatcher_.RegisterPublishTap([&](MessageFrame&) {
+    const auto first = dispatcher_.RegisterPublishTap([this](MessageFrame&) { events_.emplace_back("first"); });
+    const auto second = dispatcher_.RegisterPublishTap([this](MessageFrame&) {
         events_.emplace_back("second");
         throw std::runtime_error("expected test failure");
     });

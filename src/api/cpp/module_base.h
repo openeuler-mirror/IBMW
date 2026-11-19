@@ -293,7 +293,7 @@ private:
 // pitfall that would otherwise reduce a `(entry1, entry2)()` form to a
 // single invocation of `entry2()`.
 #define IBMW_DRIVER_ENTRY(DriverT, member_ptr)               \
-    ([&]() -> bool {                                         \
+    ([this, &slotId, &driverPtr]() -> bool {                 \
         if (slotId == IBMW_DRIVER_ID(DriverT)) {             \
             (member_ptr) = static_cast<DriverT*>(driverPtr); \
             return true;                                     \

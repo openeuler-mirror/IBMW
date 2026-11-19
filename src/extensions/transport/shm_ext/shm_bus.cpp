@@ -764,7 +764,7 @@ bool ShmListenerPool::Attach(const std::shared_ptr<ShmSubscription>& subscriptio
     }
     // Written before the listener's lock publishes the subscription to its thread.
     subscription->thread_setup_ = thread_setup_;
-    auto tryAttach = [&](const std::shared_ptr<shm::Listener>& l) {
+    auto tryAttach = [&subscription](const std::shared_ptr<shm::Listener>& l) {
         if (!l->Attach(subscription->subscriber_, &ShmSubscription::OnEvent, subscription.get())) {
             return false;
         }

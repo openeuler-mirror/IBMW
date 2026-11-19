@@ -360,7 +360,7 @@ void RuntimeGraphSubsystem::RefreshServiceList()
     MW_REQUIRE(catalog, "Service catalog is not initialized.");
     const auto& drivers = dispatcher.GetServiceDriverDispatcher();
     std::vector<ibmw::extension::ServiceAdvertisement> services;
-    const auto append = [&](const auto& wrappers, const auto& driverMap, bool server) {
+    const auto append = [&services](const auto& wrappers, const auto& driverMap, bool server) {
         for (const auto& [key, wrapper] : wrappers) {
             const auto& info = wrapper->info;
             ibmw::extension::ServiceAdvertisement service{

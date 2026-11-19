@@ -60,7 +60,7 @@ TEST(ShmPolicyTest, DiscardOldestKeepsNewest)
     po.pools = {{64, 32}};
     Publisher pub(url, po);
     Subscriber sub(url, SubscriberOptions{4, QueueFullPolicy::kDiscardOldest, 8});
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&pub, &sub] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
     for (uint64_t s = 1; s <= 10; ++s) {
         PublishSeq(pub, s);
     }
@@ -82,9 +82,9 @@ TEST(ShmPolicyTest, LosslessDeliversEverything)
     auto url = UniqueUrl("po02");
     Publisher pub(url, Lossless());
     Subscriber sub(url, SubscriberOptions{2, QueueFullPolicy::kBlockProducer, 4});
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&pub, &sub] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
     constexpr uint64_t kCount = 2000;
-    std::thread producer([&] {
+    std::thread producer([&pub] {
         for (uint64_t s = 1; s <= kCount; ++s) {
             PublishSeq(pub, s);
         }
@@ -119,7 +119,7 @@ TEST(ShmPolicyTest, BlockTimeout)
     auto url = UniqueUrl("po03");
     Publisher pub(url, Lossless(50ms));
     Subscriber sub(url, SubscriberOptions{2, QueueFullPolicy::kBlockProducer, 4});
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&pub, &sub] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
     PublishSeq(pub, 1);
     PublishSeq(pub, 2);
     auto t0 = std::chrono::steady_clock::now();
@@ -145,7 +145,7 @@ TEST(ShmPolicyTest, BlockingRequiresBothSides)
     po.pools = {{64, 32}};
     Publisher discarding(url, po);
     Subscriber blockingSub(url, SubscriberOptions{2, QueueFullPolicy::kBlockProducer, 4});
-    ASSERT_TRUE(WaitFor([&] { return discarding.HasSubscribers(); }));
+    ASSERT_TRUE(WaitFor([&discarding] { return discarding.HasSubscribers(); }));
     auto t0 = std::chrono::steady_clock::now();
     for (uint64_t s = 1; s <= 10; ++s) {
         PublishSeq(discarding, s);
@@ -156,7 +156,7 @@ TEST(ShmPolicyTest, BlockingRequiresBothSides)
     auto url2 = UniqueUrl("po04b");
     Publisher waiting(url2, Lossless());
     Subscriber discardSub(url2, SubscriberOptions{2, QueueFullPolicy::kDiscardOldest, 4});
-    ASSERT_TRUE(WaitFor([&] { return waiting.HasSubscribers(); }));
+    ASSERT_TRUE(WaitFor([&waiting] { return waiting.HasSubscribers(); }));
     for (uint64_t s = 1; s <= 10; ++s) {
         PublishSeq(waiting, s);
     }
@@ -172,15 +172,15 @@ TEST(ShmPolicyTest, BlockedPublishReleasedBySubscriberExit)
     Publisher pub(url, Lossless());
     auto slow = std::make_unique<Subscriber>(url, SubscriberOptions{1, QueueFullPolicy::kBlockProducer, 4});
     Subscriber fast(url, SubscriberOptions{16, QueueFullPolicy::kDiscardOldest, 4});
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().connections == 2; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().connections == 2; }));
     PublishSeq(pub, 1); // fills `slow`
     std::atomic<bool> finished{false};
-    std::thread producer([&] {
+    std::thread producer([&pub, &finished] {
         PublishSeq(pub, 2); // blocks on `slow`
         finished = true;
     });
     // `fast` already has sample 2 although Publish has not returned.
-    ASSERT_TRUE(WaitFor([&] {
+    ASSERT_TRUE(WaitFor([&fast] {
         while (auto t = fast.Take()) {
             bool two = CheckPattern(*t, 64) == 2;
             fast.Release(*t);
@@ -205,12 +205,12 @@ TEST(ShmPolicyTest, ManyBlockedProducers)
     auto url = UniqueUrl("po06");
     Publisher pub(url, Lossless());
     Subscriber sub(url, SubscriberOptions{1, QueueFullPolicy::kBlockProducer, 2});
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
+    ASSERT_TRUE(WaitFor([&pub, &sub] { return pub.HasSubscribers() && sub.Stats().connections == 1; }));
     constexpr int kThreads = 4;
     constexpr int kPer = 500;
     std::vector<std::thread> ts;
     for (int t = 0; t < kThreads; ++t) {
-        ts.emplace_back([&, t] {
+        ts.emplace_back([&pub, t] {
             for (int i = 0; i < kPer; ++i) {
                 PublishSeq(pub, static_cast<uint64_t>(t) * kPer + i + 1);
             }

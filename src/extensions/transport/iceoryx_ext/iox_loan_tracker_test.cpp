@@ -41,7 +41,7 @@ TEST(IoxLoanTracker, ClosingRejectsNewLoansAndAllowsRetryAfterRelease)
     IoxLoanTracker tracker;
     int loanAttempts = 0;
 
-    ASSERT_TRUE(tracker.TryTrackLoan([&] {
+    ASSERT_TRUE(tracker.TryTrackLoan([&loanAttempts] {
         ++loanAttempts;
         return true;
     }));
@@ -49,7 +49,7 @@ TEST(IoxLoanTracker, ClosingRejectsNewLoansAndAllowsRetryAfterRelease)
 
     tracker.BeginShutdown();
     EXPECT_TRUE(tracker.IsClosing());
-    EXPECT_FALSE(tracker.TryTrackLoan([&] {
+    EXPECT_FALSE(tracker.TryTrackLoan([&loanAttempts] {
         ++loanAttempts;
         return true;
     }));
@@ -57,7 +57,7 @@ TEST(IoxLoanTracker, ClosingRejectsNewLoansAndAllowsRetryAfterRelease)
     EXPECT_FALSE(tracker.WaitForLoans(std::chrono::milliseconds(1)));
 
     int releases = 0;
-    tracker.CompleteTrackedLoan([&] { ++releases; });
+    tracker.CompleteTrackedLoan([&releases] { ++releases; });
     EXPECT_EQ(releases, 1);
     EXPECT_EQ(tracker.Outstanding(), 0U);
     EXPECT_TRUE(tracker.WaitForLoans(std::chrono::milliseconds(0)));
@@ -81,7 +81,7 @@ TEST(IoxLoanTracker, FailedGrowthKeepsOldLoanOutstandingUntilRaiiRelease)
         ScopedTrackedLoanRelease raiiRelease(tracker, releases);
         const size_t oversized = static_cast<size_t>(std::numeric_limits<uint32_t>::max()) + 1U;
 
-        EXPECT_FALSE(tracker.ReplaceTrackedLoan([&] { return NextIoxShmSize(64U, oversized).has_value(); }));
+        EXPECT_FALSE(tracker.ReplaceTrackedLoan([] { return NextIoxShmSize(64U, oversized).has_value(); }));
         EXPECT_EQ(tracker.Outstanding(), 1U);
 
         tracker.BeginShutdown();
@@ -113,8 +113,8 @@ TEST(IoxLoanTracker, PublisherStopAndTimeoutRemainBoundedDuringBlockedPublish)
     auto publishEntered = publishEnteredPromise.get_future();
     std::promise<void> consumerUnblocksPromise;
     auto consumerUnblocks = consumerUnblocksPromise.get_future().share();
-    auto publish = std::async(std::launch::async, [&] {
-        tracker.CompleteTrackedLoan([&] {
+    auto publish = std::async(std::launch::async, [&tracker, &publishEnteredPromise, &consumerUnblocks] {
+        tracker.CompleteTrackedLoan([&publishEnteredPromise, &consumerUnblocks] {
             publishEnteredPromise.set_value();
             consumerUnblocks.wait();
         });
@@ -155,7 +155,7 @@ TEST(IoxOperationGate, PostCloseAdmissionIsRejectedWithoutSleep)
     IoxOperationGate gate;
     std::promise<void> closedPromise;
     auto closed = closedPromise.get_future().share();
-    auto admission = std::async(std::launch::async, [&] {
+    auto admission = std::async(std::launch::async, [&closed, &gate] {
         closed.wait();
         return gate.TryAcquire();
     });
@@ -182,7 +182,7 @@ TEST(IoxOperationGate, EstablishedLoanCompletesAfterAdmissionCloses)
     EXPECT_EQ(tracker.Outstanding(), 1U);
 
     int completions = 0;
-    tracker.CompleteTrackedLoan([&] { ++completions; });
+    tracker.CompleteTrackedLoan([&completions] { ++completions; });
     EXPECT_EQ(completions, 1);
     EXPECT_TRUE(tracker.WaitForLoans(std::chrono::milliseconds(0)));
 }
@@ -196,7 +196,7 @@ TEST(IoxOperationGate, LookupBeforeCloseCannotLoanAfterPublisherShutdownBegins)
     std::promise<void> publisherClosingPromise;
     auto publisherClosing = publisherClosingPromise.get_future().share();
 
-    auto operation = std::async(std::launch::async, [&] {
+    auto operation = std::async(std::launch::async, [&gate, &lookupCompletePromise, &publisherClosing, &tracker] {
         auto lease = gate.TryAcquire();
         if (!lease) {
             return true;

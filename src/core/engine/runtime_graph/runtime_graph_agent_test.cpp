@@ -414,7 +414,8 @@ TEST_F(RuntimeGraphAgentTest, DroppedClientsAreLoggedAtMostOncePerSecond)
     std::vector<std::string> warnings;
     ibmw::common::util::LoggerWrapper logger;
     logger.get_log_level_func = [] { return ibmw::common::util::kLogLevelTrace; };
-    logger.log_func = [&](uint32_t level, uint32_t, const char*, const char*, const char* data, size_t size) {
+    logger.log_func = [&mutex, &warnings](uint32_t level, uint32_t, const char*, const char*, const char* data,
+                                          size_t size) {
         if (level != ibmw::common::util::kLogLevelWarn) {
             return;
         }
@@ -426,12 +427,12 @@ TEST_F(RuntimeGraphAgentTest, DroppedClientsAreLoggedAtMostOncePerSecond)
     agent.Initialize();
     agent.Start();
     const auto& path = agent.Registration().control_socket;
-    const auto warningCount = [&] {
+    const auto warningCount = [&mutex, &warnings] {
         const std::lock_guard lock(mutex);
         return warnings.size();
     };
     // Hangs up right after the request: the agent's answer fails with EPIPE.
-    const auto dropClient = [&] {
+    const auto dropClient = [&path] {
         RawClient client(path);
         client.Send(R"({"protocol_version":)" + std::to_string(kRuntimeProtocolVersion) +
                     R"(,"id":1,"method":"ListTopics"})"

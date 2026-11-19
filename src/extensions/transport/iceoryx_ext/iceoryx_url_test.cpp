@@ -185,7 +185,7 @@ TEST(IceoryxRegistrationRollback, CallbackCanReenterBusGateWhileRollbackWaits)
     auto detachedFuture = detached.get_future().share();
     std::atomic_bool callbackReentered{false};
 
-    std::thread callback([&] {
+    std::thread callback([&callbackGate, &callbackEntered, &detachedFuture, &busGate, &callbackReentered] {
         ASSERT_TRUE(callbackGate.TryEnter());
         callbackEntered.set_value();
         detachedFuture.wait();
@@ -197,10 +197,11 @@ TEST(IceoryxRegistrationRollback, CallbackCanReenterBusGateWhileRollbackWaits)
     });
     ASSERT_EQ(callbackEnteredFuture.wait_for(1s), std::future_status::ready);
 
-    auto rollback = std::async(std::launch::async, [&] {
-        internal::RunIoxRegistrationRollback([&] { callbackGate.Close(); }, [&] { detached.set_value(); },
-                                             [&] { return callbackGate.WaitForQuiescence(std::chrono::seconds(1)); },
-                                             [&] { std::lock_guard<std::mutex> lock(busGate); });
+    auto rollback = std::async(std::launch::async, [&callbackGate, &detached, &busGate] {
+        internal::RunIoxRegistrationRollback(
+            [&callbackGate] { callbackGate.Close(); }, [&detached] { detached.set_value(); },
+            [&callbackGate] { return callbackGate.WaitForQuiescence(std::chrono::seconds(1)); },
+            [&busGate] { std::lock_guard<std::mutex> lock(busGate); });
     });
 
     EXPECT_EQ(rollback.wait_for(1s), std::future_status::ready);
@@ -217,8 +218,9 @@ TEST(IceoryxRegistrationRollback, TimeoutDoesNotRemoveActiveContext)
     bool removed = false;
 
     EXPECT_FALSE(internal::RunIoxRegistrationRollback(
-        [&] { callbackGate.Close(); }, [] {},
-        [&] { return callbackGate.WaitForQuiescence(std::chrono::milliseconds(1)); }, [&] { removed = true; }));
+        [&callbackGate] { callbackGate.Close(); }, [] {},
+        [&callbackGate] { return callbackGate.WaitForQuiescence(std::chrono::milliseconds(1)); },
+        [&removed] { removed = true; }));
     EXPECT_FALSE(removed);
     EXPECT_EQ(callbackGate.Active(), 1U);
 

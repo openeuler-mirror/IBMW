@@ -36,8 +36,8 @@ int RunTopicBwCommandImpl(const Invocation& invocation)
     BandwidthStatistics statistics(options.window);
     return RunObservation(
         std::move(options),
-        [&](ibmw::transport::SerializedMessage&& message) { statistics.Observe(message.PayloadSize()); },
-        [&](bool final) {
+        [&statistics](ibmw::transport::SerializedMessage&& message) { statistics.Observe(message.PayloadSize()); },
+        [&statistics](bool final) {
             const auto result = statistics.Snapshot();
             if (result.received == 0) {
                 std::cout << (final ? "no messages received\n" : "no new messages\n");

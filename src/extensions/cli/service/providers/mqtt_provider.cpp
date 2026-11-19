@@ -110,7 +110,7 @@ class Provider final : public ServiceDiscoveryProvider {
     static void Wait(State& state, std::chrono::steady_clock::time_point deadline)
     {
         std::unique_lock lock(state.mutex);
-        if (!state.changed.wait_until(lock, deadline, [&] { return state.completed || !state.error.empty(); })) {
+        if (!state.changed.wait_until(lock, deadline, [&state] { return state.completed || !state.error.empty(); })) {
             throw std::runtime_error("MQTT discovery timed out.");
         }
         if (!state.error.empty()) {
@@ -177,7 +177,7 @@ public:
             Check(MQTTAsync_sendMessage(client.value, service_protocol::kMqttRequestTopic, &request, nullptr));
             std::unique_lock lock(state.mutex);
             state.changed.wait_until(lock, std::min(deadline, std::chrono::steady_clock::now() + 200ms),
-                                     [&] { return !state.error.empty(); });
+                                     [&state] { return !state.error.empty(); });
             if (!state.error.empty()) {
                 break;
             }

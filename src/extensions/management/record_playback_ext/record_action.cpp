@@ -641,7 +641,7 @@ bool RecordAction::StartSignalRecord(uint64_t preparationDurationS, uint64_t rec
                 return;
             }
 
-            auto getCahceTimestamp = [&](size_t idx) {
+            auto getCahceTimestamp = [&lastCacheSize, &action](size_t idx) {
                 return (idx < lastCacheSize) ? action->last_cache_[idx].log_timestamp
                                              : action->cur_cache_[idx - lastCacheSize].log_timestamp;
             };

@@ -97,7 +97,7 @@ public:
         const auto subscriberDrivers = bus.GetTransportDriverDispatcher().GetSubTopicDriverInfo();
         std::vector<ext::TransportEndpointV2> result;
 
-        const auto append = [&](const auto& topicMap, const auto& driverMap, bool published) {
+        const auto append = [&result](const auto& topicMap, const auto& driverMap, bool published) {
             for (const auto& [topicName, wrappers] : topicMap) {
                 std::vector<std::string> endpointDrivers;
                 if (const auto found = driverMap.find(topicName); found != driverMap.end()) {
@@ -216,7 +216,7 @@ public:
                 .context = frame.ctx_ref,
                 .has_typed_message = frame.msg_ptr != nullptr,
                 .available_serialization_types =
-                    [&] {
+                    [&frame] {
                         std::unordered_set<std::string> formats;
                         for (const auto& [format, payload] : frame.serialization_cache) {
                             static_cast<void>(payload);
@@ -278,7 +278,7 @@ public:
                 .context = frame.ctx_ref,
                 .has_typed_message = frame.msg_ptr != nullptr,
                 .available_serialization_types =
-                    [&] {
+                    [&frame] {
                         std::unordered_set<std::string> formats;
                         for (const auto& [format, payload] : frame.serialization_cache) {
                             static_cast<void>(payload);
@@ -300,7 +300,7 @@ public:
 private:
     static HookPoint ToEngineHook(ibmw::extension::RuntimeHookPoint point)
     {
-        const auto phase = [&] {
+        const auto phase = [&point] {
             switch (point.phase) {
                 case ibmw::extension::RuntimePhase::kInitialize:
                     return Phase::kInitialize;
@@ -311,7 +311,7 @@ private:
             }
             return Phase::kStopped;
         }();
-        const auto subsystem = [&] {
+        const auto subsystem = [&point] {
             switch (point.subsystem) {
                 case ibmw::extension::RuntimeSubsystem::kExecutor:
                     return Subsystem::kExecutor;

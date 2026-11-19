@@ -76,12 +76,12 @@ std::optional<Status> CallWhileMutating(Mutate mutate)
     });
 
     std::optional<Status> status;
-    std::thread caller([&] {
+    std::thread caller([&status, &bus] {
         auto handle = std::make_shared<CoRpcHandle>(
             [](ContextRef, const void*, void*) -> co::Task<Status> { co_return Status(9); });
         status = co::SyncWait(bus.InvokeRpc(std::move(handle), ContextRef(), nullptr, nullptr));
     });
-    std::thread resumer([&] {
+    std::thread resumer([&gate, &mutate, &bus] {
         while (gate.waiting.load(std::memory_order_acquire) == nullptr) {
             std::this_thread::yield();
         }
@@ -124,7 +124,7 @@ TEST(CoFilterBus, FiltersRunInRegistrationOrderAndClearRemovesThem)
                 co_return co_await next(ctx, req, rsp);
             });
     }
-    auto call = [&] {
+    auto call = [&trace, &bus] {
         auto handle = std::make_shared<CoRpcHandle>([&trace](ContextRef, const void*, void*) -> co::Task<Status> {
             trace += 'h';
             co_return Status(3);

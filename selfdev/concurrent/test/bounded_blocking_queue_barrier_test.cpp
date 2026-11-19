@@ -187,7 +187,7 @@ bool UserNotifContinue()
             return 1;
         }
         std::atomic<long> parent{0};
-        std::thread caller([&] { parent = syscall(SYS_getppid); });
+        std::thread caller([&parent] { parent = syscall(SYS_getppid); });
         seccomp_notif req;
         std::memset(&req, 0, sizeof(req));
         seccomp_notif_resp resp;
@@ -263,13 +263,13 @@ long FrontWaitWakeups()
     };
     BoundedBlockingQueue<Gated> q;
     std::atomic<bool> gate{false};
-    std::thread producer([&] { EXPECT_TRUE(q.Emplace(7, &gate)); });
+    std::thread producer([&q, &gate] { EXPECT_TRUE(q.Emplace(7, &gate)); });
     while (q.Size() == 0) {
         std::this_thread::yield();
     }
     std::atomic<long> tid{0};
     std::atomic<int> got{-1};
-    std::thread consumer([&] {
+    std::thread consumer([&tid, &got, &q] {
         tid = syscall(SYS_gettid);
         Gated out;
         got = q.TryPop(out) ? out.v : -2;
@@ -338,7 +338,7 @@ void RetrySequence()
     }
     answers.push_back(0);     // but tries again next time
     answers.push_back(EPERM); // not retried, and never tried again
-    std::thread supervisor([&] {
+    std::thread supervisor([&answers, &fd] {
         for (int error : answers) {
             Answer(fd, error);
         }

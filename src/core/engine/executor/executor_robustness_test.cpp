@@ -61,7 +61,7 @@ void RunDispatchDuringShutdown(InitFn init)
         std::atomic_uint32_t ran{0};
         std::vector<std::thread> producers;
         for (int t = 0; t < 4; ++t) {
-            producers.emplace_back([&] {
+            producers.emplace_back([&go, &exe, &ran] {
                 while (!go.load()) {
                 }
                 for (int i = 0; i < 2000; ++i) {
@@ -124,7 +124,7 @@ TEST(ExecutorRobustness, TimerExecutorRunsTasksOnEveryLevelAtTheirTick)
     const auto base = exe.Now();
     for (int offset : offsetsMs) {
         const auto target = base + std::chrono::milliseconds(offset);
-        exe.DispatchAt(target, ibmw::executor::Task([&, offset, target] {
+        exe.DispatchAt(target, ibmw::executor::Task([&mutex, &runs, &exe, offset, target] {
                            std::lock_guard lock(mutex);
                            runs.emplace_back(offset, exe.Now() - target);
                        }));
@@ -162,11 +162,11 @@ TEST(ExecutorRobustness, TimerExecutorPlacesTasksDispatchedAtAnyTick)
         std::mutex mutex;
         int done = 0;
         std::vector<std::chrono::nanoseconds> wrong; // lateness of tasks not run at their tick
-        auto dispatchTargets = [&] {
+        auto dispatchTargets = [&exe, &mutex, &wrong, &done] {
             const auto now = exe.Now(); // runs on the timer thread: time stands still
             for (int k = 0; k < kTargets; ++k) {
                 const auto target = now + std::chrono::milliseconds(k);
-                exe.DispatchAt(target, ibmw::executor::Task([&, target] {
+                exe.DispatchAt(target, ibmw::executor::Task([&mutex, &exe, &wrong, &done, target] {
                                    std::lock_guard lock(mutex);
                                    if (exe.Now() - target != std::chrono::milliseconds(1)) {
                                        wrong.push_back(exe.Now() - target);
@@ -177,7 +177,7 @@ TEST(ExecutorRobustness, TimerExecutorPlacesTasksDispatchedAtAnyTick)
         };
         // The dispatchers are scheduled from the timer thread too, so that none
         // of them is due before it is placed.
-        exe.DispatchAt(exe.Now() + std::chrono::milliseconds(20), ibmw::executor::Task([&] {
+        exe.DispatchAt(exe.Now() + std::chrono::milliseconds(20), ibmw::executor::Task([&exe, &dispatchTargets] {
                            const auto now = exe.Now();
                            for (int d = 0; d < kDispatchers; ++d) {
                                exe.DispatchAt(now + std::chrono::milliseconds(d),
@@ -231,16 +231,16 @@ TEST(ExecutorRobustness, TimerExecutorDispatchOutsideRunningState)
     std::atomic<int> beforeStart{0};
     std::atomic<int> early{0};
     std::atomic<int> afterShutdown{0};
-    exe.DispatchAt(std::chrono::system_clock::now(), ibmw::executor::Task([&] { ++beforeStart; }));
+    exe.DispatchAt(std::chrono::system_clock::now(), ibmw::executor::Task([&beforeStart] { ++beforeStart; }));
     exe.Start();
     exe.DispatchAt(std::chrono::system_clock::time_point(std::chrono::seconds(1)),
-                   ibmw::executor::Task([&] { ++early; }));
+                   ibmw::executor::Task([&early] { ++early; }));
     for (int i = 0; i < 1000 && early.load() == 0; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
     exe.Shutdown();
     exe.DispatchAt(std::chrono::system_clock::now() + std::chrono::hours(1),
-                   ibmw::executor::Task([&] { ++afterShutdown; }));
+                   ibmw::executor::Task([&afterShutdown] { ++afterShutdown; }));
     EXPECT_EQ(beforeStart.load(), 0);
     EXPECT_EQ(early.load(), 1);
     EXPECT_EQ(afterShutdown.load(), 0);
@@ -290,7 +290,7 @@ TEST(ExecutorRobustness, ThreadPoolShutdownDoesNotWaitForFarTimers)
 
     std::atomic_bool farRan{false};
     std::atomic_uint32_t ran{0};
-    exe.DispatchAt(exe.Now() + std::chrono::hours(1), ibmw::executor::Task([&] { farRan = true; }));
+    exe.DispatchAt(exe.Now() + std::chrono::hours(1), ibmw::executor::Task([&farRan] { farRan = true; }));
     for (int i = 0; i < 100; ++i) {
         exe.Dispatch(ibmw::executor::Task([&ran] { ++ran; }));
     }
@@ -356,7 +356,7 @@ executors:
 
     std::atomic_bool started{false};
     std::atomic_bool stop{false};
-    std::thread reader([&] {
+    std::thread reader([&stop, &bus, &started] {
         while (!stop.load()) {
             (void)bus.GetExecutor("pool");
             started = true;

@@ -658,7 +658,7 @@ TEST_F(DdsCommTraceTest, ShutdownWaitsForSynchronousExactCallbackBeforeCounterSe
 
     std::atomic<bool> callbackUpdated{false};
     std::atomic<bool> callbackRelease{false};
-    std::thread callback([&] {
+    std::thread callback([&callbackUpdated, &callbackRelease] {
         ASSERT_TRUE(ExactCallbackBegin());
         ExactSubmitCallback(EXACT_START_NS, EXACT_END_NS, Delivery(EXACT_DELIVERY_SEQUENCE), EXACT_REGISTRATION_ID);
         ExactInvalidIdentity();
@@ -1027,7 +1027,7 @@ TEST_F(DdsCommTraceTest, ConcurrentSealFinalizationProducesStableEvidence)
         std::atomic<bool> start{false};
         std::vector<std::thread> producers;
         for (size_t producer = 0; producer < kProducers; ++producer) {
-            producers.emplace_back([&, producer] {
+            producers.emplace_back([&start, producer] {
                 while (!start.load(std::memory_order_acquire)) {
                 }
                 for (size_t i = 0; i < kPerProducer; ++i) {
@@ -1036,7 +1036,7 @@ TEST_F(DdsCommTraceTest, ConcurrentSealFinalizationProducesStableEvidence)
                 }
             });
         }
-        std::thread sealer([&] {
+        std::thread sealer([&start, &api] {
             while (!start.load(std::memory_order_acquire)) {
             }
             api->seal();
@@ -1079,12 +1079,12 @@ TEST_F(DdsCommTraceTest, ConcurrentDrainHasSingleConsumerIntegrity)
     std::atomic<bool> start{false};
     size_t leftCount = 0;
     size_t rightCount = 0;
-    std::thread first([&] {
+    std::thread first([&start, &leftCount, &left] {
         while (!start.load(std::memory_order_acquire)) {
         }
         leftCount = ibmw_dds_comm_trace_query_v1()->drain(left.data(), left.size());
     });
-    std::thread second([&] {
+    std::thread second([&start, &rightCount, &right] {
         while (!start.load(std::memory_order_acquire)) {
         }
         rightCount = ibmw_dds_comm_trace_query_v1()->drain(right.data(), right.size());

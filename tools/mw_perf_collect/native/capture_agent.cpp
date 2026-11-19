@@ -1666,7 +1666,7 @@ int main(int argc, char** argv)
         return EXIT_SETUP_FAILURE;
     }
     std::vector<std::string> envs = r.env;
-    auto add = [&](const std::string& n, const std::string& v) { envs.push_back(n + "=" + v); };
+    auto add = [&envs](const std::string& n, const std::string& v) { envs.push_back(n + "=" + v); };
     add("MW_PERF_RUN_ID", r.run);
     add("MW_PERF_CAPABILITY_ID", r.cap);
     add("MW_PERF_PATH_ID", r.path);

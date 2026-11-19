@@ -206,7 +206,7 @@ TEST(DiscoveryPluginDirectoryTest, OverrideRequiresTrustedDirectoryAndLibrary)
     std::filesystem::copy_file(DISCOVERY_FAILURE_PLUGIN_PATH, plugin);
     ScopedPluginDirectory overrideDirectory(directory.c_str());
     using std::filesystem::perms;
-    const auto expectRejected = [&] {
+    const auto expectRejected = [&plugin] {
         try {
             CreateDiscoveryProvider(DiscoveryBackend::kDds);
             ADD_FAILURE() << "untrusted plugin was accepted";

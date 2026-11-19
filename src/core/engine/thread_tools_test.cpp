@@ -32,7 +32,7 @@ namespace {
 std::string ErrorOnNewThread(const std::function<void()>& call)
 {
     std::string error;
-    std::thread([&] {
+    std::thread([&call, &error] {
         try {
             call();
         } catch (const std::exception& e) {

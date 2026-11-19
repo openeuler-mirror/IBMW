@@ -53,7 +53,7 @@ protected:
         ibmw::cli::Command command("discovery", "test");
         AddDiscoveryOptions(command);
         std::vector<DiscoveryOptions> result;
-        command.SetHandler([&](const auto& invocation) {
+        command.SetHandler([&result](const auto& invocation) {
             result = ParseDiscoveryOptions(invocation);
             return 0;
         });

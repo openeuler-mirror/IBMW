@@ -87,7 +87,7 @@ TEST(RuntimeTapStreamTest, SharesOwnedFormatsAndRemovesPublisherIndexEntries)
                                       .endpoint_index = 7,
                                       .context = ibmw::transport::ContextRef(context),
                                       .available_serialization_types = {"cdr", "json"},
-                                      .acquire_serialized = [&](std::string_view format) {
+                                      .acquire_serialized = [&acquired, &cdr, &json](std::string_view format) {
                                           ++acquired[std::string(format)];
                                           auto& bytes = format == "cdr" ? cdr : json;
                                           return std::make_shared<ibmw::util::BufferArrayView>(bytes.data(),
@@ -149,7 +149,7 @@ TEST(RuntimeTapStreamTest, TopicFilterKeepsEveryOpenSessionVisible)
     std::string bytes = "payload";
     unsigned acquired = 0;
     ibmw::transport::Context context;
-    const auto publish = [&](const std::string& topic) {
+    const auto publish = [&acquired, &context, &tap, &bytes](const std::string& topic) {
         const unsigned before = acquired;
         ibmw::extension::MessageView view{.topic = topic,
                                           .msg_type = "test:Bytes",
@@ -157,7 +157,7 @@ TEST(RuntimeTapStreamTest, TopicFilterKeepsEveryOpenSessionVisible)
                                           .endpoint_index = 7,
                                           .context = ibmw::transport::ContextRef(context),
                                           .available_serialization_types = {"cdr"},
-                                          .acquire_serialized = [&](std::string_view) {
+                                          .acquire_serialized = [&acquired, &bytes](std::string_view) {
                                               ++acquired;
                                               return std::make_shared<ibmw::util::BufferArrayView>(bytes.data(),
                                                                                                    bytes.size());
@@ -207,7 +207,7 @@ public:
                     .context = frame.ctx_ref,
                     .has_typed_message = frame.msg_ptr != nullptr,
                     .available_serialization_types =
-                        [&] {
+                        [&frame] {
                             std::unordered_set<std::string> formats;
                             for (const auto& [format, payload] : frame.serialization_cache) {
                                 static_cast<void>(payload);
@@ -283,7 +283,7 @@ publishers:
 
     std::promise<bool> stopResult;
     auto stopFuture = stopResult.get_future();
-    std::thread stopThread([&] {
+    std::thread stopThread([&stopResult, &server, &session] {
         try {
             stopResult.set_value(server.StopSession(session.session_id));
         } catch (...) {
@@ -340,7 +340,7 @@ TEST(RuntimeTapStreamTest, QueueRespectsByteBudget)
                                           .endpoint_index = 7,
                                           .context = ibmw::transport::ContextRef(context),
                                           .available_serialization_types = {"cdr"},
-                                          .acquire_serialized = [&](std::string_view) {
+                                          .acquire_serialized = [&bytes](std::string_view) {
                                               return std::make_shared<ibmw::util::BufferArrayView>(bytes.data(),
                                                                                                    bytes.size());
                                           }};

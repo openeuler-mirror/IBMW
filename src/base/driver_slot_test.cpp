@@ -130,14 +130,14 @@ struct MultiDriverModuleStub {
     void Dispatch(ibmw_driver_slot_t slotId, void* driverPtr)
     {
         bool results[] = {
-            ([&]() -> bool {
+            ([this, &slotId, &driverPtr]() -> bool {
                 if (slotId == IBMW_DRIVER_ID(StubDdsDriver)) {
                     dds_drv = static_cast<StubDdsDriver*>(driverPtr);
                     return true;
                 }
                 return false;
             }()),
-            ([&]() -> bool {
+            ([this, &slotId, &driverPtr]() -> bool {
                 if (slotId == IBMW_DRIVER_ID(StubIceoryxDriver)) {
                     iox_drv = static_cast<StubIceoryxDriver*>(driverPtr);
                     return true;

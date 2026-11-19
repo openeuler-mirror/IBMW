@@ -300,7 +300,7 @@ TEST(TransportV3Abi, SenderOrReceiverMissingRequiredEntryIsNotReturned)
     };
     TransportRef transport(&transportBase);
 
-    const auto senderWithout = [&](auto clear) {
+    const auto senderWithout = [&transport](auto clear) {
         sender = UsableSender();
         clear(sender);
         return static_cast<bool>(transport.GetPublisher("topic"));
@@ -314,7 +314,7 @@ TEST(TransportV3Abi, SenderOrReceiverMissingRequiredEntryIsNotReturned)
     EXPECT_FALSE(senderWithout([](auto& t) { t.publish_loaned = nullptr; }));
     EXPECT_FALSE(senderWithout([](auto& t) { t.release_loaned = nullptr; }));
 
-    const auto receiverWithout = [&](auto clear) {
+    const auto receiverWithout = [&transport](auto clear) {
         receiver = UsableReceiver();
         clear(receiver);
         return static_cast<bool>(transport.GetSubscriber("topic"));
@@ -463,7 +463,7 @@ TEST(TransportV2MalformedProvider, MalformedSubscriptionVtableFailsClosed)
     };
     ReceiverRef receiver(&receiverBase);
 
-    const auto attach = [&] {
+    const auto attach = [&receiver] {
         LoanedSubscription subscription;
         LoanedMessageCallback callback(
             [](const ibmw_transport_context_base_t*, const void*, size_t, ibmw_function_base_t*) {});
@@ -651,7 +651,7 @@ TEST(LoanedSubscriber, PodTypeSupportIsStableAndComplete)
         static_cast<Captured*>(ctx)->type_support = typeSupport;
         return true;
     };
-    auto attach = [&](std::string_view msgType) {
+    auto attach = [&capture](std::string_view msgType) {
         Captured captured;
         ibmw_transport_receiver_base_t receiver{};
         receiver.ctx = &captured;
@@ -668,7 +668,7 @@ TEST(LoanedSubscriber, PodTypeSupportIsStableAndComplete)
     ASSERT_NE(first, nullptr);
     const auto* second = attach("pod/B");
     const ibmw_type_support_base_t* fromThread = nullptr;
-    std::thread([&] { fromThread = attach("pod/C"); }).join();
+    std::thread([&fromThread, &attach] { fromThread = attach("pod/C"); }).join();
 
     EXPECT_EQ(nameOf(first), "pod/A");
     EXPECT_EQ(nameOf(second), "pod/B");

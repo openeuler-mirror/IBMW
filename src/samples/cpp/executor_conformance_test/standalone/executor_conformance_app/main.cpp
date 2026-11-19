@@ -240,7 +240,7 @@ static bool TestPositiveExecutors()
         std::mutex tpMutex;
         std::condition_variable tpCv;
         for (int i = 0; i < kThreadPoolTasks; ++i) {
-            tp1.Dispatch([&] {
+            tp1.Dispatch([&tpCounter, &tpMutex, &tpCv] {
                 if (tpCounter.fetch_add(1, std::memory_order_relaxed) + 1 == kThreadPoolTasks) {
                     std::lock_guard<std::mutex> lock(tpMutex);
                     tpCv.notify_one();
@@ -248,12 +248,13 @@ static bool TestPositiveExecutors()
             });
         }
         TEST_ASSERT_OR_SHUTDOWN(
-            WaitCv(tpMutex, tpCv, [&] { return tpCounter.load(std::memory_order_relaxed) == kThreadPoolTasks; }),
+            WaitCv(tpMutex, tpCv,
+                   [&tpCounter] { return tpCounter.load(std::memory_order_relaxed) == kThreadPoolTasks; }),
             "thread_pool should execute all dispatched tasks", engine, fu);
 
         std::atomic<bool> tpTimerFired{false};
-        tp1.DispatchAfter(10ms, [&] { tpTimerFired.store(true, std::memory_order_release); });
-        TEST_ASSERT_OR_SHUTDOWN(WaitUntil([&] { return tpTimerFired.load(std::memory_order_acquire); }, 1s),
+        tp1.DispatchAfter(10ms, [&tpTimerFired] { tpTimerFired.store(true, std::memory_order_release); });
+        TEST_ASSERT_OR_SHUTDOWN(WaitUntil([&tpTimerFired] { return tpTimerFired.load(std::memory_order_acquire); }, 1s),
                                 "thread_pool DispatchAfter should fire", engine, fu);
 
         TEST_ASSERT(strand.Type() == "strand" && strand.ThreadSafe(), "strand should report thread-safe");
@@ -270,9 +271,11 @@ static bool TestPositiveExecutors()
         std::condition_variable strandCv;
         std::vector<std::thread> producers;
         for (int p = 0; p < kProducerThreads; ++p) {
-            producers.emplace_back([&] {
+            producers.emplace_back([&strand, &activeStrandTasks, &strandOverlap, &strandCounter, &strandDone,
+                                    &strandMutex, &finalStrandCounter, &strandCv] {
                 for (int i = 0; i < kStrandTasksPerProducer; ++i) {
-                    strand.Dispatch([&] {
+                    strand.Dispatch([&activeStrandTasks, &strandOverlap, &strandCounter, &strandDone, &strandMutex,
+                                     &finalStrandCounter, &strandCv] {
                         if (activeStrandTasks.fetch_add(1, std::memory_order_acq_rel) != 0) {
                             strandOverlap.store(true, std::memory_order_release);
                         }
@@ -293,8 +296,9 @@ static bool TestPositiveExecutors()
         for (auto& producer : producers) {
             producer.join();
         }
-        TEST_ASSERT_OR_SHUTDOWN(WaitCv(strandMutex, strandCv, [&] { return finalStrandCounter >= 0; }),
-                                "strand should execute all producer tasks", engine, fu);
+        TEST_ASSERT_OR_SHUTDOWN(
+            WaitCv(strandMutex, strandCv, [&finalStrandCounter] { return finalStrandCounter >= 0; }),
+            "strand should execute all producer tasks", engine, fu);
         TEST_ASSERT(!strandOverlap.load(std::memory_order_acquire), "strand should not run callbacks concurrently");
         TEST_ASSERT(finalStrandCounter == kStrandTasks, "strand should serialize non-atomic increments");
 
@@ -305,7 +309,7 @@ static bool TestPositiveExecutors()
         std::mutex fifoMutex;
         std::condition_variable fifoCv;
         for (int i = 0; i < kFifoTasks; ++i) {
-            dedicated.Dispatch([&, i] {
+            dedicated.Dispatch([&fifoMutex, &order, &fifoCv, i] {
                 std::lock_guard<std::mutex> lock(fifoMutex);
                 order.push_back(i);
                 if (static_cast<int>(order.size()) == kFifoTasks) {
@@ -313,8 +317,9 @@ static bool TestPositiveExecutors()
                 }
             });
         }
-        TEST_ASSERT_OR_SHUTDOWN(WaitCv(fifoMutex, fifoCv, [&] { return static_cast<int>(order.size()) == kFifoTasks; }),
-                                "dedicated should execute FIFO tasks", engine, fu);
+        TEST_ASSERT_OR_SHUTDOWN(
+            WaitCv(fifoMutex, fifoCv, [&order] { return static_cast<int>(order.size()) == kFifoTasks; }),
+            "dedicated should execute FIFO tasks", engine, fu);
         for (int i = 0; i < kFifoTasks; ++i) {
             TEST_ASSERT(order[static_cast<size_t>(i)] == i, "dedicated task order should be FIFO");
         }
@@ -327,7 +332,7 @@ static bool TestPositiveExecutors()
         std::mutex parallelMutex;
         std::condition_variable parallelCv;
         for (int i = 0; i < kParallelTasks; ++i) {
-            parallel.Dispatch([&] {
+            parallel.Dispatch([&parallelCounter, &parallelMutex, &parallelCv] {
                 if (parallelCounter.fetch_add(1, std::memory_order_relaxed) + 1 == kParallelTasks) {
                     std::lock_guard<std::mutex> lock(parallelMutex);
                     parallelCv.notify_one();
@@ -336,28 +341,28 @@ static bool TestPositiveExecutors()
         }
         TEST_ASSERT_OR_SHUTDOWN(
             WaitCv(parallelMutex, parallelCv,
-                   [&] { return parallelCounter.load(std::memory_order_relaxed) == kParallelTasks; }),
+                   [&parallelCounter] { return parallelCounter.load(std::memory_order_relaxed) == kParallelTasks; }),
             "parallel should execute all dispatched tasks", engine, fu);
 
         TEST_ASSERT(timer.Type() == "timer" && timer.ThreadSafe(), "standalone timer should report thread-safe");
         TEST_ASSERT(timer.SupportsTimedDispatch(), "timer should support timed dispatch");
         const auto now1 = timer.Now();
-        TEST_ASSERT(WaitUntil([&] { return timer.Now() >= now1; }, 20ms), "timer Now should be monotonic");
+        TEST_ASSERT(WaitUntil([&timer, &now1] { return timer.Now() >= now1; }, 20ms), "timer Now should be monotonic");
         const auto base = timer.Now();
         std::vector<int> timerOrder;
         std::mutex timerMutex;
         std::condition_variable timerCv;
-        auto recordTimer = [&](int token) {
+        auto recordTimer = [&timerMutex, &timerOrder, &timerCv](int token) {
             std::lock_guard<std::mutex> lock(timerMutex);
             timerOrder.push_back(token);
             if (timerOrder.size() == 3U) {
                 timerCv.notify_one();
             }
         };
-        timer.DispatchAfter(2ms, [&, token = 1] { recordTimer(token); });
-        timer.DispatchAt(base + 8ms, [&, token = 2] { recordTimer(token); });
-        timer.DispatchAfter(12ms, [&, token = 3] { recordTimer(token); });
-        TEST_ASSERT_OR_SHUTDOWN(WaitCv(timerMutex, timerCv, [&] { return timerOrder.size() == 3U; }),
+        timer.DispatchAfter(2ms, [&recordTimer, token = 1] { recordTimer(token); });
+        timer.DispatchAt(base + 8ms, [&recordTimer, token = 2] { recordTimer(token); });
+        timer.DispatchAfter(12ms, [&recordTimer, token = 3] { recordTimer(token); });
+        TEST_ASSERT_OR_SHUTDOWN(WaitCv(timerMutex, timerCv, [&timerOrder] { return timerOrder.size() == 3U; }),
                                 "timer DispatchAfter/DispatchAt tasks should fire", engine, fu);
         TEST_ASSERT(timerOrder[0] <= timerOrder[1] && timerOrder[1] <= timerOrder[2],
                     "timer callbacks should fire in non-decreasing expected order");
@@ -409,15 +414,15 @@ static bool TestTimeManipulatorExecutor()
         std::atomic<bool> ranOnBoundPool{false};
         std::mutex dispatchMutex;
         std::condition_variable dispatchCv;
-        timeManip.Dispatch([&] {
+        timeManip.Dispatch([&ranOnBoundPool, &boundPool, &dispatchFired, &dispatchMutex, &dispatchCv] {
             ranOnBoundPool.store(boundPool.IsInCurrentExecutor(), std::memory_order_release);
             dispatchFired.store(true, std::memory_order_release);
             std::lock_guard<std::mutex> lock(dispatchMutex);
             dispatchCv.notify_one();
         });
-        TEST_ASSERT_OR_SHUTDOWN(
-            WaitCv(dispatchMutex, dispatchCv, [&] { return dispatchFired.load(std::memory_order_acquire); }),
-            "time_manipulator Dispatch should delegate to bound executor", engine, fu);
+        TEST_ASSERT_OR_SHUTDOWN(WaitCv(dispatchMutex, dispatchCv,
+                                       [&dispatchFired] { return dispatchFired.load(std::memory_order_acquire); }),
+                                "time_manipulator Dispatch should delegate to bound executor", engine, fu);
         TEST_ASSERT(ranOnBoundPool.load(std::memory_order_acquire),
                     "time_manipulator callback should run on bound executor");
 
@@ -429,13 +434,14 @@ static bool TestTimeManipulatorExecutor()
         std::atomic<bool> timerFired{false};
         std::mutex timerMutex;
         std::condition_variable timerCv;
-        timeManip.DispatchAfter(16ms, [&] {
+        timeManip.DispatchAfter(16ms, [&timerFired, &timerMutex, &timerCv] {
             timerFired.store(true, std::memory_order_release);
             std::lock_guard<std::mutex> lock(timerMutex);
             timerCv.notify_one();
         });
-        TEST_ASSERT_OR_SHUTDOWN(WaitCv(timerMutex, timerCv, [&] { return timerFired.load(std::memory_order_acquire); }),
-                                "time_manipulator DispatchAfter should fire", engine, fu);
+        TEST_ASSERT_OR_SHUTDOWN(
+            WaitCv(timerMutex, timerCv, [&timerFired] { return timerFired.load(std::memory_order_acquire); }),
+            "time_manipulator DispatchAfter should fire", engine, fu);
 
         engine.Shutdown();
         fu.wait();

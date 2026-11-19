@@ -54,7 +54,7 @@ int RunTopicEchoCommandImpl(const Invocation& invocation)
         }
     }
     formatter.LoadConfiguration(options.subscription.config_file);
-    options.subscription.prepare_registry = [&](const auto& publisher) { formatter.Remember(publisher); };
+    options.subscription.prepare_registry = [&formatter](const auto& publisher) { formatter.Remember(publisher); };
 
     std::mutex mutex;
     std::deque<ibmw::transport::SerializedMessage> pending;
@@ -63,7 +63,7 @@ int RunTopicEchoCommandImpl(const Invocation& invocation)
     size_t printed = 0;
     const int result = RunObservation(
         std::move(options),
-        [&](ibmw::transport::SerializedMessage&& message) {
+        [&mutex, &error, &once, &acceptedOnce, &pending, &queueSize](ibmw::transport::SerializedMessage&& message) {
             std::lock_guard lock(mutex);
             if (error || (once && acceptedOnce)) {
                 return;
@@ -86,7 +86,7 @@ int RunTopicEchoCommandImpl(const Invocation& invocation)
             }
         },
         {},
-        [&] {
+        [&mutex, &error, &pending, &formatter, &format, &raw, &printed, &once] {
             std::deque<ibmw::transport::SerializedMessage> batch;
             {
                 std::lock_guard lock(mutex);

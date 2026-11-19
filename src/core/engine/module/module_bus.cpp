@@ -251,7 +251,7 @@ void ModuleBus::Start()
 
         const auto* modulePtr = moduleWrapperMapItr->second->module_ptr;
 
-        RunLifecyclePhase(moduleName, ModuleLifecyclePhase::kStart, [&] {
+        RunLifecyclePhase(moduleName, ModuleLifecyclePhase::kStart, [this, &modulePtr, &moduleName] {
             bool startRet = modulePtr->run(modulePtr->ctx);
             MW_REQUIRE(startRet, "Start module '{}' failed.", moduleName);
         });
@@ -460,30 +460,31 @@ void ModuleBus::InitModule(ModuleWrapper* moduleWrapperPtr)
                 .start = modulePtr ? ModuleLifecycleResult::kNotAttempted : ModuleLifecycleResult::kNotApplicable});
     }
 
-    RunLifecyclePhase(moduleName, ModuleLifecyclePhase::kInitialize, [&] {
-        auto moduleOptions = GetModuleOptions(moduleName);
-        auto& detailInfo = moduleWrapperPtr->info;
-        if (moduleOptions) {
-            detailInfo.log_lvl = moduleOptions->log_lvl;
-            detailInfo.use_default_log_lvl = moduleOptions->use_default_log_lvl;
-            detailInfo.cfg_file_path = moduleOptions->cfg_file_path;
-        } else {
-            options_.modules_options.emplace_back(
-                Options::ModuleOptions{.name = moduleName,
-                                       .log_lvl = detailInfo.log_lvl,
-                                       .use_default_log_lvl = detailInfo.use_default_log_lvl,
-                                       .cfg_file_path = detailInfo.cfg_file_path});
-        }
+    RunLifecyclePhase(
+        moduleName, ModuleLifecyclePhase::kInitialize, [this, &moduleName, &moduleWrapperPtr, &modulePtr] {
+            auto moduleOptions = GetModuleOptions(moduleName);
+            auto& detailInfo = moduleWrapperPtr->info;
+            if (moduleOptions) {
+                detailInfo.log_lvl = moduleOptions->log_lvl;
+                detailInfo.use_default_log_lvl = moduleOptions->use_default_log_lvl;
+                detailInfo.cfg_file_path = moduleOptions->cfg_file_path;
+            } else {
+                options_.modules_options.emplace_back(
+                    Options::ModuleOptions{.name = moduleName,
+                                           .log_lvl = detailInfo.log_lvl,
+                                           .use_default_log_lvl = detailInfo.use_default_log_lvl,
+                                           .cfg_file_path = detailInfo.cfg_file_path});
+            }
 
-        module_access_configurator_(detailInfo, *(moduleWrapperPtr->core_access_ptr));
+            module_access_configurator_(detailInfo, *(moduleWrapperPtr->core_access_ptr));
 
-        // Initialize the module
-        if (modulePtr != nullptr) {
-            bool ret = modulePtr->setup(modulePtr->ctx, moduleWrapperPtr->core_access_ptr->NativeHandle());
+            // Initialize the module
+            if (modulePtr != nullptr) {
+                bool ret = modulePtr->setup(modulePtr->ctx, moduleWrapperPtr->core_access_ptr->NativeHandle());
 
-            MW_REQUIRE(ret, "Init module '{}' failed.", moduleName);
-        }
-    });
+                MW_REQUIRE(ret, "Init module '{}' failed.", moduleName);
+            }
+        });
 
     MW_TRACE("Init module '{}' succeeded.", moduleName);
 }

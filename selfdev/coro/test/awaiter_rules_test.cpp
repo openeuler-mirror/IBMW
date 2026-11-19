@@ -126,7 +126,7 @@ TEST(CoroAwaiterRules, NonAggregateTemporaryDestroyedOnce)
 {
     for (bool async : {false, true}) {
         Counts c;
-        auto body = [&]() -> Task<int> {
+        auto body = [&async, &c]() -> Task<int> {
             int sum = 0;
             for (int i = 0; i < (async ? 200 : 10000); ++i) {
                 sum += co_await CountingAwaiter(&c, 1, async);
@@ -144,7 +144,7 @@ TEST(CoroAwaiterRules, NamedAwaiterDestroyedOnce)
 {
     for (bool async : {false, true}) {
         Counts c;
-        auto body = [&]() -> Task<int> {
+        auto body = [&c, &async]() -> Task<int> {
             int sum = 0;
             for (int i = 0; i < 100; ++i) {
                 CountingAwaiter aw(&c, 2, async);
@@ -198,7 +198,7 @@ TEST(CoroAwaiterRules, LibraryDestroysValuesOnce)
         auto sched = pool.GetScheduler();
 
         // Task result and argument, nested, synchronous completion.
-        auto body = [&]() -> Task<int> {
+        auto body = [&c]() -> Task<int> {
             int sum = 0;
             for (int i = 0; i < 100; ++i) {
                 Counter v = co_await MakeCounter(&c, 1);
@@ -229,7 +229,7 @@ TEST(CoroAwaiterRules, LibraryDestroysValuesOnce)
         EXPECT_EQ(SyncWait(std::move(converted))->value(), 10);
 
         // A Counter awaited after hopping to the pool (completes on a worker).
-        auto hop = [&]() -> Task<int> {
+        auto hop = [&sched, &c]() -> Task<int> {
             int sum = 0;
             for (int i = 0; i < 50; ++i) {
                 co_await Schedule(sched);
@@ -371,7 +371,7 @@ TEST(CoroAsyncScopeDeathTest, DestroyedWithActiveWorkTerminates)
             private:
                 std::coroutine_handle<>* p_;
             };
-            auto park = [&]() -> Task<void> { co_await Park(&parked); };
+            auto park = [&parked]() -> Task<void> { co_await Park(&parked); };
             {
                 AsyncScope scope;
                 scope.spawn(park());
@@ -459,7 +459,7 @@ TEST(CoroThreadLocal, ReReadAfterResumeOnAnotherThread)
 {
     g_test_ctx.n = 100;
     std::atomic<long> fresh{0};
-    auto body = [&]() -> Task<long> {
+    auto body = [&fresh]() -> Task<long> {
         long before = g_test_ctx.n;
         g_test_ctx.exe = &before;
         for (int i = 0; i < 200; ++i) {

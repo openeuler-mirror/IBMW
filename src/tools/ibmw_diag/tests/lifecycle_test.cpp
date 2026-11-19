@@ -130,11 +130,11 @@ TEST_F(DiagLifecycle, NonStandardExceptionIsRecordedAndRethrown)
 
 TEST_F(DiagLifecycle, CallbacksCanReadTheirInProgressState)
 {
-    module.setup = [&] {
+    module.setup = [this] {
         EXPECT_EQ(bus.GetModuleLifecycleStatuses().front().initialize, Result::kInProgress);
         return true;
     };
-    module.run = [&] {
+    module.run = [this] {
         EXPECT_EQ(bus.GetModuleLifecycleStatuses().front().start, Result::kInProgress);
         return true;
     };

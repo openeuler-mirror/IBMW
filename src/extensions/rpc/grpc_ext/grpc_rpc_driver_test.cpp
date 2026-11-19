@@ -370,7 +370,7 @@ protected:
         };
         driver_->Call(frame);
         std::unique_lock lock(result->mutex);
-        if (!result->cv.wait_for(lock, 10s, [&] { return result->code.has_value(); })) {
+        if (!result->cv.wait_for(lock, 10s, [&result] { return result->code.has_value(); })) {
             return std::nullopt;
         }
         *rsp = result->rsp;
@@ -562,7 +562,7 @@ TEST_F(GrpcRpcDriverTest, PeerHeadersCannotSetReservedMeta)
 {
     std::mutex mutex;
     std::map<std::string, std::string> seen;
-    SetUpDriver([&](const std::shared_ptr<ServiceMessageFrame>& frame) {
+    SetUpDriver([&mutex, &seen](const std::shared_ptr<ServiceMessageFrame>& frame) {
         {
             std::lock_guard lock(mutex);
             for (const char* key : {IBMW_RPC_CONTEXT_KEY_TO_ADDR, IBMW_RPC_CONTEXT_KEY_REQUEST_ID,
@@ -744,7 +744,7 @@ TEST(GrpcClientPoolTest, HostAndServiceDoNotRunTogether)
     auto pool = std::make_shared<client::AsioHttp2ClientPool>(io.Io());
     pool->Initialize(client::ClientPoolOptions{});
     pool->Start();
-    const auto get = [&](std::string host, std::string service) {
+    const auto get = [&io, &pool](std::string host, std::string service) {
         client::ClientOptions options;
         options.host = std::move(host);
         options.service = std::move(service);

@@ -109,7 +109,7 @@ inline size_t ElementSize(const MessageMember& f)
         return static_cast<const MessageMembers*>(f.members_->data)->size_of_;
     }
     size_t size = 0;
-    Scalar(f.type_id_, [&](auto* tag) { size = sizeof(*tag); });
+    Scalar(f.type_id_, [&size](auto* tag) { size = sizeof(*tag); });
     return size;
 }
 
@@ -163,7 +163,7 @@ inline void ReadMessage(const Json& value, void* message, const MessageMembers& 
                 ReadMessage(item, nested, *static_cast<const MessageMembers*>(f.members_->data), depth + 1,
                             arrayBudget);
             } else {
-                Scalar(f.type_id_, [&](auto* tag) {
+                Scalar(f.type_id_, [&item, &f, &it, &storage, &index](auto* tag) {
                     using T = std::remove_pointer_t<decltype(tag)>;
                     T converted{};
                     ibmw::util::text::Read(item, converted);
@@ -209,7 +209,7 @@ inline Json WriteMessage(const void* message, const MessageMembers& members, siz
                 const void* nested = f.is_array_ ? f.get_const_function(storage, index) : storage;
                 item = WriteMessage(nested, *static_cast<const MessageMembers*>(f.members_->data), depth + 1);
             } else {
-                Scalar(f.type_id_, [&](auto* tag) {
+                Scalar(f.type_id_, [&f, &storage, &index, &item](auto* tag) {
                     using T = std::remove_pointer_t<decltype(tag)>;
                     T value{};
                     if (!f.is_array_) {

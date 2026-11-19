@@ -60,7 +60,7 @@ public:
         std::this_thread::sleep_until(deadline);
         std::lock_guard lock(mutex_);
         const auto now = std::chrono::steady_clock::now();
-        std::erase_if(snapshots_, [&](const auto& item) { return now - item.second.last_seen > 2s; });
+        std::erase_if(snapshots_, [&now](const auto& item) { return now - item.second.last_seen > 2s; });
         DiscoverySnapshot result;
         for (const auto& [instance, snapshot] : snapshots_) {
             result.endpoints.insert(result.endpoints.end(), snapshot.snapshot.endpoints.begin(),

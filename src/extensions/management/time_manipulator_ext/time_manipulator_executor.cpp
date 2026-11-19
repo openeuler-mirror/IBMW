@@ -395,7 +395,7 @@ void TimeManipulatorExecutor::TimerLoop(std::chrono::system_clock::time_point st
 
                 // A long sleep ends at once on shutdown; a tick at the default dt stays
                 // a plain sleep. Only shutdown ends it: a new ratio applies from the next tick.
-                const auto sleepUntil = [&](const auto& timePoint) {
+                const auto sleepUntil = [this, &sleepTime](const auto& timePoint) {
                     static constexpr auto kMinWakeableSleepDt = std::chrono::milliseconds(500);
                     if (sleepTime < kMinWakeableSleepDt) {
                         std::this_thread::sleep_until(timePoint);

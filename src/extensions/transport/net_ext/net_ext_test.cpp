@@ -184,7 +184,7 @@ struct Received {
     bool WaitFor(size_t n, std::chrono::milliseconds timeout = 5s)
     {
         std::unique_lock lock(mutex);
-        return cv.wait_for(lock, timeout, [&] { return msgs.size() >= n; });
+        return cv.wait_for(lock, timeout, [this, &n] { return msgs.size() >= n; });
     }
 };
 
@@ -301,7 +301,7 @@ TEST(NetTcpServerTest, OversizedMessageClosesSession)
     char c;
     boost::system::error_code ec;
     bool closed = false;
-    sock.async_read_some(asio::buffer(&c, 1), [&](const boost::system::error_code& e, size_t) {
+    sock.async_read_some(asio::buffer(&c, 1), [&ec, &closed](const boost::system::error_code& e, size_t) {
         ec = e;
         closed = true;
     });
@@ -737,13 +737,13 @@ protected:
             http::response<http::string_body> rsp;
             boost::system::error_code ec;
             bool done = false;
-            http::async_write(sock_, req, [&](const boost::system::error_code& e, size_t) {
+            http::async_write(sock_, req, [this, &ec, &done, &rsp](const boost::system::error_code& e, size_t) {
                 if (e) {
                     ec = e;
                     done = true;
                     return;
                 }
-                http::async_read(sock_, buffer_, rsp, [&](const boost::system::error_code& e2, size_t) {
+                http::async_read(sock_, buffer_, rsp, [&ec, &done](const boost::system::error_code& e2, size_t) {
                     ec = e2;
                     done = true;
                 });
@@ -794,7 +794,8 @@ TEST_F(HttpRpcDriverTest, AnswersAndFiltersReservedHeaders)
     std::string functionMeta;
     std::string serializationMeta;
     std::string requestIdMeta;
-    SetUpDriver([&](const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& frame) {
+    SetUpDriver([&driverMeta, &functionMeta, &customMeta, &serializationMeta,
+                 &requestIdMeta](const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& frame) {
         driverMeta = frame->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_DRIVER);
         functionMeta = frame->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_FUNCTION_NAME);
         customMeta = frame->ctx_ref.GetMetaValue("x-custom");
@@ -872,7 +873,7 @@ TEST_F(HttpRpcDriverTest, CorsVaryOnRejectAndHeadersOnErrors)
     std::shared_ptr<runtime::core::service::ServiceMessageFrame> pending;
     std::mutex mutex;
     SetUpDriver(
-        [&](const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& frame) {
+        [&mutex, &pending](const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& frame) {
             std::lock_guard lock(mutex);
             if (*static_cast<const int*>(frame->req_ptr) == 0) {
                 pending = frame; // never answered in time
@@ -918,7 +919,7 @@ TEST_F(HttpRpcDriverTest, MissingAnswerTimesOutAndLateAnswerIsIgnored)
 {
     std::shared_ptr<runtime::core::service::ServiceMessageFrame> pending;
     std::mutex mutex;
-    SetUpDriver([&](const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& frame) {
+    SetUpDriver([&mutex, &pending](const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& frame) {
         std::lock_guard lock(mutex);
         pending = frame;
     });
@@ -1074,7 +1075,7 @@ TEST_F(HttpRpcDriverTest, ServerTimeoutCarriesTimeoutStatus)
 {
     std::shared_ptr<runtime::core::service::ServiceMessageFrame> pending;
     std::mutex mutex;
-    SetUpDriver([&](const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& frame) {
+    SetUpDriver([&mutex, &pending](const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& frame) {
         std::lock_guard lock(mutex);
         pending = frame;
     });
@@ -1168,7 +1169,7 @@ TEST(HttpTransportDriverTest, FanOutGivesEachTargetItsOwnHostAndBody)
     }
 
     auto deadline = std::chrono::steady_clock::now() + 20s;
-    auto count = [&](int i) {
+    auto count = [&rcv](int i) {
         std::lock_guard<std::mutex> lock(rcv[i].mtx);
         return rcv[i].bodies.size();
     };
@@ -1246,7 +1247,7 @@ TEST(NetAsioExecutorTest, ThreadExceptionGoesToConfiguredLogger)
     auto logger = std::make_shared<ibmw::common::util::LoggerWrapper>(ibmw::common::util::LoggerWrapper{
         .get_log_level_func = []() -> uint32_t { return 0; },
         .log_func =
-            [&](uint32_t, uint32_t, const char*, const char*, const char* data, size_t size) {
+            [&mutex, &text](uint32_t, uint32_t, const char*, const char*, const char* data, size_t size) {
                 std::lock_guard lock(mutex);
                 text.append(data, size);
             }});

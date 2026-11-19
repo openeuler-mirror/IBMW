@@ -65,10 +65,11 @@ public:
 
         {
             IBMW_COMM_TRACE_CALLBACK_REGISTRATION_SCOPE(msgMsgHandler.callback_registration_id);
-            callbackInvoker(msgMsgHandler,
-                            [&](const auto& handler, const internal::CallbackInvocationEnvelopeV1* envelope) {
-                                handler.callback(subMsgWrapper, [ctxPtr]() {}, envelope);
-                            });
+            callbackInvoker(
+                msgMsgHandler,
+                [&subMsgWrapper, &ctxPtr](const auto& handler, const internal::CallbackInvocationEnvelopeV1* envelope) {
+                    handler.callback(subMsgWrapper, [ctxPtr]() {}, envelope);
+                });
         }
 
         if (msg_handler_vec_.size() == 1) {
@@ -105,10 +106,11 @@ public:
             subMsgWrapper.serialization_cache.emplace(serializationType, bufferArrayViewPtr);
 
             IBMW_COMM_TRACE_CALLBACK_REGISTRATION_SCOPE(msgHandlerPtr->callback_registration_id);
-            callbackInvoker(*msgHandlerPtr,
-                            [&](const auto& handler, const internal::CallbackInvocationEnvelopeV1* envelope) {
-                                handler.callback(subMsgWrapper, [ctxPtr]() {}, envelope);
-                            });
+            callbackInvoker(
+                *msgHandlerPtr,
+                [&subMsgWrapper, &ctxPtr](const auto& handler, const internal::CallbackInvocationEnvelopeV1* envelope) {
+                    handler.callback(subMsgWrapper, [ctxPtr]() {}, envelope);
+                });
         }
     }
 

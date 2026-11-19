@@ -115,12 +115,13 @@ TEST(ExecutorTimer, ResetOnOldChainsTickRunsTaskOnce)
     QueueExecutor exe;
     int calls = 0;
     std::function<void()> runOther; // the other dispatch, run while a task is in progress
-    auto timer = CreateTimer(ExecutorHandle(&exe.base), std::chrono::milliseconds(1), std::function<void()>([&] {
-                                 ++calls;
-                                 if (runOther) {
-                                     std::exchange(runOther, nullptr)();
-                                 }
-                             }));
+    auto timer =
+        CreateTimer(ExecutorHandle(&exe.base), std::chrono::milliseconds(1), std::function<void()>([&calls, &runOther] {
+                        ++calls;
+                        if (runOther) {
+                            std::exchange(runOther, nullptr)();
+                        }
+                    }));
     exe.RunQueued();
     ASSERT_EQ(calls, 1);
     timer->Reset(); // the clock has not moved: same planned time as the old chain
@@ -149,7 +150,7 @@ TEST(ExecutorTryDispatch, FailedDispatchRestoresLatchCount)
     ExecutorHandle nullExe;
     EXPECT_ANY_THROW(nullExe.TryDispatch(latch, Task([] {})));
     std::atomic_bool done{false};
-    std::thread waiter([&] {
+    std::thread waiter([&latch, &done] {
         latch.CloseAndWait();
         done = true;
     });

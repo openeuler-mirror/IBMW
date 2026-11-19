@@ -293,7 +293,7 @@ void MqttExtension::OnShutdown()
     discOpts.context = wait.get();
     if (MQTTAsync_disconnect(client_, &discOpts) == MQTTASYNC_SUCCESS) {
         std::unique_lock<std::mutex> lock(wait->mutex);
-        if (!wait->cv.wait_for(lock, std::chrono::milliseconds(2000), [&] { return wait->done; })) {
+        if (!wait->cv.wait_for(lock, std::chrono::milliseconds(2000), [&wait] { return wait->done; })) {
             MW_WARN("Mqtt disconnect did not complete in time.");
         }
     }

@@ -167,7 +167,7 @@ private:
 
 void UseExecutor(MsgHandleCatalog& catalog, SerialExecutor& executor)
 {
-    catalog.RegisterGetExecutorFunc([&](std::string_view) { return executor.Handle(); });
+    catalog.RegisterGetExecutorFunc([&executor](std::string_view) { return executor.Handle(); });
     catalog.InitExecutor("serial");
 }
 
@@ -175,7 +175,7 @@ TEST(MqttMsgHandleCatalog, UnknownTopicIsIgnored)
 {
     MsgHandleCatalog catalog;
     int calls = 0;
-    catalog.RegisterMsgHandle("known", [&](MQTTAsync_message*) { ++calls; });
+    catalog.RegisterMsgHandle("known", [&calls](MQTTAsync_message*) { ++calls; });
     Deliver(catalog, "unknown");
     Deliver(catalog, "known");
     EXPECT_EQ(calls, 1);
@@ -197,16 +197,16 @@ TEST(MqttMsgHandleCatalog, ShutdownWaitsForRunningHandler)
     std::promise<void> release;
     auto releaseFuture = release.get_future().share();
     std::atomic<bool> finished{false};
-    catalog.RegisterMsgHandle("t", [&](MQTTAsync_message*) {
+    catalog.RegisterMsgHandle("t", [&entered, &releaseFuture, &finished](MQTTAsync_message*) {
         entered.set_value();
         releaseFuture.wait();
         finished = true;
     });
 
-    std::thread paho([&] { Deliver(catalog, "t"); });
+    std::thread paho([&catalog] { Deliver(catalog, "t"); });
     entered.get_future().wait();
 
-    auto shutdown = std::async(std::launch::async, [&] { catalog.Shutdown(); });
+    auto shutdown = std::async(std::launch::async, [&catalog] { catalog.Shutdown(); });
     EXPECT_EQ(shutdown.wait_for(200ms), std::future_status::timeout);
     release.set_value();
     EXPECT_EQ(shutdown.wait_for(5s), std::future_status::ready);
@@ -217,8 +217,8 @@ TEST(MqttMsgHandleCatalog, ShutdownWaitsForRunningHandler)
 TEST(MqttMsgHandleCatalog, ShutdownFromInsideHandlerDoesNotDeadlock)
 {
     MsgHandleCatalog catalog;
-    catalog.RegisterMsgHandle("t", [&](MQTTAsync_message*) { catalog.Shutdown(); });
-    auto done = std::async(std::launch::async, [&] { Deliver(catalog, "t"); });
+    catalog.RegisterMsgHandle("t", [&catalog](MQTTAsync_message*) { catalog.Shutdown(); });
+    auto done = std::async(std::launch::async, [&catalog] { Deliver(catalog, "t"); });
     EXPECT_EQ(done.wait_for(5s), std::future_status::ready);
 }
 
@@ -226,14 +226,15 @@ TEST(MqttMsgHandleCatalog, ShutdownFromInsideInlineExecutorHandlerDoesNotDeadloc
 {
     InlineExecutor inlineExecutor;
     MsgHandleCatalog catalog;
-    catalog.RegisterGetExecutorFunc([&](std::string_view) { return executor::ExecutorHandle(&inlineExecutor.base); });
+    catalog.RegisterGetExecutorFunc(
+        [&inlineExecutor](std::string_view) { return executor::ExecutorHandle(&inlineExecutor.base); });
     catalog.InitExecutor("inline");
     int calls = 0;
-    catalog.RegisterMsgHandle("t", [&](MQTTAsync_message*) {
+    catalog.RegisterMsgHandle("t", [&calls, &catalog](MQTTAsync_message*) {
         ++calls;
         catalog.Shutdown();
     });
-    auto done = std::async(std::launch::async, [&] { Deliver(catalog, "t"); });
+    auto done = std::async(std::launch::async, [&catalog] { Deliver(catalog, "t"); });
     ASSERT_EQ(done.wait_for(5s), std::future_status::ready);
     EXPECT_EQ(calls, 1);
 }
@@ -248,7 +249,7 @@ TEST(MqttMsgHandleCatalog, ShutdownFromSerialExecutorWithQueuedMessageDoesNotDea
     UseExecutor(catalog, executor);
     std::atomic<int> calls{0};
     std::promise<void> shutdownReturned;
-    catalog.RegisterMsgHandle("t", [&](MQTTAsync_message*) {
+    catalog.RegisterMsgHandle("t", [&calls, &catalog, &shutdownReturned](MQTTAsync_message*) {
         if (++calls == 1) {
             catalog.Shutdown();
             shutdownReturned.set_value();
@@ -274,10 +275,10 @@ TEST(MqttMsgHandleCatalog, ShutdownDrainsQueuedMessagesWithoutRunningHandlers)
     MsgHandleCatalog catalog;
     UseExecutor(catalog, executor);
     std::atomic<int> calls{0};
-    catalog.RegisterMsgHandle("t", [&](MQTTAsync_message*) { ++calls; });
+    catalog.RegisterMsgHandle("t", [&calls](MQTTAsync_message*) { ++calls; });
     executor.Pause();
     Deliver(catalog, "t");
-    auto shutdown = std::async(std::launch::async, [&] { catalog.Shutdown(); });
+    auto shutdown = std::async(std::launch::async, [&catalog] { catalog.Shutdown(); });
     EXPECT_EQ(shutdown.wait_for(100ms), std::future_status::timeout);
     executor.Run();
     EXPECT_EQ(shutdown.wait_for(5s), std::future_status::ready);
@@ -294,7 +295,7 @@ TEST(MqttMsgHandleCatalog, QueuedMessageAfterCatalogDestroyedIsSafe)
     {
         MsgHandleCatalog catalog;
         UseExecutor(catalog, executor);
-        catalog.RegisterMsgHandle("t", [&](MQTTAsync_message*) { ++calls; });
+        catalog.RegisterMsgHandle("t", [&calls](MQTTAsync_message*) { ++calls; });
         Deliver(catalog, "t");
         executor.PretendCurrent();
         catalog.Shutdown(); // drain skipped
@@ -321,7 +322,7 @@ TEST(MqttMsgHandleCatalog, MessagesAfterShutdownAreDropped)
 {
     MsgHandleCatalog catalog;
     int calls = 0;
-    catalog.RegisterMsgHandle("t", [&](MQTTAsync_message*) { ++calls; });
+    catalog.RegisterMsgHandle("t", [&calls](MQTTAsync_message*) { ++calls; });
     catalog.Shutdown();
     Deliver(catalog, "t");
     EXPECT_EQ(calls, 0);

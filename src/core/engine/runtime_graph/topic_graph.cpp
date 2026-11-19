@@ -46,7 +46,7 @@ void TopicGraph::MergeRuntime(const RuntimeRegistration& runtime)
             }
         }
 
-        const auto duplicate = std::find_if(entries.begin(), entries.end(), [&](const auto& existing) {
+        const auto duplicate = std::find_if(entries.begin(), entries.end(), [&advertisement](const auto& existing) {
             return existing.runtime_id == advertisement.runtime_id &&
                    existing.publisher_id == advertisement.publisher_id;
         });

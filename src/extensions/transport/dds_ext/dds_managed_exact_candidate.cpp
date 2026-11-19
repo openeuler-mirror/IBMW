@@ -471,7 +471,8 @@ int main(int argc, char** argv)
         std::replace(encodedType.begin(), encodedType.end(), '.', '_');
         const std::string ddsTopic = topic + "_native_" + encodedType;
 
-        callback.emplace([&](const ibmw_transport_context_base_t*, const void* message, ibmw_function_base_t* release) {
+        callback.emplace([&callbackMutex, &callbackCount, &token, &callbacksValid, &callbackCv](
+                             const ibmw_transport_context_base_t*, const void* message, ibmw_function_base_t* release) {
             const auto* received = static_cast<const ibmw::dds::GenericMsg*>(message);
             {
                 std::lock_guard<std::mutex> lock(callbackMutex);
@@ -516,7 +517,7 @@ int main(int argc, char** argv)
         if (driver.GetDataWriter(ddsTopic) == nullptr) {
             throw std::runtime_error("DDS writer unavailable");
         }
-        if (!WaitUntil([&] { return driver.GetPublicationMatchedCount(ddsTopic) == 1; }, 5s)) {
+        if (!WaitUntil([&driver, &ddsTopic] { return driver.GetPublicationMatchedCount(ddsTopic) == 1; }, 5s)) {
             throw std::runtime_error("DDS writer-reader match timed out");
         }
         if (driver.GetPublicationMatchedCount(ddsTopic) != 1) {
@@ -550,8 +551,9 @@ int main(int argc, char** argv)
 
         {
             std::unique_lock<std::mutex> lock(callbackMutex);
-            if (!callbackCv.wait_for(lock, 15s,
-                                     [&] { return callbackCount.load(std::memory_order_relaxed) >= kSampleCount; }) ||
+            if (!callbackCv.wait_for(
+                    lock, 15s,
+                    [&callbackCount] { return callbackCount.load(std::memory_order_relaxed) >= kSampleCount; }) ||
                 callbackCount.load(std::memory_order_relaxed) != kSampleCount || !callbacksValid) {
                 throw std::runtime_error("DDS callback failed");
             }

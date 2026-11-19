@@ -93,7 +93,7 @@ TEST(DdsTopicSubscription, ReplacesReaderForOwnershipAndPreservesSameQosReconnec
         {.source = {.backend = DiscoveryBackend::kDds, .domain_id = domain},
          .topic = topicName,
          .qos = {.policies = {{"reliability", "reliable"}}}});
-    subscription.Start([&](auto&&) { ++received; });
+    subscription.Start([&received](auto&&) { ++received; });
     // Both directions, plus a same-QoS reconnect, in one persistent observer.
     for (auto ownership : {dds::EXCLUSIVE_OWNERSHIP_QOS, dds::SHARED_OWNERSHIP_QOS, dds::SHARED_OWNERSHIP_QOS,
                            dds::EXCLUSIVE_OWNERSHIP_QOS}) {
@@ -102,7 +102,7 @@ TEST(DdsTopicSubscription, ReplacesReaderForOwnershipAndPreservesSameQosReconnec
         qos.ownership().kind = ownership;
         auto* writer = publisher->create_datawriter(topic, qos);
         ASSERT_NE(writer, nullptr);
-        ASSERT_TRUE(wait([&] {
+        ASSERT_TRUE(wait([&subscription, &writer] {
             subscription.Refresh();
             dds::PublicationMatchedStatus status;
             writer->get_publication_matched_status(status);
@@ -110,7 +110,7 @@ TEST(DdsTopicSubscription, ReplacesReaderForOwnershipAndPreservesSameQosReconnec
         }));
         const auto before = received.load();
         ibmw::dds::GenericMsg message;
-        ASSERT_TRUE(wait([&] {
+        ASSERT_TRUE(wait([&writer, &message, &received, &before] {
             writer->write(&message);
             return received.load() > before;
         }));
@@ -122,11 +122,12 @@ TEST(DdsTopicSubscription, ReplacesReaderForOwnershipAndPreservesSameQosReconnec
         writer->get_publication_matched_status(status);
         EXPECT_EQ(status.current_count, 1);
         ASSERT_EQ(publisher->delete_datawriter(writer), compat::kReturnCodeOk);
-        ASSERT_TRUE(wait([&] {
+        ASSERT_TRUE(wait([&discovery, &topicName] {
             const auto snapshot = discovery->Query(Clock::now());
-            return std::none_of(snapshot.endpoints.begin(), snapshot.endpoints.end(), [&](const auto& endpoint) {
-                return endpoint.wire_topic_name == topicName && endpoint.role == EndpointRole::kPublisher;
-            });
+            return std::none_of(
+                snapshot.endpoints.begin(), snapshot.endpoints.end(), [&topicName](const auto& endpoint) {
+                    return endpoint.wire_topic_name == topicName && endpoint.role == EndpointRole::kPublisher;
+                });
         }));
         // Let the subscription's independent discovery cache observe the removal.
         const auto deadline = Clock::now() + 200ms;

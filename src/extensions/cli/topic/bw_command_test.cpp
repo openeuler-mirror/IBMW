@@ -135,7 +135,7 @@ TEST(BwCommandTest, ExposesHelpAndRejectsInvalidOptionsBeforeStarting)
 TEST_F(RegistryBwTest, MeasuresRealPayloadBytesAndReleasesSubscription)
 {
     const std::string payload(1000, '\0');
-    std::jthread publisher([&](std::stop_token stop) {
+    std::jthread publisher([this, &payload](std::stop_token stop) {
         while (!stop.stop_requested()) {
             tap.Emit(payload);
             std::this_thread::sleep_for(20ms);
@@ -156,7 +156,7 @@ TEST_F(RegistryBwTest, MeasuresRealPayloadBytesAndReleasesSubscription)
 
 TEST_F(RegistryBwTest, KeepsUpdatingBandwidthDuringSilence)
 {
-    std::jthread publisher([&](std::stop_token stop) {
+    std::jthread publisher([this](std::stop_token stop) {
         unsigned sent = 0;
         while (!stop.stop_requested() && sent < SILENCE_TEST_MESSAGES) {
             if (tap.Emit(std::string(SILENCE_TEST_PAYLOAD_BYTES, 'x'))) {

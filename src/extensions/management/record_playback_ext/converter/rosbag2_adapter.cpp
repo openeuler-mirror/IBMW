@@ -542,7 +542,7 @@ BagConvertResult ConvertBagToRosbag2(const BagReader& reader, const StorageOptio
         writer.create_topic(metadata);
     }
     uint64_t count = 0;
-    reader.ReadMessages({}, [&](BagMessage&& message) {
+    reader.ReadMessages({}, [&writer, &count](BagMessage&& message) {
         const auto payload = message.payload->JoinToString();
         auto output = std::make_shared<rosbag2_storage::SerializedBagMessage>();
         output->topic_name = message.channel.topic.topic;

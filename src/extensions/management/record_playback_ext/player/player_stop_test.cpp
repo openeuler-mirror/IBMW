@@ -131,7 +131,7 @@ TEST(BagPlayerStopTest, StopCompletesWhileReadAheadQueueIsEmpty)
     PlayerControl control(false);
     ControlledBagReader reader(ControlledBagReader::Mode::kEmptyUntilStopped, control);
     auto player = MakePlayer(reader, control, PlayerOptions{});
-    auto play = std::async(std::launch::async, [&] { return player.Play(); });
+    auto play = std::async(std::launch::async, [&player] { return player.Play(); });
     ASSERT_TRUE(reader.WaitUntilEntered(std::chrono::seconds(1)));
 
     control.Stop();
@@ -145,7 +145,7 @@ TEST(BagPlayerStopTest, StopCompletesWhileReadAheadQueueIsFull)
     PlayerControl control(true);
     ControlledBagReader reader(ControlledBagReader::Mode::kProduceMessages, control);
     auto player = MakePlayer(reader, control, PlayerOptions{.read_ahead_queue_size = 1, .start_paused = true});
-    auto play = std::async(std::launch::async, [&] { return player.Play(); });
+    auto play = std::async(std::launch::async, [&player] { return player.Play(); });
     ASSERT_TRUE(reader.WaitForCallbackAttempts(3, std::chrono::seconds(1)));
 
     control.Stop();

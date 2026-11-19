@@ -392,7 +392,7 @@ void McapBagReader::ReadMessages(const BagReadOptions& options, const MessageCal
     std::vector<std::unique_ptr<FileCursor>> cursors;
     cursors.reserve(info_.files.size());
 
-    const auto loadCurrent = [&](FileCursor& cursor) {
+    const auto loadCurrent = [this](FileCursor& cursor) {
         MW_ASSERT(cursor.messages && cursor.iterator, "MCAP file cursor is not initialized.");
         if (*cursor.iterator == cursor.messages->end()) {
             MW_ASSERT(!cursor.read_error, "Cannot read MCAP messages from '{}': {}.",

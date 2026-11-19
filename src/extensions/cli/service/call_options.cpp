@@ -110,7 +110,7 @@ CallOptions ParseCallOptions(const Invocation& in)
             "cannot call another process.");
     }
     const auto& b = out.backend;
-    const auto require = [&](const char* option, bool valid) {
+    const auto require = [&in, &b](const char* option, bool valid) {
         if (in.HasOption(option) && !valid) {
             throw std::invalid_argument(std::string(option) + " does not apply to --" + b + ".");
         }

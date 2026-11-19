@@ -116,7 +116,7 @@ TEST(HzCommandTest, ExposesHelpAndRejectsInvalidOptionsBeforeStarting)
 
 TEST_F(LocalHzTest, MeasuresRealTapStreamAndDetachesOnDuration)
 {
-    std::jthread publisher([&](std::stop_token stop) {
+    std::jthread publisher([this](std::stop_token stop) {
         while (!stop.stop_requested()) {
             tap.Emit();
             std::this_thread::sleep_for(20ms);
@@ -171,10 +171,10 @@ TEST_F(LocalHzTest, FollowsPublisherRemovalAndReappearanceWithoutDuplicateTaps)
 {
     io::TopicSubscription subscription({.source = {.registry_path = directory}, .topic = "/rate"});
     std::atomic<unsigned> received{0};
-    subscription.Start([&](auto&&) { ++received; });
+    subscription.Start([&received](auto&&) { ++received; });
     ASSERT_TRUE(subscription.Refresh());
     ASSERT_TRUE(subscription.Refresh());
-    const auto awaitCount = [&](unsigned count) {
+    const auto awaitCount = [&received](unsigned count) {
         const auto deadline = std::chrono::steady_clock::now() + 1s;
         while (received.load() < count && std::chrono::steady_clock::now() < deadline) {
             std::this_thread::sleep_for(5ms);
@@ -244,7 +244,7 @@ TEST_F(LocalHzTest, ConnectionConfigLoadsOnlySelectedTransportAndResolvesPaths)
 TEST_F(LocalHzTest, ConnectionConfigToleratesIncompleteUnrelatedItems)
 {
     const auto path = directory / "partial.yaml";
-    const auto write = [&](const std::string& extensionPath) {
+    const auto write = [&path](const std::string& extensionPath) {
         std::ofstream file(path);
         file << "ibmw:\n  extensions:\n    items:\n"
                 "      - path: anonymous.so\n"

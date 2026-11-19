@@ -182,7 +182,9 @@ int Run(const Options& o, int argc, char** argv)
 
     if (o.role == "sub") {
         auto sub = node->create_subscription<std_msgs::msg::UInt8MultiArray>(
-            o.topic, qos, [&](std_msgs::msg::UInt8MultiArray::ConstSharedPtr msg) {
+            o.topic, qos,
+            [&invalidPayload, &o, &received, &invalidTimestamp, &haveLast, &lastSeq, &outOfOrder, &seen, &duplicate,
+             &stats, &latencyRecords, &unique](std_msgs::msg::UInt8MultiArray::ConstSharedPtr msg) {
                 if (msg->data.size() != kPayloadBytes) {
                     ++invalidPayload;
                     return;

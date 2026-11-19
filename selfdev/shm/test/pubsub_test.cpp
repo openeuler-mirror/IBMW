@@ -43,7 +43,7 @@ using test::WaitFor;
 
 bool Connected(const Publisher& p, const Subscriber& s, uint32_t n = 1)
 {
-    return WaitFor([&] { return p.Stats().connections >= n && s.Stats().connections >= 1; });
+    return WaitFor([&p, &n, &s] { return p.Stats().connections >= n && s.Stats().connections >= 1; });
 }
 
 std::vector<std::string> SocketFiles()
@@ -116,7 +116,7 @@ TEST(ShmPubSubTest, SingleMessage)
     FillPattern(*loan, 1000, 42);
     pub.Publish(*loan);
 
-    ASSERT_TRUE(WaitFor([&] { return sub.HasData(); }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.HasData(); }));
     auto t = sub.Take();
     ASSERT_TRUE(t.ok());
     EXPECT_NE(*t, *loan); // different mapping of the same memfd
@@ -181,7 +181,7 @@ TEST(ShmPubSubTest, Alignment)
         EXPECT_EQ(v.PayloadAlignment(), align);
         FillPattern(*l, 100, align);
         pub.Publish(*l);
-        ASSERT_TRUE(WaitFor([&] { return sub.HasData(); }));
+        ASSERT_TRUE(WaitFor([&sub] { return sub.HasData(); }));
         auto t = sub.Take();
         ASSERT_TRUE(t.ok());
         EXPECT_EQ(reinterpret_cast<uintptr_t>(*t) % align, 0u) << align;
@@ -245,7 +245,7 @@ TEST(ShmPubSubTest, FanOut)
     for (int i = 0; i < 4; ++i) {
         subs.push_back(std::make_unique<Subscriber>(url, so));
     }
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().connections == 4; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().connections == 4; }));
     for (uint64_t seq = 1; seq <= 32; ++seq) {
         auto l = pub.Loan(256);
         ASSERT_TRUE(l.ok());
@@ -254,7 +254,7 @@ TEST(ShmPubSubTest, FanOut)
     }
     for (auto& s : subs) {
         uint64_t expect = 1;
-        ASSERT_TRUE(WaitFor([&] {
+        ASSERT_TRUE(WaitFor([&s, &expect] {
             while (auto t = s->Take()) {
                 EXPECT_EQ(CheckPattern(*t, 256), expect);
                 ++expect;
@@ -275,7 +275,7 @@ TEST(ShmPubSubTest, ManyToMany)
     Publisher p1(url);
     Publisher p2(url);
     Subscriber s2(url, so);
-    ASSERT_TRUE(WaitFor([&] {
+    ASSERT_TRUE(WaitFor([&p1, &p2, &s1, &s2] {
         return p1.Stats().connections == 2 && p2.Stats().connections == 2 && s1.Stats().connections == 2 &&
                s2.Stats().connections == 2;
     }));
@@ -289,7 +289,7 @@ TEST(ShmPubSubTest, ManyToMany)
     }
     for (auto* s : {&s1, &s2}) {
         std::set<uint64_t> got;
-        ASSERT_TRUE(WaitFor([&] {
+        ASSERT_TRUE(WaitFor([&s, &got] {
             while (auto t = s->Take()) {
                 got.insert(CheckPattern(*t, 64));
                 s->Release(*t);
@@ -310,7 +310,7 @@ TEST(ShmPubSubTest, DiscoveryOrderAndIsolation)
     Subscriber unrelated(other);
     Publisher pub(url);
     Subscriber late(url);
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().connections == 2; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().connections == 2; }));
     EXPECT_EQ(early.Stats().connections, 1u);
     EXPECT_EQ(late.Stats().connections, 1u);
     EXPECT_EQ(unrelated.Stats().connections, 0u);
@@ -333,7 +333,7 @@ TEST(ShmPubSubTest, ChunkRecycling)
         FillPattern(*l, 512, i);
         pub.Publish(*l);
         bool got = false;
-        ASSERT_TRUE(WaitFor([&] {
+        ASSERT_TRUE(WaitFor([&sub, &i, &received, &got] {
             while (auto t = sub.Take()) {
                 EXPECT_EQ(CheckPattern(*t, 512), static_cast<uint64_t>(i));
                 sub.Release(*t);
@@ -366,9 +366,9 @@ TEST(ShmPubSubTest, HeldLimit)
         ASSERT_TRUE(l.ok());
         pub.Publish(*l);
     }
-    ASSERT_TRUE(WaitFor([&] { return sub.HasData(); }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.HasData(); }));
     std::vector<const void*> held;
-    ASSERT_TRUE(WaitFor([&] {
+    ASSERT_TRUE(WaitFor([&held, &sub] {
         while (held.size() < 3) {
             auto t = sub.Take();
             if (!t) {
@@ -402,12 +402,12 @@ TEST(ShmPubSubTest, HeldChunkOutlivesPublisher)
         ASSERT_TRUE(l.ok());
         FillPattern(*l, 128, 9);
         pub.Publish(*l);
-        ASSERT_TRUE(WaitFor([&] { return sub.HasData(); }));
+        ASSERT_TRUE(WaitFor([&sub] { return sub.HasData(); }));
         auto t = sub.Take();
         ASSERT_TRUE(t.ok());
         held = *t;
     }
-    ASSERT_TRUE(WaitFor([&] { return sub.Stats().connections == 0; }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.Stats().connections == 0; }));
     EXPECT_EQ(CheckPattern(held, 128), 9u);
     sub.Release(held);
     EXPECT_EQ(sub.Stats().held, 0u);
@@ -430,7 +430,7 @@ TEST(ShmPubSubTest, LateSegmentsAreAnnounced)
         pub.Publish(*l);
     }
     size_t got = 0;
-    ASSERT_TRUE(WaitFor([&] {
+    ASSERT_TRUE(WaitFor([&sub, &sizes, &got] {
         while (auto t = sub.Take()) {
             uint32_t size = ChunkView::FromUserPayload(*t).PayloadSize();
             EXPECT_EQ(size, sizes[got]);
@@ -451,13 +451,13 @@ TEST(ShmPubSubTest, ConcurrentThreads)
     SubscriberOptions so{64, QueueFullPolicy::kDiscardOldest, 16};
     Subscriber s1(url, so);
     Subscriber s2(url, so);
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().connections == 2; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().connections == 2; }));
     constexpr int kThreads = 4;
     constexpr int kPerThread = 25000;
     std::atomic<bool> done{false};
     std::atomic<uint64_t> taken{0};
     std::atomic<uint64_t> corrupt{0};
-    auto consume = [&](Subscriber& s) {
+    auto consume = [&done, &corrupt, &taken](Subscriber& s) {
         // Samples may still sit in the publisher's pending list (segment not yet
         // acked) after the producers finish, so run until the main thread has
         // seen the accounting settle instead of stopping on !HasData().
@@ -479,7 +479,7 @@ TEST(ShmPubSubTest, ConcurrentThreads)
     std::vector<std::thread> producers;
     std::atomic<uint64_t> published{0};
     for (int t = 0; t < kThreads; ++t) {
-        producers.emplace_back([&, t] {
+        producers.emplace_back([&pub, &published, t] {
             for (int i = 0; i < kPerThread; ++i) {
                 auto l = pub.Loan(96);
                 if (!l) {
@@ -496,7 +496,7 @@ TEST(ShmPubSubTest, ConcurrentThreads)
     for (auto& p : producers) {
         p.join();
     }
-    EXPECT_TRUE(WaitFor([&] {
+    EXPECT_TRUE(WaitFor([&pub, &taken] {
         auto st = pub.Stats();
         return taken.load() + st.evictions == st.deliveries;
     }));
@@ -535,7 +535,7 @@ TEST(ShmPubSubTest, ReleasedChunkIsReusedFirst)
         FillPattern(*l, 64 * 1024, i);
         pub.Publish(*l);
         const void* taken = nullptr;
-        ASSERT_TRUE(WaitFor([&] {
+        ASSERT_TRUE(WaitFor([&sub, &taken] {
             auto t = sub.Take();
             if (t) {
                 taken = *t;
@@ -550,7 +550,7 @@ TEST(ShmPubSubTest, ReleasedChunkIsReusedFirst)
     ASSERT_TRUE(l.ok());
     pub.Publish(*l);
     const void* held = nullptr;
-    ASSERT_TRUE(WaitFor([&] {
+    ASSERT_TRUE(WaitFor([&sub, &held] {
         auto t = sub.Take();
         if (t) {
             held = *t;

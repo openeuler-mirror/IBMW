@@ -145,11 +145,11 @@ public:
     }
     void Start(const DiscoveryOptions& options) override
     {
-        CallPlugin([&] { provider_->Start(options); });
+        CallPlugin([this, &options] { provider_->Start(options); });
     }
     DiscoverySnapshot Query(std::chrono::steady_clock::time_point deadline) override
     {
-        return CallPlugin([&] { return provider_->Query(deadline); });
+        return CallPlugin([this, &deadline] { return provider_->Query(deadline); });
     }
     void Stop() noexcept override
     {

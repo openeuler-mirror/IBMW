@@ -114,7 +114,7 @@ const ibmw_schema_support_base_t* GetDdsMessageSchemaSupport(std::string_view sc
 template <typename DdsType>
 const ibmw_type_support_base_t* GetDdsMessageTypeSupport(const std::string& typeName = "")
 {
-    static const std::string kMsgTypeName = [&]() {
+    static const std::string kMsgTypeName = [&typeName]() {
         std::string name = typeName.empty() ? DdsTypeName<DdsType>::get() : typeName;
         return "dds:" + name;
     }();
@@ -280,7 +280,7 @@ const ibmw_type_support_base_t* GetDdsMessageTypeSupport(const std::string& type
             // All other types stay on GenericDdsPubSubType<T> (FastCDR-based,
             // wire-compatible with every existing IBMW_DDS_REGISTER_CONTEXT_TYPE
             // consumer).
-            static const std::string kBareTypeName = [&]() {
+            static const std::string kBareTypeName = []() {
                 if (kMsgTypeName.size() > 4 && kMsgTypeName.substr(0, 4) == "dds:") {
                     return kMsgTypeName.substr(4);
                 }

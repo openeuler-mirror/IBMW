@@ -149,7 +149,7 @@ void InProcessServiceDriver::Call(const std::shared_ptr<ServiceMessageFrame>& cl
     std::optional<uint32_t> recordedReqId;
     // Also used from the catch blocks of this noexcept function: a throwing
     // client callback must not terminate the process.
-    auto fail = [&](uint32_t code) noexcept {
+    auto fail = [this, &recordedReqId, &clientCallWrapperPtr, &cbCtx](uint32_t code) noexcept {
         try {
             if (!recordedReqId) {
                 CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(code));

@@ -95,7 +95,7 @@ int main(int argc, char** argv)
         const uint64_t n = r.N(200'000);
         r.Compare(
             "stack/capture depth " + std::to_string(d),
-            [&] {
+            [&d, &n] {
                 CaptureCtx c{d, {}, nullptr};
                 size_t got = 0;
                 for (uint64_t i = 0; i < n; ++i) {
@@ -104,7 +104,7 @@ int main(int argc, char** argv)
                 bench::DoNotOptimize(got);
                 return n;
             },
-            [&] {
+            [&d, &n] {
                 backward::StackTrace st;
                 CaptureCtx c{d, {}, &st};
                 size_t got = 0;
@@ -143,7 +143,7 @@ int main(int argc, char** argv)
     const uint64_t nf = r.N(2'000);
     r.Compare(
         "stack/symbolize 32 frames (resolver reused)",
-        [&] {
+        [&nf, &buf, &sc, &nframes] {
             size_t total = 0;
             for (uint64_t i = 0; i < nf; ++i) {
                 total += crash::FormatStack(buf.data(), buf.size(), sc.buf, nframes, true, true);
@@ -151,7 +151,7 @@ int main(int argc, char** argv)
             bench::DoNotOptimize(total);
             return nf;
         },
-        [&] {
+        [&nf, &bst] {
             backward::TraceResolver tr;
             size_t total = 0;
             for (uint64_t i = 0; i < nf; ++i) {
@@ -168,7 +168,7 @@ int main(int argc, char** argv)
     // SignalHandling does on every signal; output to a string stream.
     r.Compare(
         "stack/crash report 32 frames (fresh printer)",
-        [&] {
+        [&nf, &buf, &sc, &nframes] {
             size_t total = 0;
             for (uint64_t i = 0; i < nf; ++i) {
                 total += crash::FormatStack(buf.data(), buf.size(), sc.buf, nframes, true, true);
@@ -176,7 +176,7 @@ int main(int argc, char** argv)
             bench::DoNotOptimize(total);
             return nf;
         },
-        [&] {
+        [&nf, &bst] {
             size_t total = 0;
             for (uint64_t i = 0; i < nf; ++i) {
                 std::ostringstream os;

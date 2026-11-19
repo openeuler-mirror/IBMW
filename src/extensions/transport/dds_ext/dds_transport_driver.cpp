@@ -1209,7 +1209,7 @@ bool DdsTransportDriver::RegisterSendType(const runtime::core::transport::SendTy
         }
 
 #ifdef IBMW_TF_RECEIPT_HEADER
-        auto retireUnregistered = [&](eprosima::fastdds::dds::DataWriter* pending) {
+        auto retireUnregistered = [this, &info, &ddsTopicName, &type](eprosima::fastdds::dds::DataWriter* pending) {
             TfWriterReceipt(2, pending, dds_bus_.GetParticipant(), info.topic_name, ddsTopicName, type.get_type_name());
             publisher_->delete_datawriter(pending);
         };
@@ -1727,7 +1727,7 @@ void DdsTransportDriver::SendNonPlainType(runtime::core::transport::MessageFrame
     // deserialize into it: heap-owning fields would be unconstructed/invalid.
     const auto& profileStats = pubInfo.publish_profile_stats;
     const uint64_t writeStartNs = profileStats ? DdsLoanedAsyncProfileStats::NowNs() : 0;
-    const auto completeWrite = [&](const auto& writeRet) {
+    const auto completeWrite = [&profileStats, &writeStartNs, &pubInfo, &ddsTopicName](const auto& writeRet) {
         if (profileStats) {
             const uint64_t writeNs = DdsLoanedAsyncProfileStats::NowNs() - writeStartNs;
             profileStats->nonplain_write_count.fetch_add(1, std::memory_order_relaxed);

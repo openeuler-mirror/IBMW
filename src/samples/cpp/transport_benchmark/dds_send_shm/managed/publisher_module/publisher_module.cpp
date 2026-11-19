@@ -187,7 +187,7 @@ void PublisherModule::PublishLoop()
     }
     auto nextTick = clock::now();
 
-    auto shouldContinue = [&]() {
+    auto shouldContinue = [this, &seq, &deadline]() {
         if (!running_) {
             return false;
         }

@@ -412,32 +412,32 @@ int main(int argc, char** argv)
         ReportAllocs("SyncWait(trivial) [unifex]", 10000, UxSyncWaitRun);
         ReportAllocs("spawn+cleanup [selfdev]", 10000, SdSpawnRun);
         ReportAllocs("spawn+cleanup [unifex]", 10000, UxSpawnRun);
-        ReportAllocs("On|Then SyncWait [selfdev]", 10000, [&](uint64_t n) { return SdOnThenSyncRun(p1, n); });
-        ReportAllocs("On|Then SyncWait [unifex]", 10000, [&](uint64_t n) { return UxOnThenSyncRun(p1, n); });
-        ReportAllocs("On|Then spawn [selfdev]", 10000, [&](uint64_t n) { return SdOnThenSpawnRun(p1, n); });
-        ReportAllocs("On|Then spawn [unifex]", 10000, [&](uint64_t n) { return UxOnThenSpawnRun(p1, n); });
+        ReportAllocs("On|Then SyncWait [selfdev]", 10000, [&p1](uint64_t n) { return SdOnThenSyncRun(p1, n); });
+        ReportAllocs("On|Then SyncWait [unifex]", 10000, [&p1](uint64_t n) { return UxOnThenSyncRun(p1, n); });
+        ReportAllocs("On|Then spawn [selfdev]", 10000, [&p1](uint64_t n) { return SdOnThenSpawnRun(p1, n); });
+        ReportAllocs("On|Then spawn [unifex]", 10000, [&p1](uint64_t n) { return UxOnThenSpawnRun(p1, n); });
     }
 
     r.Compare(
-        "coro/a chain co_await trivial Task x1M", [&] { return SdChainRun(r.N(1'000'000)); },
-        [&] { return UxChainRun(r.N(1'000'000)); }, "unifex");
+        "coro/a chain co_await trivial Task x1M", [&r] { return SdChainRun(r.N(1'000'000)); },
+        [&r] { return UxChainRun(r.N(1'000'000)); }, "unifex");
     r.Compare(
-        "coro/b SyncWait(trivial Task)", [&] { return SdSyncWaitRun(r.N(1'000'000)); },
-        [&] { return UxSyncWaitRun(r.N(1'000'000)); }, "unifex");
+        "coro/b SyncWait(trivial Task)", [&r] { return SdSyncWaitRun(r.N(1'000'000)); },
+        [&r] { return UxSyncWaitRun(r.N(1'000'000)); }, "unifex");
     r.Compare(
-        "coro/c AsyncScope spawn trivial x100k + cleanup", [&] { return SdSpawnRun(r.N(100'000)); },
-        [&] { return UxSpawnRun(r.N(100'000)); }, "unifex");
+        "coro/c AsyncScope spawn trivial x100k + cleanup", [&r] { return SdSpawnRun(r.N(100'000)); },
+        [&r] { return UxSpawnRun(r.N(100'000)); }, "unifex");
     for (size_t threads : {size_t{1}, size_t{4}}) {
         Pool pool(threads);
         const std::string th = std::to_string(threads) + "thr";
         r.Compare(
             "coro/d1 SyncWait(On(pool,t)|Then(f)) round trip/" + th,
-            [&] { return SdOnThenSyncRun(pool, r.N(100'000)); }, [&] { return UxOnThenSyncRun(pool, r.N(100'000)); },
-            "unifex");
+            [&pool, &r] { return SdOnThenSyncRun(pool, r.N(100'000)); },
+            [&pool, &r] { return UxOnThenSyncRun(pool, r.N(100'000)); }, "unifex");
         r.Compare(
             "coro/d2 spawn(On(pool,t)|Then(f)) x100k + cleanup/" + th,
-            [&] { return SdOnThenSpawnRun(pool, r.N(100'000)); }, [&] { return UxOnThenSpawnRun(pool, r.N(100'000)); },
-            "unifex");
+            [&pool, &r] { return SdOnThenSpawnRun(pool, r.N(100'000)); },
+            [&pool, &r] { return UxOnThenSpawnRun(pool, r.N(100'000)); }, "unifex");
     }
     return 0;
 }

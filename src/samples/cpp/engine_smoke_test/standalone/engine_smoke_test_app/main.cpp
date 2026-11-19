@@ -362,7 +362,7 @@ bool test_shutdown_reverse_order()
             std::string name;
         };
 
-        auto extractTimedEvents = [&](const std::string& action) {
+        auto extractTimedEvents = [&logs](const std::string& action) {
             std::vector<TimedEvent> events;
             // Split logs into lines and process each line.
             std::istringstream stream(logs);

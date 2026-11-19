@@ -693,12 +693,13 @@ TEST_F(TransactionalSubscription, RetainedStopReturnsWhileCallbackIsBlocked)
     int callbackCalls = 0;
     auto typeSupport = MakeTypeSupport();
     ibmw::transport::LoanedMessageCallback callback(
-        [&](const ibmw_transport_context_base_t*, const void*, size_t, ibmw_function_base_t*) {
+        [&callbackCalls, &mutex, &entered, &state, &releaseCallback](const ibmw_transport_context_base_t*, const void*,
+                                                                     size_t, ibmw_function_base_t*) {
             ++callbackCalls;
             std::unique_lock lock(mutex);
             entered = true;
             state.notify_all();
-            state.wait(lock, [&] { return releaseCallback; });
+            state.wait(lock, [&releaseCallback] { return releaseCallback; });
         });
     auto handle = dispatcher.AttachLoanedRetained(MessageHandlerAccessInfoWrapper{.pkg_path = "pkg",
                                                                                   .module_name = "module",
@@ -709,12 +710,12 @@ TEST_F(TransactionalSubscription, RetainedStopReturnsWhileCallbackIsBlocked)
     ASSERT_NE(handle, nullptr);
 
     int releases = 0;
-    std::thread invoking([&] { driver.TriggerLoaned(releases); });
+    std::thread invoking([&driver, &releases] { driver.TriggerLoaned(releases); });
     {
         std::unique_lock lock(mutex);
-        state.wait(lock, [&] { return entered; });
+        state.wait(lock, [&entered] { return entered; });
     }
-    auto stopped = std::async(std::launch::async, [&] { handle->Stop(); });
+    auto stopped = std::async(std::launch::async, [&handle] { handle->Stop(); });
     EXPECT_EQ(stopped.wait_for(200ms), std::future_status::timeout);
     {
         std::lock_guard lock(mutex);
@@ -749,11 +750,12 @@ TEST_F(TransactionalSubscription, RetainedCloseUsesInnerTimeoutBudget)
     bool releaseCallback = false;
     auto typeSupport = MakeTypeSupport();
     ibmw::transport::LoanedMessageCallback callback(
-        [&](const ibmw_transport_context_base_t*, const void*, size_t, ibmw_function_base_t*) {
+        [&mutex, &entered, &state, &releaseCallback](const ibmw_transport_context_base_t*, const void*, size_t,
+                                                     ibmw_function_base_t*) {
             std::unique_lock lock(mutex);
             entered = true;
             state.notify_all();
-            state.wait(lock, [&] { return releaseCallback; });
+            state.wait(lock, [&releaseCallback] { return releaseCallback; });
         });
     auto handle = dispatcher.AttachLoanedRetained(MessageHandlerAccessInfoWrapper{.pkg_path = "pkg",
                                                                                   .module_name = "module",
@@ -768,13 +770,13 @@ TEST_F(TransactionalSubscription, RetainedCloseUsesInnerTimeoutBudget)
     };
 
     int releases = 0;
-    std::thread invoking([&] { driver.TriggerLoaned(releases); });
+    std::thread invoking([&driver, &releases] { driver.TriggerLoaned(releases); });
     {
         std::unique_lock lock(mutex);
-        state.wait(lock, [&] { return entered; });
+        state.wait(lock, [&entered] { return entered; });
     }
     constexpr auto timeout = 40ms;
-    auto closed = std::async(std::launch::async, [&] { return handle->Close(timeout); });
+    auto closed = std::async(std::launch::async, [&handle] { return handle->Close(timeout); });
     const auto status = closed.wait_for(250ms);
     {
         std::lock_guard lock(mutex);

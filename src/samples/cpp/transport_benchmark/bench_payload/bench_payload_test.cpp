@@ -152,7 +152,7 @@ TEST(BenchPlainPayloads, DispatchByPayloadBytesHitsAllSizes)
 {
     size_t hits = 0;
     for (std::size_t n : {1024u, 16384u, 262144u, 1048576u, 4194304u}) {
-        bool ok = DispatchByPayloadBytes(n, [&](auto typeTag) {
+        bool ok = DispatchByPayloadBytes(n, [&n, &hits](auto typeTag) {
             using PlainT = typename decltype(typeTag)::type;
             EXPECT_EQ(PlainT::kPayloadBytes, n);
             EXPECT_EQ(sizeof(PlainT), n);
@@ -166,7 +166,7 @@ TEST(BenchPlainPayloads, DispatchByPayloadBytesHitsAllSizes)
 TEST(BenchPlainPayloads, DispatchByPayloadBytesRejectsUnsupported)
 {
     bool called = false;
-    bool ok = DispatchByPayloadBytes(2048, [&](auto) { called = true; });
+    bool ok = DispatchByPayloadBytes(2048, [&called](auto) { called = true; });
     EXPECT_FALSE(ok);
     EXPECT_FALSE(called);
 }

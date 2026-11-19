@@ -29,7 +29,7 @@ public:
     {
         Rsp response;
         bool completed = false;
-        ibmw::rpc::ServiceCallback callback([&](uint32_t status) {
+        ibmw::rpc::ServiceCallback callback([&completed](uint32_t status) {
             EXPECT_EQ(status, 0u);
             completed = true;
         });
@@ -155,7 +155,7 @@ TEST(ParameterProtocolTest, AllProtocolMessagesRoundTripThroughAvailableCodecs)
 TEST(ParameterProtocolTest, EmptyValueReleasesItsPublicApiHolder)
 {
     bool released = false;
-    ibmw::parameter::ParameterValReleaseCallback release([&] { released = true; });
+    ibmw::parameter::ParameterValReleaseCallback release([&released] { released = true; });
     ibmw_parameter_handle_base_t base{};
     base.ctx = &release;
     base.get_parameter = [](void* ctx, ibmw_string_view_t) {
@@ -174,7 +174,7 @@ void CheckResponseValidation(const char* payload)
     const ibmw::util::TypeSupportRef type(GetParameterTypeSupport<T>());
     const nlohmann::json valid = T{};
     const bool hasPayload = *payload != '\0';
-    auto decode = [&](const nlohmann::json& wire, bool expected) {
+    auto decode = [&type](const nlohmann::json& wire, bool expected) {
         SCOPED_TRACE(wire.dump());
         const auto encoded = wire.dump();
         const ibmw_buffer_view_t buffer{encoded.data(), encoded.size()};

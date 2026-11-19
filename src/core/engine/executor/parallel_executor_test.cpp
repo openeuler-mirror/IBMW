@@ -56,8 +56,8 @@ TEST(ParallelExecutorTest, DispatchAfterShutdownDoesNotRunTask)
     for (int ii = 0; ii < kTasks; ++ii) {
         exe.Dispatch([&executed]() { ++executed; });
     }
-    ASSERT_TRUE(WaitFor([&]() { return executed.load() == kTasks; }, 5000ms));
-    ASSERT_TRUE(WaitFor([&]() { return exe.CurrentTaskNum() == 0; }, 5000ms));
+    ASSERT_TRUE(WaitFor([&executed]() { return executed.load() == kTasks; }, 5000ms));
+    ASSERT_TRUE(WaitFor([&exe]() { return exe.CurrentTaskNum() == 0; }, 5000ms));
 
     exe.Shutdown();
     EXPECT_EQ(exe.GetState(), ParallelExecutor::State::kShutdown);
@@ -89,7 +89,7 @@ TEST(ParallelExecutorTest, DispatchRacingShutdownNeitherCrashesNorHangs)
         std::atomic_int64_t executed = 0;
         std::vector<std::thread> producers;
         for (int ii = 0; ii < kProducers; ++ii) {
-            producers.emplace_back([&]() {
+            producers.emplace_back([&exe, &attempted, &executed]() {
                 while (exe.GetState() != ParallelExecutor::State::kShutdown) {
                     ++attempted;
                     exe.Dispatch([&executed]() { ++executed; });
@@ -145,7 +145,7 @@ TEST(ParallelExecutorTest, ConcurrentDispatchCounterNeverWraps)
         std::atomic_bool producing = true;
         std::atomic_uint64_t maxSeen = 0;
 
-        std::thread sampler([&]() {
+        std::thread sampler([&producing, &exe, &maxSeen]() {
             while (producing.load()) {
                 const uint64_t cur = exe.CurrentTaskNum();
                 uint64_t prev = maxSeen.load();
@@ -156,7 +156,7 @@ TEST(ParallelExecutorTest, ConcurrentDispatchCounterNeverWraps)
 
         std::vector<std::thread> producers;
         for (int ii = 0; ii < kProducers; ++ii) {
-            producers.emplace_back([&, ii]() {
+            producers.emplace_back([&exe, &executed, ii]() {
                 for (int jj = 0; jj < kPerProducer; ++jj) {
                     exe.Dispatch([&executed]() { ++executed; });
                     if ((jj + ii) % 8 == 0) {
@@ -170,14 +170,14 @@ TEST(ParallelExecutorTest, ConcurrentDispatchCounterNeverWraps)
         }
 
         // Every task was accepted (the queue never reached the threshold) and runs.
-        EXPECT_TRUE(WaitFor([&]() { return executed.load() == kTotal; }, 20000ms))
+        EXPECT_TRUE(WaitFor([&executed]() { return executed.load() == kTotal; }, 20000ms))
             << "round " << round << ": executed " << executed.load() << " of " << kTotal;
         producing = false;
         sampler.join();
 
         EXPECT_LE(maxSeen.load(), kTotal) << "round " << round;
         EXPECT_LT(maxSeen.load(), uint64_t{1} << 31) << "round " << round;
-        EXPECT_TRUE(WaitFor([&]() { return exe.CurrentTaskNum() == 0; }, 5000ms))
+        EXPECT_TRUE(WaitFor([&exe]() { return exe.CurrentTaskNum() == 0; }, 5000ms))
             << "round " << round << ": CurrentTaskNum " << exe.CurrentTaskNum();
 
         exe.Shutdown();
@@ -197,13 +197,13 @@ TEST(ParallelExecutorTest, ThresholdRejectsOnlyAtLimit)
     // Block the only worker so queued tasks accumulate.
     std::atomic_bool release = false;
     std::atomic_bool blockerRunning = false;
-    exe.Dispatch([&]() {
+    exe.Dispatch([&blockerRunning, &release]() {
         blockerRunning = true;
         while (!release.load()) {
             std::this_thread::sleep_for(1ms);
         }
     });
-    ASSERT_TRUE(WaitFor([&]() { return blockerRunning.load(); }, 5000ms));
+    ASSERT_TRUE(WaitFor([&blockerRunning]() { return blockerRunning.load(); }, 5000ms));
 
     std::atomic_int executed = 0;
     for (int ii = 0; ii < 20; ++ii) {
@@ -213,7 +213,7 @@ TEST(ParallelExecutorTest, ThresholdRejectsOnlyAtLimit)
     EXPECT_EQ(exe.CurrentTaskNum(), 10u);
 
     release = true;
-    EXPECT_TRUE(WaitFor([&]() { return exe.CurrentTaskNum() == 0; }, 5000ms));
+    EXPECT_TRUE(WaitFor([&exe]() { return exe.CurrentTaskNum() == 0; }, 5000ms));
     EXPECT_EQ(executed.load(), 9);
 
     exe.Shutdown();

@@ -40,7 +40,7 @@ TEST(BlockQueueTest, StopDrainsQueuedItems)
 TEST(BlockQueueTest, StopWakesBlockedConsumer)
 {
     BlockQueue<int> queue;
-    std::thread consumer([&] { EXPECT_THROW(queue.Dequeue(), BlockQueueStoppedException); });
+    std::thread consumer([&queue] { EXPECT_THROW(queue.Dequeue(), BlockQueueStoppedException); });
     queue.Stop();
     consumer.join();
 }

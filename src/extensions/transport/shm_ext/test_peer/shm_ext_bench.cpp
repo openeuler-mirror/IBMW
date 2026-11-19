@@ -213,7 +213,7 @@ Rep RunRep(int threads, Op& op)
     std::vector<uint64_t> fails(threads);
     std::vector<std::thread> workers;
     for (int t = 0; t < threads; ++t) {
-        workers.emplace_back([&, t] {
+        workers.emplace_back([&ready, &go, &op, &mops, &ops, &fails, t] {
             int cpu = -1;
             if (!g_args.cpus.empty()) {
                 cpu = g_args.cpus[static_cast<size_t>(t) % g_args.cpus.size()];
@@ -362,7 +362,7 @@ void GatePair(int threads)
     auto& d = b.Driver();
     auto& bus = b.Bus();
     d.Start();
-    Measure(threads == 1 ? "gate_pair" : "scale_gate_pair", 0, threads, [&](int) {
+    Measure(threads == 1 ? "gate_pair" : "scale_gate_pair", 0, threads, [&bus](int) {
         auto lease = bus.TryAcquireOperation();
         return static_cast<bool>(lease);
     });
@@ -374,7 +374,7 @@ void PodLoanRelease(size_t payload)
     auto& d = b.Driver();
     const auto infos = PodTopics(d, "release", payload, 1);
     d.Start();
-    Measure("pod_loan_release", payload, 1, [&](int) {
+    Measure("pod_loan_release", payload, 1, [&d, &infos, &payload](int) {
         transport::LoanedSampleHandle h;
         if (!LoanPod(d, infos[0], payload, h)) {
             return false;
@@ -390,7 +390,7 @@ void PodLoanPublish(size_t payload, int threads, const char* name)
     auto& d = b.Driver();
     const auto infos = PodTopics(d, name, payload, threads);
     d.Start();
-    Measure(name, payload, threads, [&](int t) {
+    Measure(name, payload, threads, [&d, &infos, &payload](int t) {
         transport::LoanedSampleHandle h;
         return LoanPod(d, infos[static_cast<size_t>(t)], payload, h) && d.TryPublishLoaned(h);
     });
@@ -405,8 +405,9 @@ void PodLoanPublishSubscriber(size_t payload)
     const auto infos = PodTopics(d, "pub_sub", payload, 1);
     std::atomic<uint64_t> delivered{0};
     const std::string& topic = infos[0].topic_name;
-    if (!d.RegisterPodSubscriber(topic, kBlobType,
-                                 [&](const void*, size_t) { delivered.fetch_add(1, std::memory_order_relaxed); })) {
+    if (!d.RegisterPodSubscriber(topic, kBlobType, [&delivered](const void*, size_t) {
+            delivered.fetch_add(1, std::memory_order_relaxed);
+        })) {
         throw std::runtime_error("RegisterPodSubscriber");
     }
     d.Start();
@@ -425,7 +426,7 @@ void PodLoanPublishSubscriber(size_t payload)
     }
     Measure(
         "pod_loan_publish_sub", payload, 1,
-        [&](int) {
+        [&d, &infos, &payload](int) {
             transport::LoanedSampleHandle h;
             return LoanPod(d, infos[0], payload, h) && d.TryPublishLoaned(h);
         },
@@ -460,7 +461,7 @@ void CtxLoanPublish(size_t payload)
     }
     d.Start();
     const auto ctx = PubContext();
-    Measure("ctx_loan_publish", payload, 1, [&](int) {
+    Measure("ctx_loan_publish", payload, 1, [&d, &info, &payload, &ctx](int) {
         transport::LoanedSampleHandle h;
         if (!d.LoanSample(info, payload, transport::LoanMode::kCtxMetaThenPayload, ctx.get(), h)) {
             return false;
@@ -484,12 +485,12 @@ void SendSmall(size_t payload)
     BlobMsg msg{std::string(payload, 'x')};
     Measure(
         "send", payload, 1,
-        [&](int) {
+        [&info, &msg, &ctx, &d](int) {
             transport::MessageFrame frame{.info = info, .msg_ptr = &msg, .ctx_ref = ctx};
             d.Send(frame);
             return true;
         },
-        [&] { return d.SendFailures(); });
+        [&d] { return d.SendFailures(); });
 }
 
 std::vector<int> ParseCpus(const std::string& list)

@@ -101,7 +101,7 @@ bool Decode(const uint8_t* p, size_t chunkSize, int32_t* value, std::string* ori
         return false;
     }
     size_t off = 4;
-    auto need = [&](size_t n) { return off + n <= pkg; };
+    auto need = [&off, &pkg](size_t n) { return off + n <= pkg; };
     if (!need(1)) {
         return false;
     }
@@ -146,7 +146,7 @@ int RunPub(const std::string& url, int count, int first)
     if (!pub.Valid()) {
         return 4;
     }
-    if (!Wait([&] { return pub.HasSubscribers(); }, 10000)) {
+    if (!Wait([&pub] { return pub.HasSubscribers(); }, 10000)) {
         return 3;
     }
     for (int i = 0; i < count; ++i) {
@@ -176,7 +176,7 @@ int RunSub(const std::string& url, int count)
     for (int i = 0; i < count; ++i) {
         const void* p = nullptr;
         if (!Wait(
-                [&] {
+                [&sub, &p] {
                     auto t = sub.Take();
                     if (!t) {
                         return false;

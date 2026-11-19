@@ -181,7 +181,7 @@ TEST(PlaybackActionLockRegression, ConcurrentStopReadCloseCompletes)
         return type == "dummy:PlaybackMessage" ? ibmw::util::TypeSupportRef(DummyTypeSupport())
                                                : ibmw::util::TypeSupportRef();
     });
-    action.RegisterGetExecutorFunc([&](std::string_view name) {
+    action.RegisterGetExecutorFunc([&access](std::string_view name) {
         return name == "playback-lock-test" ? ibmw::executor::ExecutorHandle(access.NativeHandle())
                                             : ibmw::executor::ExecutorHandle();
     });
@@ -195,13 +195,14 @@ TEST(PlaybackActionLockRegression, ConcurrentStopReadCloseCompletes)
     auto publishEnteredFuture = publishEntered.get_future();
     std::promise<void> releasePublish;
     auto releasePublishFuture = releasePublish.get_future().share();
-    action.RegisterPubRecordFunc([&](const PlaybackAction::OneRecord&) {
-        published.fetch_add(1, std::memory_order_relaxed);
-        if (firstPublish.exchange(false, std::memory_order_relaxed)) {
-            publishEntered.set_value();
-            releasePublishFuture.wait();
-        }
-    });
+    action.RegisterPubRecordFunc(
+        [&published, &firstPublish, &publishEntered, &releasePublishFuture](const PlaybackAction::OneRecord&) {
+            published.fetch_add(1, std::memory_order_relaxed);
+            if (firstPublish.exchange(false, std::memory_order_relaxed)) {
+                publishEntered.set_value();
+                releasePublishFuture.wait();
+            }
+        });
     action.Start();
     ASSERT_TRUE(action.StartSignalPlayback(0, 0));
     ASSERT_EQ(publishEnteredFuture.wait_for(std::chrono::seconds(5)), std::future_status::ready);
@@ -210,14 +211,14 @@ TEST(PlaybackActionLockRegression, ConcurrentStopReadCloseCompletes)
     auto stopStartedFuture = stopStarted.get_future();
     std::promise<void> closeStarted;
     auto closeStartedFuture = closeStarted.get_future();
-    auto stop = std::async(std::launch::async, [&] {
+    auto stop = std::async(std::launch::async, [&stopStarted, &action] {
         stopStarted.set_value();
         try {
             action.StopSignalPlayback();
         } catch (...) {
         }
     });
-    auto close = std::async(std::launch::async, [&] {
+    auto close = std::async(std::launch::async, [&closeStarted, &action] {
         closeStarted.set_value();
         action.Shutdown();
     });
@@ -257,7 +258,7 @@ TEST(PlaybackActionLockRegression, HugePlayDurationDoesNotWrap)
         return type == "dummy:PlaybackMessage" ? ibmw::util::TypeSupportRef(DummyTypeSupport())
                                                : ibmw::util::TypeSupportRef();
     });
-    action.RegisterGetExecutorFunc([&](std::string_view name) {
+    action.RegisterGetExecutorFunc([&access](std::string_view name) {
         return name == "playback-duration-test" ? ibmw::executor::ExecutorHandle(access.NativeHandle())
                                                 : ibmw::executor::ExecutorHandle();
     });
@@ -267,7 +268,7 @@ TEST(PlaybackActionLockRegression, HugePlayDurationDoesNotWrap)
     action.InitExecutor();
     std::atomic<uint64_t> published{0};
     action.RegisterPubRecordFunc(
-        [&](const PlaybackAction::OneRecord&) { published.fetch_add(1, std::memory_order_relaxed); });
+        [&published](const PlaybackAction::OneRecord&) { published.fetch_add(1, std::memory_order_relaxed); });
     action.Start();
     ASSERT_TRUE(action.StartSignalPlayback(0, 29549378163073488u));
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
@@ -296,7 +297,7 @@ TEST(PlaybackActionLockRegression, SignalPlaybackRestarts)
         return type == "dummy:PlaybackMessage" ? ibmw::util::TypeSupportRef(DummyTypeSupport())
                                                : ibmw::util::TypeSupportRef();
     });
-    action.RegisterGetExecutorFunc([&](std::string_view name) {
+    action.RegisterGetExecutorFunc([&access](std::string_view name) {
         return name == "playback-restart-test" ? ibmw::executor::ExecutorHandle(access.NativeHandle())
                                                : ibmw::executor::ExecutorHandle();
     });
@@ -306,20 +307,20 @@ TEST(PlaybackActionLockRegression, SignalPlaybackRestarts)
     action.InitExecutor();
     std::mutex mutex;
     std::vector<int> payloads;
-    action.RegisterPubRecordFunc([&](const PlaybackAction::OneRecord& record) {
+    action.RegisterPubRecordFunc([&mutex, &payloads](const PlaybackAction::OneRecord& record) {
         const auto data = record.buffer_view_ptr->JoinToString();
         std::lock_guard<std::mutex> lock(mutex);
         payloads.push_back(static_cast<unsigned char>(data.at(0)));
     });
     // Records are dispatched one task each; with two executor threads records
     // due at the same time may publish in either order, so compare sorted.
-    const auto take = [&] {
+    const auto take = [&mutex, &payloads] {
         std::lock_guard<std::mutex> lock(mutex);
         auto result = std::exchange(payloads, {});
         std::sort(result.begin(), result.end());
         return result;
     };
-    const auto waitFor = [&](size_t count) {
+    const auto waitFor = [&mutex, &payloads](size_t count) {
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (std::chrono::steady_clock::now() < deadline) {
             {
@@ -374,7 +375,7 @@ TEST(PlaybackActionLockRegression, SkipsMessagesOfAChannelMissingFromTheSummary)
         return type == "dummy:PlaybackMessage" ? ibmw::util::TypeSupportRef(DummyTypeSupport())
                                                : ibmw::util::TypeSupportRef();
     });
-    action.RegisterGetExecutorFunc([&](std::string_view name) {
+    action.RegisterGetExecutorFunc([&access](std::string_view name) {
         return name == "playback-channel-test" ? ibmw::executor::ExecutorHandle(access.NativeHandle())
                                                : ibmw::executor::ExecutorHandle();
     });
@@ -385,7 +386,7 @@ TEST(PlaybackActionLockRegression, SkipsMessagesOfAChannelMissingFromTheSummary)
     action.InitExecutor();
     std::mutex mutex;
     std::vector<int> payloads;
-    action.RegisterPubRecordFunc([&](const PlaybackAction::OneRecord& record) {
+    action.RegisterPubRecordFunc([&mutex, &payloads](const PlaybackAction::OneRecord& record) {
         const auto data = record.buffer_view_ptr->JoinToString();
         std::lock_guard<std::mutex> lock(mutex);
         payloads.push_back(static_cast<unsigned char>(data.at(0)));

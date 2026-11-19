@@ -193,7 +193,7 @@ void ListenerImpl::Detach(SubscriberImpl* sub) noexcept
     entries_.erase(it);
     impl->ClearListener(this);
     if (std::this_thread::get_id() != thread_id_) {
-        cv_.wait(lock, [&] { return dispatching_ != sub; });
+        cv_.wait(lock, [this, &sub] { return dispatching_ != sub; });
     }
     lock.unlock();
     impl->SetNotifySlot(kNoListener);
@@ -262,7 +262,7 @@ void ListenerImpl::Loop() noexcept
             {
                 std::lock_guard<std::mutex> lock(mu_);
                 auto it = std::find_if(entries_.begin(), entries_.end(),
-                                       [&](const Entry& en) { return en.impl.get() == r.impl; });
+                                       [&r](const Entry& en) { return en.impl.get() == r.impl; });
                 if (it == entries_.end()) {
                     continue;
                 }

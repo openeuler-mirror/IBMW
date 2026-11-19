@@ -201,7 +201,7 @@ bool PublisherModule::WaitForSelectedPublisherMatch()
         return false;
     }
 
-    auto waitForSlot = [&](auto& slot, const char* label) -> bool {
+    auto waitForSlot = [this, &kWriterMatchTimeout, &kWriterMatchPoll](auto& slot, const char* label) -> bool {
         if (!slot.typed_pub) {
             MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
                    "PublisherModule: slot {} has no typed publisher before match wait", label);

@@ -126,7 +126,7 @@ PublicationConfig ParsePublicationOptions(const Invocation& invocation)
     const auto& driver = result.driver;
     const bool ddsOrRos = driver == "dds" || driver == "ros2";
     const bool network = driver == "tcp" || driver == "udp" || driver == "http";
-    const auto require = [&](const char* option, bool supported) {
+    const auto require = [&invocation, &driver](const char* option, bool supported) {
         if (invocation.HasOption(option) && !supported) {
             throw std::invalid_argument(std::string(option) + " does not apply to --" + driver + ".");
         }

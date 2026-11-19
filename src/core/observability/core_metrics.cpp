@@ -667,7 +667,7 @@ void Controller::ResetForTesting()
     for (const auto& gate : cachedGates) {
         std::unique_lock lock(gate->mutex);
         gate->drained.wait(
-            lock, [&] { return (gate->state.load(std::memory_order_acquire) & CachedMetricsGate::kReaders) == 0; });
+            lock, [&gate] { return (gate->state.load(std::memory_order_acquire) & CachedMetricsGate::kReaders) == 0; });
     }
     {
         std::lock_guard lock(mutex_);
@@ -714,7 +714,7 @@ void Controller::InvalidateCachedEntries(const void* dispatcher) noexcept
     if (gate) {
         std::unique_lock lock(gate->mutex);
         gate->drained.wait(
-            lock, [&] { return (gate->state.load(std::memory_order_acquire) & CachedMetricsGate::kReaders) == 0; });
+            lock, [&gate] { return (gate->state.load(std::memory_order_acquire) & CachedMetricsGate::kReaders) == 0; });
     }
     std::lock_guard lock(mutex_);
     auto found = entries_.find(dispatcher);
@@ -762,7 +762,7 @@ bool Controller::Register(const void* dispatcher, const transport::SendTypeWrapp
     const auto registryMark = runtime_.registry().MarkRegistration();
     const auto entryStorageMark = entry_storage_.size();
     std::vector<const transport::TransportDriver*> addedLoanDrivers;
-    auto rollback = [&] {
+    auto rollback = [this, &addedLoanDrivers, &registryMark, &entryStorageMark, &dispatcher] {
         for (auto* driver : addedLoanDrivers) {
             loan_drivers_.erase(driver);
         }
@@ -1080,7 +1080,7 @@ void Controller::DisableLoanedReceive(const void* dispatcher) noexcept
             return;
         }
         std::unique_lock tokenLock(token->mutex);
-        token->done.wait(tokenLock, [&] { return token->complete; });
+        token->done.wait(tokenLock, [&token] { return token->complete; });
         tokenLock.unlock();
         for (auto& gate : sharedGates) {
             if (gate) {

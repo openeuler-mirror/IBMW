@@ -145,12 +145,12 @@ TEST(UserLoanDispatcher, LoanCompletionDoesNotTakeTheControllerMutex)
     NameBlockingDriver blocker;
     blocker.released = release.get_future().share();
     int otherDispatcher = 0;
-    std::thread holder([&] {
+    std::thread holder([&metrics, &otherDispatcher, &blocker] {
         (void)metrics.Register(&otherDispatcher, nullptr, "other-pkg", "other-module", "other", "Frame", {&blocker});
     });
     blocker.entered.get_future().wait();
 
-    auto task = std::async(std::launch::async, [&] {
+    auto task = std::async(std::launch::async, [&dispatcher, &publish, &releaseHandle] {
         dispatcher.PublishLoaned(publish);
         dispatcher.ReleaseLoaned(releaseHandle);
     });
@@ -205,7 +205,7 @@ TEST(UserLoanDispatcher, IsolatesFailedAttemptsAndConsumesOnce)
     dispatcher.Start();
 
     int tapCalls = 0;
-    const auto tapHandle = dispatcher.RegisterPublishTap([&](MessageFrame&) { ++tapCalls; });
+    const auto tapHandle = dispatcher.RegisterPublishTap([&tapCalls](MessageFrame&) { ++tapCalls; });
     ASSERT_NE(tapHandle, 0U);
 
     auto publish = dispatcher.Loan(LoanRequest());

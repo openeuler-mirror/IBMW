@@ -467,8 +467,8 @@ void TransportDriverDispatcher::DeactivatePublishTap(const std::shared_ptr<Publi
     std::unique_lock lock(tapState->mutex);
     tapState->active = false;
     const size_t ownDepth = tapState->CurrentDepth();
-    while (
-        !tapState->idle_cv.wait_for(lock, std::chrono::seconds(5), [&] { return tapState->in_flight <= ownDepth; })) {
+    while (!tapState->idle_cv.wait_for(lock, std::chrono::seconds(5),
+                                       [&tapState, &ownDepth] { return tapState->in_flight <= ownDepth; })) {
         MW_WARN("Removing a publish tap: still waiting for {} running callback(s).", tapState->in_flight - ownDepth);
     }
 }
@@ -579,10 +579,11 @@ bool TransportDriverDispatcher::OnMessage(MessageHandlerAccessInfoWrapper&& wrap
                         [releaseCallbackSharedPtr, msgCachePtr{msgWrapper.msg_cache_ptr}]() {});
 
                     IBMW_COMM_TRACE_CALLBACK_SCOPE();
-                    InvokeFinalMessageCallback(envelope, *callbackRegistrationId, [&] {
-                        (*subFuncPtr)(msgWrapper.ctx_ref.NativeHandle(), msgWrapper.msg_ptr,
-                                      releaseCallback.NativeHandle());
-                    });
+                    InvokeFinalMessageCallback(envelope, *callbackRegistrationId,
+                                               [&subFuncPtr, &msgWrapper, &releaseCallback] {
+                                                   (*subFuncPtr)(msgWrapper.ctx_ref.NativeHandle(), msgWrapper.msg_ptr,
+                                                                 releaseCallback.NativeHandle());
+                                               });
                 } catch (const std::exception& e) {
                     MW_ERROR("{}", e.what());
                 } catch (...) {
@@ -1032,11 +1033,12 @@ bool TransportDriverDispatcher::OnMessage(MessageHandlerWrapper&& wrapper)
             [this, &callback, releaseCallbackSharedPtr, callbackRegistrationId, envelope](MessageFrame& msgWrapper) {
                 try {
                     IBMW_COMM_TRACE_CALLBACK_SCOPE();
-                    InvokeFinalMessageCallback(envelope, *callbackRegistrationId, [&] {
-                        callback(
-                            msgWrapper, [releaseCallbackSharedPtr, msgCachePtr{msgWrapper.msg_cache_ptr}]() {},
-                            nullptr);
-                    });
+                    InvokeFinalMessageCallback(
+                        envelope, *callbackRegistrationId, [&callback, &msgWrapper, &releaseCallbackSharedPtr] {
+                            callback(
+                                msgWrapper, [releaseCallbackSharedPtr, msgCachePtr{msgWrapper.msg_cache_ptr}]() {},
+                                nullptr);
+                        });
                 } catch (const std::exception& e) {
                     MW_ERROR("{}", e.what());
                 } catch (...) {

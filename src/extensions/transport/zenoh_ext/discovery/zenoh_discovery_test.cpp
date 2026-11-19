@@ -345,7 +345,7 @@ TEST_F(ZenohDiscoveryTest, TopicObserverReceivesOncePerWireSampleAndStops)
         {.source = {.backend = DiscoveryBackend::kZenoh, .zenoh_domain = "hz_test", .zenoh_config = client_},
          .topic = "/rate"});
     std::atomic<unsigned> count{0};
-    observer.Start([&](auto&& message) {
+    observer.Start([&count](auto&& message) {
         EXPECT_EQ(message.payload->JoinToString(), "sample");
         ++count;
     });
@@ -423,15 +423,16 @@ TEST_F(ZenohDiscoveryTest, NativeCaptureAttachesAfterStartAndDrainsCallbackBefor
     auto released = release.get_future().share();
     std::atomic<unsigned> count = 0;
     std::shared_ptr<ibmw::util::BufferArrayView> retained;
-    const auto handle = receiver.driver.AttachSerializedSubscriber(options, [&](auto&& message) {
-        if (++count == 1) {
-            retained = message.payload;
-            EXPECT_EQ(message.topic.serialization_type, "json");
-            EXPECT_FALSE(message.identity.IsValid());
-            entered.set_value();
-            released.wait();
-        }
-    });
+    const auto handle =
+        receiver.driver.AttachSerializedSubscriber(options, [&count, &retained, &entered, &released](auto&& message) {
+            if (++count == 1) {
+                retained = message.payload;
+                EXPECT_EQ(message.topic.serialization_type, "json");
+                EXPECT_FALSE(message.identity.IsValid());
+                entered.set_value();
+                released.wait();
+            }
+        });
     ASSERT_TRUE(handle);
     auto bytes = Envelope("json", R"({"sequence":1})");
     const auto deadline = Clock::now() + 4s;
@@ -442,7 +443,8 @@ TEST_F(ZenohDiscoveryTest, NativeCaptureAttachesAfterStartAndDrainsCallbackBefor
         release.set_value();
         FAIL() << "Native subscriber received no samples";
     }
-    auto detached = std::async(std::launch::async, [&] { return receiver.driver.DetachSerializedSubscriber(handle); });
+    auto detached = std::async(std::launch::async,
+                               [&receiver, &handle] { return receiver.driver.DetachSerializedSubscriber(handle); });
     EXPECT_EQ(detached.wait_for(50ms), std::future_status::timeout);
     release.set_value();
     EXPECT_TRUE(detached.get());
@@ -480,7 +482,7 @@ TEST_F(ZenohDiscoveryTest, NativeCaptureRejectsBroadKeysAndDoesNotMixTopics)
     options.wire_topic_name = "transport/exact";
     std::atomic<unsigned> received = 0;
     std::atomic<unsigned> polluted = 0;
-    const auto handle = receiver.driver.AttachSerializedSubscriber(options, [&](auto&& message) {
+    const auto handle = receiver.driver.AttachSerializedSubscriber(options, [&polluted, &received](auto&& message) {
         if (message.payload->JoinToString() != "selected") {
             ++polluted;
         }

@@ -182,7 +182,7 @@ TEST(JsonBulkFrameTest, DamagedOrForeignFramesAreRejected)
     const auto good = EncodeCloud(CloudHeader{.frame_id = "a", .width = 32, .point_step = 8}, payload);
     CloudHeader out;
     std::span<const std::byte> view;
-    auto decode = [&](const std::vector<std::byte>& region, size_t size) {
+    auto decode = [&out, &view](const std::vector<std::byte>& region, size_t size) {
         return json::DecodeJsonBulkFrame(region.data(), size, out, view);
     };
 
@@ -329,7 +329,7 @@ TEST(JsonBulkShmTest, InProcessDeliveryIsZeroCopy)
     auto stats = std::make_shared<json::JsonBulkStats>();
     ASSERT_TRUE(json::JsonBulkSubscriber<CloudHeader>::Attach(node.Receiver(topic), rx.Callback(), stats));
     node.Start();
-    ASSERT_TRUE(WaitFor([&] { return node.HasSubscribers(topic, json::JsonBulkMsgType<CloudHeader>()); }));
+    ASSERT_TRUE(WaitFor([&node, &topic] { return node.HasSubscribers(topic, json::JsonBulkMsgType<CloudHeader>()); }));
 
     const auto data = Pattern(kCloudBytes, 11);
     auto loan = publisher.Borrow(data.size());
@@ -340,7 +340,7 @@ TEST(JsonBulkShmTest, InProcessDeliveryIsZeroCopy)
     const auto* written = loan.payload().data();
     ASSERT_TRUE(publisher.Publish(std::move(loan), CloudHeader{.frame_id = "lidar", .width = 131072, .point_step = 8}));
 
-    ASSERT_TRUE(WaitFor([&] { return rx.count.load() == 1; }));
+    ASSERT_TRUE(WaitFor([&rx] { return rx.count.load() == 1; }));
     std::lock_guard<std::mutex> lock(rx.mu);
     EXPECT_EQ(rx.headers[0].frame_id, "lidar");
     EXPECT_EQ(rx.headers[0].width, 131072u);
@@ -364,14 +364,14 @@ TEST(JsonBulkShmTest, CopyPublishAndOversizedHeader)
     Received rx;
     ASSERT_TRUE(json::JsonBulkSubscriber<CloudHeader>::Attach(node.Receiver(topic), rx.Callback()));
     node.Start();
-    ASSERT_TRUE(WaitFor([&] { return node.HasSubscribers(topic, json::JsonBulkMsgType<CloudHeader>()); }));
+    ASSERT_TRUE(WaitFor([&node, &topic] { return node.HasSubscribers(topic, json::JsonBulkMsgType<CloudHeader>()); }));
 
     // A header beyond the reserve is refused and its chunk returned.
     EXPECT_FALSE(publisher.Publish(CloudHeader{.frame_id = std::string(200, 'x')}, Pattern(64, 1)));
     // Larger than the registration hint: still served.
     const auto data = Pattern(64 * 1024, 2);
     EXPECT_TRUE(publisher.Publish(CloudHeader{.frame_id = "scan"}, data));
-    ASSERT_TRUE(WaitFor([&] { return rx.count.load() == 1; }));
+    ASSERT_TRUE(WaitFor([&rx] { return rx.count.load() == 1; }));
     std::this_thread::sleep_for(50ms);
     std::lock_guard<std::mutex> lock(rx.mu);
     ASSERT_EQ(rx.count.load(), 1);
@@ -389,13 +389,13 @@ TEST(JsonBulkShmTest, ForeignDefinitionIsCountedNotDelivered)
     std::atomic<int> delivered{0};
     auto stats = std::make_shared<json::JsonBulkStats>();
     ASSERT_TRUE(json::JsonBulkSubscriber<CloudHeaderOther>::Attach(
-        node.Receiver(topic), [&](const CloudHeaderOther&, std::span<const std::byte>) { delivered.fetch_add(1); },
-        stats));
+        node.Receiver(topic),
+        [&delivered](const CloudHeaderOther&, std::span<const std::byte>) { delivered.fetch_add(1); }, stats));
     node.Start();
-    ASSERT_TRUE(WaitFor([&] { return node.HasSubscribers(topic, json::JsonBulkMsgType<CloudHeader>()); }));
+    ASSERT_TRUE(WaitFor([&node, &topic] { return node.HasSubscribers(topic, json::JsonBulkMsgType<CloudHeader>()); }));
 
     EXPECT_TRUE(publisher.Publish(CloudHeader{.frame_id = "x"}, Pattern(100, 5)));
-    ASSERT_TRUE(WaitFor([&] { return stats->schema_mismatch.load() == 1; }));
+    ASSERT_TRUE(WaitFor([&stats] { return stats->schema_mismatch.load() == 1; }));
     EXPECT_EQ(stats->rejected.load(), 1u);
     EXPECT_EQ(delivered.load(), 0);
 }
@@ -419,7 +419,8 @@ TEST(JsonBulkPeerRole, Publish)
     json::JsonBulkPublisher<CloudHeader> publisher(node.Sender(topic));
     ASSERT_TRUE(publisher.Register(kCloudBytes));
     node.Start();
-    ASSERT_TRUE(WaitFor([&] { return node.HasSubscribers(topic, json::JsonBulkMsgType<CloudHeader>()); }, 10000ms));
+    ASSERT_TRUE(
+        WaitFor([&node, &topic] { return node.HasSubscribers(topic, json::JsonBulkMsgType<CloudHeader>()); }, 10000ms));
     for (uint8_t i = 0; i < 3; ++i) {
         auto loan = publisher.Borrow(kCloudBytes);
         ASSERT_TRUE(loan);
@@ -462,7 +463,7 @@ TEST(JsonBulkShmTest, CrossProcessDelivery)
     pid_t pid = -1;
     ASSERT_EQ(::posix_spawn(&pid, exe.c_str(), nullptr, nullptr, argv, envp.data()), 0);
 
-    const bool got = WaitFor([&] { return rx.count.load() == 3; }, 15000ms);
+    const bool got = WaitFor([&rx] { return rx.count.load() == 3; }, 15000ms);
     int status = 0;
     for (int i = 0; i < 1000 && ::waitpid(pid, &status, WNOHANG) == 0; ++i) {
         std::this_thread::sleep_for(10ms);

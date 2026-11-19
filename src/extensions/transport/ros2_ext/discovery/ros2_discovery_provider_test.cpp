@@ -78,10 +78,10 @@ protected:
         do {
             snapshot = provider.Query(Clock::now() + 100ms);
             const auto found = std::count_if(snapshot.endpoints.begin(), snapshot.endpoints.end(),
-                                             [&](const auto& endpoint) { return endpoint.topic_name == topic_; });
+                                             [this](const auto& endpoint) { return endpoint.topic_name == topic_; });
             // Endpoint discovery and ROS node association arrive independently.
             const auto named =
-                std::count_if(snapshot.endpoints.begin(), snapshot.endpoints.end(), [&](const auto& endpoint) {
+                std::count_if(snapshot.endpoints.begin(), snapshot.endpoints.end(), [this](const auto& endpoint) {
                     return endpoint.topic_name == topic_ && endpoint.node_name == "discovery_fixture";
                 });
             if (static_cast<size_t>(found) == count && found == named) {
@@ -136,13 +136,13 @@ TEST_F(Ros2DiscoveryTest, ReportsGraphMetadataWithoutPublishingBusinessData)
     auto hiddenSnapshot = provider->Query(Clock::now() + 200ms);
     EXPECT_TRUE(std::any_of(
         hiddenSnapshot.endpoints.begin(), hiddenSnapshot.endpoints.end(),
-        [&](const auto& endpoint) { return endpoint.topic_name == topic_ + "/_hidden" && endpoint.hidden; }));
+        [this](const auto& endpoint) { return endpoint.topic_name == topic_ + "/_hidden" && endpoint.hidden; }));
 
     publisher.reset();
     subscriber.reset();
     const auto afterRemoval = WaitForTopic(*provider, 0);
     EXPECT_TRUE(std::none_of(afterRemoval.endpoints.begin(), afterRemoval.endpoints.end(),
-                             [&](const auto& endpoint) { return endpoint.topic_name == topic_; }));
+                             [this](const auto& endpoint) { return endpoint.topic_name == topic_; }));
 }
 
 TEST_F(Ros2DiscoveryTest, IsolatesDomainsAndCanRestartWithoutShuttingDownOtherContexts)
@@ -157,7 +157,7 @@ TEST_F(Ros2DiscoveryTest, IsolatesDomainsAndCanRestartWithoutShuttingDownOtherCo
     const auto isolated = provider->Query(Clock::now() + 1s);
     ASSERT_TRUE(isolated.Succeeded());
     EXPECT_TRUE(std::none_of(isolated.endpoints.begin(), isolated.endpoints.end(),
-                             [&](const auto& endpoint) { return endpoint.topic_name == topic_; }));
+                             [this](const auto& endpoint) { return endpoint.topic_name == topic_; }));
     provider->Stop();
     provider->Stop();
     EXPECT_TRUE(context_->is_valid());
@@ -166,7 +166,7 @@ TEST_F(Ros2DiscoveryTest, IsolatesDomainsAndCanRestartWithoutShuttingDownOtherCo
     EXPECT_THROW(provider->Start({.backend = DiscoveryBackend::kRos2, .domain_id = domain_}), std::logic_error);
     const auto matching = WaitForTopic(*provider, 1);
     EXPECT_TRUE(std::any_of(matching.endpoints.begin(), matching.endpoints.end(),
-                            [&](const auto& endpoint) { return endpoint.topic_name == topic_; }));
+                            [this](const auto& endpoint) { return endpoint.topic_name == topic_; }));
     provider.reset();
     EXPECT_TRUE(context_->is_valid());
 }

@@ -211,7 +211,7 @@ protected:
     }
     test::CommandResult Receive(std::string bytes, std::string format, std::vector<std::string> arguments = {})
     {
-        std::jthread publisher([&](std::stop_token stop) {
+        std::jthread publisher([this, &bytes, &format](std::stop_token stop) {
             while (!stop.stop_requested()) {
                 tap.Emit(bytes, format);
                 std::this_thread::sleep_for(5ms);

@@ -108,7 +108,8 @@ CallResult ExecuteCall(CallOptions options, CallTypes types, std::string_view te
     core::Engine engine;
     ibmw::rpc::ServiceRef client;
     const ibmw::extension::ServiceClientReadinessV1* readiness = nullptr;
-    engine.RegisterHook(core::After(core::Phase::kInitialize, core::Subsystem::kService), [&] {
+    engine.RegisterHook(core::After(core::Phase::kInitialize, core::Subsystem::kService), [&client, &engine, &types,
+                                                                                           &options, &readiness] {
         client = ibmw::rpc::ServiceRef(engine.GetServiceDispatcher().GetRpcAccess("ibmw-service-call").NativeHandle());
         if (!client.RegisterClientFunc(types.function, types.custom_service, types.request.NativeHandle(),
                                        types.response.NativeHandle())) {

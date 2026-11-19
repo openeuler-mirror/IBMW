@@ -131,11 +131,12 @@ TEST(IoxAcquiredPayload, ThrowingSetupReleasesPayloadLimiterAndActiveCallbackExa
     int activeCallbackCompletions = 0;
 
     internal::RunIoxAcquiredPayload(
-        [&]() noexcept {
+        [&payloadReleases, &limiterReleases]() noexcept {
             ++payloadReleases;
             ++limiterReleases;
         },
-        [&]() noexcept { ++activeCallbackCompletions; }, [](bool&) { throw std::bad_alloc(); });
+        [&activeCallbackCompletions]() noexcept { ++activeCallbackCompletions; },
+        [](bool&) { throw std::bad_alloc(); });
 
     EXPECT_EQ(payloadReleases, 1);
     EXPECT_EQ(limiterReleases, 1);
@@ -148,9 +149,11 @@ TEST(IoxAcquiredPayload, TransferredReleaseTokenPreservesRetainedOwnershipAndCom
     int activeCallbackCompletions = 0;
     std::shared_ptr<IoxReleaseToken> retained;
 
-    internal::RunIoxAcquiredPayload([&]() noexcept { ++releases; }, [&]() noexcept { ++activeCallbackCompletions; },
-                                    [&](bool& releaseOnExit) {
-                                        retained = std::make_shared<IoxReleaseToken>([&]() noexcept { ++releases; });
+    internal::RunIoxAcquiredPayload([&releases]() noexcept { ++releases; },
+                                    [&activeCallbackCompletions]() noexcept { ++activeCallbackCompletions; },
+                                    [&retained, &releases](bool& releaseOnExit) {
+                                        retained =
+                                            std::make_shared<IoxReleaseToken>([&releases]() noexcept { ++releases; });
                                         releaseOnExit = false;
                                     });
 
@@ -166,9 +169,11 @@ TEST(IoxAcquiredPayload, ThrowingAfterTokenTransferReleasesAndCompletesExactlyOn
     int releases = 0;
     int activeCallbackCompletions = 0;
 
-    internal::RunIoxAcquiredPayload([&]() noexcept { ++releases; }, [&]() noexcept { ++activeCallbackCompletions; },
-                                    [&](bool& releaseOnExit) {
-                                        auto token = std::make_shared<IoxReleaseToken>([&]() noexcept { ++releases; });
+    internal::RunIoxAcquiredPayload([&releases]() noexcept { ++releases; },
+                                    [&activeCallbackCompletions]() noexcept { ++activeCallbackCompletions; },
+                                    [&releases](bool& releaseOnExit) {
+                                        auto token =
+                                            std::make_shared<IoxReleaseToken>([&releases]() noexcept { ++releases; });
                                         releaseOnExit = false;
                                         throw std::bad_alloc();
                                     });
@@ -196,7 +201,7 @@ TEST(IoxAsyncStop, RequestIsNonBlockingRunsActionOnWorkerAndCloseCompletes)
     std::atomic_int calls{0};
     std::thread::id actionThread;
     const auto requestThread = std::this_thread::get_id();
-    IoxAsyncStop stop([&] {
+    IoxAsyncStop stop([&actionThread, &calls, &gate] {
         actionThread = std::this_thread::get_id();
         ++calls;
         gate.wait();
@@ -254,7 +259,8 @@ TEST(IoxAsyncStop, ActionCanDestroyOwnerOnWorkerAndFinishSafely)
     auto stateDestroyed = stateDestroyedPromise.get_future();
     std::unique_ptr<IoxAsyncStop> stop;
 
-    stop = std::make_unique<IoxAsyncStop>([&, probe = std::make_shared<StateDestructionProbe>(&stateDestroyedPromise)] {
+    stop = std::make_unique<IoxAsyncStop>([&actionStartedPromise, &allowDestroy, &stop, &actionFinishedPromise,
+                                           probe = std::make_shared<StateDestructionProbe>(&stateDestroyedPromise)] {
         (void)probe;
         actionStartedPromise.set_value();
         allowDestroy.wait();
@@ -306,7 +312,7 @@ TEST(IoxAsyncStop, DetachAndQuiescenceFinishBeforeDeregister)
     auto callbackQuiescent = callbackQuiescentPromise.get_future().share();
     std::promise<void> deregisteredPromise;
     auto deregistered = deregisteredPromise.get_future().share();
-    IoxAsyncStop stop([&] {
+    IoxAsyncStop stop([&detachCompletePromise, &callbackQuiescent, &detachComplete, &deregisteredPromise] {
         detachCompletePromise.set_value();
         callbackQuiescent.wait();
         EXPECT_EQ(detachComplete.wait_for(std::chrono::seconds(0)), std::future_status::ready);
@@ -335,18 +341,19 @@ TEST(IoxSubscriptionTeardown, FailedWaitsRetainStateUntilEveryGateIsQuiescent)
     std::atomic_size_t callbackWaits{0};
     std::atomic_size_t subscriptionWaits{0};
 
-    auto teardown = std::async(std::launch::async, [&] {
-        internal::RunIoxSubscriptionTeardown([&] { callbackGate.Close(); }, [&] { detachedPromise.set_value(); },
-                                             [&] {
-                                                 ++callbackWaits;
-                                                 return callbackGate.WaitForQuiescence(std::chrono::milliseconds(5));
-                                             },
-                                             [&] {
-                                                 ++subscriptionWaits;
-                                                 return subscriptionQuiescent.wait_for(std::chrono::milliseconds(5)) ==
-                                                        std::future_status::ready;
-                                             },
-                                             [&] { cleanedPromise.set_value(); });
+    auto teardown = std::async(std::launch::async, [&callbackGate, &detachedPromise, &callbackWaits, &subscriptionWaits,
+                                                    &subscriptionQuiescent, &cleanedPromise] {
+        internal::RunIoxSubscriptionTeardown(
+            [&callbackGate] { callbackGate.Close(); }, [&detachedPromise] { detachedPromise.set_value(); },
+            [&callbackWaits, &callbackGate] {
+                ++callbackWaits;
+                return callbackGate.WaitForQuiescence(std::chrono::milliseconds(5));
+            },
+            [&subscriptionWaits, &subscriptionQuiescent] {
+                ++subscriptionWaits;
+                return subscriptionQuiescent.wait_for(std::chrono::milliseconds(5)) == std::future_status::ready;
+            },
+            [&cleanedPromise] { cleanedPromise.set_value(); });
     });
 
     ASSERT_EQ(detached.wait_for(std::chrono::seconds(1)), std::future_status::ready);
@@ -372,7 +379,7 @@ TEST(IoxNotificationGate, CloseRejectsNewEntrancesAndWaitsForActiveCallback)
     EXPECT_FALSE(gate.TryEnter());
     EXPECT_EQ(gate.Active(), 1u);
 
-    auto wait = std::async(std::launch::async, [&] { return gate.WaitForQuiescence(std::chrono::seconds(1)); });
+    auto wait = std::async(std::launch::async, [&gate] { return gate.WaitForQuiescence(std::chrono::seconds(1)); });
     EXPECT_EQ(wait.wait_for(std::chrono::milliseconds(20)), std::future_status::timeout);
     gate.Exit();
     EXPECT_TRUE(wait.get());

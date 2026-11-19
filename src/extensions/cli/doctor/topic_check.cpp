@@ -100,18 +100,21 @@ std::vector<TopicCheckResult> CheckTopics(const discovery::DiscoverySnapshot& sn
                 const bool idleRpcReply =
                     source.source.backend == discovery::DiscoveryBackend::kDds &&
                     group.topic.starts_with("ibmw_rpc/rr/") && !group.type.empty() &&
-                    std::all_of(participants.begin(), participants.end(), [&](const auto& participant) {
-                        return !participant.empty() &&
-                               std::any_of(
-                                   snapshot.endpoints.begin(), snapshot.endpoints.end(), [&](const auto& request) {
-                                       return request.source == source.source && (!request.hidden || includeHidden) &&
-                                              request.role == EndpointRole::kSubscriber &&
-                                              request.participant_id == participant &&
-                                              (request.topic_name.empty()
-                                                   ? request.wire_topic_name
-                                                   : request.topic_name) == "ibmw_rpc/rq/" + group.topic.substr(12);
-                                   });
-                    });
+                    std::all_of(participants.begin(), participants.end(),
+                                [&snapshot, &source, &includeHidden, &group](const auto& participant) {
+                                    return !participant.empty() &&
+                                           std::any_of(
+                                               snapshot.endpoints.begin(), snapshot.endpoints.end(),
+                                               [&source, &includeHidden, &participant, &group](const auto& request) {
+                                                   return request.source == source.source &&
+                                                          (!request.hidden || includeHidden) &&
+                                                          request.role == EndpointRole::kSubscriber &&
+                                                          request.participant_id == participant &&
+                                                          (request.topic_name.empty() ? request.wire_topic_name
+                                                                                      : request.topic_name) ==
+                                                              "ibmw_rpc/rq/" + group.topic.substr(12);
+                                               });
+                                });
                 group.status = idleRpcReply ? CheckStatus::kSkipped : CheckStatus::kWarning;
                 group.message = idleRpcReply
                                     ? "Idle RPC reply publisher has a request subscriber in the same participant; no "

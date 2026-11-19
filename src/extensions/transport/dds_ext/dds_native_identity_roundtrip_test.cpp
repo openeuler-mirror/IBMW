@@ -262,7 +262,7 @@ TEST(DdsNativeIdentityRoundTrip, WriterAssignedIdentityReachesReaderUnchanged)
     ASSERT_NE(reader, nullptr);
 
     ASSERT_TRUE(WaitUntil(
-        [&] {
+        [&writer] {
             dds::PublicationMatchedStatus status{};
             return writer->get_publication_matched_status(status) == compat::kReturnCodeOk && status.current_count > 0;
         },
@@ -285,7 +285,7 @@ TEST(DdsNativeIdentityRoundTrip, WriterAssignedIdentityReachesReaderUnchanged)
     ibmw::dds::GenericMsg received;
     dds::SampleInfo sampleInfo{};
     ASSERT_TRUE(WaitUntil(
-        [&] {
+        [&reader, &received, &sampleInfo] {
             const auto result = reader->take_next_sample(&received, &sampleInfo);
             return result == compat::kReturnCodeOk && sampleInfo.valid_data;
         },
@@ -354,7 +354,8 @@ TEST(DdsNativeIdentityRoundTrip, OrdinaryNonPlainSingleDriverSyncCallbackPreserv
     std::atomic<uint32_t> callbackCount{0};
     ibmw::dds::GenericMsg callbackPayload;
     ibmw::transport::MessageCallback callback(
-        [&](const ibmw_transport_context_base_t*, const void* message, ibmw_function_base_t* release) {
+        [&callbackMutex, &callbackPayload, &callbackCount, &callbackCv](
+            const ibmw_transport_context_base_t*, const void* message, ibmw_function_base_t* release) {
             {
                 std::lock_guard<std::mutex> lock(callbackMutex);
                 callbackPayload = *static_cast<const ibmw::dds::GenericMsg*>(message);
@@ -391,7 +392,7 @@ TEST(DdsNativeIdentityRoundTrip, OrdinaryNonPlainSingleDriverSyncCallbackPreserv
     ASSERT_FALSE(IsPlain(nativeType));
     auto* writer = driver.GetDataWriter(ddsTopic);
     ASSERT_NE(writer, nullptr);
-    ASSERT_TRUE(WaitUntil([&] { return driver.GetPublicationMatchedCount(ddsTopic) == 1; }, 5s))
+    ASSERT_TRUE(WaitUntil([&driver, &ddsTopic] { return driver.GetPublicationMatchedCount(ddsTopic) == 1; }, 5s))
         << "driver writer did not match the driver reader";
 
     const uint64_t payloadToken = static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count()) ^
@@ -416,8 +417,9 @@ TEST(DdsNativeIdentityRoundTrip, OrdinaryNonPlainSingleDriverSyncCallbackPreserv
 
     {
         std::unique_lock<std::mutex> lock(callbackMutex);
-        ASSERT_TRUE(callbackCv.wait_for(lock, 5s, [&] { return callbackCount.load(std::memory_order_relaxed) == 1; }))
-            << "driver callback did not complete before timeout";
+        ASSERT_TRUE(callbackCv.wait_for(lock, 5s, [&callbackCount] {
+            return callbackCount.load(std::memory_order_relaxed) == 1;
+        })) << "driver callback did not complete before timeout";
     }
     std::this_thread::sleep_for(100ms);
     EXPECT_EQ(callbackCount.load(std::memory_order_relaxed), 1U);
@@ -432,7 +434,7 @@ TEST(DdsNativeIdentityRoundTrip, OrdinaryNonPlainSingleDriverSyncCallbackPreserv
     const size_t stageCount = stageQuery->drain(stageEvents.data(), stageEvents.size());
     stageEvents.resize(stageCount);
     ASSERT_EQ(stageEvents.size(), 3U);
-    const auto findStage = [&](comm_trace::EventKind kind) -> const comm_trace::Event* {
+    const auto findStage = [&stageEvents](comm_trace::EventKind kind) -> const comm_trace::Event* {
         const auto it = std::find_if(stageEvents.begin(), stageEvents.end(), [kind](const comm_trace::Event& event) {
             return event.kind == static_cast<uint8_t>(kind);
         });

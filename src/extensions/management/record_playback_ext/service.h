@@ -54,7 +54,7 @@ public:
                             ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctxPtr, const void* req,
                                                           void* rsp, ibmw_function_base_t* callback) {
                                 auto& typedRsp = *static_cast<StartRecordRsp*>(rsp);
-                                InvokeGuarded("StartRecord", typedRsp, [&] {
+                                InvokeGuarded("StartRecord", typedRsp, [this, &req, &typedRsp] {
                                     HandleStartRecord(*static_cast<const StartRecordReq*>(req), typedRsp);
                                 });
                                 auto ops = static_cast<const ibmw_function_service_callback_ops_t*>(callback->ops);
@@ -67,7 +67,7 @@ public:
                             ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctxPtr, const void* req,
                                                           void* rsp, ibmw_function_base_t* callback) {
                                 auto& typedRsp = *static_cast<CommonRsp*>(rsp);
-                                InvokeGuarded("StopRecord", typedRsp, [&] {
+                                InvokeGuarded("StopRecord", typedRsp, [this, &req, &typedRsp] {
                                     HandleStopRecord(*static_cast<const StopRecordReq*>(req), typedRsp);
                                 });
                                 auto ops = static_cast<const ibmw_function_service_callback_ops_t*>(callback->ops);
@@ -80,7 +80,7 @@ public:
                             ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctxPtr, const void* req,
                                                           void* rsp, ibmw_function_base_t* callback) {
                                 auto& typedRsp = *static_cast<CommonRsp*>(rsp);
-                                InvokeGuarded("StartPlayback", typedRsp, [&] {
+                                InvokeGuarded("StartPlayback", typedRsp, [this, &req, &typedRsp] {
                                     HandleStartPlayback(*static_cast<const StartPlaybackReq*>(req), typedRsp);
                                 });
                                 auto ops = static_cast<const ibmw_function_service_callback_ops_t*>(callback->ops);
@@ -93,7 +93,7 @@ public:
                             ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctxPtr, const void* req,
                                                           void* rsp, ibmw_function_base_t* callback) {
                                 auto& typedRsp = *static_cast<CommonRsp*>(rsp);
-                                InvokeGuarded("StopPlayback", typedRsp, [&] {
+                                InvokeGuarded("StopPlayback", typedRsp, [this, &req, &typedRsp] {
                                     HandleStopPlayback(*static_cast<const StopPlaybackReq*>(req), typedRsp);
                                 });
                                 auto ops = static_cast<const ibmw_function_service_callback_ops_t*>(callback->ops);
@@ -106,7 +106,7 @@ public:
                             ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctxPtr, const void* req,
                                                           void* rsp, ibmw_function_base_t* callback) {
                                 auto& typedRsp = *static_cast<CommonRsp*>(rsp);
-                                InvokeGuarded("UpdateMetadata", typedRsp, [&] {
+                                InvokeGuarded("UpdateMetadata", typedRsp, [this, &req, &typedRsp] {
                                     HandleUpdateMetadata(*static_cast<const UpdateMetadataReq*>(req), typedRsp);
                                 });
                                 auto ops = static_cast<const ibmw_function_service_callback_ops_t*>(callback->ops);
@@ -120,7 +120,7 @@ public:
                             ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctxPtr, const void* req,
                                                           void* rsp, ibmw_function_base_t* callback) {
                                 auto& typedRsp = *static_cast<UpdateRecordActionRsp*>(rsp);
-                                InvokeGuarded("UpdateRecordAction", typedRsp, [&] {
+                                InvokeGuarded("UpdateRecordAction", typedRsp, [this, &req, &typedRsp] {
                                     HandleUpdateRecordAction(*static_cast<const UpdateRecordActionReq*>(req), typedRsp);
                                 });
                                 auto ops = static_cast<const ibmw_function_service_callback_ops_t*>(callback->ops);
@@ -134,7 +134,7 @@ public:
             ibmw::rpc::ServiceFunc([this](const ibmw_service_context_base_t* ctxPtr, const void* req, void* rsp,
                                           ibmw_function_base_t* callback) {
                 auto& typedRsp = *static_cast<GetRecordActionStatusRsp*>(rsp);
-                InvokeGuarded("GetRecordActionStatus", typedRsp, [&] {
+                InvokeGuarded("GetRecordActionStatus", typedRsp, [this, &req, &typedRsp] {
                     HandleGetRecordActionStatus(*static_cast<const GetRecordActionStatusReq*>(req), typedRsp);
                 });
                 auto ops = static_cast<const ibmw_function_service_callback_ops_t*>(callback->ops);

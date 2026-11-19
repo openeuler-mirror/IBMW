@@ -54,7 +54,7 @@ TEST(Ros2SerializedCaptureTest, DynamicSubscriptionRetainsPayloadAndDrainsBefore
          .requested_qos = {.policies = {{"reliability", "reliable"}, {"durability", "volatile"}}},
          .wire_topic_name = topic,
          .wire_type_name = "std_msgs/msg/String"},
-        [&](auto&& message) {
+        [&count, &retained, &entered, &released](auto&& message) {
             if (++count == 1) {
                 retained = message.payload;
                 EXPECT_EQ(message.topic.serialization_type, "ros2");
@@ -64,7 +64,7 @@ TEST(Ros2SerializedCaptureTest, DynamicSubscriptionRetainsPayloadAndDrainsBefore
             }
         });
     ASSERT_TRUE(handle);
-    std::jthread spinner([&](std::stop_token stop) {
+    std::jthread spinner([&executor](std::stop_token stop) {
         while (!stop.stop_requested()) {
             executor.spin_some();
             std::this_thread::sleep_for(2ms);
@@ -84,7 +84,8 @@ TEST(Ros2SerializedCaptureTest, DynamicSubscriptionRetainsPayloadAndDrainsBefore
         release.set_value();
         FAIL() << "Native ROS2 subscription received no samples";
     }
-    auto detached = std::async(std::launch::async, [&] { return driver.DetachSerializedSubscriber(handle); });
+    auto detached =
+        std::async(std::launch::async, [&driver, &handle] { return driver.DetachSerializedSubscriber(handle); });
     EXPECT_EQ(detached.wait_for(50ms), std::future_status::timeout);
     release.set_value();
     EXPECT_TRUE(detached.get());

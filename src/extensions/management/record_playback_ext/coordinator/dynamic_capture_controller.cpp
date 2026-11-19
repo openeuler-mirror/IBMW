@@ -109,9 +109,10 @@ bool DynamicCaptureController::SourceStillAvailable(const CapturePlan& plan, con
     }
     const auto current = graph.Subscriptions(plan.Entries().front().endpoint.topic.topic, available);
     const auto& entries = plan.Entries();
-    return entries.size() == current.size() && std::all_of(entries.begin(), entries.end(), [&](const auto& entry) {
+    return entries.size() == current.size() &&
+           std::all_of(entries.begin(), entries.end(), [&current](const auto& entry) {
                return std::any_of(current.begin(), current.end(),
-                                  [&](const auto& endpoint) { return entry.endpoint.SameSubscription(endpoint); });
+                                  [&entry](const auto& endpoint) { return entry.endpoint.SameSubscription(endpoint); });
            });
 }
 

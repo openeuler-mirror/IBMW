@@ -126,7 +126,7 @@ Result<std::shared_ptr<SubscriberImpl>> SubscriberImpl::Create(std::string_view 
     // Register before scanning so a publisher appearing in between is offered
     // through inotify; duplicates are filtered by known_paths_.
     rt->RegisterSubscriber(self->hash_, self);
-    rt->Call([&] { rt->ScanFor(self->hash_); });
+    rt->Call([&rt, &self] { rt->ScanFor(self->hash_); });
     return self;
 }
 
@@ -191,12 +191,12 @@ void SubscriberImpl::ConnectTo(const std::string& path, uint32_t attempt) noexce
             }
         }
     }
-    auto giveUp = [&] {
+    auto giveUp = [this, &path] {
         std::lock_guard<std::mutex> lock(mu_);
         known_paths_.erase(path);
     };
     // Out of memory or descriptors here, not a problem of the publisher.
-    auto rescanLater = [&] {
+    auto rescanLater = [this, &giveUp] {
         giveUp();
         rt_->ScheduleRescan();
     };
@@ -729,7 +729,7 @@ void SubscriberImpl::PushReturnLocked(SubConn& conn, uint64_t handle) noexcept
     ConnHeader* h = conn.hdr;
     const uint64_t r = h->return_read.load(std::memory_order_acquire);
     auto* slots = ReturnSlots(h, conn.delivery_slots);
-    auto push = [&](uint64_t v) {
+    auto push = [&conn, &r, &slots](uint64_t v) {
         if (conn.return_write - r >= conn.return_slots) {
             return false;
         }

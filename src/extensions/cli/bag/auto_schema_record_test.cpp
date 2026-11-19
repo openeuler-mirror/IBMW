@@ -125,7 +125,7 @@ TEST_P(BagAutoSchemaRecord, ResolvesActualZenohFormatForInitialAndLateRegistryTo
     graph::TypeSupportRegistry schemas;
     schemas.Load(AUTO_SCHEMA_PACKAGE);
     ASSERT_FALSE(schemas.Find("test:AutoSchema"));
-    const auto makeTopic = [&](const std::string& name) {
+    const auto makeTopic = [&clientConfig, &schemas](const std::string& name) {
         graph::TopicAdvertisement topic{
             .publisher_id = name,
             .topic = {.topic = name,
@@ -156,7 +156,7 @@ TEST_P(BagAutoSchemaRecord, ResolvesActualZenohFormatForInitialAndLateRegistryTo
     buffer.SetString(format, ibmw::common::util::BufferLenType::kUInt8);
     buffer.SetUint8(0);
     buffer.SetBuffer("{}", 2);
-    const auto sendFor = [&](std::chrono::milliseconds duration, bool late) {
+    const auto sendFor = [&sender, &bytes](std::chrono::milliseconds duration, bool late) {
         const auto deadline = Clock::now() + duration;
         while (Clock::now() < deadline) {
             sender.Send("transport/%2Finitial/test%3AAutoSchema", bytes.data(), bytes.size());
@@ -186,7 +186,7 @@ TEST_P(BagAutoSchemaRecord, ResolvesActualZenohFormatForInitialAndLateRegistryTo
     ASSERT_TRUE(reader->Info().closed_cleanly) << diagnostic;
     ASSERT_TRUE(reader->Info().error_message.empty());
     std::map<std::string, unsigned> counts;
-    reader->ReadMessages({}, [&](bag::BagMessage&& message) {
+    reader->ReadMessages({}, [&schemas, &counts](bag::BagMessage&& message) {
         EXPECT_EQ(message.channel.topic.serialization_type, "json");
         EXPECT_EQ(message.channel.topic.schema.serialization_type, "json");
         EXPECT_EQ(message.channel.topic.schema.schema_hash, schemas.FindSchema("test:AutoSchema", "json")->schema_hash);

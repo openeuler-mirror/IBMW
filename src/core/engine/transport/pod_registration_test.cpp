@@ -268,11 +268,12 @@ TEST(PodRegistrationMetrics, PodLoanDoesNotTakeTheControllerMutex)
     blocker.released = release.get_future().share();
     int otherDispatcher = 0;
     int otherRegistration = 0;
-    std::thread holder(
-        [&] { (void)metrics.RegisterPod(&otherDispatcher, &otherRegistration, "other", "Frame", &blocker); });
+    std::thread holder([&metrics, &otherDispatcher, &otherRegistration, &blocker] {
+        (void)metrics.RegisterPod(&otherDispatcher, &otherRegistration, "other", "Frame", &blocker);
+    });
     blocker.entered.get_future().wait();
 
-    auto loanTask = std::async(std::launch::async, [&] {
+    auto loanTask = std::async(std::launch::async, [&sender] {
         auto loan = sender.Loan("MetricsFrame", 96);
         const bool loaned = loan.user_payload_ptr != nullptr;
         if (loaned) {

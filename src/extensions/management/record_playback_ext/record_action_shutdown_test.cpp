@@ -95,7 +95,7 @@ TEST_F(RecordActionExecutorFixture, ShutdownCompletesInsideRecordExecutor)
     action.Start();
     std::promise<void> finished;
     auto finishedFuture = finished.get_future();
-    Handle().Dispatch([&] {
+    Handle().Dispatch([&action, &finished] {
         action.Shutdown();
         finished.set_value();
     });
@@ -108,7 +108,7 @@ TEST_F(RecordActionExecutorFixture, ShutdownCompletesFromAnotherThread)
     RecordAction action;
     InitializeAction(action);
     action.Start();
-    auto shutdown = std::async(std::launch::async, [&] { action.Shutdown(); });
+    auto shutdown = std::async(std::launch::async, [&action] { action.Shutdown(); });
 
     ASSERT_EQ(shutdown.wait_for(std::chrono::seconds(1)), std::future_status::ready);
     EXPECT_NO_THROW(shutdown.get());

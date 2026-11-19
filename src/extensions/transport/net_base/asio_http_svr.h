@@ -623,7 +623,7 @@ private:
                 try {
                     handleStatus = co_await boost::asio::co_spawn(
                         *(sessionPtr->io_ptr_),
-                        [&]() -> Awaitable<AsioHttpServer::HttpHandleStatus> {
+                        [&handle, &req, &handleRsp, &handleTimeout]() -> Awaitable<AsioHttpServer::HttpHandleStatus> {
                             return handle(req, handleRsp, handleTimeout);
                         },
                         boost::asio::use_awaitable);

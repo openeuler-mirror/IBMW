@@ -88,7 +88,7 @@ YAML::Node SubscriptionRuntimeConfig(ibmw::discovery::DiscoveryOptions& source, 
     extension["path"] = TransportLibrary(driver).string();
     transport["type"] = driver;
     auto runtime = root["ibmw"];
-    const auto resolvePath = [&](const std::string& value) {
+    const auto resolvePath = [&configFile](const std::string& value) {
         Require(!value.empty(), "Transport configuration path cannot be empty.");
         std::filesystem::path path(value);
         return (path.is_absolute() ? path : std::filesystem::absolute(configFile).parent_path() / path)

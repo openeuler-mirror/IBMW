@@ -115,7 +115,7 @@ TEST(TransportContext, ConcurrentMetaArrayReadsAreConsistent)
     std::atomic<int> bad{0};
     std::vector<std::thread> readers;
     for (int t = 0; t < 4; ++t) {
-        readers.emplace_back([&] {
+        readers.emplace_back([&ref, &bad] {
             for (int i = 0; i < 20000; ++i) {
                 const auto arr = ref.GetMetaKeyValsArray();
                 if (arr.len != 16) {
@@ -181,7 +181,7 @@ TEST(TransportContextUsed, TrySetUsedHasExactlyOneWinner)
         std::atomic<int> winners{0};
         std::vector<std::thread> threads;
         for (int t = 0; t < kThreads; ++t) {
-            threads.emplace_back([&] {
+            threads.emplace_back([&start, &ref, &winners] {
                 ++start;
                 while (start.load() < kThreads) {
                 }

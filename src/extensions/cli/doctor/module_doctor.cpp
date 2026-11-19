@@ -80,7 +80,7 @@ ModuleCheckSummary RunModuleChecks(const ModuleDoctorOptions& options, const Inv
     ModuleCheckSummary summary;
     const bool report = invocation.HasOption("--report");
     const bool failedOnly = invocation.HasOption("--report-failed");
-    const auto skip = [&](const std::string& runtimeId, const char* reason) {
+    const auto skip = [&summary, &failedOnly](const std::string& runtimeId, const char* reason) {
         ++summary.skipped;
         if (failedOnly) {
             return;
@@ -91,7 +91,7 @@ ModuleCheckSummary RunModuleChecks(const ModuleDoctorOptions& options, const Inv
         }
         std::cout << '\n' << "  " << reason << '\n';
     };
-    const auto error = [&](const std::string& runtimeId, const char* reason) {
+    const auto error = [&summary](const std::string& runtimeId, const char* reason) {
         ++summary.query_errors;
         std::cerr << "ibmw doctor module: error: ";
         if (!runtimeId.empty()) {

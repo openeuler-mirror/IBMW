@@ -127,14 +127,14 @@ int List(const Invocation& invocation)
             Call<protocol::ListParameterReq, protocol::ListParameterRsp>(invocation, "List", {.module_name = module})
                 .parameter_keys;
         std::sort(keys.begin(), keys.end());
-        std::erase_if(keys, [&](const std::string& key) {
+        std::erase_if(keys, [&filter, &prefixes, &invocation](const std::string& key) {
             if (filter && !std::regex_search(key, *filter, std::regex_constants::match_continuous)) {
                 return true;
             }
             if (prefixes == invocation.options.end()) {
                 return false;
             }
-            return std::none_of(prefixes->second.begin(), prefixes->second.end(), [&](const auto& prefix) {
+            return std::none_of(prefixes->second.begin(), prefixes->second.end(), [&key](const auto& prefix) {
                 return prefix.empty() || key == prefix || key.starts_with(prefix + ".");
             });
         });

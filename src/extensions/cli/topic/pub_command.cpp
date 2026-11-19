@@ -99,21 +99,23 @@ int RunTopicPubCommandImpl(const Invocation& invocation)
     const std::string module = "ibmw-topic-pub";
     const core::transport::SendTypeWrapper* registered = nullptr;
     // Register before RuntimeGraph snapshots the catalog, just as modules do.
-    engine.RegisterHook(core::After(core::Phase::kInitialize, core::Subsystem::kTransport), [&] {
-        core::transport::SendTypeWrapper registration;
-        registration.info = {.msg_type = typeName,
-                             .topic_name = topic,
-                             .pkg_path = package,
-                             .module_name = module,
-                             .msg_type_support_ref = type};
-        if (!bus.RegisterSendType(std::move(registration))) {
-            throw std::runtime_error("Cannot register publisher.");
-        }
-        registered = bus.GetTransportCatalog()->GetSendTypeWrapperPtr(typeName, topic, package, module);
-        if (!registered || registered->cached_drivers.empty()) {
-            throw std::runtime_error("No driver selected for publisher.");
-        }
-    });
+    engine.RegisterHook(core::After(core::Phase::kInitialize, core::Subsystem::kTransport),
+                        [&typeName, &topic, &package, &module, &type, &bus, &registered] {
+                            core::transport::SendTypeWrapper registration;
+                            registration.info = {.msg_type = typeName,
+                                                 .topic_name = topic,
+                                                 .pkg_path = package,
+                                                 .module_name = module,
+                                                 .msg_type_support_ref = type};
+                            if (!bus.RegisterSendType(std::move(registration))) {
+                                throw std::runtime_error("Cannot register publisher.");
+                            }
+                            registered =
+                                bus.GetTransportCatalog()->GetSendTypeWrapperPtr(typeName, topic, package, module);
+                            if (!registered || registered->cached_drivers.empty()) {
+                                throw std::runtime_error("No driver selected for publisher.");
+                            }
+                        });
     engine.Initialize({.config_node = config});
     // During transport initialization (e.g. waiting for RouDi), keep the default
     // signal behavior so blocking third-party initialization can be interrupted.

@@ -667,8 +667,9 @@ private:
             // handed to the next consumer and waiters are woken.
             alignas(T) unsigned char buf[sizeof(T)];
             T* tmp = nullptr;
-            const Front front = TakeFront(
-                [&](T& item) noexcept { tmp = ::new (static_cast<void*>(buf)) T(std::move(item)); }, passed, hold);
+            const Front front =
+                TakeFront([&tmp, &buf](T& item) noexcept { tmp = ::new (static_cast<void*>(buf)) T(std::move(item)); },
+                          passed, hold);
             if (passed != 0) {
                 OnPopped(passed);
             }
@@ -690,7 +691,7 @@ private:
                     }
                 }
             } notify{*this, passed};
-            return TakeFront([&](T& item) { out = std::move(item); }, passed, hold);
+            return TakeFront([&out](T& item) { out = std::move(item); }, passed, hold);
         }
     }
 
@@ -842,7 +843,8 @@ private:
                 // Its producer is writing the item; a sleeper is woken when that
                 // producer passes the lane turn.
                 hold.woken = Wait(
-                    kFrontSleeper, [&] { return Probe(ln, li, cell) == Slot::kNotReady; }, hold.epoch, hold.deadline);
+                    kFrontSleeper, [this, &ln, &li, &cell] { return Probe(ln, li, cell) == Slot::kNotReady; },
+                    hold.epoch, hold.deadline);
                 if (hold.woken != Woken::kRetry) {
                     LetGo(ln, li);
                     return Front::kNotReady;
@@ -880,15 +882,15 @@ private:
             const uint64_t li = ticket / kLanes;
             // Before sleeping, report what was removed: a Pop() waiting for the
             // front, or a Push() waiting for a slot, can go on meanwhile.
-            const auto flush = [&] {
+            const auto flush = [this, &passed] {
                 OnPopped(passed);
                 passed = 0;
             };
             if (ln.head_turn.load(std::memory_order_seq_cst) != li) {
                 flush();
                 Wait(
-                    kFrontSleeper, [&] { return ln.head_turn.load(std::memory_order_seq_cst) != li; }, kIgnoreAbort,
-                    kNoDeadline);
+                    kFrontSleeper, [&ln, &li] { return ln.head_turn.load(std::memory_order_seq_cst) != li; },
+                    kIgnoreAbort, kNoDeadline);
             }
             Cell* cell = nullptr;
             Slot slot;
@@ -896,7 +898,9 @@ private:
                 if (passed != 0) {
                     flush();
                 }
-                Wait(kFrontSleeper, [&] { return Probe(ln, li, cell) == Slot::kNotReady; }, kIgnoreAbort, kNoDeadline);
+                Wait(
+                    kFrontSleeper, [this, &ln, &li, &cell] { return Probe(ln, li, cell) == Slot::kNotReady; },
+                    kIgnoreAbort, kNoDeadline);
             }
             TakeSlot(take, ln, li, slot, cell);
             // The caller reports `passed`; with nothing left to report, the lane's
@@ -1038,12 +1042,13 @@ private:
         };
         if constexpr (kTicketedPop) {
             return Wait(
-                kFrontSleeper, [&] { return ln.head_turn.load(std::memory_order_acquire) != li && front(); }, epoch,
+                kFrontSleeper,
+                [&ln, &li, &front] { return ln.head_turn.load(std::memory_order_acquire) != li && front(); }, epoch,
                 deadline);
         } else {
             return Wait(
-                kFrontSleeper, [&] { return ln.turn.load(std::memory_order_acquire) <= li && front(); }, epoch,
-                deadline);
+                kFrontSleeper, [&ln, &li, &front] { return ln.turn.load(std::memory_order_acquire) <= li && front(); },
+                epoch, deadline);
         }
     }
 
@@ -1089,7 +1094,9 @@ private:
     Woken Wait(uint64_t kind, Blocked blocked, uint64_t epoch, Clock::time_point deadline, bool* signalled = nullptr)
     {
         std::condition_variable& cv = kind == kPopSleeper ? not_empty_ : kind == kPushSleeper ? not_full_ : progress_;
-        const auto aborted = [&] { return epoch != kIgnoreAbort && abort_.load(std::memory_order_seq_cst) != epoch; };
+        const auto aborted = [this, &epoch] {
+            return epoch != kIgnoreAbort && abort_.load(std::memory_order_seq_cst) != epoch;
+        };
         if (deadline != kNoDeadline && Clock::now() >= deadline) {
             // Nothing left to wait for (PopFor(0), or a retry after the deadline).
             if (!blocked()) {
@@ -1225,7 +1232,7 @@ private:
     bool SleepPop(std::unique_lock<std::mutex>& lock, Clock::time_point deadline, Clock::duration asleep, bool& timed,
                   bool* signalled)
     {
-        const auto noteSignal = [&] {
+        const auto noteSignal = [this, &signalled, &asleep] {
             if (signalled != nullptr && Clock::duration(pop_signalled_.load(std::memory_order_relaxed)) >= asleep) {
                 *signalled = true;
             }

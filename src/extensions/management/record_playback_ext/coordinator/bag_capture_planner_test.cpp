@@ -202,11 +202,11 @@ TEST(BagCaptureGraphTest, DynamicReconcileChangesRouteWithoutDuplicatingReaders)
     auto graph = RegistryGraph({first});
     int starts = 0;
     int stops = 0;
-    BagCapturePlanner planner(graph,
-                              [&](const auto&) { return std::make_unique<TrackingRegistrySource>(starts, stops); });
+    BagCapturePlanner planner(
+        graph, [&starts, &stops](const auto&) { return std::make_unique<TrackingRegistrySource>(starts, stops); });
     DynamicCaptureController controller([](auto&&) {});
-    const auto reconcile = [&] {
-        controller.Reconcile({"/topic"}, graph, [&](auto topic) { return planner.BuildPlan(topic); });
+    const auto reconcile = [&controller, &graph, &planner] {
+        controller.Reconcile({"/topic"}, graph, [&planner](auto topic) { return planner.BuildPlan(topic); });
     };
     reconcile();
     EXPECT_EQ(starts, 1);

@@ -83,7 +83,7 @@ int main(int argc, char** argv)
             {.registration = {.runtime_id = "failure", .modules = std::vector<std::string>{"FailingModule"}},
              .registry_path = argv[1]});
         if (module.mode != "unsupported") {
-            agent.SetListModuleLifecycleHandler([&] { return bus.GetModuleLifecycleStatuses(); });
+            agent.SetListModuleLifecycleHandler([&bus] { return bus.GetModuleLifecycleStatuses(); });
         }
         agent.Initialize();
         agent.Start();

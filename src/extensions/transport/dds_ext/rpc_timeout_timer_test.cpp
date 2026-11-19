@@ -43,8 +43,8 @@ TEST(RpcTimeoutTimerTest, RunsTasksInDeadlineOrder)
     std::mutex mutex;
     std::vector<int> order;
     std::promise<void> done;
-    const auto add = [&](int id, std::chrono::milliseconds after) {
-        handle.DispatchAfter(after, [&, id] {
+    const auto add = [&handle, &mutex, &order, &done](int id, std::chrono::milliseconds after) {
+        handle.DispatchAfter(after, [&mutex, &order, &done, id] {
             std::lock_guard lock(mutex);
             order.push_back(id);
             if (order.size() == 3) {
@@ -64,7 +64,7 @@ TEST(RpcTimeoutTimerTest, RunsOnItsOwnThread)
     RpcTimeoutTimer timer;
     auto handle = timer.Handle();
     std::promise<bool> inside;
-    handle.Dispatch([&] { inside.set_value(handle.IsInCurrentExecutor()); });
+    handle.Dispatch([&inside, &handle] { inside.set_value(handle.IsInCurrentExecutor()); });
     auto result = inside.get_future();
     ASSERT_EQ(result.wait_for(5s), std::future_status::ready);
     EXPECT_TRUE(result.get());
@@ -91,7 +91,7 @@ TEST(RpcTimeoutTimerTest, UnansweredClientCallTimesOut)
     runtime::core::util::RpcClientTool<int> tool;
     tool.RegisterTimeoutExecutor(timer.Handle());
     std::promise<int> timedOut;
-    tool.RegisterTimeoutHandle([&](int&& call) { timedOut.set_value(call); });
+    tool.RegisterTimeoutHandle([&timedOut](int&& call) { timedOut.set_value(call); });
     ASSERT_TRUE(tool.Record(1, 30ms, 41));
     ASSERT_TRUE(tool.Record(2, 30ms, 42));
     EXPECT_EQ(tool.GetRecord(2), 42); // answered in time
@@ -110,8 +110,8 @@ TEST(RpcTimeoutTimerTest, AbandonAllFromTheTimeoutHandle)
     tool.RegisterTimeoutExecutor(timer.Handle());
     std::vector<int> abandoned;
     std::promise<void> done;
-    tool.RegisterTimeoutHandle([&](int&&) {
-        tool.AbandonAll([&](int&& call) { abandoned.push_back(call); });
+    tool.RegisterTimeoutHandle([&tool, &done, &abandoned](int&&) {
+        tool.AbandonAll([&abandoned](int&& call) { abandoned.push_back(call); });
         done.set_value();
     });
     ASSERT_TRUE(tool.Record(1, 20ms, 41));
@@ -128,7 +128,7 @@ TEST(RpcTimeoutTimerTest, StopFromATaskDoesNotJoinItself)
     std::promise<void> stopped;
     auto alive = std::make_shared<int>(0);
     std::weak_ptr<int> watch = alive;
-    timer->Handle().Dispatch([&, alive = std::move(alive)] {
+    timer->Handle().Dispatch([&timer, &stopped, alive = std::move(alive)] {
         timer->Stop();
         stopped.set_value();
     });
@@ -148,7 +148,7 @@ TEST(RpcTimeoutTimerTest, StopAfterSelfStopWaitsForTheTask)
     auto handle = timer.Handle();
     std::promise<void> selfStopped;
     std::atomic<bool> finished{false};
-    handle.Dispatch([&] {
+    handle.Dispatch([&timer, &selfStopped, &finished] {
         timer.Stop();
         selfStopped.set_value();
         std::this_thread::sleep_for(100ms);
@@ -169,7 +169,7 @@ TEST(RpcTimeoutTimerTest, HugeDeadlineIsNotRunEarly)
     table->dispatch_at_ns(table->ctx, UINT64_MAX, never.NativeHandle()); // beyond int64 nanoseconds
     timer.Handle().DispatchAfter(std::chrono::nanoseconds::max() / 2, [ran] { *ran = true; });
     std::promise<void> later;
-    timer.Handle().DispatchAfter(50ms, [&] { later.set_value(); });
+    timer.Handle().DispatchAfter(50ms, [&later] { later.set_value(); });
     ASSERT_EQ(later.get_future().wait_for(5s), std::future_status::ready);
     EXPECT_FALSE(*ran);
 }

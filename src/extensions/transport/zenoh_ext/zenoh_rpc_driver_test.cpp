@@ -351,7 +351,7 @@ TEST_F(ZenohRpcDriverTest, ClientCompletesCallOnlyWithAnswerOnItsKey)
         std::lock_guard lock(mutex_);
         codes.push_back(status.Code());
     };
-    auto completed = [&] {
+    auto completed = [this, &codes] {
         std::lock_guard lock(mutex_);
         return codes;
     };
@@ -390,7 +390,8 @@ TEST_F(ZenohRpcDriverTest, ServerAnswersOnlyAfterStart)
 {
     auto& driver = NewDriver();
     std::atomic<int> served = 0;
-    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0], .service_func = [&](const auto& frame) {
+    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0],
+                                                             .service_func = [&served](const auto& frame) {
                                                                  ++served;
                                                                  *static_cast<int*>(frame->rsp_ptr) = 1;
                                                                  Answer(frame);
@@ -417,12 +418,13 @@ TEST_F(ZenohRpcDriverTest, RefusedServerIsNotServed)
     auto refusedInfo = infos_[0];
     refusedInfo.rsp_type_support_ref = ibmw::util::TypeSupportRef(UnnamedTypeSupport());
     const runtime::core::service::ServiceFuncWrapper refused{.info = refusedInfo,
-                                                             .service_func = [&](const auto& frame) {
+                                                             .service_func = [&served](const auto& frame) {
                                                                  served += 100;
                                                                  Answer(frame);
                                                              }};
     EXPECT_FALSE(driver.RegisterServiceFunc(refused));
-    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0], .service_func = [&](const auto& frame) {
+    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0],
+                                                             .service_func = [&served](const auto& frame) {
                                                                  ++served;
                                                                  *static_cast<int*>(frame->rsp_ptr) = 1;
                                                                  Answer(frame);
@@ -443,7 +445,8 @@ TEST_F(ZenohRpcDriverTest, RefusedDuplicateKeepsTheFirstServer)
 {
     auto& driver = NewDriver();
     std::atomic<int> served = 0;
-    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0], .service_func = [&](const auto& frame) {
+    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0],
+                                                             .service_func = [&served](const auto& frame) {
                                                                  ++served;
                                                                  *static_cast<int*>(frame->rsp_ptr) = 1;
                                                                  Answer(frame);
@@ -531,7 +534,7 @@ TEST_F(ZenohRpcDriverTest, ClientsOfOneFunctionShareItsAnswers)
         Put("rsp/" + a, Frame(reqId + std::string(4, '\0'), std::to_string(5 + i)));
     }
     const auto deadline = std::chrono::steady_clock::now() + 5s;
-    auto done = [&] {
+    auto done = [this, &codes] {
         std::lock_guard lock(mutex_);
         return codes.size() == 2;
     };
@@ -633,7 +636,8 @@ TEST_F(ZenohRpcDriverTest, ShutdownWaitsForTheHandlersAndRemovesThem)
     std::promise<void> entered;
     std::promise<void> release;
     auto released = release.get_future().share();
-    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0], .service_func = [&](const auto&) {
+    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0],
+                                                             .service_func = [&entered, &released](const auto&) {
                                                                  entered.set_value();
                                                                  released.wait();
                                                              }};
@@ -643,9 +647,9 @@ TEST_F(ZenohRpcDriverTest, ShutdownWaitsForTheHandlersAndRemovesThem)
     ASSERT_NO_FATAL_FAILURE(PeerPublishes({"req/" + a}));
     driver.Start();
     // The local server runs in the put: it blocks the putting thread.
-    auto request = std::async(std::launch::async, [&] { Put("req/" + a, Request(a, 1, "1")); });
+    auto request = std::async(std::launch::async, [this, &a] { Put("req/" + a, Request(a, 1, "1")); });
     ASSERT_EQ(entered.get_future().wait_for(5s), std::future_status::ready);
-    auto shutdown = std::async(std::launch::async, [&] { driver.Shutdown(); });
+    auto shutdown = std::async(std::launch::async, [&driver] { driver.Shutdown(); });
     EXPECT_EQ(shutdown.wait_for(200ms), std::future_status::timeout);
     release.set_value();
     ASSERT_EQ(shutdown.wait_for(5s), std::future_status::ready);
@@ -660,7 +664,7 @@ TEST_F(ZenohRpcDriverTest, LateAnswersAreDropped)
     auto& driver = NewDriver();
     std::vector<std::shared_ptr<runtime::core::service::ServiceMessageFrame>> frames;
     const runtime::core::service::ServiceFuncWrapper service{
-        .info = infos_[0], .service_func = [&](const auto& frame) { frames.push_back(frame); }};
+        .info = infos_[0], .service_func = [&frames](const auto& frame) { frames.push_back(frame); }};
     ASSERT_TRUE(driver.RegisterServiceFunc(service));
     const std::string a = Pattern("/test/a");
     ASSERT_NO_FATAL_FAILURE(PeerPublishes({"req/" + a}));
@@ -688,7 +692,8 @@ TEST_F(ZenohRpcDriverTest, HandlerRunningAtShutdownStillAnswers)
     std::promise<void> entered;
     std::promise<void> release;
     auto released = release.get_future().share();
-    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0], .service_func = [&](const auto& frame) {
+    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0],
+                                                             .service_func = [&entered, &released](const auto& frame) {
                                                                  entered.set_value();
                                                                  released.wait();
                                                                  Answer(frame);
@@ -698,9 +703,9 @@ TEST_F(ZenohRpcDriverTest, HandlerRunningAtShutdownStillAnswers)
     ASSERT_NO_FATAL_FAILURE(PeerPublishes({"req/" + a}));
     driver.Start();
     Watch("rsp/" + a);
-    auto request = std::async(std::launch::async, [&] { Put("req/" + a, Request(a, 1, "1")); });
+    auto request = std::async(std::launch::async, [this, &a] { Put("req/" + a, Request(a, 1, "1")); });
     ASSERT_EQ(entered.get_future().wait_for(5s), std::future_status::ready);
-    auto shutdown = std::async(std::launch::async, [&] { driver.Shutdown(); });
+    auto shutdown = std::async(std::launch::async, [&driver] { driver.Shutdown(); });
     EXPECT_EQ(shutdown.wait_for(200ms), std::future_status::timeout);
     release.set_value();
     ASSERT_EQ(shutdown.wait_for(5s), std::future_status::ready);
@@ -713,14 +718,14 @@ TEST_F(ZenohRpcDriverTest, ShutdownWaitsForARunningAnswer)
 {
     auto& driver = NewDriver();
     std::shared_ptr<runtime::core::service::ServiceMessageFrame> held;
-    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0],
-                                                             .service_func = [&](const auto& frame) { held = frame; }};
+    const runtime::core::service::ServiceFuncWrapper service{
+        .info = infos_[0], .service_func = [&held](const auto& frame) { held = frame; }};
     ASSERT_TRUE(driver.RegisterServiceFunc(service));
     const std::string a = Pattern("/test/a");
     std::promise<void> entered;
     std::promise<void> release;
     auto released = release.get_future().share();
-    ASSERT_TRUE(bus_->RegisterSubscriber("rsp/" + a, [&](const z_loaned_sample_t*) {
+    ASSERT_TRUE(bus_->RegisterSubscriber("rsp/" + a, [&entered, &released](const z_loaned_sample_t*) {
         entered.set_value();
         released.wait();
     }));
@@ -728,9 +733,9 @@ TEST_F(ZenohRpcDriverTest, ShutdownWaitsForARunningAnswer)
     driver.Start();
     Put("req/" + a, Request(a, 1, "1"));
     ASSERT_NE(held, nullptr);
-    auto answer = std::async(std::launch::async, [&] { Answer(held); });
+    auto answer = std::async(std::launch::async, [&held] { Answer(held); });
     ASSERT_EQ(entered.get_future().wait_for(5s), std::future_status::ready);
-    auto shutdown = std::async(std::launch::async, [&] { driver.Shutdown(); });
+    auto shutdown = std::async(std::launch::async, [&driver] { driver.Shutdown(); });
     EXPECT_EQ(shutdown.wait_for(200ms), std::future_status::timeout);
     release.set_value();
     ASSERT_EQ(shutdown.wait_for(5s), std::future_status::ready);
@@ -742,12 +747,12 @@ TEST_F(ZenohRpcDriverTest, ShutdownFromAnAnswersSubscriberDoesNotWaitForIt)
 {
     auto& driver = NewDriver();
     std::shared_ptr<runtime::core::service::ServiceMessageFrame> held;
-    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0],
-                                                             .service_func = [&](const auto& frame) { held = frame; }};
+    const runtime::core::service::ServiceFuncWrapper service{
+        .info = infos_[0], .service_func = [&held](const auto& frame) { held = frame; }};
     ASSERT_TRUE(driver.RegisterServiceFunc(service));
     const std::string a = Pattern("/test/a");
     std::promise<void> done;
-    ASSERT_TRUE(bus_->RegisterSubscriber("rsp/" + a, [&](const z_loaned_sample_t*) {
+    ASSERT_TRUE(bus_->RegisterSubscriber("rsp/" + a, [&driver, &done](const z_loaned_sample_t*) {
         driver.Shutdown();
         done.set_value();
     }));
@@ -755,7 +760,7 @@ TEST_F(ZenohRpcDriverTest, ShutdownFromAnAnswersSubscriberDoesNotWaitForIt)
     driver.Start();
     Put("req/" + a, Request(a, 1, "1"));
     ASSERT_NE(held, nullptr);
-    auto answer = std::async(std::launch::async, [&] { Answer(held); });
+    auto answer = std::async(std::launch::async, [&held] { Answer(held); });
     ASSERT_EQ(done.get_future().wait_for(5s), std::future_status::ready);
     answer.get();
 }
@@ -765,8 +770,8 @@ TEST_F(ZenohRpcDriverTest, DestructionShutsTheDriverDown)
 {
     auto& driver = NewDriver();
     std::shared_ptr<runtime::core::service::ServiceMessageFrame> held;
-    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0],
-                                                             .service_func = [&](const auto& frame) { held = frame; }};
+    const runtime::core::service::ServiceFuncWrapper service{
+        .info = infos_[0], .service_func = [&held](const auto& frame) { held = frame; }};
     ASSERT_TRUE(driver.RegisterServiceFunc(service));
     const std::string a = Pattern("/test/a");
     ASSERT_NO_FATAL_FAILURE(PeerPublishes({"req/" + a}));

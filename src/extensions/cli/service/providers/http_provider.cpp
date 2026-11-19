@@ -35,7 +35,7 @@ public:
         beast::tcp_stream stream(io);
         asio::steady_timer timer(io, deadline);
         bool timedOut = false;
-        timer.async_wait([&](boost::system::error_code error) {
+        timer.async_wait([&timedOut, &stream](boost::system::error_code error) {
             if (error) {
                 return;
             }
@@ -46,7 +46,7 @@ public:
         std::exception_ptr failure;
         asio::co_spawn(
             io,
-            [&]() -> asio::awaitable<std::string> {
+            [&timedOut, &deadline, &stream, &endpoints, &address]() -> asio::awaitable<std::string> {
                 // The timer may already have fired before the coroutine starts. Do not
                 // open a new socket after its one-shot cancellation has been consumed.
                 if (timedOut || std::chrono::steady_clock::now() >= deadline) {
@@ -72,7 +72,7 @@ public:
                 }
                 co_return std::move(response.body());
             },
-            [&](std::exception_ptr error, std::string value) {
+            [&failure, &payload, &timer, &stream](std::exception_ptr error, std::string value) {
                 failure = error;
                 payload = std::move(value);
                 timer.cancel();

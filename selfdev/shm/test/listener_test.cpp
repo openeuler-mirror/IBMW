@@ -81,10 +81,10 @@ TEST(ShmListenerTest, CallbackOnData)
     Counter c;
     ASSERT_TRUE(listener.Attach(sub, CountAndDrain, &c).ok());
     EXPECT_EQ(listener.Size(), 1u);
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers(); }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.HasSubscribers(); }));
     for (uint64_t i = 1; i <= 5; ++i) {
         PublishSeq(pub, i);
-        ASSERT_TRUE(WaitFor([&] { return c.taken.load() == i; })) << i;
+        ASSERT_TRUE(WaitFor([&c, &i] { return c.taken.load() == i; })) << i;
     }
     EXPECT_GE(c.calls.load(), 5u);
 }
@@ -95,13 +95,13 @@ TEST(ShmListenerTest, FiresForDataWaitingAtAttach)
     auto url = UniqueUrl("ls02");
     Publisher pub(url, EagerPool());
     Subscriber sub(url, SubscriberOptions{16, QueueFullPolicy::kDiscardOldest, 16});
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers(); }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.HasSubscribers(); }));
     PublishSeq(pub, 1);
-    ASSERT_TRUE(WaitFor([&] { return sub.HasData(); }));
+    ASSERT_TRUE(WaitFor([&sub] { return sub.HasData(); }));
     Listener listener;
     Counter c;
     ASSERT_TRUE(listener.Attach(sub, CountAndDrain, &c).ok());
-    ASSERT_TRUE(WaitFor([&] { return c.taken.load() == 1; }));
+    ASSERT_TRUE(WaitFor([&c] { return c.taken.load() == 1; }));
     std::this_thread::sleep_for(50ms);
     EXPECT_EQ(c.calls.load(), 1u);
 }
@@ -117,14 +117,14 @@ TEST(ShmListenerTest, EdgeTriggered)
     Counter c;
     c.drain = false;
     ASSERT_TRUE(listener.Attach(sub, CountAndDrain, &c).ok());
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers(); }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.HasSubscribers(); }));
     PublishSeq(pub, 1);
-    ASSERT_TRUE(WaitFor([&] { return c.calls.load() == 1; }));
+    ASSERT_TRUE(WaitFor([&c] { return c.calls.load() == 1; }));
     std::this_thread::sleep_for(50ms);
     EXPECT_EQ(c.calls.load(), 1u);
     EXPECT_TRUE(sub.HasData());
     PublishSeq(pub, 2);
-    ASSERT_TRUE(WaitFor([&] { return c.calls.load() == 2; }));
+    ASSERT_TRUE(WaitFor([&c] { return c.calls.load() == 2; }));
 }
 
 // LS-04 After Detach returns the callback is not running and never runs again.
@@ -154,9 +154,9 @@ TEST(ShmListenerTest, DetachIsSynchronous)
         x->in_callback = false;
     };
     ASSERT_TRUE(listener.Attach(sub, cb, &ctx).ok());
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers(); }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.HasSubscribers(); }));
     PublishSeq(pub, 1);
-    ASSERT_TRUE(WaitFor([&] { return ctx.in_callback.load(); }));
+    ASSERT_TRUE(WaitFor([&ctx] { return ctx.in_callback.load(); }));
     listener.Detach(sub);
     EXPECT_FALSE(ctx.in_callback.load());
     ctx.detached = true;
@@ -170,7 +170,7 @@ TEST(ShmListenerTest, DetachIsSynchronous)
     // Re-attach works after detach.
     Counter c;
     ASSERT_TRUE(listener.Attach(sub, CountAndDrain, &c).ok());
-    ASSERT_TRUE(WaitFor([&] { return c.calls.load() >= 1; }));
+    ASSERT_TRUE(WaitFor([&c] { return c.calls.load() >= 1; }));
 }
 
 // LS-05 Detach and subscriber destruction from inside the callback.
@@ -190,9 +190,9 @@ TEST(ShmListenerTest, DetachFromCallback)
         x->l->Detach(*s);
     };
     ASSERT_TRUE(listener.Attach(*sub, cb, &ctx).ok());
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers(); }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.HasSubscribers(); }));
     PublishSeq(pub, 1);
-    ASSERT_TRUE(WaitFor([&] { return listener.Size() == 0; }));
+    ASSERT_TRUE(WaitFor([&listener] { return listener.Size() == 0; }));
     PublishSeq(pub, 2);
     std::this_thread::sleep_for(30ms);
     EXPECT_EQ(ctx.calls.load(), 1);
@@ -268,11 +268,11 @@ TEST(ShmListenerTest, NoLostWakeupsUnderStress)
         ASSERT_TRUE(listener.Attach(*subs[i], CountAndDrain, &counters[i]).ok());
     }
     for (auto& p : pubs) {
-        ASSERT_TRUE(WaitFor([&] { return p->HasSubscribers(); }));
+        ASSERT_TRUE(WaitFor([&p] { return p->HasSubscribers(); }));
     }
     std::vector<std::thread> ts;
     for (int i = 0; i < kPairs; ++i) {
-        ts.emplace_back([&, i] {
+        ts.emplace_back([&pubs, i] {
             for (uint64_t s = 1; s <= kPer; ++s) {
                 PublishSeq(*pubs[i], s);
             }
@@ -282,7 +282,7 @@ TEST(ShmListenerTest, NoLostWakeupsUnderStress)
         t.join();
     }
     for (int i = 0; i < kPairs; ++i) {
-        EXPECT_TRUE(WaitFor([&] { return counters[i].taken.load() == kPer; }, 20s))
+        EXPECT_TRUE(WaitFor([&counters, &i] { return counters[i].taken.load() == kPer; }, 20s))
             << i << ": " << counters[i].taken.load();
         EXPECT_EQ(pubs[i]->Stats().evictions, 0u);
     }
@@ -299,9 +299,9 @@ TEST(ShmListenerTest, IdleHasZeroWakeups)
     Listener listener(lo);
     Counter c;
     ASSERT_TRUE(listener.Attach(sub, CountAndDrain, &c).ok());
-    ASSERT_TRUE(WaitFor([&] { return pub.HasSubscribers(); }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.HasSubscribers(); }));
     PublishSeq(pub, 1);
-    ASSERT_TRUE(WaitFor([&] { return c.taken.load() == 1; }));
+    ASSERT_TRUE(WaitFor([&c] { return c.taken.load() == 1; }));
     std::this_thread::sleep_for(100ms); // let everything settle
 
     int64_t l0 = test::ThreadSwitches("shm_idle_ls09");
@@ -335,9 +335,9 @@ TEST(ShmListenerTest, CallbackArguments)
     };
     ASSERT_TRUE(listener.Attach(s1, cb, &c1).ok());
     ASSERT_TRUE(listener.Attach(s2, cb, &c2).ok());
-    ASSERT_TRUE(WaitFor([&] { return pub.Stats().connections == 2; }));
+    ASSERT_TRUE(WaitFor([&pub] { return pub.Stats().connections == 2; }));
     PublishSeq(pub, 1);
-    ASSERT_TRUE(WaitFor([&] { return c1.ok.load() >= 1 && c2.ok.load() >= 1; }));
+    ASSERT_TRUE(WaitFor([&c1, &c2] { return c1.ok.load() >= 1 && c2.ok.load() >= 1; }));
     EXPECT_EQ(c1.bad.load() + c2.bad.load(), 0);
 }
 

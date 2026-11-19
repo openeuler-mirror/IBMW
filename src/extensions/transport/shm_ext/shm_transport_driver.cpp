@@ -373,7 +373,7 @@ bool ShmTransportDriver::RegisterSendType(const transport::SendTypeWrapper& send
         std::string url = MakeStdTransportUrl(info.topic_name, info.msg_type);
         // The Reporter V1 slots are registered before the publisher is visible, so
         // a failure leaves nothing another thread could already be using.
-        auto* publisher = bus_.RegisterPublisher(url, 0, nullptr, [&](ShmPublisher& created) {
+        auto* publisher = bus_.RegisterPublisher(url, 0, nullptr, [this, &info](ShmPublisher& created) {
             return PreparePublisherReporter(reporter_state_.get(), created, info);
         });
         if (publisher == nullptr) {
@@ -533,7 +533,7 @@ void ShmTransportDriver::Send(transport::MessageFrame& msgWrapper) noexcept
 
         // Structured bindings are re-bound explicitly: clang < 16 (OHOS SDK) cannot
         // capture them implicitly.
-        auto writeHeader = [&, metaKeyValsArray = metaKeyValsArray,
+        auto writeHeader = [&serializationType, metaKeyValsArray = metaKeyValsArray,
                             metaKeyValsArrayLen = metaKeyValsArrayLen](util::BufferOperator& bufOper) {
             bufOper.SetString(serializationType, util::BufferLenType::kUInt8);
             bufOper.SetUint8(static_cast<uint8_t>(metaKeyValsArrayLen / 2));

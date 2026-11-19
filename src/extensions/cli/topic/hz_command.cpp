@@ -38,8 +38,8 @@ int RunTopicHzCommandImpl(const Invocation& invocation)
     RateStatistics statistics(options.window);
     uint64_t printedReceived = 0;
     return RunObservation(
-        std::move(options), [&](ibmw::transport::SerializedMessage&&) { statistics.Observe(); },
-        [&](bool final) {
+        std::move(options), [&statistics](ibmw::transport::SerializedMessage&&) { statistics.Observe(); },
+        [&statistics, &printedReceived](bool final) {
             const auto result = statistics.Snapshot();
             if (final && result.received == printedReceived) {
                 if (result.received == 0) {

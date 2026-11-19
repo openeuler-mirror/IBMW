@@ -159,7 +159,7 @@ void ExpectContentRoundTrip(const std::filesystem::path& path, std::string_view 
     ASSERT_NO_THROW(reader.Open(path));
     ASSERT_EQ(reader.Info().message_count, 1U);
     size_t count = 0;
-    reader.ReadMessages({}, [&](BagMessage&& message) {
+    reader.ReadMessages({}, [&count](BagMessage&& message) {
         ++count;
         EXPECT_EQ(message.channel.topic.topic, "/storage_test");
         EXPECT_EQ(message.sequence, std::numeric_limits<uint32_t>::max());
@@ -292,7 +292,7 @@ TEST(SqliteBagReaderIntegrityTest, FailedOpenDoesNotLeakConnection)
 TEST(SqliteBagReaderIntegrityTest, RejectsInvalidReferencesAndNarrowing)
 {
     TemporaryDirectory temporary("ibmw-sqlite-ids");
-    const auto expectRejected = [&](std::string_view name, std::vector<std::string> rows) {
+    const auto expectRejected = [&temporary](std::string_view name, std::vector<std::string> rows) {
         const auto path = temporary.Path() / (std::string(name) + ".db3");
         std::vector<std::string> statements{kSchemasTable, kChannelsTable, kMessagesTable};
         statements.insert(statements.end(), rows.begin(), rows.end());

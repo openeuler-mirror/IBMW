@@ -102,7 +102,8 @@ struct InFlightGuard {
     for (auto* d = state.deliveries; d; d = d->next) {
         ownDepth += d->thread == std::this_thread::get_id();
     }
-    while (!state.idle_cv.wait_for(lock, std::chrono::seconds(5), [&] { return state.in_flight <= ownDepth; })) {
+    while (!state.idle_cv.wait_for(lock, std::chrono::seconds(5),
+                                   [&state, &ownDepth] { return state.in_flight <= ownDepth; })) {
         // Returning early would let a running callback outlive its owner.
         if (state.logger) {
             MW_LOG(*state.logger, ibmw::common::util::kLogLevelWarn,
@@ -140,7 +141,7 @@ void DeliverFrame(const std::shared_ptr<SubscriptionState>& state, ibmw::runtime
                                           .context = frame.ctx_ref,
                                           .has_typed_message = frame.msg_ptr != nullptr,
                                           .available_serialization_types =
-                                              [&] {
+                                              [&frame] {
                                                   std::unordered_set<std::string> formats;
                                                   for (const auto& [format, cached] : frame.serialization_cache) {
                                                       static_cast<void>(cached);
