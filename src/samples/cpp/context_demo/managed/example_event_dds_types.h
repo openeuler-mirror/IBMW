@@ -25,6 +25,5 @@
 #include "ExampleEvent.hpp"
 #include "ExampleEventCdrAux.ipp"
 
-IBMW_DDS_TYPE_NAME(ibmw::protocols::example::ExampleEventMsg,
-                    "ibmw::protocols::example::ExampleEventMsg")
+IBMW_DDS_TYPE_NAME(ibmw::protocols::example::ExampleEventMsg, "ibmw::protocols::example::ExampleEventMsg")
 IBMW_DDS_REGISTER_CONTEXT_TYPE(ibmw::protocols::example::ExampleEventMsg)

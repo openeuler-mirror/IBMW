@@ -29,18 +29,25 @@ DSO_EXPORT ibmw::selfdev::coro::Task<int> HostChild();
 
 namespace {
 
-ibmw::selfdev::coro::Task<long> Loop(int n) {
-  long sum = 0;
-  for (int i = 0; i < n; ++i) sum += co_await HostChild();
-  co_return sum;
+ibmw::selfdev::coro::Task<long> Loop(int n)
+{
+    long sum = 0;
+    for (int i = 0; i < n; ++i) {
+        sum += co_await HostChild();
+    }
+    co_return sum;
 }
 
-}  // namespace
+} // namespace
 
-}  // namespace coro_dso
+} // namespace coro_dso
 
-extern "C" DSO_EXPORT void* CoroDsoModuleSlot() { return &ibmw::selfdev::coro::detail::CurrentStartRecord(); }
+extern "C" DSO_EXPORT void* CoroDsoModuleSlot()
+{
+    return &ibmw::selfdev::coro::detail::CurrentStartRecord();
+}
 
-extern "C" DSO_EXPORT long CoroDsoModuleLoop(int n) {
-  return *ibmw::selfdev::coro::SyncWait(coro_dso::Loop(n));
+extern "C" DSO_EXPORT long CoroDsoModuleLoop(int n)
+{
+    return *ibmw::selfdev::coro::SyncWait(coro_dso::Loop(n));
 }

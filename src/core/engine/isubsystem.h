@@ -38,56 +38,49 @@
 namespace ibmw::runtime::core {
 
 class ISubsystem {
- public:
-  // Lifecycle state — identical across all subsystems.
-  enum class State : uint32_t {
-    kPreInit,
-    kInit,
-    kStart,
-    kShutdown,
-  };
+public:
+    // Lifecycle state — identical across all subsystems.
+    enum class State : uint32_t {
+        kPreInit,
+        kInit,
+        kStart,
+        kShutdown,
+    };
 
- public:
-  ISubsystem()
-      : logger_ptr_(std::make_shared<ibmw::common::util::LoggerWrapper>()) {}
+public:
+    ISubsystem() : logger_ptr_(std::make_shared<ibmw::common::util::LoggerWrapper>()) {}
 
-  virtual ~ISubsystem() = default;
+    virtual ~ISubsystem() = default;
 
-  ISubsystem(const ISubsystem&) = delete;
-  ISubsystem& operator=(const ISubsystem&) = delete;
+    ISubsystem(const ISubsystem&) = delete;
+    ISubsystem& operator=(const ISubsystem&) = delete;
 
-  // --- Lifecycle ------------------------------------------------------------
+    // --- Lifecycle ------------------------------------------------------------
 
-  // Implementations assign their effective options back to options_node.
-  // YAML::Node shares storage with the caller's tree, so this fills in the
-  // config that --dump_cfg writes out; it is not a dead store.
-  virtual void Initialize(YAML::Node options_node) = 0;
-  virtual void Start() = 0;
-  virtual void Shutdown() = 0;
+    // Implementations assign their effective options back to options_node.
+    // YAML::Node shares storage with the caller's tree, so this fills in the
+    // config that --dump_cfg writes out; it is not a dead store.
+    virtual void Initialize(YAML::Node options_node) = 0;
+    virtual void Start() = 0;
+    virtual void Shutdown() = 0;
 
-  // --- State query ----------------------------------------------------------
+    // --- State query ----------------------------------------------------------
 
-  State GetState() const { return state_.load(); }
+    State GetState() const { return state_.load(); }
 
-  // --- Initialization report (optional) -------------------------------------
+    // --- Initialization report (optional) -------------------------------------
 
-  virtual std::list<std::pair<std::string, std::string>>
-  GenInitializationReport() const { return {}; }
+    virtual std::list<std::pair<std::string, std::string>> GenInitializationReport() const { return {}; }
 
-  // --- Logger injection -----------------------------------------------------
+    // --- Logger injection -----------------------------------------------------
 
-  void SetLogger(
-      const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr) {
-    logger_ptr_ = logger_ptr;
-  }
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr) { logger_ptr_ = logger_ptr; }
 
-  const ibmw::common::util::LoggerWrapper& GetLogger() const {
-    return *logger_ptr_;
-  }
+    const ibmw::common::util::LoggerWrapper& GetLogger() const { return *logger_ptr_; }
 
- protected:
-  std::atomic<State> state_{State::kPreInit};
-  std::shared_ptr<ibmw::common::util::LoggerWrapper> logger_ptr_;
+protected:
+    std::atomic<State> state_{State::kPreInit};
+    std::shared_ptr<ibmw::common::util::LoggerWrapper> logger_ptr_;
 };
 
-}  // namespace ibmw::runtime::core
+} // namespace ibmw::runtime::core

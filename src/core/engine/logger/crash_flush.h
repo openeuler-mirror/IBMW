@@ -39,24 +39,29 @@ namespace ibmw::runtime::core::logger {
 // Dispatch() call, which takes the executor's queue lock.
 template <typename Flush>
 bool FlushOnLogExecutor(ibmw::executor::ExecutorHandle& log_executor, Flush&& flush,
-                        std::chrono::steady_clock::time_point deadline) noexcept {
-  try {
-    if (!log_executor || log_executor.IsInCurrentExecutor()) return false;
+                        std::chrono::steady_clock::time_point deadline) noexcept
+{
+    try {
+        if (!log_executor || log_executor.IsInCurrentExecutor()) {
+            return false;
+        }
 
-    auto done = std::make_shared<std::atomic_bool>(false);
-    log_executor.Dispatch([done, flush = std::forward<Flush>(flush)]() mutable {
-      flush();
-      done->store(true, std::memory_order_release);
-    });
+        auto done = std::make_shared<std::atomic_bool>(false);
+        log_executor.Dispatch([done, flush = std::forward<Flush>(flush)]() mutable {
+            flush();
+            done->store(true, std::memory_order_release);
+        });
 
-    while (!done->load(std::memory_order_acquire)) {
-      if (std::chrono::steady_clock::now() >= deadline) return false;
-      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        while (!done->load(std::memory_order_acquire)) {
+            if (std::chrono::steady_clock::now() >= deadline) {
+                return false;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        return true;
+    } catch (...) {
+        return false;
     }
-    return true;
-  } catch (...) {
-    return false;
-  }
 }
 
-}  // namespace ibmw::runtime::core::logger
+} // namespace ibmw::runtime::core::logger

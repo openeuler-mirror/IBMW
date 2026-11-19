@@ -21,4 +21,4 @@ namespace ibmw::cli::topic {
 
 void AddInfoCommand(Command& topic);
 
-}  // namespace ibmw::cli::topic
+} // namespace ibmw::cli::topic

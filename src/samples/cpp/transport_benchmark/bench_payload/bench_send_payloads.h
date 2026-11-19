@@ -62,12 +62,11 @@ namespace ibmw::samples::transport_benchmark::dds_send_bank {
 
 // 24 bytes -- multiple of 8, matches BenchPlainHeader for byte-equivalence.
 struct BenchSendHeader {
-  uint64_t send_ns = 0;
-  uint64_t sequence_num = 0;
-  uint64_t payload_bytes = 0;
+    uint64_t send_ns = 0;
+    uint64_t sequence_num = 0;
+    uint64_t payload_bytes = 0;
 };
-static_assert(sizeof(BenchSendHeader) == 24,
-              "BenchSendHeader must be 24 bytes for natural alignment");
+static_assert(sizeof(BenchSendHeader) == 24, "BenchSendHeader must be 24 bytes for natural alignment");
 static_assert(std::is_trivially_copyable_v<BenchSendHeader>);
 
 inline constexpr uint8_t kBenchSendFillerMagic = 0xA5;
@@ -83,16 +82,14 @@ inline constexpr std::size_t PAYLOAD_SIZE_4MB = 4194304;
 
 template <std::size_t N>
 struct BenchSendPayload {
-  static_assert(N >= sizeof(BenchSendHeader),
-                "BenchSendPayload N must be >= sizeof(BenchSendHeader)");
-  static_assert((N % 8) == 0,
-                "BenchSendPayload N must be multiple of 8");
+    static_assert(N >= sizeof(BenchSendHeader), "BenchSendPayload N must be >= sizeof(BenchSendHeader)");
+    static_assert((N % 8) == 0, "BenchSendPayload N must be multiple of 8");
 
-  static constexpr std::size_t kPayloadBytes = N;
-  static constexpr std::size_t kFillerBytes = N - sizeof(BenchSendHeader);
+    static constexpr std::size_t kPayloadBytes = N;
+    static constexpr std::size_t kFillerBytes = N - sizeof(BenchSendHeader);
 
-  BenchSendHeader header{};
-  std::array<uint8_t, kFillerBytes> filler{};
+    BenchSendHeader header{};
+    std::array<uint8_t, kFillerBytes> filler{};
 };
 
 static_assert(sizeof(BenchSendPayload<1024>) == 1024);
@@ -103,66 +100,75 @@ static_assert(sizeof(BenchSendPayload<262144>) == 262144);
 static_assert(sizeof(BenchSendPayload<1048576>) == 1048576);
 static_assert(sizeof(BenchSendPayload<4194304>) == 4194304);
 
-using BenchSendPayload1KB   = BenchSendPayload<PAYLOAD_SIZE_1KB>;
-using BenchSendPayload4KB   = BenchSendPayload<PAYLOAD_SIZE_4KB>;
-using BenchSendPayload16KB  = BenchSendPayload<PAYLOAD_SIZE_16KB>;
-using BenchSendPayload64KB  = BenchSendPayload<PAYLOAD_SIZE_64KB>;
+using BenchSendPayload1KB = BenchSendPayload<PAYLOAD_SIZE_1KB>;
+using BenchSendPayload4KB = BenchSendPayload<PAYLOAD_SIZE_4KB>;
+using BenchSendPayload16KB = BenchSendPayload<PAYLOAD_SIZE_16KB>;
+using BenchSendPayload64KB = BenchSendPayload<PAYLOAD_SIZE_64KB>;
 using BenchSendPayload256KB = BenchSendPayload<PAYLOAD_SIZE_256KB>;
-using BenchSendPayload1MB   = BenchSendPayload<PAYLOAD_SIZE_1MB>;
-using BenchSendPayload4MB   = BenchSendPayload<PAYLOAD_SIZE_4MB>;
+using BenchSendPayload1MB = BenchSendPayload<PAYLOAD_SIZE_1MB>;
+using BenchSendPayload4MB = BenchSendPayload<PAYLOAD_SIZE_4MB>;
 
-#define IBMW_BENCH_SEND_FOR_EACH(X)                                                  \
-  X("1KB",   1024,    ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload1KB)   \
-  X("4KB",   4096,    ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload4KB)   \
-  X("16KB",  16384,   ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload16KB)  \
-  X("64KB",  65536,   ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload64KB)  \
-  X("256KB", 262144,  ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload256KB) \
-  X("1MB",   1048576, ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload1MB)   \
-  X("4MB",   4194304, ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload4MB)
+#define IBMW_BENCH_SEND_FOR_EACH(X)                                                              \
+    X("1KB", 1024, ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload1KB)       \
+    X("4KB", 4096, ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload4KB)       \
+    X("16KB", 16384, ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload16KB)    \
+    X("64KB", 65536, ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload64KB)    \
+    X("256KB", 262144, ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload256KB) \
+    X("1MB", 1048576, ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload1MB)    \
+    X("4MB", 4194304, ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload4MB)
 
 template <typename SendT>
-inline void FillBenchSendPayload(SendT& msg, uint32_t seq) noexcept {
-  msg.header.send_ns = ibmw::common::util::MonotonicNs();
-  msg.header.sequence_num = seq;
-  msg.header.payload_bytes = SendT::kPayloadBytes;
-  if (seq != 0) {
-    std::memset(msg.filler.data(), kBenchSendFillerMagic, msg.filler.size());
-  }
+inline void FillBenchSendPayload(SendT& msg, uint32_t seq) noexcept
+{
+    msg.header.send_ns = ibmw::common::util::MonotonicNs();
+    msg.header.sequence_num = seq;
+    msg.header.payload_bytes = SendT::kPayloadBytes;
+    if (seq != 0) {
+        std::memset(msg.filler.data(), kBenchSendFillerMagic, msg.filler.size());
+    }
 }
 
 template <typename SendT>
-inline uint64_t ExtractBenchSendNs(const SendT& msg) noexcept {
-  return msg.header.send_ns;
+inline uint64_t ExtractBenchSendNs(const SendT& msg) noexcept
+{
+    return msg.header.send_ns;
 }
 
 template <typename SendT>
-inline uint32_t ExtractBenchSendSeq(const SendT& msg) noexcept {
-  return static_cast<uint32_t>(msg.header.sequence_num);
+inline uint32_t ExtractBenchSendSeq(const SendT& msg) noexcept
+{
+    return static_cast<uint32_t>(msg.header.sequence_num);
 }
 
 template <typename T>
-struct SendTypeTag { using type = T; };
+struct SendTypeTag {
+    using type = T;
+};
 
 template <typename F>
-inline bool DispatchSendByPayloadBytes(std::size_t payload_bytes, F&& fn) {
-#define IBMW_BENCH_SEND_DISPATCH_CASE(LBL, N, ALIAS)   \
-  if (payload_bytes == (N)) {                           \
-    fn(SendTypeTag<ALIAS>{});                           \
-    return true;                                        \
-  }
-  IBMW_BENCH_SEND_FOR_EACH(IBMW_BENCH_SEND_DISPATCH_CASE)
+inline bool DispatchSendByPayloadBytes(std::size_t payload_bytes, F&& fn)
+{
+#define IBMW_BENCH_SEND_DISPATCH_CASE(LBL, N, ALIAS) \
+    if (payload_bytes == (N)) {                      \
+        fn(SendTypeTag<ALIAS>{});                    \
+        return true;                                 \
+    }
+    IBMW_BENCH_SEND_FOR_EACH(IBMW_BENCH_SEND_DISPATCH_CASE)
 #undef IBMW_BENCH_SEND_DISPATCH_CASE
-  return false;
+    return false;
 }
 
-inline const char* SendPayloadSizeLabel(std::size_t payload_bytes) noexcept {
-#define IBMW_BENCH_SEND_LABEL_CASE(LBL, N, ALIAS) if (payload_bytes == (N)) return LBL;
-  IBMW_BENCH_SEND_FOR_EACH(IBMW_BENCH_SEND_LABEL_CASE)
+inline const char* SendPayloadSizeLabel(std::size_t payload_bytes) noexcept
+{
+#define IBMW_BENCH_SEND_LABEL_CASE(LBL, N, ALIAS) \
+    if (payload_bytes == (N))                     \
+        return LBL;
+    IBMW_BENCH_SEND_FOR_EACH(IBMW_BENCH_SEND_LABEL_CASE)
 #undef IBMW_BENCH_SEND_LABEL_CASE
-  return nullptr;
+    return nullptr;
 }
 
-}  // namespace ibmw::samples::transport_benchmark::dds_send_bank
+} // namespace ibmw::samples::transport_benchmark::dds_send_bank
 
 // ---------------------------------------------------------------------------
 // FastCDR v1 inline serialize / deserialize / calculate_serialized_size
@@ -171,43 +177,36 @@ inline const char* SendPayloadSizeLabel(std::size_t payload_bytes) noexcept {
 namespace eprosima {
 namespace fastcdr {
 
-#define IBMW_BENCH_SEND_CDR_SPECS(LBL, N, ALIAS)                               \
-  template <>                                                                  \
-  inline size_t calculate_serialized_size(                                     \
-      CdrSizeCalculator& calculator,                                           \
-      const ALIAS& data,                                                       \
-      size_t& current_alignment) {                                             \
-    size_t total = 0;                                                          \
-    total += calculator.calculate_member_serialized_size(                      \
-        MemberId(0), data.header.send_ns, current_alignment);                  \
-    total += calculator.calculate_member_serialized_size(                      \
-        MemberId(1), data.header.sequence_num, current_alignment);             \
-    total += calculator.calculate_member_serialized_size(                      \
-        MemberId(2), data.header.payload_bytes, current_alignment);            \
-    total += calculator.calculate_member_serialized_size(                      \
-        MemberId(3), data.filler, current_alignment);                          \
-    return total;                                                              \
-  }                                                                            \
-  template <>                                                                  \
-  inline void serialize(Cdr& scdr, const ALIAS& data) {                        \
-    scdr << data.header.send_ns                                                \
-         << data.header.sequence_num                                           \
-         << data.header.payload_bytes                                          \
-         << data.filler;                                                       \
-  }                                                                            \
-  template <>                                                                  \
-  inline void deserialize(Cdr& cdr, ALIAS& data) {                             \
-    cdr >> data.header.send_ns                                                 \
-        >> data.header.sequence_num                                            \
-        >> data.header.payload_bytes                                           \
-        >> data.filler;                                                        \
-  }
+#define IBMW_BENCH_SEND_CDR_SPECS(LBL, N, ALIAS)                                                                    \
+    template <>                                                                                                     \
+    inline size_t calculate_serialized_size(CdrSizeCalculator& calculator, const ALIAS& data,                       \
+                                            size_t& current_alignment)                                              \
+    {                                                                                                               \
+        size_t total = 0;                                                                                           \
+        total += calculator.calculate_member_serialized_size(MemberId(0), data.header.send_ns, current_alignment);  \
+        total +=                                                                                                    \
+            calculator.calculate_member_serialized_size(MemberId(1), data.header.sequence_num, current_alignment);  \
+        total +=                                                                                                    \
+            calculator.calculate_member_serialized_size(MemberId(2), data.header.payload_bytes, current_alignment); \
+        total += calculator.calculate_member_serialized_size(MemberId(3), data.filler, current_alignment);          \
+        return total;                                                                                               \
+    }                                                                                                               \
+    template <>                                                                                                     \
+    inline void serialize(Cdr& scdr, const ALIAS& data)                                                             \
+    {                                                                                                               \
+        scdr << data.header.send_ns << data.header.sequence_num << data.header.payload_bytes << data.filler;        \
+    }                                                                                                               \
+    template <>                                                                                                     \
+    inline void deserialize(Cdr& cdr, ALIAS& data)                                                                  \
+    {                                                                                                               \
+        cdr >> data.header.send_ns >> data.header.sequence_num >> data.header.payload_bytes >> data.filler;         \
+    }
 
 IBMW_BENCH_SEND_FOR_EACH(IBMW_BENCH_SEND_CDR_SPECS)
 #undef IBMW_BENCH_SEND_CDR_SPECS
 
-}  // namespace fastcdr
-}  // namespace eprosima
+} // namespace fastcdr
+} // namespace eprosima
 
 // ---------------------------------------------------------------------------
 // IBMW DDS type-name + Context API trait registrations.
@@ -218,27 +217,20 @@ IBMW_BENCH_SEND_FOR_EACH(IBMW_BENCH_SEND_CDR_SPECS)
 // transport (FastCDR serialise + buffer copy).
 // ---------------------------------------------------------------------------
 
-IBMW_DDS_TYPE_NAME(
-    ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload1KB,
-    "ibmw::samples::transport_benchmark::BenchSendPayload1KB_NonPlain")
-IBMW_DDS_TYPE_NAME(
-    ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload4KB,
-    "ibmw::samples::transport_benchmark::BenchSendPayload4KB_NonPlain")
-IBMW_DDS_TYPE_NAME(
-    ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload16KB,
-    "ibmw::samples::transport_benchmark::BenchSendPayload16KB_NonPlain")
-IBMW_DDS_TYPE_NAME(
-    ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload64KB,
-    "ibmw::samples::transport_benchmark::BenchSendPayload64KB_NonPlain")
-IBMW_DDS_TYPE_NAME(
-    ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload256KB,
-    "ibmw::samples::transport_benchmark::BenchSendPayload256KB_NonPlain")
-IBMW_DDS_TYPE_NAME(
-    ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload1MB,
-    "ibmw::samples::transport_benchmark::BenchSendPayload1MB_NonPlain")
-IBMW_DDS_TYPE_NAME(
-    ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload4MB,
-    "ibmw::samples::transport_benchmark::BenchSendPayload4MB_NonPlain")
+IBMW_DDS_TYPE_NAME(ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload1KB,
+                   "ibmw::samples::transport_benchmark::BenchSendPayload1KB_NonPlain")
+IBMW_DDS_TYPE_NAME(ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload4KB,
+                   "ibmw::samples::transport_benchmark::BenchSendPayload4KB_NonPlain")
+IBMW_DDS_TYPE_NAME(ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload16KB,
+                   "ibmw::samples::transport_benchmark::BenchSendPayload16KB_NonPlain")
+IBMW_DDS_TYPE_NAME(ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload64KB,
+                   "ibmw::samples::transport_benchmark::BenchSendPayload64KB_NonPlain")
+IBMW_DDS_TYPE_NAME(ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload256KB,
+                   "ibmw::samples::transport_benchmark::BenchSendPayload256KB_NonPlain")
+IBMW_DDS_TYPE_NAME(ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload1MB,
+                   "ibmw::samples::transport_benchmark::BenchSendPayload1MB_NonPlain")
+IBMW_DDS_TYPE_NAME(ibmw::samples::transport_benchmark::dds_send_bank::BenchSendPayload4MB,
+                   "ibmw::samples::transport_benchmark::BenchSendPayload4MB_NonPlain")
 
 #include "dds_types/ibmw_dds_types.h"
 #include "cpp/context/details/type_support.h"

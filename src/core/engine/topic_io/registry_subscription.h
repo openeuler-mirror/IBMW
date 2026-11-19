@@ -28,8 +28,8 @@
 namespace ibmw::runtime::core::topic_io {
 
 struct RegistrySubscription {
-  runtime_graph::TopicAdvertisement publisher;
-  std::string driver;
+    runtime_graph::TopicAdvertisement publisher;
+    std::string driver;
 };
 
 using RegistrySubscriptionFilter = std::function<bool(const RegistrySubscription&)>;
@@ -42,24 +42,23 @@ std::vector<RegistrySubscription> SelectRegistrySubscriptions(
 std::string RegistrySubscriptionKey(const RegistrySubscription& subscription);
 std::string RegistrySubscriptionConnectionKey(const RegistrySubscription& subscription);
 YAML::Node RegistrySubscriptionConfig(const RegistrySubscription& subscription);
-transport::SerializedSubscriberOptionsV2 RegistrySubscriberOptions(
-    const RegistrySubscription& subscription);
+transport::SerializedSubscriberOptionsV2 RegistrySubscriberOptions(const RegistrySubscription& subscription);
 
 // Shared by record and active topic commands. Sources must be stopped and
 // destroyed before this owner. Typed subscriptions attach before StartPending;
 // after startup only previously registered typed subscriptions can be reused.
 class RegistrySubscriptionRuntime final {
- public:
-  RegistrySubscriptionRuntime();
-  ~RegistrySubscriptionRuntime();
-  bool Available(const RegistrySubscription& subscription) const;
-  std::unique_ptr<SerializedMessageSource> Create(const RegistrySubscription& subscription);
-  void StartPending();
-  void Stop();
+public:
+    RegistrySubscriptionRuntime();
+    ~RegistrySubscriptionRuntime();
+    bool Available(const RegistrySubscription& subscription) const;
+    std::unique_ptr<SerializedMessageSource> Create(const RegistrySubscription& subscription);
+    void StartPending();
+    void Stop();
 
- private:
-  class Impl;
-  std::unique_ptr<Impl> impl_;
+private:
+    class Impl;
+    std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace ibmw::runtime::core::topic_io
+} // namespace ibmw::runtime::core::topic_io

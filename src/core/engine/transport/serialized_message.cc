@@ -17,9 +17,9 @@
 
 namespace ibmw::runtime::core::transport {
 
-std::shared_ptr<ibmw::util::BufferArrayView> CopySerializedPayload(
-    const ibmw::util::BufferArrayView& payload) {
-  return ibmw::transport::CopySerializedPayload(payload);
+std::shared_ptr<ibmw::util::BufferArrayView> CopySerializedPayload(const ibmw::util::BufferArrayView& payload)
+{
+    return ibmw::transport::CopySerializedPayload(payload);
 }
 
-}  // namespace ibmw::runtime::core::transport
+} // namespace ibmw::runtime::core::transport

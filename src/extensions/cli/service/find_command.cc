@@ -23,28 +23,36 @@
 namespace ibmw::cli::service {
 namespace {
 
-int RunFind(const Invocation& invocation) {
-  const auto snapshot = DiscoverServices(invocation);
-  const auto services = VisibleServices(snapshot, invocation.HasOption("--include-hidden-services"));
-  const auto& type = invocation.positional_args.front();
-  size_t count = 0;
-  for (const auto& [name, types] : services) {
-    if (!types.contains(type)) continue;
-    ++count;
-    if (!invocation.HasOption("--count-services")) std::cout << name << '\n';
-  }
-  if (invocation.HasOption("--count-services")) std::cout << count << '\n';
-  return snapshot.Succeeded() ? 0 : 1;
+int RunFind(const Invocation& invocation)
+{
+    const auto snapshot = DiscoverServices(invocation);
+    const auto services = VisibleServices(snapshot, invocation.HasOption("--include-hidden-services"));
+    const auto& type = invocation.positional_args.front();
+    size_t count = 0;
+    for (const auto& [name, types] : services) {
+        if (!types.contains(type)) {
+            continue;
+        }
+        ++count;
+        if (!invocation.HasOption("--count-services")) {
+            std::cout << name << '\n';
+        }
+    }
+    if (invocation.HasOption("--count-services")) {
+        std::cout << count << '\n';
+    }
+    return snapshot.Succeeded() ? 0 : 1;
 }
 
-}  // namespace
+} // namespace
 
-void AddFindCommand(Command& service) {
-  auto& find = service.AddSubcommand("find", "Find services by exact type");
-  find.SetHandler(RunFind);
-  find.AddArgument("<type>", "Exact type from type/list -t (quote request -> response pairs)");
-  find.AddOption("--count-services", "-c", {}, "Only display the number of matching service names");
-  AddDiscoveryOptions(find);
+void AddFindCommand(Command& service)
+{
+    auto& find = service.AddSubcommand("find", "Find services by exact type");
+    find.SetHandler(RunFind);
+    find.AddArgument("<type>", "Exact type from type/list -t (quote request -> response pairs)");
+    find.AddOption("--count-services", "-c", {}, "Only display the number of matching service names");
+    AddDiscoveryOptions(find);
 }
 
-}  // namespace ibmw::cli::service
+} // namespace ibmw::cli::service

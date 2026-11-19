@@ -23,46 +23,49 @@ namespace my_project {
 namespace {
 // Grace period that lets the detached publish loop observe running_ == false.
 constexpr std::chrono::milliseconds STOP_GRACE_PERIOD{100};
-}  // namespace
+} // namespace
 
-bool MyMsgPublisherModule::Setup(ibmw::Runtime core) {
-  core_ = core;
+bool MyMsgPublisherModule::Setup(ibmw::Runtime core)
+{
+    core_ = core;
 
-  auto publisher = core_.GetTransport().GetPublisher("my_msg_topic");
-  access_.emplace(publisher);
+    auto publisher = core_.GetTransport().GetPublisher("my_msg_topic");
+    access_.emplace(publisher);
 
-  if (!access_->RegisterSendType()) {
-    MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
-           "Register publish type failed!");
-    return false;
-  }
+    if (!access_->RegisterSendType()) {
+        MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "Register publish type failed!");
+        return false;
+    }
 
-  MW_INFO("MyMsgPublisherModule::Setup succeeded.");
-  return true;
+    MW_INFO("MyMsgPublisherModule::Setup succeeded.");
+    return true;
 }
 
-bool MyMsgPublisherModule::Run() {
-  running_ = true;
-  std::thread([this]() { PublishLoop(); }).detach();
-  MW_INFO("MyMsgPublisherModule::Run succeeded.");
-  return true;
+bool MyMsgPublisherModule::Run()
+{
+    running_ = true;
+    std::thread([this]() { PublishLoop(); }).detach();
+    MW_INFO("MyMsgPublisherModule::Run succeeded.");
+    return true;
 }
 
-void MyMsgPublisherModule::Stop() {
-  running_ = false;
-  std::this_thread::sleep_for(STOP_GRACE_PERIOD);
-  MW_INFO("MyMsgPublisherModule::Stop succeeded.");
+void MyMsgPublisherModule::Stop()
+{
+    running_ = false;
+    std::this_thread::sleep_for(STOP_GRACE_PERIOD);
+    MW_INFO("MyMsgPublisherModule::Stop succeeded.");
 }
 
-void MyMsgPublisherModule::PublishLoop() {
-  while (running_) {
-    my_project::my_msg::MyMsg msg;
-    msg.content("Hello from Demo 8 (bring-your-own IDL)!");
-    msg.seq(seq_++);
-    access_->Send(msg);
-    MW_INFO("Published: content='{}', seq={}", msg.content(), msg.seq());
-    std::this_thread::sleep_for(std::chrono::seconds(1));
-  }
+void MyMsgPublisherModule::PublishLoop()
+{
+    while (running_) {
+        my_project::my_msg::MyMsg msg;
+        msg.content("Hello from Demo 8 (bring-your-own IDL)!");
+        msg.seq(seq_++);
+        access_->Send(msg);
+        MW_INFO("Published: content='{}', seq={}", msg.content(), msg.seq());
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+    }
 }
 
-}  // namespace my_project
+} // namespace my_project

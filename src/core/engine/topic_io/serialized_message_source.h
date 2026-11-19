@@ -22,17 +22,16 @@
 namespace ibmw::runtime::core::topic_io {
 
 class SerializedMessageSource {
- public:
-  SerializedMessageSource() = default;
-  virtual ~SerializedMessageSource() = default;
+public:
+    SerializedMessageSource() = default;
+    virtual ~SerializedMessageSource() = default;
 
-  SerializedMessageSource(const SerializedMessageSource&) = delete;
-  SerializedMessageSource& operator=(const SerializedMessageSource&) = delete;
+    SerializedMessageSource(const SerializedMessageSource&) = delete;
+    SerializedMessageSource& operator=(const SerializedMessageSource&) = delete;
 
-  virtual void Start(
-      ibmw::transport::SerializedMessageCallback callback) = 0;
-  virtual void Stop() = 0;
-  virtual std::string Description() const = 0;
+    virtual void Start(ibmw::transport::SerializedMessageCallback callback) = 0;
+    virtual void Stop() = 0;
+    virtual std::string Description() const = 0;
 };
 
-}  // namespace ibmw::runtime::core::topic_io
+} // namespace ibmw::runtime::core::topic_io

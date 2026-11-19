@@ -26,38 +26,32 @@
 namespace ibmw::runtime::core::service {
 
 struct ServiceInfo {
-  std::string func_name;
-  std::string pkg_path;
-  std::string module_name;
-  uint64_t index = 0;
+    std::string func_name;
+    std::string pkg_path;
+    std::string module_name;
+    uint64_t index = 0;
 
-  const void* custom_type_support_ptr;
-  ibmw::util::TypeSupportRef req_type_support_ref;
-  ibmw::util::TypeSupportRef rsp_type_support_ref;
+    const void* custom_type_support_ptr;
+    ibmw::util::TypeSupportRef req_type_support_ref;
+    ibmw::util::TypeSupportRef rsp_type_support_ref;
 };
 
 struct ServiceMessageFrame {
-  const ServiceInfo& info;
+    const ServiceInfo& info;
 
-  const void* req_ptr;
-  void* rsp_ptr;
+    const void* req_ptr;
+    void* rsp_ptr;
 
-  ibmw::rpc::ContextRef ctx_ref;
+    ibmw::rpc::ContextRef ctx_ref;
 
-  std::function<void(ibmw::rpc::Status)> callback;
+    std::function<void(ibmw::rpc::Status)> callback;
 
-  std::unordered_map<
-      std::string,
-      std::shared_ptr<ibmw::util::BufferArrayView>,
-      ibmw::common::util::StringHash,
-      std::equal_to<>>
-      req_serialization_cache;
-  std::unordered_map<
-      std::string,
-      std::shared_ptr<ibmw::util::BufferArrayView>,
-      ibmw::common::util::StringHash,
-      std::equal_to<>>
-      rsp_serialization_cache;
+    std::unordered_map<std::string, std::shared_ptr<ibmw::util::BufferArrayView>, ibmw::common::util::StringHash,
+                       std::equal_to<>>
+        req_serialization_cache;
+    std::unordered_map<std::string, std::shared_ptr<ibmw::util::BufferArrayView>, ibmw::common::util::StringHash,
+                       std::equal_to<>>
+        rsp_serialization_cache;
 };
 
-}  // namespace ibmw::runtime::core::service
+} // namespace ibmw::runtime::core::service

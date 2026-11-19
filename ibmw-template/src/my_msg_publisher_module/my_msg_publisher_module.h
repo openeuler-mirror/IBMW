@@ -25,26 +25,27 @@
 namespace my_project {
 
 class MyMsgPublisherModule : public ibmw::Module {
- public:
-  MyMsgPublisherModule() = default;
-  ~MyMsgPublisherModule() override = default;
+public:
+    MyMsgPublisherModule() = default;
+    ~MyMsgPublisherModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "MyMsgPublisherModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "MyMsgPublisherModule"};
+    }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  void PublishLoop();
-  auto GetLogger() { return core_.GetLogger(); }
+private:
+    void PublishLoop();
+    auto GetLogger() { return core_.GetLogger(); }
 
-  ibmw::Runtime core_;
-  std::optional<ibmw::transport::SenderAccess<my_project::my_msg::MyMsg>> access_;
-  uint64_t seq_ = 0;
-  std::atomic<bool> running_{false};
+    ibmw::Runtime core_;
+    std::optional<ibmw::transport::SenderAccess<my_project::my_msg::MyMsg>> access_;
+    uint64_t seq_ = 0;
+    std::atomic<bool> running_{false};
 };
 
-}  // namespace my_project
+} // namespace my_project

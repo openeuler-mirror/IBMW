@@ -27,24 +27,25 @@
 namespace my_project {
 
 class JsonRpcServerModule : public ibmw::Module {
- public:
-  JsonRpcServerModule() = default;
-  ~JsonRpcServerModule() override = default;
+public:
+    JsonRpcServerModule() = default;
+    ~JsonRpcServerModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "JsonRpcServerModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "JsonRpcServerModule"};
+    }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  auto GetLogger() { return core_.GetLogger(); }
+private:
+    auto GetLogger() { return core_.GetLogger(); }
 
-  ibmw::Runtime core_;
-  // Use base class pointer — ComputeServiceImpl defined in .cc
-  std::unique_ptr<ibmw::rpc::ServiceBase> service_;
+    ibmw::Runtime core_;
+    // Use base class pointer — ComputeServiceImpl defined in .cc
+    std::unique_ptr<ibmw::rpc::ServiceBase> service_;
 };
 
-}  // namespace my_project
+} // namespace my_project

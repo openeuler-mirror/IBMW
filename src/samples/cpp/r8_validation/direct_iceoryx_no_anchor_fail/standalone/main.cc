@@ -35,6 +35,7 @@
 
 #include "iceoryx_ext/iceoryx_transport_driver.h"
 
-int main() {
-  return 0;
+int main()
+{
+    return 0;
 }

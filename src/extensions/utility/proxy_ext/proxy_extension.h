@@ -31,62 +31,60 @@
 namespace ibmw::extensions::proxy_extension {
 
 class ProxyExtension : public ExtensionBase {
- public:
-  struct Options {
-    struct ProxyAction {
-      std::string name;
-      YAML::Node options;
+public:
+    struct Options {
+        struct ProxyAction {
+            std::string name;
+            YAML::Node options;
+        };
+        std::vector<ProxyAction> proxy_actions;
+
+        struct TypeSupportPkg {
+            std::string path;
+        };
+        std::vector<TypeSupportPkg> type_support_pkgs;
+
+        std::string executor;
     };
-    std::vector<ProxyAction> proxy_actions;
 
-    struct TypeSupportPkg {
-      std::string path;
+public:
+    ProxyExtension();
+    ~ProxyExtension() override = default;
+
+    std::string_view Name() const noexcept override { return "proxy_extension"; }
+
+    bool OnInit(runtime::core::Engine* core_ptr) override;
+    void OnShutdown() override;
+
+private:
+    void InitTypeSupport(Options::TypeSupportPkg& options);
+
+    void RegisterSubTransport();
+    void RegisterPubTransport();
+
+private:
+    ibmw::executor::ExecutorHandle executor_;
+
+    Options options_;
+
+    std::vector<std::unique_ptr<runtime::core::util::TypeSupportPkgLoader>> type_support_pkg_loader_vec_;
+
+    struct TypeSupportWrapper {
+        const Options::TypeSupportPkg& options;
+        ibmw::util::TypeSupportRef type_support_ref;
+        runtime::core::util::TypeSupportPkgLoader* loader_ptr;
     };
-    std::vector<TypeSupportPkg> type_support_pkgs;
 
-    std::string executor;
-  };
+    std::unordered_map<std::string_view, TypeSupportWrapper> type_support_map_;
 
- public:
-  ProxyExtension();
-  ~ProxyExtension() override = default;
+    struct TopicPubWrapper {
+        const ibmw::runtime::core::transport::SendTypeWrapper* send_type_wrapper_ptr;
+    };
 
-  std::string_view Name() const noexcept override { return "proxy_extension"; }
+    std::unordered_map<runtime::core::util::TopicMetaKey, TopicPubWrapper, runtime::core::util::TopicMetaKey::Hash>
+        topic_pub_wrapper_map_;
 
-  bool OnInit(runtime::core::Engine* core_ptr) override;
-  void OnShutdown() override;
-
- private:
-  void InitTypeSupport(Options::TypeSupportPkg& options);
-
-  void RegisterSubTransport();
-  void RegisterPubTransport();
-
- private:
-  ibmw::executor::ExecutorHandle executor_;
-
-  Options options_;
-
-  std::vector<std::unique_ptr<runtime::core::util::TypeSupportPkgLoader>>
-      type_support_pkg_loader_vec_;
-
-  struct TypeSupportWrapper {
-    const Options::TypeSupportPkg& options;
-    ibmw::util::TypeSupportRef type_support_ref;
-    runtime::core::util::TypeSupportPkgLoader* loader_ptr;
-  };
-
-  std::unordered_map<std::string_view, TypeSupportWrapper> type_support_map_;
-
-  struct TopicPubWrapper {
-    const ibmw::runtime::core::transport::SendTypeWrapper* send_type_wrapper_ptr;
-  };
-
-  std::unordered_map<runtime::core::util::TopicMetaKey, TopicPubWrapper,
-                     runtime::core::util::TopicMetaKey::Hash>
-      topic_pub_wrapper_map_;
-
-  std::unordered_map<std::string_view, std::unique_ptr<ProxyAction>> proxy_action_map_;
+    std::unordered_map<std::string_view, std::unique_ptr<ProxyAction>> proxy_action_map_;
 };
 
-}  // namespace ibmw::extensions::proxy_extension
+} // namespace ibmw::extensions::proxy_extension

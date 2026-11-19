@@ -59,137 +59,149 @@
 namespace YAML {
 template <>
 struct convert<ibmw::runtime::core::logger::ConsoleLoggerDriver::Options> {
-  using Options = ibmw::runtime::core::logger::ConsoleLoggerDriver::Options;
+    using Options = ibmw::runtime::core::logger::ConsoleLoggerDriver::Options;
 
-  static Node encode(const Options& rhs) {
-    Node node;
-    node["color"] = rhs.print_color;
-    node["module_filter"] = rhs.module_filter;
-    node["pattern"] = rhs.pattern;
+    static Node encode(const Options& rhs)
+    {
+        Node node;
+        node["color"] = rhs.print_color;
+        node["module_filter"] = rhs.module_filter;
+        node["pattern"] = rhs.pattern;
 
-    return node;
-  }
+        return node;
+    }
 
-  static bool decode(const Node& node, Options& rhs) {
-    if (!node.IsMap()) return false;
+    static bool decode(const Node& node, Options& rhs)
+    {
+        if (!node.IsMap()) {
+            return false;
+        }
 
-    if (node["color"]) rhs.print_color = node["color"].as<bool>();
-    if (node["module_filter"])
-      rhs.module_filter = node["module_filter"].as<std::string>();
-    if (node["pattern"])
-      rhs.pattern = node["pattern"].as<std::string>();
+        if (node["color"]) {
+            rhs.print_color = node["color"].as<bool>();
+        }
+        if (node["module_filter"]) {
+            rhs.module_filter = node["module_filter"].as<std::string>();
+        }
+        if (node["pattern"]) {
+            rhs.pattern = node["pattern"].as<std::string>();
+        }
 
-    return true;
-  }
+        return true;
+    }
 };
-}  // namespace YAML
+} // namespace YAML
 
 namespace ibmw::runtime::core::logger {
 
-void ConsoleLoggerDriver::Initialize(YAML::Node options_node) {
-  if (options_node && !options_node.IsNull())
-    options_ = options_node.as<Options>();
+void ConsoleLoggerDriver::Initialize(YAML::Node options_node)
+{
+    if (options_node && !options_node.IsNull()) {
+        options_ = options_node.as<Options>();
+    }
 
-  log_executor_ = get_executor_func_("");  // if input an  empty string , use watchdog_executor
-  MW_ASSERT(log_executor_, "Watchdog_executor is invalid.");
+    log_executor_ = get_executor_func_(""); // if input an  empty string , use watchdog_executor
+    MW_ASSERT(log_executor_, "Watchdog_executor is invalid.");
 
-  // Pre-compile the module filter regex once.
-  try {
-    compiled_module_filter_ = std::regex(options_.module_filter, std::regex::ECMAScript | std::regex::optimize);
-  } catch (const std::exception& e) {
-    fprintf(stderr, "Invalid module_filter regex '%s': %s\n", options_.module_filter.c_str(), e.what());
-    compiled_module_filter_ = std::regex("(.*)", std::regex::ECMAScript | std::regex::optimize);
-  }
+    // Pre-compile the module filter regex once.
+    try {
+        compiled_module_filter_ = std::regex(options_.module_filter, std::regex::ECMAScript | std::regex::optimize);
+    } catch (const std::exception& e) {
+        fprintf(stderr, "Invalid module_filter regex '%s': %s\n", options_.module_filter.c_str(), e.what());
+        compiled_module_filter_ = std::regex("(.*)", std::regex::ECMAScript | std::regex::optimize);
+    }
 
-  if (!options_.pattern.empty()) {
-    pattern_ = options_.pattern;
-  }
-  formatter_.SetPattern(pattern_);
+    if (!options_.pattern.empty()) {
+        pattern_ = options_.pattern;
+    }
+    formatter_.SetPattern(pattern_);
 
-  options_node = options_;
+    options_node = options_;
 
-  run_flag_.store(true);
+    run_flag_.store(true);
 }
 
-void ConsoleLoggerDriver::Log(const LogDataWrapper& log_data_wrapper) noexcept {
-  try {
-    if (!run_flag_.load()) [[unlikely]]
-      return;
-
-    if (!CheckLog(log_data_wrapper)) [[unlikely]]
-      return;
-
-    std::string log_data_str = formatter_.Format(log_data_wrapper);
-
-    auto log_work = [this, lvl = log_data_wrapper.lvl, log_data_str{std::move(log_data_str)}]() {
-      if (options_.print_color) {
-        static constexpr std::string_view
-            kColorArray[ibmw_log_level_t::IBMW_LOG_LEVEL_OFF] = {
-                "", CC_DBG, CC_INF, CC_WRN, CC_ERR, CC_FATAL};
-
-        if (kColorArray[lvl].empty()) {
-          std::cout.write(log_data_str.data(), log_data_str.size());
-        } else {
-          std::cout.write(kColorArray[lvl].data(), kColorArray[lvl].size())
-              .write(log_data_str.data(), log_data_str.size())
-              .write(CC_NONE, sizeof(CC_NONE) - 1);
+void ConsoleLoggerDriver::Log(const LogDataWrapper& log_data_wrapper) noexcept
+{
+    try {
+        if (!run_flag_.load()) [[unlikely]] {
+            return;
         }
-      } else {
-        std::cout.write(log_data_str.data(), log_data_str.size());
-      }
-      std::cout << '\n';
-      std::cout.flush();
-    };
 
-    log_executor_.Dispatch(std::move(log_work));
-  } catch (const std::exception& e) {
-    fprintf(stderr, "Log get exception: %s\n", e.what());
-  }
+        if (!CheckLog(log_data_wrapper)) [[unlikely]] {
+            return;
+        }
+
+        std::string log_data_str = formatter_.Format(log_data_wrapper);
+
+        auto log_work = [this, lvl = log_data_wrapper.lvl, log_data_str{std::move(log_data_str)}]() {
+            if (options_.print_color) {
+                static constexpr std::string_view kColorArray[ibmw_log_level_t::IBMW_LOG_LEVEL_OFF] = {
+                    "", CC_DBG, CC_INF, CC_WRN, CC_ERR, CC_FATAL};
+
+                if (kColorArray[lvl].empty()) {
+                    std::cout.write(log_data_str.data(), log_data_str.size());
+                } else {
+                    std::cout.write(kColorArray[lvl].data(), kColorArray[lvl].size())
+                        .write(log_data_str.data(), log_data_str.size())
+                        .write(CC_NONE, sizeof(CC_NONE) - 1);
+                }
+            } else {
+                std::cout.write(log_data_str.data(), log_data_str.size());
+            }
+            std::cout << '\n';
+            std::cout.flush();
+        };
+
+        log_executor_.Dispatch(std::move(log_work));
+    } catch (const std::exception& e) {
+        fprintf(stderr, "Log get exception: %s\n", e.what());
+    }
 }
 
-void ConsoleLoggerDriver::Flush() noexcept {
-  // Entries are written on the log executor, so wait until the ones queued
-  // before this call have run (CORE-015). The barrier owns the only reference
-  // to the promise: if the executor drops it, the wait returns at once.
-  try {
-    if (log_executor_ && !log_executor_.IsInCurrentExecutor()) {
-      auto done = std::make_shared<std::promise<void>>();
-      auto flushed = done->get_future();
-      log_executor_.Dispatch([done = std::move(done)] { done->set_value(); });
-      // A stalled log executor must not hold up the shutdown.
-      (void)flushed.wait_for(std::chrono::seconds(1));
+void ConsoleLoggerDriver::Flush() noexcept
+{
+    // Entries are written on the log executor, so wait until the ones queued
+    // before this call have run (CORE-015). The barrier owns the only reference
+    // to the promise: if the executor drops it, the wait returns at once.
+    try {
+        if (log_executor_ && !log_executor_.IsInCurrentExecutor()) {
+            auto done = std::make_shared<std::promise<void>>();
+            auto flushed = done->get_future();
+            log_executor_.Dispatch([done = std::move(done)] { done->set_value(); });
+            // A stalled log executor must not hold up the shutdown.
+            (void)flushed.wait_for(std::chrono::seconds(1));
+        }
+        std::cout.flush();
+    } catch (...) {
     }
-    std::cout.flush();
-  } catch (...) {
-  }
 }
 
-bool ConsoleLoggerDriver::CheckLog(const LogDataWrapper& log_data_wrapper) {
-  {
-    std::shared_lock lock(module_filter_map_mutex_);
-    auto find_itr = module_filter_map_.find(log_data_wrapper.module_name);
-    if (find_itr != module_filter_map_.end()) {
-      return find_itr->second;
+bool ConsoleLoggerDriver::CheckLog(const LogDataWrapper& log_data_wrapper)
+{
+    {
+        std::shared_lock lock(module_filter_map_mutex_);
+        auto find_itr = module_filter_map_.find(log_data_wrapper.module_name);
+        if (find_itr != module_filter_map_.end()) {
+            return find_itr->second;
+        }
     }
-  }
 
-  bool if_log = false;
+    bool if_log = false;
 
-  try {
-    if (std::regex_match(
-            log_data_wrapper.module_name.begin(),
-            log_data_wrapper.module_name.end(),
-            compiled_module_filter_)) {
-      if_log = true;
+    try {
+        if (std::regex_match(log_data_wrapper.module_name.begin(), log_data_wrapper.module_name.end(),
+                             compiled_module_filter_)) {
+            if_log = true;
+        }
+    } catch (const std::exception& e) {
+        fprintf(stderr, "Regex get exception, expr: %s, string: %s, exception info: %s\n",
+                options_.module_filter.c_str(), log_data_wrapper.module_name.data(), e.what());
     }
-  } catch (const std::exception& e) {
-    fprintf(stderr, "Regex get exception, expr: %s, string: %s, exception info: %s\n",
-            options_.module_filter.c_str(), log_data_wrapper.module_name.data(), e.what());
-  }
 
-  std::unique_lock lock(module_filter_map_mutex_);
-  module_filter_map_.emplace(log_data_wrapper.module_name, if_log);
+    std::unique_lock lock(module_filter_map_mutex_);
+    module_filter_map_.emplace(log_data_wrapper.module_name, if_log);
 
-  return if_log;
+    return if_log;
 }
-}  // namespace ibmw::runtime::core::logger
+} // namespace ibmw::runtime::core::logger

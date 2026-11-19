@@ -40,4 +40,4 @@ void EnableAltSignalStacks(bool enable);
 // thread). Released when the thread exits; no-op if it already has one.
 void EnsureAltSignalStackForCurrentThread();
 
-}  // namespace ibmw::runtime::core::util
+} // namespace ibmw::runtime::core::util

@@ -26,14 +26,16 @@
 namespace ibmw::common::util {
 namespace {
 
-TEST(SysTools, ExecutablePathMatchesProcSelfExe) {
-  const auto path = GetExecutablePath();
-  EXPECT_EQ(path, std::filesystem::read_symlink("/proc/self/exe").string());
+TEST(SysTools, ExecutablePathMatchesProcSelfExe)
+{
+    const auto path = GetExecutablePath();
+    EXPECT_EQ(path, std::filesystem::read_symlink("/proc/self/exe").string());
 }
 
-TEST(SysTools, PidMatchesGetpid) {
-  EXPECT_EQ(GetCurrentProcessPid(), std::to_string(getpid()));
+TEST(SysTools, PidMatchesGetpid)
+{
+    EXPECT_EQ(GetCurrentProcessPid(), std::to_string(getpid()));
 }
 
-}  // namespace
-}  // namespace ibmw::common::util
+} // namespace
+} // namespace ibmw::common::util

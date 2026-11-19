@@ -33,83 +33,72 @@
 namespace ibmw::runtime::core::executor {
 
 class ExecutorBus : public ISubsystem {
- public:
-  struct Options {
-    struct ExecutorOptions {
-      std::string name;
-      std::string type;
-      YAML::Node options;
+public:
+    struct Options {
+        struct ExecutorOptions {
+            std::string name;
+            std::string type;
+            YAML::Node options;
+        };
+        std::vector<ExecutorOptions> executors_options;
     };
-    std::vector<ExecutorOptions> executors_options;
-  };
 
-  using ExecutorGenFunc = std::function<std::unique_ptr<ExecutorBase>()>;
+    using ExecutorGenFunc = std::function<std::unique_ptr<ExecutorBase>()>;
 
- public:
-  ExecutorBus() = default;
-  ~ExecutorBus() override = default;
+public:
+    ExecutorBus() = default;
+    ~ExecutorBus() override = default;
 
-  ExecutorBus(const ExecutorBus&) = delete;
-  ExecutorBus& operator=(const ExecutorBus&) = delete;
+    ExecutorBus(const ExecutorBus&) = delete;
+    ExecutorBus& operator=(const ExecutorBus&) = delete;
 
-  void Initialize(YAML::Node options_node) override;
-  void Start() override;
-  void Shutdown() override;
+    void Initialize(YAML::Node options_node) override;
+    void Start() override;
+    void Shutdown() override;
 
-  void RegisterExecutorGenFunc(std::string_view type,
-                               ExecutorGenFunc&& executor_gen_func);
+    void RegisterExecutorGenFunc(std::string_view type, ExecutorGenFunc&& executor_gen_func);
 
-  const ExecutorBusAccess& GetExecutorAccess(const util::ModuleDetailInfo& module_info);
-  const ExecutorBusAccess& GetExecutorAccess(std::string_view module_name = "core") {
-    return GetExecutorAccess(
-        util::ModuleDetailInfo{.module_name = std::string(module_name), .pkg_path = "core"});
-  }
+    const ExecutorBusAccess& GetExecutorAccess(const util::ModuleDetailInfo& module_info);
+    const ExecutorBusAccess& GetExecutorAccess(std::string_view module_name = "core")
+    {
+        return GetExecutorAccess(util::ModuleDetailInfo{.module_name = std::string(module_name), .pkg_path = "core"});
+    }
 
-  std::list<std::pair<std::string, std::string>> GenInitializationReport() const override;
+    std::list<std::pair<std::string, std::string>> GenInitializationReport() const override;
 
-  ibmw::executor::ExecutorHandle GetExecutor(std::string_view executor_name);
+    ibmw::executor::ExecutorHandle GetExecutor(std::string_view executor_name);
 
-  void SetUsedExecutorName(std::string_view executor_name) {
-    used_executor_names_.emplace(executor_name);
-  }
+    void SetUsedExecutorName(std::string_view executor_name) { used_executor_names_.emplace(executor_name); }
 
-  const std::vector<std::unique_ptr<ExecutorBase>>& GetAllExecutors() const {
-    return executor_vec_;
-  }
+    const std::vector<std::unique_ptr<ExecutorBase>>& GetAllExecutors() const { return executor_vec_; }
 
-  const std::unordered_map<std::string, ExecutorGenFunc>& GetExecutorGenFuncMap() const {
-    return executor_gen_func_map_;
-  }
+    const std::unordered_map<std::string, ExecutorGenFunc>& GetExecutorGenFuncMap() const
+    {
+        return executor_gen_func_map_;
+    }
 
- private:
-  void RegisterAsioExecutorGenFunc();
-  void RegisterTBBExecutorGenFunc();
-  void RegisterSimpleThreadExecutorGenFunc();
-  void RegisterTimeWheelExecutorGenFunc();
+private:
+    void RegisterAsioExecutorGenFunc();
+    void RegisterTBBExecutorGenFunc();
+    void RegisterSimpleThreadExecutorGenFunc();
+    void RegisterTimeWheelExecutorGenFunc();
 
- private:
-  Options options_;
+private:
+    Options options_;
 
-  std::unordered_map<std::string, ExecutorGenFunc> executor_gen_func_map_;
+    std::unordered_map<std::string, ExecutorGenFunc> executor_gen_func_map_;
 
-  std::set<std::string> used_executor_names_;
+    std::set<std::string> used_executor_names_;
 
-  std::vector<std::unique_ptr<ExecutorBase>> executor_vec_;
+    std::vector<std::unique_ptr<ExecutorBase>> executor_vec_;
 
-  // GetExecutor() runs on logger and extension threads, concurrently with
-  // Shutdown() clearing the map.
-  mutable std::shared_mutex executor_access_mutex_;
-  std::unordered_map<
-      std::string,
-      std::unique_ptr<ExecutorAccess>,
-      ibmw::common::util::StringHash,
-      std::equal_to<>>
-      executor_access_map_;
+    // GetExecutor() runs on logger and extension threads, concurrently with
+    // Shutdown() clearing the map.
+    mutable std::shared_mutex executor_access_mutex_;
+    std::unordered_map<std::string, std::unique_ptr<ExecutorAccess>, ibmw::common::util::StringHash, std::equal_to<>>
+        executor_access_map_;
 
-  std::unordered_map<
-      std::string,
-      std::unique_ptr<ExecutorBusAccess>>
-      executor_bus_access_map_;
+    std::unordered_map<std::string, std::unique_ptr<ExecutorBusAccess>> executor_bus_access_map_;
 };
 
-}  // namespace ibmw::runtime::core::executor
+} // namespace ibmw::runtime::core::executor

@@ -23,39 +23,47 @@ namespace {
 using namespace ibmw::discovery;
 
 class PluginError final : public std::exception {
- public:
-  const char* what() const noexcept override { return "plugin-owned diagnostic"; }
+public:
+    const char* what() const noexcept override { return "plugin-owned diagnostic"; }
 };
 
-void FailAt(std::string_view stage) {
-  const char* setting = std::getenv("IBMW_DISCOVERY_TEST_FAILURE");
-  const std::string_view failure = setting ? setting : "";
-  if (!failure.starts_with(stage)) return;
-  if (failure.ends_with("empty")) throw std::runtime_error("");
-  // Any value that does not derive from std::exception.
-  constexpr int NON_STD_EXCEPTION_VALUE = 42;
-  if (failure.ends_with("nonstd")) throw NON_STD_EXCEPTION_VALUE;
-  throw PluginError();
+void FailAt(std::string_view stage)
+{
+    const char* setting = std::getenv("IBMW_DISCOVERY_TEST_FAILURE");
+    const std::string_view failure = setting ? setting : "";
+    if (!failure.starts_with(stage)) {
+        return;
+    }
+    if (failure.ends_with("empty")) {
+        throw std::runtime_error("");
+    }
+    // Any value that does not derive from std::exception.
+    constexpr int NON_STD_EXCEPTION_VALUE = 42;
+    if (failure.ends_with("nonstd")) {
+        throw NON_STD_EXCEPTION_VALUE;
+    }
+    throw PluginError();
 }
 
 class Provider final : public DiscoveryProvider {
- public:
-  void Start(const DiscoveryOptions&) override { FailAt("start"); }
-  DiscoverySnapshot Query(std::chrono::steady_clock::time_point) override {
-    FailAt("query");
-    return {};
-  }
-  void Stop() noexcept override {}
+public:
+    void Start(const DiscoveryOptions&) override { FailAt("start"); }
+    DiscoverySnapshot Query(std::chrono::steady_clock::time_point) override
+    {
+        FailAt("query");
+        return {};
+    }
+    void Stop() noexcept override {}
 };
-}  // namespace
+} // namespace
 
-extern "C" IBMW_CORE_EXTENSION_EXPORT
-ibmw::discovery::DiscoveryPluginV1 IbmwDiscoveryEntryV1() {
-  FailAt("entry");
-  return {.backend = ibmw::discovery::DiscoveryBackend::kDds,
-          .create = []() -> ibmw::discovery::DiscoveryProvider* {
-            FailAt("create");
-            return new Provider;
-          },
-          .destroy = [](ibmw::discovery::DiscoveryProvider* provider) noexcept { delete provider; }};
+extern "C" IBMW_CORE_EXTENSION_EXPORT ibmw::discovery::DiscoveryPluginV1 IbmwDiscoveryEntryV1()
+{
+    FailAt("entry");
+    return {.backend = ibmw::discovery::DiscoveryBackend::kDds,
+            .create = []() -> ibmw::discovery::DiscoveryProvider* {
+                FailAt("create");
+                return new Provider;
+            },
+            .destroy = [](ibmw::discovery::DiscoveryProvider* provider) noexcept { delete provider; }};
 }

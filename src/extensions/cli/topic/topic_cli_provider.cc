@@ -25,19 +25,19 @@ constexpr char kTopicProviderName[] = "topic";
 
 const ibmw_cli_command_v1_t kCliCommands[] = {{
     .name = {kTopicCommandName, sizeof(kTopicCommandName) - 1},
-    .description = {kTopicCommandDescription,
-                    sizeof(kTopicCommandDescription) - 1},
+    .description = {kTopicCommandDescription, sizeof(kTopicCommandDescription) - 1},
     .invoke = &RunTopicCommand,
 }};
 
-}  // namespace
+} // namespace
 
-extern "C" IBMW_CORE_EXTENSION_EXPORT ibmw_cli_entry_v1_t IbmwCliEntryV1() {
-  return ibmw_cli_entry_v1_t{
-      .abi_version = kIbmwCliAbiVersionV1,
-      .struct_size = sizeof(ibmw_cli_entry_v1_t),
-      .provider_name = {kTopicProviderName, sizeof(kTopicProviderName) - 1},
-      .command_count = 1,
-      .commands = kCliCommands,
-  };
+extern "C" IBMW_CORE_EXTENSION_EXPORT ibmw_cli_entry_v1_t IbmwCliEntryV1()
+{
+    return ibmw_cli_entry_v1_t{
+        .abi_version = kIbmwCliAbiVersionV1,
+        .struct_size = sizeof(ibmw_cli_entry_v1_t),
+        .provider_name = {kTopicProviderName, sizeof(kTopicProviderName) - 1},
+        .command_count = 1,
+        .commands = kCliCommands,
+    };
 }

@@ -20,11 +20,12 @@
 #include "normal_subscriber_module/normal_subscriber_module.h"
 
 static std::tuple<std::string_view, std::function<ibmw::Module*()>> ibmw_module_register_array[]{
-    {"NormalSubscriberModule", []() -> ibmw::Module* {
-       return new ibmw::examples::cpp::ros2_chn::normal_subscriber_module::NormalSubscriberModule();
+    {"NormalSubscriberModule",
+     []() -> ibmw::Module* {
+         return new ibmw::examples::cpp::ros2_chn::normal_subscriber_module::NormalSubscriberModule();
      }},
     {"BenchmarkSubscriberModule", []() -> ibmw::Module* {
-       return new ibmw::examples::cpp::ros2_chn::benchmark_subscriber_module::BenchmarkSubscriberModule();
+         return new ibmw::examples::cpp::ros2_chn::benchmark_subscriber_module::BenchmarkSubscriberModule();
      }}};
 
 IBMW_PKG_MAIN(ibmw_module_register_array)

@@ -56,7 +56,7 @@ typedef uint64_t ibmw_driver_slot_t;
 #define IBMW_DRIVER_SLOT_INVALID ((ibmw_driver_slot_t)0)
 
 #ifdef __cplusplus
-}  // extern "C"
+} // extern "C"
 
 namespace ibmw {
 
@@ -68,16 +68,17 @@ namespace ibmw {
  * offset_basis = 0xcbf29ce484222325
  * FNV_prime    = 0x100000001b3
  */
-constexpr ibmw_driver_slot_t DriverSlotFromString(const char* s) noexcept {
-  ibmw_driver_slot_t h = 0xcbf29ce484222325ULL;
-  while (*s) {
-    h ^= static_cast<ibmw_driver_slot_t>(static_cast<unsigned char>(*s++));
-    h *= 0x100000001b3ULL;
-  }
-  return h;
+constexpr ibmw_driver_slot_t DriverSlotFromString(const char* s) noexcept
+{
+    ibmw_driver_slot_t h = 0xcbf29ce484222325ULL;
+    while (*s) {
+        h ^= static_cast<ibmw_driver_slot_t>(static_cast<unsigned char>(*s++));
+        h *= 0x100000001b3ULL;
+    }
+    return h;
 }
 
-}  // namespace ibmw
+} // namespace ibmw
 
 /**
  * @brief Compute the slot id of a TransportDriver subclass at compile time.
@@ -89,9 +90,8 @@ constexpr ibmw_driver_slot_t DriverSlotFromString(const char* s) noexcept {
  * Usage in user pkgs:
  *   if (slot == IBMW_DRIVER_ID(MyTransportDriver)) { ... }
  */
-#define IBMW_DRIVER_ID(DriverT) \
-  (::ibmw::DriverSlotFromString(DriverT::kStableDriverId))
+#define IBMW_DRIVER_ID(DriverT) (::ibmw::DriverSlotFromString(DriverT::kStableDriverId))
 
-#endif  // __cplusplus
+#endif // __cplusplus
 
-#endif  // IBMW_API_C_DRIVER_SLOT_H_
+#endif // IBMW_API_C_DRIVER_SLOT_H_

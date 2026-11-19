@@ -29,30 +29,31 @@
 namespace my_project {
 
 class Ros2RpcClientModule : public ibmw::Module {
- public:
-  Ros2RpcClientModule() = default;
-  ~Ros2RpcClientModule() override = default;
+public:
+    Ros2RpcClientModule() = default;
+    ~Ros2RpcClientModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "Ros2RpcClientModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "Ros2RpcClientModule"};
+    }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  auto GetLogger() { return core_.GetLogger(); }
+private:
+    auto GetLogger() { return core_.GetLogger(); }
 
-  ibmw::co::Task<void> MainLoop();
+    ibmw::co::Task<void> MainLoop();
 
-  ibmw::Runtime core_;
-  ibmw::executor::ExecutorHandle executor_;
+    ibmw::Runtime core_;
+    ibmw::executor::ExecutorHandle executor_;
 
-  ibmw::co::AsyncScope scope_;
-  std::atomic_bool run_flag_{true};
+    ibmw::co::AsyncScope scope_;
+    std::atomic_bool run_flag_{true};
 
-  std::shared_ptr<example_ros2::srv::RosTestRpcCoAccess> access_;
+    std::shared_ptr<example_ros2::srv::RosTestRpcCoAccess> access_;
 };
 
-}  // namespace my_project
+} // namespace my_project

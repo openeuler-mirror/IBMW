@@ -29,38 +29,34 @@
 namespace ibmw::examples::loaned_message_demo {
 
 class PlainPublisherModule : public ibmw::Module {
- public:
-  PlainPublisherModule() = default;
-  ~PlainPublisherModule() override = default;
+public:
+    PlainPublisherModule() = default;
+    ~PlainPublisherModule() override = default;
 
-  ModuleDescriptor Info() const override {
-    return ModuleDescriptor{.module_name = "PlainPublisherModule"};
-  }
+    ModuleDescriptor Info() const override { return ModuleDescriptor{.module_name = "PlainPublisherModule"}; }
 
-  bool Setup(ibmw::Runtime core) override;
-  ibmw::logger::LoggerRef GetLogger() const { return core_.GetLogger(); }
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    ibmw::logger::LoggerRef GetLogger() const { return core_.GetLogger(); }
+    bool Run() override;
+    void Stop() override;
 
-  void SetDdsDriver(ibmw::extensions::dds_extension::DdsTransportDriver* driver) {
-    driver_ = driver;
-  }
+    void SetDdsDriver(ibmw::extensions::dds_extension::DdsTransportDriver* driver) { driver_ = driver; }
 
- private:
-  void PublishLoop();
-  void PrintStatistics();
+private:
+    void PublishLoop();
+    void PrintStatistics();
 
-  ibmw::Runtime core_;
-  ibmw::extensions::dds_extension::DdsTransportDriver* driver_ = nullptr;
+    ibmw::Runtime core_;
+    ibmw::extensions::dds_extension::DdsTransportDriver* driver_ = nullptr;
 
-  using PointPublisher = ibmw::extensions::dds_extension::Ros2StylePublisher<geometry_msgs::msg::Point>;
-  std::shared_ptr<PointPublisher> loaned_publisher_;
+    using PointPublisher = ibmw::extensions::dds_extension::Ros2StylePublisher<geometry_msgs::msg::Point>;
+    std::shared_ptr<PointPublisher> loaned_publisher_;
 
-  std::thread publish_thread_;
-  std::atomic<bool> running_{false};
-  uint64_t publish_count_{0};
-  uint64_t zero_copy_count_{0};
-  uint64_t fallback_count_{0};
+    std::thread publish_thread_;
+    std::atomic<bool> running_{false};
+    uint64_t publish_count_{0};
+    uint64_t zero_copy_count_{0};
+    uint64_t fallback_count_{0};
 };
 
-}  // namespace ibmw::examples::loaned_message_demo
+} // namespace ibmw::examples::loaned_message_demo

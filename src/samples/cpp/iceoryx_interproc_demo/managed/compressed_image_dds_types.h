@@ -32,5 +32,4 @@
 #include "CompressedImage.hpp"
 #include "CompressedImageCdrAux.ipp"
 
-IBMW_DDS_TYPE_NAME(ibmw::protocols::sensor::CompressedImage,
-                    "iceoryx_demo::CompressedImage")
+IBMW_DDS_TYPE_NAME(ibmw::protocols::sensor::CompressedImage, "iceoryx_demo::CompressedImage")

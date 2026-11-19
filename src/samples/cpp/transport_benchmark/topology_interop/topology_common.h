@@ -32,73 +32,90 @@ inline constexpr size_t SEND_OFFSET = FIELD_BYTES;
 inline constexpr size_t RELAY_OFFSET = SEND_OFFSET + FIELD_BYTES;
 inline constexpr size_t MAGIC_OFFSET = RELAY_OFFSET + FIELD_BYTES;
 inline constexpr size_t HEADER_BYTES = MAGIC_OFFSET + FIELD_BYTES;
-inline void Make(std_msgs::msg::UInt8MultiArray& m, uint64_t seq, uint64_t send,
-                 uint64_t relay = 0) {
-  m.data.assign(kBytes, kFill);
-  std::memcpy(m.data.data(), &seq, FIELD_BYTES);
-  std::memcpy(m.data.data() + SEND_OFFSET, &send, FIELD_BYTES);
-  std::memcpy(m.data.data() + RELAY_OFFSET, &relay, FIELD_BYTES);
-  std::memcpy(m.data.data() + MAGIC_OFFSET, &kMagic, FIELD_BYTES);
+inline void Make(std_msgs::msg::UInt8MultiArray& m, uint64_t seq, uint64_t send, uint64_t relay = 0)
+{
+    m.data.assign(kBytes, kFill);
+    std::memcpy(m.data.data(), &seq, FIELD_BYTES);
+    std::memcpy(m.data.data() + SEND_OFFSET, &send, FIELD_BYTES);
+    std::memcpy(m.data.data() + RELAY_OFFSET, &relay, FIELD_BYTES);
+    std::memcpy(m.data.data() + MAGIC_OFFSET, &kMagic, FIELD_BYTES);
 }
-inline bool Decode(const std_msgs::msg::UInt8MultiArray& m, uint64_t* seq, uint64_t* send,
-                   uint64_t* relay) {
-  if (m.data.size() != kBytes) return false;
-  for (size_t i = HEADER_BYTES; i < kBytes; i++)
-    if (m.data[i] != kFill) return false;
-  uint64_t magic = 0;
-  std::memcpy(seq, m.data.data(), FIELD_BYTES);
-  std::memcpy(send, m.data.data() + SEND_OFFSET, FIELD_BYTES);
-  std::memcpy(relay, m.data.data() + RELAY_OFFSET, FIELD_BYTES);
-  std::memcpy(&magic, m.data.data() + MAGIC_OFFSET, FIELD_BYTES);
-  return magic == kMagic;
+inline bool Decode(const std_msgs::msg::UInt8MultiArray& m, uint64_t* seq, uint64_t* send, uint64_t* relay)
+{
+    if (m.data.size() != kBytes) {
+        return false;
+    }
+    for (size_t i = HEADER_BYTES; i < kBytes; i++) {
+        if (m.data[i] != kFill) {
+            return false;
+        }
+    }
+    uint64_t magic = 0;
+    std::memcpy(seq, m.data.data(), FIELD_BYTES);
+    std::memcpy(send, m.data.data() + SEND_OFFSET, FIELD_BYTES);
+    std::memcpy(relay, m.data.data() + RELAY_OFFSET, FIELD_BYTES);
+    std::memcpy(&magic, m.data.data() + MAGIC_OFFSET, FIELD_BYTES);
+    return magic == kMagic;
 }
 struct Options {
-  std::string role, sink_id, config, csv, status, jsonl;
-  uint32_t hz = 100, warmup = 50, count = 3000;
+    std::string role, sink_id, config, csv, status, jsonl;
+    uint32_t hz = 100, warmup = 50, count = 3000;
 };
-inline bool Uint(const char* s, uint32_t* v, bool allow_zero = false) {
-  try {
-    size_t n = 0;
-    auto x = std::stoul(s, &n);
-    if (!*s || s[n] || (!allow_zero && !x) || x > UINT32_MAX) return false;
-    *v = x;
-    return true;
-  } catch (...) {
-    return false;
-  }
+inline bool Uint(const char* s, uint32_t* v, bool allow_zero = false)
+{
+    try {
+        size_t n = 0;
+        auto x = std::stoul(s, &n);
+        if (!*s || s[n] || (!allow_zero && !x) || x > UINT32_MAX) {
+            return false;
+        }
+        *v = x;
+        return true;
+    } catch (...) {
+        return false;
+    }
 }
-inline bool Parse(int ac, char** av, Options& o, bool dds) {
-  for (int i = 1; i < ac; i++) {
-    std::string a = av[i];
-    if (a == "--help" || i + 1 >= ac) return false;
-    auto v = av[++i];
-    if (a == "--role")
-      o.role = v;
-    else if (a == "--sink-id")
-      o.sink_id = v;
-    else if (a == "--config")
-      o.config = v;
-    else if (a == "--csv")
-      o.csv = v;
-    else if (a == "--status")
-      o.status = v;
-    else if (a == "--jsonl")
-      o.jsonl = v;
-    else if (a == "--hz") {
-      if (!Uint(v, &o.hz)) return false;
-    } else if (a == "--warmup-messages") {
-      if (!Uint(v, &o.warmup, true)) return false;
-    } else if (a == "--message-count") {
-      if (!Uint(v, &o.count)) return false;
-    } else
-      return false;
-  }
-  return (o.role == "source" || o.role == "relay" ||
-          (o.role == "sink" && (o.sink_id == "A" || o.sink_id == "B"))) &&
-         (!dds || !o.config.empty());
+inline bool Parse(int ac, char** av, Options& o, bool dds)
+{
+    for (int i = 1; i < ac; i++) {
+        std::string a = av[i];
+        if (a == "--help" || i + 1 >= ac) {
+            return false;
+        }
+        auto v = av[++i];
+        if (a == "--role") {
+            o.role = v;
+        } else if (a == "--sink-id") {
+            o.sink_id = v;
+        } else if (a == "--config") {
+            o.config = v;
+        } else if (a == "--csv") {
+            o.csv = v;
+        } else if (a == "--status") {
+            o.status = v;
+        } else if (a == "--jsonl") {
+            o.jsonl = v;
+        } else if (a == "--hz") {
+            if (!Uint(v, &o.hz)) {
+                return false;
+            }
+        } else if (a == "--warmup-messages") {
+            if (!Uint(v, &o.warmup, true)) {
+                return false;
+            }
+        } else if (a == "--message-count") {
+            if (!Uint(v, &o.count)) {
+                return false;
+            }
+        } else {
+            return false;
+        }
+    }
+    return (o.role == "source" || o.role == "relay" || (o.role == "sink" && (o.sink_id == "A" || o.sink_id == "B"))) &&
+           (!dds || !o.config.empty());
 }
-inline bool Valid(const std_msgs::msg::UInt8MultiArray& m, uint64_t now, uint64_t* seq,
-                  uint64_t* send, uint64_t* relay) {
-  return Decode(m, seq, send, relay) && *send && *relay && *send <= *relay && *relay <= now;
+inline bool Valid(const std_msgs::msg::UInt8MultiArray& m, uint64_t now, uint64_t* seq, uint64_t* send, uint64_t* relay)
+{
+    return Decode(m, seq, send, relay) && *send && *relay && *send <= *relay && *relay <= now;
 }
-}  // namespace ibmw::topology
+} // namespace ibmw::topology

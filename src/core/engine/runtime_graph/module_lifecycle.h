@@ -20,9 +20,7 @@
 
 namespace ibmw::runtime::core::runtime_graph {
 
-nlohmann::json ModuleLifecycleStatusToJson(
-    const ibmw::extension::ModuleLifecycleStatus& status);
-ibmw::extension::ModuleLifecycleStatus ModuleLifecycleStatusFromJson(
-    const nlohmann::json& value);
+nlohmann::json ModuleLifecycleStatusToJson(const ibmw::extension::ModuleLifecycleStatus& status);
+ibmw::extension::ModuleLifecycleStatus ModuleLifecycleStatusFromJson(const nlohmann::json& value);
 
-}  // namespace ibmw::runtime::core::runtime_graph
+} // namespace ibmw::runtime::core::runtime_graph

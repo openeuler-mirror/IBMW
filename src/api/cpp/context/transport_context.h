@@ -23,15 +23,15 @@
 namespace ibmw::context {
 
 enum class TransportState : uint32_t {
-  kOn = 0,
-  kOff,
+    kOn = 0,
+    kOff,
 };
 
 struct TransportResource {
-  ibmw::transport::SenderRef pub;
-  ibmw::transport::ReceiverRef sub;
-  std::any pub_f;
-  std::any sub_f;
+    ibmw::transport::SenderRef pub;
+    ibmw::transport::ReceiverRef sub;
+    std::any pub_f;
+    std::any sub_f;
 };
 
-}  // namespace ibmw::context
+} // namespace ibmw::context

@@ -24,30 +24,33 @@ namespace {
 constexpr int ARGUMENTS_MATCH = 17;
 constexpr int ARGUMENTS_MISMATCH = 19;
 
-int Invoke(int argc, const char* const* argv) {
-  using Args = std::vector<std::string_view>;
-  const Args args(argv, argv + argc);
-  for (const std::string_view command : {"bag", "topic", "inspect"}) {
-    if (args == Args{command, "--help"}) return ARGUMENTS_MATCH;
-  }
-  if (!args.empty() && args[0] == "bag") {
-    return args == Args{"bag", "record", "--help", "two words"} ? ARGUMENTS_MATCH
-                                                                : ARGUMENTS_MISMATCH;
-  }
-  for (const std::string_view command : {"inspect", "topic"}) {
-    if (args == Args{command, "--help", "two words"}) return ARGUMENTS_MATCH;
-  }
-  return ARGUMENTS_MISMATCH;
+int Invoke(int argc, const char* const* argv)
+{
+    using Args = std::vector<std::string_view>;
+    const Args args(argv, argv + argc);
+    for (const std::string_view command : {"bag", "topic", "inspect"}) {
+        if (args == Args{command, "--help"}) {
+            return ARGUMENTS_MATCH;
+        }
+    }
+    if (!args.empty() && args[0] == "bag") {
+        return args == Args{"bag", "record", "--help", "two words"} ? ARGUMENTS_MATCH : ARGUMENTS_MISMATCH;
+    }
+    for (const std::string_view command : {"inspect", "topic"}) {
+        if (args == Args{command, "--help", "two words"}) {
+            return ARGUMENTS_MATCH;
+        }
+    }
+    return ARGUMENTS_MISMATCH;
 }
 
-const ibmw_cli_command_v1_t kCommands[] = {
-    {{"inspect", 7}, {"Fixture command", 15}, &Invoke},
-    {{"topic", 5}, {"Topic fixture", 13}, &Invoke},
-    {{"bag", 3}, {"Bag fixture", 11}, &Invoke}};
+const ibmw_cli_command_v1_t kCommands[] = {{{"inspect", 7}, {"Fixture command", 15}, &Invoke},
+                                           {{"topic", 5}, {"Topic fixture", 13}, &Invoke},
+                                           {{"bag", 3}, {"Bag fixture", 11}, &Invoke}};
 
-}  // namespace
+} // namespace
 
-extern "C" IBMW_CORE_EXTENSION_EXPORT ibmw_cli_entry_v1_t IbmwCliEntryV1() {
-  return {kIbmwCliAbiVersionV1, sizeof(ibmw_cli_entry_v1_t),
-          {"fixture", 7}, 3, kCommands};
+extern "C" IBMW_CORE_EXTENSION_EXPORT ibmw_cli_entry_v1_t IbmwCliEntryV1()
+{
+    return {kIbmwCliAbiVersionV1, sizeof(ibmw_cli_entry_v1_t), {"fixture", 7}, 3, kCommands};
 }

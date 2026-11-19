@@ -26,24 +26,24 @@
 namespace ibmw::examples::cpp::context::RpcServerInlineModule {
 
 class RpcServerInlineModule : public ibmw::Module {
- public:
-  RpcServerInlineModule() = default;
-  ~RpcServerInlineModule() override = default;
+public:
+    RpcServerInlineModule() = default;
+    ~RpcServerInlineModule() override = default;
 
-  ModuleDescriptor Info() const override { return ModuleDescriptor{.module_name = "RpcServerInlineModule"}; }
+    ModuleDescriptor Info() const override { return ModuleDescriptor{.module_name = "RpcServerInlineModule"}; }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  ibmw::logger::LoggerRef GetLogger() const { return ctx_ptr_->GetLogger(); }
+private:
+    ibmw::logger::LoggerRef GetLogger() const { return ctx_ptr_->GetLogger(); }
 
- private:
-  std::shared_ptr<ibmw::context::Context> ctx_ptr_;
+private:
+    std::shared_ptr<ibmw::context::Context> ctx_ptr_;
 
-  std::string service_name_;
-  double rpc_frq_;
+    std::string service_name_;
+    double rpc_frq_;
 };
 
-}  // namespace ibmw::examples::cpp::context::RpcServerInlineModule
+} // namespace ibmw::examples::cpp::context::RpcServerInlineModule

@@ -29,34 +29,31 @@
 namespace ibmw::samples::dds_xml_wide {
 
 class SubscriberModule final : public ibmw::Module {
- public:
-  explicit SubscriberModule(std::function<void()> shutdown = {})
-      : shutdown_(std::move(shutdown)) {}
+public:
+    explicit SubscriberModule(std::function<void()> shutdown = {}) : shutdown_(std::move(shutdown)) {}
 
-  ibmw::ModuleDescriptor Info() const override {
-    return {.module_name = "IbmwXmlWideSubscriberModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override { return {.module_name = "IbmwXmlWideSubscriberModule"}; }
 
-  bool Setup(ibmw::Runtime) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime) override;
+    bool Run() override;
+    void Stop() override;
 
-  bool Passed() const;
-  bool TopicsComplete() const;
-  uint32_t ReceivedTopicCount() const;
-  void OnServiceRequest(bool valid);
+    bool Passed() const;
+    bool TopicsComplete() const;
+    uint32_t ReceivedTopicCount() const;
+    void OnServiceRequest(bool valid);
 
- private:
-  void RequestShutdown();
+private:
+    void RequestShutdown();
 
-  ibmw::Runtime core_;
-  std::function<void()> shutdown_;
-  std::atomic<uint16_t> mask_{0};
-  std::atomic<bool> service_ok_{false};
-  std::atomic<bool> running_{false};
-  std::atomic<bool> shutdown_requested_{false};
-  std::shared_ptr<slam_toolbox::srv::SerializePoseGraphSyncService> service_;
-  std::thread timeout_thread_;
+    ibmw::Runtime core_;
+    std::function<void()> shutdown_;
+    std::atomic<uint16_t> mask_{0};
+    std::atomic<bool> service_ok_{false};
+    std::atomic<bool> running_{false};
+    std::atomic<bool> shutdown_requested_{false};
+    std::shared_ptr<slam_toolbox::srv::SerializePoseGraphSyncService> service_;
+    std::thread timeout_thread_;
 };
 
-}  // namespace ibmw::samples::dds_xml_wide
+} // namespace ibmw::samples::dds_xml_wide

@@ -42,8 +42,8 @@
 // IBMW_R1_EXEMPT_END
 
 struct R8ValidationMsg {
-  int32_t a;
-  int32_t b;
+    int32_t a;
+    int32_t b;
 };
 
 // IBMW_R2_EXEMPT_BEGIN
@@ -51,25 +51,24 @@ namespace iox_ext = ibmw::extensions::iceoryx_extension;
 // IBMW_R2_EXEMPT_END
 
 class MixedApiModule {
- public:
-  // IBMW_R2_EXEMPT_BEGIN
-  using legacy_iox_marker = iox_ext::IoxStylePublisher<R8ValidationMsg>;
-  // IBMW_R2_EXEMPT_END
-  using v2_driver_slot_marker =
-      decltype(ibmw::transport::publisher_for<R8ValidationMsg>(
-          std::declval<ibmw::Runtime&>(), std::string_view{}));
+public:
+    // IBMW_R2_EXEMPT_BEGIN
+    using legacy_iox_marker = iox_ext::IoxStylePublisher<R8ValidationMsg>;
+    // IBMW_R2_EXEMPT_END
+    using v2_driver_slot_marker =
+        decltype(ibmw::transport::publisher_for<R8ValidationMsg>(std::declval<ibmw::Runtime&>(), std::string_view{}));
 
- private:
-  // IBMW_R3_EXEMPT_BEGIN
-  iox_ext::IceoryxTransportDriver* driver_{nullptr};
-  // IBMW_R3_EXEMPT_END
+private:
+    // IBMW_R3_EXEMPT_BEGIN
+    iox_ext::IceoryxTransportDriver* driver_{nullptr};
+    // IBMW_R3_EXEMPT_END
 };
 
 // IBMW_R2_EXEMPT_BEGIN
-static_assert(sizeof(iox_ext::IbmwR82SlotMixCheck<MixedApiModule>) >= 0,
-              "instantiate trip wire");
+static_assert(sizeof(iox_ext::IbmwR82SlotMixCheck<MixedApiModule>) >= 0, "instantiate trip wire");
 // IBMW_R2_EXEMPT_END
 
-int main() {
-  return 0;
+int main()
+{
+    return 0;
 }

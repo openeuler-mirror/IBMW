@@ -26,11 +26,11 @@ extern "C" {
  *
  */
 typedef struct {
-  /// Char buffer
-  char* str;
+    /// Char buffer
+    char* str;
 
-  /// Length of char buffer
-  size_t len;
+    /// Length of char buffer
+    size_t len;
 } ibmw_string_t;
 
 /**
@@ -38,11 +38,11 @@ typedef struct {
  *
  */
 typedef struct {
-  /// String array
-  ibmw_string_t* str_array;
+    /// String array
+    ibmw_string_t* str_array;
 
-  /// Length of string array
-  size_t len;
+    /// Length of string array
+    size_t len;
 } ibmw_string_array_t;
 
 /**
@@ -50,11 +50,11 @@ typedef struct {
  *
  */
 typedef struct {
-  /// Const char buffer
-  const char* str;
+    /// Const char buffer
+    const char* str;
 
-  /// Length of char buffer
-  size_t len;
+    /// Length of char buffer
+    size_t len;
 } ibmw_string_view_t;
 
 /**
@@ -62,11 +62,11 @@ typedef struct {
  *
  */
 typedef struct {
-  /// String view array
-  const ibmw_string_view_t* str_array;
+    /// String view array
+    const ibmw_string_view_t* str_array;
 
-  /// Length of string view array
-  size_t len;
+    /// Length of string view array
+    size_t len;
 } ibmw_string_view_array_t;
 
 #ifdef __cplusplus

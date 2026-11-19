@@ -19,7 +19,7 @@
 
 #if defined(IBMW_EXECUTOR_USE_STDEXEC)
 
-  #include <exec/task.hpp>
+#include <exec/task.hpp>
 
 namespace ibmw::co {
 
@@ -30,7 +30,7 @@ using Task = typename exec::task<T>;
 
 #elif defined(IBMW_EXECUTOR_USE_SELFDEV_CORO)
 
-  #include "ibmw_selfdev/coro/task.h"
+#include "ibmw_selfdev/coro/task.h"
 
 namespace ibmw::co {
 
@@ -41,7 +41,7 @@ using Task = typename ibmw::selfdev::coro::Task<T>;
 
 #else
 
-  #include <unifex/task.hpp>
+#include <unifex/task.hpp>
 
 namespace ibmw::co {
 

@@ -22,12 +22,11 @@ namespace ibmw::context {
 class Context;
 
 class OpBase {
- protected:
-  OpBase(Context& ctx, ibmw::common::util::SourceLocation loc) noexcept
-      : ctx_(ctx), loc_(loc) {}
+protected:
+    OpBase(Context& ctx, ibmw::common::util::SourceLocation loc) noexcept : ctx_(ctx), loc_(loc) {}
 
-  Context& ctx_;
-  ibmw::common::util::SourceLocation loc_;
+    Context& ctx_;
+    ibmw::common::util::SourceLocation loc_;
 };
 
-}  // namespace ibmw::context
+} // namespace ibmw::context

@@ -49,21 +49,22 @@
  *                       "ibmw::protocols::example::ExampleEventMsg")
  *   IBMW_DDS_REGISTER_CONTEXT_TYPE(ibmw::protocols::example::ExampleEventMsg)
  */
-#define IBMW_DDS_REGISTER_CONTEXT_TYPE(DdsType)                                \
-  namespace ibmw {                                                             \
-  template <>                                                                  \
-  struct MessageTypeSupportTraits<DdsType> {                                   \
-    static const ibmw_type_support_base_t* Get() {                             \
-      return ibmw::dds::GetDdsMessageTypeSupport<DdsType>();                   \
-    }                                                                          \
-  };                                                                           \
-  }                                                                            \
-  namespace ibmw::transport {                                                    \
-  template <>                                                                  \
-  struct MessagePublisherTraits<DdsType> {                                     \
-    static void PublishMsg(SenderRef publisher, ContextRef ctx_ref,          \
-                           const DdsType& msg) {                               \
-      ibmw::transport::Send<DdsType>(publisher, ctx_ref, msg);               \
-    }                                                                          \
-  };                                                                           \
-  }
+#define IBMW_DDS_REGISTER_CONTEXT_TYPE(DdsType)                                             \
+    namespace ibmw {                                                                        \
+    template <>                                                                             \
+    struct MessageTypeSupportTraits<DdsType> {                                              \
+        static const ibmw_type_support_base_t* Get()                                        \
+        {                                                                                   \
+            return ibmw::dds::GetDdsMessageTypeSupport<DdsType>();                          \
+        }                                                                                   \
+    };                                                                                      \
+    }                                                                                       \
+    namespace ibmw::transport {                                                             \
+    template <>                                                                             \
+    struct MessagePublisherTraits<DdsType> {                                                \
+        static void PublishMsg(SenderRef publisher, ContextRef ctx_ref, const DdsType& msg) \
+        {                                                                                   \
+            ibmw::transport::Send<DdsType>(publisher, ctx_ref, msg);                        \
+        }                                                                                   \
+    };                                                                                      \
+    }

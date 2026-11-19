@@ -27,7 +27,6 @@
 #include "rpc_server_inline_module/rpc_server_inline_module.h"
 #include "rpc_server_on_executor_module/rpc_server_on_executor_module.h"
 
-using ibmw::examples::cpp::context::transport_publisher_module::ChnPublisherModule;
 using ibmw::examples::cpp::context::ChnSubscriberInlineModule::ChnSubscriberInlineModule;
 using ibmw::examples::cpp::context::ChnSubscriberOnExecutorModule::ChnSubscriberOnExecutorModule;
 using ibmw::examples::cpp::context::executor_module::ExecutorModule;
@@ -35,6 +34,7 @@ using ibmw::examples::cpp::context::logger_module::LoggerModule;
 using ibmw::examples::cpp::context::RpcClientModule::RpcClientModule;
 using ibmw::examples::cpp::context::RpcServerInlineModule::RpcServerInlineModule;
 using ibmw::examples::cpp::context::RpcServerOnExecutorModule::RpcServerOnExecutorModule;
+using ibmw::examples::cpp::context::transport_publisher_module::ChnPublisherModule;
 
 static std::tuple<std::string_view, std::function<ibmw::Module*()>> ibmw_module_register_array[]{
     {"ContextExecutorModule", []() -> ibmw::Module* { return new ExecutorModule(); }},

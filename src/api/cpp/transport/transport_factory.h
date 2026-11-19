@@ -29,13 +29,15 @@
 namespace ibmw::transport {
 
 template <typename T>
-inline SenderAccess<T> publisher_for(Runtime& rt, std::string_view topic) {
-  return SenderAccess<T>(rt.GetTransport().GetPublisher(topic));
+inline SenderAccess<T> publisher_for(Runtime& rt, std::string_view topic)
+{
+    return SenderAccess<T>(rt.GetTransport().GetPublisher(topic));
 }
 
 template <typename T>
-inline ReceiverAccess<T> subscriber_for(Runtime& rt, std::string_view topic) {
-  return ReceiverAccess<T>(rt.GetTransport().GetSubscriber(topic));
+inline ReceiverAccess<T> subscriber_for(Runtime& rt, std::string_view topic)
+{
+    return ReceiverAccess<T>(rt.GetTransport().GetSubscriber(topic));
 }
 
-}  // namespace ibmw::transport
+} // namespace ibmw::transport

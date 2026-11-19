@@ -23,27 +23,24 @@
 namespace ibmw::executor {
 
 class ExecutorBusRef {
- public:
-  ExecutorBusRef() = default;
-  explicit ExecutorBusRef(const ibmw_executor_bus_base_t* base_ptr)
-      : base_ptr_(base_ptr) {}
-  ~ExecutorBusRef() = default;
+public:
+    ExecutorBusRef() = default;
+    explicit ExecutorBusRef(const ibmw_executor_bus_base_t* base_ptr) : base_ptr_(base_ptr) {}
+    ~ExecutorBusRef() = default;
 
-  explicit operator bool() const { return (base_ptr_ != nullptr); }
+    explicit operator bool() const { return (base_ptr_ != nullptr); }
 
-  const ibmw_executor_bus_base_t* NativeHandle() const {
-    return base_ptr_;
-  }
+    const ibmw_executor_bus_base_t* NativeHandle() const { return base_ptr_; }
 
-  ExecutorHandle GetExecutor(std::string_view executor_name) const {
-    MW_ASSERT(base_ptr_, "Reference is null.");
-    const auto* executor = base_ptr_->get_executor(
-        base_ptr_->ctx, ibmw::util::ToIbmwStringView(executor_name));
-    return ibmw::util::IsCompleteAbiTable(executor) ? ExecutorHandle(executor) : ExecutorHandle();
-  }
+    ExecutorHandle GetExecutor(std::string_view executor_name) const
+    {
+        MW_ASSERT(base_ptr_, "Reference is null.");
+        const auto* executor = base_ptr_->get_executor(base_ptr_->ctx, ibmw::util::ToIbmwStringView(executor_name));
+        return ibmw::util::IsCompleteAbiTable(executor) ? ExecutorHandle(executor) : ExecutorHandle();
+    }
 
- private:
-  const ibmw_executor_bus_base_t* base_ptr_ = nullptr;
+private:
+    const ibmw_executor_bus_base_t* base_ptr_ = nullptr;
 };
 
-}  // namespace ibmw::executor
+} // namespace ibmw::executor

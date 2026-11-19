@@ -23,15 +23,14 @@
 
 namespace ibmw::cli::doctor {
 struct LogCheckResult {
-  std::string module, actual, expected;
-  CheckStatus status = CheckStatus::kSkipped;
-  std::string message;
+    std::string module, actual, expected;
+    CheckStatus status = CheckStatus::kSkipped;
+    std::string message;
 };
 
 // Compare runtime thresholds with explicit requirements; no assumed default.
 // Requested/expected loggers absent from the response remain UNKNOWN.
-std::vector<LogCheckResult> CheckLogLevels(
-    const std::map<std::string, std::string>& actual,
-    const std::map<std::string, std::string>& expected,
-    const std::vector<std::string>& requested = {});
-}  // namespace ibmw::cli::doctor
+std::vector<LogCheckResult> CheckLogLevels(const std::map<std::string, std::string>& actual,
+                                           const std::map<std::string, std::string>& expected,
+                                           const std::vector<std::string>& requested = {});
+} // namespace ibmw::cli::doctor

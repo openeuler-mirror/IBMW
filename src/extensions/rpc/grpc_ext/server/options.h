@@ -27,43 +27,42 @@ namespace ibmw::extensions::grpc_extension::server {
 using Tcp = boost::asio::ip::tcp;
 
 struct ServerOptions {
-  static constexpr std::chrono::milliseconds MIN_MGR_TIMER_DT{100};
-  static constexpr std::chrono::seconds MIN_NO_DATA_DURATION{10};
+    static constexpr std::chrono::milliseconds MIN_MGR_TIMER_DT{100};
+    static constexpr std::chrono::seconds MIN_NO_DATA_DURATION{10};
 
-  Tcp::endpoint ep = Tcp::endpoint{boost::asio::ip::address_v4(), 50050};
+    Tcp::endpoint ep = Tcp::endpoint{boost::asio::ip::address_v4(), 50050};
 
-  size_t max_connection_num = 1024;
+    size_t max_connection_num = 1024;
 
-  std::chrono::nanoseconds mgr_timer_dt = std::chrono::seconds(5);
+    std::chrono::nanoseconds mgr_timer_dt = std::chrono::seconds(5);
 
-  std::chrono::nanoseconds max_no_data_duration = std::chrono::seconds(60);
+    std::chrono::nanoseconds max_no_data_duration = std::chrono::seconds(60);
 
-  static ServerOptions Verify(const ServerOptions& verify_options) {
-    ServerOptions options(verify_options);
+    static ServerOptions Verify(const ServerOptions& verify_options)
+    {
+        ServerOptions options(verify_options);
 
-    options.max_connection_num = std::clamp<size_t>(options.max_connection_num,
-                                                    1,
-                                                    Tcp::acceptor::max_listen_connections);
+        options.max_connection_num =
+            std::clamp<size_t>(options.max_connection_num, 1, Tcp::acceptor::max_listen_connections);
 
-    options.mgr_timer_dt = std::max<std::chrono::nanoseconds>(options.mgr_timer_dt,
-                                                              MIN_MGR_TIMER_DT);
+        options.mgr_timer_dt = std::max<std::chrono::nanoseconds>(options.mgr_timer_dt, MIN_MGR_TIMER_DT);
 
-    options.max_no_data_duration = std::max<std::chrono::nanoseconds>(options.max_no_data_duration,
-                                                                      MIN_NO_DATA_DURATION);
+        options.max_no_data_duration =
+            std::max<std::chrono::nanoseconds>(options.max_no_data_duration, MIN_NO_DATA_DURATION);
 
-    return options;
-  }
+        return options;
+    }
 
-  http2::Session::Http2Settings http2_settings;
+    http2::Session::Http2Settings http2_settings;
 };
 
 struct ConnectionOptions {
-  explicit ConnectionOptions(const ServerOptions& options)
-      : max_no_data_duration(options.max_no_data_duration),
-        http2_settings(options.http2_settings) {}
+    explicit ConnectionOptions(const ServerOptions& options)
+        : max_no_data_duration(options.max_no_data_duration), http2_settings(options.http2_settings)
+    {}
 
-  std::chrono::nanoseconds max_no_data_duration;
-  http2::Session::Http2Settings http2_settings;
+    std::chrono::nanoseconds max_no_data_duration;
+    http2::Session::Http2Settings http2_settings;
 };
 
-}  // namespace ibmw::extensions::grpc_extension::server
+} // namespace ibmw::extensions::grpc_extension::server

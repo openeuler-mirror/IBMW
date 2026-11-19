@@ -64,47 +64,44 @@
 namespace ibmw::samples::transport_benchmark::iox_loan_v2 {
 
 class PublisherModule : public ibmw::Module {
- public:
-  PublisherModule() = default;
-  ~PublisherModule() override = default;
+public:
+    PublisherModule() = default;
+    ~PublisherModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "IoxLoanV2PublisherModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "IoxLoanV2PublisherModule"};
+    }
 
-  // Injected after Engine::Initialize() and used only by PreparePodTopics().
-  // The publish hot loop never touches the driver.
-  void SetIceoryxDriver(
-      ibmw::extensions::iceoryx_extension::IceoryxTransportDriver* d) {
-    driver_ = d;
-  }
+    // Injected after Engine::Initialize() and used only by PreparePodTopics().
+    // The publish hot loop never touches the driver.
+    void SetIceoryxDriver(ibmw::extensions::iceoryx_extension::IceoryxTransportDriver* d) { driver_ = d; }
 
-  // Registers all POD topics while the engine and PoshRuntime are initialized,
-  // but before Engine::Start() transitions the driver to its hot state.
-  bool PreparePodTopics();
+    // Registers all POD topics while the engine and PoshRuntime are initialized,
+    // but before Engine::Start() transitions the driver to its hot state.
+    bool PreparePodTopics();
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  void PublishLoop();
+private:
+    void PublishLoop();
 
-  ibmw::Runtime core_;
-  ibmw::extensions::iceoryx_extension::IceoryxTransportDriver* driver_{nullptr};
-  bool pod_topics_prepared_{false};
+    ibmw::Runtime core_;
+    ibmw::extensions::iceoryx_extension::IceoryxTransportDriver* driver_{nullptr};
+    bool pod_topics_prepared_{false};
 
-  // One named SenderRef per Plain bench type. Same shape as iox_send so
-  // the only per-row difference vs. iox_send is the publish-side call
-  // (LoanedSample<T>::Borrow + Publish vs. Send).
-#define IBMW_LOAN_V2_SENDER_DECL(LBL, N, ALIAS) \
-  ibmw::transport::SenderRef sender_##N##_;
-  IBMW_BENCH_PLAIN_FOR_EACH(IBMW_LOAN_V2_SENDER_DECL)
+    // One named SenderRef per Plain bench type. Same shape as iox_send so
+    // the only per-row difference vs. iox_send is the publish-side call
+    // (LoanedSample<T>::Borrow + Publish vs. Send).
+#define IBMW_LOAN_V2_SENDER_DECL(LBL, N, ALIAS) ibmw::transport::SenderRef sender_##N##_;
+    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_LOAN_V2_SENDER_DECL)
 #undef IBMW_LOAN_V2_SENDER_DECL
 
-  BenchOptions opts_;
-  std::atomic<bool> running_{false};
-  std::thread thread_;
+    BenchOptions opts_;
+    std::atomic<bool> running_{false};
+    std::thread thread_;
 };
 
-}  // namespace ibmw::samples::transport_benchmark::iox_loan_v2
+} // namespace ibmw::samples::transport_benchmark::iox_loan_v2

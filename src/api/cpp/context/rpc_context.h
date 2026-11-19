@@ -23,14 +23,14 @@
 namespace ibmw::context {
 
 enum class RpcState : uint32_t {
-  kOn = 0,
-  kOff,
+    kOn = 0,
+    kOff,
 };
 
 struct RpcResource {
-  std::any call_f;
-  std::any serve_f;
-  std::string func_name;
+    std::any call_f;
+    std::any serve_f;
+    std::string func_name;
 };
 
-}  // namespace ibmw::context
+} // namespace ibmw::context

@@ -84,9 +84,10 @@ namespace ibmw::transport {
 namespace details {
 // Receives the error reports of LoanedSubscriber callbacks; tests may
 // replace its functions.
-inline ibmw::common::util::LoggerWrapper& LoanedCallbackErrorLogger() {
-  static ibmw::common::util::LoggerWrapper logger;
-  return logger;
+inline ibmw::common::util::LoggerWrapper& LoanedCallbackErrorLogger()
+{
+    static ibmw::common::util::LoggerWrapper logger;
+    return logger;
 }
 
 // Runs a user callback inside the noexcept C-ABI bridge of one subscription.
@@ -94,221 +95,205 @@ inline ibmw::common::util::LoggerWrapper& LoanedCallbackErrorLogger() {
 // callback that always throws cannot flood the log) and the sample is
 // dropped (API-031). The normal path costs nothing extra.
 class LoanedCallbackGuard {
- public:
-  explicit LoanedCallbackGuard(std::string_view msg_type) : msg_type_(msg_type) {}
+public:
+    explicit LoanedCallbackGuard(std::string_view msg_type) : msg_type_(msg_type) {}
 
-  template <class F>
-  void Invoke(F&& f) noexcept {
-    try {
-      std::forward<F>(f)();
-    } catch (const std::exception& e) {
-      Report(e.what());
-    } catch (...) {
-      Report("unknown exception");
+    template <class F>
+    void Invoke(F&& f) noexcept
+    {
+        try {
+            std::forward<F>(f)();
+        } catch (const std::exception& e) {
+            Report(e.what());
+        } catch (...) {
+            Report("unknown exception");
+        }
     }
-  }
 
- private:
-  void Report(const char* what) noexcept {
-    try {
-      const auto now_ms = static_cast<int64_t>(
-          std::chrono::duration_cast<std::chrono::milliseconds>(
-              std::chrono::steady_clock::now().time_since_epoch())
-              .count());
-      auto next = next_report_ms_.load(std::memory_order_relaxed);
-      if (now_ms < next ||
-          !next_report_ms_.compare_exchange_strong(next, now_ms + 1000, std::memory_order_relaxed)) {
-        return;
-      }
-      MW_LOG(LoanedCallbackErrorLogger(), ibmw::common::util::kLogLevelError,
-             "LoanedSubscriber callback for '{}' threw: {}; the sample was dropped.",
-             msg_type_, what);
-    } catch (...) {
+private:
+    void Report(const char* what) noexcept
+    {
+        try {
+            const auto now_ms = static_cast<int64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                                         std::chrono::steady_clock::now().time_since_epoch())
+                                                         .count());
+            auto next = next_report_ms_.load(std::memory_order_relaxed);
+            if (now_ms < next ||
+                !next_report_ms_.compare_exchange_strong(next, now_ms + 1000, std::memory_order_relaxed)) {
+                return;
+            }
+            MW_LOG(LoanedCallbackErrorLogger(), ibmw::common::util::kLogLevelError,
+                   "LoanedSubscriber callback for '{}' threw: {}; the sample was dropped.", msg_type_, what);
+        } catch (...) {
+        }
     }
-  }
 
-  const std::string msg_type_;
-  std::atomic<int64_t> next_report_ms_{0};
+    const std::string msg_type_;
+    std::atomic<int64_t> next_report_ms_{0};
 };
-}  // namespace details
+} // namespace details
 
 template <typename T>
 class LoanedSubscriber {
-  static_assert(std::is_trivially_copyable_v<T>,
-                "LoanedSubscriber<T> requires T to be trivially copyable.");
+    static_assert(std::is_trivially_copyable_v<T>, "LoanedSubscriber<T> requires T to be trivially copyable.");
 
- public:
-  // Fixed-size typed callback: receives a reference into the loaned
-  // payload region. Pointer dies when the callback returns.
-  using TypedCallback = std::function<void(const T& msg)>;
+public:
+    // Fixed-size typed callback: receives a reference into the loaned
+    // payload region. Pointer dies when the callback returns.
+    using TypedCallback = std::function<void(const T& msg)>;
 
-  // Variable-size typed callback: extra `size_t` is the loan-time
-  // payload size (>= sizeof(T)) so users can iterate trailing bytes.
-  using TypedCallbackBytes = std::function<void(const T& msg, size_t size)>;
+    // Variable-size typed callback: extra `size_t` is the loan-time
+    // payload size (>= sizeof(T)) so users can iterate trailing bytes.
+    using TypedCallbackBytes = std::function<void(const T& msg, size_t size)>;
 
-  using RetainedCallback =
-      std::function<void(const T& msg, size_t size, ReceivedLoan loan)>;
+    using RetainedCallback = std::function<void(const T& msg, size_t size, ReceivedLoan loan)>;
 
-  // Attach a typed zero-copy receive callback to the named topic+type.
-  //
-  // Returns true if a driver claimed the loan path (typically a SHM
-  // transport); false if no driver supports zero-copy receive for this
-  // topic+type binding. The receiver remains attached for the lifetime
-  // of the dispatcher (Init->Shutdown); the framework owns the
-  // bookkeeping.
-  static bool Attach(ReceiverRef receiver,
-                     std::string_view msg_type,
-                     TypedCallback cb) noexcept {
-    try {
-      if (!receiver) return false;
-      auto cb_holder = std::move(cb);
+    // Attach a typed zero-copy receive callback to the named topic+type.
+    //
+    // Returns true if a driver claimed the loan path (typically a SHM
+    // transport); false if no driver supports zero-copy receive for this
+    // topic+type binding. The receiver remains attached for the lifetime
+    // of the dispatcher (Init->Shutdown); the framework owns the
+    // bookkeeping.
+    static bool Attach(ReceiverRef receiver, std::string_view msg_type, TypedCallback cb) noexcept
+    {
+        try {
+            if (!receiver) {
+                return false;
+            }
+            auto cb_holder = std::move(cb);
 
-      // C ABI loan callback signature:
-      //   void(ctx_ptr, payload_ptr, payload_size, release_callback)
-      // We bridge it into TypedCallback after a sizeof(T) sanity check.
-      LoanedMessageCallback bridged(
-        [cb_holder = std::move(cb_holder),
-         guard = std::make_shared<details::LoanedCallbackGuard>(msg_type)](
-            const ibmw_transport_context_base_t* /*ctx_ptr*/,
-            const void* payload_ptr,
-            size_t payload_size,
-            ibmw_function_base_t* /*release_callback*/) {
-          if (payload_ptr == nullptr || payload_size < sizeof(T)) return;
-          // Public callback boundary: user exceptions must not cross the
-          // noexcept Function invoker used by the C ABI bridge.
-          guard->Invoke([&] {
-            cb_holder(*static_cast<const T*>(payload_ptr));
-          });
-        });
+            // C ABI loan callback signature:
+            //   void(ctx_ptr, payload_ptr, payload_size, release_callback)
+            // We bridge it into TypedCallback after a sizeof(T) sanity check.
+            LoanedMessageCallback bridged(
+                [cb_holder = std::move(cb_holder), guard = std::make_shared<details::LoanedCallbackGuard>(msg_type)](
+                    const ibmw_transport_context_base_t* /*ctx_ptr*/, const void* payload_ptr, size_t payload_size,
+                    ibmw_function_base_t* /*release_callback*/) {
+                    if (payload_ptr == nullptr || payload_size < sizeof(T)) {
+                        return;
+                    }
+                    // Public callback boundary: user exceptions must not cross the
+                    // noexcept Function invoker used by the C ABI bridge.
+                    guard->Invoke([&] { cb_holder(*static_cast<const T*>(payload_ptr)); });
+                });
 
-      // msg_type_support is required by the dispatcher for symmetry with
-      // OnMessage. Drivers that can do zero-copy receive (SHM transports)
-      // ignore it (POD URL is keyed on (topic, msg_type) string only).
-      // Pass the generic POD type-support so the call signature matches.
-      return receiver.AttachLoaned(GetPodTypeSupport(msg_type),
-                                   std::move(bridged));
-    } catch (...) {
-      return false;
-    }
-  }
-
-  // Variable-size variant: callback is invoked with (T const&,
-  // payload_size). Useful for flexible-array-suffix layouts where T
-  // sits at offset 0 followed by trailing bytes.
-  static bool AttachBytes(ReceiverRef receiver,
-                          std::string_view msg_type,
-                          TypedCallbackBytes cb) noexcept {
-    try {
-      if (!receiver) return false;
-      auto cb_holder = std::move(cb);
-
-      LoanedMessageCallback bridged(
-        [cb_holder = std::move(cb_holder),
-         guard = std::make_shared<details::LoanedCallbackGuard>(msg_type)](
-            const ibmw_transport_context_base_t* /*ctx_ptr*/,
-            const void* payload_ptr,
-            size_t payload_size,
-            ibmw_function_base_t* /*release_callback*/) {
-          if (payload_ptr == nullptr || payload_size < sizeof(T)) return;
-          // See Attach(): this bridge is a noexcept callback boundary.
-          guard->Invoke([&] {
-            cb_holder(*static_cast<const T*>(payload_ptr), payload_size);
-          });
-        });
-
-      return receiver.AttachLoaned(GetPodTypeSupport(msg_type),
-                                   std::move(bridged));
-    } catch (...) {
-      return false;
-    }
-  }
-
-  static bool AttachLeaseBytes(ReceiverRef receiver,
-                               std::string_view msg_type,
-                               RetainedCallback cb,
-                               LoanedSubscription* out_subscription,
-                               RetainedLoanOptions options) noexcept {
-    try {
-      if (!receiver || !cb || out_subscription == nullptr ||
-          options.max_outstanding == 0) {
-        return false;
-      }
-
-      LoanedMessageCallback bridged(
-        [cb_holder = std::move(cb),
-         guard = std::make_shared<details::LoanedCallbackGuard>(msg_type)](
-            const ibmw_transport_context_base_t* /*ctx_ptr*/,
-            const void* payload_ptr,
-            size_t payload_size,
-            ibmw_function_base_t* release_callback) {
-          ReceivedLoan loan(payload_ptr, payload_size, release_callback);
-          if (payload_ptr == nullptr || payload_size < sizeof(T)) return;
-          // Local/moved ReceivedLoan destruction releases exactly once.
-          guard->Invoke([&] {
-            cb_holder(*static_cast<const T*>(payload_ptr), payload_size,
-                      std::move(loan));
-          });
-        });
-
-      return receiver.AttachLoanedRetained(
-          GetPodTypeSupport(msg_type), std::move(bridged), out_subscription,
-          options);
-    } catch (...) {
-      return false;
-    }
-  }
-
- private:
-  // The loan fast lane is keyed on (topic, msg_type) strings only: SHM-capable
-  // drivers that override AttachLoaned do not deserialize the payload. The
-  // dispatcher still keeps the type support in every driver's handler info,
-  // so each (T, msg_type) gets a complete one that lives for the process
-  // (API-030). POD payloads are never serialized: those ops report failure.
-  static const ibmw_type_support_base_t* GetPodTypeSupport(
-      std::string_view msg_type) {
-    struct Entry {
-      std::string name;
-      ibmw_type_support_base_t base;
-    };
-    static std::mutex mutex;
-    // Leaked on purpose: drivers may use the pointers during static destruction.
-    static auto& entries = *new std::map<std::string, std::unique_ptr<Entry>, std::less<>>();
-
-    // Built before the lookup so an unrepresentable name throws first.
-    std::string name(msg_type);
-    std::lock_guard lock(mutex);
-    auto itr = entries.find(name);
-    if (itr == entries.end()) {
-      auto entry = std::make_unique<Entry>(Entry{.name = std::move(name), .base = kPodTypeSupportOps});
-      entry->base.ctx = &entry->name;
-      itr = entries.emplace(entry->name, std::move(entry)).first;
-    }
-    return &itr->second->base;
-  }
-
-  static constexpr ibmw_type_support_base_t kPodTypeSupportOps{
-      .type_name = [](void* ctx) -> ibmw_string_view_t {
-        const auto* name = static_cast<const std::string*>(ctx);
-        return ibmw_string_view_t{name->data(), name->size()};
-      },
-      .create = [](void*) -> void* {
-        if constexpr (std::is_default_constructible_v<T>) {
-          return new (std::nothrow) T();
-        } else {
-          return nullptr;
+            // msg_type_support is required by the dispatcher for symmetry with
+            // OnMessage. Drivers that can do zero-copy receive (SHM transports)
+            // ignore it (POD URL is keyed on (topic, msg_type) string only).
+            // Pass the generic POD type-support so the call signature matches.
+            return receiver.AttachLoaned(GetPodTypeSupport(msg_type), std::move(bridged));
+        } catch (...) {
+            return false;
         }
-      },
-      .destroy = [](void*, void* msg) { delete static_cast<T*>(msg); },
-      .copy = [](void*, const void* from, void* to) { std::memcpy(to, from, sizeof(T)); },
-      .move = [](void*, void* from, void* to) { std::memcpy(to, from, sizeof(T)); },
-      .serialize = [](void*, ibmw_string_view_t, const void*, const ibmw_buffer_array_allocator_t*,
-                      ibmw_buffer_array_t*) -> bool { return false; },
-      .deserialize = [](void*, ibmw_string_view_t, ibmw_buffer_array_view_t, void*) -> bool { return false; },
-      .serialization_types_supported_num = [](void*) -> size_t { return 0; },
-      .serialization_types_supported_list = [](void*) -> const ibmw_string_view_t* { return nullptr; },
-      .custom_type_support_ptr = [](void*) -> const void* { return nullptr; },
-      .msg_min_size = sizeof(T),
-      .ctx = nullptr};
+    }
+
+    // Variable-size variant: callback is invoked with (T const&,
+    // payload_size). Useful for flexible-array-suffix layouts where T
+    // sits at offset 0 followed by trailing bytes.
+    static bool AttachBytes(ReceiverRef receiver, std::string_view msg_type, TypedCallbackBytes cb) noexcept
+    {
+        try {
+            if (!receiver) {
+                return false;
+            }
+            auto cb_holder = std::move(cb);
+
+            LoanedMessageCallback bridged(
+                [cb_holder = std::move(cb_holder), guard = std::make_shared<details::LoanedCallbackGuard>(msg_type)](
+                    const ibmw_transport_context_base_t* /*ctx_ptr*/, const void* payload_ptr, size_t payload_size,
+                    ibmw_function_base_t* /*release_callback*/) {
+                    if (payload_ptr == nullptr || payload_size < sizeof(T)) {
+                        return;
+                    }
+                    // See Attach(): this bridge is a noexcept callback boundary.
+                    guard->Invoke([&] { cb_holder(*static_cast<const T*>(payload_ptr), payload_size); });
+                });
+
+            return receiver.AttachLoaned(GetPodTypeSupport(msg_type), std::move(bridged));
+        } catch (...) {
+            return false;
+        }
+    }
+
+    static bool AttachLeaseBytes(ReceiverRef receiver, std::string_view msg_type, RetainedCallback cb,
+                                 LoanedSubscription* out_subscription, RetainedLoanOptions options) noexcept
+    {
+        try {
+            if (!receiver || !cb || out_subscription == nullptr || options.max_outstanding == 0) {
+                return false;
+            }
+
+            LoanedMessageCallback bridged([cb_holder = std::move(cb),
+                                           guard = std::make_shared<details::LoanedCallbackGuard>(msg_type)](
+                                              const ibmw_transport_context_base_t* /*ctx_ptr*/, const void* payload_ptr,
+                                              size_t payload_size, ibmw_function_base_t* release_callback) {
+                ReceivedLoan loan(payload_ptr, payload_size, release_callback);
+                if (payload_ptr == nullptr || payload_size < sizeof(T)) {
+                    return;
+                }
+                // Local/moved ReceivedLoan destruction releases exactly once.
+                guard->Invoke([&] { cb_holder(*static_cast<const T*>(payload_ptr), payload_size, std::move(loan)); });
+            });
+
+            return receiver.AttachLoanedRetained(GetPodTypeSupport(msg_type), std::move(bridged), out_subscription,
+                                                 options);
+        } catch (...) {
+            return false;
+        }
+    }
+
+private:
+    // The loan fast lane is keyed on (topic, msg_type) strings only: SHM-capable
+    // drivers that override AttachLoaned do not deserialize the payload. The
+    // dispatcher still keeps the type support in every driver's handler info,
+    // so each (T, msg_type) gets a complete one that lives for the process
+    // (API-030). POD payloads are never serialized: those ops report failure.
+    static const ibmw_type_support_base_t* GetPodTypeSupport(std::string_view msg_type)
+    {
+        struct Entry {
+            std::string name;
+            ibmw_type_support_base_t base;
+        };
+        static std::mutex mutex;
+        // Leaked on purpose: drivers may use the pointers during static destruction.
+        static auto& entries = *new std::map<std::string, std::unique_ptr<Entry>, std::less<>>();
+
+        // Built before the lookup so an unrepresentable name throws first.
+        std::string name(msg_type);
+        std::lock_guard lock(mutex);
+        auto itr = entries.find(name);
+        if (itr == entries.end()) {
+            auto entry = std::make_unique<Entry>(Entry{.name = std::move(name), .base = kPodTypeSupportOps});
+            entry->base.ctx = &entry->name;
+            itr = entries.emplace(entry->name, std::move(entry)).first;
+        }
+        return &itr->second->base;
+    }
+
+    static constexpr ibmw_type_support_base_t kPodTypeSupportOps{
+        .type_name = [](void* ctx) -> ibmw_string_view_t {
+            const auto* name = static_cast<const std::string*>(ctx);
+            return ibmw_string_view_t{name->data(), name->size()};
+        },
+        .create = [](void*) -> void* {
+            if constexpr (std::is_default_constructible_v<T>) {
+                return new (std::nothrow) T();
+            } else {
+                return nullptr;
+            }
+        },
+        .destroy = [](void*, void* msg) { delete static_cast<T*>(msg); },
+        .copy = [](void*, const void* from, void* to) { std::memcpy(to, from, sizeof(T)); },
+        .move = [](void*, void* from, void* to) { std::memcpy(to, from, sizeof(T)); },
+        .serialize = [](void*, ibmw_string_view_t, const void*, const ibmw_buffer_array_allocator_t*,
+                        ibmw_buffer_array_t*) -> bool { return false; },
+        .deserialize = [](void*, ibmw_string_view_t, ibmw_buffer_array_view_t, void*) -> bool { return false; },
+        .serialization_types_supported_num = [](void*) -> size_t { return 0; },
+        .serialization_types_supported_list = [](void*) -> const ibmw_string_view_t* { return nullptr; },
+        .custom_type_support_ptr = [](void*) -> const void* { return nullptr; },
+        .msg_min_size = sizeof(T),
+        .ctx = nullptr};
 };
 
-}  // namespace ibmw::transport
+} // namespace ibmw::transport

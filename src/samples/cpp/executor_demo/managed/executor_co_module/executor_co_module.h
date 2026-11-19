@@ -22,22 +22,24 @@
 
 namespace ibmw::examples::cpp::executor::executor_co_module {
 class ExecutorCoModule : public ibmw::Module {
- public:
-  ExecutorCoModule() = default;
-  ~ExecutorCoModule() override = default;
-  ModuleDescriptor Info() const override { return ModuleDescriptor{.module_name = "ExecutorCoModule"}; }
-  bool Setup(ibmw::Runtime ibmw_ptr) override;
-  bool Run() override;
-  void Stop() override;
- private:
-  auto GetLogger() { return core_.GetLogger(); }
-  co::Task<void> SimpleExecuteDemo();
-  co::Task<void> ThreadSafeDemo();
-  co::Task<void> TimeScheduleDemo();
- private:
-  ibmw::Runtime core_;
-  co::IbmwContext ctx_;
-  co::AsyncScope scope_;
-  std::atomic_bool run_flag_ = true;
+public:
+    ExecutorCoModule() = default;
+    ~ExecutorCoModule() override = default;
+    ModuleDescriptor Info() const override { return ModuleDescriptor{.module_name = "ExecutorCoModule"}; }
+    bool Setup(ibmw::Runtime ibmw_ptr) override;
+    bool Run() override;
+    void Stop() override;
+
+private:
+    auto GetLogger() { return core_.GetLogger(); }
+    co::Task<void> SimpleExecuteDemo();
+    co::Task<void> ThreadSafeDemo();
+    co::Task<void> TimeScheduleDemo();
+
+private:
+    ibmw::Runtime core_;
+    co::IbmwContext ctx_;
+    co::AsyncScope scope_;
+    std::atomic_bool run_flag_ = true;
 };
-}
+} // namespace ibmw::examples::cpp::executor::executor_co_module

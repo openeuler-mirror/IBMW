@@ -20,14 +20,25 @@
 #include "shm_ext/shm_bus.h"
 
 namespace ibmw::extensions::shm_extension {
-std::shared_ptr<void> CreateDriverReporterState(std::string_view) noexcept { return nullptr; }
-bool PreparePublisherReporter(void*, ShmPublisher&, const runtime::core::transport::TransportInfo&) noexcept {
-  return true;
+std::shared_ptr<void> CreateDriverReporterState(std::string_view) noexcept
+{
+    return nullptr;
 }
-bool PrepareSubscriptionReporter(void*, ShmSubscriptionOptions&, std::string_view, std::string_view) noexcept {
-  return true;
+bool PreparePublisherReporter(void*, ShmPublisher&, const runtime::core::transport::TransportInfo&) noexcept
+{
+    return true;
 }
-bool CommitSubscriptionReporter(const ShmSubscriptionOptions&) noexcept { return true; }
-}  // namespace ibmw::extensions::shm_extension
+bool PrepareSubscriptionReporter(void*, ShmSubscriptionOptions&, std::string_view, std::string_view) noexcept
+{
+    return true;
+}
+bool CommitSubscriptionReporter(const ShmSubscriptionOptions&) noexcept
+{
+    return true;
+}
+} // namespace ibmw::extensions::shm_extension
 
-extern "C" IBMW_SHM_EXPORT const ibmw_reporter_v1* ibmw_shm_query_host_reporter_v1(void) noexcept { return nullptr; }
+extern "C" IBMW_SHM_EXPORT const ibmw_reporter_v1* ibmw_shm_query_host_reporter_v1(void) noexcept
+{
+    return nullptr;
+}

@@ -74,19 +74,17 @@ template <typename ActionT, typename = void>
 struct IsActionTraitsSpecialized : std::false_type {};
 
 template <typename ActionT>
-struct IsActionTraitsSpecialized<
-    ActionT, std::void_t<typename ActionTraits<ActionT>::SendGoalRequest>>
+struct IsActionTraitsSpecialized<ActionT, std::void_t<typename ActionTraits<ActionT>::SendGoalRequest>>
     : std::true_type {};
 
-}  // namespace detail
+} // namespace detail
 
 // Compile-time guard usable inside facade templates. Yields a readable error
 // when a user instantiates Server/Client for an action whose generated
 // ActionTraits specialization was not included.
 template <typename ActionT>
-inline constexpr bool kActionTraitsSpecialized =
-    detail::IsActionTraitsSpecialized<ActionT>::value;
+inline constexpr bool kActionTraitsSpecialized = detail::IsActionTraitsSpecialized<ActionT>::value;
 
-}  // namespace ibmw::action
+} // namespace ibmw::action
 
-#endif  // IBMW_API_CPP_ACTION_ACTION_TRAITS_H_
+#endif // IBMW_API_CPP_ACTION_ACTION_TRAITS_H_

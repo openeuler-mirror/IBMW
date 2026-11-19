@@ -22,8 +22,14 @@
 namespace coro_dso {
 
 // Completes synchronously; its final awaiter runs in this DSO's code.
-DSO_EXPORT ibmw::selfdev::coro::Task<int> HostChild() { co_return 1; }
+DSO_EXPORT ibmw::selfdev::coro::Task<int> HostChild()
+{
+    co_return 1;
+}
 
-}  // namespace coro_dso
+} // namespace coro_dso
 
-extern "C" DSO_EXPORT void* CoroDsoHostSlot() { return &ibmw::selfdev::coro::detail::CurrentStartRecord(); }
+extern "C" DSO_EXPORT void* CoroDsoHostSlot()
+{
+    return &ibmw::selfdev::coro::detail::CurrentStartRecord();
+}

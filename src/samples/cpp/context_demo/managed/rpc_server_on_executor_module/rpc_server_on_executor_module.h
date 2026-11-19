@@ -26,25 +26,25 @@
 namespace ibmw::examples::cpp::context::RpcServerOnExecutorModule {
 
 class RpcServerOnExecutorModule : public ibmw::Module {
- public:
-  RpcServerOnExecutorModule() = default;
-  ~RpcServerOnExecutorModule() override = default;
+public:
+    RpcServerOnExecutorModule() = default;
+    ~RpcServerOnExecutorModule() override = default;
 
-  ModuleDescriptor Info() const override { return ModuleDescriptor{.module_name = "RpcServerOnExecutorModule"}; }
+    ModuleDescriptor Info() const override { return ModuleDescriptor{.module_name = "RpcServerOnExecutorModule"}; }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  ibmw::logger::LoggerRef GetLogger() const { return ctx_ptr_->GetLogger(); }
+private:
+    ibmw::logger::LoggerRef GetLogger() const { return ctx_ptr_->GetLogger(); }
 
- private:
-  std::shared_ptr<ibmw::context::Context> ctx_ptr_;
-  ibmw::executor::ExecutorHandle work_executor_;
+private:
+    std::shared_ptr<ibmw::context::Context> ctx_ptr_;
+    ibmw::executor::ExecutorHandle work_executor_;
 
-  std::string service_name_;
-  double rpc_frq_;
+    std::string service_name_;
+    double rpc_frq_;
 };
 
-}  // namespace ibmw::examples::cpp::context::RpcServerOnExecutorModule
+} // namespace ibmw::examples::cpp::context::RpcServerOnExecutorModule

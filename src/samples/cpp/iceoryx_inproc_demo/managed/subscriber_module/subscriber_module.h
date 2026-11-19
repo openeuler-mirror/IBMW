@@ -21,20 +21,18 @@
 namespace iceoryx_inproc_demo {
 
 class SubscriberModule : public ibmw::Module {
- public:
-  SubscriberModule() = default;
-  ~SubscriberModule() override = default;
+public:
+    SubscriberModule() = default;
+    ~SubscriberModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "SubscriberModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override { return ibmw::ModuleDescriptor{.module_name = "SubscriberModule"}; }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  ibmw::Runtime core_;
+private:
+    ibmw::Runtime core_;
 };
 
-}  // namespace iceoryx_inproc_demo
+} // namespace iceoryx_inproc_demo

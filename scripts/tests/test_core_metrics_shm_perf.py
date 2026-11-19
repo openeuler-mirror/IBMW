@@ -372,7 +372,7 @@ class StatusReconciliation(unittest.TestCase):
         pub=(BENCH/"shm_loaned_ctx/managed/publisher_module/publisher_module.cc").read_text()
         for key in g.PUBLISHER_STATUS_KEYS:self.assertIn(f'\\"{key}\\"',pub)
         self.assertIn("PERF_PUBLISHER_RUNNING",pub)
-        self.assertIn("if (opts_.measure_begin_monotonic_ns != 0) {\n    std::cout",pub)
+        self.assertIn("if (opts_.measure_begin_monotonic_ns != 0) {\n        std::cout",pub)
     def test_shutdown_stays_out_of_signal_handler(self):
         main=(BENCH/"shm_loaned_ctx/standalone/publisher_app/main.cc").read_text()
         self.assertNotIn("g_engine_ptr",main)

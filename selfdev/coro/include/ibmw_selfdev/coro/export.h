@@ -33,10 +33,10 @@
 // Calls from other DSOs into Start()/Finish() (two per co_await): GCC's noplt
 // calls through the GOT directly instead of through a PLT stub.
 #if defined(__has_attribute)
-  #if __has_attribute(noplt)
-    #define IBMW_SELFDEV_CORO_NOPLT __attribute__((noplt))
-  #endif
+#if __has_attribute(noplt)
+#define IBMW_SELFDEV_CORO_NOPLT __attribute__((noplt))
+#endif
 #endif
 #if !defined(IBMW_SELFDEV_CORO_NOPLT)
-  #define IBMW_SELFDEV_CORO_NOPLT
+#define IBMW_SELFDEV_CORO_NOPLT
 #endif

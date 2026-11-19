@@ -22,22 +22,23 @@
 namespace my_project {
 
 class JsonSubscriberModule : public ibmw::Module {
- public:
-  JsonSubscriberModule() = default;
-  ~JsonSubscriberModule() override = default;
+public:
+    JsonSubscriberModule() = default;
+    ~JsonSubscriberModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "JsonSubscriberModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "JsonSubscriberModule"};
+    }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  auto GetLogger() { return core_.GetLogger(); }
+private:
+    auto GetLogger() { return core_.GetLogger(); }
 
-  ibmw::Runtime core_;
+    ibmw::Runtime core_;
 };
 
-}  // namespace my_project
+} // namespace my_project

@@ -23,28 +23,28 @@
 namespace ibmw::extensions::time_manipulator_extension {
 
 class TimeManipulatorExtension : public ExtensionBase {
- public:
-  struct Options {
-    std::string service_name;
-  };
+public:
+    struct Options {
+        std::string service_name;
+    };
 
- public:
-  TimeManipulatorExtension();
-  ~TimeManipulatorExtension() override = default;
+public:
+    TimeManipulatorExtension();
+    ~TimeManipulatorExtension() override = default;
 
-  std::string_view Name() const noexcept override { return "time_manipulator_extension"; }
+    std::string_view Name() const noexcept override { return "time_manipulator_extension"; }
 
-  bool OnInit(runtime::core::Engine* core_ptr) override;
-  void OnShutdown() override;
+    bool OnInit(runtime::core::Engine* core_ptr) override;
+    void OnShutdown() override;
 
- private:
-  void RegisterTimeManipulatorExecutor();
-  void RegisterRpcService();
+private:
+    void RegisterTimeManipulatorExecutor();
+    void RegisterRpcService();
 
- private:
-  Options options_;
+private:
+    Options options_;
 
-  std::unique_ptr<TimeManipulatorServiceImpl> service_ptr_;
+    std::unique_ptr<TimeManipulatorServiceImpl> service_ptr_;
 };
 
-}  // namespace ibmw::extensions::time_manipulator_extension
+} // namespace ibmw::extensions::time_manipulator_extension

@@ -22,10 +22,10 @@
 
 namespace ibmw::cli::service {
 struct CallResult {
-  int exit_code = 0;
-  std::string response;
+    int exit_code = 0;
+    std::string response;
 };
 // One request, no retries. Type libraries and message objects outlive Engine shutdown.
 CallResult ExecuteCall(CallOptions options, CallTypes types, std::string_view json_request,
                        std::string_view diagnostic_name = "ibmw service call");
-}  // namespace ibmw::cli::service
+} // namespace ibmw::cli::service

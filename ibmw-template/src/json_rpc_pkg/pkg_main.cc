@@ -21,13 +21,8 @@
 #include "json_rpc_server_module/json_rpc_server_module.h"
 #include "json_rpc_client_module/json_rpc_client_module.h"
 
-static std::tuple<std::string_view, std::function<ibmw::Module*()>>
-    ibmw_module_register_array[]{
-        {"JsonRpcServerModule", []() -> ibmw::Module* {
-           return new my_project::JsonRpcServerModule();
-         }},
-        {"JsonRpcClientModule", []() -> ibmw::Module* {
-           return new my_project::JsonRpcClientModule();
-         }}};
+static std::tuple<std::string_view, std::function<ibmw::Module*()>> ibmw_module_register_array[]{
+    {"JsonRpcServerModule", []() -> ibmw::Module* { return new my_project::JsonRpcServerModule(); }},
+    {"JsonRpcClientModule", []() -> ibmw::Module* { return new my_project::JsonRpcClientModule(); }}};
 
 IBMW_PKG_MAIN(ibmw_module_register_array)

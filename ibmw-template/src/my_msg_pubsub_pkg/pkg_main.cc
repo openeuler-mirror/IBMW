@@ -20,13 +20,8 @@
 #include "my_msg_publisher_module/my_msg_publisher_module.h"
 #include "my_msg_subscriber_module/my_msg_subscriber_module.h"
 
-static std::tuple<std::string_view, std::function<ibmw::Module*()>>
-    ibmw_module_register_array[]{
-        {"MyMsgPublisherModule", []() -> ibmw::Module* {
-           return new my_project::MyMsgPublisherModule();
-         }},
-        {"MyMsgSubscriberModule", []() -> ibmw::Module* {
-           return new my_project::MyMsgSubscriberModule();
-         }}};
+static std::tuple<std::string_view, std::function<ibmw::Module*()>> ibmw_module_register_array[]{
+    {"MyMsgPublisherModule", []() -> ibmw::Module* { return new my_project::MyMsgPublisherModule(); }},
+    {"MyMsgSubscriberModule", []() -> ibmw::Module* { return new my_project::MyMsgSubscriberModule(); }}};
 
 IBMW_PKG_MAIN(ibmw_module_register_array)

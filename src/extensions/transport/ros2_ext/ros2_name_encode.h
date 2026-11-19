@@ -37,20 +37,21 @@ inline constexpr int ROS2_HEX_LOW_NIBBLE_MASK = 0xF;
  * @param[in] up whether to encode to uppercase
  * @return std::string encoded string
  */
-inline std::string Ros2NameEncode(std::string_view str, bool up = true) {
-  std::string ret_str;
-  ret_str.reserve(str.length() * ROS2_ESCAPED_CHAR_LEN);
+inline std::string Ros2NameEncode(std::string_view str, bool up = true)
+{
+    std::string ret_str;
+    ret_str.reserve(str.length() * ROS2_ESCAPED_CHAR_LEN);
 
-  for (unsigned char c : str) {
-    if (std::isalnum(c) || c == '/') {
-      ret_str += static_cast<char>(c);
-    } else {
-      ret_str += '_';
-      ret_str += static_cast<char>(ToHex(c >> ROS2_HEX_NIBBLE_BITS, up));
-      ret_str += static_cast<char>(ToHex(c & ROS2_HEX_LOW_NIBBLE_MASK, up));
+    for (unsigned char c : str) {
+        if (std::isalnum(c) || c == '/') {
+            ret_str += static_cast<char>(c);
+        } else {
+            ret_str += '_';
+            ret_str += static_cast<char>(ToHex(c >> ROS2_HEX_NIBBLE_BITS, up));
+            ret_str += static_cast<char>(ToHex(c & ROS2_HEX_LOW_NIBBLE_MASK, up));
+        }
     }
-  }
-  return ret_str;
+    return ret_str;
 }
 
 /**
@@ -59,25 +60,26 @@ inline std::string Ros2NameEncode(std::string_view str, bool up = true) {
  * @param[in] str string to be decoded
  * @return std::string decoded string
  */
-inline std::string Ros2NameDecode(std::string_view str) {
-  std::string ret_str;
-  ret_str.reserve(str.length());
+inline std::string Ros2NameDecode(std::string_view str)
+{
+    std::string ret_str;
+    ret_str.reserve(str.length());
 
-  for (const auto *it = str.begin(); it != str.end(); ++it) {
-    if (*it == '_') {
-      if (std::distance(it, str.end()) >= static_cast<std::ptrdiff_t>(ROS2_ESCAPED_CHAR_LEN)) {
-        unsigned char high = FromHex(static_cast<unsigned char>(*(++it)));
-        unsigned char low = FromHex(static_cast<unsigned char>(*(++it)));
-        ret_str += static_cast<char>((high << ROS2_HEX_NIBBLE_BITS) | low);
-      } else {
-        break;
-      }
-    } else {
-      ret_str += *it;
+    for (const auto* it = str.begin(); it != str.end(); ++it) {
+        if (*it == '_') {
+            if (std::distance(it, str.end()) >= static_cast<std::ptrdiff_t>(ROS2_ESCAPED_CHAR_LEN)) {
+                unsigned char high = FromHex(static_cast<unsigned char>(*(++it)));
+                unsigned char low = FromHex(static_cast<unsigned char>(*(++it)));
+                ret_str += static_cast<char>((high << ROS2_HEX_NIBBLE_BITS) | low);
+            } else {
+                break;
+            }
+        } else {
+            ret_str += *it;
+        }
     }
-  }
 
-  return ret_str;
+    return ret_str;
 }
 
-}  // namespace ibmw::extensions::ros2_extension
+} // namespace ibmw::extensions::ros2_extension

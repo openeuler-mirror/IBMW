@@ -25,23 +25,26 @@ namespace ibmw::runtime::core::transport {
 // drains the current callback and prevents those queued callbacks from entering
 // the consumer. The lifecycle owner must not call Stop from the callback.
 class SerializedCallback {
- public:
-  explicit SerializedCallback(SerializedMessageCallback callback)
-      : callback_(std::move(callback)) {}
+public:
+    explicit SerializedCallback(SerializedMessageCallback callback) : callback_(std::move(callback)) {}
 
-  void Invoke(SerializedMessage message) {
-    std::lock_guard lock(mutex_);
-    if (callback_) callback_(std::move(message));
-  }
+    void Invoke(SerializedMessage message)
+    {
+        std::lock_guard lock(mutex_);
+        if (callback_) {
+            callback_(std::move(message));
+        }
+    }
 
-  void Stop() {
-    std::lock_guard lock(mutex_);
-    callback_ = {};
-  }
+    void Stop()
+    {
+        std::lock_guard lock(mutex_);
+        callback_ = {};
+    }
 
- private:
-  std::mutex mutex_;
-  SerializedMessageCallback callback_;
+private:
+    std::mutex mutex_;
+    SerializedMessageCallback callback_;
 };
 
-}  // namespace ibmw::runtime::core::transport
+} // namespace ibmw::runtime::core::transport

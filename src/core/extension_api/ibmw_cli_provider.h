@@ -26,23 +26,22 @@ extern "C" {
 #endif
 
 /** Versioned command callback exposed by a CLI provider. */
-typedef int (*ibmw_cli_command_invoke_v1_t)(
-    int argc, const char* const* argv);
+typedef int (*ibmw_cli_command_invoke_v1_t)(int argc, const char* const* argv);
 
 /** One top-level command registered by a CLI provider. */
 typedef struct {
-  ibmw_string_view_t name;
-  ibmw_string_view_t description;
-  ibmw_cli_command_invoke_v1_t invoke;
+    ibmw_string_view_t name;
+    ibmw_string_view_t description;
+    ibmw_cli_command_invoke_v1_t invoke;
 } ibmw_cli_command_v1_t;
 
 /** Descriptor returned by the generic CLI provider entry point. */
 typedef struct {
-  uint32_t abi_version;
-  uint32_t struct_size;
-  ibmw_string_view_t provider_name;
-  size_t command_count;
-  const ibmw_cli_command_v1_t* commands;
+    uint32_t abi_version;
+    uint32_t struct_size;
+    ibmw_string_view_t provider_name;
+    size_t command_count;
+    const ibmw_cli_command_v1_t* commands;
 } ibmw_cli_entry_v1_t;
 
 /** ABI version for ibmw_cli_entry_v1_t. */

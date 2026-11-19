@@ -30,33 +30,35 @@ namespace ibmw::common::net {
  */
 template <typename HttpHandleFuncType>
 class HttpDispatcher {
- public:
-  using HttpHandle = std::function<HttpHandleFuncType>;
+public:
+    using HttpHandle = std::function<HttpHandleFuncType>;
 
- public:
-  HttpDispatcher() = default;
-  ~HttpDispatcher() = default;
+public:
+    HttpDispatcher() = default;
+    ~HttpDispatcher() = default;
 
-  template <typename... Args>
-    requires std::constructible_from<HttpHandle, Args...>
-  void RegisterHttpHandle(std::string_view pattern, Args&&... args) {
-    http_handle_list_.emplace_back(
-        std::regex(std::string(pattern), std::regex::ECMAScript | std::regex::icase),
-        std::forward<Args>(args)...);
-  }
-
-  const HttpHandle& GetHttpHandle(std::string_view path) const {
-    for (const auto& itr : http_handle_list_) {
-      if (std::regex_match(path.begin(), path.end(), itr.first) && itr.second)
-        return itr.second;
+    template <typename... Args>
+        requires std::constructible_from<HttpHandle, Args...>
+    void RegisterHttpHandle(std::string_view pattern, Args&&... args)
+    {
+        http_handle_list_.emplace_back(std::regex(std::string(pattern), std::regex::ECMAScript | std::regex::icase),
+                                       std::forward<Args>(args)...);
     }
 
-    static HttpHandle empty_handle;
-    return empty_handle;
-  }
+    const HttpHandle& GetHttpHandle(std::string_view path) const
+    {
+        for (const auto& itr : http_handle_list_) {
+            if (std::regex_match(path.begin(), path.end(), itr.first) && itr.second) {
+                return itr.second;
+            }
+        }
 
- private:
-  std::list<std::pair<std::regex, HttpHandle>> http_handle_list_;
+        static HttpHandle empty_handle;
+        return empty_handle;
+    }
+
+private:
+    std::list<std::pair<std::regex, HttpHandle>> http_handle_list_;
 };
 
-}  // namespace ibmw::common::net
+} // namespace ibmw::common::net

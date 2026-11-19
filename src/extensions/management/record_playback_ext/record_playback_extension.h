@@ -24,4 +24,4 @@ namespace ibmw::extensions::record_playback_extension {
 // TypeSupport implementation types do not cross this header.
 class RecordPlaybackExtension;
 
-}  // namespace ibmw::extensions::record_playback_extension
+} // namespace ibmw::extensions::record_playback_extension

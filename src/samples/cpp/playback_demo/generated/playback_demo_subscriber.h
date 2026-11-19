@@ -24,16 +24,16 @@
 namespace ibmw::examples::cpp::playback_demo::generated {
 
 struct PlaybackMessage {
-  uint64_t sequence = 0;
-  uint64_t timestamp = 0;
-  std::string frame_id;
+    uint64_t sequence = 0;
+    uint64_t timestamp = 0;
+    std::string frame_id;
 };
 
 class PlaybackSubscriber {
- public:
-  using Callback = std::function<void(const PlaybackMessage&)>;
+public:
+    using Callback = std::function<void(const PlaybackMessage&)>;
 
-  bool Subscribe(ibmw::transport::ReceiverRef subscriber, Callback callback);
+    bool Subscribe(ibmw::transport::ReceiverRef subscriber, Callback callback);
 };
 
-}  // namespace ibmw::examples::cpp::playback_demo::generated
+} // namespace ibmw::examples::cpp::playback_demo::generated

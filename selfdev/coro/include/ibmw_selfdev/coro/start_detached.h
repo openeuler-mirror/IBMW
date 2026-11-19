@@ -31,20 +31,23 @@ namespace detail {
 IBMW_SELFDEV_CORO_API AsyncScope& DetachedScope() noexcept;
 
 struct StartDetachedFn {
-  template <class A>
-    requires Awaitable<std::decay_t<A>>
-  bool operator()(A&& a) const {
-    if (DetachedScope().spawn(static_cast<A&&>(a))) return true;
-    // The scope is closed: static destruction has started draining it.
-    // Same as unifex::async_scope::spawn on a stopped scope: the work is
-    // destroyed here without running. Reported through the return value.
-    std::decay_t<A> dropped(static_cast<A&&>(a));
-    (void)dropped;
-    return false;
-  }
+    template <class A>
+        requires Awaitable<std::decay_t<A>>
+    bool operator()(A&& a) const
+    {
+        if (DetachedScope().spawn(static_cast<A&&>(a))) {
+            return true;
+        }
+        // The scope is closed: static destruction has started draining it.
+        // Same as unifex::async_scope::spawn on a stopped scope: the work is
+        // destroyed here without running. Reported through the return value.
+        std::decay_t<A> dropped(static_cast<A&&>(a));
+        (void)dropped;
+        return false;
+    }
 };
 
-}  // namespace detail
+} // namespace detail
 
 /// Runs `a` on the process-wide scope without waiting for it. Returns true
 /// once started. Returns false when the scope is already closed, i.e. while
@@ -70,4 +73,4 @@ struct StartDetachedFn {
 /// unmapped code.
 inline constexpr detail::StartDetachedFn StartDetached{};
 
-}  // namespace ibmw::selfdev::coro
+} // namespace ibmw::selfdev::coro

@@ -23,21 +23,21 @@
 
 namespace ibmw::examples::cpp::context::ChnSubscriberInlineModule {
 class ChnSubscriberInlineModule : public ibmw::Module {
- public:
-  ChnSubscriberInlineModule() = default;
-  ~ChnSubscriberInlineModule() override = default;
+public:
+    ChnSubscriberInlineModule() = default;
+    ~ChnSubscriberInlineModule() override = default;
 
-  ModuleDescriptor Info() const override { return ModuleDescriptor{.module_name = "ContextSubscriberInlineModule"}; }
+    ModuleDescriptor Info() const override { return ModuleDescriptor{.module_name = "ContextSubscriberInlineModule"}; }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  std::shared_ptr<ibmw::context::Context> ctx_ptr_;
-  ibmw::context::res::Subscriber<ibmw::protocols::example::ExampleEventMsg> subscriber_inline_;
+private:
+    std::shared_ptr<ibmw::context::Context> ctx_ptr_;
+    ibmw::context::res::Subscriber<ibmw::protocols::example::ExampleEventMsg> subscriber_inline_;
 
-  std::string topic_name_;
+    std::string topic_name_;
 };
 
-}  // namespace ibmw::examples::cpp::context::ChnSubscriberInlineModule
+} // namespace ibmw::examples::cpp::context::ChnSubscriberInlineModule

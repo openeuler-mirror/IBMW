@@ -56,9 +56,9 @@ namespace ibmw::samples::transport_benchmark {
 // IoxRawPodPublisher (which static_asserts trivially_copyable on the
 // IoxLoanedSample<std::byte> wrapper).
 struct BenchPodHeader {
-  uint64_t send_ns;  // MonotonicNs() at publish time
-  uint32_t seq;      // message sequence (0-based)
-  uint32_t size;     // total payload size in bytes (header + filler)
+    uint64_t send_ns; // MonotonicNs() at publish time
+    uint32_t seq;     // message sequence (0-based)
+    uint32_t size;    // total payload size in bytes (header + filler)
 };
 static_assert(sizeof(BenchPodHeader) == 16, "BenchPodHeader must be 16 bytes");
 
@@ -69,18 +69,20 @@ inline constexpr uint8_t kBenchFillerMagic = 0xA5;
 
 // Fill `buf` (`size` bytes, must be >= sizeof(BenchPodHeader)) with header
 // + filler. Returns false if `size` is too small.
-inline bool FillBenchPod(void* buf, size_t size, uint32_t seq) noexcept {
-  if (buf == nullptr || size < sizeof(BenchPodHeader)) return false;
-  auto* hdr = static_cast<BenchPodHeader*>(buf);
-  hdr->send_ns = ibmw::common::util::MonotonicNs();
-  hdr->seq = seq;
-  hdr->size = static_cast<uint32_t>(size);
-  if (size > sizeof(BenchPodHeader)) {
-    std::memset(static_cast<std::byte*>(buf) + sizeof(BenchPodHeader),
-                kBenchFillerMagic,
-                size - sizeof(BenchPodHeader));
-  }
-  return true;
+inline bool FillBenchPod(void* buf, size_t size, uint32_t seq) noexcept
+{
+    if (buf == nullptr || size < sizeof(BenchPodHeader)) {
+        return false;
+    }
+    auto* hdr = static_cast<BenchPodHeader*>(buf);
+    hdr->send_ns = ibmw::common::util::MonotonicNs();
+    hdr->seq = seq;
+    hdr->size = static_cast<uint32_t>(size);
+    if (size > sizeof(BenchPodHeader)) {
+        std::memset(static_cast<std::byte*>(buf) + sizeof(BenchPodHeader), kBenchFillerMagic,
+                    size - sizeof(BenchPodHeader));
+    }
+    return true;
 }
 
 // Extract send_ns and seq from a received POD chunk. Returns false if the
@@ -93,14 +95,22 @@ inline bool FillBenchPod(void* buf, size_t size, uint32_t seq) noexcept {
 // `hdr->size` in the closed range [sizeof(BenchPodHeader), size]; outside
 // that range indicates either pool corruption or a config mismatch and the
 // chunk is dropped.
-inline bool ParseBenchPod(const void* buf, size_t size,
-                          uint64_t* out_send_ns, uint32_t* out_seq) noexcept {
-  if (buf == nullptr || size < sizeof(BenchPodHeader)) return false;
-  const auto* hdr = static_cast<const BenchPodHeader*>(buf);
-  if (hdr->size < sizeof(BenchPodHeader) || hdr->size > size) return false;
-  if (out_send_ns) *out_send_ns = hdr->send_ns;
-  if (out_seq) *out_seq = hdr->seq;
-  return true;
+inline bool ParseBenchPod(const void* buf, size_t size, uint64_t* out_send_ns, uint32_t* out_seq) noexcept
+{
+    if (buf == nullptr || size < sizeof(BenchPodHeader)) {
+        return false;
+    }
+    const auto* hdr = static_cast<const BenchPodHeader*>(buf);
+    if (hdr->size < sizeof(BenchPodHeader) || hdr->size > size) {
+        return false;
+    }
+    if (out_send_ns) {
+        *out_send_ns = hdr->send_ns;
+    }
+    if (out_seq) {
+        *out_seq = hdr->seq;
+    }
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -129,34 +139,31 @@ inline bool ParseBenchPod(const void* buf, size_t size,
 // affect the cross-sample comparison we care about.
 
 template <typename CompressedImageT>
-inline void FillCompressedImageBench(CompressedImageT& msg,
-                                     std::string_view label,
-                                     uint32_t seq,
-                                     size_t payload_bytes) {
-  msg.format("");
-  msg.header().frame_id(std::string(label));
-  msg.header().sequence_num(seq);
-  msg.header().time_stamp(ibmw::common::util::MonotonicNs());
+inline void FillCompressedImageBench(CompressedImageT& msg, std::string_view label, uint32_t seq, size_t payload_bytes)
+{
+    msg.format("");
+    msg.header().frame_id(std::string(label));
+    msg.header().sequence_num(seq);
+    msg.header().time_stamp(ibmw::common::util::MonotonicNs());
 
-  size_t data_bytes =
-      payload_bytes > sizeof(BenchPodHeader)
-          ? payload_bytes - sizeof(BenchPodHeader)
-          : 0;
-  auto& data = msg.data();
-  data.resize(data_bytes);
-  if (data_bytes > 0) {
-    std::memset(data.data(), kBenchFillerMagic, data_bytes);
-  }
+    size_t data_bytes = payload_bytes > sizeof(BenchPodHeader) ? payload_bytes - sizeof(BenchPodHeader) : 0;
+    auto& data = msg.data();
+    data.resize(data_bytes);
+    if (data_bytes > 0) {
+        std::memset(data.data(), kBenchFillerMagic, data_bytes);
+    }
 }
 
 template <typename CompressedImageT>
-inline uint64_t ExtractBenchSendNs(const CompressedImageT& msg) noexcept {
-  return static_cast<uint64_t>(msg.header().time_stamp());
+inline uint64_t ExtractBenchSendNs(const CompressedImageT& msg) noexcept
+{
+    return static_cast<uint64_t>(msg.header().time_stamp());
 }
 
 template <typename CompressedImageT>
-inline uint32_t ExtractBenchSeq(const CompressedImageT& msg) noexcept {
-  return static_cast<uint32_t>(msg.header().sequence_num());
+inline uint32_t ExtractBenchSeq(const CompressedImageT& msg) noexcept
+{
+    return static_cast<uint32_t>(msg.header().sequence_num());
 }
 
-}  // namespace ibmw::samples::transport_benchmark
+} // namespace ibmw::samples::transport_benchmark

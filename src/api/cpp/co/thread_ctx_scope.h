@@ -30,18 +30,18 @@ namespace ibmw::co::details {
 // Context::LetMe() first. Used by the coroutine resumers of
 // co::IbmwExecutor (ibmw_context.h) and of CallAwaitable (rpc_handle.h).
 class ThreadCtxScope {
- public:
-  explicit ThreadCtxScope(const ibmw::executor::ExecutorHandle& exe)
-      : previous_(ibmw::context::details::g_thread_ctx) {
-    ibmw::context::details::g_thread_ctx.exe = exe;
-  }
-  ~ThreadCtxScope() { ibmw::context::details::g_thread_ctx = std::move(previous_); }
+public:
+    explicit ThreadCtxScope(const ibmw::executor::ExecutorHandle& exe) : previous_(ibmw::context::details::g_thread_ctx)
+    {
+        ibmw::context::details::g_thread_ctx.exe = exe;
+    }
+    ~ThreadCtxScope() { ibmw::context::details::g_thread_ctx = std::move(previous_); }
 
-  ThreadCtxScope(const ThreadCtxScope&) = delete;
-  ThreadCtxScope& operator=(const ThreadCtxScope&) = delete;
+    ThreadCtxScope(const ThreadCtxScope&) = delete;
+    ThreadCtxScope& operator=(const ThreadCtxScope&) = delete;
 
- private:
-  ibmw::context::details::ThreadContext previous_;
+private:
+    ibmw::context::details::ThreadContext previous_;
 };
 
-}  // namespace ibmw::co::details
+} // namespace ibmw::co::details

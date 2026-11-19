@@ -18,33 +18,37 @@
 
 namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_sync_server_module {
 
-bool NormalRpcSyncServerModule::Setup(ibmw::Runtime core) {
-  core_ = core;
+bool NormalRpcSyncServerModule::Setup(ibmw::Runtime core)
+{
+    core_ = core;
 
-  SetLogger(core_.GetLogger());
+    SetLogger(core_.GetLogger());
 
-  try {
-    // Create service
-    service_ptr_ = std::make_shared<RosTestRpcSyncServiceImpl>();
+    try {
+        // Create service
+        service_ptr_ = std::make_shared<RosTestRpcSyncServiceImpl>();
 
-    // Register service
-    bool ret = core_.GetService().RegisterService(service_ptr_.get());
-    MW_REQUIRE(ret, "Register service failed.");
+        // Register service
+        bool ret = core_.GetService().RegisterService(service_ptr_.get());
+        MW_REQUIRE(ret, "Register service failed.");
 
-    MW_INFO("Register service succeeded.");
+        MW_INFO("Register service succeeded.");
 
-  } catch (const std::exception& e) {
-    MW_ERROR("Init failed, {}", e.what());
-    return false;
-  }
+    } catch (const std::exception& e) {
+        MW_ERROR("Init failed, {}", e.what());
+        return false;
+    }
 
-  MW_INFO("Setup succeeded.");
+    MW_INFO("Setup succeeded.");
 
-  return true;
+    return true;
 }
 
-bool NormalRpcSyncServerModule::Run() { return true; }
+bool NormalRpcSyncServerModule::Run()
+{
+    return true;
+}
 
 void NormalRpcSyncServerModule::Stop() {}
 
-}  // namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_sync_server_module
+} // namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_sync_server_module

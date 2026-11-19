@@ -21,4 +21,4 @@ namespace ibmw::cli::module {
 
 void AddListCommand(Command& module);
 
-}  // namespace ibmw::cli::module
+} // namespace ibmw::cli::module

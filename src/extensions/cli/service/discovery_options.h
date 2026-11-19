@@ -27,4 +27,4 @@ std::filesystem::path ParseRegistryPath(const Invocation& invocation);
 std::vector<ibmw::discovery::ServiceDiscoveryOptions> ParseDiscoveryOptions(const Invocation& invocation);
 std::chrono::milliseconds ParseDiscoveryTimeout(const Invocation& invocation);
 
-}  // namespace ibmw::cli::service
+} // namespace ibmw::cli::service

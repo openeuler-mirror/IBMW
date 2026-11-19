@@ -28,8 +28,9 @@ namespace ibmw::runtime::core::util {
 // ---------------------------------------------------------------------------
 // Version
 // ---------------------------------------------------------------------------
-constexpr const char* GetIbmwVersion() {
-  return IBMW_RUNTIME_VERSION;
+constexpr const char* GetIbmwVersion()
+{
+    return IBMW_RUNTIME_VERSION;
 }
 
 // ---------------------------------------------------------------------------
@@ -41,23 +42,23 @@ using ibmw::transport::TopicMetaKey;
 // ModuleDetailInfo — per-module metadata
 // ---------------------------------------------------------------------------
 struct ModuleDetailInfo {
-  // base info
-  std::string module_name;
-  std::string pkg_path;
+    // base info
+    std::string module_name;
+    std::string pkg_path;
 
-  // detail info
-  uint32_t major_version = 0;
-  uint32_t minor_version = 0;
-  uint32_t patch_version = 0;
-  uint32_t build_version = 0;
+    // detail info
+    uint32_t major_version = 0;
+    uint32_t minor_version = 0;
+    uint32_t patch_version = 0;
+    uint32_t build_version = 0;
 
-  std::string author;
-  std::string description;
+    std::string author;
+    std::string description;
 
-  // options
-  ibmw_log_level_t log_lvl = ibmw_log_level_t::IBMW_LOG_LEVEL_TRACE;
-  bool use_default_log_lvl = true;
-  std::string cfg_file_path;
+    // options
+    ibmw_log_level_t log_lvl = ibmw_log_level_t::IBMW_LOG_LEVEL_TRACE;
+    bool use_default_log_lvl = true;
+    std::string cfg_file_path;
 };
 
-}  // namespace ibmw::runtime::core::util
+} // namespace ibmw::runtime::core::util

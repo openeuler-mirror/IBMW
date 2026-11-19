@@ -26,11 +26,14 @@ namespace ibmw::common::net {
 // keys (driver, serialization type, function name, routing). The sender's
 // correlation stamps (publish sequence/timestamp, rpc request id) are
 // informational and pass through.
-inline bool IsPeerMetaKeyAllowed(std::string_view key) noexcept {
-  constexpr std::string_view kReservedPrefix = IBMW_TRANSPORT_CONTEXT_KEY_PREFIX;
-  if (key.substr(0, kReservedPrefix.size()) != kReservedPrefix) return true;
-  return key == IBMW_TRANSPORT_CONTEXT_KEY_PUB_SEQ || key == IBMW_TRANSPORT_CONTEXT_KEY_PUB_TIMESTAMP ||
-         key == IBMW_RPC_CONTEXT_KEY_REQUEST_ID;
+inline bool IsPeerMetaKeyAllowed(std::string_view key) noexcept
+{
+    constexpr std::string_view kReservedPrefix = IBMW_TRANSPORT_CONTEXT_KEY_PREFIX;
+    if (key.substr(0, kReservedPrefix.size()) != kReservedPrefix) {
+        return true;
+    }
+    return key == IBMW_TRANSPORT_CONTEXT_KEY_PUB_SEQ || key == IBMW_TRANSPORT_CONTEXT_KEY_PUB_TIMESTAMP ||
+           key == IBMW_RPC_CONTEXT_KEY_REQUEST_ID;
 }
 
-}  // namespace ibmw::common::net
+} // namespace ibmw::common::net

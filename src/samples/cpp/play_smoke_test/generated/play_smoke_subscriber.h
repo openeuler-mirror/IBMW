@@ -24,19 +24,16 @@
 namespace ibmw::examples::cpp::play_smoke_test::generated {
 
 struct ReceivedMessage {
-  uint64_t sequence = 0;
-  std::string payload;
-  std::string serialization;
-  std::string driver;
+    uint64_t sequence = 0;
+    std::string payload;
+    std::string serialization;
+    std::string driver;
 };
 
 using MessageCallback = std::function<void(ReceivedMessage)>;
 
-bool RegisterCdrSubscriber(
-    ibmw::transport::ReceiverRef subscriber, MessageCallback callback);
-bool RegisterJsonSubscriber(
-    ibmw::transport::ReceiverRef subscriber, MessageCallback callback);
-bool RegisterRos2Subscriber(
-    ibmw::transport::ReceiverRef subscriber, MessageCallback callback);
+bool RegisterCdrSubscriber(ibmw::transport::ReceiverRef subscriber, MessageCallback callback);
+bool RegisterJsonSubscriber(ibmw::transport::ReceiverRef subscriber, MessageCallback callback);
+bool RegisterRos2Subscriber(ibmw::transport::ReceiverRef subscriber, MessageCallback callback);
 
-}  // namespace ibmw::examples::cpp::play_smoke_test::generated
+} // namespace ibmw::examples::cpp::play_smoke_test::generated

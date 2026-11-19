@@ -27,43 +27,48 @@ namespace {
 
 constexpr size_t TEST_PAYLOAD_SIZE = 8;
 
-std::array<char, TEST_PAYLOAD_SIZE> PayloadWithEncodedSize(uint32_t encoded_size) {
-  std::array<char, TEST_PAYLOAD_SIZE> payload{};
-  common::util::SetBufFromUint32(payload.data(), encoded_size);
-  return payload;
+std::array<char, TEST_PAYLOAD_SIZE> PayloadWithEncodedSize(uint32_t encoded_size)
+{
+    std::array<char, TEST_PAYLOAD_SIZE> payload{};
+    common::util::SetBufFromUint32(payload.data(), encoded_size);
+    return payload;
 }
 
-TEST(IceoryxPayloadSize, RejectsNullPayload) {
-  EXPECT_FALSE(ValidateEncodedPayloadSize(nullptr, sizeof(uint32_t)));
+TEST(IceoryxPayloadSize, RejectsNullPayload)
+{
+    EXPECT_FALSE(ValidateEncodedPayloadSize(nullptr, sizeof(uint32_t)));
 }
 
-TEST(IceoryxPayloadSize, RejectsPayloadsShorterThanSizePrefix) {
-  const std::array<char, 4> payload{};
-  for (size_t payload_size = 0; payload_size < sizeof(uint32_t);
-       ++payload_size) {
-    EXPECT_FALSE(ValidateEncodedPayloadSize(payload.data(), payload_size));
-  }
+TEST(IceoryxPayloadSize, RejectsPayloadsShorterThanSizePrefix)
+{
+    const std::array<char, 4> payload{};
+    for (size_t payload_size = 0; payload_size < sizeof(uint32_t); ++payload_size) {
+        EXPECT_FALSE(ValidateEncodedPayloadSize(payload.data(), payload_size));
+    }
 }
 
-TEST(IceoryxPayloadSize, RejectsEncodedSizeShorterThanSizePrefix) {
-  for (const uint32_t encoded_size : {0u, 3u}) {
-    const auto payload = PayloadWithEncodedSize(encoded_size);
+TEST(IceoryxPayloadSize, RejectsEncodedSizeShorterThanSizePrefix)
+{
+    for (const uint32_t encoded_size : {0u, 3u}) {
+        const auto payload = PayloadWithEncodedSize(encoded_size);
+        EXPECT_FALSE(ValidateEncodedPayloadSize(payload.data(), payload.size()));
+    }
+}
+
+TEST(IceoryxPayloadSize, RejectsEncodedSizeLargerThanPayload)
+{
+    const auto payload = PayloadWithEncodedSize(9);
     EXPECT_FALSE(ValidateEncodedPayloadSize(payload.data(), payload.size()));
-  }
 }
 
-TEST(IceoryxPayloadSize, RejectsEncodedSizeLargerThanPayload) {
-  const auto payload = PayloadWithEncodedSize(9);
-  EXPECT_FALSE(ValidateEncodedPayloadSize(payload.data(), payload.size()));
+TEST(IceoryxPayloadSize, AcceptsExactAndContainedEncodedSizes)
+{
+    const auto exact = PayloadWithEncodedSize(8);
+    ASSERT_EQ(ValidateEncodedPayloadSize(exact.data(), exact.size()), 8u);
+
+    const auto contained = PayloadWithEncodedSize(4);
+    EXPECT_EQ(ValidateEncodedPayloadSize(contained.data(), contained.size()), 4u);
 }
 
-TEST(IceoryxPayloadSize, AcceptsExactAndContainedEncodedSizes) {
-  const auto exact = PayloadWithEncodedSize(8);
-  ASSERT_EQ(ValidateEncodedPayloadSize(exact.data(), exact.size()), 8u);
-
-  const auto contained = PayloadWithEncodedSize(4);
-  EXPECT_EQ(ValidateEncodedPayloadSize(contained.data(), contained.size()), 4u);
-}
-
-}  // namespace
-}  // namespace ibmw::extensions::iceoryx_extension::internal
+} // namespace
+} // namespace ibmw::extensions::iceoryx_extension::internal

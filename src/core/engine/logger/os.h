@@ -20,15 +20,16 @@
 #include <unistd.h>
 namespace ibmw::runtime::core::logger {
 
-inline bool Fsync(FILE *fp) {
-  return ::fsync(fileno(fp)) == 0;
+inline bool Fsync(FILE* fp)
+{
+    return ::fsync(fileno(fp)) == 0;
 }
 
 // 文件夹分隔符定义
 #if !defined(FOLDER_SEPS)
-  #define FOLDER_SEPS "/"
+#define FOLDER_SEPS "/"
 #endif
 
 inline constexpr const char folder_seps[] = FOLDER_SEPS;
 
-}  // namespace ibmw::runtime::core::logger
+} // namespace ibmw::runtime::core::logger

@@ -21,4 +21,4 @@ namespace ibmw::extensions::net_extension {
 
 using ::ibmw::common::net::IsPeerMetaKeyAllowed;
 
-}  // namespace ibmw::extensions::net_extension
+} // namespace ibmw::extensions::net_extension

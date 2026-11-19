@@ -26,22 +26,20 @@
 namespace my_project {
 
 class RpcServerModule : public ibmw::Module {
- public:
-  RpcServerModule() = default;
-  ~RpcServerModule() override = default;
+public:
+    RpcServerModule() = default;
+    ~RpcServerModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "RpcServerModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override { return ibmw::ModuleDescriptor{.module_name = "RpcServerModule"}; }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  ibmw::logger::LoggerRef GetLogger() const { return ctx_ptr_->GetLogger(); }
+private:
+    ibmw::logger::LoggerRef GetLogger() const { return ctx_ptr_->GetLogger(); }
 
-  std::shared_ptr<ibmw::context::Context> ctx_ptr_;
+    std::shared_ptr<ibmw::context::Context> ctx_ptr_;
 };
 
-}  // namespace my_project
+} // namespace my_project

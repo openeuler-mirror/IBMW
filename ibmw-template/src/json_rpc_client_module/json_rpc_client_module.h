@@ -27,25 +27,26 @@
 namespace my_project {
 
 class JsonRpcClientModule : public ibmw::Module {
- public:
-  JsonRpcClientModule() = default;
-  ~JsonRpcClientModule() override = default;
+public:
+    JsonRpcClientModule() = default;
+    ~JsonRpcClientModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "JsonRpcClientModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "JsonRpcClientModule"};
+    }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  void RpcLoop();
-  auto GetLogger() { return core_.GetLogger(); }
+private:
+    void RpcLoop();
+    auto GetLogger() { return core_.GetLogger(); }
 
-  ibmw::Runtime core_;
-  ibmw::rpc::ServiceRef service_ref_;
-  std::atomic<bool> running_{false};
+    ibmw::Runtime core_;
+    ibmw::rpc::ServiceRef service_ref_;
+    std::atomic<bool> running_{false};
 };
 
-}  // namespace my_project
+} // namespace my_project

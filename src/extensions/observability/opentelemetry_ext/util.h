@@ -25,4 +25,4 @@ static constexpr std::string_view kCtxKeyStartNewTrace = "ibmw_otp-start_new_tra
 static constexpr std::string_view kCtxKeyTraceParent = "ibmw_otp-traceparent";
 static constexpr std::string_view kCtxKeyTraceState = "ibmw_otp-tracestate";
 
-}  // namespace ibmw::extensions::opentelemetry_extension
+} // namespace ibmw::extensions::opentelemetry_extension

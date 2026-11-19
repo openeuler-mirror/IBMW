@@ -16,10 +16,7 @@
 #include "pkg/pkg_macro.h"
 #include "publisher_module/publisher_module.h"
 
-static std::tuple<std::string_view, std::function<ibmw::Module*()>>
-    ibmw_module_register_array[]{
-        {"PublisherModule", []() -> ibmw::Module* {
-           return new pubsub_demo::PublisherModule();
-         }}};
+static std::tuple<std::string_view, std::function<ibmw::Module*()>> ibmw_module_register_array[]{
+    {"PublisherModule", []() -> ibmw::Module* { return new pubsub_demo::PublisherModule(); }}};
 
 IBMW_PKG_MAIN(ibmw_module_register_array)

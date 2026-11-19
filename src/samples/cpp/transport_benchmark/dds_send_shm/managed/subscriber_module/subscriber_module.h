@@ -40,32 +40,33 @@
 namespace ibmw::samples::transport_benchmark::dds_send_shm {
 
 class SubscriberModule : public ibmw::Module {
- public:
-  SubscriberModule() = default;
-  ~SubscriberModule() override = default;
+public:
+    SubscriberModule() = default;
+    ~SubscriberModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "DdsSendSubscriberModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "DdsSendSubscriberModule"};
+    }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  ibmw::Runtime core_;
-  BenchOptions opts_;
+private:
+    ibmw::Runtime core_;
+    BenchOptions opts_;
 
-  // The DDS-style subscription executor delivers callbacks from the
-  // engine thread pool. Single-active-type per run, but stats_mu_ is
-  // cheap insurance against future fan-in (and against any debug build
-  // that fires multiple typed handlers concurrently).
-  std::mutex stats_mu_;
-  ibmw::common::util::LatencyStats stats_;
+    // The DDS-style subscription executor delivers callbacks from the
+    // engine thread pool. Single-active-type per run, but stats_mu_ is
+    // cheap insurance against future fan-in (and against any debug build
+    // that fires multiple typed handlers concurrently).
+    std::mutex stats_mu_;
+    ibmw::common::util::LatencyStats stats_;
 
-  std::atomic<uint64_t> received_{0};
-  std::atomic<uint64_t> dropped_{0};
-  std::atomic<bool> finalized_{false};
+    std::atomic<uint64_t> received_{0};
+    std::atomic<uint64_t> dropped_{0};
+    std::atomic<bool> finalized_{false};
 };
 
-}  // namespace ibmw::samples::transport_benchmark::dds_send_shm
+} // namespace ibmw::samples::transport_benchmark::dds_send_shm

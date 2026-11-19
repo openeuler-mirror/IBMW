@@ -21,7 +21,13 @@ namespace ibmw::extensions::dds_extension {
 
 static DdsTransportDriver* global_dds_driver = nullptr;
 
-void SetDdsTransportDriver(DdsTransportDriver* driver) { global_dds_driver = driver; }
-DdsTransportDriver* GetDdsTransportDriver() { return global_dds_driver; }
+void SetDdsTransportDriver(DdsTransportDriver* driver)
+{
+    global_dds_driver = driver;
+}
+DdsTransportDriver* GetDdsTransportDriver()
+{
+    return global_dds_driver;
+}
 
-}  // namespace ibmw::extensions::dds_extension
+} // namespace ibmw::extensions::dds_extension

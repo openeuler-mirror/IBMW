@@ -23,13 +23,13 @@
 
 namespace ibmw::cli::service {
 struct CallOptions {
-  std::string backend, service, type, request, serialization;
-  std::vector<std::string> packages;
-  std::chrono::milliseconds timeout{5000}, discovery_timeout{2000};
-  YAML::Node root;
+    std::string backend, service, type, request, serialization;
+    std::vector<std::string> packages;
+    std::chrono::milliseconds timeout{5000}, discovery_timeout{2000};
+    YAML::Node root;
 };
 void AddCallOptions(Command& command);
 void AddCallTransportOptions(Command& command, bool native_ros2 = true);
 CallOptions ParseCallOptions(const Invocation& invocation);
 std::string CallLibrary(std::string_view filename);
-}  // namespace ibmw::cli::service
+} // namespace ibmw::cli::service

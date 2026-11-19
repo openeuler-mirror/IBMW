@@ -28,21 +28,22 @@
 #include "bench_plain_payloads.h"
 
 namespace {
-using R8ValidationMsg =
-    ::ibmw::samples::transport_benchmark::BenchPlainPayload1KB;
+using R8ValidationMsg = ::ibmw::samples::transport_benchmark::BenchPlainPayload1KB;
 }
 
 class SubscriberOkModule {
- public:
-  using v2_driver_slot_marker =
-      decltype(ibmw::transport::subscriber_for<R8ValidationMsg>(
-          std::declval<ibmw::Runtime&>(), std::string_view{}));
+public:
+    using v2_driver_slot_marker =
+        decltype(ibmw::transport::subscriber_for<R8ValidationMsg>(std::declval<ibmw::Runtime&>(), std::string_view{}));
 
-  void Setup(ibmw::Runtime& rt) {
-    auto receiver =
-        ibmw::transport::subscriber_for<R8ValidationMsg>(rt, "/r8_topic");
-    (void)receiver;
-  }
+    void Setup(ibmw::Runtime& rt)
+    {
+        auto receiver = ibmw::transport::subscriber_for<R8ValidationMsg>(rt, "/r8_topic");
+        (void)receiver;
+    }
 };
 
-int main() { return 0; }
+int main()
+{
+    return 0;
+}

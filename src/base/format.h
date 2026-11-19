@@ -18,14 +18,14 @@
 #include "base/ibmw_config.h"
 
 #ifdef IBMW_USE_FMT_LIB
-  #include "fmt/chrono.h"
-  #include "fmt/core.h"
-  #include "fmt/format.h"
+#include "fmt/chrono.h"
+#include "fmt/core.h"
+#include "fmt/format.h"
 
-  #define ibmw_fmt fmt
+#define ibmw_fmt fmt
 
 #else
-  #include <format>
+#include <format>
 
-  #define ibmw_fmt std
+#define ibmw_fmt std
 #endif

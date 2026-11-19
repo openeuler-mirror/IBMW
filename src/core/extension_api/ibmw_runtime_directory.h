@@ -22,11 +22,12 @@
 
 namespace ibmw::extension {
 
-inline std::filesystem::path DefaultRuntimeRegistryPath() {
-  if (const char* directory = std::getenv("XDG_RUNTIME_DIR"); directory && *directory) {
-    return std::filesystem::path(directory) / "ibmw";
-  }
-  return std::filesystem::path("/tmp") / ("ibmw-" + std::to_string(::geteuid()));
+inline std::filesystem::path DefaultRuntimeRegistryPath()
+{
+    if (const char* directory = std::getenv("XDG_RUNTIME_DIR"); directory && *directory) {
+        return std::filesystem::path(directory) / "ibmw";
+    }
+    return std::filesystem::path("/tmp") / ("ibmw-" + std::to_string(::geteuid()));
 }
 
-}  // namespace ibmw::extension
+} // namespace ibmw::extension

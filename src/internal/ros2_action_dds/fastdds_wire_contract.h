@@ -55,74 +55,82 @@ namespace rtps_compat = eprosima::fastrtps::rtps;
 #endif
 
 template <typename QosT>
-void ApplyEndpointQosProfile(QosT& qos, const EndpointQosProfile& profile) {
-  qos.reliability().kind = profile.reliable ? eprosima::fastdds::dds::RELIABLE_RELIABILITY_QOS
-                                             : eprosima::fastdds::dds::BEST_EFFORT_RELIABILITY_QOS;
-  qos.durability().kind = profile.transient_local ? eprosima::fastdds::dds::TRANSIENT_LOCAL_DURABILITY_QOS
-                                                  : eprosima::fastdds::dds::VOLATILE_DURABILITY_QOS;
-  qos.history().kind = eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS;
-  qos.history().depth = profile.history_depth;
-  qos.data_sharing().off();
+void ApplyEndpointQosProfile(QosT& qos, const EndpointQosProfile& profile)
+{
+    qos.reliability().kind = profile.reliable ? eprosima::fastdds::dds::RELIABLE_RELIABILITY_QOS
+                                              : eprosima::fastdds::dds::BEST_EFFORT_RELIABILITY_QOS;
+    qos.durability().kind = profile.transient_local ? eprosima::fastdds::dds::TRANSIENT_LOCAL_DURABILITY_QOS
+                                                    : eprosima::fastdds::dds::VOLATILE_DURABILITY_QOS;
+    qos.history().kind = eprosima::fastdds::dds::KEEP_LAST_HISTORY_QOS;
+    qos.history().depth = profile.history_depth;
+    qos.data_sharing().off();
 }
 
-inline void ApplyServiceEndpointQos(eprosima::fastdds::dds::DataReaderQos& qos) {
-  ApplyEndpointQosProfile(qos, ServiceQosProfile());
+inline void ApplyServiceEndpointQos(eprosima::fastdds::dds::DataReaderQos& qos)
+{
+    ApplyEndpointQosProfile(qos, ServiceQosProfile());
 }
 
-inline void ApplyServiceEndpointQos(eprosima::fastdds::dds::DataWriterQos& qos) {
-  ApplyEndpointQosProfile(qos, ServiceQosProfile());
+inline void ApplyServiceEndpointQos(eprosima::fastdds::dds::DataWriterQos& qos)
+{
+    ApplyEndpointQosProfile(qos, ServiceQosProfile());
 }
 
-inline void ApplyFeedbackEndpointQos(eprosima::fastdds::dds::DataReaderQos& qos) {
-  ApplyEndpointQosProfile(qos, FeedbackQosProfile());
+inline void ApplyFeedbackEndpointQos(eprosima::fastdds::dds::DataReaderQos& qos)
+{
+    ApplyEndpointQosProfile(qos, FeedbackQosProfile());
 }
 
-inline void ApplyFeedbackEndpointQos(eprosima::fastdds::dds::DataWriterQos& qos) {
-  ApplyEndpointQosProfile(qos, FeedbackQosProfile());
+inline void ApplyFeedbackEndpointQos(eprosima::fastdds::dds::DataWriterQos& qos)
+{
+    ApplyEndpointQosProfile(qos, FeedbackQosProfile());
 }
 
-inline void ApplyStatusEndpointQos(eprosima::fastdds::dds::DataReaderQos& qos) {
-  ApplyEndpointQosProfile(qos, StatusQosProfile());
+inline void ApplyStatusEndpointQos(eprosima::fastdds::dds::DataReaderQos& qos)
+{
+    ApplyEndpointQosProfile(qos, StatusQosProfile());
 }
 
-inline void ApplyStatusEndpointQos(eprosima::fastdds::dds::DataWriterQos& qos) {
-  ApplyEndpointQosProfile(qos, StatusQosProfile());
+inline void ApplyStatusEndpointQos(eprosima::fastdds::dds::DataWriterQos& qos)
+{
+    ApplyEndpointQosProfile(qos, StatusQosProfile());
 }
 
-inline rtps_compat::WriteParams MakeServiceRequestWriteParams(
-    const rtps_compat::GUID_t& reply_reader_guid,
-    uint32_t sequence) {
-  rtps_compat::WriteParams params;
-  params.related_sample_identity().writer_guid() = reply_reader_guid;
-  params.related_sample_identity().sequence_number(rtps_compat::SequenceNumber_t(0, sequence));
-  return params;
+inline rtps_compat::WriteParams MakeServiceRequestWriteParams(const rtps_compat::GUID_t& reply_reader_guid,
+                                                              uint32_t sequence)
+{
+    rtps_compat::WriteParams params;
+    params.related_sample_identity().writer_guid() = reply_reader_guid;
+    params.related_sample_identity().sequence_number(rtps_compat::SequenceNumber_t(0, sequence));
+    return params;
 }
 
 inline rtps_compat::SampleIdentity MakeCanonicalServiceRequestIdentity(
-    const eprosima::fastdds::dds::SampleInfo& sample_info) {
-  auto identity = sample_info.sample_identity;
-  const auto& related_guid = sample_info.related_sample_identity.writer_guid();
-  if (related_guid != rtps_compat::GUID_t::unknown()) {
-    identity.writer_guid() = related_guid;
-  }
-  return identity;
+    const eprosima::fastdds::dds::SampleInfo& sample_info)
+{
+    auto identity = sample_info.sample_identity;
+    const auto& related_guid = sample_info.related_sample_identity.writer_guid();
+    if (related_guid != rtps_compat::GUID_t::unknown()) {
+        identity.writer_guid() = related_guid;
+    }
+    return identity;
 }
 
 inline rtps_compat::WriteParams MakeServiceResponseWriteParams(
-    const rtps_compat::SampleIdentity& canonical_request_identity) {
-  rtps_compat::WriteParams params;
-  params.related_sample_identity(canonical_request_identity);
-  return params;
+    const rtps_compat::SampleIdentity& canonical_request_identity)
+{
+    rtps_compat::WriteParams params;
+    params.related_sample_identity(canonical_request_identity);
+    return params;
 }
 
-inline bool ServiceReplyMatchesRequest(
-    const rtps_compat::SampleIdentity& related_sample_identity,
-    const rtps_compat::GUID_t& reply_reader_guid,
-    uint32_t sequence) {
-  return related_sample_identity.writer_guid() == reply_reader_guid &&
-         related_sample_identity.sequence_number().low == sequence;
+inline bool ServiceReplyMatchesRequest(const rtps_compat::SampleIdentity& related_sample_identity,
+                                       const rtps_compat::GUID_t& reply_reader_guid, uint32_t sequence)
+{
+    return related_sample_identity.writer_guid() == reply_reader_guid &&
+           related_sample_identity.sequence_number().low == sequence;
 }
 
-}  // namespace ibmw::internal::ros2_action_dds
+} // namespace ibmw::internal::ros2_action_dds
 
-#endif  // IBMW_INTERNAL_ROS2_ACTION_DDS_FASTDDS_WIRE_CONTRACT_H_
+#endif // IBMW_INTERNAL_ROS2_ACTION_DDS_FASTDDS_WIRE_CONTRACT_H_

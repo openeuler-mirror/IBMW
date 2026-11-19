@@ -28,7 +28,7 @@ class DdsTransportDriver;
 __attribute__((visibility("default"))) void SetDdsTransportDriver(DdsTransportDriver* driver);
 __attribute__((visibility("default"))) DdsTransportDriver* GetDdsTransportDriver();
 
-}  // namespace ibmw::extensions::dds_extension
+} // namespace ibmw::extensions::dds_extension
 
 #undef MW_LOGGER
 #define MW_LOGGER ibmw::extensions::dds_extension::g_logger.Get()

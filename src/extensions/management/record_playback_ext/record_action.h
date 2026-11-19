@@ -46,296 +46,303 @@
 namespace ibmw::extensions::record_playback_extension {
 
 class RecordAction {
- public:
-  struct Options {
-    std::string bag_path;
-    enum class Mode {
-      kImd,
-      kSignal,
+public:
+    struct Options {
+        std::string bag_path;
+        enum class Mode {
+            kImd,
+            kSignal,
+        };
+        Mode mode = Mode::kImd;
+
+        struct StoragePolicy {
+            // A new bag file starts once the current one reaches this size; 0: never.
+            uint32_t max_bag_size_m = 2048;
+            uint32_t max_bag_num = 0;
+            uint32_t msg_write_interval = 1000;
+            uint32_t msg_write_interval_time = 1000;
+            std::string compression_mode = "zstd";
+            std::string compression_level = "default";
+            bool new_folder_daily = false;
+            // Disk usage limits, checked only when a bag file or folder is opened;
+            // 0 disables a limit.
+            // Writing pauses (messages are dropped) while the bag disk has less
+            // free space than this; rechecked at most once a second. While paused
+            // no new bag folder is created (a signal record fails to start).
+            uint32_t min_free_space_m = 0;
+            // Oldest ibmwbag_YYYYMMDD_hhmmss[_NN] folders under bag_path are removed so
+            // that at most this many remain, the current one included. bag_path
+            // must not be shared with another record action or writable by others.
+            uint32_t max_folder_num = 0;
+            // When a bag file is opened, the oldest files of the current folder are
+            // removed while their total size exceeds this limit (the new file is
+            // kept): the folder can grow up to this plus one max_bag_size_m.
+            uint32_t max_total_size_m = 0;
+        };
+
+        StoragePolicy storage_policy;
+
+        YAML::Node extra_attributes;
+
+        uint64_t max_preparation_duration_s = 0;
+        // Signal mode: the records cached before a start may take at most this
+        // much memory, the oldest are dropped first (the newest one is always
+        // kept); 0: only max_preparation_duration_s bounds the cache.
+        uint32_t max_preparation_cache_m = 0;
+        std::string executor;
+
+        bool record_enabled = true;
+
+        std::vector<TopicMeta> topic_meta_list;
+        std::vector<std::string> extra_file_path;
     };
-    Mode mode = Mode::kImd;
 
-    struct StoragePolicy {
-      // A new bag file starts once the current one reaches this size; 0: never.
-      uint32_t max_bag_size_m = 2048;
-      uint32_t max_bag_num = 0;
-      uint32_t msg_write_interval = 1000;
-      uint32_t msg_write_interval_time = 1000;
-      std::string compression_mode = "zstd";
-      std::string compression_level = "default";
-      bool new_folder_daily = false;
-      // Disk usage limits, checked only when a bag file or folder is opened;
-      // 0 disables a limit.
-      // Writing pauses (messages are dropped) while the bag disk has less
-      // free space than this; rechecked at most once a second. While paused
-      // no new bag folder is created (a signal record fails to start).
-      uint32_t min_free_space_m = 0;
-      // Oldest ibmwbag_YYYYMMDD_hhmmss[_NN] folders under bag_path are removed so
-      // that at most this many remain, the current one included. bag_path
-      // must not be shared with another record action or writable by others.
-      uint32_t max_folder_num = 0;
-      // When a bag file is opened, the oldest files of the current folder are
-      // removed while their total size exceeds this limit (the new file is
-      // kept): the folder can grow up to this plus one max_bag_size_m.
-      uint32_t max_total_size_m = 0;
+    struct OneRecord {
+        uint64_t topic_index;
+        uint64_t log_timestamp;
+        uint64_t pub_timestamp;
+        uint32_t pub_sequence;
+        std::shared_ptr<ibmw::util::BufferArrayView> buffer_view_ptr;
     };
 
-    StoragePolicy storage_policy;
+public:
+    RecordAction() = default;
+    ~RecordAction() noexcept;
 
-    YAML::Node extra_attributes;
+    RecordAction(const RecordAction&) = delete;
+    RecordAction& operator=(const RecordAction&) = delete;
 
-    uint64_t max_preparation_duration_s = 0;
-    // Signal mode: the records cached before a start may take at most this
-    // much memory, the oldest are dropped first (the newest one is always
-    // kept); 0: only max_preparation_duration_s bounds the cache.
-    uint32_t max_preparation_cache_m = 0;
-    std::string executor;
+    void Initialize(YAML::Node options_node);
+    void Start();
+    void Shutdown();
 
-    bool record_enabled = true;
+    void InitExecutor(ibmw::executor::ExecutorHandle);
 
-    std::vector<TopicMeta> topic_meta_list;
-    std::vector<std::string> extra_file_path;
-  };
+    const Options& GetOptions() const { return options_; }
 
-  struct OneRecord {
-    uint64_t topic_index;
-    uint64_t log_timestamp;
-    uint64_t pub_timestamp;
-    uint32_t pub_sequence;
-    std::shared_ptr<ibmw::util::BufferArrayView> buffer_view_ptr;
-  };
-
- public:
-  RecordAction() = default;
-  ~RecordAction() noexcept;
-
-  RecordAction(const RecordAction&) = delete;
-  RecordAction& operator=(const RecordAction&) = delete;
-
-  void Initialize(YAML::Node options_node);
-  void Start();
-  void Shutdown();
-
-  void InitExecutor(ibmw::executor::ExecutorHandle);
-
-  const Options& GetOptions() const { return options_; }
-
-  // Replaces the free space query of min_free_space_m (for tests). Must be
-  // set before Initialize().
-  void SetFreeSpaceQuery(std::function<uintmax_t(const std::filesystem::path&)> query) {
-    free_space_query_ = std::move(query);
-  }
-
-  struct StatusSnapshot {
-    bool record_enabled = true;
-    std::vector<TopicMeta> topic_meta_list;
-  };
-
-  void GetStatusSnapshot(StatusSnapshot& snapshot, ibmw::util::DynamicLatch& latch);
-
-  void RegisterGetExecutorFunc(
-      const std::function<executor::ExecutorHandle(std::string_view)>& get_executor_func);
-
-  void RegisterGetTypeSupportFunc(
-      const std::function<ibmw::util::TypeSupportRef(std::string_view)>& get_type_support_func);
-
-  void RegisterGetSchemaSupportFunc(
-      const std::function<std::optional<ibmw::util::SchemaDescriptor>(
-          std::string_view, std::string_view)>& get_schema_support_func);
-
-  const auto& GetTopicMetaMap() const { return topic_meta_map_; }
-  void AddRecord(OneRecord&& record);
-
-  bool StartSignalRecord(uint64_t preparation_duration_s, uint64_t record_duration_s, std::string& filefolder);
-  bool StopSignalRecord();
-
-  // New keys beyond this many extra attributes are dropped (each update
-  // rewrites the whole metadata file).
-  static constexpr size_t kMaxExtraAttributes = 1024;
-  void UpdateMetadata(
-      std::unordered_map<std::string, std::string>&& kv_pairs);
-
-  enum class UpdateResult { kOk, kNotRunning, kTopicNotFound };
-  // Applies all entries or none of them.
-  UpdateResult UpdateTopicMetaRecord(std::vector<TopicMeta>&& topic_meta_list, std::optional<bool> action_record_enabled);
-
-  // 0 disables sampling; otherwise the interval 1/freq must fit uint64 ns.
-  static constexpr double kMinSampleFreq = 1e-9;
-  static constexpr double NS_PER_SECOND = 1000000000;
-  static bool IsValidSampleFreq(double freq) {
-    return freq == 0 || (std::isfinite(freq) && freq >= kMinSampleFreq);
-  }
-  static uint64_t SampleIntervalNs(double freq) {
-    return freq > 0 ? static_cast<uint64_t>(1.0 / freq * NS_PER_SECOND) : 0;
-  }
-
-  // Publisher timestamp/sequence metadata comes from the remote peer: an empty
-  // value is 0, a malformed one is nullopt (never throws).
-  static std::optional<uint64_t> ParsePubMeta(std::string_view value) {
-    uint64_t result = 0;
-    if (value.empty()) return result;
-    const char* end = value.data() + value.size();
-    const auto [ptr, ec] = std::from_chars(value.data(), end, result);
-    if (ec != std::errc() || ptr != end) [[unlikely]] return std::nullopt;
-    return result;
-  }
-
- private:
-  struct TaskState {
-    std::mutex mutex;
-    std::condition_variable cv;
-    RecordAction* owner = nullptr;
-    bool stopping = false;
-    size_t active = 0;
-    inline static thread_local TaskState* current_state = nullptr;
-    inline static thread_local size_t current_depth = 0;
-
-    bool Enter(RecordAction*& action) {
-      std::lock_guard lock(mutex);
-      if (stopping || owner == nullptr) {
-        return false;
-      }
-      ++active;
-      if (current_state == this) {
-        ++current_depth;
-      } else {
-        current_state = this;
-        current_depth = 1;
-      }
-      action = owner;
-      return true;
+    // Replaces the free space query of min_free_space_m (for tests). Must be
+    // set before Initialize().
+    void SetFreeSpaceQuery(std::function<uintmax_t(const std::filesystem::path&)> query)
+    {
+        free_space_query_ = std::move(query);
     }
 
-    void Leave() {
-      std::lock_guard lock(mutex);
-      MW_ASSERT(active > 0, "Record task accounting underflow.");
-      --active;
-      if (current_state == this) {
-        MW_ASSERT(current_depth > 0, "Record task depth accounting underflow.");
-        if (--current_depth == 0) current_state = nullptr;
-      }
-      cv.notify_all();
+    struct StatusSnapshot {
+        bool record_enabled = true;
+        std::vector<TopicMeta> topic_meta_list;
+    };
+
+    void GetStatusSnapshot(StatusSnapshot& snapshot, ibmw::util::DynamicLatch& latch);
+
+    void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& get_executor_func);
+
+    void RegisterGetTypeSupportFunc(
+        const std::function<ibmw::util::TypeSupportRef(std::string_view)>& get_type_support_func);
+
+    void RegisterGetSchemaSupportFunc(
+        const std::function<std::optional<ibmw::util::SchemaDescriptor>(std::string_view, std::string_view)>&
+            get_schema_support_func);
+
+    const auto& GetTopicMetaMap() const { return topic_meta_map_; }
+    void AddRecord(OneRecord&& record);
+
+    bool StartSignalRecord(uint64_t preparation_duration_s, uint64_t record_duration_s, std::string& filefolder);
+    bool StopSignalRecord();
+
+    // New keys beyond this many extra attributes are dropped (each update
+    // rewrites the whole metadata file).
+    static constexpr size_t kMaxExtraAttributes = 1024;
+    void UpdateMetadata(std::unordered_map<std::string, std::string>&& kv_pairs);
+
+    enum class UpdateResult { kOk, kNotRunning, kTopicNotFound };
+    // Applies all entries or none of them.
+    UpdateResult UpdateTopicMetaRecord(std::vector<TopicMeta>&& topic_meta_list,
+                                       std::optional<bool> action_record_enabled);
+
+    // 0 disables sampling; otherwise the interval 1/freq must fit uint64 ns.
+    static constexpr double kMinSampleFreq = 1e-9;
+    static constexpr double NS_PER_SECOND = 1000000000;
+    static bool IsValidSampleFreq(double freq) { return freq == 0 || (std::isfinite(freq) && freq >= kMinSampleFreq); }
+    static uint64_t SampleIntervalNs(double freq)
+    {
+        return freq > 0 ? static_cast<uint64_t>(1.0 / freq * NS_PER_SECOND) : 0;
     }
 
-    void StopAndWait() {
-      std::unique_lock lock(mutex);
-      stopping = true;
-      owner = nullptr;
-      const size_t own_depth = current_state == this ? current_depth : 0;
-      cv.wait(lock, [this, own_depth] { return active <= own_depth; });
+    // Publisher timestamp/sequence metadata comes from the remote peer: an empty
+    // value is 0, a malformed one is nullopt (never throws).
+    static std::optional<uint64_t> ParsePubMeta(std::string_view value)
+    {
+        uint64_t result = 0;
+        if (value.empty()) {
+            return result;
+        }
+        const char* end = value.data() + value.size();
+        const auto [ptr, ec] = std::from_chars(value.data(), end, result);
+        if (ec != std::errc() || ptr != end) [[unlikely]] {
+            return std::nullopt;
+        }
+        return result;
     }
-  };
 
-  void AddRecordImpl(OneRecord&& record);
-  void OpenNewMcapToRecord(uint64_t start_timestamp);
-  // Bag folders started in the same second: the base name, then _01.._99.
-  static constexpr uint32_t kMaxBagFolderSeq = 100;
-  bool OpenNewFolderToRecord();
+private:
+    struct TaskState {
+        std::mutex mutex;
+        std::condition_variable cv;
+        RecordAction* owner = nullptr;
+        bool stopping = false;
+        size_t active = 0;
+        inline static thread_local TaskState* current_state = nullptr;
+        inline static thread_local size_t current_depth = 0;
 
-  void CloseRecord();
-  void FlushToDisk();
-  void CopyExtraFilePathToNewFolder(const std::filesystem::path& extra_file_dir) const;
+        bool Enter(RecordAction*& action)
+        {
+            std::lock_guard lock(mutex);
+            if (stopping || owner == nullptr) {
+                return false;
+            }
+            ++active;
+            if (current_state == this) {
+                ++current_depth;
+            } else {
+                current_state = this;
+                current_depth = 1;
+            }
+            action = owner;
+            return true;
+        }
 
-  void SetMcapOptions();
+        void Leave()
+        {
+            std::lock_guard lock(mutex);
+            MW_ASSERT(active > 0, "Record task accounting underflow.");
+            --active;
+            if (current_state == this) {
+                MW_ASSERT(current_depth > 0, "Record task depth accounting underflow.");
+                if (--current_depth == 0) {
+                    current_state = nullptr;
+                }
+            }
+            cv.notify_all();
+        }
 
-  size_t GetFileSize() const;
-  bool IsNewFolderNeeded(uint64_t timestamp) const;
-  bool HasEnoughFreeSpace();
-  void BoundPreparationCache();
+        void StopAndWait()
+        {
+            std::unique_lock lock(mutex);
+            stopping = true;
+            owner = nullptr;
+            const size_t own_depth = current_state == this ? current_depth : 0;
+            cv.wait(lock, [this, own_depth] { return active <= own_depth; });
+        }
+    };
 
-  size_t GetDbFileSize() const;
+    void AddRecordImpl(OneRecord&& record);
+    void OpenNewMcapToRecord(uint64_t start_timestamp);
+    // Bag folders started in the same second: the base name, then _01.._99.
+    static constexpr uint32_t kMaxBagFolderSeq = 100;
+    bool OpenNewFolderToRecord();
 
-  enum class State : uint32_t {
-    kPreInit,
-    kInit,
-    kStart,
-    kShutdown,
-  };
+    void CloseRecord();
+    void FlushToDisk();
+    void CopyExtraFilePathToNewFolder(const std::filesystem::path& extra_file_dir) const;
 
- private:
-  Options options_;
-  std::atomic<State> state_ = State::kPreInit;
+    void SetMcapOptions();
 
-  std::function<executor::ExecutorHandle(std::string_view)> get_executor_func_;
-  ibmw::executor::ExecutorHandle executor_;
+    size_t GetFileSize() const;
+    bool IsNewFolderNeeded(uint64_t timestamp) const;
+    bool HasEnoughFreeSpace();
+    void BoundPreparationCache();
 
-  struct McapStruct {
-    std::string schema_name;
-    std::string schema_format;
-    std::string schema_data;
-    std::string schema_hash;
-    std::string transport_name;
-    std::string transport_format;
-  };
+    size_t GetDbFileSize() const;
 
-  struct TopicRuntimeInfo {
-    uint16_t transport_id = 0;
-    uint64_t last_timestamp = 0;
-    uint64_t sample_interval = 0;
-    bool record_enabled = true;
-    bool cache_last_msg = true;
-    OneRecord last_msg;
-  };
+    enum class State : uint32_t {
+        kPreInit,
+        kInit,
+        kStart,
+        kShutdown,
+    };
 
-  struct {
-    mcap::Compression compression_mode;
-    mcap::CompressionLevel compression_level;
-  } mcap_options;
+private:
+    Options options_;
+    std::atomic<State> state_ = State::kPreInit;
 
-  std::string bag_base_name_;
+    std::function<executor::ExecutorHandle(std::string_view)> get_executor_func_;
+    ibmw::executor::ExecutorHandle executor_;
 
-  std::filesystem::path parent_bag_path_;
-  std::filesystem::path real_bag_path_;
+    struct McapStruct {
+        std::string schema_name;
+        std::string schema_format;
+        std::string schema_data;
+        std::string schema_hash;
+        std::string transport_name;
+        std::string transport_format;
+    };
 
-  std::unordered_map<uint64_t, McapStruct> mcap_info_map_;  // use to record
+    struct TopicRuntimeInfo {
+        uint16_t transport_id = 0;
+        uint64_t last_timestamp = 0;
+        uint64_t sample_interval = 0;
+        bool record_enabled = true;
+        bool cache_last_msg = true;
+        OneRecord last_msg;
+    };
 
-  std::unordered_map<uint64_t, TopicRuntimeInfo> topic_runtime_map_;
+    struct {
+        mcap::Compression compression_mode;
+        mcap::CompressionLevel compression_level;
+    } mcap_options;
 
-  std::string file_path_;
-  std::string cur_mcap_file_path_;
-  std::unique_ptr<mcap::McapWriter> writer_;
-  size_t cur_data_size_;
-  double estimated_overhead_ = 1.5;
+    std::string bag_base_name_;
 
-  std::function<ibmw::util::TypeSupportRef(std::string_view)> get_type_support_func_;
-  std::function<std::optional<ibmw::util::SchemaDescriptor>(
-      std::string_view, std::string_view)> get_schema_support_func_;
-  std::unordered_map<ibmw::transport::TopicMetaKey, TopicMeta,
-                     ibmw::transport::TopicMetaKey::Hash>
-      topic_meta_map_;
+    std::filesystem::path parent_bag_path_;
+    std::filesystem::path real_bag_path_;
 
-  std::shared_ptr<ibmw::executor::TimerBase> sync_timer_;
-  ibmw::executor::ExecutorHandle executor_for_async_;  // use timer_executor for async operation
+    std::unordered_map<uint64_t, McapStruct> mcap_info_map_; // use to record
 
-  size_t max_bag_size_ = 0;
+    std::unordered_map<uint64_t, TopicRuntimeInfo> topic_runtime_map_;
 
-  size_t cur_exec_count_ = 0;
+    std::string file_path_;
+    std::string cur_mcap_file_path_;
+    std::unique_ptr<mcap::McapWriter> writer_;
+    size_t cur_data_size_;
+    double estimated_overhead_ = 1.5;
 
-  std::filesystem::path metadata_yaml_file_path_;
-  MetaData metadata_;
-  std::shared_ptr<TaskState> task_state_;
+    std::function<ibmw::util::TypeSupportRef(std::string_view)> get_type_support_func_;
+    std::function<std::optional<ibmw::util::SchemaDescriptor>(std::string_view, std::string_view)>
+        get_schema_support_func_;
+    std::unordered_map<ibmw::transport::TopicMetaKey, TopicMeta, ibmw::transport::TopicMetaKey::Hash> topic_meta_map_;
 
-  // only for signal mode
-  bool recording_flag_ = false;
-  uint64_t max_preparation_duration_ns_ = 0;
-  uint64_t stop_record_timestamp_ = 0;
+    std::shared_ptr<ibmw::executor::TimerBase> sync_timer_;
+    ibmw::executor::ExecutorHandle executor_for_async_; // use timer_executor for async operation
 
-  std::deque<OneRecord> last_cache_;
-  std::deque<OneRecord> cur_cache_;
-  // Payload bytes of the caches, only counted with max_preparation_cache_m.
-  size_t max_preparation_cache_bytes_ = 0;
-  size_t last_cache_bytes_ = 0;
-  size_t cur_cache_bytes_ = 0;
-  uint64_t dropped_cache_records_ = 0;
+    size_t max_bag_size_ = 0;
 
-  // Indicates whether currently in the process of writing cached messages,
-  // used to avoid triggering splitting and causing recursion during cache flush.
-  bool writing_cached_messages_ = false;
+    size_t cur_exec_count_ = 0;
 
-  // Set while writing is paused for lack of free space (min_free_space_m).
-  bool write_paused_ = false;
-  std::chrono::steady_clock::time_point next_space_check_;
-  std::function<uintmax_t(const std::filesystem::path&)> free_space_query_;
+    std::filesystem::path metadata_yaml_file_path_;
+    MetaData metadata_;
+    std::shared_ptr<TaskState> task_state_;
+
+    // only for signal mode
+    bool recording_flag_ = false;
+    uint64_t max_preparation_duration_ns_ = 0;
+    uint64_t stop_record_timestamp_ = 0;
+
+    std::deque<OneRecord> last_cache_;
+    std::deque<OneRecord> cur_cache_;
+    // Payload bytes of the caches, only counted with max_preparation_cache_m.
+    size_t max_preparation_cache_bytes_ = 0;
+    size_t last_cache_bytes_ = 0;
+    size_t cur_cache_bytes_ = 0;
+    uint64_t dropped_cache_records_ = 0;
+
+    // Indicates whether currently in the process of writing cached messages,
+    // used to avoid triggering splitting and causing recursion during cache flush.
+    bool writing_cached_messages_ = false;
+
+    // Set while writing is paused for lack of free space (min_free_space_m).
+    bool write_paused_ = false;
+    std::chrono::steady_clock::time_point next_space_check_;
+    std::function<uintmax_t(const std::filesystem::path&)> free_space_query_;
 };
 
 // Bag retention helpers (EXT-021), used when a bag folder or file is opened.
@@ -351,6 +358,6 @@ void PruneBagFolders(const std::filesystem::path& parent, const std::filesystem:
 // while their total size exceeds `max_bytes`.
 void PruneBagFiles(const std::filesystem::path& dir, std::deque<MetaData::FileMeta>& files, uint64_t max_bytes);
 
-}  // namespace bag_retention
+} // namespace bag_retention
 
-}  // namespace ibmw::extensions::record_playback_extension
+} // namespace ibmw::extensions::record_playback_extension

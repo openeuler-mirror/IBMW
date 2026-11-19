@@ -33,77 +33,63 @@ namespace ibmw::extensions::dds_extension {
  * - borrow_loaned_message() - borrow a zero-copy message
  * - publish() - publish a message
  */
-template<typename MsgType>
+template <typename MsgType>
 class Ros2StylePublisher {
- public:
-  Ros2StylePublisher(
-      eprosima::fastdds::dds::DataWriter* writer,
-      const std::string& topic_name,
-      bool is_plain,
-      const ZeroCopyConfig& config = ZeroCopyConfig::Auto())
-      : writer_(writer),
-        topic_name_(topic_name),
-        is_plain_(is_plain),
-        config_(config) {}
+public:
+    Ros2StylePublisher(eprosima::fastdds::dds::DataWriter* writer, const std::string& topic_name, bool is_plain,
+                       const ZeroCopyConfig& config = ZeroCopyConfig::Auto())
+        : writer_(writer), topic_name_(topic_name), is_plain_(is_plain), config_(config)
+    {}
 
-  ~Ros2StylePublisher() = default;
+    ~Ros2StylePublisher() = default;
 
-  Ros2StylePublisher(const Ros2StylePublisher&) = delete;
-  Ros2StylePublisher& operator=(const Ros2StylePublisher&) = delete;
+    Ros2StylePublisher(const Ros2StylePublisher&) = delete;
+    Ros2StylePublisher& operator=(const Ros2StylePublisher&) = delete;
 
-  Ros2StylePublisher(Ros2StylePublisher&&) = default;
-  Ros2StylePublisher& operator=(Ros2StylePublisher&&) = default;
+    Ros2StylePublisher(Ros2StylePublisher&&) = default;
+    Ros2StylePublisher& operator=(Ros2StylePublisher&&) = default;
 
-  LoanedMessage<MsgType> borrow_loaned_message() {
-    return BorrowLoanedMessage<MsgType>(writer_, topic_name_, is_plain_, config_);
-  }
-
-  bool publish(LoanedMessage<MsgType>&& loaned_msg) {
-    return SendLoaned(std::move(loaned_msg));
-  }
-
-  bool publish(const MsgType& msg) {
-    if (writer_ == nullptr) {
-      return false;
+    LoanedMessage<MsgType> borrow_loaned_message()
+    {
+        return BorrowLoanedMessage<MsgType>(writer_, topic_name_, is_plain_, config_);
     }
-    return fastdds_compat::Write(writer_, const_cast<MsgType*>(&msg));
-  }
 
-  bool publish(MsgType&& msg) {
-    if (writer_ == nullptr) {
-      return false;
+    bool publish(LoanedMessage<MsgType>&& loaned_msg) { return SendLoaned(std::move(loaned_msg)); }
+
+    bool publish(const MsgType& msg)
+    {
+        if (writer_ == nullptr) {
+            return false;
+        }
+        return fastdds_compat::Write(writer_, const_cast<MsgType*>(&msg));
     }
-    return fastdds_compat::Write(writer_, &msg);
-  }
 
-  const std::string& get_topic_name() const {
-    return topic_name_;
-  }
+    bool publish(MsgType&& msg)
+    {
+        if (writer_ == nullptr) {
+            return false;
+        }
+        return fastdds_compat::Write(writer_, &msg);
+    }
 
-  bool can_loan_messages() const {
-    return CanLoanMessages<MsgType>(writer_, is_plain_);
-  }
+    const std::string& get_topic_name() const { return topic_name_; }
 
-  eprosima::fastdds::dds::DataWriter* get_writer() const {
-    return writer_;
-  }
+    bool can_loan_messages() const { return CanLoanMessages<MsgType>(writer_, is_plain_); }
 
-  const ZeroCopyConfig& get_config() const {
-    return config_;
-  }
+    eprosima::fastdds::dds::DataWriter* get_writer() const { return writer_; }
 
-  void set_config(const ZeroCopyConfig& config) {
-    config_ = config;
-  }
+    const ZeroCopyConfig& get_config() const { return config_; }
 
- private:
-  eprosima::fastdds::dds::DataWriter* writer_;
-  std::string topic_name_;
-  bool is_plain_;
-  ZeroCopyConfig config_;
+    void set_config(const ZeroCopyConfig& config) { config_ = config; }
+
+private:
+    eprosima::fastdds::dds::DataWriter* writer_;
+    std::string topic_name_;
+    bool is_plain_;
+    ZeroCopyConfig config_;
 };
 
-template<typename MsgType>
+template <typename MsgType>
 using Ros2StylePublisherPtr = std::shared_ptr<Ros2StylePublisher<MsgType>>;
 
-}  // namespace ibmw::extensions::dds_extension
+} // namespace ibmw::extensions::dds_extension

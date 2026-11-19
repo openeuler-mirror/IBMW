@@ -23,38 +23,42 @@
 namespace ibmw::cli::service {
 namespace {
 
-int RunList(const Invocation& invocation) {
-  const auto snapshot = DiscoverServices(invocation);
-  const auto services = VisibleServices(snapshot, invocation.HasOption("--include-hidden-services"));
-  if (invocation.HasOption("--count-services")) {
-    std::cout << services.size() << '\n';
-  } else {
-    for (const auto& [name, types] : services) {
-      std::cout << name;
-      if (invocation.HasOption("--show-types")) {
-        std::cout << " [";
-        bool first = true;
-        for (const auto& type : types) {
-          if (!first) std::cout << ", ";
-          first = false;
-          std::cout << type;
+int RunList(const Invocation& invocation)
+{
+    const auto snapshot = DiscoverServices(invocation);
+    const auto services = VisibleServices(snapshot, invocation.HasOption("--include-hidden-services"));
+    if (invocation.HasOption("--count-services")) {
+        std::cout << services.size() << '\n';
+    } else {
+        for (const auto& [name, types] : services) {
+            std::cout << name;
+            if (invocation.HasOption("--show-types")) {
+                std::cout << " [";
+                bool first = true;
+                for (const auto& type : types) {
+                    if (!first) {
+                        std::cout << ", ";
+                    }
+                    first = false;
+                    std::cout << type;
+                }
+                std::cout << ']';
+            }
+            std::cout << '\n';
         }
-        std::cout << ']';
-      }
-      std::cout << '\n';
     }
-  }
-  return snapshot.Succeeded() ? 0 : 1;
+    return snapshot.Succeeded() ? 0 : 1;
 }
 
-}  // namespace
+} // namespace
 
-void AddListCommand(Command& service) {
-  auto& list = service.AddSubcommand("list", "List discovered services");
-  list.SetHandler(RunList);
-  list.AddOption("--show-types", "-t", {}, "Additionally show service types");
-  list.AddOption("--count-services", "-c", {}, "Only display the number of service names");
-  AddDiscoveryOptions(list);
+void AddListCommand(Command& service)
+{
+    auto& list = service.AddSubcommand("list", "List discovered services");
+    list.SetHandler(RunList);
+    list.AddOption("--show-types", "-t", {}, "Additionally show service types");
+    list.AddOption("--count-services", "-c", {}, "Only display the number of service names");
+    AddDiscoveryOptions(list);
 }
 
-}  // namespace ibmw::cli::service
+} // namespace ibmw::cli::service

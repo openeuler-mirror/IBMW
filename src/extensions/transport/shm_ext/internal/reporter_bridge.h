@@ -48,4 +48,4 @@ bool PrepareSubscriptionReporter(void* driver_state, ShmSubscriptionOptions& opt
 // aborted and false is returned.
 bool CommitSubscriptionReporter(const ShmSubscriptionOptions& options) noexcept;
 
-}  // namespace ibmw::extensions::shm_extension
+} // namespace ibmw::extensions::shm_extension

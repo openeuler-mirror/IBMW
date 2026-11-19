@@ -28,10 +28,10 @@ inline constexpr size_t kMaxSnapshotBytes = 4 * 1024 * 1024;
 inline constexpr size_t kMaxEndpoints = 10000;
 
 struct Snapshot {
-  std::string instance;
-  std::string domain;
-  uint64_t revision = 0;
-  std::vector<DiscoveredEndpoint> endpoints;
+    std::string instance;
+    std::string domain;
+    uint64_t revision = 0;
+    std::vector<DiscoveredEndpoint> endpoints;
 };
 
 // Hex encodes every domain byte into one literal key segment. Empty domain
@@ -40,7 +40,6 @@ std::string DomainPrefix(std::string_view domain);
 std::string SnapshotKey(std::string_view domain, std::string_view instance);
 bool IsConcreteKey(std::string_view key) noexcept;
 std::string Encode(const Snapshot& snapshot);
-Snapshot Decode(std::string_view payload, std::string_view reply_key,
-                const DiscoverySource& source);
+Snapshot Decode(std::string_view payload, std::string_view reply_key, const DiscoverySource& source);
 
-}  // namespace ibmw::discovery::zenoh_protocol
+} // namespace ibmw::discovery::zenoh_protocol

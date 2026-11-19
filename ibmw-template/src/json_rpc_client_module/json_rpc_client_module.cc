@@ -28,86 +28,90 @@ namespace {
 constexpr std::chrono::milliseconds STOP_GRACE_PERIOD{100};
 // Pause between two RPC calls of the demo loop.
 constexpr std::chrono::milliseconds CALL_INTERVAL{500};
-}  // namespace
+} // namespace
 
 // Service and function naming constants
 static constexpr const char* kServiceName = "my_project.ComputeService";
 static constexpr const char* kFuncName = "Compute";
 
-bool JsonRpcClientModule::Setup(ibmw::Runtime core) {
-  core_ = core;
-  service_ref_ = core_.GetService();
+bool JsonRpcClientModule::Setup(ibmw::Runtime core)
+{
+    core_ = core;
+    service_ref_ = core_.GetService();
 
-  // One-line typed client registration — no manual GetFullFuncName, no
-  // manual GetJsonMessageTypeSupport
-  bool ret = ibmw::json::rpc::RegisterClientFunc<ComputeRequest, ComputeResponse>(
-      service_ref_, kServiceName, kFuncName);
-  if (!ret) {
-    MW_ERROR("Failed to register client func for {}/{}", kServiceName, kFuncName);
-    return false;
-  }
-
-  MW_INFO("JsonRpcClientModule::Setup succeeded — client registered for {}/{}.",
-          kServiceName, kFuncName);
-  return true;
-}
-
-bool JsonRpcClientModule::Run() {
-  running_ = true;
-  std::thread([this]() { RpcLoop(); }).detach();
-  MW_INFO("JsonRpcClientModule::Run — client loop started.");
-  return true;
-}
-
-void JsonRpcClientModule::Stop() {
-  running_ = false;
-  std::this_thread::sleep_for(STOP_GRACE_PERIOD);
-  MW_INFO("JsonRpcClientModule::Stop.");
-}
-
-void JsonRpcClientModule::RpcLoop() {
-  // Test data: pairs of (operation, a, b)
-  struct TestCase {
-    const char* op;
-    double a;
-    double b;
-  };
-
-  static constexpr TestCase kTestCases[] = {
-      {"add", 10.0, 25.5},
-      {"multiply", 3.0, 7.0},
-      {"subtract", 100.0, 42.0},
-      {"unknown_op", 1.0, 2.0},
-  };
-
-  uint32_t round = 0;
-
-  while (running_) {
-    for (const auto& tc : kTestCases) {
-      if (!running_) break;
-
-      ComputeRequest req;
-      req.operation = tc.op;
-      req.operand_a = tc.a;
-      req.operand_b = tc.b;
-
-      ComputeResponse rsp;
-
-      // One-line typed synchronous call — no manual Context, no promise/future,
-      // no void*, no GetFullFuncName
-      auto status = ibmw::json::rpc::Call<ComputeRequest, ComputeResponse>(
-          service_ref_, kServiceName, kFuncName, req, rsp);
-
-      MW_INFO("[Round {}] Compute({}, {:.1f}, {:.1f}) => code={}, msg='{}', result={:.1f}, status={}",
-              round, req.operation, req.operand_a, req.operand_b,
-              rsp.code, rsp.msg, rsp.result, status.Code());
-
-      std::this_thread::sleep_for(CALL_INTERVAL);
+    // One-line typed client registration — no manual GetFullFuncName, no
+    // manual GetJsonMessageTypeSupport
+    bool ret =
+        ibmw::json::rpc::RegisterClientFunc<ComputeRequest, ComputeResponse>(service_ref_, kServiceName, kFuncName);
+    if (!ret) {
+        MW_ERROR("Failed to register client func for {}/{}", kServiceName, kFuncName);
+        return false;
     }
 
-    ++round;
-    std::this_thread::sleep_for(std::chrono::seconds(1));
-  }
+    MW_INFO("JsonRpcClientModule::Setup succeeded — client registered for {}/{}.", kServiceName, kFuncName);
+    return true;
 }
 
-}  // namespace my_project
+bool JsonRpcClientModule::Run()
+{
+    running_ = true;
+    std::thread([this]() { RpcLoop(); }).detach();
+    MW_INFO("JsonRpcClientModule::Run — client loop started.");
+    return true;
+}
+
+void JsonRpcClientModule::Stop()
+{
+    running_ = false;
+    std::this_thread::sleep_for(STOP_GRACE_PERIOD);
+    MW_INFO("JsonRpcClientModule::Stop.");
+}
+
+void JsonRpcClientModule::RpcLoop()
+{
+    // Test data: pairs of (operation, a, b)
+    struct TestCase {
+        const char* op;
+        double a;
+        double b;
+    };
+
+    static constexpr TestCase kTestCases[] = {
+        {"add", 10.0, 25.5},
+        {"multiply", 3.0, 7.0},
+        {"subtract", 100.0, 42.0},
+        {"unknown_op", 1.0, 2.0},
+    };
+
+    uint32_t round = 0;
+
+    while (running_) {
+        for (const auto& tc : kTestCases) {
+            if (!running_) {
+                break;
+            }
+
+            ComputeRequest req;
+            req.operation = tc.op;
+            req.operand_a = tc.a;
+            req.operand_b = tc.b;
+
+            ComputeResponse rsp;
+
+            // One-line typed synchronous call — no manual Context, no promise/future,
+            // no void*, no GetFullFuncName
+            auto status =
+                ibmw::json::rpc::Call<ComputeRequest, ComputeResponse>(service_ref_, kServiceName, kFuncName, req, rsp);
+
+            MW_INFO("[Round {}] Compute({}, {:.1f}, {:.1f}) => code={}, msg='{}', result={:.1f}, status={}", round,
+                    req.operation, req.operand_a, req.operand_b, rsp.code, rsp.msg, rsp.result, status.Code());
+
+            std::this_thread::sleep_for(CALL_INTERVAL);
+        }
+
+        ++round;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+    }
+}
+
+} // namespace my_project

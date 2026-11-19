@@ -21,12 +21,15 @@
 
 #include <cstdlib>
 
-__attribute__((constructor)) static void BlockInConstructor() {
-  const char* fd = std::getenv("IBMW_CRASH_TEST_CTOR_FD");
-  if (fd != nullptr) {
-    const char c = 1;
-    ssize_t r = write(std::atoi(fd), &c, 1);
-    (void)r;
-  }
-  for (;;) pause();
+__attribute__((constructor)) static void BlockInConstructor()
+{
+    const char* fd = std::getenv("IBMW_CRASH_TEST_CTOR_FD");
+    if (fd != nullptr) {
+        const char c = 1;
+        ssize_t r = write(std::atoi(fd), &c, 1);
+        (void)r;
+    }
+    for (;;) {
+        pause();
+    }
 }

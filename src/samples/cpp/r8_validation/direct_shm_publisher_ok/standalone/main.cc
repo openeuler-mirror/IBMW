@@ -58,21 +58,22 @@
 #include "bench_plain_payloads.h"
 
 namespace {
-using R8ValidationMsg =
-    ::ibmw::samples::transport_benchmark::BenchPlainPayload1KB;
+using R8ValidationMsg = ::ibmw::samples::transport_benchmark::BenchPlainPayload1KB;
 }
 
 class PublisherOkModule {
- public:
-  using v2_driver_slot_marker =
-      decltype(ibmw::transport::publisher_for<R8ValidationMsg>(
-          std::declval<ibmw::Runtime&>(), std::string_view{}));
+public:
+    using v2_driver_slot_marker =
+        decltype(ibmw::transport::publisher_for<R8ValidationMsg>(std::declval<ibmw::Runtime&>(), std::string_view{}));
 
-  void Setup(ibmw::Runtime& rt) {
-    auto sender =
-        ibmw::transport::publisher_for<R8ValidationMsg>(rt, "/r8_topic");
-    (void)sender;
-  }
+    void Setup(ibmw::Runtime& rt)
+    {
+        auto sender = ibmw::transport::publisher_for<R8ValidationMsg>(rt, "/r8_topic");
+        (void)sender;
+    }
 };
 
-int main() { return 0; }
+int main()
+{
+    return 0;
+}

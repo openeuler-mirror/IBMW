@@ -22,14 +22,14 @@
 namespace ibmw::runtime::core::transport {
 
 struct SerializedPublisherHandle {
-  uint64_t value = 0;
+    uint64_t value = 0;
 
-  explicit operator bool() const noexcept { return value != 0; }
-  bool operator==(const SerializedPublisherHandle&) const = default;
+    explicit operator bool() const noexcept { return value != 0; }
+    bool operator==(const SerializedPublisherHandle&) const = default;
 };
 
 struct SerializedPublisherOptions {
-  TopicDescriptor topic;
+    TopicDescriptor topic;
 };
 
-}  // namespace ibmw::runtime::core::transport
+} // namespace ibmw::runtime::core::transport

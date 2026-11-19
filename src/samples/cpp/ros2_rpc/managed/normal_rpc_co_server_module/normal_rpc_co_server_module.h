@@ -23,23 +23,21 @@
 namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_co_server_module {
 
 class NormalRpcCoServerModule : public ibmw::Module {
- public:
-  NormalRpcCoServerModule() = default;
-  ~NormalRpcCoServerModule() override = default;
+public:
+    NormalRpcCoServerModule() = default;
+    ~NormalRpcCoServerModule() override = default;
 
-  ModuleDescriptor Info() const override {
-    return ModuleDescriptor{.module_name = "NormalRpcCoServerModule"};
-  }
+    ModuleDescriptor Info() const override { return ModuleDescriptor{.module_name = "NormalRpcCoServerModule"}; }
 
-  bool Setup(ibmw::Runtime core) override;
+    bool Setup(ibmw::Runtime core) override;
 
-  bool Run() override;
+    bool Run() override;
 
-  void Stop() override;
+    void Stop() override;
 
- private:
-  ibmw::Runtime core_;
-  std::shared_ptr<RosTestRpcServiceImpl> service_ptr_;
+private:
+    ibmw::Runtime core_;
+    std::shared_ptr<RosTestRpcServiceImpl> service_ptr_;
 };
 
-}  // namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_co_server_module
+} // namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_co_server_module

@@ -25,7 +25,6 @@ class Engine;
 
 namespace ibmw::runtime::core::extension {
 
-std::unique_ptr<ibmw::extension::RuntimeV2> MakeExtensionRuntimeV2(
-    Engine& engine);
+std::unique_ptr<ibmw::extension::RuntimeV2> MakeExtensionRuntimeV2(Engine& engine);
 
-}  // namespace ibmw::runtime::core::extension
+} // namespace ibmw::runtime::core::extension

@@ -41,10 +41,11 @@
 
 #include "cpp/features.h"
 
-int main() {
-  // R12: runtime use of compile-time IBMW_HAS_* macro.
-  if (IBMW_HAS_DDS) {
-    return 0;
-  }
-  return 1;
+int main()
+{
+    // R12: runtime use of compile-time IBMW_HAS_* macro.
+    if (IBMW_HAS_DDS) {
+        return 0;
+    }
+    return 1;
 }

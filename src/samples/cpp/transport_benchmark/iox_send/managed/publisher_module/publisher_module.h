@@ -57,37 +57,37 @@
 namespace ibmw::samples::transport_benchmark::iox_send {
 
 class PublisherModule : public ibmw::Module {
- public:
-  PublisherModule() = default;
-  ~PublisherModule() override = default;
+public:
+    PublisherModule() = default;
+    ~PublisherModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "IoxSendPublisherModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "IoxSendPublisherModule"};
+    }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  void PublishLoop();
+private:
+    void PublishLoop();
 
-  ibmw::Runtime core_;
+    ibmw::Runtime core_;
 
-  // One typed SenderAccess<T> per Plain bench type, materialized via
-  // ibmw::transport::publisher_for<T>(rt, topic) in Setup(). Stored in
-  // std::optional because SenderAccess<T> is move-only and not
-  // default-constructible (public-API tightening
-  // of the iox_send sample to use the factory facade; semantics
-  // unchanged vs. the prior GetPublisher + RegisterSendType<T> form).
-#define IBMW_PUB_SENDER_DECL(LBL, N, ALIAS) \
-  std::optional<ibmw::transport::SenderAccess<ALIAS>> sender_##N##_;
-  IBMW_BENCH_PLAIN_FOR_EACH(IBMW_PUB_SENDER_DECL)
+    // One typed SenderAccess<T> per Plain bench type, materialized via
+    // ibmw::transport::publisher_for<T>(rt, topic) in Setup(). Stored in
+    // std::optional because SenderAccess<T> is move-only and not
+    // default-constructible (public-API tightening
+    // of the iox_send sample to use the factory facade; semantics
+    // unchanged vs. the prior GetPublisher + RegisterSendType<T> form).
+#define IBMW_PUB_SENDER_DECL(LBL, N, ALIAS) std::optional<ibmw::transport::SenderAccess<ALIAS>> sender_##N##_;
+    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_PUB_SENDER_DECL)
 #undef IBMW_PUB_SENDER_DECL
 
-  BenchOptions opts_;
-  std::atomic<bool> running_{false};
-  std::thread thread_;
+    BenchOptions opts_;
+    std::atomic<bool> running_{false};
+    std::thread thread_;
 };
 
-}  // namespace ibmw::samples::transport_benchmark::iox_send
+} // namespace ibmw::samples::transport_benchmark::iox_send

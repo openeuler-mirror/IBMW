@@ -24,15 +24,20 @@ namespace ibmw::extensions::record_playback_extension {
 // clamps to [0, UINT64_MAX] instead of wrapping.
 inline constexpr uint64_t kMaxTimestampNs = std::numeric_limits<uint64_t>::max();
 
-constexpr uint64_t SecondsToNsSaturated(uint64_t seconds) {
-  constexpr uint64_t kNsPerSecond = 1000000000;
-  return seconds > kMaxTimestampNs / kNsPerSecond ? kMaxTimestampNs : seconds * kNsPerSecond;
+constexpr uint64_t SecondsToNsSaturated(uint64_t seconds)
+{
+    constexpr uint64_t kNsPerSecond = 1000000000;
+    return seconds > kMaxTimestampNs / kNsPerSecond ? kMaxTimestampNs : seconds * kNsPerSecond;
 }
 
-constexpr uint64_t AddSaturated(uint64_t a, uint64_t b) {
-  return b > kMaxTimestampNs - a ? kMaxTimestampNs : a + b;
+constexpr uint64_t AddSaturated(uint64_t a, uint64_t b)
+{
+    return b > kMaxTimestampNs - a ? kMaxTimestampNs : a + b;
 }
 
-constexpr uint64_t SubSaturated(uint64_t a, uint64_t b) { return b > a ? 0 : a - b; }
+constexpr uint64_t SubSaturated(uint64_t a, uint64_t b)
+{
+    return b > a ? 0 : a - b;
+}
 
-}  // namespace ibmw::extensions::record_playback_extension
+} // namespace ibmw::extensions::record_playback_extension

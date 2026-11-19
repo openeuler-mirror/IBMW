@@ -21,12 +21,14 @@
 
 namespace ibmw::common::net {
 
-inline std::string_view ToStdStringView(boost::beast::string_view value) noexcept {
-  return {value.data(), value.size()};
+inline std::string_view ToStdStringView(boost::beast::string_view value) noexcept
+{
+    return {value.data(), value.size()};
 }
 
-inline boost::beast::string_view ToBeastStringView(std::string_view value) noexcept {
-  return {value.data(), value.size()};
+inline boost::beast::string_view ToBeastStringView(std::string_view value) noexcept
+{
+    return {value.data(), value.size()};
 }
 
-}  // namespace ibmw::common::net
+} // namespace ibmw::common::net

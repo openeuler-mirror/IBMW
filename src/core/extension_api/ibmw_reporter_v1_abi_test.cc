@@ -40,14 +40,16 @@ static_assert(offsetof(ibmw_reporter_batch_v1, commit) == 24);
 static_assert(offsetof(ibmw_reporter_batch_v1, abort) == 32);
 static_assert(sizeof(ibmw_reporter_batch_v1) == 40);
 
-TEST(ReporterV1Abi, GoldenLayout) {
-  EXPECT_EQ(sizeof(ibmw_reporter_string_view_v1), 16u);
-  EXPECT_EQ(sizeof(ibmw_reporter_slot_descriptor_v1), 152u);
-  EXPECT_EQ(offsetof(ibmw_reporter_slot_descriptor_v1, reserved), 88u);
+TEST(ReporterV1Abi, GoldenLayout)
+{
+    EXPECT_EQ(sizeof(ibmw_reporter_string_view_v1), 16u);
+    EXPECT_EQ(sizeof(ibmw_reporter_slot_descriptor_v1), 152u);
+    EXPECT_EQ(offsetof(ibmw_reporter_slot_descriptor_v1, reserved), 88u);
 }
 
-TEST(ReporterV1Abi, BatchCompanionHasVersionedBoundary) {
-  EXPECT_EQ(offsetof(ibmw_reporter_batch_v1, owner), 8u);
-  EXPECT_EQ(IBMW_REPORTER_BATCH_ABI_VERSION_V1, 1u);
-  EXPECT_EQ(sizeof(ibmw_reporter_batch_v1), 40u);
+TEST(ReporterV1Abi, BatchCompanionHasVersionedBoundary)
+{
+    EXPECT_EQ(offsetof(ibmw_reporter_batch_v1, owner), 8u);
+    EXPECT_EQ(IBMW_REPORTER_BATCH_ABI_VERSION_V1, 1u);
+    EXPECT_EQ(sizeof(ibmw_reporter_batch_v1), 40u);
 }

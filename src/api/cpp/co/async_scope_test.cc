@@ -21,10 +21,10 @@
 namespace {
 // Declared before the scope header, like a type from another library.
 struct Job {
-  int done = 0;
-  void complete() { done = 1; }
+    int done = 0;
+    void complete() { done = 1; }
 };
-}  // namespace
+} // namespace
 
 #include "cpp/co/async_scope.h"
 #include "cpp/co/sync_wait.h"
@@ -32,14 +32,15 @@ struct Job {
 namespace ibmw::co {
 namespace {
 
-TEST(AsyncScope, CompleteKeepsOtherCompleteMembers) {
-  AsyncScope scope;
-  SyncWait(scope.complete());
+TEST(AsyncScope, CompleteKeepsOtherCompleteMembers)
+{
+    AsyncScope scope;
+    SyncWait(scope.complete());
 
-  Job job;
-  job.complete();
-  EXPECT_EQ(job.done, 1);
+    Job job;
+    job.complete();
+    EXPECT_EQ(job.done, 1);
 }
 
-}  // namespace
-}  // namespace ibmw::co
+} // namespace
+} // namespace ibmw::co

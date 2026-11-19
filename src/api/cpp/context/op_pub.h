@@ -31,33 +31,34 @@
 namespace ibmw::context {
 
 class OpPub : public OpBase {
- public:
-  using OpBase::OpBase;
+public:
+    using OpBase::OpBase;
 
-  OpPub(Context& ctx, ibmw::common::util::SourceLocation loc) noexcept : OpBase(ctx, loc) {}
+    OpPub(Context& ctx, ibmw::common::util::SourceLocation loc) noexcept : OpBase(ctx, loc) {}
 
-  template <class T>
-  [[nodiscard]] res::Publisher<T> Init(std::string_view topic_name);
+    template <class T>
+    [[nodiscard]] res::Publisher<T> Init(std::string_view topic_name);
 
-  template <class T>
-  void Send(const res::Transport<T>& ch, const T& msg);
+    template <class T>
+    void Send(const res::Transport<T>& ch, const T& msg);
 
-  template <class T>
-  void Send(const res::Transport<T>& ch, ibmw::transport::ContextRef ch_ctx, const T& msg);
+    template <class T>
+    void Send(const res::Transport<T>& ch, ibmw::transport::ContextRef ch_ctx, const T& msg);
 
- private:
-  template <class T>
-  std::pair<res::Publisher<T>, TransportResource&> DoInit(std::string_view topic_name);
+private:
+    template <class T>
+    std::pair<res::Publisher<T>, TransportResource&> DoInit(std::string_view topic_name);
 
-  template <class T>
-  static typename Context::SendFunction<T> CreateSendFunction();
+    template <class T>
+    static typename Context::SendFunction<T> CreateSendFunction();
 };
 
 template <class T>
-res::Publisher<T> OpPub::Init(std::string_view topic_name) {
-  auto [transport, transport_ctx] = DoInit<T>(topic_name);
-  transport_ctx.pub_f = CreateSendFunction<T>();
-  return transport;
+res::Publisher<T> OpPub::Init(std::string_view topic_name)
+{
+    auto [transport, transport_ctx] = DoInit<T>(topic_name);
+    transport_ctx.pub_f = CreateSendFunction<T>();
+    return transport;
 }
 
-}  // namespace ibmw::context
+} // namespace ibmw::context

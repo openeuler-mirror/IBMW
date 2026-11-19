@@ -24,50 +24,46 @@
 namespace ibmw::extensions::service_introspection_extension {
 
 class ServiceIntrospectionExtension : public ExtensionBase {
- public:
-  struct Options {
-    enum class Mode {
-      kMeta,
-      khybrid,
-      kFull
+public:
+    struct Options {
+        enum class Mode { kMeta, khybrid, kFull };
+
+        Mode mode = Mode::kFull;
+
+        enum class RpcSerializationType {
+            kJson,
+            kAuto,
+        };
+        RpcSerializationType rpc_serialization_type = RpcSerializationType::kJson;
+
+        std::string client_info_topic_name;
+        std::string server_info_topic_name;
     };
 
-    Mode mode = Mode::kFull;
+public:
+    ServiceIntrospectionExtension();
+    ~ServiceIntrospectionExtension() override = default;
 
-    enum class RpcSerializationType {
-      kJson,
-      kAuto,
-    };
-    RpcSerializationType rpc_serialization_type = RpcSerializationType::kJson;
+    std::string_view Name() const noexcept override { return "service_introspection_extension"; }
 
-    std::string client_info_topic_name;
-    std::string server_info_topic_name;
-  };
+    bool OnInit(runtime::core::Engine* core_ptr) override;
+    void OnShutdown() override;
 
- public:
-  ServiceIntrospectionExtension();
-  ~ServiceIntrospectionExtension() override = default;
+private:
+    void RegisterPublisher();
+    void RegisterClientFilter();
+    void RegisterServiceFilter();
 
-  std::string_view Name() const noexcept override { return "service_introspection_extension"; }
+private:
+    Options options_;
 
-  bool OnInit(runtime::core::Engine *core_ptr) override;
-  void OnShutdown() override;
+    ibmw::transport::SenderRef publisher_;
+    ibmw::transport::SenderRef publisher2_;
 
- private:
-  void RegisterPublisher();
-  void RegisterClientFilter();
-  void RegisterServiceFilter();
+    std::unique_ptr<ibmw::transport::SenderRef> client_info_publisher_;
+    std::unique_ptr<ibmw::transport::SenderRef> server_info_publisher_;
 
- private:
-  Options options_;
-
-  ibmw::transport::SenderRef publisher_;
-  ibmw::transport::SenderRef publisher2_;
-
-  std::unique_ptr<ibmw::transport::SenderRef> client_info_publisher_;
-  std::unique_ptr<ibmw::transport::SenderRef> server_info_publisher_;
-
-  std::atomic_bool stop_flag_ = false;
+    std::atomic_bool stop_flag_ = false;
 };
 
-}  // namespace ibmw::extensions::service_introspection_extension
+} // namespace ibmw::extensions::service_introspection_extension

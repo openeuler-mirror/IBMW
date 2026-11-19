@@ -42,32 +42,33 @@
 namespace ibmw::samples::transport_benchmark::iox_loan_v2 {
 
 class SubscriberModule : public ibmw::Module {
- public:
-  SubscriberModule() = default;
-  ~SubscriberModule() override = default;
+public:
+    SubscriberModule() = default;
+    ~SubscriberModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "IoxLoanV2SubscriberModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "IoxLoanV2SubscriberModule"};
+    }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  ibmw::Runtime core_;
-  BenchOptions opts_;
+private:
+    ibmw::Runtime core_;
+    BenchOptions opts_;
 
-  // The iceoryx Listener invokes the callback from its internal thread
-  // pool. stats_mu_ guards concurrent Add() calls -- only one size is
-  // live per run today, but the 5-URL registration leaves room for
-  // parallel producers in future experiments.
-  std::mutex stats_mu_;
-  ibmw::common::util::LatencyStats stats_;
+    // The iceoryx Listener invokes the callback from its internal thread
+    // pool. stats_mu_ guards concurrent Add() calls -- only one size is
+    // live per run today, but the 5-URL registration leaves room for
+    // parallel producers in future experiments.
+    std::mutex stats_mu_;
+    ibmw::common::util::LatencyStats stats_;
 
-  std::atomic<uint64_t> received_{0};
-  std::atomic<uint64_t> dropped_{0};      // size mismatch / short chunk
-  std::atomic<bool> finalized_{false};
+    std::atomic<uint64_t> received_{0};
+    std::atomic<uint64_t> dropped_{0}; // size mismatch / short chunk
+    std::atomic<bool> finalized_{false};
 };
 
-}  // namespace ibmw::samples::transport_benchmark::iox_loan_v2
+} // namespace ibmw::samples::transport_benchmark::iox_loan_v2

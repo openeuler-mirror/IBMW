@@ -35,105 +35,100 @@
 #include "zenoh_ext/zenoh_bus.h"
 
 namespace ibmw::extensions::zenoh_extension {
-class ZenohRpcDriver : public runtime::core::service::ServiceDriver,
-                       public ibmw::extension::ServiceClientReadinessV1 {
- public:
-  struct Options {
-    std::string timeout_executor;
-    struct ClientOptions {
-      std::string func_name;
-      bool shm_enabled = false;
+class ZenohRpcDriver : public runtime::core::service::ServiceDriver, public ibmw::extension::ServiceClientReadinessV1 {
+public:
+    struct Options {
+        std::string timeout_executor;
+        struct ClientOptions {
+            std::string func_name;
+            bool shm_enabled = false;
+        };
+        std::vector<ClientOptions> clients_options;
+
+        struct ServerOptions {
+            std::string func_name;
+            bool shm_enabled = false;
+        };
+        std::vector<ServerOptions> servers_options;
     };
-    std::vector<ClientOptions> clients_options;
 
-    struct ServerOptions {
-      std::string func_name;
-      bool shm_enabled = false;
+public:
+    ZenohRpcDriver(std::shared_ptr<ZenohBus>& zenoh_bus_ptr, const std::string& limit_domain)
+        : zenoh_bus_ptr_(zenoh_bus_ptr),
+          limit_domain_(NormalizeLimitDomain(limit_domain)),
+          key_suffix_(LimitDomainKeySuffix(limit_domain_))
+    {}
+    ~ZenohRpcDriver();
+
+    std::string_view Name() const noexcept override { return "zenoh"; }
+
+    void Initialize(YAML::Node options_node) override;
+    void Start() override;
+    void Shutdown() override;
+    bool IsClientReady(std::string_view module, std::string_view function) const noexcept override;
+
+    bool RegisterServiceFunc(const runtime::core::service::ServiceFuncWrapper& service_func_wrapper) noexcept override;
+    bool RegisterClientFunc(const runtime::core::service::ClientFuncWrapper& client_func_wrapper) noexcept override;
+    void Call(
+        const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& client_call_wrapper_ptr) noexcept override;
+
+    void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& get_executor_func);
+
+private:
+    void ReturnRspWithStatusCode(const std::string& pattern, std::string_view serialization_type,
+                                 const char* req_id_buf, uint32_t code);
+
+    // Shared with the answer callbacks, which a service function may keep past
+    // the driver: a closed gate tells them not to touch it.
+    struct ReplyGate {
+        std::atomic<bool> closed{false};
+        std::atomic<int> running{0};
     };
-    std::vector<ServerOptions> servers_options;
-  };
 
- public:
-  ZenohRpcDriver(
-      std::shared_ptr<ZenohBus>& zenoh_bus_ptr, const std::string& limit_domain)
-      : zenoh_bus_ptr_(zenoh_bus_ptr),
-        limit_domain_(NormalizeLimitDomain(limit_domain)),
-        key_suffix_(LimitDomainKeySuffix(limit_domain_)) {}
-  ~ZenohRpcDriver();
+    // Held while an answer uses the driver. Pairs with CloseReplyGate(): either
+    // it sees this answer or the answer sees the closed flag.
+    class ReplyPass {
+    public:
+        explicit ReplyPass(ReplyGate& gate) noexcept : gate_(gate) { gate_.running.fetch_add(1); }
+        ~ReplyPass() { gate_.running.fetch_sub(1); }
+        ReplyPass(const ReplyPass&) = delete;
+        ReplyPass& operator=(const ReplyPass&) = delete;
 
-  std::string_view Name() const noexcept override { return "zenoh"; }
+        bool Open() const noexcept { return !gate_.closed.load(); }
 
-  void Initialize(YAML::Node options_node) override;
-  void Start() override;
-  void Shutdown() override;
-  bool IsClientReady(std::string_view module, std::string_view function) const noexcept override;
+    private:
+        ReplyGate& gate_;
+    };
 
-  bool RegisterServiceFunc(
-      const runtime::core::service::ServiceFuncWrapper& service_func_wrapper) noexcept override;
-  bool RegisterClientFunc(
-      const runtime::core::service::ClientFuncWrapper& client_func_wrapper) noexcept override;
-  void Call(
-      const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& client_call_wrapper_ptr) noexcept override;
+    void CloseReplyGate();
 
-  void RegisterGetExecutorFunc(const std::function<executor::ExecutorHandle(std::string_view)>& get_executor_func);
+    enum class State : uint32_t {
+        PreInit,
+        Init,
+        Start,
+        Shutdown,
+    };
 
- private:
-  void ReturnRspWithStatusCode(
-      const std::string& pattern,
-      std::string_view serialization_type,
-      const char* req_id_buf,
-      uint32_t code);
+    Options options_;
+    std::atomic<State> state_ = State::PreInit;
 
-  // Shared with the answer callbacks, which a service function may keep past
-  // the driver: a closed gate tells them not to touch it.
-  struct ReplyGate {
-    std::atomic<bool> closed{false};
-    std::atomic<int> running{0};
-  };
+    std::function<executor::ExecutorHandle(std::string_view)> get_executor_func_;
 
-  // Held while an answer uses the driver. Pairs with CloseReplyGate(): either
-  // it sees this answer or the answer sees the closed flag.
-  class ReplyPass {
-   public:
-    explicit ReplyPass(ReplyGate& gate) noexcept : gate_(gate) { gate_.running.fetch_add(1); }
-    ~ReplyPass() { gate_.running.fetch_sub(1); }
-    ReplyPass(const ReplyPass&) = delete;
-    ReplyPass& operator=(const ReplyPass&) = delete;
+    std::atomic_uint32_t req_id_{runtime::core::util::RandomReqIdStart()};
 
-    bool Open() const noexcept { return !gate_.closed.load(); }
+    std::shared_ptr<ZenohBus> zenoh_bus_ptr_;
+    std::string limit_domain_;
+    std::string key_suffix_;
 
-   private:
-    ReplyGate& gate_;
-  };
+    std::unique_ptr<runtime::core::util::RpcClientTool<std::shared_ptr<runtime::core::service::ServiceMessageFrame>>>
+        client_tool_ptr_;
 
-  void CloseReplyGate();
+    std::shared_ptr<ReplyGate> reply_gate_ = std::make_shared<ReplyGate>();
 
-  enum class State : uint32_t {
-    PreInit,
-    Init,
-    Start,
-    Shutdown,
-  };
+    ShmLoanSizes shm_loan_sizes_;
+    std::unordered_set<std::string> sub_keyexprs_; // bus subscribers of the handlers, removed by Shutdown
 
-  Options options_;
-  std::atomic<State> state_ = State::PreInit;
-
-  std::function<executor::ExecutorHandle(std::string_view)> get_executor_func_;
-
-  std::atomic_uint32_t req_id_{runtime::core::util::RandomReqIdStart()};
-
-  std::shared_ptr<ZenohBus> zenoh_bus_ptr_;
-  std::string limit_domain_;
-  std::string key_suffix_;
-
-  std::unique_ptr<runtime::core::util::RpcClientTool<std::shared_ptr<runtime::core::service::ServiceMessageFrame>>> client_tool_ptr_;
-
-  std::shared_ptr<ReplyGate> reply_gate_ = std::make_shared<ReplyGate>();
-
-  ShmLoanSizes shm_loan_sizes_;
-  std::unordered_set<std::string> sub_keyexprs_;  // bus subscribers of the handlers, removed by Shutdown
-
-  uint64_t shm_init_loan_size_ = 1024;
+    uint64_t shm_init_loan_size_ = 1024;
 };
 
-}  // namespace ibmw::extensions::zenoh_extension
+} // namespace ibmw::extensions::zenoh_extension

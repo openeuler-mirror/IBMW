@@ -69,160 +69,179 @@ struct Ros2FastTypeTraits;
 
 template <typename MsgT>
 struct Ros2SerializedSizeProvider {
-  void* data;
+    void* data;
 
-  uint32_t operator()() const {
-    const auto& msg = *static_cast<const MsgT*>(data);
-    return static_cast<uint32_t>(Ros2FastTypeTraits<MsgT>::Size(msg) + 4U);
-  }
+    uint32_t operator()() const
+    {
+        const auto& msg = *static_cast<const MsgT*>(data);
+        return static_cast<uint32_t>(Ros2FastTypeTraits<MsgT>::Size(msg) + 4U);
+    }
 };
 
 template <>
 struct Ros2FastTypeTraits<action_msgs::srv::CancelGoal::Request> {
-  static constexpr const char* kName = "action_msgs::srv::dds_::CancelGoal_Request_";
-  static bool Serialize(const action_msgs::srv::CancelGoal::Request& msg, eprosima::fastcdr::Cdr& cdr) {
-    return action_msgs::srv::typesupport_fastrtps_cpp::cdr_serialize(msg, cdr);
-  }
-  static bool Deserialize(eprosima::fastcdr::Cdr& cdr, action_msgs::srv::CancelGoal::Request& msg) {
-    return action_msgs::srv::typesupport_fastrtps_cpp::cdr_deserialize(cdr, msg);
-  }
-  static size_t Size(const action_msgs::srv::CancelGoal::Request& msg) {
-    return action_msgs::srv::typesupport_fastrtps_cpp::get_serialized_size(msg, 0);
-  }
+    static constexpr const char* kName = "action_msgs::srv::dds_::CancelGoal_Request_";
+    static bool Serialize(const action_msgs::srv::CancelGoal::Request& msg, eprosima::fastcdr::Cdr& cdr)
+    {
+        return action_msgs::srv::typesupport_fastrtps_cpp::cdr_serialize(msg, cdr);
+    }
+    static bool Deserialize(eprosima::fastcdr::Cdr& cdr, action_msgs::srv::CancelGoal::Request& msg)
+    {
+        return action_msgs::srv::typesupport_fastrtps_cpp::cdr_deserialize(cdr, msg);
+    }
+    static size_t Size(const action_msgs::srv::CancelGoal::Request& msg)
+    {
+        return action_msgs::srv::typesupport_fastrtps_cpp::get_serialized_size(msg, 0);
+    }
 };
 
 template <>
 struct Ros2FastTypeTraits<action_msgs::srv::CancelGoal::Response> {
-  static constexpr const char* kName = "action_msgs::srv::dds_::CancelGoal_Response_";
-  static bool Serialize(const action_msgs::srv::CancelGoal::Response& msg, eprosima::fastcdr::Cdr& cdr) {
-    return action_msgs::srv::typesupport_fastrtps_cpp::cdr_serialize(msg, cdr);
-  }
-  static bool Deserialize(eprosima::fastcdr::Cdr& cdr, action_msgs::srv::CancelGoal::Response& msg) {
-    return action_msgs::srv::typesupport_fastrtps_cpp::cdr_deserialize(cdr, msg);
-  }
-  static size_t Size(const action_msgs::srv::CancelGoal::Response& msg) {
-    return action_msgs::srv::typesupport_fastrtps_cpp::get_serialized_size(msg, 0);
-  }
+    static constexpr const char* kName = "action_msgs::srv::dds_::CancelGoal_Response_";
+    static bool Serialize(const action_msgs::srv::CancelGoal::Response& msg, eprosima::fastcdr::Cdr& cdr)
+    {
+        return action_msgs::srv::typesupport_fastrtps_cpp::cdr_serialize(msg, cdr);
+    }
+    static bool Deserialize(eprosima::fastcdr::Cdr& cdr, action_msgs::srv::CancelGoal::Response& msg)
+    {
+        return action_msgs::srv::typesupport_fastrtps_cpp::cdr_deserialize(cdr, msg);
+    }
+    static size_t Size(const action_msgs::srv::CancelGoal::Response& msg)
+    {
+        return action_msgs::srv::typesupport_fastrtps_cpp::get_serialized_size(msg, 0);
+    }
 };
 
 template <>
 struct Ros2FastTypeTraits<action_msgs::msg::GoalStatusArray> {
-  static constexpr const char* kName = "action_msgs::msg::dds_::GoalStatusArray_";
-  static bool Serialize(const action_msgs::msg::GoalStatusArray& msg, eprosima::fastcdr::Cdr& cdr) {
-    return action_msgs::msg::typesupport_fastrtps_cpp::cdr_serialize(msg, cdr);
-  }
-  static bool Deserialize(eprosima::fastcdr::Cdr& cdr, action_msgs::msg::GoalStatusArray& msg) {
-    return action_msgs::msg::typesupport_fastrtps_cpp::cdr_deserialize(cdr, msg);
-  }
-  static size_t Size(const action_msgs::msg::GoalStatusArray& msg) {
-    return action_msgs::msg::typesupport_fastrtps_cpp::get_serialized_size(msg, 0);
-  }
+    static constexpr const char* kName = "action_msgs::msg::dds_::GoalStatusArray_";
+    static bool Serialize(const action_msgs::msg::GoalStatusArray& msg, eprosima::fastcdr::Cdr& cdr)
+    {
+        return action_msgs::msg::typesupport_fastrtps_cpp::cdr_serialize(msg, cdr);
+    }
+    static bool Deserialize(eprosima::fastcdr::Cdr& cdr, action_msgs::msg::GoalStatusArray& msg)
+    {
+        return action_msgs::msg::typesupport_fastrtps_cpp::cdr_deserialize(cdr, msg);
+    }
+    static size_t Size(const action_msgs::msg::GoalStatusArray& msg)
+    {
+        return action_msgs::msg::typesupport_fastrtps_cpp::get_serialized_size(msg, 0);
+    }
 };
 
 template <typename MsgT>
 class Ros2FastTopicDataType final : public eprosima::fastdds::dds::TopicDataType {
-  static constexpr uint32_t MAX_SERIALIZED_TYPE_SIZE = 65536;
+    static constexpr uint32_t MAX_SERIALIZED_TYPE_SIZE = 65536;
 
- public:
-  Ros2FastTopicDataType() {
+public:
+    Ros2FastTopicDataType()
+    {
 #if IBMW_ACTION_HAS_MODERN_FASTDDS
-    set_name(Ros2FastTypeTraits<MsgT>::kName);
-    max_serialized_type_size = MAX_SERIALIZED_TYPE_SIZE;
-    is_compute_key_provided = false;
+        set_name(Ros2FastTypeTraits<MsgT>::kName);
+        max_serialized_type_size = MAX_SERIALIZED_TYPE_SIZE;
+        is_compute_key_provided = false;
 #else
-    setName(Ros2FastTypeTraits<MsgT>::kName);
-    m_typeSize = MAX_SERIALIZED_TYPE_SIZE;
-    m_isGetKeyDefined = false;
-    auto_fill_type_object(false);
-    auto_fill_type_information(false);
+        setName(Ros2FastTypeTraits<MsgT>::kName);
+        m_typeSize = MAX_SERIALIZED_TYPE_SIZE;
+        m_isGetKeyDefined = false;
+        auto_fill_type_object(false);
+        auto_fill_type_information(false);
 #endif
-  }
+    }
 
 #if IBMW_ACTION_HAS_MODERN_FASTDDS
-  bool serialize(
-      const void* const data,
-      rtps_compat::SerializedPayload_t& payload,
-      eprosima::fastdds::dds::DataRepresentationId_t data_representation) override {
-    static_cast<void>(data_representation);
+    bool serialize(const void* const data, rtps_compat::SerializedPayload_t& payload,
+                   eprosima::fastdds::dds::DataRepresentationId_t data_representation) override
+    {
+        static_cast<void>(data_representation);
 #else
-  bool serialize(void* data, rtps_compat::SerializedPayload_t* payload_ptr) override {
-    auto& payload = *payload_ptr;
+    bool serialize(void* data, rtps_compat::SerializedPayload_t* payload_ptr) override
+    {
+        auto& payload = *payload_ptr;
 #endif
-    const auto& msg = *static_cast<const MsgT*>(data);
-    const auto estimated_size = static_cast<uint32_t>(Ros2FastTypeTraits<MsgT>::Size(msg) + 4U);
-    if (payload.max_size < estimated_size) {
-      payload.reserve(estimated_size);
-    }
-    eprosima::fastcdr::FastBuffer buffer(reinterpret_cast<char*>(payload.data), payload.max_size);
-    eprosima::fastcdr::Cdr cdr(buffer, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN, kActionCdrType);
-    cdr.serialize_encapsulation();
-    if (!Ros2FastTypeTraits<MsgT>::Serialize(msg, cdr)) {
-      return false;
-    }
-    payload.length = static_cast<uint32_t>(
+        const auto& msg = *static_cast<const MsgT*>(data);
+        const auto estimated_size = static_cast<uint32_t>(Ros2FastTypeTraits<MsgT>::Size(msg) + 4U);
+        if (payload.max_size < estimated_size) {
+            payload.reserve(estimated_size);
+        }
+        eprosima::fastcdr::FastBuffer buffer(reinterpret_cast<char*>(payload.data), payload.max_size);
+        eprosima::fastcdr::Cdr cdr(buffer, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN, kActionCdrType);
+        cdr.serialize_encapsulation();
+        if (!Ros2FastTypeTraits<MsgT>::Serialize(msg, cdr)) {
+            return false;
+        }
+        payload.length = static_cast<uint32_t>(
 #if defined(FASTCDR_VERSION_MAJOR) && (FASTCDR_VERSION_MAJOR >= 2)
-        cdr.get_serialized_data_length());
+            cdr.get_serialized_data_length());
 #else
-        cdr.getSerializedDataLength());
+            cdr.getSerializedDataLength());
 #endif
-    payload.encapsulation = cdr.endianness() == eprosima::fastcdr::Cdr::BIG_ENDIANNESS ? CDR_BE : CDR_LE;
-    return true;
-  }
+        payload.encapsulation = cdr.endianness() == eprosima::fastcdr::Cdr::BIG_ENDIANNESS ? CDR_BE : CDR_LE;
+        return true;
+    }
 
 #if IBMW_ACTION_HAS_MODERN_FASTDDS
-  bool deserialize(rtps_compat::SerializedPayload_t& payload, void* data) override {
+    bool deserialize(rtps_compat::SerializedPayload_t& payload, void* data) override{
 #else
-  bool deserialize(rtps_compat::SerializedPayload_t* payload_ptr, void* data) override {
-    auto& payload = *payload_ptr;
+    bool deserialize(rtps_compat::SerializedPayload_t* payload_ptr, void* data) override
+    {
+        auto& payload = *payload_ptr;
 #endif
-    auto& msg = *static_cast<MsgT*>(data);
+        auto& msg = *static_cast<MsgT*>(data);
     eprosima::fastcdr::FastBuffer buffer(reinterpret_cast<char*>(payload.data), payload.length);
     eprosima::fastcdr::Cdr cdr(buffer, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN, kActionCdrType);
     cdr.read_encapsulation();
     return Ros2FastTypeTraits<MsgT>::Deserialize(cdr, msg);
-  }
+}
 
 #if IBMW_ACTION_HAS_MODERN_FASTDDS
-  uint32_t calculate_serialized_size(
-      const void* const data,
-      eprosima::fastdds::dds::DataRepresentationId_t data_representation) override {
+uint32_t
+calculate_serialized_size(const void* const data,
+                          eprosima::fastdds::dds::DataRepresentationId_t data_representation) override
+{
     static_cast<void>(data_representation);
     const auto& msg = *static_cast<const MsgT*>(data);
     return static_cast<uint32_t>(Ros2FastTypeTraits<MsgT>::Size(msg) + 4U);
-  }
-
-  void* create_data() override { return new MsgT(); }
-  void delete_data(void* data) override { delete static_cast<MsgT*>(data); }
-
-  bool compute_key(
-      rtps_compat::SerializedPayload_t& /*payload*/,
-      rtps_compat::InstanceHandle_t& /*ihandle*/,
-      bool /*force_md5*/ = false) override {
-    return false;
-  }
-
-  bool compute_key(
-      const void* const /*data*/,
-      rtps_compat::InstanceHandle_t& /*ihandle*/,
-      bool /*force_md5*/ = false) override {
-    return false;
-  }
-#else
-  std::function<uint32_t()> getSerializedSizeProvider(void* data) override {
-    return Ros2SerializedSizeProvider<MsgT>{data};
-  }
-
-  void* createData() override { return new MsgT(); }
-  void deleteData(void* data) override { delete static_cast<MsgT*>(data); }
-  bool getKey(void*, rtps_compat::InstanceHandle_t*, bool = false) override { return false; }
-#endif
-};
-
-template <typename MsgT>
-eprosima::fastdds::dds::TypeSupport MakeTypeSupport() {
-  return eprosima::fastdds::dds::TypeSupport(new Ros2FastTopicDataType<MsgT>());
 }
 
-}  // namespace ibmw::internal::ros2_action_dds
+void* create_data() override
+{
+    return new MsgT();
+}
+void delete_data(void* data) override
+{
+    delete static_cast<MsgT*>(data);
+}
 
-#endif  // IBMW_INTERNAL_ROS2_ACTION_DDS_FASTDDS_TYPESUPPORT_H_
+bool compute_key(rtps_compat::SerializedPayload_t& /*payload*/, rtps_compat::InstanceHandle_t& /*ihandle*/,
+                 bool /*force_md5*/ = false) override
+{
+    return false;
+}
+
+bool compute_key(const void* const /*data*/, rtps_compat::InstanceHandle_t& /*ihandle*/,
+                 bool /*force_md5*/ = false) override
+{
+    return false;
+}
+#else
+    std::function<uint32_t()> getSerializedSizeProvider(void* data) override
+    {
+        return Ros2SerializedSizeProvider<MsgT>{data};
+    }
+
+    void* createData() override { return new MsgT(); }
+    void deleteData(void* data) override { delete static_cast<MsgT*>(data); }
+    bool getKey(void*, rtps_compat::InstanceHandle_t*, bool = false) override { return false; }
+#endif
+}; // namespace ibmw::internal::ros2_action_dds
+
+template <typename MsgT>
+eprosima::fastdds::dds::TypeSupport MakeTypeSupport()
+{
+    return eprosima::fastdds::dds::TypeSupport(new Ros2FastTopicDataType<MsgT>());
+}
+
+} // namespace ibmw::internal::ros2_action_dds
+
+#endif // IBMW_INTERNAL_ROS2_ACTION_DDS_FASTDDS_TYPESUPPORT_H_

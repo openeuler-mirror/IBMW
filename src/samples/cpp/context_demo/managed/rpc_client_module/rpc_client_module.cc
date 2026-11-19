@@ -27,79 +27,85 @@ namespace ibmw::examples::cpp::context::RpcClientModule {
 
 namespace {
 constexpr int MS_PER_SECOND = 1000;
-}  // namespace
+} // namespace
 
-bool RpcClientModule::Setup(ibmw::Runtime core) {
-  ctx_ptr_ = std::make_shared<ibmw::context::Context>(core);
-  ctx_ptr_->LetMe();
-  try {
-    auto cfg_path = ctx_ptr_->GetConfigFilePath();
-    if (!cfg_path.empty()) {
-      YAML::Node cfg_node = YAML::LoadFile(std::string(cfg_path));
-      rpc_frq_ = cfg_node["rpc_frq"].as<double>();
+bool RpcClientModule::Setup(ibmw::Runtime core)
+{
+    ctx_ptr_ = std::make_shared<ibmw::context::Context>(core);
+    ctx_ptr_->LetMe();
+    try {
+        auto cfg_path = ctx_ptr_->GetConfigFilePath();
+        if (!cfg_path.empty()) {
+            YAML::Node cfg_node = YAML::LoadFile(std::string(cfg_path));
+            rpc_frq_ = cfg_node["rpc_frq"].as<double>();
+        }
+
+        time_executor_ = ctx_ptr_->CreateExecutor("time_schedule_executor");
+
+        client_.Init(ctx_ptr_);
+
+    } catch (const std::exception& e) {
+        MW_ERROR("RpcClientModule init failed: {}", e.what());
+        return false;
     }
 
-    time_executor_ = ctx_ptr_->CreateExecutor("time_schedule_executor");
-
-    client_.Init(ctx_ptr_);
-
-  } catch (const std::exception& e) {
-    MW_ERROR("RpcClientModule init failed: {}", e.what());
-    return false;
-  }
-
-  return true;
+    return true;
 }
 
-bool RpcClientModule::Run() {
-  try {
-    auto executor = ibmw::co::IbmwExecutor(time_executor_);
-    scope_.spawn(ibmw::co::On(executor, RpcTask()));
+bool RpcClientModule::Run()
+{
+    try {
+        auto executor = ibmw::co::IbmwExecutor(time_executor_);
+        scope_.spawn(ibmw::co::On(executor, RpcTask()));
 
-    MW_INFO("RpcClientModule start succeeded.");
-  } catch (const std::exception& e) {
-    MW_ERROR("RpcClientModule start failed: {}", e.what());
-    return false;
-  }
-  return true;
+        MW_INFO("RpcClientModule start succeeded.");
+    } catch (const std::exception& e) {
+        MW_ERROR("RpcClientModule start failed: {}", e.what());
+        return false;
+    }
+    return true;
 }
 
-ibmw::co::Task<void> RpcClientModule::RpcTask() {
-  try {
-    MW_INFO("Start RPC loop.");
+ibmw::co::Task<void> RpcClientModule::RpcTask()
+{
+    try {
+        MW_INFO("Start RPC loop.");
 
-    while (ctx_ptr_->Running()) {
-      ctx_ptr_->LetMe();  // Re-establish thread-local context after each co_await resumption
-      ibmw::protocols::example::GetFooDataReq req;
-      ibmw::protocols::example::GetFooDataRsp rsp;
-      req.msg("hello world");
-      auto status = co_await client_.GetFooData.Call(req, rsp);
-      if (status.OK()) {
-        MW_INFO("RPC call succeeded, response: {}", rsp.msg());
-      } else {
-        MW_WARN("RPC call failed, status: {}", status.ToString());
-      }
+        while (ctx_ptr_->Running()) {
+            ctx_ptr_->LetMe(); // Re-establish thread-local context after each co_await resumption
+            ibmw::protocols::example::GetFooDataReq req;
+            ibmw::protocols::example::GetFooDataRsp rsp;
+            req.msg("hello world");
+            auto status = co_await client_.GetFooData.Call(req, rsp);
+            if (status.OK()) {
+                MW_INFO("RPC call succeeded, response: {}", rsp.msg());
+            } else {
+                MW_WARN("RPC call failed, status: {}", status.ToString());
+            }
 
-      co_await ibmw::co::ScheduleAfter(ibmw::co::IbmwExecutor(time_executor_), std::chrono::milliseconds(static_cast<uint32_t>(MS_PER_SECOND / rpc_frq_)));
+            co_await ibmw::co::ScheduleAfter(
+                ibmw::co::IbmwExecutor(time_executor_),
+                std::chrono::milliseconds(static_cast<uint32_t>(MS_PER_SECOND / rpc_frq_)));
+        }
+
+        MW_INFO("Exit RPC loop.");
+    } catch (const std::exception& e) {
+        MW_ERROR("RpcTask failed: {}", e.what());
     }
 
-    MW_INFO("Exit RPC loop.");
-  } catch (const std::exception& e) {
-    MW_ERROR("RpcTask failed: {}", e.what());
-  }
-
-  co_return;
+    co_return;
 }
 
-void RpcClientModule::Stop() {
-  try {
-    ctx_ptr_->StopRunning();
-    ibmw::co::SyncWait(scope_.complete());
+void RpcClientModule::Stop()
+{
+    try {
+        ctx_ptr_->StopRunning();
+        ibmw::co::SyncWait(scope_.complete());
 
-    MW_INFO("RpcClientModule shutdown succeeded.");
-  } catch (const std::exception& e) {
-    MW_ERROR("RpcClientModule shutdown failed: {}", e.what());
-  }
+        MW_INFO("RpcClientModule shutdown succeeded.");
+    } catch (const std::exception& e) {
+        MW_ERROR("RpcClientModule shutdown failed: {}", e.what());
+    }
 }
 
-}  // namespace ibmw::examples::cpp::context::RpcClientModule
+} // namespace ibmw::examples::cpp::context::RpcClientModule

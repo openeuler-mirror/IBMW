@@ -25,7 +25,8 @@ namespace ibmw::extensions::parameter_extension {
 // builds with DDS additionally attach native DDS/CDR support to the same types.
 IBMW_TYPE_SUPPORT_PKG_EXPORT const ibmw_type_support_base_t* FindParameterTypeSupport(std::string_view name);
 template <typename T>
-const ibmw_type_support_base_t* GetParameterTypeSupport() {
-  return FindParameterTypeSupport(T::kTypeName);
+const ibmw_type_support_base_t* GetParameterTypeSupport()
+{
+    return FindParameterTypeSupport(T::kTypeName);
 }
-}  // namespace ibmw::extensions::parameter_extension
+} // namespace ibmw::extensions::parameter_extension

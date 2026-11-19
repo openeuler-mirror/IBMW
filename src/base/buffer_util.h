@@ -28,309 +28,336 @@ namespace ibmw::common::util {
 inline constexpr size_t BUFFER_BITS_PER_BYTE = 8;
 
 // Store the uin64_t type as little-endian in buf
-inline void SetBufFromUint64(char *p, uint64_t n) {
-  for (size_t i = 0; i < sizeof(n); ++i) {
-    p[i] = (char)((n >> (i * BUFFER_BITS_PER_BYTE)) & 0xFF);
-  }
+inline void SetBufFromUint64(char* p, uint64_t n)
+{
+    for (size_t i = 0; i < sizeof(n); ++i) {
+        p[i] = (char)((n >> (i * BUFFER_BITS_PER_BYTE)) & 0xFF);
+    }
 }
 
 // Retrieve the uin64_t type from buf in little-endian form
-inline uint64_t GetUint64FromBuf(const char *p) {
-  uint64_t n = 0;
-  for (size_t i = 0; i < sizeof(n); ++i) {
-    n += (uint64_t)((uint8_t)(p[i])) << (i * BUFFER_BITS_PER_BYTE);
-  }
-  return n;
+inline uint64_t GetUint64FromBuf(const char* p)
+{
+    uint64_t n = 0;
+    for (size_t i = 0; i < sizeof(n); ++i) {
+        n += (uint64_t)((uint8_t)(p[i])) << (i * BUFFER_BITS_PER_BYTE);
+    }
+    return n;
 }
 
 // Store the uint32_t type as little-endian in buf
-inline void SetBufFromUint32(char *p, uint32_t n) {
-  if constexpr (std::endian::native == std::endian::little) {
-    memcpy(p, &n, sizeof(n));
-  } else {
-    for (size_t i = 0; i < sizeof(n); ++i) {
-      p[i] = (char)((n >> (i * BUFFER_BITS_PER_BYTE)) & 0xFF);
+inline void SetBufFromUint32(char* p, uint32_t n)
+{
+    if constexpr (std::endian::native == std::endian::little) {
+        memcpy(p, &n, sizeof(n));
+    } else {
+        for (size_t i = 0; i < sizeof(n); ++i) {
+            p[i] = (char)((n >> (i * BUFFER_BITS_PER_BYTE)) & 0xFF);
+        }
     }
-  }
 }
 
 // Retrieve the uint32_t type from buf in little-endian form
-inline uint32_t GetUint32FromBuf(const char *p) {
-  if constexpr (std::endian::native == std::endian::little) {
-    uint32_t n;
-    memcpy(&n, p, sizeof(n));
-    return n;
-  } else {
-    uint32_t n = 0;
-    for (size_t i = 0; i < sizeof(n); ++i) {
-      n += (uint32_t)((uint8_t)(p[i])) << (i * BUFFER_BITS_PER_BYTE);
+inline uint32_t GetUint32FromBuf(const char* p)
+{
+    if constexpr (std::endian::native == std::endian::little) {
+        uint32_t n;
+        memcpy(&n, p, sizeof(n));
+        return n;
+    } else {
+        uint32_t n = 0;
+        for (size_t i = 0; i < sizeof(n); ++i) {
+            n += (uint32_t)((uint8_t)(p[i])) << (i * BUFFER_BITS_PER_BYTE);
+        }
+        return n;
     }
-    return n;
-  }
 }
 
 // Store the uint16_t type as little-endian in buf
-inline void SetBufFromUint16(char *p, uint16_t n) {
-  if constexpr (std::endian::native == std::endian::little) {
-    memcpy(p, &n, sizeof(n));
-  } else {
-    p[0] = (char)(n & 0xFF);
-    p[1] = (char)((n >> BUFFER_BITS_PER_BYTE) & 0xFF);
-  }
+inline void SetBufFromUint16(char* p, uint16_t n)
+{
+    if constexpr (std::endian::native == std::endian::little) {
+        memcpy(p, &n, sizeof(n));
+    } else {
+        p[0] = (char)(n & 0xFF);
+        p[1] = (char)((n >> BUFFER_BITS_PER_BYTE) & 0xFF);
+    }
 }
 
 // Retrieve the uint16_t type from buf in little-endian form
-inline uint16_t GetUint16FromBuf(const char *p) {
-  if constexpr (std::endian::native == std::endian::little) {
-    uint16_t n;
-    memcpy(&n, p, sizeof(n));
-    return n;
-  } else {
-    return (uint16_t)((uint8_t)(p[0])) +
-           ((uint16_t)((uint8_t)(p[1])) << BUFFER_BITS_PER_BYTE);
-  }
+inline uint16_t GetUint16FromBuf(const char* p)
+{
+    if constexpr (std::endian::native == std::endian::little) {
+        uint16_t n;
+        memcpy(&n, p, sizeof(n));
+        return n;
+    } else {
+        return (uint16_t)((uint8_t)(p[0])) + ((uint16_t)((uint8_t)(p[1])) << BUFFER_BITS_PER_BYTE);
+    }
 }
 
-enum class BufferLenType : size_t {
-  kUInt8 = 1,
-  kUInt16 = 2,
-  kUInt32 = 4,
-  kUInt64 = 8
-};
+enum class BufferLenType : size_t { kUInt8 = 1, kUInt16 = 2, kUInt32 = 4, kUInt64 = 8 };
 
 class BufferOutOfBoundsException : public std::runtime_error {
- public:
-  BufferOutOfBoundsException() : std::runtime_error("Out of bounds") {}
+public:
+    BufferOutOfBoundsException() : std::runtime_error("Out of bounds") {}
 };
 
 class BufferOperator {
- public:
-  BufferOperator(char *ptr, size_t len)
-      : start_(ptr), end_(start_ + len), cur_(start_) {}
-  ~BufferOperator() = default;
+public:
+    BufferOperator(char* ptr, size_t len) : start_(ptr), end_(start_ + len), cur_(start_) {}
+    ~BufferOperator() = default;
 
-  BufferOperator(const BufferOperator &) = delete;
-  BufferOperator &operator=(const BufferOperator &) = delete;
+    BufferOperator(const BufferOperator&) = delete;
+    BufferOperator& operator=(const BufferOperator&) = delete;
 
-  size_t Skip(size_t len) {
-    if (reinterpret_cast<uintptr_t>(cur_) + (len) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]]
-      throw BufferOutOfBoundsException();
-    cur_ += len;
-    return cur_ - start_;
-  }
-
-  void JumpTo(size_t pos) {
-    if (pos > static_cast<size_t>(end_ - start_)) [[unlikely]]
-      throw BufferOutOfBoundsException();
-    cur_ = start_ + pos;
-  }
-
-  void SetUint8(uint8_t n) {
-    if (reinterpret_cast<uintptr_t>(cur_) + (sizeof(n)) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]]
-      throw BufferOutOfBoundsException();
-    *cur_ = n;
-    cur_ += sizeof(n);
-  }
-
-  void SetUint16(uint16_t n) {
-    if (reinterpret_cast<uintptr_t>(cur_) + (sizeof(n)) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]]
-      throw BufferOutOfBoundsException();
-    SetBufFromUint16(cur_, n);
-    cur_ += sizeof(n);
-  }
-
-  void SetUint32(uint32_t n) {
-    if (reinterpret_cast<uintptr_t>(cur_) + (sizeof(n)) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]]
-      throw BufferOutOfBoundsException();
-    SetBufFromUint32(cur_, n);
-    cur_ += sizeof(n);
-  }
-
-  void SetUint64(uint64_t n) {
-    if (reinterpret_cast<uintptr_t>(cur_) + (sizeof(n)) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]]
-      throw BufferOutOfBoundsException();
-    SetBufFromUint64(cur_, n);
-    cur_ += sizeof(n);
-  }
-
-  void SetBuffer(const char *data, size_t len) {
-    if (reinterpret_cast<uintptr_t>(cur_) + (len) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]]
-      throw BufferOutOfBoundsException();
-
-    memcpy(cur_, data, len);
-    cur_ += len;
-  }
-
-  void SetBuffer(std::span<const char> buffer) {
-    SetBuffer(buffer.data(), buffer.size());
-  }
-
-  void SetString(std::string_view s, BufferLenType len_type = BufferLenType::kUInt64) {
-    size_t str_len = s.size();
-
-    if (reinterpret_cast<uintptr_t>(cur_) + (static_cast<size_t>(len_type) + str_len) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]]
-      throw BufferOutOfBoundsException();
-
-    switch (len_type) {
-      case BufferLenType::kUInt8:
-        if (str_len > std::numeric_limits<uint8_t>::max()) [[unlikely]] {
-          throw std::runtime_error("String length out of range.");
+    size_t Skip(size_t len)
+    {
+        if (reinterpret_cast<uintptr_t>(cur_) + (len) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]] {
+            throw BufferOutOfBoundsException();
         }
-        SetUint8(static_cast<uint8_t>(str_len));
-        break;
-      case BufferLenType::kUInt16:
-        if (str_len > std::numeric_limits<uint16_t>::max()) [[unlikely]] {
-          throw std::runtime_error("String length out of range.");
-        }
-        SetUint16(static_cast<uint16_t>(str_len));
-        break;
-      case BufferLenType::kUInt32:
-        if (str_len > std::numeric_limits<uint32_t>::max()) [[unlikely]] {
-          throw std::runtime_error("String length out of range.");
-        }
-        SetUint32(static_cast<uint32_t>(str_len));
-        break;
-      case BufferLenType::kUInt64:
-        if (str_len > std::numeric_limits<uint64_t>::max()) [[unlikely]] {
-          throw std::runtime_error("String length out of range.");
-        }
-        SetUint64(static_cast<uint64_t>(str_len));
-        break;
-      default:
-        throw std::runtime_error("Invalid buffer len type.");
+        cur_ += len;
+        return cur_ - start_;
     }
 
-    memcpy(cur_, s.data(), str_len);
-    cur_ += str_len;
-  }
+    void JumpTo(size_t pos)
+    {
+        if (pos > static_cast<size_t>(end_ - start_)) [[unlikely]] {
+            throw BufferOutOfBoundsException();
+        }
+        cur_ = start_ + pos;
+    }
 
-  size_t GetRemainingSize() const {
-    return end_ - cur_;
-  }
+    void SetUint8(uint8_t n)
+    {
+        if (reinterpret_cast<uintptr_t>(cur_) + (sizeof(n)) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]] {
+            throw BufferOutOfBoundsException();
+        }
+        *cur_ = n;
+        cur_ += sizeof(n);
+    }
 
- private:
-  char *start_;
-  char *end_;
-  char *cur_;
+    void SetUint16(uint16_t n)
+    {
+        if (reinterpret_cast<uintptr_t>(cur_) + (sizeof(n)) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]] {
+            throw BufferOutOfBoundsException();
+        }
+        SetBufFromUint16(cur_, n);
+        cur_ += sizeof(n);
+    }
+
+    void SetUint32(uint32_t n)
+    {
+        if (reinterpret_cast<uintptr_t>(cur_) + (sizeof(n)) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]] {
+            throw BufferOutOfBoundsException();
+        }
+        SetBufFromUint32(cur_, n);
+        cur_ += sizeof(n);
+    }
+
+    void SetUint64(uint64_t n)
+    {
+        if (reinterpret_cast<uintptr_t>(cur_) + (sizeof(n)) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]] {
+            throw BufferOutOfBoundsException();
+        }
+        SetBufFromUint64(cur_, n);
+        cur_ += sizeof(n);
+    }
+
+    void SetBuffer(const char* data, size_t len)
+    {
+        if (reinterpret_cast<uintptr_t>(cur_) + (len) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]] {
+            throw BufferOutOfBoundsException();
+        }
+
+        memcpy(cur_, data, len);
+        cur_ += len;
+    }
+
+    void SetBuffer(std::span<const char> buffer) { SetBuffer(buffer.data(), buffer.size()); }
+
+    void SetString(std::string_view s, BufferLenType len_type = BufferLenType::kUInt64)
+    {
+        size_t str_len = s.size();
+
+        if (reinterpret_cast<uintptr_t>(cur_) + (static_cast<size_t>(len_type) + str_len) >
+            reinterpret_cast<uintptr_t>(end_)) [[unlikely]] {
+            throw BufferOutOfBoundsException();
+        }
+
+        switch (len_type) {
+            case BufferLenType::kUInt8:
+                if (str_len > std::numeric_limits<uint8_t>::max()) [[unlikely]] {
+                    throw std::runtime_error("String length out of range.");
+                }
+                SetUint8(static_cast<uint8_t>(str_len));
+                break;
+            case BufferLenType::kUInt16:
+                if (str_len > std::numeric_limits<uint16_t>::max()) [[unlikely]] {
+                    throw std::runtime_error("String length out of range.");
+                }
+                SetUint16(static_cast<uint16_t>(str_len));
+                break;
+            case BufferLenType::kUInt32:
+                if (str_len > std::numeric_limits<uint32_t>::max()) [[unlikely]] {
+                    throw std::runtime_error("String length out of range.");
+                }
+                SetUint32(static_cast<uint32_t>(str_len));
+                break;
+            case BufferLenType::kUInt64:
+                if (str_len > std::numeric_limits<uint64_t>::max()) [[unlikely]] {
+                    throw std::runtime_error("String length out of range.");
+                }
+                SetUint64(static_cast<uint64_t>(str_len));
+                break;
+            default:
+                throw std::runtime_error("Invalid buffer len type.");
+        }
+
+        memcpy(cur_, s.data(), str_len);
+        cur_ += str_len;
+    }
+
+    size_t GetRemainingSize() const { return end_ - cur_; }
+
+private:
+    char* start_;
+    char* end_;
+    char* cur_;
 };
 
 class ConstBufferOperator {
- public:
-  ConstBufferOperator(const char *ptr, size_t len)
-      : start_(ptr), end_(start_ + len), cur_(start_) {}
+public:
+    ConstBufferOperator(const char* ptr, size_t len) : start_(ptr), end_(start_ + len), cur_(start_) {}
 
-  ~ConstBufferOperator() = default;
+    ~ConstBufferOperator() = default;
 
-  ConstBufferOperator(const ConstBufferOperator &) = delete;
-  ConstBufferOperator &operator=(const ConstBufferOperator &) = delete;
+    ConstBufferOperator(const ConstBufferOperator&) = delete;
+    ConstBufferOperator& operator=(const ConstBufferOperator&) = delete;
 
-  size_t Skip(size_t len) {
-    if (reinterpret_cast<uintptr_t>(cur_) + (len) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]]
-      throw BufferOutOfBoundsException();
-    cur_ += len;
-    return cur_ - start_;
-  }
-
-  void JumpTo(size_t pos) {
-    if (pos > static_cast<size_t>(end_ - start_)) [[unlikely]]
-      throw BufferOutOfBoundsException();
-    cur_ = start_ + pos;
-  }
-
-  uint8_t GetUint8() {
-    if (reinterpret_cast<uintptr_t>(cur_) + (sizeof(uint8_t)) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]]
-      throw BufferOutOfBoundsException();
-    uint8_t n = *cur_;
-    cur_ += sizeof(uint8_t);
-    return n;
-  }
-
-  uint16_t GetUint16() {
-    if (reinterpret_cast<uintptr_t>(cur_) + (sizeof(uint16_t)) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]]
-      throw BufferOutOfBoundsException();
-    uint16_t n = GetUint16FromBuf(cur_);
-    cur_ += sizeof(uint16_t);
-    return n;
-  }
-
-  uint32_t GetUint32() {
-    if (reinterpret_cast<uintptr_t>(cur_) + (sizeof(uint32_t)) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]]
-      throw BufferOutOfBoundsException();
-    uint32_t n = GetUint32FromBuf(cur_);
-    cur_ += sizeof(uint32_t);
-    return n;
-  }
-
-  uint64_t GetUint64() {
-    if (reinterpret_cast<uintptr_t>(cur_) + (sizeof(uint64_t)) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]]
-      throw BufferOutOfBoundsException();
-    uint64_t n = GetUint64FromBuf(cur_);
-    cur_ += sizeof(uint64_t);
-    return n;
-  }
-
-  std::span<const char> GetBuffer(size_t len) {
-    if (reinterpret_cast<uintptr_t>(cur_) + (len) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]]
-      throw BufferOutOfBoundsException();
-    std::span<const char> buffer(cur_, cur_ + len);
-    cur_ += len;
-    return buffer;
-  }
-
-  void GetBuffer(char *dst, size_t len) {
-    if (reinterpret_cast<uintptr_t>(cur_) + (len) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]]
-      throw BufferOutOfBoundsException();
-    memcpy(dst, cur_, len);
-    cur_ += len;
-  }
-
-  std::string_view GetString(BufferLenType len_type = BufferLenType::kUInt64) {
-    size_t str_len = 0;
-    switch (len_type) {
-      case BufferLenType::kUInt8:
-        str_len = GetUint8();
-        break;
-      case BufferLenType::kUInt16:
-        str_len = GetUint16();
-        break;
-      case BufferLenType::kUInt32:
-        str_len = GetUint32();
-        // On 32-bit targets a wire u32 can wrap the uintptr bound check below.
-        if constexpr (sizeof(uintptr_t) < 8) {
-          if (str_len > GetRemainingSize()) [[unlikely]]
+    size_t Skip(size_t len)
+    {
+        if (reinterpret_cast<uintptr_t>(cur_) + (len) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]] {
             throw BufferOutOfBoundsException();
         }
-        break;
-      case BufferLenType::kUInt64:
-        str_len = GetUint64();
-        // Wire-controlled 64-bit length: reject before `cur_ + str_len` can wrap.
-        if (str_len > GetRemainingSize()) [[unlikely]]
-          throw BufferOutOfBoundsException();
-        break;
-      default:
-        throw std::runtime_error("Invalid buffer len type.");
+        cur_ += len;
+        return cur_ - start_;
     }
 
-    if (reinterpret_cast<uintptr_t>(cur_) + (str_len) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]]
-      throw BufferOutOfBoundsException();
+    void JumpTo(size_t pos)
+    {
+        if (pos > static_cast<size_t>(end_ - start_)) [[unlikely]] {
+            throw BufferOutOfBoundsException();
+        }
+        cur_ = start_ + pos;
+    }
 
-    std::string_view s(cur_, str_len);
-    cur_ += str_len;
-    return s;
-  }
+    uint8_t GetUint8()
+    {
+        if (reinterpret_cast<uintptr_t>(cur_) + (sizeof(uint8_t)) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]] {
+            throw BufferOutOfBoundsException();
+        }
+        uint8_t n = *cur_;
+        cur_ += sizeof(uint8_t);
+        return n;
+    }
 
-  size_t GetRemainingSize() const {
-    return end_ - cur_;
-  }
+    uint16_t GetUint16()
+    {
+        if (reinterpret_cast<uintptr_t>(cur_) + (sizeof(uint16_t)) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]] {
+            throw BufferOutOfBoundsException();
+        }
+        uint16_t n = GetUint16FromBuf(cur_);
+        cur_ += sizeof(uint16_t);
+        return n;
+    }
 
-  std::span<const char> GetRemainingBuffer() {
-    return GetBuffer(GetRemainingSize());
-  }
+    uint32_t GetUint32()
+    {
+        if (reinterpret_cast<uintptr_t>(cur_) + (sizeof(uint32_t)) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]] {
+            throw BufferOutOfBoundsException();
+        }
+        uint32_t n = GetUint32FromBuf(cur_);
+        cur_ += sizeof(uint32_t);
+        return n;
+    }
 
- private:
-  const char *const start_;
-  const char *const end_;
-  const char *cur_;
+    uint64_t GetUint64()
+    {
+        if (reinterpret_cast<uintptr_t>(cur_) + (sizeof(uint64_t)) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]] {
+            throw BufferOutOfBoundsException();
+        }
+        uint64_t n = GetUint64FromBuf(cur_);
+        cur_ += sizeof(uint64_t);
+        return n;
+    }
+
+    std::span<const char> GetBuffer(size_t len)
+    {
+        if (reinterpret_cast<uintptr_t>(cur_) + (len) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]] {
+            throw BufferOutOfBoundsException();
+        }
+        std::span<const char> buffer(cur_, cur_ + len);
+        cur_ += len;
+        return buffer;
+    }
+
+    void GetBuffer(char* dst, size_t len)
+    {
+        if (reinterpret_cast<uintptr_t>(cur_) + (len) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]] {
+            throw BufferOutOfBoundsException();
+        }
+        memcpy(dst, cur_, len);
+        cur_ += len;
+    }
+
+    std::string_view GetString(BufferLenType len_type = BufferLenType::kUInt64)
+    {
+        size_t str_len = 0;
+        switch (len_type) {
+            case BufferLenType::kUInt8:
+                str_len = GetUint8();
+                break;
+            case BufferLenType::kUInt16:
+                str_len = GetUint16();
+                break;
+            case BufferLenType::kUInt32:
+                str_len = GetUint32();
+                // On 32-bit targets a wire u32 can wrap the uintptr bound check below.
+                if constexpr (sizeof(uintptr_t) < 8) {
+                    if (str_len > GetRemainingSize()) [[unlikely]] {
+                        throw BufferOutOfBoundsException();
+                    }
+                }
+                break;
+            case BufferLenType::kUInt64:
+                str_len = GetUint64();
+                // Wire-controlled 64-bit length: reject before `cur_ + str_len` can wrap.
+                if (str_len > GetRemainingSize()) [[unlikely]] {
+                    throw BufferOutOfBoundsException();
+                }
+                break;
+            default:
+                throw std::runtime_error("Invalid buffer len type.");
+        }
+
+        if (reinterpret_cast<uintptr_t>(cur_) + (str_len) > reinterpret_cast<uintptr_t>(end_)) [[unlikely]] {
+            throw BufferOutOfBoundsException();
+        }
+
+        std::string_view s(cur_, str_len);
+        cur_ += str_len;
+        return s;
+    }
+
+    size_t GetRemainingSize() const { return end_ - cur_; }
+
+    std::span<const char> GetRemainingBuffer() { return GetBuffer(GetRemainingSize()); }
+
+private:
+    const char* const start_;
+    const char* const end_;
+    const char* cur_;
 };
 
 /// Parse the `[uint32 len][len bytes]` framing written by
@@ -338,14 +365,16 @@ class ConstBufferOperator {
 /// payload view, or throws BufferOutOfBoundsException when the buffer is
 /// shorter than the prefix or the declared length exceeds the received bytes
 /// (the length field comes from the wire and must never be trusted).
-inline std::span<const char> GetLengthPrefixedPayload(const char *ptr, size_t len) {
-  ConstBufferOperator prefix(ptr, len);
-  const uint32_t payload_len = prefix.GetUint32();
-  // Explicit check (once per message): on 32-bit targets a wire u32 could wrap
-  // GetBuffer's uintptr bound check.
-  if (payload_len > prefix.GetRemainingSize()) [[unlikely]]
-    throw BufferOutOfBoundsException();
-  return prefix.GetBuffer(payload_len);
+inline std::span<const char> GetLengthPrefixedPayload(const char* ptr, size_t len)
+{
+    ConstBufferOperator prefix(ptr, len);
+    const uint32_t payload_len = prefix.GetUint32();
+    // Explicit check (once per message): on 32-bit targets a wire u32 could wrap
+    // GetBuffer's uintptr bound check.
+    if (payload_len > prefix.GetRemainingSize()) [[unlikely]] {
+        throw BufferOutOfBoundsException();
+    }
+    return prefix.GetBuffer(payload_len);
 }
 
-}  // namespace ibmw::common::util
+} // namespace ibmw::common::util

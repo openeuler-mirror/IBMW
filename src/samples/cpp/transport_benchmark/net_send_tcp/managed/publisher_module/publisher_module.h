@@ -71,35 +71,35 @@
 namespace ibmw::samples::transport_benchmark::net_send_tcp {
 
 class PublisherModule : public ibmw::Module {
- public:
-  PublisherModule() = default;
-  ~PublisherModule() override = default;
+public:
+    PublisherModule() = default;
+    ~PublisherModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "NetSendTcpPublisherModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "NetSendTcpPublisherModule"};
+    }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  void PublishLoop();
+private:
+    void PublishLoop();
 
-  ibmw::Runtime core_;
+    ibmw::Runtime core_;
 
-  // One named SenderRef per non-plain bench type. Generated from
-  // IBMW_BENCH_SEND_FOR_EACH (the net_send_tcp-specific bank) so the static
-  // fan-out stays in lock-step with iox_loaned_ctx / dds_loaned / etc.
-  // even though the underlying types differ (non-Plain vs Plain).
-#define IBMW_PUB_SENDER_DECL(LBL, N, ALIAS) \
-  ibmw::transport::SenderRef sender_##N##_;
-  IBMW_BENCH_SEND_FOR_EACH(IBMW_PUB_SENDER_DECL)
+    // One named SenderRef per non-plain bench type. Generated from
+    // IBMW_BENCH_SEND_FOR_EACH (the net_send_tcp-specific bank) so the static
+    // fan-out stays in lock-step with iox_loaned_ctx / dds_loaned / etc.
+    // even though the underlying types differ (non-Plain vs Plain).
+#define IBMW_PUB_SENDER_DECL(LBL, N, ALIAS) ibmw::transport::SenderRef sender_##N##_;
+    IBMW_BENCH_SEND_FOR_EACH(IBMW_PUB_SENDER_DECL)
 #undef IBMW_PUB_SENDER_DECL
 
-  BenchOptions opts_;
-  std::atomic<bool> running_{false};
-  std::thread thread_;
+    BenchOptions opts_;
+    std::atomic<bool> running_{false};
+    std::thread thread_;
 };
 
-}  // namespace ibmw::samples::transport_benchmark::net_send_tcp
+} // namespace ibmw::samples::transport_benchmark::net_send_tcp

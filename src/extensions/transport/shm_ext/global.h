@@ -25,7 +25,7 @@ namespace ibmw::extensions::shm_extension {
 // sets it through the extension's logger hook instead. A function, not the
 // exported g_logger object, so the ExtensionLogger layout stays private.
 __attribute__((visibility("default"))) void SetShmExtensionLogger(::ibmw::logger::LoggerRef logger);
-}  // namespace ibmw::extensions::shm_extension
+} // namespace ibmw::extensions::shm_extension
 
 #undef MW_LOGGER
 #define MW_LOGGER ibmw::extensions::shm_extension::g_logger.Get()

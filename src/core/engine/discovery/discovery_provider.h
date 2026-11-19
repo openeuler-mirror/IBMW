@@ -24,10 +24,8 @@
 namespace ibmw::discovery {
 
 // Returns nullptr when the selected backend plugin is not installed.
-std::unique_ptr<DiscoveryProvider> CreateDiscoveryProvider(
-    DiscoveryBackend backend);
-DiscoverySnapshot Discover(
-    const std::vector<DiscoveryOptions>& sources,
-    std::chrono::milliseconds timeout = std::chrono::seconds(2));
+std::unique_ptr<DiscoveryProvider> CreateDiscoveryProvider(DiscoveryBackend backend);
+DiscoverySnapshot Discover(const std::vector<DiscoveryOptions>& sources,
+                           std::chrono::milliseconds timeout = std::chrono::seconds(2));
 
-}  // namespace ibmw::discovery
+} // namespace ibmw::discovery

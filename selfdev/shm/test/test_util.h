@@ -30,25 +30,31 @@ namespace ibmw::selfdev::shm::test {
 // std::jthread stand-in: libc++ before 18 (the OHOS SDK ships 15) has no
 // jthread. Joins on destruction and before move-assignment.
 class JoiningThread {
- public:
-  JoiningThread() noexcept = default;
-  template <class F>
-  explicit JoiningThread(F&& f) : t_(std::forward<F>(f)) {}
-  JoiningThread(JoiningThread&&) noexcept = default;
-  JoiningThread& operator=(JoiningThread&& o) noexcept {
-    if (t_.joinable()) t_.join();
-    t_ = std::move(o.t_);
-    return *this;
-  }
-  ~JoiningThread() {
-    if (t_.joinable()) t_.join();
-  }
-  void join() { t_.join(); }
+public:
+    JoiningThread() noexcept = default;
+    template <class F>
+    explicit JoiningThread(F&& f) : t_(std::forward<F>(f))
+    {}
+    JoiningThread(JoiningThread&&) noexcept = default;
+    JoiningThread& operator=(JoiningThread&& o) noexcept
+    {
+        if (t_.joinable()) {
+            t_.join();
+        }
+        t_ = std::move(o.t_);
+        return *this;
+    }
+    ~JoiningThread()
+    {
+        if (t_.joinable()) {
+            t_.join();
+        }
+    }
+    void join() { t_.join(); }
 
- private:
-  std::thread t_;
+private:
+    std::thread t_;
 };
-
 
 // The next `n` operator new calls of the calling thread throw
 // std::bad_alloc; 0 ends that early. Reaches allocations no fault hook
@@ -62,8 +68,7 @@ const std::string& TestRoot();
 // Unique per call; keeps tests in one process from seeing each other.
 std::string UniqueUrl(const std::string& base);
 
-bool WaitFor(const std::function<bool()>& pred,
-             std::chrono::milliseconds timeout = std::chrono::milliseconds(5000));
+bool WaitFor(const std::function<bool()>& pred, std::chrono::milliseconds timeout = std::chrono::milliseconds(5000));
 
 // Test payload: header + deterministic bytes derived from `seq`.
 void FillPattern(void* payload, uint32_t size, uint64_t seq);
@@ -71,8 +76,8 @@ void FillPattern(void* payload, uint32_t size, uint64_t seq);
 uint64_t CheckPattern(const void* payload, uint32_t size);
 
 struct Peer {
-  pid_t pid = -1;
-  int out = -1;  // read end of the child's stdout
+    pid_t pid = -1;
+    int out = -1; // read end of the child's stdout
 };
 // Starts ibmw_selfdev_shm_peer with `args`; extra env as "K=V".
 Peer SpawnPeer(const std::vector<std::string>& args, const std::vector<std::string>& env = {});
@@ -86,4 +91,4 @@ void KillPeer(Peer& p, int sig);
 // Returns -1 when no such thread exists.
 int64_t ThreadSwitches(const std::string& comm);
 
-}  // namespace ibmw::selfdev::shm::test
+} // namespace ibmw::selfdev::shm::test

@@ -73,58 +73,55 @@
 // IBMW_R2_EXEMPT_BEGIN: driver only used for the bounded publication-match wait
 namespace ibmw::extensions::dds_extension {
 class DdsTransportDriver;
-}  // namespace ibmw::extensions::dds_extension
+} // namespace ibmw::extensions::dds_extension
 // IBMW_R2_EXEMPT_END
 
 namespace ibmw::samples::transport_benchmark::dds_send_shm {
 
 class PublisherModule : public ibmw::Module {
- public:
-  PublisherModule() = default;
-  ~PublisherModule() override = default;
+public:
+    PublisherModule() = default;
+    ~PublisherModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "DdsSendPublisherModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "DdsSendPublisherModule"};
+    }
 
-  // Optional: injected from the standalone main between
-  // engine.Initialize() and engine.Start(); stable for the engine lifetime.
-  // IBMW_R2_EXEMPT_BEGIN
-  // IBMW_R3_EXEMPT_BEGIN
-  void SetDdsDriver(
-      ibmw::extensions::dds_extension::DdsTransportDriver* d) {
-    driver_ = d;
-  }
-  // IBMW_R3_EXEMPT_END
-  // IBMW_R2_EXEMPT_END
+    // Optional: injected from the standalone main between
+    // engine.Initialize() and engine.Start(); stable for the engine lifetime.
+    // IBMW_R2_EXEMPT_BEGIN
+    // IBMW_R3_EXEMPT_BEGIN
+    void SetDdsDriver(ibmw::extensions::dds_extension::DdsTransportDriver* d) { driver_ = d; }
+    // IBMW_R3_EXEMPT_END
+    // IBMW_R2_EXEMPT_END
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  void PublishLoop();
-  bool WaitForSelectedPublisherMatch();
+private:
+    void PublishLoop();
+    bool WaitForSelectedPublisherMatch();
 
-  ibmw::Runtime core_;
-  // IBMW_R2_EXEMPT_BEGIN
-  // IBMW_R3_EXEMPT_BEGIN
-  ibmw::extensions::dds_extension::DdsTransportDriver* driver_{nullptr};
-  // IBMW_R3_EXEMPT_END
-  // IBMW_R2_EXEMPT_END
+    ibmw::Runtime core_;
+    // IBMW_R2_EXEMPT_BEGIN
+    // IBMW_R3_EXEMPT_BEGIN
+    ibmw::extensions::dds_extension::DdsTransportDriver* driver_{nullptr};
+    // IBMW_R3_EXEMPT_END
+    // IBMW_R2_EXEMPT_END
 
-  // One named SenderRef per non-plain bench type. Generated from
-  // IBMW_BENCH_SEND_FOR_EACH (the dds_send_shm-specific bank) so the static
-  // fan-out stays in lock-step with iox_loaned_ctx / dds_loaned / etc.
-  // even though the underlying types differ (non-Plain vs Plain).
-#define IBMW_PUB_SENDER_DECL(LBL, N, ALIAS) \
-  ibmw::transport::SenderRef sender_##N##_;
-  IBMW_BENCH_SEND_FOR_EACH(IBMW_PUB_SENDER_DECL)
+    // One named SenderRef per non-plain bench type. Generated from
+    // IBMW_BENCH_SEND_FOR_EACH (the dds_send_shm-specific bank) so the static
+    // fan-out stays in lock-step with iox_loaned_ctx / dds_loaned / etc.
+    // even though the underlying types differ (non-Plain vs Plain).
+#define IBMW_PUB_SENDER_DECL(LBL, N, ALIAS) ibmw::transport::SenderRef sender_##N##_;
+    IBMW_BENCH_SEND_FOR_EACH(IBMW_PUB_SENDER_DECL)
 #undef IBMW_PUB_SENDER_DECL
 
-  BenchOptions opts_;
-  std::atomic<bool> running_{false};
-  std::thread thread_;
+    BenchOptions opts_;
+    std::atomic<bool> running_{false};
+    std::thread thread_;
 };
 
-}  // namespace ibmw::samples::transport_benchmark::dds_send_shm
+} // namespace ibmw::samples::transport_benchmark::dds_send_shm

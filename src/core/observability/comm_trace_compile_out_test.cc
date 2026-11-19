@@ -19,12 +19,13 @@
 
 namespace {
 
-TEST(CommTraceCompileOutTest, MacrosHaveNoRuntimeDependency) {
-  IBMW_COMM_TRACE_INITIALIZE();
-  IBMW_COMM_TRACE_SCOPE(names_are_not_resolved, when_compiled_out);
-  IBMW_COMM_TRACE_CALLBACK_SCOPE();
-  IBMW_COMM_TRACE_CALLBACK_REGISTRATION_SCOPE(names_are_not_resolved);
-  SUCCEED();
+TEST(CommTraceCompileOutTest, MacrosHaveNoRuntimeDependency)
+{
+    IBMW_COMM_TRACE_INITIALIZE();
+    IBMW_COMM_TRACE_SCOPE(names_are_not_resolved, when_compiled_out);
+    IBMW_COMM_TRACE_CALLBACK_SCOPE();
+    IBMW_COMM_TRACE_CALLBACK_REGISTRATION_SCOPE(names_are_not_resolved);
+    SUCCEED();
 }
 
-}  // namespace
+} // namespace

@@ -30,65 +30,66 @@ namespace ibmw::extensions::dds_extension {
  * Periodically invokes a callback to output statistics.
  */
 class ZeroCopyMonitor {
- public:
-  using StatsPrinter = std::function<void()>;
+public:
+    using StatsPrinter = std::function<void()>;
 
-  explicit ZeroCopyMonitor(StatsPrinter printer)
-      : printer_(std::move(printer)), running_(false) {}
+    explicit ZeroCopyMonitor(StatsPrinter printer) : printer_(std::move(printer)), running_(false) {}
 
-  ~ZeroCopyMonitor() {
-    Stop();
-  }
+    ~ZeroCopyMonitor() { Stop(); }
 
-  void Start(uint32_t interval_sec) {
-    if (running_.load()) return;
-
-    interval_sec_ = interval_sec;
-    running_.store(true);
-
-    monitor_thread_ = std::thread([this]() {
-      MonitorLoop();
-    });
-  }
-
-  void Stop() {
+    void Start(uint32_t interval_sec)
     {
-      std::lock_guard<std::mutex> lock(mutex_);
-      if (!running_.exchange(false)) return;
+        if (running_.load()) {
+            return;
+        }
+
+        interval_sec_ = interval_sec;
+        running_.store(true);
+
+        monitor_thread_ = std::thread([this]() { MonitorLoop(); });
     }
 
-    cv_.notify_all();
+    void Stop()
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!running_.exchange(false)) {
+                return;
+            }
+        }
 
-    if (monitor_thread_.joinable()) {
-      monitor_thread_.join();
+        cv_.notify_all();
+
+        if (monitor_thread_.joinable()) {
+            monitor_thread_.join();
+        }
     }
-  }
 
-  bool IsRunning() const { return running_.load(); }
+    bool IsRunning() const { return running_.load(); }
 
- private:
-  void MonitorLoop() {
-    std::unique_lock<std::mutex> lock(mutex_);
-    while (running_.load()) {
-      if (cv_.wait_for(
-              lock,
-              std::chrono::seconds(interval_sec_),
-              [this]() { return !running_.load(); })) {
-        break;
-      }
-      lock.unlock();
-      if (printer_) printer_();
-      lock.lock();
+private:
+    void MonitorLoop()
+    {
+        std::unique_lock<std::mutex> lock(mutex_);
+        while (running_.load()) {
+            if (cv_.wait_for(lock, std::chrono::seconds(interval_sec_), [this]() { return !running_.load(); })) {
+                break;
+            }
+            lock.unlock();
+            if (printer_) {
+                printer_();
+            }
+            lock.lock();
+        }
     }
-  }
 
- private:
-  StatsPrinter printer_;
-  std::atomic<bool> running_;
-  uint32_t interval_sec_ = 60;
-  std::thread monitor_thread_;
-  std::mutex mutex_;
-  std::condition_variable cv_;
+private:
+    StatsPrinter printer_;
+    std::atomic<bool> running_;
+    uint32_t interval_sec_ = 60;
+    std::thread monitor_thread_;
+    std::mutex mutex_;
+    std::condition_variable cv_;
 };
 
-}  // namespace ibmw::extensions::dds_extension
+} // namespace ibmw::extensions::dds_extension

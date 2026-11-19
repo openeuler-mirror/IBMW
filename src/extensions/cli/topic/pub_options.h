@@ -23,16 +23,16 @@
 
 namespace ibmw::cli::topic {
 struct PublicationConfig {
-  std::string driver;
-  YAML::Node root;
-  std::string topic;
-  std::string type_name;
-  double rate;
-  double wait;
-  double keep_alive;
-  uint64_t count;
+    std::string driver;
+    YAML::Node root;
+    std::string topic;
+    std::string type_name;
+    double rate;
+    double wait;
+    double keep_alive;
+    uint64_t count;
 };
 
 void AddPublicationOptions(Command& command);
 PublicationConfig ParsePublicationOptions(const Invocation& invocation);
-}  // namespace ibmw::cli::topic
+} // namespace ibmw::cli::topic

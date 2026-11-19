@@ -23,8 +23,7 @@ namespace ibmw::runtime::core::runtime_graph {
 using ibmw::extension::TopicAdvertisement;
 using ibmw::extension::TransportCaptureCapability;
 
-nlohmann::json TopicAdvertisementToJson(
-    const TopicAdvertisement& advertisement);
+nlohmann::json TopicAdvertisementToJson(const TopicAdvertisement& advertisement);
 TopicAdvertisement TopicAdvertisementFromJson(const nlohmann::json& value);
 
-}  // namespace ibmw::runtime::core::runtime_graph
+} // namespace ibmw::runtime::core::runtime_graph

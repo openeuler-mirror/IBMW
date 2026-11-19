@@ -19,8 +19,8 @@ namespace ibmw::extension {
 // Optional capability, separate from the existing ServiceDriver vtable.
 // Readiness is connection state, not an exactly-once delivery guarantee.
 class ServiceClientReadinessV1 {
- public:
-  virtual ~ServiceClientReadinessV1() = default;
-  virtual bool IsClientReady(std::string_view module, std::string_view function) const noexcept = 0;
+public:
+    virtual ~ServiceClientReadinessV1() = default;
+    virtual bool IsClientReady(std::string_view module, std::string_view function) const noexcept = 0;
 };
-}
+} // namespace ibmw::extension

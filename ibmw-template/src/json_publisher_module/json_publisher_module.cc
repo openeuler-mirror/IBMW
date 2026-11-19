@@ -28,59 +28,62 @@ constexpr double BASE_TEMPERATURE = 20.0;
 constexpr uint32_t TEMPERATURE_RANGE = 10;
 constexpr double BASE_HUMIDITY = 50.0;
 constexpr uint32_t HUMIDITY_RANGE = 20;
-}  // namespace
+} // namespace
 
-bool JsonPublisherModule::Setup(ibmw::Runtime core) {
-  core_ = core;
+bool JsonPublisherModule::Setup(ibmw::Runtime core)
+{
+    core_ = core;
 
-  auto publisher = core_.GetTransport().GetPublisher("json_topic");
+    auto publisher = core_.GetTransport().GetPublisher("json_topic");
 
-  // Construct SenderAccess — bundles publisher + type name.
-  access_.emplace(publisher);
+    // Construct SenderAccess — bundles publisher + type name.
+    access_.emplace(publisher);
 
-  if (!access_->RegisterSendType()) {
-    MW_ERROR("Register JSON publish type failed!");
-    return false;
-  }
+    if (!access_->RegisterSendType()) {
+        MW_ERROR("Register JSON publish type failed!");
+        return false;
+    }
 
-  MW_INFO("JsonPublisherModule::Setup succeeded.");
-  return true;
+    MW_INFO("JsonPublisherModule::Setup succeeded.");
+    return true;
 }
 
-bool JsonPublisherModule::Run() {
-  running_ = true;
-  std::thread([this]() { PublishLoop(); }).detach();
-  MW_INFO("JsonPublisherModule::Run succeeded.");
-  return true;
+bool JsonPublisherModule::Run()
+{
+    running_ = true;
+    std::thread([this]() { PublishLoop(); }).detach();
+    MW_INFO("JsonPublisherModule::Run succeeded.");
+    return true;
 }
 
-void JsonPublisherModule::Stop() {
-  running_ = false;
-  std::this_thread::sleep_for(STOP_GRACE_PERIOD);
-  MW_INFO("JsonPublisherModule::Stop succeeded.");
+void JsonPublisherModule::Stop()
+{
+    running_ = false;
+    std::this_thread::sleep_for(STOP_GRACE_PERIOD);
+    MW_INFO("JsonPublisherModule::Stop succeeded.");
 }
 
-void JsonPublisherModule::PublishLoop() {
-  while (running_) {
-    SensorReading msg;
-    msg.sensor_id = "sensor_01";
-    msg.temperature = BASE_TEMPERATURE + static_cast<double>(msg_count_ % TEMPERATURE_RANGE);
-    msg.humidity = BASE_HUMIDITY + static_cast<double>(msg_count_ % HUMIDITY_RANGE);
-    msg.timestamp_ms = static_cast<uint64_t>(
-        std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::steady_clock::now().time_since_epoch())
-            .count());
-    msg.extra_values = {1.1, 2.2, 3.3};
+void JsonPublisherModule::PublishLoop()
+{
+    while (running_) {
+        SensorReading msg;
+        msg.sensor_id = "sensor_01";
+        msg.temperature = BASE_TEMPERATURE + static_cast<double>(msg_count_ % TEMPERATURE_RANGE);
+        msg.humidity = BASE_HUMIDITY + static_cast<double>(msg_count_ % HUMIDITY_RANGE);
+        msg.timestamp_ms = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+                .count());
+        msg.extra_values = {1.1, 2.2, 3.3};
 
-    // One-line typed send via SenderAccess
-    access_->Send(msg);
+        // One-line typed send via SenderAccess
+        access_->Send(msg);
 
-    MW_INFO("Published JSON: sensor={}, temp={:.1f}, humidity={:.1f}, ts={}",
-            msg.sensor_id, msg.temperature, msg.humidity, msg.timestamp_ms);
+        MW_INFO("Published JSON: sensor={}, temp={:.1f}, humidity={:.1f}, ts={}", msg.sensor_id, msg.temperature,
+                msg.humidity, msg.timestamp_ms);
 
-    ++msg_count_;
-    std::this_thread::sleep_for(std::chrono::seconds(1));
-  }
+        ++msg_count_;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+    }
 }
 
-}  // namespace my_project
+} // namespace my_project

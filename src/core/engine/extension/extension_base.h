@@ -72,56 +72,55 @@ namespace ibmw {
 // Subclasses implement OnInit / OnShutdown instead of Initialize / Shutdown.
 // ---------------------------------------------------------------------------
 class ExtensionBase : public EngineExtensionBase {
- public:
-  ExtensionBase() = default;
-  ~ExtensionBase() override = default;
+public:
+    ExtensionBase() = default;
+    ~ExtensionBase() override = default;
 
-  // -- Lifecycle (called by the framework — do NOT override) ----------------
+    // -- Lifecycle (called by the framework — do NOT override) ----------------
 
-  /// Framework entry point.  Registers logger hooks, then delegates to OnInit.
-  bool Initialize(runtime::core::Engine* core_ptr) noexcept final;
+    /// Framework entry point.  Registers logger hooks, then delegates to OnInit.
+    bool Initialize(runtime::core::Engine* core_ptr) noexcept final;
 
-  /// Framework shutdown.  Delegates to OnShutdown, then reverts the logger.
-  void Shutdown() noexcept final;
+    /// Framework shutdown.  Delegates to OnShutdown, then reverts the logger.
+    void Shutdown() noexcept final;
 
-  // -- Subclass interface ---------------------------------------------------
+    // -- Subclass interface ---------------------------------------------------
 
-  /// Return the unique name of this extension.
-  std::string_view Name() const noexcept override = 0;
+    /// Return the unique name of this extension.
+    std::string_view Name() const noexcept override = 0;
 
-  /// Called after the base class has stored core_ptr and registered hooks.
-  /// Return true on success.
-  virtual bool OnInit(runtime::core::Engine* core_ptr) = 0;
+    /// Called after the base class has stored core_ptr and registered hooks.
+    /// Return true on success.
+    virtual bool OnInit(runtime::core::Engine* core_ptr) = 0;
 
-  /// Called before logger teardown.  Default does nothing.
-  virtual void OnShutdown() {}
+    /// Called before logger teardown.  Default does nothing.
+    virtual void OnShutdown() {}
 
-  /// Optional: contribute to the startup diagnostics report.
-  std::list<std::pair<std::string, std::string>>
-  GenInitializationReport() const override { return {}; }
+    /// Optional: contribute to the startup diagnostics report.
+    std::list<std::pair<std::string, std::string>> GenInitializationReport() const override { return {}; }
 
-  // -- Logger binding -------------------------------------------------------
+    // -- Logger binding -------------------------------------------------------
 
-  /// Set the extension's logger storage.  Called in the constructor of each
-  /// concrete extension, BEFORE Initialize runs.
-  void SetExtensionLogger(ExtensionLogger* pl) { extension_logger_ = pl; }
+    /// Set the extension's logger storage.  Called in the constructor of each
+    /// concrete extension, BEFORE Initialize runs.
+    void SetExtensionLogger(ExtensionLogger* pl) { extension_logger_ = pl; }
 
-  /// Get the current logger (thread-safe, with simple-logger fallback).
-  ibmw::logger::LoggerRef Logger() const {
-    return extension_logger_ ? extension_logger_->Get()
-                          : ibmw::logger::GetSimpleLoggerRef();
-  }
+    /// Get the current logger (thread-safe, with simple-logger fallback).
+    ibmw::logger::LoggerRef Logger() const
+    {
+        return extension_logger_ ? extension_logger_->Get() : ibmw::logger::GetSimpleLoggerRef();
+    }
 
- protected:
-  /// The core pointer, valid between Initialize and Shutdown.
-  runtime::core::Engine* core_ptr_ = nullptr;
+protected:
+    /// The core pointer, valid between Initialize and Shutdown.
+    runtime::core::Engine* core_ptr_ = nullptr;
 
- private:
-  ExtensionLogger* extension_logger_ = nullptr;
-  bool init_ok_ = false;
+private:
+    ExtensionLogger* extension_logger_ = nullptr;
+    bool init_ok_ = false;
 };
 
-}  // namespace ibmw
+} // namespace ibmw
 
 // ---------------------------------------------------------------------------
 // IBMW_EXT_ENTRY — declares the single extension entry point.
@@ -129,21 +128,17 @@ class ExtensionBase : public EngineExtensionBase {
 // Place at file scope (NOT inside any namespace) in the extension's .cc file:
 //   IBMW_EXT_ENTRY(ibmw::extensions::echo_extension::EchoExtension)
 // ---------------------------------------------------------------------------
-#define IBMW_EXT_ENTRY(ExtensionClass)                                              \
-  extern "C" {                                                                      \
-  IBMW_CORE_EXTENSION_EXPORT                                                        \
-  ibmw_ext_entry_v3_t IbmwExtEntryV3() {                                            \
-    return ibmw_ext_entry_v3_t{                                                      \
-        .abi_version = kIbmwExtensionAbiVersionV3,                                  \
-        .struct_size = sizeof(ibmw_ext_entry_v3_t),                                 \
-        .create = []() -> ibmw::EngineExtensionBase* {                              \
-          return new ExtensionClass();                                               \
-        },                                                                          \
-        .destroy = [](const ibmw::EngineExtensionBase* ext) {                       \
-          delete ext;                                                               \
-        }};                                                                         \
-  }                                                                                 \
-  } /* extern "C" */
+#define IBMW_EXT_ENTRY(ExtensionClass)                                                                            \
+    extern "C" {                                                                                                  \
+    IBMW_CORE_EXTENSION_EXPORT                                                                                    \
+    ibmw_ext_entry_v3_t IbmwExtEntryV3()                                                                          \
+    {                                                                                                             \
+        return ibmw_ext_entry_v3_t{.abi_version = kIbmwExtensionAbiVersionV3,                                     \
+                                   .struct_size = sizeof(ibmw_ext_entry_v3_t),                                    \
+                                   .create = []() -> ibmw::EngineExtensionBase* { return new ExtensionClass(); }, \
+                                   .destroy = [](const ibmw::EngineExtensionBase* ext) { delete ext; }};          \
+    }                                                                                                             \
+    } /* extern "C" */
 
 // Kept so sources that opted into the V2 macro still build. Both macros define
 // the current entry point.

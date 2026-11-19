@@ -18,66 +18,71 @@
 namespace YAML {
 template <>
 struct convert<ibmw::runtime::core::allocator::MemoryBus::Options> {
-  using Options = ibmw::runtime::core::allocator::MemoryBus::Options;
+    using Options = ibmw::runtime::core::allocator::MemoryBus::Options;
 
-  static Node encode(const Options& rhs) {
-    Node node;
+    static Node encode(const Options& rhs)
+    {
+        Node node;
 
-    return node;
-  }
+        return node;
+    }
 
-  static bool decode(const Node& node, Options& rhs) {
-    if (!node.IsMap()) return false;
+    static bool decode(const Node& node, Options& rhs)
+    {
+        if (!node.IsMap()) {
+            return false;
+        }
 
-    return true;
-  }
+        return true;
+    }
 };
-}  // namespace YAML
+} // namespace YAML
 
 namespace ibmw::runtime::core::allocator {
 
-void MemoryBus::Initialize(YAML::Node options_node) {
-  MW_REQUIRE(
-      std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
-      "MemoryBus bus can only be initialized once.");
+void MemoryBus::Initialize(YAML::Node options_node)
+{
+    MW_REQUIRE(std::atomic_exchange(&state_, State::kInit) == State::kPreInit,
+               "MemoryBus bus can only be initialized once.");
 
-  if (options_node && !options_node.IsNull())
-    options_ = options_node.as<Options>();
+    if (options_node && !options_node.IsNull()) {
+        options_ = options_node.as<Options>();
+    }
 
-  options_node = options_;
+    options_node = options_;
 
-  MW_INFO("[Memory] initialized");
+    MW_INFO("[Memory] initialized");
 }
 
-void MemoryBus::Start() {
-  MW_REQUIRE(
-      std::atomic_exchange(&state_, State::kStart) == State::kInit,
-      "Method can only be called when state is 'Init'.");
+void MemoryBus::Start()
+{
+    MW_REQUIRE(std::atomic_exchange(&state_, State::kStart) == State::kInit,
+               "Method can only be called when state is 'Init'.");
 
-  MW_INFO("[Memory] started");
+    MW_INFO("[Memory] started");
 }
 
-void MemoryBus::Shutdown() {
-  if (std::atomic_exchange(&state_, State::kShutdown) == State::kShutdown)
-    return;
+void MemoryBus::Shutdown()
+{
+    if (std::atomic_exchange(&state_, State::kShutdown) == State::kShutdown) {
+        return;
+    }
 
-  MW_INFO("[Memory] stopped");
+    MW_INFO("[Memory] stopped");
 }
 
-const AllocatorAccess& MemoryBus::GetAllocatorAccess(const util::ModuleDetailInfo& module_info) {
-  MW_REQUIRE(
-      state_.load() == State::kInit,
-      "Method can only be called when state is 'Init'.");
+const AllocatorAccess& MemoryBus::GetAllocatorAccess(const util::ModuleDetailInfo& module_info)
+{
+    MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
 
-  return allocator_access_;
+    return allocator_access_;
 }
 
-std::list<std::pair<std::string, std::string>> MemoryBus::GenInitializationReport() const {
-  MW_REQUIRE(
-      state_.load() == State::kInit,
-      "Method can only be called when state is 'Init'.");
+std::list<std::pair<std::string, std::string>> MemoryBus::GenInitializationReport() const
+{
+    MW_REQUIRE(state_.load() == State::kInit, "Method can only be called when state is 'Init'.");
 
-  return {};
+    return {};
 }
 
-}  // namespace ibmw::runtime::core::allocator
+} // namespace ibmw::runtime::core::allocator

@@ -26,33 +26,31 @@
 namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_future_client_module {
 
 class NormalRpcFutureClientModule : public ibmw::Module {
- public:
-  NormalRpcFutureClientModule() = default;
-  ~NormalRpcFutureClientModule() override = default;
+public:
+    NormalRpcFutureClientModule() = default;
+    ~NormalRpcFutureClientModule() override = default;
 
-  ModuleDescriptor Info() const override {
-    return ModuleDescriptor{.module_name = "NormalRpcFutureClientModule"};
-  }
+    ModuleDescriptor Info() const override { return ModuleDescriptor{.module_name = "NormalRpcFutureClientModule"}; }
 
-  bool Setup(ibmw::Runtime core) override;
+    bool Setup(ibmw::Runtime core) override;
 
-  bool Run() override;
+    bool Run() override;
 
-  void Stop() override;
+    void Stop() override;
 
- private:
-  auto GetLogger() { return core_.GetLogger(); }
+private:
+    auto GetLogger() { return core_.GetLogger(); }
 
-  void MainLoop();
+    void MainLoop();
 
- private:
-  ibmw::Runtime core_;
-  ibmw::executor::ExecutorHandle executor_;
+private:
+    ibmw::Runtime core_;
+    ibmw::executor::ExecutorHandle executor_;
 
-  std::atomic_bool run_flag_ = false;
-  std::promise<void> stop_sig_;
+    std::atomic_bool run_flag_ = false;
+    std::promise<void> stop_sig_;
 
-  double rpc_frq_ = 1.0;
+    double rpc_frq_ = 1.0;
 };
 
-}  // namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_future_client_module
+} // namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_future_client_module

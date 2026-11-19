@@ -23,35 +23,40 @@
 // and backward compatibility is broken.
 #define IBMW_MIN_GENCODE_VERSION "0.1.0"
 
-constexpr uint32_t VersionToInt(const char* version) {
-  constexpr uint32_t DECIMAL_BASE = 10;
-  constexpr uint32_t MAJOR_SCALE = 1000000;
-  constexpr uint32_t MINOR_SCALE = 1000;
-  uint32_t major = 0;
-  uint32_t minor = 0;
-  uint32_t patch = 0;
-  const char* p = version;
+constexpr uint32_t VersionToInt(const char* version)
+{
+    constexpr uint32_t DECIMAL_BASE = 10;
+    constexpr uint32_t MAJOR_SCALE = 1000000;
+    constexpr uint32_t MINOR_SCALE = 1000;
+    uint32_t major = 0;
+    uint32_t minor = 0;
+    uint32_t patch = 0;
+    const char* p = version;
 
-  while (*p >= '0' && *p <= '9') {
-    major = major * DECIMAL_BASE + (*p - '0');
+    while (*p >= '0' && *p <= '9') {
+        major = major * DECIMAL_BASE + (*p - '0');
+        ++p;
+    }
+    if (*p != '.') {
+        throw "Invalid version format";
+    }
     ++p;
-  }
-  if (*p != '.') throw "Invalid version format";
-  ++p;
 
-  while (*p >= '0' && *p <= '9') {
-    minor = minor * DECIMAL_BASE + (*p - '0');
+    while (*p >= '0' && *p <= '9') {
+        minor = minor * DECIMAL_BASE + (*p - '0');
+        ++p;
+    }
+    if (*p != '.') {
+        throw "Invalid version format";
+    }
     ++p;
-  }
-  if (*p != '.') throw "Invalid version format";
-  ++p;
 
-  while (*p >= '0' && *p <= '9') {
-    patch = patch * DECIMAL_BASE + (*p - '0');
-    ++p;
-  }
+    while (*p >= '0' && *p <= '9') {
+        patch = patch * DECIMAL_BASE + (*p - '0');
+        ++p;
+    }
 
-  return (major * MAJOR_SCALE) + (minor * MINOR_SCALE) + patch;
+    return (major * MAJOR_SCALE) + (minor * MINOR_SCALE) + patch;
 }
 
 constexpr uint32_t IBMW_RUNTIME_VERSION_INT = VersionToInt(IBMW_RUNTIME_VERSION);

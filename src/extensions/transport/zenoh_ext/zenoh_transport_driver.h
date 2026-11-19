@@ -30,86 +30,88 @@
 namespace ibmw::extensions::zenoh_extension {
 
 class ZenohTransportDriver : public runtime::core::transport::TransportDriver {
- public:
-  struct Options {
-    struct PubTopicOptions {
-      std::string topic_name;
-      bool shm_enabled = false;
+public:
+    struct Options {
+        struct PubTopicOptions {
+            std::string topic_name;
+            bool shm_enabled = false;
+        };
+        std::vector<PubTopicOptions> pub_topics_options;
     };
-    std::vector<PubTopicOptions> pub_topics_options;
-  };
 
- public:
-  ZenohTransportDriver(
-      const std::shared_ptr<ZenohBus>& zenoh_util_ptr, const std::string& limit_domain, size_t shm_init_loan_size)
-      : zenoh_bus_ptr_(zenoh_util_ptr),
-        limit_domain_(NormalizeLimitDomain(limit_domain)),
-        key_suffix_(LimitDomainKeySuffix(limit_domain_)),
-        shm_init_loan_size_(shm_init_loan_size) {}
+public:
+    ZenohTransportDriver(const std::shared_ptr<ZenohBus>& zenoh_util_ptr, const std::string& limit_domain,
+                         size_t shm_init_loan_size)
+        : zenoh_bus_ptr_(zenoh_util_ptr),
+          limit_domain_(NormalizeLimitDomain(limit_domain)),
+          key_suffix_(LimitDomainKeySuffix(limit_domain_)),
+          shm_init_loan_size_(shm_init_loan_size)
+    {}
 
-  ~ZenohTransportDriver() override = default;
+    ~ZenohTransportDriver() override = default;
 
-  std::string_view Name() const noexcept override { return "zenoh"; }
-  IBMW_DECLARE_DRIVER_SLOT("zenoh")
+    std::string_view Name() const noexcept override { return "zenoh"; }
+    IBMW_DECLARE_DRIVER_SLOT("zenoh")
 
-  void Initialize(YAML::Node options_node) override;
-  void Start() override;
-  void Shutdown() override;
+    void Initialize(YAML::Node options_node) override;
+    void Start() override;
+    void Shutdown() override;
 
-  void SetTransportCatalog(const runtime::core::transport::TransportCatalog* transport_catalog_ptr) noexcept override {
-    transport_catalog_ptr_ = transport_catalog_ptr;
-  }
-
-  bool RegisterSendType(
-      const runtime::core::transport::SendTypeWrapper& send_type_wrapper) noexcept override;
-  bool OnMessage(const runtime::core::transport::MessageHandlerWrapper& message_handler) noexcept override;
-  void Send(runtime::core::transport::MessageFrame& msg_wrapper) noexcept override;
-
-  runtime::core::transport::SerializedTransportOperationsV2 SerializedOperations() noexcept;
-  runtime::core::transport::SerializedSubscriberHandle AttachSerializedSubscriber(
-      const runtime::core::transport::SerializedSubscriberOptionsV2& options,
-      runtime::core::transport::SerializedMessageCallback callback) noexcept;
-  bool DetachSerializedSubscriber(runtime::core::transport::SerializedSubscriberHandle handle) noexcept;
-
- private:
-  struct NativeSubscriber {
-    z_owned_subscriber_t subscription;
-    std::shared_ptr<runtime::core::transport::SerializedCallback> callback;
-    NativeSubscriber() { z_internal_null(&subscription); }
-    ~NativeSubscriber() {
-      if (callback) callback->Stop();
-      z_drop(z_move(subscription));
+    void SetTransportCatalog(const runtime::core::transport::TransportCatalog* transport_catalog_ptr) noexcept override
+    {
+        transport_catalog_ptr_ = transport_catalog_ptr;
     }
-  };
-  std::mutex native_mutex_;
-  uint64_t next_native_handle_ = 1;
-  std::unordered_map<uint64_t, std::unique_ptr<NativeSubscriber>> native_subscribers_;
 
-  enum class State : uint32_t {
-    kPreInit,
-    kInit,
-    kStart,
-    kShutdown,
-  };
+    bool RegisterSendType(const runtime::core::transport::SendTypeWrapper& send_type_wrapper) noexcept override;
+    bool OnMessage(const runtime::core::transport::MessageHandlerWrapper& message_handler) noexcept override;
+    void Send(runtime::core::transport::MessageFrame& msg_wrapper) noexcept override;
 
-  Options options_;
-  std::atomic<State> state_ = State::kPreInit;
+    runtime::core::transport::SerializedTransportOperationsV2 SerializedOperations() noexcept;
+    runtime::core::transport::SerializedSubscriberHandle AttachSerializedSubscriber(
+        const runtime::core::transport::SerializedSubscriberOptionsV2& options,
+        runtime::core::transport::SerializedMessageCallback callback) noexcept;
+    bool DetachSerializedSubscriber(runtime::core::transport::SerializedSubscriberHandle handle) noexcept;
 
-  const runtime::core::transport::TransportCatalog* transport_catalog_ptr_ = nullptr;
+private:
+    struct NativeSubscriber {
+        z_owned_subscriber_t subscription;
+        std::shared_ptr<runtime::core::transport::SerializedCallback> callback;
+        NativeSubscriber() { z_internal_null(&subscription); }
+        ~NativeSubscriber()
+        {
+            if (callback) {
+                callback->Stop();
+            }
+            z_drop(z_move(subscription));
+        }
+    };
+    std::mutex native_mutex_;
+    uint64_t next_native_handle_ = 1;
+    std::unordered_map<uint64_t, std::unique_ptr<NativeSubscriber>> native_subscribers_;
 
-  std::shared_ptr<ZenohBus> zenoh_bus_ptr_;
+    enum class State : uint32_t {
+        kPreInit,
+        kInit,
+        kStart,
+        kShutdown,
+    };
 
-  std::string limit_domain_;
-  std::string key_suffix_;
+    Options options_;
+    std::atomic<State> state_ = State::kPreInit;
 
-  std::unordered_map<
-      std::string,
-      std::unique_ptr<ibmw::runtime::core::transport::MessageHandlerTool>>
-      message_handler_map_;
+    const runtime::core::transport::TransportCatalog* transport_catalog_ptr_ = nullptr;
 
-  ShmLoanSizes shm_loan_sizes_;
+    std::shared_ptr<ZenohBus> zenoh_bus_ptr_;
 
-  uint64_t shm_init_loan_size_;
+    std::string limit_domain_;
+    std::string key_suffix_;
+
+    std::unordered_map<std::string, std::unique_ptr<ibmw::runtime::core::transport::MessageHandlerTool>>
+        message_handler_map_;
+
+    ShmLoanSizes shm_loan_sizes_;
+
+    uint64_t shm_init_loan_size_;
 };
 
-}  // namespace ibmw::extensions::zenoh_extension
+} // namespace ibmw::extensions::zenoh_extension

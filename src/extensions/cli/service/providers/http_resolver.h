@@ -22,7 +22,6 @@
 
 namespace ibmw::discovery {
 // Isolate blocking system name resolution from the unloadable discovery DSO.
-std::vector<boost::asio::ip::tcp::endpoint> ResolveHttpEndpoints(
-    const std::string& host, const std::string& port,
-    std::chrono::steady_clock::time_point deadline);
-}  // namespace ibmw::discovery
+std::vector<boost::asio::ip::tcp::endpoint> ResolveHttpEndpoints(const std::string& host, const std::string& port,
+                                                                 std::chrono::steady_clock::time_point deadline);
+} // namespace ibmw::discovery

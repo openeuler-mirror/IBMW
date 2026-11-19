@@ -40,37 +40,40 @@ namespace detail {
 
 inline std::atomic<ActionLogSink> g_action_log_sink{nullptr};
 
-inline void WriteActionLogToStdStreams(ActionLogLevel level, std::string_view message) {
-  const std::string_view tag = level == ActionLogLevel::kInfo   ? "[INFO] "
-                               : level == ActionLogLevel::kWarn ? "[WARN] "
-                                                                : "[ERROR] ";
-  std::string line;
-  line.reserve(tag.size() + message.size() + 1);
-  line.append(tag).append(message).push_back('\n');
-  auto& stream = level == ActionLogLevel::kInfo ? std::cout : std::cerr;
-  stream << line << std::flush;
+inline void WriteActionLogToStdStreams(ActionLogLevel level, std::string_view message)
+{
+    const std::string_view tag = level == ActionLogLevel::kInfo   ? "[INFO] "
+                                 : level == ActionLogLevel::kWarn ? "[WARN] "
+                                                                  : "[ERROR] ";
+    std::string line;
+    line.reserve(tag.size() + message.size() + 1);
+    line.append(tag).append(message).push_back('\n');
+    auto& stream = level == ActionLogLevel::kInfo ? std::cout : std::cerr;
+    stream << line << std::flush;
 }
 
-}  // namespace detail
+} // namespace detail
 
 // Passing nullptr restores the default stdout/stderr output.
-inline void SetActionLogSink(ActionLogSink sink) noexcept {
-  detail::g_action_log_sink.store(sink, std::memory_order_release);
+inline void SetActionLogSink(ActionLogSink sink) noexcept
+{
+    detail::g_action_log_sink.store(sink, std::memory_order_release);
 }
 
 // Never throws: it is called from DDS listener threads.
-inline void ActionLog(ActionLogLevel level, std::string_view message) noexcept {
-  if (const auto sink = detail::g_action_log_sink.load(std::memory_order_acquire)) {
-    sink(level, message);
-    return;
-  }
-  try {
-    detail::WriteActionLogToStdStreams(level, message);
-  } catch (...) {
-    // A diagnostic that cannot be written is dropped.
-  }
+inline void ActionLog(ActionLogLevel level, std::string_view message) noexcept
+{
+    if (const auto sink = detail::g_action_log_sink.load(std::memory_order_acquire)) {
+        sink(level, message);
+        return;
+    }
+    try {
+        detail::WriteActionLogToStdStreams(level, message);
+    } catch (...) {
+        // A diagnostic that cannot be written is dropped.
+    }
 }
 
-}  // namespace ibmw::action
+} // namespace ibmw::action
 
-#endif  // IBMW_API_CPP_ACTION_ACTION_LOG_H_
+#endif // IBMW_API_CPP_ACTION_ACTION_LOG_H_

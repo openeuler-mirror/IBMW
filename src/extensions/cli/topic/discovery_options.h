@@ -23,7 +23,6 @@
 namespace ibmw::cli::topic {
 
 void AddDiscoveryOptions(ibmw::cli::Command& command, bool allow_all = true);
-std::vector<ibmw::discovery::DiscoveryOptions> ParseDiscoveryOptions(
-    const ibmw::cli::Invocation& invocation);
+std::vector<ibmw::discovery::DiscoveryOptions> ParseDiscoveryOptions(const ibmw::cli::Invocation& invocation);
 
-}  // namespace ibmw::cli::topic
+} // namespace ibmw::cli::topic

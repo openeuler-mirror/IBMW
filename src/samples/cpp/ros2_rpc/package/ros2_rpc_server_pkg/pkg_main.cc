@@ -23,14 +23,11 @@
 using namespace ibmw::examples::cpp::ros2_rpc;
 
 static std::tuple<std::string_view, std::function<ibmw::Module*()>> ibmw_module_register_array[]{
-    {"NormalRpcCoServerModule", []() -> ibmw::Module* {
-       return new normal_rpc_co_server_module::NormalRpcCoServerModule();
-     }},
-    {"NormalRpcAsyncServerModule", []() -> ibmw::Module* {
-       return new normal_rpc_async_server_module::NormalRpcAsyncServerModule();
-     }},
-    {"NormalRpcSyncServerModule", []() -> ibmw::Module* {
-       return new normal_rpc_sync_server_module::NormalRpcSyncServerModule();
-     }}};
+    {"NormalRpcCoServerModule",
+     []() -> ibmw::Module* { return new normal_rpc_co_server_module::NormalRpcCoServerModule(); }},
+    {"NormalRpcAsyncServerModule",
+     []() -> ibmw::Module* { return new normal_rpc_async_server_module::NormalRpcAsyncServerModule(); }},
+    {"NormalRpcSyncServerModule",
+     []() -> ibmw::Module* { return new normal_rpc_sync_server_module::NormalRpcSyncServerModule(); }}};
 
 IBMW_PKG_MAIN(ibmw_module_register_array)

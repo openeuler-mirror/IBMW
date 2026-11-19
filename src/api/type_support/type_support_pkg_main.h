@@ -39,22 +39,20 @@ extern "C" {
  * descriptor remain owned by the exporting DSO until it is unloaded.
  */
 typedef struct ibmw_type_support_package_v1 {
-  uint32_t abi_version;
-  uint32_t struct_size;
-  size_t entry_count;
-  const ibmw_type_support_base_t** entries;
-  const ibmw_schema_support_package_v1_t* schema_support;
-  uint64_t reserved[IBMW_TYPE_SUPPORT_PACKAGE_V1_RESERVED_COUNT];
+    uint32_t abi_version;
+    uint32_t struct_size;
+    size_t entry_count;
+    const ibmw_type_support_base_t** entries;
+    const ibmw_schema_support_package_v1_t* schema_support;
+    uint64_t reserved[IBMW_TYPE_SUPPORT_PACKAGE_V1_RESERVED_COUNT];
 } ibmw_type_support_package_v1_t;
 
-#define IBMW_TYPE_SUPPORT_PACKAGE_V1_REQUIRED_SIZE \
-  offsetof(ibmw_type_support_package_v1_t, reserved)
+#define IBMW_TYPE_SUPPORT_PACKAGE_V1_REQUIRED_SIZE offsetof(ibmw_type_support_package_v1_t, reserved)
 
 /**
  * @brief Return the immutable V1 TypeSupport package descriptor.
  */
-IBMW_TYPE_SUPPORT_PKG_EXPORT const ibmw_type_support_package_v1_t*
-IbmwDynlibGetTypeSupportPackageV1();
+IBMW_TYPE_SUPPORT_PKG_EXPORT const ibmw_type_support_package_v1_t* IbmwDynlibGetTypeSupportPackageV1();
 
 #ifdef __cplusplus
 }

@@ -20,36 +20,38 @@
 
 namespace my_project {
 
-bool JsonSubscriberModule::Setup(ibmw::Runtime core) {
-  core_ = core;
+bool JsonSubscriberModule::Setup(ibmw::Runtime core)
+{
+    core_ = core;
 
-  auto subscriber = core_.GetTransport().GetSubscriber("json_topic");
+    auto subscriber = core_.GetTransport().GetSubscriber("json_topic");
 
-  // ReceiverAccess<T> wraps subscribe + type dispatch in one object.
-  ibmw::transport::ReceiverAccess<SensorReading> access(subscriber);
+    // ReceiverAccess<T> wraps subscribe + type dispatch in one object.
+    ibmw::transport::ReceiverAccess<SensorReading> access(subscriber);
 
-  bool ret = access.OnMessage(
-      [this](const std::shared_ptr<const SensorReading>& msg) {
-        MW_INFO("Received JSON: sensor={}, temp={:.1f}, humidity={:.1f}, ts={}",
-                msg->sensor_id, msg->temperature, msg->humidity, msg->timestamp_ms);
-      });
+    bool ret = access.OnMessage([this](const std::shared_ptr<const SensorReading>& msg) {
+        MW_INFO("Received JSON: sensor={}, temp={:.1f}, humidity={:.1f}, ts={}", msg->sensor_id, msg->temperature,
+                msg->humidity, msg->timestamp_ms);
+    });
 
-  if (!ret) {
-    MW_ERROR("Subscribe to JSON type failed!");
-    return false;
-  }
+    if (!ret) {
+        MW_ERROR("Subscribe to JSON type failed!");
+        return false;
+    }
 
-  MW_INFO("JsonSubscriberModule::Setup succeeded.");
-  return true;
+    MW_INFO("JsonSubscriberModule::Setup succeeded.");
+    return true;
 }
 
-bool JsonSubscriberModule::Run() {
-  MW_INFO("JsonSubscriberModule::Run succeeded.");
-  return true;
+bool JsonSubscriberModule::Run()
+{
+    MW_INFO("JsonSubscriberModule::Run succeeded.");
+    return true;
 }
 
-void JsonSubscriberModule::Stop() {
-  MW_INFO("JsonSubscriberModule::Stop succeeded.");
+void JsonSubscriberModule::Stop()
+{
+    MW_INFO("JsonSubscriberModule::Stop succeeded.");
 }
 
-}  // namespace my_project
+} // namespace my_project

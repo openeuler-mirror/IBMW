@@ -21,4 +21,4 @@ namespace ibmw::cli::service {
 
 void AddFindCommand(Command& service);
 
-}  // namespace ibmw::cli::service
+} // namespace ibmw::cli::service

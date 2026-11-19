@@ -24,28 +24,26 @@
 namespace ibmw::examples::cpp::record_demo::cdr_publisher_module {
 
 class CdrPublisherModule final : public ibmw::Module {
- public:
-  CdrPublisherModule() = default;
-  ~CdrPublisherModule() override = default;
+public:
+    CdrPublisherModule() = default;
+    ~CdrPublisherModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "CdrPublisherModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override { return ibmw::ModuleDescriptor{.module_name = "CdrPublisherModule"}; }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  void PublishLoop();
+private:
+    void PublishLoop();
 
-  ibmw::Runtime core_;
-  generated::CdrPublisher publisher_;
-  std::string topic_name_ = "record_demo_cdr_topic";
-  double transport_frq_ = 1.0;
-  std::atomic_bool running_{false};
-  std::thread worker_;
-  uint64_t sequence_ = 0;
+    ibmw::Runtime core_;
+    generated::CdrPublisher publisher_;
+    std::string topic_name_ = "record_demo_cdr_topic";
+    double transport_frq_ = 1.0;
+    std::atomic_bool running_{false};
+    std::thread worker_;
+    uint64_t sequence_ = 0;
 };
 
-}  // namespace ibmw::examples::cpp::record_demo::cdr_publisher_module
+} // namespace ibmw::examples::cpp::record_demo::cdr_publisher_module

@@ -43,40 +43,40 @@
 namespace ibmw::samples::transport_benchmark::iox_send {
 
 class SubscriberModule : public ibmw::Module {
- public:
-  SubscriberModule() = default;
-  ~SubscriberModule() override = default;
+public:
+    SubscriberModule() = default;
+    ~SubscriberModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "IoxSendSubscriberModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "IoxSendSubscriberModule"};
+    }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  ibmw::Runtime core_;
-  BenchOptions opts_;
+private:
+    ibmw::Runtime core_;
+    BenchOptions opts_;
 
-  // The DDS-style subscription executor delivers callbacks from the
-  // engine thread pool. Single-active-type per run, but stats_mu_ is
-  // cheap insurance against future fan-in (and against any debug build
-  // that fires multiple typed handlers concurrently).
-  std::mutex stats_mu_;
-  ibmw::common::util::LatencyStats stats_;
+    // The DDS-style subscription executor delivers callbacks from the
+    // engine thread pool. Single-active-type per run, but stats_mu_ is
+    // cheap insurance against future fan-in (and against any debug build
+    // that fires multiple typed handlers concurrently).
+    std::mutex stats_mu_;
+    ibmw::common::util::LatencyStats stats_;
 
-  std::optional<SubscriberAccounting> accounting_;
-  std::atomic<bool> finalized_{false};
+    std::optional<SubscriberAccounting> accounting_;
+    std::atomic<bool> finalized_{false};
 
-  // Per-payload typed receivers (switched from raw
-  // GetSubscriber+OnMessage<T> to the subscriber_for<T> facade).
-  // ReceiverAccess<T> is move-only and not default-constructible, so
-  // each slot is held in std::optional and emplaced in Setup().
-#define IBMW_SUB_RECEIVER_DECL(LBL, N, ALIAS) \
-  std::optional<ibmw::transport::ReceiverAccess<ALIAS>> sub_##N##_;
-  IBMW_BENCH_PLAIN_FOR_EACH(IBMW_SUB_RECEIVER_DECL)
+    // Per-payload typed receivers (switched from raw
+    // GetSubscriber+OnMessage<T> to the subscriber_for<T> facade).
+    // ReceiverAccess<T> is move-only and not default-constructible, so
+    // each slot is held in std::optional and emplaced in Setup().
+#define IBMW_SUB_RECEIVER_DECL(LBL, N, ALIAS) std::optional<ibmw::transport::ReceiverAccess<ALIAS>> sub_##N##_;
+    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_SUB_RECEIVER_DECL)
 #undef IBMW_SUB_RECEIVER_DECL
 };
 
-}  // namespace ibmw::samples::transport_benchmark::iox_send
+} // namespace ibmw::samples::transport_benchmark::iox_send

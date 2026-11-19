@@ -54,40 +54,36 @@ namespace fastcdr {
 // ========================================================================
 
 struct CdrVersion {
-  static constexpr int XCDRv1 = 1;
-  static constexpr int XCDRv2 = 2;
+    static constexpr int XCDRv1 = 1;
+    static constexpr int XCDRv2 = 2;
 
-  int version;
-  constexpr CdrVersion(int v) : version(v) {}
+    int version;
+    constexpr CdrVersion(int v) : version(v) {}
 
-  constexpr bool operator==(const CdrVersion& o) const { return version == o.version; }
-  constexpr bool operator!=(const CdrVersion& o) const { return version != o.version; }
+    constexpr bool operator==(const CdrVersion& o) const { return version == o.version; }
+    constexpr bool operator!=(const CdrVersion& o) const { return version != o.version; }
 };
 
 // ========================================================================
 // EncodingAlgorithmFlag — v2 enum, not meaningful in v1
 // ========================================================================
 
-enum class EncodingAlgorithmFlag : uint8_t {
-  PLAIN_CDR = 0,
-  PLAIN_CDR2 = 1,
-  DELIMIT_CDR2 = 2,
-  PL_CDR2 = 3
-};
+enum class EncodingAlgorithmFlag : uint8_t { PLAIN_CDR = 0, PLAIN_CDR2 = 1, DELIMIT_CDR2 = 2, PL_CDR2 = 3 };
 
 // ========================================================================
 // MemberId — v2 type for XCDR2 member tagging, ignored in v1
 // ========================================================================
 
 struct MemberId {
-  uint32_t id;
-  constexpr explicit MemberId(uint32_t i) : id(i) {}
+    uint32_t id;
+    constexpr explicit MemberId(uint32_t i) : id(i) {}
 };
 
 // Make MemberId a no-op when streamed to Cdr in v1: just ignore it.
 // The actual data serialization follows via subsequent << operator.
-inline Cdr& operator<<(Cdr& cdr, const MemberId& /*mid*/) {
-  return cdr;
+inline Cdr& operator<<(Cdr& cdr, const MemberId& /*mid*/)
+{
+    return cdr;
 }
 
 // ========================================================================
@@ -99,10 +95,7 @@ inline Cdr& operator<<(Cdr& cdr, const MemberId& /*mid*/) {
 class CdrSizeCalculator;
 
 template <typename T>
-size_t calculate_serialized_size(
-    CdrSizeCalculator& calculator,
-    const T& data,
-    size_t& current_alignment);
+size_t calculate_serialized_size(CdrSizeCalculator& calculator, const T& data, size_t& current_alignment);
 
 // ========================================================================
 // CdrSizeCalculator — v2 class for precise size calculation.
@@ -110,128 +103,126 @@ size_t calculate_serialized_size(
 // ========================================================================
 
 class CdrSizeCalculator {
- public:
-  explicit CdrSizeCalculator(CdrVersion version)
-      : version_(version), current_size_(0) {}
+public:
+    explicit CdrSizeCalculator(CdrVersion version) : version_(version), current_size_(0) {}
 
-  CdrVersion get_cdr_version() const { return version_; }
-  EncodingAlgorithmFlag get_encoding() const { return encoding_; }
+    CdrVersion get_cdr_version() const { return version_; }
+    EncodingAlgorithmFlag get_encoding() const { return encoding_; }
 
-  // Type-level begin/end — return 0 overhead for PLAIN_CDR
-  size_t begin_calculate_type_serialized_size(
-      EncodingAlgorithmFlag encoding,
-      size_t& current_alignment) {
-    encoding_ = encoding;
-    (void)current_alignment;
-    return 0;
-  }
-
-  size_t end_calculate_type_serialized_size(
-      EncodingAlgorithmFlag /*previous_encoding*/,
-      size_t& /*current_alignment*/) {
-    return 0;
-  }
-
-  // ---- Generic calculate_serialized_size (dispatches to template below) ----
-  template <typename T>
-  size_t calculate_serialized_size(const T& data, size_t& current_alignment) {
-    return calculate_serialized_size_impl(data, current_alignment);
-  }
-
-  // ---- Per-member size calculation (MemberId is ignored) ----
-  template <typename T>
-  size_t calculate_member_serialized_size(
-      MemberId /*mid*/, const T& data, size_t& current_alignment) {
-    return calculate_serialized_size_impl(data, current_alignment);
-  }
-
- private:
-  CdrVersion version_;
-  EncodingAlgorithmFlag encoding_ = EncodingAlgorithmFlag::PLAIN_CDR;
-  size_t current_size_;
-
-  // CDR strings and sequences start with a 4-byte length, aligned to 4 bytes.
-  static constexpr size_t LENGTH_PREFIX_SIZE = 4;
-
-  // ---- Primitive type size estimators ----
-
-  // Helper: align up to N bytes
-  static size_t align(size_t offset, size_t alignment) {
-    return (offset + alignment - 1) & ~(alignment - 1);
-  }
-
-  template <typename T>
-  typename std::enable_if<std::is_arithmetic<T>::value, size_t>::type
-  calculate_serialized_size_impl(const T& /*data*/, size_t& current_alignment) {
-    size_t padding = align(current_alignment, sizeof(T)) - current_alignment;
-    current_alignment += padding + sizeof(T);
-    return padding + sizeof(T);
-  }
-
-  // std::string: 4-byte length prefix + characters + 1 null terminator
-  size_t calculate_serialized_size_impl(const std::string& data,
-                                         size_t& current_alignment) {
-    size_t padding = align(current_alignment, LENGTH_PREFIX_SIZE) - current_alignment;
-    size_t str_size = LENGTH_PREFIX_SIZE + data.size() + 1;
-    current_alignment += padding + str_size;
-    return padding + str_size;
-  }
-
-  // std::vector: 4-byte length + elements
-  template <typename T>
-  size_t calculate_serialized_size_impl(const std::vector<T>& data,
-                                         size_t& current_alignment) {
-    size_t padding = align(current_alignment, LENGTH_PREFIX_SIZE) - current_alignment;
-    size_t total = padding + LENGTH_PREFIX_SIZE;
-    current_alignment += padding + LENGTH_PREFIX_SIZE;
-    for (const auto& elem : data) {
-      total += calculate_serialized_size_impl(elem, current_alignment);
+    // Type-level begin/end — return 0 overhead for PLAIN_CDR
+    size_t begin_calculate_type_serialized_size(EncodingAlgorithmFlag encoding, size_t& current_alignment)
+    {
+        encoding_ = encoding;
+        (void)current_alignment;
+        return 0;
     }
-    return total;
-  }
 
-  // std::array: elements laid out sequentially
-  template <typename T, size_t N>
-  size_t calculate_serialized_size_impl(const std::array<T, N>& data,
-                                         size_t& current_alignment) {
-    size_t total = 0;
-    for (size_t i = 0; i < N; ++i) {
-      total += calculate_serialized_size_impl(data[i], current_alignment);
+    size_t end_calculate_type_serialized_size(EncodingAlgorithmFlag /*previous_encoding*/,
+                                              size_t& /*current_alignment*/)
+    {
+        return 0;
     }
-    return total;
-  }
 
-  // Enum types: serialize as their underlying type
-  template <typename T>
-  typename std::enable_if<std::is_enum<T>::value, size_t>::type
-  calculate_serialized_size_impl(const T& data, size_t& current_alignment) {
-    using UT = typename std::underlying_type<T>::type;
-    UT val = static_cast<UT>(data);
-    return calculate_serialized_size_impl(val, current_alignment);
-  }
+    // ---- Generic calculate_serialized_size (dispatches to template below) ----
+    template <typename T>
+    size_t calculate_serialized_size(const T& data, size_t& current_alignment)
+    {
+        return calculate_serialized_size_impl(data, current_alignment);
+    }
 
-  // Fallback for user-defined types that have a free-function
-  // calculate_serialized_size(CdrSizeCalculator&, const T&, size_t&).
-  // This enables recursive calculation for nested IDL types.
-  template <typename T>
-  typename std::enable_if<!std::is_arithmetic<T>::value &&
-                          !std::is_enum<T>::value &&
-                          !std::is_same<T, std::string>::value,
-                          size_t>::type
-  calculate_serialized_size_impl(const T& data, size_t& current_alignment) {
-    // Call the free function specialization generated by fastddsgen
-    return ::eprosima::fastcdr::calculate_serialized_size(*this, data, current_alignment);
-  }
+    // ---- Per-member size calculation (MemberId is ignored) ----
+    template <typename T>
+    size_t calculate_member_serialized_size(MemberId /*mid*/, const T& data, size_t& current_alignment)
+    {
+        return calculate_serialized_size_impl(data, current_alignment);
+    }
+
+private:
+    CdrVersion version_;
+    EncodingAlgorithmFlag encoding_ = EncodingAlgorithmFlag::PLAIN_CDR;
+    size_t current_size_;
+
+    // CDR strings and sequences start with a 4-byte length, aligned to 4 bytes.
+    static constexpr size_t LENGTH_PREFIX_SIZE = 4;
+
+    // ---- Primitive type size estimators ----
+
+    // Helper: align up to N bytes
+    static size_t align(size_t offset, size_t alignment) { return (offset + alignment - 1) & ~(alignment - 1); }
+
+    template <typename T>
+    typename std::enable_if<std::is_arithmetic<T>::value, size_t>::type calculate_serialized_size_impl(
+        const T& /*data*/, size_t& current_alignment)
+    {
+        size_t padding = align(current_alignment, sizeof(T)) - current_alignment;
+        current_alignment += padding + sizeof(T);
+        return padding + sizeof(T);
+    }
+
+    // std::string: 4-byte length prefix + characters + 1 null terminator
+    size_t calculate_serialized_size_impl(const std::string& data, size_t& current_alignment)
+    {
+        size_t padding = align(current_alignment, LENGTH_PREFIX_SIZE) - current_alignment;
+        size_t str_size = LENGTH_PREFIX_SIZE + data.size() + 1;
+        current_alignment += padding + str_size;
+        return padding + str_size;
+    }
+
+    // std::vector: 4-byte length + elements
+    template <typename T>
+    size_t calculate_serialized_size_impl(const std::vector<T>& data, size_t& current_alignment)
+    {
+        size_t padding = align(current_alignment, LENGTH_PREFIX_SIZE) - current_alignment;
+        size_t total = padding + LENGTH_PREFIX_SIZE;
+        current_alignment += padding + LENGTH_PREFIX_SIZE;
+        for (const auto& elem : data) {
+            total += calculate_serialized_size_impl(elem, current_alignment);
+        }
+        return total;
+    }
+
+    // std::array: elements laid out sequentially
+    template <typename T, size_t N>
+    size_t calculate_serialized_size_impl(const std::array<T, N>& data, size_t& current_alignment)
+    {
+        size_t total = 0;
+        for (size_t i = 0; i < N; ++i) {
+            total += calculate_serialized_size_impl(data[i], current_alignment);
+        }
+        return total;
+    }
+
+    // Enum types: serialize as their underlying type
+    template <typename T>
+    typename std::enable_if<std::is_enum<T>::value, size_t>::type calculate_serialized_size_impl(
+        const T& data, size_t& current_alignment)
+    {
+        using UT = typename std::underlying_type<T>::type;
+        UT val = static_cast<UT>(data);
+        return calculate_serialized_size_impl(val, current_alignment);
+    }
+
+    // Fallback for user-defined types that have a free-function
+    // calculate_serialized_size(CdrSizeCalculator&, const T&, size_t&).
+    // This enables recursive calculation for nested IDL types.
+    template <typename T>
+    typename std::enable_if<
+        !std::is_arithmetic<T>::value && !std::is_enum<T>::value && !std::is_same<T, std::string>::value, size_t>::type
+    calculate_serialized_size_impl(const T& data, size_t& current_alignment)
+    {
+        // Call the free function specialization generated by fastddsgen
+        return ::eprosima::fastcdr::calculate_serialized_size(*this, data, current_alignment);
+    }
 };
 
 // ========================================================================
 // Cdr extensions — v2 methods that don't exist in v1
 // ========================================================================
 
-}  // namespace fastcdr
-}  // namespace eprosima
+} // namespace fastcdr
+} // namespace eprosima
 
-#endif  // !defined(FASTCDR_VERSION_MAJOR) || FASTCDR_VERSION_MAJOR < 2
+#endif // !defined(FASTCDR_VERSION_MAJOR) || FASTCDR_VERSION_MAJOR < 2
 
 // We need to add methods to eprosima::fastcdr::Cdr that v2 has but v1 doesn't.
 // Since we can't modify the v1 header, we use free functions and macros.
@@ -252,61 +243,61 @@ class CdrSizeCalculator {
 namespace ibmw::fastcdr_compat {
 
 // get_cdr_version equivalent — always returns XCDRv1 since we're on v1
-inline eprosima::fastcdr::CdrVersion get_cdr_version(
-    const eprosima::fastcdr::Cdr& cdr) {
+inline eprosima::fastcdr::CdrVersion get_cdr_version(const eprosima::fastcdr::Cdr& cdr)
+{
 #if defined(FASTCDR_VERSION_MAJOR) && FASTCDR_VERSION_MAJOR >= 2
-  return cdr.get_cdr_version();
+    return cdr.get_cdr_version();
 #else
-  static_cast<void>(cdr);
-  return eprosima::fastcdr::CdrVersion::XCDRv1;
+    static_cast<void>(cdr);
+    return eprosima::fastcdr::CdrVersion::XCDRv1;
 #endif
 }
 
 // get_serialized_data_length — v1 uses camelCase; v2 uses snake_case.
-inline size_t get_serialized_data_length(const eprosima::fastcdr::Cdr& cdr) {
+inline size_t get_serialized_data_length(const eprosima::fastcdr::Cdr& cdr)
+{
 #if defined(FASTCDR_VERSION_MAJOR) && FASTCDR_VERSION_MAJOR >= 2
-  return cdr.get_serialized_data_length();
+    return cdr.get_serialized_data_length();
 #else
-  return const_cast<eprosima::fastcdr::Cdr&>(cdr).getSerializedDataLength();
+    return const_cast<eprosima::fastcdr::Cdr&>(cdr).getSerializedDataLength();
 #endif
 }
 
 // begin_serialize_type — no-op in v1
-inline void begin_serialize_type(
-    eprosima::fastcdr::Cdr& /*cdr*/,
-    eprosima::fastcdr::Cdr::state& /*state*/,
-    eprosima::fastcdr::EncodingAlgorithmFlag /*encoding*/) {
-  // no-op: v1 PLAIN_CDR doesn't need type delimiters
+inline void begin_serialize_type(eprosima::fastcdr::Cdr& /*cdr*/, eprosima::fastcdr::Cdr::state& /*state*/,
+                                 eprosima::fastcdr::EncodingAlgorithmFlag /*encoding*/)
+{
+    // no-op: v1 PLAIN_CDR doesn't need type delimiters
 }
 
 // end_serialize_type — no-op in v1
-inline void end_serialize_type(
-    eprosima::fastcdr::Cdr& /*cdr*/,
-    eprosima::fastcdr::Cdr::state& /*state*/) {
-  // no-op
+inline void end_serialize_type(eprosima::fastcdr::Cdr& /*cdr*/, eprosima::fastcdr::Cdr::state& /*state*/)
+{
+    // no-op
 }
 
 // deserialize_type — in v1, we just call the fields in order (no member IDs)
 // This is a helper that the post-processed CdrAux code can use.
 template <typename Func>
-inline void deserialize_type(
-    eprosima::fastcdr::Cdr& cdr,
-    eprosima::fastcdr::EncodingAlgorithmFlag /*encoding*/,
-    Func&& callback) {
-  // In PLAIN_CDR (v1), fields are serialized in order without member IDs.
-  // We call the callback with sequential MemberId values.
-  constexpr uint32_t MAX_MEMBER_ID = 1000;
-  uint32_t member_id = 0;
-  while (callback(cdr, eprosima::fastcdr::MemberId(member_id))) {
-    ++member_id;
-    // Safety: if we've read past the buffer, the Cdr >> operator
-    // would have thrown, so this loop terminates naturally.
-    // Also limit to a reasonable max to prevent infinite loops.
-    if (member_id > MAX_MEMBER_ID) break;
-  }
+inline void deserialize_type(eprosima::fastcdr::Cdr& cdr, eprosima::fastcdr::EncodingAlgorithmFlag /*encoding*/,
+                             Func&& callback)
+{
+    // In PLAIN_CDR (v1), fields are serialized in order without member IDs.
+    // We call the callback with sequential MemberId values.
+    constexpr uint32_t MAX_MEMBER_ID = 1000;
+    uint32_t member_id = 0;
+    while (callback(cdr, eprosima::fastcdr::MemberId(member_id))) {
+        ++member_id;
+        // Safety: if we've read past the buffer, the Cdr >> operator
+        // would have thrown, so this loop terminates naturally.
+        // Also limit to a reasonable max to prevent infinite loops.
+        if (member_id > MAX_MEMBER_ID) {
+            break;
+        }
+    }
 }
 
-}  // namespace ibmw::fastcdr_compat
+} // namespace ibmw::fastcdr_compat
 
 #if !defined(FASTCDR_VERSION_MAJOR) || FASTCDR_VERSION_MAJOR < 2
 
@@ -343,18 +334,20 @@ namespace fastcdr {
 // the CdrAux.ipp for that type hasn't been #included before the point
 // of instantiation.
 template <typename T>
-inline void serialize(Cdr& cdr, const T& data) {
-  cdr << data;
+inline void serialize(Cdr& cdr, const T& data)
+{
+    cdr << data;
 }
 
 // Default deserialize: delegates to cdr >> operator.
 // Same rules as serialize above.
 template <typename T>
-inline void deserialize(Cdr& cdr, T& data) {
-  cdr >> data;
+inline void deserialize(Cdr& cdr, T& data)
+{
+    cdr >> data;
 }
 
-}  // namespace fastcdr
-}  // namespace eprosima
+} // namespace fastcdr
+} // namespace eprosima
 
-#endif  // !defined(FASTCDR_VERSION_MAJOR) || FASTCDR_VERSION_MAJOR < 2
+#endif // !defined(FASTCDR_VERSION_MAJOR) || FASTCDR_VERSION_MAJOR < 2

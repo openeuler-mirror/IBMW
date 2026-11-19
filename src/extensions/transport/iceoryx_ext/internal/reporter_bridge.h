@@ -27,13 +27,17 @@ namespace ibmw::extensions::iceoryx_extension {
 
 namespace internal {
 template <typename Prepare, typename Rollback>
-bool PreparePublisherRegistration(bool created, Prepare&& prepare,
-                                  Rollback&& rollback) noexcept {
-  if (std::forward<Prepare>(prepare)()) return true;
-  if (created) std::forward<Rollback>(rollback)();
-  return false;
+bool PreparePublisherRegistration(bool created, Prepare&& prepare, Rollback&& rollback) noexcept
+{
+    if (std::forward<Prepare>(prepare)()) {
+        return true;
+    }
+    if (created) {
+        std::forward<Rollback>(rollback)();
+    }
+    return false;
 }
-}  // namespace internal
+} // namespace internal
 
 class IceoryxTransportDriver;
 class IoxPublisher;
@@ -43,15 +47,12 @@ struct IoxSubscriberRegistrationOptions;
 void* CreateDriverReporterState() noexcept;
 void DestroyDriverReporterState(void*) noexcept;
 bool DriverReporterActive(const void*) noexcept;
-bool PreparePublisherReporter(
-    void*, IoxPublisher*, const runtime::core::transport::TransportInfo&,
-    bool created) noexcept;
-bool PrepareSubscriptionReporter(
-    void*, IoxSubscriberRegistrationOptions&, std::string_view,
-    std::string_view) noexcept;
+bool PreparePublisherReporter(void*, IoxPublisher*, const runtime::core::transport::TransportInfo&,
+                              bool created) noexcept;
+bool PrepareSubscriptionReporter(void*, IoxSubscriberRegistrationOptions&, std::string_view, std::string_view) noexcept;
 bool CommitSubscriptionReporter(IoxSubscriptionState*) noexcept;
 void ResetSubscriptionReporter(IoxSubscriptionState*) noexcept;
 void DestroySubscriptionReporter(IoxSubscriptionState*) noexcept;
 void DestroyPublisherReporter(IoxPublisher*) noexcept;
 
-}  // namespace ibmw::extensions::iceoryx_extension
+} // namespace ibmw::extensions::iceoryx_extension

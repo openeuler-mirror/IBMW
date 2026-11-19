@@ -19,36 +19,40 @@
 
 namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_co_server_module {
 
-bool NormalRpcCoServerModule::Setup(ibmw::Runtime core) {
-  core_ = core;
+bool NormalRpcCoServerModule::Setup(ibmw::Runtime core)
+{
+    core_ = core;
 
-  SetLogger(core_.GetLogger());
+    SetLogger(core_.GetLogger());
 
-  try {
-    // Create service
-    service_ptr_ = std::make_shared<RosTestRpcServiceImpl>();
+    try {
+        // Create service
+        service_ptr_ = std::make_shared<RosTestRpcServiceImpl>();
 
-    // Register filter
-    service_ptr_->RegisterFilter(TimeCostLogServerFilter);
+        // Register filter
+        service_ptr_->RegisterFilter(TimeCostLogServerFilter);
 
-    // Register service
-    bool ret = core_.GetService().RegisterService(service_ptr_.get());
-    MW_REQUIRE(ret, "Register service failed.");
+        // Register service
+        bool ret = core_.GetService().RegisterService(service_ptr_.get());
+        MW_REQUIRE(ret, "Register service failed.");
 
-    MW_INFO("Register service succeeded.");
+        MW_INFO("Register service succeeded.");
 
-  } catch (const std::exception& e) {
-    MW_ERROR("Init failed, {}", e.what());
-    return false;
-  }
+    } catch (const std::exception& e) {
+        MW_ERROR("Init failed, {}", e.what());
+        return false;
+    }
 
-  MW_INFO("Setup succeeded.");
+    MW_INFO("Setup succeeded.");
 
-  return true;
+    return true;
 }
 
-bool NormalRpcCoServerModule::Run() { return true; }
+bool NormalRpcCoServerModule::Run()
+{
+    return true;
+}
 
 void NormalRpcCoServerModule::Stop() {}
 
-}  // namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_co_server_module
+} // namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_co_server_module

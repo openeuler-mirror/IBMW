@@ -27,26 +27,24 @@
 namespace my_project {
 
 class RpcClientModule : public ibmw::Module {
- public:
-  RpcClientModule() = default;
-  ~RpcClientModule() override = default;
+public:
+    RpcClientModule() = default;
+    ~RpcClientModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "RpcClientModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override { return ibmw::ModuleDescriptor{.module_name = "RpcClientModule"}; }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  ibmw::logger::LoggerRef GetLogger() const { return ctx_ptr_->GetLogger(); }
-  ibmw::co::Task<void> RpcLoop();
+private:
+    ibmw::logger::LoggerRef GetLogger() const { return ctx_ptr_->GetLogger(); }
+    ibmw::co::Task<void> RpcLoop();
 
-  std::shared_ptr<ibmw::context::Context> ctx_ptr_;
-  ibmw::protocols::example::ExampleServiceCoClient client_;
-  ibmw::executor::ExecutorHandle time_executor_;
-  ibmw::co::AsyncScope scope_;
+    std::shared_ptr<ibmw::context::Context> ctx_ptr_;
+    ibmw::protocols::example::ExampleServiceCoClient client_;
+    ibmw::executor::ExecutorHandle time_executor_;
+    ibmw::co::AsyncScope scope_;
 };
 
-}  // namespace my_project
+} // namespace my_project

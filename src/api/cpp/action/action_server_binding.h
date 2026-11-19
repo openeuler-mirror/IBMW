@@ -51,6 +51,6 @@ struct ActionServerBinding;
 template <typename Traits, typename Hook>
 inline constexpr bool kActionServerBindingSpecialized = false;
 
-}  // namespace ibmw::action
+} // namespace ibmw::action
 
-#endif  // IBMW_API_CPP_ACTION_ACTION_SERVER_BINDING_H_
+#endif // IBMW_API_CPP_ACTION_ACTION_SERVER_BINDING_H_

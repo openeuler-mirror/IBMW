@@ -22,4 +22,4 @@ namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_co_server_module {
 void SetLogger(ibmw::logger::LoggerRef);
 ibmw::logger::LoggerRef GetLogger();
 
-}  // namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_co_server_module
+} // namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_co_server_module

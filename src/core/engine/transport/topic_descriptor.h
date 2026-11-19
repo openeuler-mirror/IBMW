@@ -22,4 +22,4 @@ namespace ibmw::runtime::core::transport {
 using ibmw::transport::QosDescriptor;
 using ibmw::transport::TopicDescriptor;
 
-}  // namespace ibmw::runtime::core::transport
+} // namespace ibmw::runtime::core::transport

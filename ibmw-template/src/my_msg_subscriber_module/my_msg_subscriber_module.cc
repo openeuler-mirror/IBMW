@@ -21,34 +21,35 @@ using my_project::my_msg::MyMsg;
 
 namespace my_project {
 
-bool MyMsgSubscriberModule::Setup(ibmw::Runtime core) {
-  core_ = core;
+bool MyMsgSubscriberModule::Setup(ibmw::Runtime core)
+{
+    core_ = core;
 
-  auto subscriber = core_.GetTransport().GetSubscriber("my_msg_topic");
-  ibmw::transport::ReceiverAccess<MyMsg> access(subscriber);
+    auto subscriber = core_.GetTransport().GetSubscriber("my_msg_topic");
+    ibmw::transport::ReceiverAccess<MyMsg> access(subscriber);
 
-  bool ret = access.OnMessage(
-      [this](const std::shared_ptr<const MyMsg>& msg) {
+    bool ret = access.OnMessage([this](const std::shared_ptr<const MyMsg>& msg) {
         MW_INFO("Received: content='{}', seq={}", msg->content(), msg->seq());
-      });
+    });
 
-  if (!ret) {
-    MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
-           "Subscribe failed!");
-    return false;
-  }
+    if (!ret) {
+        MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "Subscribe failed!");
+        return false;
+    }
 
-  MW_INFO("MyMsgSubscriberModule::Setup succeeded.");
-  return true;
+    MW_INFO("MyMsgSubscriberModule::Setup succeeded.");
+    return true;
 }
 
-bool MyMsgSubscriberModule::Run() {
-  MW_INFO("MyMsgSubscriberModule::Run succeeded.");
-  return true;
+bool MyMsgSubscriberModule::Run()
+{
+    MW_INFO("MyMsgSubscriberModule::Run succeeded.");
+    return true;
 }
 
-void MyMsgSubscriberModule::Stop() {
-  MW_INFO("MyMsgSubscriberModule::Stop succeeded.");
+void MyMsgSubscriberModule::Stop()
+{
+    MW_INFO("MyMsgSubscriberModule::Stop succeeded.");
 }
 
-}  // namespace my_project
+} // namespace my_project

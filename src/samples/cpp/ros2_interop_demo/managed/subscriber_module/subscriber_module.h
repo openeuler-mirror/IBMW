@@ -23,26 +23,22 @@ namespace ibmw::examples::ros2_interop_demo {
 
 class SubscriberModule : public ibmw::Module {
 public:
-  SubscriberModule() = default;
-  ~SubscriberModule() override = default;
+    SubscriberModule() = default;
+    ~SubscriberModule() override = default;
 
-  ModuleDescriptor Info() const override {
-    return ModuleDescriptor{.module_name = "SubscriberModule"};
-  }
+    ModuleDescriptor Info() const override { return ModuleDescriptor{.module_name = "SubscriberModule"}; }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override { return true; }
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override { return true; }
+    void Stop() override;
 
-  ibmw::logger::LoggerRef GetLogger() { return core_.GetLogger(); }
+    ibmw::logger::LoggerRef GetLogger() { return core_.GetLogger(); }
 
 private:
-  void OnMessage(
-    ibmw::transport::ContextRef ctx,
-    const std::shared_ptr<const std_msgs::msg::String>& msg);
+    void OnMessage(ibmw::transport::ContextRef ctx, const std::shared_ptr<const std_msgs::msg::String>& msg);
 
-  ibmw::Runtime core_;
-  uint32_t receive_count_{0};
+    ibmw::Runtime core_;
+    uint32_t receive_count_{0};
 };
 
-}  // namespace ibmw::examples::ros2_interop_demo
+} // namespace ibmw::examples::ros2_interop_demo

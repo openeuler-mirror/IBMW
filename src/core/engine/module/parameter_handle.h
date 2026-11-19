@@ -26,38 +26,34 @@
 namespace ibmw::runtime::core::parameter {
 
 class ParameterHandle {
- public:
-  ParameterHandle()
-      : logger_ptr_(std::make_shared<ibmw::common::util::LoggerWrapper>()) {}
-  ~ParameterHandle() = default;
+public:
+    ParameterHandle() : logger_ptr_(std::make_shared<ibmw::common::util::LoggerWrapper>()) {}
+    ~ParameterHandle() = default;
 
-  ParameterHandle(const ParameterHandle&) = delete;
-  ParameterHandle& operator=(const ParameterHandle&) = delete;
+    ParameterHandle(const ParameterHandle&) = delete;
+    ParameterHandle& operator=(const ParameterHandle&) = delete;
 
-  void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr) { logger_ptr_ = logger_ptr; }
-  const ibmw::common::util::LoggerWrapper& GetLogger() const { return *logger_ptr_; }
+    void SetLogger(const std::shared_ptr<ibmw::common::util::LoggerWrapper>& logger_ptr) { logger_ptr_ = logger_ptr; }
+    const ibmw::common::util::LoggerWrapper& GetLogger() const { return *logger_ptr_; }
 
-  std::shared_ptr<const std::string> GetParameter(std::string_view key);
-  void SetParameter(std::string_view key, const std::shared_ptr<std::string>& value_ptr);
-  void SetParameter(std::string_view key, const std::string& value) {
-    SetParameter(key, std::make_shared<std::string>(value));
-  }
-  std::vector<std::string> ListParameter() const;
+    std::shared_ptr<const std::string> GetParameter(std::string_view key);
+    void SetParameter(std::string_view key, const std::shared_ptr<std::string>& value_ptr);
+    void SetParameter(std::string_view key, const std::string& value)
+    {
+        SetParameter(key, std::make_shared<std::string>(value));
+    }
+    std::vector<std::string> ListParameter() const;
 
-  // Store a literal value, including an empty string. The legacy SetParameter
-  // overloads retain their empty-value deletion behavior for existing modules.
-  void SetParameterValue(std::string_view key, std::string value);
+    // Store a literal value, including an empty string. The legacy SetParameter
+    // overloads retain their empty-value deletion behavior for existing modules.
+    void SetParameterValue(std::string_view key, std::string value);
 
- private:
-  std::shared_ptr<ibmw::common::util::LoggerWrapper> logger_ptr_;
+private:
+    std::shared_ptr<ibmw::common::util::LoggerWrapper> logger_ptr_;
 
-  mutable std::mutex parameter_map_mutex_;
-  std::unordered_map<
-      std::string,
-      std::shared_ptr<std::string>,
-      ibmw::common::util::StringHash,
-      std::equal_to<>>
-      parameter_map_;
+    mutable std::mutex parameter_map_mutex_;
+    std::unordered_map<std::string, std::shared_ptr<std::string>, ibmw::common::util::StringHash, std::equal_to<>>
+        parameter_map_;
 };
 
-}  // namespace ibmw::runtime::core::parameter
+} // namespace ibmw::runtime::core::parameter

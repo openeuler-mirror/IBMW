@@ -62,56 +62,53 @@
 namespace ibmw::samples::transport_benchmark::dds_loaned {
 
 class PublisherModule : public ibmw::Module {
- public:
-  PublisherModule() = default;
-  ~PublisherModule() override = default;
+public:
+    PublisherModule() = default;
+    ~PublisherModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "DdsLoanedPublisherModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "DdsLoanedPublisherModule"};
+    }
 
-  // The DDS driver is injected from the standalone main between
-  // engine.Initialize() and engine.Start(); its raw pointer is stable
-  // for the lifetime of the engine.
-  void SetDdsDriver(
-      ibmw::extensions::dds_extension::DdsTransportDriver* d) {
-    driver_ = d;
-  }
+    // The DDS driver is injected from the standalone main between
+    // engine.Initialize() and engine.Start(); its raw pointer is stable
+    // for the lifetime of the engine.
+    void SetDdsDriver(ibmw::extensions::dds_extension::DdsTransportDriver* d) { driver_ = d; }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  void PublishLoop();
+private:
+    void PublishLoop();
 
-  // Per-typed-slot state. The SenderRef holds the engine-side publisher
-  // handle returned from GetPublisher(kTopic) -- de-duplicated across
-  // all 5 RegisterSendType<T> calls because they share the topic name.
-  // typed_pub is the FastDDS-backed Ros2StylePublisher<T> created in
-  // Run() (after the dds driver has built the underlying DataWriter).
-  template <typename PlainT>
-  struct TypedSlot {
-    ibmw::transport::SenderRef sender;
-    std::shared_ptr<ibmw::extensions::dds_extension::Ros2StylePublisher<PlainT>>
-        typed_pub;
-  };
+    // Per-typed-slot state. The SenderRef holds the engine-side publisher
+    // handle returned from GetPublisher(kTopic) -- de-duplicated across
+    // all 5 RegisterSendType<T> calls because they share the topic name.
+    // typed_pub is the FastDDS-backed Ros2StylePublisher<T> created in
+    // Run() (after the dds driver has built the underlying DataWriter).
+    template <typename PlainT>
+    struct TypedSlot {
+        ibmw::transport::SenderRef sender;
+        std::shared_ptr<ibmw::extensions::dds_extension::Ros2StylePublisher<PlainT>> typed_pub;
+    };
 
-  ibmw::Runtime core_;
-  ibmw::extensions::dds_extension::DdsTransportDriver* driver_{nullptr};
+    ibmw::Runtime core_;
+    ibmw::extensions::dds_extension::DdsTransportDriver* driver_{nullptr};
 
-  // X-macro fan-out: one named slot per Plain bench type, generated
-  // from the same single source of truth (IBMW_BENCH_PLAIN_FOR_EACH)
-  // used by iox_loaned_ctx / dds_send / tcp_send so the bank stays in
-  // lock-step.
+    // X-macro fan-out: one named slot per Plain bench type, generated
+    // from the same single source of truth (IBMW_BENCH_PLAIN_FOR_EACH)
+    // used by iox_loaned_ctx / dds_send / tcp_send so the bank stays in
+    // lock-step.
 #define IBMW_PUB_SLOT_DECL(LBL, N, ALIAS) TypedSlot<ALIAS> slot_##N##_;
-  IBMW_BENCH_PLAIN_FOR_EACH(IBMW_PUB_SLOT_DECL)
+    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_PUB_SLOT_DECL)
 #undef IBMW_PUB_SLOT_DECL
 
-  BenchOptions opts_;
-  std::atomic<bool> running_{false};
-  std::thread thread_;
-  bool WaitForSelectedPublisherMatch();
+    BenchOptions opts_;
+    std::atomic<bool> running_{false};
+    std::thread thread_;
+    bool WaitForSelectedPublisherMatch();
 };
 
-}  // namespace ibmw::samples::transport_benchmark::dds_loaned
+} // namespace ibmw::samples::transport_benchmark::dds_loaned

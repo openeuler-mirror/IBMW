@@ -28,14 +28,15 @@ const ibmw_cli_command_v1_t kCliCommands[] = {{
     .invoke = &RunServiceCommand,
 }};
 
-}  // namespace
+} // namespace
 
-extern "C" IBMW_CORE_EXTENSION_EXPORT ibmw_cli_entry_v1_t IbmwCliEntryV1() {
-  return ibmw_cli_entry_v1_t{
-      .abi_version = kIbmwCliAbiVersionV1,
-      .struct_size = sizeof(ibmw_cli_entry_v1_t),
-      .provider_name = {kServiceCommandName, sizeof(kServiceCommandName) - 1},
-      .command_count = 1,
-      .commands = kCliCommands,
-  };
+extern "C" IBMW_CORE_EXTENSION_EXPORT ibmw_cli_entry_v1_t IbmwCliEntryV1()
+{
+    return ibmw_cli_entry_v1_t{
+        .abi_version = kIbmwCliAbiVersionV1,
+        .struct_size = sizeof(ibmw_cli_entry_v1_t),
+        .provider_name = {kServiceCommandName, sizeof(kServiceCommandName) - 1},
+        .command_count = 1,
+        .commands = kCliCommands,
+    };
 }

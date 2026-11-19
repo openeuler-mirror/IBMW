@@ -21,4 +21,4 @@ namespace ibmw::cli::topic {
 
 void AddHzCommand(Command& topic);
 
-}  // namespace ibmw::cli::topic
+} // namespace ibmw::cli::topic

@@ -24,24 +24,27 @@
 namespace ibmw::examples::cpp::context::ChnSubscriberOnExecutorModule {
 
 class ChnSubscriberOnExecutorModule : public ibmw::Module {
- public:
-  ChnSubscriberOnExecutorModule() = default;
-  ~ChnSubscriberOnExecutorModule() override = default;
+public:
+    ChnSubscriberOnExecutorModule() = default;
+    ~ChnSubscriberOnExecutorModule() override = default;
 
-  ModuleDescriptor Info() const override { return ModuleDescriptor{.module_name = "ContextSubscriberOnExecutorModule"}; }
+    ModuleDescriptor Info() const override
+    {
+        return ModuleDescriptor{.module_name = "ContextSubscriberOnExecutorModule"};
+    }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  std::shared_ptr<ibmw::context::Context> ctx_ptr_;
-  ibmw::context::res::Subscriber<ibmw::protocols::example::ExampleEventMsg> subscriber_on_executor_;
+private:
+    std::shared_ptr<ibmw::context::Context> ctx_ptr_;
+    ibmw::context::res::Subscriber<ibmw::protocols::example::ExampleEventMsg> subscriber_on_executor_;
 
-  ibmw::executor::ExecutorHandle work_executor_;
+    ibmw::executor::ExecutorHandle work_executor_;
 
-  std::string topic_name_;
-  std::string executor_name_ = "work_executor";
+    std::string topic_name_;
+    std::string executor_name_ = "work_executor";
 };
 
-}  // namespace ibmw::examples::cpp::context::ChnSubscriberOnExecutorModule
+} // namespace ibmw::examples::cpp::context::ChnSubscriberOnExecutorModule

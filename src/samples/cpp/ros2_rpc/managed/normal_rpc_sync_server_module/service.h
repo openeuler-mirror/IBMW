@@ -20,14 +20,12 @@
 namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_sync_server_module {
 
 class RosTestRpcSyncServiceImpl : public example_ros2::srv::RosTestRpcSyncService {
- public:
-  RosTestRpcSyncServiceImpl() = default;
-  ~RosTestRpcSyncServiceImpl() override = default;
+public:
+    RosTestRpcSyncServiceImpl() = default;
+    ~RosTestRpcSyncServiceImpl() override = default;
 
-  ibmw::rpc::Status RosTestRpc(
-      ibmw::rpc::ContextRef ctx,
-      const example_ros2::srv::RosTestRpc_Request& req,
-      example_ros2::srv::RosTestRpc_Response& rsp) override;
+    ibmw::rpc::Status RosTestRpc(ibmw::rpc::ContextRef ctx, const example_ros2::srv::RosTestRpc_Request& req,
+                                 example_ros2::srv::RosTestRpc_Response& rsp) override;
 };
 
-}  // namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_sync_server_module
+} // namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_sync_server_module

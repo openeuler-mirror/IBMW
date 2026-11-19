@@ -24,27 +24,24 @@
 namespace ibmw::examples::ros2_point_demo {
 
 class PointSubscriberModule : public ibmw::Module {
- public:
-  PointSubscriberModule() = default;
-  ~PointSubscriberModule() override = default;
+public:
+    PointSubscriberModule() = default;
+    ~PointSubscriberModule() override = default;
 
-  ModuleDescriptor Info() const override {
-    return ModuleDescriptor{.module_name = "PointSubscriberModule"};
-  }
+    ModuleDescriptor Info() const override { return ModuleDescriptor{.module_name = "PointSubscriberModule"}; }
 
-  bool Setup(ibmw::Runtime core) override;
+    bool Setup(ibmw::Runtime core) override;
 
-  bool Run() override { return true; }
+    bool Run() override { return true; }
 
-  ibmw::logger::LoggerRef GetLogger() const { return core_.GetLogger(); }
-  void Stop() override;
+    ibmw::logger::LoggerRef GetLogger() const { return core_.GetLogger(); }
+    void Stop() override;
 
- private:
-  void OnMessage(ibmw::transport::ContextRef ctx,
-                 const std::shared_ptr<const geometry_msgs::msg::Point>& msg);
+private:
+    void OnMessage(ibmw::transport::ContextRef ctx, const std::shared_ptr<const geometry_msgs::msg::Point>& msg);
 
-  ibmw::Runtime core_;
-  std::atomic<uint64_t> receive_count_{0};
+    ibmw::Runtime core_;
+    std::atomic<uint64_t> receive_count_{0};
 };
 
-}  // namespace ibmw::examples::ros2_point_demo
+} // namespace ibmw::examples::ros2_point_demo

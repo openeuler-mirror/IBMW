@@ -23,27 +23,25 @@
 namespace ibmw::examples::dds_native_demo {
 
 class PublisherModule : public ibmw::Module {
- public:
-  PublisherModule() = default;
-  ~PublisherModule() override = default;
+public:
+    PublisherModule() = default;
+    ~PublisherModule() override = default;
 
-  ModuleDescriptor Info() const override {
-    return ModuleDescriptor{.module_name = "DdsPublisherModule"};
-  }
+    ModuleDescriptor Info() const override { return ModuleDescriptor{.module_name = "DdsPublisherModule"}; }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  void PublishLoop();
+private:
+    void PublishLoop();
 
- private:
-  ibmw::Runtime core_;
-  ibmw::transport::TransportRef transport_;
+private:
+    ibmw::Runtime core_;
+    ibmw::transport::TransportRef transport_;
 
-  std::atomic<bool> running_{false};
-  std::thread publish_thread_;
+    std::atomic<bool> running_{false};
+    std::thread publish_thread_;
 };
 
-}  // namespace ibmw::examples::dds_native_demo
+} // namespace ibmw::examples::dds_native_demo

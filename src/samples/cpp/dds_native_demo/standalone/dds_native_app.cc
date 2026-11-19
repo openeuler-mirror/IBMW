@@ -41,89 +41,95 @@ int g_signal_pipe[2] = {-1, -1};
 
 // Makes `core` the target of SIGINT/SIGTERM while in scope.
 class ScopedSignalCore {
- public:
-  explicit ScopedSignalCore(Engine* core) { Set(core); }
-  ~ScopedSignalCore() { Set(nullptr); }
-  ScopedSignalCore(const ScopedSignalCore&) = delete;
-  ScopedSignalCore& operator=(const ScopedSignalCore&) = delete;
+public:
+    explicit ScopedSignalCore(Engine* core) { Set(core); }
+    ~ScopedSignalCore() { Set(nullptr); }
+    ScopedSignalCore(const ScopedSignalCore&) = delete;
+    ScopedSignalCore& operator=(const ScopedSignalCore&) = delete;
 
- private:
-  static void Set(Engine* core) {
-    std::lock_guard<std::mutex> lck(g_core_mutex);
-    global_core_ptr = core;
-  }
+private:
+    static void Set(Engine* core)
+    {
+        std::lock_guard<std::mutex> lck(g_core_mutex);
+        global_core_ptr = core;
+    }
 };
 
-void SignalHandler(int sig) {
-  const int saved_errno = errno;
-  const unsigned char byte = static_cast<unsigned char>(sig);
-  [[maybe_unused]] auto ret = write(g_signal_pipe[1], &byte, 1);
-  errno = saved_errno;
+void SignalHandler(int sig)
+{
+    const int saved_errno = errno;
+    const unsigned char byte = static_cast<unsigned char>(sig);
+    [[maybe_unused]] auto ret = write(g_signal_pipe[1], &byte, 1);
+    errno = saved_errno;
 }
 
-bool InstallSignalHandlers() {
-  if (pipe2(g_signal_pipe, O_CLOEXEC) != 0 ||
-      fcntl(g_signal_pipe[1], F_SETFL, O_NONBLOCK) != 0) {
-    return false;
-  }
-  std::thread([] {
-    unsigned char sig = 0;
-    while (true) {
-      const ssize_t n = read(g_signal_pipe[0], &sig, 1);
-      if (n != 1) {
-        if (n < 0 && errno == EINTR) continue;
-        return;
-      }
-      std::lock_guard<std::mutex> lck(g_core_mutex);
-      if (global_core_ptr == nullptr) {
-        // No engine (anymore): die from the signal.
-        std::signal(sig, SIG_DFL);
-        raise(sig);
-        continue;
-      }
-      global_core_ptr->Shutdown();
+bool InstallSignalHandlers()
+{
+    if (pipe2(g_signal_pipe, O_CLOEXEC) != 0 || fcntl(g_signal_pipe[1], F_SETFL, O_NONBLOCK) != 0) {
+        return false;
     }
-  }).detach();
-  return std::signal(SIGINT, SignalHandler) != SIG_ERR &&
-         std::signal(SIGTERM, SignalHandler) != SIG_ERR;
+    std::thread([] {
+        unsigned char sig = 0;
+        while (true) {
+            const ssize_t n = read(g_signal_pipe[0], &sig, 1);
+            if (n != 1) {
+                if (n < 0 && errno == EINTR) {
+                    continue;
+                }
+                return;
+            }
+            std::lock_guard<std::mutex> lck(g_core_mutex);
+            if (global_core_ptr == nullptr) {
+                // No engine (anymore): die from the signal.
+                std::signal(sig, SIG_DFL);
+                raise(sig);
+                continue;
+            }
+            global_core_ptr->Shutdown();
+        }
+    }).detach();
+    return std::signal(SIGINT, SignalHandler) != SIG_ERR && std::signal(SIGTERM, SignalHandler) != SIG_ERR;
 }
 
-int32_t main(int32_t argc, char** argv) {
-  if (!InstallSignalHandlers()) {
-    std::cerr << "Failed to set up SIGINT/SIGTERM handling." << std::endl;
-    return -1;
-  }
+int32_t main(int32_t argc, char** argv)
+{
+    if (!InstallSignalHandlers()) {
+        std::cerr << "Failed to set up SIGINT/SIGTERM handling." << std::endl;
+        return -1;
+    }
 
-  std::cout << "ibmw DDS Native Demo start." << std::endl;
+    std::cout << "ibmw DDS Native Demo start." << std::endl;
 
-  try {
-    Engine core;
-    ScopedSignalCore signal_core(&core);
+    try {
+        Engine core;
+        ScopedSignalCore signal_core(&core);
 
-    // Register modules before Initialize (registration mode)
-    ibmw::examples::dds_native_demo::PublisherModule publisher_module;
-    core.GetModuleBus().RegisterModule(publisher_module.NativeHandle());
+        // Register modules before Initialize (registration mode)
+        ibmw::examples::dds_native_demo::PublisherModule publisher_module;
+        core.GetModuleBus().RegisterModule(publisher_module.NativeHandle());
 
-    ibmw::examples::dds_native_demo::SubscriberModule subscriber_module;
-    core.GetModuleBus().RegisterModule(subscriber_module.NativeHandle());
+        ibmw::examples::dds_native_demo::SubscriberModule subscriber_module;
+        core.GetModuleBus().RegisterModule(subscriber_module.NativeHandle());
 
-    // Initialize
-    Engine::Options options;
-    if (argc > 1) options.cfg_file_path = argv[1];
+        // Initialize
+        Engine::Options options;
+        if (argc > 1) {
+            options.cfg_file_path = argv[1];
+        }
 
-    core.Initialize(options);
+        core.Initialize(options);
 
-    // Start (sync — blocks until shutdown)
-    core.Start();
+        // Start (sync — blocks until shutdown)
+        core.Start();
 
-    // Shutdown
-    core.Shutdown();
+        // Shutdown
+        core.Shutdown();
 
-  } catch (const std::exception& e) {
-    std::cerr << "ibmw DDS Native Demo failed: " << e.what() << std::endl;
-    return -1;
-  }
+    } catch (const std::exception& e) {
+        std::cerr << "ibmw DDS Native Demo failed: " << e.what() << std::endl;
+        return -1;
+    }
 
-  std::cout << "ibmw DDS Native Demo exit." << std::endl;
-  return 0;
+    std::cout << "ibmw DDS Native Demo exit." << std::endl;
+    return 0;
 }

@@ -34,13 +34,13 @@ namespace ibmw::selfdev::shm {
 // be at most 63 bytes (socket paths must fit sun_path); a longer one fails
 // with kInvalidArg and a message on stderr.
 struct RuntimeOptions {
-  std::string name;         // informational, e.g. "iceoryx<pid>"
-  std::string domain;       // empty: $IBMW_SHM_DOMAIN, else "default"
-  std::string root_dir;     // empty: $IBMW_SHM_ROOT, else the platform default
-  // Processes of different users only meet through a shared group: every
-  // one of them must set the same gid (directory 0770, sockets 0660, peers
-  // of that gid accepted). Without it each user gets its own directory.
-  std::optional<gid_t> group;
+    std::string name;     // informational, e.g. "iceoryx<pid>"
+    std::string domain;   // empty: $IBMW_SHM_DOMAIN, else "default"
+    std::string root_dir; // empty: $IBMW_SHM_ROOT, else the platform default
+    // Processes of different users only meet through a shared group: every
+    // one of them must set the same gid (directory 0770, sockets 0660, peers
+    // of that gid accepted). Without it each user gets its own directory.
+    std::optional<gid_t> group;
 };
 
 // Per-process runtime: owns the control thread (epoll, no timeout) and the
@@ -52,14 +52,14 @@ struct RuntimeOptions {
 // implicit initialisation fails, Publisher/Subscriber/Listener report its
 // error as their InitError().
 class Runtime {
- public:
-  static Result<void> Init(const RuntimeOptions& options);
-  static bool IsInitialized() noexcept;
-  // Directory holding the publisher sockets of the active domain.
-  static std::string ServiceDirectory();
-  // Stops the control thread. All Publishers/Subscribers/Listeners must be
-  // destroyed first. Mainly for tests; a process may simply exit.
-  static void Shutdown() noexcept;
+public:
+    static Result<void> Init(const RuntimeOptions& options);
+    static bool IsInitialized() noexcept;
+    // Directory holding the publisher sockets of the active domain.
+    static std::string ServiceDirectory();
+    // Stops the control thread. All Publishers/Subscribers/Listeners must be
+    // destroyed first. Mainly for tests; a process may simply exit.
+    static void Shutdown() noexcept;
 };
 
-}  // namespace ibmw::selfdev::shm
+} // namespace ibmw::selfdev::shm

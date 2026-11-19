@@ -19,7 +19,7 @@
 
 #if defined(IBMW_EXECUTOR_USE_STDEXEC)
 
-  #include <exec/async_scope.hpp>
+#include <exec/async_scope.hpp>
 
 namespace ibmw::co {
 
@@ -27,30 +27,30 @@ namespace ibmw::co {
 // keeps that spelling without a macro that rewrites every `complete` token in
 // the including translation units (API-046).
 class AsyncScope : public exec::async_scope {
- public:
-  [[nodiscard]] auto complete() noexcept { return on_empty(); }
+public:
+    [[nodiscard]] auto complete() noexcept { return on_empty(); }
 };
 
-}  // namespace ibmw::co
+} // namespace ibmw::co
 
 #elif defined(IBMW_EXECUTOR_USE_SELFDEV_CORO)
 
-  #include "ibmw_selfdev/coro/async_scope.h"
+#include "ibmw_selfdev/coro/async_scope.h"
 
 namespace ibmw::co {
 
 using AsyncScope = ibmw::selfdev::coro::AsyncScope;
 
-}  // namespace ibmw::co
+} // namespace ibmw::co
 
 #else
 
-  #include <unifex/async_scope.hpp>
+#include <unifex/async_scope.hpp>
 
 namespace ibmw::co {
 
 using AsyncScope = unifex::async_scope;
 
-}  // namespace ibmw::co
+} // namespace ibmw::co
 
 #endif

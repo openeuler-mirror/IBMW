@@ -25,16 +25,16 @@
 namespace ibmw::runtime::core::runtime_graph {
 
 class TopicGraph {
- public:
-  void Clear();
-  void MergeRuntime(const RuntimeRegistration& runtime);
-  void ReplaceRuntimes(const std::vector<RuntimeRegistration>& runtimes);
+public:
+    void Clear();
+    void MergeRuntime(const RuntimeRegistration& runtime);
+    void ReplaceRuntimes(const std::vector<RuntimeRegistration>& runtimes);
 
-  std::vector<TopicAdvertisement> Find(std::string_view topic_name) const;
-  std::vector<std::string> Topics() const;
+    std::vector<TopicAdvertisement> Find(std::string_view topic_name) const;
+    std::vector<std::string> Topics() const;
 
- private:
-  std::unordered_map<std::string, std::vector<TopicAdvertisement>> topics_;
+private:
+    std::unordered_map<std::string, std::vector<TopicAdvertisement>> topics_;
 };
 
-}  // namespace ibmw::runtime::core::runtime_graph
+} // namespace ibmw::runtime::core::runtime_graph

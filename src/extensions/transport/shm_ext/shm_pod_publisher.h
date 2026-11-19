@@ -46,97 +46,120 @@ namespace ibmw::extensions::shm_extension {
 
 // Move-only loan; returned to the driver unpublished on destruction.
 class ShmLoanedBytes {
- public:
-  ShmLoanedBytes() = default;
-  ShmLoanedBytes(ShmTransportDriver* driver, runtime::core::transport::LoanedSampleHandle handle) noexcept
-      : driver_(driver), handle_(handle) {}
-  ~ShmLoanedBytes() { Release(); }
+public:
+    ShmLoanedBytes() = default;
+    ShmLoanedBytes(ShmTransportDriver* driver, runtime::core::transport::LoanedSampleHandle handle) noexcept
+        : driver_(driver), handle_(handle)
+    {}
+    ~ShmLoanedBytes() { Release(); }
 
-  ShmLoanedBytes(const ShmLoanedBytes&) = delete;
-  ShmLoanedBytes& operator=(const ShmLoanedBytes&) = delete;
-  ShmLoanedBytes(ShmLoanedBytes&& other) noexcept : driver_(other.driver_), handle_(other.handle_) {
-    other.driver_ = nullptr;
-    other.handle_ = {};
-  }
-  ShmLoanedBytes& operator=(ShmLoanedBytes&& other) noexcept {
-    if (this != &other) {
-      Release();
-      driver_ = other.driver_;
-      handle_ = other.handle_;
-      other.driver_ = nullptr;
-      other.handle_ = {};
+    ShmLoanedBytes(const ShmLoanedBytes&) = delete;
+    ShmLoanedBytes& operator=(const ShmLoanedBytes&) = delete;
+    ShmLoanedBytes(ShmLoanedBytes&& other) noexcept : driver_(other.driver_), handle_(other.handle_)
+    {
+        other.driver_ = nullptr;
+        other.handle_ = {};
     }
-    return *this;
-  }
+    ShmLoanedBytes& operator=(ShmLoanedBytes&& other) noexcept
+    {
+        if (this != &other) {
+            Release();
+            driver_ = other.driver_;
+            handle_ = other.handle_;
+            other.driver_ = nullptr;
+            other.handle_ = {};
+        }
+        return *this;
+    }
 
-  bool valid() const noexcept { return driver_ != nullptr && handle_.user_payload_ptr != nullptr; }
-  // The driver that lent the chunk.
-  ShmTransportDriver* Owner() const noexcept { return driver_; }
-  void* data() noexcept { return handle_.user_payload_ptr; }
-  size_t size() const noexcept { return handle_.user_payload_size; }
+    bool valid() const noexcept { return driver_ != nullptr && handle_.user_payload_ptr != nullptr; }
+    // The driver that lent the chunk.
+    ShmTransportDriver* Owner() const noexcept { return driver_; }
+    void* data() noexcept { return handle_.user_payload_ptr; }
+    size_t size() const noexcept { return handle_.user_payload_size; }
 
-  // Hands the handle over for publishing; the sample becomes invalid.
-  runtime::core::transport::LoanedSampleHandle Extract() noexcept {
-    auto h = handle_;
-    handle_ = {};
-    driver_ = nullptr;
-    return h;
-  }
+    // Hands the handle over for publishing; the sample becomes invalid.
+    runtime::core::transport::LoanedSampleHandle Extract() noexcept
+    {
+        auto h = handle_;
+        handle_ = {};
+        driver_ = nullptr;
+        return h;
+    }
 
- private:
-  void Release() noexcept {
-    if (valid()) driver_->ReleaseLoaned(handle_);
-    driver_ = nullptr;
-    handle_ = {};
-  }
+private:
+    void Release() noexcept
+    {
+        if (valid()) {
+            driver_->ReleaseLoaned(handle_);
+        }
+        driver_ = nullptr;
+        handle_ = {};
+    }
 
-  ShmTransportDriver* driver_ = nullptr;
-  runtime::core::transport::LoanedSampleHandle handle_;
+    ShmTransportDriver* driver_ = nullptr;
+    runtime::core::transport::LoanedSampleHandle handle_;
 };
 
 class ShmRawPodPublisher {
- public:
-  ShmRawPodPublisher(ShmTransportDriver* driver, std::string topic, std::string msg_type) : driver_(driver) {
-    info_.topic_name = std::move(topic);
-    info_.msg_type = std::move(msg_type);
-  }
+public:
+    ShmRawPodPublisher(ShmTransportDriver* driver, std::string topic, std::string msg_type) : driver_(driver)
+    {
+        info_.topic_name = std::move(topic);
+        info_.msg_type = std::move(msg_type);
+    }
 
-  // Invalid sample if `bytes` is 0 or the loan fails.
-  ShmLoanedBytes Borrow(size_t bytes) noexcept {
-    if (bytes == 0) return {};
-    runtime::core::transport::LoanedSampleHandle handle;
-    if (!driver_->LoanSample(info_, bytes, runtime::core::transport::LoanMode::kPodOnly, nullptr, handle)) return {};
-    return ShmLoanedBytes(driver_, handle);
-  }
+    // Invalid sample if `bytes` is 0 or the loan fails.
+    ShmLoanedBytes Borrow(size_t bytes) noexcept
+    {
+        if (bytes == 0) {
+            return {};
+        }
+        runtime::core::transport::LoanedSampleHandle handle;
+        if (!driver_->LoanSample(info_, bytes, runtime::core::transport::LoanMode::kPodOnly, nullptr, handle)) {
+            return {};
+        }
+        return ShmLoanedBytes(driver_, handle);
+    }
 
-  // False if the sample is invalid or its chunk was not published (e.g. a
-  // stale or duplicate loan). A sample of another driver is not published
-  // here; the driver that lent it takes the chunk back.
-  bool Publish(ShmLoanedBytes&& sample) noexcept {
-    if (!sample.valid()) return false;
-    ShmTransportDriver* owner = sample.Owner();
-    auto handle = sample.Extract();
-    if (driver_->TryPublishLoaned(handle)) return true;
-    if (handle.driver_token != nullptr) owner->ReleaseLoaned(handle);
-    return false;
-  }
+    // False if the sample is invalid or its chunk was not published (e.g. a
+    // stale or duplicate loan). A sample of another driver is not published
+    // here; the driver that lent it takes the chunk back.
+    bool Publish(ShmLoanedBytes&& sample) noexcept
+    {
+        if (!sample.valid()) {
+            return false;
+        }
+        ShmTransportDriver* owner = sample.Owner();
+        auto handle = sample.Extract();
+        if (driver_->TryPublishLoaned(handle)) {
+            return true;
+        }
+        if (handle.driver_token != nullptr) {
+            owner->ReleaseLoaned(handle);
+        }
+        return false;
+    }
 
-  const runtime::core::transport::TransportInfo& info() const noexcept { return info_; }
+    const runtime::core::transport::TransportInfo& info() const noexcept { return info_; }
 
- private:
-  ShmTransportDriver* driver_;
-  runtime::core::transport::TransportInfo info_;
+private:
+    ShmTransportDriver* driver_;
+    runtime::core::transport::TransportInfo info_;
 };
 
 // Registers the POD topic; nullptr if `driver` is null or registration fails
 // (wrong state, conflicting size hint).
-inline std::unique_ptr<ShmRawPodPublisher> CreateShmRawPodPublisher(ShmTransportDriver* driver,
-                                                                   std::string_view topic,
-                                                                   std::string_view msg_type,
-                                                                   size_t initial_size_hint) {
-  if (driver == nullptr) return nullptr;
-  if (!driver->EnsurePodTopic(topic, msg_type, initial_size_hint)) return nullptr;
-  return std::make_unique<ShmRawPodPublisher>(driver, std::string(topic), std::string(msg_type));
+inline std::unique_ptr<ShmRawPodPublisher> CreateShmRawPodPublisher(ShmTransportDriver* driver, std::string_view topic,
+                                                                    std::string_view msg_type, size_t initial_size_hint)
+{
+    if (driver == nullptr) {
+        return nullptr;
+    }
+    if (!driver->EnsurePodTopic(topic, msg_type, initial_size_hint)) {
+        return nullptr;
+    }
+    return std::make_unique<ShmRawPodPublisher>(driver, std::string(topic), std::string(msg_type));
 }
 
-}  // namespace ibmw::extensions::shm_extension
+} // namespace ibmw::extensions::shm_extension

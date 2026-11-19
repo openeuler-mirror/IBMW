@@ -39,40 +39,37 @@
 namespace ibmw::samples::transport_benchmark::shm_loaned_pod {
 
 class PublisherModule : public ibmw::Module {
- public:
-  PublisherModule() = default;
-  ~PublisherModule() override = default;
+public:
+    PublisherModule() = default;
+    ~PublisherModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "ShmLoanedPodPublisherModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "ShmLoanedPodPublisherModule"};
+    }
 
-  // Called by main() after engine.Initialize() so the shm driver is
-  // alive and discoverable through GetTransportBus().
-  void SetShmDriver(
-      ibmw::extensions::shm_extension::ShmTransportDriver* d) {
-    driver_ = d;
-  }
+    // Called by main() after engine.Initialize() so the shm driver is
+    // alive and discoverable through GetTransportBus().
+    void SetShmDriver(ibmw::extensions::shm_extension::ShmTransportDriver* d) { driver_ = d; }
 
-  // Creates the POD publisher. The shm driver only accepts POD topics in
-  // its Init state, so main() calls this after Initialize() and before
-  // Start(); Run() fails if it did not succeed.
-  bool RegisterWithDriver();
+    // Creates the POD publisher. The shm driver only accepts POD topics in
+    // its Init state, so main() calls this after Initialize() and before
+    // Start(); Run() fails if it did not succeed.
+    bool RegisterWithDriver();
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  void PublishLoop();
+private:
+    void PublishLoop();
 
-  ibmw::Runtime core_;
-  ibmw::extensions::shm_extension::ShmTransportDriver* driver_{nullptr};
-  std::unique_ptr<ibmw::extensions::shm_extension::ShmRawPodPublisher>
-      raw_pub_;
-  BenchOptions opts_;
-  std::atomic<bool> running_{false};
-  std::thread thread_;
+    ibmw::Runtime core_;
+    ibmw::extensions::shm_extension::ShmTransportDriver* driver_{nullptr};
+    std::unique_ptr<ibmw::extensions::shm_extension::ShmRawPodPublisher> raw_pub_;
+    BenchOptions opts_;
+    std::atomic<bool> running_{false};
+    std::thread thread_;
 };
 
-}  // namespace ibmw::samples::transport_benchmark::shm_loaned_pod
+} // namespace ibmw::samples::transport_benchmark::shm_loaned_pod

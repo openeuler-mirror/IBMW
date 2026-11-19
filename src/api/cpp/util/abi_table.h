@@ -21,8 +21,9 @@ namespace ibmw::util {
 // this consumer was compiled against (API-024). Checked when a table is
 // obtained, never per call.
 template <class Table>
-constexpr bool IsCompleteAbiTable(const Table* table) noexcept {
-  return table != nullptr && table->struct_size >= sizeof(Table);
+constexpr bool IsCompleteAbiTable(const Table* table) noexcept
+{
+    return table != nullptr && table->struct_size >= sizeof(Table);
 }
 
-}  // namespace ibmw::util
+} // namespace ibmw::util

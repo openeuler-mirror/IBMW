@@ -23,23 +23,21 @@
 namespace ibmw::examples::cpp::context::logger_module {
 
 class LoggerModule : public ibmw::Module {
- public:
-  LoggerModule() = default;
-  ~LoggerModule() override = default;
+public:
+    LoggerModule() = default;
+    ~LoggerModule() override = default;
 
-  ModuleDescriptor Info() const override {
-    return ModuleDescriptor{.module_name = "ContextLoggerModule"};
-  }
+    ModuleDescriptor Info() const override { return ModuleDescriptor{.module_name = "ContextLoggerModule"}; }
 
-  bool Setup(ibmw::Runtime core) override;
+    bool Setup(ibmw::Runtime core) override;
 
-  bool Run() override;
+    bool Run() override;
 
-  void Stop() override;
+    void Stop() override;
 
- private:
-  std::shared_ptr<ibmw::context::Context> ctx_ptr_;
-  ibmw::executor::ExecutorHandle executor_;
+private:
+    std::shared_ptr<ibmw::context::Context> ctx_ptr_;
+    ibmw::executor::ExecutorHandle executor_;
 };
 
-}  // namespace ibmw::examples::cpp::context::logger_module
+} // namespace ibmw::examples::cpp::context::logger_module

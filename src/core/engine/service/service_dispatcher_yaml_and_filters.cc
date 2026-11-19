@@ -26,100 +26,93 @@ namespace {
 // Same value as transport_bus.cc; single point of definition lives in the
 // transport/internal header to avoid re-introducing literal coupling.
 using ::ibmw::runtime::core::transport::internal::kDebugLogSerializationFormat;
-}  // namespace
+} // namespace
 
-void ServiceDispatcher::RegisterDebugLogFilter() {
-  RegisterClientFilter(
-      "debug_log",
-      [this](const std::shared_ptr<ServiceMessageFrame>& ptr, FrameworkAsyncRpcHandle&& h) {
-        auto buf_ptr = TrySerializeReqWithCache(
-            *ptr, kDebugLogSerializationFormat);
+void ServiceDispatcher::RegisterDebugLogFilter()
+{
+    RegisterClientFilter("debug_log",
+                         [this](const std::shared_ptr<ServiceMessageFrame>& ptr, FrameworkAsyncRpcHandle&& h) {
+                             auto buf_ptr = TrySerializeReqWithCache(*ptr, kDebugLogSerializationFormat);
 
-        if (buf_ptr) {
-          auto req_str = buf_ptr->JoinToString();
+                             if (buf_ptr) {
+                                 auto req_str = buf_ptr->JoinToString();
 
-          MW_INFO("Service client start new service call. func name: {}, context: {}, req: {}",
-                     ptr->info.func_name, ptr->ctx_ref.ToString(), req_str);
-        } else {
-          MW_INFO("Service client start new service call. func name: {}, context: {}",
-                     ptr->info.func_name, ptr->ctx_ref.ToString());
-        }
+                                 MW_INFO("Service client start new service call. func name: {}, context: {}, req: {}",
+                                         ptr->info.func_name, ptr->ctx_ref.ToString(), req_str);
+                             } else {
+                                 MW_INFO("Service client start new service call. func name: {}, context: {}",
+                                         ptr->info.func_name, ptr->ctx_ref.ToString());
+                             }
 
-        // Weak capture: a strong one would make the frame own itself and leak
-        // it when a driver drops the call.
-        ptr->callback =
-            [this, frame_weak{std::weak_ptr<ServiceMessageFrame>(ptr)},
-             callback{std::move(ptr->callback)}](ibmw::rpc::Status status) {
-              auto frame = frame_weak.lock();
-              if (!frame) [[unlikely]] {
-                callback(status);
-                return;
-              }
-              if (!status.OK()) {
-                MW_WARN("Service client get rpc error ret. func name: {}, status: {}",
-                           frame->info.func_name, status.ToString());
-              } else {
-                auto buf_ptr = TrySerializeRspWithCache(
-                    *frame, kDebugLogSerializationFormat);
+                             // Weak capture: a strong one would make the frame own itself and leak
+                             // it when a driver drops the call.
+                             ptr->callback = [this, frame_weak{std::weak_ptr<ServiceMessageFrame>(ptr)},
+                                              callback{std::move(ptr->callback)}](ibmw::rpc::Status status) {
+                                 auto frame = frame_weak.lock();
+                                 if (!frame) [[unlikely]] {
+                                     callback(status);
+                                     return;
+                                 }
+                                 if (!status.OK()) {
+                                     MW_WARN("Service client get rpc error ret. func name: {}, status: {}",
+                                             frame->info.func_name, status.ToString());
+                                 } else {
+                                     auto buf_ptr = TrySerializeRspWithCache(*frame, kDebugLogSerializationFormat);
 
-                if (buf_ptr) {
-                  auto rsp_str = buf_ptr->JoinToString();
+                                     if (buf_ptr) {
+                                         auto rsp_str = buf_ptr->JoinToString();
 
-                  MW_INFO("Service client get rpc ret. func name: {}, status: {}, rsp: {}",
-                             frame->info.func_name, status.ToString(), rsp_str);
-                } else {
-                  MW_INFO("Service client get rpc ret. func name: {}, status: {}",
-                             frame->info.func_name, status.ToString());
-                }
-              }
+                                         MW_INFO("Service client get rpc ret. func name: {}, status: {}, rsp: {}",
+                                                 frame->info.func_name, status.ToString(), rsp_str);
+                                     } else {
+                                         MW_INFO("Service client get rpc ret. func name: {}, status: {}",
+                                                 frame->info.func_name, status.ToString());
+                                     }
+                                 }
 
-              callback(status);
-            };
+                                 callback(status);
+                             };
 
-        h(ptr);
-      });
+                             h(ptr);
+                         });
 
-  RegisterServerFilter(
-      "debug_log",
-      [this](const std::shared_ptr<ServiceMessageFrame>& ptr, FrameworkAsyncRpcHandle&& h) {
-        auto buf_ptr = TrySerializeReqWithCache(
-            *ptr, kDebugLogSerializationFormat);
+    RegisterServerFilter("debug_log",
+                         [this](const std::shared_ptr<ServiceMessageFrame>& ptr, FrameworkAsyncRpcHandle&& h) {
+                             auto buf_ptr = TrySerializeReqWithCache(*ptr, kDebugLogSerializationFormat);
 
-        if (buf_ptr) {
-          auto req_str = buf_ptr->JoinToString();
+                             if (buf_ptr) {
+                                 auto req_str = buf_ptr->JoinToString();
 
-          MW_INFO("Service server start new service call. func name: {}, context: {}, req: {}",
-                     ptr->info.func_name, ptr->ctx_ref.ToString(), req_str);
-        } else {
-          MW_INFO("Service server start new service call. func name: {}, context: {}",
-                     ptr->info.func_name, ptr->ctx_ref.ToString());
-        }
+                                 MW_INFO("Service server start new service call. func name: {}, context: {}, req: {}",
+                                         ptr->info.func_name, ptr->ctx_ref.ToString(), req_str);
+                             } else {
+                                 MW_INFO("Service server start new service call. func name: {}, context: {}",
+                                         ptr->info.func_name, ptr->ctx_ref.ToString());
+                             }
 
-        ptr->callback =
-            [this, ptr, callback{std::move(ptr->callback)}](ibmw::rpc::Status status) {
-              if (!status.OK()) {
-                MW_WARN("Service server get rpc error ret. func name: {}, status: {}",
-                           ptr->info.func_name, status.ToString());
-              } else {
-                auto buf_ptr = TrySerializeRspWithCache(
-                    *ptr, kDebugLogSerializationFormat);
+                             ptr->callback = [this, ptr, callback{std::move(ptr->callback)}](ibmw::rpc::Status status) {
+                                 if (!status.OK()) {
+                                     MW_WARN("Service server get rpc error ret. func name: {}, status: {}",
+                                             ptr->info.func_name, status.ToString());
+                                 } else {
+                                     auto buf_ptr = TrySerializeRspWithCache(*ptr, kDebugLogSerializationFormat);
 
-                if (buf_ptr) {
-                  auto rsp_str = buf_ptr->JoinToString();
+                                     if (buf_ptr) {
+                                         auto rsp_str = buf_ptr->JoinToString();
 
-                  MW_INFO("Service server get rpc ret. func name: {}, status: {}, rsp: {}",
-                             ptr->info.func_name, status.ToString(), rsp_str);
-                } else {
-                  MW_INFO("Service server get rpc ret. func name: {}, status: {}",
-                             ptr->info.func_name, status.ToString());
-                }
-              }
+                                         MW_INFO("Service server get rpc ret. func name: {}, status: {}, rsp: {}",
+                                                 ptr->info.func_name, status.ToString(), rsp_str);
+                                     } else {
+                                         MW_INFO("Service server get rpc ret. func name: {}, status: {}",
+                                                 ptr->info.func_name, status.ToString());
+                                     }
+                                 }
 
-              callback(status);
-            };
+                                 callback(status);
+                             };
 
-        h(ptr);
-      });
+                             h(ptr);
+                         });
 }
 
-}  // namespace ibmw::runtime::core::service
+} // namespace ibmw::runtime::core::service

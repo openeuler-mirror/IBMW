@@ -57,15 +57,15 @@
 
 namespace ibmw::runtime::core::transport {
 
-class TransportDriver;  // forward decl; included in transport_driver.h
+class TransportDriver; // forward decl; included in transport_driver.h
 
 enum class LoanMode : uint8_t {
-  kPodOnly = 0,                ///< raw payload, no header
-  kCtxMetaThenPayload = 1,     ///< driver-private header followed by payload
-  // Internal completion discriminator used by transports whose reported and
-  // unreported ctx-meta loans have different driver-token layouts. Callers
-  // must continue to request kCtxMetaThenPayload.
-  kCtxMetaThenPayloadUnreported = 2,
+    kPodOnly = 0,            ///< raw payload, no header
+    kCtxMetaThenPayload = 1, ///< driver-private header followed by payload
+    // Internal completion discriminator used by transports whose reported and
+    // unreported ctx-meta loans have different driver-token layouts. Callers
+    // must continue to request kCtxMetaThenPayload.
+    kCtxMetaThenPayloadUnreported = 2,
 };
 
 /**
@@ -91,23 +91,23 @@ enum class LoanMode : uint8_t {
  * dispatcher-level Loan/PublishLoaned ops that fan out across drivers.
  */
 struct LoanedSampleHandle {
-  /// Pointer to the start of the user-writable payload region.
-  /// Valid until PublishLoaned() or ReleaseLoaned() is called.
-  void* user_payload_ptr = nullptr;
+    /// Pointer to the start of the user-writable payload region.
+    /// Valid until PublishLoaned() or ReleaseLoaned() is called.
+    void* user_payload_ptr = nullptr;
 
-  /// Size in bytes of the user-writable payload region.
-  size_t user_payload_size = 0;
+    /// Size in bytes of the user-writable payload region.
+    size_t user_payload_size = 0;
 
-  /// Layout mode of the loaned region.
-  LoanMode mode = LoanMode::kPodOnly;
+    /// Layout mode of the loaned region.
+    LoanMode mode = LoanMode::kPodOnly;
 
-  /// Driver-private bookkeeping. The core never dereferences this pointer.
-  void* driver_token = nullptr;
+    /// Driver-private bookkeeping. The core never dereferences this pointer.
+    void* driver_token = nullptr;
 
-  /// Driver that issued this loan. Used by dispatcher/wrapper layers to
-  /// route Publish/Release calls without a topic-to-driver lookup.
-  /// Drivers MUST set this in LoanSample() on success.
-  TransportDriver* source_driver = nullptr;
+    /// Driver that issued this loan. Used by dispatcher/wrapper layers to
+    /// route Publish/Release calls without a topic-to-driver lookup.
+    /// Drivers MUST set this in LoanSample() on success.
+    TransportDriver* source_driver = nullptr;
 };
 
-}  // namespace ibmw::runtime::core::transport
+} // namespace ibmw::runtime::core::transport

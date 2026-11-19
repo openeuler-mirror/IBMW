@@ -38,65 +38,75 @@
 
 namespace ibmw_installed_coro_package {
 
-volatile int g_recurse_limit = 1 << 30;  // never reached
+volatile int g_recurse_limit = 1 << 30; // never reached
 volatile int* volatile g_null = nullptr;
 
 // Default visibility so the symbolized report part can name them.
-extern "C" __attribute__((noinline, visibility("default"))) int CoroFixtureCrashRecurse(int depth) {
-  volatile char pad[1024];
-  pad[0] = static_cast<char>(depth);
-  if (depth >= g_recurse_limit) return pad[0];
-  return CoroFixtureCrashRecurse(depth + 1) + pad[0];
+extern "C" __attribute__((noinline, visibility("default"))) int CoroFixtureCrashRecurse(int depth)
+{
+    volatile char pad[1024];
+    pad[0] = static_cast<char>(depth);
+    if (depth >= g_recurse_limit) {
+        return pad[0];
+    }
+    return CoroFixtureCrashRecurse(depth + 1) + pad[0];
 }
 
-extern "C" __attribute__((noinline, visibility("default"))) void CoroFixtureCrashNullWrite() {
-  *g_null = 42;
+extern "C" __attribute__((noinline, visibility("default"))) void CoroFixtureCrashNullWrite()
+{
+    *g_null = 42;
 }
 
 class CoroFixtureModule : public ibmw::Module {
- public:
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "CoroFixtureModule"};
-  }
+public:
+    ibmw::ModuleDescriptor Info() const override { return ibmw::ModuleDescriptor{.module_name = "CoroFixtureModule"}; }
 
-  bool Setup(ibmw::Runtime core) override {
-    core_ = core;
-    ctx_ = ibmw::co::IbmwContext(core_.GetExecutor());
-    return static_cast<bool>(core_.GetExecutor().GetExecutor("work_executor"));
-  }
-
-  bool Run() override {
-    if (const char* crash = std::getenv("IBMW_CORO_FIXTURE_CRASH")) {
-      if (std::strcmp(crash, "overflow") == 0) return CoroFixtureCrashRecurse(0) != 0;
-      if (std::strcmp(crash, "null") == 0) CoroFixtureCrashNullWrite();
+    bool Setup(ibmw::Runtime core) override
+    {
+        core_ = core;
+        ctx_ = ibmw::co::IbmwContext(core_.GetExecutor());
+        return static_cast<bool>(core_.GetExecutor().GetExecutor("work_executor"));
     }
-    scope_.spawn(ibmw::co::On(ibmw::co::InlineExecutor(), Sum(1000)));
-    return true;
-  }
 
-  void Stop() override { ibmw::co::SyncWait(scope_.complete()); }
+    bool Run() override
+    {
+        if (const char* crash = std::getenv("IBMW_CORO_FIXTURE_CRASH")) {
+            if (std::strcmp(crash, "overflow") == 0) {
+                return CoroFixtureCrashRecurse(0) != 0;
+            }
+            if (std::strcmp(crash, "null") == 0) {
+                CoroFixtureCrashNullWrite();
+            }
+        }
+        scope_.spawn(ibmw::co::On(ibmw::co::InlineExecutor(), Sum(1000)));
+        return true;
+    }
 
- private:
-  auto GetLogger() { return core_.GetLogger(); }
+    void Stop() override { ibmw::co::SyncWait(scope_.complete()); }
 
-  static ibmw::co::Task<uint64_t> Add(uint64_t a, uint64_t b) { co_return a + b; }
+private:
+    auto GetLogger() { return core_.GetLogger(); }
 
-  ibmw::co::Task<void> Sum(uint64_t n) {
-    co_await ibmw::co::Schedule(ctx_.GetExecutor("work_executor"));
-    uint64_t sum = 0;
-    for (uint64_t ii = 1; ii <= n; ++ii) sum = co_await Add(sum, ii);
-    MW_INFO("coro fixture result={}", sum);
-    co_return;
-  }
+    static ibmw::co::Task<uint64_t> Add(uint64_t a, uint64_t b) { co_return a + b; }
 
-  ibmw::Runtime core_;
-  ibmw::co::IbmwContext ctx_;
-  ibmw::co::AsyncScope scope_;
+    ibmw::co::Task<void> Sum(uint64_t n)
+    {
+        co_await ibmw::co::Schedule(ctx_.GetExecutor("work_executor"));
+        uint64_t sum = 0;
+        for (uint64_t ii = 1; ii <= n; ++ii) {
+            sum = co_await Add(sum, ii);
+        }
+        MW_INFO("coro fixture result={}", sum);
+        co_return;
+    }
+
+    ibmw::Runtime core_;
+    ibmw::co::IbmwContext ctx_;
+    ibmw::co::AsyncScope scope_;
 };
 
-}  // namespace ibmw_installed_coro_package
+} // namespace ibmw_installed_coro_package
 
 static std::tuple<std::string_view, std::function<ibmw::Module*()>> ibmw_module_register_array[]{
-    {"CoroFixtureModule",
-     []() -> ibmw::Module* { return new ibmw_installed_coro_package::CoroFixtureModule(); }}};
+    {"CoroFixtureModule", []() -> ibmw::Module* { return new ibmw_installed_coro_package::CoroFixtureModule(); }}};
 IBMW_PKG_MAIN(ibmw_module_register_array)

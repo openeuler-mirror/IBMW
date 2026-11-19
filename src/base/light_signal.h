@@ -26,35 +26,39 @@ namespace ibmw::common::util {
 // Notify followed by Reset before a slow waiter checks the flag is missed by
 // that waiter.
 class LightSignal {
- public:
-  LightSignal() = default;
-  ~LightSignal() = default;
+public:
+    LightSignal() = default;
+    ~LightSignal() = default;
 
-  void Notify() {
-    std::lock_guard<std::mutex> lck(mutex_);
-    flag_ = true;
-    cond_.notify_all();
-  }
+    void Notify()
+    {
+        std::lock_guard<std::mutex> lck(mutex_);
+        flag_ = true;
+        cond_.notify_all();
+    }
 
-  void Wait() {
-    std::unique_lock<std::mutex> lck(mutex_);
-    cond_.wait(lck, [this] { return flag_; });
-  }
+    void Wait()
+    {
+        std::unique_lock<std::mutex> lck(mutex_);
+        cond_.wait(lck, [this] { return flag_; });
+    }
 
-  bool WaitFor(std::chrono::nanoseconds timeout) {
-    std::unique_lock<std::mutex> lck(mutex_);
-    return cond_.wait_for(lck, timeout, [this] { return flag_; });
-  }
+    bool WaitFor(std::chrono::nanoseconds timeout)
+    {
+        std::unique_lock<std::mutex> lck(mutex_);
+        return cond_.wait_for(lck, timeout, [this] { return flag_; });
+    }
 
-  void Reset() {
-    std::lock_guard<std::mutex> lck(mutex_);
-    flag_ = false;
-  }
+    void Reset()
+    {
+        std::lock_guard<std::mutex> lck(mutex_);
+        flag_ = false;
+    }
 
- private:
-  std::mutex mutex_;
-  std::condition_variable cond_;
-  bool flag_ = false;
+private:
+    std::mutex mutex_;
+    std::condition_variable cond_;
+    bool flag_ = false;
 };
 
-}  // namespace ibmw::common::util
+} // namespace ibmw::common::util

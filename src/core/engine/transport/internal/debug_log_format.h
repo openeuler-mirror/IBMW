@@ -45,4 +45,4 @@ namespace ibmw::runtime::core::transport::internal {
 // configurable or negotiated.
 inline constexpr const char* kDebugLogSerializationFormat = "json";
 
-}  // namespace ibmw::runtime::core::transport::internal
+} // namespace ibmw::runtime::core::transport::internal

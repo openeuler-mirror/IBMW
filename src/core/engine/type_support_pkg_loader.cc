@@ -24,45 +24,49 @@ namespace ibmw::runtime::core::util {
 
 namespace package_check = ibmw::extension::type_support_package;
 
-void TypeSupportPkgLoader::LoadTypeSupportPkg(std::string_view path) {
-  MW_ASSERT(
-      TryLoadTypeSupportPkg(path),
-      "Library '{}' is not a TypeSupport package: {}", path, ibmw::common::util::DynamicLib::GetErr());
+void TypeSupportPkgLoader::LoadTypeSupportPkg(std::string_view path)
+{
+    MW_ASSERT(TryLoadTypeSupportPkg(path), "Library '{}' is not a TypeSupport package: {}", path,
+              ibmw::common::util::DynamicLib::GetErr());
 }
 
-bool TypeSupportPkgLoader::TryLoadTypeSupportPkg(std::string_view path) {
-  std::string candidate_path(path);
-  // CORE-017: a refused library is an error, like in the extension loader.
-  std::string dlopen_name;
-  const auto untrusted = ibmw::common::util::CheckLibraryTrust(candidate_path, dlopen_name);
-  MW_ASSERT(untrusted.empty(), "{}", untrusted);
-  ibmw::common::util::DynamicLib candidate;
-  if (!candidate.Load(candidate_path)) {
-    return false;
-  }
+bool TypeSupportPkgLoader::TryLoadTypeSupportPkg(std::string_view path)
+{
+    std::string candidate_path(path);
+    // CORE-017: a refused library is an error, like in the extension loader.
+    std::string dlopen_name;
+    const auto untrusted = ibmw::common::util::CheckLibraryTrust(candidate_path, dlopen_name);
+    MW_ASSERT(untrusted.empty(), "{}", untrusted);
+    ibmw::common::util::DynamicLib candidate;
+    if (!candidate.Load(candidate_path)) {
+        return false;
+    }
 
-  auto* get_package_func = candidate.GetSymbol(package_check::kGetPackageV1FuncName);
-  if (get_package_func == nullptr) {
-    return false;
-  }
+    auto* get_package_func = candidate.GetSymbol(package_check::kGetPackageV1FuncName);
+    if (get_package_func == nullptr) {
+        return false;
+    }
 
-  const auto validated = package_check::Validate(
-      reinterpret_cast<package_check::GetPackageV1Func>(get_package_func)(), candidate_path);
+    const auto validated =
+        package_check::Validate(reinterpret_cast<package_check::GetPackageV1Func>(get_package_func)(), candidate_path);
 
-  dynamic_lib_.Swap(candidate);
-  path_ = std::move(candidate_path);
-  type_support_array_ = validated.types;
-  schema_support_array_ = validated.schemas;
-  return true;
+    dynamic_lib_.Swap(candidate);
+    path_ = std::move(candidate_path);
+    type_support_array_ = validated.types;
+    schema_support_array_ = validated.schemas;
+    return true;
 }
 
-void TypeSupportPkgLoader::UnLoadTypeSupportPkg() {
-  if (!dynamic_lib_.IsLoaded()) return;
+void TypeSupportPkgLoader::UnLoadTypeSupportPkg()
+{
+    if (!dynamic_lib_.IsLoaded()) {
+        return;
+    }
 
-  type_support_array_ = {};
-  schema_support_array_ = {};
-  dynamic_lib_.Unload();
-  path_.clear();
+    type_support_array_ = {};
+    schema_support_array_ = {};
+    dynamic_lib_.Unload();
+    path_.clear();
 }
 
-}  // namespace ibmw::runtime::core::util
+} // namespace ibmw::runtime::core::util

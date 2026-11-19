@@ -27,62 +27,56 @@ namespace ibmw::extensions::dds_extension {
 // to avoid a header dependency cycle (dds_bus.h is included by
 // dds_extension.h).
 enum class DdsBusTransportPolicy {
-  kDefault,
-  kShmOnly,
-  kTcpOnly,
+    kDefault,
+    kShmOnly,
+    kTcpOnly,
 };
 
 struct DdsBusTransportConfig {
-  DdsBusTransportPolicy policy = DdsBusTransportPolicy::kDefault;
-  // 0 = do not bind a listener (this side is a pure client).
-  uint16_t tcp_listen_port = 0;
-  // 0 = do not add an initial peer (this side is server-only).
-  uint16_t tcp_peer_port = 0;
-  std::string tcp_addr = "127.0.0.1";
+    DdsBusTransportPolicy policy = DdsBusTransportPolicy::kDefault;
+    // 0 = do not bind a listener (this side is a pure client).
+    uint16_t tcp_listen_port = 0;
+    // 0 = do not add an initial peer (this side is server-only).
+    uint16_t tcp_peer_port = 0;
+    std::string tcp_addr = "127.0.0.1";
 };
 
 struct DdsBusXmlProfileConfig {
-  // When set, both fields are required. The named participant profile is
-  // loaded explicitly instead of relying on Fast DDS process environment.
-  std::string file;
-  std::string participant_profile;
+    // When set, both fields are required. The named participant profile is
+    // loaded explicitly instead of relying on Fast DDS process environment.
+    std::string file;
+    std::string participant_profile;
 };
 
 class DdsBus {
- public:
-  DdsBus(uint32_t domain_id,
-         const std::string& participant_name,
-         const DdsBusTransportConfig& transport_config = {});
-  DdsBus(uint32_t domain_id,
-         const std::string& participant_name,
-         const DdsBusTransportConfig& transport_config,
-         const DdsBusXmlProfileConfig& xml_profile_config);
-  ~DdsBus();
+public:
+    DdsBus(uint32_t domain_id, const std::string& participant_name, const DdsBusTransportConfig& transport_config = {});
+    DdsBus(uint32_t domain_id, const std::string& participant_name, const DdsBusTransportConfig& transport_config,
+           const DdsBusXmlProfileConfig& xml_profile_config);
+    ~DdsBus();
 
-  void Initialize();
-  void Shutdown();
-  void AbandonShutdown();
+    void Initialize();
+    void Shutdown();
+    void AbandonShutdown();
 
-  eprosima::fastdds::dds::DomainParticipant* GetParticipant() const {
-    return participant_;
-  }
+    eprosima::fastdds::dds::DomainParticipant* GetParticipant() const { return participant_; }
 
-  uint32_t GetDomainId() const { return domain_id_; }
+    uint32_t GetDomainId() const { return domain_id_; }
 
- private:
-  // Apply transport_config_ onto the supplied DomainParticipantQos.
-  // Switch between FastDDS builtin transports vs explicit
-  // SharedMemoryTransport / TCPv4TransportDescriptor based on policy.
-  void ApplyTransportPolicy(eprosima::fastdds::dds::DomainParticipantQos& pqos);
+private:
+    // Apply transport_config_ onto the supplied DomainParticipantQos.
+    // Switch between FastDDS builtin transports vs explicit
+    // SharedMemoryTransport / TCPv4TransportDescriptor based on policy.
+    void ApplyTransportPolicy(eprosima::fastdds::dds::DomainParticipantQos& pqos);
 
-  uint32_t domain_id_;
-  std::string participant_name_;
-  DdsBusTransportConfig transport_config_;
-  DdsBusXmlProfileConfig xml_profile_config_;
+    uint32_t domain_id_;
+    std::string participant_name_;
+    DdsBusTransportConfig transport_config_;
+    DdsBusXmlProfileConfig xml_profile_config_;
 
-  eprosima::fastdds::dds::DomainParticipant* participant_ = nullptr;
-  eprosima::fastdds::dds::DomainParticipantFactory* factory_ = nullptr;
-  bool abandon_shutdown_ = false;
+    eprosima::fastdds::dds::DomainParticipant* participant_ = nullptr;
+    eprosima::fastdds::dds::DomainParticipantFactory* factory_ = nullptr;
+    bool abandon_shutdown_ = false;
 };
 
-}  // namespace ibmw::extensions::dds_extension
+} // namespace ibmw::extensions::dds_extension

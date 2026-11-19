@@ -26,34 +26,32 @@
 namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_async_client_module {
 
 class NormalRpcAsyncClientModule : public ibmw::Module {
- public:
-  NormalRpcAsyncClientModule() = default;
-  ~NormalRpcAsyncClientModule() override = default;
+public:
+    NormalRpcAsyncClientModule() = default;
+    ~NormalRpcAsyncClientModule() override = default;
 
-  ModuleDescriptor Info() const override {
-    return ModuleDescriptor{.module_name = "NormalRpcAsyncClientModule"};
-  }
+    ModuleDescriptor Info() const override { return ModuleDescriptor{.module_name = "NormalRpcAsyncClientModule"}; }
 
-  bool Setup(ibmw::Runtime core) override;
+    bool Setup(ibmw::Runtime core) override;
 
-  bool Run() override;
+    bool Run() override;
 
-  void Stop() override;
+    void Stop() override;
 
- private:
-  auto GetLogger() { return core_.GetLogger(); }
+private:
+    auto GetLogger() { return core_.GetLogger(); }
 
-  void MainLoopFunc();
+    void MainLoopFunc();
 
- private:
-  ibmw::Runtime core_;
-  ibmw::executor::ExecutorHandle executor_;
+private:
+    ibmw::Runtime core_;
+    ibmw::executor::ExecutorHandle executor_;
 
-  uint32_t count_ = 0;
-  std::atomic_bool run_flag_ = false;
-  std::promise<void> stop_sig_;
+    uint32_t count_ = 0;
+    std::atomic_bool run_flag_ = false;
+    std::promise<void> stop_sig_;
 
-  double rpc_frq_ = 1.0;
+    double rpc_frq_ = 1.0;
 };
 
-}  // namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_async_client_module
+} // namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_async_client_module

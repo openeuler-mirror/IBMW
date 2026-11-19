@@ -19,24 +19,28 @@
 
 #include <cstdio>
 
-volatile int g_late_recurse_limit = 1 << 30;  // never reached; keeps -Winfinite-recursion quiet
+volatile int g_late_recurse_limit = 1 << 30; // never reached; keeps -Winfinite-recursion quiet
 
-extern "C" __attribute__((noinline, visibility("default"))) int CrashTestLateRecurse(int depth) {
-  volatile char pad[1024];
-  pad[0] = static_cast<char>(depth);
-  if (depth >= g_late_recurse_limit) return pad[0];
-  return CrashTestLateRecurse(depth + 1) + pad[0];
+extern "C" __attribute__((noinline, visibility("default"))) int CrashTestLateRecurse(int depth)
+{
+    volatile char pad[1024];
+    pad[0] = static_cast<char>(depth);
+    if (depth >= g_late_recurse_limit) {
+        return pad[0];
+    }
+    return CrashTestLateRecurse(depth + 1) + pad[0];
 }
 
 // A plain null store with junk words on the stack, so [sp] holds a value
 // that looks like nothing (0x1111): an ordinary data fault must not report a
 // "caller" read from [sp]. Not instrumented: under ASan/UBSan the store would
 // be reported instead of raising a real SIGSEGV.
-extern "C" __attribute__((noinline, visibility("default"), no_sanitize("address", "undefined")))
-void CrashTestLateNullWrite() {
-  volatile long junk[8] = {0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777, 0x8888};
-  char buf[64];
-  std::snprintf(buf, sizeof buf, "%ld", junk[3]);
-  volatile int* p = reinterpret_cast<volatile int*>(junk[0] - 0x1111);
-  *p = buf[0];
+extern "C" __attribute__((noinline, visibility("default"), no_sanitize("address", "undefined"))) void
+CrashTestLateNullWrite()
+{
+    volatile long junk[8] = {0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777, 0x8888};
+    char buf[64];
+    std::snprintf(buf, sizeof buf, "%ld", junk[3]);
+    volatile int* p = reinterpret_cast<volatile int*>(junk[0] - 0x1111);
+    *p = buf[0];
 }

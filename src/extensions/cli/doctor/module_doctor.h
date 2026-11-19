@@ -24,12 +24,12 @@
 namespace ibmw::cli::doctor {
 
 struct ModuleDoctorOptions {
-  std::filesystem::path registry_path;
-  std::string runtime;
+    std::filesystem::path registry_path;
+    std::string runtime;
 };
 
 struct ModuleCheckSummary {
-  size_t ok = 0, warnings = 0, skipped = 0, query_errors = 0;
+    size_t ok = 0, warnings = 0, skipped = 0, query_errors = 0;
 };
 
 void AddModuleDoctorOptions(Command& command, bool root);
@@ -37,4 +37,4 @@ ModuleDoctorOptions PrepareModuleCheck(const Invocation& invocation);
 ModuleCheckSummary RunModuleChecks(const ModuleDoctorOptions& options, const Invocation& invocation);
 int RunModuleDoctor(const Invocation& invocation);
 
-}  // namespace ibmw::cli::doctor
+} // namespace ibmw::cli::doctor

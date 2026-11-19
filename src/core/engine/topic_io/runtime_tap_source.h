@@ -25,33 +25,28 @@ namespace ibmw::runtime::core::topic_io {
 using ibmw::runtime::core::runtime_graph::TopicAdvertisement;
 
 class RuntimeTapClient {
- public:
-  RuntimeTapClient() = default;
-  virtual ~RuntimeTapClient() = default;
+public:
+    RuntimeTapClient() = default;
+    virtual ~RuntimeTapClient() = default;
 
-  virtual void StartTap(
-      const TopicAdvertisement& advertisement,
-      ibmw::transport::SerializedMessageCallback callback) = 0;
-  virtual void StopTap() = 0;
+    virtual void StartTap(const TopicAdvertisement& advertisement,
+                          ibmw::transport::SerializedMessageCallback callback) = 0;
+    virtual void StopTap() = 0;
 };
 
 class RuntimeTapSource final : public SerializedMessageSource {
- public:
-  RuntimeTapSource(
-      TopicAdvertisement advertisement,
-      std::unique_ptr<RuntimeTapClient> client);
-  ~RuntimeTapSource() override;
+public:
+    RuntimeTapSource(TopicAdvertisement advertisement, std::unique_ptr<RuntimeTapClient> client);
+    ~RuntimeTapSource() override;
 
-  void Start(
-      ibmw::transport::SerializedMessageCallback callback)
-      override;
-  void Stop() override;
-  std::string Description() const override;
+    void Start(ibmw::transport::SerializedMessageCallback callback) override;
+    void Stop() override;
+    std::string Description() const override;
 
- private:
-  TopicAdvertisement advertisement_;
-  std::unique_ptr<RuntimeTapClient> client_;
-  bool started_ = false;
+private:
+    TopicAdvertisement advertisement_;
+    std::unique_ptr<RuntimeTapClient> client_;
+    bool started_ = false;
 };
 
-}  // namespace ibmw::runtime::core::topic_io
+} // namespace ibmw::runtime::core::topic_io

@@ -19,17 +19,17 @@
 
 #if defined(IBMW_EXECUTOR_USE_STDEXEC)
 
-  #include <stdexec/execution.hpp>
+#include <stdexec/execution.hpp>
 
 namespace ibmw::co {
 
 inline constexpr auto& StartDetached = stdexec::start_detached;
 
-}  // namespace ibmw::co
+} // namespace ibmw::co
 
 #elif defined(IBMW_EXECUTOR_USE_SELFDEV_CORO)
 
-  #include "ibmw_selfdev/coro/start_detached.h"
+#include "ibmw_selfdev/coro/start_detached.h"
 
 namespace ibmw::co {
 
@@ -41,13 +41,13 @@ namespace ibmw::co {
  */
 inline constexpr auto& StartDetached = ibmw::selfdev::coro::StartDetached;
 
-}  // namespace ibmw::co
+} // namespace ibmw::co
 
 #else
 
-  #include <unifex/async_scope.hpp>
-  #include <unifex/sync_wait.hpp>
-  #include <unifex/then.hpp>
+#include <unifex/async_scope.hpp>
+#include <unifex/sync_wait.hpp>
+#include <unifex/then.hpp>
 
 namespace ibmw::co {
 
@@ -60,20 +60,21 @@ namespace ibmw::co {
  * not report a stopped scope; the work is then dropped silently).
  */
 template <typename Sender>
-  requires unifex::sender<Sender>
-inline bool StartDetached(Sender&& sender) {
-  struct AsyncScopeDeleter {
-    void operator()(unifex::async_scope* p) {
-      unifex::sync_wait(p->cleanup());
-      delete p;
-    }
-  };
-  static std::unique_ptr<unifex::async_scope, AsyncScopeDeleter> scope_ptr{
-      new unifex::async_scope()};
-  scope_ptr->spawn((Sender &&) sender);
-  return true;
+    requires unifex::sender<Sender>
+inline bool StartDetached(Sender&& sender)
+{
+    struct AsyncScopeDeleter {
+        void operator()(unifex::async_scope* p)
+        {
+            unifex::sync_wait(p->cleanup());
+            delete p;
+        }
+    };
+    static std::unique_ptr<unifex::async_scope, AsyncScopeDeleter> scope_ptr{new unifex::async_scope()};
+    scope_ptr->spawn((Sender&&)sender);
+    return true;
 }
 
-}  // namespace ibmw::co
+} // namespace ibmw::co
 
 #endif

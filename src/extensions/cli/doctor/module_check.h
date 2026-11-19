@@ -25,15 +25,14 @@
 namespace ibmw::cli::doctor {
 
 struct ModuleCheckResult {
-  std::string module, kind, phase;
-  CheckStatus status = CheckStatus::kSkipped;
-  std::string message;
-  uint64_t updated_at_unix_ms = 0;
+    std::string module, kind, phase;
+    CheckStatus status = CheckStatus::kSkipped;
+    std::string message;
+    uint64_t updated_at_unix_ms = 0;
 };
 
 // Only evaluate recorded initialization/start outcomes. Malformed snapshots
 // throw a query-data error; they are not module faults or UNKNOWN check items.
-std::vector<ModuleCheckResult> CheckModuleLifecycle(
-    const std::vector<extension::ModuleLifecycleStatus>& snapshot);
+std::vector<ModuleCheckResult> CheckModuleLifecycle(const std::vector<extension::ModuleLifecycleStatus>& snapshot);
 
-}  // namespace ibmw::cli::doctor
+} // namespace ibmw::cli::doctor

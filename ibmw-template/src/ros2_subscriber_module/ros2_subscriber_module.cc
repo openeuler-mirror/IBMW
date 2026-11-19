@@ -21,36 +21,38 @@ namespace my_project {
 
 using example_ros2::msg::RosTestMsg;
 
-bool Ros2SubscriberModule::Setup(ibmw::Runtime core) {
-  core_ = core;
+bool Ros2SubscriberModule::Setup(ibmw::Runtime core)
+{
+    core_ = core;
 
-  auto subscriber = core_.GetTransport().GetSubscriber("ros2_topic");
+    auto subscriber = core_.GetTransport().GetSubscriber("ros2_topic");
 
-  // ReceiverAccess<T> wraps subscribe + type dispatch in one object.
-  ibmw::transport::ReceiverAccess<RosTestMsg> access(subscriber);
+    // ReceiverAccess<T> wraps subscribe + type dispatch in one object.
+    ibmw::transport::ReceiverAccess<RosTestMsg> access(subscriber);
 
-  bool ret = access.OnMessage(
-      [this](const std::shared_ptr<const RosTestMsg>& msg) {
-        MW_INFO("Received ROS2: num={}, data_size={}, nested.num={}, nested.data='{}'",
-                msg->num, msg->data.size(), msg->test_msg2.num, msg->test_msg2.data);
-      });
+    bool ret = access.OnMessage([this](const std::shared_ptr<const RosTestMsg>& msg) {
+        MW_INFO("Received ROS2: num={}, data_size={}, nested.num={}, nested.data='{}'", msg->num, msg->data.size(),
+                msg->test_msg2.num, msg->test_msg2.data);
+    });
 
-  if (!ret) {
-    MW_ERROR("Subscribe to ROS2 type failed!");
-    return false;
-  }
+    if (!ret) {
+        MW_ERROR("Subscribe to ROS2 type failed!");
+        return false;
+    }
 
-  MW_INFO("Ros2SubscriberModule::Setup succeeded.");
-  return true;
+    MW_INFO("Ros2SubscriberModule::Setup succeeded.");
+    return true;
 }
 
-bool Ros2SubscriberModule::Run() {
-  MW_INFO("Ros2SubscriberModule::Run succeeded.");
-  return true;
+bool Ros2SubscriberModule::Run()
+{
+    MW_INFO("Ros2SubscriberModule::Run succeeded.");
+    return true;
 }
 
-void Ros2SubscriberModule::Stop() {
-  MW_INFO("Ros2SubscriberModule::Stop succeeded.");
+void Ros2SubscriberModule::Stop()
+{
+    MW_INFO("Ros2SubscriberModule::Stop succeeded.");
 }
 
-}  // namespace my_project
+} // namespace my_project

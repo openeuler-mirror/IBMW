@@ -27,4 +27,4 @@ std::optional<std::chrono::nanoseconds> ParseTimeout(const std::string& timeout_
 
 std::string FormatTimeout(std::chrono::nanoseconds timeout);
 
-}  // namespace ibmw::extensions::grpc_extension::grpc
+} // namespace ibmw::extensions::grpc_extension::grpc

@@ -30,15 +30,12 @@ IBMW_DDS_TYPE_NAME(Error, "ibmw::protocols::common::Error")
 
 namespace {
 
-const ibmw_type_support_base_t* type_support_array[]{
-    ibmw::dds::GetDdsMessageTypeSupport<Header>(),
-    ibmw::dds::GetDdsMessageTypeSupport<Error>()};
+const ibmw_type_support_base_t* type_support_array[]{ibmw::dds::GetDdsMessageTypeSupport<Header>(),
+                                                     ibmw::dds::GetDdsMessageTypeSupport<Error>()};
 
 const ibmw_schema_support_base_t* schema_support_array[]{
-    ibmw::dds::GetDdsMessageSchemaSupport<Header>(
-        "ibmw::protocols::common::Header", ibmw::dds::schema::kHeaderIdl),
-    ibmw::dds::GetDdsMessageSchemaSupport<Error>(
-        "ibmw::protocols::common::Error", ibmw::dds::schema::kErrorIdl)};
+    ibmw::dds::GetDdsMessageSchemaSupport<Header>("ibmw::protocols::common::Header", ibmw::dds::schema::kHeaderIdl),
+    ibmw::dds::GetDdsMessageSchemaSupport<Error>("ibmw::protocols::common::Error", ibmw::dds::schema::kErrorIdl)};
 
 const ibmw_schema_support_package_v1_t schema_support_package{
     .abi_version = IBMW_SCHEMA_SUPPORT_ABI_VERSION_V1,
@@ -55,12 +52,13 @@ const ibmw_type_support_package_v1_t type_support_package{
     .schema_support = &schema_support_package,
     .reserved = {}};
 
-}  // namespace
+} // namespace
 
 extern "C" {
 
-const ibmw_type_support_package_v1_t* IbmwDynlibGetTypeSupportPackageV1() {
-  return &type_support_package;
+const ibmw_type_support_package_v1_t* IbmwDynlibGetTypeSupportPackageV1()
+{
+    return &type_support_package;
 }
 
-}  // extern "C"
+} // extern "C"

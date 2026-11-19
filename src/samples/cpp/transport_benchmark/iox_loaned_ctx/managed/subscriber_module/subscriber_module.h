@@ -45,49 +45,50 @@
 
 namespace ibmw::runtime::core::transport {
 class TransportDriver;
-}  // namespace ibmw::runtime::core::transport
+} // namespace ibmw::runtime::core::transport
 
 namespace ibmw::samples::transport_benchmark::iox_loaned_ctx {
 
 class SubscriberModule : public ibmw::Module {
- public:
-  SubscriberModule() = default;
-  ~SubscriberModule() override = default;
+public:
+    SubscriberModule() = default;
+    ~SubscriberModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "IoxLoanedCtxSubscriberModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "IoxLoanedCtxSubscriberModule"};
+    }
 
-  void SetDriver(ibmw::runtime::core::transport::TransportDriver* d) { driver_ = d; }
+    void SetDriver(ibmw::runtime::core::transport::TransportDriver* d) { driver_ = d; }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  ibmw::Runtime core_;
-  ibmw::runtime::core::transport::TransportDriver* driver_{nullptr};
-  BenchOptions opts_;
+private:
+    ibmw::Runtime core_;
+    ibmw::runtime::core::transport::TransportDriver* driver_{nullptr};
+    BenchOptions opts_;
 
-  // The DDS-style subscription executor delivers callbacks from the
-  // engine thread pool. Single-active-type per run, but stats_mu_ is
-  // cheap insurance against future fan-in (and against any debug build
-  // that fires multiple typed handlers concurrently).
-  std::mutex stats_mu_;
-  ibmw::common::util::LatencyStats stats_;
+    // The DDS-style subscription executor delivers callbacks from the
+    // engine thread pool. Single-active-type per run, but stats_mu_ is
+    // cheap insurance against future fan-in (and against any debug build
+    // that fires multiple typed handlers concurrently).
+    std::mutex stats_mu_;
+    ibmw::common::util::LatencyStats stats_;
 
-  std::atomic<uint64_t> received_{0};
-  std::atomic<uint64_t> dropped_{0};
-  uint64_t unique_{0};
-  uint64_t duplicate_{0};
-  uint64_t out_of_order_{0};
-  uint64_t missing_{0};
-  uint32_t first_sequence_{0};
-  uint32_t last_sequence_{0};
-  bool have_last_sequence_{false};
-  std::atomic<bool> finalized_{false};
-  std::chrono::steady_clock::time_point measure_begin_{};
-  std::chrono::steady_clock::time_point measure_end_{};
+    std::atomic<uint64_t> received_{0};
+    std::atomic<uint64_t> dropped_{0};
+    uint64_t unique_{0};
+    uint64_t duplicate_{0};
+    uint64_t out_of_order_{0};
+    uint64_t missing_{0};
+    uint32_t first_sequence_{0};
+    uint32_t last_sequence_{0};
+    bool have_last_sequence_{false};
+    std::atomic<bool> finalized_{false};
+    std::chrono::steady_clock::time_point measure_begin_{};
+    std::chrono::steady_clock::time_point measure_end_{};
 };
 
-}  // namespace ibmw::samples::transport_benchmark::iox_loaned_ctx
+} // namespace ibmw::samples::transport_benchmark::iox_loaned_ctx

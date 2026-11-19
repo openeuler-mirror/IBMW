@@ -20,59 +20,56 @@ using ibmw::protocols::sensor::CompressedImage;
 
 namespace iceoryx_interproc_demo {
 
-bool SubscriberModule::Setup(ibmw::Runtime core) {
-  core_ = core;
+bool SubscriberModule::Setup(ibmw::Runtime core)
+{
+    core_ = core;
 
-  MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
-         "SubscriberModule Setup (interproc, subscriber process)");
+    MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
+           "SubscriberModule Setup (interproc, subscriber process)");
 
-  auto subscriber = core_.GetTransport().GetSubscriber("compressed_image_topic");
+    auto subscriber = core_.GetTransport().GetSubscriber("compressed_image_topic");
 
-  bool ret = ibmw::transport::OnMessage<CompressedImage>(
-      subscriber,
-      [this](const std::shared_ptr<const CompressedImage>& msg) {
-        const size_t size = msg->data().size();
+    bool ret = ibmw::transport::OnMessage<CompressedImage>(
+        subscriber, [this](const std::shared_ptr<const CompressedImage>& msg) {
+            const size_t size = msg->data().size();
 
-        // Re-derive the expected pattern from the first byte so the
-        // subscriber can verify integrity end-to-end across the iox SHM
-        // hop without sharing state with the publisher process.
-        uint8_t first_byte = size > 0 ? msg->data()[0] : 0;
-        bool integrity_ok = true;
-        for (size_t i = 0; i < size; ++i) {
-          if (msg->data()[i] != static_cast<uint8_t>(first_byte + (i & 0xFF))) {
-            integrity_ok = false;
-            break;
-          }
-        }
+            // Re-derive the expected pattern from the first byte so the
+            // subscriber can verify integrity end-to-end across the iox SHM
+            // hop without sharing state with the publisher process.
+            uint8_t first_byte = size > 0 ? msg->data()[0] : 0;
+            bool integrity_ok = true;
+            for (size_t i = 0; i < size; ++i) {
+                if (msg->data()[i] != static_cast<uint8_t>(first_byte + (i & 0xFF))) {
+                    integrity_ok = false;
+                    break;
+                }
+            }
 
-        MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
-               "[SUB] Received compressed_image format='{}' frame_id='{}' "
-               "seq={} payload_size={} bytes integrity={}",
-               msg->format(), msg->header().frame_id(),
-               msg->header().sequence_num(), size,
-               integrity_ok ? "OK" : "MISMATCH");
-      });
+            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
+                   "[SUB] Received compressed_image format='{}' frame_id='{}' "
+                   "seq={} payload_size={} bytes integrity={}",
+                   msg->format(), msg->header().frame_id(), msg->header().sequence_num(), size,
+                   integrity_ok ? "OK" : "MISMATCH");
+        });
 
-  if (!ret) {
-    MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
-           "Subscribe failed!");
-    return false;
-  }
+    if (!ret) {
+        MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "Subscribe failed!");
+        return false;
+    }
 
-  MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
-         "SubscriberModule Setup succeeded.");
-  return true;
+    MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo, "SubscriberModule Setup succeeded.");
+    return true;
 }
 
-bool SubscriberModule::Run() {
-  MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
-         "SubscriberModule Run");
-  return true;
+bool SubscriberModule::Run()
+{
+    MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo, "SubscriberModule Run");
+    return true;
 }
 
-void SubscriberModule::Stop() {
-  MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
-         "SubscriberModule Stop");
+void SubscriberModule::Stop()
+{
+    MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo, "SubscriberModule Stop");
 }
 
-}  // namespace iceoryx_interproc_demo
+} // namespace iceoryx_interproc_demo

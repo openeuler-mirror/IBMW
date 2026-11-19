@@ -41,76 +41,81 @@ using Hook = ibmw::samples::ros2_action_fibonacci::FibonacciHook;
 
 std::atomic_bool g_stop{false};
 
-void HandleSignal(int) {
-  g_stop.store(true);
+void HandleSignal(int)
+{
+    g_stop.store(true);
 }
 
-std::string ParseActionName(int argc, char** argv) {
-  for (int i = 1; i + 1 < argc; ++i) {
-    if (std::strcmp(argv[i], "--action-name") == 0) {
-      return argv[i + 1];
+std::string ParseActionName(int argc, char** argv)
+{
+    for (int i = 1; i + 1 < argc; ++i) {
+        if (std::strcmp(argv[i], "--action-name") == 0) {
+            return argv[i + 1];
+        }
     }
-  }
-  return "/fibonacci";
+    return "/fibonacci";
 }
 
 constexpr uint32_t kMaxDomainId = 232;
 
 // Parses the whole of `text` as a base-10 integer in [min_value, max_value].
-bool ParseInteger(const char* text, uint32_t min_value, uint32_t max_value, uint32_t& out) {
-  if (text == nullptr || *text == '\0') {
-    return false;
-  }
-  const char* end = text + std::strlen(text);
-  uint32_t value = 0;
-  const auto [ptr, ec] = std::from_chars(text, end, value);
-  if (ec != std::errc() || ptr != end || value < min_value || value > max_value) {
-    return false;
-  }
-  out = value;
-  return true;
+bool ParseInteger(const char* text, uint32_t min_value, uint32_t max_value, uint32_t& out)
+{
+    if (text == nullptr || *text == '\0') {
+        return false;
+    }
+    const char* end = text + std::strlen(text);
+    uint32_t value = 0;
+    const auto [ptr, ec] = std::from_chars(text, end, value);
+    if (ec != std::errc() || ptr != end || value < min_value || value > max_value) {
+        return false;
+    }
+    out = value;
+    return true;
 }
 
-std::optional<uint32_t> ParseDomainId(int argc, char** argv) {
-  const char* flag = "--domain-id";
-  const char* text = nullptr;
-  for (int i = 1; i + 1 < argc; ++i) {
-    if (std::strcmp(argv[i], "--domain-id") == 0) {
-      text = argv[i + 1];
-      break;
+std::optional<uint32_t> ParseDomainId(int argc, char** argv)
+{
+    const char* flag = "--domain-id";
+    const char* text = nullptr;
+    for (int i = 1; i + 1 < argc; ++i) {
+        if (std::strcmp(argv[i], "--domain-id") == 0) {
+            text = argv[i + 1];
+            break;
+        }
     }
-  }
-  if (text == nullptr) {
-    flag = "ROS_DOMAIN_ID";
-    text = std::getenv("ROS_DOMAIN_ID");
-    if (text == nullptr || std::strlen(text) == 0U) {
-      return 0U;
+    if (text == nullptr) {
+        flag = "ROS_DOMAIN_ID";
+        text = std::getenv("ROS_DOMAIN_ID");
+        if (text == nullptr || std::strlen(text) == 0U) {
+            return 0U;
+        }
     }
-  }
-  uint32_t domain_id = 0;
-  if (!ParseInteger(text, 0, kMaxDomainId, domain_id)) {
-    std::cerr << "[FAIL] Invalid value for " << flag << ": '" << text << "'" << std::endl;
-    return std::nullopt;
-  }
-  return domain_id;
+    uint32_t domain_id = 0;
+    if (!ParseInteger(text, 0, kMaxDomainId, domain_id)) {
+        std::cerr << "[FAIL] Invalid value for " << flag << ": '" << text << "'" << std::endl;
+        return std::nullopt;
+    }
+    return domain_id;
 }
 
-}  // namespace
+} // namespace
 
-int main(int argc, char** argv) {
-  std::signal(SIGINT, HandleSignal);
-  std::signal(SIGTERM, HandleSignal);
+int main(int argc, char** argv)
+{
+    std::signal(SIGINT, HandleSignal);
+    std::signal(SIGTERM, HandleSignal);
 
-  const auto domain_id = ParseDomainId(argc, argv);
-  if (!domain_id.has_value()) {
-    return 2;
-  }
-  ibmw::action::ActionServerNode<Traits, Hook> server(ParseActionName(argc, argv));
-  if (!server.Start(*domain_id)) {
-    return 1;
-  }
-  while (!g_stop.load()) {
-    std::this_thread::sleep_for(STOP_POLL_INTERVAL);
-  }
-  return 0;
+    const auto domain_id = ParseDomainId(argc, argv);
+    if (!domain_id.has_value()) {
+        return 2;
+    }
+    ibmw::action::ActionServerNode<Traits, Hook> server(ParseActionName(argc, argv));
+    if (!server.Start(*domain_id)) {
+        return 1;
+    }
+    while (!g_stop.load()) {
+        std::this_thread::sleep_for(STOP_POLL_INTERVAL);
+    }
+    return 0;
 }

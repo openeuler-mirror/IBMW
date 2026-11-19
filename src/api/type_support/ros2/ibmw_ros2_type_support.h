@@ -65,7 +65,7 @@ namespace ibmw::ros2 {
 template <typename ROS2MsgType>
 const ibmw_type_support_base_t* GetIbmwTypeSupport(const std::string& ros2_type_name);
 
-}  // namespace ibmw::ros2
+} // namespace ibmw::ros2
 
 #ifdef IBMW_ROS2_MEMBER_ID_INVALID_DEFINED
 #undef MEMBER_ID_INVALID

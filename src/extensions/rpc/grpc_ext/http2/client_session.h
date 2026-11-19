@@ -25,22 +25,22 @@ namespace ibmw::extensions::grpc_extension::http2 {
 // https://github.com/trpc-group/trpc-cpp/blob/v1.2.0/trpc/codec/grpc/http2/client_session.h
 
 class ClientSession : public Session {
- public:
-  int InitSession(Http2Settings settings) override;
+public:
+    int InitSession(Http2Settings settings) override;
 
-  int SubmitRequest(const RequestPtr& request_ptr) override;
+    int SubmitRequest(const RequestPtr& request_ptr) override;
 
-  void OnFullResponse(const ResponsePtr& response_ptr);
-  [[nodiscard]] std::forward_list<ResponsePtr> GetFullResponseList();
+    void OnFullResponse(const ResponsePtr& response_ptr);
+    [[nodiscard]] std::forward_list<ResponsePtr> GetFullResponseList();
 
-  bool ResponseListEmpty() const { return full_response_list_.empty(); }
+    bool ResponseListEmpty() const { return full_response_list_.empty(); }
 
- private:
-  int SubmitSettings(Http2Settings settings);
+private:
+    int SubmitSettings(Http2Settings settings);
 
- private:
-  std::forward_list<ResponsePtr> full_response_list_;
+private:
+    std::forward_list<ResponsePtr> full_response_list_;
 };
 // End of source code from trpc-cpp.
 
-}  // namespace ibmw::extensions::grpc_extension::http2
+} // namespace ibmw::extensions::grpc_extension::http2

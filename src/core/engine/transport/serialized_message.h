@@ -29,7 +29,6 @@ using ibmw::transport::TopicDescriptor;
  * @brief Copy a potentially short-lived buffer view into owned contiguous
  * storage suitable for asynchronous recording or publishing.
  */
-std::shared_ptr<ibmw::util::BufferArrayView> CopySerializedPayload(
-    const ibmw::util::BufferArrayView& payload);
+std::shared_ptr<ibmw::util::BufferArrayView> CopySerializedPayload(const ibmw::util::BufferArrayView& payload);
 
-}  // namespace ibmw::runtime::core::transport
+} // namespace ibmw::runtime::core::transport

@@ -18,9 +18,13 @@
 namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_async_server_module {
 
 ibmw::logger::LoggerRef global_logger;
-void SetLogger(ibmw::logger::LoggerRef logger) { global_logger = logger; }
-ibmw::logger::LoggerRef GetLogger() {
-  return global_logger ? global_logger : ibmw::logger::GetSimpleLoggerRef();
+void SetLogger(ibmw::logger::LoggerRef logger)
+{
+    global_logger = logger;
+}
+ibmw::logger::LoggerRef GetLogger()
+{
+    return global_logger ? global_logger : ibmw::logger::GetSimpleLoggerRef();
 }
 
-}  // namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_async_server_module
+} // namespace ibmw::examples::cpp::ros2_rpc::normal_rpc_async_server_module

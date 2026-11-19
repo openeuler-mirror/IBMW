@@ -22,4 +22,4 @@ namespace ibmw::runtime::core::transport {
 using ibmw::transport::MessageIdentity;
 using ibmw::transport::MessageIdentityHash;
 
-}  // namespace ibmw::runtime::core::transport
+} // namespace ibmw::runtime::core::transport

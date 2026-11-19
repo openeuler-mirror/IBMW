@@ -24,24 +24,25 @@
 namespace ibmw::examples::cpp::playback_demo::subscriber_module {
 
 class SubscriberModule final : public ibmw::Module {
- public:
-  SubscriberModule() = default;
-  ~SubscriberModule() override = default;
+public:
+    SubscriberModule() = default;
+    ~SubscriberModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "PlaybackSubscriberModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "PlaybackSubscriberModule"};
+    }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  ibmw::Runtime core_;
-  ibmw::transport::ReceiverRef subscriber_;
-  generated::PlaybackSubscriber subscriber_adapter_;
-  std::string topic_name_ = "playback_demo_topic";
-  std::atomic_uint64_t received_count_{0};
+private:
+    ibmw::Runtime core_;
+    ibmw::transport::ReceiverRef subscriber_;
+    generated::PlaybackSubscriber subscriber_adapter_;
+    std::string topic_name_ = "playback_demo_topic";
+    std::atomic_uint64_t received_count_{0};
 };
 
-}  // namespace ibmw::examples::cpp::playback_demo::subscriber_module
+} // namespace ibmw::examples::cpp::playback_demo::subscriber_module

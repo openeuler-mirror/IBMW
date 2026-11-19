@@ -38,10 +38,9 @@ namespace ibmw::transport {
  * @return true if registration succeeded
  */
 template <typename DdsType>
-inline bool RegisterSendType(SenderRef publisher,
-                                const std::string& type_name = "") {
-  return publisher.RegisterSendType(
-      ibmw::dds::GetDdsMessageTypeSupport<DdsType>(type_name));
+inline bool RegisterSendType(SenderRef publisher, const std::string& type_name = "")
+{
+    return publisher.RegisterSendType(ibmw::dds::GetDdsMessageTypeSupport<DdsType>(type_name));
 }
 
 /**
@@ -54,22 +53,20 @@ inline bool RegisterSendType(SenderRef publisher,
  * @param type_name Optional explicit DDS type name. If empty, uses DdsTypeName<DdsType>.
  */
 template <typename DdsType>
-inline void Send(SenderRef publisher, ContextRef ctx_ref,
-                    const DdsType& msg, const std::string& type_name = "") {
-  static const std::string kMsgTypeName = [&]() {
-    std::string name = type_name.empty()
-                           ? ibmw::dds::DdsTypeName<DdsType>::get()
-                           : type_name;
-    return "dds:" + name;
-  }();
+inline void Send(SenderRef publisher, ContextRef ctx_ref, const DdsType& msg, const std::string& type_name = "")
+{
+    static const std::string kMsgTypeName = [&]() {
+        std::string name = type_name.empty() ? ibmw::dds::DdsTypeName<DdsType>::get() : type_name;
+        return "dds:" + name;
+    }();
 
-  if (ctx_ref) {
-    ctx_ref.SetSerializationType("cdr");
-    publisher.Send(kMsgTypeName, ctx_ref, static_cast<const void*>(&msg));
-    return;
-  }
+    if (ctx_ref) {
+        ctx_ref.SetSerializationType("cdr");
+        publisher.Send(kMsgTypeName, ctx_ref, static_cast<const void*>(&msg));
+        return;
+    }
 
-  publisher.Send(kMsgTypeName, ContextRef(), static_cast<const void*>(&msg));
+    publisher.Send(kMsgTypeName, ContextRef(), static_cast<const void*>(&msg));
 }
 
 /**
@@ -81,9 +78,9 @@ inline void Send(SenderRef publisher, ContextRef ctx_ref,
  * @param type_name Optional explicit DDS type name. If empty, uses DdsTypeName<DdsType>.
  */
 template <typename DdsType>
-inline void Send(SenderRef publisher, const DdsType& msg,
-                    const std::string& type_name = "") {
-  Send<DdsType>(publisher, ContextRef(), msg, type_name);
+inline void Send(SenderRef publisher, const DdsType& msg, const std::string& type_name = "")
+{
+    Send<DdsType>(publisher, ContextRef(), msg, type_name);
 }
 
 /**
@@ -96,24 +93,20 @@ inline void Send(SenderRef publisher, const DdsType& msg,
  * @return true if subscription succeeded
  */
 template <typename DdsType>
-inline bool OnMessage(
-    ReceiverRef subscriber,
-    std::function<void(ContextRef, const std::shared_ptr<const DdsType>&)>&& callback,
-    const std::string& type_name = "") {
-  return subscriber.OnMessage(
-      ibmw::dds::GetDdsMessageTypeSupport<DdsType>(type_name),
-      [callback{std::move(callback)}](
-          const ibmw_transport_context_base_t* ctx_ptr,
-          const void* msg_ptr,
-          ibmw_function_base_t* release_callback_base) {
-        SubscriberReleaseCallback release_callback(release_callback_base);
-        callback(ContextRef(ctx_ptr),
-                 std::shared_ptr<const DdsType>(
-                     static_cast<const DdsType*>(msg_ptr),
-                     [release_callback{std::move(release_callback)}](const DdsType*) {
-                       release_callback();
-                     }));
-      });
+inline bool OnMessage(ReceiverRef subscriber,
+                      std::function<void(ContextRef, const std::shared_ptr<const DdsType>&)>&& callback,
+                      const std::string& type_name = "")
+{
+    return subscriber.OnMessage(
+        ibmw::dds::GetDdsMessageTypeSupport<DdsType>(type_name),
+        [callback{std::move(callback)}](const ibmw_transport_context_base_t* ctx_ptr, const void* msg_ptr,
+                                        ibmw_function_base_t* release_callback_base) {
+            SubscriberReleaseCallback release_callback(release_callback_base);
+            callback(ContextRef(ctx_ptr),
+                     std::shared_ptr<const DdsType>(
+                         static_cast<const DdsType*>(msg_ptr),
+                         [release_callback{std::move(release_callback)}](const DdsType*) { release_callback(); }));
+        });
 }
 
 /**
@@ -126,26 +119,21 @@ inline bool OnMessage(
  * @return true if subscription succeeded
  */
 template <typename DdsType>
-inline bool OnMessage(
-    ReceiverRef subscriber,
-    std::function<void(const std::shared_ptr<const DdsType>&)>&& callback,
-    const std::string& type_name = "") {
-  return subscriber.OnMessage(
-      ibmw::dds::GetDdsMessageTypeSupport<DdsType>(type_name),
-      [callback{std::move(callback)}](
-          const ibmw_transport_context_base_t* ctx_ptr,
-          const void* msg_ptr,
-          ibmw_function_base_t* release_callback_base) {
-        SubscriberReleaseCallback release_callback(release_callback_base);
-        callback(std::shared_ptr<const DdsType>(
-            static_cast<const DdsType*>(msg_ptr),
-            [release_callback{std::move(release_callback)}](const DdsType*) {
-              release_callback();
-            }));
-      });
+inline bool OnMessage(ReceiverRef subscriber, std::function<void(const std::shared_ptr<const DdsType>&)>&& callback,
+                      const std::string& type_name = "")
+{
+    return subscriber.OnMessage(
+        ibmw::dds::GetDdsMessageTypeSupport<DdsType>(type_name),
+        [callback{std::move(callback)}](const ibmw_transport_context_base_t* ctx_ptr, const void* msg_ptr,
+                                        ibmw_function_base_t* release_callback_base) {
+            SubscriberReleaseCallback release_callback(release_callback_base);
+            callback(std::shared_ptr<const DdsType>(
+                static_cast<const DdsType*>(msg_ptr),
+                [release_callback{std::move(release_callback)}](const DdsType*) { release_callback(); }));
+        });
 }
 
-}  // namespace ibmw::transport
+} // namespace ibmw::transport
 
 namespace ibmw::dds {
 
@@ -158,87 +146,91 @@ namespace ibmw::dds {
  */
 template <typename T>
 concept DdsMessage = requires {
-  { ibmw::dds::DdsTypeName<T>::get() } -> std::convertible_to<std::string>;
+    { ibmw::dds::DdsTypeName<T>::get() } -> std::convertible_to<std::string>;
 };
 
-}  // namespace ibmw::dds
+} // namespace ibmw::dds
 
 namespace ibmw::transport {
 
 template <ibmw::dds::DdsMessage MsgType>
 class SenderAccess<MsgType> : public SenderAccessBase {
- public:
-  explicit SenderAccess(SenderRef publisher)
-      : SenderAccessBase(
-            publisher,
-            std::string("dds:") + ibmw::dds::DdsTypeName<MsgType>::get()) {}
-  ~SenderAccess() = default;
+public:
+    explicit SenderAccess(SenderRef publisher)
+        : SenderAccessBase(publisher, std::string("dds:") + ibmw::dds::DdsTypeName<MsgType>::get())
+    {}
+    ~SenderAccess() = default;
 
-  static bool RegisterSendType(SenderRef publisher) {
-    return ibmw::transport::RegisterSendType<MsgType>(publisher);
-  }
+    static bool RegisterSendType(SenderRef publisher) { return ibmw::transport::RegisterSendType<MsgType>(publisher); }
 
-  bool RegisterSendType() {
-    return publisher_.RegisterSendType(
-        ibmw::dds::GetDdsMessageTypeSupport<MsgType>());
-  }
+    bool RegisterSendType() { return publisher_.RegisterSendType(ibmw::dds::GetDdsMessageTypeSupport<MsgType>()); }
 
-  void Send(const MsgType& msg) {
-    Send(ContextRef(), msg);
-  }
+    void Send(const MsgType& msg) { Send(ContextRef(), msg); }
 
-  void Send(ContextRef ctx_ref, const MsgType& msg) {
-    if (ctx_ref) {
-      if (ctx_ref.GetSerializationType().empty()) ctx_ref.SetSerializationType("cdr");
-      SendImpl(ctx_ref, static_cast<const void*>(&msg));
-      return;
+    void Send(ContextRef ctx_ref, const MsgType& msg)
+    {
+        if (ctx_ref) {
+            if (ctx_ref.GetSerializationType().empty()) {
+                ctx_ref.SetSerializationType("cdr");
+            }
+            SendImpl(ctx_ref, static_cast<const void*>(&msg));
+            return;
+        }
+
+        auto ctx_ptr = NewContextSharedPtr();
+        ctx_ptr->SetSerializationType("cdr");
+        SendImpl(*ctx_ptr, static_cast<const void*>(&msg));
     }
 
-    auto ctx_ptr = NewContextSharedPtr();
-    ctx_ptr->SetSerializationType("cdr");
-    SendImpl(*ctx_ptr, static_cast<const void*>(&msg));
-  }
+    LoanedSample<MsgType> Loan(LoanMode mode = kLoanModePodOnly)
+    {
+        auto handle = LoanImpl(sizeof(MsgType), mode);
+        if (handle.user_payload_ptr == nullptr) {
+            return {};
+        }
+        return LoanedSample<MsgType>(GetSenderRef(), handle);
+    }
 
-  LoanedSample<MsgType> Loan(LoanMode mode = kLoanModePodOnly) {
-    auto handle = LoanImpl(sizeof(MsgType), mode);
-    if (handle.user_payload_ptr == nullptr) return {};
-    return LoanedSample<MsgType>(GetSenderRef(), handle);
-  }
+    LoanedSample<MsgType> BorrowBytes(size_t bytes, LoanMode mode = kLoanModePodOnly)
+    {
+        if (bytes < sizeof(MsgType)) {
+            return {};
+        }
+        auto handle = LoanImpl(bytes, mode);
+        if (handle.user_payload_ptr == nullptr) {
+            return {};
+        }
+        return LoanedSample<MsgType>(GetSenderRef(), handle);
+    }
 
-  LoanedSample<MsgType> BorrowBytes(size_t bytes,
-                                    LoanMode mode = kLoanModePodOnly) {
-    if (bytes < sizeof(MsgType)) return {};
-    auto handle = LoanImpl(bytes, mode);
-    if (handle.user_payload_ptr == nullptr) return {};
-    return LoanedSample<MsgType>(GetSenderRef(), handle);
-  }
-
-  bool Publish(LoanedSample<MsgType>&& sample) {
-    if (!sample.is_valid()) return false;
-    auto handle = sample.ExtractForPublish();
-    PublishLoanedImpl(handle);
-    return true;
-  }
+    bool Publish(LoanedSample<MsgType>&& sample)
+    {
+        if (!sample.is_valid()) {
+            return false;
+        }
+        auto handle = sample.ExtractForPublish();
+        PublishLoanedImpl(handle);
+        return true;
+    }
 };
 
 template <ibmw::dds::DdsMessage MsgType>
 class ReceiverAccess<MsgType> : public ReceiverAccessBase {
- public:
-  explicit ReceiverAccess(ReceiverRef subscriber)
-      : ReceiverAccessBase(
-            subscriber,
-            std::string("dds:") + ibmw::dds::DdsTypeName<MsgType>::get()) {}
-  ~ReceiverAccess() = default;
+public:
+    explicit ReceiverAccess(ReceiverRef subscriber)
+        : ReceiverAccessBase(subscriber, std::string("dds:") + ibmw::dds::DdsTypeName<MsgType>::get())
+    {}
+    ~ReceiverAccess() = default;
 
-  bool OnMessage(
-      std::function<void(ContextRef, const std::shared_ptr<const MsgType>&)>&& callback) {
-    return ibmw::transport::OnMessage<MsgType>(subscriber_, std::move(callback));
-  }
+    bool OnMessage(std::function<void(ContextRef, const std::shared_ptr<const MsgType>&)>&& callback)
+    {
+        return ibmw::transport::OnMessage<MsgType>(subscriber_, std::move(callback));
+    }
 
-  bool OnMessage(
-      std::function<void(const std::shared_ptr<const MsgType>&)>&& callback) {
-    return ibmw::transport::OnMessage<MsgType>(subscriber_, std::move(callback));
-  }
+    bool OnMessage(std::function<void(const std::shared_ptr<const MsgType>&)>&& callback)
+    {
+        return ibmw::transport::OnMessage<MsgType>(subscriber_, std::move(callback));
+    }
 };
 
-}  // namespace ibmw::transport
+} // namespace ibmw::transport

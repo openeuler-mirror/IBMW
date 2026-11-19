@@ -38,31 +38,31 @@
 namespace ibmw::samples::transport_benchmark::shm_loan_v2 {
 
 class PublisherModule : public ibmw::Module {
- public:
-  PublisherModule() = default;
-  ~PublisherModule() override = default;
+public:
+    PublisherModule() = default;
+    ~PublisherModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "ShmLoanV2PublisherModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "ShmLoanV2PublisherModule"};
+    }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  void PublishLoop();
+private:
+    void PublishLoop();
 
-  ibmw::Runtime core_;
+    ibmw::Runtime core_;
 
-#define IBMW_SHM_LOAN_V2_SENDER_DECL(LBL, N, ALIAS) \
-  ibmw::transport::SenderRef sender_##N##_;
-  IBMW_BENCH_PLAIN_FOR_EACH(IBMW_SHM_LOAN_V2_SENDER_DECL)
+#define IBMW_SHM_LOAN_V2_SENDER_DECL(LBL, N, ALIAS) ibmw::transport::SenderRef sender_##N##_;
+    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_SHM_LOAN_V2_SENDER_DECL)
 #undef IBMW_SHM_LOAN_V2_SENDER_DECL
 
-  BenchOptions opts_;
-  std::atomic<bool> running_{false};
-  std::thread thread_;
+    BenchOptions opts_;
+    std::atomic<bool> running_{false};
+    std::thread thread_;
 };
 
-}  // namespace ibmw::samples::transport_benchmark::shm_loan_v2
+} // namespace ibmw::samples::transport_benchmark::shm_loan_v2

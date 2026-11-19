@@ -29,39 +29,35 @@
 namespace ibmw::examples::loaned_message_demo {
 
 class NonPlainPublisherModule : public ibmw::Module {
- public:
-  NonPlainPublisherModule() = default;
-  ~NonPlainPublisherModule() override = default;
+public:
+    NonPlainPublisherModule() = default;
+    ~NonPlainPublisherModule() override = default;
 
-  ModuleDescriptor Info() const override {
-    return ModuleDescriptor{.module_name = "NonPlainPublisherModule"};
-  }
+    ModuleDescriptor Info() const override { return ModuleDescriptor{.module_name = "NonPlainPublisherModule"}; }
 
-  bool Setup(ibmw::Runtime core) override;
-  ibmw::logger::LoggerRef GetLogger() const { return core_.GetLogger(); }
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    ibmw::logger::LoggerRef GetLogger() const { return core_.GetLogger(); }
+    bool Run() override;
+    void Stop() override;
 
-  void SetDdsDriver(ibmw::extensions::dds_extension::DdsTransportDriver* driver) {
-    driver_ = driver;
-  }
+    void SetDdsDriver(ibmw::extensions::dds_extension::DdsTransportDriver* driver) { driver_ = driver; }
 
- private:
-  void PublishLoop();
-  void PrintStatistics();
+private:
+    void PublishLoop();
+    void PrintStatistics();
 
-  ibmw::Runtime core_;
-  ibmw::transport::SenderRef publisher_;
-  ibmw::extensions::dds_extension::DdsTransportDriver* driver_ = nullptr;
+    ibmw::Runtime core_;
+    ibmw::transport::SenderRef publisher_;
+    ibmw::extensions::dds_extension::DdsTransportDriver* driver_ = nullptr;
 
-  using StringPublisher = ibmw::extensions::dds_extension::Ros2StylePublisher<std_msgs::msg::String>;
-  std::shared_ptr<StringPublisher> loaned_publisher_;
+    using StringPublisher = ibmw::extensions::dds_extension::Ros2StylePublisher<std_msgs::msg::String>;
+    std::shared_ptr<StringPublisher> loaned_publisher_;
 
-  std::thread publish_thread_;
-  std::atomic<bool> running_{false};
-  uint64_t publish_count_{0};
-  uint64_t fallback_count_{0};
-  uint64_t invalid_count_{0};
+    std::thread publish_thread_;
+    std::atomic<bool> running_{false};
+    uint64_t publish_count_{0};
+    uint64_t fallback_count_{0};
+    uint64_t invalid_count_{0};
 };
 
-}  // namespace ibmw::examples::loaned_message_demo
+} // namespace ibmw::examples::loaned_message_demo

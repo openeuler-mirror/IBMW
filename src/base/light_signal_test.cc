@@ -25,18 +25,19 @@ namespace {
 
 using namespace std::chrono_literals;
 
-TEST(LightSignalTest, NotifyReleasesWaitersUntilReset) {
-  LightSignal signal;
-  EXPECT_FALSE(signal.WaitFor(1ms));
+TEST(LightSignalTest, NotifyReleasesWaitersUntilReset)
+{
+    LightSignal signal;
+    EXPECT_FALSE(signal.WaitFor(1ms));
 
-  std::thread waiter([&signal] { signal.Wait(); });
-  signal.Notify();
-  waiter.join();
-  EXPECT_TRUE(signal.WaitFor(0ms));  // stays set for later waiters
+    std::thread waiter([&signal] { signal.Wait(); });
+    signal.Notify();
+    waiter.join();
+    EXPECT_TRUE(signal.WaitFor(0ms)); // stays set for later waiters
 
-  signal.Reset();
-  EXPECT_FALSE(signal.WaitFor(1ms));
+    signal.Reset();
+    EXPECT_FALSE(signal.WaitFor(1ms));
 }
 
-}  // namespace
-}  // namespace ibmw::common::util
+} // namespace
+} // namespace ibmw::common::util

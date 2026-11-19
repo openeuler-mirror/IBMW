@@ -23,27 +23,27 @@
 namespace ibmw::extensions::parameter_extension {
 
 class ParameterExtension : public ExtensionBase {
- public:
-  struct Options {
-    std::string service_name;
-  };
+public:
+    struct Options {
+        std::string service_name;
+    };
 
- public:
-  ParameterExtension();
-  ~ParameterExtension() override = default;
+public:
+    ParameterExtension();
+    ~ParameterExtension() override = default;
 
-  std::string_view Name() const noexcept override { return "parameter_extension"; }
+    std::string_view Name() const noexcept override { return "parameter_extension"; }
 
-  bool OnInit(runtime::core::Engine* core_ptr) override;
-  void OnShutdown() override;
+    bool OnInit(runtime::core::Engine* core_ptr) override;
+    void OnShutdown() override;
 
- private:
-  void RegisterRpcService();
+private:
+    void RegisterRpcService();
 
- private:
-  Options options_;
+private:
+    Options options_;
 
-  std::unique_ptr<ParameterServiceImpl> service_ptr_;
+    std::unique_ptr<ParameterServiceImpl> service_ptr_;
 };
 
-}  // namespace ibmw::extensions::parameter_extension
+} // namespace ibmw::extensions::parameter_extension

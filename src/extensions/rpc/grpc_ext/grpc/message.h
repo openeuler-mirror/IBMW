@@ -27,12 +27,12 @@ constexpr size_t kGrpcMessagePrefixSize = 5;
 constexpr size_t kMaxGrpcMessageLength = UINT32_MAX;
 
 struct GrpcMessagePrefix {
-  uint8_t compression_flag;
-  uint32_t message_length;
+    uint8_t compression_flag;
+    uint32_t message_length;
 };
 
 std::optional<GrpcMessagePrefix> ParseGrpcMessagePrefix(std::string_view message);
 
 std::string EncodeGrpcMessagePrefix(const GrpcMessagePrefix& prefix);
 
-}  // namespace ibmw::extensions::grpc_extension::grpc
+} // namespace ibmw::extensions::grpc_extension::grpc

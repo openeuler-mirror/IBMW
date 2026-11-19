@@ -47,59 +47,70 @@
 namespace ibmw::extensions::shm_extension {
 
 class ShmCtxMetaPublisher {
- public:
-  ShmCtxMetaPublisher(runtime::core::transport::TransportDriver* driver, std::string topic, std::string msg_type,
-                      ibmw::util::TypeSupportRef type_support)
-      : driver_(driver) {
-    info_.topic_name = std::move(topic);
-    info_.msg_type = std::move(msg_type);
-    info_.msg_type_support_ref = type_support;
-  }
+public:
+    ShmCtxMetaPublisher(runtime::core::transport::TransportDriver* driver, std::string topic, std::string msg_type,
+                        ibmw::util::TypeSupportRef type_support)
+        : driver_(driver)
+    {
+        info_.topic_name = std::move(topic);
+        info_.msg_type = std::move(msg_type);
+        info_.msg_type_support_ref = type_support;
+    }
 
-  // Loan, serialize `msg` into the chunk and publish. False if the loan or
-  // the serialization failed; the driver then holds no chunk. True does not
-  // prove delivery: TransportDriver::PublishLoaned() returns nothing, so a
-  // publish the library refuses (the chunk is still released) reads as true.
-  // Callers needing that result loan and call
-  // ShmTransportDriver::TryPublishLoaned() themselves.
-  bool Publish(const ibmw::transport::Context& ctx, const void* msg) noexcept {
-    if (driver_ == nullptr || msg == nullptr) return false;
-    runtime::core::transport::LoanedSampleHandle handle;
-    if (!driver_->LoanSerializedSample(info_, ctx, msg, handle)) return false;
-    driver_->PublishLoaned(handle);
-    return true;
-  }
+    // Loan, serialize `msg` into the chunk and publish. False if the loan or
+    // the serialization failed; the driver then holds no chunk. True does not
+    // prove delivery: TransportDriver::PublishLoaned() returns nothing, so a
+    // publish the library refuses (the chunk is still released) reads as true.
+    // Callers needing that result loan and call
+    // ShmTransportDriver::TryPublishLoaned() themselves.
+    bool Publish(const ibmw::transport::Context& ctx, const void* msg) noexcept
+    {
+        if (driver_ == nullptr || msg == nullptr) {
+            return false;
+        }
+        runtime::core::transport::LoanedSampleHandle handle;
+        if (!driver_->LoanSerializedSample(info_, ctx, msg, handle)) {
+            return false;
+        }
+        driver_->PublishLoaned(handle);
+        return true;
+    }
 
-  const runtime::core::transport::TransportInfo& info() const noexcept { return info_; }
+    const runtime::core::transport::TransportInfo& info() const noexcept { return info_; }
 
- private:
-  runtime::core::transport::TransportDriver* driver_;
-  runtime::core::transport::TransportInfo info_;
+private:
+    runtime::core::transport::TransportDriver* driver_;
+    runtime::core::transport::TransportInfo info_;
 };
 
 template <typename MsgType>
 class ShmCtxMetaTypedPublisher {
- public:
-  ShmCtxMetaTypedPublisher(runtime::core::transport::TransportDriver* driver, std::string topic, std::string msg_type)
-      : impl_(driver, std::move(topic), std::move(msg_type),
-              ibmw::util::TypeSupportRef(ibmw::GetMessageTypeSupport<MsgType>())) {}
+public:
+    ShmCtxMetaTypedPublisher(runtime::core::transport::TransportDriver* driver, std::string topic, std::string msg_type)
+        : impl_(driver, std::move(topic), std::move(msg_type),
+                ibmw::util::TypeSupportRef(ibmw::GetMessageTypeSupport<MsgType>()))
+    {}
 
-  bool Publish(const ibmw::transport::Context& ctx, const MsgType& msg) noexcept {
-    return impl_.Publish(ctx, static_cast<const void*>(&msg));
-  }
+    bool Publish(const ibmw::transport::Context& ctx, const MsgType& msg) noexcept
+    {
+        return impl_.Publish(ctx, static_cast<const void*>(&msg));
+    }
 
-  const runtime::core::transport::TransportInfo& info() const noexcept { return impl_.info(); }
+    const runtime::core::transport::TransportInfo& info() const noexcept { return impl_.info(); }
 
- private:
-  ShmCtxMetaPublisher impl_;
+private:
+    ShmCtxMetaPublisher impl_;
 };
 
 // Returns nullptr if `driver` is null.
 template <typename MsgType>
 std::unique_ptr<ShmCtxMetaTypedPublisher<MsgType>> CreateShmCtxMetaTypedPublisher(
-    runtime::core::transport::TransportDriver* driver, std::string_view topic, std::string_view msg_type) {
-  if (driver == nullptr) return nullptr;
-  return std::make_unique<ShmCtxMetaTypedPublisher<MsgType>>(driver, std::string(topic), std::string(msg_type));
+    runtime::core::transport::TransportDriver* driver, std::string_view topic, std::string_view msg_type)
+{
+    if (driver == nullptr) {
+        return nullptr;
+    }
+    return std::make_unique<ShmCtxMetaTypedPublisher<MsgType>>(driver, std::string(topic), std::string(msg_type));
 }
 
-}  // namespace ibmw::extensions::shm_extension
+} // namespace ibmw::extensions::shm_extension

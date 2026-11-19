@@ -28,24 +28,24 @@ namespace ibmw::action {
 
 template <>
 struct ActionTraits<example_interfaces::action::Fibonacci> {
-  using Action = example_interfaces::action::Fibonacci;
-  using Goal = Action::Goal;
-  using Result = Action::Result;
-  using Feedback = Action::Feedback;
-  using SendGoalRequest = Action::Impl::SendGoalService::Request;
-  using SendGoalResponse = Action::Impl::SendGoalService::Response;
-  using GetResultRequest = Action::Impl::GetResultService::Request;
-  using GetResultResponse = Action::Impl::GetResultService::Response;
-  using FeedbackMessage = Action::Impl::FeedbackMessage;
-  using GoalId = unique_identifier_msgs::msg::UUID;
+    using Action = example_interfaces::action::Fibonacci;
+    using Goal = Action::Goal;
+    using Result = Action::Result;
+    using Feedback = Action::Feedback;
+    using SendGoalRequest = Action::Impl::SendGoalService::Request;
+    using SendGoalResponse = Action::Impl::SendGoalService::Response;
+    using GetResultRequest = Action::Impl::GetResultService::Request;
+    using GetResultResponse = Action::Impl::GetResultService::Response;
+    using FeedbackMessage = Action::Impl::FeedbackMessage;
+    using GoalId = unique_identifier_msgs::msg::UUID;
 
-  static constexpr const char* kActionTypeName = "example_interfaces/action/Fibonacci";
+    static constexpr const char* kActionTypeName = "example_interfaces/action/Fibonacci";
 
-  static const GoalId& goal_id_of(const SendGoalRequest& request) { return request.goal_id; }
-  static const GoalId& goal_id_of(const GetResultRequest& request) { return request.goal_id; }
-  static const GoalId& feedback_goal_id(const FeedbackMessage& message) { return message.goal_id; }
+    static const GoalId& goal_id_of(const SendGoalRequest& request) { return request.goal_id; }
+    static const GoalId& goal_id_of(const GetResultRequest& request) { return request.goal_id; }
+    static const GoalId& feedback_goal_id(const FeedbackMessage& message) { return message.goal_id; }
 };
 
-}  // namespace ibmw::action
+} // namespace ibmw::action
 
-#endif  // IBMW_SAMPLES_CPP_ROS2_ACTION_FIBONACCI_COMMON_FIBONACCI_ACTION_TRAITS_H_
+#endif // IBMW_SAMPLES_CPP_ROS2_ACTION_FIBONACCI_COMMON_FIBONACCI_ACTION_TRAITS_H_

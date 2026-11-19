@@ -25,17 +25,12 @@
 
 namespace ibmw::extensions::record_playback_extension {
 
-using StoragePluginFactory =
-    std::function<std::unique_ptr<Storage>()>;
+using StoragePluginFactory = std::function<std::unique_ptr<Storage>()>;
 
-__attribute__((visibility("default"))) void RegisterStoragePlugin(
-    std::string storage_id,
-    StoragePluginFactory factory);
+__attribute__((visibility("default"))) void RegisterStoragePlugin(std::string storage_id, StoragePluginFactory factory);
 
-__attribute__((visibility("default"))) std::unique_ptr<Storage> CreateStorage(
-    std::string_view storage_id);
+__attribute__((visibility("default"))) std::unique_ptr<Storage> CreateStorage(std::string_view storage_id);
 
-__attribute__((visibility("default"))) std::vector<std::string>
-AvailableStoragePlugins();
+__attribute__((visibility("default"))) std::vector<std::string> AvailableStoragePlugins();
 
-}  // namespace ibmw::extensions::record_playback_extension
+} // namespace ibmw::extensions::record_playback_extension

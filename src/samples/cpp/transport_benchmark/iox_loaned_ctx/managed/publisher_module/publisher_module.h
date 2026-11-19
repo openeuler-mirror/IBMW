@@ -59,59 +59,55 @@
 namespace ibmw::samples::transport_benchmark::iox_loaned_ctx {
 
 class PublisherModule : public ibmw::Module {
- public:
-  PublisherModule() = default;
-  ~PublisherModule() override = default;
+public:
+    PublisherModule() = default;
+    ~PublisherModule() override = default;
 
-  ibmw::ModuleDescriptor Info() const override {
-    return ibmw::ModuleDescriptor{.module_name = "IoxLoanedCtxPublisherModule"};
-  }
+    ibmw::ModuleDescriptor Info() const override
+    {
+        return ibmw::ModuleDescriptor{.module_name = "IoxLoanedCtxPublisherModule"};
+    }
 
-  // Called by main() after engine.Initialize() so the iceoryx driver is
-  // alive and discoverable through GetTransportBus().
-  void SetIceoryxDriver(
-      ibmw::extensions::iceoryx_extension::IceoryxTransportDriver* d) {
-    driver_ = d;
-  }
+    // Called by main() after engine.Initialize() so the iceoryx driver is
+    // alive and discoverable through GetTransportBus().
+    void SetIceoryxDriver(ibmw::extensions::iceoryx_extension::IceoryxTransportDriver* d) { driver_ = d; }
 
-  bool Setup(ibmw::Runtime core) override;
-  bool Run() override;
-  void Stop() override;
+    bool Setup(ibmw::Runtime core) override;
+    bool Run() override;
+    void Stop() override;
 
- private:
-  void PublishLoop();
+private:
+    void PublishLoop();
 
-  // Per-Plain-type slot: holds the standard SenderRef registered in
-  // Setup() (so the iceoryx publisher URL gets created in iceoryx_bus_)
-  // plus the ctx-meta typed publisher created in Run(). Templated so we
-  // can declare one named member per Plain type via the FOR_EACH X-macro
-  // below and look up the right slot at publish time.
-  template <typename PlainT>
-  struct TypedSlot {
-    ibmw::transport::SenderRef sender;
-    std::shared_ptr<
-        ibmw::extensions::iceoryx_extension::IoxCtxMetaTypedPublisher<PlainT>>
-        typed_pub;
-  };
+    // Per-Plain-type slot: holds the standard SenderRef registered in
+    // Setup() (so the iceoryx publisher URL gets created in iceoryx_bus_)
+    // plus the ctx-meta typed publisher created in Run(). Templated so we
+    // can declare one named member per Plain type via the FOR_EACH X-macro
+    // below and look up the right slot at publish time.
+    template <typename PlainT>
+    struct TypedSlot {
+        ibmw::transport::SenderRef sender;
+        std::shared_ptr<ibmw::extensions::iceoryx_extension::IoxCtxMetaTypedPublisher<PlainT>> typed_pub;
+    };
 
-  ibmw::Runtime core_;
-  ibmw::extensions::iceoryx_extension::IceoryxTransportDriver* driver_{nullptr};
+    ibmw::Runtime core_;
+    ibmw::extensions::iceoryx_extension::IceoryxTransportDriver* driver_{nullptr};
 
-  // One named slot per Plain bench type. Generated from the single source
-  // of truth IBMW_BENCH_PLAIN_FOR_EACH so adding a new size only requires
-  // editing the X-macro.
+    // One named slot per Plain bench type. Generated from the single source
+    // of truth IBMW_BENCH_PLAIN_FOR_EACH so adding a new size only requires
+    // editing the X-macro.
 #define IBMW_PUB_SLOT_DECL(LBL, N, ALIAS) TypedSlot<ALIAS> slot_##N##_;
-  IBMW_BENCH_PLAIN_FOR_EACH(IBMW_PUB_SLOT_DECL)
+    IBMW_BENCH_PLAIN_FOR_EACH(IBMW_PUB_SLOT_DECL)
 #undef IBMW_PUB_SLOT_DECL
 
-  BenchOptions opts_;
-  std::atomic<bool> running_{false};
-  std::thread thread_;
-  uint64_t measured_attempts_{0}, measured_success_{0}, measured_fail_{0};
-  uint32_t first_attempt_seq_{0}, last_attempt_seq_{0};
-  uint32_t first_success_seq_{0}, last_success_seq_{0};
-  bool have_attempt_{false}, have_success_{false};
-  bool completed_send_window_{false};
+    BenchOptions opts_;
+    std::atomic<bool> running_{false};
+    std::thread thread_;
+    uint64_t measured_attempts_{0}, measured_success_{0}, measured_fail_{0};
+    uint32_t first_attempt_seq_{0}, last_attempt_seq_{0};
+    uint32_t first_success_seq_{0}, last_success_seq_{0};
+    bool have_attempt_{false}, have_success_{false};
+    bool completed_send_window_{false};
 };
 
-}  // namespace ibmw::samples::transport_benchmark::iox_loaned_ctx
+} // namespace ibmw::samples::transport_benchmark::iox_loaned_ctx
