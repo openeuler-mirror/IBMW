@@ -60,8 +60,8 @@ void PointSubscriberModule::OnMessage(ibmw::transport::ContextRef ctx,
     MW_INFO("Received point: x={}, y={}, z={}", msg->x, msg->y, msg->z);
     // IBMW: user code end (on_message_body)
 
-    auto serialization_type = ctx.GetSerializationType();
-    MW_DEBUG("Serialization type: {}", serialization_type);
+    auto serializationType = ctx.GetSerializationType();
+    MW_DEBUG("Serialization type: {}", serializationType);
 }
 
 } // namespace ros2_point_demo

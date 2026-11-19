@@ -112,10 +112,10 @@ public:
 
     void on_data_available(dds::DataReader* reader) override
     {
-        dds::SampleInfo sample_info;
+        dds::SampleInfo sampleInfo;
         Traits::FeedbackMessage message;
-        while (reader->take_next_sample(&message, &sample_info) == kReturnOk) {
-            if (!sample_info.valid_data) {
+        while (reader->take_next_sample(&message, &sampleInfo) == kReturnOk) {
+            if (!sampleInfo.valid_data) {
                 continue;
             }
             {
@@ -136,10 +136,10 @@ public:
 
     void on_data_available(dds::DataReader* reader) override
     {
-        dds::SampleInfo sample_info;
+        dds::SampleInfo sampleInfo;
         action_msgs::msg::GoalStatusArray array;
-        while (reader->take_next_sample(&array, &sample_info) == kReturnOk) {
-            if (!sample_info.valid_data) {
+        while (reader->take_next_sample(&array, &sampleInfo) == kReturnOk) {
+            if (!sampleInfo.valid_data) {
                 continue;
             }
             {
@@ -160,12 +160,12 @@ std::optional<uint32_t> ReadDefaultDomainId()
     if (domain == nullptr || std::strlen(domain) == 0U) {
         return 0U;
     }
-    uint32_t domain_id = 0;
-    if (!action_common::ParseInteger<uint32_t>(domain, 0, action_common::kMaxDomainId, domain_id)) {
+    uint32_t domainId = 0;
+    if (!action_common::ParseInteger<uint32_t>(domain, 0, action_common::kMaxDomainId, domainId)) {
         std::cerr << "[FAIL] Invalid value for ROS_DOMAIN_ID: '" << domain << "'" << std::endl;
         return std::nullopt;
     }
-    return domain_id;
+    return domainId;
 }
 
 void PrintUsage()
@@ -183,8 +183,8 @@ void PrintUsage()
 std::optional<Options> ParseArgs(int argc, char* argv[])
 {
     Options options;
-    bool domain_id_set = false;
-    auto parse_int = [](const char* flag, const char* value, int& out) {
+    bool domainIdSet = false;
+    auto parseInt = [](const char* flag, const char* value, int& out) {
         if (!action_common::ParseInteger(value, std::numeric_limits<int>::min(), std::numeric_limits<int>::max(),
                                          out)) {
             std::cerr << "[FAIL] Invalid value for " << flag << ": '" << value << "'" << std::endl;
@@ -194,7 +194,7 @@ std::optional<Options> ParseArgs(int argc, char* argv[])
     };
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
-        auto require_value = [&](const char* flag) -> const char* {
+        auto requireValue = [&](const char* flag) -> const char* {
             if (i + 1 >= argc) {
                 std::cerr << "[FAIL] Missing value for " << flag << std::endl;
                 return nullptr;
@@ -204,27 +204,27 @@ std::optional<Options> ParseArgs(int argc, char* argv[])
         };
 
         if (arg == "--mode") {
-            const char* value = require_value("--mode");
+            const char* value = requireValue("--mode");
             if (value == nullptr) {
                 return std::nullopt;
             }
             options.mode = value;
         } else if (arg == "--order") {
-            const char* value = require_value("--order");
+            const char* value = requireValue("--order");
             if (value == nullptr) {
                 return std::nullopt;
             }
-            if (!parse_int("--order", value, options.order)) {
+            if (!parseInt("--order", value, options.order)) {
                 return std::nullopt;
             }
         } else if (arg == "--action-name") {
-            const char* value = require_value("--action-name");
+            const char* value = requireValue("--action-name");
             if (value == nullptr) {
                 return std::nullopt;
             }
             options.action_name = value;
         } else if (arg == "--domain-id") {
-            const char* value = require_value("--domain-id");
+            const char* value = requireValue("--domain-id");
             if (value == nullptr) {
                 return std::nullopt;
             }
@@ -232,21 +232,21 @@ std::optional<Options> ParseArgs(int argc, char* argv[])
                 std::cerr << "[FAIL] Invalid value for --domain-id: '" << value << "'" << std::endl;
                 return std::nullopt;
             }
-            domain_id_set = true;
+            domainIdSet = true;
         } else if (arg == "--server-wait-seconds") {
-            const char* value = require_value("--server-wait-seconds");
+            const char* value = requireValue("--server-wait-seconds");
             if (value == nullptr) {
                 return std::nullopt;
             }
-            if (!parse_int("--server-wait-seconds", value, options.server_wait_seconds)) {
+            if (!parseInt("--server-wait-seconds", value, options.server_wait_seconds)) {
                 return std::nullopt;
             }
         } else if (arg == "--result-wait-seconds") {
-            const char* value = require_value("--result-wait-seconds");
+            const char* value = requireValue("--result-wait-seconds");
             if (value == nullptr) {
                 return std::nullopt;
             }
-            if (!parse_int("--result-wait-seconds", value, options.result_wait_seconds)) {
+            if (!parseInt("--result-wait-seconds", value, options.result_wait_seconds)) {
                 return std::nullopt;
             }
         } else if (arg == "--help" || arg == "-h") {
@@ -259,12 +259,12 @@ std::optional<Options> ParseArgs(int argc, char* argv[])
         }
     }
 
-    if (!domain_id_set) {
-        const auto domain_id = ReadDefaultDomainId();
-        if (!domain_id.has_value()) {
+    if (!domainIdSet) {
+        const auto domainId = ReadDefaultDomainId();
+        if (!domainId.has_value()) {
             return std::nullopt;
         }
-        options.domain_id = *domain_id;
+        options.domain_id = *domainId;
     }
     if (options.mode != "success" && options.mode != "cancel") {
         std::cerr << "[FAIL] --mode must be success or cancel" << std::endl;
@@ -318,23 +318,23 @@ public:
             return false;
         }
 
-        const auto endpoint_names = action_common::MakeEndpointNames(options_.action_name);
-        if (!send_goal_.Create(participant_, publisher_, subscriber_, endpoint_names.send_goal_request,
-                               endpoint_names.send_goal_reply)) {
+        const auto endpointNames = action_common::MakeEndpointNames(options_.action_name);
+        if (!send_goal_.Create(participant_, publisher_, subscriber_, endpointNames.send_goal_request,
+                               endpointNames.send_goal_reply)) {
             return false;
         }
-        if (!get_result_.Create(participant_, publisher_, subscriber_, endpoint_names.get_result_request,
-                                endpoint_names.get_result_reply)) {
+        if (!get_result_.Create(participant_, publisher_, subscriber_, endpointNames.get_result_request,
+                                endpointNames.get_result_reply)) {
             return false;
         }
-        if (!cancel_goal_.Create(participant_, publisher_, subscriber_, endpoint_names.cancel_goal_request,
-                                 endpoint_names.cancel_goal_reply)) {
+        if (!cancel_goal_.Create(participant_, publisher_, subscriber_, endpointNames.cancel_goal_request,
+                                 endpointNames.cancel_goal_reply)) {
             return false;
         }
-        if (!CreateFeedbackReader(endpoint_names.feedback)) {
+        if (!CreateFeedbackReader(endpointNames.feedback)) {
             return false;
         }
-        return CreateStatusReader(endpoint_names.status);
+        return CreateStatusReader(endpointNames.status);
     }
 
     int RunSuccess()
@@ -343,63 +343,63 @@ public:
             return 1;
         }
 
-        const uint32_t send_goal_sequence = 1;
-        const auto goal_id = MakeGoalId();
-        ResetObservationForGoal(goal_id);
+        const uint32_t sendGoalSequence = 1;
+        const auto goalId = MakeGoalId();
+        ResetObservationForGoal(goalId);
 
-        Traits::SendGoalRequest send_goal_request;
-        send_goal_request.goal_id = goal_id;
-        send_goal_request.goal.order = options_.order;
-        const auto send_goal_call =
-            CallService(send_goal_, send_goal_request, send_goal_sequence,
+        Traits::SendGoalRequest sendGoalRequest;
+        sendGoalRequest.goal_id = goalId;
+        sendGoalRequest.goal.order = options_.order;
+        const auto sendGoalCall =
+            CallService(send_goal_, sendGoalRequest, sendGoalSequence,
                         std::chrono::seconds(options_.server_wait_seconds), "send_goal write failed");
-        if (!send_goal_call.write_ok) {
+        if (!sendGoalCall.write_ok) {
             return 1;
         }
-        const auto& send_goal_response = send_goal_call.response;
-        if (!send_goal_response.has_value()) {
+        const auto& sendGoalResponse = sendGoalCall.response;
+        if (!sendGoalResponse.has_value()) {
             std::cerr << "[FAIL] timed out waiting for send_goal response" << std::endl;
             return 1;
         }
-        if (!send_goal_response->accepted) {
+        if (!sendGoalResponse->accepted) {
             std::cerr << "[FAIL] send_goal response was rejected" << std::endl;
             return 1;
         }
 
-        const uint32_t get_result_sequence = 1;
-        Traits::GetResultRequest result_request;
-        result_request.goal_id = goal_id;
-        const auto result_call =
-            CallService(get_result_, result_request, get_result_sequence,
+        const uint32_t getResultSequence = 1;
+        Traits::GetResultRequest resultRequest;
+        resultRequest.goal_id = goalId;
+        const auto resultCall =
+            CallService(get_result_, resultRequest, getResultSequence,
                         std::chrono::seconds(options_.result_wait_seconds), "get_result write failed");
-        if (!result_call.write_ok) {
+        if (!resultCall.write_ok) {
             return 1;
         }
-        const auto& result_response = result_call.response;
-        if (!result_response.has_value()) {
+        const auto& resultResponse = resultCall.response;
+        if (!resultResponse.has_value()) {
             std::cerr << "[FAIL] timed out waiting for get_result response" << std::endl;
             return 1;
         }
-        if (result_response->status != action_msgs::msg::GoalStatus::STATUS_SUCCEEDED) {
-            std::cerr << "[FAIL] expected succeeded status, got " << static_cast<int>(result_response->status)
+        if (resultResponse->status != action_msgs::msg::GoalStatus::STATUS_SUCCEEDED) {
+            std::cerr << "[FAIL] expected succeeded status, got " << static_cast<int>(resultResponse->status)
                       << std::endl;
             return 1;
         }
 
         const std::vector<int32_t> expected = action_common::BuildFibonacciSequence(options_.order);
-        if (!SequenceMatches(result_response->result.sequence, expected)) {
+        if (!SequenceMatches(resultResponse->result.sequence, expected)) {
             std::cerr << "[FAIL] expected result " << action_common::JoinSequence(expected) << ", got "
-                      << action_common::JoinSequence(result_response->result.sequence) << std::endl;
+                      << action_common::JoinSequence(resultResponse->result.sequence) << std::endl;
             return 1;
         }
 
         std::cout << "[INFO] Goal accepted" << std::endl;
-        std::cout << "[INFO] Result sequence=" << action_common::JoinSequence(result_response->result.sequence)
+        std::cout << "[INFO] Result sequence=" << action_common::JoinSequence(resultResponse->result.sequence)
                   << std::endl;
         if (!ValidateFeedbackIfAvailable(expected)) {
             return 1;
         }
-        ObserveStatusIfAvailable(result_response->status);
+        ObserveStatusIfAvailable(resultResponse->status);
         std::cout << "[PASS] Success case matched deterministic Fibonacci result" << std::endl;
         return 0;
     }
@@ -410,89 +410,89 @@ public:
             return 1;
         }
 
-        const uint32_t send_goal_sequence = 1;
-        const auto goal_id = MakeGoalId();
-        ResetObservationForGoal(goal_id);
+        const uint32_t sendGoalSequence = 1;
+        const auto goalId = MakeGoalId();
+        ResetObservationForGoal(goalId);
 
-        Traits::SendGoalRequest send_goal_request;
-        send_goal_request.goal_id = goal_id;
-        send_goal_request.goal.order = options_.order;
-        const auto send_goal_call =
-            CallService(send_goal_, send_goal_request, send_goal_sequence,
+        Traits::SendGoalRequest sendGoalRequest;
+        sendGoalRequest.goal_id = goalId;
+        sendGoalRequest.goal.order = options_.order;
+        const auto sendGoalCall =
+            CallService(send_goal_, sendGoalRequest, sendGoalSequence,
                         std::chrono::seconds(options_.server_wait_seconds), "send_goal write failed");
-        if (!send_goal_call.write_ok) {
+        if (!sendGoalCall.write_ok) {
             return 1;
         }
-        const auto& send_goal_response = send_goal_call.response;
-        if (!send_goal_response.has_value()) {
+        const auto& sendGoalResponse = sendGoalCall.response;
+        if (!sendGoalResponse.has_value()) {
             std::cerr << "[FAIL] timed out waiting for send_goal response" << std::endl;
             return 1;
         }
-        if (!send_goal_response->accepted) {
+        if (!sendGoalResponse->accepted) {
             std::cerr << "[FAIL] send_goal response was rejected" << std::endl;
             return 1;
         }
 
-        const uint32_t cancel_sequence = 1;
-        action_msgs::srv::CancelGoal::Request cancel_request;
-        cancel_request.goal_info.goal_id = goal_id;
-        cancel_request.goal_info.stamp.sec = 0;
-        cancel_request.goal_info.stamp.nanosec = 0;
-        const auto cancel_call =
-            CallService(cancel_goal_, cancel_request, cancel_sequence,
-                        std::chrono::seconds(options_.server_wait_seconds), "cancel_goal write failed");
-        if (!cancel_call.write_ok) {
+        const uint32_t cancelSequence = 1;
+        action_msgs::srv::CancelGoal::Request cancelRequest;
+        cancelRequest.goal_info.goal_id = goalId;
+        cancelRequest.goal_info.stamp.sec = 0;
+        cancelRequest.goal_info.stamp.nanosec = 0;
+        const auto cancelCall =
+            CallService(cancel_goal_, cancelRequest, cancelSequence, std::chrono::seconds(options_.server_wait_seconds),
+                        "cancel_goal write failed");
+        if (!cancelCall.write_ok) {
             return 1;
         }
-        const auto& cancel_response = cancel_call.response;
-        if (!cancel_response.has_value()) {
+        const auto& cancelResponse = cancelCall.response;
+        if (!cancelResponse.has_value()) {
             std::cerr << "[FAIL] timed out waiting for cancel_goal response" << std::endl;
             return 1;
         }
-        if (cancel_response->return_code != action_msgs::srv::CancelGoal::Response::ERROR_NONE) {
-            std::cerr << "[FAIL] expected cancel ERROR_NONE, got " << static_cast<int>(cancel_response->return_code)
+        if (cancelResponse->return_code != action_msgs::srv::CancelGoal::Response::ERROR_NONE) {
+            std::cerr << "[FAIL] expected cancel ERROR_NONE, got " << static_cast<int>(cancelResponse->return_code)
                       << std::endl;
             return 1;
         }
-        const auto matching_goal = std::find_if(
-            cancel_response->goals_canceling.begin(), cancel_response->goals_canceling.end(),
-            [&goal_id](const action_msgs::msg::GoalInfo& info) { return info.goal_id.uuid == goal_id.uuid; });
-        if (matching_goal == cancel_response->goals_canceling.end()) {
+        const auto matchingGoal = std::find_if(
+            cancelResponse->goals_canceling.begin(), cancelResponse->goals_canceling.end(),
+            [&goalId](const action_msgs::msg::GoalInfo& info) { return info.goal_id.uuid == goalId.uuid; });
+        if (matchingGoal == cancelResponse->goals_canceling.end()) {
             std::cerr << "[FAIL] cancel response did not include the submitted goal id" << std::endl;
             return 1;
         }
 
-        const uint32_t get_result_sequence = 1;
-        Traits::GetResultRequest result_request;
-        result_request.goal_id = goal_id;
-        const auto result_call =
-            CallService(get_result_, result_request, get_result_sequence,
+        const uint32_t getResultSequence = 1;
+        Traits::GetResultRequest resultRequest;
+        resultRequest.goal_id = goalId;
+        const auto resultCall =
+            CallService(get_result_, resultRequest, getResultSequence,
                         std::chrono::seconds(options_.result_wait_seconds), "get_result write failed");
-        if (!result_call.write_ok) {
+        if (!resultCall.write_ok) {
             return 1;
         }
-        const auto& result_response = result_call.response;
-        if (!result_response.has_value()) {
+        const auto& resultResponse = resultCall.response;
+        if (!resultResponse.has_value()) {
             std::cerr << "[FAIL] timed out waiting for get_result response" << std::endl;
             return 1;
         }
-        if (result_response->status != action_msgs::msg::GoalStatus::STATUS_CANCELED) {
-            std::cerr << "[FAIL] expected canceled status, got " << static_cast<int>(result_response->status)
+        if (resultResponse->status != action_msgs::msg::GoalStatus::STATUS_CANCELED) {
+            std::cerr << "[FAIL] expected canceled status, got " << static_cast<int>(resultResponse->status)
                       << std::endl;
             return 1;
         }
 
         std::cout << "[INFO] Goal accepted" << std::endl;
-        std::cout << "[INFO] Cancel response return_code=" << static_cast<int>(cancel_response->return_code)
-                  << " goals_canceling=" << cancel_response->goals_canceling.size() << std::endl;
+        std::cout << "[INFO] Cancel response return_code=" << static_cast<int>(cancelResponse->return_code)
+                  << " goals_canceling=" << cancelResponse->goals_canceling.size() << std::endl;
         std::cout << "[INFO] Cancel matched submitted goal id" << std::endl;
-        std::cout << "[INFO] Result status=" << static_cast<int>(result_response->status) << std::endl;
-        std::cout << "[INFO] Result sequence=" << action_common::JoinSequence(result_response->result.sequence)
+        std::cout << "[INFO] Result status=" << static_cast<int>(resultResponse->status) << std::endl;
+        std::cout << "[INFO] Result sequence=" << action_common::JoinSequence(resultResponse->result.sequence)
                   << std::endl;
-        if (!ValidateFeedbackIfAvailable(result_response->result.sequence)) {
+        if (!ValidateFeedbackIfAvailable(resultResponse->result.sequence)) {
             return 1;
         }
-        ObserveStatusIfAvailable(result_response->status);
+        ObserveStatusIfAvailable(resultResponse->status);
         std::cout << "[PASS] Cancel case matched deterministic Fibonacci cancellation" << std::endl;
         return 0;
     }
@@ -500,9 +500,9 @@ public:
 private:
     template <typename ReqT, typename RspT>
     ServiceCallResult<RspT> CallService(ServiceClientEndpoint<ReqT, RspT>& endpoint, ReqT& request, uint32_t sequence,
-                                        std::chrono::seconds timeout, const char* write_failure_message)
+                                        std::chrono::seconds timeout, const char* writeFailureMessage)
     {
-        return action_client::CallService(endpoint, request, sequence, timeout, write_failure_message);
+        return action_client::CallService(endpoint, request, sequence, timeout, writeFailureMessage);
     }
 
     bool WaitForServer() const
@@ -527,39 +527,39 @@ private:
         return true;
     }
 
-    bool CreateFeedbackReader(const std::string& topic_name)
+    bool CreateFeedbackReader(const std::string& topicName)
     {
         feedback_ts_ = MakeTypeSupport<Traits::FeedbackMessage>();
         feedback_ts_.register_type(participant_);
-        feedback_topic_ = participant_->create_topic(topic_name, feedback_ts_.get_type_name(), dds::TOPIC_QOS_DEFAULT);
+        feedback_topic_ = participant_->create_topic(topicName, feedback_ts_.get_type_name(), dds::TOPIC_QOS_DEFAULT);
         if (feedback_topic_ == nullptr) {
-            std::cerr << "[FAIL] create feedback topic failed: " << topic_name << std::endl;
+            std::cerr << "[FAIL] create feedback topic failed: " << topicName << std::endl;
             return false;
         }
         dds::DataReaderQos qos;
         action_common::ApplyFeedbackEndpointQos(qos);
         feedback_reader_ = subscriber_->create_datareader(feedback_topic_, qos);
         if (feedback_reader_ == nullptr) {
-            std::cerr << "[FAIL] create feedback reader failed: " << topic_name << std::endl;
+            std::cerr << "[FAIL] create feedback reader failed: " << topicName << std::endl;
             return false;
         }
         return true;
     }
 
-    bool CreateStatusReader(const std::string& topic_name)
+    bool CreateStatusReader(const std::string& topicName)
     {
         status_ts_ = MakeTypeSupport<action_msgs::msg::GoalStatusArray>();
         status_ts_.register_type(participant_);
-        status_topic_ = participant_->create_topic(topic_name, status_ts_.get_type_name(), dds::TOPIC_QOS_DEFAULT);
+        status_topic_ = participant_->create_topic(topicName, status_ts_.get_type_name(), dds::TOPIC_QOS_DEFAULT);
         if (status_topic_ == nullptr) {
-            std::cerr << "[FAIL] create status topic failed: " << topic_name << std::endl;
+            std::cerr << "[FAIL] create status topic failed: " << topicName << std::endl;
             return false;
         }
         dds::DataReaderQos qos;
         action_common::ApplyStatusEndpointQos(qos);
         status_reader_ = subscriber_->create_datareader(status_topic_, qos);
         if (status_reader_ == nullptr) {
-            std::cerr << "[FAIL] create status reader failed: " << topic_name << std::endl;
+            std::cerr << "[FAIL] create status reader failed: " << topicName << std::endl;
             return false;
         }
         return true;
@@ -569,10 +569,10 @@ private:
     {
         const auto deadline = Clock::now() + timeout;
         while (Clock::now() <= deadline) {
-            dds::SubscriptionMatchedStatus subscription_status;
-            const bool subscription_ok =
-                status_reader_->get_subscription_matched_status(subscription_status) == kReturnOk;
-            if (subscription_ok && subscription_status.current_count > 0) {
+            dds::SubscriptionMatchedStatus subscriptionStatus;
+            const bool subscriptionOk =
+                status_reader_->get_subscription_matched_status(subscriptionStatus) == kReturnOk;
+            if (subscriptionOk && subscriptionStatus.current_count > 0) {
                 return true;
             }
             std::this_thread::sleep_for(ENDPOINT_POLL_INTERVAL);
@@ -608,16 +608,16 @@ private:
         status_listener_.reset();
     }
 
-    void ResetObservationForGoal(const unique_identifier_msgs::msg::UUID& goal_id)
+    void ResetObservationForGoal(const unique_identifier_msgs::msg::UUID& goalId)
     {
         DetachObservationListeners();
         {
             std::lock_guard<std::mutex> lock(feedback_state_.mutex);
-            feedback_state_.runtime.ResetActiveGoal(goal_id);
+            feedback_state_.runtime.ResetActiveGoal(goalId);
         }
         {
             std::lock_guard<std::mutex> lock(status_state_.mutex);
-            status_state_.runtime.ResetActiveGoal(goal_id);
+            status_state_.runtime.ResetActiveGoal(goalId);
         }
         feedback_listener_ = std::make_unique<FeedbackListener>(feedback_state_);
         feedback_reader_->set_listener(feedback_listener_.get());
@@ -625,10 +625,10 @@ private:
         status_reader_->set_listener(status_listener_.get());
     }
 
-    void ObserveStatusIfAvailable(int8_t terminal_status) const
+    void ObserveStatusIfAvailable(int8_t terminalStatus) const
     {
         std::lock_guard<std::mutex> lock(status_state_.mutex);
-        const auto summary = status_state_.runtime.SummarizeTerminalStatus(terminal_status);
+        const auto summary = status_state_.runtime.SummarizeTerminalStatus(terminalStatus);
         if (!summary.available) {
             return;
         }

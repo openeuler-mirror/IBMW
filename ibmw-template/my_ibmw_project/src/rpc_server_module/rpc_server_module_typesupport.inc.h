@@ -25,16 +25,16 @@
         ctx_ptr_ = std::make_shared<ibmw::context::Context>((core_expr));                                           \
         ctx_ptr_->LetMe();                                                                                          \
         try {                                                                                                       \
-            auto server_handle = ctx_ptr_->CreateServer<ibmw::protocols::example::ExampleServiceCoServer>();        \
-            server_handle->GetFooData.ServeInline([this](ibmw::rpc::ContextRef ctx,                                 \
-                                                         const ibmw::protocols::example::GetFooDataReq& req,        \
-                                                         ibmw::protocols::example::GetFooDataRsp& rsp) {            \
+            auto serverHandle = ctx_ptr_->CreateServer<ibmw::protocols::example::ExampleServiceCoServer>();         \
+            serverHandle->GetFooData.ServeInline([this](ibmw::rpc::ContextRef ctx,                                  \
+                                                        const ibmw::protocols::example::GetFooDataReq& req,         \
+                                                        ibmw::protocols::example::GetFooDataRsp& rsp) {             \
                 return _ibmw_dds_rpc_server_marshalling_helper_rpc_server_module_get_foo_data(this, ctx, req, rsp); \
             });                                                                                                     \
                                                                                                                     \
-            server_handle->GetBarData.ServeInline([this](ibmw::rpc::ContextRef ctx,                                 \
-                                                         const ibmw::protocols::example::GetBarDataReq& req,        \
-                                                         ibmw::protocols::example::GetBarDataRsp& rsp) {            \
+            serverHandle->GetBarData.ServeInline([this](ibmw::rpc::ContextRef ctx,                                  \
+                                                        const ibmw::protocols::example::GetBarDataReq& req,         \
+                                                        ibmw::protocols::example::GetBarDataRsp& rsp) {             \
                 return _ibmw_dds_rpc_server_marshalling_helper_rpc_server_module_get_bar_data(this, ctx, req, rsp); \
             });                                                                                                     \
                                                                                                                     \

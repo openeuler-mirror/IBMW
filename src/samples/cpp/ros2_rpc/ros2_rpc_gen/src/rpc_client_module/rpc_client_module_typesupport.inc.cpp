@@ -23,14 +23,14 @@ namespace ros2_rpc_demo {
 template <typename SelfT>
 inline void _ibmw_ros2_rpc_client_loop_body_impl(SelfT* self)
 {
-    constexpr int MS_PER_SECOND = 1000;
+    constexpr int msPerSecond = 1000;
     // Deadline of one service call.
-    constexpr std::chrono::seconds CALL_TIMEOUT{3};
+    constexpr std::chrono::seconds callTimeout{3};
     MW_INFO("Start RpcLoop.");
 
     uint32_t count = 0;
     while (self->run_flag_) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<uint32_t>(MS_PER_SECOND / self->rpc_frq_)));
+        std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<uint32_t>(msPerSecond / self->rpc_frq_)));
         count++;
 
         MW_INFO("Loop count : {} -------------------------", count);
@@ -42,12 +42,12 @@ inline void _ibmw_ros2_rpc_client_loop_body_impl(SelfT* self)
         req.data.assign(count % 8 + 1, static_cast<uint8_t>(count));
         // IBMW_RPC_CLIENT_REQUEST_PARAMETER_BUILD_ROS_TEST_RPC_END
 
-        auto ctx_ptr = self->access_->NewContextSharedPtr();
-        ctx_ptr->SetTimeout(CALL_TIMEOUT);
+        auto ctxPtr = self->access_->NewContextSharedPtr();
+        ctxPtr->SetTimeout(callTimeout);
 
         MW_INFO("start new service call. req:\n{}", example_ros2::srv::to_yaml(req));
 
-        auto status = self->access_->RosTestRpc(ctx_ptr, req, rsp);
+        auto status = self->access_->RosTestRpc(ctxPtr, req, rsp);
 
         if (status.OK()) {
             // IBMW_RPC_CLIENT_RESPONSE_PARAMETER_CONSUME_ROS_TEST_RPC_BEGIN

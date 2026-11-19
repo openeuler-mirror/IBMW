@@ -505,7 +505,9 @@ def _gen_constructor(name: str, fields: list, enum_names: set,
     inits = []
     for f in fields:
         cpp_type = resolve_cpp_type(f["type"], enum_names, msg_names)
-        param_name = f"{f['name']}_"
+        # camelBack + "In" keeps the parameter distinct from the member it initializes.
+        parts = f["name"].split("_")
+        param_name = parts[0] + "".join(x[:1].upper() + x[1:] for x in parts[1:]) + "In"
         # Use move semantics for string, vector, array, and nested message types
         is_nested = msg_names and f["type"] in msg_names
         if (f["type"] == "string" or f["type"].startswith("vector<")
@@ -540,7 +542,7 @@ def _gen_calculate_serialized_size(msg: dict, enum_names: set,
     lines = ["template <>"]
     lines.extend(_pack_args(
         "inline size_t calculate_serialized_size",
-        ["CdrSizeCalculator& calculator", f"const {fq_name}& data", "size_t& current_alignment"], ""))
+        ["CdrSizeCalculator& calculator", f"const {fq_name}& data", "size_t& currentAlignment"], ""))
     lines.append("{")
     lines.append("    size_t total = 0;")
     for i, f in enumerate(fields):
@@ -549,7 +551,7 @@ def _gen_calculate_serialized_size(msg: dict, enum_names: set,
         else:
             member = f"data.{f['name']}"
         lines.extend(_pack_args("    total += calculator.calculate_member_serialized_size",
-                                [f"MemberId({i})", member, "current_alignment"], ";"))
+                                [f"MemberId({i})", member, "currentAlignment"], ";"))
     lines.append("    return total;")
     lines.append("}")
     return "\n".join(lines)

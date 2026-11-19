@@ -505,8 +505,8 @@ void {name}::Stop()
     MW_INFO("Received ROS2 interop message [{{}}]", receive_count_);
     // TODO: process msg fields here
 
-    auto serialization_type = ctx.GetSerializationType();
-    MW_DEBUG("Serialization type: {{}}", serialization_type);
+    auto serializationType = ctx.GetSerializationType();
+    MW_DEBUG("Serialization type: {{}}", serializationType);
 }}
 
 }} // namespace {ns}
@@ -635,11 +635,11 @@ void {name}::OnMessage(const std::shared_ptr<const {msg_type}>& msg)
 {{
     // Default impl: log every 5th message. Override in a subclass or
     // edit in place to do real work. msg is non-null on entry.
-    // Log the first few messages, then every LOG_EVERY_NTH one.
-    constexpr uint64_t ALWAYS_LOGGED_COUNT = 3;
-    constexpr uint64_t LOG_EVERY_NTH = 5;
+    // Log the first few messages, then every logEveryNth one.
+    constexpr uint64_t alwaysLoggedCount = 3;
+    constexpr uint64_t logEveryNth = 5;
     uint64_t count = received_.load();
-    if (count <= ALWAYS_LOGGED_COUNT || (count % LOG_EVERY_NTH == 0)) {{
+    if (count <= alwaysLoggedCount || (count % logEveryNth == 0)) {{
 {recv_log}
     }}
 }}
@@ -967,11 +967,11 @@ namespace {ns} {{
     // IBMW: user code begin (on_message_body)
     // Default impl: log every 5th message. Override in a subclass or
     // edit in place to do real work. msg is non-null on entry.
-    // Log the first few messages, then every LOG_EVERY_NTH one.
-    constexpr uint64_t ALWAYS_LOGGED_COUNT = 3;
-    constexpr uint64_t LOG_EVERY_NTH = 5;
+    // Log the first few messages, then every logEveryNth one.
+    constexpr uint64_t alwaysLoggedCount = 3;
+    constexpr uint64_t logEveryNth = 5;
     uint64_t count = received_.load();
-    if (count <= ALWAYS_LOGGED_COUNT || (count % LOG_EVERY_NTH == 0)) {{
+    if (count <= alwaysLoggedCount || (count % logEveryNth == 0)) {{
 {recv_log}
     }}
     // IBMW: user code end (on_message_body)
@@ -1139,10 +1139,10 @@ def _dds_rpc_server_setup_lines(name: str, dds_ns: str, svc_name: str, methods: 
         "        try {",
     ]
     create = f"ctx_ptr_->CreateServer<{dds_ns}::{svc_name}CoServer>();"
-    if len(f"            auto server_handle = {create}") <= 118:
-        lines.append(f"            auto server_handle = {create}")
+    if len(f"            auto serverHandle = {create}") <= 118:
+        lines.append(f"            auto serverHandle = {create}")
     else:
-        lines.extend(["            auto server_handle =", f"                {create}"])
+        lines.extend(["            auto serverHandle =", f"                {create}"])
     for method in methods:
         method_name = method["name"]
         _, _, params = _dds_rpc_method_types(dds_ns, method)
@@ -1150,7 +1150,7 @@ def _dds_rpc_server_setup_lines(name: str, dds_ns: str, svc_name: str, methods: 
             body_call = (f"return {helper_name(method_name)}", ["this", "ctx", "req", "rsp"])
         else:
             body_call = (f"return On{method_name}", ["ctx", "req", "rsp"])
-        lines.extend(sole_lambda_call("            ", f"server_handle->{method_name}.ServeInline", params, body_call,
+        lines.extend(sole_lambda_call("            ", f"serverHandle->{method_name}.ServeInline", params, body_call,
                                       limit=118))
         lines.append("")
     lines.extend([
@@ -1322,7 +1322,7 @@ def _dds_rpc_client_helper_head(helper_name: str) -> list[str]:
         f"inline ibmw::co::Task<void> {helper_name}(SelfT* self)",
         "{",
         "    // Pause between two rounds of RPC calls.",
-        "    constexpr std::chrono::seconds ROUND_INTERVAL{2};",
+        "    constexpr std::chrono::seconds roundInterval{2};",
         "    try {",
         '        MW_INFO("Start RPC loop.");',
         "",
@@ -1338,7 +1338,7 @@ _DDS_RPC_CLIENT_HELPER_TAIL = [
     "",
     "            // Wait 2 seconds before next round",
     *layout_call("            ", "co_await ibmw::co::ScheduleAfter",
-                 ["ibmw::co::IbmwExecutor(self->time_executor_)", "ROUND_INTERVAL"], ";"),
+                 ["ibmw::co::IbmwExecutor(self->time_executor_)", "roundInterval"], ";"),
     "        }",
     "",
     '        MW_INFO("Exit RPC loop.");',

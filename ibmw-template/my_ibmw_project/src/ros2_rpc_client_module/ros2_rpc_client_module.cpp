@@ -26,22 +26,22 @@ bool Ros2RpcClientModule::Setup(ibmw::Runtime core)
     core_ = core;
 
     try {
-        std::string file_path = std::string(core_.GetConfigurator().GetConfigFilePath());
-        if (!file_path.empty()) {
-            YAML::Node cfg_node = YAML::LoadFile(file_path);
-            if (cfg_node["Ros2RpcClientModule"] && cfg_node["Ros2RpcClientModule"]["rpc_frq"]) {
-                rpc_frq_ = cfg_node["Ros2RpcClientModule"]["rpc_frq"].as<double>();
+        std::string filePath = std::string(core_.GetConfigurator().GetConfigFilePath());
+        if (!filePath.empty()) {
+            YAML::Node cfgNode = YAML::LoadFile(filePath);
+            if (cfgNode["Ros2RpcClientModule"] && cfgNode["Ros2RpcClientModule"]["rpc_frq"]) {
+                rpc_frq_ = cfgNode["Ros2RpcClientModule"]["rpc_frq"].as<double>();
             }
         }
 
-        auto rpc_handle = core_.GetService();
-        MW_CHECK_LOG_THROW(core_.GetLogger(), rpc_handle, ibmw::common::util::kLogLevelError,
+        auto rpcHandle = core_.GetService();
+        MW_CHECK_LOG_THROW(core_.GetLogger(), rpcHandle, ibmw::common::util::kLogLevelError,
                            "Get service handle failed.");
 
-        bool ret = example_ros2::srv::RegisterRosTestRpcClientFunc(rpc_handle);
+        bool ret = example_ros2::srv::RegisterRosTestRpcClientFunc(rpcHandle);
         MW_REQUIRE(ret, "Register ROS2 RPC client failed.");
 
-        access_ = std::make_shared<example_ros2::srv::RosTestRpcSyncAccess>(rpc_handle);
+        access_ = std::make_shared<example_ros2::srv::RosTestRpcSyncAccess>(rpcHandle);
 
         MW_INFO("Ros2RpcClientModule::Setup succeeded.");
     } catch (const std::exception& e) {

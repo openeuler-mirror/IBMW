@@ -110,11 +110,11 @@ public:
     FibonacciActionServer() = default;
     ~FibonacciActionServer() { Stop(); }
 
-    bool Start(uint32_t domain_id)
+    bool Start(uint32_t domainId)
     {
         dds::DomainParticipantQos pqos;
         pqos.name("ibmw_fibonacci_action_dds_server");
-        participant_ = dds::DomainParticipantFactory::get_instance()->create_participant(domain_id, pqos);
+        participant_ = dds::DomainParticipantFactory::get_instance()->create_participant(domainId, pqos);
         if (participant_ == nullptr) {
             std::cerr << "[FAIL] create_participant failed" << std::endl;
             return false;
@@ -126,28 +126,28 @@ public:
             return false;
         }
 
-        const auto endpoint_names = action_common::MakeEndpointNames("/fibonacci");
-        if (!CreateService<Traits::SendGoalRequest, Traits::SendGoalResponse>(
-                endpoint_names.send_goal_request, endpoint_names.send_goal_reply, send_goal_,
-                &FibonacciActionServer::OnSendGoal)) {
+        const auto endpointNames = action_common::MakeEndpointNames("/fibonacci");
+        if (!CreateService<Traits::SendGoalRequest, Traits::SendGoalResponse>(endpointNames.send_goal_request,
+                                                                              endpointNames.send_goal_reply, send_goal_,
+                                                                              &FibonacciActionServer::OnSendGoal)) {
             return false;
         }
         if (!CreateService<Traits::GetResultRequest, Traits::GetResultResponse>(
-                endpoint_names.get_result_request, endpoint_names.get_result_reply, get_result_,
+                endpointNames.get_result_request, endpointNames.get_result_reply, get_result_,
                 &FibonacciActionServer::OnGetResult)) {
             return false;
         }
         if (!CreateService<action_msgs::srv::CancelGoal::Request, action_msgs::srv::CancelGoal::Response>(
-                endpoint_names.cancel_goal_request, endpoint_names.cancel_goal_reply, cancel_goal_,
+                endpointNames.cancel_goal_request, endpointNames.cancel_goal_reply, cancel_goal_,
                 &FibonacciActionServer::OnCancelGoal)) {
             return false;
         }
-        if (!CreatePublisher<Traits::FeedbackMessage>(endpoint_names.feedback, action_common::FeedbackQosProfile(),
+        if (!CreatePublisher<Traits::FeedbackMessage>(endpointNames.feedback, action_common::FeedbackQosProfile(),
                                                       feedback_topic_, feedback_writer_)) {
             return false;
         }
-        if (!CreatePublisher<action_msgs::msg::GoalStatusArray>(
-                endpoint_names.status, action_common::StatusQosProfile(), status_topic_, status_writer_)) {
+        if (!CreatePublisher<action_msgs::msg::GoalStatusArray>(endpointNames.status, action_common::StatusQosProfile(),
+                                                                status_topic_, status_writer_)) {
             return false;
         }
 
@@ -193,18 +193,18 @@ public:
         Traits::SendGoalResponse response;
         response.accepted = false;
         response.stamp = NowTime();
-        bool publish_status = false;
+        bool publishStatus = false;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             const auto decision = runtime_.AcceptGoal(request.goal_id, response.stamp, request.goal.order);
             if (decision.accepted) {
                 workers_[decision.key] = std::thread([this, key = decision.key] { ExecuteGoal(key); });
                 response.accepted = true;
-                publish_status = true;
+                publishStatus = true;
             } else if (decision.failure == action_common::GoalAcceptanceFailure::kInvalidOrder) {
                 std::cerr << "[WARN] Rejecting goal with unsupported order=" << request.goal.order
                           << " (allowed range: 1.." << action_common::kMaxFibonacciOrder << ")" << std::endl;
-                publish_status = true;
+                publishStatus = true;
             } else if (decision.failure == action_common::GoalAcceptanceFailure::kDuplicateGoal) {
                 std::cerr << "[WARN] Rejecting duplicate goal id" << std::endl;
             } else if (decision.failure == action_common::GoalAcceptanceFailure::kCapacityFull) {
@@ -213,7 +213,7 @@ public:
         }
 
         WriteResponse(send_goal_.writer, response, identity);
-        if (publish_status) {
+        if (publishStatus) {
             PublishStatus();
         }
     }
@@ -261,19 +261,19 @@ private:
     using ServiceEndpoint = action_server::ServiceEndpoint<FibonacciActionServer, ReqT, RspT>;
 
     template <typename ReqT, typename RspT>
-    bool CreateService(const std::string& req_topic_name, const std::string& rsp_topic_name,
+    bool CreateService(const std::string& reqTopicName, const std::string& rspTopicName,
                        ServiceEndpoint<ReqT, RspT>& endpoint,
                        void (FibonacciActionServer::*handler)(const ReqT&, const rtps::SampleIdentity&))
     {
         return action_server::CreateService<FibonacciActionServer, ReqT, RspT>(
-            participant_, publisher_, subscriber_, req_topic_name, rsp_topic_name, endpoint, *this, handler);
+            participant_, publisher_, subscriber_, reqTopicName, rspTopicName, endpoint, *this, handler);
     }
 
     template <typename MsgT>
-    bool CreatePublisher(const std::string& topic_name, const action_common::EndpointQosProfile& qos_profile,
+    bool CreatePublisher(const std::string& topicName, const action_common::EndpointQosProfile& qosProfile,
                          dds::Topic*& topic, dds::DataWriter*& writer)
     {
-        return action_server::CreatePublisher<MsgT>(participant_, publisher_, topic_name, qos_profile, owned_types_,
+        return action_server::CreatePublisher<MsgT>(participant_, publisher_, topicName, qosProfile, owned_types_,
                                                     topic, writer);
     }
 
@@ -305,8 +305,8 @@ private:
         while (!stopping_.load()) {
             std::this_thread::sleep_for(EXECUTE_TICK_PERIOD);
             std::vector<PendingResult> pending;
-            std::vector<int32_t> final_sequence;
-            int8_t final_status = action_msgs::msg::GoalStatus::STATUS_UNKNOWN;
+            std::vector<int32_t> finalSequence;
+            int8_t finalStatus = action_msgs::msg::GoalStatus::STATUS_UNKNOWN;
             bool terminal = false;
             {
                 std::lock_guard<std::mutex> lock(mutex_);
@@ -317,16 +317,16 @@ private:
                 if (transition.terminal) {
                     terminal = true;
                     pending = std::move(transition.pending_results);
-                    final_sequence = transition.final_sequence;
-                    final_status = transition.final_status;
+                    finalSequence = transition.final_sequence;
+                    finalStatus = transition.final_status;
                 }
             }
             PublishFeedback(key);
             PublishStatus();
             if (terminal) {
-                auto response = MakeResultResponse(final_status, final_sequence);
-                for (const auto& pending_result : pending) {
-                    WriteResponse(get_result_.writer, response, pending_result.identity);
+                auto response = MakeResultResponse(finalStatus, finalSequence);
+                for (const auto& pendingResult : pending) {
+                    WriteResponse(get_result_.writer, response, pendingResult.identity);
                 }
                 return;
             }
@@ -352,17 +352,17 @@ private:
     {
         action_msgs::msg::GoalStatusArray array;
         const auto now = Clock::now();
-        std::vector<std::thread> retained_workers;
+        std::vector<std::thread> retainedWorkers;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             const auto snapshot = runtime_.SnapshotStatusAndPrune(now, std::chrono::seconds(60));
             for (const auto& key : snapshot.pruned_keys) {
-                auto worker_it = workers_.find(key);
-                if (worker_it != workers_.end()) {
-                    if (worker_it->second.joinable()) {
-                        retained_workers.push_back(std::move(worker_it->second));
+                auto workerIt = workers_.find(key);
+                if (workerIt != workers_.end()) {
+                    if (workerIt->second.joinable()) {
+                        retainedWorkers.push_back(std::move(workerIt->second));
                     }
-                    workers_.erase(worker_it);
+                    workers_.erase(workerIt);
                 }
             }
             for (const auto& entry : snapshot.status_list) {
@@ -373,7 +373,7 @@ private:
                 array.status_list.push_back(status);
             }
         }
-        for (auto& worker : retained_workers) {
+        for (auto& worker : retainedWorkers) {
             if (worker.joinable()) {
                 worker.join();
             }
@@ -428,39 +428,39 @@ std::optional<uint32_t> ParseDomainId(int argc, char** argv)
             return 0U;
         }
     }
-    uint32_t domain_id = 0;
-    if (!action_common::ParseInteger<uint32_t>(text, 0, action_common::kMaxDomainId, domain_id)) {
+    uint32_t domainId = 0;
+    if (!action_common::ParseInteger<uint32_t>(text, 0, action_common::kMaxDomainId, domainId)) {
         std::cerr << "[FAIL] Invalid value for " << flag << ": '" << text << "'" << std::endl;
         return std::nullopt;
     }
-    return domain_id;
+    return domainId;
 }
 
 } // namespace
 
 int main(int argc, char** argv)
 {
-    const auto domain_id = ParseDomainId(argc, argv);
-    if (!domain_id.has_value()) {
+    const auto domainId = ParseDomainId(argc, argv);
+    if (!domainId.has_value()) {
         return 2;
     }
     // Block SIGINT/SIGTERM before Start() spawns any thread (FastDDS, status,
     // workers) so every thread inherits the mask, then take them synchronously
     // with sigwait() instead of polling a flag set by a handler.
-    sigset_t stop_signals;
-    sigemptyset(&stop_signals);
-    sigaddset(&stop_signals, SIGINT);
-    sigaddset(&stop_signals, SIGTERM);
-    if (pthread_sigmask(SIG_BLOCK, &stop_signals, nullptr) != 0) {
+    sigset_t stopSignals;
+    sigemptyset(&stopSignals);
+    sigaddset(&stopSignals, SIGINT);
+    sigaddset(&stopSignals, SIGTERM);
+    if (pthread_sigmask(SIG_BLOCK, &stopSignals, nullptr) != 0) {
         std::cerr << "[FAIL] Cannot block SIGINT/SIGTERM" << std::endl;
         return 1;
     }
     FibonacciActionServer server;
-    if (!server.Start(*domain_id)) {
+    if (!server.Start(*domainId)) {
         return 1;
     }
-    int signal_number = 0;
-    if (sigwait(&stop_signals, &signal_number) != 0) {
+    int signalNumber = 0;
+    if (sigwait(&stopSignals, &signalNumber) != 0) {
         std::cerr << "[FAIL] sigwait failed" << std::endl;
         return 1;
     }

@@ -26,10 +26,10 @@ bool {{ class_name }}::Setup(ibmw::Runtime core) {
 
   try {
     // Read cfg
-    auto file_path = core_.GetConfigurator().GetConfigFilePath();
-    if (!file_path.empty()) {
-      YAML::Node cfg_node = YAML::LoadFile(std::string(file_path));
-      for (const auto& itr : cfg_node) {
+    auto filePath = core_.GetConfigurator().GetConfigFilePath();
+    if (!filePath.empty()) {
+      YAML::Node cfgNode = YAML::LoadFile(std::string(filePath));
+      for (const auto& itr : cfgNode) {
 {%- raw %}
         std::string k = itr.first.as<std::string>();
         std::string v = itr.second.as<std::string>();

@@ -37,8 +37,8 @@ struct HelloMsg {
     int64_t timestamp = 0;
 
     HelloMsg() = default;
-    HelloMsg(uint64_t id_, std::string message_, int64_t timestamp_)
-        : id(id_), message(std::move(message_)), timestamp(timestamp_)
+    HelloMsg(uint64_t idIn, std::string messageIn, int64_t timestampIn)
+        : id(idIn), message(std::move(messageIn)), timestamp(timestampIn)
     {}
 
     void serialize(eprosima::fastcdr::Cdr& cdr) const { cdr << id << message << timestamp; }
@@ -57,13 +57,12 @@ namespace fastcdr {
 // Size calculation
 template <>
 inline size_t calculate_serialized_size(CdrSizeCalculator& calculator,
-                                        const ibmw::examples::dds_native_demo::HelloMsg& data,
-                                        size_t& current_alignment)
+                                        const ibmw::examples::dds_native_demo::HelloMsg& data, size_t& currentAlignment)
 {
     size_t total = 0;
-    total += calculator.calculate_member_serialized_size(MemberId(0), data.id, current_alignment);
-    total += calculator.calculate_member_serialized_size(MemberId(1), data.message, current_alignment);
-    total += calculator.calculate_member_serialized_size(MemberId(2), data.timestamp, current_alignment);
+    total += calculator.calculate_member_serialized_size(MemberId(0), data.id, currentAlignment);
+    total += calculator.calculate_member_serialized_size(MemberId(1), data.message, currentAlignment);
+    total += calculator.calculate_member_serialized_size(MemberId(2), data.timestamp, currentAlignment);
     return total;
 }
 

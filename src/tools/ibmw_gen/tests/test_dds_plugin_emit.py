@@ -564,7 +564,7 @@ class TestDdsPluginEmit(unittest.TestCase):
         )
         inc_h = ts_info["inc_h_content"]
         inc_cc = ts_info["inc_cc_content"]
-        self.assertIn("server_handle->Add.ServeInline(", inc_h)
+        self.assertIn("serverHandle->Add.ServeInline(", inc_h)
         self.assertIn(
             "_ibmw_dds_rpc_server_marshalling_helper_demo_rpc_server_add",
             inc_h,

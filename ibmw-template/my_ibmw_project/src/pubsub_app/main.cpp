@@ -58,10 +58,10 @@ private:
 
 void SignalHandler(int sig)
 {
-    const int saved_errno = errno;
+    const int savedErrno = errno;
     const unsigned char byte = static_cast<unsigned char>(sig);
     [[maybe_unused]] auto ret = write(g_signal_pipe[1], &byte, 1);
-    errno = saved_errno;
+    errno = savedErrno;
 }
 
 bool InstallSignalHandlers()
@@ -103,14 +103,14 @@ int32_t main(int32_t argc, char** argv)
 
     try {
         Engine core;
-        ScopedSignalCore signal_core(&core);
+        ScopedSignalCore signalCore(&core);
 
         // Register modules
-        my_project::PublisherModule module_0;
-        my_project::SubscriberModule module_1;
+        my_project::PublisherModule module0;
+        my_project::SubscriberModule module1;
 
-        core.GetModuleBus().RegisterModule(module_0.NativeHandle());
-        core.GetModuleBus().RegisterModule(module_1.NativeHandle());
+        core.GetModuleBus().RegisterModule(module0.NativeHandle());
+        core.GetModuleBus().RegisterModule(module1.NativeHandle());
 
         // Initialize
         Engine::Options options;

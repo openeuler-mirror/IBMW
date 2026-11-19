@@ -23,9 +23,9 @@ bool JsonRpcClientModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
     service_ref_ = core_.GetService();
-    bool ret_compute =
+    bool retCompute =
         ibmw::json::rpc::RegisterClientFunc<ComputeRequest, ComputeResponse>(service_ref_, kServiceName, "Compute");
-    if (!ret_compute) {
+    if (!retCompute) {
         MW_ERROR("Failed to register client func for {}/Compute", kServiceName);
         return false;
     }
@@ -46,8 +46,8 @@ void JsonRpcClientModule::Stop()
 {
     running_ = false;
     // Grace period that lets the detached RPC loop observe running_ == false.
-    constexpr std::chrono::milliseconds STOP_GRACE_PERIOD{100};
-    std::this_thread::sleep_for(STOP_GRACE_PERIOD);
+    constexpr std::chrono::milliseconds stopGracePeriod{100};
+    std::this_thread::sleep_for(stopGracePeriod);
     MW_INFO("JsonRpcClientModule::Stop.");
 }
 

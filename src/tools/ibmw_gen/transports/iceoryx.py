@@ -261,8 +261,8 @@ void {name}::Stop()
     MW_INFO("Received direct iceoryx message [{{}}]", receive_count_);
     // TODO: process msg fields here
 
-    auto serialization_type = ctx.GetSerializationType();
-    MW_DEBUG("Serialization type: {{}}", serialization_type);
+    auto serializationType = ctx.GetSerializationType();
+    MW_DEBUG("Serialization type: {{}}", serializationType);
 }}
 
 }} // namespace {ns}
@@ -431,11 +431,11 @@ void {name}::OnMessage(const {msg_type}& msg, std::size_t size)
     // edit in place to do real work. The reference points into the
     // iceoryx SHM chunk -- true zero-copy. Do NOT retain `msg` past
     // return; the chunk is released when this callback exits.
-    // Log the first few messages, then every LOG_EVERY_NTH one.
-    constexpr uint64_t ALWAYS_LOGGED_COUNT = 3;
-    constexpr uint64_t LOG_EVERY_NTH = 5;
+    // Log the first few messages, then every logEveryNth one.
+    constexpr uint64_t alwaysLoggedCount = 3;
+    constexpr uint64_t logEveryNth = 5;
     uint64_t count = received_.load();
-    if (count <= ALWAYS_LOGGED_COUNT || (count % LOG_EVERY_NTH == 0)) {{
+    if (count <= alwaysLoggedCount || (count % logEveryNth == 0)) {{
 {recv_log}
     }}
 }}
@@ -615,11 +615,11 @@ namespace {ns} {{
     // edit in place to do real work. The reference points into the
     // iceoryx SHM chunk -- true zero-copy. Do NOT retain `msg` past
     // return; the chunk is released when this callback exits.
-    // Log the first few messages, then every LOG_EVERY_NTH one.
-    constexpr uint64_t ALWAYS_LOGGED_COUNT = 3;
-    constexpr uint64_t LOG_EVERY_NTH = 5;
+    // Log the first few messages, then every logEveryNth one.
+    constexpr uint64_t alwaysLoggedCount = 3;
+    constexpr uint64_t logEveryNth = 5;
     uint64_t count = received_.load();
-    if (count <= ALWAYS_LOGGED_COUNT || (count % LOG_EVERY_NTH == 0)) {{
+    if (count <= alwaysLoggedCount || (count % logEveryNth == 0)) {{
 {recv_log}
     }}
     // IBMW: user code end (on_message_body)

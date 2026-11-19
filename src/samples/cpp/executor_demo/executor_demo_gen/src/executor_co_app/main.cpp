@@ -53,10 +53,10 @@ private:
 
 void SignalHandler(int sig)
 {
-    const int saved_errno = errno;
+    const int savedErrno = errno;
     const unsigned char byte = static_cast<unsigned char>(sig);
     [[maybe_unused]] auto ret = write(g_signal_pipe[1], &byte, 1);
-    errno = saved_errno;
+    errno = savedErrno;
 }
 
 bool InstallSignalHandlers()
@@ -98,7 +98,7 @@ int32_t main(int32_t argc, char** argv)
 
     try {
         Engine core;
-        ScopedSignalCore signal_core(&core);
+        ScopedSignalCore signalCore(&core);
 
         // Initialize
         Engine::Options options;
@@ -108,15 +108,14 @@ int32_t main(int32_t argc, char** argv)
         core.Initialize(options);
 
         // Create module handle (module name must match YAML config)
-        ibmw::Runtime module_handle(core.GetModuleBus().CreateModule("ExecutorCoModule"));
+        ibmw::Runtime moduleHandle(core.GetModuleBus().CreateModule("ExecutorCoModule"));
 
-        MW_LOG(module_handle.GetLogger(), ibmw::common::util::kLogLevelInfo, "App mode started successfully.");
+        MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo, "App mode started successfully.");
 
         // Start the engine asynchronously
         auto fu = core.AsyncStart();
 
-        MW_LOG(module_handle.GetLogger(), ibmw::common::util::kLogLevelInfo,
-               "Engine is running. Press Ctrl+C to stop.");
+        MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo, "Engine is running. Press Ctrl+C to stop.");
 
         // Wait for shutdown signal
         fu.wait();

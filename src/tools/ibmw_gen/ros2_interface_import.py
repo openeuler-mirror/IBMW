@@ -2424,38 +2424,38 @@ def _render_ibmw_rpc_bridge_runtime_header(package: str, files: list[str]) -> st
             _cxx_member_fn("    ", "static const ibmw_type_support_base_t* ResponseTypeSupport()",
                            "return ibmw::GetRos2MessageTypeSupport<Response>();"),
         ])
-        handler_args = ["ibmw::rpc::ContextRef ctx_ref", "const Request& request", "Response& response"]
+        handler_args = ["ibmw::rpc::ContextRef ctxRef", "const Request& request", "Response& response"]
         service_ctor = _cxx_ctor_head(
             "    ", f"{type_name}SyncServiceAdapter()",
             f"ibmw::rpc::ServiceBase({runtime}::kRpcType, {runtime}::kServiceGroup)", empty_body=False)
         handle_call = _cxx_assign(
             "            ", "auto status", f"Handle{type_name}(",
-            ["ctx_ref", "*static_cast<const Request*>(req)", "*static_cast<Response*>(rsp)"], ");")
+            ["ctxRef", "*static_cast<const Request*>(req)", "*static_cast<Response*>(rsp)"], ");")
         register_service = _cxx_wrap(
             "        RegisterServiceFunc(",
             [f"{runtime}::kFuncName", f"{runtime}::ServiceTypeSupport()", f"{runtime}::RequestTypeSupport()",
-             f"{runtime}::ResponseTypeSupport()", "std::move(service_callback)"], ");", call=True)
+             f"{runtime}::ResponseTypeSupport()", "std::move(serviceCallback)"], ");", call=True)
         handle_decl = _cxx_wrap(f"    virtual ibmw::rpc::Status Handle{type_name}(", handler_args, ")")
         register_client_decl = _cxx_wrap(
             f"inline bool Register{type_name}ClientFunc(",
-            ["ibmw::rpc::ServiceRef service_ref", "std::string_view service_name"], ")")
+            ["ibmw::rpc::ServiceRef serviceRef", "std::string_view serviceName"], ")")
         register_client_call = _cxx_wrap(
-            "    return service_ref.RegisterClientFunc(",
-            [f"{runtime}::kRpcType", "service_name", f"{runtime}::kFuncName", f"{runtime}::ServiceTypeSupport()",
+            "    return serviceRef.RegisterClientFunc(",
+            [f"{runtime}::kRpcType", "serviceName", f"{runtime}::kFuncName", f"{runtime}::ServiceTypeSupport()",
              f"{runtime}::RequestTypeSupport()", f"{runtime}::ResponseTypeSupport()"], ");", call=True)
         register_default = _cxx_wrap(
-            f"    return Register{type_name}ClientFunc(", ["service_ref", f"{runtime}::kServiceGroup"], ");",
+            f"    return Register{type_name}ClientFunc(", ["serviceRef", f"{runtime}::kServiceGroup"], ");",
             call=True)
         client_ctor = _cxx_ctor_head(
-            "    ", f"explicit {type_name}SyncClientAdapter(ibmw::rpc::ServiceRef service_ref)",
-            f"ibmw::rpc::SyncAccessBase(service_ref, {runtime}::kRpcType, {runtime}::kServiceGroup)",
+            "    ", f"explicit {type_name}SyncClientAdapter(ibmw::rpc::ServiceRef serviceRef)",
+            f"ibmw::rpc::SyncAccessBase(serviceRef, {runtime}::kRpcType, {runtime}::kServiceGroup)",
             empty_body=True)
         client_named_ctor = _cxx_ctor_head(
-            "    ", f"{type_name}SyncClientAdapter(ibmw::rpc::ServiceRef service_ref, std::string_view service_name)",
-            f"ibmw::rpc::SyncAccessBase(service_ref, {runtime}::kRpcType, service_name)", empty_body=True)
+            "    ", f"{type_name}SyncClientAdapter(ibmw::rpc::ServiceRef serviceRef, std::string_view serviceName)",
+            f"ibmw::rpc::SyncAccessBase(serviceRef, {runtime}::kRpcType, serviceName)", empty_body=True)
         call_decl = _cxx_wrap(f"    ibmw::rpc::Status {type_name}(", handler_args, ")")
         full_func_name = _cxx_assign(
-            "        ", "const std::string full_func_name", "ibmw::rpc::GetFullFuncName(",
+            "        ", "const std::string fullFuncName", "ibmw::rpc::GetFullFuncName(",
             ["rpc_type_", "service_name_", f"{runtime}::kFuncName"], ");")
         adapters.append(
             f"""
@@ -2475,12 +2475,12 @@ public:
     using Response = {type_name}RpcBridgeRuntime::Response;
 
 {service_ctor}
-        ibmw::rpc::ServiceFunc service_callback([this](const ibmw_service_context_base_t* ctx, const void* req,
-                                                       void* rsp, ibmw_function_base_t* result_callback_ptr) {{
-            ibmw::rpc::ServiceCallback result_callback(result_callback_ptr);
-            ibmw::rpc::ContextRef ctx_ref(ctx);
+        ibmw::rpc::ServiceFunc serviceCallback([this](const ibmw_service_context_base_t* ctx, const void* req,
+                                                      void* rsp, ibmw_function_base_t* resultCallbackPtr) {{
+            ibmw::rpc::ServiceCallback resultCallback(resultCallbackPtr);
+            ibmw::rpc::ContextRef ctxRef(ctx);
 {handle_call}
-            result_callback(status.Code());
+            resultCallback(status.Code());
         }});
 {register_service}
     }}
@@ -2489,7 +2489,7 @@ public:
 
 {handle_decl}
     {{
-        (void)ctx_ref;
+        (void)ctxRef;
         (void)request;
         (void)response;
         return ibmw::rpc::Status(IBMW_RPC_STATUS_SVR_NOT_IMPLEMENTED);
@@ -2501,7 +2501,7 @@ public:
 {register_client_call}
 }}
 
-inline bool Register{type_name}ClientFunc(ibmw::rpc::ServiceRef service_ref)
+inline bool Register{type_name}ClientFunc(ibmw::rpc::ServiceRef serviceRef)
 {{
 {register_default}
 }}
@@ -2518,7 +2518,7 @@ public:
 {call_decl}
     {{
 {full_func_name}
-        return Call(full_func_name, ctx_ref, request, response);
+        return Call(fullFuncName, ctxRef, request, response);
     }}
 }};
 """.strip()
@@ -3113,8 +3113,8 @@ def _render_ibmw_action_server_runtime_header(package: str, files: list[str]) ->
         )
         runtime_ctor = _cxx_ctor_head(
             "    ",
-            f"explicit {type_name}ActionServerRuntime(std::string action_name = Traits::kRos2ActionName)",
-            "server_(std::move(action_name))",
+            f"explicit {type_name}ActionServerRuntime(std::string actionName = Traits::kRos2ActionName)",
+            "server_(std::move(actionName))",
             True,
         )
         binding_args = [
@@ -3129,7 +3129,7 @@ def _render_ibmw_action_server_runtime_header(package: str, files: list[str]) ->
         )
         to_feedback_head = _cxx_wrap(
             "    static Traits::FeedbackMessage ToFeedbackMessage(",
-            ["const Traits::GoalId& goal_id", "const Hook::FeedbackPayload&"],
+            ["const Traits::GoalId& goalId", "const Hook::FeedbackPayload&"],
             ")",
         )
         # clang-format keeps the name after the type when the arguments align there, then tries the name on its
@@ -3181,7 +3181,7 @@ public:
 
 {runtime_ctor}
 
-    bool Start(uint32_t domain_id = 0U) {{ return server_.Start(domain_id); }}
+    bool Start(uint32_t domainId = 0U) {{ return server_.Start(domainId); }}
     void Stop() {{ server_.Stop(); }}
 
     ServerNode& server() {{ return server_; }}
@@ -3211,7 +3211,7 @@ template <>
 {to_feedback_head}
     {{
         Traits::FeedbackMessage message;
-        message.goal_id = goal_id;
+        message.goal_id = goalId;
         return message;
     }}
 }};

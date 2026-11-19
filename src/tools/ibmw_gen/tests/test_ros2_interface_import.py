@@ -342,8 +342,8 @@ string name
             self.assertIn("ibmw::GetRos2MessageTypeSupport<Request>()", rpc_runtime_header)
             self.assertIn("class AddSyncServiceAdapter : public ibmw::rpc::ServiceBase", rpc_runtime_header)
             self.assertIn("class SetModeSyncServiceAdapter : public ibmw::rpc::ServiceBase", rpc_runtime_header)
-            self.assertIn("inline bool RegisterAddClientFunc(ibmw::rpc::ServiceRef service_ref", rpc_runtime_header)
-            self.assertIn("inline bool RegisterSetModeClientFunc(ibmw::rpc::ServiceRef service_ref", rpc_runtime_header)
+            self.assertIn("inline bool RegisterAddClientFunc(ibmw::rpc::ServiceRef serviceRef", rpc_runtime_header)
+            self.assertIn("inline bool RegisterSetModeClientFunc(ibmw::rpc::ServiceRef serviceRef", rpc_runtime_header)
             self.assertIn("class AddSyncClientAdapter : public ibmw::rpc::SyncAccessBase", rpc_runtime_header)
             self.assertIn("class SetModeSyncClientAdapter : public ibmw::rpc::SyncAccessBase", rpc_runtime_header)
             self.assertIn("HandleAdd(", rpc_runtime_header)
@@ -765,7 +765,7 @@ string name
             self.assertIn("::ibmw::action::ActionServerNode<DoThingActionTraits", server_runtime)
             self.assertIn("kRclFreeRuntime = true", server_runtime)
             self.assertIn("kUsesRcl = false", server_runtime)
-            self.assertIn("bool Start(uint32_t domain_id = 0U)", server_runtime)
+            self.assertIn("bool Start(uint32_t domainId = 0U)", server_runtime)
             self.assertEqual(report_json["ibmw_wrapper"]["action_runtime"]["status"],
                              "rcl_free_server_runtime_template")
             self.assertEqual(

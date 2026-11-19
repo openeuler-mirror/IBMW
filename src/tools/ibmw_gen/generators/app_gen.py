@@ -79,10 +79,10 @@ private:
 
 void SignalHandler(int sig)
 {
-    const int saved_errno = errno;
+    const int savedErrno = errno;
     const unsigned char byte = static_cast<unsigned char>(sig);
     [[maybe_unused]] auto ret = write(g_signal_pipe[1], &byte, 1);
-    errno = saved_errno;
+    errno = savedErrno;
 }
 
 bool InstallSignalHandlers()
@@ -124,7 +124,7 @@ def _module_dir(mod_name: str) -> str:
 def _gen_bare_app(app: dict, project: dict) -> str:
     """Generate main.cpp for bare app (uses CreateModule + AsyncStart)."""
     app_name = app["_snake_name"]
-    handle_line = wrap_call("        ", "ibmw::Runtime module_handle",
+    handle_line = wrap_call("        ", "ibmw::Runtime moduleHandle",
                             [f'core.GetModuleBus().CreateModule("{app['modules'][0]}")'], ";")
 
     return f"""{_COPYRIGHT}
@@ -156,7 +156,7 @@ int32_t main(int32_t argc, char** argv)
 
     try {{
         Engine core;
-        ScopedSignalCore signal_core(&core);
+        ScopedSignalCore signalCore(&core);
 
         // Initialize
         Engine::Options options;
@@ -168,13 +168,12 @@ int32_t main(int32_t argc, char** argv)
         // Create module handle (module name must match YAML config)
 {handle_line}
 
-        MW_LOG(module_handle.GetLogger(), ibmw::common::util::kLogLevelInfo, "App mode started successfully.");
+        MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo, "App mode started successfully.");
 
         // Start the engine asynchronously
         auto fu = core.AsyncStart();
 
-        MW_LOG(module_handle.GetLogger(), ibmw::common::util::kLogLevelInfo,
-               "Engine is running. Press Ctrl+C to stop.");
+        MW_LOG(moduleHandle.GetLogger(), ibmw::common::util::kLogLevelInfo, "Engine is running. Press Ctrl+C to stop.");
 
         // Wait for shutdown signal
         fu.wait();
@@ -216,7 +215,7 @@ def _gen_standard_app(app: dict, project: dict) -> str:
     decl_lines = []
     reg_lines = []
     for i, mod_name in enumerate(mod_names):
-        var = f"module_{i}"
+        var = f"module{i}"
         decl_lines.append(f"        {ns}::{mod_name} {var};")
         reg_lines.append(f"        core.GetModuleBus().RegisterModule({var}.NativeHandle());")
     decl_block = "\n".join(decl_lines)
@@ -255,7 +254,7 @@ int32_t main(int32_t argc, char** argv)
 
     try {{
         Engine core;
-        ScopedSignalCore signal_core(&core);
+        ScopedSignalCore signalCore(&core);
 
         // Register modules
 {decl_block}

@@ -42,15 +42,15 @@ public:
     };
 
     template <typename UuidT>
-    void ResetActiveGoal(const UuidT& goal_id)
+    void ResetActiveGoal(const UuidT& goalId)
     {
-        runtime_.ResetActiveGoal(goal_id);
+        runtime_.ResetActiveGoal(goalId);
     }
 
     template <typename UuidT>
-    bool ObserveFeedback(const UuidT& goal_id, const std::vector<int32_t>& sequence)
+    bool ObserveFeedback(const UuidT& goalId, const std::vector<int32_t>& sequence)
     {
-        return runtime_.ObserveFeedback(goal_id, sequence);
+        return runtime_.ObserveFeedback(goalId, sequence);
     }
 
     FeedbackValidation ValidateFeedbackPrefix(const std::vector<int32_t>& expected) const
@@ -67,14 +67,14 @@ public:
     }
 
     template <typename StatusListT>
-    void ObserveStatusList(const StatusListT& status_list)
+    void ObserveStatusList(const StatusListT& statusList)
     {
-        runtime_.ObserveStatusList(status_list);
+        runtime_.ObserveStatusList(statusList);
     }
 
-    StatusSummary SummarizeTerminalStatus(int8_t terminal_status) const
+    StatusSummary SummarizeTerminalStatus(int8_t terminalStatus) const
     {
-        return runtime_.SummarizeTerminalStatus(terminal_status);
+        return runtime_.SummarizeTerminalStatus(terminalStatus);
     }
 
     static std::size_t SaturatingIncrement(std::size_t value, std::size_t increment)

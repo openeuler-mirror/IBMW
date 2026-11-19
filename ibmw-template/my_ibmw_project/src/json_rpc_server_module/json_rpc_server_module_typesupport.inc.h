@@ -41,8 +41,8 @@ private:
     do {                                                                                           \
         core_ = (core_expr);                                                                       \
         service_ = std::make_unique<IbmwJsonRpcServerJsonRpcServerModuleComputeServiceImpl>(this); \
-        auto rpc_handle = core_.GetService();                                                      \
-        bool ret = rpc_handle.RegisterService(service_.get());                                     \
+        auto rpcHandle = core_.GetService();                                                       \
+        bool ret = rpcHandle.RegisterService(service_.get());                                      \
         if (!ret) {                                                                                \
             MW_ERROR("Failed to register ComputeService!");                                        \
             return false;                                                                          \

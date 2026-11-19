@@ -96,39 +96,39 @@ inline void ApplyStatusEndpointQos(eprosima::fastdds::dds::DataWriterQos& qos)
     ApplyEndpointQosProfile(qos, StatusQosProfile());
 }
 
-inline rtps_compat::WriteParams MakeServiceRequestWriteParams(const rtps_compat::GUID_t& reply_reader_guid,
+inline rtps_compat::WriteParams MakeServiceRequestWriteParams(const rtps_compat::GUID_t& replyReaderGuid,
                                                               uint32_t sequence)
 {
     rtps_compat::WriteParams params;
-    params.related_sample_identity().writer_guid() = reply_reader_guid;
+    params.related_sample_identity().writer_guid() = replyReaderGuid;
     params.related_sample_identity().sequence_number(rtps_compat::SequenceNumber_t(0, sequence));
     return params;
 }
 
 inline rtps_compat::SampleIdentity MakeCanonicalServiceRequestIdentity(
-    const eprosima::fastdds::dds::SampleInfo& sample_info)
+    const eprosima::fastdds::dds::SampleInfo& sampleInfo)
 {
-    auto identity = sample_info.sample_identity;
-    const auto& related_guid = sample_info.related_sample_identity.writer_guid();
-    if (related_guid != rtps_compat::GUID_t::unknown()) {
-        identity.writer_guid() = related_guid;
+    auto identity = sampleInfo.sample_identity;
+    const auto& relatedGuid = sampleInfo.related_sample_identity.writer_guid();
+    if (relatedGuid != rtps_compat::GUID_t::unknown()) {
+        identity.writer_guid() = relatedGuid;
     }
     return identity;
 }
 
 inline rtps_compat::WriteParams MakeServiceResponseWriteParams(
-    const rtps_compat::SampleIdentity& canonical_request_identity)
+    const rtps_compat::SampleIdentity& canonicalRequestIdentity)
 {
     rtps_compat::WriteParams params;
-    params.related_sample_identity(canonical_request_identity);
+    params.related_sample_identity(canonicalRequestIdentity);
     return params;
 }
 
-inline bool ServiceReplyMatchesRequest(const rtps_compat::SampleIdentity& related_sample_identity,
-                                       const rtps_compat::GUID_t& reply_reader_guid, uint32_t sequence)
+inline bool ServiceReplyMatchesRequest(const rtps_compat::SampleIdentity& relatedSampleIdentity,
+                                       const rtps_compat::GUID_t& replyReaderGuid, uint32_t sequence)
 {
-    return related_sample_identity.writer_guid() == reply_reader_guid &&
-           related_sample_identity.sequence_number().low == sequence;
+    return relatedSampleIdentity.writer_guid() == replyReaderGuid &&
+           relatedSampleIdentity.sequence_number().low == sequence;
 }
 
 } // namespace ibmw::internal::ros2_action_dds

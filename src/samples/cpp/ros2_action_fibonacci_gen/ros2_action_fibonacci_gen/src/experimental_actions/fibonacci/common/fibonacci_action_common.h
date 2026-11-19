@@ -46,9 +46,9 @@ inline std::string StripOneLeadingSlash(std::string name)
     return ibmw::internal::ros2_action_dds::StripOneLeadingSlash(std::move(name));
 }
 
-inline EndpointNames MakeEndpointNames(const std::string& action_name)
+inline EndpointNames MakeEndpointNames(const std::string& actionName)
 {
-    return ibmw::internal::ros2_action_dds::MakeEndpointNames(action_name);
+    return ibmw::internal::ros2_action_dds::MakeEndpointNames(actionName);
 }
 
 inline EndpointQosProfile ServiceQosProfile()
@@ -68,7 +68,7 @@ inline EndpointQosProfile StatusQosProfile()
 
 // Parses the whole of `text` as a base-10 integer in [min_value, max_value].
 template <typename T>
-bool ParseInteger(const char* text, T min_value, T max_value, T& out)
+bool ParseInteger(const char* text, T minValue, T maxValue, T& out)
 {
     if (text == nullptr || *text == '\0') {
         return false;
@@ -76,7 +76,7 @@ bool ParseInteger(const char* text, T min_value, T max_value, T& out)
     const char* end = text + std::strlen(text);
     T value{};
     const auto [ptr, ec] = std::from_chars(text, end, value);
-    if (ec != std::errc() || ptr != end || value < min_value || value > max_value) {
+    if (ec != std::errc() || ptr != end || value < minValue || value > maxValue) {
         return false;
     }
     out = value;
@@ -120,11 +120,11 @@ inline bool IsValidGoalOrder(int32_t order)
     return order > 0 && order <= kMaxFibonacciOrder;
 }
 
-inline bool CanAcceptGoal(std::size_t active_goals, std::size_t retained_goals,
-                          std::size_t max_active = kDefaultMaxConcurrentGoals,
-                          std::size_t max_retained = kDefaultMaxRetainedGoals)
+inline bool CanAcceptGoal(std::size_t activeGoals, std::size_t retainedGoals,
+                          std::size_t maxActive = kDefaultMaxConcurrentGoals,
+                          std::size_t maxRetained = kDefaultMaxRetainedGoals)
 {
-    return active_goals < max_active && retained_goals < max_retained;
+    return activeGoals < maxActive && retainedGoals < maxRetained;
 }
 
 template <typename UuidT>
@@ -140,16 +140,16 @@ std::string UuidToString(const UuidT& uuid)
 }
 
 template <typename UuidT, typename TimeT>
-bool IsCancelAllActiveRequest(const UuidT& goal_id, const TimeT& stamp)
+bool IsCancelAllActiveRequest(const UuidT& goalId, const TimeT& stamp)
 {
-    return ibmw::internal::ros2_action_dds::IsCancelAllActiveRequest(goal_id, stamp);
+    return ibmw::internal::ros2_action_dds::IsCancelAllActiveRequest(goalId, stamp);
 }
 
 template <typename ClockT = std::chrono::steady_clock>
-bool ResultRetentionExpired(typename ClockT::time_point terminal_time, typename ClockT::time_point now,
+bool ResultRetentionExpired(typename ClockT::time_point terminalTime, typename ClockT::time_point now,
                             std::chrono::seconds retention)
 {
-    return ibmw::internal::ros2_action_dds::ResultRetentionExpired<ClockT>(terminal_time, now, retention);
+    return ibmw::internal::ros2_action_dds::ResultRetentionExpired<ClockT>(terminalTime, now, retention);
 }
 
 } // namespace ibmw::samples::ros2_action_fibonacci

@@ -22,7 +22,7 @@ template <typename SelfT>
 inline ibmw::co::Task<void> _ibmw_dds_rpc_client_loop_body_impl_rpc_client_module(SelfT* self)
 {
     // Pause between two rounds of RPC calls.
-    constexpr std::chrono::seconds ROUND_INTERVAL{2};
+    constexpr std::chrono::seconds roundInterval{2};
     try {
         MW_INFO("Start RPC loop.");
 
@@ -87,7 +87,7 @@ inline ibmw::co::Task<void> _ibmw_dds_rpc_client_loop_body_impl_rpc_client_modul
             ++counter;
 
             // Wait 2 seconds before next round
-            co_await ibmw::co::ScheduleAfter(ibmw::co::IbmwExecutor(self->time_executor_), ROUND_INTERVAL);
+            co_await ibmw::co::ScheduleAfter(ibmw::co::IbmwExecutor(self->time_executor_), roundInterval);
         }
 
         MW_INFO("Exit RPC loop.");

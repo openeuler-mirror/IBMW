@@ -826,29 +826,29 @@ def _gen_rpc_client_setup_body(mod: dict[str, object]) -> str:
         else:
             register_client = f"{pkg}::srv::Register{svc}ClientFunc"
             access_type = f"{pkg}::srv::{svc}SyncAccess"
-        rpc_frq_if = f'            if (cfg_node["{name}"] && cfg_node["{name}"]["rpc_frq"]) {{'
+        rpc_frq_if = f'            if (cfgNode["{name}"] && cfgNode["{name}"]["rpc_frq"]) {{'
         if len(rpc_frq_if) > 120:
-            rpc_frq_if = (f'            if (cfg_node["{name}"] &&\n'
-                          f'                cfg_node["{name}"]["rpc_frq"]) {{')
+            rpc_frq_if = (f'            if (cfgNode["{name}"] &&\n'
+                          f'                cfgNode["{name}"]["rpc_frq"]) {{')
         return f"""    core_ = core;
 
     try {{
-        std::string file_path = std::string(core_.GetConfigurator().GetConfigFilePath());
-        if (!file_path.empty()) {{
-            YAML::Node cfg_node = YAML::LoadFile(file_path);
+        std::string filePath = std::string(core_.GetConfigurator().GetConfigFilePath());
+        if (!filePath.empty()) {{
+            YAML::Node cfgNode = YAML::LoadFile(filePath);
 {rpc_frq_if}
-                rpc_frq_ = cfg_node[\"{name}\"][\"rpc_frq\"].as<double>();
+                rpc_frq_ = cfgNode[\"{name}\"][\"rpc_frq\"].as<double>();
             }}
         }}
 
-        auto rpc_handle = core_.GetService();
-        MW_CHECK_LOG_THROW(core_.GetLogger(), rpc_handle, ibmw::common::util::kLogLevelError,
+        auto rpcHandle = core_.GetService();
+        MW_CHECK_LOG_THROW(core_.GetLogger(), rpcHandle, ibmw::common::util::kLogLevelError,
                            \"Get service handle failed.\");
 
-        bool ret = {register_client}(rpc_handle);
+        bool ret = {register_client}(rpcHandle);
         MW_REQUIRE(ret, \"Register ROS2 RPC client failed.\");
 
-        access_ = std::make_shared<{access_type}>(rpc_handle);
+        access_ = std::make_shared<{access_type}>(rpcHandle);
 
         MW_INFO(\"{name}::Setup succeeded.\");
     }} catch (const std::exception& e) {{
@@ -869,8 +869,8 @@ def _gen_rpc_client_setup_body(mod: dict[str, object]) -> str:
             method_name = str(method["name"])
             req_type = str(method["request"])
             rsp_type = str(method["response"])
-            method_var = _snake(method_name)
-            lhs = f"bool ret_{method_var}"
+            ret_var = "ret" + "".join(part[:1].upper() + part[1:] for part in _snake(method_name).split("_"))
+            lhs = f"bool {ret_var}"
             call = (f"ibmw::json::rpc::RegisterClientFunc<{req_type}, {rsp_type}>"
                     f'(service_ref_, kServiceName, "{method_name}")')
             register_stmt = wrap_assign("    ", lhs, call)
@@ -880,7 +880,7 @@ def _gen_rpc_client_setup_body(mod: dict[str, object]) -> str:
                     ["service_ref_", "kServiceName", f'"{method_name}"'], ";")
             registrations.append(
                 f"""{register_stmt}
-    if (!ret_{method_var}) {{
+    if (!{ret_var}) {{
         MW_ERROR(\"Failed to register client func for {{}}/{method_name}\", kServiceName);
         return false;
     }}"""
@@ -941,8 +941,8 @@ def _gen_rpc_client_stop_body(mod: dict[str, object]) -> str:
     if transport == "json":
         return f"""    running_ = false;
     // Grace period that lets the detached RPC loop observe running_ == false.
-    constexpr std::chrono::milliseconds STOP_GRACE_PERIOD{{100}};
-    std::this_thread::sleep_for(STOP_GRACE_PERIOD);
+    constexpr std::chrono::milliseconds stopGracePeriod{{100}};
+    std::this_thread::sleep_for(stopGracePeriod);
     MW_INFO(\"{name}::Stop.\");"""
     raise ValueError(f"unsupported unified rpc_client transport: {transport}")
 

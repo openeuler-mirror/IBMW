@@ -24,7 +24,7 @@ template <typename SelfT>
 inline void _ibmw_json_rpc_client_loop_body_impl(SelfT* self)
 {
     // Pause between two RPC calls of the demo loop.
-    constexpr std::chrono::milliseconds CALL_INTERVAL{500};
+    constexpr std::chrono::milliseconds callInterval{500};
     uint32_t round = 0;
 
     while (self->running_) {
@@ -57,7 +57,7 @@ inline void _ibmw_json_rpc_client_loop_body_impl(SelfT* self)
             }
             // IBMW_RPC_CLIENT_RETURN_STATUS_HANDLING_COMPUTE_END
 
-            std::this_thread::sleep_for(CALL_INTERVAL);
+            std::this_thread::sleep_for(callInterval);
         }
 
         ++round;

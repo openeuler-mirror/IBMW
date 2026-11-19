@@ -151,20 +151,20 @@ public:
 
 #if IBMW_ACTION_HAS_MODERN_FASTDDS
     bool serialize(const void* const data, rtps_compat::SerializedPayload_t& payload,
-                   eprosima::fastdds::dds::DataRepresentationId_t data_representation) override
+                   eprosima::fastdds::dds::DataRepresentationId_t dataRepresentation) override
 #else
-    bool serialize(void* data, rtps_compat::SerializedPayload_t* payload_ptr) override
+    bool serialize(void* data, rtps_compat::SerializedPayload_t* payloadPtr) override
 #endif
     {
 #if IBMW_ACTION_HAS_MODERN_FASTDDS
-        static_cast<void>(data_representation);
+        static_cast<void>(dataRepresentation);
 #else
-        auto& payload = *payload_ptr;
+        auto& payload = *payloadPtr;
 #endif
         const auto& msg = *static_cast<const MsgT*>(data);
-        const auto estimated_size = static_cast<uint32_t>(Ros2FastTypeTraits<MsgT>::Size(msg) + 4U);
-        if (payload.max_size < estimated_size) {
-            payload.reserve(estimated_size);
+        const auto estimatedSize = static_cast<uint32_t>(Ros2FastTypeTraits<MsgT>::Size(msg) + 4U);
+        if (payload.max_size < estimatedSize) {
+            payload.reserve(estimatedSize);
         }
         eprosima::fastcdr::FastBuffer buffer(reinterpret_cast<char*>(payload.data), payload.max_size);
         eprosima::fastcdr::Cdr cdr(buffer, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN, kActionCdrType);
@@ -185,11 +185,11 @@ public:
 #if IBMW_ACTION_HAS_MODERN_FASTDDS
     bool deserialize(rtps_compat::SerializedPayload_t& payload, void* data) override
 #else
-    bool deserialize(rtps_compat::SerializedPayload_t* payload_ptr, void* data) override
+    bool deserialize(rtps_compat::SerializedPayload_t* payloadPtr, void* data) override
 #endif
     {
 #if !IBMW_ACTION_HAS_MODERN_FASTDDS
-        auto& payload = *payload_ptr;
+        auto& payload = *payloadPtr;
 #endif
         auto& msg = *static_cast<MsgT*>(data);
         eprosima::fastcdr::FastBuffer buffer(reinterpret_cast<char*>(payload.data), payload.length);
@@ -200,9 +200,9 @@ public:
 
 #if IBMW_ACTION_HAS_MODERN_FASTDDS
     uint32_t calculate_serialized_size(const void* const data,
-                                       eprosima::fastdds::dds::DataRepresentationId_t data_representation) override
+                                       eprosima::fastdds::dds::DataRepresentationId_t dataRepresentation) override
     {
-        static_cast<void>(data_representation);
+        static_cast<void>(dataRepresentation);
         const auto& msg = *static_cast<const MsgT*>(data);
         return static_cast<uint32_t>(Ros2FastTypeTraits<MsgT>::Size(msg) + 4U);
     }
@@ -211,13 +211,13 @@ public:
     void delete_data(void* data) override { delete static_cast<MsgT*>(data); }
 
     bool compute_key(rtps_compat::SerializedPayload_t& /*payload*/, rtps_compat::InstanceHandle_t& /*ihandle*/,
-                     bool /*force_md5*/ = false) override
+                     bool /*forceMd5*/ = false) override
     {
         return false;
     }
 
     bool compute_key(const void* const /*data*/, rtps_compat::InstanceHandle_t& /*ihandle*/,
-                     bool /*force_md5*/ = false) override
+                     bool /*forceMd5*/ = false) override
     {
         return false;
     }

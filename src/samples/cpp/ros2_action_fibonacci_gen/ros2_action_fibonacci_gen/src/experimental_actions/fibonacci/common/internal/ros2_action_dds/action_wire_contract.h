@@ -52,9 +52,9 @@ inline std::string StripOneLeadingSlash(std::string name)
     return name;
 }
 
-inline EndpointNames MakeEndpointNames(const std::string& action_name)
+inline EndpointNames MakeEndpointNames(const std::string& actionName)
 {
-    const std::string action = StripOneLeadingSlash(action_name);
+    const std::string action = StripOneLeadingSlash(actionName);
     EndpointNames names;
     names.send_goal_request = "rq/" + action + "/_action/send_goalRequest";
     names.send_goal_reply = "rr/" + action + "/_action/send_goalReply";
@@ -95,16 +95,16 @@ std::string UuidToString(const UuidT& uuid)
 }
 
 template <typename UuidT, typename TimeT>
-bool IsCancelAllActiveRequest(const UuidT& goal_id, const TimeT& stamp)
+bool IsCancelAllActiveRequest(const UuidT& goalId, const TimeT& stamp)
 {
-    return IsZeroUuid(goal_id) && stamp.sec == 0 && stamp.nanosec == 0;
+    return IsZeroUuid(goalId) && stamp.sec == 0 && stamp.nanosec == 0;
 }
 
 template <typename ClockT = std::chrono::steady_clock>
-bool ResultRetentionExpired(typename ClockT::time_point terminal_time, typename ClockT::time_point now,
+bool ResultRetentionExpired(typename ClockT::time_point terminalTime, typename ClockT::time_point now,
                             std::chrono::seconds retention)
 {
-    return terminal_time + retention < now;
+    return terminalTime + retention < now;
 }
 
 } // namespace ibmw::internal::ros2_action_dds

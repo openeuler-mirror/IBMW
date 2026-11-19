@@ -32,11 +32,11 @@ void PointShmLoanedSubscriber::OnMessage(const geometry_msgs::msg::Point& msg, s
     // edit in place to do real work. The reference points into the
     // shm chunk -- true zero-copy. Do NOT retain `msg` past
     // return; the chunk is released when this callback exits.
-    // Log the first few messages, then every LOG_EVERY_NTH one.
-    constexpr uint64_t ALWAYS_LOGGED_COUNT = 3;
-    constexpr uint64_t LOG_EVERY_NTH = 5;
+    // Log the first few messages, then every logEveryNth one.
+    constexpr uint64_t alwaysLoggedCount = 3;
+    constexpr uint64_t logEveryNth = 5;
     uint64_t count = received_.load();
-    if (count <= ALWAYS_LOGGED_COUNT || (count % LOG_EVERY_NTH == 0)) {
+    if (count <= alwaysLoggedCount || (count % logEveryNth == 0)) {
         MW_INFO("[RECV] {} #{} size={} ptr={}", "point_topic", count, size, static_cast<const void*>(&msg));
     }
     // IBMW: user code end (on_message_body)

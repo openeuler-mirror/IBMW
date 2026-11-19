@@ -90,43 +90,42 @@ public:
         std::vector<std::string> pruned_keys;
     };
 
-    AcceptGoalDecision AcceptGoal(const UuidT& goal_id, const TimeT& stamp, int8_t accepted_status,
-                                  std::size_t max_active, std::size_t max_retained)
+    AcceptGoalDecision AcceptGoal(const UuidT& goalId, const TimeT& stamp, int8_t acceptedStatus, std::size_t maxActive,
+                                  std::size_t maxRetained)
     {
         AcceptGoalDecision decision;
-        decision.key = UuidToString(goal_id);
+        decision.key = UuidToString(goalId);
         if (goals_.find(decision.key) != goals_.end()) {
             decision.code = ActionGoalAcceptCode::kDuplicateGoal;
             return decision;
         }
-        if (ActiveGoalCount() >= max_active || goals_.size() >= max_retained) {
+        if (ActiveGoalCount() >= maxActive || goals_.size() >= maxRetained) {
             decision.code = ActionGoalAcceptCode::kCapacityFull;
             return decision;
         }
 
         GoalRecord goal;
-        goal.goal_id = goal_id;
+        goal.goal_id = goalId;
         goal.stamp = stamp;
-        goal.status = accepted_status;
+        goal.status = acceptedStatus;
         goals_.emplace(decision.key, std::move(goal));
         decision.accepted = true;
         return decision;
     }
 
-    bool SetExecuting(const std::string& key, int8_t executing_status)
+    bool SetExecuting(const std::string& key, int8_t executingStatus)
     {
         auto it = goals_.find(key);
         if (it == goals_.end()) {
             return false;
         }
-        it->second.status = executing_status;
+        it->second.status = executingStatus;
         return true;
     }
 
-    GetResultDecision GetResult(const UuidT& goal_id, PendingResultT pending_result,
-                                std::size_t max_pending_results_per_goal)
+    GetResultDecision GetResult(const UuidT& goalId, PendingResultT pendingResult, std::size_t maxPendingResultsPerGoal)
     {
-        auto it = goals_.find(UuidToString(goal_id));
+        auto it = goals_.find(UuidToString(goalId));
         if (it == goals_.end()) {
             return GetResultDecision{.immediate = true, .status = 0, .code = ActionGetResultCode::kImmediateUnknown};
         }
@@ -134,39 +133,39 @@ public:
             return GetResultDecision{
                 .immediate = true, .status = it->second.status, .code = ActionGetResultCode::kImmediateTerminal};
         }
-        if (it->second.pending_results.size() >= max_pending_results_per_goal) {
+        if (it->second.pending_results.size() >= maxPendingResultsPerGoal) {
             return GetResultDecision{.immediate = true, .status = 0, .code = ActionGetResultCode::kPendingQueueFull};
         }
-        it->second.pending_results.push_back(std::move(pending_result));
+        it->second.pending_results.push_back(std::move(pendingResult));
         return GetResultDecision{};
     }
 
-    CancelDecision CancelGoal(const UuidT& goal_id, const TimeT& stamp, int8_t canceling_status, int8_t return_none,
-                              int8_t return_unknown_goal_id)
+    CancelDecision CancelGoal(const UuidT& goalId, const TimeT& stamp, int8_t cancelingStatus, int8_t returnNone,
+                              int8_t returnUnknownGoalId)
     {
         CancelDecision decision;
-        decision.return_code = return_unknown_goal_id;
-        const auto request_key = UuidToString(goal_id);
-        const bool cancel_all_active = IsCancelAllActiveRequest(goal_id, stamp);
+        decision.return_code = returnUnknownGoalId;
+        const auto requestKey = UuidToString(goalId);
+        const bool cancelAllActive = IsCancelAllActiveRequest(goalId, stamp);
         for (auto& [key, goal] : goals_) {
             if (goal.terminal) {
                 continue;
             }
-            if (!cancel_all_active && key != request_key) {
+            if (!cancelAllActive && key != requestKey) {
                 continue;
             }
             goal.cancel_requested = true;
-            goal.status = canceling_status;
+            goal.status = cancelingStatus;
             decision.goals_canceling.push_back(GoalInfoEntry{.goal_id = goal.goal_id, .stamp = goal.stamp});
-            decision.return_code = return_none;
+            decision.return_code = returnNone;
         }
-        if (decision.goals_canceling.empty() && cancel_all_active) {
-            decision.return_code = return_none;
+        if (decision.goals_canceling.empty() && cancelAllActive) {
+            decision.return_code = returnNone;
         }
         return decision;
     }
 
-    TerminalTransition MarkTerminal(const std::string& key, int8_t terminal_status, TimePoint now)
+    TerminalTransition MarkTerminal(const std::string& key, int8_t terminalStatus, TimePoint now)
     {
         TerminalTransition transition;
         auto it = goals_.find(key);
@@ -174,7 +173,7 @@ public:
             return transition;
         }
         auto& goal = it->second;
-        goal.status = terminal_status;
+        goal.status = terminalStatus;
         goal.terminal = true;
         goal.terminal_time = now;
         transition.found = true;
@@ -206,7 +205,7 @@ public:
         }
     }
 
-    bool HasGoal(const UuidT& goal_id) const { return goals_.find(UuidToString(goal_id)) != goals_.end(); }
+    bool HasGoal(const UuidT& goalId) const { return goals_.find(UuidToString(goalId)) != goals_.end(); }
 
     std::optional<GoalInfoEntry> GoalInfoForKey(const std::string& key) const
     {

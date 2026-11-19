@@ -632,18 +632,18 @@ def _gen_ros2_rpc_client_markerized_typesupport(
         ['"Client get rpc ret, status: {}, rsp: {}"', "status.ToString()", f"{pkg}::srv::to_yaml(rsp)"], ");",
         call=True))
     status_call = "\n".join(_cxx_assign(
-        "        ", "auto status", f"self->access_->{svc}(", ["ctx_ptr", "req", "rsp"], ");"))
+        "        ", "auto status", f"self->access_->{svc}(", ["ctxPtr", "req", "rsp"], ");"))
     helper_block = f"""template <typename SelfT>
 inline void _ibmw_ros2_rpc_client_loop_body_impl(SelfT* self)
 {{
-    constexpr int MS_PER_SECOND = 1000;
+    constexpr int msPerSecond = 1000;
     // Deadline of one service call.
-    constexpr std::chrono::seconds CALL_TIMEOUT{{3}};
+    constexpr std::chrono::seconds callTimeout{{3}};
     MW_INFO("Start RpcLoop.");
 
     uint32_t count = 0;
     while (self->run_flag_) {{
-        std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<uint32_t>(MS_PER_SECOND / self->rpc_frq_)));
+        std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<uint32_t>(msPerSecond / self->rpc_frq_)));
         count++;
 
         MW_INFO("Loop count : {{}} -------------------------", count);
@@ -655,8 +655,8 @@ inline void _ibmw_ros2_rpc_client_loop_body_impl(SelfT* self)
         // TODO: populate req fields here
         {request_end}
 
-        auto ctx_ptr = self->access_->NewContextSharedPtr();
-        ctx_ptr->SetTimeout(CALL_TIMEOUT);
+        auto ctxPtr = self->access_->NewContextSharedPtr();
+        ctxPtr->SetTimeout(callTimeout);
 
 {req_log}
 

@@ -25,10 +25,10 @@
         ctx_ptr_ = std::make_shared<ibmw::context::Context>((core_expr));                                           \
         ctx_ptr_->LetMe();                                                                                          \
         try {                                                                                                       \
-            auto server_handle = ctx_ptr_->CreateServer<dds_rpc_demo::AddTwoIntsServiceCoServer>();                 \
-            server_handle->AddTwoInts.ServeInline([this](ibmw::rpc::ContextRef ctx,                                 \
-                                                         const dds_rpc_demo::AddTwoInts_Request& req,               \
-                                                         dds_rpc_demo::AddTwoInts_Response& rsp) {                  \
+            auto serverHandle = ctx_ptr_->CreateServer<dds_rpc_demo::AddTwoIntsServiceCoServer>();                  \
+            serverHandle->AddTwoInts.ServeInline([this](ibmw::rpc::ContextRef ctx,                                  \
+                                                        const dds_rpc_demo::AddTwoInts_Request& req,                \
+                                                        dds_rpc_demo::AddTwoInts_Response& rsp) {                   \
                 return _ibmw_dds_rpc_server_marshalling_helper_rpc_server_module_add_two_ints(this, ctx, req, rsp); \
             });                                                                                                     \
                                                                                                                     \
