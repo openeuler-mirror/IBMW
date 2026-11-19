@@ -106,6 +106,422 @@ namespace {
 constexpr size_t META_ARRAY_ITEMS_PER_PAIR = 2;
 // Used when the caller did not set a positive rpc timeout.
 constexpr std::chrono::seconds DEFAULT_RPC_TIMEOUT{5};
+// Interval of the rate-limited warnings about bad requests.
+constexpr uint64_t BAD_REQ_LOG_INTERVAL_MS = 5000;
+// HTTP/1.1 in beast's version notation.
+constexpr unsigned HTTP_VERSION_11 = 11;
+
+namespace asio = boost::asio;
+namespace http = boost::beast::http;
+using HttpHandleStatus = ibmw::common::net::AsioHttpServer::HttpHandleStatus;
+using DynRequest = http::request<http::dynamic_body>;
+using DynResponse = http::response<http::dynamic_body>;
+
+// HTTP content types and the serialization types they carry.
+struct MediaTypeEntry {
+    std::string_view content_type;
+    std::string_view serialization_type;
+};
+constexpr std::array<MediaTypeEntry, 3> kMediaTypes{{
+    {"application/json", "json"},
+    {"application/cdr", "cdr"},
+    {"application/ros2", "ros2"},
+}};
+
+const MediaTypeEntry* FindByContentType(std::string_view contentType)
+{
+    for (const auto& entry : kMediaTypes) {
+        if (ibmw::common::net::HttpMediaTypeIs(contentType, entry.content_type)) {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
+const MediaTypeEntry* FindBySerializationType(std::string_view serializationType)
+{
+    for (const auto& entry : kMediaTypes) {
+        if (serializationType == entry.serialization_type) {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
+// Answers a CORS preflight request.
+HttpHandleStatus ReplyOptions(const DynRequest& req, DynResponse& rsp, bool corsAllowed)
+{
+    if (corsAllowed) {
+        rsp.set(http::field::access_control_allow_methods, "POST, OPTIONS");
+        rsp.set(http::field::access_control_allow_headers, "Content-Type, Authorization, X-Requested-With");
+        rsp.set(http::field::access_control_max_age, "86400");
+    }
+
+    rsp.result(http::status::ok);
+    rsp.keep_alive(req.keep_alive());
+    rsp.prepare_payload();
+    return HttpHandleStatus::kOk;
+}
+
+// Keeps the CORS headers already set on rsp.
+HttpHandleStatus ReplyError(const DynRequest& req, DynResponse& rsp, uint32_t code, std::string_view msg)
+{
+    rsp.result(http::status::internal_server_error);
+    rsp.set(HttpRpcDriver::kRpcStatusHeader, std::to_string(code));
+    rsp.set(http::field::content_type, "text/html");
+    boost::beast::ostream(rsp.body()) << "An error occurred: '" << msg << "'";
+    rsp.keep_alive(req.keep_alive());
+    rsp.prepare_payload();
+    return HttpHandleStatus::kOk;
+}
+
+// Read other fields from http header into context; framework fields are
+// set afterwards so a peer cannot override them.
+void ReadPeerMeta(const DynRequest& req, ibmw::rpc::Context& ctx)
+{
+    for (auto const& field : req) {
+        auto key = ibmw::common::util::HttpHeaderDecode(ibmw::common::net::ToStdStringView(field.name_string()));
+        if (!IsPeerMetaKeyAllowed(key)) {
+            continue;
+        }
+        ctx.SetMetaValue(key, ibmw::common::util::HttpHeaderDecode(ibmw::common::net::ToStdStringView(field.value())));
+    }
+}
+
+// Fills the context of a service call; framework fields come after the
+// peer's meta so a peer cannot override them.
+void FillServerContext(const DynRequest& req, ibmw::rpc::Context& ctx, const std::string& serializationType,
+                       const std::string& funcName, std::string_view driverName, std::chrono::nanoseconds timeout)
+{
+    ReadPeerMeta(req, ctx);
+    ctx.SetMetaValue(IBMW_RPC_CONTEXT_KEY_SERIALIZATION_TYPE, serializationType);
+    ctx.SetFunctionName(funcName);
+    ctx.SetMetaValue(IBMW_RPC_CONTEXT_KEY_DRIVER, driverName);
+
+    ctx.SetTimeout(timeout);
+}
+
+// Views of the buffers of a beast body, for deserialization.
+template <typename BufferSequence>
+std::vector<ibmw_buffer_view_t> BufferViews(const BufferSequence& buffers)
+{
+    std::vector<ibmw_buffer_view_t> bufferViewVec;
+    for (auto const buf : boost::beast::buffers_range_ref(buffers)) {
+        bufferViewVec.emplace_back(ibmw_buffer_view_t{.data = buf.data(), .len = buf.size()});
+    }
+    return bufferViewVec;
+}
+
+// Creates the service request and deserializes it from the request body; null if that fails.
+std::shared_ptr<void> DeserializeRequest(const DynRequest& req,
+                                         runtime::core::service::ServiceMessageFrame& serviceInvokeWrapper,
+                                         const std::string& serializationType)
+{
+    const auto& info = serviceInvokeWrapper.info;
+    auto bufferViewVec = BufferViews(req.body().data());
+    ibmw_buffer_array_view_t bufferArrayView{.data = bufferViewVec.data(), .len = bufferViewVec.size()};
+
+    std::shared_ptr<void> serviceReqPtr = info.req_type_support_ref.CreateSharedPtr();
+    serviceInvokeWrapper.req_ptr = serviceReqPtr.get();
+
+    if (!info.req_type_support_ref.Deserialize(serializationType, bufferArrayView, serviceReqPtr.get())) {
+        return nullptr;
+    }
+    return serviceReqPtr;
+}
+
+// Copies a serialized buffer array into prepared beast buffers of the same total size.
+template <typename MutableBufferSequence>
+void CopyBufferArray(const ibmw::util::BufferArrayView& src, const MutableBufferSequence& dst)
+{
+    const auto* data = src.Data();
+    size_t bufferArrayPos = 0;
+    size_t bufferPos = 0;
+
+    for (auto buf : boost::beast::buffers_range_ref(dst)) {
+        size_t curBeastBufPos = 0;
+        while (curBeastBufPos < buf.size()) {
+            size_t curBeastBufferSize = buf.size() - curBeastBufPos;
+            size_t curBufferSize = data[bufferArrayPos].len - bufferPos;
+
+            size_t curCopySize = std::min(curBeastBufferSize, curBufferSize);
+
+            std::copy_n(static_cast<const char*>(data[bufferArrayPos].data) + bufferPos, curCopySize,
+                        static_cast<char*>(buf.data()) + curBeastBufPos);
+
+            bufferPos += curCopySize;
+            if (bufferPos == data[bufferArrayPos].len) {
+                ++bufferArrayPos;
+                bufferPos = 0;
+            }
+
+            curBeastBufPos += curCopySize;
+        }
+    }
+}
+
+// The callback may run on any thread, before or after the handle coroutine
+// suspends, and after it gave up. All hand-over goes through CallState
+// under its mutex: whoever finishes the call first (answer or timeout)
+// takes the suspended coroutine's handler and resumes it. Nothing but
+// the coroutine touches the timer.
+struct CallState {
+    std::mutex mutex;
+    std::atomic<bool> finished{false}; // written under mutex; also read as a hint
+    uint32_t ret_code = 0;
+    std::shared_ptr<ibmw::util::BufferArrayView> rsp_buf;
+    asio::any_completion_handler<void()> waiter;
+};
+
+// Resumes the coroutine on its io_context. If that is already gone the
+// coroutine frame is leaked: destroying it here would touch dead services.
+void ResumeWaiter(const std::weak_ptr<asio::io_context>& ioWeak, asio::any_completion_handler<void()> waiter)
+{
+    if (auto io = ioWeak.lock()) {
+        asio::post(io->get_executor(), std::move(waiter));
+    } else {
+        new asio::any_completion_handler<void()>(std::move(waiter));
+    }
+}
+
+// Finishes the call once (answer or timeout) and resumes a waiting coroutine.
+void CompleteCall(CallState& callState, uint32_t retCode, std::shared_ptr<ibmw::util::BufferArrayView> rspBuf,
+                  const std::weak_ptr<asio::io_context>& ioWeak)
+{
+    asio::any_completion_handler<void()> waiter;
+    {
+        std::lock_guard lock(callState.mutex);
+        if (callState.finished.load(std::memory_order_relaxed)) {
+            return;
+        }
+        callState.finished.store(true, std::memory_order_relaxed);
+        callState.ret_code = retCode;
+        callState.rsp_buf = std::move(rspBuf);
+        waiter = std::move(callState.waiter);
+    }
+    if (waiter) {
+        ResumeWaiter(ioWeak, std::move(waiter));
+    }
+}
+
+// Service callback: serializes the answer and finishes the call.
+void OnServiceDone(CallState& callState, runtime::core::service::ServiceMessageFrame& serviceInvokeWrapper,
+                   const std::string& serializationType, ibmw::rpc::Status status,
+                   const std::weak_ptr<asio::io_context>& ioWeak)
+{
+    // Abandoned (timed out): skip the serialization.
+    if (callState.finished.load(std::memory_order_relaxed)) {
+        return;
+    }
+
+    uint32_t retCode = 0;
+    std::shared_ptr<ibmw::util::BufferArrayView> rspBuf;
+    if (!status.OK()) [[unlikely]] {
+        retCode = status.Code();
+    } else {
+        // service rsp serialization
+        rspBuf = ibmw::runtime::core::service::TrySerializeRspWithCache(serviceInvokeWrapper, serializationType);
+        if (!rspBuf) [[unlikely]] {
+            retCode = IBMW_RPC_STATUS_SVR_SERIALIZATION_FAILED;
+        }
+    }
+
+    CompleteCall(callState, retCode, std::move(rspBuf), ioWeak);
+}
+
+std::chrono::steady_clock::time_point DeadlineAfter(std::chrono::nanoseconds timeout)
+{
+    return timeout >= std::chrono::steady_clock::time_point::max() - std::chrono::steady_clock::now()
+               ? std::chrono::steady_clock::time_point::max()
+               : std::chrono::steady_clock::now() + timeout;
+}
+
+// Suspends until the call is finished by its answer or by the deadline.
+asio::awaitable<void> WaitForAnswer(std::shared_ptr<CallState> callState,
+                                    std::chrono::steady_clock::time_point deadline,
+                                    const std::shared_ptr<asio::io_context>& ioPtr)
+{
+    std::optional<asio::steady_timer> timer;
+    if (deadline != std::chrono::steady_clock::time_point::max()) {
+        timer.emplace(*ioPtr, deadline);
+        timer->async_wait(
+            [callState, ioWeak = std::weak_ptr<asio::io_context>(ioPtr)](const boost::system::error_code& ec) {
+                if (ec) {
+                    return; // cancelled: the call finished first
+                }
+                CompleteCall(*callState, IBMW_RPC_STATUS_TIMEOUT, nullptr, ioWeak);
+            });
+    }
+
+    // The initiation runs once this coroutine is suspended, so the handler
+    // can be resumed from another thread as soon as it is stored.
+    co_await asio::async_initiate<decltype(asio::use_awaitable), void()>(
+        [&callState, ex = ioPtr->get_executor()](auto handler) {
+            asio::any_completion_handler<void()> waiter(std::move(handler));
+            {
+                std::lock_guard lock(callState->mutex);
+                if (!callState->finished.load(std::memory_order_relaxed)) {
+                    callState->waiter = std::move(waiter);
+                    return;
+                }
+            }
+            // Finished between the check above and now.
+            asio::post(ex, std::move(waiter));
+        },
+        asio::use_awaitable);
+
+    if (timer) {
+        timer->cancel();
+    }
+}
+
+// Writes the answer of a finished call into rsp.
+HttpHandleStatus ReplyAnswer(const DynRequest& req, DynResponse& rsp, CallState& callState)
+{
+    uint32_t retCode = 0;
+    std::shared_ptr<ibmw::util::BufferArrayView> rspBuf;
+    {
+        std::lock_guard lock(callState.mutex);
+        retCode = callState.ret_code;
+        rspBuf = std::move(callState.rsp_buf);
+    }
+
+    if (retCode != 0) [[unlikely]] {
+        return ReplyError(req, rsp, retCode, "Handle rpc failed, code: " + std::to_string(retCode) + ".");
+    }
+
+    // Fill http rsp package and copy it directly
+    size_t rspSize = rspBuf->BufferSize();
+    auto rspBeastBuf = rsp.body().prepare(rspSize);
+    CopyBufferArray(*rspBuf, rspBeastBuf);
+    rsp.body().commit(rspSize);
+
+    rsp.keep_alive(req.keep_alive());
+    rsp.prepare_payload();
+    return HttpHandleStatus::kOk;
+}
+
+std::chrono::nanoseconds CallTimeout(const runtime::core::service::ServiceMessageFrame& clientCallWrapper)
+{
+    auto timeout = clientCallWrapper.ctx_ref.Timeout();
+    if (timeout <= std::chrono::nanoseconds(0)) {
+        timeout = DEFAULT_RPC_TIMEOUT;
+    }
+    return timeout;
+}
+
+// Fills content type, context meta and the serialized request into req. Returns an rpc status code.
+uint32_t FillRequest(DynRequest& req, runtime::core::service::ServiceMessageFrame& clientCallWrapper,
+                     const std::string& serializationType)
+{
+    const auto* mediaType = FindBySerializationType(serializationType);
+    if (mediaType == nullptr) {
+        return IBMW_RPC_STATUS_CLI_INVALID_SERIALIZATION_TYPE;
+    }
+    req.set(http::field::content_type, ibmw::common::net::ToBeastStringView(mediaType->content_type));
+
+    // Set other context meta fields to http header
+    auto [metaKeyValsArray, metaKeyValsArrayLen] = clientCallWrapper.ctx_ref.GetMetaKeyValsArray();
+    for (size_t ii = 0; ii + 1 < metaKeyValsArrayLen; ii += META_ARRAY_ITEMS_PER_PAIR) {
+        auto key = ibmw::util::ToStdStringView(metaKeyValsArray[ii]);
+        auto val = ibmw::util::ToStdStringView(metaKeyValsArray[ii + 1]);
+        req.set(ibmw::common::util::HttpHeaderEncode(key), ibmw::common::util::HttpHeaderEncode(val));
+    }
+
+    // client req serialization
+    auto bufferArrayViewPtr =
+        ibmw::runtime::core::service::TrySerializeReqWithCache(clientCallWrapper, serializationType);
+    if (!bufferArrayViewPtr) [[unlikely]] {
+        // Serialization failed
+        return IBMW_RPC_STATUS_CLI_SERIALIZATION_FAILED;
+    }
+
+    // Fill the http req package and copy it directly
+    size_t reqSize = bufferArrayViewPtr->BufferSize();
+    auto reqBeastBuf = req.body().prepare(reqSize);
+    CopyBufferArray(*bufferArrayViewPtr, reqBeastBuf);
+    req.body().commit(reqSize);
+
+    req.prepare_payload();
+    req.keep_alive(true);
+    return IBMW_RPC_STATUS_OK;
+}
+
+// Rpc status of an answer; deserializes the response of a successful call.
+uint32_t ReadResponse(DynResponse& rsp, runtime::core::service::ServiceMessageFrame& clientCallWrapper,
+                      const std::string& serializationType)
+{
+    if (rsp.result() != http::status::ok) [[unlikely]] {
+        const auto statusItr = rsp.find(HttpRpcDriver::kRpcStatusHeader);
+        return HttpRpcDriver::RpcStatusFromHttp(
+            rsp.result_int(),
+            statusItr == rsp.end() ? std::string_view{} : ibmw::common::net::ToStdStringView(statusItr->value()));
+    }
+
+    // client rsp deserialization
+    auto bufferViewVec = BufferViews(rsp.body().data());
+    ibmw_buffer_array_view_t bufferArrayView{.data = bufferViewVec.data(), .len = bufferViewVec.size()};
+
+    bool deserializeRet = clientCallWrapper.info.rsp_type_support_ref.Deserialize(serializationType, bufferArrayView,
+                                                                                  clientCallWrapper.rsp_ptr);
+    if (!deserializeRet) {
+        // Deserialization failed
+        return IBMW_RPC_STATUS_CLI_DESERIALIZATION_FAILED;
+    }
+    return IBMW_RPC_STATUS_OK;
+}
+
+asio::awaitable<void> CallCo(std::shared_ptr<ibmw::common::net::AsioHttpClientPool> httpCliPoolPtr,
+                             std::shared_ptr<runtime::core::service::ServiceMessageFrame> clientCallWrapperPtr,
+                             ibmw::common::util::Url<std::string_view> url)
+{
+    const auto& info = clientCallWrapperPtr->info;
+
+    std::string urlPath(url.path);
+    if (urlPath.empty()) {
+        urlPath = "/rpc" + std::string(rpc::GetFuncNameWithoutPrefix(info.func_name));
+    }
+
+    try {
+        ibmw::common::net::AsioHttpClient::Options cliOptions{.host = std::string(url.host),
+                                                              .service = std::string(url.service)};
+
+        auto clientPtr = co_await httpCliPoolPtr->GetClient(cliOptions);
+        if (!clientPtr) [[unlikely]] {
+            MW_WARN("Can not get http client!");
+            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
+            co_return;
+        }
+
+        DynRequest req{http::verb::post, urlPath, HTTP_VERSION_11};
+        req.set(http::field::host, ibmw::common::net::ToBeastStringView(url.host));
+        req.set(http::field::user_agent, "ibmw");
+
+        auto timeout = CallTimeout(*clientCallWrapperPtr);
+        // Rounded up: the header has whole seconds and the server must not
+        // give up before the client does.
+        req.set(http::field::timeout, std::to_string(std::chrono::ceil<std::chrono::seconds>(timeout).count()));
+
+        std::string serializationType(
+            clientCallWrapperPtr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_SERIALIZATION_TYPE));
+        if (uint32_t code = FillRequest(req, *clientCallWrapperPtr, serializationType); code != IBMW_RPC_STATUS_OK) {
+            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(code));
+            co_return;
+        }
+
+        auto rsp = co_await clientPtr->HttpSendRecvCo<http::dynamic_body, http::dynamic_body>(req, timeout);
+
+        CallResultCallback(*clientCallWrapperPtr,
+                           ibmw::rpc::Status(ReadResponse(rsp, *clientCallWrapperPtr, serializationType)));
+
+        co_return;
+    } catch (const std::exception& e) {
+        MW_WARN("Http call get exception, info: {}", e.what());
+    }
+
+    CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_UNKNOWN));
+    co_return;
+}
 } // namespace
 
 void HttpRpcDriver::Initialize(YAML::Node optionsNode)
@@ -202,291 +618,13 @@ bool HttpRpcDriver::RegisterServiceFunc(const runtime::core::service::ServiceFun
             return false;
         }
 
-        namespace asio = boost::asio;
-        namespace http = boost::beast::http;
-        namespace util = ibmw::common::util;
-
         std::string pattern =
             std::string("/rpc") + std::string(rpc::GetFuncNameWithoutPrefix(serviceFuncWrapper.info.func_name));
 
         ibmw::common::net::AsioHttpServer::HttpHandle<http::dynamic_body> httpHandle =
-            [this, &serviceFuncWrapper](const http::request<http::dynamic_body>& req,
-                                        http::response<http::dynamic_body>& rsp, std::chrono::nanoseconds timeout)
-            -> asio::awaitable<ibmw::common::net::AsioHttpServer::HttpHandleStatus> {
-            // Create a service invoke wrapper
-            auto serviceInvokeWrapperPtr = std::make_shared<runtime::core::service::ServiceMessageFrame>(
-                runtime::core::service::ServiceMessageFrame{.info = serviceFuncWrapper.info});
-            const auto& info = serviceInvokeWrapperPtr->info;
-
-            // Create service ctx
-            auto ctxPtr = std::make_shared<ibmw::rpc::Context>(ibmw_rpc_context_type_t::IBMW_RPC_SERVER_CONTEXT);
-            serviceInvokeWrapperPtr->ctx_ref = ctxPtr;
-
-            // Serialization type
-            std::string serializationType;
-
-            // CORS only for configured origins
-            const bool corsAllowed = SetCorsAllowOrigin(req, rsp);
-
-            // if is a options request
-            if (req.method() == http::verb::options) {
-                if (corsAllowed) {
-                    rsp.set(http::field::access_control_allow_methods, "POST, OPTIONS");
-                    rsp.set(http::field::access_control_allow_headers, "Content-Type, Authorization, X-Requested-With");
-                    rsp.set(http::field::access_control_max_age, "86400");
-                }
-
-                rsp.result(http::status::ok);
-                rsp.keep_alive(req.keep_alive());
-                rsp.prepare_payload();
-                co_return ibmw::common::net::AsioHttpServer::HttpHandleStatus::kOk;
-            }
-
-            // Keeps the CORS headers already set on rsp.
-            auto replyError = [&req, &rsp](uint32_t code, std::string_view msg) {
-                rsp.result(http::status::internal_server_error);
-                rsp.set(kRpcStatusHeader, std::to_string(code));
-                rsp.set(http::field::content_type, "text/html");
-                boost::beast::ostream(rsp.body()) << "An error occurred: '" << msg << "'";
-                rsp.keep_alive(req.keep_alive());
-                rsp.prepare_payload();
-                return ibmw::common::net::AsioHttpServer::HttpHandleStatus::kOk;
+            [this, &serviceFuncWrapper](const DynRequest& req, DynResponse& rsp, std::chrono::nanoseconds timeout) {
+                return HandleServiceRequest(serviceFuncWrapper, req, rsp, timeout);
             };
-
-            auto reqContentTypeItr = req.find(http::field::content_type);
-            if (reqContentTypeItr == req.end()) [[unlikely]] {
-                MW_WARN_INTERVAL(5000, "Http req has no content type, func: {}.", info.func_name);
-                co_return replyError(IBMW_RPC_STATUS_SVR_INVALID_DESERIALIZATION_TYPE, "Http req has no content type.");
-            }
-
-            auto reqContentTypeBoostSw = reqContentTypeItr->value();
-            std::string_view reqContentType(reqContentTypeBoostSw.data(), reqContentTypeBoostSw.size());
-            if (ibmw::common::net::HttpMediaTypeIs(reqContentType, "application/json")) {
-                serializationType = "json";
-                rsp.set(http::field::content_type, "application/json");
-            } else if (ibmw::common::net::HttpMediaTypeIs(reqContentType, "application/cdr")) {
-                serializationType = "cdr";
-                rsp.set(http::field::content_type, "application/cdr");
-            } else if (ibmw::common::net::HttpMediaTypeIs(reqContentType, "application/ros2")) {
-                serializationType = "ros2";
-                rsp.set(http::field::content_type, "application/ros2");
-            } else {
-                MW_WARN_INTERVAL(5000, "Http req has invalid content type {}, func: {}.", reqContentType,
-                                 info.func_name);
-                co_return replyError(IBMW_RPC_STATUS_SVR_INVALID_DESERIALIZATION_TYPE,
-                                     "Http req has invalid content type.");
-            }
-
-            // Read other fields from http header into context; framework fields are
-            // set afterwards so a peer cannot override them.
-            for (auto const& field : req) {
-                auto key =
-                    ibmw::common::util::HttpHeaderDecode(ibmw::common::net::ToStdStringView(field.name_string()));
-                if (!IsPeerMetaKeyAllowed(key)) {
-                    continue;
-                }
-                ctxPtr->SetMetaValue(
-                    key, ibmw::common::util::HttpHeaderDecode(ibmw::common::net::ToStdStringView(field.value())));
-            }
-
-            ctxPtr->SetMetaValue(IBMW_RPC_CONTEXT_KEY_SERIALIZATION_TYPE, serializationType);
-            ctxPtr->SetFunctionName(info.func_name);
-            ctxPtr->SetMetaValue(IBMW_RPC_CONTEXT_KEY_DRIVER, Name());
-
-            ctxPtr->SetTimeout(timeout);
-
-            // service req deserialization
-            const auto& reqBeastBuf = req.body().data();
-            std::vector<ibmw_buffer_view_t> bufferViewVec;
-
-            for (auto const buf : boost::beast::buffers_range_ref(reqBeastBuf)) {
-                bufferViewVec.emplace_back(
-                    ibmw_buffer_view_t{.data = const_cast<void*>(buf.data()), .len = buf.size()});
-            }
-
-            ibmw_buffer_array_view_t bufferArrayView{.data = bufferViewVec.data(), .len = bufferViewVec.size()};
-
-            std::shared_ptr<void> serviceReqPtr = info.req_type_support_ref.CreateSharedPtr();
-            serviceInvokeWrapperPtr->req_ptr = serviceReqPtr.get();
-
-            bool deserializeRet =
-                info.req_type_support_ref.Deserialize(serializationType, bufferArrayView, serviceReqPtr.get());
-
-            if (!deserializeRet) [[unlikely]] {
-                MW_WARN_INTERVAL(5000, "Http req deserialize failed, func: {}.", info.func_name);
-                co_return replyError(IBMW_RPC_STATUS_SVR_DESERIALIZATION_FAILED, "Http req deserialize failed.");
-            }
-
-            // Create service rsp
-            std::shared_ptr<void> serviceRspPtr = info.rsp_type_support_ref.CreateSharedPtr();
-            serviceInvokeWrapperPtr->rsp_ptr = serviceRspPtr.get();
-
-            // The callback may run on any thread, before or after this coroutine
-            // suspends, and after it gave up. All hand-over goes through CallState
-            // under its mutex: whoever finishes the call first (answer or timeout)
-            // takes the suspended coroutine's handler and resumes it. Nothing but
-            // this coroutine touches the timer.
-            struct CallState {
-                std::mutex mutex;
-                std::atomic<bool> finished{false}; // written under mutex; also read as a hint
-                uint32_t ret_code = 0;
-                std::shared_ptr<ibmw::util::BufferArrayView> rsp_buf;
-                asio::any_completion_handler<void()> waiter;
-            };
-            auto callState = std::make_shared<CallState>();
-
-            const auto deadline =
-                timeout >= std::chrono::steady_clock::time_point::max() - std::chrono::steady_clock::now()
-                    ? std::chrono::steady_clock::time_point::max()
-                    : std::chrono::steady_clock::now() + timeout;
-
-            // Resumes the coroutine on its io_context. If that is already gone the
-            // coroutine frame is leaked: destroying it here would touch dead services.
-            auto resume = [](const std::weak_ptr<asio::io_context>& ioWeak,
-                             asio::any_completion_handler<void()> waiter) {
-                if (auto io = ioWeak.lock()) {
-                    asio::post(io->get_executor(), std::move(waiter));
-                } else {
-                    new asio::any_completion_handler<void()>(std::move(waiter));
-                }
-            };
-
-            serviceInvokeWrapperPtr->callback = [serviceInvokeWrapperPtr, ctxPtr, serviceReqPtr, serviceRspPtr,
-                                                 serializationType{std::move(serializationType)},
-                                                 ioWeak = std::weak_ptr<asio::io_context>(io_ptr_), resume,
-                                                 callState](ibmw::rpc::Status status) {
-                // Abandoned (timed out): skip the serialization.
-                if (callState->finished.load(std::memory_order_relaxed)) {
-                    return;
-                }
-
-                uint32_t retCode = 0;
-                std::shared_ptr<ibmw::util::BufferArrayView> rspBuf;
-                if (!status.OK()) [[unlikely]] {
-                    retCode = status.Code();
-                } else {
-                    // service rsp serialization
-                    rspBuf = ibmw::runtime::core::service::TrySerializeRspWithCache(*serviceInvokeWrapperPtr,
-                                                                                    serializationType);
-                    if (!rspBuf) [[unlikely]] {
-                        retCode = IBMW_RPC_STATUS_SVR_SERIALIZATION_FAILED;
-                    }
-                }
-
-                asio::any_completion_handler<void()> waiter;
-                {
-                    std::lock_guard lock(callState->mutex);
-                    if (callState->finished.load(std::memory_order_relaxed)) {
-                        return;
-                    }
-                    callState->finished.store(true, std::memory_order_relaxed);
-                    callState->ret_code = retCode;
-                    callState->rsp_buf = std::move(rspBuf);
-                    waiter = std::move(callState->waiter);
-                }
-                if (waiter) {
-                    resume(ioWeak, std::move(waiter));
-                }
-            };
-
-            // Call service rpc
-            serviceFuncWrapper.service_func(serviceInvokeWrapperPtr);
-
-            // A synchronous answer (the common case) needs no wait at all.
-            if (!callState->finished.load(std::memory_order_acquire)) {
-                std::optional<asio::steady_timer> timer;
-                if (deadline != std::chrono::steady_clock::time_point::max()) {
-                    timer.emplace(*io_ptr_, deadline);
-                    timer->async_wait([callState, ioWeak = std::weak_ptr<asio::io_context>(io_ptr_),
-                                       resume](const boost::system::error_code& ec) {
-                        if (ec) {
-                            return; // cancelled: the call finished first
-                        }
-                        asio::any_completion_handler<void()> waiter;
-                        {
-                            std::lock_guard lock(callState->mutex);
-                            if (callState->finished.load(std::memory_order_relaxed)) {
-                                return;
-                            }
-                            callState->finished.store(true, std::memory_order_relaxed);
-                            callState->ret_code = IBMW_RPC_STATUS_TIMEOUT;
-                            waiter = std::move(callState->waiter);
-                        }
-                        if (waiter) {
-                            resume(ioWeak, std::move(waiter));
-                        }
-                    });
-                }
-
-                // The initiation runs once this coroutine is suspended, so the handler
-                // can be resumed from another thread as soon as it is stored.
-                co_await asio::async_initiate<decltype(asio::use_awaitable), void()>(
-                    [&callState, ex = io_ptr_->get_executor()](auto handler) {
-                        asio::any_completion_handler<void()> waiter(std::move(handler));
-                        {
-                            std::lock_guard lock(callState->mutex);
-                            if (!callState->finished.load(std::memory_order_relaxed)) {
-                                callState->waiter = std::move(waiter);
-                                return;
-                            }
-                        }
-                        // Finished between the check above and now.
-                        asio::post(ex, std::move(waiter));
-                    },
-                    asio::use_awaitable);
-
-                if (timer) {
-                    timer->cancel();
-                }
-            }
-
-            uint32_t retCode = 0;
-            std::shared_ptr<ibmw::util::BufferArrayView> rspBuf;
-            {
-                std::lock_guard lock(callState->mutex);
-                retCode = callState->ret_code;
-                rspBuf = std::move(callState->rsp_buf);
-            }
-
-            if (retCode != 0) [[unlikely]] {
-                co_return replyError(retCode, "Handle rpc failed, code: " + std::to_string(retCode) + ".");
-            }
-
-            // Fill http rsp package and copy it directly
-            size_t rspSize = rspBuf->BufferSize();
-            auto rspBeastBuf = rsp.body().prepare(rspSize);
-
-            const auto* data = rspBuf->Data();
-            size_t bufferArrayPos = 0;
-            size_t bufferPos = 0;
-
-            for (auto buf : boost::beast::buffers_range_ref(rspBeastBuf)) {
-                size_t curBeastBufPos = 0;
-                while (curBeastBufPos < buf.size()) {
-                    size_t curBeastBufferSize = buf.size() - curBeastBufPos;
-                    size_t curBufferSize = data[bufferArrayPos].len - bufferPos;
-
-                    size_t curCopySize = std::min(curBeastBufferSize, curBufferSize);
-
-                    std::copy_n(static_cast<const char*>(data[bufferArrayPos].data) + bufferPos, curCopySize,
-                                static_cast<char*>(buf.data()) + curBeastBufPos);
-
-                    bufferPos += curCopySize;
-                    if (bufferPos == data[bufferArrayPos].len) {
-                        ++bufferArrayPos;
-                        bufferPos = 0;
-                    }
-
-                    curBeastBufPos += curCopySize;
-                }
-            }
-            rsp.body().commit(rspSize);
-
-            rsp.keep_alive(req.keep_alive());
-            rsp.prepare_payload();
-
-            co_return ibmw::common::net::AsioHttpServer::HttpHandleStatus::kOk;
-        };
 
         http_svr_ptr_->RegisterHttpHandleFunc<http::dynamic_body>(pattern, std::move(httpHandle));
         MW_INFO("Register http handle for service, uri '{}'", pattern);
@@ -500,6 +638,77 @@ bool HttpRpcDriver::RegisterServiceFunc(const runtime::core::service::ServiceFun
         MW_ERROR("{}", e.what());
         return false;
     }
+}
+
+asio::awaitable<HttpHandleStatus> HttpRpcDriver::HandleServiceRequest(
+    const runtime::core::service::ServiceFuncWrapper& serviceFuncWrapper, const DynRequest& req, DynResponse& rsp,
+    std::chrono::nanoseconds timeout)
+{
+    // Create a service invoke wrapper
+    auto serviceInvokeWrapperPtr = std::make_shared<runtime::core::service::ServiceMessageFrame>(
+        runtime::core::service::ServiceMessageFrame{.info = serviceFuncWrapper.info});
+    const auto& info = serviceInvokeWrapperPtr->info;
+
+    // Create service ctx
+    auto ctxPtr = std::make_shared<ibmw::rpc::Context>(ibmw_rpc_context_type_t::IBMW_RPC_SERVER_CONTEXT);
+    serviceInvokeWrapperPtr->ctx_ref = ctxPtr;
+
+    // CORS only for configured origins
+    const bool corsAllowed = SetCorsAllowOrigin(req, rsp);
+
+    // if is a options request
+    if (req.method() == http::verb::options) {
+        co_return ReplyOptions(req, rsp, corsAllowed);
+    }
+
+    auto reqContentTypeItr = req.find(http::field::content_type);
+    if (reqContentTypeItr == req.end()) [[unlikely]] {
+        MW_WARN_INTERVAL(BAD_REQ_LOG_INTERVAL_MS, "Http req has no content type, func: {}.", info.func_name);
+        co_return ReplyError(req, rsp, IBMW_RPC_STATUS_SVR_INVALID_DESERIALIZATION_TYPE,
+                             "Http req has no content type.");
+    }
+
+    std::string_view reqContentType = ibmw::common::net::ToStdStringView(reqContentTypeItr->value());
+    const auto* mediaType = FindByContentType(reqContentType);
+    if (mediaType == nullptr) {
+        MW_WARN_INTERVAL(BAD_REQ_LOG_INTERVAL_MS, "Http req has invalid content type {}, func: {}.", reqContentType,
+                         info.func_name);
+        co_return ReplyError(req, rsp, IBMW_RPC_STATUS_SVR_INVALID_DESERIALIZATION_TYPE,
+                             "Http req has invalid content type.");
+    }
+    std::string serializationType(mediaType->serialization_type);
+    rsp.set(http::field::content_type, ibmw::common::net::ToBeastStringView(mediaType->content_type));
+
+    FillServerContext(req, *ctxPtr, serializationType, info.func_name, Name(), timeout);
+
+    std::shared_ptr<void> serviceReqPtr = DeserializeRequest(req, *serviceInvokeWrapperPtr, serializationType);
+    if (!serviceReqPtr) [[unlikely]] {
+        MW_WARN_INTERVAL(BAD_REQ_LOG_INTERVAL_MS, "Http req deserialize failed, func: {}.", info.func_name);
+        co_return ReplyError(req, rsp, IBMW_RPC_STATUS_SVR_DESERIALIZATION_FAILED, "Http req deserialize failed.");
+    }
+
+    // Create service rsp
+    std::shared_ptr<void> serviceRspPtr = info.rsp_type_support_ref.CreateSharedPtr();
+    serviceInvokeWrapperPtr->rsp_ptr = serviceRspPtr.get();
+
+    auto callState = std::make_shared<CallState>();
+    const auto deadline = DeadlineAfter(timeout);
+
+    serviceInvokeWrapperPtr->callback =
+        [serviceInvokeWrapperPtr, ctxPtr, serviceReqPtr, serviceRspPtr, serializationType{std::move(serializationType)},
+         ioWeak = std::weak_ptr<asio::io_context>(io_ptr_), callState](ibmw::rpc::Status status) {
+            OnServiceDone(*callState, *serviceInvokeWrapperPtr, serializationType, status, ioWeak);
+        };
+
+    // Call service rpc
+    serviceFuncWrapper.service_func(serviceInvokeWrapperPtr);
+
+    // A synchronous answer (the common case) needs no wait at all.
+    if (!callState->finished.load(std::memory_order_acquire)) {
+        co_await WaitForAnswer(callState, deadline, io_ptr_);
+    }
+
+    co_return ReplyAnswer(req, rsp, *callState);
 }
 
 bool HttpRpcDriver::RegisterClientFunc(const runtime::core::service::ClientFuncWrapper& clientFuncWrapper) noexcept
@@ -577,10 +786,6 @@ void HttpRpcDriver::Call(
             return;
         }
 
-        namespace asio = boost::asio;
-        namespace http = boost::beast::http;
-        namespace util = ibmw::common::util;
-
         const auto& info = clientCallWrapperPtr->info;
 
         auto realFuncName = rpc::GetFuncNameWithoutPrefix(info.func_name);
@@ -589,167 +794,23 @@ void HttpRpcDriver::Call(
         auto toAddr = clientCallWrapperPtr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_TO_ADDR);
         if (toAddr.empty()) {
             auto findItr = client_server_url_map_.find(realFuncName);
-            if (findItr != client_server_url_map_.end()) {
-                toAddr = findItr->second;
-            } else {
+            if (findItr == client_server_url_map_.end()) {
                 MW_WARN("Server url is not set for func: {}", info.func_name);
                 CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_INVALID_ADDR));
                 return;
             }
+            toAddr = findItr->second;
         }
 
         // The views point into the call's context meta or into options_, both of
         // which outlive the call (the coroutine reads ctx_ref as well).
-        auto url = util::ParseUrl<std::string_view>(toAddr);
+        auto url = ibmw::common::util::ParseUrl<std::string_view>(toAddr);
         if (!url) {
             CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_INVALID_ADDR));
             return;
         }
 
-        asio::co_spawn(
-            *io_ptr_,
-            [httpCliPoolPtr{http_cli_pool_ptr_}, clientCallWrapperPtr, url]() -> asio::awaitable<void> {
-                const auto& info = clientCallWrapperPtr->info;
-
-                std::string urlPath(url->path);
-                if (urlPath.empty()) {
-                    urlPath = "/rpc" + std::string(rpc::GetFuncNameWithoutPrefix(info.func_name));
-                }
-
-                try {
-                    ibmw::common::net::AsioHttpClient::Options cliOptions{.host = std::string(url->host),
-                                                                          .service = std::string(url->service)};
-
-                    auto clientPtr = co_await httpCliPoolPtr->GetClient(cliOptions);
-                    if (!clientPtr) [[unlikely]] {
-                        MW_WARN("Can not get http client!");
-                        CallResultCallback(*clientCallWrapperPtr,
-                                           ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
-                        co_return;
-                    }
-
-                    http::request<http::dynamic_body> req{http::verb::post, urlPath, 11};
-                    req.set(http::field::host, ibmw::common::net::ToBeastStringView(url->host));
-                    req.set(http::field::user_agent, "ibmw");
-
-                    auto timeout = clientCallWrapperPtr->ctx_ref.Timeout();
-                    if (timeout <= std::chrono::nanoseconds(0)) {
-                        timeout = DEFAULT_RPC_TIMEOUT;
-                    }
-                    // Rounded up: the header has whole seconds and the server must not
-                    // give up before the client does.
-                    req.set(http::field::timeout,
-                            std::to_string(std::chrono::ceil<std::chrono::seconds>(timeout).count()));
-
-                    std::string serializationType(
-                        clientCallWrapperPtr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_SERIALIZATION_TYPE));
-                    if (serializationType == "json") {
-                        req.set(http::field::content_type, "application/json");
-                    } else if (serializationType == "cdr") {
-                        req.set(http::field::content_type, "application/cdr");
-                    } else if (serializationType == "ros2") {
-                        req.set(http::field::content_type, "application/ros2");
-                    } else {
-                        CallResultCallback(*clientCallWrapperPtr,
-                                           ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_INVALID_SERIALIZATION_TYPE));
-                        co_return;
-                    }
-
-                    // Set other context meta fields to http header
-                    auto [metaKeyValsArray, metaKeyValsArrayLen] = clientCallWrapperPtr->ctx_ref.GetMetaKeyValsArray();
-                    for (size_t ii = 0; ii + 1 < metaKeyValsArrayLen; ii += META_ARRAY_ITEMS_PER_PAIR) {
-                        auto key = ibmw::util::ToStdStringView(metaKeyValsArray[ii]);
-                        auto val = ibmw::util::ToStdStringView(metaKeyValsArray[ii + 1]);
-                        req.set(ibmw::common::util::HttpHeaderEncode(key), ibmw::common::util::HttpHeaderEncode(val));
-                    }
-
-                    // client req serialization
-                    auto bufferArrayViewPtr = ibmw::runtime::core::service::TrySerializeReqWithCache(
-                        *clientCallWrapperPtr, serializationType);
-                    if (!bufferArrayViewPtr) [[unlikely]] {
-                        // Serialization failed
-                        CallResultCallback(*clientCallWrapperPtr,
-                                           ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_SERIALIZATION_FAILED));
-                        co_return;
-                    }
-
-                    // Fill the http req package and copy it directly
-                    size_t reqSize = bufferArrayViewPtr->BufferSize();
-                    auto reqBeastBuf = req.body().prepare(reqSize);
-
-                    const auto* data = bufferArrayViewPtr->Data();
-                    auto bufferArrayPos = 0;
-                    size_t bufferPos = 0;
-
-                    for (auto buf : boost::beast::buffers_range_ref(reqBeastBuf)) {
-                        size_t curBeastBufPos = 0;
-                        while (curBeastBufPos < buf.size()) {
-                            size_t curBeastBufferSize = buf.size() - curBeastBufPos;
-                            size_t curBufferSize = data[bufferArrayPos].len - bufferPos;
-
-                            size_t curCopySize = std::min(curBeastBufferSize, curBufferSize);
-
-                            std::copy_n(static_cast<const char*>(data[bufferArrayPos].data) + bufferPos, curCopySize,
-                                        static_cast<char*>(buf.data()) + curBeastBufPos);
-
-                            bufferPos += curCopySize;
-                            if (bufferPos == data[bufferArrayPos].len) {
-                                ++bufferArrayPos;
-                                bufferPos = 0;
-                            }
-
-                            curBeastBufPos += curCopySize;
-                        }
-                    }
-                    req.body().commit(reqSize);
-
-                    req.prepare_payload();
-                    req.keep_alive(true);
-
-                    auto rsp = co_await clientPtr->HttpSendRecvCo<http::dynamic_body, http::dynamic_body>(req, timeout);
-
-                    if (rsp.result() != http::status::ok) [[unlikely]] {
-                        const auto statusItr = rsp.find(kRpcStatusHeader);
-                        CallResultCallback(
-                            *clientCallWrapperPtr,
-                            ibmw::rpc::Status(RpcStatusFromHttp(
-                                rsp.result_int(), statusItr == rsp.end()
-                                                      ? std::string_view{}
-                                                      : ibmw::common::net::ToStdStringView(statusItr->value()))));
-                        co_return;
-                    }
-
-                    // client rsp deserialization
-                    const auto& rspBeastBuf = rsp.body().data();
-                    std::vector<ibmw_buffer_view_t> bufferViewVec;
-
-                    for (auto const buf : boost::beast::buffers_range_ref(rspBeastBuf)) {
-                        bufferViewVec.emplace_back(ibmw_buffer_view_t{.data = buf.data(), .len = buf.size()});
-                    }
-
-                    ibmw_buffer_array_view_t bufferArrayView{.data = bufferViewVec.data(), .len = bufferViewVec.size()};
-
-                    bool deserializeRet = info.rsp_type_support_ref.Deserialize(serializationType, bufferArrayView,
-                                                                                clientCallWrapperPtr->rsp_ptr);
-
-                    if (!deserializeRet) {
-                        // Deserialization failed
-                        CallResultCallback(*clientCallWrapperPtr,
-                                           ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DESERIALIZATION_FAILED));
-                        co_return;
-                    }
-
-                    CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_OK));
-
-                    co_return;
-                } catch (const std::exception& e) {
-                    MW_WARN("Http call get exception, info: {}", e.what());
-                }
-
-                CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_UNKNOWN));
-                co_return;
-            },
-            asio::detached);
+        asio::co_spawn(*io_ptr_, CallCo(http_cli_pool_ptr_, clientCallWrapperPtr, *url), asio::detached);
     } catch (const std::exception& e) {
         MW_ERROR("{}", e.what());
     }

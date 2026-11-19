@@ -142,6 +142,25 @@ bool NetExtension::OnInit(runtime::core::Engine* corePtr)
     asio_executor_ptr_ = std::make_shared<ibmw::common::net::AsioExecutor>(options_.thread_num);
     asio_executor_ptr_->SetLogger(WrapExtensionLogger());
 
+    SetupHttp();
+    SetupTcp();
+    SetupUdp();
+
+    asio_executor_ptr_->Start();
+
+    core_ptr_->RegisterHook(runtime::core::AfterPhase(runtime::core::Phase::kStopping), [this] {
+        asio_executor_ptr_->Shutdown();
+        asio_executor_ptr_->Join();
+    });
+
+    extensionOptionsNode = options_;
+    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extensionOptionsNode);
+
+    return true;
+}
+
+void NetExtension::SetupHttp()
+{
     // http
     http_cli_pool_ptr_ = std::make_shared<ibmw::common::net::AsioHttpClientPool>(asio_executor_ptr_->IO());
 
@@ -174,7 +193,10 @@ bool NetExtension::OnInit(runtime::core::Engine* corePtr)
         core_ptr_->RegisterHook(runtime::core::AfterPhase(runtime::core::Phase::kStopping),
                                 [this] { http_svr_ptr_->Shutdown(); });
     }
+}
 
+void NetExtension::SetupTcp()
+{
     // tcp
     tcp_cli_pool_ptr_ = std::make_shared<ibmw::common::net::AsioTcpClientPool>(asio_executor_ptr_->IO());
 
@@ -207,7 +229,10 @@ bool NetExtension::OnInit(runtime::core::Engine* corePtr)
         core_ptr_->RegisterHook(runtime::core::AfterPhase(runtime::core::Phase::kStopping),
                                 [this] { tcp_svr_ptr_->Shutdown(); });
     }
+}
 
+void NetExtension::SetupUdp()
+{
     // udp
     udp_cli_pool_ptr_ = std::make_shared<ibmw::common::net::AsioUdpClientPool>(asio_executor_ptr_->IO());
 
@@ -241,18 +266,6 @@ bool NetExtension::OnInit(runtime::core::Engine* corePtr)
         core_ptr_->RegisterHook(runtime::core::AfterPhase(runtime::core::Phase::kStopping),
                                 [this] { udp_svr_ptr_->Shutdown(); });
     }
-
-    asio_executor_ptr_->Start();
-
-    core_ptr_->RegisterHook(runtime::core::AfterPhase(runtime::core::Phase::kStopping), [this] {
-        asio_executor_ptr_->Shutdown();
-        asio_executor_ptr_->Join();
-    });
-
-    extensionOptionsNode = options_;
-    core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extensionOptionsNode);
-
-    return true;
 }
 
 void NetExtension::OnShutdown()

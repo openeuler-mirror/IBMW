@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <string_view>
 
@@ -81,6 +82,12 @@ private:
     // Sets Access-Control-Allow-Origin if the request origin is allowed.
     bool SetCorsAllowOrigin(const boost::beast::http::request<boost::beast::http::dynamic_body>& req,
                             boost::beast::http::response<boost::beast::http::dynamic_body>& rsp) const;
+
+    // Answers one rpc request of a registered service.
+    boost::asio::awaitable<ibmw::common::net::AsioHttpServer::HttpHandleStatus> HandleServiceRequest(
+        const runtime::core::service::ServiceFuncWrapper& serviceFuncWrapper,
+        const boost::beast::http::request<boost::beast::http::dynamic_body>& req,
+        boost::beast::http::response<boost::beast::http::dynamic_body>& rsp, std::chrono::nanoseconds timeout);
 
     enum class State : uint32_t {
         kPreInit,

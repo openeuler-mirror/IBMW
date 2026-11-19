@@ -72,6 +72,11 @@ public:
     static Options ParseOptions(const YAML::Node& node);
 
 private:
+    // Create the clients and servers of one protocol and hook them into the engine phases.
+    void SetupHttp();
+    void SetupTcp();
+    void SetupUdp();
+
     void RegisterHttpRpcDriver();
     void RegisterHttpTransportDriver();
     void RegisterTcpTransportDriver();

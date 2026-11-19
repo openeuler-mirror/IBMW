@@ -1115,36 +1115,65 @@ TEST_F(HttpRpcDriverTest, HandlerExceptionTextIsNotSentToClient)
     svr_->Shutdown();
 }
 
+// What one fan-out target server received.
+struct FanOutReceived {
+    std::mutex mtx;
+    std::vector<std::string> hosts;
+    std::vector<std::string> bodies;
+
+    size_t Count()
+    {
+        std::lock_guard<std::mutex> lock(mtx);
+        return bodies.size();
+    }
+};
+
+std::shared_ptr<ibmw::common::net::AsioHttpServer> StartFanOutServer(IoThreads& io, const std::string& pattern,
+                                                                     uint16_t port, FanOutReceived& rcv)
+{
+    auto svr = std::make_shared<ibmw::common::net::AsioHttpServer>(io.Io());
+    svr->RegisterHttpHandleFunc<http::dynamic_body>(
+        pattern,
+        [r = &rcv](const http::request<http::dynamic_body>& req, http::response<http::dynamic_body>& rsp,
+                   std::chrono::nanoseconds) -> asio::awaitable<ibmw::common::net::AsioHttpServer::HttpHandleStatus> {
+            std::lock_guard<std::mutex> lock(r->mtx);
+            r->hosts.emplace_back(req[http::field::host]);
+            r->bodies.emplace_back(boost::beast::buffers_to_string(req.body().data()));
+            rsp.result(http::status::ok);
+            co_return ibmw::common::net::AsioHttpServer::HttpHandleStatus::kOk;
+        });
+    svr->Initialize({.ep = Tcp::endpoint(kLoopback, port)});
+    svr->Start();
+    return svr;
+}
+
+// Every message arrived once, each with the expected Host header.
+void ExpectFanOutReceived(FanOutReceived& rcv, int server, const char* expectHost, int msgs)
+{
+    std::lock_guard<std::mutex> lock(rcv.mtx);
+    ASSERT_EQ(rcv.bodies.size(), static_cast<size_t>(msgs)) << "server " << server;
+    std::vector<bool> seen(msgs, false);
+    for (size_t k = 0; k < rcv.bodies.size(); ++k) {
+        EXPECT_EQ(rcv.hosts[k], expectHost) << "server " << server;
+        int v = std::stoi(rcv.bodies[k]);
+        ASSERT_TRUE(v >= 0 && v < msgs);
+        seen[v] = true;
+    }
+    EXPECT_EQ(std::count(seen.begin(), seen.end(), true), msgs) << "server " << server;
+}
+
 TEST(HttpTransportDriverTest, FanOutGivesEachTargetItsOwnHostAndBody)
 {
     IoThreads io(4);
     const std::string pattern =
         "/transport/" + ibmw::common::util::UrlEncode("/t") + "/" + ibmw::common::util::UrlEncode("test:Int");
 
-    struct Received {
-        std::mutex mtx;
-        std::vector<std::string> hosts;
-        std::vector<std::string> bodies;
-    };
-    Received rcv[2];
+    FanOutReceived rcv[2];
     std::shared_ptr<ibmw::common::net::AsioHttpServer> svrs[2];
     uint16_t ports[2];
     for (int i = 0; i < 2; ++i) {
         ports[i] = FreeTcpPort();
-        svrs[i] = std::make_shared<ibmw::common::net::AsioHttpServer>(io.Io());
-        svrs[i]->RegisterHttpHandleFunc<http::dynamic_body>(
-            pattern,
-            [r = &rcv[i]](
-                const http::request<http::dynamic_body>& req, http::response<http::dynamic_body>& rsp,
-                std::chrono::nanoseconds) -> asio::awaitable<ibmw::common::net::AsioHttpServer::HttpHandleStatus> {
-                std::lock_guard<std::mutex> lock(r->mtx);
-                r->hosts.emplace_back(req[http::field::host]);
-                r->bodies.emplace_back(boost::beast::buffers_to_string(req.body().data()));
-                rsp.result(http::status::ok);
-                co_return ibmw::common::net::AsioHttpServer::HttpHandleStatus::kOk;
-            });
-        svrs[i]->Initialize({.ep = Tcp::endpoint(kLoopback, ports[i])});
-        svrs[i]->Start();
+        svrs[i] = StartFanOutServer(io, pattern, ports[i], rcv[i]);
     }
     const uint16_t deadPort = FreeTcpPort();
 
@@ -1169,26 +1198,13 @@ TEST(HttpTransportDriverTest, FanOutGivesEachTargetItsOwnHostAndBody)
     }
 
     auto deadline = std::chrono::steady_clock::now() + 20s;
-    auto count = [&rcv](int i) {
-        std::lock_guard<std::mutex> lock(rcv[i].mtx);
-        return rcv[i].bodies.size();
-    };
-    while ((count(0) < kMsgs || count(1) < kMsgs) && std::chrono::steady_clock::now() < deadline) {
+    while ((rcv[0].Count() < kMsgs || rcv[1].Count() < kMsgs) && std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(10ms);
     }
 
     const char* expectHost[2] = {"127.0.0.1", "localhost"};
     for (int i = 0; i < 2; ++i) {
-        std::lock_guard<std::mutex> lock(rcv[i].mtx);
-        ASSERT_EQ(rcv[i].bodies.size(), static_cast<size_t>(kMsgs)) << "server " << i;
-        std::vector<bool> seen(kMsgs, false);
-        for (size_t k = 0; k < rcv[i].bodies.size(); ++k) {
-            EXPECT_EQ(rcv[i].hosts[k], expectHost[i]) << "server " << i;
-            int v = std::stoi(rcv[i].bodies[k]);
-            ASSERT_TRUE(v >= 0 && v < kMsgs);
-            seen[v] = true;
-        }
-        EXPECT_EQ(std::count(seen.begin(), seen.end(), true), kMsgs) << "server " << i;
+        ExpectFanOutReceived(rcv[i], i, expectHost[i], kMsgs);
     }
 
     driver.Shutdown();
@@ -1380,62 +1396,48 @@ std::shared_ptr<asio::streambuf> MakeBuf(const std::string& data)
 const auto kCollidingA = asio::ip::make_address("127.214.200.135");
 const auto kCollidingB = asio::ip::make_address("127.214.201.198");
 
+// Each of the two endpoints gets a server; a message sent through the pool
+// to an endpoint must reach that endpoint's server.
+template <typename Server, typename Pool, typename Endpoint>
+void ExpectEachEndpointReachesItsServer(IoThreads& io, const Endpoint (&eps)[2], const char* proto)
+{
+    Received received[2];
+    std::shared_ptr<Server> svrs[2];
+    auto pool = std::make_shared<Pool>(io.Io());
+    pool->Initialize({});
+    pool->Start();
+    for (int i = 0; i < 2; ++i) {
+        svrs[i] = std::make_shared<Server>(io.Io());
+        svrs[i]->RegisterMsgHandle(
+            [r = &received[i]](const Endpoint& ep, const std::shared_ptr<asio::streambuf>& buf) { r->Add(ep, buf); });
+        svrs[i]->Initialize({.ep = eps[i]});
+        svrs[i]->Start();
+        auto cli = asio::co_spawn(*io.Io(), pool->GetClient({.svr_ep = eps[i]}), asio::use_future).get();
+        ASSERT_TRUE(cli);
+        cli->SendMsg(MakeBuf(std::to_string(i)));
+        ASSERT_TRUE(received[i].WaitFor(1)) << proto << " server " << i;
+        EXPECT_EQ(received[i].msgs[0].second, std::to_string(i));
+    }
+
+    pool->Shutdown();
+    for (auto& svr : svrs) {
+        svr->Shutdown();
+    }
+}
+
 TEST(NetClientPoolTest, EndpointsWithEqualHashReachTheirOwnServer)
 {
     IoThreads io;
     const uint16_t tcpPort = FreeTcpPort();
     const Tcp::endpoint tcpEp[2] = {{kCollidingA, tcpPort}, {kCollidingB, tcpPort}};
     ASSERT_EQ(ibmw::common::net::AsioEndpointHash{}(tcpEp[0]), ibmw::common::net::AsioEndpointHash{}(tcpEp[1]));
-    Received tcpReceived[2];
-    std::shared_ptr<ibmw::common::net::AsioTcpServer> tcpSvr[2];
-    auto tcpPool = std::make_shared<ibmw::common::net::AsioTcpClientPool>(io.Io());
-    tcpPool->Initialize({});
-    tcpPool->Start();
-    for (int i = 0; i < 2; ++i) {
-        tcpSvr[i] = std::make_shared<ibmw::common::net::AsioTcpServer>(io.Io());
-        tcpSvr[i]->RegisterMsgHandle(
-            [r = &tcpReceived[i]](const Tcp::endpoint& ep, const std::shared_ptr<asio::streambuf>& buf) {
-                r->Add(ep, buf);
-            });
-        tcpSvr[i]->Initialize({.ep = tcpEp[i]});
-        tcpSvr[i]->Start();
-        auto cli = asio::co_spawn(*io.Io(), tcpPool->GetClient({.svr_ep = tcpEp[i]}), asio::use_future).get();
-        ASSERT_TRUE(cli);
-        cli->SendMsg(MakeBuf(std::to_string(i)));
-        ASSERT_TRUE(tcpReceived[i].WaitFor(1)) << "tcp server " << i;
-        EXPECT_EQ(tcpReceived[i].msgs[0].second, std::to_string(i));
-    }
+    ExpectEachEndpointReachesItsServer<ibmw::common::net::AsioTcpServer, ibmw::common::net::AsioTcpClientPool>(
+        io, tcpEp, "tcp");
 
     const uint16_t udpPort = FreeUdpPort();
     const Udp::endpoint udpEp[2] = {{kCollidingA, udpPort}, {kCollidingB, udpPort}};
-    Received udpReceived[2];
-    std::shared_ptr<ibmw::common::net::AsioUdpServer> udpSvr[2];
-    auto udpPool = std::make_shared<ibmw::common::net::AsioUdpClientPool>(io.Io());
-    udpPool->Initialize({});
-    udpPool->Start();
-    for (int i = 0; i < 2; ++i) {
-        udpSvr[i] = std::make_shared<ibmw::common::net::AsioUdpServer>(io.Io());
-        udpSvr[i]->RegisterMsgHandle(
-            [r = &udpReceived[i]](const Udp::endpoint& ep, const std::shared_ptr<asio::streambuf>& buf) {
-                r->Add(ep, buf);
-            });
-        udpSvr[i]->Initialize({.ep = udpEp[i]});
-        udpSvr[i]->Start();
-        auto cli = asio::co_spawn(*io.Io(), udpPool->GetClient({.svr_ep = udpEp[i]}), asio::use_future).get();
-        ASSERT_TRUE(cli);
-        cli->SendMsg(MakeBuf(std::to_string(i)));
-        ASSERT_TRUE(udpReceived[i].WaitFor(1)) << "udp server " << i;
-        EXPECT_EQ(udpReceived[i].msgs[0].second, std::to_string(i));
-    }
-
-    tcpPool->Shutdown();
-    udpPool->Shutdown();
-    for (auto& svr : tcpSvr) {
-        svr->Shutdown();
-    }
-    for (auto& svr : udpSvr) {
-        svr->Shutdown();
-    }
+    ExpectEachEndpointReachesItsServer<ibmw::common::net::AsioUdpServer, ibmw::common::net::AsioUdpClientPool>(
+        io, udpEp, "udp");
 }
 
 // TRANS-040: GetClient starts when it is awaited; the options it uses are the

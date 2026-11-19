@@ -65,6 +65,12 @@ public:
     void Send(runtime::core::transport::MessageFrame& msgWrapper) noexcept override;
 
 private:
+    // Delivers one message received as an http request.
+    boost::asio::awaitable<ibmw::common::net::AsioHttpServer::HttpHandleStatus> HandleMessageRequest(
+        ibmw::runtime::core::transport::MessageHandlerTool& msgHandlerTool,
+        const boost::beast::http::request<boost::beast::http::dynamic_body>& req,
+        boost::beast::http::response<boost::beast::http::dynamic_body>& rsp);
+
     enum class State : uint32_t {
         kPreInit,
         kInit,

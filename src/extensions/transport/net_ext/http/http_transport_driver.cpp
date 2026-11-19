@@ -22,6 +22,7 @@
 #include "net_ext/meta_filter.h"
 
 #include <algorithm>
+#include <array>
 
 namespace YAML {
 template <>
@@ -81,6 +82,169 @@ namespace ibmw::extensions::net_extension {
 namespace {
 // The context meta array stores key and value next to each other.
 constexpr size_t META_ARRAY_ITEMS_PER_PAIR = 2;
+// HTTP/1.1 in beast's version notation.
+constexpr unsigned HTTP_VERSION_11 = 11;
+
+namespace asio = boost::asio;
+namespace http = boost::beast::http;
+using HttpHandleStatus = ibmw::common::net::AsioHttpServer::HttpHandleStatus;
+using DynRequest = http::request<http::dynamic_body>;
+using DynResponse = http::response<http::dynamic_body>;
+
+// HTTP content types and the serialization types they carry.
+struct MediaTypeEntry {
+    std::string_view content_type;
+    std::string_view serialization_type;
+};
+constexpr std::array<MediaTypeEntry, 3> kMediaTypes{{
+    {"application/json", "json"},
+    {"application/cdr", "cdr"},
+    {"application/ros2", "ros2"},
+}};
+
+const MediaTypeEntry* FindByContentType(std::string_view contentType)
+{
+    for (const auto& entry : kMediaTypes) {
+        if (ibmw::common::net::HttpMediaTypeIs(contentType, entry.content_type)) {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
+// Read other fields from http header into context; framework fields are
+// set afterwards so a peer cannot override them.
+void ReadPeerMeta(const DynRequest& req, ibmw::transport::Context& ctx)
+{
+    for (auto const& field : req) {
+        auto key = ibmw::common::util::HttpHeaderDecode(ibmw::common::net::ToStdStringView(field.name_string()));
+        if (!IsPeerMetaKeyAllowed(key)) {
+            continue;
+        }
+        ctx.SetMetaValue(key, ibmw::common::util::HttpHeaderDecode(ibmw::common::net::ToStdStringView(field.value())));
+    }
+}
+
+// http req. The body bytes are shared read-only by all targets; each
+// target gets its own header (Host) so no request is mutated after its
+// coroutine is spawned.
+using ReqType = http::request<http::span_body<const char>>;
+// One allocation holds the request and owns the body, matching the old
+// single-target allocation count; extra targets copy only the header.
+struct OwnedReq {
+    explicit OwnedReq(std::string_view target) : req(http::verb::post, target, HTTP_VERSION_11) {}
+    ReqType req;
+    std::unique_ptr<char[]> body;
+};
+
+// Urls of the "http://" entries of the to_addr context meta.
+std::vector<ibmw::common::util::Url<std::string>> ParseToAddrUrls(
+    const runtime::core::transport::MessageFrame& msgWrapper)
+{
+    namespace util = ibmw::common::util;
+
+    std::string_view toAddr;
+    if (msgWrapper.ctx_ref) {
+        toAddr = msgWrapper.ctx_ref.GetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_TO_ADDR);
+    }
+    auto toAddrVec = util::SplitToVec<std::string>(toAddr, ";");
+    std::vector<util::Url<std::string>> toAddrServerUrlVec;
+    for (const auto& toAddr : toAddrVec) {
+        constexpr std::string_view httpPrefix = "http://";
+        if (!toAddr.starts_with(httpPrefix)) {
+            continue;
+        }
+        if (auto urlOp =
+                util::ParseUrl<std::string>(toAddr.substr(httpPrefix.size()))) { // remove "http://" and parse url
+            toAddrServerUrlVec.emplace_back(*urlOp);
+        } else {
+            MW_WARN("Can not parse to_addr: {} for topic: {}", toAddr, msgWrapper.info.topic_name);
+        }
+    }
+    return toAddrServerUrlVec;
+}
+
+// Determine the data serialization type, first look for ctx. If it is not configured in ctx, use the first
+// supported serialization type.
+std::string_view PickSerializationType(const runtime::core::transport::MessageFrame& msgWrapper)
+{
+    auto publishTypeSupportRef = msgWrapper.info.msg_type_support_ref;
+
+    std::string_view serializationType;
+    if (msgWrapper.ctx_ref) {
+        serializationType = msgWrapper.ctx_ref.GetSerializationType();
+    }
+    if (serializationType.empty()) {
+        serializationType = publishTypeSupportRef.DefaultSerializationType();
+    }
+    return serializationType;
+}
+
+void SetContentType(ReqType& req, std::string_view serializationType)
+{
+    for (const auto& entry : kMediaTypes) {
+        if (serializationType == entry.serialization_type) {
+            req.set(http::field::content_type, ibmw::common::net::ToBeastStringView(entry.content_type));
+            return;
+        }
+    }
+    req.set(http::field::content_type, "application/" + std::string(serializationType));
+}
+
+// Set other context meta fields to http header
+void SetMetaHeaders(ReqType& req, const runtime::core::transport::MessageFrame& msgWrapper)
+{
+    if (!msgWrapper.ctx_ref) {
+        return;
+    }
+    auto metaKeyValsArray = msgWrapper.ctx_ref.GetMetaKeyValsArray();
+    for (size_t ii = 0; ii + 1 < metaKeyValsArray.len; ii += META_ARRAY_ITEMS_PER_PAIR) {
+        auto key = ibmw::util::ToStdStringView(metaKeyValsArray.str_array[ii]);
+        auto val = ibmw::util::ToStdStringView(metaKeyValsArray.str_array[ii + 1]);
+        req.set(ibmw::common::util::HttpHeaderEncode(key), ibmw::common::util::HttpHeaderEncode(val));
+    }
+}
+
+// Copy the serialized buffers into one contiguous, shared body
+void SetSharedBody(OwnedReq& owned, const ibmw::util::BufferArrayView& src)
+{
+    size_t msgSize = src.BufferSize();
+    owned.body.reset(new char[msgSize]);
+    const auto* data = src.Data();
+    for (size_t ii = 0, pos = 0; ii < src.Size(); ++ii) {
+        if (data[ii].len == 0) {
+            continue;
+        }
+        std::copy_n(static_cast<const char*>(data[ii].data), data[ii].len, owned.body.get() + pos);
+        pos += data[ii].len;
+    }
+    owned.req.body() = {owned.body.get(), msgSize};
+}
+
+// ownedPtr keeps the shared body alive while reqPtr is sent.
+asio::awaitable<void> PublishCo(ibmw::common::net::AsioHttpClientPool& httpCliPool,
+                                ibmw::common::util::Url<std::string> serverUrl, std::shared_ptr<ReqType> reqPtr,
+                                [[maybe_unused]] std::shared_ptr<OwnedReq> ownedPtr)
+{
+    try {
+        ibmw::common::net::AsioHttpClient::Options cliOptions{.host = serverUrl.host, .service = serverUrl.service};
+
+        auto clientPtr = co_await httpCliPool.GetClient(cliOptions);
+        if (!clientPtr) [[unlikely]] {
+            MW_WARN("Can not get http client!");
+            co_return;
+        }
+
+        auto rsp = co_await clientPtr->HttpSendRecvCo<http::span_body<const char>, http::dynamic_body>(*reqPtr);
+
+        if (rsp.result() != http::status::ok) {
+            MW_WARN("http transport send get error: {} {}", rsp.result_int(),
+                    std::string(rsp.reason().data(), rsp.reason().size()));
+        }
+    } catch (const std::exception& e) {
+        MW_WARN("http transport send to {}:{} failed: {}", serverUrl.host, serverUrl.service, e.what());
+    }
+}
 } // namespace
 
 void HttpTransportDriver::Initialize(YAML::Node optionsNode)
@@ -171,8 +335,6 @@ bool HttpTransportDriver::OnMessage(const runtime::core::transport::MessageHandl
             return false;
         }
 
-        namespace asio = boost::asio;
-        namespace http = boost::beast::http;
         namespace util = ibmw::common::util;
 
         const auto& info = messageHandler.info;
@@ -194,67 +356,10 @@ bool HttpTransportDriver::OnMessage(const runtime::core::transport::MessageHandl
         http_message_handler_map_.emplace(pattern, std::move(msgHandlerToolUniquePtr));
 
         ibmw::common::net::AsioHttpServer::HttpHandle<http::dynamic_body> httpHandle =
-            [this, topicName = info.topic_name, msgHandlerToolPtr](const http::request<http::dynamic_body>& req,
-                                                                   http::response<http::dynamic_body>& rsp,
-                                                                   std::chrono::nanoseconds timeout)
-            -> asio::awaitable<ibmw::common::net::AsioHttpServer::HttpHandleStatus> {
-            // Get the serialization type
-            std::string serializationType;
-            auto reqContentTypeItr = req.find(http::field::content_type);
-            MW_REQUIRE(reqContentTypeItr != req.end(), "Http req has no content type.");
-
-            auto reqContentTypeBoostSw = reqContentTypeItr->value();
-            std::string_view reqContentType(reqContentTypeBoostSw.data(), reqContentTypeBoostSw.size());
-            if (ibmw::common::net::HttpMediaTypeIs(reqContentType, "application/json")) {
-                serializationType = "json";
-                rsp.set(http::field::content_type, "application/json");
-            } else if (ibmw::common::net::HttpMediaTypeIs(reqContentType, "application/cdr")) {
-                serializationType = "cdr";
-                rsp.set(http::field::content_type, "application/cdr");
-            } else if (ibmw::common::net::HttpMediaTypeIs(reqContentType, "application/ros2")) {
-                serializationType = "ros2";
-                rsp.set(http::field::content_type, "application/ros2");
-            } else {
-                MW_THROW("Http req has invalid content type {}.", reqContentType);
-            }
-
-            rsp.keep_alive(req.keep_alive());
-            rsp.prepare_payload();
-
-            // context
-            auto ctxPtr = std::make_shared<ibmw::transport::Context>(
-                ibmw_transport_context_type_t::IBMW_TRANSPORT_SUBSCRIBER_CONTEXT);
-
-            // Read other fields from http header into context; framework fields are
-            // set afterwards so a peer cannot override them.
-            for (auto const& field : req) {
-                auto key =
-                    ibmw::common::util::HttpHeaderDecode(ibmw::common::net::ToStdStringView(field.name_string()));
-                if (!IsPeerMetaKeyAllowed(key)) {
-                    continue;
-                }
-                ctxPtr->SetMetaValue(
-                    key, ibmw::common::util::HttpHeaderDecode(ibmw::common::net::ToStdStringView(field.value())));
-            }
-
-            ctxPtr->SetSerializationType(serializationType);
-            ctxPtr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_DRIVER, Name());
-
-            // Get message buf
-            const auto& reqBeastBuf = req.body().data();
-            std::vector<ibmw_buffer_view_t> bufferViewVec;
-
-            for (auto const buf : boost::beast::buffers_range_ref(reqBeastBuf)) {
-                bufferViewVec.emplace_back(
-                    ibmw_buffer_view_t{.data = const_cast<void*>(buf.data()), .len = buf.size()});
-            }
-
-            ibmw::util::BufferArrayView bufferArrayView(bufferViewVec);
-
-            msgHandlerToolPtr->DoMessageCallback(ctxPtr, serializationType, bufferArrayView);
-
-            co_return ibmw::common::net::AsioHttpServer::HttpHandleStatus::kOk;
-        };
+            [this, msgHandlerToolPtr](const DynRequest& req, DynResponse& rsp,
+                                      [[maybe_unused]] std::chrono::nanoseconds timeout) {
+                return HandleMessageRequest(*msgHandlerToolPtr, req, rsp);
+            };
 
         http_svr_ptr_->RegisterHttpHandleFunc<http::dynamic_body>(pattern, std::move(httpHandle));
 
@@ -267,36 +372,56 @@ bool HttpTransportDriver::OnMessage(const runtime::core::transport::MessageHandl
     }
 }
 
+asio::awaitable<HttpHandleStatus> HttpTransportDriver::HandleMessageRequest(
+    ibmw::runtime::core::transport::MessageHandlerTool& msgHandlerTool, const DynRequest& req, DynResponse& rsp)
+{
+    // Get the serialization type
+    auto reqContentTypeItr = req.find(http::field::content_type);
+    MW_REQUIRE(reqContentTypeItr != req.end(), "Http req has no content type.");
+
+    std::string_view reqContentType = ibmw::common::net::ToStdStringView(reqContentTypeItr->value());
+    const auto* mediaType = FindByContentType(reqContentType);
+    if (mediaType == nullptr) {
+        MW_THROW("Http req has invalid content type {}.", reqContentType);
+    }
+    std::string serializationType(mediaType->serialization_type);
+    rsp.set(http::field::content_type, ibmw::common::net::ToBeastStringView(mediaType->content_type));
+
+    rsp.keep_alive(req.keep_alive());
+    rsp.prepare_payload();
+
+    // context
+    auto ctxPtr =
+        std::make_shared<ibmw::transport::Context>(ibmw_transport_context_type_t::IBMW_TRANSPORT_SUBSCRIBER_CONTEXT);
+
+    ReadPeerMeta(req, *ctxPtr);
+    ctxPtr->SetSerializationType(serializationType);
+    ctxPtr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_DRIVER, Name());
+
+    // Get message buf
+    std::vector<ibmw_buffer_view_t> bufferViewVec;
+    for (auto const buf : boost::beast::buffers_range_ref(req.body().data())) {
+        bufferViewVec.emplace_back(ibmw_buffer_view_t{.data = buf.data(), .len = buf.size()});
+    }
+
+    ibmw::util::BufferArrayView bufferArrayView(bufferViewVec);
+
+    msgHandlerTool.DoMessageCallback(ctxPtr, serializationType, bufferArrayView);
+
+    co_return HttpHandleStatus::kOk;
+}
+
 void HttpTransportDriver::Send(runtime::core::transport::MessageFrame& msgWrapper) noexcept
 {
     try {
         MW_REQUIRE(state_.load() == State::kStart, "Method can only be called when state is 'Start'.");
 
-        namespace asio = boost::asio;
-        namespace http = boost::beast::http;
         namespace util = ibmw::common::util;
 
         const auto& info = msgWrapper.info;
 
         // Parse from to_addr
-        std::string_view toAddr;
-        if (msgWrapper.ctx_ref) {
-            toAddr = msgWrapper.ctx_ref.GetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_TO_ADDR);
-        }
-        auto toAddrVec = util::SplitToVec<std::string>(toAddr, ";");
-        std::vector<util::Url<std::string>> toAddrServerUrlVec;
-        for (const auto& toAddr : toAddrVec) {
-            constexpr std::string_view httpPrefix = "http://";
-            if (!toAddr.starts_with(httpPrefix)) {
-                continue;
-            }
-            if (auto urlOp =
-                    util::ParseUrl<std::string>(toAddr.substr(httpPrefix.size()))) { // remove "http://" and parse url
-                toAddrServerUrlVec.emplace_back(*urlOp);
-            } else {
-                MW_WARN("Can not parse to_addr: {} for topic: {}", toAddr, info.topic_name);
-            }
-        }
+        auto toAddrServerUrlVec = ParseToAddrUrls(msgWrapper);
 
         const std::vector<util::Url<std::string>>* urlsToUse = &toAddrServerUrlVec;
 
@@ -312,52 +437,13 @@ void HttpTransportDriver::Send(runtime::core::transport::MessageFrame& msgWrappe
         std::string pattern =
             std::string("/transport/") + util::UrlEncode(info.topic_name) + "/" + util::UrlEncode(info.msg_type);
 
-        // http req. The body bytes are shared read-only by all targets; each
-        // target gets its own header (Host) so no request is mutated after its
-        // coroutine is spawned.
-        using ReqType = http::request<http::span_body<const char>>;
-        // One allocation holds the request and owns the body, matching the old
-        // single-target allocation count; extra targets copy only the header.
-        struct OwnedReq {
-            explicit OwnedReq(std::string_view target) : req(http::verb::post, target, 11) {}
-            ReqType req;
-            std::unique_ptr<char[]> body;
-        };
         auto ownedPtr = std::make_shared<OwnedReq>(pattern);
         ReqType& baseReq = ownedPtr->req;
         baseReq.set(http::field::user_agent, "ibmw");
 
-        // Determine the data serialization type, first look for ctx. If it is not configured in ctx, use the first
-        // supported serialization type.
-        auto publishTypeSupportRef = info.msg_type_support_ref;
-
-        std::string_view serializationType;
-        if (msgWrapper.ctx_ref) {
-            serializationType = msgWrapper.ctx_ref.GetSerializationType();
-        }
-        if (serializationType.empty()) {
-            serializationType = publishTypeSupportRef.DefaultSerializationType();
-        }
-
-        if (serializationType == "json") {
-            baseReq.set(http::field::content_type, "application/json");
-        } else if (serializationType == "cdr") {
-            baseReq.set(http::field::content_type, "application/cdr");
-        } else if (serializationType == "ros2") {
-            baseReq.set(http::field::content_type, "application/ros2");
-        } else {
-            baseReq.set(http::field::content_type, "application/" + std::string(serializationType));
-        }
-
-        // Set other context meta fields to http header
-        if (msgWrapper.ctx_ref) {
-            auto metaKeyValsArray = msgWrapper.ctx_ref.GetMetaKeyValsArray();
-            for (size_t ii = 0; ii + 1 < metaKeyValsArray.len; ii += META_ARRAY_ITEMS_PER_PAIR) {
-                auto key = ibmw::util::ToStdStringView(metaKeyValsArray.str_array[ii]);
-                auto val = ibmw::util::ToStdStringView(metaKeyValsArray.str_array[ii + 1]);
-                baseReq.set(ibmw::common::util::HttpHeaderEncode(key), ibmw::common::util::HttpHeaderEncode(val));
-            }
-        }
+        std::string_view serializationType = PickSerializationType(msgWrapper);
+        SetContentType(baseReq, serializationType);
+        SetMetaHeaders(baseReq, msgWrapper);
 
         // msg serialization
         auto bufferArrayViewPtr = ibmw::runtime::core::transport::SerializeMsgWithCache(msgWrapper, serializationType);
@@ -366,18 +452,7 @@ void HttpTransportDriver::Send(runtime::core::transport::MessageFrame& msgWrappe
                    "msg_type: {}",
                    serializationType, info.pkg_path, info.module_name, info.topic_name, info.msg_type);
 
-        // Copy the serialized buffers into one contiguous, shared body
-        size_t msgSize = bufferArrayViewPtr->BufferSize();
-        ownedPtr->body.reset(new char[msgSize]);
-        const auto* data = bufferArrayViewPtr->Data();
-        for (size_t ii = 0, pos = 0; ii < bufferArrayViewPtr->Size(); ++ii) {
-            if (data[ii].len == 0) {
-                continue;
-            }
-            std::copy_n(static_cast<const char*>(data[ii].data), data[ii].len, ownedPtr->body.get() + pos);
-            pos += data[ii].len;
-        }
-        baseReq.body() = {ownedPtr->body.get(), msgSize};
+        SetSharedBody(*ownedPtr, *bufferArrayViewPtr);
         baseReq.keep_alive(true);
         baseReq.prepare_payload();
         // base_req is complete and never written again once the first coroutine
@@ -396,31 +471,7 @@ void HttpTransportDriver::Send(runtime::core::transport::MessageFrame& msgWrappe
                 reqPtr = std::make_shared<ReqType>(baseReq);
                 reqPtr->set(http::field::host, serverUrl.host);
             }
-            asio::co_spawn(
-                *io_ptr_,
-                [this, serverUrl, reqPtr, ownedPtr]() -> asio::awaitable<void> {
-                    try {
-                        ibmw::common::net::AsioHttpClient::Options cliOptions{.host = serverUrl.host,
-                                                                              .service = serverUrl.service};
-
-                        auto clientPtr = co_await http_cli_pool_ptr_->GetClient(cliOptions);
-                        if (!clientPtr) [[unlikely]] {
-                            MW_WARN("Can not get http client!");
-                            co_return;
-                        }
-
-                        auto rsp = co_await clientPtr->HttpSendRecvCo<http::span_body<const char>, http::dynamic_body>(
-                            *reqPtr);
-
-                        if (rsp.result() != http::status::ok) {
-                            MW_WARN("http transport send get error: {} {}", rsp.result_int(),
-                                    std::string(rsp.reason().data(), rsp.reason().size()));
-                        }
-                    } catch (const std::exception& e) {
-                        MW_WARN("http transport send to {}:{} failed: {}", serverUrl.host, serverUrl.service, e.what());
-                    }
-                },
-                asio::detached);
+            asio::co_spawn(*io_ptr_, PublishCo(*http_cli_pool_ptr_, serverUrl, reqPtr, ownedPtr), asio::detached);
         }
 
         return;
