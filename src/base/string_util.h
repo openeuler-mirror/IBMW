@@ -55,155 +55,6 @@ inline std::string_view& Trim(std::string_view& s)
 }
 
 /**
- * @brief parses a string like a=1&b=2&c=3 into map
- */
-template <class StringType = std::string_view>
-    requires(std::is_same_v<StringType, std::string_view> || std::is_same_v<StringType, std::string>)
-inline std::map<StringType, StringType> SplitToMap(std::string_view source, std::string_view vsep = "&",
-                                                   std::string_view msep = "=", bool trim = true, bool clear = true)
-{
-    std::map<StringType, StringType> result;
-
-    if (source.empty() || vsep.empty() || msep.empty() || vsep == msep) {
-        return result;
-    }
-    size_t vPosEnd = 0;
-    size_t vPosStart = 0;
-    do {
-        vPosEnd = source.find(vsep, vPosStart);
-        if (vPosEnd == std::string_view::npos) {
-            vPosEnd = source.length();
-        }
-        if (vPosEnd > vPosStart) {
-            auto kvStr = source.substr(vPosStart, vPosEnd - vPosStart);
-            size_t msepPos = kvStr.find(msep);
-            if (msepPos != std::string_view::npos) {
-                auto first = kvStr.substr(0, msepPos);
-                auto second = kvStr.substr(msepPos + msep.size());
-                if (trim) {
-                    Trim(first);
-                    if (!(clear && first.empty())) {
-                        result[StringType(first)] = StringType(Trim(second));
-                    }
-                } else {
-                    if (!(clear && first.empty())) {
-                        result[StringType(first)] = StringType(second);
-                    }
-                }
-            }
-        }
-        vPosStart = vPosEnd + vsep.size();
-    } while (vPosEnd < source.length());
-
-    return result;
-}
-
-/**
- * @brief The string of the splicing map is a=1&b=2&c=3
- */
-template <class StringType = std::string_view>
-    requires(std::is_same_v<StringType, std::string_view> || std::is_same_v<StringType, std::string>)
-inline std::string JoinMap(const std::map<StringType, StringType>& kvmap, std::string_view vsep = "&",
-                           std::string_view msep = "=")
-{
-    std::stringstream result;
-    for (auto itr = kvmap.begin(); itr != kvmap.end(); ++itr) {
-        if (itr != kvmap.begin()) {
-            result << vsep;
-        }
-        result << itr->first << msep << itr->second;
-    }
-    return result.str();
-}
-
-/**
- * @brief Get val data in map with default value
- */
-template <class StringType = std::string_view>
-    requires(std::is_same_v<StringType, std::string_view> || std::is_same_v<StringType, std::string>)
-// Returns by value: the default argument is a temporary that dies with the call.
-inline StringType GetMapItemWithDef(const std::map<StringType, StringType>& m, const StringType& key,
-                                    const StringType& defval = "")
-{
-    auto finditr = m.find(key);
-    return (finditr != m.end()) ? (finditr->second) : defval;
-}
-
-/**
- * @brief Add kv field to s
- */
-inline std::string& AddKV(std::string& s, std::string_view key, std::string_view val, std::string_view vsep = "&",
-                          std::string_view msep = "=")
-{
-    if (!s.empty()) {
-        s += vsep;
-    }
-    s += key;
-    s += msep;
-    s += val;
-    return s;
-}
-
-/**
- * @brief Get the val corresponding to the key from a string like a=1&b=2&c=3
- */
-inline std::string_view GetValueFromStrKV(std::string_view str, std::string_view key, std::string_view vsep = "&",
-                                          std::string_view msep = "=", bool trim = true)
-{
-    if (key.empty() || vsep.empty() || msep.empty() || vsep == msep) {
-        return "";
-    }
-    if (key.find(vsep) != std::string_view::npos || key.find(msep) != std::string_view::npos) {
-        return "";
-    }
-
-    size_t keyPos = str.find(key);
-    while (keyPos != std::string_view::npos) {
-        size_t msepPos = str.find(msep, keyPos + key.size());
-        if (msepPos == std::string_view::npos) {
-            return "";
-        }
-
-        size_t keyStartPos = str.rfind(vsep, keyPos);
-        if (keyStartPos == std::string_view::npos) {
-            keyStartPos = 0;
-        } else {
-            keyStartPos += vsep.length();
-        }
-
-        bool rightKeyFlag = false;
-        if (trim) {
-            auto realKey = str.substr(keyStartPos, msepPos - keyStartPos);
-            Trim(realKey);
-            if (realKey == key) {
-                rightKeyFlag = true;
-            }
-        } else {
-            if ((keyStartPos == keyPos) && (msepPos == (keyPos + key.size()))) {
-                rightKeyFlag = true;
-            }
-        }
-
-        if (rightKeyFlag) {
-            size_t valStartPos = msepPos + msep.size();
-            size_t valEndPos = str.find(vsep, valStartPos);
-            if (valEndPos == std::string_view::npos) {
-                valEndPos = str.length();
-            }
-
-            if (trim) {
-                auto re = str.substr(valStartPos, valEndPos - valStartPos);
-                return Trim(re);
-            }
-            return str.substr(valStartPos, valEndPos - valStartPos);
-        }
-
-        keyPos = str.find(key, msepPos + msep.length());
-    }
-    return "";
-}
-
-/**
  * @brief split string to vector
  */
 template <class StringType = std::string_view>
@@ -312,50 +163,6 @@ inline std::string JoinSet(const std::set<StringType>& st, std::string_view sep)
 }
 
 /**
- * @brief determines whether the key string is in the list string
- */
-inline bool CheckIfInList(std::string_view str, std::string_view key, std::string_view sep = ",", bool trim = true)
-{
-    if (key.empty() || sep.empty()) {
-        return false;
-    }
-    if (key.find(sep) != std::string_view::npos) {
-        return false;
-    }
-
-    size_t keyPos = str.find(key);
-    while (keyPos != std::string_view::npos) {
-        size_t keyStartPos = str.rfind(sep, keyPos);
-        if (keyStartPos == std::string_view::npos) {
-            keyStartPos = 0;
-        } else {
-            keyStartPos += sep.length();
-        }
-
-        size_t keyEndPos = str.find(sep, keyPos + key.length());
-        if (keyEndPos == std::string_view::npos) {
-            keyEndPos = str.length();
-        }
-
-        if (trim) {
-            auto realKey = str.substr(keyStartPos, keyEndPos - keyStartPos);
-            Trim(realKey);
-            if (realKey == key) {
-                return true;
-            }
-        } else {
-            if ((keyStartPos == keyPos) && (keyEndPos == (keyPos + key.size()))) {
-                return true;
-            }
-        }
-
-        keyPos = str.find(key, keyEndPos + sep.length());
-    }
-
-    return false;
-}
-
-/**
  * @brief comparison version, such as 6.1.1 6.2.8
  */
 inline int CmpVersion(std::string_view ver1, std::string_view ver2)
@@ -398,6 +205,52 @@ inline bool CheckVersionInside(std::string_view ver, std::string_view startVer, 
             CmpVersion(ver, endVer.empty() ? "999.9.9.9" : endVer) <= 0);
 }
 
+namespace string_replace_detail {
+
+/**
+ * @brief Replace every match in place when the replacement is shorter (shift the tail left).
+ */
+inline void ReplaceShrinking(std::string& str, std::vector<size_t>& vecPos, std::string_view nv, size_t oldLen)
+{
+    const size_t vecLen = vecPos.size();
+    const size_t newLen = nv.size();
+    char* p = str.data() + vecPos[0];
+    vecPos.emplace_back(str.size());
+    for (size_t ii = 0; ii < vecLen; ++ii) {
+        std::copy_n(nv.data(), newLen, p);
+        p += newLen;
+        size_t cplen = vecPos[ii + 1] - vecPos[ii] - oldLen;
+        // Shift left: the destination starts before the source, so a forward copy is safe.
+        std::copy_n(str.data() + vecPos[ii] + oldLen, cplen, p);
+        p += cplen;
+    }
+    str.resize(static_cast<size_t>(p - str.data()));
+}
+
+/**
+ * @brief Replace every match in place when the replacement is longer (grow, then shift from the back).
+ */
+inline void ReplaceGrowing(std::string& str, std::vector<size_t>& vecPos, std::string_view nv, size_t oldLen)
+{
+    const size_t vecLen = vecPos.size();
+    const size_t newLen = nv.size();
+    size_t diff = newLen - oldLen;
+    vecPos.emplace_back(str.size());
+    str.resize(str.size() + diff * vecLen);
+    char* p = str.data() + str.size();
+    for (size_t ii = vecLen - 1; ii < vecLen; --ii) {
+        size_t cplen = vecPos[ii + 1] - vecPos[ii] - oldLen;
+        p -= cplen;
+        const char* src = str.data() + vecPos[ii] + oldLen;
+        // Shift right: the destination ends after the source, so copy backwards.
+        std::copy_backward(src, src + cplen, p + cplen);
+        p -= newLen;
+        std::copy_n(nv.data(), newLen, p);
+    }
+}
+
+} // namespace string_replace_detail
+
 /**
  * @brief Change the specified string ov in a string to the string nv
  */
@@ -415,38 +268,17 @@ inline std::string& ReplaceString(std::string& str, std::string_view ov, std::st
         pos += oldLen;
     }
     const size_t vecLen = vecPos.size();
-    if (vecLen) {
-        if (oldLen == newLen) {
-            for (size_t ii = 0; ii < vecLen; ++ii) {
-                std::copy_n(nv.data(), newLen, str.data() + vecPos[ii]);
-            }
-        } else if (oldLen > newLen) {
-            char* p = str.data() + vecPos[0];
-            vecPos.emplace_back(str.size());
-            for (size_t ii = 0; ii < vecLen; ++ii) {
-                std::copy_n(nv.data(), newLen, p);
-                p += newLen;
-                size_t cplen = vecPos[ii + 1] - vecPos[ii] - oldLen;
-                // Shift left: the destination starts before the source, so a forward copy is safe.
-                std::copy_n(str.data() + vecPos[ii] + oldLen, cplen, p);
-                p += cplen;
-            }
-            str.resize(static_cast<size_t>(p - str.data()));
-        } else {
-            size_t diff = newLen - oldLen;
-            vecPos.emplace_back(str.size());
-            str.resize(str.size() + diff * vecLen);
-            char* p = str.data() + str.size();
-            for (size_t ii = vecLen - 1; ii < vecLen; --ii) {
-                size_t cplen = vecPos[ii + 1] - vecPos[ii] - oldLen;
-                p -= cplen;
-                const char* src = str.data() + vecPos[ii] + oldLen;
-                // Shift right: the destination ends after the source, so copy backwards.
-                std::copy_backward(src, src + cplen, p + cplen);
-                p -= newLen;
-                std::copy_n(nv.data(), newLen, p);
-            }
+    if (vecLen == 0) {
+        return str;
+    }
+    if (oldLen == newLen) {
+        for (size_t ii = 0; ii < vecLen; ++ii) {
+            std::copy_n(nv.data(), newLen, str.data() + vecPos[ii]);
         }
+    } else if (oldLen > newLen) {
+        string_replace_detail::ReplaceShrinking(str, vecPos, nv, oldLen);
+    } else {
+        string_replace_detail::ReplaceGrowing(str, vecPos, nv, oldLen);
     }
     return str;
 }
@@ -494,225 +326,6 @@ inline std::set<KeyType> GetMapKeys(const std::map<KeyType, ValType>& m)
         re.emplace(it.first);
     }
     return re;
-}
-
-/**
- * @brief Draw a table
- */
-template <class StringType = std::string_view>
-    requires(std::is_same_v<StringType, std::string_view> || std::is_same_v<StringType, std::string>)
-inline std::string DrawTable(const std::vector<std::vector<StringType>>& table, bool withHeader = true)
-{
-    size_t numLogicalRows = table.size();
-    if (numLogicalRows == 0) {
-        return "<empty table>";
-    }
-
-    auto splitLines = [](std::string_view sv) {
-        std::vector<std::string_view> result;
-        size_t start = 0;
-        for (size_t i = 0; i < sv.size(); ++i) {
-            if (sv[i] == '\n') {
-                size_t end = i;
-                if (end > start && sv[end - 1] == '\r') {
-                    end--;
-                }
-                result.push_back(sv.substr(start, end - start));
-                start = i + 1;
-            }
-        }
-        size_t end = sv.size();
-        if (end > start && (sv[end - 1] == '\r' || sv[end - 1] == '\n')) {
-            end--;
-        }
-        result.push_back(sv.substr(start, end - start));
-        return result;
-    };
-
-    std::vector<size_t> columnWidth;
-
-    for (const auto& rowItem : table) {
-        if (columnWidth.size() < rowItem.size()) {
-            columnWidth.resize(rowItem.size(), 0);
-        }
-        for (size_t ii = 0; ii < rowItem.size(); ++ii) {
-            std::vector<std::string_view> lines = splitLines(rowItem[ii]);
-            size_t maxLineWidthInCell = 0;
-            for (const auto& line : lines) {
-                maxLineWidthInCell = std::max(maxLineWidthInCell, line.size());
-            }
-
-            columnWidth[ii] = std::max(columnWidth[ii], maxLineWidthInCell);
-        }
-    }
-
-    if (columnWidth.empty() && numLogicalRows > 0) {
-        return "<table with rows but no columns>";
-    }
-
-    for (auto& item : columnWidth) {
-        item += 2;
-    }
-
-    size_t numColumns = columnWidth.size();
-    std::stringstream result;
-
-    auto drawHorizontalLine = [&numColumns, &result, &columnWidth]() {
-        for (size_t jj = 0; jj < numColumns; ++jj) {
-            result << "+" << std::setfill('-') << std::setw(columnWidth[jj]) << "-";
-        }
-        result << "+\n";
-    };
-
-    // first line
-    drawHorizontalLine();
-
-    for (size_t ii = 0; ii < numLogicalRows; ++ii) {
-        size_t maxVisualLinesThisRow = 1;
-        std::vector<std::vector<std::string_view>> splitCellsThisRow(numColumns);
-
-        for (size_t jj = 0; jj < numColumns; ++jj) {
-            if (table[ii].size() > jj) {
-                splitCellsThisRow[jj] = splitLines(table[ii][jj]);
-                maxVisualLinesThisRow = std::max(maxVisualLinesThisRow, splitCellsThisRow[jj].size());
-            } else {
-                splitCellsThisRow[jj].push_back({});
-            }
-        }
-
-        for (size_t lineIdx = 0; lineIdx < maxVisualLinesThisRow; ++lineIdx) {
-            for (size_t jj = 0; jj < numColumns; ++jj) {
-                std::string_view currentLineContent = (lineIdx < (size_t)splitCellsThisRow[jj].size())
-                                                          ? splitCellsThisRow[jj][lineIdx]
-                                                          : std::string_view{};
-
-                std::string cellOutput = " ";
-                cellOutput += currentLineContent;
-
-                result << "|" << std::left << std::setfill(' ') << std::setw(columnWidth[jj]) << cellOutput;
-            }
-            result << "|\n";
-        }
-        // table header
-        if (withHeader && ii == 0) {
-            drawHorizontalLine();
-        }
-    }
-
-    // last line
-    drawHorizontalLine();
-
-    return result.str();
-}
-
-/**
- * @brief Render tabular data as an indented tree (no ASCII boxes).
- *
- * For a "key-value" table (2 columns, no header row, e.g. Base Info):
- *     key1 : val1
- *     key2 : val2
- *
- * For a multi-column table with a header row:
- *     - col0=val0  col1=val1  col2=val2
- *     - col0=val0  col1=val1  col2=val2
- *
- * @param table   2D string table. First row is the header when @p withHeader is true.
- * @param withHeader  If true, treat row 0 as column names.
- * @param indent  Prefix string for each line (default: 4 spaces).
- */
-template <class StringType = std::string_view>
-    requires(std::is_same_v<StringType, std::string_view> || std::is_same_v<StringType, std::string>)
-inline std::string FormatTree(const std::vector<std::vector<StringType>>& table, bool withHeader = true,
-                              std::string_view indent = "  ")
-{
-    if (table.empty()) {
-        return std::string(indent) + "(none)\n";
-    }
-
-    std::ostringstream out;
-
-    // Key-value mode: 2 columns, no header
-    if (!withHeader && !table.empty() && table[0].size() == 2) {
-        size_t maxKey = 0;
-        for (const auto& row : table) {
-            if (!row.empty()) {
-                maxKey = std::max(maxKey, std::string_view(row[0]).size());
-            }
-        }
-        for (const auto& row : table) {
-            if (row.size() >= 2) {
-                out << indent << std::left << std::setw(static_cast<int>(maxKey + 2)) << std::string(row[0]) + ": "
-                    << row[1] << "\n";
-            }
-        }
-        return out.str();
-    }
-
-    // General table mode: compute column widths, render aligned columns
-    size_t headerCount = withHeader ? 1 : 0;
-    size_t dataStart = headerCount;
-
-    std::vector<std::string_view> headers;
-    if (withHeader && !table.empty()) {
-        for (const auto& h : table[0]) {
-            headers.emplace_back(h);
-        }
-    }
-
-    if (table.size() <= dataStart) {
-        out << indent << "(none)\n";
-        return out.str();
-    }
-
-    // Compute max width per column (across header + data)
-    size_t numCols = 0;
-    for (const auto& row : table) {
-        numCols = std::max(numCols, row.size());
-    }
-    std::vector<size_t> colWidths(numCols, 0);
-    for (const auto& row : table) {
-        for (size_t j = 0; j < row.size(); ++j) {
-            // For multiline cells, use the longest line
-            std::string_view cell(row[j]);
-            size_t maxLine = 0;
-            size_t pos = 0;
-            while (pos < cell.size()) {
-                auto nl = cell.find('\n', pos);
-                size_t len = (nl == std::string_view::npos) ? cell.size() - pos : nl - pos;
-                maxLine = std::max(maxLine, len);
-                pos += len + 1;
-            }
-            colWidths[j] = std::max(colWidths[j], maxLine);
-        }
-    }
-
-    // Print header
-    if (withHeader) {
-        out << indent;
-        for (size_t j = 0; j < headers.size(); ++j) {
-            out << std::left << std::setw(static_cast<int>(colWidths[j] + 2)) << headers[j];
-        }
-        out << "\n" << indent;
-        for (size_t j = 0; j < headers.size(); ++j) {
-            out << std::string(colWidths[j], '-');
-            if (j + 1 < headers.size()) {
-                out << "  ";
-            }
-        }
-        out << "\n";
-    }
-
-    // Print data rows
-    for (size_t i = dataStart; i < table.size(); ++i) {
-        const auto& row = table[i];
-        out << indent;
-        for (size_t j = 0; j < row.size(); ++j) {
-            out << std::left << std::setw(static_cast<int>(colWidths[j] + 2)) << row[j];
-        }
-        out << "\n";
-    }
-
-    return out.str();
 }
 
 /**
@@ -938,3 +551,6 @@ inline size_t SafeUtf8TruncationLength(const char* utf8Str, size_t actualLength,
 }
 
 } // namespace ibmw::common::util
+
+#include "base/string_kv_util.h"
+#include "base/string_table_util.h"
