@@ -106,10 +106,9 @@ bool Direct(const runtime_graph::TopicAdvertisement& publisher, std::string_view
             (capability.mode == "cached_serialized" && !publisher.type_support_package.empty())) &&
            !capability.extension_name.empty() && !capability.extension_path.empty();
 }
-} // namespace
 
-std::vector<RegistrySubscription> SelectRegistrySubscriptions(
-    const std::vector<runtime_graph::TopicAdvertisement>& advertisements, const RegistrySubscriptionFilter& available)
+std::vector<runtime_graph::TopicAdvertisement> SortedPublishers(
+    const std::vector<runtime_graph::TopicAdvertisement>& advertisements)
 {
     std::vector<runtime_graph::TopicAdvertisement> publishers;
     for (const auto& advertisement : advertisements) {
@@ -118,7 +117,7 @@ std::vector<RegistrySubscription> SelectRegistrySubscriptions(
         }
     }
     if (publishers.empty()) {
-        return {};
+        return publishers;
     }
     std::sort(publishers.begin(), publishers.end(), [](const auto& lhs, const auto& rhs) {
         return std::tie(lhs.runtime_id, lhs.publisher_id) < std::tie(rhs.runtime_id, rhs.publisher_id);
@@ -130,6 +129,11 @@ std::vector<RegistrySubscription> SelectRegistrySubscriptions(
                       publisher.topic.schema.schema_hash == first.topic.schema.schema_hash,
                   "Topic '{}' has conflicting publisher types or schemas.", first.topic.topic);
     }
+    return publishers;
+}
+
+std::vector<std::pair<uint32_t, std::string>> DirectDriversByPriority(const runtime_graph::TopicAdvertisement& first)
+{
     std::vector<std::pair<uint32_t, std::string>> drivers;
     for (const auto& driver : first.topic.available_drivers) {
         if (Direct(first, driver)) {
@@ -137,7 +141,80 @@ std::vector<RegistrySubscription> SelectRegistrySubscriptions(
         }
     }
     std::sort(drivers.begin(), drivers.end());
-    for (const auto& [priority, driver] : drivers) {
+    return drivers;
+}
+
+bool CoversAllPublishers(const std::vector<runtime_graph::TopicAdvertisement>& publishers, const std::string& driver,
+                         const std::string& connection)
+{
+    return std::all_of(publishers.begin(), publishers.end(), [&driver, &connection](const auto& publisher) {
+        return std::find(publisher.topic.available_drivers.begin(), publisher.topic.available_drivers.end(), driver) !=
+                   publisher.topic.available_drivers.end() &&
+               Direct(publisher, driver) && ConnectionKey(publisher.capture_capabilities.at(driver)) == connection;
+    });
+}
+
+std::string PolicyValue(const ibmw::transport::QosDescriptor& offered, const char* name)
+{
+    const auto found = offered.policies.find(name);
+    return found == offered.policies.end() ? std::string{} : found->second;
+}
+
+// Picks the QoS every publisher can serve; false when the DDS ownership kinds disagree.
+bool NegotiateQos(RegistrySubscription& selected, const std::vector<runtime_graph::TopicAdvertisement>& publishers,
+                  const std::string& driver)
+{
+    auto& qos = selected.publisher.topic.qos.policies;
+    qos = {{"reliability", "reliable"}, {"durability", "transient_local"}, {"liveliness", "automatic"}};
+    std::string ownership;
+    bool compatible = true;
+    for (const auto& publisher : publishers) {
+        const auto perDriver = publisher.driver_qos.find(driver);
+        const auto& offered = perDriver == publisher.driver_qos.end() ? publisher.topic.qos : perDriver->second;
+        if (PolicyValue(offered, "reliability") != "reliable") {
+            qos["reliability"] = "best_effort";
+        }
+        if (PolicyValue(offered, "durability") != "transient_local" &&
+            PolicyValue(offered, "durability") != "transient" && PolicyValue(offered, "durability") != "persistent") {
+            qos["durability"] = "volatile";
+        }
+        if (driver != "dds") {
+            continue;
+        }
+        const auto current = PolicyValue(offered, "ownership").empty() ? "shared" : PolicyValue(offered, "ownership");
+        if (!ownership.empty() && ownership != current) {
+            compatible = false;
+        }
+        ownership = current;
+        qos["ownership"] = current;
+    }
+    return compatible;
+}
+
+std::vector<RegistrySubscription> RuntimeTapSubscriptions(
+    const std::vector<runtime_graph::TopicAdvertisement>& publishers, const std::string& topic)
+{
+    std::vector<RegistrySubscription> taps;
+    for (const auto& publisher : publishers) {
+        const auto capability = publisher.capture_capabilities.find("runtime-tap");
+        MW_ASSERT(capability != publisher.capture_capabilities.end() && capability->second.mode == "runtime_tap" &&
+                      !publisher.control_socket.empty(),
+                  "No capture route covers every publisher for topic '{}'.", topic);
+        taps.push_back({publisher, "runtime-tap"});
+    }
+    return taps;
+}
+} // namespace
+
+std::vector<RegistrySubscription> SelectRegistrySubscriptions(
+    const std::vector<runtime_graph::TopicAdvertisement>& advertisements, const RegistrySubscriptionFilter& available)
+{
+    const auto publishers = SortedPublishers(advertisements);
+    if (publishers.empty()) {
+        return {};
+    }
+    const auto& first = publishers.front();
+    for (const auto& [priority, driver] : DirectDriversByPriority(first)) {
         // Preserve the original planner's priority: Runtime Tap is the last
         // eligible route after direct drivers with priorities 0 through 4.
         if (priority >= RUNTIME_TAP_ROUTE_PRIORITY) {
@@ -147,61 +224,18 @@ std::vector<RegistrySubscription> SelectRegistrySubscriptions(
         if (capability.mode == "cached_serialized" && publishers.size() != 1) {
             continue;
         }
-        const auto connection = ConnectionKey(capability);
-        if (!std::all_of(publishers.begin(), publishers.end(), [&driver, &connection](const auto& publisher) {
-                return std::find(publisher.topic.available_drivers.begin(), publisher.topic.available_drivers.end(),
-                                 driver) != publisher.topic.available_drivers.end() &&
-                       Direct(publisher, driver) &&
-                       ConnectionKey(publisher.capture_capabilities.at(driver)) == connection;
-            })) {
+        if (!CoversAllPublishers(publishers, driver, ConnectionKey(capability))) {
             continue;
         }
         RegistrySubscription selected{first, driver};
-        if (driver == "dds" || driver == "ros2") {
-            auto& qos = selected.publisher.topic.qos.policies;
-            qos = {{"reliability", "reliable"}, {"durability", "transient_local"}, {"liveliness", "automatic"}};
-            std::string ownership;
-            bool compatible = true;
-            for (const auto& publisher : publishers) {
-                const auto perDriver = publisher.driver_qos.find(driver);
-                const auto& offered = perDriver == publisher.driver_qos.end() ? publisher.topic.qos : perDriver->second;
-                const auto value = [&offered](const char* name) {
-                    const auto found = offered.policies.find(name);
-                    return found == offered.policies.end() ? std::string{} : found->second;
-                };
-                if (value("reliability") != "reliable") {
-                    qos["reliability"] = "best_effort";
-                }
-                if (value("durability") != "transient_local" && value("durability") != "transient" &&
-                    value("durability") != "persistent") {
-                    qos["durability"] = "volatile";
-                }
-                if (driver == "dds") {
-                    const auto current = value("ownership").empty() ? "shared" : value("ownership");
-                    if (!ownership.empty() && ownership != current) {
-                        compatible = false;
-                    }
-                    ownership = current;
-                    qos["ownership"] = current;
-                }
-            }
-            if (!compatible) {
-                continue;
-            }
+        if ((driver == "dds" || driver == "ros2") && !NegotiateQos(selected, publishers, driver)) {
+            continue;
         }
         if (!available || available(selected)) {
             return {std::move(selected)};
         }
     }
-    std::vector<RegistrySubscription> taps;
-    for (const auto& publisher : publishers) {
-        const auto capability = publisher.capture_capabilities.find("runtime-tap");
-        MW_ASSERT(capability != publisher.capture_capabilities.end() && capability->second.mode == "runtime_tap" &&
-                      !publisher.control_socket.empty(),
-                  "No capture route covers every publisher for topic '{}'.", first.topic.topic);
-        taps.push_back({publisher, "runtime-tap"});
-    }
-    return taps;
+    return RuntimeTapSubscriptions(publishers, first.topic.topic);
 }
 
 std::string RegistrySubscriptionKey(const RegistrySubscription& subscription)

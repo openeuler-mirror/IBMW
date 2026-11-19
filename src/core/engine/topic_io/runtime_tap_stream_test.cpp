@@ -19,9 +19,11 @@
 #include <chrono>
 #include <cstring>
 #include <filesystem>
+#include <functional>
 #include <future>
 #include <string>
 #include <thread>
+#include <unordered_set>
 
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -56,6 +58,50 @@ public:
     Callback callback;
 };
 
+TopicAdvertisement BytesAdvertisement()
+{
+    TopicAdvertisement advertisement;
+    advertisement.runtime_id = "runtime";
+    advertisement.publisher_id = "module-7";
+    advertisement.topic = {.topic = "/bytes", .msg_type = "test:Bytes", .serialization_type = "cdr"};
+    return advertisement;
+}
+
+ibmw::extension::MessageView BytesView(
+    const std::string& topic, ibmw::transport::Context& context, std::unordered_set<std::string> formats,
+    std::function<std::shared_ptr<ibmw::util::BufferArrayView>(std::string_view)> acquire)
+{
+    return {.topic = topic,
+            .msg_type = "test:Bytes",
+            .module_name = "module",
+            .endpoint_index = 7,
+            .context = ibmw::transport::ContextRef(context),
+            .available_serialization_types = std::move(formats),
+            .acquire_serialized = std::move(acquire)};
+}
+
+void ConnectStream(int fd, const std::string& streamSocket)
+{
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    ASSERT_LT(streamSocket.size(), sizeof(address.sun_path));
+    std::copy_n(streamSocket.c_str(), streamSocket.size() + 1, address.sun_path);
+    ASSERT_EQ(::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)), 0);
+}
+
+// Reads one stream frame and returns its payload bytes in payload.
+void ReadFramePayload(int fd, std::string& payload)
+{
+    runtime_graph::RuntimeStreamHeader header{};
+    ASSERT_EQ(::recv(fd, &header, sizeof(header), MSG_WAITALL), sizeof(header));
+    const size_t metadataSize = ntohl(header.json_size);
+    const size_t payloadSize = be64toh(header.payload_size);
+    ASSERT_LT(metadataSize + payloadSize, 65536u);
+    std::string bytes(metadataSize + payloadSize, '\0');
+    ASSERT_EQ(::recv(fd, bytes.data(), bytes.size(), MSG_WAITALL), static_cast<ssize_t>(bytes.size()));
+    payload = bytes.substr(metadataSize);
+}
+
 TEST(RuntimeTapStreamTest, SharesOwnedFormatsAndRemovesPublisherIndexEntries)
 {
     std::string directory = (std::filesystem::temp_directory_path() / "ibmw-tap-formats-XXXXXX").string();
@@ -63,10 +109,7 @@ TEST(RuntimeTapStreamTest, SharesOwnedFormatsAndRemovesPublisherIndexEntries)
     DirectPublishTap tap;
     RuntimeTapServer server(tap, "runtime", directory);
     server.Start();
-    TopicAdvertisement advertisement;
-    advertisement.runtime_id = "runtime";
-    advertisement.publisher_id = "module-7";
-    advertisement.topic = {.topic = "/bytes", .msg_type = "test:Bytes", .serialization_type = "cdr"};
+    TopicAdvertisement advertisement = BytesAdvertisement();
     std::vector<TapSessionDescriptor> sessions;
     for (int i = 0; i < 3; ++i) {
         sessions.push_back(server.StartSession(advertisement));
@@ -82,18 +125,11 @@ TEST(RuntimeTapStreamTest, SharesOwnedFormatsAndRemovesPublisherIndexEntries)
     std::string json = "json-owned";
     std::map<std::string, unsigned> acquired;
     ibmw::transport::Context context;
-    ibmw::extension::MessageView view{.topic = "/bytes",
-                                      .msg_type = "test:Bytes",
-                                      .module_name = "module",
-                                      .endpoint_index = 7,
-                                      .context = ibmw::transport::ContextRef(context),
-                                      .available_serialization_types = {"cdr", "json"},
-                                      .acquire_serialized = [&acquired, &cdr, &json](std::string_view format) {
-                                          ++acquired[std::string(format)];
-                                          auto& bytes = format == "cdr" ? cdr : json;
-                                          return std::make_shared<ibmw::util::BufferArrayView>(bytes.data(),
-                                                                                               bytes.size());
-                                      }};
+    auto view = BytesView("/bytes", context, {"cdr", "json"}, [&acquired, &cdr, &json](std::string_view format) {
+        ++acquired[std::string(format)];
+        auto& bytes = format == "cdr" ? cdr : json;
+        return std::make_shared<ibmw::util::BufferArrayView>(bytes.data(), bytes.size());
+    });
     tap.callback(view);
     EXPECT_EQ(acquired, (std::map<std::string, unsigned>{{"cdr", 1}, {"json", 1}}));
     cdr.assign(cdr.size(), 'x');
@@ -103,19 +139,10 @@ TEST(RuntimeTapStreamTest, SharesOwnedFormatsAndRemovesPublisherIndexEntries)
         runtime_graph::RuntimeFileDescriptor fd(::socket(AF_UNIX, SOCK_STREAM, 0));
         ASSERT_GE(fd.Get(), 0);
         runtime_graph::ConfigureRuntimeSocket(fd.Get());
-        sockaddr_un address{};
-        address.sun_family = AF_UNIX;
-        ASSERT_LT(sessions[i].stream_socket.size(), sizeof(address.sun_path));
-        std::copy_n(sessions[i].stream_socket.c_str(), sessions[i].stream_socket.size() + 1, address.sun_path);
-        ASSERT_EQ(::connect(fd.Get(), reinterpret_cast<sockaddr*>(&address), sizeof(address)), 0);
-        runtime_graph::RuntimeStreamHeader header{};
-        ASSERT_EQ(::recv(fd.Get(), &header, sizeof(header), MSG_WAITALL), sizeof(header));
-        const size_t metadataSize = ntohl(header.json_size);
-        const size_t payloadSize = be64toh(header.payload_size);
-        ASSERT_LT(metadataSize + payloadSize, 65536u);
-        std::string bytes(metadataSize + payloadSize, '\0');
-        ASSERT_EQ(::recv(fd.Get(), bytes.data(), bytes.size(), MSG_WAITALL), static_cast<ssize_t>(bytes.size()));
-        EXPECT_EQ(bytes.substr(metadataSize), i < 3 ? "cdr-owned" : "json-owned");
+        ASSERT_NO_FATAL_FAILURE(ConnectStream(fd.Get(), sessions[i].stream_socket));
+        std::string payload;
+        ASSERT_NO_FATAL_FAILURE(ReadFramePayload(fd.Get(), payload));
+        EXPECT_EQ(payload, i < 3 ? "cdr-owned" : "json-owned");
     }
     for (const auto& session : sessions) {
         EXPECT_TRUE(server.StopSession(session.session_id));
@@ -136,10 +163,7 @@ TEST(RuntimeTapStreamTest, TopicFilterKeepsEveryOpenSessionVisible)
     DirectPublishTap tap;
     RuntimeTapServer server(tap, "runtime", directory);
     server.Start();
-    TopicAdvertisement advertisement;
-    advertisement.runtime_id = "runtime";
-    advertisement.publisher_id = "module-7";
-    advertisement.topic = {.msg_type = "test:Bytes", .serialization_type = "cdr"};
+    TopicAdvertisement advertisement = BytesAdvertisement();
     constexpr int kTopics = 600;
     std::vector<std::string> sessionIds;
     for (int i = 0; i < kTopics; ++i) {
@@ -152,17 +176,10 @@ TEST(RuntimeTapStreamTest, TopicFilterKeepsEveryOpenSessionVisible)
     ibmw::transport::Context context;
     const auto publish = [&acquired, &context, &tap, &bytes](const std::string& topic) {
         const unsigned before = acquired;
-        ibmw::extension::MessageView view{.topic = topic,
-                                          .msg_type = "test:Bytes",
-                                          .module_name = "module",
-                                          .endpoint_index = 7,
-                                          .context = ibmw::transport::ContextRef(context),
-                                          .available_serialization_types = {"cdr"},
-                                          .acquire_serialized = [&acquired, &bytes](std::string_view) {
-                                              ++acquired;
-                                              return std::make_shared<ibmw::util::BufferArrayView>(bytes.data(),
-                                                                                                   bytes.size());
-                                          }};
+        auto view = BytesView(topic, context, {"cdr"}, [&acquired, &bytes](std::string_view) {
+            ++acquired;
+            return std::make_shared<ibmw::util::BufferArrayView>(bytes.data(), bytes.size());
+        });
         tap.callback(view);
         return acquired != before;
     };
@@ -229,6 +246,56 @@ private:
     ibmw::runtime::core::transport::TransportBus& transport_bus_;
 };
 
+// Publishes 8 frames of 4 MiB on tap_stop_test through the bus.
+void PublishLargeFrames(ibmw::runtime::core::transport::TransportBus& transportBus, const std::string& payload)
+{
+    ibmw::runtime::core::transport::TransportInfo info{.msg_type = "dds:TapStopTest",
+                                                       .topic_name = "tap_stop_test",
+                                                       .pkg_path = "test",
+                                                       .module_name = "publisher",
+                                                       .index = 0};
+    auto payloadView = std::make_shared<ibmw::util::BufferArrayView>(payload.data(), payload.size());
+    for (size_t index = 0; index < 8; ++index) {
+        ibmw::transport::Context context;
+        ibmw::runtime::core::transport::MessageFrame frame{.info = info,
+                                                           .ctx_ref = ibmw::transport::ContextRef(context)};
+        frame.serialization_cache.emplace("cdr", payloadView);
+        transportBus.Send(std::move(frame));
+    }
+}
+
+// Stops the session from another thread; if it stays blocked for 2 s, the
+// client socket is shut down to release it. Returns whether it timed out.
+bool StopSessionUnblocked(RuntimeTapServer& server, const TapSessionDescriptor& session, int clientFd, bool& stopped)
+{
+    std::promise<bool> stopResult;
+    auto stopFuture = stopResult.get_future();
+    std::thread stopThread([&stopResult, &server, &session] {
+        try {
+            stopResult.set_value(server.StopSession(session.session_id));
+        } catch (...) {
+            stopResult.set_exception(std::current_exception());
+        }
+    });
+
+    const bool timedOut = stopFuture.wait_for(2s) != std::future_status::ready;
+    if (timedOut) {
+        ::shutdown(clientFd, SHUT_RDWR);
+    }
+    const auto cleanupStatus = stopFuture.wait_for(2s);
+    EXPECT_EQ(cleanupStatus, std::future_status::ready);
+    stopThread.join();
+
+    try {
+        stopped = stopFuture.get();
+    } catch (const std::exception& error) {
+        ADD_FAILURE() << "StopSession failed: " << error.what();
+    } catch (...) {
+        ADD_FAILURE() << "StopSession failed with an unknown exception";
+    }
+    return timedOut;
+}
+
 TEST(RuntimeTapStreamTest, StopUnblocksAConnectedClientThatDoesNotRead)
 {
     const auto socketDirectory =
@@ -266,48 +333,12 @@ publishers:
     std::copy_n(session.stream_socket.c_str(), session.stream_socket.size() + 1, address.sun_path);
     ASSERT_EQ(::connect(clientFd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)), 0);
 
-    ibmw::runtime::core::transport::TransportInfo info{.msg_type = "dds:TapStopTest",
-                                                       .topic_name = "tap_stop_test",
-                                                       .pkg_path = "test",
-                                                       .module_name = "publisher",
-                                                       .index = 0};
     const std::string payload(4 * 1024 * 1024, 'x');
-    auto payloadView = std::make_shared<ibmw::util::BufferArrayView>(payload.data(), payload.size());
-    for (size_t index = 0; index < 8; ++index) {
-        ibmw::transport::Context context;
-        ibmw::runtime::core::transport::MessageFrame frame{.info = info,
-                                                           .ctx_ref = ibmw::transport::ContextRef(context)};
-        frame.serialization_cache.emplace("cdr", payloadView);
-        transportBus.Send(std::move(frame));
-    }
+    PublishLargeFrames(transportBus, payload);
     std::this_thread::sleep_for(100ms);
 
-    std::promise<bool> stopResult;
-    auto stopFuture = stopResult.get_future();
-    std::thread stopThread([&stopResult, &server, &session] {
-        try {
-            stopResult.set_value(server.StopSession(session.session_id));
-        } catch (...) {
-            stopResult.set_exception(std::current_exception());
-        }
-    });
-
-    const bool timedOut = stopFuture.wait_for(2s) != std::future_status::ready;
-    if (timedOut) {
-        ::shutdown(clientFd, SHUT_RDWR);
-    }
-    const auto cleanupStatus = stopFuture.wait_for(2s);
-    EXPECT_EQ(cleanupStatus, std::future_status::ready);
-    stopThread.join();
-
     bool stopped = false;
-    try {
-        stopped = stopFuture.get();
-    } catch (const std::exception& error) {
-        ADD_FAILURE() << "StopSession failed: " << error.what();
-    } catch (...) {
-        ADD_FAILURE() << "StopSession failed with an unknown exception";
-    }
+    const bool timedOut = StopSessionUnblocked(server, session, clientFd, stopped);
 
     ::close(clientFd);
     server.Shutdown();
@@ -327,34 +358,19 @@ TEST(RuntimeTapStreamTest, QueueRespectsByteBudget)
     DirectPublishTap tap;
     RuntimeTapServer server(tap, "runtime", directory);
     server.Start();
-    TopicAdvertisement advertisement;
-    advertisement.runtime_id = "runtime";
-    advertisement.publisher_id = "module-7";
-    advertisement.topic = {.topic = "/bytes", .msg_type = "test:Bytes", .serialization_type = "cdr"};
-    const auto session = server.StartSession(advertisement);
+    const auto session = server.StartSession(BytesAdvertisement());
     std::string bytes(4 * 1024 * 1024, 'p');
     for (int i = 0; i < 20; ++i) {
         ibmw::transport::Context context;
-        ibmw::extension::MessageView view{.topic = "/bytes",
-                                          .msg_type = "test:Bytes",
-                                          .module_name = "module",
-                                          .endpoint_index = 7,
-                                          .context = ibmw::transport::ContextRef(context),
-                                          .available_serialization_types = {"cdr"},
-                                          .acquire_serialized = [&bytes](std::string_view) {
-                                              return std::make_shared<ibmw::util::BufferArrayView>(bytes.data(),
-                                                                                                   bytes.size());
-                                          }};
+        auto view = BytesView("/bytes", context, {"cdr"}, [&bytes](std::string_view) {
+            return std::make_shared<ibmw::util::BufferArrayView>(bytes.data(), bytes.size());
+        });
         tap.callback(view);
     }
 
     runtime_graph::RuntimeFileDescriptor fd(::socket(AF_UNIX, SOCK_STREAM, 0));
     ASSERT_GE(fd.Get(), 0);
-    sockaddr_un address{};
-    address.sun_family = AF_UNIX;
-    ASSERT_LT(session.stream_socket.size(), sizeof(address.sun_path));
-    std::copy_n(session.stream_socket.c_str(), session.stream_socket.size() + 1, address.sun_path);
-    ASSERT_EQ(::connect(fd.Get(), reinterpret_cast<sockaddr*>(&address), sizeof(address)), 0);
+    ASSERT_NO_FATAL_FAILURE(ConnectStream(fd.Get(), session.stream_socket));
     timeval timeout{.tv_sec = 1, .tv_usec = 0};
     ASSERT_EQ(::setsockopt(fd.Get(), SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)), 0);
     size_t messages = 0;

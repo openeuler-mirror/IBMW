@@ -75,6 +75,94 @@ private:
 };
 } // namespace
 
+namespace {
+std::string ResolveConfigPath(const std::filesystem::path& configFile, const std::string& value)
+{
+    Require(!value.empty(), "Transport configuration path cannot be empty.");
+    std::filesystem::path path(value);
+    return (path.is_absolute() ? path : std::filesystem::absolute(configFile).parent_path() / path)
+        .lexically_normal()
+        .string();
+}
+
+// Items of other extensions may lack fields; only the selected one is checked.
+void SelectConfigExtension(const YAML::Node& config, const std::filesystem::path& configFile,
+                           const std::string& extensionName, YAML::Node& extension)
+{
+    const auto items = config["extensions"]["items"];
+    Require(items.IsSequence(), "--config-file requires ibmw.extensions.items.");
+    unsigned matches = 0;
+    for (const auto& item : items) {
+        if (!item.IsMap() || !item["name"] || item["name"].as<std::string>() != extensionName) {
+            continue;
+        }
+        ++matches;
+        Require(bool(item["path"]), "--config-file " + extensionName + " requires a path.");
+        extension = YAML::Clone(item);
+        extension["path"] = ResolveConfigPath(configFile, item["path"].as<std::string>());
+    }
+    Require(matches == 1, "--config-file must contain exactly one " + extensionName + ".");
+}
+
+void SelectConfigDriver(const YAML::Node& config, const std::string& driver, YAML::Node& transport)
+{
+    unsigned matches = 0;
+    const auto drivers = config["messaging"]["drivers"];
+    Require(drivers.IsSequence(), "--config-file requires ibmw.messaging.drivers.");
+    for (const auto& item : drivers) {
+        if (!item.IsMap() || !item["type"] || item["type"].as<std::string>() != driver) {
+            continue;
+        }
+        ++matches;
+        transport = YAML::Clone(item);
+    }
+    Require(matches == 1, "--config-file must contain exactly one " + driver + " driver.");
+}
+
+void ApplyConfigFile(const std::filesystem::path& configFile, const std::string& driver,
+                     const std::string& extensionName, YAML::Node& extension, YAML::Node& transport,
+                     YAML::Node& runtime)
+{
+    const auto input = YAML::LoadFile(configFile.string());
+    const auto config = input["ibmw"];
+    Require(config.IsMap(), "--config-file must contain an ibmw map.");
+    SelectConfigExtension(config, configFile, extensionName, extension);
+    SelectConfigDriver(config, driver, transport);
+    if (config["scheduling"]) {
+        runtime["scheduling"] = YAML::Clone(config["scheduling"]);
+    }
+}
+
+void ApplyZenohSettings(ibmw::discovery::DiscoveryOptions& source, const std::filesystem::path& configFile,
+                        YAML::Node& settings)
+{
+    if (source.zenoh_config.empty() && settings["native_cfg_path"] &&
+        !settings["native_cfg_path"].as<std::string>().empty()) {
+        source.zenoh_config = ResolveConfigPath(configFile, settings["native_cfg_path"].as<std::string>());
+    }
+    if (!source.zenoh_config.empty()) {
+        source.zenoh_config = std::filesystem::absolute(source.zenoh_config);
+        settings["native_cfg_path"] = source.zenoh_config.string();
+    }
+    if (source.zenoh_domain.empty()) {
+        settings.remove("limit_domain");
+    } else {
+        settings["limit_domain"] = source.zenoh_domain;
+    }
+}
+
+void ApplyDomainSettings(const ibmw::discovery::DiscoveryOptions& source, const std::filesystem::path& configFile,
+                         YAML::Node& settings)
+{
+    settings["domain_id"] = source.domain_id;
+    settings[source.backend == DiscoveryBackend::kDds ? "participant_name" : "node_name"] =
+        "ibmw_topic_" + std::to_string(::getpid());
+    if (settings["xml_profile_file"] && !settings["xml_profile_file"].as<std::string>().empty()) {
+        settings["xml_profile_file"] = ResolveConfigPath(configFile, settings["xml_profile_file"].as<std::string>());
+    }
+}
+} // namespace
+
 YAML::Node SubscriptionRuntimeConfig(ibmw::discovery::DiscoveryOptions& source, const std::filesystem::path& configFile)
 {
     Require(source.backend != DiscoveryBackend::kRegistry,
@@ -88,45 +176,8 @@ YAML::Node SubscriptionRuntimeConfig(ibmw::discovery::DiscoveryOptions& source, 
     extension["path"] = TransportLibrary(driver).string();
     transport["type"] = driver;
     auto runtime = root["ibmw"];
-    const auto resolvePath = [&configFile](const std::string& value) {
-        Require(!value.empty(), "Transport configuration path cannot be empty.");
-        std::filesystem::path path(value);
-        return (path.is_absolute() ? path : std::filesystem::absolute(configFile).parent_path() / path)
-            .lexically_normal()
-            .string();
-    };
     if (!configFile.empty()) {
-        const auto input = YAML::LoadFile(configFile.string());
-        const auto config = input["ibmw"];
-        Require(config.IsMap(), "--config-file must contain an ibmw map.");
-        const auto items = config["extensions"]["items"];
-        Require(items.IsSequence(), "--config-file requires ibmw.extensions.items.");
-        unsigned matches = 0;
-        // Items of other extensions may lack fields; only the selected one is checked.
-        for (const auto& item : items) {
-            if (!item.IsMap() || !item["name"] || item["name"].as<std::string>() != extensionName) {
-                continue;
-            }
-            ++matches;
-            Require(bool(item["path"]), "--config-file " + extensionName + " requires a path.");
-            extension = YAML::Clone(item);
-            extension["path"] = resolvePath(item["path"].as<std::string>());
-        }
-        Require(matches == 1, "--config-file must contain exactly one " + extensionName + ".");
-        matches = 0;
-        const auto drivers = config["messaging"]["drivers"];
-        Require(drivers.IsSequence(), "--config-file requires ibmw.messaging.drivers.");
-        for (const auto& item : drivers) {
-            if (!item.IsMap() || !item["type"] || item["type"].as<std::string>() != driver) {
-                continue;
-            }
-            ++matches;
-            transport = YAML::Clone(item);
-        }
-        Require(matches == 1, "--config-file must contain exactly one " + driver + " driver.");
-        if (config["scheduling"]) {
-            runtime["scheduling"] = YAML::Clone(config["scheduling"]);
-        }
+        ApplyConfigFile(configFile, driver, extensionName, extension, transport, runtime);
     }
     auto settings = extension["options"];
     if (!settings || settings.IsNull()) {
@@ -134,26 +185,9 @@ YAML::Node SubscriptionRuntimeConfig(ibmw::discovery::DiscoveryOptions& source, 
     }
     Require(settings.IsMap(), "Transport extension options must be a map.");
     if (source.backend == DiscoveryBackend::kZenoh) {
-        if (source.zenoh_config.empty() && settings["native_cfg_path"] &&
-            !settings["native_cfg_path"].as<std::string>().empty()) {
-            source.zenoh_config = resolvePath(settings["native_cfg_path"].as<std::string>());
-        }
-        if (!source.zenoh_config.empty()) {
-            source.zenoh_config = std::filesystem::absolute(source.zenoh_config);
-            settings["native_cfg_path"] = source.zenoh_config.string();
-        }
-        if (source.zenoh_domain.empty()) {
-            settings.remove("limit_domain");
-        } else {
-            settings["limit_domain"] = source.zenoh_domain;
-        }
+        ApplyZenohSettings(source, configFile, settings);
     } else {
-        settings["domain_id"] = source.domain_id;
-        settings[source.backend == DiscoveryBackend::kDds ? "participant_name" : "node_name"] =
-            "ibmw_topic_" + std::to_string(::getpid());
-        if (settings["xml_profile_file"] && !settings["xml_profile_file"].as<std::string>().empty()) {
-            settings["xml_profile_file"] = resolvePath(settings["xml_profile_file"].as<std::string>());
-        }
+        ApplyDomainSettings(source, configFile, settings);
     }
     extension["options"] = settings;
     runtime["extensions"]["items"].push_back(extension);
@@ -225,9 +259,21 @@ public:
                     "Topic discovery failed: " + status.message);
         }
         Require(snapshot.Succeeded(), "Topic discovery returned no source status.");
+        const auto endpoints = SelectPublisherEndpoints(snapshot.endpoints);
+        if (options.source.backend == DiscoveryBackend::kRegistry) {
+            RefreshRegistry();
+        } else {
+            RefreshNetwork(endpoints);
+        }
+        return !sources.empty();
+    }
+
+    std::vector<ibmw::discovery::DiscoveredEndpoint> SelectPublisherEndpoints(
+        const std::vector<ibmw::discovery::DiscoveredEndpoint>& discovered)
+    {
         std::set<std::string> types;
         std::vector<ibmw::discovery::DiscoveredEndpoint> endpoints;
-        for (const auto& endpoint : snapshot.endpoints) {
+        for (const auto& endpoint : discovered) {
             if (endpoint.topic_name != options.topic &&
                 !(endpoint.topic_name.empty() && endpoint.wire_topic_name == options.topic)) {
                 continue;
@@ -248,130 +294,165 @@ public:
                     "Topic type changed while observing '" + options.topic + "'.");
             selected_type = *types.begin();
         }
-        std::set<std::string> wanted;
-        if (options.source.backend == DiscoveryBackend::kRegistry) {
-            const auto* registry = dynamic_cast<ibmw::discovery::RegistryDiscoveryProvider*>(provider.get());
-            Require(registry != nullptr, "Registry discovery has no publisher connection information.");
-            std::vector<runtime_graph::TopicAdvertisement> advertisements;
-            for (const auto& runtime : registry->Runtimes()) {
-                for (auto advertisement : runtime.topics) {
-                    if (!advertisement.published || advertisement.topic.topic != options.topic ||
-                        advertisement.topic.msg_type != selected_type) {
-                        continue;
-                    }
-                    advertisement.runtime_id = runtime.runtime_id;
-                    advertisement.control_socket = runtime.control_socket;
-                    advertisements.push_back(std::move(advertisement));
-                }
-            }
-            const auto subscriptions = SelectRegistrySubscriptions(
-                advertisements, [this](const auto& subscription) { return registry_runtime.Available(subscription); });
-            for (const auto& subscription : subscriptions) {
-                wanted.insert(RegistrySubscriptionKey(subscription));
-            }
-            // Stop obsolete routes before attaching replacements, including a switch
-            // from one cached subscription to one Tap for each publisher.
-            for (auto it = sources.begin(); it != sources.end();) {
-                if (wanted.contains(it->first)) {
-                    ++it;
+        return endpoints;
+    }
+
+    std::vector<runtime_graph::TopicAdvertisement> RegistryAdvertisements(
+        const ibmw::discovery::RegistryDiscoveryProvider& registry) const
+    {
+        std::vector<runtime_graph::TopicAdvertisement> advertisements;
+        for (const auto& runtime : registry.Runtimes()) {
+            for (auto advertisement : runtime.topics) {
+                if (!advertisement.published || advertisement.topic.topic != options.topic ||
+                    advertisement.topic.msg_type != selected_type) {
                     continue;
                 }
-                it->second->Stop();
-                it = sources.erase(it);
+                advertisement.runtime_id = runtime.runtime_id;
+                advertisement.control_socket = runtime.control_socket;
+                advertisements.push_back(std::move(advertisement));
             }
-            for (const auto& subscription : subscriptions) {
-                const auto key = RegistrySubscriptionKey(subscription);
-                if (sources.contains(key)) {
-                    continue;
-                }
-                if (options.prepare_registry) {
-                    options.prepare_registry(subscription.publisher);
-                }
-                if (subscription.driver != "runtime-tap") {
-                    Add(key, registry_runtime.Create(subscription));
-                    continue;
-                }
-                auto client = std::make_unique<UnixRuntimeTapClient>(
-                    subscription.publisher.control_socket, [this](uint64_t count) { dropped.fetch_add(count); },
-                    [this](const std::string& error) {
-                        std::lock_guard lock(error_mutex);
-                        if (stream_error.empty()) {
-                            stream_error = error;
-                        }
-                    });
-                Add(key, std::make_unique<RuntimeTapSource>(subscription.publisher, std::move(client)));
-            }
-            registry_runtime.StartPending();
-        } else {
-            std::map<std::string, transport::SerializedSubscriberOptionsV2> subscriptions;
-            for (const auto& endpoint : endpoints) {
-                transport::SerializedSubscriberOptionsV2 subscription;
-                subscription.topic.topic = options.topic;
-                subscription.wire_topic_name = endpoint.wire_topic_name;
-                subscription.wire_type_name = endpoint.wire_type_name;
-                if (options.source.backend == DiscoveryBackend::kDds) {
-                    subscription.topic.msg_type = "dds:" + endpoint.wire_type_name;
-                    subscription.topic.serialization_type = "cdr";
-                } else if (options.source.backend == DiscoveryBackend::kRos2) {
-                    subscription.wire_topic_name = endpoint.topic_name;
-                    subscription.wire_type_name = endpoint.type_name;
-                    subscription.topic.msg_type = "ros2:" + endpoint.type_name;
-                    subscription.topic.serialization_type = "ros2";
-                } else {
-                    subscription.topic.msg_type = endpoint.type_name;
-                    subscription.wire_type_name = endpoint.type_name;
-                }
-                Require(!subscription.wire_topic_name.empty() && !subscription.wire_type_name.empty(),
-                        "Discovered topic has no subscription wire address.");
-                subscription.requested_qos.policies = {
-                    {"reliability", "best_effort"}, {"durability", "volatile"}, {"liveliness", "automatic"}};
-                if (options.source.backend == DiscoveryBackend::kDds) {
-                    const auto ownership = endpoint.qos.policies.find("ownership");
-                    subscription.requested_qos.policies["ownership"] =
-                        ownership == endpoint.qos.policies.end() ? "shared" : ownership->second;
-                }
-                for (const auto& [name, value] : options.qos.policies) {
-                    subscription.requested_qos.policies[name] = value;
-                }
-                if (options.source.backend == DiscoveryBackend::kDds &&
-                    subscription.requested_qos.policies.at("ownership") == "exclusive") {
-                    // Fast DDS requires reliable readers for exclusive ownership. Keep
-                    // explicit reliability choices visible instead of silently overriding them.
-                    if (!options.qos.policies.contains("reliability")) {
-                        subscription.requested_qos.policies["reliability"] = "reliable";
-                    }
-                    Require(
-                        subscription.requested_qos.policies.at("reliability") == "reliable",
-                        "DDS exclusive ownership is incompatible with best_effort reliability; request reliable QoS.");
-                }
-                const auto key = subscription.wire_topic_name + '\0' + subscription.wire_type_name;
-                auto [it, inserted] = subscriptions.emplace(key, subscription);
-                Require(inserted || it->second.requested_qos.policies == subscription.requested_qos.policies,
-                        "Publishers have incompatible ownership QoS.");
-            }
-            for (auto& [key, subscription] : subscriptions) {
-                if (auto existing = sources.find(key); existing != sources.end()) {
-                    if (network_qos.at(key).policies == subscription.requested_qos.policies) {
-                        continue;
-                    }
-                    // Ownership is immutable on a DDS reader. Drain the old source before
-                    // creating its replacement so one wire address has only one reader.
-                    existing->second->Stop();
-                    sources.erase(existing);
-                    network_qos.erase(key);
-                }
-                Require(operations.supports_topic(operations.context, subscription.topic),
-                        "Selected transport cannot subscribe to this topic type.");
-                const auto requestedQos = subscription.requested_qos;
-                Add(key, std::make_unique<TransportSubscriptionSource>(
-                             std::string(ibmw::discovery::BackendName(options.source.backend)), operations,
-                             std::move(subscription), engine->GetLogger()));
-                network_qos.emplace(key, requestedQos);
-            }
-            // Keep network readers alive when publishers disappear. They automatically
-            // match publishers that subsequently return with the same wire address.
         }
-        return !sources.empty();
+        return advertisements;
+    }
+
+    void AttachRegistrySubscription(const std::string& key, const RegistrySubscription& subscription)
+    {
+        if (options.prepare_registry) {
+            options.prepare_registry(subscription.publisher);
+        }
+        if (subscription.driver != "runtime-tap") {
+            Add(key, registry_runtime.Create(subscription));
+            return;
+        }
+        auto client = std::make_unique<UnixRuntimeTapClient>(
+            subscription.publisher.control_socket, [this](uint64_t count) { dropped.fetch_add(count); },
+            [this](const std::string& error) {
+                std::lock_guard lock(error_mutex);
+                if (stream_error.empty()) {
+                    stream_error = error;
+                }
+            });
+        Add(key, std::make_unique<RuntimeTapSource>(subscription.publisher, std::move(client)));
+    }
+
+    void RefreshRegistry()
+    {
+        const auto* registry = dynamic_cast<ibmw::discovery::RegistryDiscoveryProvider*>(provider.get());
+        Require(registry != nullptr, "Registry discovery has no publisher connection information.");
+        const auto advertisements = RegistryAdvertisements(*registry);
+        const auto subscriptions = SelectRegistrySubscriptions(
+            advertisements, [this](const auto& subscription) { return registry_runtime.Available(subscription); });
+        std::set<std::string> wanted;
+        for (const auto& subscription : subscriptions) {
+            wanted.insert(RegistrySubscriptionKey(subscription));
+        }
+        // Stop obsolete routes before attaching replacements, including a switch
+        // from one cached subscription to one Tap for each publisher.
+        for (auto it = sources.begin(); it != sources.end();) {
+            if (wanted.contains(it->first)) {
+                ++it;
+                continue;
+            }
+            it->second->Stop();
+            it = sources.erase(it);
+        }
+        for (const auto& subscription : subscriptions) {
+            const auto key = RegistrySubscriptionKey(subscription);
+            if (!sources.contains(key)) {
+                AttachRegistrySubscription(key, subscription);
+            }
+        }
+        registry_runtime.StartPending();
+    }
+
+    void SetWireAddress(transport::SerializedSubscriberOptionsV2& subscription,
+                        const ibmw::discovery::DiscoveredEndpoint& endpoint) const
+    {
+        subscription.topic.topic = options.topic;
+        subscription.wire_topic_name = endpoint.wire_topic_name;
+        subscription.wire_type_name = endpoint.wire_type_name;
+        if (options.source.backend == DiscoveryBackend::kDds) {
+            subscription.topic.msg_type = "dds:" + endpoint.wire_type_name;
+            subscription.topic.serialization_type = "cdr";
+            return;
+        }
+        if (options.source.backend == DiscoveryBackend::kRos2) {
+            subscription.wire_topic_name = endpoint.topic_name;
+            subscription.wire_type_name = endpoint.type_name;
+            subscription.topic.msg_type = "ros2:" + endpoint.type_name;
+            subscription.topic.serialization_type = "ros2";
+            return;
+        }
+        subscription.topic.msg_type = endpoint.type_name;
+        subscription.wire_type_name = endpoint.type_name;
+    }
+
+    void SetRequestedQos(transport::SerializedSubscriberOptionsV2& subscription,
+                         const ibmw::discovery::DiscoveredEndpoint& endpoint) const
+    {
+        subscription.requested_qos.policies = {
+            {"reliability", "best_effort"}, {"durability", "volatile"}, {"liveliness", "automatic"}};
+        if (options.source.backend == DiscoveryBackend::kDds) {
+            const auto ownership = endpoint.qos.policies.find("ownership");
+            subscription.requested_qos.policies["ownership"] =
+                ownership == endpoint.qos.policies.end() ? "shared" : ownership->second;
+        }
+        for (const auto& [name, value] : options.qos.policies) {
+            subscription.requested_qos.policies[name] = value;
+        }
+        if (options.source.backend != DiscoveryBackend::kDds ||
+            subscription.requested_qos.policies.at("ownership") != "exclusive") {
+            return;
+        }
+        // Fast DDS requires reliable readers for exclusive ownership. Keep
+        // explicit reliability choices visible instead of silently overriding them.
+        if (!options.qos.policies.contains("reliability")) {
+            subscription.requested_qos.policies["reliability"] = "reliable";
+        }
+        Require(subscription.requested_qos.policies.at("reliability") == "reliable",
+                "DDS exclusive ownership is incompatible with best_effort reliability; request reliable QoS.");
+    }
+
+    void AttachNetworkSubscription(const std::string& key, transport::SerializedSubscriberOptionsV2& subscription)
+    {
+        if (auto existing = sources.find(key); existing != sources.end()) {
+            if (network_qos.at(key).policies == subscription.requested_qos.policies) {
+                return;
+            }
+            // Ownership is immutable on a DDS reader. Drain the old source before
+            // creating its replacement so one wire address has only one reader.
+            existing->second->Stop();
+            sources.erase(existing);
+            network_qos.erase(key);
+        }
+        Require(operations.supports_topic(operations.context, subscription.topic),
+                "Selected transport cannot subscribe to this topic type.");
+        const auto requestedQos = subscription.requested_qos;
+        Add(key, std::make_unique<TransportSubscriptionSource>(
+                     std::string(ibmw::discovery::BackendName(options.source.backend)), operations,
+                     std::move(subscription), engine->GetLogger()));
+        network_qos.emplace(key, requestedQos);
+    }
+
+    void RefreshNetwork(const std::vector<ibmw::discovery::DiscoveredEndpoint>& endpoints)
+    {
+        std::map<std::string, transport::SerializedSubscriberOptionsV2> subscriptions;
+        for (const auto& endpoint : endpoints) {
+            transport::SerializedSubscriberOptionsV2 subscription;
+            SetWireAddress(subscription, endpoint);
+            Require(!subscription.wire_topic_name.empty() && !subscription.wire_type_name.empty(),
+                    "Discovered topic has no subscription wire address.");
+            SetRequestedQos(subscription, endpoint);
+            const auto key = subscription.wire_topic_name + '\0' + subscription.wire_type_name;
+            auto [it, inserted] = subscriptions.emplace(key, subscription);
+            Require(inserted || it->second.requested_qos.policies == subscription.requested_qos.policies,
+                    "Publishers have incompatible ownership QoS.");
+        }
+        for (auto& [key, subscription] : subscriptions) {
+            AttachNetworkSubscription(key, subscription);
+        }
+        // Keep network readers alive when publishers disappear. They automatically
+        // match publishers that subsequently return with the same wire address.
     }
 
     void Add(const std::string& key, std::unique_ptr<SerializedMessageSource> source)

@@ -70,6 +70,10 @@ public:
                                               ibmw::transport::SerializedMessageCallback callback);
 
 private:
+    std::shared_ptr<SubscriptionState> ReactivateExisting(const std::string& subscriptionKey, std::string& driverName,
+                                                          const TopicAdvertisement& advertisement,
+                                                          ibmw::transport::SerializedMessageCallback& callback);
+
     const ibmw::common::util::LoggerWrapper& logger_;
     std::mutex mutex_;
     std::unordered_map<std::string, std::shared_ptr<SubscriptionState>> states_;

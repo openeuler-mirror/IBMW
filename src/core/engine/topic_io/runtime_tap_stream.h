@@ -27,6 +27,7 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <vector>
 
 #include "base/log_util.h"
 #include "engine/topic_io/runtime_tap_source.h"
@@ -104,6 +105,14 @@ public:
 
 private:
     void ReadLoop(TopicAdvertisement advertisement, ibmw::transport::SerializedMessageCallback callback);
+    bool ReadFrame(int fd, const TopicAdvertisement& advertisement,
+                   ibmw::transport::SerializedMessageCallback& callback);
+    bool DispatchFrame(const std::string& jsonData, std::vector<uint8_t>& payload,
+                       const TopicAdvertisement& advertisement, ibmw::transport::SerializedMessageCallback& callback);
+    template <class Result>
+    void HandleHeaderFailure(const Result& result, const std::string& topic);
+    template <class Result>
+    void ReportBodyFailure(const Result& failure, const std::string& topic);
     void ReportDroppedTotal(uint64_t droppedTotal);
     void ReportStreamError(std::string error);
 
