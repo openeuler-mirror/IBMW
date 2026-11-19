@@ -15,6 +15,7 @@
 
 #include "mqtt_ext/mqtt_rpc_driver.h"
 
+#include <array>
 #include <optional>
 #include <regex>
 
@@ -130,6 +131,94 @@ namespace ibmw::extensions::mqtt_extension {
 
 namespace {
 constexpr std::string_view kRspTopicPrefix = "ibmw_rpc_rsp/";
+
+// Sends the service directory to the reply topic named in a directory request.
+void AnswerDirectoryRequest(const ibmw::discovery::service_protocol::Catalog& catalog, MQTTAsync client,
+                            const MQTTAsync_message* message)
+{
+    namespace directory = ibmw::discovery::service_protocol;
+    try {
+        constexpr std::string_view prefix = directory::kMqttReplyPrefix;
+        if (message->retained || message->payloadlen != static_cast<int>(prefix.size() + 20)) {
+            return;
+        }
+        const std::string topic(static_cast<const char*>(message->payload), message->payloadlen);
+        if (!topic.starts_with(prefix) ||
+            topic.find_first_not_of("0123456789abcdef", prefix.size()) != std::string::npos) {
+            return;
+        }
+        const auto payload = catalog.Encode();
+        MQTTAsync_message reply = MQTTAsync_message_initializer;
+        reply.payload = const_cast<char*>(payload.data());
+        reply.payloadlen = static_cast<int>(payload.size());
+        reply.qos = 1;
+        const auto code = MQTTAsync_sendMessage(client, topic.c_str(), &reply, nullptr);
+        // Requests come from any broker client; rate-limit so a flood cannot flood the log.
+        if (code != MQTTASYNC_SUCCESS) {
+            MW_WARN_INTERVAL(1000, "Cannot send MQTT service directory: {}", code);
+        }
+    } catch (const std::exception& error) {
+        MW_WARN_INTERVAL(1000, "Cannot produce MQTT service directory: {}", error.what());
+    } catch (...) {
+        MW_WARN_INTERVAL(1000, "Cannot produce MQTT service directory: unknown exception");
+    }
+}
+
+// True when the configured function name pattern matches the function name,
+// with or without its prefix. A bad pattern is logged and does not match.
+template <typename OptionT>
+bool FuncNameMatches(const std::string& funcName, const OptionT& option)
+{
+    try {
+        auto realFuncName = std::string(rpc::GetFuncNameWithoutPrefix(funcName));
+        return std::regex_match(funcName.begin(), funcName.end(),
+                                std::regex(option.func_name, std::regex::ECMAScript)) ||
+               std::regex_match(realFuncName.begin(), realFuncName.end(),
+                                std::regex(option.func_name, std::regex::ECMAScript));
+    } catch (const std::exception& e) {
+        MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}", option.func_name, funcName, e.what());
+        return false;
+    }
+}
+// Byte size of the context meta block: count byte plus length-prefixed strings.
+size_t ContextMetaSize(const ibmw_string_view_array_t& metaKeyVals)
+{
+    size_t contextMetaKvSize = 1;
+    for (size_t ii = 0; ii < metaKeyVals.len; ++ii) {
+        contextMetaKvSize += (UINT16_LEN_PREFIX_SIZE + metaKeyVals.str_array[ii].len);
+    }
+    return contextMetaKvSize;
+}
+
+struct RequestHeader {
+    std::string_view serialization_type;
+    const std::string& rsp_topic;
+    uint32_t req_id;
+};
+
+// Writes a request packet: header, context meta and the serialized request.
+template <typename BufferArrayT>
+void WriteRequestPacket(ibmw::common::util::BufferOperator& bufOper, const RequestHeader& header,
+                        const ibmw_string_view_array_t& metaKeyVals, const BufferArrayT& bufferArray)
+{
+    namespace util = ibmw::common::util;
+
+    bufOper.SetString(header.serialization_type, util::BufferLenType::kUInt8);
+    bufOper.SetString(header.rsp_topic, util::BufferLenType::kUInt8);
+    bufOper.SetUint32(header.req_id);
+
+    bufOper.SetUint8(static_cast<uint8_t>(metaKeyVals.len / META_STRINGS_PER_ENTRY));
+    for (size_t ii = 0; ii < metaKeyVals.len; ++ii) {
+        bufOper.SetString(ibmw::util::ToStdStringView(metaKeyVals.str_array[ii]), util::BufferLenType::kUInt16);
+    }
+
+    // data
+    const auto* bufferArrayData = bufferArray.Data();
+    const size_t bufferArrayLen = bufferArray.Size();
+    for (size_t ii = 0; ii < bufferArrayLen; ++ii) {
+        bufOper.SetBuffer(static_cast<const char*>(bufferArrayData[ii].data), bufferArrayData[ii].len);
+    }
+}
 } // namespace
 
 void MqttRpcDriver::Initialize(YAML::Node optionsNode)
@@ -168,31 +257,7 @@ void MqttRpcDriver::Initialize(YAML::Node optionsNode)
     sub_info_vec_.push_back({directory::kMqttRequestTopic, 1});
     msg_handle_catalog_ptr_->RegisterMsgHandle(
         directory::kMqttRequestTopic, [catalog = discovery_catalog_, client = client_](MQTTAsync_message* message) {
-            try {
-                constexpr std::string_view prefix = directory::kMqttReplyPrefix;
-                if (message->retained || message->payloadlen != static_cast<int>(prefix.size() + 20)) {
-                    return;
-                }
-                const std::string topic(static_cast<const char*>(message->payload), message->payloadlen);
-                if (!topic.starts_with(prefix) ||
-                    topic.find_first_not_of("0123456789abcdef", prefix.size()) != std::string::npos) {
-                    return;
-                }
-                const auto payload = catalog->Encode();
-                MQTTAsync_message reply = MQTTAsync_message_initializer;
-                reply.payload = const_cast<char*>(payload.data());
-                reply.payloadlen = static_cast<int>(payload.size());
-                reply.qos = 1;
-                const auto code = MQTTAsync_sendMessage(client, topic.c_str(), &reply, nullptr);
-                // Requests come from any broker client; rate-limit so a flood cannot flood the log.
-                if (code != MQTTASYNC_SUCCESS) {
-                    MW_WARN_INTERVAL(1000, "Cannot send MQTT service directory: {}", code);
-                }
-            } catch (const std::exception& error) {
-                MW_WARN_INTERVAL(1000, "Cannot produce MQTT service directory: {}", error.what());
-            } catch (...) {
-                MW_WARN_INTERVAL(1000, "Cannot produce MQTT service directory: unknown exception");
-            }
+            AnswerDirectoryRequest(*catalog, client, message);
         });
 
     optionsNode = options_;
@@ -233,6 +298,144 @@ MqttRpcDriver::~MqttRpcDriver()
     });
 }
 
+void MqttRpcDriver::SendServiceResponse(runtime::core::service::ServiceMessageFrame& serviceInvokeWrapper, int qos,
+                                        const std::string& serializationType, const std::string& mqttPubTopic,
+                                        const char* reqIdBuf, ibmw::rpc::Status status)
+{
+    namespace util = ibmw::common::util;
+
+    if (!status.OK()) [[unlikely]] {
+        // If the code is not suc, then deserialization is not necessary
+        ReturnRspWithStatusCode(mqttPubTopic, qos, serializationType, reqIdBuf, status.Code());
+
+        return;
+    }
+
+    // service rsp serialization
+    auto bufferArrayViewPtr =
+        ibmw::runtime::core::service::TrySerializeRspWithCache(serviceInvokeWrapper, serializationType);
+    if (!bufferArrayViewPtr) [[unlikely]] {
+        ReturnRspWithStatusCode(mqttPubTopic, qos, serializationType, reqIdBuf,
+                                IBMW_RPC_STATUS_SVR_SERIALIZATION_FAILED);
+
+        return;
+    }
+
+    const auto* bufferArrayData = bufferArrayViewPtr->Data();
+    const size_t bufferArrayLen = bufferArrayViewPtr->Size();
+    size_t rspSize = bufferArrayViewPtr->BufferSize();
+
+    size_t mqttPkgSize = 1 + serializationType.size() + REQ_ID_SIZE + STATUS_CODE_SIZE + rspSize;
+
+    if (mqttPkgSize > max_pkg_size_) [[unlikely]] {
+        MW_WARN("Mqtt publish failed, pkg is too large, limit {}k, actual {}k", max_pkg_size_ / BYTES_PER_KIB,
+                mqttPkgSize / BYTES_PER_KIB);
+
+        ReturnRspWithStatusCode(mqttPubTopic, qos, serializationType, reqIdBuf, IBMW_RPC_STATUS_SVR_UNKNOWN);
+        return;
+    }
+
+    std::vector<char> msgBufVec(mqttPkgSize);
+    util::BufferOperator bufOper(msgBufVec.data(), msgBufVec.size());
+
+    bufOper.SetString(serializationType, util::BufferLenType::kUInt8);
+    bufOper.SetBuffer(reqIdBuf, REQ_ID_SIZE);
+    bufOper.SetUint32(0);
+
+    for (size_t ii = 0; ii < bufferArrayLen; ++ii) {
+        bufOper.SetBuffer(static_cast<const char*>(bufferArrayData[ii].data), bufferArrayData[ii].len);
+    }
+
+    MQTTAsync_message pubmsg = MQTTAsync_message_initializer;
+    pubmsg.payload = msgBufVec.data();
+    pubmsg.payloadlen = static_cast<int>(msgBufVec.size()); // <= max_pkg_size_ <= INT_MAX
+    pubmsg.qos = qos;
+    pubmsg.retained = 0;
+
+    MW_TRACE("Mqtt publish to '{}'", mqttPubTopic);
+    int rc = MQTTAsync_sendMessage(client_, mqttPubTopic.data(), &pubmsg, NULL);
+    MW_CHECK_WARN(rc == MQTTASYNC_SUCCESS, "publish mqtt msg failed, topic: {}, code: {}", mqttPubTopic, rc);
+}
+
+void MqttRpcDriver::HandleServiceRequest(const runtime::core::service::ServiceFuncWrapper& serviceFuncWrapper, int qos,
+                                         const MQTTAsync_message* message)
+{
+    namespace util = ibmw::common::util;
+
+    // Create a service invoke wrapper
+    auto serviceInvokeWrapperPtr = std::make_shared<runtime::core::service::ServiceMessageFrame>(
+        runtime::core::service::ServiceMessageFrame{.info = serviceFuncWrapper.info});
+    const auto& info = serviceInvokeWrapperPtr->info;
+
+    // Create service ctx
+    auto ctxPtr = std::make_shared<ibmw::rpc::Context>(ibmw_rpc_context_type_t::IBMW_RPC_SERVER_CONTEXT);
+    serviceInvokeWrapperPtr->ctx_ref = ctxPtr;
+
+    // Get fields
+    util::ConstBufferOperator bufOper(static_cast<const char*>(message->payload), message->payloadlen);
+
+    std::string serializationType(bufOper.GetString(util::BufferLenType::kUInt8));
+    ctxPtr->SetMetaValue(IBMW_RPC_CONTEXT_KEY_SERIALIZATION_TYPE, serializationType);
+
+    std::string mqttPubTopic(bufOper.GetString(util::BufferLenType::kUInt8));
+    // Answers only go to client answer topics, never to a topic of the
+    // peer's choice (e.g. a data or request topic).
+    if (!mqttPubTopic.starts_with(kRspTopicPrefix)) [[unlikely]] {
+        MW_WARN_INTERVAL(5000, "Drop rpc request for '{}': answer topic must start with '{}'.", info.func_name,
+                         kRspTopicPrefix);
+        return;
+    }
+
+    std::array<char, REQ_ID_SIZE> reqIdBuf{};
+    bufOper.GetBuffer(reqIdBuf.data(), REQ_ID_SIZE);
+
+    // Get context
+    size_t ctxNum = bufOper.GetUint8();
+    for (size_t ii = 0; ii < ctxNum; ++ii) {
+        auto key = bufOper.GetString(util::BufferLenType::kUInt16);
+        auto val = bufOper.GetString(util::BufferLenType::kUInt16);
+        ctxPtr->SetMetaValue(key, val);
+    }
+
+    ctxPtr->SetFunctionName(info.func_name);
+    ctxPtr->SetMetaValue(IBMW_RPC_CONTEXT_KEY_DRIVER, Name());
+
+    // service req deserialization
+    auto remainingBuf = bufOper.GetRemainingBuffer();
+    ibmw_buffer_view_t bufferView{.data = remainingBuf.data(), .len = remainingBuf.size()};
+
+    ibmw_buffer_array_view_t bufferArrayView{.data = &bufferView, .len = 1};
+
+    std::shared_ptr<void> serviceReqPtr = info.req_type_support_ref.CreateSharedPtr();
+    serviceInvokeWrapperPtr->req_ptr = serviceReqPtr.get();
+
+    bool deserializeRet =
+        info.req_type_support_ref.Deserialize(serializationType, bufferArrayView, serviceReqPtr.get());
+
+    if (!deserializeRet) [[unlikely]] {
+        MW_ERROR("Mqtt req deserialize failed.");
+
+        ReturnRspWithStatusCode(mqttPubTopic, qos, serializationType, reqIdBuf.data(),
+                                IBMW_RPC_STATUS_SVR_DESERIALIZATION_FAILED);
+
+        return;
+    }
+
+    // Create service rsp
+    std::shared_ptr<void> serviceRspPtr = info.rsp_type_support_ref.CreateSharedPtr();
+    serviceInvokeWrapperPtr->rsp_ptr = serviceRspPtr.get();
+
+    // Set callback
+    serviceInvokeWrapperPtr->callback = [this, serviceInvokeWrapperPtr, qos, ctxPtr, serviceReqPtr, serviceRspPtr,
+                                         serializationType{std::move(serializationType)},
+                                         mqttPubTopic{std::move(mqttPubTopic)}, reqIdBuf](ibmw::rpc::Status status) {
+        SendServiceResponse(*serviceInvokeWrapperPtr, qos, serializationType, mqttPubTopic, reqIdBuf.data(), status);
+    };
+
+    // Call service rpc
+    serviceFuncWrapper.service_func(serviceInvokeWrapperPtr);
+}
+
 bool MqttRpcDriver::RegisterServiceFunc(const runtime::core::service::ServiceFuncWrapper& serviceFuncWrapper) noexcept
 {
     try {
@@ -253,21 +456,10 @@ bool MqttRpcDriver::RegisterServiceFunc(const runtime::core::service::ServiceFun
         bool allowShare = true;
         int qos = 2;
 
-        auto findOptionItr =
-            std::find_if(options_.servers_options.begin(), options_.servers_options.end(),
-                         [funcName = info.func_name](const Options::ServerOptions& serverOption) {
-                             try {
-                                 auto realFuncName = std::string(rpc::GetFuncNameWithoutPrefix(funcName));
-                                 return std::regex_match(funcName.begin(), funcName.end(),
-                                                         std::regex(serverOption.func_name, std::regex::ECMAScript)) ||
-                                        std::regex_match(realFuncName.begin(), realFuncName.end(),
-                                                         std::regex(serverOption.func_name, std::regex::ECMAScript));
-                             } catch (const std::exception& e) {
-                                 MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}",
-                                         serverOption.func_name, funcName, e.what());
-                                 return false;
-                             }
-                         });
+        auto findOptionItr = std::find_if(options_.servers_options.begin(), options_.servers_options.end(),
+                                          [&info](const Options::ServerOptions& serverOption) {
+                                              return FuncNameMatches(info.func_name, serverOption);
+                                          });
 
         if (findOptionItr != options_.servers_options.end()) {
             allowShare = findOptionItr->allow_share;
@@ -276,131 +468,7 @@ bool MqttRpcDriver::RegisterServiceFunc(const runtime::core::service::ServiceFun
 
         auto handle = [this, qos, &serviceFuncWrapper](MQTTAsync_message* message) {
             try {
-                // Create a service invoke wrapper
-                auto serviceInvokeWrapperPtr = std::make_shared<runtime::core::service::ServiceMessageFrame>(
-                    runtime::core::service::ServiceMessageFrame{.info = serviceFuncWrapper.info});
-                const auto& info = serviceInvokeWrapperPtr->info;
-
-                // Create service ctx
-                auto ctxPtr = std::make_shared<ibmw::rpc::Context>(ibmw_rpc_context_type_t::IBMW_RPC_SERVER_CONTEXT);
-                serviceInvokeWrapperPtr->ctx_ref = ctxPtr;
-
-                // Get fields
-                util::ConstBufferOperator bufOper(static_cast<const char*>(message->payload), message->payloadlen);
-
-                std::string serializationType(bufOper.GetString(util::BufferLenType::kUInt8));
-                ctxPtr->SetMetaValue(IBMW_RPC_CONTEXT_KEY_SERIALIZATION_TYPE, serializationType);
-
-                std::string mqttPubTopic(bufOper.GetString(util::BufferLenType::kUInt8));
-                // Answers only go to client answer topics, never to a topic of the
-                // peer's choice (e.g. a data or request topic).
-                if (!mqttPubTopic.starts_with(kRspTopicPrefix)) [[unlikely]] {
-                    MW_WARN_INTERVAL(5000, "Drop rpc request for '{}': answer topic must start with '{}'.",
-                                     info.func_name, kRspTopicPrefix);
-                    return;
-                }
-
-                char reqIdBuf[REQ_ID_SIZE];
-                bufOper.GetBuffer(reqIdBuf, REQ_ID_SIZE);
-
-                // Get context
-                size_t ctxNum = bufOper.GetUint8();
-                for (size_t ii = 0; ii < ctxNum; ++ii) {
-                    auto key = bufOper.GetString(util::BufferLenType::kUInt16);
-                    auto val = bufOper.GetString(util::BufferLenType::kUInt16);
-                    ctxPtr->SetMetaValue(key, val);
-                }
-
-                ctxPtr->SetFunctionName(info.func_name);
-                ctxPtr->SetMetaValue(IBMW_RPC_CONTEXT_KEY_DRIVER, Name());
-
-                // service req deserialization
-                auto remainingBuf = bufOper.GetRemainingBuffer();
-                ibmw_buffer_view_t bufferView{.data = remainingBuf.data(), .len = remainingBuf.size()};
-
-                ibmw_buffer_array_view_t bufferArrayView{.data = &bufferView, .len = 1};
-
-                std::shared_ptr<void> serviceReqPtr = info.req_type_support_ref.CreateSharedPtr();
-                serviceInvokeWrapperPtr->req_ptr = serviceReqPtr.get();
-
-                bool deserializeRet =
-                    info.req_type_support_ref.Deserialize(serializationType, bufferArrayView, serviceReqPtr.get());
-
-                if (!deserializeRet) [[unlikely]] {
-                    MW_ERROR("Mqtt req deserialize failed.");
-
-                    ReturnRspWithStatusCode(mqttPubTopic, qos, serializationType, reqIdBuf,
-                                            IBMW_RPC_STATUS_SVR_DESERIALIZATION_FAILED);
-
-                    return;
-                }
-
-                // Create service rsp
-                std::shared_ptr<void> serviceRspPtr = info.rsp_type_support_ref.CreateSharedPtr();
-                serviceInvokeWrapperPtr->rsp_ptr = serviceRspPtr.get();
-
-                // Set callback
-                serviceInvokeWrapperPtr->callback = [this, serviceInvokeWrapperPtr, qos, ctxPtr, serviceReqPtr,
-                                                     serviceRspPtr, serializationType{std::move(serializationType)},
-                                                     mqttPubTopic{std::move(mqttPubTopic)},
-                                                     reqIdBuf](ibmw::rpc::Status status) {
-                    if (!status.OK()) [[unlikely]] {
-                        // If the code is not suc, then deserialization is not necessary
-                        ReturnRspWithStatusCode(mqttPubTopic, qos, serializationType, reqIdBuf, status.Code());
-
-                        return;
-                    }
-
-                    // service rsp serialization
-                    auto bufferArrayViewPtr = ibmw::runtime::core::service::TrySerializeRspWithCache(
-                        *serviceInvokeWrapperPtr, serializationType);
-                    if (!bufferArrayViewPtr) [[unlikely]] {
-                        ReturnRspWithStatusCode(mqttPubTopic, qos, serializationType, reqIdBuf,
-                                                IBMW_RPC_STATUS_SVR_SERIALIZATION_FAILED);
-
-                        return;
-                    }
-
-                    const auto* bufferArrayData = bufferArrayViewPtr->Data();
-                    const size_t bufferArrayLen = bufferArrayViewPtr->Size();
-                    size_t rspSize = bufferArrayViewPtr->BufferSize();
-
-                    size_t mqttPkgSize = 1 + serializationType.size() + REQ_ID_SIZE + STATUS_CODE_SIZE + rspSize;
-
-                    if (mqttPkgSize > max_pkg_size_) [[unlikely]] {
-                        MW_WARN("Mqtt publish failed, pkg is too large, limit {}k, actual {}k",
-                                max_pkg_size_ / BYTES_PER_KIB, mqttPkgSize / BYTES_PER_KIB);
-
-                        ReturnRspWithStatusCode(mqttPubTopic, qos, serializationType, reqIdBuf,
-                                                IBMW_RPC_STATUS_SVR_UNKNOWN);
-                        return;
-                    }
-
-                    std::vector<char> msgBufVec(mqttPkgSize);
-                    util::BufferOperator bufOper(msgBufVec.data(), msgBufVec.size());
-
-                    bufOper.SetString(serializationType, util::BufferLenType::kUInt8);
-                    bufOper.SetBuffer(reqIdBuf, sizeof(reqIdBuf));
-                    bufOper.SetUint32(0);
-
-                    for (size_t ii = 0; ii < bufferArrayLen; ++ii) {
-                        bufOper.SetBuffer(static_cast<const char*>(bufferArrayData[ii].data), bufferArrayData[ii].len);
-                    }
-
-                    MQTTAsync_message pubmsg = MQTTAsync_message_initializer;
-                    pubmsg.payload = msgBufVec.data();
-                    pubmsg.payloadlen = static_cast<int>(msgBufVec.size()); // <= max_pkg_size_ <= INT_MAX
-                    pubmsg.qos = qos;
-                    pubmsg.retained = 0;
-
-                    MW_TRACE("Mqtt publish to '{}'", mqttPubTopic);
-                    int rc = MQTTAsync_sendMessage(client_, mqttPubTopic.data(), &pubmsg, NULL);
-                    MW_CHECK_WARN(rc == MQTTASYNC_SUCCESS, "publish mqtt msg failed, topic: {}, code: {}", mqttPubTopic,
-                                  rc);
-                };
-
-                // Call service rpc
-                serviceFuncWrapper.service_func(serviceInvokeWrapperPtr);
+                HandleServiceRequest(serviceFuncWrapper, qos, message);
             } catch (const std::exception& e) {
                 MW_WARN("Handle mqtt rpc msg failed, exception info: {}", e.what());
             }
@@ -430,6 +498,67 @@ bool MqttRpcDriver::RegisterServiceFunc(const runtime::core::service::ServiceFun
     }
 }
 
+void MqttRpcDriver::HandleClientResponse(const std::string& func, const MQTTAsync_message* message)
+{
+    namespace util = ibmw::common::util;
+
+    std::shared_ptr<runtime::core::service::ServiceMessageFrame> clientCallWrapperPtr;
+
+    try {
+        util::ConstBufferOperator bufOper(static_cast<const char*>(message->payload), message->payloadlen);
+
+        std::string serializationType(bufOper.GetString(util::BufferLenType::kUInt8));
+        uint32_t reqId = bufOper.GetUint32();
+        uint32_t code = bufOper.GetUint32();
+
+        // Only an answer on the topic of the called function completes
+        // the call (the topic is part of what the client asked for).
+        auto msgRecorder = client_tool_ptr_->GetRecordIf(reqId, [&func](const auto& record) {
+            return rpc::GetFuncNameWithoutPrefix(record->info.func_name) == func;
+        });
+        if (!msgRecorder) [[unlikely]] {
+            // No record is found, which means that the call has timed out. The record has been deleted
+            // after the timeout process is gone.
+            MW_TRACE("Can not get req id {} from recorder.", reqId);
+            return;
+        }
+
+        // Get the record
+        clientCallWrapperPtr = std::move(*msgRecorder);
+
+        if (code) [[unlikely]] {
+            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(code));
+            return;
+        }
+
+        const auto& info = clientCallWrapperPtr->info;
+
+        // client rsp deserialization
+        auto remainingBuf = bufOper.GetRemainingBuffer();
+        ibmw_buffer_view_t bufferView{.data = remainingBuf.data(), .len = remainingBuf.size()};
+
+        ibmw_buffer_array_view_t bufferArrayView{.data = &bufferView, .len = 1};
+
+        bool deserializeRet =
+            info.rsp_type_support_ref.Deserialize(serializationType, bufferArrayView, clientCallWrapperPtr->rsp_ptr);
+
+        if (!deserializeRet) {
+            // Deserialization failed
+            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DESERIALIZATION_FAILED));
+            return;
+        }
+
+        CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_OK));
+        return;
+    } catch (const std::exception& e) {
+        MW_WARN("Handle mqtt rpc msg failed, exception info: {}", e.what());
+    }
+
+    if (clientCallWrapperPtr) {
+        CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
+    }
+}
+
 bool MqttRpcDriver::RegisterClientFunc(const runtime::core::service::ClientFuncWrapper& clientFuncWrapper) noexcept
 {
     try {
@@ -450,21 +579,10 @@ bool MqttRpcDriver::RegisterClientFunc(const runtime::core::service::ClientFuncW
         std::string serverMqttId;
         int qos = 2;
 
-        auto findOptionItr =
-            std::find_if(options_.clients_options.begin(), options_.clients_options.end(),
-                         [funcName = info.func_name](const Options::ClientOptions& clientOption) {
-                             try {
-                                 auto realFuncName = std::string(rpc::GetFuncNameWithoutPrefix(funcName));
-                                 return std::regex_match(funcName.begin(), funcName.end(),
-                                                         std::regex(clientOption.func_name, std::regex::ECMAScript)) ||
-                                        std::regex_match(realFuncName.begin(), realFuncName.end(),
-                                                         std::regex(clientOption.func_name, std::regex::ECMAScript));
-                             } catch (const std::exception& e) {
-                                 MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}",
-                                         clientOption.func_name, funcName, e.what());
-                                 return false;
-                             }
-                         });
+        auto findOptionItr = std::find_if(options_.clients_options.begin(), options_.clients_options.end(),
+                                          [&info](const Options::ClientOptions& clientOption) {
+                                              return FuncNameMatches(info.func_name, clientOption);
+                                          });
 
         if (findOptionItr != options_.clients_options.end()) {
             serverMqttId = findOptionItr->server_mqtt_id;
@@ -485,66 +603,8 @@ bool MqttRpcDriver::RegisterClientFunc(const runtime::core::service::ClientFuncW
         sub_info_vec_.emplace_back(MqttSubInfo{mqttSubTopic, qos});
 
         msg_handle_catalog_ptr_->RegisterMsgHandle(
-            mqttSubTopic,
-            [this, func = std::string(rpc::GetFuncNameWithoutPrefix(info.func_name))](MQTTAsync_message* message) {
-                std::shared_ptr<runtime::core::service::ServiceMessageFrame> clientCallWrapperPtr;
-
-                try {
-                    util::ConstBufferOperator bufOper(static_cast<const char*>(message->payload), message->payloadlen);
-
-                    std::string serializationType(bufOper.GetString(util::BufferLenType::kUInt8));
-                    uint32_t reqId = bufOper.GetUint32();
-                    uint32_t code = bufOper.GetUint32();
-
-                    // Only an answer on the topic of the called function completes
-                    // the call (the topic is part of what the client asked for).
-                    auto msgRecorder = client_tool_ptr_->GetRecordIf(reqId, [&func](const auto& record) {
-                        return rpc::GetFuncNameWithoutPrefix(record->info.func_name) == func;
-                    });
-                    if (!msgRecorder) [[unlikely]] {
-                        // No record is found, which means that the call has timed out. The record has been deleted
-                        // after the timeout process is gone.
-                        MW_TRACE("Can not get req id {} from recorder.", reqId);
-                        return;
-                    }
-
-                    // Get the record
-                    clientCallWrapperPtr = std::move(*msgRecorder);
-
-                    if (code) [[unlikely]] {
-                        CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(code));
-                        return;
-                    }
-
-                    const auto& info = clientCallWrapperPtr->info;
-
-                    // client rsp deserialization
-                    auto remainingBuf = bufOper.GetRemainingBuffer();
-                    ibmw_buffer_view_t bufferView{.data = remainingBuf.data(), .len = remainingBuf.size()};
-
-                    ibmw_buffer_array_view_t bufferArrayView{.data = &bufferView, .len = 1};
-
-                    bool deserializeRet = info.rsp_type_support_ref.Deserialize(serializationType, bufferArrayView,
-                                                                                clientCallWrapperPtr->rsp_ptr);
-
-                    if (!deserializeRet) {
-                        // Deserialization failed
-                        CallResultCallback(*clientCallWrapperPtr,
-                                           ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DESERIALIZATION_FAILED));
-                        return;
-                    }
-
-                    CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_OK));
-                    return;
-                } catch (const std::exception& e) {
-                    MW_WARN("Handle mqtt rpc msg failed, exception info: {}", e.what());
-                }
-
-                if (clientCallWrapperPtr) {
-                    CallResultCallback(*clientCallWrapperPtr,
-                                       ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
-                }
-            });
+            mqttSubTopic, [this, func = std::string(rpc::GetFuncNameWithoutPrefix(info.func_name))](
+                              MQTTAsync_message* message) { HandleClientResponse(func, message); });
 
         return true;
     } catch (const std::exception& e) {
@@ -574,6 +634,182 @@ bool MqttRpcDriver::IsClientReady(std::string_view, std::string_view function) c
     }
 }
 
+bool MqttRpcDriver::ResolveCallTarget(runtime::core::service::ServiceMessageFrame& clientCallWrapper,
+                                      std::string_view realFuncName, std::string& serverMqttId, int& qos)
+{
+    namespace util = ibmw::common::util;
+
+    auto findItr = client_cfg_info_map_.find(realFuncName);
+    if (findItr != client_cfg_info_map_.end()) {
+        serverMqttId = findItr->second.server_mqtt_id;
+        qos = findItr->second.qos;
+    }
+
+    // url: mqtt://server_mqtt_id
+    auto toAddr = clientCallWrapper.ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_TO_ADDR);
+    if (toAddr.empty()) {
+        return true;
+    }
+    auto url = util::ParseUrl<std::string_view>(toAddr);
+    if (!url) {
+        return true;
+    }
+    if (url->protocol != Name()) [[unlikely]] {
+        MW_WARN("Invalid addr: {}", toAddr);
+        CallResultCallback(clientCallWrapper, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
+        return false;
+    }
+    serverMqttId = url->host;
+    return true;
+}
+
+int MqttRpcDriver::PublishRequest(std::vector<char>& msgBufVec, int qos, const std::string& serverMqttId,
+                                  std::string_view realFuncName)
+{
+    namespace util = ibmw::common::util;
+
+    MQTTAsync_message pubmsg = MQTTAsync_message_initializer;
+    pubmsg.payload = msgBufVec.data();
+    pubmsg.payloadlen = static_cast<int>(msgBufVec.size()); // <= max_pkg_size_ <= INT_MAX
+    pubmsg.qos = qos;
+    pubmsg.retained = 0;
+
+    // topic: ibmw_rpc_req/uri
+    std::string mqttPubTopic;
+    if (serverMqttId.empty()) {
+        mqttPubTopic = "ibmw_rpc_req/" + util::UrlEncode(realFuncName);
+    } else {
+        mqttPubTopic = "ibmw_rpc_req/" + util::UrlEncode(serverMqttId) + "/" + util::UrlEncode(realFuncName);
+    }
+
+    MW_TRACE("Mqtt publish to '{}'", mqttPubTopic);
+    int rc = MQTTAsync_sendMessage(client_, mqttPubTopic.data(), &pubmsg, NULL);
+    if (rc != MQTTASYNC_SUCCESS) [[unlikely]] {
+        MW_WARN("publish mqtt msg failed, topic: {}, code: {}", mqttPubTopic, rc);
+    }
+    return rc;
+}
+
+bool MqttRpcDriver::RecordCall(const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& clientCallWrapperPtr,
+                               uint32_t& curReqId)
+{
+    auto timeout = clientCallWrapperPtr->ctx_ref.Timeout();
+    bool ret = client_tool_ptr_->Record(curReqId, timeout, std::shared_ptr(clientCallWrapperPtr));
+    if (!ret) [[unlikely]] {
+        ret = client_tool_ptr_->RetryRecord(curReqId, timeout, clientCallWrapperPtr, [this] { return req_id_++; });
+    }
+    return ret;
+}
+
+std::shared_ptr<ibmw::util::BufferArrayView> MqttRpcDriver::SerializeRequest(
+    runtime::core::service::ServiceMessageFrame& clientCallWrapper, std::string_view serializationType,
+    const std::string& mqttSubTopic)
+{
+    if (serializationType.size() > MAX_UINT8_FIELD_VALUE || mqttSubTopic.size() > MAX_UINT8_FIELD_VALUE) [[unlikely]] {
+        CallResultCallback(clientCallWrapper, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_UNKNOWN));
+        return nullptr;
+    }
+
+    // client req serialization
+    auto bufferArrayViewPtr =
+        ibmw::runtime::core::service::TrySerializeReqWithCache(clientCallWrapper, serializationType);
+    if (!bufferArrayViewPtr) [[unlikely]] {
+        // Serialization failed
+        CallResultCallback(clientCallWrapper, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_SERIALIZATION_FAILED));
+    }
+    return bufferArrayViewPtr;
+}
+
+bool MqttRpcDriver::CheckRequestSize(runtime::core::service::ServiceMessageFrame& clientCallWrapper,
+                                     const ibmw_string_view_array_t& metaKeyVals, size_t mqttPkgSize)
+{
+    if (metaKeyVals.len / META_STRINGS_PER_ENTRY > MAX_UINT8_FIELD_VALUE) [[unlikely]] {
+        MW_WARN("Too much context meta, require less than {}, but actually {}.", MAX_UINT8_FIELD_VALUE,
+                metaKeyVals.len / META_STRINGS_PER_ENTRY);
+        CallResultCallback(clientCallWrapper, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
+        return false;
+    }
+
+    if (mqttPkgSize > max_pkg_size_) [[unlikely]] {
+        MW_WARN("Mqtt publish failed, pkg is too large, limit {}k, actual {}k", max_pkg_size_ / BYTES_PER_KIB,
+                mqttPkgSize / BYTES_PER_KIB);
+
+        CallResultCallback(clientCallWrapper, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_SEND_REQ_FAILED));
+        return false;
+    }
+    return true;
+}
+
+void MqttRpcDriver::CallImpl(const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& clientCallWrapperPtr,
+                             std::optional<uint32_t>& recordedReqId)
+{
+    if (state_.load() != State::kStart) [[unlikely]] {
+        MW_WARN("Method can only be called when state is 'Start'.");
+        CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
+        return;
+    }
+
+    namespace util = ibmw::common::util;
+
+    auto realFuncName = rpc::GetFuncNameWithoutPrefix(clientCallWrapperPtr->info.func_name);
+
+    std::string serverMqttId;
+    int qos = 2;
+    if (!ResolveCallTarget(*clientCallWrapperPtr, realFuncName, serverMqttId, qos)) {
+        return;
+    }
+
+    uint32_t curReqId = req_id_++;
+
+    auto serializationType = clientCallWrapperPtr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_SERIALIZATION_TYPE);
+
+    // ibmw_rpc_rsp/client_id/uri
+    std::string mqttSubTopic = "ibmw_rpc_rsp/" + util::UrlEncode(client_id_) + "/" + util::UrlEncode(realFuncName);
+
+    auto bufferArrayViewPtr = SerializeRequest(*clientCallWrapperPtr, serializationType, mqttSubTopic);
+    if (!bufferArrayViewPtr) [[unlikely]] {
+        return;
+    }
+
+    // context
+    clientCallWrapperPtr->ctx_ref.SetMetaValue("ibmw-from_mqtt_client", client_id_);
+    const auto metaKeyVals = clientCallWrapperPtr->ctx_ref.GetMetaKeyValsArray();
+    // Fill mqtt package
+    size_t mqttPkgSize = 1 + serializationType.size() + 1 + mqttSubTopic.size() + REQ_ID_SIZE +
+                         ContextMetaSize(metaKeyVals) + bufferArrayViewPtr->BufferSize();
+    if (!CheckRequestSize(*clientCallWrapperPtr, metaKeyVals, mqttPkgSize)) [[unlikely]] {
+        return;
+    }
+
+    // Record the callbacks and other contents
+    if (!RecordCall(clientCallWrapperPtr, curReqId)) [[unlikely]] {
+        MW_ERROR("Failed to record msg.");
+        CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
+        return;
+    }
+    recordedReqId = curReqId;
+    // Fast fail for a call that raced Shutdown(): it would only wait for an
+    // answer that can no longer be delivered. A call that slips past this
+    // check is completed by its timeout or by the destructor.
+    if (state_.load() != State::kStart) [[unlikely]] {
+        FailRecordedCall(*clientCallWrapperPtr, recordedReqId, IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR);
+        return;
+    }
+
+    std::vector<char> msgBufVec(mqttPkgSize);
+    util::BufferOperator bufOper(msgBufVec.data(), msgBufVec.size());
+    WriteRequestPacket(bufOper, RequestHeader{serializationType, mqttSubTopic, curReqId}, metaKeyVals,
+                       *bufferArrayViewPtr);
+
+    // send
+    if (PublishRequest(msgBufVec, qos, serverMqttId, realFuncName) != MQTTASYNC_SUCCESS) [[unlikely]] {
+        // Fail the call now instead of leaving it to the timeout (or forever
+        // when no timeout executor is configured) (TRANS-014). The record may
+        // already be gone if a timeout raced us.
+        FailRecordedCall(*clientCallWrapperPtr, recordedReqId, IBMW_RPC_STATUS_CLI_SEND_REQ_FAILED);
+    }
+}
+
 void MqttRpcDriver::Call(
     const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& clientCallWrapperPtr) noexcept
 {
@@ -581,189 +817,36 @@ void MqttRpcDriver::Call(
     // result is delivered exactly once, whichever of the answer, the timeout or
     // this path gets there first.
     std::optional<uint32_t> recordedReqId;
-    // Also used from the catch blocks of this noexcept function: a throwing
-    // client callback must not terminate the process.
-    auto fail = [this, &recordedReqId, &clientCallWrapperPtr](uint32_t code) noexcept {
-        try {
-            if (!recordedReqId) {
-                CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(code));
-                return;
-            }
-            if (auto record = client_tool_ptr_->GetRecord(*recordedReqId)) {
-                CallResultCallback(**record, ibmw::rpc::Status(code));
-            }
-        } catch (...) {
-            try {
-                MW_ERROR("Client callback threw while reporting a failed call.");
-            } catch (...) {
-                // A failed log line is not reported again.
-            }
-        }
-    };
-
+    // A throwing client callback must not terminate the process: failures
+    // are reported through FailRecordedCall, which does not throw.
     try {
-        if (state_.load() != State::kStart) [[unlikely]] {
-            MW_WARN("Method can only be called when state is 'Start'.");
-            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
-            return;
-        }
-
-        namespace util = ibmw::common::util;
-
-        const auto& info = clientCallWrapperPtr->info;
-
-        auto realFuncName = rpc::GetFuncNameWithoutPrefix(info.func_name);
-
-        std::string serverMqttId;
-        int qos = 2;
-
-        auto findItr = client_cfg_info_map_.find(realFuncName);
-        if (findItr != client_cfg_info_map_.end()) {
-            serverMqttId = findItr->second.server_mqtt_id;
-            qos = findItr->second.qos;
-        }
-
-        // url: mqtt://server_mqtt_id
-        auto toAddr = clientCallWrapperPtr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_TO_ADDR);
-        if (!toAddr.empty()) {
-            auto url = util::ParseUrl<std::string_view>(toAddr);
-            if (url) {
-                if (url->protocol != Name()) [[unlikely]] {
-                    MW_WARN("Invalid addr: {}", toAddr);
-                    CallResultCallback(*clientCallWrapperPtr,
-                                       ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
-                    return;
-                }
-                serverMqttId = url->host;
-            }
-        }
-
-        uint32_t curReqId = req_id_++;
-
-        auto serializationType = clientCallWrapperPtr->ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_SERIALIZATION_TYPE);
-
-        if (serializationType.size() > MAX_UINT8_FIELD_VALUE) [[unlikely]] {
-            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_UNKNOWN));
-            return;
-        }
-
-        // ibmw_rpc_rsp/client_id/uri
-        std::string mqttSubTopic = "ibmw_rpc_rsp/" + util::UrlEncode(client_id_) + "/" + util::UrlEncode(realFuncName);
-
-        if (mqttSubTopic.size() > MAX_UINT8_FIELD_VALUE) [[unlikely]] {
-            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_UNKNOWN));
-            return;
-        }
-
-        // client req serialization
-        auto bufferArrayViewPtr =
-            ibmw::runtime::core::service::TrySerializeReqWithCache(*clientCallWrapperPtr, serializationType);
-        if (!bufferArrayViewPtr) [[unlikely]] {
-            // Serialization failed
-            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_SERIALIZATION_FAILED));
-            return;
-        }
-
-        const auto* bufferArrayData = bufferArrayViewPtr->Data();
-        const size_t bufferArrayLen = bufferArrayViewPtr->Size();
-        size_t reqSize = bufferArrayViewPtr->BufferSize();
-
-        // context
-        clientCallWrapperPtr->ctx_ref.SetMetaValue("ibmw-from_mqtt_client", client_id_);
-        auto [metaKeyValsArray, metaKeyValsArrayLen] = clientCallWrapperPtr->ctx_ref.GetMetaKeyValsArray();
-        if (metaKeyValsArrayLen / META_STRINGS_PER_ENTRY > MAX_UINT8_FIELD_VALUE) [[unlikely]] {
-            MW_WARN("Too much context meta, require less than {}, but actually {}.", MAX_UINT8_FIELD_VALUE,
-                    metaKeyValsArrayLen / META_STRINGS_PER_ENTRY);
-            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
-            return;
-        }
-
-        size_t contextMetaKvSize = 1;
-        for (size_t ii = 0; ii < metaKeyValsArrayLen; ++ii) {
-            contextMetaKvSize += (UINT16_LEN_PREFIX_SIZE + metaKeyValsArray[ii].len);
-        }
-
-        // Fill mqtt package
-        size_t mqttPkgSize =
-            1 + serializationType.size() + 1 + mqttSubTopic.size() + REQ_ID_SIZE + contextMetaKvSize + reqSize;
-
-        if (mqttPkgSize > max_pkg_size_) [[unlikely]] {
-            MW_WARN("Mqtt publish failed, pkg is too large, limit {}k, actual {}k", max_pkg_size_ / BYTES_PER_KIB,
-                    mqttPkgSize / BYTES_PER_KIB);
-
-            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_SEND_REQ_FAILED));
-            return;
-        }
-
-        // Record the callbacks and other contents
-        auto timeout = clientCallWrapperPtr->ctx_ref.Timeout();
-        bool ret = client_tool_ptr_->Record(curReqId, timeout, std::shared_ptr(clientCallWrapperPtr));
-        if (!ret) [[unlikely]] {
-            ret = client_tool_ptr_->RetryRecord(curReqId, timeout, clientCallWrapperPtr, [this] { return req_id_++; });
-        }
-
-        if (!ret) [[unlikely]] {
-            MW_ERROR("Failed to record msg.");
-            CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR));
-            return;
-        }
-        recordedReqId = curReqId;
-        // Fast fail for a call that raced Shutdown(): it would only wait for an
-        // answer that can no longer be delivered. A call that slips past this
-        // check is completed by its timeout or by the destructor.
-        if (state_.load() != State::kStart) [[unlikely]] {
-            fail(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR);
-            return;
-        }
-
-        std::vector<char> msgBufVec(mqttPkgSize);
-
-        util::BufferOperator bufOper(msgBufVec.data(), msgBufVec.size());
-
-        bufOper.SetString(serializationType, util::BufferLenType::kUInt8);
-        bufOper.SetString(mqttSubTopic, util::BufferLenType::kUInt8);
-        bufOper.SetUint32(curReqId);
-
-        bufOper.SetUint8(static_cast<uint8_t>(metaKeyValsArrayLen / META_STRINGS_PER_ENTRY));
-        for (size_t ii = 0; ii < metaKeyValsArrayLen; ++ii) {
-            bufOper.SetString(ibmw::util::ToStdStringView(metaKeyValsArray[ii]), util::BufferLenType::kUInt16);
-        }
-
-        // data
-        for (size_t ii = 0; ii < bufferArrayLen; ++ii) {
-            bufOper.SetBuffer(static_cast<const char*>(bufferArrayData[ii].data), bufferArrayData[ii].len);
-        }
-
-        // send
-        MQTTAsync_message pubmsg = MQTTAsync_message_initializer;
-        pubmsg.payload = msgBufVec.data();
-        pubmsg.payloadlen = static_cast<int>(msgBufVec.size()); // <= max_pkg_size_ <= INT_MAX
-        pubmsg.qos = qos;
-        pubmsg.retained = 0;
-
-        // topic: ibmw_rpc_req/uri
-        std::string mqttPubTopic;
-        if (serverMqttId.empty()) {
-            mqttPubTopic = "ibmw_rpc_req/" + util::UrlEncode(realFuncName);
-        } else {
-            mqttPubTopic = "ibmw_rpc_req/" + util::UrlEncode(serverMqttId) + "/" + util::UrlEncode(realFuncName);
-        }
-
-        MW_TRACE("Mqtt publish to '{}'", mqttPubTopic);
-        int rc = MQTTAsync_sendMessage(client_, mqttPubTopic.data(), &pubmsg, NULL);
-        if (rc != MQTTASYNC_SUCCESS) [[unlikely]] {
-            MW_WARN("publish mqtt msg failed, topic: {}, code: {}", mqttPubTopic, rc);
-            // Fail the call now instead of leaving it to the timeout (or forever
-            // when no timeout executor is configured) (TRANS-014). The record may
-            // already be gone if a timeout raced us.
-            fail(IBMW_RPC_STATUS_CLI_SEND_REQ_FAILED);
-        }
+        CallImpl(clientCallWrapperPtr, recordedReqId);
     } catch (const std::exception& e) {
         MW_ERROR("{}", e.what());
-        fail(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR);
+        FailRecordedCall(*clientCallWrapperPtr, recordedReqId, IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR);
     } catch (...) {
         MW_ERROR("Mqtt rpc call failed with a non-std exception.");
-        fail(IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR);
+        FailRecordedCall(*clientCallWrapperPtr, recordedReqId, IBMW_RPC_STATUS_CLI_DRIVER_INTERNAL_ERROR);
+    }
+}
+
+void MqttRpcDriver::FailRecordedCall(runtime::core::service::ServiceMessageFrame& clientCallWrapper,
+                                     const std::optional<uint32_t>& recordedReqId, uint32_t code) noexcept
+{
+    try {
+        if (!recordedReqId) {
+            CallResultCallback(clientCallWrapper, ibmw::rpc::Status(code));
+            return;
+        }
+        if (auto record = client_tool_ptr_->GetRecord(*recordedReqId)) {
+            CallResultCallback(**record, ibmw::rpc::Status(code));
+        }
+    } catch (...) {
+        try {
+            MW_ERROR("Client callback threw while reporting a failed call.");
+        } catch (...) {
+            // A failed log line is not reported again.
+        }
     }
 }
 

@@ -53,6 +53,14 @@ struct convert<ibmw::extensions::mqtt_extension::MqttExtension::Options> {
         return node;
     }
 
+    template <typename T>
+    static void ReadIfPresent(const Node& node, const char* key, T& field)
+    {
+        if (node[key]) {
+            field = node[key].as<T>();
+        }
+    }
+
     static bool decode(const Node& node, Options& rhs)
     {
         if (!node.IsMap()) {
@@ -62,58 +70,23 @@ struct convert<ibmw::extensions::mqtt_extension::MqttExtension::Options> {
         rhs.broker_addr = node["broker_addr"].as<std::string>();
         rhs.client_id = node["client_id"].as<std::string>();
 
-        if (node["max_pkg_size_k"]) {
-            rhs.max_pkg_size_k = node["max_pkg_size_k"].as<uint32_t>();
-        }
+        ReadIfPresent(node, "max_pkg_size_k", rhs.max_pkg_size_k);
         MW_REQUIRE(rhs.max_pkg_size_k <= ibmw::extensions::mqtt_extension::MqttExtension::kMaxPkgSizeK,
                    "mqtt_extension option max_pkg_size_k must be at most {}, got {}.",
                    ibmw::extensions::mqtt_extension::MqttExtension::kMaxPkgSizeK, rhs.max_pkg_size_k);
 
-        if (node["truststore"]) {
-            rhs.truststore = node["truststore"].as<std::string>();
-        }
-
-        if (node["client_cert"]) {
-            rhs.client_cert = node["client_cert"].as<std::string>();
-        }
-
-        if (node["client_key"]) {
-            rhs.client_key = node["client_key"].as<std::string>();
-        }
-
-        if (node["client_key_password"]) {
-            rhs.client_key_password = node["client_key_password"].as<std::string>();
-        }
-
-        if (node["reconnect_interval_ms"]) {
-            rhs.reconnect_interval_ms = node["reconnect_interval_ms"].as<uint32_t>();
-        }
-
-        if (node["callback_executor_name"]) {
-            rhs.callback_executor_name = node["callback_executor_name"].as<std::string>();
-        }
-
-        if (node["username"]) {
-            rhs.username = node["username"].as<std::string>();
-        }
-
-        if (node["password"]) {
-            rhs.password = node["password"].as<std::string>();
-        }
-
-        if (node["keep_alive_s"]) {
-            rhs.keep_alive_s = node["keep_alive_s"].as<uint32_t>();
-        }
-
-        if (node["clean_session"]) {
-            rhs.clean_session = node["clean_session"].as<bool>();
-        }
-        if (node["tls_verify_hostname"]) {
-            rhs.tls_verify_hostname = node["tls_verify_hostname"].as<bool>();
-        }
-        if (node["start_connect_wait_ms"]) {
-            rhs.start_connect_wait_ms = node["start_connect_wait_ms"].as<uint32_t>();
-        }
+        ReadIfPresent(node, "truststore", rhs.truststore);
+        ReadIfPresent(node, "client_cert", rhs.client_cert);
+        ReadIfPresent(node, "client_key", rhs.client_key);
+        ReadIfPresent(node, "client_key_password", rhs.client_key_password);
+        ReadIfPresent(node, "reconnect_interval_ms", rhs.reconnect_interval_ms);
+        ReadIfPresent(node, "callback_executor_name", rhs.callback_executor_name);
+        ReadIfPresent(node, "username", rhs.username);
+        ReadIfPresent(node, "password", rhs.password);
+        ReadIfPresent(node, "keep_alive_s", rhs.keep_alive_s);
+        ReadIfPresent(node, "clean_session", rhs.clean_session);
+        ReadIfPresent(node, "tls_verify_hostname", rhs.tls_verify_hostname);
+        ReadIfPresent(node, "start_connect_wait_ms", rhs.start_connect_wait_ms);
 
         return true;
     }
@@ -171,50 +144,7 @@ bool MqttExtension::OnInit(runtime::core::Engine* corePtr)
             },
             NULL);
 
-        msg_handle_catalog_ptr_->RegisterGetExecutorFunc(
-            [this](std::string_view name) -> ibmw::executor::ExecutorHandle {
-                return core_ptr_->GetExecutorBus().GetExecutor(name);
-            });
-        core_ptr_->RegisterHook(
-            runtime::core::After(runtime::core::Phase::kInitialize, runtime::core::Subsystem::kExecutor), [this] {
-                if (options_.callback_executor_name.empty()) {
-                    return;
-                }
-                msg_handle_catalog_ptr_->InitExecutor(options_.callback_executor_name);
-            });
-
-        core_ptr_->RegisterHook(
-            runtime::core::Before(runtime::core::Phase::kInitialize, runtime::core::Subsystem::kService),
-            [this] { RegisterMqttRpcDriver(); });
-
-        core_ptr_->RegisterHook(
-            runtime::core::Before(runtime::core::Phase::kInitialize, runtime::core::Subsystem::kTransport),
-            [this] { RegisterMqttTransportDriver(); });
-
-        // The first connect is made once the engine starts: every message handler
-        // is registered by then (the catalog map is not synchronized), and with
-        // clean_session=false the broker may deliver queued messages right after
-        // CONNACK. Subscriptions are made on connect (and after every reconnect),
-        // without blocking Paho callback threads (TRANS-012). Startup waits
-        // (bounded) for the outcome of the first attempt, so that modules starting
-        // next do not publish into a connection that is not there yet.
-        core_ptr_->RegisterHook(runtime::core::BeforePhase(runtime::core::Phase::kStart), [this] {
-            msg_handle_catalog_ptr_->Seal();
-            {
-                std::lock_guard<std::mutex> lock(conn_mutex_);
-                started_ = true;
-            }
-            if (!connect_thread_.joinable()) {
-                connect_thread_ = std::thread([this] { ConnectLoop(); });
-            }
-            RequestConnect(false);
-            WaitFirstConnectAttempt();
-        });
-
-        core_ptr_->RegisterHook(runtime::core::BeforePhase(runtime::core::Phase::kStopping), [this] {
-            std::lock_guard<std::mutex> lock(conn_mutex_);
-            hooks_enabled_ = false;
-        });
+        RegisterEngineHooks();
 
         extensionOptionsNode = options_;
         core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extensionOptionsNode);
@@ -225,6 +155,53 @@ bool MqttExtension::OnInit(runtime::core::Engine* corePtr)
     }
 
     return true;
+}
+
+void MqttExtension::RegisterEngineHooks()
+{
+    msg_handle_catalog_ptr_->RegisterGetExecutorFunc([this](std::string_view name) -> ibmw::executor::ExecutorHandle {
+        return core_ptr_->GetExecutorBus().GetExecutor(name);
+    });
+    core_ptr_->RegisterHook(
+        runtime::core::After(runtime::core::Phase::kInitialize, runtime::core::Subsystem::kExecutor), [this] {
+            if (options_.callback_executor_name.empty()) {
+                return;
+            }
+            msg_handle_catalog_ptr_->InitExecutor(options_.callback_executor_name);
+        });
+
+    core_ptr_->RegisterHook(
+        runtime::core::Before(runtime::core::Phase::kInitialize, runtime::core::Subsystem::kService),
+        [this] { RegisterMqttRpcDriver(); });
+
+    core_ptr_->RegisterHook(
+        runtime::core::Before(runtime::core::Phase::kInitialize, runtime::core::Subsystem::kTransport),
+        [this] { RegisterMqttTransportDriver(); });
+
+    // The first connect is made once the engine starts: every message handler
+    // is registered by then (the catalog map is not synchronized), and with
+    // clean_session=false the broker may deliver queued messages right after
+    // CONNACK. Subscriptions are made on connect (and after every reconnect),
+    // without blocking Paho callback threads (TRANS-012). Startup waits
+    // (bounded) for the outcome of the first attempt, so that modules starting
+    // next do not publish into a connection that is not there yet.
+    core_ptr_->RegisterHook(runtime::core::BeforePhase(runtime::core::Phase::kStart), [this] {
+        msg_handle_catalog_ptr_->Seal();
+        {
+            std::lock_guard<std::mutex> lock(conn_mutex_);
+            started_ = true;
+        }
+        if (!connect_thread_.joinable()) {
+            connect_thread_ = std::thread([this] { ConnectLoop(); });
+        }
+        RequestConnect(false);
+        WaitFirstConnectAttempt();
+    });
+
+    core_ptr_->RegisterHook(runtime::core::BeforePhase(runtime::core::Phase::kStopping), [this] {
+        std::lock_guard<std::mutex> lock(conn_mutex_);
+        hooks_enabled_ = false;
+    });
 }
 
 MqttExtension::~MqttExtension()

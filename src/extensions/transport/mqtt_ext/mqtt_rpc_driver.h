@@ -17,11 +17,16 @@
 
 #include <atomic>
 #include <memory>
+#include <optional>
+#include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "engine/discovery/service_discovery_protocol.h"
 #include "engine/service/service_driver.h"
 #include "extension_api/ibmw_service_client_readiness.h"
+#include "cpp/service/rpc_status.h"
+#include "cpp/util/buffer.h"
 #include "engine/rpc_client_tool.h"
 #include "mqtt_ext/msg_handle_catalog.h"
 
@@ -86,6 +91,27 @@ private:
     std::shared_ptr<SubscriptionBatch> subscriptions_;
     void ReturnRspWithStatusCode(const std::string& mqttPubTopic, // passed to MQTT as a C string
                                  int qos, std::string_view serializationType, const char* reqIdBuf, uint32_t code);
+    void HandleServiceRequest(const runtime::core::service::ServiceFuncWrapper& serviceFuncWrapper, int qos,
+                              const MQTTAsync_message* message);
+    void SendServiceResponse(runtime::core::service::ServiceMessageFrame& serviceInvokeWrapper, int qos,
+                             const std::string& serializationType, const std::string& mqttPubTopic,
+                             const char* reqIdBuf, ibmw::rpc::Status status);
+    void HandleClientResponse(const std::string& func, const MQTTAsync_message* message);
+    bool ResolveCallTarget(runtime::core::service::ServiceMessageFrame& clientCallWrapper,
+                           std::string_view realFuncName, std::string& serverMqttId, int& qos);
+    bool RecordCall(const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& clientCallWrapperPtr,
+                    uint32_t& curReqId);
+    std::shared_ptr<ibmw::util::BufferArrayView> SerializeRequest(
+        runtime::core::service::ServiceMessageFrame& clientCallWrapper, std::string_view serializationType,
+        const std::string& mqttSubTopic);
+    bool CheckRequestSize(runtime::core::service::ServiceMessageFrame& clientCallWrapper,
+                          const ibmw_string_view_array_t& metaKeyVals, size_t mqttPkgSize);
+    int PublishRequest(std::vector<char>& msgBufVec, int qos, const std::string& serverMqttId,
+                       std::string_view realFuncName);
+    void CallImpl(const std::shared_ptr<runtime::core::service::ServiceMessageFrame>& clientCallWrapperPtr,
+                  std::optional<uint32_t>& recordedReqId);
+    void FailRecordedCall(runtime::core::service::ServiceMessageFrame& clientCallWrapper,
+                          const std::optional<uint32_t>& recordedReqId, uint32_t code) noexcept;
 
 private:
     enum class State : uint32_t {

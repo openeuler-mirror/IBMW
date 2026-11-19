@@ -75,6 +75,7 @@ private:
     void SetSSL(MQTTAsync_connectOptions& connOpts, MQTTAsync_SSLOptions& sslOpts) const;
     void RegisterMqttRpcDriver();
     void RegisterMqttTransportDriver();
+    void RegisterEngineHooks();
 
     // Connection management (TRANS-006/007/012): every attempt, initial or
     // after a lost connection, is made from connect_thread_ with the same full

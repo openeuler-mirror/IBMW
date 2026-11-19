@@ -177,6 +177,99 @@ bool MqttTransportDriver::RegisterSendType(const runtime::core::transport::SendT
     }
 }
 
+namespace {
+namespace util = ibmw::common::util;
+
+// True when the configured topic name pattern matches the topic name.
+// A bad pattern is logged and does not match.
+bool TopicNameMatches(const std::string& topicName, const MqttTransportDriver::Options::SubTopicOptions& subOption)
+{
+    try {
+        return std::regex_match(topicName.begin(), topicName.end(),
+                                std::regex(subOption.topic_name, std::regex::ECMAScript));
+    } catch (const std::exception& e) {
+        MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}", subOption.topic_name, topicName,
+                e.what());
+        return false;
+    }
+}
+
+// Parses a received mqtt package and hands the message to the subscribers.
+void DeliverMessage(const MQTTAsync_message& message, ibmw::runtime::core::transport::MessageHandlerTool& handlerTool,
+                    std::string_view driverName)
+{
+    auto ctxPtr =
+        std::make_shared<ibmw::transport::Context>(ibmw_transport_context_type_t::IBMW_TRANSPORT_SUBSCRIBER_CONTEXT);
+
+    // parsing mqtt package
+    util::ConstBufferOperator bufOper(static_cast<const char*>(message.payload), message.payloadlen);
+
+    std::string serializationType(bufOper.GetString(util::BufferLenType::kUInt8));
+    ctxPtr->SetSerializationType(serializationType);
+
+    // Get context
+    size_t ctxNum = bufOper.GetUint8();
+    for (size_t ii = 0; ii < ctxNum; ++ii) {
+        auto key = bufOper.GetString(util::BufferLenType::kUInt16);
+        auto val = bufOper.GetString(util::BufferLenType::kUInt16);
+        ctxPtr->SetMetaValue(key, val);
+    }
+
+    ctxPtr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_DRIVER, driverName);
+
+    // Get message buf
+    auto remainingBuf = bufOper.GetRemainingBuffer();
+
+    handlerTool.DoMessageCallback(ctxPtr, serializationType, static_cast<const void*>(remainingBuf.data()),
+                                  remainingBuf.size());
+}
+
+// Byte size of the context meta block: count byte plus length-prefixed strings.
+inline size_t ContextMetaSize(const ibmw_string_view_array_t& metaKeyVals)
+{
+    size_t contextMetaKvSize = 1;
+    for (size_t ii = 0; ii < metaKeyVals.len; ++ii) {
+        contextMetaKvSize += (UINT16_LEN_PREFIX_SIZE + metaKeyVals.str_array[ii].len);
+    }
+    return contextMetaKvSize;
+}
+
+// Writes a data packet: serialization type, context meta and the serialized message.
+inline void WritePacket(util::BufferOperator& bufOper, std::string_view serializationType,
+                        const ibmw_string_view_array_t& metaKeyVals, const ibmw::util::BufferArrayView& bufferArray)
+{
+    bufOper.SetString(serializationType, util::BufferLenType::kUInt8);
+
+    bufOper.SetUint8(static_cast<uint8_t>(metaKeyVals.len / META_STRINGS_PER_ENTRY));
+    for (size_t ii = 0; ii < metaKeyVals.len; ++ii) {
+        bufOper.SetString(ibmw::util::ToStdStringView(metaKeyVals.str_array[ii]), util::BufferLenType::kUInt16);
+    }
+
+    // data
+    const auto* bufferArrayData = bufferArray.Data();
+    const size_t bufferArrayLen = bufferArray.Size();
+    for (size_t ii = 0; ii < bufferArrayLen; ++ii) {
+        bufOper.SetBuffer(static_cast<const char*>(bufferArrayData[ii].data), bufferArrayData[ii].len);
+    }
+}
+// Determine the data serialization type, first look for ctx. If it is not configured in ctx, use the first
+// supported serialization type.
+inline std::string_view PickSerializationType(ibmw::runtime::core::transport::MessageFrame& msgWrapper)
+{
+    const auto& publishTypeSupportRef = msgWrapper.info.msg_type_support_ref;
+
+    // The context is optional: without one, no meta data is sent.
+    std::string_view serializationType;
+    if (msgWrapper.ctx_ref) {
+        serializationType = msgWrapper.ctx_ref.GetSerializationType();
+    }
+    if (serializationType.empty()) {
+        serializationType = publishTypeSupportRef.DefaultSerializationType();
+    }
+    return serializationType;
+}
+} // namespace
+
 bool MqttTransportDriver::OnMessage(const runtime::core::transport::MessageHandlerWrapper& messageHandler) noexcept
 {
     try {
@@ -192,18 +285,10 @@ bool MqttTransportDriver::OnMessage(const runtime::core::transport::MessageHandl
 
         int qos = 2;
 
-        auto findOptionItr =
-            std::find_if(options_.sub_topics_options.begin(), options_.sub_topics_options.end(),
-                         [topicName = info.topic_name](const Options::SubTopicOptions& subOption) {
-                             try {
-                                 return std::regex_match(topicName.begin(), topicName.end(),
-                                                         std::regex(subOption.topic_name, std::regex::ECMAScript));
-                             } catch (const std::exception& e) {
-                                 MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}",
-                                         subOption.topic_name, topicName, e.what());
-                                 return false;
-                             }
-                         });
+        auto findOptionItr = std::find_if(options_.sub_topics_options.begin(), options_.sub_topics_options.end(),
+                                          [&info](const Options::SubTopicOptions& subOption) {
+                                              return TopicNameMatches(info.topic_name, subOption);
+                                          });
 
         if (findOptionItr != options_.sub_topics_options.end()) {
             qos = findOptionItr->qos;
@@ -226,30 +311,7 @@ bool MqttTransportDriver::OnMessage(const runtime::core::transport::MessageHandl
         message_handler_map_.emplace(pattern, std::move(msgHandlerToolUniquePtr));
 
         auto handle = [this, topicName = info.topic_name, msgHandlerToolPtr](MQTTAsync_message* message) {
-            auto ctxPtr = std::make_shared<ibmw::transport::Context>(
-                ibmw_transport_context_type_t::IBMW_TRANSPORT_SUBSCRIBER_CONTEXT);
-
-            // parsing mqtt package
-            util::ConstBufferOperator bufOper(static_cast<const char*>(message->payload), message->payloadlen);
-
-            std::string serializationType(bufOper.GetString(util::BufferLenType::kUInt8));
-            ctxPtr->SetSerializationType(serializationType);
-
-            // Get context
-            size_t ctxNum = bufOper.GetUint8();
-            for (size_t ii = 0; ii < ctxNum; ++ii) {
-                auto key = bufOper.GetString(util::BufferLenType::kUInt16);
-                auto val = bufOper.GetString(util::BufferLenType::kUInt16);
-                ctxPtr->SetMetaValue(key, val);
-            }
-
-            ctxPtr->SetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_DRIVER, Name());
-
-            // Get message buf
-            auto remainingBuf = bufOper.GetRemainingBuffer();
-
-            msgHandlerToolPtr->DoMessageCallback(ctxPtr, serializationType,
-                                                 static_cast<const void*>(remainingBuf.data()), remainingBuf.size());
+            DeliverMessage(*message, *msgHandlerToolPtr, Name());
         };
 
         msg_handle_catalog_ptr_->RegisterMsgHandle(pattern, std::move(handle));
@@ -281,18 +343,7 @@ void MqttTransportDriver::Send(runtime::core::transport::MessageFrame& msgWrappe
             qos = findItr->second.qos;
         }
 
-        // Determine the data serialization type, first look for ctx. If it is not configured in ctx, use the first
-        // supported serialization type.
-        auto publishTypeSupportRef = info.msg_type_support_ref;
-
-        // The context is optional: without one, no meta data is sent.
-        std::string_view serializationType;
-        if (msgWrapper.ctx_ref) {
-            serializationType = msgWrapper.ctx_ref.GetSerializationType();
-        }
-        if (serializationType.empty()) {
-            serializationType = publishTypeSupportRef.DefaultSerializationType();
-        }
+        const std::string_view serializationType = PickSerializationType(msgWrapper);
 
         // msg serialization
         auto bufferArrayViewPtr = ibmw::runtime::core::transport::SerializeMsgWithCache(msgWrapper, serializationType);
@@ -301,28 +352,17 @@ void MqttTransportDriver::Send(runtime::core::transport::MessageFrame& msgWrappe
                    "msg_type: {}",
                    serializationType, info.pkg_path, info.module_name, info.topic_name, info.msg_type);
 
-        // Fill the content
-        const auto* bufferArrayData = bufferArrayViewPtr->Data();
-        const size_t bufferArrayLen = bufferArrayViewPtr->Size();
-        size_t msgSize = bufferArrayViewPtr->BufferSize();
-
         // context
         ibmw_string_view_array_t metaKeyVals{};
         if (msgWrapper.ctx_ref) {
             metaKeyVals = msgWrapper.ctx_ref.GetMetaKeyValsArray();
         }
-        const auto* metaKeyValsArray = metaKeyVals.str_array;
-        const size_t metaKeyValsArrayLen = metaKeyVals.len;
-        MW_REQUIRE(metaKeyValsArrayLen / META_STRINGS_PER_ENTRY <= MAX_UINT8_FIELD_VALUE,
+        MW_REQUIRE(metaKeyVals.len / META_STRINGS_PER_ENTRY <= MAX_UINT8_FIELD_VALUE,
                    "Too much context meta, require less than {}, but actually {}.", MAX_UINT8_FIELD_VALUE,
-                   metaKeyValsArrayLen / META_STRINGS_PER_ENTRY);
+                   metaKeyVals.len / META_STRINGS_PER_ENTRY);
 
-        size_t contextMetaKvSize = 1;
-        for (size_t ii = 0; ii < metaKeyValsArrayLen; ++ii) {
-            contextMetaKvSize += (UINT16_LEN_PREFIX_SIZE + metaKeyValsArray[ii].len);
-        }
-
-        size_t mqttPkgSize = 1 + serializationType.size() + contextMetaKvSize + msgSize;
+        size_t mqttPkgSize =
+            1 + serializationType.size() + ContextMetaSize(metaKeyVals) + bufferArrayViewPtr->BufferSize();
 
         MW_REQUIRE(mqttPkgSize <= max_pkg_size_,
                    "Mqtt publish failed, pkg is too large, limit {} bytes, actual {} bytes", max_pkg_size_,
@@ -331,18 +371,7 @@ void MqttTransportDriver::Send(runtime::core::transport::MessageFrame& msgWrappe
         std::vector<char> msgBufVec(mqttPkgSize);
 
         util::BufferOperator bufOper(msgBufVec.data(), msgBufVec.size());
-
-        bufOper.SetString(serializationType, util::BufferLenType::kUInt8);
-
-        bufOper.SetUint8(static_cast<uint8_t>(metaKeyValsArrayLen / META_STRINGS_PER_ENTRY));
-        for (size_t ii = 0; ii < metaKeyValsArrayLen; ++ii) {
-            bufOper.SetString(ibmw::util::ToStdStringView(metaKeyValsArray[ii]), util::BufferLenType::kUInt16);
-        }
-
-        // data
-        for (size_t ii = 0; ii < bufferArrayLen; ++ii) {
-            bufOper.SetBuffer(static_cast<const char*>(bufferArrayData[ii].data), bufferArrayData[ii].len);
-        }
+        WritePacket(bufOper, serializationType, metaKeyVals, *bufferArrayViewPtr);
 
         MQTTAsync_message pubmsg = MQTTAsync_message_initializer;
         pubmsg.payload = msgBufVec.data();
