@@ -93,6 +93,10 @@ public:
     void OnShutdown() override;
 
 private:
+    void InitTrace(const opentelemetry::sdk::resource::Resource& resource);
+    void InitMetrics(const opentelemetry::sdk::resource::Resource& resource);
+    void CreateInstruments();
+
     void RegisterTransportFilter();
     void RegisterRpcFilter();
 

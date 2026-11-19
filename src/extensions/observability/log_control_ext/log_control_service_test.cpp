@@ -189,6 +189,23 @@ TEST(LogControlProtocolTest, AllMessagesRoundTripThroughAvailableCodecs)
     RoundTrip(protocol::SetModuleLogLevelRsp{2, "INVALID_LOG_LEVEL"});
 }
 
+// Decodes `wire` as a T; a rejected payload must leave the response unchanged.
+template <typename T>
+void ExpectDecode(const ibmw::util::TypeSupportRef& type, const nlohmann::json& wire, bool expected)
+{
+    SCOPED_TRACE(wire.dump());
+    const auto encoded = wire.dump();
+    const ibmw_buffer_view_t buffer{encoded.data(), encoded.size()};
+    T response;
+    response.code = 17;
+    response.msg = "unchanged";
+    const nlohmann::json original = response;
+    EXPECT_EQ(type.Deserialize("json", {.data = &buffer, .len = 1}, &response), expected);
+    if (!expected) {
+        EXPECT_EQ(nlohmann::json(response), original);
+    }
+}
+
 // Exercise the actual registered TypeSupport, including DDS builds' JSON route.
 template <typename T>
 void CheckResponseValidation(const char* payload)
@@ -196,19 +213,7 @@ void CheckResponseValidation(const char* payload)
     const ibmw::util::TypeSupportRef type(GetLogControlTypeSupport<T>());
     const nlohmann::json valid = T{};
     const bool hasPayload = *payload != '\0';
-    auto decode = [&type](const nlohmann::json& wire, bool expected) {
-        SCOPED_TRACE(wire.dump());
-        const auto encoded = wire.dump();
-        const ibmw_buffer_view_t buffer{encoded.data(), encoded.size()};
-        T response;
-        response.code = 17;
-        response.msg = "unchanged";
-        const nlohmann::json original = response;
-        EXPECT_EQ(type.Deserialize("json", {.data = &buffer, .len = 1}, &response), expected);
-        if (!expected) {
-            EXPECT_EQ(nlohmann::json(response), original);
-        }
-    };
+    auto decode = [&type](const nlohmann::json& wire, bool expected) { ExpectDecode<T>(type, wire, expected); };
     decode(valid, true); // Empty success payloads are legal.
     for (const auto& invalid : {nlohmann::json(), nlohmann::json::array(), nlohmann::json::object(),
                                 nlohmann::json("text"), nlohmann::json(0), nlohmann::json(false)}) {

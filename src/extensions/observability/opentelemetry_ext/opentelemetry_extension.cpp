@@ -112,6 +112,102 @@ namespace {
 constexpr size_t META_KEY_VALUE_STRIDE = 2;
 constexpr size_t DEFAULT_HISTOGRAM_BUCKET_COUNT = 32;
 constexpr double DEFAULT_HISTOGRAM_BUCKET_GROWTH = 2.0;
+
+// The configured histogram boundaries, else DEFAULT_HISTOGRAM_BUCKET_COUNT
+// boundaries growing by DEFAULT_HISTOGRAM_BUCKET_GROWTH from 1.
+std::vector<double> HistogramBoundaries(const std::vector<double>& configured)
+{
+    std::vector<double> bucketBoundaries;
+    if (!configured.empty()) {
+        bucketBoundaries = configured;
+    } else {
+        bucketBoundaries.resize(DEFAULT_HISTOGRAM_BUCKET_COUNT);
+        double val = 1.0;
+        std::generate(bucketBoundaries.begin(), bucketBoundaries.end(), [&val]() {
+            double current = val;
+            val *= DEFAULT_HISTOGRAM_BUCKET_GROWTH;
+            return current;
+        });
+    }
+    return bucketBoundaries;
+}
+
+// A histogram view in us for the time-cost instrument `instrument` of meter `meterName`.
+void AddTimeCostView(metric_sdk::ViewRegistry& views, const std::string& meterName, const char* instrument,
+                     const char* viewName, const char* description, const std::vector<double>& bucketBoundaries)
+{
+    std::unique_ptr<metric_sdk::InstrumentSelector> instrumentSelector =
+        std::make_unique<metric_sdk::InstrumentSelector>(metric_sdk::InstrumentType::kHistogram, instrument, "us");
+    std::unique_ptr<metric_sdk::MeterSelector> meterSelector =
+        std::make_unique<metric_sdk::MeterSelector>(meterName, "", "");
+
+    std::shared_ptr<metric_sdk::HistogramAggregationConfig> config =
+        std::make_shared<metric_sdk::HistogramAggregationConfig>();
+    config->boundaries_ = bucketBoundaries;
+
+    std::unique_ptr<metric_sdk::View> view = std::make_unique<metric_sdk::View>(
+        viewName, description, "us", metric_sdk::AggregationType::kHistogram, config);
+
+    views.AddView(std::move(instrumentSelector), std::move(meterSelector), std::move(view));
+}
+
+// If the carrier holds a parent span, makes it the parent in `op` and returns true.
+bool ExtractParent(opentelemetry::context::propagation::TextMapPropagator& propagator,
+                   const opentelemetry::context::propagation::TextMapCarrier& carrier, trace_api::StartSpanOptions& op)
+{
+    opentelemetry::context::Context inputOtCtx;
+    auto extractCtx = propagator.Extract(carrier, inputOtCtx);
+
+    auto extractCtxVal = extractCtx.GetValue(trace_api::kSpanKey);
+    if (std::holds_alternative<std::monostate>(extractCtxVal)) {
+        return false;
+    }
+    auto parentSpan = std::get<std::shared_ptr<::opentelemetry::trace::Span>>(extractCtxVal);
+    op.parent = parentSpan->GetContext();
+    return true;
+}
+
+// Adds each context meta key/value pair to `span` as an attribute.
+template <class CtxRef>
+void SetMetaAttributes(trace_api::Span& span, CtxRef& ctxRef)
+{
+    auto [metaKeyValsArray, metaKeyValsArrayLen] = ctxRef.GetMetaKeyValsArray();
+    for (size_t ii = 0; ii + 1 < metaKeyValsArrayLen; ii += META_KEY_VALUE_STRIDE) {
+        auto key = ibmw::util::ToStdStringView(metaKeyValsArray[ii]);
+        auto val = ibmw::util::ToStdStringView(metaKeyValsArray[ii + 1]);
+        span.SetAttribute(key, val);
+    }
+}
+
+// Sets `name` on `span` to the json form of a serialized buffer, if any and not empty.
+template <class BufPtr>
+void SetJsonAttribute(trace_api::Span& span, std::string_view name, const BufPtr& bufPtr)
+{
+    if (bufPtr) {
+        auto json = bufPtr->JoinToString();
+        if (!json.empty()) {
+            span.SetAttribute(name, json);
+        }
+    }
+}
+
+// Size of the cached serialization: the only one, else the first of the
+// type's supported serialization types that is cached; 0 if none is.
+template <class Cache, class TypeSupport>
+size_t CachedMsgSize(const Cache& cache, const TypeSupport& typeSupportRef)
+{
+    if (cache.size() == 1) {
+        return cache.begin()->second->BufferSize();
+    }
+    for (auto item : typeSupportRef.SerializationTypesSupportedListSpan()) {
+        auto finditr = cache.find(ibmw::util::ToStdStringView(item));
+        if (finditr == cache.end()) [[unlikely]] {
+            continue;
+        }
+        return finditr->second->BufferSize();
+    }
+    return 0;
+}
 } // namespace
 
 OpenTelemetryExtension::OpenTelemetryExtension()
@@ -140,117 +236,12 @@ bool OpenTelemetryExtension::OnInit(runtime::core::Engine* corePtr)
 
     // trace
     if (!options_.trace_otlp_http_exporter_url.empty()) {
-        enable_trace_ = true;
-
-        otlp::OtlpHttpExporterOptions opts;
-        opts.url = options_.trace_otlp_http_exporter_url;
-        auto exporter = otlp::OtlpHttpExporterFactory::Create(opts);
-
-        trace_sdk::BatchSpanProcessorOptions bspOpts{};
-        auto processor = trace_sdk::BatchSpanProcessorFactory::Create(std::move(exporter), bspOpts);
-
-        trace_provider_ = trace_sdk::TracerProviderFactory::Create(std::move(processor), resource);
-
-        tracer_ = trace_provider_->GetTracer(options_.node_name);
+        InitTrace(resource);
     }
 
     // metrics
     if (!options_.metrics_otlp_http_exporter_url.empty()) {
-        enable_metrics_ = true;
-
-        otlp::OtlpHttpMetricExporterOptions opts;
-        opts.url = options_.metrics_otlp_http_exporter_url;
-        auto exporter = otlp::OtlpHttpMetricExporterFactory::Create(opts);
-
-        metric_sdk::PeriodicExportingMetricReaderOptions readerOpts{};
-        readerOpts.export_interval_millis = std::chrono::milliseconds(options_.metrics_export_interval_ms);
-        readerOpts.export_timeout_millis = std::chrono::milliseconds(options_.metrics_export_timeout_ms);
-
-        auto reader = metric_sdk::PeriodicExportingMetricReaderFactory::Create(std::move(exporter), readerOpts);
-
-        std::vector<double> bucketBoundaries;
-        if (!options_.rpc_time_cost_histogram_boundaries.empty()) {
-            bucketBoundaries = options_.rpc_time_cost_histogram_boundaries;
-        } else {
-            bucketBoundaries.resize(DEFAULT_HISTOGRAM_BUCKET_COUNT);
-            double val = 1.0;
-            std::generate(bucketBoundaries.begin(), bucketBoundaries.end(), [&val]() {
-                double current = val;
-                val *= DEFAULT_HISTOGRAM_BUCKET_GROWTH;
-                return current;
-            });
-        }
-
-        auto views = metric_sdk::ViewRegistryFactory::Create();
-        // configure Service client time cost histogram
-        std::unique_ptr<metric_sdk::InstrumentSelector> clientInstrumentSelector =
-            std::make_unique<metric_sdk::InstrumentSelector>(metric_sdk::InstrumentType::kHistogram,
-                                                             "rpc.client.time_cost", "us");
-        std::unique_ptr<metric_sdk::MeterSelector> clientMeterSelector =
-            std::make_unique<metric_sdk::MeterSelector>(options_.node_name, "", "");
-
-        std::shared_ptr<metric_sdk::HistogramAggregationConfig> clientConfig =
-            std::make_shared<metric_sdk::HistogramAggregationConfig>();
-        clientConfig->boundaries_ = bucketBoundaries;
-
-        std::unique_ptr<metric_sdk::View> clientView =
-            std::make_unique<metric_sdk::View>("rpc_client_time_cost", "Service client time cost histogram view", "us",
-                                               metric_sdk::AggregationType::kHistogram, clientConfig);
-
-        views->AddView(std::move(clientInstrumentSelector), std::move(clientMeterSelector), std::move(clientView));
-
-        // configure Service server time cost histogram
-        std::unique_ptr<metric_sdk::InstrumentSelector> serverInstrumentSelector =
-            std::make_unique<metric_sdk::InstrumentSelector>(metric_sdk::InstrumentType::kHistogram,
-                                                             "rpc.server.time_cost", "us");
-        std::unique_ptr<metric_sdk::MeterSelector> serverMeterSelector =
-            std::make_unique<metric_sdk::MeterSelector>(options_.node_name, "", "");
-
-        std::shared_ptr<metric_sdk::HistogramAggregationConfig> serverConfig =
-            std::make_shared<metric_sdk::HistogramAggregationConfig>();
-        serverConfig->boundaries_ = bucketBoundaries;
-
-        std::unique_ptr<metric_sdk::View> serverView =
-            std::make_unique<metric_sdk::View>("rpc_server_time_cost", "Service server time cost histogram view", "us",
-                                               metric_sdk::AggregationType::kHistogram, serverConfig);
-
-        views->AddView(std::move(serverInstrumentSelector), std::move(serverMeterSelector), std::move(serverView));
-
-        auto context = metric_sdk::MeterContextFactory::Create(std::move(views), resource);
-        context->AddMetricReader(std::move(reader));
-
-        meter_provider_ = metric_sdk::MeterProviderFactory::Create(std::move(context));
-
-        meter_ = meter_provider_->GetMeter(options_.node_name);
-        // transport
-        chn_pub_msg_num_counter_ = meter_->CreateUInt64Counter("chn.pub.msg_num", "Total num of transport send msg");
-        chn_sub_msg_num_counter_ =
-            meter_->CreateUInt64Counter("chn.sub.msg_num", "Total num of transport message handler msg");
-
-        chn_pub_msg_size_counter_ =
-            meter_->CreateUInt64Counter("chn.pub.msg_size", "Total size of transport send msg", "bytes");
-        chn_sub_msg_size_counter_ =
-            meter_->CreateUInt64Counter("chn.sub.msg_size", "Total size of transport message handler msg", "bytes");
-
-        // rpc
-        rpc_client_invoke_num_counter_ =
-            meter_->CreateUInt64Counter("rpc.client.invoke_num", "Total num of rpc client invoke");
-        rpc_server_invoke_num_counter_ =
-            meter_->CreateUInt64Counter("rpc.server.invoke_num", "Total num of rpc server invoke");
-
-        rpc_client_req_size_counter_ =
-            meter_->CreateUInt64Counter("rpc.client.req_size", "Total size of rpc client request", "bytes");
-        rpc_client_rsp_size_counter_ =
-            meter_->CreateUInt64Counter("rpc.client.rsp_size", "Total size of rpc client response", "bytes");
-        rpc_server_req_size_counter_ =
-            meter_->CreateUInt64Counter("rpc.server.req_size", "Total size of rpc server request", "bytes");
-        rpc_server_rsp_size_counter_ =
-            meter_->CreateUInt64Counter("rpc.server.rsp_size", "Total size of rpc server response", "bytes");
-
-        rpc_client_time_cost_histogram_ =
-            meter_->CreateDoubleHistogram("rpc.client.time_cost", "Time cost of rpc client", "us");
-        rpc_server_time_cost_histogram_ =
-            meter_->CreateDoubleHistogram("rpc.server.time_cost", "Time cost of rpc server", "us");
+        InitMetrics(resource);
     }
 
     // register hook
@@ -266,6 +257,88 @@ bool OpenTelemetryExtension::OnInit(runtime::core::Engine* corePtr)
     core_ptr_->GetExtensionBus().UpdateExtensionOptionsNode(Name(), extensionOptionsNode);
 
     return true;
+}
+
+void OpenTelemetryExtension::InitTrace(const resource::Resource& resource)
+{
+    enable_trace_ = true;
+
+    otlp::OtlpHttpExporterOptions opts;
+    opts.url = options_.trace_otlp_http_exporter_url;
+    auto exporter = otlp::OtlpHttpExporterFactory::Create(opts);
+
+    trace_sdk::BatchSpanProcessorOptions bspOpts{};
+    auto processor = trace_sdk::BatchSpanProcessorFactory::Create(std::move(exporter), bspOpts);
+
+    trace_provider_ = trace_sdk::TracerProviderFactory::Create(std::move(processor), resource);
+
+    tracer_ = trace_provider_->GetTracer(options_.node_name);
+}
+
+void OpenTelemetryExtension::InitMetrics(const resource::Resource& resource)
+{
+    enable_metrics_ = true;
+
+    otlp::OtlpHttpMetricExporterOptions opts;
+    opts.url = options_.metrics_otlp_http_exporter_url;
+    auto exporter = otlp::OtlpHttpMetricExporterFactory::Create(opts);
+
+    metric_sdk::PeriodicExportingMetricReaderOptions readerOpts{};
+    readerOpts.export_interval_millis = std::chrono::milliseconds(options_.metrics_export_interval_ms);
+    readerOpts.export_timeout_millis = std::chrono::milliseconds(options_.metrics_export_timeout_ms);
+
+    auto reader = metric_sdk::PeriodicExportingMetricReaderFactory::Create(std::move(exporter), readerOpts);
+
+    const std::vector<double> bucketBoundaries = HistogramBoundaries(options_.rpc_time_cost_histogram_boundaries);
+
+    auto views = metric_sdk::ViewRegistryFactory::Create();
+    // configure Service client time cost histogram
+    AddTimeCostView(*views, options_.node_name, "rpc.client.time_cost", "rpc_client_time_cost",
+                    "Service client time cost histogram view", bucketBoundaries);
+    // configure Service server time cost histogram
+    AddTimeCostView(*views, options_.node_name, "rpc.server.time_cost", "rpc_server_time_cost",
+                    "Service server time cost histogram view", bucketBoundaries);
+
+    auto context = metric_sdk::MeterContextFactory::Create(std::move(views), resource);
+    context->AddMetricReader(std::move(reader));
+
+    meter_provider_ = metric_sdk::MeterProviderFactory::Create(std::move(context));
+
+    meter_ = meter_provider_->GetMeter(options_.node_name);
+    CreateInstruments();
+}
+
+void OpenTelemetryExtension::CreateInstruments()
+{
+    // transport
+    chn_pub_msg_num_counter_ = meter_->CreateUInt64Counter("chn.pub.msg_num", "Total num of transport send msg");
+    chn_sub_msg_num_counter_ =
+        meter_->CreateUInt64Counter("chn.sub.msg_num", "Total num of transport message handler msg");
+
+    chn_pub_msg_size_counter_ =
+        meter_->CreateUInt64Counter("chn.pub.msg_size", "Total size of transport send msg", "bytes");
+    chn_sub_msg_size_counter_ =
+        meter_->CreateUInt64Counter("chn.sub.msg_size", "Total size of transport message handler msg", "bytes");
+
+    // rpc
+    rpc_client_invoke_num_counter_ =
+        meter_->CreateUInt64Counter("rpc.client.invoke_num", "Total num of rpc client invoke");
+    rpc_server_invoke_num_counter_ =
+        meter_->CreateUInt64Counter("rpc.server.invoke_num", "Total num of rpc server invoke");
+
+    rpc_client_req_size_counter_ =
+        meter_->CreateUInt64Counter("rpc.client.req_size", "Total size of rpc client request", "bytes");
+    rpc_client_rsp_size_counter_ =
+        meter_->CreateUInt64Counter("rpc.client.rsp_size", "Total size of rpc client response", "bytes");
+    rpc_server_req_size_counter_ =
+        meter_->CreateUInt64Counter("rpc.server.req_size", "Total size of rpc server request", "bytes");
+    rpc_server_rsp_size_counter_ =
+        meter_->CreateUInt64Counter("rpc.server.rsp_size", "Total size of rpc server response", "bytes");
+
+    rpc_client_time_cost_histogram_ =
+        meter_->CreateDoubleHistogram("rpc.client.time_cost", "Time cost of rpc client", "us");
+    rpc_server_time_cost_histogram_ =
+        meter_->CreateDoubleHistogram("rpc.server.time_cost", "Time cost of rpc server", "us");
 }
 
 void OpenTelemetryExtension::OnShutdown()
@@ -401,13 +474,7 @@ void OpenTelemetryExtension::TransportTraceFilter(TransportFilterType type, bool
     op.kind =
         (type == TransportFilterType::kPublisher) ? trace_api::SpanKind::kProducer : trace_api::SpanKind::kConsumer;
 
-    opentelemetry::context::Context inputOtCtx;
-    auto extractCtx = propagator_->Extract(carrier, inputOtCtx);
-
-    auto extractCtxVal = extractCtx.GetValue(trace_api::kSpanKey);
-    if (!std::holds_alternative<std::monostate>(extractCtxVal)) {
-        auto parentSpan = std::get<std::shared_ptr<::opentelemetry::trace::Span>>(extractCtxVal);
-        op.parent = parentSpan->GetContext();
+    if (ExtractParent(*propagator_, carrier, op)) {
         startNewTrace = true;
     }
 
@@ -432,22 +499,12 @@ void OpenTelemetryExtension::TransportTraceFilter(TransportFilterType type, bool
     span->SetAttribute("module_name", info.module_name);
 
     // add context attributes
-    auto [metaKeyValsArray, metaKeyValsArrayLen] = ctxRef.GetMetaKeyValsArray();
-    for (size_t ii = 0; ii + 1 < metaKeyValsArrayLen; ii += META_KEY_VALUE_STRIDE) {
-        auto key = ibmw::util::ToStdStringView(metaKeyValsArray[ii]);
-        auto val = ibmw::util::ToStdStringView(metaKeyValsArray[ii + 1]);
-        span->SetAttribute(key, val);
-    }
+    SetMetaAttributes(*span, ctxRef);
 
     if (uploadMsg) {
         // serialize msg to json
-        auto bufPtr = ibmw::runtime::core::transport::TrySerializeMsgWithCache(msgWrapper, "json");
-        if (bufPtr) {
-            auto msgStr = bufPtr->JoinToString();
-            if (!msgStr.empty()) {
-                span->SetAttribute("msg_data", msgStr);
-            }
-        }
+        SetJsonAttribute(*span, "msg_data",
+                         ibmw::runtime::core::transport::TrySerializeMsgWithCache(msgWrapper, "json"));
     }
 
     span->End();
@@ -476,13 +533,7 @@ void OpenTelemetryExtension::RpcTraceFilter(
     trace_api::StartSpanOptions op;
     op.kind = (type == RpcFilterType::kClient) ? trace_api::SpanKind::kClient : trace_api::SpanKind::kServer;
 
-    opentelemetry::context::Context inputOtCtx;
-    auto extractCtx = propagator_->Extract(carrier, inputOtCtx);
-
-    auto extractCtxVal = extractCtx.GetValue(trace_api::kSpanKey);
-    if (!std::holds_alternative<std::monostate>(extractCtxVal)) {
-        auto parentSpan = std::get<std::shared_ptr<::opentelemetry::trace::Span>>(extractCtxVal);
-        op.parent = parentSpan->GetContext();
+    if (ExtractParent(*propagator_, carrier, op)) {
         startNewTrace = true;
     }
 
@@ -514,30 +565,14 @@ void OpenTelemetryExtension::RpcTraceFilter(
         span->SetAttribute("module_name", info.module_name);
 
         // add context attributes
-        auto [metaKeyValsArray, metaKeyValsArrayLen] = ctxRef.GetMetaKeyValsArray();
-        for (size_t ii = 0; ii + 1 < metaKeyValsArrayLen; ii += META_KEY_VALUE_STRIDE) {
-            auto key = ibmw::util::ToStdStringView(metaKeyValsArray[ii]);
-            auto val = ibmw::util::ToStdStringView(metaKeyValsArray[ii + 1]);
-            span->SetAttribute(key, val);
-        }
+        SetMetaAttributes(*span, ctxRef);
 
         if (uploadMsg) {
             // serialize req/rsp to json
-            auto reqBufPtr = ibmw::runtime::core::service::TrySerializeReqWithCache(*wrapperPtr, "json");
-            if (reqBufPtr) {
-                auto reqJson = reqBufPtr->JoinToString();
-                if (!reqJson.empty()) {
-                    span->SetAttribute("req_data", reqJson);
-                }
-            }
-
-            auto rspBufPtr = ibmw::runtime::core::service::TrySerializeRspWithCache(*wrapperPtr, "json");
-            if (rspBufPtr) {
-                auto rspJson = rspBufPtr->JoinToString();
-                if (!rspJson.empty()) {
-                    span->SetAttribute("rsp_data", rspJson);
-                }
-            }
+            SetJsonAttribute(*span, "req_data",
+                             ibmw::runtime::core::service::TrySerializeReqWithCache(*wrapperPtr, "json"));
+            SetJsonAttribute(*span, "rsp_data",
+                             ibmw::runtime::core::service::TrySerializeRspWithCache(*wrapperPtr, "json"));
         }
 
         span->End();
@@ -580,30 +615,7 @@ void OpenTelemetryExtension::TransportMetricsFilter(TransportFilterType type,
     msgNumCounterPtr->Add(1, labels);
 
     // msg size
-    std::string_view serializationType;
-    size_t msgSize = 0;
-
-    const auto& serializationCache = msgWrapper.serialization_cache;
-
-    if (serializationCache.size() == 1) {
-        serializationType = serializationCache.begin()->first;
-        msgSize = serializationCache.begin()->second->BufferSize();
-    } else {
-        auto serializationTypeSpan = info.msg_type_support_ref.SerializationTypesSupportedListSpan();
-
-        for (auto item : serializationTypeSpan) {
-            auto curSerializationType = ibmw::util::ToStdStringView(item);
-
-            auto finditr = serializationCache.find(curSerializationType);
-            if (finditr == serializationCache.end()) [[unlikely]] {
-                continue;
-            }
-
-            serializationType = curSerializationType;
-            msgSize = finditr->second->BufferSize();
-            break;
-        }
-    }
+    const size_t msgSize = CachedMsgSize(msgWrapper.serialization_cache, info.msg_type_support_ref);
 
     msgSizeCounterPtr->Add(msgSize, labels);
 }
@@ -644,56 +656,12 @@ void OpenTelemetryExtension::RpcMetricsFilter(
         // msg num
         rpcMsgNumCounterPtr->Add(1, labels);
 
-        size_t reqMsgSize = 0;
-        size_t rspMsgSize = 0;
-
         // req msg size
-        const auto& reqSerializationCache = wrapperPtr->req_serialization_cache;
-        const auto& reqSerializationTypeSpan = info.req_type_support_ref.SerializationTypesSupportedListSpan();
-        std::string_view reqSerializationType;
-
-        if (reqSerializationCache.size() == 1) {
-            reqSerializationType = reqSerializationCache.begin()->first;
-            reqMsgSize = reqSerializationCache.begin()->second->BufferSize();
-        } else {
-            for (auto item : reqSerializationTypeSpan) {
-                auto curSerializationType = ibmw::util::ToStdStringView(item);
-
-                auto finditr = reqSerializationCache.find(curSerializationType);
-                if (finditr == reqSerializationCache.end()) [[unlikely]] {
-                    continue;
-                }
-
-                reqSerializationType = curSerializationType;
-                reqMsgSize = finditr->second->BufferSize();
-                break;
-            }
-        }
-
+        const size_t reqMsgSize = CachedMsgSize(wrapperPtr->req_serialization_cache, info.req_type_support_ref);
         rpcMsgReqSizeCounterPtr->Add(reqMsgSize, labels);
 
         // rsp msg size
-        const auto& rspSerializationCache = wrapperPtr->rsp_serialization_cache;
-        const auto& rspSerializationTypeSpan = info.rsp_type_support_ref.SerializationTypesSupportedListSpan();
-        std::string_view rspSerializationType;
-
-        if (rspSerializationCache.size() == 1) {
-            rspSerializationType = rspSerializationCache.begin()->first;
-            rspMsgSize = rspSerializationCache.begin()->second->BufferSize();
-        } else {
-            for (auto item : rspSerializationTypeSpan) {
-                auto curSerializationType = ibmw::util::ToStdStringView(item);
-
-                auto finditr = rspSerializationCache.find(curSerializationType);
-                if (finditr == rspSerializationCache.end()) [[unlikely]] {
-                    continue;
-                }
-
-                rspSerializationType = curSerializationType;
-                rspMsgSize = finditr->second->BufferSize();
-                break;
-            }
-        }
+        const size_t rspMsgSize = CachedMsgSize(wrapperPtr->rsp_serialization_cache, info.rsp_type_support_ref);
         rpcMsgRspSizeCounterPtr->Add(rspMsgSize, labels);
 
         callback(status);
