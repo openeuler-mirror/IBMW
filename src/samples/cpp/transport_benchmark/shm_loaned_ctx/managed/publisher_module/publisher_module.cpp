@@ -131,6 +131,55 @@ void PublisherModule::Stop()
     std::apply([](auto&... slot) { (slot.typed_pub.reset(), ...); }, slots_);
 }
 
+void PublisherModule::NoteAttempt(uint32_t seq)
+{
+    if (!have_attempt_) {
+        first_attempt_seq_ = seq;
+    }
+    last_attempt_seq_ = seq;
+    have_attempt_ = true;
+    ++measured_attempts_;
+}
+
+void PublisherModule::NoteSuccess(uint32_t seq)
+{
+    if (!have_success_) {
+        first_success_seq_ = seq;
+    }
+    last_success_seq_ = seq;
+    have_success_ = true;
+    ++measured_success_;
+}
+
+template <typename PlainT>
+void PublisherModule::PublishOne(uint32_t seq, bool sharedWindow, ibmw::transport::Context& ctx,
+                                 uint64_t& publishFailed)
+{
+    auto& slot = std::get<TypedSlot<PlainT>>(slots_);
+    // Heap-allocated as in iox_loaned_ctx: 4 MB would not fit the stack.
+    auto msg = std::make_unique<PlainT>();
+    FillBenchPlainPayload(*msg, seq);
+    /* Window bookkeeping only on the gate path; the matrix path publishes
+       exactly as before. */
+    if (sharedWindow) {
+        const uint64_t sendNs = ExtractBenchPlainSendNs(*msg);
+        const bool measured = sendNs >= opts_.measure_begin_monotonic_ns && sendNs < opts_.measure_end_monotonic_ns;
+        if (measured) {
+            NoteAttempt(seq);
+        }
+        if (!slot.typed_pub->Publish(ctx, *msg)) {
+            ++publishFailed;
+            if (measured) {
+                ++measured_fail_;
+            }
+        } else if (measured) {
+            NoteSuccess(seq);
+        }
+    } else if (!slot.typed_pub->Publish(ctx, *msg)) {
+        ++publishFailed;
+    }
+}
+
 void PublisherModule::PublishLoop()
 {
     using clock = std::chrono::steady_clock;
@@ -161,41 +210,7 @@ void PublisherModule::PublishLoop()
     while (running_ && clock::now() < stopAt) {
         for (uint32_t batchPos = 0; batchPos < batch && running_ && clock::now() < stopAt; ++batchPos) {
             auto publishOne = [this, seq, sharedWindow, &ctx, &publishFailed](auto typeTag) {
-                using PlainT = typename decltype(typeTag)::type;
-                auto& slot = std::get<TypedSlot<PlainT>>(slots_);
-                // Heap-allocated as in iox_loaned_ctx: 4 MB would not fit the stack.
-                auto msg = std::make_unique<PlainT>();
-                FillBenchPlainPayload(*msg, seq);
-                /* Window bookkeeping only on the gate path; the matrix path publishes
-                   exactly as before. */
-                if (sharedWindow) {
-                    const uint64_t sendNs = ExtractBenchPlainSendNs(*msg);
-                    const bool measured =
-                        sendNs >= opts_.measure_begin_monotonic_ns && sendNs < opts_.measure_end_monotonic_ns;
-                    if (measured) {
-                        if (!have_attempt_) {
-                            first_attempt_seq_ = seq;
-                        }
-                        last_attempt_seq_ = seq;
-                        have_attempt_ = true;
-                        ++measured_attempts_;
-                    }
-                    if (!slot.typed_pub->Publish(ctx, *msg)) {
-                        ++publishFailed;
-                        if (measured) {
-                            ++measured_fail_;
-                        }
-                    } else if (measured) {
-                        if (!have_success_) {
-                            first_success_seq_ = seq;
-                        }
-                        last_success_seq_ = seq;
-                        have_success_ = true;
-                        ++measured_success_;
-                    }
-                } else if (!slot.typed_pub->Publish(ctx, *msg)) {
-                    ++publishFailed;
-                }
+                PublishOne<typename decltype(typeTag)::type>(seq, sharedWindow, ctx, publishFailed);
             };
             if (!DispatchByPayloadBytes(opts_.payload_bytes, publishOne)) {
                 ++publishFailed; // caught by Setup() validation; defensive only

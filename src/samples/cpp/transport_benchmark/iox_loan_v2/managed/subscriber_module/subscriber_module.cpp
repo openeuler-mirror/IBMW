@@ -38,6 +38,42 @@ std::string MakeDdsMsgType()
 }
 } // namespace
 
+// Per-chunk handler. The payload starts with a BenchPlainHeader
+// (24 B) regardless of N, so we can pull send_ns out of any size as
+// long as size >= sizeof(BenchPlainHeader). We treat the typed
+// `const T&` as the SHM chunk base and reinterpret the first 24 B as
+// a BenchPlainHeader, mirroring the previous raw-callback shape.
+void SubscriberModule::HandleChunk(const void* payload, size_t size)
+{
+    uint64_t recvNs = ibmw::common::util::MonotonicNs();
+
+    if (payload == nullptr || size < sizeof(BenchPlainHeader)) {
+        dropped_.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
+
+    BenchPlainHeader header;
+    // Copy the bytes out to avoid strict-aliasing / unaligned-read UB
+    // even though BenchPlainHeader is trivially copyable and the
+    // iceoryx chunk is 8-byte aligned in practice.
+    std::copy_n(static_cast<const char*>(payload), sizeof(BenchPlainHeader), reinterpret_cast<char*>(&header));
+
+    uint64_t latencyNs = (recvNs >= header.send_ns) ? (recvNs - header.send_ns) : 0;
+    uint32_t seq = static_cast<uint32_t>(header.sequence_num);
+
+    // Skip warmup samples to avoid first-publish JIT/COW penalties
+    // skewing the percentile tail.
+    if (seq < opts_.warmup_messages) {
+        return;
+    }
+
+    {
+        std::lock_guard<std::mutex> lk(stats_mu_);
+        stats_.Add(latencyNs);
+    }
+    received_.fetch_add(1, std::memory_order_relaxed);
+}
+
 bool SubscriberModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
@@ -57,54 +93,19 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     // because the transport bus rejects new attach calls after start.
     auto subscriber = core_.GetTransport().GetSubscriber(std::string(kTopic));
 
-    // Per-chunk handler. The payload starts with a BenchPlainHeader
-    // (24 B) regardless of N, so we can pull send_ns out of any size as
-    // long as size >= sizeof(BenchPlainHeader). We treat the typed
-    // `const T&` as the SHM chunk base and reinterpret the first 24 B as
-    // a BenchPlainHeader, mirroring the previous raw-callback shape.
-    auto handleChunk = [this](const void* payload, size_t size) {
-        uint64_t recvNs = ibmw::common::util::MonotonicNs();
-
-        if (payload == nullptr || size < sizeof(BenchPlainHeader)) {
-            dropped_.fetch_add(1, std::memory_order_relaxed);
-            return;
-        }
-
-        BenchPlainHeader header;
-        // Copy the bytes out to avoid strict-aliasing / unaligned-read UB
-        // even though BenchPlainHeader is trivially copyable and the
-        // iceoryx chunk is 8-byte aligned in practice.
-        std::copy_n(static_cast<const char*>(payload), sizeof(BenchPlainHeader), reinterpret_cast<char*>(&header));
-
-        uint64_t latencyNs = (recvNs >= header.send_ns) ? (recvNs - header.send_ns) : 0;
-        uint32_t seq = static_cast<uint32_t>(header.sequence_num);
-
-        // Skip warmup samples to avoid first-publish JIT/COW penalties
-        // skewing the percentile tail.
-        if (seq < opts_.warmup_messages) {
-            return;
-        }
-
-        {
-            std::lock_guard<std::mutex> lk(stats_mu_);
-            stats_.Add(latencyNs);
-        }
-        received_.fetch_add(1, std::memory_order_relaxed);
-    };
-
     // Attach one zero-copy receive subscription per Plain bench type.
     // The dispatcher routes AttachLoaned to iceoryx (the only driver
     // overriding it today), which composes the same
     // "/transport_zc_pod/<topic>/<msg_type>" URL the publisher used.
-    // The typed `const PlainT&` is reinterpreted by `handleChunk` as a
+    // The typed `const PlainT&` is reinterpreted by `HandleChunk` as a
     // raw byte region; we pass `size` through so flexible-suffix sizes
     // are handled correctly even though sizeof(PlainT) is fixed.
-    bool attached = ForEachBenchPlainType([this, &subscriber, &handleChunk](auto typeTag) {
+    bool attached = ForEachBenchPlainType([this, &subscriber](auto typeTag) {
         using PlainT = typename decltype(typeTag)::type;
         const std::string msgType = MakeDdsMsgType<PlainT>();
         bool ok = ibmw::transport::LoanedSubscriber<PlainT>::AttachBytes(
             subscriber, msgType,
-            [handleChunk](const PlainT& msg, size_t size) { handleChunk(static_cast<const void*>(&msg), size); });
+            [this](const PlainT& msg, size_t size) { HandleChunk(static_cast<const void*>(&msg), size); });
         if (!ok) {
             MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
                    "SubscriberModule: LoanedSubscriber<{}>::AttachBytes failed",

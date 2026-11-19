@@ -34,6 +34,27 @@ using dds_send_bank::ForEachBenchSendType;
 using dds_send_bank::SendPayloadSizeLabel;
 } // namespace
 
+// Bookkeeping of one delivered sample; recvNs is taken by the caller on
+// delivery so this work stays out of the measured latency.
+void SubscriberModule::RecordSample(uint64_t recvNs, uint64_t sendNs, uint32_t seq)
+{
+    if (sendNs == 0) {
+        dropped_.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
+    uint64_t latencyNs = (recvNs >= sendNs) ? (recvNs - sendNs) : 0;
+    // Skip warmup samples to avoid first-publish JIT/COW
+    // penalties skewing the percentile tail.
+    if (seq < opts_.warmup_messages) {
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> lk(stats_mu_);
+        stats_.Add(latencyNs);
+    }
+    received_.fetch_add(1, std::memory_order_relaxed);
+}
+
 bool SubscriberModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
@@ -68,21 +89,7 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
             }
             uint64_t sendNs = ExtractBenchSendNs(*msg);
             uint32_t seq = ExtractBenchSendSeq(*msg);
-            if (sendNs == 0) {
-                dropped_.fetch_add(1, std::memory_order_relaxed);
-                return;
-            }
-            uint64_t latencyNs = (recvNs >= sendNs) ? (recvNs - sendNs) : 0;
-            // Skip warmup samples to avoid first-publish JIT/COW
-            // penalties skewing the percentile tail.
-            if (seq < opts_.warmup_messages) {
-                return;
-            }
-            {
-                std::lock_guard<std::mutex> lk(stats_mu_);
-                stats_.Add(latencyNs);
-            }
-            received_.fetch_add(1, std::memory_order_relaxed);
+            RecordSample(recvNs, sendNs, seq);
         });
         if (!ok) {
             MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "SubscriberModule: OnMessage<{}> failed",

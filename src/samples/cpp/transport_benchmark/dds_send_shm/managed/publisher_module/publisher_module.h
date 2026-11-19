@@ -56,7 +56,10 @@
 
 #pragma once
 
+#include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <cstdint>
 #include <thread>
 
 #include "cpp/module_base.h"
@@ -95,7 +98,24 @@ public:
     void Stop() override;
 
 private:
+    // Count, total and maximum duration of one profiled publish phase.
+    struct PhaseProfile {
+        uint64_t count = 0;
+        uint64_t total_ns = 0;
+        uint64_t max_ns = 0;
+
+        void Add(uint64_t ns)
+        {
+            ++count;
+            total_ns += ns;
+            max_ns = std::max(max_ns, ns);
+        }
+    };
+
     void PublishLoop();
+    bool ShouldContinue(uint32_t seq, std::chrono::steady_clock::time_point deadline) const;
+    template <typename SendT>
+    void SendOne(uint32_t seq, bool profileEnabled, PhaseProfile& fillProfile, PhaseProfile& sendProfile);
     bool WaitForSelectedPublisherMatch();
 
     ibmw::Runtime core_;

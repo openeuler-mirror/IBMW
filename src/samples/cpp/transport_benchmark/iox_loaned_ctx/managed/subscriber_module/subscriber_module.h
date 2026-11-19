@@ -64,6 +64,9 @@ public:
     void Stop() override;
 
 private:
+    bool InMeasureWindow(uint64_t sendNs, uint32_t seq) const;
+    void RecordSample(uint64_t recvNs, uint64_t sendNs, uint32_t seq);
+
     ibmw::Runtime core_;
     ibmw::runtime::core::transport::TransportDriver* driver_{nullptr};
     BenchOptions opts_;

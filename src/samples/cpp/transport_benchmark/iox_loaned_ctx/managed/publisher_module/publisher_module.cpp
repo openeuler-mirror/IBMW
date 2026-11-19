@@ -159,6 +159,50 @@ void PublisherModule::Stop()
     std::apply([](auto&... slot) { (slot.typed_pub.reset(), ...); }, slots_);
 }
 
+void PublisherModule::NoteAttempt(uint32_t seq)
+{
+    if (!have_attempt_) {
+        first_attempt_seq_ = seq;
+    }
+    last_attempt_seq_ = seq;
+    have_attempt_ = true;
+    ++measured_attempts_;
+}
+
+void PublisherModule::NoteSuccess(uint32_t seq)
+{
+    if (!have_success_) {
+        first_success_seq_ = seq;
+    }
+    last_success_seq_ = seq;
+    have_success_ = true;
+    ++measured_success_;
+}
+
+template <typename PlainT>
+void PublisherModule::PublishOne(uint32_t seq, bool sharedWindow, ibmw::transport::Context& ctx,
+                                 uint64_t& publishFailed)
+{
+    // Heap-allocate the message: 4 MB on the stack would blow past
+    // the default 8 MB pthread stack on the publisher thread.
+    auto msg = std::make_unique<PlainT>();
+    FillBenchPlainPayload(*msg, seq);
+    const uint64_t sendNs = ExtractBenchPlainSendNs(*msg);
+    const bool measured =
+        sharedWindow && sendNs >= opts_.measure_begin_monotonic_ns && sendNs < opts_.measure_end_monotonic_ns;
+    if (measured) {
+        NoteAttempt(seq);
+    }
+    if (!std::get<TypedSlot<PlainT>>(slots_).typed_pub->publish(ctx, *msg)) {
+        ++publishFailed;
+        if (measured) {
+            ++measured_fail_;
+        }
+    } else if (measured) {
+        NoteSuccess(seq);
+    }
+}
+
 void PublisherModule::PublishLoop()
 {
     using clock = std::chrono::steady_clock;
@@ -199,35 +243,7 @@ void PublisherModule::PublishLoop()
             // loop is one `==` per iteration per non-matching type
             // (negligible: 7 compares at most).
             auto publishOne = [this, seq, sharedWindow, &ctx, &publishFailed](auto typeTag) {
-                using PlainT = typename decltype(typeTag)::type;
-                // Heap-allocate the message: 4 MB on the stack would blow past
-                // the default 8 MB pthread stack on the publisher thread.
-                auto msg = std::make_unique<PlainT>();
-                FillBenchPlainPayload(*msg, seq);
-                const uint64_t sendNs = ExtractBenchPlainSendNs(*msg);
-                const bool measured = sharedWindow && sendNs >= opts_.measure_begin_monotonic_ns &&
-                                      sendNs < opts_.measure_end_monotonic_ns;
-                if (measured) {
-                    if (!have_attempt_) {
-                        first_attempt_seq_ = seq;
-                    }
-                    last_attempt_seq_ = seq;
-                    have_attempt_ = true;
-                    ++measured_attempts_;
-                }
-                if (!std::get<TypedSlot<PlainT>>(slots_).typed_pub->publish(ctx, *msg)) {
-                    ++publishFailed;
-                    if (measured) {
-                        ++measured_fail_;
-                    }
-                } else if (measured) {
-                    if (!have_success_) {
-                        first_success_seq_ = seq;
-                    }
-                    last_success_seq_ = seq;
-                    have_success_ = true;
-                    ++measured_success_;
-                }
+                PublishOne<typename decltype(typeTag)::type>(seq, sharedWindow, ctx, publishFailed);
             };
             if (!DispatchByPayloadBytes(opts_.payload_bytes, publishOne)) {
                 // Caught by the Setup() validation; defensive only.

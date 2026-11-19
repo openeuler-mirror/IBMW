@@ -56,6 +56,8 @@ public:
     void Stop() override;
 
 private:
+    void RecordSample(uint64_t recvNs, uint64_t sendNs, uint32_t seq, bool payloadValid);
+
     ibmw::Runtime core_;
     BenchOptions opts_;
 

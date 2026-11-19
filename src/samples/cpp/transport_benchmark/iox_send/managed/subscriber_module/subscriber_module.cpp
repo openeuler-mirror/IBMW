@@ -28,7 +28,33 @@ constexpr size_t RESERVE_HEADROOM_DIVISOR = 5;
 constexpr size_t RESERVE_SLACK = 64;
 // MUST exactly match publisher_module.cpp.
 constexpr std::string_view kDefaultTopic = "iox_bench_send_topic";
+
+// True when the header size matches both the bench type and the configured
+// payload size and every filler byte carries the filler magic.
+template <typename PlainT>
+bool IsPayloadValid(const PlainT& msg, size_t configuredBytes)
+{
+    bool payloadValid =
+        msg.header.payload_bytes == PlainT::kPayloadBytes && msg.header.payload_bytes == configuredBytes;
+    for (uint8_t byte : msg.filler) {
+        if (byte != kBenchPlainFillerMagic) {
+            payloadValid = false;
+            break;
+        }
+    }
+    return payloadValid;
+}
 } // namespace
+
+void SubscriberModule::RecordSample(uint64_t recvNs, uint64_t sendNs, uint32_t seq, bool payloadValid)
+{
+    std::lock_guard<std::mutex> lk(stats_mu_);
+    const auto result = accounting_->Observe(seq, sendNs != 0 && recvNs >= sendNs, payloadValid);
+    if (result != SequenceResult::kAccepted) {
+        return;
+    }
+    stats_.Add(recvNs - sendNs);
+}
 
 bool SubscriberModule::Setup(ibmw::Runtime core)
 {
@@ -71,20 +97,8 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
             }
             uint64_t sendNs = ExtractBenchPlainSendNs(*msg);
             uint32_t seq = ExtractBenchPlainSeq(*msg);
-            bool payloadValid =
-                msg->header.payload_bytes == PlainT::kPayloadBytes && msg->header.payload_bytes == opts_.payload_bytes;
-            for (uint8_t byte : msg->filler) {
-                if (byte != kBenchPlainFillerMagic) {
-                    payloadValid = false;
-                    break;
-                }
-            }
-            std::lock_guard<std::mutex> lk(stats_mu_);
-            const auto result = accounting_->Observe(seq, sendNs != 0 && recvNs >= sendNs, payloadValid);
-            if (result != SequenceResult::kAccepted) {
-                return;
-            }
-            stats_.Add(recvNs - sendNs);
+            bool payloadValid = IsPayloadValid(*msg, opts_.payload_bytes);
+            RecordSample(recvNs, sendNs, seq, payloadValid);
         });
         if (!ok) {
             MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "SubscriberModule: OnMessage<{}> failed",

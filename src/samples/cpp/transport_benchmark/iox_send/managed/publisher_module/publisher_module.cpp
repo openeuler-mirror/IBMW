@@ -30,6 +30,45 @@ namespace {
 // service URLs colliding. Each Plain bench type still gets its own
 // (topic, msg_type) entry so subscribers can route by type.
 constexpr std::string_view kDefaultTopic = "iox_bench_send_topic";
+
+// Sleeps until the next tick. Behind schedule, drops the catch-up to avoid
+// burst artifacts skewing the subscriber's percentile tail.
+void WaitForNextTick(std::chrono::steady_clock::time_point& nextTick, std::chrono::nanoseconds periodNs)
+{
+    nextTick += periodNs;
+    auto now = std::chrono::steady_clock::now();
+    if (nextTick > now) {
+        std::this_thread::sleep_until(nextTick);
+    } else {
+        nextTick = now;
+    }
+}
+
+// Writes the run status through a temporary file and renames it into place.
+// On failure the temporary file is removed and false is returned.
+bool WriteStatusFile(const std::string& statusPath, const PublisherRunStatus& statusValue)
+{
+    const std::string temporaryPath = statusPath + ".tmp";
+    bool written = false;
+    {
+        std::ofstream status(temporaryPath, std::ios::trunc);
+        if (status) {
+            status << "{\n"
+                   << "  \"completion\": " << (statusValue.completion ? "true" : "false") << ",\n"
+                   << "  \"attempted_total\": " << statusValue.attempted_total << ",\n"
+                   << "  \"attempted_measured\": " << statusValue.attempted_measured << ",\n"
+                   << "  \"valid\": " << (statusValue.valid ? "true" : "false") << "\n"
+                   << "}\n";
+            status.flush();
+            written = status.good();
+        }
+    }
+    if (written && std::rename(temporaryPath.c_str(), statusPath.c_str()) == 0) {
+        return true;
+    }
+    static_cast<void>(std::remove(temporaryPath.c_str())); // best effort; the caller logs the failure
+    return false;
+}
 } // namespace
 
 bool PublisherModule::Setup(ibmw::Runtime core)
@@ -139,40 +178,14 @@ void PublisherModule::PublishLoop()
         }
         ++seq;
 
-        nextTick += periodNs;
-        auto now = clock::now();
-        if (nextTick > now) {
-            std::this_thread::sleep_until(nextTick);
-        } else {
-            // Behind schedule -- drop the catch-up to avoid burst artifacts
-            // skewing the subscriber's percentile tail.
-            nextTick = now;
-        }
+        WaitForNextTick(nextTick, periodNs);
     }
 
     const auto statusValue =
         MakePublisherRunStatus(opts_.message_count, opts_.warmup_messages, seq, clock::now() >= deadline);
-    if (!opts_.publisher_status_path.empty()) {
-        const std::string temporaryPath = opts_.publisher_status_path + ".tmp";
-        bool written = false;
-        {
-            std::ofstream status(temporaryPath, std::ios::trunc);
-            if (status) {
-                status << "{\n"
-                       << "  \"completion\": " << (statusValue.completion ? "true" : "false") << ",\n"
-                       << "  \"attempted_total\": " << statusValue.attempted_total << ",\n"
-                       << "  \"attempted_measured\": " << statusValue.attempted_measured << ",\n"
-                       << "  \"valid\": " << (statusValue.valid ? "true" : "false") << "\n"
-                       << "}\n";
-                status.flush();
-                written = status.good();
-            }
-        }
-        if (!written || std::rename(temporaryPath.c_str(), opts_.publisher_status_path.c_str()) != 0) {
-            static_cast<void>(std::remove(temporaryPath.c_str())); // best effort; the failure is logged below
-            MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
-                   "PublisherModule: cannot atomically write publisher_status_path={}", opts_.publisher_status_path);
-        }
+    if (!opts_.publisher_status_path.empty() && !WriteStatusFile(opts_.publisher_status_path, statusValue)) {
+        MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
+               "PublisherModule: cannot atomically write publisher_status_path={}", opts_.publisher_status_path);
     }
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo, "PublisherModule done: total_seq={}", seq);

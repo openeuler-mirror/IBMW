@@ -61,6 +61,10 @@ public:
 
 private:
     void PublishLoop();
+    void NoteAttempt(uint32_t seq);
+    void NoteSuccess(uint32_t seq);
+    template <typename PlainT>
+    void PublishOne(uint32_t seq, bool sharedWindow, ibmw::transport::Context& ctx, uint64_t& publishFailed);
 
     template <typename PlainT>
     struct TypedSlot {

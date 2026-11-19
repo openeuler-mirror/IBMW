@@ -65,6 +65,19 @@ bool IsPublisherProfileEnabled() noexcept
     const char* value = std::getenv("IBMW_DDS_SEND_SHM_PUBLISHER_PROFILE");
     return value != nullptr && value[0] != '\0' && value[0] != '0';
 }
+
+// Sleeps until the next tick. Behind schedule, drops the catch-up to avoid
+// burst artifacts skewing the subscriber's percentile tail.
+void WaitForNextTick(std::chrono::steady_clock::time_point& nextTick, std::chrono::nanoseconds periodNs)
+{
+    nextTick += periodNs;
+    auto now = std::chrono::steady_clock::now();
+    if (nextTick > now) {
+        std::this_thread::sleep_until(nextTick);
+    } else {
+        nextTick = now;
+    }
+}
 } // namespace
 
 bool PublisherModule::Setup(ibmw::Runtime core)
@@ -166,6 +179,41 @@ bool PublisherModule::WaitForSelectedPublisherMatch()
     return false;
 }
 
+// Fixed-count runs stop after message_count messages, others at the deadline.
+bool PublisherModule::ShouldContinue(uint32_t seq, std::chrono::steady_clock::time_point deadline) const
+{
+    if (!running_) {
+        return false;
+    }
+    if (opts_.message_count > 0) {
+        return seq < opts_.message_count;
+    }
+    return std::chrono::steady_clock::now() < deadline;
+}
+
+template <typename SendT>
+void PublisherModule::SendOne(uint32_t seq, bool profileEnabled, PhaseProfile& fillProfile, PhaseProfile& sendProfile)
+{
+    // Heap-allocate the message: 4 MB on the stack would blow past
+    // the default 8 MB pthread stack on the publisher thread.
+    auto msg = std::make_unique<SendT>();
+    const uint64_t fillStartNs = profileEnabled ? ibmw::common::util::MonotonicNs() : 0;
+    FillBenchSendPayload(*msg, seq);
+    if (profileEnabled) {
+        fillProfile.Add(ibmw::common::util::MonotonicNs() - fillStartNs);
+    }
+    // Standard send path: engine CDR-serializes into a heap
+    // BufferArray, then the dds driver hands the buffer to FastDDS
+    // via GenericDdsPubSubType<T>::serialize. Wire format (CDR)
+    // matches dds_loaned exactly so subscribers are byte-
+    // interchangeable.
+    const uint64_t sendStartNs = profileEnabled ? ibmw::common::util::MonotonicNs() : 0;
+    ibmw::transport::Send(std::get<SenderSlot<SendT>>(senders_).sender, *msg);
+    if (profileEnabled) {
+        sendProfile.Add(ibmw::common::util::MonotonicNs() - sendStartNs);
+    }
+}
+
 void PublisherModule::PublishLoop()
 {
     using clock = std::chrono::steady_clock;
@@ -182,12 +230,8 @@ void PublisherModule::PublishLoop()
 
     uint32_t seq = 0;
     const bool profileEnabled = IsPublisherProfileEnabled();
-    uint64_t fillCount = 0;
-    uint64_t fillTotalNs = 0;
-    uint64_t fillMaxNs = 0;
-    uint64_t sendCount = 0;
-    uint64_t sendTotalNs = 0;
-    uint64_t sendMaxNs = 0;
+    PhaseProfile fillProfile;
+    PhaseProfile sendProfile;
     // Optional extra delay after the match (still inside the duration window,
     // as before) for configs that want the subscriber side to settle further.
     if (opts_.start_delay_ms > 0) {
@@ -195,63 +239,20 @@ void PublisherModule::PublishLoop()
     }
     auto nextTick = clock::now();
 
-    auto shouldContinue = [this, &seq, &deadline]() {
-        if (!running_) {
-            return false;
-        }
-        if (opts_.message_count > 0) {
-            return seq < opts_.message_count;
-        }
-        return clock::now() < deadline;
-    };
-
-    while (shouldContinue()) {
+    while (ShouldContinue(seq, deadline)) {
         // Static fan-out by payload_bytes -- mirrors dds_loaned so
         // any latency delta vs. that sample is attributable solely to the
         // publish-side path (CDR encode + transport copy here vs.
         // LoanedMessage zero-copy there).
-        auto sendOne = [this, seq, profileEnabled, &fillCount, &fillTotalNs, &fillMaxNs, &sendCount, &sendTotalNs,
-                        &sendMaxNs](auto typeTag) {
-            using SendT = typename decltype(typeTag)::type;
-            // Heap-allocate the message: 4 MB on the stack would blow past
-            // the default 8 MB pthread stack on the publisher thread.
-            auto msg = std::make_unique<SendT>();
-            const uint64_t fillStartNs = profileEnabled ? ibmw::common::util::MonotonicNs() : 0;
-            FillBenchSendPayload(*msg, seq);
-            if (profileEnabled) {
-                const uint64_t fillNs = ibmw::common::util::MonotonicNs() - fillStartNs;
-                ++fillCount;
-                fillTotalNs += fillNs;
-                fillMaxNs = std::max(fillMaxNs, fillNs);
-            }
-            // Standard send path: engine CDR-serializes into a heap
-            // BufferArray, then the dds driver hands the buffer to FastDDS
-            // via GenericDdsPubSubType<T>::serialize. Wire format (CDR)
-            // matches dds_loaned exactly so subscribers are byte-
-            // interchangeable.
-            const uint64_t sendStartNs = profileEnabled ? ibmw::common::util::MonotonicNs() : 0;
-            ibmw::transport::Send(std::get<SenderSlot<SendT>>(senders_).sender, *msg);
-            if (profileEnabled) {
-                const uint64_t sendNs = ibmw::common::util::MonotonicNs() - sendStartNs;
-                ++sendCount;
-                sendTotalNs += sendNs;
-                sendMaxNs = std::max(sendMaxNs, sendNs);
-            }
+        auto sendOne = [this, seq, profileEnabled, &fillProfile, &sendProfile](auto typeTag) {
+            SendOne<typename decltype(typeTag)::type>(seq, profileEnabled, fillProfile, sendProfile);
         };
         if (!DispatchSendByPayloadBytes(opts_.payload_bytes, sendOne)) {
             // Caught by the Setup() validation; defensive only.
         }
         ++seq;
 
-        nextTick += periodNs;
-        auto now = clock::now();
-        if (nextTick > now) {
-            std::this_thread::sleep_until(nextTick);
-        } else {
-            // Behind schedule -- drop the catch-up to avoid burst artifacts
-            // skewing the subscriber's percentile tail.
-            nextTick = now;
-        }
+        WaitForNextTick(nextTick, periodNs);
     }
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
@@ -261,8 +262,9 @@ void PublisherModule::PublishLoop()
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
                "PublisherModule publish profile: fill_count={} fill_avg_ns={} "
                "fill_max_ns={} send_count={} send_avg_ns={} send_max_ns={}",
-               fillCount, fillCount == 0 ? 0 : fillTotalNs / fillCount, fillMaxNs, sendCount,
-               sendCount == 0 ? 0 : sendTotalNs / sendCount, sendMaxNs);
+               fillProfile.count, fillProfile.count == 0 ? 0 : fillProfile.total_ns / fillProfile.count,
+               fillProfile.max_ns, sendProfile.count,
+               sendProfile.count == 0 ? 0 : sendProfile.total_ns / sendProfile.count, sendProfile.max_ns);
     }
 }
 

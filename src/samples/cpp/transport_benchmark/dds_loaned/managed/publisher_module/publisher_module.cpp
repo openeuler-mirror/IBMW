@@ -64,6 +64,18 @@ inline std::string MsgTypeOf()
            PayloadSizeLabel(PlainT::kPayloadBytes);
 }
 
+// Sleeps until the next tick. Behind schedule, drops the catch-up to avoid
+// burst artifacts skewing the subscriber's percentile tail.
+void WaitForNextTick(std::chrono::steady_clock::time_point& nextTick, std::chrono::nanoseconds periodNs)
+{
+    nextTick += periodNs;
+    auto now = std::chrono::steady_clock::now();
+    if (nextTick > now) {
+        std::this_thread::sleep_until(nextTick);
+    } else {
+        nextTick = now;
+    }
+}
 } // namespace
 
 bool PublisherModule::Setup(ibmw::Runtime core)
@@ -285,15 +297,7 @@ void PublisherModule::PublishLoop()
         }
         ++seq;
 
-        nextTick += periodNs;
-        auto now = clock::now();
-        if (nextTick > now) {
-            std::this_thread::sleep_until(nextTick);
-        } else {
-            // Behind schedule -- drop the catch-up to avoid burst artifacts
-            // skewing the subscriber's percentile tail.
-            nextTick = now;
-        }
+        WaitForNextTick(nextTick, periodNs);
     }
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,

@@ -75,6 +75,10 @@ public:
 
 private:
     void PublishLoop();
+    void NoteAttempt(uint32_t seq);
+    void NoteSuccess(uint32_t seq);
+    template <typename PlainT>
+    void PublishOne(uint32_t seq, bool sharedWindow, ibmw::transport::Context& ctx, uint64_t& publishFailed);
 
     // Per-Plain-type slot: holds the standard SenderRef registered in
     // Setup() (so the iceoryx publisher URL gets created in iceoryx_bus_)

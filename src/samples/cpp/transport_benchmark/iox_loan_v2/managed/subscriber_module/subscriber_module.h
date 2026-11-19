@@ -55,6 +55,8 @@ public:
     void Stop() override;
 
 private:
+    void HandleChunk(const void* payload, size_t size);
+
     ibmw::Runtime core_;
     BenchOptions opts_;
 

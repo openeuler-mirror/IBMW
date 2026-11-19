@@ -29,6 +29,34 @@ constexpr size_t RESERVE_SLACK = 64;
 constexpr std::string_view kTopic = "dds_bench_loaned_topic";
 } // namespace
 
+// Bookkeeping of one delivered sample; recvNs is taken by the caller on
+// delivery so this work stays out of the measured latency.
+void SubscriberModule::RecordSample(uint64_t recvNs, uint64_t sendNs, uint32_t seq)
+{
+    if (sendNs == 0) {
+        dropped_.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
+    uint64_t latencyNs = (recvNs >= sendNs) ? (recvNs - sendNs) : 0;
+    // Skip warmup samples to avoid first-publish JIT/COW
+    // penalties skewing the percentile tail.
+    if (seq < opts_.warmup_messages) {
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> lk(stats_mu_);
+        stats_.Add(latencyNs);
+    }
+    uint64_t received = received_.fetch_add(1, std::memory_order_relaxed) + 1;
+    bool alreadyLogged = false;
+    if (first_sample_logged_.compare_exchange_strong(alreadyLogged, true, std::memory_order_acq_rel)) {
+        MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
+               "SubscriberModule first sample: payload_bytes={} seq={} "
+               "received={} latency_ns={}",
+               opts_.payload_bytes, seq, received, latencyNs);
+    }
+}
+
 bool SubscriberModule::Setup(ibmw::Runtime core)
 {
     core_ = core;
@@ -64,28 +92,7 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
             }
             uint64_t sendNs = ExtractBenchPlainSendNs(*msg);
             uint32_t seq = ExtractBenchPlainSeq(*msg);
-            if (sendNs == 0) {
-                dropped_.fetch_add(1, std::memory_order_relaxed);
-                return;
-            }
-            uint64_t latencyNs = (recvNs >= sendNs) ? (recvNs - sendNs) : 0;
-            // Skip warmup samples to avoid first-publish JIT/COW
-            // penalties skewing the percentile tail.
-            if (seq < opts_.warmup_messages) {
-                return;
-            }
-            {
-                std::lock_guard<std::mutex> lk(stats_mu_);
-                stats_.Add(latencyNs);
-            }
-            uint64_t received = received_.fetch_add(1, std::memory_order_relaxed) + 1;
-            bool alreadyLogged = false;
-            if (first_sample_logged_.compare_exchange_strong(alreadyLogged, true, std::memory_order_acq_rel)) {
-                MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
-                       "SubscriberModule first sample: payload_bytes={} seq={} "
-                       "received={} latency_ns={}",
-                       opts_.payload_bytes, seq, received, latencyNs);
-            }
+            RecordSample(recvNs, sendNs, seq);
         });
         if (!ok) {
             MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "SubscriberModule: OnMessage<{}> failed",
