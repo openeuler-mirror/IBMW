@@ -556,200 +556,17 @@ private:
         return PushResult::kPushed;
     }
 
-    // Takes the next ticket unless the queue is full. seq_cst: see Wake().
-    bool Claim(uint64_t& ticket)
-    {
-        const size_t capacity = capacity_.load(std::memory_order_relaxed);
-        if (capacity == kUnbounded) {
-            ticket = tail_.fetch_add(1, std::memory_order_seq_cst);
-            return true;
-        }
-        uint64_t t = tail_.load(std::memory_order_relaxed);
-        while (true) {
-            // A cached popped newer than t only means t is stale; the CAS fails then.
-            uint64_t popped = popped_cache_.load(std::memory_order_relaxed);
-            if (t >= popped && t - popped >= capacity) {
-                popped = head_.popped.load(std::memory_order_acquire);
-                popped_cache_.store(popped, std::memory_order_relaxed);
-                if (t >= popped && t - popped >= capacity) {
-                    return false;
-                }
-            }
-            if (tail_.compare_exchange_weak(t, t + 1, std::memory_order_seq_cst, std::memory_order_relaxed)) {
-                ticket = t;
-                return true;
-            }
-        }
-    }
-
-    // Writes the item for `ticket`. If that throws, the ticket becomes a
-    // skipped slot: consumers step over it, and Size() does not count it.
+    // Takes the next ticket unless the queue is full.
+    bool Claim(uint64_t& ticket);
+    // Writes the item for `ticket`.
     template <class... Args>
-    void Publish(uint64_t ticket, Args&&... args)
-    {
-        Lane& ln = lanes_[ticket % kLanes];
-        const uint64_t li = ticket / kLanes;
-        if (ln.turn.load(std::memory_order_acquire) != li) {
-            // The lane's previous producer is still writing: more than kLanes
-            // pushes in flight, or it was preempted. The ticket is ours, so wait
-            // even if aborted.
-            Wait(
-                kFrontSleeper, [&ln, li] { return ln.turn.load(std::memory_order_acquire) != li; }, kIgnoreAbort,
-                kNoDeadline);
-        }
-        // However this ends, the lane passes to its next producer and consumers
-        // are woken: they wait for a skipped ticket too, which holds a capacity
-        // slot until one of them steps over it.
-        struct PassTurn {
-            BoundedBlockingQueue& q;
-            Lane& ln;
-            uint64_t next;
-            ~PassTurn()
-            {
-                ln.turn.store(next, std::memory_order_release);
-                detail::LightBarrier();
-                q.Wake(kPopSleeper, 1);
-            }
-        } pass{*this, ln, li + 1};
-        Cell* cell;
-        try {
-            cell = &ProducerCell(ln, li);
-        } catch (...) {
-            // No block for this ticket: consumers find the block missing after
-            // the turn has passed it (see Probe()).
-            skipped_.fetch_add(1, std::memory_order_relaxed);
-            throw;
-        }
-        try {
-            ::new (static_cast<void*>(cell->storage)) T(std::forward<Args>(args)...);
-        } catch (...) {
-            skipped_.fetch_add(1, std::memory_order_relaxed);
-            cell->state.store(kSkipped, std::memory_order_release);
-            throw;
-        }
-        cell->state.store(kFull, std::memory_order_release);
-    }
+    void Publish(uint64_t ticket, Args&&... args);
+    // Under the lane turn: the cell for lane index li.
+    Cell& ProducerCell(Lane& ln, uint64_t li);
 
-    // Under the lane turn. Links blocks up to the one holding lane index li;
-    // may throw (allocation) with the chain still consistent.
-    Cell& ProducerCell(Lane& ln, uint64_t li)
-    {
-        const uint64_t seq = li / kBlockSlots;
-        while (ln.tail_seq < seq) {
-            Block* b = TakeSpare(ln);
-            // Normally li is the first index of the new block. Earlier indexes in
-            // it belong to pushes whose block allocation failed.
-            const size_t lost = ln.tail_seq + 1 < seq ? kBlockSlots : Index(li);
-            for (size_t k = 0; k < lost; ++k) {
-                b->cells[k].state.store(kSkipped, std::memory_order_relaxed);
-            }
-            ln.tail_block->next.store(b, std::memory_order_release);
-            ln.tail_block = b;
-            ++ln.tail_seq;
-        }
-        return ln.tail_block->cells[Index(li)];
-    }
-
-    // Front::kItem when an item was taken, else why not. With `hold` (Pop,
-    // PopFor) a consumer waits at the front only until the hold's deadline or
-    // an Abort(); without (TryPop, Clear) it takes the front ticket first and
-    // then waits for it as long as needed.
-    Front TryPopImpl(T& out, Hold* hold)
-    {
-        size_t passed = 0;
-        if constexpr (kTicketedPop) {
-            // Move the item out first and assign it afterwards, so whatever `out`
-            // held (e.g. a callable's heap state) is destroyed after the lane is
-            // handed to the next consumer and waiters are woken.
-            alignas(T) unsigned char buf[sizeof(T)];
-            T* tmp = nullptr;
-            const Front front =
-                TakeFront([&tmp, &buf](T& item) noexcept { tmp = ::new (static_cast<void*>(buf)) T(std::move(item)); },
-                          passed, hold);
-            if (passed != 0) {
-                OnPopped(passed);
-            }
-            if (front == Front::kItem) {
-                out = std::move(*tmp);
-                tmp->~T();
-            }
-            return front;
-        } else {
-            // A throwing move leaves the item queued, but skipped tickets passed
-            // before it are gone and their slots free.
-            struct Notify {
-                BoundedBlockingQueue& q;
-                size_t& passed;
-                ~Notify()
-                {
-                    if (passed != 0) {
-                        q.OnPopped(passed);
-                    }
-                }
-            } notify{*this, passed};
-            return TakeFront([&out](T& item) { out = std::move(item); }, passed, hold);
-        }
-    }
-
-    bool PopUntil(T& out, Clock::time_point deadline)
-    {
-        const uint64_t epoch = abort_.load(std::memory_order_seq_cst);
-        if ((epoch & 1) != 0) {
-            return false;
-        }
-        Hold hold{epoch, deadline};
-        bool waited = false;
-        bool signalled = false; // see Wait()
-        while (true) {
-            Woken woken = Woken::kRetry;
-            bool taken = false;
-            // At most the ticket this call takes (head_.popped only grows); read
-            // only once a sleep of this call may have been signalled.
-            const uint64_t from = signalled ? head_.popped.load(std::memory_order_relaxed) : 0;
-            try {
-                switch (TryPopImpl(out, &hold)) {
-                    case Front::kItem:
-                        taken = true;
-                        break;
-                    case Front::kEmpty:
-                        woken = Wait(kPopSleeper, [this] { return EmptyNow(); }, epoch, deadline, &signalled);
-                        waited = true;
-                        break;
-                    case Front::kNotReady: {
-                        if (hold.woken != Woken::kRetry) {
-                            return GiveUp();
-                        }
-                        woken = WaitFront(head_.popped.load(std::memory_order_seq_cst), epoch, deadline);
-                        break;
-                    }
-                }
-            } catch (...) {
-                GiveUp(); // a throwing move left the item queued, or a wait failed
-                throw;
-            }
-            if (taken) {
-                IBMW_SELFDEV_BBQ_RACE_POINT(kTaken);
-                // A push may not wake a sleeper while a consumer spins (see
-                // Wake()), so after a wait pass the signal on for the items left if
-                // the wake of any of them may have been skipped. If this call was
-                // signalled, also if the item it took may be one whose wake was
-                // skipped (one taken from `from` on): the signal was then for
-                // another item. Not for every signalled call: that cost about 10%
-                // CPU in the sparse cases of the queue benchmark on the board.
-                if (waited && skip_gate_.Outstanding(signalled ? from : head_.popped.load(std::memory_order_relaxed)) &&
-                    !EmptyNow()) {
-                    Wake(kPopSleeper, 1);
-                }
-                return true;
-            }
-            if (woken != Woken::kRetry) {
-                return GiveUp();
-            }
-            if (abort_.load(std::memory_order_seq_cst) != epoch) {
-                return GiveUp();
-            }
-        }
-    }
+    // Consumer side, see detail/bounded_blocking_queue_take.h.
+    Front TryPopImpl(T& out, Hold* hold);
+    bool PopUntil(T& out, Clock::time_point deadline);
 
     // A push signals one pop sleeper (see Publish() and Wake()). If that was
     // this call and it gives up (deadline, Abort() or an exception) without
@@ -766,150 +583,14 @@ private:
         return false;
     }
 
-    // Hands the oldest item to take(item) and removes it, stepping over
-    // skipped tickets; `passed` counts the tickets removed and not yet
-    // reported to OnPopped(). Without kTicketedPop it never waits, and a
-    // throwing take leaves the item queued.
     template <class Take>
-    Front TakeFront(Take&& take, size_t& passed, Hold* hold)
-    {
-        if constexpr (kTicketedPop) {
-            return hold == nullptr ? TakeClaimed(take, passed) : TakeHeld(take, passed, *hold);
-        } else {
-            std::lock_guard<detail::AdaptiveMutex> lock(head_.mu);
-            return PopFrontLocked(take, passed);
-        }
-    }
-
-    // Lock-free consumers own the consumer side of lane ln for lane index li
-    // (Probe() and the cell's item) in one of two ways:
-    //  - TakeClaimed() first removes the ticket (head_.popped: t -> t + 1),
-    //    then waits until head_turn == li;
-    //  - TakeHeld() first takes the lane (head_turn: li -> li | kBusy), then
-    //    re-reads head_.popped and keeps the lane only if it is still t; it
-    //    removes the ticket only once the item is there, so it can let go of
-    //    the lane after a deadline without having taken anything.
-    // All four steps are seq_cst. If TakeHeld() re-reads t, TakeClaimed()'s
-    // removal comes later, so TakeClaimed() then reads li | kBusy and waits,
-    // and TakeHeld()'s own removal fails. If TakeClaimed() read li first,
-    // TakeHeld() re-reads t + 1 and lets go without touching the lane. Letting
-    // go is a CAS li | kBusy -> li, so it never undoes TakeClaimed()'s li + 1.
-    // The owner hands the lane on with head_turn = li + 1.
-
-    // Pop / PopFor.
+    Front TakeFront(Take&& take, size_t& passed, Hold* hold);
     template <class Take>
-    Front TakeHeld(Take& take, size_t& passed, Hold& hold)
-    {
-        uint64_t ticket = head_.popped.load(std::memory_order_seq_cst);
-        while (true) {
-            if (!Pending(ticket)) {
-                return Front::kEmpty;
-            }
-            Lane& ln = lanes_[ticket % kLanes];
-            const uint64_t li = ticket / kLanes;
-            uint64_t free = li;
-            if (!ln.head_turn.compare_exchange_strong(free, li | kBusy, std::memory_order_seq_cst,
-                                                      std::memory_order_relaxed)) {
-                // Another consumer owns the lane, the lane's previous consumer is not
-                // done, or `ticket` is gone. An owner is usually about to move on:
-                // give it a moment, then let PopUntil() sleep in WaitFront().
-                uint64_t now = head_.popped.load(std::memory_order_seq_cst);
-                for (int n = 0; now == ticket && ln.head_turn.load(std::memory_order_relaxed) != li; ++n) {
-                    if (n == kWaitSpins) {
-                        return Front::kNotReady;
-                    }
-                    detail::CpuRelax();
-                    now = head_.popped.load(std::memory_order_seq_cst);
-                }
-                ticket = now;
-                continue;
-            }
-            if (const uint64_t now = head_.popped.load(std::memory_order_seq_cst); now != ticket) {
-                LetGo(ln, li);
-                ticket = now;
-                continue;
-            }
-            Cell* cell = nullptr;
-            Slot slot;
-            while ((slot = Probe(ln, li, cell)) == Slot::kNotReady) {
-                if (passed != 0) {
-                    OnPopped(passed);
-                    passed = 0;
-                }
-                // Its producer is writing the item; a sleeper is woken when that
-                // producer passes the lane turn.
-                hold.woken = Wait(
-                    kFrontSleeper, [this, &ln, &li, &cell] { return Probe(ln, li, cell) == Slot::kNotReady; },
-                    hold.epoch, hold.deadline);
-                if (hold.woken != Woken::kRetry) {
-                    LetGo(ln, li);
-                    return Front::kNotReady;
-                }
-            }
-            if (!head_.popped.compare_exchange_strong(ticket, ticket + 1, std::memory_order_seq_cst,
-                                                      std::memory_order_seq_cst)) {
-                // TakeClaimed() removed it meanwhile and waits for the lane.
-                LetGo(ln, li);
-                continue;
-            }
-            ++passed;
-            TakeSlot(take, ln, li, slot, cell);
-            if (slot == Slot::kItem) {
-                return Front::kItem;
-            }
-            ++ticket;
-        }
-    }
-
-    // TryPop / Clear / the destructor.
+    Front TakeHeld(Take& take, size_t& passed, Hold& hold);
+    [[gnu::always_inline]] bool AwaitLaneOwner(Lane& ln, uint64_t li, uint64_t& ticket);
+    [[gnu::always_inline]] bool AwaitSlot(Lane& ln, uint64_t li, Cell*& cell, Slot& slot, size_t& passed, Hold& hold);
     template <class Take>
-    Front TakeClaimed(Take& take, size_t& passed)
-    {
-        uint64_t ticket = head_.popped.load(std::memory_order_relaxed);
-        while (true) {
-            do {
-                if (!Pending(ticket)) {
-                    return Front::kEmpty;
-                }
-            } while (!head_.popped.compare_exchange_weak(ticket, ticket + 1, std::memory_order_seq_cst,
-                                                         std::memory_order_relaxed));
-            ++passed;
-            Lane& ln = lanes_[ticket % kLanes];
-            const uint64_t li = ticket / kLanes;
-            // Before sleeping, report what was removed: a Pop() waiting for the
-            // front, or a Push() waiting for a slot, can go on meanwhile.
-            const auto flush = [this, &passed] {
-                OnPopped(passed);
-                passed = 0;
-            };
-            if (ln.head_turn.load(std::memory_order_seq_cst) != li) {
-                flush();
-                Wait(
-                    kFrontSleeper, [&ln, &li] { return ln.head_turn.load(std::memory_order_seq_cst) != li; },
-                    kIgnoreAbort, kNoDeadline);
-            }
-            Cell* cell = nullptr;
-            Slot slot;
-            while ((slot = Probe(ln, li, cell)) == Slot::kNotReady) {
-                if (passed != 0) {
-                    flush();
-                }
-                Wait(
-                    kFrontSleeper, [this, &ln, &li, &cell] { return Probe(ln, li, cell) == Slot::kNotReady; },
-                    kIgnoreAbort, kNoDeadline);
-            }
-            TakeSlot(take, ln, li, slot, cell);
-            // The caller reports `passed`; with nothing left to report, the lane's
-            // next consumer still has to hear about head_turn.
-            if (passed == 0) {
-                OnPopped(0);
-            }
-            if (slot == Slot::kItem) {
-                return Front::kItem;
-            }
-            ticket = head_.popped.load(std::memory_order_relaxed);
-        }
-    }
+    Front TakeClaimed(Take& take, size_t& passed);
 
     // By the owner of lane ln for li, after the ticket is removed: hands the
     // item (if any) to take() and the lane to the next consumer.
@@ -950,67 +631,9 @@ private:
         return true;
     }
 
-    // Under head_.mu (without kTicketedPop).
     template <class Take>
-    Front PopFrontLocked(Take& take, size_t& passed)
-    {
-        while (true) {
-            const uint64_t popped = head_.popped.load(std::memory_order_relaxed);
-            if (!Pending(popped)) {
-                return Front::kEmpty;
-            }
-            Cell* cell = nullptr;
-            const Slot slot = Probe(lanes_[popped % kLanes], popped / kLanes, cell);
-            if (slot == Slot::kNotReady) {
-                return Front::kNotReady;
-            }
-            if (slot == Slot::kItem) {
-                T* item = cell->Item();
-                take(*item);
-                item->~T();
-                head_.popped.store(popped + 1, std::memory_order_seq_cst); // see Wake()
-                ++passed;
-                return Front::kItem;
-            }
-            // Uncount before advancing, so Size() never subtracts it twice.
-            skipped_.fetch_sub(1, std::memory_order_relaxed);
-            head_.popped.store(popped + 1, std::memory_order_seq_cst);
-            ++passed;
-        }
-    }
-
-    // Called by the owner of the consumer side of lane ln (lane held, or
-    // head_.mu). Moves head_block forward to the block holding li and reports
-    // the cell; Slot::kSkipped with no cell when that push got no block.
-    Slot Probe(Lane& ln, uint64_t li, Cell*& cell)
-    {
-        while (ln.head_seq != li / kBlockSlots) {
-            Block* next = ln.head_block->next.load(std::memory_order_acquire);
-            if (next == nullptr) {
-                // Its producer links the block before passing the turn; a later
-                // producer links it with li's cell marked skipped.
-                if (ln.turn.load(std::memory_order_acquire) <= li) {
-                    return Slot::kNotReady;
-                }
-                next = ln.head_block->next.load(std::memory_order_acquire);
-                if (next == nullptr) {
-                    cell = nullptr;
-                    return Slot::kSkipped;
-                }
-            }
-            Recycle(ln, std::exchange(ln.head_block, next));
-            ++ln.head_seq;
-        }
-        cell = &ln.head_block->cells[Index(li)];
-        switch (cell->state.load(std::memory_order_acquire)) {
-            case kFull:
-                return Slot::kItem;
-            case kSkipped:
-                return Slot::kSkipped;
-            default:
-                return Slot::kNotReady;
-        }
-    }
+    Front PopFrontLocked(Take& take, size_t& passed);
+    Slot Probe(Lane& ln, uint64_t li, Cell*& cell);
 
     bool EmptyNow() const
     {
@@ -1024,349 +647,29 @@ private:
         return pushed - popped >= capacity_.load(std::memory_order_seq_cst);
     }
 
-    // After TakeFront found ticket t at the front but could not take it:
-    // waits until the lane's consumer side is free (another consumer holds
-    // it, or the lane's previous consumer is not done) or, without
-    // kTicketedPop, until its push is finished; or until t is no longer the
-    // front.
-    Woken WaitFront(uint64_t t, uint64_t epoch, Clock::time_point deadline)
-    {
-        Lane& ln = lanes_[t % kLanes];
-        const uint64_t li = t / kLanes;
-        const auto front = [this, t] {
-            return head_.popped.load(std::memory_order_acquire) == t && t < tail_.load(std::memory_order_acquire);
-        };
-        if constexpr (kTicketedPop) {
-            return Wait(
-                kFrontSleeper,
-                [&ln, &li, &front] { return ln.head_turn.load(std::memory_order_acquire) != li && front(); }, epoch,
-                deadline);
-        } else {
-            return Wait(
-                kFrontSleeper, [&ln, &li, &front] { return ln.turn.load(std::memory_order_acquire) <= li && front(); },
-                epoch, deadline);
-        }
-    }
+    Woken WaitFront(uint64_t t, uint64_t epoch, Clock::time_point deadline);
 
-    // now + timeout, or kNoDeadline if that is past the clock's range. For
-    // integer ticks the range check only divides, so it cannot overflow.
+    // Waiting and waking, see detail/bounded_blocking_queue_wait.h.
     template <class Rep, class Period>
-    static Clock::time_point DeadlineAfter(std::chrono::duration<Rep, Period> timeout)
-    {
-        using std::chrono::duration;
-        using ToClock = std::ratio_divide<Period, Clock::period>;
-        const Clock::time_point now = Clock::now();
-        if (!(timeout > timeout.zero())) {
-            return now; // also NaN
-        }
-        const Clock::duration left = kNoDeadline - now;
-        if constexpr (!std::chrono::treat_as_floating_point_v<Rep> && ToClock::den == 1) {
-            // Whole multiples of a clock tick (seconds, ms, ...): compare in them.
-            using Wide = duration<std::common_type_t<Rep, Clock::rep>, Period>;
-            const Wide wide(timeout);
-            if (wide > std::chrono::floor<Wide>(left)) {
-                return kNoDeadline;
-            }
-            return now + std::chrono::duration_cast<Clock::duration>(wide);
-        } else if constexpr (!std::chrono::treat_as_floating_point_v<Rep> && ToClock::num == 1) {
-            // Fractions of a tick (ps, ...): in ticks the timeout only gets smaller.
-            const Clock::duration ticks = std::chrono::ceil<Clock::duration>(timeout);
-            return ticks >= left ? kNoDeadline : now + ticks;
-        } else {
-            // Floating ticks or odd ratios; long double keeps ns exact to ~2^64.
-            using Ld = duration<long double, Clock::period>;
-            if (Ld(timeout) >= Ld(left)) {
-                return kNoDeadline;
-            }
-            return now + std::chrono::ceil<Clock::duration>(Ld(timeout));
-        }
-    }
-
-    // Waits while blocked(): spins, then counts itself in sleepers_ under
-    // `kind` and sleeps on that kind's condition variable. kRetry once
-    // blocked() is false, else why it stopped. A pop waiter sets
-    // *signalled if it may have been signalled while asleep (see SleepPop()).
+    static Clock::time_point DeadlineAfter(std::chrono::duration<Rep, Period> timeout);
     template <class Blocked>
-    Woken Wait(uint64_t kind, Blocked blocked, uint64_t epoch, Clock::time_point deadline, bool* signalled = nullptr)
-    {
-        std::condition_variable& cv = kind == kPopSleeper ? not_empty_ : kind == kPushSleeper ? not_full_ : progress_;
-        const auto aborted = [this, &epoch] {
-            return epoch != kIgnoreAbort && abort_.load(std::memory_order_seq_cst) != epoch;
-        };
-        if (deadline != kNoDeadline && Clock::now() >= deadline) {
-            // Nothing left to wait for (PopFor(0), or a retry after the deadline).
-            if (!blocked()) {
-                return Woken::kRetry;
-            }
-            return aborted() ? Woken::kAborted : Woken::kTimeout;
-        }
-        // Short waits (an item about to be written, a slot about to be freed)
-        // end here, without a futex sleep on this side or a wake on the other.
-        // A pop waiter is counted in pop_spinners_ until it is counted in
-        // sleepers_ or stops waiting (see Wake()).
-        YieldBudget* budget = kind == kPopSleeper ? &pop_yields_ : kind == kPushSleeper ? &push_yields_ : nullptr;
-        // Looked up after the spins, by a pop waiter only.
-        detail::SlowFlag<kSlowFlagBits> slow;
-        // Yields from the budget, and in all; set after the spins.
-        int budgeted = 0;
-        int yields = 0;
-        struct Spinning {
-            explicit Spinning(std::atomic<uint64_t>* s) : spinners(s)
-            {
-                if (spinners != nullptr) {
-                    spinners->fetch_add(1, std::memory_order_seq_cst);
-                }
-            }
-            ~Spinning() { Stop(); }
-            void Stop()
-            {
-                if (spinners != nullptr) {
-                    spinners->fetch_sub(1, std::memory_order_seq_cst);
-                }
-                spinners = nullptr;
-            }
-            std::atomic<uint64_t>* spinners;
-        } spinning{kind == kPopSleeper ? &pop_spinners_ : nullptr};
-        if (kind == kPopSleeper) {
-            IBMW_SELFDEV_BBQ_RACE_POINT(kCounted); // counted in pop_spinners_, before any spin
-        }
-        for (int n = 0; n < kWaitSpins + yields; ++n) {
-            if (n < kWaitSpins) {
-                detail::CpuRelax();
-            } else {
-                const Clock::time_point before = Clock::now();
-                std::this_thread::yield();
-                slow.Set(Clock::now() - before > kYieldStall);
-            }
-            if (!blocked()) {
-                if (budget != nullptr && n < kWaitSpins + budgeted) {
-                    budget->Hit();
-                }
-                return Woken::kRetry;
-            }
-            if (aborted()) {
-                return Woken::kAborted;
-            }
-            if (n == kWaitSpins - 1) {
-                if (kind == kPopSleeper) {
-                    slow.Bind(slow_);
-                }
-                // While skips are off every push wakes a sleeper, as with tbb: then
-                // yielding first only costs CPU (twice tbb's in the sparse cases).
-                if (kind == kPopSleeper && skip_gate_.Off()) {
-                    budget = nullptr;
-                }
-                budgeted = budget != nullptr ? budget->Get() : kind == kFrontSleeper ? kFrontYields : 0;
-                yields = slow.Get() ? std::max(budgeted, kMinYields) : budgeted;
-            }
-            // A yield can take a whole time slice.
-            if (n >= kWaitSpins && deadline != kNoDeadline && Clock::now() >= deadline) {
-                return Woken::kTimeout;
-            }
-        }
-        if (budget != nullptr) {
-            budget->Miss();
-        }
-        IBMW_SELFDEV_BBQ_RACE_POINT(kSpun); // still counted in pop_spinners_
-        // Counted, and for a front sleeper the HeavyBarrier() (an IPI to every
-        // running thread, microseconds) done, before taking wait_mu_, so other
-        // sleepers and wakers do not wait for it; see Wake() for why blocked()
-        // need only be re-checked under the lock.
-        sleepers_.fetch_add(kind, std::memory_order_seq_cst);
-        spinning.Stop();
-        struct Uncount { // also if taking the lock throws
-            std::atomic<uint64_t>& sleepers;
-            uint64_t kind;
-            ~Uncount() { sleepers.fetch_sub(kind, std::memory_order_relaxed); }
-        } uncount{sleepers_, kind};
-        if (kind == kFrontSleeper && !detail::HeavyBarrier()) { // see Wake()
-            return PollFront(cv, blocked, aborted, deadline);
-        }
-        std::unique_lock<std::mutex> lock(wait_mu_);
-        Woken woken = Woken::kRetry;
-        bool timed = true;
-        while (blocked()) {
-            if (aborted()) {
-                woken = Woken::kAborted;
-                break;
-            }
-            // Only a signal since this sleep began tells how soon it ran (see
-            // kWakeStall); not one before a backstop timeout or spurious wakeup.
-            const Clock::duration asleep =
-                kind == kPopSleeper ? Clock::now().time_since_epoch() : Clock::duration::zero();
-            const bool slept = kind == kPopSleeper ? SleepPop(lock, deadline, asleep, timed, signalled)
-                                                   : SleepUntil(cv, lock, deadline);
-            if (!slept) {
-                if (blocked()) {
-                    woken = aborted() ? Woken::kAborted : Woken::kTimeout;
-                }
-                break;
-            }
-            if (kind == kPopSleeper && !blocked()) {
-                const Clock::duration at(pop_signalled_.load(std::memory_order_relaxed));
-                if (at >= asleep) {
-                    slow.Set(Clock::now().time_since_epoch() - at > kWakeStall);
-                }
-            }
-        }
-        return woken;
-    }
-
-    // SleepUntil() on not_empty_, for at most kBackstop while a pop waiter
-    // spins and wakes may be skipped, counted in timed_pop_sleepers_
-    // meanwhile; tells skip_gate_ if items are still queued after that. Once
-    // such a sleep ends with none queued, `timed` is false: the caller's
-    // further sleeps are untimed, so that sleepers next to a consumer that
-    // stays counted as spinning (it does not get the CPU) do not wake every
-    // kBackstop while the queue is empty. A sleep begun `asleep` (under the
-    // lock), timed or not, sets *signalled if a pop sleeper was signalled
-    // since: the item this call then takes may be one whose wake was
-    // skipped (see Wake()), while the signal was for another. A timed sleep
-    // may report a timeout although it was signalled (wait_until() judges by
-    // the clock after the wait). Not after a timeout with no signal: passing
-    // wakes on then made bursts late next to starved consumers (BQ-47).
+    Woken Wait(uint64_t kind, Blocked blocked, uint64_t epoch, Clock::time_point deadline, bool* signalled = nullptr);
+    template <class Blocked, class IsAborted>
+    [[gnu::always_inline]] bool SpinWait(uint64_t kind, Blocked& blocked, IsAborted& aborted,
+                                         Clock::time_point deadline, detail::SlowFlag<kSlowFlagBits>& slow,
+                                         Woken& woken);
+    template <class Blocked, class IsAborted>
+    [[gnu::always_inline]] Woken SleepWait(uint64_t kind, std::condition_variable& cv, Blocked& blocked,
+                                           IsAborted& aborted, Clock::time_point deadline,
+                                           detail::SlowFlag<kSlowFlagBits>& slow, bool* signalled);
     bool SleepPop(std::unique_lock<std::mutex>& lock, Clock::time_point deadline, Clock::duration asleep, bool& timed,
-                  bool* signalled)
-    {
-        const auto noteSignal = [this, &signalled, &asleep] {
-            if (signalled != nullptr && Clock::duration(pop_signalled_.load(std::memory_order_relaxed)) >= asleep) {
-                *signalled = true;
-            }
-        };
-        if (!timed || pop_spinners_.load(std::memory_order_seq_cst) == 0 || skip_gate_.Off()) {
-            IBMW_SELFDEV_BBQ_RACE_POINT(kAsleep); // under wait_mu_, as kAsleepTimed and kTimedWoken
-            const bool woken = SleepUntil(not_empty_, lock, deadline);
-            noteSignal();
-            return woken;
-        }
-        struct Timed {
-            std::atomic<uint64_t>& sleepers;
-            explicit Timed(std::atomic<uint64_t>& s) : sleepers(s) { sleepers.fetch_add(1, std::memory_order_seq_cst); }
-            ~Timed() { sleepers.fetch_sub(1, std::memory_order_seq_cst); }
-        } counted{timed_pop_sleepers_};
-        const Clock::time_point until = std::min(deadline, Clock::time_point(asleep) + kBackstop);
-        IBMW_SELFDEV_BBQ_RACE_POINT(kAsleepTimed);
-        const bool woken = SleepUntil(not_empty_, lock, until);
-        IBMW_SELFDEV_BBQ_RACE_POINT(kTimedWoken);
-        noteSignal();
-        if (woken) {
-            return true;
-        }
-        if (until == deadline) {
-            return false;
-        }
-        if (EmptyNow()) {
-            timed = false;
-        } else {
-            skip_gate_.Missed(head_.popped.load(std::memory_order_relaxed));
-        }
-        return true;
-    }
-
-    // The rest of Wait() for a front sleeper whose HeavyBarrier() failed: a
-    // waker's change may then go unseen when it is signalled, so re-check
-    // every kUnpairedPoll. Kept out of line: inlining it into Wait() (where
-    // it never runs) made 1P8C in the queue benchmark about 40% slower (GCC 11).
-    template <class Blocked, class Aborted>
-    [[gnu::noinline]] Woken PollFront(std::condition_variable& cv, Blocked& blocked, Aborted& aborted,
-                                      Clock::time_point deadline)
-    {
-        std::unique_lock<std::mutex> lock(wait_mu_);
-        while (blocked()) {
-            if (aborted()) {
-                return Woken::kAborted;
-            }
-            const Clock::time_point until = std::min(deadline, Clock::now() + kUnpairedPoll);
-            if (!SleepUntil(cv, lock, until) && until == deadline) {
-                if (blocked()) {
-                    return aborted() ? Woken::kAborted : Woken::kTimeout;
-                }
-                break;
-            }
-        }
-        return Woken::kRetry;
-    }
-
-    // False once the deadline has passed.
-    static bool SleepUntil(std::condition_variable& cv, std::unique_lock<std::mutex>& lock, Clock::time_point deadline)
-    {
-        if (deadline == kNoDeadline) {
-            cv.wait(lock);
-            return true;
-        }
-        if constexpr (detail::kThreadSanitizer) {
-            // A steady_clock wait is pthread_cond_clockwait, which GCC 11's
-            // libtsan does not intercept (it then reports a false double lock).
-            // Wait on the system clock (pthread_cond_timedwait) in steps of at
-            // most 1 s and judge the deadline on the steady clock, so a system
-            // clock jump delays the end by at most one step.
-            const Clock::duration left = std::min<Clock::duration>(deadline - Clock::now(), std::chrono::seconds(1));
-            cv.wait_until(lock, std::chrono::system_clock::now() + left);
-            return Clock::now() < deadline;
-        } else {
-            return cv.wait_until(lock, deadline) == std::cv_status::no_timeout;
-        }
-    }
-
-    // Sleep handshake. A sleeper counts itself in sleepers_ and then re-reads
-    // what it waits on (under wait_mu_); a waker changes that and
-    // then reads sleepers_, so one of them sees the other: the sleeper does
-    // not sleep, or the waker signals it. Pop and push sleepers wait on tail_
-    // and head_.popped, which only change by seq_cst writes, as sleepers_ is
-    // accessed. Front sleepers also wait on a lane's turn or head_turn, or a
-    // cell, written with release stores on every push and pop: there the
-    // waker puts LightBarrier() between its stores and the read of sleepers_,
-    // and the sleeper HeavyBarrier() after counting itself (if that fails,
-    // the sleeper does not rely on the signal and re-checks periodically).
-    // Wakes front sleepers and `n` sleepers of `kind`. A counted sleeper
-    // checks blocked() under wait_mu_: before the waker takes wait_mu_ (the
-    // sleeper is then inside wait() when signalled) or after the waker has
-    // released it (it then sees the waker's change, made before).
-    // One pop sleeper (n == 1, no front sleeper) is not woken while a pop
-    // waiter spins and a pop sleeper sleeps for at most kBackstop
-    // (timed_pop_sleepers_), unless skip_gate_ says no (an item of an earlier
-    // skip has been queued kSkipGrace, or a skip lately held an item back).
-    // A spinner leaves pop_spinners_ before it looks for an item (TryPopImpl,
-    // or blocked() under wait_mu_ once counted in sleepers_), a timed sleeper
-    // timed_pop_sleepers_ before it re-checks blocked() under wait_mu_; all
-    // seq_cst, like the pusher's ticket and its reads of the two counts, so
-    // if the pusher saw them counted they find an item: the spinner if it
-    // runs, the timed sleeper within kBackstop. That item may be another
-    // one: of an earlier skip, or one the timed sleeper was signalled for. So
-    // a consumer that took an item after waiting wakes a sleeper if items
-    // are left and skip_gate_ shows a skip of an item it may not have taken
-    // (PopUntil()); a signalled one also if its own item may be skipped, as
-    // the signal was then for another item. The pusher re-reads the counts
-    // after recording the skip (seq_cst, as the taker uncounts itself
-    // before it reads skip_gate_): a waiter it saw counted that took an item
-    // without seeing the skip has uncounted itself by then. Without that, a
-    // pusher preempted between the two left its item to the timed sleeper's
-    // kBackstop.
-    void Wake(uint64_t kind, size_t n)
-    {
-        const uint64_t w = sleepers_.load(std::memory_order_seq_cst);
-        if ((w & (kind * kSleeperMask | kFrontSleeper * kSleeperMask)) == 0) {
-            return;
-        }
-        if (kind == kPopSleeper && n == 1 && (w & kFrontSleeper * kSleeperMask) == 0 && SkipPopWake()) {
-            return;
-        }
-        WakeSlow(w, kind, n);
-    }
-
-    // Whether the wake of one pop sleeper may be skipped (see Wake()).
-    bool SkipPopWake()
-    {
-        if (!PopWaitersCover()) {
-            return false;
-        }
-        IBMW_SELFDEV_BBQ_RACE_POINT(kCovered);
-        if (!skip_gate_.Skip(head_.popped.load(std::memory_order_relaxed), tail_.load(std::memory_order_relaxed))) {
-            return false;
-        }
-        IBMW_SELFDEV_BBQ_RACE_POINT(kSkipped);
-        return PopWaitersCover();
-    }
+                  bool* signalled);
+    template <class Blocked, class IsAborted>
+    [[gnu::noinline]] Woken PollFront(std::condition_variable& cv, Blocked& blocked, IsAborted& aborted,
+                                      Clock::time_point deadline);
+    static bool SleepUntil(std::condition_variable& cv, std::unique_lock<std::mutex>& lock, Clock::time_point deadline);
+    void Wake(uint64_t kind, size_t n);
+    bool SkipPopWake();
 
     // Whether a pop waiter spins and a pop sleeper sleeps for at most
     // kBackstop.
@@ -1376,30 +679,7 @@ private:
                timed_pop_sleepers_.load(std::memory_order_seq_cst) != 0;
     }
 
-    [[gnu::noinline]] void WakeSlow(uint64_t w, uint64_t kind, size_t n)
-    {
-        const bool signal = n != 0 && (w & kind * kSleeperMask) != 0;
-        {
-            std::lock_guard<std::mutex> lock(wait_mu_);
-            // Under the lock, so that a pop sleeper this signals, which took it
-            // before its sleep began and re-takes it after, sees a later time.
-            if (signal && kind == kPopSleeper) {
-                pop_signalled_.store(Clock::now().time_since_epoch().count(), std::memory_order_relaxed);
-            }
-        }
-        if ((w & kFrontSleeper * kSleeperMask) != 0) {
-            progress_.notify_all();
-        }
-        if (signal) {
-            std::condition_variable& cv = kind == kPopSleeper ? not_empty_ : not_full_;
-            IBMW_SELFDEV_BBQ_RACE_POINT(kSignal);
-            if (n > 1) {
-                cv.notify_all();
-            } else {
-                cv.notify_one();
-            }
-        }
-    }
+    [[gnu::noinline]] void WakeSlow(uint64_t w, uint64_t kind, size_t n);
 
     // After consumers removed `passed` tickets, or let go of a lane.
     void OnPopped(size_t passed)
@@ -1478,3 +758,7 @@ private:
 
 } // namespace IBMW_SELFDEV_BARRIER_NS
 } // namespace ibmw::selfdev::concurrent
+
+#include "ibmw_selfdev/concurrent/detail/bounded_blocking_queue_push.h"
+#include "ibmw_selfdev/concurrent/detail/bounded_blocking_queue_take.h"
+#include "ibmw_selfdev/concurrent/detail/bounded_blocking_queue_wait.h"

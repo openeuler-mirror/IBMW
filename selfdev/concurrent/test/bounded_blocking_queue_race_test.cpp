@@ -290,27 +290,8 @@ protected:
             Finish(q, consumers);
             return false;
         };
-        Arm(kSpinner, bbq_race::kCounted);
-        consumers.push_back(Gated(q, got, kSpinner, go));
-        if (!StartAsleep(consumers, q, got, kFirst, bbq_race::kAsleep)) {
-            return finish();
-        }
-        Arm(kOther, bbq_race::kSpun);
-        consumers.push_back(Consumer(q, got, kOther));
-        if (!Arrived(kOther, bbq_race::kSpun, 100ms)) {
-            return finish();
-        }
-        if (!StartAsleep(consumers, q, got, kTimed, bbq_race::kAsleepTimed, &timedValue)) {
-            return finish();
-        }
-        const auto timedStart = std::chrono::steady_clock::now();
-        const unsigned otherAsleep = Hits(kOther, bbq_race::kAsleep);
-        Release(kOther, bbq_race::kSpun);
-        if (!Hit(kOther, bbq_race::kAsleep, otherAsleep)) {
-            return finish();
-        }
-        go = true;
-        if (!Arrived(kSpinner, bbq_race::kCounted, 100ms)) {
+        std::chrono::steady_clock::time_point timedStart;
+        if (!ParkForUntimedTrial(q, got, timedValue, consumers, go, timedStart)) {
             return finish();
         }
         Arm(kFirst, bbq_race::kTaken);
@@ -370,26 +351,7 @@ protected:
             Finish(q, threads);
             return false;
         };
-        Arm(kSpinner, bbq_race::kCounted);
-        threads.push_back(Gated(q, got, kSpinner, go, &spinnerValue));
-        threads.emplace_back([&q, &goPush, &pushed] {
-            bbq_race::role = kPusher;
-            while (!goPush) {
-                std::this_thread::sleep_for(20us);
-            }
-            q.Push(2); // false once a trial that went otherwise aborted the queue
-            pushed = true;
-        });
-        Arm(kFirst, bbq_race::kSpun);
-        threads.push_back(Consumer(q, got, kFirst, &firstValue));
-        if (!Arrived(kFirst, bbq_race::kSpun, 100ms)) {
-            return finish();
-        }
-        if (!StartAsleep(threads, q, got, kTimed, bbq_race::kAsleepTimed)) {
-            return finish();
-        }
-        go = true;
-        if (!Arrived(kSpinner, bbq_race::kCounted, 100ms)) {
+        if (!ParkForPusherTrial(q, got, firstValue, spinnerValue, threads, go, goPush, pushed)) {
             return finish();
         }
         const unsigned skipped = Hits(kNone, bbq_race::kSkipped);
@@ -405,20 +367,7 @@ protected:
         if (!Arrived(kPusher, bbq_race::kCovered, 100ms)) {
             return finish();
         }
-        Arm(kFirst, bbq_race::kTaken);
-        Release(kFirst, bbq_race::kSpun);
-        if (!Arrived(kFirst, bbq_race::kTaken, 100ms)) {
-            return finish();
-        }
-        Release(kSpinner, bbq_race::kCounted);
-        if (!Eventually([&got] { return got.load() >= 1; }, 100ms)) {
-            return finish();
-        }
-        Release(kFirst, bbq_race::kTaken);
-        if (!Eventually([&got] { return got.load() >= 2; }, 100ms)) {
-            return finish();
-        }
-        if (firstValue != 0 || spinnerValue != 1 || got.load() != 2) {
+        if (!TakeFirstTwo(got, firstValue, spinnerValue)) {
             return finish();
         }
         const unsigned pusherSkipped = Hits(kPusher, bbq_race::kSkipped);
@@ -436,6 +385,88 @@ protected:
         }
         Finish(q, threads);
         return skip && (returned || signalled);
+    }
+
+    // UntimedTakesSkippedTrial() up to its pushes: kFirst asleep, kOther
+    // asleep after counting as spinning while kTimed went to sleep timed
+    // (from `timedStart`), kSpinner parked at kCounted. False if a thread
+    // did not get there.
+    static bool ParkForUntimedTrial(BoundedBlockingQueue<int>& q, std::atomic<int>& got, std::atomic<int>& timedValue,
+                                    std::vector<std::thread>& consumers, std::atomic<bool>& go,
+                                    std::chrono::steady_clock::time_point& timedStart)
+    {
+        Arm(kSpinner, bbq_race::kCounted);
+        consumers.push_back(Gated(q, got, kSpinner, go));
+        if (!StartAsleep(consumers, q, got, kFirst, bbq_race::kAsleep)) {
+            return false;
+        }
+        Arm(kOther, bbq_race::kSpun);
+        consumers.push_back(Consumer(q, got, kOther));
+        if (!Arrived(kOther, bbq_race::kSpun, 100ms)) {
+            return false;
+        }
+        if (!StartAsleep(consumers, q, got, kTimed, bbq_race::kAsleepTimed, &timedValue)) {
+            return false;
+        }
+        timedStart = std::chrono::steady_clock::now();
+        const unsigned otherAsleep = Hits(kOther, bbq_race::kAsleep);
+        Release(kOther, bbq_race::kSpun);
+        if (!Hit(kOther, bbq_race::kAsleep, otherAsleep)) {
+            return false;
+        }
+        go = true;
+        return Arrived(kSpinner, bbq_race::kCounted, 100ms);
+    }
+
+    // PreemptedPusherTrial() up to its pushes: kSpinner parked at kCounted,
+    // kPusher waiting for `goPush`, kFirst counted as spinning (parked at
+    // kSpun) while kTimed went to sleep timed. False if a thread did not get
+    // there.
+    static bool ParkForPusherTrial(BoundedBlockingQueue<int>& q, std::atomic<int>& got, std::atomic<int>& firstValue,
+                                   std::atomic<int>& spinnerValue, std::vector<std::thread>& threads,
+                                   std::atomic<bool>& go, std::atomic<bool>& goPush, std::atomic<bool>& pushed)
+    {
+        Arm(kSpinner, bbq_race::kCounted);
+        threads.push_back(Gated(q, got, kSpinner, go, &spinnerValue));
+        threads.emplace_back([&q, &goPush, &pushed] {
+            bbq_race::role = kPusher;
+            while (!goPush) {
+                std::this_thread::sleep_for(20us);
+            }
+            q.Push(2); // false once a trial that went otherwise aborted the queue
+            pushed = true;
+        });
+        Arm(kFirst, bbq_race::kSpun);
+        threads.push_back(Consumer(q, got, kFirst, &firstValue));
+        if (!Arrived(kFirst, bbq_race::kSpun, 100ms)) {
+            return false;
+        }
+        if (!StartAsleep(threads, q, got, kTimed, bbq_race::kAsleepTimed)) {
+            return false;
+        }
+        go = true;
+        return Arrived(kSpinner, bbq_race::kCounted, 100ms);
+    }
+
+    // PreemptedPusherTrial(), kPusher parked at kCovered: kFirst takes item 0
+    // and stops (kTaken) until kSpinner took item 1. False if it went
+    // otherwise.
+    static bool TakeFirstTwo(std::atomic<int>& got, std::atomic<int>& firstValue, std::atomic<int>& spinnerValue)
+    {
+        Arm(kFirst, bbq_race::kTaken);
+        Release(kFirst, bbq_race::kSpun);
+        if (!Arrived(kFirst, bbq_race::kTaken, 100ms)) {
+            return false;
+        }
+        Release(kSpinner, bbq_race::kCounted);
+        if (!Eventually([&got] { return got.load() >= 1; }, 100ms)) {
+            return false;
+        }
+        Release(kFirst, bbq_race::kTaken);
+        if (!Eventually([&got] { return got.load() >= 2; }, 100ms)) {
+            return false;
+        }
+        return !(firstValue != 0 || spinnerValue != 1 || got.load() != 2);
     }
 
     // As BQ-42: each consumer pops once and leaves, so no other Pop would

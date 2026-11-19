@@ -433,30 +433,36 @@ struct ThrowOnValue {
     int v;
 };
 
+// Emplaces 0..299 with the constructor of `failAt` throwing, then pops all.
+void EmplaceAroundFailure(int failAt)
+{
+    BoundedBlockingQueue<ThrowOnValue> q;
+    size_t pushed = 0;
+    for (int i = 0; i < 300; ++i) {
+        try {
+            if (q.Emplace(i, failAt)) {
+                ++pushed;
+            }
+        } catch (const std::runtime_error&) {
+            EXPECT_EQ(i, failAt);
+        }
+    }
+    EXPECT_EQ(q.Size(), pushed);
+    ThrowOnValue out(-1, -2);
+    int expected = 0;
+    while (q.TryPop(out)) {
+        if (expected == failAt) {
+            ++expected;
+        }
+        EXPECT_EQ(out.v, expected++);
+    }
+    EXPECT_EQ(expected, 300);
+}
+
 TEST(BoundedBlockingQueueTest, ThrowingEmplaceAtBlockEnd)
 {
     for (int failAt = 0; failAt < 280; ++failAt) {
-        BoundedBlockingQueue<ThrowOnValue> q;
-        size_t pushed = 0;
-        for (int i = 0; i < 300; ++i) {
-            try {
-                if (q.Emplace(i, failAt)) {
-                    ++pushed;
-                }
-            } catch (const std::runtime_error&) {
-                EXPECT_EQ(i, failAt);
-            }
-        }
-        EXPECT_EQ(q.Size(), pushed);
-        ThrowOnValue out(-1, -2);
-        int expected = 0;
-        while (q.TryPop(out)) {
-            if (expected == failAt) {
-                ++expected;
-            }
-            EXPECT_EQ(out.v, expected++);
-        }
-        EXPECT_EQ(expected, 300);
+        EmplaceAroundFailure(failAt);
     }
 }
 
@@ -551,6 +557,94 @@ using LockedItem = Item<false>;
 static_assert(std::is_nothrow_move_constructible_v<TicketedItem>);
 static_assert(!std::is_nothrow_move_constructible_v<LockedItem>);
 
+// RunMpmc() consumer `c`: takes items by Pop, TryPop and PopFor at random
+// until aborted and drained, counting each in `seen` and an out-of-order one
+// per producer in `orderErrors`.
+template <class T>
+void ConsumeMixed(BoundedBlockingQueue<T>& q, int producers, int perProducer, std::atomic<int>& orderErrors,
+                  std::vector<std::atomic<int>>& seen, std::atomic<int64_t>& got, int c)
+{
+    std::mt19937 rng(static_cast<unsigned>(c));
+    std::vector<int64_t> last(static_cast<size_t>(producers), -1);
+    T out;
+    const auto record = [&out, &perProducer, &last, &orderErrors, &seen, &got] {
+        const int64_t v = out.value();
+        const auto p = static_cast<size_t>(v / perProducer);
+        if (last[p] >= v % perProducer) {
+            ++orderErrors;
+        }
+        last[p] = v % perProducer;
+        seen[static_cast<size_t>(v)].fetch_add(1);
+        ++got;
+    };
+    while (true) {
+        bool ok = false;
+        switch (rng() % 3) {
+            case 0:
+                ok = q.Pop(out);
+                break;
+            case 1:
+                ok = q.TryPop(out);
+                break;
+            default:
+                ok = q.PopFor(out, std::chrono::microseconds(rng() % 200));
+                break;
+        }
+        if (ok) {
+            record();
+        } else if (q.Aborted()) {
+            break;
+        }
+    }
+    while (q.TryPop(out)) {
+        record();
+    }
+}
+
+// TryEmplace(v, fails(p, i)) until it gets through (or throws).
+template <class T, class Fails>
+void TryEmplaceUntilDone(BoundedBlockingQueue<T>& q, int64_t v, const Fails& fails, int p, int i)
+{
+    while (!q.TryEmplace(v, fails(p, i))) {
+        std::this_thread::yield();
+    }
+}
+
+// Items that do not throw: those for which fails(p, i) is false.
+template <class Fails>
+int64_t CountNotFailing(int producers, int perProducer, const Fails& fails)
+{
+    int64_t expected = 0;
+    for (int p = 0; p < producers; ++p) {
+        for (int i = 0; i < perProducer; ++i) {
+            expected += fails(p, i) ? 0 : 1;
+        }
+    }
+    return expected;
+}
+
+// RunMpmc() producer `p`: pushes its items, alternately by Emplace and
+// TryEmplace, with the constructors fails(p, i) says throwing.
+template <class T, class Fails>
+void ProduceMaybeThrowing(BoundedBlockingQueue<T>& q, int perProducer, const Fails& fails, std::atomic<int>& throws,
+                          int p)
+{
+    for (int i = 0; i < perProducer; ++i) {
+        const int64_t v = int64_t{p} * perProducer + i;
+        try {
+            if (i % 2 == 1) {
+                EXPECT_TRUE(q.Emplace(v, fails(p, i)));
+            } else {
+                TryEmplaceUntilDone(q, v, fails, p, i);
+            }
+            EXPECT_FALSE(fails(p, i));
+        } catch (const std::runtime_error&) {
+            EXPECT_TRUE(fails(p, i));
+            ++throws;
+        }
+    }
+}
+
 // `producers` threads push `perProducer` items each (alternately Emplace
 // and TryEmplace); the constructor of item i of producer p throws when
 // (i + p) % fail_every == 0. `consumers` threads mix Pop, TryPop and PopFor.
@@ -562,12 +656,7 @@ void RunMpmc(BoundedBlockingQueue<T>& q, int producers, int consumers, int perPr
              const std::function<void(const std::atomic<bool>& stop)>& during = nullptr)
 {
     const auto fails = [&failEvery](int p, int i) { return failEvery != 0 && (i + p) % failEvery == 0; };
-    int64_t expected = 0;
-    for (int p = 0; p < producers; ++p) {
-        for (int i = 0; i < perProducer; ++i) {
-            expected += fails(p, i) ? 0 : 1;
-        }
-    }
+    const int64_t expected = CountNotFailing(producers, perProducer, fails);
     std::vector<std::atomic<int>> seen(static_cast<size_t>(producers) * static_cast<size_t>(perProducer));
     std::atomic<int64_t> got{0};
     std::atomic<int> orderErrors{0};
@@ -576,63 +665,13 @@ void RunMpmc(BoundedBlockingQueue<T>& q, int producers, int consumers, int perPr
     std::vector<std::thread> threads;
     for (int c = 0; c < consumers; ++c) {
         threads.emplace_back([&producers, &q, &perProducer, &orderErrors, &seen, &got, c] {
-            std::mt19937 rng(static_cast<unsigned>(c));
-            std::vector<int64_t> last(static_cast<size_t>(producers), -1);
-            T out;
-            const auto record = [&out, &perProducer, &last, &orderErrors, &seen, &got] {
-                const int64_t v = out.value();
-                const auto p = static_cast<size_t>(v / perProducer);
-                if (last[p] >= v % perProducer) {
-                    ++orderErrors;
-                }
-                last[p] = v % perProducer;
-                seen[static_cast<size_t>(v)].fetch_add(1);
-                ++got;
-            };
-            while (true) {
-                bool ok = false;
-                switch (rng() % 3) {
-                    case 0:
-                        ok = q.Pop(out);
-                        break;
-                    case 1:
-                        ok = q.TryPop(out);
-                        break;
-                    default:
-                        ok = q.PopFor(out, std::chrono::microseconds(rng() % 200));
-                        break;
-                }
-                if (ok) {
-                    record();
-                } else if (q.Aborted()) {
-                    break;
-                }
-            }
-            while (q.TryPop(out)) {
-                record();
-            }
+            ConsumeMixed(q, producers, perProducer, orderErrors, seen, got, c);
         });
     }
     std::vector<std::thread> pushers;
     for (int p = 0; p < producers; ++p) {
-        pushers.emplace_back([&perProducer, &q, &fails, &throws, p] {
-            for (int i = 0; i < perProducer; ++i) {
-                const int64_t v = int64_t{p} * perProducer + i;
-                try {
-                    if (i % 2 == 1) {
-                        EXPECT_TRUE(q.Emplace(v, fails(p, i)));
-                    } else {
-                        while (!q.TryEmplace(v, fails(p, i))) {
-                            std::this_thread::yield();
-                        }
-                    }
-                    EXPECT_FALSE(fails(p, i));
-                } catch (const std::runtime_error&) {
-                    EXPECT_TRUE(fails(p, i));
-                    ++throws;
-                }
-            }
-        });
+        pushers.emplace_back(
+            [&perProducer, &q, &fails, &throws, p] { ProduceMaybeThrowing(q, perProducer, fails, throws, p); });
     }
     std::atomic<bool> stop{false};
     std::thread side;
@@ -797,6 +836,44 @@ TEST(BoundedBlockingQueueTest, HeapOwningMpmc)
     HeapOwningMpmc<LockedItem>();
 }
 
+// 300 rounds of Abort() then Reset(), SetCapacity() or (withClear) Clear()
+// at random, with random pauses.
+template <class T>
+void AbortResetClearRounds(BoundedBlockingQueue<T>& q, bool withClear)
+{
+    std::mt19937 rng(1);
+    for (int k = 0; k < 300; ++k) {
+        switch (rng() % 3) {
+            case 0:
+                q.Abort();
+                std::this_thread::sleep_for(std::chrono::microseconds(rng() % 100));
+                q.Reset();
+                break;
+            case 1:
+                q.SetCapacity(1 + rng() % 8);
+                break;
+            default:
+                if (withClear) {
+                    q.Clear();
+                }
+                break;
+        }
+        std::this_thread::sleep_for(std::chrono::microseconds(rng() % 200));
+    }
+}
+
+// Pops what is left; returns how many.
+template <class T>
+long DrainCount(BoundedBlockingQueue<T>& q)
+{
+    T out;
+    long rest = 0;
+    while (q.TryPop(out)) {
+        ++rest;
+    }
+    return rest;
+}
+
 // BQ-30: Abort/Reset, SetCapacity and Clear racing blocked Push and Pop.
 // Without Clear every successful Push is popped or left queued; nothing
 // hangs and nothing leaks.
@@ -832,35 +909,13 @@ void AbortResetClearStorm(bool withClear)
                 }
             });
         }
-        std::mt19937 rng(1);
-        for (int k = 0; k < 300; ++k) {
-            switch (rng() % 3) {
-                case 0:
-                    q.Abort();
-                    std::this_thread::sleep_for(std::chrono::microseconds(rng() % 100));
-                    q.Reset();
-                    break;
-                case 1:
-                    q.SetCapacity(1 + rng() % 8);
-                    break;
-                default:
-                    if (withClear) {
-                        q.Clear();
-                    }
-                    break;
-            }
-            std::this_thread::sleep_for(std::chrono::microseconds(rng() % 200));
-        }
+        AbortResetClearRounds(q, withClear);
         stop = true;
         q.Abort();
         for (auto& t : threads) {
             t.join();
         }
-        T out;
-        long rest = 0;
-        while (q.TryPop(out)) {
-            ++rest;
-        }
+        const long rest = DrainCount(q);
         if (!withClear) {
             EXPECT_EQ(pushed.load(), popped.load() + rest);
         }
@@ -886,6 +941,24 @@ bool ThreadSleeping(long tid)
     std::getline(in, stat);
     const auto paren = stat.rfind(')'); // the name in (...) may hold spaces
     return paren != std::string::npos && paren + 2 < stat.size() && stat[paren + 2] == 'S';
+}
+
+// Polls until all threads `tids` are asleep in the queue, not still
+// spinning, 5 polls in a row (a thread also sleeps briefly on a contended
+// lock on its way there), for at most 10 s. Returns the polls in a row.
+int PollAllAsleep(const std::vector<std::atomic<long>>& tids)
+{
+    int asleepPolls = 0;
+    const auto giveUp = std::chrono::steady_clock::now() + 10s;
+    while (asleepPolls < 5 && std::chrono::steady_clock::now() < giveUp) {
+        bool all = true;
+        for (auto& tid : tids) {
+            all = all && tid.load() != 0 && ThreadSleeping(tid.load());
+        }
+        asleepPolls = all ? asleepPolls + 1 : 0;
+        std::this_thread::sleep_for(10ms);
+    }
+    return asleepPolls;
 }
 
 // BQ-31: Reset() right after Abort() must not swallow the wakeup: every call
@@ -914,19 +987,7 @@ TEST(BoundedBlockingQueueTest, AbortThenResetWakesAllBlocked)
             ++returned;
         });
     }
-    // All 12 asleep in the queue, not still spinning. Several polls in a row:
-    // a thread also sleeps briefly on a contended lock on its way there.
-    int asleepPolls = 0;
-    const auto giveUp = std::chrono::steady_clock::now() + 10s;
-    while (asleepPolls < 5 && std::chrono::steady_clock::now() < giveUp) {
-        bool all = true;
-        for (auto& tid : tids) {
-            all = all && tid.load() != 0 && ThreadSleeping(tid.load());
-        }
-        asleepPolls = all ? asleepPolls + 1 : 0;
-        std::this_thread::sleep_for(10ms);
-    }
-    EXPECT_EQ(asleepPolls, 5) << "not all 12 calls blocked";
+    EXPECT_EQ(PollAllAsleep(tids), 5) << "not all 12 calls blocked";
     empty.Abort();
     empty.Reset();
     full.Abort();
@@ -1005,30 +1066,14 @@ struct Stalling {
     }
 };
 
-template <bool kNothrowMove>
-void StalledProducer()
+// PopFor(50 ms) with the oldest item stalled returns false by its deadline.
+template <class T>
+void ExpectPopForKeepsDeadline(BoundedBlockingQueue<T>& q)
 {
-    BoundedBlockingQueue<Stalling<kNothrowMove>> q;
-    Gate gate;
-    std::thread stalled([&q, &gate] { EXPECT_TRUE(q.Emplace(0, &gate)); });
-    ASSERT_TRUE(Eventually([&q] { return q.Size() == 1; }));
-    // Tickets 1..16; ticket 8 shares the stalled ticket's lane and waits for it.
-    std::atomic<double> producerCpu{-1};
-    std::thread producer([&q, &producerCpu] {
-        const double c0 = ThreadCpuMs();
-        for (int i = 1; i <= 16; ++i) {
-            EXPECT_TRUE(q.Emplace(i, nullptr));
-        }
-        producerCpu = ThreadCpuMs() - c0;
-    });
-    ASSERT_TRUE(Eventually([&q] { return q.Size() >= 9; }));
-
-    // Blocking calls run on their own threads, so one that waits too long
-    // fails the test instead of hanging it.
     std::atomic<int64_t> popforMs{-1};
     std::atomic<bool> popforResult{true};
     std::thread popfor([&popforResult, &q, &popforMs] {
-        Stalling<kNothrowMove> o;
+        T o;
         const auto s = std::chrono::steady_clock::now();
         popforResult = q.PopFor(o, 50ms);
         popforMs = ElapsedMs(s);
@@ -1038,26 +1083,66 @@ void StalledProducer()
     EXPECT_FALSE(popforResult.load());
     EXPECT_GE(popforMs.load(), 50);
     EXPECT_LT(popforMs.load(), 2000);
+}
+
+// Pop (or TryPop) once; `cpu` gets the thread CPU time it took, `got` the
+// value taken or -2.
+template <class T>
+void TimedTake(BoundedBlockingQueue<T>& q, bool tryOnly, std::atomic<double>& cpu, std::atomic<int>& got)
+{
+    T o;
+    const double c0 = ThreadCpuMs();
+    const bool ok = tryOnly ? q.TryPop(o) : q.Pop(o);
+    cpu = ThreadCpuMs() - c0;
+    got = ok ? o.v : -2;
+}
+
+// Emplaces items 1..16; `cpu` gets the thread CPU time it took.
+template <class T>
+void EmplaceItems1To16(BoundedBlockingQueue<T>& q, std::atomic<double>& cpu)
+{
+    const double c0 = ThreadCpuMs();
+    for (int i = 1; i <= 16; ++i) {
+        EXPECT_TRUE(q.Emplace(i, nullptr));
+    }
+    cpu = ThreadCpuMs() - c0;
+}
+
+// Items next..16 are left, in order, and nothing else.
+template <class T>
+void ExpectRemainingInOrder(BoundedBlockingQueue<T>& q, int next)
+{
+    T out;
+    for (int i = next; i <= 16; ++i) {
+        ASSERT_TRUE(q.TryPop(out));
+        EXPECT_EQ(out.v, i);
+    }
+    EXPECT_TRUE(q.Empty());
+}
+
+template <bool kNothrowMove>
+void StalledProducer()
+{
+    BoundedBlockingQueue<Stalling<kNothrowMove>> q;
+    Gate gate;
+    std::thread stalled([&q, &gate] { EXPECT_TRUE(q.Emplace(0, &gate)); });
+    ASSERT_TRUE(Eventually([&q] { return q.Size() == 1; }));
+    // Tickets 1..16; ticket 8 shares the stalled ticket's lane and waits for it.
+    std::atomic<double> producerCpu{-1};
+    std::thread producer([&q, &producerCpu] { EmplaceItems1To16(q, producerCpu); });
+    ASSERT_TRUE(Eventually([&q] { return q.Size() >= 9; }));
+
+    // Blocking calls run on their own threads, so one that waits too long
+    // fails the test instead of hanging it.
+    ExpectPopForKeepsDeadline(q);
 
     // -1: still waiting; -2: returned false; else the value taken.
     std::atomic<int> popGot{-1};
     std::atomic<int> tryPopGot{-1};
     std::atomic<double> popCpu{-1};
     std::atomic<double> tryPopCpu{-1};
-    std::thread popper([&q, &popCpu, &popGot] {
-        Stalling<kNothrowMove> o;
-        const double c0 = ThreadCpuMs();
-        const bool ok = q.Pop(o);
-        popCpu = ThreadCpuMs() - c0;
-        popGot = ok ? o.v : -2;
-    });
-    std::thread tryPopper([&q, &tryPopCpu, &tryPopGot] {
-        Stalling<kNothrowMove> o;
-        const double c0 = ThreadCpuMs();
-        const bool ok = q.TryPop(o);
-        tryPopCpu = ThreadCpuMs() - c0;
-        tryPopGot = ok ? o.v : -2;
-    });
+    std::thread popper([&q, &popCpu, &popGot] { TimedTake(q, false, popCpu, popGot); });
+    std::thread tryPopper([&q, &tryPopCpu, &tryPopGot] { TimedTake(q, true, tryPopCpu, tryPopGot); });
     if constexpr (!kNothrowMove) {
         EXPECT_TRUE(Eventually([&tryPopGot] { return tryPopGot.load() != -1; }, 1s)) << "TryPop waited";
         EXPECT_EQ(tryPopGot.load(), -2);
@@ -1091,12 +1176,7 @@ void StalledProducer()
     EXPECT_LT(popCpu.load(), 100.0);
     EXPECT_LT(tryPopCpu.load(), 100.0);
     EXPECT_LT(producerCpu.load(), 100.0);
-    Stalling<kNothrowMove> out;
-    for (int i = next; i <= 16; ++i) {
-        ASSERT_TRUE(q.TryPop(out));
-        EXPECT_EQ(out.v, i);
-    }
-    EXPECT_TRUE(q.Empty());
+    ExpectRemainingInOrder(q, next);
 }
 
 TEST(BoundedBlockingQueueTest, StalledProducerKeepsDeadlinesAndDoesNotBurnCpu)
@@ -1181,6 +1261,44 @@ struct Slow {
     }
 };
 
+// SlowProducersMixedConsumers() consumer `c`: even ones Pop until aborted,
+// odd ones mix Pop, TryPop and PopFor until all is produced.
+template <bool kNothrowMove, int kProducers, int kPerProducer>
+void ConsumeSlowItems(BoundedBlockingQueue<Slow<kNothrowMove>>& q, const std::atomic<bool>& produced,
+                      std::atomic<int>& orderErrors, std::vector<std::atomic<int>>& seen, std::atomic<int>& got, int c)
+{
+    std::mt19937 rng(static_cast<unsigned>(c + 11));
+    std::vector<int64_t> last(kProducers, -1);
+    Slow<kNothrowMove> out;
+    const auto record = [&out, &last, &orderErrors, &seen, &got] {
+        const auto p = static_cast<size_t>(out.v / kPerProducer);
+        if (last[p] >= out.v % kPerProducer) {
+            ++orderErrors;
+        }
+        last[p] = out.v % kPerProducer;
+        seen[static_cast<size_t>(out.v)].fetch_add(1);
+        ++got;
+    };
+    const bool popOnly = c % 2 == 0;
+    while (popOnly ? !q.Aborted() : !produced) {
+        bool ok = false;
+        switch (popOnly ? 0 : rng() % 3) {
+            case 0:
+                ok = q.Pop(out);
+                break;
+            case 1:
+                ok = q.TryPop(out);
+                break;
+            default:
+                ok = q.PopFor(out, std::chrono::microseconds(rng() % 30));
+                break;
+        }
+        if (ok) {
+            record();
+        }
+    }
+}
+
 template <bool kNothrowMove>
 void SlowProducersMixedConsumers(size_t capacity)
 {
@@ -1195,36 +1313,7 @@ void SlowProducersMixedConsumers(size_t capacity)
     std::vector<std::thread> threads;
     for (int c = 0; c < kConsumers; ++c) {
         threads.emplace_back([&q, &produced, &orderErrors, &seen, &got, c] {
-            std::mt19937 rng(static_cast<unsigned>(c + 11));
-            std::vector<int64_t> last(kProducers, -1);
-            Slow<kNothrowMove> out;
-            const auto record = [&out, &last, &orderErrors, &seen, &got] {
-                const auto p = static_cast<size_t>(out.v / kPerProducer);
-                if (last[p] >= out.v % kPerProducer) {
-                    ++orderErrors;
-                }
-                last[p] = out.v % kPerProducer;
-                seen[static_cast<size_t>(out.v)].fetch_add(1);
-                ++got;
-            };
-            const bool popOnly = c % 2 == 0;
-            while (popOnly ? !q.Aborted() : !produced) {
-                bool ok = false;
-                switch (popOnly ? 0 : rng() % 3) {
-                    case 0:
-                        ok = q.Pop(out);
-                        break;
-                    case 1:
-                        ok = q.TryPop(out);
-                        break;
-                    default:
-                        ok = q.PopFor(out, std::chrono::microseconds(rng() % 30));
-                        break;
-                }
-                if (ok) {
-                    record();
-                }
-            }
+            ConsumeSlowItems<kNothrowMove, kProducers, kPerProducer>(q, produced, orderErrors, seen, got, c);
         });
     }
     std::vector<std::thread> producers;
@@ -1282,6 +1371,40 @@ bool StayAsleep(const std::vector<std::atomic<long>*>& tids)
     return polls == 5;
 }
 
+// PopFor(timeout) once on this thread, whose id goes to `tid`; `took` gets
+// how long it took, `result` 1 if it took an item, else 0.
+template <class T>
+void TimedPopFor(BoundedBlockingQueue<T>& q, std::chrono::seconds timeout, std::atomic<long>& tid,
+                 std::chrono::steady_clock::duration& took, std::atomic<int>& result)
+{
+    tid = syscall(SYS_gettid);
+    T o;
+    const auto start = std::chrono::steady_clock::now();
+    const bool got = q.PopFor(o, timeout);
+    took = std::chrono::steady_clock::now() - start;
+    result = got ? 1 : 0;
+}
+
+// Pop once on this thread, whose id goes to `tid`; `popped` gets the value
+// taken or -2.
+template <class T>
+void PopOnce(BoundedBlockingQueue<T>& q, std::atomic<long>& tid, std::atomic<int>& popped)
+{
+    tid = syscall(SYS_gettid);
+    T o;
+    popped = q.Pop(o) ? o.v : -2;
+}
+
+template <class T>
+void AbortAndJoin(BoundedBlockingQueue<T>& q, std::thread& popfor, std::vector<std::thread>& pops)
+{
+    q.Abort();
+    popfor.join();
+    for (auto& t : pops) {
+        t.join();
+    }
+}
+
 // False if the PopFor timed out before item 1 came (inconclusive).
 template <bool kNothrowMove>
 bool PopForPassesWakeupOnce(std::chrono::seconds timeout)
@@ -1292,12 +1415,7 @@ bool PopForPassesWakeupOnce(std::chrono::seconds timeout)
     std::atomic<int> popforResult{-1}; // -1: still waiting
     std::chrono::steady_clock::duration popforTook{};
     std::thread popfor([&popforTid, &q, &timeout, &popforTook, &popforResult] {
-        popforTid = syscall(SYS_gettid);
-        T o;
-        const auto start = std::chrono::steady_clock::now();
-        const bool got = q.PopFor(o, timeout);
-        popforTook = std::chrono::steady_clock::now() - start;
-        popforResult = got ? 1 : 0;
+        TimedPopFor(q, timeout, popforTid, popforTook, popforResult);
     });
     // EXPECT rather than ASSERT from here on: the threads must be joined.
     EXPECT_TRUE(StayAsleep({&popforTid}));
@@ -1306,11 +1424,7 @@ bool PopForPassesWakeupOnce(std::chrono::seconds timeout)
     std::vector<std::thread> pops;
     for (size_t i = 0; i < 2; ++i) {
         popped[i] = -1;
-        pops.emplace_back([&popTids, &popped, &q, i] {
-            popTids[i] = syscall(SYS_gettid);
-            T o;
-            popped[i] = q.Pop(o) ? o.v : -2;
-        });
+        pops.emplace_back([&popTids, &popped, &q, i] { PopOnce(q, popTids[i], popped[i]); });
     }
     EXPECT_TRUE(StayAsleep({&popforTid, &popTids[0], &popTids[1]}));
 
@@ -1322,11 +1436,7 @@ bool PopForPassesWakeupOnce(std::chrono::seconds timeout)
     if (popforResult.load() != -1) { // timed out before item 1 came
         gate.Open();
         stalled.join();
-        q.Abort();
-        popfor.join();
-        for (auto& t : pops) {
-            t.join();
-        }
+        AbortAndJoin(q, popfor, pops);
         EXPECT_EQ(popforResult.load(), 0);
         EXPECT_GE(popforTook, timeout) << "PopFor returned false before its deadline";
         return false;
@@ -1337,11 +1447,8 @@ bool PopForPassesWakeupOnce(std::chrono::seconds timeout)
     stalled.join();
     EXPECT_TRUE(Eventually([&popped] { return popped[0].load() != -1 && popped[1].load() != -1; }, 5s))
         << "a Pop slept with an item queued";
-    q.Abort(); // releases a Pop that missed its wakeup, so the test fails instead of hanging
-    popfor.join();
-    for (auto& t : pops) {
-        t.join();
-    }
+    // Abort() releases a Pop that missed its wakeup, so the test fails instead of hanging.
+    AbortAndJoin(q, popfor, pops);
     EXPECT_EQ(popped[0].load() + popped[1].load(), 1);
     EXPECT_EQ(std::min(popped[0].load(), popped[1].load()), 0);
     EXPECT_TRUE(q.Empty());
@@ -1424,6 +1531,40 @@ TEST(BoundedBlockingQueueTest, ThrowingPopPassesWakeupOn)
 // sleeping both grows and shrinks. Every item comes out exactly once, and
 // after about one burst in four the queue drains. With capacity 4 the producer
 // waits too; a watchdog aborts the queue if a Push never returns.
+// Pushes 0..items-1 in random bursts with random pauses, now and then
+// waiting until all are taken. False once a Push did not return or items
+// were left queued.
+bool PushInBursts(BoundedBlockingQueue<int>& q, const std::atomic<int>& got, size_t capacity, int items)
+{
+    std::mt19937 rng(41);
+    bool ok = true;
+    for (int i = 0; i < items && ok;) {
+        for (int burst = 1 + static_cast<int>(rng() % 32); burst > 0 && i < items && ok; --burst, ++i) {
+            ok = q.Push(i);
+            EXPECT_TRUE(ok) << "capacity " << capacity << ": Push " << i << " did not return in 60 s";
+        }
+        if (!ok) {
+            break;
+        }
+        switch (rng() % 4) {
+            case 0:
+                break;
+            case 1:
+                std::this_thread::yield();
+                break;
+            case 2:
+                std::this_thread::sleep_for(20us);
+                break;
+            default:
+                ok = Eventually([&got, &i] { return got.load() == i; });
+                EXPECT_TRUE(ok) << "capacity " << capacity << ": " << (i - got.load()) << " items left queued";
+                std::this_thread::sleep_for(300us);
+                break;
+        }
+    }
+    return ok;
+}
+
 TEST(BoundedBlockingQueueTest, BurstsReachSleepingConsumers)
 {
     for (size_t capacity : {BoundedBlockingQueue<int>::kUnbounded, size_t{4}}) {
@@ -1449,32 +1590,7 @@ TEST(BoundedBlockingQueueTest, BurstsReachSleepingConsumers)
             }
         });
         // EXPECT rather than ASSERT until the threads are joined.
-        std::mt19937 rng(41);
-        bool ok = true; // every Push returned and the queue drained
-        for (int i = 0; i < kItems && ok;) {
-            for (int burst = 1 + static_cast<int>(rng() % 32); burst > 0 && i < kItems && ok; --burst, ++i) {
-                ok = q.Push(i);
-                EXPECT_TRUE(ok) << "capacity " << capacity << ": Push " << i << " did not return in 60 s";
-            }
-            if (!ok) {
-                break;
-            }
-            switch (rng() % 4) {
-                case 0:
-                    break;
-                case 1:
-                    std::this_thread::yield();
-                    break;
-                case 2:
-                    std::this_thread::sleep_for(20us);
-                    break;
-                default:
-                    ok = Eventually([&got, &i] { return got.load() == i; });
-                    EXPECT_TRUE(ok) << "capacity " << capacity << ": " << (i - got.load()) << " items left queued";
-                    std::this_thread::sleep_for(300us);
-                    break;
-            }
-        }
+        const bool ok = PushInBursts(q, got, capacity, kItems); // every Push returned and the queue drained
         if (ok) {
             EXPECT_TRUE(Eventually([&got] { return got.load() == kItems; }))
                 << "got " << got.load() << " of " << kItems;
@@ -1915,6 +2031,30 @@ TEST(BoundedBlockingQueueTest, StarvedSpinnerDoesNotStallSteadyPushes)
 // kMinYields), and are passed on only for skipped items, also by a
 // signalled sleeper whose own item may be one (see PopUntil()). Late:
 // taken more than 5 ms after its push; up to 5% (15% if kIdleThreadsRun).
+// `rounds` bursts of `burst` pushes 200 us apart, each after a 30 ms lull;
+// each must be taken within 200 ms. `pushedAt` gets each item's push time.
+// Returns the items pushed.
+int PushBurstRounds(BoundedBlockingQueue<int>& q, std::vector<std::chrono::steady_clock::time_point>& pushedAt,
+                    const std::atomic<int>& got, int rounds, int burst)
+{
+    int pushed = 0;
+    for (int r = 0; r < rounds; ++r) {
+        std::this_thread::sleep_for(30ms); // sleepers settle, as in a lull
+        for (int b = 0; b < burst; ++b) {
+            pushedAt[pushed] = std::chrono::steady_clock::now();
+            EXPECT_TRUE(q.Push(pushed++));
+            if (b + 1 < burst) {
+                std::this_thread::sleep_for(200us);
+            }
+        }
+        const auto start = std::chrono::steady_clock::now();
+        while (got.load() != pushed && std::chrono::steady_clock::now() - start < 200ms) {
+        }
+        EXPECT_EQ(got.load(), pushed) << "round " << r << " not taken within 200 ms";
+    }
+    return pushed;
+}
+
 TEST(BoundedBlockingQueueTest, StarvedSpinnerDoesNotDelayBursts)
 {
     constexpr int kRounds = 40;
@@ -1947,20 +2087,7 @@ TEST(BoundedBlockingQueueTest, StarvedSpinnerDoesNotDelayBursts)
         int pushed = 0;
         if (setUp) {
             std::this_thread::sleep_for(kSettle); // all consumers waiting
-            for (int r = 0; r < kRounds; ++r) {
-                std::this_thread::sleep_for(30ms); // sleepers settle, as in a lull
-                for (int b = 0; b < kBurst; ++b) {
-                    pushedAt[pushed] = std::chrono::steady_clock::now();
-                    EXPECT_TRUE(q.Push(pushed++));
-                    if (b + 1 < kBurst) {
-                        std::this_thread::sleep_for(200us);
-                    }
-                }
-                const auto start = std::chrono::steady_clock::now();
-                while (got.load() != pushed && std::chrono::steady_clock::now() - start < 200ms) {
-                }
-                EXPECT_EQ(got.load(), pushed) << "round " << r << " not taken within 200 ms";
-            }
+            pushed = PushBurstRounds(q, pushedAt, got, kRounds, kBurst);
         }
         q.Abort();
         starved.Join();

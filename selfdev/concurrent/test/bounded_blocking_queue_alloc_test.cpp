@@ -122,42 +122,48 @@ int64_t Value(const LockedInt& v)
 // several whole blocks in a row: survivors keep FIFO order, Size() matches,
 // the destructor frees what is left (ASAN: no leak, no double free).
 template <class T>
+void FailedBlockRun(int start, int len)
+{
+    BoundedBlockingQueue<T> q;
+    std::vector<int64_t> ok;
+    size_t front = 0;
+    for (int i = 0; i < 600; ++i) {
+        bool pushed = false;
+        try {
+            FailScope fail(i >= start && i < start + len ? FailMode::kAll : FailMode::kNone);
+            pushed = q.Push(T(i));
+        } catch (const std::bad_alloc&) {
+            // The injected allocation failure is expected; `pushed` stays false.
+        }
+        if (pushed) {
+            ok.push_back(i);
+        }
+        if (i % 50 == 49) {
+            T out;
+            for (int j = 0; j < 10 && q.TryPop(out); ++j) {
+                ASSERT_LT(front, ok.size());
+                ASSERT_EQ(Value(out), ok[front++]) << "start " << start << " len " << len;
+            }
+        }
+    }
+    EXPECT_EQ(q.Size(), ok.size() - front);
+    T out;
+    while (q.TryPop(out)) {
+        ASSERT_LT(front, ok.size());
+        ASSERT_EQ(Value(out), ok[front++]);
+    }
+    EXPECT_EQ(front, ok.size());
+    for (int i = 0; i < 300; ++i) {
+        ASSERT_TRUE(q.Push(T(i))); // left for the destructor
+    }
+}
+
+template <class T>
 void FailedBlockRuns()
 {
     for (int start = 0; start < 400; start += 7) {
         for (int len : {1, 2, 17, 40}) {
-            BoundedBlockingQueue<T> q;
-            std::vector<int64_t> ok;
-            size_t front = 0;
-            for (int i = 0; i < 600; ++i) {
-                bool pushed = false;
-                try {
-                    FailScope fail(i >= start && i < start + len ? FailMode::kAll : FailMode::kNone);
-                    pushed = q.Push(T(i));
-                } catch (const std::bad_alloc&) {
-                    // The injected allocation failure is expected; `pushed` stays false.
-                }
-                if (pushed) {
-                    ok.push_back(i);
-                }
-                if (i % 50 == 49) {
-                    T out;
-                    for (int j = 0; j < 10 && q.TryPop(out); ++j) {
-                        ASSERT_LT(front, ok.size());
-                        ASSERT_EQ(Value(out), ok[front++]) << "start " << start << " len " << len;
-                    }
-                }
-            }
-            EXPECT_EQ(q.Size(), ok.size() - front);
-            T out;
-            while (q.TryPop(out)) {
-                ASSERT_LT(front, ok.size());
-                ASSERT_EQ(Value(out), ok[front++]);
-            }
-            EXPECT_EQ(front, ok.size());
-            for (int i = 0; i < 300; ++i) {
-                ASSERT_TRUE(q.Push(T(i))); // left for the destructor
-            }
+            ASSERT_NO_FATAL_FAILURE(FailedBlockRun<T>(start, len));
         }
     }
 }
@@ -224,6 +230,55 @@ TEST(BoundedBlockingQueueAllocTest, FailedBlockAllocationWakesSleepers)
     }
 }
 
+// RandomFailuresMpmc() consumer: takes items until aborted and drained,
+// counting each in `seen` and an out-of-order one per producer in `errors`.
+template <class T, int kProducers, int kPerProducer>
+void ConsumeInProducerOrder(BoundedBlockingQueue<T>& q, std::atomic<int>& errors, std::vector<std::atomic<int>>& seen,
+                            std::atomic<long>& got)
+{
+    std::vector<int64_t> last(kProducers, -1);
+    T out;
+    const auto record = [&out, &last, &errors, &seen, &got] {
+        const int64_t v = Value(out);
+        const auto p = static_cast<size_t>(v / kPerProducer);
+        if (last[p] >= v % kPerProducer) {
+            ++errors;
+        }
+        last[p] = v % kPerProducer;
+        seen[static_cast<size_t>(v)].fetch_add(1);
+        ++got;
+    };
+    while (q.Pop(out)) {
+        record();
+    }
+    while (q.TryPop(out)) {
+        record();
+    }
+}
+
+// RandomFailuresMpmc() producer `p`: pushes its items with block allocations
+// failing at random, marking each successful one in `ok`.
+template <class T, int kPerProducer>
+void PushWithRandomFailures(BoundedBlockingQueue<T>& q, std::vector<std::vector<uint8_t>>& ok,
+                            std::atomic<long>& pushed, int p)
+{
+    seed = static_cast<uint32_t>(p * 7 + 3);
+    for (int i = 0; i < kPerProducer; ++i) {
+        bool done = false;
+        try {
+            T item(int64_t{p} * kPerProducer + i); // allocates nothing
+            FailScope fail(FailMode::kRandom);
+            done = q.Push(std::move(item));
+        } catch (const std::bad_alloc&) {
+            // The injected allocation failure is expected; the item is retried.
+        }
+        if (done) {
+            ok[static_cast<size_t>(p)][static_cast<size_t>(i)] = 1;
+            ++pushed;
+        }
+    }
+}
+
 // BQ-26: producers whose block allocations fail about half the time, racing
 // consumers: every successful push comes out exactly once, in per-producer
 // order for each consumer.
@@ -241,46 +296,12 @@ void RandomFailuresMpmc(size_t capacity)
     std::atomic<int> errors{0};
     std::vector<std::thread> consumers;
     for (int c = 0; c < kConsumers; ++c) {
-        consumers.emplace_back([&q, &errors, &seen, &got] {
-            std::vector<int64_t> last(kProducers, -1);
-            T out;
-            const auto record = [&out, &last, &errors, &seen, &got] {
-                const int64_t v = Value(out);
-                const auto p = static_cast<size_t>(v / kPerProducer);
-                if (last[p] >= v % kPerProducer) {
-                    ++errors;
-                }
-                last[p] = v % kPerProducer;
-                seen[static_cast<size_t>(v)].fetch_add(1);
-                ++got;
-            };
-            while (q.Pop(out)) {
-                record();
-            }
-            while (q.TryPop(out)) {
-                record();
-            }
-        });
+        consumers.emplace_back(
+            [&q, &errors, &seen, &got] { ConsumeInProducerOrder<T, kProducers, kPerProducer>(q, errors, seen, got); });
     }
     std::vector<std::thread> producers;
     for (int p = 0; p < kProducers; ++p) {
-        producers.emplace_back([&q, &ok, &pushed, p] {
-            seed = static_cast<uint32_t>(p * 7 + 3);
-            for (int i = 0; i < kPerProducer; ++i) {
-                bool done = false;
-                try {
-                    T item(int64_t{p} * kPerProducer + i); // allocates nothing
-                    FailScope fail(FailMode::kRandom);
-                    done = q.Push(std::move(item));
-                } catch (const std::bad_alloc&) {
-                    // The injected allocation failure is expected; the item is retried.
-                }
-                if (done) {
-                    ok[static_cast<size_t>(p)][static_cast<size_t>(i)] = 1;
-                    ++pushed;
-                }
-            }
-        });
+        producers.emplace_back([&q, &ok, &pushed, p] { PushWithRandomFailures<T, kPerProducer>(q, ok, pushed, p); });
     }
     for (auto& t : producers) {
         t.join();

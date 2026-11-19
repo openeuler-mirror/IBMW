@@ -196,6 +196,34 @@ TEST(ConcurrentHashMapTest, ConcurrentTakeSameKey)
     }
 }
 
+// MixedStress thread `t`: `ops` random Emplace, Take and Visit calls.
+void RandomOps(ConcurrentHashMap<uint32_t, uint64_t>& m, std::atomic<long>& inserted, std::atomic<long>& taken, int t,
+               int ops)
+{
+    std::mt19937 rng(static_cast<uint32_t>(t) * 7919u + 1u);
+    std::uniform_int_distribution<uint32_t> key(0, 1023);
+    std::uniform_int_distribution<int> op(0, 2);
+    for (int i = 0; i < ops; ++i) {
+        uint32_t k = key(rng);
+        switch (op(rng)) {
+            case 0:
+                if (m.Emplace(k, uint64_t{k})) {
+                    ++inserted;
+                }
+                break;
+            case 1:
+                if (auto v = m.Take(k)) {
+                    EXPECT_EQ(*v, uint64_t{k});
+                    ++taken;
+                }
+                break;
+            default:
+                m.Visit(k, [k](uint64_t& v) { EXPECT_EQ(v, uint64_t{k}); });
+                break;
+        }
+    }
+}
+
 // HM-11
 TEST(ConcurrentHashMapTest, MixedStress)
 {
@@ -206,30 +234,7 @@ TEST(ConcurrentHashMapTest, MixedStress)
     std::atomic<long> taken{0};
     std::vector<std::thread> threads;
     for (int t = 0; t < kThreads; ++t) {
-        threads.emplace_back([&m, &inserted, &taken, t] {
-            std::mt19937 rng(static_cast<uint32_t>(t) * 7919u + 1u);
-            std::uniform_int_distribution<uint32_t> key(0, 1023);
-            std::uniform_int_distribution<int> op(0, 2);
-            for (int i = 0; i < kOps; ++i) {
-                uint32_t k = key(rng);
-                switch (op(rng)) {
-                    case 0:
-                        if (m.Emplace(k, uint64_t{k})) {
-                            ++inserted;
-                        }
-                        break;
-                    case 1:
-                        if (auto v = m.Take(k)) {
-                            EXPECT_EQ(*v, uint64_t{k});
-                            ++taken;
-                        }
-                        break;
-                    default:
-                        m.Visit(k, [k](uint64_t& v) { EXPECT_EQ(v, uint64_t{k}); });
-                        break;
-                }
-            }
-        });
+        threads.emplace_back([&m, &inserted, &taken, t] { RandomOps(m, inserted, taken, t, kOps); });
     }
     for (auto& th : threads) {
         th.join();
