@@ -18,13 +18,40 @@
 
 namespace ibmw::discovery {
 namespace {
+namespace asio = boost::asio;
+namespace grpc = ibmw::extensions::grpc_extension;
+
+asio::awaitable<std::string> RequestGrpcDirectory(const service_protocol::ServerAddress& address,
+                                                  std::chrono::steady_clock::time_point deadline,
+                                                  const std::shared_ptr<grpc::client::AsioHttp2Client>& client)
+{
+    auto request = std::make_shared<grpc::http2::Request>();
+    request->SetUrl(
+        {.protocol = "http", .host = address.host, .service = address.port, .path = service_protocol::kGrpcPath});
+    request->SetMethod("POST");
+    request->AddHeader("content-type", "application/grpc+json");
+    request->AddHeader("te", "trailers");
+    request->Write(service_protocol::GrpcFrame("{}"));
+    const auto remaining = deadline - std::chrono::steady_clock::now();
+    if (remaining <= std::chrono::steady_clock::duration::zero()) {
+        throw std::runtime_error("gRPC discovery timed out.");
+    }
+    auto response = co_await client->HttpSendRecvCo(request, remaining);
+    if (response->GetHttpStatus() != grpc::http2::HttpStatus::kOk) {
+        throw std::runtime_error("gRPC service directory is unavailable; upgrade the target IBMW runtime.");
+    }
+    const auto found = response->GetTrailers().find("grpc-status");
+    if (found == response->GetTrailers().end() || found->second != "0") {
+        throw std::runtime_error("gRPC service directory returned an error status.");
+    }
+    co_return std::string(service_protocol::GrpcPayload(response->GetBody().GetStringView()));
+}
+
 class Provider final : public ServiceDiscoveryProvider {
 public:
     ServiceDiscoverySnapshot Query(const ServiceDiscoveryOptions& options,
                                    std::chrono::steady_clock::time_point deadline) override
     {
-        namespace asio = boost::asio;
-        namespace grpc = ibmw::extensions::grpc_extension;
         const auto address = service_protocol::ParseServerAddress(options.endpoint, "grpc");
         auto io = std::make_shared<asio::io_context>();
         auto client = std::make_shared<grpc::client::AsioHttp2Client>(io);
@@ -40,38 +67,13 @@ public:
         });
         std::string payload;
         std::exception_ptr failure;
-        asio::co_spawn(
-            *io,
-            [&address, &deadline, &client]() -> asio::awaitable<std::string> {
-                auto request = std::make_shared<grpc::http2::Request>();
-                request->SetUrl({.protocol = "http",
-                                 .host = address.host,
-                                 .service = address.port,
-                                 .path = service_protocol::kGrpcPath});
-                request->SetMethod("POST");
-                request->AddHeader("content-type", "application/grpc+json");
-                request->AddHeader("te", "trailers");
-                request->Write(service_protocol::GrpcFrame("{}"));
-                const auto remaining = deadline - std::chrono::steady_clock::now();
-                if (remaining <= std::chrono::steady_clock::duration::zero()) {
-                    throw std::runtime_error("gRPC discovery timed out.");
-                }
-                auto response = co_await client->HttpSendRecvCo(request, remaining);
-                if (response->GetHttpStatus() != grpc::http2::HttpStatus::kOk) {
-                    throw std::runtime_error("gRPC service directory is unavailable; upgrade the target IBMW runtime.");
-                }
-                const auto found = response->GetTrailers().find("grpc-status");
-                if (found == response->GetTrailers().end() || found->second != "0") {
-                    throw std::runtime_error("gRPC service directory returned an error status.");
-                }
-                co_return std::string(service_protocol::GrpcPayload(response->GetBody().GetStringView()));
-            },
-            [&failure, &payload, &timer, &client](std::exception_ptr error, std::string value) {
-                failure = error;
-                payload = std::move(value);
-                timer.cancel();
-                client->Shutdown();
-            });
+        asio::co_spawn(*io, RequestGrpcDirectory(address, deadline, client),
+                       [&failure, &payload, &timer, &client](std::exception_ptr error, std::string value) {
+                           failure = error;
+                           payload = std::move(value);
+                           timer.cancel();
+                           client->Shutdown();
+                       });
         io->run();
         if (timedOut) {
             throw std::runtime_error("gRPC service discovery timed out.");

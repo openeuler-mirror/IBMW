@@ -125,9 +125,11 @@ class Provider final : public ServiceDiscoveryProvider {
         state.completed = false;
     }
 
-public:
-    ServiceDiscoverySnapshot Query(const ServiceDiscoveryOptions& options,
-                                   std::chrono::steady_clock::time_point deadline) override
+    static constexpr int KEEP_ALIVE_SECONDS = 10;
+    static constexpr auto REQUEST_INTERVAL = 200ms;
+
+    // Returns whether the broker uses TLS.
+    static bool ValidateBroker(const ServiceDiscoveryOptions& options)
     {
         if (!options.endpoint.starts_with("tcp://") && !options.endpoint.starts_with("ssl://")) {
             throw std::invalid_argument("MQTT broker must use tcp://host:port or ssl://host:port.");
@@ -141,14 +143,12 @@ public:
             throw std::invalid_argument("MQTT TLS credentials require an ssl:// broker.");
         }
         service_protocol::ParseServerAddress(options.endpoint, tls ? "ssl" : "tcp");
-        State state;
-        state.source = DescribeSource(options);
-        Client client; // Destroy callbacks before their State.
-        const auto id = "ibmw-service-" + service_protocol::NewInstanceId();
-        const auto replyTopic = std::string(service_protocol::kMqttReplyPrefix) + service_protocol::NewInstanceId();
-        Check(MQTTAsync_create(&client.value, options.endpoint.c_str(), id.c_str(), MQTTCLIENT_PERSISTENCE_NONE,
-                               nullptr));
-        Check(MQTTAsync_setCallbacks(client.value, &state, Lost, Arrived, nullptr));
+        return tls;
+    }
+
+    static void Connect(Client& client, State& state, const ServiceDiscoveryTlsOptions& tlsOptions, bool tls,
+                        std::chrono::steady_clock::time_point deadline)
+    {
         MQTTAsync_connectOptions connect = MQTTAsync_connectOptions_initializer;
         MQTTAsync_SSLOptions ssl = MQTTAsync_SSLOptions_initializer;
         ssl.enableServerCertAuth = 1;
@@ -161,7 +161,7 @@ public:
         connect.onSuccess = Success;
         connect.onFailure = Failure;
         connect.cleansession = 1;
-        connect.keepAliveInterval = 10;
+        connect.keepAliveInterval = KEEP_ALIVE_SECONDS;
         connect.connectTimeout =
             1 +
             std::max<int64_t>(
@@ -169,12 +169,22 @@ public:
                 std::chrono::duration_cast<std::chrono::seconds>(deadline - std::chrono::steady_clock::now()).count());
         Check(MQTTAsync_connect(client.value, &connect));
         Wait(state, deadline);
+    }
+
+    static void Subscribe(Client& client, State& state, const std::string& replyTopic,
+                          std::chrono::steady_clock::time_point deadline)
+    {
         MQTTAsync_responseOptions subscribe = MQTTAsync_responseOptions_initializer;
         subscribe.context = &state;
         subscribe.onSuccess = Success;
         subscribe.onFailure = Failure;
         Check(MQTTAsync_subscribe(client.value, replyTopic.c_str(), 1, &subscribe));
         Wait(state, deadline);
+    }
+
+    static void RequestDirectories(Client& client, State& state, const std::string& replyTopic,
+                                   std::chrono::steady_clock::time_point deadline)
+    {
         while (std::chrono::steady_clock::now() < deadline) {
             MQTTAsync_message request = MQTTAsync_message_initializer;
             request.payload = const_cast<char*>(replyTopic.data());
@@ -182,12 +192,16 @@ public:
             request.qos = 1;
             Check(MQTTAsync_sendMessage(client.value, service_protocol::kMqttRequestTopic, &request, nullptr));
             std::unique_lock lock(state.mutex);
-            state.changed.wait_until(lock, std::min(deadline, std::chrono::steady_clock::now() + 200ms),
+            state.changed.wait_until(lock, std::min(deadline, std::chrono::steady_clock::now() + REQUEST_INTERVAL),
                                      [&state] { return !state.error.empty(); });
             if (!state.error.empty()) {
                 break;
             }
         }
+    }
+
+    static ServiceDiscoverySnapshot CollectSnapshots(State& state)
+    {
         std::lock_guard lock(state.mutex);
         ServiceDiscoverySnapshot result;
         for (auto& [id, snapshot] : state.snapshots) {
@@ -197,6 +211,25 @@ public:
                                   .status = state.error.empty() ? DiscoveryStatus::kReady : DiscoveryStatus::kError,
                                   .message = state.error});
         return result;
+    }
+
+public:
+    ServiceDiscoverySnapshot Query(const ServiceDiscoveryOptions& options,
+                                   std::chrono::steady_clock::time_point deadline) override
+    {
+        const bool tls = ValidateBroker(options);
+        State state;
+        state.source = DescribeSource(options);
+        Client client; // Destroy callbacks before their State.
+        const auto id = "ibmw-service-" + service_protocol::NewInstanceId();
+        const auto replyTopic = std::string(service_protocol::kMqttReplyPrefix) + service_protocol::NewInstanceId();
+        Check(MQTTAsync_create(&client.value, options.endpoint.c_str(), id.c_str(), MQTTCLIENT_PERSISTENCE_NONE,
+                               nullptr));
+        Check(MQTTAsync_setCallbacks(client.value, &state, Lost, Arrived, nullptr));
+        Connect(client, state, options.mqtt_tls, tls, deadline);
+        Subscribe(client, state, replyTopic, deadline);
+        RequestDirectories(client, state, replyTopic, deadline);
+        return CollectSnapshots(state);
     }
 };
 } // namespace

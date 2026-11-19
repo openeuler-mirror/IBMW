@@ -105,60 +105,93 @@ void AddDiscoveryOptions(Command& command)
                       OptionValueMode::kRequired);
 }
 
-std::vector<ibmw::discovery::ServiceDiscoveryOptions> ParseDiscoveryOptions(const Invocation& invocation)
+namespace {
+using Backend = ibmw::discovery::ServiceDiscoveryBackend;
+using Options = ibmw::discovery::ServiceDiscoveryOptions;
+
+struct DiscoverySelection {
+    bool dds = false;
+    bool ros2 = false;
+    bool zenoh = false;
+    std::optional<std::string> http;
+    std::optional<std::string> grpc;
+    std::optional<std::string> mqtt;
+    ibmw::discovery::ServiceDiscoveryTlsOptions mqttTls;
+    bool registry = false;
+    std::optional<std::string> common;
+    std::optional<std::string> dd;
+    std::optional<std::string> rd;
+    std::optional<std::string> zd;
+    std::optional<std::string> zc;
+};
+
+DiscoverySelection ReadDiscoverySelection(const Invocation& invocation)
 {
-    using Backend = ibmw::discovery::ServiceDiscoveryBackend;
-    using Options = ibmw::discovery::ServiceDiscoveryOptions;
-    const bool dds = invocation.HasOption("--dds");
-    const bool ros2 = invocation.HasOption("--ros2");
-    const bool zenoh = invocation.HasOption("--zenoh");
-    const auto http = Read(invocation, "--http");
-    const auto grpc = Read(invocation, "--grpc");
-    const auto mqtt = Read(invocation, "--mqtt");
-    const auto mqttTls = ParseDiscoveryTlsOptions(invocation);
-    const bool registry = invocation.HasOption("--registry") || !(dds || ros2 || zenoh || http || grpc || mqtt);
-    const auto common = Read(invocation, "--domain");
-    const auto dd = Read(invocation, "--dds-domain");
-    const auto rd = Read(invocation, "--ros-domain");
-    const auto zd = Read(invocation, "--zenoh-domain");
-    const auto zc = Read(invocation, "--zenoh-config");
-    if ((common && !(dds || ros2)) || (dd && !dds) || (rd && !ros2) || ((zd || zc) && !zenoh) ||
-        (invocation.HasOption("--registry-path") && !registry)) {
+    DiscoverySelection selection;
+    selection.dds = invocation.HasOption("--dds");
+    selection.ros2 = invocation.HasOption("--ros2");
+    selection.zenoh = invocation.HasOption("--zenoh");
+    selection.http = Read(invocation, "--http");
+    selection.grpc = Read(invocation, "--grpc");
+    selection.mqtt = Read(invocation, "--mqtt");
+    selection.mqttTls = ParseDiscoveryTlsOptions(invocation);
+    selection.registry = invocation.HasOption("--registry") || !(selection.dds || selection.ros2 || selection.zenoh ||
+                                                                 selection.http || selection.grpc || selection.mqtt);
+    selection.common = Read(invocation, "--domain");
+    selection.dd = Read(invocation, "--dds-domain");
+    selection.rd = Read(invocation, "--ros-domain");
+    selection.zd = Read(invocation, "--zenoh-domain");
+    selection.zc = Read(invocation, "--zenoh-config");
+    const auto& s = selection;
+    if ((s.common && !(s.dds || s.ros2)) || (s.dd && !s.dds) || (s.rd && !s.ros2) || ((s.zd || s.zc) && !s.zenoh) ||
+        (invocation.HasOption("--registry-path") && !s.registry)) {
         throw std::invalid_argument("Discovery configuration requires its corresponding source to be selected.");
     }
-    std::vector<Options> result;
-    if (registry) {
-        result.push_back({.registry_path = ParseRegistryPath(invocation)});
-    }
-    if (dds) {
-        const uint32_t ddsDomain = Domain(dd.value_or(common.value_or("0")));
-        result.push_back({.backend = Backend::kDds, .domain_id = ddsDomain});
-    }
-    if (ros2) {
-        const char* env = std::getenv("ROS_DOMAIN_ID");
-        const uint32_t rosDomain = Domain(rd.value_or(common.value_or(env && *env ? env : "0")));
-        result.push_back({.backend = Backend::kRos2, .domain_id = rosDomain});
-    }
+    return selection;
+}
+
+void AddNetworkSources(const DiscoverySelection& selection, std::vector<Options>& result)
+{
     // Each aggregate gets only moved or trivial values (PR66139, see above).
-    if (zenoh) {
-        std::string domain = zd.value_or("");
-        std::filesystem::path config = zc.value_or("");
+    if (selection.zenoh) {
+        std::string domain = selection.zd.value_or("");
+        std::filesystem::path config = selection.zc.value_or("");
         result.push_back(
             {.backend = Backend::kZenoh, .zenoh_domain = std::move(domain), .zenoh_config = std::move(config)});
     }
-    if (http) {
-        std::string endpoint = *http;
+    if (selection.http) {
+        std::string endpoint = *selection.http;
         result.push_back({.backend = Backend::kHttp, .endpoint = std::move(endpoint)});
     }
-    if (grpc) {
-        std::string endpoint = *grpc;
+    if (selection.grpc) {
+        std::string endpoint = *selection.grpc;
         result.push_back({.backend = Backend::kGrpc, .endpoint = std::move(endpoint)});
     }
-    if (mqtt) {
-        std::string endpoint = *mqtt;
-        auto tls = mqttTls;
+    if (selection.mqtt) {
+        std::string endpoint = *selection.mqtt;
+        auto tls = selection.mqttTls;
         result.push_back({.backend = Backend::kMqtt, .endpoint = std::move(endpoint), .mqtt_tls = std::move(tls)});
     }
+}
+} // namespace
+
+std::vector<ibmw::discovery::ServiceDiscoveryOptions> ParseDiscoveryOptions(const Invocation& invocation)
+{
+    const auto selection = ReadDiscoverySelection(invocation);
+    std::vector<Options> result;
+    if (selection.registry) {
+        result.push_back({.registry_path = ParseRegistryPath(invocation)});
+    }
+    if (selection.dds) {
+        const uint32_t ddsDomain = Domain(selection.dd.value_or(selection.common.value_or("0")));
+        result.push_back({.backend = Backend::kDds, .domain_id = ddsDomain});
+    }
+    if (selection.ros2) {
+        const char* env = std::getenv("ROS_DOMAIN_ID");
+        const uint32_t rosDomain = Domain(selection.rd.value_or(selection.common.value_or(env && *env ? env : "0")));
+        result.push_back({.backend = Backend::kRos2, .domain_id = rosDomain});
+    }
+    AddNetworkSources(selection, result);
     return result;
 }
 

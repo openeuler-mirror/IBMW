@@ -118,6 +118,100 @@ int RemainingMs(Clock::time_point deadline)
     }
     return static_cast<int>(std::min<int64_t>(left, INT_MAX));
 }
+constexpr int MIN_HELPER_FD = STDERR_FILENO + 1;
+constexpr size_t READ_CHUNK_BYTES = 1024;
+constexpr size_t MAX_RESOLVED_ADDRESSES = 128;
+
+// Reads the helper output; both output and process exit must complete within the same deadline.
+std::string ReadHelperReply(const Fd& input, Child& child, Clock::time_point deadline)
+{
+    if (fcntl(input.Get(), F_SETFL, O_NONBLOCK) < 0) {
+        throw std::system_error(errno, std::generic_category(), "DNS pipe flags");
+    }
+    std::string reply;
+    bool finished = false;
+    while (true) {
+        const auto remaining = RemainingMs(deadline);
+        if (!finished) {
+            finished = child.Finished();
+        }
+        char buffer[READ_CHUNK_BYTES];
+        const auto count = read(input.Get(), buffer, sizeof(buffer));
+        if (count > 0) {
+            reply.append(buffer, static_cast<size_t>(count));
+            if (reply.size() > kMaxReply) {
+                throw std::runtime_error("DNS reply exceeds size limit.");
+            }
+            continue;
+        }
+        if (count < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
+            throw std::system_error(errno, std::generic_category(), "DNS pipe read");
+        }
+        if (count < 0 && errno == EINTR) {
+            continue;
+        }
+        if (finished) {
+            break;
+        }
+        pollfd descriptor{input.Get(), POLLIN, 0};
+        // EOF can precede waitable exit by a scheduling tick.
+        if (poll(count == 0 ? nullptr : &descriptor, count == 0 ? 0 : 1,
+                 count == 0 ? std::min(remaining, 1) : remaining) < 0 &&
+            errno != EINTR) {
+            throw std::system_error(errno, std::generic_category(), "DNS pipe poll");
+        }
+    }
+    return reply;
+}
+
+std::string RunDnsHelper(const std::string& executable, const std::string& host, Clock::time_point deadline)
+{
+    int pipeFds[2];
+    // Duplicate above stderr so the spawn actions also work with closed stdio.
+    // Both ends are close-on-exec, including while other queries spawn helpers.
+    // pipe2 makes creation atomic with respect to concurrent exec.
+    if (pipe2(pipeFds, O_CLOEXEC) != 0) {
+        throw std::system_error(errno, std::generic_category(), "DNS pipe");
+    }
+    Fd readOriginal(pipeFds[0]);
+    Fd writeOriginal(pipeFds[1]);
+    Fd input(fcntl(readOriginal.Get(), F_DUPFD_CLOEXEC, MIN_HELPER_FD));
+    Fd output(fcntl(writeOriginal.Get(), F_DUPFD_CLOEXEC, MIN_HELPER_FD));
+    readOriginal.Close();
+    writeOriginal.Close();
+    SpawnActions actions;
+    SpawnActions::Check(posix_spawn_file_actions_adddup2(actions.Get(), output.Get(), STDOUT_FILENO));
+    SpawnActions::Check(posix_spawn_file_actions_addclose(actions.Get(), output.Get()));
+    char* argv[] = {const_cast<char*>(executable.c_str()), const_cast<char*>(host.c_str()), nullptr};
+    pid_t pid = -1;
+    SpawnActions::Check(posix_spawn(&pid, executable.c_str(), actions.Get(), nullptr, argv, environ));
+    Child child(pid);
+    output.Close();
+    return ReadHelperReply(input, child, deadline);
+}
+
+std::vector<boost::asio::ip::tcp::endpoint> ParseHelperReply(const std::string& reply, unsigned short number)
+{
+    boost::system::error_code error;
+    std::vector<boost::asio::ip::tcp::endpoint> endpoints;
+    size_t offset = 0;
+    while (offset < reply.size()) {
+        const auto end = reply.find('\n', offset);
+        if (end == std::string::npos || endpoints.size() >= MAX_RESOLVED_ADDRESSES) {
+            throw std::runtime_error("Invalid DNS helper reply.");
+        }
+        const auto address = boost::asio::ip::make_address(reply.substr(offset, end - offset), error);
+        if (error) {
+            throw std::runtime_error("Invalid DNS helper address.");
+        }
+        endpoints.emplace_back(address, number);
+        offset = end + 1;
+    }
+    if (endpoints.empty()) {
+        throw std::runtime_error("HTTP service discovery resolved no addresses.");
+    }
+    return endpoints;
+}
 } // namespace
 
 std::vector<boost::asio::ip::tcp::endpoint> ResolveHttpEndpoints(const std::string& host, const std::string& port,
@@ -137,83 +231,8 @@ std::vector<boost::asio::ip::tcp::endpoint> ResolveHttpEndpoints(const std::stri
     }
     const auto executable =
         (std::filesystem::path(location.dli_fname).parent_path() / "ibmw_service_dns_helper").string();
-    int pipeFds[2];
-    // Duplicate above stderr so the spawn actions also work with closed stdio.
-    // Both ends are close-on-exec, including while other queries spawn helpers.
-    // pipe2 makes creation atomic with respect to concurrent exec.
-    if (pipe2(pipeFds, O_CLOEXEC) != 0) {
-        throw std::system_error(errno, std::generic_category(), "DNS pipe");
-    }
-    Fd readOriginal(pipeFds[0]);
-    Fd writeOriginal(pipeFds[1]);
-    Fd input(fcntl(readOriginal.Get(), F_DUPFD_CLOEXEC, 3));
-    std::string reply;
-    {
-        Fd output(fcntl(writeOriginal.Get(), F_DUPFD_CLOEXEC, 3));
-        readOriginal.Close();
-        writeOriginal.Close();
-        SpawnActions actions;
-        SpawnActions::Check(posix_spawn_file_actions_adddup2(actions.Get(), output.Get(), STDOUT_FILENO));
-        SpawnActions::Check(posix_spawn_file_actions_addclose(actions.Get(), output.Get()));
-        char* argv[] = {const_cast<char*>(executable.c_str()), const_cast<char*>(host.c_str()), nullptr};
-        pid_t pid = -1;
-        SpawnActions::Check(posix_spawn(&pid, executable.c_str(), actions.Get(), nullptr, argv, environ));
-        Child child(pid);
-        output.Close();
-        // Both output and process exit must complete within the same deadline.
-        if (fcntl(input.Get(), F_SETFL, O_NONBLOCK) < 0) {
-            throw std::system_error(errno, std::generic_category(), "DNS pipe flags");
-        }
-        bool finished = false;
-        while (true) {
-            const auto remaining = RemainingMs(deadline);
-            if (!finished) {
-                finished = child.Finished();
-            }
-            char buffer[1024];
-            const auto count = read(input.Get(), buffer, sizeof(buffer));
-            if (count > 0) {
-                reply.append(buffer, static_cast<size_t>(count));
-                if (reply.size() > kMaxReply) {
-                    throw std::runtime_error("DNS reply exceeds size limit.");
-                }
-                continue;
-            }
-            if (count < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
-                throw std::system_error(errno, std::generic_category(), "DNS pipe read");
-            }
-            if (count < 0 && errno == EINTR) {
-                continue;
-            }
-            if (finished) {
-                break;
-            }
-            pollfd descriptor{input.Get(), POLLIN, 0};
-            // EOF can precede waitable exit by a scheduling tick.
-            if (poll(count == 0 ? nullptr : &descriptor, count == 0 ? 0 : 1,
-                     count == 0 ? std::min(remaining, 1) : remaining) < 0 &&
-                errno != EINTR) {
-                throw std::system_error(errno, std::generic_category(), "DNS pipe poll");
-            }
-        }
-    }
-    std::vector<boost::asio::ip::tcp::endpoint> endpoints;
-    size_t offset = 0;
-    while (offset < reply.size()) {
-        const auto end = reply.find('\n', offset);
-        if (end == std::string::npos || endpoints.size() >= 128) {
-            throw std::runtime_error("Invalid DNS helper reply.");
-        }
-        const auto address = boost::asio::ip::make_address(reply.substr(offset, end - offset), error);
-        if (error) {
-            throw std::runtime_error("Invalid DNS helper address.");
-        }
-        endpoints.emplace_back(address, number);
-        offset = end + 1;
-    }
-    if (endpoints.empty()) {
-        throw std::runtime_error("HTTP service discovery resolved no addresses.");
-    }
+    const auto reply = RunDnsHelper(executable, host, deadline);
+    auto endpoints = ParseHelperReply(reply, number);
     RemainingMs(deadline);
     return endpoints;
 }

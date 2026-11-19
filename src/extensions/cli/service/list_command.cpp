@@ -23,6 +23,20 @@
 namespace ibmw::cli::service {
 namespace {
 
+void PrintTypes(const std::set<std::string>& types)
+{
+    std::cout << " [";
+    bool first = true;
+    for (const auto& type : types) {
+        if (!first) {
+            std::cout << ", ";
+        }
+        first = false;
+        std::cout << type;
+    }
+    std::cout << ']';
+}
+
 int RunList(const Invocation& invocation)
 {
     const auto snapshot = DiscoverServices(invocation);
@@ -33,16 +47,7 @@ int RunList(const Invocation& invocation)
         for (const auto& [name, types] : services) {
             std::cout << name;
             if (invocation.HasOption("--show-types")) {
-                std::cout << " [";
-                bool first = true;
-                for (const auto& type : types) {
-                    if (!first) {
-                        std::cout << ", ";
-                    }
-                    first = false;
-                    std::cout << type;
-                }
-                std::cout << ']';
+                PrintTypes(types);
             }
             std::cout << '\n';
         }

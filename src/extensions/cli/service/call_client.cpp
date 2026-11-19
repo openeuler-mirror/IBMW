@@ -16,6 +16,7 @@
 #include "call_client.h"
 
 #include <atomic>
+#include <chrono>
 #include <csignal>
 #include <future>
 #include <iostream>
@@ -74,9 +75,31 @@ struct PendingCall {
     }
 };
 
-} // namespace
+constexpr int SIGNAL_EXIT_BASE = 128;
+constexpr auto READINESS_POLL_INTERVAL = std::chrono::milliseconds(10);
+constexpr auto RESPONSE_POLL_INTERVAL = std::chrono::milliseconds(20);
 
-CallResult ExecuteCall(CallOptions options, CallTypes types, std::string_view text, std::string_view diagnosticName)
+namespace core = ibmw::runtime::core;
+
+struct LoggerGuard {
+    uint32_t previous = ibmw::common::util::SimpleLogger::GetLogLevel();
+    LoggerGuard() { ibmw::common::util::SimpleLogger::SetLogLevel(ibmw::common::util::kLogLevelWarn); }
+    ~LoggerGuard() { ibmw::common::util::SimpleLogger::SetLogLevel(previous); }
+};
+
+struct Cleanup {
+    core::Engine& engine;
+    std::future<void>& running;
+    ~Cleanup()
+    {
+        engine.Shutdown();
+        if (running.valid()) {
+            running.wait();
+        }
+    }
+};
+
+std::shared_ptr<PendingCall> PrepareRequest(const CallTypes& types, std::string_view text)
 {
     auto pending = std::make_shared<PendingCall>();
     pending->request = types.request.CreateSharedPtr();
@@ -87,27 +110,17 @@ CallResult ExecuteCall(CallOptions options, CallTypes types, std::string_view te
         throw std::invalid_argument("Invalid request fields, values or bounds for '" +
                                     std::string(types.request.TypeName()) + "'.");
     }
-    {
-        ibmw::util::BufferArray buffers;
-        if (!types.request.Serialize(types.serialization, pending->request.get(), buffers.AllocatorNativeHandle(),
-                                     buffers.BufferArrayNativeHandle())) {
-            throw std::invalid_argument("Request wire serialization failed.");
-        }
+    ibmw::util::BufferArray buffers;
+    if (!types.request.Serialize(types.serialization, pending->request.get(), buffers.AllocatorNativeHandle(),
+                                 buffers.BufferArrayNativeHandle())) {
+        throw std::invalid_argument("Request wire serialization failed.");
     }
-    auto extension = options.root["ibmw"]["extensions"]["items"][0];
-    if (extension["path"].as<std::string>().empty()) {
-        extension["path"] = CallLibrary("libibmw_" + std::string(options.backend == "http" ? "net" : options.backend) +
-                                        "_transport.so");
-    }
-    namespace core = ibmw::runtime::core;
-    struct LoggerGuard {
-        uint32_t previous = ibmw::common::util::SimpleLogger::GetLogLevel();
-        LoggerGuard() { ibmw::common::util::SimpleLogger::SetLogLevel(ibmw::common::util::kLogLevelWarn); }
-        ~LoggerGuard() { ibmw::common::util::SimpleLogger::SetLogLevel(previous); }
-    } logger;
-    core::Engine engine;
-    ibmw::rpc::ServiceRef client;
-    const ibmw::extension::ServiceClientReadinessV1* readiness = nullptr;
+    return pending;
+}
+
+void RegisterCallClient(core::Engine& engine, ibmw::rpc::ServiceRef& client, CallTypes& types,
+                        const CallOptions& options, const ibmw::extension::ServiceClientReadinessV1*& readiness)
+{
     engine.RegisterHook(core::After(core::Phase::kInitialize, core::Subsystem::kService), [&client, &engine, &types,
                                                                                            &options, &readiness] {
         client = ibmw::rpc::ServiceRef(engine.GetServiceDispatcher().GetRpcAccess("ibmw-service-call").NativeHandle());
@@ -124,41 +137,80 @@ CallResult ExecuteCall(CallOptions options, CallTypes types, std::string_view te
             }
         }
     });
+}
+
+void WaitForClientReadiness(const CallOptions& options, const CallTypes& types,
+                            const ibmw::extension::ServiceClientReadinessV1* readiness)
+{
+    if (options.backend != "dds" && options.backend != "ros2" && options.backend != "mqtt" &&
+        options.backend != "zenoh") {
+        return;
+    }
+    if (!readiness) {
+        throw std::runtime_error(
+            "The selected RPC extension lacks client readiness support; rebuild the extension with this CLI.");
+    }
+    std::cerr << "Waiting for client readiness via " << options.backend << '\n';
+    const auto readyDeadline = std::chrono::steady_clock::now() + options.discovery_timeout;
+    while (!call_signal && !readiness->IsClientReady("ibmw-service-call", types.function)) {
+        if (std::chrono::steady_clock::now() >= readyDeadline) {
+            throw std::runtime_error("Client readiness timed out; no request was sent.");
+        }
+        std::this_thread::sleep_for(READINESS_POLL_INTERVAL);
+    }
+}
+
+void WaitForResponse(PendingCall& pending, std::future<ibmw::rpc::Status>& result, const CallOptions& options)
+{
+    const auto deadline = std::chrono::steady_clock::now() + options.timeout;
+    while (!call_signal && result.wait_for(RESPONSE_POLL_INTERVAL) != std::future_status::ready) {
+        if (std::chrono::steady_clock::now() >= deadline) {
+            pending.Complete(ibmw::rpc::Status(IBMW_RPC_STATUS_TIMEOUT));
+            break;
+        }
+    }
+}
+
+CallResult ReadCallResult(std::future<ibmw::rpc::Status>& result, const CallTypes& types, const PendingCall& pending,
+                          std::string_view diagnosticName)
+{
+    const auto status = result.get();
+    if (!status.OK()) {
+        std::cerr << diagnosticName << ": " << status.ToString() << '\n';
+        return {1, {}};
+    }
+    const auto response = types.response.SimpleSerialize("json", pending.response.get());
+    if (response.empty()) {
+        throw std::runtime_error("Response JSON serialization failed.");
+    }
+    return {0, response};
+}
+} // namespace
+
+CallResult ExecuteCall(CallOptions options, CallTypes types, std::string_view text, std::string_view diagnosticName)
+{
+    auto pending = PrepareRequest(types, text);
+    auto extension = options.root["ibmw"]["extensions"]["items"][0];
+    if (extension["path"].as<std::string>().empty()) {
+        extension["path"] = CallLibrary("libibmw_" + std::string(options.backend == "http" ? "net" : options.backend) +
+                                        "_transport.so");
+    }
+    LoggerGuard logger;
+    core::Engine engine;
+    ibmw::rpc::ServiceRef client;
+    const ibmw::extension::ServiceClientReadinessV1* readiness = nullptr;
+    RegisterCallClient(engine, client, types, options, readiness);
     engine.Initialize({.config_node = options.root});
     Signals signals;
     auto running = engine.AsyncStart();
-    struct Cleanup {
-        core::Engine& engine;
-        std::future<void>& running;
-        ~Cleanup()
-        {
-            engine.Shutdown();
-            if (running.valid()) {
-                running.wait();
-            }
-        }
-    } cleanup{engine, running};
-    if (options.backend == "dds" || options.backend == "ros2" || options.backend == "mqtt" ||
-        options.backend == "zenoh") {
-        if (!readiness) {
-            throw std::runtime_error(
-                "The selected RPC extension lacks client readiness support; rebuild the extension with this CLI.");
-        }
-        std::cerr << "Waiting for client readiness via " << options.backend << '\n';
-        const auto readyDeadline = std::chrono::steady_clock::now() + options.discovery_timeout;
-        while (!call_signal && !readiness->IsClientReady("ibmw-service-call", types.function)) {
-            if (std::chrono::steady_clock::now() >= readyDeadline) {
-                throw std::runtime_error("Client readiness timed out; no request was sent.");
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        }
-    }
+    Cleanup cleanup{engine, running};
+    WaitForClientReadiness(options, types, readiness);
     if (call_signal) {
         const auto interrupted = call_signal;
         engine.Shutdown();
         running.get();
         std::cerr << diagnosticName << ": interrupted before sending; no request was sent.\n";
-        return {128 + interrupted, {}};
+        return {SIGNAL_EXIT_BASE + interrupted, {}};
     }
     auto result = pending->result.get_future();
     pending->context.SetTimeout(options.timeout);
@@ -169,29 +221,14 @@ CallResult ExecuteCall(CallOptions options, CallTypes types, std::string_view te
             types.function, pending->context, pending->request.get(), pending->response.get(),
             ibmw::rpc::ClientCallback([pending](uint32_t status) { pending->Complete(ibmw::rpc::Status(status)); }));
     }
-    const auto deadline = std::chrono::steady_clock::now() + options.timeout;
-    while (!call_signal && result.wait_for(std::chrono::milliseconds(20)) != std::future_status::ready) {
-        if (std::chrono::steady_clock::now() >= deadline) {
-            pending->Complete(ibmw::rpc::Status(IBMW_RPC_STATUS_TIMEOUT));
-            break;
-        }
-    }
+    WaitForResponse(*pending, result, options);
     const int interrupted = call_signal;
     engine.Shutdown();
     running.get();
     if (interrupted) {
         std::cerr << diagnosticName << ": interrupted; the request may already have executed.\n";
-        return {128 + interrupted, {}};
+        return {SIGNAL_EXIT_BASE + interrupted, {}};
     }
-    const auto status = result.get();
-    if (!status.OK()) {
-        std::cerr << diagnosticName << ": " << status.ToString() << '\n';
-        return {1, {}};
-    }
-    const auto response = types.response.SimpleSerialize("json", pending->response.get());
-    if (response.empty()) {
-        throw std::runtime_error("Response JSON serialization failed.");
-    }
-    return {0, response};
+    return ReadCallResult(result, types, *pending, diagnosticName);
 }
 } // namespace ibmw::cli::service

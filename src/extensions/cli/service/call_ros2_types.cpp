@@ -17,6 +17,7 @@
 #include "extension_api/ibmw_extension_export.h"
 
 #include <regex>
+#include <string_view>
 #include <rclcpp/typesupport_helpers.hpp>
 #include <rosidl_typesupport_introspection_cpp/service_introspection.hpp>
 #include "type_support/ros2/ros2_text_serialization.h"
@@ -24,6 +25,8 @@
 namespace ibmw::cli::service {
 namespace {
 using Members = rosidl_typesupport_introspection_cpp::MessageMembers;
+constexpr std::string_view JSON_FORMAT = "json";
+
 struct MessageType {
     std::string name;
     const Members* members;
@@ -33,67 +36,89 @@ struct MessageType {
         if (!members || !members->init_function || !members->fini_function || !members->size_of_) {
             throw std::runtime_error("Incomplete ROS 2 message introspection.");
         }
-        base = {.type_name = [](void* p) { return ibmw::util::ToIbmwStringView(static_cast<MessageType*>(p)->name); },
-                .create = [](void* p) -> void* {
-                    const auto* m = static_cast<MessageType*>(p)->members;
-                    auto* message = ::operator new(m->size_of_);
-                    try {
-                        m->init_function(message, rosidl_runtime_cpp::MessageInitialization::ALL);
-                    } catch (...) {
-                        ::operator delete(message);
-                        throw;
-                    }
-                    return message;
-                },
-                .destroy =
-                    [](void* p, void* message) {
-                        static_cast<MessageType*>(p)->members->fini_function(message);
-                        ::operator delete(message);
-                    },
-                .copy =
-                    [](void* p, const void* from, void* to) {
-                        const auto& m = *static_cast<MessageType*>(p)->members;
-                        ibmw::ros2::text_detail::ReadMessage(ibmw::ros2::text_detail::WriteMessage(from, m), to, m);
-                    },
-                .move =
-                    [](void* p, void* from, void* to) {
-                        const auto& m = *static_cast<MessageType*>(p)->members;
-                        ibmw::ros2::text_detail::ReadMessage(ibmw::ros2::text_detail::WriteMessage(from, m), to, m);
-                    },
-                .serialize =
-                    [](void* p, ibmw_string_view_t format, const void* message,
-                       const ibmw_buffer_array_allocator_t* allocator, ibmw_buffer_array_t* buffers) {
-                        try {
-                            if (ibmw::util::ToStdStringView(format) != "json") {
-                                return false;
-                            }
-                            return ibmw::util::text::Store(
-                                ibmw::ros2::text_detail::WriteMessage(message, *static_cast<MessageType*>(p)->members),
-                                allocator, buffers);
-                        } catch (...) {
-                            return false;
-                        }
-                    },
-                .deserialize =
-                    [](void* p, ibmw_string_view_t format, ibmw_buffer_array_view_t buffers, void* message) {
-                        try {
-                            if (ibmw::util::ToStdStringView(format) != "json") {
-                                return false;
-                            }
-                            ibmw::ros2::text_detail::ReadMessage(ibmw::util::text::Parse(buffers), message,
-                                                                 *static_cast<MessageType*>(p)->members);
-                            return true;
-                        } catch (...) {
-                            return false;
-                        }
-                    },
+        base = {.type_name = TypeName,
+                .create = Create,
+                .destroy = Destroy,
+                .copy = Copy,
+                .move = Move,
+                .serialize = Serialize,
+                .deserialize = Deserialize,
                 .serialization_types_supported_num = [](void*) -> size_t { return 1; },
-                .serialization_types_supported_list = [](void*) -> const ibmw_string_view_t* {
-                    static const ibmw_string_view_t formats[] = {{"json", 4}};
-                    return formats;
-                },
+                .serialization_types_supported_list = SupportedFormats,
                 .custom_type_support_ptr = [](void*) -> const void* { return nullptr; },
                 .ctx = this};
+    }
+
+private:
+    static ibmw_string_view_t TypeName(void* p)
+    {
+        return ibmw::util::ToIbmwStringView(static_cast<MessageType*>(p)->name);
+    }
+
+    static void* Create(void* p)
+    {
+        const auto* m = static_cast<MessageType*>(p)->members;
+        auto* message = ::operator new(m->size_of_);
+        try {
+            m->init_function(message, rosidl_runtime_cpp::MessageInitialization::ALL);
+        } catch (...) {
+            ::operator delete(message);
+            throw;
+        }
+        return message;
+    }
+
+    static void Destroy(void* p, void* message)
+    {
+        static_cast<MessageType*>(p)->members->fini_function(message);
+        ::operator delete(message);
+    }
+
+    static void Copy(void* p, const void* from, void* to)
+    {
+        const auto& m = *static_cast<MessageType*>(p)->members;
+        ibmw::ros2::text_detail::ReadMessage(ibmw::ros2::text_detail::WriteMessage(from, m), to, m);
+    }
+
+    static void Move(void* p, void* from, void* to)
+    {
+        const auto& m = *static_cast<MessageType*>(p)->members;
+        ibmw::ros2::text_detail::ReadMessage(ibmw::ros2::text_detail::WriteMessage(from, m), to, m);
+    }
+
+    static bool Serialize(void* p, ibmw_string_view_t format, const void* message,
+                          const ibmw_buffer_array_allocator_t* allocator, ibmw_buffer_array_t* buffers)
+    {
+        try {
+            if (ibmw::util::ToStdStringView(format) != JSON_FORMAT) {
+                return false;
+            }
+            return ibmw::util::text::Store(
+                ibmw::ros2::text_detail::WriteMessage(message, *static_cast<MessageType*>(p)->members), allocator,
+                buffers);
+        } catch (...) {
+            return false;
+        }
+    }
+
+    static bool Deserialize(void* p, ibmw_string_view_t format, ibmw_buffer_array_view_t buffers, void* message)
+    {
+        try {
+            if (ibmw::util::ToStdStringView(format) != JSON_FORMAT) {
+                return false;
+            }
+            ibmw::ros2::text_detail::ReadMessage(ibmw::util::text::Parse(buffers), message,
+                                                 *static_cast<MessageType*>(p)->members);
+            return true;
+        } catch (...) {
+            return false;
+        }
+    }
+
+    static const ibmw_string_view_t* SupportedFormats(void*)
+    {
+        static const ibmw_string_view_t formats[] = {{JSON_FORMAT.data(), JSON_FORMAT.size()}};
+        return formats;
     }
 };
 struct Ros2CallTypes final : NativeCallTypes {

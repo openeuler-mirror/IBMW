@@ -16,11 +16,65 @@
 #include <map>
 #include <set>
 #include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
 #include "engine/discovery/discovery_provider.h"
 #include "engine/discovery/service_discovery_protocol.h"
 
 namespace ibmw::discovery {
 namespace {
+constexpr std::string_view ROS2_REQUEST_PREFIX = "rq/";
+constexpr std::string_view ROS2_REPLY_PREFIX = "rr/";
+constexpr std::string_view IBMW_REQUEST_PREFIX = "ibmw_rpc/rq/";
+constexpr std::string_view IBMW_REPLY_PREFIX = "ibmw_rpc/rr/";
+
+struct Pair {
+    std::set<std::string> requests;
+    std::set<std::string> responses;
+    std::string name;
+};
+using Pairs = std::map<std::pair<std::string, std::string>, Pair>;
+
+// Extracts the service name and naming convention from a request/reply topic; false for other topics.
+bool ParseServiceTopic(const std::string& topic, bool request, std::string& name, std::string& convention)
+{
+    const auto prefix = request ? ROS2_REQUEST_PREFIX : ROS2_REPLY_PREFIX;
+    const auto suffix = request ? "Request" : "Reply";
+    if (topic.starts_with(prefix) && topic.ends_with(suffix)) {
+        name = topic.substr(prefix.size(), topic.size() - prefix.size() - std::char_traits<char>::length(suffix));
+        convention = "ros2/";
+        return true;
+    }
+    const auto ibmwPrefix = request ? IBMW_REQUEST_PREFIX : IBMW_REPLY_PREFIX;
+    if (topic.starts_with(ibmwPrefix)) {
+        name = topic.substr(ibmwPrefix.size());
+        convention = "ibmw/";
+        return true;
+    }
+    return false;
+}
+
+Pairs CollectPairs(const DiscoverySnapshot& endpoints)
+{
+    Pairs pairs;
+    for (const auto& endpoint : endpoints.endpoints) {
+        const bool request = endpoint.role == EndpointRole::kSubscriber;
+        std::string name;
+        std::string convention;
+        if (!ParseServiceTopic(endpoint.wire_topic_name, request, name, convention)) {
+            continue;
+        }
+        if (name.empty() || endpoint.wire_type_name.empty()) {
+            continue;
+        }
+        auto& pair = pairs[{endpoint.participant_id, convention + name}];
+        pair.name = '/' + name;
+        (request ? pair.requests : pair.responses).insert(endpoint.wire_type_name);
+    }
+    return pairs;
+}
+
 class Provider final : public ServiceDiscoveryProvider {
 public:
     ServiceDiscoverySnapshot Query(const ServiceDiscoveryOptions& options,
@@ -36,35 +90,7 @@ public:
         if (!endpoints.Succeeded()) {
             throw std::runtime_error("DDS endpoint discovery failed.");
         }
-        struct Pair {
-            std::set<std::string> requests;
-            std::set<std::string> responses;
-            std::string name;
-        };
-        std::map<std::pair<std::string, std::string>, Pair> pairs;
-        for (const auto& endpoint : endpoints.endpoints) {
-            const auto& topic = endpoint.wire_topic_name;
-            const bool request = endpoint.role == EndpointRole::kSubscriber;
-            const auto prefix = request ? "rq/" : "rr/";
-            const auto suffix = request ? "Request" : "Reply";
-            std::string name;
-            std::string convention;
-            if (topic.starts_with(prefix) && topic.ends_with(suffix)) {
-                name = topic.substr(3, topic.size() - 3 - std::char_traits<char>::length(suffix));
-                convention = "ros2/";
-            } else if (topic.starts_with(request ? "ibmw_rpc/rq/" : "ibmw_rpc/rr/")) {
-                name = topic.substr(12);
-                convention = "ibmw/";
-            } else {
-                continue;
-            }
-            if (name.empty() || endpoint.wire_type_name.empty()) {
-                continue;
-            }
-            auto& pair = pairs[{endpoint.participant_id, convention + name}];
-            pair.name = '/' + name;
-            (request ? pair.requests : pair.responses).insert(endpoint.wire_type_name);
-        }
+        const auto pairs = CollectPairs(endpoints);
         ServiceDiscoverySnapshot result;
         const auto source = DescribeSource(options);
         for (const auto& [identity, pair] : pairs) {
