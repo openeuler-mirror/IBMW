@@ -495,7 +495,8 @@ def gen_cc_file(module_str, services, idl_file_stem, idl_gencode_path):
             rsp_dds_tn = m.get("rsp_dds_type_name")
             sync_ctor_body.append(f"""  {{
     ibmw::rpc::ServiceFunc serviceCallback(
-        [this](const ibmw_service_context_base_t* ctx, const void* req, void* rsp, ibmw_function_base_t* resultCallbackPtr) {{
+        [this](const ibmw_service_context_base_t* ctx, const void* req, void* rsp, """
+                                  f"""ibmw_function_base_t* resultCallbackPtr) {{
           ibmw::rpc::ServiceCallback resultCallback(resultCallbackPtr);
 
           ibmw::rpc::ContextRef ctxRef(ctx);
@@ -513,11 +514,12 @@ def gen_cc_file(module_str, services, idl_file_stem, idl_gencode_path):
         {_ts_call(req, req_dds_tn)},
         {_ts_call(rsp, rsp_dds_tn)},
         std::move(serviceCallback));
-  }}""")  # noqa: E501
+  }}""")
 
-        sections.append(f"""{svc_name}SyncService::{svc_name}SyncService() : ibmw::rpc::ServiceBase(kRpcType, k{svc_name}Name) {{
+        sections.append(f"""{svc_name}SyncService::{svc_name}SyncService() : """
+                        f"""ibmw::rpc::ServiceBase(kRpcType, k{svc_name}Name) {{
 {chr(10).join(sync_ctor_body)}
-}}""")  # noqa: E501
+}}""")
 
     sections.append("")
 
@@ -533,7 +535,8 @@ def gen_cc_file(module_str, services, idl_file_stem, idl_gencode_path):
             rsp_dds_tn = m.get("rsp_dds_type_name")
             async_ctor_body.append(f"""  {{
     ibmw::rpc::ServiceFunc serviceCallback(
-        [this](const ibmw_service_context_base_t* ctx, const void* req, void* rsp, ibmw_function_base_t* resultCallbackPtr) {{
+        [this](const ibmw_service_context_base_t* ctx, const void* req, void* rsp, """
+                                   f"""ibmw_function_base_t* resultCallbackPtr) {{
           auto resultCallbackFuncPtr = std::make_shared<ibmw::rpc::ServiceCallback>(resultCallbackPtr);
 
           ibmw::rpc::ContextRef ctxRef(ctx);
@@ -552,11 +555,12 @@ def gen_cc_file(module_str, services, idl_file_stem, idl_gencode_path):
         {_ts_call(req, req_dds_tn)},
         {_ts_call(rsp, rsp_dds_tn)},
         std::move(serviceCallback));
-  }}""")  # noqa: E501
+  }}""")
 
-        sections.append(f"""{svc_name}AsyncService::{svc_name}AsyncService() : ibmw::rpc::ServiceBase(kRpcType, k{svc_name}Name) {{
+        sections.append(f"""{svc_name}AsyncService::{svc_name}AsyncService() : """
+                        f"""ibmw::rpc::ServiceBase(kRpcType, k{svc_name}Name) {{
 {chr(10).join(async_ctor_body)}
-}}""")  # noqa: E501
+}}""")
 
     sections.append("")
 
@@ -572,7 +576,8 @@ def gen_cc_file(module_str, services, idl_file_stem, idl_gencode_path):
             rsp_dds_tn = m.get("rsp_dds_type_name")
             co_ctor_body.append(f"""  {{
     ibmw::rpc::ServiceFunc serviceCallback(
-        [this](const ibmw_service_context_base_t* ctx, const void* req, void* rsp, ibmw_function_base_t* resultCallbackPtr) {{
+        [this](const ibmw_service_context_base_t* ctx, const void* req, void* rsp, """
+                                f"""ibmw_function_base_t* resultCallbackPtr) {{
           auto handlePtr = std::make_shared<ibmw::rpc::CoRpcHandle>(
               [this](ibmw::rpc::ContextRef ctxRef, const void* reqPtr, void* rspPtr)
                   -> ibmw::co::Task<ibmw::rpc::Status> {{
@@ -606,11 +611,12 @@ def gen_cc_file(module_str, services, idl_file_stem, idl_gencode_path):
         {_ts_call(req, req_dds_tn)},
         {_ts_call(rsp, rsp_dds_tn)},
         std::move(serviceCallback));
-  }}""")  # noqa: E501
+  }}""")
 
-        sections.append(f"""{svc_name}CoService::{svc_name}CoService() : ibmw::rpc::CoServiceBase(kRpcType, k{svc_name}Name) {{
+        sections.append(f"""{svc_name}CoService::{svc_name}CoService() : """
+                        f"""ibmw::rpc::CoServiceBase(kRpcType, k{svc_name}Name) {{
 {chr(10).join(co_ctor_body)}
-}}""")  # noqa: E501
+}}""")
 
     sections.append("")
 
@@ -633,13 +639,14 @@ def gen_cc_file(module_str, services, idl_file_stem, idl_gencode_path):
           {_ts_call(rsp, rsp_dds_tn)})))
     return false;""")
 
-        sections.append(f"""bool Register{svc_name}ClientFunc(ibmw::rpc::ServiceRef serviceRef, std::string_view serviceName) {{
+        sections.append(f"""bool Register{svc_name}ClientFunc("""
+                        f"""ibmw::rpc::ServiceRef serviceRef, std::string_view serviceName) {{
 {chr(10).join(reg_body)}
   return true;
 }}
 bool Register{svc_name}ClientFunc(ibmw::rpc::ServiceRef serviceRef) {{
   return Register{svc_name}ClientFunc(serviceRef, k{svc_name}Name);
-}}""")  # noqa: E501
+}}""")
 
     sections.append("")
 
@@ -780,7 +787,8 @@ std::future<ibmw::rpc::Status> {svc_name}FutureAccess::{m["name"]}(
         for m in svc["methods"]:
             method_names.append(f'    std::string(kRpcType) + ":/" + serviceName + "/{m["name"]}",')
 
-        sections.append(f"""void {svc_name}CoClient::Init(const std::shared_ptr<::ibmw::context::Context> & ctxPtr, std::string serviceName) {{
+        sections.append(f"""void {svc_name}CoClient::Init("""
+                        f"""const std::shared_ptr<::ibmw::context::Context> & ctxPtr, std::string serviceName) {{
   const ::ibmw::rpc::ServiceRef rpcHandle = ::ibmw::context::Context::GetRawRef(*ctxPtr).GetService();
 
   if (not serviceName.empty())
@@ -801,7 +809,7 @@ std::vector<std::string> {svc_name}CoClient::GetMethodNames(std::string serviceN
   return {{
 {chr(10).join(method_names)}
   }};
-}}""")  # noqa: E501
+}}""")
 
     sections.append("")
 
@@ -839,7 +847,8 @@ ibmw::co::Task<ibmw::rpc::Status> {svc_name}IbmwImpl::{m["name"]}(
 }}
 """)
 
-        sections.append(f"""void {svc_name}CoServer::Init(const std::shared_ptr<::ibmw::context::Context> & ctxPtr, std::string serviceName) {{
+        sections.append(f"""void {svc_name}CoServer::Init("""
+                        f"""const std::shared_ptr<::ibmw::context::Context> & ctxPtr, std::string serviceName) {{
   if (serviceName.empty())
     serviceName = "{module_str}.{svc_name}";
 
@@ -864,7 +873,7 @@ std::vector<std::string> {svc_name}CoServer::GetMethodNames(std::string serviceN
     std::weak_ptr<::ibmw::context::Context> weakCtxPtr,
     std::shared_ptr<{svc_name}CoServer> res)
     : weak_ctx_ptr_(std::move(weakCtxPtr)), res_(std::move(res)) {{}}
-{"".join(impl_method_impls)}""")  # noqa: E501
+{"".join(impl_method_impls)}""")
 
     # Assemble the cc file
     cc = f"""/**

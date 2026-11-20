@@ -21,6 +21,12 @@ import re
 import sys
 from typing import Any
 
+# Validation queries the open transport plugin registry (see
+# tools/ibmw_gen/transports/__init__.py), so adding a new transport does not
+# require editing this file.
+import transports as _transports
+from generators.user_code import UserCodeError, validate_user_code
+
 try:
     import yaml
 except ImportError:
@@ -385,12 +391,6 @@ VALID_ZERO_COPY_CONFIG = {"auto", "strict", "compat"}
 # absolute rule, so validation reports those combinations as errors.
 _SHM_CAPABLE_TRANSPORTS = {"iceoryx", "shm", "dds"}
 
-# The VALID_TRANSPORTS closed enum was removed. Validation
-# now queries the open transport plugin registry — see
-# tools/ibmw_gen/transports/__init__.py. Adding a new transport no
-# longer requires editing this file.
-import transports as _transports  # noqa: E402  (after constants)
-from generators.user_code import UserCodeError, validate_user_code  # noqa: E402
 VALID_APP_TYPES = {"pubsub", "rpc", "bare"}
 
 EXPERIMENTAL_ACTION_FIBONACCI = "example_interfaces/action/Fibonacci"

@@ -134,18 +134,20 @@ def test_revalidation_binds_archive_and_lane_identity(tmp_path):
 
 def test_generic_managed_csv_lifecycle_is_formally_comparable(tmp_path):
     csv_path, result_path = tmp_path / "source.csv", tmp_path / "result.json"
-    script = """import hashlib,json,os,signal,sys,time
+    script = ("""import hashlib,json,os,signal,sys,time
 csv_path,result_path=sys.argv[1:]
 def stop(*_):
  data=b'label,count,min_us,avg_us,stddev_us,p50_us,p90_us,p99_us,p999_us,max_us\\nabc_ros2_4KB,3000,1,2,1,1,2,3,4,5\\n'
  open(csv_path,'wb').write(data)
  stat=open('/proc/self/stat').read(); ticks=int(stat[stat.rfind(')')+2:].split()[19])
- identity={'schema':'ibmw.abc.collector-managed.v1','run_id':os.environ['MW_PERF_RUN_ID'],'producer_pid':os.getpid(),'producer_start_time_ticks':ticks,'lane':'A','complete':True,'latency_csv_sha256':hashlib.sha256(data).hexdigest()}
+ identity={'schema':'ibmw.abc.collector-managed.v1','run_id':os.environ['MW_PERF_RUN_ID'],"""
+              """'producer_pid':os.getpid(),'producer_start_time_ticks':ticks,'lane':'A','complete':True,"""
+              """'latency_csv_sha256':hashlib.sha256(data).hexdigest()}
  open(result_path,'w').write(json.dumps({'lane':'A','valid':True,'collector_managed':identity}))
  sys.exit(0)
 signal.signal(signal.SIGTERM,stop)
 while True: time.sleep(.01)
-"""
+""")
     artifact = {"schema": "mw_perf.latency.csv.v1", "format": "LatencyStats CSV",
                 "path": str(csv_path), "result_path": str(result_path), "required": True,
                 "lane": "A", "expected_label": "abc_ros2_4KB", "expected_count": 3000}
@@ -175,18 +177,20 @@ while True: time.sleep(.01)
 
 def test_generic_managed_s_lane_lifecycle_is_formally_comparable(tmp_path):
     csv_path, result_path = tmp_path / "source.csv", tmp_path / "result.json"
-    script = """import hashlib,json,os,signal,sys,time
+    script = ("""import hashlib,json,os,signal,sys,time
 csv_path,result_path=sys.argv[1:]
 def stop(*_):
  data=b'label,count,min_us,avg_us,stddev_us,p50_us,p90_us,p99_us,p999_us,max_us\\nshm_send_4KB,3000,1,2,1,1,2,3,4,5\\n'
  open(csv_path,'wb').write(data)
  stat=open('/proc/self/stat').read(); ticks=int(stat[stat.rfind(')')+2:].split()[19])
- identity={'schema':'ibmw.abc.collector-managed.v1','run_id':os.environ['MW_PERF_RUN_ID'],'producer_pid':os.getpid(),'producer_start_time_ticks':ticks,'lane':'S','complete':True,'latency_csv_sha256':hashlib.sha256(data).hexdigest()}
+ identity={'schema':'ibmw.abc.collector-managed.v1','run_id':os.environ['MW_PERF_RUN_ID'],"""
+              """'producer_pid':os.getpid(),'producer_start_time_ticks':ticks,'lane':'S','complete':True,"""
+              """'latency_csv_sha256':hashlib.sha256(data).hexdigest()}
  open(result_path,'w').write(json.dumps({'lane':'S','valid':True,'collector_managed':identity}))
  sys.exit(0)
 signal.signal(signal.SIGTERM,stop)
 while True: time.sleep(.01)
-"""
+""")
     artifact = {"schema": "mw_perf.latency.csv.v1", "format": "LatencyStats CSV",
                 "path": str(csv_path), "result_path": str(result_path), "required": True,
                 "lane": "S", "expected_label": "shm_send_4KB", "expected_count": 3000}

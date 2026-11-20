@@ -16,6 +16,7 @@ import importlib.util
 import json
 import os
 import random
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -495,7 +496,8 @@ class PerfRunnerTest(unittest.TestCase):
         self.assertEqual(m.bootstrap_delta(pairs, "a", "b", "x", random.Random(2), 1000)["delta"], 7.5)
 
     def test_measured_window_end_precedes_cooldown(self):
-        source = P.read_text()
+        # Compare tokens, not layout: drop all whitespace from the source.
+        source = re.sub(r"\s+", "", P.read_text())
         end = source.index("end_sample_ns=time.monotonic_ns()")
         cooldown = source.index("natural_deadline=time.monotonic()+cooldown+3")
         elapsed = source.index("cpu_elapsed=(end_sample_ns-start_sample_ns)")
@@ -568,7 +570,7 @@ class PerfRunnerTest(unittest.TestCase):
         self.assertIn('"PERF_SUBSCRIBER_RUNNING"', source)
         self.assertIn('"PERF_PUBLISHER_RUNNING"', source)
         self.assertIn('publisher did not complete controlled shutdown', source)
-        self.assertIn('add_argument("--resume",action="store_true")', source)
+        self.assertIn('add_argument("--resume",action="store_true")', re.sub(r"\s+", "", source))
 
     def test_unpaced_probe_is_diagnostic_only_even_when_lossless(self):
         lossy = m.classify_unpaced_probe({"valid": False, "throughput": 500000, "reconciliation": {"valid": False}})

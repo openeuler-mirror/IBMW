@@ -115,7 +115,7 @@ cpu25 0 0 0 0 0 0 13061792732177 3243503458314 88995415
 domain0 00000000,0f000000 1 2 3
 cpu26 0 0 0 0 0 0 7 8 9
 """
-FAKE_APP = '''#!%s -I
+FAKE_APP = ('''#!%s -I
 import json, re, sys, time
 from pathlib import Path
 text=Path(sys.argv[1]).read_text()
@@ -125,13 +125,17 @@ window={"measure_begin_monotonic_ns":begin,"measure_end_monotonic_ns":end,"valid
 wait=lambda ns:time.sleep(max(0,(ns-time.monotonic_ns())/1e9))
 if "publisher_status_path" in text:
     print("PERF_PUBLISHER_RUNNING",flush=True);wait(end)
-    Path(find("publisher_status_path")).write_text(json.dumps({**window,"attempts":60,"success":60,"fail":0,"first_attempt_seq":1,"last_attempt_seq":60,"first_success_seq":1,"last_success_seq":60,"completed_send_window":True}))
+    Path(find("publisher_status_path")).write_text(json.dumps({**window,"attempts":60,"success":60,"fail":0,'''
+            '''"first_attempt_seq":1,"last_attempt_seq":60,"first_success_seq":1,"last_success_seq":60,'''
+            '''"completed_send_window":True}))
 else:
     print("PERF_SUBSCRIBER_RUNNING",flush=True);wait(end)
-    Path(find("status_path")).write_text(json.dumps({**window,"received_measured":60,"unique_measured":60,"duplicate":0,"out_of_order":0,"missing":0,"span_missing":0,"first_seq":1,"last_seq":60,"invalid":0}))
-    Path(find("csv_path")).write_text("label,count,min_us,avg_us,stddev_us,p50_us,p90_us,p99_us,p999_us,max_us\\nfake,60,1,1,0,1,1,1,1,1\\n")
+    Path(find("status_path")).write_text(json.dumps({**window,"received_measured":60,"unique_measured":60,'''
+            '''"duplicate":0,"out_of_order":0,"missing":0,"span_missing":0,"first_seq":1,"last_seq":60,"invalid":0}))
+    Path(find("csv_path")).write_text("label,count,min_us,avg_us,stddev_us,p50_us,p90_us,p99_us,p999_us,'''
+            '''max_us\\nfake,60,1,1,0,1,1,1,1,1\\n")
     time.sleep(30)
-''' % sys.executable
+''') % sys.executable
 FAKE_BROKER = f'#!{sys.executable} -I\nimport time\ntime.sleep(60)\n'
 FAKE_BENCH = f'''#!{sys.executable} -I
 print('{{"iterations":20000000,"elapsed_ns":20000000,"ns_per_op":1.0,"reporter_bound":false}}')

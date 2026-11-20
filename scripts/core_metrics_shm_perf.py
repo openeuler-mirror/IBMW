@@ -800,7 +800,10 @@ def yaml(path, publisher, hz, warmup, measured, cooldown, csv_path="", status_pa
   scheduling:
     executors: [{{name: work_thread_pool, type: thread_pool, options: {{thread_num: 2}}}}]
   messaging:
-    drivers: [{{type: {DRIVER_NAME}, options: {{listener_thread_name: "perf_{rid}", benchmark_profile: "{profile['name']}", publisher_too_slow_policy: "{profile['publisher_too_slow_policy']}", subscriber_queue_full_policy: "{profile['subscriber_queue_full_policy']}", subscriber_queue_capacity: {profile['queue_capacity']}}}}}]
+    drivers: [{{type: {DRIVER_NAME}, options: {{listener_thread_name: "perf_{rid}", benchmark_profile: '''
+                    f'''"{profile['name']}", publisher_too_slow_policy: "{profile['publisher_too_slow_policy']}",'''
+                    f''' subscriber_queue_full_policy: "{profile['subscriber_queue_full_policy']}", '''
+                    f'''subscriber_queue_capacity: {profile['queue_capacity']}}}}}]
     {route}: [{{topic: "{TOPIC}", enable_drivers: [{DRIVER_NAME}]}}]
   modules:
     modules: [{{name: {module}, log_level: WARN}}]
@@ -816,7 +819,7 @@ def yaml(path, publisher, hz, warmup, measured, cooldown, csv_path="", status_pa
     measure_end_monotonic_ns: {measure_end_ns}
     warmup_messages: 0
     label: core_metrics_shm_lossless_v1_4KiB
-{tail}''')  # noqa: E501
+{tail}''')
     return gate.sha(path)
 
 

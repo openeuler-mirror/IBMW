@@ -945,7 +945,7 @@ def test_trusted_contract_loader_supports_v1_and_pattern_v2():
 
 @pytest.mark.parametrize("exit_code, expect_supported", [(0, True), (7, False)])
 def test_managed_p0a_requires_zero_exit_before_finalization(tmp_path, exit_code, expect_supported):
-    script = r'''
+    script = (r'''
 import hashlib,json,os,signal,struct,time
 fd=int(os.environ["MW_PERF_COMM_TRACE_DIR_FD"])
 def ticks():
@@ -956,17 +956,32 @@ def put(name,data):
     finally: os.close(out)
 def stop(*_):
     signal.signal(signal.SIGTERM,signal.SIG_IGN)
-    identity={"run_id":os.environ["MW_PERF_RUN_ID"],"capability_id":os.environ["MW_PERF_CAPABILITY_ID"],"path_id":os.environ["MW_PERF_PATH_ID"],"deployment_mode":os.environ["MW_PERF_DEPLOYMENT_MODE"]}
+    identity={"run_id":os.environ["MW_PERF_RUN_ID"],"capability_id":os.environ["MW_PERF_CAPABILITY_ID"],'''
+              r'''"path_id":os.environ["MW_PERF_PATH_ID"],"deployment_mode":os.environ["MW_PERF_DEPLOYMENT_MODE"]}
     stream="11"*16
-    meta={"schema":"mw_perf.dds_comm_trace.meta.v1",**identity,"finalized":True,"stream_id":stream,"producer_pid":os.getpid(),"producer_start_time_ticks":ticks(),"topology_generation":os.environ["MW_PERF_TOPOLOGY_GENERATION"],"topology_sha256":os.environ["MW_PERF_TOPOLOGY_SHA256"],"trace_mode":os.environ["IBMW_COMM_TRACE"],"sampling_algorithm":0,"sampling_permyriad":10000}
+    meta={"schema":"mw_perf.dds_comm_trace.meta.v1",**identity,"finalized":True,"stream_id":stream,'''
+              r'''"producer_pid":os.getpid(),"producer_start_time_ticks":ticks(),'''
+              r'''"topology_generation":os.environ["MW_PERF_TOPOLOGY_GENERATION"],'''
+              r'''"topology_sha256":os.environ["MW_PERF_TOPOLOGY_SHA256"],'''
+              r'''"trace_mode":os.environ["IBMW_COMM_TRACE"],"sampling_algorithm":0,"sampling_permyriad":10000}
     meta_raw=json.dumps(meta,separators=(",",":")).encode(); put("stream.meta.json",meta_raw)
-    record=bytearray(64); struct.pack_into("<QQ",record,0,10,20); record[16:32]=bytes.fromhex("33"*16); struct.pack_into("<iI",record,32,0,1); struct.pack_into("<I",record,56,7); record[60:64]=bytes((1,0,1,0))
-    header=bytearray(256); header[:8]=b"IBMWDCT\0"; struct.pack_into("<HHHHB",header,8,1,256,1,64,1); header[24:40]=bytes.fromhex(stream); header[40:72]=hashlib.sha256(meta_raw).digest(); struct.pack_into("<IIQQQQQQ",header,72,os.getpid(),0,ticks(),0,1,0,0,0); struct.pack_into("<Q",header,128,0); header[136:168]=hashlib.sha256(record).digest(); header[168]=2; struct.pack_into("<H",header,170,10000); put("stream.000000.ibct",bytes(header)+record)
-    seal={"schema":"mw_perf.dds_comm_trace.seal.v1",**identity,"finalized":True,"stream_id":stream,"producer_pid":os.getpid(),"producer_start_time_ticks":ticks(),"trace_mode":"full","sampling_algorithm":0,"sampling_permyriad":10000,"segment_count":1,"record_count":1,"exported":1,"dropped":0,"invalid_identity":0,"unsupported_async":0,"export_discarded":0,"io_error":False,"pending":0,"active_producers":0,"sealed":True}
+    record=bytearray(64); struct.pack_into("<QQ",record,0,10,20); record[16:32]=bytes.fromhex("33"*16); '''
+              r'''struct.pack_into("<iI",record,32,0,1); struct.pack_into("<I",record,56,7); '''
+              r'''record[60:64]=bytes((1,0,1,0))
+    header=bytearray(256); header[:8]=b"IBMWDCT\0"; struct.pack_into("<HHHHB",header,8,1,256,1,64,1); '''
+              r'''header[24:40]=bytes.fromhex(stream); header[40:72]=hashlib.sha256(meta_raw).digest(); '''
+              r'''struct.pack_into("<IIQQQQQQ",header,72,os.getpid(),0,ticks(),0,1,0,0,0); struct.pack_into("<Q",'''
+              r'''header,128,0); header[136:168]=hashlib.sha256(record).digest(); header[168]=2; '''
+              r'''struct.pack_into("<H",header,170,10000); put("stream.000000.ibct",bytes(header)+record)
+    seal={"schema":"mw_perf.dds_comm_trace.seal.v1",**identity,"finalized":True,"stream_id":stream,'''
+              r'''"producer_pid":os.getpid(),"producer_start_time_ticks":ticks(),"trace_mode":"full",'''
+              r'''"sampling_algorithm":0,"sampling_permyriad":10000,"segment_count":1,"record_count":1,'''
+              r'''"exported":1,"dropped":0,"invalid_identity":0,"unsupported_async":0,"export_discarded":0,'''
+              r'''"io_error":False,"pending":0,"active_producers":0,"sealed":True}
     put("stream.seal.json",json.dumps(seal,separators=(",",":")).encode()); os.fsync(fd); raise SystemExit(EXIT_CODE)
 signal.signal(signal.SIGTERM,stop)
 while True: time.sleep(.01)
-'''.replace("EXIT_CODE", str(exit_code))  # noqa: E501
+''').replace("EXIT_CODE", str(exit_code))
     config = tmp_path / "config.json"
     config.write_text(json.dumps({
         "validation_profile": "p0a",
@@ -1017,12 +1032,13 @@ while True: time.sleep(.01)
 
 
 def test_managed_exact_run_publishes_and_offline_validates_v4_identity(tmp_path):
-    script = r'''
+    script = (r'''
 import hashlib,json,os,signal,struct,time
 fd=int(os.environ["MW_PERF_COMM_TRACE_DIR_FD"])
 trace_root=os.readlink(f"/proc/self/fd/{fd}")
 run_root=os.path.dirname(os.path.dirname(trace_root))
-identity={"run_id":os.environ["MW_PERF_RUN_ID"],"capability_id":os.environ["MW_PERF_CAPABILITY_ID"],"path_id":os.environ["MW_PERF_PATH_ID"],"deployment_mode":os.environ["MW_PERF_DEPLOYMENT_MODE"]}
+identity={"run_id":os.environ["MW_PERF_RUN_ID"],"capability_id":os.environ["MW_PERF_CAPABILITY_ID"],'''
+              r'''"path_id":os.environ["MW_PERF_PATH_ID"],"deployment_mode":os.environ["MW_PERF_DEPLOYMENT_MODE"]}
 def ticks():
     raw=open("/proc/self/stat").read(); return int(raw[raw.rfind(")")+1:].split()[19])
 start_ticks=ticks()
@@ -1034,38 +1050,69 @@ def artifact(relative,schema,**fields):
     value={"schema":schema,**identity,"finalized":True,**fields}
     target=os.path.join(run_root,relative)
     with open(target,"x") as out:
-        json.dump(value,out,separators=(",",":")); out.write("\n" if relative.endswith(".jsonl") else ""); out.flush(); os.fsync(out.fileno())
+        json.dump(value,out,separators=(",",":")); out.write("\n" if relative.endswith(".jsonl") else ""); '''
+              r'''out.flush(); os.fsync(out.fileno())
 def stop(*_):
     signal.signal(signal.SIGTERM,signal.SIG_IGN)
     artifact("capability/hook_callgraph.json","mw_perf.p0a.hook_callgraph.v1",hooks_verified=True,conclusion="pass")
     artifact("validation/fault_injection.json","mw_perf.p0a.fault_injection.v1",fault_detected=True,conclusion="pass")
-    artifact("validation/rollback.json","mw_perf.p0a.rollback.v1",rollback_succeeded=True,health_check_passed=True,conclusion="pass")
+    artifact("validation/rollback.json","mw_perf.p0a.rollback.v1",rollback_succeeded=True,'''
+              r'''health_check_passed=True,conclusion="pass")
     artifact("normalized/comm_events.jsonl","mw_perf.comm_event.v1")
     artifact("normalized/latency_samples.jsonl","mw_perf.latency_sample.v1")
     artifact("capability/communication_latency.json","mw_perf.communication_latency.v1",conclusion="pass")
     artifact("validation/communication_delivery.json","mw_perf.communication_delivery.v1",conclusion="pass")
     stream="11"*16
-    controls={"producer_pid":os.getpid(),"producer_start_time_ticks":start_ticks,"topology_generation":os.environ["MW_PERF_TOPOLOGY_GENERATION"],"topology_sha256":os.environ["MW_PERF_TOPOLOGY_SHA256"],"trace_mode":os.environ["IBMW_COMM_TRACE"]}
-    meta={"schema":"mw_perf.dds_comm_trace.meta.v1",**identity,"finalized":True,"stream_id":stream,**controls,"sampling_algorithm":0,"sampling_permyriad":10000}
+    controls={"producer_pid":os.getpid(),"producer_start_time_ticks":start_ticks,'''
+              r'''"topology_generation":os.environ["MW_PERF_TOPOLOGY_GENERATION"],'''
+              r'''"topology_sha256":os.environ["MW_PERF_TOPOLOGY_SHA256"],"trace_mode":os.environ["IBMW_COMM_TRACE"]}
+    meta={"schema":"mw_perf.dds_comm_trace.meta.v1",**identity,"finalized":True,"stream_id":stream,**controls,'''
+              r'''"sampling_algorithm":0,"sampling_permyriad":10000}
     meta_raw=json.dumps(meta,separators=(",",":")).encode(); trace_put("stream.meta.json",meta_raw)
     records=[]
     for kind,start,end in ((1,10,20),(2,20,30),(3,40,70)):
-        record=bytearray(64); struct.pack_into("<QQ",record,0,start,end); record[16:32]=bytes.fromhex("33"*16); struct.pack_into("<iI",record,32,0,1); record[40:56]=bytes.fromhex(("00" if kind==1 else "44")*16); struct.pack_into("<I",record,56,7); record[60:64]=bytes((kind,0,1,0)); records.append(record)
+        record=bytearray(64); struct.pack_into("<QQ",record,0,start,end); record[16:32]=bytes.fromhex("33"*16); '''
+              r'''struct.pack_into("<iI",record,32,0,1); record[40:56]=bytes.fromhex(("00" if kind==1 else '''
+              r'''"44")*16); struct.pack_into("<I",record,56,7); record[60:64]=bytes((kind,0,1,0)); '''
+              r'''records.append(record)
     payload=b"".join(records)
-    header=bytearray(256); header[:8]=b"IBMWDCT\0"; struct.pack_into("<HHHHB",header,8,1,256,1,64,1); header[24:40]=bytes.fromhex(stream); header[40:72]=hashlib.sha256(meta_raw).digest(); struct.pack_into("<IIQQQQQQ",header,72,os.getpid(),0,start_ticks,0,3,0,0,0); struct.pack_into("<Q",header,128,0); header[136:168]=hashlib.sha256(payload).digest(); header[168]=2; struct.pack_into("<H",header,170,10000); trace_put("stream.000000.ibct",bytes(header)+payload)
-    seal={"schema":"mw_perf.dds_comm_trace.seal.v1",**identity,"finalized":True,"stream_id":stream,"producer_pid":os.getpid(),"producer_start_time_ticks":start_ticks,"trace_mode":"full","sampling_algorithm":0,"sampling_permyriad":10000,"segment_count":1,"record_count":3,"exported":3,"dropped":0,"invalid_identity":0,"unsupported_async":0,"export_discarded":0,"io_error":False,"pending":0,"active_producers":0,"sealed":True}
+    header=bytearray(256); header[:8]=b"IBMWDCT\0"; struct.pack_into("<HHHHB",header,8,1,256,1,64,1); '''
+              r'''header[24:40]=bytes.fromhex(stream); header[40:72]=hashlib.sha256(meta_raw).digest(); '''
+              r'''struct.pack_into("<IIQQQQQQ",header,72,os.getpid(),0,start_ticks,0,3,0,0,0); '''
+              r'''struct.pack_into("<Q",header,128,0); header[136:168]=hashlib.sha256(payload).digest(); '''
+              r'''header[168]=2; struct.pack_into("<H",header,170,10000); trace_put("stream.000000.ibct",'''
+              r'''bytes(header)+payload)
+    seal={"schema":"mw_perf.dds_comm_trace.seal.v1",**identity,"finalized":True,"stream_id":stream,'''
+              r'''"producer_pid":os.getpid(),"producer_start_time_ticks":start_ticks,"trace_mode":"full",'''
+              r'''"sampling_algorithm":0,"sampling_permyriad":10000,"segment_count":1,"record_count":3,'''
+              r'''"exported":3,"dropped":0,"invalid_identity":0,"unsupported_async":0,"export_discarded":0,'''
+              r'''"io_error":False,"pending":0,"active_producers":0,"sealed":True}
     trace_put("stream.seal.json",json.dumps(seal,separators=(",",":")).encode())
     exact_stream=stream
-    exact_meta={"schema":"mw_perf.dds_exact_callback.meta.v1",**identity,"finalized":True,"stream_id":exact_stream,**controls,"record_size":72}
-    exact_meta_raw=json.dumps(exact_meta,separators=(",",":")).encode(); trace_put("trace.exact.meta.json",exact_meta_raw)
-    exact_record=bytearray(72); struct.pack_into("<QQ",exact_record,0,50,60); exact_record[16:32]=bytes.fromhex("33"*16); struct.pack_into("<iI",exact_record,32,0,1); exact_record[40:56]=bytes.fromhex("44"*16); struct.pack_into("<Q",exact_record,56,73); exact_record[64:67]=bytes((1,0,1))
-    exact_header=bytearray(160); exact_header[:8]=b"IBMWDCE\0"; struct.pack_into("<HHHB",exact_header,8,1,160,72,1); exact_header[16:32]=bytes.fromhex(exact_stream); exact_header[32:64]=hashlib.sha256(exact_meta_raw).digest(); struct.pack_into("<I",exact_header,64,os.getpid()); struct.pack_into("<Q",exact_header,72,start_ticks); struct.pack_into("<Q",exact_header,80,1); exact_header[128:160]=hashlib.sha256(exact_record).digest(); trace_put("trace.ibce",bytes(exact_header)+exact_record)
-    exact_seal={"schema":"mw_perf.dds_exact_callback.seal.v1",**identity,"finalized":True,"stream_id":exact_stream,"producer_pid":os.getpid(),"producer_start_time_ticks":start_ticks,"trace_mode":"full","record_count":1,"dropped":0,"invalid_identity":0,"missing_registration":0,"unsupported_async":0,"unsupported_multi_handler":0,"pending":0,"io_error":False,"sealed":True}
+    exact_meta={"schema":"mw_perf.dds_exact_callback.meta.v1",**identity,"finalized":True,'''
+              r'''"stream_id":exact_stream,**controls,"record_size":72}
+    exact_meta_raw=json.dumps(exact_meta,separators=(",",":")).encode(); trace_put("trace.exact.meta.json",'''
+              r'''exact_meta_raw)
+    exact_record=bytearray(72); struct.pack_into("<QQ",exact_record,0,50,60); '''
+              r'''exact_record[16:32]=bytes.fromhex("33"*16); struct.pack_into("<iI",exact_record,32,0,1); '''
+              r'''exact_record[40:56]=bytes.fromhex("44"*16); struct.pack_into("<Q",exact_record,56,73); '''
+              r'''exact_record[64:67]=bytes((1,0,1))
+    exact_header=bytearray(160); exact_header[:8]=b"IBMWDCE\0"; struct.pack_into("<HHHB",exact_header,8,1,160,72,'''
+              r'''1); exact_header[16:32]=bytes.fromhex(exact_stream); '''
+              r'''exact_header[32:64]=hashlib.sha256(exact_meta_raw).digest(); struct.pack_into("<I",'''
+              r'''exact_header,64,os.getpid()); struct.pack_into("<Q",exact_header,72,start_ticks); '''
+              r'''struct.pack_into("<Q",exact_header,80,1); '''
+              r'''exact_header[128:160]=hashlib.sha256(exact_record).digest(); trace_put("trace.ibce",'''
+              r'''bytes(exact_header)+exact_record)
+    exact_seal={"schema":"mw_perf.dds_exact_callback.seal.v1",**identity,"finalized":True,'''
+              r'''"stream_id":exact_stream,"producer_pid":os.getpid(),"producer_start_time_ticks":start_ticks,'''
+              r'''"trace_mode":"full","record_count":1,"dropped":0,"invalid_identity":0,"missing_registration":0,'''
+              r'''"unsupported_async":0,"unsupported_multi_handler":0,"pending":0,"io_error":False,"sealed":True}
     trace_put("trace.exact.seal.json",json.dumps(exact_seal,separators=(",",":")).encode()); os.fsync(fd)
     raise SystemExit(0)
 signal.signal(signal.SIGTERM,stop)
 while True: time.sleep(.01)
-'''  # noqa: E501
+''')
     config = tmp_path / "config.json"
     config.write_text(json.dumps({
         "validation_profile": "p0a",

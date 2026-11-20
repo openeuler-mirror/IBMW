@@ -38,27 +38,31 @@ def csv_text(label="abc_ros2_4KB", count="3000", value="1.0"):
     return ",".join(CSV_SCHEMA) + "\n" + ",".join([label, count] + [value] * 8) + "\n"
 
 
-FAKE_SHM_APP = """#!/bin/sh
+FAKE_SHM_APP = ("""#!/bin/sh
 cfg=$1
 value() { sed -n "s/^ *$1: *//p" "$cfg"; }
 [ -d "$IBMW_SHM_ROOT" ] || exit 3
 printf '%s %s\\n' "$IBMW_SHM_ROOT" "$IBMW_SHM_DOMAIN" >>"$(dirname "$cfg")/shm-env.txt"
 printf '%s\\n' "$$" >"$(dirname "$cfg")/$(basename "$0").pid"
 finish() {
-  printf '%s\\n' '{"valid":true,"attempted_measured":3000,"received_measured":3000,"unique_measured":3000,"missing":0,"duplicate":0,"out_of_order":0,"invalid_payload":0,"invalid_timestamp":0}' >"$(value status_path)"
-  printf '%s\\n%s\\n' 'label,count,min_us,avg_us,stddev_us,p50_us,p90_us,p99_us,p999_us,max_us' 'shm_send_4KB,3000,1,1,1,1,1,1,1,1' >"$(value csv_path)"
+  printf '%s\\n' '{"valid":true,"attempted_measured":3000,"received_measured":3000,"unique_measured":3000,"""
+                """"missing":0,"duplicate":0,"out_of_order":0,"invalid_payload":0,"invalid_timestamp":0}' """
+                """>"$(value status_path)"
+  printf '%s\\n%s\\n' 'label,count,min_us,avg_us,stddev_us,p50_us,p90_us,p99_us,p999_us,max_us' 'shm_send_4KB,"""
+                """3000,1,1,1,1,1,1,1,1' >"$(value csv_path)"
   exit 0
 }
 if [ "$(basename "$0")" = shm_send_subscriber_app ]; then
   trap finish INT
 else
-  [ -n "$FAKE_HOLD_PUBLISHER_STATUS" ] || printf '%s\\n' '{"completion":true,"attempted_total":3050,"attempted_measured":3000,"valid":true}' >"$(value publisher_status_path)"
+  [ -n "$FAKE_HOLD_PUBLISHER_STATUS" ] || printf '%s\\n' '{"completion":true,"attempted_total":3050,"""
+                """"attempted_measured":3000,"valid":true}' >"$(value publisher_status_path)"
   trap 'exit 0' INT
 fi
 while :; do sleep 0.05; done
-"""  # noqa: E501
+""")
 
-FAKE_ABC_ENDPOINT = """#!/bin/sh
+FAKE_ABC_ENDPOINT = ("""#!/bin/sh
 role=; csv=; status=
 while [ $# -gt 0 ]; do
   case "$1" in --role) role=$2; shift;; --csv) csv=$2; shift;; --status) status=$2; shift;; esac
@@ -67,11 +71,14 @@ done
 case "$(basename "$0")" in ibmw_abc_ros2_endpoint) label=abc_ros2_4KB;; *) label=abc_dds_4KB;; esac
 if [ "$role" = sub ]; then
   sleep 1
-  printf '%s\\n%s\\n' 'label,count,min_us,avg_us,stddev_us,p50_us,p90_us,p99_us,p999_us,max_us' "$label,3000,1,1,1,1,1,1,1,1" >"$csv"
-  printf '%s\\n' '{"valid":true,"attempted_measured":3000,"received_measured":3000,"unique_measured":3000,"missing":0,"duplicate":0,"out_of_order":0,"invalid_payload":0,"invalid_timestamp":0}' >"$status"
+  printf '%s\\n%s\\n' 'label,count,min_us,avg_us,stddev_us,p50_us,p90_us,p99_us,p999_us,max_us' "$label,3000,1,1,"""
+                     """1,1,1,1,1,1" >"$csv"
+  printf '%s\\n' '{"valid":true,"attempted_measured":3000,"received_measured":3000,"unique_measured":3000,"""
+                     """"missing":0,"duplicate":0,"out_of_order":0,"invalid_payload":0,"invalid_timestamp":0}' """
+                     """>"$status"
 fi
 exit 0
-"""  # noqa: E501
+""")
 
 REPOSITORY = Path(__file__).resolve().parents[5]
 

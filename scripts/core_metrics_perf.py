@@ -790,7 +790,11 @@ def yaml(path, publisher, hz, warmup, measured, cooldown, csv_path="", status_pa
   scheduling:
     executors: [{{name: work_thread_pool, type: thread_pool, options: {{thread_num: 2}}}}]
   messaging:
-    drivers: [{{type: iceoryx, options: {{listener_thread_name: "perf_{rid}", benchmark_profile: "{LOSSLESS_PROFILE['name']}", publisher_too_slow_policy: "{LOSSLESS_PROFILE['publisher_too_slow_policy']}", subscriber_queue_full_policy: "{LOSSLESS_PROFILE['subscriber_queue_full_policy']}", subscriber_queue_capacity: {LOSSLESS_PROFILE['queue_capacity']}}}}}]
+    drivers: [{{type: iceoryx, options: {{listener_thread_name: "perf_{rid}", benchmark_profile: '''
+                    f'''"{LOSSLESS_PROFILE['name']}", publisher_too_slow_policy: '''
+                    f'''"{LOSSLESS_PROFILE['publisher_too_slow_policy']}", subscriber_queue_full_policy: '''
+                    f'''"{LOSSLESS_PROFILE['subscriber_queue_full_policy']}", subscriber_queue_capacity: '''
+                    f'''{LOSSLESS_PROFILE['queue_capacity']}}}}}]
     {route}: [{{topic: "iox_bench_ctx_topic", enable_drivers: [iceoryx]}}]
   modules:
     modules: [{{name: IoxLoanedCtx{role}Module, log_level: WARN}}]
@@ -806,7 +810,7 @@ IoxLoanedCtx{role}Module:
     measure_end_monotonic_ns: {measure_end_ns}
     warmup_messages: 0
     label: core_metrics_lossless_v2_4KiB
-{tail}''')  # noqa: E501
+{tail}''')
     return sha(path)
 
 
@@ -1270,9 +1274,8 @@ def run_trial(mode, build_dir, trial, hz, measured, quality=True, warmup=10, coo
             time.sleep(min(1, max(0, (end_ns - time.monotonic_ns()) / 1_000_000_000)))
         # Freeze the measured wall-clock window with the sampled counters;
         # cooldown and natural shutdown are deliberately outside denominators.
-        # Compact spelling kept: scripts/tests/test_core_metrics_perf.py checks this source text.
-        end_sample_ns=time.monotonic_ns()  # noqa: E225
-        measured_end={k:proc_ticks(v.pid) for k, v in procs.items()}  # noqa: E225,E231
+        end_sample_ns = time.monotonic_ns()
+        measured_end = {k: proc_ticks(v.pid) for k, v in procs.items()}
         if any(v is None for v in measured_end.values()):
             raise InvalidTrial("endpoint proc ticks unreadable")
         if TRIAL_OBSERVER:
@@ -1280,8 +1283,7 @@ def run_trial(mode, build_dir, trial, hz, measured, quality=True, warmup=10, coo
         # Let the application execute its registered cooldown and natural
         # module Stop(), which writes correctness artifacts. CPU accounting
         # remains frozen at measured_end above.
-        # Compact spelling kept: scripts/tests/test_core_metrics_perf.py checks this source text.
-        natural_deadline=time.monotonic()+cooldown+3  # noqa: E225,E226
+        natural_deadline = time.monotonic() + cooldown + 3
         send_end_ns = end_ns + cooldown * 1_000_000_000
         while p.poll() is None and time.monotonic_ns() < send_end_ns:
             time.sleep(.05)
@@ -1316,8 +1318,7 @@ def run_trial(mode, build_dir, trial, hz, measured, quality=True, warmup=10, coo
         if counter_conservation_failed:
             raise InvalidTrial("counter conservation failed")
         elapsed = measured
-        # Compact spelling kept: scripts/tests/test_core_metrics_perf.py checks this source text.
-        cpu_elapsed=(end_sample_ns-start_sample_ns) / 1_000_000_000  # noqa: E225,E226
+        cpu_elapsed = (end_sample_ns - start_sample_ns) / 1_000_000_000
         hzclock = os.sysconf(os.sysconf_names["SC_CLK_TCK"])
         cpu_by = {}
         for k in procs:
@@ -1993,8 +1994,7 @@ def _main():
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     ap.add_argument("--dependency-source-pool", type=Path)
     ap.add_argument("--skip-build", action="store_true")
-    # Compact spelling kept: scripts/tests/test_core_metrics_perf.py checks this source text.
-    ap.add_argument("--resume",action="store_true")  # noqa: E231
+    ap.add_argument("--resume", action="store_true")
     ap.add_argument("--e2e-only", action="store_true")
     ap.add_argument("--diagnostic-conservation", action="store_true",
                     help="run three short conservation trials; never produces an acceptance verdict")
