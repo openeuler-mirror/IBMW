@@ -55,7 +55,7 @@ void AddOptions(Command& command)
 } // namespace
 } // namespace ibmw::cli::log
 
-int RunLogCommand(int argc, const char* const* argv)
+int RunLogCommand(int argc, const char* const * argv)
 {
     using namespace ibmw::cli;
     try {

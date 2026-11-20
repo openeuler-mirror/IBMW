@@ -200,7 +200,7 @@ int RunCliCommandFromProviders(int argc, char** argv, const std::filesystem::pat
         auto providers = LoadProviders(configPath);
         const LoadedCommand* command = FindCommand(providers, argv[0]);
         if (command != nullptr) {
-            return command->invoke(argc, const_cast<const char* const*>(argv));
+            return command->invoke(argc, const_cast<const char* const *>(argv));
         }
     } catch (const std::exception& error) {
         std::cerr << "CLI provider loading failed: " << error.what() << '\n';

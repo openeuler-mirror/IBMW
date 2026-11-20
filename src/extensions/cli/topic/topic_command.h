@@ -15,4 +15,4 @@
 
 #pragma once
 
-int RunTopicCommand(int argc, const char* const* argv);
+int RunTopicCommand(int argc, const char* const * argv);

@@ -116,7 +116,7 @@ const MediaTypeEntry* FindByContentType(std::string_view contentType)
 // set afterwards so a peer cannot override them.
 void ReadPeerMeta(const DynRequest& req, ibmw::transport::Context& ctx)
 {
-    for (auto const& field : req) {
+    for (const auto& field : req) {
         auto key = ibmw::common::util::HttpHeaderDecode(ibmw::common::net::ToStdStringView(field.name_string()));
         if (!IsPeerMetaKeyAllowed(key)) {
             continue;

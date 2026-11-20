@@ -56,6 +56,8 @@ KeepEmptyLinesAtTheStartOfBlocks: false
 MaxEmptyLinesToKeep: 1
 PointerAlignment: Left
 DerivePointerAlignment: false
+# A '*' or '&' that follows a qualifier gets a space: "const char* const * argv".
+SpaceAroundPointerQualifiers: After
 SpacesBeforeTrailingComments: 1
 # Include order is grouped by hand (own header, std, third party, project).
 SortIncludes: Never

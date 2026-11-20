@@ -24,7 +24,7 @@
 #include "info_command.h"
 #include "list_command.h"
 
-int RunModuleCommand(int argc, const char* const* argv)
+int RunModuleCommand(int argc, const char* const * argv)
 {
     try {
         ibmw::cli::Command module("ibmw module", "Inspect registered local modules");

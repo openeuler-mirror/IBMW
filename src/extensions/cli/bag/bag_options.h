@@ -106,9 +106,9 @@ struct ConvertCliOptions {
 };
 
 void PrintBagUsage();
-RecordCliOptions ParseRecordOptions(int argc, const char* const* argv);
-InfoCliOptions ParseInfoOptions(int argc, const char* const* argv);
-PlayCliOptions ParsePlayOptions(int argc, const char* const* argv);
-ConvertCliOptions ParseConvertOptions(int argc, const char* const* argv);
+RecordCliOptions ParseRecordOptions(int argc, const char* const * argv);
+InfoCliOptions ParseInfoOptions(int argc, const char* const * argv);
+PlayCliOptions ParsePlayOptions(int argc, const char* const * argv);
+ConvertCliOptions ParseConvertOptions(int argc, const char* const * argv);
 
 } // namespace ibmw::extensions::record_playback_extension::bag_cli

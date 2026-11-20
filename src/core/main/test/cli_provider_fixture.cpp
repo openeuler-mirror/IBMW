@@ -24,7 +24,7 @@ namespace {
 constexpr int ARGUMENTS_MATCH = 17;
 constexpr int ARGUMENTS_MISMATCH = 19;
 
-int Invoke(int argc, const char* const* argv)
+int Invoke(int argc, const char* const * argv)
 {
     using Args = std::vector<std::string_view>;
     const Args args(argv, argv + argc);

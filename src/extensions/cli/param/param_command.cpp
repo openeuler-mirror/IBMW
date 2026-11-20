@@ -188,7 +188,7 @@ void AddOptions(Command& command)
 } // namespace
 } // namespace ibmw::cli::param
 
-int RunParamCommand(int argc, const char* const* argv)
+int RunParamCommand(int argc, const char* const * argv)
 {
     using namespace ibmw::cli;
     try {

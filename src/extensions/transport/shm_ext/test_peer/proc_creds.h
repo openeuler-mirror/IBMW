@@ -49,7 +49,7 @@ inline void AppendStatusFields(const char* fields, std::string& value)
 }
 
 // Appends the fields of a status line to values[i] when the line holds keys[i].
-inline void ReadStatusLine(const char* line, const char* const* keys, std::string* values, int count)
+inline void ReadStatusLine(const char* line, const char* const * keys, std::string* values, int count)
 {
     for (int i = 0; i < count; ++i) {
         const size_t k = std::strlen(keys[i]);

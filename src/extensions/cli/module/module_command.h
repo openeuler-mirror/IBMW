@@ -15,4 +15,4 @@
 
 #pragma once
 
-int RunModuleCommand(int argc, const char* const* argv);
+int RunModuleCommand(int argc, const char* const * argv);

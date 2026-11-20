@@ -1220,7 +1220,7 @@ const char* OpenChannels(Capture& c, std::vector<std::string>* envs)
     return nullptr;
 }
 // Runs in the forked child: isolates it and executes the validated SUT descriptor.
-[[noreturn]] void ExecChild(const Capture& c, char* const* av, char* const* ev, pid_t expectedParent)
+[[noreturn]] void ExecChild(const Capture& c, char* const * av, char* const * ev, pid_t expectedParent)
 {
     int e = 0;
     if (g_protocol_v2) {

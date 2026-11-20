@@ -231,7 +231,7 @@ size_t FormatFrame(char* buf, size_t bufSize, size_t index, const void* pc, bool
     return w.Len();
 }
 
-size_t FormatStack(char* buf, size_t bufSize, const void* const* frames, size_t count, bool symbolize,
+size_t FormatStack(char* buf, size_t bufSize, const void* const * frames, size_t count, bool symbolize,
                    bool demangle) noexcept
 {
     if (buf == nullptr || bufSize == 0) {
@@ -409,7 +409,7 @@ void* CallerFromContext(void* rawCtx) noexcept
     auto* uctx = static_cast<ucontext_t*>(rawCtx);
     (void)uctx;
 #if defined(__x86_64__) && defined(REG_RSP)
-    return *reinterpret_cast<void* const*>(uctx->uc_mcontext.gregs[REG_RSP]);
+    return *reinterpret_cast<void* const *>(uctx->uc_mcontext.gregs[REG_RSP]);
 #elif defined(__aarch64__) && !defined(__APPLE__)
     return reinterpret_cast<void*>(uctx->uc_mcontext.regs[30]);
 #else
@@ -701,7 +701,7 @@ void PutCaller(Writer& w, const void* caller) noexcept
 
 // Part 1, async-signal-safe: raw frames (module+offset from the table
 // recorded at Install()). Without symbolization it ends the report.
-void FormatRawFrames(Writer& w, const void* const* frames, size_t count, bool symbolize) noexcept
+void FormatRawFrames(Writer& w, const void* const * frames, size_t count, bool symbolize) noexcept
 {
     if (symbolize) {
         w.Put("*** raw stacktrace (no symbol lookup):\n");
@@ -714,7 +714,7 @@ void FormatRawFrames(Writer& w, const void* const* frames, size_t count, bool sy
 
 // Part 2, not async-signal-safe: dladdr may take the loader lock (bounded by
 // the watchdog); demangling allocates.
-void FormatSymbolizedFrames(Writer& w, const void* const* frames, size_t count, bool demangle) noexcept
+void FormatSymbolizedFrames(Writer& w, const void* const * frames, size_t count, bool demangle) noexcept
 {
     w.Put("*** symbolized stacktrace:\n");
     for (size_t i = 0; i < count; ++i) {
@@ -942,7 +942,7 @@ void** TrimHandlerFrames(size_t& count, void* walkPc, void* pc, bool unwindFromC
 // The stack parts on output_fd. The raw part is written before any symbol
 // lookup: if dladdr blocks (loader lock held by a thread inside dlopen), the
 // watchdog still finds the header and the raw frames there.
-void WriteFdReport(void* const* frames, size_t count) noexcept
+void WriteFdReport(void* const * frames, size_t count) noexcept
 {
     if (g_cfg.output_fd < 0) {
         return;
@@ -965,7 +965,7 @@ void WriteFdReport(void* const* frames, size_t count) noexcept
 // Builds the whole report again for the callback (demangled) and calls it.
 // Building it runs dladdr and __cxa_demangle again: a fault there is a symbol
 // lookup fault, not a callback fault.
-void RunCallback(int signo, const siginfo_t* info, void* pc, void* caller, long tid, void* const* frames, size_t count)
+void RunCallback(int signo, const siginfo_t* info, void* pc, void* caller, long tid, void* const * frames, size_t count)
 {
     if (g_cfg.report_callback == nullptr) {
         return;

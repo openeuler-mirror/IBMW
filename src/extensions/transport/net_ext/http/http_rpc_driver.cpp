@@ -179,7 +179,7 @@ HttpHandleStatus ReplyError(const DynRequest& req, DynResponse& rsp, uint32_t co
 // set afterwards so a peer cannot override them.
 void ReadPeerMeta(const DynRequest& req, ibmw::rpc::Context& ctx)
 {
-    for (auto const& field : req) {
+    for (const auto& field : req) {
         auto key = ibmw::common::util::HttpHeaderDecode(ibmw::common::net::ToStdStringView(field.name_string()));
         if (!IsPeerMetaKeyAllowed(key)) {
             continue;

@@ -15,4 +15,4 @@
 
 #pragma once
 
-int RunParamCommand(int argc, const char* const* argv);
+int RunParamCommand(int argc, const char* const * argv);

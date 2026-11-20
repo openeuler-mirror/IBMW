@@ -37,7 +37,7 @@ bool IsValueOption(const std::string& name)
 }
 
 std::string ReadOptionValue(const std::string& argument, size_t separator, const std::string& name, int& index,
-                            int argc, const char* const* argv)
+                            int argc, const char* const * argv)
 {
     std::string value;
     if (separator == std::string::npos) {
@@ -247,7 +247,7 @@ void MergeRequestedQos(std::map<std::string, ibmw::transport::QosDescriptor>& re
 
 } // namespace
 
-bool RecordDiscoveryOptions::ParseArgument(int& index, int argc, const char* const* argv)
+bool RecordDiscoveryOptions::ParseArgument(int& index, int argc, const char* const * argv)
 {
     const std::string argument = argv[index];
     for (const auto backend :

@@ -38,7 +38,7 @@ constexpr int FIRST_SUBCOMMAND_ARG = 2;
 // The argument list of one sub-command; `index` is the next unread argument.
 struct ArgCursor {
     int argc;
-    const char* const* argv;
+    const char* const * argv;
     int index;
 };
 
@@ -493,7 +493,7 @@ void PrintBagUsage()
     PrintConvertUsage();
 }
 
-RecordCliOptions ParseRecordOptions(int argc, const char* const* argv)
+RecordCliOptions ParseRecordOptions(int argc, const char* const * argv)
 {
     RecordCliOptions options;
     ArgCursor args{argc, argv, FIRST_SUBCOMMAND_ARG};
@@ -523,7 +523,7 @@ RecordCliOptions ParseRecordOptions(int argc, const char* const* argv)
     return options;
 }
 
-InfoCliOptions ParseInfoOptions(int argc, const char* const* argv)
+InfoCliOptions ParseInfoOptions(int argc, const char* const * argv)
 {
     InfoCliOptions options;
     int index = FIRST_SUBCOMMAND_ARG;
@@ -551,7 +551,7 @@ InfoCliOptions ParseInfoOptions(int argc, const char* const* argv)
     return options;
 }
 
-PlayCliOptions ParsePlayOptions(int argc, const char* const* argv)
+PlayCliOptions ParsePlayOptions(int argc, const char* const * argv)
 {
     PlayCliOptions options;
     ArgCursor args{argc, argv, FIRST_SUBCOMMAND_ARG};
@@ -577,7 +577,7 @@ PlayCliOptions ParsePlayOptions(int argc, const char* const* argv)
     return options;
 }
 
-ConvertCliOptions ParseConvertOptions(int argc, const char* const* argv)
+ConvertCliOptions ParseConvertOptions(int argc, const char* const * argv)
 {
     ConvertCliOptions options;
     ArgCursor args{argc, argv, FIRST_SUBCOMMAND_ARG};

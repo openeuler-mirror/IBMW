@@ -15,4 +15,4 @@
 
 #pragma once
 
-int RunDoctorCommand(int argc, const char* const* argv);
+int RunDoctorCommand(int argc, const char* const * argv);

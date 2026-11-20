@@ -78,7 +78,7 @@ typedef struct ibmw_schema_support_package_v1 {
     uint32_t abi_version;
     uint32_t struct_size;
     size_t entry_count;
-    const ibmw_schema_support_v1_t* const* entries;
+    const ibmw_schema_support_v1_t* const * entries;
     /* Reserved for append-only V1 extensions; producers initialize to zero. */
     uint64_t reserved[IBMW_SCHEMA_SUPPORT_V1_RESERVED_COUNT];
 } ibmw_schema_support_package_v1_t;

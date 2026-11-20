@@ -164,7 +164,7 @@ size_t FormatFrame(char* buf, size_t bufSize, size_t index, const void* pc, bool
 
 /// Formats `count` frames, one line each. Same guarantees as FormatFrame.
 /// A null `frames` formats nothing.
-size_t FormatStack(char* buf, size_t bufSize, const void* const* frames, size_t count, bool symbolize,
+size_t FormatStack(char* buf, size_t bufSize, const void* const * frames, size_t count, bool symbolize,
                    bool demangle) noexcept;
 
 /// "SIGSEGV", "SIGABRT", ... or "UNKNOWN". Async-signal-safe.

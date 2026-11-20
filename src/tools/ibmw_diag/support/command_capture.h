@@ -29,7 +29,7 @@ struct CommandResult {
 };
 
 // Each test executable runs sequentially; capture is restored even on a throw.
-inline CommandResult Capture(int (*entry)(int, const char* const*), const std::vector<std::string>& args)
+inline CommandResult Capture(int (*entry)(int, const char* const *), const std::vector<std::string>& args)
 {
     std::vector<const char*> argv;
     for (const auto& arg : args) {

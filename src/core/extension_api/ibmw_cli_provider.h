@@ -26,7 +26,7 @@ extern "C" {
 #endif
 
 /** Versioned command callback exposed by a CLI provider. */
-typedef int (*ibmw_cli_command_invoke_v1_t)(int argc, const char* const* argv);
+typedef int (*ibmw_cli_command_invoke_v1_t)(int argc, const char* const * argv);
 
 /** One top-level command registered by a CLI provider. */
 typedef struct {

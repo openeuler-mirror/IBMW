@@ -58,10 +58,10 @@ public:
     A&& TakeInner() && noexcept { return std::move(a_); }
 
     // A const rvalue (std::move of a const OnAwaitable) cannot give up s and a.
-    void operator co_await() const&& = delete;
-    operator Task<value_type>() const&& = delete;
-    void TakeScheduler() const&& = delete;
-    void TakeInner() const&& = delete;
+    void operator co_await() const && = delete;
+    operator Task<value_type>() const && = delete;
+    void TakeScheduler() const && = delete;
+    void TakeInner() const && = delete;
 
 private:
     S s_;

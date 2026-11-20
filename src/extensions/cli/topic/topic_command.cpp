@@ -30,7 +30,7 @@
 #include "pub_command.h"
 #include "type_command.h"
 
-int RunTopicCommand(int argc, const char* const* argv)
+int RunTopicCommand(int argc, const char* const * argv)
 {
     try {
         ibmw::cli::Command topic("ibmw topic", "Inspect and publish topics");

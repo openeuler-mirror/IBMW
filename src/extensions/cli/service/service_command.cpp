@@ -26,7 +26,7 @@
 #include "list_command.h"
 #include "type_command.h"
 
-int RunServiceCommand(int argc, const char* const* argv)
+int RunServiceCommand(int argc, const char* const * argv)
 {
     try {
         ibmw::cli::Command service("ibmw service", "Inspect and call services");

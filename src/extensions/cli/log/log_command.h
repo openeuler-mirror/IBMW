@@ -15,4 +15,4 @@
 
 #pragma once
 
-int RunLogCommand(int argc, const char* const* argv);
+int RunLogCommand(int argc, const char* const * argv);

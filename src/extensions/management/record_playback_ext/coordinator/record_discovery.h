@@ -33,7 +33,7 @@ struct RecordDiscoveryOptions {
     std::optional<std::string> zenoh_domain;
     bool registry_selected = false;
 
-    bool ParseArgument(int& index, int argc, const char* const* argv);
+    bool ParseArgument(int& index, int argc, const char* const * argv);
     void Validate() const;
     bool Network() const noexcept { return source.backend != ibmw::discovery::DiscoveryBackend::kRegistry; }
 };

@@ -302,7 +302,7 @@ void AddDoctorSubcommands(Command& command, bool& invoked)
 }
 
 // The command parser takes mutable argument strings.
-int RunWithArguments(Command& command, int argc, const char* const* argv)
+int RunWithArguments(Command& command, int argc, const char* const * argv)
 {
     std::vector<std::string> arguments;
     for (int index = 0; index < argc; ++index) {
@@ -318,7 +318,7 @@ int RunWithArguments(Command& command, int argc, const char* const* argv)
 } // namespace
 } // namespace ibmw::cli::doctor
 
-int RunDoctorCommand(int argc, const char* const* argv)
+int RunDoctorCommand(int argc, const char* const * argv)
 {
     using namespace ibmw::cli;
     try {

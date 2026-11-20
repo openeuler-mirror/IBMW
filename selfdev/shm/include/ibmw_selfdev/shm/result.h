@@ -50,7 +50,7 @@ public:
     explicit operator bool() const noexcept { return ok(); }
     Error error() const noexcept { return error_; }
     T& value() & noexcept { return value_; }
-    const T& value() const& noexcept { return value_; }
+    const T& value() const & noexcept { return value_; }
     T&& value() && noexcept { return std::move(value_); }
     T* operator->() noexcept { return &value_; }
     T& operator*() noexcept { return value_; }

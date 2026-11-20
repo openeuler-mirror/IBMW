@@ -248,7 +248,7 @@ struct FunctionTypeDeducer<R (Class::*)(Args...) const> {
 };
 
 template <class R, class Class, class... Args>
-struct FunctionTypeDeducer<R (Class::*)(Args...) const&> {
+struct FunctionTypeDeducer<R (Class::*)(Args...) const &> {
     using Type = R(Args...);
 };
 

@@ -990,7 +990,7 @@ bool ReadsAllMessages(BagReader& reader, uint64_t expectedCount, std::string& pl
     }
 }
 
-int RunInfo(int argc, const char* const* argv)
+int RunInfo(int argc, const char* const * argv)
 {
     const auto options = ParseInfoOptions(argc, argv);
     if (options.help_requested) {
@@ -1017,7 +1017,7 @@ int RunInfo(int argc, const char* const* argv)
     return playable ? 0 : 1;
 }
 
-int RunConvert(int argc, const char* const* argv)
+int RunConvert(int argc, const char* const * argv)
 {
     const auto options = ParseConvertOptions(argc, argv);
     if (options.help_requested) {
@@ -1294,7 +1294,7 @@ uint64_t PlayBag(const BagReader& reader, const PlayCliOptions& options, PlayerO
     return player.Play();
 }
 
-int RunPlay(int argc, const char* const* argv)
+int RunPlay(int argc, const char* const * argv)
 {
     const auto options = ParsePlayOptions(argc, argv);
     if (options.help_requested) {
@@ -1900,7 +1900,7 @@ void StartRecorderEngineLoop(RecorderEngine& recorder)
     }
 }
 
-int RunRecord(int argc, const char* const* argv)
+int RunRecord(int argc, const char* const * argv)
 {
     auto options = ParseRecordOptions(argc, argv);
     if (options.help_requested) {
@@ -1955,7 +1955,7 @@ int RunRecord(int argc, const char* const* argv)
 
 } // namespace ibmw::extensions::record_playback_extension
 
-extern "C" int IbmwRunBagCommand(int argc, const char* const* argv)
+extern "C" int IbmwRunBagCommand(int argc, const char* const * argv)
 {
     using namespace ibmw::extensions::record_playback_extension;
     try {

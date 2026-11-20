@@ -15,4 +15,4 @@
 
 #pragma once
 
-int RunServiceCommand(int argc, const char* const* argv);
+int RunServiceCommand(int argc, const char* const * argv);

@@ -293,7 +293,7 @@ public:
             return nullptr;
         }
 
-        const void* const* buffer = data_seq_.buffer();
+        const void* const * buffer = data_seq_.buffer();
         if (!buffer) {
             return nullptr;
         }

@@ -248,7 +248,7 @@ private:
 
 /// Keeps `v` alive so the optimizer cannot drop the computation producing it.
 template <class T>
-inline void DoNotOptimize(T const& v)
+inline void DoNotOptimize(const T& v)
 {
     asm volatile("" : : "r,m"(v) : "memory");
 }
