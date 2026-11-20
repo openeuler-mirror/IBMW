@@ -523,15 +523,21 @@ class PerfRunnerTest(unittest.TestCase):
     def test_reporter_benchmark_owns_metrics_lifecycle_outside_timing(self):
         source = (ROOT / "src/samples/cpp/transport_benchmark/iox_loaned_ctx/standalone/reporter_hot_bench/"
                   "main.cpp").read_text()
-        initialize = source.index("metrics.Initialize(&kMetricsOwner)")
-        query = source.index("ibmw_reporter_query_v1()")
-        start = source.index("metrics.Start(&kMetricsOwner)")
-        begin = source.index("const auto begin =")
-        end = source.index("const auto end =")
-        finalize = source.index("if (!metrics.FinalizeSnapshot(&kMetricsOwner))")
+        # main() initializes metrics and binds the reporter, then hands over to
+        # RunHotMode(), which starts metrics before the timed loop and finalizes after it.
+        main_body = source[source.index("int main("):]
+        hot_body = source[source.index("int RunHotMode("):source.index("int main(")]
+        initialize = main_body.index("metrics.Initialize(&kMetricsOwner)")
+        query = main_body.index("ibmw_reporter_query_v1()")
+        run_hot = main_body.index("return RunHotMode(")
+        start = hot_body.index("metrics.Start(&kMetricsOwner)")
+        begin = hot_body.index("const auto begin =")
+        end = hot_body.index("const auto end =")
+        finalize = hot_body.index("if (!metrics.FinalizeSnapshot(&kMetricsOwner))")
         self.assertLess(initialize, query)
-        self.assertLess(query, start)
+        self.assertLess(query, run_hot)
         self.assertLess(start, begin)
+        self.assertLess(begin, end)
         self.assertLess(end, finalize)
         self.assertIn("#ifdef IBMW_ENABLE_CORE_METRICS", source)
         self.assertIn("const ibmw_reporter_v1* observed = Opaque(api)", source)
