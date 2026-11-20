@@ -25,7 +25,7 @@
 
 namespace my_project {
 
-inline constexpr const char* kServiceName = "my_project.ComputeService";
+inline constexpr const char* SERVICE_NAME = "my_project.ComputeService";
 
 } // namespace my_project
 

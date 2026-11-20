@@ -30,7 +30,7 @@
                                                                       \
 private:                                                              \
     template <typename SelfT>                                         \
-    friend void _ibmw_ros2_rpc_client_loop_body_impl(SelfT*);         \
+    friend void IbmwRos2RpcClientLoopBodyImpl(SelfT*);                \
     auto GetLogger()                                                  \
     {                                                                 \
         return core_.GetLogger();                                     \

@@ -29,20 +29,20 @@
 
 namespace ibmw::samples::ros2_action_fibonacci {
 
-constexpr int8_t kGoalStatusUnknown = ibmw::action::kGoalStatusUnknown;
-constexpr int8_t kGoalStatusAccepted = ibmw::action::kGoalStatusAccepted;
-constexpr int8_t kGoalStatusExecuting = ibmw::action::kGoalStatusExecuting;
-constexpr int8_t kGoalStatusCanceling = ibmw::action::kGoalStatusCanceling;
-constexpr int8_t kGoalStatusSucceeded = ibmw::action::kGoalStatusSucceeded;
-constexpr int8_t kGoalStatusCanceled = ibmw::action::kGoalStatusCanceled;
-constexpr int8_t kCancelReturnNone = ibmw::action::kCancelReturnNone;
-constexpr int8_t kCancelReturnUnknownGoalId = ibmw::action::kCancelReturnUnknownGoalId;
+constexpr int8_t GOAL_STATUS_UNKNOWN = ibmw::action::kGoalStatusUnknown;
+constexpr int8_t GOAL_STATUS_ACCEPTED = ibmw::action::kGoalStatusAccepted;
+constexpr int8_t GOAL_STATUS_EXECUTING = ibmw::action::kGoalStatusExecuting;
+constexpr int8_t GOAL_STATUS_CANCELING = ibmw::action::kGoalStatusCanceling;
+constexpr int8_t GOAL_STATUS_SUCCEEDED = ibmw::action::kGoalStatusSucceeded;
+constexpr int8_t GOAL_STATUS_CANCELED = ibmw::action::kGoalStatusCanceled;
+constexpr int8_t CANCEL_RETURN_NONE = ibmw::action::kCancelReturnNone;
+constexpr int8_t CANCEL_RETURN_UNKNOWN_GOAL_ID = ibmw::action::kCancelReturnUnknownGoalId;
 
 enum class GoalAcceptanceFailure {
-    kNone,
-    kInvalidOrder,
-    kDuplicateGoal,
-    kCapacityFull,
+    NONE,
+    INVALID_ORDER,
+    DUPLICATE_GOAL,
+    CAPACITY_FULL,
 };
 
 struct FibonacciHook {
@@ -89,55 +89,55 @@ public:
 
     struct AcceptGoalDecision {
         bool accepted = false;
-        GoalAcceptanceFailure failure = GoalAcceptanceFailure::kNone;
+        GoalAcceptanceFailure failure = GoalAcceptanceFailure::NONE;
         std::string key;
     };
 
     struct GetResultDecision {
         bool immediate = false;
-        int8_t status = kGoalStatusUnknown;
+        int8_t status = GOAL_STATUS_UNKNOWN;
         std::vector<int32_t> sequence;
-        bool queue_full = false;
+        bool queueFull = false;
     };
 
     struct GoalInfoEntry {
-        UuidT goal_id;
+        UuidT goalId;
         TimeT stamp;
     };
 
     struct CancelDecision {
-        int8_t return_code = kCancelReturnUnknownGoalId;
-        std::vector<GoalInfoEntry> goals_canceling;
+        int8_t returnCode = CANCEL_RETURN_UNKNOWN_GOAL_ID;
+        std::vector<GoalInfoEntry> goalsCanceling;
     };
 
     struct FeedbackSnapshot {
-        UuidT goal_id;
+        UuidT goalId;
         std::vector<int32_t> sequence;
     };
 
     struct ExecutionTransition {
         bool found = false;
         bool terminal = false;
-        int8_t final_status = kGoalStatusUnknown;
-        std::vector<int32_t> final_sequence;
-        std::vector<PendingResultT> pending_results;
+        int8_t finalStatus = GOAL_STATUS_UNKNOWN;
+        std::vector<int32_t> finalSequence;
+        std::vector<PendingResultT> pendingResults;
     };
 
     struct StatusEntry {
-        UuidT goal_id;
+        UuidT goalId;
         TimeT stamp;
-        int8_t status = kGoalStatusUnknown;
+        int8_t status = GOAL_STATUS_UNKNOWN;
     };
 
     struct StatusSnapshot {
-        std::vector<StatusEntry> status_list;
-        std::vector<std::string> pruned_keys;
+        std::vector<StatusEntry> statusList;
+        std::vector<std::string> prunedKeys;
     };
 
     AcceptGoalDecision AcceptGoal(const UuidT& goalId, const TimeT& stamp, int32_t order)
     {
         const auto decision =
-            runtime_.AcceptGoal(goalId, stamp, order, kDefaultMaxConcurrentGoals, kDefaultMaxRetainedGoals);
+            runtime_.AcceptGoal(goalId, stamp, order, DEFAULT_MAX_CONCURRENT_GOALS, DEFAULT_MAX_RETAINED_GOALS);
         AcceptGoalDecision out;
         out.accepted = decision.accepted;
         out.failure = ToFibonacciFailure(decision.failure);
@@ -146,14 +146,14 @@ public:
     }
 
     GetResultDecision GetResult(const UuidT& goalId, PendingResultT pendingResult,
-                                std::size_t maxPendingResultsPerGoal = kDefaultMaxPendingResultsPerGoal)
+                                std::size_t maxPendingResultsPerGoal = DEFAULT_MAX_PENDING_RESULTS_PER_GOAL)
     {
         const auto decision = runtime_.GetResult(goalId, std::move(pendingResult), maxPendingResultsPerGoal);
         GetResultDecision out;
         out.immediate = decision.immediate;
         out.status = decision.status;
         out.sequence = decision.result;
-        out.queue_full = decision.queue_full;
+        out.queueFull = decision.queue_full;
         return out;
     }
 
@@ -161,9 +161,9 @@ public:
     {
         const auto decision = runtime_.CancelGoal(goalId, stamp);
         CancelDecision out;
-        out.return_code = decision.return_code;
+        out.returnCode = decision.return_code;
         for (const auto& goal : decision.goals_canceling) {
-            out.goals_canceling.push_back(GoalInfoEntry{.goal_id = goal.goal_id, .stamp = goal.stamp});
+            out.goalsCanceling.push_back(GoalInfoEntry{.goalId = goal.goal_id, .stamp = goal.stamp});
         }
         return out;
     }
@@ -176,9 +176,9 @@ public:
         ExecutionTransition out;
         out.found = transition.found;
         out.terminal = transition.terminal;
-        out.final_status = transition.final_status;
-        out.final_sequence = transition.final_result;
-        out.pending_results = std::move(transition.pending_results);
+        out.finalStatus = transition.final_status;
+        out.finalSequence = transition.final_result;
+        out.pendingResults = std::move(transition.pending_results);
         return out;
     }
 
@@ -188,17 +188,17 @@ public:
         if (!snapshot.has_value()) {
             return std::nullopt;
         }
-        return FeedbackSnapshot{.goal_id = snapshot->goal_id, .sequence = snapshot->feedback};
+        return FeedbackSnapshot{.goalId = snapshot->goal_id, .sequence = snapshot->feedback};
     }
 
     StatusSnapshot SnapshotStatusAndPrune(TimePoint now, std::chrono::seconds retention = std::chrono::seconds(60))
     {
         const auto snapshot = runtime_.SnapshotStatusAndPrune(now, retention);
         StatusSnapshot out;
-        out.pruned_keys = snapshot.pruned_keys;
+        out.prunedKeys = snapshot.pruned_keys;
         for (const auto& entry : snapshot.status_list) {
-            out.status_list.push_back(
-                StatusEntry{.goal_id = entry.goal_id, .stamp = entry.stamp, .status = entry.status});
+            out.statusList.push_back(
+                StatusEntry{.goalId = entry.goal_id, .stamp = entry.stamp, .status = entry.status});
         }
         return out;
     }
@@ -212,15 +212,15 @@ private:
     {
         switch (failure) {
             case ibmw::action::GoalAcceptanceFailure::kInvalidGoal:
-                return GoalAcceptanceFailure::kInvalidOrder;
+                return GoalAcceptanceFailure::INVALID_ORDER;
             case ibmw::action::GoalAcceptanceFailure::kDuplicateGoal:
-                return GoalAcceptanceFailure::kDuplicateGoal;
+                return GoalAcceptanceFailure::DUPLICATE_GOAL;
             case ibmw::action::GoalAcceptanceFailure::kCapacityFull:
-                return GoalAcceptanceFailure::kCapacityFull;
+                return GoalAcceptanceFailure::CAPACITY_FULL;
             case ibmw::action::GoalAcceptanceFailure::kNone:
-                return GoalAcceptanceFailure::kNone;
+                return GoalAcceptanceFailure::NONE;
         }
-        return GoalAcceptanceFailure::kNone;
+        return GoalAcceptanceFailure::NONE;
     }
 
     ibmw::action::ServerRuntime<FibonacciHook, UuidT, TimeT, PendingResultT, ClockT> runtime_;

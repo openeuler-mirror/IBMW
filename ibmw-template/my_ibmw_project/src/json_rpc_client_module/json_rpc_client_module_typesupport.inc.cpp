@@ -38,7 +38,7 @@ inline void _ibmw_json_rpc_client_loop_body_impl(SelfT* self)
             req.operand_b = 3.0;
             // IBMW_RPC_CLIENT_REQUEST_PARAMETER_BUILD_COMPUTE_END
 
-            auto status = ibmw::json::rpc::Call<ComputeRequest, ComputeResponse>(self->service_ref_, kServiceName,
+            auto status = ibmw::json::rpc::Call<ComputeRequest, ComputeResponse>(self->service_ref_, SERVICE_NAME,
                                                                                  "Compute", req, rsp);
             if (status.OK()) {
                 (void)rsp;

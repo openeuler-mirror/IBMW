@@ -31,8 +31,8 @@ constexpr std::chrono::milliseconds CALL_INTERVAL{500};
 } // namespace
 
 // Service and function naming constants
-static constexpr const char* kServiceName = "my_project.ComputeService";
-static constexpr const char* kFuncName = "Compute";
+static constexpr const char* SERVICE_NAME = "my_project.ComputeService";
+static constexpr const char* FUNC_NAME = "Compute";
 
 bool JsonRpcClientModule::Setup(ibmw::Runtime core)
 {
@@ -42,13 +42,13 @@ bool JsonRpcClientModule::Setup(ibmw::Runtime core)
     // One-line typed client registration — no manual GetFullFuncName, no
     // manual GetJsonMessageTypeSupport
     bool ret =
-        ibmw::json::rpc::RegisterClientFunc<ComputeRequest, ComputeResponse>(service_ref_, kServiceName, kFuncName);
+        ibmw::json::rpc::RegisterClientFunc<ComputeRequest, ComputeResponse>(service_ref_, SERVICE_NAME, FUNC_NAME);
     if (!ret) {
-        MW_ERROR("Failed to register client func for {}/{}", kServiceName, kFuncName);
+        MW_ERROR("Failed to register client func for {}/{}", SERVICE_NAME, FUNC_NAME);
         return false;
     }
 
-    MW_INFO("JsonRpcClientModule::Setup succeeded — client registered for {}/{}.", kServiceName, kFuncName);
+    MW_INFO("JsonRpcClientModule::Setup succeeded — client registered for {}/{}.", SERVICE_NAME, FUNC_NAME);
     return true;
 }
 
@@ -101,7 +101,7 @@ void JsonRpcClientModule::RpcLoop()
             // One-line typed synchronous call — no manual Context, no promise/future,
             // no void*, no GetFullFuncName
             auto status =
-                ibmw::json::rpc::Call<ComputeRequest, ComputeResponse>(service_ref_, kServiceName, kFuncName, req, rsp);
+                ibmw::json::rpc::Call<ComputeRequest, ComputeResponse>(service_ref_, SERVICE_NAME, FUNC_NAME, req, rsp);
 
             MW_INFO("[Round {}] Compute({}, {:.1f}, {:.1f}) => code={}, msg='{}', result={:.1f}, status={}", round,
                     req.operation, req.operand_a, req.operand_b, rsp.code, rsp.msg, rsp.result, status.Code());

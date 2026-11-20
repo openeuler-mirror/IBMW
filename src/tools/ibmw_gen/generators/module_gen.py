@@ -873,16 +873,16 @@ def _gen_rpc_client_setup_body(mod: dict[str, object]) -> str:
             ret_var = "ret" + "".join(part[:1].upper() + part[1:] for part in _snake(method_name).split("_"))
             lhs = f"bool {ret_var}"
             call = (f"ibmw::json::rpc::RegisterClientFunc<{req_type}, {rsp_type}>"
-                    f'(service_ref_, kServiceName, "{method_name}")')
+                    f'(service_ref_, SERVICE_NAME, "{method_name}")')
             register_stmt = wrap_assign("    ", lhs, call)
             if register_stmt.count("\n") and len(f"        {call};") > 120:
                 register_stmt = f"    {lhs} =\n" + wrap_call(
                     "        ", f"ibmw::json::rpc::RegisterClientFunc<{req_type}, {rsp_type}>",
-                    ["service_ref_", "kServiceName", f'"{method_name}"'], ";")
+                    ["service_ref_", "SERVICE_NAME", f'"{method_name}"'], ";")
             registrations.append(
                 f"""{register_stmt}
     if (!{ret_var}) {{
-        MW_ERROR(\"Failed to register client func for {{}}/{method_name}\", kServiceName);
+        MW_ERROR(\"Failed to register client func for {{}}/{method_name}\", SERVICE_NAME);
         return false;
     }}"""
             )

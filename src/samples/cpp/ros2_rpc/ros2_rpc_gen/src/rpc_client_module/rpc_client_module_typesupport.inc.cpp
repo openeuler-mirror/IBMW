@@ -21,7 +21,7 @@
 namespace ros2_rpc_demo {
 
 template <typename SelfT>
-inline void _ibmw_ros2_rpc_client_loop_body_impl(SelfT* self)
+inline void IbmwRos2RpcClientLoopBodyImpl(SelfT* self)
 {
     constexpr int msPerSecond = 1000;
     // Deadline of one service call.
@@ -65,7 +65,7 @@ inline void _ibmw_ros2_rpc_client_loop_body_impl(SelfT* self)
 
 void RpcClientModule::RpcLoop()
 {
-    _ibmw_ros2_rpc_client_loop_body_impl(this);
+    IbmwRos2RpcClientLoopBodyImpl(this);
 }
 
 } // namespace ros2_rpc_demo

@@ -448,7 +448,7 @@ apps: []
         self.assertIn("thread-form RpcLoop", inc_cc)
         self.assertIn("void demo_json_rpc_client::RpcLoop()", inc_cc)
         self.assertIn("namespace ibmw::demo {", inc_cc)
-        self.assertIn("self->service_ref_, kServiceName,", inc_cc)
+        self.assertIn("self->service_ref_, SERVICE_NAME,", inc_cc)
         self.assertIn("MW_LOG(self->GetLogger(), ibmw::common::util::kLogLevelInfo", inc_cc)
         self.assertIn("MW_LOG(self->GetLogger(), ibmw::common::util::kLogLevelWarn", inc_cc)
 
@@ -485,7 +485,7 @@ apps: []
             client_ts["inc_cc_content"],
         )
         self.assertIn("namespace migration_practice {", client_ts["inc_cc_content"])
-        self.assertIn("kServiceName", client_ts["inc_cc_content"])
+        self.assertIn("SERVICE_NAME", client_ts["inc_cc_content"])
 
     def test_json_rpc_client_method_scoped_marker_contract(self):
         mod = {

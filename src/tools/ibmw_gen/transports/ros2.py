@@ -622,7 +622,7 @@ def _gen_ros2_rpc_client_markerized_typesupport(
     status_call = "\n".join(_cxx_assign(
         "        ", "auto status", f"self->access_->{svc}(", ["ctx_ptr", "req", "rsp"], ");"))
     helper_block = f"""template <typename SelfT>
-inline void _ibmw_ros2_rpc_client_loop_body_impl(SelfT* self)
+inline void IbmwRos2RpcClientLoopBodyImpl(SelfT* self)
 {{
     constexpr int msPerSecond = 1000;
     // Deadline of one service call.
@@ -673,7 +673,7 @@ inline void _ibmw_ros2_rpc_client_loop_body_impl(SelfT* self)
             "",
             "private:",
             "    template <typename SelfT>",
-            "    friend void _ibmw_ros2_rpc_client_loop_body_impl(SelfT*);",
+            "    friend void IbmwRos2RpcClientLoopBodyImpl(SelfT*);",
             "    auto GetLogger()",
             "    {",
             "        return core_.GetLogger();",
@@ -713,7 +713,7 @@ namespace {ns} {{
 
 void {mod["name"]}::RpcLoop()
 {{
-    _ibmw_ros2_rpc_client_loop_body_impl(this);
+    IbmwRos2RpcClientLoopBodyImpl(this);
 }}
 
 }} // namespace {ns}

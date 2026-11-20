@@ -184,7 +184,7 @@ def collect_package_type_support(
                 type_name=f"dds:{type_name}",
                 includes=(f"protocol/{header}",),
                 schema_name=cpp_type,
-                schema_expression="kIbmwCustomDdsSchema",
+                schema_expression="IBMW_CUSTOM_DDS_SCHEMA",
                 custom_dds=True,
             ))
             continue
@@ -246,11 +246,11 @@ def generate_type_support_package_source(spec: PackageTypeSupport) -> str:
     if spec.custom_dds_schema:
         # One string literal per schema line, as clang-format keeps them.
         pieces = [_cpp_string(line) for line in spec.custom_dds_schema.splitlines(keepends=True)]
-        one_line = f"constexpr char kIbmwCustomDdsSchema[] = {''.join(pieces)};"
+        one_line = f"constexpr char IBMW_CUSTOM_DDS_SCHEMA[] = {''.join(pieces)};"
         if len(pieces) == 1 and len(one_line) <= 120:
             lines.append(one_line)
         else:
-            lines.append("constexpr char kIbmwCustomDdsSchema[] =")
+            lines.append("constexpr char IBMW_CUSTOM_DDS_SCHEMA[] =")
             lines.extend(f"    {piece}" for piece in pieces[:-1])
             lines.append(f"    {pieces[-1]};")
         lines.append("")

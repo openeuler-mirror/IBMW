@@ -24,9 +24,9 @@ bool JsonRpcClientModule::Setup(ibmw::Runtime core)
     core_ = core;
     service_ref_ = core_.GetService();
     bool retCompute =
-        ibmw::json::rpc::RegisterClientFunc<ComputeRequest, ComputeResponse>(service_ref_, kServiceName, "Compute");
+        ibmw::json::rpc::RegisterClientFunc<ComputeRequest, ComputeResponse>(service_ref_, SERVICE_NAME, "Compute");
     if (!retCompute) {
-        MW_ERROR("Failed to register client func for {}/Compute", kServiceName);
+        MW_ERROR("Failed to register client func for {}/Compute", SERVICE_NAME);
         return false;
     }
 

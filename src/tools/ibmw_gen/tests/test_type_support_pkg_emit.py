@@ -88,7 +88,7 @@ class TestTypeSupportPkgEmit(unittest.TestCase):
         self.assertIn("enum ImageEncoding", source)
         self.assertIn("@value(3) GRAY16", source)
         self.assertIn("octet data[kImageBufferSize];", source)
-        self.assertIn("kIbmwCustomDdsSchema", source)
+        self.assertIn("IBMW_CUSTOM_DDS_SCHEMA", source)
         self.assertIn("GetDdsMessageSchemaSupport<", source)
         self._assert_framework_owned_typesupport(source)
 
