@@ -87,7 +87,6 @@ public:
         static Options Verify(const Options& verifyOptions)
         {
             Options options(verifyOptions);
-
             if (options.max_session_num < 1) {
                 options.max_session_num = 1;
             }

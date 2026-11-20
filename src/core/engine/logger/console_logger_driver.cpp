@@ -140,7 +140,6 @@ void ConsoleLoggerDriver::Log(const LogDataWrapper& logDataWrapper) noexcept
             if (options_.print_color) {
                 static constexpr std::string_view kColorArray[ibmw_log_level_t::IBMW_LOG_LEVEL_OFF] = {
                     "", CC_DBG, CC_INF, CC_WRN, CC_ERR, CC_FATAL};
-
                 if (kColorArray[lvl].empty()) {
                     std::cout.write(logDataStr.data(), logDataStr.size());
                 } else {

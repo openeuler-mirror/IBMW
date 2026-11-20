@@ -96,7 +96,6 @@ void Destroy(const ibmw_module_base_t* base)
 } // namespace
 
 extern "C" {
-
 IBMW_PKG_EXPORT int IbmwPkgFixtureLiveModules()
 {
     return g_live_modules;
@@ -138,5 +137,4 @@ IBMW_PKG_EXPORT ibmw_pkg_entry_v2_t IbmwPkgEntryV2()
                                .set_driver_slot = nullptr};
 }
 #endif
-
 } // extern "C"

@@ -32,7 +32,6 @@ bool NonPlainPublisherModule::Setup(ibmw::Runtime core)
     publisher_ = core_.GetTransport().GetPublisher("string_topic");
 
     bool success = ibmw::ros2::transport::RegisterSendType<std_msgs::msg::String>(publisher_, "std_msgs/msg/String");
-
     if (!success) {
         MW_ERROR("Failed to register String type");
         return false;
@@ -49,7 +48,6 @@ bool NonPlainPublisherModule::Run()
     if (driver_ != nullptr) {
         loaned_publisher_ = ibmw::extensions::dds_extension::create_publisher_with_driver_config<std_msgs::msg::String>(
             driver_, "string_topic", "std_msgs/msg/String");
-
         if (!loaned_publisher_) {
             MW_WARN("Failed to create loaned publisher for string_topic");
         } else {
@@ -104,7 +102,6 @@ void NonPlainPublisherModule::PublishLoop()
     while (running_) {
         // Step 1: Verify LoanedMessage API behavior for non-Plain type
         auto loanedMsg = loaned_publisher_->borrow_loaned_message();
-
         if (!loanedMsg.is_valid()) {
             // Expected in STRICT mode for non-Plain types
             invalid_count_++;

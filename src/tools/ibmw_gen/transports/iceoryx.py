@@ -116,7 +116,6 @@ bool {name}::Setup(ibmw::Runtime core)
 
 {publisher_setup}
     bool success = publisher.RegisterSendType();
-
     if (!success) {{
         MW_ERROR("Failed to register direct iceoryx publisher type on topic: {topic}");
         return false;
@@ -237,7 +236,6 @@ bool {name}::Setup(ibmw::Runtime core)
 
 {subscriber_setup}
 {on_message_call}
-
     if (!success) {{
         MW_ERROR("Failed to subscribe direct iceoryx topic: {topic}");
         return false;

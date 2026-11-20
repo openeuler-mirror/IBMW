@@ -32,7 +32,6 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
         [this](ibmw::transport::ContextRef ctx, const std::shared_ptr<const std_msgs::msg::String>& msg) {
             OnMessage(ctx, msg);
         });
-
     if (!success) {
         MW_ERROR("Failed to subscribe ROS2 type: std_msgs/msg/String");
         return false;

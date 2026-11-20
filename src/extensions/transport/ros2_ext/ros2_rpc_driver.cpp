@@ -475,7 +475,6 @@ bool Ros2RpcDriver::RegisterServiceFunc(const runtime::core::service::ServiceFun
         bool useRemappedRos2Name = false;
 
         auto findOption = FindFuncOption(options_.servers_options, info.func_name);
-
         if (findOption != options_.servers_options.end()) {
             qos = GetQos(findOption->qos);
             remappedFuncName = GetRemappedFuncName(info.func_name, findOption->func_name, findOption->remapping_rule);
@@ -516,7 +515,6 @@ bool Ros2RpcDriver::RegisterClientFunc(const runtime::core::service::ClientFuncW
         bool useRemappedRos2Name = false;
 
         auto findOption = FindFuncOption(options_.clients_options, info.func_name);
-
         if (findOption != options_.clients_options.end()) {
             qos = GetQos(findOption->qos);
             remappedFuncName = GetRemappedFuncName(info.func_name, findOption->func_name, findOption->remapping_rule);

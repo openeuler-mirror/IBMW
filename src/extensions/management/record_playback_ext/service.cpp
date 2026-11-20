@@ -52,7 +52,6 @@ void RecordPlaybackServiceImpl::HandleStartRecord(const ibmw::protocols::record_
     }
 
     auto& actionWrapper = *(finditr->second);
-
     if (actionWrapper.GetOptions().mode != RecordAction::Options::Mode::kSignal) {
         SetErrorCode(ErrorCode::kInvalidActionMode, commonRsp);
         return;
@@ -81,7 +80,6 @@ void RecordPlaybackServiceImpl::HandleStopRecord(const ibmw::protocols::record_p
     }
 
     auto& actionWrapper = *(finditr->second);
-
     if (actionWrapper.GetOptions().mode != RecordAction::Options::Mode::kSignal) {
         SetErrorCode(ErrorCode::kInvalidActionMode, rsp);
         return;
@@ -105,7 +103,6 @@ void RecordPlaybackServiceImpl::HandleStartPlayback(
     }
 
     auto& actionWrapper = *(finditr->second);
-
     if (actionWrapper.GetOptions().mode != PlaybackAction::Options::Mode::kSignal) {
         SetErrorCode(ErrorCode::kInvalidActionMode, rsp);
         return;
@@ -132,7 +129,6 @@ void RecordPlaybackServiceImpl::HandleStopPlayback(
     }
 
     auto& actionWrapper = *(finditr->second);
-
     if (actionWrapper.GetOptions().mode != PlaybackAction::Options::Mode::kSignal) {
         SetErrorCode(ErrorCode::kInvalidActionMode, rsp);
         return;

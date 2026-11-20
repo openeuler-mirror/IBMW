@@ -148,7 +148,6 @@ bool Serialize(ibmw_string_view_t serializationType, const void* msg, const ibmw
                ibmw_buffer_array_t* bufferArray)
 {
     std::string_view serType(serializationType.str, serializationType.len);
-
     if (serType == "json") {
         try {
             return util::text::Store(util::text::Write(*static_cast<const DdsType*>(msg)), allocator, bufferArray);
@@ -216,7 +215,6 @@ template <typename DdsType>
 bool Deserialize(ibmw_string_view_t serializationType, ibmw_buffer_array_view_t bufferArrayView, void* msg)
 {
     std::string_view serType(serializationType.str, serializationType.len);
-
     if (serType == "json") {
         try {
             util::text::Read(util::text::Parse(bufferArrayView), *static_cast<DdsType*>(msg));

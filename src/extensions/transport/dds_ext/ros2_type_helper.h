@@ -85,7 +85,6 @@ public:
     static std::string ConvertToDdsTopicName(const std::string& ros2Topic, const std::string& ros2TopicPrefix)
     {
         std::string ddsTopic = ros2Topic;
-
         // Remove leading slash
         if (!ddsTopic.empty() && ddsTopic[0] == '/') {
             ddsTopic = ddsTopic.substr(1);

@@ -152,7 +152,6 @@ private:
     {
         ibmw::transport::ContextRef subscribeCtxRef(subscribeCtxPtr);
         ibmw::transport::ContextRef publishCtxRef(publishCtxPtr);
-
         if (subscribeCtxRef.GetType() != ibmw_transport_context_type_t::IBMW_TRANSPORT_SUBSCRIBER_CONTEXT ||
             publishCtxRef.GetType() != ibmw_transport_context_type_t::IBMW_TRANSPORT_PUBLISHER_CONTEXT) [[unlikely]] {
             MW_WARN("Invalid context type!");
@@ -413,7 +412,6 @@ private:
     {
         ibmw::transport::ContextRef subscribeCtxRef(subscribeCtxPtr);
         ibmw::transport::ContextRef publishCtxRef(publishCtxPtr);
-
         if (subscribeCtxRef.GetType() != ibmw_transport_context_type_t::IBMW_TRANSPORT_SUBSCRIBER_CONTEXT ||
             publishCtxRef.GetType() != ibmw_transport_context_type_t::IBMW_TRANSPORT_PUBLISHER_CONTEXT) [[unlikely]] {
             MW_WARN("Invalid context type!");

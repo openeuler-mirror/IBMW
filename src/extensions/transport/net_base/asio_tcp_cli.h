@@ -64,7 +64,6 @@ public:
         static Options Verify(const Options& verifyOptions)
         {
             Options options(verifyOptions);
-
             if (options.heart_beat_time < MIN_HEART_BEAT_TIME) {
                 options.heart_beat_time = MIN_HEART_BEAT_TIME;
             }
@@ -515,7 +514,6 @@ public:
         static Options Verify(const Options& verifyOptions)
         {
             Options options(verifyOptions);
-
             if (options.max_client_num < MIN_CLIENT_NUM) {
                 options.max_client_num = MIN_CLIENT_NUM;
             }

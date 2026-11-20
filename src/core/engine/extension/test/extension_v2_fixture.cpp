@@ -67,7 +67,6 @@ void Destroy(const ibmw::EngineExtensionBase* extension)
 } // namespace
 
 extern "C" {
-
 IBMW_CORE_EXTENSION_EXPORT uint32_t IbmwExtFixtureCreateCount()
 {
     return g_create_count;
@@ -128,5 +127,4 @@ IBMW_CORE_EXTENSION_EXPORT ibmw_ext_entry_v3_t IbmwExtEntryV3()
         .destroy = &Destroy};
 }
 #endif
-
 } // extern "C"

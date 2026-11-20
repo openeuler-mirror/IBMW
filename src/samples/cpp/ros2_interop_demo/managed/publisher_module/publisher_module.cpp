@@ -26,7 +26,6 @@ bool PublisherModule::Setup(ibmw::Runtime core)
 
     // 2. 注册ROS2消息类型
     bool success = ibmw::ros2::transport::RegisterSendType<std_msgs::msg::String>(publisher_, "std_msgs/msg/String");
-
     if (!success) {
         MW_ERROR("Failed to register ROS2 type: std_msgs/msg/String");
         return false;

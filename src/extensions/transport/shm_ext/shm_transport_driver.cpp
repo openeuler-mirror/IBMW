@@ -633,7 +633,6 @@ bool ShmTransportDriver::OnMessage(const transport::MessageHandlerWrapper& messa
 
         const auto& info = messageHandler.info;
         std::string url = MakeStdTransportUrl(info.topic_name, info.msg_type);
-
         if (auto it = message_handler_map_.find(url); it != message_handler_map_.end()) {
             it->second->AddMessageHandlerWrapper(&messageHandler);
             return true;

@@ -295,7 +295,6 @@ void TimerExecutor::SleepOneTick(std::chrono::steady_clock::time_point& lastLoop
 
         auto sleepTime = (realDt > kMaxSleepDt) ? kMaxSleepDt : realDt;
         realDt -= sleepTime;
-
         // A small optimization to prevent real_dt from being too small
         if (realDt.count() && options_.dt < kMaxSleepDt && realDt <= options_.dt) {
             sleepTime += realDt;

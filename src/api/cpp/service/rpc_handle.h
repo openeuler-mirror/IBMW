@@ -585,7 +585,6 @@ protected:
         auto ownedFullFuncName = std::make_shared<const std::string>(fullFuncName);
         std::shared_ptr<Context> ctxOwner;
         ibmw::rpc::ContextRef effectiveCtxRef = ctxRef;
-
         if (effectiveCtxRef) {
             effectiveCtxRef.SetFunctionName(fullFuncName);
         } else {

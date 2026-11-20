@@ -155,7 +155,6 @@ bool MqttTransportDriver::RegisterSendType(const runtime::core::transport::SendT
         };
         auto findOptionItr =
             std::find_if(options_.pub_topics_options.begin(), options_.pub_topics_options.end(), matchesTopic);
-
         if (findOptionItr != options_.pub_topics_options.end()) {
             qos = findOptionItr->qos;
         }
@@ -290,7 +289,6 @@ bool MqttTransportDriver::OnMessage(const runtime::core::transport::MessageHandl
         };
         auto findOptionItr =
             std::find_if(options_.sub_topics_options.begin(), options_.sub_topics_options.end(), matchesTopic);
-
         if (findOptionItr != options_.sub_topics_options.end()) {
             qos = findOptionItr->qos;
         }

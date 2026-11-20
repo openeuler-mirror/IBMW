@@ -34,7 +34,6 @@ bool PlainPublisherModule::Setup(ibmw::Runtime core)
 
     bool success =
         ibmw::ros2::transport::RegisterSendType<geometry_msgs::msg::Point>(publisher, "geometry_msgs/msg/Point");
-
     if (!success) {
         MW_ERROR("Failed to register Point type");
         return false;
@@ -53,7 +52,6 @@ bool PlainPublisherModule::Run()
         loaned_publisher_ =
             ibmw::extensions::dds_extension::create_publisher_with_driver_config<geometry_msgs::msg::Point>(
                 driver_, "point_topic", "geometry_msgs/msg/Point");
-
         if (!loaned_publisher_) {
             MW_ERROR("Failed to create loaned publisher");
         } else {
@@ -92,7 +90,6 @@ void PlainPublisherModule::PublishLoop()
 
     while (running_) {
         auto loanedMsg = loaned_publisher_->borrow_loaned_message();
-
         if (!loanedMsg.is_valid()) {
             MW_ERROR("Failed to borrow loaned message: {}", loanedMsg.error_message());
             std::this_thread::sleep_for(PUBLISH_PERIOD);
@@ -123,7 +120,6 @@ void PlainPublisherModule::PublishLoop()
         }
 
         bool success = loaned_publisher_->publish(std::move(loanedMsg));
-
         if (success) {
             publish_count_++;
         } else {

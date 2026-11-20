@@ -245,7 +245,6 @@ bool {name}::Setup(ibmw::Runtime core)
         MW_INFO("Received ROS2 message.");
         // Handle the msg fields here.
     }});
-
     if (!ret) {{
         MW_ERROR("Subscribe to ROS2 type failed!");
         return false;
@@ -651,7 +650,6 @@ inline void _ibmw_ros2_rpc_client_loop_body_impl(SelfT* self)
 {req_log}
 
 {status_call}
-
         if (status.OK()) {{
             {response_begin}
 {rsp_log}

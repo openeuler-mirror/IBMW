@@ -215,7 +215,6 @@ private:
                 }
 
                 uint32_t msgLen = ibmw::common::util::GetUint32FromBuf(&headBuf[2]);
-
                 // A client's keep-alive: tick_has_data_ above was all it is for.
                 if (msgLen == 0) {
                     continue;

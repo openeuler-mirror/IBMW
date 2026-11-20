@@ -51,7 +51,6 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
                    msg->format(), msg->header().frame_id(), msg->header().sequence_num(), size,
                    integrityOk ? "OK" : "MISMATCH");
         });
-
     if (!ret) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "Subscribe failed!");
         return false;

@@ -160,7 +160,6 @@ std::vector<std::vector<std::string>> ServiceDispatcher::BuildFuncInfoTable(
 
         for (const auto& item : indexItr.second) {
             auto it = funcIndices.find(funcName);
-
             if (it != funcIndices.end()) {
                 infoTable[it->second][1] += "\n" + item->info.module_name;
             } else {

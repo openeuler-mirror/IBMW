@@ -235,7 +235,6 @@ bool ZenohTransportDriver::RegisterSendType(const runtime::core::transport::Send
         };
         auto findOptionItr =
             std::find_if(options_.pub_topics_options.begin(), options_.pub_topics_options.end(), matchesTopic);
-
         if (findOptionItr != options_.pub_topics_options.end()) {
             shmEnabled = findOptionItr->shm_enabled;
         }
@@ -243,7 +242,6 @@ bool ZenohTransportDriver::RegisterSendType(const runtime::core::transport::Send
         namespace util = ibmw::common::util;
         std::string pattern = std::string("transport/") + util::UrlEncode(info.topic_name) + "/" +
                               util::UrlEncode(info.msg_type) + key_suffix_;
-
         if (!zenoh_bus_ptr_->RegisterPublisher(pattern, shmEnabled)) {
             return false;
         }
@@ -337,7 +335,6 @@ bool ZenohTransportDriver::OnMessage(const runtime::core::transport::MessageHand
         auto handle = [this, topicName = info.topic_name, msgHandlerToolPtr](const z_loaned_sample_t* message) {
             DispatchTransportSample(message, *msgHandlerToolPtr, Name());
         };
-
         if (!zenoh_bus_ptr_->RegisterSubscriber(pattern, std::move(handle))) {
             return false;
         }

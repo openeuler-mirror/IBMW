@@ -36,7 +36,6 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
             const int32_t msgNum = msg->num();
             MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo, "Received: msg='{}', num={}", msgText, msgNum);
         });
-
     if (!ret) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "Subscribe failed!");
         return false;

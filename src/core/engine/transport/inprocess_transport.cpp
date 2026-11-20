@@ -313,7 +313,6 @@ void InProcessTransport::DeliverToPkg(MessageFrame& msgWrapper, std::string_view
     const auto& pubInfo = msgWrapper.info;
     const auto* moduleMsgHandlerMapPtr = transport_catalog_ptr_->GetModuleMessageHandlerWrapperMapPtr(
         pubInfo.msg_type, pubInfo.topic_name, curSubPkgPath);
-
     if (moduleMsgHandlerMapPtr == nullptr || moduleMsgHandlerMapPtr->empty()) [[unlikely]] {
         MW_ERROR("Can not find catalog info, pkg_path: {}, topic_name: {}, msg_type: {}", curSubPkgPath,
                  pubInfo.topic_name, pubInfo.msg_type);

@@ -144,7 +144,6 @@ public:
     InlineFunction(F&& f)
     { // NOLINT(google-explicit-constructor)
         using Decayed = std::decay_t<F>;
-
         if constexpr (sizeof(Decayed) <= BufSize && alignof(Decayed) <= alignof(std::max_align_t) &&
                       std::is_nothrow_move_constructible_v<Decayed>) {
             // SBO path -- store inline

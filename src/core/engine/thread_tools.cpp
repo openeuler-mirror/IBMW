@@ -38,7 +38,6 @@ void SetNameForCurrentThread(std::string_view threadName)
     constexpr size_t threadNamePrefixLength = 8;
     constexpr size_t threadNameSuffixLength = 5;
     std::string name(threadName);
-
     if (name.size() < maxThreadNameLength) {
         pthread_setname_np(pthread_self(), name.data());
     } else {
@@ -121,7 +120,6 @@ int ParseSchedPriority(std::string_view schedPriorityStr, int priorityMin, int p
 void SetRealtimeSchedForCurrentThread(std::string_view sched)
 {
     auto pos = sched.find_first_of(':');
-
     if (pos == std::string_view::npos || pos == sched.size() - 1) {
         throw ibmw::common::util::IbmwException(::ibmw_fmt::format("Invalid sched parm '{}'", sched));
     }

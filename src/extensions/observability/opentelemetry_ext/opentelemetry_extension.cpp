@@ -218,7 +218,6 @@ OpenTelemetryExtension::OpenTelemetryExtension()
 bool OpenTelemetryExtension::OnInit(runtime::core::Engine* corePtr)
 {
     YAML::Node extensionOptionsNode = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
-
     if (extensionOptionsNode && !extensionOptionsNode.IsNull()) {
         options_ = extensionOptionsNode.as<Options>();
     }
@@ -460,7 +459,6 @@ void OpenTelemetryExtension::TransportTraceFilter(TransportFilterType type, bool
     // if global force trace is set, or context force sets start_new_trace, or an upper layer passes a span,
     // then start a new span
     bool startNewTrace = options_.force_trace;
-
     if (!startNewTrace) {
         startNewTrace = common::util::CheckIEqual(ctxRef.GetMetaValue(kCtxKeyStartNewTrace), "true");
     } else {
@@ -520,7 +518,6 @@ void OpenTelemetryExtension::RpcTraceFilter(
     // if global force trace is set, or context force sets start_new_trace, or an upper layer passes a span,
     // then start a new span
     bool startNewTrace = options_.force_trace;
-
     if (!startNewTrace) {
         startNewTrace = common::util::CheckIEqual(ctxRef.GetMetaValue(kCtxKeyStartNewTrace), "true");
     } else {

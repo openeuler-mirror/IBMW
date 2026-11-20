@@ -538,7 +538,6 @@ inline size_t SafeUtf8TruncationLength(const char* utf8Str, size_t actualLength,
     size_t truncatePos = desiredLength;
     constexpr uint8_t contByteMask = 0xC0;
     constexpr uint8_t contByteFlag = 0x80;
-
     if ((utf8Str[truncatePos] & contByteMask) != contByteFlag) {
         return truncatePos;
     }

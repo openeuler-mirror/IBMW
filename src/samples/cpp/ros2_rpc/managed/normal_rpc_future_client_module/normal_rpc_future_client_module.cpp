@@ -114,7 +114,6 @@ void NormalRpcFutureClientModule::MainLoop()
 
             auto statusFuture = access.RosTestRpc(ctxPtr, req, rsp);
             auto status = statusFuture.get();
-
             if (status.OK()) {
                 MW_INFO("Client get rpc ret, status: {}, rsp: {}", status.ToString(), example_ros2::srv::to_yaml(rsp));
             } else {

@@ -206,7 +206,6 @@ void TimeManipulatorExecutor::DispatchAt(std::chrono::system_clock::time_point t
             return;
         }
         const uint64_t startNs = start_time_point_.load(std::memory_order_relaxed);
-
         // EXT-017: compare before subtracting; a time point before the start is due.
         if (tpNs < startNs || tpNs - startNs < current_tick_count_ * dt_count_) {
             lck.unlock();
@@ -360,7 +359,6 @@ void TimeManipulatorExecutor::SleepTick(std::chrono::nanoseconds realDt,
 
         auto sleepTime = (realDt > kMaxSleepDt) ? kMaxSleepDt : realDt;
         realDt -= sleepTime;
-
         // A small optimization to prevent real_dt from being too small
         if (realDt.count() && options_.dt < kMaxSleepDt && realDt <= options_.dt) {
             sleepTime += realDt;

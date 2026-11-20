@@ -107,7 +107,6 @@ ibmw::co::Task<void> Ros2RpcClientModule::MainLoop()
             ctxPtr->SetTimeout(RPC_TIMEOUT);
 
             auto status = co_await access_->RosTestRpc(ctxPtr, req, rsp);
-
             if (status.OK()) {
                 MW_INFO("RPC OK: code={}", rsp.code);
             } else {

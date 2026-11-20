@@ -49,7 +49,6 @@ std::optional<Url<StringType>> ParseUrl(std::string_view urlStr)
     constexpr std::string_view schemeSeparator = "://";
     Url<StringType> url;
     std::string_view rest = urlStr;
-
     if (const size_t schemeEnd = rest.find(schemeSeparator);
         schemeEnd != std::string_view::npos && schemeEnd > 0 &&
         rest.substr(0, schemeEnd).find_first_of(":/?#") == std::string_view::npos) {

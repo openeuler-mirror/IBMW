@@ -108,7 +108,6 @@ MqttExtension::Options MqttExtension::ParseOptions(const YAML::Node& node)
 bool MqttExtension::OnInit(runtime::core::Engine* corePtr)
 {
     YAML::Node extensionOptionsNode = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
-
     if (extensionOptionsNode && !extensionOptionsNode.IsNull()) {
         options_ = ParseOptions(extensionOptionsNode);
     }
@@ -496,7 +495,6 @@ void MqttExtension::SetSSL(MQTTAsync_connectOptions& connOpts, MQTTAsync_SSLOpti
 
     bool hasCert = !options_.client_cert.empty();
     bool hasKey = !options_.client_key.empty();
-
     // client_cert and client_key must be set together ,which means use double authentication
     if (hasCert || hasKey) {
         MW_REQUIRE(hasCert && hasKey,

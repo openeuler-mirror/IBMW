@@ -220,7 +220,6 @@ void CrashSignalHandling::HandleSignal(int, siginfo_t* info, void* _ctx)
 
     backward::StackTrace st;
     void* errorAddr = FaultingPc(_ctx);
-
     if (errorAddr) {
         st.load_from(errorAddr, MAX_STACK_FRAMES, reinterpret_cast<void*>(uctx), info->si_addr);
     } else {

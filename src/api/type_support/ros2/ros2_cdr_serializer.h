@@ -100,7 +100,6 @@ public:
     {
         try {
             uint32_t estimatedSize = EstimateSize(msg);
-
             if (payload->max_size < estimatedSize) {
                 payload->reserve(estimatedSize);
                 if (payload->data == nullptr || payload->max_size < estimatedSize) {

@@ -41,7 +41,6 @@ public:
         }
 
         auto zc = config["zero_copy"];
-
         if (zc["mode"]) {
             global_config_.mode = ParseMode(zc["mode"].as<std::string>());
         }

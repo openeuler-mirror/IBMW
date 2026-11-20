@@ -175,7 +175,6 @@ void DedicatedExecutor::Dispatch(ibmw::executor::Task&& task) noexcept
     // Pre-check threshold using current count (approximate). The actual
     // increment happens after successful insertion to avoid counter divergence.
     uint32_t approxCount = queue_task_num_.load(std::memory_order_relaxed);
-
     if (options_.threshold_alarm_interval_ms >= 0 && approxCount >= queue_threshold_) [[unlikely]] {
         MW_WARN_INTERVAL(static_cast<uint64_t>(options_.threshold_alarm_interval_ms),
                          "The number of tasks in the worker thread executor '{}' has reached the threshold '{}', the "

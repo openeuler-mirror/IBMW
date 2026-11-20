@@ -58,7 +58,6 @@ public:
         static Options Verify(const Options& verifyOptions)
         {
             Options options(verifyOptions);
-
             if (options.max_package_size > MAX_UDP_PAYLOAD_SIZE) {
                 options.max_package_size = MAX_UDP_PAYLOAD_SIZE;
             }
@@ -386,7 +385,6 @@ public:
         static Options Verify(const Options& verifyOptions)
         {
             Options options(verifyOptions);
-
             if (options.max_client_num < MIN_CLIENT_NUM) {
                 options.max_client_num = MIN_CLIENT_NUM;
             }

@@ -172,7 +172,6 @@ private:
     void ConstructorImpl(T&& action, std::index_sequence<Idx...>)
     {
         using Decayed = std::decay_t<T>;
-
         // object_buf sits at offset 0, so it is aligned like the whole struct.
         // Inline placement is deliberately not restricted to nothrow-movable
         // closures: e.g. a captured `const std::string` has a potentially-throwing

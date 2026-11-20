@@ -49,7 +49,6 @@ inline void _ibmw_ros2_rpc_client_loop_body_impl(SelfT* self)
         MW_INFO("start new service call. req:\n{}", example_ros2::srv::to_yaml(req));
 
         auto status = self->access_->RosTestRpc(ctx_ptr, req, rsp);
-
         if (status.OK()) {
             // IBMW_RPC_CLIENT_RESPONSE_PARAMETER_CONSUME_ROS_TEST_RPC_BEGIN
             MW_INFO("Client get rpc ret, status: {}, rsp: {}", status.ToString(), example_ros2::srv::to_yaml(rsp));

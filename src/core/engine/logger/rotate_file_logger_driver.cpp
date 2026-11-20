@@ -333,7 +333,6 @@ void RotateFileLoggerDriver::CleanLogFile()
     const std::filesystem::directory_iterator endItr;
     for (std::filesystem::directory_iterator itr(logDir); itr != endItr; ++itr) {
         const std::string& curLogFileName = itr->path().string();
-
         if (curLogFileName.size() <= base_file_name_.size() + 1) {
             continue;
         }
@@ -343,7 +342,6 @@ void RotateFileLoggerDriver::CleanLogFile()
 
         std::string curLogFileNameSuffix = curLogFileName.substr(base_file_name_.size() + 1);
         curLogFileNameSuffix = curLogFileNameSuffix.substr(0, curLogFileNameSuffix.find('_'));
-
         if (!ibmw::common::util::IsDigitStr(curLogFileNameSuffix)) {
             continue;
         }
@@ -383,7 +381,6 @@ uint32_t RotateFileLoggerDriver::GetNextIndex()
 
         std::string curLogFileNameSuffix = curLogFileName.substr(base_file_name_.size() + 1);
         curLogFileNameSuffix = curLogFileNameSuffix.substr(0, curLogFileNameSuffix.find('_'));
-
         if (!ibmw::common::util::IsDigitStr(curLogFileNameSuffix)) {
             continue;
         }

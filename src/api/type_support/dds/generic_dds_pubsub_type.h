@@ -134,7 +134,6 @@ public:
         size_t dataSize = calculator.calculate_serialized_size(*typedData, currentAlignment);
         // Total = encapsulation header (4 bytes) + data
         uint32_t totalSize = static_cast<uint32_t>(dataSize) + 4u;
-
         // Ensure payload has enough space
         if (payload.max_size < totalSize) {
             payload.reserve(totalSize);

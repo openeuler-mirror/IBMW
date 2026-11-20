@@ -73,7 +73,6 @@ LoanedMessage<MsgType> BorrowLoanedMessage(eprosima::fastdds::dds::DataWriter* w
 
     void* loanedPtr = nullptr;
     auto ret = writer->loan_sample(loanedPtr);
-
     if (ret == loaned_msg_compat::RETCODE_OK && loanedPtr != nullptr) {
         return LoanedMessage<MsgType>(loanedPtr, writer, isPlain);
     }

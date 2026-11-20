@@ -27,7 +27,6 @@ bool PointPublisherModule::Setup(ibmw::Runtime core)
     // Register ROS2 message type for publishing
     bool success =
         ibmw::ros2::transport::RegisterSendType<geometry_msgs::msg::Point>(publisher_, "geometry_msgs/msg/Point");
-
     if (!success) {
         MW_ERROR("Failed to register ROS2 type: geometry_msgs/msg/Point");
         return false;

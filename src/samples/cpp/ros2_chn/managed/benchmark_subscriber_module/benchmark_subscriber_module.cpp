@@ -145,7 +145,6 @@ void BenchmarkSubscriberModule::BenchmarkMessageHandle(
     auto seq = data->seq;
 
     auto& msgRecordVec = topicRecord.msg_record_vec;
-
     if (seq >= msgRecordVec.size()) [[unlikely]] {
         MW_WARN("Invalid seq {}, Topic '{}'.", seq, topicRecord.topic_name);
         return;

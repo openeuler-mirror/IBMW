@@ -332,7 +332,6 @@ void ServiceDriverDispatcher::DispatchToAddr(const std::shared_ptr<ServiceMessag
         auto driverItr = rpc_driver_index_map_.find(addrDriver);
         if (driverItr != rpc_driver_index_map_.end()) {
             auto* driverPtr = driverItr->second;
-
             if (std::find(driverPtrVec.begin(), driverPtrVec.end(), driverPtr) != driverPtrVec.end()) {
                 driverPtr->Call(clientCallWrapperPtr);
                 return;
@@ -353,7 +352,6 @@ void ServiceDriverDispatcher::DispatchCall(const std::shared_ptr<ServiceMessageF
     std::string_view funcName = clientCallWrapperPtr->info.func_name;
 
     auto findItr = clients_driver_index_map_.find(funcName);
-
     if (findItr == clients_driver_index_map_.end()) [[unlikely]] {
         MW_WARN("Service call found no driver to handle, func name '{}'.", funcName);
         CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_NO_DRIVER_TO_HANDLE));
@@ -361,7 +359,6 @@ void ServiceDriverDispatcher::DispatchCall(const std::shared_ptr<ServiceMessageF
     }
 
     const auto& driverPtrVec = findItr->second;
-
     if (driverPtrVec.empty()) [[unlikely]] {
         MW_WARN("Service call found no driver to handle, func name '{}'.", funcName);
         CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_NO_DRIVER_TO_HANDLE));
@@ -391,7 +388,6 @@ void ServiceDriverDispatcher::CallImpl(CallAccessInfoWrapper& wrapper, std::shar
     // Find registered func
     const auto* clientFuncWrapperPtr =
         service_catalog_ptr_->GetClientFuncWrapperPtr(funcName, wrapper.pkg_path, wrapper.module_name);
-
     // If func is not registered
     if (clientFuncWrapperPtr == nullptr) [[unlikely]] {
         MW_WARN("Func is not registered, func: {}, pkg: {}, module: {}", funcName, wrapper.pkg_path,
@@ -483,7 +479,6 @@ std::vector<ServiceDriver*> ServiceDriverDispatcher::FindDriversByName(const std
         auto itr = std::find_if(
             rpc_driver_index_vec_.begin(), rpc_driver_index_vec_.end(),
             [&driverName](const ServiceDriver* driverPtr) -> bool { return driverPtr->Name() == driverName; });
-
         if (itr == rpc_driver_index_vec_.end()) [[unlikely]] {
             MW_WARN("Can not find '{}' in driver list.", driverName);
             continue;

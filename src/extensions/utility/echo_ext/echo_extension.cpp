@@ -96,7 +96,6 @@ EchoExtension::EchoExtension()
 bool EchoExtension::OnInit(runtime::core::Engine* corePtr)
 {
     YAML::Node extensionOptionsNode = core_ptr_->GetExtensionBus().GetExtensionOptionsNode(Name());
-
     if (extensionOptionsNode && !extensionOptionsNode.IsNull()) {
         options_ = extensionOptionsNode.as<Options>();
         MW_TRACE("Load extension options.");

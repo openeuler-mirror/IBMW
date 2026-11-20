@@ -83,7 +83,6 @@ public:
         bool serializeRet = msgMsgHandler.info.msg_type_support_ref.Serialize(
             serializationType, msgPtr.get(), bufferArrayPtr->AllocatorNativeHandle(),
             bufferArrayPtr->BufferArrayNativeHandle());
-
         // The first handler already ran; a message that cannot be re-serialized
         // only skips the remaining local subscribers.
         if (!serializeRet) [[unlikely]] {
@@ -130,7 +129,6 @@ public:
     {
         bool needCacheFlag =
             (require_cache_serialization_types_.find(serializationType) != require_cache_serialization_types_.end());
-
         if (!needCacheFlag) {
             DoMessageCallbackWithoutCache(ctxPtr, serializationType, bufferArrayView);
         } else {
@@ -159,7 +157,6 @@ public:
     {
         bool needCacheFlag =
             (require_cache_serialization_types_.find(serializationType) != require_cache_serialization_types_.end());
-
         if (!needCacheFlag) {
             ibmw::util::BufferArrayView bufferArrayView(data, len);
             DoMessageCallbackWithoutCache(ctxPtr, serializationType, bufferArrayView);
@@ -196,7 +193,6 @@ private:
 
             bool deserializeRet =
                 subscribeTypeSupportRef.Deserialize(serializationType, *(bufferArrayView.NativeHandle()), msgPtr.get());
-
             // The payload comes from the peer: a malformed message is dropped for
             // this subscriber instead of throwing out of the transport thread.
             if (!deserializeRet) [[unlikely]] {

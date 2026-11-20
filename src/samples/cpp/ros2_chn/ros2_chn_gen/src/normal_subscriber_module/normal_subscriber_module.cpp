@@ -40,7 +40,6 @@ bool NormalSubscriberModule::Setup(ibmw::Runtime core)
         // IBMW: user code end (on_message_body)
         // IBMW_PUBSUB_SUBSCRIBER_BODY_END
     });
-
     if (!ret) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "Subscribe failed!");
         return false;

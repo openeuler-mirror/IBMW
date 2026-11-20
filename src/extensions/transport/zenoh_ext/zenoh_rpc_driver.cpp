@@ -276,7 +276,6 @@ void CompleteCall(runtime::core::service::ServiceMessageFrame& clientCall, const
     ibmw_buffer_array_view_t bufferArrayView{.data = &bufferView, .len = 1};
 
     bool deserializeRet = info.rsp_type_support_ref.Deserialize(serializationType, bufferArrayView, clientCall.rsp_ptr);
-
     if (!deserializeRet) {
         // deserialize failed
         CallResultCallback(clientCall, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DESERIALIZATION_FAILED));
@@ -444,7 +443,6 @@ void ZenohRpcDriver::ReplyServiceResult(ibmw::rpc::Status status,
     }
 
     auto zPubCtxPtr = zNodePubIter->second;
-
     // shm enabled
     if (zPubCtxPtr->shm_enabled) {
         const auto shmResult = SendThroughShm(

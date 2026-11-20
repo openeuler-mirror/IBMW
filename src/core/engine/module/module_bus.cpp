@@ -268,7 +268,6 @@ void ModuleBus::Shutdown()
     for (auto itr = module_init_order_.rbegin(); itr != module_init_order_.rend(); ++itr) {
         const auto& moduleName = *itr;
         auto findItr = module_wrapper_map_.find(moduleName);
-
         if (findItr == module_wrapper_map_.end()) [[unlikely]] {
             MW_ERROR("Can not find module '{}'.", moduleName);
             continue;
@@ -430,7 +429,6 @@ std::optional<ModuleBus::Options::ModuleOptions> ModuleBus::GetModuleOptions(std
     auto findModuleOptionsItr =
         std::find_if(options_.modules_options.begin(), options_.modules_options.end(),
                      [&moduleName](const auto& moduleOptions) { return moduleOptions.name == moduleName; });
-
     if (findModuleOptionsItr != options_.modules_options.end()) {
         return std::make_optional(*findModuleOptionsItr);
     }
@@ -511,7 +509,6 @@ std::list<std::pair<std::string, std::string>> ModuleBus::GenInitializationRepor
         auto finditr =
             std::find_if(module_detail_info_vec_.begin(), module_detail_info_vec_.end(),
                          [name = item.name](const util::ModuleDetailInfo* ptr) { return name == ptr->module_name; });
-
         if (finditr == module_detail_info_vec_.end()) {
             unusedModuleOptionsVec.emplace_back(item.name);
         }

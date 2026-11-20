@@ -122,7 +122,6 @@ inline eprosima::fastdds::dds::Topic* GetOrCreateTopic(
 
     // Create new topic
     auto* topic = participant->create_topic(ddsTopicName, typeName, eprosima::fastdds::dds::TOPIC_QOS_DEFAULT);
-
     if (topic) {
         topicMap[ddsTopicName] = topic;
     }

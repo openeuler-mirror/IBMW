@@ -521,7 +521,6 @@ void PublishSerialized(IoxPublisher& pub, const runtime::core::transport::Messag
         bool serializeRet = msgWrapper.info.msg_type_support_ref.Serialize(serializationType, msgWrapper.msg_ptr,
                                                                            bufferArray.AllocatorNativeHandle(),
                                                                            bufferArray.BufferArrayNativeHandle());
-
         if (!serializeRet) [[unlikely]] {
             if (!allocator.IsOutOfMemory()) {
                 MW_THROW("Serialize failed.");
@@ -1135,7 +1134,6 @@ ChunkFill FillSerializedChunk(IoxPublisher* pub, void* chunk, size_t chunkSize, 
 
     bool serializeRet = info.msg_type_support_ref.Serialize(
         serializationType, msgPtr, bufferArray.AllocatorNativeHandle(), bufferArray.BufferArrayNativeHandle());
-
     if (serializeRet) {
         actualPayloadSize = bufferArray.BufferSize();
         // Now write the header with the final pkg_size.

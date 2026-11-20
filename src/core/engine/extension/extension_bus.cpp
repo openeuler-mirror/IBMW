@@ -77,7 +77,6 @@ EngineExtensionBase* ExtensionBus::LoadLibExtension(Options::ExtensionOptions& e
     auto* extensionPtr = extLoaderPtr->GetExtension();
 
     auto extName = extensionPtr->Name();
-
     // Check the extension name. The extension is not initialized yet, so it
     // can be destroyed and its lib unloaded instead of leaking both.
     if (extName != extensionOptions.name) [[unlikely]] {
@@ -230,7 +229,6 @@ YAML::Node ExtensionBus::GetExtensionOptionsNode(std::string_view extName) const
 
     auto finditr = std::find_if(options_.extensions_options.begin(), options_.extensions_options.end(),
                                 [extName](const auto& op) { return extName == op.name; });
-
     if (finditr != options_.extensions_options.end()) {
         return finditr->options;
     }
@@ -244,7 +242,6 @@ void ExtensionBus::UpdateExtensionOptionsNode(std::string_view extName, YAML::No
 
     auto finditr = std::find_if(options_.extensions_options.begin(), options_.extensions_options.end(),
                                 [extName](const auto& op) { return extName == op.name; });
-
     if (finditr != options_.extensions_options.end()) {
         finditr->options = options;
     }

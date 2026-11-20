@@ -186,7 +186,6 @@ void WatchdogExecutor::Dispatch(ibmw::executor::Task&& task)
     // Pre-check threshold using current count (approximate). The actual
     // increment happens after successful insertion to avoid counter divergence.
     uint32_t approxCount = queue_task_num_.load(std::memory_order_relaxed);
-
     if (options_.threshold_alarm_interval_ms >= 0 && approxCount >= queue_threshold_) [[unlikely]] {
         MW_LOG_INTERVAL(static_cast<uint64_t>(options_.threshold_alarm_interval_ms), simple_logger_,
                         ibmw::common::util::kLogLevelWarn,

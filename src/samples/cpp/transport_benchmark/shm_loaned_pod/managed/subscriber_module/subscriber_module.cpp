@@ -81,7 +81,6 @@ bool SubscriberModule::RegisterWithDriver()
         }
         received_.fetch_add(1, std::memory_order_relaxed);
     });
-
     if (!ok) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
                "SubscriberModule: RegisterRawPodSubscriber failed");

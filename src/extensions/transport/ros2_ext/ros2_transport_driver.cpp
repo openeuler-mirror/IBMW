@@ -553,7 +553,6 @@ bool Ros2TransportDriver::RegisterRos2Publisher(const runtime::core::transport::
                                                 const rclcpp::QoS& qos, bool useSerialized)
 {
     Key key{.topic_name = info.topic_name, .msg_type = info.msg_type};
-
     if (ros2_send_type_wrapper_map_.find(key) != ros2_send_type_wrapper_map_.end()) {
         return true;
     }
@@ -572,7 +571,6 @@ bool Ros2TransportDriver::RegisterRos2Publisher(const runtime::core::transport::
     rcl_ret_t ret =
         rcl_publisher_init(publisherPtr, ros2_node_ptr_->get_node_base_interface()->get_shared_rcl_node_handle().get(),
                            typeSupport.handle, ros2TopicName.c_str(), &publisherOptions);
-
     if (ret != RMW_RET_OK) {
         MW_WARN("Ros2 publisher init failed, type '{}', error info: {}", info.msg_type, rcl_get_error_string().str);
         rcl_reset_error();
@@ -611,7 +609,6 @@ bool Ros2TransportDriver::RegisterSendType(const runtime::core::transport::SendT
         }
 
         std::string realRos2TopicName = info.topic_name + "/" + Ros2NameEncode(info.msg_type);
-
         if (publisher_map_.find(realRos2TopicName) == publisher_map_.end()) {
             publisher_map_.emplace(
                 realRos2TopicName,
@@ -740,7 +737,6 @@ bool Ros2TransportDriver::OnMessage(const runtime::core::transport::MessageHandl
         bool useSerialized = false;
 
         auto findOption = FindTopicOption(options_.sub_topics_options, info.topic_name);
-
         if (findOption != options_.sub_topics_options.end()) {
             requestedQos = findOption->qos;
             useSerialized = findOption->use_serialized;
@@ -771,7 +767,6 @@ void Ros2TransportDriver::PublishRos2Msg(runtime::core::transport::MessageFrame&
 
     rcl_publisher_t& publisher = *(finditr->second.publisher_ptr);
     bool useSerialized = finditr->second.use_serialized;
-
     if (useSerialized || (msgWrapper.msg_ptr == nullptr && !msgWrapper.serialization_cache.empty())) [[unlikely]] {
         PublishSerializedRos2Msg(publisher, msgWrapper);
         return;
@@ -794,7 +789,6 @@ void Ros2TransportDriver::Send(runtime::core::transport::MessageFrame& msgWrappe
         MW_REQUIRE(state_.load() == State::kStart, "Method can only be called when state is 'Start'.");
 
         const auto& info = msgWrapper.info;
-
         if (CheckRosMsg(info.msg_type)) {
             PublishRos2Msg(msgWrapper);
             return;

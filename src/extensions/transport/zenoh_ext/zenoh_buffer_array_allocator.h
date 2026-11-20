@@ -59,7 +59,6 @@ public:
         void* data = z_shm_cur_ptr_;
         z_shm_cur_ptr_ = static_cast<char*>(z_shm_cur_ptr_) + size;
         z_shm_used_size_ += size;
-
         if (z_shm_used_size_ > z_shm_capacity_) [[unlikely]] {
             z_is_shm_enough_ = false;
             return ibmw_buffer_t{nullptr, 0};
@@ -76,7 +75,6 @@ public:
         static constexpr size_t kInitCapacitySzie = 2;
         size_t newCapacity =
             (bufferArray->capacity < kInitCapacitySzie) ? kInitCapacitySzie : (bufferArray->capacity << 1);
-
         if (!Reserve(bufferArray, newCapacity)) [[unlikely]] {
             return ibmw_buffer_t{nullptr, 0};
         }

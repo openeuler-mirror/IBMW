@@ -365,7 +365,6 @@ void TransportBus::AppendTopicRows(std::vector<std::vector<std::string>>& topicI
                 .msg_type = std::string(item->info.msg_type),
             };
             auto it = topicMsgIndices.find(key);
-
             if (it != topicMsgIndices.end()) {
                 topicInfoTable[it->second][TOPIC_TABLE_MODULE_COLUMN] += "\n" + item->info.module_name;
             } else {

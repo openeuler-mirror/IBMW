@@ -29,7 +29,6 @@ bool TransportCatalog::RegisterSendType(std::unique_ptr<SendTypeWrapper>&& sendT
             .module_name = info.module_name};
 
     auto emplaceRet = send_type_wrapper_map_.try_emplace(key, std::move(sendTypeWrapperPtr));
-
     if (!emplaceRet.second) [[unlikely]] {
         MW_WARN("Publish msg type '{}' is registered repeatedly, topic '{}', module '{}', pkg path '{}'", key.msg_type,
                 key.topic_name, key.module_name, key.pkg_path);
@@ -78,7 +77,6 @@ bool TransportCatalog::OnMessage(std::unique_ptr<MessageHandlerWrapper>&& messag
             .module_name = info.module_name};
 
     auto emplaceRet = message_handler_map_.try_emplace(key, std::move(messageHandlerPtr));
-
     if (!emplaceRet.second) [[unlikely]] {
         MW_WARN("Msg type '{}' is subscribed repeatedly, topic '{}', module '{}', pkg path '{}'", key.msg_type,
                 key.topic_name, key.module_name, key.pkg_path);
@@ -143,7 +141,6 @@ const MessageHandlerWrapper* TransportCatalog::GetMessageHandlerWrapperPtr(std::
 {
     auto findItr = message_handler_map_.find(
         Key{.msg_type = msgType, .topic_name = topicName, .pkg_path = pkgPath, .module_name = moduleName});
-
     if (findItr != message_handler_map_.end()) {
         return findItr->second.get();
     }
@@ -156,7 +153,6 @@ const TransportCatalog::ModuleMessageHandlerWrapperMap* TransportCatalog::GetMod
 {
     auto findItr =
         sub_msg_topic_pkg_index_map_.find(MTPKey{.msg_type = msgType, .topic_name = topicName, .pkg_path = pkgPath});
-
     if (findItr != sub_msg_topic_pkg_index_map_.end()) {
         return &(findItr->second);
     }
@@ -170,7 +166,6 @@ const SendTypeWrapper* TransportCatalog::GetSendTypeWrapperPtr(std::string_view 
 {
     auto findItr = send_type_wrapper_map_.find(
         Key{.msg_type = msgType, .topic_name = topicName, .pkg_path = pkgPath, .module_name = moduleName});
-
     if (findItr != send_type_wrapper_map_.end()) {
         return findItr->second.get();
     }

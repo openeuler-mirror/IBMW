@@ -574,7 +574,6 @@ std::list<std::pair<std::string, std::string>> DdsTransportDriver::GenInitializa
 std::string DdsTransportDriver::GetDdsTopicName(const std::string& ibmwTopic, const std::string& msgType) const
 {
     bool isRos2Type = ROS2TypeHelper::IsROS2Type(msgType);
-
     // ROS2 compatible mode
     if (options_.ros2_compatible && isRos2Type) {
         return ROS2TypeHelper::ConvertToDdsTopicName(ibmwTopic, options_.ros2_topic_prefix);
@@ -932,7 +931,6 @@ bool ResolvePublisherTypeSupport(const runtime::core::transport::TransportInfo& 
     // Detect native DDS type: type name starts with "dds:" or is ROS2
     bool isNativeDds = (info.msg_type.substr(0, 4) == "dds:") || isRos2Type;
     const void* customPtr = info.msg_type_support_ref.CustomTypeSupportPtr();
-
     if (!isNativeDds || customPtr == nullptr) {
         MW_ERROR(
             "Only native DDS mode is supported. Topic '{}', type: '{}'. "
@@ -955,7 +953,6 @@ bool ResolveSubscriberTypeSupport(const runtime::core::transport::TransportInfo&
 {
     bool isNativeDds = (info.msg_type.substr(0, 4) == "dds:") || isRos2Type;
     const void* customPtr = info.msg_type_support_ref.CustomTypeSupportPtr();
-
     if (!isNativeDds || customPtr == nullptr) {
         MW_ERROR(
             "Only native DDS mode is supported. Subscription '{}', type: '{}'. "
@@ -1007,7 +1004,6 @@ eprosima::fastdds::dds::Topic* DdsTransportDriver::RegisterNativeTopic(eprosima:
 
     // Get or create topic
     auto* topic = GetOrCreateTopic(dds_bus_.GetParticipant(), ddsTopicName, type.get_type_name(), topic_map_);
-
     if (topic == nullptr) {
         MW_ERROR("Failed to create DDS topic: {}.", ddsTopicName);
     }
@@ -1093,7 +1089,6 @@ bool DdsTransportDriver::RegisterSendType(const runtime::core::transport::SendTy
         }
 
         std::string ddsTopicName = GetDdsTopicName(info.topic_name, info.msg_type);
-
         // Check if already registered
         if (publisher_map_.find(ddsTopicName) != publisher_map_.end()) {
             return true;
@@ -1106,7 +1101,6 @@ bool DdsTransportDriver::RegisterSendType(const runtime::core::transport::SendTy
 
         // Create DataWriter
         auto* writer = publisher_->create_datawriter(topic, GetNativeWriterQos(info.topic_name, ddsTopicName));
-
         if (writer == nullptr) {
             MW_ERROR("Failed to create DataWriter for topic: {}.", ddsTopicName);
             return false;
@@ -1190,7 +1184,6 @@ bool DdsTransportDriver::OnMessage(const runtime::core::transport::MessageHandle
 
         // Create DataReader with listener
         auto* reader = subscriber_->create_datareader(topic, readerQos, listener.get());
-
         if (reader == nullptr) {
             MW_ERROR("Failed to create DataReader for topic: {}.", ddsTopicName);
             return false;
@@ -1284,7 +1277,6 @@ void DdsTransportDriver::SendImpl(runtime::core::transport::MessageFrame& msgWra
         }
 
         auto& pubInfo = it->second;
-
         if (pubInfo.is_plain) {
             SendPlainType(msgWrapper, pubInfo, ddsTopicName);
         } else {
@@ -1316,7 +1308,6 @@ void DdsTransportDriver::SendPlainType(runtime::core::transport::MessageFrame& m
     void* loanedSample = nullptr;
 
     auto loanRet = pubInfo.writer->loan_sample(loanedSample);
-
     if (loanRet == compat_dds::RETCODE_OK && loanedSample != nullptr) {
         pubInfo.stats.loan_success++;
 
@@ -1331,7 +1322,6 @@ void DdsTransportDriver::SendPlainType(runtime::core::transport::MessageFrame& m
             std::copy_n(static_cast<const char*>(msgPtr), dataSize, static_cast<char*>(loanedSample));
 
             auto writeRet = pubInfo.writer->write(loanedSample);
-
             if (CompatWriteSuccess(writeRet)) {
                 pubInfo.stats.zero_copy_publish++;
                 MW_TRACE("Published plain type via loan_sample (1-copy) to topic: {}.", ddsTopicName);

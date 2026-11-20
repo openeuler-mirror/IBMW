@@ -237,7 +237,6 @@ void ParallelExecutor::Dispatch(ibmw::executor::Task&& task) noexcept
     // Approximate pre-check: use load() for threshold test to avoid inflating
     // the counter before the task is actually inserted.
     uint32_t curQueueTaskNum = queue_task_num_.load(std::memory_order_relaxed);
-
     if (options_.threshold_alarm_interval_ms >= 0 && curQueueTaskNum >= queue_threshold_) [[unlikely]] {
         MW_WARN_INTERVAL(static_cast<uint64_t>(options_.threshold_alarm_interval_ms),
                          "The number of tasks in the tbb pool executor '{}' has reached the threshold '{}', the task "

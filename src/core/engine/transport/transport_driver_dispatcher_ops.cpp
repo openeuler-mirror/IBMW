@@ -970,7 +970,6 @@ bool TransportDriverDispatcher::RegisterLoanedPodTopic(RegisterLoanedPodAccessIn
         const auto& drivers = ResolvePubDrivers(wrapper.topic_name);
 
         auto registration = MakePodRegistration(wrapper, msgType);
-
         if (!SelectPodDriver(drivers, *registration, wrapper, msgType)) {
             return false;
         }
@@ -1174,7 +1173,6 @@ const SendTypeWrapper* TransportDriverDispatcher::FindRegisteredSendType(const S
 {
     const auto* sendTypeWrapperPtr = transport_catalog_ptr_->GetSendTypeWrapperPtr(
         msgType, wrapper.topic_name, wrapper.pkg_path, wrapper.module_name);
-
     // If publish type is not registered
     if (sendTypeWrapperPtr == nullptr) {
         MW_WARN("Publish type unregistered, msg_type: {}, topic_name: {}, pkg_path: {}, module_name: {}.", msgType,
@@ -1479,14 +1477,12 @@ LoanedSampleHandle TransportDriverDispatcher::Loan(LoanAccessInfoWrapper&& wrapp
 #else
     const bool metricsAdmitted = false;
 #endif
-
     if (wrapper.mode == LoanMode::kPodOnly && TryLoanPod(wrapper, msgType, metricsAdmitted, handle)) {
         return handle;
     }
 
     const auto* sendTypeWrapperPtr = transport_catalog_ptr_->GetSendTypeWrapperPtr(
         msgType, wrapper.topic_name, wrapper.pkg_path, wrapper.module_name);
-
     if (sendTypeWrapperPtr == nullptr) [[unlikely]] {
         if (wrapper.mode != LoanMode::kPodOnly) {
             MW_WARN("Loan publish type unregistered, msg_type: {}, topic_name: {}, pkg_path: {}, module_name: {}.",

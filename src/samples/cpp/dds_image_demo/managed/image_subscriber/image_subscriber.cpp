@@ -65,7 +65,6 @@ bool ImageSubscriberModule::Setup(ibmw::Runtime core)
                msg->frame_id, msg->width, msg->height, static_cast<uint32_t>(msg->encoding), msg->data_size, latencyUs,
                checksum, static_cast<int>(data[0]), static_cast<int>(data[1]), static_cast<int>(data[2]));
     });
-
     if (!ret) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "Failed to subscribe to DDS ImageMsg messages");
         return false;

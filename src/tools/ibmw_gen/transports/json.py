@@ -347,7 +347,6 @@ bool {name}::Setup(ibmw::Runtime core)
     ibmw::transport::ReceiverAccess<{msg_type}> access(subscriber);
 
 {on_message}
-
     if (!ret) {{
         MW_ERROR("Subscribe to JSON type failed!");
         return false;
@@ -575,7 +574,6 @@ def _gen_json_rpc_client_markerized_typesupport(
             *_cxx_assign(
                 "            ", "auto status", f"ibmw::json::rpc::Call<{req_type}, {rsp_type}>(",
                 ["self->service_ref_", "kServiceName", f"\"{method_name}\"", "req", "rsp"], ");"),
-            "",
             "            if (status.OK()) {",
             "                (void)rsp;",
             f"                {_format_marker_anchor(response_marker, 'BEGIN')}",

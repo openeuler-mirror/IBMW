@@ -35,7 +35,6 @@ void ServiceDispatcher::LogClientCallResult(ServiceMessageFrame& frame, ibmw::rp
         return;
     }
     auto bufPtr = TrySerializeRspWithCache(frame, kDebugLogSerializationFormat);
-
     if (bufPtr) {
         auto rspStr = bufPtr->JoinToString();
 
@@ -53,7 +52,6 @@ void ServiceDispatcher::LogServerCallResult(ServiceMessageFrame& frame, ibmw::rp
         return;
     }
     auto bufPtr = TrySerializeRspWithCache(frame, kDebugLogSerializationFormat);
-
     if (bufPtr) {
         auto rspStr = bufPtr->JoinToString();
 
@@ -67,7 +65,6 @@ void ServiceDispatcher::LogServerCallResult(ServiceMessageFrame& frame, ibmw::rp
 void ServiceDispatcher::DebugLogClientCall(const std::shared_ptr<ServiceMessageFrame>& ptr, FrameworkAsyncRpcHandle&& h)
 {
     auto bufPtr = TrySerializeReqWithCache(*ptr, kDebugLogSerializationFormat);
-
     if (bufPtr) {
         auto reqStr = bufPtr->JoinToString();
 
@@ -98,7 +95,6 @@ void ServiceDispatcher::DebugLogClientCall(const std::shared_ptr<ServiceMessageF
 void ServiceDispatcher::DebugLogServerCall(const std::shared_ptr<ServiceMessageFrame>& ptr, FrameworkAsyncRpcHandle&& h)
 {
     auto bufPtr = TrySerializeReqWithCache(*ptr, kDebugLogSerializationFormat);
-
     if (bufPtr) {
         auto reqStr = bufPtr->JoinToString();
 

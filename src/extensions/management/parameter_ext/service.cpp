@@ -86,7 +86,6 @@ void ParameterServiceImpl::HandleDump(const ibmw::protocols::parameter_extension
 {
     for (const auto& moduleName : req.module_names) {
         auto* parameterHandlePtr = parameter_store_ptr_->GetParams(moduleName);
-
         // Check the legality of module name
         if (parameterHandlePtr == nullptr) {
             rsp.module_parameter_map.clear();
@@ -120,7 +119,6 @@ void ParameterServiceImpl::HandleLoad(const ibmw::protocols::parameter_extension
     targets.reserve(req.module_parameter_map.size());
     for (const auto& [moduleName, parameterMap] : req.module_parameter_map) {
         auto* parameterHandlePtr = parameter_store_ptr_->GetParams(moduleName);
-
         // Check the legality of module name
         if (parameterHandlePtr == nullptr) {
             SetErrorCode(ErrorCode::kInvalidModuleName, rsp);

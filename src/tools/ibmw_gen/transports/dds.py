@@ -252,7 +252,6 @@ bool {name}::Setup(ibmw::Runtime core)
         MW_INFO("Received DDS message.");
         // Handle the msg fields here.
     }});
-
     if (!ret) {{
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "Subscribe failed!");
         return false;
@@ -352,7 +351,6 @@ bool {name}::Setup(ibmw::Runtime core)
 
     // Register ROS2 message type for publishing
 {register_send}
-
     if (!success) {{
         MW_ERROR("Failed to register ROS2 type: {ros2_type_name}");
         return false;
@@ -478,7 +476,6 @@ bool {name}::Setup(ibmw::Runtime core)
     bool success = ibmw::ros2::transport::OnMessage<{msg_type}>(
         subscriber, "{ros2_type_name}",
 {on_message_lambda}
-
     if (!success) {{
         MW_ERROR("Failed to subscribe ROS2 type: {ros2_type_name}");
         return false;

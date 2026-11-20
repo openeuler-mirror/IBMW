@@ -143,7 +143,6 @@ std::optional<uint32_t> InProcessServiceDriver::ResolveServiceTarget(const Servi
                                                                      std::string_view& serviceModuleName)
 {
     auto toAddr = clientCall.ctx_ref.GetMetaValue(IBMW_RPC_CONTEXT_KEY_TO_ADDR);
-
     // url: local://rpc/func_name?pkg_path=xxxx&module_name=yyyy
     if (!toAddr.empty()) {
         namespace util = ibmw::common::util;
@@ -209,7 +208,6 @@ std::optional<uint32_t> InProcessServiceDriver::CheckServicePkg(const ServiceFun
                                                                 std::string_view& serviceModuleName)
 {
     auto serviceFuncRegisterIndexFindPkgItr = pkgIndex.find(servicePkgPath);
-
     if (serviceFuncRegisterIndexFindPkgItr == pkgIndex.end()) {
         MW_WARN("Can not find service func '{}' in pkg '{}'. Addr: {}", funcName, servicePkgPath, toAddr);
         return IBMW_RPC_STATUS_CLI_INVALID_ADDR;
@@ -220,7 +218,6 @@ std::optional<uint32_t> InProcessServiceDriver::CheckServicePkg(const ServiceFun
         return std::nullopt;
     }
     auto serviceFuncRegisterIndexFindModuleItr = serviceFuncRegisterIndexFindPkgItr->second.find(serviceModuleName);
-
     if (serviceFuncRegisterIndexFindModuleItr == serviceFuncRegisterIndexFindPkgItr->second.end()) {
         MW_WARN("Can not find service func '{}' in pkg '{}' module '{}'. Addr: {}", funcName, servicePkgPath,
                 serviceModuleName, toAddr);
@@ -238,7 +235,6 @@ const ServiceFuncWrapper* InProcessServiceDriver::FindServiceFunc(std::string_vi
     // Find a registered service method
     const auto* serviceFuncWrapperPtr =
         service_catalog_ptr_->GetServiceFuncWrapperPtr(funcName, servicePkgPath, serviceModuleName);
-
     if (serviceFuncWrapperPtr == nullptr) [[unlikely]] {
         MW_WARN("Can not find service func '{}' in pkg '{}' module '{}'", funcName, servicePkgPath, serviceModuleName);
     }
@@ -358,7 +354,6 @@ std::optional<uint32_t> InProcessServiceDriver::InvokeSerialized(
 
     bool deserializeRet = serviceInfo.req_type_support_ref.Deserialize(
         serializationType, *(bufferArrayViewPtr->NativeHandle()), serviceReqPtr.get());
-
     if (!deserializeRet) [[unlikely]] {
         // Deserialization failed
         MW_ERROR(
@@ -447,7 +442,6 @@ void InProcessServiceDriver::Call(const std::shared_ptr<ServiceMessageFrame>& cl
         // call directly without serialization using copy-based delivery.
         const bool canSerialize = clientInfo.req_type_support_ref.SerializationTypesSupportedNum() > 0 &&
                                   clientInfo.rsp_type_support_ref.SerializationTypesSupportedNum() > 0;
-
         if (servicePkgPath == clientInfo.pkg_path || !canSerialize) {
             InvokeDirect(clientCallWrapperPtr, *serviceFuncWrapperPtr, serviceInvokeWrapperPtr, ctxPtr, recordedReqId);
             return;
@@ -523,7 +517,6 @@ void InProcessServiceDriver::CallbackContext::OnSerializedResult(
     // client rsp deserialization
     bool deserializeRet = clientInfo.rsp_type_support_ref.Deserialize(
         serializationType, *(bufferArrayViewPtr->NativeHandle()), clientCallWrapperPtr->rsp_ptr);
-
     if (!deserializeRet) {
         // Deserialization failed
         MW_ERROR(

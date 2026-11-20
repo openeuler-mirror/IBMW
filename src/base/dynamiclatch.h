@@ -53,7 +53,6 @@ public:
             }
 
             std::ptrdiff_t newState = currentState + delta;
-
             if (state_.compare_exchange_weak(currentState, newState, std::memory_order_acq_rel,
                                              std::memory_order_acquire)) {
                 return true;
@@ -87,7 +86,6 @@ public:
             }
 
             std::ptrdiff_t newState = currentState | CLOSED_FLAG;
-
             if (state_.compare_exchange_weak(currentState, newState, std::memory_order_acq_rel,
                                              std::memory_order_acquire)) {
                 if (GetCount(newState) == 0) {

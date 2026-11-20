@@ -75,7 +75,6 @@ private:
         try {
             const void* bufData = buf->data().data();
             size_t bufSize = buf->size();
-
             if (bufSize <= 1) [[unlikely]] {
                 MW_WARN_INTERVAL(kPeerLogIntervalMs, "Invalid msg, buf size: {}", bufSize);
                 return;

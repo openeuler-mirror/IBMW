@@ -236,7 +236,6 @@ asio::awaitable<void> PublishCo(ibmw::common::net::AsioHttpClientPool& httpCliPo
         }
 
         auto rsp = co_await clientPtr->HttpSendRecvCo<http::span_body<const char>, http::dynamic_body>(*reqPtr);
-
         if (rsp.result() != http::status::ok) {
             MW_WARN("http transport send get error: {} {}", rsp.result_int(),
                     std::string(rsp.reason().data(), rsp.reason().size()));
@@ -301,7 +300,6 @@ bool HttpTransportDriver::RegisterSendType(const runtime::core::transport::SendT
         };
         auto findOptionItr =
             std::find_if(options_.pub_topics_options.begin(), options_.pub_topics_options.end(), matchesTopic);
-
         if (findOptionItr != options_.pub_topics_options.end()) {
             serverUrlList = findOptionItr->server_url_list;
         }
@@ -424,7 +422,6 @@ void HttpTransportDriver::Send(runtime::core::transport::MessageFrame& msgWrappe
         auto toAddrServerUrlVec = ParseToAddrUrls(msgWrapper);
 
         const std::vector<util::Url<std::string>>* urlsToUse = &toAddrServerUrlVec;
-
         // Find from pub_cfg_info_map_
         if (urlsToUse->empty()) {
             auto findItr = pub_cfg_info_map_.find(info.topic_name);

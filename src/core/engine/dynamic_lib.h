@@ -124,7 +124,6 @@ public:
 #else
         handle_ = dlopen(dlopenName.c_str(), RTLD_NOW | RTLD_LOCAL);
 #endif
-
         if (nullptr == handle_) {
             return false;
         }
@@ -159,7 +158,6 @@ public:
 
         bool ret = false;
         ret = (0 == dlclose(handle_));
-
         if (!ret) {
             return;
         }

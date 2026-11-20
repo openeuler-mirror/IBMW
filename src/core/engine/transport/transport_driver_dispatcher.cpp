@@ -247,7 +247,6 @@ std::vector<TransportDriver*> TransportDriverDispatcher::FindDriversByName(
         auto itr = std::find_if(
             transport_driver_index_vec_.begin(), transport_driver_index_vec_.end(),
             [&driverName](const TransportDriver* driverPtr) -> bool { return driverPtr->Name() == driverName; });
-
         if (itr == transport_driver_index_vec_.end()) [[unlikely]] {
             MW_WARN("Can not find '{}' in driver list.", driverName);
             continue;

@@ -302,12 +302,10 @@ def generate_type_support_package_source(spec: PackageTypeSupport) -> str:
         "} // namespace",
         "",
         'extern "C" {',
-        "",
         "const ibmw_type_support_package_v1_t* IbmwDynlibGetTypeSupportPackageV1()",
         "{",
         "    return &type_support_package;",
         "}",
-        "",
         '} // extern "C"',
         "",
     ))

@@ -42,7 +42,6 @@ static const ibmw_type_support_package_v1_t type_support_package{
     .reserved = {}};
 
 extern "C" {
-
 const ibmw_type_support_package_v1_t* IbmwDynlibGetTypeSupportPackageV1()
 {
     return &type_support_package;

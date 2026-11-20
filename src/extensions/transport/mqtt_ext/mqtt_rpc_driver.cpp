@@ -326,7 +326,6 @@ void MqttRpcDriver::SendServiceResponse(runtime::core::service::ServiceMessageFr
     size_t rspSize = bufferArrayViewPtr->BufferSize();
 
     size_t mqttPkgSize = 1 + serializationType.size() + REQ_ID_SIZE + STATUS_CODE_SIZE + rspSize;
-
     if (mqttPkgSize > max_pkg_size_) [[unlikely]] {
         MW_WARN("Mqtt publish failed, pkg is too large, limit {}k, actual {}k", max_pkg_size_ / BYTES_PER_KIB,
                 mqttPkgSize / BYTES_PER_KIB);
@@ -411,7 +410,6 @@ void MqttRpcDriver::HandleServiceRequest(const runtime::core::service::ServiceFu
 
     bool deserializeRet =
         info.req_type_support_ref.Deserialize(serializationType, bufferArrayView, serviceReqPtr.get());
-
     if (!deserializeRet) [[unlikely]] {
         MW_ERROR("Mqtt req deserialize failed.");
 
@@ -461,7 +459,6 @@ bool MqttRpcDriver::RegisterServiceFunc(const runtime::core::service::ServiceFun
         };
         auto findOptionItr =
             std::find_if(options_.servers_options.begin(), options_.servers_options.end(), matchesServer);
-
         if (findOptionItr != options_.servers_options.end()) {
             allowShare = findOptionItr->allow_share;
             qos = findOptionItr->qos;
@@ -542,7 +539,6 @@ void MqttRpcDriver::HandleClientResponse(const std::string& func, const MQTTAsyn
 
         bool deserializeRet =
             info.rsp_type_support_ref.Deserialize(serializationType, bufferArrayView, clientCallWrapperPtr->rsp_ptr);
-
         if (!deserializeRet) {
             // Deserialization failed
             CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DESERIALIZATION_FAILED));
@@ -585,7 +581,6 @@ bool MqttRpcDriver::RegisterClientFunc(const runtime::core::service::ClientFuncW
         };
         auto findOptionItr =
             std::find_if(options_.clients_options.begin(), options_.clients_options.end(), matchesClient);
-
         if (findOptionItr != options_.clients_options.end()) {
             serverMqttId = findOptionItr->server_mqtt_id;
             qos = findOptionItr->qos;
@@ -596,7 +591,6 @@ bool MqttRpcDriver::RegisterClientFunc(const runtime::core::service::ClientFuncW
 
         std::string mqttSubTopic = "ibmw_rpc_rsp/" + util::UrlEncode(client_id_) + "/" +
                                    util::UrlEncode(rpc::GetFuncNameWithoutPrefix(info.func_name));
-
         if (mqttSubTopic.size() > MAX_UINT8_FIELD_VALUE) {
             MW_ERROR("Too long mqtt topic name: {}", mqttSubTopic);
             return false;

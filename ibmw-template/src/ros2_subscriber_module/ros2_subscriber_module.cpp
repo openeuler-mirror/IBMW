@@ -34,7 +34,6 @@ bool Ros2SubscriberModule::Setup(ibmw::Runtime core)
         MW_INFO("Received ROS2: num={}, data_size={}, nested.num={}, nested.data='{}'", msg->num, msg->data.size(),
                 msg->test_msg2.num, msg->test_msg2.data);
     });
-
     if (!ret) {
         MW_ERROR("Subscribe to ROS2 type failed!");
         return false;

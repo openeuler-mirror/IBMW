@@ -60,7 +60,6 @@ void SubscriberModule::HandleChunk(const void* payload, size_t size)
 
     uint64_t latencyNs = (recvNs >= header.send_ns) ? (recvNs - header.send_ns) : 0;
     uint32_t seq = static_cast<uint32_t>(header.sequence_num);
-
     // Skip warmup samples to avoid first-publish JIT/COW penalties
     // skewing the percentile tail.
     if (seq < opts_.warmup_messages) {

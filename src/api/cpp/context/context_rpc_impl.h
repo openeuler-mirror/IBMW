@@ -141,7 +141,6 @@ ibmw::co::Task<ibmw::rpc::Status> OpSrv::Serving(const res::Service<Q, P>& srv, 
 {
     details::GetCurrentContext(loc_)->LetMe();
     auto& rpcCtx = ctx_.GetRpcResource(srv, loc_);
-
     if (!rpcCtx.serve_f.has_value()) {
         co_return ibmw::rpc::Status(IBMW_RPC_STATUS_SVR_NOT_IMPLEMENTED);
     }

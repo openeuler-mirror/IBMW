@@ -67,7 +67,6 @@ Ros2AdapterServer::Ros2AdapterServer(const std::shared_ptr<rcl_node_t>& nodeHand
         service_handle_.get(), nodeHandle.get(),
         static_cast<const rosidl_service_type_support_t*>(serviceFuncWrapper.info.custom_type_support_ptr),
         real_ros2_func_name_.c_str(), &serviceOptions);
-
     if (ret != RCL_RET_OK) {
         if (ret == RCL_RET_SERVICE_NAME_INVALID) {
             auto* rclNodeHandle = get_rcl_node_handle();
@@ -132,7 +131,6 @@ void Ros2AdapterServer::handle_request(std::shared_ptr<rmw_request_id_t> request
 
         // Send rsp
         rcl_ret_t ret = rcl_send_response(service_handle_.get(), requestHeader.get(), serviceRspPtr.get());
-
         if (ret != RCL_RET_OK) {
             MW_WARN("Send ros2 rsp failed, func name '{}', err info: {}", service_func_wrapper_.info.func_name,
                     rcl_get_error_string().str);
@@ -165,7 +163,6 @@ Ros2AdapterWrapperServer::Ros2AdapterWrapperServer(const std::shared_ptr<rcl_nod
         rcl_service_init(service_handle_.get(), nodeHandle.get(),
                          rosidl_typesupport_cpp::get_service_type_support_handle<ros2_ext_proto::srv::RosRpcWrapper>(),
                          real_ros2_func_name_.c_str(), &serviceOptions);
-
     if (ret != RCL_RET_OK) {
         if (ret == RCL_RET_SERVICE_NAME_INVALID) {
             auto* rclNodeHandle = get_rcl_node_handle();
@@ -234,7 +231,6 @@ void Ros2AdapterWrapperServer::handle_request(std::shared_ptr<rmw_request_id_t> 
 
     bool deserializeRet =
         info.req_type_support_ref.Deserialize(wrapperReq.serialization_type, bufferArrayView, serviceReqPtr.get());
-
     if (!deserializeRet) [[unlikely]] {
         MW_ERROR("ROS2 wrapper req deserialize failed.");
 
@@ -296,7 +292,6 @@ void Ros2AdapterWrapperServer::SendWrapperResult(ibmw::rpc::Status status,
 
     // Send rsp
     rcl_ret_t ret = rcl_send_response(service_handle_.get(), requestHeader.get(), wrapperRspPtr.get());
-
     if (ret != RCL_RET_OK) {
         MW_WARN("Send ros2 rsp failed, func name '{}', err info: {}", service_func_wrapper_.info.func_name,
                 rcl_get_error_string().str);
@@ -312,7 +307,6 @@ void Ros2AdapterWrapperServer::ReturnRspWithStatusCode(const std::shared_ptr<rmw
 
     // Send rsp
     rcl_ret_t ret = rcl_send_response(service_handle_.get(), requestHeader.get(), wrapperRspPtr.get());
-
     if (ret != RCL_RET_OK) {
         MW_WARN("Send ros2 rsp failed, func name '{}', err info: {}", service_func_wrapper_.info.func_name,
                 rcl_get_error_string().str);

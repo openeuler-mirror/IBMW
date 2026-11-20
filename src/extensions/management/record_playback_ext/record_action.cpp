@@ -579,7 +579,6 @@ void RecordAction::HandleSignalRecord(OneRecord&& record)
     }
 
     auto curCacheBeginTimestamp = cur_cache_.begin()->log_timestamp;
-
     if (curTimestamp >= curCacheBeginTimestamp &&
         (curTimestamp - curCacheBeginTimestamp) > max_preparation_duration_ns_) {
         cur_cache_.swap(last_cache_);
@@ -660,7 +659,6 @@ void RecordAction::WritePreparationCache(uint64_t startRecordTimestamp)
     size_t lastCacheSize = last_cache_.size();
     size_t curCacheSize = cur_cache_.size();
     size_t allCacheSize = lastCacheSize + curCacheSize;
-
     if (allCacheSize == 0) {
         return;
     }

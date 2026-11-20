@@ -84,7 +84,6 @@ public:
 #else
         bool ret = state_->client_msg_recorder_map.emplace(reqId, std::move(msgRecorder));
 #endif
-
         if (!ret) [[unlikely]] {
             return false;
         }
@@ -257,7 +256,6 @@ private:
         {
             typename ClientMsgRecorderMap::accessor ac;
             bool findRet = client_msg_recorder_map.find(ac, reqId);
-
             if (!findRet) [[unlikely]] {
                 return {};
             }
@@ -276,7 +274,6 @@ private:
         {
             typename ClientMsgRecorderMap::accessor ac;
             bool findRet = client_msg_recorder_map.find(ac, reqId);
-
             if (!findRet || !matches(std::as_const(ac->second))) [[unlikely]] {
                 return {};
             }

@@ -736,7 +736,6 @@ bool HttpRpcDriver::RegisterClientFunc(const runtime::core::service::ClientFuncW
         };
         auto findClientOption =
             std::find_if(options_.clients_options.begin(), options_.clients_options.end(), matchesClient);
-
         if (findClientOption == options_.clients_options.end()) {
             MW_WARN("Server url is not set for func: {}", info.func_name);
         } else {

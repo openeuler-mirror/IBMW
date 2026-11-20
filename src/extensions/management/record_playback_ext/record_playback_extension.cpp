@@ -339,7 +339,6 @@ bool RecordPlaybackExtension::InitializeRuntime(ibmw::extension::RuntimeV2* runt
         MW_REQUIRE(graphAccess, "Record/playback requires Runtime Graph capability V1.");
         graph_ = &graphAccess->GetRuntimeGraph();
         YAML::Node extensionOptionsNode = runtime_->GetExtensionOptions(Name());
-
         if (extensionOptionsNode && !extensionOptionsNode.IsNull()) {
             options_ = extensionOptionsNode.as<Options>();
         }

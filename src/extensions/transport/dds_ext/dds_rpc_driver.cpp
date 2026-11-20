@@ -405,7 +405,6 @@ bool DdsRpcDriver::RegisterServiceFunc(const runtime::core::service::ServiceFunc
 
         const auto& info = serviceFuncWrapper.info;
         auto serverKey = std::string(info.module_name) + ":" + std::string(info.func_name);
-
         if (server_endpoints_.count(serverKey)) {
             MW_WARN("Service '{}' already registered in DDS RPC driver.", serverKey);
             return false;
@@ -490,7 +489,6 @@ bool DdsRpcDriver::RegisterClientFunc(const runtime::core::service::ClientFuncWr
 
         const auto& info = clientFuncWrapper.info;
         auto clientKey = std::string(info.module_name) + ":" + std::string(info.func_name);
-
         if (client_endpoints_.count(clientKey)) {
             MW_WARN("Client '{}' already registered in DDS RPC driver.", clientKey);
             return false;

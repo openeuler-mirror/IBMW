@@ -122,7 +122,6 @@ public:
                         return handle(req, handleRsp, handleTimeout);
                     },
                     boost::asio::use_awaitable);
-
                 if (handleStatus != HttpHandleStatus::kOk) {
                     errInfo = "handle failed, status: " + std::to_string(static_cast<uint8_t>(handleStatus));
                 }
@@ -514,7 +513,6 @@ private:
     static std::string_view CheckBadRequest(const Request<ReqBodyType>& req)
     {
         namespace http = boost::beast::http;
-
         // HTTP method check
         if (req.method() != http::verb::get && req.method() != http::verb::head && req.method() != http::verb::post &&
             req.method() != http::verb::options) {

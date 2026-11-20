@@ -62,7 +62,6 @@ public:
         static Options Verify(const Options& verifyOptions)
         {
             Options options(verifyOptions);
-
             if (options.max_session_num < 1) {
                 options.max_session_num = 1;
             }
@@ -515,7 +514,6 @@ public:
         static Options Verify(const Options& verifyOptions)
         {
             Options options(verifyOptions);
-
             if (options.max_client_num < MIN_CLIENT_NUM) {
                 options.max_client_num = MIN_CLIENT_NUM;
             }

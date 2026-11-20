@@ -294,7 +294,6 @@ co::Task<void> BenchmarkRpcClientModule::WaitForServiceServer()
         ctxPtr->SetTimeout(RPC_TIMEOUT);
 
         auto status = co_await access_->RosTestRpc(ctxPtr, req, rsp);
-
         if (!status.OK()) {
             MW_WARN("Server is not available!!!");
         } else {

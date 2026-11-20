@@ -180,7 +180,6 @@ public:
     void SetString(std::string_view s, BufferLenType lenType = BufferLenType::kUInt64)
     {
         size_t strLen = s.size();
-
         if (reinterpret_cast<uintptr_t>(cur_) + (static_cast<size_t>(lenType) + strLen) >
             reinterpret_cast<uintptr_t>(end_)) [[unlikely]] {
             throw BufferOutOfBoundsException();

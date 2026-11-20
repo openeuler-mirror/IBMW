@@ -65,7 +65,6 @@ Ros2StylePublisherPtr<MsgType> create_publisher_with_driver_config(DdsTransportD
     // Convert IBMW topic to DDS topic name based on ros2_compatible_mode
     std::string ddsTopicName;
     const auto& options = driver->GetOptions();
-
     if (options.ros2_compatible) {
         if (msgType.find("geometry_msgs") == 0 || msgType.find("std_msgs") == 0 || msgType.find("sensor_msgs") == 0 ||
             msgType.find("nav_msgs") == 0 || msgType.find("tf2_msgs") == 0) {

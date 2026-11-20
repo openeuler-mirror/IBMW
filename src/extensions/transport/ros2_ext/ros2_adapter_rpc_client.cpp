@@ -275,7 +275,6 @@ void Ros2AdapterWrapperClient::handle_response(std::shared_ptr<rmw_request_id_t>
 
     // Create and deserialize client rsp
     auto& wrapperRsp = *(static_cast<ros2_ext_proto::srv::RosRpcWrapper::Response*>(response.get()));
-
     if (wrapperRsp.code) {
         CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(wrapperRsp.code));
         return;
@@ -287,7 +286,6 @@ void Ros2AdapterWrapperClient::handle_response(std::shared_ptr<rmw_request_id_t>
 
     bool deserializeRet = client_func_wrapper_.info.rsp_type_support_ref.Deserialize(
         wrapperRsp.serialization_type, bufferArrayView, clientCallWrapperPtr->rsp_ptr);
-
     if (!deserializeRet) {
         // Calling callback
         CallResultCallback(*clientCallWrapperPtr, ibmw::rpc::Status(IBMW_RPC_STATUS_CLI_DESERIALIZATION_FAILED));

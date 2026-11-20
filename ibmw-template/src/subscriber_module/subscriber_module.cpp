@@ -32,7 +32,6 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     bool ret = access.OnMessage([this](const std::shared_ptr<const ExampleEventMsg>& msg) {
         MW_INFO("Received: msg='{}', num={}", msg->msg(), msg->num());
     });
-
     if (!ret) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "Subscribe failed!");
         return false;

@@ -24,7 +24,6 @@ bool ServiceCatalog::RegisterServiceFunc(std::unique_ptr<ServiceFuncWrapper>&& s
             .module_name = serviceFuncWrapperPtr->info.module_name};
 
     auto emplaceRet = service_func_wrapper_map_.try_emplace(key, std::move(serviceFuncWrapperPtr));
-
     if (!emplaceRet.second) {
         MW_ERROR("Service func '{}' is registered repeatedly, module '{}', pkg path '{}'", key.func_name,
                  key.module_name, key.pkg_path);
@@ -46,7 +45,6 @@ bool ServiceCatalog::RegisterClientFunc(std::unique_ptr<ClientFuncWrapper>&& cli
             .module_name = clientFuncWrapperPtr->info.module_name};
 
     auto emplaceRet = client_func_wrapper_map_.try_emplace(key, std::move(clientFuncWrapperPtr));
-
     if (!emplaceRet.second) {
         MW_ERROR("Client func '{}' is registered repeatedly, module '{}', pkg path '{}'", key.func_name,
                  key.module_name, key.pkg_path);
@@ -66,7 +64,6 @@ const ServiceFuncWrapper* ServiceCatalog::GetServiceFuncWrapperPtr(std::string_v
 {
     auto findItr =
         service_func_wrapper_map_.find(Key{.func_name = funcName, .pkg_path = pkgPath, .module_name = moduleName});
-
     if (findItr != service_func_wrapper_map_.end()) {
         return findItr->second.get();
     }
@@ -79,7 +76,6 @@ const ClientFuncWrapper* ServiceCatalog::GetClientFuncWrapperPtr(std::string_vie
 {
     auto findItr =
         client_func_wrapper_map_.find(Key{.func_name = funcName, .pkg_path = pkgPath, .module_name = moduleName});
-
     if (findItr != client_func_wrapper_map_.end()) {
         return findItr->second.get();
     }

@@ -774,7 +774,6 @@ void Engine::CheckCfgFile() const
 {
     std::string checkMsg = util::CheckYamlNodes(config_subsystem_.GetRootOptionsNode()["ibmw"],
                                                 config_subsystem_.GetUserRootOptionsNode()["ibmw"], "ibmw");
-
     if (!checkMsg.empty()) {
         MW_WARN("Configuration Name Warning in \"{}\":\n{}", config_subsystem_.GetConfigureFilePath(), checkMsg);
     }

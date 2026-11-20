@@ -113,7 +113,6 @@ void NormalRpcSyncClientModule::MainLoop()
             MW_INFO("start new service call. req:\n{}", example_ros2::srv::to_yaml(req));
 
             auto status = access.RosTestRpc(ctxPtr, req, rsp);
-
             if (status.OK()) {
                 MW_INFO("Client get rpc ret, status: {}, rsp: {}", status.ToString(), example_ros2::srv::to_yaml(rsp));
             } else {

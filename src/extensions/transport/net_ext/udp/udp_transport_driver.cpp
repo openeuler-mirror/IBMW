@@ -257,7 +257,6 @@ bool UdpTransportDriver::RegisterSendType(const runtime::core::transport::SendTy
         };
         auto findOptionItr =
             std::find_if(options_.pub_topics_options.begin(), options_.pub_topics_options.end(), matchesTopic);
-
         if (findOptionItr != options_.pub_topics_options.end()) {
             serverUrlList = findOptionItr->server_url_list;
         }
@@ -365,7 +364,6 @@ void UdpTransportDriver::Send(runtime::core::transport::MessageFrame& msgWrapper
         auto toAddrServerEpVec = ParseToAddrEps(msgWrapper);
 
         const std::vector<boost::asio::ip::udp::endpoint>* serverEpVecToUse = &toAddrServerEpVec;
-
         // Find from pub_cfg_info_map_
         if (serverEpVecToUse->empty()) {
             auto findItr = pub_cfg_info_map_.find(info.topic_name);

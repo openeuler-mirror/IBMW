@@ -33,7 +33,6 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
         bool success = ibmw::ros2::transport::OnMessage<geometry_msgs::msg::Point>(
             subscriber, "geometry_msgs/msg/Point",
             std::bind(&SubscriberModule::OnPointMessage, this, std::placeholders::_1));
-
         if (!success) {
             MW_ERROR("Failed to subscribe Point");
             return false;
@@ -46,7 +45,6 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
         bool success = ibmw::ros2::transport::OnMessage<std_msgs::msg::String>(
             subscriber, "std_msgs/msg/String",
             std::bind(&SubscriberModule::OnStringMessage, this, std::placeholders::_1));
-
         if (!success) {
             MW_ERROR("Failed to subscribe String");
             return false;

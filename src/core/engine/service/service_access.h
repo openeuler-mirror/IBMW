@@ -93,7 +93,6 @@ private:
     {
         ibmw::rpc::ContextRef serverCtxRef(serverCtxPtr);
         ibmw::rpc::ContextRef clientCtxRef(clientCtxPtr);
-
         if (serverCtxRef.GetType() != ibmw_rpc_context_type_t::IBMW_RPC_SERVER_CONTEXT ||
             clientCtxRef.GetType() != ibmw_rpc_context_type_t::IBMW_RPC_CLIENT_CONTEXT) [[unlikely]] {
             MW_LOG_INTERVAL(1000, service_driver_dispatcher_.GetLogger(), ibmw::common::util::kLogLevelWarn,

@@ -542,7 +542,6 @@ bool GrpcRpcDriver::RegisterClientFunc(const runtime::core::service::ClientFuncW
                 return false;
             }
         });
-
     if (findClientOption == options_.clients_options.end()) {
         MW_WARN("Server url is not set for func: {}", info.func_name);
     } else {

@@ -176,7 +176,6 @@ void PlaybackAction::SelectTopics()
         auto finditr = std::find_if(metadata_.topics.begin(), metadata_.topics.end(), [&item](const auto& topicMeta) {
             return (item.topic_name == topicMeta.topic_name) && (item.msg_type == topicMeta.msg_type);
         });
-
         if (finditr == metadata_.topics.end()) [[unlikely]] {
             MW_WARN("Can not find topic '{}' with msg type '{}' in bag '{}'.", item.topic_name, item.msg_type,
                     options_.bag_path);
@@ -430,7 +429,6 @@ bool PlaybackAction::OpenNewMcaptoPlayBack()
     const auto mcapFilePath = SafeBagFilePath(real_bag_path_, mcapFileMeta.path);
     ++cur_mcap_file_index_;
     uint64_t curMcapStartTimestamp = mcapFileMeta.start_timestamp;
-
     if (stop_playback_timestamp_ && curMcapStartTimestamp > stop_playback_timestamp_) [[unlikely]] {
         MW_INFO("cur_mcap_start_timestamp: {}, stop_playback_timestamp: {}", curMcapStartTimestamp,
                 stop_playback_timestamp_);
@@ -444,7 +442,6 @@ bool PlaybackAction::OpenNewMcaptoPlayBack()
     }
     auto summary = reader_->readSummary(mcap::ReadSummaryMethod::AllowFallbackScan);
     const auto& channels = reader_->channels();
-
     if (channels.empty()) [[unlikely]] {
         MW_ERROR("No channels found in mcap file: {}", mcapFilePath.string());
         return false;

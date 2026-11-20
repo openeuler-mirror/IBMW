@@ -32,7 +32,6 @@ bool PointSubscriberModule::Setup(ibmw::Runtime core)
         [this](ibmw::transport::ContextRef ctx, const std::shared_ptr<const geometry_msgs::msg::Point>& msg) {
             OnMessage(ctx, msg);
         });
-
     if (!success) {
         MW_ERROR("Failed to subscribe ROS2 type: geometry_msgs/msg/Point");
         return false;

@@ -135,7 +135,6 @@ const ibmw_schema_support_package_v1_t schema_support_package{.abi_version = IBM
 } // namespace
 
 extern "C" {
-
 IBMW_TYPE_SUPPORT_PKG_EXPORT void SetTypeSupportLoadHook(void (*hook)(void*), void* context)
 {
     load_hook = hook;
@@ -167,5 +166,4 @@ const ibmw_type_support_package_v1_t* IbmwDynlibGetTypeSupportPackageV1()
         .reserved = {}};
     return &package;
 }
-
 } // extern "C"

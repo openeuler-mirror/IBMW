@@ -94,7 +94,6 @@ bool ConfigTestModule::TestAutoModePlain()
     auto config = dds_ext::ZeroCopyConfig::Auto();
 
     auto loaned = dds_ext::BorrowLoanedMessage<geometry_msgs::msg::Point>(writer, ddsTopic, isPlain, config);
-
     if (!loaned.is_valid()) {
         MW_ERROR("  FAIL: Expected valid, got invalid: {}", loaned.error_message());
         PrintResult("AUTO + Plain", false);
@@ -125,7 +124,6 @@ bool ConfigTestModule::TestAutoModeNonPlain()
     auto config = dds_ext::ZeroCopyConfig::Auto();
 
     auto loaned = dds_ext::BorrowLoanedMessage<std_msgs::msg::String>(writer, ddsTopic, isPlain, config);
-
     if (!loaned.is_valid()) {
         MW_ERROR("  FAIL: Expected valid (fallback), got invalid: {}", loaned.error_message());
         PrintResult("AUTO + NonPlain", false);
@@ -189,7 +187,6 @@ bool ConfigTestModule::TestStrictModeNonPlain()
     auto config = dds_ext::ZeroCopyConfig::Strict();
 
     auto loaned = dds_ext::BorrowLoanedMessage<std_msgs::msg::String>(writer, ddsTopic, isPlain, config);
-
     if (loaned.is_valid()) {
         MW_ERROR("  FAIL: Expected invalid for STRICT + NonPlain, got valid");
         dds_ext::SendLoaned(std::move(loaned));
@@ -215,7 +212,6 @@ bool ConfigTestModule::TestCompatModePlain()
     auto config = dds_ext::ZeroCopyConfig::Compat();
 
     auto loaned = dds_ext::BorrowLoanedMessage<geometry_msgs::msg::Point>(writer, ddsTopic, isPlain, config);
-
     if (!loaned.is_valid()) {
         MW_ERROR("  FAIL: Expected valid (heap), got invalid: {}", loaned.error_message());
         PrintResult("COMPAT + Plain", false);
@@ -251,7 +247,6 @@ bool ConfigTestModule::TestCompatModeNonPlain()
     auto config = dds_ext::ZeroCopyConfig::Compat();
 
     auto loaned = dds_ext::BorrowLoanedMessage<std_msgs::msg::String>(writer, ddsTopic, isPlain, config);
-
     if (!loaned.is_valid()) {
         MW_ERROR("  FAIL: Expected valid (heap), got invalid: {}", loaned.error_message());
         PrintResult("COMPAT + NonPlain", false);

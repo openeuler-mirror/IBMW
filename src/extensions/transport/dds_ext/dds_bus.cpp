@@ -131,7 +131,6 @@ void DdsBus::Initialize()
             pqos.transport().user_transports.size());
 
     participant_ = factory_->create_participant(domain_id_, pqos);
-
     if (participant_ == nullptr) {
         MW_ERROR("Failed to create DDS DomainParticipant");
         throw std::runtime_error("Failed to create DDS DomainParticipant");

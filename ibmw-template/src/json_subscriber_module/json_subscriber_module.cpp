@@ -33,7 +33,6 @@ bool JsonSubscriberModule::Setup(ibmw::Runtime core)
         MW_INFO("Received JSON: sensor={}, temp={:.1f}, humidity={:.1f}, ts={}", msg->sensor_id, msg->temperature,
                 msg->humidity, msg->timestamp_ms);
     });
-
     if (!ret) {
         MW_ERROR("Subscribe to JSON type failed!");
         return false;

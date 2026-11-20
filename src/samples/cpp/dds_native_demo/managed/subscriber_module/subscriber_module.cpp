@@ -44,7 +44,6 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
         MW_LOG(logger, ibmw::common::util::kLogLevelInfo, "Received DDS message: id={}, message='{}', timestamp={}",
                msg->id, msg->message, msg->timestamp);
     });
-
     if (!ret) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "Failed to subscribe to DDS messages");
         return false;

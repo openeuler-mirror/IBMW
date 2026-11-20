@@ -117,7 +117,6 @@ public:
 
         bool ret = base_ptr_->serialize(base_ptr_->ctx, ToIbmwStringView(serializationType), msg,
                                         bufferArray.AllocatorNativeHandle(), bufferArray.BufferArrayNativeHandle());
-
         if (ret) {
             return bufferArray.JoinToString();
         }
