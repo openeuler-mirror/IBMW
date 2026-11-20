@@ -80,16 +80,16 @@ public:
             return false;
         }
         ibmw::transport::Context context;
+        auto acquireSerialized = [&bytes](std::string_view) {
+            return std::make_shared<ibmw::util::BufferArrayView>(bytes.data(), bytes.size());
+        };
         ibmw::extension::MessageView view{.topic = "/rate",
                                           .msg_type = "test:Bytes",
                                           .module_name = "publisher",
                                           .endpoint_index = 0,
                                           .context = ibmw::transport::ContextRef(context),
                                           .available_serialization_types = {std::string(serialization)},
-                                          .acquire_serialized = [&bytes](std::string_view) {
-                                              return std::make_shared<ibmw::util::BufferArrayView>(bytes.data(),
-                                                                                                   bytes.size());
-                                          }};
+                                          .acquire_serialized = acquireSerialized};
         callback(view);
         return true;
     }

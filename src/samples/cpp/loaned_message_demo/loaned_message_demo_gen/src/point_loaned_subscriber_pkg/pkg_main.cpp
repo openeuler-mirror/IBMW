@@ -19,8 +19,12 @@
 
 #include "point_loaned_subscriber_module/point_loaned_subscriber.h"
 
+static ibmw::Module* NewPointLoanedSubscriber()
+{
+    return new ibmw::examples::loaned_message_demo_gen::PointLoanedSubscriber();
+}
+
 static std::tuple<std::string_view, std::function<ibmw::Module*()>> ibmw_module_register_array[]{
-    {"PointLoanedSubscriber",
-     []() -> ibmw::Module* { return new ibmw::examples::loaned_message_demo_gen::PointLoanedSubscriber(); }}};
+    {"PointLoanedSubscriber", NewPointLoanedSubscriber}};
 
 IBMW_PKG_MAIN(ibmw_module_register_array)

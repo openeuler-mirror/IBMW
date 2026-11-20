@@ -73,10 +73,10 @@ public:
         params_.SetParameter("controller.gain", "2");
         auto transport = runtime.GetTransport();
         if (name_ == "Peer") {
-            return ibmw::json::transport::OnMessage<Message>(transport.GetSubscriber("/diag/data"),
-                                                             [this](const std::shared_ptr<const Message>& message) {
-                                                                 journal_.Append("local-received.jsonl", *message);
-                                                             });
+            auto recordLocal = [this](const std::shared_ptr<const Message>& message) {
+                journal_.Append("local-received.jsonl", *message);
+            };
+            return ibmw::json::transport::OnMessage<Message>(transport.GetSubscriber("/diag/data"), recordLocal);
         }
         publisher_ = transport.GetPublisher("/diag/data");
         if (!ibmw::json::transport::RegisterSendType<Message>(publisher_)) {
@@ -88,10 +88,10 @@ public:
                 return false;
             }
         }
-        if (!ibmw::json::transport::OnMessage<Message>(transport.GetSubscriber("/diag/input"),
-                                                       [this](const std::shared_ptr<const Message>& message) {
-                                                           journal_.Append("received.jsonl", *message);
-                                                       })) {
+        auto recordInput = [this](const std::shared_ptr<const Message>& message) {
+            journal_.Append("received.jsonl", *message);
+        };
+        if (!ibmw::json::transport::OnMessage<Message>(transport.GetSubscriber("/diag/input"), recordInput)) {
             return false;
         }
         service_ = std::make_unique<ibmw::rpc::ServiceBase>("json", "diag/math");

@@ -40,20 +40,20 @@ struct CaptureState {
 
 SerializedTransportCapabilityV2 Capability(CaptureState& state)
 {
+    auto attachSubscriber = [](void* context, const SerializedSubscriberOptionsV2& options,
+                               SerializedMessageCallback) noexcept {
+        auto& state = *static_cast<CaptureState*>(context);
+        ++state.calls;
+        state.wire_topic = options.wire_topic_name;
+        state.wire_type = options.wire_type_name;
+        return SerializedSubscriberHandle{1};
+    };
     return {.capture_mode = SerializedCaptureMode::kNativeSerialized,
             .serialization = SerializedFormatSupport::kNative,
             .provider_name = "serialized-abi",
             .operations = {.context = &state,
                            .supports_topic = [](void*, const TopicDescriptor&) noexcept { return true; },
-                           .attach_subscriber =
-                               [](void* context, const SerializedSubscriberOptionsV2& options,
-                                  SerializedMessageCallback) noexcept {
-                                   auto& state = *static_cast<CaptureState*>(context);
-                                   ++state.calls;
-                                   state.wire_topic = options.wire_topic_name;
-                                   state.wire_type = options.wire_type_name;
-                                   return SerializedSubscriberHandle{1};
-                               },
+                           .attach_subscriber = attachSubscriber,
                            .detach_subscriber = [](void*, SerializedSubscriberHandle) noexcept { return true; }}};
 }
 

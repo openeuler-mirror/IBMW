@@ -62,34 +62,33 @@ class InlineFunction<R(Args...), BufSize> {
     template <typename F, bool Heap>
     static const VTable* vtable_for() noexcept
     {
-        static constexpr VTable vt = {// invoke (non-const to support mutable lambdas)
-                                      .invoke = [](void* obj, Args... args) -> R {
-                                          if constexpr (Heap) {
-                                              return (**static_cast<F**>(obj))(std::forward<Args>(args)...);
-                                          } else {
-                                              return (*static_cast<F*>(obj))(std::forward<Args>(args)...);
-                                          }
-                                      },
-                                      // move (relocate src -> dst, destroy src)
-                                      .move =
-                                          [](void* src, void* dst) {
-                                              if constexpr (Heap) {
-                                                  // Just move the pointer
-                                                  new (dst) F*(std::exchange(*static_cast<F**>(src), nullptr));
-                                              } else {
-                                                  new (dst) F(std::move(*static_cast<F*>(src)));
-                                                  static_cast<F*>(src)->~F();
-                                              }
-                                          },
-                                      // destroy
-                                      .destroy =
-                                          [](void* obj) {
-                                              if constexpr (Heap) {
-                                                  delete *static_cast<F**>(obj);
-                                              } else {
-                                                  static_cast<F*>(obj)->~F();
-                                              }
-                                          }};
+        // invoke (non-const to support mutable lambdas)
+        static constexpr auto kInvoke = [](void* obj, Args... args) -> R {
+            if constexpr (Heap) {
+                return (**static_cast<F**>(obj))(std::forward<Args>(args)...);
+            } else {
+                return (*static_cast<F*>(obj))(std::forward<Args>(args)...);
+            }
+        };
+        // move (relocate src -> dst, destroy src)
+        static constexpr auto kMove = [](void* src, void* dst) {
+            if constexpr (Heap) {
+                // Just move the pointer
+                new (dst) F*(std::exchange(*static_cast<F**>(src), nullptr));
+            } else {
+                new (dst) F(std::move(*static_cast<F*>(src)));
+                static_cast<F*>(src)->~F();
+            }
+        };
+        // destroy
+        static constexpr auto kDestroy = [](void* obj) {
+            if constexpr (Heap) {
+                delete *static_cast<F**>(obj);
+            } else {
+                static_cast<F*>(obj)->~F();
+            }
+        };
+        static constexpr VTable vt = {.invoke = kInvoke, .move = kMove, .destroy = kDestroy};
         return &vt;
     }
 

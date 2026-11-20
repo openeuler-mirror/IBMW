@@ -53,11 +53,11 @@ public:
     {
         using D = std::decay_t<F>;
         static_assert(sizeof(D) <= kBufSize && std::is_nothrow_move_constructible_v<D>);
-        static constexpr Ops kOps{[](void* buf) { (*static_cast<D*>(buf))(); },
-                                  [](void* from, void* to) noexcept {
-                                      new (to) D(std::move(*static_cast<D*>(from)));
-                                      static_cast<D*>(from)->~D();
-                                  },
+        static constexpr auto kMove = [](void* from, void* to) noexcept {
+            new (to) D(std::move(*static_cast<D*>(from)));
+            static_cast<D*>(from)->~D();
+        };
+        static constexpr Ops kOps{[](void* buf) { (*static_cast<D*>(buf))(); }, kMove,
                                   [](void* buf) noexcept { static_cast<D*>(buf)->~D(); }};
         new (buf_) D(std::forward<F>(f));
         ops_ = &kOps;

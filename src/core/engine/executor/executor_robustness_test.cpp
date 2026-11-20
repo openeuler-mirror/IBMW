@@ -124,10 +124,11 @@ TEST(ExecutorRobustness, TimerExecutorRunsTasksOnEveryLevelAtTheirTick)
     const auto base = exe.Now();
     for (int offset : offsetsMs) {
         const auto target = base + std::chrono::milliseconds(offset);
-        exe.DispatchAt(target, ibmw::executor::Task([&mutex, &runs, &exe, offset, target] {
-                           std::lock_guard lock(mutex);
-                           runs.emplace_back(offset, exe.Now() - target);
-                       }));
+        auto recordRun = [&mutex, &runs, &exe, offset, target] {
+            std::lock_guard lock(mutex);
+            runs.emplace_back(offset, exe.Now() - target);
+        };
+        exe.DispatchAt(target, ibmw::executor::Task(recordRun));
     }
     for (int i = 0; i < 100; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
@@ -166,24 +167,25 @@ TEST(ExecutorRobustness, TimerExecutorPlacesTasksDispatchedAtAnyTick)
             const auto now = exe.Now(); // runs on the timer thread: time stands still
             for (int k = 0; k < kTargets; ++k) {
                 const auto target = now + std::chrono::milliseconds(k);
-                exe.DispatchAt(target, ibmw::executor::Task([&mutex, &exe, &wrong, &done, target] {
-                                   std::lock_guard lock(mutex);
-                                   if (exe.Now() - target != std::chrono::milliseconds(1)) {
-                                       wrong.push_back(exe.Now() - target);
-                                   }
-                                   ++done;
-                               }));
+                auto checkTick = [&mutex, &exe, &wrong, &done, target] {
+                    std::lock_guard lock(mutex);
+                    if (exe.Now() - target != std::chrono::milliseconds(1)) {
+                        wrong.push_back(exe.Now() - target);
+                    }
+                    ++done;
+                };
+                exe.DispatchAt(target, ibmw::executor::Task(checkTick));
             }
         };
         // The dispatchers are scheduled from the timer thread too, so that none
         // of them is due before it is placed.
-        exe.DispatchAt(exe.Now() + std::chrono::milliseconds(20), ibmw::executor::Task([&exe, &dispatchTargets] {
-                           const auto now = exe.Now();
-                           for (int d = 0; d < kDispatchers; ++d) {
-                               exe.DispatchAt(now + std::chrono::milliseconds(d),
-                                              ibmw::executor::Task(dispatchTargets));
-                           }
-                       }));
+        auto startDispatchers = [&exe, &dispatchTargets] {
+            const auto now = exe.Now();
+            for (int d = 0; d < kDispatchers; ++d) {
+                exe.DispatchAt(now + std::chrono::milliseconds(d), ibmw::executor::Task(dispatchTargets));
+            }
+        };
+        exe.DispatchAt(exe.Now() + std::chrono::milliseconds(20), ibmw::executor::Task(startDispatchers));
         for (int i = 0; i < 250; ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
             std::lock_guard lock(mutex);

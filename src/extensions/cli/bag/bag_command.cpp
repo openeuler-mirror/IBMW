@@ -28,6 +28,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <future>
 #include <iomanip>
 #include <iostream>
@@ -1711,13 +1712,13 @@ struct RecordCapturePipeline {
         : sourceContext{recorder.operations,
                         recorder.engineGuard ? recorder.engineGuard->Get().GetLogger() : recorder.fallbackLogger,
                         registrySubscriptions, runtimeTapCoordinator, runtimeTapErrors},
-          planner(
-              topics.graph,
-              [this](const CaptureEndpoint& endpoint) -> std::unique_ptr<SerializedMessageSource> {
-                  return CreateCaptureSource(endpoint, sourceContext);
-              },
-              registryAvailable)
+          planner(topics.graph, std::bind_front(&RecordCapturePipeline::CreateSource, this), registryAvailable)
     {}
+
+    std::unique_ptr<SerializedMessageSource> CreateSource(const CaptureEndpoint& endpoint)
+    {
+        return CreateCaptureSource(endpoint, sourceContext);
+    }
 
     RecorderCoordinator* runtimeTapCoordinator = nullptr;
     RuntimeTapErrorState runtimeTapErrors;

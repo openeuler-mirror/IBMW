@@ -97,12 +97,12 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     // stops at the first registration failure.
     auto onMessage = [this](auto topic, auto typeTag, auto fixture, unsigned bit) {
         using MsgT = typename decltype(typeTag)::type;
-        return ibmw::ros2::transport::OnMessage<MsgT>(core_.GetTransport().GetSubscriber(topic),
-                                                      [this, fixture, bit](const std::shared_ptr<const MsgT>& message) {
-                                                          if (message && *message == fixture()) {
-                                                              mask_.fetch_or(1u << bit);
-                                                          }
-                                                      });
+        auto setBit = [this, fixture, bit](const std::shared_ptr<const MsgT>& message) {
+            if (message && *message == fixture()) {
+                mask_.fetch_or(1u << bit);
+            }
+        };
+        return ibmw::ros2::transport::OnMessage<MsgT>(core_.GetTransport().GetSubscriber(topic), setBit);
     };
     bool registered =
         onMessage(kImageTopic, std::type_identity<sensor_msgs::msg::Image>{}, &Image, 0) &&

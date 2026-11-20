@@ -106,6 +106,19 @@ public:
 
 private:
     static GatedExecutor* Self(void* ctx) { return static_cast<GatedExecutor*>(ctx); }
+    static bool IsInCurrent(void* ctx)
+    {
+        return Self(ctx)->pretend_current_.load() || std::this_thread::get_id() == Self(ctx)->worker_.get_id();
+    }
+    static void Dispatch(void* ctx, ibmw_function_base_t* task)
+    {
+        auto* self = Self(ctx);
+        {
+            std::lock_guard lock(self->mutex_);
+            self->tasks_.emplace_back(task);
+        }
+        self->cv_.notify_all();
+    }
 
     std::mutex mutex_;
     std::condition_variable cv_;
@@ -117,21 +130,9 @@ private:
     ibmw_executor_base_t base_{.type = [](void*) { return ibmw::util::ToIbmwStringView("gated"); },
                                .name = [](void*) { return ibmw::util::ToIbmwStringView("gated"); },
                                .is_thread_safe = [](void*) { return true; },
-                               .is_in_current_executor =
-                                   [](void* ctx) {
-                                       return Self(ctx)->pretend_current_.load() ||
-                                              std::this_thread::get_id() == Self(ctx)->worker_.get_id();
-                                   },
+                               .is_in_current_executor = &GatedExecutor::IsInCurrent,
                                .supports_timed_dispatch = [](void*) { return false; },
-                               .dispatch =
-                                   [](void* ctx, ibmw_function_base_t* task) {
-                                       auto* self = Self(ctx);
-                                       {
-                                           std::lock_guard lock(self->mutex_);
-                                           self->tasks_.emplace_back(task);
-                                       }
-                                       self->cv_.notify_all();
-                                   },
+                               .dispatch = &GatedExecutor::Dispatch,
                                .now = [](void*) -> uint64_t { return 0; },
                                .dispatch_at_ns = nullptr,
                                .ctx = this};

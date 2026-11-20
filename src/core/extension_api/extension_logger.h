@@ -36,23 +36,10 @@ namespace ibmw {
 class ExtensionLogger {
 public:
     ExtensionLogger()
-        : fallback_base_{
-              .struct_size = sizeof(ibmw_logger_base_t),
-              .get_log_level = [](void* ctx) -> ibmw_log_level_t {
-                  return static_cast<ibmw_log_level_t>(
-                      static_cast<ExtensionLogger*>(ctx)->fallback_level_.load(std::memory_order_relaxed));
-              },
-              .log =
-                  [](void* ctx, ibmw_log_level_t level, uint32_t line, const char* fileName, const char* functionName,
-                     const char* logData, size_t logDataSize) {
-                      auto* self = static_cast<ExtensionLogger*>(ctx);
-                      if (static_cast<uint32_t>(level) < self->fallback_level_.load(std::memory_order_relaxed)) {
-                          return;
-                      }
-                      ibmw::common::util::SimpleLogger::Log(static_cast<uint32_t>(level), line, fileName, functionName,
-                                                            logData, logDataSize);
-                  },
-              .ctx = this}
+        : fallback_base_{.struct_size = sizeof(ibmw_logger_base_t),
+                         .get_log_level = &ExtensionLogger::FallbackLogLevel,
+                         .log = &ExtensionLogger::FallbackLog,
+                         .ctx = this}
     {}
 
     void Set(ibmw::logger::LoggerRef ref)
@@ -70,6 +57,23 @@ public:
     }
 
 private:
+    static ibmw_log_level_t FallbackLogLevel(void* ctx)
+    {
+        return static_cast<ibmw_log_level_t>(
+            static_cast<ExtensionLogger*>(ctx)->fallback_level_.load(std::memory_order_relaxed));
+    }
+
+    static void FallbackLog(void* ctx, ibmw_log_level_t level, uint32_t line, const char* fileName,
+                            const char* functionName, const char* logData, size_t logDataSize)
+    {
+        auto* self = static_cast<ExtensionLogger*>(ctx);
+        if (static_cast<uint32_t>(level) < self->fallback_level_.load(std::memory_order_relaxed)) {
+            return;
+        }
+        ibmw::common::util::SimpleLogger::Log(static_cast<uint32_t>(level), line, fileName, functionName, logData,
+                                              logDataSize);
+    }
+
     std::atomic<uint32_t> fallback_level_{ibmw::common::util::kLogLevelTrace};
     ibmw_logger_base_t fallback_base_;
     std::atomic<ibmw::logger::LoggerRef> logger_{};

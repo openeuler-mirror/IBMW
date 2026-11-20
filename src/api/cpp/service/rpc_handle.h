@@ -352,10 +352,9 @@ protected:
         }
         const ReqType& reqRef = *req;
         RspType& rspRef = *rsp;
-        Call(fullFuncName, ctxRef, reqRef, rspRef,
-             [req{std::move(req)}, rsp{std::move(rsp)}, callback{std::move(callback)}](ibmw::rpc::Status status) {
-                 callback(status);
-             });
+        auto keepAliveCallback = [req{std::move(req)}, rsp{std::move(rsp)},
+                                  callback{std::move(callback)}](ibmw::rpc::Status status) { callback(status); };
+        Call(fullFuncName, ctxRef, reqRef, rspRef, std::move(keepAliveCallback));
     }
 };
 
@@ -377,13 +376,13 @@ protected:
         if (ctxRef) {
             ctxRef.SetFunctionName(fullFuncName);
 
-            service_ref_.Call(fullFuncName, ctxRef, &req, &rsp,
-                              [statusPromise{std::move(statusPromise)}, done = false](uint32_t code) mutable {
-                                  if (std::exchange(done, true)) {
-                                      return; // ignore duplicate completion
-                                  }
-                                  statusPromise.set_value(ibmw::rpc::Status(code));
-                              });
+            auto setStatus = [statusPromise{std::move(statusPromise)}, done = false](uint32_t code) mutable {
+                if (std::exchange(done, true)) {
+                    return; // ignore duplicate completion
+                }
+                statusPromise.set_value(ibmw::rpc::Status(code));
+            };
+            service_ref_.Call(fullFuncName, ctxRef, &req, &rsp, std::move(setStatus));
 
             return statusFuture;
         }
@@ -391,13 +390,13 @@ protected:
         auto ctxPtr = NewContextSharedPtr();
         ctxPtr->SetFunctionName(fullFuncName);
 
-        service_ref_.Call(fullFuncName, *ctxPtr, &req, &rsp,
-                          [ctxPtr, statusPromise{std::move(statusPromise)}, done = false](uint32_t code) mutable {
-                              if (std::exchange(done, true)) {
-                                  return; // ignore duplicate completion
-                              }
-                              statusPromise.set_value(ibmw::rpc::Status(code));
-                          });
+        auto setStatus = [ctxPtr, statusPromise{std::move(statusPromise)}, done = false](uint32_t code) mutable {
+            if (std::exchange(done, true)) {
+                return; // ignore duplicate completion
+            }
+            statusPromise.set_value(ibmw::rpc::Status(code));
+        };
+        service_ref_.Call(fullFuncName, *ctxPtr, &req, &rsp, std::move(setStatus));
 
         return statusFuture;
     }
@@ -424,14 +423,14 @@ protected:
 
         const void* reqPtr = req.get();
         void* rspPtr = rsp.get();
-        service_ref_.Call(fullFuncName, ctxRef, reqPtr, rspPtr,
-                          [ctxPtr{std::move(ctxPtr)}, req{std::move(req)}, rsp{std::move(rsp)},
-                           statusPromise{std::move(statusPromise)}, done = false](uint32_t code) mutable {
-                              if (std::exchange(done, true)) {
-                                  return; // ignore duplicate completion
-                              }
-                              statusPromise.set_value(ibmw::rpc::Status(code));
-                          });
+        auto setStatus = [ctxPtr{std::move(ctxPtr)}, req{std::move(req)}, rsp{std::move(rsp)},
+                          statusPromise{std::move(statusPromise)}, done = false](uint32_t code) mutable {
+            if (std::exchange(done, true)) {
+                return; // ignore duplicate completion
+            }
+            statusPromise.set_value(ibmw::rpc::Status(code));
+        };
+        service_ref_.Call(fullFuncName, ctxRef, reqPtr, rspPtr, std::move(setStatus));
 
         return statusFuture;
     }

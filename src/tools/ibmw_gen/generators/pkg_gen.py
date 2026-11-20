@@ -77,21 +77,20 @@ def generate_pkg_mains(project: dict) -> list[tuple[str, str]]:
         include_block = "\n".join(includes)
 
         # Build registration array entries
-        # Laid out the way clang-format (120 columns) breaks a long entry.
+        # An entry whose lambda does not fit on one line gets a named factory
+        # function instead, so no lambda body is wrapped inside the array.
         entries = []
+        factories = []
         for i, mod_name in enumerate(mod_names):
             tail = "}};" if i == len(mod_names) - 1 else "},"
             lam = f"[]() -> ibmw::Module* {{ return new {ns}::{mod_name}(); }}"
             if len(f'    {{"{mod_name}", {lam}{tail}') <= 120:
                 entries.append(f'    {{"{mod_name}", {lam}{tail}')
-            elif len(f"     {lam}{tail}") <= 120:
-                entries.append(f'    {{"{mod_name}",\n     {lam}{tail}')
             else:
-                # clang-format also breaks after the name, except in the last entry.
-                gap = " " if i == len(mod_names) - 1 else "\n     "
-                entries.append(f'    {{"{mod_name}",{gap}[]() -> ibmw::Module* {{\n'
-                               f"         return new {ns}::{mod_name}();\n"
-                               f"     }}{tail}")
+                factories.append(f"static ibmw::Module* New{mod_name}()\n"
+                                 f"{{\n    return new {ns}::{mod_name}();\n}}\n\n")
+                entries.append(f'    {{"{mod_name}", New{mod_name}{tail}')
+        factory_block = "".join(factories)
         joined = "    " + " ".join(entry.strip() for entry in entries)
         entry_block = joined if "\n" not in joined and len(joined) <= 120 else "\n".join(entries)
 
@@ -106,7 +105,7 @@ def generate_pkg_mains(project: dict) -> list[tuple[str, str]]:
 
 {include_block}
 
-static std::tuple<std::string_view, std::function<ibmw::Module*()>> ibmw_module_register_array[]{{
+{factory_block}static std::tuple<std::string_view, std::function<ibmw::Module*()>> ibmw_module_register_array[]{{
 {entry_block}
 
 IBMW_PKG_MAIN(ibmw_module_register_array)

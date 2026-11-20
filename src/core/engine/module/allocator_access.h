@@ -77,11 +77,11 @@ private:
 
     static ibmw_allocator_base_t GenBase(void* ctx)
     {
-        return ibmw_allocator_base_t{.struct_size = sizeof(ibmw_allocator_base_t),
-                                     .get_thread_local_buf = [](void* ctx, size_t bufSize) -> void* {
-                                         return AllocatorAccess::GetThreadLocalBuf(bufSize);
-                                     },
-                                     .ctx = ctx};
+        auto getThreadLocalBuf = [](void* ctx, size_t bufSize) -> void* {
+            return AllocatorAccess::GetThreadLocalBuf(bufSize);
+        };
+        return ibmw_allocator_base_t{
+            .struct_size = sizeof(ibmw_allocator_base_t), .get_thread_local_buf = getThreadLocalBuf, .ctx = ctx};
     }
 
 private:

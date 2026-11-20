@@ -767,11 +767,11 @@ MessageCallback TransportDriverDispatcher::MakeSubscriberCallback(
                         [releaseCallbackSharedPtr, msgCachePtr{msgWrapper.msg_cache_ptr}]() {});
 
                     IBMW_COMM_TRACE_CALLBACK_SCOPE();
-                    InvokeFinalMessageCallback(envelope, *callbackRegistrationId,
-                                               [&subFuncPtr, &msgWrapper, &releaseCallback] {
-                                                   (*subFuncPtr)(msgWrapper.ctx_ref.NativeHandle(), msgWrapper.msg_ptr,
-                                                                 releaseCallback.NativeHandle());
-                                               });
+                    auto invokeSubscriber = [&subFuncPtr, &msgWrapper, &releaseCallback] {
+                        (*subFuncPtr)(msgWrapper.ctx_ref.NativeHandle(), msgWrapper.msg_ptr,
+                                      releaseCallback.NativeHandle());
+                    };
+                    InvokeFinalMessageCallback(envelope, *callbackRegistrationId, invokeSubscriber);
                 } catch (const std::exception& e) {
                     MW_ERROR("{}", e.what());
                 } catch (...) {

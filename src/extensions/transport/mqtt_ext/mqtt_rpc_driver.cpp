@@ -456,10 +456,11 @@ bool MqttRpcDriver::RegisterServiceFunc(const runtime::core::service::ServiceFun
         bool allowShare = true;
         int qos = 2;
 
-        auto findOptionItr = std::find_if(options_.servers_options.begin(), options_.servers_options.end(),
-                                          [&info](const Options::ServerOptions& serverOption) {
-                                              return FuncNameMatches(info.func_name, serverOption);
-                                          });
+        auto matchesServer = [&info](const Options::ServerOptions& serverOption) {
+            return FuncNameMatches(info.func_name, serverOption);
+        };
+        auto findOptionItr =
+            std::find_if(options_.servers_options.begin(), options_.servers_options.end(), matchesServer);
 
         if (findOptionItr != options_.servers_options.end()) {
             allowShare = findOptionItr->allow_share;
@@ -579,10 +580,11 @@ bool MqttRpcDriver::RegisterClientFunc(const runtime::core::service::ClientFuncW
         std::string serverMqttId;
         int qos = 2;
 
-        auto findOptionItr = std::find_if(options_.clients_options.begin(), options_.clients_options.end(),
-                                          [&info](const Options::ClientOptions& clientOption) {
-                                              return FuncNameMatches(info.func_name, clientOption);
-                                          });
+        auto matchesClient = [&info](const Options::ClientOptions& clientOption) {
+            return FuncNameMatches(info.func_name, clientOption);
+        };
+        auto findOptionItr =
+            std::find_if(options_.clients_options.begin(), options_.clients_options.end(), matchesClient);
 
         if (findOptionItr != options_.clients_options.end()) {
             serverMqttId = findOptionItr->server_mqtt_id;

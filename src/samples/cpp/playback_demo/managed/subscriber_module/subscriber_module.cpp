@@ -37,17 +37,15 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
                            "Get subscriber for topic '{}' failed.", topic_name_);
 
         const auto logger = core_.GetLogger();
-        MW_CHECK_LOG_THROW(
-            core_.GetLogger(),
-            subscriber_adapter_.Subscribe(subscriber_,
-                                          [this, logger](const generated::PlaybackMessage& message) {
-                                              const auto count = received_count_.fetch_add(1) + 1;
-                                              MW_LOG(logger, ibmw::common::util::kLogLevelInfo,
-                                                     "Received playback message #{}: sequence={}, frame_id='{}', "
-                                                     "timestamp={}.",
-                                                     count, message.sequence, message.frame_id, message.timestamp);
-                                          }),
-            ibmw::common::util::kLogLevelError, "Subscribe to playback topic '{}' failed.", topic_name_);
+        auto logMessage = [this, logger](const generated::PlaybackMessage& message) {
+            const auto count = received_count_.fetch_add(1) + 1;
+            MW_LOG(logger, ibmw::common::util::kLogLevelInfo,
+                   "Received playback message #{}: sequence={}, frame_id='{}', "
+                   "timestamp={}.",
+                   count, message.sequence, message.frame_id, message.timestamp);
+        };
+        MW_CHECK_LOG_THROW(core_.GetLogger(), subscriber_adapter_.Subscribe(subscriber_, logMessage),
+                           ibmw::common::util::kLogLevelError, "Subscribe to playback topic '{}' failed.", topic_name_);
     } catch (const std::exception& error) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "PlaybackSubscriberModule setup failed: {}",
                error.what());

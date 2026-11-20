@@ -67,16 +67,18 @@ void Deliver(MsgHandleCatalog& catalog, const char* topic)
 // Executor that runs every task synchronously inside Dispatch and, like a
 // strand, cannot tell whether the caller runs on it.
 struct InlineExecutor {
+    static void RunNow(void*, ibmw_function_base_t* task)
+    {
+        executor::Task t(task);
+        t();
+    }
+
     ibmw_executor_base_t base{.type = [](void*) { return ibmw::util::ToIbmwStringView("inline"); },
                               .name = [](void*) { return ibmw::util::ToIbmwStringView("inline"); },
                               .is_thread_safe = [](void*) { return true; },
                               .is_in_current_executor = [](void*) { return false; },
                               .supports_timed_dispatch = [](void*) { return false; },
-                              .dispatch =
-                                  [](void*, ibmw_function_base_t* task) {
-                                      executor::Task t(task);
-                                      t();
-                                  },
+                              .dispatch = &InlineExecutor::RunNow,
                               .now = [](void*) -> uint64_t { return 0; },
                               .dispatch_at_ns = nullptr,
                               .ctx = nullptr};
@@ -136,6 +138,19 @@ public:
 
 private:
     static SerialExecutor* Self(void* ctx) { return static_cast<SerialExecutor*>(ctx); }
+    static bool IsInCurrent(void* ctx)
+    {
+        return Self(ctx)->pretend_current_.load() || std::this_thread::get_id() == Self(ctx)->worker_.get_id();
+    }
+    static void Dispatch(void* ctx, ibmw_function_base_t* task)
+    {
+        auto* self = Self(ctx);
+        {
+            std::lock_guard lock(self->mutex_);
+            self->tasks_.emplace_back(task);
+        }
+        self->cv_.notify_all();
+    }
 
     std::mutex mutex_;
     std::condition_variable cv_;
@@ -147,21 +162,9 @@ private:
     ibmw_executor_base_t base_{.type = [](void*) { return ibmw::util::ToIbmwStringView("serial"); },
                                .name = [](void*) { return ibmw::util::ToIbmwStringView("serial"); },
                                .is_thread_safe = [](void*) { return true; },
-                               .is_in_current_executor =
-                                   [](void* ctx) {
-                                       return Self(ctx)->pretend_current_.load() ||
-                                              std::this_thread::get_id() == Self(ctx)->worker_.get_id();
-                                   },
+                               .is_in_current_executor = &SerialExecutor::IsInCurrent,
                                .supports_timed_dispatch = [](void*) { return false; },
-                               .dispatch =
-                                   [](void* ctx, ibmw_function_base_t* task) {
-                                       auto* self = Self(ctx);
-                                       {
-                                           std::lock_guard lock(self->mutex_);
-                                           self->tasks_.emplace_back(task);
-                                       }
-                                       self->cv_.notify_all();
-                                   },
+                               .dispatch = &SerialExecutor::Dispatch,
                                .now = [](void*) -> uint64_t { return 0; },
                                .dispatch_at_ns = nullptr,
                                .ctx = this};

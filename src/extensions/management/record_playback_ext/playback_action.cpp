@@ -210,20 +210,19 @@ void PlaybackAction::RemoveMissingBagFiles()
 {
     MW_REQUIRE(!metadata_.files.empty(), "Empty bag! bag path: {}", options_.bag_path);
 
-    metadata_.files.erase(
-        std::remove_if(metadata_.files.begin(), metadata_.files.end(),
-                       [this](const auto& item) {
-                           // Unsafe metadata is a malformed bag, not a missing
-                           // optional shard: FindBagFilePath throws (fail closed).
-                           const auto path = FindBagFilePath(options_.bag_path, item.path);
-                           if (!path || !std::filesystem::is_regular_file(*path)) {
-                               MW_WARN("Can not find bag file '{}' in bag path '{}', this file will be ignored.",
-                                       item.path, options_.bag_path);
-                               return true;
-                           }
-                           return false;
-                       }),
-        metadata_.files.end());
+    auto isMissing = [this](const auto& item) {
+        // Unsafe metadata is a malformed bag, not a missing
+        // optional shard: FindBagFilePath throws (fail closed).
+        const auto path = FindBagFilePath(options_.bag_path, item.path);
+        if (!path || !std::filesystem::is_regular_file(*path)) {
+            MW_WARN("Can not find bag file '{}' in bag path '{}', this file will be ignored.", item.path,
+                    options_.bag_path);
+            return true;
+        }
+        return false;
+    };
+    metadata_.files.erase(std::remove_if(metadata_.files.begin(), metadata_.files.end(), isMissing),
+                          metadata_.files.end());
 }
 
 void PlaybackAction::Start()

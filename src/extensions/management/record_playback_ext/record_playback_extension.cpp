@@ -442,13 +442,14 @@ void RecordPlaybackExtension::RegisterPlaybackHandlers()
 
 void RecordPlaybackExtension::RegisterLifecycleHooks()
 {
+    auto registerServices = [this] {
+        RegisterRpcService();
+        RegisterRecordTransport();
+        RegisterPlaybackTransport();
+    };
     runtime_->RegisterHook({ibmw::extension::RuntimePhase::kInitialize, ibmw::extension::RuntimeSubsystem::kModule,
                             ibmw::extension::RuntimeHookTiming::kBefore},
-                           [this] {
-                               RegisterRpcService();
-                               RegisterRecordTransport();
-                               RegisterPlaybackTransport();
-                           });
+                           registerServices);
 
     runtime_->RegisterHook({ibmw::extension::RuntimePhase::kInitialize, ibmw::extension::RuntimeSubsystem::kExecutor,
                             ibmw::extension::RuntimeHookTiming::kAfter},

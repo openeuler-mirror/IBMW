@@ -721,21 +721,21 @@ bool HttpRpcDriver::RegisterClientFunc(const runtime::core::service::ClientFuncW
 
         const auto& info = clientFuncWrapper.info;
 
+        auto matchesClient = [funcName = info.func_name](const Options::ClientOptions& clientOption) {
+            try {
+                auto realFuncName = std::string(rpc::GetFuncNameWithoutPrefix(funcName));
+                return std::regex_match(funcName.begin(), funcName.end(),
+                                        std::regex(clientOption.func_name, std::regex::ECMAScript)) ||
+                       std::regex_match(realFuncName.begin(), realFuncName.end(),
+                                        std::regex(clientOption.func_name, std::regex::ECMAScript));
+            } catch (const std::exception& e) {
+                MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}", clientOption.func_name,
+                        funcName, e.what());
+                return false;
+            }
+        };
         auto findClientOption =
-            std::find_if(options_.clients_options.begin(), options_.clients_options.end(),
-                         [funcName = info.func_name](const Options::ClientOptions& clientOption) {
-                             try {
-                                 auto realFuncName = std::string(rpc::GetFuncNameWithoutPrefix(funcName));
-                                 return std::regex_match(funcName.begin(), funcName.end(),
-                                                         std::regex(clientOption.func_name, std::regex::ECMAScript)) ||
-                                        std::regex_match(realFuncName.begin(), realFuncName.end(),
-                                                         std::regex(clientOption.func_name, std::regex::ECMAScript));
-                             } catch (const std::exception& e) {
-                                 MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}",
-                                         clientOption.func_name, funcName, e.what());
-                                 return false;
-                             }
-                         });
+            std::find_if(options_.clients_options.begin(), options_.clients_options.end(), matchesClient);
 
         if (findClientOption == options_.clients_options.end()) {
             MW_WARN("Server url is not set for func: {}", info.func_name);

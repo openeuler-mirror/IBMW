@@ -127,6 +127,9 @@ void InvokeSerializedCallback(SubscriptionState& state, ibmw::runtime::core::tra
                               bool loanedPayload, const TopicAdvertisement& advertisement,
                               const std::string& driverName, const ibmw::transport::SerializedMessageCallback& callback)
 {
+    auto acquireSerialized = [&frame](std::string_view format) {
+        return ibmw::runtime::core::transport::TrySerializeMsgWithCache(frame, format);
+    };
     ibmw::extension::MessageView view{.topic = frame.info.topic_name,
                                       .msg_type = frame.info.msg_type,
                                       .module_name = frame.info.module_name,
@@ -134,10 +137,7 @@ void InvokeSerializedCallback(SubscriptionState& state, ibmw::runtime::core::tra
                                       .context = frame.ctx_ref,
                                       .has_typed_message = frame.msg_ptr != nullptr,
                                       .available_serialization_types = CachedFormats(frame),
-                                      .acquire_serialized = [&frame](std::string_view format) {
-                                          return ibmw::runtime::core::transport::TrySerializeMsgWithCache(frame,
-                                                                                                          format);
-                                      }};
+                                      .acquire_serialized = acquireSerialized};
     auto payload =
         AcquireSerializedPayload(view, advertisement.topic.serialization_type, SerializedPayloadPolicy::kAllow);
     if (!payload) {

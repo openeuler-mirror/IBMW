@@ -164,10 +164,11 @@ TEST(CoroThen, PipeForm)
 {
     ThreadPool pool(1);
     bool onWorker = false;
-    auto chained = On(pool.GetScheduler(), Twenty_one()) | Then([&onWorker, &pool](int x) {
-                       onWorker = pool.IsWorkerThread();
-                       return x + 21;
-                   });
+    auto addOnWorker = [&onWorker, &pool](int x) {
+        onWorker = pool.IsWorkerThread();
+        return x + 21;
+    };
+    auto chained = On(pool.GetScheduler(), Twenty_one()) | Then(addOnWorker);
     EXPECT_EQ(*SyncWait(std::move(chained)), 42);
     EXPECT_TRUE(onWorker);
 

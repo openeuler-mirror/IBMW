@@ -262,10 +262,11 @@ TEST(CoroTask, OnThenAlwaysContinuesOnPool)
     for (int i = 0; i < 20000; ++i) {
         bool onWorker = false;
         auto syncChild = []() -> Task<int> { co_return 1; };
-        auto chained = On(pool.GetScheduler(), syncChild()) | Then([&onWorker, &pool](int x) {
-                           onWorker = pool.IsWorkerThread();
-                           return x;
-                       });
+        auto markOnWorker = [&onWorker, &pool](int x) {
+            onWorker = pool.IsWorkerThread();
+            return x;
+        };
+        auto chained = On(pool.GetScheduler(), syncChild()) | Then(markOnWorker);
         ASSERT_EQ(*SyncWait(std::move(chained)), 1);
         ASSERT_TRUE(onWorker) << "iteration " << i;
     }

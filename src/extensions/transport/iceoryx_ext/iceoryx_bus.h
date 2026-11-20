@@ -583,6 +583,8 @@ private:
     void Release(const void* payload) noexcept;
     void DetachFromListener() noexcept;
     void Deregister() noexcept;
+    // Teardown run by async_stop_: close, detach, wait for callbacks, deregister.
+    void RunAsyncStop() noexcept;
     bool Quiescent() const noexcept;
     bool WaitForQuiescence(std::chrono::milliseconds timeout) noexcept;
 

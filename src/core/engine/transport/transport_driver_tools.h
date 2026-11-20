@@ -44,10 +44,10 @@ public:
                            const runtime::core::transport::MessageHandlerWrapper& msgMsgHandler,
                            const std::shared_ptr<void>& msgPtr) const
     {
-        DoMessageCallbackWithInvoker(ctxPtr, msgMsgHandler, msgPtr,
-                                     [](const runtime::core::transport::MessageHandlerWrapper& handler, auto&& invoke) {
-                                         invoke(handler, nullptr);
-                                     });
+        auto invokeWithoutIdentity = [](const runtime::core::transport::MessageHandlerWrapper& handler, auto&& invoke) {
+            invoke(handler, nullptr);
+        };
+        DoMessageCallbackWithInvoker(ctxPtr, msgMsgHandler, msgPtr, invokeWithoutIdentity);
     }
 
     // Internal transport hook for authoritative delivery identity. The identity

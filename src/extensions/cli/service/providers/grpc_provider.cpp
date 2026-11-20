@@ -67,13 +67,13 @@ public:
         });
         std::string payload;
         std::exception_ptr failure;
-        asio::co_spawn(*io, RequestGrpcDirectory(address, deadline, client),
-                       [&failure, &payload, &timer, &client](std::exception_ptr error, std::string value) {
-                           failure = error;
-                           payload = std::move(value);
-                           timer.cancel();
-                           client->Shutdown();
-                       });
+        auto onDone = [&failure, &payload, &timer, &client](std::exception_ptr error, std::string value) {
+            failure = error;
+            payload = std::move(value);
+            timer.cancel();
+            client->Shutdown();
+        };
+        asio::co_spawn(*io, RequestGrpcDirectory(address, deadline, client), onDone);
         io->run();
         if (timedOut) {
             throw std::runtime_error("gRPC service discovery timed out.");

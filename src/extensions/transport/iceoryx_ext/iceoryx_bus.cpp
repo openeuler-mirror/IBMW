@@ -257,14 +257,20 @@ iox::capro::ServiceDescription Url2ServiceDescription(std::string_view url)
                                           String2IdString(url.substr(thirdSlashPos))};
 }
 
+namespace {
+iox::popo::PublisherOptions MakePublisherOptions(IoxDeliveryOptions delivery) noexcept
+{
+    iox::popo::PublisherOptions options;
+    if (delivery.lossless) {
+        options.subscriberTooSlowPolicy = iox::popo::ConsumerTooSlowPolicy::WAIT_FOR_CONSUMER;
+    }
+    return options;
+}
+} // namespace
+
 IoxPublisher::IoxPublisher(std::string_view url, size_t shmSize, IoxDeliveryOptions delivery)
-    : shm_size_(NextIoxShmSize(shmSize, shmSize).value()), publisher_(Url2ServiceDescription(url), [delivery] {
-          iox::popo::PublisherOptions options;
-          if (delivery.lossless) {
-              options.subscriberTooSlowPolicy = iox::popo::ConsumerTooSlowPolicy::WAIT_FOR_CONSUMER;
-          }
-          return options;
-      }())
+    : shm_size_(NextIoxShmSize(shmSize, shmSize).value()),
+      publisher_(Url2ServiceDescription(url), MakePublisherOptions(delivery))
 {}
 
 IoxPublisher::~IoxPublisher()
@@ -571,12 +577,10 @@ bool IoxCallbackContextRegistry::Remove(const IoxSubscriptionCallbackContext* ex
 
 void IoxCallbackContextRegistry::CleanupClosedQuiescent() noexcept
 {
-    contexts_.erase(std::remove_if(contexts_.begin(), contexts_.end(),
-                                   [](const auto& context) {
-                                       return context->Closed() &&
-                                              context->WaitForQuiescence(std::chrono::milliseconds(0));
-                                   }),
-                    contexts_.end());
+    auto closedAndQuiescent = [](const auto& context) {
+        return context->Closed() && context->WaitForQuiescence(std::chrono::milliseconds(0));
+    };
+    contexts_.erase(std::remove_if(contexts_.begin(), contexts_.end(), closedAndQuiescent), contexts_.end());
 }
 
 IceoryxBus::~IceoryxBus()
@@ -984,24 +988,27 @@ IoxSubscriptionState::IoxSubscriptionState(std::string_view url, IceoryxBus::Msg
       lease_limiter_(options.max_outstanding),
       retained_(options.retained),
       delivery_options_(options.delivery),
-      async_stop_([this] {
-          internal::RunIoxSubscriptionTeardown(
-              [this] {
-                  if (callback_context_) {
-                      callback_context_->Close();
-                  }
-              },
-              [this] { DetachFromListener(); },
-              [this] { return !callback_context_ || callback_context_->WaitForQuiescence(std::chrono::seconds(1)); },
-              [this] { return WaitForQuiescence(std::chrono::seconds(1)); },
-              [this] {
-                  Deregister();
-                  std::lock_guard<std::mutex> lock(mutex_);
-                  ResetSubscriptionReporter(this);
-              });
-      }),
+      async_stop_([this] { RunAsyncStop(); }),
       reporter_state_(std::move(options.reporter_state))
 {}
+
+void IoxSubscriptionState::RunAsyncStop() noexcept
+{
+    auto closeCallbackContext = [this] {
+        if (callback_context_) {
+            callback_context_->Close();
+        }
+    };
+    auto deregister = [this] {
+        Deregister();
+        std::lock_guard<std::mutex> lock(mutex_);
+        ResetSubscriptionReporter(this);
+    };
+    internal::RunIoxSubscriptionTeardown(
+        closeCallbackContext, [this] { DetachFromListener(); },
+        [this] { return !callback_context_ || callback_context_->WaitForQuiescence(std::chrono::seconds(1)); },
+        [this] { return WaitForQuiescence(std::chrono::seconds(1)); }, deregister);
+}
 
 IoxSubscriptionState::~IoxSubscriptionState()
 {

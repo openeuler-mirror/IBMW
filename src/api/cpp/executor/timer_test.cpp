@@ -92,12 +92,12 @@ TEST(ExecutorTimer, ResetInsideCallbackKeepsSingleChain)
 {
     QueueExecutor exe;
     int calls = 0;
-    auto timer = CreateTimer(ExecutorHandle(&exe.base), std::chrono::milliseconds(1),
-                             std::function<void(TimerBase&)>([&calls](TimerBase& t) {
-                                 if (++calls == 1) {
-                                     t.Reset();
-                                 }
-                             }));
+    std::function<void(TimerBase&)> resetOnFirstCall = [&calls](TimerBase& t) {
+        if (++calls == 1) {
+            t.Reset();
+        }
+    };
+    auto timer = CreateTimer(ExecutorHandle(&exe.base), std::chrono::milliseconds(1), std::move(resetOnFirstCall));
     for (int i = 0; i < 5; ++i) {
         exe.RunQueued();
         EXPECT_LE(exe.tasks.size(), 1u) << "Reset() inside the callback started a second loop";

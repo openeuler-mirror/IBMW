@@ -300,13 +300,12 @@ void McapStorage::Write(StorageChannelId channelId, const ibmw::transport::Seria
         }
         const std::string format = options_.compression_format;
         const int level = compression_level_;
+        auto compress = [payload, format, level] { return CompressBuffer(payload, format, level); };
         pending_messages_.emplace_back(PendingMessage{.channel_id = currentChannel->second,
                                                       .sequence = sequence,
                                                       .log_time = logTime,
                                                       .publish_time = publishTime,
-                                                      .payload = compression_pool_->Submit([payload, format, level] {
-                                                          return CompressBuffer(payload, format, level);
-                                                      })});
+                                                      .payload = compression_pool_->Submit(std::move(compress))});
     } else {
         WriteMcapMessage(currentChannel->second, sequence, logTime, publishTime, payload);
     }

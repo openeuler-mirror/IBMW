@@ -188,6 +188,18 @@ void Engine::AppendBootstrapSubsystems()
 void Engine::AppendInfrastructureSubsystems()
 {
     auto getExecutorFn = std::bind(&Engine::GetExecutor, this, std::placeholders::_1);
+    auto registerMainExecutors = [this] {
+        executor_bus_.SetUsedExecutorName(main_loop_executor_.Name());
+        executor_bus_.SetUsedExecutorName(watchdog_executor_.Name());
+    };
+    auto startLogger = [this] {
+        SetCoreLogger();
+        PrintStartupInfo();
+    };
+    auto stopLogger = [this] {
+        ResetCoreLogger();
+        logging_subsystem_.Flush(); // waits for the queued entries (CORE-015)
+    };
 
     subsystems_.insert(
         subsystems_.end(),
@@ -197,11 +209,7 @@ void Engine::AppendInfrastructureSubsystems()
           .config_key = "scheduling",
           .instance = &executor_bus_,
           .depends_on = {Subsystem::kConfigurator, Subsystem::kMainThread, Subsystem::kWatchdog},
-          .pre_init =
-              [this] {
-                  executor_bus_.SetUsedExecutorName(main_loop_executor_.Name());
-                  executor_bus_.SetUsedExecutorName(watchdog_executor_.Name());
-              },
+          .pre_init = registerMainExecutors,
           .post_init = {},
           .pre_shutdown = {}},
 
@@ -212,16 +220,8 @@ void Engine::AppendInfrastructureSubsystems()
           .instance = &logging_subsystem_,
           .depends_on = {Subsystem::kExecutor},
           .pre_init = [this, getExecutorFn] { logging_subsystem_.RegisterGetExecutorFunc(getExecutorFn); },
-          .post_init =
-              [this] {
-                  SetCoreLogger();
-                  PrintStartupInfo();
-              },
-          .pre_shutdown =
-              [this] {
-                  ResetCoreLogger();
-                  logging_subsystem_.Flush(); // waits for the queued entries (CORE-015)
-              }},
+          .post_init = startLogger,
+          .pre_shutdown = stopLogger},
 
          // 6 — Allocator
          {.id = Subsystem::kAllocator,
@@ -237,6 +237,12 @@ void Engine::AppendInfrastructureSubsystems()
 void Engine::AppendCommunicationSubsystems()
 {
     auto getExecutorFn = std::bind(&Engine::GetExecutor, this, std::placeholders::_1);
+    auto initTransport = [this, getExecutorFn] {
+        transport_bus_.RegisterGetExecutorFunc(getExecutorFn);
+#ifdef IBMW_ENABLE_CORE_METRICS
+        CoreMetricsController().Initialize(this);
+#endif
+    };
 
     subsystems_.insert(
         subsystems_.end(),
@@ -256,19 +262,18 @@ void Engine::AppendCommunicationSubsystems()
           .config_key = "messaging",
           .instance = &transport_bus_,
           .depends_on = {Subsystem::kLogger, Subsystem::kExecutor},
-          .pre_init =
-              [this, getExecutorFn] {
-                  transport_bus_.RegisterGetExecutorFunc(getExecutorFn);
-#ifdef IBMW_ENABLE_CORE_METRICS
-                  CoreMetricsController().Initialize(this);
-#endif
-              },
+          .pre_init = initTransport,
           .post_init = {},
           .pre_shutdown = {}}});
 }
 
 void Engine::AppendApplicationSubsystems()
 {
+    auto registerCoreAccess = [this] {
+        module_bus_.RegisterCoreAccessConfigurator(
+            std::bind(&Engine::InitCoreAccess, this, std::placeholders::_1, std::placeholders::_2));
+    };
+
     subsystems_.insert(
         subsystems_.end(),
         {// 9 — Parameter
@@ -288,11 +293,7 @@ void Engine::AppendApplicationSubsystems()
           .instance = &module_bus_,
           .depends_on = {Subsystem::kConfigurator, Subsystem::kExtension, Subsystem::kExecutor, Subsystem::kLogger,
                          Subsystem::kAllocator, Subsystem::kService, Subsystem::kTransport, Subsystem::kParameter},
-          .pre_init =
-              [this] {
-                  module_bus_.RegisterCoreAccessConfigurator(
-                      std::bind(&Engine::InitCoreAccess, this, std::placeholders::_1, std::placeholders::_2));
-              },
+          .pre_init = registerCoreAccess,
           .post_init = {},
           .pre_shutdown = {}},
          // 11 — Runtime Graph (advertisements and runtime control endpoint)

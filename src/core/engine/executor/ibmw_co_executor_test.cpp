@@ -255,10 +255,11 @@ TEST(IbmwCoExecutorTest, OnThenRunsContinuationOnExecutor)
         co_return 41;
     };
 
-    auto result = co::SyncWait(co::On(work.Co(), body()) | co::Then([&thenOnExe, &work](int v) {
-                                   thenOnExe = work.Get().IsInCurrentExecutor() && CurrentExeIs(work.Handle());
-                                   return v + 1;
-                               }));
+    auto addOnExecutor = [&thenOnExe, &work](int v) {
+        thenOnExe = work.Get().IsInCurrentExecutor() && CurrentExeIs(work.Handle());
+        return v + 1;
+    };
+    auto result = co::SyncWait(co::On(work.Co(), body()) | co::Then(addOnExecutor));
     ASSERT_TRUE(result.has_value());
     EXPECT_EQ(*result, 42);
     EXPECT_TRUE(bodyOnExe.load());

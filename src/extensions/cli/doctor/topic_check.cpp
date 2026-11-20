@@ -91,13 +91,12 @@ SourceTopics CollectTopics(const discovery::DiscoverySnapshot& snapshot, const d
 bool HasRequestReader(const discovery::DiscoverySnapshot& snapshot, const discovery::DiscoverySourceStatus& source,
                       bool includeHidden, const std::string& participant, const std::string& requestTopic)
 {
-    return std::any_of(snapshot.endpoints.begin(), snapshot.endpoints.end(),
-                       [&source, &includeHidden, &participant, &requestTopic](const auto& request) {
-                           return request.source == source.source && (!request.hidden || includeHidden) &&
-                                  request.role == EndpointRole::kSubscriber && request.participant_id == participant &&
-                                  (request.topic_name.empty() ? request.wire_topic_name : request.topic_name) ==
-                                      requestTopic;
-                       });
+    auto isRequestReader = [&source, &includeHidden, &participant, &requestTopic](const auto& request) {
+        return request.source == source.source && (!request.hidden || includeHidden) &&
+               request.role == EndpointRole::kSubscriber && request.participant_id == participant &&
+               (request.topic_name.empty() ? request.wire_topic_name : request.topic_name) == requestTopic;
+    };
+    return std::any_of(snapshot.endpoints.begin(), snapshot.endpoints.end(), isRequestReader);
 }
 
 // An RPC server's reply writer has readers only while clients exist.
@@ -111,11 +110,10 @@ bool IsIdleRpcReply(const discovery::DiscoverySnapshot& snapshot, const discover
         return false;
     }
     const auto requestTopic = std::string(RPC_REQUEST_PREFIX) + group.topic.substr(RPC_REPLY_PREFIX.size());
-    return std::all_of(participants.begin(), participants.end(),
-                       [&snapshot, &source, &includeHidden, &requestTopic](const auto& participant) {
-                           return !participant.empty() &&
-                                  HasRequestReader(snapshot, source, includeHidden, participant, requestTopic);
-                       });
+    auto hasReader = [&snapshot, &source, &includeHidden, &requestTopic](const auto& participant) {
+        return !participant.empty() && HasRequestReader(snapshot, source, includeHidden, participant, requestTopic);
+    };
+    return std::all_of(participants.begin(), participants.end(), hasReader);
 }
 
 void ClassifyGroup(const discovery::DiscoverySnapshot& snapshot, const discovery::DiscoverySourceStatus& source,

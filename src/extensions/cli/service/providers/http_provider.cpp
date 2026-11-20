@@ -77,14 +77,14 @@ public:
         });
         std::string payload;
         std::exception_ptr failure;
-        asio::co_spawn(io, RequestHttpDirectory(timedOut, deadline, stream, endpoints, address),
-                       [&failure, &payload, &timer, &stream](std::exception_ptr error, std::string value) {
-                           failure = error;
-                           payload = std::move(value);
-                           timer.cancel();
-                           boost::system::error_code ignored;
-                           stream.socket().close(ignored);
-                       });
+        auto onDone = [&failure, &payload, &timer, &stream](std::exception_ptr error, std::string value) {
+            failure = error;
+            payload = std::move(value);
+            timer.cancel();
+            boost::system::error_code ignored;
+            stream.socket().close(ignored);
+        };
+        asio::co_spawn(io, RequestHttpDirectory(timedOut, deadline, stream, endpoints, address), onDone);
         io.run();
         if (timedOut) {
             throw std::runtime_error("HTTP service discovery timed out.");

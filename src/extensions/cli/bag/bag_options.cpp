@@ -141,6 +141,28 @@ const std::set<std::string>& LogLevels()
     return logLevels;
 }
 
+void SetPollingInterval(RecordCliOptions& o, std::string_view v, std::string_view l)
+{
+    o.polling_interval_ms = ParseUnsigned<uint32_t>(v, l);
+}
+
+void SetWaitForAllAcked(PlayCliOptions& o, std::string_view v, std::string_view l)
+{
+    o.wait_for_all_acked_seconds = ParseDouble(v, l);
+}
+
+template <class Options>
+void SetMaxBagSize(Options& o, std::string_view v, std::string_view l)
+{
+    o.max_bag_size = ParseUnsigned<uint64_t>(v, l);
+}
+
+template <class Options>
+void SetMaxBagDuration(Options& o, std::string_view v, std::string_view l)
+{
+    o.max_bag_duration_seconds = ParseDouble(v, l);
+}
+
 using RecordSpec = OptionSpec<RecordCliOptions>;
 
 // "--long=<value>" errors of bag record name the whole argument.
@@ -159,25 +181,13 @@ constexpr auto RECORD_OPTION_SPECS = std::to_array<RecordSpec>({
      [](RecordCliOptions& o, std::string_view, std::string_view) { o.ignore_leaf_topics = true; }, true},
     {"", "--no-discovery", "", [](RecordCliOptions& o, std::string_view, std::string_view) { o.no_discovery = true; },
      true},
-    {"-p", "--polling-interval", "milliseconds",
-     [](RecordCliOptions& o, std::string_view v, std::string_view l) {
-         o.polling_interval_ms = ParseUnsigned<uint32_t>(v, l);
-     },
-     true},
+    {"-p", "--polling-interval", "milliseconds", SetPollingInterval, true},
     {"-s", "--storage", "a storage ID",
      [](RecordCliOptions& o, std::string_view v, std::string_view) { o.storage_id = v; }, true},
     {"-f", "--serialization-format", "a format",
      [](RecordCliOptions& o, std::string_view v, std::string_view) { o.serialization_format = v; }, true},
-    {"-b", "--max-bag-size", "bytes",
-     [](RecordCliOptions& o, std::string_view v, std::string_view l) {
-         o.max_bag_size = ParseUnsigned<uint64_t>(v, l);
-     },
-     true},
-    {"-d", "--max-bag-duration", "seconds",
-     [](RecordCliOptions& o, std::string_view v, std::string_view l) {
-         o.max_bag_duration_seconds = ParseDouble(v, l);
-     },
-     true},
+    {"-b", "--max-bag-size", "bytes", SetMaxBagSize<RecordCliOptions>, true},
+    {"-d", "--max-bag-duration", "seconds", SetMaxBagDuration<RecordCliOptions>, true},
     {"", "--max-cache-size", "bytes",
      [](RecordCliOptions& o, std::string_view v, std::string_view l) { o.max_cache_size = ParseSize(v, l); }, true},
     {"", "--compression-mode", "a mode",
@@ -237,10 +247,7 @@ constexpr auto PLAY_OPTION_SPECS = std::to_array<PlaySpec>({
     {"", "--config-file", "a path", [](PlayCliOptions& o, std::string_view v, std::string_view) { o.config_file = v; }},
     {"", "--storage-config-file", "a path",
      [](PlayCliOptions& o, std::string_view v, std::string_view) { o.storage_config_file = v; }},
-    {"", "--wait-for-all-acked", "seconds",
-     [](PlayCliOptions& o, std::string_view v, std::string_view l) {
-         o.wait_for_all_acked_seconds = ParseDouble(v, l);
-     }},
+    {"", "--wait-for-all-acked", "seconds", SetWaitForAllAcked},
     {"", "--log-level", "a level", [](PlayCliOptions& o, std::string_view v, std::string_view) { o.log_level = v; }},
 });
 
@@ -273,15 +280,8 @@ constexpr auto CONVERT_OPTION_SPECS = std::to_array<ConvertSpec>({
      [](ConvertCliOptions& o, std::string_view v, std::string_view) { o.storage_id = v; }},
     {"", "--input-storage", "a storage ID",
      [](ConvertCliOptions& o, std::string_view v, std::string_view) { o.input_storage_id = v; }},
-    {"-b", "--max-bag-size", "bytes",
-     [](ConvertCliOptions& o, std::string_view v, std::string_view l) {
-         o.max_bag_size = ParseUnsigned<uint64_t>(v, l);
-     },
-     true},
-    {"-d", "--max-bag-duration", "seconds",
-     [](ConvertCliOptions& o, std::string_view v, std::string_view l) {
-         o.max_bag_duration_seconds = ParseDouble(v, l);
-     }},
+    {"-b", "--max-bag-size", "bytes", SetMaxBagSize<ConvertCliOptions>, true},
+    {"-d", "--max-bag-duration", "seconds", SetMaxBagDuration<ConvertCliOptions>},
     {"", "--compression-mode", "a mode",
      [](ConvertCliOptions& o, std::string_view v, std::string_view) { o.compression_mode = v; }},
     {"", "--compression-format", "a format",

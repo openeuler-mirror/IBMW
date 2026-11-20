@@ -326,14 +326,12 @@ void RuntimeGraphSubsystem::Initialize(YAML::Node optionsNode)
     agent_ = std::make_unique<RuntimeGraphAgent>(RuntimeGraphAgent::Options{
         .registration = registration_, .registry_path = options_.registry_path, .logger = GetLogger()});
     agent_->SetListModuleLifecycleHandler([this] { return engine_->GetModuleBus().GetModuleLifecycleStatuses(); });
-    agent_->SetStartTapHandler(
-        start_tap_handler_ ? start_tap_handler_ : RuntimeGraphAgent::StartTapHandler([this](const auto& advertisement) {
-            return tap_server_->StartSession(advertisement);
-        }));
-    agent_->SetStopTapHandler(stop_tap_handler_ ? stop_tap_handler_
-                                                : RuntimeGraphAgent::StopTapHandler([this](auto sessionId) {
-                                                      return tap_server_->StopSession(sessionId);
-                                                  }));
+    RuntimeGraphAgent::StartTapHandler startTap = [this](const auto& advertisement) {
+        return tap_server_->StartSession(advertisement);
+    };
+    RuntimeGraphAgent::StopTapHandler stopTap = [this](auto sessionId) { return tap_server_->StopSession(sessionId); };
+    agent_->SetStartTapHandler(start_tap_handler_ ? start_tap_handler_ : startTap);
+    agent_->SetStopTapHandler(stop_tap_handler_ ? stop_tap_handler_ : stopTap);
     if (start_playback_handler_) {
         agent_->SetStartPlaybackHandler(start_playback_handler_);
     }

@@ -391,12 +391,12 @@ TEST_F(ZenohRpcDriverTest, ServerAnswersOnlyAfterStart)
 {
     auto& driver = NewDriver();
     std::atomic<int> served = 0;
-    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0],
-                                                             .service_func = [&served](const auto& frame) {
-                                                                 ++served;
-                                                                 *static_cast<int*>(frame->rsp_ptr) = 1;
-                                                                 Answer(frame);
-                                                             }};
+    auto answerOne = [&served](const auto& frame) {
+        ++served;
+        *static_cast<int*>(frame->rsp_ptr) = 1;
+        Answer(frame);
+    };
+    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0], .service_func = answerOne};
     ASSERT_TRUE(driver.RegisterServiceFunc(service));
     const std::string a = Pattern("/test/a");
     ASSERT_NO_FATAL_FAILURE(PeerPublishes({"req/" + a}));
@@ -418,18 +418,18 @@ TEST_F(ZenohRpcDriverTest, RefusedServerIsNotServed)
     std::atomic<int> served = 0;
     auto refusedInfo = infos_[0];
     refusedInfo.rsp_type_support_ref = ibmw::util::TypeSupportRef(UnnamedTypeSupport());
-    const runtime::core::service::ServiceFuncWrapper refused{.info = refusedInfo,
-                                                             .service_func = [&served](const auto& frame) {
-                                                                 served += 100;
-                                                                 Answer(frame);
-                                                             }};
+    auto countRefused = [&served](const auto& frame) {
+        served += 100;
+        Answer(frame);
+    };
+    const runtime::core::service::ServiceFuncWrapper refused{.info = refusedInfo, .service_func = countRefused};
     EXPECT_FALSE(driver.RegisterServiceFunc(refused));
-    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0],
-                                                             .service_func = [&served](const auto& frame) {
-                                                                 ++served;
-                                                                 *static_cast<int*>(frame->rsp_ptr) = 1;
-                                                                 Answer(frame);
-                                                             }};
+    auto answerOne = [&served](const auto& frame) {
+        ++served;
+        *static_cast<int*>(frame->rsp_ptr) = 1;
+        Answer(frame);
+    };
+    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0], .service_func = answerOne};
     ASSERT_TRUE(driver.RegisterServiceFunc(service));
     const std::string a = Pattern("/test/a");
     ASSERT_NO_FATAL_FAILURE(PeerPublishes({"req/" + a}));
@@ -446,12 +446,12 @@ TEST_F(ZenohRpcDriverTest, RefusedDuplicateKeepsTheFirstServer)
 {
     auto& driver = NewDriver();
     std::atomic<int> served = 0;
-    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0],
-                                                             .service_func = [&served](const auto& frame) {
-                                                                 ++served;
-                                                                 *static_cast<int*>(frame->rsp_ptr) = 1;
-                                                                 Answer(frame);
-                                                             }};
+    auto answerOne = [&served](const auto& frame) {
+        ++served;
+        *static_cast<int*>(frame->rsp_ptr) = 1;
+        Answer(frame);
+    };
+    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0], .service_func = answerOne};
     ASSERT_TRUE(driver.RegisterServiceFunc(service));
     auto refusedInfo = infos_[0];
     refusedInfo.module_name = "other";
@@ -637,11 +637,11 @@ TEST_F(ZenohRpcDriverTest, ShutdownWaitsForTheHandlersAndRemovesThem)
     std::promise<void> entered;
     std::promise<void> release;
     auto released = release.get_future().share();
-    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0],
-                                                             .service_func = [&entered, &released](const auto&) {
-                                                                 entered.set_value();
-                                                                 released.wait();
-                                                             }};
+    auto holdRequest = [&entered, &released](const auto&) {
+        entered.set_value();
+        released.wait();
+    };
+    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0], .service_func = holdRequest};
     ASSERT_TRUE(driver.RegisterServiceFunc(service));
     ASSERT_TRUE(driver.RegisterClientFunc({.info = infos_[1]}));
     const std::string a = Pattern("/test/a");
@@ -693,12 +693,12 @@ TEST_F(ZenohRpcDriverTest, HandlerRunningAtShutdownStillAnswers)
     std::promise<void> entered;
     std::promise<void> release;
     auto released = release.get_future().share();
-    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0],
-                                                             .service_func = [&entered, &released](const auto& frame) {
-                                                                 entered.set_value();
-                                                                 released.wait();
-                                                                 Answer(frame);
-                                                             }};
+    auto holdThenAnswer = [&entered, &released](const auto& frame) {
+        entered.set_value();
+        released.wait();
+        Answer(frame);
+    };
+    const runtime::core::service::ServiceFuncWrapper service{.info = infos_[0], .service_func = holdThenAnswer};
     ASSERT_TRUE(driver.RegisterServiceFunc(service));
     const std::string a = Pattern("/test/a");
     ASSERT_NO_FATAL_FAILURE(PeerPublishes({"req/" + a}));
@@ -909,11 +909,11 @@ TEST_F(ZenohRpcDriverTest, ServerLoansThatWereTooSmallGoBackToThePool)
 {
     auto& driver = NewDriver("{servers: [{func_name: /test/a, shm_enabled: true}]}");
     // The driver keeps a reference to the wrapper.
-    const runtime::core::service::ServiceFuncWrapper service{.info = BlobInfo(), .service_func = [](const auto& frame) {
-                                                                 *static_cast<std::string*>(frame->rsp_ptr) =
-                                                                     std::string(600 * 1024 - 1, 'y') + 'w';
-                                                                 Answer(frame);
-                                                             }};
+    auto answerLargeBlob = [](const auto& frame) {
+        *static_cast<std::string*>(frame->rsp_ptr) = std::string(600 * 1024 - 1, 'y') + 'w';
+        Answer(frame);
+    };
+    const runtime::core::service::ServiceFuncWrapper service{.info = BlobInfo(), .service_func = answerLargeBlob};
     ASSERT_TRUE(driver.RegisterServiceFunc(service));
     ASSERT_NO_FATAL_FAILURE(PeerPublishes({"req/" + Pattern("/test/a")}));
     driver.Start();

@@ -143,18 +143,18 @@ bool MqttTransportDriver::RegisterSendType(const runtime::core::transport::SendT
 
         int qos = 2;
 
+        auto matchesTopic = [topicName = info.topic_name](const Options::PubTopicOptions& pubOption) {
+            try {
+                return std::regex_match(topicName.begin(), topicName.end(),
+                                        std::regex(pubOption.topic_name, std::regex::ECMAScript));
+            } catch (const std::exception& e) {
+                MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}", pubOption.topic_name,
+                        topicName, e.what());
+                return false;
+            }
+        };
         auto findOptionItr =
-            std::find_if(options_.pub_topics_options.begin(), options_.pub_topics_options.end(),
-                         [topicName = info.topic_name](const Options::PubTopicOptions& pubOption) {
-                             try {
-                                 return std::regex_match(topicName.begin(), topicName.end(),
-                                                         std::regex(pubOption.topic_name, std::regex::ECMAScript));
-                             } catch (const std::exception& e) {
-                                 MW_WARN("Regex get exception, expr: {}, string: {}, exception info: {}",
-                                         pubOption.topic_name, topicName, e.what());
-                                 return false;
-                             }
-                         });
+            std::find_if(options_.pub_topics_options.begin(), options_.pub_topics_options.end(), matchesTopic);
 
         if (findOptionItr != options_.pub_topics_options.end()) {
             qos = findOptionItr->qos;
@@ -285,10 +285,11 @@ bool MqttTransportDriver::OnMessage(const runtime::core::transport::MessageHandl
 
         int qos = 2;
 
-        auto findOptionItr = std::find_if(options_.sub_topics_options.begin(), options_.sub_topics_options.end(),
-                                          [&info](const Options::SubTopicOptions& subOption) {
-                                              return TopicNameMatches(info.topic_name, subOption);
-                                          });
+        auto matchesTopic = [&info](const Options::SubTopicOptions& subOption) {
+            return TopicNameMatches(info.topic_name, subOption);
+        };
+        auto findOptionItr =
+            std::find_if(options_.sub_topics_options.begin(), options_.sub_topics_options.end(), matchesTopic);
 
         if (findOptionItr != options_.sub_topics_options.end()) {
             qos = findOptionItr->qos;

@@ -19,13 +19,17 @@
 #include "benchmark_subscriber_module/benchmark_subscriber_module.h"
 #include "normal_subscriber_module/normal_subscriber_module.h"
 
+static ibmw::Module* NewNormalSubscriberModule()
+{
+    return new ibmw::examples::cpp::ros2_chn::normal_subscriber_module::NormalSubscriberModule();
+}
+
+static ibmw::Module* NewBenchmarkSubscriberModule()
+{
+    return new ibmw::examples::cpp::ros2_chn::benchmark_subscriber_module::BenchmarkSubscriberModule();
+}
+
 static std::tuple<std::string_view, std::function<ibmw::Module*()>> ibmw_module_register_array[]{
-    {"NormalSubscriberModule",
-     []() -> ibmw::Module* {
-         return new ibmw::examples::cpp::ros2_chn::normal_subscriber_module::NormalSubscriberModule();
-     }},
-    {"BenchmarkSubscriberModule", []() -> ibmw::Module* {
-         return new ibmw::examples::cpp::ros2_chn::benchmark_subscriber_module::BenchmarkSubscriberModule();
-     }}};
+    {"NormalSubscriberModule", NewNormalSubscriberModule}, {"BenchmarkSubscriberModule", NewBenchmarkSubscriberModule}};
 
 IBMW_PKG_MAIN(ibmw_module_register_array)

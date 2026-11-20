@@ -209,13 +209,13 @@ bool RegisterPodSubscriber(IceoryxTransportDriver* driver, std::string_view topi
         return false;
     }
     auto cbHolder = std::forward<Callback>(cb);
-    return driver->RegisterPodSubscriber(topic, msgType,
-                                         [cbHolder = std::move(cbHolder)](const void* payload, size_t size) {
-                                             if (size < sizeof(T)) {
-                                                 return;
-                                             }
-                                             cbHolder(*static_cast<const T*>(payload));
-                                         });
+    auto deliverPod = [cbHolder = std::move(cbHolder)](const void* payload, size_t size) {
+        if (size < sizeof(T)) {
+            return;
+        }
+        cbHolder(*static_cast<const T*>(payload));
+    };
+    return driver->RegisterPodSubscriber(topic, msgType, std::move(deliverPod));
 }
 
 // ============================================================================

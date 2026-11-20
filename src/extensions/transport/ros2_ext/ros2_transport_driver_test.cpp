@@ -112,16 +112,16 @@ TEST(Ros2SerializedCaptureTest, DynamicSubscriptionRetainsPayloadAndDrainsBefore
     auto released = release.get_future().share();
     std::atomic<unsigned> count = 0;
     std::shared_ptr<ibmw::util::BufferArrayView> retained;
-    const auto handle = driver.AttachSerializedSubscriber(StringSubscriberOptions(topic),
-                                                          [&count, &retained, &entered, &released](auto&& message) {
-                                                              if (++count == 1) {
-                                                                  retained = message.payload;
-                                                                  EXPECT_EQ(message.topic.serialization_type, "ros2");
-                                                                  EXPECT_FALSE(message.identity.IsValid());
-                                                                  entered.set_value();
-                                                                  released.wait();
-                                                              }
-                                                          });
+    auto holdFirstMessage = [&count, &retained, &entered, &released](auto&& message) {
+        if (++count == 1) {
+            retained = message.payload;
+            EXPECT_EQ(message.topic.serialization_type, "ros2");
+            EXPECT_FALSE(message.identity.IsValid());
+            entered.set_value();
+            released.wait();
+        }
+    };
+    const auto handle = driver.AttachSerializedSubscriber(StringSubscriberOptions(topic), holdFirstMessage);
     ASSERT_TRUE(handle);
     std::jthread spinner = StartSpinner(executor);
     // CDR-LE std_msgs/String("hello"), including the string terminator.
