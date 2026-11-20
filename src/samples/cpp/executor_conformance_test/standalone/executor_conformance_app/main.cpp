@@ -226,8 +226,10 @@ static bool CheckThreadPool(ExecutorHandle& tp1, ExecutorHandle& tp4, Engine& en
     std::condition_variable tpCv;
     for (int i = 0; i < kThreadPoolTasks; ++i) {
         tp1.Dispatch([&tpCounter, &tpMutex, &tpCv] {
+            // Count and notify under the lock: the waiter cannot see the last count and
+            // return (ending the lifetime of tpMutex and tpCv) before this task is done with them.
+            std::lock_guard<std::mutex> lock(tpMutex);
             if (tpCounter.fetch_add(1, std::memory_order_relaxed) + 1 == kThreadPoolTasks) {
-                std::lock_guard<std::mutex> lock(tpMutex);
                 tpCv.notify_one();
             }
         });
@@ -339,8 +341,10 @@ static bool CheckParallel(ExecutorHandle& parallel, Engine& engine, std::future<
     std::condition_variable parallelCv;
     for (int i = 0; i < kParallelTasks; ++i) {
         parallel.Dispatch([&parallelCounter, &parallelMutex, &parallelCv] {
+            // Count and notify under the lock: the waiter cannot see the last count and
+            // return (ending the lifetime of parallelMutex and parallelCv) before this task is done with them.
+            std::lock_guard<std::mutex> lock(parallelMutex);
             if (parallelCounter.fetch_add(1, std::memory_order_relaxed) + 1 == kParallelTasks) {
-                std::lock_guard<std::mutex> lock(parallelMutex);
                 parallelCv.notify_one();
             }
         });
@@ -428,8 +432,9 @@ static bool CheckTimeManipulatorDispatch(ExecutorHandle& timeManip, ExecutorHand
     std::condition_variable dispatchCv;
     timeManip.Dispatch([&ranOnBoundPool, &boundPool, &dispatchFired, &dispatchMutex, &dispatchCv] {
         ranOnBoundPool.store(boundPool.IsInCurrentExecutor(), std::memory_order_release);
-        dispatchFired.store(true, std::memory_order_release);
+        // Set and notify under the lock, so the waiter cannot return before this task is done.
         std::lock_guard<std::mutex> lock(dispatchMutex);
+        dispatchFired.store(true, std::memory_order_release);
         dispatchCv.notify_one();
     });
     TEST_ASSERT_OR_SHUTDOWN(
@@ -451,8 +456,9 @@ static bool CheckTimeManipulatorTimer(ExecutorHandle& timeManip, Engine& engine,
     std::mutex timerMutex;
     std::condition_variable timerCv;
     timeManip.DispatchAfter(16ms, [&timerFired, &timerMutex, &timerCv] {
-        timerFired.store(true, std::memory_order_release);
+        // Set and notify under the lock, so the waiter cannot return before this task is done.
         std::lock_guard<std::mutex> lock(timerMutex);
+        timerFired.store(true, std::memory_order_release);
         timerCv.notify_one();
     });
     TEST_ASSERT_OR_SHUTDOWN(
