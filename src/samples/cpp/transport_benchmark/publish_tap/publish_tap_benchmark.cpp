@@ -135,29 +135,29 @@ using ibmw::runtime::core::transport::TransportDriver;
 using ibmw::runtime::core::transport::TransportDriverDispatcher;
 using ibmw::runtime::core::transport::TransportInfo;
 
-constexpr std::string_view kMessageType = "PublishTapBenchmarkPayload";
-constexpr std::string_view kTopic = "publish_tap_benchmark";
-constexpr std::string_view kPackage = "benchmark";
-constexpr std::string_view kModule = "publisher";
+constexpr std::string_view MESSAGE_TYPE = "PublishTapBenchmarkPayload";
+constexpr std::string_view TOPIC = "publish_tap_benchmark";
+constexpr std::string_view PACKAGE = "benchmark";
+constexpr std::string_view MODULE = "publisher";
 
-enum class Mode { kNoTap, kIdleTap, kOwnedCopyTap };
+enum class Mode { NO_TAP, IDLE_TAP, OWNED_COPY_TAP };
 
 struct Options {
     size_t iterations = 50'000;
     size_t warmup = 5'000;
     size_t repeats = 5;
-    size_t payload_bytes = 4096;
-    size_t queue_depth = 1024;
+    size_t payloadBytes = 4096;
+    size_t queueDepth = 1024;
 };
 
 std::string_view ModeName(Mode mode)
 {
     switch (mode) {
-        case Mode::kNoTap:
+        case Mode::NO_TAP:
             return "no_tap";
-        case Mode::kIdleTap:
+        case Mode::IDLE_TAP:
             return "idle_tap";
-        case Mode::kOwnedCopyTap:
+        case Mode::OWNED_COPY_TAP:
             return "owned_copy_tap";
     }
     return "unknown";
@@ -178,7 +178,7 @@ bool ParseSize(std::string_view text, size_t* result)
     return true;
 }
 
-enum class ParseResult { kRun, kHelp, kError };
+enum class ParseResult { RUN, HELP, PARSE_ERROR };
 
 ParseResult ParseOptions(int argc, char** argv, Options* options)
 {
@@ -192,11 +192,11 @@ ParseResult ParseOptions(int argc, char** argv, Options* options)
                          "  --repeats N       repeats per mode (default 5)\n"
                          "  --payload-bytes N copied bytes for owned tap (default 4096)\n"
                          "  --queue-depth N   bounded owned-copy slots (default 1024)\n";
-            return ParseResult::kHelp;
+            return ParseResult::HELP;
         }
         if (index >= argc) {
             std::cerr << "Missing value for " << arg << '\n';
-            return ParseResult::kError;
+            return ParseResult::PARSE_ERROR;
         }
         size_t* destination = nullptr;
         if (arg == "--iterations") {
@@ -209,17 +209,17 @@ ParseResult ParseOptions(int argc, char** argv, Options* options)
             destination = &options->repeats;
         }
         if (arg == "--payload-bytes") {
-            destination = &options->payload_bytes;
+            destination = &options->payloadBytes;
         }
         if (arg == "--queue-depth") {
-            destination = &options->queue_depth;
+            destination = &options->queueDepth;
         }
         if (destination == nullptr || !ParseSize(argv[index++], destination)) {
             std::cerr << "Invalid option or positive integer: " << arg << '\n';
-            return ParseResult::kError;
+            return ParseResult::PARSE_ERROR;
         }
     }
-    return ParseResult::kRun;
+    return ParseResult::RUN;
 }
 
 class CountingDriver final : public TransportDriver {
@@ -233,18 +233,18 @@ public:
     bool OnMessage(const ibmw::runtime::core::transport::MessageHandlerWrapper&) noexcept override { return false; }
     void Send(MessageFrame& frame) noexcept override
     {
-        ++send_count_;
+        ++sendCount_;
         // Make delivery observable without adding work that allocates.
         if (frame.msg_ptr != nullptr) {
             checksum_ ^= static_cast<const unsigned char*>(frame.msg_ptr)[0];
         }
     }
 
-    uint64_t SendCount() const noexcept { return send_count_; }
+    uint64_t SendCount() const noexcept { return sendCount_; }
     uint8_t Checksum() const noexcept { return checksum_; }
 
 private:
-    uint64_t send_count_ = 0;
+    uint64_t sendCount_ = 0;
     uint8_t checksum_ = 0;
 };
 
@@ -254,10 +254,10 @@ private:
 // without adding allocator noise to the measured hot path.
 class BoundedOwnedPayloadQueue {
 public:
-    BoundedOwnedPayloadQueue(size_t depth, size_t payloadBytes) : payload_bytes_(payloadBytes), slots_(depth)
+    BoundedOwnedPayloadQueue(size_t depth, size_t payloadBytes) : payloadBytes_(payloadBytes), slots_(depth)
     {
         for (auto& slot : slots_) {
-            slot.resize(payload_bytes_);
+            slot.resize(payloadBytes_);
         }
     }
 
@@ -266,9 +266,9 @@ public:
         if (frame.msg_ptr == nullptr) {
             return;
         }
-        std::copy_n(static_cast<const std::byte*>(frame.msg_ptr), payload_bytes_, slots_[next_slot_].data());
-        checksum_ ^= static_cast<unsigned char>(slots_[next_slot_].front());
-        next_slot_ = (next_slot_ + 1) % slots_.size();
+        std::copy_n(static_cast<const std::byte*>(frame.msg_ptr), payloadBytes_, slots_[nextSlot_].data());
+        checksum_ ^= static_cast<unsigned char>(slots_[nextSlot_].front());
+        nextSlot_ = (nextSlot_ + 1) % slots_.size();
         if (captured_ >= slots_.size()) {
             ++overwritten_;
         }
@@ -280,9 +280,9 @@ public:
     uint8_t Checksum() const noexcept { return checksum_; }
 
 private:
-    size_t payload_bytes_;
+    size_t payloadBytes_;
     std::vector<std::vector<std::byte>> slots_;
-    size_t next_slot_ = 0;
+    size_t nextSlot_ = 0;
     uint64_t captured_ = 0;
     uint64_t overwritten_ = 0;
     uint8_t checksum_ = 0;
@@ -291,7 +291,7 @@ private:
 class DispatcherFixture {
 public:
     DispatcherFixture(Mode mode, size_t queueDepth, size_t payloadBytes)
-        : mode_(mode), owned_queue_(queueDepth, payloadBytes)
+        : mode_(mode), ownedQueue_(queueDepth, payloadBytes)
     {
         // Suppress the per-message trace logger in the benchmark hot path.  The
         // dispatcher still executes the same production code; only its diagnostic
@@ -313,15 +313,15 @@ public:
             throw std::runtime_error("failed to register benchmark send type");
         }
 
-        if (mode_ == Mode::kIdleTap) {
-            tap_handle_ = dispatcher_.RegisterPublishTap([this](MessageFrame&) noexcept { ++tap_callbacks_; });
-        } else if (mode_ == Mode::kOwnedCopyTap) {
-            tap_handle_ = dispatcher_.RegisterPublishTap([this](MessageFrame& frame) noexcept {
-                ++tap_callbacks_;
-                owned_queue_.Capture(frame);
+        if (mode_ == Mode::IDLE_TAP) {
+            tapHandle_ = dispatcher_.RegisterPublishTap([this](MessageFrame&) noexcept { ++tapCallbacks_; });
+        } else if (mode_ == Mode::OWNED_COPY_TAP) {
+            tapHandle_ = dispatcher_.RegisterPublishTap([this](MessageFrame& frame) noexcept {
+                ++tapCallbacks_;
+                ownedQueue_.Capture(frame);
             });
         }
-        if (mode_ != Mode::kNoTap && tap_handle_ == 0) {
+        if (mode_ != Mode::NO_TAP && tapHandle_ == 0) {
             throw std::runtime_error("failed to register benchmark publish tap");
         }
         dispatcher_.Start();
@@ -329,8 +329,8 @@ public:
 
     ~DispatcherFixture()
     {
-        if (tap_handle_ != 0) {
-            dispatcher_.UnregisterPublishTap(tap_handle_);
+        if (tapHandle_ != 0) {
+            dispatcher_.UnregisterPublishTap(tapHandle_);
         }
         dispatcher_.Shutdown();
     }
@@ -338,20 +338,20 @@ public:
     void Send(const void* payload)
     {
         context_.Reset();
-        dispatcher_.Send(SendAccessInfoWrapper{.pkg_path = kPackage,
-                                               .module_name = kModule,
-                                               .topic_name = kTopic,
-                                               .msg_type = ibmw::util::ToIbmwStringView(kMessageType),
+        dispatcher_.Send(SendAccessInfoWrapper{.pkg_path = PACKAGE,
+                                               .module_name = MODULE,
+                                               .topic_name = TOPIC,
+                                               .msg_type = ibmw::util::ToIbmwStringView(MESSAGE_TYPE),
                                                .ctx_ptr = context_.NativeHandle(),
                                                .msg_ptr = payload});
     }
 
     uint64_t SendCount() const noexcept { return driver_.SendCount(); }
-    uint64_t TapCallbacks() const noexcept { return tap_callbacks_; }
-    const BoundedOwnedPayloadQueue& OwnedQueue() const noexcept { return owned_queue_; }
+    uint64_t TapCallbacks() const noexcept { return tapCallbacks_; }
+    const BoundedOwnedPayloadQueue& OwnedQueue() const noexcept { return ownedQueue_; }
     uint8_t ObservableChecksum() const noexcept
     {
-        return static_cast<uint8_t>(driver_.Checksum() ^ owned_queue_.Checksum());
+        return static_cast<uint8_t>(driver_.Checksum() ^ ownedQueue_.Checksum());
     }
 
 private:
@@ -360,28 +360,28 @@ private:
     FrameworkAsyncTransportFilterBus filters_;
     CountingDriver driver_;
     TransportDriverDispatcher dispatcher_;
-    TransportInfo info_{.msg_type = std::string(kMessageType),
-                        .topic_name = std::string(kTopic),
-                        .pkg_path = std::string(kPackage),
-                        .module_name = std::string(kModule),
+    TransportInfo info_{.msg_type = std::string(MESSAGE_TYPE),
+                        .topic_name = std::string(TOPIC),
+                        .pkg_path = std::string(PACKAGE),
+                        .module_name = std::string(MODULE),
                         .index = 1};
     ibmw::transport::Context context_;
-    BoundedOwnedPayloadQueue owned_queue_;
-    uint64_t tap_handle_ = 0;
-    uint64_t tap_callbacks_ = 0;
+    BoundedOwnedPayloadQueue ownedQueue_;
+    uint64_t tapHandle_ = 0;
+    uint64_t tapCallbacks_ = 0;
 };
 
 struct Result {
     ibmw::common::util::LatencyStats::Summary latency;
     uint64_t allocations = 0;
-    uint64_t tap_callbacks = 0;
+    uint64_t tapCallbacks = 0;
     uint64_t overwritten = 0;
     uint8_t checksum = 0;
 };
 
 Result Run(Mode mode, const Options& options, const std::vector<std::byte>& payload)
 {
-    DispatcherFixture fixture(mode, options.queue_depth, options.payload_bytes);
+    DispatcherFixture fixture(mode, options.queueDepth, options.payloadBytes);
     for (size_t index = 0; index < options.warmup; ++index) {
         fixture.Send(payload.data());
     }
@@ -401,19 +401,19 @@ Result Run(Mode mode, const Options& options, const std::vector<std::byte>& payl
     if (fixture.SendCount() != expected) {
         throw std::runtime_error("benchmark driver did not observe every Send");
     }
-    if (mode == Mode::kNoTap && fixture.TapCallbacks() != 0) {
+    if (mode == Mode::NO_TAP && fixture.TapCallbacks() != 0) {
         throw std::runtime_error("no-tap mode unexpectedly invoked a tap");
     }
-    if (mode != Mode::kNoTap && fixture.TapCallbacks() != expected) {
+    if (mode != Mode::NO_TAP && fixture.TapCallbacks() != expected) {
         throw std::runtime_error("registered tap did not observe every Send");
     }
-    if (mode == Mode::kOwnedCopyTap && fixture.OwnedQueue().Captured() != expected) {
+    if (mode == Mode::OWNED_COPY_TAP && fixture.OwnedQueue().Captured() != expected) {
         throw std::runtime_error("owned-copy tap did not capture every Send");
     }
 
     return Result{.latency = stats.Compute(),
                   .allocations = g_allocation_count.load(std::memory_order_relaxed),
-                  .tap_callbacks = fixture.TapCallbacks(),
+                  .tapCallbacks = fixture.TapCallbacks(),
                   .overwritten = fixture.OwnedQueue().Overwritten(),
                   .checksum = fixture.ObservableChecksum()};
 }
@@ -426,15 +426,15 @@ int main(int argc, char** argv)
     using namespace ibmw::samples::transport_benchmark::publish_tap;
     Options options;
     const ParseResult parseResult = ParseOptions(argc, argv, &options);
-    if (parseResult == ParseResult::kHelp) {
+    if (parseResult == ParseResult::HELP) {
         return 0;
     }
-    if (parseResult == ParseResult::kError) {
+    if (parseResult == ParseResult::PARSE_ERROR) {
         return EXIT_CODE_USAGE;
     }
 
-    std::vector<std::byte> payload(options.payload_bytes, std::byte{0xA5});
-    constexpr Mode kModes[]{Mode::kNoTap, Mode::kIdleTap, Mode::kOwnedCopyTap};
+    std::vector<std::byte> payload(options.payloadBytes, std::byte{0xA5});
+    constexpr Mode kModes[]{Mode::NO_TAP, Mode::IDLE_TAP, Mode::OWNED_COPY_TAP};
 
     std::cout << "mode,repeat,iterations,payload_bytes,queue_depth,allocations,"
                  "allocations_per_send,p50_us,p90_us,p99_us,p999_us,max_us,"
@@ -446,11 +446,11 @@ int main(int argc, char** argv)
                 const Result result = Run(mode, options, payload);
                 const auto& latency = result.latency;
                 std::cout << ModeName(mode) << ',' << repeat << ',' << options.iterations << ',';
-                std::cout << options.payload_bytes << ',' << options.queue_depth << ',' << result.allocations << ',';
+                std::cout << options.payloadBytes << ',' << options.queueDepth << ',' << result.allocations << ',';
                 std::cout << static_cast<double>(result.allocations) / static_cast<double>(options.iterations) << ',';
                 std::cout << latency.p50_ns / NS_PER_US << ',' << latency.p90_ns / NS_PER_US << ',';
                 std::cout << latency.p99_ns / NS_PER_US << ',' << latency.p999_ns / NS_PER_US << ',';
-                std::cout << latency.max_ns / NS_PER_US << ',' << result.tap_callbacks << ',' << result.overwritten;
+                std::cout << latency.max_ns / NS_PER_US << ',' << result.tapCallbacks << ',' << result.overwritten;
                 std::cout << ',' << static_cast<unsigned>(result.checksum) << '\n';
             }
         }

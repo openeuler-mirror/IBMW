@@ -40,14 +40,14 @@ using GripperCommand = control_msgs::action::GripperCommand;
 using GoalHandleGripperCommand = rclcpp_action::ClientGoalHandle<GripperCommand>;
 
 struct Options {
-    std::string action_name = "/gripper_command";
+    std::string actionName = "/gripper_command";
     std::string mode = "success";
     double position = 0.42;
     double effort = 3.0;
-    int cancel_delay_ms = 0;
-    int server_wait_seconds = 10;
-    int result_wait_seconds = 20;
-    bool show_help = false;
+    int cancelDelayMs = 0;
+    int serverWaitSeconds = 10;
+    int resultWaitSeconds = 20;
+    bool showHelp = false;
 };
 
 // Parses the whole of `text` as a base-10 int; reports `flag` on failure.
@@ -89,9 +89,9 @@ constexpr NumberOption<double> DOUBLE_OPTIONS[] = {
 };
 
 constexpr NumberOption<int> INT_OPTIONS[] = {
-    {"--cancel-delay-ms", &Options::cancel_delay_ms},
-    {"--server-wait-seconds", &Options::server_wait_seconds},
-    {"--result-wait-seconds", &Options::result_wait_seconds},
+    {"--cancel-delay-ms", &Options::cancelDelayMs},
+    {"--server-wait-seconds", &Options::serverWaitSeconds},
+    {"--result-wait-seconds", &Options::resultWaitSeconds},
 };
 
 template <typename T, std::size_t N>
@@ -115,7 +115,7 @@ bool IsValueOption(const std::string& arg)
 bool SetValueOption(const std::string& arg, const char* value, Options& options)
 {
     if (arg == "--action-name") {
-        options.action_name = value;
+        options.actionName = value;
         return true;
     }
     if (arg == "--mode") {
@@ -152,7 +152,7 @@ bool ValidateOptions(const Options& options)
         std::cerr << "Invalid gripper command values" << std::endl;
         return false;
     }
-    if (options.server_wait_seconds <= 0 || options.result_wait_seconds <= 0 || options.cancel_delay_ms < 0) {
+    if (options.serverWaitSeconds <= 0 || options.resultWaitSeconds <= 0 || options.cancelDelayMs < 0) {
         std::cerr << "Invalid timeout values" << std::endl;
         return false;
     }
@@ -167,7 +167,7 @@ std::optional<Options> ParseArgs(int argc, char* argv[])
         const std::string arg = argv[i++];
         if (arg == "--help" || arg == "-h") {
             PrintUsage();
-            options.show_help = true;
+            options.showHelp = true;
             return options;
         }
         if (!IsValueOption(arg)) {
@@ -253,9 +253,9 @@ rclcpp_action::Client<GripperCommand>::SendGoalOptions MakeSendGoalOptions(
 bool CancelGoal(rclcpp_action::Client<GripperCommand>& client, rclcpp::Executor& executor,
                 const GoalHandleGripperCommand::SharedPtr& goalHandle, const Options& options)
 {
-    std::this_thread::sleep_for(std::chrono::milliseconds(options.cancel_delay_ms));
+    std::this_thread::sleep_for(std::chrono::milliseconds(options.cancelDelayMs));
     auto cancelFuture = client.async_cancel_goal(goalHandle);
-    const auto cancelDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(options.result_wait_seconds);
+    const auto cancelDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(options.resultWaitSeconds);
     if (!SpinUntilReady(executor, cancelFuture, cancelDeadline)) {
         static_cast<void>(Fail("timed out waiting for cancel response"));
         return false;
@@ -310,7 +310,7 @@ int RunGoal(rclcpp_action::Client<GripperCommand>& client, rclcpp::Executor& exe
     const auto sendGoalOptions = MakeSendGoalOptions(goalResponsePromise, resultPromise, feedbackRecord);
 
     auto sendGoalFuture = client.async_send_goal(goal, sendGoalOptions);
-    const auto goalDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(options.result_wait_seconds);
+    const auto goalDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(options.resultWaitSeconds);
     if (!SpinUntilReady(executor, goalResponseFuture, goalDeadline)) {
         return Fail("timed out waiting for goal response callback");
     }
@@ -324,7 +324,7 @@ int RunGoal(rclcpp_action::Client<GripperCommand>& client, rclcpp::Executor& exe
         return 1;
     }
 
-    const auto resultDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(options.result_wait_seconds);
+    const auto resultDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(options.resultWaitSeconds);
     if (!SpinUntilReady(executor, resultFuture, resultDeadline)) {
         return Fail("timed out waiting for terminal result");
     }
@@ -349,21 +349,21 @@ int main(int argc, char* argv[])
     if (!options.has_value()) {
         return EXIT_CODE_USAGE;
     }
-    if (options->show_help) {
+    if (options->showHelp) {
         return 0;
     }
 
     RosScope rosScope(argc, argv);
 
     auto node = rclcpp::Node::make_shared("ibmw_gripper_command_action_ros2_client");
-    auto client = rclcpp_action::create_client<GripperCommand>(node, options->action_name);
+    auto client = rclcpp_action::create_client<GripperCommand>(node, options->actionName);
     rclcpp::executors::SingleThreadedExecutor executor;
     executor.add_node(node);
 
-    std::cout << "[INFO] action_name=" << options->action_name << " mode=" << options->mode;
+    std::cout << "[INFO] action_name=" << options->actionName << " mode=" << options->mode;
     std::cout << " position=" << options->position << " effort=" << options->effort << std::endl;
 
-    if (!client->wait_for_action_server(std::chrono::seconds(options->server_wait_seconds))) {
+    if (!client->wait_for_action_server(std::chrono::seconds(options->serverWaitSeconds))) {
         return Fail("action server not available within timeout");
     }
 

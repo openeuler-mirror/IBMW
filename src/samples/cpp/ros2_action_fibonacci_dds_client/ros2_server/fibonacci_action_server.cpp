@@ -42,13 +42,13 @@ constexpr int EXIT_CODE_USAGE = 2;
 using Fibonacci = example_interfaces::action::Fibonacci;
 using GoalHandleFibonacci = rclcpp_action::ServerGoalHandle<Fibonacci>;
 
-constexpr int32_t kMaxFibonacciOrder = 47;
-constexpr int32_t kMaxConcurrentGoals = 4;
+constexpr int32_t MAX_FIBONACCI_ORDER = 47;
+constexpr int32_t MAX_CONCURRENT_GOALS = 4;
 
 struct Options {
-    std::string action_name = "/fibonacci";
-    int feedback_delay_ms = 50;
-    bool show_help = false;
+    std::string actionName = "/fibonacci";
+    int feedbackDelayMs = 50;
+    bool showHelp = false;
 };
 
 std::string JoinSequence(const std::vector<int32_t>& sequence)
@@ -90,7 +90,7 @@ std::optional<Options> ParseArgs(int argc, char* argv[])
                          "  --action-name <name>        Action name (default: /fibonacci)\n"
                          "  --feedback-delay-ms <ms>    Delay between feedback frames (default: 50)\n"
                          "  --help                      Show this message\n";
-            options.show_help = true;
+            options.showHelp = true;
             return options;
         }
         if (arg != "--action-name" && arg != "--feedback-delay-ms") {
@@ -103,13 +103,13 @@ std::optional<Options> ParseArgs(int argc, char* argv[])
         }
         const char* value = argv[i++];
         if (arg == "--action-name") {
-            options.action_name = value;
-        } else if (!ParseIntArg("--feedback-delay-ms", value, options.feedback_delay_ms)) {
+            options.actionName = value;
+        } else if (!ParseIntArg("--feedback-delay-ms", value, options.feedbackDelayMs)) {
             return std::nullopt;
         }
     }
 
-    if (options.feedback_delay_ms < 0) {
+    if (options.feedbackDelayMs < 0) {
         std::cerr << "--feedback-delay-ms must be >= 0" << std::endl;
         return std::nullopt;
     }
@@ -129,7 +129,7 @@ public:
         : rclcpp::Node("ibmw_fibonacci_action_ros2_server"), options_(std::move(options))
     {
         server_ = rclcpp_action::create_server<Fibonacci>(
-            this, options_.action_name,
+            this, options_.actionName,
             [this](const rclcpp_action::GoalUUID&, std::shared_ptr<const Fibonacci::Goal> goal) {
                 return HandleGoal(goal);
             },
@@ -141,8 +141,8 @@ public:
 
     void PrintReady() const
     {
-        std::cout << "SERVER_READY action_name=" << options_.action_name;
-        std::cout << " feedback_delay_ms=" << options_.feedback_delay_ms << std::endl;
+        std::cout << "SERVER_READY action_name=" << options_.actionName;
+        std::cout << " feedback_delay_ms=" << options_.feedbackDelayMs << std::endl;
         std::cout.flush();
     }
 
@@ -151,18 +151,18 @@ public:
 private:
     rclcpp_action::GoalResponse HandleGoal(const std::shared_ptr<const Fibonacci::Goal>& goal)
     {
-        if (goal->order <= 0 || goal->order > kMaxFibonacciOrder) {
+        if (goal->order <= 0 || goal->order > MAX_FIBONACCI_ORDER) {
             std::cout << "GOAL_REJECTED order=" << goal->order << std::endl;
             std::cout.flush();
             return rclcpp_action::GoalResponse::REJECT;
         }
-        const int32_t active = active_goals_.load();
-        if (active >= kMaxConcurrentGoals) {
+        const int32_t active = activeGoals_.load();
+        if (active >= MAX_CONCURRENT_GOALS) {
             std::cout << "GOAL_REJECTED capacity=" << active << std::endl;
             std::cout.flush();
             return rclcpp_action::GoalResponse::REJECT;
         }
-        active_goals_.fetch_add(1);
+        activeGoals_.fetch_add(1);
         std::cout << "GOAL_ACCEPTED order=" << goal->order << std::endl;
         std::cout.flush();
         return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
@@ -177,7 +177,7 @@ private:
 
     void HandleAccepted(const std::shared_ptr<GoalHandleFibonacci>& goalHandle)
     {
-        std::lock_guard<std::mutex> lock(workers_mutex_);
+        std::lock_guard<std::mutex> lock(workersMutex_);
         workers_.emplace_back([this, goalHandle] { Execute(goalHandle); });
     }
 
@@ -196,7 +196,7 @@ private:
             explicit ActiveGoalGuard(std::atomic<int32_t>& active) : active(active) {}
             ~ActiveGoalGuard() { active.fetch_sub(1); }
             std::atomic<int32_t>& active;
-        } guard(active_goals_);
+        } guard(activeGoals_);
 
         const auto goal = goalHandle->get_goal();
         auto feedback = std::make_shared<Fibonacci::Feedback>();
@@ -229,7 +229,7 @@ private:
             goalHandle->publish_feedback(feedback);
             std::cout << "FEEDBACK_SENT sequence=" << JoinSequence(sequence) << std::endl;
             std::cout.flush();
-            std::this_thread::sleep_for(std::chrono::milliseconds(options_.feedback_delay_ms));
+            std::this_thread::sleep_for(std::chrono::milliseconds(options_.feedbackDelayMs));
         }
 
         if (goalHandle->is_canceling()) {
@@ -247,7 +247,7 @@ private:
     {
         std::vector<std::thread> workers;
         {
-            std::lock_guard<std::mutex> lock(workers_mutex_);
+            std::lock_guard<std::mutex> lock(workersMutex_);
             workers.swap(workers_);
         }
         for (auto& worker : workers) {
@@ -259,8 +259,8 @@ private:
 
     Options options_;
     rclcpp_action::Server<Fibonacci>::SharedPtr server_;
-    mutable std::atomic<int32_t> active_goals_{0};
-    std::mutex workers_mutex_;
+    mutable std::atomic<int32_t> activeGoals_{0};
+    std::mutex workersMutex_;
     std::vector<std::thread> workers_;
 };
 
@@ -272,7 +272,7 @@ int main(int argc, char* argv[])
     if (!options.has_value()) {
         return EXIT_CODE_USAGE;
     }
-    if (options->show_help) {
+    if (options->showHelp) {
         return 0;
     }
 

@@ -45,7 +45,7 @@ void SubscriberModule::RecordSample(uint64_t recvNs, uint64_t sendNs, uint32_t s
     uint64_t latencyNs = (recvNs >= sendNs) ? (recvNs - sendNs) : 0;
     // Skip warmup samples to avoid first-publish JIT/COW
     // penalties skewing the percentile tail.
-    if (seq < opts_.warmup_messages) {
+    if (seq < opts_.warmupMessages) {
         return;
     }
     {
@@ -62,9 +62,9 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     auto cfgPath = core_.GetConfigurator().GetConfigFilePath();
     opts_ = LoadBenchOptions(cfgPath);
     stats_ = ibmw::common::util::LatencyStats(opts_.label);
-    size_t expected = static_cast<size_t>(opts_.duration_sec) * static_cast<size_t>(opts_.hz);
-    if (opts_.message_count > 0) {
-        expected = opts_.message_count;
+    size_t expected = static_cast<size_t>(opts_.durationSec) * static_cast<size_t>(opts_.hz);
+    if (opts_.messageCount > 0) {
+        expected = opts_.messageCount;
     }
     stats_.Reserve(expected + expected / RESERVE_HEADROOM_DIVISOR + RESERVE_SLACK);
 
@@ -108,10 +108,10 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "SubscriberModule Setup OK: label={} payload_bytes={} ({}) hz={} "
            "duration_sec={} message_count={} start_delay_ms={} csv={}",
-           opts_.label, opts_.payload_bytes,
-           SendPayloadSizeLabel(opts_.payload_bytes) ? SendPayloadSizeLabel(opts_.payload_bytes) : "<unsupported>",
-           opts_.hz, opts_.duration_sec, opts_.message_count, opts_.start_delay_ms,
-           opts_.csv_path.empty() ? "<none>" : opts_.csv_path);
+           opts_.label, opts_.payloadBytes,
+           SendPayloadSizeLabel(opts_.payloadBytes) ? SendPayloadSizeLabel(opts_.payloadBytes) : "<unsupported>",
+           opts_.hz, opts_.durationSec, opts_.messageCount, opts_.startDelayMs,
+           opts_.csvPath.empty() ? "<none>" : opts_.csvPath);
     return true;
 }
 
@@ -136,11 +136,11 @@ void SubscriberModule::Stop()
     std::string human = stats_.ToHumanString();
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
-           "SubscriberModule Stop: received={} dropped={} target_count={} {}", received, dropped, opts_.message_count,
+           "SubscriberModule Stop: received={} dropped={} target_count={} {}", received, dropped, opts_.messageCount,
            human);
 
-    if (!opts_.csv_path.empty()) {
-        BenchCsvWriter::FinalizeAndAppend(opts_.csv_path, stats_);
+    if (!opts_.csvPath.empty()) {
+        BenchCsvWriter::FinalizeAndAppend(opts_.csvPath, stats_);
     }
 }
 

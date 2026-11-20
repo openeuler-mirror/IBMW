@@ -51,7 +51,7 @@ struct TestGoalInfo {
 
 struct TestStatus {
     TestGoalInfo goal_info;
-    int8_t status = kClientGoalStatusUnknown;
+    int8_t status = CLIENT_GOAL_STATUS_UNKNOWN;
 };
 
 using TestClock = std::chrono::steady_clock;
@@ -74,6 +74,19 @@ const typename std::decay_t<decltype(std::declval<StatusSnapshotT>().status_list
     const auto key = UuidToString(goalId);
     for (const auto& status : snapshot.status_list) {
         if (UuidToString(status.goal_id) == key) {
+            return &status;
+        }
+    }
+    return nullptr;
+}
+
+template <typename StatusSnapshotT>
+const typename std::decay_t<decltype(std::declval<StatusSnapshotT>().statusList)>::value_type* FindStatus(
+    const StatusSnapshotT& snapshot, const TestUuid& goalId)
+{
+    const auto key = UuidToString(goalId);
+    for (const auto& status : snapshot.statusList) {
+        if (UuidToString(status.goalId) == key) {
             return &status;
         }
     }
@@ -213,9 +226,9 @@ TEST(FibonacciActionCommon, BuildsBoundedFibonacciSequence)
 TEST(FibonacciActionCommon, ValidatesGoalCapacity)
 {
     EXPECT_TRUE(IsValidGoalOrder(1));
-    EXPECT_TRUE(IsValidGoalOrder(kMaxFibonacciOrder));
+    EXPECT_TRUE(IsValidGoalOrder(MAX_FIBONACCI_ORDER));
     EXPECT_FALSE(IsValidGoalOrder(0));
-    EXPECT_FALSE(IsValidGoalOrder(kMaxFibonacciOrder + 1));
+    EXPECT_FALSE(IsValidGoalOrder(MAX_FIBONACCI_ORDER + 1));
     EXPECT_TRUE(CanAcceptGoal(3, 31));
     EXPECT_FALSE(CanAcceptGoal(4, 31));
     EXPECT_FALSE(CanAcceptGoal(3, 32));
@@ -254,46 +267,46 @@ TEST(ActionGoalLedger, TracksGenericAcceptanceGetResultAndTerminalRetention)
     const TestTime stamp{.sec = 1, .nanosec = 2};
     const auto now = TestClock::time_point{} + std::chrono::seconds(10);
 
-    const auto first = ledger.AcceptGoal(MakeUuid(61), stamp, kGoalStatusAccepted, 1, 2);
+    const auto first = ledger.AcceptGoal(MakeUuid(61), stamp, GOAL_STATUS_ACCEPTED, 1, 2);
     ASSERT_TRUE(first.accepted);
     EXPECT_EQ(first.code, ibmw::internal::ros2_action_dds::ActionGoalAcceptCode::kAccepted);
     EXPECT_TRUE(ledger.HasGoal(MakeUuid(61)));
 
-    const auto duplicate = ledger.AcceptGoal(MakeUuid(61), stamp, kGoalStatusAccepted, 1, 2);
+    const auto duplicate = ledger.AcceptGoal(MakeUuid(61), stamp, GOAL_STATUS_ACCEPTED, 1, 2);
     EXPECT_FALSE(duplicate.accepted);
     EXPECT_EQ(duplicate.code, ibmw::internal::ros2_action_dds::ActionGoalAcceptCode::kDuplicateGoal);
 
-    const auto overActiveCapacity = ledger.AcceptGoal(MakeUuid(62), stamp, kGoalStatusAccepted, 1, 2);
+    const auto overActiveCapacity = ledger.AcceptGoal(MakeUuid(62), stamp, GOAL_STATUS_ACCEPTED, 1, 2);
     EXPECT_FALSE(overActiveCapacity.accepted);
     EXPECT_EQ(overActiveCapacity.code, ibmw::internal::ros2_action_dds::ActionGoalAcceptCode::kCapacityFull);
 
-    const auto pending = ledger.GetResult(MakeUuid(61), 42, kDefaultMaxPendingResultsPerGoal);
+    const auto pending = ledger.GetResult(MakeUuid(61), 42, DEFAULT_MAX_PENDING_RESULTS_PER_GOAL);
     EXPECT_FALSE(pending.immediate);
     EXPECT_EQ(pending.code, ibmw::internal::ros2_action_dds::ActionGetResultCode::kDeferred);
-    ASSERT_TRUE(ledger.SetExecuting(first.key, kGoalStatusExecuting));
+    ASSERT_TRUE(ledger.SetExecuting(first.key, GOAL_STATUS_EXECUTING));
 
-    const auto terminal = ledger.MarkTerminal(first.key, kGoalStatusSucceeded, now);
+    const auto terminal = ledger.MarkTerminal(first.key, GOAL_STATUS_SUCCEEDED, now);
     ASSERT_TRUE(terminal.found);
-    EXPECT_EQ(terminal.final_status, kGoalStatusSucceeded);
+    EXPECT_EQ(terminal.final_status, GOAL_STATUS_SUCCEEDED);
     ASSERT_EQ(terminal.pending_results.size(), 1U);
     EXPECT_EQ(terminal.pending_results[0], 42);
 
-    const auto immediate = ledger.GetResult(MakeUuid(61), 43, kDefaultMaxPendingResultsPerGoal);
+    const auto immediate = ledger.GetResult(MakeUuid(61), 43, DEFAULT_MAX_PENDING_RESULTS_PER_GOAL);
     EXPECT_TRUE(immediate.immediate);
-    EXPECT_EQ(immediate.status, kGoalStatusSucceeded);
+    EXPECT_EQ(immediate.status, GOAL_STATUS_SUCCEEDED);
     EXPECT_EQ(immediate.code, ibmw::internal::ros2_action_dds::ActionGetResultCode::kImmediateTerminal);
 
     const auto retained = ledger.SnapshotStatusAndPrune(now + std::chrono::seconds(60), std::chrono::seconds(60));
     EXPECT_TRUE(retained.pruned_keys.empty());
     ASSERT_EQ(retained.status_list.size(), 1U);
-    EXPECT_EQ(retained.status_list[0].status, kGoalStatusSucceeded);
+    EXPECT_EQ(retained.status_list[0].status, GOAL_STATUS_SUCCEEDED);
 
     const auto pruned = ledger.SnapshotStatusAndPrune(now + std::chrono::seconds(61), std::chrono::seconds(60));
     EXPECT_EQ(pruned.pruned_keys, std::vector<std::string>({first.key}));
     EXPECT_TRUE(pruned.status_list.empty());
     EXPECT_FALSE(ledger.HasGoal(MakeUuid(61)));
 
-    const auto afterPrune = ledger.AcceptGoal(MakeUuid(62), stamp, kGoalStatusAccepted, 1, 2);
+    const auto afterPrune = ledger.AcceptGoal(MakeUuid(62), stamp, GOAL_STATUS_ACCEPTED, 1, 2);
     EXPECT_TRUE(afterPrune.accepted);
 }
 
@@ -302,7 +315,7 @@ TEST(ActionGoalLedger, BoundsPendingResultsPerGoalAndKeepsQueuedOrder)
     TestLedger ledger;
     const TestTime stamp{.sec = 1, .nanosec = 2};
     const auto now = TestClock::time_point{} + std::chrono::seconds(10);
-    const auto accepted = ledger.AcceptGoal(MakeUuid(63), stamp, kGoalStatusAccepted, 1, 2);
+    const auto accepted = ledger.AcceptGoal(MakeUuid(63), stamp, GOAL_STATUS_ACCEPTED, 1, 2);
     ASSERT_TRUE(accepted.accepted);
 
     const auto first = ledger.GetResult(MakeUuid(63), 10, 2);
@@ -314,12 +327,12 @@ TEST(ActionGoalLedger, BoundsPendingResultsPerGoalAndKeepsQueuedOrder)
 
     const auto overCap = ledger.GetResult(MakeUuid(63), 30, 2);
     EXPECT_TRUE(overCap.immediate);
-    EXPECT_EQ(overCap.status, kGoalStatusUnknown);
+    EXPECT_EQ(overCap.status, GOAL_STATUS_UNKNOWN);
     EXPECT_EQ(overCap.code, ibmw::internal::ros2_action_dds::ActionGetResultCode::kPendingQueueFull);
 
-    const auto terminal = ledger.MarkTerminal(accepted.key, kGoalStatusSucceeded, now);
+    const auto terminal = ledger.MarkTerminal(accepted.key, GOAL_STATUS_SUCCEEDED, now);
     ASSERT_TRUE(terminal.found);
-    EXPECT_EQ(terminal.final_status, kGoalStatusSucceeded);
+    EXPECT_EQ(terminal.final_status, GOAL_STATUS_SUCCEEDED);
     EXPECT_EQ(terminal.pending_results, std::vector<int>({10, 20}));
 }
 
@@ -331,21 +344,21 @@ TEST(ActionGoalLedger, KeepsUnknownAndTerminalGetResultImmediateWithoutEnqueue)
 
     const auto unknown = ledger.GetResult(MakeUuid(64), 10, 0);
     EXPECT_TRUE(unknown.immediate);
-    EXPECT_EQ(unknown.status, kGoalStatusUnknown);
+    EXPECT_EQ(unknown.status, GOAL_STATUS_UNKNOWN);
     EXPECT_EQ(unknown.code, ibmw::internal::ros2_action_dds::ActionGetResultCode::kImmediateUnknown);
 
-    const auto accepted = ledger.AcceptGoal(MakeUuid(65), stamp, kGoalStatusAccepted, 1, 2);
+    const auto accepted = ledger.AcceptGoal(MakeUuid(65), stamp, GOAL_STATUS_ACCEPTED, 1, 2);
     ASSERT_TRUE(accepted.accepted);
-    const auto terminal = ledger.MarkTerminal(accepted.key, kGoalStatusSucceeded, now);
+    const auto terminal = ledger.MarkTerminal(accepted.key, GOAL_STATUS_SUCCEEDED, now);
     ASSERT_TRUE(terminal.found);
     EXPECT_TRUE(terminal.pending_results.empty());
 
     const auto immediate = ledger.GetResult(MakeUuid(65), 20, 0);
     EXPECT_TRUE(immediate.immediate);
-    EXPECT_EQ(immediate.status, kGoalStatusSucceeded);
+    EXPECT_EQ(immediate.status, GOAL_STATUS_SUCCEEDED);
     EXPECT_EQ(immediate.code, ibmw::internal::ros2_action_dds::ActionGetResultCode::kImmediateTerminal);
 
-    const auto repeatedTerminal = ledger.MarkTerminal(accepted.key, kGoalStatusSucceeded, now);
+    const auto repeatedTerminal = ledger.MarkTerminal(accepted.key, GOAL_STATUS_SUCCEEDED, now);
     ASSERT_TRUE(repeatedTerminal.found);
     EXPECT_TRUE(repeatedTerminal.pending_results.empty());
 }
@@ -354,8 +367,8 @@ TEST(ActionGoalLedger, MatchesSpecificCancelAllStopAllAndGoalInfoQueries)
 {
     TestLedger ledger;
     const TestTime stamp{.sec = 3, .nanosec = 4};
-    const auto first = ledger.AcceptGoal(MakeUuid(71), stamp, kGoalStatusAccepted, 4, 32);
-    const auto second = ledger.AcceptGoal(MakeUuid(72), stamp, kGoalStatusAccepted, 4, 32);
+    const auto first = ledger.AcceptGoal(MakeUuid(71), stamp, GOAL_STATUS_ACCEPTED, 4, 32);
+    const auto second = ledger.AcceptGoal(MakeUuid(72), stamp, GOAL_STATUS_ACCEPTED, 4, 32);
     ASSERT_TRUE(first.accepted);
     ASSERT_TRUE(second.accepted);
 
@@ -364,14 +377,14 @@ TEST(ActionGoalLedger, MatchesSpecificCancelAllStopAllAndGoalInfoQueries)
     EXPECT_EQ(UuidToString(goalInfo->goal_id), UuidToString(MakeUuid(71)));
     EXPECT_EQ(goalInfo->stamp.sec, stamp.sec);
 
-    const auto unknownSpecific =
-        ledger.CancelGoal(MakeUuid(73), stamp, kGoalStatusCanceling, kCancelReturnNone, kCancelReturnUnknownGoalId);
-    EXPECT_EQ(unknownSpecific.return_code, kCancelReturnUnknownGoalId);
+    const auto unknownSpecific = ledger.CancelGoal(MakeUuid(73), stamp, GOAL_STATUS_CANCELING, CANCEL_RETURN_NONE,
+                                                   CANCEL_RETURN_UNKNOWN_GOAL_ID);
+    EXPECT_EQ(unknownSpecific.return_code, CANCEL_RETURN_UNKNOWN_GOAL_ID);
     EXPECT_TRUE(unknownSpecific.goals_canceling.empty());
 
-    const auto specific = ledger.CancelGoal(MakeUuid(71), TestTime{}, kGoalStatusCanceling, kCancelReturnNone,
-                                            kCancelReturnUnknownGoalId);
-    EXPECT_EQ(specific.return_code, kCancelReturnNone);
+    const auto specific = ledger.CancelGoal(MakeUuid(71), TestTime{}, GOAL_STATUS_CANCELING, CANCEL_RETURN_NONE,
+                                            CANCEL_RETURN_UNKNOWN_GOAL_ID);
+    EXPECT_EQ(specific.return_code, CANCEL_RETURN_NONE);
     ASSERT_EQ(specific.goals_canceling.size(), 1U);
     EXPECT_EQ(UuidToString(specific.goals_canceling[0].goal_id), UuidToString(MakeUuid(71)));
     EXPECT_TRUE(ledger.IsCancelRequested(first.key));
@@ -379,27 +392,27 @@ TEST(ActionGoalLedger, MatchesSpecificCancelAllStopAllAndGoalInfoQueries)
     auto status = ledger.SnapshotStatusAndPrune(TestClock::time_point{}, std::chrono::seconds(60));
     const auto* firstStatus = FindStatus(status, MakeUuid(71));
     ASSERT_NE(firstStatus, nullptr);
-    EXPECT_EQ(firstStatus->status, kGoalStatusCanceling);
+    EXPECT_EQ(firstStatus->status, GOAL_STATUS_CANCELING);
 
     ASSERT_TRUE(
-        ledger.MarkTerminal(first.key, kGoalStatusCanceled, TestClock::time_point{} + std::chrono::seconds(1)).found);
+        ledger.MarkTerminal(first.key, GOAL_STATUS_CANCELED, TestClock::time_point{} + std::chrono::seconds(1)).found);
 
-    const auto cancelAll =
-        ledger.CancelGoal(TestUuid{}, TestTime{}, kGoalStatusCanceling, kCancelReturnNone, kCancelReturnUnknownGoalId);
-    EXPECT_EQ(cancelAll.return_code, kCancelReturnNone);
+    const auto cancelAll = ledger.CancelGoal(TestUuid{}, TestTime{}, GOAL_STATUS_CANCELING, CANCEL_RETURN_NONE,
+                                             CANCEL_RETURN_UNKNOWN_GOAL_ID);
+    EXPECT_EQ(cancelAll.return_code, CANCEL_RETURN_NONE);
     ASSERT_EQ(cancelAll.goals_canceling.size(), 1U);
     EXPECT_EQ(UuidToString(cancelAll.goals_canceling[0].goal_id), UuidToString(MakeUuid(72)));
 
     TestLedger stopAllLedger;
-    const auto stopGoal = stopAllLedger.AcceptGoal(MakeUuid(74), stamp, kGoalStatusAccepted, 4, 32);
+    const auto stopGoal = stopAllLedger.AcceptGoal(MakeUuid(74), stamp, GOAL_STATUS_ACCEPTED, 4, 32);
     ASSERT_TRUE(stopGoal.accepted);
     stopAllLedger.RequestStopAll();
     EXPECT_TRUE(stopAllLedger.IsCancelRequested(stopGoal.key));
 
     TestLedger emptyLedger;
-    const auto emptyCancelAll = emptyLedger.CancelGoal(TestUuid{}, TestTime{}, kGoalStatusCanceling, kCancelReturnNone,
-                                                       kCancelReturnUnknownGoalId);
-    EXPECT_EQ(emptyCancelAll.return_code, kCancelReturnNone);
+    const auto emptyCancelAll = emptyLedger.CancelGoal(TestUuid{}, TestTime{}, GOAL_STATUS_CANCELING,
+                                                       CANCEL_RETURN_NONE, CANCEL_RETURN_UNKNOWN_GOAL_ID);
+    EXPECT_EQ(emptyCancelAll.return_code, CANCEL_RETURN_NONE);
     EXPECT_TRUE(emptyCancelAll.goals_canceling.empty());
 }
 
@@ -487,19 +500,19 @@ TEST(FibonacciActionServerRuntime, AcceptsValidGoalsAndRejectsInvalidDuplicateAn
 
     const auto invalidLow = runtime.AcceptGoal(MakeUuid(1), stamp, 0);
     EXPECT_FALSE(invalidLow.accepted);
-    EXPECT_EQ(invalidLow.failure, GoalAcceptanceFailure::kInvalidOrder);
+    EXPECT_EQ(invalidLow.failure, GoalAcceptanceFailure::INVALID_ORDER);
 
-    const auto invalidHigh = runtime.AcceptGoal(MakeUuid(2), stamp, kMaxFibonacciOrder + 1);
+    const auto invalidHigh = runtime.AcceptGoal(MakeUuid(2), stamp, MAX_FIBONACCI_ORDER + 1);
     EXPECT_FALSE(invalidHigh.accepted);
-    EXPECT_EQ(invalidHigh.failure, GoalAcceptanceFailure::kInvalidOrder);
+    EXPECT_EQ(invalidHigh.failure, GoalAcceptanceFailure::INVALID_ORDER);
 
     const auto first = runtime.AcceptGoal(MakeUuid(3), stamp, 8);
     EXPECT_TRUE(first.accepted);
-    EXPECT_EQ(first.failure, GoalAcceptanceFailure::kNone);
+    EXPECT_EQ(first.failure, GoalAcceptanceFailure::NONE);
 
     const auto duplicate = runtime.AcceptGoal(MakeUuid(3), stamp, 8);
     EXPECT_FALSE(duplicate.accepted);
-    EXPECT_EQ(duplicate.failure, GoalAcceptanceFailure::kDuplicateGoal);
+    EXPECT_EQ(duplicate.failure, GoalAcceptanceFailure::DUPLICATE_GOAL);
 
     EXPECT_TRUE(runtime.AcceptGoal(MakeUuid(4), stamp, 8).accepted);
     EXPECT_TRUE(runtime.AcceptGoal(MakeUuid(5), stamp, 8).accepted);
@@ -507,7 +520,7 @@ TEST(FibonacciActionServerRuntime, AcceptsValidGoalsAndRejectsInvalidDuplicateAn
 
     const auto overActiveCapacity = runtime.AcceptGoal(MakeUuid(7), stamp, 8);
     EXPECT_FALSE(overActiveCapacity.accepted);
-    EXPECT_EQ(overActiveCapacity.failure, GoalAcceptanceFailure::kCapacityFull);
+    EXPECT_EQ(overActiveCapacity.failure, GoalAcceptanceFailure::CAPACITY_FULL);
 }
 
 TEST(FibonacciActionServerRuntime, EnforcesRetainedCapacityAcrossTerminalGoals)
@@ -516,19 +529,19 @@ TEST(FibonacciActionServerRuntime, EnforcesRetainedCapacityAcrossTerminalGoals)
     const TestTime stamp{.sec = 1, .nanosec = 0};
     const auto now = TestClock::time_point{} + std::chrono::seconds(5);
 
-    for (uint8_t index = 1; index <= kDefaultMaxRetainedGoals; ++index) {
+    for (uint8_t index = 1; index <= DEFAULT_MAX_RETAINED_GOALS; ++index) {
         const auto goalId = MakeUuid(index);
         const auto accepted = runtime.AcceptGoal(goalId, stamp, 1);
         ASSERT_TRUE(accepted.accepted) << static_cast<int>(index);
         ASSERT_TRUE(runtime.StartExecuting(accepted.key));
         const auto transition = runtime.AdvanceExecution(accepted.key, now);
         ASSERT_TRUE(transition.terminal);
-        ASSERT_EQ(transition.final_status, kGoalStatusSucceeded);
+        ASSERT_EQ(transition.finalStatus, GOAL_STATUS_SUCCEEDED);
     }
 
     const auto overRetainedCapacity = runtime.AcceptGoal(MakeUuid(99), stamp, 1);
     EXPECT_FALSE(overRetainedCapacity.accepted);
-    EXPECT_EQ(overRetainedCapacity.failure, GoalAcceptanceFailure::kCapacityFull);
+    EXPECT_EQ(overRetainedCapacity.failure, GoalAcceptanceFailure::CAPACITY_FULL);
 }
 
 TEST(FibonacciActionServerRuntime, DefersGetResultUntilTerminalAndThenReturnsImmediateResult)
@@ -544,19 +557,19 @@ TEST(FibonacciActionServerRuntime, DefersGetResultUntilTerminalAndThenReturnsImm
 
     const auto transition = runtime.AdvanceExecution(accepted.key, TestClock::time_point{} + std::chrono::seconds(10));
     ASSERT_TRUE(transition.terminal);
-    EXPECT_EQ(transition.final_status, kGoalStatusSucceeded);
-    EXPECT_EQ(transition.final_sequence, std::vector<int32_t>({0}));
-    ASSERT_EQ(transition.pending_results.size(), 1U);
-    EXPECT_EQ(transition.pending_results[0], 42);
+    EXPECT_EQ(transition.finalStatus, GOAL_STATUS_SUCCEEDED);
+    EXPECT_EQ(transition.finalSequence, std::vector<int32_t>({0}));
+    ASSERT_EQ(transition.pendingResults.size(), 1U);
+    EXPECT_EQ(transition.pendingResults[0], 42);
 
     const auto immediate = runtime.GetResult(MakeUuid(8), 43);
     EXPECT_TRUE(immediate.immediate);
-    EXPECT_EQ(immediate.status, kGoalStatusSucceeded);
+    EXPECT_EQ(immediate.status, GOAL_STATUS_SUCCEEDED);
     EXPECT_EQ(immediate.sequence, std::vector<int32_t>({0}));
 
     const auto unknown = runtime.GetResult(MakeUuid(9), 44);
     EXPECT_TRUE(unknown.immediate);
-    EXPECT_EQ(unknown.status, kGoalStatusUnknown);
+    EXPECT_EQ(unknown.status, GOAL_STATUS_UNKNOWN);
     EXPECT_TRUE(unknown.sequence.empty());
 }
 
@@ -569,21 +582,21 @@ TEST(FibonacciActionServerRuntime, BoundsPendingResultQueueAndRejectsNewestOverC
 
     const auto first = runtime.GetResult(MakeUuid(14), 100, 2);
     EXPECT_FALSE(first.immediate);
-    EXPECT_FALSE(first.queue_full);
+    EXPECT_FALSE(first.queueFull);
     const auto second = runtime.GetResult(MakeUuid(14), 200, 2);
     EXPECT_FALSE(second.immediate);
-    EXPECT_FALSE(second.queue_full);
+    EXPECT_FALSE(second.queueFull);
 
     const auto overCap = runtime.GetResult(MakeUuid(14), 300, 2);
     EXPECT_TRUE(overCap.immediate);
-    EXPECT_EQ(overCap.status, kGoalStatusUnknown);
+    EXPECT_EQ(overCap.status, GOAL_STATUS_UNKNOWN);
     EXPECT_TRUE(overCap.sequence.empty());
-    EXPECT_TRUE(overCap.queue_full);
+    EXPECT_TRUE(overCap.queueFull);
 
     ASSERT_TRUE(runtime.StartExecuting(accepted.key));
     const auto transition = runtime.AdvanceExecution(accepted.key, TestClock::time_point{} + std::chrono::seconds(10));
     ASSERT_TRUE(transition.terminal);
-    EXPECT_EQ(transition.pending_results, std::vector<int>({100, 200}));
+    EXPECT_EQ(transition.pendingResults, std::vector<int>({100, 200}));
 }
 
 TEST(FibonacciActionServerRuntime, KeepsUnknownAndTerminalGetResultImmediateWithoutQueueing)
@@ -593,22 +606,22 @@ TEST(FibonacciActionServerRuntime, KeepsUnknownAndTerminalGetResultImmediateWith
 
     const auto unknown = runtime.GetResult(MakeUuid(15), 100, 0);
     EXPECT_TRUE(unknown.immediate);
-    EXPECT_EQ(unknown.status, kGoalStatusUnknown);
+    EXPECT_EQ(unknown.status, GOAL_STATUS_UNKNOWN);
     EXPECT_TRUE(unknown.sequence.empty());
-    EXPECT_FALSE(unknown.queue_full);
+    EXPECT_FALSE(unknown.queueFull);
 
     const auto accepted = runtime.AcceptGoal(MakeUuid(16), stamp, 1);
     ASSERT_TRUE(accepted.accepted);
     ASSERT_TRUE(runtime.StartExecuting(accepted.key));
     const auto terminal = runtime.AdvanceExecution(accepted.key, TestClock::time_point{} + std::chrono::seconds(10));
     ASSERT_TRUE(terminal.terminal);
-    EXPECT_TRUE(terminal.pending_results.empty());
+    EXPECT_TRUE(terminal.pendingResults.empty());
 
     const auto immediate = runtime.GetResult(MakeUuid(16), 200, 0);
     EXPECT_TRUE(immediate.immediate);
-    EXPECT_EQ(immediate.status, kGoalStatusSucceeded);
+    EXPECT_EQ(immediate.status, GOAL_STATUS_SUCCEEDED);
     EXPECT_EQ(immediate.sequence, std::vector<int32_t>({0}));
-    EXPECT_FALSE(immediate.queue_full);
+    EXPECT_FALSE(immediate.queueFull);
 }
 
 TEST(FibonacciActionServerRuntime, CancelsSpecificGoalsAllGoalsAndIgnoresTerminalGoals)
@@ -621,33 +634,33 @@ TEST(FibonacciActionServerRuntime, CancelsSpecificGoalsAllGoalsAndIgnoresTermina
     ASSERT_TRUE(second.accepted);
 
     const auto unknownSpecific = runtime.CancelGoal(MakeUuid(12), stamp);
-    EXPECT_EQ(unknownSpecific.return_code, kCancelReturnUnknownGoalId);
-    EXPECT_TRUE(unknownSpecific.goals_canceling.empty());
+    EXPECT_EQ(unknownSpecific.returnCode, CANCEL_RETURN_UNKNOWN_GOAL_ID);
+    EXPECT_TRUE(unknownSpecific.goalsCanceling.empty());
 
     const auto specific = runtime.CancelGoal(MakeUuid(10), TestTime{});
-    EXPECT_EQ(specific.return_code, kCancelReturnNone);
-    ASSERT_EQ(specific.goals_canceling.size(), 1U);
-    EXPECT_EQ(UuidToString(specific.goals_canceling[0].goal_id), UuidToString(MakeUuid(10)));
+    EXPECT_EQ(specific.returnCode, CANCEL_RETURN_NONE);
+    ASSERT_EQ(specific.goalsCanceling.size(), 1U);
+    EXPECT_EQ(UuidToString(specific.goalsCanceling[0].goalId), UuidToString(MakeUuid(10)));
 
     auto status = runtime.SnapshotStatusAndPrune(TestClock::time_point{});
     const auto* firstStatus = FindStatus(status, MakeUuid(10));
     ASSERT_NE(firstStatus, nullptr);
-    EXPECT_EQ(firstStatus->status, kGoalStatusCanceling);
+    EXPECT_EQ(firstStatus->status, GOAL_STATUS_CANCELING);
 
     ASSERT_TRUE(runtime.StartExecuting(first.key));
     const auto canceled = runtime.AdvanceExecution(first.key, TestClock::time_point{} + std::chrono::seconds(1));
     ASSERT_TRUE(canceled.terminal);
-    EXPECT_EQ(canceled.final_status, kGoalStatusCanceled);
+    EXPECT_EQ(canceled.finalStatus, GOAL_STATUS_CANCELED);
 
     const auto cancelAll = runtime.CancelGoal(TestUuid{}, TestTime{});
-    EXPECT_EQ(cancelAll.return_code, kCancelReturnNone);
-    ASSERT_EQ(cancelAll.goals_canceling.size(), 1U);
-    EXPECT_EQ(UuidToString(cancelAll.goals_canceling[0].goal_id), UuidToString(MakeUuid(11)));
+    EXPECT_EQ(cancelAll.returnCode, CANCEL_RETURN_NONE);
+    ASSERT_EQ(cancelAll.goalsCanceling.size(), 1U);
+    EXPECT_EQ(UuidToString(cancelAll.goalsCanceling[0].goalId), UuidToString(MakeUuid(11)));
 
     TestRuntime emptyRuntime;
     const auto emptyCancelAll = emptyRuntime.CancelGoal(TestUuid{}, TestTime{});
-    EXPECT_EQ(emptyCancelAll.return_code, kCancelReturnNone);
-    EXPECT_TRUE(emptyCancelAll.goals_canceling.empty());
+    EXPECT_EQ(emptyCancelAll.returnCode, CANCEL_RETURN_NONE);
+    EXPECT_TRUE(emptyCancelAll.goalsCanceling.empty());
 }
 
 TEST(FibonacciActionServerRuntime, AdvancesExecutionFeedbackStatusAndStrictRetention)
@@ -672,17 +685,17 @@ TEST(FibonacciActionServerRuntime, AdvancesExecutionFeedbackStatusAndStrictReten
     const auto terminalTime = TestClock::time_point{} + std::chrono::seconds(20);
     const auto terminal = runtime.AdvanceExecution(accepted.key, terminalTime);
     ASSERT_TRUE(terminal.terminal);
-    EXPECT_EQ(terminal.final_status, kGoalStatusSucceeded);
-    EXPECT_EQ(terminal.final_sequence, std::vector<int32_t>({0, 1, 1}));
+    EXPECT_EQ(terminal.finalStatus, GOAL_STATUS_SUCCEEDED);
+    EXPECT_EQ(terminal.finalSequence, std::vector<int32_t>({0, 1, 1}));
 
     auto retained = runtime.SnapshotStatusAndPrune(terminalTime + std::chrono::seconds(60));
-    EXPECT_TRUE(retained.pruned_keys.empty());
-    ASSERT_EQ(retained.status_list.size(), 1U);
-    EXPECT_EQ(retained.status_list[0].status, kGoalStatusSucceeded);
+    EXPECT_TRUE(retained.prunedKeys.empty());
+    ASSERT_EQ(retained.statusList.size(), 1U);
+    EXPECT_EQ(retained.statusList[0].status, GOAL_STATUS_SUCCEEDED);
 
     auto pruned = runtime.SnapshotStatusAndPrune(terminalTime + std::chrono::seconds(61));
-    EXPECT_EQ(pruned.pruned_keys, std::vector<std::string>({accepted.key}));
-    EXPECT_TRUE(pruned.status_list.empty());
+    EXPECT_EQ(pruned.prunedKeys, std::vector<std::string>({accepted.key}));
+    EXPECT_TRUE(pruned.statusList.empty());
     EXPECT_FALSE(runtime.SnapshotFeedback(accepted.key).has_value());
 }
 
@@ -754,23 +767,23 @@ TEST(FibonacciActionClientRuntime, ResetClearsFeedbackAndStatusObservationForNew
 
 TEST(FibonacciActionClientRuntime, SaturatesCountersAndIgnoresOutOfRangeStatusMaskBits)
 {
-    EXPECT_EQ(TestClientRuntime::SaturatingIncrement(TestClientRuntime::kObservationCap - 1, 10),
-              TestClientRuntime::kObservationCap);
-    EXPECT_EQ(TestClientRuntime::SaturatingIncrement(TestClientRuntime::kObservationCap, 1),
-              TestClientRuntime::kObservationCap);
+    EXPECT_EQ(TestClientRuntime::SaturatingIncrement(TestClientRuntime::OBSERVATION_CAP - 1, 10),
+              TestClientRuntime::OBSERVATION_CAP);
+    EXPECT_EQ(TestClientRuntime::SaturatingIncrement(TestClientRuntime::OBSERVATION_CAP, 1),
+              TestClientRuntime::OBSERVATION_CAP);
     EXPECT_EQ(TestClientRuntime::StatusMaskBit(-1), 0U);
     EXPECT_EQ(TestClientRuntime::StatusMaskBit(32), 0U);
 
     TestClientRuntime runtime;
     runtime.ResetActiveGoal(MakeUuid(51));
-    for (std::size_t i = 0; i < TestClientRuntime::kObservationCap + 5; ++i) {
+    for (std::size_t i = 0; i < TestClientRuntime::OBSERVATION_CAP + 5; ++i) {
         runtime.ObserveStatusList(
             std::vector<TestStatus>({TestStatus{.goal_info = TestGoalInfo{.goal_id = MakeUuid(51)}, .status = 32}}));
     }
     const auto summary = runtime.SummarizeTerminalStatus(32);
     EXPECT_TRUE(summary.available);
-    EXPECT_EQ(summary.observed_arrays, TestClientRuntime::kObservationCap);
-    EXPECT_EQ(summary.matched_statuses, TestClientRuntime::kObservationCap);
+    EXPECT_EQ(summary.observed_arrays, TestClientRuntime::OBSERVATION_CAP);
+    EXPECT_EQ(summary.matched_statuses, TestClientRuntime::OBSERVATION_CAP);
     EXPECT_EQ(summary.latest_status, 32);
     EXPECT_EQ(summary.observed_status_mask, 0U);
     EXPECT_FALSE(summary.saw_terminal);

@@ -54,19 +54,19 @@
 
 namespace ibmw::samples::dds_xml_wide {
 
-inline constexpr char kImageTopic[] = "ibmw/xml/wide/image";
-inline constexpr char kCompressedImageTopic[] = "ibmw/xml/wide/compressed_image";
-inline constexpr char kImuTopic[] = "ibmw/xml/wide/imu";
-inline constexpr char kLaserScanTopic[] = "ibmw/xml/wide/laser_scan";
-inline constexpr char kPointCloudTopic[] = "ibmw/xml/wide/point_cloud";
-inline constexpr char kCameraInfoTopic[] = "ibmw/xml/wide/camera_info";
-inline constexpr char kOdometryTopic[] = "ibmw/xml/wide/odometry";
-inline constexpr char kPathTopic[] = "ibmw/xml/wide/path";
-inline constexpr char kOccupancyGridTopic[] = "ibmw/xml/wide/occupancy_grid";
-inline constexpr char kMapMetaDataTopic[] = "ibmw/xml/wide/map_metadata";
-inline constexpr char kTfTopic[] = "ibmw/xml/wide/tf";
-inline constexpr char kMarkerTopic[] = "ibmw/xml/wide/markers";
-inline constexpr char kDiagnosticTopic[] = "ibmw/xml/wide/diagnostics";
+inline constexpr char IMAGE_TOPIC[] = "ibmw/xml/wide/image";
+inline constexpr char COMPRESSED_IMAGE_TOPIC[] = "ibmw/xml/wide/compressed_image";
+inline constexpr char IMU_TOPIC[] = "ibmw/xml/wide/imu";
+inline constexpr char LASER_SCAN_TOPIC[] = "ibmw/xml/wide/laser_scan";
+inline constexpr char POINT_CLOUD_TOPIC[] = "ibmw/xml/wide/point_cloud";
+inline constexpr char CAMERA_INFO_TOPIC[] = "ibmw/xml/wide/camera_info";
+inline constexpr char ODOMETRY_TOPIC[] = "ibmw/xml/wide/odometry";
+inline constexpr char PATH_TOPIC[] = "ibmw/xml/wide/path";
+inline constexpr char OCCUPANCY_GRID_TOPIC[] = "ibmw/xml/wide/occupancy_grid";
+inline constexpr char MAP_META_DATA_TOPIC[] = "ibmw/xml/wide/map_metadata";
+inline constexpr char TF_TOPIC[] = "ibmw/xml/wide/tf";
+inline constexpr char MARKER_TOPIC[] = "ibmw/xml/wide/markers";
+inline constexpr char DIAGNOSTIC_TOPIC[] = "ibmw/xml/wide/diagnostics";
 // Number of topics above.
 inline constexpr uint32_t WIDE_TOPIC_COUNT = 13;
 

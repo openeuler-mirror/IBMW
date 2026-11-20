@@ -51,13 +51,13 @@ private:
     ibmw::extensions::dds_extension::DdsTransportDriver* driver_ = nullptr;
 
     using StringPublisher = ibmw::extensions::dds_extension::Ros2StylePublisher<std_msgs::msg::String>;
-    std::shared_ptr<StringPublisher> loaned_publisher_;
+    std::shared_ptr<StringPublisher> loanedPublisher_;
 
-    std::thread publish_thread_;
+    std::thread publishThread_;
     std::atomic<bool> running_{false};
-    uint64_t publish_count_{0};
-    uint64_t fallback_count_{0};
-    uint64_t invalid_count_{0};
+    uint64_t publishCount_{0};
+    uint64_t fallbackCount_{0};
+    uint64_t invalidCount_{0};
 };
 
 } // namespace ibmw::examples::loaned_message_demo

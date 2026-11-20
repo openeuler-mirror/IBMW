@@ -41,43 +41,43 @@ namespace ibmw::samples::transport_benchmark {
 
 struct BenchOptions {
     // Total user-payload bytes per message (must be >= 16 = sizeof header).
-    size_t payload_bytes{1024};
+    size_t payloadBytes{1024};
     // Publish rate in Hz (publisher-side only). Subscriber ignores.
     uint32_t hz{100};
     // Run duration in seconds. Both sides shut down after this.
-    uint32_t duration_sec{30};
+    uint32_t durationSec{30};
     // Fixed-count mode. 0 keeps the historical duration-based loop; >0 makes
     // publishers stop after exactly this many messages so external harnesses can
     // compare against fixed-count competitors such as native ROS2 executors.
-    uint32_t message_count{0};
+    uint32_t messageCount{0};
     // Optional publisher-side delay after all writers are registered and the
     // engine has started. Fixed-count comparison harnesses use this as the IBMW
     // equivalent of a native ROS2 wait-for-match window.
-    uint32_t start_delay_ms{0};
+    uint32_t startDelayMs{0};
     // Free-form label written into the CSV `label` column. Convention:
     //   "<sample>_<size>"  e.g. "iox_loaned_pod_1KB"
     std::string label{"unlabeled"};
     // Subscriber-side: where the CSV summary row is appended after the run.
     // Empty string => no CSV output (just stdout summary).
-    std::string csv_path;
+    std::string csvPath;
     // Publisher-side warmup messages NOT included in latency stats.
     // Helps avoid first-publish JIT/COW penalties skewing percentiles.
-    uint32_t warmup_messages{50};
+    uint32_t warmupMessages{50};
     // New options remain appended to preserve positional aggregate initializers.
     // Transport topic. Existing samples retain their historical defaults.
     std::string topic;
-    std::string status_path;
-    std::string publisher_status_path;
+    std::string statusPath;
+    std::string publisherStatusPath;
     // Performance-gate mode: publish in fixed batches.  A zero target rate is
     // an explicitly unpaced capacity run; otherwise pacing occurs once per
     // batch (never once per message).
-    uint32_t batch_size{1};
+    uint32_t batchSize{1};
     // Optional wall-clock measurement window used by the performance gate.
     // Zero measured_sec preserves the historical sequence-based warmup mode.
-    uint32_t warmup_sec{0};
-    uint32_t measured_sec{0};
-    uint64_t measure_begin_monotonic_ns{0};
-    uint64_t measure_end_monotonic_ns{0};
+    uint32_t warmupSec{0};
+    uint32_t measuredSec{0};
+    uint64_t measureBeginMonotonicNs{0};
+    uint64_t measureEndMonotonicNs{0};
 };
 
 namespace bench_options_detail {
@@ -114,15 +114,15 @@ inline YAML::Node FindBenchOptionsNode(const YAML::Node& root, std::string_view 
 // Checks that the optional monotonic measurement window is consistent.
 inline void ValidateMeasureWindow(const BenchOptions& opt)
 {
-    const uint64_t begin = opt.measure_begin_monotonic_ns;
-    const uint64_t end = opt.measure_end_monotonic_ns;
+    const uint64_t begin = opt.measureBeginMonotonicNs;
+    const uint64_t end = opt.measureEndMonotonicNs;
     if ((begin == 0) != (end == 0)) {
         throw std::runtime_error("LoadBenchOptions: monotonic boundaries must both be zero or nonzero");
     }
-    if (begin != 0 && (end <= begin || end - begin != static_cast<uint64_t>(opt.measured_sec) * 1'000'000'000ULL)) {
+    if (begin != 0 && (end <= begin || end - begin != static_cast<uint64_t>(opt.measuredSec) * 1'000'000'000ULL)) {
         throw std::runtime_error("LoadBenchOptions: monotonic interval must equal measured_sec");
     }
-    if (begin != 0 && opt.duration_sec < opt.warmup_sec + opt.measured_sec) {
+    if (begin != 0 && opt.durationSec < opt.warmupSec + opt.measuredSec) {
         throw std::runtime_error("LoadBenchOptions: duration_sec must cover warmup_sec + measured_sec");
     }
 }
@@ -137,24 +137,24 @@ inline BenchOptions LoadBenchOptions(std::string_view yamlFilePath)
     BenchOptions opt;
     YAML::Node root = YAML::LoadFile(std::string(yamlFilePath));
     YAML::Node bo = bench_options_detail::FindBenchOptionsNode(root, yamlFilePath);
-    bench_options_detail::ReadOptional(bo, "payload_bytes", opt.payload_bytes);
+    bench_options_detail::ReadOptional(bo, "payload_bytes", opt.payloadBytes);
     bench_options_detail::ReadOptional(bo, "topic", opt.topic);
     bench_options_detail::ReadOptional(bo, "hz", opt.hz);
-    bench_options_detail::ReadOptional(bo, "duration_sec", opt.duration_sec);
-    bench_options_detail::ReadOptional(bo, "message_count", opt.message_count);
-    bench_options_detail::ReadOptional(bo, "start_delay_ms", opt.start_delay_ms);
+    bench_options_detail::ReadOptional(bo, "duration_sec", opt.durationSec);
+    bench_options_detail::ReadOptional(bo, "message_count", opt.messageCount);
+    bench_options_detail::ReadOptional(bo, "start_delay_ms", opt.startDelayMs);
     bench_options_detail::ReadOptional(bo, "label", opt.label);
-    bench_options_detail::ReadOptional(bo, "csv_path", opt.csv_path);
-    bench_options_detail::ReadOptional(bo, "status_path", opt.status_path);
-    bench_options_detail::ReadOptional(bo, "publisher_status_path", opt.publisher_status_path);
-    bench_options_detail::ReadOptional(bo, "warmup_messages", opt.warmup_messages);
+    bench_options_detail::ReadOptional(bo, "csv_path", opt.csvPath);
+    bench_options_detail::ReadOptional(bo, "status_path", opt.statusPath);
+    bench_options_detail::ReadOptional(bo, "publisher_status_path", opt.publisherStatusPath);
+    bench_options_detail::ReadOptional(bo, "warmup_messages", opt.warmupMessages);
     if (bo["batch_size"]) {
-        opt.batch_size = std::max<uint32_t>(1, bo["batch_size"].as<uint32_t>());
+        opt.batchSize = std::max<uint32_t>(1, bo["batch_size"].as<uint32_t>());
     }
-    bench_options_detail::ReadOptional(bo, "warmup_sec", opt.warmup_sec);
-    bench_options_detail::ReadOptional(bo, "measured_sec", opt.measured_sec);
-    bench_options_detail::ReadOptional(bo, "measure_begin_monotonic_ns", opt.measure_begin_monotonic_ns);
-    bench_options_detail::ReadOptional(bo, "measure_end_monotonic_ns", opt.measure_end_monotonic_ns);
+    bench_options_detail::ReadOptional(bo, "warmup_sec", opt.warmupSec);
+    bench_options_detail::ReadOptional(bo, "measured_sec", opt.measuredSec);
+    bench_options_detail::ReadOptional(bo, "measure_begin_monotonic_ns", opt.measureBeginMonotonicNs);
+    bench_options_detail::ReadOptional(bo, "measure_end_monotonic_ns", opt.measureEndMonotonicNs);
     bench_options_detail::ValidateMeasureWindow(opt);
     return opt;
 }

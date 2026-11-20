@@ -38,9 +38,9 @@ bool PublisherModule::Setup(ibmw::Runtime core)
     // is created by RegisterWithDriver().
     auto cfgPath = core_.GetConfigurator().GetConfigFilePath();
     opts_ = LoadBenchOptions(cfgPath);
-    if (opts_.payload_bytes < sizeof(BenchPodHeader)) {
+    if (opts_.payloadBytes < sizeof(BenchPodHeader)) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
-               "PublisherModule: payload_bytes={} < sizeof(BenchPodHeader)={}", opts_.payload_bytes,
+               "PublisherModule: payload_bytes={} < sizeof(BenchPodHeader)={}", opts_.payloadBytes,
                sizeof(BenchPodHeader));
         return false;
     }
@@ -48,7 +48,7 @@ bool PublisherModule::Setup(ibmw::Runtime core)
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "PublisherModule Setup OK: label={} payload_bytes={} hz={} "
            "duration_sec={} warmup={}",
-           opts_.label, opts_.payload_bytes, opts_.hz, opts_.duration_sec, opts_.warmup_messages);
+           opts_.label, opts_.payloadBytes, opts_.hz, opts_.durationSec, opts_.warmupMessages);
     return true;
 }
 
@@ -62,8 +62,7 @@ bool PublisherModule::RegisterWithDriver()
     // Hint the shm segment about the largest chunk we'll need;
     // the driver still auto-grows if exceeded, but supplying the right hint
     // up-front avoids cold-path reallocations during the warmup run.
-    raw_pub_ =
-        ibmw::extensions::shm_extension::CreateShmRawPodPublisher(driver_, kTopic, kMsgType, opts_.payload_bytes);
+    raw_pub_ = ibmw::extensions::shm_extension::CreateShmRawPodPublisher(driver_, kTopic, kMsgType, opts_.payloadBytes);
     if (raw_pub_ == nullptr) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
                "PublisherModule: CreateShmRawPodPublisher failed");
@@ -100,22 +99,22 @@ void PublisherModule::PublishLoop()
 
     const auto periodNs =
         std::chrono::nanoseconds(static_cast<int64_t>(1'000'000'000ULL / std::max<uint32_t>(opts_.hz, 1)));
-    const auto deadline = clock::now() + std::chrono::seconds(opts_.duration_sec);
+    const auto deadline = clock::now() + std::chrono::seconds(opts_.durationSec);
 
     uint32_t seq = 0;
     uint64_t loanFailed = 0;
     auto nextTick = clock::now();
 
     while (running_ && clock::now() < deadline) {
-        auto loaned = raw_pub_->Borrow(opts_.payload_bytes);
+        auto loaned = raw_pub_->Borrow(opts_.payloadBytes);
         if (!loaned.valid()) {
             ++loanFailed;
         } else {
             // Direct write into the shm chunk -- this is the whole
-            // point of the zero-copy POD path. send_ns is captured INSIDE
+            // point of the zero-copy POD path. sendNs is captured INSIDE
             // FillBenchPod via MonotonicNs() to minimize the gap between
             // timestamping and the publish() syscall.
-            FillBenchPod(loaned.data(), opts_.payload_bytes, seq);
+            FillBenchPod(loaned.data(), opts_.payloadBytes, seq);
             raw_pub_->Publish(std::move(loaned));
         }
         ++seq;

@@ -26,11 +26,11 @@
 //   per matrix row.
 // Layout of each `BenchPlainPayload<N>`:
 //     +--- BenchPlainHeader (24 B, all uint64_t for natural alignment) ---+
-//     | send_ns         (uint64_t, MonotonicNs() at publish)              |
-//     | sequence_num    (uint64_t)                                        |
-//     | payload_bytes   (uint64_t, recorded N for sub-side validation)    |
+//     | sendNs          (uint64_t, MonotonicNs() at publish)              |
+//     | sequenceNum     (uint64_t)                                        |
+//     | payloadBytes    (uint64_t, recorded N for sub-side validation)    |
 //     +--- filler (N - 24 bytes) -----------------------------------------+
-//     | uint8_t array, filled with kBenchFillerMagic (0xA5)               |
+//     | uint8_t array, filled with BENCH_PLAIN_FILLER_MAGIC (0xA5)        |
 //     +-------------------------------------------------------------------+
 //     sizeof(BenchPlainPayload<N>) == N exactly.
 // CDR encoding:
@@ -76,14 +76,14 @@ namespace ibmw::samples::transport_benchmark {
 // 24 bytes -- multiple of 8 so the trailing filler stays naturally
 // aligned and Plain trait survives.
 struct BenchPlainHeader {
-    uint64_t send_ns = 0;
-    uint64_t sequence_num = 0;
-    uint64_t payload_bytes = 0;
+    uint64_t sendNs = 0;
+    uint64_t sequenceNum = 0;
+    uint64_t payloadBytes = 0;
 };
 static_assert(sizeof(BenchPlainHeader) == 24, "BenchPlainHeader must be 24 bytes for natural alignment");
 static_assert(std::is_trivially_copyable_v<BenchPlainHeader>);
 
-inline constexpr uint8_t kBenchPlainFillerMagic = 0xA5;
+inline constexpr uint8_t BENCH_PLAIN_FILLER_MAGIC = 0xA5;
 
 // Payload sizes of the benchmark sweep, in bytes.
 inline constexpr std::size_t PAYLOAD_SIZE_1KB = 1024;
@@ -101,11 +101,11 @@ struct BenchPlainPayload {
 
     // Required by the dds_ext loan path (inspected by IsPlainType()).
     static constexpr bool kIsPlainType = true;
-    static constexpr std::size_t kPayloadBytes = N;
-    static constexpr std::size_t kFillerBytes = N - sizeof(BenchPlainHeader);
+    static constexpr std::size_t PAYLOAD_BYTES = N;
+    static constexpr std::size_t FILLER_BYTES = N - sizeof(BenchPlainHeader);
 
     BenchPlainHeader header{};
-    std::array<uint8_t, kFillerBytes> filler{};
+    std::array<uint8_t, FILLER_BYTES> filler{};
 };
 
 // Compile-time sizes are exact -- this is what makes the type Plain.
@@ -150,39 +150,39 @@ using BenchPlainPayload4MB = BenchPlainPayload<PAYLOAD_SIZE_4MB>;
 template <typename PlainT>
 inline void FillBenchPlainPayload(PlainT& msg, uint32_t seq) noexcept
 {
-    msg.header.send_ns = ibmw::common::util::MonotonicNs();
-    msg.header.sequence_num = seq;
-    msg.header.payload_bytes = PlainT::kPayloadBytes;
+    msg.header.sendNs = ibmw::common::util::MonotonicNs();
+    msg.header.sequenceNum = seq;
+    msg.header.payloadBytes = PlainT::PAYLOAD_BYTES;
     // Filler memset is a publisher-side cost we DO want to measure (it
     // mirrors the realistic case of producers actually writing user data
     // into the loaned chunk). Skip it only for the very first publish to
     // keep cold-cache effects out of warmup.
     if (seq != 0) {
-        msg.filler.fill(kBenchPlainFillerMagic);
+        msg.filler.fill(BENCH_PLAIN_FILLER_MAGIC);
     }
 }
 
 template <typename PlainT>
 inline uint64_t ExtractBenchPlainSendNs(const PlainT& msg) noexcept
 {
-    return msg.header.send_ns;
+    return msg.header.sendNs;
 }
 
 template <typename PlainT>
 inline uint32_t ExtractBenchPlainSeq(const PlainT& msg) noexcept
 {
-    return static_cast<uint32_t>(msg.header.sequence_num);
+    return static_cast<uint32_t>(msg.header.sequenceNum);
 }
 
 // ---------------------------------------------------------------------------
 // Static fan-out dispatcher
 // ---------------------------------------------------------------------------
-// Modules call `DispatchByPayloadBytes(opts_.payload_bytes, fn)` where
+// Modules call `DispatchByPayloadBytes(opts_.payloadBytes, fn)` where
 // `fn` is a generic lambda with `template <typename PlainT> void
-// operator()()`. Returns false iff `payload_bytes` is not in the
+// operator()()`. Returns false iff `payloadBytes` is not in the
 // supported matrix.
 // Example:
-//   bool ok = DispatchByPayloadBytes(opts_.payload_bytes,
+//   bool ok = DispatchByPayloadBytes(opts_.payloadBytes,
 //       [&](auto type_tag) {
 //         using PlainT = typename decltype(type_tag)::type;
 //         PlainT msg;
@@ -234,7 +234,7 @@ inline bool DispatchByPayloadBytes(std::size_t payloadBytes, F&& fn)
 {
     // The walk stops (returns false) right after the matching type.
     return !ForEachBenchPlainType([payloadBytes, &fn](auto typeTag) {
-        if (decltype(typeTag)::type::kPayloadBytes != payloadBytes) {
+        if (decltype(typeTag)::type::PAYLOAD_BYTES != payloadBytes) {
             return true;
         }
         fn(typeTag);
@@ -281,22 +281,21 @@ namespace fastcdr {
                                             size_t& currentAlignment)                                                  \
     {                                                                                                                  \
         size_t total = 0;                                                                                              \
-        total += calculator.calculate_member_serialized_size(MemberId(0), data.header.send_ns, currentAlignment);      \
-        total += calculator.calculate_member_serialized_size(MemberId(1), data.header.sequence_num, currentAlignment); \
-        total +=                                                                                                       \
-            calculator.calculate_member_serialized_size(MemberId(2), data.header.payload_bytes, currentAlignment);     \
+        total += calculator.calculate_member_serialized_size(MemberId(0), data.header.sendNs, currentAlignment);       \
+        total += calculator.calculate_member_serialized_size(MemberId(1), data.header.sequenceNum, currentAlignment);  \
+        total += calculator.calculate_member_serialized_size(MemberId(2), data.header.payloadBytes, currentAlignment); \
         total += calculator.calculate_member_serialized_size(MemberId(3), data.filler, currentAlignment);              \
         return total;                                                                                                  \
     }                                                                                                                  \
     template <>                                                                                                        \
     inline void serialize(Cdr& scdr, const ALIAS& data)                                                                \
     {                                                                                                                  \
-        scdr << data.header.send_ns << data.header.sequence_num << data.header.payload_bytes << data.filler;           \
+        scdr << data.header.sendNs << data.header.sequenceNum << data.header.payloadBytes << data.filler;              \
     }                                                                                                                  \
     template <>                                                                                                        \
     inline void deserialize(Cdr& cdr, ALIAS& data)                                                                     \
     {                                                                                                                  \
-        cdr >> data.header.send_ns >> data.header.sequence_num >> data.header.payload_bytes >> data.filler;            \
+        cdr >> data.header.sendNs >> data.header.sequenceNum >> data.header.payloadBytes >> data.filler;               \
     }
 
 IBMW_BENCH_PLAIN_FOR_EACH(IBMW_BENCH_PLAIN_CDR_SPECS)

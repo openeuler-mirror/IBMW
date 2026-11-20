@@ -38,7 +38,7 @@ private:
     void OnMessage(ibmw::transport::ContextRef ctx, const std::shared_ptr<const std_msgs::msg::String>& msg);
 
     ibmw::Runtime core_;
-    uint32_t receive_count_{0};
+    uint32_t receiveCount_{0};
 };
 
 } // namespace ibmw::examples::ros2_interop_demo

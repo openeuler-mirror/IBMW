@@ -19,13 +19,13 @@
 #include <string>
 #include <vector>
 namespace ibmw::topology {
-constexpr char kSchema[] = "mw_perf.topology.v1";
-constexpr char kType[] = "std_msgs/msg/UInt8MultiArray";
+constexpr char SCHEMA[] = "mw_perf.topology.v1";
+constexpr char TYPE[] = "std_msgs/msg/UInt8MultiArray";
 struct Record {
     uint64_t seq;
-    uint64_t origin_send_ns;
-    uint64_t relay_receive_ns;
-    uint64_t receive_ns;
+    uint64_t originSendNs;
+    uint64_t relayReceiveNs;
+    uint64_t receiveNs;
 };
 bool ReadSelfStartTicks(uint64_t* ticks);
 std::string Json(const std::string& value);

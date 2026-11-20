@@ -110,19 +110,19 @@ bool WriteLatencyArtifact(std::ostream& out, const std::vector<LatencyRecord>& r
         return false;
     }
     for (const auto& r : records) {
-        if (!r.send_ns || r.receive_ns < r.send_ns) {
+        if (!r.sendNs || r.receiveNs < r.sendNs) {
             return false;
         }
-        out << "{\"schema\":\"" << kLatencySchema << "\",\"seq\":" << r.seq << ",\"send_ns\":" << r.send_ns;
-        out << ",\"receive_ns\":" << r.receive_ns << ",\"latency_ns\":" << r.receive_ns - r.send_ns;
-        out << ",\"topic\":" << JsonString(topic) << ",\"type\":\"" << kRos2PayloadType;
-        out << "\",\"payload_bytes\":" << r.payload_bytes << ",\"valid\":true}\n";
+        out << "{\"schema\":\"" << LATENCY_SCHEMA << "\",\"seq\":" << r.seq << ",\"send_ns\":" << r.sendNs;
+        out << ",\"receive_ns\":" << r.receiveNs << ",\"latency_ns\":" << r.receiveNs - r.sendNs;
+        out << ",\"topic\":" << JsonString(topic) << ",\"type\":\"" << ROS2_PAYLOAD_TYPE;
+        out << "\",\"payload_bytes\":" << r.payloadBytes << ",\"valid\":true}\n";
     }
-    out << "{\"schema\":\"" << kLatencySchema << "\",\"kind\":\"completion\",\"run_id\":" << JsonString(runId);
+    out << "{\"schema\":\"" << LATENCY_SCHEMA << "\",\"kind\":\"completion\",\"run_id\":" << JsonString(runId);
     out << ",\"producer_pid\":" << producerPid << ",\"producer_start_time_ticks\":" << producerStartTimeTicks;
     out << ",\"record_count\":" << records.size() << ",\"topic\":" << JsonString(topic) << ",\"type\":\"";
-    out << kRos2PayloadType << "\",\"complete\":" << (complete ? "true" : "false") << ",\"clock_domain\":\"";
-    out << kLatencyClockDomain << "\"}\n";
+    out << ROS2_PAYLOAD_TYPE << "\",\"complete\":" << (complete ? "true" : "false") << ",\"clock_domain\":\"";
+    out << LATENCY_CLOCK_DOMAIN << "\"}\n";
     out.flush();
     return static_cast<bool>(out);
 }

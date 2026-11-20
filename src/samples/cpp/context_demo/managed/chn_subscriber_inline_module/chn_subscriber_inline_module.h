@@ -35,9 +35,9 @@ public:
 
 private:
     std::shared_ptr<ibmw::context::Context> ctx_ptr_;
-    ibmw::context::res::Subscriber<ibmw::protocols::example::ExampleEventMsg> subscriber_inline_;
+    ibmw::context::res::Subscriber<ibmw::protocols::example::ExampleEventMsg> subscriberInline_;
 
-    std::string topic_name_;
+    std::string topicName_;
 };
 
 } // namespace ibmw::examples::cpp::context::ChnSubscriberInlineModule

@@ -33,12 +33,12 @@
 #endif
 
 namespace {
-constexpr uint64_t kWarmup = 2'000'000;
-constexpr uint64_t kMeasured = 20'000'000;
+constexpr uint64_t WARMUP = 2'000'000;
+constexpr uint64_t MEASURED = 20'000'000;
 #if !defined(__GNUC__) && !defined(__clang__)
 #error "reporter_hot_bench requires a compiler with GNU-style inline assembly"
 #endif
-const int kMetricsOwner = 0;
+const int METRICS_OWNER = 0;
 // Exit codes besides 0 (pass) and 1 (usage); the gate script tells failures apart by them.
 constexpr int EXIT_CODE_METRICS_MODE_MISMATCH = 2;
 constexpr int EXIT_CODE_PRECONDITION_FAILED = 3;
@@ -74,11 +74,11 @@ __attribute__((noinline)) void Run(const ibmw_reporter_v1* api, ibmw_reporter_sl
     }
 }
 
-enum class Control { kEmpty, kNull, kNoopAbi, kAtomic };
+enum class Control { EMPTY, NULL_HANDLE, NOOP_ABI, ATOMIC };
 
 struct LaneResult {
-    uint64_t elapsed_ns{};
-    double ns_per_message{};
+    uint64_t elapsedNs{};
+    double nsPerMessage{};
 };
 
 uint64_t MonotonicNowNs()
@@ -107,13 +107,13 @@ __attribute__((noinline)) void RunControl(Control control, const ibmw_reporter_v
 {
     static const ibmw_reporter_v1 noopApi{
         IBMW_REPORTER_ABI_VERSION_V1, sizeof(ibmw_reporter_v1), nullptr, nullptr, &NoopAdd, {0}, nullptr};
-    auto* noopSlot = reinterpret_cast<ibmw_reporter_slot_v1*>(const_cast<int*>(&kMetricsOwner));
+    auto* noopSlot = reinterpret_cast<ibmw_reporter_slot_v1*>(const_cast<int*>(&METRICS_OWNER));
     for (uint64_t i = 0; i < count; ++i) {
         switch (control) {
-            case Control::kEmpty:
+            case Control::EMPTY:
                 asm volatile("" : : "r"(i) : "memory");
                 break;
-            case Control::kNull: {
+            case Control::NULL_HANDLE: {
                 const ibmw_reporter_v1* first = Opaque<const ibmw_reporter_v1*>(nullptr);
                 if (first != nullptr) {
                     first->add(first->owner, nullptr, 1);
@@ -128,14 +128,14 @@ __attribute__((noinline)) void RunControl(Control control, const ibmw_reporter_v
                 }
                 break;
             }
-            case Control::kNoopAbi: {
+            case Control::NOOP_ABI: {
                 const ibmw_reporter_v1* api = Opaque(&noopApi);
                 api->add(api->owner, noopSlot, 1);
                 api->add(api->owner, noopSlot, 1);
                 api->add(api->owner, noopSlot, 1);
                 break;
             }
-            case Control::kAtomic: {
+            case Control::ATOMIC: {
                 const ibmw_reporter_v1* api = Opaque(realApi);
                 api->add(api->owner, slots[0], 1);
                 api->add(api->owner, slots[1], 1);
@@ -208,14 +208,14 @@ void PrintControlsReport(const std::array<std::string_view, CONTROL_LANE_COUNT>&
         }
         std::cout << '\"' << controlNames[i] << '\"';
     }
-    std::cout << "],\"iterations\":" << kMeasured << ",\"warmup\":" << kWarmup << ",\"lanes\":{";
+    std::cout << "],\"iterations\":" << MEASURED << ",\"warmup\":" << WARMUP << ",\"lanes\":{";
     constexpr std::array<std::string_view, CONTROL_LANE_COUNT> laneNames{"empty", "null", "noop_abi", "atomic"};
     for (size_t i = 0; i < laneNames.size(); ++i) {
         if (i != 0) {
             std::cout << ',';
         }
-        std::cout << '\"' << laneNames[i] << "\":{\"elapsed_ns\":" << results[i].elapsed_ns;
-        std::cout << ",\"ns_per_message\":" << results[i].ns_per_message << '}';
+        std::cout << '\"' << laneNames[i] << "\":{\"elapsed_ns\":" << results[i].elapsedNs;
+        std::cout << ",\"ns_per_message\":" << results[i].nsPerMessage << '}';
     }
     std::cout << "},\"atomic\":{\"expected_count\":" << expectedAtomic << ",\"observed_count\":" << observedAtomic;
     std::cout << "},\"conservation_valid\":" << (conservationValid ? "true" : "false") << "}\n";
@@ -228,27 +228,27 @@ int RunControlsMode(ibmw::runtime::core::observability::Controller& metrics, boo
     if (!countersRequested || api == nullptr) {
         std::cerr << "controls mode requires IBMW_CORE_METRICS=counters and a "
                      "real Reporter binding\n";
-        metrics.FinalizeSnapshot(&kMetricsOwner);
+        metrics.FinalizeSnapshot(&METRICS_OWNER);
         return EXIT_CODE_PRECONDITION_FAILED;
     }
     std::array<ibmw_reporter_slot_v1*, ATOMIC_SLOT_COUNT> slots{};
     if (!RegisterControlSlots(api, &slots)) {
         std::cerr << "Reporter control slot registration failed\n";
-        metrics.FinalizeSnapshot(&kMetricsOwner);
+        metrics.FinalizeSnapshot(&METRICS_OWNER);
         return EXIT_CODE_SLOT_REGISTRATION_FAILED;
     }
-    metrics.Start(&kMetricsOwner);
+    metrics.Start(&METRICS_OWNER);
     std::array<LaneResult, CONTROL_LANE_COUNT> results{};
     for (size_t position = 0; position < controls.size(); ++position) {
         const Control lane = controls[position];
-        RunControl(lane, api, slots, kWarmup);
+        RunControl(lane, api, slots, WARMUP);
         const uint64_t startNs = MonotonicNowNs();
-        RunControl(lane, api, slots, kMeasured);
+        RunControl(lane, api, slots, MEASURED);
         const uint64_t elapsedNs = MonotonicNowNs() - startNs;
         const size_t index = static_cast<size_t>(lane);
-        results[index] = {elapsedNs, static_cast<double>(elapsedNs) / kMeasured};
+        results[index] = {elapsedNs, static_cast<double>(elapsedNs) / MEASURED};
     }
-    const uint64_t expectedAtomic = ATOMIC_SLOT_COUNT * (kWarmup + kMeasured);
+    const uint64_t expectedAtomic = ATOMIC_SLOT_COUNT * (WARMUP + MEASURED);
     uint64_t observedAtomic = 0;
     for (ibmw_reporter_slot_v1* slot : slots) {
         const auto* reporterSlot =
@@ -256,7 +256,7 @@ int RunControlsMode(ibmw::runtime::core::observability::Controller& metrics, boo
         observedAtomic += metrics.registry().ReporterValueForTesting(reporterSlot);
     }
     const bool conservationValid = observedAtomic == expectedAtomic;
-    const bool controlsSnapshotValid = metrics.FinalizeSnapshot(&kMetricsOwner);
+    const bool controlsSnapshotValid = metrics.FinalizeSnapshot(&METRICS_OWNER);
     if (!controlsSnapshotValid) {
         std::cerr << "Core Metrics final snapshot failed\n";
         return EXIT_CODE_SNAPSHOT_FAILED;
@@ -298,27 +298,27 @@ int RunHotMode(const ibmw_reporter_v1* api, std::string_view hotKind)
         if (slot == nullptr) {
             std::cerr << "Reporter slot registration failed\n";
 #ifdef IBMW_ENABLE_CORE_METRICS
-            metrics.FinalizeSnapshot(&kMetricsOwner);
+            metrics.FinalizeSnapshot(&METRICS_OWNER);
 #endif
             return EXIT_CODE_SLOT_REGISTRATION_FAILED;
         }
     }
 #ifdef IBMW_ENABLE_CORE_METRICS
-    metrics.Start(&kMetricsOwner);
+    metrics.Start(&METRICS_OWNER);
 #endif
-    Run(api, slot, kWarmup);
+    Run(api, slot, WARMUP);
     const auto begin = std::chrono::steady_clock::now();
-    Run(api, slot, kMeasured);
+    Run(api, slot, MEASURED);
     const auto end = std::chrono::steady_clock::now();
 #ifdef IBMW_ENABLE_CORE_METRICS
-    if (!metrics.FinalizeSnapshot(&kMetricsOwner)) {
+    if (!metrics.FinalizeSnapshot(&METRICS_OWNER)) {
         std::cerr << "Core Metrics final snapshot failed\n";
         return EXIT_CODE_SNAPSHOT_FAILED;
     }
 #endif
     const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end - begin).count();
-    std::cout << "{\"iterations\":" << kMeasured << ",\"elapsed_ns\":" << ns;
-    std::cout << ",\"ns_per_op\":" << (static_cast<double>(ns) / kMeasured);
+    std::cout << "{\"iterations\":" << MEASURED << ",\"elapsed_ns\":" << ns;
+    std::cout << ",\"ns_per_op\":" << (static_cast<double>(ns) / MEASURED);
     std::cout << ",\"reporter_bound\":" << (api ? "true" : "false") << "}\n";
     return 0;
 }
@@ -346,7 +346,7 @@ int main(int argc, char** argv)
     }
 #ifdef IBMW_ENABLE_CORE_METRICS
     auto& metrics = ibmw::runtime::core::observability::CoreMetricsController();
-    metrics.Initialize(&kMetricsOwner);
+    metrics.Initialize(&METRICS_OWNER);
     const char* mode = std::getenv("IBMW_CORE_METRICS");
     const bool countersRequested = mode != nullptr && std::string_view(mode) == "counters";
     if (metrics.Enabled() != countersRequested) {
@@ -360,7 +360,7 @@ int main(int argc, char** argv)
 #ifdef IBMW_ENABLE_CORE_METRICS
     if ((api != nullptr) != countersRequested) {
         std::cerr << "Reporter binding does not match the Core Metrics mode\n";
-        metrics.FinalizeSnapshot(&kMetricsOwner);
+        metrics.FinalizeSnapshot(&METRICS_OWNER);
         return EXIT_CODE_PRECONDITION_FAILED;
     }
 #endif

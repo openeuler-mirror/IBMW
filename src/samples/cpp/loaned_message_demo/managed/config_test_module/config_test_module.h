@@ -54,8 +54,8 @@ private:
     ibmw::Runtime core_;
     ibmw::extensions::dds_extension::DdsTransportDriver* driver_ = nullptr;
 
-    int tests_passed_ = 0;
-    int tests_failed_ = 0;
+    int testsPassed_ = 0;
+    int testsFailed_ = 0;
 };
 
 } // namespace ibmw::examples::loaned_message_demo

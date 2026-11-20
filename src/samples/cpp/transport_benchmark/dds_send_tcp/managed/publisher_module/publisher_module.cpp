@@ -44,11 +44,11 @@ bool PublisherModule::Setup(ibmw::Runtime core)
 
     auto cfgPath = core_.GetConfigurator().GetConfigFilePath();
     opts_ = LoadBenchOptions(cfgPath);
-    if (SendPayloadSizeLabel(opts_.payload_bytes) == nullptr) {
+    if (SendPayloadSizeLabel(opts_.payloadBytes) == nullptr) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
                "PublisherModule: payload_bytes={} not in supported bench "
                "matrix (1024/4096/16384/65536/262144/1048576/4194304)",
-               opts_.payload_bytes);
+               opts_.payloadBytes);
         return false;
     }
 
@@ -78,8 +78,8 @@ bool PublisherModule::Setup(ibmw::Runtime core)
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "PublisherModule Setup OK: label={} payload_bytes={} ({}) hz={} "
            "duration_sec={} warmup={}",
-           opts_.label, opts_.payload_bytes, SendPayloadSizeLabel(opts_.payload_bytes), opts_.hz, opts_.duration_sec,
-           opts_.warmup_messages);
+           opts_.label, opts_.payloadBytes, SendPayloadSizeLabel(opts_.payloadBytes), opts_.hz, opts_.durationSec,
+           opts_.warmupMessages);
     return true;
 }
 
@@ -108,7 +108,7 @@ void PublisherModule::PublishLoop()
 
     const auto periodNs =
         std::chrono::nanoseconds(static_cast<int64_t>(1'000'000'000ULL / std::max<uint32_t>(opts_.hz, 1)));
-    const auto deadline = clock::now() + std::chrono::seconds(opts_.duration_sec);
+    const auto deadline = clock::now() + std::chrono::seconds(opts_.durationSec);
 
     uint32_t seq = 0;
     auto nextTick = clock::now();
@@ -131,7 +131,7 @@ void PublisherModule::PublishLoop()
             // interchangeable.
             ibmw::transport::Send(std::get<SenderSlot<SendT>>(senders_).sender, *msg);
         };
-        if (!DispatchSendByPayloadBytes(opts_.payload_bytes, sendOne)) {
+        if (!DispatchSendByPayloadBytes(opts_.payloadBytes, sendOne)) {
             // Caught by the Setup() validation; defensive only.
         }
         ++seq;

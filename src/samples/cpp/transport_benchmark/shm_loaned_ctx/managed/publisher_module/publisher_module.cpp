@@ -49,11 +49,11 @@ bool PublisherModule::Setup(ibmw::Runtime core)
 
     auto cfgPath = core_.GetConfigurator().GetConfigFilePath();
     opts_ = LoadBenchOptions(cfgPath);
-    if (PayloadSizeLabel(opts_.payload_bytes) == nullptr) {
+    if (PayloadSizeLabel(opts_.payloadBytes) == nullptr) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
                "PublisherModule: payload_bytes={} not in supported bench "
                "matrix (1024/4096/16384/65536/262144/1048576/4194304)",
-               opts_.payload_bytes);
+               opts_.payloadBytes);
         return false;
     }
 
@@ -65,7 +65,7 @@ bool PublisherModule::Setup(ibmw::Runtime core)
         slot.sender = core_.GetTransport().GetPublisher(std::string(kTopic));
         if (!ibmw::transport::RegisterSendType<PlainT>(slot.sender)) {
             MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
-                   "PublisherModule: RegisterSendType<{}> failed", PayloadSizeLabel(PlainT::kPayloadBytes));
+                   "PublisherModule: RegisterSendType<{}> failed", PayloadSizeLabel(PlainT::PAYLOAD_BYTES));
             return false;
         }
         return true;
@@ -77,8 +77,8 @@ bool PublisherModule::Setup(ibmw::Runtime core)
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "PublisherModule Setup OK: label={} payload_bytes={} ({}) hz={} "
            "duration_sec={} warmup={}",
-           opts_.label, opts_.payload_bytes, PayloadSizeLabel(opts_.payload_bytes), opts_.hz, opts_.duration_sec,
-           opts_.warmup_messages);
+           opts_.label, opts_.payloadBytes, PayloadSizeLabel(opts_.payloadBytes), opts_.hz, opts_.durationSec,
+           opts_.warmupMessages);
     return true;
 }
 
@@ -100,7 +100,7 @@ bool PublisherModule::Run()
 
     running_ = true;
     thread_ = std::thread([this]() { PublishLoop(); });
-    if (opts_.measure_begin_monotonic_ns != 0) {
+    if (opts_.measureBeginMonotonicNs != 0) {
         std::cout << "PERF_PUBLISHER_RUNNING" << std::endl;
     }
     return true;
@@ -112,13 +112,13 @@ void PublisherModule::Stop()
     if (thread_.joinable()) {
         thread_.join();
     }
-    if (!opts_.publisher_status_path.empty()) {
-        std::ofstream out(opts_.publisher_status_path, std::ios::trunc);
+    if (!opts_.publisherStatusPath.empty()) {
+        std::ofstream out(opts_.publisherStatusPath, std::ios::trunc);
         if (out) {
             const bool valid = completed_send_window_ && measured_attempts_ > 0 && measured_fail_ == 0 &&
                                measured_success_ == measured_attempts_;
-            out << "{\n  \"measure_begin_monotonic_ns\": " << opts_.measure_begin_monotonic_ns;
-            out << ",\n  \"measure_end_monotonic_ns\": " << opts_.measure_end_monotonic_ns;
+            out << "{\n  \"measure_begin_monotonic_ns\": " << opts_.measureBeginMonotonicNs;
+            out << ",\n  \"measure_end_monotonic_ns\": " << opts_.measureEndMonotonicNs;
             out << ",\n  \"attempts\": " << measured_attempts_ << ",\n  \"success\": " << measured_success_;
             out << ",\n  \"fail\": " << measured_fail_ << ",\n  \"first_attempt_seq\": " << first_attempt_seq_;
             out << ",\n  \"last_attempt_seq\": " << last_attempt_seq_;
@@ -163,7 +163,7 @@ void PublisherModule::PublishOne(uint32_t seq, bool sharedWindow, ibmw::transpor
        exactly as before. */
     if (sharedWindow) {
         const uint64_t sendNs = ExtractBenchPlainSendNs(*msg);
-        const bool measured = sendNs >= opts_.measure_begin_monotonic_ns && sendNs < opts_.measure_end_monotonic_ns;
+        const bool measured = sendNs >= opts_.measureBeginMonotonicNs && sendNs < opts_.measureEndMonotonicNs;
         if (measured) {
             NoteAttempt(seq);
         }
@@ -184,16 +184,16 @@ void PublisherModule::PublishLoop()
 {
     using clock = std::chrono::steady_clock;
 
-    const uint32_t batch = std::max<uint32_t>(opts_.batch_size, 1);
+    const uint32_t batch = std::max<uint32_t>(opts_.batchSize, 1);
     const auto batchPeriodNs = BatchPacingPeriod(opts_.hz, batch);
-    const auto deadline = clock::now() + std::chrono::seconds(opts_.duration_sec);
+    const auto deadline = clock::now() + std::chrono::seconds(opts_.durationSec);
     // Shared measurement window of the shm core_metrics gate (same arithmetic as
     // iox_loaned_ctx); without it the duration-based loop below is unchanged.
-    const bool sharedWindow = opts_.measure_begin_monotonic_ns != 0;
-    const auto begin = clock::time_point(std::chrono::nanoseconds(opts_.measure_begin_monotonic_ns));
-    const auto end = clock::time_point(std::chrono::nanoseconds(opts_.measure_end_monotonic_ns));
-    const auto sendBegin = begin - std::chrono::seconds(opts_.warmup_sec);
-    const auto sendEnd = end + std::chrono::seconds(opts_.duration_sec - opts_.warmup_sec - opts_.measured_sec);
+    const bool sharedWindow = opts_.measureBeginMonotonicNs != 0;
+    const auto begin = clock::time_point(std::chrono::nanoseconds(opts_.measureBeginMonotonicNs));
+    const auto end = clock::time_point(std::chrono::nanoseconds(opts_.measureEndMonotonicNs));
+    const auto sendBegin = begin - std::chrono::seconds(opts_.warmupSec);
+    const auto sendEnd = end + std::chrono::seconds(opts_.durationSec - opts_.warmupSec - opts_.measuredSec);
     const auto stopAt = sharedWindow ? sendEnd : deadline;
 
     // Same header as Send(): the subscriber sees byte-identical frames.
@@ -212,7 +212,7 @@ void PublisherModule::PublishLoop()
             auto publishOne = [this, seq, sharedWindow, &ctx, &publishFailed](auto typeTag) {
                 PublishOne<typename decltype(typeTag)::type>(seq, sharedWindow, ctx, publishFailed);
             };
-            if (!DispatchByPayloadBytes(opts_.payload_bytes, publishOne)) {
+            if (!DispatchByPayloadBytes(opts_.payloadBytes, publishOne)) {
                 ++publishFailed; // caught by Setup() validation; defensive only
             }
             ++seq;

@@ -49,15 +49,15 @@ namespace {
 constexpr uint64_t DECIMAL_BASE = 10;
 // Exit code of a command-line usage error.
 constexpr int EXIT_CODE_USAGE = 2;
-constexpr size_t kPayloadBytes = 4096;
-constexpr uint8_t kFillerMagic = 0xA5;
-constexpr char kTopic[] = "/mw_perf/payload_4kb";
-constexpr char kType[] = "std_msgs/msg/UInt8MultiArray";
+constexpr size_t PAYLOAD_BYTES = 4096;
+constexpr uint8_t FILLER_MAGIC = 0xA5;
+constexpr char TOPIC[] = "/mw_perf/payload_4kb";
+constexpr char TYPE[] = "std_msgs/msg/UInt8MultiArray";
 
 struct Options {
     std::string role;
     std::string config;
-    std::string topic{kTopic};
+    std::string topic{TOPIC};
     std::string csv;
     std::string status;
     std::string jsonl;
@@ -158,12 +158,12 @@ bool Parse(int argc, char** argv)
         }
     }
     return (g_options.role == "pub" || g_options.role == "sub") && !g_options.config.empty() &&
-           g_options.topic == kTopic;
+           g_options.topic == TOPIC;
 }
 
 void Usage(const char* program)
 {
-    std::cerr << "Usage: " << program << " --role pub|sub --config FILE [--topic " << kTopic;
+    std::cerr << "Usage: " << program << " --role pub|sub --config FILE [--topic " << TOPIC;
     std::cerr << "] [--hz N] [--warmup-messages N] [--message-count N] [--csv PATH]"
                  " [--status PATH] [--jsonl PATH]\n";
 }
@@ -174,15 +174,15 @@ public:
     bool Setup(ibmw::Runtime core) override
     {
         sender_ = core.GetTransport().GetPublisher(g_options.topic);
-        return ibmw::ros2::transport::RegisterSendType<std_msgs::msg::UInt8MultiArray>(sender_, kType);
+        return ibmw::ros2::transport::RegisterSendType<std_msgs::msg::UInt8MultiArray>(sender_, TYPE);
     }
-    bool PublisherOk() const { return publisher_ok_; }
+    bool PublisherOk() const { return publisherOk_; }
     bool Run() override
     {
         running_ = true;
         thread_ = std::thread([this] {
             if (!WaitForSubscriberMatch()) {
-                publisher_ok_ = false;
+                publisherOk_ = false;
                 if (g_engine) {
                     g_engine->Shutdown();
                 }
@@ -192,11 +192,11 @@ public:
             auto next = std::chrono::steady_clock::now();
             for (uint64_t seq = 0; running_ && seq < g_options.warmup + g_options.count; ++seq) {
                 std_msgs::msg::UInt8MultiArray msg;
-                msg.data.assign(kPayloadBytes, kFillerMagic);
+                msg.data.assign(PAYLOAD_BYTES, FILLER_MAGIC);
                 const uint64_t sendNs = ibmw::common::util::MonotonicNs();
                 std::copy_n(reinterpret_cast<const uint8_t*>(&sendNs), sizeof(sendNs), msg.data.data());
                 std::copy_n(reinterpret_cast<const uint8_t*>(&seq), sizeof(seq), msg.data.data() + sizeof(sendNs));
-                ibmw::ros2::transport::Send(sender_, kType, msg);
+                ibmw::ros2::transport::Send(sender_, TYPE, msg);
                 next += period;
                 std::this_thread::sleep_until(next);
             }
@@ -222,7 +222,7 @@ public:
 private:
     bool WaitForSubscriberMatch()
     {
-        using clock = std::chrono::steady_clock;
+        using Clock = std::chrono::steady_clock;
         constexpr auto kMatchTimeout = std::chrono::seconds(10);
         constexpr auto kMatchPoll = std::chrono::milliseconds(50);
 
@@ -233,10 +233,10 @@ private:
 
         const std::string ddsTopic = ibmw::extensions::dds_extension::ROS2TypeHelper::ConvertToDdsTopicName(
             g_options.topic, driver_->GetOptions().ros2_topic_prefix);
-        const auto deadline = clock::now() + kMatchTimeout;
+        const auto deadline = Clock::now() + kMatchTimeout;
         bool querySucceeded = false;
         int matchedCount = -1;
-        while (running_ && clock::now() <= deadline) {
+        while (running_ && Clock::now() <= deadline) {
             matchedCount = driver_->GetPublicationMatchedCount(ddsTopic);
             if (matchedCount >= 0) {
                 querySucceeded = true;
@@ -261,7 +261,7 @@ private:
     ibmw::transport::SenderRef sender_;
     ibmw::extensions::dds_extension::DdsTransportDriver* driver_{nullptr};
     std::atomic<bool> running_{false};
-    std::atomic<bool> publisher_ok_{true};
+    std::atomic<bool> publisherOk_{true};
     std::thread thread_;
     IBMW_USE_DRIVER(ibmw::extensions::dds_extension::DdsTransportDriver, driver_)
 };
@@ -269,21 +269,21 @@ private:
 // True for a 4 KB payload whose filler after the 16-byte header is all zero or all filler magic.
 bool HasValidPayload(const std_msgs::msg::UInt8MultiArray& msg)
 {
-    if (msg.data.size() != kPayloadBytes) {
+    if (msg.data.size() != PAYLOAD_BYTES) {
         return false;
     }
     bool zeroFiller = true;
     bool magicFiller = true;
     for (size_t i = 16; i < msg.data.size(); ++i) {
         zeroFiller = zeroFiller && msg.data[i] == 0;
-        magicFiller = magicFiller && msg.data[i] == kFillerMagic;
+        magicFiller = magicFiller && msg.data[i] == FILLER_MAGIC;
     }
     return zeroFiller || magicFiller;
 }
 
 class SubscriberModule final : public ibmw::Module {
 public:
-    SubscriberModule() : stats_("abc_dds_4KB"), seen_(g_options.count, false), latency_records_(g_options.count)
+    SubscriberModule() : stats_("abc_dds_4KB"), seen_(g_options.count, false), latencyRecords_(g_options.count)
     {
         stats_.Reserve(g_options.count);
         if (!g_options.jsonl.empty()) {
@@ -291,25 +291,25 @@ public:
             const char* schema = std::getenv("MW_PERF_ARTIFACT_SCHEMA_VERSION");
             const char* producerPidEnv = std::getenv("MW_PERF_PRODUCER_PID");
             const char* producerStartTicksEnv = std::getenv("MW_PERF_PRODUCER_START_TIME_TICKS");
-            run_id_ = run ? run : "";
-            artifact_ready_ = !run_id_.empty() && schema && std::string(schema) == ibmw::abc::kLatencySchema &&
-                              PositiveUint64(producerPidEnv, &producer_pid_) &&
-                              PositiveUint64(producerStartTicksEnv, &producer_start_ticks_);
+            runId_ = run ? run : "";
+            artifactReady_ = !runId_.empty() && schema && std::string(schema) == ibmw::abc::LATENCY_SCHEMA &&
+                             PositiveUint64(producerPidEnv, &producerPid_) &&
+                             PositiveUint64(producerStartTicksEnv, &producerStartTicks_);
             jsonl_.open(g_options.jsonl, std::ios::out | std::ios::trunc);
-            artifact_ready_ = artifact_ready_ && static_cast<bool>(jsonl_);
-            if (!artifact_ready_) {
+            artifactReady_ = artifactReady_ && static_cast<bool>(jsonl_);
+            if (!artifactReady_) {
                 std::cerr << "Failed to initialize strict latency artifact\n";
             }
         }
     }
-    bool ArtifactReady() const { return artifact_ready_; }
-    bool ArtifactOk() const { return artifact_ok_; }
+    bool ArtifactReady() const { return artifactReady_; }
+    bool ArtifactOk() const { return artifactOk_; }
     ibmw::ModuleDescriptor Info() const override { return {.module_name = "AbcDdsSubscriberModule"}; }
     bool Setup(ibmw::Runtime core) override
     {
         auto receiver = core.GetTransport().GetSubscriber(g_options.topic);
         return ibmw::ros2::transport::OnMessage<std_msgs::msg::UInt8MultiArray>(
-            receiver, kType,
+            receiver, TYPE,
             [this](ibmw::transport::ContextRef, const std::shared_ptr<const std_msgs::msg::UInt8MultiArray>& msg) {
                 OnSample(msg);
             });
@@ -320,8 +320,8 @@ public:
         std::lock_guard<std::mutex> lock(mu_);
         std::cout << stats_.ToHumanString() << '\n';
         const bool valid = unique_ == g_options.count && received_ == g_options.count && duplicate_ == 0 &&
-                           out_of_order_ == 0 && invalid_payload_ == 0 && invalid_timestamp_ == 0;
-        if (!g_options.jsonl.empty() && artifact_ready_) {
+                           outOfOrder_ == 0 && invalidPayload_ == 0 && invalidTimestamp_ == 0;
+        if (!g_options.jsonl.empty() && artifactReady_) {
             WriteArtifact(valid);
         }
         if (!g_options.status.empty()) {
@@ -338,7 +338,7 @@ private:
     {
         if (!msg || !HasValidPayload(*msg)) {
             std::lock_guard<std::mutex> lock(mu_);
-            ++invalid_payload_;
+            ++invalidPayload_;
             return;
         }
         uint64_t sendNs = 0;
@@ -352,15 +352,15 @@ private:
         std::lock_guard<std::mutex> lock(mu_);
         ++received_;
         if (sendNs == 0 || sendNs > now) {
-            ++invalid_timestamp_;
+            ++invalidTimestamp_;
             return;
         }
         const size_t index = static_cast<size_t>(seq - g_options.warmup);
-        if (have_last_ && seq <= last_seq_) {
-            ++out_of_order_;
+        if (haveLast_ && seq <= lastSeq_) {
+            ++outOfOrder_;
         }
-        last_seq_ = seq;
-        have_last_ = true;
+        lastSeq_ = seq;
+        haveLast_ = true;
         if (seen_[index]) {
             ++duplicate_;
             return;
@@ -368,7 +368,7 @@ private:
         seen_[index] = true;
         ++unique_;
         stats_.Add(now - sendNs);
-        latency_records_[index] = {seq, sendNs, now, msg->data.size()};
+        latencyRecords_[index] = {seq, sendNs, now, msg->data.size()};
         if (unique_ == g_options.count && g_engine) {
             g_engine->Shutdown();
         }
@@ -380,12 +380,12 @@ private:
         records.reserve(unique_);
         for (size_t i = 0; i < seen_.size(); ++i) {
             if (seen_[i]) {
-                records.push_back(latency_records_[i]);
+                records.push_back(latencyRecords_[i]);
             }
         }
-        artifact_ok_ = ibmw::abc::WriteLatencyArtifact(jsonl_, records, run_id_, producer_pid_, producer_start_ticks_,
-                                                       g_options.topic, valid && records.size() == g_options.count);
-        if (!artifact_ok_) {
+        artifactOk_ = ibmw::abc::WriteLatencyArtifact(jsonl_, records, runId_, producerPid_, producerStartTicks_,
+                                                      g_options.topic, valid && records.size() == g_options.count);
+        if (!artifactOk_) {
             std::cerr << "Failed to finalize strict latency artifact\n";
         }
     }
@@ -397,8 +397,8 @@ private:
         out << ",\n  \"attempted_measured\": " << g_options.count << ",\n  \"received_measured\": " << received_;
         out << ",\n  \"unique_measured\": " << unique_;
         out << ",\n  \"missing\": " << (g_options.count > unique_ ? g_options.count - unique_ : 0);
-        out << ",\n  \"duplicate\": " << duplicate_ << ",\n  \"out_of_order\": " << out_of_order_ << ",\n";
-        out << "  \"invalid_payload\": " << invalid_payload_ << ",\n  \"invalid_timestamp\": " << invalid_timestamp_;
+        out << ",\n  \"duplicate\": " << duplicate_ << ",\n  \"out_of_order\": " << outOfOrder_ << ",\n";
+        out << "  \"invalid_payload\": " << invalidPayload_ << ",\n  \"invalid_timestamp\": " << invalidTimestamp_;
         out << ",\n";
         out << "  \"valid\": " << (valid ? "true" : "false") << "\n}\n";
     }
@@ -418,20 +418,20 @@ private:
     uint32_t received_{0};
     uint32_t unique_{0};
     uint32_t duplicate_{0};
-    uint32_t out_of_order_{0};
-    uint32_t invalid_payload_{0};
-    uint32_t invalid_timestamp_{0};
-    uint64_t last_seq_{0};
-    bool have_last_{false};
+    uint32_t outOfOrder_{0};
+    uint32_t invalidPayload_{0};
+    uint32_t invalidTimestamp_{0};
+    uint64_t lastSeq_{0};
+    bool haveLast_{false};
     ibmw::common::util::LatencyStats stats_;
     std::vector<bool> seen_;
-    std::vector<ibmw::abc::LatencyRecord> latency_records_;
+    std::vector<ibmw::abc::LatencyRecord> latencyRecords_;
     std::ofstream jsonl_;
-    std::string run_id_;
-    uint64_t producer_pid_{0};
-    uint64_t producer_start_ticks_{0};
-    bool artifact_ready_{true};
-    bool artifact_ok_{true};
+    std::string runId_;
+    uint64_t producerPid_{0};
+    uint64_t producerStartTicks_{0};
+    bool artifactReady_{true};
+    bool artifactOk_{true};
 };
 
 // SIGINT/SIGTERM only write the signal number to a pipe (async-signal-safe);

@@ -39,7 +39,7 @@ std::string MakeDdsMsgType()
 } // namespace
 
 // Per-chunk handler. The payload starts with a BenchPlainHeader
-// (24 B) regardless of N, so we can pull send_ns out of any size as
+// (24 B) regardless of N, so we can pull sendNs out of any size as
 // long as size >= sizeof(BenchPlainHeader). We treat the typed
 // `const T&` as the SHM chunk base and reinterpret the first 24 B as
 // a BenchPlainHeader, mirroring the previous raw-callback shape.
@@ -58,11 +58,11 @@ void SubscriberModule::HandleChunk(const void* payload, size_t size)
     // iceoryx chunk is 8-byte aligned in practice.
     std::copy_n(static_cast<const char*>(payload), sizeof(BenchPlainHeader), reinterpret_cast<char*>(&header));
 
-    uint64_t latencyNs = (recvNs >= header.send_ns) ? (recvNs - header.send_ns) : 0;
-    uint32_t seq = static_cast<uint32_t>(header.sequence_num);
+    uint64_t latencyNs = (recvNs >= header.sendNs) ? (recvNs - header.sendNs) : 0;
+    uint32_t seq = static_cast<uint32_t>(header.sequenceNum);
     // Skip warmup samples to avoid first-publish JIT/COW penalties
     // skewing the percentile tail.
-    if (seq < opts_.warmup_messages) {
+    if (seq < opts_.warmupMessages) {
         return;
     }
 
@@ -82,7 +82,7 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     stats_ = ibmw::common::util::LatencyStats(opts_.label);
     // Reserve room for `duration_sec * hz` plus 20% headroom so Add() is
     // amortised O(1) without vector reallocation skewing tail latency.
-    size_t expected = static_cast<size_t>(opts_.duration_sec) * static_cast<size_t>(opts_.hz);
+    size_t expected = static_cast<size_t>(opts_.durationSec) * static_cast<size_t>(opts_.hz);
     stats_.Reserve(expected + expected / RESERVE_HEADROOM_DIVISOR + RESERVE_SLACK);
 
     // Resolve the subscriber once. The transport bus de-dups on topic
@@ -108,7 +108,7 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
         if (!ok) {
             MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
                    "SubscriberModule: LoanedSubscriber<{}>::AttachBytes failed",
-                   PayloadSizeLabel(PlainT::kPayloadBytes));
+                   PayloadSizeLabel(PlainT::PAYLOAD_BYTES));
             return false;
         }
         return true;
@@ -120,8 +120,8 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "SubscriberModule Setup OK: label={} payload_bytes={} hz={} "
            "duration_sec={} csv={}",
-           opts_.label, opts_.payload_bytes, opts_.hz, opts_.duration_sec,
-           opts_.csv_path.empty() ? "<none>" : opts_.csv_path);
+           opts_.label, opts_.payloadBytes, opts_.hz, opts_.durationSec,
+           opts_.csvPath.empty() ? "<none>" : opts_.csvPath);
     return true;
 }
 
@@ -149,8 +149,8 @@ void SubscriberModule::Stop()
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo, "SubscriberModule Stop: received={} dropped={} {}",
            received, dropped, human);
 
-    if (!opts_.csv_path.empty()) {
-        BenchCsvWriter::FinalizeAndAppend(opts_.csv_path, stats_);
+    if (!opts_.csvPath.empty()) {
+        BenchCsvWriter::FinalizeAndAppend(opts_.csvPath, stats_);
     }
 }
 

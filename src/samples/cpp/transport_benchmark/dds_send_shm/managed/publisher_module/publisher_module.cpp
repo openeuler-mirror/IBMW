@@ -86,11 +86,11 @@ bool PublisherModule::Setup(ibmw::Runtime core)
 
     auto cfgPath = core_.GetConfigurator().GetConfigFilePath();
     opts_ = LoadBenchOptions(cfgPath);
-    if (SendPayloadSizeLabel(opts_.payload_bytes) == nullptr) {
+    if (SendPayloadSizeLabel(opts_.payloadBytes) == nullptr) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
                "PublisherModule: payload_bytes={} not in supported bench "
                "matrix (1024/4096/16384/65536/262144/1048576/4194304)",
-               opts_.payload_bytes);
+               opts_.payloadBytes);
         return false;
     }
 
@@ -120,8 +120,8 @@ bool PublisherModule::Setup(ibmw::Runtime core)
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "PublisherModule Setup OK: label={} payload_bytes={} ({}) hz={} "
            "duration_sec={} message_count={} start_delay_ms={} warmup={}",
-           opts_.label, opts_.payload_bytes, SendPayloadSizeLabel(opts_.payload_bytes), opts_.hz, opts_.duration_sec,
-           opts_.message_count, opts_.start_delay_ms, opts_.warmup_messages);
+           opts_.label, opts_.payloadBytes, SendPayloadSizeLabel(opts_.payloadBytes), opts_.hz, opts_.durationSec,
+           opts_.messageCount, opts_.startDelayMs, opts_.warmupMessages);
     return true;
 }
 
@@ -151,12 +151,12 @@ bool PublisherModule::WaitForSelectedPublisherMatch()
     constexpr auto kWriterMatchPoll = std::chrono::milliseconds(50);
 
     std::string ddsTopic;
-    bool known = DispatchSendByPayloadBytes(opts_.payload_bytes, [&ddsTopic](auto typeTag) {
+    bool known = DispatchSendByPayloadBytes(opts_.payloadBytes, [&ddsTopic](auto typeTag) {
         ddsTopic = NativeDdsTopicName<typename decltype(typeTag)::type>();
     });
     if (!known) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
-               "PublisherModule: unsupported payload_bytes={} during match wait", opts_.payload_bytes);
+               "PublisherModule: unsupported payload_bytes={} during match wait", opts_.payloadBytes);
         return false;
     }
 
@@ -185,8 +185,8 @@ bool PublisherModule::ShouldContinue(uint32_t seq, std::chrono::steady_clock::ti
     if (!running_) {
         return false;
     }
-    if (opts_.message_count > 0) {
-        return seq < opts_.message_count;
+    if (opts_.messageCount > 0) {
+        return seq < opts_.messageCount;
     }
     return std::chrono::steady_clock::now() < deadline;
 }
@@ -226,7 +226,7 @@ void PublisherModule::PublishLoop()
                "writer did not match a subscriber");
         return;
     }
-    const auto deadline = clock::now() + std::chrono::seconds(opts_.duration_sec);
+    const auto deadline = clock::now() + std::chrono::seconds(opts_.durationSec);
 
     uint32_t seq = 0;
     const bool profileEnabled = IsPublisherProfileEnabled();
@@ -234,8 +234,8 @@ void PublisherModule::PublishLoop()
     PhaseProfile sendProfile;
     // Optional extra delay after the match (still inside the duration window,
     // as before) for configs that want the subscriber side to settle further.
-    if (opts_.start_delay_ms > 0) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(opts_.start_delay_ms));
+    if (opts_.startDelayMs > 0) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(opts_.startDelayMs));
     }
     auto nextTick = clock::now();
 
@@ -247,7 +247,7 @@ void PublisherModule::PublishLoop()
         auto sendOne = [this, seq, profileEnabled, &fillProfile, &sendProfile](auto typeTag) {
             SendOne<typename decltype(typeTag)::type>(seq, profileEnabled, fillProfile, sendProfile);
         };
-        if (!DispatchSendByPayloadBytes(opts_.payload_bytes, sendOne)) {
+        if (!DispatchSendByPayloadBytes(opts_.payloadBytes, sendOne)) {
             // Caught by the Setup() validation; defensive only.
         }
         ++seq;
@@ -257,7 +257,7 @@ void PublisherModule::PublishLoop()
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "PublisherModule done: total_seq={} mode={} target_count={} duration_sec={}", seq,
-           opts_.message_count > 0 ? "fixed_count" : "duration", opts_.message_count, opts_.duration_sec);
+           opts_.messageCount > 0 ? "fixed_count" : "duration", opts_.messageCount, opts_.durationSec);
     if (profileEnabled) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
                "PublisherModule publish profile: fill_count={} fill_avg_ns={} "

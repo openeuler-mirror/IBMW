@@ -25,8 +25,8 @@
 #include "std_msgs/msg/u_int8_multi_array.hpp"
 using namespace std::chrono_literals;
 namespace {
-constexpr char kRaw[] = "/mw_perf/topology/raw";
-constexpr char kDerived[] = "/mw_perf/topology/derived";
+constexpr char RAW[] = "/mw_perf/topology/raw";
+constexpr char DERIVED[] = "/mw_perf/topology/derived";
 // Exit code of a command-line usage error.
 constexpr int EXIT_CODE_USAGE = 2;
 constexpr size_t QOS_DEPTH = 32;
@@ -42,7 +42,7 @@ void Status(const ibmw::topology::Options& o, uint64_t received, uint64_t unique
         return;
     }
     std::ofstream f(o.status);
-    f << "{\"schema\":\"mw_perf.topology.status.v1\",\"role\":\"" << o.role << "\",\"sink_id\":\"" << o.sink_id;
+    f << "{\"schema\":\"mw_perf.topology.status.v1\",\"role\":\"" << o.role << "\",\"sink_id\":\"" << o.sinkId;
     f << "\",\"attempted_total\":" << o.warmup + o.count << ",\"attempted_measured\":" << o.count;
     f << ",\"received_measured\":" << received << ",\"unique_measured\":" << unique;
     f << ",\"missing\":" << o.count - std::min<uint64_t>(o.count, unique) << ",\"duplicate\":" << dup;
@@ -51,7 +51,7 @@ void Status(const ibmw::topology::Options& o, uint64_t received, uint64_t unique
 }
 // Receive-side counters and samples of one sink.
 struct SinkState {
-    explicit SinkState(const ibmw::topology::Options& o) : stats("topology_ros2_" + o.sink_id), seen(o.count)
+    explicit SinkState(const ibmw::topology::Options& o) : stats("topology_ros2_" + o.sinkId), seen(o.count)
     {
         stats.Reserve(o.count);
         records.reserve(o.count);
@@ -132,7 +132,7 @@ int Sink(const ibmw::topology::Options& o, std::shared_ptr<rclcpp::Node> n,
     auto qos = rclcpp::QoS(rclcpp::KeepLast(QOS_DEPTH)).reliable().durability_volatile();
     SinkState st(o);
     auto sub = n->create_subscription<std_msgs::msg::UInt8MultiArray>(
-        kDerived, qos, [&o, &st](std_msgs::msg::UInt8MultiArray::ConstSharedPtr m) { OnSinkSample(o, st, *m); });
+        DERIVED, qos, [&o, &st](std_msgs::msg::UInt8MultiArray::ConstSharedPtr m) { OnSinkSample(o, st, *m); });
     *keep = sub;
     rclcpp::spin(n);
     uint64_t pid = 0;
@@ -145,7 +145,7 @@ int Sink(const ibmw::topology::Options& o, std::shared_ptr<rclcpp::Node> n,
         jf.open(o.jsonl);
     }
     bool artifact = o.jsonl.empty() || ibmw::topology::WriteArtifact(jf, st.records, run ? run : "", "ROS2", "sink",
-                                                                     o.sink_id, pid, ticks, kDerived, valid);
+                                                                     o.sinkId, pid, ticks, DERIVED, valid);
     Status(o, st.received, st.unique, st.dup, st.order, st.bad, valid && artifact);
     if (valid && !o.csv.empty()) {
         AppendCsv(o, st.stats);
@@ -154,9 +154,9 @@ int Sink(const ibmw::topology::Options& o, std::shared_ptr<rclcpp::Node> n,
 }
 int RunRelay(const std::shared_ptr<rclcpp::Node>& n, const rclcpp::QoS& qos)
 {
-    auto pub = n->create_publisher<std_msgs::msg::UInt8MultiArray>(kDerived, qos);
+    auto pub = n->create_publisher<std_msgs::msg::UInt8MultiArray>(DERIVED, qos);
     auto sub = n->create_subscription<std_msgs::msg::UInt8MultiArray>(
-        kRaw, qos, [pub](std_msgs::msg::UInt8MultiArray::ConstSharedPtr in) {
+        RAW, qos, [pub](std_msgs::msg::UInt8MultiArray::ConstSharedPtr in) {
             uint64_t s;
             uint64_t t;
             uint64_t r;
@@ -184,7 +184,7 @@ int RunRelay(const std::shared_ptr<rclcpp::Node>& n, const rclcpp::QoS& qos)
 }
 int RunSource(const ibmw::topology::Options& o, const std::shared_ptr<rclcpp::Node>& n, const rclcpp::QoS& qos)
 {
-    auto pub = n->create_publisher<std_msgs::msg::UInt8MultiArray>(kRaw, qos);
+    auto pub = n->create_publisher<std_msgs::msg::UInt8MultiArray>(RAW, qos);
     auto deadline = std::chrono::steady_clock::now() + MATCH_TIMEOUT;
     while (rclcpp::ok() && pub->get_subscription_count() == 0 && std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(MATCH_POLL_INTERVAL);

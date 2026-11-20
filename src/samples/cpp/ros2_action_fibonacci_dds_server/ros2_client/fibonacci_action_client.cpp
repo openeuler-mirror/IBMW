@@ -41,16 +41,16 @@ constexpr int FIBONACCI_RECURRENCE_ORDER = 2;
 using Fibonacci = example_interfaces::action::Fibonacci;
 using GoalHandleFibonacci = rclcpp_action::ClientGoalHandle<Fibonacci>;
 
-constexpr int32_t kMaxFibonacciOrder = 47;
+constexpr int32_t MAX_FIBONACCI_ORDER = 47;
 
 struct Options {
-    std::string action_name = "/fibonacci";
+    std::string actionName = "/fibonacci";
     std::string mode = "success";
     int order = 8;
-    int cancel_delay_ms = 250;
-    int server_wait_seconds = 10;
-    int result_wait_seconds = 20;
-    bool show_help = false;
+    int cancelDelayMs = 250;
+    int serverWaitSeconds = 10;
+    int resultWaitSeconds = 20;
+    bool showHelp = false;
 };
 
 std::string JoinSequence(const std::vector<int32_t>& sequence)
@@ -110,9 +110,9 @@ struct IntOption {
 
 constexpr IntOption INT_OPTIONS[] = {
     {"--order", &Options::order},
-    {"--cancel-delay-ms", &Options::cancel_delay_ms},
-    {"--server-wait-seconds", &Options::server_wait_seconds},
-    {"--result-wait-seconds", &Options::result_wait_seconds},
+    {"--cancel-delay-ms", &Options::cancelDelayMs},
+    {"--server-wait-seconds", &Options::serverWaitSeconds},
+    {"--result-wait-seconds", &Options::resultWaitSeconds},
 };
 
 const IntOption* FindIntOption(const std::string& arg)
@@ -134,7 +134,7 @@ bool IsValueOption(const std::string& arg)
 bool SetValueOption(const std::string& arg, const char* value, Options& options)
 {
     if (arg == "--action-name") {
-        options.action_name = value;
+        options.actionName = value;
         return true;
     }
     if (arg == "--mode") {
@@ -162,11 +162,11 @@ bool ValidateOptions(const Options& options)
         std::cerr << "Unsupported mode: " << options.mode << std::endl;
         return false;
     }
-    if (options.order <= 0 || options.order > kMaxFibonacciOrder) {
-        std::cerr << "--order must be in range 1.." << kMaxFibonacciOrder << std::endl;
+    if (options.order <= 0 || options.order > MAX_FIBONACCI_ORDER) {
+        std::cerr << "--order must be in range 1.." << MAX_FIBONACCI_ORDER << std::endl;
         return false;
     }
-    if (options.server_wait_seconds <= 0 || options.result_wait_seconds <= 0 || options.cancel_delay_ms < 0) {
+    if (options.serverWaitSeconds <= 0 || options.resultWaitSeconds <= 0 || options.cancelDelayMs < 0) {
         std::cerr << "Invalid timeout values" << std::endl;
         return false;
     }
@@ -181,7 +181,7 @@ std::optional<Options> ParseArgs(int argc, char* argv[])
         const std::string arg = argv[i++];
         if (arg == "--help" || arg == "-h") {
             PrintUsage();
-            options.show_help = true;
+            options.showHelp = true;
             return options;
         }
         if (!IsValueOption(arg)) {
@@ -260,9 +260,9 @@ rclcpp_action::Client<Fibonacci>::SendGoalOptions MakeSendGoalOptions(
 bool CancelGoal(rclcpp_action::Client<Fibonacci>& client, rclcpp::Executor& executor,
                 const GoalHandleFibonacci::SharedPtr& goalHandle, const Options& options)
 {
-    std::this_thread::sleep_for(std::chrono::milliseconds(options.cancel_delay_ms));
+    std::this_thread::sleep_for(std::chrono::milliseconds(options.cancelDelayMs));
     auto cancelFuture = client.async_cancel_goal(goalHandle);
-    const auto cancelDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(options.result_wait_seconds);
+    const auto cancelDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(options.resultWaitSeconds);
     if (!SpinUntilReady(executor, cancelFuture, cancelDeadline)) {
         static_cast<void>(Fail("timed out waiting for cancel response"));
         return false;
@@ -328,7 +328,7 @@ int RunGoal(rclcpp_action::Client<Fibonacci>& client, rclcpp::Executor& executor
     const auto sendGoalOptions = MakeSendGoalOptions(goalResponsePromise, resultPromise, feedbackRecord);
 
     auto sendGoalFuture = client.async_send_goal(goal, sendGoalOptions);
-    const auto goalDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(options.result_wait_seconds);
+    const auto goalDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(options.resultWaitSeconds);
     if (!SpinUntilReady(executor, goalResponseFuture, goalDeadline)) {
         return Fail("timed out waiting for goal response callback");
     }
@@ -349,7 +349,7 @@ int RunGoal(rclcpp_action::Client<Fibonacci>& client, rclcpp::Executor& executor
         return 1;
     }
 
-    const auto resultDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(options.result_wait_seconds);
+    const auto resultDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(options.resultWaitSeconds);
     if (!SpinUntilReady(executor, resultFuture, resultDeadline)) {
         return Fail("timed out waiting for terminal result");
     }
@@ -374,21 +374,21 @@ int main(int argc, char* argv[])
     if (!options.has_value()) {
         return EXIT_CODE_USAGE;
     }
-    if (options->show_help) {
+    if (options->showHelp) {
         return 0;
     }
 
     RosScope rosScope(argc, argv);
 
     auto node = rclcpp::Node::make_shared("ibmw_fibonacci_action_ros2_client");
-    auto client = rclcpp_action::create_client<Fibonacci>(node, options->action_name);
+    auto client = rclcpp_action::create_client<Fibonacci>(node, options->actionName);
     rclcpp::executors::SingleThreadedExecutor executor;
     executor.add_node(node);
 
-    std::cout << "[INFO] action_name=" << options->action_name << " mode=" << options->mode;
+    std::cout << "[INFO] action_name=" << options->actionName << " mode=" << options->mode;
     std::cout << " order=" << options->order << std::endl;
 
-    if (!client->wait_for_action_server(std::chrono::seconds(options->server_wait_seconds))) {
+    if (!client->wait_for_action_server(std::chrono::seconds(options->serverWaitSeconds))) {
         return Fail("action server not available within timeout");
     }
 

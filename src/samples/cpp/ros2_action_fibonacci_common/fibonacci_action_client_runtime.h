@@ -26,14 +26,14 @@
 
 namespace ibmw::samples::ros2_action_fibonacci {
 
-constexpr int8_t kClientGoalStatusUnknown = ibmw::action::kClientGoalStatusUnknown;
+constexpr int8_t CLIENT_GOAL_STATUS_UNKNOWN = ibmw::action::kClientGoalStatusUnknown;
 
 class FibonacciActionClientRuntime {
 public:
     using Runtime = ibmw::action::ClientRuntime<std::vector<int32_t>>;
     using StatusSummary = Runtime::StatusSummary;
 
-    static constexpr std::size_t kObservationCap = Runtime::kObservationCap;
+    static constexpr std::size_t OBSERVATION_CAP = Runtime::kObservationCap;
 
     struct FeedbackValidation {
         bool available = false;

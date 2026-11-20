@@ -40,7 +40,7 @@ bool PublisherModule::Run()
     running_ = true;
 
     // 启动发布线程
-    publish_thread_ = std::thread([this]() { PublishLoop(); });
+    publishThread_ = std::thread([this]() { PublishLoop(); });
 
     MW_INFO("PublisherModule started");
     return true;
@@ -50,8 +50,8 @@ void PublisherModule::Stop()
 {
     running_ = false;
 
-    if (publish_thread_.joinable()) {
-        publish_thread_.join();
+    if (publishThread_.joinable()) {
+        publishThread_.join();
     }
 
     MW_INFO("PublisherModule shutdown");
@@ -62,7 +62,7 @@ void PublisherModule::PublishLoop()
     while (running_) {
         // 创建ROS2消息
         std_msgs::msg::String msg;
-        msg.data = "Hello from Ibmw: " + std::to_string(publish_count_++);
+        msg.data = "Hello from Ibmw: " + std::to_string(publishCount_++);
 
         // 发布消息
         ibmw::ros2::transport::Send(publisher_, "std_msgs/msg/String", msg);

@@ -44,14 +44,14 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     stats_ = ibmw::common::util::LatencyStats(opts_.label);
     // Reserve room for `duration_sec * hz` plus 20% headroom so Add() is
     // amortised O(1) without vector reallocation skewing tail latency.
-    size_t expected = static_cast<size_t>(opts_.duration_sec) * static_cast<size_t>(opts_.hz);
+    size_t expected = static_cast<size_t>(opts_.durationSec) * static_cast<size_t>(opts_.hz);
     stats_.Reserve(expected + expected / RESERVE_HEADROOM_DIVISOR + RESERVE_SLACK);
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "SubscriberModule Setup OK: label={} payload_bytes={} hz={} "
            "duration_sec={} csv={}",
-           opts_.label, opts_.payload_bytes, opts_.hz, opts_.duration_sec,
-           opts_.csv_path.empty() ? "<none>" : opts_.csv_path);
+           opts_.label, opts_.payloadBytes, opts_.hz, opts_.durationSec,
+           opts_.csvPath.empty() ? "<none>" : opts_.csvPath);
     return true;
 }
 
@@ -79,7 +79,7 @@ bool SubscriberModule::RegisterWithDriver()
 
             // Skip warmup samples to avoid first-publish JIT/COW penalties
             // skewing the percentile tail.
-            if (seq < opts_.warmup_messages) {
+            if (seq < opts_.warmupMessages) {
                 return;
             }
 
@@ -123,8 +123,8 @@ void SubscriberModule::Stop()
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo, "SubscriberModule Stop: received={} dropped={} {}",
            received, dropped, human);
 
-    if (!opts_.csv_path.empty()) {
-        BenchCsvWriter::FinalizeAndAppend(opts_.csv_path, stats_);
+    if (!opts_.csvPath.empty()) {
+        BenchCsvWriter::FinalizeAndAppend(opts_.csvPath, stats_);
     }
 }
 

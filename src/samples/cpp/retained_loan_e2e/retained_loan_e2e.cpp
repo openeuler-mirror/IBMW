@@ -84,11 +84,11 @@ namespace shm_ext = ibmw::extensions::shm_extension;
 namespace iox_ext = ibmw::extensions::iceoryx_extension;
 #endif
 
-constexpr std::string_view kTopic = "/ibmw/e2e/frame_bundle";
-constexpr std::string_view kMessageType = "ibmw.realsense/FrameBundleV1";
-constexpr uint32_t kMagic = 0x49424D57U;
-constexpr uint32_t kVersion = 1U;
-constexpr size_t kPublishCount = 240U;
+constexpr std::string_view TOPIC = "/ibmw/e2e/frame_bundle";
+constexpr std::string_view MESSAGE_TYPE = "ibmw.realsense/FrameBundleV1";
+constexpr uint32_t MAGIC = 0x49424D57U;
+constexpr uint32_t VERSION = 1U;
+constexpr size_t PUBLISH_COUNT = 240U;
 // Cache-line alignment of the loaned frame and its fixed payload size.
 constexpr size_t FRAME_ALIGNMENT = 64;
 constexpr size_t FRAME_PAYLOAD_BYTES = 256;
@@ -140,7 +140,7 @@ struct alignas(FRAME_ALIGNMENT) FrameBundle {
     uint32_t magic;
     uint32_t version;
     uint64_t sequence;
-    uint32_t payload_size;
+    uint32_t payloadSize;
     std::array<uint8_t, FRAME_PAYLOAD_BYTES> payload;
     uint32_t checksum;
 };
@@ -151,8 +151,8 @@ static_assert((alignof(FrameBundle) & (alignof(FrameBundle) - 1U)) == 0U);
 uint32_t Checksum(const FrameBundle& frame) noexcept
 {
     uint32_t value = static_cast<uint32_t>(frame.sequence) ^ static_cast<uint32_t>(frame.sequence >> 32U) ^
-                     frame.magic ^ frame.version ^ frame.payload_size;
-    for (size_t i = 0; i < frame.payload_size; ++i) {
+                     frame.magic ^ frame.version ^ frame.payloadSize;
+    for (size_t i = 0; i < frame.payloadSize; ++i) {
         value = (value * 16777619U) ^ frame.payload[i];
     }
     return value;
@@ -161,10 +161,10 @@ uint32_t Checksum(const FrameBundle& frame) noexcept
 FrameBundle MakeFrame(uint64_t sequence) noexcept
 {
     FrameBundle frame{};
-    frame.magic = kMagic;
-    frame.version = kVersion;
+    frame.magic = MAGIC;
+    frame.version = VERSION;
     frame.sequence = sequence;
-    frame.payload_size = static_cast<uint32_t>(frame.payload.size());
+    frame.payloadSize = static_cast<uint32_t>(frame.payload.size());
     for (size_t i = 0; i < frame.payload.size(); ++i) {
         frame.payload[i] = static_cast<uint8_t>((sequence + i) & 0xFFU);
     }
@@ -174,8 +174,8 @@ FrameBundle MakeFrame(uint64_t sequence) noexcept
 
 bool IsValid(const FrameBundle& frame, size_t size) noexcept
 {
-    return size == sizeof(FrameBundle) && frame.magic == kMagic && frame.version == kVersion &&
-           frame.payload_size == frame.payload.size() && frame.checksum == Checksum(frame);
+    return size == sizeof(FrameBundle) && frame.magic == MAGIC && frame.version == VERSION &&
+           frame.payloadSize == frame.payload.size() && frame.checksum == Checksum(frame);
 }
 
 YAML::Node MakeConfig(bool publisher)
@@ -191,7 +191,7 @@ YAML::Node MakeConfig(bool publisher)
     root["drivers"].push_back(driver);
 
     YAML::Node topic;
-    topic["topic"] = std::string(kTopic);
+    topic["topic"] = std::string(TOPIC);
 #ifdef IBMW_RETAINED_E2E_SHM
     topic["enable_drivers"].push_back("shm");
 #else
@@ -211,23 +211,23 @@ struct Runtime {
 #ifdef IBMW_RETAINED_E2E_SHM
         shm_ext::ShmBusOptions bus_options;
         bus_options.runtime_name = std::string(runtimeId);
-        shm_bus.Initialize(bus_options);
-        auto concreteDriver = std::make_unique<shm_ext::ShmTransportDriver>(shm_bus, "shm");
+        shmBus.Initialize(bus_options);
+        auto concreteDriver = std::make_unique<shm_ext::ShmTransportDriver>(shmBus, "shm");
 #else
-        iceoryx_bus.Initialize(sizeof(FrameBundle), runtimeId);
-        auto concreteDriver = std::make_unique<iox_ext::IceoryxTransportDriver>(iceoryx_bus);
+        iceoryxBus.Initialize(sizeof(FrameBundle), runtimeId);
+        auto concreteDriver = std::make_unique<iox_ext::IceoryxTransportDriver>(iceoryxBus);
 #endif
         auto* concretePtr = concreteDriver.get();
         driver = concretePtr;
         std::unique_ptr<core_transport::TransportDriver> driver = std::move(concreteDriver);
-        transport_bus.RegisterTransportDriver(
+        transportBus.RegisterTransportDriver(
             std::move(driver),
             core_transport::TransportDriverCapabilitiesV1{
                 .shutdown_v1 = static_cast<core_transport::TransportShutdownCapabilityV1*>(concretePtr),
                 .loaned_pod_registration_v1 =
                     static_cast<core_transport::LoanedPodRegistrationCapabilityV1*>(concretePtr),
                 .retained_loan_v1 = static_cast<core_transport::RetainedLoanCapabilityV1*>(concretePtr)});
-        transport_bus.Initialize(MakeConfig(publisher));
+        transportBus.Initialize(MakeConfig(publisher));
     }
 
     ~Runtime()
@@ -239,7 +239,7 @@ struct Runtime {
 
     void Shutdown()
     {
-        transport_bus.Shutdown();
+        transportBus.Shutdown();
 #ifdef IBMW_ENABLE_CORE_METRICS
         if (!ibmw::runtime::core::observability::CoreMetricsController().FinalizeSnapshot(this)) {
             std::cerr << "METRICS_FINAL_SNAPSHOT_FAIL\n";
@@ -250,19 +250,19 @@ struct Runtime {
 
     void Start()
     {
-        transport_bus.Start();
+        transportBus.Start();
 #ifdef IBMW_ENABLE_CORE_METRICS
         ibmw::runtime::core::observability::CoreMetricsController().Start(this);
 #endif
     }
 
 #ifdef IBMW_RETAINED_E2E_SHM
-    shm_ext::ShmBus shm_bus;
-    core_transport::TransportBus transport_bus;
+    shm_ext::ShmBus shmBus;
+    core_transport::TransportBus transportBus;
     shm_ext::ShmTransportDriver* driver = nullptr;
 #else
-    iox_ext::IceoryxBus iceoryx_bus;
-    core_transport::TransportBus transport_bus;
+    iox_ext::IceoryxBus iceoryxBus;
+    core_transport::TransportBus transportBus;
     iox_ext::IceoryxTransportDriver* driver = nullptr;
 #endif
     bool shutdown = false;
@@ -271,10 +271,10 @@ struct Runtime {
 int RunPublisher()
 {
     Runtime runtime("retained_e2e_pub", true);
-    const auto& access = runtime.transport_bus.GetBusAccess("retained_e2e_pub");
+    const auto& access = runtime.transportBus.GetBusAccess("retained_e2e_pub");
     ibmw::transport::TransportRef transport(access.NativeHandle());
-    auto sender = transport.GetPublisher(kTopic);
-    if (!sender.RegisterLoanedPodTopic(kMessageType, sizeof(FrameBundle), alignof(FrameBundle))) {
+    auto sender = transport.GetPublisher(TOPIC);
+    if (!sender.RegisterLoanedPodTopic(MESSAGE_TYPE, sizeof(FrameBundle), alignof(FrameBundle))) {
         std::cerr << "RETAINED_E2E_PUBLISHER_FAIL reason=register\n";
         return EXIT_CODE_SETUP_FAILED;
     }
@@ -285,8 +285,8 @@ int RunPublisher()
 
     size_t published = 0;
     size_t loanFailures = 0;
-    for (uint64_t sequence = 1; sequence <= kPublishCount; ++sequence) {
-        auto sample = ibmw::transport::LoanedSample<FrameBundle>::Borrow(sender, kMessageType);
+    for (uint64_t sequence = 1; sequence <= PUBLISH_COUNT; ++sequence) {
+        auto sample = ibmw::transport::LoanedSample<FrameBundle>::Borrow(sender, MESSAGE_TYPE);
         if (!sample.is_valid() || sample.size_bytes() != sizeof(FrameBundle)) {
             ++loanFailures;
             std::this_thread::sleep_for(PUBLISH_INTERVAL);
@@ -356,16 +356,16 @@ int RunDirectLoanWorkload()
 struct SubscriberState {
     std::mutex mutex;
     std::condition_variable cv;
-    std::optional<ibmw::transport::ReceivedLoan> held_loan;
-    std::thread::id callback_thread;
-    size_t valid_callbacks = 0;
-    size_t invalid_callbacks = 0;
-    size_t callbacks_before_release = 0;
-    uint64_t held_sequence = 0;
+    std::optional<ibmw::transport::ReceivedLoan> heldLoan;
+    std::thread::id callbackThread;
+    size_t validCallbacks = 0;
+    size_t invalidCallbacks = 0;
+    size_t callbacksBeforeRelease = 0;
+    uint64_t heldSequence = 0;
     std::atomic_bool released{false};
-    std::atomic_bool cross_thread_release{false};
-    std::atomic_bool held_payload_valid{false};
-    std::atomic_size_t callbacks_after_release{0};
+    std::atomic_bool crossThreadRelease{false};
+    std::atomic_bool heldPayloadValid{false};
+    std::atomic_size_t callbacksAfterRelease{0};
 };
 
 void OnRetainedFrame(SubscriberState& state, const FrameBundle& frame, size_t size,
@@ -373,14 +373,14 @@ void OnRetainedFrame(SubscriberState& state, const FrameBundle& frame, size_t si
 {
     std::lock_guard lock(state.mutex);
     if (!IsValid(frame, size)) {
-        ++state.invalid_callbacks;
+        ++state.invalidCallbacks;
         return;
     }
-    ++state.valid_callbacks;
-    if (!state.held_loan.has_value() && !state.released.load()) {
-        state.callback_thread = std::this_thread::get_id();
-        state.held_sequence = frame.sequence;
-        state.held_loan.emplace(std::move(loan));
+    ++state.validCallbacks;
+    if (!state.heldLoan.has_value() && !state.released.load()) {
+        state.callbackThread = std::this_thread::get_id();
+        state.heldSequence = frame.sequence;
+        state.heldLoan.emplace(std::move(loan));
 #ifdef IBMW_RETAINED_E2E_SHM
         // The main thread and the releaser wait on this cv. notify_one
         // may wake only the main thread; the releaser then holds the
@@ -391,7 +391,7 @@ void OnRetainedFrame(SubscriberState& state, const FrameBundle& frame, size_t si
         state.cv.notify_one();
 #endif
     } else if (state.released.load()) {
-        ++state.callbacks_after_release;
+        ++state.callbacksAfterRelease;
         state.cv.notify_one();
     }
 }
@@ -399,60 +399,60 @@ void OnRetainedFrame(SubscriberState& state, const FrameBundle& frame, size_t si
 void ReleaseHeldLoan(SubscriberState& state)
 {
     std::unique_lock lock(state.mutex);
-    if (!state.cv.wait_for(lock, 7s, [&state] { return state.held_loan.has_value(); })) {
+    if (!state.cv.wait_for(lock, 7s, [&state] { return state.heldLoan.has_value(); })) {
         return;
     }
     lock.unlock();
     std::this_thread::sleep_for(750ms);
     lock.lock();
-    state.callbacks_before_release = state.valid_callbacks;
-    auto loan = std::move(*state.held_loan);
-    state.held_loan.reset();
+    state.callbacksBeforeRelease = state.validCallbacks;
+    auto loan = std::move(*state.heldLoan);
+    state.heldLoan.reset();
     const auto* heldFrame = static_cast<const FrameBundle*>(loan.Data());
-    state.held_payload_valid =
-        heldFrame != nullptr && heldFrame->sequence == state.held_sequence && IsValid(*heldFrame, loan.Size());
-    state.cross_thread_release = state.callback_thread != std::this_thread::get_id();
+    state.heldPayloadValid =
+        heldFrame != nullptr && heldFrame->sequence == state.heldSequence && IsValid(*heldFrame, loan.Size());
+    state.crossThreadRelease = state.callbackThread != std::this_thread::get_id();
     state.released = true;
     lock.unlock();
     loan.Release();
     state.cv.notify_one();
-    std::cout << "RETAINED_E2E_CROSS_THREAD_RELEASE ok=" << state.cross_thread_release.load();
-    std::cout << " payload_valid=" << state.held_payload_valid.load() << std::endl;
+    std::cout << "RETAINED_E2E_CROSS_THREAD_RELEASE ok=" << state.crossThreadRelease.load();
+    std::cout << " payload_valid=" << state.heldPayloadValid.load() << std::endl;
 }
 
 int ReportSubscriberResult(const SubscriberState& state, bool closeOk)
 {
-    const bool dropWindow = state.callbacks_before_release == 1;
-    const bool recovery = state.callbacks_after_release.load() > 0;
+    const bool dropWindow = state.callbacksBeforeRelease == 1;
+    const bool recovery = state.callbacksAfterRelease.load() > 0;
     std::cout << "RETAINED_E2E_DROP_WINDOW ok=" << dropWindow;
-    std::cout << " callbacks_before_release=" << state.callbacks_before_release << std::endl;
+    std::cout << " callbacks_before_release=" << state.callbacksBeforeRelease << std::endl;
     std::cout << "RETAINED_E2E_RECOVERY ok=" << recovery;
-    std::cout << " callbacks_after_release=" << state.callbacks_after_release.load() << std::endl;
+    std::cout << " callbacks_after_release=" << state.callbacksAfterRelease.load() << std::endl;
 
-    const bool pass = closeOk && state.invalid_callbacks == 0 && state.valid_callbacks >= 2 && state.released.load() &&
-                      state.cross_thread_release.load() && state.held_payload_valid.load() && dropWindow && recovery;
+    const bool pass = closeOk && state.invalidCallbacks == 0 && state.validCallbacks >= 2 && state.released.load() &&
+                      state.crossThreadRelease.load() && state.heldPayloadValid.load() && dropWindow && recovery;
     if (!pass) {
-        std::cerr << "RETAINED_E2E_SUBSCRIBER_FAIL close=" << closeOk << " valid=" << state.valid_callbacks;
-        std::cerr << " invalid=" << state.invalid_callbacks << " released=" << state.released.load() << std::endl;
+        std::cerr << "RETAINED_E2E_SUBSCRIBER_FAIL close=" << closeOk << " valid=" << state.validCallbacks;
+        std::cerr << " invalid=" << state.invalidCallbacks << " released=" << state.released.load() << std::endl;
         return EXIT_CODE_CHECK_FAILED;
     }
 
-    std::cout << "RETAINED_E2E_SUBSCRIBER_PASS valid=" << state.valid_callbacks;
-    std::cout << " invalid=" << state.invalid_callbacks << std::endl;
+    std::cout << "RETAINED_E2E_SUBSCRIBER_PASS valid=" << state.validCallbacks;
+    std::cout << " invalid=" << state.invalidCallbacks << std::endl;
     return 0;
 }
 
 int RunSubscriber()
 {
     Runtime runtime("retained_e2e_sub", false);
-    const auto& access = runtime.transport_bus.GetBusAccess("retained_e2e_sub");
+    const auto& access = runtime.transportBus.GetBusAccess("retained_e2e_sub");
     ibmw::transport::TransportRef transport(access.NativeHandle());
-    auto receiver = transport.GetSubscriber(kTopic);
+    auto receiver = transport.GetSubscriber(TOPIC);
 
     SubscriberState state;
     ibmw::transport::LoanedSubscription subscription;
     const bool attached = ibmw::transport::LoanedSubscriber<FrameBundle>::AttachLeaseBytes(
-        receiver, kMessageType,
+        receiver, MESSAGE_TYPE,
         [&state](const FrameBundle& frame, size_t size, ibmw::transport::ReceivedLoan loan) {
             OnRetainedFrame(state, frame, size, std::move(loan));
         },
@@ -469,7 +469,7 @@ int RunSubscriber()
 
     {
         std::unique_lock lock(state.mutex);
-        state.cv.wait_for(lock, 10s, [&state] { return state.callbacks_after_release.load() > 0; });
+        state.cv.wait_for(lock, 10s, [&state] { return state.callbacksAfterRelease.load() > 0; });
     }
     releaser.join();
 

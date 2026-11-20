@@ -272,21 +272,21 @@ void ConfigTestModule::PrintResult(const std::string& name, bool passed)
 {
     if (passed) {
         MW_INFO("  PASSED: {}", name);
-        tests_passed_++;
+        testsPassed_++;
     } else {
         MW_ERROR("  FAILED: {}", name);
-        tests_failed_++;
+        testsFailed_++;
     }
 }
 
 void ConfigTestModule::PrintSummary()
 {
     MW_INFO("========================================");
-    MW_INFO("Config Test Summary: {}/{} passed", tests_passed_, tests_passed_ + tests_failed_);
-    if (tests_failed_ == 0) {
+    MW_INFO("Config Test Summary: {}/{} passed", testsPassed_, testsPassed_ + testsFailed_);
+    if (testsFailed_ == 0) {
         MW_INFO("All tests passed!");
     } else {
-        MW_ERROR("{} test(s) failed", tests_failed_);
+        MW_ERROR("{} test(s) failed", testsFailed_);
     }
     MW_INFO("========================================");
 }

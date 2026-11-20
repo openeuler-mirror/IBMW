@@ -20,73 +20,73 @@
 
 namespace ibmw::samples::transport_benchmark::iox_send {
 
-enum class SequenceResult { kWarmup, kAccepted, kDuplicate, kOutOfRange };
+enum class SequenceResult { WARMUP, ACCEPTED, DUPLICATE, OUT_OF_RANGE };
 
 class SequenceAccounting {
 public:
     SequenceAccounting(uint32_t messageCount, uint32_t warmupMessages)
-        : message_count_(messageCount), warmup_messages_(warmupMessages), seen_(messageCount, false)
+        : messageCount_(messageCount), warmupMessages_(warmupMessages), seen_(messageCount, false)
     {}
 
-    bool IsFixedCount() const { return message_count_ != 0; }
-    bool IsWarmup(uint32_t sequence) const { return sequence < warmup_messages_; }
+    bool IsFixedCount() const { return messageCount_ != 0; }
+    bool IsWarmup(uint32_t sequence) const { return sequence < warmupMessages_; }
 
     bool IsExpectedSequence(uint32_t sequence) const
     {
-        return !IsFixedCount() || sequence < warmup_messages_ ||
-               static_cast<uint64_t>(sequence) - warmup_messages_ < message_count_;
+        return !IsFixedCount() || sequence < warmupMessages_ ||
+               static_cast<uint64_t>(sequence) - warmupMessages_ < messageCount_;
     }
 
     SequenceResult Observe(uint32_t sequence)
     {
-        if (sequence < warmup_messages_) {
-            return SequenceResult::kWarmup;
+        if (sequence < warmupMessages_) {
+            return SequenceResult::WARMUP;
         }
         ++received_;
-        if (have_last_sequence_ && sequence <= last_sequence_) {
-            ++out_of_order_;
+        if (haveLastSequence_ && sequence <= lastSequence_) {
+            ++outOfOrder_;
         }
-        last_sequence_ = sequence;
-        have_last_sequence_ = true;
+        lastSequence_ = sequence;
+        haveLastSequence_ = true;
 
         if (!IsFixedCount()) {
             ++unique_;
-            return SequenceResult::kAccepted;
+            return SequenceResult::ACCEPTED;
         }
-        const uint64_t measuredSequence = sequence - warmup_messages_;
-        if (measuredSequence >= message_count_) {
-            return SequenceResult::kOutOfRange;
+        const uint64_t measuredSequence = sequence - warmupMessages_;
+        if (measuredSequence >= messageCount_) {
+            return SequenceResult::OUT_OF_RANGE;
         }
         if (seen_[measuredSequence]) {
             ++duplicate_;
-            return SequenceResult::kDuplicate;
+            return SequenceResult::DUPLICATE;
         }
         seen_[measuredSequence] = true;
         ++unique_;
-        return SequenceResult::kAccepted;
+        return SequenceResult::ACCEPTED;
     }
 
     uint64_t Received() const { return received_; }
     uint64_t Unique() const { return unique_; }
     uint64_t Duplicate() const { return duplicate_; }
-    uint64_t OutOfOrder() const { return out_of_order_; }
-    uint64_t Missing() const { return IsFixedCount() && message_count_ > unique_ ? message_count_ - unique_ : 0; }
+    uint64_t OutOfOrder() const { return outOfOrder_; }
+    uint64_t Missing() const { return IsFixedCount() && messageCount_ > unique_ ? messageCount_ - unique_ : 0; }
     bool StrictRunValid(uint64_t invalidPayload, uint64_t invalidTimestamp) const
     {
-        return IsFixedCount() && Missing() == 0 && received_ == message_count_ && duplicate_ == 0 &&
-               out_of_order_ == 0 && invalidPayload == 0 && invalidTimestamp == 0;
+        return IsFixedCount() && Missing() == 0 && received_ == messageCount_ && duplicate_ == 0 && outOfOrder_ == 0 &&
+               invalidPayload == 0 && invalidTimestamp == 0;
     }
 
 private:
-    uint32_t message_count_;
-    uint32_t warmup_messages_;
+    uint32_t messageCount_;
+    uint32_t warmupMessages_;
     std::vector<bool> seen_;
     uint64_t received_{0};
     uint64_t unique_{0};
     uint64_t duplicate_{0};
-    uint64_t out_of_order_{0};
-    uint32_t last_sequence_{0};
-    bool have_last_sequence_{false};
+    uint64_t outOfOrder_{0};
+    uint32_t lastSequence_{0};
+    bool haveLastSequence_{false};
 };
 
 // Counts only timestamp- and payload-valid, in-range measured arrivals as
@@ -99,20 +99,20 @@ public:
     SequenceResult Observe(uint32_t sequence, bool timestampValid, bool payloadValid)
     {
         if (!timestampValid) {
-            ++invalid_timestamp_;
-            return SequenceResult::kOutOfRange;
+            ++invalidTimestamp_;
+            return SequenceResult::OUT_OF_RANGE;
         }
         if (sequences_.IsWarmup(sequence)) {
             return sequences_.Observe(sequence);
         }
         if (!payloadValid || !sequences_.IsExpectedSequence(sequence)) {
-            ++invalid_payload_;
-            return SequenceResult::kOutOfRange;
+            ++invalidPayload_;
+            return SequenceResult::OUT_OF_RANGE;
         }
         return sequences_.Observe(sequence);
     }
 
-    void RecordInvalidPayload() { ++invalid_payload_; }
+    void RecordInvalidPayload() { ++invalidPayload_; }
 
     bool IsFixedCount() const { return sequences_.IsFixedCount(); }
     uint64_t Received() const { return sequences_.Received(); }
@@ -120,19 +120,19 @@ public:
     uint64_t Duplicate() const { return sequences_.Duplicate(); }
     uint64_t OutOfOrder() const { return sequences_.OutOfOrder(); }
     uint64_t Missing() const { return sequences_.Missing(); }
-    uint64_t InvalidPayload() const { return invalid_payload_; }
-    uint64_t InvalidTimestamp() const { return invalid_timestamp_; }
-    bool StrictRunValid() const { return sequences_.StrictRunValid(invalid_payload_, invalid_timestamp_); }
+    uint64_t InvalidPayload() const { return invalidPayload_; }
+    uint64_t InvalidTimestamp() const { return invalidTimestamp_; }
+    bool StrictRunValid() const { return sequences_.StrictRunValid(invalidPayload_, invalidTimestamp_); }
 
 private:
     SequenceAccounting sequences_;
-    uint64_t invalid_payload_{0};
-    uint64_t invalid_timestamp_{0};
+    uint64_t invalidPayload_{0};
+    uint64_t invalidTimestamp_{0};
 };
 
 struct PublisherRunStatus {
-    uint64_t attempted_total;
-    uint64_t attempted_measured;
+    uint64_t attemptedTotal;
+    uint64_t attemptedMeasured;
     bool completion;
     bool valid;
 };

@@ -42,7 +42,7 @@ bool PointSubscriberModule::Setup(ibmw::Runtime core)
 
 void PointSubscriberModule::Stop()
 {
-    MW_INFO("PointSubscriberModule shutdown, total received: {}", receive_count_.load());
+    MW_INFO("PointSubscriberModule shutdown, total received: {}", receiveCount_.load());
 }
 
 void PointSubscriberModule::OnMessage(ibmw::transport::ContextRef ctx,
@@ -53,9 +53,9 @@ void PointSubscriberModule::OnMessage(ibmw::transport::ContextRef ctx,
         return;
     }
 
-    receive_count_++;
+    receiveCount_++;
 
-    MW_INFO("Received Point [{}]: x={:.2f}, y={:.2f}, z={:.2f}", receive_count_.load(), msg->x, msg->y, msg->z);
+    MW_INFO("Received Point [{}]: x={:.2f}, y={:.2f}, z={:.2f}", receiveCount_.load(), msg->x, msg->y, msg->z);
 
     // 打印Context信息
     auto serializationType = ctx.GetSerializationType();

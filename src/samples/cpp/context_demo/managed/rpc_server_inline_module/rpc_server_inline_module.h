@@ -42,8 +42,8 @@ private:
 private:
     std::shared_ptr<ibmw::context::Context> ctx_ptr_;
 
-    std::string service_name_;
-    double rpc_frq_;
+    std::string serviceName_;
+    double rpcFrq_;
 };
 
 } // namespace ibmw::examples::cpp::context::RpcServerInlineModule

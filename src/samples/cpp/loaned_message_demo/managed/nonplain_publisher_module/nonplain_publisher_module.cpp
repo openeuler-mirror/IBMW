@@ -46,20 +46,20 @@ bool NonPlainPublisherModule::Setup(ibmw::Runtime core)
 bool NonPlainPublisherModule::Run()
 {
     if (driver_ != nullptr) {
-        loaned_publisher_ = ibmw::extensions::dds_extension::create_publisher_with_driver_config<std_msgs::msg::String>(
+        loanedPublisher_ = ibmw::extensions::dds_extension::create_publisher_with_driver_config<std_msgs::msg::String>(
             driver_, "string_topic", "std_msgs/msg/String");
-        if (!loaned_publisher_) {
+        if (!loanedPublisher_) {
             MW_WARN("Failed to create loaned publisher for string_topic");
         } else {
             MW_INFO("Loaned publisher created for string_topic");
-            MW_INFO("  can_loan_messages: {}", loaned_publisher_->can_loan_messages());
+            MW_INFO("  can_loan_messages: {}", loanedPublisher_->can_loan_messages());
         }
     } else {
         MW_WARN("DDS Driver not set");
     }
 
     running_ = true;
-    publish_thread_ = std::thread([this]() { PublishLoop(); });
+    publishThread_ = std::thread([this]() { PublishLoop(); });
     MW_INFO("NonPlainPublisherModule started");
     return true;
 }
@@ -68,30 +68,30 @@ void NonPlainPublisherModule::Stop()
 {
     running_ = false;
 
-    if (publish_thread_.joinable()) {
-        publish_thread_.join();
+    if (publishThread_.joinable()) {
+        publishThread_.join();
     }
 
     PrintStatistics();
-    MW_INFO("NonPlainPublisherModule shutdown - Total published: {}", publish_count_);
+    MW_INFO("NonPlainPublisherModule shutdown - Total published: {}", publishCount_);
 }
 
 void NonPlainPublisherModule::PublishLoop()
 {
-    if (!loaned_publisher_) {
+    if (!loanedPublisher_) {
         MW_WARN("Loaned publisher not available, using traditional API");
         // Fallback to traditional API
         while (running_) {
             std_msgs::msg::String msg;
-            msg.data = "Hello LoanedMessage #" + std::to_string(publish_count_);
+            msg.data = "Hello LoanedMessage #" + std::to_string(publishCount_);
 
-            if (publish_count_ % LOG_EVERY_NTH == 0) {
-                MW_INFO("[SEND] String[{}] data=\"{}\", is_plain=false (traditional API)", publish_count_, msg.data);
+            if (publishCount_ % LOG_EVERY_NTH == 0) {
+                MW_INFO("[SEND] String[{}] data=\"{}\", is_plain=false (traditional API)", publishCount_, msg.data);
             }
 
             ibmw::ros2::transport::Send<std_msgs::msg::String>(publisher_, "std_msgs/msg/String", msg);
-            publish_count_++;
-            fallback_count_++;
+            publishCount_++;
+            fallbackCount_++;
 
             std::this_thread::sleep_for(PUBLISH_PERIOD);
         }
@@ -101,13 +101,13 @@ void NonPlainPublisherModule::PublishLoop()
     // Use LoanedMessage API to verify fallback behavior, then publish via traditional API
     while (running_) {
         // Step 1: Verify LoanedMessage API behavior for non-Plain type
-        auto loanedMsg = loaned_publisher_->borrow_loaned_message();
+        auto loanedMsg = loanedPublisher_->borrow_loaned_message();
         if (!loanedMsg.is_valid()) {
             // Expected in STRICT mode for non-Plain types
-            invalid_count_++;
+            invalidCount_++;
 
-            if (publish_count_ % LOG_EVERY_NTH == 0) {
-                MW_INFO("[SEND] String[{}] borrow rejected (STRICT mode): {}", publish_count_,
+            if (publishCount_ % LOG_EVERY_NTH == 0) {
+                MW_INFO("[SEND] String[{}] borrow rejected (STRICT mode): {}", publishCount_,
                         loanedMsg.error_message());
             }
         } else {
@@ -115,10 +115,10 @@ void NonPlainPublisherModule::PublishLoop()
             if (loanedMsg.is_zero_copy()) {
                 MW_WARN("Unexpected: non-Plain type got zero-copy!");
             }
-            fallback_count_++;
+            fallbackCount_++;
 
-            if (publish_count_ % LOG_EVERY_NTH == 0) {
-                MW_INFO("[SEND] String[{}] borrow ok: is_zero_copy={}, is_plain={}, is_valid=true", publish_count_,
+            if (publishCount_ % LOG_EVERY_NTH == 0) {
+                MW_INFO("[SEND] String[{}] borrow ok: is_zero_copy={}, is_plain={}, is_valid=true", publishCount_,
                         loanedMsg.is_zero_copy(), loanedMsg.is_plain_type());
             }
             // Let loaned_msg go out of scope - don't publish via DataWriter for non-Plain
@@ -126,10 +126,10 @@ void NonPlainPublisherModule::PublishLoop()
 
         // Step 2: Actual publish via traditional API (proper serialization)
         std_msgs::msg::String msg;
-        msg.data = "Hello LoanedMessage #" + std::to_string(publish_count_);
+        msg.data = "Hello LoanedMessage #" + std::to_string(publishCount_);
 
         ibmw::ros2::transport::Send<std_msgs::msg::String>(publisher_, "std_msgs/msg/String", msg);
-        publish_count_++;
+        publishCount_++;
 
         std::this_thread::sleep_for(PUBLISH_PERIOD);
     }
@@ -138,9 +138,9 @@ void NonPlainPublisherModule::PublishLoop()
 void NonPlainPublisherModule::PrintStatistics()
 {
     MW_INFO("========== Statistics (NonPlain) ==========");
-    MW_INFO("Total published: {}", publish_count_);
-    MW_INFO("Fallback (heap): {}", fallback_count_);
-    MW_INFO("Invalid (STRICT rejected): {}", invalid_count_);
+    MW_INFO("Total published: {}", publishCount_);
+    MW_INFO("Fallback (heap): {}", fallbackCount_);
+    MW_INFO("Invalid (STRICT rejected): {}", invalidCount_);
     MW_INFO("===========================================");
 }
 

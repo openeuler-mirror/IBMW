@@ -69,9 +69,9 @@ namespace dds = eprosima::fastdds::dds;
 namespace rtps = ibmw::internal::ros2_action_dds::rtps_compat;
 namespace action_client = ibmw::action::client;
 #if IBMW_ACTION_HAS_MODERN_FASTDDS
-inline constexpr auto kReturnOk = eprosima::fastdds::dds::RETCODE_OK;
+inline constexpr auto RETURN_OK = eprosima::fastdds::dds::RETCODE_OK;
 #else
-inline constexpr auto kReturnOk = eprosima::fastrtps::types::ReturnCode_t::RETCODE_OK;
+inline constexpr auto RETURN_OK = eprosima::fastrtps::types::ReturnCode_t::RETCODE_OK;
 #endif
 using Clock = std::chrono::steady_clock;
 using Fibonacci = example_interfaces::action::Fibonacci;
@@ -88,11 +88,11 @@ using ServiceClientEndpoint = action_client::ServiceClientEndpoint<ReqT, RspT>;
 struct Options {
     std::string mode = "success";
     int32_t order = 8;
-    std::string action_name = "/fibonacci";
-    uint32_t domain_id = 0;
-    int server_wait_seconds = 10;
-    int result_wait_seconds = 10;
-    bool show_help = false;
+    std::string actionName = "/fibonacci";
+    uint32_t domainId = 0;
+    int serverWaitSeconds = 10;
+    int resultWaitSeconds = 10;
+    bool showHelp = false;
 };
 
 struct FeedbackState {
@@ -113,7 +113,7 @@ public:
     {
         dds::SampleInfo sampleInfo;
         Traits::FeedbackMessage message;
-        while (reader->take_next_sample(&message, &sampleInfo) == kReturnOk) {
+        while (reader->take_next_sample(&message, &sampleInfo) == RETURN_OK) {
             if (!sampleInfo.valid_data) {
                 continue;
             }
@@ -137,7 +137,7 @@ public:
     {
         dds::SampleInfo sampleInfo;
         action_msgs::msg::GoalStatusArray array;
-        while (reader->take_next_sample(&array, &sampleInfo) == kReturnOk) {
+        while (reader->take_next_sample(&array, &sampleInfo) == RETURN_OK) {
             if (!sampleInfo.valid_data) {
                 continue;
             }
@@ -160,7 +160,7 @@ std::optional<uint32_t> ReadDefaultDomainId()
         return 0U;
     }
     uint32_t domainId = 0;
-    if (!action_common::ParseInteger<uint32_t>(domain, 0, action_common::kMaxDomainId, domainId)) {
+    if (!action_common::ParseInteger<uint32_t>(domain, 0, action_common::MAX_DOMAIN_ID, domainId)) {
         std::cerr << "[FAIL] Invalid value for ROS_DOMAIN_ID: '" << domain << "'" << std::endl;
         return std::nullopt;
     }
@@ -205,11 +205,11 @@ bool SetValueOption(const std::string& arg, const char* value, Options& options,
         return ParseIntOption("--order", value, options.order);
     }
     if (arg == "--action-name") {
-        options.action_name = value;
+        options.actionName = value;
         return true;
     }
     if (arg == "--domain-id") {
-        if (!action_common::ParseInteger<uint32_t>(value, 0, action_common::kMaxDomainId, options.domain_id)) {
+        if (!action_common::ParseInteger<uint32_t>(value, 0, action_common::MAX_DOMAIN_ID, options.domainId)) {
             std::cerr << "[FAIL] Invalid value for --domain-id: '" << value << "'" << std::endl;
             return false;
         }
@@ -217,9 +217,9 @@ bool SetValueOption(const std::string& arg, const char* value, Options& options,
         return true;
     }
     if (arg == "--server-wait-seconds") {
-        return ParseIntOption("--server-wait-seconds", value, options.server_wait_seconds);
+        return ParseIntOption("--server-wait-seconds", value, options.serverWaitSeconds);
     }
-    return ParseIntOption("--result-wait-seconds", value, options.result_wait_seconds);
+    return ParseIntOption("--result-wait-seconds", value, options.resultWaitSeconds);
 }
 
 // Fills in the default domain id and checks the option values.
@@ -230,17 +230,17 @@ bool FinishOptions(Options& options, bool domainIdSet)
         if (!domainId.has_value()) {
             return false;
         }
-        options.domain_id = *domainId;
+        options.domainId = *domainId;
     }
     if (options.mode != "success" && options.mode != "cancel") {
         std::cerr << "[FAIL] --mode must be success or cancel" << std::endl;
         return false;
     }
     if (!action_common::IsValidGoalOrder(options.order)) {
-        std::cerr << "[FAIL] --order must be in range 1.." << action_common::kMaxFibonacciOrder << std::endl;
+        std::cerr << "[FAIL] --order must be in range 1.." << action_common::MAX_FIBONACCI_ORDER << std::endl;
         return false;
     }
-    if (options.server_wait_seconds < 0 || options.result_wait_seconds < 0) {
+    if (options.serverWaitSeconds < 0 || options.resultWaitSeconds < 0) {
         std::cerr << "[FAIL] wait timeouts must be >= 0" << std::endl;
         return false;
     }
@@ -255,7 +255,7 @@ std::optional<Options> ParseArgs(int argc, char* argv[])
     while (i < argc) {
         const std::string arg = argv[i++];
         if (arg == "--help" || arg == "-h") {
-            options.show_help = true;
+            options.showHelp = true;
             PrintUsage();
             return options;
         }
@@ -303,7 +303,7 @@ public:
     {
         dds::DomainParticipantQos pqos;
         pqos.name("ibmw_fibonacci_action_dds_client");
-        participant_ = dds::DomainParticipantFactory::get_instance()->create_participant(options_.domain_id, pqos);
+        participant_ = dds::DomainParticipantFactory::get_instance()->create_participant(options_.domainId, pqos);
         if (participant_ == nullptr) {
             std::cerr << "[FAIL] create_participant failed" << std::endl;
             return false;
@@ -315,17 +315,17 @@ public:
             return false;
         }
 
-        const auto endpointNames = action_common::MakeEndpointNames(options_.action_name);
-        if (!send_goal_.Create(participant_, publisher_, subscriber_, endpointNames.send_goal_request,
-                               endpointNames.send_goal_reply)) {
+        const auto endpointNames = action_common::MakeEndpointNames(options_.actionName);
+        if (!sendGoal_.Create(participant_, publisher_, subscriber_, endpointNames.send_goal_request,
+                              endpointNames.send_goal_reply)) {
             return false;
         }
-        if (!get_result_.Create(participant_, publisher_, subscriber_, endpointNames.get_result_request,
-                                endpointNames.get_result_reply)) {
+        if (!getResult_.Create(participant_, publisher_, subscriber_, endpointNames.get_result_request,
+                               endpointNames.get_result_reply)) {
             return false;
         }
-        if (!cancel_goal_.Create(participant_, publisher_, subscriber_, endpointNames.cancel_goal_request,
-                                 endpointNames.cancel_goal_reply)) {
+        if (!cancelGoal_.Create(participant_, publisher_, subscriber_, endpointNames.cancel_goal_request,
+                                endpointNames.cancel_goal_reply)) {
             return false;
         }
         if (!CreateFeedbackReader(endpointNames.feedback)) {
@@ -415,8 +415,8 @@ private:
         sendGoalRequest.goal_id = goalId;
         sendGoalRequest.goal.order = options_.order;
         const auto sendGoalCall =
-            CallService(send_goal_, sendGoalRequest, sendGoalSequence,
-                        std::chrono::seconds(options_.server_wait_seconds), "send_goal write failed");
+            CallService(sendGoal_, sendGoalRequest, sendGoalSequence, std::chrono::seconds(options_.serverWaitSeconds),
+                        "send_goal write failed");
         if (!sendGoalCall.write_ok) {
             return false;
         }
@@ -441,8 +441,8 @@ private:
         cancelRequest.goal_info.goal_id = goalId;
         cancelRequest.goal_info.stamp.sec = 0;
         cancelRequest.goal_info.stamp.nanosec = 0;
-        auto cancelCall = CallService(cancel_goal_, cancelRequest, cancelSequence,
-                                      std::chrono::seconds(options_.server_wait_seconds), "cancel_goal write failed");
+        auto cancelCall = CallService(cancelGoal_, cancelRequest, cancelSequence,
+                                      std::chrono::seconds(options_.serverWaitSeconds), "cancel_goal write failed");
         if (!cancelCall.write_ok) {
             return std::nullopt;
         }
@@ -474,8 +474,8 @@ private:
         const uint32_t getResultSequence = 1;
         Traits::GetResultRequest resultRequest;
         resultRequest.goal_id = goalId;
-        auto resultCall = CallService(get_result_, resultRequest, getResultSequence,
-                                      std::chrono::seconds(options_.result_wait_seconds), "get_result write failed");
+        auto resultCall = CallService(getResult_, resultRequest, getResultSequence,
+                                      std::chrono::seconds(options_.resultWaitSeconds), "get_result write failed");
         if (!resultCall.write_ok) {
             return std::nullopt;
         }
@@ -502,16 +502,16 @@ private:
 
     bool WaitForServer() const
     {
-        const auto timeout = std::chrono::seconds(options_.server_wait_seconds);
-        if (!send_goal_.WaitForServer(timeout)) {
+        const auto timeout = std::chrono::seconds(options_.serverWaitSeconds);
+        if (!sendGoal_.WaitForServer(timeout)) {
             std::cerr << "[FAIL] timed out waiting for send_goal endpoints" << std::endl;
             return false;
         }
-        if (!get_result_.WaitForServer(timeout)) {
+        if (!getResult_.WaitForServer(timeout)) {
             std::cerr << "[FAIL] timed out waiting for get_result endpoints" << std::endl;
             return false;
         }
-        if (!cancel_goal_.WaitForServer(timeout)) {
+        if (!cancelGoal_.WaitForServer(timeout)) {
             std::cerr << "[FAIL] timed out waiting for cancel_goal endpoints" << std::endl;
             return false;
         }
@@ -524,17 +524,17 @@ private:
 
     bool CreateFeedbackReader(const std::string& topicName)
     {
-        feedback_ts_ = MakeTypeSupport<Traits::FeedbackMessage>();
-        feedback_ts_.register_type(participant_);
-        feedback_topic_ = participant_->create_topic(topicName, feedback_ts_.get_type_name(), dds::TOPIC_QOS_DEFAULT);
-        if (feedback_topic_ == nullptr) {
+        feedbackTs_ = MakeTypeSupport<Traits::FeedbackMessage>();
+        feedbackTs_.register_type(participant_);
+        feedbackTopic_ = participant_->create_topic(topicName, feedbackTs_.get_type_name(), dds::TOPIC_QOS_DEFAULT);
+        if (feedbackTopic_ == nullptr) {
             std::cerr << "[FAIL] create feedback topic failed: " << topicName << std::endl;
             return false;
         }
         dds::DataReaderQos qos;
         action_common::ApplyFeedbackEndpointQos(qos);
-        feedback_reader_ = subscriber_->create_datareader(feedback_topic_, qos);
-        if (feedback_reader_ == nullptr) {
+        feedbackReader_ = subscriber_->create_datareader(feedbackTopic_, qos);
+        if (feedbackReader_ == nullptr) {
             std::cerr << "[FAIL] create feedback reader failed: " << topicName << std::endl;
             return false;
         }
@@ -543,17 +543,17 @@ private:
 
     bool CreateStatusReader(const std::string& topicName)
     {
-        status_ts_ = MakeTypeSupport<action_msgs::msg::GoalStatusArray>();
-        status_ts_.register_type(participant_);
-        status_topic_ = participant_->create_topic(topicName, status_ts_.get_type_name(), dds::TOPIC_QOS_DEFAULT);
-        if (status_topic_ == nullptr) {
+        statusTs_ = MakeTypeSupport<action_msgs::msg::GoalStatusArray>();
+        statusTs_.register_type(participant_);
+        statusTopic_ = participant_->create_topic(topicName, statusTs_.get_type_name(), dds::TOPIC_QOS_DEFAULT);
+        if (statusTopic_ == nullptr) {
             std::cerr << "[FAIL] create status topic failed: " << topicName << std::endl;
             return false;
         }
         dds::DataReaderQos qos;
         action_common::ApplyStatusEndpointQos(qos);
-        status_reader_ = subscriber_->create_datareader(status_topic_, qos);
-        if (status_reader_ == nullptr) {
+        statusReader_ = subscriber_->create_datareader(statusTopic_, qos);
+        if (statusReader_ == nullptr) {
             std::cerr << "[FAIL] create status reader failed: " << topicName << std::endl;
             return false;
         }
@@ -565,8 +565,7 @@ private:
         const auto deadline = Clock::now() + timeout;
         while (Clock::now() <= deadline) {
             dds::SubscriptionMatchedStatus subscriptionStatus;
-            const bool subscriptionOk =
-                status_reader_->get_subscription_matched_status(subscriptionStatus) == kReturnOk;
+            const bool subscriptionOk = statusReader_->get_subscription_matched_status(subscriptionStatus) == RETURN_OK;
             if (subscriptionOk && subscriptionStatus.current_count > 0) {
                 return true;
             }
@@ -577,8 +576,8 @@ private:
 
     bool ValidateFeedbackIfAvailable(const std::vector<int32_t>& expected) const
     {
-        std::lock_guard<std::mutex> lock(feedback_state_.mutex);
-        const auto validation = feedback_state_.runtime.ValidateFeedbackPrefix(expected);
+        std::lock_guard<std::mutex> lock(feedbackState_.mutex);
+        const auto validation = feedbackState_.runtime.ValidateFeedbackPrefix(expected);
         if (!validation.available) {
             return true;
         }
@@ -593,37 +592,37 @@ private:
 
     void DetachObservationListeners()
     {
-        if (feedback_reader_ != nullptr) {
-            feedback_reader_->set_listener(nullptr);
+        if (feedbackReader_ != nullptr) {
+            feedbackReader_->set_listener(nullptr);
         }
-        feedback_listener_.reset();
-        if (status_reader_ != nullptr) {
-            status_reader_->set_listener(nullptr);
+        feedbackListener_.reset();
+        if (statusReader_ != nullptr) {
+            statusReader_->set_listener(nullptr);
         }
-        status_listener_.reset();
+        statusListener_.reset();
     }
 
     void ResetObservationForGoal(const unique_identifier_msgs::msg::UUID& goalId)
     {
         DetachObservationListeners();
         {
-            std::lock_guard<std::mutex> lock(feedback_state_.mutex);
-            feedback_state_.runtime.ResetActiveGoal(goalId);
+            std::lock_guard<std::mutex> lock(feedbackState_.mutex);
+            feedbackState_.runtime.ResetActiveGoal(goalId);
         }
         {
-            std::lock_guard<std::mutex> lock(status_state_.mutex);
-            status_state_.runtime.ResetActiveGoal(goalId);
+            std::lock_guard<std::mutex> lock(statusState_.mutex);
+            statusState_.runtime.ResetActiveGoal(goalId);
         }
-        feedback_listener_ = std::make_unique<FeedbackListener>(feedback_state_);
-        feedback_reader_->set_listener(feedback_listener_.get());
-        status_listener_ = std::make_unique<StatusListener>(status_state_);
-        status_reader_->set_listener(status_listener_.get());
+        feedbackListener_ = std::make_unique<FeedbackListener>(feedbackState_);
+        feedbackReader_->set_listener(feedbackListener_.get());
+        statusListener_ = std::make_unique<StatusListener>(statusState_);
+        statusReader_->set_listener(statusListener_.get());
     }
 
     void ObserveStatusIfAvailable(int8_t terminalStatus) const
     {
-        std::lock_guard<std::mutex> lock(status_state_.mutex);
-        const auto summary = status_state_.runtime.SummarizeTerminalStatus(terminalStatus);
+        std::lock_guard<std::mutex> lock(statusState_.mutex);
+        const auto summary = statusState_.runtime.SummarizeTerminalStatus(terminalStatus);
         if (!summary.available) {
             return;
         }
@@ -636,16 +635,16 @@ private:
     void Stop()
     {
         if (participant_ != nullptr) {
-            send_goal_.DetachListener();
-            get_result_.DetachListener();
-            cancel_goal_.DetachListener();
+            sendGoal_.DetachListener();
+            getResult_.DetachListener();
+            cancelGoal_.DetachListener();
             DetachObservationListeners();
             dds::DomainParticipantFactory::get_instance()->delete_participant(participant_);
             participant_ = nullptr;
             publisher_ = nullptr;
             subscriber_ = nullptr;
-            feedback_reader_ = nullptr;
-            status_reader_ = nullptr;
+            feedbackReader_ = nullptr;
+            statusReader_ = nullptr;
         }
     }
 
@@ -653,19 +652,19 @@ private:
     dds::DomainParticipant* participant_ = nullptr;
     dds::Publisher* publisher_ = nullptr;
     dds::Subscriber* subscriber_ = nullptr;
-    ServiceClientEndpoint<Traits::SendGoalRequest, Traits::SendGoalResponse> send_goal_;
-    ServiceClientEndpoint<Traits::GetResultRequest, Traits::GetResultResponse> get_result_;
-    ServiceClientEndpoint<action_msgs::srv::CancelGoal::Request, action_msgs::srv::CancelGoal::Response> cancel_goal_;
-    dds::TypeSupport feedback_ts_;
-    dds::TypeSupport status_ts_;
-    dds::Topic* feedback_topic_ = nullptr;
-    dds::Topic* status_topic_ = nullptr;
-    dds::DataReader* feedback_reader_ = nullptr;
-    dds::DataReader* status_reader_ = nullptr;
-    mutable FeedbackState feedback_state_;
-    mutable StatusState status_state_;
-    std::unique_ptr<FeedbackListener> feedback_listener_;
-    std::unique_ptr<StatusListener> status_listener_;
+    ServiceClientEndpoint<Traits::SendGoalRequest, Traits::SendGoalResponse> sendGoal_;
+    ServiceClientEndpoint<Traits::GetResultRequest, Traits::GetResultResponse> getResult_;
+    ServiceClientEndpoint<action_msgs::srv::CancelGoal::Request, action_msgs::srv::CancelGoal::Response> cancelGoal_;
+    dds::TypeSupport feedbackTs_;
+    dds::TypeSupport statusTs_;
+    dds::Topic* feedbackTopic_ = nullptr;
+    dds::Topic* statusTopic_ = nullptr;
+    dds::DataReader* feedbackReader_ = nullptr;
+    dds::DataReader* statusReader_ = nullptr;
+    mutable FeedbackState feedbackState_;
+    mutable StatusState statusState_;
+    std::unique_ptr<FeedbackListener> feedbackListener_;
+    std::unique_ptr<StatusListener> statusListener_;
 };
 
 } // namespace
@@ -676,7 +675,7 @@ int main(int argc, char* argv[])
     if (!options.has_value()) {
         return EXIT_CODE_USAGE;
     }
-    if (options->show_help) {
+    if (options->showHelp) {
         return 0;
     }
     FibonacciActionClient client(*options);

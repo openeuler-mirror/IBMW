@@ -23,10 +23,10 @@
 #include "topology_artifact.h"
 #include <std_msgs/msg/u_int8_multi_array.hpp>
 namespace ibmw::topology {
-constexpr size_t kBytes = 4096;
-constexpr uint8_t kFill = 0xA5;
-constexpr uint64_t kMagic = 0x544F504F4C4F4759ULL;
-// Payload header: four uint64 fields (seq, send, relay, magic), then kFill bytes.
+constexpr size_t BYTES = 4096;
+constexpr uint8_t FILL = 0xA5;
+constexpr uint64_t MAGIC = 0x544F504F4C4F4759ULL;
+// Payload header: four uint64 fields (seq, send, relay, magic), then FILL bytes.
 inline constexpr size_t FIELD_BYTES = sizeof(uint64_t);
 inline constexpr size_t SEND_OFFSET = FIELD_BYTES;
 inline constexpr size_t RELAY_OFFSET = SEND_OFFSET + FIELD_BYTES;
@@ -34,19 +34,19 @@ inline constexpr size_t MAGIC_OFFSET = RELAY_OFFSET + FIELD_BYTES;
 inline constexpr size_t HEADER_BYTES = MAGIC_OFFSET + FIELD_BYTES;
 inline void Make(std_msgs::msg::UInt8MultiArray& m, uint64_t seq, uint64_t send, uint64_t relay = 0)
 {
-    m.data.assign(kBytes, kFill);
+    m.data.assign(BYTES, FILL);
     std::copy_n(reinterpret_cast<const uint8_t*>(&seq), FIELD_BYTES, m.data.data());
     std::copy_n(reinterpret_cast<const uint8_t*>(&send), FIELD_BYTES, m.data.data() + SEND_OFFSET);
     std::copy_n(reinterpret_cast<const uint8_t*>(&relay), FIELD_BYTES, m.data.data() + RELAY_OFFSET);
-    std::copy_n(reinterpret_cast<const uint8_t*>(&kMagic), FIELD_BYTES, m.data.data() + MAGIC_OFFSET);
+    std::copy_n(reinterpret_cast<const uint8_t*>(&MAGIC), FIELD_BYTES, m.data.data() + MAGIC_OFFSET);
 }
 inline bool Decode(const std_msgs::msg::UInt8MultiArray& m, uint64_t* seq, uint64_t* send, uint64_t* relay)
 {
-    if (m.data.size() != kBytes) {
+    if (m.data.size() != BYTES) {
         return false;
     }
-    for (size_t i = HEADER_BYTES; i < kBytes; i++) {
-        if (m.data[i] != kFill) {
+    for (size_t i = HEADER_BYTES; i < BYTES; i++) {
+        if (m.data[i] != FILL) {
             return false;
         }
     }
@@ -55,11 +55,11 @@ inline bool Decode(const std_msgs::msg::UInt8MultiArray& m, uint64_t* seq, uint6
     std::copy_n(m.data.data() + SEND_OFFSET, FIELD_BYTES, reinterpret_cast<uint8_t*>(send));
     std::copy_n(m.data.data() + RELAY_OFFSET, FIELD_BYTES, reinterpret_cast<uint8_t*>(relay));
     std::copy_n(m.data.data() + MAGIC_OFFSET, FIELD_BYTES, reinterpret_cast<uint8_t*>(&magic));
-    return magic == kMagic;
+    return magic == MAGIC;
 }
 struct Options {
     std::string role;
-    std::string sink_id;
+    std::string sinkId;
     std::string config;
     std::string csv;
     std::string status;
@@ -90,11 +90,11 @@ struct TextOption {
 struct CountOption {
     const char* name;
     uint32_t Options::*field;
-    bool allow_zero;
+    bool allowZero;
 };
 inline constexpr TextOption TEXT_OPTIONS[] = {
-    {"--role", &Options::role}, {"--sink-id", &Options::sink_id}, {"--config", &Options::config},
-    {"--csv", &Options::csv},   {"--status", &Options::status},   {"--jsonl", &Options::jsonl},
+    {"--role", &Options::role}, {"--sink-id", &Options::sinkId}, {"--config", &Options::config},
+    {"--csv", &Options::csv},   {"--status", &Options::status},  {"--jsonl", &Options::jsonl},
 };
 inline constexpr CountOption COUNT_OPTIONS[] = {
     {"--hz", &Options::hz, false},
@@ -112,7 +112,7 @@ inline bool ApplyOption(const std::string& a, const char* v, Options& o)
     }
     for (const auto& option : COUNT_OPTIONS) {
         if (a == option.name) {
-            return Uint(v, &(o.*option.field), option.allow_zero);
+            return Uint(v, &(o.*option.field), option.allowZero);
         }
     }
     return false;
@@ -131,7 +131,7 @@ inline bool Parse(int ac, char** av, Options& o, bool dds)
             return false;
         }
     }
-    return (o.role == "source" || o.role == "relay" || (o.role == "sink" && (o.sink_id == "A" || o.sink_id == "B"))) &&
+    return (o.role == "source" || o.role == "relay" || (o.role == "sink" && (o.sinkId == "A" || o.sinkId == "B"))) &&
            (!dds || !o.config.empty());
 }
 inline bool Valid(const std_msgs::msg::UInt8MultiArray& m, uint64_t now, uint64_t* seq, uint64_t* send, uint64_t* relay)

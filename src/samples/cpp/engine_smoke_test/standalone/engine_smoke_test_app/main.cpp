@@ -87,10 +87,10 @@ public:
         std::cerr.flush();
         fflush(stdout);
         fflush(stderr);
-        saved_stdout_ = dup(STDOUT_FILENO);
-        saved_stderr_ = dup(STDERR_FILENO);
-        tmp_file_ = tmpfile();
-        int tmpfd = fileno(tmp_file_);
+        savedStdout_ = dup(STDOUT_FILENO);
+        savedStderr_ = dup(STDERR_FILENO);
+        tmpFile_ = tmpfile();
+        int tmpfd = fileno(tmpFile_);
         dup2(tmpfd, STDOUT_FILENO);
         dup2(tmpfd, STDERR_FILENO);
     }
@@ -100,12 +100,12 @@ public:
         std::cerr.flush();
         fflush(stdout);
         fflush(stderr);
-        dup2(saved_stdout_, STDOUT_FILENO);
-        dup2(saved_stderr_, STDERR_FILENO);
-        close(saved_stdout_);
-        close(saved_stderr_);
-        if (tmp_file_) {
-            fclose(tmp_file_);
+        dup2(savedStdout_, STDOUT_FILENO);
+        dup2(savedStderr_, STDERR_FILENO);
+        close(savedStdout_);
+        close(savedStderr_);
+        if (tmpFile_) {
+            fclose(tmpFile_);
         }
     }
     std::string Get()
@@ -114,23 +114,23 @@ public:
         std::cerr.flush();
         fflush(stdout);
         fflush(stderr);
-        if (fseek(tmp_file_, 0, SEEK_END) != 0) {
+        if (fseek(tmpFile_, 0, SEEK_END) != 0) {
             return {};
         }
-        long sz = ftell(tmp_file_);
-        if (sz < 0 || fseek(tmp_file_, 0, SEEK_SET) != 0) {
+        long sz = ftell(tmpFile_);
+        if (sz < 0 || fseek(tmpFile_, 0, SEEK_SET) != 0) {
             return {};
         }
         std::string result(static_cast<size_t>(sz), '\0');
         // A short read keeps only the bytes that were read.
-        result.resize(fread(result.data(), 1, static_cast<size_t>(sz), tmp_file_));
+        result.resize(fread(result.data(), 1, static_cast<size_t>(sz), tmpFile_));
         return result;
     }
 
 private:
-    int saved_stdout_ = -1;
-    int saved_stderr_ = -1;
-    FILE* tmp_file_ = nullptr;
+    int savedStdout_ = -1;
+    int savedStderr_ = -1;
+    FILE* tmpFile_ = nullptr;
 };
 
 // A config file with a unique name in the temp directory, removed when the
@@ -212,7 +212,7 @@ static void PrintOrder(std::string_view label, const std::vector<std::string>& o
 // ---------------------------------------------------------------------------
 // Test 1: No-config lifecycle
 // ---------------------------------------------------------------------------
-bool test_no_config_lifecycle()
+bool TestNoConfigLifecycle()
 {
     TestCase("No-config lifecycle (init → async-start → shutdown)");
 
@@ -297,7 +297,7 @@ static bool CheckInitDependencies(const std::vector<DepSpec>& depGraph, const st
     return true;
 }
 
-bool test_topological_init_order()
+bool TestTopologicalInitOrder()
 {
     TestCase("Topological init order verification");
 
@@ -438,7 +438,7 @@ static std::vector<std::string> ExpectedShutdownOrder(const std::vector<std::str
     return expectedShutdown;
 }
 
-bool test_shutdown_reverse_order()
+bool TestShutdownReverseOrder()
 {
     TestCase("Shutdown reverse order verification");
 
@@ -496,7 +496,7 @@ static bool CheckReportSections(const std::string& logs, const std::vector<std::
     return true;
 }
 
-bool test_r15_init_report()
+bool TestR15InitReport()
 {
     TestCase("R15 initialization report (polymorphic generation)");
 
@@ -582,7 +582,7 @@ static std::string CaptureFailedInit(const std::string& cfgPath, bool& caughtExc
     return logs;
 }
 
-bool test_init_rollback()
+bool TestInitRollback()
 {
     TestCase("Init rollback on module load failure");
 
@@ -638,7 +638,7 @@ bool test_init_rollback()
 // ---------------------------------------------------------------------------
 // Test 6: Phase transitions
 // ---------------------------------------------------------------------------
-bool test_phase_transitions()
+bool TestPhaseTransitions()
 {
     TestCase("Phase transitions (Configure → Initialize → Start → Running → Stopping → Stopped)");
 
@@ -678,7 +678,7 @@ bool test_phase_transitions()
 // ---------------------------------------------------------------------------
 // Test 7: Config-based lifecycle with real YAML
 // ---------------------------------------------------------------------------
-bool test_config_lifecycle()
+bool TestConfigLifecycle()
 {
     TestCase("Config-based lifecycle with YAML");
 
@@ -740,7 +740,7 @@ bool test_config_lifecycle()
 // Verifies that creating, initializing, starting, and destroying multiple
 // Engine instances in sequence works without resource leaks or deadlocks.
 // ---------------------------------------------------------------------------
-bool test_sequential_lifecycles()
+bool TestSequentialLifecycles()
 {
     TestCase("Sequential engine lifecycles (3 iterations)");
     constexpr int lifecycleIterations = 3;
@@ -786,14 +786,14 @@ int main()
     std::cout << "========================================" << std::endl;
     std::cout << std::endl;
 
-    test_no_config_lifecycle();
-    test_topological_init_order();
-    test_shutdown_reverse_order();
-    test_r15_init_report();
-    test_init_rollback();
-    test_phase_transitions();
-    test_config_lifecycle();
-    test_sequential_lifecycles();
+    TestNoConfigLifecycle();
+    TestTopologicalInitOrder();
+    TestShutdownReverseOrder();
+    TestR15InitReport();
+    TestInitRollback();
+    TestPhaseTransitions();
+    TestConfigLifecycle();
+    TestSequentialLifecycles();
 
     std::cout << std::endl;
     std::cout << "========================================" << std::endl;

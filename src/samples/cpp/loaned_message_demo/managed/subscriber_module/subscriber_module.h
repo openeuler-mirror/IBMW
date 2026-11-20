@@ -41,8 +41,8 @@ private:
     void OnStringMessage(const std::shared_ptr<const std_msgs::msg::String>& msg);
 
     ibmw::Runtime core_;
-    std::atomic<uint64_t> point_count_{0};
-    std::atomic<uint64_t> string_count_{0};
+    std::atomic<uint64_t> pointCount_{0};
+    std::atomic<uint64_t> stringCount_{0};
 };
 
 } // namespace ibmw::examples::loaned_message_demo

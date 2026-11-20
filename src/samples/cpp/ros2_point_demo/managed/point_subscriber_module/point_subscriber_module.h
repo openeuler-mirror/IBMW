@@ -41,7 +41,7 @@ private:
     void OnMessage(ibmw::transport::ContextRef ctx, const std::shared_ptr<const geometry_msgs::msg::Point>& msg);
 
     ibmw::Runtime core_;
-    std::atomic<uint64_t> receive_count_{0};
+    std::atomic<uint64_t> receiveCount_{0};
 };
 
 } // namespace ibmw::examples::ros2_point_demo

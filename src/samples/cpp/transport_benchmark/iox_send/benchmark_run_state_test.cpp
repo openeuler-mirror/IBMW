@@ -23,10 +23,10 @@ namespace {
 TEST(SequenceAccounting, DurationModeAcceptsSamplesWithoutFixedCountState)
 {
     SequenceAccounting state(0, 2);
-    EXPECT_EQ(state.Observe(0), SequenceResult::kWarmup);
-    EXPECT_EQ(state.Observe(1), SequenceResult::kWarmup);
-    EXPECT_EQ(state.Observe(2), SequenceResult::kAccepted);
-    EXPECT_EQ(state.Observe(3), SequenceResult::kAccepted);
+    EXPECT_EQ(state.Observe(0), SequenceResult::WARMUP);
+    EXPECT_EQ(state.Observe(1), SequenceResult::WARMUP);
+    EXPECT_EQ(state.Observe(2), SequenceResult::ACCEPTED);
+    EXPECT_EQ(state.Observe(3), SequenceResult::ACCEPTED);
     EXPECT_EQ(state.Received(), 2U);
     EXPECT_EQ(state.Unique(), 2U);
     EXPECT_EQ(state.Missing(), 0U);
@@ -35,9 +35,9 @@ TEST(SequenceAccounting, DurationModeAcceptsSamplesWithoutFixedCountState)
 TEST(SequenceAccounting, FixedCountDetectsDuplicateMissingAndOrderErrors)
 {
     SequenceAccounting state(3, 1);
-    EXPECT_EQ(state.Observe(1), SequenceResult::kAccepted);
-    EXPECT_EQ(state.Observe(2), SequenceResult::kAccepted);
-    EXPECT_EQ(state.Observe(2), SequenceResult::kDuplicate);
+    EXPECT_EQ(state.Observe(1), SequenceResult::ACCEPTED);
+    EXPECT_EQ(state.Observe(2), SequenceResult::ACCEPTED);
+    EXPECT_EQ(state.Observe(2), SequenceResult::DUPLICATE);
     EXPECT_EQ(state.Received(), 3U);
     EXPECT_EQ(state.Unique(), 2U);
     EXPECT_EQ(state.Missing(), 1U);
@@ -49,9 +49,9 @@ TEST(SequenceAccounting, FixedCountDetectsDuplicateMissingAndOrderErrors)
 TEST(SequenceAccounting, ExactFixedCountRunIsValid)
 {
     SequenceAccounting state(3, 1);
-    EXPECT_EQ(state.Observe(1), SequenceResult::kAccepted);
-    EXPECT_EQ(state.Observe(2), SequenceResult::kAccepted);
-    EXPECT_EQ(state.Observe(3), SequenceResult::kAccepted);
+    EXPECT_EQ(state.Observe(1), SequenceResult::ACCEPTED);
+    EXPECT_EQ(state.Observe(2), SequenceResult::ACCEPTED);
+    EXPECT_EQ(state.Observe(3), SequenceResult::ACCEPTED);
     EXPECT_TRUE(state.StrictRunValid(0, 0));
     EXPECT_FALSE(state.StrictRunValid(1, 0));
 }
@@ -59,11 +59,11 @@ TEST(SequenceAccounting, ExactFixedCountRunIsValid)
 TEST(SubscriberAccounting, CorruptCopyDoesNotConsumeSequence)
 {
     SubscriberAccounting state(2, 1);
-    EXPECT_EQ(state.Observe(1, true, false), SequenceResult::kOutOfRange);
+    EXPECT_EQ(state.Observe(1, true, false), SequenceResult::OUT_OF_RANGE);
     EXPECT_EQ(state.Received(), 0U);
     EXPECT_EQ(state.Unique(), 0U);
-    EXPECT_EQ(state.Observe(1, true, true), SequenceResult::kAccepted);
-    EXPECT_EQ(state.Observe(2, true, true), SequenceResult::kAccepted);
+    EXPECT_EQ(state.Observe(1, true, true), SequenceResult::ACCEPTED);
+    EXPECT_EQ(state.Observe(2, true, true), SequenceResult::ACCEPTED);
     EXPECT_EQ(state.Received(), 2U);
     EXPECT_EQ(state.Unique(), 2U);
     EXPECT_EQ(state.Missing(), 0U);
@@ -74,7 +74,7 @@ TEST(SubscriberAccounting, CorruptCopyDoesNotConsumeSequence)
 TEST(SubscriberAccounting, OutOfRangeCopyIsInvalidAndUnaccounted)
 {
     SubscriberAccounting state(2, 1);
-    EXPECT_EQ(state.Observe(3, true, true), SequenceResult::kOutOfRange);
+    EXPECT_EQ(state.Observe(3, true, true), SequenceResult::OUT_OF_RANGE);
     EXPECT_EQ(state.Received(), 0U);
     EXPECT_EQ(state.Unique(), 0U);
     EXPECT_EQ(state.InvalidPayload(), 1U);
@@ -84,8 +84,8 @@ TEST(SubscriberAccounting, OutOfRangeCopyIsInvalidAndUnaccounted)
 TEST(SubscriberAccounting, WarmupFillerDoesNotInvalidateMeasuredRun)
 {
     SubscriberAccounting state(1, 1);
-    EXPECT_EQ(state.Observe(0, true, false), SequenceResult::kWarmup);
-    EXPECT_EQ(state.Observe(1, true, true), SequenceResult::kAccepted);
+    EXPECT_EQ(state.Observe(0, true, false), SequenceResult::WARMUP);
+    EXPECT_EQ(state.Observe(1, true, true), SequenceResult::ACCEPTED);
     EXPECT_EQ(state.InvalidPayload(), 0U);
     EXPECT_TRUE(state.StrictRunValid());
 }
@@ -93,8 +93,8 @@ TEST(SubscriberAccounting, WarmupFillerDoesNotInvalidateMeasuredRun)
 TEST(PublisherRunStatus, DurationCompletionDoesNotCompareAttemptsToZero)
 {
     const auto status = MakePublisherRunStatus(0, 2, 12, true);
-    EXPECT_EQ(status.attempted_total, 12U);
-    EXPECT_EQ(status.attempted_measured, 10U);
+    EXPECT_EQ(status.attemptedTotal, 12U);
+    EXPECT_EQ(status.attemptedMeasured, 10U);
     EXPECT_TRUE(status.completion);
     EXPECT_TRUE(status.valid);
 }

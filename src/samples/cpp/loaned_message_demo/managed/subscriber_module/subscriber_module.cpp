@@ -64,13 +64,13 @@ bool SubscriberModule::Run()
 
 void SubscriberModule::Stop()
 {
-    MW_INFO("SubscriberModule shutdown - Point received: {}, String received: {}", point_count_.load(),
-            string_count_.load());
+    MW_INFO("SubscriberModule shutdown - Point received: {}, String received: {}", pointCount_.load(),
+            stringCount_.load());
 }
 
 void SubscriberModule::OnPointMessage(const std::shared_ptr<const geometry_msgs::msg::Point>& msg)
 {
-    uint64_t count = ++point_count_;
+    uint64_t count = ++pointCount_;
 
     // Validate data is reasonable (no NaN, finite values)
     bool dataOk = std::isfinite(msg->x) && std::isfinite(msg->y) && std::isfinite(msg->z);
@@ -87,7 +87,7 @@ void SubscriberModule::OnPointMessage(const std::shared_ptr<const geometry_msgs:
 
 void SubscriberModule::OnStringMessage(const std::shared_ptr<const std_msgs::msg::String>& msg)
 {
-    uint64_t count = ++string_count_;
+    uint64_t count = ++stringCount_;
 
     bool dataOk = !msg->data.empty();
 

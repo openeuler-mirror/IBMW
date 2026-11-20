@@ -49,22 +49,22 @@ bool PlainPublisherModule::Setup(ibmw::Runtime core)
 bool PlainPublisherModule::Run()
 {
     if (driver_ != nullptr) {
-        loaned_publisher_ =
+        loanedPublisher_ =
             ibmw::extensions::dds_extension::create_publisher_with_driver_config<geometry_msgs::msg::Point>(
                 driver_, "point_topic", "geometry_msgs/msg/Point");
-        if (!loaned_publisher_) {
+        if (!loanedPublisher_) {
             MW_ERROR("Failed to create loaned publisher");
         } else {
             MW_INFO("Loaned publisher created for point_topic");
-            MW_INFO("  is_plain: {}", driver_->IsPlainType(loaned_publisher_->get_topic_name()));
-            MW_INFO("  can_loan_messages: {}", loaned_publisher_->can_loan_messages());
+            MW_INFO("  is_plain: {}", driver_->IsPlainType(loanedPublisher_->get_topic_name()));
+            MW_INFO("  can_loan_messages: {}", loanedPublisher_->can_loan_messages());
         }
     } else {
         MW_WARN("DDS Driver not set, cannot use LoanedMessage API");
     }
 
     running_ = true;
-    publish_thread_ = std::thread([this]() { PublishLoop(); });
+    publishThread_ = std::thread([this]() { PublishLoop(); });
     MW_INFO("PlainPublisherModule started");
     return true;
 }
@@ -73,23 +73,23 @@ void PlainPublisherModule::Stop()
 {
     running_ = false;
 
-    if (publish_thread_.joinable()) {
-        publish_thread_.join();
+    if (publishThread_.joinable()) {
+        publishThread_.join();
     }
 
     PrintStatistics();
-    MW_INFO("PlainPublisherModule shutdown - Total published: {}", publish_count_);
+    MW_INFO("PlainPublisherModule shutdown - Total published: {}", publishCount_);
 }
 
 void PlainPublisherModule::PublishLoop()
 {
-    if (!loaned_publisher_) {
+    if (!loanedPublisher_) {
         MW_ERROR("Loaned publisher not initialized, cannot publish");
         return;
     }
 
     while (running_) {
-        auto loanedMsg = loaned_publisher_->borrow_loaned_message();
+        auto loanedMsg = loanedPublisher_->borrow_loaned_message();
         if (!loanedMsg.is_valid()) {
             MW_ERROR("Failed to borrow loaned message: {}", loanedMsg.error_message());
             std::this_thread::sleep_for(PUBLISH_PERIOD);
@@ -97,31 +97,31 @@ void PlainPublisherModule::PublishLoop()
         }
 
         if (loanedMsg.is_zero_copy()) {
-            zero_copy_count_++;
+            zeroCopyCount_++;
         } else {
-            fallback_count_++;
+            fallbackCount_++;
         }
 
-        double expectedX = 1.0 + publish_count_ * 0.1;
-        double expectedY = 2.0 + publish_count_ * 0.2;
-        double expectedZ = 3.0 + publish_count_ * 0.3;
+        double expectedX = 1.0 + publishCount_ * 0.1;
+        double expectedY = 2.0 + publishCount_ * 0.2;
+        double expectedZ = 3.0 + publishCount_ * 0.3;
 
         loanedMsg->x = expectedX;
         loanedMsg->y = expectedY;
         loanedMsg->z = expectedZ;
 
-        if (publish_count_ % LOG_EVERY_NTH == 0) {
+        if (publishCount_ % LOG_EVERY_NTH == 0) {
             void* msgPtr = loanedMsg.GetRawPointer();
             MW_INFO(
                 "[SEND] Point[{}] x={:.2f}, y={:.2f}, z={:.2f}, "
                 "is_zero_copy={}, is_plain={}, ptr={}",
-                publish_count_, expectedX, expectedY, expectedZ, loanedMsg.is_zero_copy(), loanedMsg.is_plain_type(),
+                publishCount_, expectedX, expectedY, expectedZ, loanedMsg.is_zero_copy(), loanedMsg.is_plain_type(),
                 msgPtr);
         }
 
-        bool success = loaned_publisher_->publish(std::move(loanedMsg));
+        bool success = loanedPublisher_->publish(std::move(loanedMsg));
         if (success) {
-            publish_count_++;
+            publishCount_++;
         } else {
             MW_ERROR("Failed to publish loaned message");
         }
@@ -132,16 +132,16 @@ void PlainPublisherModule::PublishLoop()
 
 void PlainPublisherModule::PrintStatistics()
 {
-    uint64_t total = zero_copy_count_ + fallback_count_;
-    double ratio = total > 0 ? static_cast<double>(zero_copy_count_) / total * 100.0 : 0.0;
+    uint64_t total = zeroCopyCount_ + fallbackCount_;
+    double ratio = total > 0 ? static_cast<double>(zeroCopyCount_) / total * 100.0 : 0.0;
 
     MW_INFO("========== Zero-Copy Statistics (Plain) ==========");
-    MW_INFO("Total published: {}", publish_count_);
-    MW_INFO("Zero-copy: {} ({:.1f}%)", zero_copy_count_, ratio);
-    MW_INFO("Fallback: {}", fallback_count_);
+    MW_INFO("Total published: {}", publishCount_);
+    MW_INFO("Zero-copy: {} ({:.1f}%)", zeroCopyCount_, ratio);
+    MW_INFO("Fallback: {}", fallbackCount_);
 
     if (driver_) {
-        std::string ddsTopic = loaned_publisher_ ? loaned_publisher_->get_topic_name() : "";
+        std::string ddsTopic = loanedPublisher_ ? loanedPublisher_->get_topic_name() : "";
         const auto* stats = driver_->GetZeroCopyStats(ddsTopic);
         if (stats) {
             MW_INFO("Driver loan_success: {}", stats->loan_success.load());

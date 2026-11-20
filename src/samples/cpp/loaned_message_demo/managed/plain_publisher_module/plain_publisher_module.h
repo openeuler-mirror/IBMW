@@ -50,13 +50,13 @@ private:
     ibmw::extensions::dds_extension::DdsTransportDriver* driver_ = nullptr;
 
     using PointPublisher = ibmw::extensions::dds_extension::Ros2StylePublisher<geometry_msgs::msg::Point>;
-    std::shared_ptr<PointPublisher> loaned_publisher_;
+    std::shared_ptr<PointPublisher> loanedPublisher_;
 
-    std::thread publish_thread_;
+    std::thread publishThread_;
     std::atomic<bool> running_{false};
-    uint64_t publish_count_{0};
-    uint64_t zero_copy_count_{0};
-    uint64_t fallback_count_{0};
+    uint64_t publishCount_{0};
+    uint64_t zeroCopyCount_{0};
+    uint64_t fallbackCount_{0};
 };
 
 } // namespace ibmw::examples::loaned_message_demo

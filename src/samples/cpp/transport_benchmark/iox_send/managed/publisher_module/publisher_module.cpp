@@ -55,8 +55,8 @@ bool WriteStatusFile(const std::string& statusPath, const PublisherRunStatus& st
         if (status) {
             status << "{\n";
             status << "  \"completion\": " << (statusValue.completion ? "true" : "false") << ",\n";
-            status << "  \"attempted_total\": " << statusValue.attempted_total << ",\n";
-            status << "  \"attempted_measured\": " << statusValue.attempted_measured << ",\n";
+            status << "  \"attempted_total\": " << statusValue.attemptedTotal << ",\n";
+            status << "  \"attempted_measured\": " << statusValue.attemptedMeasured << ",\n";
             status << "  \"valid\": " << (statusValue.valid ? "true" : "false");
             status << "\n"
                       "}\n";
@@ -79,11 +79,11 @@ bool PublisherModule::Setup(ibmw::Runtime core)
     auto cfgPath = core_.GetConfigurator().GetConfigFilePath();
     opts_ = LoadBenchOptions(cfgPath);
     const std::string topic = opts_.topic.empty() ? std::string(kDefaultTopic) : opts_.topic;
-    if (PayloadSizeLabel(opts_.payload_bytes) == nullptr) {
+    if (PayloadSizeLabel(opts_.payloadBytes) == nullptr) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
                "PublisherModule: payload_bytes={} not in supported bench "
                "matrix (1024/4096/16384/65536/262144/1048576/4194304)",
-               opts_.payload_bytes);
+               opts_.payloadBytes);
         return false;
     }
 
@@ -104,7 +104,7 @@ bool PublisherModule::Setup(ibmw::Runtime core)
         sender.emplace(core_.GetTransport().GetPublisher(topic));
         if (!sender->RegisterSendType()) {
             MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
-                   "PublisherModule: RegisterSendType<{}> failed", PayloadSizeLabel(PlainT::kPayloadBytes));
+                   "PublisherModule: RegisterSendType<{}> failed", PayloadSizeLabel(PlainT::PAYLOAD_BYTES));
             return false;
         }
         return true;
@@ -116,8 +116,8 @@ bool PublisherModule::Setup(ibmw::Runtime core)
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "PublisherModule Setup OK: label={} payload_bytes={} ({}) hz={} "
            "duration_sec={} message_count={} start_delay_ms={} warmup={}",
-           opts_.label, opts_.payload_bytes, PayloadSizeLabel(opts_.payload_bytes), opts_.hz, opts_.duration_sec,
-           opts_.message_count, opts_.start_delay_ms, opts_.warmup_messages);
+           opts_.label, opts_.payloadBytes, PayloadSizeLabel(opts_.payloadBytes), opts_.hz, opts_.durationSec,
+           opts_.messageCount, opts_.startDelayMs, opts_.warmupMessages);
     return true;
 }
 
@@ -144,20 +144,19 @@ void PublisherModule::PublishLoop()
 {
     using clock = std::chrono::steady_clock;
 
-    if (opts_.start_delay_ms != 0) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(opts_.start_delay_ms));
+    if (opts_.startDelayMs != 0) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(opts_.startDelayMs));
     }
 
     const auto periodNs =
         std::chrono::nanoseconds(static_cast<int64_t>(1'000'000'000ULL / std::max<uint32_t>(opts_.hz, 1)));
-    const auto deadline = clock::now() + std::chrono::seconds(opts_.duration_sec);
+    const auto deadline = clock::now() + std::chrono::seconds(opts_.durationSec);
 
     uint32_t seq = 0;
     auto nextTick = clock::now();
 
-    const uint64_t fixedTotal =
-        static_cast<uint64_t>(opts_.warmup_messages) + static_cast<uint64_t>(opts_.message_count);
-    while (running_ && (opts_.message_count != 0 ? seq < fixedTotal : clock::now() < deadline)) {
+    const uint64_t fixedTotal = static_cast<uint64_t>(opts_.warmupMessages) + static_cast<uint64_t>(opts_.messageCount);
+    while (running_ && (opts_.messageCount != 0 ? seq < fixedTotal : clock::now() < deadline)) {
         // Static fan-out by payload_bytes -- mirrors iox_loaned_ctx so
         // any latency delta vs. that sample is attributable solely to the
         // publish-side path (heap+memcpy here vs. ctx-meta loan there).
@@ -174,7 +173,7 @@ void PublisherModule::PublishLoop()
             // exactly so subscribers are byte-interchangeable.
             std::get<SenderSlot<PlainT>>(senders_)->Send(*msg);
         };
-        if (!DispatchByPayloadBytes(opts_.payload_bytes, sendOne)) {
+        if (!DispatchByPayloadBytes(opts_.payloadBytes, sendOne)) {
             // Caught by the Setup() validation; defensive only.
         }
         ++seq;
@@ -183,10 +182,10 @@ void PublisherModule::PublishLoop()
     }
 
     const auto statusValue =
-        MakePublisherRunStatus(opts_.message_count, opts_.warmup_messages, seq, clock::now() >= deadline);
-    if (!opts_.publisher_status_path.empty() && !WriteStatusFile(opts_.publisher_status_path, statusValue)) {
+        MakePublisherRunStatus(opts_.messageCount, opts_.warmupMessages, seq, clock::now() >= deadline);
+    if (!opts_.publisherStatusPath.empty() && !WriteStatusFile(opts_.publisherStatusPath, statusValue)) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
-               "PublisherModule: cannot atomically write publisher_status_path={}", opts_.publisher_status_path);
+               "PublisherModule: cannot atomically write publisher_status_path={}", opts_.publisherStatusPath);
     }
 
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo, "PublisherModule done: total_seq={}", seq);

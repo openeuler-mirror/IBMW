@@ -49,11 +49,11 @@ TEST(FillBenchPod, FillsHeaderAndFiller)
     auto* hdr = reinterpret_cast<BenchPodHeader*>(buf.data());
     EXPECT_EQ(hdr->seq, 42u);
     EXPECT_EQ(hdr->size, 64u);
-    EXPECT_GT(hdr->send_ns, 0u);
+    EXPECT_GT(hdr->sendNs, 0u);
 
-    // Filler region must be all kBenchFillerMagic.
+    // Filler region must be all BENCH_FILLER_MAGIC.
     for (size_t i = sizeof(BenchPodHeader); i < buf.size(); ++i) {
-        EXPECT_EQ(static_cast<uint8_t>(buf[i]), kBenchFillerMagic) << "i=" << i;
+        EXPECT_EQ(static_cast<uint8_t>(buf[i]), BENCH_FILLER_MAGIC) << "i=" << i;
     }
 }
 
@@ -134,10 +134,10 @@ TEST(BenchPlainPayloads, FillThenExtractRoundTrip)
     FillBenchPlainPayload(msg, 123); // seq = 123
     EXPECT_EQ(ExtractBenchPlainSeq(msg), 123u);
     EXPECT_GT(ExtractBenchPlainSendNs(msg), 0u);
-    EXPECT_EQ(msg.header.payload_bytes, 1024u);
+    EXPECT_EQ(msg.header.payloadBytes, 1024u);
     // seq != 0 path: filler must be magic
-    EXPECT_EQ(msg.filler[0], kBenchPlainFillerMagic);
-    EXPECT_EQ(msg.filler.back(), kBenchPlainFillerMagic);
+    EXPECT_EQ(msg.filler[0], BENCH_PLAIN_FILLER_MAGIC);
+    EXPECT_EQ(msg.filler.back(), BENCH_PLAIN_FILLER_MAGIC);
 }
 
 TEST(BenchPlainPayloads, FillSeqZeroSkipsFiller)
@@ -154,7 +154,7 @@ TEST(BenchPlainPayloads, DispatchByPayloadBytesHitsAllSizes)
     for (std::size_t n : {1024u, 16384u, 262144u, 1048576u, 4194304u}) {
         bool ok = DispatchByPayloadBytes(n, [&n, &hits](auto typeTag) {
             using PlainT = typename decltype(typeTag)::type;
-            EXPECT_EQ(PlainT::kPayloadBytes, n);
+            EXPECT_EQ(PlainT::PAYLOAD_BYTES, n);
             EXPECT_EQ(sizeof(PlainT), n);
             ++hits;
         });
@@ -211,8 +211,8 @@ TEST(BenchPlainPayloads, CdrSpecsAndContextTraitsLink)
     eprosima::fastcdr::FastBuffer fbIn(buf.data(), buf.size());
     eprosima::fastcdr::Cdr cdrIn(fbIn, eprosima::fastcdr::Cdr::DEFAULT_ENDIAN, eprosima::fastcdr::Cdr::DDS_CDR);
     eprosima::fastcdr::deserialize(cdrIn, out);
-    EXPECT_EQ(out.header.sequence_num, msg.header.sequence_num);
-    EXPECT_EQ(out.header.payload_bytes, msg.header.payload_bytes);
+    EXPECT_EQ(out.header.sequenceNum, msg.header.sequenceNum);
+    EXPECT_EQ(out.header.payloadBytes, msg.header.payloadBytes);
     EXPECT_EQ(out.filler[0], msg.filler[0]);
 }
 

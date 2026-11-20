@@ -52,7 +52,7 @@ bool PointPublisherModule::Run()
     running_ = true;
 
     // 启动发布线程
-    publish_thread_ = std::thread([this]() { PublishLoop(); });
+    publishThread_ = std::thread([this]() { PublishLoop(); });
 
     MW_INFO("PointPublisherModule started");
     return true;
@@ -62,8 +62,8 @@ void PointPublisherModule::Stop()
 {
     running_ = false;
 
-    if (publish_thread_.joinable()) {
-        publish_thread_.join();
+    if (publishThread_.joinable()) {
+        publishThread_.join();
     }
 
     MW_INFO("PointPublisherModule shutdown");
@@ -74,16 +74,16 @@ void PointPublisherModule::PublishLoop()
     while (running_) {
         // 创建ROS2 Point消息 (Plain类型)
         geometry_msgs::msg::Point msg;
-        msg.x = START_X + publish_count_ * STEP_X;
-        msg.y = START_Y + publish_count_ * STEP_Y;
-        msg.z = START_Z + publish_count_ * STEP_Z;
+        msg.x = START_X + publishCount_ * STEP_X;
+        msg.y = START_Y + publishCount_ * STEP_Y;
+        msg.z = START_Z + publishCount_ * STEP_Z;
 
         // 发布消息
         ibmw::ros2::transport::Send(publisher_, "geometry_msgs/msg/Point", msg);
 
-        MW_INFO("Published Point [{}]: x={:.2f}, y={:.2f}, z={:.2f}", publish_count_, msg.x, msg.y, msg.z);
+        MW_INFO("Published Point [{}]: x={:.2f}, y={:.2f}, z={:.2f}", publishCount_, msg.x, msg.y, msg.z);
 
-        publish_count_++;
+        publishCount_++;
 
         // 1Hz发布频率
         std::this_thread::sleep_for(std::chrono::seconds(1));

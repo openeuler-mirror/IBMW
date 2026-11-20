@@ -47,10 +47,10 @@ private:
     ibmw::Runtime core_;
     std::function<void()> shutdown_;
     std::atomic<bool> running_{false};
-    std::atomic<bool> registrations_ok_{false};
-    std::atomic<bool> matrix_sent_{false};
-    std::atomic<bool> service_ok_{false};
-    std::atomic<bool> shutdown_requested_{false};
+    std::atomic<bool> registrationsOk_{false};
+    std::atomic<bool> matrixSent_{false};
+    std::atomic<bool> serviceOk_{false};
+    std::atomic<bool> shutdownRequested_{false};
     std::thread thread_;
     ibmw::transport::SenderRef image_;
     ibmw::transport::SenderRef compressed_;

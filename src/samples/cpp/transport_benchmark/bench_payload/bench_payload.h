@@ -53,16 +53,16 @@ namespace ibmw::samples::transport_benchmark {
 // IoxRawPodPublisher (which static_asserts trivially_copyable on the
 // IoxLoanedSample<std::byte> wrapper).
 struct BenchPodHeader {
-    uint64_t send_ns; // MonotonicNs() at publish time
-    uint32_t seq;     // message sequence (0-based)
-    uint32_t size;    // total payload size in bytes (header + filler)
+    uint64_t sendNs; // MonotonicNs() at publish time
+    uint32_t seq;    // message sequence (0-based)
+    uint32_t size;   // total payload size in bytes (header + filler)
 };
 static_assert(sizeof(BenchPodHeader) == 16, "BenchPodHeader must be 16 bytes");
 
 // Magic byte to fill the filler region. Lets the subscriber sanity-check
 // that the chunk wasn't truncated/corrupted (cheap O(1) spot-check on a
 // few offsets in addition to size validation).
-inline constexpr uint8_t kBenchFillerMagic = 0xA5;
+inline constexpr uint8_t BENCH_FILLER_MAGIC = 0xA5;
 
 // Fill `buf` (`size` bytes, must be >= sizeof(BenchPodHeader)) with header
 // + filler. Returns false if `size` is too small.
@@ -72,17 +72,17 @@ inline bool FillBenchPod(void* buf, size_t size, uint32_t seq) noexcept
         return false;
     }
     auto* hdr = static_cast<BenchPodHeader*>(buf);
-    hdr->send_ns = ibmw::common::util::MonotonicNs();
+    hdr->sendNs = ibmw::common::util::MonotonicNs();
     hdr->seq = seq;
     hdr->size = static_cast<uint32_t>(size);
     if (size > sizeof(BenchPodHeader)) {
         std::fill_n(static_cast<std::byte*>(buf) + sizeof(BenchPodHeader), size - sizeof(BenchPodHeader),
-                    static_cast<std::byte>(kBenchFillerMagic));
+                    static_cast<std::byte>(BENCH_FILLER_MAGIC));
     }
     return true;
 }
 
-// Extract send_ns and seq from a received POD chunk. Returns false if the
+// Extract sendNs and seq from a received POD chunk. Returns false if the
 // chunk is too small or the embedded `size` field disagrees with the
 // chunk's actual size (catches gross corruption / mismatched run configs).
 // Note: iceoryx may round the actual SHM chunk up to its mempool tier, so
@@ -101,7 +101,7 @@ inline bool ParseBenchPod(const void* buf, size_t size, uint64_t* outSendNs, uin
         return false;
     }
     if (outSendNs) {
-        *outSendNs = hdr->send_ns;
+        *outSendNs = hdr->sendNs;
     }
     if (outSeq) {
         *outSeq = hdr->seq;
@@ -143,7 +143,7 @@ inline void FillCompressedImageBench(CompressedImageT& msg, std::string_view lab
     auto& data = msg.data();
     data.resize(dataBytes);
     if (dataBytes > 0) {
-        std::fill(data.begin(), data.end(), kBenchFillerMagic);
+        std::fill(data.begin(), data.end(), BENCH_FILLER_MAGIC);
     }
 }
 

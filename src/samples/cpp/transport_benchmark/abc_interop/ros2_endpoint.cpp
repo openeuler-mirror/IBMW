@@ -36,12 +36,12 @@ constexpr uint64_t DECIMAL_BASE = 10;
 // Exit code of a command-line usage error.
 constexpr int EXIT_CODE_USAGE = 2;
 constexpr std::chrono::milliseconds MATCH_POLL_INTERVAL{10};
-constexpr size_t kPayloadBytes = 4096;
-constexpr uint8_t kFillerMagic = 0xA5;
-constexpr char kDefaultTopic[] = "/mw_perf/payload_4kb";
+constexpr size_t PAYLOAD_BYTES = 4096;
+constexpr uint8_t FILLER_MAGIC = 0xA5;
+constexpr char DEFAULT_TOPIC[] = "/mw_perf/payload_4kb";
 
 struct Options {
-    std::string topic{kDefaultTopic};
+    std::string topic{DEFAULT_TOPIC};
     uint32_t hz{100};
     uint32_t warmup{50};
     uint32_t count{3000};
@@ -154,7 +154,7 @@ void Usage(const char* p)
 
 void Put(std::vector<uint8_t>* data, uint64_t sendNs, uint64_t seq)
 {
-    data->assign(kPayloadBytes, kFillerMagic);
+    data->assign(PAYLOAD_BYTES, FILLER_MAGIC);
     std::copy_n(reinterpret_cast<const uint8_t*>(&sendNs), sizeof(sendNs), data->data());
     std::copy_n(reinterpret_cast<const uint8_t*>(&seq), sizeof(seq), data->data() + sizeof(sendNs));
 }
@@ -165,26 +165,26 @@ struct SubscriberState {
     {
         stats.Reserve(count);
         seen.assign(count, false);
-        latency_records.resize(count);
+        latencyRecords.resize(count);
     }
 
     ibmw::common::util::LatencyStats stats;
     uint64_t received = 0;
     uint64_t unique = 0;
     uint64_t duplicate = 0;
-    uint64_t out_of_order = 0;
-    uint64_t invalid_payload = 0;
-    uint64_t invalid_timestamp = 0;
-    uint64_t last_seq = 0;
-    bool have_last = false;
+    uint64_t outOfOrder = 0;
+    uint64_t invalidPayload = 0;
+    uint64_t invalidTimestamp = 0;
+    uint64_t lastSeq = 0;
+    bool haveLast = false;
     std::vector<bool> seen;
-    std::vector<ibmw::abc::LatencyRecord> latency_records;
+    std::vector<ibmw::abc::LatencyRecord> latencyRecords;
     std::ofstream jsonl;
-    std::string run_id;
-    uint64_t producer_pid = 0;
-    uint64_t producer_start_ticks = 0;
-    bool artifact_ready = true;
-    bool artifact_ok = true;
+    std::string runId;
+    uint64_t producerPid = 0;
+    uint64_t producerStartTicks = 0;
+    bool artifactReady = true;
+    bool artifactOk = true;
 };
 
 void InitArtifact(const Options& o, SubscriberState* st)
@@ -193,13 +193,13 @@ void InitArtifact(const Options& o, SubscriberState* st)
     const char* schema = std::getenv("MW_PERF_ARTIFACT_SCHEMA_VERSION");
     const char* producerPidEnv = std::getenv("MW_PERF_PRODUCER_PID");
     const char* producerStartTicksEnv = std::getenv("MW_PERF_PRODUCER_START_TIME_TICKS");
-    st->run_id = run ? run : "";
-    st->artifact_ready = !st->run_id.empty() && schema && std::string(schema) == ibmw::abc::kLatencySchema &&
-                         PositiveUint64(producerPidEnv, &st->producer_pid) &&
-                         PositiveUint64(producerStartTicksEnv, &st->producer_start_ticks);
+    st->runId = run ? run : "";
+    st->artifactReady = !st->runId.empty() && schema && std::string(schema) == ibmw::abc::LATENCY_SCHEMA &&
+                        PositiveUint64(producerPidEnv, &st->producerPid) &&
+                        PositiveUint64(producerStartTicksEnv, &st->producerStartTicks);
     st->jsonl.open(o.jsonl, std::ios::out | std::ios::trunc);
-    st->artifact_ready = st->artifact_ready && static_cast<bool>(st->jsonl);
-    if (!st->artifact_ready) {
+    st->artifactReady = st->artifactReady && static_cast<bool>(st->jsonl);
+    if (!st->artifactReady) {
         std::cerr << "Failed to initialize strict latency artifact\n";
         rclcpp::shutdown();
     }
@@ -208,14 +208,14 @@ void InitArtifact(const Options& o, SubscriberState* st)
 // True for a 4 KB payload whose filler after the 16-byte header is all zero or all filler magic.
 bool HasValidPayload(const std_msgs::msg::UInt8MultiArray& msg)
 {
-    if (msg.data.size() != kPayloadBytes) {
+    if (msg.data.size() != PAYLOAD_BYTES) {
         return false;
     }
     bool zeroFiller = true;
     bool magicFiller = true;
     for (size_t i = 16; i < msg.data.size(); ++i) {
         zeroFiller = zeroFiller && msg.data[i] == 0;
-        magicFiller = magicFiller && msg.data[i] == kFillerMagic;
+        magicFiller = magicFiller && msg.data[i] == FILLER_MAGIC;
     }
     return zeroFiller || magicFiller;
 }
@@ -233,7 +233,7 @@ uint64_t CountSeen(const std::vector<bool>& seen)
 void OnSample(const Options& o, SubscriberState* st, const std_msgs::msg::UInt8MultiArray& msg)
 {
     if (!HasValidPayload(msg)) {
-        ++st->invalid_payload;
+        ++st->invalidPayload;
         return;
     }
     uint64_t sendNs = 0;
@@ -246,14 +246,14 @@ void OnSample(const Options& o, SubscriberState* st, const std_msgs::msg::UInt8M
     }
     ++st->received;
     if (sendNs == 0 || sendNs > now) {
-        ++st->invalid_timestamp;
+        ++st->invalidTimestamp;
         return;
     }
-    if (st->have_last && seq <= st->last_seq) {
-        ++st->out_of_order;
+    if (st->haveLast && seq <= st->lastSeq) {
+        ++st->outOfOrder;
     }
-    st->last_seq = seq;
-    st->have_last = true;
+    st->lastSeq = seq;
+    st->haveLast = true;
     const size_t index = static_cast<size_t>(seq - o.warmup);
     if (st->seen[index]) {
         ++st->duplicate;
@@ -261,7 +261,7 @@ void OnSample(const Options& o, SubscriberState* st, const std_msgs::msg::UInt8M
     }
     st->seen[index] = true;
     st->stats.Add(now - sendNs);
-    st->latency_records[index] = {seq, sendNs, now, msg.data.size()};
+    st->latencyRecords[index] = {seq, sendNs, now, msg.data.size()};
     st->unique = CountSeen(st->seen);
     if (st->unique == o.count && o.jsonl.empty()) {
         rclcpp::shutdown();
@@ -292,13 +292,13 @@ void WriteArtifact(const Options& o, SubscriberState* st, bool valid)
     records.reserve(st->unique);
     for (size_t i = 0; i < st->seen.size(); ++i) {
         if (st->seen[i]) {
-            records.push_back(st->latency_records[i]);
+            records.push_back(st->latencyRecords[i]);
         }
     }
-    st->artifact_ok =
-        ibmw::abc::WriteLatencyArtifact(st->jsonl, records, st->run_id, st->producer_pid, st->producer_start_ticks,
-                                        o.topic, valid && records.size() == o.count);
-    if (!st->artifact_ok) {
+    st->artifactOk =
+        ibmw::abc::WriteLatencyArtifact(st->jsonl, records, st->runId, st->producerPid, st->producerStartTicks, o.topic,
+                                        valid && records.size() == o.count);
+    if (!st->artifactOk) {
         std::cerr << "Failed to finalize strict latency artifact\n";
     }
 }
@@ -310,8 +310,8 @@ void WriteSubscriberStatus(const Options& o, const SubscriberState& st, bool val
     status << "{\n  \"attempted_total\": " << (o.warmup + o.count) << ",\n  \"attempted_measured\": " << o.count;
     status << ",\n  \"received_measured\": " << st.received << ",\n  \"unique_measured\": " << st.unique;
     status << ",\n  \"missing\": " << missing << ",\n  \"duplicate\": " << st.duplicate;
-    status << ",\n  \"out_of_order\": " << st.out_of_order << ",\n  \"invalid_payload\": " << st.invalid_payload;
-    status << ",\n  \"invalid_timestamp\": " << st.invalid_timestamp;
+    status << ",\n  \"out_of_order\": " << st.outOfOrder << ",\n  \"invalid_payload\": " << st.invalidPayload;
+    status << ",\n  \"invalid_timestamp\": " << st.invalidTimestamp;
     status << ",\n  \"valid\": " << (valid ? "true" : "false");
     status << "\n}\n";
 }
@@ -320,9 +320,9 @@ void ReportSubscriber(const Options& o, SubscriberState* st)
 {
     std::cout << st->stats.ToHumanString() << "\n";
     st->unique = CountSeen(st->seen);
-    const bool valid = st->unique == o.count && st->received == o.count && st->duplicate == 0 &&
-                       st->out_of_order == 0 && st->invalid_payload == 0 && st->invalid_timestamp == 0;
-    if (!o.jsonl.empty() && st->artifact_ready) {
+    const bool valid = st->unique == o.count && st->received == o.count && st->duplicate == 0 && st->outOfOrder == 0 &&
+                       st->invalidPayload == 0 && st->invalidTimestamp == 0;
+    if (!o.jsonl.empty() && st->artifactReady) {
         WriteArtifact(o, st, valid);
     }
     if (!o.status.empty()) {
@@ -364,7 +364,7 @@ int Run(const Options& o, int argc, char** argv)
         status << "{\n  \"attempted_total\": " << (o.warmup + o.count) << ",\n  \"attempted_measured\": " << o.count;
         status << "\n}\n";
     }
-    return (o.role == "sub" && !o.jsonl.empty() && (!state.artifact_ready || !state.artifact_ok)) ? 1 : 0;
+    return (o.role == "sub" && !o.jsonl.empty() && (!state.artifactReady || !state.artifactOk)) ? 1 : 0;
 }
 } // namespace
 

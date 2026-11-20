@@ -48,7 +48,7 @@ public:
             std::filesystem::remove(path_);
         }
     }
-    const std::string& path() const { return path_; }
+    const std::string& Path() const { return path_; }
 
 private:
     std::string path_;
@@ -73,71 +73,71 @@ bench_options:
   measure_end_monotonic_ns: 3000000000
   warmup_messages: 100
 )");
-    ASSERT_FALSE(f.path().empty());
+    ASSERT_FALSE(f.Path().empty());
 
-    auto opt = LoadBenchOptions(f.path());
-    EXPECT_EQ(opt.payload_bytes, 4096u);
+    auto opt = LoadBenchOptions(f.Path());
+    EXPECT_EQ(opt.payloadBytes, 4096u);
     EXPECT_EQ(opt.hz, 200u);
-    EXPECT_EQ(opt.duration_sec, 60u);
-    EXPECT_EQ(opt.message_count, 5000u);
-    EXPECT_EQ(opt.start_delay_ms, 2000u);
+    EXPECT_EQ(opt.durationSec, 60u);
+    EXPECT_EQ(opt.messageCount, 5000u);
+    EXPECT_EQ(opt.startDelayMs, 2000u);
     EXPECT_EQ(opt.label, "iox_send_4KB");
-    EXPECT_EQ(opt.csv_path, "/tmp/iox_send.csv");
-    EXPECT_EQ(opt.publisher_status_path, "/tmp/iox_pub.json");
-    EXPECT_EQ(opt.measure_begin_monotonic_ns, 1000000000u);
-    EXPECT_EQ(opt.measure_end_monotonic_ns, 3000000000u);
-    EXPECT_EQ(opt.warmup_messages, 100u);
+    EXPECT_EQ(opt.csvPath, "/tmp/iox_send.csv");
+    EXPECT_EQ(opt.publisherStatusPath, "/tmp/iox_pub.json");
+    EXPECT_EQ(opt.measureBeginMonotonicNs, 1000000000u);
+    EXPECT_EQ(opt.measureEndMonotonicNs, 3000000000u);
+    EXPECT_EQ(opt.warmupMessages, 100u);
 }
 
 TEST(LoadBenchOptions, ValidatesSharedMeasurementWindow)
 {
     TempFile one("bench_options:\n  measured_sec: 1\n  measure_begin_monotonic_ns: 1\n");
-    EXPECT_THROW(LoadBenchOptions(one.path()), std::runtime_error);
+    EXPECT_THROW(LoadBenchOptions(one.Path()), std::runtime_error);
     TempFile reversed(
         "bench_options:\n  measured_sec: 1\n  measure_begin_monotonic_ns: 2\n  measure_end_monotonic_ns: 1\n");
-    EXPECT_THROW(LoadBenchOptions(reversed.path()), std::runtime_error);
+    EXPECT_THROW(LoadBenchOptions(reversed.Path()), std::runtime_error);
     TempFile mismatch(
         "bench_options:\n  measured_sec: 2\n  measure_begin_monotonic_ns: 1\n  measure_end_monotonic_ns: 1000000001\n");
-    EXPECT_THROW(LoadBenchOptions(mismatch.path()), std::runtime_error);
+    EXPECT_THROW(LoadBenchOptions(mismatch.Path()), std::runtime_error);
     TempFile legacy(
         "bench_options:\n  measured_sec: 2\n  measure_begin_monotonic_ns: 0\n  measure_end_monotonic_ns: 0\n");
-    EXPECT_NO_THROW(LoadBenchOptions(legacy.path()));
+    EXPECT_NO_THROW(LoadBenchOptions(legacy.Path()));
     TempFile shortDuration(
         "bench_options:\n  duration_sec: 2\n  warmup_sec: 2\n  measured_sec: 1\n  measure_begin_monotonic_ns: 1\n  "
         "measure_end_monotonic_ns: 1000000001\n");
-    EXPECT_THROW(LoadBenchOptions(shortDuration.path()), std::runtime_error);
+    EXPECT_THROW(LoadBenchOptions(shortDuration.Path()), std::runtime_error);
 }
 
 TEST(LoadBenchOptions, AppliesDefaultsForMissingFields)
 {
     TempFile f("bench_options:\n  label: minimal\n");
-    ASSERT_FALSE(f.path().empty());
+    ASSERT_FALSE(f.Path().empty());
 
-    auto opt = LoadBenchOptions(f.path());
+    auto opt = LoadBenchOptions(f.Path());
     EXPECT_EQ(opt.label, "minimal");
-    EXPECT_EQ(opt.payload_bytes, 1024u); // default
-    EXPECT_EQ(opt.hz, 100u);             // default
-    EXPECT_EQ(opt.duration_sec, 30u);    // default
-    EXPECT_EQ(opt.message_count, 0u);    // default: duration mode
-    EXPECT_EQ(opt.start_delay_ms, 0u);   // default: no startup delay
-    EXPECT_EQ(opt.warmup_messages, 50u); // default
-    EXPECT_TRUE(opt.csv_path.empty());   // default
+    EXPECT_EQ(opt.payloadBytes, 1024u); // default
+    EXPECT_EQ(opt.hz, 100u);            // default
+    EXPECT_EQ(opt.durationSec, 30u);    // default
+    EXPECT_EQ(opt.messageCount, 0u);    // default: duration mode
+    EXPECT_EQ(opt.startDelayMs, 0u);    // default: no startup delay
+    EXPECT_EQ(opt.warmupMessages, 50u); // default
+    EXPECT_TRUE(opt.csvPath.empty());   // default
 }
 
 TEST(BenchOptions, PreservesHistoricalAggregateInitialization)
 {
     BenchOptions options{4096, 1000, 30, 200, 50, "aggregate", "/tmp/a.csv", 25};
-    EXPECT_EQ(options.payload_bytes, 4096u);
-    EXPECT_EQ(options.warmup_messages, 25u);
+    EXPECT_EQ(options.payloadBytes, 4096u);
+    EXPECT_EQ(options.warmupMessages, 25u);
     EXPECT_TRUE(options.topic.empty());
-    EXPECT_EQ(options.batch_size, 1u);
+    EXPECT_EQ(options.batchSize, 1u);
 }
 
 TEST(LoadBenchOptions, ThrowsOnMissingTopLevelBlock)
 {
     TempFile f("other_block:\n  foo: bar\n");
-    ASSERT_FALSE(f.path().empty());
-    EXPECT_THROW(LoadBenchOptions(f.path()), std::runtime_error);
+    ASSERT_FALSE(f.Path().empty());
+    EXPECT_THROW(LoadBenchOptions(f.Path()), std::runtime_error);
 }
 
 TEST(LoadBenchOptions, ParsesModuleNamespacedBlock)
@@ -149,10 +149,10 @@ IoxSendPublisherModule:
     warmup_messages: 50
     start_delay_ms: 1500
 )");
-    auto opt = LoadBenchOptions(f.path());
-    EXPECT_EQ(opt.message_count, 3000u);
-    EXPECT_EQ(opt.warmup_messages, 50u);
-    EXPECT_EQ(opt.start_delay_ms, 1500u);
+    auto opt = LoadBenchOptions(f.Path());
+    EXPECT_EQ(opt.messageCount, 3000u);
+    EXPECT_EQ(opt.warmupMessages, 50u);
+    EXPECT_EQ(opt.startDelayMs, 1500u);
 }
 
 TEST(BenchCsvWriter, EmptyPathIsNoop)

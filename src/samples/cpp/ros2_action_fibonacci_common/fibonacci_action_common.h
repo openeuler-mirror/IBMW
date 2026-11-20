@@ -30,11 +30,11 @@
 
 namespace ibmw::samples::ros2_action_fibonacci {
 
-constexpr int32_t kMaxFibonacciOrder = 47;
-constexpr std::size_t kDefaultMaxConcurrentGoals = 4;
-constexpr std::size_t kDefaultMaxRetainedGoals = 32;
-constexpr std::size_t kDefaultMaxPendingResultsPerGoal = 16;
-constexpr uint32_t kMaxDomainId = 232;
+constexpr int32_t MAX_FIBONACCI_ORDER = 47;
+constexpr std::size_t DEFAULT_MAX_CONCURRENT_GOALS = 4;
+constexpr std::size_t DEFAULT_MAX_RETAINED_GOALS = 32;
+constexpr std::size_t DEFAULT_MAX_PENDING_RESULTS_PER_GOAL = 16;
+constexpr uint32_t MAX_DOMAIN_ID = 232;
 // Each Fibonacci term is the sum of the previous two; that many seed terms (0, 1).
 inline constexpr int32_t FIBONACCI_RECURRENCE_ORDER = 2;
 
@@ -117,12 +117,12 @@ inline std::string JoinSequence(const std::vector<int32_t>& sequence)
 
 inline bool IsValidGoalOrder(int32_t order)
 {
-    return order > 0 && order <= kMaxFibonacciOrder;
+    return order > 0 && order <= MAX_FIBONACCI_ORDER;
 }
 
 inline bool CanAcceptGoal(std::size_t activeGoals, std::size_t retainedGoals,
-                          std::size_t maxActive = kDefaultMaxConcurrentGoals,
-                          std::size_t maxRetained = kDefaultMaxRetainedGoals)
+                          std::size_t maxActive = DEFAULT_MAX_CONCURRENT_GOALS,
+                          std::size_t maxRetained = DEFAULT_MAX_RETAINED_GOALS)
 {
     return activeGoals < maxActive && retainedGoals < maxRetained;
 }

@@ -41,15 +41,15 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
 
 void SubscriberModule::Stop()
 {
-    MW_INFO("SubscriberModule shutdown, total received: {}", receive_count_);
+    MW_INFO("SubscriberModule shutdown, total received: {}", receiveCount_);
 }
 
 void SubscriberModule::OnMessage(ibmw::transport::ContextRef ctx,
                                  const std::shared_ptr<const std_msgs::msg::String>& msg)
 {
-    receive_count_++;
+    receiveCount_++;
 
-    MW_INFO("Received [{}]: {}", receive_count_, msg->data);
+    MW_INFO("Received [{}]: {}", receiveCount_, msg->data);
 
     // 打印Context信息
     auto serializationType = ctx.GetSerializationType();

@@ -27,7 +27,7 @@ namespace {
 constexpr std::chrono::milliseconds SHUTDOWN_GRACE_PERIOD{500};
 constexpr std::chrono::milliseconds PASS_POLL_INTERVAL{100};
 
-constexpr uint16_t kAllTopicsMask = (1u << 13) - 1;
+constexpr uint16_t ALL_TOPICS_MASK = (1u << 13) - 1;
 
 class SerializePoseGraphServiceImpl final : public slam_toolbox::srv::SerializePoseGraphSyncService {
 public:
@@ -55,12 +55,12 @@ private:
 
 bool SubscriberModule::Passed() const
 {
-    return TopicsComplete() && service_ok_.load();
+    return TopicsComplete() && serviceOk_.load();
 }
 
 bool SubscriberModule::TopicsComplete() const
 {
-    return mask_.load() == kAllTopicsMask;
+    return mask_.load() == ALL_TOPICS_MASK;
 }
 
 uint32_t SubscriberModule::ReceivedTopicCount() const
@@ -77,14 +77,14 @@ uint32_t SubscriberModule::ReceivedTopicCount() const
 void SubscriberModule::OnServiceRequest(bool valid)
 {
     if (valid) {
-        service_ok_ = true;
+        serviceOk_ = true;
     }
 }
 
 void SubscriberModule::RequestShutdown()
 {
     bool expected = false;
-    if (shutdown_requested_.compare_exchange_strong(expected, true) && shutdown_) {
+    if (shutdownRequested_.compare_exchange_strong(expected, true) && shutdown_) {
         shutdown_();
     }
 }
@@ -105,20 +105,20 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
         return ibmw::ros2::transport::OnMessage<MsgT>(core_.GetTransport().GetSubscriber(topic), setBit);
     };
     bool registered =
-        onMessage(kImageTopic, std::type_identity<sensor_msgs::msg::Image>{}, &Image, 0) &&
-        onMessage(kCompressedImageTopic, std::type_identity<sensor_msgs::msg::CompressedImage>{}, &CompressedImage,
+        onMessage(IMAGE_TOPIC, std::type_identity<sensor_msgs::msg::Image>{}, &Image, 0) &&
+        onMessage(COMPRESSED_IMAGE_TOPIC, std::type_identity<sensor_msgs::msg::CompressedImage>{}, &CompressedImage,
                   1) &&
-        onMessage(kImuTopic, std::type_identity<sensor_msgs::msg::Imu>{}, &Imu, 2) &&
-        onMessage(kLaserScanTopic, std::type_identity<sensor_msgs::msg::LaserScan>{}, &LaserScan, 3) &&
-        onMessage(kPointCloudTopic, std::type_identity<sensor_msgs::msg::PointCloud2>{}, &PointCloud2, 4) &&
-        onMessage(kCameraInfoTopic, std::type_identity<sensor_msgs::msg::CameraInfo>{}, &CameraInfo, 5) &&
-        onMessage(kOdometryTopic, std::type_identity<nav_msgs::msg::Odometry>{}, &Odometry, 6) &&
-        onMessage(kPathTopic, std::type_identity<nav_msgs::msg::Path>{}, &Path, 7) &&
-        onMessage(kOccupancyGridTopic, std::type_identity<nav_msgs::msg::OccupancyGrid>{}, &OccupancyGrid, 8) &&
-        onMessage(kMapMetaDataTopic, std::type_identity<nav_msgs::msg::MapMetaData>{}, &MapMetaData, 9) &&
-        onMessage(kTfTopic, std::type_identity<tf2_msgs::msg::TFMessage>{}, &TFMessage, 10) &&
-        onMessage(kMarkerTopic, std::type_identity<visualization_msgs::msg::MarkerArray>{}, &MarkerArray, 11) &&
-        onMessage(kDiagnosticTopic, std::type_identity<diagnostic_msgs::msg::DiagnosticArray>{}, &DiagnosticArray, 12);
+        onMessage(IMU_TOPIC, std::type_identity<sensor_msgs::msg::Imu>{}, &Imu, 2) &&
+        onMessage(LASER_SCAN_TOPIC, std::type_identity<sensor_msgs::msg::LaserScan>{}, &LaserScan, 3) &&
+        onMessage(POINT_CLOUD_TOPIC, std::type_identity<sensor_msgs::msg::PointCloud2>{}, &PointCloud2, 4) &&
+        onMessage(CAMERA_INFO_TOPIC, std::type_identity<sensor_msgs::msg::CameraInfo>{}, &CameraInfo, 5) &&
+        onMessage(ODOMETRY_TOPIC, std::type_identity<nav_msgs::msg::Odometry>{}, &Odometry, 6) &&
+        onMessage(PATH_TOPIC, std::type_identity<nav_msgs::msg::Path>{}, &Path, 7) &&
+        onMessage(OCCUPANCY_GRID_TOPIC, std::type_identity<nav_msgs::msg::OccupancyGrid>{}, &OccupancyGrid, 8) &&
+        onMessage(MAP_META_DATA_TOPIC, std::type_identity<nav_msgs::msg::MapMetaData>{}, &MapMetaData, 9) &&
+        onMessage(TF_TOPIC, std::type_identity<tf2_msgs::msg::TFMessage>{}, &TFMessage, 10) &&
+        onMessage(MARKER_TOPIC, std::type_identity<visualization_msgs::msg::MarkerArray>{}, &MarkerArray, 11) &&
+        onMessage(DIAGNOSTIC_TOPIC, std::type_identity<diagnostic_msgs::msg::DiagnosticArray>{}, &DiagnosticArray, 12);
     if (!registered) {
         return false;
     }
@@ -150,18 +150,18 @@ void SubscriberModule::WaitForResult()
 bool SubscriberModule::Run()
 {
     running_ = true;
-    timeout_thread_ = std::thread([this] { WaitForResult(); });
+    timeoutThread_ = std::thread([this] { WaitForResult(); });
     return true;
 }
 
 void SubscriberModule::Stop()
 {
     running_ = false;
-    if (timeout_thread_.joinable()) {
-        timeout_thread_.join();
+    if (timeoutThread_.joinable()) {
+        timeoutThread_.join();
     }
     std::cout << "IBMW_XML_WIDE_RESULT role=subscriber status=" << (Passed() ? "PASS" : "FAIL");
-    std::cout << " topics=" << ReceivedTopicCount() << " service=" << (service_ok_ ? "PASS" : "FAIL") << std::endl;
+    std::cout << " topics=" << ReceivedTopicCount() << " service=" << (serviceOk_ ? "PASS" : "FAIL") << std::endl;
 }
 
 } // namespace ibmw::samples::dds_xml_wide

@@ -37,14 +37,14 @@ constexpr std::string_view kTopic = "iox_bench_ctx_topic";
 // everything after the warmup messages.
 bool SubscriberModule::InMeasureWindow(uint64_t sendNs, uint32_t seq) const
 {
-    if (opts_.measure_begin_monotonic_ns != 0) {
-        return sendNs >= opts_.measure_begin_monotonic_ns && sendNs < opts_.measure_end_monotonic_ns;
+    if (opts_.measureBeginMonotonicNs != 0) {
+        return sendNs >= opts_.measureBeginMonotonicNs && sendNs < opts_.measureEndMonotonicNs;
     }
-    if (opts_.measured_sec != 0) {
+    if (opts_.measuredSec != 0) {
         const auto now = std::chrono::steady_clock::now();
         return now >= measure_begin_ && now < measure_end_;
     }
-    return seq >= opts_.warmup_messages;
+    return seq >= opts_.warmupMessages;
 }
 
 // Bookkeeping of one delivered sample; recvNs is taken by the caller on
@@ -70,8 +70,8 @@ void SubscriberModule::RecordSample(uint64_t recvNs, uint64_t sendNs, uint32_t s
             }
             ++unique_;
         }
-        if (!have_last_sequence_ && opts_.measured_sec == 0 && seq > opts_.warmup_messages) {
-            missing_ += seq - opts_.warmup_messages;
+        if (!have_last_sequence_ && opts_.measuredSec == 0 && seq > opts_.warmupMessages) {
+            missing_ += seq - opts_.warmupMessages;
         }
         if (have_last_sequence_ && seq > last_sequence_ + 1) {
             missing_ += seq - last_sequence_ - 1;
@@ -90,7 +90,7 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     auto cfgPath = core_.GetConfigurator().GetConfigFilePath();
     opts_ = LoadBenchOptions(cfgPath);
     stats_ = ibmw::common::util::LatencyStats(opts_.label);
-    size_t expected = static_cast<size_t>(opts_.duration_sec) * static_cast<size_t>(opts_.hz ? opts_.hz : 100000);
+    size_t expected = static_cast<size_t>(opts_.durationSec) * static_cast<size_t>(opts_.hz ? opts_.hz : 100000);
     stats_.Reserve(expected + expected / RESERVE_HEADROOM_DIVISOR + RESERVE_SLACK);
 
     // Standard receive-side stack: GetSubscriber + OnMessage<T>. Must be
@@ -121,7 +121,7 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
         });
         if (!ok) {
             MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "SubscriberModule: OnMessage<{}> failed",
-                   PayloadSizeLabel(PlainT::kPayloadBytes));
+                   PayloadSizeLabel(PlainT::PAYLOAD_BYTES));
             return false;
         }
         return true;
@@ -133,9 +133,9 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "SubscriberModule Setup OK: label={} payload_bytes={} ({}) hz={} "
            "duration_sec={} csv={}",
-           opts_.label, opts_.payload_bytes,
-           PayloadSizeLabel(opts_.payload_bytes) ? PayloadSizeLabel(opts_.payload_bytes) : "<unsupported>", opts_.hz,
-           opts_.duration_sec, opts_.csv_path.empty() ? "<none>" : opts_.csv_path);
+           opts_.label, opts_.payloadBytes,
+           PayloadSizeLabel(opts_.payloadBytes) ? PayloadSizeLabel(opts_.payloadBytes) : "<unsupported>", opts_.hz,
+           opts_.durationSec, opts_.csvPath.empty() ? "<none>" : opts_.csvPath);
     return true;
 }
 
@@ -147,8 +147,8 @@ bool SubscriberModule::Run()
         return false;
     }
     const auto now = std::chrono::steady_clock::now();
-    measure_begin_ = now + std::chrono::seconds(opts_.warmup_sec);
-    measure_end_ = measure_begin_ + std::chrono::seconds(opts_.measured_sec);
+    measure_begin_ = now + std::chrono::seconds(opts_.warmupSec);
+    measure_end_ = measure_begin_ + std::chrono::seconds(opts_.measuredSec);
     std::cout << "PERF_SUBSCRIBER_RUNNING" << std::endl;
     // No driver-side wiring needed: deliveries already flow through the
     // OnMessage handlers installed in Setup().
@@ -175,12 +175,12 @@ void SubscriberModule::Stop()
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo, "SubscriberModule Stop: received={} dropped={} {}",
            received, dropped, human);
 
-    if (!opts_.status_path.empty()) {
-        std::ofstream status(opts_.status_path, std::ios::trunc);
+    if (!opts_.statusPath.empty()) {
+        std::ofstream status(opts_.statusPath, std::ios::trunc);
         if (status) {
             status << "{\n  \"received_measured\": " << received;
-            status << ",\n  \"measure_begin_monotonic_ns\": " << opts_.measure_begin_monotonic_ns;
-            status << ",\n  \"measure_end_monotonic_ns\": " << opts_.measure_end_monotonic_ns;
+            status << ",\n  \"measure_begin_monotonic_ns\": " << opts_.measureBeginMonotonicNs;
+            status << ",\n  \"measure_end_monotonic_ns\": " << opts_.measureEndMonotonicNs;
             status << ",\n  \"unique_measured\": " << unique << ",\n  \"duplicate\": " << duplicate_;
             status << ",\n  \"out_of_order\": " << out_of_order_ << ",\n  \"missing\": " << missing_;
             status << ",\n  \"span_missing\": " << spanMissing << ",\n  \"first_seq\": " << first_sequence_;
@@ -189,8 +189,8 @@ void SubscriberModule::Stop()
         }
     }
 
-    if (!opts_.csv_path.empty()) {
-        BenchCsvWriter::FinalizeAndAppend(opts_.csv_path, stats_);
+    if (!opts_.csvPath.empty()) {
+        BenchCsvWriter::FinalizeAndAppend(opts_.csvPath, stats_);
     }
 }
 

@@ -34,10 +34,9 @@ constexpr std::string_view kDefaultTopic = "iox_bench_send_topic";
 template <typename PlainT>
 bool IsPayloadValid(const PlainT& msg, size_t configuredBytes)
 {
-    bool payloadValid =
-        msg.header.payload_bytes == PlainT::kPayloadBytes && msg.header.payload_bytes == configuredBytes;
+    bool payloadValid = msg.header.payloadBytes == PlainT::PAYLOAD_BYTES && msg.header.payloadBytes == configuredBytes;
     for (uint8_t byte : msg.filler) {
-        if (byte != kBenchPlainFillerMagic) {
+        if (byte != BENCH_PLAIN_FILLER_MAGIC) {
             payloadValid = false;
             break;
         }
@@ -50,7 +49,7 @@ void SubscriberModule::RecordSample(uint64_t recvNs, uint64_t sendNs, uint32_t s
 {
     std::lock_guard<std::mutex> lk(stats_mu_);
     const auto result = accounting_->Observe(seq, sendNs != 0 && recvNs >= sendNs, payloadValid);
-    if (result != SequenceResult::kAccepted) {
+    if (result != SequenceResult::ACCEPTED) {
         return;
     }
     stats_.Add(recvNs - sendNs);
@@ -64,12 +63,12 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     opts_ = LoadBenchOptions(cfgPath);
     const std::string topic = opts_.topic.empty() ? std::string(kDefaultTopic) : opts_.topic;
     stats_ = ibmw::common::util::LatencyStats(opts_.label);
-    size_t expected = static_cast<size_t>(opts_.duration_sec) * static_cast<size_t>(opts_.hz);
-    if (opts_.message_count != 0) {
-        expected = opts_.message_count;
+    size_t expected = static_cast<size_t>(opts_.durationSec) * static_cast<size_t>(opts_.hz);
+    if (opts_.messageCount != 0) {
+        expected = opts_.messageCount;
     }
     stats_.Reserve(expected + expected / RESERVE_HEADROOM_DIVISOR + RESERVE_SLACK);
-    accounting_.emplace(opts_.message_count, opts_.warmup_messages);
+    accounting_.emplace(opts_.messageCount, opts_.warmupMessages);
 
     // Standard receive-side stack via per-payload typed SenderAccess /
     // ReceiverAccess wrappers. Must be wired in Setup()
@@ -97,12 +96,12 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
             }
             uint64_t sendNs = ExtractBenchPlainSendNs(*msg);
             uint32_t seq = ExtractBenchPlainSeq(*msg);
-            bool payloadValid = IsPayloadValid(*msg, opts_.payload_bytes);
+            bool payloadValid = IsPayloadValid(*msg, opts_.payloadBytes);
             RecordSample(recvNs, sendNs, seq, payloadValid);
         });
         if (!ok) {
             MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "SubscriberModule: OnMessage<{}> failed",
-                   PayloadSizeLabel(PlainT::kPayloadBytes));
+                   PayloadSizeLabel(PlainT::PAYLOAD_BYTES));
             return false;
         }
         return true;
@@ -114,9 +113,9 @@ bool SubscriberModule::Setup(ibmw::Runtime core)
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "SubscriberModule Setup OK: label={} payload_bytes={} ({}) hz={} "
            "duration_sec={} csv={}",
-           opts_.label, opts_.payload_bytes,
-           PayloadSizeLabel(opts_.payload_bytes) ? PayloadSizeLabel(opts_.payload_bytes) : "<unsupported>", opts_.hz,
-           opts_.duration_sec, opts_.csv_path.empty() ? "<none>" : opts_.csv_path);
+           opts_.label, opts_.payloadBytes,
+           PayloadSizeLabel(opts_.payloadBytes) ? PayloadSizeLabel(opts_.payloadBytes) : "<unsupported>", opts_.hz,
+           opts_.durationSec, opts_.csvPath.empty() ? "<none>" : opts_.csvPath);
     return true;
 }
 
@@ -152,15 +151,15 @@ void SubscriberModule::Stop()
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "BENCH_STATUS attempted_measured={} received_measured={} unique_measured={} missing={} duplicate={} "
            "out_of_order={} invalid_payload={} invalid_timestamp={} valid={}",
-           opts_.message_count, received, uniqueValid, missing, accounting_->Duplicate(), accounting_->OutOfOrder(),
+           opts_.messageCount, received, uniqueValid, missing, accounting_->Duplicate(), accounting_->OutOfOrder(),
            accounting_->InvalidPayload(), accounting_->InvalidTimestamp(), valid);
-    if (!opts_.status_path.empty()) {
-        std::ofstream status(opts_.status_path, std::ios::trunc);
+    if (!opts_.statusPath.empty()) {
+        std::ofstream status(opts_.statusPath, std::ios::trunc);
         if (status) {
             status << "{\n";
-            status << "  \"attempted_total\": " << (static_cast<uint64_t>(opts_.warmup_messages) + opts_.message_count);
+            status << "  \"attempted_total\": " << (static_cast<uint64_t>(opts_.warmupMessages) + opts_.messageCount);
             status << ",\n";
-            status << "  \"attempted_measured\": " << opts_.message_count << ",\n";
+            status << "  \"attempted_measured\": " << opts_.messageCount << ",\n";
             status << "  \"received_measured\": " << received << ",\n";
             status << "  \"unique_measured\": " << uniqueValid << ",\n";
             status << "  \"missing\": " << missing << ",\n";
@@ -173,11 +172,11 @@ void SubscriberModule::Stop()
                       "}\n";
         } else {
             MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
-                   "SubscriberModule: cannot write status_path={}", opts_.status_path);
+                   "SubscriberModule: cannot write status_path={}", opts_.statusPath);
         }
     }
-    if (ShouldAppendCsv(opts_.message_count, fixedCountValid) && !opts_.csv_path.empty()) {
-        BenchCsvWriter::FinalizeAndAppend(opts_.csv_path, stats_);
+    if (ShouldAppendCsv(opts_.messageCount, fixedCountValid) && !opts_.csvPath.empty()) {
+        BenchCsvWriter::FinalizeAndAppend(opts_.csvPath, stats_);
     }
 }
 

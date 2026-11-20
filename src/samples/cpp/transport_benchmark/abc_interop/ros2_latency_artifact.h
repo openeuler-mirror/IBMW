@@ -19,14 +19,14 @@
 #include <string>
 #include <vector>
 namespace ibmw::abc {
-constexpr char kLatencySchema[] = "mw_perf.latency.v1";
-constexpr char kLatencyClockDomain[] = "producer_monotonic";
-constexpr char kRos2PayloadType[] = "std_msgs/msg/UInt8MultiArray";
+constexpr char LATENCY_SCHEMA[] = "mw_perf.latency.v1";
+constexpr char LATENCY_CLOCK_DOMAIN[] = "producer_monotonic";
+constexpr char ROS2_PAYLOAD_TYPE[] = "std_msgs/msg/UInt8MultiArray";
 struct LatencyRecord {
     uint64_t seq;
-    uint64_t send_ns;
-    uint64_t receive_ns;
-    uint64_t payload_bytes;
+    uint64_t sendNs;
+    uint64_t receiveNs;
+    uint64_t payloadBytes;
 };
 bool ParseProcStartTimeTicks(const std::string& stat, uint64_t* ticks);
 bool ReadSelfStartTimeTicks(uint64_t* ticks);

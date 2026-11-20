@@ -43,9 +43,9 @@ private:
     ibmw::Runtime core_;
     ibmw::transport::SenderRef publisher_;
 
-    std::thread publish_thread_;
+    std::thread publishThread_;
     std::atomic<bool> running_{false};
-    uint64_t publish_count_{0};
+    uint64_t publishCount_{0};
 };
 
 } // namespace ibmw::examples::ros2_point_demo

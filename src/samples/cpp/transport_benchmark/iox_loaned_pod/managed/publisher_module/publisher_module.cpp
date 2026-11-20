@@ -38,9 +38,9 @@ bool PublisherModule::Setup(ibmw::Runtime core)
     // is created by RegisterWithDriver().
     auto cfgPath = core_.GetConfigurator().GetConfigFilePath();
     opts_ = LoadBenchOptions(cfgPath);
-    if (opts_.payload_bytes < sizeof(BenchPodHeader)) {
+    if (opts_.payloadBytes < sizeof(BenchPodHeader)) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
-               "PublisherModule: payload_bytes={} < sizeof(BenchPodHeader)={}", opts_.payload_bytes,
+               "PublisherModule: payload_bytes={} < sizeof(BenchPodHeader)={}", opts_.payloadBytes,
                sizeof(BenchPodHeader));
         return false;
     }
@@ -48,7 +48,7 @@ bool PublisherModule::Setup(ibmw::Runtime core)
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "PublisherModule Setup OK: label={} payload_bytes={} hz={} "
            "duration_sec={} warmup={}",
-           opts_.label, opts_.payload_bytes, opts_.hz, opts_.duration_sec, opts_.warmup_messages);
+           opts_.label, opts_.payloadBytes, opts_.hz, opts_.durationSec, opts_.warmupMessages);
     return true;
 }
 
@@ -63,7 +63,7 @@ bool PublisherModule::RegisterWithDriver()
     // the driver still auto-grows if exceeded, but supplying the right hint
     // up-front avoids cold-path reallocations during the warmup run.
     raw_pub_ =
-        ibmw::extensions::iceoryx_extension::CreateRawPodPublisher(driver_, kTopic, kMsgType, opts_.payload_bytes);
+        ibmw::extensions::iceoryx_extension::CreateRawPodPublisher(driver_, kTopic, kMsgType, opts_.payloadBytes);
     if (raw_pub_ == nullptr) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError, "PublisherModule: CreateRawPodPublisher failed");
         return false;
@@ -99,22 +99,22 @@ void PublisherModule::PublishLoop()
 
     const auto periodNs =
         std::chrono::nanoseconds(static_cast<int64_t>(1'000'000'000ULL / std::max<uint32_t>(opts_.hz, 1)));
-    const auto deadline = clock::now() + std::chrono::seconds(opts_.duration_sec);
+    const auto deadline = clock::now() + std::chrono::seconds(opts_.durationSec);
 
     uint32_t seq = 0;
     uint64_t loanFailed = 0;
     auto nextTick = clock::now();
 
     while (running_ && clock::now() < deadline) {
-        auto loaned = raw_pub_->borrow_loaned_sample(opts_.payload_bytes);
+        auto loaned = raw_pub_->borrow_loaned_sample(opts_.payloadBytes);
         if (!loaned.is_valid()) {
             ++loanFailed;
         } else {
             // Direct write into the iceoryx SHM chunk -- this is the whole
-            // point of the zero-copy POD path. send_ns is captured INSIDE
+            // point of the zero-copy POD path. sendNs is captured INSIDE
             // FillBenchPod via MonotonicNs() to minimize the gap between
             // timestamping and the publish() syscall.
-            FillBenchPod(loaned.get(), opts_.payload_bytes, seq);
+            FillBenchPod(loaned.get(), opts_.payloadBytes, seq);
             raw_pub_->publish(std::move(loaned));
         }
         ++seq;

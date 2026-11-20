@@ -27,11 +27,11 @@ bool ChnSubscriberInlineModule::Setup(ibmw::Runtime core)
         auto cfgPath = ctx_ptr_->GetConfigFilePath();
         if (!cfgPath.empty()) {
             YAML::Node cfgNode = YAML::LoadFile(std::string(cfgPath));
-            topic_name_ = cfgNode["topic"].as<std::string>();
+            topicName_ = cfgNode["topic"].as<std::string>();
         }
 
-        subscriber_inline_ = ctx_ptr_->CreateSubscriber<ibmw::protocols::example::ExampleEventMsg>(
-            topic_name_, [this](std::shared_ptr<const ibmw::protocols::example::ExampleEventMsg> msg) {
+        subscriberInline_ = ctx_ptr_->CreateSubscriber<ibmw::protocols::example::ExampleEventMsg>(
+            topicName_, [this](std::shared_ptr<const ibmw::protocols::example::ExampleEventMsg> msg) {
                 if (ibmw::context::Running()) {
                     const std::string msgText = msg->msg();
                     const int32_t msgNum = msg->num();
@@ -39,7 +39,7 @@ bool ChnSubscriberInlineModule::Setup(ibmw::Runtime core)
                 }
             });
 
-        MW_INFO("ChnSubscriberInlineModule initialized on topic '{}'.", topic_name_);
+        MW_INFO("ChnSubscriberInlineModule initialized on topic '{}'.", topicName_);
     } catch (const std::exception& e) {
         MW_ERROR("ChnSubscriberInlineModule init failed: {}", e.what());
         return false;

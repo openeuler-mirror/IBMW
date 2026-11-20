@@ -61,7 +61,7 @@ template <typename PlainT>
 inline std::string MsgTypeOf()
 {
     return std::string("dds:ibmw::samples::transport_benchmark::BenchPlainPayload") +
-           PayloadSizeLabel(PlainT::kPayloadBytes);
+           PayloadSizeLabel(PlainT::PAYLOAD_BYTES);
 }
 
 // Sleeps until the next tick. Behind schedule, drops the catch-up to avoid
@@ -84,11 +84,11 @@ bool PublisherModule::Setup(ibmw::Runtime core)
 
     auto cfgPath = core_.GetConfigurator().GetConfigFilePath();
     opts_ = LoadBenchOptions(cfgPath);
-    if (PayloadSizeLabel(opts_.payload_bytes) == nullptr) {
+    if (PayloadSizeLabel(opts_.payloadBytes) == nullptr) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
                "PublisherModule: payload_bytes={} not in supported bench "
                "matrix (1024/4096/16384/65536/262144/1048576/4194304)",
-               opts_.payload_bytes);
+               opts_.payloadBytes);
         return false;
     }
 
@@ -109,7 +109,7 @@ bool PublisherModule::Setup(ibmw::Runtime core)
         slot.sender = core_.GetTransport().GetPublisher(std::string(kTopic));
         if (!ibmw::transport::RegisterSendType<PlainT>(slot.sender)) {
             MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
-                   "PublisherModule: RegisterSendType<{}> failed", PayloadSizeLabel(PlainT::kPayloadBytes));
+                   "PublisherModule: RegisterSendType<{}> failed", PayloadSizeLabel(PlainT::PAYLOAD_BYTES));
             return false;
         }
         return true;
@@ -121,8 +121,8 @@ bool PublisherModule::Setup(ibmw::Runtime core)
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,
            "PublisherModule Setup OK: label={} payload_bytes={} ({}) hz={} "
            "duration_sec={} warmup={}",
-           opts_.label, opts_.payload_bytes, PayloadSizeLabel(opts_.payload_bytes), opts_.hz, opts_.duration_sec,
-           opts_.warmup_messages);
+           opts_.label, opts_.payloadBytes, PayloadSizeLabel(opts_.payloadBytes), opts_.hz, opts_.durationSec,
+           opts_.warmupMessages);
     return true;
 }
 
@@ -147,7 +147,7 @@ bool PublisherModule::Run()
     //   no heap copy.
     bool created = ForEachBenchPlainType([this](auto typeTag) {
         using PlainT = typename decltype(typeTag)::type;
-        const char* label = PayloadSizeLabel(PlainT::kPayloadBytes);
+        const char* label = PayloadSizeLabel(PlainT::PAYLOAD_BYTES);
         auto& slot = std::get<TypedSlot<PlainT>>(slots_);
         const std::string ddsTopic = ResolveDdsTopicName(MsgTypeOf<PlainT>());
         slot.typed_pub = ibmw::extensions::dds_extension::create_publisher<PlainT>(driver_, ddsTopic);
@@ -231,13 +231,13 @@ bool PublisherModule::WaitForSelectedPublisherMatch()
     };
 
     bool matched = false;
-    bool dispatched = DispatchByPayloadBytes(opts_.payload_bytes, [this, &waitForSlot, &matched](auto typeTag) {
+    bool dispatched = DispatchByPayloadBytes(opts_.payloadBytes, [this, &waitForSlot, &matched](auto typeTag) {
         using PlainT = typename decltype(typeTag)::type;
-        matched = waitForSlot(std::get<TypedSlot<PlainT>>(slots_), PayloadSizeLabel(PlainT::kPayloadBytes));
+        matched = waitForSlot(std::get<TypedSlot<PlainT>>(slots_), PayloadSizeLabel(PlainT::PAYLOAD_BYTES));
     });
     if (!dispatched) {
         MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
-               "PublisherModule: unsupported payload_bytes={} during match wait", opts_.payload_bytes);
+               "PublisherModule: unsupported payload_bytes={} during match wait", opts_.payloadBytes);
         return false;
     }
     return matched;
@@ -262,7 +262,7 @@ void PublisherModule::PublishLoop()
         return;
     }
 
-    const auto deadline = clock::now() + std::chrono::seconds(opts_.duration_sec);
+    const auto deadline = clock::now() + std::chrono::seconds(opts_.durationSec);
     auto nextTick = clock::now();
 
     while (running_ && clock::now() < deadline) {
@@ -291,7 +291,7 @@ void PublisherModule::PublishLoop()
                 ++publishFailed;
             }
         };
-        if (!DispatchByPayloadBytes(opts_.payload_bytes, publishOne)) {
+        if (!DispatchByPayloadBytes(opts_.payloadBytes, publishOne)) {
             // Caught by the Setup() validation; defensive only.
             ++publishFailed;
         }

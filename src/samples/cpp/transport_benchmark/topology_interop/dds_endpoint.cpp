@@ -36,9 +36,9 @@
 #include "type_support/ros2/ros2_transport.h"
 namespace {
 using M = std_msgs::msg::UInt8MultiArray;
-constexpr char raw[] = "/mw_perf/topology/raw";
-constexpr char derived[] = "/mw_perf/topology/derived";
-constexpr char type[] = "std_msgs/msg/UInt8MultiArray";
+constexpr char RAW[] = "/mw_perf/topology/raw";
+constexpr char DERIVED[] = "/mw_perf/topology/derived";
+constexpr char TYPE[] = "std_msgs/msg/UInt8MultiArray";
 ibmw::topology::Options o;
 using ibmw::runtime::core::Engine;
 Engine* engine = nullptr;
@@ -97,14 +97,14 @@ public:
     ibmw::ModuleDescriptor Info() const override { return {.module_name = "TopologyDdsSource"}; }
     bool Setup(ibmw::Runtime c) override
     {
-        s_ = c.GetTransport().GetPublisher(raw);
-        return ibmw::ros2::transport::RegisterSendType<M>(s_, type);
+        s_ = c.GetTransport().GetPublisher(RAW);
+        return ibmw::ros2::transport::RegisterSendType<M>(s_, TYPE);
     }
     bool Run() override
     {
         run_ = true;
         th_ = std::thread([this] {
-            if (!Wait(d_, raw, 1)) {
+            if (!Wait(d_, RAW, 1)) {
                 ok_ = false;
                 engine->Shutdown();
                 return;
@@ -126,7 +126,7 @@ public:
             for (uint64_t i = 0; run_ && i < o.warmup + o.count; i++) {
                 M m;
                 ibmw::topology::Make(m, i, ibmw::common::util::MonotonicNs());
-                ibmw::ros2::transport::Send(s_, type, m);
+                ibmw::ros2::transport::Send(s_, TYPE, m);
                 n += p;
                 std::this_thread::sleep_until(n);
             }
@@ -141,7 +141,7 @@ public:
             th_.join();
         }
     }
-    bool ok() const { return ok_; }
+    bool Ok() const { return ok_; }
 
 private:
     ibmw::transport::SenderRef s_;
@@ -156,13 +156,13 @@ public:
     ibmw::ModuleDescriptor Info() const override { return {.module_name = "TopologyDdsRelay"}; }
     bool Setup(ibmw::Runtime c) override
     {
-        s_ = c.GetTransport().GetPublisher(derived);
-        auto r = c.GetTransport().GetSubscriber(raw);
-        if (!ibmw::ros2::transport::RegisterSendType<M>(s_, type)) {
+        s_ = c.GetTransport().GetPublisher(DERIVED);
+        auto r = c.GetTransport().GetSubscriber(RAW);
+        if (!ibmw::ros2::transport::RegisterSendType<M>(s_, TYPE)) {
             return false;
         }
         return ibmw::ros2::transport::OnMessage<M>(
-            r, type, [this](ibmw::transport::ContextRef, const std::shared_ptr<const M>& m) {
+            r, TYPE, [this](ibmw::transport::ContextRef, const std::shared_ptr<const M>& m) {
                 uint64_t q;
                 uint64_t t;
                 uint64_t rn;
@@ -171,13 +171,13 @@ public:
                     rn = ibmw::common::util::MonotonicNs();
                     std::copy_n(reinterpret_cast<const uint8_t*>(&rn), ibmw::topology::FIELD_BYTES,
                                 x.data.data() + ibmw::topology::RELAY_OFFSET);
-                    ibmw::ros2::transport::Send(s_, type, x);
+                    ibmw::ros2::transport::Send(s_, TYPE, x);
                 }
             });
     }
     bool Run() override
     {
-        if (!Wait(d_, derived, 2)) {
+        if (!Wait(d_, DERIVED, 2)) {
             return false;
         }
         const char* ready = std::getenv("MW_PERF_READY_FILE");
@@ -192,13 +192,13 @@ private:
 };
 class Sink final : public ibmw::Module {
 public:
-    Sink() : stats_("topology_dds_" + o.sink_id), seen_(o.count) { stats_.Reserve(o.count); }
+    Sink() : stats_("topology_dds_" + o.sinkId), seen_(o.count) { stats_.Reserve(o.count); }
     ibmw::ModuleDescriptor Info() const override { return {.module_name = "TopologyDdsSink"}; }
     bool Setup(ibmw::Runtime c) override
     {
-        auto r = c.GetTransport().GetSubscriber(derived);
+        auto r = c.GetTransport().GetSubscriber(DERIVED);
         return ibmw::ros2::transport::OnMessage<M>(
-            r, type, [this](ibmw::transport::ContextRef, const std::shared_ptr<const M>& m) {
+            r, TYPE, [this](ibmw::transport::ContextRef, const std::shared_ptr<const M>& m) {
                 uint64_t q;
                 uint64_t t;
                 uint64_t rn;
@@ -209,7 +209,7 @@ public:
                     return;
                 }
                 if (!ibmw::topology::Valid(*m, now, &q, &t, &rn)) {
-                    invalid_timestamp_++;
+                    invalidTimestamp_++;
                     return;
                 }
                 if (q < o.warmup || q >= o.warmup + o.count) {
@@ -217,7 +217,7 @@ public:
                 }
                 received_++;
                 if (have_ && q <= last_) {
-                    out_of_order_++;
+                    outOfOrder_++;
                 }
                 last_ = q;
                 have_ = true;
@@ -253,21 +253,20 @@ public:
             std::cerr << "invalid MW_PERF_PRODUCER_* value: " << x.what() << "\n";
         }
         auto run = getenv("MW_PERF_RUN_ID");
-        bool valid =
-            unique_ == o.count && received_ == o.count && !dup_ && !out_of_order_ && !bad_ && !invalid_timestamp_;
+        bool valid = unique_ == o.count && received_ == o.count && !dup_ && !outOfOrder_ && !bad_ && !invalidTimestamp_;
         std::ofstream j;
         if (!o.jsonl.empty()) {
             j.open(o.jsonl);
         }
-        bool a = o.jsonl.empty() || ibmw::topology::WriteArtifact(j, records_, run ? run : "", "DDS", "sink", o.sink_id,
-                                                                  pid, ticks, derived, valid);
+        bool a = o.jsonl.empty() || ibmw::topology::WriteArtifact(j, records_, run ? run : "", "DDS", "sink", o.sinkId,
+                                                                  pid, ticks, DERIVED, valid);
         if (!o.status.empty()) {
             std::ofstream f(o.status);
             f << "{\"schema\":\"mw_perf.topology.status.v1\",\"received_measured\":" << received_;
             f << ",\"unique_measured\":" << unique_;
             f << ",\"missing\":" << o.count - std::min<uint64_t>(o.count, unique_);
-            f << ",\"duplicate\":" << dup_ << ",\"out_of_order\":" << out_of_order_ << ",\"invalid_payload\":" << bad_;
-            f << ",\"invalid_timestamp\":" << invalid_timestamp_ << ",\"valid\":" << (valid && a ? "true" : "false");
+            f << ",\"duplicate\":" << dup_ << ",\"out_of_order\":" << outOfOrder_ << ",\"invalid_payload\":" << bad_;
+            f << ",\"invalid_timestamp\":" << invalidTimestamp_ << ",\"valid\":" << (valid && a ? "true" : "false");
             f << "}\n";
         }
         if (valid && a && !o.csv.empty()) {
@@ -285,9 +284,9 @@ private:
     uint64_t received_ = 0;
     uint64_t unique_ = 0;
     uint64_t dup_ = 0;
-    uint64_t out_of_order_ = 0;
+    uint64_t outOfOrder_ = 0;
     uint64_t bad_ = 0;
-    uint64_t invalid_timestamp_ = 0;
+    uint64_t invalidTimestamp_ = 0;
     uint64_t last_ = 0;
     bool have_ = false;
     std::vector<bool> seen_;
@@ -379,7 +378,7 @@ int main(int ac, char** av)
         e.Initialize(x);
         e.Start();
         e.Shutdown();
-        return o.role == "source" && !s.ok();
+        return o.role == "source" && !s.Ok();
     } catch (const std::exception& x) {
         std::cerr << x.what() << "\n";
         return 1;

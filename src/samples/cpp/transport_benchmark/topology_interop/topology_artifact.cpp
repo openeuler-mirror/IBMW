@@ -84,20 +84,20 @@ bool WriteArtifact(std::ostream& out, const std::vector<Record>& rs, const std::
         return false;
     }
     for (auto& r : rs) {
-        if (!r.origin_send_ns || r.receive_ns < r.origin_send_ns) {
+        if (!r.originSendNs || r.receiveNs < r.originSendNs) {
             return false;
         }
-        out << "{\"schema\":\"" << kSchema << "\",\"kind\":\"record\",\"run_id\":" << Json(runId);
+        out << "{\"schema\":\"" << SCHEMA << "\",\"kind\":\"record\",\"run_id\":" << Json(runId);
         out << ",\"lane\":" << Json(lane) << ",\"role\":" << Json(role) << ",\"sink_id\":" << Json(sinkId);
         out << ",\"pid\":" << pid << ",\"start_ticks\":" << ticks << ",\"seq\":" << r.seq;
-        out << ",\"origin_send_ns\":" << r.origin_send_ns << ",\"relay_receive_ns\":" << r.relay_receive_ns;
-        out << ",\"receive_ns\":" << r.receive_ns << ",\"latency_ns\":" << r.receive_ns - r.origin_send_ns;
-        out << ",\"topic\":" << Json(topic) << ",\"type\":\"" << kType << "\",\"payload_bytes\":4096,\"valid\":true}\n";
+        out << ",\"origin_send_ns\":" << r.originSendNs << ",\"relay_receive_ns\":" << r.relayReceiveNs;
+        out << ",\"receive_ns\":" << r.receiveNs << ",\"latency_ns\":" << r.receiveNs - r.originSendNs;
+        out << ",\"topic\":" << Json(topic) << ",\"type\":\"" << TYPE << "\",\"payload_bytes\":4096,\"valid\":true}\n";
     }
-    out << "{\"schema\":\"" << kSchema << "\",\"kind\":\"completion\",\"run_id\":" << Json(runId);
+    out << "{\"schema\":\"" << SCHEMA << "\",\"kind\":\"completion\",\"run_id\":" << Json(runId);
     out << ",\"lane\":" << Json(lane) << ",\"role\":" << Json(role) << ",\"sink_id\":" << Json(sinkId);
     out << ",\"pid\":" << pid << ",\"start_ticks\":" << ticks << ",\"record_count\":" << rs.size();
-    out << ",\"topic\":" << Json(topic) << ",\"type\":\"" << kType;
+    out << ",\"topic\":" << Json(topic) << ",\"type\":\"" << TYPE;
     out << "\",\"payload_bytes\":4096,\"complete\":" << (complete ? "true" : "false") << "}\n";
     out.flush();
     return bool(out);
