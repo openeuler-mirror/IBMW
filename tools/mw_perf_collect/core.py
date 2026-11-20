@@ -633,16 +633,20 @@ def _validate_v5_resolution_roles(declarations: list[dict[str, Any]]) -> None:
 
 def _observation_matches_declaration(item: dict[str, Any], declaration: dict[str, Any]) -> bool:
     """True if one runtime observation is the image the resolution declaration expects."""
+    # Checked in this order, as before: the mapping permissions only of an observation of the same file.
     same_identity = (item.get("source") == declaration.get("source")
                      and item.get("resolved_path") == declaration.get("expected_path")
                      and item.get("sha256") == declaration.get("sha256"))
+    if not same_identity:
+        return False
     same_file = (item.get("device") == declaration.get("expected_device")
                  and item.get("inode") == declaration.get("expected_inode")
                  and item.get("size") == declaration.get("expected_size"))
-    executable_mapping = (declaration.get("source") != "maps"
-                          or isinstance(item.get("mapping"), dict)
-                          and "x" in item["mapping"].get("permissions", ""))
-    return same_identity and same_file and executable_mapping
+    if not same_file:
+        return False
+    return (declaration.get("source") != "maps"
+            or isinstance(item.get("mapping"), dict)
+            and "x" in item["mapping"].get("permissions", ""))
 
 
 def resolution_matches(declarations: list[dict[str, Any]],
@@ -1314,7 +1318,6 @@ def validate_dir(path: Path, profile: str | None = None, config: dict[str, Any] 
         from .adapters.csv_latency import revalidate
         csv_latency_ok = revalidate(csv_latency, path, m)
     managed_comparison_ok = not formal_comparison or m.get("mode") == "managed"
-    p0a_path = path / "capability/p0a_evidence_manifest.json"
     p0a_required = profile == "p0a" or remote_declared
     p0a_marker_ok = not p0a_required or m.get("validation_profile") == "p0a"
     trace_controls = m.get("dds_comm_trace")

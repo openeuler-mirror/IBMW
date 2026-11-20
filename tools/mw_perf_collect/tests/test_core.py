@@ -2427,3 +2427,14 @@ def test_run_refuses_a_shell_string_or_non_string_argv(tmp_path, capsys, command
     assert core.run(args) != 0
     assert "sut.command must be a list of strings" in capsys.readouterr().err
     assert not (tmp_path / "runs").exists()
+
+
+def test_resolution_matches_reads_mapping_permissions_only_of_the_declared_file():
+    declaration = {"role": "extension", "name": "ext", "source": "maps", "expected_path": "/lib/a.so",
+                   "sha256": "a" * 64, "expected_device": 1, "expected_inode": 2, "expected_size": 3}
+    matching = {"observation_id": "m", "source": "maps", "resolved_path": "/lib/a.so", "sha256": "a" * 64,
+                "device": 1, "inode": 2, "size": 3, "mapping": {"permissions": "r-xp"}}
+    other = {"observation_id": "o", "source": "maps", "resolved_path": "/lib/other.so", "sha256": "b" * 64,
+             "device": 1, "inode": 9, "size": 3, "mapping": {"permissions": None}}
+    matches = core.resolution_matches([declaration], [other, matching])
+    assert matches[0]["observed"] == ["m"]
