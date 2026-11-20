@@ -43,6 +43,9 @@ constexpr size_t LARGER_FRAME_SIZE = 256;
 constexpr size_t SMALLER_ALIGNMENT = 32;
 constexpr size_t NON_POWER_OF_TWO_ALIGNMENT = 3;
 constexpr size_t DRIVER_STORAGE_SIZE = 256;
+// A second topic with its own (valid) frame layout, registered after the dispatcher started.
+constexpr size_t OTHER_FRAME_SIZE = 64;
+constexpr size_t OTHER_FRAME_ALIGNMENT = 64;
 
 class FakePodDriver : public TransportDriver, public LoanedPodRegistrationCapabilityV1 {
 public:
@@ -310,7 +313,7 @@ TEST_F(PodRegistrationTest, RejectsInvalidConflictingAndLateRegistration)
     EXPECT_EQ(driver.registration_calls, 1);
 
     dispatcher.Start();
-    EXPECT_FALSE(sender.RegisterLoanedPodTopic("Other", FRAME_SIZE, FRAME_ALIGNMENT));
+    EXPECT_FALSE(sender.RegisterLoanedPodTopic("Other", OTHER_FRAME_SIZE, OTHER_FRAME_ALIGNMENT));
 }
 
 class RoutedPodDriver final : public FakePodDriver {

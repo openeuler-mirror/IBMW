@@ -45,7 +45,10 @@ constexpr uint64_t FIRST_THREAD_TOKEN_BASE = 1000;
 constexpr size_t SECOND_THREAD_SPANS = 4;
 constexpr uint64_t SECOND_THREAD_TOKEN_BASE = 2000;
 constexpr size_t SECOND_THREAD_EVENTS = SECOND_THREAD_SPANS * EVENTS_PER_SPAN;
-constexpr uint64_t SPAN_TOKEN = 7;
+// Tokens of the single spans of the drain, invalid span and retired ring tests.
+constexpr uint64_t DRAIN_SPAN_TOKEN = 7;
+constexpr uint64_t INVALID_SPAN_TOKEN = 8;
+constexpr uint64_t RETIRED_RING_SPAN_TOKEN = 9;
 
 std::atomic<uint64_t> clock_calls{0};
 
@@ -330,7 +333,7 @@ TEST_F(CommTraceTest, DrainCapacityOneNeverSplitsSpan)
 {
     SetModeForTest(RuntimeMode::full);
     {
-        Scope scope(EventKind::publish_enter, EventKind::publish_return, SPAN_TOKEN);
+        Scope scope(EventKind::publish_enter, EventKind::publish_return, DRAIN_SPAN_TOKEN);
     }
     Event events[EVENTS_PER_SPAN]{};
     EXPECT_EQ(drain(events, 1), 0U);
@@ -343,7 +346,7 @@ TEST_F(CommTraceTest, InvalidSpanKindsAreDroppedBeforeEnteringRing)
 {
     SetModeForTest(RuntimeMode::full);
     {
-        Scope scope(EventKind::publish_enter, EventKind::callback_exit, SPAN_TOKEN);
+        Scope scope(EventKind::publish_enter, EventKind::callback_exit, INVALID_SPAN_TOKEN);
     }
     Event events[EVENTS_PER_SPAN]{};
     EXPECT_EQ(drain(events, EVENTS_PER_SPAN), 0U);
@@ -368,7 +371,9 @@ TEST_F(CommTraceTest, EmptyThreadRingIsReleasedAtThreadExit)
 TEST_F(CommTraceTest, RetiredRingIsReleasedAfterDrain)
 {
     SetModeForTest(RuntimeMode::full);
-    std::thread([] { Scope scope(EventKind::callback_enter, EventKind::callback_exit, SPAN_TOKEN); }).join();
+    std::thread([] {
+        Scope scope(EventKind::callback_enter, EventKind::callback_exit, RETIRED_RING_SPAN_TOKEN);
+    }).join();
     EXPECT_EQ(registered_threads(), 1U);
     EXPECT_EQ(pending(), EVENTS_PER_SPAN);
     Event events[EVENTS_PER_SPAN]{};
