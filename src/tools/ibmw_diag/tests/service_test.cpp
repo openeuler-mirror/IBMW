@@ -198,7 +198,7 @@ TEST(DiagServiceAddress, ZenohDomainEncodingCannotIntroduceWildcardPaths)
 cli::Invocation Call(std::string backend, std::string endpoint = "")
 {
     cli::Invocation in;
-    in.positional_args = {"/diag/sum", "Req -> Rsp", "{a: 1}"};
+    in.positionalArgs = {"/diag/sum", "Req -> Rsp", "{a: 1}"};
     in.options["--" + backend] = {std::move(endpoint)};
     if (backend == "ros2") {
         in.options["--ros-domain"] = {"0"};

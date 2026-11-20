@@ -33,12 +33,12 @@
 namespace ibmw::transport {
 namespace {
 
-constexpr size_t kRuntimeAccessorCount = 7;
+constexpr size_t RUNTIME_ACCESSOR_COUNT = 7;
 
 const void* RecordRuntimeAccessor(void* ctx, size_t index)
 {
     auto* values = static_cast<int*>(ctx);
-    values[index] = ++values[kRuntimeAccessorCount];
+    values[index] = ++values[RUNTIME_ACCESSOR_COUNT];
     return index == 3 ? nullptr : reinterpret_cast<const void*>(0x1);
 }
 
@@ -63,13 +63,13 @@ public:
     ModuleDescriptor Info() const override { return {}; }
     bool Setup(Runtime) override
     {
-        ++setup_calls;
+        ++setupCalls;
         return true;
     }
     bool Run() override { return true; }
     void Stop() override {}
 
-    int setup_calls = 0;
+    int setupCalls = 0;
 };
 
 // API-048: a module rejecting the core fails its setup; the host process lives.
@@ -81,7 +81,7 @@ TEST(RuntimeV2Abi, ModuleSetupFailsOnIncompatibleCoreWithoutAborting)
     SetupCountingModule module;
     const auto* handle = module.NativeHandle();
     EXPECT_FALSE(handle->setup(handle->ctx, &base));
-    EXPECT_EQ(module.setup_calls, 0);
+    EXPECT_EQ(module.setupCalls, 0);
 }
 
 TEST(RuntimeV2Abi, RejectsV1BeforeCallingTransportAccessor)
@@ -154,10 +154,10 @@ TEST(RuntimeV2Abi, RejectsMalformedCurrentVersionBeforeAnyAccessorCall)
 
 TEST(RuntimeV2Abi, RejectsNullReturnedSubHandleAfterValidFunctionTable)
 {
-    auto* calls = static_cast<int*>(mmap(nullptr, sizeof(int) * (kRuntimeAccessorCount + 1), PROT_READ | PROT_WRITE,
+    auto* calls = static_cast<int*>(mmap(nullptr, sizeof(int) * (RUNTIME_ACCESSOR_COUNT + 1), PROT_READ | PROT_WRITE,
                                          MAP_SHARED | MAP_ANONYMOUS, -1, 0));
     ASSERT_NE(calls, MAP_FAILED);
-    for (size_t i = 0; i <= kRuntimeAccessorCount; ++i) {
+    for (size_t i = 0; i <= RUNTIME_ACCESSOR_COUNT; ++i) {
         calls[i] = 0;
     }
     ibmw_core_base_t base{};
@@ -188,11 +188,11 @@ TEST(RuntimeV2Abi, RejectsNullReturnedSubHandleAfterValidFunctionTable)
     base.ctx = calls;
 
     ExpectRuntimeRejected(&base, "required accessor returned null");
-    EXPECT_EQ(calls[kRuntimeAccessorCount], static_cast<int>(kRuntimeAccessorCount));
-    for (size_t i = 0; i < kRuntimeAccessorCount; ++i) {
+    EXPECT_EQ(calls[RUNTIME_ACCESSOR_COUNT], static_cast<int>(RUNTIME_ACCESSOR_COUNT));
+    for (size_t i = 0; i < RUNTIME_ACCESSOR_COUNT; ++i) {
         EXPECT_EQ(calls[i], i + 1);
     }
-    EXPECT_EQ(munmap(calls, sizeof(int) * (kRuntimeAccessorCount + 1)), 0);
+    EXPECT_EQ(munmap(calls, sizeof(int) * (RUNTIME_ACCESSOR_COUNT + 1)), 0);
 }
 
 // API-024: a table smaller than this SDK's layout is rejected, not read past its end.
@@ -356,8 +356,8 @@ struct FakeSubscription {
     int stops = 0;
     int closes = 0;
     int destroys = 0;
-    uint64_t timeout_ms = 0;
-    bool close_result = true;
+    uint64_t timeoutMs = 0;
+    bool closeResult = true;
     ibmw_loaned_subscription_base_t base{};
 
     FakeSubscription()
@@ -366,8 +366,8 @@ struct FakeSubscription {
         base.close = [](void* ctx, uint64_t timeoutMs) {
             auto* self = static_cast<FakeSubscription*>(ctx);
             ++self->closes;
-            self->timeout_ms = timeoutMs;
-            return self->close_result;
+            self->timeoutMs = timeoutMs;
+            return self->closeResult;
         };
         base.destroy = [](void* ctx) { ++static_cast<FakeSubscription*>(ctx)->destroys; };
         base.ctx = this;
@@ -376,10 +376,10 @@ struct FakeSubscription {
 
 struct FakeReceiver {
     FakeSubscription subscription;
-    LoanedMessageCallback attached_storage;
-    ibmw_function_base_t* attached_callback = nullptr;
-    LoanedMessageCallback retained_storage;
-    ibmw_function_base_t* retained_callback = nullptr;
+    LoanedMessageCallback attachedStorage;
+    ibmw_function_base_t* attachedCallback = nullptr;
+    LoanedMessageCallback retainedStorage;
+    ibmw_function_base_t* retainedCallback = nullptr;
     ibmw_transport_receiver_base_t base{};
 
     FakeReceiver()
@@ -387,15 +387,15 @@ struct FakeReceiver {
         base.ctx = this;
         base.attach_loaned = [](void* ctx, const ibmw_type_support_base_t*, ibmw_function_base_t* callback) {
             auto* self = static_cast<FakeReceiver*>(ctx);
-            self->attached_storage = LoanedMessageCallback(callback);
-            self->attached_callback = self->attached_storage.NativeHandle();
+            self->attachedStorage = LoanedMessageCallback(callback);
+            self->attachedCallback = self->attachedStorage.NativeHandle();
             return true;
         };
         base.attach_loaned_retained = [](void* ctx, const ibmw_type_support_base_t*, ibmw_function_base_t* callback,
                                          ibmw_retained_loan_options_t, ibmw_loaned_subscription_base_t** out) {
             auto* self = static_cast<FakeReceiver*>(ctx);
-            self->retained_storage = LoanedMessageCallback(callback);
-            self->retained_callback = self->retained_storage.NativeHandle();
+            self->retainedStorage = LoanedMessageCallback(callback);
+            self->retainedCallback = self->retainedStorage.NativeHandle();
             *out = &self->subscription.base;
             return true;
         };
@@ -417,7 +417,7 @@ TEST(LoanedSubscription, MoveCloseStopAndResetForwardToCHandle)
     EXPECT_TRUE(second.Close(std::chrono::milliseconds(17)));
     EXPECT_EQ(fake.subscription.stops, 2);
     EXPECT_EQ(fake.subscription.closes, 1);
-    EXPECT_EQ(fake.subscription.timeout_ms, 17u);
+    EXPECT_EQ(fake.subscription.timeoutMs, 17u);
     second.Reset();
     second.Reset();
     EXPECT_EQ(fake.subscription.destroys, 1);
@@ -532,7 +532,7 @@ TEST(LoanedSubscriber, AttachLeaseBytesTransfersReleaseOwnership)
     int releases = 0;
     SubscriberReleaseCallback release([&releases] { ++releases; });
     Pod pod{42};
-    LoanedMessageCallback callback(fake.retained_callback);
+    LoanedMessageCallback callback(fake.retainedCallback);
     callback(nullptr, &pod, sizeof(pod), release.NativeHandle());
 
     EXPECT_EQ(seenSize, sizeof(pod));
@@ -553,7 +553,7 @@ TEST(LoanedSubscriber, ThrowingAttachLeaseBytesReleasesExactlyOnce)
     int releases = 0;
     SubscriberReleaseCallback release([&releases] { ++releases; });
     Pod pod{42};
-    LoanedMessageCallback callback(fake.retained_callback);
+    LoanedMessageCallback callback(fake.retainedCallback);
     EXPECT_NO_THROW(callback(nullptr, &pod, sizeof(pod), release.NativeHandle()));
     EXPECT_EQ(releases, 1);
 }
@@ -564,12 +564,12 @@ TEST(LoanedSubscriber, ThrowingAttachCallbacksDoNotEscapeNoexceptBridge)
     ASSERT_TRUE(LoanedSubscriber<Pod>::Attach(ReceiverRef(&fake.base), "Pod",
                                               [](const Pod&) { throw std::runtime_error("expected"); }));
     Pod pod{42};
-    LoanedMessageCallback callback(fake.attached_callback);
+    LoanedMessageCallback callback(fake.attachedCallback);
     EXPECT_NO_THROW(callback(nullptr, &pod, sizeof(pod), nullptr));
 
     ASSERT_TRUE(LoanedSubscriber<Pod>::AttachBytes(ReceiverRef(&fake.base), "Pod",
                                                    [](const Pod&, size_t) { throw std::runtime_error("expected"); }));
-    callback = LoanedMessageCallback(fake.attached_callback);
+    callback = LoanedMessageCallback(fake.attachedCallback);
     EXPECT_NO_THROW(callback(nullptr, &pod, sizeof(pod), nullptr));
 }
 
@@ -590,7 +590,7 @@ TEST(LoanedSubscriber, ThrowingCallbackIsReportedAndRateLimited)
     FakeReceiver fake;
     ASSERT_TRUE(LoanedSubscriber<Pod>::Attach(ReceiverRef(&fake.base), "PodA",
                                               [](const Pod&) { throw std::runtime_error("boom"); }));
-    LoanedMessageCallback first(fake.attached_callback);
+    LoanedMessageCallback first(fake.attachedCallback);
     Pod pod{42};
     first(nullptr, &pod, sizeof(pod), nullptr);
     first(nullptr, &pod, sizeof(pod), nullptr);
@@ -600,7 +600,7 @@ TEST(LoanedSubscriber, ThrowingCallbackIsReportedAndRateLimited)
     // A second subscription has its own limit.
     ASSERT_TRUE(
         LoanedSubscriber<Pod>::AttachBytes(ReceiverRef(&fake.base), "PodB", [](const Pod&, size_t) { throw 7; }));
-    LoanedMessageCallback second(fake.attached_callback);
+    LoanedMessageCallback second(fake.attachedCallback);
     second(nullptr, &pod, sizeof(pod), nullptr);
     ASSERT_EQ(errors.size(), 2u);
     EXPECT_NE(errors[1].find("'PodB' threw: unknown exception"), std::string::npos) << errors[1];
@@ -645,10 +645,10 @@ TEST(LoanedSubscriber, TypeNameAllocationFailureReturnsFalseFromNoexceptApi)
 TEST(LoanedSubscriber, PodTypeSupportIsStableAndComplete)
 {
     struct Captured {
-        const ibmw_type_support_base_t* type_support = nullptr;
+        const ibmw_type_support_base_t* typeSupport = nullptr;
     };
     auto capture = [](void* ctx, const ibmw_type_support_base_t* typeSupport, ibmw_function_base_t*) -> bool {
-        static_cast<Captured*>(ctx)->type_support = typeSupport;
+        static_cast<Captured*>(ctx)->typeSupport = typeSupport;
         return true;
     };
     auto attach = [&capture](std::string_view msgType) {
@@ -657,7 +657,7 @@ TEST(LoanedSubscriber, PodTypeSupportIsStableAndComplete)
         receiver.ctx = &captured;
         receiver.attach_loaned = capture;
         EXPECT_TRUE(LoanedSubscriber<Pod>::Attach(ReceiverRef(&receiver), msgType, [](const Pod&) {}));
-        return captured.type_support;
+        return captured.typeSupport;
     };
     auto nameOf = [](const ibmw_type_support_base_t* ts) {
         const auto view = ts->type_name(ts->ctx);

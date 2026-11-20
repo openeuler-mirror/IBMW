@@ -20,10 +20,10 @@ namespace ibmw::runtime::core::extension {
 
 using ExtEntryFunc = ibmw_ext_entry_v3_t (*)();
 
-static constexpr const char* kExtEntryFuncName = "IbmwExtEntryV3";
+static constexpr const char* EXT_ENTRY_FUNC_NAME = "IbmwExtEntryV3";
 // Entry points of earlier extension ABIs. They are only looked up to explain
 // the rejection and are never called.
-static constexpr const char* kOldExtEntryFuncNames[] = {"IbmwExtEntryV2", "IbmwExtEntry"};
+static constexpr const char* OLD_EXT_ENTRY_FUNC_NAMES[] = {"IbmwExtEntryV2", "IbmwExtEntry"};
 
 void ExtensionLoader::LoadExtension(std::string_view extPath)
 {
@@ -36,15 +36,15 @@ void ExtensionLoader::LoadExtension(std::string_view extPath)
                ibmw::common::util::DynamicLib::GetErr());
 
     try {
-        auto* entrySym = dynamic_lib_.GetSymbol(kExtEntryFuncName);
+        auto* entrySym = dynamic_lib_.GetSymbol(EXT_ENTRY_FUNC_NAME);
         if (entrySym == nullptr) {
-            for (const char* oldName : kOldExtEntryFuncNames) {
+            for (const char* oldName : OLD_EXT_ENTRY_FUNC_NAMES) {
                 MW_REQUIRE(dynamic_lib_.GetSymbol(oldName) == nullptr,
                            "Extension lib {} exports '{}' from an older IBMW extension ABI; "
                            "rebuild it against this IBMW (extension ABI {}).",
                            ext_path_, oldName, kIbmwExtensionAbiVersionV3);
             }
-            MW_REQUIRE(false, "Cannot find symbol '{}' in lib {}.", kExtEntryFuncName, ext_path_);
+            MW_REQUIRE(false, "Cannot find symbol '{}' in lib {}.", EXT_ENTRY_FUNC_NAME, ext_path_);
         }
 
         const auto entry = reinterpret_cast<ExtEntryFunc>(entrySym)();

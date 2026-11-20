@@ -51,7 +51,7 @@ public:
     void Initialize(YAML::Node) override {}
     void Start() override {}
     void Shutdown() override {}
-    bool RegisterSendType(const transport::SendTypeWrapper&) noexcept override { return accept_send_types; }
+    bool RegisterSendType(const transport::SendTypeWrapper&) noexcept override { return acceptSendTypes; }
     bool OnMessage(const transport::MessageHandlerWrapper&) noexcept override { return false; }
     bool AttachLoaned(const transport::LoanedMessageHandlerWrapper& handler) noexcept override
     {
@@ -65,7 +65,7 @@ public:
         callback_(nullptr, nullptr, 0, [&releases] { ++releases; });
     }
 
-    bool accept_send_types = false;
+    bool acceptSendTypes = false;
 
 private:
     transport::LoanedMessageHandlerCallback callback_;
@@ -112,7 +112,7 @@ public:
         std::unique_lock lock(mutex_);
         const size_t ownDepth = CurrentDepth();
         ++waiters_;
-        waiter_entered_.notify_all();
+        waiterEntered_.notify_all();
         drained_.wait(lock, [this, ownDepth] { return active_ <= ownDepth; });
         --waiters_;
     }
@@ -122,7 +122,7 @@ public:
     void WaitForWaiters(size_t count)
     {
         std::unique_lock lock(mutex_);
-        waiter_entered_.wait(lock, [this, count] { return waiters_ >= count; });
+        waiterEntered_.wait(lock, [this, count] { return waiters_ >= count; });
     }
 
 private:
@@ -143,7 +143,7 @@ private:
     static thread_local Invocation* current_;
     std::mutex mutex_;
     std::condition_variable drained_;
-    std::condition_variable waiter_entered_;
+    std::condition_variable waiterEntered_;
     bool enabled_ = true;
     size_t active_ = 0;
     size_t waiters_ = 0;
@@ -269,7 +269,7 @@ TEST_F(CoreMetrics, DispatcherShutdownInvalidatesCachedMetricsBeforeFinalize)
     wrapper.info.module_name = "module";
     // A publisher refused by a driver is retired with no metrics (COMM-022),
     // so this driver accepts it.
-    driver.accept_send_types = true;
+    driver.acceptSendTypes = true;
     EXPECT_TRUE(dispatcher.RegisterSendType(std::move(wrapper)));
     controller.Start(&dispatcher);
     dispatcher.Start();

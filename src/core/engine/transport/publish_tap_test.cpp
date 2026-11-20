@@ -43,24 +43,24 @@ public:
     IBMW_DECLARE_DRIVER_SLOT("publish-tap")
     void Initialize(YAML::Node) override {}
     void Start() override {}
-    void Shutdown() override { ++shutdown_calls; }
+    void Shutdown() override { ++shutdownCalls; }
     bool RegisterSendType(const SendTypeWrapper&) noexcept override { return true; }
     bool OnMessage(const MessageHandlerWrapper&) noexcept override { return false; }
     void Send(MessageFrame&) noexcept override
     {
-        ++send_calls;
+        ++sendCalls;
         if (events_) {
-            std::lock_guard lock(events_mutex_);
+            std::lock_guard lock(eventsMutex_);
             events_->emplace_back("driver");
         }
     }
 
     // Concurrent tests send from several threads.
-    std::atomic<int> send_calls{0};
-    int shutdown_calls = 0;
+    std::atomic<int> sendCalls{0};
+    int shutdownCalls = 0;
 
 private:
-    std::mutex events_mutex_;
+    std::mutex eventsMutex_;
     std::vector<std::string>* events_;
 };
 
@@ -122,11 +122,11 @@ TEST_F(PublishTapTest, SelfUnregisterDoesNotDeadlockAndPreventsReentry)
     send.get();
     EXPECT_TRUE(unregistered);
     EXPECT_EQ(calls, 1);
-    EXPECT_EQ(driver_.send_calls, 1);
+    EXPECT_EQ(driver_.sendCalls, 1);
 
     SendOnce();
     EXPECT_EQ(calls, 1);
-    EXPECT_EQ(driver_.send_calls, 2);
+    EXPECT_EQ(driver_.sendCalls, 2);
 }
 
 TEST_F(PublishTapTest, ShutdownFromCallbackDoesNotDeadlockOrSendAfterShutdown)
@@ -137,8 +137,8 @@ TEST_F(PublishTapTest, ShutdownFromCallbackDoesNotDeadlockOrSendAfterShutdown)
     ASSERT_EQ(send.wait_for(2s), std::future_status::ready);
     send.get();
     EXPECT_EQ(dispatcher_.GetState(), TransportDriverDispatcher::State::kShutdown);
-    EXPECT_EQ(driver_.shutdown_calls, 1);
-    EXPECT_EQ(driver_.send_calls, 0);
+    EXPECT_EQ(driver_.shutdownCalls, 1);
+    EXPECT_EQ(driver_.sendCalls, 0);
 }
 
 #ifdef IBMW_ENABLE_CORE_METRICS
@@ -147,8 +147,8 @@ protected:
     void SetUp() override
     {
         if (const char* mode = std::getenv("IBMW_CORE_METRICS")) {
-            had_metrics_mode_ = true;
-            metrics_mode_ = mode;
+            hadMetricsMode_ = true;
+            metricsMode_ = mode;
         }
         ASSERT_EQ(setenv("IBMW_CORE_METRICS", "counters", 1), 0);
 
@@ -180,8 +180,8 @@ protected:
             dispatcher_.Shutdown();
         }
         EXPECT_TRUE(observability::CoreMetricsController().FinalizeSnapshot(&dispatcher_));
-        if (had_metrics_mode_) {
-            setenv("IBMW_CORE_METRICS", metrics_mode_.c_str(), 1);
+        if (hadMetricsMode_) {
+            setenv("IBMW_CORE_METRICS", metricsMode_.c_str(), 1);
         } else {
             unsetenv("IBMW_CORE_METRICS");
         }
@@ -202,8 +202,8 @@ protected:
                         .module_name = "publisher",
                         .index = 1};
     int payload_ = 42;
-    bool had_metrics_mode_ = false;
-    std::string metrics_mode_;
+    bool hadMetricsMode_ = false;
+    std::string metricsMode_;
 };
 
 TEST_F(MetricsPublishTapTest, MessageFrameShutdownFromTapDoesNotDeadlockOrCallDriver)
@@ -219,8 +219,8 @@ TEST_F(MetricsPublishTapTest, MessageFrameShutdownFromTapDoesNotDeadlockOrCallDr
     ASSERT_EQ(send.wait_for(2s), std::future_status::ready);
     send.get();
     EXPECT_EQ(dispatcher_.GetState(), TransportDriverDispatcher::State::kShutdown);
-    EXPECT_EQ(driver_.shutdown_calls, 1);
-    EXPECT_EQ(driver_.send_calls, 0);
+    EXPECT_EQ(driver_.shutdownCalls, 1);
+    EXPECT_EQ(driver_.sendCalls, 0);
 }
 
 TEST_F(MetricsPublishTapTest, SendAccessInfoShutdownFromTapDoesNotDeadlockOrCallDriver)
@@ -240,8 +240,8 @@ TEST_F(MetricsPublishTapTest, SendAccessInfoShutdownFromTapDoesNotDeadlockOrCall
     ASSERT_EQ(send.wait_for(2s), std::future_status::ready);
     send.get();
     EXPECT_EQ(dispatcher_.GetState(), TransportDriverDispatcher::State::kShutdown);
-    EXPECT_EQ(driver_.shutdown_calls, 1);
-    EXPECT_EQ(driver_.send_calls, 0);
+    EXPECT_EQ(driver_.shutdownCalls, 1);
+    EXPECT_EQ(driver_.sendCalls, 0);
 }
 #endif
 
@@ -269,7 +269,7 @@ TEST_F(PublishTapTest, TapsAreSeenAfterTheCountReturnsToZero)
     SendOnce();
     EXPECT_EQ(firstCalls, 2);
     EXPECT_TRUE(dispatcher_.UnregisterPublishTap(again));
-    EXPECT_EQ(driver_.send_calls, 5);
+    EXPECT_EQ(driver_.sendCalls, 5);
 }
 
 TEST_F(PublishTapTest, ExternalUnregisterWaitsForInFlightCallback)
@@ -358,7 +358,7 @@ TEST_F(PublishTapTest, RunsInRegistrationOrderAndExceptionsAreFailOpen)
 
     SendOnce();
     EXPECT_EQ(events_, (std::vector<std::string>{"first", "second", "driver"}));
-    EXPECT_EQ(driver_.send_calls, 1);
+    EXPECT_EQ(driver_.sendCalls, 1);
 }
 
 // COMM-021: the publish sequence is 64-bit end to end and does not wrap
@@ -384,7 +384,7 @@ TEST_F(PublishTapTest, PublishSequenceDoesNotWrapAt32Bits)
                                            .ctx_ptr = accessContext.NativeHandle(),
                                            .msg_ptr = &payload_});
     EXPECT_EQ(accessContext.GetMetaValue(IBMW_TRANSPORT_CONTEXT_KEY_PUB_SEQ), "4294967297");
-    EXPECT_EQ(driver_.send_calls, 2);
+    EXPECT_EQ(driver_.sendCalls, 2);
 }
 
 } // namespace

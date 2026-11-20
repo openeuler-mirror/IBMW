@@ -44,15 +44,15 @@ using namespace ibmw::runtime::core::runtime_graph;
 
 namespace {
 
-constexpr size_t kMaxQueuedMessages = 1024;
+constexpr size_t MAX_QUEUED_MESSAGES = 1024;
 // Byte budget per session queue, so 1024 large frames cannot pin gigabytes
 // behind a slow consumer. A single frame above the budget is still queued
 // when the queue is empty, so oversized topics keep flowing.
-constexpr size_t kMaxQueuedBytes = 64u * 1024u * 1024u;
+constexpr size_t MAX_QUEUED_BYTES = 64u * 1024u * 1024u;
 // Frames up to this size are allocated at once (no extra copies); larger
 // declared sizes grow with the bytes actually received, so a peer cannot make
 // us allocate 256 MiB with a 24-byte header.
-constexpr size_t kEagerPayloadAlloc = 4u * 1024u * 1024u;
+constexpr size_t EAGER_PAYLOAD_ALLOC = 4u * 1024u * 1024u;
 
 using TapWireHeader = RuntimeStreamHeader;
 
@@ -99,15 +99,15 @@ bool SendAll(int fd, const void* data, size_t size)
 }
 
 enum class ReceiveStatus {
-    kOk,
-    kEof,
-    kTruncated,
-    kError,
+    RECEIVE_OK,
+    END_OF_STREAM,
+    TRUNCATED,
+    RECEIVE_ERROR,
 };
 
 struct ReceiveResult {
-    ReceiveStatus status = ReceiveStatus::kOk;
-    int error_number = 0;
+    ReceiveStatus status = ReceiveStatus::RECEIVE_OK;
+    int errorNumber = 0;
 };
 
 ReceiveResult ReceiveAll(int fd, void* data, size_t size)
@@ -121,19 +121,19 @@ ReceiveResult ReceiveAll(int fd, void* data, size_t size)
             continue;
         }
         if (received == 0) {
-            return {.status = offset == 0 ? ReceiveStatus::kEof : ReceiveStatus::kTruncated};
+            return {.status = offset == 0 ? ReceiveStatus::END_OF_STREAM : ReceiveStatus::TRUNCATED};
         }
         if (errno == EINTR) {
             continue;
         }
-        return {.status = ReceiveStatus::kError, .error_number = errno};
+        return {.status = ReceiveStatus::RECEIVE_ERROR, .errorNumber = errno};
     }
     return {};
 }
 
 ReceiveResult ReceivePayload(int fd, std::vector<uint8_t>& out, size_t size)
 {
-    if (size <= kEagerPayloadAlloc) {
+    if (size <= EAGER_PAYLOAD_ALLOC) {
         out.resize(size);
         return ReceiveAll(fd, out.data(), size);
     }
@@ -141,12 +141,13 @@ ReceiveResult ReceivePayload(int fd, std::vector<uint8_t>& out, size_t size)
     size_t received = 0;
     while (received < size) {
         // Geometric growth: total copying stays below 2x the payload.
-        const size_t target = std::min(size, std::max(kEagerPayloadAlloc, received * 2));
+        const size_t target = std::min(size, std::max(EAGER_PAYLOAD_ALLOC, received * 2));
         out.resize(target);
         const auto result = ReceiveAll(fd, out.data() + received, target - received);
-        if (result.status != ReceiveStatus::kOk) {
+        if (result.status != ReceiveStatus::RECEIVE_OK) {
             // EOF in the middle of a payload is a truncated frame.
-            return result.status == ReceiveStatus::kEof ? ReceiveResult{.status = ReceiveStatus::kTruncated} : result;
+            return result.status == ReceiveStatus::END_OF_STREAM ? ReceiveResult{.status = ReceiveStatus::TRUNCATED}
+                                                                 : result;
         }
         received = target;
     }
@@ -223,28 +224,28 @@ bool SendTerminal(int fd, uint64_t droppedTotal, std::string_view error)
 
 struct RuntimeTapServer::Session {
     std::string id;
-    std::filesystem::path socket_path;
+    std::filesystem::path socketPath;
     TopicAdvertisement advertisement;
     std::atomic<bool> stopping{false};
     std::atomic<bool> accepting{true};
-    std::atomic<int> server_fd{-1};
-    std::atomic<int> client_fd{-1};
+    std::atomic<int> serverFd{-1};
+    std::atomic<int> clientFd{-1};
     std::mutex mutex;
-    std::mutex stop_mutex;
+    std::mutex stopMutex;
     std::condition_variable cv;
     std::deque<ibmw::transport::SerializedMessage> queue;
-    size_t queued_bytes = 0;
-    uint64_t dropped_total = 0;
-    uint64_t reported_dropped_total = 0;
-    std::string stream_error;
-    std::thread stream_thread;
+    size_t queuedBytes = 0;
+    uint64_t droppedTotal = 0;
+    uint64_t reportedDroppedTotal = 0;
+    std::string streamError;
+    std::thread streamThread;
 
     void Fail(std::string error)
     {
         {
             std::lock_guard lock(mutex);
-            if (stream_error.empty()) {
-                stream_error = std::move(error);
+            if (streamError.empty()) {
+                streamError = std::move(error);
             }
             accepting = false;
         }
@@ -253,26 +254,26 @@ struct RuntimeTapServer::Session {
 
     void Start()
     {
-        std::filesystem::remove(socket_path);
+        std::filesystem::remove(socketPath);
         const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
         MW_ASSERT(fd >= 0, "Failed to create Runtime tap socket.");
-        server_fd = fd;
-        const auto address = MakeSocketAddress(socket_path.string());
+        serverFd = fd;
+        const auto address = MakeSocketAddress(socketPath.string());
         MW_ASSERT(::bind(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0,
-                  "Failed to bind Runtime tap socket '{}': {}.", socket_path.string(), std::strerror(errno));
-        std::filesystem::permissions(socket_path,
+                  "Failed to bind Runtime tap socket '{}': {}.", socketPath.string(), std::strerror(errno));
+        std::filesystem::permissions(socketPath,
                                      std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
                                      std::filesystem::perm_options::replace);
         MW_ASSERT(::listen(fd, 1) == 0, "Failed to listen on Runtime tap socket.");
 
-        stream_thread = std::thread([this] { RunStream(); });
+        streamThread = std::thread([this] { RunStream(); });
     }
 
     struct StreamStep {
         std::optional<ibmw::transport::SerializedMessage> message;
-        uint64_t dropped_to_report = 0;
-        uint64_t final_dropped_total = 0;
-        std::string terminal_error;
+        uint64_t droppedToReport = 0;
+        uint64_t finalDroppedTotal = 0;
+        std::string terminalError;
         bool finish = false;
     };
 
@@ -282,21 +283,20 @@ struct RuntimeTapServer::Session {
         StreamStep step;
         std::unique_lock lock(mutex);
         cv.wait(lock, [this] {
-            return stopping.load() || !stream_error.empty() || !queue.empty() ||
-                   dropped_total != reported_dropped_total;
+            return stopping.load() || !streamError.empty() || !queue.empty() || droppedTotal != reportedDroppedTotal;
         });
-        if (dropped_total != reported_dropped_total) {
-            reported_dropped_total = dropped_total;
-            step.dropped_to_report = reported_dropped_total;
+        if (droppedTotal != reportedDroppedTotal) {
+            reportedDroppedTotal = droppedTotal;
+            step.droppedToReport = reportedDroppedTotal;
         }
         if (!queue.empty()) {
             step.message.emplace(std::move(queue.front()));
             queue.pop_front();
-            queued_bytes -= std::min(queued_bytes, step.message->PayloadSize());
-        } else if ((stopping.load() || !stream_error.empty()) && dropped_total == reported_dropped_total) {
+            queuedBytes -= std::min(queuedBytes, step.message->PayloadSize());
+        } else if ((stopping.load() || !streamError.empty()) && droppedTotal == reportedDroppedTotal) {
             step.finish = true;
-            step.final_dropped_total = dropped_total;
-            step.terminal_error = stream_error;
+            step.finalDroppedTotal = droppedTotal;
+            step.terminalError = streamError;
         }
         return step;
     }
@@ -304,14 +304,14 @@ struct RuntimeTapServer::Session {
     // Returns false when the stream is over.
     bool SendStreamStep(int accepted, const StreamStep& step)
     {
-        if (step.dropped_to_report != 0 && !SendDroppedMessages(accepted, step.dropped_to_report)) {
+        if (step.droppedToReport != 0 && !SendDroppedMessages(accepted, step.droppedToReport)) {
             if (!stopping.load()) {
-                Fail("Runtime tap '" + id + "' could not report " + std::to_string(step.dropped_to_report) +
+                Fail("Runtime tap '" + id + "' could not report " + std::to_string(step.droppedToReport) +
                      " dropped message(s).");
             }
             return false;
         }
-        if (step.message && !SendMessage(accepted, *step.message, reported_dropped_total)) {
+        if (step.message && !SendMessage(accepted, *step.message, reportedDroppedTotal)) {
             if (!stopping.load()) {
                 Fail("Runtime tap '" + id + "' stream send failed.");
             }
@@ -320,7 +320,7 @@ struct RuntimeTapServer::Session {
         if (!step.finish) {
             return true;
         }
-        if (!SendTerminal(accepted, step.final_dropped_total, step.terminal_error)) {
+        if (!SendTerminal(accepted, step.finalDroppedTotal, step.terminalError)) {
             if (!stopping.load()) {
                 Fail("Runtime tap '" + id + "' failed to send its terminal status.");
             }
@@ -338,8 +338,8 @@ struct RuntimeTapServer::Session {
         uint64_t finalDroppedTotal = 0;
         {
             std::lock_guard lock(mutex);
-            failure = stream_error;
-            finalDroppedTotal = dropped_total;
+            failure = streamError;
+            finalDroppedTotal = droppedTotal;
         }
         static_cast<void>(SendTerminal(accepted, finalDroppedTotal, failure));
     }
@@ -348,14 +348,14 @@ struct RuntimeTapServer::Session {
     {
         int accepted = -1;
         try {
-            accepted = ::accept4(server_fd.load(), nullptr, nullptr, SOCK_CLOEXEC);
+            accepted = ::accept4(serverFd.load(), nullptr, nullptr, SOCK_CLOEXEC);
             if (accepted < 0) {
                 if (!stopping.load()) {
                     Fail("Runtime tap '" + id + "' failed to accept a client: " + std::strerror(errno));
                 }
                 return;
             }
-            client_fd = accepted;
+            clientFd = accepted;
             RequireSameUid(accepted);
             ConfigureRuntimeSocket(accepted);
             if (stopping.load()) {
@@ -373,7 +373,7 @@ struct RuntimeTapServer::Session {
             ::shutdown(accepted, SHUT_RDWR);
             ::close(accepted);
         }
-        client_fd = -1;
+        clientFd = -1;
     }
 
     // Copies the frame in the session's format (reusing the previous copy when
@@ -414,38 +414,38 @@ struct RuntimeTapServer::Session {
         if (!accepting.load()) {
             return;
         }
-        if (queue.size() >= kMaxQueuedMessages ||
-            (!queue.empty() && bytes > kMaxQueuedBytes - std::min(queued_bytes, kMaxQueuedBytes))) {
-            ++dropped_total;
+        if (queue.size() >= MAX_QUEUED_MESSAGES ||
+            (!queue.empty() && bytes > MAX_QUEUED_BYTES - std::min(queuedBytes, MAX_QUEUED_BYTES))) {
+            ++droppedTotal;
             cv.notify_one();
             return;
         }
         queue.emplace_back(std::move(message));
-        queued_bytes += bytes;
+        queuedBytes += bytes;
         cv.notify_one();
     }
 
     std::string Stop()
     {
-        std::lock_guard stopLock(stop_mutex);
+        std::lock_guard stopLock(stopMutex);
         accepting = false;
         stopping = true;
         cv.notify_all();
-        const int listenFd = server_fd.exchange(-1);
+        const int listenFd = serverFd.exchange(-1);
         if (listenFd >= 0) {
             ::shutdown(listenFd, SHUT_RDWR);
             ::close(listenFd);
         }
-        const int connectedFd = client_fd.load();
+        const int connectedFd = clientFd.load();
         if (connectedFd >= 0) {
             ::shutdown(connectedFd, SHUT_RDWR);
         }
-        if (stream_thread.joinable()) {
-            stream_thread.join();
+        if (streamThread.joinable()) {
+            streamThread.join();
         }
-        std::filesystem::remove(socket_path);
+        std::filesystem::remove(socketPath);
         std::lock_guard lock(mutex);
-        return stream_error;
+        return streamError;
     }
 
     ~Session() { static_cast<void>(Stop()); }
@@ -488,7 +488,7 @@ TapSessionDescriptor RuntimeTapServer::StartSession(const TopicAdvertisement& ad
     const std::string id = runtime_id_ + "-tap-" + std::to_string(numericId);
     auto session = std::make_shared<Session>();
     session->id = id;
-    session->socket_path =
+    session->socketPath =
         socket_directory_ / ("tap-" + std::to_string(::getpid()) + "-" + std::to_string(numericId) + ".sock");
     session->advertisement = advertisement;
     session->Start();
@@ -504,7 +504,7 @@ TapSessionDescriptor RuntimeTapServer::StartSession(const TopicAdvertisement& ad
             MW_ASSERT(publish_tap_handle_ != 0, "Failed to register publish tap.");
         }
     }
-    return {.session_id = id, .stream_socket = session->socket_path.string()};
+    return {.session_id = id, .stream_socket = session->socketPath.string()};
 }
 
 bool RuntimeTapServer::StopSession(std::string_view sessionId)
@@ -753,7 +753,7 @@ std::pair<uint32_t, uint64_t> ValidateWireHeader(const TapWireHeader& wire)
 template <class Result>
 void UnixRuntimeTapClient::HandleHeaderFailure(const Result& result, const std::string& topic)
 {
-    if (result.status == ReceiveStatus::kEof) {
+    if (result.status == ReceiveStatus::END_OF_STREAM) {
         if (!stop_requested_.load() && !terminal_received_.load()) {
             remote_closed_ = true;
             MW_LOG(logger_, ibmw::common::util::kLogLevelWarn,
@@ -766,20 +766,20 @@ void UnixRuntimeTapClient::HandleHeaderFailure(const Result& result, const std::
     if (stop_requested_.load()) {
         return;
     }
-    if (result.status == ReceiveStatus::kTruncated) {
+    if (result.status == ReceiveStatus::TRUNCATED) {
         ReportStreamError("Runtime tap stream for '" + topic + "' ended with a partial frame header.");
     } else {
         ReportStreamError("Runtime tap stream receive failed for '" + topic +
-                          "': " + std::system_category().message(result.error_number));
+                          "': " + std::system_category().message(result.errorNumber));
     }
 }
 
 template <class Result>
 void UnixRuntimeTapClient::ReportBodyFailure(const Result& failure, const std::string& topic)
 {
-    if (failure.status == ReceiveStatus::kError) {
+    if (failure.status == ReceiveStatus::RECEIVE_ERROR) {
         ReportStreamError("Runtime tap stream body receive failed for '" + topic +
-                          "': " + std::system_category().message(failure.error_number));
+                          "': " + std::system_category().message(failure.errorNumber));
     } else {
         ReportStreamError("Runtime tap stream for '" + topic + "' ended with a partial frame body.");
     }
@@ -828,7 +828,7 @@ bool UnixRuntimeTapClient::ReadFrame(int fd, const TopicAdvertisement& advertise
 {
     TapWireHeader wire{};
     const auto headerResult = ReceiveAll(fd, &wire, sizeof(wire));
-    if (headerResult.status != ReceiveStatus::kOk) {
+    if (headerResult.status != ReceiveStatus::RECEIVE_OK) {
         HandleHeaderFailure(headerResult, advertisement.topic.topic);
         return false;
     }
@@ -837,12 +837,12 @@ bool UnixRuntimeTapClient::ReadFrame(int fd, const TopicAdvertisement& advertise
     std::string jsonData(jsonSize, '\0');
     std::vector<uint8_t> payload;
     const auto jsonResult = ReceiveAll(fd, jsonData.data(), jsonData.size());
-    const auto payloadResult = jsonResult.status == ReceiveStatus::kOk
+    const auto payloadResult = jsonResult.status == ReceiveStatus::RECEIVE_OK
                                    ? ReceivePayload(fd, payload, static_cast<size_t>(payloadSize))
-                                   : ReceiveResult{.status = ReceiveStatus::kTruncated};
-    if (jsonResult.status != ReceiveStatus::kOk || payloadResult.status != ReceiveStatus::kOk) {
+                                   : ReceiveResult{.status = ReceiveStatus::TRUNCATED};
+    if (jsonResult.status != ReceiveStatus::RECEIVE_OK || payloadResult.status != ReceiveStatus::RECEIVE_OK) {
         if (!stop_requested_.load()) {
-            ReportBodyFailure(jsonResult.status != ReceiveStatus::kOk ? jsonResult : payloadResult,
+            ReportBodyFailure(jsonResult.status != ReceiveStatus::RECEIVE_OK ? jsonResult : payloadResult,
                               advertisement.topic.topic);
         }
         return false;

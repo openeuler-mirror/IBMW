@@ -32,9 +32,9 @@ namespace {
 using namespace std::chrono_literals;
 
 struct EngineShutdownDriverState {
-    std::atomic_bool can_prepare = false;
-    std::atomic_int prepare_calls = 0;
-    std::atomic_int shutdown_calls = 0;
+    std::atomic_bool canPrepare = false;
+    std::atomic_int prepareCalls = 0;
+    std::atomic_int shutdownCalls = 0;
 };
 
 class EngineShutdownDriver final : public transport::TransportDriver, public transport::TransportShutdownCapabilityV1 {
@@ -49,10 +49,10 @@ public:
     bool CanShutdownFromCurrentThread() const noexcept override { return true; }
     bool TryPrepareShutdown(std::chrono::milliseconds) noexcept override
     {
-        ++state_->prepare_calls;
-        return state_->can_prepare.load();
+        ++state_->prepareCalls;
+        return state_->canPrepare.load();
     }
-    void Shutdown() override { ++state_->shutdown_calls; }
+    void Shutdown() override { ++state_->shutdownCalls; }
     bool RegisterSendType(const transport::SendTypeWrapper&) noexcept override { return false; }
     bool OnMessage(const transport::MessageHandlerWrapper&) noexcept override { return false; }
     void Send(transport::MessageFrame&) noexcept override {}
@@ -64,23 +64,23 @@ private:
 class ShutdownTestSubsystem final : public ISubsystem {
 public:
     ShutdownTestSubsystem(std::string name, std::vector<std::string>* events, bool throwOnShutdown)
-        : name_(std::move(name)), events_(events), throw_on_shutdown_(throwOnShutdown)
+        : name_(std::move(name)), events_(events), throwOnShutdown_(throwOnShutdown)
     {}
 
     void Initialize(YAML::Node) override
     {
-        if (throw_on_init_) {
+        if (throwOnInit_) {
             events_->push_back(name_ + ".init");
             throw std::runtime_error(name_ + " init failed");
         }
         state_.store(State::kInit);
     }
     void Start() override { state_.store(State::kStart); }
-    void ThrowOnInit() { throw_on_init_ = true; }
+    void ThrowOnInit() { throwOnInit_ = true; }
     void Shutdown() override
     {
         events_->push_back(name_);
-        if (throw_on_shutdown_) {
+        if (throwOnShutdown_) {
             throw std::runtime_error(name_ + " failed");
         }
         state_.store(State::kShutdown);
@@ -89,8 +89,8 @@ public:
 private:
     std::string name_;
     std::vector<std::string>* events_;
-    bool throw_on_shutdown_;
-    bool throw_on_init_ = false;
+    bool throwOnShutdown_;
+    bool throwOnInit_ = false;
 };
 
 } // namespace
@@ -174,16 +174,16 @@ TEST_F(EngineShutdownFixture, PublicShutdownRetriesAfterAsyncPrepareVeto)
     EXPECT_EQ(engine.GetPhase(), Phase::kRunning);
     EXPECT_FALSE(ImplCompleted(engine));
     EXPECT_EQ(stoppingHookCalls, 0);
-    EXPECT_EQ(state->prepare_calls.load(), 1);
-    EXPECT_EQ(state->shutdown_calls.load(), 0);
+    EXPECT_EQ(state->prepareCalls.load(), 1);
+    EXPECT_EQ(state->shutdownCalls.load(), 0);
 
-    state->can_prepare.store(true);
+    state->canPrepare.store(true);
     EXPECT_NO_THROW(engine.Shutdown());
     EXPECT_EQ(engine.GetPhase(), Phase::kStopped);
     EXPECT_TRUE(ImplCompleted(engine));
     EXPECT_EQ(stoppingHookCalls, 1);
-    EXPECT_EQ(state->prepare_calls.load(), 2);
-    EXPECT_EQ(state->shutdown_calls.load(), 1);
+    EXPECT_EQ(state->prepareCalls.load(), 2);
+    EXPECT_EQ(state->shutdownCalls.load(), 1);
 }
 
 TEST_F(EngineShutdownFixture, AsyncStartDestructorSignalsBeforeJoin)
@@ -200,8 +200,8 @@ TEST_F(EngineShutdownFixture, AsyncStartDestructorSignalsBeforeJoin)
     EXPECT_LT(std::chrono::steady_clock::now() - begin, 2s);
     ASSERT_EQ(shutdownFuture.wait_for(0s), std::future_status::ready);
     EXPECT_NO_THROW(shutdownFuture.get());
-    EXPECT_EQ(state->prepare_calls.load(), 2);
-    EXPECT_EQ(state->shutdown_calls.load(), 0);
+    EXPECT_EQ(state->prepareCalls.load(), 2);
+    EXPECT_EQ(state->shutdownCalls.load(), 0);
 }
 
 TEST_F(EngineShutdownFixture, ThrowingSubsystemDoesNotSkipLaterTeardown)
@@ -225,7 +225,7 @@ TEST_F(EngineShutdownFixture, ThrowingSubsystemDoesNotSkipLaterTeardown)
 TEST_F(EngineShutdownFixture, StoppingHookCanCallPublicShutdown)
 {
     auto state = std::make_shared<EngineShutdownDriverState>();
-    state->can_prepare.store(true);
+    state->canPrepare.store(true);
     Engine engine;
     ConfigureTransportOnly(engine, state);
 
@@ -243,8 +243,8 @@ TEST_F(EngineShutdownFixture, StoppingHookCanCallPublicShutdown)
     EXPECT_EQ(engine.GetPhase(), Phase::kStopped);
     EXPECT_TRUE(ImplCompleted(engine));
     EXPECT_EQ(hookCalls.load(), 1);
-    EXPECT_EQ(state->prepare_calls.load(), 1);
-    EXPECT_EQ(state->shutdown_calls.load(), 1);
+    EXPECT_EQ(state->prepareCalls.load(), 1);
+    EXPECT_EQ(state->shutdownCalls.load(), 1);
 }
 
 // CORE-025: extensions initialize right after the configurator, but must stop

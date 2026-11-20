@@ -39,17 +39,17 @@ namespace {
 
 class FakeSubscription final : public LoanedSubscriptionHandle {
 public:
-    void Stop() noexcept override { ++stop_calls; }
+    void Stop() noexcept override { ++stopCalls; }
     bool Close(std::chrono::milliseconds timeout) noexcept override
     {
-        ++close_calls;
-        last_close_timeout = timeout;
+        ++closeCalls;
+        lastCloseTimeout = timeout;
         return close ? close(timeout) : true;
     }
 
-    int stop_calls = 0;
-    int close_calls = 0;
-    std::chrono::milliseconds last_close_timeout{0};
+    int stopCalls = 0;
+    int closeCalls = 0;
+    std::chrono::milliseconds lastCloseTimeout{0};
     std::function<bool(std::chrono::milliseconds)> close;
 };
 
@@ -57,9 +57,9 @@ class ResidualCallbackDriver final : public TransportDriver, public RetainedLoan
 public:
     ResidualCallbackDriver(std::string name, bool onMessageResult, bool attachResult, bool retainedResult = true)
         : name_(std::move(name)),
-          on_message_result_(onMessageResult),
-          attach_result_(attachResult),
-          retained_result_(retainedResult)
+          onMessageResult_(onMessageResult),
+          attachResult_(attachResult),
+          retainedResult_(retainedResult)
     {}
 
     std::string_view Name() const noexcept override { return name_; }
@@ -68,28 +68,28 @@ public:
     void Start() override {}
     void Shutdown() override
     {
-        if (message_handler_ != nullptr) {
-            shutdown_saw_valid_handler_ =
-                !message_handler_->info.msg_type.empty() && !message_handler_->info.topic_name.empty();
+        if (messageHandler_ != nullptr) {
+            shutdownSawValidHandler_ =
+                !messageHandler_->info.msg_type.empty() && !messageHandler_->info.topic_name.empty();
         }
     }
     bool RegisterSendType(const SendTypeWrapper&) noexcept override { return false; }
     bool OnMessage(const MessageHandlerWrapper& handler) noexcept override
     {
-        ++on_message_calls_;
-        message_handler_ = &handler;
-        return on_message_result_;
+        ++onMessageCalls_;
+        messageHandler_ = &handler;
+        return onMessageResult_;
     }
     bool AttachLoaned(const LoanedMessageHandlerWrapper& handler) noexcept override
     {
-        loaned_callback_ = handler.callback;
-        return attach_result_;
+        loanedCallback_ = handler.callback;
+        return attachResult_;
     }
     std::unique_ptr<LoanedSubscriptionHandle> AttachLoanedRetained(const LoanedMessageHandlerWrapper& handler,
                                                                    RetainedLoanOptions) noexcept override
     {
-        loaned_callback_ = handler.callback;
-        if (!retained_result_) {
+        loanedCallback_ = handler.callback;
+        if (!retainedResult_) {
             return nullptr;
         }
         auto subscription = std::make_unique<FakeSubscription>();
@@ -100,33 +100,33 @@ public:
 
     void TriggerMessage(int& releases, const internal::CallbackInvocationEnvelopeV1* envelope = nullptr)
     {
-        ASSERT_NE(message_handler_, nullptr);
+        ASSERT_NE(messageHandler_, nullptr);
         TransportInfo info;
         MessageFrame frame{.info = info};
-        message_handler_->callback(frame, [&releases] { ++releases; }, envelope);
+        messageHandler_->callback(frame, [&releases] { ++releases; }, envelope);
     }
 
     void TriggerLoaned(int& releases)
     {
-        ASSERT_TRUE(loaned_callback_);
-        loaned_callback_(nullptr, nullptr, 0, [&releases] { ++releases; });
+        ASSERT_TRUE(loanedCallback_);
+        loanedCallback_(nullptr, nullptr, 0, [&releases] { ++releases; });
     }
 
-    FakeSubscription* subscription() const { return subscription_; }
-    const MessageHandlerWrapper* message_handler() const { return message_handler_; }
-    int on_message_calls() const { return on_message_calls_; }
-    void set_on_message_result(bool result) { on_message_result_ = result; }
-    bool shutdown_saw_valid_handler() const { return shutdown_saw_valid_handler_; }
+    FakeSubscription* Subscription() const { return subscription_; }
+    const MessageHandlerWrapper* MessageHandler() const { return messageHandler_; }
+    int OnMessageCalls() const { return onMessageCalls_; }
+    void SetOnMessageResult(bool result) { onMessageResult_ = result; }
+    bool ShutdownSawValidHandler() const { return shutdownSawValidHandler_; }
 
 private:
     std::string name_;
-    bool on_message_result_;
-    bool attach_result_;
-    bool retained_result_;
-    int on_message_calls_ = 0;
-    bool shutdown_saw_valid_handler_ = false;
-    const MessageHandlerWrapper* message_handler_ = nullptr;
-    LoanedMessageHandlerCallback loaned_callback_;
+    bool onMessageResult_;
+    bool attachResult_;
+    bool retainedResult_;
+    int onMessageCalls_ = 0;
+    bool shutdownSawValidHandler_ = false;
+    const MessageHandlerWrapper* messageHandler_ = nullptr;
+    LoanedMessageHandlerCallback loanedCallback_;
     FakeSubscription* subscription_ = nullptr;
 };
 
@@ -188,7 +188,7 @@ protected:
     void SetUp() override
     {
         if (const char* value = std::getenv("IBMW_CORE_METRICS")) {
-            saved_mode_ = value;
+            savedMode_ = value;
         }
         unsetenv("IBMW_CORE_METRICS");
 #ifdef IBMW_ENABLE_CORE_METRICS
@@ -201,37 +201,37 @@ protected:
 #ifdef IBMW_ENABLE_CORE_METRICS
         EXPECT_TRUE(observability::CoreMetricsController().FinalizeSnapshot(this));
 #endif
-        if (saved_mode_) {
-            setenv("IBMW_CORE_METRICS", saved_mode_->c_str(), 1);
+        if (savedMode_) {
+            setenv("IBMW_CORE_METRICS", savedMode_->c_str(), 1);
         } else {
             unsetenv("IBMW_CORE_METRICS");
         }
     }
 
 private:
-    std::optional<std::string> saved_mode_;
+    std::optional<std::string> savedMode_;
 };
 
 struct CallbackBoundaryOrder final {
     int next = 1;
-    int enter_order = 0;
-    int callback_order = 0;
-    int exit_order = 0;
-    uint64_t registration_id = 0;
+    int enterOrder = 0;
+    int callbackOrder = 0;
+    int exitOrder = 0;
+    uint64_t registrationId = 0;
     uint32_t status = 99;
 };
 
 void RecordCallbackEnter(void* opaque, uint64_t registrationId) noexcept
 {
     auto& order = *static_cast<CallbackBoundaryOrder*>(opaque);
-    order.enter_order = order.next++;
-    order.registration_id = registrationId;
+    order.enterOrder = order.next++;
+    order.registrationId = registrationId;
 }
 
 void RecordCallbackExit(void* opaque, uint32_t status) noexcept
 {
     auto& order = *static_cast<CallbackBoundaryOrder*>(opaque);
-    order.exit_order = order.next++;
+    order.exitOrder = order.next++;
     order.status = status;
 }
 
@@ -261,11 +261,11 @@ TEST_F(TransactionalSubscription, CallbackEnvelopeEntersAfterFilterAtFinalBusine
     handler.info.module_name = "module";
     handler.callback = [&order](MessageFrame&, std::function<void()>&& release,
                                 const internal::CallbackInvocationEnvelopeV1*) {
-        order.callback_order = order.next++;
+        order.callbackOrder = order.next++;
         release();
     };
     ASSERT_TRUE(dispatcher.OnMessage(std::move(handler)));
-    ASSERT_NE(driver.message_handler(), nullptr);
+    ASSERT_NE(driver.MessageHandler(), nullptr);
 
     const internal::CallbackInvocationEnvelopeV1 envelope{.abi_version = internal::kCallbackInvocationEnvelopeAbiV1,
                                                           .struct_size = sizeof(internal::CallbackInvocationEnvelopeV1),
@@ -277,10 +277,10 @@ TEST_F(TransactionalSubscription, CallbackEnvelopeEntersAfterFilterAtFinalBusine
     int releases = 0;
     driver.TriggerMessage(releases, &envelope);
 
-    EXPECT_EQ(order.enter_order, 2);
-    EXPECT_EQ(order.callback_order, 3);
-    EXPECT_EQ(order.exit_order, 4);
-    EXPECT_EQ(order.registration_id, driver.message_handler()->callback_registration_id);
+    EXPECT_EQ(order.enterOrder, 2);
+    EXPECT_EQ(order.callbackOrder, 3);
+    EXPECT_EQ(order.exitOrder, 4);
+    EXPECT_EQ(order.registrationId, driver.MessageHandler()->callback_registration_id);
     EXPECT_EQ(order.status, 0U);
     EXPECT_EQ(releases, 1);
 }
@@ -303,22 +303,22 @@ TEST_F(TransactionalSubscription, AllDriverFailuresAllowSameKeyRetry)
 
     EXPECT_FALSE(dispatcher.OnMessage(std::move(handler)));
     EXPECT_EQ(catalog.GetMessageHandlerWrapperPtr("Frame", "camera", "pkg", "module"), nullptr);
-    EXPECT_EQ(accepting.on_message_calls(), 1);
-    EXPECT_EQ(rejecting.on_message_calls(), 1);
-    ASSERT_NE(accepting.message_handler(), nullptr);
-    EXPECT_EQ(accepting.message_handler()->info.msg_type, "Frame");
-    EXPECT_EQ(accepting.message_handler()->info.topic_name, "camera");
-    const uint64_t failedRegistrationId = accepting.message_handler()->callback_registration_id;
+    EXPECT_EQ(accepting.OnMessageCalls(), 1);
+    EXPECT_EQ(rejecting.OnMessageCalls(), 1);
+    ASSERT_NE(accepting.MessageHandler(), nullptr);
+    EXPECT_EQ(accepting.MessageHandler()->info.msg_type, "Frame");
+    EXPECT_EQ(accepting.MessageHandler()->info.topic_name, "camera");
+    const uint64_t failedRegistrationId = accepting.MessageHandler()->callback_registration_id;
     EXPECT_NE(failedRegistrationId, 0U);
-    ASSERT_NE(rejecting.message_handler(), nullptr);
-    EXPECT_EQ(rejecting.message_handler()->callback_registration_id, failedRegistrationId);
+    ASSERT_NE(rejecting.MessageHandler(), nullptr);
+    EXPECT_EQ(rejecting.MessageHandler()->callback_registration_id, failedRegistrationId);
 
     int releases = 0;
     accepting.TriggerMessage(releases);
     EXPECT_EQ(callbackCalls, 0);
     EXPECT_EQ(releases, 1);
 
-    accepting.set_on_message_result(true);
+    accepting.SetOnMessageResult(true);
     MessageHandlerWrapper retryHandler =
         MakeCameraHandler([&callbackCalls](MessageFrame&, std::function<void()>&& release,
                                            const internal::CallbackInvocationEnvelopeV1*) {
@@ -326,12 +326,12 @@ TEST_F(TransactionalSubscription, AllDriverFailuresAllowSameKeyRetry)
             release();
         });
     EXPECT_TRUE(dispatcher.OnMessage(std::move(retryHandler)));
-    EXPECT_EQ(accepting.on_message_calls(), 2);
-    EXPECT_EQ(rejecting.on_message_calls(), 2);
-    EXPECT_EQ(catalog.GetMessageHandlerWrapperPtr("Frame", "camera", "pkg", "module"), accepting.message_handler());
-    EXPECT_GT(accepting.message_handler()->callback_registration_id, failedRegistrationId);
-    EXPECT_EQ(rejecting.message_handler()->callback_registration_id,
-              accepting.message_handler()->callback_registration_id);
+    EXPECT_EQ(accepting.OnMessageCalls(), 2);
+    EXPECT_EQ(rejecting.OnMessageCalls(), 2);
+    EXPECT_EQ(catalog.GetMessageHandlerWrapperPtr("Frame", "camera", "pkg", "module"), accepting.MessageHandler());
+    EXPECT_GT(accepting.MessageHandler()->callback_registration_id, failedRegistrationId);
+    EXPECT_EQ(rejecting.MessageHandler()->callback_registration_id,
+              accepting.MessageHandler()->callback_registration_id);
     accepting.TriggerMessage(releases);
     EXPECT_EQ(callbackCalls, 1);
     EXPECT_EQ(releases, 2);
@@ -356,29 +356,29 @@ TEST_F(TransactionalSubscription, AccessOnMessageFailureDisablesResidualCallback
                                                                       .msg_type_support = &typeSupport,
                                                                       .callback = callback.NativeHandle()}));
     EXPECT_EQ(catalog.GetMessageHandlerWrapperPtr("Frame", "camera", "pkg", "module"), nullptr);
-    ASSERT_NE(accepting.message_handler(), nullptr);
-    EXPECT_EQ(accepting.message_handler()->info.msg_type, "Frame");
-    const uint64_t failedRegistrationId = accepting.message_handler()->callback_registration_id;
+    ASSERT_NE(accepting.MessageHandler(), nullptr);
+    EXPECT_EQ(accepting.MessageHandler()->info.msg_type, "Frame");
+    const uint64_t failedRegistrationId = accepting.MessageHandler()->callback_registration_id;
     EXPECT_NE(failedRegistrationId, 0U);
-    ASSERT_NE(rejecting.message_handler(), nullptr);
-    EXPECT_EQ(rejecting.message_handler()->callback_registration_id, failedRegistrationId);
+    ASSERT_NE(rejecting.MessageHandler(), nullptr);
+    EXPECT_EQ(rejecting.MessageHandler()->callback_registration_id, failedRegistrationId);
 
     int releases = 0;
     accepting.TriggerMessage(releases);
     EXPECT_EQ(callbackCalls, 0);
     EXPECT_EQ(releases, 1);
 
-    accepting.set_on_message_result(true);
+    accepting.SetOnMessageResult(true);
     EXPECT_TRUE(dispatcher.OnMessage(MessageHandlerAccessInfoWrapper{.pkg_path = "pkg",
                                                                      .module_name = "module",
                                                                      .topic_name = "camera",
                                                                      .msg_type_support = &typeSupport,
                                                                      .callback = callback.NativeHandle()}));
-    EXPECT_EQ(accepting.on_message_calls(), 2);
-    EXPECT_EQ(rejecting.on_message_calls(), 2);
-    EXPECT_GT(accepting.message_handler()->callback_registration_id, failedRegistrationId);
-    EXPECT_EQ(rejecting.message_handler()->callback_registration_id,
-              accepting.message_handler()->callback_registration_id);
+    EXPECT_EQ(accepting.OnMessageCalls(), 2);
+    EXPECT_EQ(rejecting.OnMessageCalls(), 2);
+    EXPECT_GT(accepting.MessageHandler()->callback_registration_id, failedRegistrationId);
+    EXPECT_EQ(rejecting.MessageHandler()->callback_registration_id,
+              accepting.MessageHandler()->callback_registration_id);
 }
 
 TEST_F(TransactionalSubscription, AnySuccessfulOrdinaryDriverKeepsCallbackEnabled)
@@ -405,30 +405,30 @@ TEST_F(TransactionalSubscription, AnySuccessfulOrdinaryDriverKeepsCallbackEnable
     handler.callback_registration_id = callerSuppliedRegistrationId;
 
     EXPECT_TRUE(dispatcher.OnMessage(std::move(handler)));
-    ASSERT_NE(rejecting.message_handler(), nullptr);
-    ASSERT_NE(accepting.message_handler(), nullptr);
-    const uint64_t dispatcherRegistrationId = accepting.message_handler()->callback_registration_id;
+    ASSERT_NE(rejecting.MessageHandler(), nullptr);
+    ASSERT_NE(accepting.MessageHandler(), nullptr);
+    const uint64_t dispatcherRegistrationId = accepting.MessageHandler()->callback_registration_id;
     EXPECT_NE(dispatcherRegistrationId, 0U);
     EXPECT_NE(dispatcherRegistrationId, callerSuppliedRegistrationId);
-    EXPECT_EQ(rejecting.message_handler()->callback_registration_id, dispatcherRegistrationId);
-    EXPECT_NE(rejecting.message_handler(), accepting.message_handler());
-    EXPECT_EQ(catalog.GetMessageHandlerWrapperPtr("Frame", "camera", "pkg", "module"), accepting.message_handler());
+    EXPECT_EQ(rejecting.MessageHandler()->callback_registration_id, dispatcherRegistrationId);
+    EXPECT_NE(rejecting.MessageHandler(), accepting.MessageHandler());
+    EXPECT_EQ(catalog.GetMessageHandlerWrapperPtr("Frame", "camera", "pkg", "module"), accepting.MessageHandler());
     MessageHandlerWrapper duplicate =
         MakeCameraHandler([](MessageFrame&, std::function<void()>&& release,
                              const internal::CallbackInvocationEnvelopeV1*) { release(); });
     EXPECT_FALSE(dispatcher.OnMessage(std::move(duplicate)));
-    EXPECT_EQ(rejecting.on_message_calls(), 1);
-    EXPECT_EQ(accepting.on_message_calls(), 1);
-    EXPECT_EQ(rejecting.message_handler()->info.msg_type, "Frame");
-    EXPECT_EQ(accepting.message_handler()->info.topic_name, "camera");
+    EXPECT_EQ(rejecting.OnMessageCalls(), 1);
+    EXPECT_EQ(accepting.OnMessageCalls(), 1);
+    EXPECT_EQ(rejecting.MessageHandler()->info.msg_type, "Frame");
+    EXPECT_EQ(accepting.MessageHandler()->info.topic_name, "camera");
     int releases = 0;
     rejecting.TriggerMessage(releases);
     accepting.TriggerMessage(releases);
     EXPECT_EQ(callbackCalls, 1);
     EXPECT_EQ(releases, 2);
     dispatcher.Shutdown();
-    EXPECT_TRUE(rejecting.shutdown_saw_valid_handler());
-    EXPECT_TRUE(accepting.shutdown_saw_valid_handler());
+    EXPECT_TRUE(rejecting.ShutdownSawValidHandler());
+    EXPECT_TRUE(accepting.ShutdownSawValidHandler());
 }
 
 TEST_F(TransactionalSubscription, OrdinaryRegistrationWithoutDriversErasesCatalogEntry)
@@ -646,11 +646,11 @@ TEST_F(TransactionalSubscription, RetainedStopAndCloseDisableResidualCallback)
     driver.TriggerLoaned(releases);
     EXPECT_EQ(callbackCalls, 1);
     handle->Stop();
-    EXPECT_EQ(driver.subscription()->stop_calls, 1);
+    EXPECT_EQ(driver.Subscription()->stopCalls, 1);
     driver.TriggerLoaned(releases);
     EXPECT_EQ(callbackCalls, 1);
     EXPECT_TRUE(handle->Close(std::chrono::milliseconds(1)));
-    EXPECT_EQ(driver.subscription()->close_calls, 1);
+    EXPECT_EQ(driver.Subscription()->closeCalls, 1);
     driver.TriggerLoaned(releases);
     EXPECT_EQ(callbackCalls, 1);
     EXPECT_EQ(releases, 3);
@@ -688,7 +688,7 @@ TEST_F(TransactionalSubscription, RetainedCallbackCanStopItsOwnHandle)
     int releases = 0;
     driver.TriggerLoaned(releases);
     EXPECT_EQ(callbackCalls, 1);
-    EXPECT_EQ(driver.subscription()->stop_calls, 1);
+    EXPECT_EQ(driver.Subscription()->stopCalls, 1);
     EXPECT_EQ(releases, 1);
 }
 
@@ -735,7 +735,7 @@ TEST_F(TransactionalSubscription, RetainedStopReturnsWhileCallbackIsBlocked)
     EXPECT_EQ(stopped.wait_for(200ms), std::future_status::ready);
     stopped.get();
     invoking.join();
-    EXPECT_EQ(driver.subscription()->stop_calls, 1);
+    EXPECT_EQ(driver.Subscription()->stopCalls, 1);
     EXPECT_EQ(callbackCalls, 1);
     driver.TriggerLoaned(releases);
     EXPECT_EQ(callbackCalls, 1);
@@ -766,7 +766,7 @@ TEST_F(TransactionalSubscription, RetainedCloseUsesInnerTimeoutBudget)
     auto handle = dispatcher.AttachLoanedRetained(CameraAccessInfo(&typeSupport, callback.NativeHandle()),
                                                   RetainedLoanOptions{1});
     ASSERT_NE(handle, nullptr);
-    driver.subscription()->close = [](std::chrono::milliseconds timeout) {
+    driver.Subscription()->close = [](std::chrono::milliseconds timeout) {
         std::this_thread::sleep_for(timeout);
         return false;
     };
@@ -789,8 +789,8 @@ TEST_F(TransactionalSubscription, RetainedCloseUsesInnerTimeoutBudget)
 
     EXPECT_EQ(status, std::future_status::ready);
     EXPECT_FALSE(closed.get());
-    EXPECT_EQ(driver.subscription()->close_calls, 1);
-    EXPECT_EQ(driver.subscription()->last_close_timeout, timeout);
+    EXPECT_EQ(driver.Subscription()->closeCalls, 1);
+    EXPECT_EQ(driver.Subscription()->lastCloseTimeout, timeout);
     EXPECT_EQ(releases, 1);
 }
 
@@ -851,7 +851,7 @@ TEST_F(TransactionalSubscription, SubscriberNonStdExceptionIsContained)
 {
     ThrowingSubscriberSetup s(
         [](MessageFrame&, std::function<void()>&&, const internal::CallbackInvocationEnvelopeV1*) { throw 42; });
-    ASSERT_NE(s.driver.message_handler(), nullptr);
+    ASSERT_NE(s.driver.MessageHandler(), nullptr);
     int releases = 0;
     EXPECT_NO_THROW(s.driver.TriggerMessage(releases));
     EXPECT_EQ(releases, 1);
@@ -863,11 +863,11 @@ TEST_F(TransactionalSubscription, ThrowingReleaseCallbackIsContained)
 {
     ThrowingSubscriberSetup s(
         [](MessageFrame&, std::function<void()>&&, const internal::CallbackInvocationEnvelopeV1*) {});
-    ASSERT_NE(s.driver.message_handler(), nullptr);
+    ASSERT_NE(s.driver.MessageHandler(), nullptr);
     TransportInfo info;
     MessageFrame frame{.info = info};
     int releases = 0;
-    EXPECT_NO_THROW(s.driver.message_handler()->callback(
+    EXPECT_NO_THROW(s.driver.MessageHandler()->callback(
         frame,
         [&releases] {
             ++releases;

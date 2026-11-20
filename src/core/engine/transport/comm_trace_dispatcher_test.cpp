@@ -108,7 +108,7 @@ protected:
     void SetUp() override
     {
         unsetenv("MW_PERF_EXACT_REQUIRED");
-        observability::comm_trace::reset_for_test();
+        observability::comm_trace::ResetForTest();
         overlay_clock_reads.store(0, std::memory_order_relaxed);
         observability::comm_trace::SetClockForTest(&OverlayClock);
     }

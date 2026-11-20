@@ -21,26 +21,26 @@ namespace ibmw::runtime::core::module {
 
 using PkgEntryFunc = ibmw_pkg_entry_v2_t (*)();
 
-static constexpr const char* kPkgEntryFuncName = "IbmwPkgEntryV2";
+static constexpr const char* PKG_ENTRY_FUNC_NAME = "IbmwPkgEntryV2";
 // Entry point of the unversioned package ABI. Only looked up to explain the
 // rejection; never called.
-static constexpr const char* kOldPkgEntryFuncName = "IbmwPkgEntry";
+static constexpr const char* OLD_PKG_ENTRY_FUNC_NAME = "IbmwPkgEntry";
 
 // The name list length is only known from get_module_num(); bounding it keeps
 // a broken package from making the loader read far past its array.
-static constexpr size_t kMaxModulesPerPkg = 4096;
+static constexpr size_t MAX_MODULES_PER_PKG = 4096;
 
 ibmw_pkg_entry_v2_t PackageLoader::ReadPkgEntry()
 {
     // pkg ABI: typed-slot dispatch via IbmwPkgEntryV2().
-    auto* entrySym = dynamic_lib_.GetSymbol(kPkgEntryFuncName);
+    auto* entrySym = dynamic_lib_.GetSymbol(PKG_ENTRY_FUNC_NAME);
     if (entrySym == nullptr) {
-        MW_REQUIRE(dynamic_lib_.GetSymbol(kOldPkgEntryFuncName) == nullptr,
+        MW_REQUIRE(dynamic_lib_.GetSymbol(OLD_PKG_ENTRY_FUNC_NAME) == nullptr,
                    "Lib {} exports '{}' from an older IBMW package ABI; "
                    "rebuild it against this IBMW (package ABI {}).",
-                   pkg_path_, kOldPkgEntryFuncName, IBMW_PKG_ABI_VERSION_V2);
+                   pkg_path_, OLD_PKG_ENTRY_FUNC_NAME, IBMW_PKG_ABI_VERSION_V2);
     }
-    MW_REQUIRE(entrySym != nullptr, "Cannot find symbol '{}' in lib {}.", kPkgEntryFuncName, pkg_path_);
+    MW_REQUIRE(entrySym != nullptr, "Cannot find symbol '{}' in lib {}.", PKG_ENTRY_FUNC_NAME, pkg_path_);
 
     ibmw_pkg_entry_v2_t entry = ((PkgEntryFunc)entrySym)();
     MW_REQUIRE(entry.abi_version == IBMW_PKG_ABI_VERSION_V2 && entry.struct_size >= sizeof(ibmw_pkg_entry_v2_t),
@@ -57,8 +57,8 @@ size_t PackageLoader::ReadModuleNames(const ibmw_pkg_entry_v2_t& entry)
 {
     size_t moduleNum = entry.get_module_num();
     MW_REQUIRE(moduleNum > 0, "No module in lib {}.", pkg_path_);
-    MW_REQUIRE(moduleNum <= kMaxModulesPerPkg, "Lib {} reports {} modules, at most {} are supported.", pkg_path_,
-               moduleNum, kMaxModulesPerPkg);
+    MW_REQUIRE(moduleNum <= MAX_MODULES_PER_PKG, "Lib {} reports {} modules, at most {} are supported.", pkg_path_,
+               moduleNum, MAX_MODULES_PER_PKG);
 
     const ibmw_string_view_t* moduleNameArray = entry.get_module_name_list();
     MW_REQUIRE(moduleNameArray != nullptr, "Module name list is null in lib {}.", pkg_path_);

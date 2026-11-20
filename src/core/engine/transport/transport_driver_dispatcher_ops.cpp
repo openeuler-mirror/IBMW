@@ -123,10 +123,10 @@ void RunReleaseAndDelete(std::function<void()>* f) noexcept
 class MessageCallbackState {
 public:
     MessageCallbackState(MessageCallback callback, uint64_t callbackRegistrationId)
-        : callback_(std::move(callback)), callback_registration_id_(callbackRegistrationId)
+        : callback_(std::move(callback)), callbackRegistrationId_(callbackRegistrationId)
     {}
 
-    uint64_t CallbackRegistrationId() const noexcept { return callback_registration_id_; }
+    uint64_t CallbackRegistrationId() const noexcept { return callbackRegistrationId_; }
 
     void Invoke(MessageFrame& message, std::function<void()>&& release,
                 const internal::CallbackInvocationEnvelopeV1* envelope)
@@ -162,7 +162,7 @@ public:
         std::unique_lock lock(mutex_);
         enabled_ = false;
         callback_ = {};
-        active_calls_done_.wait(lock, [this] { return active_ == 0; });
+        activeCallsDone_.wait(lock, [this] { return active_ == 0; });
     }
 
 private:
@@ -171,16 +171,16 @@ private:
         std::lock_guard lock(mutex_);
         --active_;
         if (active_ == 0) {
-            active_calls_done_.notify_all();
+            activeCallsDone_.notify_all();
         }
     }
 
     std::mutex mutex_;
-    std::condition_variable active_calls_done_;
+    std::condition_variable activeCallsDone_;
     bool enabled_ = true;
     size_t active_ = 0;
     MessageCallback callback_;
-    const uint64_t callback_registration_id_;
+    const uint64_t callbackRegistrationId_;
 };
 
 template <typename Callback>
@@ -225,7 +225,7 @@ public:
     void SetMetricSlot(std::shared_ptr<observability::Registry::LoanedReceiveSlot> slot)
     {
         std::lock_guard lock(mutex_);
-        metric_slot_ = std::move(slot);
+        metricSlot_ = std::move(slot);
     }
 #endif
 
@@ -238,8 +238,8 @@ public:
             if (enabled_) {
                 invoke = static_cast<bool>(callback_);
 #ifdef IBMW_ENABLE_CORE_METRICS
-                if (metric_slot_) {
-                    metric_slot_->callback_entered.fetch_add(1, std::memory_order_relaxed);
+                if (metricSlot_) {
+                    metricSlot_->callback_entered.fetch_add(1, std::memory_order_relaxed);
                 }
 #endif
                 if (invoke) {
@@ -294,7 +294,7 @@ public:
         // active_, so waiting for zero here would self-deadlock; its RAII guard
         // completes the call after Stop() returns.
         const size_t ownDepth = CurrentDepth();
-        return active_calls_done_.wait_for(lock, timeout, [this, ownDepth] { return active_ <= ownDepth; });
+        return activeCallsDone_.wait_for(lock, timeout, [this, ownDepth] { return active_ <= ownDepth; });
     }
 
     void WaitDisabled() noexcept
@@ -304,7 +304,7 @@ public:
     {
         std::unique_lock lock(mutex_);
         const size_t ownDepth = CurrentDepth();
-        active_calls_done_.wait(lock, [this, ownDepth] { return active_ <= ownDepth; });
+        activeCallsDone_.wait(lock, [this, ownDepth] { return active_ <= ownDepth; });
     }
 
 #ifdef IBMW_ENABLE_CORE_METRICS
@@ -333,16 +333,16 @@ private:
     {
         std::lock_guard lock(mutex_);
         --active_;
-        active_calls_done_.notify_all();
+        activeCallsDone_.notify_all();
     }
 
     std::mutex mutex_;
-    std::condition_variable active_calls_done_;
+    std::condition_variable activeCallsDone_;
     bool enabled_ = true;
     size_t active_ = 0;
     LoanedMessageHandlerCallback callback_;
 #ifdef IBMW_ENABLE_CORE_METRICS
-    std::shared_ptr<observability::Registry::LoanedReceiveSlot> metric_slot_;
+    std::shared_ptr<observability::Registry::LoanedReceiveSlot> metricSlot_;
 #endif
 };
 
@@ -351,7 +351,7 @@ class ReleaseMetricState {
 public:
     ReleaseMetricState(std::shared_ptr<observability::Registry::LoanedReceiveSlot> metricSlot,
                        std::function<void()>&& release)
-        : metric_slot_(std::move(metricSlot)), release_(std::move(release))
+        : metricSlot_(std::move(metricSlot)), release_(std::move(release))
     {}
 
     void Invoke() noexcept
@@ -359,7 +359,7 @@ public:
         if (released_.exchange(true, std::memory_order_relaxed)) {
             return;
         }
-        metric_slot_->release_called.fetch_add(1, std::memory_order_relaxed);
+        metricSlot_->release_called.fetch_add(1, std::memory_order_relaxed);
         if (release_) {
             release_();
         }
@@ -368,7 +368,7 @@ public:
     std::function<void()> TakeRelease() noexcept { return std::move(release_); }
 
 private:
-    std::shared_ptr<observability::Registry::LoanedReceiveSlot> metric_slot_;
+    std::shared_ptr<observability::Registry::LoanedReceiveSlot> metricSlot_;
     std::function<void()> release_;
     std::atomic_bool released_{false};
 };
@@ -403,33 +403,33 @@ class GatedLoanedSubscriptionHandle final : public LoanedSubscriptionHandle {
 public:
     GatedLoanedSubscriptionHandle(std::unique_ptr<LoanedSubscriptionHandle> inner,
                                   std::shared_ptr<LoanedCallbackState> callbackState)
-        : inner_(std::move(inner)), callback_state_(std::move(callbackState))
+        : inner_(std::move(inner)), callbackState_(std::move(callbackState))
     {}
 
     ~GatedLoanedSubscriptionHandle() override { Stop(); }
 
     void Stop() noexcept override
     {
-        callback_state_->BeginDisable();
+        callbackState_->BeginDisable();
         inner_->Stop();
-        callback_state_->WaitDisabled();
+        callbackState_->WaitDisabled();
     }
 
     bool Close(std::chrono::milliseconds timeout) noexcept override
     {
-        callback_state_->BeginDisable();
+        callbackState_->BeginDisable();
         const auto started = std::chrono::steady_clock::now();
         const bool closed = inner_->Close(timeout);
         const auto elapsed = std::chrono::steady_clock::now() - started;
         const auto remaining = elapsed >= timeout
                                    ? std::chrono::milliseconds::zero()
                                    : timeout - std::chrono::duration_cast<std::chrono::milliseconds>(elapsed);
-        return closed && callback_state_->WaitDisabledFor(remaining);
+        return closed && callbackState_->WaitDisabledFor(remaining);
     }
 
 private:
     std::unique_ptr<LoanedSubscriptionHandle> inner_;
-    std::shared_ptr<LoanedCallbackState> callback_state_;
+    std::shared_ptr<LoanedCallbackState> callbackState_;
 };
 
 bool IsValidPodLayout(size_t initialSizeHint, size_t alignment) noexcept
@@ -500,12 +500,12 @@ internal::CommTraceSendOverlayV1* ObservedSendOverlay(const SendTypeWrapper& sen
 }
 
 struct ObservedDriverSend {
-    internal::CommTraceSendOverlayV1* observed_overlay;
-    const internal::PublishEnvelopeV1& publish_envelope;
+    internal::CommTraceSendOverlayV1* observedOverlay;
+    const internal::PublishEnvelopeV1& publishEnvelope;
 
     void operator()(TransportDriver* driver, MessageFrame& msgWrapper) const
     {
-        SendThroughDriver(driver, msgWrapper, observed_overlay, publish_envelope);
+        SendThroughDriver(driver, msgWrapper, observedOverlay, publishEnvelope);
     }
 };
 #endif
@@ -607,8 +607,8 @@ std::shared_ptr<observability::Registry::LoanedReceiveSlot> RegisterLoanedReceiv
 }
 #endif
 
-constexpr const char* kLoanedCallbackUnknownError = "Loaned subscriber callback threw an unknown exception.";
-constexpr const char* kRetainedCallbackUnknownError = "Retained loan subscriber callback threw an unknown exception.";
+constexpr const char* LOANED_CALLBACK_UNKNOWN_ERROR = "Loaned subscriber callback threw an unknown exception.";
+constexpr const char* RETAINED_CALLBACK_UNKNOWN_ERROR = "Retained loan subscriber callback threw an unknown exception.";
 } // namespace
 
 uint64_t TransportDriverDispatcher::RegisterPublishTap(PublishTap tap)
@@ -1712,7 +1712,7 @@ bool TransportDriverDispatcher::AttachLoaned(MessageHandlerAccessInfoWrapper&& w
     for (auto* driver : drivers) {
         auto callbackState = std::make_shared<LoanedCallbackState>(LoanedMessageHandlerCallback{});
         auto loanedHandler =
-            PrepareLoanedHandler(callbackState, handlerInfo, subFuncSharedPtr, driver, kLoanedCallbackUnknownError);
+            PrepareLoanedHandler(callbackState, handlerInfo, subFuncSharedPtr, driver, LOANED_CALLBACK_UNKNOWN_ERROR);
         MW_TRACE("AttachLoaned type '{}' for topic '{}' to driver '{}'.", msgType, topicName, driver->Name());
         if (driver->AttachLoaned(loanedHandler)) {
             return true;
@@ -1767,7 +1767,7 @@ std::unique_ptr<LoanedSubscriptionHandle> TransportDriverDispatcher::AttachLoane
         }
         auto callbackState = std::make_shared<LoanedCallbackState>(LoanedMessageHandlerCallback{});
         auto loanedHandler =
-            PrepareLoanedHandler(callbackState, handlerInfo, subFuncSharedPtr, driver, kRetainedCallbackUnknownError);
+            PrepareLoanedHandler(callbackState, handlerInfo, subFuncSharedPtr, driver, RETAINED_CALLBACK_UNKNOWN_ERROR);
         MW_TRACE("AttachLoanedRetained type '{}' for topic '{}' to driver '{}'.", msgType, topicName, driver->Name());
         auto subscription = capabilities->second.retained_loan_v1->AttachLoanedRetained(loanedHandler, options);
         if (!subscription) {

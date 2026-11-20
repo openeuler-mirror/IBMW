@@ -41,7 +41,7 @@ TEST(CommandTest, HelpAfterOptionTerminatorIsALiteralArgument)
             .AddArgument("<value>", "")
             .SetHandler([&invoked, &value](const ibmw::cli::Invocation& invocation) {
                 invoked = true;
-                EXPECT_EQ(invocation.positional_args, (std::vector<std::string>{value}));
+                EXPECT_EQ(invocation.positionalArgs, (std::vector<std::string>{value}));
                 return 23;
             });
         std::vector<std::string> args{"test", "set", "--", value};

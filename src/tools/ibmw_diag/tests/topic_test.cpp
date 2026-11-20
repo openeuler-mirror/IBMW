@@ -130,16 +130,16 @@ TEST(DiagTopicBandwidth, SilenceLowersRateWithoutChangingPayloadStatistics)
     const auto start = topic::BandwidthStatistics::Clock::time_point{};
     stats.Observe(100, start);
     stats.Observe(300, start + 1s);
-    EXPECT_DOUBLE_EQ(stats.Snapshot(start + 1s).bytes_per_second, 400.0);
+    EXPECT_DOUBLE_EQ(stats.Snapshot(start + 1s).bytesPerSecond, 400.0);
     const auto silent = stats.Snapshot(start + 4s);
     EXPECT_TRUE(silent.ready);
-    EXPECT_DOUBLE_EQ(silent.bytes_per_second, 100.0);
+    EXPECT_DOUBLE_EQ(silent.bytesPerSecond, 100.0);
     EXPECT_DOUBLE_EQ(silent.mean, 200.0);
     EXPECT_EQ(silent.minimum, 100u);
     EXPECT_EQ(silent.maximum, 300u);
     stats.Observe(500, start + 5s);
     EXPECT_EQ(stats.Snapshot(start + 5s).received, 3u);
-    EXPECT_DOUBLE_EQ(stats.Snapshot(start + 5s).bytes_per_second, 200.0);
+    EXPECT_DOUBLE_EQ(stats.Snapshot(start + 5s).bytesPerSecond, 200.0);
 }
 
 TEST(DiagTopicBandwidth, NoRateBeforeSecondSampleOrWhenObservationTimeIsInFuture)
@@ -152,14 +152,14 @@ TEST(DiagTopicBandwidth, NoRateBeforeSecondSampleOrWhenObservationTimeIsInFuture
     stats.Observe(0, start + 2s);
     EXPECT_FALSE(stats.Snapshot(start + 1s).ready);
     EXPECT_TRUE(stats.Snapshot(start + 2s).ready);
-    EXPECT_DOUBLE_EQ(stats.Snapshot(start + 2s).bytes_per_second, 0.0);
+    EXPECT_DOUBLE_EQ(stats.Snapshot(start + 2s).bytesPerSecond, 0.0);
     EXPECT_THROW(topic::BandwidthStatistics(0), std::invalid_argument);
 }
 
 cli::Invocation Publication(std::string backend)
 {
     cli::Invocation in;
-    in.positional_args = {"/diag", "json:Diag", "{}"};
+    in.positionalArgs = {"/diag", "json:Diag", "{}"};
     in.options["--" + backend] = {""};
     if (backend != "local") {
         in.options["--transport-library"] = {"not-loaded-by-unit-test.so"};

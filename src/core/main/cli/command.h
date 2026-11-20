@@ -26,15 +26,15 @@
 namespace ibmw::cli {
 
 enum class OptionValueMode {
-    kNone,
-    kRequired,
-    kOptional,
+    NONE,
+    REQUIRED,
+    OPTIONAL,
 };
 
 struct Invocation {
-    std::vector<std::string> raw_args;
-    std::vector<std::string> command_path;
-    std::vector<std::string> positional_args;
+    std::vector<std::string> rawArgs;
+    std::vector<std::string> commandPath;
+    std::vector<std::string> positionalArgs;
     std::unordered_map<std::string, std::vector<std::string>> options;
 
     bool HasOption(std::string_view name) const;
@@ -56,7 +56,7 @@ public:
     Command& AddAlias(std::string alias);
     Command& AddArgument(std::string syntax, std::string description, bool required = true, bool variadic = false);
     Command& AddOption(std::string longName, std::string shortName, std::string metavar, std::string description,
-                       OptionValueMode valueMode = OptionValueMode::kNone);
+                       OptionValueMode valueMode = OptionValueMode::NONE);
 
     // Adds an option line for a pass-through command whose detailed parser lives
     // in another component, such as a CLI provider.
@@ -77,12 +77,12 @@ private:
     };
 
     struct OptionSpec {
-        std::string canonical_name;
-        std::string short_name;
+        std::string canonicalName;
+        std::string shortName;
         std::string display;
         std::string description;
-        OptionValueMode value_mode = OptionValueMode::kNone;
-        bool parser_visible = true;
+        OptionValueMode valueMode = OptionValueMode::NONE;
+        bool parserVisible = true;
     };
 
     Command* FindSubcommand(std::string_view token) const;

@@ -26,7 +26,7 @@ protected:
     {
         cli::Invocation in;
         in.options = {{"--http", {"localhost:8090"}}, {"--service", {"robot/logs"}}};
-        in.positional_args = {"ignored", "arguments"};
+        in.positionalArgs = {"ignored", "arguments"};
         return in;
     }
     CommandResult Run(std::vector<std::string> args)

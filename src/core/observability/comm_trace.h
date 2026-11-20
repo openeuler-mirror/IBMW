@@ -57,21 +57,21 @@ static_assert(std::is_trivial_v<Event>);
 using ClockForTest = uint64_t (*)() noexcept;
 
 void InitializeFromEnvironment() noexcept;
-RuntimeMode mode() noexcept;
+RuntimeMode Mode() noexcept;
 void SetModeForTest(RuntimeMode value) noexcept;
 void SetClockForTest(ClockForTest clock) noexcept;
 transport::internal::PublishEnvelopeV1 CapturePublishEnvelope() noexcept;
 void Emit(EventKind kind, uint64_t token = 0, uint32_t topicHash = 0, uint16_t driverHash = 0) noexcept;
 // Spans are consumed as enter/exit pairs. Capacity below two returns zero.
 // Only one drain consumer may run at a time; a concurrent caller returns zero.
-size_t drain(Event*, size_t) noexcept;
-size_t pending() noexcept;
-uint64_t dropped() noexcept;
-uint64_t current_thread_dropped() noexcept;
-uint64_t registry_dropped() noexcept;
-size_t registered_threads() noexcept;
-size_t snapshot_thread_drops(uint64_t*, size_t) noexcept;
-void reset_for_test() noexcept;
+size_t Drain(Event*, size_t) noexcept;
+size_t Pending() noexcept;
+uint64_t Dropped() noexcept;
+uint64_t CurrentThreadDropped() noexcept;
+uint64_t RegistryDropped() noexcept;
+size_t RegisteredThreads() noexcept;
+size_t SnapshotThreadDrops(uint64_t*, size_t) noexcept;
+void ResetForTest() noexcept;
 
 uint64_t CurrentCallbackRegistrationId() noexcept;
 

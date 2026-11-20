@@ -39,7 +39,7 @@ constexpr size_t DRIVER_STORAGE_SIZE = 64;
 
 class FakeUserLoanDriver : public TransportDriver {
 public:
-    enum class Result { kFailDirty, kWrongSource, kMinimalSuccess, kSuccess };
+    enum class Result { FAIL_DIRTY, WRONG_SOURCE, MINIMAL_SUCCESS, SUCCESS };
 
     FakeUserLoanDriver(std::string name, Result result) : name_(std::move(name)), result_(result) {}
 
@@ -55,33 +55,33 @@ public:
     bool LoanSample(const TransportInfo&, size_t requestedSize, LoanMode mode, const ibmw::transport::Context*,
                     LoanedSampleHandle& out) noexcept override
     {
-        ++loan_calls;
-        saw_clean_input &= out.user_payload_ptr == nullptr && out.user_payload_size == 0 &&
-                           out.driver_token == nullptr && out.source_driver == nullptr;
+        ++loanCalls;
+        sawCleanInput &= out.user_payload_ptr == nullptr && out.user_payload_size == 0 && out.driver_token == nullptr &&
+                         out.source_driver == nullptr;
         out.user_payload_ptr = storage.data();
-        if (result_ == Result::kMinimalSuccess) {
+        if (result_ == Result::MINIMAL_SUCCESS) {
             out.source_driver = this;
             return true;
         }
         out.user_payload_size = requestedSize;
         out.mode = mode;
         out.driver_token = storage.data();
-        if (result_ == Result::kFailDirty) {
+        if (result_ == Result::FAIL_DIRTY) {
             out.source_driver = this;
             return false;
         }
-        out.source_driver = result_ == Result::kWrongSource ? wrong_source : this;
+        out.source_driver = result_ == Result::WRONG_SOURCE ? wrongSource : this;
         return true;
     }
 
-    void PublishLoaned(LoanedSampleHandle&) noexcept override { ++publish_calls; }
-    void ReleaseLoaned(LoanedSampleHandle&) noexcept override { ++release_calls; }
+    void PublishLoaned(LoanedSampleHandle&) noexcept override { ++publishCalls; }
+    void ReleaseLoaned(LoanedSampleHandle&) noexcept override { ++releaseCalls; }
 
-    TransportDriver* wrong_source = nullptr;
-    int loan_calls = 0;
-    int publish_calls = 0;
-    int release_calls = 0;
-    bool saw_clean_input = true;
+    TransportDriver* wrongSource = nullptr;
+    int loanCalls = 0;
+    int publishCalls = 0;
+    int releaseCalls = 0;
+    bool sawCleanInput = true;
 
 private:
     std::string name_;
@@ -131,17 +131,17 @@ void InitializeLoanDispatcher(TransportDriverDispatcher& dispatcher, TransportCa
 // calling into that driver. Other side data stays driver-private.
 void ExpectForeignHandlesDropped(TransportDriverDispatcher& dispatcher)
 {
-    FakeUserLoanDriver outsider("outsider", FakeUserLoanDriver::Result::kSuccess);
+    FakeUserLoanDriver outsider("outsider", FakeUserLoanDriver::Result::SUCCESS);
     LoanedSampleHandle forged;
     forged.source_driver = &outsider;
     dispatcher.PublishLoaned(forged);
     EXPECT_EQ(forged.source_driver, nullptr);
-    EXPECT_EQ(outsider.publish_calls, 0);
+    EXPECT_EQ(outsider.publishCalls, 0);
 
     forged.source_driver = &outsider;
     dispatcher.ReleaseLoaned(forged);
     EXPECT_EQ(forged.source_driver, nullptr);
-    EXPECT_EQ(outsider.release_calls, 0);
+    EXPECT_EQ(outsider.releaseCalls, 0);
 }
 
 #ifdef IBMW_ENABLE_CORE_METRICS
@@ -149,14 +149,14 @@ void ExpectForeignHandlesDropped(TransportDriverDispatcher& dispatcher)
 // mutex while it reads the driver name.
 class NameBlockingDriver final : public FakeUserLoanDriver {
 public:
-    NameBlockingDriver() : FakeUserLoanDriver("name-blocking", Result::kSuccess) {}
+    NameBlockingDriver() : FakeUserLoanDriver("name-blocking", Result::SUCCESS) {}
     std::string_view Name() const noexcept override
     {
-        std::call_once(entered_once, [this] { entered.set_value(); });
+        std::call_once(enteredOnce, [this] { entered.set_value(); });
         released.wait();
         return "name-blocking";
     }
-    mutable std::once_flag entered_once;
+    mutable std::once_flag enteredOnce;
     mutable std::promise<void> entered;
     std::shared_future<void> released;
 };
@@ -168,7 +168,7 @@ TEST(UserLoanDispatcher, LoanCompletionDoesNotTakeTheControllerMutex)
     TransportCatalog catalog;
     TransportDriverDispatcher dispatcher;
     FrameworkAsyncTransportFilterBus publishFilters;
-    FakeUserLoanDriver good("good", FakeUserLoanDriver::Result::kSuccess);
+    FakeUserLoanDriver good("good", FakeUserLoanDriver::Result::SUCCESS);
 
     metrics.Initialize(&dispatcher);
     InitializeLoanDispatcher(dispatcher, catalog, publishFilters, {&good});
@@ -197,8 +197,8 @@ TEST(UserLoanDispatcher, LoanCompletionDoesNotTakeTheControllerMutex)
     holder.join();
     task.get();
     EXPECT_EQ(status, std::future_status::ready) << "Loan completion blocked on the controller mutex";
-    EXPECT_EQ(good.publish_calls, 1);
-    EXPECT_EQ(good.release_calls, 1);
+    EXPECT_EQ(good.publishCalls, 1);
+    EXPECT_EQ(good.releaseCalls, 1);
 
     const auto json = metrics.registry().SnapshotJsonl();
     EXPECT_NE(json.find("\"loan_publish_called\":1"), std::string::npos);
@@ -218,8 +218,8 @@ TEST(UserLoanDispatcher, IsolatesFailedAttemptsAndConsumesOnce)
     TransportCatalog catalog;
     TransportDriverDispatcher dispatcher;
     FrameworkAsyncTransportFilterBus publishFilters;
-    FakeUserLoanDriver dirty("dirty", FakeUserLoanDriver::Result::kFailDirty);
-    FakeUserLoanDriver good("good", FakeUserLoanDriver::Result::kSuccess);
+    FakeUserLoanDriver dirty("dirty", FakeUserLoanDriver::Result::FAIL_DIRTY);
+    FakeUserLoanDriver good("good", FakeUserLoanDriver::Result::SUCCESS);
 
 #ifdef IBMW_ENABLE_CORE_METRICS
     metrics.Initialize(&dispatcher);
@@ -238,22 +238,22 @@ TEST(UserLoanDispatcher, IsolatesFailedAttemptsAndConsumesOnce)
 
     auto publish = dispatcher.Loan(LoanRequest());
     ASSERT_EQ(publish.source_driver, &good);
-    EXPECT_TRUE(dirty.saw_clean_input);
-    EXPECT_TRUE(good.saw_clean_input);
-    EXPECT_EQ(dirty.loan_calls, 1);
-    EXPECT_EQ(good.loan_calls, 1);
+    EXPECT_TRUE(dirty.sawCleanInput);
+    EXPECT_TRUE(good.sawCleanInput);
+    EXPECT_EQ(dirty.loanCalls, 1);
+    EXPECT_EQ(good.loanCalls, 1);
     dispatcher.PublishLoaned(publish);
     dispatcher.ReleaseLoaned(publish);
-    EXPECT_EQ(good.publish_calls, 1);
-    EXPECT_EQ(good.release_calls, 0);
+    EXPECT_EQ(good.publishCalls, 1);
+    EXPECT_EQ(good.releaseCalls, 0);
     EXPECT_EQ(tapCalls, 0) << "The documented zero-copy fast path must bypass publish taps";
 
     auto release = dispatcher.Loan(LoanRequest());
     ASSERT_EQ(release.source_driver, &good);
     dispatcher.ReleaseLoaned(release);
     dispatcher.PublishLoaned(release);
-    EXPECT_EQ(good.publish_calls, 1);
-    EXPECT_EQ(good.release_calls, 1);
+    EXPECT_EQ(good.publishCalls, 1);
+    EXPECT_EQ(good.releaseCalls, 1);
     EXPECT_TRUE(dispatcher.UnregisterPublishTap(tapHandle));
 
     ExpectForeignHandlesDropped(dispatcher);
@@ -275,7 +275,7 @@ TEST(UserLoanDispatcher, ReleaseAfterShutdownDropsHandleWithoutDriverCall)
     TransportCatalog catalog;
     TransportDriverDispatcher dispatcher;
     FrameworkAsyncTransportFilterBus publishFilters;
-    FakeUserLoanDriver good("good", FakeUserLoanDriver::Result::kSuccess);
+    FakeUserLoanDriver good("good", FakeUserLoanDriver::Result::SUCCESS);
 
     dispatcher.SetTransportCatalog(&catalog);
     dispatcher.SetPublishFrameworkAsyncTransportFilterBus(&publishFilters);
@@ -299,7 +299,7 @@ TEST(UserLoanDispatcher, ReleaseAfterShutdownDropsHandleWithoutDriverCall)
     dispatcher.ReleaseLoaned(outstanding);
     EXPECT_EQ(outstanding.source_driver, nullptr);
     EXPECT_EQ(outstanding.driver_token, nullptr);
-    EXPECT_EQ(good.release_calls, 0);
+    EXPECT_EQ(good.releaseCalls, 0);
 }
 
 TEST(UserLoanDispatcher, BooleanSuccessIsNotRejectedByMetricsSideInvariants)
@@ -312,7 +312,7 @@ TEST(UserLoanDispatcher, BooleanSuccessIsNotRejectedByMetricsSideInvariants)
     TransportCatalog catalog;
     TransportDriverDispatcher dispatcher;
     FrameworkAsyncTransportFilterBus publishFilters;
-    FakeUserLoanDriver driver("minimal", FakeUserLoanDriver::Result::kMinimalSuccess);
+    FakeUserLoanDriver driver("minimal", FakeUserLoanDriver::Result::MINIMAL_SUCCESS);
 #ifdef IBMW_ENABLE_CORE_METRICS
     metrics.Initialize(&dispatcher);
 #endif
@@ -336,14 +336,14 @@ TEST(UserLoanDispatcher, BooleanSuccessIsNotRejectedByMetricsSideInvariants)
     EXPECT_EQ(handle.driver_token, nullptr);
     handle.user_payload_ptr = nullptr;
     dispatcher.PublishLoaned(handle);
-    EXPECT_EQ(driver.publish_calls, 1);
+    EXPECT_EQ(driver.publishCalls, 1);
     EXPECT_EQ(handle.source_driver, nullptr);
 
     handle = dispatcher.Loan(LoanRequest());
     ASSERT_EQ(handle.source_driver, &driver);
     handle.user_payload_ptr = nullptr;
     dispatcher.ReleaseLoaned(handle);
-    EXPECT_EQ(driver.release_calls, 1);
+    EXPECT_EQ(driver.releaseCalls, 1);
     EXPECT_EQ(handle.source_driver, nullptr);
 #ifdef IBMW_ENABLE_CORE_METRICS
     EXPECT_TRUE(metrics.FinalizeSnapshot(&dispatcher));
@@ -368,7 +368,7 @@ TEST(UserLoanMetricsIntegration, RealDispatcherWorkloadWritesFinalSnapshot)
     TransportCatalog catalog;
     TransportDriverDispatcher dispatcher;
     FrameworkAsyncTransportFilterBus publishFilters;
-    FakeUserLoanDriver driver("metrics-user-loan", FakeUserLoanDriver::Result::kSuccess);
+    FakeUserLoanDriver driver("metrics-user-loan", FakeUserLoanDriver::Result::SUCCESS);
     auto& metrics = observability::CoreMetricsController();
 
     metrics.Initialize(&dispatcher);
@@ -387,9 +387,9 @@ TEST(UserLoanMetricsIntegration, RealDispatcherWorkloadWritesFinalSnapshot)
     ASSERT_EQ(release.source_driver, &driver);
     dispatcher.ReleaseLoaned(release);
 
-    EXPECT_EQ(driver.loan_calls, 2);
-    EXPECT_EQ(driver.publish_calls, 1);
-    EXPECT_EQ(driver.release_calls, 1);
+    EXPECT_EQ(driver.loanCalls, 2);
+    EXPECT_EQ(driver.publishCalls, 1);
+    EXPECT_EQ(driver.releaseCalls, 1);
 
     ASSERT_TRUE(metrics.FinalizeSnapshot(&dispatcher));
     std::ifstream input(metricsPath);

@@ -61,26 +61,26 @@ public:
 
     bool RegisterLoanedPodTopic(const TransportInfo& info, size_t sizeHint, size_t alignment) noexcept override
     {
-        ++registration_calls;
-        last_info = &info;
-        last_size_hint = sizeHint;
-        last_alignment = alignment;
-        return supports_registration;
+        ++registrationCalls;
+        lastInfo = &info;
+        lastSizeHint = sizeHint;
+        lastAlignment = alignment;
+        return supportsRegistration;
     }
 
     bool LoanSample(const TransportInfo& info, size_t requestedSize, LoanMode mode, const ibmw::transport::Context*,
                     LoanedSampleHandle& out) noexcept override
     {
-        ++loan_calls;
-        saw_clean_input &= out.user_payload_ptr == nullptr && out.user_payload_size == 0 &&
-                           out.driver_token == nullptr && out.source_driver == nullptr;
-        if (dirty_failure) {
+        ++loanCalls;
+        sawCleanInput &= out.user_payload_ptr == nullptr && out.user_payload_size == 0 && out.driver_token == nullptr &&
+                         out.source_driver == nullptr;
+        if (dirtyFailure) {
             out.user_payload_ptr = storage.data();
             out.driver_token = storage.data();
             out.source_driver = this;
             return false;
         }
-        EXPECT_EQ(&info, last_info);
+        EXPECT_EQ(&info, lastInfo);
         if (mode != LoanMode::kPodOnly || requestedSize > storage.size()) {
             return false;
         }
@@ -88,33 +88,33 @@ public:
         out.user_payload_size = requestedSize;
         out.mode = mode;
         out.driver_token = storage.data();
-        out.source_driver = forged_source ? forged_source : this;
+        out.source_driver = forgedSource ? forgedSource : this;
         return true;
     }
 
     void PublishLoaned(LoanedSampleHandle& handle) noexcept override
     {
-        ++publish_calls;
+        ++publishCalls;
         handle = {};
     }
 
     void ReleaseLoaned(LoanedSampleHandle& handle) noexcept override
     {
-        ++release_calls;
+        ++releaseCalls;
         handle = {};
     }
 
-    bool supports_registration = true;
-    bool dirty_failure = false;
-    TransportDriver* forged_source = nullptr;
-    bool saw_clean_input = true;
-    int registration_calls = 0;
-    int loan_calls = 0;
-    int publish_calls = 0;
-    int release_calls = 0;
-    size_t last_size_hint = 0;
-    size_t last_alignment = 0;
-    const TransportInfo* last_info = nullptr;
+    bool supportsRegistration = true;
+    bool dirtyFailure = false;
+    TransportDriver* forgedSource = nullptr;
+    bool sawCleanInput = true;
+    int registrationCalls = 0;
+    int loanCalls = 0;
+    int publishCalls = 0;
+    int releaseCalls = 0;
+    size_t lastSizeHint = 0;
+    size_t lastAlignment = 0;
+    const TransportInfo* lastInfo = nullptr;
     std::array<std::byte, DRIVER_STORAGE_SIZE> storage{};
 };
 
@@ -135,16 +135,16 @@ protected:
 
     ibmw::transport::SenderRef Sender(std::string_view topic = "camera")
     {
-        sender_access = std::make_unique<SenderAccess>("pkg", "module", topic, logger, dispatcher, passed_keys);
-        return ibmw::transport::SenderRef(sender_access->NativeHandle());
+        senderAccess = std::make_unique<SenderAccess>("pkg", "module", topic, logger, dispatcher, passedKeys);
+        return ibmw::transport::SenderRef(senderAccess->NativeHandle());
     }
 
     ibmw::common::util::LoggerWrapper logger;
-    std::unordered_set<std::string> passed_keys;
+    std::unordered_set<std::string> passedKeys;
     TransportCatalog catalog;
     TransportDriverDispatcher dispatcher;
     FakePodDriver driver;
-    std::unique_ptr<SenderAccess> sender_access;
+    std::unique_ptr<SenderAccess> senderAccess;
 };
 
 TEST_F(PodRegistrationTest, PublicRegisterThenStartLoanPublishAndRelease)
@@ -152,21 +152,21 @@ TEST_F(PodRegistrationTest, PublicRegisterThenStartLoanPublishAndRelease)
     auto sender = Sender();
     ASSERT_TRUE(sender.RegisterLoanedPodTopic("Frame", FRAME_SIZE, FRAME_ALIGNMENT));
     EXPECT_TRUE(sender.RegisterLoanedPodTopic("Frame", FRAME_SIZE, FRAME_ALIGNMENT));
-    EXPECT_EQ(driver.registration_calls, 1);
-    EXPECT_EQ(driver.last_size_hint, FRAME_SIZE);
-    EXPECT_EQ(driver.last_alignment, FRAME_ALIGNMENT);
+    EXPECT_EQ(driver.registrationCalls, 1);
+    EXPECT_EQ(driver.lastSizeHint, FRAME_SIZE);
+    EXPECT_EQ(driver.lastAlignment, FRAME_ALIGNMENT);
 
     dispatcher.Start();
     auto publish = sender.Loan("Frame", 96);
     ASSERT_NE(publish.user_payload_ptr, nullptr);
     sender.PublishLoaned(publish);
-    EXPECT_EQ(driver.publish_calls, 1);
+    EXPECT_EQ(driver.publishCalls, 1);
     EXPECT_EQ(publish.source_driver, nullptr);
 
     auto release = sender.Loan("Frame", LOAN_SIZE);
     ASSERT_NE(release.user_payload_ptr, nullptr);
     sender.ReleaseLoaned(release);
-    EXPECT_EQ(driver.release_calls, 1);
+    EXPECT_EQ(driver.releaseCalls, 1);
     EXPECT_EQ(release.source_driver, nullptr);
 }
 
@@ -209,8 +209,8 @@ TEST(PodMetricsIntegration, RealDispatcherWorkloadWritesFinalSnapshot)
 
     sender.ReleaseLoaned(loan);
     sender.PublishLoaned(loan);
-    EXPECT_EQ(driver.release_calls, 1);
-    EXPECT_EQ(driver.publish_calls, 0);
+    EXPECT_EQ(driver.releaseCalls, 1);
+    EXPECT_EQ(driver.publishCalls, 0);
 
     // Cached POD entries stay readable until the dispatcher drains its readers.
     EXPECT_FALSE(metrics.FinalizeSnapshot(&dispatcher));
@@ -233,11 +233,11 @@ class NameBlockingPodDriver final : public FakePodDriver {
 public:
     std::string_view Name() const noexcept override
     {
-        std::call_once(entered_once, [this] { entered.set_value(); });
+        std::call_once(enteredOnce, [this] { entered.set_value(); });
         released.wait();
         return "name-blocking";
     }
-    mutable std::once_flag entered_once;
+    mutable std::once_flag enteredOnce;
     mutable std::promise<void> entered;
     std::shared_future<void> released;
 };
@@ -310,7 +310,7 @@ TEST_F(PodRegistrationTest, RejectsInvalidConflictingAndLateRegistration)
     EXPECT_TRUE(sender.RegisterLoanedPodTopic("Frame", FRAME_SIZE, FRAME_ALIGNMENT));
     EXPECT_FALSE(sender.RegisterLoanedPodTopic("Frame", LARGER_FRAME_SIZE, FRAME_ALIGNMENT));
     EXPECT_FALSE(sender.RegisterLoanedPodTopic("Frame", FRAME_SIZE, SMALLER_ALIGNMENT));
-    EXPECT_EQ(driver.registration_calls, 1);
+    EXPECT_EQ(driver.registrationCalls, 1);
 
     dispatcher.Start();
     EXPECT_FALSE(sender.RegisterLoanedPodTopic("Other", OTHER_FRAME_SIZE, OTHER_FRAME_ALIGNMENT));
@@ -318,10 +318,7 @@ TEST_F(PodRegistrationTest, RejectsInvalidConflictingAndLateRegistration)
 
 class RoutedPodDriver final : public FakePodDriver {
 public:
-    RoutedPodDriver(std::string name, bool supportsPod) : name_(std::move(name))
-    {
-        supports_registration = supportsPod;
-    }
+    RoutedPodDriver(std::string name, bool supportsPod) : name_(std::move(name)) { supportsRegistration = supportsPod; }
     std::string_view Name() const noexcept override { return name_; }
 
 private:
@@ -358,20 +355,20 @@ TEST(PodRegistrationRouting, SelectedPodDriverWinsOverNormalCatalog)
     dispatcher.Start();
 
     EXPECT_NE(sender.Loan("Frame", LOAN_SIZE).user_payload_ptr, nullptr);
-    EXPECT_EQ(first.loan_calls, 0);
-    EXPECT_EQ(selected.loan_calls, 1);
+    EXPECT_EQ(first.loanCalls, 0);
+    EXPECT_EQ(selected.loanCalls, 1);
 }
 
 TEST_F(PodRegistrationTest, FailedDriverRegistrationDoesNotEnableLoan)
 {
-    driver.supports_registration = false;
+    driver.supportsRegistration = false;
     auto sender = Sender();
     EXPECT_FALSE(sender.RegisterLoanedPodTopic("Frame", FRAME_SIZE, FRAME_ALIGNMENT));
-    EXPECT_EQ(driver.registration_calls, 1);
+    EXPECT_EQ(driver.registrationCalls, 1);
 
     dispatcher.Start();
     EXPECT_EQ(sender.Loan("Frame", LOAN_SIZE).user_payload_ptr, nullptr);
-    EXPECT_EQ(driver.loan_calls, 0);
+    EXPECT_EQ(driver.loanCalls, 0);
 }
 
 TEST_F(PodRegistrationTest, RejectsFalseResultButAcceptsSuccessfulDriverHandle)
@@ -380,15 +377,15 @@ TEST_F(PodRegistrationTest, RejectsFalseResultButAcceptsSuccessfulDriverHandle)
     ASSERT_TRUE(sender.RegisterLoanedPodTopic("Frame", FRAME_SIZE, FRAME_ALIGNMENT));
     dispatcher.Start();
 
-    driver.dirty_failure = true;
+    driver.dirtyFailure = true;
     EXPECT_EQ(sender.Loan("Frame", LOAN_SIZE).source_driver, nullptr);
-    EXPECT_TRUE(driver.saw_clean_input);
+    EXPECT_TRUE(driver.sawCleanInput);
 
-    driver.dirty_failure = false;
+    driver.dirtyFailure = false;
     FakePodDriver outsider;
-    driver.forged_source = &outsider;
+    driver.forgedSource = &outsider;
     EXPECT_EQ(sender.Loan("Frame", LOAN_SIZE).source_driver, &outsider);
-    EXPECT_EQ(driver.release_calls, 0);
+    EXPECT_EQ(driver.releaseCalls, 0);
 }
 
 TEST(PodRegistrationRouting, LegacyDriverWithoutCapabilityFailsClearly)
@@ -406,7 +403,7 @@ TEST(PodRegistrationRouting, LegacyDriverWithoutCapabilityFailsClearly)
     SenderAccess access("pkg", "module", "camera", logger, dispatcher, passedKeys);
     EXPECT_FALSE(
         ibmw::transport::SenderRef(access.NativeHandle()).RegisterLoanedPodTopic("Frame", FRAME_SIZE, FRAME_ALIGNMENT));
-    EXPECT_EQ(legacy.registration_calls, 0);
+    EXPECT_EQ(legacy.registrationCalls, 0);
 }
 
 TEST(PodRegistrationRouting, CapabilityFailureDoesNotFallback)
@@ -430,8 +427,8 @@ TEST(PodRegistrationRouting, CapabilityFailureDoesNotFallback)
     SenderAccess access("pkg", "module", "camera", logger, dispatcher, passedKeys);
     EXPECT_FALSE(
         ibmw::transport::SenderRef(access.NativeHandle()).RegisterLoanedPodTopic("Frame", FRAME_SIZE, FRAME_ALIGNMENT));
-    EXPECT_EQ(rejecting.registration_calls, 1);
-    EXPECT_EQ(fallback.registration_calls, 0);
+    EXPECT_EQ(rejecting.registrationCalls, 1);
+    EXPECT_EQ(fallback.registrationCalls, 0);
 }
 
 } // namespace

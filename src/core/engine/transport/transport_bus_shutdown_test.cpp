@@ -26,35 +26,35 @@ namespace ibmw::runtime::core::transport {
 namespace {
 
 struct ShutdownState {
-    bool can_shutdown = false;
-    bool can_prepare = false;
-    int start_calls = 0;
-    int prepare_calls = 0;
-    int shutdown_calls = 0;
-    int destructor_calls = 0;
+    bool canShutdown = false;
+    bool canPrepare = false;
+    int startCalls = 0;
+    int prepareCalls = 0;
+    int shutdownCalls = 0;
+    int destructorCalls = 0;
     std::vector<std::string> events;
 };
 
 class ShutdownVetoDriver final : public TransportDriver, public TransportShutdownCapabilityV1 {
 public:
     explicit ShutdownVetoDriver(std::shared_ptr<ShutdownState> state) : state_(std::move(state)) {}
-    ~ShutdownVetoDriver() override { ++state_->destructor_calls; }
+    ~ShutdownVetoDriver() override { ++state_->destructorCalls; }
 
     std::string_view Name() const noexcept override { return "shutdown-veto"; }
     IBMW_DECLARE_DRIVER_SLOT("shutdown-veto")
 
     void Initialize(YAML::Node) override {}
-    void Start() override { ++state_->start_calls; }
-    bool CanShutdownFromCurrentThread() const noexcept override { return state_->can_shutdown; }
+    void Start() override { ++state_->startCalls; }
+    bool CanShutdownFromCurrentThread() const noexcept override { return state_->canShutdown; }
     bool TryPrepareShutdown(std::chrono::milliseconds) noexcept override
     {
-        ++state_->prepare_calls;
+        ++state_->prepareCalls;
         state_->events.emplace_back("prepare");
-        return state_->can_prepare;
+        return state_->canPrepare;
     }
     void Shutdown() override
     {
-        ++state_->shutdown_calls;
+        ++state_->shutdownCalls;
         state_->events.emplace_back("shutdown");
     }
     bool RegisterSendType(const SendTypeWrapper&) noexcept override { return false; }
@@ -68,7 +68,7 @@ private:
 class ThrowingShutdownDriver final : public TransportDriver {
 public:
     ThrowingShutdownDriver(std::string name, bool shouldThrow, std::vector<std::string>* events)
-        : name_(std::move(name)), should_throw_(shouldThrow), events_(events)
+        : name_(std::move(name)), shouldThrow_(shouldThrow), events_(events)
     {}
 
     std::string_view Name() const noexcept override { return name_; }
@@ -78,7 +78,7 @@ public:
     void Shutdown() override
     {
         events_->push_back(name_);
-        if (should_throw_) {
+        if (shouldThrow_) {
             throw std::runtime_error(name_ + " failed");
         }
     }
@@ -88,7 +88,7 @@ public:
 
 private:
     std::string name_;
-    bool should_throw_;
+    bool shouldThrow_;
     std::vector<std::string>* events_;
 };
 
@@ -107,40 +107,40 @@ drivers:
   - type: shutdown-veto
 )"));
     bus.Start();
-    ASSERT_EQ(state->start_calls, 1);
+    ASSERT_EQ(state->startCalls, 1);
 
     EXPECT_FALSE(bus.CanShutdownFromCurrentThread());
     EXPECT_FALSE(bus.TryShutdown());
     EXPECT_THROW(bus.Shutdown(), std::exception);
-    EXPECT_EQ(state->shutdown_calls, 0);
-    EXPECT_EQ(state->prepare_calls, 0);
-    EXPECT_EQ(state->destructor_calls, 0);
+    EXPECT_EQ(state->shutdownCalls, 0);
+    EXPECT_EQ(state->prepareCalls, 0);
+    EXPECT_EQ(state->destructorCalls, 0);
 
-    state->can_shutdown = true;
+    state->canShutdown = true;
     EXPECT_TRUE(bus.CanShutdownFromCurrentThread());
     EXPECT_FALSE(bus.TryPrepareShutdown());
-    EXPECT_EQ(state->prepare_calls, 1);
-    EXPECT_EQ(state->shutdown_calls, 0);
-    EXPECT_EQ(state->destructor_calls, 0);
+    EXPECT_EQ(state->prepareCalls, 1);
+    EXPECT_EQ(state->shutdownCalls, 0);
+    EXPECT_EQ(state->destructorCalls, 0);
 
-    state->can_prepare = true;
+    state->canPrepare = true;
     EXPECT_TRUE(bus.TryPrepareShutdown());
-    EXPECT_EQ(state->prepare_calls, 2);
-    EXPECT_EQ(state->shutdown_calls, 0);
-    EXPECT_EQ(state->destructor_calls, 0);
+    EXPECT_EQ(state->prepareCalls, 2);
+    EXPECT_EQ(state->shutdownCalls, 0);
+    EXPECT_EQ(state->destructorCalls, 0);
 
     EXPECT_TRUE(bus.TryPrepareShutdown());
-    EXPECT_EQ(state->prepare_calls, 2);
+    EXPECT_EQ(state->prepareCalls, 2);
 
     EXPECT_TRUE(bus.TryShutdown());
-    EXPECT_EQ(state->prepare_calls, 2);
-    EXPECT_EQ(state->shutdown_calls, 1);
-    EXPECT_EQ(state->destructor_calls, 1);
+    EXPECT_EQ(state->prepareCalls, 2);
+    EXPECT_EQ(state->shutdownCalls, 1);
+    EXPECT_EQ(state->destructorCalls, 1);
     EXPECT_EQ(state->events, (std::vector<std::string>{"prepare", "prepare", "shutdown"}));
 
     EXPECT_TRUE(bus.TryShutdown());
-    EXPECT_EQ(state->shutdown_calls, 1);
-    EXPECT_EQ(state->destructor_calls, 1);
+    EXPECT_EQ(state->shutdownCalls, 1);
+    EXPECT_EQ(state->destructorCalls, 1);
 }
 
 TEST(TransportBusShutdown, ThrowingDriverDoesNotSkipLaterDriverOrBusCleanup)
@@ -169,8 +169,8 @@ TEST(TransportBusShutdown, LoanReleaseAfterShutdownIsNoOp)
     // through the sender C ABI ctx afterwards. That ctx must stay valid and the
     // already-destroyed source driver must not be called.
     auto state = std::make_shared<ShutdownState>();
-    state->can_shutdown = true;
-    state->can_prepare = true;
+    state->canShutdown = true;
+    state->canPrepare = true;
     TransportBus bus;
     auto concreteDriver = std::make_unique<ShutdownVetoDriver>(state);
     auto* concretePtr = concreteDriver.get();
@@ -188,7 +188,7 @@ drivers:
     bus.Start();
 
     EXPECT_TRUE(bus.TryShutdown());
-    ASSERT_EQ(state->destructor_calls, 1);
+    ASSERT_EQ(state->destructorCalls, 1);
 
     ibmw_loaned_sample_handle_t handle{};
     handle.source_driver = concretePtr;

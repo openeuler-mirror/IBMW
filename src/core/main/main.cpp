@@ -172,7 +172,7 @@ void PrintVersion()
 
 int RunRuntimeCommand(const ibmw::cli::Invocation& invocation)
 {
-    const std::string cfgFilePath = invocation.positional_args.front();
+    const std::string cfgFilePath = invocation.positionalArgs.front();
 
     // Defaults
     const bool registerSignal = !invocation.HasOption("--no-signal");
@@ -261,7 +261,7 @@ bool ExtractCliConfigPath(int argc, char** argv, std::filesystem::path& cliConfi
 
 void AddBuiltinCommands(ibmw::cli::Command& app)
 {
-    app.AddOption("--cli-config", {}, "path", "CLI provider configuration", ibmw::cli::OptionValueMode::kRequired);
+    app.AddOption("--cli-config", {}, "path", "CLI provider configuration", ibmw::cli::OptionValueMode::REQUIRED);
 
     auto& version = app.AddSubcommand("version", "Show version");
     version.AddAlias("--version").AddAlias("-v");
@@ -273,11 +273,11 @@ void AddBuiltinCommands(ibmw::cli::Command& app)
     auto& run = app.AddSubcommand("run", "Start the runtime with a config file");
     run.AddArgument("<config.yaml>", "Runtime YAML configuration");
     run.AddOption("--dump-cfg", {}, "path", "Dump resolved config (default: ./dump_cfg.yaml)",
-                  ibmw::cli::OptionValueMode::kOptional);
+                  ibmw::cli::OptionValueMode::OPTIONAL);
     run.AddOption("--dump-report", {}, "path", "Dump initialization report (default: ./init_report.txt)",
-                  ibmw::cli::OptionValueMode::kOptional);
+                  ibmw::cli::OptionValueMode::OPTIONAL);
     run.AddOption("--duration", {}, "seconds", "Run for N seconds (default: 0 = forever)",
-                  ibmw::cli::OptionValueMode::kRequired);
+                  ibmw::cli::OptionValueMode::REQUIRED);
     run.AddOption("--no-signal", {}, {}, "Do not register SIGINT/SIGTERM handlers");
     run.SetHandler(RunRuntimeCommand);
 }
@@ -306,7 +306,7 @@ int RunCli(int argc, char** argv)
     if (!help && !app.HasSubcommand(command)) {
         const auto result =
             RunCliCommandFromProviders(static_cast<int>(arguments.size()) - 1, arguments.data() + 1, cliConfigPath);
-        if (result != kCliCommandNotFound) {
+        if (result != CLI_COMMAND_NOT_FOUND) {
             return result;
         }
     }

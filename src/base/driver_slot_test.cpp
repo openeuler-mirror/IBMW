@@ -124,22 +124,22 @@ TEST(IbmwDriverIdMacro, AllKnownStableIdsNoCollision)
 }
 
 struct MultiDriverModuleStub {
-    StubDdsDriver* dds_drv = nullptr;
-    StubIceoryxDriver* iox_drv = nullptr;
+    StubDdsDriver* ddsDrv = nullptr;
+    StubIceoryxDriver* ioxDrv = nullptr;
 
     void Dispatch(ibmw_driver_slot_t slotId, void* driverPtr)
     {
         bool results[] = {
             ([this, &slotId, &driverPtr]() -> bool {
                 if (slotId == IBMW_DRIVER_ID(StubDdsDriver)) {
-                    dds_drv = static_cast<StubDdsDriver*>(driverPtr);
+                    ddsDrv = static_cast<StubDdsDriver*>(driverPtr);
                     return true;
                 }
                 return false;
             }()),
             ([this, &slotId, &driverPtr]() -> bool {
                 if (slotId == IBMW_DRIVER_ID(StubIceoryxDriver)) {
-                    iox_drv = static_cast<StubIceoryxDriver*>(driverPtr);
+                    ioxDrv = static_cast<StubIceoryxDriver*>(driverPtr);
                     return true;
                 }
                 return false;
@@ -154,8 +154,8 @@ TEST(MultiDriverDispatch, FirstSlotMatches)
     MultiDriverModuleStub mod;
     StubDdsDriver dds;
     mod.Dispatch(IBMW_DRIVER_ID(StubDdsDriver), &dds);
-    EXPECT_EQ(mod.dds_drv, &dds);
-    EXPECT_EQ(mod.iox_drv, nullptr);
+    EXPECT_EQ(mod.ddsDrv, &dds);
+    EXPECT_EQ(mod.ioxDrv, nullptr);
 }
 
 TEST(MultiDriverDispatch, SecondSlotMatches)
@@ -163,8 +163,8 @@ TEST(MultiDriverDispatch, SecondSlotMatches)
     MultiDriverModuleStub mod;
     StubIceoryxDriver iox;
     mod.Dispatch(IBMW_DRIVER_ID(StubIceoryxDriver), &iox);
-    EXPECT_EQ(mod.iox_drv, &iox);
-    EXPECT_EQ(mod.dds_drv, nullptr);
+    EXPECT_EQ(mod.ioxDrv, &iox);
+    EXPECT_EQ(mod.ddsDrv, nullptr);
 }
 
 TEST(MultiDriverDispatch, NoMatchLeavesPointersUnchanged)
@@ -172,8 +172,8 @@ TEST(MultiDriverDispatch, NoMatchLeavesPointersUnchanged)
     MultiDriverModuleStub mod;
     StubMqttDriver unused;
     mod.Dispatch(IBMW_DRIVER_ID(StubMqttDriver), &unused);
-    EXPECT_EQ(mod.dds_drv, nullptr);
-    EXPECT_EQ(mod.iox_drv, nullptr);
+    EXPECT_EQ(mod.ddsDrv, nullptr);
+    EXPECT_EQ(mod.ioxDrv, nullptr);
 }
 
 TEST(MultiDriverDispatch, BothSlotsAcrossTwoCallsIndependent)
@@ -183,8 +183,8 @@ TEST(MultiDriverDispatch, BothSlotsAcrossTwoCallsIndependent)
     StubIceoryxDriver iox;
     mod.Dispatch(IBMW_DRIVER_ID(StubDdsDriver), &dds);
     mod.Dispatch(IBMW_DRIVER_ID(StubIceoryxDriver), &iox);
-    EXPECT_EQ(mod.dds_drv, &dds);
-    EXPECT_EQ(mod.iox_drv, &iox);
+    EXPECT_EQ(mod.ddsDrv, &dds);
+    EXPECT_EQ(mod.ioxDrv, &iox);
 }
 
 } // namespace

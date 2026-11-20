@@ -27,8 +27,8 @@
 namespace ibmw::runtime::core::observability::comm_trace {
 namespace {
 
-constexpr size_t kInvalidRing = kMaxThreadRings;
-constexpr size_t kNoRingAvailable = kMaxThreadRings + 1;
+constexpr size_t INVALID_RING = kMaxThreadRings;
+constexpr size_t NO_RING_AVAILABLE = kMaxThreadRings + 1;
 // Each span is stored as an enter event followed by its exit event.
 constexpr size_t EVENTS_PER_SPAN = 2;
 // SplitMix64 finalizer shifts and multipliers.
@@ -38,7 +38,7 @@ constexpr int MIX_SHIFT_FINAL = 31;
 constexpr uint64_t MIX_MULTIPLIER_FIRST = 0xbf58476d1ce4e5b9ULL;
 constexpr uint64_t MIX_MULTIPLIER_SECOND = 0x94d049bb133111ebULL;
 
-enum class SlotState : uint8_t { free = 0, initializing = 1, active = 2, retired = 3 };
+enum class SlotState : uint8_t { FREE = 0, INITIALIZING = 1, ACTIVE = 2, RETIRED = 3 };
 
 static_assert(std::atomic<uint8_t>::is_always_lock_free);
 static_assert(std::atomic<uint64_t>::is_always_lock_free);
@@ -48,19 +48,19 @@ static_assert(std::atomic<ClockForTest>::is_always_lock_free);
 
 struct ThreadRing final {
     std::array<Event, kCapacity> events{};
-    std::atomic<uint64_t> read_position{0};
-    std::atomic<uint64_t> write_position{0};
-    std::atomic<uint64_t> drop_count{0};
+    std::atomic<uint64_t> readPosition{0};
+    std::atomic<uint64_t> writePosition{0};
+    std::atomic<uint64_t> dropCount{0};
     std::atomic<uint64_t> generation{0};
-    std::atomic<SlotState> state{SlotState::free};
+    std::atomic<SlotState> state{SlotState::FREE};
 };
 
 struct ThreadState final {
-    size_t ring_index{kInvalidRing};
-    uint64_t ring_generation{0};
-    uint64_t registry_epoch{0};
-    uint64_t zero_token_sample_sequence{0};
-    uint64_t unregistered_drop_count{0};
+    size_t ringIndex{INVALID_RING};
+    uint64_t ringGeneration{0};
+    uint64_t registryEpoch{0};
+    uint64_t zeroTokenSampleSequence{0};
+    uint64_t unregisteredDropCount{0};
 
     ~ThreadState() noexcept;
 };
@@ -135,35 +135,35 @@ ThreadState& LocalState() noexcept
 {
     thread_local ThreadState state;
     const uint64_t epoch = registry_epoch.load(std::memory_order_acquire);
-    if (state.registry_epoch != epoch) {
+    if (state.registryEpoch != epoch) {
         state = ThreadState{};
-        state.registry_epoch = epoch;
+        state.registryEpoch = epoch;
     }
     return state;
 }
 
 void RetireRing(ThreadState& owner) noexcept
 {
-    if (owner.ring_index >= kMaxThreadRings) {
+    if (owner.ringIndex >= kMaxThreadRings) {
         return;
     }
     BlockingGuard guard;
-    ThreadRing& ring = rings[owner.ring_index];
-    if (ring.generation.load(std::memory_order_relaxed) != owner.ring_generation ||
-        ring.state.load(std::memory_order_acquire) != SlotState::active) {
+    ThreadRing& ring = rings[owner.ringIndex];
+    if (ring.generation.load(std::memory_order_relaxed) != owner.ringGeneration ||
+        ring.state.load(std::memory_order_acquire) != SlotState::ACTIVE) {
         return;
     }
-    ring.state.store(SlotState::retired, std::memory_order_release);
-    const uint64_t read = ring.read_position.load(std::memory_order_acquire);
-    const uint64_t write = ring.write_position.load(std::memory_order_acquire);
+    ring.state.store(SlotState::RETIRED, std::memory_order_release);
+    const uint64_t read = ring.readPosition.load(std::memory_order_acquire);
+    const uint64_t write = ring.writePosition.load(std::memory_order_acquire);
     if (read == write) {
-        ring.state.store(SlotState::free, std::memory_order_release);
+        ring.state.store(SlotState::FREE, std::memory_order_release);
     }
 }
 
 ThreadState::~ThreadState() noexcept
 {
-    if (registry_epoch ==
+    if (registryEpoch ==
         ::ibmw::runtime::core::observability::comm_trace::registry_epoch.load(std::memory_order_acquire)) {
         RetireRing(*this);
     }
@@ -178,51 +178,51 @@ bool ShouldRecord(RuntimeMode currentMode, uint64_t token) noexcept
         return false;
     }
     if (token == 0) {
-        token = LocalState().zero_token_sample_sequence++;
+        token = LocalState().zeroTokenSampleSequence++;
     }
     return (MixToken(token) & 3U) == 0;
 }
 
 size_t AcquireRing(ThreadState& state) noexcept
 {
-    if (state.ring_index < kMaxThreadRings) {
-        return state.ring_index;
+    if (state.ringIndex < kMaxThreadRings) {
+        return state.ringIndex;
     }
-    state.ring_index = kInvalidRing;
+    state.ringIndex = INVALID_RING;
     BlockingGuard guard;
     for (size_t i = 0; i < kMaxThreadRings; ++i) {
-        SlotState expected = SlotState::free;
-        if (rings[i].state.compare_exchange_strong(expected, SlotState::initializing, std::memory_order_acq_rel,
+        SlotState expected = SlotState::FREE;
+        if (rings[i].state.compare_exchange_strong(expected, SlotState::INITIALIZING, std::memory_order_acq_rel,
                                                    std::memory_order_acquire)) {
             ThreadRing& ring = rings[i];
             const uint64_t generation = ring.generation.fetch_add(1, std::memory_order_relaxed) + 1;
-            ring.read_position.store(0, std::memory_order_relaxed);
-            ring.write_position.store(0, std::memory_order_relaxed);
-            ring.drop_count.store(0, std::memory_order_relaxed);
-            state.ring_index = i;
-            state.ring_generation = generation;
-            ring.state.store(SlotState::active, std::memory_order_release);
+            ring.readPosition.store(0, std::memory_order_relaxed);
+            ring.writePosition.store(0, std::memory_order_relaxed);
+            ring.dropCount.store(0, std::memory_order_relaxed);
+            state.ringIndex = i;
+            state.ringGeneration = generation;
+            ring.state.store(SlotState::ACTIVE, std::memory_order_release);
             return i;
         }
     }
-    state.ring_index = kNoRingAvailable;
-    return state.ring_index;
+    state.ringIndex = NO_RING_AVAILABLE;
+    return state.ringIndex;
 }
 
 void RecordDrop(ThreadState& state, ThreadRing* ring) noexcept
 {
     total_drop_count.fetch_add(1, std::memory_order_relaxed);
     if (ring != nullptr) {
-        ring->drop_count.fetch_add(1, std::memory_order_relaxed);
+        ring->dropCount.fetch_add(1, std::memory_order_relaxed);
     } else {
-        ++state.unregistered_drop_count;
+        ++state.unregisteredDropCount;
         registry_drop_count.fetch_add(1, std::memory_order_relaxed);
     }
 }
 
 bool HasCapacity(const ThreadRing& ring, uint64_t writePosition, size_t required) noexcept
 {
-    const uint64_t readPosition = ring.read_position.load(std::memory_order_acquire);
+    const uint64_t readPosition = ring.readPosition.load(std::memory_order_acquire);
     return writePosition >= readPosition && writePosition - readPosition <= kCapacity - required;
 }
 
@@ -241,7 +241,7 @@ void EnqueueSpan(size_t ringIndex, EventKind enter, EventKind exit, uint64_t sta
         RecordDrop(state, &ring);
         return;
     }
-    const uint64_t writePosition = ring.write_position.load(std::memory_order_relaxed);
+    const uint64_t writePosition = ring.writePosition.load(std::memory_order_relaxed);
     if (!HasCapacity(ring, writePosition, EVENTS_PER_SPAN)) {
         RecordDrop(state, &ring);
         return;
@@ -249,7 +249,7 @@ void EnqueueSpan(size_t ringIndex, EventKind enter, EventKind exit, uint64_t sta
     const uint64_t endTimestampNs = clock_source.load(std::memory_order_relaxed)();
     ring.events[writePosition % kCapacity] = Event{startTimestampNs, token, topicHash, driverHash, enter, {}};
     ring.events[(writePosition + 1) % kCapacity] = Event{endTimestampNs, token, topicHash, driverHash, exit, {}};
-    ring.write_position.store(writePosition + EVENTS_PER_SPAN, std::memory_order_release);
+    ring.writePosition.store(writePosition + EVENTS_PER_SPAN, std::memory_order_release);
 }
 
 } // namespace
@@ -259,7 +259,7 @@ void InitializeFromEnvironment() noexcept
     runtime_mode.store(ParseMode(std::getenv("IBMW_COMM_TRACE")), std::memory_order_release);
 }
 
-RuntimeMode mode() noexcept
+RuntimeMode Mode() noexcept
 {
     return runtime_mode.load(std::memory_order_relaxed);
 }
@@ -276,7 +276,7 @@ void SetClockForTest(ClockForTest clock) noexcept
 
 transport::internal::PublishEnvelopeV1 CapturePublishEnvelope() noexcept
 {
-    if (mode() == RuntimeMode::off) {
+    if (Mode() == RuntimeMode::off) {
         return transport::internal::InvalidPublishEnvelopeV1();
     }
     return transport::internal::PublishEnvelopeV1{
@@ -287,7 +287,7 @@ transport::internal::PublishEnvelopeV1 CapturePublishEnvelope() noexcept
 
 void Emit(EventKind kind, uint64_t token, uint32_t topicHash, uint16_t driverHash) noexcept
 {
-    const RuntimeMode currentMode = mode();
+    const RuntimeMode currentMode = Mode();
     if (!ShouldRecord(currentMode, token)) {
         return;
     }
@@ -303,7 +303,7 @@ void Emit(EventKind kind, uint64_t token, uint32_t topicHash, uint16_t driverHas
                 clock_source.load(std::memory_order_relaxed)(), token, topicHash, driverHash);
 }
 
-size_t drain(Event* output, size_t outputCapacity) noexcept
+size_t Drain(Event* output, size_t outputCapacity) noexcept
 {
     if (output == nullptr || outputCapacity < EVENTS_PER_SPAN) {
         return 0;
@@ -318,11 +318,11 @@ size_t drain(Event* output, size_t outputCapacity) noexcept
             break;
         }
         const SlotState state = ring.state.load(std::memory_order_acquire);
-        if (state != SlotState::active && state != SlotState::retired) {
+        if (state != SlotState::ACTIVE && state != SlotState::RETIRED) {
             continue;
         }
-        uint64_t readPosition = ring.read_position.load(std::memory_order_relaxed);
-        const uint64_t writePosition = ring.write_position.load(std::memory_order_acquire);
+        uint64_t readPosition = ring.readPosition.load(std::memory_order_relaxed);
+        const uint64_t writePosition = ring.writePosition.load(std::memory_order_acquire);
         while (outputCapacity - count >= EVENTS_PER_SPAN && writePosition - readPosition >= EVENTS_PER_SPAN) {
             const Event& enter = ring.events[readPosition % kCapacity];
             const Event& exit = ring.events[(readPosition + 1) % kCapacity];
@@ -335,25 +335,25 @@ size_t drain(Event* output, size_t outputCapacity) noexcept
             output[count++] = exit;
             readPosition += EVENTS_PER_SPAN;
         }
-        ring.read_position.store(readPosition, std::memory_order_release);
-        if (state == SlotState::retired && readPosition == writePosition) {
-            ring.state.store(SlotState::free, std::memory_order_release);
+        ring.readPosition.store(readPosition, std::memory_order_release);
+        if (state == SlotState::RETIRED && readPosition == writePosition) {
+            ring.state.store(SlotState::FREE, std::memory_order_release);
         }
     }
     return count;
 }
 
-size_t pending() noexcept
+size_t Pending() noexcept
 {
     BlockingGuard guard;
     size_t total = 0;
     for (const ThreadRing& ring : rings) {
         const SlotState state = ring.state.load(std::memory_order_acquire);
-        if (state != SlotState::active && state != SlotState::retired) {
+        if (state != SlotState::ACTIVE && state != SlotState::RETIRED) {
             continue;
         }
-        const uint64_t readPosition = ring.read_position.load(std::memory_order_acquire);
-        const uint64_t writePosition = ring.write_position.load(std::memory_order_acquire);
+        const uint64_t readPosition = ring.readPosition.load(std::memory_order_acquire);
+        const uint64_t writePosition = ring.writePosition.load(std::memory_order_acquire);
         if (writePosition >= readPosition) {
             const uint64_t count = writePosition - readPosition;
             total += static_cast<size_t>(count > kCapacity ? kCapacity : count);
@@ -362,39 +362,39 @@ size_t pending() noexcept
     return total;
 }
 
-uint64_t dropped() noexcept
+uint64_t Dropped() noexcept
 {
     return total_drop_count.load(std::memory_order_relaxed);
 }
 
-uint64_t current_thread_dropped() noexcept
+uint64_t CurrentThreadDropped() noexcept
 {
     ThreadState& state = LocalState();
-    if (state.ring_index < kMaxThreadRings) {
-        return rings[state.ring_index].drop_count.load(std::memory_order_relaxed);
+    if (state.ringIndex < kMaxThreadRings) {
+        return rings[state.ringIndex].dropCount.load(std::memory_order_relaxed);
     }
-    return state.unregistered_drop_count;
+    return state.unregisteredDropCount;
 }
 
-uint64_t registry_dropped() noexcept
+uint64_t RegistryDropped() noexcept
 {
     return registry_drop_count.load(std::memory_order_relaxed);
 }
 
-size_t registered_threads() noexcept
+size_t RegisteredThreads() noexcept
 {
     BlockingGuard guard;
     size_t count = 0;
     for (const ThreadRing& ring : rings) {
         const SlotState state = ring.state.load(std::memory_order_acquire);
-        if (state == SlotState::active || state == SlotState::retired) {
+        if (state == SlotState::ACTIVE || state == SlotState::RETIRED) {
             ++count;
         }
     }
     return count;
 }
 
-size_t snapshot_thread_drops(uint64_t* output, size_t outputCapacity) noexcept
+size_t SnapshotThreadDrops(uint64_t* output, size_t outputCapacity) noexcept
 {
     if (output == nullptr) {
         return 0;
@@ -406,15 +406,15 @@ size_t snapshot_thread_drops(uint64_t* output, size_t outputCapacity) noexcept
             break;
         }
         const SlotState state = ring.state.load(std::memory_order_acquire);
-        if (state != SlotState::active && state != SlotState::retired) {
+        if (state != SlotState::ACTIVE && state != SlotState::RETIRED) {
             continue;
         }
-        output[count++] = ring.drop_count.load(std::memory_order_relaxed);
+        output[count++] = ring.dropCount.load(std::memory_order_relaxed);
     }
     return count;
 }
 
-void reset_for_test() noexcept
+void ResetForTest() noexcept
 {
     BlockingGuard guard;
     total_drop_count.store(0, std::memory_order_relaxed);
@@ -422,11 +422,11 @@ void reset_for_test() noexcept
     runtime_mode.store(RuntimeMode::off, std::memory_order_relaxed);
     clock_source.store(&SteadyClockNanoseconds, std::memory_order_relaxed);
     for (ThreadRing& ring : rings) {
-        ring.read_position.store(0, std::memory_order_relaxed);
-        ring.write_position.store(0, std::memory_order_relaxed);
-        ring.drop_count.store(0, std::memory_order_relaxed);
+        ring.readPosition.store(0, std::memory_order_relaxed);
+        ring.writePosition.store(0, std::memory_order_relaxed);
+        ring.dropCount.store(0, std::memory_order_relaxed);
         ring.generation.fetch_add(1, std::memory_order_relaxed);
-        ring.state.store(SlotState::free, std::memory_order_relaxed);
+        ring.state.store(SlotState::FREE, std::memory_order_relaxed);
     }
     registry_epoch.fetch_add(1, std::memory_order_release);
 }
@@ -454,10 +454,10 @@ Scope::Scope(EventKind enter, EventKind exit, uint64_t token, uint32_t topicHash
       start_timestamp_ns_(0),
       topic_hash_(topicHash),
       driver_hash_(driverHash),
-      ring_index_(kInvalidRing),
+      ring_index_(INVALID_RING),
       active_(false)
 {
-    const RuntimeMode currentMode = mode();
+    const RuntimeMode currentMode = Mode();
     if (!ShouldRecord(currentMode, token)) {
         return;
     }

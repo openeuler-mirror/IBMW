@@ -91,7 +91,7 @@ std::shared_ptr<ibmw::transport::Context> SubscriberContext(const std::shared_pt
     return last ? pkgCtxPtr : std::make_shared<ibmw::transport::Context>(*pkgCtxPtr);
 }
 
-constexpr auto kShutdownDrainTimeout = std::chrono::seconds(5);
+constexpr auto SHUTDOWN_DRAIN_TIMEOUT = std::chrono::seconds(5);
 
 // Number of subscribing packages other than the publishing one.
 template <class PkgMap>
@@ -174,7 +174,7 @@ void InProcessTransport::DrainInflight()
     if (inflight_->value.load(std::memory_order_seq_cst) == 0) {
         return;
     }
-    const auto deadline = std::chrono::steady_clock::now() + kShutdownDrainTimeout;
+    const auto deadline = std::chrono::steady_clock::now() + SHUTDOWN_DRAIN_TIMEOUT;
     while (inflight_->value.load(std::memory_order_acquire) != 0) {
         if (std::chrono::steady_clock::now() >= deadline) {
             MW_ERROR(

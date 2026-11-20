@@ -22,4 +22,4 @@
 // requested command.
 int RunCliCommandFromProviders(int argc, char** argv, const std::filesystem::path& configPath = {});
 
-inline constexpr int kCliCommandNotFound = -1;
+inline constexpr int CLI_COMMAND_NOT_FOUND = -1;

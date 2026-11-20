@@ -187,7 +187,7 @@ const LoadedCommand* FindCommand(const std::vector<std::unique_ptr<LoadedProvide
 int RunCliCommandFromProviders(int argc, char** argv, const std::filesystem::path& configuredPath)
 {
     if (argc < 1 || argv == nullptr || argv[0] == nullptr) {
-        return kCliCommandNotFound;
+        return CLI_COMMAND_NOT_FOUND;
     }
 
     const auto configPath = configuredPath.empty() ? DefaultCliConfigPath() : configuredPath;
@@ -206,5 +206,5 @@ int RunCliCommandFromProviders(int argc, char** argv, const std::filesystem::pat
         std::cerr << "CLI provider loading failed: " << error.what() << '\n';
         return 1;
     }
-    return kCliCommandNotFound;
+    return CLI_COMMAND_NOT_FOUND;
 }
