@@ -518,9 +518,9 @@ class PerfRunnerTest(unittest.TestCase):
     def test_subscriber_window_baseline_and_csv_are_independent_of_validity(self):
         source = (ROOT / "src/samples/cpp/transport_benchmark/iox_loaned_ctx/managed/subscriber_module/"
                   "subscriber_module.cpp").read_text()
-        self.assertIn("!have_last_sequence_ && opts_.measured_sec == 0", source)
-        self.assertIn("if (!opts_.csv_path.empty())", source)
-        self.assertNotIn("if (valid && !opts_.csv_path.empty())", source)
+        self.assertIn("!have_last_sequence_ && opts_.measuredSec == 0", source)
+        self.assertIn("if (!opts_.csvPath.empty())", source)
+        self.assertNotIn("if (valid && !opts_.csvPath.empty())", source)
 
     def test_reporter_benchmark_owns_metrics_lifecycle_outside_timing(self):
         source = (ROOT / "src/samples/cpp/transport_benchmark/iox_loaned_ctx/standalone/reporter_hot_bench/"
@@ -529,13 +529,13 @@ class PerfRunnerTest(unittest.TestCase):
         # RunHotMode(), which starts metrics before the timed loop and finalizes after it.
         main_body = source[source.index("int main("):]
         hot_body = source[source.index("int RunHotMode("):source.index("int main(")]
-        initialize = main_body.index("metrics.Initialize(&kMetricsOwner)")
+        initialize = main_body.index("metrics.Initialize(&METRICS_OWNER)")
         query = main_body.index("ibmw_reporter_query_v1()")
         run_hot = main_body.index("return RunHotMode(")
-        start = hot_body.index("metrics.Start(&kMetricsOwner)")
+        start = hot_body.index("metrics.Start(&METRICS_OWNER)")
         begin = hot_body.index("const auto begin =")
         end = hot_body.index("const auto end =")
-        finalize = hot_body.index("if (!metrics.FinalizeSnapshot(&kMetricsOwner))")
+        finalize = hot_body.index("if (!metrics.FinalizeSnapshot(&METRICS_OWNER))")
         self.assertLess(initialize, query)
         self.assertLess(query, run_hot)
         self.assertLess(start, begin)
