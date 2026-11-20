@@ -258,7 +258,7 @@ iox::capro::ServiceDescription Url2ServiceDescription(std::string_view url)
 }
 
 namespace {
-iox::popo::PublisherOptions MakePublisherOptions(IoxDeliveryOptions delivery) noexcept
+iox::popo::PublisherOptions MakePublisherOptions(IoxDeliveryOptions delivery)
 {
     iox::popo::PublisherOptions options;
     if (delivery.lossless) {
@@ -992,7 +992,7 @@ IoxSubscriptionState::IoxSubscriptionState(std::string_view url, IceoryxBus::Msg
       reporter_state_(std::move(options.reporter_state))
 {}
 
-void IoxSubscriptionState::RunAsyncStop() noexcept
+void IoxSubscriptionState::RunAsyncStop()
 {
     auto closeCallbackContext = [this] {
         if (callback_context_) {

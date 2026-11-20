@@ -42,7 +42,7 @@ inline void IbmwRos2RpcClientLoopBodyImpl(SelfT* self)
         req.data = {0x01, 0x02, 0x03, 0x04, 0x05};
         // IBMW_RPC_CLIENT_REQUEST_PARAMETER_BUILD_ROS_TEST_RPC_END
 
-        // The user code regions below use the documented name ctx_ptr.
+        // Kept as ctx_ptr: existing user code regions below refer to it.
         auto ctx_ptr = self->access_->NewContextSharedPtr(); // NOLINT(readability-identifier-naming)
         ctx_ptr->SetTimeout(callTimeout);
 

@@ -16,7 +16,7 @@ if(NOT NM OR NOT LIB OR NOT EXE)
 endif()
 
 set(forbidden_pattern
-  "dds_comm_trace|comm_trace::|ibmw_dds_comm_trace|RuntimeFaultHooksForTest|Inject(Stage|Exact)DroppedForTest|runtime_fault_hooks_for_test")
+  "dds_comm_trace|comm_trace::|ibmw_dds_comm_trace|RuntimeFaultHooksForTest|Inject(Stage|Exact)DroppedForTest|runtime_fault_hooks_for_test|RUNTIME_FAULT_HOOKS_FOR_TEST")
 
 foreach(artifact IN ITEMS "${LIB}" "${EXE}")
   foreach(nm_mode IN ITEMS all dynamic)

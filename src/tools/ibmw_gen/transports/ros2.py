@@ -643,7 +643,7 @@ inline void IbmwRos2RpcClientLoopBodyImpl(SelfT* self)
         // Fill in the req fields here.
         {request_end}
 
-        // The user code regions below use the documented name ctx_ptr.
+        // Kept as ctx_ptr: existing user code regions below refer to it.
         auto ctx_ptr = self->access_->NewContextSharedPtr(); // NOLINT(readability-identifier-naming)
         ctx_ptr->SetTimeout(callTimeout);
 

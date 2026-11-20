@@ -2098,7 +2098,9 @@ TEST(BoundedBlockingQueueTest, StarvedSpinnerDoesNotDelayBursts)
             GTEST_SKIP() << "needs 4 CPUs, a pinned thread and SCHED_IDLE";
         }
         const auto lateCount = late.load();
-        EXPECT_LE(lateCount, kLateAllowed) << starvedCount << " starved: " << lateCount << " of " << pushed << " late";
+        std::ostringstream why;
+        why << starvedCount << " starved: " << lateCount << " of " << pushed;
+        EXPECT_LE(lateCount, kLateAllowed) << why.str() << " items late";
     }
 }
 

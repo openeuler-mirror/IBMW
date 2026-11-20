@@ -19,6 +19,6 @@ execute_process(
 if(NOT result EQUAL 0)
   message(FATAL_ERROR "nm -D failed: ${error}")
 endif()
-if(symbols MATCHES "Inject(Stage|Exact)DroppedForTest|RuntimeFaultHooksForTest|runtime_fault_hooks_for_test")
+if(symbols MATCHES "Inject(Stage|Exact)DroppedForTest|RuntimeFaultHooksForTest|runtime_fault_hooks_for_test|RUNTIME_FAULT_HOOKS_FOR_TEST")
   message(FATAL_ERROR "production DDS extension exposes a runtime fault hook symbol")
 endif()

@@ -91,6 +91,7 @@ protected:
         std::ofstream peerConfig(directory_ / "peer.json5");
         peerConfig << R"({"mode":"peer","scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}},)";
         peerConfig << R"("listen":{"endpoints":["tcp/127.0.0.1:0"]}})";
+        peerConfig.close();
         bus_ = std::make_shared<ZenohBus>();
         bus_->Initialize((directory_ / "peer.json5").string(), kPool);
 

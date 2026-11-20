@@ -584,7 +584,7 @@ private:
     void DetachFromListener() noexcept;
     void Deregister() noexcept;
     // Teardown run by async_stop_: close, detach, wait for callbacks, deregister.
-    void RunAsyncStop() noexcept;
+    void RunAsyncStop();
     bool Quiescent() const noexcept;
     bool WaitForQuiescence(std::chrono::milliseconds timeout) noexcept;
 
