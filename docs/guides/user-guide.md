@@ -781,7 +781,7 @@ patterns.
 - Future RPC: `FutureAccess` -- `std::future`-based
 - Coroutine RPC: `CoAccess` -- `co_await`-based
 - RPC filters/middleware for logging and timing
-- Per-call timeout via `ctx_ptr->SetTimeout(3s)`
+- Per-call timeout via `ctxPtr->SetTimeout(RPC_TIMEOUT)`
 
 **How to run:**
 ```bash

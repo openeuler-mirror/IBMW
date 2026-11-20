@@ -728,7 +728,7 @@ bash start_examples_cpp_ros2_chn_subscriber_app.sh # App 模式 subscriber
 - Future RPC：`FutureAccess` —— 基于 `std::future`
 - 协程 RPC：`CoAccess` —— 基于 `co_await`
 - RPC filter/middleware 用于日志和计时
-- 通过 `ctx_ptr->SetTimeout(3s)` 设置 per-call 超时
+- 通过 `ctxPtr->SetTimeout(RPC_TIMEOUT)` 设置 per-call 超时
 
 **运行方式：**
 ```bash
