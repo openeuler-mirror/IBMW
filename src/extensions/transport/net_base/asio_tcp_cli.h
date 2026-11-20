@@ -252,20 +252,6 @@ private:
             }
         }
 
-        // Waits for new messages or the heartbeat time; true when the heartbeat time passed.
-        Awaitable<bool> WaitSendSignal()
-        {
-            bool heartbeatFlag = false;
-            try {
-                send_sig_timer_.expires_after(session_options_ptr_->heart_beat_time);
-                co_await send_sig_timer_.async_wait(boost::asio::use_awaitable);
-                heartbeatFlag = true;
-            } catch (const std::exception& e) {
-                MW_TRACE("Tcp cli session timer canceled, remote addr {}, exception info: {}", RemoteAddr(), e.what());
-            }
-            co_return heartbeatFlag;
-        }
-
         Awaitable<void> SendLoop([[maybe_unused]] std::shared_ptr<Session> self)
         {
             try {
@@ -289,7 +275,17 @@ private:
                     }
 
                     queue_full_ = false; // drained: warn again on the next overflow
-                    if (co_await WaitSendSignal()) {
+                    // Wait for new messages (Send cancels the timer) or the heartbeat time.
+                    bool heartbeatFlag = false;
+                    try {
+                        send_sig_timer_.expires_after(session_options_ptr_->heart_beat_time);
+                        co_await send_sig_timer_.async_wait(boost::asio::use_awaitable);
+                        heartbeatFlag = true;
+                    } catch (const std::exception& e) {
+                        MW_TRACE("Tcp cli session timer canceled, remote addr {}, exception info: {}", RemoteAddr(),
+                                 e.what());
+                    }
+                    if (heartbeatFlag) {
                         // Heartbeat packet is only used to keep alive and does not transmit
                         // business/management information
                         static constexpr char kHeartbeatPkg[kHeadSize] = {kHeadByte1, kHeadByte2, 0, 0, 0, 0};
