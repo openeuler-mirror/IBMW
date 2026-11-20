@@ -112,7 +112,7 @@ typedef struct {
  * lane. Symmetric with ibmw_function_receiver_callback_ops_t but the msg
  * pointer is the user-payload region of a loaned (borrowed) sample, not
  * a deserialized message. Driver guarantees the payload pointer remains
- * valid until release_callback is invoked (or the user callback returns
+ * valid until releaseCallback is invoked (or the user callback returns
  * if the driver chose RAII-style release).
  *
  * Signature:
@@ -151,7 +151,7 @@ typedef struct {
  *
  * Ownership is transferred to the caller by attach_loaned_retained(). The
  * caller must eventually invoke destroy(). stop() prevents new callbacks;
- * close() also waits up to timeout_ms for callbacks and retained loans to
+ * close() also waits up to timeoutMs for callbacks and retained loans to
  * quiesce. A false close result leaves the underlying subscription alive.
  */
 typedef struct ibmw_loaned_subscription_base_t {

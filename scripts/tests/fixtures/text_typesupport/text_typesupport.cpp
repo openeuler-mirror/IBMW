@@ -60,10 +60,10 @@ int main()
         IbmwFromJson({{"member_value", 42}}, object);
         Check(IbmwToJson(object).at("member_value") == 42);
     };
-    check_struct(::value{});
-    check_struct(names::value{});
-    check_struct(names::output{});
-    check_struct(names::result{});
+    checkStruct(::value{});
+    checkStruct(names::value{});
+    checkStruct(names::output{});
+    checkStruct(names::result{});
     enums::value enumeration;
     IbmwFromJson("second", enumeration);
     Check(enumeration == enums::value::second && IbmwToJson(enumeration) == "second");
