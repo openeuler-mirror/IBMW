@@ -402,7 +402,6 @@ private:
 
                         // read
                         Response<RspBodyType> rsp = co_await ReadResponseCo<RspBodyType>(startTimePoint, timeout);
-
                         if (req.need_eof() || rsp.need_eof()) {
                             MW_TRACE("Http cli session close due to eof, remote addr {}.", RemoteAddr());
                             Shutdown();

@@ -1430,7 +1430,6 @@ void TransportDriverDispatcher::Send(MessageFrame&& wrapper)
             std::string_view topicName = msgWrapper.info.topic_name;
 
             auto findItr = pub_topics_driver_index_map_.find(topicName);
-
             if (findItr == pub_topics_driver_index_map_.end()) [[unlikely]] {
                 MW_WARN("Transport msg has no driver, topic: '{}'.", topicName);
                 return;

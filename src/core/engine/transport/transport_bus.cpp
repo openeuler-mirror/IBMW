@@ -568,7 +568,6 @@ void TransportBus::RegisterDebugLogFilter()
 {
     RegisterPublishFilter("debug_log", [this](MessageFrame& msgWrapper, FrameworkAsyncTransportHandle&& h) {
         auto bufPtr = TrySerializeMsgWithCache(msgWrapper, internal::kDebugLogSerializationFormat);
-
         if (bufPtr) {
             auto msgStr = bufPtr->JoinToString();
 
@@ -584,7 +583,6 @@ void TransportBus::RegisterDebugLogFilter()
 
     RegisterSubscribeFilter("debug_log", [this](MessageFrame& msgWrapper, FrameworkAsyncTransportHandle&& h) {
         auto bufPtr = TrySerializeMsgWithCache(msgWrapper, internal::kDebugLogSerializationFormat);
-
         if (bufPtr) {
             auto msgStr = bufPtr->JoinToString();
 

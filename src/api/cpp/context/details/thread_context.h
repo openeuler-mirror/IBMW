@@ -53,7 +53,6 @@ inline std::shared_ptr<Context> GetCurrentContext(
     const ibmw::common::util::SourceLocation& callLoc = ibmw::common::util::SourceLocation::current())
 {
     const std::shared_ptr ctxPtr = g_thread_ctx.ctx_ptr.lock();
-
     MW_ASSERT_LOC(callLoc, ctxPtr != nullptr, "Broken context !");
     return ctxPtr;
 }

@@ -124,7 +124,6 @@ private:
             auto now = sharedThis->executor_.Now();
             auto next =
                 std::chrono::time_point_cast<std::chrono::system_clock::duration>(plannedTime + sharedThis->period_);
-
             // If now is ahead of the next call time, skip some times.
             if (next < now) {
                 if (sharedThis->period_ == std::chrono::nanoseconds::zero()) {

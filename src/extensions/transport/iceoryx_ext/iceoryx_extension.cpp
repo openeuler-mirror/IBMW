@@ -67,7 +67,6 @@ bool IceoryxExtension::OnInit(runtime::core::Engine* corePtr)
     }
 
     std::string runtimeId = "iceoryx" + std::to_string(getpid());
-
     if (!options_.runtime_id.empty()) {
         runtimeId = options_.runtime_id;
     }

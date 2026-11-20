@@ -217,7 +217,6 @@ void ExecutorBus::RegisterAsioExecutorGenFunc()
                                     [name](const std::unique_ptr<ExecutorBase>& executor) -> bool {
                                         return (executor->Type() == "thread_pool") && (executor->Name() == name);
                                     });
-
             if (itr != executor_vec_.end()) {
                 return dynamic_cast<ThreadPoolExecutor*>(itr->get())->IOCTX();
             }

@@ -243,7 +243,6 @@ void ThreadPoolExecutor::WaitTimer(const std::shared_ptr<Timer>& timerPtr, ibmw:
         }
 
         auto diffTime = Timer::clock_type::now() - timerPtr->expiry();
-
         if (options_.timeout_alarm_interval_ms >= 0 && diffTime > options_.timeout_alarm_threshold_us) [[unlikely]] {
             MW_WARN_INTERVAL(static_cast<uint64_t>(options_.timeout_alarm_interval_ms),
                              "Async pool executor '{}' timer delay too much, error time value '{}', require '{}'. "
