@@ -465,7 +465,7 @@ publishers:
     frame.serialization_cache.emplace("cdr", payloadView);
     transportBus.Send(std::move(frame));
 
-    ExpectTapMessage(fd, payload);
+    ASSERT_NO_FATAL_FAILURE(ExpectTapMessage(fd, payload));
 
     auto stop = std::async(std::launch::async, [&server, &session] { return server.StopSession(session.session_id); });
     ::shutdown(fd, SHUT_RDWR);
