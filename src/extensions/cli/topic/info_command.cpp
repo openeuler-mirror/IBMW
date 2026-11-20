@@ -41,8 +41,9 @@ void PrintQos(const ibmw::transport::QosDescriptor& qos, std::string_view indent
     }
     std::cout << indent << "qos:\n";
     for (const auto& [name, value] : qos.policies) {
-        std::cout << indent << "  " << name << ": " << (value.empty() ? "unknown (not reported by this source)" : value)
-                  << '\n';
+        std::cout << indent << "  " << name << ": ";
+        std::cout << (value.empty() ? "unknown (not reported by this source)" : value);
+        std::cout << '\n';
     }
     for (const std::string name : {"history", "depth", "reliability", "durability", "lifespan", "deadline",
                                    "liveliness", "liveliness_lease_duration"}) {

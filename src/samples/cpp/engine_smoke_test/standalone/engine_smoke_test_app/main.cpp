@@ -589,16 +589,16 @@ bool test_init_rollback()
     // Write a temporary config that references a nonexistent .so.
     std::ostringstream content;
     content << "ibmw:\n"
-            << "  logging:\n"
-            << "    core_level: INFO\n"
-            << "    backends:\n"
-            << "      - type: console\n"
-            << "  modules:\n"
-            << "    packages:\n"
-            << "      - path: ./nonexistent_fake_pkg_12345.so\n"
-            << "        enable_modules: [FakeModule]\n"
-            << "    modules:\n"
-            << "      - name: FakeModule\n";
+               "  logging:\n"
+               "    core_level: INFO\n"
+               "    backends:\n"
+               "      - type: console\n"
+               "  modules:\n"
+               "    packages:\n"
+               "      - path: ./nonexistent_fake_pkg_12345.so\n"
+               "        enable_modules: [FakeModule]\n"
+               "    modules:\n"
+               "      - name: FakeModule\n";
 
     try {
         TempConfig cfg(content.str());
@@ -685,16 +685,16 @@ bool test_config_lifecycle()
     // Write a minimal but valid config.
     std::ostringstream content;
     content << "ibmw:\n"
-            << "  logging:\n"
-            << "    core_level: INFO\n"
-            << "    backends:\n"
-            << "      - type: console\n"
-            << "  scheduling:\n"
-            << "    executors:\n"
-            << "      - name: test_pool\n"
-            << "        type: thread_pool\n"
-            << "        options:\n"
-            << "          thread_num: 1\n";
+               "  logging:\n"
+               "    core_level: INFO\n"
+               "    backends:\n"
+               "      - type: console\n"
+               "  scheduling:\n"
+               "    executors:\n"
+               "      - name: test_pool\n"
+               "        type: thread_pool\n"
+               "        options:\n"
+               "          thread_num: 1\n";
 
     try {
         TempConfig cfg(content.str());

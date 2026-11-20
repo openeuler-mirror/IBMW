@@ -187,11 +187,11 @@ ParseResult ParseOptions(int argc, char** argv, Options* options)
         const std::string_view arg(argv[index++]);
         if (arg == "--help") {
             std::cout << "Usage: ibmw_publish_tap_benchmark [options]\n"
-                      << "  --iterations N    measured sends per repeat (default 50000)\n"
-                      << "  --warmup N        unmeasured sends per mode (default 5000)\n"
-                      << "  --repeats N       repeats per mode (default 5)\n"
-                      << "  --payload-bytes N copied bytes for owned tap (default 4096)\n"
-                      << "  --queue-depth N   bounded owned-copy slots (default 1024)\n";
+                         "  --iterations N    measured sends per repeat (default 50000)\n"
+                         "  --warmup N        unmeasured sends per mode (default 5000)\n"
+                         "  --repeats N       repeats per mode (default 5)\n"
+                         "  --payload-bytes N copied bytes for owned tap (default 4096)\n"
+                         "  --queue-depth N   bounded owned-copy slots (default 1024)\n";
             return ParseResult::kHelp;
         }
         if (index >= argc) {
@@ -445,13 +445,13 @@ int main(int argc, char** argv)
             for (const Mode mode : kModes) {
                 const Result result = Run(mode, options, payload);
                 const auto& latency = result.latency;
-                std::cout << ModeName(mode) << ',' << repeat << ',' << options.iterations << ','
-                          << options.payload_bytes << ',' << options.queue_depth << ',' << result.allocations << ','
-                          << static_cast<double>(result.allocations) / static_cast<double>(options.iterations) << ','
-                          << latency.p50_ns / NS_PER_US << ',' << latency.p90_ns / NS_PER_US << ','
-                          << latency.p99_ns / NS_PER_US << ',' << latency.p999_ns / NS_PER_US << ','
-                          << latency.max_ns / NS_PER_US << ',' << result.tap_callbacks << ',' << result.overwritten
-                          << ',' << static_cast<unsigned>(result.checksum) << '\n';
+                std::cout << ModeName(mode) << ',' << repeat << ',' << options.iterations << ',';
+                std::cout << options.payload_bytes << ',' << options.queue_depth << ',' << result.allocations << ',';
+                std::cout << static_cast<double>(result.allocations) / static_cast<double>(options.iterations) << ',';
+                std::cout << latency.p50_ns / NS_PER_US << ',' << latency.p90_ns / NS_PER_US << ',';
+                std::cout << latency.p99_ns / NS_PER_US << ',' << latency.p999_ns / NS_PER_US << ',';
+                std::cout << latency.max_ns / NS_PER_US << ',' << result.tap_callbacks << ',' << result.overwritten;
+                std::cout << ',' << static_cast<unsigned>(result.checksum) << '\n';
             }
         }
     } catch (const std::exception& error) {

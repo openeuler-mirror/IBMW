@@ -28,6 +28,7 @@
 #include <condition_variable>
 #include <limits>
 #include <mutex>
+#include <sstream>
 #include <thread>
 #include <vector>
 
@@ -302,10 +303,13 @@ TEST(TimeManipulatorExecutorPlacement, TasksDispatchedAtAnyTickRunAtTheirTick)
         lock.unlock();
         executor.Shutdown(); // no task may touch the locals after this iteration
         ASSERT_TRUE(allRan) << wheel << ": only " << check.done << " of " << kDispatchers * kTargets << " tasks ran";
-        EXPECT_TRUE(check.wrong.empty())
-            << wheel << ": " << check.wrong.size() << " tasks ran at the wrong tick, e.g. "
-            << std::chrono::duration_cast<std::chrono::microseconds>(check.wrong.front()).count()
-            << " us after the target";
+        if (!check.wrong.empty()) {
+            const auto firstLateUs = std::chrono::duration_cast<std::chrono::microseconds>(check.wrong.front()).count();
+            std::ostringstream why;
+            why << wheel << ": " << check.wrong.size() << " tasks ran at the wrong tick, e.g. ";
+            why << firstLateUs << " us after the target";
+            ADD_FAILURE() << why.str();
+        }
     }
 }
 

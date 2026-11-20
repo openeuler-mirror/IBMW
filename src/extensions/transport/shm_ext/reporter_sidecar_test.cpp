@@ -201,8 +201,8 @@ TEST(ShmReporterSlots, EveryRetainedSlotIsRequired)
         host.fake.missing_slot = missing;
         ReporterBatchRegistration transaction;
         ShmReceiveReporter r;
-        EXPECT_FALSE(PrepareShmReceiveReporterSlots(&host.api, &host.batch, transaction, r, "t", "ty", "shm"))
-            << missing;
+        const bool prepared = PrepareShmReceiveReporterSlots(&host.api, &host.batch, transaction, r, "t", "ty", "shm");
+        EXPECT_FALSE(prepared) << missing;
         EXPECT_FALSE(transaction.Active());
         EXPECT_EQ(host.fake.aborts, 1u) << missing;
     }

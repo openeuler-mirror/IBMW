@@ -38,8 +38,7 @@ TEST(ROS2_ENCODE_TEST, Ros2NameEncode_test)
     for (size_t ii = 0; ii < testCases.size(); ++ii) {
         TestCase& curTestCase = testCases[ii];
         auto ret = Ros2NameEncode(curTestCase.str, curTestCase.up);
-        EXPECT_STREQ(ret.c_str(), curTestCase.want_result.c_str())
-            << "Test " << curTestCase.name << " failed, index " << ii;
+        EXPECT_EQ(ret, curTestCase.want_result) << "Test " << curTestCase.name << " failed, index " << ii;
     }
 }
 
@@ -60,8 +59,7 @@ TEST(ROS2_ENCODE_TEST, Ros2NameDecode_test)
     for (size_t ii = 0; ii < testCases.size(); ++ii) {
         TestCase& curTestCase = testCases[ii];
         auto ret = Ros2NameDecode(curTestCase.str);
-        EXPECT_STREQ(ret.c_str(), curTestCase.want_result.c_str())
-            << "Test " << curTestCase.name << " failed, index " << ii;
+        EXPECT_EQ(ret, curTestCase.want_result) << "Test " << curTestCase.name << " failed, index " << ii;
     }
 }
 

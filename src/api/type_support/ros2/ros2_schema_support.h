@@ -142,8 +142,8 @@ inline std::string CanonicalRos2SchemaFromDefinitions(std::string_view rootType,
             throw std::runtime_error("ROS2 message definition is empty for " + current);
         }
         if (!first) {
-            walk.schema << "================================================================================\n"
-                        << "MSG: " << current << '\n';
+            walk.schema << "================================================================================\n";
+            walk.schema << "MSG: " << current << '\n';
         }
         first = false;
 

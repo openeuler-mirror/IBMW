@@ -53,10 +53,10 @@ int RunTopicHzCommandImpl(const Invocation& invocation)
                 std::cout << "waiting for enough messages to calculate rate\n";
             } else {
                 std::ostringstream output;
-                output << std::fixed << std::setprecision(RATE_DECIMALS) << "average rate: " << result.rate
-                       << "\n\tmin: " << result.minimum << "s max: " << result.maximum
-                       << "s std dev: " << std::setprecision(DEVIATION_DECIMALS) << result.deviation
-                       << "s window: " << result.window << '\n';
+                output << std::fixed << std::setprecision(RATE_DECIMALS) << "average rate: " << result.rate;
+                output << "\n\tmin: " << result.minimum << "s max: " << result.maximum;
+                output << "s std dev: " << std::setprecision(DEVIATION_DECIMALS) << result.deviation;
+                output << "s window: " << result.window << '\n';
                 std::cout << output.str();
             }
             printedReceived = result.received;

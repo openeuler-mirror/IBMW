@@ -148,12 +148,12 @@ bool SetValueOption(const std::string& arg, const char* value, Options& options)
 void PrintUsage()
 {
     std::cout << "Usage: fibonacci_action_client [options]\n"
-              << "  --mode <success|cancel|reject> Validation case (default: success)\n"
-              << "  --order <n>                    Goal order (default: 8)\n"
-              << "  --action-name <name>           Action name (default: /fibonacci)\n"
-              << "  --cancel-delay-ms <ms>         Delay before cancel in cancel mode (default: 250)\n"
-              << "  --server-wait-seconds <sec>    Wait for action server (default: 10)\n"
-              << "  --result-wait-seconds <sec>    Wait for terminal result (default: 20)\n";
+                 "  --mode <success|cancel|reject> Validation case (default: success)\n"
+                 "  --order <n>                    Goal order (default: 8)\n"
+                 "  --action-name <name>           Action name (default: /fibonacci)\n"
+                 "  --cancel-delay-ms <ms>         Delay before cancel in cancel mode (default: 250)\n"
+                 "  --server-wait-seconds <sec>    Wait for action server (default: 10)\n"
+                 "  --result-wait-seconds <sec>    Wait for terminal result (default: 20)\n";
 }
 
 bool ValidateOptions(const Options& options)
@@ -269,8 +269,8 @@ bool CancelGoal(rclcpp_action::Client<Fibonacci>& client, rclcpp::Executor& exec
     }
 
     const auto cancelResponse = cancelFuture.get();
-    std::cout << "[INFO] Cancel return_code=" << cancelResponse->return_code
-              << " goals_canceling=" << cancelResponse->goals_canceling.size() << std::endl;
+    std::cout << "[INFO] Cancel return_code=" << cancelResponse->return_code;
+    std::cout << " goals_canceling=" << cancelResponse->goals_canceling.size() << std::endl;
     if (cancelResponse->return_code != 0) {
         static_cast<void>(Fail("cancel request was not accepted"));
         return false;
@@ -385,8 +385,8 @@ int main(int argc, char* argv[])
     rclcpp::executors::SingleThreadedExecutor executor;
     executor.add_node(node);
 
-    std::cout << "[INFO] action_name=" << options->action_name << " mode=" << options->mode
-              << " order=" << options->order << std::endl;
+    std::cout << "[INFO] action_name=" << options->action_name << " mode=" << options->mode;
+    std::cout << " order=" << options->order << std::endl;
 
     if (!client->wait_for_action_server(std::chrono::seconds(options->server_wait_seconds))) {
         return Fail("action server not available within timeout");

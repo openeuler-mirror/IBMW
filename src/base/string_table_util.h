@@ -126,8 +126,8 @@ inline std::string FormatKeyValueTree(const std::vector<std::vector<StringType>>
     }
     for (const auto& row : table) {
         if (row.size() >= KEY_VALUE_COLUMNS) {
-            out << indent << std::left << std::setw(static_cast<int>(maxKey + CELL_PADDING))
-                << std::string(row[0]) + ": " << row[1] << "\n";
+            out << indent << std::left << std::setw(static_cast<int>(maxKey + CELL_PADDING));
+            out << std::string(row[0]) + ": " << row[1] << "\n";
         }
     }
     return out.str();

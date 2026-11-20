@@ -191,20 +191,20 @@ YAML::Node Config(const std::vector<std::string>& topics, bool pub,
          "    drivers:\n"
          "      - type: shm\n"
          "        options:\n"
-         "          benchmark_profile: "
-      << profile
-      << "\n"
+         "          benchmark_profile: ";
+    y << profile;
+    y << "\n"
          "          publisher_too_slow_policy: WAIT_FOR_CONSUMER\n"
          "          subscriber_queue_full_policy: BLOCK_PRODUCER\n"
-         "          subscriber_queue_capacity: 256\n"
-      << (pub ? "    publishers:\n" : "    subscribers:\n");
+         "          subscriber_queue_capacity: 256\n";
+    y << (pub ? "    publishers:\n" : "    subscribers:\n");
     for (const auto& t : topics) {
         y << "      - topic: \"" << t << "\"\n        enable_drivers: [shm]\n";
     }
     y << "  modules:\n"
          "    modules:\n"
-         "      - name: "
-      << (pub ? "ShmExtDynPub" : "ShmExtDynSub") << "\n";
+         "      - name: ";
+    y << (pub ? "ShmExtDynPub" : "ShmExtDynSub") << "\n";
     return YAML::Load(y.str());
 }
 

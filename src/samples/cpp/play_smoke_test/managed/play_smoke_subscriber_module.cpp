@@ -94,8 +94,8 @@ void PlaySmokeSubscriberModule::Receive(const std::string& topic, generated::Rec
     const auto count = received_.fetch_add(1) + 1;
     {
         std::lock_guard lock(output_mutex_);
-        output_ << topic << '|' << message.sequence << '|' << message.payload << '|' << message.serialization << '|'
-                << message.driver << '|' << timestamp << '\n';
+        output_ << topic << '|' << message.sequence << '|' << message.payload << '|' << message.serialization << '|';
+        output_ << message.driver << '|' << timestamp << '\n';
         output_.flush();
     }
     MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelInfo,

@@ -31,6 +31,7 @@
 #include <mutex>
 #include <random>
 #include <ratio>
+#include <sstream>
 #include <stdexcept>
 #include <system_error>
 #include <thread>
@@ -685,8 +686,8 @@ void RunMpmc(BoundedBlockingQueue<T>& q, int producers, int consumers, int perPr
     if (side.joinable()) {
         side.join();
     }
-    EXPECT_TRUE(Eventually([&got, &expected] { return got.load() >= expected; }, 60s))
-        << "got " << got << " of " << expected;
+    const bool allArrived = Eventually([&got, &expected] { return got.load() >= expected; }, 60s);
+    EXPECT_TRUE(allArrived) << "got " << got << " of " << expected;
     q.Abort();
     for (auto& t : threads) {
         t.join();
@@ -1445,8 +1446,8 @@ bool PopForPassesWakeupOnce(std::chrono::seconds timeout)
     EXPECT_EQ(popforResult.load(), 0);
     gate.Open();
     stalled.join();
-    EXPECT_TRUE(Eventually([&popped] { return popped[0].load() != -1 && popped[1].load() != -1; }, 5s))
-        << "a Pop slept with an item queued";
+    const bool bothPopped = Eventually([&popped] { return popped[0].load() != -1 && popped[1].load() != -1; }, 5s);
+    EXPECT_TRUE(bothPopped) << "a Pop slept with an item queued";
     // Abort() releases a Pop that missed its wakeup, so the test fails instead of hanging.
     AbortAndJoin(q, popfor, pops);
     EXPECT_EQ(popped[0].load() + popped[1].load(), 1);
@@ -1513,8 +1514,8 @@ TEST(BoundedBlockingQueueTest, ThrowingPopPassesWakeupOn)
     EXPECT_TRUE(StayAsleep({&tids[0], &tids[1]}));
     ThrowsOnAssign::throw_next = true;
     EXPECT_TRUE(q.Emplace(7));
-    EXPECT_TRUE(Eventually([&popped] { return popped[0].load() != -1 && popped[1].load() != -1; }, 5s))
-        << "a Pop slept with an item queued";
+    const bool bothPopped = Eventually([&popped] { return popped[0].load() != -1 && popped[1].load() != -1; }, 5s);
+    EXPECT_TRUE(bothPopped) << "a Pop slept with an item queued";
     q.Abort(); // releases a Pop that missed its wakeup
     for (auto& t : pops) {
         t.join();
@@ -1592,8 +1593,8 @@ TEST(BoundedBlockingQueueTest, BurstsReachSleepingConsumers)
         // EXPECT rather than ASSERT until the threads are joined.
         const bool ok = PushInBursts(q, got, capacity, kItems); // every Push returned and the queue drained
         if (ok) {
-            EXPECT_TRUE(Eventually([&got] { return got.load() == kItems; }))
-                << "got " << got.load() << " of " << kItems;
+            const bool allArrived = Eventually([&got] { return got.load() == kItems; });
+            EXPECT_TRUE(allArrived) << "got " << got.load() << " of " << kItems;
         }
         done = true;
         watchdog.join();
@@ -2012,15 +2013,14 @@ TEST(BoundedBlockingQueueTest, StarvedSpinnerDoesNotStallSteadyPushes)
         }
         q.Abort();
         starved.Join();
-        for (auto& t : consumers) {
-            t.join();
-        }
+        std::for_each(consumers.begin(), consumers.end(), [](std::thread& t) { t.join(); });
         if (!setUp) {
             GTEST_SKIP() << "needs 4 CPUs, a pinned thread and SCHED_IDLE";
         }
         const int allowed = c.items * (kIdleThreadsRun && c.consumers == 1 ? 15 : 10) / 100;
-        EXPECT_LE(late.load(), allowed) << "gap " << c.gap.count() << " us, " << c.consumers
-                                        << " consumers: " << late.load() << " of " << c.items << " items late";
+        std::ostringstream why;
+        why << "gap " << c.gap.count() << " us, " << c.consumers << " consumers: " << late.load() << " of " << c.items;
+        EXPECT_LE(late.load(), allowed) << why.str() << " items late";
     }
 }
 
@@ -2097,8 +2097,8 @@ TEST(BoundedBlockingQueueTest, StarvedSpinnerDoesNotDelayBursts)
         if (!setUp) {
             GTEST_SKIP() << "needs 4 CPUs, a pinned thread and SCHED_IDLE";
         }
-        EXPECT_LE(late.load(), kLateAllowed)
-            << starvedCount << " starved: " << late.load() << " of " << pushed << " items late";
+        const auto lateCount = late.load();
+        EXPECT_LE(lateCount, kLateAllowed) << starvedCount << " starved: " << lateCount << " of " << pushed << " late";
     }
 }
 

@@ -87,18 +87,18 @@ bool WriteArtifact(std::ostream& out, const std::vector<Record>& rs, const std::
         if (!r.origin_send_ns || r.receive_ns < r.origin_send_ns) {
             return false;
         }
-        out << "{\"schema\":\"" << kSchema << "\",\"kind\":\"record\",\"run_id\":" << Json(runId)
-            << ",\"lane\":" << Json(lane) << ",\"role\":" << Json(role) << ",\"sink_id\":" << Json(sinkId)
-            << ",\"pid\":" << pid << ",\"start_ticks\":" << ticks << ",\"seq\":" << r.seq
-            << ",\"origin_send_ns\":" << r.origin_send_ns << ",\"relay_receive_ns\":" << r.relay_receive_ns
-            << ",\"receive_ns\":" << r.receive_ns << ",\"latency_ns\":" << r.receive_ns - r.origin_send_ns
-            << ",\"topic\":" << Json(topic) << ",\"type\":\"" << kType << "\",\"payload_bytes\":4096,\"valid\":true}\n";
+        out << "{\"schema\":\"" << kSchema << "\",\"kind\":\"record\",\"run_id\":" << Json(runId);
+        out << ",\"lane\":" << Json(lane) << ",\"role\":" << Json(role) << ",\"sink_id\":" << Json(sinkId);
+        out << ",\"pid\":" << pid << ",\"start_ticks\":" << ticks << ",\"seq\":" << r.seq;
+        out << ",\"origin_send_ns\":" << r.origin_send_ns << ",\"relay_receive_ns\":" << r.relay_receive_ns;
+        out << ",\"receive_ns\":" << r.receive_ns << ",\"latency_ns\":" << r.receive_ns - r.origin_send_ns;
+        out << ",\"topic\":" << Json(topic) << ",\"type\":\"" << kType << "\",\"payload_bytes\":4096,\"valid\":true}\n";
     }
-    out << "{\"schema\":\"" << kSchema << "\",\"kind\":\"completion\",\"run_id\":" << Json(runId)
-        << ",\"lane\":" << Json(lane) << ",\"role\":" << Json(role) << ",\"sink_id\":" << Json(sinkId)
-        << ",\"pid\":" << pid << ",\"start_ticks\":" << ticks << ",\"record_count\":" << rs.size()
-        << ",\"topic\":" << Json(topic) << ",\"type\":\"" << kType
-        << "\",\"payload_bytes\":4096,\"complete\":" << (complete ? "true" : "false") << "}\n";
+    out << "{\"schema\":\"" << kSchema << "\",\"kind\":\"completion\",\"run_id\":" << Json(runId);
+    out << ",\"lane\":" << Json(lane) << ",\"role\":" << Json(role) << ",\"sink_id\":" << Json(sinkId);
+    out << ",\"pid\":" << pid << ",\"start_ticks\":" << ticks << ",\"record_count\":" << rs.size();
+    out << ",\"topic\":" << Json(topic) << ",\"type\":\"" << kType;
+    out << "\",\"payload_bytes\":4096,\"complete\":" << (complete ? "true" : "false") << "}\n";
     out.flush();
     return bool(out);
 }

@@ -214,11 +214,11 @@ void PrintControlsReport(const std::array<std::string_view, CONTROL_LANE_COUNT>&
         if (i != 0) {
             std::cout << ',';
         }
-        std::cout << '\"' << laneNames[i] << "\":{\"elapsed_ns\":" << results[i].elapsed_ns
-                  << ",\"ns_per_message\":" << results[i].ns_per_message << '}';
+        std::cout << '\"' << laneNames[i] << "\":{\"elapsed_ns\":" << results[i].elapsed_ns;
+        std::cout << ",\"ns_per_message\":" << results[i].ns_per_message << '}';
     }
-    std::cout << "},\"atomic\":{\"expected_count\":" << expectedAtomic << ",\"observed_count\":" << observedAtomic
-              << "},\"conservation_valid\":" << (conservationValid ? "true" : "false") << "}\n";
+    std::cout << "},\"atomic\":{\"expected_count\":" << expectedAtomic << ",\"observed_count\":" << observedAtomic;
+    std::cout << "},\"conservation_valid\":" << (conservationValid ? "true" : "false") << "}\n";
 }
 
 int RunControlsMode(ibmw::runtime::core::observability::Controller& metrics, bool countersRequested,
@@ -317,9 +317,9 @@ int RunHotMode(const ibmw_reporter_v1* api, std::string_view hotKind)
     }
 #endif
     const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end - begin).count();
-    std::cout << "{\"iterations\":" << kMeasured << ",\"elapsed_ns\":" << ns
-              << ",\"ns_per_op\":" << (static_cast<double>(ns) / kMeasured)
-              << ",\"reporter_bound\":" << (api ? "true" : "false") << "}\n";
+    std::cout << "{\"iterations\":" << kMeasured << ",\"elapsed_ns\":" << ns;
+    std::cout << ",\"ns_per_op\":" << (static_cast<double>(ns) / kMeasured);
+    std::cout << ",\"reporter_bound\":" << (api ? "true" : "false") << "}\n";
     return 0;
 }
 } // namespace

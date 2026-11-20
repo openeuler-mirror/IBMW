@@ -863,17 +863,17 @@ std::string FormatDuration(uint64_t nanoseconds)
 
 void PrintBagSummary(const BagInfo& info)
 {
-    std::cout << "Files:             " << info.files.size() << '\n'
-              << "Bag size:          " << info.total_size << " B\n"
-              << "Storage id:        " << info.storage_id << '\n'
-              << "Bag version:       " << info.version << '\n'
-              << "Duration:          " << FormatDuration(info.Duration()) << '\n'
-              << "Start:             " << info.start_timestamp << " ns\n"
-              << "End:               " << info.end_timestamp << " ns\n"
-              << "Messages:          " << info.message_count << '\n'
-              << "Closed cleanly:    " << (info.closed_cleanly ? "yes" : "no") << '\n'
-              << "Dropped messages:  " << info.dropped_message_count << '\n'
-              << "Duplicate copies:  " << info.duplicate_message_count << '\n';
+    std::cout << "Files:             " << info.files.size() << '\n';
+    std::cout << "Bag size:          " << info.total_size << " B\n";
+    std::cout << "Storage id:        " << info.storage_id << '\n';
+    std::cout << "Bag version:       " << info.version << '\n';
+    std::cout << "Duration:          " << FormatDuration(info.Duration()) << '\n';
+    std::cout << "Start:             " << info.start_timestamp << " ns\n";
+    std::cout << "End:               " << info.end_timestamp << " ns\n";
+    std::cout << "Messages:          " << info.message_count << '\n';
+    std::cout << "Closed cleanly:    " << (info.closed_cleanly ? "yes" : "no") << '\n';
+    std::cout << "Dropped messages:  " << info.dropped_message_count << '\n';
+    std::cout << "Duplicate copies:  " << info.duplicate_message_count << '\n';
     if (!info.error_message.empty()) {
         std::cout << "Recording error:    " << info.error_message << '\n';
     }
@@ -888,8 +888,8 @@ void PrintFileInformation(const BagInfo& info)
 {
     std::cout << "File information:\n";
     for (const auto& file : info.files) {
-        std::cout << "  " << file.path.filename().string() << "  size=" << file.size
-                  << " messages=" << file.message_count << " compression=" << file.compression;
+        std::cout << "  " << file.path.filename().string() << "  size=" << file.size;
+        std::cout << " messages=" << file.message_count << " compression=" << file.compression;
         if (!file.split_reason.empty()) {
             std::cout << " split_reason=" << file.split_reason;
         }
@@ -901,11 +901,11 @@ void PrintTopicInformation(const BagInfo& info)
 {
     std::cout << "\nTopic information:\n";
     for (const auto& channel : info.channels) {
-        std::cout << "  Topic: " << channel.topic.topic << '\n'
-                  << "    Type: " << channel.topic.msg_type << '\n'
-                  << "    Messages: " << channel.message_count << '\n'
-                  << "    Serialization: " << channel.topic.serialization_type << '\n'
-                  << "    QoS:";
+        std::cout << "  Topic: " << channel.topic.topic << '\n';
+        std::cout << "    Type: " << channel.topic.msg_type << '\n';
+        std::cout << "    Messages: " << channel.message_count << '\n';
+        std::cout << "    Serialization: " << channel.topic.serialization_type << '\n';
+        std::cout << "    QoS:";
         if (channel.topic.qos.Empty()) {
             std::cout << " {}\n";
             continue;
@@ -921,9 +921,9 @@ void PrintSchemaInformation(const BagInfo& info)
 {
     std::cout << "\nSchema information:\n";
     for (const auto& schema : info.schemas) {
-        std::cout << "  " << schema.descriptor.schema_name << " encoding=" << schema.descriptor.schema_encoding
-                  << " hash=" << schema.descriptor.schema_hash << " size=" << schema.descriptor.schema_data.size()
-                  << " valid=" << (schema.hash_valid ? "yes" : "no") << '\n';
+        std::cout << "  " << schema.descriptor.schema_name << " encoding=" << schema.descriptor.schema_encoding;
+        std::cout << " hash=" << schema.descriptor.schema_hash << " size=" << schema.descriptor.schema_data.size();
+        std::cout << " valid=" << (schema.hash_valid ? "yes" : "no") << '\n';
     }
 }
 
@@ -1046,9 +1046,9 @@ int RunConvert(int argc, const char* const* argv)
     MW_ASSERT(result.input_message_count == result.output_message_count,
               "Converted message count {} does not match input message count {}.", result.output_message_count,
               result.input_message_count);
-    std::cout << "Converted " << result.output_message_count << " message(s), " << result.channel_count
-              << " channel(s), and " << result.schema_count << " schema(s) from " << result.input_storage_id << " to "
-              << result.output_storage_id << " at '" << result.output_path.string() << "'.\n";
+    std::cout << "Converted " << result.output_message_count << " message(s), " << result.channel_count;
+    std::cout << " channel(s), and " << result.schema_count << " schema(s) from " << result.input_storage_id << " to ";
+    std::cout << result.output_storage_id << " at '" << result.output_path.string() << "'.\n";
     if (!result.input_closed_cleanly) {
         std::cout << "Warning: the input bag was not closed cleanly.\n";
     }
@@ -1218,8 +1218,8 @@ BagPlayer::EventCallback MakePlaybackEventCallback(const PlayCliOptions& options
     }
     if (options.log_level == "debug") {
         std::ostringstream line;
-        line << "Playback read-ahead queue: " << options.read_ahead_queue_size
-             << ", selected topics: " << options.topics.size() << ", remaps: " << options.remaps.size();
+        line << "Playback read-ahead queue: " << options.read_ahead_queue_size;
+        line << ", selected topics: " << options.topics.size() << ", remaps: " << options.remaps.size();
         PrintPlaybackLine(line.str());
     }
     return eventCallback;
@@ -1665,8 +1665,8 @@ private:
 
 void PrintRecordingStart(const RecordCliOptions& options)
 {
-    std::cout << "Recording to '" << std::filesystem::absolute(options.output).string() << "' using "
-              << options.storage_id << " storage\n";
+    std::cout << "Recording to '" << std::filesystem::absolute(options.output).string() << "' using ";
+    std::cout << options.storage_id << " storage\n";
     if (options.snapshot_mode) {
         std::cout << "Snapshot mode: send SIGUSR1 to PID " << ::getpid() << " to flush the current snapshot.\n";
     }
@@ -1857,8 +1857,8 @@ void PrintRecordSummary(const RecorderCoordinator& coordinator)
     const auto& summary = coordinator.Summary();
     std::cout << "Recorded " << summary.message_count << " message(s) to '" << summary.output_path.string() << "'.\n";
     if (const auto conflicts = coordinator.SchemaConflictMessages(); conflicts != 0) {
-        std::cerr << "Warning: dropped " << conflicts
-                  << " message(s) whose Schema conflicts with the one recorded for the same type.\n";
+        std::cerr << "Warning: dropped " << conflicts;
+        std::cerr << " message(s) whose Schema conflicts with the one recorded for the same type.\n";
     }
 }
 

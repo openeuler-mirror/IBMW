@@ -42,12 +42,12 @@ void Status(const ibmw::topology::Options& o, uint64_t received, uint64_t unique
         return;
     }
     std::ofstream f(o.status);
-    f << "{\"schema\":\"mw_perf.topology.status.v1\",\"role\":\"" << o.role << "\",\"sink_id\":\"" << o.sink_id
-      << "\",\"attempted_total\":" << o.warmup + o.count << ",\"attempted_measured\":" << o.count
-      << ",\"received_measured\":" << received << ",\"unique_measured\":" << unique
-      << ",\"missing\":" << o.count - std::min<uint64_t>(o.count, unique) << ",\"duplicate\":" << dup
-      << ",\"out_of_order\":" << order << ",\"invalid_payload\":" << bad
-      << ",\"invalid_timestamp\":0,\"valid\":" << (valid ? "true" : "false") << "}\n";
+    f << "{\"schema\":\"mw_perf.topology.status.v1\",\"role\":\"" << o.role << "\",\"sink_id\":\"" << o.sink_id;
+    f << "\",\"attempted_total\":" << o.warmup + o.count << ",\"attempted_measured\":" << o.count;
+    f << ",\"received_measured\":" << received << ",\"unique_measured\":" << unique;
+    f << ",\"missing\":" << o.count - std::min<uint64_t>(o.count, unique) << ",\"duplicate\":" << dup;
+    f << ",\"out_of_order\":" << order << ",\"invalid_payload\":" << bad;
+    f << ",\"invalid_timestamp\":0,\"valid\":" << (valid ? "true" : "false") << "}\n";
 }
 // Receive-side counters and samples of one sink.
 struct SinkState {

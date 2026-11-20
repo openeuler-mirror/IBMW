@@ -193,8 +193,9 @@ std::string RuntimeImagesJson(const std::vector<RuntimeImage>& images)
         if (i) {
             o << ',';
         }
-        o << "{\"name\":" << J(images[i].name) << ",\"path\":" << J(images[i].path) << ",\"role\":" << J(images[i].role)
-          << ",\"sha256\":" << J(images[i].sha) << ",\"source\":" << J(images[i].source) << '}';
+        o << "{\"name\":" << J(images[i].name) << ",\"path\":" << J(images[i].path);
+        o << ",\"role\":" << J(images[i].role);
+        o << ",\"sha256\":" << J(images[i].sha) << ",\"source\":" << J(images[i].source) << '}';
     }
     o << ']';
     return o.str();
@@ -605,19 +606,19 @@ std::string CanonicalRequest(const Request& r)
     }
     o << ",\"path_id\":" << J(r.path);
     if (g_protocol_v2) {
-        o << ",\"protocol\":\"mw_perf.ohos_remote_capture.request.v2\""
-          << ",\"ready_timeout_ms\":" << r.ready_timeout << ",\"registration_contract\":{\"id\":" << J(r.contract)
-          << ",\"sha256\":" << J(r.contract_sha) << '}';
+        o << ",\"protocol\":\"mw_perf.ohos_remote_capture.request.v2\"";
+        o << ",\"ready_timeout_ms\":" << r.ready_timeout << ",\"registration_contract\":{\"id\":" << J(r.contract);
+        o << ",\"sha256\":" << J(r.contract_sha) << '}';
     }
     o << ",\"request_challenge\":" << J(r.challenge) << ",\"run_id\":" << J(r.run) << ",\"run_root\":" << J(r.root);
     if (g_protocol_v2) {
         o << ",\"runtime_images\":" << RuntimeImagesJson(r.images);
     }
-    o << ",\"timeout_ms\":" << r.timeout << ",\"topology_generation\":" << J(r.gen)
-      << ",\"topology_sha256\":" << J(r.topo) << ",\"trace_mode\":" << J(r.mode);
+    o << ",\"timeout_ms\":" << r.timeout << ",\"topology_generation\":" << J(r.gen);
+    o << ",\"topology_sha256\":" << J(r.topo) << ",\"trace_mode\":" << J(r.mode);
     if (g_protocol_v2) {
-        o << ",\"trust_registration\":{\"id\":" << J(r.trust_registration)
-          << ",\"sha256\":" << J(r.trust_registration_sha) << "},\"workload_id\":" << J(r.workload);
+        o << ",\"trust_registration\":{\"id\":" << J(r.trust_registration);
+        o << ",\"sha256\":" << J(r.trust_registration_sha) << "},\"workload_id\":" << J(r.workload);
     }
     o << '}';
     return o.str();

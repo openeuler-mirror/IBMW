@@ -122,26 +122,27 @@ TEST_F(ConfigSubsystemTempCfgTest, DoesNotFollowPlantedSymlink)
 // Writes a config whose env_mod section uses ${ENV} in every kind of YAML scalar position.
 void WriteEnvConfig(const fs::path& file, const fs::path& tmpDir)
 {
-    std::ofstream(file) << "ibmw:\n"
-                           "  config:\n"
-                           "    temp_cfg_path: "
-                        << tmpDir.string()
-                        << "\n"
-                           "env_mod:\n"
-                           "  path: ${IBMW_T020_INJECT}\n"
-                           "  inline: pre-${IBMW_T020_PLAIN}-post\n"
-                           "  port: ${IBMW_T020_PORT}\n"
-                           "  ${IBMW_T020_KEY}: keyed\n"
-                           "  flow: [\"${IBMW_T020_PLAIN}\", b]\n"
-                           "  block:\n"
-                           "    - ${IBMW_T020_PLAIN}\n"
-                           "  anchor: &a ${IBMW_T020_NESTED}\n"
-                           "  alias: *a\n"
-                           "  unset: ${IBMW_T020_UNSET}\n"
-                           "  quoted_unset: \"${IBMW_T020_UNSET}\"\n"
-                           "  null_value: ${IBMW_T020_NULL}\n"
-                           "  unset_item:\n"
-                           "    - ${IBMW_T020_UNSET}\n";
+    std::ofstream config(file);
+    config << "ibmw:\n"
+              "  config:\n"
+              "    temp_cfg_path: ";
+    config << tmpDir.string();
+    config << "\n"
+              "env_mod:\n"
+              "  path: ${IBMW_T020_INJECT}\n"
+              "  inline: pre-${IBMW_T020_PLAIN}-post\n"
+              "  port: ${IBMW_T020_PORT}\n"
+              "  ${IBMW_T020_KEY}: keyed\n"
+              "  flow: [\"${IBMW_T020_PLAIN}\", b]\n"
+              "  block:\n"
+              "    - ${IBMW_T020_PLAIN}\n"
+              "  anchor: &a ${IBMW_T020_NESTED}\n"
+              "  alias: *a\n"
+              "  unset: ${IBMW_T020_UNSET}\n"
+              "  quoted_unset: \"${IBMW_T020_UNSET}\"\n"
+              "  null_value: ${IBMW_T020_NULL}\n"
+              "  unset_item:\n"
+              "    - ${IBMW_T020_UNSET}\n";
 }
 
 void SetEnvConfigVariables()

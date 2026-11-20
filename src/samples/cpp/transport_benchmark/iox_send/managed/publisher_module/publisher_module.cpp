@@ -53,12 +53,13 @@ bool WriteStatusFile(const std::string& statusPath, const PublisherRunStatus& st
     {
         std::ofstream status(temporaryPath, std::ios::trunc);
         if (status) {
-            status << "{\n"
-                   << "  \"completion\": " << (statusValue.completion ? "true" : "false") << ",\n"
-                   << "  \"attempted_total\": " << statusValue.attempted_total << ",\n"
-                   << "  \"attempted_measured\": " << statusValue.attempted_measured << ",\n"
-                   << "  \"valid\": " << (statusValue.valid ? "true" : "false") << "\n"
-                   << "}\n";
+            status << "{\n";
+            status << "  \"completion\": " << (statusValue.completion ? "true" : "false") << ",\n";
+            status << "  \"attempted_total\": " << statusValue.attempted_total << ",\n";
+            status << "  \"attempted_measured\": " << statusValue.attempted_measured << ",\n";
+            status << "  \"valid\": " << (statusValue.valid ? "true" : "false");
+            status << "\n"
+                      "}\n";
             status.flush();
             written = status.good();
         }

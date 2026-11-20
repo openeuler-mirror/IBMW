@@ -124,9 +124,9 @@ public:
     {
         auto s = Compute();
         auto toUs = [](double ns) { return ns / NS_PER_US; };
-        out << label_ << ',' << s.count << ',' << toUs(s.min_ns) << ',' << toUs(s.avg_ns) << ',' << toUs(s.stddev_ns)
-            << ',' << toUs(s.p50_ns) << ',' << toUs(s.p90_ns) << ',' << toUs(s.p99_ns) << ',' << toUs(s.p999_ns) << ','
-            << toUs(s.max_ns) << '\n';
+        out << label_ << ',' << s.count << ',' << toUs(s.min_ns) << ',' << toUs(s.avg_ns) << ',' << toUs(s.stddev_ns);
+        out << ',' << toUs(s.p50_ns) << ',' << toUs(s.p90_ns) << ',' << toUs(s.p99_ns) << ',' << toUs(s.p999_ns) << ',';
+        out << toUs(s.max_ns) << '\n';
     }
 
     // Human-readable single-line summary (us units).
@@ -134,11 +134,12 @@ public:
     {
         auto s = Compute();
         std::ostringstream out;
-        out << std::fixed << std::setprecision(SUMMARY_DECIMALS) << '[' << label_ << "] n=" << s.count
-            << " min=" << s.min_ns / NS_PER_US << "us avg=" << s.avg_ns / NS_PER_US << "us p50=" << s.p50_ns / NS_PER_US
-            << "us p90=" << s.p90_ns / NS_PER_US << "us p99=" << s.p99_ns / NS_PER_US
-            << "us p99.9=" << s.p999_ns / NS_PER_US << "us max=" << s.max_ns / NS_PER_US
-            << "us stddev=" << s.stddev_ns / NS_PER_US << "us";
+        out << std::fixed << std::setprecision(SUMMARY_DECIMALS) << '[' << label_ << "] n=" << s.count;
+        out << " min=" << s.min_ns / NS_PER_US << "us avg=" << s.avg_ns / NS_PER_US;
+        out << "us p50=" << s.p50_ns / NS_PER_US;
+        out << "us p90=" << s.p90_ns / NS_PER_US << "us p99=" << s.p99_ns / NS_PER_US;
+        out << "us p99.9=" << s.p999_ns / NS_PER_US << "us max=" << s.max_ns / NS_PER_US;
+        out << "us stddev=" << s.stddev_ns / NS_PER_US << "us";
         return out.str();
     }
 

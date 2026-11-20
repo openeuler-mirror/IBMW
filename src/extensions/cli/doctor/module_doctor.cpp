@@ -30,8 +30,8 @@ namespace graph = runtime::core::runtime_graph;
 
 void PrintSummary(const ModuleCheckSummary& summary)
 {
-    std::cout << "Module lifecycle checks: " << summary.ok << " OK, " << summary.warnings << " WARN, "
-              << summary.skipped << " SKIP";
+    std::cout << "Module lifecycle checks: " << summary.ok << " OK, " << summary.warnings << " WARN, ";
+    std::cout << summary.skipped << " SKIP";
     if (summary.query_errors) {
         std::cout << "; query errors: " << summary.query_errors;
     }
@@ -127,8 +127,8 @@ void PrintModuleResults(const graph::RuntimeRegistration& runtime, const std::ve
             (result.status != CheckStatus::kSkipped || mode.failedOnly)) {
             continue;
         }
-        std::cout << '[' << status << "] module runtime=" << std::quoted(runtime.runtime_id) << " pid=" << runtime.pid
-                  << " module=" << std::quoted(result.module) << " kind=" << result.kind << " phase=" << result.phase;
+        std::cout << '[' << status << "] module runtime=" << std::quoted(runtime.runtime_id) << " pid=" << runtime.pid;
+        std::cout << " module=" << std::quoted(result.module) << " kind=" << result.kind << " phase=" << result.phase;
         if (mode.report) {
             std::cout << " updated_at_unix_ms=" << result.updated_at_unix_ms;
         }

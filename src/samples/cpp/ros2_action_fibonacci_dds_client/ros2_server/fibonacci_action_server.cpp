@@ -87,9 +87,9 @@ std::optional<Options> ParseArgs(int argc, char* argv[])
         const std::string arg = argv[i++];
         if (arg == "--help" || arg == "-h") {
             std::cout << "Usage: fibonacci_action_server [options]\n"
-                      << "  --action-name <name>        Action name (default: /fibonacci)\n"
-                      << "  --feedback-delay-ms <ms>    Delay between feedback frames (default: 50)\n"
-                      << "  --help                      Show this message\n";
+                         "  --action-name <name>        Action name (default: /fibonacci)\n"
+                         "  --feedback-delay-ms <ms>    Delay between feedback frames (default: 50)\n"
+                         "  --help                      Show this message\n";
             options.show_help = true;
             return options;
         }
@@ -141,8 +141,8 @@ public:
 
     void PrintReady() const
     {
-        std::cout << "SERVER_READY action_name=" << options_.action_name
-                  << " feedback_delay_ms=" << options_.feedback_delay_ms << std::endl;
+        std::cout << "SERVER_READY action_name=" << options_.action_name;
+        std::cout << " feedback_delay_ms=" << options_.feedback_delay_ms << std::endl;
         std::cout.flush();
     }
 

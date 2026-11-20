@@ -398,8 +398,8 @@ TEST(NetTcpServerTest, SendQueueToSlowPeerIsBounded)
 
     const size_t delivered = DrainSocket(sock) / (6 + kMsgSize);
     EXPECT_GE(delivered, kSendQueueLimit / kMsgSize); // at least the queue limit got through
-    EXPECT_LE(delivered, KernelBufferedBytes() / kMsgSize + kSendQueueLimit / kMsgSize + 8)
-        << "more than the send queue limit was held";
+    const auto deliveredLimit = KernelBufferedBytes() / kMsgSize + kSendQueueLimit / kMsgSize + 8;
+    EXPECT_LE(delivered, deliveredLimit) << "more than the send queue limit was held";
     svr->Shutdown();
 }
 
@@ -431,8 +431,8 @@ TEST(NetTcpClientTest, SendQueueToSlowPeerIsBounded)
 
     const size_t delivered = DrainSocket(sock) / (6 + kMsgSize);
     EXPECT_GE(delivered, kSendQueueLimit / kMsgSize);
-    EXPECT_LE(delivered, KernelBufferedBytes() / kMsgSize + kSendQueueLimit / kMsgSize + 8)
-        << "more than the send queue limit was held";
+    const auto deliveredLimit = KernelBufferedBytes() / kMsgSize + kSendQueueLimit / kMsgSize + 8;
+    EXPECT_LE(delivered, deliveredLimit) << "more than the send queue limit was held";
     cli->Shutdown();
 }
 

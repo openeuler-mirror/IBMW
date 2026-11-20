@@ -919,9 +919,9 @@ void ExpectLateOverflowReport(const ChildResult& r, bool refreshed)
     const std::string pcLine = HeaderLine(r.out, "*** pc 0x");
     if (refreshed) {
         EXPECT_NE(pcLine.find("libibmw_selfdev_crash_handler_late_lib.so+0x"), std::string::npos) << r.out;
-        EXPECT_NE(r.out.find("libibmw_selfdev_crash_handler_late_lib.so+0x", r.out.find("*** raw stacktrace")),
-                  std::string::npos)
-            << r.out;
+        const auto lateLibFrame =
+            r.out.find("libibmw_selfdev_crash_handler_late_lib.so+0x", r.out.find("*** raw stacktrace"));
+        EXPECT_NE(lateLibFrame, std::string::npos) << r.out;
     } else {
         EXPECT_NE(pcLine.find("(not in a loaded module)"), std::string::npos) << r.out;
     }
@@ -1003,8 +1003,8 @@ TEST(CrashHandlerTest, CallIntoDataInsideModuleNamesCaller)
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
     EXPECT_NE(HeaderLine(r.out, "*** pc 0x").find("ibmw_selfdev_crash_handler_test+0x"), std::string::npos) << r.out;
-    EXPECT_NE(HeaderLine(r.out, "*** caller 0x").find("ibmw_selfdev_crash_handler_test+0x"), std::string::npos)
-        << r.out;
+    const auto callerFrame = HeaderLine(r.out, "*** caller 0x").find("ibmw_selfdev_crash_handler_test+0x");
+    EXPECT_NE(callerFrame, std::string::npos) << r.out;
     EXPECT_EQ(r.out.find("faulted"), std::string::npos) << r.out;
     EXPECT_NE(r.out.find("*** end of stacktrace"), std::string::npos) << r.out;
     EXPECT_EQ(FrameIndexOf(r.out, "g_data_not_code"), 0) << r.out;
@@ -1309,8 +1309,8 @@ TEST(CrashHandlerTest, SentSignalNamesSenderInsteadOfFaultAddress)
 #else
         const std::string& sender = tid;
 #endif
-        EXPECT_NE(header.find(", sent by pid " + sender + " uid " + uid + ", pc 0x"), std::string::npos)
-            << c.name << ": " << header;
+        const auto senderInfo = header.find(", sent by pid " + sender + " uid " + uid + ", pc 0x");
+        EXPECT_NE(senderInfo, std::string::npos) << c.name << ": " << header;
         EXPECT_EQ(r.out.find("*** caller"), std::string::npos) << c.name << "\n" << r.out;
         EXPECT_NE(r.out.find("*** end of stacktrace"), std::string::npos) << c.name << "\n" << r.out;
     }
@@ -1356,8 +1356,8 @@ TEST(CrashHandlerTest, SeccompTrapShowsCallAddress)
             _exit(142);
         },
         15); // killAfterSec = 15
-    ASSERT_TRUE(WIFSIGNALED(r.status)) << "exit " << (WIFEXITED(r.status) ? WEXITSTATUS(r.status) : -1) << "\n"
-                                       << r.out;
+    const int exitCode = WIFEXITED(r.status) ? WEXITSTATUS(r.status) : -1;
+    ASSERT_TRUE(WIFSIGNALED(r.status)) << "exit " << exitCode << "\n" << r.out;
     EXPECT_EQ(WTERMSIG(r.status), SIGSYS) << r.out;
     const std::string header = HeaderLine(r.out, "*** IBMW crash: signal ");
     EXPECT_EQ(header.rfind("*** IBMW crash: signal 31 (SIGSYS), code 1, call addr 0x", 0), 0u) << header;
@@ -1625,9 +1625,8 @@ TEST(CrashHandlerTest, WatchdogRestoresInterruptedContext)
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
     EXPECT_NE(r.out.find("*** caller 0x"), std::string::npos) << r.out;
-    EXPECT_NE(r.out.find("*** IBMW crash: report timed out"), std::string::npos)
-        << "the walk did not hang: the handler did not call the test's _Unwind_GetIPInfo\n"
-        << r.out;
+    const std::string why = "the walk did not hang: the handler did not call the test's _Unwind_GetIPInfo\n" + r.out;
+    EXPECT_NE(r.out.find("*** IBMW crash: report timed out"), std::string::npos) << why;
     EXPECT_EQ(r.out.find("*** end of stacktrace"), std::string::npos) << r.out;
     ASSERT_EQ(g_shared->recorded, 1);
     EXPECT_EQ(g_shared->fault_pc, 0x1234u);
@@ -1686,9 +1685,9 @@ TEST(CrashHandlerTest, WatchdogHandedOverFromJoiningThreadRestoresContext)
     ASSERT_TRUE(WIFSIGNALED(r.status)) << r.out;
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
     EXPECT_LT(elapsedMs, 2000) << r.out;
-    EXPECT_NE(r.out.find("*** IBMW crash: report timed out"), std::string::npos)
-        << "the walk did not hang, or the reporting thread did not take the handed-over signal\n"
-        << r.out;
+    const std::string why =
+        "the walk did not hang, or the reporting thread did not take the handed-over signal\n" + r.out;
+    EXPECT_NE(r.out.find("*** IBMW crash: report timed out"), std::string::npos) << why;
     ASSERT_EQ(g_shared->recorded, 1);
     EXPECT_EQ(g_shared->fault_pc, 0x1234u);
     EXPECT_NE(g_shared->pc_during_walk, 0x1234u);
@@ -1718,9 +1717,8 @@ TEST(CrashHandlerTest, FaultWhileDemanglingForCallbackIsSymbolLookupFault)
     EXPECT_EQ(WTERMSIG(r.status), SIGSEGV) << r.out;
     // output_fd does not demangle: its report is complete.
     EXPECT_NE(r.out.find("*** end of stacktrace"), std::string::npos) << r.out;
-    EXPECT_NE(r.out.find("*** IBMW crash: symbol lookup faulted"), std::string::npos)
-        << "no fault: the handler did not call the test's __cxa_demangle\n"
-        << r.out;
+    const std::string why = "no fault: the handler did not call the test's __cxa_demangle\n" + r.out;
+    EXPECT_NE(r.out.find("*** IBMW crash: symbol lookup faulted"), std::string::npos) << why;
     EXPECT_EQ(r.out.find("report callback faulted"), std::string::npos) << r.out;
     EXPECT_TRUE(r.extra.empty()) << r.extra;
 }

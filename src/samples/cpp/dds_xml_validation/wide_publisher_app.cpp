@@ -37,8 +37,8 @@ int main(int argc, char** argv)
     } catch (const std::exception& exception) {
         std::cerr << exception.what() << '\n';
         std::cout << "IBMW_XML_WIDE_RESULT role=publisher status=FAIL topics=0 "
-                     "service=FAIL"
-                  << std::endl;
+                     "service=FAIL";
+        std::cout << std::endl;
         return 1;
     }
 }

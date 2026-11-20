@@ -151,10 +151,9 @@ bool PrintProvenance()
     const std::string fastcdrLibrary =
         PrintDladdr("FastCDR", dlsym(RTLD_DEFAULT, "_ZN8eprosima7fastcdr3Cdr23serialize_encapsulationEv"));
 #ifdef IBMW_EXPECTED_DDS_PREFIX
-    EXPECT_TRUE(IsUnderExpectedPrefix(fastddsLibrary))
-        << "FastDDS runtime library escaped " << IBMW_EXPECTED_DDS_PREFIX;
-    EXPECT_TRUE(IsUnderExpectedPrefix(fastcdrLibrary))
-        << "FastCDR runtime library escaped " << IBMW_EXPECTED_DDS_PREFIX;
+    const std::string escaped = std::string(" runtime library escaped ") + IBMW_EXPECTED_DDS_PREFIX;
+    EXPECT_TRUE(IsUnderExpectedPrefix(fastddsLibrary)) << "FastDDS" << escaped;
+    EXPECT_TRUE(IsUnderExpectedPrefix(fastcdrLibrary)) << "FastCDR" << escaped;
 #endif
     return !fastddsLibrary.empty() && !fastcdrLibrary.empty();
 }
@@ -299,13 +298,11 @@ TEST(DdsNativeIdentityRoundTrip, WriterAssignedIdentityReachesReaderUnchanged)
     ASSERT_NE(writer, nullptr);
     ASSERT_NE(reader, nullptr);
 
-    ASSERT_TRUE(WaitUntil(
-        [&writer] {
-            dds::PublicationMatchedStatus status{};
-            return writer->get_publication_matched_status(status) == compat::kReturnCodeOk && status.current_count > 0;
-        },
-        5s))
-        << "writer and reader did not match before timeout";
+    auto matched = [&writer] {
+        dds::PublicationMatchedStatus status{};
+        return writer->get_publication_matched_status(status) == compat::kReturnCodeOk && status.current_count > 0;
+    };
+    ASSERT_TRUE(WaitUntil(matched, 5s)) << "writer and reader did not match before timeout";
 
     ibmw::dds::GenericMsg sent;
     const std::vector<uint8_t> payload = FillUniqueSample(sent);
@@ -316,13 +313,11 @@ TEST(DdsNativeIdentityRoundTrip, WriterAssignedIdentityReachesReaderUnchanged)
 
     ibmw::dds::GenericMsg received;
     dds::SampleInfo sampleInfo{};
-    ASSERT_TRUE(WaitUntil(
-        [&reader, &received, &sampleInfo] {
-            const auto result = reader->take_next_sample(&received, &sampleInfo);
-            return result == compat::kReturnCodeOk && sampleInfo.valid_data;
-        },
-        5s))
-        << "reader did not receive valid data before timeout";
+    auto takeValid = [&reader, &received, &sampleInfo] {
+        const auto result = reader->take_next_sample(&received, &sampleInfo);
+        return result == compat::kReturnCodeOk && sampleInfo.valid_data;
+    };
+    ASSERT_TRUE(WaitUntil(takeValid, 5s)) << "reader did not receive valid data before timeout";
 
     EXPECT_EQ(received.serialization_type(), sent.serialization_type());
     EXPECT_EQ(received.data(), payload);
@@ -582,8 +577,8 @@ TEST(DdsNativeIdentityRoundTrip, OrdinaryNonPlainSingleDriverSyncCallbackPreserv
     ASSERT_FALSE(IsPlain(MakeTypeSupport()));
     auto* writer = driver.GetDataWriter(ddsTopic);
     ASSERT_NE(writer, nullptr);
-    ASSERT_TRUE(WaitUntil([&driver, &ddsTopic] { return driver.GetPublicationMatchedCount(ddsTopic) == 1; }, 5s))
-        << "driver writer did not match the driver reader";
+    auto oneMatch = [&driver, &ddsTopic] { return driver.GetPublicationMatchedCount(ddsTopic) == 1; };
+    ASSERT_TRUE(WaitUntil(oneMatch, 5s)) << "driver writer did not match the driver reader";
 
     ibmw::dds::GenericMsg sent;
     FillUniqueSample(sent);

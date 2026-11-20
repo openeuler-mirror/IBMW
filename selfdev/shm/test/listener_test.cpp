@@ -282,8 +282,8 @@ TEST(ShmListenerTest, NoLostWakeupsUnderStress)
         t.join();
     }
     for (int i = 0; i < kPairs; ++i) {
-        EXPECT_TRUE(WaitFor([&counters, &i] { return counters[i].taken.load() == kPer; }, 20s))
-            << i << ": " << counters[i].taken.load();
+        const bool allTaken = WaitFor([&counters, &i] { return counters[i].taken.load() == kPer; }, 20s);
+        EXPECT_TRUE(allTaken) << i << ": " << counters[i].taken.load();
         EXPECT_EQ(pubs[i]->Stats().evictions, 0u);
     }
 }

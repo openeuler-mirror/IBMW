@@ -479,19 +479,19 @@ uint16_t SamplingPermyriad(RuntimeMode value) noexcept
 std::string MetaJson()
 {
     std::ostringstream out;
-    out << "{\"schema\":\"mw_perf.dds_comm_trace.meta.v1\","
-        << "\"run_id\":\"" << binding.run_id << "\","
-        << "\"capability_id\":\"" << binding.capability_id << "\","
-        << "\"path_id\":\"" << binding.path_id << "\","
-        << "\"deployment_mode\":\"" << binding.deployment_mode << "\","
-        << "\"finalized\":true,"
-        << "\"stream_id\":\"" << stream_hex << "\","
-        << "\"producer_pid\":" << process_id << ',' << "\"producer_start_time_ticks\":" << process_start_ticks << ','
-        << "\"topology_generation\":\"" << binding.topology_generation << "\","
-        << "\"topology_sha256\":\"" << binding.topology_sha256 << "\","
-        << "\"trace_mode\":\"" << ModeName(binding.mode) << "\","
-        << "\"sampling_algorithm\":" << static_cast<unsigned>(SamplingAlgorithm(binding.mode)) << ','
-        << "\"sampling_permyriad\":" << SamplingPermyriad(binding.mode) << "}\n";
+    out << "{\"schema\":\"mw_perf.dds_comm_trace.meta.v1\",";
+    out << "\"run_id\":\"" << binding.run_id << "\",";
+    out << "\"capability_id\":\"" << binding.capability_id << "\",";
+    out << "\"path_id\":\"" << binding.path_id << "\",";
+    out << "\"deployment_mode\":\"" << binding.deployment_mode << "\",";
+    out << "\"finalized\":true,";
+    out << "\"stream_id\":\"" << stream_hex << "\",";
+    out << "\"producer_pid\":" << process_id << ',' << "\"producer_start_time_ticks\":" << process_start_ticks << ',';
+    out << "\"topology_generation\":\"" << binding.topology_generation << "\",";
+    out << "\"topology_sha256\":\"" << binding.topology_sha256 << "\",";
+    out << "\"trace_mode\":\"" << ModeName(binding.mode) << "\",";
+    out << "\"sampling_algorithm\":" << static_cast<unsigned>(SamplingAlgorithm(binding.mode)) << ',';
+    out << "\"sampling_permyriad\":" << SamplingPermyriad(binding.mode) << "}\n";
     return out.str();
 }
 
@@ -813,24 +813,25 @@ bool ParseManagedBinding(RuntimeMode requestedMode, Binding* parsed, int* duplic
 std::string SealJson(bool finalized)
 {
     std::ostringstream out;
-    out << "{\"schema\":\"mw_perf.dds_comm_trace.seal.v1\","
-        << "\"run_id\":\"" << binding.run_id << "\","
-        << "\"capability_id\":\"" << binding.capability_id << "\","
-        << "\"path_id\":\"" << binding.path_id << "\","
-        << "\"deployment_mode\":\"" << binding.deployment_mode << "\","
-        << "\"finalized\":" << (finalized ? "true" : "false") << ',' << "\"stream_id\":\"" << stream_hex << "\","
-        << "\"producer_pid\":" << process_id << ',' << "\"producer_start_time_ticks\":" << process_start_ticks << ','
-        << "\"trace_mode\":\"" << ModeName(binding.mode) << "\","
-        << "\"sampling_algorithm\":" << static_cast<unsigned>(SamplingAlgorithm(binding.mode)) << ','
-        << "\"sampling_permyriad\":" << SamplingPermyriad(binding.mode) << ',' << "\"segment_count\":" << next_segment
-        << ',' << "\"record_count\":" << exported_count.load() << ',' << "\"exported\":" << exported_count.load() << ','
-        << "\"dropped\":" << dropped_count.load() << ",\"invalid_identity\":" << invalid_identity_count.load() << ','
-        << "\"unsupported_async\":" << unsupported_async_count.load() << ','
-        << "\"export_discarded\":" << export_discarded_count.load() << ','
-        << "\"io_error\":" << (io_error.load() ? "true" : "false") << ','
-        << "\"sealed\":" << (sealed.load() ? "true" : "false") << ',' << "\"pending\":" << Pending()
-        << ",\"active_producers\":" << (producer_gate.load(std::memory_order_acquire) & kProducerGateCountMask)
-        << "}\n";
+    out << "{\"schema\":\"mw_perf.dds_comm_trace.seal.v1\",";
+    out << "\"run_id\":\"" << binding.run_id << "\",";
+    out << "\"capability_id\":\"" << binding.capability_id << "\",";
+    out << "\"path_id\":\"" << binding.path_id << "\",";
+    out << "\"deployment_mode\":\"" << binding.deployment_mode << "\",";
+    out << "\"finalized\":" << (finalized ? "true" : "false") << ',' << "\"stream_id\":\"" << stream_hex << "\",";
+    out << "\"producer_pid\":" << process_id << ',' << "\"producer_start_time_ticks\":" << process_start_ticks << ',';
+    out << "\"trace_mode\":\"" << ModeName(binding.mode) << "\",";
+    out << "\"sampling_algorithm\":" << static_cast<unsigned>(SamplingAlgorithm(binding.mode)) << ',';
+    out << "\"sampling_permyriad\":" << SamplingPermyriad(binding.mode) << ',' << "\"segment_count\":" << next_segment;
+    out << ',' << "\"record_count\":" << exported_count.load() << ',';
+    out << "\"exported\":" << exported_count.load() << ',';
+    out << "\"dropped\":" << dropped_count.load() << ",\"invalid_identity\":" << invalid_identity_count.load() << ',';
+    out << "\"unsupported_async\":" << unsupported_async_count.load() << ',';
+    out << "\"export_discarded\":" << export_discarded_count.load() << ',';
+    out << "\"io_error\":" << (io_error.load() ? "true" : "false") << ',';
+    out << "\"sealed\":" << (sealed.load() ? "true" : "false") << ',' << "\"pending\":" << Pending();
+    out << ",\"active_producers\":" << (producer_gate.load(std::memory_order_acquire) & kProducerGateCountMask);
+    out << "}\n";
     return out.str();
 }
 
@@ -892,13 +893,13 @@ void ExportExact() noexcept
 std::string ExactMetaJson()
 {
     std::ostringstream out;
-    out << "{\"schema\":\"mw_perf.dds_exact_callback.meta.v1\","
-        << "\"run_id\":\"" << binding.run_id << "\",\"capability_id\":\"" << binding.capability_id
-        << "\",\"path_id\":\"" << binding.path_id << "\",\"deployment_mode\":\"managed\",\"finalized\":true,"
-        << "\"stream_id\":\"" << stream_hex << "\",\"producer_pid\":" << process_id
-        << ",\"producer_start_time_ticks\":" << process_start_ticks << ",\"topology_generation\":\""
-        << binding.topology_generation << "\",\"topology_sha256\":\"" << binding.topology_sha256
-        << "\",\"trace_mode\":\"full\",\"record_size\":72}\n";
+    out << "{\"schema\":\"mw_perf.dds_exact_callback.meta.v1\",";
+    out << "\"run_id\":\"" << binding.run_id << "\",\"capability_id\":\"" << binding.capability_id;
+    out << "\",\"path_id\":\"" << binding.path_id << "\",\"deployment_mode\":\"managed\",\"finalized\":true,";
+    out << "\"stream_id\":\"" << stream_hex << "\",\"producer_pid\":" << process_id;
+    out << ",\"producer_start_time_ticks\":" << process_start_ticks << ",\"topology_generation\":\"";
+    out << binding.topology_generation << "\",\"topology_sha256\":\"" << binding.topology_sha256;
+    out << "\",\"trace_mode\":\"full\",\"record_size\":72}\n";
     return out.str();
 }
 
@@ -906,19 +907,19 @@ std::string ExactSealJson(bool finalized)
 {
     const ExactSnapshot snapshot = ExactSnapshotNow();
     std::ostringstream out;
-    out << "{\"schema\":\"mw_perf.dds_exact_callback.seal.v1\","
-        << "\"run_id\":\"" << binding.run_id << "\",\"capability_id\":\"" << binding.capability_id
-        << "\",\"path_id\":\"" << binding.path_id
-        << "\",\"deployment_mode\":\"managed\",\"finalized\":" << (finalized ? "true" : "false") << ",\"stream_id\":\""
-        << stream_hex << "\",\"producer_pid\":" << process_id
-        << ",\"producer_start_time_ticks\":" << process_start_ticks
-        << ",\"trace_mode\":\"full\",\"record_count\":" << exact_exported.load() << ",\"dropped\":" << snapshot.dropped
-        << ",\"invalid_identity\":" << snapshot.invalid_identity
-        << ",\"missing_registration\":" << snapshot.missing_registration
-        << ",\"unsupported_async\":" << snapshot.unsupported_async
-        << ",\"unsupported_multi_handler\":" << snapshot.unsupported_multi_handler
-        << ",\"pending\":" << snapshot.pending << ",\"io_error\":" << (io_error.load() ? "true" : "false")
-        << ",\"sealed\":" << (sealed.load() ? "true" : "false") << "}\n";
+    out << "{\"schema\":\"mw_perf.dds_exact_callback.seal.v1\",";
+    out << "\"run_id\":\"" << binding.run_id << "\",\"capability_id\":\"" << binding.capability_id;
+    out << "\",\"path_id\":\"" << binding.path_id;
+    out << "\",\"deployment_mode\":\"managed\",\"finalized\":" << (finalized ? "true" : "false") << ",\"stream_id\":\"";
+    out << stream_hex << "\",\"producer_pid\":" << process_id;
+    out << ",\"producer_start_time_ticks\":" << process_start_ticks;
+    out << ",\"trace_mode\":\"full\",\"record_count\":" << exact_exported.load() << ",\"dropped\":" << snapshot.dropped;
+    out << ",\"invalid_identity\":" << snapshot.invalid_identity;
+    out << ",\"missing_registration\":" << snapshot.missing_registration;
+    out << ",\"unsupported_async\":" << snapshot.unsupported_async;
+    out << ",\"unsupported_multi_handler\":" << snapshot.unsupported_multi_handler;
+    out << ",\"pending\":" << snapshot.pending << ",\"io_error\":" << (io_error.load() ? "true" : "false");
+    out << ",\"sealed\":" << (sealed.load() ? "true" : "false") << "}\n";
     return out.str();
 }
 

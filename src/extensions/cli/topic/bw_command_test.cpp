@@ -145,8 +145,8 @@ TEST_F(RegistryBwTest, MeasuresRealPayloadBytesAndReleasesSubscription)
         Invoke({"bw", "/rate", "--registry-path", directory.string(), "--duration", "0.4", "--window", "10"});
     ASSERT_EQ(result.code, 0) << result.error;
     EXPECT_NE(result.output.find("KB/s from 10 messages"), std::string::npos) << result.output;
-    EXPECT_NE(result.output.find("Message size mean: 1.00 KB min: 1.00 KB max: 1.00 KB"), std::string::npos)
-        << result.output;
+    const auto sizeLine = result.output.find("Message size mean: 1.00 KB min: 1.00 KB max: 1.00 KB");
+    EXPECT_NE(sizeLine, std::string::npos) << result.output;
     EXPECT_GT(std::stod(result.output), MIN_EXPECTED_KB_PER_SECOND);
     EXPECT_LT(std::stod(result.output), MAX_EXPECTED_KB_PER_SECOND);
     EXPECT_NE(result.error.find("Subscribed to /rate"), std::string::npos);

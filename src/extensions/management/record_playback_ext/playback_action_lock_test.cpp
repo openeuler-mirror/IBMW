@@ -91,13 +91,13 @@ std::filesystem::path WriteTemporaryBag()
     writer.close();
     std::ofstream metadata(root / "metadata.yaml");
     metadata << "ibmw_bagfile_information:\n"
-             << "  version: 1\n"
-             << "  topics:\n"
-             << "    - id: 1\n      topic: /playback_lock\n"
-             << "      msg_type: dummy:PlaybackMessage\n"
-             << "      serialization_type: cdr\n"
-             << "  files:\n    - path: data_0.mcap\n"
-             << "      start_timestamp: " << start << "\n";
+                "  version: 1\n"
+                "  topics:\n"
+                "    - id: 1\n      topic: /playback_lock\n"
+                "      msg_type: dummy:PlaybackMessage\n"
+                "      serialization_type: cdr\n"
+                "  files:\n    - path: data_0.mcap\n";
+    metadata << "      start_timestamp: " << start << "\n";
     return root;
 }
 
@@ -129,16 +129,16 @@ void WriteChannelMetadata(const std::filesystem::path& root, uint64_t start)
 {
     std::ofstream metadata(root / "metadata.yaml");
     metadata << "ibmw_bagfile_information:\n"
-             << "  version: 1\n"
-             << "  topics:\n"
-             << "    - id: 1\n      topic: /playback_known\n"
-             << "      msg_type: dummy:PlaybackMessage\n"
-             << "      serialization_type: cdr\n"
-             << "    - id: 2\n      topic: /playback_hidden\n"
-             << "      msg_type: dummy:PlaybackMessage\n"
-             << "      serialization_type: cdr\n"
-             << "  files:\n    - path: data_0.mcap\n"
-             << "      start_timestamp: " << start << "\n";
+                "  version: 1\n"
+                "  topics:\n"
+                "    - id: 1\n      topic: /playback_known\n"
+                "      msg_type: dummy:PlaybackMessage\n"
+                "      serialization_type: cdr\n"
+                "    - id: 2\n      topic: /playback_hidden\n"
+                "      msg_type: dummy:PlaybackMessage\n"
+                "      serialization_type: cdr\n"
+                "  files:\n    - path: data_0.mcap\n";
+    metadata << "      start_timestamp: " << start << "\n";
 }
 
 // Even payloads on /playback_known, odd ones on a channel the summary lists
@@ -429,8 +429,9 @@ TEST(PlaybackActionLockRegression, DoesNotManuallyUnlockGuardedMutexes)
     ASSERT_TRUE(source.is_open()) << sourcePath;
     const std::string contents{std::istreambuf_iterator<char>(source), std::istreambuf_iterator<char>()};
     for (const std::string mutexName : {"playback_state_mutex_", "db_mutex_"}) {
-        EXPECT_EQ(contents.find(mutexName + ".unlock()"), std::string::npos)
-            << "A lock_guard-owned mutex must not be unlocked manually: " << mutexName;
+        const auto manualUnlock = contents.find(mutexName + ".unlock()");
+        const std::string why = "A lock_guard-owned mutex must not be unlocked manually: " + mutexName;
+        EXPECT_EQ(manualUnlock, std::string::npos) << why;
     }
 }
 

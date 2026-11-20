@@ -515,8 +515,9 @@ TEST_F(GrpcRpcDriverTest, ServiceErrorEndsTheCallAtOnce)
         EXPECT_LT(std::chrono::steady_clock::now() - begin, 2s) << "request " << req;
         if (req < 0) {
             // The status survives the trip: a server timeout is reported as one.
-            EXPECT_EQ(*code, static_cast<uint32_t>(req == -1 ? IBMW_RPC_STATUS_TIMEOUT : IBMW_RPC_STATUS_CLI_UNKNOWN))
-                << "request " << req;
+            const auto expected =
+                static_cast<uint32_t>(req == -1 ? IBMW_RPC_STATUS_TIMEOUT : IBMW_RPC_STATUS_CLI_UNKNOWN);
+            EXPECT_EQ(*code, expected) << "request " << req;
         } else {
             EXPECT_EQ(*code, static_cast<uint32_t>(IBMW_RPC_STATUS_OK));
             EXPECT_EQ(rsp, 4);

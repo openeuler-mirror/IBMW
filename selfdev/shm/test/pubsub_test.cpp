@@ -334,7 +334,7 @@ TEST(ShmPubSubTest, ChunkRecycling)
         FillPattern(*l, 512, i);
         pub.Publish(*l);
         bool got = false;
-        ASSERT_TRUE(WaitFor([&sub, &i, &received, &got] {
+        auto takeAll = [&sub, &i, &received, &got] {
             while (auto t = sub.Take()) {
                 EXPECT_EQ(CheckPattern(*t, 512), static_cast<uint64_t>(i));
                 sub.Release(*t);
@@ -342,8 +342,8 @@ TEST(ShmPubSubTest, ChunkRecycling)
                 got = true;
             }
             return got;
-        })) << "sample "
-            << i << " never arrived";
+        };
+        ASSERT_TRUE(WaitFor(takeAll)) << "sample " << i << " never arrived";
     }
     auto st = pub.Stats();
     // Queue (4) + held (4) + loans (8) bounds the live chunks; growth roughly

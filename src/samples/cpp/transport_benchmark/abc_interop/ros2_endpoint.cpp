@@ -147,8 +147,9 @@ bool Parse(int argc, char** argv, Options* o)
 
 void Usage(const char* p)
 {
-    std::cerr << "Usage: " << p << " --role pub|sub [--topic T] [--hz N] "
-              << "[--warmup-messages N] [--message-count N] [--csv PATH] [--status PATH] [--jsonl PATH]\n";
+    std::cerr << "Usage: " << p;
+    std::cerr << " --role pub|sub [--topic T] [--hz N] "
+                 "[--warmup-messages N] [--message-count N] [--csv PATH] [--status PATH] [--jsonl PATH]\n";
 }
 
 void Put(std::vector<uint8_t>* data, uint64_t sendNs, uint64_t seq)
@@ -306,12 +307,13 @@ void WriteSubscriberStatus(const Options& o, const SubscriberState& st, bool val
 {
     const uint64_t missing = o.count > st.unique ? o.count - st.unique : 0;
     std::ofstream status(o.status, std::ios::trunc);
-    status << "{\n  \"attempted_total\": " << (o.warmup + o.count) << ",\n  \"attempted_measured\": " << o.count
-           << ",\n  \"received_measured\": " << st.received << ",\n  \"unique_measured\": " << st.unique
-           << ",\n  \"missing\": " << missing << ",\n  \"duplicate\": " << st.duplicate
-           << ",\n  \"out_of_order\": " << st.out_of_order << ",\n  \"invalid_payload\": " << st.invalid_payload
-           << ",\n  \"invalid_timestamp\": " << st.invalid_timestamp << ",\n  \"valid\": " << (valid ? "true" : "false")
-           << "\n}\n";
+    status << "{\n  \"attempted_total\": " << (o.warmup + o.count) << ",\n  \"attempted_measured\": " << o.count;
+    status << ",\n  \"received_measured\": " << st.received << ",\n  \"unique_measured\": " << st.unique;
+    status << ",\n  \"missing\": " << missing << ",\n  \"duplicate\": " << st.duplicate;
+    status << ",\n  \"out_of_order\": " << st.out_of_order << ",\n  \"invalid_payload\": " << st.invalid_payload;
+    status << ",\n  \"invalid_timestamp\": " << st.invalid_timestamp;
+    status << ",\n  \"valid\": " << (valid ? "true" : "false");
+    status << "\n}\n";
 }
 
 void ReportSubscriber(const Options& o, SubscriberState* st)
@@ -359,8 +361,8 @@ int Run(const Options& o, int argc, char** argv)
         ReportSubscriber(o, &state);
     } else if (!o.status.empty()) {
         std::ofstream status(o.status, std::ios::trunc);
-        status << "{\n  \"attempted_total\": " << (o.warmup + o.count) << ",\n  \"attempted_measured\": " << o.count
-               << "\n}\n";
+        status << "{\n  \"attempted_total\": " << (o.warmup + o.count) << ",\n  \"attempted_measured\": " << o.count;
+        status << "\n}\n";
     }
     return (o.role == "sub" && !o.jsonl.empty() && (!state.artifact_ready || !state.artifact_ok)) ? 1 : 0;
 }

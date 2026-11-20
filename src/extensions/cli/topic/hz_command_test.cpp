@@ -248,8 +248,8 @@ TEST_F(LocalHzTest, ConnectionConfigToleratesIncompleteUnrelatedItems)
         std::ofstream file(path);
         file << "ibmw:\n  extensions:\n    items:\n"
                 "      - path: anonymous.so\n"
-                "      - name: dds_extension\n"
-             << extensionPath << "  messaging:\n    drivers:\n      - options: {}\n      - type: dds\n";
+                "      - name: dds_extension\n";
+        file << extensionPath << "  messaging:\n    drivers:\n      - options: {}\n      - type: dds\n";
     };
     write("        path: libdds.so\n");
     ibmw::discovery::DiscoveryOptions source{.backend = ibmw::discovery::DiscoveryBackend::kDds, .domain_id = 17};

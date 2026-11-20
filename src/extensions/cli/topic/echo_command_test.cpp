@@ -234,8 +234,8 @@ TEST_F(RegistryEchoTest, OncePrintsOneStructuredMessageAndDetaches)
     constexpr std::string_view documentSeparator = "---";
     const auto separator = result.output.find(documentSeparator);
     ASSERT_NE(separator, std::string::npos);
-    EXPECT_EQ(result.output.find(documentSeparator, separator + documentSeparator.size()), std::string::npos)
-        << result.output;
+    const auto secondSeparator = result.output.find(documentSeparator, separator + documentSeparator.size());
+    EXPECT_EQ(secondSeparator, std::string::npos) << result.output;
     EXPECT_FALSE(tap.Emit());
     const auto selected =
         Receive(R"({"items":[{"value":42}]})", "json", {"--once", "--field", "items.0.value", "--format", "json"});

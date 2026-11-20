@@ -65,8 +65,8 @@ RuntimeMatches FindModuleRuntimes(const std::vector<RuntimeRegistration>& runtim
         }
         result.foundRuntime = true;
         if (!runtime.modules) {
-            std::cerr << "ibmw module: runtime '" << runtime.runtime_id
-                      << "' does not advertise module information; upgrade and restart it.\n";
+            std::cerr << "ibmw module: runtime '" << runtime.runtime_id;
+            std::cerr << "' does not advertise module information; upgrade and restart it.\n";
             result.complete = false;
             continue;
         }
@@ -118,9 +118,9 @@ int RunModuleInfoCommandImpl(const Invocation& invocation)
         ThrowAmbiguousModule(moduleName, matches.runtimes);
     }
     const auto& runtime = *matches.runtimes.front();
-    std::cout << "Module: " << moduleName << '\n'
-              << "Runtime: " << runtime.runtime_id << '\n'
-              << "PID: " << runtime.pid << "\n\n";
+    std::cout << "Module: " << moduleName << '\n';
+    std::cout << "Runtime: " << runtime.runtime_id << '\n';
+    std::cout << "PID: " << runtime.pid << "\n\n";
     PrintTopics(runtime, moduleName, true);
     std::cout << '\n';
     PrintTopics(runtime, moduleName, false);

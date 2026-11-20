@@ -179,15 +179,15 @@ TEST(ParallelExecutorTest, ConcurrentDispatchCounterNeverWraps)
         }
 
         // Every task was accepted (the queue never reached the threshold) and runs.
-        EXPECT_TRUE(WaitFor([&executed]() { return executed.load() == kTotal; }, 20000ms))
-            << "round " << round << ": executed " << executed.load() << " of " << kTotal;
+        const bool allExecuted = WaitFor([&executed]() { return executed.load() == kTotal; }, 20000ms);
+        EXPECT_TRUE(allExecuted) << "round " << round << ": executed " << executed.load() << " of " << kTotal;
         producing = false;
         sampler.join();
 
         EXPECT_LE(maxSeen.load(), kTotal) << "round " << round;
         EXPECT_LT(maxSeen.load(), uint64_t{1} << 31) << "round " << round;
-        EXPECT_TRUE(WaitFor([&exe]() { return exe.CurrentTaskNum() == 0; }, 5000ms))
-            << "round " << round << ": CurrentTaskNum " << exe.CurrentTaskNum();
+        const bool drained = WaitFor([&exe]() { return exe.CurrentTaskNum() == 0; }, 5000ms);
+        EXPECT_TRUE(drained) << "round " << round << ": CurrentTaskNum " << exe.CurrentTaskNum();
 
         exe.Shutdown();
         if (HasFailure()) {

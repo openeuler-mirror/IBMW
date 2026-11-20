@@ -160,8 +160,8 @@ void SubscriberModule::Stop()
     if (timeout_thread_.joinable()) {
         timeout_thread_.join();
     }
-    std::cout << "IBMW_XML_WIDE_RESULT role=subscriber status=" << (Passed() ? "PASS" : "FAIL")
-              << " topics=" << ReceivedTopicCount() << " service=" << (service_ok_ ? "PASS" : "FAIL") << std::endl;
+    std::cout << "IBMW_XML_WIDE_RESULT role=subscriber status=" << (Passed() ? "PASS" : "FAIL");
+    std::cout << " topics=" << ReceivedTopicCount() << " service=" << (service_ok_ ? "PASS" : "FAIL") << std::endl;
 }
 
 } // namespace ibmw::samples::dds_xml_wide

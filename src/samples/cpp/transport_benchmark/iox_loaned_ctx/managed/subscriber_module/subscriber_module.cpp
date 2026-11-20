@@ -178,14 +178,14 @@ void SubscriberModule::Stop()
     if (!opts_.status_path.empty()) {
         std::ofstream status(opts_.status_path, std::ios::trunc);
         if (status) {
-            status << "{\n  \"received_measured\": " << received
-                   << ",\n  \"measure_begin_monotonic_ns\": " << opts_.measure_begin_monotonic_ns
-                   << ",\n  \"measure_end_monotonic_ns\": " << opts_.measure_end_monotonic_ns
-                   << ",\n  \"unique_measured\": " << unique << ",\n  \"duplicate\": " << duplicate_
-                   << ",\n  \"out_of_order\": " << out_of_order_ << ",\n  \"missing\": " << missing_
-                   << ",\n  \"span_missing\": " << spanMissing << ",\n  \"first_seq\": " << first_sequence_
-                   << ",\n  \"last_seq\": " << last_sequence_ << ",\n  \"invalid\": " << dropped
-                   << ",\n  \"valid\": " << (valid ? "true" : "false") << "\n}\n";
+            status << "{\n  \"received_measured\": " << received;
+            status << ",\n  \"measure_begin_monotonic_ns\": " << opts_.measure_begin_monotonic_ns;
+            status << ",\n  \"measure_end_monotonic_ns\": " << opts_.measure_end_monotonic_ns;
+            status << ",\n  \"unique_measured\": " << unique << ",\n  \"duplicate\": " << duplicate_;
+            status << ",\n  \"out_of_order\": " << out_of_order_ << ",\n  \"missing\": " << missing_;
+            status << ",\n  \"span_missing\": " << spanMissing << ",\n  \"first_seq\": " << first_sequence_;
+            status << ",\n  \"last_seq\": " << last_sequence_ << ",\n  \"invalid\": " << dropped;
+            status << ",\n  \"valid\": " << (valid ? "true" : "false") << "\n}\n";
         }
     }
 

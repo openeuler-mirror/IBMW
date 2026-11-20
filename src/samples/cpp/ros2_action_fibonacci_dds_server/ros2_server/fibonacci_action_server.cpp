@@ -191,8 +191,8 @@ public:
     static bool ReportRejection(action_common::GoalAcceptanceFailure failure, int32_t order)
     {
         if (failure == action_common::GoalAcceptanceFailure::kInvalidOrder) {
-            std::cerr << "[WARN] Rejecting goal with unsupported order=" << order << " (allowed range: 1.."
-                      << action_common::kMaxFibonacciOrder << ")" << std::endl;
+            std::cerr << "[WARN] Rejecting goal with unsupported order=" << order << " (allowed range: 1..";
+            std::cerr << action_common::kMaxFibonacciOrder << ")" << std::endl;
             return true;
         }
         if (failure == action_common::GoalAcceptanceFailure::kDuplicateGoal) {

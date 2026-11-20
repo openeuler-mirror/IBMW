@@ -300,8 +300,8 @@ std::string SocketModeAndGroup()
         if (name.size() > 5 && name.compare(name.size() - 5, 5, ".sock") == 0 &&
             ::stat((dir + "/" + name).c_str(), &st) == 0) {
             std::ostringstream line;
-            line << std::oct << static_cast<unsigned>(st.st_mode & 07777) << ' ' << std::dec
-                 << static_cast<unsigned>(st.st_gid);
+            line << std::oct << static_cast<unsigned>(st.st_mode & 07777) << ' ' << std::dec;
+            line << static_cast<unsigned>(st.st_gid);
             sock = line.str();
         }
     }

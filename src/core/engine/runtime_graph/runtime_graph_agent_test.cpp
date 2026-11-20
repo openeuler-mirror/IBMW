@@ -269,8 +269,8 @@ TEST_F(RuntimeGraphAgentTest, HeldRuntimeIdLockDoesNotHangInitializeOrShutdown)
         agent.Initialize();
         ADD_FAILURE() << "Initialize ignored the held lock";
     } catch (const std::exception& error) {
-        EXPECT_NE(std::string_view(error.what()).find("Timed out locking Runtime ID"), std::string_view::npos)
-            << error.what();
+        const auto timedOut = std::string_view(error.what()).find("Timed out locking Runtime ID");
+        EXPECT_NE(timedOut, std::string_view::npos) << error.what();
     }
     EXPECT_LT(std::chrono::steady_clock::now() - start, kRuntimeIdLockTimeout + 1s);
 }
@@ -453,8 +453,8 @@ TEST_F(RuntimeGraphAgentTest, DroppedClientsAreLoggedAtMostOncePerSecond)
     EXPECT_TRUE(client.ListTopics().empty()); // the agent has served the second drop
     ASSERT_EQ(warningCount(), 1u);
     EXPECT_EQ(warnings[0].rfind("Runtime Agent 'drop-agent' dropped a client: ", 0), 0u) << warnings[0];
-    EXPECT_NE(warnings[0].find("Failed to send Runtime Agent response: Broken pipe."), std::string::npos)
-        << warnings[0];
+    const auto brokenPipe = warnings[0].find("Failed to send Runtime Agent response: Broken pipe.");
+    EXPECT_NE(brokenPipe, std::string::npos) << warnings[0];
     EXPECT_NE(warnings[0].find("(1 dropped so far)"), std::string::npos) << warnings[0];
 
     std::this_thread::sleep_for(1100ms);

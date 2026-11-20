@@ -371,58 +371,58 @@ void Registry::AddSendReturned(std::string_view topic, std::string_view type, st
 void Registry::AppendLoanJsonlLocked(std::ostringstream& out, uint64_t& sequence) const
 {
     for (auto& slot : logical_slots_) {
-        out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
-            << ",\"kind\":\"logical_publish\",\"cumulative\":{\"pkg\":" << Json(slot->pkg)
-            << ",\"module\":" << Json(slot->module) << ",\"topic\":" << Json(slot->topic)
-            << ",\"type\":" << Json(slot->type) << ",\"attempted\":" << slot->attempted.load()
-            << ",\"rejected\":" << slot->rejected.load() << "},\"complete\":true}\n";
-        out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
-            << ",\"kind\":\"logical_loan\",\"cumulative\":{\"pkg\":" << Json(slot->pkg)
-            << ",\"module\":" << Json(slot->module) << ",\"topic\":" << Json(slot->topic)
-            << ",\"type\":" << Json(slot->type) << ",\"loan_attempted\":" << slot->loan_attempted.load()
-            << ",\"loan_succeeded\":" << slot->loan_succeeded.load() << ",\"loan_failed\":" << slot->loan_failed.load()
-            << "},\"complete\":true}\n";
+        out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++;
+        out << ",\"kind\":\"logical_publish\",\"cumulative\":{\"pkg\":" << Json(slot->pkg);
+        out << ",\"module\":" << Json(slot->module) << ",\"topic\":" << Json(slot->topic);
+        out << ",\"type\":" << Json(slot->type) << ",\"attempted\":" << slot->attempted.load();
+        out << ",\"rejected\":" << slot->rejected.load() << "},\"complete\":true}\n";
+        out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++;
+        out << ",\"kind\":\"logical_loan\",\"cumulative\":{\"pkg\":" << Json(slot->pkg);
+        out << ",\"module\":" << Json(slot->module) << ",\"topic\":" << Json(slot->topic);
+        out << ",\"type\":" << Json(slot->type) << ",\"loan_attempted\":" << slot->loan_attempted.load();
+        out << ",\"loan_succeeded\":" << slot->loan_succeeded.load() << ",\"loan_failed\":" << slot->loan_failed.load();
+        out << "},\"complete\":true}\n";
     }
     for (auto& slot : pod_logical_slots_) {
-        out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
-            << ",\"kind\":\"logical_pod_loan\",\"cumulative\":{\"topic\":" << Json(slot->topic)
-            << ",\"type\":" << Json(slot->type) << ",\"loan_attempted\":" << slot->attempted.load()
-            << ",\"loan_succeeded\":" << slot->succeeded.load() << ",\"loan_failed\":" << slot->failed.load()
-            << "},\"complete\":true}\n";
+        out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++;
+        out << ",\"kind\":\"logical_pod_loan\",\"cumulative\":{\"topic\":" << Json(slot->topic);
+        out << ",\"type\":" << Json(slot->type) << ",\"loan_attempted\":" << slot->attempted.load();
+        out << ",\"loan_succeeded\":" << slot->succeeded.load() << ",\"loan_failed\":" << slot->failed.load();
+        out << "},\"complete\":true}\n";
     }
     for (auto& slot : pod_driver_slots_) {
-        out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
-            << ",\"kind\":\"source_driver_pod_loan\",\"cumulative\":{\"topic\":" << Json(slot->topic)
-            << ",\"type\":" << Json(slot->type) << ",\"driver\":" << Json(slot->driver)
-            << ",\"loan_publish_called\":" << slot->publish_called.load()
-            << ",\"loan_release_called\":" << slot->release_called.load() << "},\"complete\":true}\n";
+        out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++;
+        out << ",\"kind\":\"source_driver_pod_loan\",\"cumulative\":{\"topic\":" << Json(slot->topic);
+        out << ",\"type\":" << Json(slot->type) << ",\"driver\":" << Json(slot->driver);
+        out << ",\"loan_publish_called\":" << slot->publish_called.load();
+        out << ",\"loan_release_called\":" << slot->release_called.load() << "},\"complete\":true}\n";
     }
     for (auto& slot : loaned_receive_slots_) {
-        out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
-            << ",\"kind\":\"loaned_receive_callback\",\"cumulative\":{\"topic\":" << Json(slot->topic)
-            << ",\"type\":" << Json(slot->type) << ",\"driver\":" << Json(slot->driver)
-            << ",\"callback_entered\":" << slot->callback_entered.load()
-            << ",\"callback_completed\":" << slot->callback_completed.load()
-            << ",\"callback_threw_std\":" << slot->callback_threw_std.load()
-            << ",\"callback_threw_nonstd\":" << slot->callback_threw_nonstd.load()
-            << ",\"release_called\":" << slot->release_called.load() << "},\"complete\":true}\n";
+        out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++;
+        out << ",\"kind\":\"loaned_receive_callback\",\"cumulative\":{\"topic\":" << Json(slot->topic);
+        out << ",\"type\":" << Json(slot->type) << ",\"driver\":" << Json(slot->driver);
+        out << ",\"callback_entered\":" << slot->callback_entered.load();
+        out << ",\"callback_completed\":" << slot->callback_completed.load();
+        out << ",\"callback_threw_std\":" << slot->callback_threw_std.load();
+        out << ",\"callback_threw_nonstd\":" << slot->callback_threw_nonstd.load();
+        out << ",\"release_called\":" << slot->release_called.load() << "},\"complete\":true}\n";
     }
 }
 void Registry::AppendDriverJsonlLocked(std::ostringstream& out, uint64_t& sequence) const
 {
     for (auto& slot : driver_slots_) {
         if (slot->topic.empty() && slot->type.empty()) {
-            out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
-                << ",\"kind\":\"source_driver_loan\",\"cumulative\":{\"driver\":" << Json(slot->driver)
-                << ",\"loan_publish_called\":" << slot->loan_publish_called.load()
-                << ",\"loan_release_called\":" << slot->loan_release_called.load() << "},\"complete\":true}\n";
+            out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++;
+            out << ",\"kind\":\"source_driver_loan\",\"cumulative\":{\"driver\":" << Json(slot->driver);
+            out << ",\"loan_publish_called\":" << slot->loan_publish_called.load();
+            out << ",\"loan_release_called\":" << slot->loan_release_called.load() << "},\"complete\":true}\n";
         } else {
-            out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
-                << ",\"kind\":\"driver_send\",\"cumulative\":{\"pkg\":" << Json(slot->pkg)
-                << ",\"module\":" << Json(slot->module) << ",\"topic\":" << Json(slot->topic)
-                << ",\"type\":" << Json(slot->type) << ",\"driver\":" << Json(slot->driver)
-                << ",\"attempted\":" << slot->attempted.load() << ",\"returned\":" << slot->returned.load()
-                << "},\"complete\":true}\n";
+            out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++;
+            out << ",\"kind\":\"driver_send\",\"cumulative\":{\"pkg\":" << Json(slot->pkg);
+            out << ",\"module\":" << Json(slot->module) << ",\"topic\":" << Json(slot->topic);
+            out << ",\"type\":" << Json(slot->type) << ",\"driver\":" << Json(slot->driver);
+            out << ",\"attempted\":" << slot->attempted.load() << ",\"returned\":" << slot->returned.load();
+            out << "},\"complete\":true}\n";
         }
     }
 }

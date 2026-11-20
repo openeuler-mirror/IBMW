@@ -41,6 +41,6 @@ static_assert(offsetof(LoanedSampleHandle, source_driver) == 32);
 
 int main()
 {
-    std::cout << "ABI sizeof MessageFrame=" << sizeof(MessageFrame)
-              << " Dispatcher=" << sizeof(TransportDriverDispatcher) << '\n';
+    std::cout << "ABI sizeof MessageFrame=" << sizeof(MessageFrame);
+    std::cout << " Dispatcher=" << sizeof(TransportDriverDispatcher) << '\n';
 }

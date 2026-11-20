@@ -271,13 +271,13 @@ void Registry::AppendReporterJsonlLocked(std::ostringstream& out, uint64_t& sequ
     }
     for (const auto* slot : reporter_state_->slots) {
         const auto value = slot->value.load(std::memory_order_relaxed);
-        out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++
-            << ",\"kind\":" << Json(slot->kind) << ",\"metric\":" << Json(slot->metric)
-            << ",\"topic\":" << Json(slot->topic) << ",\"type\":" << Json(slot->type)
-            << ",\"driver\":" << Json(slot->driver) << ",\"value\":" << value
-            << ",\"cumulative\":{\"metric\":" << Json(slot->metric) << ",\"topic\":" << Json(slot->topic)
-            << ",\"type\":" << Json(slot->type) << ",\"driver\":" << Json(slot->driver) << ",\"value\":" << value
-            << "},\"complete\":true}\n";
+        out << "{\"schema\":\"ibmw.core_metrics.v1\",\"snapshot_seq\":" << sequence++;
+        out << ",\"kind\":" << Json(slot->kind) << ",\"metric\":" << Json(slot->metric);
+        out << ",\"topic\":" << Json(slot->topic) << ",\"type\":" << Json(slot->type);
+        out << ",\"driver\":" << Json(slot->driver) << ",\"value\":" << value;
+        out << ",\"cumulative\":{\"metric\":" << Json(slot->metric) << ",\"topic\":" << Json(slot->topic);
+        out << ",\"type\":" << Json(slot->type) << ",\"driver\":" << Json(slot->driver) << ",\"value\":" << value;
+        out << "},\"complete\":true}\n";
     }
 }
 

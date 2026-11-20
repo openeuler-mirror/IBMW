@@ -280,8 +280,8 @@ int RunPublisher()
     }
 
     runtime.Start();
-    std::cout << "RETAINED_E2E_PUBLISHER_READY size=" << sizeof(FrameBundle) << " alignment=" << alignof(FrameBundle)
-              << std::endl;
+    std::cout << "RETAINED_E2E_PUBLISHER_READY size=" << sizeof(FrameBundle) << " alignment=" << alignof(FrameBundle);
+    std::cout << std::endl;
 
     size_t published = 0;
     size_t loanFailures = 0;
@@ -302,8 +302,8 @@ int RunPublisher()
     }
 
     runtime.Shutdown();
-    std::cout << "RETAINED_E2E_PUBLISHER_DONE published=" << published << " loan_failures=" << loanFailures
-              << std::endl;
+    std::cout << "RETAINED_E2E_PUBLISHER_DONE published=" << published << " loan_failures=" << loanFailures;
+    std::cout << std::endl;
     return published == 0 ? EXIT_CODE_CHECK_FAILED : 0;
 }
 
@@ -348,8 +348,8 @@ int RunDirectLoanWorkload()
     runtime.Shutdown();
     const bool pass = publishLoan && releaseLoan && expectedFailure;
     std::cout << "DIRECT_LOAN_WORKLOAD attempt=3 success=2 fail=1 "
-                 "publish=1 release=1 pass="
-              << pass << std::endl;
+                 "publish=1 release=1 pass=";
+    std::cout << pass << std::endl;
     return pass ? 0 : EXIT_CODE_CHECK_FAILED;
 }
 
@@ -416,29 +416,29 @@ void ReleaseHeldLoan(SubscriberState& state)
     lock.unlock();
     loan.Release();
     state.cv.notify_one();
-    std::cout << "RETAINED_E2E_CROSS_THREAD_RELEASE ok=" << state.cross_thread_release.load()
-              << " payload_valid=" << state.held_payload_valid.load() << std::endl;
+    std::cout << "RETAINED_E2E_CROSS_THREAD_RELEASE ok=" << state.cross_thread_release.load();
+    std::cout << " payload_valid=" << state.held_payload_valid.load() << std::endl;
 }
 
 int ReportSubscriberResult(const SubscriberState& state, bool closeOk)
 {
     const bool dropWindow = state.callbacks_before_release == 1;
     const bool recovery = state.callbacks_after_release.load() > 0;
-    std::cout << "RETAINED_E2E_DROP_WINDOW ok=" << dropWindow
-              << " callbacks_before_release=" << state.callbacks_before_release << std::endl;
-    std::cout << "RETAINED_E2E_RECOVERY ok=" << recovery
-              << " callbacks_after_release=" << state.callbacks_after_release.load() << std::endl;
+    std::cout << "RETAINED_E2E_DROP_WINDOW ok=" << dropWindow;
+    std::cout << " callbacks_before_release=" << state.callbacks_before_release << std::endl;
+    std::cout << "RETAINED_E2E_RECOVERY ok=" << recovery;
+    std::cout << " callbacks_after_release=" << state.callbacks_after_release.load() << std::endl;
 
     const bool pass = closeOk && state.invalid_callbacks == 0 && state.valid_callbacks >= 2 && state.released.load() &&
                       state.cross_thread_release.load() && state.held_payload_valid.load() && dropWindow && recovery;
     if (!pass) {
-        std::cerr << "RETAINED_E2E_SUBSCRIBER_FAIL close=" << closeOk << " valid=" << state.valid_callbacks
-                  << " invalid=" << state.invalid_callbacks << " released=" << state.released.load() << std::endl;
+        std::cerr << "RETAINED_E2E_SUBSCRIBER_FAIL close=" << closeOk << " valid=" << state.valid_callbacks;
+        std::cerr << " invalid=" << state.invalid_callbacks << " released=" << state.released.load() << std::endl;
         return EXIT_CODE_CHECK_FAILED;
     }
 
-    std::cout << "RETAINED_E2E_SUBSCRIBER_PASS valid=" << state.valid_callbacks
-              << " invalid=" << state.invalid_callbacks << std::endl;
+    std::cout << "RETAINED_E2E_SUBSCRIBER_PASS valid=" << state.valid_callbacks;
+    std::cout << " invalid=" << state.invalid_callbacks << std::endl;
     return 0;
 }
 

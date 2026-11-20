@@ -86,11 +86,12 @@ uint64_t NowNs()
 
 void PrintUsage(const char* argv0)
 {
-    std::cerr << "Usage: " << argv0 << " [--role both|pub|sub] [--executor single|multi] [--threads N]"
-              << " [--msg-size N] [--msg-count N] [--frequency N] [--topic NAME]"
-              << " [--wait-after-send-ms N] [--wait-for-match-ms N] [--listen-ms N]"
-              << " [--warmup-count N] [--reliability reliable|best_effort]"
-              << " [--label LABEL] [--csv-path PATH]\n";
+    std::cerr << "Usage: " << argv0;
+    std::cerr << " [--role both|pub|sub] [--executor single|multi] [--threads N]"
+                 " [--msg-size N] [--msg-count N] [--frequency N] [--topic NAME]"
+                 " [--wait-after-send-ms N] [--wait-for-match-ms N] [--listen-ms N]"
+                 " [--warmup-count N] [--reliability reliable|best_effort]"
+                 " [--label LABEL] [--csv-path PATH]\n";
 }
 
 bool ParseUint(const std::string& value, uint32_t* out)

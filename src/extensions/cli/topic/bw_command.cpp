@@ -49,11 +49,12 @@ int RunTopicBwCommandImpl(const Invocation& invocation)
                                                                          : 1000000;
                 const char* unit = scale == 1 ? "B" : scale == 1000 ? "KB" : "MB";
                 std::ostringstream output;
-                output << std::fixed << std::setprecision(scale == 1 ? 0 : SCALED_UNIT_DECIMALS)
-                       << result.bytes_per_second / scale << ' ' << unit << "/s from " << result.window
-                       << " messages\n\tMessage size mean: " << result.mean / scale << ' ' << unit
-                       << " min: " << result.minimum / scale << ' ' << unit << " max: " << result.maximum / scale << ' '
-                       << unit << '\n';
+                output << std::fixed << std::setprecision(scale == 1 ? 0 : SCALED_UNIT_DECIMALS);
+                output << result.bytes_per_second / scale << ' ' << unit << "/s from " << result.window;
+                output << " messages\n\tMessage size mean: " << result.mean / scale << ' ' << unit;
+                output << " min: " << result.minimum / scale << ' ' << unit << " max: " << result.maximum / scale;
+                output << ' ';
+                output << unit << '\n';
                 std::cout << output.str();
             }
         });

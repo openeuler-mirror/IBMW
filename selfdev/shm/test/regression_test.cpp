@@ -1940,8 +1940,8 @@ TEST(ShmRegressionTest, DiagnosticsAreRateLimited)
     EXPECT_NE(out.find(" earlier lines dropped)\n", note), std::string::npos) << out;
     std::this_thread::sleep_for(1100ms);
     out = CaptureStderr([] { Log("subscriber", "rejected by publisher", "shm://rg44", "kAbiMismatch"); });
-    EXPECT_NE(out.find("[ibmw_shm] subscriber shm://rg44: rejected by publisher: kAbiMismatch\n"), std::string::npos)
-        << out;
+    const auto rejected = out.find("[ibmw_shm] subscriber shm://rg44: rejected by publisher: kAbiMismatch\n");
+    EXPECT_NE(rejected, std::string::npos) << out;
 }
 
 } // namespace

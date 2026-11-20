@@ -157,19 +157,20 @@ void SubscriberModule::Stop()
     if (!opts_.status_path.empty()) {
         std::ofstream status(opts_.status_path, std::ios::trunc);
         if (status) {
-            status << "{\n"
-                   << "  \"attempted_total\": " << (static_cast<uint64_t>(opts_.warmup_messages) + opts_.message_count)
-                   << ",\n"
-                   << "  \"attempted_measured\": " << opts_.message_count << ",\n"
-                   << "  \"received_measured\": " << received << ",\n"
-                   << "  \"unique_measured\": " << uniqueValid << ",\n"
-                   << "  \"missing\": " << missing << ",\n"
-                   << "  \"duplicate\": " << accounting_->Duplicate() << ",\n"
-                   << "  \"out_of_order\": " << accounting_->OutOfOrder() << ",\n"
-                   << "  \"invalid_payload\": " << accounting_->InvalidPayload() << ",\n"
-                   << "  \"invalid_timestamp\": " << accounting_->InvalidTimestamp() << ",\n"
-                   << "  \"valid\": " << (valid ? "true" : "false") << "\n"
-                   << "}\n";
+            status << "{\n";
+            status << "  \"attempted_total\": " << (static_cast<uint64_t>(opts_.warmup_messages) + opts_.message_count);
+            status << ",\n";
+            status << "  \"attempted_measured\": " << opts_.message_count << ",\n";
+            status << "  \"received_measured\": " << received << ",\n";
+            status << "  \"unique_measured\": " << uniqueValid << ",\n";
+            status << "  \"missing\": " << missing << ",\n";
+            status << "  \"duplicate\": " << accounting_->Duplicate() << ",\n";
+            status << "  \"out_of_order\": " << accounting_->OutOfOrder() << ",\n";
+            status << "  \"invalid_payload\": " << accounting_->InvalidPayload() << ",\n";
+            status << "  \"invalid_timestamp\": " << accounting_->InvalidTimestamp() << ",\n";
+            status << "  \"valid\": " << (valid ? "true" : "false");
+            status << "\n"
+                      "}\n";
         } else {
             MW_LOG(core_.GetLogger(), ibmw::common::util::kLogLevelError,
                    "SubscriberModule: cannot write status_path={}", opts_.status_path);

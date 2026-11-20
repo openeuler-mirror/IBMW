@@ -89,8 +89,8 @@ void PublisherModule::Stop()
     if (thread_.joinable()) {
         thread_.join();
     }
-    std::cout << "IBMW_XML_WIDE_RESULT role=publisher status=" << (Passed() ? "PASS" : "FAIL")
-              << " topics=" << SentTopicCount() << " service=" << (service_ok_ ? "PASS" : "FAIL") << std::endl;
+    std::cout << "IBMW_XML_WIDE_RESULT role=publisher status=" << (Passed() ? "PASS" : "FAIL");
+    std::cout << " topics=" << SentTopicCount() << " service=" << (service_ok_ ? "PASS" : "FAIL") << std::endl;
 }
 
 void PublisherModule::Loop()

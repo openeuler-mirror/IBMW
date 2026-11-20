@@ -53,11 +53,12 @@ TEST_F(ReporterHostBoundary, DeepbindIceoryxResolvesTheHostOwner)
 #ifdef IBMW_ENABLE_CORE_METRICS
     ibmw::runtime::core::observability::Controller::Instance().Initialize();
 #endif
-    void* plugin = dlopen(ICEORYX_EXTENSION_PATH, RTLD_NOW | RTLD_LOCAL
 #ifdef RTLD_DEEPBIND
-                                                      | RTLD_DEEPBIND
+    const int openFlags = RTLD_NOW | RTLD_LOCAL | RTLD_DEEPBIND;
+#else
+    const int openFlags = RTLD_NOW | RTLD_LOCAL;
 #endif
-    );
+    void* plugin = dlopen(ICEORYX_EXTENSION_PATH, openFlags);
     ASSERT_NE(plugin, nullptr) << dlerror();
     auto pluginQuery = reinterpret_cast<Query>(dlsym(plugin, "ibmw_iceoryx_query_host_reporter_v1"));
     ASSERT_NE(pluginQuery, nullptr) << dlerror();

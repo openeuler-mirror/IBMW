@@ -47,8 +47,8 @@ int RunModuleListCommandImpl(const Invocation& invocation)
         }
         found = true;
         if (!runtime.modules) {
-            std::cerr << "ibmw module: runtime '" << runtime.runtime_id
-                      << "' does not advertise module information; upgrade and restart it.\n";
+            std::cerr << "ibmw module: runtime '" << runtime.runtime_id;
+            std::cerr << "' does not advertise module information; upgrade and restart it.\n";
             complete = false;
             continue;
         }

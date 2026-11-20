@@ -190,27 +190,28 @@ static std::string TimeManipulatorConfig(const std::string& extensionPath)
 {
     std::ostringstream out;
     out << "ibmw:\n"
-        << "  extensions:\n"
-        << "    items:\n"
-        << "      - name: time_manipulator_extension\n"
-        << "        path: " << extensionPath << "\n"
-        << "        options: {}\n"
-        << "  logging:\n"
-        << "    core_level: ERROR\n"
-        << "  scheduling:\n"
-        << "    executors:\n"
-        << "      - name: tm_bound_pool\n"
-        << "        type: thread_pool\n"
-        << "        options:\n"
-        << "          thread_num: 1\n"
-        << "          timeout_alarm_interval_ms: -1\n"
-        << "      - name: time_manip\n"
-        << "        type: time_manipulator\n"
-        << "        options:\n"
-        << "          bind_executor: tm_bound_pool\n"
-        << "          dt_us: 2000\n"
-        << "          init_ratio: 2.0\n"
-        << "          wheel_size: [4, 4]\n";
+           "  extensions:\n"
+           "    items:\n"
+           "      - name: time_manipulator_extension\n";
+    out << "        path: " << extensionPath;
+    out << "\n"
+           "        options: {}\n"
+           "  logging:\n"
+           "    core_level: ERROR\n"
+           "  scheduling:\n"
+           "    executors:\n"
+           "      - name: tm_bound_pool\n"
+           "        type: thread_pool\n"
+           "        options:\n"
+           "          thread_num: 1\n"
+           "          timeout_alarm_interval_ms: -1\n"
+           "      - name: time_manip\n"
+           "        type: time_manipulator\n"
+           "        options:\n"
+           "          bind_executor: tm_bound_pool\n"
+           "          dt_us: 2000\n"
+           "          init_ratio: 2.0\n"
+           "          wheel_size: [4, 4]\n";
     return out.str();
 }
 
@@ -558,16 +559,17 @@ static std::string TimeManipulatorFailureConfig(const std::string& extensionPath
 {
     std::ostringstream out;
     out << "ibmw:\n"
-        << "  extensions:\n"
-        << "    items:\n"
-        << "      - name: time_manipulator_extension\n"
-        << "        path: " << extensionPath << "\n"
-        << "        options: {}\n"
-        << "  logging:\n"
-        << "    core_level: ERROR\n"
-        << "  scheduling:\n"
-        << "    executors:\n"
-        << executorYaml;
+           "  extensions:\n"
+           "    items:\n"
+           "      - name: time_manipulator_extension\n";
+    out << "        path: " << extensionPath;
+    out << "\n"
+           "        options: {}\n"
+           "  logging:\n"
+           "    core_level: ERROR\n"
+           "  scheduling:\n"
+           "    executors:\n";
+    out << executorYaml;
     return out.str();
 }
 

@@ -163,9 +163,9 @@ bool Parse(int argc, char** argv)
 
 void Usage(const char* program)
 {
-    std::cerr << "Usage: " << program << " --role pub|sub --config FILE [--topic " << kTopic
-              << "] [--hz N] [--warmup-messages N] [--message-count N] [--csv PATH]"
-              << " [--status PATH] [--jsonl PATH]\n";
+    std::cerr << "Usage: " << program << " --role pub|sub --config FILE [--topic " << kTopic;
+    std::cerr << "] [--hz N] [--warmup-messages N] [--message-count N] [--csv PATH]"
+                 " [--status PATH] [--jsonl PATH]\n";
 }
 
 class PublisherModule final : public ibmw::Module {
@@ -205,8 +205,8 @@ public:
             }
             if (!g_options.status.empty()) {
                 std::ofstream out(g_options.status, std::ios::trunc);
-                out << "{\n  \"attempted_total\": " << (g_options.warmup + g_options.count)
-                    << ",\n  \"attempted_measured\": " << g_options.count << "\n}\n";
+                out << "{\n  \"attempted_total\": " << (g_options.warmup + g_options.count);
+                out << ",\n  \"attempted_measured\": " << g_options.count << "\n}\n";
             }
         });
         return true;
@@ -252,8 +252,8 @@ private:
         } else if (!querySucceeded) {
             std::cerr << "B publisher DDS match query failed for 10 seconds: " << ddsTopic << '\n';
         } else {
-            std::cerr << "B publisher timed out after 10 seconds waiting for subscriber: " << ddsTopic
-                      << " current_count=" << matchedCount << '\n';
+            std::cerr << "B publisher timed out after 10 seconds waiting for subscriber: " << ddsTopic;
+            std::cerr << " current_count=" << matchedCount << '\n';
         }
         return false;
     }
@@ -393,14 +393,14 @@ private:
     void WriteStatus(bool valid) const
     {
         std::ofstream out(g_options.status, std::ios::trunc);
-        out << "{\n  \"attempted_total\": " << (g_options.warmup + g_options.count)
-            << ",\n  \"attempted_measured\": " << g_options.count << ",\n  \"received_measured\": " << received_
-            << ",\n  \"unique_measured\": " << unique_
-            << ",\n  \"missing\": " << (g_options.count > unique_ ? g_options.count - unique_ : 0)
-            << ",\n  \"duplicate\": " << duplicate_ << ",\n  \"out_of_order\": " << out_of_order_ << ",\n"
-            << "  \"invalid_payload\": " << invalid_payload_ << ",\n  \"invalid_timestamp\": " << invalid_timestamp_
-            << ",\n"
-            << "  \"valid\": " << (valid ? "true" : "false") << "\n}\n";
+        out << "{\n  \"attempted_total\": " << (g_options.warmup + g_options.count);
+        out << ",\n  \"attempted_measured\": " << g_options.count << ",\n  \"received_measured\": " << received_;
+        out << ",\n  \"unique_measured\": " << unique_;
+        out << ",\n  \"missing\": " << (g_options.count > unique_ ? g_options.count - unique_ : 0);
+        out << ",\n  \"duplicate\": " << duplicate_ << ",\n  \"out_of_order\": " << out_of_order_ << ",\n";
+        out << "  \"invalid_payload\": " << invalid_payload_ << ",\n  \"invalid_timestamp\": " << invalid_timestamp_;
+        out << ",\n";
+        out << "  \"valid\": " << (valid ? "true" : "false") << "\n}\n";
     }
 
     void AppendCsv()

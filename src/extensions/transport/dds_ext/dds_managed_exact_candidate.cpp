@@ -390,9 +390,9 @@ int ParseVariantArguments(int argc, char** argv, CandidateOptions& options)
 {
     const auto parsedFault = ParseFault(argc, argv);
     if (!parsedFault) {
-        std::cerr << "usage: " << argv[0]
-                  << " --fault=stage_loss|callback_loss|producer_identity_mismatch|stage_status|callback_status"
-                  << std::endl;
+        std::cerr << "usage: " << argv[0];
+        std::cerr << " --fault=stage_loss|callback_loss|producer_identity_mismatch|stage_status|callback_status";
+        std::cerr << std::endl;
         return USAGE_ERROR_EXIT_CODE;
     }
     options.fault = *parsedFault;

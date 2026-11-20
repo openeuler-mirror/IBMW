@@ -125,8 +125,8 @@ public:
     {
         std::ofstream output(path_);
         ASSERT_TRUE(output.is_open());
-        output << kProfileHeadXml << profileName << kShmDescriptorTailXml << profileName << kUdpDescriptorTailXml
-               << profileName << kParticipantTailXml << participantName << kNameTailXml;
+        output << kProfileHeadXml << profileName << kShmDescriptorTailXml << profileName << kUdpDescriptorTailXml;
+        output << profileName << kParticipantTailXml << participantName << kNameTailXml;
         if (withLocators) {
             output << kLocatorListsXml;
         }

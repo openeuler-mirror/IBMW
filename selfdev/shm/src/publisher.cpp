@@ -649,8 +649,8 @@ void PublisherImpl::QuarantineLocked(PubConn& conn) noexcept
         NoteUnverifiableLocked(); // else PeerGoneLocked() did if needed
     }
     FixedText<160> msg;
-    msg << "subscriber (pid " << static_cast<int>(q->pid) << ") hung up without closing, " << chunks
-        << " chunks quarantined";
+    msg << "subscriber (pid " << static_cast<int>(q->pid) << ") hung up without closing, " << chunks;
+    msg << " chunks quarantined";
     Log(msg.CStr(), url_);
     quarantine_.push_back(std::move(q));
 }

@@ -333,8 +333,8 @@ LogCheckSummary RunLogChecks(const LogCheckOptions& options, const Invocation& i
             PrintLogResult(options, result);
         }
     }
-    std::cout << "Log level checks: " << summary.ok << " OK, " << summary.warnings << " WARN, " << summary.unknown
-              << " UNKNOWN, " << summary.skipped << " SKIP\n";
+    std::cout << "Log level checks: " << summary.ok << " OK, " << summary.warnings << " WARN, " << summary.unknown;
+    std::cout << " UNKNOWN, " << summary.skipped << " SKIP\n";
     return summary;
 }
 

@@ -132,13 +132,13 @@ bool SetValueOption(const std::string& arg, const char* value, Options& options)
 void PrintUsage()
 {
     std::cout << "Usage: gripper_command_action_client [options]\n"
-              << "  --mode <success|cancel>        Validation case (default: success)\n"
-              << "  --position <meters>            Target position in [0, 1] (default: 0.42)\n"
-              << "  --effort <newtons>             Max effort >= 0 (default: 3.0)\n"
-              << "  --action-name <name>           Action name (default: /gripper_command)\n"
-              << "  --cancel-delay-ms <ms>         Delay before cancel in cancel mode (default: 0)\n"
-              << "  --server-wait-seconds <sec>    Wait for action server (default: 10)\n"
-              << "  --result-wait-seconds <sec>    Wait for terminal result (default: 20)\n";
+                 "  --mode <success|cancel>        Validation case (default: success)\n"
+                 "  --position <meters>            Target position in [0, 1] (default: 0.42)\n"
+                 "  --effort <newtons>             Max effort >= 0 (default: 3.0)\n"
+                 "  --action-name <name>           Action name (default: /gripper_command)\n"
+                 "  --cancel-delay-ms <ms>         Delay before cancel in cancel mode (default: 0)\n"
+                 "  --server-wait-seconds <sec>    Wait for action server (default: 10)\n"
+                 "  --result-wait-seconds <sec>    Wait for terminal result (default: 20)\n";
 }
 
 bool ValidateOptions(const Options& options)
@@ -240,8 +240,8 @@ rclcpp_action::Client<GripperCommand>::SendGoalOptions MakeSendGoalOptions(
         feedbackRecord.sawFeedback = true;
         feedbackRecord.lastFeedback = *feedback;
         const auto& lastFeedback = feedbackRecord.lastFeedback;
-        std::cout << "[INFO] Feedback position=" << lastFeedback.position << " effort=" << lastFeedback.effort
-                  << " reached_goal=" << lastFeedback.reached_goal << std::endl;
+        std::cout << "[INFO] Feedback position=" << lastFeedback.position << " effort=" << lastFeedback.effort;
+        std::cout << " reached_goal=" << lastFeedback.reached_goal << std::endl;
     };
     sendGoalOptions.result_callback = [&resultPromise](const GoalHandleGripperCommand::WrappedResult& result) mutable {
         resultPromise.set_value(result);
@@ -262,8 +262,8 @@ bool CancelGoal(rclcpp_action::Client<GripperCommand>& client, rclcpp::Executor&
     }
 
     const auto cancelResponse = cancelFuture.get();
-    std::cout << "[INFO] Cancel return_code=" << cancelResponse->return_code
-              << " goals_canceling=" << cancelResponse->goals_canceling.size() << std::endl;
+    std::cout << "[INFO] Cancel return_code=" << cancelResponse->return_code;
+    std::cout << " goals_canceling=" << cancelResponse->goals_canceling.size() << std::endl;
     if (cancelResponse->return_code != 0) {
         static_cast<void>(Fail("cancel request was not accepted"));
         return false;
@@ -278,8 +278,8 @@ int CheckSuccessResult(const GoalHandleGripperCommand::WrappedResult& wrappedRes
         return Fail("expected SUCCEEDED result code");
     }
     const auto& result = wrappedResult.result;
-    std::cout << "[INFO] Result position=" << result->position << " effort=" << result->effort
-              << " reached_goal=" << result->reached_goal << std::endl;
+    std::cout << "[INFO] Result position=" << result->position << " effort=" << result->effort;
+    std::cout << " reached_goal=" << result->reached_goal << std::endl;
     if (!CloseEnough(result->position, options.position) || !CloseEnough(result->effort, options.effort) ||
         result->stalled || !result->reached_goal) {
         return Fail("result fields did not match the expected gripper command outcome");
@@ -360,8 +360,8 @@ int main(int argc, char* argv[])
     rclcpp::executors::SingleThreadedExecutor executor;
     executor.add_node(node);
 
-    std::cout << "[INFO] action_name=" << options->action_name << " mode=" << options->mode
-              << " position=" << options->position << " effort=" << options->effort << std::endl;
+    std::cout << "[INFO] action_name=" << options->action_name << " mode=" << options->mode;
+    std::cout << " position=" << options->position << " effort=" << options->effort << std::endl;
 
     if (!client->wait_for_action_server(std::chrono::seconds(options->server_wait_seconds))) {
         return Fail("action server not available within timeout");

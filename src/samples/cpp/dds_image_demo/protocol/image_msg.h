@@ -115,8 +115,8 @@ inline size_t calculate_serialized_size(CdrSizeCalculator& calculator,
 template <>
 inline void serialize(Cdr& scdr, const ibmw::examples::dds_image_demo::ImageMsg& data)
 {
-    scdr << data.frame_id << data.timestamp << data.width << data.height << static_cast<uint32_t>(data.encoding)
-         << data.data << data.data_size;
+    scdr << data.frame_id << data.timestamp << data.width << data.height << static_cast<uint32_t>(data.encoding);
+    scdr << data.data << data.data_size;
 }
 
 // Deserialize: use operator>> for each field in order

@@ -81,15 +81,15 @@ bool Wait(ibmw::extensions::dds_extension::DdsTransportDriver* d, const std::str
     while (std::chrono::steady_clock::now() < end) {
         final = d->GetPublicationMatchedCount(dt);
         if (final >= expected) {
-            std::cerr << "DDS publication match: topic=" << dt << " expected=" << expected << " final=" << final
-                      << "\n";
+            std::cerr << "DDS publication match: topic=" << dt << " expected=" << expected << " final=" << final;
+            std::cerr << "\n";
             return true;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
     final = d->GetPublicationMatchedCount(dt);
-    std::cerr << "DDS publication match timeout: topic=" << dt << " expected=" << expected << " final=" << final
-              << "\n";
+    std::cerr << "DDS publication match timeout: topic=" << dt << " expected=" << expected << " final=" << final;
+    std::cerr << "\n";
     return false;
 }
 class Source final : public ibmw::Module {
@@ -263,11 +263,12 @@ public:
                                                                   pid, ticks, derived, valid);
         if (!o.status.empty()) {
             std::ofstream f(o.status);
-            f << "{\"schema\":\"mw_perf.topology.status.v1\",\"received_measured\":" << received_
-              << ",\"unique_measured\":" << unique_ << ",\"missing\":" << o.count - std::min<uint64_t>(o.count, unique_)
-              << ",\"duplicate\":" << dup_ << ",\"out_of_order\":" << out_of_order_ << ",\"invalid_payload\":" << bad_
-              << ",\"invalid_timestamp\":" << invalid_timestamp_ << ",\"valid\":" << (valid && a ? "true" : "false")
-              << "}\n";
+            f << "{\"schema\":\"mw_perf.topology.status.v1\",\"received_measured\":" << received_;
+            f << ",\"unique_measured\":" << unique_;
+            f << ",\"missing\":" << o.count - std::min<uint64_t>(o.count, unique_);
+            f << ",\"duplicate\":" << dup_ << ",\"out_of_order\":" << out_of_order_ << ",\"invalid_payload\":" << bad_;
+            f << ",\"invalid_timestamp\":" << invalid_timestamp_ << ",\"valid\":" << (valid && a ? "true" : "false");
+            f << "}\n";
         }
         if (valid && a && !o.csv.empty()) {
             std::ofstream f(o.csv, std::ios::app);

@@ -145,15 +145,15 @@ void PublisherModule::Stop()
         if (out) {
             const bool valid = completed_send_window_ && measured_attempts_ > 0 && measured_fail_ == 0 &&
                                measured_success_ == measured_attempts_;
-            out << "{\n  \"measure_begin_monotonic_ns\": " << opts_.measure_begin_monotonic_ns
-                << ",\n  \"measure_end_monotonic_ns\": " << opts_.measure_end_monotonic_ns
-                << ",\n  \"attempts\": " << measured_attempts_ << ",\n  \"success\": " << measured_success_
-                << ",\n  \"fail\": " << measured_fail_ << ",\n  \"first_attempt_seq\": " << first_attempt_seq_
-                << ",\n  \"last_attempt_seq\": " << last_attempt_seq_
-                << ",\n  \"first_success_seq\": " << first_success_seq_
-                << ",\n  \"last_success_seq\": " << last_success_seq_
-                << ",\n  \"completed_send_window\": " << (completed_send_window_ ? "true" : "false")
-                << ",\n  \"valid\": " << (valid ? "true" : "false") << "\n}\n";
+            out << "{\n  \"measure_begin_monotonic_ns\": " << opts_.measure_begin_monotonic_ns;
+            out << ",\n  \"measure_end_monotonic_ns\": " << opts_.measure_end_monotonic_ns;
+            out << ",\n  \"attempts\": " << measured_attempts_ << ",\n  \"success\": " << measured_success_;
+            out << ",\n  \"fail\": " << measured_fail_ << ",\n  \"first_attempt_seq\": " << first_attempt_seq_;
+            out << ",\n  \"last_attempt_seq\": " << last_attempt_seq_;
+            out << ",\n  \"first_success_seq\": " << first_success_seq_;
+            out << ",\n  \"last_success_seq\": " << last_success_seq_;
+            out << ",\n  \"completed_send_window\": " << (completed_send_window_ ? "true" : "false");
+            out << ",\n  \"valid\": " << (valid ? "true" : "false") << "\n}\n";
         }
     }
     std::apply([](auto&... slot) { (slot.typed_pub.reset(), ...); }, slots_);

@@ -42,9 +42,9 @@ protected:
         char dir[] = "/tmp/ibmw_zenoh_bus_test_XXXXXX";
         ASSERT_NE(::mkdtemp(dir), nullptr);
         directory_ = dir;
-        std::ofstream(directory_ / "peer.json5")
-            << R"({"mode":"peer","scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}},)"
-            << R"("listen":{"endpoints":["tcp/127.0.0.1:0"]}})";
+        std::ofstream peerConfig(directory_ / "peer.json5");
+        peerConfig << R"({"mode":"peer","scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}},)";
+        peerConfig << R"("listen":{"endpoints":["tcp/127.0.0.1:0"]}})";
         bus_.Initialize((directory_ / "peer.json5").string(), 1024 * 1024);
     }
 

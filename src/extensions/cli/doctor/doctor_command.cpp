@@ -109,8 +109,8 @@ void PrintResult(const TopicCheckResult& result, bool details)
         std::cout << " instance=" << std::quoted(result.source.instance_id);
     }
     if (!result.topic.empty()) {
-        std::cout << " type=" << std::quoted(result.type.empty() ? "<unknown>" : result.type)
-                  << " publishers=" << result.publishers << " subscribers=" << result.subscribers;
+        std::cout << " type=" << std::quoted(result.type.empty() ? "<unknown>" : result.type);
+        std::cout << " publishers=" << result.publishers << " subscribers=" << result.subscribers;
     }
     std::cout << '\n' << "  " << result.message << '\n';
     if (details && result.status == CheckStatus::kWarning) {
@@ -181,12 +181,11 @@ void PrintDiscoveryScope(const discovery::DiscoverySnapshot& snapshot, std::chro
         if (!source.observed_at) {
             continue;
         }
-        std::cout
-            << "Observed source=" << discovery::BackendName(source.source.backend)
-            << " domain=" << std::quoted(source.source.domain) << " instance=" << std::quoted(source.source.instance_id)
-            << " at_unix_ms="
-            << std::chrono::duration_cast<std::chrono::milliseconds>(source.observed_at->time_since_epoch()).count()
-            << '\n';
+        const auto observedMs =
+            std::chrono::duration_cast<std::chrono::milliseconds>(source.observed_at->time_since_epoch()).count();
+        std::cout << "Observed source=" << discovery::BackendName(source.source.backend);
+        std::cout << " domain=" << std::quoted(source.source.domain);
+        std::cout << " instance=" << std::quoted(source.source.instance_id) << " at_unix_ms=" << observedMs << '\n';
     }
     std::cout << "Network discovery window: " << timeout.count() << " ms (registry is a local snapshot).\n";
     std::cout << "Scope: selected sources only; topic presence and per-policy QoS checks do not prove delivery.\n";
@@ -194,11 +193,11 @@ void PrintDiscoveryScope(const discovery::DiscoverySnapshot& snapshot, std::chro
 
 void PrintQosResult(const QosCheckResult& result)
 {
-    std::cout << '[' << StatusName(result.status) << "] qos topic=" << std::quoted(result.topic)
-              << " source=" << discovery::BackendName(result.source.backend)
-              << " domain=" << std::quoted(result.source.domain)
-              << " instance=" << std::quoted(result.source.instance_id) << " driver=" << std::quoted(result.driver)
-              << " type=" << std::quoted(result.type) << " policy=" << result.policy << '\n';
+    std::cout << '[' << StatusName(result.status) << "] qos topic=" << std::quoted(result.topic);
+    std::cout << " source=" << discovery::BackendName(result.source.backend);
+    std::cout << " domain=" << std::quoted(result.source.domain);
+    std::cout << " instance=" << std::quoted(result.source.instance_id) << " driver=" << std::quoted(result.driver);
+    std::cout << " type=" << std::quoted(result.type) << " policy=" << result.policy << '\n';
     if (!result.publisher.empty()) {
         std::cout << "  publisher=" << std::quoted(result.publisher) << '\n';
     }
@@ -207,8 +206,8 @@ void PrintQosResult(const QosCheckResult& result)
     }
     if (!result.offered.empty()) {
         if (!result.publisher.empty() && !result.subscriber.empty()) {
-            std::cout << "  offered=" << std::quoted(result.offered) << " requested=" << std::quoted(result.requested)
-                      << '\n';
+            std::cout << "  offered=" << std::quoted(result.offered) << " requested=" << std::quoted(result.requested);
+            std::cout << '\n';
         } else {
             std::cout << "  value=" << std::quoted(result.offered) << '\n';
         }
@@ -225,8 +224,8 @@ StatusCounts PrintQosResults(const std::vector<QosCheckResult>& results, bool re
             PrintQosResult(result);
         }
     }
-    std::cout << "QoS policy checks: " << counts.ok << " OK, " << counts.warnings << " WARN, " << counts.unknown
-              << " UNKNOWN, " << counts.skipped << " SKIP\n";
+    std::cout << "QoS policy checks: " << counts.ok << " OK, " << counts.warnings << " WARN, " << counts.unknown;
+    std::cout << " UNKNOWN, " << counts.skipped << " SKIP\n";
     return counts;
 }
 
@@ -246,8 +245,8 @@ int Run(const Invocation& invocation)
     if (details) {
         PrintDiscoveryScope(snapshot, timeout);
     }
-    std::cout << "Topic checks: " << topics.ok << " OK, " << topics.warnings << " WARN, " << topics.unknown
-              << " UNKNOWN, " << topics.skipped << " SKIP\n";
+    std::cout << "Topic checks: " << topics.ok << " OK, " << topics.warnings << " WARN, " << topics.unknown;
+    std::cout << " UNKNOWN, " << topics.skipped << " SKIP\n";
     const StatusCounts qos = PrintQosResults(qosResults, report);
     size_t unknown = topics.unknown + qos.unknown;
     size_t warnings = topics.warnings + qos.warnings;

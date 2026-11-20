@@ -430,12 +430,12 @@ void InjectRuntimeHashDelay([[maybe_unused]] Deadline deadline)
 void WriteImageAttestation(std::ostringstream& json, const RuntimeImage& image, const std::string& observed,
                            bool visible, bool match)
 {
-    json << "{\"role\":" << J(image.role) << ",\"name\":" << J(image.name) << ",\"source\":" << J(image.source)
-         << ",\"expected_path\":" << J(image.path) << ",\"expected_sha256\":" << J(image.sha)
-         << ",\"observed_sha256\":" << J(observed) << ",\"observed_device_major\":" << major(image.identity.st_dev)
-         << ",\"observed_device_minor\":" << minor(image.identity.st_dev)
-         << ",\"observed_inode\":" << static_cast<uint64_t>(image.identity.st_ino)
-         << ",\"visible\":" << (visible ? "true" : "false") << ",\"matched\":" << (match ? "true" : "false") << '}';
+    json << "{\"role\":" << J(image.role) << ",\"name\":" << J(image.name) << ",\"source\":" << J(image.source);
+    json << ",\"expected_path\":" << J(image.path) << ",\"expected_sha256\":" << J(image.sha);
+    json << ",\"observed_sha256\":" << J(observed) << ",\"observed_device_major\":" << major(image.identity.st_dev);
+    json << ",\"observed_device_minor\":" << minor(image.identity.st_dev);
+    json << ",\"observed_inode\":" << static_cast<uint64_t>(image.identity.st_ino);
+    json << ",\"visible\":" << (visible ? "true" : "false") << ",\"matched\":" << (match ? "true" : "false") << '}';
 }
 bool ValidateRuntimeImages(pid_t pid, const Request& r, const std::string* prior, Deadline deadline,
                            std::string* attestation, std::vector<std::string>* reasons)
@@ -987,16 +987,16 @@ void Result(bool valid, const std::string& challenge, const std::string& archive
             pid_t pid, uint64_t ticks, const std::vector<std::string>& reasons)
 {
     std::ostringstream o;
-    o << "{\"protocol\":\""
-      << (g_protocol_v2 ? "mw_perf.ohos_remote_capture.result.v2" : "mw_perf.ohos_remote_capture.result.v1")
-      << "\",\"snapshot_valid\":" << (valid ? "true" : "false")
-      << ",\"semantic_validation\":false,\"archive_path\":" << J(archive) << ",\"archive_sha256\":" << J(sha)
-      << ",\"archive_size\":" << size << ",\"child_pid\":" << pid << ",\"child_start_time_ticks\":" << ticks
-      << ",\"request_challenge\":" << J(challenge);
+    o << "{\"protocol\":\"";
+    o << (g_protocol_v2 ? "mw_perf.ohos_remote_capture.result.v2" : "mw_perf.ohos_remote_capture.result.v1");
+    o << "\",\"snapshot_valid\":" << (valid ? "true" : "false");
+    o << ",\"semantic_validation\":false,\"archive_path\":" << J(archive) << ",\"archive_sha256\":" << J(sha);
+    o << ",\"archive_size\":" << size << ",\"child_pid\":" << pid << ",\"child_start_time_ticks\":" << ticks;
+    o << ",\"request_challenge\":" << J(challenge);
     o << ",\"reasons\":" << ReasonsJson(reasons);
     if (g_protocol_v2) {
-        o << ",\"trust_registration\":{\"id\":" << J(g_trust_registration_id)
-          << ",\"sha256\":" << J(g_trust_registration_sha) << '}';
+        o << ",\"trust_registration\":{\"id\":" << J(g_trust_registration_id);
+        o << ",\"sha256\":" << J(g_trust_registration_sha) << '}';
     }
     o << '}';
     std::string s = o.str();
@@ -1606,32 +1606,33 @@ std::string CompletionDocument(const Capture& c, const Handshake& h, const std::
 {
     const Request& r = c.request;
     std::ostringstream completionJson;
-    completionJson << "{\"boot_id\":" << J(boot) << ",\"campaign_id\":" << J(r.campaign)
-                   << ",\"capture_role\":" << J(r.role) << ",\"child_pid\":" << c.pid
-                   << ",\"child_start_time_ticks\":" << c.ticks << ",\"complete\":true,\"completion_attested\":true"
-                   << ",\"completion_images_sha256\":" << J(Hash(h.completion_attestation))
-                   << ",\"completion_images\":" << h.completion_attestation
-                   << ",\"completion_eof_observed\":true,\"evidence_released\":true"
-                   << ",\"protocol\":\"mw_perf.ohos_device_completion.v2\""
-                   << ",\"ready\":true,\"ready_attested\":true,\"ready_images_sha256\":" << J(Hash(h.ready_attestation))
-                   << ",\"released\":true,\"request_challenge\":" << J(r.challenge) << ",\"run_id\":" << J(r.run)
-                   << '}';
+    completionJson << "{\"boot_id\":" << J(boot) << ",\"campaign_id\":" << J(r.campaign);
+    completionJson << ",\"capture_role\":" << J(r.role) << ",\"child_pid\":" << c.pid;
+    completionJson << ",\"child_start_time_ticks\":" << c.ticks << ",\"complete\":true,\"completion_attested\":true";
+    completionJson << ",\"completion_images_sha256\":" << J(Hash(h.completion_attestation));
+    completionJson << ",\"completion_images\":" << h.completion_attestation;
+    completionJson << ",\"completion_eof_observed\":true,\"evidence_released\":true"
+                      ",\"protocol\":\"mw_perf.ohos_device_completion.v2\"";
+    completionJson << ",\"ready\":true,\"ready_attested\":true,\"ready_images_sha256\":";
+    completionJson << J(Hash(h.ready_attestation));
+    completionJson << ",\"released\":true,\"request_challenge\":" << J(r.challenge) << ",\"run_id\":" << J(r.run);
+    completionJson << '}';
     return completionJson.str();
 }
 std::string AttestationDocument(const Capture& c, const Handshake& h, const std::string& boot)
 {
     const Request& r = c.request;
     std::ostringstream attestationJson;
-    attestationJson << "{\"boot_id\":" << J(boot) << ",\"campaign_id\":" << J(r.campaign)
-                    << ",\"capture_role\":" << J(r.role) << ",\"child_pid\":" << c.pid
-                    << ",\"child_start_time_ticks\":" << c.ticks << ",\"completion_attested\":true"
-                    << ",\"completion_images\":" << h.completion_attestation
-                    << ",\"completion_images_sha256\":" << J(Hash(h.completion_attestation))
-                    << ",\"completion_eof_observed\":true,\"evidence_released\":true,\"live_images\":"
-                    << h.ready_attestation << ",\"prelaunch_images\":" << RuntimeImagesJson(r.images)
-                    << ",\"protocol\":\"mw_perf.ohos_runtime_attestation.v2\",\"ready_attested\":true"
-                    << ",\"ready_images_sha256\":" << J(Hash(h.ready_attestation))
-                    << ",\"request_challenge\":" << J(r.challenge) << ",\"run_id\":" << J(r.run) << '}';
+    attestationJson << "{\"boot_id\":" << J(boot) << ",\"campaign_id\":" << J(r.campaign);
+    attestationJson << ",\"capture_role\":" << J(r.role) << ",\"child_pid\":" << c.pid;
+    attestationJson << ",\"child_start_time_ticks\":" << c.ticks << ",\"completion_attested\":true";
+    attestationJson << ",\"completion_images\":" << h.completion_attestation;
+    attestationJson << ",\"completion_images_sha256\":" << J(Hash(h.completion_attestation));
+    attestationJson << ",\"completion_eof_observed\":true,\"evidence_released\":true,\"live_images\":";
+    attestationJson << h.ready_attestation << ",\"prelaunch_images\":" << RuntimeImagesJson(r.images);
+    attestationJson << ",\"protocol\":\"mw_perf.ohos_runtime_attestation.v2\",\"ready_attested\":true";
+    attestationJson << ",\"ready_images_sha256\":" << J(Hash(h.ready_attestation));
+    attestationJson << ",\"request_challenge\":" << J(r.challenge) << ",\"run_id\":" << J(r.run) << '}';
     return attestationJson.str();
 }
 // Writes the device completion and runtime attestation files and releases the image descriptors.
@@ -1680,38 +1681,38 @@ void WriteManifestHead(std::ostringstream& m, const Capture& c, const Reaping& p
 {
     const Request& r = c.request;
     const std::string requestSha = Hash(CanonicalRequest(r));
-    m << "{\"protocol\":\"" << (g_protocol_v2 ? "mw_perf.ohos_remote_capture.v2" : "mw_perf.ohos_remote_capture.v1")
-      << "\",\"nonce\":" << J(c.nonce) << ",\"request_challenge\":" << J(r.challenge) << ",\"run_id\":" << J(r.run)
-      << ",\"capability_id\":" << J(r.cap) << ",\"path_id\":" << J(r.path) << ",\"topology_generation\":" << J(r.gen)
-      << ",\"topology_sha256\":" << J(r.topo) << ",\"trace_mode\":" << J(r.mode)
-      << ",\"exact_required\":" << (r.exact ? "true" : "false") << ",\"boot_id\":" << J(e.boot)
-      << ",\"agent_executable_sha256\":" << J(e.agent_sha) << ",\"request_sha256\":" << J(requestSha)
-      << ",\"child_pid\":" << c.pid << ",\"child_start_time_ticks\":" << c.ticks << ",\"wait_status\":" << p.status
-      << ",\"graceful\":" << ((p.reaped && WIFEXITED(p.status) && !c.timedout) ? "true" : "false")
-      << ",\"no_escalation\":"
-      << (std::find(c.reasons.begin(), c.reasons.end(), "sigkill_escalation") == c.reasons.end() ? "true" : "false")
-      << ",\"descendant_policy\":\"forbid\",\"descendant_detected\":" << (p.desc ? "true" : "false")
-      << ",\"semantic_validation\":false";
+    m << "{\"protocol\":\"" << (g_protocol_v2 ? "mw_perf.ohos_remote_capture.v2" : "mw_perf.ohos_remote_capture.v1");
+    m << "\",\"nonce\":" << J(c.nonce) << ",\"request_challenge\":" << J(r.challenge) << ",\"run_id\":" << J(r.run);
+    m << ",\"capability_id\":" << J(r.cap) << ",\"path_id\":" << J(r.path) << ",\"topology_generation\":" << J(r.gen);
+    m << ",\"topology_sha256\":" << J(r.topo) << ",\"trace_mode\":" << J(r.mode);
+    m << ",\"exact_required\":" << (r.exact ? "true" : "false") << ",\"boot_id\":" << J(e.boot);
+    m << ",\"agent_executable_sha256\":" << J(e.agent_sha) << ",\"request_sha256\":" << J(requestSha);
+    m << ",\"child_pid\":" << c.pid << ",\"child_start_time_ticks\":" << c.ticks << ",\"wait_status\":" << p.status;
+    m << ",\"graceful\":" << ((p.reaped && WIFEXITED(p.status) && !c.timedout) ? "true" : "false");
+    m << ",\"no_escalation\":";
+    m << (std::find(c.reasons.begin(), c.reasons.end(), "sigkill_escalation") == c.reasons.end() ? "true" : "false");
+    m << ",\"descendant_policy\":\"forbid\",\"descendant_detected\":" << (p.desc ? "true" : "false");
+    m << ",\"semantic_validation\":false";
 }
 void WriteManifestV2(std::ostringstream& m, const Capture& c, const Handshake& h, const Evidence& e)
 {
     const Request& r = c.request;
-    m << ",\"campaign_id\":" << J(r.campaign) << ",\"capture_role\":" << J(r.role) << ",\"fault\":" << J(r.fault)
-      << ",\"workload_id\":" << J(r.workload) << ",\"registration_contract\":{\"id\":" << J(r.contract)
-      << ",\"sha256\":" << J(r.contract_sha) << "},\"trust_registration\":{\"id\":" << J(r.trust_registration)
-      << ",\"sha256\":" << J(r.trust_registration_sha) << "},\"runtime_images\":" << RuntimeImagesJson(r.images)
-      << ",\"completion_attested\":" << (h.completion_attested ? "true" : "false")
-      << ",\"completion_eof_observed\":" << (h.completion_eof ? "true" : "false")
-      << ",\"completion_images\":" << h.completion_attestation
-      << ",\"completion_images_sha256\":" << J(Hash(h.completion_attestation))
-      << ",\"evidence_released\":" << (h.evidence_released ? "true" : "false")
-      << ",\"ready_images_sha256\":" << J(Hash(h.ready_attestation))
-      << ",\"ready_attested\":" << (h.ready_observed && h.gate_released ? "true" : "false")
-      << ",\"ready_observed\":" << (h.ready_observed ? "true" : "false")
-      << ",\"release_granted\":" << (h.gate_released ? "true" : "false")
-      << ",\"completion_observed\":" << (e.completion_ok ? "true" : "false")
-      << ",\"device_completion_sha256\":" << J(Hash(e.completion_document))
-      << ",\"device_runtime_attestation_sha256\":" << J(Hash(e.attestation_document));
+    m << ",\"campaign_id\":" << J(r.campaign) << ",\"capture_role\":" << J(r.role) << ",\"fault\":" << J(r.fault);
+    m << ",\"workload_id\":" << J(r.workload) << ",\"registration_contract\":{\"id\":" << J(r.contract);
+    m << ",\"sha256\":" << J(r.contract_sha) << "},\"trust_registration\":{\"id\":" << J(r.trust_registration);
+    m << ",\"sha256\":" << J(r.trust_registration_sha) << "},\"runtime_images\":" << RuntimeImagesJson(r.images);
+    m << ",\"completion_attested\":" << (h.completion_attested ? "true" : "false");
+    m << ",\"completion_eof_observed\":" << (h.completion_eof ? "true" : "false");
+    m << ",\"completion_images\":" << h.completion_attestation;
+    m << ",\"completion_images_sha256\":" << J(Hash(h.completion_attestation));
+    m << ",\"evidence_released\":" << (h.evidence_released ? "true" : "false");
+    m << ",\"ready_images_sha256\":" << J(Hash(h.ready_attestation));
+    m << ",\"ready_attested\":" << (h.ready_observed && h.gate_released ? "true" : "false");
+    m << ",\"ready_observed\":" << (h.ready_observed ? "true" : "false");
+    m << ",\"release_granted\":" << (h.gate_released ? "true" : "false");
+    m << ",\"completion_observed\":" << (e.completion_ok ? "true" : "false");
+    m << ",\"device_completion_sha256\":" << J(Hash(e.completion_document));
+    m << ",\"device_runtime_attestation_sha256\":" << J(Hash(e.attestation_document));
 }
 std::string Manifest(const Capture& c, const Handshake& h, const Reaping& p, const Evidence& e)
 {
@@ -1725,11 +1726,11 @@ std::string Manifest(const Capture& c, const Handshake& h, const Reaping& p, con
         if (i) {
             m << ',';
         }
-        m << "{\"name\":" << J(e.files[i].name) << ",\"size\":" << e.files[i].size
-          << ",\"sha256\":" << J(e.files[i].sha) << '}';
+        m << "{\"name\":" << J(e.files[i].name) << ",\"size\":" << e.files[i].size;
+        m << ",\"sha256\":" << J(e.files[i].sha) << '}';
     }
-    m << "],\"archive_tree_sha256\":" << J(e.tree) << ",\"snapshot_valid\":" << (e.valid ? "true" : "false")
-      << ",\"reasons\":" << ReasonsJson(c.reasons) << '}';
+    m << "],\"archive_tree_sha256\":" << J(e.tree) << ",\"snapshot_valid\":" << (e.valid ? "true" : "false");
+    m << ",\"reasons\":" << ReasonsJson(c.reasons) << '}';
     return m.str();
 }
 // Collects the evidence, publishes the archive and prints the result.

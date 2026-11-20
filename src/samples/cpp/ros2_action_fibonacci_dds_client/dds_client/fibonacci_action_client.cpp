@@ -170,13 +170,13 @@ std::optional<uint32_t> ReadDefaultDomainId()
 void PrintUsage()
 {
     std::cout << "Usage: fibonacci_action_dds_client [options]\n"
-              << "  --mode <success|cancel>          Validation mode (default: success)\n"
-              << "  --order <n>                      Fibonacci goal order (default: 8)\n"
-              << "  --action-name <name>             Action name (default: /fibonacci)\n"
-              << "  --domain-id <id>                 DDS domain id (default: ROS_DOMAIN_ID or 0)\n"
-              << "  --server-wait-seconds <seconds>  Endpoint match wait (default: 10)\n"
-              << "  --result-wait-seconds <seconds>  Result wait timeout (default: 10)\n"
-              << "  --help                           Show this message\n";
+                 "  --mode <success|cancel>          Validation mode (default: success)\n"
+                 "  --order <n>                      Fibonacci goal order (default: 8)\n"
+                 "  --action-name <name>             Action name (default: /fibonacci)\n"
+                 "  --domain-id <id>                 DDS domain id (default: ROS_DOMAIN_ID or 0)\n"
+                 "  --server-wait-seconds <seconds>  Endpoint match wait (default: 10)\n"
+                 "  --result-wait-seconds <seconds>  Result wait timeout (default: 10)\n"
+                 "  --help                           Show this message\n";
 }
 
 bool ParseIntOption(const char* flag, const char* value, int& out)
@@ -353,14 +353,14 @@ public:
 
         const std::vector<int32_t> expected = action_common::BuildFibonacciSequence(options_.order);
         if (!SequenceMatches(resultResponse->result.sequence, expected)) {
-            std::cerr << "[FAIL] expected result " << action_common::JoinSequence(expected) << ", got "
-                      << action_common::JoinSequence(resultResponse->result.sequence) << std::endl;
+            std::cerr << "[FAIL] expected result " << action_common::JoinSequence(expected) << ", got ";
+            std::cerr << action_common::JoinSequence(resultResponse->result.sequence) << std::endl;
             return 1;
         }
 
         std::cout << "[INFO] Goal accepted" << std::endl;
-        std::cout << "[INFO] Result sequence=" << action_common::JoinSequence(resultResponse->result.sequence)
-                  << std::endl;
+        std::cout << "[INFO] Result sequence=" << action_common::JoinSequence(resultResponse->result.sequence);
+        std::cout << std::endl;
         if (!ValidateFeedbackIfAvailable(expected)) {
             return 1;
         }
@@ -392,12 +392,12 @@ public:
         }
 
         std::cout << "[INFO] Goal accepted" << std::endl;
-        std::cout << "[INFO] Cancel response return_code=" << static_cast<int>(cancelResponse->return_code)
-                  << " goals_canceling=" << cancelResponse->goals_canceling.size() << std::endl;
+        std::cout << "[INFO] Cancel response return_code=" << static_cast<int>(cancelResponse->return_code);
+        std::cout << " goals_canceling=" << cancelResponse->goals_canceling.size() << std::endl;
         std::cout << "[INFO] Cancel matched submitted goal id" << std::endl;
         std::cout << "[INFO] Result status=" << static_cast<int>(resultResponse->status) << std::endl;
-        std::cout << "[INFO] Result sequence=" << action_common::JoinSequence(resultResponse->result.sequence)
-                  << std::endl;
+        std::cout << "[INFO] Result sequence=" << action_common::JoinSequence(resultResponse->result.sequence);
+        std::cout << std::endl;
         if (!ValidateFeedbackIfAvailable(resultResponse->result.sequence)) {
             return 1;
         }
@@ -452,8 +452,8 @@ private:
             return std::nullopt;
         }
         if (cancelResponse->return_code != action_msgs::srv::CancelGoal::Response::ERROR_NONE) {
-            std::cerr << "[FAIL] expected cancel ERROR_NONE, got " << static_cast<int>(cancelResponse->return_code)
-                      << std::endl;
+            std::cerr << "[FAIL] expected cancel ERROR_NONE, got " << static_cast<int>(cancelResponse->return_code);
+            std::cerr << std::endl;
             return std::nullopt;
         }
         const auto matchingGoal = std::find_if(
@@ -485,8 +485,9 @@ private:
             return std::nullopt;
         }
         if (resultResponse->status != expectedStatus) {
-            std::cerr << "[FAIL] expected " << statusName << " status, got " << static_cast<int>(resultResponse->status)
-                      << std::endl;
+            std::cerr << "[FAIL] expected " << statusName << " status, got ";
+            std::cerr << static_cast<int>(resultResponse->status);
+            std::cerr << std::endl;
             return std::nullopt;
         }
         return std::move(resultResponse);
@@ -515,8 +516,8 @@ private:
             return false;
         }
         if (!WaitForStatusEndpoint(timeout)) {
-            std::cerr << "[WARN] timed out waiting for status endpoint; continuing without status observations"
-                      << std::endl;
+            std::cerr << "[WARN] timed out waiting for status endpoint; continuing without status observations";
+            std::cerr << std::endl;
         }
         return true;
     }
@@ -582,8 +583,8 @@ private:
             return true;
         }
         if (!validation.ok) {
-            std::cerr << "[FAIL] feedback for goal did not match expected Fibonacci prefix: "
-                      << action_common::JoinSequence(validation.sequence) << std::endl;
+            std::cerr << "[FAIL] feedback for goal did not match expected Fibonacci prefix: ";
+            std::cerr << action_common::JoinSequence(validation.sequence) << std::endl;
             return false;
         }
         std::cout << "[INFO] Feedback sequence=" << action_common::JoinSequence(validation.sequence) << std::endl;
@@ -626,10 +627,10 @@ private:
         if (!summary.available) {
             return;
         }
-        std::cout << "[INFO] Status arrays observed=" << summary.observed_arrays
-                  << " matched_statuses=" << summary.matched_statuses
-                  << " saw_terminal=" << (summary.saw_terminal ? "true" : "false")
-                  << " latest_status=" << static_cast<int>(summary.latest_status) << std::endl;
+        std::cout << "[INFO] Status arrays observed=" << summary.observed_arrays;
+        std::cout << " matched_statuses=" << summary.matched_statuses;
+        std::cout << " saw_terminal=" << (summary.saw_terminal ? "true" : "false");
+        std::cout << " latest_status=" << static_cast<int>(summary.latest_status) << std::endl;
     }
 
     void Stop()

@@ -124,11 +124,10 @@ std::string ReserveLoopbackEndpoint()
 void WriteZenohConfigs(const std::filesystem::path& serverConfig, const std::filesystem::path& clientConfig,
                        const std::string& endpoint)
 {
-    std::ofstream(serverConfig) << "{mode:'peer',scouting:{multicast:{enabled:false}},listen:{endpoints:['" << endpoint
-                                << "']}}";
-    std::ofstream(clientConfig) << "{mode:'peer',scouting:{multicast:{enabled:false}},listen:{endpoints:['tcp/"
-                                   "127.0.0.1:0']},connect:{endpoints:['"
-                                << endpoint << "']}}";
+    const std::string peer = "{mode:'peer',scouting:{multicast:{enabled:false}},";
+    std::ofstream(serverConfig) << peer << "listen:{endpoints:['" << endpoint << "']}}";
+    const std::string listen = "listen:{endpoints:['tcp/127.0.0.1:0']},";
+    std::ofstream(clientConfig) << peer << listen << "connect:{endpoints:['" << endpoint << "']}}";
 }
 
 graph::TopicAdvertisement MakeAutoSchemaTopic(const std::string& name, const std::filesystem::path& clientConfig,

@@ -96,8 +96,8 @@ TEST(CompressionCodecTest, CorruptedFramesAreRejected)
     const std::string plain(4096, 'x');
     for (const char* format : {"zstd", "lz4"}) {
         const auto compressed = CompressBuffer(plain, format);
-        EXPECT_ANY_THROW(DecompressBuffer(std::string_view(compressed).substr(0, compressed.size() / 2), format))
-            << format;
+        const auto truncated = std::string_view(compressed).substr(0, compressed.size() / 2);
+        EXPECT_ANY_THROW(DecompressBuffer(truncated, format)) << format;
         EXPECT_ANY_THROW(DecompressBuffer(std::string_view(), format)) << format;
     }
 }

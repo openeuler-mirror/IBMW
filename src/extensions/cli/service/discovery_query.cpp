@@ -27,8 +27,8 @@ ibmw::discovery::ServiceDiscoverySnapshot DiscoverServices(const Invocation& inv
         ibmw::discovery::DiscoverServices(ParseDiscoveryOptions(invocation), ParseDiscoveryTimeout(invocation));
     for (const auto& source : snapshot.sources) {
         if (source.status != ibmw::discovery::DiscoveryStatus::kReady) {
-            std::cerr << "ibmw service: error: " << ibmw::discovery::BackendName(source.source.backend) << ": "
-                      << source.message << '\n';
+            std::cerr << "ibmw service: error: " << ibmw::discovery::BackendName(source.source.backend) << ": ";
+            std::cerr << source.message << '\n';
         }
     }
     return snapshot;

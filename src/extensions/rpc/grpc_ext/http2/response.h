@@ -53,8 +53,8 @@ public:
     [[nodiscard]] std::string ToString() const
     {
         std::ostringstream ss;
-        ss << "Response{"
-           << "stream_id=" << stream_id_ << ", http_status=" << static_cast<int>(http_status_) << ", headers={";
+        ss << "Response{";
+        ss << "stream_id=" << stream_id_ << ", http_status=" << static_cast<int>(http_status_) << ", headers={";
         for (const auto& [name, value] : headers_) {
             ss << ", " << name << "=" << value;
         }
