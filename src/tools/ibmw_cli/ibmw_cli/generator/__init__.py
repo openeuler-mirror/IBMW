@@ -26,13 +26,15 @@ chmod_shell_name = [
 ]
 
 
-def source_suffix(out_dir):
-    """Pick the C++ source suffix for files generated into out_dir.
+def source_suffix(out_dir, stem):
+    """Pick the C++ source suffix of the generated file <stem> in out_dir.
 
-    New output uses ".cpp". A directory that already holds ".cc" files from an
-    earlier generation keeps ".cc", so its sources and CMake lists stay alike.
+    Generated sources are ".cpp". Only a file that out_dir already holds as
+    "<stem>.cc" (and not as "<stem>.cpp"), from a generation before the switch,
+    keeps ".cc"; other ".cc" files in out_dir do not change the choice.
     """
-    if os.path.isdir(out_dir) and any(name.endswith(".cc") for name in os.listdir(out_dir)):
+    legacy = os.path.join(out_dir, stem + ".cc")
+    if os.path.isfile(legacy) and not os.path.exists(os.path.join(out_dir, stem + ".cpp")):
         return ".cc"
     return ".cpp"
 
@@ -79,7 +81,8 @@ class GeneratorBase:
         else:
             output_file = template_info['output_file'].render(name=name)
         if output_file.endswith(".cpp"):
-            output_file = output_file[:-len(".cpp")] + source_suffix(output_path)
+            stem = output_file[:-len(".cpp")]
+            output_file = stem + source_suffix(output_path, stem)
         output_file_path = os.path.join(output_path, output_file)
 
         # Names from the yaml file are part of the path: none may lead out of

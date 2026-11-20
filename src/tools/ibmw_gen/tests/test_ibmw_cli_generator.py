@@ -23,9 +23,8 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ibmw_cli"))
 
-from ibmw_cli.generator import GeneratorBase  # noqa: E402
+from ibmw_cli.generator import GeneratorBase, source_suffix  # noqa: E402
 from ibmw_cli.generator.project_generator import ProjectGenerator  # noqa: E402
-from jinja2 import Template  # noqa: E402
 
 
 def _write(generator, name="out.txt", content="x"):
@@ -51,20 +50,41 @@ def test_leading_tilde_is_the_home_directory(tmp_path, monkeypatch):
     assert (tmp_path / "proj" / "sub" / "out.txt").read_text() == "x"
 
 
-# New C++ sources get ".cpp"; a directory with legacy ".cc" sources keeps ".cc".
+# New C++ sources get ".cpp"; only a file kept as "<stem>.cc" by an earlier
+# generation stays ".cc", other ".cc" files in the directory do not matter.
 def test_new_source_file_uses_cpp(tmp_path):
     generator = GeneratorBase(str(tmp_path))
     _write(generator, name="mod.cpp")
     assert (tmp_path / "sub" / "mod.cpp").read_text() == "x"
 
 
-def test_source_file_next_to_legacy_cc_keeps_cc(tmp_path):
+def test_source_file_next_to_hand_written_cc_uses_cpp(tmp_path):
     (tmp_path / "sub").mkdir()
-    (tmp_path / "sub" / "old.cc").write_text("")
+    (tmp_path / "sub" / "helper.cc").write_text("")
     generator = GeneratorBase(str(tmp_path))
     _write(generator, name="mod.cpp")
-    assert (tmp_path / "sub" / "mod.cc").read_text() == "x"
+    assert (tmp_path / "sub" / "mod.cpp").read_text() == "x"
+    assert not (tmp_path / "sub" / "mod.cc").exists()
+
+
+def test_legacy_cc_source_keeps_cc_and_is_not_duplicated(tmp_path):
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "mod.cc").write_text("old")
+    generator = GeneratorBase(str(tmp_path))
+    with pytest.raises(Exception, match="already exist"):
+        _write(generator, name="mod.cpp")
+    assert (tmp_path / "sub" / "mod.cc").read_text() == "old"
     assert not (tmp_path / "sub" / "mod.cpp").exists()
+
+
+def test_source_suffix_is_decided_per_file(tmp_path):
+    (tmp_path / "legacy.cc").write_text("")
+    (tmp_path / "both.cc").write_text("")
+    (tmp_path / "both.cpp").write_text("")
+    assert source_suffix(str(tmp_path), "legacy") == ".cc"
+    assert source_suffix(str(tmp_path), "both") == ".cpp"
+    assert source_suffix(str(tmp_path), "fresh") == ".cpp"
+    assert source_suffix(str(tmp_path / "missing"), "legacy") == ".cpp"
 
 
 # TOOL-013: a missing or empty section is reported by name, before any use.

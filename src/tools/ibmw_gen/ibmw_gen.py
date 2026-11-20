@@ -20,7 +20,6 @@
 import argparse
 import os
 import sys
-import textwrap
 
 # When installed, generators live in lib/ibmw/ibmw_gen/; when run from source,
 # they live in the same directory as this script.
@@ -49,7 +48,8 @@ from generators.pkg_gen import generate_pkg_mains  # noqa: E402
 from generators.type_support_pkg_gen import generate_type_support_package_sources  # noqa: E402
 from generators.config_gen import generate_configs  # noqa: E402
 from generators.cmake_gen import generate_cmake  # noqa: E402
-from generators._common import output_file_path, set_src_ext, source_suffix, src_ext, with_license_header  # noqa: E402
+from generators._common import (  # noqa: E402
+    legacy_source_path, legacy_source_references, output_file_path, src_ext, with_license_header)
 from generators.action_gen import generate_experimental_actions  # noqa: E402
 from schema import load_and_validate  # noqa: E402
 
@@ -626,7 +626,6 @@ def main():
     except ValueError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         sys.exit(1)
-    set_src_ext(source_suffix(output_dir))
 
     if args.verbose or args.dry_run:
         print(f"ibmw-gen v{__version__}")
@@ -638,6 +637,8 @@ def main():
     stats = {"new": 0, "overwrite": 0, "skip": 0}
 
     def emit(rel_path: str, content: str):
+        rel_path = legacy_source_path(output_dir, rel_path)
+        content = legacy_source_references(output_dir, content)
         action = write_file(output_dir, rel_path, content,
                             force=args.force, dry_run=args.dry_run,
                             verbose=args.verbose)

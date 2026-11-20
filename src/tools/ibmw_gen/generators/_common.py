@@ -21,6 +21,7 @@
 """Common helpers: snake_case conversion + copyright header."""
 
 import os
+import re
 
 
 def output_file_path(output_dir: str, rel_path: str) -> str:
@@ -38,31 +39,51 @@ def output_file_path(output_dir: str, rel_path: str) -> str:
     return abs_path
 
 
-_SRC_EXT = ".cpp"
-
-
-def source_suffix(out_dir: str) -> str:
-    """Pick the C++ source suffix for a generated project.
-
-    New projects use ".cpp". A project whose src/ already holds ".cc" files
-    from an earlier generation keeps ".cc", so re-generating it does not
-    leave two copies of each source or break the user's CMake lists.
-    """
-    for _root, _dirs, files in os.walk(os.path.join(out_dir, "src")):
-        if any(name.endswith(".cc") for name in files):
-            return ".cc"
-    return ".cpp"
-
-
-def set_src_ext(ext: str) -> None:
-    """Set the suffix every generator uses for C++ source files."""
-    global _SRC_EXT
-    _SRC_EXT = ext
+_CPP_REFERENCE = re.compile(r"(?<![\w./-])[\w./-]+\.cpp(?![\w.])")
 
 
 def src_ext() -> str:
-    """Return the suffix for generated C++ source files (".cpp" or ".cc")."""
-    return _SRC_EXT
+    """Return the suffix of generated C++ source files.
+
+    Generators always name sources ".cpp"; legacy_source_path() and
+    legacy_source_references() map a name to ".cc" where a project generated
+    before the switch still holds that file as ".cc".
+    """
+    return ".cpp"
+
+
+def legacy_source_path(output_dir: str, rel_path: str) -> str:
+    """Return the name a generated C++ source has in output_dir.
+
+    A source "<stem>.cpp" keeps the legacy name "<stem>.cc" when output_dir
+    already holds "<stem>.cc" and no "<stem>.cpp", so re-generating a project
+    created before the switch to ".cpp" updates its sources in place. Every
+    other source, including one next to a hand-written ".cc" file, is ".cpp".
+    """
+    if not rel_path.endswith(".cpp"):
+        return rel_path
+    legacy = rel_path[:-len(".cpp")] + ".cc"
+    if os.path.isfile(os.path.join(output_dir, legacy)) and not os.path.exists(os.path.join(output_dir, rel_path)):
+        return legacy
+    return rel_path
+
+
+def _legacy_reference(output_dir: str, reference: str) -> str:
+    name = reference.lstrip("./")
+    rel_path = name if name.startswith("src/") else "src/" + name
+    if legacy_source_path(output_dir, rel_path) == rel_path:
+        return reference
+    return reference[:-len(".cpp")] + ".cc"
+
+
+def legacy_source_references(output_dir: str, content: str) -> str:
+    """Point the ".cpp" names in generated content (CMake lists, #include) at
+    the sources legacy_source_path() keeps as ".cc" in output_dir.
+
+    A name is taken relative to the project directory when it starts with
+    "src/", otherwise relative to src/ (the include root of generated code).
+    """
+    return _CPP_REFERENCE.sub(lambda match: _legacy_reference(output_dir, match.group(0)), content)
 
 
 def _snake(name: str) -> str:
