@@ -465,6 +465,19 @@ bench_summary() {
   fi
 }
 
+# ohos_patch_capture <tree>: the OHOS clang cannot capture the structured binding
+# `driver` with [&]; an older (baseline) tree whose registry subscription lambda
+# still does gets ohos/ibmw-core-capture-workaround.diff. Newer trees capture it by
+# name and are left alone. The file is .cc in trees before the .cpp rename.
+ohos_patch_capture() {
+  local f
+  for f in "$1"/src/core/engine/topic_io/registry_subscription.{cpp,cc}; do
+    [[ -f "${f}" ]] || continue
+    grep -q 'publishers.end(), \[&\](const auto& publisher)' "${f}" || return 0
+    patch --quiet "${f}" <"${HERE}/ohos/ibmw-core-capture-workaround.diff" || return 1
+  done
+}
+
 # ohos_patch_tree <tree>: what a copied tree needs to configure for OHOS. Besides
 # the patch: since 9441ed2 a shm build also resolves the Fast DDS provider for
 # dds_types, which nothing here uses (shm_ext, its bench and shm_retained_loan_e2e
@@ -472,6 +485,7 @@ bench_summary() {
 # (bench-ext) older than that commit does not have these lines.
 ohos_patch_tree() {
   (cd "$1" && patch -p1 --quiet <"${HERE}/ohos/ibmw-core-workaround.diff") || return 1
+  ohos_patch_capture "$1" || return 1
   sed -i 's/^   IBMW_BUILD_SHM_EXTENSION OR IBMW_BUILD_BENCHMARKS)$/   IBMW_BUILD_BENCHMARKS)/' \
     "$1/CMakeLists.txt" "$1/src/extensions/CMakeLists.txt"
 }

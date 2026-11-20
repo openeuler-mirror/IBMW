@@ -1,0 +1,13 @@
+diff --git a/src/core/engine/topic_io/registry_subscription.cpp b/src/core/engine/topic_io/registry_subscription.cpp
+index 7ff52b5..ee6a2d5 100644
+--- a/src/core/engine/topic_io/registry_subscription.cpp
++++ b/src/core/engine/topic_io/registry_subscription.cpp
+@@ -97,7 +97,7 @@ std::vector<RegistrySubscription> SelectRegistrySubscriptions(
+     const auto& capability = first.capture_capabilities.at(driver);
+     if (capability.mode == "cached_serialized" && publishers.size() != 1) continue;
+     const auto connection = ConnectionKey(capability);
+-    if (!std::all_of(publishers.begin(), publishers.end(), [&](const auto& publisher) {
++    if (!std::all_of(publishers.begin(), publishers.end(), [&, &driver = driver](const auto& publisher) {
+           return std::find(publisher.topic.available_drivers.begin(), publisher.topic.available_drivers.end(), driver) !=
+                      publisher.topic.available_drivers.end() && Direct(publisher, driver) &&
+                  ConnectionKey(publisher.capture_capabilities.at(driver)) == connection;
