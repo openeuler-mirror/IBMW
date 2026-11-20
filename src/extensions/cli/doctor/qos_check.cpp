@@ -480,7 +480,9 @@ private:
         const auto a = Value(a_, "type_information");
         const auto b = Value(b_, "type_information");
         if (a == "present" && b == "present") {
-            TypesFromInformation();
+            if (!TypesFromInformation()) {
+                return;
+            }
         } else if ((a == "none" || a == "present") && (b == "none" || b == "present")) {
             TypesFromNames(writer, reader);
         } else {
@@ -518,18 +520,20 @@ private:
         return true;
     }
 
-    void TypesFromInformation()
+    // Reports type consistency from advertised type information; returns false when the check stopped early
+    // (profile missing or different, malformed fingerprint) and no reader type settings are to be reported.
+    bool TypesFromInformation()
     {
         const auto profile = Value(a_, "dds_profile");
         if ((profile != "fastdds2" && profile != "fastdds3") || Value(b_, "dds_profile") != profile) {
             Add("type_consistency", Status::kUnknown,
                 "Native type matching profile is missing or differs between endpoints.");
-            return;
+            return false;
         }
         bool comparable = false;
         bool equal = false;
         if (!CompareFingerprints(profile, comparable, equal)) {
-            return;
+            return false;
         }
         const bool needsObjects = Value(a_, "dds_profile") == "fastdds2" && !equal;
         Add("type_consistency",
@@ -541,6 +545,7 @@ private:
                              "snapshot has only fingerprints."
             : equal        ? "Advertised type identifiers agree (strict Fast DDS matching profile)."
                            : "Advertised type identifiers differ under the strict Fast DDS matching profile.");
+        return true;
     }
 
     void TypesFromNames(const View& writer, const View& reader)

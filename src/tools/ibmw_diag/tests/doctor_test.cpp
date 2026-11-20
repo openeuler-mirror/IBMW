@@ -288,6 +288,36 @@ TEST(DiagDoctorQos, AGoodReaderDoesNotHideAnIncompatibleReader)
               1);
 }
 
+long ReaderTypeSettingChecks(const discovery::DiscoverySnapshot& snapshot)
+{
+    const auto checks = doctor::CheckQos(snapshot);
+    return std::count_if(checks.begin(), checks.end(),
+                         [](const auto& check) { return check.policy.starts_with("type_consistency."); });
+}
+
+TEST(DiagDoctorQos, TypeInformationThatCannotBeComparedStopsTheTypeChecks)
+{
+    constexpr size_t fingerprintHexDigits = 28;
+    constexpr long readerTypeSettings = 6;
+    auto snapshot = Pair();
+    for (auto& endpoint : snapshot.endpoints) {
+        endpoint.qos.policies["type_information"] = "present";
+        endpoint.qos.policies["dds_profile"] = "fastdds2";
+        endpoint.qos.policies["type_complete"] = "f1:" + std::string(fingerprintHexDigits, 'a');
+    }
+    EXPECT_EQ(Policy(snapshot, "type_consistency"), Status::kOk);
+    EXPECT_EQ(ReaderTypeSettingChecks(snapshot), readerTypeSettings);
+
+    snapshot.endpoints[1].qos.policies["dds_profile"] = "fastdds3";
+    EXPECT_EQ(Policy(snapshot, "type_consistency"), Status::kUnknown);
+    EXPECT_EQ(ReaderTypeSettingChecks(snapshot), 0);
+
+    snapshot.endpoints[1].qos.policies["dds_profile"] = "fastdds2";
+    snapshot.endpoints[1].qos.policies["type_complete"] = "malformed";
+    EXPECT_EQ(Policy(snapshot, "type_consistency"), Status::kUnknown);
+    EXPECT_EQ(ReaderTypeSettingChecks(snapshot), 0);
+}
+
 TEST(DiagDoctorLog, ComparisonRequiresAnExplicitBaseline)
 {
     EXPECT_EQ(doctor::CheckLogLevels({{"camera", "DEBUG"}}, {}).front().status, Status::kSkipped);
