@@ -312,35 +312,20 @@ def _pack_args(head: str, args: list, tail: str) -> list:
 
 
 def _pack_chain(indent: str, lhs: str, op: str, operands: list) -> list:
-    """Lay out ``lhs op a op b ...;`` the way clang-format wraps it.
+    """Lay out ``lhs op a op b ...;`` within the column limit.
 
-    ``<<`` chains break before the operator, aligned under the first one;
-    other operators stay at the line end and continue 4 columns deeper.
+    A chain that does not fit on one line is split into several
+    ``lhs op ...;`` statements, so no wrapped line starts with the operator.
     """
-    one = f"{indent}{lhs} {op} {f' {op} '.join(operands)};"
-    if len(one) <= _COLUMN_LIMIT:
-        return [one]
     lines = []
-    cur = f"{indent}{lhs} {op} {operands[0]}"
-    if op == "<<":
-        pad = " " * (len(indent) + len(lhs) + 1)
-        for i, opnd in enumerate(operands[1:], 1):
-            piece = f"{op} {opnd}" + (";" if i == len(operands) - 1 else "")
-            if len(cur) + 1 + len(piece) <= _COLUMN_LIMIT:
-                cur += " " + piece
-            else:
-                lines.append(cur)
-                cur = pad + piece
-    else:
-        pad = indent + "    "
-        for i, opnd in enumerate(operands[1:], 1):
-            piece = opnd + (";" if i == len(operands) - 1 else "")
-            if len(cur) + len(f" {op} ") + len(piece) <= _COLUMN_LIMIT:
-                cur += f" {op} {piece}"
-            else:
-                lines.append(f"{cur} {op}")
-                cur = pad + piece
-    lines.append(cur)
+    cur = ""
+    for opnd in operands:
+        cand = f"{cur} {op} {opnd}" if cur else f"{indent}{lhs} {op} {opnd}"
+        if cur and len(cand) + 1 > _COLUMN_LIMIT:
+            lines.append(cur + ";")
+            cand = f"{indent}{lhs} {op} {opnd}"
+        cur = cand
+    lines.append(cur + ";")
     return lines
 
 
